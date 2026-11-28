@@ -839,6 +839,17 @@ theorem fresh_loop_sound (n : Nat) {Q : List Ty → CState → Prop} {s : CState
   exact gen _ [] s hs (by simp) (by simp) fun ps s' e h' hl hp hm hu =>
     h ps s' e h' (by simpa using hl) hp hm hu
 
+/-- `freshN`: the loop above, collected. -/
+theorem freshN_wp (n : Nat) {Q : List Ty → CState → Prop} {s : CState} (hs : s.WF)
+    (h : ∀ ps s', Ext s s' → s'.WF → ps.length = n →
+      (∀ t ∈ ps, Ty.WF s'.sz 0 t) → (∀ t ∈ ps, ∃ j, t = .mv j) →
+      (∀ m, s.Unbound m → s'.Unbound m) → Q ps s') :
+    Wp (freshN n) Q s := by
+  unfold freshN
+  refine Wp.bind (fresh_loop_sound n hs ?_)
+  intro ps s' e h' hl hp hm hu
+  exact Wp.pure' (h ps s' e h' hl hp hm hu)
+
 /-! ### Fresh variables and binding -/
 
 theorem fresh_wp {Q : Ty → CState → Prop} {s : CState} (hs : s.WF)
@@ -1167,7 +1178,7 @@ macro_rules
   | `(tactic| wp_step) => `(tactic| leaf joinTy_wp)
 
 macro_rules
-  | `(tactic| wp_step) => `(tactic| leaf fresh_loop_sound)
+  | `(tactic| wp_step) => `(tactic| leaf freshN_wp)
 
 theorem peelF_wp : ∀ (k : Nat) (t : Ty) (n : Nat) (Q : List Ty × Ty × Eff → CState → Prop)
     (s : CState), s.WF → Ty.WF s.sz 0 t →
@@ -2114,7 +2125,7 @@ theorem checkBody_wp {Q : PUnit → CState → Prop} {s : CState} {rules : Rules
     (he : Env.WF s.sz env) (hp : ∀ p ∈ params, Ty.WF s.sz 0 p.2) (hr : Ty.WF s.sz 0 ret)
     (hb : body.Src) (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') :
     Wp (checkBody rules env params ret eff body) Q s := by
-  unfold checkBody
+  unfold checkBody bindPat
   dsimp only
   have hfold := foldl_wf params env he hp
   repeat' wp_step

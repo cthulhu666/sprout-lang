@@ -509,7 +509,7 @@ theorem checkBody_sound {Q : PUnit → CState → Prop} {s : CState} {env : Env}
           (params.map fun p => (p.1, Ty.app θ p.2))) body tb eb ∧ Flows tb (Ty.app θ ret) ∧
         eb.le eff = true) → Q ⟨⟩ s') :
     Wp (checkBody {} env params ret eff body) Q s := by
-  unfold checkBody
+  unfold checkBody bindPat
   dsimp only
   refine Wp.bind (infer_sound {} rfl body _ _ s hs hnf (foldl_wf params env he hp)
     (foldl_nf params env hen hpn) hsrc hsurf ?_)

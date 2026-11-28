@@ -450,7 +450,7 @@ macro_rules
 macro_rules
   | `(tactic| sound_step) => `(tactic| sleaf freshSkolem_leaf)
 macro_rules
-  | `(tactic| sound_step) => `(tactic| sleaf fresh_loop_sound)
+  | `(tactic| sound_step) => `(tactic| sleaf freshN_wp)
 
 theorem Wp.and' {α : Type} {x : M α} {Q1 Q2 : α → CState → Prop} {s : CState} (h1 : Wp x Q1 s)
     (h2 : Wp x Q2 s) : Wp x (fun a s' => Q1 a s' ∧ Q2 a s') s :=
