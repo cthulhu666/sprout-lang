@@ -1108,10 +1108,18 @@ def runPlan (rules : Rules) (pl : Plan) : M Unit := do
 
 /-! ### Type declarations -/
 
-/-- spec §5.6: the built-in primitive types and the runtime types; a one-constructor type may not
-name its constructor after one. Prelude types are outside Core. -/
+/-- The `type` and `wrap` names `stdlib/prelude.sprout` exports. Core cannot use them, but they
+are in scope in every Sprout program. -/
+def preludeTypeNames : List String :=
+  ["Maybe", "TemplatePart", "StringTemplate", "List", "Result", "DivByZero", "Vec", "Dict", "Set",
+   "IntRange", "ListBuilder", "ControlFlow"]
+
+/-- spec §5.6: the built-in primitive types, the runtime types and the prelude's types; a
+one-constructor type may not name its constructor after one. Most are outside Core, but each is a
+type in scope. -/
 def builtinTypeNames : List String :=
-  ["Int", "Double", "Bool", "String", "Char", "Unit", "Bytes", "Vector", "Map", "Ref", "Builder"]
+  ["Int", "Double", "Bool", "String", "Char", "Unit", "Bytes", "Vector", "Map", "Ref", "Builder"] ++
+    preludeTypeNames
 
 mutual
 /-- A constructor field's written type, its parameters read as `.gen i`. `tab` holds every type
