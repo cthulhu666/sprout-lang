@@ -1129,7 +1129,7 @@ def fieldTy (tab : Table) (params : List String) : Ty → Except CErr Ty
     match params.findIdx? (· == v) with
     | some i => pure (.gen i)
     -- spec §5.6: a type variable must be bound by the declaration's parameter list
-    | none => throw (.reject "unknown-type" s!"type variable {v} is not a parameter")
+    | none => throw (.reject "unbound-tyvar" s!"type variable {v} is not a parameter")
   | .adt n ts => do
     adtArity tab n ts
     return .adt n (← fieldTys tab params ts)

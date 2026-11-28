@@ -44,11 +44,14 @@ unreachable-tuple | model-accepts/compiler-rejects: Unreachable match branch | t
 # Compiler bug: `prefix_has_full_ctor` in infer.sprout counts an earlier branch as covering a
 # constructor only when every sub-pattern is `_` or a variable. `C ()` or `C (a, b)` covers `C`
 # completely too, so spec §5.5 makes a later `C _`, or a `_` after every constructor, unreachable.
+# The shape matches any branch the model flags and the compiler does not; stage 2b's theorem
+# (every flagged branch is useless) covers a model false positive there by proof.
 unreachable-ctor-repeat | model-rejects/compiler-accepts: unreachable | compiler misses a repeat of a constructor an earlier branch covers without catch-alls (spec §5.5)
 unreachable-after-ctors | model-rejects/compiler-accepts: unreachable | compiler misses a branch after every constructor is covered without catch-alls (spec §5.5)
 # Compiler bug: spec §5.6 allows a lowercase type variable in a field only when the declaration's
 # parameter list binds it; the compiler accepts `type T = | C a` and reads `a` as an opaque type.
-free-tyvar | model-rejects/compiler-accepts: unknown-type | compiler accepts a field type variable the declaration does not bind (spec §5.6)
+# The model's `unbound-tyvar` key has this one cause, so the shape hides nothing else.
+free-tyvar | model-rejects/compiler-accepts: unbound-tyvar | compiler accepts a field type variable the declaration does not bind (spec §5.6)
 # Compiler bug, the `join-order` one through `match`: arms join as peers (spec §7 rule 5, rule 8),
 # but `| 0 -> \x -> x | 1 -> \y -> y | _ -> p` with `p: Int -> Int !{IO}` against an `!{IO}`
 # result is rejected, while the same arms with `p` first are accepted.
