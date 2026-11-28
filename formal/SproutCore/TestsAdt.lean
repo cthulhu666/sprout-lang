@@ -451,6 +451,12 @@ def ctorOwnName : Program := ⟨[.typeD "Box" [] [("Box", [.int])]]⟩
 -- compiler: accepts
 #guard accepts ctorOwnName
 
+/-- One constructor named after a prelude type: `type Box = | List Int`. -/
+def ctorIsPreludeType : Program := ⟨[.typeD "Box" [] [("List", [.int])]]⟩
+
+-- compiler: rejects, in the bundler (`bundle:`), which the oracle counts a harness error
+#guard rejectKey ctorIsPreludeType == "ctor-is-type"
+
 /-! ### Variance (spec §7 rule 8) -/
 
 /-- A type argument flows covariantly (`Flows.adt`), as spec §7 rule 8 says, and that is unsound
@@ -502,6 +508,7 @@ def all : List (String × Program) := [
   ("letOk", letWith (maybeOf .int)), ("lamMany", lamWith (.adt "Maybe" [.int, .int])),
   ("lamFew", lamWith (.adt "Maybe" [])), ("lamOk", lamWith (maybeOf .int)),
   ("mutualTypes", mutualTypes), ("ctorIsType", ctorIsType),
-  ("ctorOwnName", ctorOwnName), ("covField", covField)]
+  ("ctorOwnName", ctorOwnName), ("ctorIsPreludeType", ctorIsPreludeType),
+  ("covField", covField)]
 
 end SproutCore.TestsAdt
