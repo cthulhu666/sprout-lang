@@ -29,6 +29,26 @@ instance Tagged (Wrap g) where Tagged g
   fn plain(n: Int) -> String = "wrap(" ++ plain(n) ++ ")"
   fn wrap1(x: a) -> Wrap g a = Wrap(wrap1(x))
 
+# The context variable `g` of `Sz (Wrap g)` is forwarded too, but a call whose argument
+# fixes its instance does not take `g`'s dictionary: `sz([[1]])` is the List instance.
+class Sz f
+  fn sz(xs: List (f Int)) -> Int
+  fn sz_plain(n: Int) -> String
+
+instance Sz List
+  fn sz(xs: List (List Int)) -> Int = 100
+  fn sz_plain(n: Int) -> String = "list"
+
+instance Sz Maybe
+  fn sz(xs: List (Maybe Int)) -> Int = 200
+  fn sz_plain(n: Int) -> String = "maybe"
+
+instance Sz (Wrap g) where Sz g
+  fn sz(xs: List (Wrap g Int)) -> Int = 300
+  fn sz_plain(n: Int) -> String = int_to_string((\ (ys) -> sz(ys))([[1]]))
+
+fn direct_sz_plain(p: p Int) -> String where Sz p = sz_plain(1)
+
 fn use_tag(f: Int -> String, n: Int) -> String = f(n)
 
 fn direct_tag(p: p Int) -> String where Tagged p = tag(1)
@@ -54,5 +74,6 @@ fn main() -> Unit !{IO} =
     check_eq("lambda, no own where, Maybe", lambda_plain(Just(2)), "maybe"),
     check_eq("other class's constraint beside it", with_other(Just(2), 5), "maybe:1/5"),
     check_eq("instance context, plain", direct_plain(Wrap([1])), "wrap(list)"),
-    check_eq("instance context, own where", direct_tag(Wrap (Just(2))), "wrap(maybe:1)")
+    check_eq("instance context, own where", direct_tag(Wrap (Just(2))), "wrap(maybe:1)"),
+    check_eq("instance context not borrowed by a call an argument fixes", direct_sz_plain(Wrap (Just(2))), "100")
   ])

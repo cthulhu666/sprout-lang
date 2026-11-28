@@ -1,0 +1,81 @@
+import stdlib.test (assert_true, new_state, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.source as source
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# A call of a class method whose declared type never mentions the class variable fixes
+# no instance, so infer alone takes the one forwarded dictionary of the class and
+# rejects the call when there are several. Typechecks without the resolve pass.
+
+fn run_typecheck(src: String) -> typed_ast.TypedResult !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> typed_ast.TypedErr(source.SourcePos(index = 0, line = 0, column = 0), "lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> typed_ast.TypedErr(source.SourcePos(index = 0, line = 0, column = 0), "parse error")
+      | Ok prog -> checker.typecheck_typed(prog, Nil)
+
+fn is_ok(r: typed_ast.TypedResult) -> Bool =
+  match r with
+  | typed_ast.TypedOk _ _ -> true
+  | typed_ast.TypedErr _ _ -> false
+
+fn ambiguous_in(r: typed_ast.TypedResult, method: String, class_name: String) -> Bool =
+  match r with
+  | typed_ast.TypedErr _ msg -> string.contains(msg, typed_ast.ambiguous_method_message(method, class_name))
+  | typed_ast.TypedOk _ _ -> false
+
+let tagged: String =
+  "type Box a = Box(a)\nclass Showy a\n  fn showy(x: a) -> String\ninstance Showy Int\n  fn showy(x: Int) -> String = \"i\"\nclass Tagged f\n  fn plain(n: Int) -> String\n  fn own(x: a) -> String where Showy a\n  fn wrap1(x: a) -> f a\ninstance Tagged Box\n  fn plain(n: Int) -> String = \"box\"\n  fn own(x: a) -> String where Showy a = \"box\"\n  fn wrap1(x: a) -> Box a = Box(x)\n"
+
+let wrap_instance: String =
+  "type Wrap g a = Wrap(g a)\ninstance Tagged (Wrap g) where Tagged g\n  fn wrap1(x: a) -> Wrap g a = Wrap(wrap1(x))\n  fn own(x: a) -> String where Showy a = \"w\"\n"
+
+let supers: String =
+  "class Base f\n  fn base(n: Int) -> String\n  fn bw(x: a) -> f a\nclass Sub f where Base f\n  fn sub(x: a) -> f a\n"
+
+let named: String =
+  "type Box a = Box(a)\nclass Named a\n  fn name_of(x: a) -> String\n  fn plain(n: Int) -> String\ninstance Named Int\n  fn name_of(x: Int) -> String = \"i\"\n  fn plain(n: Int) -> String = \"i\"\ninstance Named (Box a)\n  fn name_of(x: Box a) -> String = \"b\"\n  fn plain(n: Int) -> String = \"b\"\n"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    r1 <- run_typecheck(tagged ++ "fn g(p: p Int, q: q Int) -> String where Tagged p, Tagged q = plain(1)")
+    assert_true(state, "two constraints of the class: ambiguous", ambiguous_in(r1, "plain", "Tagged"))
+
+    r2 <- run_typecheck(tagged ++ "fn g(p: p Int) -> String where Tagged p = plain(1)")
+    assert_true(state, "one constraint: accepted", is_ok(r2))
+
+    r3 <- run_typecheck(tagged ++ "fn g(p: p Int, q: q Int) -> String where Tagged p, Tagged q = own(1)")
+    assert_true(state, "own where, two constraints: ambiguous", ambiguous_in(r3, "own", "Tagged"))
+
+    r4 <- run_typecheck(tagged ++ "fn g(p: p Int) -> String where Tagged p = own(1)")
+    assert_true(state, "own where, one constraint: accepted", is_ok(r4))
+
+    # The instance context `g` is not in `plain`'s signature, yet it is the one slot.
+    r5 <- run_typecheck(tagged ++ wrap_instance ++ "  fn plain(n: Int) -> String = plain(n)")
+    assert_true(state, "instance context alone: accepted", is_ok(r5))
+
+    # A superclass slot counts once per variable.
+    r6 <- run_typecheck(supers ++ "fn g(p: p Int) -> String where Sub p = base(1)")
+    assert_true(state, "superclass of the one constraint: accepted", is_ok(r6))
+
+    r7 <- run_typecheck(supers ++ "fn g(p: p Int, q: q Int) -> String where Sub p, Base q = base(1)")
+    assert_true(state, "superclass and a direct constraint: ambiguous", ambiguous_in(r7, "base", "Base"))
+
+    r8 <- run_typecheck(supers ++ "fn g(p: p Int, q: q Int) -> String where Sub p, Sub q = base(1)")
+    assert_true(state, "superclass of two constraints: ambiguous", ambiguous_in(r8, "base", "Base"))
+
+    # One variable under two constraints of one class is one slot.
+    r9 <- run_typecheck(tagged ++ "fn g(p: p Int) -> String where Tagged p, Tagged p = plain(1)")
+    assert_true(state, "one variable named twice: accepted", is_ok(r9))
+
+    # A compound constraint forwards a dictionary of its class too.
+    r10 <- run_typecheck(named ++ "fn g(p: p, q: Box b) -> String where Named p, Named (Box b) = plain(1)")
+    assert_true(state, "compound constraint beside a variable: ambiguous", ambiguous_in(r10, "plain", "Named"))
+
+    summary(state)

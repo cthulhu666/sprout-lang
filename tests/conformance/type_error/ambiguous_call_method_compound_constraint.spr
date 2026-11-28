@@ -1,0 +1,23 @@
+module main
+
+# A compound constraint forwards a dictionary of its class as well, so `where Named p,
+# Named (Box b)` leaves `plain(1)` with two to choose from.
+
+type Box a = Box(a)
+
+class Named a
+  fn name_of(x: a) -> String
+  fn plain(n: Int) -> String
+
+instance Named Int
+  fn name_of(x: Int) -> String = "int"
+  fn plain(n: Int) -> String = "int"
+
+instance Named (Box a)
+  fn name_of(x: Box a) -> String = "box"
+  fn plain(n: Int) -> String = "box"
+
+fn g(p: p, q: Box b) -> String where Named p, Named (Box b) = plain(1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(g(1, Box(2)))

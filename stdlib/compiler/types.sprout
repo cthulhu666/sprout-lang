@@ -219,6 +219,7 @@ export let alias_param_prefix: String = "__aliasparam__"
 # cannot be spelled two ways; a prefix scan uses the family's `_tag`.
 #   @class:<method or class>        @inst:<class>:<head>      @arity:<ctor>
 #   @fwd:<tyvar>:<class>            @eta_fwd:<tyvar>:<class>   @eta_fwdvar:<tyvar>
+#   @ctxfwd:<written var>:<class>
 #   @super:<class>:<superclass>     @rec:<record>:<field>
 #   @type:<TypeName>                @linear:<TypeName or tyvar id>
 #   @any_linear                     @bounded_decl             @unpacked:<skolem or $ex_ name>
@@ -241,6 +242,12 @@ export fn arity_marker_count(marker: Scheme) -> Maybe Int =
   let TConst id = scheme_type(marker) else Nothing
   in parse_int(type_id_name(id))
 export fn fwd_marker_key(tyvar: String, class_name: String) -> String = fwd_marker_tag ++ tyvar ++ ":" ++ class_name
+
+# An instance context variable the method signature never names has no inference variable
+# to key an `@fwd:` marker by, so its dictionary is keyed by the written name under its own
+# prefix. No `@fwd:` scan sees it; only the free-method rule reads it.
+export let ctx_fwd_marker_tag: String = "@ctxfwd:"
+export fn ctx_fwd_marker_key(var: String, class_name: String) -> String = ctx_fwd_marker_tag ++ var ++ ":" ++ class_name
 export fn eta_fwd_marker_key(tyvar: String, class_name: String) -> String = "@eta_fwd:" ++ tyvar ++ ":" ++ class_name
 export fn eta_fwdvar_marker_key(tyvar: String) -> String = "@eta_fwdvar:" ++ tyvar
 
@@ -249,6 +256,12 @@ export fn eta_written_var(v: TyVarId, scheme_env: Dict Scheme) -> Maybe String =
   let Just scheme = dict_get(eta_fwdvar_marker_key(tyvar_identity(v)), scheme_env) else Nothing
       TConst prog_var = scheme_type(scheme) else Nothing
   in Just(type_id_name(prog_var))
+
+# True when a class method's declared type `t` mentions one of the class variables, in a
+# parameter or the result. A method that does not has no use that fixes the instance.
+# (infer's class_var_in_args asks about the parameters only.)
+export fn mentions_class_var(t: Type, class_vars: List String) -> Bool =
+  any(\v -> list_member(v, class_vars), ftv(t))
 
 export fn super_marker_prefix(class_name: String) -> String = super_marker_tag ++ class_name ++ ":"
 export fn super_marker_key(class_name: String, super_name: String) -> String = super_marker_prefix(class_name) ++ super_name

@@ -1,0 +1,23 @@
+module main
+
+# Fixed: the argument is a `List (List Int)`, so it fixes the `List` instance.
+
+class Sz f
+  fn sz(xs: List (f Int)) -> Int
+  fn plain(n: Int) -> String
+
+instance Sz List
+  fn sz(xs: List (List Int)) -> Int = 100
+  fn plain(n: Int) -> String = "list"
+
+instance Sz Maybe
+  fn sz(xs: List (Maybe Int)) -> Int = 200
+  fn plain(n: Int) -> String = "maybe"
+
+type Wrap g a = Wrap(g a)
+
+instance Sz (Wrap g) where Sz g
+  fn sz(xs: List (Wrap g Int)) -> Int = 300
+  fn plain(n: Int) -> String = int_to_string(sz([[1]]))
+
+fn main() -> Unit !{IO} = print("ok")

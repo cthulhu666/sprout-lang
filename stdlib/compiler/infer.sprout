@@ -1335,12 +1335,27 @@ fn value_var_node(name: String, t: types.Type, pos: source.SourcePos, env: Dict 
 # A zero-parameter name becomes a zero-parameter lambda, typed `() -> T` like the function. A
 # nullary constructor is a value, not a function, so it is left alone.
 fn value_ref_eta(name: String, scheme: types.Scheme, pos: source.SourcePos, env: Dict types.Scheme) -> Maybe ast.Expr =
-  match types.scheme_constraints(scheme) with
+  match own_constraints(name, scheme, env) with
   | [_ | _] -> constrained_fn_eta_lambda(name, pos, env)
   | [] ->
       match dict_get(ctor_arity_key(name), env) with
       | Just _ -> constrained_fn_eta_lambda(name, pos, env)
       | Nothing -> Nothing
+
+# The constraints that need hidden dicts at a call: a class method's own `where`, never its
+# class constraint, which dispatch handles. Compiler.with_class_constraint adds that one to
+# a scheme for display, so it is dropped here rather than assumed absent.
+fn own_constraints(name: String, scheme: types.Scheme, env: Dict types.Scheme) -> List (String, String) =
+  let cs = types.scheme_constraints(scheme)
+      Just marker = dict_get(types.class_marker_key(name), env) else cs
+      types.Scheme class_vars _ (types.TConst class_id) _ _ = marker else cs
+      class_name = types.type_id_name(class_id)
+      class_heads = list_map(\v -> types.constraint_head_at(list_index_of(v, types.scheme_vars(scheme))), class_vars)
+  in list_filter(\c -> !is_class_constraint(c, class_name, class_heads), cs)
+
+fn is_class_constraint(c: (String, String), class_name: String, class_heads: List String) -> Bool =
+  let (head, cls) = c
+  in cls == class_name && list_member(head, class_heads)
 
 # Arity comes from the DECLARED parameter count, not from counting arrows in the type. A local
 # binding that shadows a top-level function drops the marker in bind_local_scheme, so a shadowed name
@@ -2365,13 +2380,13 @@ fn check_call_constraint(
 
 # A class method carrying its own `where` needs BOTH paths: dispatch selects the
 # instance from the class variable, and the method's own constraints take hidden
-# dicts like any constrained fn. The method's go in first so the class dict lands
-# ahead of them — lowering appends dicts after the user args and preserves this
-# order, the layout generate_one_class_wrapper documents.
+# dicts like any constrained fn. Both read the USER arguments only. The call is laid
+# out `[class dict] ++ user args ++ own dicts`, the order generate_one_class_wrapper
+# documents and lowering preserves.
 #
 # The class dictionary, when there is one, LEADS the arguments: the post-pass and lowering
-# read a leading dict as the class's. A call with no user arguments has its own dicts first
-# otherwise, so there a class slot is always emitted (with_class_slot).
+# read a leading dict as the class's. A call with no user arguments would have its own
+# dicts first otherwise, so there a class slot is always emitted (class_slot).
 fn check_class_method_call(
   class_marker: types.Scheme,
   method_name: String,
@@ -2386,30 +2401,34 @@ fn check_class_method_call(
   pos: source.SourcePos,
   prog_to_fresh: Dict types.Type
 ) -> InferResult !{IO} =
-  let constraints = constrained_fn_field(method_name, env)
-      [_ | _] = constraints
-        else check_instance_for_marker(class_marker, method_name, typed_callee, typed_args, subst, env, ret_t, s3, es3, call_eff, pos)
-      InferOk with_dicts s4 es4 eff4 =
-        inject_constrained_fn_dicts_via_field(method_name, constraints,
+  let InferOk with_dicts s4 es4 eff4 =
+        inject_constrained_fn_dicts_via_field(method_name, constrained_fn_field(method_name, env),
           prog_to_fresh, env, typed_callee, typed_args, subst, ret_t, s3, es3, call_eff, pos)
         else InferErr p m -> InferErr(p, m)
-      with_own = tcall_arg_list(with_dicts, typed_args)
+      own = collect_all_tdicts(tcall_arg_list(with_dicts, typed_args))
   in
-    with_class_slot(list_length(typed_args) == 0, with_own, class_marker,
-      check_instance_for_marker(class_marker, method_name, typed_callee, with_own,
+    with_own_dicts(class_marker, typed_args, own,
+      check_instance_for_marker(class_marker, method_name, typed_callee, typed_args,
         subst, env, ret_t, s4, es4, eff4, pos))
 
-# A zero-argument call whose class dictionary inference could not decide gets a hole in
-# the leading slot, for the post-pass to fill. An unfilled one reads as a missing
-# dictionary to verify_dispatch (check_taken).
-fn with_class_slot(no_user_args: Bool, before: List typed_ast.TypedExpr, class_marker: types.Scheme,
-                   r: InferResult) -> InferResult =
-  match (r, class_marker) with
-  | (InferOk(typed_ast.TCall callee after t pos) s eff_s eff, types.Scheme _ _ (types.TConst class_name) _ _) ->
-      if no_user_args && list_length(after) == list_length(before)
-      then InferOk(typed_ast.TCall(callee, Cons(hole_tdict(types.type_id_name(class_name), pos), after), t, pos), s, eff_s, eff)
-      else r
-  | (_, _) -> r
+# `decided` is the call with its class dictionary, if inference found one; the own dicts
+# go after the user arguments. The leading slot is the class dict or, when the call has
+# own dicts but no user arguments, a hole for the post-pass to fill: an unfilled one reads
+# as a missing dictionary to verify_dispatch (check_taken).
+fn with_own_dicts(class_marker: types.Scheme, user_args: List typed_ast.TypedExpr,
+                  own: List typed_ast.TypedExpr, decided: InferResult) -> InferResult =
+  match (decided, class_marker) with
+  | (InferOk(typed_ast.TCall callee args t pos) s eff_s eff, types.Scheme _ _ (types.TConst class_name) _ _) ->
+      InferOk(typed_ast.TCall(callee, list_append(class_slot(types.type_id_name(class_name), user_args, own, args, pos),
+                                                  list_append(user_args, own)), t, pos),
+              s, eff_s, eff)
+  | (_, _) -> decided
+
+fn class_slot(class_name: String, user_args: List typed_ast.TypedExpr, own: List typed_ast.TypedExpr,
+              decided_args: List typed_ast.TypedExpr, pos: source.SourcePos) -> List typed_ast.TypedExpr =
+  match (class_dict_prefix(decided_args), user_args, own) with
+  | ([], [], [_ | _]) -> [hole_tdict(class_name, pos)]
+  | (lead, _, _) -> lead
 
 # The arg list of a TCall the injector just built, or `fallback` if it produced
 # anything else — the injector always returns a TCall, so the fallback is the
@@ -2440,7 +2459,73 @@ fn method_dispatch_is_input(method_name: String, class_vars: List String, env: D
           match method_scheme with
           | types.Scheme _ _ method_type _ _ -> class_var_in_args(method_type, class_vars)
 
+# A call of a method free of its class variable fixes no instance, so the declaration's
+# one forwarded dictionary of the class is taken here, or the call is ambiguous.
 fn check_instance_for_marker(
+  class_marker: types.Scheme,
+  method_name: String,
+  typed_callee: typed_ast.TypedExpr,
+  typed_args: List typed_ast.TypedExpr,
+  subst: Dict types.Type,
+  env: Dict types.Scheme,
+  ret_t: types.Type,
+  s3: Dict types.Type,
+  es3: Dict types.Effect,
+  call_eff: types.Effect,
+  pos: source.SourcePos
+) -> InferResult !{IO} =
+  match free_method_choice(class_marker, method_name, env, pos) with
+  | FreeMethodTakes tdict ->
+      InferOk(typed_ast.TCall(typed_callee, Cons(tdict, typed_args), ret_t, pos), s3, es3, call_eff)
+  | FreeMethodAmbiguous class_name -> InferErr(pos, typed_ast.ambiguous_method_message(method_name, class_name))
+  | FreeMethodDispatches ->
+      check_instance_by_dispatch(class_marker, method_name, typed_callee, typed_args, subst, env, ret_t, s3, es3, call_eff, pos)
+
+type FreeMethodChoice =
+  | FreeMethodTakes typed_ast.TypedExpr
+  | FreeMethodAmbiguous String
+  | FreeMethodDispatches
+
+# Return-position dispatch whose declared type also names no class variable: nothing at
+# the call picks the instance. `FreeMethodDispatches` leaves every other call, and a free
+# one with no forwarded dictionary of the class, to the ordinary path.
+fn free_method_choice(class_marker: types.Scheme, method_name: String, env: Dict types.Scheme,
+                      pos: source.SourcePos) -> FreeMethodChoice =
+  let types.Scheme class_vars _ (types.TConst class_id) _ _ = class_marker else FreeMethodDispatches
+      [_ | _] = class_vars else FreeMethodDispatches
+      Just method_scheme = dict_get(method_name, env) else FreeMethodDispatches
+  in
+    if types.mentions_class_var(types.scheme_type(method_scheme), class_vars)
+    then FreeMethodDispatches
+    else single_forwarded_dict(types.type_id_name(class_id), env, pos)
+
+# The declaration's forwarded dictionaries of the class: one per constrained variable
+# (`@fwd:`, superclasses included), per instance context variable the signature never
+# names (`@ctxfwd:`) and per compound constraint (`@fwdhead:`, which has no dictionary
+# here and so is counted only).
+fn single_forwarded_dict(class_name: String, env: Dict types.Scheme, pos: source.SourcePos) -> FreeMethodChoice =
+  let named = list_append(class_marker_entries(types.fwd_marker_tag, class_name, env),
+                          class_marker_entries(types.ctx_fwd_marker_tag, class_name, env))
+      compound = list_length(vec_to_list(dict_entries_with_prefix(compound_fwd_prefix(class_name), env)))
+  in
+    if list_length(named) + compound > 1 then FreeMethodAmbiguous(class_name)
+    else
+      match named with
+      | [(_, marker)] ->
+          match fwd_scheme_to_tdict(marker, class_name, pos) with
+          | Just tdict -> FreeMethodTakes(tdict)
+          | Nothing -> FreeMethodDispatches
+      | _ -> FreeMethodDispatches
+
+# The markers under `tag` that are for `class_name` (is_fwd_key_for_class).
+fn class_marker_entries(tag: String, class_name: String, env: Dict types.Scheme) -> List (String, types.Scheme) =
+  list_filter(is_class_marker_entry(class_name, _), vec_to_list(dict_entries_with_prefix(tag, env)))
+
+fn is_class_marker_entry(class_name: String, entry: (String, types.Scheme)) -> Bool =
+  let (key, _) = entry
+  in is_fwd_key_for_class(key, class_name)
+
+fn check_instance_by_dispatch(
   class_marker: types.Scheme,
   method_name: String,
   typed_callee: typed_ast.TypedExpr,
@@ -3049,6 +3134,7 @@ fn tuple_contains_var(items: List types.Type, names: List String) -> Bool =
 
 # Returns true if any of `class_vars` appears in any ARG position of method type.
 # Used to skip rewriting input-position dispatch (already correct at inference time).
+# Parameters only (input vs return dispatch); types.mentions_class_var reads the whole type.
 fn class_var_in_args(method_type: types.Type, class_vars: List String) -> Bool =
   match method_type with
   | types.TFunc param ret _ _ ->
@@ -3412,7 +3498,10 @@ fn is_self_binding(callee: String, env: Dict types.Scheme) -> Bool =
 # for each transitive superclass of one, under the key its hidden slot has
 # (typed_ast.dict_slot_key), so two constraints sharing a class and head do not collide.
 fn compound_fwd_key(class_name: String, te: ast.TypeExpr) -> String =
-  "@fwdhead:" ++ typed_ast.slot_key_text(typed_ast.dict_slot_key(class_name, [te]))
+  compound_fwd_prefix(class_name) ++ typed_ast.slot_key_text(typed_ast.dict_slot_key(class_name, [te]))
+
+# Led by the class, so a prefix scan finds one class's compound markers exactly.
+fn compound_fwd_prefix(class_name: String) -> String = "@fwdhead:" ++ class_name ++ ":"
 
 fn resolve_one_constraint_tdict(
   class_name: String,
@@ -3888,8 +3977,9 @@ fn seed_forward_markers(constraints: List ast.TypeConstraint, prog_to_fresh: Dic
       seed_forward_markers(rest, prog_to_fresh, seed_one_constraint_marker(c, prog_to_fresh, env))
 
 # An instance context variable the method's signature never mentions has no fresh
-# variable to key a marker by, yet the context still forwards its dictionary: a call
-# of a class method free of the class variable takes it. The key is a stand-in name.
+# variable to key an `@fwd:` marker by, yet the context still forwards its dictionary: a
+# call of a class method free of the class variable takes it. It is keyed by the written
+# name under `@ctxfwd:`, so only that rule reads it, with each superclass expanded.
 fn seed_context_only_markers(constraints: List ast.TypeConstraint, prog_to_fresh: Dict types.Type,
                              env: Dict types.Scheme) -> Dict types.Scheme =
   list_fold(\ (acc, c) -> seed_context_only_marker(c, prog_to_fresh, acc), env, constraints)
@@ -3899,7 +3989,8 @@ fn seed_context_only_marker(c: ast.TypeConstraint, prog_to_fresh: Dict types.Typ
   let ast.TypeConstraint class_name type_args = c
       [ast.TypeName prog_var | _] = type_args else env
       Nothing = dict_get(prog_var, prog_to_fresh) else env
-  in seed_fwd_with_supers(class_name, FreshTVarName("$ctx_" ++ prog_var), ProgVarName(prog_var), env)
+  in list_fold(set_super_marker(types.ctx_fwd_marker_key(prog_var, _), prog_var, _, _), env,
+               Cons(class_name, superclasses_in_env(class_name, env)))
 
 # Each named variable as `TApp(<source name>, <its seeded variable>)`.
 fn declared_var_pairs(names: List String, prog_to_fresh: Dict types.Type) -> List types.Type =
@@ -11768,12 +11859,6 @@ fn apply_subst_typed_expr(subst: Dict types.Type, e: typed_ast.TypedExpr) -> typ
 # so it may fail to find the dict.  The post-pass re-resolves using the now-
 # concrete return type `t`.
 
-fn strip_leading_tdicts(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
-  match args with
-  | Nil -> Nil
-  | Cons (typed_ast.TDict _ _ _ _) rest -> strip_leading_tdicts(rest)
-  | _ -> args
-
 # Collect ALL TDict nodes from an arg list, in the order they appear.
 # Used to preserve inference-time fwd-marker dicts at still-polymorphic call
 # sites (inside a constrained fn body) when the post-pass cannot improve them.
@@ -12090,7 +12175,7 @@ fn return_dispatch_with(
   class_vars: List String,
   method_type: types.Type
 ) -> typed_ast.TypedExpr =
-  match dispatch_type_for_vars(method_type, strip_leading_tdicts(args), t, subst, class_vars) with
+  match dispatch_type_for_vars(method_type, user_typed_args(drop_class_dict(args)), t, subst, class_vars) with
   | Nothing -> typed_ast.TCall(fn_, args, t, pos)
   | Just resolved_t ->
       # A concrete head resolves to its instance dict directly. A head that is
@@ -12185,7 +12270,7 @@ fn settled_dispatch_call(
 ) -> typed_ast.TypedExpr =
   let [lead | rest] = args else typed_ast.TCall(fn_, args, t, pos)
   in typed_ast.TCall(fn_,
-       Cons(settled_class_dict(env, subst, lead, strip_leading_tdicts(args), t, class_name, class_vars,
+       Cons(settled_class_dict(env, subst, lead, user_typed_args(rest), t, class_name, class_vars,
                                method_type),
             settled_method_dicts(env, subst, fn_, rest, t, pos)),
        t, pos)

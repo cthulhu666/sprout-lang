@@ -190,6 +190,28 @@ fn lowered_fn_lambda_inner_arg_count(result: LowerOutcome, fname: String) -> Int
           | Nothing -> -5
           | Just body -> lambda_arg_inner_call_arg_count(body)
 
+# The printed type of the inner call in the first lambda arg's body.
+fn lambda_arg_inner_call_type(body: typed_ast.TypedExpr) -> String =
+  match body with
+  | typed_ast.TCall _ args _ _ ->
+      match args with
+      | [typed_ast.TLambda _ lambda_body _ _ | _] ->
+          match lambda_body with
+          | typed_ast.TCall _ _ t _ -> types.type_to_string(t)
+          | _ -> "__lambda_body_not_call"
+      | _ -> "__first_arg_not_lambda"
+  | _ -> "__body_not_call"
+
+fn lowered_fn_lambda_inner_call_type(result: LowerOutcome, fname: String) -> String =
+  match result with
+  | LErr _ -> "__lower_err"
+  | LOk prog ->
+      match prog with
+      | typed_ast.TypedProgram decls ->
+          match first_fn_body_named(decls, fname) with
+          | Nothing -> "__no_fn"
+          | Just body -> lambda_arg_inner_call_type(body)
+
 # After lowering, TDict args become TVar nodes named __tc_ClassName_Type_method.
 # Scan a call's arg list for the first such var and return its name.
 fn tc_var_name_if_any(arg: typed_ast.TypedExpr) -> Maybe String =
@@ -632,5 +654,20 @@ fn main() -> Unit !{IO} =
       str_starts_with(lowered_fn_lambda_inner_callee(r_super_conc, "test"), "__tc_MyOrd_Int_"))
     assert_eq(state, "subclass method value (concrete): inner call has 2 args (no dict)",
       lowered_fn_lambda_inner_arg_count(r_super_conc, "test"), 2)
+
+    # The eta call of a method that returns a function is typed after the declared
+    # parameters only: `adder(xs) -> Int -> Int` called with one argument yields `Int -> Int`.
+    r_ret_fn <- run_lower("class Adder f {\n  fn adder(xs: f Int) -> Int -> Int\n}\ninstance Adder List {\n  fn adder(xs: List Int) -> Int -> Int = \\n -> n\n}\nfn test(h: (List Int -> Int -> Int) -> Int) -> Int = h(adder)")
+    assert_true(state, "function-returning method value: lowers ok", is_lower_ok(r_ret_fn))
+    assert_true(state, "function-returning method value: eta-expanded",
+      lowered_fn_body_has_lambda_first_arg(r_ret_fn, "test"))
+    assert_eq(state, "function-returning method value: inner call typed Int -> Int",
+      lowered_fn_lambda_inner_call_type(r_ret_fn, "test"), "Int -> Int")
+
+    # A zero-parameter method's eta call is typed with the thunk's result.
+    r_thunk <- run_lower("type Box a = Box a\nclass Conv f {\n  fn nest() -> f Int\n}\ninstance Conv Box {\n  fn nest() -> Box Int = Box(1)\n}\nfn test(h: (() -> Box Int) -> Int) -> Int = h(nest)")
+    assert_eq(state, "zero-param method value: lowers ok", lower_err_msg(r_thunk), "__ok")
+    assert_eq(state, "zero-param method value: inner call typed Box Int",
+      lowered_fn_lambda_inner_call_type(r_thunk, "test"), "Box Int")
 
     summary(state)

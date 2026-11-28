@@ -733,13 +733,20 @@ fn make_eta_arg_tvars(t: types.Type, i: Int, n: Int, pos: source.SourcePos) -> L
         Cons(typed_ast.TVar(eta_param_name(i), t, pos),
              make_eta_arg_tvars(t, i + 1, n, pos))
 
+# The type left after applying `n` parameters. `n == 0` is a thunk: its result.
+fn type_after_params(t: types.Type, n: Int) -> types.Type =
+  match t with
+  | types.TFunc _ ret _ _ -> if n > 0 then type_after_params(ret, n - 1) else t
+  | types.TThunk ret _ -> if n == 0 then ret else t
+  | _ -> t
+
 fn make_eta_lambda_n(impl_name: String, method_type: types.Type, n: Int, pos: source.SourcePos) -> typed_ast.TypedExpr =
   typed_ast.TLambda(
     make_eta_params_list(n, 0),
     typed_ast.TCall(
       typed_ast.TVar(impl_name, method_type, pos),
       make_eta_arg_tvars(method_type, 0, n, pos),
-      tfunc_result_type(method_type), pos),
+      type_after_params(method_type, n), pos),
     method_type, pos)
 
 fn make_eta_lambda_with_dicts_n(impl_name: String, method_type: types.Type, n: Int, dict_args: List typed_ast.TypedExpr, pos: source.SourcePos) -> typed_ast.TypedExpr =
@@ -748,7 +755,7 @@ fn make_eta_lambda_with_dicts_n(impl_name: String, method_type: types.Type, n: I
     typed_ast.TCall(
       typed_ast.TVar(impl_name, method_type_with_hidden_dicts(method_type, dict_args), pos),
       list_append(make_eta_arg_tvars(method_type, 0, n, pos), dict_args),
-      tfunc_result_type(method_type), pos),
+      type_after_params(method_type, n), pos),
     method_type, pos)
 
 fn method_type_with_hidden_dicts(method_type: types.Type, dict_args: List typed_ast.TypedExpr) -> types.Type =
@@ -1188,8 +1195,9 @@ fn pos_loc(pos: source.SourcePos) -> String =
 # slot is in ctx_inst and whose inner context dicts all resolve gives the instance's
 # impl; an EvForward gives the forwarded hidden-dict slot.  Every other shape —
 # EvUnresolved/EvMissing, an inner forward with no slot — returns Nothing, and the
-# caller fails loudly, as does a method with no `@arity:` marker.  The lambda takes the
-# method's declared parameter count; an empty-children EvInstance adds no dictionaries.
+# caller fails loudly; a method with no `@arity:` marker panics in eta_arity.  The lambda
+# takes the method's declared parameter count; an empty-children EvInstance adds no
+# dictionaries.
 fn eta_from_evidence(method: String, t: types.Type, pos: source.SourcePos, ev: typed_ast.Evidence, ctx: LowerCtx) -> Maybe typed_ast.TypedExpr =
   match ev with
   | typed_ast.EvInstance _ key children ->
@@ -1208,8 +1216,7 @@ fn eta_from_evidence(method: String, t: types.Type, pos: source.SourcePos, ev: t
           match dict_get(method, method_map) with
           | Nothing -> Nothing
           | Just fwd_slot ->
-              let Just n = method_declared_arity(method, ctx.env.scheme_env) else Nothing
-              in Just(make_eta_lambda_n(fwd_slot, t, n, no_pos()))
+              Just(make_eta_lambda_n(fwd_slot, t, eta_arity(method, pos, ctx), no_pos()))
   | _ -> Nothing
 
 # A bare method whose Evidence eta_from_evidence cannot consume. resolve rejects the
@@ -1220,6 +1227,12 @@ fn eta_no_instance(method: String, class_name: String, pos: source.SourcePos) ->
       cls = string.after_last_dot(class_name)
   in panic(`lowering: method \`${name}\` of class \`${cls}\` used as a value at ${pos_loc(pos)} has evidence lowering cannot use (internal error)`)
 
+# A class method always has an `@arity:` marker (infer's register_class_method writes it).
+fn eta_arity(method: String, pos: source.SourcePos, ctx: LowerCtx) -> Int =
+  match method_declared_arity(method, ctx.env.scheme_env) with
+  | Just n -> n
+  | Nothing -> panic(`lowering: method \`${string.after_last_dot(method)}\` used as a value at ${pos_loc(pos)} has no @arity: marker (internal error)`)
+
 fn eta_from_instance(method: String, key: typed_ast.InstanceKey, t: types.Type, pos: source.SourcePos, inner_dicts: List typed_ast.TypedExpr, ctx: LowerCtx) -> Maybe typed_ast.TypedExpr =
   match typed_ast.instance_get(key, ctx.env.inst_table) with
   | Nothing -> Nothing
@@ -1227,8 +1240,7 @@ fn eta_from_instance(method: String, key: typed_ast.InstanceKey, t: types.Type, 
       match dict_get(method, method_map) with
       | Nothing -> Nothing
       | Just impl_name ->
-          let Just n = method_declared_arity(method, ctx.env.scheme_env) else Nothing
-          in Just(make_eta_lambda_with_dicts_n(impl_name, t, n, inner_dicts, pos))
+          Just(make_eta_lambda_with_dicts_n(impl_name, t, eta_arity(method, pos, ctx), inner_dicts, pos))
 
 # An inner forward the body has no slot for. One for a variable no declaration names
 # (`_`, an inference variable) is not counted: it has no slot by construction and its

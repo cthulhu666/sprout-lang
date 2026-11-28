@@ -1,0 +1,25 @@
+module main
+
+# `sz([])` fixes no instance of `Sz`. The context `Sz g` of the instance is forwarded, but
+# it is not the answer: the call is ambiguous rather than taking `g`'s dictionary.
+
+class Sz f
+  fn sz(xs: List (f Int)) -> Int
+  fn plain(n: Int) -> String
+
+instance Sz List
+  fn sz(xs: List (List Int)) -> Int = 100
+  fn plain(n: Int) -> String = "list"
+
+instance Sz Maybe
+  fn sz(xs: List (Maybe Int)) -> Int = 200
+  fn plain(n: Int) -> String = "maybe"
+
+type Wrap g a = Wrap(g a)
+
+instance Sz (Wrap g) where Sz g
+  fn sz(xs: List (Wrap g Int)) -> Int = 300
+  fn plain(n: Int) -> String = int_to_string(sz([]))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")
