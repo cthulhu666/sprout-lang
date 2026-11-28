@@ -3979,6 +3979,8 @@ argument and printed a raw pointer.  Equal kinds leave equal numbers unapplied, 
 what dispatch relies on.  Rationale, prior art and the compatibility census:
 `docs/kind-inference-v0.md`.
 
+### Instance rules
+
 **An instance defines every method its class declares.**  Classes have no default
 method bodies, so an instance that leaves one out is rejected at the instance:
 
