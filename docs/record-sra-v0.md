@@ -58,6 +58,15 @@ Non-goals (follow-ups, each with a negative test):
   sites where an allocation goes away; nowhere else.
 - **Representation:** records as values everywhere (C/Rust structs; OCaml stores an all-`float`
   record flat). Loses: breaks the one-word uniform ABI that generics, the GC and the runtime use.
+- **Pipeline, dropping callees inlined at every call site** (rejected, measured 2026-11-28).
+  The experiment wraps `split_records_if` in a second `dce.elim_unreachable` in
+  `ir_pipeline.compile_program_streaming` and counts `define` lines, with and without it. The
+  compiler's self-compile emits 6671 functions with it and 6672 without (`spec_keys.close`);
+  all 97 examples 5088 and 5091 (`records_demo`'s derived `Server` eq, `tui_files`'
+  `zipper_at` and `zipper_to_display_col`); the `q_mul` bench 15 and 18 (`vec3.add`, `cross`,
+  `scale`). Self-compile time: within noise. What goes dead is the few small builders a program
+  reaches only through inlined calls, so a cheaper re-check of just those callees saves no more.
+  Re-measure when the BACKLOG **`rec_inline` gaps** land: they inline more callees.
 
 ## 4. Design
 
@@ -264,7 +273,3 @@ Then smoke shape, golden IR (read the diff), GC stress, reseed, `just dod`, benc
 3. Follow-ups: `do`-let and `if`-tailed builders, now the BACKLOG entry **`rec_inline` gaps**.
    The `q.v` reload gap is closed: field reads lower to an inline load, which LLVM merges. Same
    bench: 126/128 → 62/64 ms with the pass, hand-expanded 104/106 → 62/64 ms.
-4. Not done: a second `dce.elim_unreachable` after `rec_inline`, to drop callees inlined at every
-   call site. Measured 2026-11-28: the compiler's self-compile emits 6671 functions instead of
-   6672 (IR −0.02%), all 97 examples 5088 instead of 5091, and the self-compile ran 2–5% slower
-   in 4 of 5 interleaved pairs. Inlined builders keep other callers, so almost none goes dead.

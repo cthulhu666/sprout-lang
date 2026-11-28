@@ -317,6 +317,7 @@ Legend:
   must report multiple slots).
 - [ ] `P3` **`rec_inline` gaps.** A `do`-block `let` (`TDoLetStep`) bound to a record literal does
   not split, and a builder whose tail is an `if` does not inline (`docs/record-sra-v0.md` §2).
+  When they land, re-measure the callees left dead by inlining (`docs/record-sra-v0.md` §3).
 - [ ] `P2` **A literal inside a `Maybe` pattern loses CPR, so every read allocates.**
   `ast_to_ir.is_simple_width2_arm` admits only a variable or `_` under the constructor, so
   `match mutvec_get(c, p) with | Just false -> …` builds a `Just` per call, while `| Just b -> …`
