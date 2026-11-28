@@ -383,7 +383,9 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
    - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
-     type soundness also keeps a failed match as an allowed outcome [15].
+     type soundness also keeps a failed match as an allowed outcome [15]. T1, and T3 at stage 4,
+     cannot hold for an effect carried through a contravariant ADT parameter until the spec fixes
+     variance (spec §7 rule 8, `covField`): 2d states T1 around that case or waits on the fix.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness
    checking [13]; CakeML's HOL4 checker, which reads constructor sets from the patterns, not the
@@ -424,8 +426,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
 - **Model–spec gap.** A proof covers the model, not the spec text. The oracle and the snapshot
   gate are what tie them; without them the proofs are about a different language.
 - **The oracle only sees the subset.** A bug reachable only through a class, an extern, a record
-  or a module is invisible until stage 5. So is rule 8's covariant type-argument hole, which needs
-  `Ref`. §1 puts the reach at 5 of the retro's 16 bugs.
+  or a module is invisible until stage 5. So is rule 8's covariant type-argument hole: it needs no
+  `Ref` (a parameter in a function field's argument position reaches it), but the model follows
+  the spec there, so the oracle agrees with the compiler and cannot report it (BACKLOG, P1).
+  §1 puts the reach at 5 of the retro's 16 bugs.
 - **Generator bias.** Random programs miss deep shapes. Mutating known-bad shapes is the
   mitigation.
 

@@ -2766,12 +2766,14 @@ Effect note for v0:
    not at whichever branch was written first. Declaring such a join to accept an `!{IO}`
    callback is rejected; declaring it to accept a pure one is legal.
 
-   A type ARGUMENT is judged **covariantly**, which is unsound in principle for a mutable
-   container: `Ref` should be invariant in its argument. No program reaching it is known —
-   four `Ref` shapes that laundered before bounds were added are now rejected, because a
-   bound travels through the shared type variable whether or not the descent was
-   variance-correct. So the guarantee here rests on bounds, not on variance being right,
-   and per-constructor variance (§6.4) remains unimplemented.
+   A type ARGUMENT is judged **covariantly**, which is unsound for a mutable container
+   (`Ref` should be invariant in its argument) and for a parameter that appears in a
+   function's argument position. A reaching program is known: with
+   `type S a = | S (a -> Unit)`, an `S (Int -> Unit)` passes as an `S (Int -> Unit !{IO})`,
+   so a pure function can hand its field an `!{IO}` callback, which the field calls
+   (BACKLOG). Four `Ref` shapes that laundered before bounds were added are now rejected,
+   because a bound travels through the shared type variable whether or not the descent was
+   variance-correct. Per-constructor variance (§6.4) remains unimplemented.
 9. Function types may quantify a singleton effect variable `!{e}`; use sites
    instantiate it with either purity or a concrete closed effect supported in v0.
    **Singleton is a limit, not a description**: a signature may name at most one
