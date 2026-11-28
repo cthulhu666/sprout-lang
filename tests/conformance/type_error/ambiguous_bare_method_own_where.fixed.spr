@@ -1,0 +1,21 @@
+module main
+
+# Fixed: one `Tagged` constraint, so the mention has one instance to use.
+
+class Tagged f
+  fn tag(x: a) -> String where ToString a
+  fn wrap1(x: a) -> f a
+
+instance Tagged List
+  fn tag(x: a) -> String where ToString a = "list:" ++ to_string(x)
+  fn wrap1(x: a) -> List a = [x]
+
+instance Tagged Maybe
+  fn tag(x: a) -> String where ToString a = "maybe:" ++ to_string(x)
+  fn wrap1(x: a) -> Maybe a = Just(x)
+
+fn use_tag(f: Int -> String, n: Int) -> String = f(n)
+
+fn g(p: p Int) -> String where Tagged p = use_tag(tag, 1)
+
+fn main() -> Unit !{IO} = print(g([1]))

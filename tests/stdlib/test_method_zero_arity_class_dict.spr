@@ -1,0 +1,65 @@
+import stdlib.json as json
+import stdlib.test (check_eq, run_suite)
+
+# A zero-argument class method whose own `where` names its OWN class: the call carries
+# the class dictionary and the own dictionary side by side, and nothing but their
+# position tells them apart. Infer therefore always emits the class slot first.
+
+class Conv f
+  fn unit1(x: a) -> f a
+  fn nest() -> f(g Int) where Conv g
+
+instance Conv List
+  fn unit1(x: a) -> List a = [x]
+  fn nest() -> List(g Int) where Conv g = [unit1(1)]
+
+instance Conv Maybe
+  fn unit1(x: a) -> Maybe a = Just(x)
+  fn nest() -> Maybe(g Int) where Conv g = Just(unit1(2))
+
+# Both dictionaries are settled by the declared return type.
+fn pick() -> List (Maybe Int) = nest()
+
+fn pick_maybe() -> Maybe (List Int) = nest()
+
+# The class dictionary is the caller's own, forwarded; the own one is fixed by the type.
+fn via() -> f(Maybe Int) where Conv f = nest()
+
+fn via_list() -> List (Maybe Int) = via()
+
+fn via_maybe() -> Maybe (Maybe Int) = via()
+
+# A bare mention goes through the eta lambda.
+fn force_nest(f: () -> List (Maybe Int)) -> List (Maybe Int) = f()
+
+fn element_is_just_one(xs: List (Maybe Int)) -> Bool =
+  match xs with
+  | [Just 1] -> true
+  | _ -> false
+
+# The own dictionary's class shares its short name with the method's class, from another
+# module: the two are told apart by position, never by name.
+class JsonEncode f
+  fn make() -> f a where json.JsonEncode a
+
+instance JsonEncode List
+  fn make() -> List a where json.JsonEncode a = []
+
+instance JsonEncode Maybe
+  fn make() -> Maybe a where json.JsonEncode a = Nothing
+
+fn made_list() -> List Int = make()
+
+fn made_maybe() -> Maybe Int = make()
+
+fn main() -> Unit !{IO} =
+  run_suite("zero-arity method, own where names its own class", [
+    check_eq("direct, length", list_length(pick()), 1),
+    check_eq("direct, element", element_is_just_one(pick()), true),
+    check_eq("direct, other instance", pick_maybe(), Just([2])),
+    check_eq("class dictionary forwarded, List", via_list(), [Just(1)]),
+    check_eq("class dictionary forwarded, Maybe", via_maybe(), Just (Just(2))),
+    check_eq("bare mention", force_nest(nest), [Just(1)]),
+    check_eq("same short name, List", list_length(made_list()), 0),
+    check_eq("same short name, Maybe", made_maybe(), Nothing)
+  ])

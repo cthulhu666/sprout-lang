@@ -3082,12 +3082,6 @@ acting.
 > (core verifier, dispatch trace, loud heuristic, canonical identity) are landed; what follows is
 > the residue, ordered by leverage.
 
-- [ ] `P3` **A bare class method with its own `where` fails at codegen.** `class Biggest f` with
-  `fn biggest(xs: f a) -> a where Ord a`, `instance Biggest List`, used as `apply(biggest, [3, 9,
-  2])` with `apply(f: List Int -> Int, ...)`, fails at emit with "internal error:
-  under-application of '__tc_Biggest_List_biggest' reached codegen (arity 3, got 1)". The eta
-  lambda `lowering.eta_from_evidence` builds omits the method's own hidden `Ord` dictionary. Same
-  on master. `TMethodRef`'s Evidence covers the class constraint only, not the method's own.
 - [ ] `P3` **Two walks enumerate the places a constraint can appear.** infer's count check
   (`class_decl_error`, `instance_decl_error`, `validate_fn_constraint`) and kind check
   (`decl_arity_error`, `constraints_arity_error`, `impl_wheres_arity_error`) each list fn,

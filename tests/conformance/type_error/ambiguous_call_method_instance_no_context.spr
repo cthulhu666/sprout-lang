@@ -1,0 +1,21 @@
+module main
+
+# A call in an instance with no context forwards no `Tagged` constraint, so nothing
+# says which instance `tag` is.
+
+class Tagged f
+  fn tag(n: Int) -> String
+  fn wrap1(x: a) -> f a
+
+instance Tagged List
+  fn tag(n: Int) -> String = "list"
+  fn wrap1(x: a) -> List a = [x]
+
+type Box f a = Box(f a)
+
+instance Tagged (Box f)
+  fn tag(n: Int) -> String = "box(" ++ tag(n) ++ ")"
+#~^ ERROR
+  fn wrap1(x: a) -> Box f a = Box(wrap1(x))
+
+fn main() -> Unit !{IO} = print("ok")

@@ -346,14 +346,14 @@ fn env_scheme(name: String, env: Dict types.Scheme) -> Maybe types.Scheme =
       | Nothing -> Nothing
       | Just scheme -> Just(with_class_constraint(source.entry_module_prefix ++ name, scheme, env))
 
-# A class method's Scheme has no constraint list — nothing fills one, and its calls
-# dispatch off the `@class:` marker instead — so `fmap` renders with nothing explaining its
-# `a b` head. Recovered for DISPLAY only: `infer.inject_constrained_fn_dicts_via_field`
-# reads this list at call sites, so a method must not carry one in the env.
+# A class method's Scheme lists only its own `where` constraints — its class constraint is
+# the `@class:` marker, which dispatches its calls — so `fmap` renders with nothing explaining
+# its `a b` head. The class constraint is added for DISPLAY only, ahead of the method's own:
+# `infer.inject_constrained_fn_dicts_via_field` reads this list at call sites, so the env must
+# not carry the class constraint in it.
 #
 # Keyed by the name the scheme was found under: a user method's marker is canonical
 # (`@class:$entry.myshow`), and `unqualify_entry_names` aliases it with the method.
-# Replacing the list is safe — a method cannot declare a `where` clause, and
 # `infer.register_fn_decl_scheme` drops the marker for a function that takes the name.
 fn with_class_constraint(name: String, s: types.Scheme, env: Dict types.Scheme) -> types.Scheme =
   match dict_get(types.class_marker_key(name), env) with
@@ -361,7 +361,7 @@ fn with_class_constraint(name: String, s: types.Scheme, env: Dict types.Scheme) 
   | Just marker ->
       match class_constraint_of(marker, types.scheme_vars(s)) with
       | Nothing -> s
-      | Just c -> types.scheme_with_constraints(s, Cons(c, Nil))
+      | Just c -> types.scheme_with_constraints(s, Cons(c, types.scheme_constraints(s)))
 
 # The marker holds the class's type parameters over a `TConst(class_name)` body. Single
 # parameter only: a constraint pair carries one head, so a two-parameter class has no one

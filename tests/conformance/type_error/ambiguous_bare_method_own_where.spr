@@ -1,0 +1,23 @@
+module main
+
+# A bare method with its own `where` is a call in disguise. `tag` has no argument that fixes
+# the class variable, and two `Tagged` constraints are in scope.
+
+class Tagged f
+  fn tag(x: a) -> String where ToString a
+  fn wrap1(x: a) -> f a
+
+instance Tagged List
+  fn tag(x: a) -> String where ToString a = "list:" ++ to_string(x)
+  fn wrap1(x: a) -> List a = [x]
+
+instance Tagged Maybe
+  fn tag(x: a) -> String where ToString a = "maybe:" ++ to_string(x)
+  fn wrap1(x: a) -> Maybe a = Just(x)
+
+fn use_tag(f: Int -> String, n: Int) -> String = f(n)
+
+fn g(p: p Int, q: q Int) -> String where Tagged p, Tagged q = use_tag(tag, 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(g([1], Just(2)))

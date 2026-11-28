@@ -1,0 +1,58 @@
+import stdlib.test (check_eq, run_suite)
+
+# A call of a method whose own type never mentions the class variable has no use that
+# fixes its instance. With exactly one `Tagged` constraint in scope the call takes that
+# constraint's instance, whichever instance the caller supplies.
+
+class Tagged f
+  fn tag(x: a) -> String where ToString a
+  fn plain(n: Int) -> String
+  fn wrap1(x: a) -> f a
+
+instance Tagged List
+  fn tag(x: a) -> String where ToString a = "list:" ++ to_string(x)
+  fn plain(n: Int) -> String = "list"
+  fn wrap1(x: a) -> List a = [x]
+
+instance Tagged Maybe
+  fn tag(x: a) -> String where ToString a = "maybe:" ++ to_string(x)
+  fn plain(n: Int) -> String = "maybe"
+  fn wrap1(x: a) -> Maybe a = Just(x)
+
+# An instance context forwards exactly one `Tagged` slot, so a call in the instance's
+# own methods takes that slot, though the method's type never mentions the context
+# variable `g`.
+type Wrap g a = Wrap(g a)
+
+instance Tagged (Wrap g) where Tagged g
+  fn tag(x: a) -> String where ToString a = "wrap(" ++ tag(x) ++ ")"
+  fn plain(n: Int) -> String = "wrap(" ++ plain(n) ++ ")"
+  fn wrap1(x: a) -> Wrap g a = Wrap(wrap1(x))
+
+fn use_tag(f: Int -> String, n: Int) -> String = f(n)
+
+fn direct_tag(p: p Int) -> String where Tagged p = tag(1)
+
+fn direct_plain(p: p Int) -> String where Tagged p = plain(1)
+
+fn lambda_tag(p: p Int) -> String where Tagged p = use_tag(\ (n) -> tag(n), 1)
+
+fn lambda_plain(p: p Int) -> String where Tagged p = use_tag(\ (n) -> plain(n), 1)
+
+# The other constraint is another class, so it does not count.
+fn with_other(p: p Int, x: a) -> String where Tagged p, ToString a = tag(1) ++ "/" ++ to_string(x)
+
+fn main() -> Unit !{IO} =
+  run_suite("forwarded call free of the class variable", [
+    check_eq("own where, List", direct_tag([1]), "list:1"),
+    check_eq("own where, Maybe", direct_tag(Just(2)), "maybe:1"),
+    check_eq("no own where, List", direct_plain([1]), "list"),
+    check_eq("no own where, Maybe", direct_plain(Just(2)), "maybe"),
+    check_eq("lambda, own where, List", lambda_tag([1]), "list:1"),
+    check_eq("lambda, own where, Maybe", lambda_tag(Just(2)), "maybe:1"),
+    check_eq("lambda, no own where, List", lambda_plain([1]), "list"),
+    check_eq("lambda, no own where, Maybe", lambda_plain(Just(2)), "maybe"),
+    check_eq("other class's constraint beside it", with_other(Just(2), 5), "maybe:1/5"),
+    check_eq("instance context, plain", direct_plain(Wrap([1])), "wrap(list)"),
+    check_eq("instance context, own where", direct_tag(Wrap (Just(2))), "wrap(maybe:1)")
+  ])

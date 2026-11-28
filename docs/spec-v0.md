@@ -2328,6 +2328,9 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
   Foldable` whose `fold_values` or `fold_while_values` function parameter lacks `local` (write
   `local`), and a combinator passed as a value where a plain function type is expected, such
   as `list_fold` for a `(b -> a -> b) -> b -> List a -> b` parameter (wrap it in a lambda).
+  A bare name the compiler already wraps in a lambda — a `fn`, or a class method, with its
+  own `where` clause — is the exception: the lambda has plain parameters, so such a name is
+  accepted at a plain function type, where the same function without a `where` is rejected.
 - An `extern fn`'s modes cannot be checked and are trusted. An extern whose
   signature writes `local` is therefore reachable only from its declaring module
   (§Externs). See `docs/local-closures-v0.md` §6.5.
@@ -3518,8 +3521,11 @@ declaration forwards that variable's instance: a `where` constraint (or a superc
 one), the context of the instance whose method it is in, or the dictionary a `match` arm
 unpacks from an existential.  A `where` clause on another variable or another class does
 not count.  A method whose own type never mentions the class variable (`fn tag(n: Int) ->
-String`) has no use that fixes it: its mention is accepted only inside a declaration that
-forwards exactly one constraint of its class, and is rejected as ambiguous otherwise.
+String`) has no use that fixes it: its mention, or a call of it, is accepted only inside a
+declaration that forwards exactly one constraint of its class, and is rejected as ambiguous
+otherwise.  A mention of a method with its own `where` clause (`fn biggest(xs: f a) -> a
+where Ord a`) is rewritten to a lambda that calls it, so its own dictionaries are supplied
+as at any call; a zero-parameter one becomes a zero-parameter lambda of type `() -> T`.
 
 The rule is *not* "a class-method call must dispatch on a concrete type" —
 forwarding is still fine.  Inside `fn describe(x: b) -> String where Codec b`, a

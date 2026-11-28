@@ -1,0 +1,11 @@
+module main
+
+# Fixed: the surplus argument goes to a separate application of the returned function.
+
+class Adder f
+  fn adder(xs: f Int) -> Int -> Int
+
+instance Adder List
+  fn adder(xs: List Int) -> Int -> Int = \n -> n + list_length(xs)
+
+fn main() -> Unit !{IO} = print(adder([1, 2])(10))

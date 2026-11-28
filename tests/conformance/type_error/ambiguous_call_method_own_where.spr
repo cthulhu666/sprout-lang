@@ -1,0 +1,24 @@
+module main
+
+# A call of a method whose own type never mentions the class variable, with two `Tagged`
+# constraints in scope: nothing says which one it belongs to. Written as a call inside a
+# lambda, it is the same ambiguity a bare `tag` reports.
+
+class Tagged f
+  fn tag(x: a) -> String where ToString a
+  fn wrap1(x: a) -> f a
+
+instance Tagged List
+  fn tag(x: a) -> String where ToString a = "list:" ++ to_string(x)
+  fn wrap1(x: a) -> List a = [x]
+
+instance Tagged Maybe
+  fn tag(x: a) -> String where ToString a = "maybe:" ++ to_string(x)
+  fn wrap1(x: a) -> Maybe a = Just(x)
+
+fn use_tag(f: Int -> String, n: Int) -> String = f(n)
+
+fn g(p: p Int, q: q Int) -> String where Tagged p, Tagged q = use_tag(\ (n) -> tag(n), 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(g([1], Just(2)))

@@ -711,10 +711,12 @@ fn has_unresolved_dict(dicts: List typed_ast.TypedExpr) -> Bool =
 fn eta_param_name(i: Int) -> String =
   "__eta_x" ++ int_to_string(i)
 
-fn count_method_params(t: types.Type) -> Int =
-  match t with
-  | types.TFunc _ ret _ _ -> 1 + count_method_params(ret)
-  | _ -> 0
+# A method's declared parameter count, which the curried type cannot give: `adder(xs) ->
+# Int -> Int` has two arrows and one parameter. Read from the `@arity:` marker
+# register_class_method writes.
+fn method_declared_arity(method: String, scheme_env: Dict types.Scheme) -> Maybe Int =
+  let Just marker = dict_get(types.arity_marker_key(method), scheme_env) else Nothing
+  in types.arity_marker_count(marker)
 
 fn make_eta_params_list(n: Int, i: Int) -> List ast.Param =
   if i >= n then Nil
@@ -731,9 +733,6 @@ fn make_eta_arg_tvars(t: types.Type, i: Int, n: Int, pos: source.SourcePos) -> L
         Cons(typed_ast.TVar(eta_param_name(i), t, pos),
              make_eta_arg_tvars(t, i + 1, n, pos))
 
-fn make_eta_lambda(impl_name: String, method_type: types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
-  make_eta_lambda_n(impl_name, method_type, count_method_params(method_type), pos)
-
 fn make_eta_lambda_n(impl_name: String, method_type: types.Type, n: Int, pos: source.SourcePos) -> typed_ast.TypedExpr =
   typed_ast.TLambda(
     make_eta_params_list(n, 0),
@@ -742,9 +741,6 @@ fn make_eta_lambda_n(impl_name: String, method_type: types.Type, n: Int, pos: so
       make_eta_arg_tvars(method_type, 0, n, pos),
       tfunc_result_type(method_type), pos),
     method_type, pos)
-
-fn make_eta_lambda_with_dicts(impl_name: String, method_type: types.Type, dict_args: List typed_ast.TypedExpr, pos: source.SourcePos) -> typed_ast.TypedExpr =
-  make_eta_lambda_with_dicts_n(impl_name, method_type, count_method_params(method_type), dict_args, pos)
 
 fn make_eta_lambda_with_dicts_n(impl_name: String, method_type: types.Type, n: Int, dict_args: List typed_ast.TypedExpr, pos: source.SourcePos) -> typed_ast.TypedExpr =
   typed_ast.TLambda(
@@ -1184,15 +1180,16 @@ fn consume_inner_dicts(children: List typed_ast.Evidence, pos: source.SourcePos,
 fn pos_loc(pos: source.SourcePos) -> String =
   int_to_string(pos.line) ++ ":" ++ int_to_string(pos.column)
 
-# Consume a value-position method's Evidence into an eta-lambda: the one authority
-# for a bare class method (lower_expr's TMethodRef arm).  The lambda calls the chosen
+# Consume a value-position method's Evidence into an eta-lambda: the authority for a bare
+# class method with no own `where` (lower_expr's TMethodRef arm; infer rewrites one with an
+# own `where` into a lambda before this).  The lambda calls the chosen
 # impl directly: the generic wrapper's hidden dict parameter crashes callers that do
 # not know the dict arity (SIGBUS on AArch64).  An EvInstance whose method
 # slot is in ctx_inst and whose inner context dicts all resolve gives the instance's
 # impl; an EvForward gives the forwarded hidden-dict slot.  Every other shape —
 # EvUnresolved/EvMissing, an inner forward with no slot — returns Nothing, and the
-# caller fails loudly.  An empty-children EvInstance yields
-# make_eta_lambda_with_dicts(impl, t, []), identical to make_eta_lambda(impl, t).
+# caller fails loudly, as does a method with no `@arity:` marker.  The lambda takes the
+# method's declared parameter count; an empty-children EvInstance adds no dictionaries.
 fn eta_from_evidence(method: String, t: types.Type, pos: source.SourcePos, ev: typed_ast.Evidence, ctx: LowerCtx) -> Maybe typed_ast.TypedExpr =
   match ev with
   | typed_ast.EvInstance _ key children ->
@@ -1210,7 +1207,9 @@ fn eta_from_evidence(method: String, t: types.Type, pos: source.SourcePos, ev: t
       | Just method_map ->
           match dict_get(method, method_map) with
           | Nothing -> Nothing
-          | Just fwd_slot -> Just(make_eta_lambda(fwd_slot, t, no_pos()))
+          | Just fwd_slot ->
+              let Just n = method_declared_arity(method, ctx.env.scheme_env) else Nothing
+              in Just(make_eta_lambda_n(fwd_slot, t, n, no_pos()))
   | _ -> Nothing
 
 # A bare method whose Evidence eta_from_evidence cannot consume. resolve rejects the
@@ -1227,7 +1226,9 @@ fn eta_from_instance(method: String, key: typed_ast.InstanceKey, t: types.Type, 
   | Just method_map ->
       match dict_get(method, method_map) with
       | Nothing -> Nothing
-      | Just impl_name -> Just(make_eta_lambda_with_dicts(impl_name, t, inner_dicts, pos))
+      | Just impl_name ->
+          let Just n = method_declared_arity(method, ctx.env.scheme_env) else Nothing
+          in Just(make_eta_lambda_with_dicts_n(impl_name, t, n, inner_dicts, pos))
 
 # An inner forward the body has no slot for. One for a variable no declaration names
 # (`_`, an inference variable) is not counted: it has no slot by construction and its
