@@ -542,6 +542,9 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
   Foldable` whose `fold_values` or `fold_while_values` function parameter lacks `local` (write
   `local`), and a combinator passed as a value where a plain function type is expected, such
   as `list_fold` for a `(b -> a -> b) -> b -> List a -> b` parameter (wrap it in a lambda).
+  A bare name the compiler already wraps in a lambda — a `fn`, or a class method, with its
+  own `where` clause — is the exception: the lambda has plain parameters, so such a name is
+  accepted at a plain function type, where the same function without a `where` is rejected.
 - An `extern fn`'s modes cannot be checked and are trusted. An extern whose
   signature writes `local` is therefore reachable only from its declaring module
   (§Externs). See `docs/local-closures-v0.md` §6.5.
