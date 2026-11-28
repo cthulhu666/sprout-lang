@@ -231,6 +231,13 @@ macro_rules
 macro_rules
   | `(tactic| le_step) => `(tactic| with_reducible exact freshSkolem_le)
 
+theorem freshN_le (n : Nat) : Le (freshN n) (freshN n) := by
+  unfold freshN
+  le_tac
+
+macro_rules
+  | `(tactic| le_step) => `(tactic| with_reducible exact freshN_le _)
+
 theorem peelF_le : ∀ k j, k ≤ j → ∀ t n, Le (peelF k t n) (peelF j t n) := by
   intro k
   induction k with
@@ -372,13 +379,6 @@ theorem ctorArity_le (tab : Table) (f : Expr) (n : Nat) :
     Le (ctorArity tab f n) (ctorArity tab f n) := by
   unfold ctorArity
   le_tac
-
-theorem freshN_le (n : Nat) : Le (freshN n) (freshN n) := by
-  unfold freshN
-  le_tac
-
-macro_rules
-  | `(tactic| le_step) => `(tactic| with_reducible exact freshN_le _)
 
 mutual
 theorem checkPat_le (tab : Table) : ∀ (p : Pat) (t : Ty), Le (checkPat tab p t) (checkPat tab p t)

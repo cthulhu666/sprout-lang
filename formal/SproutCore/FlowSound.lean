@@ -644,12 +644,11 @@ theorem peel_mv_leaf {Q : List Ty × Ty × Eff → CState → Prop} {s : CState}
       Ty.WF s'.sz 0 r → r.NF → ps.length = n →
       (∀ θ, Solves θ s' → θ m = Ty.app θ (.arr ps r .pure)) → Q (ps, r, .pure) s') :
     Wp (do
-      let mut ps := []
-      for _ in [0:n] do ps := ps ++ [← fresh]
+      let ps ← freshN n
       let r ← fresh
       bindMeta m (.arr ps r .pure)
       pure (ps, r, .pure) : M (List Ty × Ty × Eff)) Q s := by
-  refine Wp.bind (fresh_loop_sound n hs ?_)
+  refine Wp.bind (freshN_wp n hs ?_)
   intro ps s1 e1 h1 hl hps hpm hun1
   refine Wp.bind (fresh_leaf h1 ?_)
   intro r s2 hr hrm g2 e2 h2 hun2

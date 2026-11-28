@@ -677,8 +677,7 @@ def peelF : Nat → Ty → Nat → M (List Ty × Ty × Eff)
       let (s2, r2, e2) ← peelF k r (n - ps.length)
       pure (ps ++ s2, r2, e.join e2)
   | .mv m => do
-    let mut ps := []
-    for _ in [0:n] do ps := ps ++ [← fresh]
+    let ps ← freshN n
     let r ← fresh
     bindMeta m (.arr ps r .pure)
     pure (ps, r, .pure)
@@ -708,7 +707,7 @@ def ctorArity (tab : Table) (f : Expr) (n : Nat) : M Unit :=
     | none => pure ()
   | _ => pure ()
 
-/-- Bind a pattern's variables, the later over the earlier. -/
+/-- Bind a pattern's variables or a function's parameters, the later over the earlier. -/
 def bindPat (env : Env) (bs : List (String × Ty)) : Env :=
   bs.foldl (fun env (x, t) => (x, Bind.mono t) :: env) env
 
@@ -901,8 +900,7 @@ def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
 /-- A body is checked against the declared return type and effect. -/
 def checkBody (rules : Rules) (env : Env) (params : List (String × Ty)) (ret : Ty) (eff : Eff)
     (body : Expr) : M Unit := do
-  let env' := params.foldl (fun env (x, t) => (x, Bind.mono t) :: env) env
-  let (tb, eb) ← infer rules env' body
+  let (tb, eb) ← infer rules (bindPat env params) body
   flow tb ret
   -- spec §7 rule 8, rule 11: a pure body may not call `!{IO}` functions
   unless eb.le eff do reject "io-in-pure" "performs IO but is declared pure"
