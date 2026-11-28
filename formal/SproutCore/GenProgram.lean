@@ -419,12 +419,14 @@ def mutate (info : Info) (decls : List Decl) : G (List Decl) := do
     let arms ← pats.mapM fun (p, _) => do pure (p, Expr.int (← below 9))
     pure (decls ++ [.fn m [("x", some t)] (some (.int, .pure)) (.matchE (.var "x") (f arms))])
   | 22 =>
-    -- an ill-formed declaration or a constructor call of the wrong arity (spec §5.6, §5.3)
+    -- an ill-formed declaration or a constructor call of the wrong arity (spec §5.6, §5.3). A
+    -- field naming an unbound type variable is left to the `free-tyvar` witness: the compiler
+    -- accepts it, so every such draw was an allowlisted disagreement.
+    if adts.isEmpty then pure decls else
     let q ← freshName "Q"
     let c ← freshName "K"
     let withParams := adts.filter (!·.params.isEmpty)
     firstOf [
-      (1, pure (decls ++ [.typeD q [] [(c, [.named "z"])]])),
       (if withParams.isEmpty then 0 else 1, do
         let ad ← elem withParams
         let args ← if ← chance 50 then pure ((ad.params.map fun _ => Ty.int) ++ [.int]) else
