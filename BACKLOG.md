@@ -68,10 +68,13 @@ Legend:
   one. Witness: `let f : a -> a !{IO} = \(h: Int -> Int) -> h`. State which reading holds in
   §7 rule 9. `Ty.elab`, `RetTy` (`Judgment.lean`), `Check.elabTy` and `FnInfo.build` test the
   written result.
-- [ ] `P3` **A type argument is judged covariantly, which is wrong for a mutable container.**
-  `Ref` should be invariant in its argument. No reaching program is known — four shapes that
-  laundered before bounded effect variables now reject, but via a bound travelling through
-  the shared tyvar, not via correct variance. `docs/effect-subsumption-v0.md` §6.4, §6.5a.
+- [ ] `P1` **A type argument is judged covariantly, which launders IO without `Ref`.** Spec §7
+  rule 8 states covariance. A parameter in a function field's argument position is
+  contravariant: `type S a = | S (a -> Unit)`, then `up(s: S (Int -> Unit)) -> S (Int -> Unit
+  !{IO}) = s` is accepted, and a pure function matching `S f` calls `f` with an `!{IO}` callback
+  that runs. `Ref` (invariant) is the other case. Fix: per-parameter variance
+  (`docs/effect-subsumption-v0.md` §6.4). Found by review of the Lean model; the oracle cannot
+  see it, as compiler and model both follow the spec (`covField` in `TestsAdt.lean`).
 - [ ] `P2` **`Foldable`'s `step` slot should be effect-polymorphic; `cond` must not be.** The policy
   in `docs/effect-polymorphism-policy-v0.md` admits `!{e}` where the contract pins order and
   multiplicity — true of `step` (left fold), false of `cond` (law lets an instance re-ask it).

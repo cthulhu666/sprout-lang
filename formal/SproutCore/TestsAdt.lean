@@ -451,6 +451,29 @@ def ctorOwnName : Program := ⟨[.typeD "Box" [] [("Box", [.int])]]⟩
 -- compiler: accepts
 #guard accepts ctorOwnName
 
+/-! ### Variance (spec §7 rule 8) -/
+
+/-- A type argument flows covariantly (`Flows.adt`), as spec §7 rule 8 says, and that is unsound
+when the parameter sits in a function's argument position: `type S a = | S (a -> Unit)`,
+`fn mk() -> S (Int -> Unit) = S(\g -> g(1))`,
+`fn up(s: S (Int -> Unit)) -> S (Int -> Unit !{IO}) = s`,
+`fn run(s: S (Int -> Unit !{IO})) -> Unit = (match s with | S f -> f(\x -> print_str("hi")))`,
+`fn main() -> Unit !{IO} = run(up(mk()))`. The pure `run` prints. BACKLOG P1; flip this to a
+reject when the spec fixes variance. -/
+def covField : Program := ⟨[
+  .typeD "S" ["a"] [("S", [.arr [.named "a"] .unit .pure])],
+  .fn "mk" [] (some (.adt "S" [.arr [.int] .unit .pure], .pure))
+    (.app (.ctor "S") [.lam "g" none (.app (.var "g") [.int 1])]),
+  .fn "up" [("s", some (.adt "S" [.arr [.int] .unit .pure]))]
+    (some (.adt "S" [.arr [.int] .unit .io], .pure)) (.var "s"),
+  .fn "run" [("s", some (.adt "S" [.arr [.int] .unit .io]))] (some (.unit, .pure))
+    (.matchE (.var "s") [(.ctor "S" [.var "f"],
+      .app (.var "f") [.lam "x" none (.app (.var "print_str") [.str "hi"])])]),
+  .mainFn (some (.unit, .io)) (.app (.var "run") [.app (.var "up") [.app (.var "mk") []]])]⟩
+
+-- compiler: accepts, and the binary prints `hi`
+#guard accepts covField
+
 /-- The programs above, for printing and the compiler run. -/
 def all : List (String × Program) := [
   ("ex10_5", ex10_5), ("ex10_6", ex10_6), ("ex10_6map", ex10_6map), ("ex10_11", ex10_11),
@@ -479,6 +502,6 @@ def all : List (String × Program) := [
   ("letOk", letWith (maybeOf .int)), ("lamMany", lamWith (.adt "Maybe" [.int, .int])),
   ("lamFew", lamWith (.adt "Maybe" [])), ("lamOk", lamWith (maybeOf .int)),
   ("mutualTypes", mutualTypes), ("ctorIsType", ctorIsType),
-  ("ctorOwnName", ctorOwnName)]
+  ("ctorOwnName", ctorOwnName), ("covField", covField)]
 
 end SproutCore.TestsAdt
