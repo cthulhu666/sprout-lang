@@ -1,0 +1,21 @@
+module main
+
+# Fixed: one `Named` constraint, so the call has one instance to use.
+
+type Box a = Box(a)
+
+class Named a
+  fn name_of(x: a) -> String
+  fn plain(n: Int) -> String
+
+instance Named Int
+  fn name_of(x: Int) -> String = "int"
+  fn plain(n: Int) -> String = "int"
+
+instance Named (Box a)
+  fn name_of(x: Box a) -> String = "box"
+  fn plain(n: Int) -> String = "box"
+
+fn g(p: p) -> String where Named p = plain(1)
+
+fn main() -> Unit !{IO} = print(g(1))

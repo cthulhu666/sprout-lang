@@ -164,8 +164,9 @@ lambda a programmer would write (`\xs -> show_all(xs)`), exactly as for a constr
 fills them, and a caller's `where` constraints are forwarded. A method with no own `where`
 keeps the evidence path (`TMethodRef`). A mention that cannot pick an instance is the
 same error as the call: with two forwarded constraints of the class and a method type that
-never names the class variable it is ambiguous. A zero-parameter method or `fn` becomes a
-zero-parameter lambda, typed `() -> T`. Tests: `tests/stdlib/test_method_own_where_value.spr`,
+never names the class variable it is ambiguous. Infer decides the call (`free_method_choice`:
+the one forwarded dictionary of the class, or the error); resolve decides the mention. A
+zero-parameter method or `fn` becomes a zero-parameter lambda, typed `() -> T`. Tests: `tests/stdlib/test_method_own_where_value.spr`,
 `tests/conformance/type_error/ambiguous_bare_method_own_where.spr`.
 
 ## 8. Open

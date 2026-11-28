@@ -817,46 +817,9 @@ fn reject_unresolved(ev: typed_ast.Evidence, method: String, class_name: String,
 # forwards exactly one slot for its class, which lowering's eta lambda then takes.
 fn forwarded_method_evidence(method: String, class_name: String, pos: source.SourcePos,
                              fwd_keys: Forwarded) -> Result(source.SourcePos, String) typed_ast.Evidence =
-  result_map(\slot -> typed_ast.EvForward(class_name, slot), only_forwarded_slot(method, class_name, pos, fwd_keys))
-
-fn only_forwarded_slot(method: String, class_name: String, pos: source.SourcePos,
-                       fwd_keys: Forwarded) -> Result(source.SourcePos, String) typed_ast.SlotKey =
   match class_slots(class_name, fwd_keys) with
-  | [slot] -> Ok(slot)
+  | [slot] -> Ok(typed_ast.EvForward(class_name, slot))
   | _ -> Err((pos, typed_ast.ambiguous_method_message(method, class_name)))
-
-# A call of a class method whose type does not mention the class variable has the same
-# problem as its mention: the leading class dictionary names an instance nothing at the
-# call fixes. Infer picked a forwarded slot by dictionary order, so the declaration must
-# forward exactly one for the class.
-fn free_method_call_error(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, pos: source.SourcePos,
-                          fwd_keys: Forwarded, tables: Tables) -> Maybe(source.SourcePos, String) =
-  let typed_ast.TVar name _ _ = callee else Nothing
-      [typed_ast.TDict c _ _ _ | _] = args else Nothing
-      Just class_name = method_class(name, tables) else Nothing
-      ast.TypeConstraint dict_class type_args = c
-      [head_arg | _] = type_args else Nothing
-  in
-    if dict_class == class_name && !head_is_concrete(head_arg)
-       && !method_mentions_class_var(name, class_name, tables) then
-      match only_forwarded_slot(name, class_name, pos, fwd_keys) with
-      | Err err -> Just(err)
-      | Ok _ -> Nothing
-    else Nothing
-
-# The class a method name belongs to, through its `@class:` marker. Exact name only,
-# as infer reads it, so a name from another module never matches.
-fn method_class(name: String, tables: Tables) -> Maybe String =
-  let Just scheme = dict_get(types.class_marker_key(name), tables_env(tables)) else Nothing
-      types.TConst class_id = types.scheme_type(scheme) else Nothing
-  in Just(types.type_id_name(class_id))
-
-# Read off the declared signature, not the call's type: a lambda parameter's type may
-# still be an unsolved variable there. A method with no signature is not judged.
-fn method_mentions_class_var(name: String, class_name: String, tables: Tables) -> Bool =
-  let Just class_param = dict_get(class_name, tables_class_params(tables)) else true
-      Just scheme = dict_get(name, tables_env(tables)) else true
-  in list_member(class_param, types.ftv(types.scheme_type(scheme)))
 
 fn class_slots(class_name: String, fwd: Forwarded) -> List typed_ast.SlotKey =
   [key for slots in typed_ast.instance_values(fwd), (key, _) in slots if typed_ast.slot_key_class(key) == class_name]
@@ -965,11 +928,7 @@ fn resolve_expr(e: typed_ast.TypedExpr, kind: DeclKind, fwd_keys: Forwarded, tab
       let s = try resolve_expr(scrut, kind, fwd_keys, tables)
           bs = try resolve_all(resolve_branch(_, kind, fwd_keys, tables), branches)
       in Ok(typed_ast.TMatch(s, bs, t, p))
-  | typed_ast.TCall callee args _ pos ->
-      let r = try resolve_children(e, kind, fwd_keys, tables)
-      in match free_method_call_error(callee, args, pos, fwd_keys, tables) with
-         | Just err -> Err(err)
-         | Nothing -> Ok(r)
+  | typed_ast.TCall _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
   | typed_ast.TLambda _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
   | typed_ast.TBinary _ _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
   | typed_ast.TUnary _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
