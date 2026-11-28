@@ -377,7 +377,7 @@ def unknownField : Program := ⟨[.typeD "T" [] [("C", [.adt "Foo" []])]]⟩
 list"; the model follows it. A compiler bug, allowlisted as `free-tyvar`. -/
 def freeVarField : Program := ⟨[.typeD "T" [] [("C", [.named "a"])]]⟩
 
-#guard rejectKey freeVarField == "unknown-type"
+#guard rejectKey freeVarField == "unbound-tyvar"
 
 /-- A field applies a type to the wrong number of arguments: `type T = | C (Maybe Int Int)`.
 Spec §8.5.1 (kinds): every constructor field has kind `Type`. -/
