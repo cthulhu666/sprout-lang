@@ -261,7 +261,10 @@ Then smoke shape, golden IR (read the diff), GC stress, reseed, `just dod`, benc
    self-compile time does not move outside noise (4.1–4.3 s either way; IR +0.15%). The gap is
    repeated `q.v` loads: `sprout_field` was an opaque call, so LLVM could not merge them.
    Declaring it `memory(read)` in the emitted IR gave 87.6 ms for both.
-3. Follow-ups: `do`-let and `if`-tailed builders, now the BACKLOG entry **`rec_inline` gaps**;
-   callees compiled though every call inlined, BACKLOG **Fully inlined callees are still
-   compiled**. The `q.v` reload gap is closed: field reads lower to an inline load, which LLVM
-   merges. Same bench: 126/128 → 62/64 ms with the pass, hand-expanded 104/106 → 62/64 ms.
+3. Follow-ups: `do`-let and `if`-tailed builders, now the BACKLOG entry **`rec_inline` gaps**.
+   The `q.v` reload gap is closed: field reads lower to an inline load, which LLVM merges. Same
+   bench: 126/128 → 62/64 ms with the pass, hand-expanded 104/106 → 62/64 ms.
+4. Not done: a second `dce.elim_unreachable` after `rec_inline`, to drop callees inlined at every
+   call site. Measured 2026-11-28: the compiler's self-compile emits 6671 functions instead of
+   6672 (IR −0.02%), all 97 examples 5088 instead of 5091, and the self-compile ran 2–5% slower
+   in 4 of 5 interleaved pairs. Inlined builders keep other callers, so almost none goes dead.
