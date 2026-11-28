@@ -225,27 +225,27 @@ theorem Ty.elabList_ok {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n 
 end
 
 mutual
-theorem elabTy_elab (f : String → Ty) : ∀ (t : Ty) (Q : Ty → CState → Prop) (s : CState),
+theorem elabTy_elab (tab : Table) (f : String → Ty) : ∀ (t : Ty) (Q : Ty → CState → Prop) (s : CState),
     t.surf = true →
-    (∀ r s', s' = s → t.elab f = some r → Q r s') → Wp (elabTy f t) Q s
+    (∀ r s', s' = s → t.elab f = some r → Q r s') → Wp (elabTy tab f t) Q s
   | .named x, Q, s, _, h => by
     unfold elabTy; exact Wp.pure' (h _ _ rfl (by simp [Ty.elab]))
   | .tup ts, Q, s, hsf, h => by
     unfold elabTy
-    refine Wp.bind (elabTyList_elab f ts _ s (by simpa [Ty.surf] using hsf) ?_)
+    refine Wp.bind (elabTyList_elab tab f ts _ s (by simpa [Ty.surf] using hsf) ?_)
     intro bs s1 e1 hb
     subst e1
     exact Wp.pure' (h _ _ rfl (by simp [Ty.elab, hb]))
   | .arr ps r e, Q, s, hsf, h => by
     simp only [Ty.surf, Bool.and_eq_true] at hsf
     unfold elabTy
-    refine Wp.bind (elabTy_elab f r _ s hsf.2 ?_)
+    refine Wp.bind (elabTy_elab tab f r _ s hsf.2 ?_)
     intro r' s1 e1 hr'
     subst e1
     split
     · exact Wp.reject' _ _
     · rename_i hnot
-      refine Wp.bind (elabTyList_elab f ps _ s1 hsf.1 ?_)
+      refine Wp.bind (elabTyList_elab tab f ps _ s1 hsf.1 ?_)
       intro bs s2 e2 hb
       subst e2
       refine Wp.pure' (h _ _ rfl ?_)
@@ -262,18 +262,18 @@ theorem elabTy_elab (f : String → Ty) : ∀ (t : Ty) (Q : Ty → CState → Pr
   | .unit, Q, s, _, h => by unfold elabTy; exact Wp.pure' (h _ _ rfl (by simp [Ty.elab]))
   | .adt _ _, Q, s, hsf, h => by simp [Ty.surf] at hsf
 
-theorem elabTyList_elab (f : String → Ty) :
+theorem elabTyList_elab (tab : Table) (f : String → Ty) :
     ∀ (ts : List Ty) (Q : List Ty → CState → Prop) (s : CState), Ty.surfList ts = true →
-    (∀ rs s', s' = s → Ty.elabList f ts = some rs → Q rs s') → Wp (elabTyList f ts) Q s
+    (∀ rs s', s' = s → Ty.elabList f ts = some rs → Q rs s') → Wp (elabTyList tab f ts) Q s
   | [], Q, s, _, h => by
     unfold elabTyList; exact Wp.pure' (h _ _ rfl (by simp [Ty.elabList]))
   | t :: ts, Q, s, hsf, h => by
     simp only [Ty.surfList, Bool.and_eq_true] at hsf
     unfold elabTyList
-    refine Wp.bind (elabTy_elab f t _ s hsf.1 ?_)
+    refine Wp.bind (elabTy_elab tab f t _ s hsf.1 ?_)
     intro t' s1 e1 ht'
     subst e1
-    refine Wp.bind (elabTyList_elab f ts _ s1 hsf.2 ?_)
+    refine Wp.bind (elabTyList_elab tab f ts _ s1 hsf.2 ?_)
     intro rs s2 e2 hrs
     subst e2
     exact Wp.pure' (h _ _ rfl (by simp [Ty.elabList, ht', hrs]))
@@ -348,11 +348,11 @@ theorem Ty.wf_of_ok {t : Ty} (h : t.ok 0 = true) (sz g : Nat) : Ty.WF sz g t := 
 
 /-! ### Lambda parameters, arity, local bindings -/
 
-theorem elabTy_unit_leaf {Q : Ty → CState → Prop} {s : CState} {a : Ty} (hsf : Ty.surf a = true)
+theorem elabTy_unit_leaf {Q : Ty → CState → Prop} {s : CState} {tab : Table} {a : Ty} (hsf : Ty.surf a = true)
     (h : ∀ r s', s' = s → Ty.elab (fun _ => Ty.unit) a = some r → r.ok 0 = true →
       Ty.WF s.sz 0 r → r.NF → Q r s') :
-    Wp (elabTy (fun _ => .unit) a) Q s :=
-  elabTy_elab _ a Q s hsf fun r s' e he =>
+    Wp (elabTy tab (fun _ => .unit) a) Q s :=
+  elabTy_elab tab _ a Q s hsf fun r s' e he =>
     h r s' e he (Ty.elab_ok (fun _ => rfl) a r he)
       (Ty.wf_of_ok (Ty.elab_ok (fun _ => rfl) a r he) _ _)
       (Ty.nf_of_ok (n := 0) _ (Ty.elab_ok (fun _ => rfl) a r he))
@@ -366,12 +366,12 @@ local macro_rules
   | `(tactic| wf_close) =>
     `(tactic| (show Ty.surf _ = true; exact hann _ rfl))
 
-theorem lamParam_sound {Q : Ty → CState → Prop} {s : CState} {slot ann : Option Ty}
+theorem lamParam_sound {Q : Ty → CState → Prop} {s : CState} {tab : Table} {slot ann : Option Ty}
     (hs : s.WF) (hnf : s.NF) (hslot : ∀ t, slot = some t → Ty.WF s.sz 0 t)
     (hslotn : ∀ t, slot = some t → t.NF) (hann : ∀ t, ann = some t → Ty.surf t = true)
     (h : ∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
       (∀ θ, Solves θ s' → LamParam ann (Ty.app θ r)) → Q r s') :
-    Wp (lamParam slot ann) Q s := by
+    Wp (lamParam tab slot ann) Q s := by
   rcases ann with _ | a0 <;> rcases slot with _ | s0 <;> unfold lamParam <;> dsimp only
   all_goals (try have := hann a0 rfl)
   all_goals (try have := hslot s0 rfl)

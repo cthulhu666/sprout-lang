@@ -338,27 +338,45 @@ end
 
 def hasNamed (t : Ty) : Bool := !(namedIn t).isEmpty
 
+/-- A written `n ts`: `n` is a declared type and `ts` gives each of its parameters. Core has no
+aliases, classes, externs or higher-kinded parameters, so a kind here is a parameter count. -/
+def adtArity (tab : Table) (n : String) (ts : List Ty) : Except CErr Unit :=
+  match tab.type? n with
+  -- spec §5.6: "Referencing an undeclared uppercase type name is a compile error"; in a
+  -- signature the bundler refuses it, though §5.6 calls that position unvalidated
+  | none => throw (.reject "unknown-type" s!"unknown type {n}")
+  | some ti =>
+    -- spec §8.5.1: every written type has kind `Type`
+    if ts.length != ti.nparams then
+      throw (.reject "type-arity" s!"{n} takes {ti.nparams} arguments")
+    else pure ()
+
 mutual
-/-- Read a written type, mapping each type variable through `f`, and normalise arrows. -/
-def elabTy (f : String → Ty) : Ty → M Ty
+/-- Read a written type, mapping each type variable through `f`, and normalise arrows. Every
+written type outside a field goes through here, so each is kind-checked against `tab`. -/
+def elabTy (tab : Table) (f : String → Ty) : Ty → M Ty
   | .named s => pure (f s)
-  | .tup ts => return .tup (← elabTyList f ts)
+  | .tup ts => return .tup (← elabTyList tab f ts)
   | .arr ps r e => do
-    let r' ← elabTy f r
+    let r' ← elabTy tab f r
     -- spec §7 rule 9: the annotation attaches to the innermost arrow; an `!{IO}` outer arrow
     -- with a WRITTEN arrow result has no spelling. The test is on `r`, as `Ty.elab` does: a
     -- variable that `f` maps to an arrow does not trip it.
     match r, e with
     | .arr .., .io => reject "ill-formed" "effect on an arrow whose result is an arrow"
-    | _, _ => pure (mkArr (← elabTyList f ps) r' e)
-  | .adt n ts => return .adt n (← elabTyList f ts)
+    | _, _ => pure (mkArr (← elabTyList tab f ps) r' e)
+  | .adt n ts => do
+    -- spec §8.5.1: "Every type the program writes is judged"
+    match adtArity tab n ts with
+    | .error e => throw e
+    | .ok _ => return .adt n (← elabTyList tab f ts)
   | t => pure t
 
-def elabTyList (f : String → Ty) : List Ty → M (List Ty)
+def elabTyList (tab : Table) (f : String → Ty) : List Ty → M (List Ty)
   | [] => pure []
   | t :: ts => do
-    let t' ← elabTy f t
-    return t' :: (← elabTyList f ts)
+    let t' ← elabTy tab f t
+    return t' :: (← elabTyList tab f ts)
 end
 
 /-! ### Free variables -/
@@ -696,12 +714,12 @@ def bindPat (env : Env) (bs : List (String × Ty)) : Env :=
 
 /-- A lambda's parameter type: the annotation, else fresh. In argument position it is then tied
 to the callee's slot. -/
-def lamParam (slot : Option Ty) (ann : Option Ty) : M Ty := do
+def lamParam (tab : Table) (slot : Option Ty) (ann : Option Ty) : M Ty := do
   let pt ← match ann with
     | some t =>
       -- spec §5.3: a type variable in a lambda parameter annotation is rejected in v0
       if hasNamed t then reject "lam-ann-var" "type variable in a lambda parameter annotation"
-      elabTy (fun _ => .unit) t
+      elabTy tab (fun _ => .unit) t
     | none => fresh
   -- spec §7 rule 4: in argument position the parameter type comes from the callee's slot
   if let some s := slot then
@@ -724,7 +742,7 @@ def infer (rules : Rules) (env : Env) : Expr → M (Ty × Eff)
   | .str _ => pure (.str, .pure)
   | .unit => pure (.unit, .pure)
   | .lam x ann body => do
-    let pt ← lamParam none ann
+    let pt ← lamParam rules.tab none ann
     let (tb, eb) ← infer rules ((x, .mono pt) :: env) body
     -- a lambda is a value: it is pure, and its arrow carries the body's effect
     pure (mkArr [pt] tb eb, .pure)
@@ -815,7 +833,7 @@ def inferPlainArgs (rules : Rules) (env : Env) : List Expr → List Ty → Eff �
 /-- The lambda arguments, in order, each inferred with its slot. -/
 def inferLamArgs (rules : Rules) (env : Env) : List Expr → List Ty → Eff → M Eff
   | .lam x ann body :: as, s :: ss, eff => do
-    let pt ← lamParam (some s) ann
+    let pt ← lamParam rules.tab (some s) ann
     let (tb, eb) ← infer rules ((x, .mono pt) :: env) body
     flow (mkArr [pt] tb eb) s
     inferLamArgs rules env as ss eff
@@ -864,14 +882,15 @@ def FnInfo.writtenVars (f : FnInfo) : List String :=
   vs.eraseDups
 
 /-- The member's type under `f`: written variables map through `m`; omitted types are fresh. -/
-def FnInfo.build (f : FnInfo) (m : String → Ty) : M (List Ty × Ty × Eff × Ty) := do
+def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
+    M (List Ty × Ty × Eff × Ty) := do
   let mut ps := []
   for (_, t) in f.params do
     match t with
-    | some t => ps := ps ++ [← elabTy m t]
+    | some t => ps := ps ++ [← elabTy tab m t]
     | none => ps := ps ++ [← fresh]
   let (r, e) ← match f.sig with
-    | some (t, e) => do pure (← elabTy m t, e)
+    | some (t, e) => do pure (← elabTy tab m t, e)
     | none => do pure (← fresh, Eff.pure)
   -- spec §7 rule 9, on the WRITTEN result as `elabTy` does; an omitted one is a fresh meta
   match f.sig with
@@ -889,10 +908,10 @@ def checkBody (rules : Rules) (env : Env) (params : List (String × Ty)) (ret : 
   unless eb.le eff do reject "io-in-pure" "performs IO but is declared pure"
 
 /-- The scheme of a complete signature: written variables become `gen`. -/
-def FnInfo.scheme (f : FnInfo) : M (Nat × Ty) := do
+def FnInfo.scheme (f : FnInfo) (tab : Table) : M (Nat × Ty) := do
   let vs := f.writtenVars
   let m := fun s => match vs.findIdx? (· == s) with | some i => Ty.gen i | none => Ty.unit
-  let (_, _, _, t) ← f.build m
+  let (_, _, _, t) ← f.build tab m
   pure (vs.length, t)
 
 def inferFnGroup (rules : Rules) (base : Env) (fns : List FnInfo) : M Env := do
@@ -906,8 +925,8 @@ def inferFnGroup (rules : Rules) (base : Env) (fns : List FnInfo) : M Env := do
     let mut sks := []
     for v in vs do sks := sks ++ [(v, ← freshSkolem)]
     let m := fun s => (sks.lookup s).getD .unit
-    let (ps, r, e, t) ← f.build m
-    let sch ← if f.complete then some <$> f.scheme else pure none
+    let (ps, r, e, t) ← f.build rules.tab m
+    let sch ← if f.complete then some <$> f.scheme rules.tab else pure none
     built := built ++ [(f, ps, r, e, t, sch)]
     match sch with
     | some (n, sc) => groupEnv := (f.name, .fnPoly f.params.length n sc) :: groupEnv
@@ -936,7 +955,7 @@ def inferLet (rules : Rules) (base : Env) (name : String) (ann : Option Ty) (ini
     let mut sks : List (String × Ty) := []
     for v in (namedIn a).eraseDups do
       sks := sks ++ [(v, ← fresh)]
-    let a' ← elabTy (fun s => (sks.lookup s).getD .unit) a
+    let a' ← elabTy rules.tab (fun s => (sks.lookup s).getD .unit) a
     flow t a'
   let (n, t') ← generalize [] t
   return (name, .poly n t') :: base
@@ -1081,6 +1100,7 @@ def runPlan (rules : Rules) (pl : Plan) : M Unit := do
       env ← inferFnGroup rules env fnMembers
   for (_, sg, body) in pl.mains do
     -- spec §10.10 / §7 rule 10: `main` is `fn main() -> Unit !{IO}` (or `Int !{IO}`), written out
+    -- (not elaborated: `Unit` and `Int` are the only types it may write, and neither is ill-kinded)
     match sg with
     | none => reject "main-sig" "main must declare its return type and effect"
     | some (r, e) =>
@@ -1095,104 +1115,32 @@ name its constructor after one. Prelude types are outside Core. -/
 def builtinTypeNames : List String :=
   ["Int", "Double", "Bool", "String", "Char", "Unit", "Bytes", "Vector", "Map", "Ref", "Builder"]
 
-/-- A written `n ts`: `n` is a declared type and `ts` gives each of its parameters. Core has no
-aliases, classes, externs or higher-kinded parameters, so a kind here is a parameter count. -/
-def adtArity (types : List (String × Nat)) (n : String) (ts : List Ty) : Except CErr Unit :=
-  match types.lookup n with
-  -- spec §5.6: "Referencing an undeclared uppercase type name is a compile error"; in a
-  -- signature the bundler refuses it, though §5.6 calls that position unvalidated
-  | none => throw (.reject "unknown-type" s!"unknown type {n}")
-  | some k =>
-    -- spec §8.5.1: every written type has kind `Type`
-    if ts.length != k then throw (.reject "type-arity" s!"{n} takes {k} arguments") else pure ()
-
 mutual
-/-- A constructor field's written type, its parameters read as `.gen i`. `types` holds every type
-the program declares with its parameter count, so references may go forward and be mutual. -/
-def fieldTy (types : List (String × Nat)) (params : List String) : Ty → Except CErr Ty
+/-- A constructor field's written type, its parameters read as `.gen i`. `tab` holds every type
+the program declares, so references may go forward and be mutual. -/
+def fieldTy (tab : Table) (params : List String) : Ty → Except CErr Ty
   | .named v =>
     match params.findIdx? (· == v) with
     | some i => pure (.gen i)
     -- spec §5.6: a type variable must be bound by the declaration's parameter list
     | none => throw (.reject "unknown-type" s!"type variable {v} is not a parameter")
   | .adt n ts => do
-    adtArity types n ts
-    return .adt n (← fieldTys types params ts)
-  | .tup ts => return .tup (← fieldTys types params ts)
+    adtArity tab n ts
+    return .adt n (← fieldTys tab params ts)
+  | .tup ts => return .tup (← fieldTys tab params ts)
   | .arr ps r e => do
     -- spec §7 rule 9: no spelling puts an effect on an arrow whose written result is an arrow
     match r, e with
     | .arr .., .io => throw (.reject "ill-formed" "effect on an arrow whose result is an arrow")
-    | _, _ => return mkArr (← fieldTys types params ps) (← fieldTy types params r) e
+    | _, _ => return mkArr (← fieldTys tab params ps) (← fieldTy tab params r) e
   | .mv _ | .skolem _ | .gen _ => throw (.reject "ill-formed" "not a written type")
   | t => pure t
 
-def fieldTys (types : List (String × Nat)) (params : List String) :
+def fieldTys (tab : Table) (params : List String) :
     List Ty → Except CErr (List Ty)
   | [] => pure []
-  | t :: ts => return (← fieldTy types params t) :: (← fieldTys types params ts)
+  | t :: ts => return (← fieldTy tab params t) :: (← fieldTys tab params ts)
 end
-
-/-! Every type a declaration writes outside a field: a `fn`'s parameters and result, a top-level
-`let` annotation and a lambda parameter annotation. `main`'s result is `Unit` or `Int`
-(`main-sig`). -/
-
-mutual
-/-- spec §8.5.1: "Every type the program writes is judged" -/
-def kindTy (types : List (String × Nat)) : Ty → Except CErr Unit
-  | .adt n ts => do adtArity types n ts; kindTys types ts
-  | .tup ts => kindTys types ts
-  | .arr ps r _ => do kindTys types ps; kindTy types r
-  | _ => pure ()
-
-def kindTys (types : List (String × Nat)) : List Ty → Except CErr Unit
-  | [] => pure ()
-  | t :: ts => do kindTy types t; kindTys types ts
-end
-
-def kindAnn (types : List (String × Nat)) : Option Ty → Except CErr Unit
-  | none => pure ()
-  | some t => kindTy types t
-
-mutual
-def kindExpr (types : List (String × Nat)) : Expr → Except CErr Unit
-  | .lam _ ann b => do kindAnn types ann; kindExpr types b
-  | .app f as => do kindExpr types f; kindExprs types as
-  | .letIn _ r b => do kindExpr types r; kindExpr types b
-  | .ite c t e => do kindExpr types c; kindExpr types t; kindExpr types e
-  | .tup es => kindExprs types es
-  | .notE e => kindExpr types e
-  | .doB steps f => do kindSteps types steps; kindExpr types f
-  | .matchE s arms => do kindExpr types s; kindArms types arms
-  | _ => pure ()
-
-def kindExprs (types : List (String × Nat)) : List Expr → Except CErr Unit
-  | [] => pure ()
-  | e :: es => do kindExpr types e; kindExprs types es
-
-def kindSteps (types : List (String × Nat)) : List Step → Except CErr Unit
-  | [] => pure ()
-  | .letS _ r :: rest => do kindExpr types r; kindSteps types rest
-  | .exprS e :: rest => do kindExpr types e; kindSteps types rest
-
-def kindArms (types : List (String × Nat)) : List (Pat × Expr) → Except CErr Unit
-  | [] => pure ()
-  | (_, e) :: arms => do kindExpr types e; kindArms types arms
-end
-
-def kindParams (types : List (String × Nat)) : List (String × Option Ty) → Except CErr Unit
-  | [] => pure ()
-  | (_, a) :: ps => do kindAnn types a; kindParams types ps
-
-def kindDecl (types : List (String × Nat)) : Decl → Except CErr Unit
-  | .fn _ ps sg b => do kindParams types ps; kindAnn types (sg.map (·.1)); kindExpr types b
-  | .letD _ a i => do kindAnn types a; kindExpr types i
-  | .mainFn _ b => kindExpr types b
-  | .typeD .. => pure ()
-
-def kindDecls (types : List (String × Nat)) : List Decl → Except CErr Unit
-  | [] => pure ()
-  | d :: ds => do kindDecl types d; kindDecls types ds
 
 /-- The type declarations, in source order. -/
 def Program.typeDecls (p : Program) : List (String × List String × List (String × List Ty)) :=
@@ -1203,8 +1151,8 @@ def Program.typeDecls (p : Program) : List (String × List String × List (Strin
 /-- The declaration checks, and the table `infer` reads. -/
 def checkTypes (p : Program) : Except CErr Table := do
   let decls := p.typeDecls
-  let types := decls.map fun (n, ps, _) => (n, ps.length)
-  let tnames := types.map (·.1)
+  let tinfo := decls.map fun (n, ps, cs) => TypeInfo.mk n ps.length (cs.map (·.1))
+  let tnames := tinfo.map (·.name)
   for (n, i) in tnames.zipIdx do
     -- spec §5.1: a name may be declared at most once at a module's top level
     if tnames.zipIdx.any (fun (m, j) => m == n && j != i) then
@@ -1229,10 +1177,8 @@ def checkTypes (p : Program) : Except CErr Table := do
     for (c, fs) in cs do
       -- spec §5.6: "A constructor carries at most **255 fields**"
       if fs.length > 255 then throw (.reject "ill-formed" s!"{c} has more than 255 fields")
-      let fs ← fieldTys types ps fs
+      let fs ← fieldTys { types := tinfo } ps fs
       ctors := ctors ++ [{ name := c, ty := n, nparams := ps.length, fields := fs }]
-  kindDecls types p.decls
-  let tinfo := decls.map fun (n, ps, cs) => TypeInfo.mk n ps.length (cs.map (·.1))
   return { types := tinfo, ctors := ctors }
 
 /-- The checker. `accept` is `ok ()`; a rejection carries `<key>: <detail>`, and `fuel` means a

@@ -63,6 +63,9 @@ theorem Le.reject {α : Type} (key detail : String) :
     Le (reject key detail : M α) (reject key detail) := by
   intro n m s _ _; rfl
 
+theorem Le.throw' {α : Type} (e : CErr) : Le (throw e : M α) (throw e) := by
+  intro n m s _ _; rfl
+
 theorem Le.fuel {α : Type} (y : M α) : Le (throw .fuel : M α) y := by
   intro n m s _ h; exact absurd rfl h
 
@@ -305,17 +308,17 @@ theorem envMetas_le (env : Env) : Le (envMetas env) (envMetas env) := by
   le_tac
 
 mutual
-theorem elabTy_le (f : String → Ty) : ∀ t, Le (elabTy f t) (elabTy f t)
+theorem elabTy_le (tab : Table) (f : String → Ty) : ∀ t, Le (elabTy tab f t) (elabTy tab f t)
   | .named s => by unfold elabTy; le_tac
   | .tup ts => by
     unfold elabTy
-    refine Le.bind (elabTyList_le f ts) fun _ => Le.pure _
+    refine Le.bind (elabTyList_le tab f ts) fun _ => Le.pure _
   | .arr ps r e => by
     unfold elabTy
-    refine Le.bind (elabTy_le f r) fun r' => ?_
+    refine Le.bind (elabTy_le tab f r) fun r' => ?_
     split
     · exact Le.reject _ _
-    · exact Le.bind (elabTyList_le f ps) fun _ => Le.pure _
+    · exact Le.bind (elabTyList_le tab f ps) fun _ => Le.pure _
   | .mv _ => by unfold elabTy; le_tac
   | .skolem _ => by unfold elabTy; le_tac
   | .gen _ => by unfold elabTy; le_tac
@@ -325,13 +328,16 @@ theorem elabTy_le (f : String → Ty) : ∀ t, Le (elabTy f t) (elabTy f t)
   | .unit => by unfold elabTy; le_tac
   | .adt _ ts => by
     unfold elabTy
-    refine Le.bind (elabTyList_le f ts) fun _ => Le.pure _
+    split
+    · exact Le.throw' _
+    · exact Le.bind (elabTyList_le tab f ts) fun _ => Le.pure _
 
-theorem elabTyList_le (f : String → Ty) : ∀ ts, Le (elabTyList f ts) (elabTyList f ts)
+theorem elabTyList_le (tab : Table) (f : String → Ty) :
+    ∀ ts, Le (elabTyList tab f ts) (elabTyList tab f ts)
   | [] => by unfold elabTyList; le_tac
   | t :: ts => by
     unfold elabTyList
-    exact Le.bind (elabTy_le f t) fun _ => Le.bind (elabTyList_le f ts) fun _ => Le.pure _
+    exact Le.bind (elabTy_le tab f t) fun _ => Le.bind (elabTyList_le tab f ts) fun _ => Le.pure _
 end
 
 macro_rules
@@ -341,7 +347,7 @@ macro_rules
 macro_rules
   | `(tactic| le_step) => `(tactic| with_reducible exact envMetas_le _)
 macro_rules
-  | `(tactic| le_step) => `(tactic| with_reducible exact elabTy_le _ _)
+  | `(tactic| le_step) => `(tactic| with_reducible exact elabTy_le _ _ _)
 
 theorem bindLocal_le (rules : Rules) (env : Env) (x : String) (t : Ty) :
     Le (bindLocal rules env x t) (bindLocal rules env x t) := by
@@ -351,8 +357,8 @@ theorem bindLocal_le (rules : Rules) (env : Env) (x : String) (t : Ty) :
 macro_rules
   | `(tactic| le_step) => `(tactic| with_reducible exact bindLocal_le _ _ _ _)
 
-theorem lamParam_le (slot : Option Ty) (ann : Option Ty) :
-    Le (lamParam slot ann) (lamParam slot ann) := by
+theorem lamParam_le (tab : Table) (slot : Option Ty) (ann : Option Ty) :
+    Le (lamParam tab slot ann) (lamParam tab slot ann) := by
   unfold lamParam
   dsimp only
   le_tac
@@ -403,7 +409,7 @@ theorem checkPats_le (tab : Table) :
 end
 
 macro_rules
-  | `(tactic| le_step) => `(tactic| with_reducible exact lamParam_le _ _)
+  | `(tactic| le_step) => `(tactic| with_reducible exact lamParam_le _ _ _)
 macro_rules
   | `(tactic| le_step) => `(tactic| with_reducible exact ctorArity_le _ _ _)
 macro_rules
@@ -554,13 +560,14 @@ macro_rules
 
 /-! ### Declarations -/
 
-theorem build_le (f : FnInfo) (m : String → Ty) : Le (f.build m) (f.build m) := by
+theorem build_le (f : FnInfo) (tab : Table) (m : String → Ty) :
+    Le (f.build tab m) (f.build tab m) := by
   unfold FnInfo.build
   dsimp only
   le_tac
 
 macro_rules
-  | `(tactic| le_step) => `(tactic| with_reducible exact build_le _ _)
+  | `(tactic| le_step) => `(tactic| with_reducible exact build_le _ _ _)
 
 theorem checkBody_le (rules : Rules) (env : Env) (params : List (String × Ty)) (ret : Ty)
     (eff : Eff) (body : Expr) : Le (checkBody rules env params ret eff body)
@@ -569,7 +576,7 @@ theorem checkBody_le (rules : Rules) (env : Env) (params : List (String × Ty)) 
   dsimp only
   le_tac
 
-theorem scheme_le (f : FnInfo) : Le f.scheme f.scheme := by
+theorem scheme_le (f : FnInfo) (tab : Table) : Le (f.scheme tab) (f.scheme tab) := by
   unfold FnInfo.scheme
   dsimp only
   le_tac
@@ -577,7 +584,7 @@ theorem scheme_le (f : FnInfo) : Le f.scheme f.scheme := by
 macro_rules
   | `(tactic| le_step) => `(tactic| with_reducible exact checkBody_le _ _ _ _ _ _)
 macro_rules
-  | `(tactic| le_step) => `(tactic| with_reducible exact scheme_le _)
+  | `(tactic| le_step) => `(tactic| with_reducible exact scheme_le _ _)
 
 theorem Le.map' {α β : Type} {x x' : M α} (f : α → β) (hx : Le x x') :
     Le (f <$> x) (f <$> x') := by

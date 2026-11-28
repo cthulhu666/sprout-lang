@@ -170,6 +170,10 @@ theorem Wp.reject' {α : Type} (key detail : String) {Q : α → CState → Prop
     Wp (reject key detail : M α) Q s := by
   intro n b s' hr; cases hr
 
+theorem Wp.throw' {α : Type} (e : CErr) {Q : α → CState → Prop} {s : CState} :
+    Wp (throw e : M α) Q s := by
+  intro n b s' hr; cases hr
+
 theorem Wp.fuel' {α : Type} {Q : α → CState → Prop} {s : CState} :
     Wp (throw .fuel : M α) Q s := by
   intro n b s' hr; cases hr
@@ -1356,25 +1360,25 @@ macro_rules
 /-! ### Written types -/
 
 mutual
-theorem elabTy_wp (f : String → Ty) (g : Nat) : ∀ (t : Ty) (Q : Ty → CState → Prop) (s : CState),
+theorem elabTy_wp (tab : Table) (f : String → Ty) (g : Nat) : ∀ (t : Ty) (Q : Ty → CState → Prop) (s : CState),
     (∀ x, Ty.WF s.sz g (f x)) → Ty.WF s.sz g t →
-    (∀ r s', s' = s → Ty.WF s.sz g r → Q r s') → Wp (elabTy f t) Q s
+    (∀ r s', s' = s → Ty.WF s.sz g r → Q r s') → Wp (elabTy tab f t) Q s
   | .named x, Q, s, hf, _, h => by
     unfold elabTy; exact Wp.pure' (h _ _ rfl (hf x))
   | .tup ts, Q, s, hf, ht, h => by
     unfold elabTy
-    refine Wp.bind (elabTyList_wp f g ts _ s hf (Ty.WF_tup.mp ht) ?_)
+    refine Wp.bind (elabTyList_wp tab f g ts _ s hf (Ty.WF_tup.mp ht) ?_)
     intro bs s1 e hb
     subst e
     exact Wp.pure' (h _ _ rfl (Ty.WF_tup.mpr hb))
   | .arr ps r e, Q, s, hf, ht, h => by
     unfold elabTy
-    refine Wp.bind (elabTy_wp f g r _ s hf (Ty.WF_arr.mp ht).2 ?_)
+    refine Wp.bind (elabTy_wp tab f g r _ s hf (Ty.WF_arr.mp ht).2 ?_)
     intro r' s1 e1 hr'
     subst e1
     split
     · exact Wp.reject' _ _
-    · refine Wp.bind (elabTyList_wp f g ps _ s1 hf (Ty.WF_arr.mp ht).1 ?_)
+    · refine Wp.bind (elabTyList_wp tab f g ps _ s1 hf (Ty.WF_arr.mp ht).1 ?_)
       intro bs s2 e2 hb
       subst e2
       refine Wp.pure' (h _ _ rfl ?_)
@@ -1389,23 +1393,25 @@ theorem elabTy_wp (f : String → Ty) (g : Nat) : ∀ (t : Ty) (Q : Ty → CStat
   | .unit, Q, s, hf, ht, h => by unfold elabTy; exact Wp.pure' (h _ _ rfl ht)
   | .adt _ ts, Q, s, hf, ht, h => by
     unfold elabTy
-    refine Wp.bind (elabTyList_wp f g ts _ s hf (Ty.WF_adt.mp ht) ?_)
+    split
+    · exact Wp.throw' _
+    refine Wp.bind (elabTyList_wp tab f g ts _ s hf (Ty.WF_adt.mp ht) ?_)
     intro bs s1 e hb
     subst e
     exact Wp.pure' (h _ _ rfl (Ty.WF_adt.mpr hb))
 
-theorem elabTyList_wp (f : String → Ty) (g : Nat) :
+theorem elabTyList_wp (tab : Table) (f : String → Ty) (g : Nat) :
     ∀ (ts : List Ty) (Q : List Ty → CState → Prop) (s : CState),
     (∀ x, Ty.WF s.sz g (f x)) → (∀ t ∈ ts, Ty.WF s.sz g t) →
-    (∀ rs s', s' = s → (∀ r ∈ rs, Ty.WF s.sz g r) → Q rs s') → Wp (elabTyList f ts) Q s
+    (∀ rs s', s' = s → (∀ r ∈ rs, Ty.WF s.sz g r) → Q rs s') → Wp (elabTyList tab f ts) Q s
   | [], Q, s, hf, ht, h => by
     unfold elabTyList; exact Wp.pure' (h _ _ rfl (by simp))
   | t :: ts, Q, s, hf, ht, h => by
     unfold elabTyList
-    refine Wp.bind (elabTy_wp f g t _ s hf (ht t (List.mem_cons_self ..)) ?_)
+    refine Wp.bind (elabTy_wp tab f g t _ s hf (ht t (List.mem_cons_self ..)) ?_)
     intro t' s1 e1 hr
     subst e1
-    refine Wp.bind (elabTyList_wp f g ts _ s1 hf (fun u hu => ht u (List.mem_cons_of_mem _ hu)) ?_)
+    refine Wp.bind (elabTyList_wp tab f g ts _ s1 hf (fun u hu => ht u (List.mem_cons_of_mem _ hu)) ?_)
     intro rs s2 e2 hrs
     subst e2
     refine Wp.pure' (h _ _ rfl ?_)
@@ -1415,15 +1421,15 @@ theorem elabTyList_wp (f : String → Ty) (g : Nat) :
     · exact hrs r hr'
 end
 
-theorem elabTy_leaf {f : String → Ty} {g : Nat} {t : Ty} {Q : Ty → CState → Prop} {s : CState}
+theorem elabTy_leaf {tab : Table} {f : String → Ty} {g : Nat} {t : Ty} {Q : Ty → CState → Prop} {s : CState}
     (hf : ∀ x, Ty.WF s.sz g (f x)) (ht : Ty.WF s.sz g t)
-    (h : ∀ r s', s' = s → Ty.WF s.sz g r → Q r s') : Wp (elabTy f t) Q s :=
-  elabTy_wp f g t Q s hf ht h
+    (h : ∀ r s', s' = s → Ty.WF s.sz g r → Q r s') : Wp (elabTy tab f t) Q s :=
+  elabTy_wp tab f g t Q s hf ht h
 
-theorem elabTy_leaf0 {f : String → Ty} {t : Ty} {Q : Ty → CState → Prop} {s : CState}
+theorem elabTy_leaf0 {tab : Table} {f : String → Ty} {t : Ty} {Q : Ty → CState → Prop} {s : CState}
     (hf : ∀ x, Ty.WF s.sz 0 (f x)) (ht : Ty.WF s.sz 0 t)
-    (h : ∀ r s', s' = s → Ty.WF s.sz 0 r → Q r s') : Wp (elabTy f t) Q s :=
-  elabTy_wp f 0 t Q s hf ht h
+    (h : ∀ r s', s' = s → Ty.WF s.sz 0 r → Q r s') : Wp (elabTy tab f t) Q s :=
+  elabTy_wp tab f 0 t Q s hf ht h
 
 macro_rules
   | `(tactic| wp_step) => `(tactic| leaf elabTy_leaf)
@@ -1704,10 +1710,11 @@ theorem bindLocal_wp {Q : Env → CState → Prop} {s : CState} {rules : Rules} 
   all_goals repeat' wp_step
   all_goals (refine h _ _ ?_ ?_ ?_ <;> wf_close)
 
-theorem lamParam_wp {Q : Ty → CState → Prop} {s : CState} {slot ann : Option Ty} (hs : s.WF)
+theorem lamParam_wp {Q : Ty → CState → Prop} {s : CState} {tab : Table} {slot ann : Option Ty}
+    (hs : s.WF)
     (hslot : ∀ t, slot = some t → Ty.WF s.sz 0 t) (hann : ∀ t, ann = some t → Ty.WF 0 0 t)
     (h : ∀ r s', s.sz ≤ s'.sz → s'.WF → Ty.WF s'.sz 0 r → Q r s') :
-    Wp (lamParam slot ann) Q s := by
+    Wp (lamParam tab slot ann) Q s := by
   rcases ann with _ | a0 <;> rcases slot with _ | s0 <;> unfold lamParam <;> dsimp only
   all_goals (try have := hann a0 rfl)
   all_goals (try have := hslot s0 rfl)
@@ -2013,15 +2020,15 @@ theorem Node.Src_default : Node.Src (default : Node) := by
   · rw [h3]; trivial
 
 theorem build_wp {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CState} {f : FnInfo}
-    {m : String → Ty} {g : Nat} (hs : s.WF) (hm : ∀ x, Ty.WF s.sz g (m x)) (hf : f.Src)
+    {tab : Table} {m : String → Ty} {g : Nat} (hs : s.WF) (hm : ∀ x, Ty.WF s.sz g (m x)) (hf : f.Src)
     (h : ∀ ps r e t s', s.sz ≤ s'.sz → s'.WF → (∀ x ∈ ps, Ty.WF s'.sz g x) → Ty.WF s'.sz g r →
       Ty.WF s'.sz g t → Q (ps, r, e, t) s') :
-    Wp (f.build m) Q s := by
+    Wp (f.build tab m) Q s := by
   unfold FnInfo.build
   dsimp only
   refine Wp.bind (Wp.forIn_list (Q := fun ps s1 => Wp (do
       let (r, e) ← match f.sig with
-        | some (t, e) => do pure (← elabTy m t, e)
+        | some (t, e) => do pure (← elabTy tab m t, e)
         | none => do pure (← fresh, Eff.pure)
       match f.sig with
       | some (.arr .., .io) => reject "ill-formed" "effect on a function returning a function"
@@ -2061,10 +2068,10 @@ theorem build_wp {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CStat
       all_goals (refine h _ _ _ _ _ ?_ ?_ ?_ ?_ ?_ <;> wf_close)
 
 theorem build_leaf0 {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CState} {f : FnInfo}
-    {m : String → Ty} (hs : s.WF) (hm : ∀ x, Ty.WF s.sz 0 (m x)) (hf : f.Src)
+    {tab : Table} {m : String → Ty} (hs : s.WF) (hm : ∀ x, Ty.WF s.sz 0 (m x)) (hf : f.Src)
     (h : ∀ ps r e t s', s.sz ≤ s'.sz → s'.WF → (∀ x ∈ ps, Ty.WF s'.sz 0 x) → Ty.WF s'.sz 0 r →
       Ty.WF s'.sz 0 t → Q (ps, r, e, t) s') :
-    Wp (f.build m) Q s := build_wp hs hm hf h
+    Wp (f.build tab m) Q s := build_wp hs hm hf h
 
 macro_rules
   | `(tactic| wp_step) => `(tactic| leaf build_wp)
@@ -2079,10 +2086,11 @@ theorem writtenMap_wf (vs : List String) (sz : Nat) (x : String) :
     exact Ty.WF_gen.mpr (List.findIdx?_eq_some_iff_findIdx_eq.mp hi).1
   · exact Ty.WF_unit
 
-theorem scheme_wp {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInfo} (hs : s.WF)
+theorem scheme_wp {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInfo} {tab : Table}
+    (hs : s.WF)
     (hf : f.Src)
     (h : ∀ n t s', s.sz ≤ s'.sz → s'.WF → Ty.WF s'.sz n t → Q (n, t) s') :
-    Wp f.scheme Q s := by
+    Wp (f.scheme tab) Q s := by
   unfold FnInfo.scheme
   dsimp only
   refine Wp.bind (build_wp (g := f.writtenVars.length) hs (writtenMap_wf _ _) hf ?_)
