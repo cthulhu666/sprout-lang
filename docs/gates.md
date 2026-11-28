@@ -89,6 +89,20 @@ it. So the gate's silence about a non-compiling example is not a permanent exemp
 a deliberately-uncompilable fixture to `examples/` therefore passes today and can fail later for
 reasons unrelated to the commit that breaks it.
 
+### What the golden corpus does not cover
+
+The one corpus entry that bundles compiler source, `tests/smoke_shapes/11_compiler_bundle.spr`,
+reaches only the front end: `parser`, `layout`, `lexer`, `source`, `ast`, `token`, `types` and the
+session facade. `infer`, `ast_to_ir`, `bundler` and the other back-end modules are in the seed:
+`verify-bootstrap-fixed-point` pins it to the compiler's own output and `just test` runs the suite
+through that compiler, so a miscompile there fails the tests that reach it. A codegen regression
+that still passes shows only in the seed diff. The tooling modules (`formatter`, `lint_rules`,
+`lint_pattern`, the `lsp`/`fmt`/`sproutd`/`analysis_service` drivers) are in neither: the seed holds
+only what `compile_driver` reaches. So a typechecker edit that moves no golden changed no user
+program's IR, and says nothing about the compiler's own code. Kind inference (2026-11; 1,613
+diffstat lines in `infer.sprout` over two commits) moved none. BACKLOG.md tracks the gap as "No
+golden shows codegen on the compiler's back end or its tooling".
+
 ### Reseed before you diff, or the gate answers a question you did not ask
 
 `bootstrap-from-seed` decides whether to rebuild stage-1 by comparing the binary's mtime against

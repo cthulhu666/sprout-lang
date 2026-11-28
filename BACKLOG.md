@@ -1285,9 +1285,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `examples__tui_files` 516 of 893 defines are `stdlib.tui`. A stdlib edit moves goldens, and
   `11_compiler_bundle.spr.ll` (82k lines) moves with most compiler edits. 154 of 542 commits in
   October 2026 touched goldens, so DoD #12's "read the complete diff" is not followed in practice.
-  Fix: snapshot the entry module's own defines plus declares, and replace the compiler bundle
-  with one shape per compiler phase, as "The golden corpus covers the compiler's FRONT END only"
-  asks. See also "`just ir-golden-diff` truncates each file's diff at 40 lines".
+  Fix: snapshot the entry module's own defines plus declares. That takes the compiler code out of
+  shape 11's golden, so land it with "No golden shows codegen on the compiler's back end or its
+  tooling". See also "`just ir-golden-diff` truncates each file's diff at 40 lines".
 - [ ] `P3` **Test recipes copy the same shell.** 29 `clang` lines compile `runtime/*.c` from source
   at link time, and the parallel fan-out loop is pasted 5 times. Most smokes recompile the
   runtime per fixture; `test-conformance-run` is serial (see "`test-gates` is the slowest CI
@@ -2066,15 +2066,15 @@ deferral happened, not for current behaviour. Still open:
 
 ### Sprout-IR / Model-C codegen
 
-- [ ] `P1` **The golden corpus covers the compiler's FRONT END only — a typechecker edit moves no
-  golden.** `tests/smoke_shapes/11_compiler_bundle.spr` is the one entry bundling compiler source,
-  and its header claimed it pulls `stdlib.compiler.*` transitively. It does not: the golden holds
-  `ast`, `lexer`, `parser`, `source`, `token`, `types` and the session facade, and nothing from
-  `infer`, `lowering`, `resolve`, `ast_to_ir`, `ir_lowering`, `bundler`, `dce`, `deriving`,
-  `iface_codec` or `verify_dispatch`. Verified by refactoring `infer.sprout` and getting
-  `ir-golden-diff: 0 differences`. So DoD #12 gives no codegen coverage for the back half of the
-  pipeline — the largest and most delicate part. Fix: a shape that reaches the typed pipeline
-  (importing `stdlib.compiler.infer` directly), or a second bundle shape per phase.
+- [ ] `P1` **No golden shows codegen on the compiler's back end or its tooling.** The one corpus
+  entry bundling compiler source, `tests/smoke_shapes/11_compiler_bundle.spr`, reaches only the
+  front end. `infer`, `ast_to_ir`, `bundler` and the rest are in the seed, where the fixed point
+  and `just test` catch a miscompile; a codegen regression that still passes (a lost
+  optimisation, an extra allocation) shows only in the 20 MB seed diff, which nobody reads.
+  `formatter`, `lint_rules`, `lint_pattern` and the `lsp`/`fmt`/`fmt_cli`/`sproutd`/
+  `analysis_service` drivers are not in the seed either. Fix: goldens of each compiler module's
+  own defines; the snapshot scripts read only `examples/` and `tests/smoke_shapes/` and need a
+  way to emit a module without `main`. Pairs with "Golden IR snapshots whole programs".
 
 - [ ] `P2` **Tuple-return CPR does not fire on a SELF-RECURSIVE call**, so a recursive
   tuple-returning reduction boxes once per step. CPR fires on the outer call; on the function's own

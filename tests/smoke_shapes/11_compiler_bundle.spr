@@ -5,17 +5,14 @@ import stdlib.compiler.source as source
 
 # The one golden-corpus program that bundles the SELF-HOSTED COMPILER.
 #
-# Every other corpus entry is a user-level program, so its IR moves only when
-# codegen for user constructs moves. This one pulls compiler modules in
-# transitively through `stdlib.repl`, which makes its golden the only place a
-# change to the compiler's OWN internals shows up as an IR diff.
+# Every other corpus entry is a user-level program. This one pulls compiler
+# modules in through `stdlib.repl`, so its golden shows codegen changes on
+# compiler code.
 #
-# WHAT IT ACTUALLY REACHES is the front end plus the session facade: `ast`,
-# `lexer`, `parser`, `source`, `token`, `types`. NOT `infer`, `lowering`,
-# `resolve`, `ast_to_ir`, `ir_lowering`, `bundler`, `dce`, `deriving`,
-# `iface_codec` or `verify_dispatch` — a typechecker edit moves no golden at
-# all. Verify with `grep stdlib.compiler. <this shape's golden>` before relying
-# on it; BACKLOG.md §Sprout-IR tracks widening it.
+# It reaches the front end plus the session facade: `ast`, `layout`, `lexer`,
+# `parser`, `source`, `token`, `types`. DCE prunes the back end (`infer`,
+# `ast_to_ir`, `bundler`, ...); docs/gates.md "What the golden corpus does not
+# cover" says what checks those.
 #
 # The coverage it does give is load-bearing, not incidental bulk: it noticed the
 # `SourcePos` ADT→record conversion (the tag dispatch a single-constructor match
@@ -36,12 +33,6 @@ import stdlib.compiler.source as source
 # `repl.run()` is CALLED rather than merely imported: an unreferenced import
 # gives the bundler license to emit none of the module, and the whole point here
 # is that the compiler's code reaches the IR.
-#
-# **What it actually covers, measured 2026-09-09:** `ast`, `lexer`, `parser`,
-# `source`, `token`, `types` — the modules `repl.run()` reaches. DCE prunes the
-# rest, so `infer`, `lowering`, `ast_to_ir` and `ir_lowering` are NOT in this
-# golden and a change to them reports "0 differences" for want of coverage, not
-# for want of a diff. Read that zero accordingly.
 #
 # `stdlib.compiler.source` is imported DIRECTLY, and used, on purpose. The
 # transitive path through `stdlib.repl` is what supplies the breadth, but it is
