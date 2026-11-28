@@ -235,6 +235,11 @@ export let type_marker_tag: String = "@type:"
 export fn class_marker_key(name: String) -> String = class_marker_tag ++ name
 export fn inst_marker_key(class_name: String, head: String) -> String = "@inst:" ++ class_name ++ ":" ++ head
 export fn arity_marker_key(ctor: String) -> String = "@arity:" ++ ctor
+
+# The declared parameter count an `@arity:` marker holds (infer.arity_marker writes it).
+export fn arity_marker_count(marker: Scheme) -> Maybe Int =
+  let TConst id = scheme_type(marker) else Nothing
+  in parse_int(type_id_name(id))
 export fn fwd_marker_key(tyvar: String, class_name: String) -> String = fwd_marker_tag ++ tyvar ++ ":" ++ class_name
 export fn eta_fwd_marker_key(tyvar: String, class_name: String) -> String = "@eta_fwd:" ++ tyvar ++ ":" ++ class_name
 export fn eta_fwdvar_marker_key(tyvar: String) -> String = "@eta_fwdvar:" ++ tyvar

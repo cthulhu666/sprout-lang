@@ -1,0 +1,11 @@
+module main
+
+# Fixed: every declared argument is supplied.
+
+class Pairing f
+  fn pairing(xs: f Int, n: Int) -> Int
+
+instance Pairing List
+  fn pairing(xs: List Int, n: Int) -> Int = n + list_length(xs)
+
+fn main() -> Unit !{IO} = print(pairing([1, 2], 10))

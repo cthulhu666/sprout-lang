@@ -1281,9 +1281,10 @@ fn unknown_receiver_msg(field_name: String) -> String =
 
 # --- Variable ---
 
-# A value-position reference to a class method (`@class:{name}` marker present)
-# becomes a TMethodRef carrying the class name, so lowering can eta-expand it
-# against the final substituted type and fill its dictionary from Evidence.
+# A value-position reference to a class method with no own `where` (`@class:{name}`
+# marker present) becomes a TMethodRef carrying the class name, so lowering can
+# eta-expand it against the final substituted type and fill its dictionary from
+# Evidence. One with an own `where` was rewritten to a lambda by value_ref_eta.
 # Callee-position methods never reach here — infer_call_var builds their TVar
 # directly.  Detection precision is load-bearing: lowering lowers a TVar as a plain
 # variable and eta-expands only a TMethodRef, from its Evidence.
@@ -1304,7 +1305,7 @@ fn value_var_node(name: String, t: types.Type, pos: source.SourcePos, env: Dict 
 # Two references need it, for the same underlying reason — a bare mention has no call site, and
 # the passes downstream only know how to give a name its arguments AT one.
 #
-# (a) A user `fn` carrying its own `where` clause.
+# (a) A user `fn`, or a class method, carrying its own `where` clause.
 #
 # Constrained functions take one hidden parameter per method of each constraint's class (plus its
 # transitive superclasses), appended after the user-visible ones. A CALL supplies those — infer
@@ -1326,26 +1327,27 @@ fn value_var_node(name: String, t: types.Type, pos: source.SourcePos, env: Dict 
 # lets a constrained existential (`| Drawable (any Shape)`) work: its hidden witness slots are
 # filled at the synthesized call, exactly as they are at a hand-written one.
 #
-# Class methods are excluded — the `@class:` marker routes them to TMethodRef, which lowering
-# eta-expands from Evidence. Zero-arity names are excluded too: there is no lambda to build, and
-# `\-> make()` is not a shape the language has.
+# A class method with an own `where` is case (a) too: the `@class:` marker would route it to
+# TMethodRef, whose Evidence names the class constraint only, so its own dictionaries would be
+# missing. A method without one keeps TMethodRef. A local shadowing the name has a mono scheme
+# and is never rewritten.
+#
+# A zero-parameter name becomes a zero-parameter lambda, typed `() -> T` like the function. A
+# nullary constructor is a value, not a function, so it is left alone.
 fn value_ref_eta(name: String, scheme: types.Scheme, pos: source.SourcePos, env: Dict types.Scheme) -> Maybe ast.Expr =
-  match dict_get(types.class_marker_key(name), env) with
-  | Just _ -> Nothing
-  | Nothing ->
-      match types.scheme_constraints(scheme) with
-      | [_ | _] -> constrained_fn_eta_lambda(name, pos, env)
-      | [] ->
-          match dict_get(ctor_arity_key(name), env) with
-          | Just _ -> constrained_fn_eta_lambda(name, pos, env)
-          | Nothing -> Nothing
+  match types.scheme_constraints(scheme) with
+  | [_ | _] -> constrained_fn_eta_lambda(name, pos, env)
+  | [] ->
+      match dict_get(ctor_arity_key(name), env) with
+      | Just _ -> constrained_fn_eta_lambda(name, pos, env)
+      | Nothing -> Nothing
 
 # Arity comes from the DECLARED parameter count, not from counting arrows in the type. A local
 # binding that shadows a top-level function drops the marker in bind_local_scheme, so a shadowed name
 # returns Nothing here and keeps today's behaviour.
 fn constrained_fn_eta_lambda(name: String, pos: source.SourcePos, env: Dict types.Scheme) -> Maybe ast.Expr =
   let Just arity = fn_declared_arity(name, env) else Nothing
-  in if arity == 0 then Nothing
+  in if arity == 0 && dict_member(ctor_arity_key(name), env) then Nothing
      else Just(ast.LambdaExpr(
        eta_fn_params(arity, 0),
        ast.CallExpr(ast.VarExpr(name, pos), eta_fn_args(arity, 0, pos), pos),
@@ -1953,14 +1955,8 @@ fn type_name_is_linear(name: String, env: Dict types.Scheme) -> Bool =
   dict_member(types.linear_marker_key(name), env)
 
 fn fn_declared_arity(name: String, env: Dict types.Scheme) -> Maybe Int =
-  match arity_marker_for(name, env) with
-  | Nothing -> Nothing
-  | Just scheme ->
-      match scheme with
-      | types.Scheme _ _ body _ _ ->
-          match body with
-          | types.TConst id -> parse_int(types.type_id_name(id))
-          | _ -> Nothing
+  let Just marker = arity_marker_for(name, env) else Nothing
+  in types.arity_marker_count(marker)
 
 # A function's `@arity:` marker, else a constructor's `@ctor:` one. Order is
 # arbitrary — a name cannot hold both — and BOTH are removed by bind_local_scheme
@@ -2372,6 +2368,10 @@ fn check_call_constraint(
 # dicts like any constrained fn. The method's go in first so the class dict lands
 # ahead of them — lowering appends dicts after the user args and preserves this
 # order, the layout generate_one_class_wrapper documents.
+#
+# The class dictionary, when there is one, LEADS the arguments: the post-pass and lowering
+# read a leading dict as the class's. A call with no user arguments has its own dicts first
+# otherwise, so there a class slot is always emitted (with_class_slot).
 fn check_class_method_call(
   class_marker: types.Scheme,
   method_name: String,
@@ -2393,9 +2393,23 @@ fn check_class_method_call(
         inject_constrained_fn_dicts_via_field(method_name, constraints,
           prog_to_fresh, env, typed_callee, typed_args, subst, ret_t, s3, es3, call_eff, pos)
         else InferErr p m -> InferErr(p, m)
+      with_own = tcall_arg_list(with_dicts, typed_args)
   in
-    check_instance_for_marker(class_marker, method_name, typed_callee,
-      tcall_arg_list(with_dicts, typed_args), subst, env, ret_t, s4, es4, eff4, pos)
+    with_class_slot(list_length(typed_args) == 0, with_own, class_marker,
+      check_instance_for_marker(class_marker, method_name, typed_callee, with_own,
+        subst, env, ret_t, s4, es4, eff4, pos))
+
+# A zero-argument call whose class dictionary inference could not decide gets a hole in
+# the leading slot, for the post-pass to fill. An unfilled one reads as a missing
+# dictionary to verify_dispatch (check_taken).
+fn with_class_slot(no_user_args: Bool, before: List typed_ast.TypedExpr, class_marker: types.Scheme,
+                   r: InferResult) -> InferResult =
+  match (r, class_marker) with
+  | (InferOk(typed_ast.TCall callee after t pos) s eff_s eff, types.Scheme _ _ (types.TConst class_name) _ _) ->
+      if no_user_args && list_length(after) == list_length(before)
+      then InferOk(typed_ast.TCall(callee, Cons(hole_tdict(types.type_id_name(class_name), pos), after), t, pos), s, eff_s, eff)
+      else r
+  | (_, _) -> r
 
 # The arg list of a TCall the injector just built, or `fallback` if it produced
 # anything else — the injector always returns a TCall, so the fallback is the
@@ -3872,6 +3886,20 @@ fn seed_forward_markers(constraints: List ast.TypeConstraint, prog_to_fresh: Dic
   | Nil -> env
   | Cons c rest ->
       seed_forward_markers(rest, prog_to_fresh, seed_one_constraint_marker(c, prog_to_fresh, env))
+
+# An instance context variable the method's signature never mentions has no fresh
+# variable to key a marker by, yet the context still forwards its dictionary: a call
+# of a class method free of the class variable takes it. The key is a stand-in name.
+fn seed_context_only_markers(constraints: List ast.TypeConstraint, prog_to_fresh: Dict types.Type,
+                             env: Dict types.Scheme) -> Dict types.Scheme =
+  list_fold(\ (acc, c) -> seed_context_only_marker(c, prog_to_fresh, acc), env, constraints)
+
+fn seed_context_only_marker(c: ast.TypeConstraint, prog_to_fresh: Dict types.Type,
+                            env: Dict types.Scheme) -> Dict types.Scheme =
+  let ast.TypeConstraint class_name type_args = c
+      [ast.TypeName prog_var | _] = type_args else env
+      Nothing = dict_get(prog_var, prog_to_fresh) else env
+  in seed_fwd_with_supers(class_name, FreshTVarName("$ctx_" ++ prog_var), ProgVarName(prog_var), env)
 
 # Each named variable as `TApp(<source name>, <its seeded variable>)`.
 fn declared_var_pairs(names: List String, prog_to_fresh: Dict types.Type) -> List types.Type =
@@ -12034,13 +12062,22 @@ fn try_rewrite_for_return_dispatch(
   # The method's own `where` dicts follow the user arguments here as on the input path,
   # and settle the same way (settled_method_dicts).
   return_dispatch_with(env, subst, fn_,
-    list_append(leading_tdicts(args), settled_method_dicts(env, subst, fn_, strip_leading_tdicts(args), t, pos)),
+    list_append(class_dict_prefix(args),
+      settled_method_dicts(env, subst, fn_, drop_class_dict(args), t, pos)),
     t, pos, class_name, class_vars, method_type)
 
-fn leading_tdicts(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
+# The class dict leads the arguments (check_class_method_call), so it is exactly a leading
+# dict: a call with no user arguments always has the slot, and a call with some has no
+# other dict before them.
+fn class_dict_prefix(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
   match args with
-  | [typed_ast.TDict c dt dp ev | rest] -> Cons(typed_ast.TDict(c, dt, dp, ev), leading_tdicts(rest))
+  | [typed_ast.TDict c t p ev | _] -> [typed_ast.TDict(c, t, p, ev)]
   | _ -> []
+
+fn drop_class_dict(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
+  match args with
+  | [typed_ast.TDict _ _ _ _ | rest] -> rest
+  | _ -> args
 
 fn return_dispatch_with(
   env: Dict types.Scheme,
@@ -12067,7 +12104,7 @@ fn return_dispatch_with(
       # position rather than letting it reach the linker.
       match concrete_type_str(resolved_t) with
       | Nothing -> keep_or_forward_dispatch(env, subst, fn_, args, t, pos, class_name, resolved_t)
-      | Just _ -> concrete_dispatch_call(env, subst, fn_, strip_leading_tdicts(args), t, pos, class_name, resolved_t)
+      | Just _ -> concrete_dispatch_call(env, subst, fn_, drop_class_dict(args), t, pos, class_name, resolved_t)
 
 # Input-position dispatch resolves eagerly during inference, so a call that
 # already carries a dict is left exactly as it is — re-deriving it here could only
@@ -12254,7 +12291,7 @@ fn keep_or_forward_dispatch(
 ) -> typed_ast.TypedExpr =
   match forwarded_tdict_for_tyvar(env, subst, class_name, resolved_t, pos) with
   | Nothing -> typed_ast.TCall(fn_, args, t, pos)
-  | Just tdict -> typed_ast.TCall(fn_, Cons(tdict, strip_leading_tdicts(args)), t, pos)
+  | Just tdict -> typed_ast.TCall(fn_, Cons(tdict, drop_class_dict(args)), t, pos)
 
 # Find the @fwd marker whose type variable is THE SAME as the dispatch variable
 # under the final substitution.
@@ -13668,14 +13705,21 @@ fn register_class_method(type_params: List String, sig: ast.ClassMethodSig,
       #
       # Over `alias_env`, so a method's signature resolves aliases as its
       # implementations do — the call site reads THIS scheme.
-      with_linear_bounds(name, bounds,
-        register_class_method_over(
-          collect_ret_type_vars(Just(ret_type), collect_param_type_vars(params, type_params)),
-          name, params, ret_type, effects_maybe, constraints, alias_env, env))
+      with_method_arity(name, list_length(params),
+        with_linear_bounds(name, bounds,
+          register_class_method_over(
+            collect_ret_type_vars(Just(ret_type), collect_param_type_vars(params, type_params)),
+            name, params, ret_type, effects_maybe, constraints, alias_env, env)))
+
+# The declared parameter count, which the curried type cannot give. It judges calls
+# of the method (call_arity_error_for) and sizes the eta lambda of a bare mention
+# (lowering.sprout). Set after the scheme is bound, which drops any `@arity` for the name.
+fn with_method_arity(name: String, arity: Int, env: Dict types.Scheme) -> Dict types.Scheme =
+  dict_set(types.arity_marker_key(name), arity_marker(arity), env)
 
 # Split out so the binder list is computed once: it both quantifies the scheme
 # and positions the method's own constraint heads. Bound as a local is, so a
-# shadowed prelude `fn`'s `@arity` goes, or its count would judge the method's calls.
+# shadowed prelude `fn`'s `@arity` goes, and the caller re-adds the method's own.
 fn register_class_method_over(binders: List String, name: String, params: List ast.Param,
                               ret_type: ast.TypeExpr, effects_maybe: Maybe (List String),
                               constraints: List ast.TypeConstraint,
@@ -13999,8 +14043,9 @@ fn check_instance_method(
         # both reach the body as hidden dictionaries.
         let fwd_env = seed_unann_names(own_unann_vars(types.inst_owner_prefix ++ name, params, ret_maybe),
                         seed_sig_var_names(prog_to_fresh,
-                          seed_forward_markers(list_append(inst_constraints, method_constraints), prog_to_fresh,
-                            with_bounded_decl(bounds != Nil || head.bounds != Nil, env))))
+                          seed_context_only_markers(inst_constraints, prog_to_fresh,
+                            seed_forward_markers(list_append(inst_constraints, method_constraints), prog_to_fresh,
+                              with_bounded_decl(bounds != Nil || head.bounds != Nil, env)))))
         let body_env = extend_env_with_params(params, ctor_param_types(inst_type), fwd_env)
         enter_try_decl(state, env, fn_return_type(inst_type, list_length(params)))
         br <- typecheck_expr(state, body_env, unifier.without_deferred_modes(subst), eff_subst, body)

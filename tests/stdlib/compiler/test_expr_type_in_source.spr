@@ -292,6 +292,11 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a class method declared in the same source reports its class",
       string.contains(own_method, "where ") && string.contains(own_method, "MyShow a"))
 
+    # A method's own `where` stays beside the class constraint.
+    trav <- rendered_type(plain_source(), "traverse_values", sr, Nil, cache)
+    assert_true(state, "a class method with its own where reports both constraints",
+      string.contains(trav, "Traversable t") && string.contains(trav, "Applicative f"))
+
     # Negative control: "attach a clause to any name found in the env" passes both
     # assertions above and fails here.
     unconstrained <- rendered_type(plain_source(), "twice", sr, Nil, cache)

@@ -1,0 +1,136 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.sort (sort_by_values)
+
+# A bare class method whose signature has its own `where` takes the same eta rewrite as a
+# constrained `fn`: its own dictionaries are filled at the synthesized call. Methods
+# without an own `where` keep the evidence-driven path (test_method_value_arity.spr).
+
+class Biggest f
+  fn biggest(xs: f a) -> a where Ord a
+
+instance Biggest List
+  fn biggest(xs: List a) -> a where Ord a =
+    match xs with
+    | Nil -> panic("empty")
+    | Cons x rest -> list_fold(\ (acc, y) -> if compare(y, acc) > 0 then y else acc, x, rest)
+
+fn apply(f: List Int -> Int, xs: List Int) -> Int = f(xs)
+
+fn apply_poly(f: f a -> a, xs: f a) -> a = f(xs)
+
+# The caller's own constraints are the forwarded slots.
+fn top(xs: f a) -> a where Biggest f, Ord a = apply_poly(biggest, xs)
+
+# An instance context adds the inner class dictionary to the eta lambda.
+type Wrap g a = Wrap(g a)
+
+instance Biggest (Wrap g) where Biggest g
+  fn biggest(xs: Wrap g a) -> a where Ord a =
+    match xs with
+    | Wrap inner -> biggest(inner)
+
+fn wrapped(xs: Wrap List Int) -> Int = apply_poly(biggest, xs)
+
+# Non-argument positions.
+fn via_let(xs: List Int) -> Int =
+  let g = biggest
+  in g(xs)
+
+let top_level_pick: List Int -> Int = biggest
+
+fn returns_it() -> List Int -> Int = biggest
+
+# A parameter and a local named like the method win; neither is rewritten.
+fn param_wins(biggest: List Int -> Int, xs: List Int) -> Int = apply(biggest, xs)
+
+fn local_wins(xs: List Int) -> Int =
+  let biggest = \ (ys) -> list_length(ys)
+  in apply(biggest, xs)
+
+# Two own constraints, the first with a superclass: slot count and order matter.
+class Describe f
+  fn describe(xs: f a) -> String where Ord a, ToString a
+  fn pair_with(x: b, xs: f a) -> String where Ord a, ToString a, ToString b
+  fn make_adder(xs: f a) -> Int -> Int where Ord a
+  fn first_of(xs: f a) -> a where Ord a
+
+instance Describe List
+  fn describe(xs: List a) -> String where Ord a, ToString a =
+    to_string(list_length(xs)) ++ ":" ++ to_string(list_fold(\ (m, y) -> if compare(y, m) > 0 then y else m, list_head_or(xs), xs))
+  fn pair_with(x: b, xs: List a) -> String where Ord a, ToString a, ToString b =
+    to_string(x) ++ "/" ++ describe(xs)
+  fn make_adder(xs: List a) -> Int -> Int where Ord a = \n -> n + list_length(xs)
+  fn first_of(xs: List a) -> a where Ord a = list_head_or(xs)
+
+fn list_head_or(xs: List a) -> a =
+  match xs with
+  | [x | _] -> x
+  | Nil -> panic("empty")
+
+fn use_describe(f: List String -> String, xs: List String) -> String = f(xs)
+
+fn use_pair(f: Int -> List String -> String, n: Int, xs: List String) -> String = f(n, xs)
+
+fn use_adder(mk: List String -> Int -> Int, xs: List String) -> Int = mk(xs)(10)
+
+fn use_first(f: List String -> String, xs: List String) -> String = f(xs)
+
+# An effectful method reached through a higher-order function that is effectful.
+class Shout f
+  fn shout(xs: f a) -> String !{IO} where ToString a
+
+instance Shout List
+  fn shout(xs: List a) -> String !{IO} where ToString a =
+    do
+      print("shouting")
+      to_string(list_length(xs)) ++ "!"
+
+fn use_shout(f: List Int -> String !{IO}, xs: List Int) -> String !{IO} = f(xs)
+
+# Zero-arity: a method with an own `where` and a plain constrained fn, both bare.
+class Seed f
+  fn seed_of() -> f a where Monoid a
+
+instance Seed List
+  fn seed_of() -> List a where Monoid a = [empty()]
+
+fn mk() -> a where Monoid a = empty()
+
+fn force_s(f: () -> String) -> String = f()
+
+fn force_list(f: () -> List String) -> List String = f()
+
+# Called directly, the method's own dictionary (fixed only by the declared return type)
+# survives the post-pass that settles the class dictionary.
+fn direct_seed() -> List String = seed_of()
+
+# The standard library's own methods with an own `where`.
+fn sort_via(f: (Int -> Int) -> List Int -> List Int, xs: List Int) -> List Int = f(\n -> 0 - n, xs)
+
+fn trav(g: (Int -> Maybe Int) -> List Int -> Maybe (List Int), xs: List Int) -> Maybe (List Int) =
+  g(\n -> Just(n + 1), xs)
+
+fn main() -> Unit !{IO} =
+  do
+    shouted <- use_shout(shout, [1, 2, 3])
+    run_suite("method own where as a value", [
+      check_eq("concrete", apply(biggest, [3, 9, 2]), 9),
+      check_eq("forwarding caller, Int", top([3, 9, 2]), 9),
+      check_eq("forwarding caller, String", top(["b", "z", "a"]), "z"),
+      check_eq("instance context", wrapped(Wrap([4, 8, 1])), 8),
+      check_eq("let-bound", via_let([5, 1]), 5),
+      check_eq("annotated top-level let", top_level_pick([2, 7]), 7),
+      check_eq("returned from a fn", returns_it()([6, 1]), 6),
+      check_eq("parameter wins", param_wins(\ (ys) -> list_length(ys), [1, 2, 3]), 3),
+      check_eq("local wins", local_wins([1, 2]), 2),
+      check_eq("two own constraints", use_describe(describe, ["a", "c", "b"]), "3:c"),
+      check_eq("two own constraints and a free variable", use_pair(pair_with, 7, ["x", "y"]), "7/2:y"),
+      check_eq("declared arity, function result", use_adder(make_adder, ["p", "q"]), 12),
+      check_eq("not the first method", use_first(first_of, ["m", "n"]), "m"),
+      check_eq("effectful", shouted, "3!"),
+      check_eq("sort_by_values", sort_via(sort_by_values, [1, 3, 2]), [3, 2, 1]),
+      check_eq("traverse_values", trav(traverse_values, [1, 2]), Just([2, 3])),
+      check_eq("zero arity, constrained fn", force_s(mk), ""),
+      check_eq("zero arity, method", list_length(force_list(seed_of)), 1),
+      check_eq("zero arity, method called directly", list_length(direct_seed()), 1)
+    ])

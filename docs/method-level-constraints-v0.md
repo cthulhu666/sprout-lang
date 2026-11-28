@@ -34,8 +34,7 @@ class byte-identical.
 **Non-goals.** A `forall` surface — deferred, with its own trigger, in
 `docs/scoped-type-variables-analysis-2026-07-26.md`; it solves a different
 problem (rigid variables, rank-2 arguments) and nothing here needs it.
-Inferring the constraint on the instance side (§4). Fixing the constrained
-method-value gap (§8).
+Inferring the constraint on the instance side (§4).
 
 ## 3. Prior art
 
@@ -115,6 +114,14 @@ error at codegen, or — if the counts happen to agree — as a dictionary
 dispatched through the wrong slot. The invariant is recorded at
 `generate_one_class_wrapper`.
 
+Inside inference the class dictionary of a call **leads** its arguments, and a
+leading dictionary is read as the class's. A call with no user arguments would
+put its method-level dictionaries first when inference found no class dictionary,
+so `check_class_method_call` then emits a hole in the leading slot
+(`with_class_slot`); the post-pass fills it, and one left unfilled reads as a
+missing dictionary (`verify_dispatch`). No pass tells the two groups apart by
+class name.
+
 A forwarded dictionary slot is a heap value. Its `TVar` carries the method's
 scheme type, never a scalar: type-aware rooting reads that field, and naming a
 non-heap type there drops the root (`docs/compiler-internals.md` §Type-aware GC
@@ -148,16 +155,21 @@ transitive superclasses**, not one per constraint. `where Applicative f` is
 three slots (`pure`, `map2`, and `Functor`'s `fmap`). A class with no
 superclass and one method hides the bug entirely.
 
+### 7.1 In value position
+
+A bare method with its own `where` — `list_map(show_all, xss)` — has no call to hang
+the method's dictionaries on, so `infer.value_ref_eta` rewrites the mention into the
+lambda a programmer would write (`\xs -> show_all(xs)`), exactly as for a constrained
+`fn`. The synthesized call is an ordinary call: infer injects the dictionaries, resolve
+fills them, and a caller's `where` constraints are forwarded. A method with no own `where`
+keeps the evidence path (`TMethodRef`). A mention that cannot pick an instance is the
+same error as the call: with two forwarded constraints of the class and a method type that
+never names the class variable it is ambiguous. A zero-parameter method or `fn` becomes a
+zero-parameter lambda, typed `() -> T`. Tests: `tests/stdlib/test_method_own_where_value.spr`,
+`tests/conformance/type_error/ambiguous_bare_method_own_where.spr`.
+
 ## 8. Open
 
-- **A constrained class method in value position.** Passing the method itself
-  bare — e.g. `list_map(show_all, xss)` where `show_all` carries a method-level
-  `where` — fails at codegen: `internal error: under-application of
-  '__tc_Container_List_show_all' reached codegen (arity 2, got 1)`. Calling it
-  applied works, and an ordinary method used in value position *inside* a
-  constrained instance method (bare `to_string` under `where ToString a`) is
-  unaffected — only the constrained method itself, unapplied, hits this. See
-  `tests/stdlib/test_method_level_constraint.spr`.
 - **Instances beyond `List`/`Maybe`.** `Vec` and `Result e` are unimplemented.
 - **Self-dispatch.** An instance method cannot call its own class method; the
   recursion goes in a free helper, as `Eq (List a)` does with `list_eq`.

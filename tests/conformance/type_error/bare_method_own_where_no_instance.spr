@@ -1,0 +1,17 @@
+module main
+
+# A bare method with its own `where`, used at a type with no instance of its class.
+
+class Biggest f
+  fn biggest(xs: f a) -> a where Ord a
+
+instance Biggest List
+  fn biggest(xs: List a) -> a where Ord a =
+    match xs with
+    | Nil -> panic("empty")
+    | [x | _] -> x
+
+fn apply(f: Maybe Int -> Int, xs: Maybe Int) -> Int = f(xs)
+
+fn main() -> Unit !{IO} = print(apply(biggest, Just(1)))
+#~^ ERROR

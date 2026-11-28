@@ -1,0 +1,44 @@
+import stdlib.test (check_eq, run_suite)
+
+# A bare class method is eta-expanded to its DECLARED parameter count. `adder` takes one
+# argument and returns a function, so the wrapper has one parameter, not one per arrow of
+# its type. Applying the result as `mk(xs)(n)` must not over-apply it.
+
+class Adder f
+  fn adder(xs: f Int) -> Int -> Int
+
+instance Adder List
+  fn adder(xs: List Int) -> Int -> Int = \n -> n + list_length(xs)
+
+# An instance context makes the eta lambda carry the inner dictionary.
+type Wrap g a = Wrap(g a)
+
+instance Adder (Wrap g) where Adder g
+  fn adder(xs: Wrap g Int) -> Int -> Int =
+    match xs with
+    | Wrap inner -> \n -> adder(inner)(n) + 1000
+
+fn use_adder(mk: List Int -> Int -> Int) -> Int = mk([1, 2])(10)
+
+fn use_adder_wrap(mk: Wrap List Int -> Int -> Int) -> Int = mk(Wrap([1, 2, 3]))(10)
+
+fn use_adder_poly(mk: f Int -> Int -> Int, xs: f Int) -> Int = mk(xs)(10)
+
+# The class constraint is the caller's, so the method is a forwarded slot.
+fn go(xs: f Int) -> Int where Adder f = use_adder_poly(adder, xs)
+
+# A zero-arity method has no parameter to expand: bare and called both work.
+fn bare_empty() -> String = use_empty(empty)
+
+fn use_empty(mk: () -> String) -> String = mk()
+
+fn main() -> Unit !{IO} =
+  run_suite("method value arity", [
+    check_eq("bare method, instance", use_adder(adder), 12),
+    check_eq("bare method, instance context", use_adder_wrap(adder), 1013),
+    check_eq("bare method, forwarded, List", go([1, 2, 3, 4]), 14),
+    check_eq("bare method, forwarded, Wrap", go(Wrap([1])), 1011),
+    check_eq("lambda around method", use_adder(\ (xs) -> adder(xs)), 12),
+    check_eq("zero-arity method, bare", bare_empty(), ""),
+    check_eq("zero-arity method, called", empty(), "")
+  ])

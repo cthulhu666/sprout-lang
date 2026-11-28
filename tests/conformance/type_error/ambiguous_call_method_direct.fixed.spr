@@ -1,0 +1,19 @@
+module main
+
+# Fixed: one `Tagged` constraint, so the call has one instance to use.
+
+class Tagged f
+  fn tag(n: Int) -> String
+  fn wrap1(x: a) -> f a
+
+instance Tagged List
+  fn tag(n: Int) -> String = "list"
+  fn wrap1(x: a) -> List a = [x]
+
+instance Tagged Maybe
+  fn tag(n: Int) -> String = "maybe"
+  fn wrap1(x: a) -> Maybe a = Just(x)
+
+fn g(p: p Int) -> String where Tagged p = tag(1)
+
+fn main() -> Unit !{IO} = print(g([1]))

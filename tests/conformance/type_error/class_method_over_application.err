@@ -1,0 +1,1 @@
+ERROR: check: 'main.adder' expects 1 arguments, got 2 — if it returns a function, apply the rest in a separate call: `main.adder(…)(…)` in function main

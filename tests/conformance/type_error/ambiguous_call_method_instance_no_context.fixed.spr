@@ -1,0 +1,19 @@
+module main
+
+# Fixed: the instance context forwards one `Tagged` constraint, so the call has an instance.
+
+class Tagged f
+  fn tag(n: Int) -> String
+  fn wrap1(x: a) -> f a
+
+instance Tagged List
+  fn tag(n: Int) -> String = "list"
+  fn wrap1(x: a) -> List a = [x]
+
+type Box f a = Box(f a)
+
+instance Tagged (Box f) where Tagged f
+  fn tag(n: Int) -> String = "box(" ++ tag(n) ++ ")"
+  fn wrap1(x: a) -> Box f a = Box(wrap1(x))
+
+fn main() -> Unit !{IO} = print("ok")

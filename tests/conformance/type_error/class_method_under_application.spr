@@ -1,0 +1,12 @@
+module main
+
+# Under-application of a class method is an arity error, as it is for a plain `fn`.
+
+class Pairing f
+  fn pairing(xs: f Int, n: Int) -> Int
+
+instance Pairing List
+  fn pairing(xs: List Int, n: Int) -> Int = n + list_length(xs)
+
+fn main() -> Unit !{IO} = print(pairing([1, 2]))
+#~^ ERROR

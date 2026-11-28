@@ -1,0 +1,14 @@
+module main
+
+# A class method has a declared parameter count like any `fn`. `adder` takes one
+# argument and returns a function, so two arguments in one call is over-application,
+# rejected where it is written rather than at codegen.
+
+class Adder f
+  fn adder(xs: f Int) -> Int -> Int
+
+instance Adder List
+  fn adder(xs: List Int) -> Int -> Int = \n -> n + list_length(xs)
+
+fn main() -> Unit !{IO} = print(adder([1, 2], 10))
+#~^ ERROR
