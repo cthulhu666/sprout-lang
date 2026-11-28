@@ -279,11 +279,12 @@ theorem fresh_leaf_sk {Q : Ty → CState → Prop} {s : CState} (hs : s.WF)
   simp [CState.sz]
 
 /-- `elabTy` with a map of in-range, named-free, `ok g` values. -/
-theorem elabTy_leaf_gen {Q : Ty → CState → Prop} {s : CState} {a : Ty} {f : String → Ty} {g : Nat}
+theorem elabTy_leaf_gen {Q : Ty → CState → Prop} {s : CState} {tab : Table} {a : Ty}
+    {f : String → Ty} {g : Nat}
     (hwf : ∀ x, Ty.WF s.sz g (f x)) (hnf : ∀ x, (f x).NF) (hok : ∀ x, (f x).ok g = true) (hsf : Ty.surf a = true)
     (h : ∀ r, a.elab f = some r → Ty.WF s.sz g r → r.NF → r.ok g = true → Q r s) :
-    Wp (elabTy f a) Q s := by
-  refine elabTy_elab f a Q s hsf fun r s' e he => ?_
+    Wp (elabTy tab f a) Q s := by
+  refine elabTy_elab tab f a Q s hsf fun r s' e he => ?_
   subst e
   exact h r he (Ty.elab_wf hwf a r he) (Ty.elab_nf hnf a r he) (Ty.elab_ok hok a r he)
 
@@ -294,7 +295,7 @@ def RetB (m : String → Ty) (sig : Option (Ty × Eff)) (r : Ty) (e : Eff) : Pro
   | none => e = .pure ∧ ∃ j, r = .mv j
 
 theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CState} {f : FnInfo}
-    {m : String → Ty} {g : Nat} (hs : s.WF)
+    {tab : Table} {m : String → Ty} {g : Nat} (hs : s.WF)
     (hwf : ∀ x, Ty.WF s.sz g (m x)) (hnf : ∀ x, (m x).NF) (hok : ∀ x, (m x).ok g = true)
     (hsp : ∀ p ∈ f.params, ∀ t, p.2 = some t → t.surf = true)
     (hsr : ∀ r e, f.sig = some (r, e) → r.surf = true)
@@ -306,7 +307,7 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
       (f.complete = true → s' = s ∧ ParamsTy m f.params ps ∧ (∀ x ∈ ps, x.ok g = true) ∧
         r.ok g = true) →
       Q (ps, r, e, t) s') :
-    Wp (f.build m) Q s := by
+    Wp (f.build tab m) Q s := by
   unfold FnInfo.build
   dsimp only
   refine Wp.bind (Wp.forIn_prefix
@@ -434,14 +435,15 @@ theorem gmap_props (f : FnInfo) (sz : Nat) :
        simp [Ty.ok, this])
     | simp [Ty.NF, namedIn, Ty.ok, Ty.noSk]
 
-theorem scheme_sound {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInfo} (hs : s.WF)
+theorem scheme_sound {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInfo} {tab : Table}
+    (hs : s.WF)
     (hsp : ∀ p ∈ f.params, ∀ t, p.2 = some t → t.surf = true)
     (hsr : ∀ r e, f.sig = some (r, e) → r.surf = true) (hc : f.complete = true)
     (h : ∀ n sc, n = f.writtenVars.length → sc.ok n = true → sc.noSk = true →
       (∀ (m : String → Ty) (ts : List Ty), (∀ v, Ty.inst ts (f.gmap v) = m v) →
         ∀ ps r e, ParamsTy m f.params ps → RetB m f.sig r e → Ty.inst ts sc = mkArr ps r e) →
       Q (n, sc) s) :
-    Wp f.scheme Q s := by
+    Wp (f.scheme tab) Q s := by
   unfold FnInfo.scheme
   dsimp only
   obtain ⟨hW, hN, hO, hS⟩ := gmap_props f s.sz
