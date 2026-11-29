@@ -2020,13 +2020,11 @@ deferral happened, not for current behaviour. Still open:
   entry file does not have. **Recommendation: strip.** Seed-gated.
 - [ ] `P3` **Records PR3 — parser tests** for record-vs-tuple, record-vs-call and shadowing, plus
   the §8 error-message fixtures.
-- [ ] `P2` **Algebraic effect handlers (phase 1: one-shot linear handlers).**
-  `docs/effect-system-handlers-draft.md`. Motivation: eliminate explicit `TestState` threading and
-  establish the infrastructure richer patterns (async, generators, capability injection) build on.
-  Scope: `effect` declarations, `handle`/`with`, implicit perform, multi-label effect rows, one-shot
-  linear codegen via handler-record passing — no heap continuations or setjmp. Constraints:
-  one-shot only, no open effect row polymorphism, no constrained effect operations, and the old
-  `TestState` API stays alongside.
+- [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
+  library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
+  argument, and a `Test` effect. Stages: S0 reserve `handle`/`effect`; S1a/S1b effect rows, `effect`
+  declarations, `!{e}` bound to a row; S2 `handle` typing; S3 rigid effect variables (closes the
+  exemption); S4 a per-task handler list (runtime addition) and codegen; S5 `Test`; S6 IDE, docs.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit
   LLVM DWARF from codegen behind `--debug`, then use `lldb`/`gdb` as the UI — every `TypedExpr`
   already carries a `SourcePos`. M1: DWARF emission + a 4th IR section + the flag wired through,
