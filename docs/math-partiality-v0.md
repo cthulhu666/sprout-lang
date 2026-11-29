@@ -121,8 +121,8 @@ No language returns `0.0`. Rule 2 follows the C/Rust/Java/JS majority.
   and it breaks Sprout's self-hosted bootstrap (no external solver in the seed).
   Out of scope; documented so it is not re-proposed casually.
 - **Exceptions / algebraic effects.** The right long-term home (exceptions are the
-  zero-shot/abortive corner of algebraic effect handlers; see
-  `docs/effect-system-handlers-draft.md`). Deferred: it is a language-sized
+  zero-shot/abortive corner of algebraic effect handlers: `docs/effect-handlers-v0.md`, and §11 of
+  `docs/effect-system-handlers-draft.md` for `exn`). Deferred: it is a language-sized
   feature that must be designed on its own merits, not driven by one stdlib
   function.
 
