@@ -2,6 +2,9 @@
 
 Status note:
 
+- **Superseded (2026-11-29) for §1–10 by `docs/effect-handlers-v0.md`**, which adds value-returning
+  operations, rows and effect variables bound to rows, and fixes §6's soundness gap. §11 (the `exn`
+  effect) still lives here.
 - This document defines the recommended next major effect milestone after the v1
   ergonomics pass described in `effect-system-v1-draft.md`.
 - It is not part of normative v0 or v1.
