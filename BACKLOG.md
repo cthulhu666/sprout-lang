@@ -1981,6 +1981,15 @@ deferral happened, not for current behaviour. Still open:
 
 ### V1 roadmap candidates
 
+- [ ] `P2` **Typed template holes: `${e}` reaches the callee typed, not stringified.** A
+  `StringTemplate` hole carries an evaluated `String`, so a SQL driver cannot tell `18` from
+  `"18"` or send `NULL`; repbit passes every value twice. Design (parked, unapproved):
+  `docs/typed-template-holes-v0.md` — `TemplateOf h`, holes packed as `any C`, drivers retyped off
+  `String`. Also fixes spec §5.7, which describes a coercion the compiler lacks.
+- [ ] `P3` **Quotation and splice (`quote`/`splice`, `Code t`) for macros, SQL and staging.**
+  No way to treat Sprout code as data today. Design (parked, unapproved): `docs/quotation-v0.md`,
+  three stages; stage 1 follows typed template holes, stage 3 (runtime staging) is designed for,
+  not built, and stage 2 waits on the interpreter.
 - [ ] `P2` **Integer ranges: range patterns, half-open forms, diagnostics.** Spec §8.3 is the
   contract for `IntRange`, `a..b` and the `range*` helpers. Open: whether range patterns or
   half-open forms should exist at all, and sharper diagnostics.
