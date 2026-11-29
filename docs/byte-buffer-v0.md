@@ -158,9 +158,9 @@ builder ends). Haskell and Koka both use rank-2 types for exactly this.
 - **Against:** a new effect level touches `unify_effects_applied`, `merge_effects`, the
   enforcement rules, method subsumption (spec §7 rule 8), diagnostics and the printer. It
   covers one type and never becomes general local state without rank-2 types or 5.5's
-  second-class parameters. When the handlers draft
-  ([effect-system-handlers-draft.md](effect-system-handlers-draft.md)) adds rows, `Local` would
-  be rebuilt as an ordinary label.
+  second-class parameters. When effect rows land
+  ([effect-handlers-v0.md](effect-handlers-v0.md) §6.1), `Local` would be rebuilt as an ordinary
+  label.
 
 ### 5.3 A private unsafe creator
 
