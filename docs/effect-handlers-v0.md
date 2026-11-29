@@ -129,6 +129,12 @@ term environment as a function with effect `!{Gfx}`. `export effect` exports the
 operations. A label is module-qualified and imported as a type is (`import render.gfx as gfx`, then
 `!{gfx.Gfx}` and `gfx.draw_cube`). No brace form: the class brace form is deprecated (spec §8.5).
 
+An operation is a top-level name of its module, as a function is. Two effects in one module that
+declare the same operation, or an operation and a function of one name, are a duplicate
+declaration under spec §5's existing rule, reported at the second. An operation named like a
+prelude function shadows it within the module as any top-level declaration does (spec §3.1); the
+module's other code reaches the prelude one as `prelude.name`.
+
 ### 4.2 Handle expressions
 
 ```sprout
@@ -158,7 +164,7 @@ The value of `handle e with …` is the value of `e`.
 ### 4.3 Perform
 
 `draw_cube(…)` in a function whose row contains `Gfx` is a perform. No keyword. An operation used
-as a value (`list_each(gfx.draw_cube_at, xs)`) is a closure that performs when called.
+as a value (`list_each(gfx.shader_bind, shaders)`) is a closure that performs when called.
 
 ## 5. Semantics
 
@@ -175,10 +181,10 @@ with the branch's value. A branch runs with the handlers that were active outsid
 **Extent.** A `handle` is active from the start of `e` until `e` returns. A branch runs only inside
 that extent, interleaved with `e` (§6.4).
 
-**Tasks.** A spawned task starts with no active handlers. `task_spawn` and `task_fork` bodies are
-`!{IO}` (`stdlib/task.sprout`), so a body that performs `Gfx` does not type-check. `with_scope`
-runs its body on the current task, so a `handle` around it covers it; `with_timeout` runs its body
-on a child task, whose `!{IO}` type keeps labels out.
+**Tasks.** A spawned task starts with no active handlers. Every task combinator in
+`stdlib/task.sprout` takes an `!{IO}` body — `task_spawn`, `task_fork`, `with_scope` (which runs
+its body on the current task) and `with_timeout` (on a child task) — so a body that performs `Gfx`
+does not type-check in any of them (§6.1), and no label crosses into a task.
 
 **Handler state** lives in values the branches capture, usually a `Ref` created before the
 `handle`. A graphics handler holds its pipeline cache and tracked state this way.
@@ -206,8 +212,8 @@ which is non-goal 3.
 
 Variables are **flexible** (introduced by instantiating a callee, or by inference) or **rigid** (a
 declaration's own quantified variables, inside its body; §6.5). A flexible variable carries a
-floor, a row of labels and rigid variables, and a ceiling, a label set or "any". A substitution
-maps a variable to a row; applying it replaces the variable and takes the union.
+floor and a ceiling. Both are rows of labels and rigid variables; a ceiling may also be "any". A
+substitution maps a variable to a row; applying it replaces the variable and takes the union.
 
 **Directional meet**, `A` entering a slot `E` (an argument, a return, a stored field), after
 substitution:
@@ -216,11 +222,15 @@ substitution:
    label joins `v`'s floor; if not, reject.
 2. Each variable of `A` that is also in `E` is fine. For a variable `w` of `A` not in `E`: if `E`
    has a flexible variable `v`, a flexible `w` is bound `w := v`, merging bounds, and a rigid `w`
-   joins `v`'s floor (so `list_each`'s body may pass its own `f` to `list_each_go`). If `E` has no
-   flexible variable, a flexible `w`'s ceiling becomes its ceiling ∩ `E`'s labels, and a rigid `w`
-   is rejected.
-3. Reject when any flexible variable's floor is not inside its ceiling. A rigid variable in a floor
-   fits only a ceiling of "any".
+   joins `v`'s floor. If `E` has no flexible variable, a flexible `w`'s ceiling becomes its ceiling
+   ∩ `E` — `E`'s labels and rigid variables — and a rigid `w` is rejected.
+3. Reject when any flexible variable's floor is not inside its ceiling.
+
+Worked through `list_each`'s body with `e` rigid: `list_each_go(f, xs)` instantiates the callee's
+variable as a flexible `v`; passing `f` puts `e` in `v`'s floor (rule 2); the body's row `v` then
+enters the declared `{e}`, so `v`'s ceiling becomes `{e}` (rule 2), and floor `{e}` fits ceiling
+`{e}` (rule 3). The same steps reject `io_apply` (§6.5): its body's row holds rigid `e`, and the
+declared `{IO}` has no flexible variable and does not hold `e`.
 
 An arrow parameter reverses the direction, as today (spec §7 rule 8).
 
@@ -241,11 +251,17 @@ and S1b applies the rules, with tests that fail before it.
 
 For `handle e with L` and its branches:
 
-- `e`'s row must contain `L`, and **must contain no effect variable.** Otherwise a handler inside
-  an effect-polymorphic function would catch performs of `L` arriving through the variable:
-  `fn count(f: Unit -> Unit !{e}) -> Int !{e} = handle (do helper_draw(); f(())) with Gfx …`
-  called with a drawing `f` binds `e := {Gfx}`, the type says the caller's handler sees `f`'s
-  draws, and at run time the inner one takes them.
+- **Flexible variables in `e`'s row close at the `handle`**: each is bound to its floor, so the
+  row is fixed before `L` is removed. A later constraint that would widen one is rejected under
+  §6.2 rule 1, since it now meets a closed row. So `handle (list_each(\x -> draw_cube(x), xs))
+  with Gfx` checks: the call's variable has floor `{Gfx}`, closes to `{Gfx}`, and the handle
+  removes it. The cost is order: a constraint that inference would only find after the `handle`
+  is rejected rather than merged.
+- `e`'s row must then contain `L`, and **must contain no rigid effect variable.** Otherwise a
+  handler inside an effect-polymorphic function would catch performs of `L` arriving through the
+  variable: `fn count(f: Unit -> Unit !{e}) -> Unit !{e} = handle (do helper_draw(); f(())) with
+  Gfx …` called with a drawing `f` binds `e := {Gfx}` at the caller, the type says the caller's
+  handler sees `f`'s draws, and at run time the inner one takes them.
 - Each branch binds the operation's parameter names at their declared types; its type must be the
   operation's result type.
 - The expression's row is `e`'s row without `L`, joined with every branch's row.
@@ -258,6 +274,11 @@ suite that also draws: `{IO, Gfx, Test}` does not enter `{IO, Test}`, and an ope
 is non-goal 3. The workaround is one handler function per combination, e.g.
 `run_tests_gfx(suite: Unit -> Unit !{IO, Gfx, Test}) -> Unit !{IO, Gfx}`, or an inline `handle`.
 §11 records the follow-up.
+
+**A large effect's handlers belong to its library.** A handler names every operation, so a
+couple of hundred operations means as many branches. The library that declares the effect ships
+its handlers as functions — the real one and a recording one for tests — and code that uses the
+effect calls them rather than writing branches.
 
 ### 6.4 Linear values and `main`
 
@@ -338,66 +359,81 @@ either becomes row-aware with a test, or rejects a row explicitly.
 New errors, each with a conformance `.err` file: an unknown operation in a branch; a missing
 operation; a duplicate branch; a branch with the wrong number of names; a branch whose type is not
 the operation's result; `handle` over an expression whose row lacks the label; `handle` over a row
-with an effect variable (§6.3); a branch reading an owned linear binding that `e` consumes; a label
+with a rigid effect variable (§6.3); a constraint that would widen a variable closed at a `handle`
+(§6.3); a branch reading an owned linear binding that `e` consumes; a label
 in `main`'s row; an undeclared label; an `extern fn` declaring a label other than `IO`; `!{IO, e}`;
-a linear type or parameter mode on an operation; each shape of §6.5.
+a linear type or parameter mode on an operation; each shape of §6.5. Two operations or an
+operation and a function of one name reuse the existing duplicate-declaration error (§4.1), with a
+conformance test of their own.
 
 ## 7. Codegen
 
-- **The handler list.** The running task's handler list is an immutable list of frames:
-  `(label, record, next)`. The label is a static per effect declaration, compared by address. The
-  record holds one closure per operation, in declaration order; each closure captures its frame.
-- **`handle`** builds the record and a frame on the GC heap, installs the frame
-  (`sprout_handler_push`), evaluates `e`, and removes it (`sprout_handler_pop`). `e` is not in tail
-  position, so a tail call inside it is an ordinary call; TCO analysis must treat it so.
-- **A perform** calls `sprout_handler_lookup(label)`, which returns the record of the first frame
-  with that label, and calls the operation's closure. It leaves the list alone. If no frame
-  matches, the runtime traps — an internal guard once S3 lands.
+- **The frame.** A `handle` allocates one GC object, the frame: the label (a static per effect
+  declaration, compared by address), `next`, two save slots used by masking (`saved_head`,
+  `saved_masked`), one code pointer per operation in declaration order, and the captures of all
+  its branches together. Each branch compiles to a function that takes the frame as its
+  environment. One allocation per `handle`, whatever the number of operations. The label and code
+  pointers are not heap words; the collector ignores them because `sprout_heap_lookup` answers
+  NULL outside the heap regions, the rule static closures rely on
+  (`docs/compiler-internals.md` §Closure layout). S4 confirms the frame's child walk follows it.
+- **`handle`** builds the frame, installs it (`sprout_handler_push`), evaluates `e`, and removes it
+  (`sprout_handler_pop`).
+- **A perform** calls `sprout_handler_lookup(label)`, which returns the first frame with that
+  label, and calls that frame's code pointer for the operation with the frame and the arguments.
+  It leaves the list alone. The operation's declaration fixes the arity, so the call skips the
+  `sprout_closure_arity_check` an ordinary closure application pays. If no frame matches, the
+  runtime traps — an internal guard once S3 lands.
 - **A branch whose row holds a handled label** must run with the handlers outside its `handle`
-  (§5). Its closure brackets its body with `sprout_handler_mask(frame)`, which saves the head on a
-  per-task stack the runtime roots and makes the frame's `next` the head, and
-  `sprout_handler_unmask()`, which restores it. A branch whose row holds only `IO` cannot read the
-  list — S3 makes rows sound — so it does neither. That is the common case: a branch that calls C
-  or writes a `Ref`.
-- **Nothing else changes.** Function signatures, closures, class dictionaries, `!{e}` erasure,
-  specialisation and TCO outside `handle` are as today, because no handler travels through a call.
+  (§5). Its body is bracketed by `sprout_handler_mask(frame)` and `sprout_handler_unmask()`. A
+  branch whose row holds only `IO` cannot read the list — S3 makes rows sound — so it does
+  neither. That is the common case: a branch that calls C or writes a `Ref`.
+- **Not tail position.** `e` is followed by the pop, and a masked branch's body by the unmask, so a
+  call in either one's tail position is an ordinary call. TCO, mutual TCO and contification must
+  treat both so; a jump would skip the restore and leave a stale head.
+- **Nothing else changes.** Function signatures, closures, class dictionaries, `!{e}` erasure and
+  specialisation are as today, because no handler travels through a call.
 
 Measured 2026-11-29 with a C microbenchmark of each path (Apple M3 Pro, `clang -O2`, the runtime in
 a separate translation unit as Sprout builds it, 200M calls, best of 5, two runs; hot caches, so a
-best case for every path):
+best case for every path). The benchmark has no arity check, so the perform rows are what this
+design emits; an ordinary closure call would add one.
 
 | Path | ns per call |
 |---|---|
 | A direct call into C, not inlined — how a library binds C today | 0.82–0.93 |
 | Perform into an `IO`-only branch: lookup call, indirect call | 1.38 |
 | Perform into a branch that performs a label: mask and unmask too | 2.2–3.7 |
-| For scale: perform with the save at the call site and a GC root push/pop | 2.9–3.6 |
+| Save at every perform instead, rooted with `sprout_gc_push_i64_root`/`sprout_gc_pop_roots` | 2.9–3.6 |
 
-The root push/pop (`sprout_gc_push_i64_root`, `sprout_gc_pop_roots`) costs about 2 ns, more than the
-lookup; keeping the saved head where the runtime already roots it removes it. Per `handle`: one
-record (closures with captures allocated) and one frame. An operation whose result is boxed
-(`Maybe`, a record) boxes on every perform: the unboxed worker return applies only to a call
-matched directly (`docs/try-propagate-v0.md` §5), not to a call through a closure. S4's probe
-re-measures on compiled Sprout, a `Maybe`-returning operation and a large handler included, on
-macOS and Linux.
+For a branch that performs a label the two ways to save cost about the same; the mask row was
+measured with a C array standing in for the frame's save slots. The design's gain is in the first
+perform row: an `IO`-only branch saves nothing, about 2 ns less than saving at every perform. An
+operation whose result is boxed (`Maybe`, a record) boxes on every perform: the unboxed worker
+return applies only to a call matched directly (`docs/try-propagate-v0.md` §5), not to a call
+through a code pointer. S4's probe re-measures on compiled Sprout, a `Maybe`-returning operation
+and a large handler included, on macOS and Linux.
 
 ## 8. Runtime addition
 
 AGENTS.md "Builtin vs Stdlib" 4–6. Each function is listed in `runtime/APPROVED_BUILTINS` with this
 justification.
 
-- **`Task.handlers`** in `runtime/sprout_scheduler.c`: the list head. Task-0 has one; a new task
-  starts at null.
-- **A per-task stack of saved heads** for `sprout_handler_mask`. Its depth is the nesting of
-  branches that perform a label.
-- **Rooting**: both are rooted as `work` and `chan_pending` are (`task_create`;
-  `sprout_scheduler_init` for task-0). A force-dropped task's are never read after the drop.
+- **Two fields on `Task`** in `runtime/sprout_scheduler.c`: `handlers`, the list head, and
+  `masked`, the most recently masked frame. Task-0 has both; a new task starts with both null.
+- **Rooting**: each is one fixed slot, rooted as `work` and `chan_pending` are (`task_create`;
+  `sprout_scheduler_init` for task-0). Masked frames form a chain through their `saved_masked`
+  slots, so the chain and every saved head hang from `masked`; masking allocates nothing. A frame
+  is never masked twice at once: while its branch runs it is not on the list, and frames are never
+  shared between tasks. A force-dropped task's fields are never read after the drop.
+- **Write barrier**: the save slots are written into a frame that may already be marked, so each
+  write goes through the GC write barrier (`sprout_gc_write_barrier`).
 - **Functions**, each reading `g_current_task`:
   - `sprout_handler_push(frame)`: set the frame's `next` to the head; make the frame the head.
   - `sprout_handler_pop(frame)`: make the frame's `next` the head.
-  - `sprout_handler_lookup(label)`: the record of the first frame with `label`; trap if none.
-  - `sprout_handler_mask(frame)`: save the head; make the frame's `next` the head.
-  - `sprout_handler_unmask()`: restore the saved head.
+  - `sprout_handler_lookup(label)`: the first frame with `label`; trap if none.
+  - `sprout_handler_mask(frame)`: store the head in `saved_head` and `masked` in `saved_masked`;
+    make the frame `masked` and its `next` the head.
+  - `sprout_handler_unmask()`: restore the head and `masked` from the frame in `masked`.
 
 Why it cannot be Sprout: the state is per task, and only the scheduler knows which task is
 running. Sprout has no module-level mutable state; a `Ref` would have to be passed to every call,
@@ -444,16 +480,21 @@ is the whole of its meaning, so the binder adds syntax and an error class and no
 - *An implicit record of functions instead of an effect*: honest, but the label leaves the types,
   and showing in signatures which functions touch the state is the point.
 
-**D4 — frames and records on the GC heap; the head on the task, behind runtime functions; the save
-in the branch.** Rejected:
+**D4 — one frame per `handle` on the GC heap; the head on the task, behind runtime functions; the
+save in the branch.** Rejected:
 
 - *The draft's stack record*: a task can park inside a `handle`, and a heap object is rooted by the
   existing rules.
 - *An exported global head that compiled code reads and writes*: the first runtime global compiled
   code would touch, outside `just check-approved-builtins`, which audits functions only. With the
   save in the branch it saves one call per perform, about 0.5 ns (§7).
+- *The save at every perform, rooted by the caller*: about the same cost as masking for a branch
+  that performs a label, and about 2 ns more for an `IO`-only branch, which under masking saves
+  nothing (§7).
 - *Generic get/set of the head with the save at every perform*: three calls and a GC root per
   perform, 4.3–4.9 ns in the same measurement.
+- *A closure per branch*: one allocation per operation per `handle`, a couple of hundred for a
+  large effect, against one frame.
 
 ## 10. Stages
 
@@ -474,7 +515,8 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | S6 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
 
 S4's tests, in `tests/stdlib/test_effects.spr` and the task suites: a value-returning operation;
-nested handlers of one label; a branch performing its own label; a lambda through a specialised
+nested handlers of one label; a branch performing its own label; nested masked branches with a GC
+between them; a tail call in a masked branch's body; a lambda through a specialised
 `list_fold`; an operation used as a value; a `run_tests`-style handler function; a closure stored
 in a `Ref` and called inside a second handler; a self and a mutual tail call inside a `handle`
 body; GC during a nested branch; two tasks with different handlers interleaving through
@@ -486,15 +528,16 @@ to a perform; call sites do not change.
 
 Spec changes: §2 keywords with S0; §2.1's declaration-keyword list and class-body rule with S1b,
 its `with` rule with S2; §6 and §7 rules 8–10 with S1b and S2; the note after rule 13 with S3; §5's
-semantics with S4. This change points `docs/effect-system-handlers-draft.md` and `BACKLOG.md`
-here.
+semantics with S4. This change points `docs/effect-system-handlers-draft.md`, `BACKLOG.md`,
+`docs/try-propagate-v0.md` §4.7 and `docs/byte-buffer-v0.md` here; references to the draft's §11
+(`exn`) stay on the draft.
 
 ## 11. Open
 
 - **Composable handler functions** (§6.3) need open rows with a "lacks `L`" constraint on the
   variable, so a handler for `L` over `!{L, e}` cannot catch an `L` arriving through `e`.
-- **Partial handlers.** A frame whose record lacks an operation could pass it outward, keeping `L`
-  in the result row. Cheap in this design (a null slot continues the walk); it would let a test
+- **Partial handlers.** A frame with no code pointer for an operation could pass it outward,
+  keeping `L` in the result row. Cheap in this design (a null slot continues the walk); it would let a test
   handler intercept a few operations of a large effect. Not needed while an effect's handlers live
   next to it.
 - **Faster performs, if S4's probe asks for it.** Linking with LTO lets the lookup inline: in the
