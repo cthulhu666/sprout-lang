@@ -30,13 +30,6 @@ Legend:
   the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
   `tests/stdlib/test_effect_polymorphic_class_method.spr` now does. Give the step `!{e}` and the
   result `!{e}`, as `list_fold` has; check every prelude `Vec`/`MutVec` traversal for the same gap.
-- [ ] `P3` **The Lean checker rejects `fn f(x: Int) -> Int -> Int !{IO}`; the spec accepts it.**
-  Spec §7 rule 9 puts the annotation on the innermost arrow: the type is `Int -> Int -> Int !{IO}`,
-  `f(1)` is pure and `f`'s own body may not print (the compiler: "`f` performs IO but is declared
-  pure"). `Check.FnInfo.build` rejects the form as "ill-formed". `Judgment.lean` accepts it
-  (`RetTy.writtenInner`, `okRetIO` in `JudgmentExamples.lean`). A missed accept, so not a T2
-  failure; the generator never writes the form, so the oracle cannot see it. Fix `FnInfo.build`,
-  add a `Tests.lean` guard, let the generator build the shape.
 - [ ] `P3` **The spec does not say a zero-argument call of a non-`()` arrow value is an error.**
   `fn g(h: Int -> Int) -> Int = h()`, or `let p = print_str in p()`: §5.3 checks a value's argument
   count at run time, and §7 rule 9 makes `() -> T` the only type taking none, so the call can

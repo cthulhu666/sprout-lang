@@ -1518,6 +1518,72 @@ theorem elabTyList_wp (tab : Table) (f : String → Ty) (g : Nat) :
     · exact hrs r hr'
 end
 
+/-- What `Ty.attachIO` does: the effect goes on the innermost arrow, nothing else changes. -/
+theorem Ty.attachIO_spec : ∀ (t t' : Ty), t.attachIO = some t' →
+    ∃ ps r e, t = .arr ps r e ∧
+      ((r.isArr = true ∧ ∃ r', r.attachIO = some r' ∧ t' = .arr ps r' e) ∨
+       (r.isArr = false ∧ e = .pure ∧ t' = .arr ps r .io))
+  | .arr ps r e, t', h => by
+    refine ⟨ps, r, e, rfl, ?_⟩
+    cases r with
+    | arr ps' r' e' =>
+      simp only [Ty.attachIO, Option.map_eq_some_iff] at h
+      obtain ⟨x, hx, rfl⟩ := h
+      exact Or.inl ⟨rfl, x, hx, rfl⟩
+    | _ =>
+      all_goals
+        simp only [Ty.attachIO] at h
+        split at h
+        · rename_i hp
+          cases h
+          refine Or.inr ⟨rfl, ?_, rfl⟩
+          cases e
+          · rfl
+          · exact absurd hp (by decide)
+        · cases h
+  | .named _, _, h => by simp [Ty.attachIO] at h
+  | .mv _, _, h => by simp [Ty.attachIO] at h
+  | .skolem _, _, h => by simp [Ty.attachIO] at h
+  | .gen _, _, h => by simp [Ty.attachIO] at h
+  | .int, _, h => by simp [Ty.attachIO] at h
+  | .bool, _, h => by simp [Ty.attachIO] at h
+  | .str, _, h => by simp [Ty.attachIO] at h
+  | .unit, _, h => by simp [Ty.attachIO] at h
+  | .tup _, _, h => by simp [Ty.attachIO] at h
+  | .adt _ _, _, h => by simp [Ty.attachIO] at h
+
+/-- `Ty.attachIO` keeps a type in range: it changes one effect. -/
+theorem Ty.attachIO_wf {sz g : Nat} : ∀ (t t' : Ty), Ty.WF sz g t → t.attachIO = some t' →
+    Ty.WF sz g t'
+  | .arr ps r e, t', hw, h => by
+    rw [Ty.WF_arr] at hw
+    obtain ⟨ps2, r2, e2, he, hc⟩ := Ty.attachIO_spec _ t' h
+    cases he
+    rcases hc with ⟨_, r', hr', rfl⟩ | ⟨_, _, rfl⟩
+    · exact Ty.WF_arr.mpr ⟨hw.1, Ty.attachIO_wf r r' hw.2 hr'⟩
+    · exact Ty.WF_arr.mpr hw
+  | .named _, _, _, h => by simp [Ty.attachIO] at h
+  | .mv _, _, _, h => by simp [Ty.attachIO] at h
+  | .skolem _, _, _, h => by simp [Ty.attachIO] at h
+  | .gen _, _, _, h => by simp [Ty.attachIO] at h
+  | .int, _, _, h => by simp [Ty.attachIO] at h
+  | .bool, _, _, h => by simp [Ty.attachIO] at h
+  | .str, _, _, h => by simp [Ty.attachIO] at h
+  | .unit, _, _, h => by simp [Ty.attachIO] at h
+  | .tup _, _, _, h => by simp [Ty.attachIO] at h
+  | .adt _ _, _, _, h => by simp [Ty.attachIO] at h
+
+theorem Ty.retSig_wf {sz g : Nat} {t t' : Ty} {e e' : Eff} (hw : Ty.WF sz g t)
+    (h : t.retSig e = some (t', e')) : Ty.WF sz g t' := by
+  unfold Ty.retSig at h
+  split at h
+  · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨x, hx, rfl, _⟩ := h
+    exact Ty.attachIO_wf _ x hw hx
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, _⟩ := h
+    exact hw
+
 theorem elabTy_leaf {tab : Table} {f : String → Ty} {g : Nat} {t : Ty} {Q : Ty → CState → Prop} {s : CState}
     (hf : ∀ x, Ty.WF s.sz g (f x)) (ht : Ty.WF s.sz g t)
     (h : ∀ r s', s' = s → Ty.WF s.sz g r → Q r s') : Wp (elabTy tab f t) Q s :=
@@ -2125,11 +2191,11 @@ theorem build_wp {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CStat
   dsimp only
   refine Wp.bind (Wp.forIn_list (Q := fun ps s1 => Wp (do
       let (r, e) ← match f.sig with
-        | some (t, e) => do pure (← elabTy tab m t, e)
+        | some (t, e) =>
+          match t.retSig e with
+          | some (t', e') => do pure (← elabTy tab m t', e')
+          | none => reject "ill-formed" "two effects on one arrow"
         | none => do pure (← fresh, Eff.pure)
-      match f.sig with
-      | some (.arr .., .io) => reject "ill-formed" "effect on a function returning a function"
-      | _ => pure ()
       pure (ps, r, e, mkArr ps r e)) Q s1)
     (fun (ps : List Ty) s1 => s1.WF ∧ s.sz ≤ s1.sz ∧ ∀ x ∈ ps, Ty.WF s1.sz g x)
     f.params [] ⟨hs, Nat.le_refl _, by simp⟩ ?_ ?_)
@@ -2161,8 +2227,12 @@ theorem build_wp {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CStat
       all_goals (refine h _ _ _ _ _ ?_ ?_ ?_ ?_ ?_ <;> wf_close)
     · have ht0 := hf.2.1 t0 e0 hsig
       dsimp only
-      repeat' wp_step
-      all_goals (refine h _ _ _ _ _ ?_ ?_ ?_ ?_ ?_ <;> wf_close)
+      split
+      · rename_i t' e' hret
+        have ht' : Ty.WF 0 0 t' := Ty.retSig_wf ht0 hret
+        repeat' wp_step
+        all_goals (refine h _ _ _ _ _ ?_ ?_ ?_ ?_ ?_ <;> wf_close)
+      · exact Wp.reject' _ _
 
 theorem build_leaf0 {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CState} {f : FnInfo}
     {tab : Table} {m : String → Ty} (hs : s.WF) (hm : ∀ x, Ty.WF s.sz 0 (m x)) (hf : f.Src)

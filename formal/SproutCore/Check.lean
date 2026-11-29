@@ -913,6 +913,26 @@ def FnInfo.writtenVars (f : FnInfo) : List String :=
     (match f.sig with | some (t, _) => namedIn t | none => [])
   vs.eraseDups
 
+/-- Put `!{IO}` on the innermost arrow of a WRITTEN function type (spec §7 rule 9: "An annotation
+attaches to the innermost arrow, and parentheses do not move it"). `none` when that arrow already
+carries an effect, or the type is no arrow: two annotations on one arrow are no form the spec
+defines. Done on the written type, before `elabTy`, so a variable that is later an arrow stays
+the result of the innermost arrow and is never merged into it. -/
+def Ty.attachIO : Ty → Option Ty
+  | .arr ps r e =>
+    match r with
+    | .arr .. => (Ty.attachIO r).map fun r' => .arr ps r' e
+    | _ => if e == .pure then some (.arr ps r .io) else none
+  | _ => none
+
+/-- A signature's written result type and effect, as the member's own result and effect (spec §7
+rule 9). The effect after an arrow result belongs to the innermost arrow of that result, so the
+member itself is pure: `fn f(x: Int) -> Int -> Int !{IO}` has type `Int -> Int -> Int !{IO}`. -/
+def Ty.retSig (t : Ty) (e : Eff) : Option (Ty × Eff) :=
+  match t, e with
+  | .arr .., .io => (t.attachIO).map fun t' => (t', .pure)
+  | _, _ => some (t, e)
+
 /-- The member's type under `f`: written variables map through `m`; omitted types are fresh. -/
 def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
     M (List Ty × Ty × Eff × Ty) := do
@@ -922,12 +942,11 @@ def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
     | some t => ps := ps ++ [← elabTy tab m t]
     | none => ps := ps ++ [← fresh]
   let (r, e) ← match f.sig with
-    | some (t, e) => do pure (← elabTy tab m t, e)
+    | some (t, e) =>
+      match t.retSig e with
+      | some (t', e') => do pure (← elabTy tab m t', e')
+      | none => reject "ill-formed" "two effects on one arrow"
     | none => do pure (← fresh, Eff.pure)
-  -- spec §7 rule 9, on the WRITTEN result as `elabTy` does; an omitted one is a fresh meta
-  match f.sig with
-  | some (.arr .., .io) => reject "ill-formed" "effect on a function returning a function"
-  | _ => pure ()
   pure (ps, r, e, mkArr ps r e)
 
 /-- A body is checked against the declared return type and effect. -/

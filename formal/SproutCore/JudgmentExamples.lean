@@ -35,10 +35,10 @@ at two types (omitted and written annotations), `okJoin_typed` a peer join of a 
 `!{IO}` function into an `!{IO}` slot, `okContra_typed` the contravariant twin of `r8contra`,
 `okMain_typed` a `main` with a `do` block, `okRetIO_typed` the innermost-arrow reading of a
 signature's `!{IO}`, `okLetAnnIO_typed` `let f : a -> a !{IO} = \(h: Int -> Int) -> h`, where
-`a` is solved to an arrow and the refusal of an `!{IO}` arrow with an arrow result (§7 rule 9)
-does not apply, since it is on the written result. The `#guard`s at the end record that the
-checker gives the same verdict on every program here, except the one the BACKLOG entry names
-(`okRetIO`).
+`a` is solved to an arrow: the `!{IO}` stays on the written arrow, because rule 9's move to
+the innermost arrow applies to a written arrow result, not to one `a` is solved to. `okRetIO`
+is accepted: `-> Int -> Int !{IO}` puts the `!{IO}` on the innermost arrow. The `#guard`s at the
+end record that the checker gives the same verdict on every program here.
 -/
 
 namespace SproutCore.Judgment
@@ -862,7 +862,7 @@ theorem r9ret_rejected : ¬ r9ret.Typed := by
   cases hps
   cases hret with
   | written a' r' e' hel' hn => exact hn ⟨rfl, rfl⟩
-  | writtenInner a' r0 r' harr hel' hatt =>
+  | writtenInner a' a2 r' harr hatt hel' =>
     simp [bindParams] at hbody
     obtain ⟨Γ', ε₁, ε₂, hsteps, -, hε⟩ := hbody.doB_inv
     cases hsteps with
@@ -885,9 +885,7 @@ theorem r9ret_rejected : ¬ r9ret.Typed := by
       | rest _ _ _ _ _ hn => simp at hn
       | over _ _ _ _ _ _ _ _ hlt _ => simp at hlt
 
-/-- `fn f(x: Int) -> Int -> Int !{IO} = \y -> y`: the type is `Int -> Int -> Int !{IO}`. The
-compiler accepts it; the checker does not (BACKLOG, "The Lean checker rejects
-`fn f(x: Int) -> Int -> Int !{IO}`"). -/
+/-- `fn f(x: Int) -> Int -> Int !{IO} = \y -> y`: the type is `Int -> Int -> Int !{IO}`. -/
 def okRetIO : Program :=
   ⟨[.fn "f" [("x", some .int)] (some (.arr [.int] .int .pure, .io)) (.lam "y" none (.var "y"))]⟩
 
@@ -901,7 +899,7 @@ theorem okRetIO_typed : okRetIO.Typed := by
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   refine ⟨[.int], .arr [.int] .int .io, .pure, mkArr [.int] .int .pure, .pure,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil,
-    RetTy.writtenInner _ (.arr [.int] .int .pure) _ rfl rfl rfl, rfl,
+    RetTy.writtenInner _ (.arr [.int] .int .io) _ rfl rfl rfl, rfl,
     HasType.lam _ "y" none _ .int .int .pure rfl (HasType.var _ _ (.local .int) _ rfl rfl),
     Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.int rfl Flows.int, rfl⟩
 
@@ -1119,9 +1117,7 @@ open SproutCore.Tests
 #guard rejects r5arity
 #guard rejects r5zero
 
--- The one divergence. The judgment accepts `-> Int -> Int !{IO}` (spec §7 rule 9, and the
--- compiler), `Check.FnInfo.build` rejects it as ill-formed (BACKLOG).
-#guard rejects okRetIO
+#guard accepts okRetIO
 
 end agree
 

@@ -311,8 +311,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        examples (rule 15's three, a generalised local `let`, `() -> T` against `Unit -> T`, an
        `!{IO}` value in a pure slot), each with an accepted twin and the checker's verdict on
        both. Rule 15's `x + 1` example needs `+`, which Core lacks, so `fn f(x: a) -> Int = x`
-       stands in. The judgment departs from the checker in one place, a `BACKLOG.md` entry
-       against the checker: a signature's `!{IO}` on a function-typed result (rule 9).
+       stands in. A signature's `!{IO}` on a function-typed result (rule 9) goes on that
+       result's innermost arrow and leaves the function pure: `Ty.retSig` and `Ty.attachIO`
+       (`Check.lean`) put it there on the written type, before `elabTy` reads it, and `RetTy`
+       (`writtenInner`) says the same. `Tests.lean` and `okRetIO` guard it.
      - ~~**Provable checker.**~~ Landed. `SproutCore/Check.lean` is total: structural recursion
        or a fuel argument (a reader of the checker's monad, not in `CState`, which `try` rolls
        back) for `shallow`, `zonk`, `flow`, `joinTy` and `peel`; arrows have one canonical form;

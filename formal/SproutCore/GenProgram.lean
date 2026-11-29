@@ -106,6 +106,15 @@ def genFnSig (name : String) : G FnSig := do
     catch _ => pure ()
   pure ⟨name, [], [.int], .int, .pure⟩
 
+/-- `Ty.attachIO` undone: `t` with `!{IO}` taken off its innermost arrow, `none` when that arrow
+has none. -/
+def Ty.detachIO : Ty → Option Ty
+  | .arr ps r e =>
+    match r with
+    | .arr .. => (Ty.detachIO r).map fun r' => .arr ps r' e
+    | _ => if e == .io then some (.arr ps r .pure) else none
+  | _ => none
+
 def genFnDecl (info : Info) (sig : FnSig) : G Decl := do
   let pnames ← sig.params.mapM fun _ => freshName "p"
   let poly := !sig.tvs.isEmpty
@@ -120,7 +129,14 @@ def genFnDecl (info : Info) (sig : FnSig) : G Decl := do
     canIO := sig.eff == .io }
   let body ← try genExpr env 3 sig.ret
     catch _ => genExpr { env with fns := [] } 1 sig.ret
-  pure (.fn sig.name (pnames.zip anns) (if annR then some (sig.ret, sig.eff) else none) body)
+  -- `-> A -> B !{IO}` prints one way and parses to a pure function returning `A -> B !{IO}`, but
+  -- the model reads two trees as it: the effect on the written arrow, or after the whole result
+  -- (`Ty.retSig`). Draw the second one half the time.
+  let mut sg : Ty × Eff := (sig.ret, sig.eff)
+  if annR && sig.eff == .pure then
+    if let some d := sig.ret.detachIO then
+      if (← chance 50) then sg := (d, .io)
+  pure (.fn sig.name (pnames.zip anns) (if annR then some sg else none) body)
 
 def genLets (n : Nat) : G (List Decl × Info) := do
   let mut decls : List Decl := []
