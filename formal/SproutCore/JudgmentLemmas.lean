@@ -10,33 +10,35 @@ the callee's type, and what a typed one-declaration program says about its decla
 
 namespace SproutCore.Judgment
 
-theorem Flows.int_inv {s : Ty} (h : Flows .int s) : s = .int := by
+variable {V : VTab}
+
+theorem Flows.int_inv {s : Ty} (h : Flows V .int s) : s = .int := by
   cases h with
   | int => rfl
   | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
 
-theorem Flows.bool_inv {s : Ty} (h : Flows .bool s) : s = .bool := by
+theorem Flows.bool_inv {s : Ty} (h : Flows V .bool s) : s = .bool := by
   cases h with
   | bool => rfl
   | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
 
-theorem Flows.skolem_inv {n : Nat} {s : Ty} (h : Flows (.skolem n) s) : s = .skolem n := by
+theorem Flows.skolem_inv {n : Nat} {s : Ty} (h : Flows V (.skolem n) s) : s = .skolem n := by
   cases h with
   | skolem => rfl
   | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
 
 /-- Only a type variable flows into a type variable. -/
-theorem Flows.to_skolem {n : Nat} {a : Ty} (h : Flows a (.skolem n)) : a = .skolem n := by
+theorem Flows.to_skolem {n : Nat} {a : Ty} (h : Flows V a (.skolem n)) : a = .skolem n := by
   cases h with
   | skolem => rfl
   | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
 
-theorem Flows.to_int {a : Ty} (h : Flows a .int) : a = .int := by
+theorem Flows.to_int {a : Ty} (h : Flows V a .int) : a = .int := by
   cases h with
   | int => rfl
   | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
 
-theorem Flows.to_bool {a : Ty} (h : Flows a .bool) : a = .bool := by
+theorem Flows.to_bool {a : Ty} (h : Flows V a .bool) : a = .bool := by
   cases h with
   | bool => rfl
   | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
@@ -74,11 +76,11 @@ theorem Peel.det {t : Ty} {n : Nat} {ss : List Ty} {r : Ty} {e : Eff}
       subst h1 h2 h3
       simp
 
-theorem GroupTy.ne_nil {Γ Γ' : Ctx} {g : List Decl} (h : GroupTy Γ g Γ') : g ≠ [] := by
+theorem GroupTy.ne_nil {Γ Γ' : Ctx} {g : List Decl} (h : GroupTy V Γ g Γ') : g ≠ [] := by
   cases h <;> simp_all
 
 /-- No declarations, no groups. -/
-theorem Groups.nil_inv {Γ Γ' : Ctx} (h : Groups Γ [] Γ') : Γ' = Γ := by
+theorem Groups.nil_inv {Γ Γ' : Ctx} (h : Groups V Γ [] Γ') : Γ' = Γ := by
   cases h
   · rfl
   · rename_i Γ₁ g rest hg hp hr
@@ -89,8 +91,8 @@ theorem Groups.nil_inv {Γ Γ' : Ctx} (h : Groups Γ [] Γ') : Γ' = Γ := by
     | cons _ _ => simp at hl
 
 /-- A group that types the only declaration is a group of it. -/
-theorem Groups.single {Γ Γ' : Ctx} {d : Decl} (h : Groups Γ [d] Γ') :
-    ∃ Γ₁, GroupTy Γ [d] Γ₁ := by
+theorem Groups.single {Γ Γ' : Ctx} {d : Decl} (h : Groups V Γ [d] Γ') :
+    ∃ Γ₁, GroupTy V Γ [d] Γ₁ := by
   cases h
   rename_i Γ₁ g rest hg hp hr
   have hl := hp.length_eq
@@ -109,45 +111,45 @@ theorem Groups.single {Γ Γ' : Ctx} {d : Decl} (h : Groups Γ [d] Γ') :
 
 /-! ### Inversion, one lemma per construct -/
 
-theorem HasType.var_inv {Γ : Ctx} {x : String} {t : Ty} {ε : Eff} (h : HasType Γ (.var x) t ε) :
+theorem HasType.var_inv {Γ : Ctx} {x : String} {t : Ty} {ε : Eff} (h : HasType V Γ (.var x) t ε) :
     ∃ b, Γ.lookup x = some b ∧ b.Inst t ∧ ε = .pure := by
   cases h with
   | var _ _ b _ hl hi => exact ⟨b, hl, hi, rfl⟩
 
 theorem HasType.app_inv {Γ : Ctx} {f : Expr} {args : List Expr} {t : Ty} {ε : Eff}
-    (h : HasType Γ (.app f args) t ε) :
+    (h : HasType V Γ (.app f args) t ε) :
     ∃ (tf : Ty) (ef : Eff) (ts ss : List Ty) (ce εa : Eff),
-      HasType Γ f tf ef ∧ ArityOk Γ f args.length ∧ Peel tf args.length ss t ce ∧
-      HasExprs Γ args ts εa ∧ FlowsAll ts ss ∧ ε = ef.join (ce.join εa) := by
+      HasType V Γ f tf ef ∧ ArityOk Γ f args.length ∧ Peel tf args.length ss t ce ∧
+      HasExprs V Γ args ts εa ∧ FlowsAll V ts ss ∧ ε = ef.join (ce.join εa) := by
   cases h with
   | app _ _ _ tf ef ts ss _ ce εa h1 h2 h3 h4 h5 =>
     exact ⟨tf, ef, ts, ss, ce, εa, h1, h2, h3, h4, h5, rfl⟩
 
 theorem HasType.ite_inv {Γ : Ctx} {c a b : Expr} {r : Ty} {ε : Eff}
-    (h : HasType Γ (.ite c a b) r ε) :
+    (h : HasType V Γ (.ite c a b) r ε) :
     ∃ (ec ea eb : Eff) (ta tb : Ty),
-      HasType Γ c .bool ec ∧ HasType Γ a ta ea ∧ HasType Γ b tb eb ∧ r.Solved ∧
-      Join ta tb r ∧
+      HasType V Γ c .bool ec ∧ HasType V Γ a ta ea ∧ HasType V Γ b tb eb ∧ r.Solved ∧
+      Join V ta tb r ∧
       ε = ec.join (ea.join eb) := by
   cases h with
   | ite _ _ _ _ ec ea eb ta tb _ h1 h2 h3 h4 h5 =>
     exact ⟨ec, ea, eb, ta, tb, h1, h2, h3, h4, h5, rfl⟩
 
 theorem HasType.letIn_inv {Γ : Ctx} {x : String} {rhs body : Expr} {t : Ty} {ε : Eff}
-    (h : HasType Γ (.letIn x rhs body) t ε) :
-    ∃ tr, HasType Γ rhs tr .pure ∧ HasType ((x, .local tr) :: Γ) body t ε := by
+    (h : HasType V Γ (.letIn x rhs body) t ε) :
+    ∃ tr, HasType V Γ rhs tr .pure ∧ HasType V ((x, .local tr) :: Γ) body t ε := by
   cases h with
   | letIn _ _ _ _ tr _ _ h1 h2 => exact ⟨tr, h1, h2⟩
 
 theorem HasType.doB_inv {Γ : Ctx} {steps : List Step} {final : Expr} {t : Ty} {ε : Eff}
-    (h : HasType Γ (.doB steps final) t ε) :
+    (h : HasType V Γ (.doB steps final) t ε) :
     ∃ (Γ' : Ctx) (ε₁ ε₂ : Eff),
-      HasSteps Γ steps Γ' ε₁ ∧ HasType Γ' final t ε₂ ∧ ε = ε₁.join ε₂ := by
+      HasSteps V Γ steps Γ' ε₁ ∧ HasType V Γ' final t ε₂ ∧ ε = ε₁.join ε₂ := by
   cases h with
   | doB _ Γ' _ _ _ ε₁ ε₂ h1 h2 => exact ⟨Γ', ε₁, ε₂, h1, h2, rfl⟩
 
 theorem HasType.tup_inv {Γ : Ctx} {es : List Expr} {t : Ty} {ε : Eff}
-    (h : HasType Γ (.tup es) t ε) : ∃ ts, t = .tup ts ∧ HasExprs Γ es ts ε := by
+    (h : HasType V Γ (.tup es) t ε) : ∃ ts, t = .tup ts ∧ HasExprs V Γ es ts ε := by
   cases h with
   | tup _ _ ts _ h1 => exact ⟨ts, rfl, h1⟩
 
@@ -158,7 +160,8 @@ theorem single_fn_inv {name : String} {ps : List (String × Option Ty)} {sg : Op
     ∃ (σ : String → Ty) (τ : Ty) (sc : Scheme),
       (∀ v ∈ (FnD.mk name ps sg b).vars, ∃ k, σ v = .skolem k) ∧
       ((FnD.mk name ps sg b).vars.map σ).Nodup ∧
-      MemberOk ([FnWit.entryIn ⟨⟨name, ps, sg, b⟩, σ, τ, sc⟩] ++ Ctx.prelude)
+      MemberOk (Program.variance ⟨[.fn name ps sg b]⟩)
+        ([FnWit.entryIn ⟨⟨name, ps, sg, b⟩, σ, τ, sc⟩] ++ Ctx.prelude)
         ⟨⟨name, ps, sg, b⟩, σ, τ, sc⟩ := by
   obtain ⟨Γ, hg, _⟩ := h
   obtain ⟨Γ₁, hgt⟩ := Groups.single (d := .fn name ps sg b) hg
@@ -185,7 +188,8 @@ theorem single_fn_inv {name : String} {ps : List (String × Option Ty)} {sg : Op
 theorem single_let_inv {name : String} {ann : Option Ty} {init : Expr}
     (h : Program.Typed ⟨[.letD name ann init]⟩) :
     ∃ (t : Ty) (s : Scheme),
-      HasType Ctx.prelude init t .pure ∧ LetAnn ann t ∧ Generalises t s := by
+      HasType (Program.variance ⟨[.letD name ann init]⟩) Ctx.prelude init t .pure ∧
+        LetAnn (Program.variance ⟨[.letD name ann init]⟩) ann t ∧ Generalises t s := by
   obtain ⟨Γ, hg, _⟩ := h
   obtain ⟨Γ₁, hgt⟩ := Groups.single (d := .letD name ann init) hg
   generalize hd : [Decl.letD name ann init] = g at hgt
@@ -206,14 +210,14 @@ theorem single_let_inv {name : String} {ann : Option Ty} {init : Expr}
 
 /-- A program of singleton groups, in the order written. -/
 theorem Groups.cons1 {Γ Γ₁ Γ₂ : Ctx} {d : Decl} {rest : List Decl}
-    (hg : GroupTy Γ [d] Γ₁) (hr : Groups Γ₁ rest Γ₂) : Groups Γ (d :: rest) Γ₂ :=
+    (hg : GroupTy V Γ [d] Γ₁) (hr : Groups V Γ₁ rest Γ₂) : Groups V Γ (d :: rest) Γ₂ :=
   Groups.step Γ Γ₁ Γ₂ (d :: rest) [d] rest (List.Perm.refl _) hg hr
 
 /-- A group of one `fn`. -/
 theorem GroupTy.fn1 {Γ : Ctx} (w : FnWit)
     (hsk : ∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) (hnd : (w.f.vars.map w.σ).Nodup)
-    (hgen : Generalises w.τ w.s) (hmem : MemberOk ([w.entryIn] ++ Γ) w) :
-    GroupTy Γ [w.f.toDecl] ([w.entryOut] ++ Γ) := by
+    (hgen : Generalises w.τ w.s) (hmem : MemberOk V ([w.entryIn] ++ Γ) w) :
+    GroupTy V Γ [w.f.toDecl] ([w.entryOut] ++ Γ) := by
   refine GroupTy.fnG Γ [w] (by simp) ?_ ?_ ?_ ?_
   · intro w' hw' v hv
     simp at hw'
@@ -231,21 +235,22 @@ theorem GroupTy.fn1 {Γ : Ctx} (w : FnWit)
 
 /-- A group of one `fn` with no written type variable. -/
 theorem GroupTy.fn1_novars {Γ : Ctx} (w : FnWit) (hv : w.f.vars = [])
-    (hgen : Generalises w.τ w.s) (hmem : MemberOk ([w.entryIn] ++ Γ) w) :
-    GroupTy Γ [w.f.toDecl] ([w.entryOut] ++ Γ) :=
+    (hgen : Generalises w.τ w.s) (hmem : MemberOk V ([w.entryIn] ++ Γ) w) :
+    GroupTy V Γ [w.f.toDecl] ([w.entryOut] ++ Γ) :=
   GroupTy.fn1 w (by simp [hv]) (by simp [hv]) hgen hmem
 
 /-- A program of one `fn` with no written type variable and no `main`: the witness's member
 check is all that is left. -/
 theorem Program.typed_single_fn {p : Program} (w : FnWit) (hn : p.nodes = [w.f.toDecl])
     (hm : ∀ sg body, Decl.mainFn sg body ∉ p.decls) (hv : w.f.vars = [])
-    (hgen : Generalises w.τ w.s) (hmem : MemberOk ([w.entryIn] ++ Ctx.prelude) w) : p.Typed := by
+    (hgen : Generalises w.τ w.s) (hmem : MemberOk p.variance ([w.entryIn] ++ Ctx.prelude) w) :
+    p.Typed := by
   refine ⟨[w.entryOut] ++ Ctx.prelude, ?_, fun sg body h => absurd h (hm sg body)⟩
   rw [hn]
   exact Groups.cons1 (GroupTy.fn1_novars (Γ := Ctx.prelude) w hv hgen hmem) (Groups.nil _)
 
 /-- No `main`, and every declaration in the groups: the program is typed. -/
-theorem Program.typed_nomain {p : Program} {Γ : Ctx} (hg : Groups Ctx.prelude p.nodes Γ)
+theorem Program.typed_nomain {p : Program} {Γ : Ctx} (hg : Groups p.variance Ctx.prelude p.nodes Γ)
     (hm : ∀ sg body, Decl.mainFn sg body ∉ p.decls) : p.Typed :=
   ⟨Γ, hg, fun sg body h => absurd h (hm sg body)⟩
 

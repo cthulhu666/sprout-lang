@@ -38,6 +38,10 @@ checker on every program it proves about, to show the two agree.
   whatever their stored parameter counts. `() -> T` is not a curried level: it flows only into
   `() -> U` (spec §7 rule 9). Because levels, not stored arrows, are compared, the three arity
   cases of the checker's `flow` are one rule here.
+* **Variance.** `Flows`, and every relation built on it, takes `V`, the variance of each declared
+  type's parameters (spec §7 rule 8). `Program.variance` reads it from the type declarations'
+  written fields, as the rule says; `argPairs` (`Syntax.lean`) turns it into the pairs a type's
+  arguments compare. A program without type declarations reads every parameter as covariant.
 * **`Join a b r`** holds when `r` is an upper bound of both branch types: both flow into `r`
   ("judged against a fresh result type that neither branch owns, so both are compared as values").
   `r` is chosen, not computed; the checker's `joinTy` computes the least one. Every use of `r` is
@@ -239,43 +243,46 @@ def Generalises (t : Ty) (s : Scheme) : Prop :=
 /-! ### Effect-aware comparison of types (spec §7 rule 8) -/
 
 mutual
-/-- spec §7 rule 8: `Flows a e`: a value of type `a` may stand in a slot of type `e`. Directional:
-an `!{IO}` arrow is refused where a pure one is required, and the direction reverses under a
-parameter. -/
-inductive Flows : Ty → Ty → Prop
+/-- spec §7 rule 8: `Flows V a e`: a value of type `a` may stand in a slot of type `e`.
+Directional: an `!{IO}` arrow is refused where a pure one is required, and the direction reverses
+under a parameter and under a contravariant type argument. `V` gives each declared type's
+parameters' variances (`Program.variance`). -/
+inductive Flows (V : VTab) : Ty → Ty → Prop
   -- spec §7 rule 1: a base type flows only into itself (`int`, `bool`, `str`, `unit`)
-  | int : Flows .int .int
-  | bool : Flows .bool .bool
-  | str : Flows .str .str
-  | unit : Flows .unit .unit
+  | int : Flows V .int .int
+  | bool : Flows V .bool .bool
+  | str : Flows V .str .str
+  | unit : Flows V .unit .unit
   /-- A written type variable is rigid: it flows only into itself (spec §7 rule 15). -/
-  | skolem (n : Nat) : Flows (.skolem n) (.skolem n)
+  | skolem (n : Nat) : Flows V (.skolem n) (.skolem n)
   /-- Tuples are structural with exact arity (spec §7 rule 12). -/
-  | tup (as bs : List Ty) : FlowsAll as bs → Flows (.tup as) (.tup bs)
+  | tup (as bs : List Ty) : FlowsAll V as bs → Flows V (.tup as) (.tup bs)
   /-- One curried level: the parameter reverses, the effect of the level is compared, the rest
   flows (spec §7 rule 8: "the direction reverses when descending into an arrow's parameter"). -/
   | arr (a e pa pe ra re : Ty) (ea ee : Eff) :
       a.uncons = some (pa, ea, ra) → e.uncons = some (pe, ee, re) →
-      Flows pe pa → ea.le ee = true → Flows ra re → Flows a e
+      Flows V pe pa → ea.le ee = true → Flows V ra re → Flows V a e
   /-- `() -> T` and `Unit -> T` are distinct and neither flows into the other (spec §7 rule 9). -/
   | nullary (ra re : Ty) (ea ee : Eff) :
-      Flows ra re → ea.le ee = true → Flows (.arr [] ra ea) (.arr [] re ee)
-  /-- A type's arguments flow pointwise (spec §7 rule 8: "A type ARGUMENT is judged
-  covariantly"). -/
-  | adt (n : String) (as bs : List Ty) : FlowsAll as bs → Flows (.adt n as) (.adt n bs)
+      Flows V ra re → ea.le ee = true → Flows V (.arr [] ra ea) (.arr [] re ee)
+  /-- spec §7 rule 8: "A type ARGUMENT is judged by its parameter's variance": a covariant one
+  flows as is, a contravariant one reversed, an invariant one both ways (`argPairs`). -/
+  | adt (n : String) (as bs : List Ty) : as.length = bs.length →
+      (∀ p ∈ argPairs V n as bs, Flows V p.1 p.2) → Flows V (.adt n as) (.adt n bs)
 
-inductive FlowsAll : List Ty → List Ty → Prop
+inductive FlowsAll (V : VTab) : List Ty → List Ty → Prop
   -- spec §7 rules 3, 12: pointwise, so the two lists have one length
-  | nil : FlowsAll [] []
+  | nil : FlowsAll V [] []
   | cons (a b : Ty) (as bs : List Ty) :
-      Flows a b → FlowsAll as bs → FlowsAll (a :: as) (b :: bs)
+      Flows V a b → FlowsAll V as bs → FlowsAll V (a :: as) (b :: bs)
 end
 
-/-- spec §7 rule 8: `Join a b r`: `r` is a result type neither branch owns, and both branches flow
-into it ("A peer join is covered too"; "joining an `!{IO}` slot with a pure one leaves the
-slot at the pure callback both branches accept" is the contravariant half of `Flows`). -/
-inductive Join : Ty → Ty → Ty → Prop
-  | mk (a b r : Ty) : Flows a r → Flows b r → Join a b r
+/-- spec §7 rule 8: `Join V a b r`: `r` is a result type neither branch owns, and both branches
+flow into it ("A peer join is covered too"; "joining an `!{IO}` slot with a pure one leaves the
+slot at the pure callback both branches accept" is the contravariant half of `Flows`). Through
+`Flows`, a type argument joins by its variance: an invariant one requires the two to agree. -/
+inductive Join (V : VTab) : Ty → Ty → Ty → Prop
+  | mk (a b r : Ty) : Flows V a r → Flows V b r → Join V a b r
 
 /-! ### Calls (spec §5.3, §7 rule 9) -/
 
@@ -318,74 +325,75 @@ def LamParam (ann : Option Ty) (pt : Ty) : Prop :=
 /-! ### Expressions -/
 
 mutual
-/-- `HasType Γ e t ε`: under `Γ`, `e` has type `t` and evaluating it performs effect `ε`. -/
-inductive HasType : Ctx → Expr → Ty → Eff → Prop
+/-- `HasType V Γ e t ε`: under `Γ`, with the variances `V`, `e` has type `t` and evaluating it
+performs effect `ε`. -/
+inductive HasType (V : VTab) : Ctx → Expr → Ty → Eff → Prop
   /-- spec §7 rule 16: a generalised declaration "is usable at any type thereafter"; a local is
   used at its one type. Naming a function performs nothing. -/
   | var (Γ : Ctx) (x : String) (b : Binding) (t : Ty) :
-      Γ.lookup x = some b → b.Inst t → HasType Γ (.var x) t .pure
+      Γ.lookup x = some b → b.Inst t → HasType V Γ (.var x) t .pure
   -- spec §7 rule 1: each literal has one type
-  | int (Γ : Ctx) (n : Nat) : HasType Γ (.int n) .int .pure
-  | bool (Γ : Ctx) (b : Bool) : HasType Γ (.bool b) .bool .pure
-  | str (Γ : Ctx) (s : String) : HasType Γ (.str s) .str .pure
-  | unit (Γ : Ctx) : HasType Γ .unit .unit .pure
+  | int (Γ : Ctx) (n : Nat) : HasType V Γ (.int n) .int .pure
+  | bool (Γ : Ctx) (b : Bool) : HasType V Γ (.bool b) .bool .pure
+  | str (Γ : Ctx) (s : String) : HasType V Γ (.str s) .str .pure
+  | unit (Γ : Ctx) : HasType V Γ .unit .unit .pure
   /-- spec §7 rule 4 and §5.3: a lambda has an arrow from its parameter to its body; it is a
   value, so evaluating it is pure and its arrow carries the body's effect. -/
   | lam (Γ : Ctx) (x : String) (ann : Option Ty) (body : Expr) (pt tb : Ty) (eb : Eff) :
-      LamParam ann pt → HasType ((x, .local pt) :: Γ) body tb eb →
-      HasType Γ (.lam x ann body) (mkArr [pt] tb eb) .pure
+      LamParam ann pt → HasType V ((x, .local pt) :: Γ) body tb eb →
+      HasType V Γ (.lam x ann body) (mkArr [pt] tb eb) .pure
   /-- spec §5.3: a call saturates a known function; spec §7 rule 3: each argument flows into its
   slot (the checker's two passes only choose the order of the search). The call performs the
   callee's evaluation, the arrow's effect and the arguments' effects. -/
   | app (Γ : Ctx) (f : Expr) (args : List Expr) (tf : Ty) (ef : Eff) (ts ss : List Ty)
       (res : Ty) (ce εa : Eff) :
-      HasType Γ f tf ef → ArityOk Γ f args.length → Peel tf args.length ss res ce →
-      HasExprs Γ args ts εa → FlowsAll ts ss →
-      HasType Γ (.app f args) res (ef.join (ce.join εa))
+      HasType V Γ f tf ef → ArityOk Γ f args.length → Peel tf args.length ss res ce →
+      HasExprs V Γ args ts εa → FlowsAll V ts ss →
+      HasType V Γ (.app f args) res (ef.join (ce.join εa))
   /-- spec §5.2.1: the right-hand side of `let … in` is pure; spec §5.6: "a local `let` is
   monomorphic", so the body sees `x` at the one type `t`. -/
   | letIn (Γ : Ctx) (x : String) (rhs body : Expr) (t tb : Ty) (eb : Eff) :
-      HasType Γ rhs t .pure → HasType ((x, .local t) :: Γ) body tb eb →
-      HasType Γ (.letIn x rhs body) tb eb
+      HasType V Γ rhs t .pure → HasType V ((x, .local t) :: Γ) body tb eb →
+      HasType V Γ (.letIn x rhs body) tb eb
   /-- spec §7 rule 2: the condition is `Bool`; spec §5.4: the branches have a common type neither
   owns; spec §7 rule 8: that join compares effects. -/
   | ite (Γ : Ctx) (c a b : Expr) (ec ea eb : Eff) (ta tb r : Ty) :
-      HasType Γ c .bool ec → HasType Γ a ta ea → HasType Γ b tb eb →
-      r.Solved → Join ta tb r → HasType Γ (.ite c a b) r (ec.join (ea.join eb))
+      HasType V Γ c .bool ec → HasType V Γ a ta ea → HasType V Γ b tb eb →
+      r.Solved → Join V ta tb r → HasType V Γ (.ite c a b) r (ec.join (ea.join eb))
   /-- spec §7 rule 12: tuples are structural, exact arity. -/
   | tup (Γ : Ctx) (es : List Expr) (ts : List Ty) (ε : Eff) :
-      HasExprs Γ es ts ε → HasType Γ (.tup es) (.tup ts) ε
+      HasExprs V Γ es ts ε → HasType V Γ (.tup es) (.tup ts) ε
   /-- spec §5.3b: the operand of `!` is `Bool`, and so is the result. -/
-  | notE (Γ : Ctx) (e : Expr) (ε : Eff) : HasType Γ e .bool ε → HasType Γ (.notE e) .bool ε
+  | notE (Γ : Ctx) (e : Expr) (ε : Eff) : HasType V Γ e .bool ε → HasType V Γ (.notE e) .bool ε
   /-- spec §5.2.1a: the steps run in order, each `let` scopes over the rest. -/
   | doB (Γ Γ' : Ctx) (steps : List Step) (final : Expr) (t : Ty) (ε₁ ε₂ : Eff) :
-      HasSteps Γ steps Γ' ε₁ → HasType Γ' final t ε₂ →
-      HasType Γ (.doB steps final) t (ε₁.join ε₂)
+      HasSteps V Γ steps Γ' ε₁ → HasType V Γ' final t ε₂ →
+      HasType V Γ (.doB steps final) t (ε₁.join ε₂)
 
 /-- Each expression of a list has the type at its position; the effect is the join. -/
-inductive HasExprs : Ctx → List Expr → List Ty → Eff → Prop
+inductive HasExprs (V : VTab) : Ctx → List Expr → List Ty → Eff → Prop
   -- structural: no expressions, no effect
-  | nil (Γ : Ctx) : HasExprs Γ [] [] .pure
+  | nil (Γ : Ctx) : HasExprs V Γ [] [] .pure
   -- structural: one typing per expression; the effect is the join
   | cons (Γ : Ctx) (e : Expr) (es : List Expr) (t : Ty) (ts : List Ty) (ε₁ ε₂ : Eff) :
-      HasType Γ e t ε₁ → HasExprs Γ es ts ε₂ →
-      HasExprs Γ (e :: es) (t :: ts) (ε₁.join ε₂)
+      HasType V Γ e t ε₁ → HasExprs V Γ es ts ε₂ →
+      HasExprs V Γ (e :: es) (t :: ts) (ε₁.join ε₂)
 
 /-- The non-final steps of a `do` block, the context after them and their effect. -/
-inductive HasSteps : Ctx → List Step → Ctx → Eff → Prop
+inductive HasSteps (V : VTab) : Ctx → List Step → Ctx → Eff → Prop
   -- structural: no steps, no effect
-  | nil (Γ : Ctx) : HasSteps Γ [] Γ .pure
+  | nil (Γ : Ctx) : HasSteps V Γ [] Γ .pure
   /-- spec §5.2.1a: a `do` `let` binds like `let … in`: pure right-hand side, monomorphic. -/
   | letS (Γ Γ' : Ctx) (x : String) (rhs : Expr) (rest : List Step) (t : Ty) (ε : Eff) :
-      HasType Γ rhs t .pure → HasSteps ((x, .local t) :: Γ) rest Γ' ε →
-      HasSteps Γ (.letS x rhs :: rest) Γ' ε
+      HasType V Γ rhs t .pure → HasSteps V ((x, .local t) :: Γ) rest Γ' ε →
+      HasSteps V Γ (.letS x rhs :: rest) Γ' ε
   /-- spec §5.8: a non-final `do` statement's value is dropped; only a linear one is refused, and
   stage 1 has none. It need not be `Unit`: the discard form of §5.9 drops a whole `Maybe` or
   `Result` and continues, and §6 rule 11 takes the block's value from its last statement. Its
   effect is not dropped. The checker accepts any type here. -/
   | exprS (Γ Γ' : Ctx) (e : Expr) (rest : List Step) (t : Ty) (ε₁ ε₂ : Eff) :
-      HasType Γ e t ε₁ → HasSteps Γ rest Γ' ε₂ →
-      HasSteps Γ (.exprS e :: rest) Γ' (ε₁.join ε₂)
+      HasType V Γ e t ε₁ → HasSteps V Γ rest Γ' ε₂ →
+      HasSteps V Γ (.exprS e :: rest) Γ' (ε₁.join ε₂)
 end
 
 /-! ### Declarations -/
@@ -456,30 +464,30 @@ def FnWit.entryOut (w : FnWit) : String × Binding := (w.f.name, .fn w.f.params.
 skolems, so the body leaves them abstract; rule 11 and rule 8: the body's effect is at most the
 declared one, and its type flows into the declared return type; rule 16: `τ` is the arrow the
 parameters and the return type make. -/
-def MemberOk (Δ : Ctx) (w : FnWit) : Prop :=
+def MemberOk (V : VTab) (Δ : Ctx) (w : FnWit) : Prop :=
   ∃ (ps : List Ty) (r : Ty) (e : Eff) (tb : Ty) (eb : Eff),
     ParamsTy w.σ w.f.params ps ∧ RetTy w.σ w.f.sig r e ∧ w.τ = mkArr ps r e ∧
-    HasType (bindParams Δ ((w.f.params.map (·.1)).zip ps)) w.f.body tb eb ∧
-    Flows tb r ∧ eb.le e = true
+    HasType V (bindParams Δ ((w.f.params.map (·.1)).zip ps)) w.f.body tb eb ∧
+    Flows V tb r ∧ eb.le e = true
 
 /-- spec §5.2: the annotation of a top-level `let`. Free lowercase names are ordinary type
 variables, so they are chosen; the initialiser's type must flow into the written type. The binding
 keeps the initialiser's type (the compiler agrees: `let f : Int -> Int !{IO} = \x -> x` stays
 pure). -/
-def LetAnn (ann : Option Ty) (t : Ty) : Prop :=
+def LetAnn (V : VTab) (ann : Option Ty) (t : Ty) : Prop :=
   match ann with
   | none => True
   | some a =>
     ∃ (σ : String → Ty) (a' : Ty),
-      (∀ s, (σ s).Solved) ∧ a.elab σ = some a' ∧ Flows t a'
+      (∀ s, (σ s).Solved) ∧ a.elab σ = some a' ∧ Flows V t a'
 
 /-- One binding group. A top-level `let` is a group of its own. -/
-inductive GroupTy : Ctx → List Decl → Ctx → Prop
+inductive GroupTy (V : VTab) : Ctx → List Decl → Ctx → Prop
   /-- spec §5.2: a top-level `let` initialiser is pure; spec §7 rule 16: the binding generalises.
   -/
   | letG (Γ : Ctx) (name : String) (ann : Option Ty) (init : Expr) (t : Ty) (s : Scheme) :
-      HasType Γ init t .pure → LetAnn ann t → Generalises t s →
-      GroupTy Γ [.letD name ann init] ((name, .val s) :: Γ)
+      HasType V Γ init t .pure → LetAnn V ann t → Generalises t s →
+      GroupTy V Γ [.letD name ann init] ((name, .val s) :: Γ)
   /-- spec §7 rule 16: a group is typed monomorphically (a complete signature is visible to its
   group already quantified), then each member is generalised. Spec §7 rule 15: distinct written
   variables, in one member or across members, are distinct skolems. -/
@@ -488,21 +496,21 @@ inductive GroupTy : Ctx → List Decl → Ctx → Prop
       (∀ w ∈ ws, ∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) →
       (ws.flatMap fun w => w.f.vars.map w.σ).Nodup →
       (∀ w ∈ ws, Generalises w.τ w.s) →
-      (∀ w ∈ ws, MemberOk (ws.map FnWit.entryIn ++ Γ) w) →
-      GroupTy Γ (ws.map fun w => w.f.toDecl) (ws.map FnWit.entryOut ++ Γ)
+      (∀ w ∈ ws, MemberOk V (ws.map FnWit.entryIn ++ Γ) w) →
+      GroupTy V Γ (ws.map fun w => w.f.toDecl) (ws.map FnWit.entryOut ++ Γ)
 
 /-- spec §7 rule 16: some order of some groups covering the declarations. -/
-inductive Groups : Ctx → List Decl → Ctx → Prop
+inductive Groups (V : VTab) : Ctx → List Decl → Ctx → Prop
   -- structural: no declarations left
-  | nil (Γ : Ctx) : Groups Γ [] Γ
+  | nil (Γ : Ctx) : Groups V Γ [] Γ
   | step (Γ Γ₁ Γ₂ : Ctx) (ds g rest : List Decl) :
-      ds.Perm (g ++ rest) → GroupTy Γ g Γ₁ → Groups Γ₁ rest Γ₂ → Groups Γ ds Γ₂
+      ds.Perm (g ++ rest) → GroupTy V Γ g Γ₁ → Groups V Γ₁ rest Γ₂ → Groups V Γ ds Γ₂
 
 /-- spec §10.10: `main` is `fn main() -> Unit !{IO}` or `-> Int !{IO}`, written out, never
 effect-polymorphic; its body is typed against that. -/
-def MainOk (Γ : Ctx) (sg : Option (Ty × Eff)) (body : Expr) : Prop :=
+def MainOk (V : VTab) (Γ : Ctx) (sg : Option (Ty × Eff)) (body : Expr) : Prop :=
   ∃ r, sg = some (r, .io) ∧ (r = .unit ∨ r = .int) ∧
-    ∃ (tb : Ty) (eb : Eff), HasType Γ body tb eb ∧ Flows tb r
+    ∃ (tb : Ty) (eb : Eff), HasType V Γ body tb eb ∧ Flows V tb r
 
 end Judgment
 
@@ -512,9 +520,81 @@ open Judgment
 def Program.nodes (p : Program) : List Decl :=
   p.decls.filter fun d => match d with | .mainFn .. => false | .typeD .. => false | _ => true
 
+/-! ### Variance (spec §7 rule 8) -/
+
+/-- A parameter's marks, `(positive, negative)`. -/
+abbrev Judgment.Marks := Bool × Bool
+
+/-- spec §7 rule 8: "A parameter marked only positive is covariant. One marked only negative is
+contravariant. One marked both ways, or not at all, is invariant." -/
+def Judgment.Marks.variance : Judgment.Marks → Variance
+  | (true, false) => .co
+  | (false, true) => .contra
+  | (true, true) => .inv
+  | (false, false) => .inv
+
+def Judgment.Marks.or (a b : Judgment.Marks) : Judgment.Marks := (a.1 || b.1, a.2 || b.2)
+
+mutual
+/-- spec §7 rule 8: the marks the parameter `v` gets in the written field type `t` at polarity
+`pos` (`true` is positive): "the field itself is positive, an arrow's parameter reverses the mark,
+an arrow's result and a tuple element keep it, and an argument of another type keeps it, reverses
+it, gives both or gives none, as that type's parameter is marked only positive, only negative,
+both ways or not at all". `M` holds the marks found so far. -/
+def Ty.marks (M : String → Nat → Judgment.Marks) (v : String) (pos : Bool) :
+    Ty → Judgment.Marks
+  | .named w => if w == v then (pos, !pos) else (false, false)
+  | .tup ts => Ty.marksList M v pos ts
+  | .arr ps r _ => (Ty.marksList M v (!pos) ps).or (r.marks M v pos)
+  | .adt n ts => Ty.marksArgs M v pos n 0 ts
+  | _ => (false, false)
+def Ty.marksList (M : String → Nat → Judgment.Marks) (v : String) (pos : Bool) :
+    List Ty → Judgment.Marks
+  | [] => (false, false)
+  | t :: ts => (t.marks M v pos).or (Ty.marksList M v pos ts)
+def Ty.marksArgs (M : String → Nat → Judgment.Marks) (v : String) (pos : Bool) (n : String)
+    (i : Nat) : List Ty → Judgment.Marks
+  | [] => (false, false)
+  | t :: ts =>
+    let m := (if (M n i).1 then t.marks M v pos else (false, false)).or
+      (if (M n i).2 then t.marks M v (!pos) else (false, false))
+    m.or (Ty.marksArgs M v pos n (i + 1) ts)
+end
+
+/-- The type declarations: name, parameters, constructors. -/
+def Program.types (p : Program) : List (String × List String × List (String × List Ty)) :=
+  p.decls.filterMap fun d => match d with
+    | .typeD n ps cs => some (n, ps, cs)
+    | _ => none
+
+/-- The marks of parameter `i` of `n` in a table; none for a type it does not hold. -/
+def Judgment.marksAt (M : List (String × List Judgment.Marks)) (n : String) (i : Nat) :
+    Judgment.Marks :=
+  ((M.lookup n).bind (·[i]?)).getD (false, false)
+
+/-- The marks of every declared type's parameters after `k` passes. spec §7 rule 8: "For
+recursive types, start with no marks and repeat until no mark changes." A pass reads the types the
+fields name (the type itself too) at the marks so far, and a mark once set stays. -/
+def Program.marks (p : Program) : Nat → List (String × List Judgment.Marks)
+  | 0 => p.types.map fun (n, ps, _) => (n, ps.map fun _ => (false, false))
+  | k + 1 =>
+    let M := p.marks k
+    p.types.map fun (n, ps, cs) => (n, ps.zipIdx.map fun (v, i) =>
+      (cs.flatMap (·.2)).foldl (fun m t => m.or (t.marks (Judgment.marksAt M) v true))
+        (Judgment.marksAt M n i))
+
+/-- spec §7 rule 8: the variance of each declared type's parameters. Each pass that changes a mark
+sets one of the `2 × parameters` marks, so that many passes reach the fixed point; a type the
+program does not declare reads as covariant. -/
+def Program.variance (p : Program) : VTab :=
+  let M := p.marks (2 * (p.types.map (·.2.1.length)).sum)
+  fun n i => match (M.lookup n).bind (·[i]?) with
+    | some m => m.variance
+    | none => .co
+
 /-- The program is well-typed. -/
 def Program.Typed (p : Program) : Prop :=
-  ∃ Γ, Groups Ctx.prelude p.nodes Γ ∧
-    ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk Γ sg body
+  ∃ Γ, Groups p.variance Ctx.prelude p.nodes Γ ∧
+    ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk p.variance Γ sg body
 
 end SproutCore

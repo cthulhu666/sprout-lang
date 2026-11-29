@@ -192,13 +192,53 @@ macro_rules
 macro_rules
   | `(tactic| le_step) => `(tactic| (with_reducible apply_assumption <;> omega))
 
-theorem flowF_le : ∀ k j, k ≤ j → ∀ a e, Le (flowF k a e) (flowF j a e) := by
+theorem Le.tryCatch {α : Type} {x x' : M α} {h h' : CErr → M α} (hx : Le x x')
+    (hh : ∀ k d, Le (h (.reject k d)) (h' (.reject k d))) (hf : h .fuel = throw .fuel) :
+    Le (tryCatch x h) (tryCatch x' h') := by
+  intro n m s hnm hn
+  change (MonadExcept.tryCatch (x.go n s) fun e => (h e).go n s) ≠ _ at hn
+  change (MonadExcept.tryCatch (x'.go m s) fun e => (h' e).go m s) =
+    MonadExcept.tryCatch (x.go n s) fun e => (h e).go n s
+  cases hxn : x.go n s with
+  | ok p =>
+    have h1 := hx n m s hnm (by rw [hxn]; simp)
+    rw [hxn] at h1
+    rw [h1]; rfl
+  | error e =>
+    cases e with
+    | fuel =>
+      rw [hxn] at hn
+      exact absurd (show (h .fuel).go n s = _ by rw [hf]; rfl) hn
+    | reject k d =>
+      have h1 := hx n m s hnm (by rw [hxn]; simp)
+      rw [hxn] at h1
+      rw [hxn] at hn
+      rw [h1]
+      exact hh _ _ n m s hnm hn
+
+theorem rekeyEffect_le {key : String} {m m' : M Unit} (h : Le m m') :
+    Le (rekeyEffect key m) (rekeyEffect key m') := by
+  unfold rekeyEffect
+  refine Le.tryCatch h (fun k d => ?_) rfl
+  split
+  · exact Le.reject _ _
+  · exact Le.throw' _
+
+theorem flowArg_le {flow flow' : Ty → Ty → M Unit} (hf : ∀ x y, Le (flow x y) (flow' x y))
+    (v : Variance) (x y : Ty) : Le (flowArg flow v x y) (flowArg flow' v x y) := by
+  cases v <;> simp only [flowArg]
+  · exact hf _ _
+  · exact rekeyEffect_le (hf _ _)
+  · exact rekeyEffect_le (Le.bind (hf x y) fun _ => hf y x)
+
+theorem flowF_le (V : VTab) : ∀ k j, k ≤ j → ∀ a e, Le (flowF V k a e) (flowF V j a e) := by
   intro k
   induction k with
   | zero => intro j _ a e; exact Le.fuel _
   | succ k ih =>
     intro j hj a e
     obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
+    have hfa := flowArg_le (fun x y => ih j (by omega) x y)
     simp only [flowF]
     refine Le.bind (shallowF_le k j (by omega) a) fun a' => ?_
     refine Le.bind (shallowF_le k j (by omega) e) fun e' => ?_
@@ -207,14 +247,24 @@ theorem flowF_le : ∀ k j, k ≤ j → ∀ a e, Le (flowF k a e) (flowF j a e) 
 macro_rules
   | `(tactic| le_step) => `(tactic| (apply Le.mapM; intro _; try dsimp only))
 
-theorem joinTyF_le :
-    ∀ k j, k ≤ j → ∀ pos a b, Le (joinTyF k pos a b) (joinTyF j pos a b) := by
+theorem joinArg_le {join join' : Bool → Ty → Ty → M Ty} {flow flow' : Ty → Ty → M Unit}
+    (hj : ∀ p x y, Le (join p x y) (join' p x y)) (hf : ∀ x y, Le (flow x y) (flow' x y))
+    (pos : Bool) (v : Variance) (x y : Ty) :
+    Le (joinArg join flow pos v x y) (joinArg join' flow' pos v x y) := by
+  cases v <;> simp only [joinArg]
+  · exact hj _ _ _
+  · exact hj _ _ _
+  · exact Le.bind (rekeyEffect_le (Le.bind (hf x y) fun _ => hf y x)) fun _ => Le.pure _
+
+theorem joinTyF_le (V : VTab) :
+    ∀ k j, k ≤ j → ∀ pos a b, Le (joinTyF V k pos a b) (joinTyF V j pos a b) := by
   intro k
   induction k with
   | zero => intro j _ pos a b; exact Le.fuel _
   | succ k ih =>
     intro j hj pos a b
     obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
+    have hja := joinArg_le (fun p x y => ih j (by omega) p x y) (flowF_le V k j (by omega))
     simp only [joinTyF]
     refine Le.bind (shallowF_le k j (by omega) a) fun a' => ?_
     refine Le.bind (shallowF_le k j (by omega) b) fun b' => ?_
@@ -251,45 +301,21 @@ theorem peelF_le : ∀ k j, k ≤ j → ∀ t n, Le (peelF k t n) (peelF j t n) 
 
 /-! ### The wrappers, which read the budget -/
 
-theorem flow_le (a e : Ty) : Le (flow a e) (flow a e) :=
-  Le.read_wrap fun k j hkj => flowF_le k j hkj a e
+theorem flow_le (V : VTab) (a e : Ty) : Le (flow V a e) (flow V a e) :=
+  Le.read_wrap fun k j hkj => flowF_le V k j hkj a e
 
-theorem joinTy_le (pos : Bool) (a b : Ty) : Le (joinTy pos a b) (joinTy pos a b) :=
-  Le.read_wrap fun k j hkj => joinTyF_le k j hkj pos a b
+theorem joinTy_le (V : VTab) (pos : Bool) (a b : Ty) : Le (joinTy V pos a b) (joinTy V pos a b) :=
+  Le.read_wrap fun k j hkj => joinTyF_le V k j hkj pos a b
 
 theorem peel_le (t : Ty) (n : Nat) : Le (peel t n) (peel t n) :=
   Le.read_wrap fun k j hkj => peelF_le k j hkj t n
 
 macro_rules
-  | `(tactic| le_step) => `(tactic| with_reducible exact flow_le _ _)
+  | `(tactic| le_step) => `(tactic| with_reducible exact flow_le _ _ _)
 macro_rules
-  | `(tactic| le_step) => `(tactic| with_reducible exact joinTy_le _ _ _)
+  | `(tactic| le_step) => `(tactic| with_reducible exact joinTy_le _ _ _ _)
 macro_rules
   | `(tactic| le_step) => `(tactic| with_reducible exact peel_le _ _)
-
-theorem Le.tryCatch {α : Type} {x x' : M α} {h h' : CErr → M α} (hx : Le x x')
-    (hh : ∀ k d, Le (h (.reject k d)) (h' (.reject k d))) (hf : h .fuel = throw .fuel) :
-    Le (tryCatch x h) (tryCatch x' h') := by
-  intro n m s hnm hn
-  change (MonadExcept.tryCatch (x.go n s) fun e => (h e).go n s) ≠ _ at hn
-  change (MonadExcept.tryCatch (x'.go m s) fun e => (h' e).go m s) =
-    MonadExcept.tryCatch (x.go n s) fun e => (h e).go n s
-  cases hxn : x.go n s with
-  | ok p =>
-    have h1 := hx n m s hnm (by rw [hxn]; simp)
-    rw [hxn] at h1
-    rw [h1]; rfl
-  | error e =>
-    cases e with
-    | fuel =>
-      rw [hxn] at hn
-      exact absurd (show (h .fuel).go n s = _ by rw [hf]; rfl) hn
-    | reject k d =>
-      have h1 := hx n m s hnm (by rw [hxn]; simp)
-      rw [hxn] at h1
-      rw [hxn] at hn
-      rw [h1]
-      exact hh _ _ n m s hnm hn
 
 macro_rules
   | `(tactic| le_step) => `(tactic| (refine Le.tryCatch ?_ (fun _ _ => ?_) rfl; try dsimp only))
@@ -630,7 +656,7 @@ theorem checkProgram_fuel_mono (rules : Rules) (p : Program) {n m : Nat} (h : n 
   cases hp : checkPlan p with
   | error e => simp [Bind.bind, Except.bind]
   | ok pl =>
-    let rules' := { rules with tab := tab }
+    let rules' := { rules with tab := if rules.variance then tab else tab.covariant }
     have key := runPlan_le rules' pl n m {} h
     rw [ht, hp] at hn
     simp only [Bind.bind, Except.bind] at hn ⊢

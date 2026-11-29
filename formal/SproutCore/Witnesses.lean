@@ -84,6 +84,27 @@ def witnessJoinOrderMatch : Program :=
     (.matchE (.var "c") [(.int 0, .lam "x" none (.var "x")), (.int 1, .lam "y" none (.var "y")),
       (.wild, .var "p")])]⟩
 
+/-- `type S a = | S (a -> Unit)`: `a` is contravariant (spec §7 rule 8). -/
+def contraS : Decl := .typeD "S" ["a"] [("S", [.arr [.named "a"] .unit .pure])]
+
+/-- `fn up(s: S (Int -> Unit)) -> S (Int -> Unit !{IO}) = s`: a pure callback's container passed
+where an `!{IO}` one's is expected, against `S`'s direction. -/
+def witnessVarianceContra : Program :=
+  ⟨[contraS, .fn "up" [("s", some (.adt "S" [.arr [.int] .unit .pure]))]
+    (some (.adt "S" [.arr [.int] .unit .io], .pure)) (.var "s")]⟩
+
+/-- `fn down(s: S (Int -> Unit !{IO})) -> S (Int -> Unit) = s`: the contravariant direction. -/
+def witnessVarianceContraAccept : Program :=
+  ⟨[contraS, .fn "down" [("s", some (.adt "S" [.arr [.int] .unit .io]))]
+    (some (.adt "S" [.arr [.int] .unit .pure], .pure)) (.var "s")]⟩
+
+/-- `type I a = | I (a -> Unit) a`, `fn up(s: I (Int -> Unit)) -> I (Int -> Unit !{IO}) = s`: `a`
+is invariant, so neither direction passes. -/
+def witnessVarianceInv : Program :=
+  ⟨[.typeD "I" ["a"] [("I", [.arr [.named "a"] .unit .pure, .named "a"])],
+    .fn "up" [("s", some (.adt "I" [.arr [.int] .unit .pure]))]
+      (some (.adt "I" [.arr [.int] .unit .io], .pure)) (.var "s")]⟩
+
 /-- Witness by allowlist id. -/
 def witnesses : List (String × Program) :=
   [("let-rhs-io", witnessLetRhsIO),
@@ -97,6 +118,9 @@ def witnesses : List (String × Program) :=
    ("unreachable-tuple", witnessUnreachableTuple),
    ("unreachable-ctor-repeat", witnessCtorRepeat),
    ("unreachable-after-ctors", witnessAfterCtors),
-   ("free-tyvar", witnessFreeTyVar)]
+   ("free-tyvar", witnessFreeTyVar),
+   ("variance-contra", witnessVarianceContra),
+   ("variance-contra-accept", witnessVarianceContraAccept),
+   ("variance-inv", witnessVarianceInv)]
 
 end SproutCore

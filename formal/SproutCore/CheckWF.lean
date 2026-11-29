@@ -1046,9 +1046,54 @@ theorem bindMeta_wp {Q : PUnit → CState → Prop} {s : CState} {n : Nat} {t : 
 macro_rules
   | `(tactic| wp_step) => `(tactic| leaf bindMeta_wp)
 
-theorem flowF_wp : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (s : CState), s.WF →
-    Ty.WF s.sz 0 a → Ty.WF s.sz 0 e → (∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') →
-    Wp (flowF k a e) Q s := by
+/-- The arguments `argVars` lists come from the two argument lists. -/
+theorem mem_argVars {V : VTab} {n : String} : ∀ {i : Nat} {as bs : List Ty}
+    {q : Variance × Ty × Ty}, q ∈ argVars V n i as bs → q.2.1 ∈ as ∧ q.2.2 ∈ bs
+  | i, a :: as, b :: bs, q, h => by
+    simp only [argVars, List.mem_cons] at h
+    rcases h with rfl | h
+    · simp
+    · obtain ⟨h1, h2⟩ := mem_argVars h
+      exact ⟨List.mem_cons_of_mem _ h1, List.mem_cons_of_mem _ h2⟩
+  | _, [], _, _, h => by simp [argVars] at h
+  | _, _ :: _, [], _, h => by simp [argVars] at h
+
+/-- Each side of a pair `argPairs` lists is an argument of one of the two lists. -/
+theorem mem_argPairs {V : VTab} {n : String} {as bs : List Ty} {p : Ty × Ty}
+    (h : p ∈ argPairs V n as bs) : (p.1 ∈ as ∨ p.1 ∈ bs) ∧ (p.2 ∈ as ∨ p.2 ∈ bs) := by
+  simp only [argPairs, List.mem_flatMap] at h
+  obtain ⟨⟨v, a, b⟩, hq, hp⟩ := h
+  obtain ⟨h1, h2⟩ := mem_argVars hq
+  cases v <;> simp only [Variance.pairs, List.mem_cons, List.not_mem_nil, or_false] at hp <;>
+    rcases hp with rfl | rfl <;> simp_all
+
+/-- Renaming a rejection keeps what a success says. -/
+theorem rekeyEffect_wp {key : String} {m : M Unit} {Q : PUnit → CState → Prop} {s : CState}
+    (h : Wp m Q s) : Wp (rekeyEffect key m) Q s := by
+  unfold rekeyEffect
+  refine Wp.tryCatch' h (fun k d => ?_) rfl
+  split
+  · exact Wp.reject' _ _
+  · exact Wp.throw' _
+
+/-- One type argument of a flow keeps the state well formed, given the flow does. -/
+theorem flowArg_wp {flow : Ty → Ty → M Unit}
+    (hf : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF →
+      Ty.WF s.sz 0 x → Ty.WF s.sz 0 y →
+      (∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') → Wp (flow x y) Q s)
+    {v : Variance} {Q : PUnit → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF)
+    (hx : Ty.WF s.sz 0 x) (hy : Ty.WF s.sz 0 y) (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') :
+    Wp (flowArg flow v x y) Q s := by
+  cases v <;> simp only [flowArg]
+  · exact hf hs hx hy h
+  · exact rekeyEffect_wp (hf hs hy hx h)
+  · refine rekeyEffect_wp (Wp.bind (hf hs hx hy fun s1 g1 h1 => ?_))
+    exact hf h1 (hy.mono g1 (Nat.le_refl _)) (hx.mono g1 (Nat.le_refl _))
+      fun s2 g2 h2 => h _ (Nat.le_trans g1 g2) h2
+
+theorem flowF_wp {V : VTab} : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (s : CState),
+    s.WF → Ty.WF s.sz 0 a → Ty.WF s.sz 0 e → (∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') →
+    Wp (flowF V k a e) Q s := by
   intro k
   induction k with
   | zero => intros; exact Wp.fuel'
@@ -1063,13 +1108,13 @@ theorem flowF_wp : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (s :
     subst e2
     have flowk : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF)
         (hx : Ty.WF s.sz 0 x) (hy : Ty.WF s.sz 0 y)
-        (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s'), Wp (flowF k x y) Q s :=
+        (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s'), Wp (flowF V k x y) Q s :=
       fun hs hx hy h => ih _ _ _ _ hs hx hy h
     have flowzip : ∀ {xs ys : List Ty} {Q : PUnit → CState → Prop} {s : CState} (hs : s.WF)
         (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t)
         (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s'),
         Wp (forIn (xs.zip ys) PUnit.unit fun x _ => do
-          flowF k x.fst x.snd; pure (ForInStep.yield PUnit.unit)) Q s := by
+          flowF V k x.fst x.snd; pure (ForInStep.yield PUnit.unit)) Q s := by
       intro xs ys Q s hs hxs hys h
       refine Wp.forIn_unit hs ?_ h
       intro p hp s1 h1 g1
@@ -1081,7 +1126,7 @@ theorem flowF_wp : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (s :
         (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t)
         (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s'),
         Wp (forIn (xs.zip ys) PUnit.unit fun x _ => do
-          flowF k x.snd x.fst; pure (ForInStep.yield PUnit.unit)) Q s := by
+          flowF V k x.snd x.fst; pure (ForInStep.yield PUnit.unit)) Q s := by
       intro xs ys Q s hs hxs hys h
       refine Wp.forIn_unit hs ?_ h
       intro p hp s1 h1 g1
@@ -1089,13 +1134,26 @@ theorem flowF_wp : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (s :
       obtain ⟨hx, hy⟩ := List.of_mem_zip hp
       exact Wp.mono (flowk h1 ((hys y hy).mono g1 (Nat.le_refl _))
         ((hxs x hx).mono g1 (Nat.le_refl _)) fun s' g' h' => ⟨h', g'⟩) fun _ _ hq => hq
+    have flowargs : ∀ {n : String} {xs ys : List Ty} {Q : PUnit → CState → Prop} {s : CState}
+        (hs : s.WF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t)
+        (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s'),
+        Wp (forIn (argVars V n 0 xs ys) PUnit.unit fun q _ => do
+          flowArg (flowF V k) q.1 q.2.1 q.2.2; pure (ForInStep.yield PUnit.unit)) Q s := by
+      intro n xs ys Q s hs hxs hys h
+      refine Wp.forIn_unit hs ?_ h
+      intro q hq s1 h1 g1
+      obtain ⟨hx, hy⟩ := mem_argVars hq
+      exact Wp.mono (flowArg_wp (fun hs hx hy h => flowk hs hx hy h) h1
+        ((hxs _ hx).mono g1 (Nat.le_refl _)) ((hys _ hy).mono g1 (Nat.le_refl _))
+        fun s' g' h' => ⟨h', g'⟩) fun _ _ hq => hq
     split
-    all_goals repeat' (first | wp_step | leaf flowk | leaf flowzip | leaf flowzip')
+    all_goals repeat' (first | wp_step | leaf flowk | leaf flowzip | leaf flowzip' |
+      leaf flowargs)
     all_goals (refine h _ ?_ ?_ <;> wf_close)
 
-theorem flow_wp {Q : PUnit → CState → Prop} {s : CState} {a e : Ty} (hs : s.WF)
+theorem flow_wp {V : VTab} {Q : PUnit → CState → Prop} {s : CState} {a e : Ty} (hs : s.WF)
     (ha : Ty.WF s.sz 0 a) (he : Ty.WF s.sz 0 e)
-    (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') : Wp (flow a e) Q s := by
+    (h : ∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') : Wp (flow V a e) Q s := by
   unfold flow
   exact Wp.bind (Wp.read' fun n => flowF_wp n a e Q s hs ha he h)
 
@@ -1135,10 +1193,32 @@ theorem Wp.mapM_zip {f : Ty × Ty → M Ty} {xs ys : List Ty} {Q : List Ty → C
   · intro bs s' ⟨h1, g1, hb⟩
     exact h bs s' g1 h1 hb
 
-theorem joinTyF_wp : ∀ (k : Nat) (pos : Bool) (a b : Ty) (Q : Ty → CState → Prop) (s : CState),
+/-- One argument of a peer join keeps the state well formed, given its two halves do. -/
+theorem joinArg_wp {join : Bool → Ty → Ty → M Ty} {flow : Ty → Ty → M Unit}
+    (hj : ∀ {pos : Bool} {Q : Ty → CState → Prop} {s : CState} {x y : Ty}, s.WF →
+      Ty.WF s.sz 0 x → Ty.WF s.sz 0 y →
+      (∀ r s', s.sz ≤ s'.sz → s'.WF → Ty.WF s'.sz 0 r → Q r s') → Wp (join pos x y) Q s)
+    (hf : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF →
+      Ty.WF s.sz 0 x → Ty.WF s.sz 0 y →
+      (∀ s', s.sz ≤ s'.sz → s'.WF → Q ⟨⟩ s') → Wp (flow x y) Q s)
+    {pos : Bool} {v : Variance} {Q : Ty → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF)
+    (hx : Ty.WF s.sz 0 x) (hy : Ty.WF s.sz 0 y)
+    (h : ∀ r s', s.sz ≤ s'.sz → s'.WF → Ty.WF s'.sz 0 r → Q r s') :
+    Wp (joinArg join flow pos v x y) Q s := by
+  cases v <;> simp only [joinArg]
+  · exact hj hs hx hy h
+  · exact hj hs hx hy h
+  · refine Wp.bind (Wp.mono (rekeyEffect_wp (Q := fun _ s2 => s.sz ≤ s2.sz ∧ s2.WF)
+      (Wp.bind (hf hs hx hy fun s1 g1 h1 => ?_))) fun _ s2 ⟨g2, h2⟩ =>
+        Wp.pure' (h _ _ g2 h2 (hx.mono g2 (Nat.le_refl _))))
+    exact hf h1 (hy.mono g1 (Nat.le_refl _)) (hx.mono g1 (Nat.le_refl _))
+      fun s2 g2 h2 => ⟨Nat.le_trans g1 g2, h2⟩
+
+theorem joinTyF_wp {V : VTab} :
+    ∀ (k : Nat) (pos : Bool) (a b : Ty) (Q : Ty → CState → Prop) (s : CState),
     s.WF → Ty.WF s.sz 0 a → Ty.WF s.sz 0 b →
     (∀ r s', s.sz ≤ s'.sz → s'.WF → Ty.WF s'.sz 0 r → Q r s') →
-    Wp (joinTyF k pos a b) Q s := by
+    Wp (joinTyF V k pos a b) Q s := by
   intro k
   induction k with
   | zero => intros; exact Wp.fuel'
@@ -1154,23 +1234,38 @@ theorem joinTyF_wp : ∀ (k : Nat) (pos : Bool) (a b : Ty) (Q : Ty → CState �
     have joink : ∀ {pos : Bool} {Q : Ty → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF)
         (hx : Ty.WF s.sz 0 x) (hy : Ty.WF s.sz 0 y)
         (h : ∀ r s', s.sz ≤ s'.sz → s'.WF → Ty.WF s'.sz 0 r → Q r s'),
-        Wp (joinTyF k pos x y) Q s := fun hs hx hy h => ih _ _ _ _ _ hs hx hy h
+        Wp (joinTyF V k pos x y) Q s := fun hs hx hy h => ih _ _ _ _ _ hs hx hy h
     have joinzip : ∀ {pos : Bool} {xs ys : List Ty} {Q : List Ty → CState → Prop} {s : CState}
         (hs : s.WF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t)
         (h : ∀ bs s', s.sz ≤ s'.sz → s'.WF → (∀ b ∈ bs, Ty.WF s'.sz 0 b) → Q bs s'),
-        Wp ((xs.zip ys).mapM fun (x, y) => joinTyF k pos x y) Q s := by
+        Wp ((xs.zip ys).mapM fun (x, y) => joinTyF V k pos x y) Q s := by
       intro pos xs ys Q s hs hxs hys h
       refine Wp.mapM_zip hs hxs hys ?_ h
       intro x y s1 h1 g1 hx hy
       exact joink h1 hx hy fun r s' g' h' hr => ⟨h', g', hr⟩
+    have joinargs : ∀ {pos : Bool} {n : String} {xs ys : List Ty} {Q : List Ty → CState → Prop}
+        {s : CState} (hs : s.WF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t)
+        (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t)
+        (h : ∀ bs s', s.sz ≤ s'.sz → s'.WF → (∀ b ∈ bs, Ty.WF s'.sz 0 b) → Q bs s'),
+        Wp ((argVars V n 0 xs ys).mapM fun q =>
+          joinArg (joinTyF V k) (flowF V k) pos q.1 q.2.1 q.2.2) Q s := by
+      intro pos n xs ys Q s hs hxs hys h
+      refine Wp.mono (Wp.mapM (fun s1 => s1.WF) (fun s1 b => Ty.WF s1.sz 0 b)
+        (fun _ _ _ g hb => hb.mono g (Nat.le_refl _)) hs ?_) fun bs s' ⟨h1, g1, hb⟩ =>
+          h bs s' g1 h1 hb
+      intro q hq s1 h1 g1
+      obtain ⟨hx, hy⟩ := mem_argVars hq
+      exact joinArg_wp joink (fun hs hx hy h => flowF_wp k _ _ _ _ hs hx hy h) h1
+        ((hxs _ hx).mono g1 (Nat.le_refl _)) ((hys _ hy).mono g1 (Nat.le_refl _))
+        fun r s' g' h' hr => ⟨h', g', hr⟩
     split
-    all_goals repeat' (first | wp_step | leaf joink | leaf joinzip)
+    all_goals repeat' (first | wp_step | leaf joink | leaf joinzip | leaf joinargs)
     all_goals (refine h _ _ ?_ ?_ ?_ <;> wf_close)
 
-theorem joinTy_wp {Q : Ty → CState → Prop} {s : CState} {pos : Bool} {a b : Ty} (hs : s.WF)
-    (ha : Ty.WF s.sz 0 a) (hb : Ty.WF s.sz 0 b)
+theorem joinTy_wp {V : VTab} {Q : Ty → CState → Prop} {s : CState} {pos : Bool} {a b : Ty}
+    (hs : s.WF) (ha : Ty.WF s.sz 0 a) (hb : Ty.WF s.sz 0 b)
     (h : ∀ r s', s.sz ≤ s'.sz → s'.WF → Ty.WF s'.sz 0 r → Q r s') :
-    Wp (joinTy pos a b) Q s := by
+    Wp (joinTy V pos a b) Q s := by
   unfold joinTy
   exact Wp.bind (Wp.read' fun n => joinTyF_wp n pos a b Q s hs ha hb h)
 

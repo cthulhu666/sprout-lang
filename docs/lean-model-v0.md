@@ -223,6 +223,14 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   types are kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation
   that applies a type to the wrong number of arguments is rejected.
 
+  Variance entries: `variance-contra`, `variance-contra-accept` and `variance-inv` (compiler bug:
+  spec §7 rule 8 reads each parameter's variance from the fields, the compiler judges every type
+  argument covariantly; BACKLOG P1). A mutation declares a type whose parameter sits under an
+  arrow's parameter, and flows or joins two instantiations that differ only in a callback's
+  effect. The model's own keys `variance-contra` and `variance-inv` name a rejection only variance
+  gives. A model accept the compiler rejects is shaped `variance` when the model with every argument
+  covariant (`Rules.variance` off) rejects it too, so no compiler message shape stands in for it.
+
 ## 7. Drift gate
 
 - `just lean-model`: `lake build`, then fail on any `sorry`, and on any theorem whose axioms go
@@ -360,8 +368,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      "move an arm earlier" mutations), shrinker. Each compiler fallback the oracle reaches is an
      allowlist entry with a witness or a `BACKLOG.md` entry. `checkProgram_fuel_mono` covers the new
      code; T2 and the well-formedness invariants cover programs without ADTs until 2c.
-     One judgment rule lands early: `Flows.adt` (a type argument flows covariantly, spec §7
-     rule 8), so the soundness of `flow` and `joinTy` stays a lemma over all types.
+     One judgment rule lands early: `Flows.adt` (a type argument flows by its parameter's
+     variance, spec §7 rule 8), so the soundness of `flow` and `joinTy` stays a lemma over all
+     types. The variances are read from the fields (`Program.variance` in the judgment,
+     `withVariance` in the checker, each from the spec text) and reach `Flows` as a table `V`.
      Landed. Half the programs declare 1-3 types (recursive, mutual, now and then uninhabited);
      values come from constructor calls, nullary constructors and bare constructors in slots; a
      `match` on any non-arrow type takes full, partial-plus-catch-all, split and diagonal pattern
@@ -380,12 +390,14 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      The oracle then referees unreachable disagreements with the full check: the `unreachable-*`
      allowlist shapes match any such disagreement, so they would hide the compiler flagging a
      reachable arm; an entry is allowed only when the full check finds the flagged arm useless.
-   - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`.
+   - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`. A
+     lemma that the checker's variances (`withVariance`) equal the judgment's
+     (`Program.variance`); today only the `varsAre` guards tie them, for the test types.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
-     type soundness also keeps a failed match as an allowed outcome [15]. T1, and T3 at stage 4,
-     cannot hold for an effect carried through a contravariant ADT parameter until the spec fixes
-     variance (spec §7 rule 8, `covField`): 2d states T1 around that case or waits on the fix.
+     type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads
+     variance from the fields and the model follows it, so an effect carried through a
+     contravariant parameter (`covField`) is rejected and is no obstacle to T1 or T3.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness
    checking [13]; CakeML's HOL4 checker, which reads constructor sets from the patterns, not the
@@ -426,9 +438,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
 - **Model–spec gap.** A proof covers the model, not the spec text. The oracle and the snapshot
   gate are what tie them; without them the proofs are about a different language.
 - **The oracle only sees the subset.** A bug reachable only through a class, an extern, a record
-  or a module is invisible until stage 5. So is rule 8's covariant type-argument hole: it needs no
-  `Ref` (a parameter in a function field's argument position reaches it), but the model follows
-  the spec there, so the oracle agrees with the compiler and cannot report it (BACKLOG, P1).
+  or a module is invisible until stage 5. The `Ref` and `Vector` half of rule 8's variance is one:
+  Core has no runtime types. The field half the oracle sees: the model reads variance from the
+  fields as the spec does, the compiler still judges every argument covariantly, and the
+  disagreements are allowlisted as `variance-*` (§6, BACKLOG P1).
   §1 puts the reach at 5 of the retro's 16 bugs.
 - **Generator bias.** Random programs miss deep shapes. Mutating known-bad shapes is the
   mitigation.

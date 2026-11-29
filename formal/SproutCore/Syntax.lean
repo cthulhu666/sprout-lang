@@ -129,6 +129,35 @@ instance : LawfulBEq Ty where
   eq_of_beq h := Ty.eq_of_beq _ _ h
   rfl := Ty.beq_refl _
 
+/-- How a type argument is judged (spec §7 rule 8): `co` keeps the direction, `contra` reverses
+it, `inv` requires both. -/
+inductive Variance where
+  | co
+  | contra
+  | inv
+  deriving BEq, DecidableEq, Repr, Inhabited
+
+/-- `V n i`: the variance of parameter `i` of the declared type `n`. -/
+abbrev VTab := String → Nat → Variance
+
+/-- Every parameter covariant: the table of a program that declares no type. -/
+def VTab.co : VTab := fun _ _ => .co
+
+/-- The arguments of `n`, from parameter `i` on, each with its parameter's variance. -/
+def argVars (V : VTab) (n : String) : Nat → List Ty → List Ty → List (Variance × Ty × Ty)
+  | i, a :: as, b :: bs => (V n i, a, b) :: argVars V n (i + 1) as bs
+  | _, _, _ => []
+
+/-- The `(from, into)` pairs one argument compares: as is, reversed, or both. -/
+def Variance.pairs : Variance → Ty → Ty → List (Ty × Ty)
+  | .co, a, b => [(a, b)]
+  | .contra, a, b => [(b, a)]
+  | .inv, a, b => [(a, b), (b, a)]
+
+/-- spec §7 rule 8: the pairs a flow from `n as` into `n bs` compares. -/
+def argPairs (V : VTab) (n : String) (as bs : List Ty) : List (Ty × Ty) :=
+  (argVars V n 0 as bs).flatMap fun q => q.1.pairs q.2.1 q.2.2
+
 /-- Patterns (spec §5.5). `int` is a non-negative literal, as `Expr.int` is. -/
 inductive Pat where
   | wild
