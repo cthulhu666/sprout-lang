@@ -68,13 +68,21 @@ Legend:
   one. Witness: `let f : a -> a !{IO} = \(h: Int -> Int) -> h`. State which reading holds in
   §7 rule 9. `Ty.elab`, `RetTy` (`Judgment.lean`), `Check.elabTy` and `FnInfo.build` test the
   written result.
-- [ ] `P1` **A type argument is judged covariantly, which launders IO without `Ref`.** Spec §7
-  rule 8 states covariance. A parameter in a function field's argument position is
-  contravariant: `type S a = | S (a -> Unit)`, then `up(s: S (Int -> Unit)) -> S (Int -> Unit
-  !{IO}) = s` is accepted, and a pure function matching `S f` calls `f` with an `!{IO}` callback
-  that runs. `Ref` (invariant) is the other case. Fix: per-parameter variance
-  (`docs/effect-subsumption-v0.md` §6.4). Found by review of the Lean model; the oracle cannot
-  see it, as compiler and model both follow the spec (`covField` in `TestsAdt.lean`).
+- [ ] `P1` **The compiler judges every type argument covariantly, which launders IO.** Spec §7
+  rule 8 reads each parameter's variance from the type's fields. `unify_tapp` in
+  `stdlib/compiler/unifier.sprout` keeps the enclosing polarity instead. With
+  `type S a = | S (a -> Unit)`, `up(s: S (Int -> Unit)) -> S (Int -> Unit !{IO}) = s` is
+  accepted, and a pure function matching `S f` calls `f` with an `!{IO}` callback that runs.
+  `Ref`, `Vector` and `Chan` (unmarked, so invariant) launder the same way. Fix: a variance
+  table per type, used by `unify_tapp` (which needs the head's name and argument index; a
+  variable head is invariant) and the peer join. An invariant argument runs its reverse pass
+  on the forward pass's `Unified`. Re-run the `Vec` measurement (§6.4 of
+  `docs/effect-subsumption-v0.md`). Oracle allowlist: `variance-*`.
+- [ ] `P3` **A `Phantom a` marker type to state an unmarked parameter's variance.** Spec §7 rule
+  8 makes a parameter no field mentions invariant, so a phantom type that is safely covariant
+  (`Task a`, `wrap Tagged u = Int`) cannot say so. A built-in covariant `Phantom a`, used as a
+  field (`Phantom a`, `Phantom (a -> Unit)`, `Phantom (Ref a)`), states it through the field
+  rule. Erase the field at run time (`docs/effect-subsumption-v0.md` §6.4).
 - [ ] `P2` **`Foldable`'s `step` slot should be effect-polymorphic; `cond` must not be.** The policy
   in `docs/effect-polymorphism-policy-v0.md` admits `!{e}` where the contract pins order and
   multiplicity — true of `step` (left fold), false of `cond` (law lets an instance re-ask it).
