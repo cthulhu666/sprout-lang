@@ -74,10 +74,17 @@ def normMsg (msg : String) : String :=
     cut ++ ": IO function where a pure one is required"
   else cut
 
-/-- A model run that ran out of fuel has no verdict, so it has no shape either. -/
-def shapeOf (m : Except CErr Unit) (c : CV) : Option String :=
+/-- A model run that ran out of fuel has no verdict, so it has no shape either. `co` is the
+model's verdict with every type argument covariant (`Rules.variance` off), as the compiler judges
+them: a model accept the compiler rejects is named `variance` when that verdict rejects, so the
+compiler's message cannot put it under an unrelated shape. A model reject from variance has its own
+key (`variance-contra`, `variance-inv`). -/
+def shapeOf (m co : Except CErr Unit) (c : CV) : Option String :=
   match m, c with
-  | .ok _, .reject msg => some s!"model-accepts/compiler-rejects: {normMsg msg}"
+  | .ok _, .reject msg =>
+    match co with
+    | .error (.reject ..) => some "model-accepts/compiler-rejects: variance"
+    | _ => some s!"model-accepts/compiler-rejects: {normMsg msg}"
   | .error (.reject key _), .accept => some s!"model-rejects/compiler-accepts: {key}"
   | _, _ => none
 
@@ -121,6 +128,10 @@ def compileProg (s : Setup) (p : Program) : IO CV := do
   IO.FS.writeFile file (printProgram s.popts p)
   runCompiler s.cfg file
 
+/-- The model's verdict with every type argument covariant. -/
+def covVerdict (s : Setup) (p : Program) : Except CErr Unit :=
+  checkProgram { s.rules with variance := false } p s.fuel
+
 def evalProg (s : Setup) (p : Program) : IO (Except CErr Unit × CV) := do
   return (checkProgram s.rules p s.fuel, ← compileProg s p)
 
@@ -139,7 +150,7 @@ partial def shrinkLoop (s : Setup) (shape : String) (p : Program) (m : Except CE
     if isFuel m' then continue
     if m'.toBool != shape.startsWith "model-accepts" then continue
     let c' ← compileProg s cand
-    if shapeOf m' c' == some shape then
+    if shapeOf m' (covVerdict s cand) c' == some shape then
       return (← shrinkLoop s shape cand m' c' budget)
   return (p, m, c)
 
@@ -226,7 +237,7 @@ def main (args : List String) : IO UInt32 := do
       harness := harness ++ [s!"seed {seed}: {msg}"]
       IO.FS.writeFile (cfg.out ++ s!"/harness-{seed}.spr") (printProgram popts p)
     | _ =>
-      match shapeOf m c with
+      match shapeOf m (covVerdict s p) c with
       | none => pure ()
       | some shape =>
         disagreements := disagreements + 1
@@ -252,7 +263,7 @@ def main (args : List String) : IO UInt32 := do
         -- a cut-off witness run is no verdict: a harness error, not a stale entry
         if isFuel m then
           harness := harness ++ [s!"witness {id}: (fuel: the model's run was cut off at {fuel})"]
-        else if shapeOf m c != some shape then
+        else if shapeOf m (covVerdict s w) c != some shape then
           stale := stale ++ [s!"{id}: {shape} (witness: model {verdictStr m}, compiler {cvStr c})"]
   IO.FS.removeDirAll work
   if cfg.dump != "" then IO.FS.writeFile cfg.dump ("\n".intercalate dump ++ "\n")

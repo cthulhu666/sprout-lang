@@ -229,7 +229,7 @@ theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {
     (h : ∀ env' s', Ext s s' → s'.WF → Env.Closed env' →
       (∃ zt, (∀ m ∈ metasOf zt, s'.Unbound m) ∧ ∀ B, zt.SkLt B → ∀ θ, Solves θ s' →
         (∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-        GroupTy (Env.app θ base) [.letD name ann init] (Env.app θ env')) → Q env' s') :
+        GroupTy VTab.co (Env.app θ base) [.letD name ann init] (Env.app θ env')) → Q env' s') :
     Wp (inferLet {} base name ann init) Q s := by
   unfold inferLet
   dsimp only
@@ -245,7 +245,7 @@ theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {
     have fin : ∀ (n : Nat) (t' : Ty) (s' : CState), Ext s1 s' → s'.WF → t'.ok n = true →
         (∃ zt, (∀ m ∈ metasOf zt, s'.Unbound m) ∧ ∀ B, zt.SkLt B → ∀ θ, Solves θ s' →
           (∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          (∃ t0, HasType (Env.app θ base) init t0 .pure ∧ LetAnn ann t0 ∧
+          (∃ t0, HasType VTab.co (Env.app θ base) init t0 .pure ∧ LetAnn VTab.co ann t0 ∧
             Generalises t0 ⟨n, t'⟩)) →
         Q ((name, Bind.poly n t') :: base) s' := by
       intro n t' s' ex hw hok ⟨zt, hu, hz⟩

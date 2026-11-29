@@ -271,7 +271,7 @@ def mutate (info : Info) (decls : List Decl) : G (List Decl) := do
   let env : GEnv := { vars := info.letVars, fns := info.polyLets ++ info.sigs, canIO := true }
   let ioSigs := info.sigs.filter fun s => s.eff == .io && s.tvs.isEmpty
   let monoSigs := info.sigs.filter fun s => s.tvs.isEmpty
-  let k ← below 24
+  let k ← below 27
   let m ← freshName "m"
   let adts := (← get).adts
   match k with
@@ -457,6 +457,46 @@ def mutate (info : Info) (decls : List Decl) : G (List Decl) := do
       decls ++ [.fn m [(y, some t)] (some (t, .pure)) (.var y)],
       decls ++ [.letD m (some (.arr [t] t .pure)) (.lam y none (.var y))],
       decls ++ [.fn m [] (some (.int, .pure)) (.letIn g (.lam y (some t) (.int 1)) (.int 2))]]
+  | 24 | 25 | 26 =>
+    -- a type whose parameter sits under an arrow's parameter, and also in a plain field or under
+    -- two, and a flow or a peer join between two of its instantiations that differ only in a
+    -- callback's effect (spec §7 rule 8: a type argument is judged by its parameter's variance)
+    let q ← freshName "Q"
+    let c ← freshName "K"
+    let a := Ty.named "a"
+    let (fields, recursive) ← elem [
+      ([Ty.arr [a] .unit .pure], false),
+      ([Ty.arr [a] .int .pure, a], false),
+      ([Ty.tup [.int, .arr [a] .bool .pure]], false),
+      ([Ty.arr [.arr [a] .unit .pure] .unit .pure], false),
+      ([Ty.arr [a] .unit .pure, .adt q [a]], true)]
+    let nil ← freshName "K"
+    let ctors := if recursive then [(c, fields), (nil, [])] else [(c, fields)]
+    let p ← genSimpleTy
+    let r ← genSimpleTy
+    let cb (e : Eff) := Ty.arr [p] r e
+    let (e1, e2) ← elem [(Eff.pure, Eff.io), (.io, .pure)]
+    let t1 := Ty.adt q [cb e1]
+    let t2 := Ty.adt q [cb e2]
+    let h ← freshName "h"
+    let x ← freshName "x"
+    let y ← freshName "y"
+    let res ← elem [t1, t2]
+    let cond := Expr.var "c"
+    let fns ← elem [
+      -- a flow into the declared result
+      [Decl.fn m [(x, some t1)] (some (t2, .pure)) (.var x)],
+      -- a flow into a parameter
+      [.fn h [(y, some t2)] (some (.unit, .pure)) .unit,
+        .fn m [(x, some t1)] (some (.unit, .pure)) (.app (.var h) [.var x])],
+      -- a peer join, either branch first, as an `if` or a `match`
+      [.fn m [("c", some .bool), (x, some t1), (y, some t2)] (some (res, .pure))
+        (.ite cond (.var x) (.var y))],
+      [.fn m [("c", some .bool), (x, some t1), (y, some t2)] (some (res, .pure))
+        (.ite cond (.var y) (.var x))],
+      [.fn m [("c", some .bool), (x, some t1), (y, some t2)] (some (res, .pure))
+        (.matchE cond [(.bool true, .var x), (.bool false, .var y)])]]
+    pure (decls ++ [.typeD q ["a"] ctors] ++ fns)
   | _ =>
     -- a zero-parameter function used as a function of one argument (spec §7 rule 9): bound to a
     -- local and called with an argument, or passed to a unary slot

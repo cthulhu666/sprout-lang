@@ -505,8 +505,8 @@ theorem checkBody_sound {Q : PUnit → CState → Prop} {s : CState} {env : Env}
     (hpn : ∀ p ∈ params, p.2.NF) (hr : Ty.WF s.sz 0 ret) (hrn : ret.NF) (hsrc : body.Src)
     (hsurf : body.Surf)
     (h : ∀ s', Ext s s' → s'.WF →
-      (∀ θ, Solves θ s' → ∃ tb eb, HasType (bindParams (Env.app θ env)
-          (params.map fun p => (p.1, Ty.app θ p.2))) body tb eb ∧ Flows tb (Ty.app θ ret) ∧
+      (∀ θ, Solves θ s' → ∃ tb eb, HasType VTab.co (bindParams (Env.app θ env)
+          (params.map fun p => (p.1, Ty.app θ p.2))) body tb eb ∧ Flows VTab.co tb (Ty.app θ ret) ∧
         eb.le eff = true) → Q ⟨⟩ s') :
     Wp (checkBody {} env params ret eff body) Q s := by
   unfold checkBody bindPat
@@ -685,9 +685,9 @@ theorem All2.exists_right {α β : Type} {R : α → β → Prop} :
 
 /-- A member's body, typed in the group's context under a grounding. -/
 def BodyOK (θ : Nat → Ty) (env : Env) (b : BuiltT) : Prop :=
-  ∃ tb eb, HasType (bindParams (Env.app θ env)
+  ∃ tb eb, HasType VTab.co (bindParams (Env.app θ env)
       ((b.f.params.map fun x => x.1).zip (b.ps.map (Ty.app θ)))) b.f.body tb eb ∧
-    Flows tb (Ty.app θ b.r) ∧ eb.le b.e = true
+    Flows VTab.co tb (Ty.app θ b.r) ∧ eb.le b.e = true
 
 /-- What the third loop records for a member: its scheme, and for a member without a complete
 signature the zonked type it generalised. -/
@@ -795,7 +795,7 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
       w.entryIn = (b.f.name, Bind.app θ b.entry.2) ∧
       w.entryOut = (b.f.name, Bind.app θ (outEntry b o).2) ∧ Generalises w.τ w.s ∧
       (∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) ∧ w.f.vars.map w.σ = sks.map Prod.snd ∧
-      MemberOk (Env.app θ E) w := by
+      MemberOk VTab.co (Env.app θ E) w := by
   have hoksc : o.2.1.ok o.1 = true := by
     rcases rel with ⟨hb, _⟩ | ⟨_, zt, _, hok, _⟩
     · exact (mem.sch o.1 o.2.1 hb).2.1
@@ -870,7 +870,7 @@ theorem fnWitnesses {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : So
       ws.map FnWit.entryOut = Env.app θ ((bs.zip outS).map fun p => outEntry p.1 p.2) ∧
       (∀ w ∈ ws, Generalises w.τ w.s) ∧ (∀ w ∈ ws, ∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) ∧
       (ws.flatMap fun w => w.f.vars.map w.σ) = sksL.flatMap (fun l => l.map Prod.snd) ∧
-      (∀ w ∈ ws, MemberOk (Env.app θ E) w) := by
+      (∀ w ∈ ws, MemberOk VTab.co (Env.app θ E) w) := by
   intro bs
   induction bs with
   | nil =>
@@ -926,7 +926,7 @@ theorem group_assemble {s : CState} {base : Env} {bs : List BuiltT}
     (hbody : ∀ b ∈ bs, ∀ θ, Solves θ s → BodyOK θ (genv ++ base) b) :
     ∀ B, (∀ zt ∈ outS.filterMap (fun o => o.2.2), zt.SkLt B) → ∀ θ, Solves θ s →
       (∀ zt ∈ outS.filterMap (fun o => o.2.2), ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-      GroupTy (Env.app θ base) ((bs.map BuiltT.f).reverse.map FnInfo.toDecl)
+      GroupTy VTab.co (Env.app θ base) ((bs.map BuiltT.f).reverse.map FnInfo.toDecl)
         (Env.app θ (((bs.zip outS).map fun p => outEntry p.1 p.2).reverse ++ base)) := by
   intro B hB θ hθ hm
   obtain ⟨ws, e1, e2, e3, g1, g2, g3, g4⟩ := fnWitnesses (B := B) (E := genv ++ base) hθ bs sksL outS
@@ -943,7 +943,8 @@ theorem group_assemble {s : CState} {base : Env} {bs : List BuiltT}
     exact hne (List.length_eq_zero_iff.mp hlen.symm)
   have hΔ : ws.reverse.map FnWit.entryIn ++ Env.app θ base = Env.app θ (genv ++ base) := by
     rw [Env.app_append, hgenv, Env.app_reverse, ← e2, ← List.map_reverse]
-  have hmem : ∀ w ∈ ws.reverse, MemberOk (ws.reverse.map FnWit.entryIn ++ Env.app θ base) w := by
+  have hmem :
+      ∀ w ∈ ws.reverse, MemberOk VTab.co (ws.reverse.map FnWit.entryIn ++ Env.app θ base) w := by
     intro w hw
     rw [hΔ]
     exact g4 w (List.mem_reverse.mp hw)
@@ -970,7 +971,7 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
       (∃ zts : List Ty, (∀ zt ∈ zts, ∀ m ∈ metasOf zt, s'.Unbound m) ∧
         ∀ B, (∀ zt ∈ zts, zt.SkLt B) → ∀ θ, Solves θ s' →
           (∀ zt ∈ zts, ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          GroupTy (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
+          GroupTy VTab.co (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
         Q env' s') :
     Wp (inferFnGroup {} base fns) Q s := by
   unfold inferFnGroup

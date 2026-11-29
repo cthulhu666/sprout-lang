@@ -1,4 +1,5 @@
 import SproutCore.Tests
+import SproutCore.Judgment
 
 /-!
 # Build-time regression checks: ADTs and `match` (docs/lean-model-v0.md §9, 2a)
@@ -459,26 +460,161 @@ def ctorIsPreludeType : Program := ⟨[.typeD "Box" [] [("List", [.int])]]⟩
 
 /-! ### Variance (spec §7 rule 8) -/
 
-/-- A type argument flows covariantly (`Flows.adt`), as spec §7 rule 8 says, and that is unsound
-when the parameter sits in a function's argument position: `type S a = | S (a -> Unit)`,
-`fn mk() -> S (Int -> Unit) = S(\g -> g(1))`,
+/-- The variances the checker reads from the fields of `p`'s type `n`, and those the judgment
+reads (`Program.variance`, written separately from the spec text). -/
+def checkerVars (p : Program) (n : String) : List Variance :=
+  match checkTypes p with
+  | .ok tab => ((tab.type? n).map (·.vars)).getD []
+  | .error _ => []
+
+def judgmentVars (p : Program) (n : String) : List Variance :=
+  match p.types.find? (·.1 == n) with
+  | some (_, ps, _) => (List.range ps.length).map (p.variance n)
+  | none => []
+
+/-- Both readings give `vs` for `n`. -/
+def varsAre (p : Program) (n : String) (vs : List Variance) : Bool :=
+  checkerVars p n == vs && judgmentVars p n == vs
+
+def cbPure : Ty := .arr [.int] .unit .pure
+def cbIO : Ty := .arr [.int] .unit .io
+
+/-- `fn up(s: n a) -> n b = s`, after the declarations `ds`. -/
+def passAs (ds : List Decl) (n : String) (a b : Ty) : Program :=
+  ⟨ds ++ [.fn "up" [("s", some (.adt n [a]))] (some (.adt n [b], .pure)) (.var "s")]⟩
+
+/-- `type S a = | S (a -> Unit)`: `a` is marked only in an arrow's parameter, so contravariant. -/
+def contraD : Decl := .typeD "S" ["a"] [("S", [.arr [.named "a"] .unit .pure])]
+
+#guard varsAre ⟨[contraD]⟩ "S" [.contra]
+
+/-- `type S a = | S (a -> Unit)`, `fn mk() -> S (Int -> Unit) = S(\g -> g(1))`,
 `fn up(s: S (Int -> Unit)) -> S (Int -> Unit !{IO}) = s`,
 `fn run(s: S (Int -> Unit !{IO})) -> Unit = (match s with | S f -> f(\x -> print_str("hi")))`,
-`fn main() -> Unit !{IO} = run(up(mk()))`. The pure `run` prints. BACKLOG P1; flip this to a
-reject when the spec fixes variance. -/
-def covField : Program := ⟨[
-  .typeD "S" ["a"] [("S", [.arr [.named "a"] .unit .pure])],
-  .fn "mk" [] (some (.adt "S" [.arr [.int] .unit .pure], .pure))
+`fn main() -> Unit !{IO} = run(up(mk()))`. Judged covariantly, `up` is accepted and the pure `run`
+prints; `S` is contravariant, so `up` passes an argument against its direction and is rejected. -/
+def covField : Program := ⟨[contraD,
+  .fn "mk" [] (some (.adt "S" [cbPure], .pure))
     (.app (.ctor "S") [.lam "g" none (.app (.var "g") [.int 1])]),
-  .fn "up" [("s", some (.adt "S" [.arr [.int] .unit .pure]))]
-    (some (.adt "S" [.arr [.int] .unit .io], .pure)) (.var "s"),
-  .fn "run" [("s", some (.adt "S" [.arr [.int] .unit .io]))] (some (.unit, .pure))
+  .fn "up" [("s", some (.adt "S" [cbPure]))] (some (.adt "S" [cbIO], .pure)) (.var "s"),
+  .fn "run" [("s", some (.adt "S" [cbIO]))] (some (.unit, .pure))
     (.matchE (.var "s") [(.ctor "S" [.var "f"],
       .app (.var "f") [.lam "x" none (.app (.var "print_str") [.str "hi"])])]),
   .mainFn (some (.unit, .io)) (.app (.var "run") [.app (.var "up") [.app (.var "mk") []]])]⟩
 
--- compiler: accepts, and the binary prints `hi`
-#guard accepts covField
+-- compiler: accepts, and the binary prints `hi` (BACKLOG P1, allowlisted as `variance-contra`)
+#guard rejectKey covField == "variance-contra"
+
+/-- The contravariant direction: an `S (Int -> Unit !{IO})` passes as an `S (Int -> Unit)`. -/
+def contraUp : Program := passAs [contraD] "S" cbIO cbPure
+
+-- compiler: rejects the first (BACKLOG P1, allowlisted as `variance-contra-accept`), accepts the
+-- second (allowlisted as `variance-contra`)
+#guard accepts contraUp
+#guard rejectKey (passAs [contraD] "S" cbPure cbIO) == "variance-contra"
+
+/-- `type I a = | I (a -> Unit) a`: `a` is marked both ways, so invariant. -/
+def invD : Decl := .typeD "I" ["a"] [("I", [.arr [.named "a"] .unit .pure, .named "a"])]
+
+#guard varsAre ⟨[invD]⟩ "I" [.inv]
+
+-- compiler: accepts the first (BACKLOG P1, allowlisted as `variance-inv`), rejects the second
+#guard rejectKey (passAs [invD] "I" cbPure cbIO) == "variance-inv"
+#guard rejectKey (passAs [invD] "I" cbIO cbPure) == "variance-inv"
+#guard accepts (passAs [invD] "I" cbIO cbIO)
+
+/-- `type Box a = | Box a`: covariant. -/
+def boxD : Decl := .typeD "Box" ["a"] [("Box", [.named "a"])]
+
+#guard varsAre ⟨[boxD]⟩ "Box" [.co]
+
+-- compiler: accepts the first, rejects the second
+#guard accepts (passAs [boxD] "Box" cbPure cbIO)
+#guard rejectKey (passAs [boxD] "Box" cbIO cbPure) == "effect-slot"
+
+/-- `type P a = | P Int`: a phantom parameter has no marks, so invariant. Its fields cannot show
+what hidden operations write: `stdlib/chan.sprout`'s `Chan a = | Chan Int` writes an `a`. -/
+def phantomD : Decl := .typeD "P" ["a"] [("P", [.int])]
+
+#guard varsAre ⟨[phantomD]⟩ "P" [.inv]
+
+-- compiler: accepts the first, rejects the second
+#guard rejectKey (passAs [phantomD] "P" cbPure cbIO) == "variance-inv"
+#guard rejectKey (passAs [phantomD] "P" cbIO cbPure) == "variance-inv"
+#guard accepts (passAs [phantomD] "P" cbPure cbPure)
+
+/-- `type L a = | Nil | Cons (a -> Unit) (L a)`: the recursive `L a` passes on what `a` has so
+far, starting from none, so `a` stays contravariant. Reading a parameter with no marks yet as
+covariant would mark it positive and make `L` invariant. -/
+def listD : Decl := .typeD "L" ["a"]
+  [("Nil", []), ("Cons", [.arr [.named "a"] .unit .pure, .adt "L" [.named "a"]])]
+
+#guard varsAre ⟨[listD]⟩ "L" [.contra]
+
+-- compiler: rejects the first, accepts the second (BACKLOG P1)
+#guard accepts (passAs [listD] "L" cbIO cbPure)
+#guard rejectKey (passAs [listD] "L" cbPure cbIO) == "variance-contra"
+
+/-- Mutual: `type A a = | A (B a) | AN`, `type B a = | B (a -> Unit) (A a)`. The first pass marks
+only `B`'s `a`; the second reaches `A` through `B a`. Both are contravariant. -/
+def mutualAD : Decl := .typeD "A" ["a"] [("A", [.adt "B" [.named "a"]]), ("AN", [])]
+def mutualBD : Decl :=
+  .typeD "B" ["a"] [("B", [.arr [.named "a"] .unit .pure, .adt "A" [.named "a"]])]
+
+#guard varsAre ⟨[mutualAD, mutualBD]⟩ "A" [.contra]
+#guard varsAre ⟨[mutualAD, mutualBD]⟩ "B" [.contra]
+
+-- compiler: rejects the first, accepts the second (BACKLOG P1)
+#guard accepts (passAs [mutualAD, mutualBD] "A" cbIO cbPure)
+#guard rejectKey (passAs [mutualAD, mutualBD] "A" cbPure cbIO) == "variance-contra"
+
+/-- Mutual, invariant after four passes: `type C a = | C (D a)`,
+`type D a = | D (C a -> Unit) | DX (a -> Unit)`. `D`'s `a` is negative; through `C a -> Unit`
+that comes back positive, so both end invariant. -/
+def mutualCD : Decl := .typeD "C" ["a"] [("C", [.adt "D" [.named "a"]])]
+def mutualDD : Decl := .typeD "D" ["a"]
+  [("D", [.arr [.adt "C" [.named "a"]] .unit .pure]), ("DX", [.arr [.named "a"] .unit .pure])]
+
+#guard varsAre ⟨[mutualCD, mutualDD]⟩ "C" [.inv]
+#guard varsAre ⟨[mutualCD, mutualDD]⟩ "D" [.inv]
+
+-- compiler: accepts the first (BACKLOG P1), rejects the second
+#guard rejectKey (passAs [mutualCD, mutualDD] "C" cbPure cbIO) == "variance-inv"
+#guard rejectKey (passAs [mutualCD, mutualDD] "C" cbIO cbPure) == "variance-inv"
+
+/-- `fn j(c: Bool, x: n a, y: n b) -> n r = if c then x else y` (or `else` first when `swap`). -/
+def joinIf (ds : List Decl) (n : String) (a b r : Ty) (swap : Bool) : Program :=
+  ⟨ds ++ [.fn "j" [("c", some .bool), ("x", some (.adt n [a])), ("y", some (.adt n [b]))]
+    (some (.adt n [r], .pure))
+    (if swap then .ite (.var "c") (.var "y") (.var "x")
+      else .ite (.var "c") (.var "x") (.var "y"))]⟩
+
+/-- The same as a `match` on `c`. -/
+def joinMatch (ds : List Decl) (n : String) (a b r : Ty) (swap : Bool) : Program :=
+  ⟨ds ++ [.fn "j" [("c", some .bool), ("x", some (.adt n [a])), ("y", some (.adt n [b]))]
+    (some (.adt n [r], .pure))
+    (.matchE (.var "c") (if swap then [(.bool true, .var "y"), (.bool false, .var "x")]
+      else [(.bool true, .var "x"), (.bool false, .var "y")]))]⟩
+
+-- A contravariant argument joins at the reversed polarity: an `S (Int -> Unit)` and an
+-- `S (Int -> Unit !{IO})` join to `S (Int -> Unit)`, whichever comes first.
+-- compiler: rejects (BACKLOG P1)
+#guard [false, true].all fun sw => accepts (joinIf [contraD] "S" cbPure cbIO cbPure sw)
+#guard [false, true].all fun sw => accepts (joinMatch [contraD] "S" cbPure cbIO cbPure sw)
+-- compiler: accepts (BACKLOG P1)
+#guard [false, true].all fun sw =>
+  rejectKey (joinIf [contraD] "S" cbPure cbIO cbIO sw) == "variance-contra"
+#guard [false, true].all fun sw =>
+  rejectKey (joinMatch [contraD] "S" cbPure cbIO cbIO sw) == "variance-contra"
+
+-- An invariant argument must agree: no result type joins an `I (Int -> Unit)` with an
+-- `I (Int -> Unit !{IO})`, whichever comes first.
+-- compiler: accepts with `I (Int -> Unit !{IO})` (BACKLOG P1), rejects with `I (Int -> Unit)`
+#guard [false, true].all fun sw =>
+  [cbPure, cbIO].all fun r => rejectKey (joinIf [invD] "I" cbPure cbIO r sw) == "variance-inv"
+#guard [false, true].all fun sw =>
+  [cbPure, cbIO].all fun r => rejectKey (joinMatch [invD] "I" cbPure cbIO r sw) == "variance-inv"
+#guard [false, true].all fun sw => accepts (joinIf [invD] "I" cbIO cbIO cbIO sw)
 
 /-- The programs above, for printing and the compiler run. -/
 def all : List (String × Program) := [
@@ -509,6 +645,24 @@ def all : List (String × Program) := [
   ("lamFew", lamWith (.adt "Maybe" [])), ("lamOk", lamWith (maybeOf .int)),
   ("mutualTypes", mutualTypes), ("ctorIsType", ctorIsType),
   ("ctorOwnName", ctorOwnName), ("ctorIsPreludeType", ctorIsPreludeType),
-  ("covField", covField)]
+  ("covField", covField), ("contraUp", contraUp),
+  ("contraDown", passAs [contraD] "S" cbPure cbIO), ("invUp", passAs [invD] "I" cbPure cbIO),
+  ("invDown", passAs [invD] "I" cbIO cbPure), ("boxUp", passAs [boxD] "Box" cbPure cbIO),
+  ("boxDown", passAs [boxD] "Box" cbIO cbPure), ("phantomUp", passAs [phantomD] "P" cbPure cbIO),
+  ("phantomDown", passAs [phantomD] "P" cbIO cbPure), ("listUp", passAs [listD] "L" cbIO cbPure),
+  ("listDown", passAs [listD] "L" cbPure cbIO),
+  ("mutualUp", passAs [mutualAD, mutualBD] "A" cbIO cbPure),
+  ("mutualDown", passAs [mutualAD, mutualBD] "A" cbPure cbIO),
+  ("mutualInvUp", passAs [mutualCD, mutualDD] "C" cbPure cbIO),
+  ("mutualInvDown", passAs [mutualCD, mutualDD] "C" cbIO cbPure),
+  ("joinContra", joinIf [contraD] "S" cbPure cbIO cbPure false),
+  ("joinContraSwap", joinIf [contraD] "S" cbPure cbIO cbPure true),
+  ("joinContraIO", joinIf [contraD] "S" cbPure cbIO cbIO false),
+  ("matchContra", joinMatch [contraD] "S" cbPure cbIO cbPure false),
+  ("matchContraIO", joinMatch [contraD] "S" cbPure cbIO cbIO true),
+  ("joinInv", joinIf [invD] "I" cbPure cbIO cbIO false),
+  ("joinInvSwap", joinIf [invD] "I" cbPure cbIO cbIO true),
+  ("matchInv", joinMatch [invD] "I" cbPure cbIO cbIO false),
+  ("joinInvPure", joinIf [invD] "I" cbPure cbIO cbPure false)]
 
 end SproutCore.TestsAdt

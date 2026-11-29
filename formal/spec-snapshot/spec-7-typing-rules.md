@@ -60,14 +60,33 @@
    not at whichever branch was written first. Declaring such a join to accept an `!{IO}`
    callback is rejected; declaring it to accept a pure one is legal.
 
-   A type ARGUMENT is judged **covariantly**, which is unsound for a mutable container
-   (`Ref` should be invariant in its argument) and for a parameter that appears in a
-   function's argument position. A reaching program is known: with
-   `type S a = | S (a -> Unit)`, an `S (Int -> Unit)` passes as an `S (Int -> Unit !{IO})`,
-   so a pure function can hand its field an `!{IO}` callback, which the field calls
-   (BACKLOG). Four `Ref` shapes that laundered before bounds were added are now rejected,
-   because a bound travels through the shared type variable whether or not the descent was
-   variance-correct. Per-constructor variance (§6.4) remains unimplemented.
+   **A type ARGUMENT is judged by its parameter's variance**, read from the type's
+   constructor fields, with aliases expanded. Mark each place the parameter appears in a
+   field: the field itself is positive, an arrow's parameter reverses the mark, an arrow's
+   result and a tuple element keep it, and an argument of another type keeps it, reverses
+   it, gives both or gives none, as that type's parameter is marked only positive, only
+   negative, both ways or not at all. A parameter applied to arguments (`f` in `f a`,
+   §8.5.1) is marked both ways, and an argument of it gives both. For recursive types,
+   start with no marks and repeat until no mark changes. A `wrap` is read from its
+   underlying type. The variance is read from the fields whether or not the type exports
+   its constructors.
+
+   A parameter marked only positive is **covariant**: the argument keeps the enclosing
+   direction. One marked only negative is **contravariant**: the direction reverses, as
+   under an arrow's parameter. One marked both ways, **or not at all**, is **invariant**:
+   the argument must pass in both directions, so a pure arrow and an `!{IO}` one never
+   match there, and a peer join requires each of the two arguments to pass as the other.
+   An unmarked parameter is invariant because its fields cannot show what it is for:
+   `type Chan a = | Chan Int` reads and writes its `a` through the runtime. Where the head
+   of a compared application is still a type variable, each argument is invariant.
+
+   The runtime types have no fields, so their variance is given, and a given variance
+   stands for its marks (covariant: positive; contravariant: negative; invariant: both).
+   `Ref` and `Vector` are invariant, since `ref_write` and `vector_mutset` write into them
+   in place, and `Map` is covariant. So `type S a = | S (a -> Unit)` is contravariant in
+   `a`, and an `S (Int -> Unit)` does not pass as an `S (Int -> Unit !{IO})`; `List` and
+   `Maybe` are covariant, and `Vec` and `MutVec`, which hold a `Vector`, are invariant. The
+   compiler still judges every argument covariantly (BACKLOG).
 9. Function types may quantify a singleton effect variable `!{e}`; use sites
    instantiate it with either purity or a concrete closed effect supported in v0.
    **Singleton is a limit, not a description**: a signature may name at most one
@@ -253,8 +272,8 @@
 > > fix closed it — a zero-parameter function now has a `() -> T` arrow that carries its
 > > effect — and the probe is rejected under rule 8 (`docs/nullary-type-collapse-v0.md`).
 > >
-> > All four parts of `docs/effect-subsumption-v0.md` have landed. Per-constructor variance
-> > (§6.4) has not, and no program reaching it is known.
+> > All four parts of `docs/effect-subsumption-v0.md` have landed. Per-parameter variance
+> > (§6.4) is specified in rule 8 but not yet implemented, and a program reaching it is known.
 > >
 > > **State the guarantee positively now, but not further than it goes.** A declaration is
 > > checked against the effects its own body's calls infer *and* against every function

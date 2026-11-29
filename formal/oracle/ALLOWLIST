@@ -56,3 +56,13 @@ free-tyvar | model-rejects/compiler-accepts: unbound-tyvar | compiler accepts a 
 # but `| 0 -> \x -> x | 1 -> \y -> y | _ -> p` with `p: Int -> Int !{IO}` against an `!{IO}`
 # result is rejected, while the same arms with `p` first are accepted.
 join-order-match | model-accepts/compiler-rejects: Match branch type mismatch: IO function where a pure one is required | compiler rejects a match whose arms join two pure lambdas and then an IO function, where `p` first is accepted (spec §7 rule 8: branch order does not decide)
+# Compiler bug: spec §7 rule 8 reads each type parameter's variance from the constructor fields
+# (a parameter under an arrow's parameter is contravariant, one marked both ways invariant); the
+# compiler still judges every type argument covariantly. `type S a = | S (a -> Unit)`: an
+# `S (Int -> Unit)` passes as an `S (Int -> Unit !{IO})`, so a pure function can call an `!{IO}`
+# callback, and the reverse is refused. The model's keys `variance-contra` and `variance-inv` are
+# rejections only variance gives; `variance` is a model accept that the model with every argument
+# covariant rejects (the oracle's `shapeOf`), so no compiler message shape hides another gap here.
+variance-contra | model-rejects/compiler-accepts: variance-contra | compiler judges a contravariant type argument covariantly, so a pure callback's container passes as an IO one's (spec §7 rule 8) — compiler bug (BACKLOG P1)
+variance-contra-accept | model-accepts/compiler-rejects: variance | compiler judges a contravariant type argument covariantly, so it refuses the contravariant direction (spec §7 rule 8) — compiler bug (BACKLOG P1)
+variance-inv | model-rejects/compiler-accepts: variance-inv | compiler judges an invariant type argument covariantly, so a pure and an IO callback match there (spec §7 rule 8) — compiler bug (BACKLOG P1)

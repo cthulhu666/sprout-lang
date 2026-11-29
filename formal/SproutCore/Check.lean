@@ -13,9 +13,11 @@ variable is solved to arrows of differing effects. The generator aims to stay ou
 (`Gen.lean`), and the oracle reports a program that leaves it as a disagreement; stage 4 replaces
 the model with effect variables and bounds.
 
-ADTs (stage 2a): `checkTypes` reads the type declarations into a `Table` before inference, and
-`infer` reads it through `Rules.tab`. Exhaustiveness (`covers`) and the unreachable-branch rule
-(`branchUnreachable`) are functions of the patterns and the resolved scrutinee type only.
+ADTs (stage 2a): `checkTypes` reads the type declarations into a `Table` before inference, with
+each parameter's variance read from the fields (`withVariance`, spec §7 rule 8), and `infer` reads
+it through `Rules.tab`; `flow` and `joinTy` take the variances as `Table.variance`.
+Exhaustiveness (`covers`) and the unreachable-branch rule (`branchUnreachable`) are functions of
+the patterns and the resolved scrutinee type only.
 -/
 
 namespace SproutCore
@@ -29,11 +31,13 @@ structure CtorInfo where
   fields : List Ty
   deriving Repr, Inhabited
 
-/-- A declared type: its parameter count and its constructors in declaration order. -/
+/-- A declared type: its parameter count, its constructors in declaration order and its parameters'
+variances (spec §7 rule 8, read from the fields by `checkTypes`). -/
 structure TypeInfo where
   name : String
   nparams : Nat
   ctors : List String
+  vars : List Variance := []
   deriving Repr, Inhabited
 
 /-- The program's type declarations, read once before inference (`checkTypes`). -/
@@ -46,11 +50,19 @@ def Table.type? (tab : Table) (n : String) : Option TypeInfo := tab.types.find? 
 
 def Table.ctor? (tab : Table) (c : String) : Option CtorInfo := tab.ctors.find? (·.name == c)
 
+/-- The variance of each declared type's parameters; covariant where the table says nothing. -/
+def Table.variance (tab : Table) : VTab := fun n i =>
+  ((tab.type? n).bind fun ti => ti.vars[i]?).getD .co
+
 /-- Rule switches. All on is the model; the oracle self-test plants a model with one off. `tab` is
 not a switch: `checkProgram` fills it from the program, and `infer` only reads it. -/
 structure Rules where
   /-- spec §5.6 existentials: "a local `let` is monomorphic". -/
   localLetMono : Bool := true
+  /-- spec §7 rule 8: "A type ARGUMENT is judged by its parameter's variance". Off, every argument
+  is covariant, as the compiler still judges it; the oracle uses that to name a disagreement that
+  variance alone causes. -/
+  variance : Bool := true
   tab : Table := {}
   deriving Repr
 
@@ -148,9 +160,24 @@ def bindMeta (n : Nat) (t : Ty) : M Unit := do
   if occursIn n t then reject "occurs" "infinite type"
   modify fun s => { s with subst := s.subst.set! n (some t) }
 
+/-- `m`, with an `effect-slot` rejection renamed `key`: the effect comparison failed inside a
+contravariant or invariant type argument, whose parameter's variance set the direction. -/
+def rekeyEffect (key : String) (m : M Unit) : M Unit :=
+  tryCatch m fun
+    | .reject "effect-slot" d => reject key d
+    | e => throw e
+
+/-- One type argument of a flow (spec §7 rule 8), given the flow one level down: a covariant
+argument flows as is, a contravariant one reversed, an invariant one both ways. -/
+def flowArg (flow : Ty → Ty → M Unit) : Variance → Ty → Ty → M Unit
+  | .co, x, y => flow x y
+  | .contra, x, y => rekeyEffect "variance-contra" (flow y x)
+  | .inv, x, y => rekeyEffect "variance-inv" (do flow x y; flow y x)
+
 /-- `flow actual expected`: shape unification plus the directional effect comparison of
-spec §7 rule 8. The direction reverses under an arrow's parameter. -/
-def flowF : Nat → Ty → Ty → M Unit
+spec §7 rule 8. The direction reverses under an arrow's parameter, and under a type argument as
+`V` says. -/
+def flowF (V : VTab) : Nat → Ty → Ty → M Unit
   | 0, _, _ => throw .fuel
   | k + 1, a, e => do
   let a ← shallowF k a
@@ -168,37 +195,46 @@ def flowF : Nat → Ty → Ty → M Unit
     if n == m then pure () else reject "rigid" "two written type variables merged"
   | .tup as, .tup es =>
     if as.length == es.length then
-      for (x, y) in as.zip es do flowF k x y
+      for (x, y) in as.zip es do flowF V k x y
     else reject "mismatch" "tuple arity"
   | .arr aps ar ae, .arr eps er ee =>
     -- spec §7 rule 9: `() -> T` and `Unit -> T` are distinct, and neither is assignable to the other
     if aps.isEmpty != eps.isEmpty then reject "mismatch" "arrow arity" else
     let m := min aps.length eps.length
-    for (ap, ep) in (aps.take m).zip (eps.take m) do flowF k ep ap
+    for (ap, ep) in (aps.take m).zip (eps.take m) do flowF V k ep ap
     if aps.length == eps.length then
-      flowF k ar er
+      flowF V k ar er
       -- spec §7 rule 8: a function VALUE may not enter a slot that permits less effect
       unless ae.le ee do reject "effect-slot" "IO function where a pure one is required"
     else if aps.length > eps.length then
       -- the expected arrow's result is itself the rest of the actual arrow; the effect sits on
       -- the innermost arrow, so the outer one is pure and this inner `flow` compares the effect
-      flowF k (.arr (aps.drop m) ar ae) er
+      flowF V k (.arr (aps.drop m) ar ae) er
     else
       unless ae.le .pure do reject "effect-slot" "IO function where a pure one is required"
-      flowF k ar (.arr (eps.drop m) er ee)
+      flowF V k ar (.arr (eps.drop m) er ee)
   | .adt n as, .adt m es =>
-    -- spec §7 rule 8: "A type ARGUMENT is judged covariantly"
+    -- spec §7 rule 8: "A type ARGUMENT is judged by its parameter's variance" (`flowArg`)
     if n == m && as.length == es.length then
-      for (x, y) in as.zip es do flowF k x y
+      for q in argVars V n 0 as es do flowArg (flowF V k) q.1 q.2.1 q.2.2
     else reject "mismatch" "type mismatch"
   | _, _ => reject "mismatch" "type mismatch"
 
-def flow (a e : Ty) : M Unit := do flowF (← read) a e
+def flow (V : VTab) (a e : Ty) : M Unit := do flowF V (← read) a e
+
+/-- One argument of a peer join (spec §7 rule 8), given the join and the flow one level down: a
+covariant argument joins at the same polarity, a contravariant one at the reversed one, and an
+invariant one must agree, each flowing into the other. -/
+def joinArg (join : Bool → Ty → Ty → M Ty) (flow : Ty → Ty → M Unit) (pos : Bool) :
+    Variance → Ty → Ty → M Ty
+  | .co, x, y => join pos x y
+  | .contra, x, y => join (!pos) x y
+  | .inv, x, y => do rekeyEffect "variance-inv" (do flow x y; flow y x); pure x
 
 /-- Peer join, with the polarity that reverses under a parameter: the least upper bound at
 positive depth, the greatest lower bound at negative depth (spec §7 rule 8, "A peer join is
-covered too"). -/
-def joinTyF : Nat → Bool → Ty → Ty → M Ty
+covered too"). A type argument joins by its parameter's variance in `V`. -/
+def joinTyF (V : VTab) : Nat → Bool → Ty → Ty → M Ty
   | 0, _, _, _ => throw .fuel
   | k + 1, pos, a, b => do
   let a ← shallowF k a
@@ -215,12 +251,12 @@ def joinTyF : Nat → Bool → Ty → Ty → M Ty
     if n == m then pure a else reject "rigid" "two written type variables merged"
   | .tup as, .tup bs =>
     if as.length == bs.length then
-      return .tup (← (as.zip bs).mapM fun (x, y) => joinTyF k pos x y)
+      return .tup (← (as.zip bs).mapM fun (x, y) => joinTyF V k pos x y)
     else reject "mismatch" "tuple arity"
   | .arr aps ar ae, .arr bps br be =>
     if aps.length == bps.length then
-      let ps ← (aps.zip bps).mapM fun (x, y) => joinTyF k (!pos) x y
-      let r ← joinTyF k pos ar br
+      let ps ← (aps.zip bps).mapM fun (x, y) => joinTyF V k (!pos) x y
+      let r ← joinTyF V k pos ar br
       return mkArr ps r (if pos then ae.join be else ae.meet be)
     else if aps.isEmpty || bps.isEmpty then
       -- spec §7 rule 9: `() -> T` is not `Unit -> T`
@@ -230,21 +266,22 @@ def joinTyF : Nat → Bool → Ty → Ty → M Ty
       -- longer arrow, as `flow` does. The shorter one's result joins the longer one's rest, which
       -- is an arrow whose outer effect is pure.
       let m := min aps.length bps.length
-      let ps ← ((aps.take m).zip (bps.take m)).mapM fun (x, y) => joinTyF k (!pos) x y
+      let ps ← ((aps.take m).zip (bps.take m)).mapM fun (x, y) => joinTyF V k (!pos) x y
       if aps.length > bps.length then
-        let r ← joinTyF k pos (.arr (aps.drop m) ar ae) br
+        let r ← joinTyF V k pos (.arr (aps.drop m) ar ae) br
         return mkArr ps r (if pos then be else .pure)
       else
-        let r ← joinTyF k pos ar (.arr (bps.drop m) br be)
+        let r ← joinTyF V k pos ar (.arr (bps.drop m) br be)
         return mkArr ps r (if pos then ae else .pure)
   | .adt n as, .adt m bs =>
-    -- spec §7 rule 8: a type argument is covariant, so it joins at the same polarity
+    -- spec §7 rule 8: each argument by its parameter's variance (`joinArg`)
     if n == m && as.length == bs.length then
-      return .adt n (← (as.zip bs).mapM fun (x, y) => joinTyF k pos x y)
+      return .adt n (← (argVars V n 0 as bs).mapM fun q =>
+        joinArg (joinTyF V k) (flowF V k) pos q.1 q.2.1 q.2.2)
     else reject "mismatch" "branch types differ"
   | _, _ => reject "mismatch" "branch types differ"
 
-def joinTy (pos : Bool) (a b : Ty) : M Ty := do joinTyF (← read) pos a b
+def joinTy (V : VTab) (pos : Bool) (a b : Ty) : M Ty := do joinTyF V (← read) pos a b
 
 /-! ### Environments and schemes -/
 
@@ -448,15 +485,15 @@ right. The value flows into the pattern. -/
 def checkPat (tab : Table) : Pat → Ty → M (List (String × Ty))
   | .wild, _ => pure []
   | .var x, t => pure [(x, t)]
-  | .int _, t => do flow t .int; pure []
-  | .bool _, t => do flow t .bool; pure []
-  | .str _, t => do flow t .str; pure []
+  | .int _, t => do flow tab.variance t .int; pure []
+  | .bool _, t => do flow tab.variance t .bool; pure []
+  | .str _, t => do flow tab.variance t .str; pure []
   -- spec §5.5: "`()` is the unit pattern and matches only the `Unit` value"
-  | .unit, t => do flow t .unit; pure []
+  | .unit, t => do flow tab.variance t .unit; pure []
   | .tup ps, t => do
     -- spec §5.5: "Tuple patterns are positional and arity-sensitive"
     let ms ← freshN ps.length
-    flow t (.tup ms)
+    flow tab.variance t (.tup ms)
     checkPats tab ps ms
   | .ctor c ps, t => do
     let some ci := tab.ctor? c | reject "unknown-ctor" s!"unknown constructor {c}"
@@ -465,7 +502,7 @@ def checkPat (tab : Table) : Pat → Ty → M (List (String × Ty))
       reject "ctor-arity" s!"{c} has {ci.fields.length} fields"
     let ms ← freshN ci.nparams
     -- spec §7 rule 7: a constructor pattern matches values of its declared type
-    flow t (.adt ci.ty ms)
+    flow tab.variance t (.adt ci.ty ms)
     checkPats tab ps (ci.fields.map (instTy ms.toArray))
 
 def checkPats (tab : Table) : List Pat → List Ty → M (List (String × Ty))
@@ -650,9 +687,10 @@ def bindLocal (rules : Rules) (env : Env) (x : String) (t : Ty) : M Env := do
     let (n, t') ← generalize keep t
     return (x, .poly n t') :: env
 
-/-- `t` flows into `Bool`, or reject with `key`. -/
+/-- `t` flows into `Bool`, or reject with `key`. A flow into `Bool` reaches no type argument, so
+it reads no variance. -/
 def expectBool (t : Ty) (key detail : String) : M Unit := do
-  let ok ← try flow t .bool; pure true catch
+  let ok ← try flow VTab.co t .bool; pure true catch
     | .reject .. => pure false
     | .fuel => throw .fuel
   unless ok do reject key detail
@@ -723,7 +761,7 @@ def lamParam (tab : Table) (slot : Option Ty) (ann : Option Ty) : M Ty := do
   -- spec §7 rule 4: in argument position the parameter type comes from the callee's slot
   if let some s := slot then
     match ← shallow s with
-    | .arr (p :: _) _ _ => flow p pt
+    | .arr (p :: _) _ _ => flow tab.variance p pt
     | _ => pure ()
   pure pt
 
@@ -769,7 +807,7 @@ def infer (rules : Rules) (env : Env) : Expr → M (Ty × Eff)
     let (tt, et) ← infer rules env t
     let (te, ee) ← infer rules env e
     -- spec §5.4: both branches have a common type neither owns; spec §7 rule 8: peer join
-    let ty ← joinTy true tt te
+    let ty ← joinTy rules.tab.variance true tt te
     pure (ty, ec.join (et.join ee))
   | .tup es => do
     -- spec §7 rule 12: tuples are structural, exact arity
@@ -817,7 +855,7 @@ def inferArms (rules : Rules) (env : Env) (st : Ty) :
     -- same treatment as `if`
     let acc' ← match acc with
       | none => pure t
-      | some a => joinTy true a t
+      | some a => joinTy rules.tab.variance true a t
     inferArms rules env st arms (some acc') (eff.join ef)
 
 /-- The non-lambda arguments against their slots, in order, joining their effects into `eff`. -/
@@ -825,7 +863,7 @@ def inferPlainArgs (rules : Rules) (env : Env) : List Expr → List Ty → Eff �
   | a :: as, s :: ss, eff => do
     if isLam a then inferPlainArgs rules env as ss eff else
     let (ta, ea) ← infer rules env a
-    flow ta s
+    flow rules.tab.variance ta s
     inferPlainArgs rules env as ss (eff.join ea)
   | _, _, eff => pure eff
 
@@ -834,7 +872,7 @@ def inferLamArgs (rules : Rules) (env : Env) : List Expr → List Ty → Eff →
   | .lam x ann body :: as, s :: ss, eff => do
     let pt ← lamParam rules.tab (some s) ann
     let (tb, eb) ← infer rules ((x, .mono pt) :: env) body
-    flow (mkArr [pt] tb eb) s
+    flow rules.tab.variance (mkArr [pt] tb eb) s
     inferLamArgs rules env as ss eff
   | _ :: as, _ :: ss, eff => inferLamArgs rules env as ss eff
   | _, _, eff => pure eff
@@ -901,7 +939,7 @@ def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
 def checkBody (rules : Rules) (env : Env) (params : List (String × Ty)) (ret : Ty) (eff : Eff)
     (body : Expr) : M Unit := do
   let (tb, eb) ← infer rules (bindPat env params) body
-  flow tb ret
+  flow rules.tab.variance tb ret
   -- spec §7 rule 8, rule 11: a pure body may not call `!{IO}` functions
   unless eb.le eff do reject "io-in-pure" "performs IO but is declared pure"
 
@@ -954,7 +992,7 @@ def inferLet (rules : Rules) (base : Env) (name : String) (ann : Option Ty) (ini
     for v in (namedIn a).eraseDups do
       sks := sks ++ [(v, ← fresh)]
     let a' ← elabTy rules.tab (fun s => (sks.lookup s).getD .unit) a
-    flow t a'
+    flow rules.tab.variance t a'
   let (n, t') ← generalize [] t
   return (name, .poly n t') :: base
 
@@ -1154,10 +1192,85 @@ def Program.typeDecls (p : Program) : List (String × List String × List (Strin
     | .typeD n ps cs => some (n, ps, cs)
     | _ => none
 
+/-! ### Variance (spec §7 rule 8) -/
+
+/-- The marks a parameter has: positive, negative. -/
+structure Marks where
+  pos : Bool := false
+  neg : Bool := false
+  deriving BEq, Repr, Inhabited
+
+def Marks.join (a b : Marks) : Marks := ⟨a.pos || b.pos, a.neg || b.neg⟩
+
+/-- spec §7 rule 8: only positive is covariant, only negative contravariant, both or none
+invariant. -/
+def Marks.variance : Marks → Variance
+  | ⟨true, false⟩ => .co
+  | ⟨false, true⟩ => .contra
+  | ⟨true, true⟩ => .inv
+  | ⟨false, false⟩ => .inv
+
+mutual
+/-- The marks `.gen i` gets in a field type at polarity `pos` (`true` is positive): an arrow's
+parameter reverses, its result and a tuple element keep, and an argument of a declared type passes
+on what that type's parameter has so far in `M`: a positive mark keeps, a negative one reverses,
+both give both, and none (yet) gives none. -/
+def genMarks (M : String → Nat → Marks) (i : Nat) (pos : Bool) : Ty → Marks
+  | .gen j => if j == i then ⟨pos, !pos⟩ else {}
+  | .tup ts => genMarksList M i pos ts
+  | .arr ps r _ => (genMarksList M i (!pos) ps).join (genMarks M i pos r)
+  | .adt n ts => genMarksArgs M i pos n 0 ts
+  | _ => {}
+
+def genMarksList (M : String → Nat → Marks) (i : Nat) (pos : Bool) : List Ty → Marks
+  | [] => {}
+  | t :: ts => (genMarks M i pos t).join (genMarksList M i pos ts)
+
+def genMarksArgs (M : String → Nat → Marks) (i : Nat) (pos : Bool) (n : String) (j : Nat) :
+    List Ty → Marks
+  | [] => {}
+  | t :: ts =>
+    let here := (if (M n j).pos then genMarks M i pos t else {}).join
+      (if (M n j).neg then genMarks M i (!pos) t else {})
+    here.join (genMarksArgs M i pos n (j + 1) ts)
+end
+
+/-- Each declared type's parameters' marks, in declaration order. -/
+abbrev MarkTab := List (String × List Marks)
+
+/-- The marks of parameter `i` of `n`; none for a type the table does not hold. -/
+def MarkTab.get (mt : MarkTab) (n : String) (i : Nat) : Marks :=
+  ((mt.lookup n).bind (·[i]?)).getD {}
+
+/-- One pass: every parameter keeps its marks and adds those its constructors' fields give, the
+types they name read at the marks so far. A mark once set stays. -/
+def MarkTab.step (types : List TypeInfo) (ctors : List CtorInfo) (mt : MarkTab) : MarkTab :=
+  types.map fun ti => (ti.name, (List.range ti.nparams).map fun i =>
+    let fs := (ctors.filter (·.ty == ti.name)).flatMap (·.fields)
+    (mt.get ti.name i).join (genMarksList mt.get i true fs))
+
+/-- spec §7 rule 8: "start with no marks and repeat until no mark changes". A pass that changes
+something sets at least one of the `2 × parameters` marks, so `2 × parameters + 1` passes reach
+the fixed point. -/
+def MarkTab.fix (types : List TypeInfo) (ctors : List CtorInfo) : Nat → MarkTab → MarkTab
+  | 0, mt => mt
+  | k + 1, mt =>
+    let mt' := MarkTab.step types ctors mt
+    if mt' == mt then mt else MarkTab.fix types ctors k mt'
+
+/-- Each declared type with its parameters' variances. -/
+def withVariance (types : List TypeInfo) (ctors : List CtorInfo) : List TypeInfo :=
+  let start : MarkTab := types.map fun ti => (ti.name, List.replicate ti.nparams {})
+  let fuel := 2 * (types.map (·.nparams)).sum + 1
+  let mt := MarkTab.fix types ctors fuel start
+  types.map fun ti =>
+    { ti with vars := (List.range ti.nparams).map fun i => (mt.get ti.name i).variance }
+
 /-- The declaration checks, and the table `infer` reads. -/
 def checkTypes (p : Program) : Except CErr Table := do
   let decls := p.typeDecls
-  let tinfo := decls.map fun (n, ps, cs) => TypeInfo.mk n ps.length (cs.map (·.1))
+  let tinfo := decls.map fun (n, ps, cs) =>
+    ({ name := n, nparams := ps.length, ctors := cs.map (·.1) } : TypeInfo)
   let tnames := tinfo.map (·.name)
   for (n, i) in tnames.zipIdx do
     -- spec §5.1: a name may be declared at most once at a module's top level
@@ -1185,13 +1298,18 @@ def checkTypes (p : Program) : Except CErr Table := do
       if fs.length > 255 then throw (.reject "ill-formed" s!"{c} has more than 255 fields")
       let fs ← fieldTys { types := tinfo } ps fs
       ctors := ctors ++ [{ name := c, ty := n, nparams := ps.length, fields := fs }]
-  return { types := tinfo, ctors := ctors }
+  return { types := withVariance tinfo ctors, ctors := ctors }
+
+/-- The table with every parameter covariant (`Rules.variance` off). -/
+def Table.covariant (tab : Table) : Table :=
+  { tab with types := tab.types.map fun ti => { ti with vars := [] } }
 
 /-- The checker. `accept` is `ok ()`; a rejection carries `<key>: <detail>`, and `fuel` means a
 run was cut off at `fuel` (never a verdict). -/
 def checkProgram (rules : Rules := {}) (p : Program) (fuel : Nat := defaultFuel) :
     Except CErr Unit := do
   let tab ← checkTypes p
+  let tab := if rules.variance then tab else tab.covariant
   let pl ← checkPlan p
   match ((runPlan { rules with tab := tab } pl).run fuel).run {} with
   | .ok _ => pure ()

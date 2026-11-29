@@ -43,6 +43,8 @@ checker gives the same verdict on every program here, except the one the BACKLOG
 
 namespace SproutCore.Judgment
 
+variable {V : VTab}
+
 /-- `fn f(x: a) -> Int = x`. -/
 def r15a : Program := ⟨[.fn "f" [("x", some (.named "a"))] (some (.int, .pure)) (.var "x")]⟩
 
@@ -369,7 +371,7 @@ def joinPure (io? : Bool) : Program :=
 
 /-- No upper bound of an `!{IO}` arrow flows into a pure arrow. -/
 theorem io_arrow_not_below_pure {A B C D r : Ty}
-    (h1 : Flows (.arr [A] B .io) r) (h2 : Flows r (.arr [C] D .pure)) : False := by
+    (h1 : Flows V (.arr [A] B .io) r) (h2 : Flows V r (.arr [C] D .pure)) : False := by
   cases h1 with
   | arr _ _ _ _ _ _ ea1 ee1 u1 u2 _ he1 _ =>
     cases h2 with
@@ -549,7 +551,7 @@ theorem r56_rejected : ¬ r56.Typed := by
 /-- A call `id(a)` of a one-argument identity binding, at type `t`. -/
 theorem idCall {Γ : Ctx} {b : Binding} {a : Expr} {t : Ty} (hb : Γ.lookup "id" = some b)
     (har : ∀ k s, b = .fn k s → k = 1) (hs : b.Inst (.arr [t] t .pure))
-    (ha : HasType Γ a t .pure) (hf : Flows t t) : HasType Γ (.app (.var "id") [a]) t .pure :=
+    (ha : HasType V Γ a t .pure) (hf : Flows V t t) : HasType V Γ (.app (.var "id") [a]) t .pure :=
   HasType.app _ _ _ (.arr [t] t .pure) .pure [t] [t] t .pure .pure (HasType.var _ _ b _ hb hs)
     (by
       intro x k s hx hl
@@ -645,7 +647,7 @@ theorem okFnGen_typed : okFnGen.Typed := by
 /-- A call `print_str(a)`. -/
 theorem printCall {Γ : Ctx} {a : Expr}
     (hb : Γ.lookup "print_str" = some (.fn 1 ⟨0, .arr [.str] .unit .io⟩))
-    (ha : HasType Γ a .str .pure) : HasType Γ (.app (.var "print_str") [a]) .unit .io :=
+    (ha : HasType V Γ a .str .pure) : HasType V Γ (.app (.var "print_str") [a]) .unit .io :=
   HasType.app Γ _ [a] (.arr [.str] .unit .io) .pure [.str] [.str] .unit .io .pure
     (HasType.var _ _ _ _ hb ⟨[], rfl, fun u hu => by simp at hu, rfl⟩)
     (by
@@ -688,9 +690,9 @@ theorem okJoin_typed : okJoin.Typed := by
         (ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil)),
       RetTy.written _ _ _ rfl (by simp), rfl, ?_,
       Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit, rfl⟩
-    have flowFG : Flows (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
+    have flowFG : Flows okJoin.variance (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
       Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit
-    have flowGG : Flows (.arr [.str] .unit .io) (.arr [.str] .unit .io) :=
+    have flowGG : Flows okJoin.variance (.arr [.str] .unit .io) (.arr [.str] .unit .io) :=
       Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit
     exact HasType.ite _ _ _ _ _ _ _ _ _ _
       (HasType.var _ _ (.local .bool) _ rfl rfl) (HasType.var _ _ (.local _) _ rfl rfl)
@@ -719,7 +721,7 @@ def contraWit : FnWit :=
 theorem okContra_typed : okContra.Typed := by
   refine Program.typed_single_fn contraWit rfl (by simp [okContra]) (by decide)
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
-  have flowFG : Flows (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
+  have flowFG : Flows okContra.variance (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
     Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit
   refine ⟨[.arr [.arr [.str] .unit .io] .unit .pure], .arr [.arr [.str] .unit .pure] .unit .pure,
     .pure, .arr [.arr [.str] .unit .io] .unit .pure, .pure,
@@ -908,8 +910,8 @@ theorem okRetIO_typed : okRetIO.Typed := by
 /-- A call of a local at one type: the callee is a `local`, so no arity is declared. -/
 theorem localCall {Γ : Ctx} {f : Expr} {x : String} {args : List Expr} {ts ss : List Ty}
     {tf res : Ty} {ce εa : Eff} (hx : f = .var x) (hl : Γ.lookup x = some (.local tf))
-    (hp : Peel tf args.length ss res ce) (ha : HasExprs Γ args ts εa) (hf : FlowsAll ts ss) :
-    HasType Γ (.app f args) res (Eff.pure.join (ce.join εa)) := by
+    (hp : Peel tf args.length ss res ce) (ha : HasExprs V Γ args ts εa) (hf : FlowsAll V ts ss) :
+    HasType V Γ (.app f args) res (Eff.pure.join (ce.join εa)) := by
   subst hx
   refine HasType.app Γ _ args tf .pure ts ss res ce εa (HasType.var _ _ (.local tf) _ hl rfl) ?_
     hp ha hf
@@ -1015,7 +1017,8 @@ theorem c56_typed : c56.Typed := by
   refine Program.typed_single_fn c56Wit rfl (by simp [c56]) (by decide)
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   have call : ∀ n : Nat,
-      HasType (("id", Binding.local (.arr [.int] .int .pure)) :: [c56Wit.entryIn] ++ Ctx.prelude)
+      HasType c56.variance
+        (("id", Binding.local (.arr [.int] .int .pure)) :: [c56Wit.entryIn] ++ Ctx.prelude)
       (.app (.var "id") [.int n]) .int .pure := fun n =>
     localCall (x := "id") rfl rfl (Peel.exact [.int] .int .pure)
       (HasExprs.cons _ _ _ _ _ _ _ (HasType.int _ n) (HasExprs.nil _))
@@ -1056,7 +1059,7 @@ def okLetAnnIO : Program :=
     .mainFn (some (.unit, .io)) .unit]⟩
 
 theorem okLetAnnIO_typed : okLetAnnIO.Typed := by
-  have hA : Flows (.arr [.int] .int .pure) (.arr [.int] .int .pure) :=
+  have hA : Flows okLetAnnIO.variance (.arr [.int] .int .pure) (.arr [.int] .int .pure) :=
     Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.int rfl Flows.int
   refine ⟨("f", .val ⟨0, .arr [.arr [.int] .int .pure, .int] .int .pure⟩) :: Ctx.prelude, ?_, ?_⟩
   · refine Groups.cons1

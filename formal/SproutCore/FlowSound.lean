@@ -9,7 +9,7 @@ between the grounded arguments and result. The state and the argument types are 
 (`Ty.NF`); `Ext` carries the state's, and a result type is named-free too. The continuation form
 lets `sound_step` walk a `do` block forward, the facts of earlier steps staying in context.
 
-* `flow a e` ok ⇒ `Flows (app θ a) (app θ e)`.
+* `flow a e` ok ⇒ `Flows V (app θ a) (app θ e)`.
 * `joinTy true a b` returning `r` ⇒ both of `a`, `b` flow into `r`; `joinTy false a b` ⇒ `r` flows
   into both.
 * `peel t n` returning `(ss, r, ε)` ⇒ `Peel (app θ t) n (ss.map (app θ)) (app θ r) ε`.
@@ -19,6 +19,8 @@ lets `sound_step` walk a `do` block forward, the facts of earlier steps staying 
 namespace SproutCore
 
 open Judgment
+
+variable {V : VTab}
 
 set_option linter.unusedVariables false
 
@@ -54,7 +56,7 @@ macro_rules
 /-- Pointwise `Flows` between zipped lists gives `FlowsAll` of the images. -/
 theorem flowsAll_of_zip {f : Ty → Ty} :
     ∀ {xs ys : List Ty}, xs.length = ys.length →
-      (∀ p ∈ xs.zip ys, Flows (f p.1) (f p.2)) → FlowsAll (xs.map f) (ys.map f)
+      (∀ p ∈ xs.zip ys, Flows V (f p.1) (f p.2)) → FlowsAll V (xs.map f) (ys.map f)
   | [], [], _, _ => FlowsAll.nil
   | x :: xs, y :: ys, hl, h => by
     refine FlowsAll.cons _ _ _ _ (h (x, y) (by simp)) (flowsAll_of_zip (by simpa using hl) ?_)
@@ -68,16 +70,16 @@ theorem flowzip_sound {k : Nat} {xs ys : List Ty} {Q : PUnit → CState → Prop
     (flowk : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF) (hnf : s.NF)
       (hx : Ty.WF s.sz 0 x) (hxn : x.NF) (hy : Ty.WF s.sz 0 y) (hyn : y.NF)
       (h : ∀ s', Ext s s' → s'.WF →
-        (∀ θ, Solves θ s' → Flows (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s'),
-      Wp (flowF k x y) Q s)
+        (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s'),
+      Wp (flowF V k x y) Q s)
     (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
     (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
     (h : ∀ s', Ext s s' → s'.WF →
-      (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows (Ty.app θ p.1) (Ty.app θ p.2)) → Q ⟨⟩ s') :
+      (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows V (Ty.app θ p.1) (Ty.app θ p.2)) → Q ⟨⟩ s') :
     Wp (forIn (xs.zip ys) PUnit.unit fun x _ => do
-      flowF k x.fst x.snd; pure (ForInStep.yield PUnit.unit)) Q s := by
+      flowF V k x.fst x.snd; pure (ForInStep.yield PUnit.unit)) Q s := by
   refine Wp.mono (Wp.forIn_unit_ext (s := s) (fun s1 => s1.WF)
-    (fun s1 p => ∀ θ, Solves θ s1 → Flows (Ty.app θ p.1) (Ty.app θ p.2)) ?_ hs ?_) ?_
+    (fun s1 p => ∀ θ, Solves θ s1 → Flows V (Ty.app θ p.1) (Ty.app θ p.2)) ?_ hs ?_) ?_
   · intro s1 s2 p e r θ hθ; exact r θ (hθ.back e)
   · intro p hp s1 h1 e1
     obtain ⟨x, y⟩ := p
@@ -93,16 +95,16 @@ theorem flowzip'_sound {k : Nat} {xs ys : List Ty} {Q : PUnit → CState → Pro
     (flowk : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF) (hnf : s.NF)
       (hx : Ty.WF s.sz 0 x) (hxn : x.NF) (hy : Ty.WF s.sz 0 y) (hyn : y.NF)
       (h : ∀ s', Ext s s' → s'.WF →
-        (∀ θ, Solves θ s' → Flows (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s'),
-      Wp (flowF k x y) Q s)
+        (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s'),
+      Wp (flowF V k x y) Q s)
     (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
     (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
     (h : ∀ s', Ext s s' → s'.WF →
-      (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows (Ty.app θ p.2) (Ty.app θ p.1)) → Q ⟨⟩ s') :
+      (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows V (Ty.app θ p.2) (Ty.app θ p.1)) → Q ⟨⟩ s') :
     Wp (forIn (xs.zip ys) PUnit.unit fun x _ => do
-      flowF k x.snd x.fst; pure (ForInStep.yield PUnit.unit)) Q s := by
+      flowF V k x.snd x.fst; pure (ForInStep.yield PUnit.unit)) Q s := by
   refine Wp.mono (Wp.forIn_unit_ext (s := s) (fun s1 => s1.WF)
-    (fun s1 p => ∀ θ, Solves θ s1 → Flows (Ty.app θ p.2) (Ty.app θ p.1)) ?_ hs ?_) ?_
+    (fun s1 p => ∀ θ, Solves θ s1 → Flows V (Ty.app θ p.2) (Ty.app θ p.1)) ?_ hs ?_) ?_
   · intro s1 s2 p e r θ hθ; exact r θ (hθ.back e)
   · intro p hp s1 h1 e1
     obtain ⟨x, y⟩ := p
@@ -112,11 +114,72 @@ theorem flowzip'_sound {k : Nat} {xs ys : List Ty} {Q : PUnit → CState → Pro
   · intro u s2 ⟨i2, e2, r2⟩
     exact h s2 e2 i2 r2
 
+/-- One type argument of a flow, given the flow one level down: every pair `Variance.pairs`
+lists flows. -/
+theorem flowArg_sound {flow : Ty → Ty → M Unit}
+    (hf : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF → s.NF →
+      Ty.WF s.sz 0 x → x.NF → Ty.WF s.sz 0 y → y.NF →
+      (∀ s', Ext s s' → s'.WF →
+        (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s') →
+      Wp (flow x y) Q s)
+    {v : Variance} {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}
+    (hs : s.WF) (hnf : s.NF) (hx : Ty.WF s.sz 0 x) (hxn : x.NF) (hy : Ty.WF s.sz 0 y)
+    (hyn : y.NF)
+    (h : ∀ s', Ext s s' → s'.WF →
+      (∀ θ, Solves θ s' → ∀ p ∈ v.pairs (Ty.app θ x) (Ty.app θ y), Flows V p.1 p.2) →
+        Q ⟨⟩ s') :
+    Wp (flowArg flow v x y) Q s := by
+  cases v <;> simp only [flowArg]
+  · exact hf hs hnf hx hxn hy hyn fun s' e w f => h s' e w fun θ hθ p hp => by
+      simp only [Variance.pairs, List.mem_singleton] at hp; subst hp; exact f θ hθ
+  · exact rekeyEffect_wp (hf hs hnf hy hyn hx hxn fun s' e w f => h s' e w fun θ hθ p hp => by
+      simp only [Variance.pairs, List.mem_singleton] at hp; subst hp; exact f θ hθ)
+  · refine rekeyEffect_wp (Wp.bind (hf hs hnf hx hxn hy hyn fun s1 e1 w1 f1 => ?_))
+    exact hf w1 (e1.nf hnf) (hy.mono e1.sz (Nat.le_refl _)) hyn (hx.mono e1.sz (Nat.le_refl _))
+      hxn fun s2 e2 w2 f2 => h s2 (e1.trans e2) w2 fun θ hθ p hp => by
+        simp only [Variance.pairs, List.mem_cons, List.not_mem_nil, or_false] at hp
+        rcases hp with rfl | rfl
+        · exact f1 θ (hθ.back e2)
+        · exact f2 θ hθ
+
+/-- `flowArg` over a type's arguments. -/
+theorem flowargs_sound {k : Nat} {n : String} {xs ys : List Ty} {Q : PUnit → CState → Prop}
+    {s : CState}
+    (flowk : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF → s.NF →
+      Ty.WF s.sz 0 x → x.NF → Ty.WF s.sz 0 y → y.NF →
+      (∀ s', Ext s s' → s'.WF →
+        (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s') →
+      Wp (flowF V k x y) Q s)
+    (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
+    (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
+    (h : ∀ s', Ext s s' → s'.WF →
+      (∀ q ∈ argVars V n 0 xs ys, ∀ θ, Solves θ s' →
+        ∀ p ∈ q.1.pairs (Ty.app θ q.2.1) (Ty.app θ q.2.2), Flows V p.1 p.2) → Q ⟨⟩ s') :
+    Wp (forIn (argVars V n 0 xs ys) PUnit.unit fun q _ => do
+      flowArg (flowF V k) q.1 q.2.1 q.2.2; pure (ForInStep.yield PUnit.unit)) Q s := by
+  refine Wp.mono (Wp.forIn_unit_ext (s := s) (fun s1 => s1.WF)
+    (fun s1 q => ∀ θ, Solves θ s1 →
+      ∀ p ∈ q.1.pairs (Ty.app θ q.2.1) (Ty.app θ q.2.2), Flows V p.1 p.2) ?_ hs ?_) ?_
+  · intro s1 s2 q e r θ hθ; exact r θ (hθ.back e)
+  · intro q hq s1 h1 e1
+    obtain ⟨hx, hy⟩ := mem_argVars hq
+    exact flowArg_sound flowk h1 (e1.nf hnf) ((hxs _ hx).mono e1.sz (Nat.le_refl _)) (hxn _ hx)
+      ((hys _ hy).mono e1.sz (Nat.le_refl _)) (hyn _ hy) fun s' e' h' f => ⟨h', e', f⟩
+  · intro u s2 ⟨i2, e2, r2⟩
+    exact h s2 e2 i2 r2
+
+theorem argVars_map (f : Ty → Ty) (n : String) : ∀ (i : Nat) (xs ys : List Ty),
+    argVars V n i (xs.map f) (ys.map f) =
+      (argVars V n i xs ys).map fun q => (q.1, f q.2.1, f q.2.2)
+  | i, x :: xs, y :: ys => by simp [argVars, argVars_map f n (i + 1) xs ys]
+  | _, [], _ => by simp [argVars]
+  | _, _ :: _, [] => by simp [argVars]
+
 /-- Pointwise `Flows` between zipped lists, the second flowing into the first, gives `FlowsAll` of
 the images the other way round. -/
 theorem flowsAll_of_zip_swap {f : Ty → Ty} :
     ∀ {xs ys : List Ty}, xs.length = ys.length →
-      (∀ p ∈ xs.zip ys, Flows (f p.2) (f p.1)) → FlowsAll (ys.map f) (xs.map f)
+      (∀ p ∈ xs.zip ys, Flows V (f p.2) (f p.1)) → FlowsAll V (ys.map f) (xs.map f)
   | [], [], _, _ => FlowsAll.nil
   | x :: xs, y :: ys, hl, h => by
     refine FlowsAll.cons _ _ _ _ (h (x, y) (by simp)) (flowsAll_of_zip_swap (by simpa using hl) ?_)
@@ -157,9 +220,9 @@ macro_rules
 theorem flow_arr_eq (θ : Nat → Ty) (aps eps : List Ty) (ar er : Ty) (ae ee : Eff)
     (hl : aps.length = eps.length)
     (hp : ∀ p ∈ (aps.take (min aps.length eps.length)).zip (eps.take (min aps.length eps.length)),
-      Flows (Ty.app θ p.2) (Ty.app θ p.1))
-    (hr : Flows (Ty.app θ ar) (Ty.app θ er)) (he : ae.le ee = true) :
-    Flows (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr eps er ee)) := by
+      Flows V (Ty.app θ p.2) (Ty.app θ p.1))
+    (hr : Flows V (Ty.app θ ar) (Ty.app θ er)) (he : ae.le ee = true) :
+    Flows V (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr eps er ee)) := by
   have hm : min aps.length eps.length = aps.length := by omega
   rw [hm, List.take_length] at hp
   rw [hl, List.take_length] at hp
@@ -171,9 +234,9 @@ theorem flow_arr_eq (θ : Nat → Ty) (aps eps : List Ty) (ar er : Ty) (ae ee : 
 theorem flow_arr_gt (θ : Nat → Ty) (aps eps : List Ty) (ar er : Ty) (ae ee : Eff)
     (hgt : aps.length > eps.length) (hne : eps ≠ [])
     (hp : ∀ p ∈ (aps.take (min aps.length eps.length)).zip (eps.take (min aps.length eps.length)),
-      Flows (Ty.app θ p.2) (Ty.app θ p.1))
-    (hr : Flows (Ty.app θ (.arr (aps.drop (min aps.length eps.length)) ar ae)) (Ty.app θ er)) :
-    Flows (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr eps er ee)) := by
+      Flows V (Ty.app θ p.2) (Ty.app θ p.1))
+    (hr : Flows V (Ty.app θ (.arr (aps.drop (min aps.length eps.length)) ar ae)) (Ty.app θ er)) :
+    Flows V (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr eps er ee)) := by
   have hm : min aps.length eps.length = eps.length := by omega
   rw [hm] at hp hr
   rw [List.take_length] at hp
@@ -195,9 +258,9 @@ theorem flow_arr_gt (θ : Nat → Ty) (aps eps : List Ty) (ar er : Ty) (ae ee : 
 theorem flow_arr_lt (θ : Nat → Ty) (aps eps : List Ty) (ar er : Ty) (ae ee : Eff)
     (hlt : aps.length < eps.length) (hne : aps ≠ []) (hae : ae.le .pure = true)
     (hp : ∀ p ∈ (aps.take (min aps.length eps.length)).zip (eps.take (min aps.length eps.length)),
-      Flows (Ty.app θ p.2) (Ty.app θ p.1))
-    (hr : Flows (Ty.app θ ar) (Ty.app θ (.arr (eps.drop (min aps.length eps.length)) er ee))) :
-    Flows (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr eps er ee)) := by
+      Flows V (Ty.app θ p.2) (Ty.app θ p.1))
+    (hr : Flows V (Ty.app θ ar) (Ty.app θ (.arr (eps.drop (min aps.length eps.length)) er ee))) :
+    Flows V (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr eps er ee)) := by
   have hm : min aps.length eps.length = aps.length := by omega
   rw [hm] at hp hr
   rw [List.take_length] at hp
@@ -218,8 +281,8 @@ theorem flow_arr_lt (θ : Nat → Ty) (aps eps : List Ty) (ar er : Ty) (ae ee : 
 theorem flowF_sound : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (s : CState), s.WF →
     s.NF → Ty.WF s.sz 0 a → a.NF → Ty.WF s.sz 0 e → e.NF →
     (∀ s', Ext s s' → s'.WF →
-      (∀ θ, Solves θ s' → Flows (Ty.app θ a) (Ty.app θ e)) → Q ⟨⟩ s') →
-    Wp (flowF k a e) Q s := by
+      (∀ θ, Solves θ s' → Flows V (Ty.app θ a) (Ty.app θ e)) → Q ⟨⟩ s') →
+    Wp (flowF V k a e) Q s := by
   intro k
   induction k with
   | zero => intros; exact Wp.fuel'
@@ -235,29 +298,41 @@ theorem flowF_sound : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (
     have flowk : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF) (hnf : s.NF)
         (hx : Ty.WF s.sz 0 x) (hxn : x.NF) (hy : Ty.WF s.sz 0 y) (hyn : y.NF)
         (h : ∀ s', Ext s s' → s'.WF →
-          (∀ θ, Solves θ s' → Flows (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s'),
-        Wp (flowF k x y) Q s :=
+          (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s'),
+        Wp (flowF V k x y) Q s :=
       fun hs hnf hx hxn hy hyn h => ih _ _ _ _ hs hnf hx hxn hy hyn h
     have flowzip : ∀ {xs ys : List Ty} {Q : PUnit → CState → Prop} {s : CState} (hs : s.WF)
         (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
         (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
         (h : ∀ s', Ext s s' → s'.WF →
-          (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows (Ty.app θ p.1) (Ty.app θ p.2)) →
+          (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows V (Ty.app θ p.1) (Ty.app θ p.2)) →
             Q ⟨⟩ s'),
         Wp (forIn (xs.zip ys) PUnit.unit fun x _ => do
-          flowF k x.fst x.snd; pure (ForInStep.yield PUnit.unit)) Q s :=
+          flowF V k x.fst x.snd; pure (ForInStep.yield PUnit.unit)) Q s :=
       fun hs hnf hxs hxn hys hyn h => flowzip_sound flowk hs hnf hxs hxn hys hyn h
     have flowzip' : ∀ {xs ys : List Ty} {Q : PUnit → CState → Prop} {s : CState} (hs : s.WF)
         (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
         (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
         (h : ∀ s', Ext s s' → s'.WF →
-          (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows (Ty.app θ p.2) (Ty.app θ p.1)) →
+          (∀ p ∈ xs.zip ys, ∀ θ, Solves θ s' → Flows V (Ty.app θ p.2) (Ty.app θ p.1)) →
             Q ⟨⟩ s'),
         Wp (forIn (xs.zip ys) PUnit.unit fun x _ => do
-          flowF k x.snd x.fst; pure (ForInStep.yield PUnit.unit)) Q s :=
+          flowF V k x.snd x.fst; pure (ForInStep.yield PUnit.unit)) Q s :=
       fun hs hnf hxs hxn hys hyn h => flowzip'_sound flowk hs hnf hxs hxn hys hyn h
+    have flowargs : ∀ {n : String} {xs ys : List Ty} {Q : PUnit → CState → Prop} {s : CState}
+        (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
+        (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
+        (h : ∀ s', Ext s s' → s'.WF →
+          (∀ q ∈ argVars V n 0 xs ys, ∀ θ, Solves θ s' →
+            ∀ p ∈ q.1.pairs (Ty.app θ q.2.1) (Ty.app θ q.2.2), Flows V p.1 p.2) → Q ⟨⟩ s'),
+        Wp (forIn (argVars V n 0 xs ys) PUnit.unit fun q _ => do
+          flowArg (flowF V k) q.1 q.2.1 q.2.2; pure (ForInStep.yield PUnit.unit)) Q s :=
+      fun hs hnf hxs hxn hys hyn h =>
+        flowargs_sound (fun hs hnf hx hxn hy hyn h => flowk hs hnf hx hxn hy hyn h)
+          hs hnf hxs hxn hys hyn h
     split
-    all_goals repeat' (first | sound_step | sleaf flowk | sleaf flowzip | sleaf flowzip')
+    all_goals repeat' (first | sound_step | sleaf flowk | sleaf flowzip | sleaf flowzip' |
+      sleaf flowargs)
     all_goals refine h _ (by ext_close) ‹CState.WF _› ?_
     all_goals intro θ hθ
     all_goals have hs2 : Solves θ s2 := by solves_close
@@ -285,7 +360,7 @@ theorem flowF_sound : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (
       subst hnm
       simp only [Ty.app]; exact Flows.skolem _
     · have hl := Nat.eq_of_beq_eq_true ‹(_ == _) = true›
-      have hp := ‹∀ (p : Ty × Ty), p ∈ _ → ∀ (θ : Nat → Ty), Solves θ _ → Flows _ _›
+      have hp := ‹∀ (p : Ty × Ty), p ∈ _ → ∀ (θ : Nat → Ty), Solves θ _ → Flows V _ _›
       rw [Ty.app_tup, Ty.app_tup]
       exact Flows.tup _ _ (flowsAll_of_zip (f := Ty.app θ) hl (fun p hp' => hp p hp' θ hθ))
     · rename_i _ _ aps ar ae eps er ee hne hlen hle s1 e1 _ hp s3 e3 _ hr
@@ -301,15 +376,19 @@ theorem flowF_sound : ∀ (k : Nat) (a e : Ty) (Q : PUnit → CState → Prop) (
     · have hc := ‹(_ && _) = true›
       simp only [Bool.and_eq_true, beq_iff_eq] at hc
       obtain ⟨rfl, hl⟩ := hc
-      have hp := ‹∀ (p : Ty × Ty), p ∈ _ → ∀ (θ : Nat → Ty), Solves θ _ → Flows _ _›
+      have hp :=
+        ‹∀ q ∈ argVars V _ 0 _ _, ∀ θ, Solves θ _ → ∀ p ∈ (_ : List (Ty × Ty)), Flows V p.1 p.2›
       rw [Ty.app_adt, Ty.app_adt]
-      exact Flows.adt _ _ _ (flowsAll_of_zip (f := Ty.app θ) hl (fun p hp' => hp p hp' θ hθ))
+      refine Flows.adt _ _ _ (by simpa using hl) fun p hp' => ?_
+      simp only [argPairs, argVars_map, List.flatMap_map, List.mem_flatMap] at hp'
+      obtain ⟨q, hq, hpq⟩ := hp'
+      exact hp q hq θ hθ p hpq
 
 theorem flow_sound {Q : PUnit → CState → Prop} {s : CState} {a e : Ty} (hs : s.WF)
     (hnf : s.NF) (ha : Ty.WF s.sz 0 a) (han : a.NF) (he : Ty.WF s.sz 0 e) (hen : e.NF)
     (h : ∀ s', Ext s s' → s'.WF →
-      (∀ θ, Solves θ s' → Flows (Ty.app θ a) (Ty.app θ e)) → Q ⟨⟩ s') :
-    Wp (flow a e) Q s := by
+      (∀ θ, Solves θ s' → Flows V (Ty.app θ a) (Ty.app θ e)) → Q ⟨⟩ s') :
+    Wp (flow V a e) Q s := by
   unfold flow
   exact Wp.bind (Wp.read' fun n => flowF_sound n a e Q s hs hnf ha han he hen h)
 
@@ -320,27 +399,27 @@ macro_rules
 
 /-- `r` is the join of `x` and `y` (both flow into it) at positive polarity, the meet (it flows
 into both) at negative. -/
-def JoinR (pos : Bool) (x y r : Ty) : Prop :=
-  if pos then Flows x r ∧ Flows y r else Flows r x ∧ Flows r y
+def JoinR (V : VTab) (pos : Bool) (x y r : Ty) : Prop :=
+  if pos then Flows V x r ∧ Flows V y r else Flows V r x ∧ Flows V r y
 
-theorem JoinR.refl_of_ok (pos : Bool) (t : Ty) (h : t.ok 0 = true) : JoinR pos t t t := by
+theorem JoinR.refl_of_ok (pos : Bool) (t : Ty) (h : t.ok 0 = true) : JoinR V pos t t t := by
   cases pos <;> simp only [JoinR, ite_true, Bool.false_eq_true, ite_false] <;>
     exact ⟨Flows.refl_of_ok t h, Flows.refl_of_ok t h⟩
 
 theorem flows_arr_app (θ : Nat → Ty) (ps : List Ty) (r : Ty) (e : Eff) (X : Ty) :
-    Flows (Ty.app θ (.arr ps r e)) X ↔ Flows (.arr (ps.map (Ty.app θ)) (Ty.app θ r) e) X := by
+    Flows V (Ty.app θ (.arr ps r e)) X ↔ Flows V (.arr (ps.map (Ty.app θ)) (Ty.app θ r) e) X := by
   rw [Ty.app_arr, flows_mkArr_left]
 
 theorem flows_app_arr (θ : Nat → Ty) (ps : List Ty) (r : Ty) (e : Eff) (X : Ty) :
-    Flows X (Ty.app θ (.arr ps r e)) ↔ Flows X (.arr (ps.map (Ty.app θ)) (Ty.app θ r) e) := by
+    Flows V X (Ty.app θ (.arr ps r e)) ↔ Flows V X (.arr (ps.map (Ty.app θ)) (Ty.app θ r) e) := by
   rw [Ty.app_arr, flows_mkArr_right]
 
 /-- Pointwise joins of zipped lists, read as `FlowsAll` of the images. -/
 theorem joinAll_of_all2 (pos : Bool) (f : Ty → Ty) :
     ∀ (xs ys rs : List Ty), xs.length = ys.length →
-      All2 (fun p r => JoinR pos (f p.1) (f p.2) (f r)) (xs.zip ys) rs →
-      (if pos then FlowsAll (xs.map f) (rs.map f) ∧ FlowsAll (ys.map f) (rs.map f)
-       else FlowsAll (rs.map f) (xs.map f) ∧ FlowsAll (rs.map f) (ys.map f))
+      All2 (fun p r => JoinR V pos (f p.1) (f p.2) (f r)) (xs.zip ys) rs →
+      (if pos then FlowsAll V (xs.map f) (rs.map f) ∧ FlowsAll V (ys.map f) (rs.map f)
+       else FlowsAll V (rs.map f) (xs.map f) ∧ FlowsAll V (rs.map f) (ys.map f))
   | [], [], rs, _, h => by
     simp only [List.zip_nil_left] at h
     cases h
@@ -359,8 +438,8 @@ theorem joinAll_of_all2 (pos : Bool) (f : Ty → Ty) :
   | _ :: _, [], _, hl, _ => by simp at hl
 
 theorem join_tup (pos : Bool) (θ : Nat → Ty) (as es bs : List Ty) (hl : as.length = es.length)
-    (h : All2 (fun p r => JoinR pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r)) (as.zip es) bs) :
-    JoinR pos (Ty.app θ (.tup as)) (Ty.app θ (.tup es)) (Ty.app θ (.tup bs)) := by
+    (h : All2 (fun p r => JoinR V pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r)) (as.zip es) bs) :
+    JoinR V pos (Ty.app θ (.tup as)) (Ty.app θ (.tup es)) (Ty.app θ (.tup bs)) := by
   have := joinAll_of_all2 pos (Ty.app θ) as es bs hl h
   rw [Ty.app_tup, Ty.app_tup, Ty.app_tup]
   cases pos
@@ -369,25 +448,73 @@ theorem join_tup (pos : Bool) (θ : Nat → Ty) (as es bs : List Ty) (hl : as.le
   · simp only [JoinR, ite_true] at this ⊢
     exact ⟨Flows.tup _ _ this.1, Flows.tup _ _ this.2⟩
 
+/-- What one argument of a peer join guarantees, by its variance (`joinArg`): a join at the same
+polarity, at the reversed one, or, invariant, the two arguments flowing into each other and the
+result the first. -/
+def ArgJoin (V : VTab) (pos : Bool) : Variance → Ty → Ty → Ty → Prop
+  | .co, x, y, r => JoinR V pos x y r
+  | .contra, x, y, r => JoinR V (!pos) x y r
+  | .inv, x, y, r => Flows V x y ∧ Flows V y x ∧ Flows V x x ∧ r = x
+
+/-- One argument's join, read as the flows `argPairs` lists for it. -/
+theorem argJoin_pairs {pos : Bool} {v : Variance} {x y r : Ty} (h : ArgJoin V pos v x y r) :
+    if pos then (∀ p ∈ v.pairs x r, Flows V p.1 p.2) ∧ (∀ p ∈ v.pairs y r, Flows V p.1 p.2)
+    else (∀ p ∈ v.pairs r x, Flows V p.1 p.2) ∧ (∀ p ∈ v.pairs r y, Flows V p.1 p.2) := by
+  cases v <;> cases pos <;> simp_all [ArgJoin, JoinR, Variance.pairs]
+
+/-- Pointwise joins of a type's arguments, by variance, read as the flows `argPairs` lists. -/
+theorem joinArgs_flows (pos : Bool) (f : Ty → Ty) (n : String) :
+    ∀ (i : Nat) (xs ys rs : List Ty), xs.length = ys.length →
+      All2 (fun q r => ArgJoin V pos q.1 (f q.2.1) (f q.2.2) (f r)) (argVars V n i xs ys) rs →
+      xs.length = rs.length ∧
+      (if pos then
+        (∀ p ∈ (argVars V n i (xs.map f) (rs.map f)).flatMap (fun q => q.1.pairs q.2.1 q.2.2),
+          Flows V p.1 p.2) ∧
+        (∀ p ∈ (argVars V n i (ys.map f) (rs.map f)).flatMap (fun q => q.1.pairs q.2.1 q.2.2),
+          Flows V p.1 p.2)
+      else
+        (∀ p ∈ (argVars V n i (rs.map f) (xs.map f)).flatMap (fun q => q.1.pairs q.2.1 q.2.2),
+          Flows V p.1 p.2) ∧
+        (∀ p ∈ (argVars V n i (rs.map f) (ys.map f)).flatMap (fun q => q.1.pairs q.2.1 q.2.2),
+          Flows V p.1 p.2))
+  | i, [], [], rs, _, h => by
+    simp only [argVars] at h
+    cases h
+    cases pos <;> simp [argVars]
+  | i, x :: xs, y :: ys, rs, hl, h => by
+    simp only [argVars] at h
+    cases h with
+    | @cons _ r _ rs h1 h2 =>
+      obtain ⟨hlr, ih⟩ := joinArgs_flows pos f n (i + 1) xs ys rs (by simpa using hl) h2
+      have hd := argJoin_pairs h1
+      refine ⟨by simp [hlr], ?_⟩
+      cases pos <;>
+        simp only [Bool.false_eq_true, ite_false, ite_true] at hd ih ⊢ <;>
+        simp only [List.map_cons, argVars, List.flatMap_cons, List.mem_append] <;>
+        exact ⟨fun p hp => hp.elim (hd.1 p) (ih.1 p), fun p hp => hp.elim (hd.2 p) (ih.2 p)⟩
+  | _, [], _ :: _, _, hl, _ => by simp at hl
+  | _, _ :: _, [], _, hl, _ => by simp at hl
+
 theorem join_adt (pos : Bool) (θ : Nat → Ty) (n : String) (as es bs : List Ty)
     (hl : as.length = es.length)
-    (h : All2 (fun p r => JoinR pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r)) (as.zip es) bs) :
-    JoinR pos (Ty.app θ (.adt n as)) (Ty.app θ (.adt n es)) (Ty.app θ (.adt n bs)) := by
-  have := joinAll_of_all2 pos (Ty.app θ) as es bs hl h
+    (h : All2 (fun q r => ArgJoin V pos q.1 (Ty.app θ q.2.1) (Ty.app θ q.2.2) (Ty.app θ r))
+      (argVars V n 0 as es) bs) :
+    JoinR V pos (Ty.app θ (.adt n as)) (Ty.app θ (.adt n es)) (Ty.app θ (.adt n bs)) := by
+  obtain ⟨hlr, hf⟩ := joinArgs_flows pos (Ty.app θ) n 0 as es bs hl h
   rw [Ty.app_adt, Ty.app_adt, Ty.app_adt]
   cases pos
-  · simp only [JoinR, Bool.false_eq_true, ite_false] at this ⊢
-    exact ⟨Flows.adt _ _ _ this.1, Flows.adt _ _ _ this.2⟩
-  · simp only [JoinR, ite_true] at this ⊢
-    exact ⟨Flows.adt _ _ _ this.1, Flows.adt _ _ _ this.2⟩
+  · simp only [JoinR, Bool.false_eq_true, ite_false] at hf ⊢
+    exact ⟨Flows.adt _ _ _ (by simp [hlr]) hf.1, Flows.adt _ _ _ (by simp; omega) hf.2⟩
+  · simp only [JoinR, ite_true] at hf ⊢
+    exact ⟨Flows.adt _ _ _ (by simp [hlr]) hf.1, Flows.adt _ _ _ (by simp; omega) hf.2⟩
 
 /-- `joinTyF`'s arrow case, equal stored arity. -/
 theorem join_arr_eq (pos : Bool) (θ : Nat → Ty) (aps bps ps : List Ty) (ar br r : Ty)
     (ae be : Eff) (hl : aps.length = bps.length)
-    (hps : All2 (fun p q => JoinR (!pos) (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ q))
+    (hps : All2 (fun p q => JoinR V (!pos) (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ q))
       (aps.zip bps) ps)
-    (hr : JoinR pos (Ty.app θ ar) (Ty.app θ br) (Ty.app θ r)) :
-    JoinR pos (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr bps br be))
+    (hr : JoinR V pos (Ty.app θ ar) (Ty.app θ br) (Ty.app θ r)) :
+    JoinR V pos (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr bps br be))
       (Ty.app θ (mkArr ps r (if pos then ae.join be else ae.meet be))) := by
   have hall := joinAll_of_all2 (!pos) (Ty.app θ) aps bps ps hl hps
   have hlen : ps.length = aps.length := by simpa [hl] using (All2.length_eq hps).symm
@@ -411,11 +538,11 @@ theorem join_arr_eq (pos : Bool) (θ : Nat → Ty) (aps bps ps : List Ty) (ar br
 /-- `joinTyF`'s arrow case, the left arrow has more stored parameters. -/
 theorem join_arr_gt (pos : Bool) (θ : Nat → Ty) (aps bps ps : List Ty) (ar br r : Ty)
     (ae be : Eff) (hgt : aps.length > bps.length) (hne : bps ≠ [])
-    (hps : All2 (fun p q => JoinR (!pos) (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ q))
+    (hps : All2 (fun p q => JoinR V (!pos) (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ q))
       ((aps.take (min aps.length bps.length)).zip (bps.take (min aps.length bps.length))) ps)
-    (hr : JoinR pos (Ty.app θ (.arr (aps.drop (min aps.length bps.length)) ar ae))
+    (hr : JoinR V pos (Ty.app θ (.arr (aps.drop (min aps.length bps.length)) ar ae))
       (Ty.app θ br) (Ty.app θ r)) :
-    JoinR pos (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr bps br be))
+    JoinR V pos (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr bps br be))
       (Ty.app θ (mkArr ps r (if pos then be else .pure))) := by
   have hm : min aps.length bps.length = bps.length := by omega
   rw [hm] at hps hr
@@ -463,11 +590,11 @@ theorem join_arr_gt (pos : Bool) (θ : Nat → Ty) (aps bps ps : List Ty) (ar br
 /-- `joinTyF`'s arrow case, the right arrow has more stored parameters. -/
 theorem join_arr_lt (pos : Bool) (θ : Nat → Ty) (aps bps ps : List Ty) (ar br r : Ty)
     (ae be : Eff) (hlt : aps.length < bps.length) (hne : aps ≠ [])
-    (hps : All2 (fun p q => JoinR (!pos) (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ q))
+    (hps : All2 (fun p q => JoinR V (!pos) (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ q))
       ((aps.take (min aps.length bps.length)).zip (bps.take (min aps.length bps.length))) ps)
-    (hr : JoinR pos (Ty.app θ ar)
+    (hr : JoinR V pos (Ty.app θ ar)
       (Ty.app θ (.arr (bps.drop (min aps.length bps.length)) br be)) (Ty.app θ r)) :
-    JoinR pos (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr bps br be))
+    JoinR V pos (Ty.app θ (.arr aps ar ae)) (Ty.app θ (.arr bps br be))
       (Ty.app θ (mkArr ps r (if pos then ae else .pure))) := by
   have hm : min aps.length bps.length = aps.length := by omega
   rw [hm] at hps hr
@@ -518,19 +645,19 @@ theorem joinzip_sound {k : Nat} {pos : Bool} {xs ys : List Ty} {Q : List Ty → 
     (joink : ∀ {pos : Bool} {Q : Ty → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF)
       (hnf : s.NF) (hx : Ty.WF s.sz 0 x) (hxn : x.NF) (hy : Ty.WF s.sz 0 y) (hyn : y.NF)
       (h : ∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
-        (∀ θ, Solves θ s' → JoinR pos (Ty.app θ x) (Ty.app θ y) (Ty.app θ r)) → Q r s'),
-      Wp (joinTyF k pos x y) Q s)
+        (∀ θ, Solves θ s' → JoinR V pos (Ty.app θ x) (Ty.app θ y) (Ty.app θ r)) → Q r s'),
+      Wp (joinTyF V k pos x y) Q s)
     (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
     (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
     (h : ∀ bs s', Ext s s' → s'.WF → (∀ b ∈ bs, Ty.WF s'.sz 0 b) → (∀ b ∈ bs, b.NF) →
       (∀ θ, Solves θ s' →
-        All2 (fun p r => JoinR pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r)) (xs.zip ys) bs) →
+        All2 (fun p r => JoinR V pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r)) (xs.zip ys) bs) →
       Q bs s') :
-    Wp ((xs.zip ys).mapM fun (x, y) => joinTyF k pos x y) Q s := by
-  refine Wp.mono (Wp.mapM_ext (f := fun (p : Ty × Ty) => joinTyF k pos p.1 p.2) (l := xs.zip ys)
+    Wp ((xs.zip ys).mapM fun (x, y) => joinTyF V k pos x y) Q s := by
+  refine Wp.mono (Wp.mapM_ext (f := fun (p : Ty × Ty) => joinTyF V k pos p.1 p.2) (l := xs.zip ys)
     (s := s) (fun s1 => s1.WF)
     (fun s1 p r => Ty.WF s1.sz 0 r ∧ r.NF ∧
-      ∀ θ, Solves θ s1 → JoinR pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r)) ?_ hs ?_) ?_
+      ∀ θ, Solves θ s1 → JoinR V pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r)) ?_ hs ?_) ?_
   · intro s1 s2 p r e ⟨hw, hrn, hj⟩
     exact ⟨hw.mono e.sz (Nat.le_refl _), hrn, fun θ hθ => hj θ (hθ.back e)⟩
   · intro p hp s1 h1 e1
@@ -538,6 +665,75 @@ theorem joinzip_sound {k : Nat} {pos : Bool} {xs ys : List Ty} {Q : List Ty → 
     obtain ⟨hx, hy⟩ := List.of_mem_zip hp
     exact joink h1 (e1.nf hnf) ((hxs x hx).mono e1.sz (Nat.le_refl _)) (hxn x hx)
       ((hys y hy).mono e1.sz (Nat.le_refl _)) (hyn y hy)
+      fun r s' e' h' hr hrn hj => ⟨h', e', hr, hrn, hj⟩
+  · intro bs s2 ⟨i2, e2, r2⟩
+    refine h bs s2 e2 i2 ?_ ?_ ?_
+    · exact All2.forall_right (fun a b h => h.1) r2
+    · exact All2.forall_right (fun a b h => h.2.1) r2
+    · intro θ hθ
+      exact All2.imp (fun a b h => h.2.2 θ hθ) r2
+
+/-- One argument of a peer join, given its two halves are sound. -/
+theorem joinArg_sound {join : Bool → Ty → Ty → M Ty} {flow : Ty → Ty → M Unit}
+    (hj : ∀ {pos : Bool} {Q : Ty → CState → Prop} {s : CState} {x y : Ty}, s.WF → s.NF →
+      Ty.WF s.sz 0 x → x.NF → Ty.WF s.sz 0 y → y.NF →
+      (∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
+        (∀ θ, Solves θ s' → JoinR V pos (Ty.app θ x) (Ty.app θ y) (Ty.app θ r)) → Q r s') →
+      Wp (join pos x y) Q s)
+    (hf : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF → s.NF →
+      Ty.WF s.sz 0 x → x.NF → Ty.WF s.sz 0 y → y.NF →
+      (∀ s', Ext s s' → s'.WF →
+        (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s') →
+      Wp (flow x y) Q s)
+    {pos : Bool} {v : Variance} {Q : Ty → CState → Prop} {s : CState} {x y : Ty}
+    (hs : s.WF) (hnf : s.NF) (hx : Ty.WF s.sz 0 x) (hxn : x.NF) (hy : Ty.WF s.sz 0 y)
+    (hyn : y.NF)
+    (h : ∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
+      (∀ θ, Solves θ s' → ArgJoin V pos v (Ty.app θ x) (Ty.app θ y) (Ty.app θ r)) → Q r s') :
+    Wp (joinArg join flow pos v x y) Q s := by
+  cases v <;> simp only [joinArg]
+  · exact hj hs hnf hx hxn hy hyn h
+  · exact hj hs hnf hx hxn hy hyn h
+  · refine Wp.bind (Wp.mono (rekeyEffect_wp (Q := fun _ s2 => Ext s s2 ∧ s2.WF ∧
+      ∀ θ, Solves θ s2 → Flows V (Ty.app θ x) (Ty.app θ y) ∧ Flows V (Ty.app θ y) (Ty.app θ x))
+      (Wp.bind (hf hs hnf hx hxn hy hyn fun s1 e1 w1 f1 => ?_))) fun _ s2 ⟨e2, w2, f2⟩ =>
+        Wp.pure' (h x s2 e2 w2 (hx.mono e2.sz (Nat.le_refl _)) hxn fun θ hθ =>
+          ⟨(f2 θ hθ).1, (f2 θ hθ).2, Flows.refl_of_ok _ (Ty.app_solved hθ.solved hx hxn), rfl⟩))
+    exact hf w1 (e1.nf hnf) (hy.mono e1.sz (Nat.le_refl _)) hyn (hx.mono e1.sz (Nat.le_refl _))
+      hxn fun s2 e2 w2 f2 => ⟨e1.trans e2, w2, fun θ hθ => ⟨f1 θ (hθ.back e2), f2 θ hθ⟩⟩
+
+/-- A mapped loop of `joinArg` over a type's arguments. -/
+theorem joinargs_sound {k : Nat} {pos : Bool} {n : String} {xs ys : List Ty}
+    {Q : List Ty → CState → Prop} {s : CState}
+    (joink : ∀ {pos : Bool} {Q : Ty → CState → Prop} {s : CState} {x y : Ty}, s.WF → s.NF →
+      Ty.WF s.sz 0 x → x.NF → Ty.WF s.sz 0 y → y.NF →
+      (∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
+        (∀ θ, Solves θ s' → JoinR V pos (Ty.app θ x) (Ty.app θ y) (Ty.app θ r)) → Q r s') →
+      Wp (joinTyF V k pos x y) Q s)
+    (flowk : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF → s.NF →
+      Ty.WF s.sz 0 x → x.NF → Ty.WF s.sz 0 y → y.NF →
+      (∀ s', Ext s s' → s'.WF →
+        (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s') →
+      Wp (flowF V k x y) Q s)
+    (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
+    (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
+    (h : ∀ bs s', Ext s s' → s'.WF → (∀ b ∈ bs, Ty.WF s'.sz 0 b) → (∀ b ∈ bs, b.NF) →
+      (∀ θ, Solves θ s' →
+        All2 (fun q r => ArgJoin V pos q.1 (Ty.app θ q.2.1) (Ty.app θ q.2.2) (Ty.app θ r))
+          (argVars V n 0 xs ys) bs) →
+      Q bs s') :
+    Wp ((argVars V n 0 xs ys).mapM fun q =>
+      joinArg (joinTyF V k) (flowF V k) pos q.1 q.2.1 q.2.2) Q s := by
+  refine Wp.mono (Wp.mapM_ext (l := argVars V n 0 xs ys) (s := s) (fun s1 => s1.WF)
+    (fun s1 q r => Ty.WF s1.sz 0 r ∧ r.NF ∧
+      ∀ θ, Solves θ s1 → ArgJoin V pos q.1 (Ty.app θ q.2.1) (Ty.app θ q.2.2) (Ty.app θ r))
+    ?_ hs ?_) ?_
+  · intro s1 s2 q r e ⟨hw, hrn, hj⟩
+    exact ⟨hw.mono e.sz (Nat.le_refl _), hrn, fun θ hθ => hj θ (hθ.back e)⟩
+  · intro q hq s1 h1 e1
+    obtain ⟨hx, hy⟩ := mem_argVars hq
+    exact joinArg_sound joink flowk h1 (e1.nf hnf) ((hxs _ hx).mono e1.sz (Nat.le_refl _))
+      (hxn _ hx) ((hys _ hy).mono e1.sz (Nat.le_refl _)) (hyn _ hy)
       fun r s' e' h' hr hrn hj => ⟨h', e', hr, hrn, hj⟩
   · intro bs s2 ⟨i2, e2, r2⟩
     refine h bs s2 e2 i2 ?_ ?_ ?_
@@ -571,8 +767,8 @@ set_option maxHeartbeats 300000 in
 theorem joinTyF_sound : ∀ (k : Nat) (pos : Bool) (a b : Ty) (Q : Ty → CState → Prop) (s : CState),
     s.WF → s.NF → Ty.WF s.sz 0 a → a.NF → Ty.WF s.sz 0 b → b.NF →
     (∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
-      (∀ θ, Solves θ s' → JoinR pos (Ty.app θ a) (Ty.app θ b) (Ty.app θ r)) → Q r s') →
-    Wp (joinTyF k pos a b) Q s := by
+      (∀ θ, Solves θ s' → JoinR V pos (Ty.app θ a) (Ty.app θ b) (Ty.app θ r)) → Q r s') →
+    Wp (joinTyF V k pos a b) Q s := by
   intro k
   induction k with
   | zero => intros; exact Wp.fuel'
@@ -588,23 +784,41 @@ theorem joinTyF_sound : ∀ (k : Nat) (pos : Bool) (a b : Ty) (Q : Ty → CState
     have joink : ∀ {pos : Bool} {Q : Ty → CState → Prop} {s : CState} {x y : Ty} (hs : s.WF)
         (hnf : s.NF) (hx : Ty.WF s.sz 0 x) (hxn : x.NF) (hy : Ty.WF s.sz 0 y) (hyn : y.NF)
         (h : ∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
-          (∀ θ, Solves θ s' → JoinR pos (Ty.app θ x) (Ty.app θ y) (Ty.app θ r)) → Q r s'),
-        Wp (joinTyF k pos x y) Q s :=
+          (∀ θ, Solves θ s' → JoinR V pos (Ty.app θ x) (Ty.app θ y) (Ty.app θ r)) → Q r s'),
+        Wp (joinTyF V k pos x y) Q s :=
       fun hs hnf hx hxn hy hyn h => ih _ _ _ _ _ hs hnf hx hxn hy hyn h
     have joinzip : ∀ {pos : Bool} {xs ys : List Ty} {Q : List Ty → CState → Prop} {s : CState}
         (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t) (hxn : ∀ t ∈ xs, t.NF)
         (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
         (h : ∀ bs s', Ext s s' → s'.WF → (∀ b ∈ bs, Ty.WF s'.sz 0 b) → (∀ b ∈ bs, b.NF) →
           (∀ θ, Solves θ s' →
-            All2 (fun p r => JoinR pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r))
+            All2 (fun p r => JoinR V pos (Ty.app θ p.1) (Ty.app θ p.2) (Ty.app θ r))
               (xs.zip ys) bs) → Q bs s'),
-        Wp ((xs.zip ys).mapM fun (x, y) => joinTyF k pos x y) Q s :=
+        Wp ((xs.zip ys).mapM fun (x, y) => joinTyF V k pos x y) Q s :=
       fun hs hnf hxs hxn hys hyn h => joinzip_sound joink hs hnf hxs hxn hys hyn h
+    have flowk : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF → s.NF →
+        Ty.WF s.sz 0 x → x.NF → Ty.WF s.sz 0 y → y.NF →
+        (∀ s', Ext s s' → s'.WF →
+          (∀ θ, Solves θ s' → Flows V (Ty.app θ x) (Ty.app θ y)) → Q ⟨⟩ s') →
+        Wp (flowF V k x y) Q s :=
+      fun hs hnf hx hxn hy hyn h => flowF_sound k _ _ _ _ hs hnf hx hxn hy hyn h
+    have joinargs : ∀ {pos : Bool} {n : String} {xs ys : List Ty} {Q : List Ty → CState → Prop}
+        {s : CState} (hs : s.WF) (hnf : s.NF) (hxs : ∀ t ∈ xs, Ty.WF s.sz 0 t)
+        (hxn : ∀ t ∈ xs, t.NF) (hys : ∀ t ∈ ys, Ty.WF s.sz 0 t) (hyn : ∀ t ∈ ys, t.NF)
+        (h : ∀ bs s', Ext s s' → s'.WF → (∀ b ∈ bs, Ty.WF s'.sz 0 b) → (∀ b ∈ bs, b.NF) →
+          (∀ θ, Solves θ s' →
+            All2 (fun q r => ArgJoin V pos q.1 (Ty.app θ q.2.1) (Ty.app θ q.2.2) (Ty.app θ r))
+              (argVars V n 0 xs ys) bs) → Q bs s'),
+        Wp ((argVars V n 0 xs ys).mapM fun q =>
+          joinArg (joinTyF V k) (flowF V k) pos q.1 q.2.1 q.2.2) Q s :=
+      fun hs hnf hxs hxn hys hyn h =>
+        joinargs_sound (fun hs hnf hx hxn hy hyn h => joink hs hnf hx hxn hy hyn h) flowk
+          hs hnf hxs hxn hys hyn h
     cases pos
     all_goals simp only [Bool.false_eq_true, ite_false, ite_true, Bool.not_false,
       Bool.not_true] at *
     all_goals split
-    all_goals repeat' (first | sound_step | sleaf joink | sleaf joinzip)
+    all_goals repeat' (first | sound_step | sleaf joink | sleaf joinzip | sleaf joinargs)
     all_goals refine h _ _ (by ext_close) ‹CState.WF _› (by wf_close) (by nf_close) ?_
     all_goals intro θ hθ
     all_goals have hs2 : Solves θ s2 := by solves_close
@@ -626,8 +840,8 @@ theorem joinTyF_sound : ∀ (k : Nat) (pos : Bool) (a b : Ty) (Q : Ty → CState
 theorem joinTy_sound {Q : Ty → CState → Prop} {s : CState} {pos : Bool} {a b : Ty} (hs : s.WF)
     (hnf : s.NF) (ha : Ty.WF s.sz 0 a) (han : a.NF) (hb : Ty.WF s.sz 0 b) (hbn : b.NF)
     (h : ∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
-      (∀ θ, Solves θ s' → JoinR pos (Ty.app θ a) (Ty.app θ b) (Ty.app θ r)) → Q r s') :
-    Wp (joinTy pos a b) Q s := by
+      (∀ θ, Solves θ s' → JoinR V pos (Ty.app θ a) (Ty.app θ b) (Ty.app θ r)) → Q r s') :
+    Wp (joinTy V pos a b) Q s := by
   unfold joinTy
   exact Wp.bind (Wp.read' fun n => joinTyF_sound n pos a b Q s hs hnf ha han hb hbn h)
 
