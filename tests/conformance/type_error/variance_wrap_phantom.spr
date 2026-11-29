@@ -1,0 +1,11 @@
+module main
+
+# A `wrap` is read through its underlying type. `Tag a` never mentions `a`, so it
+# is unmarked and ends invariant (spec §7 rule 8): a pure callback's `Tag` is not an
+# IO callback's.
+
+wrap Tag a = Int
+
+fn up(t: Tag (Int -> Unit)) -> Tag (Int -> Unit !{IO}) = t
+
+fn main() -> Unit !{IO} = print("unreachable")

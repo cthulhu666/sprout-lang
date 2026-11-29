@@ -1,0 +1,11 @@
+module main
+
+# A record's fields give its parameter's variance like a constructor's do. `R`'s `a`
+# sits under an arrow's parameter, so it is contravariant; the accepting direction is
+# run/variance_record_contra_ok.spr.
+
+type R a = (k: a -> Int)
+
+fn up(r: R (Int -> Unit)) -> R (Int -> Unit !{IO}) = r
+
+fn main() -> Unit !{IO} = print("unreachable")

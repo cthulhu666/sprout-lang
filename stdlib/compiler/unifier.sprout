@@ -4,6 +4,7 @@ import stdlib.compiler.source as source
 import stdlib.compiler.ast as ast
 import stdlib.compiler.bind_census as bind_census
 import stdlib.compiler.linear_check as linear_check
+import stdlib.compiler.variance as variance
 import stdlib.string as string
 
 # ---------------------------------------------------------------------------
@@ -299,7 +300,10 @@ export type InferState (..) = (
   unpacks: Ref (List Unpack),
   decl_unpacks: Ref (List Unpack),
   arm_escapes: Ref (List ArmEscape),
-  lin_tables: Ref linear_check.LinTables
+  lin_tables: Ref linear_check.LinTables,
+  # Not a Ref: pure code reads it. `typecheck_decls` replaces it, with `with`, once the
+  # program's types are known; the Refs above are shared by the copy.
+  variances: variance.VarianceTable
 )
 
 export fn new_state() -> InferState !{IO} =
@@ -322,7 +326,8 @@ export fn new_state() -> InferState !{IO} =
                bound_obligations = bound_ref,
                effect_reports = effect_ref, parked_binds = bind_ref, try_fusions = fusion_ref,
                try_positions = try_ref, census = census_ref, unpacks = unpack_ref,
-               decl_unpacks = decl_unpack_ref, arm_escapes = arm_ref, lin_tables = lin_ref)
+               decl_unpacks = decl_unpack_ref, arm_escapes = arm_ref, lin_tables = lin_ref,
+               variances = dict_empty())
 
 # A binding of a match arm whose type mentions a skolem the arm's pattern minted: its
 # name, the constructor that hid the type, and its type under the pattern's substitution.
@@ -679,30 +684,43 @@ type Freshened (..) =
 # Replace each with a variable derived from the owner and a positional index —
 # single assignment makes that collision-free without a name supply — and hand back
 # the concrete as a bound for the caller to record with the right role.
-fn freshen_arrow_effects(owner: String, t: types.Type, idx: Int, flipped: Bool) -> Freshened =
+fn freshen_arrow_effects(vt: variance.VarianceTable, owner: String, t: types.Type, idx: Int,
+                         flipped: Bool) -> Freshened =
   match t with
   | types.TFunc p r e o ->
-      match freshen_arrow_effects(owner, p, idx, !flipped) with
+      match freshen_arrow_effects(vt, owner, p, idx, !flipped) with
       | Freshened p2 i1 b1 ->
-          match freshen_arrow_effects(owner, r, i1, flipped) with
+          match freshen_arrow_effects(vt, owner, r, i1, flipped) with
           | Freshened r2 i2 b2 ->
               freshen_one(owner, types.TFunc(p2, r2, types.EffectVar(derived_var(owner, i2)), o),
                           e, i2, list_append(b1, b2), flipped)
   | types.TThunk r e ->
-      match freshen_arrow_effects(owner, r, idx, flipped) with
+      match freshen_arrow_effects(vt, owner, r, idx, flipped) with
       | Freshened r2 i1 b1 ->
           freshen_one(owner, types.TThunk(r2, types.EffectVar(derived_var(owner, i1))),
                       e, i1, b1, flipped)
   | types.TApp b a ->
-      match freshen_arrow_effects(owner, b, idx, flipped) with
+      match freshen_arrow_effects(vt, owner, b, idx, flipped) with
       | Freshened b2 i1 b1 ->
-          match freshen_arrow_effects(owner, a, i1, flipped) with
+          match freshen_arg_effects(vt, owner, variance.arg_variance(vt, b), a, i1, flipped) with
           | Freshened a2 i2 b2s -> Freshened(types.TApp(b2, a2), i2, list_append(b1, b2s))
   | types.TTuple xs ->
-      match freshen_list(owner, xs, idx, Nil, Nil, flipped) with
+      match freshen_list(vt, owner, xs, idx, Nil, Nil, flipped) with
       | Freshened rebuilt i1 bs -> Freshened(rebuilt, i1, bs)
   | types.TVar _ -> Freshened(t, idx, Nil)
   | types.TConst _ -> Freshened(t, idx, Nil)
+
+# A type argument is freshened by its parameter's variance, as `unify_tapp_arg` judges
+# it. Covariant: as written. Contravariant: the opposite parity, since a value of
+# `S (Int -> Unit !{IO})` accepts what a pure callback's `S` would. Invariant: left as
+# it is, with no bound, because an exact slot has no floor or ceiling to remember; a
+# later comparison meets the concrete effect and rejects a mismatch in either direction.
+fn freshen_arg_effects(vt: variance.VarianceTable, owner: String, v: variance.Variance, a: types.Type,
+                       idx: Int, flipped: Bool) -> Freshened =
+  match v with
+  | variance.Co -> freshen_arrow_effects(vt, owner, a, idx, flipped)
+  | variance.Contra -> freshen_arrow_effects(vt, owner, a, idx, !flipped)
+  | variance.Inv -> Freshened(a, idx, Nil)
 
 # A concrete effect becomes a bound; a variable is left exactly as written, since
 # it is already flexible and its own bounds travel with it.
@@ -731,28 +749,28 @@ fn restore_effect(t: types.Type, e: types.Effect) -> types.Type =
 fn derived_var(owner: String, idx: Int) -> String =
   "$b" ++ owner ++ "/" ++ int_to_string(idx)
 
-fn freshen_list(owner: String, xs: List types.Type, idx: Int,
+fn freshen_list(vt: variance.VarianceTable, owner: String, xs: List types.Type, idx: Int,
                 acc: List types.Type, bs: List (String, types.Effect, Bool),
                 flipped: Bool) -> Freshened =
   match xs with
   | Nil -> Freshened(types.TTuple(list_reverse(acc)), idx, bs)
   | Cons x rest ->
-      match freshen_arrow_effects(owner, x, idx, flipped) with
+      match freshen_arrow_effects(vt, owner, x, idx, flipped) with
       | Freshened x2 i1 b1 ->
-          freshen_list(owner, rest, i1, Cons(x2, acc), list_append(bs, b1), flipped)
+          freshen_list(vt, owner, rest, i1, Cons(x2, acc), list_append(bs, b1), flipped)
 
 # Bind, but leave the variable's effects flexible and remember what was seen.
 # At a join nothing is remembered, so the pre-change behaviour stands there.
-fn bind_bounded(name: String, t: types.Type, subst: Dict types.Type,
+fn bind_bounded(vt: variance.VarianceTable, name: String, t: types.Type, subst: Dict types.Type,
                 eff_subst: Dict types.Effect, role: BoundRole) -> Unified =
   match role with
   | NoBound -> unified_of_bind(bind_var(name, t, subst), eff_subst)
-  | AsCeiling -> bind_bounded_with(name, t, subst, eff_subst, role)
-  | AsFloor -> bind_bounded_with(name, t, subst, eff_subst, role)
+  | AsCeiling -> bind_bounded_with(vt, name, t, subst, eff_subst, role)
+  | AsFloor -> bind_bounded_with(vt, name, t, subst, eff_subst, role)
 
-fn bind_bounded_with(name: String, t: types.Type, subst: Dict types.Type,
+fn bind_bounded_with(vt: variance.VarianceTable, name: String, t: types.Type, subst: Dict types.Type,
                      eff_subst: Dict types.Effect, role: BoundRole) -> Unified =
-  match freshen_arrow_effects(name, t, 0, false) with
+  match freshen_arrow_effects(vt, name, t, 0, false) with
   | Freshened rewritten _ bounds ->
       match record_bounds(eff_subst, bounds, role) with
       | Err e -> UnifyErr(e)
@@ -834,6 +852,12 @@ fn bind_var(name: String, t: types.Type, subst: Dict types.Type) -> Result Strin
 # Callers that need to thread state must pass the updated subst to the next
 # unification — this function is IO-free.
 
+# The table a comparison reads only where a direction exists. A peer meet has none, and
+# under `NoExpectation` a type argument is judged the same whatever its variance
+# (`unify_tapp_arg`), so the two peer meets pass no table. A caller that unifies against a
+# primitive type has no argument to judge and passes this too.
+export fn no_variances() -> variance.VarianceTable = dict_empty()
+
 # Three spellings, no symmetric one: `unify_actual_expected` (directed) and two
 # peer meets, `unify_join` and `unify_scrutinee`. Every caller states which side,
 # if any, is the contract, because a site left on the wrong direction is a silent
@@ -842,17 +866,21 @@ fn bind_var(name: String, t: types.Type, subst: Dict types.Type) -> Result Strin
 # (docs/effect-subsumption-v0.md §6.3). Argument order is not polarity, but the
 # left operand is the one that stays canonical in a variable-to-variable bind.
 export fn unify_actual_expected(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   actual: types.Type,
   expected: types.Type
 ) -> Unified =
-  unify_directed(subst, eff_subst, ExpectedRight, actual, expected)
+  unify_directed(vt, subst, eff_subst, ExpectedRight, actual, expected)
 
 # A peer meet: binary operands, and the ADT-field join. Neither side is the
 # contract, so nothing here records a bound or rejects — `bound_role` answers
 # NoBound for NoExpectation, and `unify_tapp` carries that into a type argument,
-# so this holds at every depth rather than only at the top.
+# so this holds at every depth rather than only at the top. That includes an
+# invariant argument: spec §7 rule 8 asks a peer join to pass each of two such
+# arguments as the other, and `if` and `match` do, through a fresh result variable
+# and two directed unifications; this meet records nothing, so it does not.
 #
 # Part 2 gave `if` a fresh result variable instead of a LUB/GLB rule, so `if` and
 # match arms no longer come here at all. What still does is safe only because a
@@ -864,7 +892,7 @@ export fn unify_join(
   left: types.Type,
   right: types.Type
 ) -> Unified =
-  unify_directed(subst, eff_subst, NoExpectation, left, right)
+  unify_directed(no_variances(), subst, eff_subst, NoExpectation, left, right)
 
 # A pattern against its scrutinee. A binder aliases the value, so it takes the
 # scrutinee's type unfreshened, as a depth-0 `VarPattern` does: a bound would
@@ -879,59 +907,99 @@ export fn unify_scrutinee(
   scrutinee: types.Type,
   pattern_type: types.Type
 ) -> Unified =
-  unify_directed(subst, eff_subst, NoExpectation, scrutinee, pattern_type)
+  unify_directed(no_variances(), subst, eff_subst, NoExpectation, scrutinee, pattern_type)
 
 fn unify_directed(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   polarity: Polarity,
   left: types.Type,
   right: types.Type
 ) -> Unified =
-  unify_applied(subst, eff_subst, polarity,
+  unify_applied(vt, subst, eff_subst, polarity,
                 apply_subst(subst, left), apply_subst(subst, right))
 
 # Helpers to avoid nested-match-in-arm pattern (Sprout typechecker limitation)
-# A type ARGUMENT keeps the enclosing polarity. Sprout declares no variance, so
-# `Vec (Int -> Int)` against `Vec (Int -> Int !{IO})` is judged as if the element
-# position were covariant — sound for reads, not for writes through a mutable
-# container. Narrowing it to invariance is its own change: it would reject the
-# accepting direction too, which nothing in the corpus needs today.
-fn unify_tapp(subst: Dict types.Type, eff_subst: Dict types.Effect, polarity: Polarity,
+# A type ARGUMENT is judged by its parameter's variance (spec §7 rule 8): the
+# head's table entry for the argument's position, read once the two heads have
+# unified, so a head that was a variable and has just been bound is read as what it
+# became. A head still unbound says nothing, and each argument is invariant.
+#
+# `unify_applied(bl, br)` unifies the earlier arguments of a curried application
+# first, each by its own position, so the variance lookup needs only the base.
+fn unify_tapp(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+              polarity: Polarity,
               bl: types.Type, al: types.Type, br: types.Type, ar: types.Type) -> Unified =
-  match unify_applied(subst, eff_subst, polarity, bl, br) with
+  match unify_applied(vt, subst, eff_subst, polarity, bl, br) with
   | UnifyErr e -> UnifyErr(e)
   | UnifyOk s1 es1 ->
-      unify_applied(s1, es1, polarity, apply_subst(s1, al), apply_subst(s1, ar))
+      unify_tapp_arg(vt, s1, es1, polarity,
+                     variance.arg_variance(vt, apply_subst(s1, bl)), al, ar)
+
+# Covariant: the enclosing direction. Contravariant: reversed, as under an arrow's
+# parameter. Invariant: the argument must pass both ways, so the second pass runs on
+# what the first one produced, not on the substitution before it.
+#
+# A peer meet (`NoExpectation`) has no direction to reverse and never rejects, so an
+# invariant argument there is one pass that binds both sides: the pairing is still
+# forced, but a pure arrow and an `!{IO}` one meet without complaint, as they do at
+# every other depth of a peer meet.
+fn unify_tapp_arg(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+                  polarity: Polarity, v: variance.Variance,
+                  al: types.Type, ar: types.Type) -> Unified =
+  match v with
+  | variance.Co ->
+      unify_applied(vt, subst, eff_subst, polarity, apply_subst(subst, al), apply_subst(subst, ar))
+  | variance.Contra ->
+      unify_applied(vt, subst, eff_subst, flip_polarity(polarity),
+                    apply_subst(subst, al), apply_subst(subst, ar))
+  | variance.Inv ->
+      match unify_applied(vt, subst, eff_subst, polarity,
+                          apply_subst(subst, al), apply_subst(subst, ar)) with
+      | UnifyErr e -> UnifyErr(e)
+      | UnifyOk s1 es1 -> unify_tapp_reverse(vt, s1, es1, polarity, al, ar)
+
+fn unify_tapp_reverse(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+                      polarity: Polarity, al: types.Type, ar: types.Type) -> Unified =
+  match polarity with
+  | NoExpectation -> UnifyOk(subst, eff_subst)
+  | ExpectedLeft ->
+      unify_applied(vt, subst, eff_subst, ExpectedRight, apply_subst(subst, al), apply_subst(subst, ar))
+  | ExpectedRight ->
+      unify_applied(vt, subst, eff_subst, ExpectedLeft, apply_subst(subst, al), apply_subst(subst, ar))
 
 # The arrows' effects meet here, and this is the ONLY place an effect variable
 # ever gets bound. `e1` and `e2` are unified BEFORE the parameter and return, so
 # a later failure discards the binding along with the substitution — the two
 # travel together in `Unified` precisely so a speculative unification that is
 # thrown away cannot leave an effect binding behind.
-fn unify_tfunc(subst: Dict types.Type, eff_subst: Dict types.Effect, polarity: Polarity,
+fn unify_tfunc(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+               polarity: Polarity,
                p1: types.Type, r1: types.Type, e1: types.Effect,
                p2: types.Type, r2: types.Type, e2: types.Effect) -> Unified =
   match arrow_effect_meet(eff_subst, polarity, e1, e2) with
   | Err msg -> UnifyErr(msg)
-  | Ok es1 -> unify_tfunc_parts(subst, es1, polarity, p1, r1, p2, r2)
+  | Ok es1 -> unify_tfunc_parts(vt, subst, es1, polarity, p1, r1, p2, r2)
 
-fn unify_tfunc_parts(subst: Dict types.Type, eff_subst: Dict types.Effect, polarity: Polarity,
+fn unify_tfunc_parts(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+                     polarity: Polarity,
                      p1: types.Type, r1: types.Type,
                      p2: types.Type, r2: types.Type) -> Unified =
-  match unify_applied(subst, eff_subst, flip_polarity(polarity), p1, p2) with
+  match unify_applied(vt, subst, eff_subst, flip_polarity(polarity), p1, p2) with
   | UnifyErr e -> UnifyErr(e)
   | UnifyOk s1 es1 ->
-      unify_applied(s1, es1, polarity, apply_subst(s1, r1), apply_subst(s1, r2))
+      unify_applied(vt, s1, es1, polarity, apply_subst(s1, r1), apply_subst(s1, r2))
 
 # A thunk has no parameter and no ownership, so this is unify_tfunc without
 # either: meet the effects on the same bind-never-reject terms, then the results.
-fn unify_tthunk(subst: Dict types.Type, eff_subst: Dict types.Effect, polarity: Polarity,
+fn unify_tthunk(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+                polarity: Polarity,
                 r1: types.Type, e1: types.Effect,
                 r2: types.Type, e2: types.Effect) -> Unified =
   match arrow_effect_meet(eff_subst, polarity, e1, e2) with
   | Err msg -> UnifyErr(msg)
-  | Ok es1 -> unify_applied(subst, es1, polarity, r1, r2)
+  | Ok es1 -> unify_applied(vt, subst, es1, polarity, r1, r2)
 
 # The BINDING half of an arrow-position meet — it still never rejects. Rejection
 # is `arrow_effect_meet`'s, which calls this only for the cells that survive.
@@ -1041,15 +1109,16 @@ fn io_into_pure_error() -> String =
 # On a type holding no linear value `borrowing` and consuming coincide, and the
 # parameter's type may not be known yet, so a pair that differs on that axis alone
 # unifies and waits in the substitution (defer_modes). `once` and `local` stay exact.
-fn unify_tfunc_owned(subst: Dict types.Type, eff_subst: Dict types.Effect, polarity: Polarity,
+fn unify_tfunc_owned(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+                     polarity: Polarity,
                      l: types.Type, r: types.Type,
                      p1: types.Type, r1: types.Type, e1: types.Effect, o1: types.Ownership,
                      p2: types.Type, r2: types.Type, e2: types.Effect, o2: types.Ownership) -> Unified =
   if o1 == o2
-  then unify_tfunc(subst, eff_subst, polarity, p1, r1, e1, p2, r2, e2)
+  then unify_tfunc(vt, subst, eff_subst, polarity, p1, r1, e1, p2, r2, e2)
   else if types.borrow_axis_only(o1) && types.borrow_axis_only(o2)
   then
-    match unify_tfunc(subst, eff_subst, polarity, p1, r1, e1, p2, r2, e2) with
+    match unify_tfunc(vt, subst, eff_subst, polarity, p1, r1, e1, p2, r2, e2) with
     | UnifyOk s es -> UnifyOk(defer_modes(s, l, r), es)
     | UnifyErr e -> UnifyErr(e)
   else UnifyErr(ownership_mismatch_error(l, r, o1, o2))
@@ -1156,6 +1225,7 @@ fn type_head_name(t: types.Type) -> String =
   | _ -> ""
 
 fn unify_applied(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   polarity: Polarity,
@@ -1174,9 +1244,9 @@ fn unify_applied(
   # gives a floor, a written slot gives a ceiling. `bind_bounded` freshens them so
   # neither becomes a contract for whatever the variable meets next (§6.4b).
   | (types.TVar a, _) ->
-      bind_bounded(types.tyvar_identity(a), r, subst, eff_subst, bound_role(polarity, false))
+      bind_bounded(vt, types.tyvar_identity(a), r, subst, eff_subst, bound_role(polarity, false))
   | (_, types.TVar b) ->
-      bind_bounded(types.tyvar_identity(b), l, subst, eff_subst, bound_role(polarity, true))
+      bind_bounded(vt, types.tyvar_identity(b), l, subst, eff_subst, bound_role(polarity, true))
   | (types.TConst a, types.TConst b) ->
       # Module-qualified type identity (T7): exact match on the canonical name.
       # Bare-name comparison (after_last_dot both sides) silently unified two
@@ -1184,24 +1254,26 @@ fn unify_applied(
       # identity. The bundler already resolves references to canonical names, so
       # equal identity means equal name; the prelude's canonical form is unqualified.
       if types.type_id_eq(a, b) then UnifyOk(subst, eff_subst) else UnifyErr(type_mismatch_error(l, r))
-  | (types.TApp bl al, types.TApp br ar) -> unify_tapp(subst, eff_subst, polarity, bl, al, br, ar)
+  | (types.TApp bl al, types.TApp br ar) -> unify_tapp(vt, subst, eff_subst, polarity, bl, al, br, ar)
   | (types.TFunc p1 r1 e1 o1, types.TFunc p2 r2 e2 o2) ->
-      unify_tfunc_owned(subst, eff_subst, polarity, l, r, p1, r1, e1, o1, p2, r2, e2, o2)
+      unify_tfunc_owned(vt, subst, eff_subst, polarity, l, r, p1, r1, e1, o1, p2, r2, e2, o2)
   | (types.TThunk r1 e1, types.TThunk r2 e2) ->
-      unify_tthunk(subst, eff_subst, polarity, r1, e1, r2, e2)
-  | (types.TTuple xs, types.TTuple ys) -> unify_list(subst, eff_subst, polarity, xs, ys)
+      unify_tthunk(vt, subst, eff_subst, polarity, r1, e1, r2, e2)
+  | (types.TTuple xs, types.TTuple ys) -> unify_list(vt, subst, eff_subst, polarity, xs, ys)
   | _ ->
       UnifyErr(type_mismatch_error(l, r))
 
-fn unify_list_step(subst: Dict types.Type, eff_subst: Dict types.Effect, polarity: Polarity,
+fn unify_list_step(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+                   polarity: Polarity,
                    x: types.Type, y: types.Type,
                    xr: List types.Type, yr: List types.Type) -> Unified =
-  match unify_applied(subst, eff_subst, polarity,
+  match unify_applied(vt, subst, eff_subst, polarity,
                       apply_subst(subst, x), apply_subst(subst, y)) with
   | UnifyErr e -> UnifyErr(e)
-  | UnifyOk s1 es1 -> unify_list(s1, es1, polarity, xr, yr)
+  | UnifyOk s1 es1 -> unify_list(vt, s1, es1, polarity, xr, yr)
 
 fn unify_list(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   polarity: Polarity,
@@ -1212,7 +1284,7 @@ fn unify_list(
   | (Nil, Nil) -> UnifyOk(subst, eff_subst)
   | (Nil, _) -> UnifyErr("Tuple arity mismatch")
   | (_, Nil) -> UnifyErr("Tuple arity mismatch")
-  | (Cons x xr, Cons y yr) -> unify_list_step(subst, eff_subst, polarity, x, y, xr, yr)
+  | (Cons x xr, Cons y yr) -> unify_list_step(vt, subst, eff_subst, polarity, x, y, xr, yr)
 
 # ---------------------------------------------------------------------------
 # unify_effects — pure effect-row unification

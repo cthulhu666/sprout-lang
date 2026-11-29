@@ -1,0 +1,13 @@
+module main
+
+# `Ref` is invariant: `ref_write` stores into it in place. A `Ref (Int -> Unit)`
+# passed as a `Ref (Int -> Unit !{IO})` lets `sink` store an IO callback that the
+# pure side then reads back as a pure one.
+
+fn shout(x: Int) -> Unit !{IO} = print_str("io ran\n")
+
+fn sink(r: Ref (Int -> Unit !{IO})) -> Unit !{IO} = ref_write(r, shout)
+
+fn use_pure(r: Ref (Int -> Unit)) -> Unit !{IO} = sink(r)
+
+fn main() -> Unit !{IO} = print("unreachable")

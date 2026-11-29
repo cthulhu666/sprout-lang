@@ -501,8 +501,8 @@ def contraD : Decl := .typeD "S" ["a"] [("S", [.arr [.named "a"] .unit .pure])]
 /-- `type S a = | S (a -> Unit)`, `fn mk() -> S (Int -> Unit) = S(\g -> g(1))`,
 `fn up(s: S (Int -> Unit)) -> S (Int -> Unit !{IO}) = s`,
 `fn run(s: S (Int -> Unit !{IO})) -> Unit = (match s with | S f -> f(\x -> print_str("hi")))`,
-`fn main() -> Unit !{IO} = run(up(mk()))`. Judged covariantly, `up` is accepted and the pure `run`
-prints; `S` is contravariant, so `up` passes an argument against its direction and is rejected. -/
+`fn main() -> Unit !{IO} = run(up(mk()))`. Judged covariantly, `up` would be accepted and the pure
+`run` would print; `S` is contravariant, so `up` passes an argument against its direction and is rejected. -/
 def covField : Program := ⟨[contraD,
   .fn "mk" [] (some (.adt "S" [cbPure], .pure))
     (.app (.ctor "S") [.lam "g" none (.app (.var "g") [.int 1])]),
@@ -512,14 +512,13 @@ def covField : Program := ⟨[contraD,
       .app (.var "f") [.lam "x" none (.app (.var "print_str") [.str "hi"])])]),
   .mainFn (some (.unit, .io)) (.app (.var "run") [.app (.var "up") [.app (.var "mk") []]])]⟩
 
--- compiler: accepts, and the binary prints `hi` (BACKLOG P1, allowlisted as `variance-contra`)
+-- compiler: rejects `up` too (`type_error/variance_contra_arg`)
 #guard varianceRejects covField
 
 /-- The contravariant direction: an `S (Int -> Unit !{IO})` passes as an `S (Int -> Unit)`. -/
 def contraUp : Program := passAs [contraD] "S" cbIO cbPure
 
--- compiler: rejects the first (BACKLOG P1, allowlisted as `variance-contra-accept`), accepts the
--- second (allowlisted as `variance-contra`)
+-- compiler: agrees (`run/variance_contra_ok`, `type_error/variance_contra_arg`)
 #guard varianceAccepts contraUp
 #guard varianceRejects (passAs [contraD] "S" cbPure cbIO)
 
@@ -528,7 +527,7 @@ def invD : Decl := .typeD "I" ["a"] [("I", [.arr [.named "a"] .unit .pure, .name
 
 #guard varsAre ⟨[invD]⟩ "I" [.inv]
 
--- compiler: accepts the first (BACKLOG P1, allowlisted as `variance-inv`), rejects the second
+-- compiler: agrees (`type_error/variance_inv_up`, `type_error/variance_inv_down`)
 #guard varianceRejects (passAs [invD] "I" cbPure cbIO)
 #guard rejectKey (passAs [invD] "I" cbIO cbPure) == "effect-slot"
 #guard accepts (passAs [invD] "I" cbIO cbIO)
@@ -561,7 +560,7 @@ def holdsPhantomD : Decl := .typeD "S" ["a"] [("S", [.adt "P" [.named "a"], .nam
 
 #guard varsAre ⟨[phantomD, holdsPhantomD]⟩ "S" [.inv]
 
--- compiler: accepts the first (BACKLOG P1), rejects the second
+-- compiler: agrees (`type_error/variance_second_round`)
 #guard varianceRejects (passAs [phantomD, holdsPhantomD] "S" cbPure cbIO)
 #guard rejectKey (passAs [phantomD, holdsPhantomD] "S" cbIO cbPure) == "effect-slot"
 
@@ -587,7 +586,7 @@ def listD : Decl := .typeD "L" ["a"]
 
 #guard varsAre ⟨[listD]⟩ "L" [.contra]
 
--- compiler: rejects the first, accepts the second (BACKLOG P1)
+-- compiler: agrees
 #guard varianceAccepts (passAs [listD] "L" cbIO cbPure)
 #guard varianceRejects (passAs [listD] "L" cbPure cbIO)
 
@@ -600,7 +599,7 @@ def mutualBD : Decl :=
 #guard varsAre ⟨[mutualAD, mutualBD]⟩ "A" [.contra]
 #guard varsAre ⟨[mutualAD, mutualBD]⟩ "B" [.contra]
 
--- compiler: rejects the first, accepts the second (BACKLOG P1)
+-- compiler: agrees
 #guard varianceAccepts (passAs [mutualAD, mutualBD] "A" cbIO cbPure)
 #guard varianceRejects (passAs [mutualAD, mutualBD] "A" cbPure cbIO)
 
@@ -614,7 +613,7 @@ def mutualDD : Decl := .typeD "D" ["a"]
 #guard varsAre ⟨[mutualCD, mutualDD]⟩ "C" [.inv]
 #guard varsAre ⟨[mutualCD, mutualDD]⟩ "D" [.inv]
 
--- compiler: accepts the first (BACKLOG P1), rejects the second
+-- compiler: agrees
 #guard varianceRejects (passAs [mutualCD, mutualDD] "C" cbPure cbIO)
 #guard rejectKey (passAs [mutualCD, mutualDD] "C" cbIO cbPure) == "effect-slot"
 
@@ -634,18 +633,18 @@ def joinMatch (ds : List Decl) (n : String) (a b r : Ty) (swap : Bool) : Program
 
 -- A contravariant argument joins at the reversed polarity: an `S (Int -> Unit)` and an
 -- `S (Int -> Unit !{IO})` join to `S (Int -> Unit)`, whichever comes first.
--- compiler: rejects (BACKLOG P1)
+-- compiler: agrees
 #guard [false, true].all fun sw => varianceAccepts (joinIf [contraD] "S" cbPure cbIO cbPure sw)
 #guard [false, true].all fun sw =>
   varianceAccepts (joinMatch [contraD] "S" cbPure cbIO cbPure sw)
--- compiler: accepts (BACKLOG P1)
+-- compiler: agrees
 #guard [false, true].all fun sw => varianceRejects (joinIf [contraD] "S" cbPure cbIO cbIO sw)
 #guard [false, true].all fun sw =>
   varianceRejects (joinMatch [contraD] "S" cbPure cbIO cbIO sw)
 
 -- An invariant argument must agree: no result type joins an `I (Int -> Unit)` with an
 -- `I (Int -> Unit !{IO})`, whichever comes first.
--- compiler: accepts with `I (Int -> Unit !{IO})` (BACKLOG P1), rejects with `I (Int -> Unit)`
+-- compiler: agrees
 #guard [false, true].all fun sw =>
   [cbPure, cbIO].all fun r => rejectKey (joinIf [invD] "I" cbPure cbIO r sw) == "effect-slot"
 #guard [false, true].all fun sw =>

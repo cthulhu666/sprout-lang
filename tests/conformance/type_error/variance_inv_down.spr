@@ -1,0 +1,10 @@
+module main
+
+# Mirror of variance_inv_up.spr: an invariant argument fails in the other direction
+# too. Covariance alone rejects this one as well, so it pins the reverse pass.
+
+type I a = | I (a -> Unit) a
+
+fn down(s: I (Int -> Unit !{IO})) -> I (Int -> Unit) = s
+
+fn main() -> Unit !{IO} = print("unreachable")

@@ -1,8 +1,9 @@
 # Effect subsumption at arrow positions (v0)
 
 Status: **ALL FOUR PARTS LANDED** — part 0 §6.0, part 1 §6.3 + §6.4b, part 2 §6.5b,
-part 3 §6.1a. **Per-parameter variance (§6.4) is specified (spec §7 rule 8) but not
-implemented in the compiler**; a program reaching it is known (BACKLOG). Part 2 did not land as §6.5 designed it: see §6.5b.
+part 3 §6.1a. **Per-parameter variance (§6.4) landed 2026-11-29**: `stdlib/compiler/variance.sprout`
+reads it from the fields (spec §7 rule 8) and `unify_tapp` judges each type argument by it.
+Part 2 did not land as §6.5 designed it: see §6.5b.
 Part 1 landed 2026-09-10 as two commits: polarity threaded through `unify_types` with the
 symmetric spelling replaced by `unify_expect_actual` / `unify_actual_expected` /
 `unify_join` across 36 sites, then **bounded effect variables** (§6.4b) fixing the five
@@ -857,7 +858,7 @@ constructor's declared field positions, which is a separate change.
 
 **Superseded 2026-11-29: variance is read from the fields** (spec §7 rule 8). Enumeration
 covered only the runtime types. A user type launders too: `type S a = | S (a -> Unit)`
-lets a pure function call an `!{IO}` callback (BACKLOG; found by the Lean model's review).
+lets a pure function call an `!{IO}` callback (found by the Lean model's review).
 The rule now: each parameter's variance is computed from where it appears in the
 constructor fields, to a fixed point. The runtime types are listed (`Ref` and `Vector`
 invariant, `Map` covariant). Nothing is written by the user. The default above still
@@ -890,8 +891,10 @@ never writes its `Vector` in place and could safely be covariant. A field-based 
 cannot tell the two apart; only their exported operations can. Rejected: a hard-coded
 "`Vec` is covariant" (an unchecked promise), declared annotations (new syntax, every
 existing type invariant until annotated, and `Vec +a` would still fail the field check),
-all-invariant (rejects `List` of mixed handlers, above). Measured 2026-11-29: no `Vec` or
-`MutVec` of arrows in `stdlib/`, `examples/` or `tests/`. Linear wrappers (`LinVec`,
+all-invariant (rejects `List` of mixed handlers, above). Measured 2026-11-29, and again when
+the compiler implemented the rule (`grep -rnE '(Mut)?Vec \([^)]*->' stdlib examples tests`): no
+`Vec` or `MutVec` of arrows in `stdlib/`, `examples/` or `tests/`, so the rule rejects nothing
+there. Linear wrappers (`LinVec`,
 `LinHeap`) are invariant too, though one owner means no alias to launder through: a cost,
 not a hole.
 
@@ -1055,7 +1058,7 @@ existing `bound_role` flip, not a new GLB table. **Cost this against §6.5's des
 implementing — the two differ, and the measurement above is the reason.**
 
 **On the `Ref` row: a failed repro is not a proof.** *(This paragraph is unaffected by
-§6.5b — `Ref` is still §6.4's, still unimplemented.)* Four shapes were tried — write-then-
+§6.5b; §6.4 has since landed, and `Ref` is invariant.)* Four shapes were tried — write-then-
 read in one body, a pure cell into a declared `Ref (Int -> Int)` slot, an IO write through
 a declared `Ref (Int -> Int !{IO})` parameter, and the same via a top-level `let` cell to
 break tyvar sharing. All four reject, because the floor a write records travels through the

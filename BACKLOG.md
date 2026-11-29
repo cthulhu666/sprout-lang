@@ -68,16 +68,6 @@ Legend:
   one. Witness: `let f : a -> a !{IO} = \(h: Int -> Int) -> h`. State which reading holds in
   §7 rule 9. `Ty.elab`, `RetTy` (`Judgment.lean`), `Check.elabTy` and `FnInfo.build` test the
   written result.
-- [ ] `P1` **The compiler judges every type argument covariantly, which launders IO.** Spec §7
-  rule 8 reads each parameter's variance from the type's fields. `unify_tapp` in
-  `stdlib/compiler/unifier.sprout` keeps the enclosing polarity instead. With
-  `type S a = | S (a -> Unit)`, `up(s: S (Int -> Unit)) -> S (Int -> Unit !{IO}) = s` is
-  accepted, and a pure function matching `S f` calls `f` with an `!{IO}` callback that runs.
-  `Ref`, `Vector` and `Chan` (unmarked, so invariant) launder the same way. Fix: a variance
-  table per type, used by `unify_tapp` (which needs the head's name and argument index; a
-  variable head is invariant) and the peer join. An invariant argument runs its reverse pass
-  on the forward pass's `Unified`. Re-run the `Vec` measurement (§6.4 of
-  `docs/effect-subsumption-v0.md`). Oracle allowlist: `variance-*`.
 - [ ] `P3` **A `Phantom a` marker type to state an unmarked parameter's variance.** Spec §7 rule
   8 makes a parameter no field mentions invariant, so a phantom type that is safely covariant
   (`Task a`, `wrap Tagged u = Int`) cannot say so. A built-in covariant `Phantom a`, used as a

@@ -1,0 +1,13 @@
+module main
+
+# A peer join of an invariant argument (spec §7 rule 8): the two arguments must pass as
+# each other, so no result type joins a `Q (Int -> Unit)` with a `Q (Int -> Unit !{IO})`.
+# The result type is inferred, so nothing declared closes the join; the first branch's
+# exact type is what the second meets. `Q`'s `a` is unmarked, hence invariant.
+# Mirror: variance_inv_join_mirror.spr. Both orders must reject.
+
+type Q a = | K
+
+fn pick(c: Bool, x: Q (Int -> Unit), y: Q (Int -> Unit !{IO})) = if c then x else y
+
+fn main() -> Unit !{IO} = print("unreachable")

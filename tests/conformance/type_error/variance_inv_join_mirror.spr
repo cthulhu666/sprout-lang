@@ -1,0 +1,9 @@
+module main
+
+# Mirror of variance_inv_join.spr: the branches in the other order.
+
+type Q a = | K
+
+fn pick(c: Bool, x: Q (Int -> Unit), y: Q (Int -> Unit !{IO})) = if c then y else x
+
+fn main() -> Unit !{IO} = print("unreachable")
