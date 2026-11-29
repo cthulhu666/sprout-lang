@@ -74,8 +74,8 @@ checker on every program it proves about, to show the two agree.
   grounding later solves to an arrow is fine (`let f : a -> a !{IO} = \(h: Int -> Int) -> h`), and
   `mkArr ps r' .io` with an arrow `r'` stays one unmerged arrow (`mkArr` merges only a pure one).
 * **A signature's `!{IO}` on a function-typed result** (`fn f(x: Int) -> Int -> Int !{IO}`) goes on
-  the innermost arrow, and the call itself is pure (spec §7 rule 9). `Check.FnInfo.build` rejects
-  the form and the compiler accepts it; the judgment follows the spec (`RetTy.writtenInner`).
+  the innermost arrow, and the call itself is pure (spec §7 rule 9): `RetTy.writtenInner`, as in
+  `Check.FnInfo.build`. The annotation goes on the written type before it is read.
 * **Outside the judgment**, as in the checker, and only removing accepts: the plan's rejects (a
   duplicate name, a second `main`, a `let` in a recursive group, a `let` using itself).
   A judgment without them accepts a superset; T2 only needs the checker's accepts inside it.
@@ -190,15 +190,6 @@ def Ty.uncons : Ty → Option (Ty × Eff × Ty)
   | .arr [] _ _ => none
   | .arr [p] r e => some (p, e, r)
   | .arr (p :: q :: ps) r e => some (p, .pure, .arr (q :: ps) r e)
-  | _ => none
-
-/-- Put `!{IO}` on the innermost arrow of a function type (spec §7 rule 9: "An annotation attaches
-to the innermost arrow, and parentheses do not move it"). `none` when that arrow already carries an
-effect: two annotations on one arrow are not a form the spec defines. -/
-def Ty.attachIO : Ty → Option Ty
-  | .arr ps r e =>
-    if r.isArr then (r.attachIO).map fun r' => mkArr ps r' e
-    else if e == .pure then some (.arr ps r .io) else none
   | _ => none
 
 namespace Judgment
@@ -431,13 +422,13 @@ type is "one type" (rule 16). Written `-> T !{IO}`: `!{IO}` is the function's ow
 `T` is a function type; then spec §7 rule 9 puts it on `T`'s innermost arrow (`-> A -> B !{IO}` is
 `A -> B !{IO}` returned by a pure call), and the call itself is pure. The two rules split on the
 WRITTEN `T` (`a.isArr`), as `Ty.elab` and `Check.elabTy` do, not on `σ`'s reading of it. The
-checker rejects that second form (`Check.FnInfo.build`) and the compiler accepts it (BACKLOG,
-"The Lean checker rejects `fn f(x: Int) -> Int -> Int !{IO}`"); the judgment follows the spec. -/
+annotation goes on `T` BEFORE it is read (`Ty.attachIO`, as `Check.FnInfo.build` does), so a type
+variable the innermost arrow returns is that arrow's result and is never merged into it. -/
 inductive RetTy (σ : String → Ty) : Option (Ty × Eff) → Ty → Eff → Prop
   | written (a r : Ty) (e : Eff) :
       a.elab σ = some r → ¬ (a.isArr = true ∧ e = .io) → RetTy σ (some (a, e)) r e
-  | writtenInner (a r0 r : Ty) :
-      a.isArr = true → a.elab σ = some r0 → r0.attachIO = some r →
+  | writtenInner (a a' r : Ty) :
+      a.isArr = true → a.attachIO = some a' → a'.elab σ = some r →
       RetTy σ (some (a, .io)) r .pure
   | omitted (r : Ty) : r.Solved → RetTy σ none r .pure
 

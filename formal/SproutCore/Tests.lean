@@ -185,4 +185,43 @@ private def lam2 (b : Expr) : Expr := .lam "x" none (.lam "y" none b)
   .fn "h" [("c", some .bool)] none (.ite (.var "c") (.var "k0") (.lam "x" none (.int 1)))]⟩
   == "mismatch"
 
+/-! ### `!{IO}` after a function-typed result sits on the innermost arrow (spec §7 rule 9) -/
+
+/-- `fn f(x: Int) -> Int -> Int !{IO} = \y -> y`: type `Int -> Int -> Int !{IO}`, `f` itself pure. -/
+private def retIOf : Decl :=
+  .fn "f" [("x", some .int)] (some (.arr [.int] .int .pure, .io)) (.lam "y" none (.var "y"))
+
+-- Accepted.
+#guard accepts ⟨[retIOf]⟩
+
+-- `f`'s own body may not print: `fn f(x: Int) -> Int -> Int !{IO} = do print_str("a"); \y -> y`.
+-- Rejected (the compiler: "`f` performs IO but is declared pure").
+#guard rejectKey ⟨[.fn "f" [("x", some .int)] (some (.arr [.int] .int .pure, .io))
+  (.doB [.exprS (printStr "a")] (.lam "y" none (.var "y")))]⟩ == "io-in-pure"
+
+-- `f(z)` is pure: `fn g(z: Int) -> Int -> Int !{IO} = f(z)`. Accepted.
+#guard accepts ⟨[retIOf,
+  .fn "g" [("z", some .int)] (some (.arr [.int] .int .pure, .io)) (.app (.var "f") [.var "z"])]⟩
+
+-- ... but calling the result performs IO: `fn g(z: Int) -> Int = f(z)(z)`. Rejected.
+#guard rejectKey ⟨[retIOf,
+  .fn "g" [("z", some .int)] (some (.int, .pure)) (.app (.app (.var "f") [.var "z"]) [.var "z"])]⟩
+  == "io-in-pure"
+
+-- The type is `Int -> Int -> Int !{IO}`: an `!{IO}` slot takes it, a pure one refuses it.
+-- `fn ap(h: Int -> Int -> Int !{IO}) -> Int !{IO} = h(1)(2)` and `fn z() -> Int !{IO} = ap(f)`.
+private def apIO (hty : Ty) : Decl :=
+  .fn "ap" [("h", some hty)] (some (.int, .io)) (.app (.app (.var "h") [.int 1]) [.int 2])
+private def zAp : Decl := .fn "z" [] (some (.int, .io)) (.app (.var "ap") [.var "f"])
+
+#guard accepts ⟨[retIOf, apIO (.arr [.int] (.arr [.int] .int .io) .pure), zAp]⟩
+#guard rejectKey ⟨[retIOf, apIO (.arr [.int] (.arr [.int] .int .pure) .pure), zAp]⟩ == "effect-slot"
+
+-- Deeper: `fn f3(x: Int) -> Int -> Int -> Int !{IO}` puts it on the last arrow, so `f3(x)(x)` is
+-- pure: `fn k3(x: Int) -> Int -> Int !{IO} = f3(x)(x)`. Accepted.
+#guard accepts ⟨[.fn "f3" [("x", some .int)]
+    (some (.arr [.int] (.arr [.int] .int .pure) .pure, .io)) (.lam "y" none (.lam "w" none (.var "w"))),
+  .fn "k3" [("x", some .int)] (some (.arr [.int] .int .pure, .io))
+    (.app (.app (.var "f3") [.var "x"]) [.var "x"])]⟩
+
 end SproutCore.Tests

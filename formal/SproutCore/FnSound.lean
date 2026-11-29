@@ -288,10 +288,64 @@ theorem elabTy_leaf_gen {Q : Ty → CState → Prop} {s : CState} {tab : Table} 
   subst e
   exact h r he (Ty.elab_wf hwf a r he) (Ty.elab_nf hnf a r he) (Ty.elab_ok hok a r he)
 
-/-- The facts `build` keeps. `RetB` is the return type's relation to the signature. -/
+/-- `Ty.attachIO` changes one effect, so a surface type stays one. -/
+theorem Ty.attachIO_surf : ∀ (t t' : Ty), t.surf = true → t.attachIO = some t' → t'.surf = true
+  | .arr ps r e, t', hs, h => by
+    obtain ⟨ps2, r2, e2, he, hc⟩ := Ty.attachIO_spec _ t' h
+    cases he
+    simp only [Ty.surf, Bool.and_eq_true] at hs
+    rcases hc with ⟨_, r', hr', rfl⟩ | ⟨_, _, rfl⟩
+    · simp only [Ty.surf, Bool.and_eq_true]
+      exact ⟨hs.1, Ty.attachIO_surf r r' hs.2 hr'⟩
+    · simp only [Ty.surf, Bool.and_eq_true]
+      exact hs
+  | .named _, _, _, h => by simp [Ty.attachIO] at h
+  | .mv _, _, _, h => by simp [Ty.attachIO] at h
+  | .skolem _, _, _, h => by simp [Ty.attachIO] at h
+  | .gen _, _, _, h => by simp [Ty.attachIO] at h
+  | .int, _, _, h => by simp [Ty.attachIO] at h
+  | .bool, _, _, h => by simp [Ty.attachIO] at h
+  | .str, _, _, h => by simp [Ty.attachIO] at h
+  | .unit, _, _, h => by simp [Ty.attachIO] at h
+  | .tup _, _, _, h => by simp [Ty.attachIO] at h
+  | .adt _ _, _, _, h => by simp [Ty.attachIO] at h
+
+theorem Ty.retSig_surf {t t' : Ty} {e e' : Eff} (hs : t.surf = true)
+    (h : t.retSig e = some (t', e')) : t'.surf = true := by
+  unfold Ty.retSig at h
+  split at h
+  · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨x, hx, rfl, _⟩ := h
+    exact Ty.attachIO_surf _ x hs hx
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, _⟩ := h
+    exact hs
+
+/-- The two readings of a signature (spec §7 rule 9): as written, or with the `!{IO}` moved onto
+the innermost arrow of an arrow result, which leaves the function itself pure. -/
+theorem Ty.retSig_cases {t t' : Ty} {e e' : Eff} (h : t.retSig e = some (t', e')) :
+    (t' = t ∧ e' = e ∧ ¬ (t.isArr = true ∧ e = .io)) ∨
+    (t.isArr = true ∧ e = .io ∧ t.attachIO = some t' ∧ e' = .pure) := by
+  unfold Ty.retSig at h
+  split at h
+  · rename_i ps r e0
+    simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨x, hx, rfl, rfl⟩ := h
+    exact Or.inr ⟨rfl, rfl, hx, rfl⟩
+  · rename_i hne
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine Or.inl ⟨rfl, rfl, ?_⟩
+    rintro ⟨hA, hI⟩
+    cases t <;> simp [Ty.isArr] at hA
+    subst hI
+    exact hne _ _ _ rfl rfl
+
+/-- The facts `build` keeps. `RetB` is the return type's relation to the signature: the written
+type `a'` that `retSig` makes of it is what `r` reads. -/
 def RetB (m : String → Ty) (sig : Option (Ty × Eff)) (r : Ty) (e : Eff) : Prop :=
   match sig with
-  | some (a, e0) => a.elab m = some r ∧ e = e0 ∧ ¬ (a.isArr = true ∧ e0 = .io)
+  | some (a, e0) => ∃ a', a.retSig e0 = some (a', e) ∧ a'.elab m = some r
   | none => e = .pure ∧ ∃ j, r = .mv j
 
 theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CState} {f : FnInfo}
@@ -380,27 +434,23 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
       · rw [hsig]; unfold RetB; exact ⟨rfl, j, rfl⟩
       · intro hc
         simp [FnInfo.complete, hsig] at hc
-    · refine Wp.bind (elabTy_leaf_gen (g := g)
-        (fun x => (hwf x).mono e1.sz (Nat.le_refl _)) hnf hok
-        (hsr a0 e0 hsig) ?_)
-      intro r hel hwr hnr hokr
-      refine Wp.bind (Wp.pure' (a := ((r, e0) : Ty × Eff)) ?_)
-      dsimp only
+    · dsimp only
       split
-      · exact Wp.bind (Wp.reject' _ _)
-      · rename_i hne
-        have hno : ¬ (a0.isArr = true ∧ e0 = .io) := by
-          rintro ⟨hA, hI⟩
-          cases a0 <;> simp [Ty.isArr] at hA
-          subst hI
-          exact hne _ _ _ rfl
-        refine Wp.pure' (h ps r e0 _ s1 e1 h1 hnk hr ⟨hwr, hnr⟩ rfl hlen hP1 ?_ ?_)
-        · rw [hsig]; unfold RetB; exact ⟨hel, rfl, hno⟩
+      · rename_i t' e' hret
+        refine Wp.bind (elabTy_leaf_gen (g := g)
+          (fun x => (hwf x).mono e1.sz (Nat.le_refl _)) hnf hok
+          (Ty.retSig_surf (hsr a0 e0 hsig) hret) ?_)
+        intro r hel hwr hnr hokr
+        refine Wp.bind (Wp.pure' (a := ((r, e') : Ty × Eff)) ?_)
+        dsimp only
+        refine Wp.pure' (h ps r e' _ s1 e1 h1 hnk hr ⟨hwr, hnr⟩ rfl hlen hP1 ?_ ?_)
+        · rw [hsig]; unfold RetB; exact ⟨t', hret, hel⟩
         · intro hc
           simp only [FnInfo.complete, hsig, Bool.and_eq_true, List.all_eq_true] at hc
           obtain ⟨_, hall⟩ := hc
-          obtain ⟨e', hP, hok'⟩ := hP2 (fun p hp => by simpa using hall p hp)
-          exact ⟨e', hP, hok', hokr⟩
+          obtain ⟨e'', hP, hok'⟩ := hP2 (fun p hp => by simpa using hall p hp)
+          exact ⟨e'', hP, hok', hokr⟩
+      · exact Wp.bind (Wp.reject' _ _)
 
 
 theorem ParamsTy.noSk {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true)
@@ -460,19 +510,21 @@ theorem scheme_sound {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInf
     | some p => exact ⟨p.1, p.2, rfl⟩
   rw [hsig] at hRB
   unfold RetB at hRB
-  obtain ⟨hel, rfl, _⟩ := hRB
+  obtain ⟨a', hret, hel⟩ := hRB
   refine Wp.pure' (h _ _ rfl ?_ ?_ ?_)
   · rw [ht]; exact Ty.ok_mkArr (Ty.okList_iff.mpr hokps) hokr
   · rw [ht]
-    exact noSk_mkArr (noSkList_iff.mpr (ParamsTy.noSk hS hw hP)) (Ty.elab_noSk hS a0 r hel)
+    exact noSk_mkArr (noSkList_iff.mpr (ParamsTy.noSk hS hw hP)) (Ty.elab_noSk hS a' r hel)
   · intro m ts hm ps' r' e' hP' hRB'
     rw [hsig] at hRB'
     unfold RetB at hRB'
-    obtain ⟨hel', rfl, _⟩ := hRB'
+    obtain ⟨a'', hret', hel'⟩ := hRB'
+    rw [hret] at hret'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hret')
     rw [ht, Ty.inst_mkArr]
     have hps : ps' = ps.map (Ty.inst ts) := ParamsTy.det hw hP' (ParamsTy.inst ts hm hw hP)
     have hr' : r' = Ty.inst ts r := by
-      have := Ty.elab_inst ts a0 r hel
+      have := Ty.elab_inst ts a' r hel
       rw [Ty.elab_congr hm] at this
       rw [hel'] at this
       exact Option.some.inj this
@@ -848,15 +900,20 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
         rw [hj]
         exact hθ.solved j
       | some p =>
+        obtain ⟨p1, p2⟩ := p
         rw [hsg] at hr
-        obtain ⟨hel, he, hno⟩ := hr
+        obtain ⟨a', hret, hel⟩ := hr
         have hok := mem.rok (by simp [hsg])
-        have : (FnInfo.toFnD b.f).sig = some p := hsg
+        have : (FnInfo.toFnD b.f).sig = some (p1, p2) := hsg
         show RetTy (skMap sks) (FnInfo.toFnD b.f).sig _ _
         rw [this, Ty.app_of_ok_gen θ _ hok]
-        rw [he]
-        refine RetTy.written p.1 b.r p.2 hel ?_
-        exact hno
+        rcases Ty.retSig_cases hret with ⟨h1, he, hno⟩ | ⟨harr, hio, hatt, he⟩
+        · subst h1
+          rw [he]
+          exact RetTy.written _ b.r p2 hel hno
+        · subst hio
+          rw [he]
+          exact RetTy.writtenInner _ a' b.r harr hatt hel
     · show Ty.app θ b.t = _
       rw [mem.t_eq, Ty.app_mkArr]
 
@@ -1005,7 +1062,8 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
               have := hRB
               rw [hsg] at this
               unfold RetB at this
-              exact Ty.elab_ok hO p.1 r this.1
+              obtain ⟨a', _, hel'⟩ := this
+              exact Ty.elab_ok hO a' r hel'
           comp := fun hc => ⟨(hcomp hc).2.1, (hcomp hc).2.2.1⟩
           sch_some := hsome, sch := hsch }
       refine ⟨e1.trans (e2.trans e3), h3, by simp [List.map_append, hpf, BuiltT.f], ⟨sksL ++ [sks], ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
