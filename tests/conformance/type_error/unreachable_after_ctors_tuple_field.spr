@@ -1,0 +1,17 @@
+module main
+
+# Spec §5.5: a branch after all constructors of an ADT are covered is
+# unreachable. `C (a, b)` covers `C (Int, Int)` with no catch-all, and `D` covers `D`.
+type U =
+  | C (Int, Int)
+  | D
+
+fn f(u: U) -> Int =
+  match u with
+  | C (a, b) -> a + b
+  | D -> 2
+  | _ -> 3
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(f(D)))

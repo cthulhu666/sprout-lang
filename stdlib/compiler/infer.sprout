@@ -4985,13 +4985,17 @@ fn exhaustiveness_check(
            " — no branch matches " ++ w)
   where rty = unifier.apply_subst(subst, scrut_type)
 
-# --- Unreachable branches (W5): spec §10.12 top-level contract ----------------
+# --- Unreachable branches (W5): spec §5.5 ------------------------------------
 #
-# A branch is unreachable when the branches BEFORE it already handle every value
-# it could match.  Per the v0 contract (spec lines 176-181) this covers exactly:
-# shadowed by an earlier catch-all, a repeated top-level literal, a repeat of a
-# constructor already fully covered, or any branch after all constructors are
-# covered.  Deeper nested subsumption is out of scope.
+# A branch is unreachable when the branches BEFORE it already handle every value it could
+# match (spec §5.5): it is shadowed by one earlier branch that covers the scrutinee on its
+# own (`pattern_covers`: a catch-all, `()`, a covering tuple, a sole covering constructor),
+# repeats a top-level literal, repeats a constructor an earlier branch covers completely,
+# follows both `true` and `false`, or follows branches that cover every constructor of an ADT.
+# "Covers" is ONE earlier branch on its own, never the union of several; subsumption beyond
+# that is outside the v0 contract.
+# Each branch's coverage is decided once, as it joins the walk (`seen_with`).  Constructor checks
+# test `seen.ctors`; a repeated literal and the Bool check scan the earlier branches.
 
 fn is_literal_pattern(p: ast.Pattern) -> Bool =
   match p with
@@ -5011,21 +5015,99 @@ fn same_literal(a: ast.Pattern, b: ast.Pattern) -> Bool =
   | ast.UnitPattern _ -> (match b with | ast.UnitPattern _ -> true | _ -> false)
   | _ -> false
 
-fn prefix_has_full_ctor(prefix: List ast.Pattern, name: String) -> Bool =
-  match prefix with
-  | Nil -> false
-  | Cons p rest ->
-      match p with
-      | ast.ConstructorPattern n subs _ ->
-          if string.after_last_dot(n) == string.after_last_dot(name) then
-            (if all(is_catchall_pattern, subs) then true else prefix_has_full_ctor(rest, name))
-          else prefix_has_full_ctor(rest, name)
-      | _ -> prefix_has_full_ctor(rest, name)
+# Does the single pattern `q` cover every value of `ty` on its own?  The Lean model's `covers`
+# on one pattern (formal Check.lean).  Unlike `coverage_gap`, which answers "covered" for what
+# it cannot resolve (safe for exhaustiveness: it never rejects a valid match), anything
+# unresolved here — a type variable, an arrow, a type missing from `ctor_map` — is NOT covered,
+# because an over-claim would flag a reachable branch as dead.  A catch-all covers anything;
+# `()` covers Unit; a tuple pattern covers a tuple type when each element is covered; a
+# constructor pattern covers an ADT only when it is the ADT's sole constructor and covers it
+# (`ctor_branch_complete`).  Bool and the scalar domains have no `ctor_map` entry, so only a
+# catch-all covers them.
+export fn pattern_covers(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  ty: types.Type,
+  q: ast.Pattern
+) -> Bool !{IO} =
+  if is_catchall_pattern(q) then true
+  else pattern_covers_resolved(state, env, subst, ctor_map, unifier.apply_subst(subst, ty), q)
 
-fn ctor_fully_covered_in(prefix: List ast.Pattern, pat: ast.Pattern) -> Bool =
-  match pat with
-  | ast.ConstructorPattern name _ _ -> prefix_has_full_ctor(prefix, name)
+fn pattern_covers_resolved(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  rty: types.Type,
+  q: ast.Pattern
+) -> Bool !{IO} =
+  match rty with
+  | types.TConst name ->
+      let nm = types.type_id_name(name)
+      in if nm == "Unit" then is_unit_pattern(q)
+         else sole_ctor_covers(state, env, subst, ctor_map, rty, q)
+  | types.TApp _ _ -> sole_ctor_covers(state, env, subst, ctor_map, rty, q)
+  | types.TTuple elems ->
+      match q with
+      | ast.TuplePattern subs _ -> fields_covered_by(state, env, subst, ctor_map, elems, subs)
+      | _ -> false
   | _ -> false
+
+# `q` is a constructor pattern for the only constructor of the ADT `rty`, and covers it.
+fn sole_ctor_covers(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  rty: types.Type,
+  q: ast.Pattern
+) -> Bool !{IO} =
+  let ast.ConstructorPattern n subs _ = q else false
+      Just adt_name = concrete_type_str(rty) else false
+      Just [c] = dict_get(adt_name, ctor_map) else false
+  in if string.after_last_dot(c) == string.after_last_dot(n)
+     then ctor_branch_complete(state, env, subst, ctor_map, rty, n, subs)
+     else false
+
+# Do the patterns `subs`, one per field, each cover its field type?  Arities must agree.
+fn fields_covered_by(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  field_types: List types.Type,
+  subs: List ast.Pattern
+) -> Bool !{IO} =
+  match field_types with
+  | Nil -> (match subs with | Nil -> true | [_ | _] -> false)
+  | Cons ft ft_rest ->
+      match subs with
+      | Nil -> false
+      | Cons q q_rest ->
+          if pattern_covers(state, env, subst, ctor_map, ft, q)
+          then fields_covered_by(state, env, subst, ctor_map, ft_rest, q_rest)
+          else false
+
+# Does the one branch `name subs` cover constructor `name` of `rty` on its own?  Each
+# sub-pattern must cover its field's type (`pattern_covers`).  One branch, not the union of
+# several: the union would flag a reachable `_` after `P(Nothing, _) | P(_, Nothing)`
+# (formal Check.lean `ctorComplete`).
+fn ctor_branch_complete(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  rty: types.Type,
+  name: String,
+  subs: List ast.Pattern
+) -> Bool !{IO} =
+  if all(is_catchall_pattern, subs) then true
+  else
+    match ctor_field_types(state, env, subst, name, rty) with
+    | Nothing -> false
+    | Just fts -> fields_covered_by(state, env, subst, ctor_map, fts, subs)
 
 fn pat_pos(p: ast.Pattern) -> source.SourcePos =
   match p with
@@ -5039,75 +5121,114 @@ fn pat_pos(p: ast.Pattern) -> source.SourcePos =
   | ast.TuplePattern _ pos -> pos
   | ast.ConstructorPattern _ _ pos -> pos
 
-# Sound TOP-LEVEL coverage for the unreachability check.  Unlike exhaustiveness
-# (which may over-accept product gaps like `(true,true)|(false,false)`), this
-# must never OVER-claim coverage — an over-claim would flag a reachable branch
-# as dead (e.g. unify_applied's final `_` after per-column-"covered" tuple
-# patterns).  So it uses only sound top-level signals, with NO per-column
-# recursion: Bool by both literals, Unit by a unit pattern, an ADT by an
-# all-catch-all branch per constructor, a tuple by an all-wildcard tuple
-# pattern.  Nested/product unreachability is intentionally out of scope — spec
-# v0 §10.12 restricts the unreachable-branch contract to the top level.
+# What the branches already walked settle (spec §5.5).  `whole`: one of them covers the
+# scrutinee on its own (a catch-all, or a tuple pattern that covers the tuple type).
+# `ctors`: bare names of the constructors one of them covers on its own.
+type Seen = (whole: Bool, ctors: Set)
 
-fn prefix_has_full_tuple(prefix: List ast.Pattern) -> Bool =
-  match prefix with
-  | Nil -> false
-  | Cons p rest ->
-      match p with
-      | ast.TuplePattern subs _ -> if all(is_catchall_pattern, subs) then true else prefix_has_full_tuple(rest)
-      | _ -> prefix_has_full_tuple(rest)
+fn no_seen() -> Seen = Seen(whole = false, ctors = set_empty())
 
-fn all_ctors_covered(ctors: List String, prefix: List ast.Pattern) -> Bool =
-  match ctors with
-  | Nil -> true
-  | Cons c rest -> if prefix_has_full_ctor(prefix, c) then all_ctors_covered(rest, prefix) else false
+# `seen` after branch `pat` joins: the one place a branch's coverage is decided.
+fn seen_with(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  scrut_type: types.Type,
+  seen: Seen,
+  pat: ast.Pattern
+) -> Seen !{IO} =
+  match pat with
+  | ast.ConstructorPattern n subs _ ->
+      do
+        done <- ctor_branch_complete(state, env, subst, ctor_map, scrut_type, n, subs)
+        if done then Seen(whole = seen.whole, ctors = set_insert(string.after_last_dot(n), seen.ctors))
+        else seen
+  | _ ->
+      do
+        done <- pattern_covers(state, env, subst, ctor_map, scrut_type, pat)
+        if done then Seen(whole = true, ctors = seen.ctors) else seen
 
-fn adt_all_ctors_covered(ctor_map: Dict (List String), adt_name: String, prefix: List ast.Pattern) -> Bool =
+fn adt_ctors_all_seen(ctor_map: Dict (List String), adt_name: String, seen: Seen) -> Bool =
   match dict_get(adt_name, ctor_map) with
   | Nothing -> false
-  | Just ctors -> all_ctors_covered(ctors, prefix)
+  | Just ctors -> all(\c -> set_member(string.after_last_dot(c), seen.ctors), ctors)
 
-fn prefix_covers_toplevel(ctor_map: Dict (List String), scrut_type: types.Type, prefix: List ast.Pattern) -> Bool =
+# Is the scrutinee covered once the branches walked are all in?  Bool by both literals, an ADT
+# by one covering branch per constructor (`seen.ctors`).  Unit and tuples are covered only by
+# a single branch, which sets `seen.whole`.
+fn prefix_covers_toplevel(
+  ctor_map: Dict (List String),
+  scrut_type: types.Type,
+  prefix: List ast.Pattern,
+  seen: Seen
+) -> Bool =
   match scrut_type with
   | types.TConst name ->
       if types.type_id_name(name) == "Bool" then
         (if pats_have_bool(prefix, true) then pats_have_bool(prefix, false) else false)
-      else if types.type_id_name(name) == "Unit" then pats_have_unit(prefix)
-      else adt_all_ctors_covered(ctor_map, types.type_id_name(name), prefix)
+      else adt_ctors_all_seen(ctor_map, types.type_id_name(name), seen)
   | types.TApp _ _ ->
       match concrete_type_str(scrut_type) with
       | Nothing -> false
-      | Just nm -> adt_all_ctors_covered(ctor_map, nm, prefix)
-  | types.TTuple _ -> prefix_has_full_tuple(prefix)
+      | Just nm -> adt_ctors_all_seen(ctor_map, nm, seen)
   | _ -> false
 
 # A branch is dead if its own shape is already handled: a repeated top-level
 # literal, or a constructor an earlier branch already fully covers.
-fn structurally_shadowed(prefix: List ast.Pattern, pat: ast.Pattern) -> Bool =
+fn structurally_shadowed(prefix: List ast.Pattern, seen: Seen, pat: ast.Pattern) -> Bool =
   if is_literal_pattern(pat) then any(\p -> same_literal(p, pat), prefix)
-  else ctor_fully_covered_in(prefix, pat)
+  else
+    match pat with
+    | ast.ConstructorPattern name _ _ -> set_member(string.after_last_dot(name), seen.ctors)
+    | _ -> false
 
-fn branch_is_unreachable(ctor_map: Dict (List String), scrut_type: types.Type, prefix: List ast.Pattern, pat: ast.Pattern) -> Bool =
-  # (1) shadowed by an earlier catch-all; (2) repeated literal / fully-covered
-  # constructor; (3) after the scrutinee is already fully covered (top-level).
-  if any(is_catchall_pattern, prefix) then true
-  else if structurally_shadowed(prefix, pat) then true
-  else prefix_covers_toplevel(ctor_map, scrut_type, prefix)
+fn branch_is_unreachable(
+  ctor_map: Dict (List String),
+  scrut_type: types.Type,
+  prefix: List ast.Pattern,
+  seen: Seen,
+  pat: ast.Pattern
+) -> Bool =
+  # (1) shadowed by an earlier catch-all or a tuple pattern covering the tuple; (2) repeated
+  # literal / fully-covered constructor; (3) after the scrutinee is already fully covered.
+  if seen.whole then true
+  else if structurally_shadowed(prefix, seen, pat) then true
+  else prefix_covers_toplevel(ctor_map, scrut_type, prefix, seen)
 
-fn unreachable_walk(ctor_map: Dict (List String), scrut_type: types.Type, prefix: List ast.Pattern, remaining: List typed_ast.TypedMatchBranch) -> Maybe (String, source.SourcePos) =
+fn unreachable_walk(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  scrut_type: types.Type,
+  prefix: List ast.Pattern,
+  seen: Seen,
+  remaining: List typed_ast.TypedMatchBranch
+) -> Maybe (String, source.SourcePos) !{IO} =
   match remaining with
   | Nil -> Nothing
   | Cons b rest ->
       match b with
       | typed_ast.TypedMatchBranch pat _ ->
-          if branch_is_unreachable(ctor_map, scrut_type, prefix, pat)
+          if branch_is_unreachable(ctor_map, scrut_type, prefix, seen, pat)
           then Just(("Unreachable match branch", pat_pos(pat)))
-          # Prepend, not append: every prefix consumer is an order-independent
-          # membership scan, so O(1) Cons beats O(n) list_append per branch.
-          else unreachable_walk(ctor_map, scrut_type, Cons(pat, prefix), rest)
+          else
+            do
+              seen2 <- seen_with(state, env, subst, ctor_map, scrut_type, seen, pat)
+              # Prepend, not append: `prefix` is only scanned for membership, so O(1) Cons
+              # beats O(n) list_append per branch.
+              unreachable_walk(state, env, subst, ctor_map, scrut_type, Cons(pat, prefix), seen2, rest)
 
-fn unreachable_check(subst: Dict types.Type, ctor_map: Dict (List String), scrut_type: types.Type, branches: List typed_ast.TypedMatchBranch) -> Maybe (String, source.SourcePos) =
-  unreachable_walk(ctor_map, unifier.apply_subst(subst, scrut_type), Nil, branches)
+fn unreachable_check(
+  state: unifier.InferState,
+  env: Dict types.Scheme,
+  subst: Dict types.Type,
+  ctor_map: Dict (List String),
+  scrut_type: types.Type,
+  branches: List typed_ast.TypedMatchBranch
+) -> Maybe (String, source.SourcePos) !{IO} =
+  unreachable_walk(state, env, subst, ctor_map, unifier.apply_subst(subst, scrut_type), Nil, no_seen(), branches)
 
 # --- Match ---
 
@@ -5598,7 +5719,7 @@ fn infer_branches(
         match exhaustiveness_check(state, env, subst, ctor_map, scrut_ty, reversed) with
         | Just err -> InferErr(pos, err)
         | Nothing ->
-            match unreachable_check(subst, ctor_map, scrut_ty, reversed) with
+            match unreachable_check(state, env, subst, ctor_map, scrut_ty, reversed) with
             | Just (msg, upos) -> InferErr(upos, msg)
             | Nothing ->
                 InferOk(

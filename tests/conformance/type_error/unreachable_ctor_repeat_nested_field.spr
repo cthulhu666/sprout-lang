@@ -1,0 +1,20 @@
+module main
+
+# Spec §5.5: `C (B _)` covers `C B` completely, since `B` has one constructor and
+# its field is a catch-all. Each field is covered by one sub-pattern on its own (`pattern_covers`).
+type B =
+  | B Int
+
+type U =
+  | C B
+  | D
+
+fn f(u: U) -> Int =
+  match u with
+  | C (B _) -> 1
+  | C _ -> 2
+#~^ ERROR
+  | D -> 3
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(f(D)))

@@ -141,12 +141,16 @@ Legend:
   `infer.sprout`); §5.5's four cases name catch-alls, repeated literals and ADT constructors only.
   Decide, and say so in §5.5. Found by the Lean oracle (`unreachable-bool`, `unreachable-unit`,
   `unreachable-tuple` in `formal/oracle/ALLOWLIST`).
-- [ ] `P3` **A branch covering a constructor without catch-alls does not make a later one
-  unreachable.** `| C () -> 1 | C _ -> 2 | D -> 3` and `| C (a, b) -> 1 | D -> 2 | _ -> 3` are
-  accepted; spec §5.5 makes the last branch of each unreachable (a constructor "already covered
-  completely", a branch "after all constructors"). `prefix_has_full_ctor` in `infer.sprout` counts
-  a branch only when every sub-pattern is `_` or a variable. Found by the Lean oracle
-  (`unreachable-ctor-repeat`, `unreachable-after-ctors`); add a `type_error/` fixture with the fix.
+- [ ] `P3` **The `_`-drops-linear check reads constructor coverage from the pattern alone.**
+  `linear_check.pattern_takes` takes a constructor only when every sub-pattern is irrefutable by
+  shape (`ast.pattern_irrefutable`), so `| Filled (Box t) -> drop_tok(t) | _ -> 0` is rejected:
+  the `_` "drops" a `Slot (Box Tok)` though it can only match `Blank`. The unreachable check
+  already knows `Filled (Box t)` covers `Filled` (`infer.ctor_branch_complete`, type-aware). Share
+  one coverage helper, and widen spec §5.8's "Wildcard" rule, which states the narrower one.
+- [ ] `P3` **Two type dispatches decide coverage.** `infer.pattern_covers_resolved` (strict:
+  unresolved is not covered) repeats `coverage_gap`'s cases (lenient: unresolved is covered), so a
+  new literal domain must be added twice. The Lean model uses one `covers` for both. Fold them
+  into one function with a strictness flag.
 - [ ] `P3` **The spec does not say whether a pattern may bind one name twice.** `| (a, a) -> a` is
   accepted, and the body sees one of the two. §5.5 and §7 rule 6 are silent. Decide (reject, or
   say which binding wins). The Lean model accepts, as the compiler does.
@@ -538,8 +542,10 @@ Legend:
   namespace.
 - [ ] `P2` **`match u with | () -> …` fails with no source location.** `ast_to_ir` returns
   "UnitPattern in match not yet supported" with no position, against guideline §5, so the user
-  has nothing to search for. Either lower a unit pattern (it always matches) or reject it in the
-  checker with a located error.
+  has nothing to search for. A nested one fails the same way: `type U = | C Unit | D` with
+  `match u with | C () -> 1 | D -> 2` passes the checker, then errors "nested UnitPattern in
+  constructor match not yet supported". Either lower a unit pattern (it always matches) or
+  reject it in the checker with a located error.
 - [ ] `P3` **No `instance Ord Char`, though `<` accepts `Char`.** The spec lets the comparison
   operators take `Char`, but the prelude's `Ord` instances skip it, so `sort` on a `Vec Char`
   does not compile. Sorting a word's letters goes through codepoints instead. Add the instance.

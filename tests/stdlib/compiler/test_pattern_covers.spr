@@ -1,0 +1,60 @@
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.ast as ast
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+import stdlib.compiler.infer as infer
+import stdlib.compiler.source as source
+
+# `infer.pattern_covers` judges one pattern on its own (spec §5.5, the unreachable-branch rule).
+# Unlike exhaustiveness's `coverage_gap`, it answers "not covered" for a type it cannot resolve:
+# an over-claim would flag a reachable branch as dead. The typing rules keep such patterns out
+# of user programs, so only a unit test reaches them.
+
+fn pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn unit_ty() -> types.Type = types.TConst(types.type_id("Unit"))
+
+fn unresolved() -> types.Type = types.TVar(types.tyvar_id("t0"))
+
+fn unit_pat() -> ast.Pattern = ast.UnitPattern(pos())
+
+fn wild() -> ast.Pattern = ast.WildcardPattern(pos())
+
+fn covers(ty: types.Type, q: ast.Pattern) -> Bool !{IO} =
+  do
+    st <- unifier.new_state()
+    infer.pattern_covers(st, dict_empty(), dict_empty(), dict_empty(), ty, q)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    c1 <- covers(unresolved(), wild())
+    assert_true(state, "a catch-all covers a type it cannot resolve", c1)
+
+    c2 <- covers(unresolved(), unit_pat())
+    assert_true(state, "a unit pattern does not cover an unresolved type", !c2)
+
+    c3 <- covers(types.TConst(types.type_id("Foo")), ast.ConstructorPattern("A", Nil, pos()))
+    assert_true(state, "a constructor of a type missing from ctor_map is not covered", !c3)
+
+    c4 <- covers(unit_ty(), unit_pat())
+    assert_true(state, "a unit pattern covers Unit", c4)
+
+    c5 <- covers(types.type_bool(), ast.BoolPattern(true, pos()))
+    assert_true(state, "one Bool literal does not cover Bool", !c5)
+
+    c6 <- covers(types.TTuple([unit_ty(), unit_ty()]), ast.TuplePattern([unit_pat(), wild()], pos()))
+    assert_true(state, "a tuple pattern covers a tuple when each element is covered", c6)
+
+    c7 <- covers(types.TTuple([unit_ty(), unresolved()]), ast.TuplePattern([unit_pat(), unit_pat()], pos()))
+    assert_true(state, "a tuple element of unresolved type is not covered", !c7)
+
+    c8 <- covers(types.TTuple([types.type_int(), types.type_int()]),
+                 ast.TuplePattern([ast.IntPattern(1, pos()), wild()], pos()))
+    assert_true(state, "an Int literal element does not cover Int", !c8)
+
+    c9 <- covers(types.TTuple([unit_ty(), unit_ty()]), ast.TuplePattern([unit_pat()], pos()))
+    assert_true(state, "a tuple pattern of the wrong arity is not covered", !c9)
+
+    summary(state)

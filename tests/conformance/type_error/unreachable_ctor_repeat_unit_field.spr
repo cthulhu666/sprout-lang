@@ -1,0 +1,17 @@
+module main
+
+# Spec §5.5: a branch that repeats an earlier constructor branch covering that
+# constructor completely is unreachable. `C ()` covers `C Unit` with no catch-all.
+type U =
+  | C Unit
+  | D
+
+fn f(u: U) -> Int =
+  match u with
+  | C () -> 1
+  | C _ -> 2
+#~^ ERROR
+  | D -> 3
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(f(D)))

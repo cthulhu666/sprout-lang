@@ -1,0 +1,11 @@
+module main
+
+# Spec §5.5: `()` covers `Unit` on its own, so the `_` after it is unreachable.
+fn f(u: Unit) -> Int =
+  match u with
+  | () -> 1
+  | _ -> 2
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(f(())))
