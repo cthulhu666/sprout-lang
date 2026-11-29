@@ -1,8 +1,8 @@
 # Effect subsumption at arrow positions (v0)
 
 Status: **ALL FOUR PARTS LANDED** — part 0 §6.0, part 1 §6.3 + §6.4b, part 2 §6.5b,
-part 3 §6.1a. **Per-constructor variance (§6.4) is unimplemented**; no program reaching it
-is known any more (§6.5a). Part 2 did not land as §6.5 designed it: see §6.5b.
+part 3 §6.1a. **Per-parameter variance (§6.4) is specified (spec §7 rule 8) but not
+implemented in the compiler**; a program reaching it is known (BACKLOG). Part 2 did not land as §6.5 designed it: see §6.5b.
 Part 1 landed 2026-09-10 as two commits: polarity threaded through `unify_types` with the
 symmetric spelling replaced by `unify_expect_actual` / `unify_actual_expected` /
 `unify_join` across 36 sites, then **bounded effect variables** (§6.4b) fixing the five
@@ -854,6 +854,52 @@ exports two more: `MutVec a` (`mutvec_set(v, i, val)`, `mutvec_push`) and `MutMa
 invariance is a rejected legal program, a wrong covariance is this hole, so the default
 must fail towards rejecting. If a general rule is wanted later it is inferable from each
 constructor's declared field positions, which is a separate change.
+
+**Superseded 2026-11-29: variance is read from the fields** (spec §7 rule 8). Enumeration
+covered only the runtime types. A user type launders too: `type S a = | S (a -> Unit)`
+lets a pure function call an `!{IO}` callback (BACKLOG; found by the Lean model's review).
+The rule now: each parameter's variance is computed from where it appears in the
+constructor fields, to a fixed point. The runtime types are listed (`Ref` and `Vector`
+invariant, `Map` covariant). Nothing is written by the user. The default above still
+holds: **a parameter no field mentions is invariant.** A first draft made it covariant,
+and `type Chan a = | Chan Int` (`stdlib/chan.sprout`) then laundered: `chan_send` on a
+`Chan (Int -> Unit)` passed as a `Chan (Int -> Unit !{IO})`, then `chan_recv`, hands a pure
+function an `!{IO}` callback. Verified under stage-1 (which is covariant everywhere):
+compiles and prints. A parameter's fields cannot show what hidden operations do with it.
+
+Prior art, verified against primary sources:
+
+| Language | How a user type's variance is decided | Type whose definition is hidden |
+|---|---|---|
+| OCaml | read from the definition; `+`/`-` only checked | declared, else invariant |
+| Rust | read from all fields, private ones included; an unused parameter is an error (E0392) | no such type |
+| Scala 3, Kotlin | declared (`+A`, `out`); none means invariant | same rule |
+| Swift, Java | invariant; Swift special-cases Array, Optional | invariant |
+| TypeScript | measured from structure; methods bivariant (unsound) | no such type |
+
+Sources: OCaml 5.3 manual, `ocaml.org/manual/5.3/typedecl.html` ("for abstract types … the parameter is
+invariant if no variance is given"); Rust Reference "Subtyping and Variance" ("decided by
+looking at the variance of the types of their fields"); Scala 3.4 spec §4 ("a missing
+variance indication indicates an invariant dependency"); Kotlin spec "Type system"; Swift
+`CSSimplify.cpp` `matchDeepEqualityTypes` ("Match up the generic arguments, exactly");
+TypeScript handbook "Variance Annotations" and 2.6 release notes; JLS 21 §4.10.2, §10.5.
+
+Like Rust, Sprout reads hidden fields too: the compiler sees every type's definition. The
+cost is `Vec`: it holds a `Vector`, as `MutVec` does, so both are invariant, though `Vec`
+never writes its `Vector` in place and could safely be covariant. A field-based rule
+cannot tell the two apart; only their exported operations can. Rejected: a hard-coded
+"`Vec` is covariant" (an unchecked promise), declared annotations (new syntax, every
+existing type invariant until annotated, and `Vec +a` would still fail the field check),
+all-invariant (rejects `List` of mixed handlers, above). Measured 2026-11-29: no `Vec` or
+`MutVec` of arrows in `stdlib/`, `examples/` or `tests/`. Linear wrappers (`LinVec`,
+`LinHeap`) are invariant too, though one owner means no alias to launder through: a cost,
+not a hole.
+
+For an unmarked parameter, Rust's error (E0392, with `PhantomData` to state the variance)
+was rejected: the invariant default is already safe, so the error only forces a choice. A
+built-in covariant `Phantom a` type is the later opt-in: a field `Phantom a`,
+`Phantom (a -> Unit)` or `Phantom (Ref a)` states the variance through the same field rule
+(BACKLOG).
 
 ### 6.5 Peer-join sites need an effect LUB, not a polarity — SUPERSEDED, see §6.5b
 
