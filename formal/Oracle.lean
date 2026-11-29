@@ -70,7 +70,9 @@ def normMsg (msg : String) : String :=
   let cut := (cuts.foldl (fun (s : String) c => (s.splitOn c).head!) (blankQuoted after)).trimAscii.toString
   -- keep the effect-slot reason beside the prefix: the prefix alone puts an unrelated `If`
   -- mismatch under the same shape, the reason alone puts call sites and joins together
-  if msg.contains "cannot be used where a pure one is required" then
+  -- an invariant argument's refusal is the same effect reason, worded for the type it names
+  if msg.contains "cannot be used where a pure one is required"
+      || msg.contains "must match exactly (its parameter is invariant" then
     cut ++ ": IO function where a pure one is required"
   else cut
 

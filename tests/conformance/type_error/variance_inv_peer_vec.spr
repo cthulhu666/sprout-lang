@@ -1,0 +1,8 @@
+module main
+
+# The same peer meet through `Vec`, whose parameter is invariant because it stands
+# for `Vector`, which `vector_set` writes in place.
+
+fn merge(a: Vec (Int -> Unit), b: Vec (Int -> Unit !{IO})) = a ++ b
+
+fn main() -> Unit !{IO} = print("unreachable")

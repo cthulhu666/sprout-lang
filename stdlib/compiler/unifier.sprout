@@ -206,10 +206,17 @@ export type Unified (..) =
 # `NoExpectation` is a peer meet — a join, or a pattern against its scrutinee —
 # where neither side is the contract. It binds without rejecting, which is what
 # every site did before this change; part 2 gives joins their own LUB/GLB rule.
+#
+# `Exact` is an invariant type argument (spec §7 rule 8): the two sides must be the
+# same type, so no side is a contract and none is a peer either. It holds at every
+# enclosing polarity, a peer meet included, and keeps itself through an arrow's
+# parameter and a covariant or contravariant argument below it. A type variable binds
+# to its other side as written, and two arrow effects must be equal.
 export type Polarity (..) =
   | ExpectedLeft
   | ExpectedRight
   | NoExpectation
+  | Exact
 
 # Descending into an arrow's PARAMETER swaps which side is the contract; the
 # result keeps it. Ordinary function subtyping, and what makes a second-order
@@ -219,6 +226,7 @@ fn flip_polarity(p: Polarity) -> Polarity =
   | ExpectedLeft -> ExpectedRight
   | ExpectedRight -> ExpectedLeft
   | NoExpectation -> NoExpectation
+  | Exact -> Exact
 
 export fn unified_subst(u: Unified, fallback: Dict types.Type) -> Dict types.Type =
   match u with
@@ -245,6 +253,7 @@ type BoundRole (..) =
 fn bound_role(polarity: Polarity, bound_is_left: Bool) -> BoundRole =
   match polarity with
   | NoExpectation -> NoBound
+  | Exact -> NoBound
   | ExpectedLeft -> if bound_is_left then AsCeiling else AsFloor
   | ExpectedRight -> if bound_is_left then AsFloor else AsCeiling
 
@@ -714,7 +723,8 @@ fn freshen_arrow_effects(vt: variance.VarianceTable, owner: String, t: types.Typ
 # it. Covariant: as written. Contravariant: the opposite parity, since a value of
 # `S (Int -> Unit !{IO})` accepts what a pure callback's `S` would. Invariant: left as
 # it is, with no bound, because an exact slot has no floor or ceiling to remember; a
-# later comparison meets the concrete effect and rejects a mismatch in either direction.
+# later comparison meets the concrete effect in `Exact` and rejects a mismatch in either
+# direction, a peer meet included.
 fn freshen_arg_effects(vt: variance.VarianceTable, owner: String, v: variance.Variance, a: types.Type,
                        idx: Int, flipped: Bool) -> Freshened =
   match v with
@@ -852,10 +862,9 @@ fn bind_var(name: String, t: types.Type, subst: Dict types.Type) -> Result Strin
 # Callers that need to thread state must pass the updated subst to the next
 # unification — this function is IO-free.
 
-# The table a comparison reads only where a direction exists. A peer meet has none, and
-# under `NoExpectation` a type argument is judged the same whatever its variance
-# (`unify_tapp_arg`), so the two peer meets pass no table. A caller that unifies against a
-# primitive type has no argument to judge and passes this too.
+# An empty table, which reads every type argument as invariant. Only for a caller whose
+# types carry no type argument to judge (arrows and primitives); every other caller
+# passes the program's table, `InferState.variances`.
 export fn no_variances() -> variance.VarianceTable = dict_empty()
 
 # Three spellings, no symmetric one: `unify_actual_expected` (directed) and two
@@ -875,24 +884,26 @@ export fn unify_actual_expected(
   unify_directed(vt, subst, eff_subst, ExpectedRight, actual, expected)
 
 # A peer meet: binary operands, and the ADT-field join. Neither side is the
-# contract, so nothing here records a bound or rejects — `bound_role` answers
-# NoBound for NoExpectation, and `unify_tapp` carries that into a type argument,
-# so this holds at every depth rather than only at the top. That includes an
-# invariant argument: spec §7 rule 8 asks a peer join to pass each of two such
-# arguments as the other, and `if` and `match` do, through a fresh result variable
-# and two directed unifications; this meet records nothing, so it does not.
+# contract, so nothing here records a bound or rejects an arrow's effects —
+# `bound_role` answers NoBound for NoExpectation, and `unify_tapp` carries that into
+# a covariant or contravariant type argument, so this holds at every depth. An
+# invariant argument is the exception, and it needs the program's table `vt` to
+# know which one it is: spec §7 rule 8 asks a peer join to pass each of two such
+# arguments as the other, so it meets in `Exact` (`unify_tapp_arg`), which rejects
+# two arrows whose effects differ whichever side is pure.
 #
 # Part 2 gave `if` a fresh result variable instead of a LUB/GLB rule, so `if` and
 # match arms no longer come here at all. What still does is safe only because a
 # concrete arrow has no effect variable to overwrite; an open one would be
 # swallowed (docs/effect-subsumption-v0.md §6.5b).
 export fn unify_join(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   left: types.Type,
   right: types.Type
 ) -> Unified =
-  unify_directed(no_variances(), subst, eff_subst, NoExpectation, left, right)
+  unify_directed(vt, subst, eff_subst, NoExpectation, left, right)
 
 # A pattern against its scrutinee. A binder aliases the value, so it takes the
 # scrutinee's type unfreshened, as a depth-0 `VarPattern` does: a bound would
@@ -902,12 +913,13 @@ export fn unify_join(
 # constructor result `T <fresh vars>` (spec §7 rule 7), so two concrete arrows
 # never meet here and the total arrow meet is not taken. The scrutinee is left.
 export fn unify_scrutinee(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   scrutinee: types.Type,
   pattern_type: types.Type
 ) -> Unified =
-  unify_directed(no_variances(), subst, eff_subst, NoExpectation, scrutinee, pattern_type)
+  unify_directed(vt, subst, eff_subst, NoExpectation, scrutinee, pattern_type)
 
 fn unify_directed(
   vt: variance.VarianceTable,
@@ -934,19 +946,20 @@ fn unify_tapp(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dic
   match unify_applied(vt, subst, eff_subst, polarity, bl, br) with
   | UnifyErr e -> UnifyErr(e)
   | UnifyOk s1 es1 ->
-      unify_tapp_arg(vt, s1, es1, polarity,
-                     variance.arg_variance(vt, apply_subst(s1, bl)), al, ar)
+      let applied_base = apply_subst(s1, bl)
+      in unify_tapp_arg(vt, s1, es1, polarity, variance.arg_variance(vt, applied_base),
+                        type_head_name(applied_base), al, ar)
 
 # Covariant: the enclosing direction. Contravariant: reversed, as under an arrow's
-# parameter. Invariant: the argument must pass both ways, so the second pass runs on
-# what the first one produced, not on the substitution before it.
+# parameter. Invariant: one pass in `Exact`, whatever the enclosing polarity, a peer
+# meet included. Exact is not two directed passes, which cost 2^depth through nested
+# invariant arguments and leave a peer meet with no direction to reverse.
 #
-# A peer meet (`NoExpectation`) has no direction to reverse and never rejects, so an
-# invariant argument there is one pass that binds both sides: the pairing is still
-# forced, but a pure arrow and an `!{IO}` one meet without complaint, as they do at
-# every other depth of a peer meet.
+# An effect mismatch that the exact pass reports is reworded to name `head`, the
+# invariant type: the directed message ("a pure function is accepted wherever an
+# `!{IO}` one is expected") would point the wrong way for the one case it covers.
 fn unify_tapp_arg(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
-                  polarity: Polarity, v: variance.Variance,
+                  polarity: Polarity, v: variance.Variance, head: String,
                   al: types.Type, ar: types.Type) -> Unified =
   match v with
   | variance.Co ->
@@ -955,19 +968,18 @@ fn unify_tapp_arg(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst:
       unify_applied(vt, subst, eff_subst, flip_polarity(polarity),
                     apply_subst(subst, al), apply_subst(subst, ar))
   | variance.Inv ->
-      match unify_applied(vt, subst, eff_subst, polarity,
-                          apply_subst(subst, al), apply_subst(subst, ar)) with
-      | UnifyErr e -> UnifyErr(e)
-      | UnifyOk s1 es1 -> unify_tapp_reverse(vt, s1, es1, polarity, al, ar)
+      match unify_applied(vt, subst, eff_subst, Exact, apply_subst(subst, al), apply_subst(subst, ar)) with
+      | UnifyErr e -> UnifyErr(invariant_arg_error(head, e))
+      | UnifyOk s1 es1 -> UnifyOk(s1, es1)
 
-fn unify_tapp_reverse(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
-                      polarity: Polarity, al: types.Type, ar: types.Type) -> Unified =
-  match polarity with
-  | NoExpectation -> UnifyOk(subst, eff_subst)
-  | ExpectedLeft ->
-      unify_applied(vt, subst, eff_subst, ExpectedRight, apply_subst(subst, al), apply_subst(subst, ar))
-  | ExpectedRight ->
-      unify_applied(vt, subst, eff_subst, ExpectedLeft, apply_subst(subst, al), apply_subst(subst, ar))
+let exact_effects_error: String =
+  "a pure function and an `!{IO}` one cannot stand for each other here"
+
+fn invariant_arg_error(head: String, e: String) -> String =
+  if e != exact_effects_error then e
+  else
+    (if head == "" then "a type argument" else "`" ++ head ++ "`'s type argument")
+      ++ " must match exactly (its parameter is invariant, spec-v0.md §7 rule 8): " ++ e
 
 # The arrows' effects meet here, and this is the ONLY place an effect variable
 # ever gets bound. `e1` and `e2` are unified BEFORE the parameter and return, so
@@ -1029,12 +1041,45 @@ fn arrow_effect_meet(eff_subst: Dict types.Effect, polarity: Polarity,
                      e1: types.Effect, e2: types.Effect) -> Result String (Dict types.Effect) =
   match polarity with
   | NoExpectation -> Ok(unify_arrow_effects(eff_subst, e1, e2))
+  | Exact -> exact_effect_meet(eff_subst, apply_effect_subst(eff_subst, e1), apply_effect_subst(eff_subst, e2))
   | ExpectedLeft ->
       effect_slot_meet(eff_subst, apply_effect_subst(eff_subst, e1),
                        apply_effect_subst(eff_subst, e2))
   | ExpectedRight ->
       effect_slot_meet(eff_subst, apply_effect_subst(eff_subst, e2),
                        apply_effect_subst(eff_subst, e1))
+
+# Two arrow effects that must be equal: invariant position. Two concrete effects agree
+# or reject, a row declines as in `effect_slot_error`, and a variable is pinned to the
+# other side, which must fit what the variable already owes: a floor of IO rules out
+# pure, a ceiling of pure rules out IO.
+fn exact_effect_meet(eff_subst: Dict types.Effect, e1: types.Effect,
+                     e2: types.Effect) -> Result String (Dict types.Effect) =
+  match (e1, e2) with
+  | (types.EffectVar v, _) -> pin_effect(eff_subst, v, e2)
+  | (_, types.EffectVar w) -> pin_effect(eff_subst, w, e1)
+  | (types.EffectRow _, _) -> Ok(eff_subst)
+  | (_, types.EffectRow _) -> Ok(eff_subst)
+  | (types.EffectPure, types.EffectPure) -> Ok(eff_subst)
+  | (types.EffectIO, types.EffectIO) -> Ok(eff_subst)
+  | (types.EffectPure, types.EffectIO) -> Err(exact_effects_error)
+  | (types.EffectIO, types.EffectPure) -> Err(exact_effects_error)
+
+fn pin_effect(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Result String (Dict types.Effect) =
+  match record_lower(bind_open(eff_subst, v, e), v, e) with
+  | Err _ -> Err(exact_effects_error)
+  | Ok es1 ->
+      match record_upper(es1, v, e) with
+      | Err _ -> Err(exact_effects_error)
+      | Ok es2 -> if bounds_clash(es2, apply_effect_subst(es2, e)) then Err(exact_effects_error) else Ok(es2)
+
+# Two variables made one carry both their bounds, which may contradict each other.
+fn bounds_clash(eff_subst: Dict types.Effect, e: types.Effect) -> Bool =
+  match e with
+  | types.EffectVar w -> lower_is_io(eff_subst, w) && upper_is_pure(eff_subst, w)
+  | types.EffectPure -> false
+  | types.EffectIO -> false
+  | types.EffectRow _ -> false
 
 fn effect_slot_meet(eff_subst: Dict types.Effect, expected: types.Effect,
                     actual: types.Effect) -> Result String (Dict types.Effect) =

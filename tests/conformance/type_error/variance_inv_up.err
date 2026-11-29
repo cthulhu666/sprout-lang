@@ -1,1 +1,1 @@
-a function that performs IO cannot be used where a pure one is required
+`main.I`'s type argument must match exactly

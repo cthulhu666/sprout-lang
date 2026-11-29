@@ -231,7 +231,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   differ only in a callback's effect. A disagreement is shaped `variance: <rest>` only when the
   model with every argument covariant (`Rules.variance` off) gives the compiler's verdict, so
   variance alone makes it; `<rest>` is the model's key on a model reject and the compiler's
-  normalised message on a model accept, so each message needs its own entry; there, both the
+  normalised message on a model accept (the compiler's invariance message, "`T`'s type argument
+  must match exactly", normalises as the effect reason), so each message needs its own entry; there, both the
   message and the covariant model's key must be effect ones, so a compiler that reports another
   known gap first keeps that gap's shape. Any other
   disagreement in the same program keeps its plain shape. The covariant run happens only for a

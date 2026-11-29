@@ -1,1 +1,1 @@
-a function that performs IO cannot be used where a pure one is required
+`main.Q`'s type argument must match exactly

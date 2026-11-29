@@ -26,13 +26,17 @@ type Stored (..) = (name: String, params: List String, fields: List types.Type)
 type Round (..) = (marks: Dict (List Marks), absent: Marks)
 
 # The runtime types have no fields, so their marks are given: `ref_write` and
-# `vector_mutset` write in place, and a `Map` only reads.
+# `vector_mutset` write in place, and a `Map v` only reads its one parameter.
 let runtime_marks: List (String, List Marks) =
-  [("Ref", [BothWays]), ("Vector", [BothWays]), ("Map", [Positive, Positive])]
+  [("Ref", [BothWays]), ("Vector", [BothWays]), ("Map", [Positive])]
 
 # ---------------------------------------------------------------------------
 # reading a table
 # ---------------------------------------------------------------------------
+
+# A built table always holds the runtime types, so an empty one is the unbuilt table that
+# `unifier.new_state` starts with, which reads every type argument as invariant.
+export fn is_built(vt: VarianceTable) -> Bool = dict_member("Ref", vt)
 
 # The variance of the argument that `base` is about to receive, `base` being the
 # application so far: the head's parameter at that position. A head that is still a
@@ -96,16 +100,8 @@ fn total_params(decls: List Stored, n: Int) -> Int =
   | Cons d rest -> total_params(rest, n + list_length(d.params))
 
 fn initial_marks(decls: List Stored) -> Dict (List Marks) =
-  let given = list_fold(\ (acc, g) -> dict_set(first_of(g), second_of(g), acc), dict_empty(), runtime_marks)
-  in list_fold(\ (acc, d) -> dict_set(d.name, list_map(\_ -> NoMark, d.params), acc), given, decls)
-
-fn first_of(p: (String, List Marks)) -> String =
-  let (a, _) = p
-  in a
-
-fn second_of(p: (String, List Marks)) -> List Marks =
-  let (_, b) = p
-  in b
+  list_fold(\ (acc, d) -> dict_set(d.name, list_map(\_ -> NoMark, d.params), acc),
+            dict_from_list(runtime_marks), decls)
 
 # Round two starts from round one's marks with every parameter still unmarked set both
 # ways.
@@ -130,11 +126,13 @@ fn solve(decls: List Stored, marks: Dict (List Marks), absent: Marks, fuel: Int)
     in if changed then solve(decls, next, absent, fuel - 1) else marks
 
 # One pass over one declaration: each parameter keeps its marks and adds those its
-# fields give, the types they name read at `round`'s marks. A mark once set stays.
+# fields give, the types they name read at the marks so far in this pass, so a chain of
+# declarations settles in fewer passes. A mark once set stays, so the least fixed point is
+# the same in any order.
 fn step_decl(round: Round, acc: (Dict (List Marks), Bool), d: Stored) -> (Dict (List Marks), Bool) =
   let (next, changed) = acc
-      olds = maybe_with_default(Nil, dict_get(d.name, round.marks))
-      news = step_params(round, d, d.params, 0, olds)
+      olds = maybe_with_default(Nil, dict_get(d.name, next))
+      news = step_params(Round(marks = next, absent = round.absent), d, d.params, 0, olds)
   in (dict_set(d.name, news, next), changed || news != olds)
 
 fn step_params(round: Round, d: Stored, params: List String, i: Int, olds: List Marks) -> List Marks =
@@ -150,7 +148,7 @@ fn nth_marks(ms: List Marks, i: Int) -> Marks =
   | Cons m rest -> if i == 0 then m else nth_marks(rest, i - 1)
 
 fn to_table(marks: Dict (List Marks)) -> VarianceTable =
-  vec_fold(\ (acc, e) -> dict_set(first_of(e), list_map(variance_of, second_of(e)), acc), dict_empty(),
+  vec_fold(\ (acc, e) -> let (name, ms) = e in dict_set(name, list_map(variance_of, ms), acc), dict_empty(),
            dict_entries(marks))
 
 # Only positive is covariant, only negative contravariant, both invariant. No marks

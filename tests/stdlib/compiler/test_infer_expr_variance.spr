@@ -1,0 +1,46 @@
+import stdlib.test (assert_true, new_state, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.infer as infer
+import stdlib.compiler.unifier as unifier
+import stdlib.compiler.types as types
+
+# `typecheck_expr` checks against the env it is handed, so it reads the variance table
+# of that env, not the empty one `new_state` starts with. An empty table would make
+# every type argument invariant: a covariant `Box` of a pure arrow would no longer pass
+# where a `Box` of an `!{IO}` one is expected.
+
+let program_text: String =
+  "type Box a = | Box a\ntype Cell a = | Cell (a -> Unit) a\nfn pure_box() -> Box (Int -> Unit) = Box(\\n -> ())\nfn pure_cell() -> Cell (Int -> Unit) = Cell(\\f -> (), \\n -> ())\nfn take_box(b: Box (Int -> Unit !{IO})) -> Int = 1\nfn take_cell(c: Cell (Int -> Unit !{IO})) -> Int = 1\nfn take_cell_pure(c: Cell (Int -> Unit)) -> Int = 1\n"
+
+fn env_of() -> Dict types.Scheme !{IO} =
+  let Ok toks = lexer.tokenize(program_text) else panic("test_infer_expr_variance: program does not lex")
+      Ok prog = parser.parse_program(toks) else panic("test_infer_expr_variance: program does not parse")
+  in do
+       r <- checker.check_program(prog)
+       match r with
+       | checker.CheckOk env -> env
+       | checker.CheckErr _ msg -> panic("test_infer_expr_variance: program does not check: " ++ msg)
+
+fn accepts(env: Dict types.Scheme, src: String) -> Bool !{IO} =
+  let Ok toks = lexer.tokenize(src) else panic("test_infer_expr_variance: expression does not lex")
+      Ok expr = parser.parse_whole_expr(toks) else panic("test_infer_expr_variance: expression does not parse")
+  in do
+       state <- unifier.new_state()
+       r <- infer.typecheck_expr(state, env, dict_empty(), dict_empty(), expr)
+       match r with
+       | infer.InferOk _ _ _ _ -> true
+       | infer.InferErr _ _ -> false
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    env <- env_of()
+    ok_covariant <- accepts(env, "take_box(pure_box())")
+    assert_true(state, "a fresh state accepts a covariant Box of a pure arrow where an IO one is expected", ok_covariant)
+    ok_same <- accepts(env, "take_cell_pure(pure_cell())")
+    assert_true(state, "an invariant Cell passes at its own type", ok_same)
+    bad_invariant <- accepts(env, "take_cell(pure_cell())")
+    assert_true(state, "an invariant Cell still rejects a pure arrow where an IO one is expected", !bad_invariant)
+    summary(state)
