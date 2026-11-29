@@ -460,18 +460,28 @@ def mutate (info : Info) (decls : List Decl) : G (List Decl) := do
   | 24 | 25 | 26 =>
     -- a type whose parameter sits under an arrow's parameter, and also in a plain field or under
     -- two, and a flow or a peer join between two of its instantiations that differ only in a
-    -- callback's effect (spec §7 rule 8: a type argument is judged by its parameter's variance)
+    -- callback's effect (spec §7 rule 8: a type argument is judged by its parameter's variance).
+    -- The fields may name a second declared type, phantom, covariant or contravariant, so the
+    -- variance passes through another type's parameter, and through an unmarked one.
     let q ← freshName "Q"
     let c ← freshName "K"
+    let w ← freshName "W"
+    let cw ← freshName "K"
     let a := Ty.named "a"
-    let (fields, recursive) ← elem [
-      ([Ty.arr [a] .unit .pure], false),
-      ([Ty.arr [a] .int .pure, a], false),
-      ([Ty.tup [.int, .arr [a] .bool .pure]], false),
-      ([Ty.arr [.arr [a] .unit .pure] .unit .pure], false),
-      ([Ty.arr [a] .unit .pure, .adt q [a]], true)]
+    let b := Ty.named "b"
+    let wfields ← elem [[Ty.int], [b], [Ty.arr [b] .unit .pure]]
+    let (fields, recursive, usesW) ← elem [
+      ([Ty.arr [a] .unit .pure], false, false),
+      ([Ty.arr [a] .int .pure, a], false, false),
+      ([Ty.tup [.int, .arr [a] .bool .pure]], false, false),
+      ([Ty.arr [.arr [a] .unit .pure] .unit .pure], false, false),
+      ([Ty.arr [a] .unit .pure, .adt q [a]], true, false),
+      ([Ty.adt w [a]], false, true),
+      ([Ty.adt w [a], a], false, true),
+      ([Ty.adt w [.arr [a] .unit .pure]], false, true)]
     let nil ← freshName "K"
     let ctors := if recursive then [(c, fields), (nil, [])] else [(c, fields)]
+    let wdecls := if usesW then [Decl.typeD w ["b"] [(cw, wfields)]] else []
     let p ← genSimpleTy
     let r ← genSimpleTy
     let cb (e : Eff) := Ty.arr [p] r e
@@ -496,7 +506,7 @@ def mutate (info : Info) (decls : List Decl) : G (List Decl) := do
         (.ite cond (.var y) (.var x))],
       [.fn m [("c", some .bool), (x, some t1), (y, some t2)] (some (res, .pure))
         (.matchE cond [(.bool true, .var x), (.bool false, .var y)])]]
-    pure (decls ++ [.typeD q ["a"] ctors] ++ fns)
+    pure (decls ++ wdecls ++ [.typeD q ["a"] ctors] ++ fns)
   | _ =>
     -- a zero-parameter function used as a function of one argument (spec §7 rule 9): bound to a
     -- local and called with an argument, or passed to a unary slot

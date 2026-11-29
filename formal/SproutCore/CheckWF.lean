@@ -1067,15 +1067,6 @@ theorem mem_argPairs {V : VTab} {n : String} {as bs : List Ty} {p : Ty × Ty}
   cases v <;> simp only [Variance.pairs, List.mem_cons, List.not_mem_nil, or_false] at hp <;>
     rcases hp with rfl | rfl <;> simp_all
 
-/-- Renaming a rejection keeps what a success says. -/
-theorem rekeyEffect_wp {key : String} {m : M Unit} {Q : PUnit → CState → Prop} {s : CState}
-    (h : Wp m Q s) : Wp (rekeyEffect key m) Q s := by
-  unfold rekeyEffect
-  refine Wp.tryCatch' h (fun k d => ?_) rfl
-  split
-  · exact Wp.reject' _ _
-  · exact Wp.throw' _
-
 /-- One type argument of a flow keeps the state well formed, given the flow does. -/
 theorem flowArg_wp {flow : Ty → Ty → M Unit}
     (hf : ∀ {Q : PUnit → CState → Prop} {s : CState} {x y : Ty}, s.WF →
@@ -1086,8 +1077,8 @@ theorem flowArg_wp {flow : Ty → Ty → M Unit}
     Wp (flowArg flow v x y) Q s := by
   cases v <;> simp only [flowArg]
   · exact hf hs hx hy h
-  · exact rekeyEffect_wp (hf hs hy hx h)
-  · refine rekeyEffect_wp (Wp.bind (hf hs hx hy fun s1 g1 h1 => ?_))
+  · exact hf hs hy hx h
+  · refine Wp.bind (hf hs hx hy fun s1 g1 h1 => ?_)
     exact hf h1 (hy.mono g1 (Nat.le_refl _)) (hx.mono g1 (Nat.le_refl _))
       fun s2 g2 h2 => h _ (Nat.le_trans g1 g2) h2
 
@@ -1208,11 +1199,11 @@ theorem joinArg_wp {join : Bool → Ty → Ty → M Ty} {flow : Ty → Ty → M 
   cases v <;> simp only [joinArg]
   · exact hj hs hx hy h
   · exact hj hs hx hy h
-  · refine Wp.bind (Wp.mono (rekeyEffect_wp (Q := fun _ s2 => s.sz ≤ s2.sz ∧ s2.WF)
-      (Wp.bind (hf hs hx hy fun s1 g1 h1 => ?_))) fun _ s2 ⟨g2, h2⟩ =>
-        Wp.pure' (h _ _ g2 h2 (hx.mono g2 (Nat.le_refl _))))
-    exact hf h1 (hy.mono g1 (Nat.le_refl _)) (hx.mono g1 (Nat.le_refl _))
-      fun s2 g2 h2 => ⟨Nat.le_trans g1 g2, h2⟩
+  · refine Wp.bind (hf hs hx hy fun s1 g1 h1 => ?_)
+    refine Wp.bind (hf h1 (hy.mono g1 (Nat.le_refl _)) (hx.mono g1 (Nat.le_refl _))
+      fun s2 g2 h2 => ?_)
+    have g12 := Nat.le_trans g1 g2
+    exact Wp.pure' (h _ _ g12 h2 (hx.mono g12 (Nat.le_refl _)))
 
 theorem joinTyF_wp {V : VTab} :
     ∀ (k : Nat) (pos : Bool) (a b : Ty) (Q : Ty → CState → Prop) (s : CState),

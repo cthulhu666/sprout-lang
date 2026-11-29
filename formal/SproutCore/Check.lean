@@ -50,9 +50,10 @@ def Table.type? (tab : Table) (n : String) : Option TypeInfo := tab.types.find? 
 
 def Table.ctor? (tab : Table) (c : String) : Option CtorInfo := tab.ctors.find? (·.name == c)
 
-/-- The variance of each declared type's parameters; covariant where the table says nothing. -/
+/-- The variance of each declared type's parameters; invariant where the table says nothing, which
+fails towards a reject (docs/effect-subsumption-v0.md §6.4). -/
 def Table.variance (tab : Table) : VTab := fun n i =>
-  ((tab.type? n).bind fun ti => ti.vars[i]?).getD .co
+  ((tab.type? n).bind fun ti => ti.vars[i]?).getD .inv
 
 /-- Rule switches. All on is the model; the oracle self-test plants a model with one off. `tab` is
 not a switch: `checkProgram` fills it from the program, and `infer` only reads it. -/
@@ -160,19 +161,13 @@ def bindMeta (n : Nat) (t : Ty) : M Unit := do
   if occursIn n t then reject "occurs" "infinite type"
   modify fun s => { s with subst := s.subst.set! n (some t) }
 
-/-- `m`, with an `effect-slot` rejection renamed `key`: the effect comparison failed inside a
-contravariant or invariant type argument, whose parameter's variance set the direction. -/
-def rekeyEffect (key : String) (m : M Unit) : M Unit :=
-  tryCatch m fun
-    | .reject "effect-slot" d => reject key d
-    | e => throw e
-
 /-- One type argument of a flow (spec §7 rule 8), given the flow one level down: a covariant
-argument flows as is, a contravariant one reversed, an invariant one both ways. -/
+argument flows as is, a contravariant one reversed, an invariant one both ways. A failure keeps the
+key of the comparison that failed; the oracle names one that only variance causes (`shapeOf`). -/
 def flowArg (flow : Ty → Ty → M Unit) : Variance → Ty → Ty → M Unit
   | .co, x, y => flow x y
-  | .contra, x, y => rekeyEffect "variance-contra" (flow y x)
-  | .inv, x, y => rekeyEffect "variance-inv" (do flow x y; flow y x)
+  | .contra, x, y => flow y x
+  | .inv, x, y => do flow x y; flow y x
 
 /-- `flow actual expected`: shape unification plus the directional effect comparison of
 spec §7 rule 8. The direction reverses under an arrow's parameter, and under a type argument as
@@ -229,7 +224,7 @@ def joinArg (join : Bool → Ty → Ty → M Ty) (flow : Ty → Ty → M Unit) (
     Variance → Ty → Ty → M Ty
   | .co, x, y => join pos x y
   | .contra, x, y => join (!pos) x y
-  | .inv, x, y => do rekeyEffect "variance-inv" (do flow x y; flow y x); pure x
+  | .inv, x, y => do flow x y; flow y x; pure x
 
 /-- Peer join, with the polarity that reverses under a parameter: the least upper bound at
 positive depth, the greatest lower bound at negative depth (spec §7 rule 8, "A peer join is
@@ -1202,8 +1197,9 @@ structure Marks where
 
 def Marks.join (a b : Marks) : Marks := ⟨a.pos || b.pos, a.neg || b.neg⟩
 
-/-- spec §7 rule 8: only positive is covariant, only negative contravariant, both or none
-invariant. -/
+/-- spec §7 rule 8: only positive is covariant, only negative contravariant, both invariant.
+`withVariance` leaves no parameter unmarked; none reads as invariant too, which fails towards a
+reject. -/
 def Marks.variance : Marks → Variance
   | ⟨true, false⟩ => .co
   | ⟨false, true⟩ => .contra
@@ -1249,20 +1245,23 @@ def MarkTab.step (types : List TypeInfo) (ctors : List CtorInfo) (mt : MarkTab) 
     let fs := (ctors.filter (·.ty == ti.name)).flatMap (·.fields)
     (mt.get ti.name i).join (genMarksList mt.get i true fs))
 
-/-- spec §7 rule 8: "start with no marks and repeat until no mark changes". A pass that changes
-something sets at least one of the `2 × parameters` marks, so `2 × parameters + 1` passes reach
-the fixed point. -/
+/-- spec §7 rule 8: "repeat until no mark changes". A pass that changes something sets at least
+one of the `2 × parameters` marks, so `2 × parameters + 1` passes reach the fixed point. -/
 def MarkTab.fix (types : List TypeInfo) (ctors : List CtorInfo) : Nat → MarkTab → MarkTab
   | 0, mt => mt
   | k + 1, mt =>
     let mt' := MarkTab.step types ctors mt
     if mt' == mt then mt else MarkTab.fix types ctors k mt'
 
-/-- Each declared type with its parameters' variances. -/
+/-- Each declared type with its parameters' variances. spec §7 rule 8: "Start with no marks and
+repeat until no mark changes; then mark every parameter still unmarked both ways, and repeat again
+until no mark changes." After that no parameter is unmarked. -/
 def withVariance (types : List TypeInfo) (ctors : List CtorInfo) : List TypeInfo :=
   let start : MarkTab := types.map fun ti => (ti.name, List.replicate ti.nparams {})
   let fuel := 2 * (types.map (·.nparams)).sum + 1
   let mt := MarkTab.fix types ctors fuel start
+  let mt := mt.map fun (n, ms) => (n, ms.map fun m => if m == {} then ⟨true, true⟩ else m)
+  let mt := MarkTab.fix types ctors fuel mt
   types.map fun ti =>
     { ti with vars := (List.range ti.nparams).map fun i => (mt.get ti.name i).variance }
 
@@ -1302,7 +1301,7 @@ def checkTypes (p : Program) : Except CErr Table := do
 
 /-- The table with every parameter covariant (`Rules.variance` off). -/
 def Table.covariant (tab : Table) : Table :=
-  { tab with types := tab.types.map fun ti => { ti with vars := [] } }
+  { tab with types := tab.types.map fun ti => { ti with vars := List.replicate ti.nparams .co } }
 
 /-- The checker. `accept` is `ok ()`; a rejection carries `<key>: <detail>`, and `fuel` means a
 run was cut off at `fuel` (never a verdict). -/

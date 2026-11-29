@@ -223,13 +223,18 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   types are kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation
   that applies a type to the wrong number of arguments is rejected.
 
-  Variance entries: `variance-contra`, `variance-contra-accept` and `variance-inv` (compiler bug:
-  spec §7 rule 8 reads each parameter's variance from the fields, the compiler judges every type
-  argument covariantly; BACKLOG P1). A mutation declares a type whose parameter sits under an
-  arrow's parameter, and flows or joins two instantiations that differ only in a callback's
-  effect. The model's own keys `variance-contra` and `variance-inv` name a rejection only variance
-  gives. A model accept the compiler rejects is shaped `variance` when the model with every argument
-  covariant (`Rules.variance` off) rejects it too, so no compiler message shape stands in for it.
+  Variance entries: `variance-*` (compiler bug: spec §7 rule 8 reads each parameter's variance
+  from the fields, the compiler judges every type argument covariantly; BACKLOG P1). A mutation
+  declares a type whose parameter sits under an arrow's parameter, or in a field of a second
+  declared type (phantom, covariant or contravariant), and flows or joins two instantiations that
+  differ only in a callback's effect. A disagreement is shaped `variance: <rest>` only when the
+  model with every argument covariant (`Rules.variance` off) gives the compiler's verdict, so
+  variance alone makes it; `<rest>` is the model's key on a model reject and the compiler's
+  normalised message on a model accept, so each message needs its own entry; there, both the
+  message and the covariant model's key must be effect ones, so a compiler that reports another
+  known gap first keeps that gap's shape. Any other
+  disagreement in the same program keeps its plain shape. The covariant run happens only for a
+  disagreement.
 
 ## 7. Drift gate
 
@@ -371,8 +376,9 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      One judgment rule lands early: `Flows.adt` (a type argument flows by its parameter's
      variance, spec §7 rule 8), so the soundness of `flow` and `joinTy` stays a lemma over all
      types. The variances are read from the fields (`Program.variance` in the judgment,
-     `withVariance` in the checker, each from the spec text) and reach `Flows` as a table `V`.
-     Landed. Half the programs declare 1-3 types (recursive, mutual, now and then uninhabited);
+     `withVariance` in the checker, each from the spec text) and reach `Flows` as a table `V`. A
+     type neither table holds reads as invariant, so T2 over ADT-free programs takes the all-`inv`
+     table, which no derivation of such a program reads. Landed. Half the programs declare 1-3 types (recursive, mutual, now and then uninhabited);
      values come from constructor calls, nullary constructors and bare constructors in slots; a
      `match` on any non-arrow type takes full, partial-plus-catch-all, split and diagonal pattern
      sets. Every written type, in a field, a signature or an annotation, names a declared type
