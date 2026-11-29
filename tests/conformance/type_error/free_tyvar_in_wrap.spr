@@ -1,0 +1,6 @@
+module main
+
+wrap W = Maybe a
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("hi")

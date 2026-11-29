@@ -1,0 +1,6 @@
+module main
+
+type R = (x: Int, y: List a)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("hi")

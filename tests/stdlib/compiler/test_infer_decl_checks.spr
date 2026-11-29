@@ -74,6 +74,14 @@ fn main() -> Unit !{IO} =
     v3 <- run_check("type T = | T Int | Node R\ntype R = | R T (Vector Bool)")
     assert_true(state, "mutually recursive and builtin types accepted", is_ok(v3))
 
+    v4 <- run_check("type T = | C a | D Bogus")
+    assert_true(state, "an unknown name is reported before an unbound variable",
+      fails_with(v4, "unknown type name `Bogus`"))
+
+    v5 <- run_check("type T = | C a")
+    assert_true(state, "an unbound type variable carries the type-validation prefix",
+      fails_with(v5, "type-validation: type variable `a` in a field of `T`"))
+
     # Class vocabulary and instance signatures
     c1 <- run_check("class Sz t\n  fn sz(x: t) -> Int\ninstance Sz Int\n  fn sz(x: Int) -> Int = x")
     assert_true(state, "instance of a declared class", is_ok(c1))

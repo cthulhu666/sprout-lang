@@ -918,7 +918,7 @@ fn register_one_ctor(
   # path they are re-instantiated to rigid skolems; see instantiate_ctor_pattern.
   #
   # exist_constraints (Stage 0b): a constrained existential like `Shown (any
-  # ToString)` records `ToString existv0` here. Threading them into the scheme's
+  # ToString)` records `ToString any$0` here. Threading them into the scheme's
   # constraint field (as (head_token, class) pairs keyed by the exist var name)
   # routes construction through the SAME §13.3(B) dict-injection path a `where C a`
   # function uses: `constrained_fn_field(name)` reads these back, so `Shown(42)`
@@ -7909,11 +7909,12 @@ fn untracked_reason(field: types.Type, env: linear_check.LinEnv) -> String =
 # Forward references are safe: this pass runs after pre_scan_fn_decls has
 # already collected all type names for the entire module.
 #
-# Positions covered: TypeDecl constructor fields, RecordDecl fields, AliasDecl RHS.
-# ClassDecl/InstanceDecl/FnDecl signature positions are not yet covered (follow-up).
+# Positions covered: TypeDecl constructor fields, RecordDecl fields, WrapDecl inner type,
+# AliasDecl RHS. ClassDecl/InstanceDecl/FnDecl signature positions are not yet covered.
 #
-# Type parameters (always lowercase in Sprout, e.g. `a`, `b`) are detected by
-# source.is_lowercase_name and skipped without consulting the declared set.
+# Two checks per declaration: an unknown uppercase name (validate_te), and a lowercase type
+# variable the declaration does not bind (unbound_type_var, spec §5.6). A lowercase name is a
+# variable, so validate_te skips it without consulting the declared set.
 # Qualified names (e.g. `stdlib.compiler.ast.TypeExpr`) are stripped to their
 # short form before lookup, matching the after_last_dot convention used
 # throughout lookup_type_var.
@@ -7966,16 +7967,39 @@ fn validate_record_fields(fields: List ast.RecordFieldDecl, decl_name: String,
                           declared: Set) -> Maybe String =
   validate_te_list(ast.record_field_type_exprs(fields), decl_name, declared)
 
+# A type variable a declaration's types name but its parameter list does not bind (spec §5.6).
+# `bound` is the parameters plus, for a constructor, its `exists` variables; among the unbound
+# variables the first in source order is named, with `part` saying which part of the declaration
+# holds it. `validate_decl` runs the unknown-name check (`validate_te`) first, over the whole
+# declaration, so an unknown name in a later constructor is reported before this one.
+fn unbound_type_var(tes: List ast.TypeExpr, bound: List String, decl_name: String,
+                    part: String) -> Maybe String =
+  match first_absent_tyvar(list_reverse(ast.te_vars_list(tes, Nil)), bound) with
+  | Nothing -> Nothing
+  | Just v ->
+      let short = string.after_last_dot(decl_name)
+      in Just("type-validation: type variable `" ++ v ++ "` in " ++ part ++ " of `" ++ short
+              ++ "` is not one of `" ++ short ++ "`'s parameters")
+
+fn unbound_ctor_type_var(ctor: ast.TypeConstructor, params: List String, decl_name: String) -> Maybe String =
+  match ctor with
+  | ast.TypeConstructor _ fields exist_vars _ _ ->
+      unbound_type_var(fields, list_append(params, exist_vars), decl_name, "a field")
+
 fn validate_decl(decl: ast.Decl, declared: Set) -> Maybe String =
   match decl with
-  | ast.TypeDecl name _ ctors _ _ _ _ ->
-      validate_ctors(ctors, name, declared)
-  | ast.RecordDecl name _ fields _ _ _ _ ->
-      validate_record_fields(fields, name, declared)
-  | ast.AliasDecl name _ rhs _ ->
-      validate_te(rhs, name, declared)
-  | ast.WrapDecl name _ inner _ _ _ _ ->
-      validate_te(inner, name, declared)
+  | ast.TypeDecl name params ctors _ _ _ _ ->
+      let Nothing = validate_ctors(ctors, name, declared) else Just(e) -> Just(e)
+      in find_map(unbound_ctor_type_var(_, params, name), ctors)
+  | ast.RecordDecl name params fields _ _ _ _ ->
+      let Nothing = validate_record_fields(fields, name, declared) else Just(e) -> Just(e)
+      in unbound_type_var(ast.record_field_type_exprs(fields), params, name, "a field")
+  | ast.AliasDecl name params rhs _ ->
+      let Nothing = validate_te(rhs, name, declared) else Just(e) -> Just(e)
+      in unbound_type_var([rhs], params, name, "the definition")
+  | ast.WrapDecl name params inner _ _ _ _ ->
+      let Nothing = validate_te(inner, name, declared) else Just(e) -> Just(e)
+      in unbound_type_var([inner], params, name, "the wrapped type")
   | _ -> Nothing
 
 fn validate_all_decls(decls: List ast.Decl, declared: Set) -> Maybe(source.SourcePos, String) =
@@ -9153,7 +9177,7 @@ fn kind_subject_text(c: ast.TypeConstraint, short: String, te: ast.TypeExpr, in_
     | _ -> kind_type_subject_text(c, te, got)
 
 # `any C` writes no variable of its own, so naming the one the parser made up would
-# print `existv0`.
+# print `any$0`.
 fn kind_var_subject_text(c: ast.TypeConstraint, short: String, v: String, te: ast.TypeExpr,
                          got: String) -> String =
   if types.is_exist_var(v) then "`any " ++ short ++ "` stands for a type of kind " ++ got

@@ -117,7 +117,7 @@ cache answers; it asks only which names reach a leaf.
 
 | `t` | Answer |
 |---|---|
-| `TConst n` | `n ∈ holds` or `n ∈ marked` (a skolem, `$ex_` or `existv<n>` is only in `marked`) |
+| `TConst n` | `n ∈ holds` or `n ∈ marked` (a skolem, `$ex_` or `any$<n>` is only in `marked`) |
 | `TApp`, spine head `h` | `h` answered as `TConst` or `TVar` would be; if that says no, walk the arguments whose position is not in `phantom[h]` |
 | `TTuple` | `Tuple<n> ∈ marked`, as today's walk reads only that mark, then the components |
 | `TVar v` | `v ∈ marked` |

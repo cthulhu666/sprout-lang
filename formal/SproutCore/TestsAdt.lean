@@ -373,9 +373,9 @@ def unknownField : Program := ⟨[.typeD "T" [] [("C", [.adt "Foo" []])]]⟩
 -- compiler: rejects, in the bundler (`bundle:`), which the oracle counts a harness error
 #guard rejectKey unknownField == "unknown-type"
 
-/-- A type variable the declaration does not bind: `type T = | C a`. Compiler: accepts. Spec
+/-- A type variable the declaration does not bind: `type T = | C a`. Compiler: rejects. Spec
 §5.6 allows only "a lowercase type variable … bound by the enclosing type declaration's parameter
-list"; the model follows it. A compiler bug, allowlisted as `free-tyvar`. -/
+list"; the model follows it. -/
 def freeVarField : Program := ⟨[.typeD "T" [] [("C", [.named "a"])]]⟩
 
 #guard rejectKey freeVarField == "unbound-tyvar"

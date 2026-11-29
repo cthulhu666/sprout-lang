@@ -1,0 +1,27 @@
+module main
+
+# Type variables a declaration binds, or an `exists` prefix or `any` introduces, stay accepted.
+type Box a = | Box a
+
+type Both a b = | Both (a, b) | Fn (a -> b)
+
+type Rec a = (value: a, tag: String)
+
+wrap Tagged a = List a
+
+type alias Pairs a = List(a, a)
+
+type Hidden = | exists a. Hidden a
+
+type Shown = | Shown (any ToString)
+
+type Mixed a = | exists b. Mixed a b
+
+fn unbox(b: Box Int) -> Int =
+  match b with
+  | Box n -> n
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(unbox(Box(7))))
+    print(Rec(value = 1, tag = "t").tag)

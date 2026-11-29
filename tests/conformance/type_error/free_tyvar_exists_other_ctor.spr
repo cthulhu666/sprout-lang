@@ -1,0 +1,7 @@
+module main
+
+# An `exists` prefix scopes over its own constructor only (spec §5.6).
+type T = | exists a. C Int | D a
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("hi")

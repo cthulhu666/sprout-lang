@@ -147,10 +147,6 @@ Legend:
   completely", a branch "after all constructors"). `prefix_has_full_ctor` in `infer.sprout` counts
   a branch only when every sub-pattern is `_` or a variable. Found by the Lean oracle
   (`unreachable-ctor-repeat`, `unreachable-after-ctors`); add a `type_error/` fixture with the fix.
-- [ ] `P3` **A constructor field may name a type variable its declaration does not bind.**
-  `type T = | C a` is accepted, and `a` then acts as an opaque type no value has. Spec §5.6 allows
-  only "a lowercase type variable ... bound by the enclosing type declaration's parameter list".
-  Found by the Lean oracle (`free-tyvar`); add a `type_error/` fixture with the fix.
 - [ ] `P3` **The spec does not say whether a pattern may bind one name twice.** `| (a, a) -> a` is
   accepted, and the body sees one of the two. §5.5 and §7 rule 6 are silent. Decide (reject, or
   say which binding wins). The Lean model accepts, as the compiler does.

@@ -25,7 +25,3 @@ unreachable-tuple | model-accepts/compiler-rejects: Unreachable match branch | t
 # (every flagged branch is useless) covers a model false positive there by proof.
 unreachable-ctor-repeat | model-rejects/compiler-accepts: unreachable | compiler misses a repeat of a constructor an earlier branch covers without catch-alls (spec §5.5)
 unreachable-after-ctors | model-rejects/compiler-accepts: unreachable | compiler misses a branch after every constructor is covered without catch-alls (spec §5.5)
-# Compiler bug: spec §5.6 allows a lowercase type variable in a field only when the declaration's
-# parameter list binds it; the compiler accepts `type T = | C a` and reads `a` as an opaque type.
-# The model's `unbound-tyvar` key has this one cause, so the shape hides nothing else.
-free-tyvar | model-rejects/compiler-accepts: unbound-tyvar | compiler accepts a field type variable the declaration does not bind (spec §5.6)

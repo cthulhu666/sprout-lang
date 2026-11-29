@@ -1901,8 +1901,10 @@ fn any_class_at(tokens: Vec token.Token, i: Int) -> Maybe (String, Int) =
           else Nothing
       | Nothing -> Nothing
 
+# `$` opens no source identifier, so the name cannot be written by a user (cf. `$b` in
+# unifier.derived_var); it stays lowercase so type-variable tests still see a variable.
 fn build_any_field(class_name: String, idx: Int, next_i: Int) -> (ast.TypeExpr, String, ast.TypeConstraint, Int) =
-  let var_name = string.concat("existv", int_to_string(idx))
+  let var_name = string.concat("any$", int_to_string(idx))
   in (ast.TypeName(var_name), var_name,
       ast.TypeConstraint(class_name, Cons(ast.TypeName(var_name), Nil)), next_i)
 

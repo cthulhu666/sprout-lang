@@ -1,0 +1,7 @@
+module main
+
+# `any ToString` makes a variable; a user-written `existv0` is not it (spec §5.6).
+type T = | C (any ToString) existv0
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("hi")

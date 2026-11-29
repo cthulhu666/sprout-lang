@@ -281,7 +281,7 @@ fn main() -> Unit !{IO} =
     # other generated one — and the clause must follow, since its head is that same name.
     exist_ctor <- rendered_type(existential_source(), "Shown", sr, Nil, cache)
     assert_true(state, "an existential constructor renames the variable the parser minted",
-      string.contains(exist_ctor, "existv") == false)
+      string.contains(exist_ctor, "any$") == false)
 
     assert_true(state, "its constraint names the variable its type shows",
       string.contains(exist_ctor, "a -> ") && string.contains(exist_ctor, "MyShow a"))

@@ -150,19 +150,19 @@ fn main() -> Unit !{IO} =
         types.effect_pure, Nil)),
       "forall a. a -> a"),
 
-    # `parser.build_any_field` mints this for `(any ToString)`. Unlike the two above it is a
-    # spelling a user could write, so only a numeric tail counts.
+    # `parser.build_any_field` mints this for `(any ToString)`. Lowercase, unlike the two above, but
+    # `$` keeps a user from writing it.
     check_eq("an existential variable is renamed",
-      types.scheme_to_string(types.scheme_quantified(Cons("existv0", Nil),
-        types.TFunc(types.TVar(types.tyvar_id("existv0")), types.TConst(types.type_id("Shown")),
+      types.scheme_to_string(types.scheme_quantified(Cons("any$0", Nil),
+        types.TFunc(types.TVar(types.tyvar_id("any$0")), types.TConst(types.type_id("Shown")),
           types.effect_pure, types.OwnConsume),
-        types.effect_pure, Cons(("existv0", "ToString"), Nil))),
+        types.effect_pure, Cons(("any$0", "ToString"), Nil))),
       "forall a. a -> Shown where ToString a"),
 
-    check_eq("a name merely starting with existv is left alone",
-      types.scheme_to_string(types.scheme_quantified(Cons("existvalue", Nil),
-        types.TVar(types.tyvar_id("existvalue")), types.effect_pure, Nil)),
-      "forall existvalue. existvalue"),
+    check_eq("a source-writable name like existv0 is left alone",
+      types.scheme_to_string(types.scheme_quantified(Cons("existv0", Nil),
+        types.TVar(types.tyvar_id("existv0")), types.effect_pure, Nil)),
+      "forall existv0. existv0"),
 
     # The monomorphic branch is deliberately untouched: its rendering is not just read by
     # a human, it is sniffed by the REPL's eval path to decide how to run an expression
