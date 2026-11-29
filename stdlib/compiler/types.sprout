@@ -1062,16 +1062,12 @@ export let inst_owner_prefix: String = "#inst/"
 # The three families the compiler mints, each matched at its own spelling. `$` opens every
 # unifier-minted variable and `_unann@` every unannotated-slot placeholder — neither is a
 # name source can write, so those two are exact. The parser's existential variable is the
-# odd one out: `existv0` is writeable, so it is matched only with a numeric tail.
+# odd one out: it is lowercase (so a type-variable test still sees a variable), spelled
+# `any$<n>`, and `$` cannot appear in a source identifier.
 export fn is_generated_var(name: String) -> Bool =
   str_starts_with(name, "$") || is_unann_placeholder(name) || is_exist_var(name)
 
-export fn is_exist_var(name: String) -> Bool =
-  if str_starts_with(name, "existv") then
-    match parse_int(str_slice(name, 6, str_len(name))) with
-    | Just _ -> true
-    | Nothing -> false
-  else false
+export fn is_exist_var(name: String) -> Bool = str_starts_with(name, "any$")
 
 # A binder's POSITION must not decide its display name. Each declaration kind assembles the
 # list its own way — a class method prepends its class parameter (infer.register_class_method),
@@ -1172,7 +1168,7 @@ fn constraint_terms(renamed_vars: List String, rename: Dict String,
 # wrong variable is worse than naming none.
 #
 # A bare head names a VARIABLE and so must follow the rename, or the clause names something
-# the type body does not show: an existential's head is the generated `existv0`
+# the type body does not show: an existential's head is the generated `any$0`
 # (infer.exist_constraint_pairs). A concrete head is in no rename and passes through.
 fn constraint_head_name(renamed_vars: List String, rename: Dict String,
                         head: String) -> Maybe String =

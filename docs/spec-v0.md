@@ -1214,6 +1214,17 @@ time:
 type-validation: unknown type name `Baz` in declaration `Foo`
 ```
 
+A lowercase type variable the parameter list does not bind (and, in a constructor,
+no `exists` prefix introduces) is a compile error at the declaration, in every
+position listed below:
+
+```
+type-validation: type variable `a` in a field of `T` is not one of `T`'s parameters
+```
+
+The message names the part: `a field` (a constructor or record), `the definition` (an alias)
+or `the wrapped type` (a `wrap`).
+
 Forward references between mutually recursive ADTs within the same module are
 allowed — validation runs after all type names in the module have been
 registered.

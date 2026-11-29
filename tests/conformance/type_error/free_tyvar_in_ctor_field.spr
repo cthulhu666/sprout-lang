@@ -1,0 +1,7 @@
+module main
+
+# `a` is not a parameter of `T`, so no value has that type (spec §5.6).
+type T = | C a
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("hi")

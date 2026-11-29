@@ -1,0 +1,7 @@
+module main
+
+# A bound parameter `b` does not excuse the free `a` nested in a function field.
+type T b = | C (b -> a) | D b
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("hi")

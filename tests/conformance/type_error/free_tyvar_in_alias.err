@@ -1,0 +1,1 @@
+type-validation: type variable `a` in the definition of `A` is not one of `A`'s parameters

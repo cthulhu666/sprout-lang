@@ -48,9 +48,6 @@ def witnessAfterCtors : Program := ⟨[.typeD "U" [] [("C", [.tup [.int, .int]])
   matchOn (.adt "U" []) [(.ctor "C" [.tup [.var "a", .var "b"]], .int 1), (.ctor "D" [], .int 2),
     (.wild, .int 3)]]⟩
 
-/-- `type T = | C a`: a field names a type variable the declaration does not bind. -/
-def witnessFreeTyVar : Program := ⟨[.typeD "T" [] [("C", [.named "a"])]]⟩
-
 /-- Witness by allowlist id. -/
 def witnesses : List (String × Program) :=
   [("let-rhs-io", witnessLetRhsIO),
@@ -59,7 +56,6 @@ def witnesses : List (String × Program) :=
    ("unreachable-unit", witnessUnreachableUnit),
    ("unreachable-tuple", witnessUnreachableTuple),
    ("unreachable-ctor-repeat", witnessCtorRepeat),
-   ("unreachable-after-ctors", witnessAfterCtors),
-   ("free-tyvar", witnessFreeTyVar)]
+   ("unreachable-after-ctors", witnessAfterCtors)]
 
 end SproutCore
