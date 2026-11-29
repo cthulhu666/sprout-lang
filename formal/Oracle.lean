@@ -76,16 +76,23 @@ def normMsg (msg : String) : String :=
 
 /-- A model run that ran out of fuel has no verdict, so it has no shape either. `co` is the
 model's verdict with every type argument covariant (`Rules.variance` off), as the compiler judges
-them: a model accept the compiler rejects is named `variance` when that verdict rejects, so the
-compiler's message cannot put it under an unrelated shape. A model reject from variance has its own
-key (`variance-contra`, `variance-inv`). -/
-def shapeOf (m co : Except CErr Unit) (c : CV) : Option String :=
+them; only a disagreement forces it. A disagreement that verdict does not share comes from
+variance alone, and its shape says so: `variance: ` before the compiler's message on a model
+accept, before the model's key on a model reject. Any other disagreement keeps its plain shape, so
+a variance entry cannot hide it, and each compiler message needs its own entry. -/
+def shapeOf (m : Except CErr Unit) (co : Thunk (Except CErr Unit)) (c : CV) : Option String :=
   match m, c with
   | .ok _, .reject msg =>
-    match co with
-    | .error (.reject ..) => some "model-accepts/compiler-rejects: variance"
-    | _ => some s!"model-accepts/compiler-rejects: {normMsg msg}"
-  | .error (.reject key _), .accept => some s!"model-rejects/compiler-accepts: {key}"
+    -- variance explains it only if both refuse an effect: a compiler reporting another gap first
+    -- keeps that gap's shape, and its entry
+    let effect := ((normMsg msg).splitOn "IO function where a pure one is required").length > 1
+    let tag := match co.get with
+      | .error (.reject "effect-slot" _) => if effect then "variance: " else ""
+      | _ => ""
+    some s!"model-accepts/compiler-rejects: {tag}{normMsg msg}"
+  | .error (.reject key _), .accept =>
+    let tag := match co.get with | .ok _ => "variance: " | _ => ""
+    some s!"model-rejects/compiler-accepts: {tag}{key}"
   | _, _ => none
 
 def isFuel (m : Except CErr Unit) : Bool :=
@@ -128,9 +135,9 @@ def compileProg (s : Setup) (p : Program) : IO CV := do
   IO.FS.writeFile file (printProgram s.popts p)
   runCompiler s.cfg file
 
-/-- The model's verdict with every type argument covariant. -/
-def covVerdict (s : Setup) (p : Program) : Except CErr Unit :=
-  checkProgram { s.rules with variance := false } p s.fuel
+/-- The model's verdict with every type argument covariant, run only when `shapeOf` asks. -/
+def covVerdict (s : Setup) (p : Program) : Thunk (Except CErr Unit) :=
+  Thunk.mk fun _ => checkProgram { s.rules with variance := false } p s.fuel
 
 def evalProg (s : Setup) (p : Program) : IO (Except CErr Unit × CV) := do
   return (checkProgram s.rules p s.fuel, ← compileProg s p)

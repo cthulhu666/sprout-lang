@@ -216,20 +216,12 @@ theorem Le.tryCatch {α : Type} {x x' : M α} {h h' : CErr → M α} (hx : Le x 
       rw [h1]
       exact hh _ _ n m s hnm hn
 
-theorem rekeyEffect_le {key : String} {m m' : M Unit} (h : Le m m') :
-    Le (rekeyEffect key m) (rekeyEffect key m') := by
-  unfold rekeyEffect
-  refine Le.tryCatch h (fun k d => ?_) rfl
-  split
-  · exact Le.reject _ _
-  · exact Le.throw' _
-
 theorem flowArg_le {flow flow' : Ty → Ty → M Unit} (hf : ∀ x y, Le (flow x y) (flow' x y))
     (v : Variance) (x y : Ty) : Le (flowArg flow v x y) (flowArg flow' v x y) := by
   cases v <;> simp only [flowArg]
   · exact hf _ _
-  · exact rekeyEffect_le (hf _ _)
-  · exact rekeyEffect_le (Le.bind (hf x y) fun _ => hf y x)
+  · exact hf _ _
+  · exact Le.bind (hf x y) fun _ => hf y x
 
 theorem flowF_le (V : VTab) : ∀ k j, k ≤ j → ∀ a e, Le (flowF V k a e) (flowF V j a e) := by
   intro k
@@ -254,7 +246,7 @@ theorem joinArg_le {join join' : Bool → Ty → Ty → M Ty} {flow flow' : Ty �
   cases v <;> simp only [joinArg]
   · exact hj _ _ _
   · exact hj _ _ _
-  · exact Le.bind (rekeyEffect_le (Le.bind (hf x y) fun _ => hf y x)) fun _ => Le.pure _
+  · exact Le.bind (hf x y) fun _ => Le.bind (hf y x) fun _ => Le.pure _
 
 theorem joinTyF_le (V : VTab) :
     ∀ k j, k ≤ j → ∀ pos a b, Le (joinTyF V k pos a b) (joinTyF V j pos a b) := by

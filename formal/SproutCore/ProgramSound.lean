@@ -47,8 +47,8 @@ theorem Env.app_prelude (θ : Nat → Ty) : Env.app θ preludeEnv = Ctx.prelude 
 
 /-! ### Building `Groups` -/
 
-theorem Groups.snoc_perm {Γ0 Γ1 Γ2 : Ctx} {ds g' gd : List Decl} (h : Groups VTab.co Γ0 ds Γ1)
-    (hg : GroupTy VTab.co Γ1 g' Γ2) (hp : gd.Perm g') : Groups VTab.co Γ0 (ds ++ gd) Γ2 := by
+theorem Groups.snoc_perm {Γ0 Γ1 Γ2 : Ctx} {ds g' gd : List Decl} (h : Groups VTab.inv Γ0 ds Γ1)
+    (hg : GroupTy VTab.inv Γ1 g' Γ2) (hp : gd.Perm g') : Groups VTab.inv Γ0 (ds ++ gd) Γ2 := by
   induction h with
   | nil Γ =>
     exact Groups.step Γ Γ2 Γ2 gd g' [] (by simpa using hp) hg (Groups.nil _)
@@ -122,8 +122,8 @@ theorem declAt_range {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) :
     simp [hi]
 
 theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.Surf) :
-    Wp (runPlan {} pl) (fun _ _ => ∃ Γ, Groups VTab.co Ctx.prelude p.nodes Γ ∧
-      ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk VTab.co Γ sg body) {} := by
+    Wp (runPlan {} pl) (fun _ _ => ∃ Γ, Groups VTab.inv Ctx.prelude p.nodes Γ ∧
+      ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk VTab.inv Γ sg body) {} := by
   have hord : ∀ g ∈ pl.order, ∀ i ∈ g, Decl.Surf (pl.declAt i) := fun g hg i hi =>
     hp _ (Plan.declAt_mem hinv (hinv.order_lt g hg i hi))
   unfold runPlan
@@ -131,7 +131,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
   refine Wp.bind (Wp.forIn_prefix
     (fun (pre : List (List Nat)) (env : Env) s1 => Ext {} s1 ∧ s1.WF ∧ Env.Closed env ∧
       ∃ Γ, (∀ θ, Env.app θ env = Γ) ∧
-        Groups VTab.co Ctx.prelude (pre.flatMap fun g => g.map pl.declAt) Γ)
+        Groups VTab.inv Ctx.prelude (pre.flatMap fun g => g.map pl.declAt) Γ)
     pl.order preludeEnv ⟨Ext.refl _, CState.WF.init, Env.Closed.prelude, Ctx.prelude,
       Env.app_prelude, Groups.nil _⟩ ?_ ?_)
   · intro pre g post env s1 hpre ⟨e1, h1, hcl, Γ, hΓ, hgr⟩
@@ -158,7 +158,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
         refine Wp.pure' ⟨_, rfl, e1.trans ex, w, hcl', ?_⟩
         have hnf' : s'.NF := ex.nf hnf1
         obtain ⟨θ, hθg⟩ := pick_grounding (zts := [zt]) w hnf' (by simpa using hu)
-          (P := fun θ => GroupTy VTab.co (Env.app θ env) [Decl.letD nm a i] (Env.app θ env'))
+          (P := fun θ => GroupTy VTab.inv (Env.app θ env) [Decl.letD nm a i] (Env.app θ env'))
           (fun B hB θ hθ hm => hz B (hB zt (by simp)) θ hθ (hm zt (by simp)))
         refine ⟨Env.app θ env', fun θ' => Env.app_closed hcl' θ' θ, ?_⟩
         rw [hΓ θ] at hθg
@@ -196,7 +196,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
         refine Wp.pure' ⟨_, rfl, e1.trans ex, w, hcl', ?_⟩
         have hnf' : s'.NF := ex.nf hnf1
         obtain ⟨θ, hθg⟩ := pick_grounding (zts := zts) w hnf' hu
-          (P := fun θ => GroupTy VTab.co (Env.app θ env) _ (Env.app θ env')) hz
+          (P := fun θ => GroupTy VTab.inv (Env.app θ env) _ (Env.app θ env')) hz
         refine ⟨Env.app θ env', fun θ' => Env.app_closed hcl' θ' θ, ?_⟩
         rw [hΓ θ] at hθg
         have hperm : (g.map pl.declAt).Perm (List.map FnInfo.toDecl (List.filterMap
@@ -215,7 +215,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
         simpa [List.flatMap_append] using this
   · intro env s1 ⟨e1, h1, hcl, Γ, hΓ, hgr⟩
     have hnf1 : s1.NF := e1.nf CState.NF.init
-    have hgr' : Groups VTab.co Ctx.prelude p.nodes Γ := by
+    have hgr' : Groups VTab.inv Ctx.prelude p.nodes Γ := by
       refine hgr.perm ?_
       rw [flatMap_map_decl, ← declAt_range hinv]
       exact hinv.order_perm.map _
@@ -226,7 +226,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
       exact this
     refine Wp.bind (Wp.forIn_prefix
       (fun (pre2 : List (Nat × Option (Ty × Eff) × Expr)) (_ : PUnit) s2 => Ext s1 s2 ∧ s2.WF ∧
-        ∀ m ∈ pre2, MainOk VTab.co Γ m.2.1 m.2.2) pl.mains PUnit.unit ⟨Ext.refl _, h1, by simp⟩
+        ∀ m ∈ pre2, MainOk VTab.inv Γ m.2.1 m.2.2) pl.mains PUnit.unit ⟨Ext.refl _, h1, by simp⟩
         ?_ ?_)
     · intro pre2 m post u s2 hpre2 ⟨e2, h2, hdone⟩
       have hmm : m ∈ pl.mains := by rw [← hpre2]; simp
@@ -278,30 +278,28 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
       obtain ⟨pos, hpos⟩ := (hinv.mains_eq sg body).mp hm
       exact hdone _ hpos
 
+theorem Program.typeDecls_of_surf {p : Program} (hp : p.Surf) : p.typeDecls = [] := by
+  unfold Program.typeDecls
+  rw [List.filterMap_eq_nil_iff]
+  intro d hd
+  have := hp d hd
+  cases d <;> simp_all [Decl.Surf]
+
 /-- A program without type declarations has the empty table. -/
 theorem checkTypes_of_surf {p : Program} (hp : p.Surf) : checkTypes p = .ok {} := by
-  have hd : p.typeDecls = [] := by
-    unfold Program.typeDecls
-    rw [List.filterMap_eq_nil_iff]
-    intro d hd
-    have := hp d hd
-    cases d <;> simp_all [Decl.Surf]
   unfold checkTypes
-  simp [hd]
+  simp [Program.typeDecls_of_surf hp]
   rfl
 
-/-- A program without type declarations reads every parameter as covariant. -/
-theorem Program.variance_of_surf {p : Program} (hp : p.Surf) : p.variance = VTab.co := by
-  have ht : p.types = [] := by
-    unfold Program.types
-    rw [List.filterMap_eq_nil_iff]
-    intro d hd
-    have := hp d hd
-    cases d <;> simp_all [Decl.Surf]
+/-- A program without type declarations reads every parameter as invariant, as the checker's empty
+table does. Such a program names no declared type, so no derivation reaches `Flows.adt` and the
+table is never read. -/
+theorem Program.variance_of_surf {p : Program} (hp : p.Surf) : p.variance = VTab.inv := by
+  have hd := Program.typeDecls_of_surf hp
+  have hm : ∀ k, p.marksFrom [] k = [] := by
+    intro k; cases k <;> simp [Program.marksFrom, hd]
   funext n i
-  have hm : ∀ k, p.marks k = [] := by
-    intro k; cases k <;> simp [Program.marks, ht]
-  simp [Program.variance, hm, VTab.co]
+  simp [Program.variance, hd, hm, VTab.inv]
 
 /-- **T2 for whole programs.** If the checker accepts a program whose written types are surface
 types and whose terms are surface terms (what the parser builds: no metavariable, skolem or `gen`),

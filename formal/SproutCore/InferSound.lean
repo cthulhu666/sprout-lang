@@ -8,7 +8,7 @@ import SproutCore.SolvesExists
 theorem infer_sound_run : s.WF → s.NF → Env.WF s.sz env → Env.NF env → e.Src → e.Surf →
     (infer {} env e).go n s = .ok ((t, ε), s') →
     Ext s s' ∧ s'.WF ∧ s'.NF ∧ Ty.WF s'.sz 0 t ∧ t.NF ∧
-      ∀ θ, Solves θ s' → HasType VTab.co (Env.app θ env) e (Ty.app θ t) ε
+      ∀ θ, Solves θ s' → HasType VTab.inv (Env.app θ env) e (Ty.app θ t) ε
 ```
 Every grounding that solves the final state types the expression: Naraschewski and Nipkow's
 Algorithm W soundness shape. The state also only grew and stayed well formed, the type is in range,
@@ -566,10 +566,10 @@ theorem infer_sound_run {s : CState} {env : Env} {e : Expr} {n : Nat} {t : Ty} {
     (hsrc : e.Src) (hsurf : e.Surf)
     (hrun : (infer {} env e).go n s = .ok ((t, ε), s')) :
     Ext s s' ∧ s'.WF ∧ s'.NF ∧ Ty.WF s'.sz 0 t ∧ t.NF ∧
-      ∀ θ, Solves θ s' → HasType VTab.co (Env.app θ env) e (Ty.app θ t) ε :=
+      ∀ θ, Solves θ s' → HasType VTab.inv (Env.app θ env) e (Ty.app θ t) ε :=
   infer_sound {} rfl e env
     (fun r s2 => Ext s s2 ∧ s2.WF ∧ s2.NF ∧ Ty.WF s2.sz 0 r.1 ∧ r.1.NF ∧
-      ∀ θ, Solves θ s2 → HasType VTab.co (Env.app θ env) e (Ty.app θ r.1) r.2)
+      ∀ θ, Solves θ s2 → HasType VTab.inv (Env.app θ env) e (Ty.app θ r.1) r.2)
     s hs hnf he hen hsrc hsurf
     (fun t ε s' ex hw ht nt hty => ⟨ex, hw, ex.nf hnf, ht, nt, hty⟩) n (t, ε) s' hrun
 
@@ -579,7 +579,7 @@ theorem infer_sound_exists {s : CState} {env : Env} {e : Expr} {n : Nat} {t : Ty
     {s' : CState} (hs : s.WF) (hnf : s.NF) (he : Env.WF s.sz env) (hen : Env.NF env)
     (hsrc : e.Src) (hsurf : e.Surf)
     (hrun : (infer {} env e).go n s = .ok ((t, ε), s')) :
-    ∃ θ, HasType VTab.co (Env.app θ env) e (Ty.app θ t) ε := by
+    ∃ θ, HasType VTab.inv (Env.app θ env) e (Ty.app θ t) ε := by
   obtain ⟨_, hw, hn, _, _, hty⟩ := infer_sound_run hs hnf he hen hsrc hsurf hrun
   obtain ⟨θ, hθ⟩ := exists_solves hw hn
   exact ⟨θ, hty θ hθ⟩

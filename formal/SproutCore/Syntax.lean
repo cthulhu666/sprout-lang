@@ -140,8 +140,12 @@ inductive Variance where
 /-- `V n i`: the variance of parameter `i` of the declared type `n`. -/
 abbrev VTab := String → Nat → Variance
 
-/-- Every parameter covariant: the table of a program that declares no type. -/
+/-- Every parameter covariant. -/
 def VTab.co : VTab := fun _ _ => .co
+
+/-- Every parameter invariant: what a table reads for a type it does not hold, so the table of a
+program that declares no type. -/
+def VTab.inv : VTab := fun _ _ => .inv
 
 /-- The arguments of `n`, from parameter `i` on, each with its parameter's variance. -/
 def argVars (V : VTab) (n : String) : Nat → List Ty → List Ty → List (Variance × Ty × Ty)

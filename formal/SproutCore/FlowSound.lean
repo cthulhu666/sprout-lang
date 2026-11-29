@@ -132,9 +132,9 @@ theorem flowArg_sound {flow : Ty → Ty → M Unit}
   cases v <;> simp only [flowArg]
   · exact hf hs hnf hx hxn hy hyn fun s' e w f => h s' e w fun θ hθ p hp => by
       simp only [Variance.pairs, List.mem_singleton] at hp; subst hp; exact f θ hθ
-  · exact rekeyEffect_wp (hf hs hnf hy hyn hx hxn fun s' e w f => h s' e w fun θ hθ p hp => by
-      simp only [Variance.pairs, List.mem_singleton] at hp; subst hp; exact f θ hθ)
-  · refine rekeyEffect_wp (Wp.bind (hf hs hnf hx hxn hy hyn fun s1 e1 w1 f1 => ?_))
+  · exact hf hs hnf hy hyn hx hxn fun s' e w f => h s' e w fun θ hθ p hp => by
+      simp only [Variance.pairs, List.mem_singleton] at hp; subst hp; exact f θ hθ
+  · refine Wp.bind (hf hs hnf hx hxn hy hyn fun s1 e1 w1 f1 => ?_)
     exact hf w1 (e1.nf hnf) (hy.mono e1.sz (Nat.le_refl _)) hyn (hx.mono e1.sz (Nat.le_refl _))
       hxn fun s2 e2 w2 f2 => h s2 (e1.trans e2) w2 fun θ hθ p hp => by
         simp only [Variance.pairs, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -694,13 +694,12 @@ theorem joinArg_sound {join : Bool → Ty → Ty → M Ty} {flow : Ty → Ty →
   cases v <;> simp only [joinArg]
   · exact hj hs hnf hx hxn hy hyn h
   · exact hj hs hnf hx hxn hy hyn h
-  · refine Wp.bind (Wp.mono (rekeyEffect_wp (Q := fun _ s2 => Ext s s2 ∧ s2.WF ∧
-      ∀ θ, Solves θ s2 → Flows V (Ty.app θ x) (Ty.app θ y) ∧ Flows V (Ty.app θ y) (Ty.app θ x))
-      (Wp.bind (hf hs hnf hx hxn hy hyn fun s1 e1 w1 f1 => ?_))) fun _ s2 ⟨e2, w2, f2⟩ =>
-        Wp.pure' (h x s2 e2 w2 (hx.mono e2.sz (Nat.le_refl _)) hxn fun θ hθ =>
-          ⟨(f2 θ hθ).1, (f2 θ hθ).2, Flows.refl_of_ok _ (Ty.app_solved hθ.solved hx hxn), rfl⟩))
-    exact hf w1 (e1.nf hnf) (hy.mono e1.sz (Nat.le_refl _)) hyn (hx.mono e1.sz (Nat.le_refl _))
-      hxn fun s2 e2 w2 f2 => ⟨e1.trans e2, w2, fun θ hθ => ⟨f1 θ (hθ.back e2), f2 θ hθ⟩⟩
+  · refine Wp.bind (hf hs hnf hx hxn hy hyn fun s1 e1 w1 f1 => ?_)
+    refine Wp.bind (hf w1 (e1.nf hnf) (hy.mono e1.sz (Nat.le_refl _)) hyn
+      (hx.mono e1.sz (Nat.le_refl _)) hxn fun s2 e2 w2 f2 => ?_)
+    have e12 := e1.trans e2
+    exact Wp.pure' (h x s2 e12 w2 (hx.mono e12.sz (Nat.le_refl _)) hxn fun θ hθ =>
+      ⟨f1 θ (hθ.back e2), f2 θ hθ, Flows.refl_of_ok _ (Ty.app_solved hθ.solved hx hxn), rfl⟩)
 
 /-- A mapped loop of `joinArg` over a type's arguments. -/
 theorem joinargs_sound {k : Nat} {pos : Bool} {n : String} {xs ys : List Ty}

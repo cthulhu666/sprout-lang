@@ -41,7 +41,7 @@ checker on every program it proves about, to show the two agree.
 * **Variance.** `Flows`, and every relation built on it, takes `V`, the variance of each declared
   type's parameters (spec §7 rule 8). `Program.variance` reads it from the type declarations'
   written fields, as the rule says; `argPairs` (`Syntax.lean`) turns it into the pairs a type's
-  arguments compare. A program without type declarations reads every parameter as covariant.
+  arguments compare. A type the program does not declare reads as invariant.
 * **`Join a b r`** holds when `r` is an upper bound of both branch types: both flow into `r`
   ("judged against a fresh result type that neither branch owns, so both are compared as values").
   `r` is chosen, not computed; the checker's `joinTy` computes the least one. Every use of `r` is
@@ -526,7 +526,8 @@ def Program.nodes (p : Program) : List Decl :=
 abbrev Judgment.Marks := Bool × Bool
 
 /-- spec §7 rule 8: "A parameter marked only positive is covariant. One marked only negative is
-contravariant. One marked both ways, or not at all, is invariant." -/
+contravariant. One marked both ways is invariant." `Program.variance` leaves no parameter
+unmarked; none reads as invariant too. -/
 def Judgment.Marks.variance : Judgment.Marks → Variance
   | (true, false) => .co
   | (false, true) => .contra
@@ -561,36 +562,35 @@ def Ty.marksArgs (M : String → Nat → Judgment.Marks) (v : String) (pos : Boo
     m.or (Ty.marksArgs M v pos n (i + 1) ts)
 end
 
-/-- The type declarations: name, parameters, constructors. -/
-def Program.types (p : Program) : List (String × List String × List (String × List Ty)) :=
-  p.decls.filterMap fun d => match d with
-    | .typeD n ps cs => some (n, ps, cs)
-    | _ => none
-
 /-- The marks of parameter `i` of `n` in a table; none for a type it does not hold. -/
 def Judgment.marksAt (M : List (String × List Judgment.Marks)) (n : String) (i : Nat) :
     Judgment.Marks :=
   ((M.lookup n).bind (·[i]?)).getD (false, false)
 
-/-- The marks of every declared type's parameters after `k` passes. spec §7 rule 8: "For
-recursive types, start with no marks and repeat until no mark changes." A pass reads the types the
-fields name (the type itself too) at the marks so far, and a mark once set stays. -/
-def Program.marks (p : Program) : Nat → List (String × List Judgment.Marks)
-  | 0 => p.types.map fun (n, ps, _) => (n, ps.map fun _ => (false, false))
+/-- The marks of every declared type's parameters after `k` passes from `M0`. A pass reads the
+types the fields name (the type itself too) at the marks so far, and a mark once set stays. -/
+def Program.marksFrom (p : Program) (M0 : List (String × List Judgment.Marks)) :
+    Nat → List (String × List Judgment.Marks)
+  | 0 => M0
   | k + 1 =>
-    let M := p.marks k
-    p.types.map fun (n, ps, cs) => (n, ps.zipIdx.map fun (v, i) =>
+    let M := p.marksFrom M0 k
+    p.typeDecls.map fun (n, ps, cs) => (n, ps.zipIdx.map fun (v, i) =>
       (cs.flatMap (·.2)).foldl (fun m t => m.or (t.marks (Judgment.marksAt M) v true))
         (Judgment.marksAt M n i))
 
-/-- spec §7 rule 8: the variance of each declared type's parameters. Each pass that changes a mark
-sets one of the `2 × parameters` marks, so that many passes reach the fixed point; a type the
-program does not declare reads as covariant. -/
+/-- spec §7 rule 8: the variance of each declared type's parameters. "Start with no marks and
+repeat until no mark changes; then mark every parameter still unmarked both ways, and repeat again
+until no mark changes." Each pass that changes a mark sets one of the `2 × parameters` marks, so
+that many passes reach each fixed point. A type the program does not declare reads as invariant,
+which fails towards a reject. -/
 def Program.variance (p : Program) : VTab :=
-  let M := p.marks (2 * (p.types.map (·.2.1.length)).sum)
+  let k := 2 * (p.typeDecls.map (·.2.1.length)).sum
+  let M := p.marksFrom (p.typeDecls.map fun (n, ps, _) => (n, ps.map fun _ => (false, false))) k
+  let M := p.marksFrom
+    (M.map fun (n, ms) => (n, ms.map fun m => if m == (false, false) then (true, true) else m)) k
   fun n i => match (M.lookup n).bind (·[i]?) with
     | some m => m.variance
-    | none => .co
+    | none => .inv
 
 /-- The program is well-typed. -/
 def Program.Typed (p : Program) : Prop :=

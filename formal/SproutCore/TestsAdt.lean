@@ -468,13 +468,23 @@ def checkerVars (p : Program) (n : String) : List Variance :=
   | .error _ => []
 
 def judgmentVars (p : Program) (n : String) : List Variance :=
-  match p.types.find? (·.1 == n) with
+  match p.typeDecls.find? (·.1 == n) with
   | some (_, ps, _) => (List.range ps.length).map (p.variance n)
   | none => []
 
 /-- Both readings give `vs` for `n`. -/
 def varsAre (p : Program) (n : String) (vs : List Variance) : Bool :=
   checkerVars p n == vs && judgmentVars p n == vs
+
+/-- The model with every type argument covariant (`Rules.variance` off), as the compiler judges. -/
+def coAccepts (p : Program) : Bool := (checkProgram { variance := false } p).toBool
+
+/-- Only variance rejects `p`: the oracle's `variance: ` shape on a model reject. A failed effect
+comparison keeps its `effect-slot` key under a type argument. -/
+def varianceRejects (p : Program) : Bool := rejectKey p == "effect-slot" && coAccepts p
+
+/-- Only variance accepts `p`: the oracle's `variance: ` shape on a model accept. -/
+def varianceAccepts (p : Program) : Bool := accepts p && !coAccepts p
 
 def cbPure : Ty := .arr [.int] .unit .pure
 def cbIO : Ty := .arr [.int] .unit .io
@@ -503,15 +513,15 @@ def covField : Program := ⟨[contraD,
   .mainFn (some (.unit, .io)) (.app (.var "run") [.app (.var "up") [.app (.var "mk") []]])]⟩
 
 -- compiler: accepts, and the binary prints `hi` (BACKLOG P1, allowlisted as `variance-contra`)
-#guard rejectKey covField == "variance-contra"
+#guard varianceRejects covField
 
 /-- The contravariant direction: an `S (Int -> Unit !{IO})` passes as an `S (Int -> Unit)`. -/
 def contraUp : Program := passAs [contraD] "S" cbIO cbPure
 
 -- compiler: rejects the first (BACKLOG P1, allowlisted as `variance-contra-accept`), accepts the
 -- second (allowlisted as `variance-contra`)
-#guard accepts contraUp
-#guard rejectKey (passAs [contraD] "S" cbPure cbIO) == "variance-contra"
+#guard varianceAccepts contraUp
+#guard varianceRejects (passAs [contraD] "S" cbPure cbIO)
 
 /-- `type I a = | I (a -> Unit) a`: `a` is marked both ways, so invariant. -/
 def invD : Decl := .typeD "I" ["a"] [("I", [.arr [.named "a"] .unit .pure, .named "a"])]
@@ -519,8 +529,8 @@ def invD : Decl := .typeD "I" ["a"] [("I", [.arr [.named "a"] .unit .pure, .name
 #guard varsAre ⟨[invD]⟩ "I" [.inv]
 
 -- compiler: accepts the first (BACKLOG P1, allowlisted as `variance-inv`), rejects the second
-#guard rejectKey (passAs [invD] "I" cbPure cbIO) == "variance-inv"
-#guard rejectKey (passAs [invD] "I" cbIO cbPure) == "variance-inv"
+#guard varianceRejects (passAs [invD] "I" cbPure cbIO)
+#guard rejectKey (passAs [invD] "I" cbIO cbPure) == "effect-slot"
 #guard accepts (passAs [invD] "I" cbIO cbIO)
 
 /-- `type Box a = | Box a`: covariant. -/
@@ -539,21 +549,47 @@ def phantomD : Decl := .typeD "P" ["a"] [("P", [.int])]
 #guard varsAre ⟨[phantomD]⟩ "P" [.inv]
 
 -- compiler: accepts the first, rejects the second
-#guard rejectKey (passAs [phantomD] "P" cbPure cbIO) == "variance-inv"
-#guard rejectKey (passAs [phantomD] "P" cbIO cbPure) == "variance-inv"
+#guard varianceRejects (passAs [phantomD] "P" cbPure cbIO)
+#guard rejectKey (passAs [phantomD] "P" cbIO cbPure) == "effect-slot"
 #guard accepts (passAs [phantomD] "P" cbPure cbPure)
+
+/-- `type S a = | S (P a) a`: the first round marks `a` only positive, from the plain field, since
+`P`'s `a` has no marks to pass on. The second marks `P`'s `a` both ways, and `P a` passes both on,
+so `S` is invariant, as strict as `P`. Read as covariant, an `S` could carry a `Chan` against the
+direction its hidden operations need. -/
+def holdsPhantomD : Decl := .typeD "S" ["a"] [("S", [.adt "P" [.named "a"], .named "a"])]
+
+#guard varsAre ⟨[phantomD, holdsPhantomD]⟩ "S" [.inv]
+
+-- compiler: accepts the first (BACKLOG P1), rejects the second
+#guard varianceRejects (passAs [phantomD, holdsPhantomD] "S" cbPure cbIO)
+#guard rejectKey (passAs [phantomD, holdsPhantomD] "S" cbIO cbPure) == "effect-slot"
+
+/-- `type Q b = | Q (S b)`, `S` as above: the second round reaches `Q` through `S b`. -/
+def holdsHoldsD : Decl := .typeD "Q" ["b"] [("Q", [.adt "S" [.named "b"]])]
+
+#guard varsAre ⟨[phantomD, holdsPhantomD, holdsHoldsD]⟩ "Q" [.inv]
+#guard varianceRejects (passAs [phantomD, holdsPhantomD, holdsHoldsD] "Q" cbPure cbIO)
+
+/-- `type R a b = | R (a -> Unit) (R a b)`: `b` has no marks after the first round, so the second
+marks it both ways; `a` keeps the only-negative marks the first round gave it. -/
+def recPhantomD : Decl := .typeD "R" ["a", "b"]
+  [("R", [.arr [.named "a"] .unit .pure, .adt "R" [.named "a", .named "b"]])]
+
+#guard varsAre ⟨[recPhantomD]⟩ "R" [.contra, .inv]
 
 /-- `type L a = | Nil | Cons (a -> Unit) (L a)`: the recursive `L a` passes on what `a` has so
 far, starting from none, so `a` stays contravariant. Reading a parameter with no marks yet as
-covariant would mark it positive and make `L` invariant. -/
+covariant would mark it positive and make `L` invariant. That is why the first round starts from
+no marks rather than from the second round's both. -/
 def listD : Decl := .typeD "L" ["a"]
   [("Nil", []), ("Cons", [.arr [.named "a"] .unit .pure, .adt "L" [.named "a"]])]
 
 #guard varsAre ⟨[listD]⟩ "L" [.contra]
 
 -- compiler: rejects the first, accepts the second (BACKLOG P1)
-#guard accepts (passAs [listD] "L" cbIO cbPure)
-#guard rejectKey (passAs [listD] "L" cbPure cbIO) == "variance-contra"
+#guard varianceAccepts (passAs [listD] "L" cbIO cbPure)
+#guard varianceRejects (passAs [listD] "L" cbPure cbIO)
 
 /-- Mutual: `type A a = | A (B a) | AN`, `type B a = | B (a -> Unit) (A a)`. The first pass marks
 only `B`'s `a`; the second reaches `A` through `B a`. Both are contravariant. -/
@@ -565,8 +601,8 @@ def mutualBD : Decl :=
 #guard varsAre ⟨[mutualAD, mutualBD]⟩ "B" [.contra]
 
 -- compiler: rejects the first, accepts the second (BACKLOG P1)
-#guard accepts (passAs [mutualAD, mutualBD] "A" cbIO cbPure)
-#guard rejectKey (passAs [mutualAD, mutualBD] "A" cbPure cbIO) == "variance-contra"
+#guard varianceAccepts (passAs [mutualAD, mutualBD] "A" cbIO cbPure)
+#guard varianceRejects (passAs [mutualAD, mutualBD] "A" cbPure cbIO)
 
 /-- Mutual, invariant after four passes: `type C a = | C (D a)`,
 `type D a = | D (C a -> Unit) | DX (a -> Unit)`. `D`'s `a` is negative; through `C a -> Unit`
@@ -579,8 +615,8 @@ def mutualDD : Decl := .typeD "D" ["a"]
 #guard varsAre ⟨[mutualCD, mutualDD]⟩ "D" [.inv]
 
 -- compiler: accepts the first (BACKLOG P1), rejects the second
-#guard rejectKey (passAs [mutualCD, mutualDD] "C" cbPure cbIO) == "variance-inv"
-#guard rejectKey (passAs [mutualCD, mutualDD] "C" cbIO cbPure) == "variance-inv"
+#guard varianceRejects (passAs [mutualCD, mutualDD] "C" cbPure cbIO)
+#guard rejectKey (passAs [mutualCD, mutualDD] "C" cbIO cbPure) == "effect-slot"
 
 /-- `fn j(c: Bool, x: n a, y: n b) -> n r = if c then x else y` (or `else` first when `swap`). -/
 def joinIf (ds : List Decl) (n : String) (a b r : Ty) (swap : Bool) : Program :=
@@ -599,21 +635,21 @@ def joinMatch (ds : List Decl) (n : String) (a b r : Ty) (swap : Bool) : Program
 -- A contravariant argument joins at the reversed polarity: an `S (Int -> Unit)` and an
 -- `S (Int -> Unit !{IO})` join to `S (Int -> Unit)`, whichever comes first.
 -- compiler: rejects (BACKLOG P1)
-#guard [false, true].all fun sw => accepts (joinIf [contraD] "S" cbPure cbIO cbPure sw)
-#guard [false, true].all fun sw => accepts (joinMatch [contraD] "S" cbPure cbIO cbPure sw)
+#guard [false, true].all fun sw => varianceAccepts (joinIf [contraD] "S" cbPure cbIO cbPure sw)
+#guard [false, true].all fun sw =>
+  varianceAccepts (joinMatch [contraD] "S" cbPure cbIO cbPure sw)
 -- compiler: accepts (BACKLOG P1)
+#guard [false, true].all fun sw => varianceRejects (joinIf [contraD] "S" cbPure cbIO cbIO sw)
 #guard [false, true].all fun sw =>
-  rejectKey (joinIf [contraD] "S" cbPure cbIO cbIO sw) == "variance-contra"
-#guard [false, true].all fun sw =>
-  rejectKey (joinMatch [contraD] "S" cbPure cbIO cbIO sw) == "variance-contra"
+  varianceRejects (joinMatch [contraD] "S" cbPure cbIO cbIO sw)
 
 -- An invariant argument must agree: no result type joins an `I (Int -> Unit)` with an
 -- `I (Int -> Unit !{IO})`, whichever comes first.
 -- compiler: accepts with `I (Int -> Unit !{IO})` (BACKLOG P1), rejects with `I (Int -> Unit)`
 #guard [false, true].all fun sw =>
-  [cbPure, cbIO].all fun r => rejectKey (joinIf [invD] "I" cbPure cbIO r sw) == "variance-inv"
+  [cbPure, cbIO].all fun r => rejectKey (joinIf [invD] "I" cbPure cbIO r sw) == "effect-slot"
 #guard [false, true].all fun sw =>
-  [cbPure, cbIO].all fun r => rejectKey (joinMatch [invD] "I" cbPure cbIO r sw) == "variance-inv"
+  [cbPure, cbIO].all fun r => rejectKey (joinMatch [invD] "I" cbPure cbIO r sw) == "effect-slot"
 #guard [false, true].all fun sw => accepts (joinIf [invD] "I" cbIO cbIO cbIO sw)
 
 /-- The programs above, for printing and the compiler run. -/
@@ -649,7 +685,10 @@ def all : List (String × Program) := [
   ("contraDown", passAs [contraD] "S" cbPure cbIO), ("invUp", passAs [invD] "I" cbPure cbIO),
   ("invDown", passAs [invD] "I" cbIO cbPure), ("boxUp", passAs [boxD] "Box" cbPure cbIO),
   ("boxDown", passAs [boxD] "Box" cbIO cbPure), ("phantomUp", passAs [phantomD] "P" cbPure cbIO),
-  ("phantomDown", passAs [phantomD] "P" cbIO cbPure), ("listUp", passAs [listD] "L" cbIO cbPure),
+  ("phantomDown", passAs [phantomD] "P" cbIO cbPure),
+  ("holdsPhantomDown", passAs [phantomD, holdsPhantomD] "S" cbPure cbIO),
+  ("holdsHoldsDown", passAs [phantomD, holdsPhantomD, holdsHoldsD] "Q" cbPure cbIO),
+  ("listUp", passAs [listD] "L" cbIO cbPure),
   ("listDown", passAs [listD] "L" cbPure cbIO),
   ("mutualUp", passAs [mutualAD, mutualBD] "A" cbIO cbPure),
   ("mutualDown", passAs [mutualAD, mutualBD] "A" cbPure cbIO),

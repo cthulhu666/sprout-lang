@@ -60,9 +60,13 @@ join-order-match | model-accepts/compiler-rejects: Match branch type mismatch: I
 # (a parameter under an arrow's parameter is contravariant, one marked both ways invariant); the
 # compiler still judges every type argument covariantly. `type S a = | S (a -> Unit)`: an
 # `S (Int -> Unit)` passes as an `S (Int -> Unit !{IO})`, so a pure function can call an `!{IO}`
-# callback, and the reverse is refused. The model's keys `variance-contra` and `variance-inv` are
-# rejections only variance gives; `variance` is a model accept that the model with every argument
-# covariant rejects (the oracle's `shapeOf`), so no compiler message shape hides another gap here.
-variance-contra | model-rejects/compiler-accepts: variance-contra | compiler judges a contravariant type argument covariantly, so a pure callback's container passes as an IO one's (spec §7 rule 8) — compiler bug (BACKLOG P1)
-variance-contra-accept | model-accepts/compiler-rejects: variance | compiler judges a contravariant type argument covariantly, so it refuses the contravariant direction (spec §7 rule 8) — compiler bug (BACKLOG P1)
-variance-inv | model-rejects/compiler-accepts: variance-inv | compiler judges an invariant type argument covariantly, so a pure and an IO callback match there (spec §7 rule 8) — compiler bug (BACKLOG P1)
+# callback, and the reverse is refused. A shape starts `variance: ` only when the model with every
+# argument covariant (the oracle's `shapeOf`) gives the compiler's verdict, so variance alone makes
+# the disagreement; any other disagreement keeps its plain shape. A model reject keeps its key
+# (`effect-slot`); a model accept keeps the compiler's message, so each message needs an entry, and
+# is a variance shape only when that message and the covariant model's key are both effect ones.
+variance-contra | model-rejects/compiler-accepts: variance: effect-slot | compiler judges a contravariant type argument covariantly, so a pure callback's container passes as an IO one's (spec §7 rule 8) — compiler bug (BACKLOG P1)
+variance-inv | model-rejects/compiler-accepts: variance: effect-slot | compiler judges an invariant type argument covariantly, so a pure and an IO callback match there (spec §7 rule 8) — compiler bug (BACKLOG P1)
+variance-unmarked | model-rejects/compiler-accepts: variance: effect-slot | compiler judges covariantly a type argument whose parameter only an unmarked parameter's type uses, which spec §7 rule 8's second round makes invariant — compiler bug (BACKLOG P1)
+variance-contra-accept | model-accepts/compiler-rejects: variance: Return type mismatch: IO function where a pure one is required | compiler judges a contravariant type argument covariantly, so it refuses the contravariant direction into a declared result (spec §7 rule 8) — compiler bug (BACKLOG P1)
+variance-contra-call | model-accepts/compiler-rejects: variance: Call type mismatch: IO function where a pure one is required | compiler judges a contravariant type argument covariantly, so it refuses the contravariant direction into a parameter (spec §7 rule 8) — compiler bug (BACKLOG P1)

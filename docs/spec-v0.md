@@ -2767,23 +2767,26 @@ Effect note for v0:
    callback is rejected; declaring it to accept a pure one is legal.
 
    **A type ARGUMENT is judged by its parameter's variance**, read from the type's
-   constructor fields, with aliases expanded. Mark each place the parameter appears in a
-   field: the field itself is positive, an arrow's parameter reverses the mark, an arrow's
-   result and a tuple element keep it, and an argument of another type keeps it, reverses
-   it, gives both or gives none, as that type's parameter is marked only positive, only
-   negative, both ways or not at all. A parameter applied to arguments (`f` in `f a`,
-   §8.5.1) is marked both ways, and an argument of it gives both. For recursive types,
-   start with no marks and repeat until no mark changes. A `wrap` is read from its
-   underlying type. The variance is read from the fields whether or not the type exports
-   its constructors.
+   constructor or record fields, with aliases expanded. Mark each place the parameter
+   appears in a field: the field itself is positive, an arrow's parameter reverses the
+   mark, an arrow's result and a tuple element keep it, and an argument of another type
+   keeps it, reverses it, gives both or gives none, as that type's parameter is marked only
+   positive, only negative, both ways or not at all. A parameter applied to arguments (`f`
+   in `f a`, §8.5.1) is marked both ways, and an argument of it gives both. Start with no
+   marks and repeat until no mark changes; then mark every parameter still unmarked both
+   ways, and repeat again until no mark changes. (The first round lets a recursive type
+   pass on only what its own fields show; the second makes a type that holds an unmarked
+   parameter's type, as `| S (Chan a) a` does, as strict as that parameter.) A `wrap` is
+   read from its underlying type. The variance is read from the fields whether or not the
+   type exports its constructors.
 
    A parameter marked only positive is **covariant**: the argument keeps the enclosing
    direction. One marked only negative is **contravariant**: the direction reverses, as
-   under an arrow's parameter. One marked both ways, **or not at all**, is **invariant**:
-   the argument must pass in both directions, so a pure arrow and an `!{IO}` one never
-   match there, and a peer join requires each of the two arguments to pass as the other.
-   An unmarked parameter is invariant because its fields cannot show what it is for:
-   `type Chan a = | Chan Int` reads and writes its `a` through the runtime. Where the head
+   under an arrow's parameter. One marked both ways is **invariant**: the argument must
+   pass in both directions, so a pure arrow and an `!{IO}` one never match there, and a
+   peer join requires each of the two arguments to pass as the other. A parameter the
+   first round leaves unmarked ends invariant because its fields cannot show what it is
+   for: `type Chan a = | Chan Int` reads and writes its `a` through the runtime. Where the head
    of a compared application is still a type variable, each argument is invariant.
 
    The runtime types have no fields, so their variance is given, and a given variance
