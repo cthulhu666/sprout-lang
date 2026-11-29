@@ -218,8 +218,7 @@ def unitThenWild : Program := ⟨[matchFn .unit [(.unit, .int 1), (.wild, .int 2
 #guard accepts unitThenWild
 
 /-- `type U = | C Unit | D`, `| C () -> 1 | C _ -> 2 | D -> 3`: `C ()` covers `C` completely, so
-`C _` repeats it. Compiler: accepts, since it counts only an all-catch-all `C` branch; a compiler
-bug, allowlisted as `unreachable-ctor-repeat`. -/
+`C _` repeats it. Compiler: rejects too (`type_error/unreachable_ctor_repeat_unit_field`). -/
 def ctorRepeatUnit : Program := ⟨[.typeD "U" [] [("C", [.unit]), ("D", [])],
   matchFn (.adt "U" []) [(.ctor "C" [.unit], .int 1), (.ctor "C" [.wild], .int 2),
     (.ctor "D" [], .int 3)]]⟩

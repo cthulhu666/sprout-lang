@@ -1121,8 +1121,11 @@ Unreachable top-level branches are a compile error when they are
 shadowed by an earlier `_` or variable pattern, repeat an earlier top-level
 literal pattern, repeat an earlier top-level constructor branch that already
 covers that constructor completely, or appear after all constructors of an ADT
-have already been covered. More advanced nested-pattern subsumption is not part
-of the v0 contract.
+have already been covered. Here "covers completely" is not the exhaustiveness
+notion above: it means a single earlier branch whose sub-patterns each cover their
+field's type, not the union of several (a union would flag a reachable `_` in
+`| P(Nothing, _) | P(_, Nothing) | _`). More advanced nested-pattern subsumption is
+not part of the v0 contract.
 
 Tuple expressions use comma-separated elements inside parentheses:
 

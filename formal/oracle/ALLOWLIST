@@ -13,15 +13,9 @@ let-rhs-io | model-rejects/compiler-accepts: let-rhs-io | compiler does not enfo
 # initialiser whose type still has free variables. spec §5.2 and §7 rule 16 say nothing about it.
 value-restriction | model-accepts/compiler-rejects: value restriction | the spec does not state the value restriction on top-level let (compiler rejects non-value let with a polymorphic type)
 # Spec gap: the compiler rejects a branch after both `Bool` literals, after `()`, and after a
-# tuple pattern of catch-alls as unreachable (`prefix_covers_toplevel` in infer.sprout). Spec §5.5's
+# tuple pattern that covers its tuple type on its own as unreachable (`prefix_covers_toplevel`
+# and `seen_with` in infer.sprout). Spec §5.5's
 # four cases name catch-alls, repeated literals and ADT constructors only; the model follows them.
 unreachable-bool | model-accepts/compiler-rejects: Unreachable match branch | the spec does not say whether Bool counts as an ADT for §5.5's "after all constructors" case
 unreachable-unit | model-accepts/compiler-rejects: Unreachable match branch | the spec does not say whether Unit counts as an ADT for §5.5's "after all constructors" case
 unreachable-tuple | model-accepts/compiler-rejects: Unreachable match branch | the spec does not say whether a tuple counts as an ADT for §5.5's "after all constructors" case
-# Compiler bug: `prefix_has_full_ctor` in infer.sprout counts an earlier branch as covering a
-# constructor only when every sub-pattern is `_` or a variable. `C ()` or `C (a, b)` covers `C`
-# completely too, so spec §5.5 makes a later `C _`, or a `_` after every constructor, unreachable.
-# The shape matches any branch the model flags and the compiler does not; stage 2b's theorem
-# (every flagged branch is useless) covers a model false positive there by proof.
-unreachable-ctor-repeat | model-rejects/compiler-accepts: unreachable | compiler misses a repeat of a constructor an earlier branch covers without catch-alls (spec §5.5)
-unreachable-after-ctors | model-rejects/compiler-accepts: unreachable | compiler misses a branch after every constructor is covered without catch-alls (spec §5.5)

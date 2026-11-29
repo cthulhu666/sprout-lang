@@ -37,25 +37,12 @@ def witnessUnreachableUnit : Program := ⟨[matchOn .unit [(.unit, .int 1), (.wi
 def witnessUnreachableTuple : Program := ⟨[matchOn (.tup [.int, .int])
   [(.tup [.var "a", .var "b"], .int 1), (.tup [.var "c", .var "d"], .int 2)]]⟩
 
-/-- `type U = | C Unit | D`, `| C () -> 1 | C _ -> 2 | D -> 3`: `C ()` covers `C` completely. -/
-def witnessCtorRepeat : Program := ⟨[.typeD "U" [] [("C", [.unit]), ("D", [])],
-  matchOn (.adt "U" []) [(.ctor "C" [.unit], .int 1), (.ctor "C" [.wild], .int 2),
-    (.ctor "D" [], .int 3)]]⟩
-
-/-- `type U = | C (Int, Int) | D`, `| C (a, b) -> 1 | D -> 2 | _ -> 3`: the `_` comes after every
-constructor is covered. -/
-def witnessAfterCtors : Program := ⟨[.typeD "U" [] [("C", [.tup [.int, .int]]), ("D", [])],
-  matchOn (.adt "U" []) [(.ctor "C" [.tup [.var "a", .var "b"]], .int 1), (.ctor "D" [], .int 2),
-    (.wild, .int 3)]]⟩
-
 /-- Witness by allowlist id. -/
 def witnesses : List (String × Program) :=
   [("let-rhs-io", witnessLetRhsIO),
    ("value-restriction", witnessValueRestriction),
    ("unreachable-bool", witnessUnreachableBool),
    ("unreachable-unit", witnessUnreachableUnit),
-   ("unreachable-tuple", witnessUnreachableTuple),
-   ("unreachable-ctor-repeat", witnessCtorRepeat),
-   ("unreachable-after-ctors", witnessAfterCtors)]
+   ("unreachable-tuple", witnessUnreachableTuple)]
 
 end SproutCore

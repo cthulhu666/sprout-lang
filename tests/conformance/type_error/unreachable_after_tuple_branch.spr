@@ -1,0 +1,12 @@
+module main
+
+# Spec §5.5, with a tuple read as a one-constructor type: `(a, (b, c))` covers
+# `(Int, (Int, Int))` on its own, so the `_` after it is unreachable.
+fn f(p: (Int, (Int, Int))) -> Int =
+  match p with
+  | (a, (b, c)) -> a + b + c
+  | _ -> 0
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(f((1, (2, 3)))))

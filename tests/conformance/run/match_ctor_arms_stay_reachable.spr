@@ -1,0 +1,47 @@
+module main
+
+# Spec §5.5 flags a constructor branch only when ONE earlier branch covers that
+# constructor completely. Each `_` below follows branches that do not, so it stays.
+type P =
+  | P (Bool, Bool)
+  | Q
+
+type N =
+  | N Int
+  | M
+
+# A tuple field with a literal sub-pattern does not cover it.
+fn partial_tuple(p: P) -> Int =
+  match p with
+  | P (true, true) -> 1
+  | P _ -> 2
+  | Q -> 3
+
+# A literal does not cover an Int field.
+fn literal_field(n: N) -> Int =
+  match n with
+  | N 0 -> 1
+  | N _ -> 2
+  | M -> 3
+
+# Two branches that together cover the field, neither alone: the later `P _` is
+# not flagged, since the contract looks at one earlier branch at a time.
+fn split_columns(p: P) -> Int =
+  match p with
+  | P (true, _) -> 1
+  | P (false, _) -> 2
+  | P _ -> 3
+  | Q -> 4
+
+# A tuple branch whose sub-pattern does not cover its element leaves the `_` reachable.
+fn partial_tuple_arm(t: (Int, (Bool, Int))) -> Int =
+  match t with
+  | (a, (true, c)) -> a + c
+  | _ -> 0
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(partial_tuple_arm((1, (false, 2)))))
+    print(int_to_string(partial_tuple(P((true, false)))))
+    print(int_to_string(literal_field(N(0))))
+    print(int_to_string(split_columns(P((false, true)))))

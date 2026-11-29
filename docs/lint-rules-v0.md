@@ -299,7 +299,7 @@ disjoint may be matched in any order — required, per §5's prelude inconsisten
 wildcard is unsound together: `| _ -> Err(e) | Just v -> Ok(v)` would match `result_from_maybe`'s
 pattern while always taking the `Err` branch. So: **a subject wildcard may stand in for a pattern
 constructor only in last position.** The compiler rejects that inverted subject anyway
-(`unreachable_check`, `infer.sprout:4990`), but lint runs on a parse alone
+(`unreachable_check` in `infer.sprout`), but lint runs on a parse alone
 (`lint_rules.ast_findings`), so the engine cannot rely on that.
 
 **(c) Wildcard direction.** Both directions need stating, and they are not symmetric.
