@@ -959,10 +959,22 @@ A prefix that is not an import alias is left verbatim, preserving T7. See
 `@stores:` markers (spec §7 rule 8; the Lean model's `withVariance` is the reference).
 `infer.typecheck_decls` builds it once from the program's declarations, ahead of the
 instance-signature seeding, and puts it in `InferState.variances`, a plain field rather
-than a `Ref` so pure code can read it. `unify_actual_expected` takes it as its first
-argument; `unify_join` and `unify_scrutinee` do not, because under `NoExpectation` a type
-argument is judged the same whatever its variance. A stateless helper that reaches a
-directed unification takes a `vt` parameter from its caller.
+than a `Ref` so pure code can read it. Every unification takes it as its first argument,
+the peer meets (`unify_join`, `unify_scrutinee`) included: an invariant argument meets in
+`Exact` at every polarity, so a peer join requires each argument to pass as the other
+(spec §7 rule 8). A stateless helper that reaches a unification takes a `vt` parameter from
+its caller. `unifier.no_variances()` is for a caller whose types have no type argument.
+
+`Exact` is one pass, not two directed ones: two arrow effects must be equal, a type variable
+binds as written with no freshening and no bound, and an arrow's parameter and a covariant or
+contravariant argument below keep it. An effect mismatch it finds is reworded to name the
+invariant type (`invariant_arg_error`); the directed message points the wrong way there.
+
+The table is empty in `new_state()`, which would read every argument as invariant. An entry
+point that checks against an env (`typecheck_expr`, `typecheck_question`) calls
+`with_variances`, which builds it from the env's `@stores:` markers unless the state has one
+(`variance.is_built`). `typecheck_decls` builds those markers once, ahead of the registrars,
+which no longer write them.
 
 Binding a variable to a type that carries arrows (`bind_bounded`) reads the table too: a
 contravariant argument's effect bounds take the opposite parity, and an invariant one is

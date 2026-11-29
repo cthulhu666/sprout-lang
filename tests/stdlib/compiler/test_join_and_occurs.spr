@@ -58,21 +58,21 @@ fn main() -> Unit !{IO} =
     # --- occurs: direct, through a chain, inside each node kind, and absent ---
     let list_a = types.TApp(tc("List"), tv("a"))
     assert_true(state, "a ~ List a rejected",
-                is_err(unifier.unify_join(dict_empty(), dict_empty(), tv("a"), list_a)))
+                is_err(unifier.unify_join(unifier.no_variances(), dict_empty(), dict_empty(), tv("a"), list_a)))
     let chain = dict_set("b", list_a, dict_empty())
     assert_true(state, "a ~ Maybe b rejected when b = List a",
-                is_err(unifier.unify_join(chain, dict_empty(), tv("a"), types.TApp(tc("Maybe"), tv("b")))))
+                is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TApp(tc("Maybe"), tv("b")))))
     let fn_ty = types.TFunc(tc("Int"), tv("b"), types.EffectPure, types.OwnConsume)
     assert_true(state, "a ~ Int -> b rejected when b = List a",
-                is_err(unifier.unify_join(chain, dict_empty(), tv("a"), fn_ty)))
+                is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), fn_ty)))
     assert_true(state, "a ~ (Int, b) rejected when b = List a",
-                is_err(unifier.unify_join(chain, dict_empty(), tv("a"), types.TTuple([tc("Int"), tv("b")]))))
+                is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TTuple([tc("Int"), tv("b")]))))
     assert_true(state, "a ~ thunk b rejected when b = List a",
-                is_err(unifier.unify_join(chain, dict_empty(), tv("a"), types.TThunk(tv("b"), types.EffectPure))))
+                is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TThunk(tv("b"), types.EffectPure))))
     assert_true(state, "a ~ List c accepted",
-                !is_err(unifier.unify_join(chain, dict_empty(), tv("a"), types.TApp(tc("List"), tv("c")))))
+                !is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TApp(tc("List"), tv("c")))))
     assert_true(state, "a ~ (Int, b) accepted when b = Bool",
-                !is_err(unifier.unify_join(dict_set("b", tc("Bool"), dict_empty()), dict_empty(), tv("a"),
+                !is_err(unifier.unify_join(unifier.no_variances(), dict_set("b", tc("Bool"), dict_empty()), dict_empty(), tv("a"),
                                            types.TTuple([tc("Int"), tv("b")]))))
 
     summary(state)

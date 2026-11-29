@@ -10,6 +10,7 @@ import stdlib.compiler.source as source
 import stdlib.compiler.types as types
 import stdlib.compiler.infer as infer
 import stdlib.compiler.unifier as unifier
+import stdlib.compiler.variance as variance
 import stdlib.sort (sort)
 import stdlib.string as string
 import stdlib.process as process
@@ -356,28 +357,32 @@ fn te_is_apply(te: ast.TypeExpr) -> Bool =
   | ast.TypeApply _ _ -> true
   | _ -> false
 
-fn unify_ok(a: types.Type, b: types.Type) -> Bool =
+fn unify_ok(vt: variance.VarianceTable, a: types.Type, b: types.Type) -> Bool =
   # no_effect_subst: a yes/no "do these two types unify" probe for type search.
   # Nothing downstream reads a substitution, let alone an effect one.
   #
   # A JOIN, deliberately: search is not a contract check, and adopting the
   # checker's direction would stop a search for `Int -> Int` from finding
-  # `Int -> Int !{IO}` — the more useful answer is that it matches either way.
-  match unifier.unify_join(dict_empty(), unifier.no_effect_subst(), a, b) with
+  # `Int -> Int !{IO}` — the more useful answer is that it matches either way. An
+  # invariant type argument still has to match exactly, which `vt`, the program's
+  # table, says.
+  match unifier.unify_join(vt, dict_empty(), unifier.no_effect_subst(), a, b) with
   | unifier.UnifyOk _ _ -> true
   | unifier.UnifyErr _ -> false
 
-fn te_matches_query(pattern: ast.TypeExpr, query_te: ast.TypeExpr, alias_env: Dict types.Type) -> Bool =
-  if unify_ok(te_to_type(pattern, alias_env), te_to_type(query_te, alias_env)) then true
+fn te_matches_query(vt: variance.VarianceTable, pattern: ast.TypeExpr, query_te: ast.TypeExpr,
+                    alias_env: Dict types.Type) -> Bool =
+  if unify_ok(vt, te_to_type(pattern, alias_env), te_to_type(query_te, alias_env)) then true
   else if te_is_apply(query_te)
-  then unify_ok(te_to_type(pattern, alias_env), te_to_type(te_outermost_base(query_te), alias_env))
+  then unify_ok(vt, te_to_type(pattern, alias_env), te_to_type(te_outermost_base(query_te), alias_env))
   else false
 
 fn render_match(class_name: String, arg: ast.TypeExpr) -> String =
   class_name ++ " " ++ te_arg_to_string(arg)
 
 # Single-parameter instances only (mirrors the reference), matched head-vs-query.
-fn collect_matches(decls: List ast.Decl, query_te: ast.TypeExpr, alias_env: Dict types.Type, acc: List String) -> List String =
+fn collect_matches(vt: variance.VarianceTable, decls: List ast.Decl, query_te: ast.TypeExpr,
+                   alias_env: Dict types.Type, acc: List String) -> List String =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -387,11 +392,11 @@ fn collect_matches(decls: List ast.Decl, query_te: ast.TypeExpr, alias_env: Dict
           | ast.TypeConstraint class_name args ->
               match args with
               | [arg] ->
-                  if te_matches_query(arg, query_te, alias_env)
-                  then collect_matches(rest, query_te, alias_env, Cons(render_match(class_name, arg), acc))
-                  else collect_matches(rest, query_te, alias_env, acc)
-              | _ -> collect_matches(rest, query_te, alias_env, acc)
-      | _ -> collect_matches(rest, query_te, alias_env, acc)
+                  if te_matches_query(vt, arg, query_te, alias_env)
+                  then collect_matches(vt, rest, query_te, alias_env, Cons(render_match(class_name, arg), acc))
+                  else collect_matches(vt, rest, query_te, alias_env, acc)
+              | _ -> collect_matches(vt, rest, query_te, alias_env, acc)
+      | _ -> collect_matches(vt, rest, query_te, alias_env, acc)
 
 fn sort_strings(xs: List String) -> List String =
   sort(xs)
@@ -411,7 +416,8 @@ fn parse_query_type(query: String) -> Result String ast.TypeExpr =
 export fn instance_match_names_for_type(prog: ast.Program, query_te: ast.TypeExpr) -> List String =
   match prog with
   | ast.Program decls _ ->
-      sort_strings(collect_matches(decls, query_te, infer.alias_env_or(decls, dict_empty()), Nil))
+      sort_strings(collect_matches(infer.decl_variances(decls), decls, query_te,
+                                   infer.alias_env_or(decls, dict_empty()), Nil))
 
 # String-query convenience: parse the query directly (no session name-resolution)
 # and return the rendered query alongside the matches.  Used where the query

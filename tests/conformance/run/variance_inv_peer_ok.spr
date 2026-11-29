@@ -1,0 +1,30 @@
+module main
+
+# A peer meet where the invariant arguments match exactly still compiles and runs
+# (spec §7 rule 8): two `Ref`s of one callback type, two `Vec`s, and two `Q`s. A
+# covariant `List` peer meet of a pure and an `!{IO}` arrow stays the `!{IO}` join.
+
+type Q a deriving (Eq) = | K
+
+fn quiet(n: Int) -> Unit = ()
+
+fn shout(n: Int) -> Unit !{IO} = print(n)
+
+fn new_ref() -> Ref (Int -> Unit !{IO}) !{IO} = ref_new(shout)
+
+fn refs(a: Ref (Int -> Unit !{IO}), b: Ref (Int -> Unit !{IO})) = [a] ++ [b]
+
+fn vecs(a: Vec (Int -> Unit), b: Vec (Int -> Unit)) = a ++ b
+
+fn same(x: Q (Int -> Unit), y: Q (Int -> Unit)) -> Bool = x == y
+
+fn lists(a: List (Int -> Unit), b: List (Int -> Unit !{IO})) = a ++ b
+
+fn main() -> Unit !{IO} =
+  do
+    a <- new_ref()
+    b <- new_ref()
+    print(list_length(refs(a, b)))
+    print(vec_length(vecs(vec_singleton(quiet), vec_singleton(quiet))))
+    print(same(K, K))
+    list_each(\h -> h(7), lists([quiet], [shout]))

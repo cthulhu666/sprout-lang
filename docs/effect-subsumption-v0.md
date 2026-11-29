@@ -868,6 +868,22 @@ and `type Chan a = | Chan Int` (`stdlib/chan.sprout`) then laundered: `chan_send
 function an `!{IO}` callback. Verified under stage-1 (which is covariant everywhere):
 compiles and prints. A parameter's fields cannot show what hidden operations do with it.
 
+**An invariant argument meets in `Exact`, at every polarity** (2026-11-29, review of #922).
+A first implementation passed an invariant argument through the directed unifier twice, once
+each way; a peer meet (`unify_join`, `NoExpectation`) has no direction to reverse and never
+rejects, so `[a] ++ [b]` over a `Ref (Int -> Unit)` and a `Ref (Int -> Unit !{IO})` joined
+them, and a pure reader then ran the IO callback. `unifier.Polarity` has a fourth value,
+`Exact`: one pass in which two arrow effects must be equal (a variable is pinned to the other
+side, and rejects against a floor or ceiling it already carries), a type variable binds as
+written with no freshening and no bound, and an arrow's parameter and a covariant or
+contravariant argument below keep `Exact`. One pass also removes the `2^depth` work of two
+directed passes through nested invariant arguments. So the peer meets (`unify_join`,
+`unify_scrutinee`) read the program's variance table as the directed ones do, and rule 8's
+"a peer join requires each of the two arguments to pass as the other" holds for `++`, `==`,
+the numeric and comparison operands and a constructor result, as it does for `if` and `match`.
+The message names the type, since the directed one points the wrong way: "`Ref`'s type
+argument must match exactly (its parameter is invariant, spec-v0.md §7 rule 8)".
+
 Prior art, verified against primary sources:
 
 | Language | How a user type's variance is decided | Type whose definition is hidden |
@@ -1105,8 +1121,9 @@ the arrow sits under a type argument where the element variable carries the boun
 was wrong, and the code says so plainly.** `unify_join` passes `NoExpectation`;
 `bound_role` answers `NoBound` for it unconditionally; `arrow_effect_meet`'s `NoExpectation`
 arm returns `Ok(unify_arrow_effects(…))`, which has no `Err` path at all. `unify_tapp`
-carries the enclosing polarity into a type argument, so this holds at *every* depth. A join
-records no bound and cannot reject, container or not.
+carries the enclosing polarity into a type argument, so this holds at *every* depth, except
+that an invariant argument meets in `Exact` (§6.4) and rejects. A join records no bound and
+cannot reject an arrow's effect, container or not.
 
 What actually rejects in the pinned fixtures is the **declared return type** — all three
 report `Return type mismatch in main.handlers` / `main.pick`, closing the bound at the

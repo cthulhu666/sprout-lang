@@ -18,10 +18,10 @@ Legend:
 
 - [ ] `P2` **A peer join still swallows an OPEN effect variable, and nothing rules it out.**
   `unify_join` passes `NoExpectation`, so `bound_role` answers `NoBound` and `arrow_effect_meet`
-  has no reject path — at every depth, since `unify_tapp` keeps the polarity. The five remaining
-  sites (`++`, numeric, comparison, equality, ctor result) are fine only because their arrows are
-  concrete; an open variable one side can bind to pure would launder. Find a reaching program, or
-  route those sites through a fresh result variable as `if` now does.
+  has no reject path — at every depth bar an invariant argument, which meets in `Exact`. The five
+  remaining sites (`++`, numeric, comparison, equality, ctor result) are fine only because their
+  arrows are concrete; an open variable one side can bind to pure would launder. Find a reaching
+  program, or route those sites through a fresh result variable as `if` now does.
   `docs/effect-subsumption-v0.md` §6.5b.
 - [ ] `P3` **The spec does not say whether an inferred lambda's arrow has an effect variable.**
   `let f = let v = 0 in \(x: Bool) -> x` then `let g = f(false)`: the compiler gives the lambda a

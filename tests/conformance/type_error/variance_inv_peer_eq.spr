@@ -1,0 +1,10 @@
+module main
+
+# `==` is a peer meet too: its operands must have one type, and `Q`'s parameter is
+# unmarked, hence invariant, so a pure callback's `Q` and an `!{IO}` one's differ.
+
+type Q a deriving (Eq) = | K
+
+fn same(x: Q (Int -> Unit), y: Q (Int -> Unit !{IO})) -> Bool = x == y
+
+fn main() -> Unit !{IO} = print("unreachable")

@@ -1,0 +1,9 @@
+module main
+
+# A peer meet of an invariant argument (spec §7 rule 8): `++` joins its operands with
+# no direction, and a `Ref (Int -> Unit)` is not a `Ref (Int -> Unit !{IO})`. Joined
+# anyway, the list would hand a pure reader the IO callback `b` holds.
+
+fn merge(a: Ref (Int -> Unit), b: Ref (Int -> Unit !{IO})) = [a] ++ [b]
+
+fn main() -> Unit !{IO} = print("unreachable")

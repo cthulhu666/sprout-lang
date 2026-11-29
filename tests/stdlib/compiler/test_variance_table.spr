@@ -64,6 +64,8 @@ let decls: String =
     ++ "type Thunky a = | Thunky (() -> a)\n"
     ++ "type Tup a = | Tup (a, Int)\n"
     ++ "type Under2 a = | Under2 (Sink (Sink a))\n"
+    ++ "type CA a = | CA (CB a)\ntype CB a = | CB (CC a)\ntype CC a = | CC (CD a)\ntype CD a = | CD (CE a)\ntype CE a = | CE (a -> Int)\n"
+    ++ "type YA a = | YA (a -> Int)\ntype YB a = | YB (YA a)\ntype YC a = | YC (YB a)\ntype YD a = | YD (YC a)\ntype YE a = | YE (YD a)\n"
 
 fn main() -> Unit !{IO} =
   do
@@ -99,12 +101,18 @@ fn main() -> Unit !{IO} =
     check(state, vt, "Empty", 1, "inv")
     # A parameter applied to arguments, and its arguments, are used both ways.
     check(state, vt, "Ap", 2, "inv inv")
-    # The runtime types are given: `Ref` and `Vector` invariant, `Map` covariant.
+    # A chain settles the same whichever end the pass meets first.
+    check(state, vt, "CA", 1, "contra")
+    check(state, vt, "CD", 1, "contra")
+    check(state, vt, "YE", 1, "contra")
+    check(state, vt, "YB", 1, "contra")
+    # The runtime types are given: `Ref` and `Vector` invariant, `Map` covariant. `Map v` has
+    # one parameter, so a second argument is past the table.
     check(state, vt, "Mut", 1, "inv")
     check(state, vt, "Vc", 1, "inv")
     check(state, vt, "Ref", 1, "inv")
     check(state, vt, "Vector", 1, "inv")
-    check(state, vt, "Map", 2, "co co")
+    check(state, vt, "Map", 2, "co inv")
     # A name the table lacks is invariant, as is an argument whose head is a variable.
     check(state, vt, "NoSuchType", 2, "inv inv")
     assert_eq(state, "variable head",
