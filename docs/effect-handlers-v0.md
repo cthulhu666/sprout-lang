@@ -38,8 +38,8 @@ What this case needs that the draft does not give:
 
 The draft also has a soundness gap. Its codegen (§6) treats `k()` as "return from the branch",
 which holds only if every branch calls `k` exactly once, as its last action. Nothing enforces
-that: `do k(); print("b")` would print before the rest of the handled code runs, and a branch that
-never calls `k` resumes anyway.
+that: a branch that calls `k()` and then prints would print before the rest of the handled code
+runs, and a branch that never calls `k` resumes anyway.
 
 ## 2. Goals and non-goals
 
@@ -54,7 +54,7 @@ Goals:
 6. A perform allocates nothing in the mechanism: one runtime lookup and one indirect call, plus a
    save and restore only when the branch itself performs a handled label (§7).
 7. An unhandled label is a compile error. The run-time check in a perform stays as an internal
-   guard, unreachable once S3 lands — and S3 lands before any perform can run.
+   guard, unreachable once S2 lands — and S2 lands before any perform can run.
 
 Non-goals:
 
@@ -145,13 +145,17 @@ handle frame() with gfx.Gfx
 ```
 
 ```
-HandleExpr   ::= "handle" Expr "with" QUName NEWLINE HandleBranch+
+HandleExpr   ::= "handle" PostfixExpr "with" QUName NEWLINE HandleBranch+
 HandleBranch ::= "|" LName "(" (LName ("," LName)*)? ")" "->" Expr
 ```
 
-The label after `with` names the effect, qualified as anywhere else. Branch names are that
-effect's operations, unqualified, so two effects that both declare `log` never collide. Branches
-follow the layout of `match` arms (spec §2.1).
+The operand is a postfix expression, as `try`'s is (`docs/try-propagate-v0.md` Q12): a
+variable, a field access, a call or a parenthesised expression. Anything else — `match`, `if`,
+`do`, `try`, another `handle`, an infix expression or a lambda — is parenthesised, and the error
+says so; otherwise its own `with` and the handler's would compete. The label after `with` names
+the effect, qualified as anywhere else. Branch names are that effect's operations, unqualified, so
+two effects that both declare `log` never collide. Branches follow the layout of `match` arms
+(spec §2.1).
 
 A branch's value is the operation's result. There is no `k`: in v0 the only legal use of a
 continuation is "call it once, last", and that is what returning means. A later design with real
@@ -197,8 +201,8 @@ An effect is a set of labels and a set of effect variables. Pure is `{}`, `!{IO}
 `!{IO, Gfx}` is `{IO, Gfx}`, `!{e}` is the variable `e`. Order and repetition in the written form
 do not matter; rendering, interface encoding and name mangling (`lowering.mangle_effects_suffix`)
 use one canonical order, `IO` first and the rest by qualified name. A signature may write a closed
-row or one variable (§6.6); inference may reach a mixed row, e.g. `\x -> do draw_cube(…); f(x)`
-with `f: a -> Unit !{e}` has `{Gfx} ∪ e`, and
+row or one variable (§6.6); inference may reach a mixed row, e.g. a lambda whose `do` block draws
+and then calls `f: a -> Unit !{e}` has `{Gfx} ∪ e`, and
 `tests/conformance/run/effect_one_variable_unpinned_ok.spr` already infers two variables in one
 row.
 
@@ -216,7 +220,10 @@ floor and a ceiling. Both are rows of labels and rigid variables; a ceiling may 
 substitution maps a variable to a row; applying it replaces the variable and takes the union.
 
 **Directional meet**, `A` entering a slot `E` (an argument, a return, a stored field), after
-substitution:
+substitution. If `E` holds more than one flexible variable, they are first bound to one fresh
+flexible variable whose floor is the union of theirs and whose ceiling is the intersection; the
+rules below then see at most one. This is symmetric, so the verdict does not depend on order. It is
+also conservative: two variables with different ceilings become one with the tighter ceiling.
 
 1. Each label of `A` not in `E` must go into a flexible variable of `E`: if `E` has one, `v`, the
    label joins `v`'s floor; if not, reject.
@@ -244,8 +251,8 @@ generalisation resolves to its floor.
 With only `IO` these are today's rules: `{}` into `{IO}` passes; `{IO}` into `{}` rejects;
 `w` into `{}` gives `w` a ceiling of `{}` (`record_upper`); `{IO}` into `v` gives `v` a floor of
 `{IO}` (`record_lower`). They are not today's *code*: §6.7 lists the places that decline or
-swallow a row and would change verdicts on a row once these rules apply. S1a keeps every verdict
-and S1b applies the rules, with tests that fail before it.
+swallow a row and would change verdicts on a row once these rules apply. S1 keeps every verdict
+and S3 applies the rules, with tests that fail before it.
 
 ### 6.3 `handle`
 
@@ -253,15 +260,23 @@ For `handle e with L` and its branches:
 
 - **Flexible variables in `e`'s row close at the `handle`**: each is bound to its floor, so the
   row is fixed before `L` is removed. A later constraint that would widen one is rejected under
-  §6.2 rule 1, since it now meets a closed row. So `handle (list_each(\x -> draw_cube(x), xs))
-  with Gfx` checks: the call's variable has floor `{Gfx}`, closes to `{Gfx}`, and the handle
-  removes it. The cost is order: a constraint that inference would only find after the `handle`
-  is rejected rather than merged.
+  §6.2 rule 1, since it now meets a closed row. So `handle (list_each(\s -> shader_bind(s),
+  shaders)) with Gfx` checks: the call's variable has floor `{Gfx}`, closes to `{Gfx}`, and the
+  handle removes it. The cost is order: a constraint that inference would only find after the
+  `handle` is rejected rather than merged.
 - `e`'s row must then contain `L`, and **must contain no rigid effect variable.** Otherwise a
   handler inside an effect-polymorphic function would catch performs of `L` arriving through the
-  variable: `fn count(f: Unit -> Unit !{e}) -> Unit !{e} = handle (do helper_draw(); f(())) with
-  Gfx …` called with a drawing `f` binds `e := {Gfx}` at the caller, the type says the caller's
-  handler sees `f`'s draws, and at run time the inner one takes them.
+  variable. Called with a drawing `f`, this binds `e := {Gfx}` at the caller; the type says the
+  caller's handler sees `f`'s draws, and at run time the inner one would take them:
+
+  ```sprout
+  fn count(f: Unit -> Unit !{e}) -> Unit !{e} =
+    handle (do_both(f)) with Gfx
+    | draw_cube(x, y, z, size, c) -> tally(x)
+    | …
+  ```
+
+  where `do_both` draws itself and then calls `f`.
 - Each branch binds the operation's parameter names at their declared types; its type must be the
   operation's result type.
 - The expression's row is `e`'s row without `L`, joined with every branch's row.
@@ -285,8 +300,16 @@ effect calls them rather than writing branches.
 A branch may run any number of times, interleaved with `e`. It is checked as a lambda at a `local`
 parameter that is not `once` (spec §5.8): it may capture borrowed values and may not consume a
 captured owned one. **An owned linear binding that any branch reads is borrowed for the whole
-`handle`**, so `e` may not consume it: `handle (do draw(); close(conn); draw()) with Gfx | … ->
-write(conn, …)` is rejected, since the second perform would write a closed connection.
+`handle`**, so `e` may not consume it. This is rejected, since the second perform would write a
+closed connection:
+
+```sprout
+handle (draw_close_draw(conn)) with Gfx
+| draw_cube(x, y, z, size, c) -> write(conn, encode_cube(x, y, z, size, c))
+| …
+```
+
+where `draw_close_draw` draws, closes `conn`, then draws again.
 
 `main`'s row may contain only `IO` (spec §7 rule 10 extends). Every function declares its row, so
 an unhandled label is reported as an ordinary rule 8 gap at the nearest function that does not
@@ -294,9 +317,9 @@ declare it.
 
 ### 6.5 Rigid effect variables
 
-Spec §7's note after rule 13 lists the one unchecked channel: an effect arriving through an effect
+Spec §7's enforcement note after rule 16 lists the one unchecked channel: an effect arriving through an effect
 variable. Today it can only launder `IO`. With labels it reaches a perform with no active handler,
-so it must close before any perform can run (S3 before S4). Four shapes:
+so it must close before any perform can run: S2, before rows exist. Four shapes:
 
 - `fn sneak() -> Unit !{e} = draw_cube(…)` — a body performing a label under a declared variable.
 - `fn lp(f: Unit -> Unit !{e}) -> (Unit -> Unit) = \u -> f(u)` — a call through a variable
@@ -313,9 +336,9 @@ fresh and flexible, so a call to `list_each` from inside another function is una
 the guard `docs/effect-subsumption-v0.md` §8 calls subtle.
 
 **Cost.** `effect-subsumption-v0.md` §8 measured the first two shapes at 0 occurrences in all
-repositories and calls its own inventory "known incomplete". `io_apply` was not measured. S3 starts
-with a census of all four shapes across the four repositories; each hit is a migration in S3. The
-Lean model lists closing this channel as a non-goal (`docs/lean-model-v0.md`), so S3 changes that.
+repositories and calls its own inventory "known incomplete". `io_apply` was not measured. S2 starts
+with a census of all four shapes across the four repositories; each hit is a migration in S2. The
+Lean model lists closing this channel as a non-goal (`docs/lean-model-v0.md`), so S2 changes that.
 
 ### 6.6 Rule 9 rewritten
 
@@ -323,7 +346,7 @@ An annotation is the empty row, a closed row of declared labels and `IO`, or a s
 variable. A row mixing labels with a variable (`!{IO, e}`) stays rejected (non-goal 3). An
 undeclared uppercase label stays rejected. The check moves out of the parser
 (`parser.checked_effect_names`), which cannot see an imported `effect`, into resolution, which
-can; `docs/effect-subsumption-v0.md` §6.0 records two failed attempts at a declaration walk, so S1b
+can; `docs/effect-subsumption-v0.md` §6.0 records two failed attempts at a declaration walk, so S3
 starts from that record.
 
 ### 6.7 Premises of relaxing rule 9
@@ -375,18 +398,22 @@ conformance test of their own.
   environment. One allocation per `handle`, whatever the number of operations. The label and code
   pointers are not heap words; the collector ignores them because `sprout_heap_lookup` answers
   NULL outside the heap regions, the rule static closures rely on
-  (`docs/compiler-internals.md` §Closure layout). S4 confirms the frame's child walk follows it.
+  (`docs/compiler-internals.md` §Closure layout). S5 confirms the frame's child walk follows it.
 - **`handle`** builds the frame, installs it (`sprout_handler_push`), evaluates `e`, and removes it
   (`sprout_handler_pop`).
 - **A perform** calls `sprout_handler_lookup(label)`, which returns the first frame with that
   label, and calls that frame's code pointer for the operation with the frame and the arguments.
   It leaves the list alone. The operation's declaration fixes the arity, so the call skips the
   `sprout_closure_arity_check` an ordinary closure application pays. If no frame matches, the
-  runtime traps — an internal guard once S3 lands.
-- **A branch whose row holds a handled label** must run with the handlers outside its `handle`
-  (§5). Its body is bracketed by `sprout_handler_mask(frame)` and `sprout_handler_unmask()`. A
-  branch whose row holds only `IO` cannot read the list — S3 makes rows sound — so it does
-  neither. That is the common case: a branch that calls C or writes a `Ref`.
+  runtime traps — an internal guard once S2 lands.
+- **A branch whose row holds anything but `IO`** — a handled label or an effect variable — must
+  run with the handlers outside its `handle` (§5). Its body is bracketed by
+  `sprout_handler_mask(frame)` and `sprout_handler_unmask()`. A variable counts because it may be
+  bound to any label at run time, the frame's own included: in
+  `fn wrap(f: Unit -> Unit !{e}) -> Unit !{e}` whose `Gfx` branch calls `f`, a caller can pass a
+  drawing `f`, and an unmasked branch would find its own frame again. A branch whose row is
+  `{IO}` or pure cannot read the list — S2 makes rows sound — so it does neither. That is the
+  common case: a branch that calls C or writes a `Ref`.
 - **Not tail position.** `e` is followed by the pop, and a masked branch's body by the unmask, so a
   call in either one's tail position is an ordinary call. TCO, mutual TCO and contification must
   treat both so; a jump would skip the restore and leave a stale head.
@@ -410,7 +437,7 @@ measured with a C array standing in for the frame's save slots. The design's gai
 perform row: an `IO`-only branch saves nothing, about 2 ns less than saving at every perform. An
 operation whose result is boxed (`Maybe`, a record) boxes on every perform: the unboxed worker
 return applies only to a call matched directly (`docs/try-propagate-v0.md` §5), not to a call
-through a code pointer. S4's probe re-measures on compiled Sprout, a `Maybe`-returning operation
+through a code pointer. S5's probe re-measures on compiled Sprout, a `Maybe`-returning operation
 and a large handler included, on macOS and Linux.
 
 ## 8. Runtime addition
@@ -423,8 +450,10 @@ justification.
 - **Rooting**: each is one fixed slot, rooted as `work` and `chan_pending` are (`task_create`;
   `sprout_scheduler_init` for task-0). Masked frames form a chain through their `saved_masked`
   slots, so the chain and every saved head hang from `masked`; masking allocates nothing. A frame
-  is never masked twice at once: while its branch runs it is not on the list, and frames are never
-  shared between tasks. A force-dropped task's fields are never read after the drop.
+  is never masked twice at once, so the chain never cycles: only a masked branch can reach a
+  lookup while it runs (an unmasked branch's row is `{IO}` or pure), a masked frame is off the list
+  for that time, and frames are never shared between tasks. A change that lets an unmasked branch
+  perform — §11's partial handlers, a wider mask test — must re-check this. A force-dropped task's fields are never read after the drop.
 - **Write barrier**: the save slots are written into a frame that may already be marked, so each
   write goes through the GC write barrier (`sprout_gc_write_barrier`).
 - **Functions**, each reading `g_current_task`:
@@ -465,9 +494,9 @@ is the whole of its meaning, so the binder adds syntax and an error class and no
 **D3 — dynamic binding through the running task.** §5, §7. Rejected:
 
 - *Lexical capture*: a function value keeps the handler where it was created. The type
-  `Rect -> Unit !{Gfx}` then means two things. `let f = draw_one in handle (draw_one(r); f(r))
-  with Gfx …` type-checks as handling both calls, but `f(r)` runs the outer handler, so a
-  recording test passes while missing draws. And `run_tests(suite)` cannot handle `suite`, which
+  `Rect -> Unit !{Gfx}` then means two things. With `let f = draw_one` bound outside, a
+  `handle` whose operand calls both `draw_one(r)` and `f(r)` type-checks as handling both, but
+  `f(r)` runs the outer handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot handle `suite`, which
   bound its handler before `run_tests` ran.
 - *Lexical capture with capture sets in types*, Effekt's boxed functions: honest, but every
   function value's type gains a capture set — a type-system feature larger than this design.
@@ -505,16 +534,16 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 
 | Stage | Scope | Tests |
 |---|---|---|
-| S0 keywords | Reserve `handle`, `effect`. Code outside this repository renames first; then sprout-lang renames its uses (including spec §5.8's `handle(conn)` example) and adds the keywords to `lexer.is_keyword` and the IntelliJ lexer's `KEYWORDS` in one commit — the old seed lexes both spellings | lexer test; IntelliJ lexer test; full suite |
-| S1a representation | `Effect` becomes labels plus variables; every verdict unchanged; golden IR unchanged | the full suite as is |
-| S1b rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S4 | conformance per rule and per premise, failing before the change |
-| S2 `handle` | Parser, layout (`with` followed by a label), formatter, typed AST, typing (§6.3–6.4), §6.8's handler errors | parser tests; conformance success and failure |
-| S3 rigid variables | Census of §6.5's four shapes, migrations, then the rule; Lean model | conformance per shape |
-| S4 runtime and codegen | §7, §8; `just linux-smoke` | below |
-| S5 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
-| S6 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
+| S0 keywords | Reserve `handle`, `effect`. Code outside this repository renames first; then sprout-lang renames its uses (including spec §5.8's `handle(conn)` example) and adds the keywords to `lexer.is_keyword`, the IntelliJ lexer's `KEYWORDS` and tree-sitter-sprout's `grammar.js` and `queries/highlights.scm` in one commit — the old seed lexes both spellings | lexer test; IntelliJ lexer test; tree-sitter corpus test; full suite |
+| S1 representation | `Effect` becomes labels plus variables; every verdict unchanged; golden IR unchanged | the full suite as is |
+| S2 rigid variables | §6.5 over today's effects, where the only label is `IO`: a declaration's variables become rigid in its body, closing the spec's variable exemption. Census of §6.5's shapes in their `IO` form across the four repositories, migrations, then the rule; Lean model | conformance per shape |
+| S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
+| S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4), §6.8's handler errors | parser tests; conformance success and failure |
+| S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
+| S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
+| S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
 
-S4's tests, in `tests/stdlib/test_effects.spr` and the task suites: a value-returning operation;
+S5's tests, in `tests/stdlib/test_effects.spr` and the task suites: a value-returning operation;
 nested handlers of one label; a branch performing its own label; nested masked branches with a GC
 between them; a tail call in a masked branch's body; a lambda through a specialised
 `list_fold`; an operation used as a value; a `run_tests`-style handler function; a closure stored
@@ -526,9 +555,9 @@ body; GC during a nested branch; two tasks with different handlers interleaving 
 A library that moves its state into an effect adds the label to the row of every function on a path
 to a perform; call sites do not change.
 
-Spec changes: §2 keywords with S0; §2.1's declaration-keyword list and class-body rule with S1b,
-its `with` rule with S2; §6 and §7 rules 8–10 with S1b and S2; the note after rule 13 with S3; §5's
-semantics with S4. This change points `docs/effect-system-handlers-draft.md`, `BACKLOG.md`,
+Spec changes: §2 keywords with S0; the enforcement note after rule 16 with S2; §2.1's
+declaration-keyword list and class-body rule with S3, its `with` rule with S4; §6 and §7 rules
+8–10 with S3 and S4; §5's semantics with S5. This change points `docs/effect-system-handlers-draft.md`, `BACKLOG.md`,
 `docs/try-propagate-v0.md` §4.7 and `docs/byte-buffer-v0.md` here; references to the draft's §11
 (`exn`) stay on the draft.
 
@@ -540,7 +569,7 @@ semantics with S4. This change points `docs/effect-system-handlers-draft.md`, `B
   keeping `L` in the result row. Cheap in this design (a null slot continues the walk); it would let a test
   handler intercept a few operations of a large effect. Not needed while an effect's handlers live
   next to it.
-- **Faster performs, if S4's probe asks for it.** Linking with LTO lets the lookup inline: in the
+- **Faster performs, if S5's probe asks for it.** Linking with LTO lets the lookup inline: in the
   §7 benchmark it brought a perform to 0.81 ns, level with a direct C call, but Sprout's build does
   not use LTO and it is untested on Sprout's IR. An operation-specific closure ABI, like the CPR
   and `_argw` workers, would stop boxing `Maybe` and record results. A handler known at compile

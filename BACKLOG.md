@@ -2022,9 +2022,9 @@ deferral happened, not for current behaviour. Still open:
   the §8 error-message fixtures.
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. Stages: S0 reserve `handle`/`effect`; S1a/S1b effect rows, `effect`
-  declarations, `!{e}` bound to a row; S2 `handle` typing; S3 rigid effect variables (closes the
-  exemption); S4 a per-task handler list (runtime addition) and codegen; S5 `Test`; S6 IDE, docs.
+  argument, and a `Test` effect. Stages: S0 reserve `handle`/`effect`; S1 effect representation;
+  S2 rigid effect variables (closes the exemption); S3 rows, `effect` declarations, `!{e}` bound
+  to a row; S4 `handle`; S5 per-task handler list (runtime) and codegen; S6 `Test`; S7 IDE.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit
   LLVM DWARF from codegen behind `--debug`, then use `lldb`/`gdb` as the UI — every `TypedExpr`
   already carries a `SourcePos`. M1: DWARF emission + a 4th IR section + the flag wired through,
