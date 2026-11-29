@@ -54,8 +54,9 @@ Goals:
 6. A perform allocates nothing in the mechanism: one runtime lookup and one indirect call, plus a
    save and restore when the branch's row holds anything but `IO` — a handled label or an effect
    variable (§7).
-7. An unhandled label is a compile error. The run-time check in a perform stays as an internal
-   guard, unreachable once S2 lands — and S2 lands before any perform can run.
+7. An unhandled label is a compile error. S2 closes every channel §6.5 lists before any perform
+   can run; a perform's run-time check stays as a guard that makes a channel the census missed fail
+   loudly.
 
 Non-goals:
 
@@ -153,7 +154,12 @@ HandleBranch ::= "|" LName "(" (LName ("," LName)*)? ")" "->" Expr
 The operand is a postfix expression, as `try`'s is (`docs/try-propagate-v0.md` Q12): a
 variable, a field access, a call or a parenthesised expression. Anything else — `match`, `if`,
 `do`, `try`, another `handle`, an infix expression or a lambda — is parenthesised, and the error
-says so; otherwise its own `with` and the handler's would compete. The label after `with` names
+says so; otherwise its own `with` and the handler's would compete. A record update
+(`p with (x = 1)`, spec §5.6.4) is not a postfix expression either, so the first `with` after the
+operand is always the handler's: `handle cfg with Gfx` handles `cfg`, and
+`handle (p with (x = 1)) with Gfx` updates first. `with (` directly after the operand is rejected
+with a message to parenthesise the update — the same reservation `try` makes
+(spec §5.9.1). The label after `with` names
 the effect, qualified as anywhere else. Branch names are that effect's operations, unqualified, so
 two effects that both declare `log` never collide. Branches follow the layout of `match` arms
 (spec §2.1).
@@ -246,8 +252,9 @@ An arrow parameter reverses the direction, as today (spec §7 rule 8).
 
 **Peer join** (`if`, `match`): a fresh flexible result variable; each branch enters it.
 
-**A call's row** is the callee's row after substitution. A flexible variable left unbound at
-generalisation resolves to its floor.
+**A call's row** is the callee's row after substitution. At generalisation a flexible variable
+free in the declaration's own type is quantified, as today (spec §7 rule 16), so
+`fn go(f, x) = f(x)` stays effect-polymorphic; any other flexible variable resolves to its floor.
 
 With only `IO` these are today's rules: `{}` into `{IO}` passes; `{IO}` into `{}` rejects;
 `w` into `{}` gives `w` a ceiling of `{}` (`record_upper`); `{IO}` into `v` gives `v` a floor of
@@ -262,12 +269,14 @@ For `handle e with L` and its branches:
 - **The check waits for the declaration's end.** The `handle`'s own row is a fresh flexible
   variable `u`, and the rest of this list is parked as an obligation, the way
   `unifier.park_bound_obligation` parks a bound, and checked where `take_bound_obligations` is
-  read: after the whole declaration is inferred, before it generalises. Obligations are checked in
-  the order parked, which puts an inner `handle` before the one around it. At that point each
-  flexible variable in `e`'s row resolves to its floor — unless it is free in the declaration's own
-  type, so generalisation would quantify it, in which case it counts as rigid. Everything that can
-  flow into a flexible variable has by then: an omitted annotation belongs to one declaration and
-  is not quantified before its body is inferred (spec §7 rule 16). So
+  read: after the whole declaration is inferred, before it generalises. An obligation is parked
+  once its `handle` is inferred — after `e` and the branches — so an inner `handle`'s obligation is
+  parked, and checked, before the outer one's, and the inner check has filled its `u` by the time
+  the outer check reads it. At that point each flexible variable in `e`'s row resolves to its floor
+  — unless it is free in the declaration's own type, so generalisation would quantify it, in which
+  case it counts as rigid. Apart from an inner `u`, everything that can flow into a flexible
+  variable has by then: an omitted annotation belongs to one declaration and is not quantified
+  before its body is inferred (spec §7 rule 16). So
   `handle (list_each(\s -> shader_bind(s), shaders)) with Gfx` checks, and the verdict does not
   depend on the order in which inference met the constraints.
 - `e`'s resolved row must contain `L`, and **must contain no rigid effect variable.** Otherwise a
@@ -352,10 +361,13 @@ that the declared row does not. A callee's variables are instantiated fresh and 
 call to `list_each` from inside another function is unaffected — this is the guard
 `docs/effect-subsumption-v0.md` §8 calls subtle.
 
-**Externs.** An `extern fn` has no body to check, so its signature is checked instead: an effect
-variable on a parameter's arrow must also be the declared row, since the extern can only promise
-to run the callback inside its own call. `extern fn call_cb(f: Unit -> Unit !{e}) -> Unit !{IO}`
-is rejected. No extern in this repository takes an effect-variable callback today.
+**Externs.** An `extern fn` has no body to check, and C can call a callback or return a closure
+whenever it likes, so in v0 an extern's signature may name no effect variable and no label but
+`IO` — in its declared row, or on any arrow in its parameter or result types. That rules out
+`extern fn call_cb(f: Unit -> Unit !{e}) -> Unit !{IO}`, `extern fn run(f: Unit -> Unit !{Gfx})`
+and `extern fn mk() -> (Unit -> Unit !{e})` alike, rather than one shape at a time. No extern in
+this repository names an effect variable today; a labelled callback for C belongs behind a Sprout
+wrapper that handles the label first.
 
 **Peer joins.** BACKLOG's "A peer join still swallows an OPEN effect variable":
 `unifier.unify_join` passes `NoExpectation`, so `arrow_effect_meet` has no reject path at the five
@@ -393,6 +405,7 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `unifier.apply_effect_subst` | Does not look inside a row |
 | `unifier.freshen_one`, `freshen_arrow_effects` | A row is left as written, as a variable is; a closed row must become a bound, as `EffectPure` and `EffectIO` do, or a row inside a covariant type skips subsumption |
 | `unifier.unify_join` | A join meets with `NoExpectation` and cannot reject (§6.5) |
+| `unifier.effect_report_is_impure_let`, `checker.let_impure_message` | An impure top-level `let` performs `IO`; the message must name the label instead |
 | `unifier.unify_arrow_effects`, `unify_effects_applied` | A row's error is swallowed |
 | `unifier.record_lower`, `record_upper`, `carry_both`, `carry_one`, `bind_open` | Bounds are one bit each; `carry_one` overwrites |
 | `unifier` gap report (`effect_report_is_gap`) | The only gap is pure against `IO` |
@@ -414,10 +427,11 @@ New errors, each with a conformance `.err` file: an unknown operation in a branc
 operation; a duplicate branch; a branch with the wrong number of names; a branch whose type is not
 the operation's result; `handle` over an expression whose row lacks the label; `handle` over a row
 with a rigid effect variable (§6.3); a constraint that would widen a variable closed at a `handle`
-(§6.3); a branch reading an owned linear binding that `e` consumes; a label
-in `main`'s row; an undeclared label; an `extern fn` declaring a label other than `IO`; an
-`extern fn` whose parameter's effect variable is not its declared row (§6.5); `!{IO, e}`;
-a linear type or parameter mode on an operation; each shape of §6.5. Two operations or an
+(§6.3); a branch reading an owned linear binding that `e` consumes; a label in `main`'s row; a
+top-level `let` that performs a label, named in the message; an undeclared label; an `extern fn`
+naming an effect variable or a label other than `IO` anywhere in its signature (§6.5); `with (`
+directly after a `handle` operand (§4.2); `!{IO, e}`; a linear type or parameter mode on an
+operation; each shape of §6.5. Two operations or an
 operation and a function of one name reuse the existing duplicate-declaration error (§4.1), with a
 conformance test of their own.
 
@@ -466,6 +480,8 @@ design emits; an ordinary closure call would add one.
 | Perform into an `IO`-only branch: lookup call, indirect call | 1.38 |
 | Perform into a branch that performs a label: mask and unmask too | 2.2–3.7 |
 | Save at every perform instead, rooted with `sprout_gc_push_i64_root`/`sprout_gc_pop_roots` | 2.9–3.6 |
+| Rejected in D4: head as an exported global, `IO`-only branch, no call before the branch | 0.83–0.95 |
+| Rejected in D4: generic get/set of the head, save at every perform with a GC root | 4.3–4.9 |
 
 For a branch that performs a label the two ways to save cost about the same; the mask row was
 measured with a C array standing in for the frame's save slots. The design's gain is in the first
@@ -530,9 +546,9 @@ is the whole of its meaning, so the binder adds syntax and an error class and no
 **D3 — dynamic binding through the running task.** §5, §7. Rejected:
 
 - *Lexical capture*: a function value keeps the handler where it was created. The type
-  `Rect -> Unit !{Gfx}` then means two things. With `let f = draw_one` bound outside, a `handle` whose operand
-  calls both `draw_one(r)` and `f(r)` type-checks as handling both, but `f(r)` runs the outer
-  handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot handle
+  `Rect -> Unit !{Gfx}` then means two things. With `let f = draw_one` bound outside, a `handle`
+  whose operand calls both `draw_one(r)` and `f(r)` type-checks as handling both, but `f(r)` runs
+  the outer handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot handle
   `suite`, which bound its handler before `run_tests` ran.
 - *Lexical capture with capture sets in types*, Effekt's boxed functions: honest, but every
   function value's type gains a capture set — a type-system feature larger than this design.
@@ -552,12 +568,12 @@ save in the branch.** Rejected:
   existing rules.
 - *An exported global head that compiled code reads and writes*: the first runtime global compiled
   code would touch, outside `just check-approved-builtins`, which audits functions only. With the
-  save in the branch it saves one call per perform, about 0.5 ns (§7).
+  save in the branch it saves the lookup call: 0.83–0.95 against 1.38 ns (§7).
 - *The save at every perform, rooted by the caller*: about the same cost as masking for a branch
   that performs a label, and about 2 ns more for an `IO`-only branch, which under masking saves
   nothing (§7).
 - *Generic get/set of the head with the save at every perform*: three calls and a GC root per
-  perform, 4.3–4.9 ns in the same measurement.
+  perform, 4.3–4.9 ns (§7).
 - *A closure per branch*: one allocation per operation per `handle`, a couple of hundred for a
   large effect, against one frame.
 
@@ -594,8 +610,8 @@ to a perform; call sites do not change.
 Spec changes: §2 keywords with S0; the enforcement note after rule 16 with S2; §2.1's
 declaration-keyword list and class-body rule with S3, its `with` rule with S4; §6 and §7 rules 8–10
 with S3 and S4; §5's semantics with S5. This change points `docs/effect-system-handlers-draft.md`,
-`BACKLOG.md`, `docs/try-propagate-v0.md` §4.7 and `docs/byte-buffer-v0.md` here; references to the
-draft's §11 (`exn`) stay on the draft.
+`BACKLOG.md`, `docs/try-propagate-v0.md` §4.7, `docs/byte-buffer-v0.md` and
+`docs/math-partiality-v0.md` here; references to the draft's §11 (`exn`) stay on the draft.
 
 ## 11. Open
 
