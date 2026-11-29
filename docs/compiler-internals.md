@@ -966,8 +966,8 @@ directed unification takes a `vt` parameter from its caller.
 
 Binding a variable to a type that carries arrows (`bind_bounded`) reads the table too: a
 contravariant argument's effect bounds take the opposite parity, and an invariant one is
-bound exactly, with no bound recorded, so a later peer join of two such types meets the
-concrete effects and rejects. Without this an `if` over `Q (Int -> Unit)` and
+bound exactly, with no bound recorded, so a later `if` or `match` over two such types
+meets the concrete effects and rejects. Without this an `if` over `Q (Int -> Unit)` and
 `Q (Int -> Unit !{IO})` joined them at `!{IO}`.
 
 The table is keyed by the head's name as a `TConst` carries it, so it has the same
