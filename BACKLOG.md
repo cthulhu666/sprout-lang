@@ -22,7 +22,7 @@ Legend:
   remaining sites (`++`, numeric, comparison, equality, ctor result) are fine only because their
   arrows are concrete; an open variable one side can bind to pure would launder. Find a reaching
   program, or route those sites through a fresh result variable as `if` now does.
-  `docs/effect-subsumption-v0.md` §6.5b.
+  `docs/effect-subsumption-v0.md` §6.5b. Owned by `docs/effect-handlers-v0.md` §6.5, stage S2.
 - [ ] `P3` **The spec does not say whether an inferred lambda's arrow has an effect variable.**
   `let f = let v = 0 in \(x: Bool) -> x` then `let g = f(false)`: the compiler gives the lambda a
   fresh effect variable, `f` is not generalised, and §6's note ("An unresolved effect variable
@@ -2023,8 +2023,9 @@ deferral happened, not for current behaviour. Still open:
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
   argument, and a `Test` effect. Stages: S0 reserve `handle`/`effect`; S1 effect representation;
-  S2 rigid effect variables (closes the exemption); S3 rows, `effect` declarations, `!{e}` bound
-  to a row; S4 `handle`; S5 per-task handler list (runtime) and codegen; S6 `Test`; S7 IDE.
+  S2 close the effect-variable channels (rigid variables, externs, peer joins); S3 rows, `effect`
+  declarations, `!{e}` bound to a row; S4 `handle`; S5 per-task handler list (runtime) and
+  codegen; S6 `Test`; S7 IDE.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit
   LLVM DWARF from codegen behind `--debug`, then use `lldb`/`gdb` as the UI — every `TypedExpr`
   already carries a `SourcePos`. M1: DWARF emission + a 4th IR section + the flag wired through,
