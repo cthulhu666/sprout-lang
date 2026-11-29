@@ -29,10 +29,10 @@ let io_join_rendering: String = "(Int -> Int !{IO}) -> Int -> Int !{IO}"
 # and `infer_branch_unify` do it. Renders the joined type, or the rejection.
 fn join(first: types.Type, second: types.Type) -> String =
   let unifier.UnifyOk s1 es1 =
-        unifier.unify_actual_expected(dict_empty(), dict_empty(), first, result_var())
+        unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), dict_empty(), first, result_var())
         else unifier.UnifyErr e -> "REJECT"
       unifier.UnifyOk s2 es2 =
-        unifier.unify_actual_expected(s1, es1, second, result_var())
+        unifier.unify_actual_expected(unifier.no_variances(), s1, es1, second, result_var())
         else unifier.UnifyErr e -> "REJECT"
   in types.type_to_string(unifier.apply_full_subst(s2, es2, result_var()))
 
@@ -54,16 +54,16 @@ fn io_callback() -> types.Type =
 # callback for that slot. The ceiling has to follow the alias or this accepts.
 fn io_through_alias(first: types.Type, second: types.Type) -> String =
   let unifier.UnifyOk s1 es1 =
-        unifier.unify_actual_expected(dict_empty(), dict_empty(), first, result_var())
+        unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), dict_empty(), first, result_var())
         else unifier.UnifyErr e -> "REJECT"
       unifier.UnifyOk s2 es2 =
-        unifier.unify_actual_expected(s1, es1, second, result_var())
+        unifier.unify_actual_expected(unifier.no_variances(), s1, es1, second, result_var())
         else unifier.UnifyErr e -> "REJECT"
       unifier.UnifyOk s3 es3 =
-        unifier.unify_actual_expected(s2, es2, result_var(), alias_slot_arrow())
+        unifier.unify_actual_expected(unifier.no_variances(), s2, es2, result_var(), alias_slot_arrow())
         else unifier.UnifyErr e -> "REJECT"
       unifier.UnifyOk s4 es4 =
-        unifier.unify_actual_expected(s3, es3, io_callback(), alias_slot())
+        unifier.unify_actual_expected(unifier.no_variances(), s3, es3, io_callback(), alias_slot())
         else unifier.UnifyErr e -> "REJECT"
   in "ACCEPT"
 

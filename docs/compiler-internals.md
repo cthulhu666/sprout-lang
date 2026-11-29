@@ -953,6 +953,28 @@ This is why an alias-qualified annotation (`bytes.Utf8Error`) is resolved by
 A prefix that is not an import alias is left verbatim, preserving T7. See
 `docs/repl-env-type-vocabulary-v0.md` §11.1.
 
+## The variance table: one per program, read by `unify_tapp`
+
+`stdlib/compiler/variance.sprout` computes each type parameter's variance from the
+`@stores:` markers (spec §7 rule 8; the Lean model's `withVariance` is the reference).
+`infer.typecheck_decls` builds it once from the program's declarations, ahead of the
+instance-signature seeding, and puts it in `InferState.variances`, a plain field rather
+than a `Ref` so pure code can read it. `unify_actual_expected` takes it as its first
+argument; `unify_join` and `unify_scrutinee` do not, because under `NoExpectation` a type
+argument is judged the same whatever its variance. A stateless helper that reaches a
+directed unification takes a `vt` parameter from its caller.
+
+Binding a variable to a type that carries arrows (`bind_bounded`) reads the table too: a
+contravariant argument's effect bounds take the opposite parity, and an invariant one is
+bound exactly, with no bound recorded, so a later peer join of two such types meets the
+concrete effects and rejects. Without this an `if` over `Q (Int -> Unit)` and
+`Q (Int -> Unit !{IO})` joined them at `!{IO}`.
+
+The table is keyed by the head's name as a `TConst` carries it, so it has the same
+naming constraint as the marker families above. A name the table lacks is invariant.
+Every module is in the bundle, so an imported type, with or without exported constructors,
+is read from its declaration like any other; the interface codec is not involved.
+
 ## Driver diagnostic contract: stderr + nonzero exit
 
 Anything in `stdlib/compiler/*_driver.sprout` that reports a problem must obey two

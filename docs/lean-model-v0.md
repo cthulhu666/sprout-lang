@@ -223,8 +223,9 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   types are kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation
   that applies a type to the wrong number of arguments is rejected.
 
-  Variance entries: `variance-*` (compiler bug: spec §7 rule 8 reads each parameter's variance
-  from the fields, the compiler judges every type argument covariantly; BACKLOG P1). A mutation
+  Variance shapes: spec §7 rule 8 reads each parameter's variance from the fields, and the compiler
+  does the same (`stdlib/compiler/variance.sprout`), so the allowlist holds no `variance-*` entry
+  and one that appears is a new disagreement. A mutation
   declares a type whose parameter sits under an arrow's parameter, or in a field of a second
   declared type (phantom, covariant or contravariant), and flows or joins two instantiations that
   differ only in a callback's effect. A disagreement is shaped `variance: <rest>` only when the
@@ -446,8 +447,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
 - **The oracle only sees the subset.** A bug reachable only through a class, an extern, a record
   or a module is invisible until stage 5. The `Ref` and `Vector` half of rule 8's variance is one:
   Core has no runtime types. The field half the oracle sees: the model reads variance from the
-  fields as the spec does, the compiler still judges every argument covariantly, and the
-  disagreements are allowlisted as `variance-*` (§6, BACKLOG P1).
+  fields as the spec does, and so does the compiler, so the oracle checks them against each other (§6).
   §1 puts the reach at 5 of the retro's 16 bugs.
 - **Generator bias.** Random programs miss deep shapes. Mutating known-bad shapes is the
   mitigation.

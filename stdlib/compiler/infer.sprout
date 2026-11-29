@@ -6,6 +6,7 @@ import stdlib.compiler.bind_census as bind_census
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.source as source
 import stdlib.compiler.linear_check as linear_check
+import stdlib.compiler.variance as variance
 import stdlib.compiler.scc as scc
 import stdlib.compiler.deriving as deriving
 import stdlib.string as string
@@ -579,11 +580,11 @@ fn build_type_var_dict(vars: List String, acc: Dict types.Type) -> Dict types.Ty
 # (seeding its free lowercase tyvars as TVars, as fn signatures do) and unify it
 # against the inferred RHS type, so the annotation narrows the binding's scheme
 # before generalization. A mismatch is a loud, located error.
-fn apply_let_annotation(anno: Maybe ast.TypeExpr, s1: Dict types.Type, es1: Dict types.Effect, rhs_type: types.Type, alias_env: Dict types.Type, name: String) -> unifier.Unified =
+fn apply_let_annotation(vt: variance.VarianceTable, anno: Maybe ast.TypeExpr, s1: Dict types.Type, es1: Dict types.Effect, rhs_type: types.Type, alias_env: Dict types.Type, name: String) -> unifier.Unified =
   match anno with
   | Nothing -> unifier.UnifyOk(s1, es1)
   | Just te ->
-      match unifier.unify_actual_expected(s1, es1, unifier.apply_subst(s1, rhs_type), let_annotation_type(te, alias_env)) with
+      match unifier.unify_actual_expected(vt, s1, es1, unifier.apply_subst(s1, rhs_type), let_annotation_type(te, alias_env)) with
       | unifier.UnifyOk s2 es2 -> unifier.UnifyOk(s2, es2)
       | unifier.UnifyErr e -> unifier.UnifyErr("type annotation mismatch for `" ++ name ++ "`: " ++ e)
 
@@ -816,7 +817,7 @@ fn register_type_decl_raw(decl: ast.Decl, alias_env: Dict types.Type,
                           env: Dict types.Scheme) -> Dict types.Scheme =
   match decl with
   | ast.TypeDecl name params ctors _ mult _ _ ->
-      mark_stored_fields(name, params, ast.ctor_field_type_exprs(ctors), build_local_params(params, alias_env),
+      stored_marker_of(decl, alias_env,
         mark_phantom_params(name, params, ast.ctor_field_type_exprs(ctors),
           mark_type_multiplicity(name, ast.ctors_multiplicity(mult, ctors),
             mark_ctor_names(name, ast.ctor_names(ctors),
@@ -828,12 +829,28 @@ fn register_type_decl_raw(decl: ast.Decl, alias_env: Dict types.Type,
   # type never mentions is phantom and marked as such for linear_check.
   | ast.WrapDecl name params inner _ mult _ _ ->
       let local = build_local_params(params, alias_env)
-      in mark_stored_fields(name, params, [inner], local,
+      in stored_marker_of(decl, alias_env,
            mark_phantom_params(name, params, [inner],
              mark_type_multiplicity(name, mult,
                mark_ctor_names(name, [name],
                  register_ctors_for_type(name, params, local,
                    [ast.TypeConstructor(name, [inner], Nil, Nil, Nil)], env)))))
+  | _ -> env
+
+# The `@stores:` marker of every type, `wrap` and record in `decls`, over `env`: what the
+# variance table reads, and all it needs of the declarations' registration.
+fn stored_markers(decls: List ast.Decl, alias_env: Dict types.Type,
+                  env: Dict types.Scheme) -> Dict types.Scheme =
+  list_fold(\ (acc, decl) -> stored_marker_of(decl, alias_env, acc), env, decls)
+
+fn stored_marker_of(decl: ast.Decl, alias_env: Dict types.Type, env: Dict types.Scheme) -> Dict types.Scheme =
+  match decl with
+  | ast.TypeDecl name params ctors _ _ _ _ ->
+      mark_stored_fields(name, params, ast.ctor_field_type_exprs(ctors), build_local_params(params, alias_env), env)
+  | ast.WrapDecl name params inner _ _ _ _ ->
+      mark_stored_fields(name, params, [inner], build_local_params(params, alias_env), env)
+  | ast.RecordDecl name params fields _ _ _ _ ->
+      mark_stored_fields(name, params, ast.record_field_type_exprs(fields), build_local_params(params, alias_env), env)
   | _ -> env
 
 # "@ctors:<TypeName>" lists a type's constructors in declaration order, so
@@ -1229,7 +1246,7 @@ fn discharge_against_record(
     | Ok field_t ->
         # no_effect_subst: OneResult carries only a type substitution, and the
         # deferred-obligation chain above it is six functions deep.
-        match unifier.unify_actual_expected(subst, unifier.no_effect_subst(),
+        match unifier.unify_actual_expected(state.variances, subst, unifier.no_effect_subst(),
                 unifier.field_obligation_result(o), field_t) with
         | unifier.UnifyErr e ->
             OneFailed(unifier.field_obligation_pos(o),
@@ -1716,7 +1733,7 @@ fn infer_if_checked(
   else_: ast.Expr,
   pos: source.SourcePos
 ) -> InferResult !{IO} =
-  match unifier.unify_actual_expected(subst, eff_subst, typed_ast.typed_expr_type(typed_cond), types.type_bool()) with
+  match unifier.unify_actual_expected(state.variances, subst, eff_subst, typed_ast.typed_expr_type(typed_cond), types.type_bool()) with
   | unifier.UnifyErr e -> InferErr(pos, "If condition must be Bool: " ++ e)
   | unifier.UnifyOk s2 es2 ->
       do
@@ -1746,7 +1763,7 @@ fn infer_if_merge(
 ) -> InferResult !{IO} =
   do
     v <- unifier.fresh(state)
-    infer_if_join(subst, eff_subst, types.TVar(types.tyvar_id(v)), typed_cond,
+    infer_if_join(state.variances, subst, eff_subst, types.TVar(types.tyvar_id(v)), typed_cond,
                   typed_then, typed_else, cond_eff, then_eff, else_eff, pos)
 
 # Both branches are ACTUALs against a fresh result variable, which is how a match
@@ -1754,6 +1771,7 @@ fn infer_if_merge(
 # contract, so branch order cannot decide the verdict and the bounds do the
 # rejecting at the declaration that closes them.
 fn infer_if_join(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   ret_type: types.Type,
@@ -1765,8 +1783,8 @@ fn infer_if_join(
   else_eff: types.Effect,
   pos: source.SourcePos
 ) -> InferResult =
-  let unifier.UnifyOk s5 es5 = unifier.unify_actual_expected(subst, eff_subst, typed_ast.typed_expr_type(typed_then), ret_type) else unifier.UnifyErr e -> InferErr(pos, "If branches must have same type: " ++ e)
-      unifier.UnifyOk s6 es6 = unifier.unify_actual_expected(s5, es5, typed_ast.typed_expr_type(typed_else), ret_type) else unifier.UnifyErr e -> InferErr(pos, "If branches must have same type: " ++ e)
+  let unifier.UnifyOk s5 es5 = unifier.unify_actual_expected(vt, subst, eff_subst, typed_ast.typed_expr_type(typed_then), ret_type) else unifier.UnifyErr e -> InferErr(pos, "If branches must have same type: " ++ e)
+      unifier.UnifyOk s6 es6 = unifier.unify_actual_expected(vt, s5, es5, typed_ast.typed_expr_type(typed_else), ret_type) else unifier.UnifyErr e -> InferErr(pos, "If branches must have same type: " ++ e)
   in InferOk(
        typed_ast.TIf(typed_cond, typed_then, typed_else,
                      unifier.apply_subst(s6, ret_type), pos),
@@ -2262,7 +2280,7 @@ fn infer_call_inner(
         do
           v <- unifier.fresh(state)
           r <- infer_call_resolve(
-            s2, es2,
+            state.variances, s2, es2,
             typed_ast.typed_expr_type(typed_callee),
             list_map(\e -> typed_ast.typed_expr_type(e), typed_args),
             types.TVar(types.tyvar_id(v)),
@@ -2282,6 +2300,7 @@ fn infer_call_inner(
 # `mk()` (`fn mk() -> Int -> Int`) and `adder()` (`fn adder(n: Int) -> …`) no
 # longer share a resolved type, so `zero_arity_ok` is now redundant with it.
 fn resolve_zero_arg_call(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   resolved: types.Type,
@@ -2294,7 +2313,7 @@ fn resolve_zero_arg_call(
   if type_expects_arguments(resolved) && !zero_arity_ok
   then CallErr(pos, callee_display ++ " requires arguments but was called with none")
   else
-    match unifier.unify_actual_expected(subst, eff_subst, resolved,
+    match unifier.unify_actual_expected(vt, subst, eff_subst, resolved,
             types.TThunk(ret_type, eff)) with
     | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
     | unifier.UnifyOk s3 es3 ->
@@ -2306,6 +2325,7 @@ fn callee_display_name(callee: ast.Expr) -> String =
   | _ -> "expression"
 
 fn infer_call_resolve(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   callee_type: types.Type,
@@ -2318,7 +2338,7 @@ fn infer_call_resolve(
 ) -> CallResult =
   match arg_types with
   | Nil ->
-      resolve_zero_arg_call(subst, eff_subst, unifier.apply_subst(subst, callee_type),
+      resolve_zero_arg_call(vt, subst, eff_subst, unifier.apply_subst(subst, callee_type),
                             ret_type, eff, callee_display, zero_arity_ok, pos)
   | _ ->
       # THE site effect unification exists for. Unifying the callee's declared
@@ -2327,7 +2347,7 @@ fn infer_call_resolve(
       # binds e := IO here — and `apply_effect_subst` below is what turns that
       # binding into the call's reported effect. Passing `eff` through unresolved
       # (as this did) makes the whole channel a silent no-op.
-      match unifier.unify_actual_expected(subst, eff_subst, callee_type,
+      match unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
               build_fn_type_like(arg_types, unifier.apply_subst(subst, callee_type), ret_type)) with
       | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
       | unifier.UnifyOk s3 es3 ->
@@ -4274,7 +4294,7 @@ fn infer_call_args(
           do
             ret <- unifier.fresh(state)
             infer_lambda_slots(state, env,
-              push_down_arg_slots(s1, es1, callee_type, slots, types.TVar(types.tyvar_id(ret))),
+              push_down_arg_slots(state.variances, s1, es1, callee_type, slots, types.TVar(types.tyvar_id(ret))),
               es1, slots, Nil, types.EffectPure)
 
 # A bare `VarExpr` naming a constrained function or a constructor, as its eta-lambda; anything
@@ -4331,6 +4351,7 @@ fn infer_arg_slots(
 # mismatch is left for infer_call_resolve to report, so this keeps the existing
 # "Call type mismatch" wording rather than surfacing a speculative failure.
 fn push_down_arg_slots(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   callee_type: types.Type,
@@ -4345,7 +4366,7 @@ fn push_down_arg_slots(
   # each lambda its actual arrow. Feeding the input still matters — it is what
   # lets an already-bound variable resolve during this unification.
   unifier.unified_subst(
-    unifier.unify_actual_expected(subst, eff_subst, callee_type,
+    unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
       build_fn_type_like(list_map(arg_slot_type, slots), unifier.apply_subst(subst, callee_type), ret)),
     subst)
 
@@ -4522,7 +4543,7 @@ fn first_unifying(
   match candidates with
   | Nil -> Err("no candidate types")
   | Cons c rest ->
-      match unifier.unify_actual_expected(subst, eff_subst, t, c) with
+      match unifier.unify_actual_expected(unifier.no_variances(), subst, eff_subst, t, c) with
       | unifier.UnifyOk s2 es2 -> Ok((c, s2, es2))
       | unifier.UnifyErr e ->
           match rest with
@@ -4601,7 +4622,7 @@ fn eq_via_class_method(
         let typed_callee = typed_ast.TVar("eq", callee_t, pos)
         v <- unifier.fresh(state)
         r <- infer_call_resolve(
-          subst, eff_subst,
+          state.variances, subst, eff_subst,
           callee_t,
           Cons(typed_ast.typed_expr_type(typed_left),
                Cons(typed_ast.typed_expr_type(typed_right), Nil)),
@@ -4666,10 +4687,10 @@ fn check_bool(
   eff: types.Effect,
   pos: source.SourcePos
 ) -> InferResult =
-  match unifier.unify_actual_expected(subst, eff_subst, typed_ast.typed_expr_type(typed_left), types.type_bool()) with
+  match unifier.unify_actual_expected(unifier.no_variances(), subst, eff_subst, typed_ast.typed_expr_type(typed_left), types.type_bool()) with
   | unifier.UnifyErr e -> InferErr(pos, op ++ " needs Bool: " ++ e)
   | unifier.UnifyOk s1 es1 ->
-      match unifier.unify_actual_expected(s1, es1, typed_ast.typed_expr_type(typed_right), types.type_bool()) with
+      match unifier.unify_actual_expected(unifier.no_variances(), s1, es1, typed_ast.typed_expr_type(typed_right), types.type_bool()) with
       | unifier.UnifyErr e -> InferErr(pos, op ++ " needs Bool: " ++ e)
       | unifier.UnifyOk s2 es2 ->
           InferOk(typed_ast.TBinary(op, typed_left, typed_right, types.type_bool(), pos),
@@ -4696,7 +4717,7 @@ fn infer_unary(
         # here; without it the operand type flows through unchecked and codegen
         # miscompiles — `! 3` lowers `xor i64, 1` over raw Int bits, yielding 2.
         if op == "!" then
-          match unifier.unify_actual_expected(s1, es1, typed_ast.typed_expr_type(typed_operand), types.type_bool()) with
+          match unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_operand), types.type_bool()) with
           | unifier.UnifyErr e -> InferErr(pos, "! (logical not) needs a Bool operand: " ++ e)
           | unifier.UnifyOk s2 es2 ->
               InferOk(typed_ast.TUnary(op, typed_operand, types.type_bool(), pos), s2, es2, eff)
@@ -5098,8 +5119,9 @@ type MatchSource =
 # the only one of its branches that can mismatch, since the body's branch comes
 # first against a fresh type; either may be wrong, so the message names both,
 # with one renaming so a shared variable prints as one letter.
-fn branch_mismatch(src: MatchSource, e: String, branch_ty: types.Type, expected_ty: types.Type,
-                   body_pos: source.SourcePos, subst: Dict types.Type, eff_subst: Dict types.Effect) ->
+fn branch_mismatch(vt: variance.VarianceTable, src: MatchSource, e: String, branch_ty: types.Type,
+                   expected_ty: types.Type, body_pos: source.SourcePos, subst: Dict types.Type,
+                   eff_subst: Dict types.Effect) ->
     (source.SourcePos, String) =
   match src with
   | UserMatch -> (body_pos, "Match branch type mismatch: " ++ e)
@@ -5118,14 +5140,14 @@ fn branch_mismatch(src: MatchSource, e: String, branch_ty: types.Type, expected_
       match tm.tail with
       | TailTry inner -> (inner, try_pair_message(branch_ty, tm.at, expected_ty))
       | TailValue value_pos ->
-          if returns_failure(tm.returns, expected_ty, subst, eff_subst)
+          if returns_failure(vt, tm.returns, expected_ty, subst, eff_subst)
           then (value_pos, try_value_message(branch_ty, tm.at, expected_ty))
           else (tm.at, try_block_message(expected_ty, branch_ty))
 
-fn returns_failure(returns: Maybe types.Type, failure: types.Type, subst: Dict types.Type,
-                   eff_subst: Dict types.Effect) -> Bool =
+fn returns_failure(vt: variance.VarianceTable, returns: Maybe types.Type, failure: types.Type,
+                   subst: Dict types.Type, eff_subst: Dict types.Effect) -> Bool =
   let Just r = returns else false
-      unifier.UnifyOk _ _ = unifier.unify_actual_expected(subst, eff_subst, failure, r) else false
+      unifier.UnifyOk _ _ = unifier.unify_actual_expected(vt, subst, eff_subst, failure, r) else false
   in true
 
 # A `try` match's source for the arm after `done`, and its scope: a fused failure
@@ -5771,9 +5793,10 @@ fn infer_branch_body(
     match br with
     | InferErr pos e -> InferErr(pos, e)
     | InferOk typed_body s2 es2 body_eff ->
-        infer_branch_unify(s2, es2, typed_body, ret_type, body_eff, src)
+        infer_branch_unify(state.variances, s2, es2, typed_body, ret_type, body_eff, src)
 
 fn infer_branch_unify(
+  vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   typed_body: typed_ast.TypedExpr,
@@ -5781,9 +5804,9 @@ fn infer_branch_unify(
   body_eff: types.Effect,
   src: MatchSource
 ) -> InferResult =
-  match unifier.unify_actual_expected(subst, eff_subst, typed_ast.typed_expr_type(typed_body), ret_type) with
+  match unifier.unify_actual_expected(vt, subst, eff_subst, typed_ast.typed_expr_type(typed_body), ret_type) with
   | unifier.UnifyErr e ->
-      let (epos, msg) = branch_mismatch(src, e, unifier.apply_subst(subst, typed_ast.typed_expr_type(typed_body)),
+      let (epos, msg) = branch_mismatch(vt, src, e, unifier.apply_subst(subst, typed_ast.typed_expr_type(typed_body)),
                                         unifier.apply_subst(subst, ret_type), typed_ast.typed_expr_pos(typed_body),
                                         subst, eff_subst)
       in InferErr(epos, msg)
@@ -6190,7 +6213,7 @@ fn do_block_carries(
           else types.type_result(result_error_slot(do_family_type(fam)), types.TVar(types.tyvar_id(tv)))
         # no_effect_subst: BlockCarry carries only a type substitution, and this
         # unification is against `Maybe a` / `Result e a` — neither is an arrow.
-        match unifier.unify_actual_expected(subst, unifier.no_effect_subst(), block_ty, want) with
+        match unifier.unify_actual_expected(state.variances, subst, unifier.no_effect_subst(), block_ty, want) with
         | unifier.UnifyOk s _ -> CarryOk(s)
         | unifier.UnifyErr _ ->
             CarryErr(fallible_bind_msg(do_family_name(fam), do_family_type(fam),
@@ -6554,7 +6577,7 @@ fn infer_lambda_seeded(
     let param_types = seed_param_types(fresh_params, expected)
     infer_lambda_checked(state, env, params, param_types,
       seed_param_modes(params, expected), body, pos,
-      check_param_annotations(params, param_types, subst, eff_subst,
+      check_param_annotations(state.variances, params, param_types, subst, eff_subst,
         aliases_for_annotations(env), pos))
 
 # The annotations agreed, or there were none: infer the body against the
@@ -6753,6 +6776,7 @@ fn alias_decls_from_env(
 # SourcePos, so a parameter has none of its own. The message names the parameter
 # to make up the difference.
 fn check_param_annotations(
+  vt: variance.VarianceTable,
   params: List ast.Param,
   param_types: List types.Type,
   s: Dict types.Type,
@@ -6766,9 +6790,10 @@ fn check_param_annotations(
   | (Cons p rest_p, Cons t rest_t) ->
       match p with
       | ast.Param name maybe_te _ ->
-          check_one_param_annotation(name, maybe_te, t, rest_p, rest_t, s, es, alias_env, pos)
+          check_one_param_annotation(vt, name, maybe_te, t, rest_p, rest_t, s, es, alias_env, pos)
 
 fn check_one_param_annotation(
+  vt: variance.VarianceTable,
   name: String,
   maybe_te: Maybe ast.TypeExpr,
   t: types.Type,
@@ -6780,16 +6805,17 @@ fn check_one_param_annotation(
   pos: source.SourcePos
 ) -> AnnoCheck =
   match maybe_te with
-  | Nothing -> check_param_annotations(rest_p, rest_t, s, es, alias_env, pos)
+  | Nothing -> check_param_annotations(vt, rest_p, rest_t, s, es, alias_env, pos)
   | Just te ->
       match annotation_tyvar(te) with
       | Just v ->
           AnnoErr(pos, "type variable `" ++ v ++
                   "` is not allowed in a lambda parameter annotation: v0 requires a concrete type")
       | Nothing ->
-          unify_param_annotation(name, te, t, rest_p, rest_t, s, es, alias_env, pos)
+          unify_param_annotation(vt, name, te, t, rest_p, rest_t, s, es, alias_env, pos)
 
 fn unify_param_annotation(
+  vt: variance.VarianceTable,
   name: String,
   te: ast.TypeExpr,
   t: types.Type,
@@ -6800,8 +6826,8 @@ fn unify_param_annotation(
   alias_env: Dict types.Type,
   pos: source.SourcePos
 ) -> AnnoCheck =
-  match unifier.unify_actual_expected(s, es, unifier.apply_subst(s, t), type_from_ast(te, alias_env)) with
-  | unifier.UnifyOk s2 es2 -> check_param_annotations(rest_p, rest_t, s2, es2, alias_env, pos)
+  match unifier.unify_actual_expected(vt, s, es, unifier.apply_subst(s, t), type_from_ast(te, alias_env)) with
+  | unifier.UnifyOk s2 es2 -> check_param_annotations(vt, rest_p, rest_t, s2, es2, alias_env, pos)
   | unifier.UnifyErr e -> AnnoErr(pos, "type annotation mismatch for `" ++ name ++ "`: " ++ e)
 
 # ---------------------------------------------------------------------------
@@ -6814,8 +6840,7 @@ fn register_record_decl(decl: ast.Decl, alias_env: Dict types.Type,
                         env: Dict types.Scheme) -> Dict types.Scheme =
   match decl with
   | ast.RecordDecl rec_name type_params fields _ mult repr _ ->
-      mark_stored_fields(rec_name, type_params, ast.record_field_type_exprs(fields),
-        build_local_params(type_params, alias_env),
+      stored_marker_of(decl, alias_env,
         mark_phantom_params(rec_name, type_params, ast.record_field_type_exprs(fields),
           mark_record_representation(rec_name, repr,
             mark_type_multiplicity(rec_name, mult,
@@ -6957,7 +6982,7 @@ fn infer_record_fields(
                     # agree on each param. Field schemes carry no effect/constraint
                     # vars, so a plain subst suffices.
                     let field_t = unifier.apply_subst(param_subst, types.scheme_type(field_scheme))
-                    in match unifier.unify_actual_expected(s1, es1, typed_ast.typed_expr_type(typed_val), field_t) with
+                    in match unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_val), field_t) with
                        | unifier.UnifyErr e -> InferErr(pos, "Record field type mismatch: " ++ e)
                        | unifier.UnifyOk s2 es2 ->
                            infer_record_fields(state, env, s2, es2, type_name, rest_fields,
@@ -7194,7 +7219,7 @@ fn infer_update_fields(
                 match vr with
                 | InferErr pos e -> InferErr(pos, e)
                 | InferOk typed_val s1 es1 val_eff ->
-                      match unifier.unify_actual_expected(s1, es1, typed_ast.typed_expr_type(typed_val),
+                      match unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_val),
                                                 concrete_field_type(field_scheme, type_args)) with
                       | unifier.UnifyErr e -> InferErr(pos, "record update field type mismatch: " ++ e)
                       | unifier.UnifyOk s2 es2 ->
@@ -7315,8 +7340,8 @@ fn infer_range(
   do
     InferOk typed_lo s1 es1 lo_eff <- infer_expr(state, env, subst, eff_subst, lo) else InferErr p e -> InferErr(p, e)
     InferOk typed_hi s2 es2 hi_eff <- infer_expr(state, env, s1, es1, hi) else InferErr p e -> InferErr(p, e)
-    let unifier.UnifyOk s3 es3 = unifier.unify_actual_expected(s2, es2, typed_ast.typed_expr_type(typed_lo), types.type_int()) else unifier.UnifyErr e -> InferErr(pos, "Range needs Int: " ++ e)
-    let unifier.UnifyOk s4 es4 = unifier.unify_actual_expected(s3, es3, typed_ast.typed_expr_type(typed_hi), types.type_int()) else unifier.UnifyErr e -> InferErr(pos, "Range needs Int: " ++ e)
+    let unifier.UnifyOk s3 es3 = unifier.unify_actual_expected(state.variances, s2, es2, typed_ast.typed_expr_type(typed_lo), types.type_int()) else unifier.UnifyErr e -> InferErr(pos, "Range needs Int: " ++ e)
+    let unifier.UnifyOk s4 es4 = unifier.unify_actual_expected(state.variances, s3, es3, typed_ast.typed_expr_type(typed_hi), types.type_int()) else unifier.UnifyErr e -> InferErr(pos, "Range needs Int: " ++ e)
     match reversed_literal_range(lo, hi) with
     | Just message -> InferErr(pos, message)
     | Nothing ->
@@ -7582,7 +7607,7 @@ fn check_comprehension_guards(
         match gr with
         | InferErr pos e -> CompErr(pos, e)
         | InferOk typed_g s1 es1 _ ->
-            match unifier.unify_actual_expected(s1, es1, typed_ast.typed_expr_type(typed_g), types.type_bool()) with
+            match unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_g), types.type_bool()) with
             | unifier.UnifyErr e -> CompErr(typed_ast.typed_expr_pos(typed_g), e)
             | unifier.UnifyOk s2 es2 ->
                 check_comprehension_guards(state, env, s2, es2, rest)
@@ -7667,7 +7692,11 @@ export fn typecheck_decls(
          # Seeding rewrites only InstanceDecls, so the class signatures read off the
          # unseeded decls are the ones the signature check needs.
          let class_sigs = own_class_sigs(decls, dict_empty())
-         in typecheck_decls_resolved(state, list_map(seed_instance_method_types(_, class_sigs, alias_env), modules),
+             # Each type argument is judged by its parameter's variance, read from the
+             # fields; the seeding and every unification below read the table.
+             vt = variance.build_table(stored_markers(decls, alias_env, env))
+         in typecheck_decls_resolved(state with (variances = vt),
+                                     list_map(seed_instance_method_types(_, class_sigs, alias_env, vt), modules),
                                      env, subst, eff_subst, alias_env, class_sigs)
 
 fn pure_typed_err(pos: source.SourcePos, msg: String) -> typed_ast.TypedResult !{IO} =
@@ -7739,7 +7768,7 @@ fn typecheck_decls_resolved(
     let Nothing = check_missing_superclass_instances(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
     # Before the missing-method check, so a typo'd method name is reported
     # as the stray name it is, not as the method it should have been.
-    let Nothing = check_instance_method_signatures(decls, class_sigs, qual_env) else Just(p, m) -> typed_ast.TypedErr(p, m)
+    let Nothing = check_instance_method_signatures(decls, class_sigs, qual_env, state.variances) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_missing_instance_methods(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_instance_class_effects(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_published_linear_types(decls, linear_check.make_lin_env(scanned_env, lin), qual_env) else Just(p, m) -> typed_ast.TypedErr(p, m)
@@ -10092,8 +10121,9 @@ fn instance_head_label(type_args: List ast.TypeExpr) -> String =
 # its `where` names have their own checks.
 fn check_instance_method_signatures(decls: List ast.Decl,
                                     class_sigs: Dict (String, List ast.ClassMethodSig),
-                                    alias_env: Dict types.Type) -> Maybe(source.SourcePos, String) =
-  first_instance_sig_error(decls, class_sigs, alias_env)
+                                    alias_env: Dict types.Type,
+                                    vt: variance.VarianceTable) -> Maybe(source.SourcePos, String) =
+  first_instance_sig_error(decls, class_sigs, alias_env, vt)
 
 fn own_class_sigs(decls: List ast.Decl,
                   acc: Dict (String, List ast.ClassMethodSig)) -> Dict (String, List ast.ClassMethodSig) =
@@ -10105,7 +10135,8 @@ fn own_class_sigs(decls: List ast.Decl,
 
 # What every method of one instance is checked against: the class, its parameter,
 # the head the parameter takes, and the alias table both sides resolve through.
-type InstanceSite = (cls: String, param: String, head: ast.TypeExpr, aliases: Dict types.Type)
+type InstanceSite = (cls: String, param: String, head: ast.TypeExpr, aliases: Dict types.Type,
+                     variances: variance.VarianceTable)
 
 # One side of the comparison: parameter and return types as written (Nothing where
 # unannotated), and the method-level `where`.
@@ -10124,17 +10155,18 @@ type ClassVar =
   | Unsettled
 
 fn first_instance_sig_error(decls: List ast.Decl, classes: Dict (String, List ast.ClassMethodSig),
-                            alias_env: Dict types.Type) -> Maybe(source.SourcePos, String) =
+                            alias_env: Dict types.Type,
+                            vt: variance.VarianceTable) -> Maybe(source.SourcePos, String) =
   match decls with
   | [] -> Nothing
   | [ast.InstanceDecl(ast.TypeConstraint cls [head_te]) _ _ methods pos | rest] ->
-      let Just(param, sigs) = dict_get(cls, classes) else first_instance_sig_error(rest, classes, alias_env)
-          site = InstanceSite(cls = cls, param = param, head = head_te, aliases = alias_env)
+      let Just(param, sigs) = dict_get(cls, classes) else first_instance_sig_error(rest, classes, alias_env, vt)
+          site = InstanceSite(cls = cls, param = param, head = head_te, aliases = alias_env, variances = vt)
       in
         match find_map(method_sig_error(site, sigs, _), methods) with
         | Just msg -> Just((pos, msg))
-        | Nothing -> first_instance_sig_error(rest, classes, alias_env)
-  | [_ | rest] -> first_instance_sig_error(rest, classes, alias_env)
+        | Nothing -> first_instance_sig_error(rest, classes, alias_env, vt)
+  | [_ | rest] -> first_instance_sig_error(rest, classes, alias_env, vt)
 
 fn method_sig_error(site: InstanceSite, sigs: List ast.ClassMethodSig,
                     method: ast.InstanceMethodImpl) -> Maybe String =
@@ -10203,14 +10235,14 @@ fn param_type_expr(p: ast.Param) -> Maybe ast.TypeExpr =
 # A method the signature check rejects is left as written, so its message shows
 # only what was written. Classes come from decls, as in that check.
 fn seed_instance_method_types(decls: List ast.Decl, class_sigs: Dict (String, List ast.ClassMethodSig),
-                              aliases: Dict types.Type) -> List ast.Decl =
-  list_map(seed_instance_decl(class_sigs, aliases, _), decls)
+                              aliases: Dict types.Type, vt: variance.VarianceTable) -> List ast.Decl =
+  list_map(seed_instance_decl(class_sigs, aliases, vt, _), decls)
 
 fn seed_instance_decl(classes: Dict (String, List ast.ClassMethodSig), aliases: Dict types.Type,
-                      decl: ast.Decl) -> ast.Decl =
+                      vt: variance.VarianceTable, decl: ast.Decl) -> ast.Decl =
   let ast.InstanceDecl(ast.TypeConstraint cls [head_te]) ctx bounds methods pos = decl else decl
       Just(param, sigs) = dict_get(cls, classes) else decl
-      site = InstanceSite(cls = cls, param = param, head = head_te, aliases = aliases)
+      site = InstanceSite(cls = cls, param = param, head = head_te, aliases = aliases, variances = vt)
   in ast.InstanceDecl(ast.TypeConstraint(cls, [head_te]), ctx, bounds,
                       list_map(seed_method_types(site, sigs, _), methods), pos)
 
@@ -10462,13 +10494,13 @@ fn sig_against_class(site: InstanceSite, name: String, inst: SigParts, cls: SigP
           iret = maybe_types([inst.ret], inst_env)
           cret = maybe_types([cls.ret], class_env)
       in
-        match unify_sig_parts(NoFlow, dict_empty(), dict_empty(), list_append(iparams, iret),
+        match unify_sig_parts(NoFlow, site.variances, dict_empty(), dict_empty(), list_append(iparams, iret),
                               list_append(cparams, cret)) with
         | Nothing -> Just(sig_mismatch_msg(site, name, inst, cls))
         | Just (subst, _) ->
             # An arrow's mode inside a parameter type must match: this runs before any
             # type is known linear, so it cannot tell where modes coincide (§6.6).
-            if unifier.has_deferred_modes(subst) || !arrows_flow(iparams, cparams, iret, cret)
+            if unifier.has_deferred_modes(subst) || !arrows_flow(site.variances, iparams, cparams, iret, cret)
             then Just(sig_mismatch_msg(site, name, inst, cls))
             else
               match renamed_head_var(subst, sig_te_vars(inst)) with
@@ -10484,12 +10516,12 @@ fn sig_against_class(site: InstanceSite, name: String, inst: SigParts, cls: SigP
 # `!{IO}`, nor return an `!{IO}` function where the class promises a pure one.
 # Only the verdict is kept: a directed bind renames an arrow's effect, so the
 # substitution the messages print is the join's above.
-fn arrows_flow(iparams: List (Maybe types.Type), cparams: List (Maybe types.Type),
+fn arrows_flow(vt: variance.VarianceTable, iparams: List (Maybe types.Type), cparams: List (Maybe types.Type),
                iret: List (Maybe types.Type), cret: List (Maybe types.Type)) -> Bool =
-  let Just(s1, es1) = unify_sig_parts(IntoMethod, dict_empty(), dict_empty(),
+  let Just(s1, es1) = unify_sig_parts(IntoMethod, vt, dict_empty(), dict_empty(),
                                       effects_apart(iparams, "i", 0), effects_apart(cparams, "c", 0))
         else false
-      Just _ = unify_sig_parts(OutOfMethod, s1, es1, effects_apart(iret, "i:r", 0),
+      Just _ = unify_sig_parts(OutOfMethod, vt, s1, es1, effects_apart(iret, "i:r", 0),
                                effects_apart(cret, "c:r", 0))
         else false
   in true
@@ -10564,22 +10596,23 @@ type Flow =
   | NoFlow
 
 # Positions pair up by index; an unannotated side has nothing to compare.
-fn unify_sig_parts(flow: Flow, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_sig_parts(flow: Flow, vt: variance.VarianceTable, subst: Dict types.Type,
+                   eff_subst: Dict types.Effect,
                    inst: List (Maybe types.Type),
                    cls: List (Maybe types.Type)) -> Maybe (Dict types.Type, Dict types.Effect) =
   match (inst, cls) with
   | ([Just it | irest], [Just ct | crest]) ->
-      match unify_flow(flow, subst, eff_subst, it, ct) with
-      | unifier.UnifyOk s es -> unify_sig_parts(flow, s, es, irest, crest)
+      match unify_flow(flow, vt, subst, eff_subst, it, ct) with
+      | unifier.UnifyOk s es -> unify_sig_parts(flow, vt, s, es, irest, crest)
       | unifier.UnifyErr _ -> Nothing
-  | ([_ | irest], [_ | crest]) -> unify_sig_parts(flow, subst, eff_subst, irest, crest)
+  | ([_ | irest], [_ | crest]) -> unify_sig_parts(flow, vt, subst, eff_subst, irest, crest)
   | _ -> Just((subst, eff_subst))
 
-fn unify_flow(flow: Flow, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_flow(flow: Flow, vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
               inst_t: types.Type, cls_t: types.Type) -> unifier.Unified =
   match flow with
-  | IntoMethod -> unifier.unify_actual_expected(subst, eff_subst, cls_t, inst_t)
-  | OutOfMethod -> unifier.unify_actual_expected(subst, eff_subst, inst_t, cls_t)
+  | IntoMethod -> unifier.unify_actual_expected(vt, subst, eff_subst, cls_t, inst_t)
+  | OutOfMethod -> unifier.unify_actual_expected(vt, subst, eff_subst, inst_t, cls_t)
   | NoFlow -> unifier.unify_join(subst, eff_subst, inst_t, cls_t)
 
 # A method variable that took a head variable's place: the context names the
@@ -10605,7 +10638,7 @@ fn where_slot_error(chk: SlotCheck, subst: Dict types.Type, iwheres: List ast.Ty
   | ([ast.TypeConstraint icls iargs | irest], [ast.TypeConstraint ccls cargs | crest]) ->
       if string.after_last_dot(icls) != string.after_last_dot(ccls) then Nothing
       else
-        match unify_sig_parts(NoFlow, subst, dict_empty(), just_types(iargs, chk.inst_env),
+        match unify_sig_parts(NoFlow, chk.site.variances, subst, dict_empty(), just_types(iargs, chk.inst_env),
                               just_types(cargs, chk.class_env)) with
         | Just (s, _) -> where_slot_error(chk, s, irest, crest, idx + 1)
         | Nothing ->
@@ -11679,7 +11712,7 @@ fn typecheck_decl(
                               bind_census.NameShape))
             # An optional `let x : T = e` annotation is checked against the
             # inferred RHS type before generalization, narrowing the scheme.
-            match apply_let_annotation(anno, s1raw, es1raw, typed_ast.typed_expr_type(typed_expr0), alias_env, name) with
+            match apply_let_annotation(state.variances, anno, s1raw, es1raw, typed_ast.typed_expr_type(typed_expr0), alias_env, name) with
             | unifier.UnifyErr msg -> TypedDeclErr(let_pos, msg)
             | unifier.UnifyOk s1a es1a ->
                 # AFTER the annotation unify, which may be the only thing that
@@ -13446,9 +13479,12 @@ export type QuestionResult (..) =
   | QuestionOk typed_ast.TypedExpr types.Scheme
   | QuestionErr source.SourcePos String
 
-export fn typecheck_question(state: unifier.InferState, env: Dict types.Scheme,
+export fn typecheck_question(state0: unifier.InferState, env: Dict types.Scheme,
                              question: ast.Expr) -> QuestionResult !{IO} =
   do
+    # The bundle was checked with its own copy of the state; `env` keeps every type's
+    # `@stores:` marker, so the table is read from it again.
+    let state = state0 with (variances = variance.build_table(env))
     r <- typecheck_expr(state, env, dict_empty(), dict_empty(), question)
     match r with
     | InferErr pos e -> QuestionErr(pos, e)
@@ -13520,7 +13556,7 @@ fn check_fn_body(
         # No deferred mode pairs coming in: the gate's `modes` are this body's own.
         InferOk typed_body0 s1 es1 body_eff <- typecheck_fn_body(state, body_env, unifier.without_deferred_modes(subst), eff_subst, body, ret_type_maybe, fn_return_type(inst_type, list_length(params))) else InferErr pos msg -> fn_body_err(name, pos, msg)
         tries <- unifier.take_try_positions(state)
-        let unifier.UnifyOk s2a es2a = unifier.unify_actual_expected(s1, es1, typed_ast.typed_expr_type(typed_body0), fn_return_type(inst_type, list_length(params))) else unifier.UnifyErr e -> return_mismatch_body_err(name, typed_body0, fn_return_type(inst_type, list_length(params)), s1, "Return type mismatch in " ++ name ++ ": " ++ e)
+        let unifier.UnifyOk s2a es2a = unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_body0), fn_return_type(inst_type, list_length(params))) else unifier.UnifyErr e -> return_mismatch_body_err(name, typed_body0, fn_return_type(inst_type, list_length(params)), s1, "Return type mismatch in " ++ name ++ ": " ++ e)
         # The declaration boundary: the one place that holds both the declared
         # effect and the effect the body was inferred to perform. Recorded for
         # every declaration whether or not they agree; `checker.typecheck_bundle`
@@ -14186,7 +14222,7 @@ fn instance_method_checked(
   prog_to_fresh: Dict types.Type,
   env_ftv: List String
 ) -> InstanceMethodResult !{IO} =
-  match unifier.unify_actual_expected(s1, es1, typed_ast.typed_expr_type(typed_body0), fn_return_type(inst_type, list_length(params))) with
+  match unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_body0), fn_return_type(inst_type, list_length(params))) with
   | unifier.UnifyErr e -> InstanceMethodErr(typed_ast.typed_expr_pos(typed_body0), "Return type mismatch in instance method " ++ label_text(label) ++ ": " ++ e)
   | unifier.UnifyOk s2a es2a ->
       # AFTER the return-type unify — see finish_field_obligations.

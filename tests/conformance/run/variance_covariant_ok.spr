@@ -1,0 +1,31 @@
+module main
+
+# Covariant parameters keep the subsumption direction (spec §7 rule 8): a pure
+# callback's container passes where an `!{IO}` callback's is expected, for a user
+# `Box`, for `List` and for `Maybe`, and a list may mix pure and IO handlers.
+
+type Box a = | Box a
+
+fn quiet(n: Int) -> Unit = ()
+
+fn shout(n: Int) -> Unit !{IO} = print(n)
+
+fn box_up(b: Box (Int -> Unit)) -> Box (Int -> Unit !{IO}) = b
+
+fn list_up(hs: List (Int -> Unit)) -> List (Int -> Unit !{IO}) = hs
+
+fn maybe_up(m: Maybe (Int -> Unit)) -> Maybe (Int -> Unit !{IO}) = m
+
+fn mixed() -> List (Int -> Unit !{IO}) = [quiet, shout]
+
+fn call_all(hs: List (Int -> Unit !{IO})) -> Unit !{IO} = list_each(\h -> h(7), hs)
+
+fn main() -> Unit !{IO} =
+  do
+    match box_up(Box(quiet)) with
+    | Box f -> f(1)
+    call_all(list_up([quiet]))
+    call_all(mixed())
+    match maybe_up(Just(quiet)) with
+    | Just f -> f(2)
+    | Nothing -> ()

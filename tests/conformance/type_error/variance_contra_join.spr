@@ -1,0 +1,12 @@
+module main
+
+# The rejecting half of run/variance_contra_join_ok.spr: the join of an
+# `S (Int -> Unit !{IO})` and an `S (Int -> Unit)` is the pure one's, so declaring it the
+# `!{IO}` one's would pass a pure consumer as an IO consumer's.
+
+type S a = | S (a -> Unit)
+
+fn pick(c: Bool, x: S (Int -> Unit !{IO}), y: S (Int -> Unit)) -> S (Int -> Unit !{IO}) =
+  if c then x else y
+
+fn main() -> Unit !{IO} = print("unreachable")

@@ -1,0 +1,22 @@
+module main
+
+# The accepting half of contravariance (spec §7 rule 8). `S a` consumes an `a`, so an
+# `S (Int -> Unit !{IO})`, which accepts any callback, is usable where an
+# `S (Int -> Unit)`, which is handed pure ones only, is required. The reverse is
+# type_error/variance_contra_arg.spr.
+
+type S a = | S (a -> Int)
+
+fn count_cb(f: Int -> Unit !{IO}) -> Int = 5
+
+fn quiet(n: Int) -> Unit = ()
+
+fn any_consumer() -> S (Int -> Unit !{IO}) = S(count_cb)
+
+fn as_pure(s: S (Int -> Unit !{IO})) -> S (Int -> Unit) = s
+
+fn feed(s: S (Int -> Unit)) -> Int =
+  match s with
+  | S k -> k(quiet)
+
+fn main() -> Unit !{IO} = print(feed(as_pure(any_consumer())))

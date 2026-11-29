@@ -1,0 +1,114 @@
+import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.string as string
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.types as types
+import stdlib.compiler.variance as variance
+
+# `build_table` reads each type parameter's variance from the fields (spec §7 rule 8), in
+# two rounds. Each group below is one shape the rule names; the `variance_*` fixtures under
+# tests/conformance show the same shapes through the whole checker.
+
+fn env_of(src: String) -> Dict types.Scheme !{IO} =
+  let Ok toks = lexer.tokenize(src) else panic("test_variance_table: snippet does not lex")
+      Ok prog = parser.parse_program(toks) else panic("test_variance_table: snippet does not parse")
+  in do
+       r <- checker.check_program(prog)
+       match r with
+       | checker.CheckOk env -> env
+       | checker.CheckErr _ msg -> panic("test_variance_table: snippet does not check: " ++ msg)
+
+fn tc(name: String) -> types.Type = types.TConst(types.type_id(name))
+
+fn tv(name: String) -> types.Type = types.TVar(types.tyvar_id(name))
+
+fn show_one(v: variance.Variance) -> String =
+  match v with
+  | variance.Co -> "co"
+  | variance.Contra -> "contra"
+  | variance.Inv -> "inv"
+
+# The variance of argument `i` of `name`, read the way `unify_tapp` reads it: from the
+# application so far.
+fn base_of(name: String, i: Int) -> types.Type =
+  if i == 0 then tc(name) else types.TApp(base_of(name, i - 1), tv("x" ++ int_to_string(i)))
+
+fn variances(vt: variance.VarianceTable, name: String, n: Int) -> String =
+  string.join(" ", list_map(\i -> show_one(variance.arg_variance(vt, base_of(name, i))), list_range(0, n)))
+
+fn list_range(lo: Int, hi: Int) -> List Int =
+  if lo >= hi then Nil else Cons(lo, list_range(lo + 1, hi))
+
+fn check(state: TestState, vt: variance.VarianceTable, name: String, n: Int, want: String) -> Unit !{IO} =
+  assert_eq(state, name, variances(vt, name, n), want)
+
+let decls: String =
+  "type Box a = | Box a\n"
+    ++ "type Sink a = | Sink (a -> Int)\n"
+    ++ "type Both a = | Both (a -> Int) a\n"
+    ++ "type Phantom a = | Phantom Int\n"
+    ++ "type Holds a = | Holds (Phantom a) a\n"
+    ++ "type Twice a = | Twice (Sink a)\n"
+    ++ "type Pair a b = | Pair a (b -> Int)\n"
+    ++ "type Lst a = | Nil2 | Cons2 a (Lst a)\n"
+    ++ "type MA a = | MA (MB a)\n"
+    ++ "type MB a = | MB (a -> Int)\n"
+    ++ "type Rec a = (k: a -> Int)\n"
+    ++ "wrap Tag a = Int\n"
+    ++ "wrap Cell a = Box a\n"
+    ++ "type Empty a = | Empty1 | Empty2\n"
+    ++ "type Mut a = | Mut (Ref a)\n"
+    ++ "type Vc a = | Vc (Vector a)\n"
+    ++ "type Ap f a = | Ap (f a)\n"
+    ++ "type Thunky a = | Thunky (() -> a)\n"
+    ++ "type Tup a = | Tup (a, Int)\n"
+    ++ "type Under2 a = | Under2 (Sink (Sink a))\n"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    env <- env_of(decls)
+    let vt = variance.build_table(env)
+
+    # Only positive is covariant, only negative contravariant, both invariant.
+    check(state, vt, "Box", 1, "co")
+    check(state, vt, "Sink", 1, "contra")
+    check(state, vt, "Both", 1, "inv")
+    # An arrow's parameter reverses the mark; two reversals keep it.
+    check(state, vt, "Twice", 1, "contra")
+    check(state, vt, "Under2", 1, "co")
+    # Each parameter is read on its own.
+    check(state, vt, "Pair", 2, "co contra")
+    # An arrow's result and a tuple element keep the mark.
+    check(state, vt, "Thunky", 1, "co")
+    check(state, vt, "Tup", 1, "co")
+    # A recursive type passes on only what its own fields show.
+    check(state, vt, "Lst", 1, "co")
+    check(state, vt, "MA", 1, "contra")
+    check(state, vt, "MB", 1, "contra")
+    # A record's fields give the variance like a constructor's; a `wrap` is read through its
+    # underlying type.
+    check(state, vt, "Rec", 1, "contra")
+    check(state, vt, "Cell", 1, "co")
+    # No field mentions the parameter: round one leaves it unmarked and round two makes it
+    # invariant, and a type that holds it through such a type is as strict.
+    check(state, vt, "Phantom", 1, "inv")
+    check(state, vt, "Holds", 1, "inv")
+    check(state, vt, "Tag", 1, "inv")
+    check(state, vt, "Empty", 1, "inv")
+    # A parameter applied to arguments, and its arguments, are used both ways.
+    check(state, vt, "Ap", 2, "inv inv")
+    # The runtime types are given: `Ref` and `Vector` invariant, `Map` covariant.
+    check(state, vt, "Mut", 1, "inv")
+    check(state, vt, "Vc", 1, "inv")
+    check(state, vt, "Ref", 1, "inv")
+    check(state, vt, "Vector", 1, "inv")
+    check(state, vt, "Map", 2, "co co")
+    # A name the table lacks is invariant, as is an argument whose head is a variable.
+    check(state, vt, "NoSuchType", 2, "inv inv")
+    assert_eq(state, "variable head",
+              show_one(variance.arg_variance(vt, types.TApp(tv("f"), tv("a")))), "inv")
+    assert_eq(state, "no markers, no table", variances(variance.build_table(dict_empty()), "Box", 1), "inv")
+
+    summary(state)

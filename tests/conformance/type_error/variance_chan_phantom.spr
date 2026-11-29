@@ -1,0 +1,29 @@
+module main
+
+# `Chan a = | Chan Int` shows no use of `a`, yet the runtime reads and writes an
+# `a` through it. A parameter its fields leave unmarked is invariant (spec §7
+# rule 8), so a `Chan (Int -> Unit)` is not a `Chan (Int -> Unit !{IO})`. Judged
+# covariantly, this program passes and `call_pure` runs `shout` from a pure body.
+
+import stdlib.task (Scope, with_scope)
+import stdlib.chan (Chan, Recv, Got, Closed, chan_new, chan_send, chan_recv)
+
+fn shout(x: Int) -> Unit !{IO} = print_str("io ran\n")
+
+fn sink(ch: Chan (Int -> Unit !{IO})) -> Unit !{IO} = chan_send(ch, shout)
+
+fn call_pure(f: Int -> Unit) -> Unit = f(1)
+
+fn use_pure(c: Chan (Int -> Unit)) -> Unit !{IO} =
+  do
+    sink(c)
+    match chan_recv(c) with
+    | Got f -> call_pure(f)
+    | Closed -> ()
+
+fn go(s: Scope) -> Unit !{IO} =
+  match chan_new(s, 1) with
+  | Ok ch -> use_pure(ch)
+  | Err _ -> ()
+
+fn main() -> Unit !{IO} = with_scope(go)

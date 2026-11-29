@@ -1,0 +1,248 @@
+module stdlib.compiler.variance
+import stdlib.compiler.types as types
+
+# Each type parameter's variance, read from the type's fields (spec-v0.md §7 rule 8,
+# docs/effect-subsumption-v0.md §6.4). The Lean model's `withVariance`
+# (formal/SproutCore/Check.lean) is the reference: the same marks, the same two rounds.
+# The unifier reads the table through `arg_variance` and judges a type argument by it.
+
+export type Variance (..) deriving (Eq) = Co | Contra | Inv
+
+# Type name -> its parameters' variances. A name the table lacks is invariant.
+export type alias VarianceTable = Dict(List Variance)
+
+# What a parameter's fields show so far: no use, only a positive one, only a negative
+# one, both.
+type Marks (..) deriving (Eq) = NoMark | Positive | Negative | BothWays
+
+# A declaration as the pass reads it: its name, its parameters, and the field types of
+# every constructor (`@stores:`, which expands aliases and reads a `wrap` through its
+# underlying type).
+type Stored (..) = (name: String, params: List String, fields: List types.Type)
+
+# The marks so far, and what a type the marks lack passes on: nothing in round one, and
+# both ways in round two, where a declaration with no fields is an unmarked parameter's
+# type like any other.
+type Round (..) = (marks: Dict (List Marks), absent: Marks)
+
+# The runtime types have no fields, so their marks are given: `ref_write` and
+# `vector_mutset` write in place, and a `Map` only reads.
+let runtime_marks: List (String, List Marks) =
+  [("Ref", [BothWays]), ("Vector", [BothWays]), ("Map", [Positive, Positive])]
+
+# ---------------------------------------------------------------------------
+# reading a table
+# ---------------------------------------------------------------------------
+
+# The variance of the argument that `base` is about to receive, `base` being the
+# application so far: the head's parameter at that position. A head that is still a
+# type variable says nothing about its arguments, so each is invariant.
+export fn arg_variance(vt: VarianceTable, base: types.Type) -> Variance =
+  let (head, index) = head_and_count(base, 0)
+  in match head with
+     | types.TConst id -> nth_variance(maybe_with_default(Nil, dict_get(types.type_id_name(id), vt)), index)
+     | types.TVar _ -> Inv
+     | types.TFunc _ _ _ _ -> Inv
+     | types.TThunk _ _ -> Inv
+     | types.TTuple _ -> Inv
+     | types.TApp _ _ -> Inv
+
+fn head_and_count(t: types.Type, n: Int) -> (types.Type, Int) =
+  match t with
+  | types.TApp base _ -> head_and_count(base, n + 1)
+  | _ -> (t, n)
+
+# Beyond the parameters the table lists: invariant, the strict reading.
+fn nth_variance(vs: List Variance, i: Int) -> Variance =
+  match vs with
+  | Nil -> Inv
+  | Cons v rest -> if i == 0 then v else nth_variance(rest, i - 1)
+
+# ---------------------------------------------------------------------------
+# building a table
+# ---------------------------------------------------------------------------
+
+# `env` is a program's checked environment: it holds a `@stores:` marker for every
+# declaration with fields, imported or not, since the bundle inlines every module.
+export fn build_table(env: Dict types.Scheme) -> VarianceTable =
+  let decls = stored_decls(env)
+      fuel = 2 * total_params(decls, 0) + 1
+      round_one = solve(decls, initial_marks(decls), NoMark, fuel)
+      round_two = solve(decls, fill_unmarked(decls, round_one), BothWays, fuel)
+  in to_table(round_two)
+
+fn stored_decls(env: Dict types.Scheme) -> List Stored =
+  vec_fold(\ (acc, e) -> Cons(stored_of(e), acc), Nil, dict_entries_with_prefix(types.stores_marker_prefix, env))
+
+fn stored_of(e: (String, types.Scheme)) -> Stored =
+  let (key, scheme) = e
+      prefix = types.stores_marker_prefix
+  in Stored(name = str_slice(key, str_len(prefix), str_len(key)), params = types.scheme_vars(scheme),
+            fields = stored_fields(types.scheme_type(scheme)))
+
+# The marker keeps every constructor's fields in one tuple.
+fn stored_fields(body: types.Type) -> List types.Type =
+  match body with
+  | types.TTuple items -> items
+  | types.TVar _ -> Nil
+  | types.TConst _ -> Nil
+  | types.TApp _ _ -> Nil
+  | types.TFunc _ _ _ _ -> Nil
+  | types.TThunk _ _ -> Nil
+
+fn total_params(decls: List Stored, n: Int) -> Int =
+  match decls with
+  | Nil -> n
+  | Cons d rest -> total_params(rest, n + list_length(d.params))
+
+fn initial_marks(decls: List Stored) -> Dict (List Marks) =
+  let given = list_fold(\ (acc, g) -> dict_set(first_of(g), second_of(g), acc), dict_empty(), runtime_marks)
+  in list_fold(\ (acc, d) -> dict_set(d.name, list_map(\_ -> NoMark, d.params), acc), given, decls)
+
+fn first_of(p: (String, List Marks)) -> String =
+  let (a, _) = p
+  in a
+
+fn second_of(p: (String, List Marks)) -> List Marks =
+  let (_, b) = p
+  in b
+
+# Round two starts from round one's marks with every parameter still unmarked set both
+# ways.
+fn fill_unmarked(decls: List Stored, marks: Dict (List Marks)) -> Dict (List Marks) =
+  list_fold(\ (acc, d) -> dict_set(d.name, list_map(fill_mark, maybe_with_default(Nil, dict_get(d.name, acc))), acc),
+            marks, decls)
+
+fn fill_mark(m: Marks) -> Marks =
+  match m with
+  | NoMark -> BothWays
+  | Positive -> Positive
+  | Negative -> Negative
+  | BothWays -> BothWays
+
+# Repeat the pass until no mark changes. A pass that changes anything sets one of the
+# `2 x parameters` marks, so `fuel` passes of `2 x parameters + 1` always get there.
+fn solve(decls: List Stored, marks: Dict (List Marks), absent: Marks, fuel: Int) -> Dict (List Marks) =
+  if fuel <= 0 then marks
+  else
+    let round = Round(marks = marks, absent = absent)
+        (next, changed) = list_fold(\ (acc, d) -> step_decl(round, acc, d), (marks, false), decls)
+    in if changed then solve(decls, next, absent, fuel - 1) else marks
+
+# One pass over one declaration: each parameter keeps its marks and adds those its
+# fields give, the types they name read at `round`'s marks. A mark once set stays.
+fn step_decl(round: Round, acc: (Dict (List Marks), Bool), d: Stored) -> (Dict (List Marks), Bool) =
+  let (next, changed) = acc
+      olds = maybe_with_default(Nil, dict_get(d.name, round.marks))
+      news = step_params(round, d, d.params, 0, olds)
+  in (dict_set(d.name, news, next), changed || news != olds)
+
+fn step_params(round: Round, d: Stored, params: List String, i: Int, olds: List Marks) -> List Marks =
+  match params with
+  | Nil -> Nil
+  | Cons p rest ->
+      Cons(join_marks(nth_marks(olds, i), fields_marks(round, p, true, d.fields)),
+           step_params(round, d, rest, i + 1, olds))
+
+fn nth_marks(ms: List Marks, i: Int) -> Marks =
+  match ms with
+  | Nil -> NoMark
+  | Cons m rest -> if i == 0 then m else nth_marks(rest, i - 1)
+
+fn to_table(marks: Dict (List Marks)) -> VarianceTable =
+  vec_fold(\ (acc, e) -> dict_set(first_of(e), list_map(variance_of, second_of(e)), acc), dict_empty(),
+           dict_entries(marks))
+
+# Only positive is covariant, only negative contravariant, both invariant. No marks
+# is invariant too, which fails towards a reject; round two leaves none.
+fn variance_of(m: Marks) -> Variance =
+  match m with
+  | Positive -> Co
+  | Negative -> Contra
+  | BothWays -> Inv
+  | NoMark -> Inv
+
+# ---------------------------------------------------------------------------
+# marks a field gives a parameter
+# ---------------------------------------------------------------------------
+
+fn join_marks(a: Marks, b: Marks) -> Marks =
+  match (a, b) with
+  | (NoMark, m) -> m
+  | (m, NoMark) -> m
+  | (Positive, Positive) -> Positive
+  | (Negative, Negative) -> Negative
+  | (Positive, Negative) -> BothWays
+  | (Negative, Positive) -> BothWays
+  | (BothWays, _) -> BothWays
+  | (_, BothWays) -> BothWays
+
+fn has_positive(m: Marks) -> Bool =
+  match m with
+  | Positive -> true
+  | BothWays -> true
+  | Negative -> false
+  | NoMark -> false
+
+fn has_negative(m: Marks) -> Bool =
+  match m with
+  | Negative -> true
+  | BothWays -> true
+  | Positive -> false
+  | NoMark -> false
+
+fn at_polarity(positive: Bool) -> Marks = if positive then Positive else Negative
+
+fn fields_marks(round: Round, p: String, positive: Bool, ts: List types.Type) -> Marks =
+  list_fold(\ (acc, t) -> join_marks(acc, field_marks(round, p, positive, t)), NoMark, ts)
+
+# The marks parameter `p` gets in a field type at a polarity: an arrow's parameter
+# reverses it, its result and a tuple element keep it, and an argument of a declared
+# type passes on what that type's parameter has so far.
+fn field_marks(round: Round, p: String, positive: Bool, t: types.Type) -> Marks =
+  match t with
+  | types.TVar v -> if types.tyvar_identity(v) == p then at_polarity(positive) else NoMark
+  | types.TConst _ -> NoMark
+  | types.TTuple items -> fields_marks(round, p, positive, items)
+  | types.TFunc param result _ _ ->
+      join_marks(field_marks(round, p, !positive, param), field_marks(round, p, positive, result))
+  | types.TThunk result _ -> field_marks(round, p, positive, result)
+  | types.TApp _ _ -> applied_marks(round, p, positive, t)
+
+fn applied_marks(round: Round, p: String, positive: Bool, t: types.Type) -> Marks =
+  let (head, args) = spine_parts(t, Nil)
+  in match head with
+     | types.TConst id -> arg_marks(round, p, positive, types.type_id_name(id), 0, args)
+     | types.TVar f ->
+         # A parameter applied to arguments is used both ways, and so are its arguments.
+         join_marks(if types.tyvar_identity(f) == p then BothWays else NoMark,
+                    both_ways_marks(round, p, args))
+     | types.TFunc _ _ _ _ -> both_ways_marks(round, p, args)
+     | types.TThunk _ _ -> both_ways_marks(round, p, args)
+     | types.TTuple _ -> both_ways_marks(round, p, args)
+     | types.TApp _ _ -> both_ways_marks(round, p, args)
+
+fn spine_parts(t: types.Type, args: List types.Type) -> (types.Type, List types.Type) =
+  match t with
+  | types.TApp base arg -> spine_parts(base, Cons(arg, args))
+  | _ -> (t, args)
+
+fn both_ways_marks(round: Round, p: String, args: List types.Type) -> Marks =
+  list_fold(\ (acc, a) -> join_marks(acc, join_marks(field_marks(round, p, true, a), field_marks(round, p, false, a))),
+            NoMark, args)
+
+# Each argument at the polarity its parameter's marks call for: a positive mark keeps
+# it, a negative one reverses it, both give both, none gives none.
+fn arg_marks(round: Round, p: String, positive: Bool, name: String, j: Int, args: List types.Type) -> Marks =
+  match args with
+  | Nil -> NoMark
+  | Cons a rest ->
+      let pm = param_marks(round, name, j)
+          here = join_marks(if has_positive(pm) then field_marks(round, p, positive, a) else NoMark,
+                            if has_negative(pm) then field_marks(round, p, !positive, a) else NoMark)
+      in join_marks(here, arg_marks(round, p, positive, name, j + 1, rest))
+
+fn param_marks(round: Round, name: String, j: Int) -> Marks =
+  match dict_get(name, round.marks) with
+  | Nothing -> round.absent
+  | Just ms -> nth_marks(ms, j)

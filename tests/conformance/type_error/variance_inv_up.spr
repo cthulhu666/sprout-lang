@@ -1,0 +1,11 @@
+module main
+
+# `I`'s parameter is marked both ways (a field `a` and a field `a -> Unit`), so it
+# is invariant: a pure callback's `I` is not an `!{IO}` callback's.
+# Mirror: variance_inv_down.spr. Both directions must reject.
+
+type I a = | I (a -> Unit) a
+
+fn up(s: I (Int -> Unit)) -> I (Int -> Unit !{IO}) = s
+
+fn main() -> Unit !{IO} = print("unreachable")

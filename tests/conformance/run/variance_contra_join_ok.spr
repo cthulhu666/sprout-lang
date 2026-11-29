@@ -1,0 +1,29 @@
+module main
+
+# A peer join of a contravariant argument joins at the reversed polarity (spec §7 rule 8):
+# an `S (Int -> Unit !{IO})` and an `S (Int -> Unit)` join to the `S (Int -> Unit)` both
+# accept, in either branch order. Declaring the join to be the IO one is
+# type_error/variance_contra_join.spr.
+
+type S a = | S (a -> Int)
+
+fn count_cb(f: Int -> Unit !{IO}) -> Int = 5
+
+fn count_pure(f: Int -> Unit) -> Int = 6
+
+fn quiet(n: Int) -> Unit = ()
+
+fn pick(c: Bool, x: S (Int -> Unit !{IO}), y: S (Int -> Unit)) -> S (Int -> Unit) =
+  if c then x else y
+
+fn pick_flipped(c: Bool, x: S (Int -> Unit !{IO}), y: S (Int -> Unit)) -> S (Int -> Unit) =
+  if c then y else x
+
+fn feed(s: S (Int -> Unit)) -> Int =
+  match s with
+  | S k -> k(quiet)
+
+fn main() -> Unit !{IO} =
+  do
+    print(feed(pick(true, S(count_cb), S(count_pure))))
+    print(feed(pick_flipped(true, S(count_cb), S(count_pure))))

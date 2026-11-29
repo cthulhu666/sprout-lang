@@ -88,8 +88,7 @@
    `Ref` and `Vector` are invariant, since `ref_write` and `vector_mutset` write into them
    in place, and `Map` is covariant. So `type S a = | S (a -> Unit)` is contravariant in
    `a`, and an `S (Int -> Unit)` does not pass as an `S (Int -> Unit !{IO})`; `List` and
-   `Maybe` are covariant, and `Vec` and `MutVec`, which hold a `Vector`, are invariant. The
-   compiler still judges every argument covariantly (BACKLOG).
+   `Maybe` are covariant, and `Vec` and `MutVec`, which hold a `Vector`, are invariant.
 9. Function types may quantify a singleton effect variable `!{e}`; use sites
    instantiate it with either purity or a concrete closed effect supported in v0.
    **Singleton is a limit, not a description**: a signature may name at most one
@@ -275,8 +274,8 @@
 > > fix closed it — a zero-parameter function now has a `() -> T` arrow that carries its
 > > effect — and the probe is rejected under rule 8 (`docs/nullary-type-collapse-v0.md`).
 > >
-> > All four parts of `docs/effect-subsumption-v0.md` have landed. Per-parameter variance
-> > (§6.4) is specified in rule 8 but not yet implemented, and a program reaching it is known.
+> > All four parts of `docs/effect-subsumption-v0.md` have landed, and so has per-parameter
+> > variance (§6.4): rule 8 reads each type argument's variance from the type's fields.
 > >
 > > **State the guarantee positively now, but not further than it goes.** A declaration is
 > > checked against the effects its own body's calls infer *and* against every function

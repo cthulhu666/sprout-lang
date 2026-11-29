@@ -1,0 +1,12 @@
+module main
+
+# Spec §7 rule 8: `S`'s parameter sits under an arrow's parameter, so it is
+# contravariant. An `S (Int -> Unit)` consumes pure callbacks only; as an
+# `S (Int -> Unit !{IO})` it would be handed an IO callback and call it from a
+# pure body. The accepting direction is run/variance_contra_ok.spr.
+
+type S a = | S (a -> Unit)
+
+fn up(s: S (Int -> Unit)) -> S (Int -> Unit !{IO}) = s
+
+fn main() -> Unit !{IO} = print("unreachable")

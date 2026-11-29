@@ -1,0 +1,14 @@
+module main
+
+# `P` ignores its parameter, so round one leaves it unmarked. `S2 a` holds a `P a`
+# and an `a`: round one marks `a` positive only. Round two marks `P`'s parameter
+# both ways, and `S2` then holds `a` through it, so `S2`'s parameter is invariant
+# too (spec §7 rule 8). With one round, a pure callback's `S2` passes as an IO one's.
+
+type P a = | P Int
+
+type S2 a = | S2 (P a) a
+
+fn up(s: S2 (Int -> Unit)) -> S2 (Int -> Unit !{IO}) = s
+
+fn main() -> Unit !{IO} = print("unreachable")

@@ -1,0 +1,17 @@
+module main
+
+# A record's contravariant field makes its parameter contravariant (spec §7 rule 8):
+# an `R (Int -> Unit !{IO})` passes where an `R (Int -> Unit)` is required. The reverse
+# is type_error/variance_record_contra.spr.
+
+type R a = (k: a -> Int)
+
+fn count_cb(f: Int -> Unit !{IO}) -> Int = 9
+
+fn quiet(n: Int) -> Unit = ()
+
+fn as_pure(r: R (Int -> Unit !{IO})) -> R (Int -> Unit) = r
+
+fn feed(r: R (Int -> Unit)) -> Int = r.k(quiet)
+
+fn main() -> Unit !{IO} = print(feed(as_pure(R(k = count_cb))))
