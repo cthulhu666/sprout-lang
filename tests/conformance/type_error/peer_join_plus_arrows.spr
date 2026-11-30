@@ -1,8 +1,8 @@
 module main
 
 # Pins the premise that keeps the peer join sites safe (effect-handlers-v0.md
-# §6.5): arithmetic needs a `Num` instance and no arrow type has one, so
-# `unifier.unify_join` (which passes `NoExpectation`) never joins two arrows here.
+# §6.5): `check_arith` joins the operands first, but a joined arrow type is then
+# rejected as not Int or Double, so no arrow-typed result escapes the join.
 
 fn quiet(u: Unit) -> Unit = ()
 

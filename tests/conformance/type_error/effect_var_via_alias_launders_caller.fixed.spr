@@ -1,0 +1,19 @@
+module main
+
+# `effect_var_via_alias_launders_caller.spr` with its error's hint applied.
+
+type alias Cb = Unit -> Unit !{IO}
+
+type Box = Box Cb
+
+fn q() -> Unit !{IO} = print("y")
+
+fn noisy(u: Unit) -> Unit !{IO} = print("ok")
+
+fn run(b: Box) -> Unit !{IO} =
+  match b with
+  | Box f -> f(())
+
+fn p() -> Unit !{IO} = run(Box(noisy))
+
+fn main() -> Unit !{IO} = p()

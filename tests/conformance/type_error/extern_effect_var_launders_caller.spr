@@ -1,0 +1,12 @@
+module main
+
+# spec-v0.md §7 rule 9: an extern's signature may not name an effect variable. The
+# extern is the cause: it lets the pure `p` pass a printing lambda to C, and rule 8
+# would blame `p` for the IO instead. The extern is reported first.
+
+extern fn call_cb(f: Unit -> Unit !{e}) -> Unit !{e}
+#~^ ERROR
+
+fn p() -> Unit = call_cb(\u -> print("x"))
+
+fn main() -> Unit !{IO} = p()

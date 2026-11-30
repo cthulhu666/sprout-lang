@@ -1,0 +1,1 @@
+`extern fn call_cb` names the effect variable `!{e}` in its signature, but C can call a callback or return a closure at any time, so an extern's arrows may only be pure or `!{IO}` (spec-v0.md §7 rule 9) — write `!{IO}`

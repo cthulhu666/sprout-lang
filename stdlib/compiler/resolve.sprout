@@ -163,7 +163,7 @@ fn te_conflicts(use: ast.TypeExpr, written: ast.TypeExpr) -> Bool =
 # markers: a parameterized one under `@aliasfn:<name>:<arity>`, its parameters the
 # variables `__aliasparam__<name>:<i>` (infer.register_alias). Aliases are acyclic
 # (infer rejects a cycle), so the expansion ends.
-fn expand_aliases(te: ast.TypeExpr, env: Dict types.Scheme) -> ast.TypeExpr =
+export fn expand_aliases(te: ast.TypeExpr, env: Dict types.Scheme) -> ast.TypeExpr =
   match te_spine(te, []) with
   | Just (name, args) -> expand_spine(name, list_map(\a -> expand_aliases(a, env), args), env)
   | Nothing -> expand_parts(te, env)

@@ -21,6 +21,21 @@ fn roundtrips(e: types.Effect) -> Bool =
   let s = types.Scheme(Nil, Nil, types.type_int(), e, Nil)
   in iface_codec.decode_scheme(iface_codec.encode_scheme(s)) == Just(s)
 
+fn tv(name: String) -> types.Type = types.TVar(types.tyvar_id(name))
+
+fn arrow(param: types.Type, ret: types.Type, e: types.Effect) -> types.Type =
+  types.TFunc(param, ret, e, types.OwnBorrow)
+
+# `a -> b !{<e>}`, quantifying its own variables as a declaration site does.
+fn simple_sig(a: String, b: String, e: types.Effect) -> types.Scheme =
+  types.scheme_quantified([a, b], arrow(tv(a), tv(b), e), e, Nil)
+
+# `(a -> a !{<inner>}) -> a !{<outer>}`: one effect variable when the two names agree.
+fn nested_sig(inner: String, outer: String) -> types.Scheme =
+  types.scheme_quantified(["a"], arrow(arrow(tv("a"), tv("a"), types.effect_var(inner)), tv("a"),
+                                       types.effect_var(outer)),
+                          types.effect_var(outer), Nil)
+
 fn main() -> Unit !{IO} =
   run_suite("effect_shape", [
     check_true("no labels and no vars is pure", types.effect_row(Nil, Nil) == types.effect_pure),
@@ -68,5 +83,19 @@ fn main() -> Unit !{IO} =
       !roundtrips(types.effect_row(["IO"], ["e"]))),
     check_true("pure survives the interface codec", roundtrips(types.effect_pure)),
     check_true("IO survives the interface codec", roundtrips(types.effect_io)),
-    check_true("a var survives the interface codec", roundtrips(types.effect_var("e")))
+    check_true("a var survives the interface codec", roundtrips(types.effect_var("e"))),
+
+    check_true("schemes differing only in effect variable names are alpha-equal",
+      types.scheme_alpha_eq(simple_sig("a", "b", types.effect_var("e")),
+                            simple_sig("x", "y", types.effect_var("g")))),
+    check_true("a variable and IO are not alpha-equal",
+      !types.scheme_alpha_eq(simple_sig("a", "b", types.effect_var("e")),
+                             simple_sig("a", "b", types.effect_io))),
+    check_true("a variable and pure are not alpha-equal",
+      !types.scheme_alpha_eq(simple_sig("a", "b", types.effect_var("e")),
+                             simple_sig("a", "b", types.effect_pure))),
+    check_true("renamed nested effect variables are alpha-equal",
+      types.scheme_alpha_eq(nested_sig("e", "g"), nested_sig("x", "y"))),
+    check_true("two distinct effect variables and one repeated are not alpha-equal",
+      !types.scheme_alpha_eq(nested_sig("e", "g"), nested_sig("e", "e")))
   ])
