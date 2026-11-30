@@ -476,8 +476,8 @@ the call*, so it is discharged there and any later use is a reuse:
 
 ```
 conn <- accept(listener)
-task_spawn(scope, \_ -> handle(conn))   # conn is MOVED into the closure
-                                         # any use of conn after this is rejected
+task_spawn(scope, \_ -> handle_conn(conn))   # conn is MOVED into the closure
+                                              # any use of conn after this is rejected
 ```
 
 - Each moved value must be consumed **exactly once inside the closure body**, on

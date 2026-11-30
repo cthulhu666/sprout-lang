@@ -1189,10 +1189,10 @@ fn semantic_with_field(field: String, run: String -> String -> StartupState -> j
 
 fn dispatch_op(op: String, req: json.Json, state: StartupState) -> json.Json !{IO} =
   match source_op(op, req, state) with
-  | Just handle ->
+  | Just handler ->
       do
         let Ok src = require_string_field(req, "module_source") else Err msg -> error_response(msg)
-        handle(src)
+        handler(src)
   | Nothing -> dispatch_session_op(op, req, state)
 
 fn dispatch_session_op(op: String, req: json.Json, state: StartupState) -> json.Json !{IO} =

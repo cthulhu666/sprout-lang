@@ -21,7 +21,7 @@ import stdlib.terminal as terminal
 #    Connection three is answered with a 500, and connections four and five must still be served
 #    afterwards by the same two workers.
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} =
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} =
   if request_path(req) == "/bad" then response(InternalServerError500, "error")
   else ok("served")
 
@@ -65,7 +65,7 @@ fn run(s: Scope, port: Int) -> Unit !{IO} =
     task_spawn(s, \_ -> served(serve_pooled_n_with(
       default_config() with (header_ms = 2000, body_ms = 2000, write_ms = 2000,
                    max_body_bytes = 65536, min_rate_bps = 1000, idle_ms = 2000),
-      listen_or_die(port), 2, 2, 5, handle)))
+      listen_or_die(port), 2, 2, 5, handle_request)))
     # Spawned, not called: a direct call runs the first client before the server task has been
     # scheduled at all, so it connects before `listen_or_die` has bound and the run then hangs waiting
     # for a connection that was never made.

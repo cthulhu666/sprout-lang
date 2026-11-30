@@ -1731,7 +1731,7 @@ export fn is_err(r: Result e a) -> Bool =
   | Ok _ -> false
   | Err _ -> true
 
-export fn after(effect: Unit !{IO}, value: a) -> a !{IO} where linear a =
+export fn after(action: Unit !{IO}, value: a) -> a !{IO} where linear a =
   value
 
 export fn when_ok(f: local a -> Unit !{IO}, r: Result e a) -> Result e a !{IO} =

@@ -10,7 +10,7 @@ import stdlib.terminal as terminal
 # pool keeps a quarter of its workers free of idle connections, and a response closes its connection
 # while another connection is queued. With 4 workers, 3 may hold idle connections.
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} =
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} =
   if request_path(req) == "/slow" then
     do
       task_sleep(300)
@@ -82,7 +82,7 @@ fn run(s: Scope) -> Unit !{IO} =
   do
     listener <- listen_or_die(0)
     port <- local_port(listener)
-    task_spawn(s, \_ -> served(serve_pooled_n_with(config, listener, 4, 8, 6, handle)))
+    task_spawn(s, \_ -> served(serve_pooled_n_with(config, listener, 4, 8, 6, handle_request)))
     task_spawn(s, \_ -> clients(port))
 where
   config = default_config() with (idle_ms = 3000)

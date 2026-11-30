@@ -147,7 +147,7 @@ be linear.
 `where linear a`, in the existing `where` list beside class constraints:
 
 ```
-export fn after(effect: Unit !{IO}, value: a) -> a !{IO} where linear a = value
+export fn after(action: Unit !{IO}, value: a) -> a !{IO} where linear a = value
 export fn chan_send(ch: Chan a, value: a) -> Unit !{IO} where linear a = …
 type Boxed = | exists a. Boxed a where linear a, Taker a
 ```

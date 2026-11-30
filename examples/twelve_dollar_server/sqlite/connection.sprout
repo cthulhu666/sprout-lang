@@ -67,41 +67,41 @@ fn read_string(len: Int, byte_at: Int -> Int !{IO}) -> Result SqliteError String
     | Err (Utf8DecodeError reason) -> Err(SqliteDecodeError(reason))
     | Ok s -> Ok(s)
 
-fn errmsg(handle: Int) -> String !{IO} =
-  match read_string(sqlite_ffi_errmsg_len(handle), \k -> sqlite_ffi_errmsg_byte(handle, k)) with
+fn errmsg(db_ptr: Int) -> String !{IO} =
+  match read_string(sqlite_ffi_errmsg_len(db_ptr), \k -> sqlite_ffi_errmsg_byte(db_ptr, k)) with
   | Err err -> "<unreadable error message: " ++ sqlite_error_message(err) ++ ">"
   | Ok msg -> msg
 
 # Call only right after a call that is known to have failed: errcode and
 # errmsg are undefined after a success.
-fn query_error(handle: Int) -> SqliteError !{IO} =
-  SqliteQueryError(sqlite_ffi_errcode(handle), errmsg(handle))
+fn query_error(db_ptr: Int) -> SqliteError !{IO} =
+  SqliteQueryError(sqlite_ffi_errcode(db_ptr), errmsg(db_ptr))
 
 fn db_handle(db: borrowing SqliteDb) -> Int =
   match db with
-  | SqliteDb handle -> handle
+  | SqliteDb db_ptr -> db_ptr
 
 # `path` is a file path, ":memory:", or a `file:` URI. The file is created if
 # missing.
 export fn sqlite_open(path: String) -> Result SqliteError SqliteDb !{IO} =
-  let handle = sqlite_ffi_open(path, open_flags)
-  in if handle == 0 then Err(SqliteOpenError(7, "out of memory"))
-     else opened(handle, sqlite_ffi_errcode(handle))
+  let db_ptr = sqlite_ffi_open(path, open_flags)
+  in if db_ptr == 0 then Err(SqliteOpenError(7, "out of memory"))
+     else opened(db_ptr, sqlite_ffi_errcode(db_ptr))
 
 # A failed open still yields a handle carrying the error; read it, then close.
-fn opened(handle: Int, code: Int) -> Result SqliteError SqliteDb !{IO} =
-  if code == sqlite_ok then Ok(SqliteDb(handle))
+fn opened(db_ptr: Int, code: Int) -> Result SqliteError SqliteDb !{IO} =
+  if code == sqlite_ok then Ok(SqliteDb(db_ptr))
   else
-    let msg = errmsg(handle)
-        _ = sqlite_ffi_close(handle)
+    let msg = errmsg(db_ptr)
+        _ = sqlite_ffi_close(db_ptr)
     in Err(SqliteOpenError(code, msg))
 
 # Uses sqlite3_close_v2, so unfinalized statements do not make it fail; the
 # shim never leaves a statement open across calls anyway.
 export fn sqlite_close(db: consuming SqliteDb) -> Result SqliteError Unit !{IO} =
   match db with
-  | SqliteDb handle ->
-      let code = sqlite_ffi_close(handle)
+  | SqliteDb db_ptr ->
+      let code = sqlite_ffi_close(db_ptr)
       in if code == sqlite_ok then Ok(())
          else Err(SqliteQueryError(code, "close failed"))
 
@@ -145,31 +145,31 @@ fn row_values(stmt: Int, names: Vec String, i: Int, acc: Vec (String, SqliteValu
         value <- column_value(stmt, i)
         row_values(stmt, names, i + 1, vec_append((name, value), acc))
 
-fn step_rows(handle: Int, stmt: Int, names: Vec String, acc: Vec SqliteRow) -> Result SqliteError (Vec SqliteRow) !{IO} =
+fn step_rows(db_ptr: Int, stmt: Int, names: Vec String, acc: Vec SqliteRow) -> Result SqliteError (Vec SqliteRow) !{IO} =
   let code = sqlite_ffi_step(stmt)
   in if code == sqlite_done then Ok(acc)
   else if code == sqlite_row then
     do
       row <- row_values(stmt, names, 0, vec_empty())
-      step_rows(handle, stmt, names, vec_append(row, acc))
-  else Err(query_error(handle))
+      step_rows(db_ptr, stmt, names, vec_append(row, acc))
+  else Err(query_error(db_ptr))
 
-fn run_prepared(handle: Int, stmt: Int) -> Result SqliteError SqliteResult !{IO} =
+fn run_prepared(db_ptr: Int, stmt: Int) -> Result SqliteError SqliteResult !{IO} =
   do
     names <- column_names(stmt, 0, sqlite_ffi_column_count(stmt), vec_empty())
-    rows <- step_rows(handle, stmt, names, vec_empty())
+    rows <- step_rows(db_ptr, stmt, names, vec_empty())
     Ok(SqliteResult(names, rows))
 
 # Prepares, steps to completion, and finalizes ONE statement. SQL after it
 # (other than whitespace, `;`, and comments) is an error and nothing runs.
 # Empty SQL gives an empty result. All rows are held in memory.
 export fn sqlite_query(db: borrowing SqliteDb, sql: String) -> Result SqliteError SqliteResult !{IO} =
-  let handle = db_handle(db)
-      stmt = sqlite_ffi_prepare(handle, sql)
-  in if stmt > 0 then finalized(stmt, run_prepared(handle, stmt))
+  let db_ptr = db_handle(db)
+      stmt = sqlite_ffi_prepare(db_ptr, sql)
+  in if stmt > 0 then finalized(stmt, run_prepared(db_ptr, stmt))
      else if stmt == 0 then Ok(SqliteResult(vec_empty(), vec_empty()))
      else if stmt == prepare_extra_sql then Err(SqliteQueryError(1, "sqlite_query takes one statement; use sqlite_exec for several"))
-     else Err(query_error(handle))
+     else Err(query_error(db_ptr))
 
 fn finalized(stmt: Int, result: Result SqliteError SqliteResult) -> Result SqliteError SqliteResult !{IO} =
   let _ = sqlite_ffi_finalize(stmt)
@@ -179,7 +179,7 @@ fn finalized(stmt: Int, result: Result SqliteError SqliteResult) -> Result Sqlit
 # no column is decoded. Stops at the first error; statements before it stay
 # applied unless the script wraps them in a transaction.
 export fn sqlite_exec(db: borrowing SqliteDb, sql: String) -> Result SqliteError Unit !{IO} =
-  let handle = db_handle(db)
-      code = sqlite_ffi_exec(handle, sql)
+  let db_ptr = db_handle(db)
+      code = sqlite_ffi_exec(db_ptr, sql)
   in if code == sqlite_ok then Ok(())
-     else Err(query_error(handle))
+     else Err(query_error(db_ptr))

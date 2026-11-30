@@ -28,7 +28,7 @@ fn grow(s: String, target: Int) -> String =
   if string.byte_length(s) >= target then s
   else grow(string.concat(s, s), target)
 
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   if request_path(req) == "/crash" then ok(big_body())
   else ok("ok")
 
@@ -78,7 +78,7 @@ fn good_report(conn: borrowing TcpConnection) -> Unit !{IO} =
 
 fn run(s: Scope, port: Int, ready: Chan Int) -> Unit !{IO} =
   do
-    task_spawn(s, \_ -> serve_n(listen_or_die(port), 2, handle))
+    task_spawn(s, \_ -> serve_n(listen_or_die(port), 2, handle_request))
     task_spawn(s, \_ -> crash_client(port, ready))
     task_spawn(s, \_ -> good_client(port, ready))
 

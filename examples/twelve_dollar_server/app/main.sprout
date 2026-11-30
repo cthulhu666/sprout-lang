@@ -226,7 +226,7 @@ fn respond_and_close(conn: borrowing TcpConnection, resp: Response) -> Unit !{IO
     _ <- send(conn, render(resp, false))
     ()
 
-fn handle(cfg: Config, pool: Pool, conn: consuming TcpConnection) -> Unit !{IO} =
+fn handle_conn(cfg: Config, pool: Pool, conn: consuming TcpConnection) -> Unit !{IO} =
   do
     serve_conn(cfg, pool, conn, bytes.empty())
     close(conn)
@@ -235,7 +235,7 @@ fn accept_loop(cfg: Config, scope: Scope, pool: Pool, listener: consuming TcpLis
   match accept(listener) with
   | Ok conn ->
       do
-        task_spawn(scope, \_ -> handle(cfg, pool, conn))
+        task_spawn(scope, \_ -> handle_conn(cfg, pool, conn))
         accept_loop(cfg, scope, pool, listener)
   | Err err ->
       do

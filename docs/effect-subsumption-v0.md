@@ -204,7 +204,8 @@ detector instruments. Caveats, stated rather than buried:
 
 Both in-tree flags are the safe direction, a pure handler entering an effectful slot:
 
-- `examples/http_echo_server.sprout`, `main` — `serve(listener, handle)`, `handle` pure.
+- `examples/http_echo_server.sprout`, `main` — `serve(listener, handle_request)`, `handle_request`
+  pure.
 - `examples/http_web_server.sprout`, `routes` — `Route("GET", "/", \req -> see_other("/users"))`,
   whose own comment reads "a pure handler subsumes into the effectful route slot
   unchanged."

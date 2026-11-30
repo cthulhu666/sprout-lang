@@ -38,9 +38,9 @@ Out of scope for v0:
   `first(xs)..last(xs)` — and `a..b` is the canonical spelling the formatter emits.
 - Keywords: `export`, `fn`, `let`, `type`, `class`, `instance`, `where`, `match`,
   `with`, `do`, `if`, `then`, `else`, `in`, `true`, `false`, `extern`,
-  `deriving`, `wrap`, `for`, `try`. All are **hard** keywords — reserved everywhere,
-  never usable as an identifier. The implementation list is `is_keyword`
-  (`lexer.sprout:56`) and this list must match it exactly.
+  `deriving`, `wrap`, `for`, `try`, `handle`, `effect`. All are **hard** keywords —
+  reserved everywhere, never usable as an identifier. The implementation list is
+  `is_keyword` in `stdlib/compiler/lexer.sprout` and this list must match it exactly.
 - Literals: integer, boolean, string, unit (`()`)
 - Integer literals are decimal (`255`), hexadecimal (`0xFF`), or binary (`0b1010`).
   The `0x`/`0b` prefix and hex digits are case-insensitive, so `0XFF`, `0xff` and
@@ -2262,8 +2262,8 @@ the call*, so it is discharged there and any later use is a reuse:
 
 ```
 conn <- accept(listener)
-task_spawn(scope, \_ -> handle(conn))   # conn is MOVED into the closure
-                                         # any use of conn after this is rejected
+task_spawn(scope, \_ -> handle_conn(conn))   # conn is MOVED into the closure
+                                              # any use of conn after this is rejected
 ```
 
 - Each moved value must be consumed **exactly once inside the closure body**, on

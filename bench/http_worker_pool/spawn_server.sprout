@@ -22,7 +22,7 @@ let response = "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 15\r\nco
 # previously claimed the obligation was discharged "on every path"; it was discharged on one of three.
 # A bare statement runs the call, discards the Result, and CONTINUES, which is what a benchmark server
 # that does not care about a client I/O error actually wants.
-fn handle(conn: consuming TcpConnection) -> Unit !{IO} =
+fn handle_conn(conn: consuming TcpConnection) -> Unit !{IO} =
   do
     # A bound rather than an unbounded read: `read_avail` is gone, because a benchmark server
     # that a silent client can park forever measures the wrong thing.
@@ -36,7 +36,7 @@ fn serve_loop(scope: Scope, listener: consuming TcpListener) -> Unit !{IO} =
   match accept(listener) with
   | Ok conn ->
       do
-        task_spawn(scope, \_ -> handle(conn))
+        task_spawn(scope, \_ -> handle_conn(conn))
         serve_loop(scope, listener)
   | Err _ -> close_listener(listener)
 

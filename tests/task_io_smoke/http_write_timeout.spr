@@ -47,7 +47,7 @@ fn grow(s: String, target: Int) -> String =
 fn big_body() -> String =
   grow("0123456789abcdef", 8000000)
 
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   ok(big_body())
 
 # Read until the server hangs up (or stops sending), counting bytes and keeping none of them: the
@@ -92,7 +92,7 @@ fn run(s: Scope, port: Int) -> Unit !{IO} =
   do
     task_spawn(s, \_ -> serve_n_with(default_config() with (header_ms = 2000, body_ms = 2000,
                                        write_ms = 300, max_body_bytes = 65536,
-                                       min_rate_bps = 100000000, idle_ms = 2000), listen_or_die(port), 1, handle))
+                                       min_rate_bps = 100000000, idle_ms = 2000), listen_or_die(port), 1, handle_request))
     task_spawn(s, \_ -> deaf_client(port))
 
 fn main() -> Unit !{IO} =

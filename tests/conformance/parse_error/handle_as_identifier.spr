@@ -1,0 +1,3 @@
+fn handle (x: Int) -> Int = x
+
+fn main() -> Unit !{IO} = print(handle (1))

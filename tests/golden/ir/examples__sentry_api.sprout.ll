@@ -10311,7 +10311,7 @@ join_1:
   ret i64 %t$2
 }
 
-define i64 @after(i64 %p$effect, i64 %p$value) {
+define i64 @after(i64 %p$action, i64 %p$value) {
 entry:
   ret i64 %p$value
 }

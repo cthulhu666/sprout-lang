@@ -26,7 +26,7 @@ import stdlib.terminal as terminal
 # `stalled_body_client` covers the case both models must reject: headers complete, body promised,
 # then silence.
 
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   ok(request_path(req))
 
 # Marker discipline: a label appears on the success path ONLY. Failure output reports what was
@@ -93,7 +93,7 @@ fn run(s: Scope, port: Int) -> Unit !{IO} =
   do
     task_spawn(s, \_ -> serve_n_with(default_config() with (header_ms = 2000, body_ms = 2000,
                                        write_ms = 2000, max_body_bytes = 65536,
-                                       min_rate_bps = 1000000, idle_ms = 2000), listen_or_die(port), 2, handle))
+                                       min_rate_bps = 1000000, idle_ms = 2000), listen_or_die(port), 2, handle_request))
     task_spawn(s, \_ -> stalled_body_client(port))
     task_spawn(s, \_ -> dribbling_client(port))
 

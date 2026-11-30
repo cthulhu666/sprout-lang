@@ -42,8 +42,8 @@ import stdlib.string as string
 # O(n) where n = total atoms in the scheme.
 export fn encode_scheme(s: types.Scheme) -> String =
   match s with
-  | types.Scheme tvars evars body effect constraints ->
-      string_concat_many(["(Scheme ", encode_str_list(tvars), " ", encode_str_list(evars), " ", encode_type(body), " ", encode_effect(effect), " ", encode_constraints(constraints), ")"])
+  | types.Scheme tvars evars body eff constraints ->
+      string_concat_many(["(Scheme ", encode_str_list(tvars), " ", encode_str_list(evars), " ", encode_type(body), " ", encode_effect(eff), " ", encode_constraints(constraints), ")"])
 
 # Constraints wire form: `(<pair> <pair> ...)`, each pair `(<head_token> <class>)`.
 # Empty = `()`.  head_token is an atom ("#pos:<k>" | "<Name>" | "#app:<Name>" |
@@ -194,10 +194,10 @@ fn decode_scheme_body(s: String, i: Int) -> Maybe(types.Scheme, Int) =
   let Just(tvars, k2) = decode_str_list_at(s, skip_ws(s, i)) else Nothing
       Just(evars, k3) = decode_str_list_at(s, skip_ws(s, k2)) else Nothing
       Just(body, k4) = decode_type_at(s, skip_ws(s, k3)) else Nothing
-      Just(effect, k5) = decode_effect_at(s, skip_ws(s, k4)) else Nothing
+      Just(eff, k5) = decode_effect_at(s, skip_ws(s, k4)) else Nothing
       Just(constraints, k6) = decode_constraints_at(s, skip_ws(s, k5)) else Nothing
       Just end = expect_close(s, skip_ws(s, k6)) else Nothing
-  in Just((types.Scheme(tvars, evars, body, effect, constraints), end))
+  in Just((types.Scheme(tvars, evars, body, eff, constraints), end))
 
 # Parse `(<pair> <pair> ...)` where each pair is `(<head_token> <class>)`.
 fn decode_constraints_at(s: String, i: Int) -> Maybe (List (String, String), Int) =

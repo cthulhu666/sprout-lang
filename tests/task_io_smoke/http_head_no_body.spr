@@ -10,7 +10,7 @@ import stdlib.terminal as terminal
 # used to write the body anyway. Close framed it, so nothing broke; on a persistent connection the
 # body would be read as the start of the next response.
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} = ok("hello")
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} = ok("hello")
 
 # Everything the server sends, up to its close. Each request asks for that close, so a leaked body
 # shows up here as bytes after the header block. http_keep_alive.spr checks HEAD on a kept connection.
@@ -47,7 +47,7 @@ fn run(s: Scope) -> Unit !{IO} =
   do
     listener <- listen_or_die(0)
     port <- local_port(listener)
-    task_spawn(s, \_ -> serve_n(listener, 2, handle))
+    task_spawn(s, \_ -> serve_n(listener, 2, handle_request))
     task_spawn(s, \_ -> client(port))
 
 fn main() -> Unit !{IO} =
