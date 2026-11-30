@@ -119,11 +119,18 @@ fn main() -> Unit !{IO} =
               Nothing)
     assert_eq(state, "effect row multi",
               roundtrip(sch(Nil, Nil,
-                            types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["Async"]), types.OwnConsume),
+                            types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["e"]), types.OwnConsume),
                             types.effect_pure)),
               Just(sch(Nil, Nil,
-                       types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["Async"]), types.OwnConsume),
+                       types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["e"]), types.OwnConsume),
                        types.effect_pure)))
+    # A row's entries pass the same name check as a lone variable's.
+    assert_eq(state, "effect row rejects a non-variable name",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO Async)) ())"),
+              Nothing)
+    assert_eq(state, "one-entry effect row rejects a non-variable name",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (NOPE)) ())"),
+              Nothing)
     # No effect value is an empty row, so the wire form reads back as pure.
     assert_eq(state, "effect row empty decodes as pure",
               iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow ()) ())"),

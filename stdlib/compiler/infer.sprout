@@ -1019,11 +1019,9 @@ fn merge_effects(a: types.Effect, b: types.Effect) -> types.Effect =
   | _ -> merge_effect_labels(a, b)
 
 fn merge_effect_labels(a: types.Effect, b: types.Effect) -> types.Effect =
-  let (known, vars) = list_partition(types.effect_label_is_known, merged)
-  in types.effect_row(known, vars)
-  where a_labels = effect_labels(a)
+  types.effect_row(Nil, list_append(a_labels, unseen_labels(types.effect_names(b), seen, Nil)))
+  where a_labels = types.effect_names(a)
         seen = list_fold(\ (s, l) -> set_insert(l, s), set_empty(), a_labels)
-        merged = list_append(a_labels, unseen_labels(effect_labels(b), seen, Nil))
 
 # `labels` absent from `seen`, first occurrence only, in order. O(n log n).
 fn unseen_labels(labels: List String, seen: Set, acc: List String) -> List String =
@@ -1032,13 +1030,6 @@ fn unseen_labels(labels: List String, seen: Set, acc: List String) -> List Strin
   | Cons l rest ->
       if set_member(l, seen) then unseen_labels(rest, seen, acc)
       else unseen_labels(rest, set_insert(l, seen), Cons(l, acc))
-
-fn effect_labels(e: types.Effect) -> List String =
-  match types.effect_shape(e) with
-  | types.ShapeVar name -> [name]
-  | types.ShapeRow labels vars -> labels ++ vars
-  # Pure and IO are both handled by merge_effects before reaching here.
-  | _ -> Nil
 
 # The positionless sentinel. Use ONLY where no source position exists — a
 # compiler-synthesized node, or a whole-file/IO error with no single span. Never
@@ -10305,11 +10296,7 @@ fn written_type_expr(t: types.Type) -> ast.TypeExpr =
   | types.TVar _ -> typed_ast.type_to_type_expr(t)
 
 fn effect_label_list(e: types.Effect) -> Maybe (List String) =
-  match types.effect_shape(e) with
-  | types.ShapePure -> Nothing
-  | types.ShapeIO -> Just(["IO"])
-  | types.ShapeRow labels vars -> Just(labels ++ vars)
-  | types.ShapeVar v -> Just([v])
+  if types.effect_is_pure(e) then Nothing else Just(types.effect_names(e))
 
 let seed_var_prefix: String = "$seed:"
 

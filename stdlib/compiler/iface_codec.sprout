@@ -28,8 +28,9 @@ import stdlib.string as string
 #              | ( EffectRow <strs> )
 #              | ( EffectVar <atom> )
 #     Encode picks the tag by effect shape, writing a row's labels then its vars.
-#     Decode builds through `types`; `( EffectRow <strs> )` splits its entries by the
-#     IO rule, as a written `!{...}` does.
+#     Decode builds through `types`; `( EffectRow <strs> )` checks each entry's name
+#     as `( EffectVar <atom> )` does, then splits them by the IO rule, as a written
+#     `!{...}` does.
 #   <strs>    := ( atom* )
 #   <types>   := ( <type>* )
 #   <atom>    := ASCII identifier — no whitespace, no parens, no quotes
@@ -77,8 +78,8 @@ export fn encode_effect(e: types.Effect) -> String =
   match types.effect_shape(e) with
   | types.ShapePure -> "(EffectPure)"
   | types.ShapeIO -> "(EffectIO)"
-  | types.ShapeRow labels vars ->
-      string_concat_many(["(EffectRow ", encode_str_list(labels ++ vars), ")"])
+  | types.ShapeRow _ _ ->
+      string_concat_many(["(EffectRow ", encode_str_list(types.effect_names(e)), ")"])
   | types.ShapeVar n -> string_concat_many(["(EffectVar ", n, ")"])
 
 fn encode_str_list(xs: List String) -> String =
@@ -314,7 +315,13 @@ fn decode_close(value: a, s: String, i: Int) -> Maybe(a, Int) =
 fn decode_effect_row_at(s: String, i: Int) -> Maybe(types.Effect, Int) =
   let Just(xs, j) = decode_str_list_at(s, skip_ws(s, i)) else Nothing
       Just end = expect_close(s, skip_ws(s, j)) else Nothing
-  in Just((types.effect_from_labels(Just(xs)), end))
+  in if all(effect_entry_is_wellformed, xs)
+     then Just((types.effect_from_labels(Just(xs)), end))
+     else Nothing
+
+# A row entry passes the check a lone `(EffectVar …)` does (below), or is a label.
+fn effect_entry_is_wellformed(name: String) -> Bool =
+  types.effect_label_is_known(name) || types.effect_var_name_is_wellformed(name)
 
 # An interface is a file on disk, so the source-side rule-9 check is not enough:
 # a hand-edited `(EffectVar NOPE)` would otherwise reintroduce the unknown label

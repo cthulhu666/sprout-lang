@@ -436,7 +436,8 @@ either becomes row-aware with a test, or rejects a row explicitly.
 
 | Site | Assumes |
 |---|---|
-| `types.effect_of_single_label` | A single non-`IO` label is a variable; `!{Gfx}` would bind anything |
+| `types.effect_label_is_known`, `effect_row`, `effect_var` | Only `IO` is a label, so any other name is filed as a variable; `!{Gfx}` would bind anything |
+| `types.effect_shape` and its callers | Four cases, with `IO` the top effect; `ShapeIO` is `IO` by name |
 | `types` free effect variables and instantiation | Row labels other than `IO` are variables, renamed at instantiation |
 | `types.effect_declared_rank`, `effect_is_io`, `effect_is_pure` | pure < variable < `IO` |
 | `types` effect rendering | Labels, then variables, each in written order |
