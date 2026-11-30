@@ -161,7 +161,8 @@ operand is always the handler's: `handle cfg with Gfx` handles `cfg`, and
 with a message to parenthesise the update — the same reservation `try` makes
 (spec §5.9.1). The label after `with` names
 the effect, qualified as anywhere else. Branch names are that effect's operations, unqualified, so
-two effects that both declare `log` never collide. Branches follow the layout of `match` arms
+two effects in different modules that both declare `log` never collide; in one module
+§4.1 makes that a duplicate declaration. Branches follow the layout of `match` arms
 (spec §2.1).
 
 A branch's value is the operation's result. There is no `k`: in v0 the only legal use of a
@@ -253,8 +254,14 @@ An arrow parameter reverses the direction, as today (spec §7 rule 8).
 **Peer join** (`if`, `match`): a fresh flexible result variable; each branch enters it.
 
 **A call's row** is the callee's row after substitution. At generalisation a flexible variable
-free in the declaration's own type is quantified, as today (spec §7 rule 16), so
+free in the binding group's types is quantified, as today (spec §7 rule 16), so
 `fn go(f, x) = f(x)` stays effect-polymorphic; any other flexible variable resolves to its floor.
+
+Rule 2's `w := v` is equality, as `bind_open` binds today, not a one-way edge. It is
+conservative: labels that reach `v` from another argument reach `w` too. Passing a pure `k`,
+already capped at `{}`, and a drawing `g` to
+`fn twice(f: Unit -> Unit !{e}, g: Unit -> Unit !{e}) -> Unit !{e}` is rejected though it is
+sound. It never accepts an unsound program; §11 records one-way edges.
 
 With only `IO` these are today's rules: `{}` into `{IO}` passes; `{IO}` into `{}` rejects;
 `w` into `{}` gives `w` a ceiling of `{}` (`record_upper`); `{IO}` into `v` gives `v` a floor of
@@ -266,19 +273,29 @@ and S3 applies the rules, with tests that fail before it.
 
 For `handle e with L` and its branches:
 
-- **The check waits for the declaration's end.** The `handle`'s own row is a fresh flexible
+- **The check waits for the binding group's end.** The `handle`'s own row is a fresh flexible
   variable `u`, and the rest of this list is parked as an obligation, the way
-  `unifier.park_bound_obligation` parks a bound, and checked where `take_bound_obligations` is
-  read: after the whole declaration is inferred, before it generalises. An obligation is parked
-  once its `handle` is inferred — after `e` and the branches — so an inner `handle`'s obligation is
-  parked, and checked, before the outer one's, and the inner check has filled its `u` by the time
-  the outer check reads it. At that point each flexible variable in `e`'s row resolves to its floor
-  — unless it is free in the declaration's own type, so generalisation would quantify it, in which
-  case it counts as rigid. Apart from an inner `u`, everything that can flow into a flexible
-  variable has by then: an omitted annotation belongs to one declaration and is not quantified
-  before its body is inferred (spec §7 rule 16). So
+  `unifier.park_bound_obligation` parks a bound. A declaration's obligations are taken where
+  `take_bound_obligations` is read, and checked where `typecheck_fn_group` runs
+  `group_linear_error`: once every member of the binding group is inferred, under the group's
+  final substitution, before it generalises (`docs/binding-group-inference-v0.md` §6). A
+  declaration that is not mutually recursive is a group of one; so is a top-level `let`.
+- **A group's obligations are solved together.** A flexible variable free in a member's type after
+  the group's substitution is quantified at generalisation, so it counts as rigid; a `u` never
+  does. Every other flexible variable, each `u` included, stands for its floor. The solve repeats
+  one step until no floor grows: for each obligation, resolve `e`'s row with the current floors,
+  and add it without `L`, joined with every branch's row, to `u`'s floor. Floors only grow, and
+  only by labels and rigid variables already in the group, so the solve ends, and its answer is
+  the least one whatever order the obligations were parked in: an inner `handle` before or after
+  the outer one, or a sibling whose `u` reaches another's operand through a shared variable (a
+  closure in a `Ref`). Each `u` is then bound to its floor, as `record_lower` binds today. So
   `handle (list_each(\s -> shader_bind(s), shaders)) with Gfx` checks, and the verdict does not
-  depend on the order in which inference met the constraints.
+  depend on order.
+- **The effect report waits for the solve.** Today `record_effect_report` runs before
+  `take_bound_obligations` in `check_fn_body`, `instance_method_checked` and `typecheck_decl`'s
+  top-level `let`, and the declared-row check (`checker.enforce_effects`) reads that report. S4
+  records each member's report after the group's solve, resolved with its result; otherwise a
+  label left in a `u` never meets the declared row.
 - `e`'s resolved row must contain `L`, and **must contain no rigid effect variable.** Otherwise a
   handler inside an effect-polymorphic function would catch performs of `L` arriving through the
   variable. Called with a drawing `f`, this binds `e := {Gfx}` at the caller; the type says the
@@ -294,8 +311,7 @@ For `handle e with L` and its branches:
   where `do_both` draws itself and then calls `f`.
 - Each branch binds the operation's parameter names at their declared types; its type must be the
   operation's result type.
-- `e`'s resolved row without `L`, joined with every branch's row, enters `u` (§6.2), and `u`'s
-  bounds are checked again.
+- After the solve, each `u`'s floor must fit its ceiling (§6.2 rule 3).
 
 No escape rule is needed. A closure that performs `L` and outlives its `handle` keeps `L` in its
 type, so whoever calls it must have `L` in their own row and handle it in turn.
@@ -362,12 +378,16 @@ call to `list_each` from inside another function is unaffected — this is the g
 `docs/effect-subsumption-v0.md` §8 calls subtle.
 
 **Externs.** An `extern fn` has no body to check, and C can call a callback or return a closure
-whenever it likes, so in v0 an extern's signature may name no effect variable and no label but
-`IO` — in its declared row, or on any arrow in its parameter or result types. That rules out
+whenever it likes, so in v0 an extern's signature may name no effect variable and no label but `IO`
+— in its declared row, or on any arrow in its parameter or result types. That rules out
 `extern fn call_cb(f: Unit -> Unit !{e}) -> Unit !{IO}`, `extern fn run(f: Unit -> Unit !{Gfx})`
-and `extern fn mk() -> (Unit -> Unit !{e})` alike, rather than one shape at a time. No extern in
-this repository names an effect variable today; a labelled callback for C belongs behind a Sprout
-wrapper that handles the label first.
+and `extern fn mk() -> (Unit -> Unit !{e})` alike, rather than one shape at a time. One extern in
+this repository
+names effect variables: `tests/conformance/package_resolution/app_extern_redeclare_renamed_vars.spr`
+declares `__apply_eff(f: a -> b !{e}) -> b !{e}` twice, to test that renamed variables give one
+signature. S2 keeps that test with type variables only and adds a failure fixture for the
+effect-variable form. A labelled callback for C belongs behind a Sprout wrapper that handles the
+label first.
 
 **Peer joins.** BACKLOG's "A peer join still swallows an OPEN effect variable":
 `unifier.unify_join` passes `NoExpectation`, so `arrow_effect_meet` has no reject path at the five
@@ -376,10 +396,11 @@ effect-subsumption-v0 §6.5b). They are safe today only because their arrows are
 each through a fresh result variable, as `if` already is, or shows with a test that no program
 reaches it.
 
-**Cost.** effect-subsumption-v0 §8 measured `sneak` and `pure_apply` at 0 occurrences in all
-repositories; the other shapes were not measured. S2 starts with a census of every shape above
-across all known Sprout code; each hit is a migration in S2. The Lean model lists closing this
-channel as a non-goal (`docs/lean-model-v0.md`), so S2 changes that.
+**Cost.** effect-subsumption-v0 §8 measured `sneak`, `pure_apply` and `mk` at 0 occurrences, in
+this repository and downstream; `lp`, `io_apply` and the class/instance shape were not measured.
+S2 starts with a census of every shape above across all known Sprout code; each hit is a migration
+in S2. The Lean model lists closing this channel as a non-goal (`docs/lean-model-v0.md`), so S2
+changes that.
 
 ### 6.6 Rule 9 rewritten
 
@@ -404,6 +425,7 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `unifier.exact_effect_meet`, `effect_slot_error`, `bounds_clash` | A row declines |
 | `unifier.apply_effect_subst` | Does not look inside a row |
 | `unifier.freshen_one`, `freshen_arrow_effects` | A row is left as written, as a variable is; a closed row must become a bound, as `EffectPure` and `EffectIO` do, or a row inside a covariant type skips subsumption |
+| `infer.check_fn_body`, `instance_method_checked`, `typecheck_decl` (`record_effect_report`) | The report is final before `take_bound_obligations`; a `u` is filled later (§6.3) |
 | `unifier.unify_join` | A join meets with `NoExpectation` and cannot reject (§6.5) |
 | `unifier.effect_report_is_impure_let`, `checker.let_impure_message` | An impure top-level `let` performs `IO`; the message must name the label instead |
 | `unifier.unify_arrow_effects`, `unify_effects_applied` | A row's error is swallowed |
@@ -426,14 +448,13 @@ either becomes row-aware with a test, or rejects a row explicitly.
 New errors, each with a conformance `.err` file: an unknown operation in a branch; a missing
 operation; a duplicate branch; a branch with the wrong number of names; a branch whose type is not
 the operation's result; `handle` over an expression whose row lacks the label; `handle` over a row
-with a rigid effect variable (§6.3); a constraint that would widen a variable closed at a `handle`
-(§6.3); a branch reading an owned linear binding that `e` consumes; a label in `main`'s row; a
-top-level `let` that performs a label, named in the message; an undeclared label; an `extern fn`
-naming an effect variable or a label other than `IO` anywhere in its signature (§6.5); `with (`
-directly after a `handle` operand (§4.2); `!{IO, e}`; a linear type or parameter mode on an
-operation; each shape of §6.5. Two operations or an
-operation and a function of one name reuse the existing duplicate-declaration error (§4.1), with a
-conformance test of their own.
+with a rigid effect variable (§6.3); a `u` whose floor exceeds its ceiling after the solve (§6.3); a
+branch reading an owned linear binding that `e` consumes; a label in `main`'s row; a top-level `let`
+that performs a label, named in the message; an undeclared label; an `extern fn` naming an effect
+variable or a label other than `IO` anywhere in its signature (§6.5); `with (` directly after a
+`handle` operand (§4.2); `!{IO, e}`; a linear type or parameter mode on an operation; each shape of
+§6.5. Two operations or an operation and a function of one name reuse the existing
+duplicate-declaration error (§4.1), with a conformance test of their own.
 
 ## 7. Codegen
 
@@ -547,8 +568,8 @@ is the whole of its meaning, so the binder adds syntax and an error class and no
 
 - *Lexical capture*: a function value keeps the handler where it was created. The type
   `Rect -> Unit !{Gfx}` then means two things. With `let f = draw_one` bound outside, a `handle`
-  whose operand calls both `draw_one(r)` and `f(r)` type-checks as handling both, but `f(r)` runs
-  the outer handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot handle
+  whose operand calls both `draw_one(r)` and `f(r)` type-checks as handling both, but `f(r)` runs the outer
+  handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot handle
   `suite`, which bound its handler before `run_tests` ran.
 - *Lexical capture with capture sets in types*, Effekt's boxed functions: honest, but every
   function value's type gains a capture set — a type-system feature larger than this design.
@@ -590,7 +611,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | S1 representation | `Effect` becomes labels plus variables; every verdict unchanged; golden IR unchanged | the full suite as is |
 | S2 effect-variable channels | §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, the extern rule, and the peer-join sites. Census of §6.5's shapes in their `IO` form across all known Sprout code, migrations, then the rules; Lean model | conformance per shape and per join site |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
-| S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4), §6.8's handler errors | parser tests; conformance success and failure |
+| S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
@@ -626,6 +647,9 @@ with S3 and S4; §5's semantics with S5. This change points `docs/effect-system-
   not use LTO and it is untested on Sprout's IR. An operation-specific closure ABI, like the CPR
   and `_argw` workers, would stop boxing `Maybe` and record results. A handler known at compile
   time, after inlining, makes the perform a direct call. A per-label cache helps if walks grow.
+- **One-way variable edges.** Rule 2 merges two flexible variables (§6.2), which rejects some
+  sound calls. Recording `w ≤ v` and pushing floors along it, during inference and the `handle`
+  solve, accepts them; it is a constraint graph rather than a substitution.
 - **Multi-core tasks.** The head is per task, so it moves with the task. Handler state shared
   across tasks (a `Ref` captured by a branch) needs the rules multi-core brings for any `Ref`.
 - **Forward compatibility.** A later `resume k` or an `exn` effect (the draft's §11.3 Universe A)
