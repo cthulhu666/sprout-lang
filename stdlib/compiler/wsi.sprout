@@ -3,6 +3,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.source as source
 import stdlib.compiler.vec_wrappers as vec_wrappers
+import stdlib.compiler.type_kind as type_kind
 
 # Wrapper store inline: a call to a store wrapper (`mutvec_set(g, i, x)`) whose stored value is
 # a non-heap scalar becomes the direct `vector_mutset(mutvec_raw(g), i, x)`, which `ast_to_ir`
@@ -13,15 +14,21 @@ export fn expand_program(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram
   match prog with
   | typed_ast.TypedProgram decls ->
       let stores = vec_wrappers.store_wrappers(decls, vec_wrappers.projection_set(decls))
-      in if list_length(stores) == 0 then prog else expand_decls(prog, decls, dict_from_list(stores))
+      in if list_length(stores) == 0 then prog
+         else expand_decls(prog, decls, Stores(wrappers = dict_from_list(stores),
+                                               transparent = type_kind.transparent_table(decls)))
+
+# The store wrappers by name, and the program's `wrap`s and aliases read as the types they
+# stand for (a `wrap` over Int is a scalar store).
+type Stores (..) = (wrappers: Dict vec_wrappers.Wrapper, transparent: type_kind.TransparentTable)
 
 fn expand_decls(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl,
-                stores: Dict vec_wrappers.Wrapper) -> typed_ast.TypedProgram =
+                stores: Stores) -> typed_ast.TypedProgram =
   match typed_ast.share_list(rewrite_decl(_, stores), decls) with
   | Just rewritten -> typed_ast.TypedProgram(rewritten)
   | Nothing -> prog
 
-fn rewrite_decl(d: typed_ast.TypedDecl, stores: Dict vec_wrappers.Wrapper) -> Maybe typed_ast.TypedDecl =
+fn rewrite_decl(d: typed_ast.TypedDecl, stores: Stores) -> Maybe typed_ast.TypedDecl =
   match d with
   | typed_ast.TFnDecl name params ret eff cs body ->
       fmap(\b -> typed_ast.TFnDecl(name, params, ret, eff, cs, b), rewrite(body, stores))
@@ -31,7 +38,7 @@ fn rewrite_decl(d: typed_ast.TypedDecl, stores: Dict vec_wrappers.Wrapper) -> Ma
   | typed_ast.TExternFnDecl _ _ _ _ -> Nothing
   | typed_ast.TPassThrough _ -> Nothing
 
-fn rewrite_method(m: typed_ast.TypedInstanceMethod, stores: Dict vec_wrappers.Wrapper) ->
+fn rewrite_method(m: typed_ast.TypedInstanceMethod, stores: Stores) ->
     Maybe typed_ast.TypedInstanceMethod =
   match m with
   | typed_ast.TypedInstanceMethod name params ret eff cs body ->
@@ -39,7 +46,7 @@ fn rewrite_method(m: typed_ast.TypedInstanceMethod, stores: Dict vec_wrappers.Wr
 
 # Bottom-up, so a store nested in an argument of another is rewritten first. `Nothing` means
 # nothing below or at `e` changed.
-fn rewrite(e: typed_ast.TypedExpr, stores: Dict vec_wrappers.Wrapper) -> Maybe typed_ast.TypedExpr =
+fn rewrite(e: typed_ast.TypedExpr, stores: Stores) -> Maybe typed_ast.TypedExpr =
   let rebuilt = typed_ast.map_children_shared(rewrite(_, stores), e)
   in maybe_or_else(expand_store(maybe_with_default(e, rebuilt), stores), rebuilt)
 
@@ -54,13 +61,13 @@ fn rewrite(e: typed_ast.TypedExpr, stores: Dict vec_wrappers.Wrapper) -> Maybe t
 # arguments, so no effect runs after the moved operation that ran before it.
 # `shape_converts` reads the stored operand's type after `subst`: the caller's own for a bare
 # parameter, else the wrapper's node type (a type variable if generic, so the call stays).
-fn expand_store(e: typed_ast.TypedExpr, stores: Dict vec_wrappers.Wrapper) -> Maybe typed_ast.TypedExpr =
+fn expand_store(e: typed_ast.TypedExpr, stores: Stores) -> Maybe typed_ast.TypedExpr =
   match e with
   | typed_ast.TCall (typed_ast.TVar f vt vp) args t p ->
-      let Just w = dict_get(f, stores) else Nothing
+      let Just w = dict_get(f, stores.wrappers) else Nothing
           Just s = vec_wrappers.apply_wrapper(w, args) else Nothing
           Just x = s.val else Nothing
-      in if vec_wrappers.shape_converts(s) && vec_wrappers.keeps_order(w, args)
+      in if vec_wrappers.shape_converts(stores.transparent, s) && vec_wrappers.keeps_order(w, args)
          then Just(typed_ast.TCall(typed_ast.TVar("vector_mutset", vt, vp), [s.vec, s.idx, x], t, p))
          else Nothing
   | _ -> Nothing

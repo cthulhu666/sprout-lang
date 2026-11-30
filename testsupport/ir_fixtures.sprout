@@ -9,6 +9,6 @@ import stdlib.compiler.type_kind as type_kind
 
 # A scalar kind, minted through type_kind as the compiler does.
 export fn scalar() -> sprout_ir.IRType =
-  match type_kind.scalar_of_type_expr(ast.TypeName("Int")) with
+  match type_kind.scalar_of_type_expr(dict_empty(), ast.TypeName("Int")) with
   | Just why -> sprout_ir.IRTScalar(why)
   | Nothing -> panic("type_kind rejects Int")

@@ -436,6 +436,15 @@ Legend:
   and returns the witness, and `scalar_tuple_width` carries it to `emit_tuple_worker_call`,
   `translate_unboxed_tuple_match` and `translate_tail_tuple_repack`. `ctor_tag` has no premise and
   stays a constant.
+- [ ] `P2` **An unannotated lambda parameter is rooted even when it is an `Int`.**
+  `ast_to_ir`'s lambda lowering takes each parameter's kind from its annotation
+  (`ast_params_to_irtype_pairs`), so `\x -> f(h, x)` gives `x` `IRTUnknown` and roots it on every
+  call. The lambda's inferred arrow type has the parameter types; read the kinds from it. Pinned
+  by case 4b of `tests/stdlib/test_ir_wrap_scalar_rooting.spr`, which compares against that root.
+- [ ] `P3` **NOSCAN vectors ignore `wrap` element types.** `type_kind.type_is_noscan_vector` and
+  `scalar_copies` accept only the exact primitives, so a `Vec Age` (`wrap Age = Int`) stays
+  scanned. The copy key names the element type (`vec_from_list$Int`); a wrap needs a key that
+  maps to its representation. Premises: `docs/pointer-free-vectors-v0.md` §4.5.
 - [ ] `P3` **Named `RuntimeLet` record for the runtime-let representation.** `classify_let_decls_ir`
   returns an anonymous positional pair. Blocked on records maturing in compiler code. Broader
   follow-on: adopt `GlobalName` at the other global-name sites so the wrap/unwrap seam shrinks.

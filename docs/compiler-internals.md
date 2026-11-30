@@ -14,6 +14,7 @@ Throughout the IR pipeline (`ast_to_ir.sprout` → `ir_lowering.sprout`), String
 
 Implications for IR-pipeline edits:
 - `type_kind.type_is_non_heap_scalar` classifies `Int`/`Bool`/`Char`/`Double` as scalars; String is heap, so a String SSA value is an `i64` heap handle that must be rooted across GC-triggering ops.
+- A `wrap` (spec §5.6.1) or `type alias` classifies as the type it stands for: `type_kind.transparent_table(decls)` maps each declared name to scalar, "its i-th type parameter" or heap, and every predicate takes the table (`ProgEnv.transparent`, `bce.Tables`, `wsi.Stores`). `wrap H = Int` and `wrap Box a = a` at `Box Int` are scalars; `wrap S = String`, `Box String`, tuples and functions stay heap. The primitive-only `type_kind.is_primitive` is kept for NOSCAN flags and scalar-copy keys, which are named after the exact type.
 - Scalars match the **canonical name exactly**, in `type_kind` and in `field_kinds.ctor_field_kind`. A module's own `type Bool` canonicalises to `<module>.Bool`, a heap ADT; matching only the last segment would leave its values unrooted (`tests/stdlib/test_gc_shadowed_scalar_name.spr`). The CPR ctor index (`build_adt_ctor_index`) keys by canonical name for the same reason: prelude ADTs canonicalise to bare names, so a last-segment key for `<module>.Maybe` would replace the prelude `Maybe`'s tags (`tests/stdlib/test_cpr_shadowed_prelude_adt.spr`).
 - String literals lower to a `str_ptr` global coerced to `i64`. Char literals do **not** — see above.
 - String comparisons must coerce both operands back to `ptr` before calling `str_eq`/`str_compare` (see the `emit_ptr_comparison` lowering in `ir_lowering.sprout`).
@@ -447,10 +448,11 @@ extern-CPR path above — these workers are **Sprout-defined and Sprout-called**
   **Width 3 returns `{i64,i64,i64}` DIRECTLY — no sret.** The sret warning above is about the
   LLVM-to-C boundary; a tuple worker never crosses it (both sides are Sprout-emitted LLVM,
   which is internally self-consistent). Adding sret here would be wrong.
-- **Single width oracle.** `scalar_tuple_width(t) -> Maybe Int` is consulted by the router, the
+- **Single width oracle.** `scalar_tuple_width(table, t) -> Maybe Int` is consulted by the router, the
   worker's declared return type, the repack tail, and the worker-chain — so the call-site op and
-  the worker's `ret` type are derived from one number and cannot diverge (a mismatch fails
-  `opt --passes=verify` loudly, never a silent wrong-registers return).
+  the worker's `ret` type are derived from one number and cannot diverge, given one `ProgEnv.transparent`
+  table (a tuple of `wrap H = Int` is a scalar tuple). A mismatch fails
+  `opt --passes=verify` loudly, never a silent wrong-registers return.
 - **Intra-function SRA (do-block-localized).** `let x = <producer>; …; match x with (tuple-pat)`
   is scalar-replaced: the tuple never allocates, an `if`-producer merges fields via N per-field
   phis, and fn producers become width-w workers. Worker-collection and `translate_do` share the

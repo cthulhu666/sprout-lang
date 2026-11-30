@@ -1,0 +1,264 @@
+import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ast_to_ir as ast_to_ir
+import stdlib.compiler.typed_ast as typed_ast
+
+# A `wrap` or `type alias` over a non-heap scalar is classified like its inner
+# type.  Each scalar case counts `sprout_gc_push_i64_root` in one function's IR
+# and expects 0.  Each heap control expects >= 1, guarding against dropping a root
+# that is needed.  The tuple, vector-store and field-code cases check the other
+# users of the same predicate.
+
+fn occurrences_from(haystack: String, needle: String, acc: Int) -> Int =
+  if pos == -1 then acc
+  else occurrences_from(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
+                     needle, acc + 1)
+  where pos = str_find(haystack, needle)
+
+fn occurrences(haystack: String, needle: String) -> Int =
+  occurrences_from(haystack, needle, 0)
+
+# lex -> parse -> typecheck_typed -> lower_program -> translate_program ->
+# insert_roots -> lower.  The bare pipeline has no prelude: sources use only
+# local declarations and primitive types.
+fn source_to_ir(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                match ast_to_ir.translate_program(lowering.lower_program(typed_prog, env)) with
+                | Err msg -> Err(msg)
+                | Ok pair ->
+                    match pair with
+                    | (ir_prog, idx_map) ->
+                        Ok(ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map)))
+
+# Text of `define i64 @<name>(` up to its closing `}`; "" when absent.
+fn fn_text(ir: String, name: String) -> String =
+  if start == -1 then ""
+  else str_slice(rest, 0, str_find(rest, "\n}"))
+  where start = str_find(ir, "define i64 @" ++ name ++ "(")
+        rest = str_slice(ir, start, str_len(ir))
+
+# Root pushes in `name`; -1 when the source fails or the function is missing.
+fn roots_in_text(ir: String, name: String) -> Int =
+  if body == "" then -1
+  else occurrences(body, "sprout_gc_push_i64_root")
+  where body = fn_text(ir, name)
+
+fn roots_in(src: String, name: String) -> Int !{IO} =
+  match source_to_ir(src) with
+  | Err _ -> -1
+  | Ok ir -> roots_in_text(ir, name)
+
+fn scalar(state: TestState, label: String, src: String, name: String) -> Unit !{IO} =
+  do
+    n <- roots_in(src, name)
+    assert_eq(state, label, n, 0)
+
+fn heap(state: TestState, label: String, src: String, name: String) -> Unit !{IO} =
+  do
+    n <- roots_in(src, name)
+    assert_true(state, label, n >= 1)
+
+# Equal counts: the lambda parameter `x` is itself rooted even as a plain Int,
+# so the capture is compared against the Int baseline, not against 0.
+fn same_as(state: TestState, label: String, src: String, base: String,
+           name: String) -> Unit !{IO} =
+  do
+    n <- roots_in(src, name)
+    b <- roots_in(base, name)
+    assert_true(state, label ++ " (function found)", b >= 0)
+    assert_eq(state, label, n, b)
+
+# One extern taking `ty`, and a function that passes its `ty` parameter to it.
+fn param_src(decls: String, ty: String) -> String =
+  `${decls}
+extern fn ext_p(h: ${ty}, x: Int) -> Unit !{IO}
+fn use_p(h: ${ty}) -> Unit !{IO} = ext_p(h, 1)
+`
+
+# Closure capture, call result and param-to-Sprout-fn over `H` (wrap over Int).
+fn h_src(h: String, decl: String) -> String =
+  `${decl}
+extern fn ext_h(h: ${h}, x: Int) -> Unit !{IO}
+extern fn ext_mk(x: Int) -> ${h} !{IO}
+fn via_h(h: ${h}) -> Unit !{IO} = ext_h(h, 1)
+fn call_h(h: ${h}) -> Unit !{IO} = via_h(h)
+fn mk(x: Int) -> Unit !{IO} =
+  do
+    h <- ext_mk(x)
+    ext_h(h, 1)
+    ext_h(h, 2)
+fn cap(h: ${h}) -> (Int -> Unit !{IO}) = \\x -> ext_h(h, x)
+`
+
+# A record field of type `fty`, read twice with an extern call in between.  The
+# record parameter is a heap value and is rooted either way, so the field's
+# root is the difference from the Int-field baseline.
+fn rec_src(decls: String, fty: String) -> String =
+  `${decls}
+extern fn ext_f(h: ${fty}, x: Int) -> Unit !{IO}
+type R = (hv: ${fty}, n: Int)
+fn rd(r: R) -> Unit !{IO} =
+  do
+    ext_f(r.hv, 1)
+    ext_f(r.hv, 2)
+`
+
+# A two-tuple returned by `pair` and matched by `use_pair`.  An all-scalar tuple
+# gets the unboxed `pair_worker`.
+fn tuple_src(decl: String, ty: String, mk: String) -> String =
+  `${decl}
+fn pair(x: Int) -> (${ty}, ${ty}) = (${mk})
+fn use_pair(x: Int) -> Int =
+  match pair(x) with
+  | (a, b) -> 0
+`
+
+fn has_worker(src: String) -> Bool !{IO} =
+  match source_to_ir(src) with
+  | Err _ -> false
+  | Ok ir -> str_find(ir, "define i128 @pair_worker(") >= 0
+
+# A store through the raw extern, of a value of type `ty`.  A scalar store lowers
+# inline; any other stays a checked call to `vector_mutset`.
+fn store_src(decls: String, ty: String) -> String =
+  `${decls}
+extern fn vector_mutset(v: Vector a, i: Int, val: a) -> Unit !{IO}
+fn put(v: Vector ${ty}, x: ${ty}) -> Unit !{IO} = vector_mutset(v, 0, x)
+`
+
+fn store_calls(src: String) -> Int !{IO} =
+  match source_to_ir(src) with
+  | Err _ -> -1
+  | Ok ir -> occurrences(fn_text(ir, "put"), "@vector_mutset(")
+
+# The ctor-field-kinds string of constructor `ctor` in `src`.
+fn field_kinds_of(src: String, ctor: String) -> String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> "lex error"
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> "parse error"
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> "check: " ++ msg
+            | typed_ast.TypedOk typed_prog env ->
+                match lowering.lower_program(typed_prog, env) with
+                | typed_ast.TypedProgram decls ->
+                    match ast_to_ir.build_ctor_table(decls) with
+                    | Err msg -> msg
+                    | Ok pair ->
+                        match pair with
+                        | (ctors, _) ->
+                            match dict_get(ctor, ctors) with
+                            | Just info -> info.field_kinds
+                            | Nothing -> "no such ctor"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    # Baselines: plain Int is never rooted.
+    scalar(state, "baseline: Int param", param_src("", "Int"), "use_p")
+    scalar(state, "baseline: Int call result", h_src("Int", ""), "mk")
+    scalar(state, "baseline: Int capture", h_src("Int", ""), "cap")
+
+    # 1-4: wrap over Int.
+    let hs = h_src("H", "wrap H = Int")
+    scalar(state, "1 wrap Int: param to extern", hs, "via_h")
+    scalar(state, "2 wrap Int: param to Sprout fn", hs, "call_h")
+    scalar(state, "3 wrap Int: call result live across call", hs, "mk")
+    scalar(state, "4a wrap Int: closure capture, creator", hs, "cap")
+    same_as(state, "4b wrap Int: closure capture, lambda", hs,
+            h_src("Int", ""), "__sprout_ir_lambda_0")
+
+    # 5-9: other scalar shapes.
+    scalar(state, "5 phantom-param wrap over Int",
+           param_src("wrap Tagged u = Int", "Tagged String"), "use_p")
+    scalar(state, "6 param-position wrap at Int",
+           param_src("wrap Box a = a", "Box Int"), "use_p")
+    scalar(state, "7 nested wrap over Int",
+           param_src("wrap H = Int\nwrap H2 = H", "H2"), "use_p")
+    scalar(state, "8 alias of Int", param_src("type alias I = Int", "I"), "use_p")
+    scalar(state, "9a wrap over Bool", param_src("wrap B = Bool", "B"), "use_p")
+    scalar(state, "9b wrap over Double", param_src("wrap D = Double", "D"), "use_p")
+
+    # 5b-5f: parameter-position and nested shapes resolve through their arguments.
+    scalar(state, "5b nested param-position wraps at Int",
+           param_src("wrap Box a = a\nwrap Outer a = Box a", "Outer (Box Int)"), "use_p")
+    scalar(state, "5c alias with a parameter at Int",
+           param_src("type alias Id a = a", "Id Int"), "use_p")
+    heap(state, "5d heap control: alias with a parameter at String",
+         param_src("type alias Id a = a", "Id String"), "use_p")
+    heap(state, "5e heap control: wrap over a tuple",
+         param_src("wrap P = (Int, Int)", "P"), "use_p")
+    heap(state, "5f heap control: wrap over a function",
+         param_src("wrap F = Int -> Int", "F"), "use_p")
+    heap(state, "5g heap control: parameter used under a constructor",
+         param_src("wrap Boxed a = Vector a", "Boxed Int"), "use_p")
+
+    # 10: record field.
+    same_as(state, "10 record field of wrap over Int",
+            rec_src("wrap H = Int", "H"), rec_src("", "Int"), "rd")
+
+    # 11-14: heap controls must stay rooted.
+    heap(state, "11 heap control: wrap over String",
+         param_src("wrap S = String", "S"), "use_p")
+    heap(state, "12 heap control: Box at String",
+         param_src("wrap Box a = a", "Box String"), "use_p")
+    heap(state, "13 heap control: nested wrap over String",
+         param_src("wrap S = String\nwrap H3 = S", "H3"), "use_p")
+    heap(state, "14 heap control: alias of String",
+         param_src("type alias T = String", "T"), "use_p")
+    rs <- roots_in(rec_src("", "String"), "rd")
+    rb <- roots_in(rec_src("", "Int"), "rd")
+    assert_true(state, "15 heap control: String record field rooted beyond record",
+                rs > rb)
+
+    # 16-17: the unboxed tuple worker is chosen from the same predicate.
+    wi <- has_worker(tuple_src("", "Int", "x, x + 1"))
+    wh <- has_worker(tuple_src("wrap H = Int", "H", "H(x), H(x + 1)"))
+    ws <- has_worker(tuple_src("wrap S = String", "S", "S(\"a\"), S(\"b\")"))
+    assert_true(state, "baseline: Int pair has a worker", wi)
+    assert_true(state, "16 pair of wrap over Int has a worker", wh)
+    assert_true(state, "17 pair of wrap over String has none", !ws)
+
+    # 18-19: a scalar store needs no write hook.
+    ci <- store_calls(store_src("", "Int"))
+    ch <- store_calls(store_src("wrap H = Int", "H"))
+    cs <- store_calls(store_src("wrap S = String", "S"))
+    assert_eq(state, "baseline: Int store is inline", ci, 0)
+    assert_eq(state, "18 wrap over Int store is inline", ch, 0)
+    assert_true(state, "19 wrap over String store stays a call", cs >= 1)
+
+    # 20: ctor and record fields take the inner type's code.
+    ki <- field_kinds_of("type T = | MkT Int Int\n", "MkT")
+    kh <- field_kinds_of("wrap H = Int\ntype T = | MkT H Int\n", "MkT")
+    ks <- field_kinds_of("wrap S = String\ntype T = | MkT S Int\n", "MkT")
+    ri <- field_kinds_of("type R = (hv: Int, n: Int)\n", "R")
+    rh <- field_kinds_of("wrap H = Int\ntype R = (hv: H, n: Int)\n", "R")
+    bh <- field_kinds_of("wrap B = Bool\ntype T = | MkT B\n", "MkT")
+    assert_eq(state, "baseline: Int ctor fields", ki, "ii")
+    assert_eq(state, "20a ctor field of wrap over Int", kh, ki)
+    assert_eq(state, "20b ctor field of wrap over String is heap", ks, "pi")
+    assert_eq(state, "20c record field of wrap over Int", rh, ri)
+    assert_eq(state, "20d ctor field of wrap over Bool", bh, "b")
+
+    summary(state)

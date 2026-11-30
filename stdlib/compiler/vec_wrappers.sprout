@@ -155,10 +155,10 @@ export fn is_atomic(e: typed_ast.TypedExpr) -> Bool =
   | _ -> false
 
 # A store of a non-heap scalar needs no write hook; any other store stays checked.
-export fn shape_converts(s: Shape) -> Bool =
+export fn shape_converts(table: type_kind.TransparentTable, s: Shape) -> Bool =
   match s.val with
   | Nothing -> true
-  | Just x -> type_kind.type_is_non_heap_scalar(typed_ast.typed_expr_type(x))
+  | Just x -> type_kind.type_is_non_heap_scalar(table, typed_ast.typed_expr_type(x))
 
 # The projections and wrappers a program declares. `projs` is the set `wrapper_table` reads
 # operands against, so it is built first.

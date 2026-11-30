@@ -9,11 +9,13 @@ import stdlib.compiler.type_kind as type_kind
 # the bare `Int`. A module's own `type Int` canonicalises to `<module>.Int`, a heap
 # ADT that must be rooted. Its last segment alone cannot tell the two apart.
 
-fn field_kind(name: String) -> String = field_kinds.ctor_field_kind(ast.TypeName(name))
+fn field_kind(name: String) -> String = field_kinds.ctor_field_kind(dict_empty(), ast.TypeName(name))
 
-fn expr_scalar(name: String) -> Bool = type_kind.type_expr_is_non_heap_scalar(ast.TypeName(name))
+fn expr_scalar(name: String) -> Bool =
+  type_kind.type_expr_is_non_heap_scalar(dict_empty(), ast.TypeName(name))
 
-fn type_scalar(name: String) -> Bool = type_kind.type_is_non_heap_scalar(types.TConst(types.type_id(name)))
+fn type_scalar(name: String) -> Bool =
+  type_kind.type_is_non_heap_scalar(dict_empty(), types.TConst(types.type_id(name)))
 
 let pos: source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
 

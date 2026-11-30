@@ -357,7 +357,7 @@ fn scalar_of(v: String, theta: Dict types.Type, sub: spec_keys.Subst, env: Dict 
   let Just t = dict_get(v, theta) else Nothing
       resolved = spec_keys.sub_type(t, sub, env)
       types.TConst id = resolved else Nothing
-  in if type_kind.type_is_non_heap_scalar(resolved) then Just(types.type_id_name(id)) else Nothing
+  in if type_kind.is_primitive(resolved) then Just(types.type_id_name(id)) else Nothing
 
 # Admits the key of each site, walked under `sub`: the program's own sites under none, a copy's
 # under the scalars it substitutes.
