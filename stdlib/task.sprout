@@ -172,19 +172,19 @@ fn run_with_deadline(scope: Scope, body: local Unit -> a !{IO}, ms: Int) -> Time
   match scope with
   | Scope sid ->
     do
-      handle <- fork_local(sid, body)
-      await_and_finish(sid, handle, ms)
+      task <- fork_local(sid, body)
+      await_and_finish(sid, task, ms)
 
 # task_fork's `work` is a non-local `once` slot, so a `local` body cannot go through it.
 fn fork_local(sid: Int, body: local Unit -> a !{IO}) -> Task a !{IO} =
   Task(__task_fork(sid, body))
 
-# `handle` is consumed by the match that extracts its task id (`tid`), which arms the deadline; the
+# `task` is consumed by the match that extracts its task id (`tid`), which arms the deadline; the
 # id — not the linear handle — then drives the finish. Inspecting the handle exactly once (no
 # peek-then-forward) keeps this linear-clean: `tid` is a plain Int, so both outcomes below consume
 # zero further linear values and branch convergence holds trivially.
-fn await_and_finish(sid: Int, handle: Task a, ms: Int) -> TimeoutResult a !{IO} =
-  match handle with
+fn await_and_finish(sid: Int, task: Task a, ms: Int) -> TimeoutResult a !{IO} =
+  match task with
   | Task tid ->
     do
       completed <- __await_deadline(sid, tid, ms)

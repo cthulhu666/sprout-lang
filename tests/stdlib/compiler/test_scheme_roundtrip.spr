@@ -17,8 +17,8 @@ fn roundtrip(s: types.Scheme) -> Maybe types.Scheme =
 fn mono_const(name: String) -> types.Scheme = types.mono(types.TConst(types.type_id(name)))
 
 # Unconstrained scheme (empty constraint list) — the common case here.
-fn sch(tvars: List String, evars: List String, body: types.Type, effect: types.Effect) -> types.Scheme =
-  types.Scheme(tvars, evars, body, effect, Nil)
+fn sch(tvars: List String, evars: List String, body: types.Type, eff: types.Effect) -> types.Scheme =
+  types.Scheme(tvars, evars, body, eff, Nil)
 
 fn scheme_just_tvar(v: String) -> types.Scheme =
   sch(Cons(v, Nil), Nil, types.TVar(types.tyvar_id(v)), types.EffectPure)

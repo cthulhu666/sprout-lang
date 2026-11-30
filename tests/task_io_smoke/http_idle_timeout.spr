@@ -26,7 +26,7 @@ import stdlib.terminal as terminal
 # The deadline is 300 ms here (the shipped default is minutes), which is why `serve_n_with` exists —
 # a hard-coded timeout would make this test either slow or untestable.
 
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   ok(request_path(req))
 
 # The success marker is the ONLY place `label` may appear: the recipe asserts by `grep -q <label>`,
@@ -70,7 +70,7 @@ fn run(s: Scope, port: Int) -> Unit !{IO} =
   do
     task_spawn(s, \_ -> serve_n_with(default_config() with (header_ms = 300, body_ms = 300,
                                        write_ms = 2000, max_body_bytes = 65536,
-                                       min_rate_bps = 1000000, idle_ms = 2000), listen_or_die(port), 2, handle))
+                                       min_rate_bps = 1000000, idle_ms = 2000), listen_or_die(port), 2, handle_request))
     task_spawn(s, \_ -> silent_client(port))
     task_spawn(s, \_ -> prompt_client(port))
 

@@ -915,7 +915,7 @@ compiler refuses `(..)` on a linear type whose fields are not all linear.
 export fn write_all(conn: borrowing TcpConnection, payload: Bytes) -> … !{IO} = …
 export fn close(conn: consuming TcpConnection) -> Unit !{IO} =
   match conn with
-  | TcpConnection handle -> tcp_close(handle)
+  | TcpConnection fd -> tcp_close(fd)
 ```
 
 A session then reads like ordinary code — no block, no reference type:

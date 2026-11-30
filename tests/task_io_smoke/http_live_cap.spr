@@ -13,7 +13,7 @@ import stdlib.terminal as terminal
 # The server serves 7 connections (`serve_n_with`'s count) and refuses 2 more. A refused connection
 # must not count toward the 7, or the server would stop early and the later connections would fail.
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} = ok("hello")
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} = ok("hello")
 
 fn request(conn: borrowing TcpConnection) -> Unit !{IO} =
   send(conn, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -93,7 +93,7 @@ fn run(s: Scope) -> Unit !{IO} =
   do
     listener <- listen_or_die(0)
     port <- local_port(listener)
-    task_spawn(s, \_ -> serve_n_with(config, listener, 7, handle))
+    task_spawn(s, \_ -> serve_n_with(config, listener, 7, handle_request))
     task_spawn(s, \_ -> clients(port))
 where
   config = default_config() with (header_ms = 600, idle_ms = 3000, max_live_connections = 2)

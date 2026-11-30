@@ -19,7 +19,7 @@ import stdlib.terminal as terminal
 # and — importantly — that a client ABOVE the floor is still served, since the failure mode of a rate
 # floor is cutting off legitimate slow uploads.
 
-fn handle(_req: HttpRequest) -> HttpServerResponse !{IO} = ok("served")
+fn handle_request(_req: HttpRequest) -> HttpServerResponse !{IO} = ok("served")
 
 fn expect_status(conn: borrowing TcpConnection, want: String, marker: String) -> Unit !{IO} =
   match read_exact_utf8(conn, 12) with
@@ -85,7 +85,7 @@ fn run(s: Scope, port: Int) -> Unit !{IO} =
   do
     task_spawn(s, \_ -> serve_n_with(default_config() with (header_ms = 2000, body_ms = 200,
                                        write_ms = 2000, max_body_bytes = 65536, min_rate_bps = 100,
-                                       idle_ms = 2000), listen_or_die(port), 3, handle))
+                                       idle_ms = 2000), listen_or_die(port), 3, handle_request))
     task_spawn(s, \_ -> huge_body_client(port))
     task_spawn(s, \_ -> slow_body_client(port))
     task_spawn(s, \_ -> prompt_body_client(port))

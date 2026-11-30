@@ -12,5 +12,5 @@ export fn listen_or_die(port: Int) -> TcpListener !{IO} =
 # The raw handle, for fixtures whose tasks are force-dropped and so cannot hold a linear listener.
 export fn tcp_listen_or_die(port: Int) -> Int !{IO} =
   match tcp_listen("127.0.0.1", port) with
-  | Ok handle -> handle
+  | Ok listener -> listener
   | Err e -> panic(`tcp_listen(${port}): ${tcp_error_message(e)}`)

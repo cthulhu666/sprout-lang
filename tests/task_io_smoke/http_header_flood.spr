@@ -36,7 +36,7 @@ import stdlib.terminal as terminal
 # contain it — the recipe asserts by `grep -q`, and an earlier fixture in this suite silently passed
 # on real regressions because its failure text embedded the marker it was grepped for.
 
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   ok(request_path(req))
 
 # 1 KiB of header-ish bytes with no terminator anywhere in it.
@@ -109,7 +109,7 @@ fn run(s: Scope, port: Int, done: Chan Int) -> Unit !{IO} =
     task_spawn(s, \_ -> serve_n_with(default_config() with (header_ms = 2000, body_ms = 2000,
                                        max_header_bytes = 2048, write_ms = 2000,
                                        max_body_bytes = 65536, min_rate_bps = 1000000,
-                                       idle_ms = 2000), listen_or_die(port), 2, handle))
+                                       idle_ms = 2000), listen_or_die(port), 2, handle_request))
     task_spawn(s, \_ -> flooding_client(port, done))
     task_spawn(s, \_ -> prompt_client(port, done))
 

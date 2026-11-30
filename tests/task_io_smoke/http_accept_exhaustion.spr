@@ -52,7 +52,7 @@ import stdlib.terminal as terminal
 #
 # Shape: hold many connections open at once, then release them and make one ordinary request.
 
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   ok(request_path(req))
 
 # Deliberately slow to give up on a silent client: the point is for the server to ACCUMULATE accepted
@@ -109,7 +109,7 @@ fn client(port: Int, done: Chan Int) -> Unit !{IO} =
 fn body(s: Scope, port: Int) -> Unit !{IO} =
   do
     let Ok done = chan_new(s, 1) else Err e -> panic(chan_error_message(e))
-    task_spawn(s, \_ -> serve_with(flood_config(), listen_or_die(port), handle))
+    task_spawn(s, \_ -> serve_with(flood_config(), listen_or_die(port), handle_request))
     task_spawn(s, \_ -> client(port, done))
     _ <- chan_recv(done)
     # `serve_with` never returns on its own, so the owner force-drops it once the assertion is in.

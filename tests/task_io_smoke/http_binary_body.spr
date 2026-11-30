@@ -29,7 +29,7 @@ fn byte_at(b: Bytes, i: Int) -> Int =
 
 # The status carries the assertion: 200 only if all three bytes arrived in order, so a truncated or
 # re-encoded body cannot pass as success.
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} =
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} =
   if intact(request_body_bytes(req)) then response(Ok200, "ok")
   else response(InternalServerError500, "body corrupted")
 
@@ -77,7 +77,7 @@ fn split_client(port: Int) -> Unit !{IO} =
 fn run(s: Scope, port: Int) -> Unit !{IO} =
   do
     task_spawn(s, \_ -> serve_n_with(default_config() with (header_ms = 4000, body_ms = 4000,
-                                       write_ms = 4000, max_body_bytes = 65536, idle_ms = 2000), listen_or_die(port), 2, handle))
+                                       write_ms = 4000, max_body_bytes = 65536, idle_ms = 2000), listen_or_die(port), 2, handle_request))
     task_spawn(s, \_ -> inline_client(port))
     task_spawn(s, \_ -> split_client(port))
 

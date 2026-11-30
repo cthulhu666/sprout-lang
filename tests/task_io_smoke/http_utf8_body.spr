@@ -19,7 +19,7 @@ import stdlib.terminal as terminal
 # The status alone carries the body assertion: the handler answers 200 only if the decoded body is
 # byte-for-byte what the client sent. A server that framed the body one byte short (or one byte long)
 # reaches the handler with the wrong string and gets 500, so a mis-framing cannot pass as a 200.
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} =
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} =
   match request_body(req) with
   | Ok text -> if text == "café" then response(Ok200, "ok") else response(InternalServerError500, `wrong body: ${text}`)
   # Reached by the split-codepoint client: 4 announced bytes of a 5-byte character frame correctly but
@@ -91,7 +91,7 @@ fn split_codepoint_client(port: Int) -> Unit !{IO} =
 fn run(s: Scope, port: Int) -> Unit !{IO} =
   do
     task_spawn(s, \_ -> serve_n_with(default_config() with (header_ms = 4000, body_ms = 4000,
-                                       write_ms = 4000, max_body_bytes = 65536, idle_ms = 2000), listen_or_die(port), 3, handle))
+                                       write_ms = 4000, max_body_bytes = 65536, idle_ms = 2000), listen_or_die(port), 3, handle_request))
     task_spawn(s, \_ -> split_client(port))
     task_spawn(s, \_ -> inline_client(port))
     task_spawn(s, \_ -> split_codepoint_client(port))

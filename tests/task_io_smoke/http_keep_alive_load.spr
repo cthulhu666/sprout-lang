@@ -15,7 +15,7 @@ import stdlib.terminal as terminal
 # reads.
 let big = string.repeat("x", 8388608)
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} =
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} =
   if request_path(req) == "/big" then ok(big) else ok("hello")
 
 fn ask_big(conn: borrowing TcpConnection) -> Unit !{IO} =
@@ -110,7 +110,7 @@ fn run(s: Scope) -> Unit !{IO} =
   do
     listener <- listen_or_die(0)
     port <- local_port(listener)
-    task_spawn(s, \_ -> serve_n_with(config, listener, 6, handle))
+    task_spawn(s, \_ -> serve_n_with(config, listener, 6, handle_request))
     task_spawn(s, \_ -> clients(port))
 where
   config = default_config() with (idle_ms = 1000, max_idle_connections = 2)

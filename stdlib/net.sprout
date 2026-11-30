@@ -130,19 +130,19 @@ export fn tcp_error_message(err: TcpError) -> String =
 # binding is a read, not a consume, so this composes into every borrowing op below.
 fn tcp_connection_handle(conn: borrowing TcpConnection) -> Int =
   match conn with
-  | TcpConnection handle -> handle
+  | TcpConnection fd -> fd
 
 fn tcp_listener_handle(listener: borrowing TcpListener) -> Int =
   match listener with
-  | TcpListener handle -> handle
+  | TcpListener fd -> fd
 
 # Cost is dominated by the underlying network connect attempt. A connect that cannot complete at
 # once PARKS the calling task rather than blocking the scheduler, so siblings keep running and a
 # `with_timeout` around it works — a stalled peer costs this task, not the process.
 export fn connect(host: String, port: Int) -> Result TcpError TcpConnection !{IO} =
   do
-    handle <- tcp_connect(host, port)
-    Ok(TcpConnection(handle))
+    fd <- tcp_connect(host, port)
+    Ok(TcpConnection(fd))
 
 # Exactly `count` bytes, with NO deadline: it parks for as long as the peer is silent. Memory follows
 # the bytes that arrive, never `count`, so a count the peer never fills costs what was received. For a
@@ -162,22 +162,22 @@ export fn read_exact(conn: borrowing TcpConnection, count: Int) -> Result TcpErr
   else if count == 0 then Ok(empty())
   else read_exact_go(tcp_connection_handle(conn), count, [], 0)
 
-fn read_exact_go(handle: Int, count: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
+fn read_exact_go(fd: Int, count: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
   if have >= count then Ok(build_chunks(acc))
   else
-    match tcp_read_some(handle, count - have) with
+    match tcp_read_some(fd, count - have) with
     # An empty Ok cannot happen (see read_exact_by_go), but it would leave `have` unmoved; parking
     # for a byte instead of looping keeps that from spinning.
     | Ok chunk ->
-        if length(chunk) <= 0 then read_exact_park(handle, count, acc, have)
-        else read_exact_go(handle, count, Cons(builder_bytes(chunk), acc), have + length(chunk))
-    | Err TcpWouldBlock -> read_exact_park(handle, count, acc, have)
+        if length(chunk) <= 0 then read_exact_park(fd, count, acc, have)
+        else read_exact_go(fd, count, Cons(builder_bytes(chunk), acc), have + length(chunk))
+    | Err TcpWouldBlock -> read_exact_park(fd, count, acc, have)
     | Err err -> Err(err)
 
-fn read_exact_park(handle: Int, count: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
+fn read_exact_park(fd: Int, count: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
   do
-    byte <- tcp_read_exact(handle, 1)
-    read_exact_go(handle, count, Cons(builder_bytes(byte), acc), have + length(byte))
+    byte <- tcp_read_exact(fd, 1)
+    read_exact_go(fd, count, Cons(builder_bytes(byte), acc), have + length(byte))
 
 # O(|payload|): writes the full payload, retrying partial sends as needed.
 export fn write_all(conn: borrowing TcpConnection, payload: Bytes) -> Result TcpError Int !{IO} =
@@ -205,23 +205,23 @@ export fn write_all_timeout(conn: borrowing TcpConnection, payload: Bytes, idle_
 # Mirrors SPROUT_POLL_WRITE in runtime/sprout_scheduler.h.
 let poll_write = 2
 
-fn write_all_by_wait(handle: Int, payload: Bytes, deadline_us: Int, offset: Int, total: Int) -> Result TcpError Int !{IO} =
+fn write_all_by_wait(fd: Int, payload: Bytes, deadline_us: Int, offset: Int, total: Int) -> Result TcpError Int !{IO} =
   do
     now <- time.now_micros()
     # A `remaining <= 0` makes tcp_wait answer "not ready" without parking, so an already-spent
     # budget needs no special case here.
-    ready <- tcp_wait(handle, poll_write, (deadline_us - now) / 1000)
-    if ready == 1 then write_all_by_go(handle, payload, deadline_us, offset, total)
+    ready <- tcp_wait(fd, poll_write, (deadline_us - now) / 1000)
+    if ready == 1 then write_all_by_go(fd, payload, deadline_us, offset, total)
     else Err(TcpTimeout)
 
-fn write_all_by_go(handle: Int, payload: Bytes, deadline_us: Int, offset: Int, total: Int) -> Result TcpError Int !{IO} =
+fn write_all_by_go(fd: Int, payload: Bytes, deadline_us: Int, offset: Int, total: Int) -> Result TcpError Int !{IO} =
   if offset >= total then Ok(total)
   else
-    match tcp_write_some(handle, payload, offset) with
+    match tcp_write_some(fd, payload, offset) with
     | Ok sent ->
         if sent <= 0 then Ok(total)
-        else write_all_by_go(handle, payload, deadline_us, offset + sent, total)
-    | Err TcpWouldBlock -> write_all_by_wait(handle, payload, deadline_us, offset, total)
+        else write_all_by_go(fd, payload, deadline_us, offset + sent, total)
+    | Err TcpWouldBlock -> write_all_by_wait(fd, payload, deadline_us, offset, total)
     | Err err -> Err(err)
 
 export fn write_all_by(conn: borrowing TcpConnection, payload: Bytes, deadline_us: Int) -> Result TcpError Int !{IO} =
@@ -260,19 +260,19 @@ let read_chunk = 65536
 # already sitting in the socket buffer, since every path to `Err TcpTimeout` has performed a recv
 # first. The three deleted C loops each had to get that right independently, and Go's SetReadDeadline
 # makes the same guarantee for the same reason.
-fn read_avail_go(handle: Int, deadline_us: Int) -> Result TcpError Bytes !{IO} =
-  match tcp_read_some(handle, read_chunk) with
+fn read_avail_go(fd: Int, deadline_us: Int) -> Result TcpError Bytes !{IO} =
+  match tcp_read_some(fd, read_chunk) with
   | Ok chunk -> Ok(chunk)
-  | Err TcpWouldBlock -> read_avail_wait(handle, deadline_us)
+  | Err TcpWouldBlock -> read_avail_wait(fd, deadline_us)
   | Err err -> Err(err)
 
-fn read_avail_wait(handle: Int, deadline_us: Int) -> Result TcpError Bytes !{IO} =
+fn read_avail_wait(fd: Int, deadline_us: Int) -> Result TcpError Bytes !{IO} =
   do
     now <- time.now_micros()
     # A non-positive remainder makes tcp_wait answer "not ready" without parking, so a spent budget
     # needs no special case — and the recv above has already run, so buffered data still wins.
-    ready <- tcp_wait(handle, poll_read, (deadline_us - now) / 1000)
-    if ready == 1 then read_avail_go(handle, deadline_us)
+    ready <- tcp_wait(fd, poll_read, (deadline_us - now) / 1000)
+    if ready == 1 then read_avail_go(fd, deadline_us)
     else Err(TcpTimeout)
 
 # Read whatever has arrived, bounded by `timeout_ms`, without taking the connection.
@@ -318,18 +318,18 @@ export fn read_avail_timeout(conn: borrowing TcpConnection, timeout_ms: Int) -> 
 #
 # O(count) in bytes, plus O(k log k) pointer copies over the k chunks the peer sends — k is the
 # peer's choice, not the caller's, so see bytes.builder_concat for why it is not a left fold.
-fn read_exact_by_go(handle: Int, count: Int, deadline_us: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
+fn read_exact_by_go(fd: Int, count: Int, deadline_us: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
   if have >= count then Ok(build_chunks(acc))
   else
-    match tcp_read_some(handle, count - have) with
+    match tcp_read_some(fd, count - have) with
     # tcp_read_some never answers an empty Ok — recv's 0 is TcpEndOfStream, caught by the arm below —
     # but an empty chunk would leave `have` unmoved and spin at full CPU without ever parking, so it
     # waits instead. This is what declining to trust that promise costs.
     | Ok chunk ->
-        if length(chunk) <= 0 then read_exact_by_wait(handle, count, deadline_us, acc, have)
-        else read_exact_by_step(handle, count, deadline_us, Cons(builder_bytes(chunk), acc),
+        if length(chunk) <= 0 then read_exact_by_wait(fd, count, deadline_us, acc, have)
+        else read_exact_by_step(fd, count, deadline_us, Cons(builder_bytes(chunk), acc),
                                 have + length(chunk))
-    | Err TcpWouldBlock -> read_exact_by_wait(handle, count, deadline_us, acc, have)
+    | Err TcpWouldBlock -> read_exact_by_wait(fd, count, deadline_us, acc, have)
     | Err err -> Err(err)
 
 # The clock is consulted after PROGRESS too, not only on a would-block. A peer that keeps the socket
@@ -339,19 +339,19 @@ fn read_exact_by_go(handle: Int, count: Int, deadline_us: Int, acc: List Builder
 #
 # A COMPLETE read is delivered even past the deadline: the bytes are in hand, and discarding them to
 # report a timeout would drop data the peer sent inside the budget.
-fn read_exact_by_step(handle: Int, count: Int, deadline_us: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
+fn read_exact_by_step(fd: Int, count: Int, deadline_us: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
   do
     now <- time.now_micros()
-    if have >= count || now < deadline_us then read_exact_by_go(handle, count, deadline_us, acc, have)
+    if have >= count || now < deadline_us then read_exact_by_go(fd, count, deadline_us, acc, have)
     else Err(TcpTimeout)
 
-fn read_exact_by_wait(handle: Int, count: Int, deadline_us: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
+fn read_exact_by_wait(fd: Int, count: Int, deadline_us: Int, acc: List Builder, have: Int) -> Result TcpError Bytes !{IO} =
   do
     now <- time.now_micros()
     # A non-positive remainder makes tcp_wait answer "not ready" without parking, and the recv
     # above has already run, so buffered data still beats a spent budget.
-    ready <- tcp_wait(handle, poll_read, (deadline_us - now) / 1000)
-    if ready == 1 then read_exact_by_go(handle, count, deadline_us, acc, have)
+    ready <- tcp_wait(fd, poll_read, (deadline_us - now) / 1000)
+    if ready == 1 then read_exact_by_go(fd, count, deadline_us, acc, have)
     else Err(TcpTimeout)
 
 # `parts` arrives in REVERSE order because the loop prepends — the O(1) step that keeps the loop off
@@ -402,15 +402,15 @@ export fn write_all_utf8_timeout(conn: borrowing TcpConnection, payload: String,
 # these, on every control-flow path, or the program does not compile.
 export fn close(conn: consuming TcpConnection) -> Unit !{IO} =
   match conn with
-  | TcpConnection handle -> tcp_close(handle)
+  | TcpConnection fd -> tcp_close(fd)
 
 # Listens on `host`, an IPv4 literal: "127.0.0.1" for this machine only, "0.0.0.0" for every
 # interface. Port 0 lets the OS pick; `local_port` reads it back. A host name is rejected, not
 # resolved. IPv6 is not supported yet, and an IPv6 literal says so.
 export fn listen_on(host: String, port: Int) -> Result TcpError TcpListener !{IO} =
   do
-    handle <- try tcp_listen(host, port)
-    Ok(TcpListener(handle))
+    fd <- try tcp_listen(host, port)
+    Ok(TcpListener(fd))
 
 # Loopback only, so nothing outside this machine can connect.
 export fn listen_local(port: Int) -> Result TcpError TcpListener !{IO} =
@@ -428,10 +428,10 @@ export fn local_port(listener: borrowing TcpListener) -> Int !{IO} =
 # park on "no connection yet" stays inside the builtin for the same reason.
 export fn accept(listener: borrowing TcpListener) -> Result TcpError TcpConnection !{IO} =
   do
-    handle <- tcp_accept(tcp_listener_handle(listener))
-    Ok(TcpConnection(handle))
+    fd <- tcp_accept(tcp_listener_handle(listener))
+    Ok(TcpConnection(fd))
 
 export fn close_listener(listener: consuming TcpListener) -> Unit !{IO} =
   match listener with
-  | TcpListener handle -> tcp_close_listener(handle)
+  | TcpListener fd -> tcp_close_listener(fd)
 

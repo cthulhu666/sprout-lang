@@ -7,12 +7,12 @@ import stdlib.terminal as terminal
 # that, after one response, keeps the socket readable with empty lines. They are skipped before a
 # request line but must not keep the connection past `idle_ms`.
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} = ok("hello")
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} = ok("hello")
 
 fn main() -> Unit !{IO} =
   do
     listener <- listen_or_die(0)
     port <- local_port(listener)
     terminal.write(`port ${int_to_string(port)}\n`)
-    serve_n_with(default_config() with (idle_ms = 300), listener, 1, handle)
+    serve_n_with(default_config() with (idle_ms = 300), listener, 1, handle_request)
     terminal.write("done\n")

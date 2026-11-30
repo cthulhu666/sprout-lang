@@ -309,8 +309,9 @@ M4-style diagnostics:
   block — the call sites read the same; they just now type-check the release. `net.sprout` has few
   in-repo callers (`http_client`, echo examples); migrate one resource at a time.
 - **`http_server` stays blocked on M4.4**, not borrowing: its `accept → task_spawn(\_ ->
-  handle(conn))` captures the connection into an escaping task closure (§7). Borrowing unblocks the
-  **client/session** shape first; the concurrent server waits on the escaping-closure work. Say so.
+  handle_conn(conn))` captures the connection into an escaping task closure (§7). Borrowing
+  unblocks the **client/session** shape first; the concurrent server waits on the escaping-closure
+  work. Say so.
 
 ## 12. Tests
 
@@ -741,6 +742,6 @@ rather than rot inside a string nobody re-checks.
 
 **And one spec sentence.** §5.8 read "an unannotated lambda at a `once` slot stays an ownership
 mismatch". Taken as the slot the lambda *fills*, that contradicts M4.4a 47 lines below it, where
-`task_spawn(scope, \_ -> handle(conn))` is exactly that shape and compiles
+`task_spawn(scope, \_ -> handle_conn(conn))` is exactly that shape and compiles
 (`test_once_closures.spr` case 1). The rule is about the lambda's **own parameter**; the sentence
 now says which.

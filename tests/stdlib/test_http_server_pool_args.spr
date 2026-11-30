@@ -7,7 +7,7 @@ import stdlib.http_server (HttpRequest, HttpServerResponse, ServePoolError, Pool
 # refused start is an `Err` and closes the listener it was handed, which the last check in each
 # case reads off by binding the same port again.
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} = ok("unused")
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} = ok("unused")
 
 fn describe(r: Result ServePoolError Unit) -> String =
   match r with
@@ -31,8 +31,8 @@ fn refuse_with(state: TestState, label: String, bounded: Bool, workers: Int, que
   | Ok listener ->
       do
         let port = local_port(listener)
-        let result = if bounded then serve_pooled_n_with(default_config(), listener, workers, queue, 1, handle)
-                     else serve_pooled_with(default_config(), listener, workers, queue, handle)
+        let result = if bounded then serve_pooled_n_with(default_config(), listener, workers, queue, 1, handle_request)
+                     else serve_pooled_with(default_config(), listener, workers, queue, handle_request)
         assert_eq(state, `${label}: the start is refused`, describe(result), want)
         assert_eq(state, `${label}: the listener was closed`, port_is_free(port), "free")
 

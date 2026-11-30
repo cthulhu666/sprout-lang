@@ -656,11 +656,11 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @stdlib.task.await_and_finish(i64 %p$sid, i64 %p$handle, i64 %p$ms) {
+define i64 @stdlib.task.await_and_finish(i64 %p$sid, i64 %p$task, i64 %p$ms) {
 entry:
   br label %arm_0_0
 arm_0_0:
-  %t$2$fptr = inttoptr i64 %p$handle to ptr
+  %t$2$fptr = inttoptr i64 %p$task to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
   %t$3 = call i64 @__await_deadline(i64 %p$sid, i64 %t$2, i64 %p$ms)

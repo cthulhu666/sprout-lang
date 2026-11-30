@@ -8,7 +8,7 @@ import stdlib.terminal as terminal
 # stdlib.http_server.serve is the UNBOUNDED accept loop: unlike serve_n it never
 # stops on a connection count, so it must keep accepting past any small bound.
 #
-# One `serve(listener, handle)` is spawned as a fire-and-forget green task; a client
+# One `serve(listener, handle_request)` is spawned as a fire-and-forget green task; a client
 # then opens THREE sequential connections, each a full request, and each must be
 # answered `HTTP/1.1 200`. A bounded mis-implementation (e.g. serve_n(listener, 1))
 # would close the listener after the first connection, so `req2`/`req3` would fail
@@ -21,7 +21,7 @@ import stdlib.terminal as terminal
 # scope_cancel. Reaching "shutdown"/"done" proves the drop released __scope_join; a
 # broken drop HANGS and the harness alarm fires (labelled RED, not a stuck job).
 
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   ok(request_path(req))
 
 fn send_or_fail(conn: borrowing TcpConnection, msg: String) -> Unit !{IO} =
@@ -56,7 +56,7 @@ fn client(port: Int, done: Chan Int) -> Unit !{IO} =
 fn body(s: Scope, port: Int) -> Unit !{IO} =
   do
     let Ok done = chan_new(s, 1) else Err e -> panic(chan_error_message(e))
-    task_spawn(s, \_ -> serve(listen_or_die(port), handle))
+    task_spawn(s, \_ -> serve(listen_or_die(port), handle_request))
     task_spawn(s, \_ -> client(port, done))
     _ <- chan_recv(done)  # owner parks until all three responses are read
     scope_cancel(s)  # force-drop the serve task still parked in tcp_accept

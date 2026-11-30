@@ -10,7 +10,7 @@ import stdlib.terminal as terminal
 # the request, the handler, an error or the idle cap says close, and a connection says close by
 # sending `connection: close` and then closing.
 
-fn handle(req: HttpRequest) -> HttpServerResponse !{IO} =
+fn handle_request(req: HttpRequest) -> HttpServerResponse !{IO} =
   if request_path(req) == "/close" then with_header("connection", "close", ok("bye"))
   else ok("hello")
 
@@ -145,7 +145,7 @@ fn run(s: Scope) -> Unit !{IO} =
   do
     listener <- listen_or_die(0)
     port <- local_port(listener)
-    task_spawn(s, \_ -> serve_n_with(config, listener, 15, handle))
+    task_spawn(s, \_ -> serve_n_with(config, listener, 15, handle_request))
     task_spawn(s, \_ -> clients(port))
 where
   config = default_config() with (max_header_bytes = 2048, idle_ms = 300, max_idle_connections = 2)

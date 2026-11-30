@@ -17,7 +17,7 @@ import stdlib.net (listen_local, tcp_error_message)
 # nothing guarantees it is text. An echo server has to answer something either way, so it reports the
 # undecodable case rather than pretending — a handler that genuinely wants the raw bytes (a file
 # upload, a protobuf endpoint) uses `request_body_bytes` instead.
-fn handle(req: HttpRequest) -> HttpServerResponse =
+fn handle_request(req: HttpRequest) -> HttpServerResponse =
   with_header("X-Sprout-Path", request_path(req), ok(echo_text(req)))
 
 fn echo_text(req: HttpRequest) -> String =
@@ -29,4 +29,4 @@ fn main() -> Unit !{IO} =
   # A server that cannot listen has nothing to do, and panic exits non-zero with the reason.
   match listen_local(8081) with
   | Err e -> panic(`cannot listen on 8081: ${tcp_error_message(e)}`)
-  | Ok listener -> serve(listener, handle)
+  | Ok listener -> serve(listener, handle_request)

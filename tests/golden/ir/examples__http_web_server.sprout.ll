@@ -242,13 +242,13 @@ declare i64 @fs_rename(i64, i64)
 @.str.94 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"end of stream\00" }
 @.str.95 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"timed out\00" }
 @.str.96 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"would block\00" }
-@.str.97 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 213, column 56)\00" }
+@.str.97 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 213, column 52)\00" }
 @.str.98 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.99 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 213, column 63)\00" }
-@.str.100 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 223, column 67)\00" }
-@.str.101 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 274, column 55)\00" }
+@.str.99 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 213, column 59)\00" }
+@.str.100 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 223, column 63)\00" }
+@.str.101 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 274, column 51)\00" }
 @.str.102 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.103 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 274, column 62)\00" }
+@.str.103 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 274, column 58)\00" }
 @.str.104 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 299, column 65)\00" }
 @.str.105 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 299, column 52)\00" }
 @.str.106 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"127.0.0.1\00" }
@@ -6776,7 +6776,7 @@ join_0:
   ret i64 %t$1
 }
 
-define i64 @stdlib.net.write_all_by_wait(i64 %p$handle, i64 %p$payload, i64 %p$deadline_us, i64 %p$offset, i64 %p$total) {
+define i64 @stdlib.net.write_all_by_wait(i64 %p$fd, i64 %p$payload, i64 %p$deadline_us, i64 %p$offset, i64 %p$total) {
 entry:
   %t$30 = alloca [1 x i64]
   call void @llvm.memset.p0.i64(ptr %t$30, i8 0, i64 8, i1 false)
@@ -6816,7 +6816,7 @@ divovfpanic_6:
   unreachable
 divok_6:
   %t$13 = sdiv i64 %t$2, %t$5
-  %t$14$st = call i128 @tcp_wait_worker(i64 %p$handle, i64 %t$1, i64 %t$13) noinline
+  %t$14$st = call i128 @tcp_wait_worker(i64 %p$fd, i64 %t$1, i64 %t$13) noinline
   %t$14 = trunc i128 %t$14$st to i64
   %t$14$hi = lshr i128 %t$14$st, 64
   %t$15 = trunc i128 %t$14$hi to i64
@@ -6841,7 +6841,7 @@ do_cont_16:
   br i1 %t$28, label %then_23, label %else_23
 then_23:
   %t$35 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$25 = musttail call i64 @stdlib.net.write_all_by_go(i64 %p$handle, i64 %p$payload, i64 %p$deadline_us, i64 %p$offset, i64 %p$total) noinline
+  %t$25 = musttail call i64 @stdlib.net.write_all_by_go(i64 %p$fd, i64 %p$payload, i64 %p$deadline_us, i64 %p$offset, i64 %p$total) noinline
   ret i64 %t$25
 else_23:
   %t$26 = call i64 @sprout_alloc_obj(i64 69, i64 0)
@@ -6863,7 +6863,7 @@ do_done_16:
   ret i64 %t$29
 }
 
-define i64 @stdlib.net.write_all_by_go(i64 %p$handle$in, i64 %p$payload$in, i64 %p$deadline_us$in, i64 %p$offset$in, i64 %p$total$in) {
+define i64 @stdlib.net.write_all_by_go(i64 %p$fd$in, i64 %p$payload$in, i64 %p$deadline_us$in, i64 %p$offset$in, i64 %p$total$in) {
 entry:
   %t$41 = alloca [1 x i64]
   call void @llvm.memset.p0.i64(ptr %t$41, i8 0, i64 8, i1 false)
@@ -6871,7 +6871,7 @@ entry:
   %t$36 = getelementptr i64, ptr %t$41, i64 0
   store i64 %p$payload$in, ptr %t$36
   %t$35 = alloca i64
-  store i64 %p$handle$in, ptr %t$35
+  store i64 %p$fd$in, ptr %t$35
   %t$37 = alloca i64
   store i64 %p$deadline_us$in, ptr %t$37
   %t$38 = alloca i64
@@ -6881,7 +6881,7 @@ entry:
   %t$40 = call ptr @llvm.stacksave()
   br label %tco_loop
 tco_loop:
-  %p$handle = load i64, ptr %t$35
+  %p$fd = load i64, ptr %t$35
   %p$payload = load i64, ptr %t$36
   %p$deadline_us = load i64, ptr %t$37
   %p$offset = load i64, ptr %t$38
@@ -6897,7 +6897,7 @@ then_2:
   store i64 %p$total, ptr %t$4$f0
   br label %join_2
 else_2:
-  %t$5 = call i64 @tcp_write_some(i64 %p$handle, i64 %p$payload, i64 %p$offset) noinline
+  %t$5 = call i64 @tcp_write_some(i64 %p$fd, i64 %p$payload, i64 %p$offset) noinline
   %t$6 = call i64 @sprout_tag(i64 %t$5)
   br label %arm_0_7
 arm_0_7:
@@ -6930,7 +6930,7 @@ ovfpanic_18:
   call i64 @panic(i64 %t$20)
   unreachable
 ovfok_18:
-  store i64 %p$handle, ptr %t$35
+  store i64 %p$fd, ptr %t$35
   store i64 %p$payload, ptr %t$36
   store i64 %p$deadline_us, ptr %t$37
   store i64 %t$18, ptr %t$38
@@ -6955,7 +6955,7 @@ body_1_7:
 ntest_25:
   %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
   call void @llvm.stackrestore(ptr %t$40)
-  %t$29 = musttail call i64 @stdlib.net.write_all_by_wait(i64 %p$handle, i64 %p$payload, i64 %p$deadline_us, i64 %p$offset, i64 %p$total) noinline
+  %t$29 = musttail call i64 @stdlib.net.write_all_by_wait(i64 %p$fd, i64 %p$payload, i64 %p$deadline_us, i64 %p$offset, i64 %p$total) noinline
   ret i64 %t$29
 arm_2_7:
   %t$30 = add i64 0, 8
@@ -7016,10 +7016,10 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @stdlib.net.read_avail_go(i64 %p$handle, i64 %p$deadline_us) {
+define i64 @stdlib.net.read_avail_go(i64 %p$fd, i64 %p$deadline_us) {
 entry:
   %t$0 = load i64, ptr @stdlib.net.read_chunk
-  %t$1 = call i64 @tcp_read_some(i64 %p$handle, i64 %t$0) noinline
+  %t$1 = call i64 @tcp_read_some(i64 %p$fd, i64 %t$0) noinline
   %t$2 = call i64 @sprout_tag(i64 %t$1)
   br label %arm_0_3
 arm_0_3:
@@ -7052,7 +7052,7 @@ body_1_3:
   %t$14 = icmp eq i64 %t$12, %t$13
   br i1 %t$14, label %ntest_11, label %arm_2_3
 ntest_11:
-  %t$15 = musttail call i64 @stdlib.net.read_avail_wait(i64 %p$handle, i64 %p$deadline_us) noinline
+  %t$15 = musttail call i64 @stdlib.net.read_avail_wait(i64 %p$fd, i64 %p$deadline_us) noinline
   ret i64 %t$15
 arm_2_3:
   %t$16 = add i64 0, 8
@@ -7079,7 +7079,7 @@ join_3:
   ret i64 %t$4
 }
 
-define i64 @stdlib.net.read_avail_wait(i64 %p$handle, i64 %p$deadline_us) {
+define i64 @stdlib.net.read_avail_wait(i64 %p$fd, i64 %p$deadline_us) {
 entry:
   %t$0 = call i64 @stdlib.time.now_micros() noinline
   %t$1 = load i64, ptr @stdlib.net.poll_read
@@ -7114,7 +7114,7 @@ divovfpanic_6:
   unreachable
 divok_6:
   %t$13 = sdiv i64 %t$2, %t$5
-  %t$14$st = call i128 @tcp_wait_worker(i64 %p$handle, i64 %t$1, i64 %t$13) noinline
+  %t$14$st = call i128 @tcp_wait_worker(i64 %p$fd, i64 %t$1, i64 %t$13) noinline
   %t$14 = trunc i128 %t$14$st to i64
   %t$14$hi = lshr i128 %t$14$st, 64
   %t$15 = trunc i128 %t$14$hi to i64
@@ -7138,7 +7138,7 @@ do_cont_16:
   %t$28 = trunc i64 %t$22 to i1
   br i1 %t$28, label %then_23, label %else_23
 then_23:
-  %t$25 = musttail call i64 @stdlib.net.read_avail_go(i64 %p$handle, i64 %p$deadline_us) noinline
+  %t$25 = musttail call i64 @stdlib.net.read_avail_go(i64 %p$fd, i64 %p$deadline_us) noinline
   ret i64 %t$25
 else_23:
   %t$26 = call i64 @sprout_alloc_obj(i64 69, i64 0)

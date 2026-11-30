@@ -50,9 +50,19 @@ class SproutLexerTest {
   // --- keywords vs contextual words -------------------------------------------------
 
   @Test
-  fun `the nineteen keywords are keywords`() {
-    val kws = "export fn let type class instance where match with do if then else in extern deriving wrap"
+  fun `the twenty-one keywords are keywords`() {
+    val kws = "export fn let type class instance where match with do if then else in extern " +
+      "deriving wrap for try handle effect"
+    assertEquals(21, types(kws).size)
     assertTrue(types(kws).all { it == "KEYWORD" })
+  }
+
+  @Test
+  fun `a name that merely starts with a keyword is an identifier`() {
+    assertEquals(
+      listOf("IDENTIFIER", "IDENTIFIER", "IDENTIFIER", "IDENTIFIER"),
+      types("handle_conn handler effects effectful"),
+    )
   }
 
   @Test

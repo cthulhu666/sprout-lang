@@ -98,6 +98,12 @@ fn main() -> Unit !{IO} =
     check_eq("do keyword", tok_kind_at("do", 0), "keyword"),
     check_eq("where keyword", tok_kind_at("where", 0), "keyword"),
     check_eq("let keyword", tok_kind_at("let", 0), "keyword"),
+    check_eq("handle keyword", tok_kind_at("handle", 0), "keyword"),
+    check_eq("effect keyword", tok_kind_at("effect", 0), "keyword"),
+    check_eq("handle_conn is an ident", tok_kind_at("handle_conn", 0), "ident"),
+    check_eq("handler is an ident", tok_kind_at("handler", 0), "ident"),
+    check_eq("effects is an ident", tok_kind_at("effects", 0), "ident"),
+    check_eq("effectful is an ident", tok_kind_at("effectful", 0), "ident"),
 
     # Identifiers
     check_eq("ident kind", tok_kind_at("main", 0), "ident"),

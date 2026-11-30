@@ -20,7 +20,8 @@ class SproutLexer : LexerBase() {
     /** Exactly `is_keyword` in stdlib/compiler/lexer.sprout. Keep in lockstep. */
     val KEYWORDS = setOf(
       "export", "fn", "let", "type", "class", "instance", "where", "match", "with",
-      "do", "if", "then", "else", "in", "true", "false", "extern", "deriving", "wrap",
+      "do", "if", "then", "else", "in", "true", "false", "extern", "deriving", "wrap", "for", "try",
+      "handle", "effect",
     )
 
     /**
