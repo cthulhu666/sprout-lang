@@ -2042,7 +2042,7 @@ deferral happened, not for current behaviour. Still open:
   the §8 error-message fixtures.
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. S0 (keywords) landed. Stages left: S1 effect representation;
+  argument, and a `Test` effect. S0 (keywords) and S1 (representation) landed. Stages left:
   S2 close the effect-variable channels (rigid variables, externs, peer joins); S3 rows, `effect`
   declarations, `!{e}` bound to a row; S4 `handle`; S5 per-task handler list (runtime) and
   codegen; S6 `Test`; S7 IDE.
