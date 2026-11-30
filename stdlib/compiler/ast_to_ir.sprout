@@ -906,8 +906,9 @@ fn llvm_ret_type(t: types.Type) -> String =
   "i64"
 
 # Map a call's Sprout return type to the IRType kind carried by IRCall, so
-# ir_rooting roots only heap-returning call results.  Scalars (Int/Bool/Char)
-# are IRTScalar (never rooted); everything else is conservatively heap.
+# ir_rooting roots only heap-returning call results.  Scalars (Int/Bool/Char/Double,
+# or a `wrap` or `type alias` of one) are IRTScalar (never rooted); everything else is
+# conservatively heap.
 fn ret_irtype(table: type_kind.TransparentTable, t: types.Type) -> sprout_ir.IRType =
   scalar_or(type_kind.scalar_of_type(table, t), sprout_ir.IRTUnknown)
 

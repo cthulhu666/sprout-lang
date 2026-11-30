@@ -1,0 +1,40 @@
+import stdlib.test (check_eq, run_suite)
+import testsupport.wrap_rooting as wr
+
+# An imported `wrap` is classified by what it stands for: `Meters` over Int is a
+# scalar, `Label` over String stays GC-rooted.  Under SPROUT_GC_STRESS=1 an unrooted
+# Label is swept by the churn and its contents read back wrong.
+
+fn churn(n: Int, acc: String) -> String =
+  if n == 0 then acc else churn(n - 1, acc ++ "x")
+
+fn label_text(l: wr.Label) -> String =
+  match l with
+  | wr.Label s -> s
+
+fn meters_value(m: wr.Meters) -> Int =
+  match m with
+  | wr.Meters n -> n
+
+fn held_label(l: wr.Label, n: Int) -> String =
+  let junk = churn(n, "")
+  in label_text(l) ++ int_to_string(str_len(junk))
+
+fn held_meters(m: wr.Meters, n: Int) -> Int =
+  let junk = churn(n, "")
+  in meters_value(m) + str_len(junk)
+
+fn mk_label(tag: String) -> wr.Label = wr.Label("label-" ++ tag)
+
+fn capture(l: wr.Label) -> (Int -> String) = \n -> held_label(l, n)
+
+fn main() -> Unit !{IO} =
+  let l = mk_label("a")
+      f = capture(mk_label("closure"))
+  in run_suite("stress_wrap_cross_module", [
+    check_eq("imported wrap over String survives churn", held_label(l, 200), "label-a200"),
+    check_eq("imported wrap over Int", held_meters(wr.Meters(5), 200), 205),
+    check_eq("result of an imported wrap constructor survives churn",
+             held_label(mk_label("b"), 200), "label-b200"),
+    check_eq("captured imported wrap survives churn", f(200), "label-closure200")
+  ])

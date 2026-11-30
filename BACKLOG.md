@@ -410,7 +410,7 @@ Legend:
   dead weight there but needed for the call's own arguments, so only the unused ones can go.
   Each needs the `panic` premises re-checked, and (2) a fixpoint over the call graph.
 - [ ] `P3` **A `Double` constructor field is rooted though it holds raw bits.** `type_kind` calls
-  `Double` a scalar, but `type_kind.scalar_field_code` gives it no code, so its field encodes `"p"`
+  `Double` a scalar, but `type_kind.repr_field_code` gives it no code, so its field encodes `"p"`
   and every `IRGetField` of it is rooted. Safe (the GC ignores a non-address root), only wasted
   pushes. Fix: a scalar code for `Double`; it changes the ctor metadata strings, so golden IR moves
   and `sprout_debug_adt` must decode the new byte. With it, `ast_to_ir`'s `CtorInfo.scalar_only`
@@ -441,6 +441,11 @@ Legend:
   (`ast_params_to_irtype_pairs`), so `\x -> f(h, x)` gives `x` `IRTUnknown` and roots it on every
   call. The lambda's inferred arrow type has the parameter types; read the kinds from it. Pinned
   by case 4b of `tests/stdlib/test_ir_wrap_scalar_rooting.spr`, which compares against that root.
+- [ ] `P3` **One `repr_type` normaliser instead of two scalar predicates.** `type_kind` has
+  `type_is_non_heap_scalar(table, t)` (sees through `wrap`/alias) and `is_primitive(t)` (does
+  not); a caller that picks the wrong one fails silently. A `repr_type(table, t)` mapping a wrap
+  or alias to its representation type, read by every consumer, removes the choice and the table
+  argument threaded through ~40 signatures, and gives NOSCAN copy keys `Int` for `Vec Age`.
 - [ ] `P3` **NOSCAN vectors ignore `wrap` element types.** `type_kind.type_is_noscan_vector` and
   `scalar_copies` accept only the exact primitives, so a `Vec Age` (`wrap Age = Int`) stays
   scanned. The copy key names the element type (`vec_from_list$Int`); a wrap needs a key that

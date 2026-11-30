@@ -1,0 +1,85 @@
+import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
+import stdlib.process as process
+import stdlib.fs as fs
+import stdlib.fs.path as path
+
+# Rooting of an imported `wrap`, through the real driver: bundled, so every name is
+# canonical, unlike the bare pipeline of test_ir_wrap_scalar_rooting.  A wrap over Int
+# is not rooted; a wrap over String is.  Counts GC root pushes in one function's IR.
+
+let fixture_name: String = "wrap_cross_module_rooting_fixture.sprout"
+
+let fixture_source: String =
+  `module wrap_cross_module_rooting_fixture
+
+import testsupport.wrap_rooting as wr
+
+extern fn ext_m(m: wr.Meters, x: Int) -> Unit !{IO}
+extern fn ext_l(l: wr.Label, x: Int) -> Unit !{IO}
+
+fn use_m(m: wr.Meters) -> Unit !{IO} = ext_m(m, 1)
+
+fn use_l(l: wr.Label) -> Unit !{IO} = ext_l(l, 1)
+
+fn main() -> Unit !{IO} =
+  do
+    use_m(wr.Meters(3))
+    use_l(wr.Label("a" ++ "b"))
+`
+
+fn occurrences_from(haystack: String, needle: String, acc: Int) -> Int =
+  if pos == -1 then acc
+  else occurrences_from(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
+                        needle, acc + 1)
+  where pos = str_find(haystack, needle)
+
+# Text of the function `name` up to its closing `}`; "" when absent.
+fn fn_text(ir: String, name: String) -> String =
+  if start == -1 then ""
+  else str_slice(rest, 0, str_find(rest, "\n}"))
+  where start = str_find(ir, "define i64 @" ++ name ++ "(")
+        rest = str_slice(ir, start, str_len(ir))
+
+# Root pushes in `name`; -1 when the function is missing.
+fn pushes_in(ir: String, name: String) -> Int =
+  if body == "" then -1
+  else occurrences_from(body, "sprout_gc_push_", 0)
+  where body = fn_text(ir, name)
+
+# Compiles the fixture in a fresh temp dir, removed afterwards, so concurrent runs
+# cannot share a file.
+fn emit_ir() -> Maybe String !{IO} =
+  match fs.make_temp_dir("sprout_wrap_rooting_") with
+  | Err _ -> Nothing
+  | Ok dir -> removing(dir, emit_ir_at(path.join(dir, fixture_name)))
+
+fn removing(dir: String, ir: Maybe String) -> Maybe String !{IO} =
+  match fs.remove_dir_all(dir) with
+  | _ -> ir
+
+fn emit_ir_at(fixture_path: String) -> Maybe String !{IO} =
+  match fs.write_text(fixture_path, fixture_source) with
+  | Err _ -> Nothing
+  | Ok _ ->
+      match process.proc_run(["build/compile_driver_bin_stage1", "--emit-ir", "stdlib",
+                              "--package-root", ".", fixture_path]) with
+      | Err _ -> Nothing
+      | Ok r ->
+          if process.proc_ok(r) then
+            match process.proc_stdout_text(r) with
+            | Ok ir -> Just(ir)
+            | Err _ -> Nothing
+          else Nothing
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match emit_ir() with
+    | Nothing -> assert_true(state, "fixture compiles through the driver", false)
+    | Just ir ->
+        do
+          assert_eq(state, "an imported wrap over Int is not rooted",
+                    pushes_in(ir, "wrap_cross_module_rooting_fixture.use_m"), 0)
+          assert_true(state, "an imported wrap over String is rooted",
+                      pushes_in(ir, "wrap_cross_module_rooting_fixture.use_l") >= 1)
+    summary(state)

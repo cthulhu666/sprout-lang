@@ -714,7 +714,7 @@ declare i64 @vector_truncate(i64, i64)
 @.cname.95 = private unnamed_addr constant [22 x i8] c"stdlib.tui.app.SigMsg\00"
 @.cfkinds.95 = private unnamed_addr constant [2 x i8] c"_\00"
 @.cname.96 = private unnamed_addr constant [21 x i8] c"stdlib.tui.app.SigTo\00"
-@.cfkinds.96 = private unnamed_addr constant [3 x i8] c"p_\00"
+@.cfkinds.96 = private unnamed_addr constant [3 x i8] c"s_\00"
 @.cname.99 = private unnamed_addr constant [24 x i8] c"stdlib.tui.layout.Cells\00"
 @.cfkinds.99 = private unnamed_addr constant [2 x i8] c"i\00"
 @.cname.100 = private unnamed_addr constant [27 x i8] c"stdlib.tui.layout.Fraction\00"

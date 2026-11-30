@@ -677,7 +677,8 @@ export fn is_tco_entry(op: IROp) -> Bool =
 # CtorReg carries the metadata emitted as @sprout_register_ctor calls in @main.
 # Fields: name (source-level, possibly qualified), tag, arity, field_kinds.
 # field_kinds encoding: 'i'=Int/Char, 'b'=Bool, 's'=String, 'p'=ADT/closure/tuple,
-# '_'=type-var.  Matches codegen.sprout's ctor_field_kinds_string byte-for-byte.
+# '_'=type-var.  A `wrap` or `type alias` of Int/Char, Bool or String takes that code.
+# Matches codegen.sprout's ctor_field_kinds_string byte-for-byte.
 # Every constructor (boxed and CPR-eligible) is registered so the runtime's
 # find_ctor(tag) never returns NULL during GC tracing.
 export type CtorReg (..) = CtorReg String Int Int String
