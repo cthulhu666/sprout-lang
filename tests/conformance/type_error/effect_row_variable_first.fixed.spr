@@ -1,0 +1,7 @@
+module main
+
+# The hint applied: one concrete effect.
+
+fn calc(x: Int) -> Int !{IO} = x + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(calc(1)))

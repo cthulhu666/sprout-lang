@@ -953,11 +953,12 @@ ordinary directional comparison downstream does the rejecting.
 `infer.merge_effects` is already exactly that least upper bound:
 
 ```sprout
-| (types.EffectIO, _)          -> types.EffectIO      # IO absorbs
-| (_, types.EffectIO)          -> types.EffectIO
-| (types.EffectPure, other)    -> other               # pure is the identity
-| (other, types.EffectPure)    -> other
-| _                            -> merge_effect_labels(a, b)
+match (types.effect_shape(a), types.effect_shape(b)) with
+| (types.ShapeIO, _)   -> types.effect_io       # IO absorbs
+| (_, types.ShapeIO)   -> types.effect_io
+| (types.ShapePure, _) -> b                     # pure is the identity
+| (_, types.ShapePure) -> a
+| _                    -> merge_effect_labels(a, b)
 ```
 
 It is **already called at the if-join** — but only for the *expression's*

@@ -8,9 +8,9 @@ import stdlib.string as string
 #
 # An effect is a list of labels (today only `IO`) and a list of effect variables
 # (`!{e}`, or a generated `$eN`). The constructors are private: build one with
-# `effect_pure`, `effect_io`, `effect_var` and `effect_row`, read one with
-# `effect_shape`. Pure is its own case, so asking for it is a tag check;
-# `effect_row` folds an empty row into it, so derived equality stays exact.
+# `effect_pure`, `effect_io`, `effect_var`, `effect_row` or `effect_of_names`,
+# read one with `effect_shape`. Pure is its own case, so asking for it is a tag
+# check; the builders fold an empty row into it, so derived equality stays exact.
 
 export type Effect deriving (Eq) =
   | EffectPure
@@ -20,15 +20,27 @@ export let effect_pure: Effect = EffectPure
 
 export let effect_io: Effect = EffectRow(["IO"], Nil)
 
+# A label passed as a variable is a caller's bug, so it stops here.
 export fn effect_var(name: String) -> Effect =
-  if effect_label_is_known(name) then effect_io else EffectRow(Nil, [name])
+  if effect_label_is_known(name) then misfiled_effect_name(name) else EffectRow(Nil, [name])
 
-# Each name lands where `effect_label_is_known` files it, whichever list it came
-# in, so a caller cannot misfile one. Each list keeps its order; no dedup, no sort.
+# Each list keeps its order; no dedup, no sort. A name in the wrong list is a
+# caller's bug, so it stops here; `effect_of_names` is for names not yet sorted.
 export fn effect_row(labels: List String, vars: List String) -> Effect =
-  match list_partition(effect_label_is_known, labels ++ vars) with
+  match (labels, vars) with
   | ([], []) -> EffectPure
-  | (ls, vs) -> EffectRow(ls, vs)
+  | _ ->
+      match filter(\l -> !effect_label_is_known(l), labels) ++ filter(effect_label_is_known, vars) with
+      | [] -> EffectRow(labels, vars)
+      | [bad | _] -> misfiled_effect_name(bad)
+
+# Names in written or merged order, filed by `effect_label_is_known`.
+export fn effect_of_names(names: List String) -> Effect =
+  let (labels, vars) = list_partition(effect_label_is_known, names)
+  in effect_row(labels, vars)
+
+fn misfiled_effect_name(name: String) -> Effect =
+  panic(`types: effect name \`${name}\` filed in the wrong list (internal error)`)
 
 # Labels, then variables. Pure has none.
 export fn effect_names(e: Effect) -> List String =
@@ -650,7 +662,7 @@ fn attach_along_spine(p: Type, r: Type, e: Effect, own: Ownership, eff: Effect) 
 export fn effect_from_labels(labels: Maybe (List String)) -> Effect =
   match labels with
   | Nothing -> effect_pure
-  | Just ls -> effect_row(Nil, ls)
+  | Just ls -> effect_of_names(ls)
 
 # The concrete effect labels v0 defines. Every place that only asks
 # "is this a label or a variable?" shares this one answer.
@@ -679,22 +691,23 @@ export fn effect_var_name_is_wellformed(name: String) -> Bool =
 # so a row reaches the passes that run before rule 9. Each must recognise one rather
 # than rank it: either to leave it to rule 9, or, where rule 9 cannot see it, to
 # reject it in rule 9's own words.
+# A row is what `effect_shape` calls one: neither pure, IO, nor one variable.
 export fn effect_is_row(e: Effect) -> Bool =
-  match effect_shape(e) with
-  | ShapeRow _ _ -> true
-  | ShapePure -> false
-  | ShapeIO -> false
-  | ShapeVar _ -> false
+  match e with
+  | EffectPure -> false
+  | EffectRow labels vars ->
+      match (labels, vars) with
+      | ([], [_]) -> false
+      | ([l], []) -> l != "IO"
+      | _ -> true
 
-# Beside `effect_is_row` for its reason: `unifier` and the callee-purity check each asked these and
-# each kept its own answer. Every variant is spelled out so a fifth one has to be
-# decided rather than silently answered false.
+# Beside `effect_is_row` for its reason: `unifier` and the callee-purity check each
+# asked these and each kept its own answer. They match the stored effect, both
+# cases spelled out, so neither builds a shape to read a tag.
 export fn effect_is_io(e: Effect) -> Bool =
-  match effect_shape(e) with
-  | ShapeIO -> true
-  | ShapePure -> false
-  | ShapeVar _ -> false
-  | ShapeRow _ _ -> false
+  match e with
+  | EffectPure -> false
+  | EffectRow _ _ -> e == effect_io
 
 export fn effect_is_pure(e: Effect) -> Bool =
   match e with

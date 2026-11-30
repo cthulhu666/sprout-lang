@@ -101,9 +101,9 @@ call arguments only:
    copies**, so a slot resolved later still propagates into the body.
 
 Source order is preserved for both the resulting `typed_args` list and the effect
-merge — `merge_effects` keeps its left operand when neither side is `EffectPure`
-or `EffectIO`, so a reordered merge could otherwise pick a different effect
-variable.
+merge — when neither side is pure or `IO`, `merge_effects` builds a row in operand
+order, and equality on a row is order-sensitive, so a reordered merge could otherwise
+give a different effect.
 
 Where the callee type cannot be peeled — a bare type-variable callee, a parameter
 count mismatch — `seed_from_arrow` leaves the remaining parameters as fresh

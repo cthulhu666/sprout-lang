@@ -1,0 +1,8 @@
+module main
+
+# A row written variable first. The message names it in the one order every
+# rendering of an effect uses, labels then variables, so it reads `!{IO, e}`.
+
+fn calc(x: Int) -> Int !{e, IO} = x + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(calc(1)))
