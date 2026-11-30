@@ -568,9 +568,9 @@ is the whole of its meaning, so the binder adds syntax and an error class and no
 
 - *Lexical capture*: a function value keeps the handler where it was created. The type
   `Rect -> Unit !{Gfx}` then means two things. With `let f = draw_one` bound outside, a `handle`
-  whose operand calls both `draw_one(r)` and `f(r)` type-checks as handling both, but `f(r)` runs the outer
-  handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot handle
-  `suite`, which bound its handler before `run_tests` ran.
+  whose operand calls both `draw_one(r)` and `f(r)` type-checks as handling both, but `f(r)` runs
+  the outer handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot
+  handle `suite`, which bound its handler before `run_tests` ran.
 - *Lexical capture with capture sets in types*, Effekt's boxed functions: honest, but every
   function value's type gains a capture set — a type-system feature larger than this design.
 - *Hidden parameters on named functions, capture only when a value enters an `!{e}` slot*: a
