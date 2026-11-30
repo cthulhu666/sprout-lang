@@ -119,14 +119,19 @@ fn main() -> Unit !{IO} =
               Nothing)
     assert_eq(state, "effect row multi",
               roundtrip(sch(Nil, Nil,
-                            types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["e"]), types.OwnConsume),
+                            types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(Nil, ["e", "d"]), types.OwnConsume),
                             types.effect_pure)),
               Just(sch(Nil, Nil,
-                       types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["e"]), types.OwnConsume),
+                       types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(Nil, ["e", "d"]), types.OwnConsume),
                        types.effect_pure)))
     # A row's entries pass the same name check as a lone variable's.
     assert_eq(state, "effect row rejects a non-variable name",
               iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO Async)) ())"),
+              Nothing)
+    # The compiler writes no row holding a label: rule 9 rejects one in source and
+    # IO absorbs in a merge.
+    assert_eq(state, "effect row holding IO is refused",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO e)) ())"),
               Nothing)
     assert_eq(state, "one-entry effect row rejects a non-variable name",
               iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (NOPE)) ())"),

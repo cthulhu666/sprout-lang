@@ -1019,7 +1019,7 @@ fn merge_effects(a: types.Effect, b: types.Effect) -> types.Effect =
   | _ -> merge_effect_labels(a, b)
 
 fn merge_effect_labels(a: types.Effect, b: types.Effect) -> types.Effect =
-  types.effect_row(Nil, list_append(a_labels, unseen_labels(types.effect_names(b), seen, Nil)))
+  types.effect_of_names(list_append(a_labels, unseen_labels(types.effect_names(b), seen, Nil)))
   where a_labels = types.effect_names(a)
         seen = list_fold(\ (s, l) -> set_insert(l, s), set_empty(), a_labels)
 
@@ -4380,8 +4380,9 @@ fn arg_slot_type(slot: ArgSlot) -> types.Type =
   | ArgLambda _ _ v _ -> v
 
 # Pass 2: walk the slots in SOURCE order, inferring each held-back lambda against
-# its now-resolved slot.  Source order matters for the effect merge -- merge_effects
-# keeps its left operand when neither side is pure or IO.
+# its now-resolved slot.  Source order matters for the effect merge: when neither
+# side is pure or IO, merge_effects builds a row in operand order, and derived
+# equality on a row is order-sensitive.
 fn infer_lambda_slots(
   state: unifier.InferState,
   env: Dict types.Scheme,

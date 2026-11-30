@@ -30,11 +30,11 @@ fn main() -> Unit !{IO} =
     check_true("two vars are a row", is_row_of(types.effect_row(Nil, ["e", "d"]), Nil, ["e", "d"])),
     check_true("a repeated IO is a row, not deduplicated",
       is_row_of(types.effect_row(["IO", "IO"], Nil), ["IO", "IO"], Nil)),
-    check_true("IO passed as a var is still IO", types.effect_var("IO") == types.effect_io),
-    check_true("a var passed as a label is still a var",
-      types.effect_row(["e"], Nil) == types.effect_var("e")),
-    check_true("IO among the vars is not a free variable",
-      types.ftv_effect(types.effect_row(Nil, ["IO", "e"])) == ["e"]),
+    check_true("unsorted names are filed by the IO rule",
+      types.effect_of_names(["e", "IO"]) == types.effect_row(["IO"], ["e"])),
+    check_true("IO among unsorted names is not a free variable",
+      types.ftv_effect(types.effect_of_names(["IO", "e"])) == ["e"]),
+    check_true("a lone unsorted IO is IO", types.effect_of_names(["IO"]) == types.effect_io),
 
     check_true("pure has the pure shape",
       match types.effect_shape(types.effect_pure) with
@@ -62,8 +62,10 @@ fn main() -> Unit !{IO} =
     check_true("a written !{IO} is IO", types.effect_from_labels(Just(["IO"])) == types.effect_io),
     check_true("a written !{e} is a var", types.effect_from_labels(Just(["e"])) == types.effect_var("e")),
 
-    check_true("a mixed row survives the interface codec",
-      roundtrips(types.effect_row(["IO"], ["e", "d"]))),
+    check_true("a row of vars survives the interface codec",
+      roundtrips(types.effect_row(Nil, ["e", "d"]))),
+    check_true("a row holding IO is refused by the interface codec",
+      !roundtrips(types.effect_row(["IO"], ["e"]))),
     check_true("pure survives the interface codec", roundtrips(types.effect_pure)),
     check_true("IO survives the interface codec", roundtrips(types.effect_io)),
     check_true("a var survives the interface codec", roundtrips(types.effect_var("e")))
