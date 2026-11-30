@@ -532,8 +532,8 @@ and a large handler included, on macOS and Linux.
 
 ## 8. Runtime addition
 
-AGENTS.md "Builtin vs Stdlib" 4–6. Each function is listed in `runtime/APPROVED_BUILTINS` with this
-justification.
+Approved 2026-11-30: the five functions and the two `Task` fields below. AGENTS.md "Builtin vs
+Stdlib" 4–6. Each function is listed in `runtime/APPROVED_BUILTINS` with this justification.
 
 - **Two fields on `Task`** in `runtime/sprout_scheduler.c`: `handlers`, the list head, and
   `masked`, the most recently masked frame. Task-0 has both; a new task starts with both null.
