@@ -1,0 +1,8 @@
+module testsupport.wrap_rooting
+
+# Wraps exported with `(..)` for the cross-module GC-rooting tests.  A wrap over Int
+# is a scalar and a wrap over String is a heap value, in the importing module as here.
+
+export wrap Meters (..) = Int
+
+export wrap Label (..) = String

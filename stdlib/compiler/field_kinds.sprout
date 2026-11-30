@@ -10,6 +10,8 @@ module stdlib.compiler.field_kinds
 #   's' — String        (heap; rooted across allocations)
 #   'p' — ADT/closure/tuple/function   (heap, GC handle)
 #   '_' — type-variable                (heap, conservative)
+# A `wrap` or `type alias` takes the code of the type it stands for
+# (type_kind.repr_field_code).
 #
 # Prior to /code-review fix #10 this encoder was duplicated across
 # codegen.sprout and ast_to_ir.sprout, and the decoder lived only in
@@ -32,20 +34,19 @@ fn char_is_uppercase(ch: Char) -> Bool =
 # O(1) modulo string traversal in helpers. Primitives match their canonical name
 # exactly: a module's own `type Bool` is `<module>.Bool`, a heap ADT.
 export fn ctor_field_kind(table: type_kind.TransparentTable, te: ast.TypeExpr) -> String =
-  match type_kind.scalar_field_code(table, te) with
+  match type_kind.repr_field_code(table, te) with
   | Just code -> code
-  | Nothing -> ctor_field_kind_heap(table, te)
+  | Nothing -> ctor_field_kind_shape(table, te)
 
-# Fields with no scalar code.  A `Double` field encodes "p" here although type_kind
-# calls Double a scalar (see type_kind.scalar_field_code).
-fn ctor_field_kind_heap(table: type_kind.TransparentTable, te: ast.TypeExpr) -> String =
+# Fields whose type has no code of its own: the code comes from the type's shape.  A
+# `Double` field encodes "p" here although type_kind calls Double a scalar (see
+# type_kind.repr_field_code).
+fn ctor_field_kind_shape(table: type_kind.TransparentTable, te: ast.TypeExpr) -> String =
   match te with
   | ast.TypeName name ->
-      if name == "String" then "s"
-      else
-        match str_char_at(string.after_last_dot(name), 0) with
-        | Nothing -> "_"
-        | Just ch -> if char_is_uppercase(ch) then "p" else "_"
+      match str_char_at(string.after_last_dot(name), 0) with
+      | Nothing -> "_"
+      | Just ch -> if char_is_uppercase(ch) then "p" else "_"
   | ast.TypeArrow _ _ _ _ -> "p"
   | ast.TypeThunk _ _ -> "p"
   | ast.TypeApply _ _ -> "p"

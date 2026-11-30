@@ -169,7 +169,9 @@ typedef struct {
   long long tag;
   const char* name;
   long long arity;
-  const char* field_kinds; /* one char per field: i=Int/Char b=Bool s=String p=ADT/closure _=type-var */
+  /* One char per field: i=Int/Char b=Bool s=String p=ADT/closure _=type-var.  A wrap or
+   * type alias of Int/Char, Bool or String has that code. */
+  const char* field_kinds;
   /* Nullary ctors only: the shared object every construction of this tag
    * returns, or NULL if none is cached.  WEAK — the object is an ordinary
    * managed allocation, and sprout_holes_sweep_singletons clears this slot

@@ -60,11 +60,15 @@ export let ctor_tag: ScalarWhy = CtorTag
 # declared name stands for, whatever its arguments:
 #   ReprScalar code - a non-heap scalar; `code` is its field code ("" when it has none)
 #   ReprParam i     - exactly its i-th type parameter, so the i-th argument decides
-#   ReprHeap        - anything else, and anything not resolvable here
+#   ReprHeap code   - anything else, and anything not resolvable here; `code` is "s" for a
+#                     String and "" for the rest, which take their code from the type's shape
 export type Repr =
   | ReprScalar String
   | ReprParam Int
-  | ReprHeap
+  | ReprHeap String
+
+# A heap value with no field code of its own.
+let heap_other: Repr = ReprHeap("")
 
 # Declared name -> Repr, built once per program by `transparent_table`.  A name the
 # table lacks is not transparent.
@@ -94,27 +98,26 @@ fn def_entry(d: typed_ast.TypedDecl) -> Maybe (String, Def) =
 # What `name` stands for.  `visited` holds the declarations being resolved: a cycle is heap.
 fn def_repr(defs: Dict Def, name: String, visited: List String) -> Repr =
   match dict_get(name, defs) with
-  | Nothing -> ReprHeap
+  | Nothing -> heap_other
   | Just d ->
-      if list_member(name, visited) then ReprHeap
+      if list_member(name, visited) then heap_other
       else expr_repr(defs, d.params, d.rhs, Cons(name, visited))
 
 # `te` read in the scope of `params`.  An unresolved or ill-formed head is heap.
 fn expr_repr(defs: Dict Def, params: List String, te: ast.TypeExpr, visited: List String) -> Repr =
   match expr_spine(te, Nil) with
-  | Nothing -> ReprHeap
+  | Nothing -> heap_other
   | Just (head, args) ->
-      match (index_of(head, params, 0), prim_code(head), args) with
+      match (index_of(head, params, 0), builtin_repr(head, args), args) with
       | (Just i, _, Nil) -> ReprParam(i)
-      | (Just _, _, _) -> ReprHeap
-      | (Nothing, Just code, Nil) -> ReprScalar(code)
-      | (Nothing, Just _, _) -> ReprHeap
+      | (Just _, _, _) -> heap_other
+      | (Nothing, Just r, _) -> r
       | (Nothing, Nothing, _) ->
           match def_repr(defs, head, visited) with
           | ReprParam j ->
               match nth(args, j) with
               | Just arg -> expr_repr(defs, params, arg, visited)
-              | Nothing -> ReprHeap
+              | Nothing -> heap_other
           | other -> other
 
 fn index_of(x: String, xs: List String, i: Int) -> Maybe Int =
@@ -150,29 +153,38 @@ fn type_spine(t: types.Type, args: List types.Type) -> Maybe (String, List types
 # What the head `name` applied to `args` stands for; a `ReprParam` reads through the
 # argument it names.  A primitive takes no arguments.
 fn head_repr(table: TransparentTable, name: String, args: List a, arg_repr: a -> Repr) -> Repr =
-  match (prim_code(name), args) with
-  | (Just code, Nil) -> ReprScalar(code)
-  | (Just _, _) -> ReprHeap
-  | (Nothing, _) ->
+  match builtin_repr(name, args) with
+  | Just r -> r
+  | Nothing ->
       match dict_get(name, table) with
-      | Nothing -> ReprHeap
+      | Nothing -> heap_other
       | Just (ReprParam j) ->
           match nth(args, j) with
           | Just arg -> arg_repr(arg)
-          | Nothing -> ReprHeap
+          | Nothing -> heap_other
       | Just other -> other
 
 fn type_expr_repr(table: TransparentTable, te: ast.TypeExpr) -> Repr =
   match expr_spine(te, Nil) with
-  | Nothing -> ReprHeap
+  | Nothing -> heap_other
   | Just (head, args) -> head_repr(table, head, args, type_expr_repr(table, _))
 
 fn type_repr(table: TransparentTable, t: types.Type) -> Repr =
   match type_spine(t, Nil) with
-  | Nothing -> ReprHeap
+  | Nothing -> heap_other
   | Just (head, args) -> head_repr(table, head, args, type_repr(table, _))
 
 # --- Private helper ---
+
+# What a built-in name applied to `args` is, by exact canonical name: a primitive scalar or
+# a String; Nothing for any other name.  A primitive or String takes no arguments.
+fn builtin_repr(name: String, args: List a) -> Maybe Repr =
+  match (prim_code(name), name == "String", args) with
+  | (Just code, _, Nil) -> Just(ReprScalar(code))
+  | (Just _, _, _) -> Just(heap_other)
+  | (Nothing, true, Nil) -> Just(ReprHeap("s"))
+  | (Nothing, true, _) -> Just(heap_other)
+  | (Nothing, false, _) -> Nothing
 
 # The field code of a primitive scalar, by exact canonical name. A module's own
 # `type Int` canonicalises to `<module>.Int`, a heap ADT, and has none.
@@ -188,7 +200,7 @@ fn witness_of(repr: Repr, primitive: Bool) -> Maybe ScalarWhy =
   match repr with
   | ReprScalar _ -> Just(if primitive then ByType else ByRepresentation)
   | ReprParam _ -> Nothing
-  | ReprHeap -> Nothing
+  | ReprHeap _ -> Nothing
 
 fn is_primitive_expr(te: ast.TypeExpr) -> Bool =
   match te with
@@ -246,17 +258,17 @@ export fn vector_elem(t: types.Type) -> Maybe types.Type =
 
 # --- Constructor field codes ---
 
-# The ctor-field-kinds byte for a scalar field type: "i" for Int and Char (a Char
-# is an immediate codepoint), "b" for Bool, Nothing otherwise.  Double is a scalar
-# too but has no code yet: its field encodes "p" and is rooted needlessly, which is
-# safe because the GC ignores a root that is not a heap address.  Encoder:
-# field_kinds.ctor_field_kind; decoder: scalar_of_field_code.
-export fn scalar_field_code(table: TransparentTable, te: ast.TypeExpr) -> Maybe String =
+# The ctor-field-kinds byte a field type gets from what it stands for, through any `wrap`
+# or `type alias`: "i" for Int and Char (a Char is an immediate codepoint), "b" for Bool,
+# "s" for String; Nothing otherwise.  Double is a scalar with no code yet: its field
+# encodes "p" and is rooted needlessly, which is safe because the GC ignores a root that
+# is not a heap address.  Encoder: field_kinds.ctor_field_kind; decoder: scalar_of_field_code.
+export fn repr_field_code(table: TransparentTable, te: ast.TypeExpr) -> Maybe String =
   match type_expr_repr(table, te) with
   | ReprScalar code -> if code == "" then Nothing else Just(code)
   | ReprParam _ -> Nothing
-  | ReprHeap -> Nothing
+  | ReprHeap code -> if code == "" then Nothing else Just(code)
 
-# Inverse of scalar_field_code: Just a witness for the scalar codes 'i' and 'b'.
+# Inverse of repr_field_code on the scalar codes: Just a witness for 'i' and 'b'.
 export fn scalar_of_field_code(ch: Char) -> Maybe ScalarWhy =
   if ch == 'i' || ch == 'b' then Just(FieldCode) else Nothing

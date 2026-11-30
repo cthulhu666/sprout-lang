@@ -823,7 +823,7 @@ declare i64 @unsafe_pure(i64)
 @.cname.112 = private unnamed_addr constant [22 x i8] c"stdlib.tui.app.SigMsg\00"
 @.cfkinds.112 = private unnamed_addr constant [2 x i8] c"_\00"
 @.cname.113 = private unnamed_addr constant [21 x i8] c"stdlib.tui.app.SigTo\00"
-@.cfkinds.113 = private unnamed_addr constant [3 x i8] c"p_\00"
+@.cfkinds.113 = private unnamed_addr constant [3 x i8] c"s_\00"
 @.cname.120 = private unnamed_addr constant [22 x i8] c"stdlib.tui.buffer.Buf\00"
 @.cfkinds.120 = private unnamed_addr constant [2 x i8] c"p\00"
 @.cname.121 = private unnamed_addr constant [23 x i8] c"stdlib.tui.buffer.Hist\00"

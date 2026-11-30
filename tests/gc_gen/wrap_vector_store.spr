@@ -1,0 +1,30 @@
+module main
+import stdlib.mutable (MutVec, mutvec_new, mutvec_fold, mutvec_set)
+
+# Barrier site: vector_mutset, through mutvec_set, storing a `wrap` over String. Same program
+# as vector_mutset.spr with the element wrapped. A heap wrap taken for a scalar loses the write
+# barrier on the store, and GENCHECK aborts when a minor collection misses the fresh String.
+
+wrap S = String
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + str_len(int_to_string(n)))
+
+fn text_len(s: S) -> Int =
+  match s with
+  | S x -> str_len(x)
+
+fn rounds(v: MutVec S, i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i >= n then acc
+  else
+    do
+      _ <- mutvec_set(v, i - (i / 8) * 8, S("item-" ++ int_to_string(i)))
+      _ <- churn(3, 0)
+      total <- mutvec_fold(\ (sum, s) -> sum + text_len(s), 0, v)
+      rounds(v, i + 1, n, acc + total)
+
+fn main() -> Unit !{IO} =
+  do
+    v <- mutvec_new(8, S("start"))
+    total <- rounds(v, 0, 60, 0)
+    print(`gc-gen wrap_vector_store ${int_to_string(total)}`)

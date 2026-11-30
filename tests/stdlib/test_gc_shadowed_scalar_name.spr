@@ -20,6 +20,14 @@ type Pair =
 type Single =
   | Single Char
 
+# A `wrap` or alias over a shadowed name stands for a heap ADT, so it is rooted too.
+# The transparent table resolves the canonical names (`main.Bool`), not the source ones.
+wrap Flag = Bool
+
+wrap Letter = Char
+
+type alias Dub = Double
+
 # 40000 short-lived strings: far past the collector's 4096-object floor, so a
 # collection runs while each value below is held only by its own frame. Nothing
 # stays live, so the adaptive threshold stays at the floor for every case. Each
@@ -77,6 +85,35 @@ fn param_user(b: Bool, c: Char) -> String =
 
 fn via_param(tag: String) -> String = param_user(mk_bool(tag), mk_char(tag))
 
+fn show_flag(f: Flag) -> String =
+  match f with
+  | Flag b -> show_bool(b)
+
+fn show_letter(l: Letter) -> String =
+  match l with
+  | Letter c -> show_char(c)
+
+fn mk_flag(tag: String) -> Flag = Flag(mk_bool(tag))
+
+fn mk_letter(tag: String) -> Letter = Letter(mk_char(tag))
+
+fn dub_of(d: Double) -> Dub = d
+
+# Wrap and alias over a shadowed name: call result, then parameter.
+fn flag_call(tag: String) -> String =
+  let f = mk_flag(tag) in
+  let l = mk_letter(tag) in
+  let d = dub_of(mk_double(tag)) in
+  let n = burned() in
+  show_flag(f) ++ " " ++ show_letter(l) ++ " " ++ show_double(d) ++ " " ++ int_to_string(n)
+
+fn flag_param_user(f: Flag, l: Letter, d: Dub) -> String =
+  let n = burned() in
+  show_flag(f) ++ " " ++ show_letter(l) ++ " " ++ show_double(d) ++ " " ++ int_to_string(n)
+
+fn flag_param(tag: String) -> String =
+  flag_param_user(mk_flag(tag), mk_letter(tag), mk_double(tag))
+
 # Top-level let: the permanent-root registration.
 let global_bool: Bool = mk_bool("g")
 
@@ -89,5 +126,9 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "call result of shadowed Bool/Double", via_call("c"),
               "bool-c double-c 20000")
     assert_eq(state, "param of shadowed Bool/Char", via_param("p"), "bool-p char-p 20000")
+    assert_eq(state, "call result of wrap/alias over shadowed names", flag_call("w"),
+              "bool-w char-w double-w 20000")
+    assert_eq(state, "param of wrap/alias over shadowed names", flag_param("q"),
+              "bool-q char-q double-q 20000")
     assert_eq(state, "global of shadowed Bool", show_bool(global_bool), "bool-g")
     summary(state)

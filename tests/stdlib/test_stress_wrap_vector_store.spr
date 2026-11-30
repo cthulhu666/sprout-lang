@@ -1,0 +1,96 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.mutable (MutVec, mutvec_new, mutvec_at, mutvec_set)
+
+# Stores of a `wrap` or alias into a vector through `mutvec_set`, the wrapper that `bce`
+# and `wsi` rewrite.  A store of a wrap over Int is a scalar store and lowers inline; a
+# store of a wrap over String keeps its checked call, whose write barrier records the
+# store.  A heap wrap taken for a scalar skips the barrier: under SPROUT_GC_STRESS=1 the
+# churn then sweeps the stored String and the read-back is wrong.
+
+wrap S = String
+wrap M = Int
+type alias Name = String
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + str_len(int_to_string(n) ++ "-x"))
+
+fn fill_s(v: MutVec S, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_set(v, i, S("item-" ++ int_to_string(i)))
+      fill_s(v, i + 1, n)
+
+fn fill_name(v: MutVec Name, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_set(v, i, "name-" ++ int_to_string(i))
+      fill_name(v, i + 1, n)
+
+fn fill_m(v: MutVec M, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_set(v, i, M(i * 3 + 1))
+      fill_m(v, i + 1, n)
+
+# One store outside any loop: the `wsi` rewrite alone.
+fn put_s(v: MutVec S, i: Int, s: S) -> Unit !{IO} = mutvec_set(v, i, s)
+
+fn read_s(v: MutVec S, i: Int, n: Int, acc: String) -> String !{IO} =
+  if i >= n then acc
+  else
+    do
+      x <- mutvec_at(v, i)
+      match x with
+      | S s -> read_s(v, i + 1, n, acc ++ s ++ ",")
+
+fn read_name(v: MutVec Name, i: Int, n: Int, acc: String) -> String !{IO} =
+  if i >= n then acc
+  else
+    do
+      x <- mutvec_at(v, i)
+      read_name(v, i + 1, n, acc ++ x ++ ",")
+
+fn read_m(v: MutVec M, i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i >= n then acc
+  else
+    do
+      x <- mutvec_at(v, i)
+      match x with
+      | M k -> read_m(v, i + 1, n, acc + k)
+
+fn held_s() -> String !{IO} =
+  do
+    v <- mutvec_new(6, S("start"))
+    fill_s(v, 0, 6)
+    put_s(v, 2, S("single" ++ "-store"))
+    _ <- churn(300, 0)
+    read_s(v, 0, 6, "")
+
+fn held_name() -> String !{IO} =
+  do
+    v <- mutvec_new(4, "start")
+    fill_name(v, 0, 4)
+    _ <- churn(300, 0)
+    read_name(v, 0, 4, "")
+
+fn held_m() -> Int !{IO} =
+  do
+    v <- mutvec_new(5, M(0))
+    fill_m(v, 0, 5)
+    _ <- churn(300, 0)
+    read_m(v, 0, 5, 0)
+
+fn main() -> Unit !{IO} =
+  do
+    s <- held_s()
+    name <- held_name()
+    m <- held_m()
+    run_suite("stress_wrap_vector_store", [
+      check_eq("wrap over String stored in a loop and by one call", s,
+               "item-0,item-1,single-store,item-3,item-4,item-5,"),
+      check_eq("alias of String stored in a loop", name, "name-0,name-1,name-2,name-3,"),
+      check_eq("wrap over Int stored inline", m, 35)
+    ])
