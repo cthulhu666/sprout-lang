@@ -1,0 +1,20 @@
+module main
+
+# spec-v0.md §7 rule 9, through an alias. The alias is transparent, so `Box` stores
+# an effect-variable function type even though no `!{e}` is written in `Box`'s own
+# declaration. A walk that read only the declaration saw a bare `Cb` and accepted
+# this program, which prints from a pure function.
+
+type alias Cb = Unit -> Unit !{e}
+
+type Box = Box Cb
+
+fn noisy(u: Unit) -> Unit !{IO} = print("IO RAN INSIDE A PURE-DECLARED FN (via alias)")
+
+fn run(b: Box) -> Unit =
+  match b with
+  | Box f -> f(())
+
+fn p() -> Unit = run(Box(noisy))
+
+fn main() -> Unit !{IO} = p()

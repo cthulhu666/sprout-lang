@@ -1,0 +1,9 @@
+module main
+import demo.effvar_alias (Cb)
+
+# spec-v0.md §7 rule 9 through an alias imported from another module: `Box` stores
+# an effect-variable function type although its own declaration names none.
+
+type Box = Box Cb
+
+fn main() -> Unit !{IO} = print("x")

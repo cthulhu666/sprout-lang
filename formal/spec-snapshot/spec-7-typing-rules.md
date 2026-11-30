@@ -152,6 +152,15 @@
    unenforceable and IO can escape a pure signature. A concrete `!{IO}` in the
    same position is unaffected and remains the way to store an effectful
    function.
+
+   **An `extern fn` signature names no effect variable**, in its own row or on any
+   arrow in a parameter or result type, at any depth. C can call a callback or return
+   a closure whenever it likes and there is no body to check, so an extern's arrows are
+   pure or `!{IO}`.
+
+   Both rules see through type aliases. A stored position or an `extern fn` signature
+   that names an alias whose body carries an effect variable is rejected as if it wrote
+   the variable. The same alias in an ordinary function signature is unaffected.
 10. `main` must use a concrete effect annotation when effectful; it may not be
     effect-polymorphic.
 11. A pure function body may not call `!{IO}` functions unless it is allowed by

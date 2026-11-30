@@ -1,0 +1,15 @@
+module main
+
+# The record-field twin of effect_var_via_alias_ctor_payload.spr.
+
+type alias Cb = Unit -> Unit !{e}
+
+type Holder = (cb: Cb)
+
+fn noisy(u: Unit) -> Unit !{IO} = print("IO RAN INSIDE A PURE-DECLARED FN (via alias)")
+
+fn run(h: Holder) -> Unit = h.cb(())
+
+fn p() -> Unit = run(Holder(cb = noisy(_)))
+
+fn main() -> Unit !{IO} = p()

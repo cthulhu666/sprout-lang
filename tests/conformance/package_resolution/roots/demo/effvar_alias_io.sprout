@@ -1,0 +1,4 @@
+module demo.effvar_alias_io
+
+# Same short name as demo.effvar_alias.Cb, but a concrete effect.
+export type alias Cb = Unit -> Unit !{IO}

@@ -1,0 +1,7 @@
+module main
+
+# `extern_effect_var_row.spr` with its error's hint applied.
+
+extern fn poke(n: Int) -> Unit !{IO}
+
+fn main() -> Unit !{IO} = print("ok")

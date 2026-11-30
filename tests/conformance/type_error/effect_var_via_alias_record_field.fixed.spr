@@ -1,0 +1,15 @@
+module main
+
+# `effect_var_via_alias_record_field.spr` with its error's hint applied.
+
+type alias Cb = Unit -> Unit !{IO}
+
+type Holder = (cb: Cb)
+
+fn noisy(u: Unit) -> Unit !{IO} = print("ok")
+
+fn run(h: Holder) -> Unit !{IO} = h.cb(())
+
+fn p() -> Unit !{IO} = run(Holder(cb = noisy(_)))
+
+fn main() -> Unit !{IO} = p()
