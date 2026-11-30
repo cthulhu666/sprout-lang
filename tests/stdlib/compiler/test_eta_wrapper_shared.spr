@@ -16,7 +16,7 @@ import stdlib.string as string
 
 fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
 fn int_t() -> types.Type = types.TConst(types.type_id("Int"))
-fn int_fn_t() -> types.Type = types.TFunc(int_t(), int_t(), types.EffectPure, types.OwnConsume)
+fn int_fn_t() -> types.Type = types.TFunc(int_t(), int_t(), types.effect_pure, types.OwnConsume)
 
 fn param(name: String) -> ast.Param = ast.Param(name, Nothing, ast.ModeDefault)
 
@@ -34,7 +34,7 @@ fn refs_inc(name: String) -> typed_ast.TypedDecl =
 fn refs_inc_in_lambda(name: String) -> typed_ast.TypedDecl =
   typed_ast.TFnDecl(name, Cons(param("n"), Nil), Nothing, Nothing, Nil,
     typed_ast.TLambda(Cons(param("x"), Nil), typed_ast.TVar("inc", int_fn_t(), no_pos()),
-      types.TFunc(int_t(), int_fn_t(), types.EffectPure, types.OwnConsume), no_pos()))
+      types.TFunc(int_t(), int_fn_t(), types.effect_pure, types.OwnConsume), no_pos()))
 
 fn count_of(text: String, needle: String) -> Int = list_length(string.split(text, needle)) - 1
 

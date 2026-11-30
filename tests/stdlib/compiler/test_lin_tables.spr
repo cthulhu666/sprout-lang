@@ -114,7 +114,7 @@ fn main() -> Unit !{IO} =
 
     # Functions and thunks are recipes, not resources.
     agree(state, "function from Res",
-          types.TFunc(tc("Res"), tc("Res"), types.EffectPure, types.OwnConsume), false, lin, env)
+          types.TFunc(tc("Res"), tc("Res"), types.effect_pure, types.OwnConsume), false, lin, env)
 
     # Scoped marks live on the env: a skolem, and a variable bounded `where linear`.
     let scoped = dict_set(types.linear_marker_key("$sk1"), types.presence_marker,

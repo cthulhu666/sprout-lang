@@ -217,9 +217,9 @@ fn effect_report_is_gap(r: unifier.EffectReport) -> Bool =
 # inferred row is no longer a rejection at all — it is what two fresh
 # instantiations of one legitimate variable look like.
 fn effect_report_is_var(r: unifier.EffectReport) -> Bool =
-  match unifier.effect_report_inferred(r) with
-  | types.EffectVar _ -> true
-  | types.EffectRow _ -> true
+  match types.effect_shape(unifier.effect_report_inferred(r)) with
+  | types.ShapeVar _ -> true
+  | types.ShapeRow _ _ -> true
   | _ -> false
 
 # The two violation counts are disjoint by construction — one reads the inferred

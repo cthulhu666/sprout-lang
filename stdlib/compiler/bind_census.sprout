@@ -54,11 +54,11 @@ export type Purity (..) deriving (Eq) = Pure | Effectful | Unknown
 # An effect variable may be an effect, so it is not pure (§4.5). Steps 3 and 5
 # must decide purity with this function, or the census stops predicting them.
 export fn rhs_purity(e: types.Effect) -> Purity =
-  match e with
-  | types.EffectPure -> Pure
-  | types.EffectIO -> Effectful
-  | types.EffectVar _ -> Unknown
-  | types.EffectRow _ -> Unknown
+  match types.effect_shape(e) with
+  | types.ShapePure -> Pure
+  | types.ShapeIO -> Effectful
+  | types.ShapeVar _ -> Unknown
+  | types.ShapeRow _ _ -> Unknown
 
 export fn pattern_shape(pat: ast.Pattern, els: Maybe ast.LetElse) -> Shape =
   match (els, pat) with

@@ -12,22 +12,22 @@ fn arrow(param: types.Type, ret: types.Type, e: types.Effect) -> types.Type =
   types.TFunc(param, ret, e, types.OwnConsume)
 
 fn scheme_of(vars: List String, eff_vars: List String, t: types.Type) -> types.Scheme =
-  types.Scheme(vars, eff_vars, t, types.EffectPure, Nil)
+  types.Scheme(vars, eff_vars, t, types.effect_pure, Nil)
 
 # `$t0` freshens to `$t0`: the map sends a binder to itself.
 fn self_cycle() -> types.Scheme =
-  scheme_of(Cons("$t0", Nil), Nil, arrow(tv("$t0"), tv("$t0"), types.EffectPure))
+  scheme_of(Cons("$t0", Nil), Nil, arrow(tv("$t0"), tv("$t0"), types.effect_pure))
 
 # `$t1` freshens to `$t0` and `$t0` to `$t1`: the map sends each binder to the other.
 fn two_cycle() -> types.Scheme =
-  scheme_of(Cons("$t1", Cons("$t0", Nil)), Nil, arrow(tv("$t1"), tv("$t0"), types.EffectPure))
+  scheme_of(Cons("$t1", Cons("$t0", Nil)), Nil, arrow(tv("$t1"), tv("$t0"), types.effect_pure))
 
 fn effect_two_cycle() -> types.Scheme =
   scheme_of(Nil, Cons("$e1", Cons("$e0", Nil)),
     arrow(
-      arrow(types.type_int(), types.type_int(), types.EffectVar("$e1")),
-      arrow(types.type_int(), types.type_int(), types.EffectVar("$e0")),
-      types.EffectPure))
+      arrow(types.type_int(), types.type_int(), types.effect_var("$e1")),
+      arrow(types.type_int(), types.type_int(), types.effect_var("$e0")),
+      types.effect_pure))
 
 fn instantiate_fresh(s: types.Scheme) -> Unit !{IO} =
   do

@@ -439,10 +439,10 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `types.effect_of_single_label` | A single non-`IO` label is a variable; `!{Gfx}` would bind anything |
 | `types` free effect variables and instantiation | Row labels other than `IO` are variables, renamed at instantiation |
 | `types.effect_declared_rank`, `effect_is_io`, `effect_is_pure` | pure < variable < `IO` |
-| `types` effect rendering | Written label order |
+| `types` effect rendering | Labels, then variables, each in written order |
 | `unifier.exact_effect_meet`, `effect_slot_error`, `bounds_clash` | A row declines |
 | `unifier.apply_effect_subst` | Does not look inside a row |
-| `unifier.freshen_one`, `freshen_arrow_effects` | A row is left as written, as a variable is; a closed row must become a bound, as `EffectPure` and `EffectIO` do, or a row inside a covariant type skips subsumption |
+| `unifier.freshen_one`, `freshen_arrow_effects` | A row is left as written, as a variable is; a closed row must become a bound, as pure and `IO` do, or a row inside a covariant type skips subsumption |
 | `infer.check_fn_body`, `instance_method_checked`, `typecheck_decl` (`record_effect_report`) | The report is final before `take_bound_obligations`; a `u` is filled later (§6.3) |
 | `unifier.unify_join` | A join meets with `NoExpectation` and cannot reject (§6.5) |
 | `unifier.effect_report_is_impure_let`, `checker.let_impure_message` | An impure top-level `let` performs `IO`; the message must name the label instead |
@@ -632,7 +632,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | Stage | Scope | Tests |
 |---|---|---|
 | ~~S0 keywords~~ | **Landed** (#933). Reserve `handle`, `effect`. Code outside this repository renames first; then sprout-lang renames its uses (including spec §5.8's `handle(conn)` example) and adds the keywords to `lexer.is_keyword` and the IntelliJ lexer's `KEYWORDS` in one commit — the old seed lexes both spellings. tree-sitter-sprout highlights a keyword by the construct that holds it, so it gains `handle` and `effect` with their constructs in S3 and S4 | lexer test; IntelliJ lexer test; full suite |
-| S1 representation | `Effect` becomes labels plus variables; every verdict unchanged; golden IR unchanged | the full suite as is |
+| S1 representation | `Effect` becomes labels plus variables; every verdict unchanged; golden IR unchanged except the compiler-bundle smoke shape, which compiles `stdlib.compiler.*` | the full suite as is |
 | S2 effect-variable channels | §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, the extern rule, and the peer-join sites. Census of §6.5's shapes in their `IO` form across all known Sprout code, migrations, then the rules; Lean model | conformance per shape and per join site |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |

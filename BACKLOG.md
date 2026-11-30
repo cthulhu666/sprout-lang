@@ -2347,7 +2347,7 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   machinery and filter by prefix over visible names from imports plus declared names.
 - [ ] `P2` **A rendered effect variable leaks its generated name.** `list_fold` hovers as
   `(a -> b -> a !{$e14}) -> … !{$e14}` though the prelude declares `!{e}`. `types.effect_suffix`
-  prints `EffectVar name` verbatim and no rename reaches it — `build_var_rename` covers type
+  prints a variable's name verbatim and no rename reaches it — `build_var_rename` covers type
   variables only. Same defect class as the binder renaming fixed 2026-09-07, different machinery:
   effect vars live in `Scheme`'s `effect_vars` and have no display pass. Fix is the mirror of
   `rename_generated` over that list, with letters from a separate sequence so a type var and an

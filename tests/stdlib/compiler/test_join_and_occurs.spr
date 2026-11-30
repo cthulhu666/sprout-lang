@@ -44,14 +44,14 @@ fn main() -> Unit !{IO} =
                 ++ " ((InstanceInfo I (TConst Int) d) (InstanceInfo J (TConst Int) d)))")
 
     # --- scheme lists: tvars, evars, constraints, tuple items ---
-    let s0 = types.Scheme(Nil, Nil, tc("Int"), types.EffectPure, Nil)
+    let s0 = types.Scheme(Nil, Nil, tc("Int"), types.effect_pure, Nil)
     assert_eq(state, "scheme empty lists", iface_codec.encode_scheme(s0),
               "(Scheme () () (TConst Int) (EffectPure) ())")
-    let s1 = types.Scheme(["a"], ["e"], types.TTuple([tc("Int")]), types.EffectPure, [("#pos:0", "Eq")])
+    let s1 = types.Scheme(["a"], ["e"], types.TTuple([tc("Int")]), types.effect_pure, [("#pos:0", "Eq")])
     assert_eq(state, "scheme one each", iface_codec.encode_scheme(s1),
               "(Scheme (a) (e) (TTuple ((TConst Int))) (EffectPure) ((#pos:0 Eq)))")
     let s3 = types.Scheme(["a", "b", "c"], ["e", "f"], types.TTuple([tc("Int"), tc("Bool"), tv("a")]),
-                          types.EffectRow(["IO", "Net"]), [("#pos:0", "Eq"), ("Foo", "Ord")])
+                          types.effect_row(["IO"], ["Net"]), [("#pos:0", "Eq"), ("Foo", "Ord")])
     assert_eq(state, "scheme many each", iface_codec.encode_scheme(s3),
               "(Scheme (a b c) (e f) (TTuple ((TConst Int) (TConst Bool) (TVar a))) (EffectRow (IO Net)) ((#pos:0 Eq) (Foo Ord)))")
 
@@ -62,13 +62,13 @@ fn main() -> Unit !{IO} =
     let chain = dict_set("b", list_a, dict_empty())
     assert_true(state, "a ~ Maybe b rejected when b = List a",
                 is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TApp(tc("Maybe"), tv("b")))))
-    let fn_ty = types.TFunc(tc("Int"), tv("b"), types.EffectPure, types.OwnConsume)
+    let fn_ty = types.TFunc(tc("Int"), tv("b"), types.effect_pure, types.OwnConsume)
     assert_true(state, "a ~ Int -> b rejected when b = List a",
                 is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), fn_ty)))
     assert_true(state, "a ~ (Int, b) rejected when b = List a",
                 is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TTuple([tc("Int"), tv("b")]))))
     assert_true(state, "a ~ thunk b rejected when b = List a",
-                is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TThunk(tv("b"), types.EffectPure))))
+                is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TThunk(tv("b"), types.effect_pure))))
     assert_true(state, "a ~ List c accepted",
                 !is_err(unifier.unify_join(unifier.no_variances(), chain, dict_empty(), tv("a"), types.TApp(tc("List"), tv("c")))))
     assert_true(state, "a ~ (Int, b) accepted when b = Bool",

@@ -6,17 +6,44 @@ import stdlib.string as string
 # Effect rows
 # ---------------------------------------------------------------------------
 #
-# An effect row describes what side-effects a function may perform.
-#   EffectPure        — no effects (the function is pure)
-#   EffectIO          — concrete !{IO} label
-#   EffectRow labels  — closed row with arbitrary named labels (future use)
-#   EffectVar name    — open effect variable (e.g. from "fn f !{e}")
+# An effect is a list of labels (today only `IO`) and a list of effect variables
+# (`!{e}`, or a generated `$eN`). The constructors are private: build one with
+# `effect_pure`, `effect_io`, `effect_var` and `effect_row`, read one with
+# `effect_shape`. Pure is its own case, so asking for it is a tag check;
+# `effect_row` folds an empty row into it, so derived equality stays exact.
 
-export type Effect (..) deriving (Eq) =
+export type Effect deriving (Eq) =
   | EffectPure
-  | EffectIO
-  | EffectRow (List String)
-  | EffectVar String
+  | EffectRow (List String) (List String)
+
+export let effect_pure: Effect = EffectPure
+
+export let effect_io: Effect = EffectRow(["IO"], Nil)
+
+export fn effect_var(name: String) -> Effect = EffectRow(Nil, [name])
+
+# Each list keeps its order; no dedup, no sort.
+export fn effect_row(labels: List String, vars: List String) -> Effect =
+  match (labels, vars) with
+  | (Nil, Nil) -> EffectPure
+  | _ -> EffectRow(labels, vars)
+
+# The four cases today's effect rules tell apart. A site that matches on it
+# applies those rules, where IO is the top effect.
+export type EffectShape (..) =
+  | ShapePure
+  | ShapeIO
+  | ShapeVar String
+  | ShapeRow (List String) (List String)
+
+export fn effect_shape(e: Effect) -> EffectShape =
+  match e with
+  | EffectPure -> ShapePure
+  | EffectRow labels vars ->
+      match (labels, vars) with
+      | ([l], []) -> if effect_label_is_known(l) then ShapeIO else ShapeRow(labels, vars)
+      | ([], [v]) -> ShapeVar(v)
+      | _ -> ShapeRow(labels, vars)
 
 # ---------------------------------------------------------------------------
 # Parameter ownership (M4.6)
@@ -333,7 +360,7 @@ export fn unpacked_of(marker: Scheme) -> Maybe (String, String) =
   in Just((owner, written))
 
 export fn linear_bound_marker(vars: List String) -> Scheme =
-  Scheme(vars, Nil, TConst(type_id("Unit")), EffectPure, Nil)
+  Scheme(vars, Nil, TConst(type_id("Unit")), effect_pure, Nil)
 
 # A type's constructor names in declaration order, which the env otherwise
 # holds only per constructor (`@ctor:<name>` carries arity) or as one flattened
@@ -544,7 +571,7 @@ instance Eq TyVarId
 # Schemes  (∀ type_vars effect_vars. body_type !body_effects)
 # ---------------------------------------------------------------------------
 #
-# A monomorphic type is Scheme(Nil, Nil, t, EffectPure).
+# A monomorphic type is Scheme(Nil, Nil, t, effect_pure).
 # A polymorphic type binds quantified variables so they can be freshly
 # instantiated at each use site.
 
@@ -579,9 +606,6 @@ export fn type_list(a: Type) -> Type = TApp(TConst(type_id("List")), a)
 export fn type_maybe(a: Type) -> Type = TApp(TConst(type_id("Maybe")), a)
 export fn type_result(e: Type, a: Type) -> Type = TApp(TApp (TConst(type_id("Result")), e), a)
 
-export let effect_pure = EffectPure
-export let effect_io = EffectIO
-
 # Where a written `!{...}` lands on a type. It attaches to the INNERMOST arrow,
 # matching parser.make_type_arrow's hoist, so `(a -> b -> C) !{IO}` and
 # `a -> b -> C !{IO}` denote one type. A thunk IS an arrow and takes the effect
@@ -614,8 +638,8 @@ fn attach_along_spine(p: Type, r: Type, e: Effect, own: Ownership, eff: Effect) 
 # The one place a written `!{...}` annotation becomes an Effect.
 #
 # `infer` and `iface_codec` each grew their own copy of this, and they did NOT
-# agree: iface_codec's built `EffectRow(["IO"])` for every annotation, where
-# infer's built `EffectIO`. `unify_effects` has no rule relating a one-element
+# agree: iface_codec built a one-element row for every annotation, where
+# infer built the concrete IO effect. `unify_effects` has no rule relating a one-element
 # row to the concrete label it contains, so the two would not unify — which cost
 # nothing while nothing compared two effects, and is a hazard now that arrow
 # effects meet. (iface_codec's copy fed only the encoder, whose output no
@@ -623,23 +647,17 @@ fn attach_along_spine(p: Type, r: Type, e: Effect, own: Ownership, eff: Effect) 
 # that one value must not have two spellings.) Both now delegate here.
 export fn effect_from_labels(labels: Maybe (List String)) -> Effect =
   match labels with
-  | Nothing -> EffectPure
+  | Nothing -> effect_pure
   | Just ls -> effect_of_label_list(ls)
 
+# Split by the IO rule, then built like any other effect, so `!{IO, e}` is the
+# value `effect_row(["IO"], ["e"])`.
 fn effect_of_label_list(ls: List String) -> Effect =
-  match ls with
-  | Nil -> EffectPure
-  | Cons label rest ->
-      match rest with
-      | Nil -> effect_of_single_label(label)
-      | _ -> EffectRow(ls)
+  let (labels, vars) = list_partition(effect_label_is_known, ls)
+  in effect_row(labels, vars)
 
-fn effect_of_single_label(label: String) -> Effect =
-  if label == "IO" then EffectIO else EffectVar(label)
-
-# The concrete effect labels v0 defines. The label→constructor map above must
-# gain an arm per effect anyway; this exists so every place that only asks
-# "is this a label or a variable?" shares one answer.
+# The concrete effect labels v0 defines. Every place that only asks
+# "is this a label or a variable?" shares this one answer.
 export fn effect_label_is_known(name: String) -> Bool =
   name == "IO"
 
@@ -649,7 +667,7 @@ export fn effect_label_is_known(name: String) -> Bool =
 # not share is one they will disagree on.
 export fn effect_label_is_var(name: String) -> Bool = source.is_lowercase_name(name)
 
-# Every name an `EffectVar` may legitimately carry: what source can write, plus
+# Every name an effect variable may legitimately carry: what source can write, plus
 # the `$eN` that `unifier.fresh_effect` generates and an interface records
 # verbatim. `$` is not an identifier start (tests/stdlib/test_lexer_dollar_
 # reserved.spr), so admitting it cannot readmit a source-writable label.
@@ -666,28 +684,26 @@ export fn effect_var_name_is_wellformed(name: String) -> Bool =
 # than rank it: either to leave it to rule 9, or, where rule 9 cannot see it, to
 # reject it in rule 9's own words.
 export fn effect_is_row(e: Effect) -> Bool =
-  match e with
-  | EffectRow _ -> true
-  | EffectPure -> false
-  | EffectIO -> false
-  | EffectVar _ -> false
+  match effect_shape(e) with
+  | ShapeRow _ _ -> true
+  | ShapePure -> false
+  | ShapeIO -> false
+  | ShapeVar _ -> false
 
 # Beside `effect_is_row` for its reason: `unifier` and the callee-purity check each asked these and
 # each kept its own answer. Every variant is spelled out so a fifth one has to be
 # decided rather than silently answered false.
 export fn effect_is_io(e: Effect) -> Bool =
-  match e with
-  | EffectIO -> true
-  | EffectPure -> false
-  | EffectVar _ -> false
-  | EffectRow _ -> false
+  match effect_shape(e) with
+  | ShapeIO -> true
+  | ShapePure -> false
+  | ShapeVar _ -> false
+  | ShapeRow _ _ -> false
 
 export fn effect_is_pure(e: Effect) -> Bool =
   match e with
   | EffectPure -> true
-  | EffectIO -> false
-  | EffectVar _ -> false
-  | EffectRow _ -> false
+  | EffectRow _ _ -> false
 
 # Rule 9's row rejection, in one wording. Two passes reach it — `checker` for a
 # signature, `infer` for a class method it is the only side that can see — and
@@ -709,23 +725,23 @@ export fn effect_declared_at_most(inner: Effect, outer: Effect) -> Bool =
 # instantiated per call site, so it cannot cover a concrete `!{IO}` inner; on the
 # INNER side it absorbs whatever the body performs, so pure cannot cover it.
 #
-# `EffectRow` has no rank: it is outside the order, so it is neither within
+# A row has no rank: it is outside the order, so it is neither within
 # another effect nor a thing another effect is within. Callers must ask
 # `effect_is_row` first — rule 9 owns a row, and reports it with a message that
 # says so.
 fn effect_declared_rank(e: Effect) -> Maybe Int =
-  match e with
-  | EffectPure -> Just(0)
-  | EffectVar _ -> Just(1)
-  | EffectIO -> Just(2)
-  | EffectRow _ -> Nothing
+  match effect_shape(e) with
+  | ShapePure -> Just(0)
+  | ShapeVar _ -> Just(1)
+  | ShapeIO -> Just(2)
+  | ShapeRow _ _ -> Nothing
 
 # ---------------------------------------------------------------------------
 # Scheme accessors / constructors
 # ---------------------------------------------------------------------------
 
 export fn mono(t: Type) -> Scheme =
-  Scheme(Nil, Nil, t, EffectPure, Nil)
+  Scheme(Nil, Nil, t, effect_pure, Nil)
 
 # Build a scheme that quantifies the effect variables its own signature binds.
 #
@@ -789,10 +805,9 @@ fn ftv_list_acc(items: List Type, acc: List String) -> List String =
 export fn ftv(t: Type) -> List String =
   list_dedup(ftv_acc(t, Nil))
 
-# The effect VARIABLES a bare effect names. `EffectVar` is the ordinary case; a
-# row contributes every label that is not the concrete `IO`, mirroring
-# `effect_of_single_label`'s rule that `IO` is the one concrete label in v0 and
-# any other identifier is a variable.
+# The effect VARIABLES a bare effect names. A lone variable is the ordinary case; a
+# row contributes its vars, mirroring `effect_label_is_known`'s rule that `IO` is
+# the one concrete label in v0 and any other identifier is a variable.
 #
 # `IO` must never be counted here. This feeds `scheme_quantified`, which freshens
 # what it returns, and freshening `IO` would turn the one concrete effect into a
@@ -804,16 +819,8 @@ export fn ftv(t: Type) -> List String =
 # that `scheme_quantified` exists to prevent, just via a different spelling.
 export fn ftv_effect(e: Effect) -> List String =
   match e with
-  | EffectVar name -> Cons(name, Nil)
-  | EffectRow labels -> effect_var_labels(labels)
-  | _ -> Nil
-
-fn effect_var_labels(labels: List String) -> List String =
-  match labels with
-  | Nil -> Nil
-  | Cons label rest ->
-      if effect_label_is_known(label) then effect_var_labels(rest)
-      else Cons(label, effect_var_labels(rest))
+  | EffectPure -> Nil
+  | EffectRow _ vars -> vars
 
 # Every effect variable reachable from a type, including the ones buried in a
 # parameter's arrow. `ftv_effect` above sees only a bare Effect, which for a
@@ -822,7 +829,7 @@ fn effect_var_labels(labels: List String) -> List String =
 # top-level `!{e}` and the parameter's `!{e}` are the SAME variable, so scanning
 # the top level alone happens to find it; but `fn twice(f: a -> a !{e}) -> a`
 # has one only in parameter position, and a scheme that fails to quantify it
-# shares a single global EffectVar across every instantiation in the program.
+# shares a single global effect variable across every instantiation in the program.
 export fn ftv_effect_type(t: Type) -> List String =
   list_dedup(ftv_effect_type_acc(t, Nil))
 
@@ -878,8 +885,8 @@ export fn scheme_has_multi_label_row(s: Scheme) -> Bool =
   | _ -> true
 
 fn effect_row_labels(e: Effect) -> List String =
-  match e with
-  | EffectRow labels -> labels
+  match effect_shape(e) with
+  | ShapeRow labels vars -> labels ++ vars
   | _ -> Nil
 
 fn type_row_labels(t: Type) -> List String =
@@ -930,11 +937,11 @@ fn join_list(sep: String, xs: List String) -> String =
       | _ -> h ++ sep ++ join_list(sep, t)
 
 fn effect_suffix(e: Effect) -> String =
-  match e with
-  | EffectPure -> ""
-  | EffectIO -> " !{IO}"
-  | EffectVar name -> " !{" ++ name ++ "}"
-  | EffectRow labels -> " !{" ++ join_list(", ", labels) ++ "}"
+  match effect_shape(e) with
+  | ShapePure -> ""
+  | ShapeIO -> " !{IO}"
+  | ShapeVar name -> " !{" ++ name ++ "}"
+  | ShapeRow labels vars -> " !{" ++ join_list(", ", labels ++ vars) ++ "}"
 
 fn wrap_parens(s: String) -> String =
   "(" ++ s ++ ")"
@@ -989,11 +996,11 @@ export fn type_to_string(t: Type) -> String =
   type_to_string_aux(t, false)
 
 export fn effect_to_string(e: Effect) -> String =
-  match e with
-  | EffectPure -> "pure"
-  | EffectIO -> "!{IO}"
-  | EffectVar name -> "!{" ++ name ++ "}"
-  | EffectRow labels -> "!{" ++ join_list(", ", labels) ++ "}"
+  match effect_shape(e) with
+  | ShapePure -> "pure"
+  | ShapeIO -> "!{IO}"
+  | ShapeVar name -> "!{" ++ name ++ "}"
+  | ShapeRow labels vars -> "!{" ++ join_list(", ", labels ++ vars) ++ "}"
 
 fn scheme_body(s: Scheme) -> String =
   type_to_string(scheme_type(s)) ++ scheme_effect_suffix(scheme_type(s), scheme_effects(s))
@@ -1328,12 +1335,14 @@ fn alpha_rename(prefix: String, vars: List String, n: Int, acc: Dict String) -> 
   | Nil -> acc
   | Cons v rest -> alpha_rename(prefix, rest, n + 1, dict_set(v, prefix ++ int_to_string(n), acc))
 
+# Only variables are renamed: `IO` is never a rename key.
 fn rename_effect(rename: Dict String, e: Effect) -> Effect =
-  match e with
-  | EffectVar name -> EffectVar(maybe_with_default(name, dict_get(name, rename)))
-  | EffectRow labels -> EffectRow(list_map(\l -> maybe_with_default(l, dict_get(l, rename)), labels))
-  | EffectPure -> e
-  | EffectIO -> e
+  match effect_shape(e) with
+  | ShapeVar name -> effect_var(maybe_with_default(name, dict_get(name, rename)))
+  | ShapeRow labels vars ->
+      effect_row(labels, list_map(\v -> maybe_with_default(v, dict_get(v, rename)), vars))
+  | ShapePure -> e
+  | ShapeIO -> e
 
 fn rename_type_effects(rename: Dict String, t: Type) -> Type =
   match t with

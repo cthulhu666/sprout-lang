@@ -782,7 +782,7 @@ fn prepend_func_params(params: List types.Type, ret: types.Type) -> types.Type =
   match params with
   | Nil -> ret
   | Cons param rest ->
-      types.TFunc(param, prepend_func_params(rest, ret), types.EffectPure, types.OwnConsume)
+      types.TFunc(param, prepend_func_params(rest, ret), types.effect_pure, types.OwnConsume)
 
 fn collect_slots_from_method_map(methods: List String, method_map: Dict String, pos: source.SourcePos) -> List typed_ast.TypedExpr =
   match methods with
