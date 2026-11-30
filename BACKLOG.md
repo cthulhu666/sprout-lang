@@ -16,6 +16,12 @@ Legend:
 
 **Effects**
 
+- [ ] `P1` **An unannotated parameter's effect variable escapes generalisation; pure code does IO.**
+  `fn go(f, x) = f(x)` checks as `forall a b. (a -> b !{$b_unann@main.go/f/0}) -> a -> b`: the
+  binding-group placeholder for `f`'s effect is neither quantified nor resolved at the group
+  boundary, so `fn p() -> Unit = go(\s -> print(s), "hi")` is accepted and prints. Quantify it
+  with the group's type placeholders (`docs/binding-group-inference-v0.md` §7.1). Owned by
+  `docs/effect-handlers-v0.md` §6.5, stage S2: with labels it reaches an unhandled perform.
 - [ ] `P2` **A peer join still swallows an OPEN effect variable, and nothing rules it out.**
   `unify_join` passes `NoExpectation`, so `bound_role` answers `NoBound` and `arrow_effect_meet`
   has no reject path — at every depth bar an invariant argument, which meets in `Exact`. The five

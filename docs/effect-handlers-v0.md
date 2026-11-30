@@ -253,9 +253,10 @@ An arrow parameter reverses the direction, as today (spec §7 rule 8).
 
 **Peer join** (`if`, `match`): a fresh flexible result variable; each branch enters it.
 
-**A call's row** is the callee's row after substitution. At generalisation a flexible variable
-free in the binding group's types is quantified, as today (spec §7 rule 16), so
-`fn go(f, x) = f(x)` stays effect-polymorphic; any other flexible variable resolves to its floor.
+**A call's row** is the callee's row after substitution. At generalisation a flexible variable free
+in the binding group's types is quantified, as today (spec §7 rule 16), so `fn go(f, x) = f(x)` is
+effect-polymorphic once S2 quantifies its parameter's placeholder (§6.5); any other flexible
+variable resolves to its floor.
 
 Rule 2's `w := v` is equality, as `bind_open` binds today, not a one-way edge. It is
 conservative: labels that reach `v` from another argument reach `w` too. Passing a pure `k`,
@@ -276,19 +277,25 @@ For `handle e with L` and its branches:
 - **The check waits for the binding group's end.** The `handle`'s own row is a fresh flexible
   variable `u`, and the rest of this list is parked as an obligation, the way
   `unifier.park_bound_obligation` parks a bound. A declaration's obligations are taken where
-  `take_bound_obligations` is read, and checked where `typecheck_fn_group` runs
-  `group_linear_error`: once every member of the binding group is inferred, under the group's
-  final substitution, before it generalises (`docs/binding-group-inference-v0.md` §6). A
-  declaration that is not mutually recursive is a group of one; so is a top-level `let`.
+  `take_bound_obligations` is read, and checked where bound obligations are, in
+  `bound_obligation_error`. Three paths reach it: `group_linear_error`, once every member of a
+  function group is inferred, under the group's final substitution, before it generalises
+  (`docs/binding-group-inference-v0.md` §6; a function that is not mutually recursive is a group of
+  one); `finish_instance_method_checked`, for an instance method, which stays outside the threaded
+  group (same doc §7); and `typecheck_decl`, inline, for a top-level `let`. The solve below runs on
+  each path over that path's obligations.
 - **A group's obligations are solved together.** A flexible variable free in a member's type after
-  the group's substitution is quantified at generalisation, so it counts as rigid; a `u` never
-  does. Every other flexible variable, each `u` included, stands for its floor. The solve repeats
-  one step until no floor grows: for each obligation, resolve `e`'s row with the current floors,
-  and add it without `L`, joined with every branch's row, to `u`'s floor. Floors only grow, and
-  only by labels and rigid variables already in the group, so the solve ends, and its answer is
-  the least one whatever order the obligations were parked in: an inner `handle` before or after
-  the outer one, or a sibling whose `u` reaches another's operand through a shared variable (a
-  closure in a `Ref`). Each `u` is then bound to its floor, as `record_lower` binds today. So
+  the group's substitution is quantified at generalisation, so it counts as rigid; a `u` never does.
+  When rule 2 has merged a `u` with such a variable, the merged variable is a `u`: the solve fills
+  it and binds it, so it is no longer free. That is conservative: in
+  `fn go(f) = twice(f, \_ -> handle (draw()) with Gfx | …)`, `go` then takes only an `f` whose row
+  fits that floor. Every other flexible variable, each `u` included, stands for its floor. The solve
+  repeats one step until no floor grows: for each obligation, resolve `e`'s row with the current
+  floors, and add it without `L`, joined with every branch's row, to `u`'s floor. Floors only grow,
+  and only by labels and rigid variables already in the group, so the solve ends, and its answer is
+  the least one whatever order the obligations were parked in: an inner `handle` before or after the
+  outer one, or a sibling whose `u` reaches another's operand through a shared variable (a closure
+  in a `Ref`). Each `u` is then bound to its floor, as `record_lower` binds today. So
   `handle (list_each(\s -> shader_bind(s), shaders)) with Gfx` checks, and the verdict does not
   depend on order.
 - **The effect report waits for the solve.** Today `record_effect_report` runs before
@@ -303,12 +310,13 @@ For `handle e with L` and its branches:
 
   ```sprout
   fn count(f: Unit -> Unit !{e}) -> Unit !{e} =
-    handle (do_both(f)) with Gfx
+    handle (both(\u -> draw_cube(0, 0, 0, 1, red), f)) with Gfx
     | draw_cube(x, y, z, size, c) -> tally(x)
     | …
   ```
 
-  where `do_both` draws itself and then calls `f`.
+  where `both(g: Unit -> Unit !{e}, h: Unit -> Unit !{e}) -> Unit !{e}` calls `g`, then `h`, so the
+  operand's row is `{Gfx} ∪ e` though no signature writes it.
 - Each branch binds the operation's parameter names at their declared types; its type must be the
   operation's result type.
 - After the solve, each `u`'s floor must fit its ceiling (§6.2 rule 3).
@@ -356,7 +364,7 @@ exist. `docs/effect-subsumption-v0.md` §8 calls its own list of such shapes "kn
 the list below is the starting point for S2's census, not a proof of completeness, and the trap in
 a perform (§7) stays so that a missed channel fails loudly.
 
-**Declarations.** Six shapes:
+**Declarations.** Seven shapes:
 
 - `fn sneak() -> Unit !{e} = draw_cube(…)` — a body performing a label under a declared variable.
 - `fn pure_apply(g: Int -> Int !{e}, n: Int) -> Int = g(n)` — a call through a variable
@@ -369,6 +377,12 @@ a perform (§7) stays so that a missed channel fails loudly.
   it lets `main` call `io_apply(\u -> draw_cube(…))`.
 - An instance method declaring `!{e}` whose body performs `IO` or a label, under a class method
   declaring `!{e}` — the class/instance form spec §7 rule 8 and effect-subsumption §8 leave open.
+- `fn go(f, x) = f(x)` — an unannotated parameter. Its effect variable is a binding-group
+  placeholder, kept out of the binder list like the type placeholders, and nothing quantifies or
+  resolves it at the group boundary: today `go` checks as
+  `forall a b. (a -> b !{$b_unann@main.go/f/0}) -> a -> b`, and
+  `fn p() -> Unit = go(\s -> print(s), "hi")` is accepted and prints (BACKLOG). S2 quantifies it
+  with the group's type placeholders.
 
 **Rule.** A declaration's quantified effect variables are rigid in its body, as type variables
 already can be (`unifier.fresh_skolem`). An instance method's own `!{e}` is rigid in its body like
@@ -380,14 +394,18 @@ call to `list_each` from inside another function is unaffected — this is the g
 **Externs.** An `extern fn` has no body to check, and C can call a callback or return a closure
 whenever it likes, so in v0 an extern's signature may name no effect variable and no label but `IO`
 — in its declared row, or on any arrow in its parameter or result types. That rules out
-`extern fn call_cb(f: Unit -> Unit !{e}) -> Unit !{IO}`, `extern fn run(f: Unit -> Unit !{Gfx})`
-and `extern fn mk() -> (Unit -> Unit !{e})` alike, rather than one shape at a time. One extern in
-this repository
-names effect variables: `tests/conformance/package_resolution/app_extern_redeclare_renamed_vars.spr`
-declares `__apply_eff(f: a -> b !{e}) -> b !{e}` twice, to test that renamed variables give one
-signature. S2 keeps that test with type variables only and adds a failure fixture for the
-effect-variable form. A labelled callback for C belongs behind a Sprout wrapper that handles the
-label first.
+`extern fn call_cb(f: Unit -> Unit !{e}) -> Unit !{IO}`, `extern fn run(f: Unit -> Unit !{Gfx})` and
+`extern fn mk() -> (Unit -> Unit !{e})` alike, rather than one shape at a time. One extern in this
+repository names effect variables:
+`tests/conformance/package_resolution/app_extern_redeclare_renamed_vars.spr` declares
+`__apply_eff(f: a -> b !{e}) -> b !{e}` twice, to test that renamed variables give one signature. S2
+keeps that test with type variables only and adds a failure fixture for the effect-variable form. A
+labelled callback for C belongs behind a Sprout wrapper that handles the label first. An extern
+whose result type variable no parameter fixes, like
+`extern fn __task_await(task_id: Int) -> a !{IO}`, is already an unchecked cast to any type, and so
+to any arrow and row; this rule does not close that, and goal 7 holds only for code that calls such
+an extern through its typed wrapper (`task_await(task: Task a) -> a !{IO}`). S2's census lists these
+externs; requiring every result type variable to occur in a parameter is a later rule.
 
 **Peer joins.** BACKLOG's "A peer join still swallows an OPEN effect variable":
 `unifier.unify_join` passes `NoExpectation`, so `arrow_effect_meet` has no reject path at the five
@@ -519,14 +537,15 @@ justification.
 
 - **Two fields on `Task`** in `runtime/sprout_scheduler.c`: `handlers`, the list head, and
   `masked`, the most recently masked frame. Task-0 has both; a new task starts with both null.
-- **Rooting**: each is one fixed slot, rooted as `work` and `chan_pending` are (`task_create`;
-  `sprout_scheduler_init` for task-0). Masked frames form a chain through their `saved_masked`
-  slots, so the chain and every saved head hang from `masked`; masking allocates nothing. A frame is
-  never masked twice at once, so the chain never cycles. A frame is masked only by its own branch,
-  and is off the list while that branch runs, so no lookup inside it finds the frame again. An
-  unmasked branch's lookups reach only frames pushed inside it (§7). Frames are never shared between
-  tasks. A change to what an unmasked branch may perform — §11's partial handlers, a narrower mask
-  test — must re-check both. A force-dropped task's fields are never read after the drop.
+- **Rooting**: each is one fixed slot, rooted where `task_create` roots `work` and `chan_pending`,
+  and for task-0 where `sprout_scheduler_init` roots `g_task0.chan_pending` (task-0 has no `work`
+  root to copy). Masked frames form a chain through their `saved_masked` slots, so the chain and
+  every saved head hang from `masked`; masking allocates nothing. A frame is never masked twice at
+  once, so the chain never cycles. A frame is masked only by its own branch, and is off the list
+  while that branch runs, so no lookup inside it finds the frame again. An unmasked branch's lookups
+  reach only frames pushed inside it (§7). Frames are never shared between tasks. A change to what
+  an unmasked branch may perform — §11's partial handlers, a narrower mask test — must re-check
+  both. A force-dropped task's fields are never read after the drop.
 - **Write barrier**: the save slots are written into a frame that may already be marked, so each
   write goes through the GC write barrier (`sprout_gc_write_barrier`).
 - **Functions**, each reading `g_current_task`:
@@ -599,6 +618,11 @@ save in the branch.** Rejected:
   large effect, against one frame.
 
 ## 10. Stages
+
+§6.5's shapes and §6.7's sites are where a stage starts, not a proof that they are complete. Each
+stage first greps every caller of the functions it changes (`take_bound_obligations`,
+`record_effect_report`, `bound_obligation_error`, …) and adds a test per path it finds; the trap
+in a perform (§7) catches what that misses.
 
 Each stage is one PR, tests first (AGENTS.md Definition of Ready), with a reseed, the golden-IR
 diff and the rooting-cost gate. A stage that edits a spec section the Lean model snapshots
