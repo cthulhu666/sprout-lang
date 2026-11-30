@@ -268,35 +268,38 @@ let ctor_tag_kind: sprout_ir.IRType = sprout_ir.IRTScalar(type_kind.ctor_tag)
 #   IRTHeap    — everything else with a known type
 #   IRTUnknown — type lookup failed (conservative; ir_rooting treats as heap)
 # O(n) where n = body size (scans body for the TVar occurrence).
-fn capture_kind(v: String, body: typed_ast.TypedExpr) -> sprout_ir.IRType =
+fn capture_kind(table: type_kind.TransparentTable, v: String,
+                body: typed_ast.TypedExpr) -> sprout_ir.IRType =
   match find_capture_type(body, v) with
   | Nothing -> sprout_ir.IRTUnknown
-  | Just t -> scalar_or(type_kind.scalar_of_type(t), sprout_ir.IRTHeap)
+  | Just t -> scalar_or(type_kind.scalar_of_type(table, t), sprout_ir.IRTHeap)
 
 # Build a parallel list of kinds for each name in `frees`, given the lambda body.
 # O(n * m) where n = frees length, m = body size.
-fn build_capture_kinds(frees: List String, body: typed_ast.TypedExpr) -> List sprout_ir.IRType =
+fn build_capture_kinds(table: type_kind.TransparentTable, frees: List String,
+                       body: typed_ast.TypedExpr) -> List sprout_ir.IRType =
   match frees with
   | Nil -> Nil
-  | Cons v rest -> Cons(capture_kind(v, body), build_capture_kinds(rest, body))
+  | Cons v rest -> Cons(capture_kind(table, v, body), build_capture_kinds(table, rest, body))
 
 # Map a source-level TypeExpr annotation (or its absence) to an IRType used as
 # the IRFunction param kind.  Known-scalar annotations → IRTScalar, other
 # explicit annotations → IRTHeap, missing annotation → IRTUnknown.  All three
 # enter heap_origin EXCEPT IRTScalar, so the IRTUnknown fallback is correctness-
 # safe (over-roots) while preserving the "we didn't have type info" signal.
-fn ann_to_irtype(ann: Maybe ast.TypeExpr) -> sprout_ir.IRType =
+fn ann_to_irtype(table: type_kind.TransparentTable, ann: Maybe ast.TypeExpr) -> sprout_ir.IRType =
   match ann with
-  | Just te -> scalar_or(type_kind.scalar_of_type_expr(te), sprout_ir.IRTHeap)
+  | Just te -> scalar_or(type_kind.scalar_of_type_expr(table, te), sprout_ir.IRTHeap)
   | Nothing -> sprout_ir.IRTUnknown
 
 # IRFunction's params field: each param's name with its annotation's IR type.
-fn ast_params_to_irtype_pairs(params: List ast.Param) -> List (String, sprout_ir.IRType) =
-  list_map(param_irtype_pair, params)
+fn ast_params_to_irtype_pairs(table: type_kind.TransparentTable,
+                              params: List ast.Param) -> List (String, sprout_ir.IRType) =
+  list_map(param_irtype_pair(table, _), params)
 
-fn param_irtype_pair(p: ast.Param) -> (String, sprout_ir.IRType) =
+fn param_irtype_pair(table: type_kind.TransparentTable, p: ast.Param) -> (String, sprout_ir.IRType) =
   match p with
-  | ast.Param name ann _ -> (name, ann_to_irtype(ann))
+  | ast.Param name ann _ -> (name, ann_to_irtype(table, ann))
 
 # Build the IRLoadEnvSlot ops for the lifted lambda entry block.
 # Each free var at index i gets: IRLoadEnvSlot(temp base+i, "%p$env$", i+1, kind).
@@ -451,7 +454,8 @@ fn build_load_env_ops_go(frees: List String, kinds: List sprout_ir.IRType, base_
 # check a compile error instead.
 export fn build_ctor_table(decls: List typed_ast.TypedDecl) ->
     Result String (Dict sprout_ir.CtorInfo, List sprout_ir.CtorReg) =
-  build_ctor_table_acc(decls, 0, dict_empty(), Nil, (tables.order, tables.supers))
+  build_ctor_table_acc(decls, type_kind.transparent_table(decls), 0, dict_empty(), Nil,
+                       (tables.order, tables.supers))
   where tables = typed_ast.class_tables(decls)
 
 # Every write to the ctor table goes through here: Err when `name` is already keyed.
@@ -461,7 +465,8 @@ fn ctor_table_put(name: String, info: sprout_ir.CtorInfo,
   | Just _ -> Err("internal error: constructor `" ++ name ++ "` is declared twice in one module")
   | Nothing -> Ok(dict_set(name, info, acc))
 
-fn build_ctor_table_acc(decls: List typed_ast.TypedDecl, next_tag: Int,
+fn build_ctor_table_acc(decls: List typed_ast.TypedDecl, table: type_kind.TransparentTable,
+                        next_tag: Int,
                         acc: Dict sprout_ir.CtorInfo,
                         regs: List sprout_ir.CtorReg,
                         cenv: (Dict (List String), Dict (List String))) ->
@@ -471,23 +476,23 @@ fn build_ctor_table_acc(decls: List typed_ast.TypedDecl, next_tag: Int,
   | Cons decl rest ->
       match decl with
       | typed_ast.TPassThrough (ast.TypeDecl type_name _ ctors _ mult _ _) ->
-          match register_ctor_entries(ctors, next_tag, max_arity_of(ctors, 0), list_length(ctors) == 1,
+          match register_ctor_entries(ctors, table, next_tag, max_arity_of(ctors, 0), list_length(ctors) == 1,
                                      is_linear(ast.ctors_multiplicity(mult, ctors)), type_name,
                                      acc, regs, cenv) with
           | Err msg -> Err(msg)
-          | Ok (acc1, new_tag, regs1) -> build_ctor_table_acc(rest, new_tag, acc1, regs1, cenv)
+          | Ok (acc1, new_tag, regs1) -> build_ctor_table_acc(rest, table, new_tag, acc1, regs1, cenv)
       # Wrap types: synthetic ctor with tag sentinel -1 (mirrors codegen.sprout wrap_tag() = -1).
       # Not added to regs — wrap types have no runtime allocation or tag.
       # next_tag is not incremented: wrap consumes no numeric tag slot.
       | typed_ast.TPassThrough (ast.WrapDecl type_name _ inner _ mult _ _) ->
           let acc1 = try ctor_table_put(type_name,
                        sprout_ir.CtorInfo(tag = -1, arity = 1, max_arity = 1,
-                                          field_kinds = fk.ctor_field_kinds_string([inner]),
+                                          field_kinds = fk.ctor_field_kinds_string(table, [inner]),
                                           field_names = Nil, sole = true,
                                           linear = is_linear(mult), type_name = type_name,
-                                          scalar_only = fk.ctor_fields_scalar_only([inner], 0)),
+                                          scalar_only = fk.ctor_fields_scalar_only(table, [inner], 0)),
                        acc)
-          in build_ctor_table_acc(rest, next_tag, acc1, regs, cenv)
+          in build_ctor_table_acc(rest, table, next_tag, acc1, regs, cenv)
       # Records: a single-constructor product keyed by the type name.  It carries
       # a real tag/arity (it allocates a boxed object via IRMakeCtor, unlike wrap)
       # plus declaration-order field names so codegen can resolve `.field` offsets
@@ -498,13 +503,13 @@ fn build_ctor_table_acc(decls: List typed_ast.TypedDecl, next_tag: Int,
               acc1 = try ctor_table_put(type_name,
                        sprout_ir.CtorInfo(tag = next_tag, arity = list_length(fields),
                                           max_arity = list_length(fields),
-                                          field_kinds = fk.ctor_field_kinds_string(exprs),
+                                          field_kinds = fk.ctor_field_kinds_string(table, exprs),
                                           field_names = list_map(record_field_name, fields), sole = true,
                                           linear = is_linear(mult), type_name = type_name,
-                                          scalar_only = fk.ctor_fields_scalar_only(exprs, 0)),
+                                          scalar_only = fk.ctor_fields_scalar_only(table, exprs, 0)),
                        acc)
-          in build_ctor_table_acc(rest, next_tag + 1, acc1, regs, cenv)
-      | _ -> build_ctor_table_acc(rest, next_tag, acc, regs, cenv)
+          in build_ctor_table_acc(rest, table, next_tag + 1, acc1, regs, cenv)
+      | _ -> build_ctor_table_acc(rest, table, next_tag, acc, regs, cenv)
 
 fn is_linear(m: ast.Multiplicity) -> Bool =
   match m with
@@ -580,8 +585,8 @@ fn max_arity_of(ctors: List ast.TypeConstructor, m: Int) -> Int =
           match list_length(args) with
           | n -> max_arity_of(rest, if n > m then n else m)
 
-fn register_ctor_entries(ctors: List ast.TypeConstructor, next_tag: Int,
-                         max_ar: Int, sole: Bool, linear: Bool, type_name: String,
+fn register_ctor_entries(ctors: List ast.TypeConstructor, table: type_kind.TransparentTable,
+                         next_tag: Int, max_ar: Int, sole: Bool, linear: Bool, type_name: String,
                          acc: Dict sprout_ir.CtorInfo,
                          regs: List sprout_ir.CtorReg,
                          cenv: (Dict (List String), Dict (List String))) ->
@@ -599,7 +604,7 @@ fn register_ctor_entries(ctors: List ast.TypeConstructor, next_tag: Int,
           # The count must equal what construction's dict expansion emits; both
           # derive from types.witness_slots_for_class so they cannot drift.
           register_ctor_one(ctor_name, ctor_args, witness_slot_count(exist_constraints, cenv),
-                            rest, next_tag, max_ar, sole, linear, type_name, acc, regs, cenv)
+                            rest, table, next_tag, max_ar, sole, linear, type_name, acc, regs, cenv)
 
 # /code-review fix #9: helper that computes arity and fks ONCE per ctor.
 # Without this, register_ctor_entries called list_length(ctor_args) and
@@ -609,7 +614,8 @@ fn register_ctor_entries(ctors: List ast.TypeConstructor, next_tag: Int,
 # we factor the duplicate computation into this helper where the where
 # binding is visible to the call body.
 fn register_ctor_one(ctor_name: String, ctor_args: List ast.TypeExpr, witness_slots: Int,
-                     rest: List ast.TypeConstructor, next_tag: Int, max_ar: Int,
+                     rest: List ast.TypeConstructor, table: type_kind.TransparentTable,
+                     next_tag: Int, max_ar: Int,
                      sole: Bool, linear: Bool, type_name: String, acc: Dict sprout_ir.CtorInfo,
                      regs: List sprout_ir.CtorReg,
                      cenv: (Dict (List String), Dict (List String))) ->
@@ -618,12 +624,12 @@ fn register_ctor_one(ctor_name: String, ctor_args: List ast.TypeExpr, witness_sl
                sprout_ir.CtorInfo(tag = next_tag, arity = arity, max_arity = max_ar,
                                   field_kinds = fks, field_names = Nil,
                                   sole = sole, linear = linear, type_name = type_name,
-                                  scalar_only = fk.ctor_fields_scalar_only(ctor_args, witness_slots)),
+                                  scalar_only = fk.ctor_fields_scalar_only(table, ctor_args, witness_slots)),
                acc)
-  in register_ctor_entries(rest, next_tag + 1, max_ar, sole, linear, type_name, acc1,
+  in register_ctor_entries(rest, table, next_tag + 1, max_ar, sole, linear, type_name, acc1,
                            Cons(sprout_ir.CtorReg(ctor_name, next_tag, arity, fks), regs), cenv)
   where arity = list_length(ctor_args) + witness_slots
-        fks = fk.ctor_field_kinds_string(ctor_args) ++ string.repeat("p", witness_slots)
+        fks = fk.ctor_field_kinds_string(table, ctor_args) ++ string.repeat("p", witness_slots)
 
 # Stage 0b: physical heap-field slots a constrained existential's packed
 # dictionaries occupy = the total number of dictionary methods across each
@@ -648,10 +654,13 @@ fn witness_slot_count(exist_constraints: List ast.TypeConstraint,
 # `groups` maps a fn in a recursive group to that group's members (docs/arg-cpr-v0.md).
 # `eta_wrappers_ref` maps a top-level fn to the name of its eta wrapper, minted at the
 # first reference and reused by the rest (eta_wrapper_for).
+# `transparent` is every `wrap` and `type alias` read as the type it stands for, so a
+# `wrap` over a scalar classifies as that scalar (type_kind.transparent_table).
 export type ProgEnv (..) = (ctors: Dict sprout_ir.CtorInfo, top_level: Set, let_names: Set,
                             fn_arities: Dict FnInfo, lambda_ctr_ref: Ref Int,
                             lifted_idx_ref: Ref (Dict Int), adt_index: Dict (List (Int, Int)),
-                            argw: Dict Int, groups: Dict Set, eta_wrappers_ref: Ref (Dict String))
+                            argw: Dict Int, groups: Dict Set, eta_wrappers_ref: Ref (Dict String),
+                            transparent: type_kind.TransparentTable)
 
 export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict sprout_ir.CtorInfo) -> ProgEnv !{IO} =
   do
@@ -659,12 +668,14 @@ export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict sprout_ir.Ct
     lifted_idx_ref <- ref_new(dict_empty())
     eta_wrappers_ref <- ref_new(dict_empty())
     let adt_index = build_adt_ctor_index(decls, ctors)
+    let transparent = type_kind.transparent_table(decls)
     ProgEnv(ctors = ctors, top_level = build_top_level_set(decls, ctors),
             let_names = build_top_level_let_names(decls),
-            fn_arities = build_fn_arities(decls, adt_index),
+            fn_arities = build_fn_arities(decls, adt_index, transparent),
             lambda_ctr_ref = lambda_ctr_ref, lifted_idx_ref = lifted_idx_ref,
             adt_index = adt_index, argw = build_argw_index(decls, ctors),
-            groups = scc.recursive_groups(decls), eta_wrappers_ref = eta_wrappers_ref)
+            groups = scc.recursive_groups(decls), eta_wrappers_ref = eta_wrappers_ref,
+            transparent = transparent)
 
 # The same tables with fresh refs, for a pass that re-runs translation without
 # disturbing another pass's lambda names, indices and eta wrappers (a shared memo
@@ -897,8 +908,8 @@ fn llvm_ret_type(t: types.Type) -> String =
 # Map a call's Sprout return type to the IRType kind carried by IRCall, so
 # ir_rooting roots only heap-returning call results.  Scalars (Int/Bool/Char)
 # are IRTScalar (never rooted); everything else is conservatively heap.
-fn ret_irtype(t: types.Type) -> sprout_ir.IRType =
-  scalar_or(type_kind.scalar_of_type(t), sprout_ir.IRTUnknown)
+fn ret_irtype(table: type_kind.TransparentTable, t: types.Type) -> sprout_ir.IRType =
+  scalar_or(type_kind.scalar_of_type(table, t), sprout_ir.IRTUnknown)
 
 # Arity recorded for a closure the apply-site check must wave through.
 #
@@ -1300,7 +1311,7 @@ fn translate_do(steps: List typed_ast.TypedDoStep,
           # SRA producer: if `let name = e` is scalar-replaceable (shared oracle) and its producers are
           # routable, lower `e` to its field scalars, record name→scalars in the SRA map, and DO NOT
           # bind name as a boxed value. Otherwise fall back to the ordinary boxed let.
-          match sra_core_eligible(name, e, rest, env.prog.top_level) with
+          match sra_core_eligible(name, e, rest, env.prog.top_level, env.prog.transparent) with
           | Just (width, producers, _binders, _body) ->
               if all(\n -> worker_callee_routable(n, params, captures, env.prog), producers)
               then translate_do_let_sra(name, e, width, rest, params, env, idx, cur_label, cur_ops,
@@ -1693,7 +1704,7 @@ fn translate_lambda(lparams: List ast.Param, body: typed_ast.TypedExpr,
     cap_ssas <- build_captures_list_ir(capturable, params, captures)
     let n_caps = list_length(capturable)
     # A scalar capture's kind lets ir_rooting skip rooting it.
-    let load_ops = list_builder_extend(build_load_env_ops(capturable, build_capture_kinds(capturable, body), 0),
+    let load_ops = list_builder_extend(build_load_env_ops(capturable, build_capture_kinds(env.prog.transparent, capturable, body), 0),
                                        list_builder_empty)
     lam_env <- closure_tx_env(env)
     (body_blocks, body_cur_lbl, body_cur_ops, body_result, body_next_idx) <-
@@ -1704,7 +1715,8 @@ fn translate_lambda(lparams: List ast.Param, body: typed_ast.TypedExpr,
     # "env$" is always heap; a lambda param's kind comes from its annotation, so
     # ir_rooting need not seed a scalar param into heap_origin.
     let lifted_fn = sprout_ir.IRFunction(lam_fn_name,
-                      Cons(("env$", sprout_ir.IRTHeap), ast_params_to_irtype_pairs(lparams)),
+                      Cons(("env$", sprout_ir.IRTHeap),
+                           ast_params_to_irtype_pairs(env.prog.transparent, lparams)),
                       "i64", list_append(body_blocks, [ret_block]))
     lifted <- ref_read(env.lifted_ref)
     ref_write(env.lifted_ref, Cons(lifted_fn, lifted))
@@ -2676,7 +2688,7 @@ fn unboxed_payload_kind(t: types.Type, penv: ProgEnv) -> sprout_ir.IRType =
       Just just_info = dict_get("Just", penv.ctors) else sprout_ir.IRTUnknown
   in
     if maybe_unboxable(t, penv) && just_info.field_kinds == "_"
-    then ret_irtype(payload)
+    then ret_irtype(penv.transparent, payload)
     else sprout_ir.IRTUnknown
 
 fn is_scalar_kind(kind: sprout_ir.IRType) -> Bool =
@@ -3132,7 +3144,7 @@ fn translate_argw_call(fname: String, site: ArgwSite, args: List typed_ast.Typed
         (b3, l3, o3, after_names, idx3) <-
           translate_args(after, params, env, idx2b, pl, po, pb, Nil, captures)
         let result = fresh_name(idx3)
-        let call = sprout_ir.IRCall(result, ret_irtype(call_ty), fname ++ "_argw",
+        let call = sprout_ir.IRCall(result, ret_irtype(env.prog.transparent, call_ty), fname ++ "_argw",
                                     list_append(before_names, Cons(tag_ssa, Cons(val_ssa, after_names))))
         Ok((b3, l3, list_builder_add(call, o3), result, idx3 + 1))
   | _ -> Err("ast_to_ir: argument worker site has no argument at its position (internal error)")
@@ -3143,11 +3155,11 @@ fn translate_argw_call(fname: String, site: ArgwSite, args: List typed_ast.Typed
 # fields ⇒ the two returned slots carry no GC-rooting obligation (the milestone-1 guard). The tuple
 # pattern is irrefutable (one arm, no tag test), so the call site is simpler than the Maybe path.
 
-# A 2-tuple whose fields are both non-heap scalars (Int/Bool/Char).
-fn all_non_heap_scalar(ts: List types.Type) -> Bool =
+# A 2-tuple whose fields are both non-heap scalars (Int/Bool/Char, or a `wrap` of one).
+fn all_non_heap_scalar(table: type_kind.TransparentTable, ts: List types.Type) -> Bool =
   match ts with
   | Nil -> true
-  | Cons t rest -> type_kind.type_is_non_heap_scalar(t) && all_non_heap_scalar(rest)
+  | Cons t rest -> type_kind.type_is_non_heap_scalar(table, t) && all_non_heap_scalar(table, rest)
 
 # The SINGLE width oracle for tuple-CPR (docs/scalar-replacement-v0.md). Returns the width of an
 # all-non-heap-scalar tuple type when it is one the tuple-CPR ABI supports (2 → i128 direct;
@@ -3155,17 +3167,17 @@ fn all_non_heap_scalar(ts: List types.Type) -> Bool =
 # outside {2,3} (boxed fallback — a documented cap, not an error). The router (tuple_worker_shape),
 # the worker return-type (emit_worker_fn), and the repack tail all consult THIS on the same
 # fn-result type, so the call-site op and the worker's ret can never disagree on width.
-fn scalar_tuple_width(t: types.Type) -> Maybe Int =
+fn scalar_tuple_width(table: type_kind.TransparentTable, t: types.Type) -> Maybe Int =
   match t with
   | types.TTuple items ->
-      if all_non_heap_scalar(items)
+      if all_non_heap_scalar(table, items)
       then (match list_length(items) with | 2 -> Just(2) | 3 -> Just(3) | _ -> Nothing)
       else Nothing
   | _ -> Nothing
 
 # True iff a tuple worker's tail body has a scalar 3-tuple result (→ repack via IRRetUnboxed3).
-fn tuple_repack_is_w3(body: typed_ast.TypedExpr) -> Bool =
-  match scalar_tuple_width(typed_ast.typed_expr_type(body)) with
+fn tuple_repack_is_w3(table: type_kind.TransparentTable, body: typed_ast.TypedExpr) -> Bool =
+  match scalar_tuple_width(table, typed_ast.typed_expr_type(body)) with
   | Just w -> w == 3
   | Nothing -> false
 
@@ -3174,16 +3186,16 @@ fn tuple_repack_is_w3(body: typed_ast.TypedExpr) -> Bool =
 # i128, the width-2 ABI it shares with the C `_unboxed` externs. Derived from the same
 # scalar_tuple_width oracle the call site uses, so the `define`'s ret type always matches the
 # IRCallUnboxed{2,3} at the call site.
-fn worker_ret_ty(body: typed_ast.TypedExpr) -> String =
-  match scalar_tuple_width(typed_ast.typed_expr_type(body)) with
+fn worker_ret_ty(table: type_kind.TransparentTable, body: typed_ast.TypedExpr) -> String =
+  match scalar_tuple_width(table, typed_ast.typed_expr_type(body)) with
   | Just w -> if w == 3 then "{ i64, i64, i64 }" else "i128"
   | Nothing -> "i128"
 
 # The unboxed word count a worker-chain tail returns: a scalar 3-tuple → 3; everything else
 # (width-2 ADT chain, scalar 2-tuple, Maybe-extern) → 2. Must equal the chaining worker's
 # worker_ret_ty (both read scalar_tuple_width on the same tail-result type).
-fn chain_width(body: typed_ast.TypedExpr) -> Int =
-  match scalar_tuple_width(typed_ast.typed_expr_type(body)) with
+fn chain_width(table: type_kind.TransparentTable, body: typed_ast.TypedExpr) -> Int =
+  match scalar_tuple_width(table, typed_ast.typed_expr_type(body)) with
   | Just w -> w
   | Nothing -> 2
 
@@ -3299,9 +3311,9 @@ fn sra_rest_plain(rest: List typed_ast.TypedDoStep) -> Bool =
 # Shared SRA eligibility oracle (shadow-free). Just (width, producer-callees, binders, arm_body) when
 # `let name = e` in a do-block is scalar-replaceable. Consulted by BOTH collect_wc and translate_do.
 fn sra_core_eligible(name: String, e: typed_ast.TypedExpr, rest: List typed_ast.TypedDoStep,
-                     top_level: Set) ->
+                     top_level: Set, table: type_kind.TransparentTable) ->
     Maybe(Int, List String, List ast.Pattern, typed_ast.TypedExpr) =
-  let Just w = scalar_tuple_width(typed_ast.typed_expr_type(e)) else Nothing
+  let Just w = scalar_tuple_width(table, typed_ast.typed_expr_type(e)) else Nothing
       Just producers = sra_producer_callees(e, w, top_level) else Nothing
       Just((binders, body)) = sra_consuming_match(name, rest, w) else Nothing
   in
@@ -3420,10 +3432,11 @@ fn all_simple_tuple_binders(pats: List ast.Pattern) -> Bool =
 
 # Shared shape core (shadow-free), used by BOTH the call-site router and collect_wc_scrutinee: a
 # single irrefutable 2-var/wildcard tuple arm over a scalar 2-tuple result.
-fn tuple_worker_shape(arms: List typed_ast.TypedMatchBranch, call_ty: types.Type) -> Bool =
+fn tuple_worker_shape(table: type_kind.TransparentTable, arms: List typed_ast.TypedMatchBranch,
+                      call_ty: types.Type) -> Bool =
   match arms with
   | [typed_ast.TypedMatchBranch armpat _] ->
-      (match scalar_tuple_width(call_ty) with
+      (match scalar_tuple_width(table, call_ty) with
        | Just w ->
            (match armpat with
             | ast.TuplePattern pats _ -> (list_length(pats) == w) && all_simple_tuple_binders(pats)
@@ -3446,7 +3459,7 @@ fn unboxed_tuple_match_target(scrut: typed_ast.TypedExpr,
     # elsewhere, and one worker symbol cannot answer both — so gate on the
     # callee's declared result too.
     if worker_callee_routable(name, params, captures, penv)
-       && tuple_worker_shape(arms, typed_ast.typed_expr_type(scrut))
+       && tuple_worker_shape(penv.transparent, arms, typed_ast.typed_expr_type(scrut))
     then Just((name ++ "_worker", args, pats, body))
     else Nothing
 
@@ -4551,15 +4564,17 @@ fn translate_plain_direct_call(fname: String, args: List typed_ast.TypedExpr,
         # through to translate_general_call, which rejects it — inference should
         # already have) and on the element representation; Nothing = general path.
         match try_bce_intrinsic(fname, call_ty, arg_blocks, arg_cur_lbl,
-                                arg_cur_ops, arg_names, idx1) with
+                                arg_cur_ops, arg_names, idx1, env.prog.transparent) with
         | Just r -> r
         | Nothing ->
             match try_vector_intrinsic(fname, args, arg_blocks, arg_cur_lbl,
-                                       arg_cur_ops, arg_names, idx1, env.prog.fn_arities) with
+                                       arg_cur_ops, arg_names, idx1, env.prog.fn_arities,
+                                       env.prog.transparent) with
             | Just r -> r
             | Nothing ->
                 translate_general_call(fname, call_ty, arg_blocks, arg_cur_lbl,
-                                       arg_cur_ops, arg_names, idx1, env.prog.fn_arities)
+                                       arg_cur_ops, arg_names, idx1, env.prog.fn_arities,
+                                       env.prog.transparent)
 
 fn translate_string_builtin(kind: StringBuiltin, fname: String,
                             args: List typed_ast.TypedExpr,
@@ -4606,7 +4621,7 @@ fn finish_string_builtin(kind: StringBuiltin, fname: String,
 fn finish_direct_call(fname: String, call_ty: types.Type,
                       arg_blocks: List sprout_ir.IRBlock, arg_cur_lbl: String,
                       arg_cur_ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                      idx: Int) ->
+                      idx: Int, table: type_kind.TransparentTable) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
   Ok((arg_blocks, arg_cur_lbl,
        if noscan_creation(fname, call_ty)
@@ -4614,7 +4629,7 @@ fn finish_direct_call(fname: String, call_ty: types.Type,
        else with_call,
        result, idx + 1))
   where result = fresh_name(idx)
-        call_op = sprout_ir.IRCall(result, ret_irtype(call_ty),
+        call_op = sprout_ir.IRCall(result, ret_irtype(table, call_ty),
                                    fname, arg_names)
         with_call = list_builder_add(call_op, arg_cur_ops)
 
@@ -4631,7 +4646,8 @@ fn noscan_creation(fname: String, call_ty: types.Type) -> Bool =
 fn translate_general_call(fname: String, call_ty: types.Type,
                           arg_blocks: List sprout_ir.IRBlock, cur_lbl: String,
                           cur_ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                          idx: Int, fn_arities: Dict FnInfo) ->
+                          idx: Int, fn_arities: Dict FnInfo,
+                          table: type_kind.TransparentTable) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
   match dict_get(fname, fn_arities) with
   | Just info ->
@@ -4656,10 +4672,10 @@ fn translate_general_call(fname: String, call_ty: types.Type,
                  ++ int_to_string(info.arity) ++ ", got " ++ int_to_string(list_length(arg_names))
                  ++ "); the n-ary arity check should have rejected it before lowering")
       else finish_direct_call(fname, call_ty, arg_blocks, cur_lbl,
-                              cur_ops, arg_names, idx)
+                              cur_ops, arg_names, idx, table)
   | Nothing ->
       finish_direct_call(fname, call_ty, arg_blocks, cur_lbl,
-                         cur_ops, arg_names, idx)
+                         cur_ops, arg_names, idx, table)
 
 # B1 Vector-Double gate. True when the first argument's static type is a
 # `Vector Double` where Double is the PRIMITIVE. Matches on EXACT canonical
@@ -4697,12 +4713,12 @@ fn vec_read_inlinable(args: List typed_ast.TypedExpr) -> Bool =
   | [head | _] -> type_is_vector_double(typed_ast.typed_expr_type(head))
   | Nil -> false
 
-# A store inlines when its VALUE (arg2) is Int/Bool/Char/Double, whatever the
+# A store inlines when its VALUE (arg2) is Int/Bool/Char/Double or a `wrap` of one, whatever the
 # vector's type. A scalar creates no old-to-young edge, so no write barrier is
 # needed (the rule vec_wrappers.shape_converts applies).
-fn vec_store_inlinable(args: List typed_ast.TypedExpr) -> Bool =
+fn vec_store_inlinable(table: type_kind.TransparentTable, args: List typed_ast.TypedExpr) -> Bool =
   match args with
-  | [_, _, val] -> type_kind.type_is_non_heap_scalar(typed_ast.typed_expr_type(val))
+  | [_, _, val] -> type_kind.type_is_non_heap_scalar(table, typed_ast.typed_expr_type(val))
   | _ -> false
 
 # True iff every declared parameter is supplied — the arity comes from the
@@ -4720,7 +4736,8 @@ fn is_fully_applied(fname: String, arg_names: List String, fn_arities: Dict FnIn
 fn try_vector_intrinsic(fname: String, args: List typed_ast.TypedExpr,
                         arg_blocks: List sprout_ir.IRBlock, cur_lbl: String,
                         cur_ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                        idx: Int, fn_arities: Dict FnInfo) ->
+                        idx: Int, fn_arities: Dict FnInfo,
+                        table: type_kind.TransparentTable) ->
     Maybe(Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int)) =
   match recognize_vector_op(fname) with
   | Nothing -> Nothing
@@ -4732,7 +4749,7 @@ fn try_vector_intrinsic(fname: String, args: List typed_ast.TypedExpr,
                then Just(finish_vec_get_d(arg_blocks, cur_lbl, cur_ops, arg_names, idx))
                else Nothing
            | VecSet ->
-               if vec_store_inlinable(args)
+               if vec_store_inlinable(table, args)
                then Just(finish_vec_set(arg_blocks, cur_lbl, cur_ops, arg_names, idx))
                else Nothing
 
@@ -4819,12 +4836,12 @@ fn finish_vec_set(arg_blocks: List sprout_ir.IRBlock, cur_lbl: String,
 fn try_bce_intrinsic(fname: String, call_ty: types.Type,
                      arg_blocks: List sprout_ir.IRBlock, cur_lbl: String,
                      cur_ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                     idx: Int) ->
+                     idx: Int, table: type_kind.TransparentTable) ->
     Maybe(Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int)) =
   match bce.recognize_op(fname) with
   | Nothing -> Nothing
   | Just op ->
-      match bce_op_ir(op, ret_irtype(call_ty), arg_names, idx) with
+      match bce_op_ir(op, ret_irtype(table, call_ty), arg_names, idx) with
       | Err msg -> Just(Err(msg))
       | Ok (ops, result) ->
           Just(Ok((arg_blocks, cur_lbl, list_builder_extend(ops, cur_ops), result, idx + 2)))
@@ -6000,7 +6017,7 @@ fn translate_user_fn(name: String, params: List ast.Param, body: typed_ast.Typed
         Ok(Just((tco_fn, next_idx2, list_reverse(lifted))))
   where ret_ty = llvm_ret_type(typed_ast.typed_expr_type(body))
         pnames = ast.param_names(params)
-        params_with_kinds = ast_params_to_irtype_pairs(params)
+        params_with_kinds = ast_params_to_irtype_pairs(penv.transparent, params)
 
 # Validate that no TInstanceDecl method name starts with "__sprout_".
 # TInstanceDecl carries a List TypedInstanceMethod; each method's first field
@@ -6164,9 +6181,10 @@ export fn fn_info(arity: Int, cpr_result: Bool) -> FnInfo =
 # True iff a worker returning `t` can be lowered: `t` is a known ADT (its tag
 # chain drives emit_repack_arms) or a scalar tuple (all-fields convention).
 # The SAME oracle the emitter uses, so router and emitter cannot disagree.
-fn cpr_result_lowerable(t: types.Type, adt_index: Dict (List (Int, Int))) -> Bool =
+fn cpr_result_lowerable(t: types.Type, adt_index: Dict (List (Int, Int)),
+                        table: type_kind.TransparentTable) -> Bool =
   (match adt_ctors_of_type(t, adt_index) with | Nil -> false | _ -> true)
-  || (match scalar_tuple_width(t) with | Just _ -> true | Nothing -> false)
+  || (match scalar_tuple_width(table, t) with | Just _ -> true | Nothing -> false)
 
 fn cpr_result_lowerable_typeexpr(mte: Maybe ast.TypeExpr,
                                  adt_index: Dict (List (Int, Int))) -> Bool =
@@ -6189,7 +6207,8 @@ fn cpr_result_known(name: String, fn_arities: Dict FnInfo) -> Bool =
 # code-ptr fn to take `i64 %env` as its first argument — the original
 # fn has no such param.
 export fn build_fn_arities(decls: List typed_ast.TypedDecl,
-                           adt_index: Dict (List (Int, Int))) -> Dict FnInfo =
+                           adt_index: Dict (List (Int, Int)),
+                           table: type_kind.TransparentTable) -> Dict FnInfo =
   match decls with
   | Nil -> dict_empty()
   | Cons d rest ->
@@ -6197,14 +6216,14 @@ export fn build_fn_arities(decls: List typed_ast.TypedDecl,
       | typed_ast.TFnDecl name params _ _ _ body ->
           dict_set(name,
                    fn_info(list_length(params),
-                           cpr_result_lowerable(typed_ast.typed_expr_type(body), adt_index)),
-                   build_fn_arities(rest, adt_index))
+                           cpr_result_lowerable(typed_ast.typed_expr_type(body), adt_index, table)),
+                   build_fn_arities(rest, adt_index, table))
       | typed_ast.TExternFnDecl name params eret _ ->
           dict_set(name,
                    fn_info(list_length(params),
                            cpr_result_lowerable_typeexpr(eret, adt_index)),
-                   build_fn_arities(rest, adt_index))
-      | _ -> build_fn_arities(rest, adt_index)
+                   build_fn_arities(rest, adt_index, table))
+      | _ -> build_fn_arities(rest, adt_index, table)
 
 # M3 PR 14: collect user `extern fn` declarations as (name, arity) pairs so
 # ir_lowering can emit a `declare i64 @<name>(i64, …)` line for each.  The
@@ -6254,7 +6273,7 @@ fn synthesize_intrinsic_eta_closure(name: String, arity: Int, var_ty: types.Type
                           list_builder_build(list_builder_add(sprout_ir.IRRet(body_result), body_ops)))
         let wrapper_fn = sprout_ir.IRFunction(wrapper_name,
                            Cons(("env$", sprout_ir.IRTHeap),
-                                build_intrinsic_eta_params(synth_names, arg_tys)),
+                                build_intrinsic_eta_params(env.prog.transparent, synth_names, arg_tys)),
                            "i64",
                            list_append(body_blocks, Cons(ret_block, Nil)))
         existing_lifted <- ref_read(env.lifted_ref)
@@ -6299,12 +6318,12 @@ fn build_synth_arg_exprs(names: List String, tys: List types.Type,
 # Unlike build_wrapper_arg_params, which calls every eta parameter heap, these
 # carry the argument types the reference resolved to — so an Int parameter is
 # IRTScalar and the rooting pass leaves it alone.
-fn build_intrinsic_eta_params(names: List String,
+fn build_intrinsic_eta_params(table: type_kind.TransparentTable, names: List String,
                               tys: List types.Type) -> List (String, sprout_ir.IRType) =
   match (names, tys) with
   | (Cons n rest_n, Cons t rest_t) ->
-      Cons((n, scalar_or(type_kind.scalar_of_type(t), sprout_ir.IRTHeap)),
-           build_intrinsic_eta_params(rest_n, rest_t))
+      Cons((n, scalar_or(type_kind.scalar_of_type(table, t), sprout_ir.IRTHeap)),
+           build_intrinsic_eta_params(table, rest_n, rest_t))
   | _ -> Nil
 
 # The eta wrapper's name for a reference to top-level fn `fn_name`. The body depends
@@ -6464,10 +6483,10 @@ export fn synthesize_init_globals_fn(runtime_lets: List (source.GlobalName, type
 #
 # Conservative by construction, per the companion invariant "when no source-level type is
 # available, root conservatively": type_is_non_heap_scalar returns false for everything
-# that is not one of those four TConsts, TVar included, so an unknown type is still rooted.
-# A spurious root is harmless; a missing root corrupts the heap.
-fn global_root_ops(gname: String, t: types.Type) -> List sprout_ir.IROp =
-  if type_kind.type_is_non_heap_scalar(t) then Nil
+# that is not one of those four TConsts or a `wrap` over one, TVar included, so an
+# unknown type is still rooted.  A spurious root is harmless; a missing root corrupts the heap.
+fn global_root_ops(table: type_kind.TransparentTable, gname: String, t: types.Type) -> List sprout_ir.IROp =
+  if type_kind.type_is_non_heap_scalar(table, t) then Nil
   else Cons(sprout_ir.IRRegisterGlobalRoot(gname), Nil)
 
 fn synthesize_init_body_loop(runtime_lets: List (source.GlobalName, typed_ast.TypedExpr),
@@ -6491,7 +6510,7 @@ fn synthesize_init_body_loop(runtime_lets: List (source.GlobalName, typed_ast.Ty
             # raw @name string.
             synthesize_init_body_loop(rest, env, body_lbl,
               list_builder_extend(Cons(sprout_ir.IRStoreGlobal(source.global_name_str(gname), body_result),
-                  global_root_ops(source.global_name_str(gname),
+                  global_root_ops(env.prog.transparent, source.global_name_str(gname),
                                   typed_ast.typed_expr_type(body))), body_ops),
               list_append(blocks, body_blocks), next_idx)
 
@@ -6628,7 +6647,8 @@ fn adt_ctors_of_typeexpr(mte: Maybe ast.TypeExpr,
 # Emission scan node checks (`scan_node`): shadow-free supersets of what the routers route.
 
 fn collect_wc_scrutinee(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMatchBranch,
-                        top_level: Set, ctors: Dict sprout_ir.CtorInfo, acc: Set) -> Set =
+                        top_level: Set, ctors: Dict sprout_ir.CtorInfo,
+                        table: type_kind.TransparentTable, acc: Set) -> Set =
   match scrut with
   | typed_ast.TCall callee _ call_ty _ ->
       match callee with
@@ -6636,7 +6656,7 @@ fn collect_wc_scrutinee(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMa
           # ADT (width-2) OR tuple (scalar 2-tuple) result matched immediately → f needs a worker.
           # Shadow-free superset of the router (tier2_worker_shape / tuple_worker_shape).
           if set_member(name, top_level)
-             && (tier2_worker_shape(name, arms, ctors) || tuple_worker_shape(arms, call_ty))
+             && (tier2_worker_shape(name, arms, ctors) || tuple_worker_shape(table, arms, call_ty))
           then set_insert(name, acc)
           else acc
       | _ -> acc
@@ -6667,8 +6687,8 @@ fn collect_wc_split_elem(item: typed_ast.TypedExpr, column: List typed_ast.Typed
 
 # Add the SRA producer callees of an eligible `let name = e` to the worker set (shadow-free).
 fn collect_wc_sra_producers(name: String, e: typed_ast.TypedExpr, rest: List typed_ast.TypedDoStep,
-                            top_level: Set, acc: Set) -> Set =
-  match sra_core_eligible(name, e, rest, top_level) with
+                            top_level: Set, table: type_kind.TransparentTable, acc: Set) -> Set =
+  match sra_core_eligible(name, e, rest, top_level, table) with
   | Just info -> (match info with | (_w, producers, _b, _body) -> set_union(acc, set_from_list(producers)))
   | Nothing -> acc
 
@@ -6729,7 +6749,7 @@ fn translate_tail_unboxed(body: typed_ast.TypedExpr, params: List String,
       # `match s with | W p -> p`) must NOT go through the ADT-oriented translate_tail_match, which
       # tag-dispatches the scrutinee — a wrap value has no tag. Detect the tuple result from the body
       # type and box-and-extract instead (translate_expr handles wrap identity correctly).
-      match scalar_tuple_width(typed_ast.typed_expr_type(body)) with
+      match scalar_tuple_width(env.prog.transparent, typed_ast.typed_expr_type(body)) with
       | Just _ -> translate_tail_tuple_repack(body, params, env, idx, cur_label, cur_ops, captures)
       | Nothing -> translate_tail_match(scrut, arms, body, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors,
                                 worker_set, self_name)
@@ -6765,7 +6785,7 @@ fn translate_tail_unboxed(body: typed_ast.TypedExpr, params: List String,
                   if set_member(name, worker_set) && name != self_name
                      && !set_member(name, env.group)
                      && !callee_name_shadowed(name, params, captures, env.prog)
-                  then translate_tail_chain(name ++ "_worker", args, params, env, idx, cur_label, cur_ops, captures, chain_width(body))
+                  then translate_tail_chain(name ++ "_worker", args, params, env, idx, cur_label, cur_ops, captures, chain_width(env.prog.transparent, body))
                   else translate_tail_catchall(body, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors)
       | _ ->
           translate_tail_catchall(body, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors)
@@ -6911,7 +6931,7 @@ fn translate_tail_tuple_repack(body: typed_ast.TypedExpr, params: List String,
     # Width from the body's tuple type — the SAME oracle the worker's ret-type used, so the
     # repacked width matches the worker signature. Width 2 is also the never-reached
     # non-tuple default.
-    let width = if tuple_repack_is_w3(body) then 3 else 2
+    let width = if tuple_repack_is_w3(env.prog.transparent, body) then 3 else 2
     let slots = fresh_name_run(idx1, width)
     ret <- ret_unboxed(fresh_name(idx1 + width), slots)
     Ok((seal_ret(blocks, lbl, ops, list_append(tuple_field_fetches(box_ssa, slots, 0), [ret])),
@@ -7008,7 +7028,7 @@ fn translate_tail_catchall(body: typed_ast.TypedExpr, params: List String,
       # site read slot 0 as a tag — silent wrong answers plus an out-of-bounds load
       # (docs/bug-adt-through-generic-param-2026-08-12.md). The routers now decline such callees,
       # so reaching this arm means a router and this emitter disagree: fail loudly.
-      match scalar_tuple_width(typed_ast.typed_expr_type(body)) with
+      match scalar_tuple_width(env.prog.transparent, typed_ast.typed_expr_type(body)) with
       | Just _ ->
           translate_tail_tuple_repack(body, params, env, idx, cur_label, cur_ops, captures)
       | Nothing ->
@@ -7081,8 +7101,8 @@ fn emit_worker_fn(worker_name: String, self_name: String, params: List ast.Param
                              list_builder_empty, dict_empty(), result_adt_ctors, worker_set, self_name)
     lifted <- ref_read(lifted_ref)
     Ok((sprout_ir.IRFunction(worker_name,
-          ast_params_to_irtype_pairs(params),
-          worker_ret_ty(body), blocks),
+          ast_params_to_irtype_pairs(penv.transparent, params),
+          worker_ret_ty(penv.transparent, body), blocks),
         next_idx, list_reverse(lifted)))
 
 # What the worker passes (pre-pass and emit) both need, built once per compile: `callees` are the
@@ -7127,7 +7147,8 @@ fn scan_node(e: typed_ast.TypedExpr, penv: ProgEnv, acc: WorkerScan) -> WorkerSc
   match e with
   | typed_ast.TMatch scrut arms _ _ ->
       acc with (matched = collect_wc_split(scrut, arms, penv.top_level, penv.ctors,
-                            collect_wc_scrutinee(scrut, arms, penv.top_level, penv.ctors, acc.matched)))
+                            collect_wc_scrutinee(scrut, arms, penv.top_level, penv.ctors,
+                                                 penv.transparent, acc.matched)))
   | typed_ast.TDo steps _ _ -> scan_do_steps(steps, penv, acc)
   | typed_ast.TCall _ _ _ _ -> scan_argw_call(e, penv, acc)
   | _ -> acc
@@ -7150,7 +7171,8 @@ fn scan_do_step(step: typed_ast.TypedDoStep, rest: List typed_ast.TypedDoStep, p
   # (translation adds worker_callee_routable, whose cpr_result_known check is the filter
   # applied to `matched` → translation ⊆ collection).
   | typed_ast.TDoLetStep name e ->
-      acc with (matched = collect_wc_sra_producers(name, e, rest, penv.top_level, acc.matched))
+      acc with (matched = collect_wc_sra_producers(name, e, rest, penv.top_level, penv.transparent,
+                                                   acc.matched))
   | typed_ast.TDoExprStep _ -> acc
 
 fn scan_argw_call(e: typed_ast.TypedExpr, penv: ProgEnv, acc: WorkerScan) -> WorkerScan =
@@ -7259,9 +7281,9 @@ fn emit_argw_fn(name: String, k: Int, params: List ast.Param, body: typed_ast.Ty
                                          ast.param_names(others), env, dict_empty())
       lifted <- ref_read(lifted_ref)
       Ok((sprout_ir.IRFunction(name ++ "_argw",
-            list_append(ast_params_to_irtype_pairs(before),
+            list_append(ast_params_to_irtype_pairs(penv.transparent, before),
               Cons((tag_name, ctor_tag_kind), Cons((val_name, val_kind),
-                ast_params_to_irtype_pairs(after)))),
+                ast_params_to_irtype_pairs(penv.transparent, after)))),
             llvm_ret_type(match_ty),
             list_append(blocks,
               [sprout_ir.IRBlock(join_lbl,

@@ -1380,7 +1380,8 @@ LLVM IR level: no allocation, no field load, no tag check. The compiler emits
 no `@sprout_register_ctor` call for wrap constructors and no boxing call for
 construction. This guarantees that wrapping does not affect garbage-collection
 behavior of the underlying value — a `wrap` over a heap-typed value remains
-heap-typed at the same SSA register.
+heap-typed at the same SSA register, and a `wrap` over `Int`, `Bool`, `Char` or
+`Double` is never GC-rooted, exactly as that type is not.
 
 Restrictions:
 

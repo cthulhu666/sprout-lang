@@ -1,0 +1,54 @@
+import stdlib.test (check_eq, run_suite)
+
+# A `wrap` over a heap type is a heap value: it must stay GC-rooted across
+# allocations, though a `wrap` over a scalar is not rooted.  Under
+# SPROUT_GC_STRESS=1 (collect on every allocation) an unrooted String is swept
+# and its memory recycled, so the contents read back wrong.
+
+wrap S = String
+wrap Box a = a
+type alias T = String
+
+fn churn(n: Int, acc: String) -> String =
+  if n == 0 then acc else churn(n - 1, acc ++ "x")
+
+fn text(s: S) -> String =
+  match s with
+  | S x -> x
+
+fn unbox(b: Box String) -> String =
+  match b with
+  | Box x -> x
+
+# Each holds its argument across `churn`.
+fn held_wrap(s: S, n: Int) -> String =
+  let junk = churn(n, "")
+  in text(s) ++ int_to_string(str_len(junk))
+
+fn held_box(b: Box String, n: Int) -> String =
+  let junk = churn(n, "")
+  in unbox(b) ++ int_to_string(str_len(junk))
+
+fn held_alias(t: T, n: Int) -> String =
+  let junk = churn(n, "")
+  in t ++ int_to_string(str_len(junk))
+
+fn held_pair(p: (S, S), n: Int) -> String =
+  let junk = churn(n, "")
+  in match p with
+     | (a, b) -> text(a) ++ text(b) ++ int_to_string(str_len(junk))
+
+fn capture(s: S) -> (Int -> String) = \n -> held_wrap(s, n)
+
+fn main() -> Unit !{IO} =
+  let s = S("hello" ++ " " ++ "wrap")
+      b = Box("hello" ++ " " ++ "box")
+      t = "hello" ++ " " ++ "alias"
+      f = capture(S("hello" ++ " " ++ "closure"))
+  in run_suite("stress_wrap_heap_roots", [
+    check_eq("wrap over String survives churn", held_wrap(s, 200), "hello wrap200"),
+    check_eq("Box at String survives churn", held_box(b, 200), "hello box200"),
+    check_eq("alias of String survives churn", held_alias(t, 200), "hello alias200"),
+    check_eq("pair of wraps survives churn", held_pair((s, S("second")), 200), "hello wrapsecond200"),
+    check_eq("captured wrap survives churn", f(200), "hello closure200")
+  ])

@@ -1,7 +1,8 @@
 module stdlib.compiler.type_kind
 
 # Single source of truth for "is this source-level type a known non-heap
-# scalar?".  Int, Bool, Char and Double qualify.  A Char is an immediate i64 Unicode
+# scalar?".  Int, Bool, Char and Double qualify, and so does a `wrap` or `type alias`
+# that stands for one (see "Transparent types").  A Char is an immediate i64 Unicode
 # codepoint (not a heap string), so it is never a managed pointer and never needs
 # GC rooting — exactly like Int.  (char_to_string encodes a codepoint to a heap
 # String on demand; that String is rooted, but the Char itself is not.)
@@ -21,6 +22,7 @@ module stdlib.compiler.type_kind
 # the bug this module exists to fix structurally.
 
 import stdlib.compiler.ast as ast
+import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 
 # --- Scalar witness ---
@@ -29,6 +31,7 @@ import stdlib.compiler.types as types
 # are private, so the minting functions below are the only way to get one.
 export type ScalarWhy =
   | ByType
+  | ByRepresentation
   | FieldCode
   | LiteralTested
   | TupleSlot
@@ -50,39 +53,174 @@ export let tuple_slot: ScalarWhy = TupleSlot
 # A constructor tag word (the `_argw` wrapper's tag parameter).
 export let ctor_tag: ScalarWhy = CtorTag
 
+# --- Transparent types ---
+
+# A `wrap` has the runtime representation of its inner type (spec §5.6.1) and a
+# `type alias` is its right-hand side, so both classify as that type.  What a
+# declared name stands for, whatever its arguments:
+#   ReprScalar code - a non-heap scalar; `code` is its field code ("" when it has none)
+#   ReprParam i     - exactly its i-th type parameter, so the i-th argument decides
+#   ReprHeap        - anything else, and anything not resolvable here
+export type Repr =
+  | ReprScalar String
+  | ReprParam Int
+  | ReprHeap
+
+# Declared name -> Repr, built once per program by `transparent_table`.  A name the
+# table lacks is not transparent.
+export type alias TransparentTable = Dict Repr
+
+# A declaration's type parameters and right-hand side.
+type Def = (params: List String, rhs: ast.TypeExpr)
+
+# The table for a program's declarations: every `wrap` and `type alias`.
+export fn transparent_table(decls: List typed_ast.TypedDecl) -> TransparentTable =
+  let entries = list_filter_map(def_entry, decls)
+      defs = dict_from_list(entries)
+  in dict_from_list(list_map(entry_repr(defs, _), entries))
+
+fn entry_repr(defs: Dict Def, entry: (String, Def)) -> (String, Repr) =
+  match entry with
+  | (name, _) -> (name, def_repr(defs, name, Nil))
+
+fn def_entry(d: typed_ast.TypedDecl) -> Maybe (String, Def) =
+  match d with
+  | typed_ast.TPassThrough (ast.WrapDecl name params inner _ _ _ _) ->
+      Just((name, Def(params = params, rhs = inner)))
+  | typed_ast.TPassThrough (ast.AliasDecl name params rhs _) ->
+      Just((name, Def(params = params, rhs = rhs)))
+  | _ -> Nothing
+
+# What `name` stands for.  `visited` holds the declarations being resolved: a cycle is heap.
+fn def_repr(defs: Dict Def, name: String, visited: List String) -> Repr =
+  match dict_get(name, defs) with
+  | Nothing -> ReprHeap
+  | Just d ->
+      if list_member(name, visited) then ReprHeap
+      else expr_repr(defs, d.params, d.rhs, Cons(name, visited))
+
+# `te` read in the scope of `params`.  An unresolved or ill-formed head is heap.
+fn expr_repr(defs: Dict Def, params: List String, te: ast.TypeExpr, visited: List String) -> Repr =
+  match expr_spine(te, Nil) with
+  | Nothing -> ReprHeap
+  | Just (head, args) ->
+      match (index_of(head, params, 0), prim_code(head), args) with
+      | (Just i, _, Nil) -> ReprParam(i)
+      | (Just _, _, _) -> ReprHeap
+      | (Nothing, Just code, Nil) -> ReprScalar(code)
+      | (Nothing, Just _, _) -> ReprHeap
+      | (Nothing, Nothing, _) ->
+          match def_repr(defs, head, visited) with
+          | ReprParam j ->
+              match nth(args, j) with
+              | Just arg -> expr_repr(defs, params, arg, visited)
+              | Nothing -> ReprHeap
+          | other -> other
+
+fn index_of(x: String, xs: List String, i: Int) -> Maybe Int =
+  match xs with
+  | Nil -> Nothing
+  | Cons y rest -> if x == y then Just(i) else index_of(x, rest, i + 1)
+
+fn nth(xs: List a, i: Int) -> Maybe a =
+  match xs with
+  | Nil -> Nothing
+  | Cons x rest -> if i == 0 then Just(x) else nth(rest, i - 1)
+
+# The head name and arguments of `T a b`; Nothing when the head is not a name.
+fn expr_spine(te: ast.TypeExpr, args: List ast.TypeExpr) -> Maybe (String, List ast.TypeExpr) =
+  match te with
+  | ast.TypeName name -> Just((name, args))
+  | ast.TypeApply f x -> expr_spine(f, Cons(x, args))
+  | ast.TypeArrow _ _ _ _ -> Nothing
+  | ast.TypeThunk _ _ -> Nothing
+  | ast.TypeEffect _ _ -> Nothing
+  | ast.TupleType _ -> Nothing
+
+# The same over an inferred type.
+fn type_spine(t: types.Type, args: List types.Type) -> Maybe (String, List types.Type) =
+  match t with
+  | types.TConst id -> Just((types.type_id_name(id), args))
+  | types.TApp f x -> type_spine(f, Cons(x, args))
+  | types.TVar _ -> Nothing
+  | types.TFunc _ _ _ _ -> Nothing
+  | types.TThunk _ _ -> Nothing
+  | types.TTuple _ -> Nothing
+
+# What the head `name` applied to `args` stands for; a `ReprParam` reads through the
+# argument it names.  A primitive takes no arguments.
+fn head_repr(table: TransparentTable, name: String, args: List a, arg_repr: a -> Repr) -> Repr =
+  match (prim_code(name), args) with
+  | (Just code, Nil) -> ReprScalar(code)
+  | (Just _, _) -> ReprHeap
+  | (Nothing, _) ->
+      match dict_get(name, table) with
+      | Nothing -> ReprHeap
+      | Just (ReprParam j) ->
+          match nth(args, j) with
+          | Just arg -> arg_repr(arg)
+          | Nothing -> ReprHeap
+      | Just other -> other
+
+fn type_expr_repr(table: TransparentTable, te: ast.TypeExpr) -> Repr =
+  match expr_spine(te, Nil) with
+  | Nothing -> ReprHeap
+  | Just (head, args) -> head_repr(table, head, args, type_expr_repr(table, _))
+
+fn type_repr(table: TransparentTable, t: types.Type) -> Repr =
+  match type_spine(t, Nil) with
+  | Nothing -> ReprHeap
+  | Just (head, args) -> head_repr(table, head, args, type_repr(table, _))
+
 # --- Private helper ---
 
-# Exact match on the canonical name. A module's own `type Int` canonicalises to
-# `<module>.Int`, a heap ADT; only the bare prelude primitive is a scalar.
-fn is_scalar_name(name: String) -> Bool =
-  name == "Int" || name == "Bool" || name == "Char" || name == "Double"
+# The field code of a primitive scalar, by exact canonical name. A module's own
+# `type Int` canonicalises to `<module>.Int`, a heap ADT, and has none.
+fn prim_code(name: String) -> Maybe String =
+  if name == "Int" || name == "Char" then Just("i")
+  else if name == "Bool" then Just("b")
+  else if name == "Double" then Just("")
+  else Nothing
+
+fn is_scalar_name(name: String) -> Bool = is_just(prim_code(name))
+
+fn witness_of(repr: Repr, primitive: Bool) -> Maybe ScalarWhy =
+  match repr with
+  | ReprScalar _ -> Just(if primitive then ByType else ByRepresentation)
+  | ReprParam _ -> Nothing
+  | ReprHeap -> Nothing
+
+fn is_primitive_expr(te: ast.TypeExpr) -> Bool =
+  match te with
+  | ast.TypeName name -> is_scalar_name(name)
+  | _ -> false
 
 # --- Public predicates ---
 
-# Just a witness when an ast.TypeExpr annotation declares a known non-heap
-# scalar (Int, Bool, Char, Double).  Everything else — String, ADTs, tuples, closures,
-# Unit, and TVars/polymorphic positions, which may resolve to heap objects at
-# runtime — is Nothing and is rooted conservatively.
-export fn scalar_of_type_expr(te: ast.TypeExpr) -> Maybe ScalarWhy =
-  match te with
-  | ast.TypeName name -> if is_scalar_name(name) then Just(ByType) else Nothing
-  | _ -> Nothing
+# Just a witness when an ast.TypeExpr annotation declares a non-heap scalar: Int, Bool,
+# Char, Double, or a `wrap` or `type alias` that stands for one.  Everything else
+# (String, ADTs, tuples, closures, Unit, and TVars/polymorphic positions, which may
+# resolve to heap objects at runtime) is Nothing and is rooted conservatively.
+export fn scalar_of_type_expr(table: TransparentTable, te: ast.TypeExpr) -> Maybe ScalarWhy =
+  witness_of(type_expr_repr(table, te), is_primitive_expr(te))
 
 # Same predicate over an inferred `types.Type` (used by ast_to_ir to classify a
-# call's return type for IRCall rooting).  The concrete scalar constants
-# Int/Bool/Char/Double are non-heap; everything else — String, ADTs, tuples,
-# closures, Unit, and TVars/polymorphic positions — is treated as heap and rooted
-# conservatively, matching the TypeExpr predicate.
-export fn scalar_of_type(t: types.Type) -> Maybe ScalarWhy =
+# call's return type for IRCall rooting).
+export fn scalar_of_type(table: TransparentTable, t: types.Type) -> Maybe ScalarWhy =
+  witness_of(type_repr(table, t), is_primitive(t))
+
+export fn type_expr_is_non_heap_scalar(table: TransparentTable, te: ast.TypeExpr) -> Bool =
+  is_just(scalar_of_type_expr(table, te))
+
+export fn type_is_non_heap_scalar(table: TransparentTable, t: types.Type) -> Bool =
+  is_just(scalar_of_type(table, t))
+
+# True for exactly Int, Bool, Char and Double, never a `wrap` over one.  For a flag or
+# key named after the type itself, as a copy key is.
+export fn is_primitive(t: types.Type) -> Bool =
   match t with
-  | types.TConst name -> if is_scalar_name(types.type_id_name(name)) then Just(ByType) else Nothing
-  | _ -> Nothing
-
-export fn type_expr_is_non_heap_scalar(te: ast.TypeExpr) -> Bool =
-  is_just(scalar_of_type_expr(te))
-
-export fn type_is_non_heap_scalar(t: types.Type) -> Bool =
-  is_just(scalar_of_type(t))
+  | types.TConst name -> is_scalar_name(types.type_id_name(name))
+  | _ -> false
 
 # --- NOSCAN vectors (docs/pointer-free-vectors-v0.md §4.2) ---
 
@@ -91,12 +229,12 @@ export fn type_is_non_heap_scalar(t: types.Type) -> Bool =
 export fn is_vector_creator(fname: String) -> Bool =
   fname == "vector_empty" || fname == "vector_from_list" || fname == "vec_make_filled"
 
-# `Vector T` with T exactly Int, Bool, Char or Double (a `wrap` over Int does not match). A false
-# negative only forgoes the flag; a false positive is a use-after-free, since the collector never
-# reads a flagged vector's elements.
+# `Vector T` with T exactly Int, Bool, Char or Double, by `is_primitive`: a `wrap` over Int does
+# not match. A false negative only forgoes the flag; a false positive is a use-after-free, since
+# the collector never reads a flagged vector's elements.
 export fn type_is_noscan_vector(t: types.Type) -> Bool =
   match vector_elem(t) with
-  | Just elem -> type_is_non_heap_scalar(elem)
+  | Just elem -> is_primitive(elem)
   | Nothing -> false
 
 # The element of `Vector T`. Matches the exact canonical name `Vector`, so a user type named
@@ -113,13 +251,11 @@ export fn vector_elem(t: types.Type) -> Maybe types.Type =
 # too but has no code yet: its field encodes "p" and is rooted needlessly, which is
 # safe because the GC ignores a root that is not a heap address.  Encoder:
 # field_kinds.ctor_field_kind; decoder: scalar_of_field_code.
-export fn scalar_field_code(te: ast.TypeExpr) -> Maybe String =
-  match te with
-  | ast.TypeName name ->
-      if name == "Int" || name == "Char" then Just("i")
-      else if name == "Bool" then Just("b")
-      else Nothing
-  | _ -> Nothing
+export fn scalar_field_code(table: TransparentTable, te: ast.TypeExpr) -> Maybe String =
+  match type_expr_repr(table, te) with
+  | ReprScalar code -> if code == "" then Nothing else Just(code)
+  | ReprParam _ -> Nothing
+  | ReprHeap -> Nothing
 
 # Inverse of scalar_field_code: Just a witness for the scalar codes 'i' and 'b'.
 export fn scalar_of_field_code(ch: Char) -> Maybe ScalarWhy =

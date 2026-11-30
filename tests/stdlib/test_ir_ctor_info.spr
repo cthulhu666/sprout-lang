@@ -33,9 +33,9 @@ fn main() -> Unit !{IO} =
     check_true("CtorInfo: type_name names the enclosing type", ci.type_name == "Pair" && wrap_ci.type_name == "Cell"),
     check_true("CtorInfo: scalar_only is read from its own field", !ci.scalar_only && wrap_ci.scalar_only),
     check_true("scalar_only: Int, Bool, Char and Double fields",
-               fk.ctor_fields_scalar_only([int_t, ast.TypeName("Bool"), ast.TypeName("Char"), ast.TypeName("Double")], 0)),
-    check_true("scalar_only: no fields", fk.ctor_fields_scalar_only(Nil, 0)),
-    check_true("scalar_only: a String field is heap", !fk.ctor_fields_scalar_only([int_t, ast.TypeName("String")], 0)),
-    check_true("scalar_only: a type-variable field is heap", !fk.ctor_fields_scalar_only([int_t, ast.TypeName("a")], 0)),
-    check_true("scalar_only: a witness slot is heap", !fk.ctor_fields_scalar_only([int_t], 1))
+               fk.ctor_fields_scalar_only(dict_empty(), [int_t, ast.TypeName("Bool"), ast.TypeName("Char"), ast.TypeName("Double")], 0)),
+    check_true("scalar_only: no fields", fk.ctor_fields_scalar_only(dict_empty(), Nil, 0)),
+    check_true("scalar_only: a String field is heap", !fk.ctor_fields_scalar_only(dict_empty(), [int_t, ast.TypeName("String")], 0)),
+    check_true("scalar_only: a type-variable field is heap", !fk.ctor_fields_scalar_only(dict_empty(), [int_t, ast.TypeName("a")], 0)),
+    check_true("scalar_only: a witness slot is heap", !fk.ctor_fields_scalar_only(dict_empty(), [int_t], 1))
   ])

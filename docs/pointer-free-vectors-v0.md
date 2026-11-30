@@ -36,8 +36,8 @@ Three more costs follow from the same blindness:
 ## 2. Goals and non-goals
 
 **Goals**
-1. A vector whose element type is a non-heap scalar (`type_kind.type_is_non_heap_scalar`: `Int`,
-   `Bool`, `Char`, `Double`) is marked without looking at its elements.
+1. A vector whose element type is a primitive scalar (`type_kind.is_primitive`: `Int`, `Bool`,
+   `Char`, `Double`) is marked without looking at its elements.
 2. This holds for vectors built through annotated, constraint-free generic functions, such as
    `vec_map` returning `Vec Int`, not only for direct calls.
 3. Where the element type is not known, nothing changes: the vector is scanned as today. A gap
@@ -215,8 +215,9 @@ use-after-free that the GC's own verifier cannot see. It rests on five things:
    one, on a flagged input, returns a flagged output that still reads back correctly after a
    forced collection.
 3. **No Sprout operation reinterprets `Vector a` as `Vector b`.** There is no coercion extern
-   (checked: `stdlib/unsafe.sprout` has only `unsafe_pure`). A `wrap` type over a scalar is not
-   a non-heap scalar to `type_is_non_heap_scalar`, so `Vec Age` stays scanned.
+   (checked: `stdlib/unsafe.sprout` has only `unsafe_pure`). The flag uses the primitive-only
+   `type_kind.is_primitive`, which a `wrap` over a scalar fails, so `Vec Age` stays scanned
+   although `type_is_non_heap_scalar` classifies `Age` as a scalar.
 4. **The copy pass flags only at scalar instantiations.** Test: `Vec String` built through
    `vec_map` and through a user generic builder is not flagged (IR check), and survives a
    collection under `SPROUT_GC_STRESS=1` with every string intact.

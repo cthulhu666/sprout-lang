@@ -31,14 +31,14 @@ fn char_is_uppercase(ch: Char) -> Bool =
 # Map a constructor field's source-level TypeExpr to a one-byte kind code.
 # O(1) modulo string traversal in helpers. Primitives match their canonical name
 # exactly: a module's own `type Bool` is `<module>.Bool`, a heap ADT.
-export fn ctor_field_kind(te: ast.TypeExpr) -> String =
-  match type_kind.scalar_field_code(te) with
+export fn ctor_field_kind(table: type_kind.TransparentTable, te: ast.TypeExpr) -> String =
+  match type_kind.scalar_field_code(table, te) with
   | Just code -> code
-  | Nothing -> ctor_field_kind_heap(te)
+  | Nothing -> ctor_field_kind_heap(table, te)
 
 # Fields with no scalar code.  A `Double` field encodes "p" here although type_kind
 # calls Double a scalar (see type_kind.scalar_field_code).
-fn ctor_field_kind_heap(te: ast.TypeExpr) -> String =
+fn ctor_field_kind_heap(table: type_kind.TransparentTable, te: ast.TypeExpr) -> String =
   match te with
   | ast.TypeName name ->
       if name == "String" then "s"
@@ -49,21 +49,22 @@ fn ctor_field_kind_heap(te: ast.TypeExpr) -> String =
   | ast.TypeArrow _ _ _ _ -> "p"
   | ast.TypeThunk _ _ -> "p"
   | ast.TypeApply _ _ -> "p"
-  | ast.TypeEffect inner _ -> ctor_field_kind(inner)
+  | ast.TypeEffect inner _ -> ctor_field_kind(table, inner)
   | ast.TupleType _ -> "p"
 
 # Concatenate field-kind bytes for an arg list, in source order.
 # O(n) field count.
-export fn ctor_field_kinds_string(exprs: List ast.TypeExpr) -> String =
+export fn ctor_field_kinds_string(table: type_kind.TransparentTable, exprs: List ast.TypeExpr) -> String =
   match exprs with
   | Nil -> ""
-  | Cons e rest -> ctor_field_kind(e) ++ ctor_field_kinds_string(rest)
+  | Cons e rest -> ctor_field_kind(table, e) ++ ctor_field_kinds_string(table, rest)
 
 # True when no physical field can hold a heap value: no witness slots, and every
 # field a non-heap scalar (Double included, unlike the 'i'/'b' codes).  Clears
 # IRReuseCtor's write barrier.
-export fn ctor_fields_scalar_only(exprs: List ast.TypeExpr, witness_slots: Int) -> Bool =
-  witness_slots == 0 && all(type_kind.type_expr_is_non_heap_scalar, exprs)
+export fn ctor_fields_scalar_only(table: type_kind.TransparentTable, exprs: List ast.TypeExpr,
+                                  witness_slots: Int) -> Bool =
+  witness_slots == 0 && all(type_kind.type_expr_is_non_heap_scalar(table, _), exprs)
 
 # --- Decoder ---
 
