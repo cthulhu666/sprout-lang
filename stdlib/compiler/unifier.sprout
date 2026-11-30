@@ -85,7 +85,7 @@ export fn effect_report_name(r: EffectReport) -> String =
 export fn effect_report_declared(r: EffectReport) -> types.Effect =
   match r with
   | EffectReport _ d _ _ _ -> d
-  | LetEffectReport _ _ _ -> types.EffectPure
+  | LetEffectReport _ _ _ -> types.effect_pure
 
 export fn effect_report_inferred(r: EffectReport) -> types.Effect =
   match r with
@@ -122,8 +122,9 @@ export fn effect_report_is_gap(r: EffectReport) -> Bool =
   match r with
   | LetEffectReport _ _ _ -> false
   | EffectReport _ _ _ _ _ ->
-      match (effect_report_declared(r), effect_report_inferred(r)) with
-      | (types.EffectPure, types.EffectIO) -> true
+      match (types.effect_shape(effect_report_declared(r)),
+             types.effect_shape(effect_report_inferred(r))) with
+      | (types.ShapePure, types.ShapeIO) -> true
       | _ -> false
 
 # "This signature is not a singleton effect variable." The second rejection, for
@@ -153,7 +154,7 @@ export fn effect_report_is_gap(r: EffectReport) -> Bool =
 #     Fixture: `type_error/effect_two_variables_uncombined.spr`.
 #
 # Dropping the inferred side opens no rule-8 hole: `merge_effects` matches
-# `EffectIO` in both argument positions before building any row, so IO absorbs
+# the IO effect in both argument positions before building any row, so IO absorbs
 # every variable it meets and a row can never contain it. An inferred row is
 # therefore always IO-free, and a body that truly performs IO still infers `!{IO}`
 # and is still caught. Pinned by `type_error/effect_var_merged_with_io.spr`.
@@ -590,8 +591,8 @@ fn apply_effect_subst_lookup(eff_subst: Dict types.Effect, e: types.Effect, name
   | Just bound -> apply_effect_subst(eff_subst, bound)
 
 export fn apply_effect_subst(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
-  match e with
-  | types.EffectVar name -> apply_effect_subst_lookup(eff_subst, e, name)
+  match types.effect_shape(e) with
+  | types.ShapeVar name -> apply_effect_subst_lookup(eff_subst, e, name)
   | _ -> e
 
 # Resolve both type and effect substitutions together
@@ -701,12 +702,12 @@ fn freshen_arrow_effects(vt: variance.VarianceTable, owner: String, t: types.Typ
       | Freshened p2 i1 b1 ->
           match freshen_arrow_effects(vt, owner, r, i1, flipped) with
           | Freshened r2 i2 b2 ->
-              freshen_one(owner, types.TFunc(p2, r2, types.EffectVar(derived_var(owner, i2)), o),
+              freshen_one(owner, types.TFunc(p2, r2, types.effect_var(derived_var(owner, i2)), o),
                           e, i2, list_append(b1, b2), flipped)
   | types.TThunk r e ->
       match freshen_arrow_effects(vt, owner, r, idx, flipped) with
       | Freshened r2 i1 b1 ->
-          freshen_one(owner, types.TThunk(r2, types.EffectVar(derived_var(owner, i1))),
+          freshen_one(owner, types.TThunk(r2, types.effect_var(derived_var(owner, i1))),
                       e, i1, b1, flipped)
   | types.TApp b a ->
       match freshen_arrow_effects(vt, owner, b, idx, flipped) with
@@ -736,12 +737,12 @@ fn freshen_arg_effects(vt: variance.VarianceTable, owner: String, v: variance.Va
 # it is already flexible and its own bounds travel with it.
 fn freshen_one(owner: String, rebuilt: types.Type, e: types.Effect, idx: Int,
                acc: List (String, types.Effect, Bool), flipped: Bool) -> Freshened =
-  match e with
-  | types.EffectVar _ -> Freshened(restore_effect(rebuilt, e), idx, acc)
-  | types.EffectRow _ -> Freshened(restore_effect(rebuilt, e), idx, acc)
-  | types.EffectPure ->
+  match types.effect_shape(e) with
+  | types.ShapeVar _ -> Freshened(restore_effect(rebuilt, e), idx, acc)
+  | types.ShapeRow _ _ -> Freshened(restore_effect(rebuilt, e), idx, acc)
+  | types.ShapePure ->
       Freshened(rebuilt, idx + 1, list_append(acc, [(derived_var(owner, idx), e, flipped)]))
-  | types.EffectIO ->
+  | types.ShapeIO ->
       Freshened(rebuilt, idx + 1, list_append(acc, [(derived_var(owner, idx), e, flipped)]))
 
 # Enumerated, not defaulted: a future effect-carrying constructor would silently
@@ -829,8 +830,8 @@ fn upper_is_pure(eff_subst: Dict types.Effect, v: String) -> Bool =
 # old name is unreachable once `apply_effect_subst` resolves past it, and the
 # ceiling is the only thing holding a joined pure slot.
 fn carry_bounds(eff_subst: Dict types.Effect, v: String) -> Dict types.Effect =
-  match apply_effect_subst(eff_subst, types.EffectVar(v)) with
-  | types.EffectVar w -> if w == v then eff_subst else carry_both(eff_subst, v, w)
+  match types.effect_shape(apply_effect_subst(eff_subst, types.effect_var(v))) with
+  | types.ShapeVar w -> if w == v then eff_subst else carry_both(eff_subst, v, w)
   | _ -> eff_subst
 
 # A union, not an overwrite: each slot is one-valued — `record_lower` stores only
@@ -1055,15 +1056,15 @@ fn arrow_effect_meet(eff_subst: Dict types.Effect, polarity: Polarity,
 # pure, a ceiling of pure rules out IO.
 fn exact_effect_meet(eff_subst: Dict types.Effect, e1: types.Effect,
                      e2: types.Effect) -> Result String (Dict types.Effect) =
-  match (e1, e2) with
-  | (types.EffectVar v, _) -> pin_effect(eff_subst, v, e2)
-  | (_, types.EffectVar w) -> pin_effect(eff_subst, w, e1)
-  | (types.EffectRow _, _) -> Ok(eff_subst)
-  | (_, types.EffectRow _) -> Ok(eff_subst)
-  | (types.EffectPure, types.EffectPure) -> Ok(eff_subst)
-  | (types.EffectIO, types.EffectIO) -> Ok(eff_subst)
-  | (types.EffectPure, types.EffectIO) -> Err(exact_effects_error)
-  | (types.EffectIO, types.EffectPure) -> Err(exact_effects_error)
+  match (types.effect_shape(e1), types.effect_shape(e2)) with
+  | (types.ShapeVar v, _) -> pin_effect(eff_subst, v, e2)
+  | (_, types.ShapeVar w) -> pin_effect(eff_subst, w, e1)
+  | (types.ShapeRow _ _, _) -> Ok(eff_subst)
+  | (_, types.ShapeRow _ _) -> Ok(eff_subst)
+  | (types.ShapePure, types.ShapePure) -> Ok(eff_subst)
+  | (types.ShapeIO, types.ShapeIO) -> Ok(eff_subst)
+  | (types.ShapePure, types.ShapeIO) -> Err(exact_effects_error)
+  | (types.ShapeIO, types.ShapePure) -> Err(exact_effects_error)
 
 fn pin_effect(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Result String (Dict types.Effect) =
   match record_lower(bind_open(eff_subst, v, e), v, e) with
@@ -1075,19 +1076,19 @@ fn pin_effect(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Resul
 
 # Two variables made one carry both their bounds, which may contradict each other.
 fn bounds_clash(eff_subst: Dict types.Effect, e: types.Effect) -> Bool =
-  match e with
-  | types.EffectVar w -> lower_is_io(eff_subst, w) && upper_is_pure(eff_subst, w)
-  | types.EffectPure -> false
-  | types.EffectIO -> false
-  | types.EffectRow _ -> false
+  match types.effect_shape(e) with
+  | types.ShapeVar w -> lower_is_io(eff_subst, w) && upper_is_pure(eff_subst, w)
+  | types.ShapePure -> false
+  | types.ShapeIO -> false
+  | types.ShapeRow _ _ -> false
 
 fn effect_slot_meet(eff_subst: Dict types.Effect, expected: types.Effect,
                     actual: types.Effect) -> Result String (Dict types.Effect) =
-  match (expected, actual) with
-  | (types.EffectVar v, _) ->
+  match (types.effect_shape(expected), types.effect_shape(actual)) with
+  | (types.ShapeVar v, _) ->
       # The slot is open: what arrives is a floor on it.
       record_lower(bind_open(eff_subst, v, actual), v, actual)
-  | (_, types.EffectVar v) ->
+  | (_, types.ShapeVar v) ->
       # The value is open: the slot is a ceiling on it.
       record_upper(bind_open(eff_subst, v, expected), v, expected)
   | _ ->
@@ -1107,7 +1108,7 @@ fn bind_open(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Dict t
   | Just _ -> eff_subst
   | Nothing ->
       if types.effect_is_io(e) && upper_is_pure(eff_subst, v) then eff_subst
-      else carry_bounds(unify_arrow_effects(eff_subst, types.EffectVar(v), e), v)
+      else carry_bounds(unify_arrow_effects(eff_subst, types.effect_var(v), e), v)
 
 # Total over both sides. A catch-all here would answer "accept" for a
 # constructor added later, and the one cell that must reject is a single pair —
@@ -1120,18 +1121,18 @@ fn bind_open(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Dict t
 # instance-side row in §6.1a: the pass that sees it first is not the pass that
 # should name it.
 fn effect_slot_error(expected: types.Effect, actual: types.Effect) -> Maybe String =
-  match (expected, actual) with
-  | (types.EffectRow _, _) -> Nothing
-  | (_, types.EffectRow _) -> Nothing
-  | (types.EffectPure, types.EffectIO) -> Just(io_into_pure_error())
-  | (types.EffectPure, types.EffectPure) -> Nothing
-  | (types.EffectPure, types.EffectVar _) -> Nothing
-  | (types.EffectIO, types.EffectPure) -> Nothing
-  | (types.EffectIO, types.EffectIO) -> Nothing
-  | (types.EffectIO, types.EffectVar _) -> Nothing
-  | (types.EffectVar _, types.EffectPure) -> Nothing
-  | (types.EffectVar _, types.EffectIO) -> Nothing
-  | (types.EffectVar _, types.EffectVar _) -> Nothing
+  match (types.effect_shape(expected), types.effect_shape(actual)) with
+  | (types.ShapeRow _ _, _) -> Nothing
+  | (_, types.ShapeRow _ _) -> Nothing
+  | (types.ShapePure, types.ShapeIO) -> Just(io_into_pure_error())
+  | (types.ShapePure, types.ShapePure) -> Nothing
+  | (types.ShapePure, types.ShapeVar _) -> Nothing
+  | (types.ShapeIO, types.ShapePure) -> Nothing
+  | (types.ShapeIO, types.ShapeIO) -> Nothing
+  | (types.ShapeIO, types.ShapeVar _) -> Nothing
+  | (types.ShapeVar _, types.ShapePure) -> Nothing
+  | (types.ShapeVar _, types.ShapeIO) -> Nothing
+  | (types.ShapeVar _, types.ShapeVar _) -> Nothing
 
 fn io_into_pure_error() -> String =
   "a function that performs IO cannot be used where a pure one is required"
@@ -1353,15 +1354,15 @@ fn unify_effects_applied(
   l: types.Effect,
   r: types.Effect
 ) -> Result String (Dict types.Effect) =
-  match (l, r) with
-  | (types.EffectVar a, types.EffectVar b) ->
+  match (types.effect_shape(l), types.effect_shape(r)) with
+  | (types.ShapeVar a, types.ShapeVar b) ->
       if a == b then Ok(eff_subst) else Ok(dict_set(a, r, eff_subst))
-  | (types.EffectVar a, _) -> Ok(dict_set(a, r, eff_subst))
-  | (_, types.EffectVar b) -> Ok(dict_set(b, l, eff_subst))
-  | (types.EffectPure, types.EffectPure) -> Ok(eff_subst)
-  | (types.EffectIO, types.EffectIO) -> Ok(eff_subst)
-  | (types.EffectPure, types.EffectIO) -> Ok(eff_subst)
-  | (types.EffectIO, types.EffectPure) -> Ok(eff_subst)
+  | (types.ShapeVar a, _) -> Ok(dict_set(a, r, eff_subst))
+  | (_, types.ShapeVar b) -> Ok(dict_set(b, l, eff_subst))
+  | (types.ShapePure, types.ShapePure) -> Ok(eff_subst)
+  | (types.ShapeIO, types.ShapeIO) -> Ok(eff_subst)
+  | (types.ShapePure, types.ShapeIO) -> Ok(eff_subst)
+  | (types.ShapeIO, types.ShapePure) -> Ok(eff_subst)
   | _ ->
       Err("Effect mismatch: " ++ types.effect_to_string(l) ++ " vs " ++ types.effect_to_string(r))
 
@@ -1492,7 +1493,7 @@ fn build_effect_repl_in(state: InferState, vars: List String, domain: List Strin
   | Cons v rest ->
       do
         name <- fresh_effect_outside(state, domain)
-        build_effect_repl_in(state, rest, domain, dict_set(v, types.EffectVar(name), acc))
+        build_effect_repl_in(state, rest, domain, dict_set(v, types.effect_var(name), acc))
 
 # ---------------------------------------------------------------------------
 # generalize — universally quantify type variables free in t but not in env

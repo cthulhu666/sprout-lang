@@ -26,7 +26,7 @@ fn arrow(param: types.Type, ret: types.Type, e: types.Effect) -> types.Type =
   types.TFunc(param, ret, e, types.OwnConsume)
 
 fn scheme_of(vars: List String, eff_vars: List String, t: types.Type) -> types.Scheme =
-  types.Scheme(vars, eff_vars, t, types.EffectPure, Nil)
+  types.Scheme(vars, eff_vars, t, types.effect_pure, Nil)
 
 # The two sides of an arrow must land on different variables. A shape that is not
 # an arrow answers false: a regression that changes the shape must not read as a pass.
@@ -48,17 +48,17 @@ fn nested_effects_distinct(t: types.Type) -> Bool =
   | _ -> false
 
 fn fused_var_scheme() -> types.Scheme =
-  scheme_of(fused_vars, Nil, arrow(tv("$t2"), tv("$t0"), types.EffectPure))
+  scheme_of(fused_vars, Nil, arrow(tv("$t2"), tv("$t0"), types.effect_pure))
 
 fn source_binder_scheme() -> types.Scheme =
-  scheme_of(Cons("a", Cons("b", Nil)), Nil, arrow(tv("a"), tv("b"), types.EffectPure))
+  scheme_of(Cons("a", Cons("b", Nil)), Nil, arrow(tv("a"), tv("b"), types.effect_pure))
 
 fn fused_effect_scheme() -> types.Scheme =
   scheme_of(Nil, Cons("$e2", Cons("$e0", Nil)),
     arrow(
-      arrow(types.type_int(), types.type_int(), types.EffectVar("$e2")),
-      arrow(types.type_int(), types.type_int(), types.EffectVar("$e0")),
-      types.EffectPure))
+      arrow(types.type_int(), types.type_int(), types.effect_var("$e2")),
+      arrow(types.type_int(), types.type_int(), types.effect_var("$e0")),
+      types.effect_pure))
 
 # A constructor scheme: both variables appear in the result, so both are ordinary
 # type params and neither is instantiated to a skolem.
@@ -67,8 +67,8 @@ fn fused_ctor_scheme() -> types.Scheme =
     arrow(tv("$t2"),
       arrow(tv("$t0"),
         types.TApp(types.TApp(types.TConst(types.type_id("Pair")), tv("$t2")), tv("$t0")),
-        types.EffectPure),
-      types.EffectPure))
+        types.effect_pure),
+      types.effect_pure))
 
 # The ctor's two leading parameters, which the two binders name.
 fn ctor_params_distinct(t: types.Type) -> Bool =
@@ -85,22 +85,22 @@ fn ctor_params_distinct(t: types.Type) -> Bool =
 # body still mentions variables the environment owns — and renaming a binder onto
 # one captures it: the same fusion, with a free variable in place of a binder.
 fn captured_var_scheme() -> types.Scheme =
-  scheme_of(Cons("a", Nil), Nil, arrow(tv("a"), tv("$t0"), types.EffectPure))
+  scheme_of(Cons("a", Nil), Nil, arrow(tv("a"), tv("$t0"), types.effect_pure))
 
 fn captured_effect_scheme() -> types.Scheme =
   scheme_of(Nil, Cons("e", Nil),
     arrow(
-      arrow(types.type_int(), types.type_int(), types.EffectVar("e")),
-      arrow(types.type_int(), types.type_int(), types.EffectVar("$e0")),
-      types.EffectPure))
+      arrow(types.type_int(), types.type_int(), types.effect_var("e")),
+      arrow(types.type_int(), types.type_int(), types.effect_var("$e0")),
+      types.effect_pure))
 
 fn captured_ctor_scheme() -> types.Scheme =
   scheme_of(Cons("a", Nil), Nil,
     arrow(tv("a"),
       arrow(tv("$t0"),
         types.TApp(types.TApp(types.TConst(types.type_id("Pair")), tv("a")), tv("$t0")),
-        types.EffectPure),
-      types.EffectPure))
+        types.effect_pure),
+      types.effect_pure))
 
 fn instantiated_type(r: (types.Type, Dict types.Type)) -> types.Type =
   match r with

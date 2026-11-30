@@ -5,7 +5,7 @@ import stdlib.compiler.types as types
 # another, where only the outer one is visible to callers. Today's caller is the
 # instance/class boundary (docs/effect-subsumption-v0.md §6.1a).
 #
-# All nine cells, plus both `EffectRow` arms. Totality is the point: §6.0 landed
+# All nine cells, plus both row arms. Totality is the point: §6.0 landed
 # because an unenumerated case defaulted to "variable", and this relation has the
 # same shape of hazard — a cell nobody wrote down becomes whatever the fallthrough
 # happens to be. The conformance fixtures cover three cells; this covers the rest.
@@ -14,35 +14,35 @@ fn main() -> Unit !{IO} =
   run_suite("declared_effect_subsumption", [
     # --- outer pure: only pure fits underneath ---------------------------
     check_true("pure under pure",
-      types.effect_declared_at_most(types.EffectPure, types.EffectPure)),
+      types.effect_declared_at_most(types.effect_pure, types.effect_pure)),
     check_false("!{IO} under pure",
-      types.effect_declared_at_most(types.EffectIO, types.EffectPure)),
+      types.effect_declared_at_most(types.effect_io, types.effect_pure)),
     # An inner variable absorbs whatever the body performs, so a pure outer
     # cannot cover it — verified by execution in
     # tests/conformance/type_error/effect_instance_var_under_pure_class.spr.
     check_false("a variable under pure",
-      types.effect_declared_at_most(types.EffectVar("e"), types.EffectPure)),
+      types.effect_declared_at_most(types.effect_var("e"), types.effect_pure)),
 
     # --- outer variable: instantiated per call site, so !{IO} escapes it ---
     check_true("pure under a variable",
-      types.effect_declared_at_most(types.EffectPure, types.EffectVar("e"))),
+      types.effect_declared_at_most(types.effect_pure, types.effect_var("e"))),
     check_true("a variable under the same variable",
-      types.effect_declared_at_most(types.EffectVar("e"), types.EffectVar("e"))),
+      types.effect_declared_at_most(types.effect_var("e"), types.effect_var("e"))),
     # Alpha-renaming: both name the outer declaration's own quantified variable,
     # so the spelling carries no information. tests/stdlib/
     # test_effect_polymorphic_class_method.spr is the end-to-end witness.
     check_true("a variable under a differently-named variable",
-      types.effect_declared_at_most(types.EffectVar("d"), types.EffectVar("e"))),
+      types.effect_declared_at_most(types.effect_var("d"), types.effect_var("e"))),
     check_false("!{IO} under a variable",
-      types.effect_declared_at_most(types.EffectIO, types.EffectVar("e"))),
+      types.effect_declared_at_most(types.effect_io, types.effect_var("e"))),
 
     # --- outer !{IO}: the top, so everything fits ------------------------
     check_true("pure under !{IO}",
-      types.effect_declared_at_most(types.EffectPure, types.EffectIO)),
+      types.effect_declared_at_most(types.effect_pure, types.effect_io)),
     check_true("a variable under !{IO}",
-      types.effect_declared_at_most(types.EffectVar("e"), types.EffectIO)),
+      types.effect_declared_at_most(types.effect_var("e"), types.effect_io)),
     check_true("!{IO} under !{IO}",
-      types.effect_declared_at_most(types.EffectIO, types.EffectIO)),
+      types.effect_declared_at_most(types.effect_io, types.effect_io)),
 
     # --- rows: outside the order, and REACHABLE ---------------------------
     # `parser.checked_effect_names` validates labels, not arity, so `!{IO, e}`
@@ -52,14 +52,14 @@ fn main() -> Unit !{IO} =
     # "declared !{IO, e}, but the class declares !{IO, e}".
     # Regression: tests/conformance/type_error/effect_row_on_class_method.spr.
     check_false("a row as the inner side",
-      types.effect_declared_at_most(types.EffectRow(["IO", "e"]), types.EffectIO)),
+      types.effect_declared_at_most(types.effect_row(["IO"], ["e"]), types.effect_io)),
     check_false("a row as the outer side",
-      types.effect_declared_at_most(types.EffectPure, types.EffectRow(["IO", "e"]))),
+      types.effect_declared_at_most(types.effect_pure, types.effect_row(["IO"], ["e"]))),
     check_false("a row is not within itself",
-      types.effect_declared_at_most(types.EffectRow(["IO", "e"]), types.EffectRow(["IO", "e"]))),
+      types.effect_declared_at_most(types.effect_row(["IO"], ["e"]), types.effect_row(["IO"], ["e"]))),
 
-    check_true("effect_is_row identifies a row", types.effect_is_row(types.EffectRow(["IO", "e"]))),
-    check_false("pure is not a row", types.effect_is_row(types.EffectPure)),
-    check_false("!{IO} is not a row", types.effect_is_row(types.EffectIO)),
-    check_false("a variable is not a row", types.effect_is_row(types.EffectVar("e")))
+    check_true("effect_is_row identifies a row", types.effect_is_row(types.effect_row(["IO"], ["e"]))),
+    check_false("pure is not a row", types.effect_is_row(types.effect_pure)),
+    check_false("!{IO} is not a row", types.effect_is_row(types.effect_io)),
+    check_false("a variable is not a row", types.effect_is_row(types.effect_var("e")))
   ])

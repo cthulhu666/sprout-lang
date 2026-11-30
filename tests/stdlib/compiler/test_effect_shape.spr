@@ -1,0 +1,65 @@
+import stdlib.test (check_true, run_suite)
+import stdlib.compiler.types as types
+import stdlib.compiler.iface_codec as iface_codec
+
+# `effect_row` and `effect_shape` are the only way to build and read an Effect.
+# The builder folds an empty row into pure, the reader names today's four cases,
+# and `effect_from_labels` must agree with the builder.
+
+fn row_parts(e: types.Effect) -> Maybe (List String, List String) =
+  match types.effect_shape(e) with
+  | types.ShapeRow labels vars -> Just((labels, vars))
+  | _ -> Nothing
+
+fn is_row_of(e: types.Effect, labels: List String, vars: List String) -> Bool =
+  match row_parts(e) with
+  | Just ((ls, vs)) -> ls == labels && vs == vars
+  | Nothing -> false
+
+# The effect rides on a scheme: the codec's entry point is `encode_scheme`.
+fn roundtrips(e: types.Effect) -> Bool =
+  let s = types.Scheme(Nil, Nil, types.type_int(), e, Nil)
+  in iface_codec.decode_scheme(iface_codec.encode_scheme(s)) == Just(s)
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_shape", [
+    check_true("no labels and no vars is pure", types.effect_row(Nil, Nil) == types.effect_pure),
+    check_true("a lone IO label is IO", types.effect_row(["IO"], Nil) == types.effect_io),
+    check_true("a lone var is a var", types.effect_row(Nil, ["e"]) == types.effect_var("e")),
+    check_true("IO and a var is a row", is_row_of(types.effect_row(["IO"], ["e"]), ["IO"], ["e"])),
+    check_true("two vars are a row", is_row_of(types.effect_row(Nil, ["e", "d"]), Nil, ["e", "d"])),
+    check_true("a repeated IO is a row, not deduplicated",
+      is_row_of(types.effect_row(["IO", "IO"], Nil), ["IO", "IO"], Nil)),
+
+    check_true("pure has the pure shape",
+      match types.effect_shape(types.effect_pure) with
+      | types.ShapePure -> true
+      | _ -> false),
+    check_true("IO has the IO shape",
+      match types.effect_shape(types.effect_io) with
+      | types.ShapeIO -> true
+      | _ -> false),
+    check_true("a var has the var shape",
+      match types.effect_shape(types.effect_var("e")) with
+      | types.ShapeVar n -> n == "e"
+      | _ -> false),
+
+    check_true("a written !{IO, e} is the row built from IO and e",
+      types.effect_from_labels(Just(["IO", "e"])) == types.effect_row(["IO"], ["e"])),
+    check_true("a written !{e, IO} keeps IO first in the shape",
+      is_row_of(types.effect_from_labels(Just(["e", "IO"])), ["IO"], ["e"])),
+    check_true("a written !{e, e} is a row of two vars",
+      is_row_of(types.effect_from_labels(Just(["e", "e"])), Nil, ["e", "e"])),
+    check_true("a written !{IO, IO} is a row of two labels",
+      is_row_of(types.effect_from_labels(Just(["IO", "IO"])), ["IO", "IO"], Nil)),
+    check_true("no annotation is pure", types.effect_from_labels(Nothing) == types.effect_pure),
+    check_true("an empty annotation is pure", types.effect_from_labels(Just (Nil)) == types.effect_pure),
+    check_true("a written !{IO} is IO", types.effect_from_labels(Just(["IO"])) == types.effect_io),
+    check_true("a written !{e} is a var", types.effect_from_labels(Just(["e"])) == types.effect_var("e")),
+
+    check_true("a mixed row survives the interface codec",
+      roundtrips(types.effect_row(["IO"], ["e", "d"]))),
+    check_true("pure survives the interface codec", roundtrips(types.effect_pure)),
+    check_true("IO survives the interface codec", roundtrips(types.effect_io)),
+    check_true("a var survives the interface codec", roundtrips(types.effect_var("e")))
+  ])

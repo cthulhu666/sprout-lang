@@ -27,6 +27,9 @@ import stdlib.string as string
 #              | ( EffectIO )
 #              | ( EffectRow <strs> )
 #              | ( EffectVar <atom> )
+#     Encode picks the tag by effect shape, writing a row's labels then its vars.
+#     Decode builds through `types`; `( EffectRow <strs> )` splits its entries by the
+#     IO rule, as a written `!{...}` does.
 #   <strs>    := ( atom* )
 #   <types>   := ( <type>* )
 #   <atom>    := ASCII identifier — no whitespace, no parens, no quotes
@@ -71,12 +74,12 @@ export fn encode_type(t: types.Type) -> String =
       string_concat_many(["(TTuple ", encode_type_list(ts), ")"])
 
 export fn encode_effect(e: types.Effect) -> String =
-  match e with
-  | types.EffectPure -> "(EffectPure)"
-  | types.EffectIO -> "(EffectIO)"
-  | types.EffectRow xs ->
-      string_concat_many(["(EffectRow ", encode_str_list(xs), ")"])
-  | types.EffectVar n -> string_concat_many(["(EffectVar ", n, ")"])
+  match types.effect_shape(e) with
+  | types.ShapePure -> "(EffectPure)"
+  | types.ShapeIO -> "(EffectIO)"
+  | types.ShapeRow labels vars ->
+      string_concat_many(["(EffectRow ", encode_str_list(labels ++ vars), ")"])
+  | types.ShapeVar n -> string_concat_many(["(EffectVar ", n, ")"])
 
 fn encode_str_list(xs: List String) -> String =
   string_concat_many(["(", string.join(" ", xs), ")"])
@@ -298,10 +301,10 @@ fn decode_effect_by_tag(s: String, i: Int, tag: String) -> Maybe(types.Effect, I
   else Nothing
 
 fn decode_effect_pure_close(s: String, i: Int) -> Maybe(types.Effect, Int) =
-  decode_close(types.EffectPure, s, i)
+  decode_close(types.effect_pure, s, i)
 
 fn decode_effect_io_close(s: String, i: Int) -> Maybe(types.Effect, Int) =
-  decode_close(types.EffectIO, s, i)
+  decode_close(types.effect_io, s, i)
 
 # A bare `)` closing a node that carries no fields: `value` itself.
 fn decode_close(value: a, s: String, i: Int) -> Maybe(a, Int) =
@@ -311,7 +314,7 @@ fn decode_close(value: a, s: String, i: Int) -> Maybe(a, Int) =
 fn decode_effect_row_at(s: String, i: Int) -> Maybe(types.Effect, Int) =
   let Just(xs, j) = decode_str_list_at(s, skip_ws(s, i)) else Nothing
       Just end = expect_close(s, skip_ws(s, j)) else Nothing
-  in Just((types.EffectRow(xs), end))
+  in Just((types.effect_from_labels(Just(xs)), end))
 
 # An interface is a file on disk, so the source-side rule-9 check is not enough:
 # a hand-edited `(EffectVar NOPE)` would otherwise reintroduce the unknown label
@@ -324,7 +327,7 @@ fn decode_effect_var_at(s: String, i: Int) -> Maybe(types.Effect, Int) =
   match read_atom_then_close(s, i) with
   | Nothing -> Nothing
   | Just (name, end) ->
-      if types.effect_var_name_is_wellformed(name) then Just((types.EffectVar(name), end))
+      if types.effect_var_name_is_wellformed(name) then Just((types.effect_var(name), end))
       else Nothing
 
 # Decodes `( atom* )` as a List String.
@@ -644,7 +647,7 @@ fn make_local_vars(type_params: List String) -> Dict types.Type =
   | Cons p rest -> dict_set(p, types.TVar(types.tyvar_id(p)), make_local_vars(rest))
 
 # Build a Scheme for a class method: forall type_params. params -> ret @ effect.
-# Effects come from the method's `effects` field (Nothing → EffectPure).
+# Effects come from the method's `effects` field (Nothing → pure).
 # O(n) in number of params.
 fn method_scheme(type_params: List String, params: List ast.Param, ret: ast.TypeExpr, effects: Maybe (List String),
                  constraints: List ast.TypeConstraint) -> types.Scheme =
@@ -754,7 +757,7 @@ fn params_arrow_chain(params: List ast.Param, ret: types.Type, local_vars: Dict 
 fn params_arrow_effect(rest: List ast.Param, eff: types.Effect) -> types.Effect =
   match rest with
   | Nil -> eff
-  | _ -> types.EffectPure
+  | _ -> types.effect_pure
 
 fn param_type_from_maybe(maybe_te: Maybe ast.TypeExpr, local_vars: Dict types.Type) -> types.Type =
   match maybe_te with

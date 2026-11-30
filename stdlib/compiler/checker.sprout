@@ -513,12 +513,12 @@ fn bt_result(e: types.Type, a: types.Type) -> types.Type =
   types.TApp(types.TApp(types.TConst(types.type_id("Result")), e), a)
 
 fn bt_fn(a: types.Type, b: types.Type) -> types.Type =
-  types.TFunc(a, b, types.EffectPure, types.OwnConsume)
+  types.TFunc(a, b, types.effect_pure, types.OwnConsume)
 fn bt_io(a: types.Type, b: types.Type) -> types.Type =
-  types.TFunc(a, b, types.EffectIO, types.OwnConsume)
+  types.TFunc(a, b, types.effect_io, types.OwnConsume)
 
 fn bt_mono(t: types.Type) -> types.Scheme =
-  types.Scheme(Nil, Nil, t, types.EffectPure, Nil)
+  types.Scheme(Nil, Nil, t, types.effect_pure, Nil)
 
 fn bt_pair(a: types.Type, b: types.Type) -> types.Type =
   types.TTuple([a, b])

@@ -7,7 +7,7 @@ module tests.effects.iface_effects
 # exercises only within-module inference. Everything `iface_codec` does is
 # therefore invisible to that gate — which matters, because iface_codec has its
 # own second copy of the AST-to-type walk, and that copy had the same two
-# hardcoded-EffectPure bugs `infer` did:
+# hardcoded-pure bugs `infer` did:
 #
 #   * `typeexpr_to_type_with_vars` discarded a `TypeArrow`'s effect labels;
 #   * `params_to_func_type` built every arrow pure, so a method's declared

@@ -26,7 +26,7 @@ fn double_t() -> types.Type = types.TConst(types.type_id("Double"))
 fn free_t() -> types.Type = types.TVar(types.tyvar_id("a"))
 
 fn pure_arrow(param: types.Type, ret: types.Type) -> types.Type =
-  types.TFunc(param, ret, types.EffectPure, types.OwnConsume)
+  types.TFunc(param, ret, types.effect_pure, types.OwnConsume)
 
 # `fn f() -> ty = name` — the intrinsic `name` in value position, at type `ty`.
 fn intrinsic_as_value(name: String, ty: types.Type) -> typed_ast.TypedDecl =

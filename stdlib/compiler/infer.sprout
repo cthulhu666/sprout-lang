@@ -734,7 +734,7 @@ fn build_arrow_chain(params: List types.Type, modes: List ast.ParamMode, ret: ty
 fn arrow_effect_at(rest: List types.Type, eff: types.Effect) -> types.Effect =
   match rest with
   | Nil -> eff
-  | _ -> types.EffectPure
+  | _ -> types.effect_pure
 
 fn mode_list_head(modes: List ast.ParamMode) -> ast.ParamMode =
   match modes with
@@ -775,7 +775,7 @@ fn template_own(t: types.Type) -> types.Ownership =
 # as this call site sees it", and the call site knows the argument and result
 # types but nothing whatsoever about the effect.
 #
-# This slot was `EffectPure` while arrow effects were ignored by unification.
+# This slot was pure while arrow effects were ignored by unification.
 # Once they are not, a hardcoded Pure is an assertion the call site is in no
 # position to make: unifying `list_each`'s innermost `!{e}` against it would bind
 # e := Pure and manufacture a pure reading for a call that may well do IO. Note
@@ -790,10 +790,10 @@ fn template_eff(t: types.Type) -> types.Effect =
   match t with
   | types.TFunc _ _ eff _ -> eff
   | types.TThunk _ eff -> eff
-  | types.TVar _ -> types.EffectPure
-  | types.TConst _ -> types.EffectPure
-  | types.TApp _ _ -> types.EffectPure
-  | types.TTuple _ -> types.EffectPure
+  | types.TVar _ -> types.effect_pure
+  | types.TConst _ -> types.effect_pure
+  | types.TApp _ _ -> types.effect_pure
+  | types.TTuple _ -> types.effect_pure
 
 fn template_ret(t: types.Type) -> types.Type =
   match t with
@@ -935,7 +935,7 @@ fn register_one_ctor(
             types.scheme_quantified(
               list_append(type_params, exist_vars),
               ctor_fn_type(fields, build_local_params(exist_vars, local_vars), result_type),
-              types.EffectPure,
+              types.effect_pure,
               exist_constraint_pairs(exist_constraints)
             ),
             env
@@ -973,7 +973,7 @@ fn ctor_fn_type(fields: List ast.TypeExpr, local_vars: Dict types.Type, result: 
   | Nil -> result
   | Cons f rest ->
       types.TFunc(type_from_ast(f, local_vars), ctor_fn_type(rest, local_vars, result),
-        types.EffectPure, types.OwnConsume)
+        types.effect_pure, types.OwnConsume)
 
 fn build_ctor_map(decls: List ast.Decl, acc: Dict (List String)) -> Dict (List String) =
   match decls with
@@ -1011,19 +1011,19 @@ fn collect_ctor_names(ctors: List ast.TypeConstructor, acc: List String) -> List
 # makes it live, so it is fixed here rather than left as a known-wrong input to
 # the numbers this report produces.
 fn merge_effects(a: types.Effect, b: types.Effect) -> types.Effect =
-  match (a, b) with
-  | (types.EffectIO, _) -> types.EffectIO
-  | (_, types.EffectIO) -> types.EffectIO
-  | (types.EffectPure, other) -> other
-  | (other, types.EffectPure) -> other
+  match (types.effect_shape(a), types.effect_shape(b)) with
+  | (types.ShapeIO, _) -> types.effect_io
+  | (_, types.ShapeIO) -> types.effect_io
+  | (types.ShapePure, _) -> b
+  | (_, types.ShapePure) -> a
   | _ -> merge_effect_labels(a, b)
 
 fn merge_effect_labels(a: types.Effect, b: types.Effect) -> types.Effect =
-  match list_append(a_labels, unseen_labels(effect_labels(b), seen, Nil)) with
-  | [only] -> types.EffectVar(only)
-  | labels -> types.EffectRow(labels)
+  let (known, vars) = list_partition(types.effect_label_is_known, merged)
+  in types.effect_row(known, vars)
   where a_labels = effect_labels(a)
         seen = list_fold(\ (s, l) -> set_insert(l, s), set_empty(), a_labels)
+        merged = list_append(a_labels, unseen_labels(effect_labels(b), seen, Nil))
 
 # `labels` absent from `seen`, first occurrence only, in order. O(n log n).
 fn unseen_labels(labels: List String, seen: Set, acc: List String) -> List String =
@@ -1034,9 +1034,9 @@ fn unseen_labels(labels: List String, seen: Set, acc: List String) -> List Strin
       else unseen_labels(rest, set_insert(l, seen), Cons(l, acc))
 
 fn effect_labels(e: types.Effect) -> List String =
-  match e with
-  | types.EffectVar name -> [name]
-  | types.EffectRow labels -> labels
+  match types.effect_shape(e) with
+  | types.ShapeVar name -> [name]
+  | types.ShapeRow labels vars -> labels ++ vars
   # Pure and IO are both handled by merge_effects before reaching here.
   | _ -> Nil
 
@@ -1061,12 +1061,12 @@ fn infer_expr(
   expr: ast.Expr
 ) -> InferResult !{IO} =
   match expr with
-  | ast.IntExpr v pos -> InferOk(typed_ast.TInt(v, types.type_int(), pos), subst, eff_subst, types.EffectPure)
-  | ast.FloatExpr text pos -> InferOk(typed_ast.TFloat(text, types.type_double(), pos), subst, eff_subst, types.EffectPure)
-  | ast.BoolExpr v pos -> InferOk(typed_ast.TBool(v, types.type_bool(), pos), subst, eff_subst, types.EffectPure)
-  | ast.StringExpr v pos -> InferOk(typed_ast.TString(v, types.type_string(), pos), subst, eff_subst, types.EffectPure)
-  | ast.CharExpr v pos -> InferOk(typed_ast.TChar(v, types.type_char(), pos), subst, eff_subst, types.EffectPure)
-  | ast.UnitExpr pos -> InferOk(typed_ast.TUnit(types.TConst(types.type_id("Unit")), pos), subst, eff_subst, types.EffectPure)
+  | ast.IntExpr v pos -> InferOk(typed_ast.TInt(v, types.type_int(), pos), subst, eff_subst, types.effect_pure)
+  | ast.FloatExpr text pos -> InferOk(typed_ast.TFloat(text, types.type_double(), pos), subst, eff_subst, types.effect_pure)
+  | ast.BoolExpr v pos -> InferOk(typed_ast.TBool(v, types.type_bool(), pos), subst, eff_subst, types.effect_pure)
+  | ast.StringExpr v pos -> InferOk(typed_ast.TString(v, types.type_string(), pos), subst, eff_subst, types.effect_pure)
+  | ast.CharExpr v pos -> InferOk(typed_ast.TChar(v, types.type_char(), pos), subst, eff_subst, types.effect_pure)
+  | ast.UnitExpr pos -> InferOk(typed_ast.TUnit(types.TConst(types.type_id("Unit")), pos), subst, eff_subst, types.effect_pure)
   | ast.VarExpr name pos -> infer_var_or_field(state, env, subst, eff_subst, name, pos)
   | ast.IfExpr cond then_ else_ pos -> infer_if(state, env, subst, eff_subst, cond, then_, else_, pos)
   | ast.CallExpr callee args pos -> infer_call(state, env, subst, eff_subst, callee, args, pos)
@@ -1714,7 +1714,7 @@ fn infer_var(
           do
             (t, prog_to_fresh) <- unifier.instantiate_with_vars(state, scheme)
             park_bound_obligations(state, env, name, scheme, prog_to_fresh, pos)
-            InferOk(value_var_node(name, t, pos, env), subst, eff_subst, types.EffectPure)
+            InferOk(value_var_node(name, t, pos, env), subst, eff_subst, types.effect_pure)
 
 # --- If ---
 
@@ -1962,7 +1962,7 @@ fn mark_stored_fields(tname: String, params: List String, fields: List ast.TypeE
       dict_set(types.stores_marker_key(tname),
         types.scheme_quantified(params,
           types.TTuple(list_map(\f -> type_from_ast(f, local_vars), fields)),
-          types.EffectPure, Nil), env)
+          types.effect_pure, Nil), env)
 
 # Presence is the bit, as with @linear: above. Only the ABSTRACT case is marked:
 # a published record is the permissive one, and a marker for it would have to be
@@ -2199,7 +2199,7 @@ fn infer_call_var(
                             unsafe_pure_argument_error(name, args, env)) with
         | Just msg -> InferErr(cpos, msg)
         | Nothing ->
-            # This slot was a hardcoded `types.EffectPure` until 2026-08-16, and it
+            # This slot was a hardcoded pure effect until 2026-08-16, and it
             # is the single reason effect inference produced no signal: every named
             # call is routed through here, so every callee looked pure and
             # merge_effects only ever merged pure with pure.
@@ -2251,14 +2251,14 @@ fn arrows_effect(t: types.Type, argc: Int) -> types.Effect =
 fn thunk_effect(t: types.Type) -> types.Effect =
   match t with
   | types.TThunk _ eff -> eff
-  | types.TFunc _ _ _ _ -> types.EffectPure
-  | types.TVar _ -> types.EffectPure
-  | types.TConst _ -> types.EffectPure
-  | types.TApp _ _ -> types.EffectPure
-  | types.TTuple _ -> types.EffectPure
+  | types.TFunc _ _ _ _ -> types.effect_pure
+  | types.TVar _ -> types.effect_pure
+  | types.TConst _ -> types.effect_pure
+  | types.TApp _ _ -> types.effect_pure
+  | types.TTuple _ -> types.effect_pure
 
 fn consumed_arrows_effect(t: types.Type, argc: Int) -> types.Effect =
-  if argc <= 0 then types.EffectPure
+  if argc <= 0 then types.effect_pure
   else
     match t with
     | types.TFunc _ ret eff _ -> merge_effects(eff, consumed_arrows_effect(ret, argc - 1))
@@ -2266,11 +2266,11 @@ fn consumed_arrows_effect(t: types.Type, argc: Int) -> types.Effect =
     # or a TVar for a callee whose shape is not known yet. A TThunk takes no
     # argument, so it is that same rejected shape. Enumerated like thunk_effect:
     # a future arrow-carrying variant must not answer Pure here.
-    | types.TThunk _ _ -> types.EffectPure
-    | types.TVar _ -> types.EffectPure
-    | types.TConst _ -> types.EffectPure
-    | types.TApp _ _ -> types.EffectPure
-    | types.TTuple _ -> types.EffectPure
+    | types.TThunk _ _ -> types.effect_pure
+    | types.TVar _ -> types.effect_pure
+    | types.TConst _ -> types.effect_pure
+    | types.TApp _ _ -> types.effect_pure
+    | types.TTuple _ -> types.effect_pure
 
 fn infer_call_inner(
   state: unifier.InferState,
@@ -4302,13 +4302,13 @@ fn infer_call_args(
         # it, so such a call threads the same substitution and the same typed
         # arguments it did before two-pass inference.
         if !has_lambda_slot(slots) then
-          infer_lambda_slots(state, env, s1, es1, slots, Nil, types.EffectPure)
+          infer_lambda_slots(state, env, s1, es1, slots, Nil, types.effect_pure)
         else
           do
             ret <- unifier.fresh(state)
             infer_lambda_slots(state, env,
               push_down_arg_slots(state.variances, s1, es1, callee_type, slots, types.TVar(types.tyvar_id(ret))),
-              es1, slots, Nil, types.EffectPure)
+              es1, slots, Nil, types.effect_pure)
 
 # A bare `VarExpr` naming a constrained function or a constructor, as its eta-lambda; anything
 # else unchanged.
@@ -4390,7 +4390,7 @@ fn arg_slot_type(slot: ArgSlot) -> types.Type =
 
 # Pass 2: walk the slots in SOURCE order, inferring each held-back lambda against
 # its now-resolved slot.  Source order matters for the effect merge -- merge_effects
-# keeps its left operand when neither side is EffectPure or EffectIO.
+# keeps its left operand when neither side is pure or IO.
 fn infer_lambda_slots(
   state: unifier.InferState,
   env: Dict types.Scheme,
@@ -4428,7 +4428,7 @@ fn infer_tuple(
   pos: source.SourcePos
 ) -> InferResult !{IO} =
   do
-    r <- infer_args_acc(state, env, subst, eff_subst, elems, Nil, types.EffectPure)
+    r <- infer_args_acc(state, env, subst, eff_subst, elems, Nil, types.effect_pure)
     match r with
     | ArgsErr pos e -> InferErr(pos, e)
     | ArgsOk typed_elems s1 es1 eff ->
@@ -5846,9 +5846,9 @@ export fn infer_pattern(
 ) -> InferResult !{IO} =
   match pat with
   | ast.WildcardPattern _ ->
-      InferOk(typed_ast.TUnit(expected, no_pos()), subst, eff_subst, types.EffectPure)
+      InferOk(typed_ast.TUnit(expected, no_pos()), subst, eff_subst, types.effect_pure)
   | ast.VarPattern name _ ->
-      InferOk(typed_ast.TUnit(expected, no_pos()), dict_set(name, expected, subst), eff_subst, types.EffectPure)
+      InferOk(typed_ast.TUnit(expected, no_pos()), dict_set(name, expected, subst), eff_subst, types.effect_pure)
   | ast.IntPattern _ pos ->
       check_pattern_type(pos, state.variances, subst, eff_subst, expected, types.type_int(), "Int")
   | ast.BoolPattern _ pos ->
@@ -5876,7 +5876,7 @@ fn check_pattern_type(
   match unifier.unify_scrutinee(vt, subst, eff_subst, scrutinee, pattern_type) with
   | unifier.UnifyErr e -> InferErr(pos, label ++ " pattern: " ++ e)
   | unifier.UnifyOk s1 es1 ->
-      InferOk(typed_ast.TUnit(pattern_type, no_pos()), s1, es1, types.EffectPure)
+      InferOk(typed_ast.TUnit(pattern_type, no_pos()), s1, es1, types.effect_pure)
 
 fn infer_tuple_pattern(
   pos: source.SourcePos,
@@ -5926,7 +5926,7 @@ fn check_pattern_list(
 ) -> InferResult !{IO} =
   match (expected_list, pats) with
   | (Nil, Nil) ->
-      InferOk(typed_ast.TUnit(types.TConst(types.type_id("Unit")), no_pos()), subst, eff_subst, types.EffectPure)
+      InferOk(typed_ast.TUnit(types.TConst(types.type_id("Unit")), no_pos()), subst, eff_subst, types.effect_pure)
   | (Cons exp_h exp_rest, Cons pat_h pat_rest) ->
       do
         r <- infer_pattern(state, env, subst, eff_subst, exp_h, pat_h)
@@ -6332,7 +6332,7 @@ fn infer_do(
   steps: List ast.DoStep,
   pos: source.SourcePos
 ) -> InferResult !{IO} =
-  infer_do_steps(state, env, subst, eff_subst, steps, dummy_unit(), Nil, types.EffectPure, Nothing, pos)
+  infer_do_steps(state, env, subst, eff_subst, steps, dummy_unit(), Nil, types.effect_pure, Nothing, pos)
 
 fn infer_do_steps(
   state: unifier.InferState,
@@ -6635,7 +6635,7 @@ fn infer_lambda_body(
     | InferOk typed_body s1 es1 body_eff ->
         # The lambda's TYPE gets the body's effect on its innermost arrow, matching
         # what a written `a -> Unit !{IO}` produces. The EXPRESSION's effect is
-        # `EffectPure`, because constructing a closure performs no effect: the
+        # pure, because constructing a closure performs no effect: the
         # effect belongs to the arrow and fires when something CALLS it.
         #
         # This returned `body_eff` until 2026-08-16, deliberately and wrongly. The
@@ -6662,7 +6662,7 @@ fn infer_lambda_body(
           typed_ast.TLambda(params, typed_body,
             build_fn_type_modes(param_types, modes,
               typed_ast.typed_expr_type(typed_body), body_eff), pos),
-          s1, es1, types.EffectPure)
+          s1, es1, types.effect_pure)
 
 fn seed_param_types(fresh: List types.Type, expected: Maybe types.Type) -> List types.Type =
   match expected with
@@ -6907,7 +6907,7 @@ fn register_record_fields_loop(
 fn make_record_field_scheme(rec_name: String, type_params: List String, field_t: types.Type) -> types.Scheme =
   types.scheme_quantified(
     list_map(record_param_var(rec_name, _), type_params),
-    field_t, types.EffectPure, Nil)
+    field_t, types.effect_pure, Nil)
 
 fn infer_record_expr(
   state: unifier.InferState,
@@ -6929,7 +6929,7 @@ fn infer_record_expr(
         # monomorphic record has no qvars, so param_subst is empty and the result is
         # a bare TConst exactly as before (byte-identical).
         (param_subst, param_vars) <- instantiate_record_params(state, type_name, fields, env)
-        infer_record_fields(state, env, subst, eff_subst, type_name, fields, Nil, types.EffectPure,
+        infer_record_fields(state, env, subst, eff_subst, type_name, fields, Nil, types.effect_pure,
                             pos, param_subst,
                             apply_type_args(types.TConst(types.type_id(type_name)), param_vars))
 
@@ -10305,11 +10305,11 @@ fn written_type_expr(t: types.Type) -> ast.TypeExpr =
   | types.TVar _ -> typed_ast.type_to_type_expr(t)
 
 fn effect_label_list(e: types.Effect) -> Maybe (List String) =
-  match e with
-  | types.EffectPure -> Nothing
-  | types.EffectIO -> Just(["IO"])
-  | types.EffectRow labels -> Just(labels)
-  | types.EffectVar v -> Just([v])
+  match types.effect_shape(e) with
+  | types.ShapePure -> Nothing
+  | types.ShapeIO -> Just(["IO"])
+  | types.ShapeRow labels vars -> Just(labels ++ vars)
+  | types.ShapeVar v -> Just([v])
 
 let seed_var_prefix: String = "$seed:"
 
@@ -10576,11 +10576,11 @@ fn tuple_items_apart(items: List types.Type, path: String, idx: Int) -> List typ
            tuple_items_apart(rest, path, idx + 1))
 
 fn effect_apart(e: types.Effect, path: String) -> types.Effect =
-  match e with
-  | types.EffectVar _ -> types.EffectVar("$eff:" ++ path)
-  | types.EffectPure -> e
-  | types.EffectIO -> e
-  | types.EffectRow _ -> e
+  match types.effect_shape(e) with
+  | types.ShapeVar _ -> types.effect_var("$eff:" ++ path)
+  | types.ShapePure -> e
+  | types.ShapeIO -> e
+  | types.ShapeRow _ _ -> e
 
 # The variables a side writes, its `where` included: a constrained variable need
 # not appear in the signature, and it must still read as a variable.
@@ -13472,7 +13472,7 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
                  typed_ast.TLetDecl(name, typed_expr),
                  GlobalEnv(dict_set(name,
                    unifier.generalize(env_ftv, s1, eff_subst,
-                     typed_ast.typed_expr_type(typed_expr), types.EffectPure),
+                     typed_ast.typed_expr_type(typed_expr), types.effect_pure),
                    global_env_dict(env))),
                  env_ftv, s1)
       else
@@ -13895,7 +13895,7 @@ fn register_class_method_markers(class_name: String, type_params: List String, m
       | ast.ClassMethodSig name _ _ _ _ _ ->
           register_class_method_markers(class_name, type_params, rest,
             dict_set(types.class_marker_key(name),
-                     types.Scheme(type_params, Nil, types.TConst(types.type_id(class_name)), types.EffectPure, Nil),
+                     types.Scheme(type_params, Nil, types.TConst(types.type_id(class_name)), types.effect_pure, Nil),
                      env))
 
 # Register "@super:{class_name}:{super_name}" entries for each superclass in the

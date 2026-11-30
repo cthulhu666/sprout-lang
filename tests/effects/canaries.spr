@@ -59,7 +59,7 @@ fn each_named(xs: List String) -> Unit = list_each(eprint, xs)
 
 # --- Must NOT be flagged: a pure callback through the same HOF. ---
 # `list_each`'s `!{e}` must be FRESHENED at each instantiation. If it is not,
-# every `!{e}` in the program shares one global EffectVar("e"), the binding
+# every `!{e}` in the program shares one global effect variable `e`, the binding
 # e := IO from the two uses above leaks into this one, and a genuinely pure
 # function reports a gap. That is a FALSE POSITIVE, the one failure direction
 # the enforcement step cannot tolerate: at step 4 it becomes a compile error on

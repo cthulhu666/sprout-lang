@@ -4,7 +4,7 @@ module main
 #
 # Once rule 9 stops consulting the inferred effect, an inferred row is no longer
 # rejected — so the question this pins is whether a row can ever hide real IO.
-# It cannot: `merge_effects` matches `EffectIO` in both argument positions before
+# It cannot: `merge_effects` matches the IO effect in both argument positions before
 # any row is built, so IO absorbs every variable it meets and a row never
 # contains it.
 #

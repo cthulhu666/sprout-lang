@@ -11,7 +11,7 @@ fn con(n: String) -> types.Type = types.TConst(types.type_id(n))
 fn func(e: types.Effect, o: types.Ownership) -> types.Type = types.TFunc(con("Int"), con("Bool"), e, o)
 
 fn scheme(evs: List String, cs: List (String, String)) -> types.Scheme =
-  types.Scheme(["a"], evs, var("a"), types.EffectPure, cs)
+  types.Scheme(["a"], evs, var("a"), types.effect_pure, cs)
 
 fn main() -> Unit !{IO} =
   do
@@ -24,20 +24,20 @@ fn main() -> Unit !{IO} =
     assert_true(state, "same application", types.TApp(con("List"), var("a")) == types.TApp(con("List"), var("a")))
     assert_false(state, "applications differ in the argument",
       types.TApp(con("List"), var("a")) == types.TApp(con("List"), var("b")))
-    assert_true(state, "same function", func(types.EffectIO, types.OwnConsume) == func(types.EffectIO, types.OwnConsume))
+    assert_true(state, "same function", func(types.effect_io, types.OwnConsume) == func(types.effect_io, types.OwnConsume))
     assert_false(state, "functions differ in effect only",
-      func(types.EffectIO, types.OwnConsume) == func(types.EffectPure, types.OwnConsume))
+      func(types.effect_io, types.OwnConsume) == func(types.effect_pure, types.OwnConsume))
     assert_false(state, "functions differ in ownership only",
-      func(types.EffectIO, types.OwnConsume) == func(types.EffectIO, types.OwnBorrow))
+      func(types.effect_io, types.OwnConsume) == func(types.effect_io, types.OwnBorrow))
     assert_false(state, "thunks differ in effect",
-      types.TThunk(con("Int"), types.EffectIO) == types.TThunk(con("Int"), types.EffectPure))
+      types.TThunk(con("Int"), types.effect_io) == types.TThunk(con("Int"), types.effect_pure))
     assert_true(state, "same tuple", types.TTuple([con("Int"), var("a")]) == types.TTuple([con("Int"), var("a")]))
     assert_false(state, "tuples differ in length", types.TTuple([con("Int")]) == types.TTuple([con("Int"), con("Int")]))
 
-    assert_true(state, "same row", types.EffectRow(["IO", "Net"]) == types.EffectRow(["IO", "Net"]))
-    assert_false(state, "rows differ", types.EffectRow(["IO"]) == types.EffectRow(["IO", "Net"]))
-    assert_false(state, "effect variables differ", types.EffectVar("e") == types.EffectVar("f"))
-    assert_false(state, "pure is not IO", types.EffectPure == types.EffectIO)
+    assert_true(state, "same row", types.effect_row(["IO"], ["Net"]) == types.effect_row(["IO"], ["Net"]))
+    assert_false(state, "rows differ", types.effect_row(["IO"], ["Net"]) == types.effect_row(["IO"], ["Net", "Foo"]))
+    assert_false(state, "effect variables differ", types.effect_var("e") == types.effect_var("f"))
+    assert_false(state, "pure is not IO", types.effect_pure == types.effect_io)
 
     assert_true(state, "same ownership", types.OwnOnceLocal == types.OwnOnceLocal)
     assert_false(state, "once is not once local", types.OwnOnce == types.OwnOnceLocal)

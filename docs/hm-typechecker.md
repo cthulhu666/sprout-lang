@@ -97,11 +97,13 @@ This lets one function work at multiple types safely.
 ## Effects
 
 An effect is not a type — it is a **third field on the arrow**, alongside the parameter
-and result types. `fn f(x: Int) -> Int !{IO}` is `TFunc(Int, Int, EffectIO)`; the same
-function without the annotation is `TFunc(Int, Int, EffectPure)`. `Effect` has four
-forms in `types.sprout`: `EffectPure`, `EffectIO`, `EffectVar` (the singleton variable
-`!{e}`), and `EffectRow` (which spec §7 does not define, and which exists so the checker
-can *reject* it with a good message rather than fail to parse it).
+and result types. `fn f(x: Int) -> Int !{IO}` is `TFunc(Int, Int, effect_io)`; the same
+function without the annotation is `TFunc(Int, Int, effect_pure)`. An `Effect` in
+`types.sprout` is a list of labels and a list of effect variables, built only by
+`effect_pure`, `effect_io`, `effect_var` and `effect_row`. Today's rules read it through
+`effect_shape`, which has four cases: pure, `IO`, one variable (`!{e}`), and a row. Spec §7
+does not define a row; the checker keeps it so it can *reject* it with a good message rather
+than fail to parse it (`docs/effect-handlers-v0.md` §6.1).
 
 Effects are inferred and enforced, and the two halves are deliberately separate.
 

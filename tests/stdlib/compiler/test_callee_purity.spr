@@ -30,19 +30,19 @@ fn callee(ty: types.Type) -> typed_ast.TypedExpr = typed_ast.TVar("f", ty, pos()
 fn main() -> Unit !{IO} =
   run_suite("callee_purity", [
     check_eq("pure nullary call is pure",
-      typed_ast.callee_is_pure(callee(types.TThunk(int_ty(), types.EffectPure)), 0), true),
+      typed_ast.callee_is_pure(callee(types.TThunk(int_ty(), types.effect_pure)), 0), true),
     check_eq("effectful nullary call is not pure",
-      typed_ast.callee_is_pure(callee(types.TThunk(int_ty(), types.EffectIO)), 0), false),
+      typed_ast.callee_is_pure(callee(types.TThunk(int_ty(), types.effect_io)), 0), false),
     check_eq("pure call with an argument is pure",
-      typed_ast.callee_is_pure(callee(arrow_ty(types.EffectPure)), 1), true),
+      typed_ast.callee_is_pure(callee(arrow_ty(types.effect_pure)), 1), true),
     check_eq("effectful call with an argument is not pure",
-      typed_ast.callee_is_pure(callee(arrow_ty(types.EffectIO)), 1), false),
+      typed_ast.callee_is_pure(callee(arrow_ty(types.effect_io)), 1), false),
     check_eq("saturated curried call is not pure for an effect on the inner arrow",
-      typed_ast.callee_is_pure(callee(curried_ty(types.EffectPure, types.EffectIO)), 2), false),
+      typed_ast.callee_is_pure(callee(curried_ty(types.effect_pure, types.effect_io)), 2), false),
     check_eq("saturated curried call is pure when every arrow is pure",
-      typed_ast.callee_is_pure(callee(curried_ty(types.EffectPure, types.EffectPure)), 2), true),
+      typed_ast.callee_is_pure(callee(curried_ty(types.effect_pure, types.effect_pure)), 2), true),
     # One argument against two arrows: the inner arrow is returned, not consumed,
     # so its effect has not happened yet.
     check_eq("partial application stops before the arrow it does not consume",
-      typed_ast.callee_is_pure(callee(curried_ty(types.EffectPure, types.EffectIO)), 1), true)
+      typed_ast.callee_is_pure(callee(curried_ty(types.effect_pure, types.effect_io)), 1), true)
   ])
