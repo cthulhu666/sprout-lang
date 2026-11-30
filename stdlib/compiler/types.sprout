@@ -20,13 +20,21 @@ export let effect_pure: Effect = EffectPure
 
 export let effect_io: Effect = EffectRow(["IO"], Nil)
 
-export fn effect_var(name: String) -> Effect = EffectRow(Nil, [name])
+export fn effect_var(name: String) -> Effect =
+  if effect_label_is_known(name) then effect_io else EffectRow(Nil, [name])
 
-# Each list keeps its order; no dedup, no sort.
+# Each name lands where `effect_label_is_known` files it, whichever list it came
+# in, so a caller cannot misfile one. Each list keeps its order; no dedup, no sort.
 export fn effect_row(labels: List String, vars: List String) -> Effect =
-  match (labels, vars) with
-  | (Nil, Nil) -> EffectPure
-  | _ -> EffectRow(labels, vars)
+  match list_partition(effect_label_is_known, labels ++ vars) with
+  | ([], []) -> EffectPure
+  | (ls, vs) -> EffectRow(ls, vs)
+
+# Labels, then variables. Pure has none.
+export fn effect_names(e: Effect) -> List String =
+  match e with
+  | EffectPure -> Nil
+  | EffectRow labels vars -> labels ++ vars
 
 # The four cases today's effect rules tell apart. A site that matches on it
 # applies those rules, where IO is the top effect.
@@ -41,7 +49,8 @@ export fn effect_shape(e: Effect) -> EffectShape =
   | EffectPure -> ShapePure
   | EffectRow labels vars ->
       match (labels, vars) with
-      | ([l], []) -> if effect_label_is_known(l) then ShapeIO else ShapeRow(labels, vars)
+      # IO by name: every reader of `ShapeIO` means IO, not any known label.
+      | ([l], []) -> if l == "IO" then ShapeIO else ShapeRow(labels, vars)
       | ([], [v]) -> ShapeVar(v)
       | _ -> ShapeRow(labels, vars)
 
@@ -636,25 +645,12 @@ fn attach_along_spine(p: Type, r: Type, e: Effect, own: Ownership, eff: Effect) 
   | TTuple _ -> TFunc(p, r, eff, own)
 
 # The one place a written `!{...}` annotation becomes an Effect.
-#
-# `infer` and `iface_codec` each grew their own copy of this, and they did NOT
-# agree: iface_codec built a one-element row for every annotation, where
-# infer built the concrete IO effect. `unify_effects` has no rule relating a one-element
-# row to the concrete label it contains, so the two would not unify — which cost
-# nothing while nothing compared two effects, and is a hazard now that arrow
-# effects meet. (iface_codec's copy fed only the encoder, whose output no
-# type-checker reads back today, so no program was ever misjudged; the point is
-# that one value must not have two spellings.) Both now delegate here.
+# `infer` and `iface_codec` both delegate here, so one written effect has one
+# value: `!{IO, e}` is `effect_row(["IO"], ["e"])`.
 export fn effect_from_labels(labels: Maybe (List String)) -> Effect =
   match labels with
   | Nothing -> effect_pure
-  | Just ls -> effect_of_label_list(ls)
-
-# Split by the IO rule, then built like any other effect, so `!{IO, e}` is the
-# value `effect_row(["IO"], ["e"])`.
-fn effect_of_label_list(ls: List String) -> Effect =
-  let (labels, vars) = list_partition(effect_label_is_known, ls)
-  in effect_row(labels, vars)
+  | Just ls -> effect_row(Nil, ls)
 
 # The concrete effect labels v0 defines. Every place that only asks
 # "is this a label or a variable?" shares this one answer.
@@ -885,9 +881,7 @@ export fn scheme_has_multi_label_row(s: Scheme) -> Bool =
   | _ -> true
 
 fn effect_row_labels(e: Effect) -> List String =
-  match effect_shape(e) with
-  | ShapeRow labels vars -> labels ++ vars
-  | _ -> Nil
+  if effect_is_row(e) then effect_names(e) else Nil
 
 fn type_row_labels(t: Type) -> List String =
   match t with
@@ -937,11 +931,7 @@ fn join_list(sep: String, xs: List String) -> String =
       | _ -> h ++ sep ++ join_list(sep, t)
 
 fn effect_suffix(e: Effect) -> String =
-  match effect_shape(e) with
-  | ShapePure -> ""
-  | ShapeIO -> " !{IO}"
-  | ShapeVar name -> " !{" ++ name ++ "}"
-  | ShapeRow labels vars -> " !{" ++ join_list(", ", labels ++ vars) ++ "}"
+  if effect_is_pure(e) then "" else " " ++ effect_to_string(e)
 
 fn wrap_parens(s: String) -> String =
   "(" ++ s ++ ")"
@@ -996,11 +986,7 @@ export fn type_to_string(t: Type) -> String =
   type_to_string_aux(t, false)
 
 export fn effect_to_string(e: Effect) -> String =
-  match effect_shape(e) with
-  | ShapePure -> "pure"
-  | ShapeIO -> "!{IO}"
-  | ShapeVar name -> "!{" ++ name ++ "}"
-  | ShapeRow labels vars -> "!{" ++ join_list(", ", labels ++ vars) ++ "}"
+  if effect_is_pure(e) then "pure" else "!{" ++ join_list(", ", effect_names(e)) ++ "}"
 
 fn scheme_body(s: Scheme) -> String =
   type_to_string(scheme_type(s)) ++ scheme_effect_suffix(scheme_type(s), scheme_effects(s))
