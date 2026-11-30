@@ -266,7 +266,8 @@ An `exn` effect is planned as the abortive corner of effect handlers. Its "Unive
 §11.3). The two should share that lowering.
 
 Vocabulary: in Sprout `try` means *propagate*, as in Swift and Zig. Koka uses `try` to *catch*. The
-exception handler is spelled `handle` (`docs/effect-handlers-v0.md` §4.2) and must never be spelled `try`.
+exception handler is spelled `handle` (`docs/effect-handlers-v0.md` §4.2) and must never be spelled
+`try`.
 
 ## 5. Performance
 
