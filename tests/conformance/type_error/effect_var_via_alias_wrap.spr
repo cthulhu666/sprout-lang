@@ -1,0 +1,17 @@
+module main
+
+# The `wrap` twin of effect_var_via_alias_ctor_payload.spr.
+
+type alias Cb = Unit -> Unit !{e}
+
+wrap Handler = Cb
+
+fn noisy(u: Unit) -> Unit !{IO} = print("IO RAN INSIDE A PURE-DECLARED FN (via alias)")
+
+fn run(h: Handler) -> Unit =
+  match h with
+  | Handler f -> f(())
+
+fn p() -> Unit = run(Handler(noisy))
+
+fn main() -> Unit !{IO} = p()

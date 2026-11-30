@@ -1,0 +1,15 @@
+module main
+
+# `++` over a pure and an IO arrow: argument order does not decide it (spec-v0.md
+# §7 property 2), so `a` and `b` both carry IO and `p` performs it undeclared.
+
+fn quiet(u: Unit) -> Unit = ()
+fn noisy(u: Unit) -> Unit !{IO} = print("x")
+fn p() -> Unit =
+  match [quiet] ++ [noisy] with
+  | [a, b] ->
+      do
+        a(())
+        b(())
+  | _ -> ()
+fn main() -> Unit !{IO} = p()

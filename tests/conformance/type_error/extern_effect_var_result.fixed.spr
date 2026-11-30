@@ -1,0 +1,7 @@
+module main
+
+# `extern_effect_var_result.spr` with its error's hint applied.
+
+extern fn make_cb(n: Int) -> (Unit -> Unit !{IO}) !{IO}
+
+fn main() -> Unit !{IO} = print("ok")

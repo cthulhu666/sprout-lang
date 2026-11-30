@@ -1,0 +1,7 @@
+module main
+
+# `extern_effect_var_nested.spr` with its error's hint applied.
+
+extern fn call_all(fs: List (Unit -> Unit !{IO})) -> Unit !{IO}
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,9 @@
+module main
+
+# Pins the premise that keeps the peer join sites safe (effect-handlers-v0.md
+# §6.5): equality needs an `Eq` instance and no arrow type has one, so
+# `unifier.unify_join` (which passes `NoExpectation`) never joins two arrows here.
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn main() -> Unit !{IO} = if quiet == quiet then print("x") else print("y")

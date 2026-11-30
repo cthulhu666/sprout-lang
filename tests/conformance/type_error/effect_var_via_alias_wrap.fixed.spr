@@ -1,0 +1,17 @@
+module main
+
+# `effect_var_via_alias_wrap.spr` with its error's hint applied.
+
+type alias Cb = Unit -> Unit !{IO}
+
+wrap Handler = Cb
+
+fn noisy(u: Unit) -> Unit !{IO} = print("ok")
+
+fn run(h: Handler) -> Unit !{IO} =
+  match h with
+  | Handler f -> f(())
+
+fn p() -> Unit !{IO} = run(Handler(noisy))
+
+fn main() -> Unit !{IO} = p()

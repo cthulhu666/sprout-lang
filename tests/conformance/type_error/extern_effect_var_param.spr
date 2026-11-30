@@ -1,0 +1,9 @@
+module main
+
+# spec-v0.md §7 rule 9: an extern's signature may not name an effect variable.
+# A parameter arrow carries the variable.
+
+extern fn call_cb(f: Unit -> Unit !{e}) -> Unit !{IO}
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

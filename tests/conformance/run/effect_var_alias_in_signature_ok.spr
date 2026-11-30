@@ -1,0 +1,11 @@
+module main
+
+# An alias carrying an effect variable is a function type, which is where one
+# belongs: rule 9's stored-position and extern bans must not reject its use in an
+# ordinary signature.
+
+type alias Cb = Unit -> Unit !{e}
+
+fn each(f: Cb) -> Unit !{e} = f(())
+
+fn main() -> Unit !{IO} = each(\u -> print("x"))

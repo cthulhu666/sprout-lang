@@ -1,0 +1,10 @@
+module main
+import demo.effvar_alias_io (Cb)
+import demo.effvar_alias
+
+# Two imported aliases share the short name `Cb`; the one `Box` names is concrete,
+# so it is judged by that alias and not by the other.
+
+type Box = Box Cb
+
+fn main() -> Unit !{IO} = print("x")

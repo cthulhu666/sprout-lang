@@ -1,0 +1,9 @@
+module main
+
+# spec-v0.md §7 rule 9: an extern's signature may not name an effect variable.
+# A returned closure carries the variable.
+
+extern fn make_cb(n: Int) -> (Unit -> Unit !{e}) !{IO}
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

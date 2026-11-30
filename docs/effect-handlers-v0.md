@@ -437,6 +437,12 @@ to any arrow and row; this rule does not close that, and goal 7 holds only for c
 an extern through its typed wrapper (`task_await(task: Task a) -> a !{IO}`). S2's census lists these
 externs; requiring every result type variable to occur in a parameter is a later rule.
 
+**Aliases.** The extern rule and rule 9's ban on a stored effect variable read written types, so
+an alias carrying one hid it: with `type alias Cb = Unit -> Unit !{e}`, `type Box = Box Cb` let a
+pure function run an `IO` callback, and `extern fn f(cb: Cb)` passed. Both checks look through an
+alias to its resolved type. An alias used in a signature stays legal, since a signature is where
+an effect variable belongs.
+
 **Peer joins.** BACKLOG's "A peer join still swallows an OPEN effect variable":
 `unifier.unify_join` passes `NoExpectation`, so `arrow_effect_meet` has no reject path at the
 remaining join sites (effect-subsumption-v0 §6.5b). They are safe today only because their arrows
@@ -677,7 +683,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 |---|---|---|
 | ~~S0 keywords~~ | **Landed** (#933). Reserve `handle`, `effect`. Code outside this repository renames first; then sprout-lang renames its uses (including spec §5.8's `handle(conn)` example) and adds the keywords to `lexer.is_keyword` and the IntelliJ lexer's `KEYWORDS` in one commit — the old seed lexes both spellings. tree-sitter-sprout highlights a keyword by the construct that holds it, so it gains `handle` and `effect` with their constructs in S3 and S4 | lexer test; IntelliJ lexer test; full suite |
 | ~~S1 representation~~ | **Landed** (#936). `Effect` becomes labels plus variables, today's rules read it through `types.effect_shape`, whose callers S3 rewrites; every verdict unchanged; golden IR unchanged except the compiler-bundle smoke shape, which compiles `stdlib.compiler.*` | the full suite as is |
-| S2a externs and joins | §6.5's extern rule; a test that no arrow type has a `Num`, `Ord` or `Eq` instance; `++` over concrete arrows pinned in both operand orders | an extern failure fixture per position |
+| S2a externs and joins | §6.5's extern rule, through aliases too, with rule 9's stored ban; a test that no arrow type has a `Num`, `Ord` or `Eq` instance; `++` over concrete arrows pinned in both operand orders | an extern failure fixture per position; each stored position and the extern through an alias |
 | S2b rigid variables | §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, both slot sides, the writers' guard, `bind_open`'s pure arrival, rows resolved, `++` through a fresh result variable; the two migrations; spec §7 rule 8's variable exemption and property 3; Lean model | conformance per shape, both argument orders, the pure- and `IO`-slot forms, `[f] ++ [noisy]` under a declared `!{e}` |
 | S2c unannotated declarations | §6.5's unannotated rule: the effect substitution applied at the group boundary, the body judged with quantified variables rigid | `go`, `pass`, `mkp`; census re-run |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |

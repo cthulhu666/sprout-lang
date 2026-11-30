@@ -1,0 +1,9 @@
+module main
+
+# `extern_effect_var_via_alias.spr` with its error's hint applied.
+
+type alias Cb = Unit -> Unit !{IO}
+
+extern fn call_cb(cb: Cb) -> Unit !{IO}
+
+fn main() -> Unit !{IO} = print("ok")

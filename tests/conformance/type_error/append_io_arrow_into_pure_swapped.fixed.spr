@@ -1,0 +1,14 @@
+module main
+
+# `append_io_arrow_into_pure_swapped.spr` with its error's hint applied.
+
+fn quiet(u: Unit) -> Unit = ()
+fn noisy(u: Unit) -> Unit !{IO} = print("x")
+fn p() -> Unit !{IO} =
+  match [noisy] ++ [quiet] with
+  | [a, b] ->
+      do
+        a(())
+        b(())
+  | _ -> ()
+fn main() -> Unit !{IO} = p()

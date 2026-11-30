@@ -1,0 +1,11 @@
+module main
+
+# spec-v0.md §7 rule 9: an extern's signature may not name an effect variable, and
+# an alias that carries one counts. The parameter type is a bare `Cb`.
+
+type alias Cb = Unit -> Unit !{e}
+
+extern fn call_cb(cb: Cb) -> Unit !{IO}
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

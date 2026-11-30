@@ -269,6 +269,16 @@ expect_clean "extern redeclaration: renamed type and effect variables are the sa
   "extern redeclaration: renamed variables were judged a different signature" \
   --package-root "$PKG_ROOT" "$FIX/app_extern_redeclare_renamed_vars.spr"
 
+# Rule 9's stored-position walk sees through an alias declared in another module, and
+# judges a name by the alias it resolves to when two imported aliases share a short name.
+expect_has "effect variable via imported alias: a stored position is rejected" \
+  "effect variable via imported alias: expected the stored-position rejection" \
+  'writes the effect variable `!{e}` in a stored position' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_var_via_imported_alias.spr"
+expect_clean "effect variable via alias: a short-name clash is judged by the resolved alias" \
+  "effect variable via alias: a concrete alias was judged by a same-named variable alias" \
+  --package-root "$PKG_ROOT" "$FIX/app_effect_var_alias_name_clash_ok.spr"
+
 # An extern is private to its module unless that module writes `export extern fn`
 # (docs/extern-visibility-v0.md). The `local` cases above are the special case: those
 # stay private whether or not `export` is written, and `export` on one is an error.

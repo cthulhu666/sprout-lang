@@ -1,0 +1,4 @@
+module demo.effvar_alias
+
+# An alias that carries an effect variable.
+export type alias Cb = Unit -> Unit !{e}

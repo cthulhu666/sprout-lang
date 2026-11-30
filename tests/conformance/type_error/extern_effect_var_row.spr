@@ -1,0 +1,9 @@
+module main
+
+# spec-v0.md §7 rule 9: an extern's signature may not name an effect variable.
+# The extern's own row is the variable.
+
+extern fn poke(n: Int) -> Unit !{e}
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")
