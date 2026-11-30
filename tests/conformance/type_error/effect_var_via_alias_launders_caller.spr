@@ -1,0 +1,22 @@
+module main
+
+# spec-v0.md §7 rule 9: a stored effect variable is the cause, so it is reported
+# ahead of a rule-8 error elsewhere in the program. `q` is an unrelated rule-8
+# gap that comes first in the file; the stored `Cb` in `Box` is still the error.
+
+type alias Cb = Unit -> Unit !{e}
+
+type Box = Box Cb
+#~^ ERROR
+
+fn q() -> Unit = print("y")
+
+fn noisy(u: Unit) -> Unit !{IO} = print("IO RAN INSIDE A PURE-DECLARED FN (via alias)")
+
+fn run(b: Box) -> Unit =
+  match b with
+  | Box f -> f(())
+
+fn p() -> Unit = run(Box(noisy))
+
+fn main() -> Unit !{IO} = p()

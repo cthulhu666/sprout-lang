@@ -1,1 +1,1 @@
-in a stored position
+`main.Holder` writes the effect variable `!{e}` in a stored position (field `cb`) — it is discarded when a value is constructed, so reading it back yields a fresh unconstrained effect and IO escapes a pure signature. Use a concrete `!{IO}` there instead (spec-v0.md §7 rule 9)

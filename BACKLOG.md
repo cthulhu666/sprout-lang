@@ -28,8 +28,7 @@ Legend:
   has no reject path — at every depth bar an invariant argument, which meets in `Exact`. The five
   remaining sites (`++`, numeric, comparison, equality, ctor result) are fine only because their
   arrows are concrete; an open variable one side can bind to pure would launder. `++` goes through
-  a fresh result variable as `if` does (S2b, where a rigid variable reaches it); the numeric,
-  comparison and equality sites get a test that no arrow type has the instance (S2a).
+  a fresh result variable as `if` does (S2b, where a rigid variable reaches it).
   `docs/effect-subsumption-v0.md` §6.5b. Owned by `docs/effect-handlers-v0.md` §6.5.
 - [ ] `P2` **Argument order decides an effect verdict.** With
   `both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e}`, `quiet` pure and `noisy`

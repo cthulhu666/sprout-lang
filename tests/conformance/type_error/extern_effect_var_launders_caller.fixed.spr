@@ -1,0 +1,9 @@
+module main
+
+# `extern_effect_var_launders_caller.spr` with its error's hint applied.
+
+extern fn call_cb(f: Unit -> Unit !{IO}) -> Unit !{IO}
+
+fn p() -> Unit !{IO} = call_cb(\u -> print("x"))
+
+fn main() -> Unit !{IO} = p()

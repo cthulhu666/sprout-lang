@@ -4,6 +4,7 @@ import stdlib.compiler.types as types
 import stdlib.compiler.unifier as unifier
 import stdlib.compiler.bind_census as bind_census
 import stdlib.compiler.infer as infer
+import stdlib.compiler.resolve as resolve
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.source as source
 import stdlib.string as string
@@ -76,7 +77,7 @@ fn typecheck_enforced(state: unifier.InferState, modules: List (List ast.Decl),
   do
     result <- typecheck_unenforced(state, modules, extra)
     reports <- unifier.effect_reports(state)
-    enforce_stored_effect_vars(ast.flatten_modules(modules), enforce_effects(result, reports))
+    enforce_effects(enforce_stored_effect_vars(ast.flatten_modules(modules), result), reports)
 
 # A bundle and an expression asked about in it. The question shares the bundle's
 # inference state, so its fresh variables cannot collide with the env's, and is typed
@@ -96,11 +97,11 @@ export fn typecheck_bundle_question(modules: List (List ast.Decl), question: ast
           answer <- infer.typecheck_question(state, env, desugar_ctx.desugar_question(modules, question))
           BundleQuestionOk(prog, env, answer)
 
-# Rule 9's stored-position half, applied on the SAME path as rule 8's post-pass
-# and for the same reason: `--phase effects` calls
-# `typecheck_typed_with_effects` directly, so the census still enumerates a
-# program this rejects. Type declarations carry no expressions, so the
-# un-desugared declarations are the right thing to read.
+# Rule 9's stored-position half, a post-pass for the same reason as rule 8's:
+# `--phase effects` calls `typecheck_typed_with_effects` directly, so the census
+# still enumerates a program this rejects. It runs BEFORE rule 8, because a stored
+# variable is the cause of the IO that rule 8 then blames on the caller. Type
+# declarations carry no expressions, so the un-desugared declarations are read.
 fn enforce_stored_effect_vars(decls: List ast.Decl,
                               result: typed_ast.TypedResult) -> typed_ast.TypedResult =
   match result with
@@ -276,44 +277,27 @@ fn stored_effect_var_error(decls: List ast.Decl, env: Dict types.Scheme) -> Mayb
 # The rest are exempt because they declare FUNCTION TYPES, which is where an
 # effect variable belongs:
 #   FnDecl, ClassDecl, InstanceDecl — signatures.
+#   ExternFnDecl — a signature; its own rule lives in `infer.extern_decl_ok`.
 #   LetDecl — a value annotation; a top-level `let` must be pure (spec §5.2) and
 #     its effect annotation is discarded today, which is a separate open item.
 #   AliasDecl — transparent, so its body is judged where the alias is USED.
-#     The walk runs on un-expanded `TypeExpr`s, so a field naming an alias arrives as
-#     a bare `TypeName`. `effect_var_in_type` reads the alias's resolved body from the
-#     checker env's `@aliasty:` markers (spelled in types.sprout) instead.
-#
-# ExternFnDecl is judged too, for a different reason: it has no body to check, and C
-# can call a callback or return a closure at any time, so no effect variable is legal.
+#     A field naming an alias arrives as a bare `TypeName`, so each stored type goes
+#     through `resolve.expand_aliases` before the walk reads it.
 fn stored_effect_var_in_decl(d: ast.Decl, env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
   match d with
   | ast.RecordDecl name _ fields _ _ _ pos -> stored_in_fields(name, fields, pos, env)
   | ast.TypeDecl name _ ctors _ _ _ pos -> stored_in_ctors(name, ctors, pos, env)
   | ast.WrapDecl name _ inner _ _ _ pos -> stored_in_wrap(name, inner, pos, env)
   | ast.FnDecl _ _ _ _ _ _ _ _ -> Nothing
-  | ast.ExternFnDecl name params ret effects _ _ pos -> effect_var_in_extern(name, params, ret, effects, pos, env)
+  | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nothing
   | ast.LetDecl _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
   | ast.InstanceDecl _ _ _ _ _ -> Nothing
   | ast.AliasDecl _ _ _ _ -> Nothing
 
-fn effect_var_in_extern(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr,
-                        effects: Maybe (List String), pos: source.SourcePos,
-                        env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
-  let sig_types = list_filter_map(identity, list_map(param_type, params) ++ [ret])
-  in map(\v -> (pos, extern_effect_var_message(name, v)),
-         maybe_or_else(effect_var_label(arrow_labels(effects)), first_effect_var(sig_types, env)))
-
-fn param_type(p: ast.Param) -> Maybe ast.TypeExpr =
-  match p with
-  | ast.Param _ t _ -> t
-
-fn extern_effect_var_message(name: String, v: String) -> String =
-  `\`extern fn ${name}\` names the effect variable \`${v}\` in its signature, but C can call a callback or return a closure at any time, so an extern's arrows may only be pure or \`!{IO}\` (spec-v0.md §7 rule 9) — write \`!{IO}\``
-
 fn stored_in_wrap(tname: String, inner: ast.TypeExpr, pos: source.SourcePos,
                   env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
-  match effect_var_in_type(inner, env) with
+  match effect_var_in_type(resolve.expand_aliases(inner, env)) with
   | Just v -> Just((pos, stored_effect_var_message(tname, "its wrapped type", v)))
   | Nothing -> Nothing
 
@@ -322,7 +306,7 @@ fn stored_in_fields(tname: String, fields: List ast.RecordFieldDecl, pos: source
   match fields with
   | Nil -> Nothing
   | Cons (ast.RecordFieldDecl fname ftype) rest ->
-      match effect_var_in_type(ftype, env) with
+      match effect_var_in_type(resolve.expand_aliases(ftype, env)) with
       | Just v -> Just((pos, stored_effect_var_message(tname, `field \`${fname}\``, v)))
       | Nothing -> stored_in_fields(tname, rest, pos, env)
 
@@ -331,64 +315,38 @@ fn stored_in_ctors(tname: String, ctors: List ast.TypeConstructor, pos: source.S
   match ctors with
   | Nil -> Nothing
   | Cons (ast.TypeConstructor cname payloads _ _ _) rest ->
-      match first_effect_var(payloads, env) with
+      match first_effect_var(list_map(\p -> resolve.expand_aliases(p, env), payloads)) with
       | Just v -> Just((pos, stored_effect_var_message(tname, `constructor \`${cname}\``, v)))
       | Nothing -> stored_in_ctors(tname, rest, pos, env)
 
-fn first_effect_var(ts: List ast.TypeExpr, env: Dict types.Scheme) -> Maybe String =
+fn first_effect_var(ts: List ast.TypeExpr) -> Maybe String =
   match ts with
   | Nil -> Nothing
   | Cons t rest ->
-      match effect_var_in_type(t, env) with
+      match effect_var_in_type(t) with
       | Just v -> Just(v)
-      | Nothing -> first_effect_var(rest, env)
+      | Nothing -> first_effect_var(rest)
 
 # Both annotation carriers are walked: `TypeArrow`/`TypeThunk` trailing labels
 # and the standalone `TypeEffect` node. A check that read only one would leave
 # the other spelling open, and the parser produces both.
-fn effect_var_in_type(t: ast.TypeExpr, env: Dict types.Scheme) -> Maybe String =
+fn effect_var_in_type(t: ast.TypeExpr) -> Maybe String =
   match t with
-  | ast.TypeName n -> alias_effect_var(n, 0, env)
-  | ast.TypeApply a b ->
-      maybe_or_else(applied_alias_effect_var(t, 0, env), first_effect_var([a, b], env))
-  | ast.TupleType ts -> first_effect_var(ts, env)
+  | ast.TypeName _ -> Nothing
+  | ast.TypeApply a b -> first_effect_var([a, b])
+  | ast.TupleType ts -> first_effect_var(ts)
   | ast.TypeEffect inner labels ->
       match effect_var_label(labels) with
       | Just v -> Just(v)
-      | Nothing -> effect_var_in_type(inner, env)
+      | Nothing -> effect_var_in_type(inner)
   | ast.TypeArrow a b labels _ ->
       match effect_var_label(arrow_labels(labels)) with
       | Just v -> Just(v)
-      | Nothing -> first_effect_var([a, b], env)
+      | Nothing -> first_effect_var([a, b])
   | ast.TypeThunk b labels ->
       match effect_var_label(arrow_labels(labels)) with
       | Just v -> Just(v)
-      | Nothing -> effect_var_in_type(b, env)
-
-# `F x y`, headed by an alias of arity 2: the alias body's effect variable. The
-# arguments are walked by the caller, since a variable written there is stored too.
-fn applied_alias_effect_var(t: ast.TypeExpr, nargs: Int, env: Dict types.Scheme) -> Maybe String =
-  match t with
-  | ast.TypeApply base _ -> applied_alias_effect_var(base, nargs + 1, env)
-  | ast.TypeName n -> alias_effect_var(n, nargs, env)
-  | _ -> Nothing
-
-# The effect variable an alias body names, if `name` is an alias of that arity. Bodies
-# are stored resolved, so an alias naming another alias is already expanded. A
-# parameterless alias applied to arguments (`type alias E = Result String`, `E Int`)
-# is looked up at arity 0, as `resolve.alias_body` does.
-fn alias_effect_var(name: String, arity: Int, env: Dict types.Scheme) -> Maybe String =
-  and_then(\sch -> first_of(types.ftv_effect_type(types.scheme_type(sch))),
-           maybe_or_else(alias_scheme(types.alias_fn_prefix ++ name ++ ":" ++ int_to_string(arity), env),
-                         alias_scheme(name, env)))
-
-fn alias_scheme(key: String, env: Dict types.Scheme) -> Maybe types.Scheme =
-  dict_get(types.alias_marker_prefix ++ key, env)
-
-fn first_of(xs: List String) -> Maybe String =
-  match xs with
-  | [x | _] -> Just(x)
-  | _ -> Nothing
+      | Nothing -> effect_var_in_type(b)
 
 fn arrow_labels(labels: Maybe (List String)) -> List String =
   match labels with

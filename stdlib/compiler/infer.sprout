@@ -10279,25 +10279,8 @@ fn seed_method_types(site: InstanceSite, sigs: List ast.ClassMethodSig,
 
 fn fixed_type_expr(v: String, vars: Dict ClassVar, acc: Dict ast.TypeExpr) -> Dict ast.TypeExpr =
   match fixed_type(v, vars) with
-  | Just t -> dict_set(v, written_type_expr(t), acc)
+  | Just t -> dict_set(v, typed_ast.type_to_type_expr(t), acc)
   | Nothing -> acc
-
-# A written type read back as source, its arrows' effects kept, which
-# typed_ast.type_to_type_expr drops. Its variables are rigid constants under their
-# own names, so they read back as written.
-fn written_type_expr(t: types.Type) -> ast.TypeExpr =
-  match t with
-  | types.TApp f x -> ast.TypeApply(written_type_expr(f), written_type_expr(x))
-  | types.TFunc p r e own ->
-      ast.TypeArrow(written_type_expr(p), written_type_expr(r), effect_label_list(e),
-                    typed_ast.mode_of_ownership(own))
-  | types.TThunk r e -> ast.TypeThunk(written_type_expr(r), effect_label_list(e))
-  | types.TTuple items -> ast.TupleType(list_map(written_type_expr, items))
-  | types.TConst _ -> typed_ast.type_to_type_expr(t)
-  | types.TVar _ -> typed_ast.type_to_type_expr(t)
-
-fn effect_label_list(e: types.Effect) -> Maybe (List String) =
-  if types.effect_is_pure(e) then Nothing else Just(types.effect_names(e))
 
 let seed_var_prefix: String = "$seed:"
 
@@ -12850,21 +12833,30 @@ fn extern_decl_ok(name: String, params: List ast.Param, ret_type_maybe: Maybe as
                   effects_maybe: Maybe (List String), bounds: List String,
                   ext_pos: source.SourcePos, alias_env: Dict types.Type, env: GlobalEnv,
                   env_ftv: List String, subst: Dict types.Type) -> TypedDeclResult =
-  match dict_get(name, global_env_dict(env)) with
-  | Just kept ->
-      if !types.scheme_alpha_eq(kept, declared)
-      then TypedDeclErr(ext_pos, extern_redeclared_message(name, kept, declared))
-      else if !same_bounds(kept, kept_bounds, declared, bounds)
-      then TypedDeclErr(ext_pos, extern_rebounded_message(name, kept_bounds, bounds))
-      else TypedDeclOk(typed_ast.TExternFnDecl(name, params, ret_type_maybe, effects_maybe), env, env_ftv, subst)
-  | Nothing ->
-      TypedDeclOk(
-        typed_ast.TExternFnDecl(name, params, ret_type_maybe, effects_maybe),
-        GlobalEnv(dict_set(name, declared, global_env_dict(env))),
-        env_ftv, subst)
+  match types.scheme_effect_vars(declared) with
+  | [v | _] -> TypedDeclErr(ext_pos, extern_effect_var_message(name, v))
+  | Nil ->
+      match dict_get(name, global_env_dict(env)) with
+      | Just kept ->
+          if !types.scheme_alpha_eq(kept, declared)
+          then TypedDeclErr(ext_pos, extern_redeclared_message(name, kept, declared))
+          else if !same_bounds(kept, kept_bounds, declared, bounds)
+          then TypedDeclErr(ext_pos, extern_rebounded_message(name, kept_bounds, bounds))
+          else TypedDeclOk(typed_ast.TExternFnDecl(name, params, ret_type_maybe, effects_maybe), env, env_ftv, subst)
+      | Nothing ->
+          TypedDeclOk(
+            typed_ast.TExternFnDecl(name, params, ret_type_maybe, effects_maybe),
+            GlobalEnv(dict_set(name, declared, global_env_dict(env))),
+            env_ftv, subst)
   where
     declared = scheme_from_fn_parts(name, params, ret_type_maybe, effects_maybe, alias_env)
     kept_bounds = linear_bounds_of(name, global_env_dict(env))
+
+# An extern has no body to check, and C can call a callback or return a closure at any
+# time, so a variable in its signature would let the caller's IO go unseen (spec-v0.md
+# §7 rule 9). The variable is the scheme's own, which keeps its source spelling.
+fn extern_effect_var_message(name: String, v: String) -> String =
+  `\`extern fn ${name}\` names the effect variable \`!{${v}}\` in its signature, but C can call a callback or return a closure at any time, so an extern's arrows may only be pure or \`!{IO}\` (spec-v0.md §7 rule 9) — write \`!{IO}\``
 
 # The first declaration's scheme is the one kept, so a second that differs would be
 # typed with a signature it did not write.
