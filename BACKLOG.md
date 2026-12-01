@@ -25,6 +25,11 @@ Legend:
   in a pure fn. An omitted row is pure, so the body is judged against it with quantified variables
   rigid; an open variable with a bound takes the bound. Owned by `docs/effect-handlers-v0.md`
   §6.5, stage S2c: with labels it reaches an unhandled perform.
+- [ ] `P2` **`vec_fold` and `vec_fold_while` take only a pure step.** Under rigid effect variables
+  (spec §7 rule 8) an `!{e}` function or instance cannot pass its own callback to them, so it copies
+  the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
+  `tests/stdlib/test_effect_polymorphic_class_method.spr` now does. Give the step `!{e}` and the
+  result `!{e}`, as `list_fold` has; check every prelude `Vec`/`MutVec` traversal for the same gap.
 - [ ] `P3` **The Lean checker rejects `fn f(x: Int) -> Int -> Int !{IO}`; the spec accepts it.**
   Spec §7 rule 9 puts the annotation on the innermost arrow: the type is `Int -> Int -> Int !{IO}`,
   `f(1)` is pure and `f`'s own body may not print (the compiler: "`f` performs IO but is declared
