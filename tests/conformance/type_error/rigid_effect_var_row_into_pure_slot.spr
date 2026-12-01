@@ -1,0 +1,14 @@
+module main
+
+# docs/effect-handlers-v0.md §6.2, a row entering a pure slot: the lambda calls `f`
+# or `tick`, whose variables stay apart, so its arrow performs a row holding the
+# rigid `!{e}`. Each member is judged against the slot (spec-v0.md §7).
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn tick(u: Unit) -> Unit !{e} = u
+
+fn h(f: Unit -> Unit !{e}, c: Bool) -> Unit !{e} = run_pure(\u -> if c then f(u) else tick(u))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = h(\u -> print("x"), true)

@@ -1,0 +1,11 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, `!{e}` passed into an `!{IO}` slot: the slot does
+# not name `e`, so after rows it would take a labelled function (spec-v0.md §7).
+
+fn run_io(g: Unit -> Unit !{IO}) -> Unit !{IO} = g(())
+
+fn h(f: Unit -> Unit !{e}) -> Unit !{e} = run_io(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = h(\_ -> print("x"))

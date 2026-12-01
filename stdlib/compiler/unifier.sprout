@@ -71,30 +71,33 @@ export type ParkedBind (..) = ParkedBind types.Type source.SourcePos
 # performs, resolved. Rules 8 and 9 read declarations, so neither fires on it;
 # `effect_report_is_impure_let` is its own rejection.
 export type EffectReport (..) =
-  | EffectReport String types.Effect types.Effect source.SourcePos types.Scheme
-  # EffectReport fn_name  declared  inferred  pos  declared_scheme
+  | EffectReport String types.Effect types.Effect source.SourcePos types.Scheme (List String)
+  # EffectReport fn_name  declared  inferred  pos  declared_scheme  performed_vars
+  # `performed_vars`: the declaration's own effect variables the body performs, as the
+  # signature spells them. `inferred` cannot say: it also holds a callee's raw scheme
+  # variable under a source spelling.
   | LetEffectReport String types.Effect source.SourcePos
   # LetEffectReport let_name  inferred  pos
 
 export fn effect_report_name(r: EffectReport) -> String =
   match r with
-  | EffectReport n _ _ _ _ -> n
+  | EffectReport n _ _ _ _ _ -> n
   | LetEffectReport n _ _ -> n
 
 # A let declares nothing, so it reads as pure.
 export fn effect_report_declared(r: EffectReport) -> types.Effect =
   match r with
-  | EffectReport _ d _ _ _ -> d
+  | EffectReport _ d _ _ _ _ -> d
   | LetEffectReport _ _ _ -> types.effect_pure
 
 export fn effect_report_inferred(r: EffectReport) -> types.Effect =
   match r with
-  | EffectReport _ _ i _ _ -> i
+  | EffectReport _ _ i _ _ _ -> i
   | LetEffectReport _ i _ -> i
 
 export fn effect_report_pos(r: EffectReport) -> source.SourcePos =
   match r with
-  | EffectReport _ _ _ p _ -> p
+  | EffectReport _ _ _ p _ _ -> p
   | LetEffectReport _ _ p -> p
 
 # "This top-level `let` initializer is not pure." The SINGLE definition, read by
@@ -104,7 +107,7 @@ export fn effect_report_pos(r: EffectReport) -> source.SourcePos =
 export fn effect_report_is_impure_let(r: EffectReport) -> Bool =
   match r with
   | LetEffectReport _ eff _ -> !types.effect_is_pure(eff)
-  | EffectReport _ _ _ _ _ -> false
+  | EffectReport _ _ _ _ _ _ -> false
 
 # "This declaration under-declares its effect." The SINGLE definition, used by
 # both consumers: `--phase effects` to label a line GAP, and `checker` to reject.
@@ -116,16 +119,58 @@ export fn effect_report_is_impure_let(r: EffectReport) -> Bool =
 # Only under-declaration counts. Over-declaring is legal and deliberate: the rule
 # is subsumption, inferred ⊑ declared, so a pure body under an `!{IO}` signature
 # is how `mutvec_len` says its result is not a function of its argument alone.
-# An unresolved effect VARIABLE is not a gap either — the checker accepts when it
-# does not know, which is the only safe direction for a conservatism knob.
+# An unresolved FLEXIBLE effect variable is not a gap either — the checker accepts
+# when it does not know, which is the only safe direction for a conservatism knob. A
+# declaration's own (rigid) variable is known: it stands for whatever its caller passes.
 export fn effect_report_is_gap(r: EffectReport) -> Bool =
+  match effect_report_gap(r) with
+  | NoGap -> false
+  | GapIO -> true
+  | GapIOUnderVar _ -> true
+  | GapVarUnderPure _ -> true
+  | GapVarUnderIO _ -> true
+
+# Which cell of rule 8 a report falls in. The rigid variables a body performs come
+# from the report's `performed_vars`. A flexible variable left in `inferred` stands for
+# its floor, which is pure, so it is no gap. A declaration that names more than one
+# variable is rule 9's to report.
+export type EffectGap (..) =
+  | NoGap
+  | GapIO
+  # performs IO, declared pure
+  | GapIOUnderVar String
+  # performs IO, declares only the variable
+  | GapVarUnderPure String
+  # performs the rigid variable, declared pure
+  | GapVarUnderIO String
+  # performs the rigid variable, declares only IO
+
+export fn effect_report_gap(r: EffectReport) -> EffectGap =
   match r with
-  | LetEffectReport _ _ _ -> false
-  | EffectReport _ _ _ _ _ ->
-      match (types.effect_shape(effect_report_declared(r)),
-             types.effect_shape(effect_report_inferred(r))) with
-      | (types.ShapePure, types.ShapeIO) -> true
-      | _ -> false
+  | LetEffectReport _ _ _ -> NoGap
+  | EffectReport _ declared inferred _ _ performed ->
+      gap_between(types.effect_shape(declared), performs_io(inferred), performed)
+
+fn gap_between(declared: types.EffectShape, io: Bool, performed: List String) -> EffectGap =
+  match declared with
+  | types.ShapePure ->
+      if io then GapIO
+      else match performed with
+           | [v | _] -> GapVarUnderPure(v)
+           | [] -> NoGap
+  | types.ShapeIO ->
+      if io then NoGap
+      else match performed with
+           | [v | _] -> GapVarUnderIO(v)
+           | [] -> NoGap
+  | types.ShapeVar d -> if io then GapIOUnderVar(d) else NoGap
+  | types.ShapeRow _ _ -> NoGap
+
+fn performs_io(e: types.Effect) -> Bool = list_member("IO", types.effect_names(e))
+
+# The rigid variables in `e`, which the body performs, under their source spelling.
+export fn performed_rigid_vars(eff_subst: Dict types.Effect, e: types.Effect) -> List String =
+  list_dedup(list_map(rigid_written(eff_subst, _), list_filter(is_rigid(eff_subst, _), types.ftv_effect(e))))
 
 # "This signature is not a singleton effect variable." The second rejection, for
 # spec §7 rule 9. The SINGLE definition, read by both `--phase effects` (to label
@@ -170,19 +215,19 @@ export fn effect_report_is_multi_var(r: EffectReport) -> Bool =
 # A top-level `let` has no signature, so it names none and rule 9 never applies.
 export fn effect_report_effect_vars(r: EffectReport) -> List String =
   match r with
-  | EffectReport _ _ _ _ s -> types.scheme_effect_vars(s)
+  | EffectReport _ _ _ _ s _ -> types.scheme_effect_vars(s)
   | LetEffectReport _ _ _ -> Nil
 
 export fn effect_report_has_row(r: EffectReport) -> Bool =
   match r with
-  | EffectReport _ _ _ _ s -> types.scheme_has_multi_label_row(s)
+  | EffectReport _ _ _ _ s _ -> types.scheme_has_multi_label_row(s)
   | LetEffectReport _ _ _ -> false
 
 # The labels of the written row, for the diagnostic. `Nil` when the signature
 # writes none, in which case the rejection came from the variable count instead.
 export fn effect_report_row_labels(r: EffectReport) -> List String =
   match r with
-  | EffectReport _ _ _ _ s -> types.scheme_row_labels(s)
+  | EffectReport _ _ _ _ s _ -> types.scheme_row_labels(s)
   | LetEffectReport _ _ _ -> Nil
 
 # What a unification returns: BOTH substitutions, or a message.
@@ -542,7 +587,7 @@ export fn census_record(state: InferState, p: bind_census.Piece) -> Unit !{IO} =
 export fn census_flush(state: InferState, subst: Dict types.Type, eff_subst: Dict types.Effect) -> Unit !{IO} =
   census_update(state, \r -> r with (pending = Nil, done = list_append(list_map(resolve, r.pending), r.done)))
 where
-  resolve = bind_census.map_piece(apply_subst(subst, _), apply_effect_subst(eff_subst, _), _)
+  resolve = bind_census.map_piece(apply_subst(subst, _), effect_at_floor(eff_subst, _), _)
 
 # After the last declaration, with the program's substitution.
 export fn census_finish(state: InferState, subst: Dict types.Type) -> Unit !{IO} =
@@ -593,7 +638,19 @@ fn apply_effect_subst_lookup(eff_subst: Dict types.Effect, e: types.Effect, name
 export fn apply_effect_subst(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
   match types.effect_shape(e) with
   | types.ShapeVar name -> apply_effect_subst_lookup(eff_subst, e, name)
+  | types.ShapeRow labels vars -> apply_effect_row(eff_subst, e, labels, vars)
   | _ -> e
+
+# A row is resolved member by member and the results joined. Unchanged members
+# keep `e` itself. IO absorbs, as `infer.merge_effects` does: a member resolved
+# to IO makes the row IO.
+fn apply_effect_row(eff_subst: Dict types.Effect, e: types.Effect, labels: List String,
+                    vars: List String) -> types.Effect =
+  let resolved = list_map(\v -> apply_effect_subst(eff_subst, types.effect_var(v)), vars)
+      names = list_dedup(list_append(labels, list_flat_map(types.effect_names, resolved)))
+  in if resolved == list_map(types.effect_var, vars) then e
+     else if list_member("IO", names) then types.effect_io
+     else types.effect_of_names(names)
 
 # Resolve both type and effect substitutions together
 fn apply_full_subst_lookup(subst: Dict types.Type, eff_subst: Dict types.Effect, t: types.Type, name: String) -> types.Type =
@@ -662,22 +719,75 @@ fn lower_bound_key(v: String) -> String = "@lo:" ++ v
 
 fn upper_bound_key(v: String) -> String = "@hi:" ++ v
 
+# A declaration's own effect variables are RIGID inside its body: the variable stands
+# for whatever its caller passes, so nothing may bind it. `@rigid:<fresh name>` holds
+# the source spelling a message prints. The mark rides the substitution like a bound,
+# so every pure writer sees it and a discarded unification discards it with the rest.
+# `types.ftv_effect` never sees a mark, so the fresh name is still quantified at commit.
+fn rigid_key(v: String) -> String = "@rigid:" ++ v
+
+fn mark_rigid(eff_subst: Dict types.Effect, fresh_name: String, written: String) -> Dict types.Effect =
+  dict_set(rigid_key(fresh_name), types.effect_var(written), eff_subst)
+
+fn is_rigid(eff_subst: Dict types.Effect, v: String) -> Bool = dict_member(rigid_key(v), eff_subst)
+
+# The source spelling of a rigid name; any other name as it is.
+fn rigid_written(eff_subst: Dict types.Effect, v: String) -> String =
+  match dict_get(rigid_key(v), eff_subst) with
+  | Just w -> list_head_or(types.effect_names(w), v)
+  | Nothing -> v
+
+fn list_head_or(xs: List String, fallback: String) -> String =
+  match xs with
+  | [x | _] -> x
+  | [] -> fallback
+
+# A declaration's quantified effect variables get fresh names, as for any
+# instantiation, and the names are marked rigid in `eff_subst` for its body.
+export fn instantiate_declared(state: InferState, scheme: types.Scheme,
+                               eff_subst: Dict types.Effect)
+    -> (types.Type, Dict types.Type, Dict types.Effect) !{IO} =
+  do
+    type_repl <- build_type_repl(state, scheme, dict_empty())
+    effect_repl <- build_effect_repl(state, scheme, dict_empty())
+    let t = apply_full_subst(type_repl, effect_repl, types.scheme_type(scheme))
+    (t, type_repl, list_fold(mark_declared(effect_repl, _, _), eff_subst, types.scheme_effect_vars(scheme)))
+
+fn mark_declared(effect_repl: Dict types.Effect, acc: Dict types.Effect, written: String) -> Dict types.Effect =
+  match map(types.effect_names, dict_get(written, effect_repl)) with
+  | Just [fresh_name] -> mark_rigid(acc, fresh_name, written)
+  | _ -> acc
+
 # A value performs at least `e`. Contradicts an existing pure ceiling.
 #
 # Raising the floor also RE-BINDS the variable, because the binding is what
 # `apply_effect_subst` reads later and IO absorbs. Leaving the first-arrival
 # binding in place is how `[shout, quiet]` under a pure element type laundered:
 # `quiet`'s pure overwrote `shout`'s IO and the annotation then saw pure.
+#
+# A pure value records a pure floor and binds nothing: a later arrival may still raise
+# the variable, and `effect_at_floor` reads the floor where nothing did. A rigid `v` is
+# a slot that must already cover `e`: IO is not covered.
 fn record_lower(eff_subst: Dict types.Effect, v: String,
                 e: types.Effect) -> Result String (Dict types.Effect) =
-  if !types.effect_is_io(e) then Ok(eff_subst)
+  if is_rigid(eff_subst, v) then
+    (if types.effect_is_io(e) then Err(io_into_rigid_error(rigid_written(eff_subst, v))) else Ok(eff_subst))
+  else if types.effect_is_pure(e) then Ok(carry_one_value(eff_subst, lower_bound_key(v), e))
+  else if !types.effect_is_io(e) then Ok(eff_subst)
   else if upper_is_pure(eff_subst, v) then Err(io_into_pure_error())
   else Ok(dict_set(v, e, dict_set(lower_bound_key(v), e, eff_subst)))
 
 # A slot permits at most `e`. Contradicts an existing IO floor.
+#
+# A rigid `v` is a value that may perform anything its caller passes, IO included:
+# neither pure nor IO covers it.
 fn record_upper(eff_subst: Dict types.Effect, v: String,
                 e: types.Effect) -> Result String (Dict types.Effect) =
-  if !types.effect_is_pure(e) then Ok(eff_subst)
+  if is_rigid(eff_subst, v) then
+    (if types.effect_is_pure(e) then Err(rigid_into_pure_error(rigid_written(eff_subst, v)))
+     else if types.effect_is_io(e) then Err(rigid_into_io_error(rigid_written(eff_subst, v)))
+     else Ok(eff_subst))
+  else if !types.effect_is_pure(e) then Ok(eff_subst)
   else if lower_is_io(eff_subst, v) then Err(io_into_pure_error())
   else Ok(dict_set(upper_bound_key(v), e, eff_subst))
 
@@ -825,17 +935,43 @@ fn upper_is_pure(eff_subst: Dict types.Effect, v: String) -> Bool =
   | Just e -> types.effect_is_pure(e)
   | Nothing -> false
 
+# `e` resolved, with a flexible variable left unbound read as its recorded floor (a
+# pure value was put into it and nothing raised it), or as pure when a slot capped it at
+# pure. A rigid variable, and one nothing met, stay as they are.
+export fn effect_at_floor(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
+  let resolved = apply_effect_subst(eff_subst, e)
+  in match types.effect_shape(resolved) with
+     | types.ShapeVar v -> var_at_floor(eff_subst, v, resolved)
+     | types.ShapeRow labels vars -> row_at_floor(eff_subst, labels, vars)
+     | types.ShapePure -> resolved
+     | types.ShapeIO -> resolved
+
+fn var_at_floor(eff_subst: Dict types.Effect, v: String, as_is: types.Effect) -> types.Effect =
+  if is_rigid(eff_subst, v) then as_is
+  else
+    match dict_get(lower_bound_key(v), eff_subst) with
+    | Just floor -> floor
+    | Nothing -> if upper_is_pure(eff_subst, v) then types.effect_pure else as_is
+
+# IO absorbs, as in `apply_effect_row`.
+fn row_at_floor(eff_subst: Dict types.Effect, labels: List String, vars: List String) -> types.Effect =
+  let names = list_dedup(list_append(labels,
+                list_flat_map(\v -> types.effect_names(effect_at_floor(eff_subst, types.effect_var(v))), vars)))
+  in if list_member("IO", names) then types.effect_io else types.effect_of_names(names)
+
 # Aliasing one open effect variable to another must carry the BOUNDS across, not
 # only the binding (docs/effect-subsumption-v0.md §6.5d). A ceiling left under the
 # old name is unreachable once `apply_effect_subst` resolves past it, and the
-# ceiling is the only thing holding a joined pure slot.
+# ceiling is the only thing holding a joined pure slot. A rigid target holds no
+# bounds: the meets reject an alias whose bounds contradict it before binding.
 fn carry_bounds(eff_subst: Dict types.Effect, v: String) -> Dict types.Effect =
   match types.effect_shape(apply_effect_subst(eff_subst, types.effect_var(v))) with
-  | types.ShapeVar w -> if w == v then eff_subst else carry_both(eff_subst, v, w)
+  | types.ShapeVar w ->
+      if w == v || is_rigid(eff_subst, w) then eff_subst else carry_both(eff_subst, v, w)
   | _ -> eff_subst
 
-# A union, not an overwrite: each slot is one-valued — `record_lower` stores only
-# IO and `record_upper` only Pure — so a carried bound can never weaken the target.
+# A union, not an overwrite: a floor is pure or IO and a ceiling only pure, so a
+# carried bound can never weaken the target (`carry_one_value`).
 fn carry_both(eff_subst: Dict types.Effect, from: String, to: String) -> Dict types.Effect =
   carry_one(carry_one(eff_subst, lower_bound_key(from), lower_bound_key(to)),
             upper_bound_key(from), upper_bound_key(to))
@@ -843,7 +979,13 @@ fn carry_both(eff_subst: Dict types.Effect, from: String, to: String) -> Dict ty
 fn carry_one(eff_subst: Dict types.Effect, from_key: String, to_key: String) -> Dict types.Effect =
   match dict_get(from_key, eff_subst) with
   | Nothing -> eff_subst
-  | Just e -> dict_set(to_key, e, eff_subst)
+  | Just e -> carry_one_value(eff_subst, to_key, e)
+
+# A bound slot never weakens: a pure floor does not replace an IO one.
+fn carry_one_value(eff_subst: Dict types.Effect, to_key: String, e: types.Effect) -> Dict types.Effect =
+  match dict_get(to_key, eff_subst) with
+  | Just held -> if types.effect_is_io(held) then eff_subst else dict_set(to_key, e, eff_subst)
+  | Nothing -> dict_set(to_key, e, eff_subst)
 
 fn bind_var(name: String, t: types.Type, subst: Dict types.Type) -> Result String (Dict types.Type) =
   match t with
@@ -884,6 +1026,19 @@ export fn unify_actual_expected(
 ) -> Unified =
   unify_directed(vt, subst, eff_subst, ExpectedRight, actual, expected)
 
+# `unify_actual_expected` with the sides written the other way round. The verdict is
+# the same; the expected side stays the left operand, so a mismatch names it first
+# and a variable-to-variable bind keeps it canonical. For a join whose first operand
+# has already fixed the slot the second one enters (`++`).
+export fn unify_expected_actual(
+  vt: variance.VarianceTable,
+  subst: Dict types.Type,
+  eff_subst: Dict types.Effect,
+  expected: types.Type,
+  actual: types.Type
+) -> Unified =
+  unify_directed(vt, subst, eff_subst, ExpectedLeft, expected, actual)
+
 # A peer meet: binary operands, and the ADT-field join. Neither side is the
 # contract, so nothing here records a bound or rejects an arrow's effects —
 # `bound_role` answers NoBound for NoExpectation, and `unify_tapp` carries that into
@@ -893,10 +1048,11 @@ export fn unify_actual_expected(
 # arguments as the other, so it meets in `Exact` (`unify_tapp_arg`), which rejects
 # two arrows whose effects differ whichever side is pure.
 #
-# Part 2 gave `if` a fresh result variable instead of a LUB/GLB rule, so `if` and
-# match arms no longer come here at all. What still does is safe only because a
-# concrete arrow has no effect variable to overwrite; an open one would be
-# swallowed (docs/effect-subsumption-v0.md §6.5b).
+# Part 2 gave `if` a fresh result variable instead of a LUB/GLB rule, and `++` takes
+# the same route, so neither comes here. What still does is the numeric, comparison
+# and equality operands, which reject a joined arrow type afterwards, and the
+# class/instance comparison over concrete arrows: a peer join binds no rigid variable
+# and rejects nothing (docs/effect-subsumption-v0.md §6.5b).
 export fn unify_join(
   vt: variance.VarianceTable,
   subst: Dict types.Type,
@@ -976,8 +1132,18 @@ fn unify_tapp_arg(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst:
 let exact_effects_error: String =
   "a pure function and an `!{IO}` one cannot stand for each other here"
 
+# A rigid variable and any other effect: the same reworded-for-the-invariant-type path.
+let exact_rigid_prefix: String = "a function performing the effect variable `!{"
+
+fn exact_rigid_error(name: String) -> String =
+  exact_rigid_prefix ++ name ++ "}` and one performing any other effect cannot stand for each"
+    ++ " other here — `!{" ++ name ++ "}` stands for whatever its caller passes"
+
+fn is_exact_effects_error(e: String) -> Bool =
+  e == exact_effects_error || string.starts_with(e, exact_rigid_prefix)
+
 fn invariant_arg_error(head: String, e: String) -> String =
-  if e != exact_effects_error then e
+  if !is_exact_effects_error(e) then e
   else
     (if head == "" then "a type argument" else "`" ++ head ++ "`'s type argument")
       ++ " must match exactly (its parameter is invariant, spec-v0.md §7 rule 8): " ++ e
@@ -1027,9 +1193,10 @@ fn unify_arrow_effects(eff_subst: Dict types.Effect, e1: types.Effect, e2: types
   | Err _ -> eff_subst
 
 # The arrow-position rule (spec §7, docs/effect-subsumption-v0.md §6.3): the
-# ACTUAL arrow may perform at most what the EXPECTED slot permits. Only the
-# concrete pure-slot/IO-value cell rejects; everything else binds as before, so
-# every `!{e}` combinator keeps working.
+# ACTUAL arrow may perform at most what the EXPECTED slot permits. The concrete
+# pure-slot/IO-value cell rejects, and so do the cells holding a rigid variable
+# (`effect_slot_meet`); everything else binds as before, so every `!{e}`
+# combinator keeps working.
 #
 # A row is not something a conformant signature can write (rule 9), but
 # inference builds rows internally via `merge_effects`, so the arm is reachable
@@ -1053,12 +1220,12 @@ fn arrow_effect_meet(eff_subst: Dict types.Effect, polarity: Polarity,
 # Two arrow effects that must be equal: invariant position. Two concrete effects agree
 # or reject, a row declines as in `effect_slot_error`, and a variable is pinned to the
 # other side, which must fit what the variable already owes: a floor of IO rules out
-# pure, a ceiling of pure rules out IO.
+# pure, a ceiling of pure rules out IO. A rigid variable equals only itself.
 fn exact_effect_meet(eff_subst: Dict types.Effect, e1: types.Effect,
                      e2: types.Effect) -> Result String (Dict types.Effect) =
   match (types.effect_shape(e1), types.effect_shape(e2)) with
-  | (types.ShapeVar v, _) -> pin_effect(eff_subst, v, e2)
-  | (_, types.ShapeVar w) -> pin_effect(eff_subst, w, e1)
+  | (types.ShapeVar v, _) -> exact_var_meet(eff_subst, v, e2)
+  | (_, types.ShapeVar w) -> exact_var_meet(eff_subst, w, e1)
   | (types.ShapeRow _ _, _) -> Ok(eff_subst)
   | (_, types.ShapeRow _ _) -> Ok(eff_subst)
   | (types.ShapePure, types.ShapePure) -> Ok(eff_subst)
@@ -1066,13 +1233,34 @@ fn exact_effect_meet(eff_subst: Dict types.Effect, e1: types.Effect,
   | (types.ShapePure, types.ShapeIO) -> Err(exact_effects_error)
   | (types.ShapeIO, types.ShapePure) -> Err(exact_effects_error)
 
+fn exact_var_meet(eff_subst: Dict types.Effect, v: String, other: types.Effect) -> Result String (Dict types.Effect) =
+  if !is_rigid(eff_subst, v) then pin_effect(eff_subst, v, other)
+  else
+    match types.effect_shape(other) with
+    | types.ShapeVar w ->
+        if w == v then Ok(eff_subst)
+        else if is_rigid(eff_subst, w) then Err(exact_rigid_error(rigid_written(eff_subst, v)))
+        else pin_effect(eff_subst, w, types.effect_var(v))
+    | _ -> Err(exact_rigid_error(rigid_written(eff_subst, v)))
+
 fn pin_effect(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Result String (Dict types.Effect) =
-  match record_lower(bind_open(eff_subst, v, e), v, e) with
-  | Err _ -> Err(exact_effects_error)
-  | Ok es1 ->
-      match record_upper(es1, v, e) with
-      | Err _ -> Err(exact_effects_error)
-      | Ok es2 -> if bounds_clash(es2, apply_effect_subst(es2, e)) then Err(exact_effects_error) else Ok(es2)
+  if rigid_clash(eff_subst, v, e) then Err(exact_effects_error)
+  else
+    match record_lower(bind_open(eff_subst, v, e), v, e) with
+    | Err _ -> Err(exact_effects_error)
+    | Ok es1 ->
+        match record_upper(es1, v, e) with
+        | Err _ -> Err(exact_effects_error)
+        | Ok es2 -> if bounds_clash(es2, apply_effect_subst(es2, e)) then Err(exact_effects_error) else Ok(es2)
+
+# Binding `v` to a rigid variable would break what `v` already owes: a floor of IO
+# or a ceiling of pure.
+fn rigid_clash(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Bool =
+  match types.effect_shape(e) with
+  | types.ShapeVar w -> is_rigid(eff_subst, w) && (lower_is_io(eff_subst, v) || upper_is_pure(eff_subst, v))
+  | types.ShapePure -> false
+  | types.ShapeIO -> false
+  | types.ShapeRow _ _ -> false
 
 # Two variables made one carry both their bounds, which may contradict each other.
 fn bounds_clash(eff_subst: Dict types.Effect, e: types.Effect) -> Bool =
@@ -1085,30 +1273,82 @@ fn bounds_clash(eff_subst: Dict types.Effect, e: types.Effect) -> Bool =
 fn effect_slot_meet(eff_subst: Dict types.Effect, expected: types.Effect,
                     actual: types.Effect) -> Result String (Dict types.Effect) =
   match (types.effect_shape(expected), types.effect_shape(actual)) with
+  | (types.ShapeVar v, types.ShapeVar w) -> var_slot_meet(eff_subst, v, w)
+  | (types.ShapeVar v, types.ShapeRow labels vars) ->
+      if is_rigid(eff_subst, v) then row_slot_meet(eff_subst, expected, labels, vars)
+      else record_lower(bind_open(eff_subst, v, actual), v, actual)
   | (types.ShapeVar v, _) ->
-      # The slot is open: what arrives is a floor on it.
+      # The slot is open: what arrives is a floor on it. A rigid slot rejects IO.
       record_lower(bind_open(eff_subst, v, actual), v, actual)
   | (_, types.ShapeVar v) ->
-      # The value is open: the slot is a ceiling on it.
+      # The value is open: the slot is a ceiling on it. A rigid value rejects pure and IO.
       record_upper(bind_open(eff_subst, v, expected), v, expected)
+  | (types.ShapePure, types.ShapeRow labels vars) -> row_slot_meet(eff_subst, expected, labels, vars)
+  | (types.ShapeIO, types.ShapeRow labels vars) -> row_slot_meet(eff_subst, expected, labels, vars)
   | _ ->
       match effect_slot_error(expected, actual) with
       | Just msg -> Err(msg)
       | Nothing -> Ok(unify_arrow_effects(eff_subst, expected, actual))
 
+# A row of variables enters a closed slot, or a rigid one, member by member: a rigid
+# member is what a pure or `!{IO}` slot must refuse. A row with a label declines.
+fn row_slot_meet(eff_subst: Dict types.Effect, expected: types.Effect, labels: List String,
+                 vars: List String) -> Result String (Dict types.Effect) =
+  match labels with
+  | [_ | _] -> Ok(eff_subst)
+  | [] -> row_members_meet(eff_subst, expected, vars)
+
+fn row_members_meet(eff_subst: Dict types.Effect, expected: types.Effect,
+                    vars: List String) -> Result String (Dict types.Effect) =
+  match vars with
+  | [] -> Ok(eff_subst)
+  | [w | rest] ->
+      match effect_slot_meet(eff_subst, apply_effect_subst(eff_subst, expected),
+                             apply_effect_subst(eff_subst, types.effect_var(w))) with
+      | Err msg -> Err(msg)
+      | Ok es1 -> row_members_meet(es1, expected, rest)
+
+# Variable `w` enters a slot holding variable `v`. A flexible one is bound to the other
+# side, never a rigid one to a flexible one. Two rigid variables do not enter each other.
+fn var_slot_meet(eff_subst: Dict types.Effect, v: String, w: String) -> Result String (Dict types.Effect) =
+  if v == w then Ok(eff_subst)
+  else if is_rigid(eff_subst, v) && is_rigid(eff_subst, w) then
+    Err(rigid_apart_error(rigid_written(eff_subst, w), rigid_written(eff_subst, v)))
+  else if is_rigid(eff_subst, v) then rigid_slot_takes(eff_subst, v, w)
+  else if is_rigid(eff_subst, w) then rigid_enters_slot(eff_subst, v, w)
+  else Ok(bind_open(eff_subst, v, types.effect_var(w)))
+
+# A flexible value `w` into the rigid slot `v`: `w` takes `v`, unless it is already
+# held at pure, where it fits as it is, or already floored at IO, which `v` does not cover.
+fn rigid_slot_takes(eff_subst: Dict types.Effect, v: String, w: String) -> Result String (Dict types.Effect) =
+  if lower_is_io(eff_subst, w) then Err(io_into_rigid_error(rigid_written(eff_subst, v)))
+  else if upper_is_pure(eff_subst, w) then Ok(eff_subst)
+  else Ok(bind_open(eff_subst, w, types.effect_var(v)))
+
+# The rigid value `w` into the flexible slot `v`: `v` takes `w` as its floor, unless a
+# pure ceiling already holds `v` below it.
+fn rigid_enters_slot(eff_subst: Dict types.Effect, v: String, w: String) -> Result String (Dict types.Effect) =
+  if upper_is_pure(eff_subst, v) then Err(rigid_into_pure_error(rigid_written(eff_subst, w)))
+  else Ok(bind_open(eff_subst, v, types.effect_var(w)))
+
 # Keep today's binding for a still-unbound variable so `!{e}` continues to resolve;
 # the bound recorded alongside is what makes the resolution checkable.
 #
-# A pure ceiling already on the variable outranks the binding. Binding IO over it
-# is how a joined callback slot forgot that one branch demands a pure callback:
-# the slot then read back as IO and matched a declaration promising IO. The
-# ceiling IS the meet, so it stands and the declaration judges it.
+# A pure arrival binds nothing: a later arrival may still raise the variable, so
+# binding it fixes the verdict on argument order (`both(quiet, noisy, n)` against
+# `both(noisy, quiet, n)`). A pure ceiling already on the variable outranks an IO
+# binding: binding IO over it is how a joined callback slot forgot that one branch
+# demands a pure callback. The ceiling IS the meet, so it stands and the declaration
+# judges it. A rigid variable is never bound.
 fn bind_open(eff_subst: Dict types.Effect, v: String, e: types.Effect) -> Dict types.Effect =
-  match dict_get(v, eff_subst) with
-  | Just _ -> eff_subst
-  | Nothing ->
-      if types.effect_is_io(e) && upper_is_pure(eff_subst, v) then eff_subst
-      else carry_bounds(unify_arrow_effects(eff_subst, types.effect_var(v), e), v)
+  if is_rigid(eff_subst, v) then eff_subst
+  else
+    match dict_get(v, eff_subst) with
+    | Just _ -> eff_subst
+    | Nothing ->
+        if types.effect_is_pure(e) then eff_subst
+        else if types.effect_is_io(e) && upper_is_pure(eff_subst, v) then eff_subst
+        else carry_bounds(unify_arrow_effects(eff_subst, types.effect_var(v), e), v)
 
 # Total over both sides. A catch-all here would answer "accept" for a
 # constructor added later, and the one cell that must reject is a single pair —
@@ -1138,6 +1378,28 @@ fn io_into_pure_error() -> String =
   "a function that performs IO cannot be used where a pure one is required"
     ++ " — spec-v0.md §7. A pure function is accepted wherever an `!{IO}` one is"
     ++ " expected; the reverse would let the IO run behind a pure signature."
+
+# The three cells a rigid variable adds to the slot rules. The variable is printed as
+# the declaration spells it.
+fn rigid_into_pure_error(name: String) -> String =
+  "a function that performs the effect variable `!{" ++ name ++ "}` cannot be used where a pure one"
+    ++ " is required — `!{" ++ name ++ "}` stands for whatever its caller passes, IO included"
+    ++ " (spec-v0.md §7)"
+
+fn rigid_into_io_error(name: String) -> String =
+  "a function that performs the effect variable `!{" ++ name ++ "}` cannot be used where an `!{IO}`"
+    ++ " one is required — a slot takes an effect variable only if it names that variable"
+    ++ " (spec-v0.md §7)"
+
+fn io_into_rigid_error(name: String) -> String =
+  "a function that performs IO cannot be used where one performing the effect variable `!{"
+    ++ name ++ "}` is required — `!{" ++ name ++ "}` stands for whatever its caller passes,"
+    ++ " which may be pure (spec-v0.md §7)"
+
+fn rigid_apart_error(from: String, to: String) -> String =
+  "a function that performs the effect variable `!{" ++ from ++ "}` cannot be used where one"
+    ++ " performing the effect variable `!{" ++ to ++ "}` is required — each stands for whatever"
+    ++ " its caller passes (spec-v0.md §7)"
 
 # Parameter ownership is INVARIANT (M4.6) at a type holding a linear value: the
 # two conventions are different types and neither substitutes for the other. Both
@@ -1356,15 +1618,29 @@ fn unify_effects_applied(
 ) -> Result String (Dict types.Effect) =
   match (types.effect_shape(l), types.effect_shape(r)) with
   | (types.ShapeVar a, types.ShapeVar b) ->
-      if a == b then Ok(eff_subst) else Ok(dict_set(a, r, eff_subst))
-  | (types.ShapeVar a, _) -> Ok(dict_set(a, r, eff_subst))
-  | (_, types.ShapeVar b) -> Ok(dict_set(b, l, eff_subst))
+      if a == b then Ok(eff_subst)
+      else if is_rigid(eff_subst, a) then
+        (if is_rigid(eff_subst, b) then Err(effect_mismatch(l, r)) else Ok(dict_set(b, l, eff_subst)))
+      else Ok(dict_set(a, r, eff_subst))
+  | (types.ShapeVar a, _) -> bind_effect_var(eff_subst, a, l, r)
+  | (_, types.ShapeVar b) -> bind_effect_var(eff_subst, b, r, l)
   | (types.ShapePure, types.ShapePure) -> Ok(eff_subst)
   | (types.ShapeIO, types.ShapeIO) -> Ok(eff_subst)
   | (types.ShapePure, types.ShapeIO) -> Ok(eff_subst)
   | (types.ShapeIO, types.ShapePure) -> Ok(eff_subst)
-  | _ ->
-      Err("Effect mismatch: " ++ types.effect_to_string(l) ++ " vs " ++ types.effect_to_string(r))
+  | _ -> Err(effect_mismatch(l, r))
+
+# `a` meets a non-variable `other`, `var_side` being `a` itself. A rigid name is never
+# bound. A row that holds `a` leaves it unbound: `a := {a, e}` would resolve forever
+# now that a row's members are resolved.
+fn bind_effect_var(eff_subst: Dict types.Effect, a: String, var_side: types.Effect,
+                   other: types.Effect) -> Result String (Dict types.Effect) =
+  if is_rigid(eff_subst, a) then Err(effect_mismatch(var_side, other))
+  else if list_member(a, types.ftv_effect(other)) then Ok(eff_subst)
+  else Ok(dict_set(a, other, eff_subst))
+
+fn effect_mismatch(l: types.Effect, r: types.Effect) -> String =
+  "Effect mismatch: " ++ types.effect_to_string(l) ++ " vs " ++ types.effect_to_string(r)
 
 # ---------------------------------------------------------------------------
 # instantiate — replace quantified variables with fresh ones

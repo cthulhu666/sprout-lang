@@ -51,10 +51,11 @@ Non-goals:
 - Codegen, IR, rooting, the runtime, the GC, the scheduler. Lean does not read C or LLVM IR.
 - Typeclasses, records, modules, externs, GADTs, existentials, borrowing and the `<-` bind in v0
   of the model (§9 says which come later).
-- Closing the spec's effect-variable channel. Spec §7 rule 8 says an effect arriving through an
-  effect variable is unchecked (`fn f(x: Int) -> Int !{e}` whose body prints "launders the same
-  way"). The model follows the spec, so it accepts these programs too; T3 (§5) is stated around
-  them.
+- Effect variables before stage 4. Spec §7 rule 8 makes a declaration's own effect variable
+  rigid in its body; the model has none until stage 4, which takes rigid variables with them. The
+  channel through an unannotated declaration stays open in the spec until
+  `docs/effect-handlers-v0.md` §6.5 closes it (S2c); the model follows the spec, so T3 (§5) is
+  stated around it.
 - Completeness or principality of inference. The spec already admits non-principal cases
   (`type-system-review-2026-08-13.md`).
 - Matching diagnostics. The oracle compares verdicts, not messages.
@@ -161,7 +162,7 @@ Each theorem is stated over the model's typing judgment and a small-step semanti
   with an effect variable in its signature is reachable through calls, takes no `print_str` step.
   Direct callees are not enough: a pure `f` may call `g : … !{e}` at purity, and `g` may print.
   Includes rule 8's directional comparison and peer joins. Not claimed: anything about effect
-  variables, because the spec does not claim it either (§2 non-goals).
+  variables, which the model does not have before stage 4 (§2 non-goals).
 - **T4 Exhaustiveness.** A full usefulness check is correct: a match it accepts never gets stuck.
   The per-column rule is stated as its own function, and the model describes exactly what it
   accepts that the full check rejects. `(true, true) | (false, false)` is one case (spec §5.5);
@@ -415,7 +416,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
    agrees. That is about half the grid: the `inst`, `instb`, `method`, `mbound`, `ext` and `exist`
    rows and the `mode`, `lend`, `comp` and `wild` columns need classes, externs, existentials,
    borrowing or `<-`. The exact list is written here when the stage starts.
-4. **Effect variables.** Rule 9's singleton limit, bounds on variables, T3 as stated.
+4. **Effect variables.** Rule 9's singleton limit, bounds on variables, rigid declared variables
+   (spec §7 rule 8), T3 as stated once the spec closes unannotated declarations.
 5. **Later, each its own decision:** single-parameter classes (the retro's instance-head bug lives
    here), externs, `<-`, records, borrowing, existentials.
 

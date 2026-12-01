@@ -25,6 +25,16 @@ fn result_var() -> types.Type = types.TVar(types.tyvar_id("r"))
 # What a laundered join renders as: the slot took the IO callback.
 let io_join_rendering: String = "(Int -> Int !{IO}) -> Int -> Int !{IO}"
 
+# A pure arrival is a bound, not a binding: read each effect as the compiler does,
+# through `effect_at_floor`.
+fn read_effects(es: Dict types.Effect, t: types.Type) -> types.Type =
+  match t with
+  | types.TFunc p r e o -> types.TFunc(read_effects(es, p), read_effects(es, r), unifier.effect_at_floor(es, e), o)
+  | types.TThunk r e -> types.TThunk(read_effects(es, r), unifier.effect_at_floor(es, e))
+  | types.TApp b a -> types.TApp(read_effects(es, b), read_effects(es, a))
+  | types.TTuple items -> types.TTuple(list_map(\x -> read_effects(es, x), items))
+  | other -> other
+
 # Both branches judged against one fresh result variable, the way `infer_if_join`
 # and `infer_branch_unify` do it. Renders the joined type, or the rejection.
 fn join(first: types.Type, second: types.Type) -> String =
@@ -34,7 +44,7 @@ fn join(first: types.Type, second: types.Type) -> String =
       unifier.UnifyOk s2 es2 =
         unifier.unify_actual_expected(unifier.no_variances(), s1, es1, second, result_var())
         else unifier.UnifyErr e -> "REJECT"
-  in types.type_to_string(unifier.apply_full_subst(s2, es2, result_var()))
+  in types.type_to_string(read_effects(es2, unifier.apply_subst(s2, result_var())))
 
 # A slot carrying an OPEN effect variable — the `!{e}` of a signature the joined
 # value is passed to. Flowing the join into it aliases the joined slot's variable

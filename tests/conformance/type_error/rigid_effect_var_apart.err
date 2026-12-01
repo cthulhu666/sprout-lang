@@ -1,0 +1,1 @@
+a function that performs the effect variable `!{f}` cannot be used where one performing the effect variable `!{e}` is required — each stands for whatever its caller passes (spec-v0.md §7)

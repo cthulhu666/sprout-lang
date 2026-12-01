@@ -41,10 +41,10 @@ instance Keep (Cell a)
   fn keep(x, y) = y
 
 class Ap t
-  fn ap(k: t, f: Int -> Int !{e}, g: Int -> Int !{e}) -> Int
+  fn ap(k: t, f: Int -> Int !{e}, g: Int -> Int !{e}) -> Int !{e}
 
 instance Ap Box
-  fn ap(k: Box, f: Int -> Int !{r}, g) -> Int = f(g(4))
+  fn ap(k: Box, f: Int -> Int !{r}, g) -> Int !{r} = f(g(4))
 
 class Conv t
   fn conv(x: t, y: b) -> b

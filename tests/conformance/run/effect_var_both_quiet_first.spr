@@ -1,0 +1,16 @@
+module main
+
+# spec-v0.md §7 property 2: argument order does not change the verdict. `both` ties
+# two callbacks to one `e`; here the quiet one arrives first. Pair with
+# effect_var_both_noisy_first.spr.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = g(f(n))
+
+fn quiet(n: Int) -> Int = n + 1
+
+fn noisy(n: Int) -> Int !{IO} =
+  do
+    print("noisy")
+    n * 2
+
+fn main() -> Unit !{IO} = print(int_to_string(both(quiet, noisy, 7)))

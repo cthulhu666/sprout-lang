@@ -418,7 +418,7 @@ this rule's doing. An instance declaring `!{e}` whose body performs IO is accept
 pure caller runs it — but so is a plain `fn f(x: Int) -> Int !{e}` with the same body and
 no class anywhere. The channel is rule 8's standing variable exemption (spec §7 property 3),
 which part 1 closes. Pinned with its no-typeclass control by
-`tests/conformance/run/effect_tied_var_body_io_known_escape.spr`, because it otherwise sits
+`tests/conformance/type_error/effect_tied_var_body_io_known_escape.spr`, because it otherwise sits
 one keystroke from `effect_instance_weakens_class_ok.spr`'s `Zeroed` class with nothing
 marking where the guarantee stops.
 

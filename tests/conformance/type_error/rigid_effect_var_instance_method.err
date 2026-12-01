@@ -1,0 +1,1 @@
+`instance speak(main.C)` performs IO but declares only `!{e}` — write `!{IO}` in place of `!{e}` (spec-v0.md §7 rule 8)
