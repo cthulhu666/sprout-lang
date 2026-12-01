@@ -134,11 +134,11 @@ pass `add` straight to `fold`, so removal is the expected outcome.
 **D4. `product_by` ships.** Demand is two sites, but it costs two lines and keeps the
 `sum`/`product` and `min_by`/`max_by` pairs complete.
 
-**D5. `vec_sum` / `vec_sum_by` stay until BACKLOG P2 _Calls to Sprout functions root their
-operands, though the callee roots what it needs_ lands.** collections-surface §6 removes them
-"after re-measure"; §6 below is that measurement for this row. `imath.sum` matches `vec_sum` per
-element but costs 4–8 ns more per call, so removing `vec_sum` now would slow short-vector
-callers, against that design's §2. When the P2 entry lands, re-measure and remove both with no
+**D5. `vec_sum` / `vec_sum_by` stay until BACKLOG P2 _Pure forwarders pay GC rooting_ (or the
+broader _Calls to Sprout functions root their operands_) lands.** collections-surface §6 removes
+them "after re-measure"; §6 below is that measurement for this row. `imath.sum` matches `vec_sum`
+per element but costs 4–8 ns more per call, so removing `vec_sum` now would slow short-vector
+callers, against that design's §2. When either entry lands, re-measure and remove both with no
 alias, as collections-surface §8 says. numeric-types-v1-draft §6.5's "become aliases" is
 superseded by D2.
 
@@ -177,7 +177,21 @@ Per call, `sum` pays about 4–8 ns more than a direct fold: 5.6 ns on a `Vec In
 `vec_sum_by` (spread up to 14%). A plain `fold` with a lambda pays the same. The IR shows why:
 `fold$spec_Vec` only forwards to `Foldable_Vec_fold_values`, yet pushes three GC roots around
 that call (`xs`, `step`, and `init`, which is rooted because `b` is still a type variable in the
-copy). `vec_sum` calls `vec_fold` directly. That is the cost the P2 entry in D5 names.
+copy). The `Foldable` instance method is a second forwarder, to `vec_fold` / `list_fold`, with
+the same three pushes. `vec_sum` calls `vec_fold` directly.
+
+Removing both forwarders recovers the gap. Retargeting `sum$spec_List` / `sum$spec_Vec` by hand
+in the emitted IR to call `list_fold` / `vec_fold` directly (clang `-O2` link, 8 elements, 20M
+calls, 5 interleaved rounds, medians, no baseline subtracted, so absolute values differ from the
+table above):
+
+| ns per call | base | forwarders removed | hand fold |
+|---|---:|---:|---:|
+| `List Int` | 52.6 | 47.0 | 46.9 |
+| `Vec Int` | 40.7 | 34.4 | 33.6 |
+
+What is left, under 1 ns, is `sum`'s own frame. BACKLOG P2 _Pure forwarders pay GC rooting_ is
+the compiler change that does this.
 
 A call from inside a `where Foldable c` function is not a dictionary call: specialisation copies
 the calling function too (`main.generic_imath$spec_Vec`), so those rows match the `Vec Int`
