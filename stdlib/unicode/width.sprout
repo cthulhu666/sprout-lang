@@ -10,6 +10,7 @@ module stdlib.unicode.width
 # The API is over codepoints (Int), not Char, because Sprout has no
 # `Char -> Int` — see stdlib/unicode/utf8.sprout.
 
+import stdlib.math.int (sum_by)
 import stdlib.unicode.lookup as lookup
 import stdlib.unicode.tables as tables
 import stdlib.unicode.utf8 as utf8
@@ -32,4 +33,4 @@ fn general_width(cp: Int) -> Int =
   else 1
 
 export fn string_width(s: String) -> Int =
-  fold(\ (acc, cp) -> acc + codepoint_width(cp), 0, utf8.codepoints(s))
+  sum_by(codepoint_width, utf8.codepoints(s))

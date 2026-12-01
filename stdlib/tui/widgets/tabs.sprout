@@ -225,7 +225,7 @@ fn past(t: Tb m, target: widget.WidgetId,
 fn title_cell(tb: Tab m) -> String = ` ${tb.title} `
 
 fn bar_width(t: Tb m) -> Int =
-  list_fold(\ (acc, tb) -> acc + text.width(title_cell(tb)), 0, t.tabs)
+  imath.sum_by(\tb -> text.width(title_cell(tb)), t.tabs)
 
 fn tb_render(t: Tb m, r: geometry.Region, s: scr.Screen) -> Unit !{IO} = do
   let (bar, body) = geometry.split_top(r, 1)
