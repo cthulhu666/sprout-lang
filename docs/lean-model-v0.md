@@ -217,9 +217,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   Stage 2a's entries: `unreachable-bool`, `-unit` and `-tuple` (spec gap: the compiler also counts
   `Bool`, `Unit` and tuples for §5.5's "after all constructors" case), `unreachable-ctor-repeat`
   and `-after-ctors` (compiler bug: a constructor covered without catch-alls, as by `C ()`, does
-  not count), `free-tyvar` (compiler bug: `type T = | C a`) and `join-order-match` (stage 1's
-  `join-order` bug through `match` arms). A pattern binding a name twice is a spec gap both sides
-  accept; an unknown type name in a signature is refused by the bundler, though §5.6 calls that
+  not count) and `free-tyvar` (compiler bug: `type T = | C a`). A pattern binding a name twice is
+  a spec gap both sides accept; an unknown type name in a signature is refused by the bundler, though §5.6 calls that
   position unvalidated, so the generator never writes one. Each is a `BACKLOG.md` entry. Written
   types are kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation
   that applies a type to the wrong number of arguments is rejected.
@@ -291,11 +290,13 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      The oracle's findings are in `formal/oracle/ALLOWLIST`, each with a witness: one compiler gap
      (an effectful `let` right-hand side, spec §5.2.1, already scheduled in `try-propagate-v0.md`),
      one spec gap (the compiler's value restriction on a top-level `let`, which the spec does not
-     state), a second spec gap (whether an inferred lambda's arrow has an effect variable, which
-     decides whether a top-level `let` calling a non-generalised function value is pure), and two
-     compiler bugs: a non-generalised function value passed to an `!{IO}` slot is then read back
-     as IO at its other uses, and a peer join of a nested join with an `!{IO}` function is
-     order-dependent. The spec gaps and compiler bugs are `BACKLOG.md` entries.
+     state), and three findings since closed with their allowlist entries: a top-level `let`
+     calling a non-generalised pure function value was rejected as impure, the same value passed
+     to an `!{IO}` slot was read back as IO at its other uses, and a peer join of a nested join
+     with an `!{IO}` function was order-dependent. A top-level `let`'s type is read at its floor
+     (`run/effect_nongen_let_ok.spr`), and a join no longer depends on branch order
+     (`run/effect_peer_join_nested_order_ok.spr`). The open spec gaps and compiler bugs are
+     `BACKLOG.md` entries.
    - **1b (landed): T2**, inference soundness, and the axiom check of §7. One PR per step, in this
      order:
      - ~~**Judgment.**~~ Landed. `formal/SproutCore/Judgment.lean` is an inductive `HasType` over

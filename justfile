@@ -1955,7 +1955,7 @@ effect-report-smoke: bootstrap-from-seed
   # three build a closure over `print`, and only make_shouter fails to call it.
   # A fix that makes closure-construction pure by simply dropping infer_lambda's
   # over-approximation turns ALL THREE clean — these two are what catch that.
-  for fn in shout calls_loud each_lambda each_named apply_now via_local; do
+  for fn in shout calls_loud each_lambda each_named apply_now via_local pure_apply; do
     if ! grep -qE "^effect GAP ${Q}${fn}:" "$TMPD/out"; then
       echo "effect-report-smoke: expected a GAP for '${fn}', got:" >&2
       grep -E "^effect (GAP|ok) ${Q}${fn}:" "$TMPD/out" >&2 || echo "  (no line at all)" >&2
@@ -1966,13 +1966,34 @@ effect-report-smoke: bootstrap-from-seed
   # documented LIMITATION, not a success — see the fixture. `each_pure` is the
   # false-positive guard: it fails if `!{e}` stops being freshened per
   # instantiation and the IO binding from the two calls above leaks into it.
-  for fn in loud over_declared honest_pure calls_shout each_pure make_shouter unreachable_arm main; do
+  for fn in loud over_declared honest_pure calls_shout each_pure make_shouter unreachable_arm var_apply main; do
     if grep -qE "^effect GAP ${Q}${fn}:" "$TMPD/out"; then
       echo "effect-report-smoke: unexpected GAP for '${fn}':" >&2
       grep -E "^effect GAP ${Q}${fn}:" "$TMPD/out" >&2
       failed=$((failed + 1))
     fi
   done
+  # A declaration's own effect variable prints as written, never as a fresh `$eN`, and is
+  # not an "unresolved effect var": `var_apply` names `e` and its signature covers it.
+  if ! grep -qE "^effect GAP ${Q}pure_apply: declared pure, inferred !\{e\}$" "$TMPD/out"; then
+    echo "effect-report-smoke: pure_apply should read 'declared pure, inferred !{e}', got:" >&2
+    grep -E "^effect (GAP|ok) ${Q}pure_apply:" "$TMPD/out" >&2 || echo "  (no line at all)" >&2
+    failed=$((failed + 1))
+  fi
+  if ! grep -qE "^effect ok ${Q}var_apply: declared !\{e\}, inferred !\{e\}$" "$TMPD/out"; then
+    echo "effect-report-smoke: var_apply should read 'declared !{e}, inferred !{e}', got:" >&2
+    grep -E "^effect (GAP|ok) ${Q}var_apply:" "$TMPD/out" >&2 || echo "  (no line at all)" >&2
+    failed=$((failed + 1))
+  fi
+  # Adding one more declaration that only performs its own variable leaves the count alone.
+  unresolved() { sed -nE 's/^effect-summary: .* ([0-9]+) unresolved effect vars.*/\1/p' "$1"; }
+  { cat "$FIX"; echo; echo 'fn var_apply_again(g: Int -> Int !{e}, n: Int) -> Int !{e} = g(n)'; } > "$TMPD/more.spr"
+  if ! "{{build_dir}}/compile_driver_bin_stage1" --phase effects "{{stdlib_root}}" "$TMPD/more.spr" > "$TMPD/more.out" 2>&1 \
+     || [ "$(unresolved "$TMPD/out")" != "$(unresolved "$TMPD/more.out")" ]; then
+    echo "effect-report-smoke: a declaration's own effect variable counts as unresolved:" >&2
+    grep -h '^effect-summary' "$TMPD/out" "$TMPD/more.out" >&2
+    failed=$((failed + 1))
+  fi
   # The summary line is what the D1 migration estimate is read off. If the report
   # ever stops emitting it, every downstream number silently becomes zero.
   # The report must NEVER print `ok` for something the checker rejects. Every

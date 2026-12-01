@@ -1,0 +1,31 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+
+# A variable meeting a row that holds it stands for what the rest of the row stands for.
+# Read off the unifier directly: `v` against `{v, w}`, then `w` resolved to IO.
+
+fn meet(es: Dict types.Effect, a: types.Effect, b: types.Effect) -> Dict types.Effect =
+  match unifier.unify_effects(es, a, b) with
+  | Ok es2 -> es2
+  | Err _ -> panic("unexpected effect mismatch")
+
+fn v_row_w() -> types.Effect = types.effect_row(Nil, ["v", "w"])
+
+fn v_then_w_io() -> Dict types.Effect =
+  meet(meet(dict_empty(), types.effect_var("v"), v_row_w()), types.effect_var("w"), types.effect_io)
+
+fn v_only() -> Dict types.Effect = meet(dict_empty(), types.effect_var("v"), types.effect_row(Nil, ["v"]))
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_occurs_row", [
+    check_eq("a variable met by a row holding it reads as the rest of the row once that is IO",
+      unifier.effect_at_floor(v_then_w_io(), types.effect_var("v")), types.effect_io),
+    check_eq("and the rest of the row still reads as IO",
+      unifier.effect_at_floor(v_then_w_io(), types.effect_var("w")), types.effect_io),
+    check_eq("a variable met by a row holding it stays open while the rest is open",
+      unifier.effect_at_floor(meet(dict_empty(), types.effect_var("v"), v_row_w()), types.effect_var("v")),
+      types.effect_var("w")),
+    check_eq("a variable met by a row of itself alone stays unbound",
+      unifier.apply_effect_subst(v_only(), types.effect_var("v")), types.effect_var("v"))
+  ])

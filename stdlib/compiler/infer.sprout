@@ -13577,7 +13577,8 @@ fn check_fn_body(
         # should report the type error: this arm exits before recording.
         let performed = unifier.effect_at_floor(es2a, body_eff)
         _ <- unifier.record_effect_report(state,
-               unifier.EffectReport(name, types.scheme_effects(decl_scheme), performed, fn_pos, decl_scheme,
+               unifier.EffectReport(name, types.scheme_effects(decl_scheme),
+                 unifier.effect_in_source_names(es2a, performed), fn_pos, decl_scheme,
                  unifier.performed_rigid_vars(es2a, performed)))
         # AFTER the return-type unify: the declared return type may be the only
         # thing that determines a deferred field access's receiver.
@@ -14237,7 +14238,7 @@ fn instance_method_checked(
         _ <- unifier.record_effect_report(state,
                unifier.EffectReport(instance_report_name(label, inst_type),
                  types.effect_from_labels(eff_maybe),
-                 performed,
+                 unifier.effect_in_source_names(es2a, performed),
                  typed_ast.typed_expr_pos(typed_body0),
                  decl_scheme,
                  unifier.performed_rigid_vars(es2a, performed)))

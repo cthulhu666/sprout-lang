@@ -1,0 +1,37 @@
+module main
+
+# Spec §7 rule 8: a peer join is judged the same whichever branch is written first.
+# Once a branch is itself a join, the verdict used to depend on the order. Every
+# function below is legal, in both orders, for `if` and for a three-arm `match`.
+
+fn use(f: Int -> Int !{IO}) -> Int = 7
+
+fn if_p_last(c: Bool, p: Int -> Int !{IO}) -> Int =
+  use(if c then (if c then (\x -> x) else (\y -> y)) else p)
+
+fn if_p_first(c: Bool, p: Int -> Int !{IO}) -> Int =
+  use(if c then p else (if c then (\x -> x) else (\y -> y)))
+
+fn match_p_last(c: Int, p: Int -> Int !{IO}) -> Int =
+  use(match c with
+      | 0 -> \x -> x
+      | 1 -> \y -> y
+      | _ -> p)
+
+fn match_p_first(c: Int, p: Int -> Int !{IO}) -> Int =
+  use(match c with
+      | 0 -> p
+      | 1 -> \x -> x
+      | _ -> \y -> y)
+
+fn shout(n: Int) -> Int !{IO} =
+  do
+    print("io")
+    n + 1
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(if_p_last(true, shout)))
+    print(int_to_string(if_p_first(true, shout)))
+    print(int_to_string(match_p_last(0, shout)))
+    print(int_to_string(match_p_first(0, shout)))

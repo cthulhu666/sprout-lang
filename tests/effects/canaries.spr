@@ -125,6 +125,15 @@ instance Describe Noisy
       print("noisy")
       "noisy"
 
+# --- A declaration's own effect variable (rigid in its body). ---
+# Must be flagged: the body performs `e`, the signature says pure. The line names `e`
+# as written, not a fresh `$eN`.
+fn pure_apply(g: Int -> Int !{e}, n: Int) -> Int = g(n)
+
+# Must NOT be flagged, and must NOT count as an unresolved effect variable: `e` is the
+# declaration's own and the signature covers it.
+fn var_apply(g: Int -> Int !{e}, n: Int) -> Int !{e} = g(n)
+
 fn main() -> Unit !{IO} =
   do
     loud("calibration")

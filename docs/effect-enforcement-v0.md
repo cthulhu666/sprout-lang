@@ -104,10 +104,13 @@ effect ok  loud: declared !{IO}, inferred !{IO}
 effect ok  over_declared: declared !{IO}, inferred pure
 effect ok  instance describe(Quiet): declared pure, inferred pure
 effect GAP instance describe(Noisy): declared pure, inferred !{IO}
-effect-summary: 11 declarations, 4 gaps (declared pure, inferred !{IO}), 1 unresolved effect vars
+effect-summary: 11 declarations, 4 gaps (rule 8), 0 singleton-rule violations, 1 unresolved effect vars, 0 impure top-level lets
 ```
 
-A **gap** is an under-declaration only. Over-declaring is not a gap and is never reported as one: a
+A **gap** is an under-declaration only: IO under a pure signature or under a bare variable, or the
+declaration's own effect variable under a pure or `!{IO}` signature. The line prints that variable as
+written (`inferred !{e}`), and the summary's "unresolved effect vars" counts flexible variables only.
+Over-declaring is not a gap and is never reported as one: a
 pure body under an `!{IO}` signature is exactly how `mutvec_len` says *my result is not a function
 of my argument alone* (`docs/growable-mutvec-v0.md`), and enforcement will accept it. The rule is
 subsumption — inferred ⊑ declared — not unification. `unify_effects` is the wrong operation for this

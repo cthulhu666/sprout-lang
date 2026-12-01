@@ -1,0 +1,22 @@
+module main
+
+# A non-generalised top-level `let` holding a pure function value: its type is read at its
+# floor, so calling it is pure, and passing it to an `!{IO}` slot does not make its other uses
+# IO. Found by the Lean oracle.
+
+let f = let v = 0 in\ (x: Bool) -> x
+
+let g = f(false)
+
+let l = let v = false in\ (x: Int) -> v
+
+fn use(p: Int -> Bool !{IO}) -> Bool = true
+
+fn both() -> Bool = if use(l) then l(0) else false
+
+fn yes_no(b: Bool) -> String = if b then "yes" else "no"
+
+fn main() -> Unit !{IO} =
+  do
+    print(yes_no(g))
+    print(yes_no(both()))

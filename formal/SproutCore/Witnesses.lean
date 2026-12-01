@@ -22,31 +22,6 @@ keeps a free variable, which the compiler's value restriction rejects. -/
 def witnessValueRestriction : Program :=
   ⟨[.letD "l" none (.ite (.bool false) (.lam "x" none (.str "")) (.lam "y" none (.str "")))]⟩
 
-/-- `let f = let v = 0 in \(x: Bool) -> x` then `let g = f(false)`: a pure top-level `let`
-calling a non-generalised function value. -/
-def witnessNonGenCall : Program :=
-  ⟨[.letD "f" none (.letIn "v" (.int 0) (.lam "x" (some .bool) (.var "x"))),
-    .letD "g" none (.app (.var "f") [.bool false])]⟩
-
-/-- `let l = let v = false in \(x: Int) -> v`, `fn use(p: Int -> Bool !{IO}) -> Bool = true`,
-`fn both() -> Bool = if use(l) then l(0) else false`: passing a non-generalised pure function value
-to an `!{IO}` slot, then calling it. -/
-def witnessNonGenSlot : Program :=
-  ⟨[.letD "l" none (.letIn "v" (.bool false) (.lam "x" (some .int) (.var "v"))),
-    .fn "use" [("p", some (.arr [.int] .bool .io))] (some (.bool, .pure)) (.bool true),
-    .fn "both" [] (some (.bool, .pure))
-      (.ite (.app (.var "use") [.var "l"]) (.app (.var "l") [.int 0]) (.bool false))]⟩
-
-/-- `fn use(p: String -> String !{IO}) -> Unit !{IO} = ()`, then in an `!{IO}` function
-`use(if c then (if c then (\x -> x) else (\y -> y)) else p)` with `p: String -> String !{IO}`:
-a peer join whose first branch is itself a join, against an `!{IO}` function. -/
-def witnessJoinOrder : Program :=
-  ⟨[.fn "use" [("p", some (.arr [.str] .str .io))] (some (.unit, .io)) .unit,
-    .fn "g" [("p", some (.arr [.str] .str .io))] (some (.unit, .io))
-      (.app (.var "use") [.ite (.bool false)
-        (.ite (.bool false) (.lam "x" none (.var "x")) (.lam "y" none (.var "y")))
-        (.var "p")])]⟩
-
 /-- `fn f(x: t) -> Int = match x with arms`. -/
 def matchOn (t : Ty) (arms : List (Pat × Expr)) : Decl :=
   .fn "f" [("x", some t)] (some (.int, .pure)) (.matchE (.var "x") arms)
@@ -76,22 +51,10 @@ def witnessAfterCtors : Program := ⟨[.typeD "U" [] [("C", [.tup [.int, .int]])
 /-- `type T = | C a`: a field names a type variable the declaration does not bind. -/
 def witnessFreeTyVar : Program := ⟨[.typeD "T" [] [("C", [.named "a"])]]⟩
 
-/-- `fn f(c: Int, p: Int -> Int !{IO}) -> Int -> Int !{IO} = match c with | 0 -> \x -> x |
-1 -> \y -> y | _ -> p`: a match joining two pure lambdas, then an `!{IO}` function. -/
-def witnessJoinOrderMatch : Program :=
-  ⟨[.fn "f" [("c", some .int), ("p", some (.arr [.int] .int .io))]
-    (some (.arr [.int] .int .io, .pure))
-    (.matchE (.var "c") [(.int 0, .lam "x" none (.var "x")), (.int 1, .lam "y" none (.var "y")),
-      (.wild, .var "p")])]⟩
-
 /-- Witness by allowlist id. -/
 def witnesses : List (String × Program) :=
   [("let-rhs-io", witnessLetRhsIO),
    ("value-restriction", witnessValueRestriction),
-   ("nongen-call", witnessNonGenCall),
-   ("nongen-slot", witnessNonGenSlot),
-   ("join-order", witnessJoinOrder),
-   ("join-order-match", witnessJoinOrderMatch),
    ("unreachable-bool", witnessUnreachableBool),
    ("unreachable-unit", witnessUnreachableUnit),
    ("unreachable-tuple", witnessUnreachableTuple),
