@@ -35,7 +35,9 @@ internal class SproutEditorNotificationProvider : EditorNotificationProvider {
     // Only the import header is read, and only when no package root is set; a cached
     // document avoids touching disk for a file that is, by definition, open in an editor.
     val source = FileDocumentManager.getInstance().getCachedDocument(file)?.charsSequence ?: ""
-    val issue = diagnoseConfig(settings.resolve(project), settings.packageRootList(), source) ?: return null
+    val toolchain = settings.resolve(project)
+    val stdlibNames = toolchain?.let { stdlibTopLevelNames(it.stdlib) }
+    val issue = diagnoseConfig(toolchain, settings.packageRootList(), source, stdlibNames) ?: return null
 
     return Function { editor ->
       EditorNotificationPanel(editor, EditorNotificationPanel.Status.Warning).apply {

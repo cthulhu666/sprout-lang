@@ -1,0 +1,5 @@
+module demo.short_import
+import math.int (product)
+
+# Fixture: a package module importing a stdlib module without the `stdlib.` prefix.
+export fn total_of(xs: List Int) -> Int = product(xs)

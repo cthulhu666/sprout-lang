@@ -14,6 +14,9 @@ import testsupport.envvar as envvar
 let package_root: String =
   "tests/conformance/package_resolution/roots"
 
+let clash_root: String =
+  "tests/conformance/package_resolution/clash_roots"
+
 let entry_path: String =
   "/tmp/sprout_unresolved_import.spr"
 
@@ -42,20 +45,63 @@ fn has(s: String, part: String) -> Bool = string.contains(s, part)
 fn bundle_cases(t: TestState, root: String) -> Unit !{IO} =
   do
     (line, msg) <- bundle_err("module entry\n\nimport demo.greet (greeting)\n", root, Nil)
-    assert_true(t, "a dotted import with no package root names the module", has(msg, "import demo.greet"))
-    assert_true(t, "it says no package root is configured", has(msg, "no package root is configured"))
+    assert_eq(t, "a dotted import with no package root is unresolved, naming its first segment", msg,
+      `${entry_path}: import demo.greet: unknown module — its first segment \`demo\` is not a stdlib name, and no package root is configured`)
     assert_eq(t, "it points at the import line", line, 3)
 
     (line, msg) <- bundle_err("module entry\nimport demo.nope as nope\n", root, [package_root])
     assert_true(t, "a missing file under a package root names the path", has(msg, "demo/nope.sprout"))
     assert_eq(t, "a missing file is reported at the import line", line, 2)
 
+    # A bare name that is not a stdlib name resolves under the package root.
     (line, msg) <- bundle_err("module entry\nimport nope\n", root, Nil)
-    assert_true(t, "a bare name with no stdlib file names the path", has(msg, "nope.sprout"))
+    assert_eq(t, "a bare non-stdlib name with no package root is unresolved", msg,
+      `${entry_path}: import nope: unknown module — its first segment \`nope\` is not a stdlib name, and no package root is configured`)
     assert_eq(t, "a bare name is reported at the import line", line, 2)
 
+    (line, msg) <- bundle_err("module entry\nimport nope\n", root, [package_root])
+    assert_true(t, "a bare non-stdlib name is looked up under the package root", has(msg, "roots/nope.sprout"))
+    assert_eq(t, "and reported at the import line", line, 2)
+
     (_, msg) <- bundle_err("module entry\nimport math.int as mi\n", root, Nil)
-    assert_true(t, "a stdlib module without its prefix gets a hint", has(msg, "did you mean `stdlib.math.int`?"))
+    assert_eq(t, "a stdlib module imports without its prefix", msg, "")
+
+    (_, msg) <- bundle_err("module entry\nimport string\nimport list (take)\n", root, [package_root])
+    assert_eq(t, "a bare stdlib name still imports", msg, "")
+
+    (_, msg) <- bundle_err("module entry\nimport stdlib.math.int as m\nimport math.int as m\n", root, Nil)
+    assert_eq(t, "one module under one alias in two spellings is not a conflict", msg, "")
+
+    (line, msg) <- bundle_err("module entry\nimport stdlib.math.int as m\nimport stdlib.math.modular as m\n", root, Nil)
+    assert_true(t, "two different modules under one alias still conflict", has(msg, "the module prefix `m` is already bound"))
+    assert_eq(t, "the conflict is at the second import", line, 3)
+
+    (_, msg) <- bundle_err("module entry\nimport math.int as m\nimport math.modular as m\n", root, Nil)
+    assert_true(t, "the conflict quotes the written spelling", has(msg, "import math.modular:"))
+    assert_true(t, "and the first module as written", has(msg, "already bound to `math.int`"))
+
+    (line, msg) <- bundle_err("module entry\nimport math.int (product)\n", root, [clash_root])
+    assert_eq(t, "a stdlib file and a package file for one name is a clash", msg,
+      `${entry_path}: import math.int: \`math\` is a stdlib name, so this is \`stdlib.math.int\` (${root}/math/int.sprout), but ${clash_root}/math/int.sprout also exists. Write \`stdlib.math.int\` for the stdlib module; to reach the package's own module, rename its \`math\` directory.`)
+    assert_eq(t, "the clash is reported at the import line", line, 2)
+
+    (_, msg) <- bundle_err("module entry\nimport stdlib.math.int (product)\n", root, [clash_root])
+    assert_eq(t, "the explicit spelling is never a clash", msg, "")
+
+    (line, msg) <- bundle_err("module entry\nimport tui.nothing (nothing)\n", root, [clash_root])
+    assert_eq(t, "a package file under a stdlib name, with no stdlib twin, is refused", msg,
+      `${entry_path}: import tui.nothing: \`tui\` is a stdlib name, so this means \`stdlib.tui.nothing\`, which does not exist, while ${clash_root}/tui/nothing.sprout does. Write \`stdlib.tui.nothing\` for a stdlib module; to reach the package's own module, rename its \`tui\` directory.`)
+    assert_eq(t, "it is reported at the import line", line, 2)
+
+    (_, msg) <- bundle_err("module entry\nimport math.int (product)\n", root, [root])
+    assert_eq(t, "no clash check when the package root is the stdlib root", msg, "")
+
+    (_, msg) <- bundle_err("module entry\nimport demo.short_import (total_of)\n", root, [package_root])
+    assert_eq(t, "a package module imports a stdlib module without its prefix", msg, "")
+
+    (_, msg) <- bundle_err("module entry\nimport string\n", "/no/such/stdlib", Nil)
+    assert_eq(t, "a stdlib root that cannot be listed fails the build, naming the root", msg,
+      "cannot list the stdlib root /no/such/stdlib: /no/such/stdlib: No such file or directory")
 
     (line, _) <- bundle_err("module entry\n# c\nimport stdlib.string (\n  join)\nimport demo.nope\n", root, Nil)
     assert_eq(t, "a wrapped import above does not shift the line", line, 5)
@@ -78,7 +124,8 @@ fn repl_cases(t: TestState, root: String) -> Unit !{IO} =
     created <- reply(state, "{\"op\":\"session_create\"}")
     assert_eq(t, "the session the updates below address exists", created, "{\"ok\":true,\"value\":1}")
     bad <- reply(state, session_update("import", "import foobar"))
-    assert_true(t, "a REPL import of a missing module is an error reply", has(bad, "foobar.sprout"))
+    assert_true(t, "a REPL import of a missing module is an error reply", has(bad, "import foobar"))
+    assert_true(t, "it says no package root is configured", has(bad, "no package root is configured"))
     unknown <- reply(state, session_update("import", "import ide.nope"))
     assert_true(t, "a REPL import of an unknown module is an error reply", has(unknown, "no package root is configured"))
     after <- reply(state, session_update("decl", "fn f() -> Int = 1"))

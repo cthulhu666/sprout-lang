@@ -212,6 +212,32 @@ expect_has "canonical name: a private binding is unreachable by its bundled name
   'is a canonical name, not a way to reach a module' \
   -- --package-root "$PKG_ROOT" "$FIX/app_canonical_name.spr"
 
+# The stdlib owns its top-level names (spec-v0 §Imports): `import math.int` is
+# `stdlib.math.int`, from the entry and from a package module alike.
+expect_clean "short form: a stdlib module imports without its prefix" \
+  "short form: \`import math.int\` did not resolve to stdlib.math.int" \
+  "$FIX/app_short_stdlib.spr"
+expect_clean "short form: a package module imports a stdlib module without its prefix" \
+  "short form: demo.short_import's \`import math.int\` did not resolve" \
+  --package-root "$PKG_ROOT" "$FIX/app_short_in_package.spr"
+
+# A package whose root holds a path under a stdlib name cannot be reached by that
+# spelling. Two shapes, both refused with the explicit spelling and the way out.
+CLASH_ROOT="$FIX/clash_roots"
+expect_has "short form clash: a stdlib file and a package file for one name is ambiguous" \
+  "short form clash: expected math/int.sprout under the package root to be refused" \
+  'stdlib.math.int' 'clash_roots/math/int.sprout' 'rename' \
+  -- --package-root "$CLASH_ROOT" "$FIX/app_clash_shadowed.spr"
+expect_has "short form clash: a package file under a stdlib name with no stdlib twin" \
+  "short form clash: expected tui/nothing.sprout under the package root to be refused" \
+  '`tui` is a stdlib name' 'clash_roots/tui/nothing.sprout' 'rename' \
+  -- --package-root "$CLASH_ROOT" "$FIX/app_clash_missing.spr"
+
+# The check has nothing to compare when both roots are one directory.
+expect_clean "short form clash: skipped when the package root is the stdlib root" \
+  "short form clash: a package root equal to the stdlib root was judged against itself" \
+  --package-root "$STDLIB" "$FIX/app_short_stdlib.spr"
+
 # The one-constructor clash (#422) reads the prelude's types as in scope everywhere.
 # A `no_prelude` entry has the prelude's empty module name, so its own types must
 # not count for a module it imports. Needs a second module, hence here.

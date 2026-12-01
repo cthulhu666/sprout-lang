@@ -1096,14 +1096,18 @@ type alias Pairs = List (String, Int)    # ok — the same type as List (String,
 wrap Pairs = List (String, Int)          # ok — a distinct type over it
 ```
 
-### Pass `--package-root` for a dotted import
+### Pass `--package-root` for your own modules
 
-The default search path resolves only `stdlib.<name>` imports and single-segment dotless
-names. Any *other* dotted import (e.g. `import myapp.util`) resolves under an extra
-package root, registered by passing `--package-root <dir>` right after the stdlib root.
-Omit the flag and the import resolves to nothing **silently**: there is no error at
-import time. The symbols never bind, and it surfaces later as an `Unknown variable` at
-the use site.
+The stdlib owns its top-level names: the `*.sprout` stems and the subdirectories under the
+stdlib root (`math`, `list`, `fs`, `tui`, ...). `import stdlib.math.int` and `import math.int`
+are the same import. Every *other* import, dotted (`import myapp.util`) or bare, resolves
+under a package root, registered by passing `--package-root <dir>` right after the stdlib
+root. Omit the flag and the import is an error at its line: `unknown module ... no package
+root is configured`.
+
+Give your modules a first segment of your own. A package with `<root>/math/int.sprout` cannot
+reach it by `import math.int`, which means the stdlib's: that import is an error, naming both
+files, until the package directory is renamed.
 
 ```
 compile_driver_bin_stage1 --emit-ir stdlib --package-root ./lib app.sprout

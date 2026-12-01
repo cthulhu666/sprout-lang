@@ -1,6 +1,7 @@
 module stdlib.compiler.module_loader
 import stdlib.compiler.source as source
 import stdlib.string as string
+import stdlib.fs as fs
 
 # ---------------------------------------------------------------------------
 # ImportSpec — parsed representation of one import line
@@ -210,39 +211,83 @@ export fn collect_imports(src: String) -> List ImportSpec =
 # Module path resolution
 # ---------------------------------------------------------------------------
 #
-# Converts a module name to a file path.
-# Handles two forms:
-#   "stdlib.*"  — strips the "stdlib." prefix and maps dots to slashes.
-#   bare name   — no dot: treated as a top-level stdlib module (e.g. "string" → stdlib/string.sprout).
-# Non-stdlib names that contain a dot return Nothing.
+# The stdlib owns its top-level names: the `*.sprout` file stems and the
+# subdirectories directly under the stdlib root (`math`, `list`, `tui`, `prelude`...).
 #
-# Examples:
-#   "stdlib.compiler.ast" + "/proj/stdlib" -> "/proj/stdlib/compiler/ast.sprout"
-#   "string"              + "/proj/stdlib" -> "/proj/stdlib/string.sprout"
+#   "stdlib.*"            — the stdlib root, with the prefix stripped.
+#   first segment is a    — the same file as `stdlib.<name>`: `math.int` is
+#   stdlib name             `stdlib.math.int`.
+#   anything else         — the first package root, and nothing when there is none.
+#                           That includes a bare name the stdlib does not own.
+#
+# Examples (stdlib root "/proj/stdlib", package root "/proj/pkg"):
+#   "stdlib.compiler.ast" -> "/proj/stdlib/compiler/ast.sprout"
+#   "math.int"            -> "/proj/stdlib/math/int.sprout"
+#   "string"              -> "/proj/stdlib/string.sprout"
+#   "postgres.wire"       -> "/proj/pkg/postgres/wire.sprout"
+#
+# Imports keep the spelling the user wrote. Only this function and the clash check in
+# the bundler read the short form, so a diagnostic can quote the line as written.
 
-export fn module_name_to_path(name: source.ModuleName, stdlib_root: String) -> Maybe String =
-  if str_starts_with(n, "stdlib.") then
-    Just(stdlib_root ++ "/" ++ string.replace_all(".", "/", str_slice(n, 7, str_len(n))) ++ ".sprout")
-  else if str_find(n, ".") == -1 then
-    Just(stdlib_root ++ "/" ++ n ++ ".sprout")
-  else Nothing
-  where n = source.module_name_str(name)
+# Where modules come from: the stdlib root, the names the stdlib owns, and the package
+# roots. Built once per bundle by `load_module_roots`, and handed to every resolution.
+export type ModuleRoots (..) = (stdlib_root: String, stdlib_names: Set, package_roots: List String)
 
-# resolve_module_path — module_name_to_path (stdlib.* / bare name, against
-# stdlib_root) plus a fallback: a dotted non-stdlib name (e.g. `postgres.wire`)
-# that module_name_to_path rejects is tried under an extra package root as
-# `<root>/<dotted-as-path>.sprout`. First increment of the multi-repo package
-# resolver (docs/packaging-v0.md §10 phase 2). Pure — no filesystem existence
-# check — so only the first extra root is consulted; multi-root disambiguation
-# needs IO and is deferred. The locked single-root module_name_to_path is left
-# untouched; this only wraps it.
-export fn resolve_module_path(name: source.ModuleName, stdlib_root: String, extra_roots: List String) -> Maybe String =
-  match module_name_to_path(name, stdlib_root) with
-  | Just path -> Just(path)
-  | Nothing -> try_extra_roots(name, extra_roots)
+export fn module_roots(stdlib_root: String, stdlib_names: List String, package_roots: List String) -> ModuleRoots =
+  ModuleRoots(stdlib_root = stdlib_root, stdlib_names = set_from_list(stdlib_names), package_roots = package_roots)
 
-fn try_extra_roots(name: source.ModuleName, extra_roots: List String) -> Maybe String =
-  match extra_roots with
+# The stdlib's top-level names: a `.sprout` file's stem, and any other entry that is a
+# directory. `fs.is_dir` follows a symlink, which is wanted: a linked directory is a
+# module directory. Unreadable stdlib root is an error, never an empty set: an empty set
+# would quietly send every short import to the package root.
+export fn load_module_roots(stdlib_root: String, package_roots: List String) -> Result String ModuleRoots !{IO} =
+  match fs.list_dir(stdlib_root) with
+  | Err e -> Err(`cannot list the stdlib root ${stdlib_root}: ${fs.fs_error_message(e)}`)
+  | Ok entries ->
+      do
+        names <- stdlib_names_of(stdlib_root, entries)
+        Ok(module_roots(stdlib_root, names, package_roots))
+
+fn stdlib_names_of(stdlib_root: String, entries: List String) -> List String !{IO} =
+  list_fold(\ (acc, entry) -> add_stdlib_name(stdlib_root, entry, acc), Nil, entries)
+
+# A `.sprout` file contributes its stem and a directory its name. A dotted entry is
+# neither a module nor a package path.
+fn add_stdlib_name(stdlib_root: String, entry: String, acc: List String) -> List String !{IO} =
+  if str_starts_with(entry, ".") then acc
+  else if string.ends_with(entry, ".sprout") then Cons(str_slice(entry, 0, str_len(entry) - 7), acc)
+  else
+    do
+      is_dir <- fs.is_dir(stdlib_root ++ "/" ++ entry)
+      if is_dir then Cons(entry, acc) else acc
+
+# The segment before the first dot, or the whole name when it has none.
+export fn first_segment(name: String) -> String =
+  let dot = str_find(name, ".")
+  in if dot == -1 then name else str_slice(name, 0, dot)
+
+# A short stdlib import: no `stdlib.` prefix, and a first segment the stdlib owns.
+export fn is_short_stdlib_name(name: String, roots: ModuleRoots) -> Bool =
+  !str_starts_with(name, "stdlib.") && set_member(first_segment(name), roots.stdlib_names)
+
+fn rel_path(name: String) -> String =
+  string.replace_all(".", "/", name) ++ ".sprout"
+
+# `rel` is the module's name below the stdlib root, `compiler.ast` for `stdlib.compiler.ast`.
+export fn stdlib_file(roots: ModuleRoots, rel: String) -> String =
+  roots.stdlib_root ++ "/" ++ rel_path(rel)
+
+# The file a short-form name would have under the first package root, whether or not the
+# stdlib owns its first segment. Nothing when there is no package root.
+export fn package_file(roots: ModuleRoots, name: String) -> Maybe String =
+  match roots.package_roots with
   | Nil -> Nothing
-  | [root | _] ->
-      Just(root ++ "/" ++ string.replace_all(".", "/", source.module_name_str(name)) ++ ".sprout")
+  | [root | _] -> Just(root ++ "/" ++ rel_path(name))
+
+# Pure: no existence check. Only the first package root is consulted; telling several
+# apart needs IO and is not done.
+export fn resolve_module_path(name: source.ModuleName, roots: ModuleRoots) -> Maybe String =
+  if str_starts_with(n, "stdlib.") then Just(stdlib_file(roots, str_slice(n, 7, str_len(n))))
+  else if is_short_stdlib_name(n, roots) then Just(stdlib_file(roots, n))
+  else package_file(roots, n)
+  where n = source.module_name_str(name)

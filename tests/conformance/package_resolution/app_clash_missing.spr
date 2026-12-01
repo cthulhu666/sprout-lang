@@ -1,0 +1,8 @@
+module main
+import tui.nothing (nothing)
+
+# `tui` is a stdlib name and `stdlib.tui.nothing` does not exist, but the package root
+# has `tui/nothing.sprout`: the package directory has to be renamed.
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(nothing))

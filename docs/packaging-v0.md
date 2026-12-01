@@ -271,10 +271,13 @@ majors — at the cost, as in Go, of an explicit identity change the author sees
   `docs/module-qualified-type-identity-design-2026-07-10.md` and the canonical-identity
   campaign, not new territory. **Category A is the degenerate single-package case of this
   generalization** — fixing identity properly dissolves it rather than patching it.
-- **Resolution.** `module_loader.module_name_to_path` (today: single `stdlib_root`,
-  `stdlib.*`-or-bare only) generalizes to resolve a `(package, module)` pair against a
-  resolved dependency set. Per the standing rule *do not widen `module_name_to_path`'s scope
-  ad hoc* — this is a designed replacement, not a scope creep, and requires its own approval.
+- **Resolution.** `module_loader.resolve_module_path` (today: one stdlib root, its set of
+  top-level names, and the package roots; the first package root only) generalizes to resolve
+  a `(package, module)` pair against a resolved dependency set. Per the standing rule *do not
+  widen its scope ad hoc* — this is a designed replacement, not a scope creep, and requires
+  its own approval. The stdlib is already a reserved set of top-level names (the `*.sprout`
+  stems and subdirectories under the stdlib root): a name whose first segment is one of them
+  means `stdlib.<name>`, and a package path under such a name is an error (spec §3).
 - **Coherence checking** becomes package-graph-aware: the orphan rule is checked against
   package-of-definition, and single-version selection guarantees at most one candidate
   instance per (class, type) in the resolved graph.
@@ -352,7 +355,9 @@ the resolver/manifest first would mean rebuilding them after the identity model 
 
 1. Exact surface syntax for the manifest and for the explicit-major identity (`/v2`-analog).
 2. Whether the `stdlib.*` namespace is modeled as a distinguished built-in package or as an
-   ordinary resolved package with a reserved name.
+   ordinary resolved package with a reserved name. Today it is a reserved set of top-level
+   names (the `*.sprout` stems and subdirectories under the stdlib root), so the second
+   reading is the one in force; only the package-identity half is open.
 3. Granularity of the compiler-version constraint (exact seed fingerprint vs a compat range).
 4. Whether behavioral-semver drift (Elm's documented gap) warrants any tooling beyond
    API-shape diffing.

@@ -184,12 +184,40 @@ them unformattable.
 An aliased import binds the module name's **last segment** as its prefix, so
 `import demo.a.b` is reached as `b.<name>`; `as` overrides that.
 
-**An import must name a file that exists.** `stdlib.<path>` and a bare name
-resolve under the stdlib root; any other dotted name resolves under a package
-root (`--package-root`). An import with no file behind it is rejected at its
-line, naming the module and the path tried — as is a dotted name when no package
-root is configured. It used to be dropped, and the first sign was an unknown
-name at some later use.
+**The stdlib owns its top-level names.** They are the stems of the `*.sprout`
+files and the names of the subdirectories directly under the stdlib root
+(`math`, `list`, `fs`, `tui`, `unicode`, `prelude`, ...). `stdlib.<path>` resolves
+under the stdlib root, and so does a name whose first segment is one of those
+names, so `import math.int` means `stdlib.math.int` and `import string` means
+`stdlib.string`. Any other name, dotted or bare, resolves under the first package
+root (`--package-root`). An import keeps the spelling it was written with: `import
+stdlib.math.int as m` and `import math.int as m` in one file bind one prefix to one
+module, which is not a conflict, while two different modules under one prefix are.
+
+**An import must name a file that exists.** An import with no file behind it is
+rejected at its line, naming the module and the path tried — as is a name the
+stdlib does not own when no package root is configured. It used to be dropped, and
+the first sign was an unknown name at some later use. The stdlib root must be
+listable; a build whose stdlib root cannot be read fails, naming the root.
+
+**A short import cannot reach a package module.** Both cases are rejected at the
+import line, name `stdlib.<name>` as the explicit spelling, and say to rename the
+package directory to reach the package's own module:
+
+- the short form resolves to a stdlib file, and the same relative path exists under
+  the package root (`import math.int` with both `stdlib/math/int.sprout` and
+  `<root>/math/int.sprout`): the two files are ambiguous, and neither wins;
+- the short form names a stdlib module that does not exist, and the file exists
+  under the package root (`<root>/tui/nothing.sprout`): `tui` is a stdlib name, so
+  the package directory has to be renamed.
+
+**Upgrade consequence.** A package whose root has a top-level directory or file
+named like a stdlib top-level module cannot import its own modules under that name:
+the import is an error. A stdlib release that adds a top-level module can make a
+package fail the same way, so a package should keep its modules under a name of its
+own (`myapp.util`, not `util`). Go's standard library likewise takes paths with no
+dot in the first element, and its `go` command does not resolve such a path from a
+network source (go.dev/ref/mod, "Module paths").
 
 **Every listed name must be exported by the module it is listed under.** A name
 that module does not export — including one it declares without `export` — is
@@ -239,6 +267,12 @@ draw the line in the same place — a qualified name is legal only through an
 import, and only for an exported symbol. Rust, Java and OCaml instead admit a
 full path but check visibility along it; Sprout's alias-based imports make the
 first rule the coherent one, and admitting paths later would be additive.
+
+The short form of a stdlib name is a canonical name too: after `import math.int`,
+`math.int.product(xs)` is rejected exactly as `stdlib.math.int.product(xs)` is. Write
+`int.product(xs)`. A short form whose head is an import alias is read through that
+alias, not as a canonical name: after `import stdlib.string as string`, `string.helper`
+for a `helper` the module does not export is an unknown name, not a canonical-name error.
 
 This is a rule about spelling, applied before visibility: the diagnostic names
 the module to import rather than discussing exports. A dotted name that is *not*

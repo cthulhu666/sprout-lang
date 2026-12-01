@@ -1,0 +1,5 @@
+module tui.nothing
+
+# Fixture: a package file under a stdlib-named directory, with no stdlib twin. `import
+# tui.nothing` means `stdlib.tui.nothing`, which does not exist.
+export let nothing: Int = 0

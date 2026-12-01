@@ -1,0 +1,5 @@
+module math.int
+
+# Fixture: a package's own `math/int.sprout`. `math` is a stdlib top-level name, so
+# `import math.int` means `stdlib.math.int` and this file is unreachable by that spelling.
+export fn product(xs: List Int) -> Int = 0
