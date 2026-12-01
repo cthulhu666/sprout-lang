@@ -1,4 +1,5 @@
 module examples.aoc_2025_day_2
+import stdlib.math.int (sum_by)
 
 # Advent of Code 2025 Day 2: Duplicate and Repeat IDs
 #
@@ -67,7 +68,7 @@ fn sum_matching(pred: Int -> Bool, ids: IntRange) -> Int =
   range_fold(\ (acc, id) -> if pred(id) then acc + id else acc, 0, ids)
 
 fn sum_all(pred: Int -> Bool, ranges: List IntRange) -> Int =
-  list_fold(\ (acc, ids) -> acc + sum_matching(pred, ids), 0, ranges)
+  sum_by(\ids -> sum_matching(pred, ids), ranges)
 
 fn main() -> Unit !{IO} =
   print(Answers(sum_all(is_repeated_twice, ranges), sum_all(is_repeated_any, ranges)))

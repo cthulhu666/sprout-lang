@@ -145,7 +145,7 @@ fn sized(a: Arrange, n_along: Int, n_across: Int, g_along: widget.Grow,
                             cols = g_across, rows = g_along)
 
 fn sum_along(a: Arrange, slots: List (Slot m), ms: List widget.Measured) -> Int =
-  list_fold(\ (acc, n) -> acc + n, 0, ask_alongs(a, slots, ms))
+  imath.sum(ask_alongs(a, slots, ms))
 
 # A `cells` slot asks for its literal size; the others ask for what the child
 # measured, which is a floor for a fraction rather than its final share.
@@ -241,7 +241,7 @@ fn grid_measure(g: Grid m, avail: geometry.Size) -> widget.Measured =
                   cols = template_grow(g.cols), rows = template_grow(g.rows))
 
 fn template_sum(ds: List layout.Dimension) -> Int =
-  list_fold(\ (acc, d) -> acc + layout.ask_of(d), 0, ds)
+  imath.sum_by(layout.ask_of, ds)
 
 fn template_grow(ds: List layout.Dimension) -> widget.Grow =
   list_fold(\ (acc, d) -> join_grow(acc, dim_grow(d)), widget.Fixed, ds)

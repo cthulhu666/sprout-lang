@@ -168,6 +168,11 @@ fn measure_cases(state: TestState) -> Unit !{IO} = do
                             ct.Rows([layout.Fraction(1)]),
                             [txt.label("a")]), 20, 24),
             "Greedy")
+  assert_eq(state, "a grid measures the sum of its templates' asks",
+            size_of(ct.grid(ct.Cols([layout.Cells(4), layout.Cells(3)]),
+                            ct.Rows([layout.Cells(2), layout.Cells(5)]),
+                            [txt.label("a")]), 20, 24),
+            to_string(g.Size(7, 7)))
   assert_eq(state, "a grid of fixed templates stays fixed",
             grow_of(ct.grid(ct.Cols([layout.Cells(4)]),
                             ct.Rows([layout.Cells(2)]),

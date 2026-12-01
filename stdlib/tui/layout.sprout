@@ -106,12 +106,12 @@ fn place(items: List Dimension, budgets: Budgets, shares: List Int) -> List Int 
 # equal fractions in 10 columns are 4,3,3 and never 3,3,3 with a column lost.
 fn fraction_shares(items: List Dimension, budget: Int) -> List Int =
   let weights = fraction_weights(items)
-      total_w = list_fold(\ (acc, w) -> acc + w, 0, weights)
+      total_w = imath.sum(weights)
   in
   if total_w <= 0 || budget <= 0 then list_map(\_ -> 0, weights)
   else
     let floors = list_map(\w -> (w * budget) / total_w, weights)
-        assigned = list_fold(\ (acc, n) -> acc + n, 0, floors)
+        assigned = imath.sum(floors)
     in
     hand_out(floors, remainders(weights, budget, total_w), budget - assigned)
 

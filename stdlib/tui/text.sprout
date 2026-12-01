@@ -59,7 +59,7 @@ export fn width(text: String) -> Int = clusters_width(clusters(text))
 # Columns a cluster list occupies, for a caller that already holds one and
 # would otherwise pay a re-segmentation to ask `width`.
 export fn clusters_width(cs: List (List Int)) -> Int =
-  list_fold(\ (acc, c) -> acc + cluster_width(c), 0, cs)
+  imath.sum_by(cluster_width, cs)
 
 # Columns the widest of several lines occupies — what a stack of them measures
 # to. Empty is 0 columns, not "no width": a widget still has a size. O(n) in
