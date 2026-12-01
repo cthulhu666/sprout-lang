@@ -407,26 +407,198 @@ fixture in each order; a mutual pair split by a barrier; an instance above a bar
 unannotated function below it; the five premise fixtures; `same` across a barrier as a
 `type_error` pair sharing one `.err` with the adjacent order.
 
-### 7.5 Top-level `let` ordering (S2c-1b, not designed yet)
+### 7.5 Top-level `let` ordering (S2c-1b)
 
-A top-level `let` stays a barrier in S2c-1a, and four problems remain, each measured:
+**Problem.** A top-level `let` is the last barrier: it is typed where it stands, and its
+initializer runs in source order. Five shapes go wrong, each measured on master:
 
-- `let a = fwd(1)` above `fn fwd(x) = x` pins `fwd` at `Int`, so `main`'s `fwd("s")` is rejected.
-- `let a = f(1)`, `let b = 5 + 5`, `fn f(x: Int) -> Int = x + b` prints `1`: non-literal `let`s are
-  zero-initialised and stored in source order (`ast_to_ir`, `__sprout_init_globals`), and a read
-  has no guard, so a path through a function reads zero; through a closure it is a null call.
-- `let l = f(1)` with `fn f(x: Int) -> Int = x + l` below it is accepted and reads zero.
-- `fn p() -> Unit !{IO} = go(\s -> print(s), "hi")`, `let split = 0`, `fn go(f, x) = f(x)`
-  compiles; `p` aborts at run time on an unresolved `ToString` dictionary, because `go` is
-  checked after `p` pinned it.
+| Shape | Today |
+|---|---|
+| `let a = fwd(1)` above `fn fwd(x) = x`; `main` calls `fwd("s")` | rejected, `Int vs String`: `a` pins `fwd` |
+| `fn p() -> Unit !{IO} = go(\s -> print(s), "hi")`, `let split = 0`, `fn go(f, x) = f(x)` | compiles; aborts on an unresolved `ToString` dictionary |
+| `let a = f(1)`, `let b = 5 + 5`, `fn f(x: Int) -> Int = x + b` | prints `1`, not `11` |
+| `let l = f(1)`, `fn f(x: Int) -> Int = x + l` | accepted; reads zero |
+| `let a = to_string(Foo)`, then `instance ToString Foo` whose method reads `a`, or a later `let b` | compiles; `str_concat: null input` at run time |
 
-The design makes a `let` a graph node, as the Lean model does (`formal/SproutCore/Check.lean`
-`checkPlan`, `runPlan`), initialises in dependency order, and decides a `let` in a recursive group
-(a syntactic value such as `let f = \x -> g(x)` calls nothing and runs correctly today). It also needs: edges from a `let` to the instances its
-initializer dispatches through; exact edges to `let` names, including a dotted head
-(`origin.x` on the unbundled path, `referenced_names`); a plan-level error channel for
-`fn-before-let`; a census of callees that type only through a `let`'s pin; and a prior-art survey
-of top-level initialisation (Go, Swift, OCaml, Haskell), each row checked against its source.
+A non-literal `let` is a zero-initialised global, stored by `__sprout_init_globals` in the order
+the typed program lists it (`ast_to_ir.classify_let_decls_ir`), and a read has no guard.
+
+**Goals.** No barrier: a placeholder is pinned only inside its own group, which
+`docs/effect-handlers-v0.md` §6.5 needs. Every accepted program initialises each `let` before
+any read of it. A program that cannot be ordered is a compile error naming the cycle.
+**Non-goals:** lazy or guarded globals; effectful initializers; order across modules, which
+import order already gives, since an imported module cannot reach its importer.
+
+**Prior art.** Each cell is checked against the language's reference, proposal or source;
+"probe" marks what a local run showed where those are silent.
+
+| Language | Order | A later name, directly or through a function | Cycle | Closure bodies count | Dispatch followed |
+|---|---|---|---|---|---|
+| Go | dependency; ties to declaration order | allowed | compile error | yes, even if never called | no: an interface call is a "hidden dependency", unspecified; a hidden cycle reads zero (probe) |
+| Java | textual | a simple name is an error; through a method it reads the default value | reads 0 / `null` | not checked | not checked |
+| OCaml | source | error (`Unbound value`) | not expressible at top level; `let rec` admits a name only inside a function body or constructor | — | — |
+| Haskell | lazy | allowed (a module is a recursive scope) | ⊥ at run time; GHC's `<<loop>>` is not guaranteed | — | — |
+| Swift | globals: lazy, on first access; top-level code (`main.swift`): sequential | allowed | globals: run-time trap (`dispatch_once` "trying to lock recursively"); top-level: an early read prints 0, or crashes for a class type | — | — |
+| Rust | compile-time constant evaluation | allowed between statics | compile error E0391 (probe; the Reference is silent) | — | non-const calls rejected (E0015) |
+
+Sources: Go spec §Package initialization; JLS §8.3.3, §12.4.2; OCaml manual §Module structures,
+§Recursive definitions of values; Haskell 2010 §4.5.1, §5.1, GHC `Control.Exception.NonTermination`;
+TSPL §Properties, swift `Once.cpp`, libdispatch `_dispatch_once_wait`, SE-0343 §Variables; Rust
+Reference §Static items, §Constant evaluation. Sprout's initializers are pure but call arbitrary
+functions, so Rust's route is closed. Lazy globals cost a check per read and move the cycle to run
+time. Source order (Java, OCaml, Swift's top level) is the bug above unless forward references
+are banned outright, which rule 16 refuses for functions. Go's fits, and Sprout's dispatch is
+resolved before code generation, so it can follow the edge Go leaves unspecified.
+
+**Rule.**
+
+1. *Typing.* A `let` is a node in its module's one graph, beside functions and instances (its
+   placement becomes `InSegment`). Its edges are the names its initializer references, and a
+   function's or method's reference to it is an edge to it. Groups are typed in dependency
+   order. This is the Lean model's plan (`formal/SproutCore/Check.lean` `checkPlan`).
+2. *Order.* Declaration order is not significant for a `let` either: a function, `main`
+   included, may read a `let` written below it, and a `let` may read a later one. Rule 16's
+   exception is dropped (below).
+3. *Cycles.* A `let` that reaches itself (rule 4 defines "reaches") is an error naming the path:
+   `` `l` is read while it is being initialised: l → f → l ``, with the hint to pass the value
+   to `f` as a parameter, or write `l` as a `fn`, which evaluates it at every call. It also
+   rejects a cycle only a function value closes, `let routes = [("/", index)]` with `index`
+   reading `routes`, which runs correctly today when `index` is written below `routes`; Go
+   rejects the same (it has `init` functions for it; Sprout does not). A heuristic scan of all
+   3,901 Sprout files we have found no such cycle and no forward `let` read: every hit was a
+   field or parameter named like a `let`. Accepting the delayed case is a later, additive
+   relaxation (see *Rejected*). Two places report a cycle, with one message:
+   - *Typing*, for a cycle the typing graph shows. `typecheck_group` reports a group holding a
+     `let`, which today is `internal: a multi-member binding group must contain only FnDecls`
+     at no position; a singleton `let` whose initializer names itself is reported where its
+     group is typed (an SCC cannot show a self-edge; the Lean model tests it separately,
+     `runPlan`). The path is a breadth-first search over the group members' references.
+     This is the Lean model's `let-in-group`.
+   - *After dispatch is resolved*, for a cycle only an instance method closes (`a` →
+     `ToString Foo` → `a`): the typing graph has no edge from a call to the instance it
+     resolves to.
+4. *Initialisation.* Initializers run in dependency order: a `let` runs after every `let` it
+   reaches. A declaration *reaches* what its body or initializer names, closure bodies included,
+   and what those reach. A method call whose instance is known reaches that method; a dictionary
+   passed on as a value reaches every method of its instance, of the instances its context
+   needs and of its superclass instances. This is Go's per-method rule, plus the dictionary,
+   which Go has no counterpart for. A program whose source order is already a dependency order
+   keeps it.
+
+**Where the order is computed.** A new module, called from `compiler.resolve_checked` after
+`resolve_program` and the dispatch verifier, because `EvInstance` exists only from there: infer
+builds every `TDict` and `TMethodRef` with `EvUnresolved`, and `resolve.sprout` fills them in.
+An `EvUnresolved` left in the tree is an internal error, not a missing edge. Every path that
+emits code passes through `resolve_checked`.
+
+It builds one graph over the whole program: a node per top-level function, per instance method
+and per runtime `let` (names are qualified there, except the prelude's); an edge per rule 4.
+The walker lists every `TypedExpr` constructor, as `referenced_names` does, and tracks binders:
+a false edge was harmless while only functions were nodes (it merged two groups) and is now a
+false rejection. Then:
+
+- `scc.sccs_in_source_order` gives the components. A `let` in a component with another member,
+  or with an edge to itself, is rule 3's cycle; the path is a breadth-first search inside it.
+- A depth-first search from each `let` in source order, with one visited set for the whole
+  search, emits each `let` after everything it reaches. A `let` it reaches cannot still be open,
+  since that would be a cycle, so the emission is a dependency order. A `let` is reached before
+  it is a root only when an earlier `let` reaches it, so source order is kept when it already
+  works. Kahn over all nodes, earliest first, would not keep it: a `let` written early but
+  waiting on a late function falls behind a later, independent `let`.
+
+Both are linear in the program's size, nodes plus edges. The search memoises nothing but the
+visited set; a walk that memoises each function's reachable `let`s is wrong under recursion,
+since inside `f ↔ g` the first one finished records what it saw while the other was open.
+
+The result permutes the `TLetDecl`s among their own slots of the `TypedProgram`. Every other
+declaration stays where it is, `TypedOk` keeps its shape, and the passes after it keep list
+order (specialise, scalar copies, lowering, DCE, which keeps every `let`), so
+`classify_let_decls_ir` stores in the new order. It cannot run there instead: lowering has by
+then consumed the evidence and dropped the instances, and classify has no error channel. One
+visible change: `--phase check` prints a program's names in typed-program order
+(`checker.dump_typed_program_names`), so it lists `let`s in initialisation order. The
+spec-keys census, gated line for line, moves only where a corpus file's order does. The
+question path (hover) runs `resolve_checked` too, so pays one more linear walk.
+
+*Rejected:* accepting a cycle whose every in-cycle occurrence is delayed, inside a lambda body or
+a constructor's argument and under no call (OCaml's `let rec` rule), so `routes` above stays
+legal. It needs a `let` typed inside a recursive group, which neither the compiler nor the Lean
+model has, and the corpus has no such cycle. It only accepts more, so it can come later. A
+guarded global (a flag per `let`, initialise on first read, trap on re-entry) is
+Swift's model for globals: a branch on every read, and rule 3's compile error becomes a run-time
+one. A node per instance, or an edge from a `let` to every instance in scope, over-approximates
+into false cycles: a `let` calling one method, read by another method of the same instance.
+
+**Premises**, each with a test:
+
+- Every closure and dictionary a run-time path can call was built at a site the graph visits:
+  in an initializer, or in a body the graph reaches. That is what makes stopping at a `let`
+  sound: whatever a `let` holds, its own initializer's edges already cover. An existential is the
+  case to watch: its methods are `EvForward` on a `$ex_` slot at the use site
+  (`resolve.sprout`), so the edge comes from the pack site. Tests: pack in one `let` and call a
+  method in another; a superclass method; an instance with a context (`Eq (List a)` calling
+  `Eq a`); `list_map(to_string, [Foo])`, a `TMethodRef`; a `where` function, reached through
+  `EvForward`; a derived instance; a closure stored in a `let` and called by another.
+- The graph enters imported modules' bodies: a `let` reaching an imported function that
+  dispatches to the importer's instance. Test across two modules.
+- Initializers are pure (§5.2), so the order is observable only as which `let`s are set before
+  others are read, and, when two initializers `panic`, which message appears. The second moves
+  with the order, and that is allowed.
+- No group holding a `let` reaches `typecheck_fn_group` (rule 3). Test: each cycle shape.
+- A function above a polymorphic value `let` reads it at two types: the `let` is generalised
+  before the function is typed, as the graph orders it (`finish_let_decl`). Test.
+- Names in the walk are qualified, so a parameter named like a `let` adds no edge. Test.
+
+**Rule 16's `let` exception is dropped.** Spec §7 rule 16 says "A `fn` may not be moved above a
+top-level `let` it depends on", and the Lean model rejects three orders: a `fn` above a `let` it
+reads, `main` above one, and a `let` reading a later one. The compiler rejects them only by
+accident, as `Unknown variable`, because a `let` is typed in place; with rule 1 they would pass
+unless checked explicitly. The exception does not make initialisation safe (the third shape above
+obeys it and prints `1`), Go has no such rule, and without it order stops mattering for every
+declaration, as rule 16 already promises for the rest. Keeping it would cost three explicit
+checks, in the plan and in the model, for the one benefit that a reader finds a `let` above its
+uses.
+
+**Compatibility.** Verdicts that change: the closure-only cycle (accepted today, rejected after);
+the three orders above (rejected today, accepted after). Error order
+and the `--phase effects` line order can move, as in §7.4. A census runs `--phase check` over
+every Sprout file we have, old compiler against new, and lists every changed verdict. Verdicts do
+not show the main effect — the third shape prints `1` before and `11` after, both accepted — so
+the census also compares the order of the stores in `__sprout_init_globals` from `--emit-ir`.
+The graph over-approximates, so an order can move in a program that was already correct:
+`let table = [f]`, `let b = 5 + 5`, `fn f(x: Int) -> Int = x + b` puts `b` first. Whether golden
+IR moves is therefore a measurement, read diff by diff, not a consequence. Rule 4's per-method edges keep `let unit_area = area(Sq(1))` legal when another method of
+`Shape Sq` reads `unit_area`; a dictionary passed on to a `where` function does not, and reaches
+the whole instance. Fixtures that lose their point: `tests/bind_census/canaries.spr`'s `let barrier` and pattern (3) of
+`tests/stdlib/test_constrained_recursion_dispatch.spr` use a `let` to get a declaration typed
+before its callee. With no barrier that happens only inside a recursive group, so both become one.
+
+**Lean model.** Rules 1 and 3 are already there (`checkPlan`, `let-in-group` and the self-edge
+test in `runPlan`). Dropping the exception removes three checks (`Check.lean`: `fn-before-let`
+for a `fn` and for `main`, and the `let`-before-declaration `unknown-var`), the `Tests.lean`
+guard, generator mutations 7 and 15 (`GenProgram.lean`), which exist to produce those
+rejections, and the matching text in `Judgment.lean`, `CheckWF.lean`'s plan comment, `docs/lean-model-v0.md`
+and the spec snapshot (`formal/spec-snapshot/`). `Tests.lean` has one order guard. `Plan.Inv` names no order rule; `checkPlan_inv` is re-proved
+where its proof splits on the edited match. The oracle compares verdicts, so mutations 7 and 15
+would diverge between the model and the compiler: both change in one PR. Initialisation order is
+not modelled; the model has no run time.
+
+**Tests**, failing before the change: the five shapes as `run/` fixtures, the run-time ones
+printing the right value; a chain of three `let`s written in reverse; a recursive pair reached by
+two `let`s, `let a = g(1)`, `let c = f(1)`, `let b = 5 + 5`, with `f` and `g` calling each other
+and `g` reading `b`; `origin.x` read by a function above `let origin`; the premises' tests above; `unit_area` above;
+a fused `try` whose failure arm reads a `let` (fusion inlines the arms, so no `TDict` is left);
+a cycle through a superclass instance; `let`s in two modules, each module's kept together;
+a cost fixture of many functions and `let`s for `just scc-cost-gate`;
+a self-reference, the `let`/`fn` cycle, the closure-only cycle and the instance-method cycle as
+`type_error/` fixtures.
+
+**Spec and docs.** §7 rule 16 states the cycle rule and loses the exception; §5.2
+says initializers run in dependency order and defines "reaches". `docs/idiomatic-sprout.md`
+§Bind a constant with a top-level `let` says a `let` in a cycle is rejected. `BACKLOG.md`: the
+P1 "A top-level `let` can read another before it is initialised" closes; the P3 "Make a
+top-level `let` visible above its own declaration" closes. Stale
+comments: the `group_plan` header and `dce.sprout`'s note on `let`s.
 
 ## 8. Polymorphic recursion — supported for a complete, constraint-free signature
 
