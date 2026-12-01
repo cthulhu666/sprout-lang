@@ -1,0 +1,15 @@
+# An instance above a type declaration whose method calls an unannotated function
+# written below it. `go` is checked before the instance, so the method instantiates
+# its generalised scheme and the `ToString` dictionary is resolved.
+
+class Label a
+  fn label(x: a) -> String
+
+instance Label Int
+  fn label(x: Int) -> String = go(\v -> to_string(v), x)
+
+type T = T
+
+fn go(f, x) = f(x)
+
+fn main() -> Unit !{IO} = print(label(7))

@@ -10993,35 +10993,36 @@ fn bind_params(params: List ast.Param, bound: Set) -> Set =
 # move emitted code — which is what makes swapping its body a contained change.
 #
 # FnDecls and instances are partitioned into strongly connected components and
-# ordered so a group's dependencies are checked before it. Every other declaration
-# but a class is its own group, in place, and acts as a BARRIER that neither may
-# cross; a class is its own group at the module's start and splits no segment.
+# ordered so a group's dependencies are checked before it, within the run between
+# two top-level `let`s. A `let` is the only BARRIER: its own group, in place, that
+# neither may cross. A class, extern, type, wrap, record or alias is its own group at
+# the module's start and splits no run.
 #
 # It plans one module: typecheck_modules checks each whole before the next, and
 # registers its instances first, so they need not be barriers. A class is checked
 # at the START of its module, so its module's uses above it see its methods.
-# RecordDecl is registered before the walk and need not be a barrier, but still is
-# (BACKLOG). A top-level `let` is not pre-scanned — a forward reference to one is
-# `Unknown variable` today, which this must not change.
-# AliasDecl is a barrier too, by rule rather than need: `alias_env` is complete
-# before the walk (register_all_aliases) and mirrored into the env once, up front.
+# The other five are registered before the walk (pre_scan_fn_decls,
+# register_all_aliases), so the walk learns nothing from them and none guards a run.
+# A top-level `let` is typed where it stands, so a forward reference to one is
+# `Unknown variable`, which this must not change.
 #
 # The invariant every plan owes typecheck_groups: the groups partition the module's
 # indices EXACTLY once. A missing index silently drops a declaration from the emitted
 # program; a duplicated one emits it twice. It holds by construction here — each
-# declaration is a barrier singleton or in exactly one segment (a class is emitted
-# once, at its module's start), and an SCC
+# declaration is a barrier singleton, a module-start singleton (emitted once, there)
+# or in exactly one segment, and an SCC
 # partition covers its node set — with one dependency: names must be unique, which
 # check_duplicate_module_values has already guaranteed by the time this runs (an
 # instance's node is named by its index). The
 # verification below is not a substitute for that argument; it is there because a
 # silently vanishing declaration is the one failure mode worth paying to rule out.
 #
-# The module's classes come first, each its own group, then the rest in order.
+# The module-start declarations come first, each its own group in source order, then
+# the rest in order.
 fn group_plan(items: List (Int, ast.Decl)) -> List (List Int) =
-  checked_plan(list_append(list_filter_map(class_group, items), plan_walk(items, Nil, Nil)), items)
+  checked_plan(list_append(list_filter_map(start_group, items), plan_walk(items, Nil, Nil)), items)
 
-fn class_group(item: (Int, ast.Decl)) -> Maybe (List Int) =
+fn start_group(item: (Int, ast.Decl)) -> Maybe (List Int) =
   match placement(item) with
   | AtModuleStart -> Just([i_of(item)])
   | InSegment -> Nothing
@@ -11054,8 +11055,8 @@ fn index_decls(decls: List ast.Decl, i: Int) -> List (Int, ast.Decl) =
 
 # `seg` is the current run of FnDecls and instances, `acc` the finished groups,
 # both held in REVERSE so the walk stays a cons. Hitting a barrier flushes the run,
-# then emits the barrier itself as a singleton in its original position. A class
-# is skipped: group_plan has emitted it already.
+# then emits the barrier itself as a singleton in its original position. A
+# module-start declaration is skipped: group_plan has emitted it already.
 fn plan_walk(items: List (Int, ast.Decl), seg: List (Int, ast.Decl), acc: List (List Int)) -> List (List Int) =
   match items with
   | [] -> list_reverse(flush_segment(seg, acc))
@@ -11071,26 +11072,27 @@ type Placement =
   | AtModuleStart
 
 # Every kind is named: a new one is a barrier only once the header above says why.
+# AtModuleStart is for a kind whose registration precedes the walk.
 fn placement(item: (Int, ast.Decl)) -> Placement =
   match item with
   | (_, ast.FnDecl _ _ _ _ _ _ _ _) -> InSegment
   | (_, ast.InstanceDecl _ _ _ _ _) -> InSegment
   | (_, ast.ClassDecl _ _ _ _ _) -> AtModuleStart
-  | (_, ast.ExternFnDecl _ _ _ _ _ _ _) -> Barrier
-  | (_, ast.TypeDecl _ _ _ _ _ _ _) -> Barrier
-  | (_, ast.RecordDecl _ _ _ _ _ _ _) -> Barrier
+  | (_, ast.ExternFnDecl _ _ _ _ _ _ _) -> AtModuleStart
+  | (_, ast.TypeDecl _ _ _ _ _ _ _) -> AtModuleStart
+  | (_, ast.RecordDecl _ _ _ _ _ _ _) -> AtModuleStart
   | (_, ast.LetDecl _ _ _ _) -> Barrier
-  | (_, ast.AliasDecl _ _ _ _) -> Barrier
-  | (_, ast.WrapDecl _ _ _ _ _ _ _) -> Barrier
+  | (_, ast.AliasDecl _ _ _ _) -> AtModuleStart
+  | (_, ast.WrapDecl _ _ _ _ _ _ _) -> AtModuleStart
 
 # The segment's groups land on `acc` reversed, in one pass.
 fn flush_segment(seg: List (Int, ast.Decl), acc: List (List Int)) -> List (List Int) =
   list_fold(\ (rest, g) -> Cons(g, rest), acc, partition_segment(list_reverse(seg)))
 
-# The edge set is restricted to the SEGMENT, not the whole program, and that is
-# exact rather than an approximation: a reference to an earlier segment names a
-# declaration already checked, and a reference to a later one names something the
-# barrier makes unreachable anyway. Neither can inform this segment's order.
+# The edge set is restricted to the SEGMENT, not the whole program: a reference to an
+# earlier segment names a declaration already checked, and one to a later segment is
+# not an edge. pre_scan publishes it, so it is reachable, and the segment is checked
+# before it against its placeholders.
 fn partition_segment(seg: List (Int, ast.Decl)) -> List (List Int) =
   match list_filter_map(segment_node, seg) with
   | [] -> []
@@ -11666,16 +11668,10 @@ fn typecheck_decl(
   # dict_get/set) all work on raw Dict.  GlobalEnv is reconstructed at the
   # TypedDeclOk boundary.
   match decl with
-  | ast.TypeDecl _ _ _ _ _ _ _ ->
-      TypedDeclOk(typed_ast.TPassThrough(decl),
-        GlobalEnv(register_type_decl_raw(decl, alias_env, global_env_dict(env))),
-        env_ftv, subst)
-  | ast.WrapDecl _ _ _ _ _ _ _ ->
-      # WrapDecl uses the same single-ctor-synthesizing path as TypeDecl.
-      TypedDeclOk(typed_ast.TPassThrough(decl),
-        GlobalEnv(register_type_decl_raw(decl, alias_env, global_env_dict(env))),
-        env_ftv, subst)
-  # Registered before the walk, by pre_scan_fn_decls.
+  # Registered before the walk, by pre_scan_fn_decls: group_plan checks each at its
+  # module's start, and one registered again here would change nothing.
+  | ast.TypeDecl _ _ _ _ _ _ _ -> TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
+  | ast.WrapDecl _ _ _ _ _ _ _ -> TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
   | ast.RecordDecl _ _ _ _ _ _ _ -> TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
   | ast.FnDecl name _ _ _ _ _ _ decl_pos ->
       # Unreachable. typecheck_group routes EVERY FnDecl through typecheck_fn_group,

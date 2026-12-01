@@ -1,0 +1,15 @@
+# A `wrap` declaration no longer splits a run of functions. `tag` builds and matches
+# the wrap and is checked before `use_two`, above the declaration.
+
+fn use_two() -> Unit !{IO} =
+  do
+    print(tag(1))
+    print(tag("s"))
+
+wrap Meters = Int
+
+fn tag(x) =
+  match Meters(3) with
+  | Meters n -> if n == 3 then x else x
+
+fn main() -> Unit !{IO} = use_two()

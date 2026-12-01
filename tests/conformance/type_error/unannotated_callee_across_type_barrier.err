@@ -1,0 +1,1 @@
+the `Eq` instance for `Maybe _` needs `Eq` on the type of parameter `x`, which has no annotation — annotate it with a type variable and add a `where Eq` constraint on that variable

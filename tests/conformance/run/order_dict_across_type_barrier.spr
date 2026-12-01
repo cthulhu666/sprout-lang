@@ -1,0 +1,11 @@
+# `p` passes `print` to `go`, which is written below a type declaration. `go` is
+# checked first, so `p` instantiates its generalised scheme and the `ToString`
+# dictionary is resolved, rather than the call meeting `go`'s placeholder.
+
+fn p() -> Unit !{IO} = go(\s -> print(s), "hi")
+
+type T = T
+
+fn go(f, x) = f(x)
+
+fn main() -> Unit !{IO} = p()

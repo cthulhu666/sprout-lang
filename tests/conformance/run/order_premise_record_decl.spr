@@ -1,0 +1,15 @@
+# A record declaration no longer splits a run of functions. `tag` constructs a record
+# and reads its field, and is checked before `use_two`, above the declaration.
+
+fn use_two() -> Unit !{IO} =
+  do
+    print(tag(1))
+    print(tag("s"))
+
+type Point = (x: Int, y: Int)
+
+fn tag(v) =
+  let p = Point(x = 3, y = 4)
+  in if p.x == 3 then v else v
+
+fn main() -> Unit !{IO} = use_two()

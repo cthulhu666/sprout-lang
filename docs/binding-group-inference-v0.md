@@ -173,9 +173,8 @@ carries it to the next declaration.
 
 ## 7. What landed, and what did not
 
-Parts 2, 3 and 4 are implemented. Part 1 — dependency analysis — is not, so the
-module is treated as a single group for part 3 while each declaration still
-generalizes at its own boundary in **source** order.
+All four parts are implemented. Dependency analysis landed last, per segment between barriers;
+§7.4 replaces the segments with one graph per module.
 
 | Part | Status |
 |---|---|
@@ -278,9 +277,9 @@ path, at size one. The second step replaced `group_plan`'s body, leaving a small
 diff whose entire blast radius is the ordering.
 
 **Barriers.** Only `FnDecl`s and `InstanceDecl`s are reordered, and only within
-the run between two barriers. Every other declaration but a class is its own
-group, in place, and neither crosses it. This is what the environments allow
-rather than caution:
+the run between two barriers. Only a top-level `let` is a barrier: its own group, in
+place, which neither crosses. Every other declaration is its own group at its module's
+start (§7.4). This is what the environments allow rather than caution:
 
 - `InstanceDecl` is registered at the **start of its module**
   (`typecheck_modules`), so it is in scope above its declaration and in its own
@@ -306,20 +305,17 @@ rather than caution:
   `run/order_imported_class_instance_first_in_module.spr`). Bundled modules are
   contiguous and in import order, so every module the class could shadow a name
   for is checked by then.
-- `RecordDecl` is pre-scanned too, so it no longer needs to be a barrier, but still
-  is (`BACKLOG.md`).
-- A top-level `let` is not pre-scanned either — forward-referencing one is
-  `Unknown variable` today (measured), and this must not change that.
-- `AliasDecl` is a barrier *despite* being pre-scanned. `pre_scan`'s `alias_env`
-  is used only to build schemes inside `pre_scan`; `typecheck_decls` starts the
-  body walk from `qual_env` and re-registers aliases as it goes, so a `FnDecl`
-  checked above an `AliasDecl` would rebuild its own `decl_scheme` against an
-  `alias_env` that has not seen it. An earlier note in `group_plan` claimed
-  aliases could be crossed; reading the two `alias_env` paths says otherwise.
+- `RecordDecl` is pre-scanned, so it guards nothing and is no barrier (§7.4).
+- A top-level `let` is pre-scanned only as a presence marker (`types.top_let_key`); its type
+  exists once it is checked, so forward-referencing one is `Unknown variable`. It is the
+  one barrier left.
+- `AliasDecl` guards nothing either: `register_all_aliases` completes `alias_env` before the
+  walk and mirrors it into the env once (`group_plan`'s header), so it is no barrier (§7.4).
 
-Edges are restricted to the segment between two barriers, which is exact, not an
-approximation: a reference to an earlier segment names something already checked,
-and one to a later segment names something the barrier makes unreachable anyway.
+Edges are restricted to the segment between two barriers. That is not exact: a reference
+to an earlier segment names something already checked, but one to a later segment is
+reachable, because `pre_scan` publishes every `FnDecl` before the walk. §7.4 removes the
+segments.
 
 **The edge set.** `referenced_names` walks `ast.Expr` tracking shadowed names
 (lambda parameters, pattern binders, `do let`). `where` and `let … in` need no case
@@ -357,6 +353,74 @@ segment; an SCC partition covers its nodes) given unique names, which
 anyway and falls back to source order if it fails: reordering improves
 *completeness*, so losing it degrades diagnostics, whereas dropping a declaration
 corrupts output — worth trading the first for certainty about the second.
+
+### 7.4 Barriers that guard nothing (S2c-1a)
+
+**Problem.** Spec §7 rule 16 says a declaration is typed after the declarations it refers to, and
+that moving one cannot change acceptance. A barrier splits the reorderable run, but `pre_scan`
+publishes every `FnDecl` first, so a caller above a barrier is checked before the callee below it,
+against the callee's placeholders. Measured on master, each with `type T = T` between them:
+
+- `use_two` (§7.2) above `fn fwd(x) = x` is rejected, "Type mismatch: Int vs String"; without the
+  barrier it checks.
+- `fn p() -> Unit = go(\s -> print(s), "hi")` above `fn go(f, x) = f(x)` compiles and fails at run
+  time on a missing `ToString` dictionary.
+- A caller pins the callee's effect placeholders in its own effect substitution, which is dropped,
+  so the callee's group never sees the bound (`docs/effect-handlers-v0.md` §6.5).
+
+**Rule.** Five of the six barrier kinds guard nothing. `pre_scan_fn_decls` registers externs,
+types, wraps and records before the walk, and `register_all_aliases` completes `alias_env` up
+front; the walk's arms for them change no environment (the type and wrap arms re-run
+`register_type_decl_raw`, which is idempotent; the record and alias arms pass through; the extern
+arm only validates). They stop being barriers: each is a singleton group at its module's start,
+beside the classes, and a module's functions and instances form one reorderable run per run of
+`let`s. The type and wrap arms become pass-throughs, so the premise is literal.
+
+**Premises**, each with a test: a function moved above each of the five kinds still checks (one
+fixture per kind); a function above an instance still sees it, and one above a class still sees
+its methods (module-start registration, unchanged).
+
+**Compatibility.** Check order changes wherever one of the five split a run. A callee that typed
+only because a caller above the barrier pinned its placeholders is now checked first, alone, and
+can be rejected: `fn caller() -> Bool = same(3, Just(3))` above `type T = T` above
+`fn same(x, y) = Just(x) == y` now reports that `same` needs `Eq` on its parameter, as it already
+does with the two adjacent. Grep cannot find these; the census runs the new compiler's
+`--phase check` over all six repositories against the old one's and lists every changed verdict.
+An extern's own errors move to the module's start, before every function error. The first of two
+reported errors and the `--phase effects` line order can move; emitted order cannot
+(`typed_decls_in_source_order`). `try` fusion can gain an instance that a barrier hid, and a
+`where` function called from above a former barrier is now committed first, so its caller reads
+`#pos:` tokens rather than the pre-scan's source tokens; `just ir-golden-diff` decides whether any
+IR moves, and every diff is read before regenerating.
+
+**Fixtures that lose their point.** `tests/bind_census/canaries.spr`'s `early` / `type Barrier` /
+`late` exists to check a declaration typed before its callee; with no barrier `late` is checked
+first, so the canary is re-aimed at a `let` (still a barrier) or deleted.
+`tests/stdlib/test_constrained_recursion_dispatch.spr`'s comment on the pre-scan provisional
+scheme is checked the same way.
+
+**Tests**, failing before the change: the three programs above, the `fwd` pair as a `run/`
+fixture in each order; a mutual pair split by a barrier; an instance above a barrier calling an
+unannotated function below it; the five premise fixtures; `same` across a barrier as a
+`type_error` pair sharing one `.err` with the adjacent order.
+
+### 7.5 Top-level `let` ordering (S2c-1b, not designed yet)
+
+A top-level `let` stays a barrier in S2c-1a, and three problems remain, each measured on master:
+
+- `let a = fwd(1)` above `fn fwd(x) = x` pins `fwd` at `Int`, so `main`'s `fwd("s")` is rejected.
+- `let a = f(1)`, `let b = 5 + 5`, `fn f(x: Int) -> Int = x + b` prints `1`: non-literal `let`s are
+  zero-initialised and stored in source order (`ast_to_ir`, `__sprout_init_globals`), and a read
+  has no guard, so a path through a function reads zero; through a closure it is a null call.
+- `let l = f(1)` with `fn f(x: Int) -> Int = x + l` below it is accepted and reads zero.
+
+The design makes a `let` a graph node, as the Lean model does (`formal/SproutCore/Check.lean`
+`checkPlan`, `runPlan`), initialises in dependency order, and decides a `let` in a recursive group
+(a syntactic value such as `let f = \x -> g(x)` calls nothing and runs correctly today). It also needs: edges from a `let` to the instances its
+initializer dispatches through; exact edges to `let` names, including a dotted head
+(`origin.x` on the unbundled path, `referenced_names`); a plan-level error channel for
+`fn-before-let`; a census of callees that type only through a `let`'s pin; and a prior-art survey
+of top-level initialisation (Go, Swift, OCaml, Haskell), each row checked against its source.
 
 ## 8. Polymorphic recursion — supported for a complete, constraint-free signature
 

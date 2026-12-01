@@ -22,13 +22,13 @@ instance Tag Bool
 fn tag_n(x: a, n: Int) -> String where Tag a =
   if n <= 0 then "" else tag(x) ++ tag_n(x, n - 1)
 
-# (2) Forward reference: caller_first is typechecked before callee_later is
-# generalized, so it dispatches off callee_later's pre-scan provisional scheme.
-fn caller_first(x: a) -> String where Tag a =
-  callee_later(x) ++ "!"
+# (2) Mutual pair: each is typechecked before the other is generalized, so
+# caller_first dispatches off callee_later's pre-scan provisional scheme.
+fn caller_first(x: a, n: Int) -> String where Tag a =
+  callee_later(x, n) ++ "!"
 
-fn callee_later(x: a) -> String where Tag a =
-  "[" ++ tag(x) ++ "]"
+fn callee_later(x: a, n: Int) -> String where Tag a =
+  if n <= 0 then "[" ++ tag(x) ++ "]" else caller_first(x, n - 1)
 
 # (3) MIXED forward-ref — the #148 shape through the provisional (source-name)
 # field path: an unconstrained caller forward-references a later-defined fn that
@@ -41,6 +41,8 @@ fn callee_later(x: a) -> String where Tag a =
 fn count_before_def(flag: Bool) -> String =
   if flag then mixed_later(true, [1, 2, 3]) else mixed_later(7, [10, 20])
 
+let split_run = 0  # a top-level let: count_before_def is typed before mixed_later
+
 fn mixed_later(x: a, xs: List Int) -> String where Tag a, Foldable List =
   tag(x) ++ ":" ++ int_to_string(vec_length(foldable_to_vec(xs)))
 
@@ -49,8 +51,9 @@ fn main() -> Unit !{IO} =
     check_eq("recursion: Int tag x3", tag_n(7, 3), "III"),
     check_eq("recursion: Bool tag x2", tag_n(true, 2), "BB"),
     check_eq("recursion: zero iterations", tag_n(9, 0), ""),
-    check_eq("forward-ref: Int through both dicts", caller_first(4), "[I]!"),
-    check_eq("forward-ref: Bool through both dicts", caller_first(false), "[B]!"),
+    check_eq("mutual: Int through both dicts", caller_first(4, 0), "[I]!"),
+    check_eq("mutual: Bool through both dicts", caller_first(false, 0), "[B]!"),
+    check_eq("mutual: Int through the cycle", caller_first(4, 1), "[I]!!"),
     check_eq("fwd-ref mixed: Bool tag + 3-elem count", count_before_def(true), "B:3"),
     check_eq("fwd-ref mixed: Int tag + 2-elem count", count_before_def(false), "I:2")
   ])

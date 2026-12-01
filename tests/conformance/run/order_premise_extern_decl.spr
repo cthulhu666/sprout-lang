@@ -1,0 +1,15 @@
+# An extern declaration no longer splits a run of functions. `tag` calls the externs and
+# is checked before `use_two`, above the declarations. The prelude does not declare
+# them, so these are the only ones in scope.
+
+fn use_two() -> Unit !{IO} =
+  do
+    print(tag(1))
+    print(tag("s"))
+
+extern fn bytes_singleton(val: Int) -> Bytes
+extern fn bytes_length(b: Bytes) -> Int
+
+fn tag(x) = if bytes_length(bytes_singleton(65)) == 1 then x else x
+
+fn main() -> Unit !{IO} = use_two()

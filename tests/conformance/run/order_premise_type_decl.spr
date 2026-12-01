@@ -1,0 +1,17 @@
+# A type declaration no longer splits a run of functions. `tag` is written below the
+# type and uses its constructors, yet is checked before `use_two` above it, so the
+# constructors must be in scope without the walk having reached the declaration.
+
+fn use_two() -> Unit !{IO} =
+  do
+    print(tag(1))
+    print(tag("s"))
+
+type Color = Red | Green
+
+fn tag(x) =
+  match Green with
+  | Red -> x
+  | Green -> x
+
+fn main() -> Unit !{IO} = use_two()
