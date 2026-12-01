@@ -436,7 +436,7 @@ S2c is four repairs, each its own design, review and PR, in this order:
    before the unannotated function below it and pins its placeholders, so the callee's group
    never sees the effect bound (and §7.2's type gap comes back). S2c-1a removed the five barriers
    that guard nothing (`docs/binding-group-inference-v0.md` §7.4); S2c-1b orders top-level `let`s
-   (§7.5, not designed yet). With both, a placeholder is pinned only inside its own group, so the
+   (§7.5). With both, a placeholder is pinned only inside its own group, so the
    effect substitution never needs to cross a group boundary.
 2. **S2c-2, a call's row.** A call's row is the callee's arrow effect read after that call's own
    unification, for an argument call and a nullary one (`thunk_effect`, `resolve_zero_arg_call`),
@@ -767,7 +767,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S2a externs and joins~~ | **Landed** (#937). §6.5's extern rule, through aliases too, with rule 9's stored ban; a test that `+`, `<` and `==` reject a joined arrow type; `++` over concrete arrows pinned in both operand orders | an extern failure fixture per position; each stored position and the extern through an alias |
 | ~~S2b rigid variables~~ | **Landed** (#938). §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, both slot sides, the writers' guard, `bind_open`'s pure arrival, rows resolved, `++` through a fresh result variable; the two migrations; spec §7 rule 8's rigid variables, property 3 and the enforcement note. The Lean model has no effect variables yet: `docs/lean-model-v0.md` stage 4 | conformance per shape, both argument orders, the pure- and `IO`-slot forms, `[f] ++ [noisy]` under a declared `!{e}` |
 | ~~S2c-1a barriers~~ | **Landed** (#941). `docs/binding-group-inference-v0.md` §7.4: externs, types, wraps, records and aliases stop being barriers; singleton groups at module start | §7.4's tests; census of changed verdicts |
-| S2c-1b top-level `let` ordering | `docs/binding-group-inference-v0.md` §7.5, to be designed: a `let` as a graph node, initialisation in dependency order, the recursive-group rule | §7.5's shapes |
+| S2c-1b top-level `let` ordering | `docs/binding-group-inference-v0.md` §7.5: a `let` as a graph node, initialisation in dependency order through functions and instance methods, a cycle through a `let` an error | §7.5's tests |
 | S2c-2 call rows | §6.5 item 2: a call's row read from the callee's arrow after the call's unification; a fresh variable for an unknown callee; the three discarded effect substitutions kept | `sneak`, `go`'s row, a nullary unknown callee, a deferred field call |
 | S2c-3 rows keep variables | §6.5 item 3: no eager floor reads; a concrete slot caps, never binds; typed-tree arrows settled; incremental merge | `app` in both argument orders; the lambda `run`; a let-bound closure at an `!{IO}` and a pure slot, both orders; the `bce` canary; a cost fixture |
 | S2c-4 group boundary | §6.5 item 4: threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick` | `go`, `pass`, `mkp`, `pick`, `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
