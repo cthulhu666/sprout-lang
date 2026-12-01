@@ -1931,6 +1931,15 @@ deferral happened, not for current behaviour. Still open:
   schemes. They were kept apart while `specialise` was off by default; it is on now. One key of
   evidence plus scalars would make one copy and one walker. `SPROUT_OPT_OFF=spec` must still leave
   vectors flagged. `docs/pointer-free-vectors-v0.md` §4.3.
+- [ ] `P2` **Pure forwarders pay GC rooting: collapse them before `ir_rooting`.** After
+  specialisation `fold$spec_List` is only `fold_values(step, init, xs)` and the `List` instance only
+  `list_fold(…)`; each pushes 3 roots around a tail call whose operands are dead after it (`init`
+  and a static `step` are rooted only because `b` is still a type variable). `imath.sum` on 8
+  elements: 52.6 vs 46.9 ns/call by hand (`List`), 40.7 vs 33.6 (`Vec`); retargeting its call past
+  both forwarders by hand gives 47.0 / 34.4 (`docs/sum-product-v0.md` §6). Fix: rewrite direct
+  calls to a function whose body is a tail call passing its own parameters through, transitively.
+  The caller still roots operands across the direct call, so the entry below's premise holds.
+  Every combinator over `fold`/`fmap`/`fold_while` gains (`docs/collections-surface-v0.md` §4).
 - [ ] `P2` **Calls to Sprout functions root their operands, though the callee roots what it
   needs.** `op_exposes_operands` (`ir_rooting.sprout`) roots every call's heap operands, for
   runtime builtins that allocate before reading them; for a call to a Sprout function the pushes
