@@ -1130,3 +1130,20 @@ export fn clamp(x: Double, lo: Double, hi: Double) -> Double =
 
 export fn lerp(a: Double, b: Double, t: Double) -> Double =
   a + (b - a) * t
+
+# --- sum / product ---
+# Over any Foldable: O(n), left to right from 0.0 / 1.0; an empty structure gives 0.0 / 1.0.
+# A naive left fold, bit-identical to the hand-written fold; NaN propagates. No compensation.
+fn add_double(acc: Double, x: Double) -> Double = acc + x
+
+fn mul_double(acc: Double, x: Double) -> Double = acc * x
+
+export fn sum(xs: c Double) -> Double where Foldable c = fold(add_double, 0.0, xs)
+
+export fn sum_by(f: local a -> Double, xs: c a) -> Double where Foldable c =
+  fold(\ (acc, x) -> acc + f(x), 0.0, xs)
+
+export fn product(xs: c Double) -> Double where Foldable c = fold(mul_double, 1.0, xs)
+
+export fn product_by(f: local a -> Double, xs: c a) -> Double where Foldable c =
+  fold(\ (acc, x) -> acc * f(x), 1.0, xs)

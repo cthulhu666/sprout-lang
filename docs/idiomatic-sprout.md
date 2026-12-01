@@ -574,6 +574,16 @@ let clean = raw |> vec_reverse |> vec_to_list
 Use `|>` for linear chains of pure transforms; a plain call reads better for a
 single step, and a `let` reads better when an intermediate name aids understanding.
 
+Do not hand-write a sum or product fold. `stdlib.math.int`, `stdlib.math` (`Double`) and
+`stdlib.math.bigint` each export `sum`, `sum_by`, `product` and `product_by` over any
+`Foldable`, `List` or `Vec`:
+
+```sprout
+import stdlib.math.int (sum_by)
+
+let total_hp = sum_by(\u -> u.hp, units)
+```
+
 ## Match the producing call directly
 
 To handle every case of a `Maybe`/`Result`, match the call in place — no

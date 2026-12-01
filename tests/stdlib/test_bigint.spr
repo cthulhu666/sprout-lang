@@ -74,8 +74,36 @@ fn roundtrip_bytes(value: big.BigInt, width: Int) -> Maybe big.BigInt =
   | Just raw -> Just(big.from_bytes_be(raw))
   | Nothing -> Nothing
 
+let no_ints: List Int = []
+fn bigs(xs: List Int) -> List big.BigInt = list_map(big.from_int, xs)
+
 fn main() -> Unit !{IO} =
   run_suite("bigint", [
+    # --- sum / product: generic over Foldable, left fold from from_int(0) / from_int(1) ---
+    check_eq("sum list", big.to_string(big.sum(bigs([1, 2, 3]))), "6"),
+    check_eq("sum vec", big.to_string(big.sum(vec_from_list(bigs([1, 2, 3])))), "6"),
+    check_eq("sum past Int range",
+             big.to_string(big.sum(bigs([9223372036854775807, 9223372036854775807, 1]))),
+             "18446744073709551615"),
+    check_eq("sum empty list", big.to_string(big.sum(bigs([]))), "0"),
+    check_eq("sum empty vec", big.to_string(big.sum(vec_from_list(bigs([])))), "0"),
+    check_eq("product list", big.to_string(big.product(bigs([2, 3, 4]))), "24"),
+    check_eq("product vec", big.to_string(big.product(vec_from_list(bigs([2, 3, 4])))), "24"),
+    check_eq("product past Int range",
+             big.to_string(big.product(bigs([4294967296, 4294967296, 4294967296]))),
+             "79228162514264337593543950336"),
+    check_eq("product empty list", big.to_string(big.product(bigs([]))), "1"),
+    check_eq("product empty vec", big.to_string(big.product(vec_from_list(bigs([])))), "1"),
+    check_eq("sum_by list", big.to_string(big.sum_by(\x -> big.from_int(x * 2), [1, 2, 3])), "12"),
+    check_eq("sum_by vec",
+             big.to_string(big.sum_by(\x -> big.from_int(x * 2), vec_from_list([1, 2, 3]))), "12"),
+    check_eq("product_by list",
+             big.to_string(big.product_by(\x -> big.from_int(x + 1), [1, 2, 3])), "24"),
+    check_eq("product_by vec",
+             big.to_string(big.product_by(\x -> big.from_int(x + 1), vec_from_list([1, 2, 3]))),
+             "24"),
+    check_eq("sum_by empty", big.to_string(big.sum_by(big.from_int, no_ints)), "0"),
+    check_eq("product_by empty", big.to_string(big.product_by(big.from_int, no_ints)), "1"),
     # --- from_int / to_int, including both i64 boundaries ---
     check_eq("to_int of zero", big.to_int(big.from_int(0)), Just(0)),
     check_eq("to_int of one", big.to_int(big.from_int(1)), Just(1)),

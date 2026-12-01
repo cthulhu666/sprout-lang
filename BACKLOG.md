@@ -991,8 +991,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   format-specific `Serializer`, with format implementations behind visitor traits. Prerequisites:
   the `Serializer`/`Deserializer` classes (likely higher-kinded or rank-2), stream-vs-tree
   intermediate, error accumulation. Defer until a concrete use case beyond iface materializes.
-- [~] `P2` **Vector utility combinators** (e.g. `vec_sum_by`; `vec_max_subsequence_by_count` is a
-  maybe/later).
+- [~] `P2` **Vector utility combinators** (`vec_max_subsequence_by_count` is a maybe/later).
 - [ ] `P3` **Growable `MutVec` — the deferred operations**, listed so the omissions do not read as
   oversights. (a) `mutvec_with_capacity` / `mutvec_reserve` — skip the regrowth when the size is
   known, for stores where the doubling reallocations *are* the cost; needs `vector_reserve`. (b) The

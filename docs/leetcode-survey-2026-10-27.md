@@ -41,7 +41,7 @@ that already covers it.
 | 8 | `instance Ord Char`, and `Char -> Int` | 4 | `<` accepts `Char` (spec), but there is no `Ord Char`, so `vec_sort` on chars does not compile. | "No `instance Ord Char`, though `<` accepts `Char`"; "There is no `Char -> Int`" |
 | 9 | A total Int remainder | 3, plus test-data generators | There is no `%`; `stdlib.math.int.mod` returns `Maybe`. | "No total Int remainder" |
 | 10 | A table builder whose entries read earlier entries | 2 | Coin Change: a `vec_append` fold is quadratic; only `LinVec` with explicit recursion is fast. | "No fast pure table whose entries read earlier entries" |
-| — | `transpose`, `fold1`, `sum`/`product`, bisect/`lower_bound`, `popcount`, heap `top_k`/`push_pop`, `zip_longest`, right fold, `common_prefix` | 1–2 each | | partly |
+| — | `transpose`, `fold1`, ~~`sum`/`product`~~ (done: `docs/sum-product-v0.md`), bisect/`lower_bound`, `popcount`, heap `top_k`/`push_pop`, `zip_longest`, right fold, `common_prefix` | 1–2 each | | partly |
 | — | FIFO queue | 0 | Three solutions avoided needing one; a shortest-path BFS would not. | no |
 
 `head`/`tail`/`last` on `List` are not gaps: `docs/non-empty-v0.md` §4.2 puts them on `NonEmpty`

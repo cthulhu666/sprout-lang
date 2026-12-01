@@ -1,5 +1,11 @@
 import stdlib.test (check_eq, check_true, check_false, run_suite)
-import stdlib.math.int (abs, min, max, clamp, sign, mod, pow, gcd, lcm, is_even, is_odd)
+import stdlib.math.int (abs, min, max, clamp, sign, mod, pow, gcd, lcm, is_even, is_odd, sum, sum_by, product, product_by)
+
+type Fighter = (hp: Int)
+
+let no_ints: List Int = []
+let no_ints_vec: Vec Int = vec_empty()
+let units: Vec Fighter = vec_from_list([Fighter(hp = 3), Fighter(hp = 4)])
 
 fn main() -> Unit !{IO} =
   run_suite("math_int", [
@@ -45,6 +51,20 @@ fn main() -> Unit !{IO} =
     check_true("is_odd negative", is_odd(-7)),
     check_true("is_even 0", is_even(0)),
     check_true("is_even 4", is_even(4)),
+    check_eq("sum list", sum([1, 2, 3, 4]), 10),
+    check_eq("sum vec", sum(vec_from_list([1, 2, 3, 4])), 10),
+    check_eq("sum empty list", sum(no_ints), 0),
+    check_eq("sum empty vec", sum(no_ints_vec), 0),
+    check_eq("product list", product([1, 2, 3, 4]), 24),
+    check_eq("product vec", product(vec_from_list([1, 2, 3, 4])), 24),
+    check_eq("product empty list", product(no_ints), 1),
+    check_eq("product empty vec", product(no_ints_vec), 1),
+    check_eq("sum_by lambda list", sum_by(\s -> str_len(s), ["a", "bb", "ccc"]), 6),
+    check_eq("sum_by field vec", sum_by(\u -> u.hp, units), 7),
+    check_eq("product_by lambda list", product_by(\x -> x + 1, [1, 2, 3]), 24),
+    check_eq("product_by field vec", product_by(\u -> u.hp, units), 12),
+    check_eq("sum_by empty", sum_by(\x -> x, no_ints), 0),
+    check_eq("product_by empty", product_by(\x -> x, no_ints), 1),
     check_false("is_even 3", is_even(3)),
     check_true("is_odd 7", is_odd(7)),
     check_false("is_odd 4", is_odd(4))

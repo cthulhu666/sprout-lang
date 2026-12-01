@@ -78,3 +78,19 @@ export fn is_even(value: Int) -> Bool =
 
 export fn is_odd(value: Int) -> Bool =
   is_even(value) == false
+
+# sum / product over any Foldable: O(n), left to right from 0 / 1; an empty structure gives
+# 0 / 1. `+` and `*` trap on overflow, at the first partial result that overflows.
+fn add_int(acc: Int, x: Int) -> Int = acc + x
+
+fn mul_int(acc: Int, x: Int) -> Int = acc * x
+
+export fn sum(xs: c Int) -> Int where Foldable c = fold(add_int, 0, xs)
+
+export fn sum_by(f: local a -> Int, xs: c a) -> Int where Foldable c =
+  fold(\ (acc, x) -> acc + f(x), 0, xs)
+
+export fn product(xs: c Int) -> Int where Foldable c = fold(mul_int, 1, xs)
+
+export fn product_by(f: local a -> Int, xs: c a) -> Int where Foldable c =
+  fold(\ (acc, x) -> acc * f(x), 1, xs)

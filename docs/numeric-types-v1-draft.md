@@ -354,7 +354,11 @@ fn dot(a: Vec n, b: Vec n) -> n where Numeric n =
   sum(vec_zip_with(mul, a, b))
 ```
 
-The existing `vec_sum` and `vec_sum_by` become aliases over the generic forms.
+Per-type `sum`, `sum_by`, `product` and `product_by` already exist in `stdlib.math.int`,
+`stdlib.math` and `stdlib.math.bigint` (`docs/sum-product-v0.md`). N3 generalises them; the
+names match, so a caller drops an import line. Whether the module versions stay is decided by
+that design's D2: kept only if the generic form measures slower, with no alias. That replaces
+"`vec_sum` and `vec_sum_by` become aliases": they are removed, not aliased, per the design's D5.
 
 ### 6.6 Numeric Literals
 
@@ -451,7 +455,7 @@ in integer-heavy inner loops. Measure before committing to N1.
 |---|---|---|
 | N1 | `Additive`, `Multiplicative` internal classes; `Numeric`, `Integer` surface classes; `Int` instances; `+`/`-`/`*` desugar through class dispatch; `/` removed from `Int` (becomes a type error) | Operator desugaring infrastructure |
 | N2 | `Double` type + `Real` instance; `to_double`/`from_int` conversions | C runtime float support |
-| N3 | Generic `sum`, `sum_by`, `mean`, `dot` in prelude; existing `vec_sum`/`vec_sum_by` become aliases | N1 + N2 |
+| N3 | Generic `sum`, `sum_by`, `mean`, `dot` in prelude, generalising the per-type `sum`/`sum_by`/`product` (`docs/sum-product-v0.md`); `vec_sum`/`vec_sum_by` are removed, not aliased (§6.5) | N1 + N2 |
 | N4 | `Float` (f32) + `Real` instance | N2; demand-driven |
 | N5 | `Decimal` type; revisit `Fractional`/`Real` split (§7.3) | Demand-driven (finance) |
 | N6 | `BigInt` + `Integer` instance | Demand-driven (crypto/finance); half-delivered by `docs/bigint-v0.md` Stage 2 — see note below |

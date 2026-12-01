@@ -1,5 +1,5 @@
-import stdlib.test (check_true, run_suite)
-import stdlib.math (pi, abs, floor, sqrt, pow, sin, cos, tan, radians, clamp, lerp, nan, is_nan, atan, atan2, asin, acos)
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.math (pi, abs, floor, sqrt, pow, sin, cos, tan, radians, clamp, lerp, nan, is_nan, atan, atan2, asin, acos, sum, sum_by, product, product_by)
 
 # TDD — the Double math primitives that back the M2 vector/matrix layer.
 # All implemented in PURE Sprout — no C builtins:
@@ -17,6 +17,16 @@ fn rel_close(a: Double, b: Double) -> Bool = dabs(a - b) / dabs(b) < 0.000000000
 fn p10(n: Int) -> Double = if n <= 0 then 1.0 else 10.0 * p10(n - 1)
 fn halves(n: Int) -> Double = if n <= 0 then 1.0 else 0.5 * halves(n - 1)
 
+let no_doubles: List Double = []
+let no_doubles_vec: Vec Double = vec_empty()
+fn hand_sum(xs: List Double) -> Double = list_fold(\ (acc, x) -> acc + x, 0.0, xs)
+fn hand_product(xs: List Double) -> Double = list_fold(\ (acc, x) -> acc * x, 1.0, xs)
+
+# Order-sensitive. Left to right: 1e16 + 1 rounds to 1e16, then 0, then 1.0. A reordered or
+# compensated sum gives another value (compensated: 2.0).
+let order_sensitive: List Double =
+  [10000000000000000.0, 1.0, -10000000000000000.0, 1.0]
+
 # Counts inputs where asin/acos escape the range POSIX guarantees them — [-pi/2, pi/2] and
 # [0, pi]. The point assertions below cannot establish this, and the defect it exists to
 # catch was invisible to `close`: the unbranched half-angle form overshoots pi/2 by one ulp
@@ -33,6 +43,25 @@ where
 
 fn main() -> Unit !{IO} =
   run_suite("math_double", [
+    check_eq("sum list", sum([1.5, 2.5, 3.0]), 7.0),
+    check_eq("sum vec", sum(vec_from_list([1.5, 2.5, 3.0])), 7.0),
+    check_eq("sum empty list", sum(no_doubles), 0.0),
+    check_eq("sum empty vec", sum(no_doubles_vec), 0.0),
+    check_eq("product list", product([1.5, 2.0, 3.0]), 9.0),
+    check_eq("product vec", product(vec_from_list([1.5, 2.0, 3.0])), 9.0),
+    check_eq("product empty list", product(no_doubles), 1.0),
+    check_eq("product empty vec", product(no_doubles_vec), 1.0),
+    check_eq("sum_by lambda list", sum_by(\x -> x * 2.0, [1.0, 2.0]), 6.0),
+    check_eq("sum_by lambda vec", sum_by(\x -> x * 2.0, vec_from_list([1.0, 2.0])), 6.0),
+    check_eq("product_by lambda list", product_by(\x -> x + 1.0, [1.0, 2.0]), 6.0),
+    check_eq("product_by lambda vec", product_by(\x -> x + 1.0, vec_from_list([1.0, 2.0])), 6.0),
+    check_eq("sum_by empty", sum_by(\x -> x, no_doubles), 0.0),
+    check_eq("product_by empty", product_by(\x -> x, no_doubles), 1.0),
+    check_eq("sum is the hand left fold", sum(order_sensitive), hand_sum(order_sensitive)),
+    check_eq("sum is the left fold value", sum(order_sensitive), 1.0),
+    check_eq("sum of a vec is the left fold value", sum(vec_from_list(order_sensitive)), 1.0),
+    check_eq("sum_by is the left fold value", sum_by(\x -> x, order_sensitive), 1.0),
+    check_eq("product is the hand left fold", product([0.1, 0.2, 0.3]), hand_product([0.1, 0.2, 0.3])),
     # --- abs (the Double abs; the Int one is stdlib.math.int.abs) ---
     check_true("abs(-2.5) == 2.5", abs(-2.5) == 2.5),
     check_true("abs(2.5) == 2.5", abs(2.5) == 2.5),
