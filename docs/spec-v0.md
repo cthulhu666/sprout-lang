@@ -3134,10 +3134,20 @@ Exports:
 - `lcm(x: Int, y: Int) -> Int`
 - `is_even(x: Int) -> Bool`
 - `is_odd(x: Int) -> Bool`
+- `sum(xs: c Int) -> Int where Foldable c`
+- `sum_by(f: local a -> Int, xs: c a) -> Int where Foldable c`
+- `product(xs: c Int) -> Int where Foldable c`
+- `product_by(f: local a -> Int, xs: c a) -> Int where Foldable c`
 
 Semantics:
 
 - `stdlib.math.int` does not introduce additional numeric types.
+- `sum` and `product` are left folds over any `Foldable`, first element to last, from `0`
+  and `1`. An empty structure gives `0` and `1`; neither returns a `Maybe`. `sum_by(f, xs)`
+  and `product_by(f, xs)` apply `f` to each element first. Each is O(n). They trap on
+  overflow at the first partial sum or product that overflows, under the trapping rule below.
+  `stdlib.math` and `stdlib.math.bigint` export the same four names over `Double` and
+  `BigInt` (`docs/stdlib-reference.md`).
 - `mod(x, n)` uses Euclidean modulo.
 - If `n > 0`, `mod(x, n)` returns `Just r` where `0 <= r < n`.
 - If `n <= 0`, `mod(x, n)` returns `Nothing`.

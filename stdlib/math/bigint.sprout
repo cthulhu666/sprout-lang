@@ -417,6 +417,19 @@ export fn mul(left: BigInt, right: BigInt) -> BigInt =
   else
     make(!(sign_of(left) == sign_of(right)), mul_mag(mag_of(left), mag_of(right)))
 
+# sum / product over any Foldable: O(n) calls of `add` / `mul`, left to right from 0 / 1; an
+# empty structure gives 0 / 1. `product` panics where `mul` does, once both operands pass its
+# ceiling.
+export fn sum(xs: c BigInt) -> BigInt where Foldable c = fold(add, from_int(0), xs)
+
+export fn sum_by(f: local a -> BigInt, xs: c a) -> BigInt where Foldable c =
+  fold(\ (acc, x) -> add(acc, f(x)), from_int(0), xs)
+
+export fn product(xs: c BigInt) -> BigInt where Foldable c = fold(mul, from_int(1), xs)
+
+export fn product_by(f: local a -> BigInt, xs: c a) -> BigInt where Foldable c =
+  fold(\ (acc, x) -> mul(acc, f(x)), from_int(1), xs)
+
 # Truncated, matching `Int` division: the quotient rounds toward zero and the
 # remainder takes the DIVIDEND's sign, so `q * divisor + r == dividend` always.
 export fn divmod(dividend: BigInt, divisor: BigInt) -> Maybe (BigInt, BigInt) =

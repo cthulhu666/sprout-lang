@@ -3851,7 +3851,7 @@ overflow-smoke: bootstrap-from-seed
   done
   FIXTURES=(add_overflow sub_overflow mul_overflow neg_overflow int_min_div
             abs_int_min pow_overflow range_count_span bigint_mul_ceiling
-            bigint_shl_ceiling
+            bigint_shl_ceiling sum_overflow
             dead_let_panic_discarded dead_let_panic_named dead_let_div_by_zero
             dead_let_mul_overflow dead_let_neg_overflow)
   # Every case now pins a message substring; an empty string here would mean
@@ -3871,6 +3871,7 @@ overflow-smoke: bootstrap-from-seed
     [range_count_span]="range_count"
     [bigint_mul_ceiling]="bigint.mul"
     [bigint_shl_ceiling]="bigint.shl"
+    [sum_overflow]="Int overflow in +"
     [dead_let_panic_discarded]="insufficient funds"
     [dead_let_panic_named]="insufficient funds"
     [dead_let_div_by_zero]="division by zero"

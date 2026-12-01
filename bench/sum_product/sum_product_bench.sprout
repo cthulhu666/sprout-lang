@@ -1,0 +1,112 @@
+module main
+
+# docs/sum-product-v0.md §6: the module `sum` over `Foldable` against the hand-written fold and
+# the prelude's `vec_sum` / `vec_sum_by`. Run with a long structure for the per-element cost
+# and a short one (8 elements) for the per-call cost.
+#
+# usage: sum_product_bench <variant> <n> <reps>
+#   hand_vec / vec_sum / imath_vec        Vec Int: `vec_fold`, the prelude, `imath.sum`
+#   hand_list / imath_list                List Int: `list_fold`, `imath.sum`
+#   vec_sum_by / imath_sum_by_vec         `sq` summed over a Vec Int
+#   hand_dbl_vec / math_sum_vec           Vec Double
+#   hand_big_list / big_sum_list          List BigInt: `list_fold` with `bigint.add`, `bigint.sum`
+#   generic_imath / generic_fold          from inside a `where Foldable c` function
+#
+# Each run times the loop twice, once with the variant stubbed out, and reports the difference.
+
+import stdlib.argv as argv
+import stdlib.time as time
+import stdlib.math.int as imath
+import stdlib.math as math
+import stdlib.math.bigint as big
+
+fn rem(a: Int, m: Int) -> Int =
+  a - (a / m) * m
+
+fn sq(x: Int) -> Int = x * x
+
+fn hand_vec(xs: Vec Int) -> Int = vec_fold(\ (acc, x) -> acc + x, 0, xs)
+
+fn hand_list(xs: List Int) -> Int = list_fold(\ (acc, x) -> acc + x, 0, xs)
+
+fn hand_dbl(xs: Vec Double) -> Double = vec_fold(\ (acc, x) -> acc + x, 0.0, xs)
+
+fn hand_big(xs: List big.BigInt) -> big.BigInt =
+  list_fold(\ (acc, x) -> big.add(acc, x), big.from_int(0), xs)
+
+fn generic_imath(xs: c Int) -> Int where Foldable c = imath.sum(xs)
+
+fn generic_fold(xs: c Int) -> Int where Foldable c = fold(\ (acc, x) -> acc + x, 0, xs)
+
+fn flag(x: Double) -> Int = if x > 0.0 then 1 else 0
+
+fn big_flag(x: big.BigInt) -> Int = if big.is_zero(x) then 0 else 1
+
+type Data = (ints: Vec Int, list: List Int, dbls: Vec Double, bigs: List big.BigInt)
+
+fn one(mode: Int, d: Data) -> Int =
+  match mode with
+  | 0 -> 0
+  | 1 -> hand_vec(d.ints)
+  | 2 -> vec_sum(d.ints)
+  | 3 -> imath.sum(d.ints)
+  | 4 -> hand_list(d.list)
+  | 5 -> imath.sum(d.list)
+  | 6 -> vec_sum_by(sq, d.ints)
+  | 7 -> imath.sum_by(sq, d.ints)
+  | 8 -> flag(hand_dbl(d.dbls))
+  | 9 -> flag(math.sum(d.dbls))
+  | 10 -> big_flag(hand_big(d.bigs))
+  | 11 -> big_flag(big.sum(d.bigs))
+  | 12 -> generic_imath(d.ints)
+  | _ -> generic_fold(d.ints)
+
+fn mode_of(variant: String) -> Maybe Int =
+  if variant == "base" then Just(0)
+  else if variant == "hand_vec" then Just(1)
+  else if variant == "vec_sum" then Just(2)
+  else if variant == "imath_vec" then Just(3)
+  else if variant == "hand_list" then Just(4)
+  else if variant == "imath_list" then Just(5)
+  else if variant == "vec_sum_by" then Just(6)
+  else if variant == "imath_sum_by_vec" then Just(7)
+  else if variant == "hand_dbl_vec" then Just(8)
+  else if variant == "math_sum_vec" then Just(9)
+  else if variant == "hand_big_list" then Just(10)
+  else if variant == "big_sum_list" then Just(11)
+  else if variant == "generic_imath" then Just(12)
+  else if variant == "generic_fold" then Just(13)
+  else Nothing
+
+# The modulus keeps the checksum in range: `sum_by(sq, ..)` over 1M elements is ~3e17 a pass.
+fn loop(mode: Int, d: Data, reps: Int, acc: Int) -> Int =
+  if reps <= 0 then acc
+  else loop(mode, d, reps - 1, rem(acc + one(mode, d), 1000000007))
+
+# The BigInt list is built only for the BigInt variants; a million of them is a lot of heap.
+fn make_data(mode: Int, n: Int) -> Data =
+  let xs = [i for i in 1..n]
+  in Data(ints = vec_from_list(xs), list = xs, dbls = vec_from_list(list_map(to_double, xs)),
+          bigs = if mode == 10 || mode == 11 then list_map(big.from_int, xs) else [])
+
+fn run(mode: Int, variant: String, n: Int, reps: Int) -> Unit !{IO} =
+  do
+    let d = make_data(mode, n)
+    t0 <- time.now_micros()
+    let base = loop(0, d, reps, 0)
+    t1 <- time.now_micros()
+    let total = loop(mode, d, reps, 0)
+    t2 <- time.now_micros()
+    let net_us = (t2 - t1) - (t1 - t0)
+    let per_elem = to_double(net_us * 1000) / to_double(n * reps)
+    let per_call = to_double(net_us * 1000) / to_double(reps)
+    print(`${variant} n=${n} reps=${reps} ns_per_elem=${per_elem} ns_per_call=${per_call} checksum=${total + base}`)
+
+let usage = "usage: sum_product_bench <variant> <n> <reps>"
+
+fn main() -> Unit !{IO} =
+  do
+    let Ok([variant, n_text, reps_text]) = argv.all() else print(usage)
+    let (Just n, Just reps) = (parse_int(n_text), parse_int(reps_text)) else print(usage)
+    let Just mode = mode_of(variant) else print(usage)
+    run(mode, variant, n, reps)

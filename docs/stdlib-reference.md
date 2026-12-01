@@ -723,6 +723,8 @@ integer types to v0:
 - `lcm(x, y) -> Int`
 - `is_even(x) -> Bool`
 - `is_odd(x) -> Bool`
+- `sum(xs)`, `product(xs)`, `sum_by(f, xs)`, `product_by(f, xs)` — all `-> Int`, over any
+  `Foldable` (`List`, `Vec`, ...); design in `docs/sum-product-v0.md`
 
 Integer math semantics:
 
@@ -733,6 +735,9 @@ Integer math semantics:
 - `Int` is *specified* as a mathematical integer, but the only backend lowers it to machine `i64`, so a value outside `[-2^63, 2^63-1]` cannot be produced
 - `+`, `-`, `*` and unary negation **panic** on overflow with a source-located message rather than wrapping (spec §8.4); `abs`, `pow`, `gcd` and `lcm` panic on the inputs whose results do not fit, rather than returning a silently wrong one
 - `BigInt` (`stdlib.math.bigint`, `docs/bigint-v0.md`) is the escape hatch for values that do not fit 64 bits
+- `sum` and `product` are left folds, first element to last, from `0` and `1`; an empty structure
+  gives `0` and `1`, not a `Maybe`. `sum_by` / `product_by` apply `f` to each element first.
+  O(n). They trap on overflow at the first partial result that overflows, like `+` and `*`
 
 Double math (`stdlib.math`) — all pure Sprout, **no C builtins** (`Double`: spec §4.1):
 
@@ -745,9 +750,15 @@ Double math (`stdlib.math`) — all pure Sprout, **no C builtins** (`Double`: sp
 - `pow(x, y) -> Double`
 - `sin(x)`, `cos(x)`, `tan(x)`, `atan(x)`, `atan2(y, x)`, `radians(deg)` — all `-> Double`
 - `asin(x) -> Double`, `acos(x) -> Double`
+- `sum(xs)`, `product(xs)`, `sum_by(f, xs)`, `product_by(f, xs)` — all `-> Double`, over any
+  `Foldable`
 
 Double math semantics:
 
+- `sum` and `product` are naive left folds from `0.0` and `1.0`, so a result is bit-identical
+  to the hand-written `fold(\ (acc, x) -> acc + x, 0.0, xs)`. Order matters: a different order
+  or a compensated sum can round differently, and none is done. An empty structure gives
+  `0.0` and `1.0`; a `NaN` element propagates. O(n).
 - Out-of-domain arguments give IEEE `NaN` / `±inf` rather than `Maybe` (Rule 2 of
   `docs/math-partiality-v0.md`), detected with `is_nan`. So `sqrt(-4.0)` and `ln(-1.0)`
   are `NaN`, `ln(0.0)` is `-inf`, and a negative `pow` base with a fractional exponent
@@ -784,6 +795,12 @@ Double math semantics:
   `bench/results-2026-08-06-math-transcendental.md`.
 - `log(x, base)` takes the argument first, matching the `log2`/`log10` shape:
   `log(8.0, 2.0) == 3.0`. Base 1 has no logarithm, so `log(x, 1.0)` is `±inf`.
+
+`BigInt` math (`stdlib.math.bigint`, `docs/bigint-v0.md`) also has
+`sum(xs)`, `product(xs)`, `sum_by(f, xs)` and `product_by(f, xs)` — all `-> BigInt`, over any
+`Foldable`, called qualified (`bigint.sum(xs)`). Left folds from `from_int(0)` and
+`from_int(1)` through the module's `add` and `mul`; an empty structure gives `0` and `1`.
+O(n) calls. `product` panics where `mul` does: when both operands pass its 2047-limb ceiling.
 
 For module code, prefer:
 `import stdlib.math as math` and/or `import stdlib.math.int as imath`,

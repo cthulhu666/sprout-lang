@@ -1,0 +1,6 @@
+module main
+
+import stdlib.math.int as imath
+
+# `imath.sum` is over Int; a List String is rejected.
+fn main() -> Int = imath.sum(["a"])

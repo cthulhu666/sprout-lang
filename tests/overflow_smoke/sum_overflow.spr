@@ -1,0 +1,10 @@
+module main
+
+import stdlib.math.int (sum)
+
+# sum traps on Int overflow like `+`. The extra 1 depends on argv (empty at run time), so
+# neither the compiler nor clang folds the overflow away.
+fn main() -> Unit !{IO} =
+  do
+    args <- argv_all_bytes()
+    print(int_to_string(sum([9223372036854775807, 1 + list_length(args)])))

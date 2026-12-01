@@ -163,11 +163,11 @@ after specialisation (§8 stage 2). The rest do not depend on speed.
 | `vec_flat_map` | new | add | R4 (`list_flat_map`: `local`) |
 | `list_is_empty`, `vec_is_empty` | new | add | R2 core (size and emptiness) |
 | `dict_size`, `dict_get_or` | new | add | R2 core, R3; gaps in §1 |
-| `sum`, `sum_by` | new | add, Foldable-generic | will replace `vec_sum*` |
+| `sum`, `sum_by` | new | added per type, Foldable-generic: [sum-product-v0.md](sum-product-v0.md) | replaces `vec_sum*` once D5 lands |
 | `list_union`, `list_diff`, `list_dedup`, `list_add_unique` | 96 | move → `list.union`, … | R2 |
 | `vec_slice` | 17 | move → `vector.slice`; add `vector.take`, `drop`, `last` | R2 |
 | — | new | add `list.get`, `list.index_of` (both `Maybe`), `list.last` | R2; gaps in §1 |
-| `vec_any`, `vec_all`, `vec_sum`, `vec_sum_by` | 36 | remove → `any`, `all`, `sum`, `sum_by`, **after re-measure** | duplicate if equal |
+| `vec_any`, `vec_all`, `vec_sum`, `vec_sum_by` | 36 | remove → `any`, `all`, `sum`, `sum_by`, **after re-measure**; `vec_sum*` wait on [sum-product-v0.md](sum-product-v0.md) D5 | duplicate if equal |
 | `vec_fold_while`, `list_fold_while` | 13 | remove → `fold_while`, **after re-measure**; stay as private instance helpers | duplicate if equal |
 | `list_member`, `vec_count` | 155 | keep until a function-values design lands, then re-measure | speed, per element (§4) |
 | `vec_member`, `list_count` | new | add if stage 2 shows the same per-element gap | R4 |
