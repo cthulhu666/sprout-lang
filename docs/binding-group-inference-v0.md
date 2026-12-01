@@ -174,7 +174,7 @@ carries it to the next declaration.
 ## 7. What landed, and what did not
 
 All four parts are implemented. Dependency analysis landed last, per segment between barriers;
-§7.4 replaces the segments with one graph per module.
+since §7.4 only a top-level `let` ends a segment.
 
 | Part | Status |
 |---|---|
@@ -310,12 +310,13 @@ start (§7.4). This is what the environments allow rather than caution:
   exists once it is checked, so forward-referencing one is `Unknown variable`. It is the
   one barrier left.
 - `AliasDecl` guards nothing either: `register_all_aliases` completes `alias_env` before the
-  walk and mirrors it into the env once (`group_plan`'s header), so it is no barrier (§7.4).
+  walk, and `typecheck_decls_resolved` mirrors it into the env once (`mirror_alias_env`), so it
+  is no barrier (§7.4).
 
-Edges are restricted to the segment between two barriers. That is not exact: a reference
+Edges are restricted to the segment between two `let`s. That is not exact: a reference
 to an earlier segment names something already checked, but one to a later segment is
-reachable, because `pre_scan` publishes every `FnDecl` before the walk. §7.4 removes the
-segments.
+reachable, because `pre_scan` publishes every `FnDecl` before the walk. §7.5 lists what that
+costs; S2c-1b removes the last barrier.
 
 **The edge set.** `referenced_names` walks `ast.Expr` tracking shadowed names
 (lambda parameters, pattern binders, `do let`). `where` and `let … in` need no case
@@ -384,20 +385,22 @@ its methods (module-start registration, unchanged).
 only because a caller above the barrier pinned its placeholders is now checked first, alone, and
 can be rejected: `fn caller() -> Bool = same(3, Just(3))` above `type T = T` above
 `fn same(x, y) = Just(x) == y` now reports that `same` needs `Eq` on its parameter, as it already
-does with the two adjacent. Grep cannot find these; the census runs the new compiler's
-`--phase check` over all six repositories against the old one's and lists every changed verdict.
+does with the two adjacent. Grep cannot find these, so a census ran the new compiler's
+`--phase check` against the old one's over every Sprout file we know of (3,898 files, eight
+repositories). No verdict changed outside this change's fixtures; `stdlib/prelude.sprout` checked
+as an entry file fails under both, its first error now the extern duplicate.
 An extern's own errors move to the module's start, before every function error. The first of two
 reported errors and the `--phase effects` line order can move; emitted order cannot
 (`typed_decls_in_source_order`). `try` fusion can gain an instance that a barrier hid, and a
 `where` function called from above a former barrier is now committed first, so its caller reads
-`#pos:` tokens rather than the pre-scan's source tokens; `just ir-golden-diff` decides whether any
-IR moves, and every diff is read before regenerating.
+`#pos:` tokens rather than the pre-scan's source tokens. No IR moved: `just ir-golden-diff`
+reports no difference over its 75 files.
 
 **Fixtures that lose their point.** `tests/bind_census/canaries.spr`'s `early` / `type Barrier` /
 `late` exists to check a declaration typed before its callee; with no barrier `late` is checked
-first, so the canary is re-aimed at a `let` (still a barrier) or deleted.
-`tests/stdlib/test_constrained_recursion_dispatch.spr`'s comment on the pre-scan provisional
-scheme is checked the same way.
+first, so the canary is re-aimed at a `let`, still a barrier.
+`tests/stdlib/test_constrained_recursion_dispatch.spr` lost its barrier the same way: pattern (2)
+is now a mutual pair, and pattern (3) is split by a `let`.
 
 **Tests**, failing before the change: the three programs above, the `fwd` pair as a `run/`
 fixture in each order; a mutual pair split by a barrier; an instance above a barrier calling an
@@ -406,13 +409,16 @@ unannotated function below it; the five premise fixtures; `same` across a barrie
 
 ### 7.5 Top-level `let` ordering (S2c-1b, not designed yet)
 
-A top-level `let` stays a barrier in S2c-1a, and three problems remain, each measured on master:
+A top-level `let` stays a barrier in S2c-1a, and four problems remain, each measured:
 
 - `let a = fwd(1)` above `fn fwd(x) = x` pins `fwd` at `Int`, so `main`'s `fwd("s")` is rejected.
 - `let a = f(1)`, `let b = 5 + 5`, `fn f(x: Int) -> Int = x + b` prints `1`: non-literal `let`s are
   zero-initialised and stored in source order (`ast_to_ir`, `__sprout_init_globals`), and a read
   has no guard, so a path through a function reads zero; through a closure it is a null call.
 - `let l = f(1)` with `fn f(x: Int) -> Int = x + l` below it is accepted and reads zero.
+- `fn p() -> Unit !{IO} = go(\s -> print(s), "hi")`, `let split = 0`, `fn go(f, x) = f(x)`
+  compiles; `p` aborts at run time on an unresolved `ToString` dictionary, because `go` is
+  checked after `p` pinned it.
 
 The design makes a `let` a graph node, as the Lean model does (`formal/SproutCore/Check.lean`
 `checkPlan`, `runPlan`), initialises in dependency order, and decides a `let` in a recursive group
