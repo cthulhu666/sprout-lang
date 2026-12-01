@@ -395,17 +395,71 @@ a perform (§7) stays so that a missed channel fails loudly.
   sits in the effect substitution the group boundary drops. Called from a pure function, both are
   accepted and print.
 
-**Unannotated declarations.** An omitted row is pure (§6.2), so the last two shapes close by one
-rule: at the group boundary the effect substitution is applied to each member's type — a bound
-variable takes its binding, an open one is quantified — and the body's row is judged against the
-written row, every quantified variable rigid. `go` and `pass` are rejected and must write their
-signature; `mkp` checks as `String -> Unit -> Unit !{IO}`, so its caller is judged on `IO`.
-An open variable that carries a bound takes the bound rather than being quantified, since
-quantifying drops it: `let r = if true then run_pure else run_pure2`, both taking a pure
-`Int -> Int`, checks as `(Int -> Int !{v}) -> Int` with `v` capped at pure, and
-`fn p() -> Int = r(loud)` would run `loud`'s `IO`. S2b closes a top-level `let`: it reads its
-final type at the floor and ceiling (`unifier.type_at_floor`), so `r(loud)` is rejected and
-`r(quiet)` for a pure `quiet` is accepted. An unannotated `fn` stays for S2c.
+**Unannotated declarations.** An omitted row is pure (§6.2). The rule is: at the group boundary
+the effect substitution is applied to each member's type — a bound variable takes its binding, an
+open one is quantified — and the body's row is judged against the written row, every quantified
+variable rigid. `go` and `pass` are then rejected and must write their signature; `mkp` checks as
+`String -> Unit -> Unit !{IO}`, so its caller is judged on `IO`. An open variable that carries a
+bound takes the bound rather than being quantified, since quantifying drops it:
+`let r = if true then run_pure else run_pure2`, both taking a pure `Int -> Int`, checks as
+`(Int -> Int !{v}) -> Int` with `v` capped at pure, and `fn p() -> Int = r(loud)` would run
+`loud`'s `IO`. S2b closes a top-level `let`: it reads its final type at the floor and ceiling
+(`unifier.type_at_floor`), so `r(loud)` is rejected and `r(quiet)` for a pure `quiet` is accepted.
+
+The rule alone does not close the channel, because the body's row is wrong before the boundary
+sees it. S2c's review found four more shapes, all accepted on master and printing from a pure
+caller, with `both` as above, a pure `inc` and a printing `shout_inc`:
+
+- `fn app(f) = both(f, inc, 7)`, in either argument order: `inc` gives `both`'s variable a pure
+  floor, the call's row is read at that floor as pure, and `shout_inc` later raises the variable
+  to `IO` in a row that no longer holds it.
+- `fn h() -> Int = let run = \f -> both(f, inc, 7) in run(shout_inc)`: the same freeze inside a
+  lambda's arrow. No declaration boundary is involved.
+- `fn h(f: a -> Unit !{e}, g, xs: List a) -> Unit !{e} = list_each(g, xs)`: under a written
+  `!{e}`, a body performing a different variable is no gap (`unifier.gap_between`).
+- `fn go(f, x) = f(x)` itself: a call through a callee whose type is still a variable gets a pure
+  row (`infer.template_eff`, `consumed_arrows_effect`), so `go`'s variable carries a pure ceiling
+  and `go`'s row is pure. The rule above would settle `go` to `(a -> b) -> a -> b`.
+
+They share two causes. **A row is read at its floor too early**: `unifier.effect_at_floor` runs at
+each call, `if` and match branch (`infer_call_resolve`, `resolve_zero_arg_call`,
+`infer_if_join`, `infer_branch_unify`), not once on a final type as §6.2 says. A variable with a
+pure floor leaves the row as pure while the type keeps it, and a later arrival raises a variable no
+row holds; inside a group the verdict then depends on source order, against spec §7 rule 16.
+**An unknown callee is pure**, which also leaves the variable out of the row. And two gaps in
+plumbing: the effect substitution is not threaded between group members
+(`infer_group_members`), and `commit_fn_decl` generalises with an empty one.
+
+S2c is four repairs, each its own design, review and PR, in this order:
+
+1. **S2c-1, check order.** A caller written above a barrier, or a top-level `let`, is checked
+   before the unannotated function below it and pins its placeholders, so the callee's group
+   never sees the effect bound (and §7.2's type gap comes back). S2c-1a removes the five barriers
+   that guard nothing (`docs/binding-group-inference-v0.md` §7.4); S2c-1b orders top-level `let`s
+   (§7.5, not designed yet). With both, a placeholder is pinned only inside its own group, so the
+   effect substitution never needs to cross a group boundary.
+2. **S2c-2, a call's row.** A call's row is the callee's arrow effect read after that call's own
+   unification, for an argument call and a nullary one (`thunk_effect`, `resolve_zero_arg_call`),
+   not from the raw instantiated type: `fn sneak(f) -> Unit = let _ = pin(f) in f(())`, with
+   `pin(f: Unit -> Unit !{IO})`, prints from a pure caller on master, because `f`'s raw type is
+   the placeholder. An unknown callee gets a fresh effect variable. The three unifications that
+   run under `unifier.no_effect_subst()` and discard the result (`discharge_against_record`, and
+   two more in `infer.sprout`) keep it, or a deferred field call such as `r.apply(f)` loses its
+   bound.
+3. **S2c-3, rows keep their variables.** The four eager floor reads go. A flexible variable entering
+   a concrete slot gets a ceiling and is never bound to it, as §6.2 rule 2 says; `bind_open`
+   binding it to `IO` today would, once rows keep variables, reject a let-bound closure used at an
+   `!{IO}` slot and then a pure one, in one order only. Typed-tree arrows are settled at the
+   boundary, or `typed_ast.callee_is_pure` sees more variables and `bce` loses bounds-check
+   removal. `merge_effect_labels` rebuilds a set from the whole row on each merge; it becomes
+   incremental, and a cost fixture of many `!{e}` calls in one block joins the cost gates.
+4. **S2c-4, the group boundary.** The effect substitution is threaded between a group's members;
+   Q, the open variables of the members' final types, is quantified and judged rigid; a performed
+   rigid variable the member did not write is a gap under any row, compared by identity, not by
+   written name; the diagnostic; `mkp` and `pick` through `generalize` with both substitutions. Its
+   design states the rejected alternative — inferring the row of a
+   declaration that writes no return type, as `let go = \(f, x) -> f(x)` already gets — with a
+   verified survey.
 
 **Rule.** A declaration's quantified effect variables are rigid in its body, as type variables
 already can be (`unifier.fresh_skolem`). An instance method's own `!{e}` is rigid in its body like
@@ -712,7 +766,11 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S1 representation~~ | **Landed** (#936). `Effect` becomes labels plus variables, today's rules read it through `types.effect_shape`, whose callers S3 rewrites; every verdict unchanged; golden IR unchanged except the compiler-bundle smoke shape, which compiles `stdlib.compiler.*` | the full suite as is |
 | ~~S2a externs and joins~~ | **Landed** (#937). §6.5's extern rule, through aliases too, with rule 9's stored ban; a test that `+`, `<` and `==` reject a joined arrow type; `++` over concrete arrows pinned in both operand orders | an extern failure fixture per position; each stored position and the extern through an alias |
 | ~~S2b rigid variables~~ | **Landed** (#938). §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, both slot sides, the writers' guard, `bind_open`'s pure arrival, rows resolved, `++` through a fresh result variable; the two migrations; spec §7 rule 8's rigid variables, property 3 and the enforcement note. The Lean model has no effect variables yet: `docs/lean-model-v0.md` stage 4 | conformance per shape, both argument orders, the pure- and `IO`-slot forms, `[f] ++ [noisy]` under a declared `!{e}` |
-| S2c unannotated declarations | §6.5's unannotated rule: the effect substitution applied at the group boundary, the body judged with quantified variables rigid. A top-level `let` is already closed by S2b | `go`, `pass`, `mkp`, the unannotated `fn` that returns a join; census re-run |
+| S2c-1a barriers | `docs/binding-group-inference-v0.md` §7.4: externs, types, wraps, records and aliases stop being barriers; singleton groups at module start | §7.4's tests; census of changed verdicts |
+| S2c-1b top-level `let` ordering | `docs/binding-group-inference-v0.md` §7.5, to be designed: a `let` as a graph node, initialisation in dependency order, the recursive-group rule | §7.5's shapes |
+| S2c-2 call rows | §6.5 item 2: a call's row read from the callee's arrow after the call's unification; a fresh variable for an unknown callee; the three discarded effect substitutions kept | `sneak`, `go`'s row, a nullary unknown callee, a deferred field call |
+| S2c-3 rows keep variables | §6.5 item 3: no eager floor reads; a concrete slot caps, never binds; typed-tree arrows settled; incremental merge | `app` in both argument orders; the lambda `run`; a let-bound closure at an `!{IO}` and a pure slot, both orders; the `bce` canary; a cost fixture |
+| S2c-4 group boundary | §6.5 item 4: threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick` | `go`, `pass`, `mkp`, `pick`, `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |

@@ -1,0 +1,13 @@
+# An alias declaration no longer splits a run of functions. `tag` names the alias in
+# its signature and is checked before `use_two`, above the declaration.
+
+fn use_two() -> Unit !{IO} =
+  do
+    print(tag(1, 5))
+    print(tag("s", 5))
+
+type alias Count = Int
+
+fn tag(v, n: Count) = if n == 5 then v else v
+
+fn main() -> Unit !{IO} = use_two()

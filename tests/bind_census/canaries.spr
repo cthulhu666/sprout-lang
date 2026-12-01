@@ -124,7 +124,7 @@ fn early(n: Int) -> Maybe Int =
     late(n)
     Just(1)
 
-type Barrier = Barrier1 | Barrier2
+let barrier = 0  # a top-level let splits the run: `early` is typed before `late`
 
 fn late(n: Int) = get(n)
 

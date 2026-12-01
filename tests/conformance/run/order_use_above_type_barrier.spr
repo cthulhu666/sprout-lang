@@ -1,0 +1,14 @@
+# `use_two` is written above `type T` and `fn fwd` below it. A type declaration splits
+# no run of functions, so `fwd` is checked first and generalised, as it is with the
+# two adjacent (`unannotated_forward_polymorphic`).
+
+fn use_two() -> Unit !{IO} =
+  do
+    print(fwd(1))
+    print(fwd("s"))
+
+type T = T
+
+fn fwd(x) = x
+
+fn main() -> Unit !{IO} = use_two()

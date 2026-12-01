@@ -1,0 +1,14 @@
+module main
+
+# `unannotated_callee_adjacent` and this are the same program, with and without a type
+# declaration between `caller` and `same`. A type declaration splits no run of
+# functions, so `same` is checked, and rejected, before `caller` pins its placeholders,
+# and both report the same error. Keep the two `.spr` files in step.
+fn caller() -> Bool = same(3, Just(3))
+
+type T = T
+
+fn same(x, y) = Just(x) == y
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(to_string(caller()))

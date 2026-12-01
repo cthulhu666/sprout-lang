@@ -1,0 +1,14 @@
+# A mutually recursive, unannotated pair with a type declaration between its members,
+# used at two types: one binding group, generalised together
+# (`unannotated_mutual_polymorphic`).
+
+fn ping(n: Int, x) = if n == 0 then x else pong(n - 1, x)
+
+type T = T
+
+fn pong(n: Int, x) = if n == 0 then x else ping(n - 1, x)
+
+fn main() -> Unit !{IO} =
+  do
+    print(ping(3, 42))
+    print(ping(2, "poly"))

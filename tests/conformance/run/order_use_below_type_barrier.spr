@@ -1,0 +1,12 @@
+# The mirror of `order_use_above_type_barrier`: `fwd` above the type, `use_two` below.
+
+fn fwd(x) = x
+
+type T = T
+
+fn use_two() -> Unit !{IO} =
+  do
+    print(fwd(1))
+    print(fwd("s"))
+
+fn main() -> Unit !{IO} = use_two()
