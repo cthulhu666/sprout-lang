@@ -84,8 +84,8 @@ Use:
 import stdlib.math.int (sum_by)
 import stdlib.math as math
 
-total_hp = sum_by(\u -> u.hp, units)
-total_mass = math.sum_by(\b -> b.mass, bodies)
+let total_hp = sum_by(\u -> u.hp, units)
+let total_mass = math.sum_by(\b -> b.mass, bodies)
 ```
 
 ## 5. Decisions
@@ -141,6 +141,11 @@ per element but costs 4–8 ns more per call, so removing `vec_sum` now would sl
 callers, against that design's §2. When either entry lands, re-measure and remove both with no
 alias, as collections-surface §8 says. numeric-types-v1-draft §6.5's "become aliases" is
 superseded by D2.
+
+D5 governs *removing* a concrete name, which would move every caller at once, hot or not.
+*Adopting* `sum` at a call site is a per-site choice. The stdlib TUI and width sites switched
+because they run once per layout pass or label measure, where ~8 ns per call does not show.
+A hot inner loop over short collections keeps the direct fold until the forwarder entry lands.
 
 ## 6. Performance
 
@@ -207,7 +212,9 @@ ones. The dictionary path is reached only where the pass declines a key (polymor
   instance (§9 pins it). A file that imports `sum` from one
   module and calls it at another type gets the D2 shadowing error.
 - **Names:** `sum` / `product` / `_by` become exports of three modules. `stdlib.math.bigint`
-  has a local `let sum` (shadowing, legal). Four test files define their own top-level `sum`;
+  binds `sum` and `product` locally (`add_mag_go`'s `let sum`; `mul_small_go`'s `let product`,
+  `correct_digit`'s `product` parameter, `divide_loop`'s `(digit, product)` pattern), shadowing
+  its own exports inside those bodies only (legal; none of them calls the export). Four test files define their own top-level `sum`;
   none imports these modules' `sum`, so nothing collides.
 
 ## 8. Migration
@@ -227,7 +234,7 @@ Replacing a hand-written sum fold is optional; a changed result would be a bug, 
 
 A type-error test: `imath.sum` over `List String`.
 
-DoD: `just test`, `just compile-examples-stage1`, and `just ir-golden-diff` — 15 examples and
+DoD: `just test`, `just compile-examples-stage1`, and `just ir-golden-diff` — 16 examples and
 smoke shapes import `stdlib.math*`.
 
 ## 10. Spec and docs
