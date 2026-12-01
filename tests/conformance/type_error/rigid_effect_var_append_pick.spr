@@ -1,0 +1,12 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, an element entering an `!{e}` slot: `++` joins `f`
+# with `noisy`, which performs IO, in a list typed for the rigid `e`
+# (spec-v0.md §7).
+
+fn noisy(u: Unit) -> Unit !{IO} = print("x")
+
+fn pick(f: Unit -> Unit !{e}) -> List (Unit -> Unit !{e}) = [f] ++ [noisy]
+#~^ ERROR
+
+fn main() -> Unit !{IO} = list_each(\g -> g(()), pick(\_ -> ()))

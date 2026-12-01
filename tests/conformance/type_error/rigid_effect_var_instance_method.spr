@@ -1,0 +1,19 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, instance-method shape: an instance method's own
+# `!{e}` is rigid in its body like any declaration's. Class and instance agree on
+# `e`, so the class comparison passes; the body's `print` is what is rejected.
+
+type C = C
+
+class Speaker a
+  fn speak(x: a, k: Int -> Int !{e}) -> Int !{e}
+
+instance Speaker C
+  fn speak(x: C, k: Int -> Int !{e}) -> Int !{e} =
+    do
+#~^ ERROR
+      print("io")
+      k(1)
+
+fn main() -> Unit !{IO} = print(int_to_string(speak(C, \n -> n)))

@@ -1,0 +1,15 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, shape `pure_apply`: calling a parameter whose arrow
+# carries the rigid `!{e}` puts `e` in the body's row, which a pure declaration does
+# not name. The caller passes a printing function and gets a pure call (spec-v0.md §7).
+
+fn pure_apply(g: Int -> Int !{e}, n: Int) -> Int = g(n)
+#~^ ERROR
+
+fn loud(n: Int) -> Int !{IO} =
+  do
+    print("x")
+    n
+
+fn main() -> Unit !{IO} = print(int_to_string(pure_apply(loud, 1)))

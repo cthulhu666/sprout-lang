@@ -15,7 +15,7 @@ instance Walk List
 
 instance Walk Vec
   fn walk_fold(step: b -> a -> b !{e}, init: b, xs: Vec a) -> b !{e} =
-    vec_fold(step, init, xs)
+    list_fold(step, init, vec_to_list(xs))
 
 # Pure instantiation of the `!{e}` slot: this caller declares no effect, so
 # `!{e}` must unify with pure rather than infecting it. The string also pins

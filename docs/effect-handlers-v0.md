@@ -400,6 +400,11 @@ rule: at the group boundary the effect substitution is applied to each member's 
 variable takes its binding, an open one is quantified — and the body's row is judged against the
 written row, every quantified variable rigid. `go` and `pass` are rejected and must write their
 signature; `mkp` checks as `String -> Unit -> Unit !{IO}`, so its caller is judged on `IO`.
+An open variable that carries a bound takes the bound rather than being quantified, since
+quantifying drops it: `let r = if true then run_pure else run_pure2`, both taking a pure
+`Int -> Int`, checks as `(Int -> Int !{v}) -> Int` with `v` capped at pure, and
+`fn p() -> Int = r(loud)` runs `loud`'s `IO`. The rule covers a top-level `let` as well as a
+function.
 
 **Rule.** A declaration's quantified effect variables are rigid in its body, as type variables
 already can be (`unifier.fresh_skolem`). An instance method's own `!{e}` is rigid in its body like
@@ -415,11 +420,28 @@ one-bit bounds (`record_lower` keeps only `IO`, `record_upper` only pure), "a fl
 rigid `e` as a floor" is recorded by binding `v := e`, never `e := v`; every writer of the
 substitution (`unify_effects_applied`, `record_lower`, `carry_bounds`, `arrow_effect_meet`'s
 `NoExpectation` arm) refuses to bind a rigid name, and a label meeting a rigid slot rejects. That
-binding is sound only if a first arrival does not fix the variable: today `bind_open` binds a slot
-to pure on first arrival, so `both(quiet, noisy, 7)` is rejected and `both(noisy, quiet, 7)`
-accepted (`both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e}`), against spec §7
-property 2. S2 stops binding on a pure arrival and pins both orders. A row of variables is judged
-member by member, so `apply_effect_subst` resolves inside a row in S2, not S3 (§6.7).
+binding is sound only if a first arrival does not fix the variable: `bind_open` records a floor
+on a pure arrival and does not bind, so `both(quiet, noisy, 7)` and `both(noisy, quiet, 7)` are
+both accepted (`both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e}`), as spec §7
+property 2 says. A row of variables is judged member by member, so `apply_effect_subst` resolves
+inside a row.
+
+**Diagnostics.** Rule 8's post-pass message gains three cells beside "performs IO but is
+declared pure". Each names the variable as the signature spells it and gives its fix:
+
+- performs the variable under a pure row: "performs the effect variable `!{e}` but is declared
+  pure — add `!{e}` after its return type";
+- performs IO under only the variable: "performs IO but declares only `!{e}` — write `!{IO}` in
+  place of `!{e}`";
+- performs the variable under only `!{IO}`: "performs the effect variable `!{e}` but declares
+  only `!{IO}`, which does not name it — write `!{IO}` on the parameter's arrow in place of
+  `!{e}`".
+
+The slot side has four messages, one per rejected cell (`unifier.rigid_into_pure_error`,
+`rigid_into_io_error`, `io_into_rigid_error`, `rigid_apart_error`), and an invariant position
+has a fifth (`exact_rigid_error`). Each names the variable and says why, as in "a function that
+performs the effect variable `!{e}` cannot be used where a pure one is required — `!{e}` stands
+for whatever its caller passes, IO included".
 
 **Externs.** An `extern fn` has no body to check, and C can call a callback or return a closure
 whenever it likes, so in v0 an extern's signature may name no effect variable and no label but `IO`
@@ -443,31 +465,30 @@ pure function run an `IO` callback, and `extern fn f(cb: Cb)` passed. Both check
 alias to its resolved type. An alias used in a signature stays legal, since a signature is where
 an effect variable belongs.
 
-**Peer joins.** BACKLOG's "A peer join still swallows an OPEN effect variable":
-`unifier.unify_join` passes `NoExpectation`, so `arrow_effect_meet` has no reject path at the
-remaining join sites (effect-subsumption-v0 §6.5b). They are safe today only because their arrows
-are concrete. `++` can join two lists of arrows, so S2 routes it through a fresh result variable,
-as `if` already is. Over concrete arrows it already rejects in both operand orders; the reaching
-program needs a rigid variable, `fn pick(f: Unit -> Unit !{e}) -> List (Unit -> Unit !{e}) =
-[f] ++ [noisy]`, so the routing lands with rigid variables. Numeric, comparison and equality
+**Peer joins.** `unifier.unify_join` passes `NoExpectation`, so `arrow_effect_meet` has no
+reject path at the sites that still use it (effect-subsumption-v0 §6.5b). `++` can join two lists
+of arrows, so it joins through a fresh result type, as `if` does; the program that needs it holds
+a rigid variable, `fn pick(f: Unit -> Unit !{e}) -> List (Unit -> Unit !{e}) = [f] ++ [noisy]`,
+and is rejected (`type_error/rigid_effect_var_append_pick`). Numeric, comparison and equality
 sites join their operands first and only then reject a type that is not `Int` or `Double` (`<`
-also takes `Char`; `==` rejects a type with no `Eq` instance), so a joined arrow type never escapes; S2 pins that with a test
-rather than paying a second unification on the commonest expressions. The constructor-result join (exhaustiveness) discards its effect
-substitution, so nothing reaches a verdict through it.
+also takes `Char`; `==` rejects a type with no `Eq` instance), so a joined arrow type never
+escapes; a test pins that rather than paying a second unification on the commonest expressions.
+The constructor-result join (exhaustiveness) discards its effect substitution, so nothing reaches
+a verdict through it.
 
 **Cost.** The census type-checked all 3906 files of this repository and the five downstream ones
 and grepped every signature naming an effect variable. Outside conformance fixtures, written
 effect variables appear only in pass-through combinators — the prelude's `list_each`,
 `list_fold`, `range_each`, `range_fold` and their `_go` helpers, and three fixed-step drivers
-downstream — which stay legal. Two tests change: the `Vec` instance in
+downstream — which stay legal. Two tests changed: the `Vec` instance in
 `tests/stdlib/test_effect_polymorphic_class_method.spr` (the pure-slot shape) and the `Ap` instance
 in `tests/conformance/run/instance_method_unannotated_seeded.spr` (`pure_apply`).
-`run/effect_tied_var_body_io_known_escape.spr` moves to `type_error/`, as its comment asks. `$b_unann`
+`effect_tied_var_body_io_known_escape.spr` now lives in `type_error/`, as its comment asks. `$b_unann`
 effects appear only in `rcompose` and `lcompose`, whose returned lambda is pure. No extern outside
 the fixture above names an effect variable. The type-checked half of the census is re-run on each
 stage's branch, since an unannotated function holding a callee's variable (`pass`) is found by the
-rule, not by grep. The Lean model lists closing this channel as a non-goal
-(`docs/lean-model-v0.md`), so S2 changes that.
+rule, not by grep. The Lean model has no effect variables until its stage 4
+(`docs/lean-model-v0.md`).
 
 ### 6.6 Rule 9 rewritten
 
@@ -492,13 +513,13 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `types.effect_declared_rank`, `effect_is_io`, `effect_is_pure` | pure < variable < `IO` |
 | `types` effect rendering | Labels, then variables, each in written order |
 | `unifier.exact_effect_meet`, `effect_slot_error`, `bounds_clash` | A row declines |
-| `unifier.apply_effect_subst` | Does not look inside a row |
+| `unifier.apply_effect_subst` | Resolves a row member by member (S2b), and `IO` absorbs the row as `infer.merge_effects` does |
 | `unifier.freshen_one`, `freshen_arrow_effects` | A row is left as written, as a variable is; a closed row must become a bound, as pure and `IO` do, or a row inside a covariant type skips subsumption |
 | `infer.check_fn_body`, `instance_method_checked`, `typecheck_decl` (`record_effect_report`) | The report is final before `take_bound_obligations`; a `u` is filled later (§6.3) |
-| `unifier.unify_join` | A join meets with `NoExpectation` and cannot reject (§6.5) |
+| `unifier.unify_join` | A join meets with `NoExpectation` and cannot reject; `++` no longer uses it (§6.5) |
 | `unifier.effect_report_is_impure_let`, `checker.let_impure_message` | An impure top-level `let` performs `IO`; the message must name the label instead |
 | `unifier.unify_arrow_effects`, `unify_effects_applied` | A row's error is swallowed |
-| `unifier.record_lower`, `record_upper`, `carry_both`, `carry_one`, `bind_open` | Bounds are one bit each; `carry_one` overwrites; `bind_open` fixes a slot at its first arrival (S2 removes the pure case, §6.5) |
+| `unifier.record_lower`, `record_upper`, `carry_both`, `carry_one`, `bind_open` | Bounds are one bit each; `carry_one` never weakens a bound; `bind_open` binds nothing on a pure arrival: the pure floor or ceiling is recorded, and `unifier.effect_at_floor` reads either (S2b) |
 | `unifier` gap report (`effect_report_is_gap`) | The only gap is pure against `IO` |
 | `infer.merge_effects` | `IO` absorbs every other effect |
 | `infer.any_effect_var`, `effect_apart`, `effect_label_list`, `label_as` | No labels besides `IO` |
@@ -684,8 +705,8 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 |---|---|---|
 | ~~S0 keywords~~ | **Landed** (#933). Reserve `handle`, `effect`. Code outside this repository renames first; then sprout-lang renames its uses (including spec §5.8's `handle(conn)` example) and adds the keywords to `lexer.is_keyword` and the IntelliJ lexer's `KEYWORDS` in one commit — the old seed lexes both spellings. tree-sitter-sprout highlights a keyword by the construct that holds it, so it gains `handle` and `effect` with their constructs in S3 and S4 | lexer test; IntelliJ lexer test; full suite |
 | ~~S1 representation~~ | **Landed** (#936). `Effect` becomes labels plus variables, today's rules read it through `types.effect_shape`, whose callers S3 rewrites; every verdict unchanged; golden IR unchanged except the compiler-bundle smoke shape, which compiles `stdlib.compiler.*` | the full suite as is |
-| S2a externs and joins | §6.5's extern rule, through aliases too, with rule 9's stored ban; a test that `+`, `<` and `==` reject a joined arrow type; `++` over concrete arrows pinned in both operand orders | an extern failure fixture per position; each stored position and the extern through an alias |
-| S2b rigid variables | §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, both slot sides, the writers' guard, `bind_open`'s pure arrival, rows resolved, `++` through a fresh result variable; the two migrations; spec §7 rule 8's variable exemption and property 3; Lean model | conformance per shape, both argument orders, the pure- and `IO`-slot forms, `[f] ++ [noisy]` under a declared `!{e}` |
+| ~~S2a externs and joins~~ | **Landed** (#937). §6.5's extern rule, through aliases too, with rule 9's stored ban; a test that `+`, `<` and `==` reject a joined arrow type; `++` over concrete arrows pinned in both operand orders | an extern failure fixture per position; each stored position and the extern through an alias |
+| ~~S2b rigid variables~~ | **Landed** (#<PR>). §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, both slot sides, the writers' guard, `bind_open`'s pure arrival, rows resolved, `++` through a fresh result variable; the two migrations; spec §7 rule 8's rigid variables, property 3 and the enforcement note. The Lean model has no effect variables yet: `docs/lean-model-v0.md` stage 4 | conformance per shape, both argument orders, the pure- and `IO`-slot forms, `[f] ++ [noisy]` under a declared `!{e}` |
 | S2c unannotated declarations | §6.5's unannotated rule: the effect substitution applied at the group boundary, the body judged with quantified variables rigid | `go`, `pass`, `mkp`; census re-run |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
@@ -705,7 +726,7 @@ body; GC during a nested branch; two tasks with different handlers interleaving 
 A library that moves its state into an effect adds the label to the row of every function on a path
 to a perform; call sites do not change.
 
-Spec changes: §2 keywords with S0; rule 8's variable exemption, property 3 and the enforcement note after rule 16 with S2b; §2.1's
+Spec changes: §2 keywords with S0; rule 8's rigid variables, rules 8 and 11's check list, property 3 and the enforcement note after rule 16 with S2b (S2c removes the last channel the note names); §2.1's
 declaration-keyword list and class-body rule with S3, its `with` rule with S4; §6 and §7 rules 8–10
 with S3 and S4; §5's semantics with S5. This change points `docs/effect-system-handlers-draft.md`,
 `BACKLOG.md`, `docs/try-propagate-v0.md` §4.7, `docs/byte-buffer-v0.md` and

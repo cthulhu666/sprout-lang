@@ -22,7 +22,7 @@
    accepted, by the same subsumption that lets a pure body sit under an `!{IO}`
    signature. Purity is below an effect variable, which is below `!{IO}`: a variable on
    the class side is instantiated per call site and so cannot cover a concrete `!{IO}`
-   instance, and a variable on the instance side absorbs whatever the body performs and
+   instance, and a variable on the instance side stands for whatever a caller passes and
    so is not covered by a pure class. `!{e}` under `!{e}` is accepted however the two are
    spelled, since both name the class method's own quantified variable.
 
@@ -31,11 +31,24 @@
    other: in every program this rule rejects, the body and its own annotation agree.
 
    **The guarantee is about the two declarations, not about what runs.** Where both sides
-   declare a variable, property 3 below still applies to each of them independently: an
-   instance declaring `!{e}` may have a body that performs IO, and a caller may
-   instantiate `e` at purity. That is rule 8's standing variable exemption — a plain
-   `fn f(x: Int) -> Int !{e}` whose body prints launders the same way, with no class
-   involved — and this rule neither widens nor narrows it.
+   declare `!{e}`, each body is judged against its own annotation by the first sentence of
+   this rule, with `e` rigid (next paragraph): an instance declaring `!{e}` whose body
+   performs IO is rejected. This rule compares the two declarations and neither widens nor
+   narrows that check.
+
+   **A declaration's own effect variable is rigid in its body.** This covers function
+   declarations and instance methods. The body's effect is judged against the written row:
+   a body performing exactly its declared `e`, or nothing, is accepted; a body performing
+   IO under `!{e}` is rejected; a body performing `e` under a pure row, or under `!{IO}`, is
+   rejected, since `!{IO}` does not name `e`. At a slot, a function performing the rigid `e`
+   may enter a slot that names `e` or a flexible variable; it is rejected from a pure slot,
+   from an `!{IO}` slot, and from a slot naming a different rigid variable. A function
+   performing IO is rejected from a slot naming rigid `e`; a pure one is accepted. In an
+   invariant position a rigid variable equals only itself. A variable a callee brings is
+   instantiated fresh and flexible, so passing `f` on to `list_each` or another `!{e}`
+   combinator is unaffected. An effect variable the signature does not write — an
+   unannotated parameter's, or one inference leaves in an unannotated result — is not yet
+   rigid (see the enforcement note after rule 16).
 
    **A function VALUE may not enter a slot that permits less effect than it performs.**
    Passing an `!{IO}` function where a pure arrow is required is rejected, in an argument
@@ -254,15 +267,13 @@
 > > slot — argument, return, record field, element — is checked in every one of those
 > > positions. **Closed 2026-09-10** (`docs/effect-subsumption-v0.md` part 1).
 > >
-> > One boundary of that correction remains, verified by running: **a call through an
+> > One boundary of that correction remained, verified by running: **a call through an
 > > effect-variable parameter under a pure declaration.**
-> > `fn pure_apply(g: Int -> Int !{e}, n: Int) -> Int = g(n)` is accepted, and passing an
-> > `!{IO}` function runs the IO. The same exemption reached directly — a declared `!{e}`
-> > whose body performs concrete IO, `fn sneak(n: Int) -> Int !{e} = shout(n)` — is
-> > accepted too. Both are rule 8's standing **variable exemption**, not an arrow-position
-> > gap: a signature's own effect variables are not rigid in its body, and effects have no
-> > rigidity mechanism at all (the type-variable analogue, `unifier.fresh_skolem`, does
-> > exist). `docs/effect-subsumption-v0.md` §8 costs both.
+> > `fn pure_apply(g: Int -> Int !{e}, n: Int) -> Int = g(n)` was accepted, and passing an
+> > `!{IO}` function ran the IO. The same hole reached directly — a declared `!{e}`
+> > whose body performs concrete IO, `fn sneak(n: Int) -> Int !{e} = shout(n)` — was
+> > accepted too. **Closed 2026-12-01:** a declaration's own effect variables are rigid in
+> > its body (rule 8), so both are compile errors (`docs/effect-handlers-v0.md` §6.5).
 > >
 > > **Closed 2026-10-26:** a top-level `let` initializer is checked for purity (§5.2).
 > > `let seeded = shout(41)` is a compile error, and `--phase effects` enumerates it.
@@ -275,7 +286,7 @@
 > >
 > > Adjacent rather than a boundary, and **closed 2026-09-09**: an unrecognised effect
 > > label used to parse as an effect *variable*, so `!{NOPE}` type-checked and laundered
-> > through the variable exemption. Rule 9 now rejects it where the annotation is read, in
+> > through an unchecked variable. Rule 9 now rejects it where the annotation is read, in
 > > every position one may be written.
 > >
 > > A further boundary escaped when this correction was first written (2026-09-07): a
@@ -289,8 +300,12 @@
 > > **State the guarantee positively now, but not further than it goes.** A declaration is
 > > checked against the effects its own body's calls infer *and* against every function
 > > value crossing a slot boundary in either direction, joins included. **One channel is
-> > still unchecked: an effect arriving through an effect variable**, in the two shapes
-> > named above.
+> > still unchecked: an effect arriving through an effect variable of an unannotated
+> > declaration**, in three shapes: a parameter with no annotation called in the body
+> > (`fn go(f, x) = f(x)`), a callee's variable held by inference
+> > (`fn pass(f, xs) = list_each(f, xs)`), and a returned lambda performing IO
+> > (`fn mkp(s: String) = \u -> print(s)`). Such a declaration's variables are not rigid
+> > yet; `docs/effect-handlers-v0.md` §6.5, "Unannotated declarations", closes them.
 > >
 > > A **class dispatch** is no longer on that list as such: an instance may no longer
 > > declare more effect than its class. It can still carry that one remaining channel,
@@ -300,8 +315,10 @@
 >
 > - **8** and **11** are one check. Rule 11 ("a pure function body may not call `!{IO}`
 >   functions…") is rule 8 stated operationally — a body calling an `!{IO}` function infers
->   `!{IO}`, which a pure signature does not admit. Its escape clause is honoured: where the
->   body's effect resolves to a variable rather than to `!{IO}`, the declaration is accepted.
+>   `!{IO}`, which a pure signature does not admit. Its escape clause is honoured only for a
+>   variable the body got from a callee, which is flexible: where the body's effect resolves
+>   to such a variable rather than to `!{IO}`, the declaration is accepted. A declaration's
+>   own variable is rigid, so it must be declared to be performed.
 >   Rule 8's instance/class sentence is a **second, separate** check: two declared effects,
 >   no body and no inference. It runs as a whole-program pass over the declaration list, so
 >   that an instance declared above its class is checked like any other — §16's "declaration
@@ -349,8 +366,9 @@
 >    This replaces "unification of an arrow's effect is total… rejection happens at the
 >    declaration boundary and nowhere else", which stood until 2026-09-10 and was the
 >    normative reason a function value could launder its effect into a pure slot.
-> 3. **An unresolved effect variable is accepted.** `!{e}` is neither satisfied nor
->    violated until instantiation; where the checker does not know, it accepts. Every
+> 3. **An unresolved flexible effect variable is accepted.** `!{e}` is neither satisfied nor
+>    violated until instantiation; where the checker does not know, it accepts. A
+>    declaration's own variable is not unresolved inside its body: it is rigid (rule 8). Every
 >    imprecision in effect inference must therefore fail towards accepting a program, not
 >    rejecting one.
 >

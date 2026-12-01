@@ -1,0 +1,10 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, shape `mk`: a returned `!{e}` arrow is a promise
+# that works for any caller's `e`. A lambda that prints keeps it only when `e` is IO
+# (spec-v0.md §7).
+
+fn mk() -> (Unit -> Unit !{e}) = \_ -> print("x")
+#~^ ERROR
+
+fn main() -> Unit !{IO} = mk()(())

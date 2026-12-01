@@ -1,0 +1,12 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, `!{e}` passed into a pure slot: `run_pure` calls
+# its argument and is pure, so the rigid `f` would run under no effect at all
+# (spec-v0.md §7).
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn h(f: Unit -> Unit !{e}) -> Unit !{e} = run_pure(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = h(\_ -> print("x"))

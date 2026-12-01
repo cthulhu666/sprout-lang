@@ -20,22 +20,11 @@ Legend:
   `fn go(f, x) = f(x)` checks as `forall a b. (a -> b !{$b_unann@main.go/f/0}) -> a -> b`: the
   binding-group placeholder for `f`'s effect is neither quantified nor resolved at the group
   boundary, so `fn p() -> Unit = go(\s -> print(s), "hi")` is accepted and prints; so are
-  `fn pass(f, xs) = list_each(f, xs)` and `fn mkp(s: String) = \u -> print(s)`. An omitted row is
-  pure, so the body is judged against it with quantified variables rigid. Owned by
+  `fn pass(f, xs) = list_each(f, xs)` and `fn mkp(s: String) = \u -> print(s)`. A pure ceiling is
+  dropped too: `let r = if true then run_pure else run_pure2` lets `r(loud)` print in a pure fn.
+  An omitted row is pure, so the body is judged against it with quantified variables rigid; an
+  open variable with a bound takes the bound. Owned by
   `docs/effect-handlers-v0.md` §6.5, stage S2c: with labels it reaches an unhandled perform.
-- [ ] `P2` **A peer join still swallows an OPEN effect variable, and nothing rules it out.**
-  `unify_join` passes `NoExpectation`, so `bound_role` answers `NoBound` and `arrow_effect_meet`
-  has no reject path — at every depth bar an invariant argument, which meets in `Exact`. The five
-  remaining sites (`++`, numeric, comparison, equality, ctor result) are fine only because their
-  arrows are concrete; an open variable one side can bind to pure would launder. `++` goes through
-  a fresh result variable as `if` does (S2b, where a rigid variable reaches it).
-  `docs/effect-subsumption-v0.md` §6.5b. Owned by `docs/effect-handlers-v0.md` §6.5.
-- [ ] `P2` **Argument order decides an effect verdict.** With
-  `both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e}`, `quiet` pure and `noisy`
-  `!{IO}`, `both(quiet, noisy, 7)` is rejected "a function that performs IO cannot be used where a
-  pure one is required" and `both(noisy, quiet, 7)` is accepted. Spec §7 property 2 says argument
-  order does not decide it. `unifier.bind_open` binds a slot variable to pure on its first
-  arrival. Owned by `docs/effect-handlers-v0.md` §6.5, stage S2b: rigid variables rest on the fix.
 - [ ] `P3` **The spec does not say whether an inferred lambda's arrow has an effect variable.**
   `let f = let v = 0 in \(x: Bool) -> x` then `let g = f(false)`: the compiler gives the lambda a
   fresh effect variable, `f` is not generalised, and §6's note ("An unresolved effect variable
@@ -2049,8 +2038,8 @@ deferral happened, not for current behaviour. Still open:
   the §8 error-message fixtures.
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. S0 (keywords) and S1 (representation) landed. Stages left:
-  S2 close the effect-variable channels (rigid variables, externs, peer joins); S3 rows, `effect`
+  argument, and a `Test` effect. S0 to S2b landed. Stages left:
+  S2c unannotated declarations; S3 rows, `effect`
   declarations, `!{e}` bound to a row; S4 `handle`; S5 per-task handler list (runtime) and
   codegen; S6 `Test`; S7 IDE.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit

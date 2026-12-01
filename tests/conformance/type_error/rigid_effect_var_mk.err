@@ -1,0 +1,1 @@
+a function that performs IO cannot be used where one performing the effect variable `!{e}` is required — `!{e}` stands for whatever its caller passes, which may be pure (spec-v0.md §7)

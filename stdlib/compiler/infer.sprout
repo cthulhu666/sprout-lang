@@ -1793,7 +1793,7 @@ fn infer_if_join(
        typed_ast.TIf(typed_cond, typed_then, typed_else,
                      unifier.apply_subst(s6, ret_type), pos),
        s6, es6,
-       unifier.apply_effect_subst(es6,
+       unifier.effect_at_floor(es6,
          merge_effects(cond_eff, merge_effects(then_eff, else_eff)))
      )
 
@@ -2321,7 +2321,7 @@ fn resolve_zero_arg_call(
             types.TThunk(ret_type, eff)) with
     | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
     | unifier.UnifyOk s3 es3 ->
-        CallOk(unifier.apply_subst(s3, ret_type), s3, es3, unifier.apply_effect_subst(es3, eff))
+        CallOk(unifier.apply_subst(s3, ret_type), s3, es3, unifier.effect_at_floor(es3, eff))
 
 fn callee_display_name(callee: ast.Expr) -> String =
   match callee with
@@ -2355,7 +2355,7 @@ fn infer_call_resolve(
               build_fn_type_like(arg_types, unifier.apply_subst(subst, callee_type), ret_type)) with
       | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
       | unifier.UnifyOk s3 es3 ->
-          CallOk(unifier.apply_subst(s3, ret_type), s3, es3, unifier.apply_effect_subst(es3, eff))
+          CallOk(unifier.apply_subst(s3, ret_type), s3, es3, unifier.effect_at_floor(es3, eff))
 
 # --- Constraint checking ---
 #
@@ -4473,7 +4473,10 @@ fn infer_binary_op(
   else if op == "&&" || op == "||" then
     check_bool(state.variances, subst, eff_subst, op, typed_left, typed_right, eff, pos)
   else if op == "++" then
-    append_via_semigroup(state.variances, env, typed_left, typed_right, subst, eff_subst, eff, pos)
+    do
+      joined <- unifier.fresh(state)
+      append_via_semigroup(state.variances, env, typed_left, typed_right, subst, eff_subst, eff, pos,
+                           types.TVar(types.tyvar_id(joined)))
   else
     InferOk(typed_ast.TBinary(op, typed_left, typed_right,
                               typed_ast.typed_expr_type(typed_left), pos),
@@ -4483,7 +4486,9 @@ fn infer_binary_op(
 # value-namespace name `append` (which a user `fn append` shadows / evicts the
 # `@class:append` marker — BACKLOG item 5b). Operands must share one Semigroup type
 # `t`; the instance is selected by `t` directly (`@inst:Semigroup:{head}`), a key no
-# user binding can clobber. Emits the same `TCall(append, [TDict, l, r])` node the old
+# user binding can clobber. Both operands enter the fresh variable `joined` as actuals, as
+# `if` branches do, so two arrows of different effects meet a rigid variable's rules.
+# Emits the same `TCall(append, [TDict, l, r])` node the old
 # `a ++ b` -> `append(a, b)` desugar produced post-check, so codegen
 # (translate_append_call: String/List peephole + Semigroup witness) is unchanged.
 fn append_via_semigroup(
@@ -4494,13 +4499,16 @@ fn append_via_semigroup(
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
   eff: types.Effect,
-  pos: source.SourcePos
+  pos: source.SourcePos,
+  joined: types.Type
 ) -> InferResult =
-  match unifier.unify_join(vt, subst, eff_subst, typed_ast.typed_expr_type(typed_left), typed_ast.typed_expr_type(typed_right)) with
+  match unifier.unify_actual_expected(vt, subst, eff_subst, typed_ast.typed_expr_type(typed_left), joined) with
   | unifier.UnifyErr e -> InferErr(pos, "`++` needs matching Semigroup operands: " ++ e)
   | unifier.UnifyOk s1 es1 ->
-      append_via_semigroup_at(unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_left)),
-                              env, typed_left, typed_right, s1, es1, eff, pos)
+      match unifier.unify_expected_actual(vt, s1, es1, joined, typed_ast.typed_expr_type(typed_right)) with
+      | unifier.UnifyErr e -> InferErr(pos, "`++` needs matching Semigroup operands: " ++ e)
+      | unifier.UnifyOk s2 es2 ->
+          append_via_semigroup_at(unifier.apply_subst(s2, joined), env, typed_left, typed_right, s2, es2, eff, pos)
 
 fn append_via_semigroup_at(
   t: types.Type,
@@ -5821,7 +5829,7 @@ fn infer_branch_unify(
                                         subst, eff_subst)
       in InferErr(epos, msg)
   | unifier.UnifyOk s3 es3 ->
-      InferOk(typed_body, s3, es3, unifier.apply_effect_subst(es3, body_eff))
+      InferOk(typed_body, s3, es3, unifier.effect_at_floor(es3, body_eff))
 
 # --- Pattern inference ---
 #
@@ -11714,7 +11722,7 @@ fn typecheck_decl(
                   # annotation unify's substitution. Recorded for every top-level
                   # `let`; `checker.enforce_effects` rejects a non-pure one.
                   _ <- unifier.record_effect_report(state,
-                         unifier.LetEffectReport(name, unifier.apply_effect_subst(es1a, rhs_eff), let_pos))
+                         unifier.LetEffectReport(name, unifier.effect_at_floor(es1a, rhs_eff), let_pos))
                   f <- finish_field_obligations(state, global_env_dict(env), s1a, typed_expr0)
                   match f with
                   | FinishErr fpos fmsg -> TypedDeclErr(fpos, fmsg)
@@ -13540,7 +13548,7 @@ fn check_fn_body(
   | ast.FnDecl name params ret_type_maybe effects_maybe constraints bounds body fn_pos ->
       do
         let decl_scheme = scheme_from_fn_parts(name, params, ret_type_maybe, effects_maybe, alias_env)
-        (inst_type, prog_to_fresh) <- unifier.instantiate_with_vars(state, decl_scheme)
+        (inst_type, prog_to_fresh, eff_subst0) <- unifier.instantiate_declared(state, decl_scheme, eff_subst)
         enter_try_decl(state, env, fn_return_type(inst_type, list_length(params)))
         unifier.census_enter(state, census_key(decl))
         let fwd_env = seed_unann_names(own_unann_vars(name, params, ret_type_maybe),
@@ -13555,7 +13563,7 @@ fn check_fn_body(
           self_binding_scheme(name, params, ret_type_maybe, decl_scheme, inst_type, constraint_source_tokens(constraints)),
           fwd_env)
         # No deferred mode pairs coming in: the gate's `modes` are this body's own.
-        InferOk typed_body0 s1 es1 body_eff <- typecheck_fn_body(state, body_env, unifier.without_deferred_modes(subst), eff_subst, body, ret_type_maybe, fn_return_type(inst_type, list_length(params))) else InferErr pos msg -> fn_body_err(name, pos, msg)
+        InferOk typed_body0 s1 es1 body_eff <- typecheck_fn_body(state, body_env, unifier.without_deferred_modes(subst), eff_subst0, body, ret_type_maybe, fn_return_type(inst_type, list_length(params))) else InferErr pos msg -> fn_body_err(name, pos, msg)
         tries <- unifier.take_try_positions(state)
         let unifier.UnifyOk s2a es2a = unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_body0), fn_return_type(inst_type, list_length(params))) else unifier.UnifyErr e -> return_mismatch_body_err(name, typed_body0, fn_return_type(inst_type, list_length(params)), s1, "Return type mismatch in " ++ name ++ ": " ++ e)
         # The declaration boundary: the one place that holds both the declared
@@ -13571,9 +13579,10 @@ fn check_fn_body(
         # so resolving with es1 leaves a class of effects reported as raw
         # variables. And a declaration with both a type error and an effect gap
         # should report the type error: this arm exits before recording.
+        let performed = unifier.effect_at_floor(es2a, body_eff)
         _ <- unifier.record_effect_report(state,
-               unifier.EffectReport(name, types.scheme_effects(decl_scheme),
-                 unifier.apply_effect_subst(es2a, body_eff), fn_pos, decl_scheme))
+               unifier.EffectReport(name, types.scheme_effects(decl_scheme), performed, fn_pos, decl_scheme,
+                 unifier.performed_rigid_vars(es2a, performed)))
         # AFTER the return-type unify: the declared return type may be the only
         # thing that determines a deferred field access's receiver.
         FinishOk typed_body s2 <- finish_field_obligations(state, body_env, s2a, typed_body0) else FinishErr fpos fmsg -> fn_body_err(name, fpos, fmsg)
@@ -14159,7 +14168,7 @@ fn check_instance_method(
       | Just msg -> InstanceMethodErr(ast.expr_pos(body), msg)
       | Nothing ->
       do
-        (inst_type, prog_to_fresh) <- unifier.instantiate_with_vars(state, decl_scheme)
+        (inst_type, prog_to_fresh, eff_subst0) <- unifier.instantiate_declared(state, decl_scheme, eff_subst)
         # The instance's own constraints and the method's restated ones seed the
         # same marker table: both name variables of THIS method's signature, and
         # both reach the body as hidden dictionaries.
@@ -14170,7 +14179,7 @@ fn check_instance_method(
                               with_bounded_decl(bounds != Nil || head.bounds != Nil, env)))))
         let body_env = extend_env_with_params(params, ctor_param_types(inst_type), fwd_env)
         enter_try_decl(state, env, fn_return_type(inst_type, list_length(params)))
-        br <- typecheck_expr(state, body_env, unifier.without_deferred_modes(subst), eff_subst, body)
+        br <- typecheck_expr(state, body_env, unifier.without_deferred_modes(subst), eff_subst0, body)
         match br with
         | InferErr pos msg -> instance_method_err(label, pos, msg)
         | InferOk typed_body0 s1 es1 body_eff ->
@@ -14228,12 +14237,14 @@ fn instance_method_checked(
   | unifier.UnifyOk s2a es2a ->
       # AFTER the return-type unify — see finish_field_obligations.
       do
+        let performed = unifier.effect_at_floor(es2a, body_eff)
         _ <- unifier.record_effect_report(state,
                unifier.EffectReport(instance_report_name(label, inst_type),
                  types.effect_from_labels(eff_maybe),
-                 unifier.apply_effect_subst(es2a, body_eff),
+                 performed,
                  typed_ast.typed_expr_pos(typed_body0),
-                 decl_scheme))
+                 decl_scheme,
+                 unifier.performed_rigid_vars(es2a, performed)))
         tries <- unifier.take_try_positions(state)
         f <- finish_field_obligations(state, body_env, s2a, typed_body0)
         match f with

@@ -1,0 +1,9 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, a rigid `!{e}` inside an invariant type argument:
+# `Ref`'s parameter must match exactly, and `!{e}` is not pure (spec-v0.md §7 rule 8).
+
+fn h(r: Ref (Unit -> Unit !{e})) -> Ref (Unit -> Unit) = r
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")

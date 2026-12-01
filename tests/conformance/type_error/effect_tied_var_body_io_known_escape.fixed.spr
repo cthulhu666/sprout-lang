@@ -1,0 +1,19 @@
+module main
+
+# `effect_tied_var_body_io_known_escape.spr` with its error's hint applied, in the
+# class too, plus the caller that now performs IO.
+
+class Zeroed a
+  fn zero(x: a) -> Int !{IO}
+
+type C = C
+
+instance Zeroed C
+  fn zero(x: C) -> Int !{IO} =
+    do
+      print("via class")
+      7
+
+fn pure_user() -> Int !{IO} = zero(C)
+
+fn main() -> Unit !{IO} = print(int_to_string(pure_user()))

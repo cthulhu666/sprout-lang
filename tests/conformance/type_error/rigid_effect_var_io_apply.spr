@@ -1,0 +1,10 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, shape `io_apply`: `!{IO}` does not name the
+# rigid `e` the body performs. Once rows exist, `main` could pass a labelled
+# lambda through it (spec-v0.md §7 rule 8).
+
+fn io_apply(g: Unit -> Unit !{e}) -> Unit !{IO} = g(())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = io_apply(\_ -> print("x"))

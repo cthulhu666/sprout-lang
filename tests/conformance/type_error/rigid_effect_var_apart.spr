@@ -1,0 +1,12 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, two rigid variables: `Cb` carries `!{e}` and `j`
+# carries `!{f}`. Each stands for whatever its caller passes, so neither is the other
+# (spec-v0.md §7).
+
+type alias Cb = Unit -> Unit !{e}
+
+fn h(k: Cb, j: Unit -> Unit !{f}) -> Cb = j
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")

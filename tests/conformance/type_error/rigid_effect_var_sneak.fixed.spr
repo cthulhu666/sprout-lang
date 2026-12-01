@@ -1,0 +1,7 @@
+module main
+
+# `rigid_effect_var_sneak.spr` with its error's hint applied.
+
+fn sneak() -> Unit !{IO} = print("x")
+
+fn main() -> Unit !{IO} = sneak()

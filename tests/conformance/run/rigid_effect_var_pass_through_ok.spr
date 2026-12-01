@@ -1,0 +1,24 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5 controls: a rigid `!{e}` parameter may be called
+# twice and passed on to `list_each` and to another `!{e}` combinator, because a
+# callee's variables are instantiated fresh and flexible.
+
+fn twice(f: Unit -> Unit !{e}) -> Unit !{e} =
+  do
+    f(())
+    f(())
+
+fn each_unit(f: Unit -> Unit !{e}, xs: List Int) -> Unit !{e} =
+  list_each(\_ -> f(()), xs)
+
+fn run(f: Unit -> Unit !{e}) -> Unit !{e} =
+  do
+    twice(f)
+    each_unit(f, [1, 2])
+
+fn main() -> Unit !{IO} =
+  do
+    run(\_ -> print("loud"))
+    run(\_ -> ())
+    print("done")

@@ -1,0 +1,17 @@
+module main
+
+# `rigid_effect_var_instance_method.spr` with its error's hint applied, in the class
+# too: an instance may not promise more effect than its class declares.
+
+type C = C
+
+class Speaker a
+  fn speak(x: a, k: Int -> Int !{IO}) -> Int !{IO}
+
+instance Speaker C
+  fn speak(x: C, k: Int -> Int !{IO}) -> Int !{IO} =
+    do
+      print("io")
+      k(1)
+
+fn main() -> Unit !{IO} = print(int_to_string(speak(C, \n -> n)))

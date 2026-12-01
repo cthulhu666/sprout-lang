@@ -212,9 +212,24 @@ fn quoted_var_list(vars: List String) -> String =
 # Names every offending declaration, and shows the fix rather than describing it.
 # The first line carries the phrase the conformance fixtures pin.
 fn effect_gap_message(first: unifier.EffectReport, rest: List unifier.EffectReport) -> String =
-  "`" ++ unifier.effect_report_name(first) ++ "` performs IO but is declared pure"
-    ++ " — add `!{IO}` after its return type (spec-v0.md §7 rule 8)"
+  "`" ++ unifier.effect_report_name(first) ++ gap_clause(unifier.effect_report_gap(first))
+    ++ " (spec-v0.md §7 rule 8)"
     ++ more_in_program(unifier.effect_report_name, rest)
+
+# What the declaration does, and the edit that fixes it. A variable is named as the
+# signature spells it.
+fn gap_clause(gap: unifier.EffectGap) -> String =
+  match gap with
+  | unifier.NoGap -> panic("checker: effect gap message for a report with no gap (internal error)")
+  | unifier.GapIO -> "` performs IO but is declared pure — add `!{IO}` after its return type"
+  | unifier.GapIOUnderVar v ->
+      "` performs IO but declares only `!{" ++ v ++ "}` — write `!{IO}` in place of `!{" ++ v ++ "}`"
+  | unifier.GapVarUnderPure v ->
+      "` performs the effect variable `!{" ++ v ++ "}` but is declared pure — add `!{" ++ v
+        ++ "}` after its return type"
+  | unifier.GapVarUnderIO v ->
+      "` performs the effect variable `!{" ++ v ++ "}` but declares only `!{IO}`, which does not name it"
+        ++ " — write `!{IO}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
 
 # Spec-v0.md §5.2. The name is the one the user wrote: the report holds the
 # bundler's `main.x` / `$entry.x`. The first line carries the phrase the

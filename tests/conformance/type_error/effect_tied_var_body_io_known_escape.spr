@@ -1,0 +1,22 @@
+module main
+
+# Class and instance both declare `!{e}` (spec §7 rule 8's accept cell for the
+# comparison), and the instance body performs IO. The method's own `e` is rigid in
+# its body (docs/effect-handlers-v0.md §6.5), so the body is rejected, not the
+# class/instance pair; otherwise `pure_user` would print under a pure declaration.
+
+class Zeroed a
+  fn zero(x: a) -> Int !{e}
+
+type C = C
+
+instance Zeroed C
+  fn zero(x: C) -> Int !{e} =
+    do
+#~^ ERROR
+      print("via class")
+      7
+
+fn pure_user() -> Int = zero(C)
+
+fn main() -> Unit !{IO} = print(int_to_string(pure_user()))
