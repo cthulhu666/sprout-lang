@@ -709,6 +709,14 @@ export fn effect_is_io(e: Effect) -> Bool =
   | EffectPure -> false
   | EffectRow _ _ -> e == effect_io
 
+# `IO` is among the labels, alone or beside variables. Inference keeps a variable
+# beside `IO`, so a reader that asks "does this perform IO" asks this, not
+# `effect_is_io`, which means exactly `!{IO}`.
+export fn effect_has_io(e: Effect) -> Bool =
+  match e with
+  | EffectPure -> false
+  | EffectRow labels _ -> list_member("IO", labels)
+
 export fn effect_is_pure(e: Effect) -> Bool =
   match e with
   | EffectPure -> true

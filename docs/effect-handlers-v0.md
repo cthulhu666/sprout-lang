@@ -403,8 +403,9 @@ signature; `mkp` checks as `String -> Unit -> Unit !{IO}`, so its caller is judg
 An open variable that carries a bound takes the bound rather than being quantified, since
 quantifying drops it: `let r = if true then run_pure else run_pure2`, both taking a pure
 `Int -> Int`, checks as `(Int -> Int !{v}) -> Int` with `v` capped at pure, and
-`fn p() -> Int = r(loud)` runs `loud`'s `IO`. The rule covers a top-level `let` as well as a
-function.
+`fn p() -> Int = r(loud)` would run `loud`'s `IO`. S2b closes a top-level `let`: it reads its
+final type at the floor and ceiling (`unifier.type_at_floor`), so `r(loud)` is rejected and
+`r(quiet)` for a pure `quiet` is accepted. An unannotated `fn` stays for S2c.
 
 **Rule.** A declaration's quantified effect variables are rigid in its body, as type variables
 already can be (`unifier.fresh_skolem`). An instance method's own `!{e}` is rigid in its body like
@@ -423,8 +424,11 @@ substitution (`unify_effects_applied`, `record_lower`, `carry_bounds`, `arrow_ef
 binding is sound only if a first arrival does not fix the variable: `bind_open` records a floor
 on a pure arrival and does not bind, so `both(quiet, noisy, 7)` and `both(noisy, quiet, 7)` are
 both accepted (`both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e}`), as spec §7
-property 2 says. A row of variables is judged member by member, so `apply_effect_subst` resolves
-inside a row.
+property 2 says. A row is judged member by member, so `apply_effect_subst` resolves inside a
+row. `IO` does not absorb a variable: a body or lambda that performs `IO` and the rigid `e` has
+the row `{IO, e}`, and its label and each variable are judged on their own (`record_lower`,
+`effect_slot_meet`, `exact_effect_meet`, the gap report). `unifier.generalize` collapses a row
+bearing `IO` to `IO`, so a scheme never holds one.
 
 **Diagnostics.** Rule 8's post-pass message gains three cells beside "performs IO but is
 declared pure". Each names the variable as the signature spells it and gives its fix:
@@ -512,23 +516,24 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `types` free effect variables and instantiation | Row labels other than `IO` are variables, renamed at instantiation |
 | `types.effect_declared_rank`, `effect_is_io`, `effect_is_pure` | pure < variable < `IO` |
 | `types` effect rendering | Labels, then variables, each in written order |
-| `unifier.exact_effect_meet`, `effect_slot_error`, `bounds_clash` | A row declines |
-| `unifier.apply_effect_subst` | Resolves a row member by member (S2b), and `IO` absorbs the row as `infer.merge_effects` does |
+| `unifier.exact_effect_meet`, `exact_var_meet` | A row judged by its parts (S2b): against pure its `IO` label rejects and each member must be pure; against `IO` a rigid member rejects; a rigid variable takes only itself, or a row of itself and flexible members, pinned to it; two rows reject a rigid member the other side lacks, unless that side has a flexible one |
+| `unifier.effect_slot_error`, `bounds_clash` | A row declines; `effect_slot_meet` has judged every row with something to judge, so only a pure value in a row slot arrives |
+| `unifier.apply_effect_subst` | Resolves a row member by member (S2b); `IO` keeps a variable beside it, as `infer.merge_effects` does |
 | `unifier.freshen_one`, `freshen_arrow_effects` | A row is left as written, as a variable is; a closed row must become a bound, as pure and `IO` do, or a row inside a covariant type skips subsumption |
 | `infer.check_fn_body`, `instance_method_checked`, `typecheck_decl` (`record_effect_report`) | The report is final before `take_bound_obligations`; a `u` is filled later (§6.3) |
 | `unifier.unify_join` | A join meets with `NoExpectation` and cannot reject; `++` no longer uses it (§6.5) |
 | `unifier.effect_report_is_impure_let`, `checker.let_impure_message` | An impure top-level `let` performs `IO`; the message must name the label instead |
 | `unifier.unify_arrow_effects`, `unify_effects_applied` | A row's error is swallowed |
-| `unifier.record_lower`, `record_upper`, `carry_both`, `carry_one`, `bind_open` | Bounds are one bit each; `carry_one` never weakens a bound; `bind_open` binds nothing on a pure arrival: the pure floor or ceiling is recorded, and `unifier.effect_at_floor` reads either (S2b) |
-| `unifier` gap report (`effect_report_is_gap`) | The only gap is pure against `IO` |
-| `infer.merge_effects` | `IO` absorbs every other effect |
+| `unifier.record_lower`, `record_upper`, `carry_both`, `carry_one`, `bind_open` | Bounds are one bit each; `carry_one` never weakens a bound; `bind_open` binds nothing on a pure arrival: the pure floor or ceiling is recorded, and `unifier.effect_at_floor` reads either (S2b); a row bearing `IO` is at least `IO`: it floors a flexible variable at `IO` and binds the variable to the whole row, and a rigid variable rejects it (S2b) |
+| `unifier` gap report (`effect_report_is_gap`) | Under `!{IO}`, a performed rigid variable is a gap with or without `IO` also performed; under pure, `IO` is reported first (S2b) |
+| `infer.merge_effects` | `IO` absorbs pure and `IO`, not a variable: `IO` beside a variable is a row, so a rigid `e` is not covered by `IO` (S2b). Rows bearing `IO` live in a declaration's inference only: `unifier.generalize` collapses them to `IO`, so schemes, interface files and hover are unchanged |
 | `infer.any_effect_var`, `effect_apart`, `effect_label_list`, `label_as` | No labels besides `IO` |
 | `infer` instance-vs-class effect check | Skips any row |
 | `infer.first_class_method_row` | Rejects any row in a class signature; a class method may now declare `!{Gfx}` |
 | `checker` effect annotation checks | Labels are `IO` or variables |
 | `typed_ast.callee_is_pure`, read by `bce` and `cse_census` | A call is pure or `IO`; a perform must count as impure |
-| `bind_census.rhs_purity` | A row is `Unknown`; try-propagate's `let`/`<-` rule needs a verdict for `let s = shader_load(…)` — impure, so `<-` |
-| `compile_driver.effect_report_is_var` | Any inferred row is an unresolved variable |
+| `bind_census.rhs_purity` | A row is `Unknown`, except one bearing `IO`, which is `Effectful` (S2b); try-propagate's `let`/`<-` rule needs a verdict for `let s = shader_load(…)` — impure, so `<-` |
+| `compile_driver.effect_report_is_var` | Any inferred row is an unresolved variable, except one bearing `IO` (S2b) |
 | `lowering.mangle_effects_suffix` | Written label order |
 | `iface_codec` effect decoding | Row labels decode unchecked |
 | `parser.checked_effect_names` | Labels are checked where no import is visible |
@@ -707,7 +712,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S1 representation~~ | **Landed** (#936). `Effect` becomes labels plus variables, today's rules read it through `types.effect_shape`, whose callers S3 rewrites; every verdict unchanged; golden IR unchanged except the compiler-bundle smoke shape, which compiles `stdlib.compiler.*` | the full suite as is |
 | ~~S2a externs and joins~~ | **Landed** (#937). §6.5's extern rule, through aliases too, with rule 9's stored ban; a test that `+`, `<` and `==` reject a joined arrow type; `++` over concrete arrows pinned in both operand orders | an extern failure fixture per position; each stored position and the extern through an alias |
 | ~~S2b rigid variables~~ | **Landed** (#938). §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, both slot sides, the writers' guard, `bind_open`'s pure arrival, rows resolved, `++` through a fresh result variable; the two migrations; spec §7 rule 8's rigid variables, property 3 and the enforcement note. The Lean model has no effect variables yet: `docs/lean-model-v0.md` stage 4 | conformance per shape, both argument orders, the pure- and `IO`-slot forms, `[f] ++ [noisy]` under a declared `!{e}` |
-| S2c unannotated declarations | §6.5's unannotated rule: the effect substitution applied at the group boundary, the body judged with quantified variables rigid | `go`, `pass`, `mkp`; census re-run |
+| S2c unannotated declarations | §6.5's unannotated rule: the effect substitution applied at the group boundary, the body judged with quantified variables rigid. A top-level `let` is already closed by S2b | `go`, `pass`, `mkp`, the unannotated `fn` that returns a join; census re-run |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |

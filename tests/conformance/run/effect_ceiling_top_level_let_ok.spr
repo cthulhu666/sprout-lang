@@ -1,0 +1,16 @@
+module main
+
+# The accept mirror of type_error/effect_ceiling_top_level_let: a pure callback goes
+# through the joined top-level `let`.
+
+fn run_pure(g: Int -> Int) -> Int = g(1)
+
+fn run_pure2(g: Int -> Int) -> Int = g(2)
+
+let r = if true then run_pure else run_pure2
+
+fn quiet(x: Int) -> Int = x + 41
+
+fn p() -> Int = r(quiet)
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

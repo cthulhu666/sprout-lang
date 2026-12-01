@@ -1,0 +1,13 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, shape `io_apply` with IO beside it: `!{IO}` does
+# not name the rigid `e` the body performs, whether or not the body also performs IO
+# (spec-v0.md §7 rule 8).
+
+fn io_apply(g: Unit -> Unit !{e}) -> Unit !{IO} =
+#~^ ERROR
+  do
+    g(())
+    print("y")
+
+fn main() -> Unit !{IO} = io_apply(\_ -> print("x"))

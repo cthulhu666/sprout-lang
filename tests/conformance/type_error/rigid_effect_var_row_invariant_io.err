@@ -1,0 +1,1 @@
+`Ref`'s type argument must match exactly (its parameter is invariant, spec-v0.md §7 rule 8): a function performing the effect variable `!{e}` and one performing any other effect cannot stand for each other here — `!{e}` stands for whatever its caller passes

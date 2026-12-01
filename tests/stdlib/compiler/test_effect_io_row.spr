@@ -1,0 +1,86 @@
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+import stdlib.compiler.source as source
+
+# IO does not absorb a variable: inference keeps it beside the IO label, and every
+# reader that asks "does this perform IO" asks the label. Read off the unifier directly
+# rather than through a whole compile.
+
+fn pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn io_with_var() -> types.Effect = types.effect_row(["IO"], ["e"])
+
+fn arrow(e: types.Effect) -> types.Type =
+  types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
+
+fn bind(v: String, e: types.Effect) -> Dict types.Effect = dict_set(v, e, dict_empty())
+
+# `actual` against a slot, as a call argument is judged.
+fn into_slot(slot: types.Effect, actual: types.Effect) -> String =
+  match unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), dict_empty(), arrow(actual), arrow(slot)) with
+  | unifier.UnifyOk _ _ -> "ACCEPT"
+  | unifier.UnifyErr _ -> "REJECT"
+
+# `a` against `b` as arguments of `Ref`; an empty variance table reads every argument
+# as invariant.
+fn exactly(a: types.Effect, b: types.Effect) -> String =
+  let ref_of = \e -> types.TApp(types.TConst(types.type_id("Ref")), arrow(e))
+  in match unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), dict_empty(), ref_of(a), ref_of(b)) with
+     | unifier.UnifyOk _ _ -> "ACCEPT"
+     | unifier.UnifyErr _ -> "REJECT"
+
+fn gap(declared: types.Effect, inferred: types.Effect, performed: List String) -> String =
+  match unifier.effect_report_gap(unifier.EffectReport("f", declared, inferred, pos(),
+                                    types.scheme_quantified(Nil, types.type_int(), declared, Nil),
+                                    performed)) with
+  | unifier.NoGap -> "none"
+  | unifier.GapIO -> "IO"
+  | unifier.GapIOUnderVar v -> "IO under " ++ v
+  | unifier.GapVarUnderPure v -> v ++ " under pure"
+  | unifier.GapVarUnderIO v -> v ++ " under IO"
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_io_row", [
+    check_eq("a member resolved to IO keeps the row's other variable",
+      unifier.apply_effect_subst(bind("e", types.effect_io), types.effect_row(Nil, ["e", "f"])),
+      types.effect_row(["IO"], ["f"])),
+    check_eq("a member resolved to a row joins its names",
+      unifier.apply_effect_subst(bind("e", types.effect_row(["IO"], ["g"])), types.effect_row(Nil, ["e", "f"])),
+      types.effect_row(["IO"], ["g", "f"])),
+    check_eq("a row with IO and a resolved variable is not collapsed to IO",
+      unifier.apply_effect_subst(bind("f", types.effect_io), types.effect_row(["IO"], ["e", "f"])),
+      types.effect_row(["IO"], ["e"])),
+
+    check_eq("an unbound row member stays beside a floored one",
+      unifier.effect_at_floor(dict_set("@lo:f", types.effect_io, dict_empty()), types.effect_row(Nil, ["e", "f"])),
+      types.effect_row(["IO"], ["e"])),
+    check_eq("a member with a pure floor drops out",
+      unifier.effect_at_floor(dict_set("@lo:f", types.effect_pure, dict_empty()), types.effect_row(Nil, ["e", "f"])),
+      types.effect_var("e")),
+
+    check_eq("IO beside a variable enters an IO slot", into_slot(types.effect_io, io_with_var()), "ACCEPT"),
+    check_eq("IO beside a variable does not enter a pure slot", into_slot(types.effect_pure, io_with_var()), "REJECT"),
+    check_eq("IO beside a variable enters an open slot", into_slot(types.effect_var("s"), io_with_var()), "ACCEPT"),
+
+    check_eq("a pure value enters a slot holding IO beside a variable",
+      into_slot(io_with_var(), types.effect_pure), "ACCEPT"),
+    check_eq("IO enters a slot holding IO beside a variable",
+      into_slot(io_with_var(), types.effect_io), "ACCEPT"),
+
+    check_eq("IO beside a variable is not pure in an invariant position",
+      exactly(types.effect_pure, io_with_var()), "REJECT"),
+    check_eq("and pure is not IO beside a variable, the other way round",
+      exactly(io_with_var(), types.effect_pure), "REJECT"),
+    check_eq("a row of open variables may be pure in an invariant position",
+      exactly(types.effect_pure, types.effect_row(Nil, ["e", "f"])), "ACCEPT"),
+
+    check_eq("declared IO, performing IO and a rigid variable, is a gap",
+      gap(types.effect_io, io_with_var(), ["e"]), "e under IO"),
+    check_eq("declared IO, performing only IO, is none",
+      gap(types.effect_io, types.effect_io, Nil), "none"),
+    check_eq("declared pure, performing IO beside a variable, is an IO gap",
+      gap(types.effect_pure, io_with_var(), ["e"]), "IO"),
+    check_eq("declared a variable, performing IO beside it, is an IO gap",
+      gap(types.effect_var("e"), io_with_var(), ["e"]), "IO under e")
+  ])

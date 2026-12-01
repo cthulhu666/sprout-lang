@@ -1,0 +1,1 @@
+`main.io_apply` performs the effect variable `!{e}` but declares only `!{IO}`, which does not name it — write `!{IO}` on the parameter's arrow in place of `!{e}` (spec-v0.md §7 rule 8)

@@ -1,0 +1,18 @@
+module main
+
+# A lambda performing IO and a flexible effect variable (`list_each`'s callback) enters
+# a pure slot. The row keeps its variable beside the IO label, and the IO label alone
+# decides the verdict (spec-v0.md §7 rule 8).
+
+fn run_pure(k: Unit -> Unit) -> Unit = k(())
+
+fn h(xs: List Int) -> Unit !{IO} = run_pure(step)
+#~^ ERROR
+where
+  step =
+    \u ->
+      do
+        list_each(\x -> print(int_to_string(x)), xs)
+        print("y")
+
+fn main() -> Unit !{IO} = h([1, 2])

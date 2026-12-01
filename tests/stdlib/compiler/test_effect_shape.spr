@@ -74,6 +74,13 @@ fn main() -> Unit !{IO} =
       is_row_of(types.effect_from_labels(Just(["IO", "IO"])), ["IO", "IO"], Nil)),
     check_true("no annotation is pure", types.effect_from_labels(Nothing) == types.effect_pure),
     check_true("an empty annotation is pure", types.effect_from_labels(Just (Nil)) == types.effect_pure),
+    check_true("has_io: pure has none", !types.effect_has_io(types.effect_pure)),
+    check_true("has_io: IO has it", types.effect_has_io(types.effect_io)),
+    check_true("has_io: a var has none", !types.effect_has_io(types.effect_var("e"))),
+    check_true("has_io: a row of vars has none", !types.effect_has_io(types.effect_row(Nil, ["e", "d"]))),
+    check_true("has_io: IO beside a var has it", types.effect_has_io(types.effect_row(["IO"], ["e"]))),
+    check_true("has_io: IO beside a var is not exactly IO", !types.effect_is_io(types.effect_row(["IO"], ["e"]))),
+
     check_true("a written !{IO} is IO", types.effect_from_labels(Just(["IO"])) == types.effect_io),
     check_true("a written !{e} is a var", types.effect_from_labels(Just(["e"])) == types.effect_var("e")),
 
