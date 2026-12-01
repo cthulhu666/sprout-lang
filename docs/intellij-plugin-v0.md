@@ -232,17 +232,21 @@ otherwise present as a broken language:
 | State | Presents as | Reported by |
 |---|---|---|
 | No sproutd + stdlib pair | No diagnostics, no hover, no navigation — like a language server with nothing to say | Editor banner + sticky balloon |
-| Package roots unset, file imports dotted non-`stdlib` modules | Every name from those modules reported as unknown — like broken code | Editor banner |
+| Package roots unset, file imports a module whose first segment is not a stdlib top-level name | Every name from those modules reported as unknown — like broken code | Editor banner |
 
 The decision is a pure function, `diagnoseConfig`, over the resolved toolchain, the
-configured roots and the file's import header — the same shape as `detectFrom`, and for the
+configured roots, the file's import header and the stdlib's top-level names — the same shape as `detectFrom`, and for the
 same reason: it is testable without an IDE fixture, and it is the logic most likely to be
 quietly wrong.
 
-The second row is exact rather than heuristic: `module_loader.resolve_module_path` sends a
-`stdlib.*` or undotted name to the stdlib root and resolves everything else *only* through
-`try_extra_roots`. So a dotted non-`stdlib` import with no root configured cannot resolve,
-by construction. The scan stops at the first top-level declaration, which bounds it to the
+The second row is exact rather than heuristic, given the stdlib's names: `module_loader.resolve_module_path`
+sends a `stdlib.`-prefixed name, or one whose first segment is a stdlib top-level name (a
+`*.sprout` stem or a subdirectory of the stdlib root), to the stdlib root and resolves
+everything else *only* under the first package root. So an import whose first segment is not
+a stdlib name, dotted or bare, with no root configured cannot resolve, by construction. The
+plugin reads those names from the configured stdlib directory (`stdlibTopLevelNames`); when
+that directory cannot be listed it judges nothing, since an empty set would flag every bare
+stdlib import. The scan stops at the first top-level declaration, which bounds it to the
 header and keeps an `import`-shaped line inside a multi-line backtick template from
 counting — safe because no file in `stdlib/`, `examples/`, `tests/` or uncharted-suns places
 an import after a declaration.

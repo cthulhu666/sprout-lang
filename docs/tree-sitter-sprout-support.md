@@ -165,9 +165,9 @@ one file per declaration form, following the `tools/tree-sitter-form/test/corpus
    `pass_calls.c:94 build_import_map()` needs the alias to resolve `string.trim` →
    `stdlib.string`. Check what `parse_generic_imports` actually records.
 6. **Module path resolution.** Sprout has no package manifest, so CBM's `pass_pkgmap.c`
-   contributes nothing. `module_name_to_path` (`module_loader.sprout:179`) is three rules: strip a
-   leading `stdlib.`, dots → slashes, append `.sprout`; a dotted non-stdlib name falls back to the
-   package root. Confirm CBM's path-derived QN scheme (`<project>.<path_parts>.<name>`) lines up
+   contributes nothing. `resolve_module_path` (`module_loader.sprout`) is three rules: a
+   `stdlib.` name, or one whose first segment is a stdlib top-level name, maps dots → slashes
+   under the stdlib root and appends `.sprout`; any other name falls to the package root. Confirm CBM's path-derived QN scheme (`<project>.<path_parts>.<name>`) lines up
    before adding a resolver hook.
 
 ### 5. The persistence defect

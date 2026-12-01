@@ -1,0 +1,7 @@
+module main
+import demo.short_import (total_of)
+
+# `demo.short_import` imports `math.int` without the prefix; it resolves from there too.
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(total_of([2, 3, 4])))

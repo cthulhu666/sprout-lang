@@ -1,0 +1,9 @@
+module main
+
+import math.int (product)
+
+# After `import math.int`, the short canonical name `math.int.product` is the same
+# kind of spelling as `stdlib.math.int.product`: not a way to reach a module.
+
+fn total(xs: List Int) -> Int = math.int.product(xs)
+#~^ ERROR

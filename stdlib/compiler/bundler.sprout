@@ -99,7 +99,9 @@ type ImportNs =
   | NsValue  # unqual_values — exported values, and the ctors an `(..)` type brings
   | NsType  # unqual_types
   | NsClass  # unqual_classes
-  | NsPrefix  # a whole-module import's prefix; `target` is the module name
+  | NsPrefix String  # a whole-module import's prefix; `target` is the module's resolved
+                     # PATH, so two spellings of one module agree, and the String is the
+                     # spelling the import wrote, which a diagnostic quotes
 
 type ImportBinding =
   | ImportBinding ImportNs String String
@@ -360,16 +362,16 @@ type WorkItem =
 type LoadIssue =
   | LoadIssue String source.SourcePos String
 
-fn spec_to_path(spec: module_loader.ImportSpec, stdlib_root: String, extra_roots: List String) -> Maybe String =
-  module_loader.resolve_module_path(source.ModuleName(module_loader.import_module(spec)), stdlib_root, extra_roots)
+fn spec_to_path(spec: module_loader.ImportSpec, roots: module_loader.ModuleRoots) -> Maybe String =
+  module_loader.resolve_module_path(source.ModuleName(module_loader.import_module(spec)), roots)
 
 # Each import with its path, or the first import that resolves to no path.
-fn resolve_specs(specs: List module_loader.ImportSpec, stdlib_root: String, extra_roots: List String) -> Result module_loader.ImportSpec (List (String, module_loader.ImportSpec)) =
+fn resolve_specs(specs: List module_loader.ImportSpec, roots: module_loader.ModuleRoots) -> Result module_loader.ImportSpec (List (String, module_loader.ImportSpec)) =
   match specs with
   | Nil -> Ok(Nil)
   | Cons spec rest ->
-      let Just path = spec_to_path(spec, stdlib_root, extra_roots) else Err(spec)
-          deps = try resolve_specs(rest, stdlib_root, extra_roots)
+      let Just path = spec_to_path(spec, roots) else Err(spec)
+          deps = try resolve_specs(rest, roots)
       in Ok(Cons((path, spec), deps))
 
 # Push a WIVisit item for each dependency onto stack.
@@ -380,33 +382,78 @@ fn push_visit_items(importer: String, deps: List (String, module_loader.ImportSp
   | Cons (path, spec) rest ->
       push_visit_items(importer, rest, Cons (WIVisit(path, Just (ImportEdge(importer = importer, spec = spec))), stack))
 
-# `import math.int` for `stdlib.math.int`: a hint, looked up only once loading has failed.
-fn stdlib_prefix_hint(mod_name: String, stdlib_root: String) -> String !{IO} =
-  if str_starts_with(mod_name, "stdlib.") || str_find(mod_name, ".") == -1 then ""
-  else
-    match module_loader.module_name_to_path(source.ModuleName("stdlib." ++ mod_name), stdlib_root) with
-    | Nothing -> ""
-    | Just path ->
-        do
-          found <- fs.is_file(path)
-          if found then `; did you mean \`stdlib.${mod_name}\`?` else ""
+# An issue at an import's line, naming the module as the line wrote it.
+fn import_issue(importer: String, spec: module_loader.ImportSpec, detail: String) -> LoadIssue =
+  LoadIssue(importer, module_loader.import_pos(spec),
+            `${importer}: import ${module_loader.import_module(spec)}: ${detail}`)
 
-# An issue at an import's line, naming the module, with the stdlib-prefix hint.
-fn import_issue(importer: String, spec: module_loader.ImportSpec, detail: String, stdlib_root: String) -> LoadIssue !{IO} =
-  do
-    let mod_name = module_loader.import_module(spec)
-    hint <- stdlib_prefix_hint(mod_name, stdlib_root)
-    LoadIssue(importer, module_loader.import_pos(spec), `${importer}: import ${mod_name}: ${detail}${hint}`)
-
-# A dotted, non-stdlib name resolves to no path only when no package root is configured.
-fn unresolved_issue(importer: String, spec: module_loader.ImportSpec, stdlib_root: String) -> LoadIssue !{IO} =
-  import_issue(importer, spec, "unknown module — it is not a stdlib module, and no package root is configured", stdlib_root)
+# A name resolves to no path only when its first segment is not a stdlib name and no
+# package root is configured.
+fn unresolved_issue(importer: String, spec: module_loader.ImportSpec) -> LoadIssue =
+  import_issue(importer, spec,
+    `unknown module — its first segment \`${module_loader.first_segment(module_loader.import_module(spec))}\` is not a stdlib name, and no package root is configured`)
 
 # A module that resolved to a path but could not be read. The entry has no import to blame.
-fn unreadable_issue(path: String, edge: Maybe ImportEdge, msg: String, stdlib_root: String) -> LoadIssue !{IO} =
+fn unreadable_issue(path: String, edge: Maybe ImportEdge, msg: String) -> LoadIssue =
   match edge with
   | Nothing -> LoadIssue(path, no_pos(), `cannot read ${msg}`)
-  | Just e -> import_issue(e.importer, e.spec, `cannot read ${msg}`, stdlib_root)
+  | Just e -> import_issue(e.importer, e.spec, `cannot read ${msg}`)
+
+# The clash check probes the editor's in-memory sources before the disk, as `module_source`
+# reads them, and is skipped when the package root and the stdlib root are one directory.
+#
+# A short import (`import math.int`) means the stdlib's module, so a package file under
+# the same stdlib-owned first segment can never be reached by it. Refused rather than
+# resolved to one of the two, since either choice would change the meaning of the line
+# when the other file is added or removed.
+#
+# `stdlib_there`: the stdlib has the module too (the files are ambiguous), or not (the
+# short form names a stdlib module that does not exist, while the package has the file).
+fn clash_issue(importer: String, spec: module_loader.ImportSpec, stdlib_there: Bool,
+               stdlib_file: String, package_file: String) -> LoadIssue =
+  import_issue(importer, spec,
+    if stdlib_there then
+      `\`${seg}\` is a stdlib name, so this is \`stdlib.${mod_name}\` (${stdlib_file}), but ${package_file} also exists. Write \`stdlib.${mod_name}\` for the stdlib module; to reach the package's own module, rename its \`${seg}\` directory.`
+    else
+      `\`${seg}\` is a stdlib name, so this means \`stdlib.${mod_name}\`, which does not exist, while ${package_file} does. Write \`stdlib.${mod_name}\` for a stdlib module; to reach the package's own module, rename its \`${seg}\` directory.`)
+  where mod_name = module_loader.import_module(spec)
+        seg = module_loader.first_segment(mod_name)
+
+# An editor buffer in the overlay counts as a file, as `module_source` reads it.
+fn module_exists(path: String, load_env: LoadEnv) -> Bool !{IO} =
+  if dict_member(path, load_env_overlay(load_env)) then true else fs.is_file(path)
+
+# Both roots are one directory: there is no second file to be ambiguous with.
+fn package_is_stdlib(roots: module_loader.ModuleRoots) -> Bool =
+  match roots.package_roots with
+  | Nil -> false
+  | [root | _] -> root == roots.stdlib_root
+
+fn spec_clash(importer: String, spec: module_loader.ImportSpec, roots: module_loader.ModuleRoots,
+              load_env: LoadEnv) -> Maybe LoadIssue !{IO} =
+  let name = module_loader.import_module(spec)
+      Just package_file = module_loader.package_file(roots, name) else Nothing
+  in if !module_loader.is_short_stdlib_name(name, roots) || package_is_stdlib(roots) then Nothing
+     else
+       do
+         let stdlib_file = module_loader.stdlib_file(roots, name)
+         in_package <- module_exists(package_file, load_env)
+         if !in_package then Nothing
+         else
+           do
+             in_stdlib <- module_exists(stdlib_file, load_env)
+             Just(clash_issue(importer, spec, in_stdlib, stdlib_file, package_file))
+
+# The first short import that the stdlib and the package root both claim. Runs on every
+# module's imports, memoised parse or not: the roots can change under a cached parse.
+fn first_clash(importer: String, specs: List module_loader.ImportSpec, roots: module_loader.ModuleRoots,
+               load_env: LoadEnv) -> Maybe LoadIssue !{IO} =
+  match specs with
+  | Nil -> Nothing
+  | Cons spec rest ->
+      match spec_clash(importer, spec, roots, load_env) with
+      | Just issue -> Just(issue)
+      | Nothing -> first_clash(importer, rest, roots, load_env)
 
 fn remove_str_from_list(s: String, lst: List String) -> List String =
   match lst with
@@ -419,8 +466,7 @@ fn process_work(
   visiting: Ref (List String),
   seen: Ref (List String),
   ordered: Ref (List ParsedModule),
-  stdlib_root: String,
-  extra_roots: List String,
+  roots: module_loader.ModuleRoots,
   load_env: LoadEnv
 ) -> List LoadIssue !{IO} =
   do
@@ -430,10 +476,10 @@ fn process_work(
     | Cons item rest ->
         do
           ref_write(work, rest)
-          errs <- process_item(item, work, visiting, seen, ordered, stdlib_root, extra_roots, load_env)
+          errs <- process_item(item, work, visiting, seen, ordered, roots, load_env)
           match errs with
           | [_ | _] -> errs
-          | Nil -> process_work(work, visiting, seen, ordered, stdlib_root, extra_roots, load_env)
+          | Nil -> process_work(work, visiting, seen, ordered, roots, load_env)
 
 fn process_item(
   item: WorkItem,
@@ -441,12 +487,11 @@ fn process_item(
   visiting: Ref (List String),
   seen: Ref (List String),
   ordered: Ref (List ParsedModule),
-  stdlib_root: String,
-  extra_roots: List String,
+  roots: module_loader.ModuleRoots,
   load_env: LoadEnv
 ) -> List LoadIssue !{IO} =
   match item with
-  | WIVisit path edge -> process_wi_visit(path, edge, work, visiting, seen, ordered, stdlib_root, extra_roots, load_env)
+  | WIVisit path edge -> process_wi_visit(path, edge, work, visiting, seen, ordered, roots, load_env)
   | WILeave path -> process_wi_leave(path, visiting)
   | WIFinalize path src specs -> process_wi_finalize(path, src, specs, seen, ordered, load_env)
   | WIRecord mod -> process_wi_record(mod, seen, ordered)
@@ -491,8 +536,7 @@ fn process_wi_visit(
   visiting: Ref (List String),
   seen: Ref (List String),
   ordered: Ref (List ParsedModule),
-  stdlib_root: String,
-  extra_roots: List String,
+  roots: module_loader.ModuleRoots,
   load_env: LoadEnv
 ) -> List LoadIssue !{IO} =
   do
@@ -506,10 +550,7 @@ fn process_wi_visit(
         else
           do
             match module_source(path, load_env) with
-            | Err msg ->
-                do
-                  issue <- unreadable_issue(path, edge, msg, stdlib_root)
-                  [issue]
+            | Err msg -> [unreadable_issue(path, edge, msg)]
             | Ok src ->
                 # A memo hit carries the module's own import specs, so it skips the lex
                 # and the parse while still walking exactly the same dependency edges.
@@ -518,16 +559,18 @@ fn process_wi_visit(
                 match memoised_module(path, src, load_env) with
                 | Just mod ->
                     enqueue_module(path, parsed_specs(mod), WIRecord(mod),
-                      work, visiting, visiting_list, stdlib_root, extra_roots)
+                      work, visiting, visiting_list, roots, load_env)
                 | Nothing ->
                     do
                       let specs = module_loader.collect_imports(src)
                       enqueue_module(path, specs, WIFinalize(path, src, specs),
-                        work, visiting, visiting_list, stdlib_root, extra_roots)
+                        work, visiting, visiting_list, roots, load_env)
 
 # Mark the module in progress and push its dependencies above the item that completes it,
 # so the subtree is finished before the module itself is recorded. An import that resolves
-# to no path stops the walk here, before anything is pushed.
+# to no path, or that the stdlib and the package root both claim, stops the walk here,
+# before anything is pushed. Both the memo-hit and the fresh-parse path come through here,
+# so the clash check runs once per module per bundle whichever it was.
 fn enqueue_module(
   path: String,
   specs: List module_loader.ImportSpec,
@@ -535,20 +578,20 @@ fn enqueue_module(
   work: Ref (List WorkItem),
   visiting: Ref (List String),
   visiting_list: List String,
-  stdlib_root: String,
-  extra_roots: List String
+  roots: module_loader.ModuleRoots,
+  load_env: LoadEnv
 ) -> List LoadIssue !{IO} =
-  match resolve_specs(specs, stdlib_root, extra_roots) with
-  | Err spec ->
-      do
-        issue <- unresolved_issue(path, spec, stdlib_root)
-        [issue]
+  match resolve_specs(specs, roots) with
+  | Err spec -> [unresolved_issue(path, spec)]
   | Ok deps ->
-      do
-        ref_write(visiting, Cons(path, visiting_list))
-        stack_now <- ref_read(work)
-        ref_write(work, push_visit_items(path, list_reverse(deps), Cons(finish, Cons (WILeave(path), stack_now))))
-        Nil
+      match first_clash(path, specs, roots, load_env) with
+      | Just issue -> [issue]
+      | Nothing ->
+          do
+            ref_write(visiting, Cons(path, visiting_list))
+            stack_now <- ref_read(work)
+            ref_write(work, push_visit_items(path, list_reverse(deps), Cons(finish, Cons (WILeave(path), stack_now))))
+            Nil
 
 fn parsed_specs(mod: ParsedModule) -> List module_loader.ImportSpec =
   match mod with
@@ -626,8 +669,7 @@ fn memoise_module(path: String, src: String, mod: ParsedModule, load_env: LoadEn
 
 fn visit_module_iter(
   entry_path: String,
-  stdlib_root: String,
-  extra_roots: List String,
+  roots: module_loader.ModuleRoots,
   seen: Ref (List String),
   ordered: Ref (List ParsedModule),
   load_env: LoadEnv
@@ -635,7 +677,7 @@ fn visit_module_iter(
   do
     work <- ref_new(Cons (WIVisit(entry_path, Nothing), Nil))
     visiting <- ref_new(Nil)
-    process_work(work, visiting, seen, ordered, stdlib_root, extra_roots, load_env)
+    process_work(work, visiting, seen, ordered, roots, load_env)
 
 # Collect all modules in topological order, prepending the prelude.
 #
@@ -651,11 +693,11 @@ fn visit_module_iter(
 #
 # A headerless entry file keeps its own namespace rather than sharing the
 # prelude's; see name_entry_module.
-fn collect_modules(entry_path: String, stdlib_root: String, extra_roots: List String, load_env: LoadEnv) -> (Maybe LoadIssue, List ParsedModule) !{IO} =
+fn collect_modules(entry_path: String, roots: module_loader.ModuleRoots, load_env: LoadEnv) -> (Maybe LoadIssue, List ParsedModule) !{IO} =
   do
     seen <- ref_new(Nil)
     ordered <- ref_new(Nil)
-    errs <- visit_module_iter(entry_path, stdlib_root, extra_roots, seen, ordered, load_env)
+    errs <- visit_module_iter(entry_path, roots, seen, ordered, load_env)
     match errs with
     | [e | _] -> (Just(e), Nil)
     | Nil ->
@@ -666,7 +708,7 @@ fn collect_modules(entry_path: String, stdlib_root: String, extra_roots: List St
           | Just issue -> (Just(issue), Nil)
           | Nothing ->
               do
-                skip <- skip_prelude(entry_path, stdlib_root, load_env)
+                skip <- skip_prelude(entry_path, roots.stdlib_root, load_env)
                 # THREE dispositions, not two. `skip_prelude` answers "no full
                 # prelude", which covers two cases that now want different things.
                 #
@@ -688,10 +730,10 @@ fn collect_modules(entry_path: String, stdlib_root: String, extra_roots: List St
                 # depends on staying bare, and the floor is safe to prepend without renaming
                 # precisely because it declares no types and no classes — there is
                 # nothing on either axis for the entry to collide with.
-                if entry_path == prelude_path(stdlib_root) then (Nothing, plain_mods)
+                if entry_path == prelude_path(roots.stdlib_root) then (Nothing, plain_mods)
                 else
                   do
-                    (err, prelude) <- prelude_module(stdlib_root, load_env)
+                    (err, prelude) <- prelude_module(roots.stdlib_root, load_env)
                     match prelude with
                     | Nothing -> (err, Nil)
                     | Just mod ->
@@ -990,21 +1032,20 @@ fn add_ctors(mod_name: String, ctors: List ast.TypeConstructor, export_ctors: Bo
 # Resolution context from imports
 # ---------------------------------------------------------------------------
 
-fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict ModuleSymbols, stdlib_root: String,
-                     extra_roots: List String, canonical: Dict String,
+fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String,
                      prelude: PreludeNames, externs: BundleExterns) -> ResolveCtx =
   match mod with
   | ParsedModule mod_name path specs _ _ _ ->
       match dict_get(path, all_symbols) with
       | Nothing -> empty_resolve_ctx()
       | Just own_syms ->
-          apply_imports_to_ctx(specs, all_symbols, stdlib_root, extra_roots,
+          apply_imports_to_ctx(specs, all_symbols, roots,
             empty_resolve_ctx() with (
               value_locals = sym_value_locals(own_syms),
               type_locals = sym_type_locals(own_syms),
               class_locals = sym_class_locals(own_syms),
               canonical_names = canonical,
-              prelude = prelude_seen_from(path, stdlib_root, prelude),
+              prelude = prelude_seen_from(path, roots.stdlib_root, prelude),
               foreign = foreign_externs(own_externs_of(mod_name, sym_extern_names(own_syms)), externs.private),
               extern_names = externs.names))
 
@@ -1019,10 +1060,10 @@ type ExternFact = (declarer: String, path: String, name: String, in_prelude: Boo
 # Every extern declaration in the bundle. The contexts are built without private
 # externs: those only rename value names, never type names.
 fn extern_facts_of(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
-                   stdlib_root: String, extra_roots: List String, canonical: Dict String,
+                   roots: module_loader.ModuleRoots, canonical: Dict String,
                    prelude: PreludeNames) -> List ExternFact =
-  list_flat_map(extern_facts_in_module(prelude_path(stdlib_root), _, defs, ctx_of), modules)
-  where ctx_of = build_resolve_ctx(_, all_symbols, stdlib_root, extra_roots, canonical, prelude, no_externs())
+  list_flat_map(extern_facts_in_module(prelude_path(roots.stdlib_root), _, defs, ctx_of), modules)
+  where ctx_of = build_resolve_ctx(_, all_symbols, roots, canonical, prelude, no_externs())
         defs = type_bodies(modules, ctx_of)
 
 fn no_externs() -> BundleExterns = BundleExterns(private = Nil, names = set_empty())
@@ -1269,18 +1310,35 @@ fn add_module_canonical(acc: Dict String, syms: ModuleSymbols) -> Dict String =
 fn add_canonical(src: Dict String, acc: Dict String) -> Dict String =
   vec_fold(add_canonical_name, acc, dict_values(src))
 
-fn add_canonical_name(acc: Dict String, canonical: String) -> Dict String =
-  if str_find(canonical, ".") == -1 then acc else dict_set(canonical, "", acc)
+# The value of a short-form entry in the canonical table; a full name has "".
+let short_form_tag: String = "short"
 
-fn apply_imports_to_ctx(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols, stdlib_root: String, extra_roots: List String, ctx: ResolveCtx) -> ResolveCtx =
+fn add_canonical_name(acc: Dict String, canonical: String) -> Dict String =
+  if str_find(canonical, ".") == -1 then acc
+  else dict_set(canonical, "", add_short_canonical(acc, canonical))
+
+# A stdlib module may be imported as `import math.int`, so `math.int.product` is a way to
+# spell `stdlib.math.int.product` and is rejected as one. Only a `stdlib.` name has a
+# short form: every other module's first segment is the package's own.
+#
+# The value of an entry says which kind it is: `short_form_tag` for a short form, "" for a
+# full canonical name. `guard_canonical` marks a short form only when its head is not an
+# import alias, because after `import stdlib.string as string` the name `string.helper`
+# is read through the alias, not as a canonical name.
+fn add_short_canonical(acc: Dict String, canonical: String) -> Dict String =
+  if str_starts_with(canonical, "stdlib.") then dict_set(str_slice(canonical, 7, str_len(canonical)), short_form_tag, acc)
+  else acc
+
+
+fn apply_imports_to_ctx(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, ctx: ResolveCtx) -> ResolveCtx =
   match specs with
   | Nil -> ctx
   | Cons spec rest ->
-      apply_imports_to_ctx(rest, all_symbols, stdlib_root, extra_roots,
-        apply_one_import(spec, all_symbols, stdlib_root, extra_roots, ctx))
+      apply_imports_to_ctx(rest, all_symbols, roots,
+        apply_one_import(spec, all_symbols, roots, ctx))
 
-fn apply_one_import(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols, stdlib_root: String, extra_roots: List String, ctx: ResolveCtx) -> ResolveCtx =
-  let Just symbols = spec_symbols(spec, all_symbols, stdlib_root, extra_roots) else ctx
+fn apply_one_import(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, ctx: ResolveCtx) -> ResolveCtx =
+  let Just symbols = spec_symbols(spec, all_symbols, roots) else ctx
   in match spec with
      | module_loader.ImportAlias _ alias _ ->
          ctx_with_alias_type(
@@ -1349,7 +1407,7 @@ fn apply_import_binding(b: ImportBinding, ctx: ResolveCtx) -> ResolveCtx =
   | ImportBinding NsValue name target -> ctx_with_unqual_value(ctx, name, target)
   | ImportBinding NsType name target -> ctx_with_unqual_type(ctx, name, target)
   | ImportBinding NsClass name target -> ctx_with_unqual_class(ctx, name, target)
-  | ImportBinding NsPrefix _ _ -> ctx
+  | ImportBinding (NsPrefix _) _ _ -> ctx
 
 # ---------------------------------------------------------------------------
 # Import diagnostics
@@ -1370,21 +1428,20 @@ fn apply_import_binding(b: ImportBinding, ctx: ResolveCtx) -> ResolveCtx =
 # a name that arrives through `(..)` on a type import is covered like any other.
 
 fn spec_symbols(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
-                stdlib_root: String, extra_roots: List String) -> Maybe ModuleSymbols =
-  match spec_to_path(spec, stdlib_root, extra_roots) with
+                roots: module_loader.ModuleRoots) -> Maybe ModuleSymbols =
+  match spec_to_path(spec, roots) with
   | Nothing -> Nothing
   | Just mod_path -> dict_get(mod_path, all_symbols)
 
 fn spec_bindings(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
-                 stdlib_root: String, extra_roots: List String) -> List ImportBinding =
+                 roots: module_loader.ModuleRoots) -> List ImportBinding =
   # An unresolvable module contributes nothing: collect_modules has already
   # reported it, and a second message about the same line would only distract.
-  match spec_symbols(spec, all_symbols, stdlib_root, extra_roots) with
-  | Nothing -> Nil
-  | Just symbols ->
-      match spec with
-      | module_loader.ImportAlias mod_name alias _ -> [ImportBinding (NsPrefix, alias, mod_name)]
-      | module_loader.ImportSelective _ names _ -> selective_names_bindings(names, symbols)
+  let Just path = spec_to_path(spec, roots) else Nil
+      Just symbols = dict_get(path, all_symbols) else Nil
+  in match spec with
+     | module_loader.ImportAlias mod_name alias _ -> [ImportBinding (NsPrefix(mod_name), alias, path)]
+     | module_loader.ImportSelective _ names _ -> selective_names_bindings(names, symbols)
 
 fn selective_names_bindings(names: List String, symbols: ModuleSymbols) -> List ImportBinding =
   match names with
@@ -1394,26 +1451,27 @@ fn selective_names_bindings(names: List String, symbols: ModuleSymbols) -> List 
 
 # Each binding with the position of the import that makes it.
 fn all_import_bindings(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
-                       stdlib_root: String, extra_roots: List String) -> List(source.SourcePos, ImportBinding) =
-  list_flat_map(\spec -> placed_bindings(spec, all_symbols, stdlib_root, extra_roots), specs)
+                       roots: module_loader.ModuleRoots) -> List(source.SourcePos, ImportBinding) =
+  list_flat_map(\spec -> placed_bindings(spec, all_symbols, roots), specs)
 
 fn placed_bindings(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
-                   stdlib_root: String, extra_roots: List String) -> List(source.SourcePos, ImportBinding) =
-  [(module_loader.import_pos(spec), b) for b in spec_bindings(spec, all_symbols, stdlib_root, extra_roots)]
+                   roots: module_loader.ModuleRoots) -> List(source.SourcePos, ImportBinding) =
+  [(module_loader.import_pos(spec), b) for b in spec_bindings(spec, all_symbols, roots)]
 
-# The first (namespace, name) bound to two DIFFERENT symbols, with the symbol it
+# The first (namespace, name) bound to two DIFFERENT symbols, with the binding it
 # was already bound to. The same symbol twice is legal — importing one name by
-# two routes leaves nothing ambiguous.
-fn first_import_conflict(bindings: List (source.SourcePos, ImportBinding), seen: Dict String) -> Maybe(source.SourcePos, ImportBinding, String) =
+# two routes leaves nothing ambiguous. A module prefix is compared by the module's
+# path, so `import stdlib.math.int as m` and `import math.int as m` agree.
+fn first_import_conflict(bindings: List (source.SourcePos, ImportBinding), seen: Dict ImportBinding) -> Maybe(source.SourcePos, ImportBinding, ImportBinding) =
   match bindings with
   | Nil -> Nothing
   | Cons (pos, b) rest ->
       match dict_get(binding_key(b), seen) with
       | Just previous ->
-          if previous == binding_target(b) then first_import_conflict(rest, seen)
+          if binding_target(previous) == binding_target(b) then first_import_conflict(rest, seen)
           else Just((pos, b, previous))
       | Nothing ->
-          first_import_conflict(rest, dict_set(binding_key(b), binding_target(b), seen))
+          first_import_conflict(rest, dict_set(binding_key(b), b, seen))
 
 fn binding_key(b: ImportBinding) -> String =
   match b with | ImportBinding ns name _ -> ns_tag(ns) ++ " " ++ name
@@ -1426,7 +1484,7 @@ fn ns_tag(ns: ImportNs) -> String =
   | NsValue -> "value"
   | NsType -> "type"
   | NsClass -> "class"
-  | NsPrefix -> "prefix"
+  | NsPrefix _ -> "prefix"
 
 # One kind of name binds nothing yet is legitimate to import, and would otherwise
 # read as unknown: an EXTERN, which is global once its module is bundled — listing
@@ -1492,42 +1550,49 @@ fn unexported_name_message(path: String, mod_name: String, name: String, symbols
   else
     `${path}: import ${mod_name} (${name}): module \`${mod_name}\` exports no \`${name}\`.`
 
-fn conflict_message(path: String, b: ImportBinding, previous: String) -> String =
+# What a diagnostic calls the thing a binding binds: a prefix's module as the import
+# wrote it, any other binding's canonical name.
+fn binding_shown(b: ImportBinding) -> String =
   match b with
-  | ImportBinding NsPrefix alias mod_name ->
-      `${path}: import ${mod_name}: the module prefix \`${alias}\` is already bound to \`${previous}\` in this file — import one of them under another name (\`import ${mod_name} as <alias>\`).`
+  | ImportBinding (NsPrefix written) _ _ -> written
+  | ImportBinding _ _ target -> target
+
+fn conflict_message(path: String, b: ImportBinding, previous: ImportBinding) -> String =
+  match b with
+  | ImportBinding (NsPrefix mod_name) alias _ ->
+      `${path}: import ${mod_name}: the module prefix \`${alias}\` is already bound to \`${binding_shown(previous)}\` in this file — import one of them under another name (\`import ${mod_name} as <alias>\`).`
   | ImportBinding _ name target ->
-      `${path}: \`${name}\` is imported twice in this file, from two different symbols (\`${previous}\` and \`${target}\`) — a bare \`${name}\` would silently mean the last one. Import at most one, or import the modules whole and qualify.`
+      `${path}: \`${name}\` is imported twice in this file, from two different symbols (\`${binding_shown(previous)}\` and \`${target}\`) — a bare \`${name}\` would silently mean the last one. Import at most one, or import the modules whole and qualify.`
 
 # Nothing for a whole-module import (it lists no names) and for a module that did
 # not resolve, so the three guards read as one "or this spec has nothing to say".
 fn unknown_name_in_spec(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
-                        stdlib_root: String, extra_roots: List String, path: String) -> Maybe LoadIssue =
+                        roots: module_loader.ModuleRoots, path: String) -> Maybe LoadIssue =
   let module_loader.ImportSelective mod_name names pos = spec else Nothing
-      Just symbols = spec_symbols(spec, all_symbols, stdlib_root, extra_roots) else Nothing
+      Just symbols = spec_symbols(spec, all_symbols, roots) else Nothing
       Just name = first_unbound_name(names, symbols) else Nothing
   in Just(LoadIssue(path, pos, unknown_import_message(path, mod_name, name, symbols)))
 
 fn first_unknown_import(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
-                        stdlib_root: String, extra_roots: List String, path: String) -> Maybe LoadIssue =
-  find_map(\spec -> unknown_name_in_spec(spec, all_symbols, stdlib_root, extra_roots, path), specs)
+                        roots: module_loader.ModuleRoots, path: String) -> Maybe LoadIssue =
+  find_map(\spec -> unknown_name_in_spec(spec, all_symbols, roots, path), specs)
 
 fn module_import_error(mod: ParsedModule, all_symbols: Dict ModuleSymbols,
-                       stdlib_root: String, extra_roots: List String) -> Maybe LoadIssue =
+                       roots: module_loader.ModuleRoots) -> Maybe LoadIssue =
   match mod with
   | ParsedModule _ path specs _ _ _ ->
-      match first_unknown_import(specs, all_symbols, stdlib_root, extra_roots, path) with
+      match first_unknown_import(specs, all_symbols, roots, path) with
       | Just issue -> Just(issue)
       | Nothing ->
           match first_import_conflict(
-                  all_import_bindings(specs, all_symbols, stdlib_root, extra_roots),
+                  all_import_bindings(specs, all_symbols, roots),
                   dict_empty()) with
           | Nothing -> Nothing
           | Just (pos, b, previous) -> Just(LoadIssue(path, pos, conflict_message(path, b, previous)))
 
 fn validate_imports(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
-                    stdlib_root: String, extra_roots: List String) -> Maybe LoadIssue =
-  find_map(\mod -> module_import_error(mod, all_symbols, stdlib_root, extra_roots), modules)
+                    roots: module_loader.ModuleRoots) -> Maybe LoadIssue =
+  find_map(\mod -> module_import_error(mod, all_symbols, roots), modules)
 
 # ---------------------------------------------------------------------------
 # AST qualification
@@ -1624,7 +1689,14 @@ fn alias_export(alias: String, symbol: String, aliases: Dict (Dict String)) -> M
 #   F. Anything left: a typo, or a hand-written canonical name.
 #      `guard_canonical` separates the last from the rest and must run here,
 #      after D has declined — running it earlier would reject `sealed.unseal`,
-#      whose canonical form is in the same table.
+#      whose canonical form is in the same table. F also marks the SHORT form of
+#      a stdlib canonical name (`math.int.product`, from `stdlib.math.int.product`),
+#      EXCEPT when its head is an import alias in this module: that name reaches
+#      infer unmarked, so the not-exported hint survives. The scenario: `import
+#      stdlib.string as string`, then `string.<unexported fn>` — D declined it
+#      because the fn is not exported, and marking it would answer "is a canonical
+#      name" to a reader who did use the alias. Full `stdlib.` forms are marked
+#      whatever the head.
 fn qualify_value_name(ctx: ResolveCtx, scope: List String, name: String) -> String =
   match claim_value_name(ctx, scope, name) with
   | Claimed resolved -> resolved
@@ -1733,10 +1805,25 @@ fn is_reserved_local(ctx: ResolveCtx, name: String) -> Bool =
 # `demo.dup_one.x` the binder is `demo`, and without that test a parameter named
 # after a module turns a correct chain into a rejected program. A type name's head
 # is never a local.
+#
+# A SHORT form (`math.int.product`, see `add_short_canonical`) is marked only when its head
+# is not an import alias in this module. An alias head is read through the alias, so the name
+# stays unmarked and reaches inference as an unknown name with the not-exported note.
 fn guard_canonical(ctx: ResolveCtx, name: String) -> String =
   match dict_get(name, ctx.canonical_names) with
   | Nothing -> name
-  | Just _ -> source.canonical_marker ++ name
+  | Just kind ->
+      if kind == short_form_tag && head_is_import_alias(ctx, source_head(name)) then name
+      else source.canonical_marker ++ name
+
+fn source_head(name: String) -> String =
+  match string.split_once(name, ".") with
+  | Nothing -> name
+  | Just (head, _) -> head
+
+# Value and type aliases are bound together by an import, so either table says so.
+fn head_is_import_alias(ctx: ResolveCtx, head: String) -> Bool =
+  dict_member(head, ctx.alias_val_exports) || dict_member(head, ctx.alias_type_exports)
 
 # An extern no declaring module exports, or that writes `local`, is reachable only from
 # a module that declares it (spec-v0 §Externs). `foreign_externs` holds the ones declared
@@ -2056,23 +2143,22 @@ type BundleNames = (all_symbols: Dict ModuleSymbols, canonical: Dict String, pre
                     externs: BundleExterns, extern_decl_error: Maybe (String, source.SourcePos, String),
                     qualified: List QualifiedModule)
 
-fn bundle_names(modules: List ParsedModule, entry_path: String, stdlib_root: String, extra_roots: List String) -> BundleNames =
+fn bundle_names(modules: List ParsedModule, entry_path: String, roots: module_loader.ModuleRoots) -> BundleNames =
   let all_symbols = build_all_symbols(modules, entry_path)
       canonical = all_canonical_names(all_symbols)
-      prelude = prelude_names(modules, all_symbols, stdlib_root)
-      facts = extern_facts_of(modules, all_symbols, stdlib_root, extra_roots, canonical, prelude)
+      prelude = prelude_names(modules, all_symbols, roots.stdlib_root)
+      facts = extern_facts_of(modules, all_symbols, roots, canonical, prelude)
       externs = bundle_externs_of(facts)
   in BundleNames(all_symbols = all_symbols, canonical = canonical, prelude = prelude, externs = externs,
                  extern_decl_error = maybe_or_else(unsafe_pure_decl_error(facts), export_local_extern_error(facts)),
-                 qualified = list_map(qualify_one(_, all_symbols, stdlib_root, extra_roots, canonical, prelude, externs), modules))
+                 qualified = list_map(qualify_one(_, all_symbols, roots, canonical, prelude, externs), modules))
 
-fn qualify_one(mod: ParsedModule, all_symbols: Dict ModuleSymbols, stdlib_root: String,
-               extra_roots: List String, canonical: Dict String, prelude: PreludeNames,
+fn qualify_one(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String, prelude: PreludeNames,
                externs: BundleExterns) -> QualifiedModule =
   let ParsedModule _ path _ _ ctor_types decls = mod
-      published = PublishedTypes(in_prelude = path == prelude_path(stdlib_root), ctor_types = ctor_types)
+      published = PublishedTypes(in_prelude = path == prelude_path(roots.stdlib_root), ctor_types = ctor_types)
   in QualifiedModule(path = path,
-                     decls = qualify_decls(build_resolve_ctx(mod, all_symbols, stdlib_root, extra_roots, canonical, prelude, externs),
+                     decls = qualify_decls(build_resolve_ctx(mod, all_symbols, roots, canonical, prelude, externs),
                                            list_map(publish_if_marked(published, _), decls)))
 
 # Which of a module's type declarations publish their representation.
@@ -2596,7 +2682,7 @@ fn first_one_ctor_clash(ctx: ResolveCtx, vocab: TypeVocab,
 # A module's ResolveCtx is built only when it has a candidate, which most do not.
 # Returns the module's path with the clash, since its position is in THAT file.
 fn find_one_ctor_clash(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
-                       stdlib_root: String, extra_roots: List String, canonical: Dict String,
+                       roots: module_loader.ModuleRoots, canonical: Dict String,
                        prelude: PreludeNames, externs: BundleExterns,
                        vocab: TypeVocab) -> Maybe (String, source.SourcePos, String) =
   match modules with
@@ -2605,12 +2691,12 @@ fn find_one_ctor_clash(modules: List ParsedModule, all_symbols: Dict ModuleSymbo
       match mod with
       | ParsedModule _ path _ _ _ decls ->
           match list_filter_map(one_ctor_named_apart, decls) with
-          | [] -> find_one_ctor_clash(rest, all_symbols, stdlib_root, extra_roots, canonical, prelude, externs, vocab)
+          | [] -> find_one_ctor_clash(rest, all_symbols, roots, canonical, prelude, externs, vocab)
           | candidates ->
-              match first_one_ctor_clash(build_resolve_ctx(mod, all_symbols, stdlib_root, extra_roots, canonical, prelude, externs),
+              match first_one_ctor_clash(build_resolve_ctx(mod, all_symbols, roots, canonical, prelude, externs),
                                          vocab, candidates) with
               | Just (pos, msg) -> Just((path, pos, msg))
-              | Nothing -> find_one_ctor_clash(rest, all_symbols, stdlib_root, extra_roots, canonical, prelude, externs, vocab)
+              | Nothing -> find_one_ctor_clash(rest, all_symbols, roots, canonical, prelude, externs, vocab)
 
 # ---------------------------------------------------------------------------
 # Post-qualification assertion: no qualified name may start with '.'
@@ -2643,9 +2729,8 @@ fn validate_qualified_decls(decls: List ast.Decl) -> Maybe(source.SourcePos, Str
 # Imports are validated FIRST. A bad import makes the names it should have bound
 # resolve to something else or to nothing, so every later check reports a symptom
 # of it — under its own name, somewhere the import is not mentioned.
-fn make_bundle_or_err(modules: List ParsedModule, entry_path: String, stdlib_root: String,
-                      extra_roots: List String, names: BundleNames) -> BundleResult =
-  match validate_imports(modules, names.all_symbols, stdlib_root, extra_roots) with
+fn make_bundle_or_err(modules: List ParsedModule, entry_path: String, roots: module_loader.ModuleRoots, names: BundleNames) -> BundleResult =
+  match validate_imports(modules, names.all_symbols, roots) with
   | Just issue -> BundleErr(issue_pos_for_entry(issue, entry_path), issue_message(issue))
   | Nothing ->
     match names.extern_decl_error with
@@ -2657,8 +2742,8 @@ fn make_bundle_or_err(modules: List ParsedModule, entry_path: String, stdlib_roo
           match validate_type_names(qualified) with
           | Just (pos, err_msg) -> BundleErr(pos, err_msg)
           | Nothing ->
-            match find_one_ctor_clash(modules, names.all_symbols, stdlib_root, extra_roots, names.canonical, names.prelude, names.externs,
-                                      type_vocab(names.all_symbols, stdlib_root)) with
+            match find_one_ctor_clash(modules, names.all_symbols, roots, names.canonical, names.prelude, names.externs,
+                                      type_vocab(names.all_symbols, roots.stdlib_root)) with
             | Just (path, pos, err_msg) -> BundleErr(pos_for_entry(path, pos, entry_path), err_msg)
             | Nothing ->
             match deriving.validate_deriving_decls(qualified) with
@@ -2708,7 +2793,7 @@ export fn bundle_source_with_decl(src: String, entry_path: String, decl: ast.Dec
     loaded <- load_bundle(entry_path, root, extra_roots, [decl], with_entry_source(entry_path, src, load_env))
     match loaded with
     | LoadFailed pos msg -> BundleErr(pos, msg)
-    | LoadedBundle modules names -> make_bundle_or_err(modules, entry_path, root, extra_roots, names)
+    | LoadedBundle modules names roots -> make_bundle_or_err(modules, entry_path, roots, names)
 
 fn with_entry_source(entry_path: String, src: String, load_env: LoadEnv) -> LoadEnv =
   load_env_with_overlay(dict_set(entry_path, src, load_env_overlay(load_env)), load_env)
@@ -2722,21 +2807,27 @@ export fn bundle_with_entry_decls(path: source.FilePath, stdlib_root: source.Std
     load_env <- new_load_env()
     bundle_entry(source.filepath_str(path), stdlib_root, extra_roots, load_env)
 
-# Every bundle is loaded here: its modules, and the names they are qualified against.
-# `entry_extra` is appended to the entry module's declarations before either is computed.
+# Every bundle is loaded here: its modules, the names they are qualified against, and the
+# roots they were resolved with. `entry_extra` is appended to the entry module's
+# declarations before the names are computed.
 type LoadedBundle =
   | LoadFailed source.SourcePos String
-  | LoadedBundle (List ParsedModule) BundleNames
+  | LoadedBundle (List ParsedModule) BundleNames module_loader.ModuleRoots
 
+# The stdlib's top-level names are listed once here, for the whole bundle. A stdlib root
+# that cannot be listed fails the bundle, at no position, naming the root.
 fn load_bundle(entry_path: String, root: String, extra_roots: List String, entry_extra: List ast.Decl,
                load_env: LoadEnv) -> LoadedBundle !{IO} =
-  do
-    (err, loaded) <- collect_modules(entry_path, root, extra_roots, load_env)
-    match err with
-    | Just issue -> LoadFailed(issue_pos_for_entry(issue, entry_path), issue_message(issue))
-    | Nothing ->
-        let modules = list_map(append_to_entry(entry_path, entry_extra, _), loaded)
-        in LoadedBundle(modules, bundle_names(modules, entry_path, root, extra_roots))
+  match module_loader.load_module_roots(root, extra_roots) with
+  | Err msg -> LoadFailed(no_pos(), msg)
+  | Ok roots ->
+      do
+        (err, loaded) <- collect_modules(entry_path, roots, load_env)
+        match err with
+        | Just issue -> LoadFailed(issue_pos_for_entry(issue, entry_path), issue_message(issue))
+        | Nothing ->
+            let modules = list_map(append_to_entry(entry_path, entry_extra, _), loaded)
+            in LoadedBundle(modules, bundle_names(modules, entry_path, roots), roots)
 
 fn append_to_entry(entry_path: String, extra: List ast.Decl, mod: ParsedModule) -> ParsedModule =
   match mod with
@@ -2752,8 +2843,8 @@ fn bundle_entry(entry_path: String, stdlib_root: source.StdlibRoot, extra_roots:
     loaded <- load_bundle(entry_path, root, extra_roots, Nil, load_env)
     match loaded with
     | LoadFailed pos msg -> (BundleErr(pos, msg), Nil)
-    | LoadedBundle modules names ->
-        (make_bundle_or_err(modules, entry_path, root, extra_roots, names),
+    | LoadedBundle modules names roots ->
+        (make_bundle_or_err(modules, entry_path, roots, names),
          list_flat_map(\m -> if m.path == entry_path then m.decls else Nil, names.qualified))
 
 # A question asked in a buffer's scope: the buffer's bundle, and the expression with its
@@ -2771,20 +2862,20 @@ export fn bundle_source_with_question(src: String, entry_path: String, question:
     loaded <- load_bundle(entry_path, root, extra_roots, Nil, with_entry_source(entry_path, src, load_env))
     match loaded with
     | LoadFailed pos msg -> QuestionBundleErr(pos, msg)
-    | LoadedBundle modules names ->
-        match make_bundle_or_err(modules, entry_path, root, extra_roots, names) with
+    | LoadedBundle modules names roots ->
+        match make_bundle_or_err(modules, entry_path, roots, names) with
         | BundleErr pos msg -> QuestionBundleErr(pos, msg)
-        | BundleOk bundled -> qualify_question(question, entry_path, root, extra_roots, modules, names, bundled)
+        | BundleOk bundled -> qualify_question(question, entry_path, roots, modules, names, bundled)
 
 # Type names are checked here, as validate_type_names checks a declaration's: an unknown
 # one would otherwise reach the checker as a fresh opaque type.
-fn qualify_question(question: ast.Expr, entry_path: String, root: String, extra_roots: List String,
+fn qualify_question(question: ast.Expr, entry_path: String, roots: module_loader.ModuleRoots,
                     modules: List ParsedModule, names: BundleNames,
                     bundled: List (List ast.Decl)) -> QuestionBundle =
   let pos = ast.expr_pos(question)
       Just entry = find(\m -> parsed_path(m) == entry_path, modules)
         else QuestionBundleErr(pos, "internal: the entry module was not loaded")
-      ctx = build_resolve_ctx(entry, names.all_symbols, root, extra_roots, names.canonical,
+      ctx = build_resolve_ctx(entry, names.all_symbols, roots, names.canonical,
                               names.prelude, names.externs)
       qualified = qualify_expr(ctx, Nil, question)
       declared = declared_type_names(list_flat_map(\m -> m.decls, names.qualified), dict_empty())
@@ -2828,7 +2919,7 @@ fn qualify_debug_lines_acc(ctx: ResolveCtx, decls: List ast.Decl, acc: List Stri
   | Cons d rest ->
       qualify_debug_lines_acc(ctx, rest, Cons(qualify_debug_line(ctx, d), acc))
 
-fn dump_qualify_module(mod: ParsedModule, all_symbols: Dict ModuleSymbols, stdlib_root: String,
+fn dump_qualify_module(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots,
                        canonical: Dict String, prelude: PreludeNames,
                        externs: BundleExterns) -> List String =
   match mod with
@@ -2836,31 +2927,34 @@ fn dump_qualify_module(mod: ParsedModule, all_symbols: Dict ModuleSymbols, stdli
       Cons(module_header_line(mod_name),
       Cons(ctx_status_line(path, all_symbols),
       qualify_debug_lines_acc(
-        build_resolve_ctx(mod, all_symbols, stdlib_root, Nil, canonical, prelude, externs),
+        build_resolve_ctx(mod, all_symbols, roots, canonical, prelude, externs),
         decls, Nil)))
 
 # Same once-per-bundle rule as `make_bundle_or_err`: build the canonical table
 # here, not inside the per-module function, or the debug dump is quadratic.
-fn dump_qualify_modules_acc(modules: List ParsedModule, all_symbols: Dict ModuleSymbols, stdlib_root: String) -> List String =
-  dump_qualify_modules_with(modules, all_symbols, stdlib_root, canonical, prelude,
-                            bundle_externs_of(extern_facts_of(modules, all_symbols, stdlib_root, Nil, canonical, prelude)))
+fn dump_qualify_modules_acc(modules: List ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots) -> List String =
+  dump_qualify_modules_with(modules, all_symbols, roots, canonical, prelude,
+                            bundle_externs_of(extern_facts_of(modules, all_symbols, roots, canonical, prelude)))
   where canonical = all_canonical_names(all_symbols)
-        prelude = prelude_names(modules, all_symbols, stdlib_root)
+        prelude = prelude_names(modules, all_symbols, roots.stdlib_root)
 
 fn dump_qualify_modules_with(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
-                             stdlib_root: String, canonical: Dict String,
+                             roots: module_loader.ModuleRoots, canonical: Dict String,
                              prelude: PreludeNames, externs: BundleExterns) -> List String =
   match modules with
   | Nil -> Nil
   | Cons mod rest ->
-      list_append(dump_qualify_module(mod, all_symbols, stdlib_root, canonical, prelude, externs),
-                  dump_qualify_modules_with(rest, all_symbols, stdlib_root, canonical, prelude, externs))
+      list_append(dump_qualify_module(mod, all_symbols, roots, canonical, prelude, externs),
+                  dump_qualify_modules_with(rest, all_symbols, roots, canonical, prelude, externs))
 
 export fn dump_qualify_file(path: source.FilePath, stdlib_root: source.StdlibRoot) -> List String !{IO} =
-  do
-    load_env <- new_load_env()
-    (err, modules) <- collect_modules(source.filepath_str(path), source.stdlib_root_str(stdlib_root), Nil, load_env)
-    match err with
-    | Just issue -> Cons("ERROR: " ++ issue_message(issue), Nil)
-    | Nothing -> dump_qualify_modules_acc(modules, build_all_symbols(modules, source.filepath_str(path)), source.stdlib_root_str(stdlib_root))
+  match module_loader.load_module_roots(source.stdlib_root_str(stdlib_root), Nil) with
+  | Err msg -> Cons("ERROR: " ++ msg, Nil)
+  | Ok roots ->
+      do
+        load_env <- new_load_env()
+        (err, modules) <- collect_modules(source.filepath_str(path), roots, load_env)
+        match err with
+        | Just issue -> Cons("ERROR: " ++ issue_message(issue), Nil)
+        | Nothing -> dump_qualify_modules_acc(modules, build_all_symbols(modules, source.filepath_str(path)), roots)
 

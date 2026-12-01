@@ -63,6 +63,14 @@ fn main() -> Unit !{IO} =
     # externs of an imported module, bare, never qualified
     offered(state, session, pn, "bit_o", "bit_or")
     not_offered(state, session, pn, "bits.bit_o", "bits.bit_or")
+    # imports without the `stdlib.` prefix read the stdlib's module, not a cwd-relative path
+    let short = compiler.StatefulSession(0,
+      foldable_to_vec(["import math.int", "import bits", "import tui.geometry as geo"]),
+      foldable_to_vec(["fn my_helper_fn() -> Int = 1"]))
+    offered(state, short, pn, "int.prod", "int.product")
+    offered(state, short, pn, "geo.size_c", "geo.size_cols")
+    offered(state, short, pn, "bit_o", "bit_or")
+    not_offered(state, short, pn, "bits.bit_o", "bits.bit_or")
     # prefix extraction: digits continue a name but cannot start one; `.` and `:` continue
     (p1, _) <- repl.completion_candidates_local("1 + ab9", session, pn)
     assert_true(state, "digit continues a prefix", p1 == "ab9")

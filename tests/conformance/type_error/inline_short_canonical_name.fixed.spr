@@ -1,0 +1,5 @@
+module main
+
+import math.int (product)
+
+fn total(xs: List Int) -> Int = product(xs)

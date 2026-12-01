@@ -9,7 +9,7 @@ import testsupport.envvar as envvar
 
 # PACKAGE ROOTS MUST REACH THE ENV TYPECHECK PATH.
 #
-# `module_loader.resolve_module_path(name, stdlib_root, extra_roots)` is the resolver that
+# `module_loader.resolve_module_path(name, roots)` is the resolver that
 # honours extra package roots, and until this change its ONLY callers were in
 # `bundler.sprout`. The env path — `build_import_pairs` → `load_module`, reached from
 # `compile_source_with_root` — called `module_name_to_path` instead, which knows only
@@ -47,6 +47,15 @@ fn is_ok(result: compiler.CompileResult) -> Bool =
   | compiler.CompileOk _ -> true
   | compiler.CompileFail _ -> false
 
+# Whether `demo.greet` resolves, given the stdlib root and the package roots.
+fn greet_resolves(root: String, packages: List String) -> Bool !{IO} =
+  match module_loader.load_module_roots(root, packages) with
+  | Err _ -> false
+  | Ok loaded ->
+      match module_loader.resolve_module_path(source.ModuleName("demo.greet"), loaded) with
+      | Nothing -> false
+      | Just _ -> true
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -54,14 +63,11 @@ fn main() -> Unit !{IO} =
     let roots = Cons(package_root, Nil)
 
     # --- the resolver itself already knew how; nothing called it this way ---
-    assert_true(state, "resolve_module_path finds a module under an extra root",
-      match module_loader.resolve_module_path(source.ModuleName("demo.greet"), root, roots) with
-      | Nothing -> false
-      | Just _ -> true)
+    with_root <- greet_resolves(root, roots)
+    assert_true(state, "resolve_module_path finds a module under an extra root", with_root)
+    without_root <- greet_resolves(root, Nil)
     assert_true(state, "resolve_module_path does NOT find it without the extra root",
-      match module_loader.resolve_module_path(source.ModuleName("demo.greet"), root, Nil) with
-      | Nothing -> true
-      | Just _ -> false)
+      without_root == false)
 
     # --- the env path, which is the actual regression ---
     with_roots <- compiler.compile_source_with_roots(

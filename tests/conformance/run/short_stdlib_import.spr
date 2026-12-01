@@ -1,0 +1,14 @@
+import math.int (product)
+import stdlib.math.int as m
+import math.int as m
+import string
+
+# A stdlib module imports without its `stdlib.` prefix when the first segment is a
+# stdlib top-level name. Both spellings name one module, so binding one alias to both
+# is not a conflict.
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(product([1, 2, 3, 4])))
+    print(int_to_string(m.product([2, 5])))
+    print(string.trim("  short  "))

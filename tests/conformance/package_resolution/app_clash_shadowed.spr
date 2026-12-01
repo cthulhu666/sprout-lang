@@ -1,0 +1,8 @@
+module main
+import math.int (product)
+
+# `math` is a stdlib name, so this is `stdlib.math.int`. The package root also holds
+# `math/int.sprout`: the import is ambiguous and is refused, not resolved to either.
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(product([1, 2, 3])))

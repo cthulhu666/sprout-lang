@@ -1,0 +1,1 @@
+ERROR: check: `math.int.product` is a canonical name, not a way to reach a module — reach `product` through `math.int`'s import alias, or unqualified inside it (spec-v0 §3) in function main.total

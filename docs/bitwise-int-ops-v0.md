@@ -466,7 +466,7 @@ Purely additive. No existing program changes meaning.
 
 - **Module resolution needs no change.** `module_loader.sprout:179-185` maps `stdlib.*`
   to a path mechanically, so `stdlib.bits` → `stdlib/bits.sprout` resolves with no
-  loader edit. (Extending `module_name_to_path`'s scope is out of bounds regardless.)
+  loader edit. (Extending `module_loader.resolve_module_path`'s scope is out of bounds regardless.)
 - **No bundler type-list entry.** `bundler.undeclared_type_names` (`:1126`) exists for
   opaque *types* that reach a type position only through an extern signature; these
   signatures mention only `Int`.

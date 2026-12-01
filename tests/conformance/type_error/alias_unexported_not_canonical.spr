@@ -1,0 +1,11 @@
+module main
+
+import stdlib.string as string
+
+# `last_index_of` is declared in stdlib.string but not exported. `string` is an import
+# alias, so `string.last_index_of` is read through it: an unknown name with the
+# not-exported note. It is not the canonical name `stdlib.string.last_index_of`, even
+# though its short form spells the same way.
+
+fn use_it() -> Int = string.last_index_of("a.b", ".")
+#~^ ERROR

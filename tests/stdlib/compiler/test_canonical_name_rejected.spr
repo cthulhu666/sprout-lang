@@ -45,6 +45,35 @@ fn canonical_private_value() -> String =
 fn use_it() -> Int = demo.dup_one.hidden_helper()
 `
 
+# A stdlib module imports without its prefix, so `math.int.product` is the SHORT canonical
+# name of `stdlib.math.int.product` and is rejected on the same terms.
+fn short_stdlib_value() -> String =
+  `import math.int (product)
+
+fn use_it() -> Int = math.int.product([1, 2])
+`
+
+fn short_stdlib_value_long_import() -> String =
+  `import stdlib.math.int (product)
+
+fn use_it() -> Int = math.int.product([1, 2])
+`
+
+# `last_index_of` is declared in stdlib.string and not exported. `string` is an import
+# alias, so the name is read through it: unknown, with the not-exported note. Its short
+# canonical form spells the same, which must not turn it into a canonical-name error.
+fn alias_head_unexported_value() -> String =
+  `import stdlib.string as string
+
+fn use_it() -> Int = string.last_index_of("a.b", ".")
+`
+
+fn alias_head_unexported_type() -> String =
+  `import stdlib.string as string
+
+fn use_it(x: string.Nope) -> Int = 1
+`
+
 fn canonical_type() -> String =
   `import demo.sealed as sealed
 
@@ -96,6 +125,15 @@ type Outer = (dup_one: Inner)
 fn get(demo: Outer) -> Int = demo.dup_one.hidden_helper
 `
 
+# The short form of a stdlib name must not take record access with it: a local named
+# `math` heads a field chain that spells `math.int.product`.
+fn local_head_shadowing_a_stdlib_name() -> String =
+  `type Inner = (product: Int)
+type Outer = (int: Inner)
+
+fn get(math: Outer) -> Int = math.int.product
+`
+
 # A record type reaches inference through field resolution, which raises its own
 # "Unknown record type or field" rather than the bundler's type check — so the
 # marker reached a user-facing message verbatim.
@@ -133,6 +171,31 @@ fn main() -> Unit !{IO} =
     exported <- check(canonical_exported_value(), root)
     assert_true(state, "a canonical name is rejected even for an exported symbol",
       names_the_rule(exported))
+
+    short_val <- check(short_stdlib_value(), root)
+    assert_true(state, "a short stdlib canonical name is rejected",
+      names_the_rule(short_val))
+    assert_true(state, "the message names the short spelling",
+      string.contains(short_val, "`math.int.product`"))
+
+    short_long_import <- check(short_stdlib_value_long_import(), root)
+    assert_true(state, "a short canonical name is rejected whichever way the module was imported",
+      names_the_rule(short_long_import))
+
+    stdlib_shadow <- check(local_head_shadowing_a_stdlib_name(), root)
+    assert_true(state, "a local whose name is a stdlib name keeps its field chain",
+      stdlib_shadow == "")
+
+    alias_val <- check(alias_head_unexported_value(), root)
+    assert_true(state, "a name whose head is an import alias is not a canonical name",
+      names_the_rule(alias_val) == false)
+    assert_true(state, "it is an unknown name with the not-exported note",
+      string.contains(alias_val, "Unknown variable: string.last_index_of")
+        && string.contains(alias_val, "check that it is exported"))
+
+    alias_type <- check(alias_head_unexported_type(), root)
+    assert_true(state, "an unknown type through an import alias is not a canonical name",
+      names_the_rule(alias_type) == false && alias_type != "")
 
     private_val <- check(canonical_private_value(), root)
     assert_true(state, "a canonical name no longer reaches a private function",

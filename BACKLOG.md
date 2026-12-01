@@ -1084,12 +1084,11 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   non-`stdlib.` import resolves to `Nothing`" gap as its degenerate single-package case, subsuming
   the `examples.*` item below. Phased plan in §10, semantics before mechanics.
 - [ ] `P2` **Module resolution guesses one path and never probes.**
-  `module_loader.resolve_module_path` is pure, so it consults only the FIRST package root, and the
-  prefixless form stops at depth 1: `import math` works, `import math.int` is read as a
-  package-root path (it now fails with a `did you mean stdlib.math.int?` hint). A missing file is
-  an error at the import line, so the guess is no longer silent. Fix: return candidate paths, probe
-  them in the `!{IO}` loader, and hand the chosen path to `apply_one_import` so the two agree.
-  Open: does the stdlib root outrank package roots?
+  `module_loader.resolve_module_path` is pure, so it consults only the FIRST package root: a file
+  that exists only under a later root is reported missing. A missing file is an error at the
+  import line, so the guess is not silent. Fix: return candidate paths, probe them in the `!{IO}`
+  loader, and hand the chosen path to `apply_one_import` so the two agree. The stdlib side is
+  settled: it owns its top-level names, so a stdlib name never reaches a package root.
 - [ ] `P3` **A malformed import line is dropped without a word.** `import` with no module name, or
   `import X as` with no alias, makes `module_loader.parse_import_line` return `Nothing`;
   `collect_imports_from_lines` skips it and `strip_headers` hides the line from the parser, so

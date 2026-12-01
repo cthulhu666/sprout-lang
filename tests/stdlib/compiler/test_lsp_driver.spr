@@ -1,9 +1,11 @@
 module main
-import stdlib.test (check_eq, run_suite)
+import stdlib.test (TestCase, check_eq, run_suite)
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.lsp_driver as lsp
 import stdlib.compiler.source as source
 import stdlib.json as json
+import stdlib.string as string
+import testsupport.envvar as envvar
 
 fn hover_params_json(uri: json.Json, position: json.Json) -> json.Json =
   json.JsonObject(
@@ -48,8 +50,27 @@ fn rendered(value: Maybe json.Json) -> String =
   | Nothing -> ""
   | Just j -> stringified(j)
 
+fn stdlib_root() -> String !{IO} =
+  match envvar.read("SPROUT_STDLIB_ROOT") with
+  | Just root -> root
+  | Nothing -> "stdlib"
+
+# Go-to-definition of `word` in `src`, as JSON text, or "" when there is none.
+fn definition_text(word: String, src: String) -> String !{IO} =
+  do
+    root <- stdlib_root()
+    state <- lsp.build_lsp_state(root, Nil)
+    rendered(lsp.definition_for_word(word, src, "file:///entry.spr", state))
+
 fn main() -> Unit !{IO} =
-  run_suite("lsp_driver", [
+  do
+    # A short-form import resolves through the same rule the bundler uses.
+    short_qualified <- definition_text("mi.product", "import math.int as mi\n")
+    short_selective <- definition_text("product", "import math.int (product)\n")
+    long_qualified <- definition_text("mi.product", "import stdlib.math.int as mi\n")
+    run_suite("lsp_driver", cases(short_qualified, short_selective, long_qualified))
+
+fn cases(short_qualified: String, short_selective: String, long_qualified: String) -> Vec TestCase = [
     # parse_content_length
     check_eq("parse_content_length: valid header",
       lsp.parse_content_length("Content-Length: 42"), Just(42)),
@@ -208,5 +229,11 @@ fn main() -> Unit !{IO} =
     check_eq("a warning diagnostic is severity 2",
       stringified(lsp.diag_to_lsp(compiler.DiagWarning(at(1, 1), "meh"))),
       "{\"range\":{\"start\":{\"line\":0,\"character\":0},"
-        ++ "\"end\":{\"line\":0,\"character\":0}},\"severity\":2,\"message\":\"meh\"}")
-  ])
+        ++ "\"end\":{\"line\":0,\"character\":0}},\"severity\":2,\"message\":\"meh\"}"),
+    check_eq("go-to-definition follows a short-form alias import",
+      string.contains(short_qualified, "/math/int.sprout"), true),
+    check_eq("go-to-definition follows a short-form selective import",
+      string.contains(short_selective, "/math/int.sprout"), true),
+    check_eq("a short and a `stdlib.` spelling find the same file",
+      short_qualified, long_qualified)
+  ]

@@ -4,18 +4,48 @@ import stdlib.test (TestCase, check_eq, run_suite)
 import stdlib.compiler.module_loader as module_loader
 import stdlib.compiler.source as source
 
-# `module_name_to_path`'s three cases: a `stdlib.*` name, a bare name (both under
-# the stdlib root) and a dotted non-stdlib name, which it leaves to the package roots.
+# `resolve_module_path`: the stdlib owns its top-level names (the `*.sprout` stems and the
+# subdirectories under the stdlib root). A `stdlib.` name, and a name whose first segment
+# is one of those, resolve under the stdlib root. Anything else resolves under the first
+# package root, and to nothing when there is none.
 
-fn path_of(name: String) -> Maybe String =
-  module_loader.module_name_to_path(source.ModuleName(name), "/proj/stdlib")
+let stdlib_names: List String =
+  ["math", "list", "string", "tui", "unicode", "linalg", "compiler", "prelude", "test"]
+
+fn path_in(name: String, packages: List String) -> Maybe String =
+  module_loader.resolve_module_path(source.ModuleName(name),
+    module_loader.module_roots("/proj/stdlib", stdlib_names, packages))
+
+fn path_of(name: String) -> Maybe String = path_in(name, ["/proj/pkg"])
 
 fn main() -> Unit !{IO} =
-  run_suite("module_name_to_path", [
+  run_suite("resolve_module_path", [
     check_eq("a stdlib name maps its dots to directories",
              path_of("stdlib.compiler.ast"), Just("/proj/stdlib/compiler/ast.sprout")),
-    check_eq("a bare name sits at the stdlib root",
+    check_eq("a short name with a file-based first segment is the stdlib's",
+             path_of("math.int"), Just("/proj/stdlib/math/int.sprout")),
+    check_eq("a short name with a directory-only first segment is the stdlib's",
+             path_of("tui.app"), Just("/proj/stdlib/tui/app.sprout")),
+    check_eq("a short name with a deeper path keeps every segment",
+             path_of("unicode.width"), Just("/proj/stdlib/unicode/width.sprout")),
+    check_eq("a bare stdlib name sits at the stdlib root",
              path_of("string"), Just("/proj/stdlib/string.sprout")),
-    check_eq("a dotted non-stdlib name is not the stdlib's",
-             path_of("postgres.wire"), Nothing)
+    check_eq("the prelude is a stdlib name",
+             path_of("prelude"), Just("/proj/stdlib/prelude.sprout")),
+    check_eq("a bare non-stdlib name goes to the package root",
+             path_of("nope"), Just("/proj/pkg/nope.sprout")),
+    check_eq("a bare non-stdlib name with no package root resolves to nothing",
+             path_in("nope", Nil), Nothing),
+    check_eq("`stdlib` alone is not a stdlib name, so it goes to the package root",
+             path_of("stdlib"), Just("/proj/pkg/stdlib.sprout")),
+    check_eq("a dotted non-stdlib name goes to the package root",
+             path_of("postgres.wire"), Just("/proj/pkg/postgres/wire.sprout")),
+    check_eq("a dotted non-stdlib name with no package root resolves to nothing",
+             path_in("postgres.wire", Nil), Nothing),
+    check_eq("only the first package root is consulted",
+             path_in("postgres.wire", ["/a", "/b"]), Just("/a/postgres/wire.sprout")),
+    check_eq("a stdlib name ignores the package roots",
+             path_in("math.int", ["/a"]), Just("/proj/stdlib/math/int.sprout")),
+    check_eq("a segment that merely starts like a stdlib name is not one",
+             path_of("mathx.int"), Just("/proj/pkg/mathx/int.sprout"))
   ])

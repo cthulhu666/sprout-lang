@@ -41,7 +41,7 @@ fn lsp_shutdown_flag(state: LspState) -> Ref Bool =
 fn lsp_load_env(state: LspState) -> bundler.LoadEnv =
   match state with | LspState _ _ _ _ e -> e
 
-fn build_lsp_state(stdlib_root: String, package_roots: List String) -> LspState !{IO} =
+export fn build_lsp_state(stdlib_root: String, package_roots: List String) -> LspState !{IO} =
   do
     docs <- ref_new(dict_empty())
     shutdown <- ref_new(false)
@@ -426,7 +426,8 @@ fn location_json(uri: String, line: Int, col: Int) -> json.Json =
     ("range", diag_range(line - 1, col - 1))])
 
 # The module a qualified name's prefix refers to: an alias if one was bound, otherwise
-# the module's own name when it was imported without one.
+# the module's own name when it was imported without one. The name stays as the import
+# wrote it; `definition_in_module` resolves it, so `import math.int` finds `stdlib.math.int`.
 fn module_for_qualifier(specs: List module_loader.ImportSpec, qualifier: String) -> Maybe String =
   match specs with
   | Nil -> Nothing
@@ -451,16 +452,17 @@ fn module_for_selected_name(specs: List module_loader.ImportSpec, name: String) 
       | module_loader.ImportAlias _ _ _ -> module_for_selected_name(rest, name)
 
 fn definition_in_module(module_name: String, member: String, state: LspState) -> Maybe json.Json !{IO} =
-  let Just path = module_loader.resolve_module_path(
-        source.ModuleName(module_name), lsp_stdlib_root(state), lsp_package_roots(state)) else Nothing
+  let Ok roots = module_loader.load_module_roots(lsp_stdlib_root(state), lsp_package_roots(state)) else Nothing
+      Just path = module_loader.resolve_module_path(source.ModuleName(module_name), roots) else Nothing
       Ok module_src = fs.read_text(path) else Nothing
       Just pos = compiler.declaration_position(module_src, member) else Nothing
   in Just(location_json(uri_for_path(path),
        pos.line, pos.column))
 
 # A qualified name, resolved through the importing document's own import list.
-# Split at the LAST dot: the qualifier may itself be dotted when a module is imported
-# without an alias (`stdlib.string.trim`), while the member never is.
+# Split at the LAST dot: the qualifier is normally an alias, which is never dotted. It is
+# dotted only when the word spells a module's full name (`stdlib.string.trim`), which the
+# compiler rejects as a canonical name (spec-v0 §3) but this lookup still follows.
 fn definition_qualified(word: String, src: String, state: LspState) -> Maybe json.Json !{IO} =
   let Just(qualifier, member) = string.rsplit_once(word, ".") else Nothing
       Just module_name = module_for_qualifier(module_loader.collect_imports(src), qualifier) else Nothing
@@ -475,7 +477,7 @@ fn definition_bare(word: String, src: String, uri: String, state: LspState) -> M
       | Nothing -> Nothing
       | Just module_name -> definition_in_module(module_name, word, state)
 
-fn definition_for_word(word: String, src: String, uri: String, state: LspState) -> Maybe json.Json !{IO} =
+export fn definition_for_word(word: String, src: String, uri: String, state: LspState) -> Maybe json.Json !{IO} =
   if string.contains(word, ".") then definition_qualified(word, src, state)
   else definition_bare(word, src, uri, state)
 
