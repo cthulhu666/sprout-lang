@@ -1,8 +1,7 @@
 module main
 
-# `unannotated_callee_across_type_barrier` and this are the same program, with and
-# without a type declaration between `caller` and `same`. Both report the same error.
-# Keep the two `.spr` files in step.
+# The fix for `unannotated_callee_adjacent.spr`: with `where Eq a`, `same` is accepted.
+# Keep it in step with `unannotated_callee_across_type_barrier.fixed.spr`.
 fn caller() -> Bool = same(3, Just(3))
 
 fn same(x: a, y) where Eq a = Just(x) == y
