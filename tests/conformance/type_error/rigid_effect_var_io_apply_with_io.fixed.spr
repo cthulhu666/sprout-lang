@@ -1,0 +1,10 @@
+module main
+
+# `rigid_effect_var_io_apply_with_io.spr` with its error's hint applied.
+
+fn io_apply(g: Unit -> Unit !{IO}) -> Unit !{IO} =
+  do
+    g(())
+    print("y")
+
+fn main() -> Unit !{IO} = io_apply(\_ -> print("x"))

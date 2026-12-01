@@ -1,0 +1,16 @@
+module main
+
+# The lambda performs IO and the rigid `!{e}`, so its row holds both. `Ref`'s parameter
+# is invariant, and `!{IO}` is not that row: `e` stands for whatever the caller passes
+# (spec-v0.md §7 rule 8).
+
+fn stash(g: Unit -> Unit !{e}) -> Ref (Unit -> Unit !{IO}) !{IO} = ref_new(step)
+where
+  step =
+  #~^ ERROR
+    \u ->
+      do
+        g(u)
+        print("y")
+
+fn main() -> Unit !{IO} = print("m")

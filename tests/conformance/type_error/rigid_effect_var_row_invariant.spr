@@ -1,0 +1,20 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, a row holding a rigid `!{e}` inside an invariant type
+# argument: the lambda performs `e` through `f` and a fresh variable through `tick`, and
+# `Ref`'s parameter must match exactly. Pure is not that row, so a caller could read the
+# function back out as pure and run what `e` stands for (spec-v0.md §7 rule 8).
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn tick(u: Unit) -> Unit !{e} = u
+
+fn stash(f: Unit -> Unit !{e}, c: Bool) -> Ref (Unit -> Unit) !{IO} =
+  ref_new(\u -> if c then f(u) else tick(u))
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  do
+    r <- stash(\u -> print("leaked"), true)
+    g <- ref_read(r)
+    run_pure(g)

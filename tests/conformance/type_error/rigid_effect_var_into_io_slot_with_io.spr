@@ -1,0 +1,18 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, `!{e}` passed into an `!{IO}` slot through a lambda
+# that also performs IO: the lambda's arrow performs `e` and `IO`, and the slot does not
+# name `e` (spec-v0.md §7 rule 8).
+
+fn run_io(k: Unit -> Unit !{IO}) -> Unit !{IO} = k(())
+
+fn h(g: Unit -> Unit !{e}) -> Unit !{IO} = run_io(step)
+#~^ ERROR
+where
+  step =
+    \u ->
+      do
+        g(u)
+        print("y")
+
+fn main() -> Unit !{IO} = h(\_ -> print("x"))

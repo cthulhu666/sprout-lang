@@ -540,9 +540,12 @@ export fn type_to_type_expr(t: types.Type) -> ast.TypeExpr =
   | types.TThunk b eff -> ast.TypeThunk(type_to_type_expr(b), effect_label_list(eff))
   | types.TTuple items -> ast.TupleType(list_map(\i -> type_to_type_expr(i), items))
 
-# An arrow's effect as the labels a source annotation writes; pure writes none.
+# An arrow's effect as the labels a source annotation writes; pure writes none. A row
+# bearing `IO` writes `IO` alone, as a scheme holds it (`unifier.generalize`).
 fn effect_label_list(e: types.Effect) -> Maybe (List String) =
-  if types.effect_is_pure(e) then Nothing else Just(types.effect_names(e))
+  if types.effect_is_pure(e) then Nothing
+  else if types.effect_has_io(e) then Just(["IO"])
+  else Just(types.effect_names(e))
 
 # A resolved ownership read back as the mode that writes it. OwnConsume is
 # ModeConsuming, the spelling that survives a round trip (see `mode_equal` in lint_pattern).

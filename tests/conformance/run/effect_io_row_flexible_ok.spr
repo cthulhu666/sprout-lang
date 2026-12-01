@@ -1,0 +1,54 @@
+module main
+
+# The ACCEPT mirrors of tests/conformance/type_error/rigid_effect_var_io_apply_with_io.spr
+# and its siblings. IO beside a FLEXIBLE variable (`list_each`'s callback) keeps the
+# variable in the row, and that is fine: the variable stands for its floor, and
+# the IO label is judged against the slot. Only a rigid variable beside IO is rejected.
+
+fn run_io(k: Unit -> Unit !{IO}) -> Unit !{IO} = k(())
+
+fn quiet(x: Int) -> Unit = ()
+
+fn loud(x: Int) -> Unit !{IO} = print(int_to_string(x))
+
+fn pure_callback(xs: List Int) -> Unit !{IO} = run_io(step)
+where
+  step =
+    \u ->
+      do
+        list_each(quiet, xs)
+        print("pure callback")
+
+fn io_callback(xs: List Int) -> Unit !{IO} = run_io(step)
+where
+  step =
+    \u ->
+      do
+        list_each(loud, xs)
+        print("io callback")
+
+# A row of IO and a flexible variable against `Ref`'s invariant `!{IO}`.
+fn stash_io(xs: List Int) -> Ref (Unit -> Unit !{IO}) !{IO} = ref_new(step)
+where
+  step =
+    \u ->
+      do
+        list_each(quiet, xs)
+        print("stash_io")
+
+# A rigid `!{e}` in a row with a fresh variable, against the slot's own `e`.
+fn tick(u: Unit) -> Unit !{e} = u
+
+fn stash(f: Unit -> Unit !{e}, c: Bool) -> Ref (Unit -> Unit !{e}) !{IO} =
+  ref_new(\u -> if c then f(u) else tick(u))
+
+fn main() -> Unit !{IO} =
+  do
+    pure_callback([1, 2])
+    io_callback([3, 4])
+    q <- stash_io([5])
+    h <- ref_read(q)
+    h(())
+    r <- stash(\u -> print("stashed"), true)
+    g <- ref_read(r)
+    g(())

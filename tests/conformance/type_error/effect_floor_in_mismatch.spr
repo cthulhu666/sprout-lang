@@ -1,0 +1,11 @@
+module main
+
+# A pure arrival is a floor, not a binding (docs/effect-handlers-v0.md §6.5): the
+# mismatch below renders `pass`'s result as `Int -> Int`, not with an internal variable.
+
+fn pass(f: Int -> Int !{e}) -> Int -> Int !{e} = f
+
+fn bad() -> String = pass(\x -> x + 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(bad())

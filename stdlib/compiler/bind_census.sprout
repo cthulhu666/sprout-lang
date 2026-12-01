@@ -58,7 +58,7 @@ export fn rhs_purity(e: types.Effect) -> Purity =
   | types.ShapePure -> Pure
   | types.ShapeIO -> Effectful
   | types.ShapeVar _ -> Unknown
-  | types.ShapeRow _ _ -> Unknown
+  | types.ShapeRow _ _ -> if types.effect_has_io(e) then Effectful else Unknown
 
 export fn pattern_shape(pat: ast.Pattern, els: Maybe ast.LetElse) -> Shape =
   match (els, pat) with

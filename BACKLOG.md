@@ -21,10 +21,10 @@ Legend:
   binding-group placeholder for `f`'s effect is neither quantified nor resolved at the group
   boundary, so `fn p() -> Unit = go(\s -> print(s), "hi")` is accepted and prints; so are
   `fn pass(f, xs) = list_each(f, xs)` and `fn mkp(s: String) = \u -> print(s)`. A pure ceiling is
-  dropped too: `let r = if true then run_pure else run_pure2` lets `r(loud)` print in a pure fn.
-  An omitted row is pure, so the body is judged against it with quantified variables rigid; an
-  open variable with a bound takes the bound. Owned by
-  `docs/effect-handlers-v0.md` §6.5, stage S2c: with labels it reaches an unhandled perform.
+  dropped too: `fn pick(c: Bool) = if c then run_pure else run_pure2` lets `pick(true)(loud)` print
+  in a pure fn. An omitted row is pure, so the body is judged against it with quantified variables
+  rigid; an open variable with a bound takes the bound. Owned by `docs/effect-handlers-v0.md`
+  §6.5, stage S2c: with labels it reaches an unhandled perform.
 - [ ] `P3` **The spec does not say whether an inferred lambda's arrow has an effect variable.**
   `let f = let v = 0 in \(x: Bool) -> x` then `let g = f(false)`: the compiler gives the lambda a
   fresh effect variable, `f` is not generalised, and §6's note ("An unresolved effect variable

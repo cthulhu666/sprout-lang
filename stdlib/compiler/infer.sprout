@@ -1001,21 +1001,17 @@ fn collect_ctor_names(ctors: List ast.TypeConstructor, acc: List String) -> List
 # Effect merging
 # ---------------------------------------------------------------------------
 
-# The effect of doing `a` and then `b`. IO absorbs everything; purity is the
+# The effect of doing `a` and then `b`. IO absorbs pure and IO; purity is the
 # identity. Two DIFFERENT variables cannot be reduced to one — a body that calls
 # an `!{e}` callee and an `!{f}` callee performs both — so they merge into a row.
-#
-# That last case used to fall through to `| _ -> a`, silently dropping `b`
-# (BACKLOG "merge_effects drops one variable side"). It was unreachable while
-# every callee reported pure; wiring the callee effect through infer_call_var
-# makes it live, so it is fixed here rather than left as a known-wrong input to
-# the numbers this report produces.
+# A variable beside IO stays in the row: a rigid `e` is not covered by `IO`, since
+# a label that arrives later may stand for it (spec §7 rule 8). The row's labels
+# come first, so `IO` leads.
 fn merge_effects(a: types.Effect, b: types.Effect) -> types.Effect =
   match (types.effect_shape(a), types.effect_shape(b)) with
-  | (types.ShapeIO, _) -> types.effect_io
-  | (_, types.ShapeIO) -> types.effect_io
   | (types.ShapePure, _) -> b
   | (_, types.ShapePure) -> a
+  | (types.ShapeIO, types.ShapeIO) -> a
   | _ -> merge_effect_labels(a, b)
 
 fn merge_effect_labels(a: types.Effect, b: types.Effect) -> types.Effect =
@@ -2348,9 +2344,9 @@ fn infer_call_resolve(
       # THE site effect unification exists for. Unifying the callee's declared
       # type against the shape this call demands is what meets a parameter's
       # `!{e}` with the argument's actual arrow effect, so `list_each(print, xs)`
-      # binds e := IO here — and `apply_effect_subst` below is what turns that
-      # binding into the call's reported effect. Passing `eff` through unresolved
-      # (as this did) makes the whole channel a silent no-op.
+      # binds e := IO here — and `effect_at_floor` below reads that binding, or a
+      # pure arrival's floor, as the call's reported effect. Passing `eff` through
+      # unresolved (as this did) makes the whole channel a silent no-op.
       match unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
               build_fn_type_like(arg_types, unifier.apply_subst(subst, callee_type), ret_type)) with
       | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
@@ -13466,12 +13462,12 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
       else
         match list_diff(types.ftv(unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr))), env_ftv) with
         | [_ | _] ->
-            TypedDeclErr(let_pos, "value restriction: non-value binding '" ++ name ++ "' has an ambiguous polymorphic type " ++ types.type_to_string(unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr))) ++ "; bind a value or add a concrete type annotation")
+            TypedDeclErr(let_pos, "value restriction: non-value binding '" ++ name ++ "' has an ambiguous polymorphic type " ++ types.type_to_string(unifier.type_at_floor(eff_subst, unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr)))) ++ "; bind a value or add a concrete type annotation")
         | Nil ->
             TypedDeclOk(
               typed_ast.TLetDecl(name, typed_expr),
               GlobalEnv(dict_set(name,
-                types.mono(unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr))),
+                types.mono(unifier.settled_type(eff_subst, unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr)))),
                 global_env_dict(env))),
               env_ftv, s1)
 

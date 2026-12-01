@@ -2748,11 +2748,12 @@ Effect note for v0:
    declarations and instance methods. The body's effect is judged against the written row:
    a body performing exactly its declared `e`, or nothing, is accepted; a body performing
    IO under `!{e}` is rejected; a body performing `e` under a pure row, or under `!{IO}`, is
-   rejected, since `!{IO}` does not name `e`. At a slot, a function performing the rigid `e`
-   may enter a slot that names `e` or a flexible variable; it is rejected from a pure slot,
-   from an `!{IO}` slot, and from a slot naming a different rigid variable. A function
-   performing IO is rejected from a slot naming rigid `e`; a pure one is accepted. In an
-   invariant position a rigid variable equals only itself. A variable a callee brings is
+   rejected, since `!{IO}` does not name `e`; performing IO as well does not cover it. At a
+   slot, a function performing the rigid `e` may enter a slot that names `e` or a flexible
+   variable; it is rejected from a pure slot, from an `!{IO}` slot, and from a slot naming a
+   different rigid variable. A function performing IO is rejected from a slot naming rigid
+   `e`; a pure one is accepted. A function performing both IO and `e` is judged on each
+   part. In an invariant position a rigid variable equals only itself. A variable a callee brings is
    instantiated fresh and flexible, so passing `f` on to `list_each` or another `!{e}`
    combinator is unaffected. An effect variable the signature does not write — an
    unannotated parameter's, or one inference leaves in an unannotated result — is not yet
