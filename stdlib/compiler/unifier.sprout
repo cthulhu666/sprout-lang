@@ -74,8 +74,9 @@ export type EffectReport (..) =
   | EffectReport String types.Effect types.Effect source.SourcePos types.Scheme (List String)
   # EffectReport fn_name  declared  inferred  pos  declared_scheme  performed_vars
   # `performed_vars`: the declaration's own effect variables the body performs, as the
-  # signature spells them. `inferred` cannot say: it also holds a callee's raw scheme
-  # variable under a source spelling.
+  # signature spells them. `inferred` carries the same spelling for them
+  # (`effect_in_source_names`), so a name in both is the declaration's own; any other
+  # variable left in `inferred` is flexible.
   | LetEffectReport String types.Effect source.SourcePos
   # LetEffectReport let_name  inferred  pos
 
@@ -94,6 +95,11 @@ export fn effect_report_inferred(r: EffectReport) -> types.Effect =
   match r with
   | EffectReport _ _ i _ _ _ -> i
   | LetEffectReport _ i _ -> i
+
+export fn effect_report_performed_vars(r: EffectReport) -> List String =
+  match r with
+  | EffectReport _ _ _ _ _ performed -> performed
+  | LetEffectReport _ _ _ -> Nil
 
 export fn effect_report_pos(r: EffectReport) -> source.SourcePos =
   match r with
@@ -171,6 +177,10 @@ fn performs_io(e: types.Effect) -> Bool = list_member("IO", types.effect_names(e
 # The rigid variables in `e`, which the body performs, under their source spelling.
 export fn performed_rigid_vars(eff_subst: Dict types.Effect, e: types.Effect) -> List String =
   list_dedup(list_map(rigid_written(eff_subst, _), list_filter(is_rigid(eff_subst, _), types.ftv_effect(e))))
+
+# `e` with each rigid variable under its source spelling, for a report to print.
+export fn effect_in_source_names(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
+  types.effect_of_names(list_dedup(list_map(rigid_written(eff_subst, _), types.effect_names(e))))
 
 # "This signature is not a singleton effect variable." The second rejection, for
 # spec §7 rule 9. The SINGLE definition, read by both `--phase effects` (to label
@@ -1753,13 +1763,18 @@ fn unify_effects_applied(
   | _ -> Err(effect_mismatch(l, r))
 
 # `a` meets a non-variable `other`, `var_side` being `a` itself. A rigid name is never
-# bound. A row that holds `a` leaves it unbound: `a := {a, e}` would resolve forever
-# now that a row's members are resolved.
+# bound. A row that holds `a` binds it to the rest of the row: `a := {a, e}` would
+# resolve forever now that a row's members are resolved, and `a := e` says the same.
 fn bind_effect_var(eff_subst: Dict types.Effect, a: String, var_side: types.Effect,
                    other: types.Effect) -> Result String (Dict types.Effect) =
   if is_rigid(eff_subst, a) then Err(effect_mismatch(var_side, other))
-  else if list_member(a, types.ftv_effect(other)) then Ok(eff_subst)
+  else if list_member(a, types.ftv_effect(other)) then Ok(bind_to_rest(eff_subst, a, other))
   else Ok(dict_set(a, other, eff_subst))
+
+# Nothing left of the row means `a` met only itself, so it stays unbound.
+fn bind_to_rest(eff_subst: Dict types.Effect, a: String, row: types.Effect) -> Dict types.Effect =
+  let rest = types.effect_of_names(list_filter(\n -> n != a, types.effect_names(row)))
+  in if types.effect_is_pure(rest) then eff_subst else dict_set(a, rest, eff_subst)
 
 fn effect_mismatch(l: types.Effect, r: types.Effect) -> String =
   "Effect mismatch: " ++ types.effect_to_string(l) ++ " vs " ++ types.effect_to_string(r)

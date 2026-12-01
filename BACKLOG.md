@@ -25,26 +25,6 @@ Legend:
   in a pure fn. An omitted row is pure, so the body is judged against it with quantified variables
   rigid; an open variable with a bound takes the bound. Owned by `docs/effect-handlers-v0.md`
   §6.5, stage S2c: with labels it reaches an unhandled perform.
-- [ ] `P3` **The spec does not say whether an inferred lambda's arrow has an effect variable.**
-  `let f = let v = 0 in \(x: Bool) -> x` then `let g = f(false)`: the compiler gives the lambda a
-  fresh effect variable, `f` is not generalised, and §6's note ("An unresolved effect variable
-  counts as not pure") rejects `g`. Read literally (§5.3 gives a lambda no effect; omitted means
-  pure), `g` is pure. Decide which, and state it in §5.3 or §7 rule 8. Found by the Lean oracle
-  (`nongen-call` in `formal/oracle/ALLOWLIST`).
-- [ ] `P2` **A non-generalised function value passed to an `!{IO}` slot is read back as IO.**
-  `let l = let v = false in \(x: Int) -> v`, `fn use(p: Int -> Bool !{IO})`, then
-  `fn both() -> Bool = if use(l) then l(0) else false` is rejected "performs IO but is declared
-  pure"; either use alone is accepted. `effect_slot_meet` (`unifier.sprout`) records the slot as a
-  ceiling, but `bind_open` also binds `l`'s open effect variable to IO, and every use shares it.
-  Spec §7 rule 8: a written slot is a ceiling; property 3 accepts an unresolved variable. Found by
-  the Lean oracle (`nongen-slot` in `formal/oracle/ALLOWLIST`); add a `run/` fixture with the fix.
-- [ ] `P2` **A peer join is order-dependent once a branch is itself a join.** With
-  `use(p: String -> String !{IO})`, `use(if c then (if c then \x -> x else \y -> y) else p)` is
-  rejected "a function that performs IO cannot be used where a pure one is required"; swapping
-  the branches is accepted. Spec §7 rule 8 and its property 2: branch order does not decide it.
-  A `match` does the same from three arms: `| 0 -> \x -> x | 1 -> \y -> y | _ -> p` is rejected,
-  `p` first is accepted. Cause not traced; start at `infer_if_join` (`infer.sprout`). Found by the
-  Lean oracle (`join-order`, `join-order-match`); add a `type_error/` or `run/` fixture with it.
 - [ ] `P3` **The Lean checker rejects `fn f(x: Int) -> Int -> Int !{IO}`; the spec accepts it.**
   Spec §7 rule 9 puts the annotation on the innermost arrow: the type is `Int -> Int -> Int !{IO}`,
   `f(1)` is pure and `f`'s own body may not print (the compiler: "`f` performs IO but is declared
