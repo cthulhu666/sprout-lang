@@ -76,7 +76,7 @@ extern fn str_byte_at(s: String, i: Int) -> Maybe Int
   `match`, do-bind or let-else on the result reads the byte inline
   ([inline-byte-reads-v0.md](inline-byte-reads-v0.md)) and builds no `Maybe`.
   A boxed use, such as `with_default(-1, str_byte_at(s, i))`, still allocates the `Maybe`.
-  `string.byte_at_or(s, i, fallback)` mirrors `bytes.get_or`.
+  `string.byte_at_or(i, fallback, s)` mirrors `bytes.get_or`.
 - **No roots around the call.** `str_byte_at_unboxed` joins `ir_rooting.is_nonallocating_unboxed_read`,
   a hand-kept list that today equals `unboxed_maybe_extern_name`'s. The boxed `str_byte_at` goes
   on no list: its `Just` allocates, as `bytes_get`'s does. The bound byte is a scalar payload

@@ -25,8 +25,8 @@ normative v0 core.
   `length`, `slice`, `take`, `drop`, `find`, `char_at`, `char_at_or`, and
   `string_chars`.
 - `stdlib.string` currently exposes:
-  `char_at(raw, index) -> Maybe Char`
-  `char_at_or(raw, index, fallback) -> Char`
+  `char_at(index, raw) -> Maybe Char`
+  `char_at_or(index, fallback, raw) -> Char`
   `string_from_char(ch) -> String`
   `string_chars(raw) -> Vec Char`
 
