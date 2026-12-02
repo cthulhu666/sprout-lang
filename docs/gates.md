@@ -217,9 +217,10 @@ resolves a conflict confined to the seed by reseeding, and stops on any other co
 starts from the base's seed, which knows every feature the base's compiler uses; if that fails it
 starts from the branch's seed, for a branch whose compiler uses a feature it adds itself. It then
 checks that every commit touching `stdlib/compiler/` also touches the seed, and prints the
-`--force-with-lease` push command, leased on `origin/<branch>` when it exists. After a stop, fix
-the cause and run `just pr-rebase` again: it resumes its own rebase and runs those checks. It never
-pushes. Logs are under the git dir (`pr-rebase/`).
+`--force-with-lease` push command, leased on `origin/<branch>` when it exists and on its absence
+(`<branch>:`) when it does not. After a stop, fix the cause and run `just pr-rebase` again: it
+resumes its own rebase and runs those checks. It never pushes. Logs are under the git dir
+(`pr-rebase/`).
 
 ## Review gate — `scripts/review_gate.py`
 
