@@ -288,12 +288,11 @@ Legend:
   An app importing its OWN modules and a library's has no second root to name. First hit by
   `repbit` (`app.*` plus `sprout-postgres`'s `postgres.*`); it symlinks the dependency into its own
   root — resolves correctly, but puts a build dependency in the source tree. **The plumbing is
-  already there:** `extra_roots: List String` threads driver → `bundler` → `module_loader`. Only
+  already there:** `ModuleRoots.package_roots` threads driver → `bundler` → `module_loader`. Only
   two places are single-root: `main`'s arg pattern (a literal `"--package-root", dir` pair), and
-  `try_extra_roots`, which matches `[root | _]` and drops the tail. **The real work is the
-  existence check** — it returns `root ++ "/" ++ path` unconditionally, so first-match-wins has
-  nothing to fall through ON, and a wrong root still resolves silently. A name two roots both
-  provide should be reported, not picked. Stopgap ahead of `docs/packaging-v0.md`.
+  `module_loader.package_file`, which matches `[root | _]` and drops the tail. **The real work is
+  the existence check** ("Module resolution guesses one path and never probes", §6). A name two
+  roots both provide should be reported, not picked. Stopgap ahead of `docs/packaging-v0.md`.
 
 - [ ] `P2` **Move `stdlib.compiler` to a dedicated tooling/compiler namespace** once the non-stdlib
   tooling-package model is settled.
@@ -1644,14 +1643,15 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **Diagnostic ranges are zero-width.** `lsp_driver.diag_range` sets `end == start`, so
   clients get a caret rather than an underlined token. Widening to the offending token's extent is
   small; full multi-token spans need the §5.1 span refactor.
-- [ ] `P2` **`try_extra_roots` consults only the first package root, and checks nothing.**
-  `module_loader.sprout:200` matches `[root | _]` and returns `<root>/<dotted-as-path>.sprout`
-  unconditionally — no existence check, no attempt at the rest — so a project needing two
-  package roots silently resolves everything against the first, and the plugin's
-  `pathSeparator`-joined multi-root setting is single-root in practice. A known deferral (the
-  in-file comment says "pure — no filesystem existence check") that is now user-visible through a
-  settings field implying otherwise. Fixing it needs IO in the resolver; until then the plugin's
-  settings comment should not promise multi-root.
+- [ ] `P2` **The plugin's multi-root setting is single-root in practice.** Its
+  `pathSeparator`-joined package-root field implies several roots, but
+  `module_loader.resolve_module_path` uses only the first ("Module resolution guesses one path and
+  never probes", §6). Until that lands, the plugin's settings comment should not promise multi-root.
+- [ ] `P3` **LSP diagnostics list the stdlib root on every check.** `lsp_driver`'s and
+  `analysis_service_driver`'s `compiler.compile_source_*` calls reach `bundler.load_bundle`,
+  which runs `module_loader.load_module_roots` (one `list_dir` plus an `is_dir` per entry, ~45
+  today) per request. Go-to-definition already reuses the roots listed in `build_lsp_state`.
+  Fix: let the bundler take preloaded `ModuleRoots`, held in each driver's session state.
 - [ ] `P2` **The plugin cannot auto-detect a toolchain for a project that is not a Sprout
   checkout.** `SproutSettings.detectFrom` walks up for `build/sproutd` **and** `stdlib/` together;
   `uncharted-suns` — Sprout's only real user — has neither within six levels, so it can never
