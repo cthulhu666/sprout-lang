@@ -624,6 +624,7 @@ static int ref_clear_run(const uint64_t* m, size_t g, size_t n) {
   return 1;
 }
 static size_t ref_hole_find(const uint64_t* m, size_t g, size_t n) {
+  if (n == 0) return g < SPROUT_OCC_NONE ? g : SPROUT_OCC_NONE;
   size_t run = 0;
   for (size_t i = g; i < SPROUT_OCC_NONE; i++) {
     run = bitmap_test(m, i) ? 0 : run + 1;
@@ -631,6 +632,58 @@ static size_t ref_hole_find(const uint64_t* m, size_t g, size_t n) {
   }
   return SPROUT_OCC_NONE;
 }
+static void occ_fill(uint64_t* m, int set) {
+  for (size_t w = 0; w < SPROUT_OCC_WORDS; w++) m[w] = set ? ~(uint64_t)0 : 0;
+}
+static void occ_clear_run(uint64_t* m, size_t g, size_t n) {
+  for (size_t i = g; i < g + n; i++) m[i / 64] &= ~((uint64_t)1 << (i % 64));
+}
+/* Both functions on one map: the expected answers, and the reference's. */
+static void fit_case(const uint64_t* m, size_t g, size_t n, size_t want_find, int want_fits,
+                     const char* what) {
+  const size_t f = hole_find(m, g, n);
+  const int fits = hole_fits_at(m, g, n);
+  if (f != want_find || fits != want_fits || f != ref_hole_find(m, g, n)
+      || fits != ref_clear_run(m, g, n)) {
+    fprintf(stderr, "%s: g=%zu n=%zu: find %zu (want %zu), fits %d (want %d)\n", what, g, n, f,
+            want_find, fits, want_fits);
+    check(0, what);
+  }
+}
+
+/* The edges a random map rarely hits: a hole of exactly n, or longer, ending inside the last word
+ * the fit test reads; one granule short, ending on a word edge; a start on a set bit before a
+ * clear run; the largest request from the last bit of a word; and n = 0. */
+static int hole_fit_edges(void) {
+  static uint64_t m[SPROUT_OCC_WORDS];
+  const size_t NONE = SPROUT_OCC_NONE;
+  for (size_t n = 1; n <= 256; n += (n < 4 ? 1 : 61)) {
+    const size_t h = 64 * 7 + 30 - n;   /* the hole ends at bit 30 of word 7 */
+    occ_fill(m, 1); occ_clear_run(m, h, n);
+    fit_case(m, h - 1, n, h, 0, "exact hole, start on the set bit before it");
+    fit_case(m, h, n, h, 1, "exact hole, start on it");
+    fit_case(m, h, n + 1, NONE, 0, "exact hole, one granule too small");
+    if (n > 1) {
+      occ_fill(m, 1); occ_clear_run(m, 64 * 9 - (n - 1), n - 1);
+      fit_case(m, 64 * 9 - (n - 1), n, NONE, 0, "hole one short, ending on a word edge");
+    }
+  }
+  occ_fill(m, 1); occ_clear_run(m, 64 * 7 + 60, 12);   /* longer than 8, ends in word 8 */
+  fit_case(m, 64 * 7 + 60, 8, 64 * 7 + 60, 1, "hole longer than the request, same last word");
+  occ_fill(m, 1); occ_clear_run(m, NONE - 100, 100);   /* clear tail to the region's end */
+  fit_case(m, NONE - 101, 1, NONE - 100, 0, "set bit before the clear tail");
+  fit_case(m, NONE - 100, 100, NONE - 100, 1, "the whole tail");
+  fit_case(m, NONE - 100, 101, NONE, 0, "past the region's end");
+  occ_fill(m, 0);
+  fit_case(m, 64 * 10 + 63, 256, 64 * 10 + 63, 1, "256 from a word's last bit");
+  m[(64 * 10 + 63 + 255) / 64] |= (uint64_t)1 << ((64 * 10 + 63 + 255) % 64);
+  fit_case(m, 64 * 10 + 63, 256, 64 * 10 + 63 + 256, 0, "256 from a word's last bit, last granule set");
+  occ_fill(m, 1);
+  fit_case(m, 5, 0, 5, 1, "n = 0");
+  fit_case(m, NONE, 0, NONE, 1, "n = 0 at the region's end");
+  return 0;
+}
+
 static int hole_find_ref(void) {
   static uint64_t m[SPROUT_OCC_WORDS];
   static const size_t ns[] = { 1, 2, 3, 15, 16, 17, 63, 64, 65, 127, 128, 255, 256 };
@@ -717,6 +770,7 @@ static const HolesCase k_cases[] = {
   { "bad_hdr_free",           bad_hdr_free, "SPROUT_GC_HDRCHECK" },
   { "bad_bit13_before_major", bad_bit13_before_major, NULL },
   { "hole_find_ref",          hole_find_ref, NULL },
+  { "hole_fit_edges",         hole_fit_edges, NULL },
 };
 
 int main(int argc, char** argv) {

@@ -761,9 +761,8 @@ Legend:
   Pro). Remaining cost: GC marking, ~0.8 s of a ~17.6M-object tree (a linked `JsonArray` /
   `JsonObject` is one cons per element or member), and reversing each accumulator. Representation
   option: Vec-backed arrays and objects, which breaks the exported constructors. Runtime side:
-  `sprout_gc_alloc_block` is ~37% of samples (~50 cycles an object, page faults ruled out), and
-  promotion age 3 re-marks a tree that all survives: K = 1 cuts 11% of instructions, minors off
-  16% (RSS +28%); K = 3 is `docs/gc-stage2-v0.md` step 2b's peak-memory choice.
+  allocation cost per object and promotion age 3 re-marking the tree, measured in
+  [gc-stage2-v0.md §5.1](docs/gc-stage2-v0.md#51-promotion-age) "A tree that all survives".
 
 ### 4) Terminal UI Runtime
 
