@@ -51,7 +51,7 @@ export extern fn json_stringify(value: Json) -> String
 # (str_slice_bytes) are both O(1)/O(len) at a byte OFFSET, so one left-to-right pass over
 # the UTF-8 bytes is linear. A codepoint-index parser would be O(n^2) — char_at re-walks from the
 # start each call (the trap that made string_lines grind). Each parser threads a byte cursor and
-# returns Maybe (value, nextByte); Nothing means malformed, which the public parser maps to Err.
+# returns `Step value nextByte`; `Fail` means malformed, which the public parser maps to Err.
 # Element loops (arrays/objects) recurse in tail position, so TCO keeps large inputs stack-safe;
 # only nesting depth uses the stack.
 
@@ -73,6 +73,15 @@ export extern fn json_stringify(value: Json) -> String
 # provably codepoint-aligned at both ends: a run stops at an ASCII delimiter or at end-of-input, and
 # starts where the previous one stopped. Slicing an ASCII-delimited span is safe; probing an
 # attacker-chosen offset was not.
+
+# A parser result: one allocation, where `Maybe (Json, Int)` costs two (the tuple and the Just).
+type Step =
+  | Step Json Int
+  | Fail
+
+type StrStep =
+  | StrStep String Int
+  | StrFail
 
 # JSON whitespace: space, tab, LF, CR.
 fn is_ws_byte(b: Int) -> Bool =
@@ -96,6 +105,33 @@ fn is_num_start(b: Int) -> Bool =
   b == 45 || is_digit_byte(b)
 
 # --- number ---------------------------------------------------------------------------------
+# Fast path: `-?[0-9]+` with at most `fast_digits` digits, ended by a byte that cannot continue a
+# number, summed in place with no token slice. 18 digits cannot overflow an Int. Every other token
+# goes to `p_number_slow`, so the fast path accepts only what the slow path reads the same way.
+let fast_digits = 18
+
+fn p_number(s: String, i: Int) -> Step =
+  match str_byte_at(s, i) with
+  | Just 45 -> p_int_digits(s, i, i + 1, i + 1, 0)  # '-'
+  | _ -> p_int_digits(s, i, i, i, 0)
+
+# `start` is the token's first byte, `first` its first digit (past a '-').
+fn p_int_digits(s: String, start: Int, first: Int, j: Int, acc: Int) -> Step =
+  match str_byte_at(s, j) with
+  | Just b ->
+      if is_digit_byte(b) then
+        if j - first >= fast_digits then p_number_slow(s, start)
+        else p_int_digits(s, start, first, j + 1, (acc * 10) + (b - 48))
+      else if is_num_byte(b) then p_number_slow(s, start)
+      else int_step(s, start, first, j, acc)
+  | Nothing -> int_step(s, start, first, j, acc)
+
+# No digits means a lone '-', which the slow path rejects.
+fn int_step(s: String, start: Int, first: Int, j: Int, acc: Int) -> Step =
+  if j == first then p_number_slow(s, start)
+  else if first > start then Step(JsonInt(-acc), j)
+  else Step(JsonInt(acc), j)
+
 # Consume the maximal run of number characters, then let parse_int/parse_double validate it: any
 # structurally bad literal (e.g. "1.2.3", "1e") is rejected there. A '.'/'e'/'E' selects JsonFloat.
 fn num_end(s: String, i: Int) -> Int =
@@ -103,14 +139,14 @@ fn num_end(s: String, i: Int) -> Int =
   | Just b -> if is_num_byte(b) then num_end(s, i + 1) else i
   | Nothing -> i
 
-fn p_number(s: String, i: Int) -> Maybe (Json, Int) =
+fn p_number_slow(s: String, i: Int) -> Step =
   let j = num_end(s, i)
       tok = str_slice_bytes(s, i, j - i)
-  in if str_len(tok) <= 0 then Nothing
+  in if str_len(tok) <= 0 then Fail
      else if (str_find(tok, ".") >= 0) || (str_find(tok, "e") >= 0) || (str_find(tok, "E") >= 0)
           then p_float(tok, j)
           else match parse_int(tok) with
-               | Just n -> Just((JsonInt(n), j))
+               | Just n -> Step(JsonInt(n), j)
                # RFC 8259 bounds no digit run, so a token wider than Int is
                # conformant and must not fail the DOCUMENT. It reads as a
                # JsonFloat, the same fallback the '.'/'e' branch above already
@@ -128,10 +164,10 @@ fn p_number(s: String, i: Int) -> Maybe (Json, Int) =
 # Written out rather than via `and_then`: that carries a `Monad m` constraint, and Monad's
 # superclass chain drags an Applicative and a Functor dictionary into every consumer of this
 # module for a two-arm decision.
-fn p_float(tok: String, j: Int) -> Maybe (Json, Int) =
+fn p_float(tok: String, j: Int) -> Step =
   match parse_double(tok) with
-  | Nothing -> Nothing
-  | Just x -> if is_finite(x) then Just((JsonFloat(x), j)) else Nothing
+  | Nothing -> Fail
+  | Just x -> if is_finite(x) then Step(JsonFloat(x), j) else Fail
 
 # --- string (with escapes, incl. \uXXXX and surrogate pairs) --------------------------------
 # The value of the hex digit at byte `i`, or -1 if that byte is not a hex digit. A non-ASCII byte
@@ -170,27 +206,27 @@ fn plain_end(s: String, i: Int) -> Int =
 
 # A decoded code point of 0 fails the document: a Sprout String holds no NUL (spec-v0 §4), so
 # the value is not representable, and dropping or substituting it would change the data silently.
-fn p_unicode(s: String, i: Int, parts: List String) -> Maybe (String, Int) =
+fn p_unicode(s: String, i: Int, parts: List String) -> StrStep =
   let cp = hex4(s, i)
-  in if cp <= 0 then Nothing
+  in if cp <= 0 then StrFail
      else if (cp >= 55296) && (cp <= 56319) then
        if str_starts_with_at_byte(s, i + 4, "\\u") then
          let lo = hex4(s, i + 6)
          in if (lo >= 56320) && (lo <= 57343)
             then p_string_run(s, i + 10,
                               Cons(char_to_str(65536 + ((cp - 55296) * 1024) + (lo - 56320)), parts))
-            else Nothing
-       else Nothing
-     else if (cp >= 56320) && (cp <= 57343) then Nothing
+            else StrFail
+       else StrFail
+     else if (cp >= 56320) && (cp <= 57343) then StrFail
      else p_string_run(s, i + 4, Cons(char_to_str(cp), parts))
 
-fn p_escape(s: String, i: Int, parts: List String) -> Maybe (String, Int) =
+fn p_escape(s: String, i: Int, parts: List String) -> StrStep =
   match str_byte_at(s, i) with
   | Just 117 -> p_unicode(s, i + 1, parts)  # 'u'
   | Just b ->
-      let Just piece = escape_char(b) else Nothing
+      let Just piece = escape_char(b) else StrFail
       in p_string_run(s, i + 1, Cons(piece, parts))
-  | Nothing -> Nothing
+  | Nothing -> StrFail
 
 # The decoded text of a one-character escape whose letter is the byte `b`.
 fn escape_char(b: Int) -> Maybe String =
@@ -208,98 +244,147 @@ fn escape_char(b: Int) -> Maybe String =
 # i points into the string body (after the opening quote). Returns (decoded, indexAfterCloseQuote).
 # `parts` holds the decoded pieces newest-first and is joined once at the closing quote: appending
 # each piece to the decoded string copied everything decoded so far.
-fn p_string_run(s: String, i: Int, parts: List String) -> Maybe (String, Int) =
+fn p_string_run(s: String, i: Int, parts: List String) -> StrStep =
   match str_byte_at(s, i) with
-  | Just 34 -> Just((string_concat_many(list_reverse(parts)), i + 1))  # '"'
+  | Just 34 -> StrStep(string_concat_many(list_reverse(parts)), i + 1)  # '"'
   | Just 92 -> p_escape(s, i + 1, parts)  # '\'
   | Just _ ->
       let j = plain_end(s, i)
       in p_string_run(s, j, Cons(str_slice_bytes(s, i, j - i), parts))
-  | Nothing -> Nothing
+  | Nothing -> StrFail
 
-# i at the opening quote.
-fn p_string(s: String, i: Int) -> Maybe (String, Int) = p_string_run(s, i + 1, Nil)
+# i at the opening quote. A string with no escape, the common case, is one slice. Otherwise the
+# plain prefix already scanned becomes the first part.
+fn p_string(s: String, i: Int) -> StrStep =
+  let j = plain_end(s, i + 1)
+      prefix = str_slice_bytes(s, i + 1, j - (i + 1))
+  in match str_byte_at(s, j) with
+     | Just 34 -> StrStep(prefix, j + 1)  # '"'
+     | _ -> p_string_run(s, j, Cons(prefix, Nil))
 
 # Deepest array/object nesting `parse` accepts; deeper input fails like any other invalid JSON. The
 # parser recurses once per level and a task stack is fixed (1 MiB). The smallest measured crash
-# depth is 1258 levels (objects, in a task at -O0; 3638 at -O2, 10050 on the main thread), so 128
-# keeps about a 10x margin.
+# depth is 1190 levels (objects, in a task at -O0; 3852 at -O2; 9502 on the main thread at -O0),
+# so 128 keeps about a 9x margin.
 let max_depth = 128
 
 # --- array ----------------------------------------------------------------------------------
-fn p_array_items(s: String, depth: Int, i: Int, acc: List Json) -> Maybe (Json, Int) =
+# `acc` holds the elements newest-first and is reversed once at ']'.
+fn p_array_items(s: String, depth: Int, i: Int, acc: JsonArray) -> Step =
   match p_value(s, depth, i) with
-  | Nothing -> Nothing
-  | Just (v, j) ->
+  | Fail -> Fail
+  | Step v j ->
       let k = skip_ws(s, j)
+          items = JsonArrayCons(v, acc)
       in match str_byte_at(s, k) with
-         | Just 93 -> Just((JsonArray(json_array_from_reversed(Cons(v, acc), JsonArrayNil)), k + 1))  # ']'
-         | Just 44 -> p_array_items(s, depth, skip_ws(s, k + 1), Cons(v, acc))  # ','
-         | _ -> Nothing
+         | Just 93 -> Step(JsonArray(json_array_reverse(items, JsonArrayNil)), k + 1)  # ']'
+         | Just 44 -> p_array_items(s, depth, k + 1, items)  # ','
+         | _ -> Fail
 
-fn p_array(s: String, depth: Int, i: Int) -> Maybe (Json, Int) =
+fn p_array(s: String, depth: Int, i: Int) -> Step =
   let j = skip_ws(s, i + 1)
   in match str_byte_at(s, j) with
-     | Just 93 -> Just((JsonArray (JsonArrayNil), j + 1))  # ']'
-     | _ -> p_array_items(s, depth, j, Nil)
+     | Just 93 -> Step(JsonArray (JsonArrayNil), j + 1)  # ']'
+     | _ -> p_array_items(s, depth, j, JsonArrayNil)
+
+fn json_array_reverse(items: JsonArray, out: JsonArray) -> JsonArray =
+  match items with
+  | JsonArrayNil -> out
+  | JsonArrayCons item rest -> json_array_reverse(rest, JsonArrayCons(item, out))
 
 # --- object ---------------------------------------------------------------------------------
-# `seen` holds the DECODED keys of this object, so a repeated key fails the document and
+# Repeats are found among the DECODED keys of this object, so a repeated key fails the document and
 # `{"a":1,"a":2}` is caught however the second "a" is spelled (`"\u0061"` too). RFC 8259 §4 says
 # names SHOULD be unique and that a reader's behaviour on a repeat is unpredictable; RFC 7493
 # §2.3 makes it MUST NOT. Rejecting is the one rule on which every other reader agrees about any
 # document it accepts. The set is per object: sibling and nested objects start empty.
-fn p_object_members(s: String, depth: Int, i: Int, acc: List (String, Json), seen: Set) -> Maybe (Json, Int) =
-  let Just 34 = str_byte_at(s, i) else Nothing  # '"'
-      Just(key, j) = p_string(s, i) else Nothing
+#
+# Up to `scan_limit` members, a repeat is found by scanning the members so far, which allocates
+# nothing, and `seen` stays empty. The next member fills `seen` once from them and the Set takes
+# over, so a huge object stays O(n log n). Scanning beat the Set's path copying on records of 30,
+# 60 and 120 keys; the limit bounds the compares one member costs.
+let scan_limit = 64
+
+fn p_object_members(s: String, depth: Int, i: Int, acc: JsonObject, count: Int, seen: Set) -> Step =
+  let Just 34 = str_byte_at(s, i) else Fail  # '"'
+      StrStep key j = p_string(s, i) else Fail
       k = skip_ws(s, j)
-      Just seen2 = note_key(key, seen) else Nothing
-      Just 58 = str_byte_at(s, k) else Nothing  # ':'
-      Just(v, m) = p_value(s, depth, k + 1) else Nothing
+      seen2 = note_member(key, acc, count, seen)
+      false = is_repeat(key, acc, count, seen, seen2) else Fail
+      Just 58 = str_byte_at(s, k) else Fail  # ':'
+      Step v m = p_value(s, depth, k + 1) else Fail
       n = skip_ws(s, m)
-      pairs = Cons((key, v), acc)
+      members = JsonObjectCons(key, v, acc)
   in match str_byte_at(s, n) with
-     | Just 125 -> Just((JsonObject(json_object_from_reversed(pairs, JsonObjectNil)), n + 1))  # '}'
-     | Just 44 -> p_object_members(s, depth, skip_ws(s, n + 1), pairs, seen2)  # ','
-     | _ -> Nothing
+     | Just 125 -> Step(JsonObject(json_object_reverse(members, JsonObjectNil)), n + 1)  # '}'
+     | Just 44 -> p_object_members(s, depth, skip_ws(s, n + 1), members, count + 1, seen2)  # ','
+     | _ -> Fail
+
+# `seen` after `key`, the member at index `count`.
+fn note_member(key: String, acc: JsonObject, count: Int, seen: Set) -> Set =
+  if count < scan_limit then seen
+  else if count == scan_limit then set_insert(key, set_of_keys(acc, seen))
+  else set_insert(key, seen)
+
+# Past the scan, a repeat leaves the Set's size unchanged, as in `note_key`.
+fn is_repeat(key: String, acc: JsonObject, count: Int, seen: Set, seen2: Set) -> Bool =
+  if count <= scan_limit then object_has_key(acc, key) else set_size(seen2) == set_size(seen)
+
+fn object_has_key(obj: JsonObject, key: String) -> Bool =
+  match obj with
+  | JsonObjectNil -> false
+  | JsonObjectCons k _ rest -> if k == key then true else object_has_key(rest, key)
+
+fn set_of_keys(obj: JsonObject, seen: Set) -> Set =
+  match obj with
+  | JsonObjectNil -> seen
+  | JsonObjectCons k _ rest -> set_of_keys(rest, set_insert(k, seen))
+
+fn json_object_reverse(obj: JsonObject, out: JsonObject) -> JsonObject =
+  match obj with
+  | JsonObjectNil -> out
+  | JsonObjectCons k v rest -> json_object_reverse(rest, JsonObjectCons(k, v, out))
 
 # `seen` with `key` added, or Nothing when `key` was already in it. A repeat leaves the size
-# unchanged, so there is no separate `set_member` walk (`set_size` is O(1)). Shared by the parser
-# and the writer so the two agree on what a repeat is.
+# unchanged, so there is no separate `set_member` walk (`set_size` is O(1)). The parser's Set
+# regime tests a repeat the same way, so the two agree on what a repeat is.
 fn note_key(key: String, seen: Set) -> Maybe Set =
   let seen2 = set_insert(key, seen)
   in if set_size(seen2) == set_size(seen) then Nothing else Just(seen2)
 
-fn p_object(s: String, depth: Int, i: Int) -> Maybe (Json, Int) =
+fn p_object(s: String, depth: Int, i: Int) -> Step =
   let j = skip_ws(s, i + 1)
   in match str_byte_at(s, j) with
-     | Just 125 -> Just((JsonObject (JsonObjectNil), j + 1))  # '}'
-     | _ -> p_object_members(s, depth, j, Nil, set_empty())
+     | Just 125 -> Step(JsonObject (JsonObjectNil), j + 1)  # '}'
+     | _ -> p_object_members(s, depth, j, JsonObjectNil, 0, set_empty())
 
 # --- value dispatch ---------------------------------------------------------------------------
 # `true`, `false` and `null` are the multi-byte probes; none starts like a number.
-fn p_keyword(s: String, i: Int) -> Maybe (Json, Int) =
-  if str_starts_with_at_byte(s, i, "true") then Just((JsonBool(true), i + 4))
-  else if str_starts_with_at_byte(s, i, "false") then Just((JsonBool(false), i + 5))
-  else if str_starts_with_at_byte(s, i, "null") then Just((JsonNull, i + 4))
-  else Nothing
+fn p_keyword(s: String, i: Int) -> Step =
+  if str_starts_with_at_byte(s, i, "true") then Step(JsonBool(true), i + 4)
+  else if str_starts_with_at_byte(s, i, "false") then Step(JsonBool(false), i + 5)
+  else if str_starts_with_at_byte(s, i, "null") then Step(JsonNull, i + 4)
+  else Fail
 
-fn p_value(s: String, depth: Int, i0: Int) -> Maybe (Json, Int) =
+fn p_string_value(s: String, i: Int) -> Step =
+  match p_string(s, i) with
+  | StrStep str j -> Step(JsonString(str), j)
+  | StrFail -> Fail
+
+fn p_value(s: String, depth: Int, i0: Int) -> Step =
   let i = skip_ws(s, i0)
   in match str_byte_at(s, i) with
-     | Just 34 ->  # '"'
-         let Just(str, j) = p_string(s, i) else Nothing
-         in Just((JsonString(str), j))
-     | Just 123 -> if depth >= max_depth then Nothing else p_object(s, depth + 1, i)  # '{'
-     | Just 91 -> if depth >= max_depth then Nothing else p_array(s, depth + 1, i)  # '['
+     | Just 34 -> p_string_value(s, i)  # '"'
+     | Just 123 -> if depth >= max_depth then Fail else p_object(s, depth + 1, i)  # '{'
+     | Just 91 -> if depth >= max_depth then Fail else p_array(s, depth + 1, i)  # '['
      | Just b -> if is_num_start(b) then p_number(s, i) else p_keyword(s, i)
-     | Nothing -> Nothing
+     | Nothing -> Fail
 
 # Parse a complete JSON document. Trailing non-whitespace after the top-level value is an error.
 export fn json_parse(raw: String) -> Result JsonError Json =
   match p_value(raw, 0, 0) with
-  | Nothing -> Err(JsonDecode("invalid JSON"))
-  | Just (v, j) ->
+  | Fail -> Err(JsonDecode("invalid JSON"))
+  | Step v j ->
       if is_nothing(str_byte_at(raw, skip_ws(raw, j))) then Ok(v)
       else Err(JsonDecode("trailing characters after JSON value"))
 
@@ -391,11 +476,6 @@ fn json_array_from_reversed(items: List Json, arr: JsonArray) -> JsonArray =
   match items with
   | Nil -> arr
   | Cons item rest -> json_array_from_reversed(rest, JsonArrayCons(item, arr))
-
-fn json_object_from_reversed(pairs: List (String, Json), obj: JsonObject) -> JsonObject =
-  match pairs with
-  | Nil -> obj
-  | Cons (key, value) rest -> json_object_from_reversed(rest, JsonObjectCons(key, value, obj))
 
 # O(n): a linked JsonArray in the list's order.
 export fn array_from_list(items: List Json) -> Json =

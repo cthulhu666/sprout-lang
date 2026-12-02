@@ -750,6 +750,19 @@ Legend:
   `2.4703282292062328e-324` (just over half the smallest subnormal) reads as 0, not that subnormal.
   Fixes: a two-double power-of-ten table with Dekker products, a correctly-rounded algorithm, or a
   `strtod`-backed builtin (needs approval under Builtin vs Stdlib 4-6, on *correctness*, not speed).
+- [ ] `P3` **`json.parse` accepts leading zeros.** `01`, `00` and `-01` parse as the ints 1, 0 and
+  -1; RFC 8259 §6 forbids them. Both number paths (the 18-digit fast path and `p_number_slow`)
+  take them, and the slow path inherits it from `parse_int`. Fix: reject a `0` followed by a digit
+  in both paths. Pinned by the `KNOWN:` tests in `tests/stdlib/test_json.spr`, which flip then.
+- [ ] `P3` **`json.parse`: share repeated object keys (#942 follow-up).** On the #942 input 4.3M of
+  17.6M tree objects are keys, with 25 distinct values. Idea: pass the previous sibling object
+  down as a hint and match member i's raw key bytes in place against the hint's key i
+  (`str_starts_with_at_byte` plus the closing quote), reusing that key string only when it came
+  from the escape-free fast path. Unmeasured.
+- [ ] `P3` **`json.parse` is still ~3x CPython on the #942 input** (1.8-2.2 s against 0.57 s, M3
+  Pro). Remaining cost: GC marking, ~0.8 s of a ~17.6M-object tree (a linked `JsonArray` /
+  `JsonObject` is one cons per element or member), and reversing each accumulator. Representation
+  option: Vec-backed arrays and objects, which breaks the exported constructors.
 
 ### 4) Terminal UI Runtime
 

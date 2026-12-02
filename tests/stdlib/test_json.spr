@@ -146,6 +146,105 @@ fn bool_of(input: String) -> Maybe Bool =
 fn is_just_true(m: Maybe Bool) -> Bool =
   maybe_with_default(false, m)
 
+# A compact rendering of a parsed value that keeps the constructor: `i7` an Int, `f..` a Float,
+# `s(..)` a String, `[a,b]`, `{k:v,..}` in member order. One string comparison then checks the
+# constructor, the value, the member order and the count.
+fn describe(v: json.Json) -> String =
+  match v with
+  | json.JsonNull -> "null"
+  | json.JsonBool b -> if b then "true" else "false"
+  | json.JsonInt n -> "i" ++ int_to_string(n)
+  | json.JsonFloat x -> "f" ++ double_to_string(x)
+  | json.JsonString s -> "s(" ++ s ++ ")"
+  | json.JsonArray a -> "[" ++ describe_items(a, true) ++ "]"
+  | json.JsonObject o -> "{" ++ describe_members(o, true) ++ "}"
+
+fn comma(first: Bool) -> String = if first then "" else ","
+
+fn describe_items(a: json.JsonArray, first: Bool) -> String =
+  match a with
+  | json.JsonArrayNil -> ""
+  | json.JsonArrayCons x rest -> comma(first) ++ describe(x) ++ describe_items(rest, false)
+
+fn describe_members(o: json.JsonObject, first: Bool) -> String =
+  match o with
+  | json.JsonObjectNil -> ""
+  | json.JsonObjectCons k x rest ->
+      comma(first) ++ k ++ ":" ++ describe(x) ++ describe_members(rest, false)
+
+# "ERR" for any parse failure.
+fn parsed(input: String) -> String =
+  match json.parse(input) with
+  | Ok v -> describe(v)
+  | Err _ -> "ERR"
+
+# The failure is a decode error, not some other JsonError.
+fn decode_err(input: String) -> Bool =
+  match json.parse(input) with
+  | Err (json.JsonDecode _) -> true
+  | _ -> false
+
+# A JsonFloat, not a JsonInt: `json_get_int` answers only for a JsonInt.
+fn parses_to_float(input: String) -> Bool =
+  let Ok v = json.parse(input) else false
+  in is_nothing(json.json_get_int(v)) && !is_nothing(json.json_get_float(v))
+
+fn top_int_is(input: String, want: Int) -> Bool =
+  let Ok v = json.parse(input) else false
+      Just n = json.json_get_int(v) else false
+  in n == want
+
+fn top_string_is(input: String, want: String) -> Bool =
+  let Ok v = json.parse(input) else false
+      Just s = json.json_get_string(v) else false
+  in s == want
+
+# `{"k0":0,"k1":1,...,"k<n-1>":<n-1>}`, except that the member at index `rep_at` is named
+# `k<rep_of>`, written plainly or, when `escaped`, as `\u006b<rep_of>`. `rep_at` < 0 repeats
+# nothing.
+fn obj_text(n: Int, rep_at: Int, rep_of: Int, escaped: Bool) -> String =
+  "{" ++ obj_members(0, n, rep_at, rep_of, escaped) ++ "}"
+
+fn obj_key(i: Int, rep_at: Int, rep_of: Int, escaped: Bool) -> String =
+  if i != rep_at then "k" ++ int_to_string(i)
+  else if escaped then "\\u006b" ++ int_to_string(rep_of)
+  else "k" ++ int_to_string(rep_of)
+
+fn obj_members(i: Int, n: Int, rep_at: Int, rep_of: Int, escaped: Bool) -> String =
+  if i >= n then ""
+  else
+    (if i > 0 then "," else "") ++ "\"" ++ obj_key(i, rep_at, rep_of, escaped) ++ "\":"
+      ++ int_to_string(i) ++ obj_members(i + 1, n, rep_at, rep_of, escaped)
+
+# What `describe` gives for `obj_text(n, -1, 0, false)`, without the braces.
+fn obj_expected(i: Int, n: Int) -> String =
+  if i >= n then ""
+  else
+    (if i > 0 then "," else "") ++ "k" ++ int_to_string(i) ++ ":i" ++ int_to_string(i)
+      ++ obj_expected(i + 1, n)
+
+fn distinct_obj_ok(n: Int) -> Bool =
+  parsed(obj_text(n, -1, 0, false)) == "{" ++ obj_expected(0, n) ++ "}"
+
+# `earlier` repeated at member index `later`, which is the last member.
+fn repeat_rejected(earlier: Int, later: Int) -> Bool =
+  decode_err(obj_text(later + 1, later, earlier, false))
+
+let int_max = 9223372036854775807
+let int_min = -int_max - 1
+
+# One whitespace string in every position that allows it.
+fn ws_array(w: String) -> String = "[" ++ w ++ "1" ++ w ++ "," ++ w ++ "2" ++ w ++ "]"
+
+fn ws_object(w: String) -> String =
+  "{" ++ w ++ "\"a\"" ++ w ++ ":" ++ w ++ "1" ++ w ++ "," ++ w ++ "\"b\"" ++ w ++ ":" ++ w ++ "2"
+    ++ w ++ "}"
+
+fn ws_ok(w: String) -> Bool =
+  parsed(ws_array(w)) == "[i1,i2]" && parsed(ws_object(w)) == "{a:i1,b:i2}"
+    && parsed("[" ++ w ++ "]") == "[]" && parsed("{" ++ w ++ "}") == "{}"
+    && parsed(w ++ "5" ++ w) == "i5"
+
 fn main() -> Unit !{IO} =
   let obj_result = json.parse("{\"name\": \"Alice\", \"age\": 30}")
 
@@ -432,6 +531,94 @@ fn main() -> Unit !{IO} =
     # parse_double is fixed this flips to Ok and the check should be inverted.
     check_true("KNOWN: 1.7976931348623158e308 reads as non-finite and is rejected",
       is_err(json.parse("1.7976931348623158e308"))),
+
+    # --- duplicate keys across the scan/Set switch (scan_limit = 64 members) ---
+    # (earlier, later): `later` is the member index of the repeat. Index 64 is the last one
+    # scanned, and it fills the Set; 65 is the first checked against the Set.
+    check_true("repeat of 0 at 63 is an error", repeat_rejected(0, 63)),
+    check_true("repeat of 0 at 64 is an error", repeat_rejected(0, 64)),
+    check_true("repeat of 63 at 64 is an error", repeat_rejected(63, 64)),
+    check_true("repeat of 0 at 65 is an error", repeat_rejected(0, 65)),
+    check_true("repeat of 64 at 65 is an error", repeat_rejected(64, 65)),
+    check_true("repeat of 0 at 66 is an error", repeat_rejected(0, 66)),
+    check_true("repeat of 65 at 66 is an error", repeat_rejected(65, 66)),
+    check_true("repeat of 64 at 100 is an error", repeat_rejected(64, 100)),
+    check_true("an escaped repeat of 3 at 5 is an error", decode_err(obj_text(6, 5, 3, true))),
+    check_true("an escaped repeat of 0 at 70 is an error", decode_err(obj_text(71, 70, 0, true))),
+    check_true("an escaped repeat of 65 at 70 is an error", decode_err(obj_text(71, 70, 65, true))),
+    check_true("a repeat followed by more members is an error",
+      decode_err(obj_text(80, 70, 2, false))),
+    check_true("64 distinct members parse in order", distinct_obj_ok(64)),
+    check_true("65 distinct members parse in order", distinct_obj_ok(65)),
+    check_true("66 distinct members parse in order", distinct_obj_ok(66)),
+    check_true("200 distinct members parse in order", distinct_obj_ok(200)),
+    check_true("the last of 66 members is reachable",
+      field_int_is(obj_text(66, -1, 0, false), "k65", 65)),
+
+    # --- integers: the fast path (<= 18 digits) and the slow path (more) ---
+    check_true("18 nines is a JsonInt", top_int_is("999999999999999999", 999999999999999999)),
+    check_true("19 digits (10^18) is a JsonInt",
+      top_int_is("1000000000000000000", 1000000000000000000)),
+    check_true("-18 nines is a JsonInt", top_int_is("-999999999999999999", 0 - 999999999999999999)),
+    check_true("-10^18 is a JsonInt",
+      top_int_is("-1000000000000000000", -1000000000000000000)),
+    check_true("INT_MAX is a JsonInt", top_int_is("9223372036854775807", int_max)),
+    check_true("INT_MIN is a JsonInt", top_int_is("-9223372036854775808", int_min)),
+    check_true("INT_MAX + 1 is a JsonFloat", parses_to_float("9223372036854775808")),
+    check_true("INT_MIN - 1 is a JsonFloat", parses_to_float("-9223372036854775809")),
+    check_true("-0 is the JsonInt 0", parsed("-0") == "i0"),
+    check_true("-7 is the JsonInt -7", parsed("-7") == "i-7"),
+    check_true("0 is the JsonInt 0", parsed("0") == "i0"),
+    check_true("an integer ended by a comma", parsed("[1,2]") == "[i1,i2]"),
+    check_true("an integer ended by ]", parsed("[7]") == "[i7]"),
+    check_true("an integer ended by }", parsed("{\"a\":3}") == "{a:i3}"),
+    check_true("an integer ended by a space", parsed("5 ") == "i5"),
+    check_true("an integer ended by end of input", parsed("5") == "i5"),
+    check_true("a long integer ended by a comma",
+      parsed("[1000000000000000000,1]") == "[i1000000000000000000,i1]"),
+    check_true("a long integer ended by }",
+      parsed("{\"a\":1000000000000000000}") == "{a:i1000000000000000000}"),
+    check_true("17, 18 and 19 digit integers in one array",
+      parsed("[10000000000000000,100000000000000000,1000000000000000000]")
+        == "[i10000000000000000,i100000000000000000,i1000000000000000000]"),
+    check_true("1.5 is a JsonFloat", parses_to_float("1.5")),
+    check_true("-1.5 is a JsonFloat", parses_to_float("-1.5")),
+    check_true("1e2 is a JsonFloat", parses_to_float("1e2")),
+    check_true("a lone - is an error", decode_err("-")),
+    check_true("--1 is an error", decode_err("--1")),
+    check_true("-a is an error", decode_err("-a")),
+    check_true("1-2 is an error", decode_err("1-2")),
+    check_true("[-] is an error", decode_err("[-]")),
+    check_true("1a is an error", decode_err("1a")),
+    check_true("12 34 is an error", decode_err("12 34")),
+    # KNOWN: RFC 8259 §6 forbids leading zeros. `parse_int` accepts them and both number paths
+    # defer to it, so `01` reads as 1. Pinned, not endorsed (BACKLOG: json.parse leading zeros).
+    check_true("KNOWN: 01 parses as the JsonInt 1", parsed("01") == "i1"),
+    check_true("KNOWN: 00 parses as the JsonInt 0", parsed("00") == "i0"),
+    check_true("KNOWN: -01 parses as the JsonInt -1", parsed("-01") == "i-1"),
+
+    # --- strings ---
+    check_true("\"\" is the empty string", parsed("\"\"") == "s()"),
+    check_true("\"\" is a JsonString", top_string_is("\"\"", "")),
+    check_true("\"\" as a key", parsed("{\"\":1}") == "{:i1}"),
+    check_true("\"\" as a key and a value", parsed("{\"\":\"\"}") == "{:s()}"),
+    check_true("an escape alone", top_string_is("\"\\n\"", "\n")),
+    check_true("an escape at the end", top_string_is("\"a\\n\"", "a\n")),
+    check_true("an escape at the start", top_string_is("\"\\nb\"", "\nb")),
+    check_true("an escape in the middle", top_string_is("\"ab\\ncd\"", "ab\ncd")),
+    check_true("an escaped quote", top_string_is("\"a\\\"b\"", "a\"b")),
+    check_true("an escaped key decodes", parsed("{\"a\\nb\":1}") == "{a\nb:i1}"),
+    check_true("an unterminated string is an error", decode_err("\"abc")),
+    check_true("a string ending in a backslash is an error", decode_err("\"ab\\")),
+    check_true("an unterminated empty string is an error", decode_err("\"")),
+    check_true("an unterminated key is an error", decode_err("{\"ab")),
+
+    # --- whitespace: space, tab, LF, CR around every token ---
+    check_true("space between tokens", ws_ok(" ")),
+    check_true("tab between tokens", ws_ok("\t")),
+    check_true("LF between tokens", ws_ok("\n")),
+    check_true("CR between tokens", ws_ok("\r")),
+    check_true("mixed whitespace between tokens", ws_ok(" \t\n\r ")),
 
     # --- the writer refuses a repeated key, so its output always parses back ---
     check_true("stringify refuses a repeated key",

@@ -1,0 +1,95 @@
+module main
+
+# A fixed JSON workload, for `scripts/json_cost_gate.sh` to price.
+#
+# It builds a glTF-shaped document in memory and, in `parse` mode, parses it once. The gate runs
+# the probe twice, with no argument and with `parse`, and prices the DIFFERENCE of the two
+# allocation reports. The text is built identically in both runs, so what is left is the parse.
+#
+# Everything here is pure computation over fixed inputs, so the counters repeat exactly.
+#
+# Two properties of the document are load-bearing:
+#
+#   1. Most objects are accessor-shaped: six keys holding ints, floats, strings and arrays, the
+#      shape of the input that made `parse` slow (issue #942). A parse that costs extra per key
+#      or per number shows up here.
+#   2. A few objects have `wide` distinct keys, past the parser's scan limit of 64 members, so the
+#      duplicate-key Set regime runs and not only the scan.
+
+import stdlib.json as json
+import stdlib.argv as argv
+
+let accessors: Int = 15000
+let nodes: Int = 15000
+let wide_objects: Int = 400
+let wide: Int = 80
+
+# Sprout has no `%` (spec-v0 §Arithmetic).
+fn rem(a: Int, b: Int) -> Int = a - (a / b) * b
+
+fn str(n: Int) -> String = int_to_string(n)
+
+fn sep(i: Int) -> String = if i > 0 then "," else ""
+
+# `i.j` with j in 0..999.
+fn float_text(i: Int) -> String = str(i) ++ "." ++ str(rem(i * 37, 1000))
+
+fn accessor(i: Int) -> String =
+  sep(i) ++ "{\"bufferView\":" ++ str(rem(i, 5)) ++ ",\"componentType\":5126,\"count\":"
+    ++ str(i * 7) ++ ",\"max\":[" ++ float_text(i) ++ "," ++ float_text(i + 1) ++ ","
+    ++ float_text(i + 2) ++ "],\"min\":[-" ++ float_text(i) ++ ",-" ++ float_text(i + 1) ++ ",-"
+    ++ float_text(i + 2) ++ "],\"type\":\"VEC3\"}"
+
+# One node in ten has an escape in its name, so the slow string path runs too.
+fn node(i: Int) -> String =
+  sep(i) ++ "{\"children\":[" ++ str(i + 1) ++ "," ++ str(i + 2) ++ "],\"mesh\":" ++ str(i)
+    ++ ",\"name\":\"" ++ (if rem(i, 10) == 0 then "node\\n" else "node ") ++ str(i)
+    ++ "\",\"visible\":true,\"extras\":null}"
+
+fn wide_member(i: Int) -> String = sep(i) ++ "\"attribute" ++ str(i) ++ "\":" ++ str(i * 3)
+
+fn wide_object(i: Int) -> String = "{" ++ joined(0, wide, wide_member, Nil) ++ "}"
+
+fn joined(i: Int, n: Int, mk: Int -> String, acc: List String) -> String =
+  if i >= n then string_concat_many(list_reverse(acc))
+  else joined(i + 1, n, mk, Cons(mk(i), acc))
+
+fn list_of(n: Int, mk: Int -> String) -> String = joined(0, n, mk, Nil)
+
+fn wide_item(i: Int) -> String = sep(i) ++ wide_object(i)
+
+fn document() -> String =
+  "{\"accessors\":[" ++ list_of(accessors, accessor) ++ "],\"nodes\":[" ++ list_of(nodes, node)
+    ++ "],\"wide\":[" ++ list_of(wide_objects, wide_item) ++ "]}"
+
+# The number of values in the tree. Allocates nothing, and keeps the parse result alive.
+fn count(v: json.Json) -> Int =
+  match v with
+  | json.JsonArray a -> 1 + count_items(a, 0)
+  | json.JsonObject o -> 1 + count_members(o, 0)
+  | _ -> 1
+
+fn count_items(a: json.JsonArray, acc: Int) -> Int =
+  match a with
+  | json.JsonArrayNil -> acc
+  | json.JsonArrayCons x rest -> count_items(rest, acc + count(x))
+
+fn count_members(o: json.JsonObject, acc: Int) -> Int =
+  match o with
+  | json.JsonObjectNil -> acc
+  | json.JsonObjectCons _ x rest -> count_members(rest, acc + count(x))
+
+fn parsed(text: String) -> Unit !{IO} =
+  match json.parse(text) with
+  | Ok v -> print(`cost-probe values=${str(count(v))}`)
+  | Err e -> print(`cost-probe error=${json.json_error_message(e)}`)
+
+fn run(text: String, parse: Bool) -> Unit !{IO} = do
+  print(`cost-probe bytes=${str(str_byte_len(text))}`)
+  if parse then parsed(text) else ()
+
+# `bytes` is the denominator; `values` proves the parse produced the whole tree.
+fn main() -> Unit !{IO} =
+  match argv.get(0) with
+  | Ok (Just "parse") -> run(document(), true)
+  | _ -> run(document(), false)

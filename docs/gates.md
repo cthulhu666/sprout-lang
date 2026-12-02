@@ -839,6 +839,26 @@ that crosses it moves the ceiling in the same commit, with the new number in the
 discipline as a golden, for the same reason. Exact values are deliberately **not** pinned: the gate
 must also pass on CI's Linux x86_64.
 
+## Json parse cost — `just json-cost-gate`
+
+Prices `stdlib.json.parse` per input byte (`tests/cost/json_parse.sprout`, `scripts/json_cost_gate.sh`),
+the render-cost gate's shape. The probe builds a ~4 MB glTF-shaped document in memory (six-key
+accessor objects, nodes with escaped names, objects of 80 distinct keys so the Set regime past
+`scan_limit` runs). The build costs about as much as the parse, so the probe runs twice, with and
+without the argument `parse`, and the budget is on the **difference** of the two `SPROUT_DEBUG_ALLOC`
+reports.
+
+Budgeted: `arena_bytes` and `gc_swept`, never `sprout_obj` alone, which does not count cstrs (the
+key and number slices). Swept is per KiB because per byte it rounds to 0 or 1. Observed on the
+delta: 25 arena bytes and 903 swept per KiB; ceilings 34 and 1265, floors 17 and 600. The floors
+guard against a probe whose parse stops early; a `values` count and an `error=` line in the probe's
+output are checked for the same reason.
+
+Added with the #942 fix (75 MB in 4-5 s). On the pre-fix parser the same probe measures 43 arena
+bytes and 1616 swept per KiB, so both ceilings fail it. The delta repeats exactly, but it is not a
+pure parse-only count: the parse run sweeps some of the build's garbage at different points than
+the build-only run does.
+
 ## Compiling one long block — `just rooting-cost-gate`
 
 Prices the **compiler**, not a compiled program. Compiles three fixtures that differ only in the length
