@@ -213,7 +213,9 @@ has it. Each worktree's hooks are as strict as its own branch's copy; CI's
 `just pr-rebase` does this in one command (`scripts/pr_rebase.sh`; tested by `just test-pr-rebase`).
 It rebases onto `origin/master`, reseeds each replayed commit that touches `stdlib/compiler/` or
 the seed (a commit that carries a seed needs one even when only `stdlib/prelude.sprout` changed),
-resolves a conflict confined to the seed by reseeding, and stops on any other conflict. It then
+resolves a conflict confined to the seed by reseeding, and stops on any other conflict. The reseed
+starts from the base's seed, which knows every feature the base's compiler uses; if that fails it
+starts from the branch's seed, for a branch whose compiler uses a feature it adds itself. It then
 checks that every commit touching `stdlib/compiler/` also touches the seed, and prints the
 `--force-with-lease` push command, leased on `origin/<branch>` when it exists. After a stop, fix
 the cause and run `just pr-rebase` again: it resumes its own rebase and runs those checks. It never
