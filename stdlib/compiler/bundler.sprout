@@ -1329,7 +1329,7 @@ fn add_canonical_name(acc: Dict String, canonical: String) -> Dict String =
 # import alias, because after `import stdlib.string as string` the name `string.helper`
 # is read through the alias, not as a canonical name.
 fn add_short_canonical(acc: Dict String, canonical: String) -> Dict String =
-  if str_starts_with(canonical, "stdlib.") then dict_set(str_slice(canonical, 7, str_len(canonical)), short_form_tag, acc)
+  if string.starts_with(canonical, "stdlib.") then dict_set(str_slice(canonical, 7, str_len(canonical)), short_form_tag, acc)
   else acc
 
 
@@ -2582,7 +2582,7 @@ fn exporting_module(name: String, declared_names: List String) -> Maybe String =
 
 # `place` is where the name was written: a declaration, in backticks, or the expression.
 fn unresolved_type_message(name: String, place: String, declared: Dict String) -> String =
-  if str_starts_with(name, source.canonical_marker)
+  if string.starts_with(name, source.canonical_marker)
   then source.canonical_name_message(name)
   else
     match exporting_module(name, vec_to_list(dict_keys(declared))) with
@@ -2710,19 +2710,19 @@ fn find_one_ctor_clash(modules: List ParsedModule, all_symbols: Dict ModuleSymbo
 fn validate_qualified_decl(decl: ast.Decl) -> Maybe String =
   match decl with
   | ast.FnDecl name _ _ _ _ _ _ _ ->
-      if str_starts_with(name, ".") then Just("FnDecl name starts with '.': " ++ name)
+      if string.starts_with(name, ".") then Just("FnDecl name starts with '.': " ++ name)
       else Nothing
   | ast.TypeDecl name _ _ _ _ _ _ ->
-      if str_starts_with(name, ".") then Just("TypeDecl name starts with '.': " ++ name)
+      if string.starts_with(name, ".") then Just("TypeDecl name starts with '.': " ++ name)
       else Nothing
   | ast.LetDecl name _ _ _ ->
-      if str_starts_with(name, ".") then Just("LetDecl name starts with '.': " ++ name)
+      if string.starts_with(name, ".") then Just("LetDecl name starts with '.': " ++ name)
       else Nothing
   | ast.ClassDecl name _ _ _ _ ->
-      if str_starts_with(name, ".") then Just("ClassDecl name starts with '.': " ++ name)
+      if string.starts_with(name, ".") then Just("ClassDecl name starts with '.': " ++ name)
       else Nothing
   | ast.WrapDecl name _ _ _ _ _ _ ->
-      if str_starts_with(name, ".") then Just("WrapDecl name starts with '.': " ++ name)
+      if string.starts_with(name, ".") then Just("WrapDecl name starts with '.': " ++ name)
       else Nothing
   | _ -> Nothing
 

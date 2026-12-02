@@ -1,5 +1,6 @@
 import stdlib.test (check_eq, run_suite)
 import stdlib.mutable (MutVec, mutvec_new, mutvec_at, mutvec_set)
+import stdlib.string as string
 
 # Stores of a `wrap` or alias into a vector through `mutvec_set`, the wrapper that `bce`
 # and `wsi` rewrite.  A store of a wrap over Int is a scalar store and lowers inline; a
@@ -12,7 +13,7 @@ wrap M = Int
 type alias Name = String
 
 fn churn(n: Int, acc: Int) -> Int =
-  if n <= 0 then acc else churn(n - 1, acc + str_len(int_to_string(n) ++ "-x"))
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n) ++ "-x"))
 
 fn fill_s(v: MutVec S, i: Int, n: Int) -> Unit !{IO} =
   if i >= n then ()

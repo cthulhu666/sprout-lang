@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # A `Maybe`-returning function whose body matches a `wrap` parameter. Destructuring
 # its result gives it an unboxed worker, which must bind the wrap's inner value
 # as-is: a wrap has no box to read a field from.
@@ -10,7 +12,7 @@ wrap Table v = Dict v
 
 fn initial_length(name: Name) -> Maybe Int =
   match name with
-  | Name s -> if s == "" then Nothing else Just(str_len(s))
+  | Name s -> if s == "" then Nothing else Just(string.length(s))
 
 fn lookup(key: String, table: Table v) -> Maybe v =
   match table with

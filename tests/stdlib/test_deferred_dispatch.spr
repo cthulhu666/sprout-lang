@@ -73,7 +73,7 @@ fn body_pinned() -> String =
 # A lambda passed to a higher-order function, where the callee's signature fixes
 # the element type during the call.
 fn via_hof() -> String =
-  string_concat_many(list_map(\v -> to_string(v), Cons(1, Cons(2, Nil))))
+  mconcat(list_map(\v -> to_string(v), Cons(1, Cons(2, Nil))))
 
 fn main() -> Unit !{IO} =
   run_suite("deferred_dispatch", [

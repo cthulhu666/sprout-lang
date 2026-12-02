@@ -6,7 +6,7 @@ import stdlib.string as string
 let probe: String = "/09:@AZ[`az{_é"
 
 fn kept(pred: Char -> Bool) -> String =
-  string_concat_many(list_map(string.string_from_char, list_filter(pred, vec_to_list(string.string_chars(probe)))))
+  mconcat(list_map(char_to_string, list_filter(pred, vec_to_list(string.string_chars(probe)))))
 
 fn hex_value(ch: Char) -> String =
   match string.hex_digit_value(ch) with

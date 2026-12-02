@@ -37,6 +37,6 @@ fn main() -> Unit !{IO} =
     check_eq("construct + dispatch a user-class box in a module (wall)", summary(Coated (Wall(3))), "white x3"),
     check_eq("construct + dispatch a user-class box in a module (trim)", summary(Coated (Trim("oak"))), "oak x2"),
     check_eq("heterogeneous module-qualified boxes",
-      string_concat_many(list_map(summary, [Coated (Wall(1)), Coated (Trim("ash"))])),
+      mconcat(list_map(summary, [Coated (Wall(1)), Coated (Trim("ash"))])),
       "white x1ash x2")
   ])

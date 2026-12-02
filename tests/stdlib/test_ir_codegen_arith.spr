@@ -2,6 +2,7 @@ import stdlib.test (check_true, run_suite)
 import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.ir_lowering as ir_lowering
 import testsupport.ir_verify (clang_verifies_ir)
+import stdlib.string as string
 
 # ---------------------------------------------------------------------------
 # Tests for Milestone 1, PR 1.3: scalar arithmetic + comparison IR ops.
@@ -13,7 +14,7 @@ import testsupport.ir_verify (clang_verifies_ir)
 # in the verification step recorded in the PR description.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # Build `fn add1(x: Int) -> Int = x + 1` as IR.
 #   %t0 = add i64 0, 1

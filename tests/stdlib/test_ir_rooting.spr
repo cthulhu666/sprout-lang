@@ -5,6 +5,7 @@ import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import testsupport.ir_verify (clang_verifies_ir)
 import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
 
 # ---------------------------------------------------------------------------
 # Tests for Milestone 2, PR 2.2: dataflow rooting pass.
@@ -20,13 +21,14 @@ import testsupport.ir_fixtures (scalar)
 # trigger AND used after it.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_substrs(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
-                     needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_substrs(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+                    needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
   count_substrs(haystack, needle, 0)
@@ -856,7 +858,9 @@ fn memsets(ir: String) -> Int = count(ir, "call void @llvm.memset")
 fn pops(ir: String) -> Int = count(ir, "call i64 @sprout_gc_pop_roots")
 
 fn before(ir: String, a: String, b: String) -> Bool =
-  str_find(ir, a) != -1 && str_find(ir, b) != -1 && str_find(ir, a) < str_find(ir, b)
+  match (string.find(ir, a), string.find(ir, b)) with
+  | (Just i, Just j) -> i < j
+  | _ -> false
 
 # Premise 1: %a is defined in `entry` and live across a trigger in `next`, so it owns
 # slot 0.  No trigger in `entry`; the two concats in `next` need no block-local root.

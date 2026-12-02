@@ -1,5 +1,6 @@
 module main
 import stdlib.mutable (MutVec, mutvec_new, mutvec_fold, mutvec_set)
+import stdlib.string as string
 
 # Barrier site: vector_mutset, through mutvec_set, storing a `wrap` over String. Same program
 # as vector_mutset.spr with the element wrapped. A heap wrap taken for a scalar loses the write
@@ -8,11 +9,11 @@ import stdlib.mutable (MutVec, mutvec_new, mutvec_fold, mutvec_set)
 wrap S = String
 
 fn churn(n: Int, acc: Int) -> Int =
-  if n <= 0 then acc else churn(n - 1, acc + str_len(int_to_string(n)))
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
 
 fn text_len(s: S) -> Int =
   match s with
-  | S x -> str_len(x)
+  | S x -> string.length(x)
 
 fn rounds(v: MutVec S, i: Int, n: Int, acc: Int) -> Int !{IO} =
   if i >= n then acc

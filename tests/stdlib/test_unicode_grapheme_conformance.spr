@@ -789,7 +789,7 @@ fn gbt_chunk(i: Int) -> String =
   | _ -> ""
 
 fn all_data() -> String =
-  string_concat_many(collect_chunks(0, gbt_chunks, Nil))
+  mconcat(collect_chunks(0, gbt_chunks, Nil))
 
 fn collect_chunks(i: Int, n: Int, acc: List String) -> List String =
   if i >= n then list_reverse(acc)

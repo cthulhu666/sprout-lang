@@ -568,7 +568,7 @@ fn accumulate(raw: String, digits: Bytes, index: Int, total: Int, radix: Int,
     match digit_of_byte(bytes.get_or(digits, index, 0), radix) with
     | Nothing ->
         Err(BigIntBadDigit(index,
-                           string.string_from_char(string.char_at_or(raw, index, ' '))))
+                           char_to_string(string.char_at_or(raw, index, ' '))))
     | Just value ->
         accumulate(raw, digits, index + 1, total, radix, negative,
                    add_mag(mul_small(acc, radix), small_mag(value)))
@@ -625,7 +625,7 @@ fn nibble_of_mag(mag: Vec Int, position: Int) -> Int =
                     bit_shl(limb_at(mag, index + 1), limb_bits - offset)), 15)
 
 fn hex_digit_char(value: Int) -> String =
-  string.string_from_char(string.char_at_or("0123456789abcdef", value, '0'))
+  char_to_string(string.char_at_or("0123456789abcdef", value, '0'))
 
 fn hex_digits(mag: Vec Int, position: Int, total: Int,
               acc: List String) -> List String =

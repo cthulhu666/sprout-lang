@@ -30,7 +30,7 @@ export let b62_alphabet: String =
 export fn b62_digit(v: Int) -> String = string.slice(b62_alphabet, v, 1)
 
 export fn b62_digit_value(ch: Char) -> Int =
-  match string.find(b62_alphabet, string.string_from_char(ch)) with
+  match string.find(b62_alphabet, char_to_string(ch)) with
   | Just v -> v
   | Nothing -> 0
 

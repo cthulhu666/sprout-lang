@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # The class variable is in an argument. `bump` has it in the argument and the
 # result; `weigh` in the argument only, used with the constraints swapped.
 
@@ -13,7 +15,7 @@ instance Step Int
 
 instance Step String
   fn bump(x: String) -> String = x ++ "!"
-  fn weigh(x: String) -> Int = str_len(x)
+  fn weigh(x: String) -> Int = string.length(x)
 
 fn app(f: t -> t, x: t) -> t = f(x)
 

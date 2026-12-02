@@ -7,6 +7,7 @@ import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # A `Just <literal>` arm keeps a Tier-1 Maybe read unboxed when the payload is a scalar: the match
 # tests the tag, then the payload, so no `Maybe` is built and the byte reads stay inline. With an
@@ -79,10 +80,10 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  !str_starts_with(out, "ERR: ")
+  !string.starts_with(out, "ERR: ")
 
 fn has(out: String, needle: String) -> Bool =
-  str_find(out, needle) != -1
+  string.contains(out, needle)
 
 # Inline byte read: a byte load, and neither the boxed call nor the C unboxed body.
 fn inline_read(out: String, name: String) -> Bool =

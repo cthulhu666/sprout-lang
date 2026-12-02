@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # As existential_escape_field_read, through two deferred reads: `.inner`'s result is
 # the receiver of `.cell`, so the second access is settled in a later round.
 
@@ -15,4 +17,4 @@ fn go(shapes: List Shape) -> Unit !{IO} = do
   r <- ref_new([])
   body(Outer(inner = Holder(cell = r)))
 
-fn main() -> Unit !{IO} = go([Shape("hello", str_len), Shape(12345, \n -> n + 1)])
+fn main() -> Unit !{IO} = go([Shape("hello", string.length), Shape(12345, \n -> n + 1)])

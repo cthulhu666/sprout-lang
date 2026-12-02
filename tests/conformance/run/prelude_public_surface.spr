@@ -1,7 +1,9 @@
 module main
 
+import stdlib.string as string
+
 # Shadows a private prelude name at top level.
-fn split_on_char(s: String) -> Int = str_len(s)
+fn split_on_char(s: String) -> Int = string.length(s)
 
 fn describe(m: Maybe Int) -> String =
   match m with

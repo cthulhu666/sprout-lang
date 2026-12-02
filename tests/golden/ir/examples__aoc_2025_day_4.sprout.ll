@@ -1503,12 +1503,6 @@ join_2:
   ret i64 %t$3
 }
 
-define i64 @stdlib.string.string_from_char(i64 %p$ch) {
-entry:
-  %t$0 = call i64 @char_to_string(i64 %p$ch)
-  ret i64 %t$0
-}
-
 define i64 @stdlib.string.is_empty(i64 %p$raw) {
 entry:
   %t$0 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
@@ -2245,7 +2239,7 @@ then_1:
   br label %join_1
 else_1:
   %t$5 = call i64 @examples.aoc_2025_day_4.cell_at(i64 %p$grid, i64 %p$row, i64 %p$col)
-  %t$6 = call i64 @stdlib.string.string_from_char(i64 %t$5)
+  %t$6 = call i64 @char_to_string(i64 %t$5)
   br label %join_1
 join_1:
   %t$2 = phi i64 [%t$4, %then_1], [%t$6, %else_1]

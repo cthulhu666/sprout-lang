@@ -2,13 +2,14 @@ import stdlib.test (check_eq, check_true, run_suite)
 import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.ir_lowering as ir_lowering
 import testsupport.ir_verify (clang_verifies_ir)
+import stdlib.string as string
 
 # ---------------------------------------------------------------------------
 # Tests for Milestone 1, PR 1.2: trivial-program IR construction + rendering.
 # See docs/gc-rooting-model-c-plan-2026-06-02.md.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # Build the IR equivalent of `fn answer() -> Int = 42`.
 let answer_program =

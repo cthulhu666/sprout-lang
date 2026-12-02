@@ -551,8 +551,8 @@ holds them reversed, so build it with these functions and never with the bare
 `ListBuilder(…)` constructor — a prelude declaration cannot hide its constructor
 (spec §3.1), so nothing stops you, and the list comes out backwards.
 
-`bytes.builder_*` is the same pattern for `Bytes`, and `string.join` /
-`string_concat_many` / `mconcat` are what to use for strings — see "Build strings with `++` and
+`bytes.builder_*` is the same pattern for `Bytes`, and `string.join` / `mconcat` are what
+to use for strings — see "Build strings with `++` and
 backtick templates" below, where accumulating in a loop is quadratic for the same
 reason.
 
@@ -773,7 +773,7 @@ large:
 - **result over ~3 KB** — the template is faster, 1.4× rising to ~9× at 13 KB
 - **accumulating in a loop** — use neither; both copy the whole result each
   iteration, O(n²) in total.
-  Collect into a `List String` and call `string.join` / `string_concat_many` once.
+  Collect into a `List String` and call `string.join` / `mconcat` once.
 
 Numbers, method, and the reasoning: **[string-building-v0.md](./string-building-v0.md)**
 (re-runnable via `just bench-string-concat`).

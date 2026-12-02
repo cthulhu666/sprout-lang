@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 type Shape = | exists a. Shape a (a -> Int)
 
 fn mix(shapes: List Shape) -> Int =
@@ -7,4 +9,4 @@ fn mix(shapes: List Shape) -> Int =
   | [n | _] -> n
   | [] -> 0
 
-fn main() -> Unit !{IO} = print(mix([Shape(12345, \n -> n + 1), Shape("hello", str_len)]))
+fn main() -> Unit !{IO} = print(mix([Shape(12345, \n -> n + 1), Shape("hello", string.length)]))

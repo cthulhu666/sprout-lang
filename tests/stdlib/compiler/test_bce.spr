@@ -47,13 +47,18 @@ fn trace_of(src: String) -> String !{IO} =
 
 # The text of one function: from its `define` line to the closing brace.
 fn body_of(ir: String, name: String) -> String =
-  let start = str_find(ir, "define i64 @" ++ name ++ "(")
-  in if start < 0 then ""
-     else
-       let rest = str_slice(ir, start, str_len(ir) - start)
-       in str_slice(rest, 0, str_find(rest, "\n}"))
+  let Just start = string.find(ir, "define i64 @" ++ name ++ "(") else ""
+      rest = string.slice(ir, start, string.length(ir) - start)
+      Just stop = string.find(rest, "\n}") else ""
+  in string.slice(rest, 0, stop)
 
-fn has(s: String, needle: String) -> Bool = str_find(s, needle) >= 0
+fn has(s: String, needle: String) -> Bool = string.contains(s, needle)
+
+# Both found, `first` earlier.
+fn appears_before(text: String, first: String, second: String) -> Bool =
+  match (string.find(text, first), string.find(text, second)) with
+  | (Just i, Just j) -> i < j
+  | _ -> false
 
 fn defines(ir: String, name: String) -> Bool = has(ir, "define i64 @" ++ name ++ "(")
 
@@ -187,6 +192,6 @@ fn main() -> Unit !{IO} =
       check_true("trace: an index that moves with no exit test on it says so", has(steps_trace, "[bce] kept copy: no exit test bounds an index that moves")),
       check_true("trace: a non-affine index says so", has(affine_trace, "[bce] kept copy: an index is not affine in the parameters")),
       check_true("trace: a rebound parameter says so", has(local_trace, "[bce] kept copy: a local rebinds a parameter")),
-      check_true("entry boxes the atoms before any arithmetic", str_find(body_of(copy_ir, "copy"), "add i64 0, 2147483648") < str_find(body_of(copy_ir, "copy"), "llvm.smul.with.overflow")),
-      check_true("entry tests a vector non-null before loading its length", str_find(body_of(copy_ir, "copy"), "icmp ne i64") < str_find(body_of(copy_ir, "copy"), "inttoptr"))
+      check_true("entry boxes the atoms before any arithmetic", appears_before(body_of(copy_ir, "copy"), "add i64 0, 2147483648", "llvm.smul.with.overflow")),
+      check_true("entry tests a vector non-null before loading its length", appears_before(body_of(copy_ir, "copy"), "icmp ne i64", "inttoptr"))
     ])

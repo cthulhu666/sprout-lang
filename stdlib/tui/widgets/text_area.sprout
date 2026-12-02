@@ -63,7 +63,7 @@ fn area_key(a: Area m, k: event.Key, mods: event.Mods) -> Reply m =
 # handler is not given (§4.6).
 fn area_plain(a: Area m, k: event.Key) -> Reply m =
   match k with
-  | event.KChar c -> typed_in(a, string.string_from_char(c))
+  | event.KChar c -> typed_in(a, char_to_string(c))
   # Enter is an edit on the document, not a submission (§4.3).
   | event.KEnter -> typed_in(a, "\n")
   | event.KBackspace -> changed(a, buffer.buffer_backspace(a.doc))

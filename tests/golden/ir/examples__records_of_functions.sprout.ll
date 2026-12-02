@@ -253,13 +253,6 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @str_starts_with(i64 %p$s, i64 %p$prefix) {
-entry:
-  %t$0 = add i64 0, 0
-  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$s, i64 %t$0, i64 %p$prefix)
-  ret i64 %t$1
-}
-
 define i64 @stdlib.string.length(i64 %p$raw) {
 entry:
   %t$1 = alloca i64
@@ -347,8 +340,9 @@ join_3:
 
 define i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix) {
 entry:
-  %t$0 = call i64 @str_starts_with(i64 %p$raw, i64 %p$prefix)
-  ret i64 %t$0
+  %t$0 = add i64 0, 0
+  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$raw, i64 %t$0, i64 %p$prefix)
+  ret i64 %t$1
 }
 
 define i64 @stdlib.string.ends_with(i64 %p$raw, i64 %p$suffix) {

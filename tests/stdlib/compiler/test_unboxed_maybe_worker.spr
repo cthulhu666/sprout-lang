@@ -7,6 +7,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.string as string
 
 # Tier-2 CPR: a `match` whose scrutinee is a direct call to a Maybe-returning
 # *Sprout* function (not a C extern) must route to an emitted worker that
@@ -80,9 +81,9 @@ fn main() -> Unit !{IO} =
             let ir = ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
             in [
               check_true("worker define emitted",
-                str_find(ir, "define i128 @mvget_worker(") >= 0),
+                string.contains(ir, "define i128 @mvget_worker(")),
               check_true("match site calls the worker",
-                str_find(ir, "call i128 @mvget_worker(") >= 0),
+                string.contains(ir, "call i128 @mvget_worker(")),
               check_true("no boxed mvget call at match site",
-                str_find(ir, "call i64 @mvget(") < 0)
+                !string.contains(ir, "call i64 @mvget("))
             ])

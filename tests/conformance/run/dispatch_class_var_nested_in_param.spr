@@ -23,7 +23,7 @@ instance Tagged Int
   fn tagged(tag: String, xs: List Int) -> String = tag ++ " ints " ++ int_to_string(list_length(xs))
 
 instance Tagged String
-  fn tagged(tag: String, xs: List String) -> String = tag ++ " strs " ++ string_concat_many(xs)
+  fn tagged(tag: String, xs: List String) -> String = tag ++ " strs " ++ mconcat(xs)
 
 class Mk b
   fn mk(f: Int -> b) -> String

@@ -7,6 +7,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.string as string
 
 # Tier-1 CPR peephole: a `match` whose scrutinee is a direct call to a
 # Maybe-returning C extern with an `_unboxed` variant must lower to an
@@ -69,9 +70,9 @@ fn main() -> Unit !{IO} =
             in
             [
               check_true("unboxed call emitted",
-                str_find(ir, "@vector_get_unboxed") >= 0),
+                string.contains(ir, "@vector_get_unboxed")),
               check_true("payload split from the i128",
-                str_find(ir, "lshr i128 ") >= 0),
+                string.contains(ir, "lshr i128 ")),
               check_true("no boxed vector_get call at match site",
-                str_find(ir, "call i64 @vector_get(") < 0)
+                !string.contains(ir, "call i64 @vector_get("))
             ])

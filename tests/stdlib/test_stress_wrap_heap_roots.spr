@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, run_suite)
+import stdlib.string as string
 
 # A `wrap` over a heap type is a heap value: it must stay GC-rooted across
 # allocations, though a `wrap` over a scalar is not rooted.  Under
@@ -23,20 +24,20 @@ fn unbox(b: Box String) -> String =
 # Each holds its argument across `churn`.
 fn held_wrap(s: S, n: Int) -> String =
   let junk = churn(n, "")
-  in text(s) ++ int_to_string(str_len(junk))
+  in text(s) ++ int_to_string(string.length(junk))
 
 fn held_box(b: Box String, n: Int) -> String =
   let junk = churn(n, "")
-  in unbox(b) ++ int_to_string(str_len(junk))
+  in unbox(b) ++ int_to_string(string.length(junk))
 
 fn held_alias(t: T, n: Int) -> String =
   let junk = churn(n, "")
-  in t ++ int_to_string(str_len(junk))
+  in t ++ int_to_string(string.length(junk))
 
 fn held_pair(p: (S, S), n: Int) -> String =
   let junk = churn(n, "")
   in match p with
-     | (a, b) -> text(a) ++ text(b) ++ int_to_string(str_len(junk))
+     | (a, b) -> text(a) ++ text(b) ++ int_to_string(string.length(junk))
 
 fn capture(s: S) -> (Int -> String) = \n -> held_wrap(s, n)
 

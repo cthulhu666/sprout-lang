@@ -1,5 +1,6 @@
 import stdlib.test (TestState, new_state, assert_true, summary)
 import stdlib.compiler.unifier as unifier
+import stdlib.string as string
 
 # Regression test for the fresh-type-variable / user-identifier namespace
 # invariant.
@@ -30,11 +31,11 @@ fn main() -> Unit !{IO} =
     assert_true(
       state,
       "fresh type var is unspellable by users (\"$\"-prefixed)",
-      str_find(tv, "$t") == 0
+      string.starts_with(tv, "$t")
     )
     assert_true(
       state,
       "fresh effect var is unspellable by users (\"$\"-prefixed)",
-      str_find(ev, "$e") == 0
+      string.starts_with(ev, "$e")
     )
     summary(state)

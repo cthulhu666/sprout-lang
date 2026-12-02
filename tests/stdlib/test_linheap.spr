@@ -171,7 +171,7 @@ fn sweep_one(n: Int, p: Int, k: Int) -> String =
 
 # Every pop count from 0 to past the end, so the quarter-shrink steps are all crossed.
 fn sweep(n: Int) -> String =
-  string_concat_many([sweep_one(n, p, k) for p in 0..(n + 1), k in [0, 1, 3, 17, 70]])
+  mconcat([sweep_one(n, p, k) for p in 0..(n + 1), k in [0, 1, 3, 17, 70]])
 
 # --- a counter in the key breaks ties ---
 

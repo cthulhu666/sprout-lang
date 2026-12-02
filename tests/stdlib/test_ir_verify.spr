@@ -3,6 +3,7 @@ import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.ir_verify as ir_verify
 import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
 
 # ---------------------------------------------------------------------------
 # Tests for the post-rooting root verifier (ir_verify.verify_rooting).
@@ -13,7 +14,7 @@ import testsupport.ir_fixtures (scalar)
 # every direct call a trigger.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 fn mentions(violations: List String, needle: String) -> Bool =
   list_member(true, list_map(\v -> contains(v, needle), violations))

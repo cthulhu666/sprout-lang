@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # An unpack's hidden type is one static skolem shared by every run-time unpack of
 # the arm. A fold accumulator that carries one element's hidden-typed function to
 # the next element would apply it to a value of a different hidden type, so a
@@ -12,4 +14,4 @@ fn total(shapes: List Shape) -> Int =
 #~^ ERROR
   in sum
 
-fn main() -> Unit !{IO} = print(total([Shape("hello", str_len), Shape(5, \n -> n + 1)]))
+fn main() -> Unit !{IO} = print(total([Shape("hello", string.length), Shape(5, \n -> n + 1)]))

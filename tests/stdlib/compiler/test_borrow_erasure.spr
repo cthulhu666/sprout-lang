@@ -4,6 +4,7 @@ import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
 import stdlib.fs as fs
 import testsupport.envvar as envvar
+import stdlib.string as string
 
 # M4.5 ERASURE. `borrowing`/`consuming` are a type-checker feature: they reach no
 # IR pass and change no emitted instruction, with one exception: whether an owned
@@ -28,7 +29,7 @@ import testsupport.envvar as envvar
 # this same guard.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 let unmodified_src =
   "type linear File = File Int\n" ++
@@ -138,16 +139,15 @@ let rebuild_borrowing_src =
 
 # Calls to the allocator inside `@$entry.bump`.
 fn bump_allocs(ir: String) -> Int =
-  if start == -1 then -1
-  else
-    let rest = str_slice(ir, start, str_len(ir))
-    in count_allocs(str_slice(rest, 0, str_find(rest, "\n}\n")), 0)
-  where start = str_find(ir, "define i64 @$entry.bump(")
+  let Just start = string.find(ir, "define i64 @$entry.bump(") else -1
+      rest = string.slice(ir, start, string.length(ir))
+      Just stop = string.find(rest, "\n}\n") else 0
+  in count_allocs(string.slice(rest, 0, stop), 0)
 
 fn count_allocs(text: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_allocs(str_slice(text, pos + 1, str_len(text)), acc + 1)
-  where pos = str_find(text, "@sprout_alloc_obj(")
+  match string.find(text, "@sprout_alloc_obj(") with
+  | Nothing -> acc
+  | Just pos -> count_allocs(string.slice(text, pos + 1, string.length(text)), acc + 1)
 
 fn ir_ok(r: compiler.IrFullResult) -> Bool =
   match r with

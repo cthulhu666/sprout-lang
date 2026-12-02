@@ -2062,13 +2062,6 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @str_starts_with(i64 %p$s, i64 %p$prefix) {
-entry:
-  %t$0 = add i64 0, 0
-  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$s, i64 %t$0, i64 %p$prefix)
-  ret i64 %t$1
-}
-
 define i64 @stdlib.time.wall_micros() {
 entry:
   %t$0 = call i64 @wall_time_micros()
@@ -4298,14 +4291,9 @@ join_3:
 
 define i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix) {
 entry:
-  %t$0 = call i64 @str_starts_with(i64 %p$raw, i64 %p$prefix)
-  ret i64 %t$0
-}
-
-define i64 @stdlib.string.string_from_char(i64 %p$ch) {
-entry:
-  %t$0 = call i64 @char_to_string(i64 %p$ch)
-  ret i64 %t$0
+  %t$0 = add i64 0, 0
+  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$raw, i64 %t$0, i64 %p$prefix)
+  ret i64 %t$1
 }
 
 define i64 @stdlib.string.is_empty(i64 %p$raw) {
@@ -20631,7 +20619,7 @@ body_0_1:
   %t$5$fptr = inttoptr i64 %p$k to ptr
   %t$5$fgep = getelementptr inbounds i64, ptr %t$5$fptr, i64 0
   %t$5 = load i64, ptr %t$5$fgep
-  %t$6 = call i64 @stdlib.string.string_from_char(i64 %t$5)
+  %t$6 = call i64 @char_to_string(i64 %t$5)
   %t$7$fptr = inttoptr i64 %p$f to ptr
   %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 3
   %t$7 = load i64, ptr %t$7$fgep

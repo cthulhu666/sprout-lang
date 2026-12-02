@@ -141,7 +141,7 @@ export fn find(raw: String, needle: String) -> Maybe Int =
 
 # O(|prefix|): compares only the prefix region.
 export fn starts_with(raw: String, prefix: String) -> Bool =
-  str_starts_with(raw, prefix)
+  str_starts_with_at_byte(raw, 0, prefix)
 
 export fn contains(raw: String, needle: String) -> Bool =
   match find(raw, needle) with | Just _ -> true | Nothing -> false

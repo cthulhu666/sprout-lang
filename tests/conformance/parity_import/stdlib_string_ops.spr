@@ -11,7 +11,7 @@ fn first_word(s: String) -> Maybe String =
 fn words_joined(sep: String, s: String) -> String =
   match strlib.words(s) with
   | Nil -> ""
-  | parts -> str_concat(sep, str_concat(sep, str_concat(sep, sep)))
+  | parts -> strlib.concat(sep, strlib.concat(sep, strlib.concat(sep, sep)))
 
 fn main() -> Unit !{IO} =
   print(count_words("hello world foo"))

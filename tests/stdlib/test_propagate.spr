@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, run_suite)
+import stdlib.string as string
 
 # Propagate: `branch` splits a `t a` into its value or its failure, and the
 # failure comes back re-typed as `t b` for any `b` (docs/try-propagate-v0.md §4.1).
@@ -6,12 +7,12 @@ import stdlib.test (check_eq, run_suite)
 # The failure holds no `a`, so it fits a block of another success type.
 fn maybe_len(m: Maybe String) -> Maybe Int =
   match branch(m) with
-  | Continue s -> Just(str_len(s))
+  | Continue s -> Just(string.length(s))
   | Break r -> r
 
 fn result_len(r: Result String String) -> Result String Int =
   match branch(r) with
-  | Continue s -> Ok(str_len(s))
+  | Continue s -> Ok(string.length(s))
   | Break failure -> failure
 
 # A user type with two kinds of failure.

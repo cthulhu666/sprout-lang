@@ -2128,13 +2128,6 @@ join_18:
   ret i64 %t$19
 }
 
-define i64 @str_starts_with(i64 %p$s, i64 %p$prefix) {
-entry:
-  %t$0 = add i64 0, 0
-  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$s, i64 %t$0, i64 %p$prefix)
-  ret i64 %t$1
-}
-
 define i64 @stdlib.bytes.empty() {
 entry:
   %t$0 = load i64, ptr @stdlib.bytes.empty_bytes
@@ -3084,8 +3077,9 @@ join_1:
 
 define i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix) {
 entry:
-  %t$0 = call i64 @str_starts_with(i64 %p$raw, i64 %p$prefix)
-  ret i64 %t$0
+  %t$0 = add i64 0, 0
+  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$raw, i64 %t$0, i64 %p$prefix)
+  ret i64 %t$1
 }
 
 define i64 @stdlib.string.contains(i64 %p$raw, i64 %p$needle) {

@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # `print_str(s: String) -> Unit !{IO}` writes `s` and a newline to stdout. It is monomorphic,
 # so it lowers the same way at a call site and as a first-class value; `list_each(print_str, …)`
 # is the value-position case (docs/print-dispatch-v0.md §4.2). `eprint` shares its lowering
@@ -12,7 +14,7 @@ fn main() -> Unit !{IO} =
     print_str("hi")
     print_str("")
     print_all(["a", "b"])
-    print_str(str_concat("joined=", "ok"))
+    print_str(string.concat("joined=", "ok"))
     eprint("to stderr")
     print_str("after eprint")
     print(`done ${int_to_string(1)}`)

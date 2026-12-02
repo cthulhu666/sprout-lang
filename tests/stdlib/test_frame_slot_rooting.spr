@@ -1,6 +1,7 @@
 import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
 import stdlib.task (Scope, with_scope, task_spawn, task_fork, task_await, task_yield)
 import stdlib.chan (Chan, Recv, Got, Closed, chan_new, chan_error_message, chan_send, chan_recv)
+import stdlib.string as string
 
 # Frame-slot rooting (docs/frame-slot-rooting-v0.md): a function whose heap values live
 # into a later block registers ONE frame of root slots at entry and pops it at every
@@ -34,7 +35,7 @@ fn awaited_then_churn(s: Scope) -> Int !{IO} =
     t <- task_fork(s, \_ -> framed("y", false))
     got <- task_await(t)
     let noise = churn(5000, "")
-    str_len(noise) + str_len(got)
+    string.length(noise) + string.length(got)
 
 fn recv_int(ch: Chan Int) -> Int !{IO} =
   match chan_recv(ch) with
@@ -53,9 +54,9 @@ fn parker(ch: Chan Int, log: Ref String, tag: String, big: Bool) -> Unit !{IO} =
 # Runs while both parkers are blocked and drives the collector past its threshold.
 fn churner(burned: Ref Int) -> Unit !{IO} =
   do
-    ref_write(burned, str_len(churn(5000, "")))
+    ref_write(burned, string.length(churn(5000, "")))
     task_yield()
-    ref_write(burned, ref_read(burned) + str_len(churn(5000, "")))
+    ref_write(burned, ref_read(burned) + string.length(churn(5000, "")))
 
 fn run_parkers(s: Scope, log: Ref String, burned: Ref Int) -> Unit !{IO} =
   do
@@ -74,14 +75,14 @@ fn deep(xs: List Int, tag: String) -> Int =
   | Nil -> 0
   | Cons x rest ->
       let t = int_to_string(x) ++ tag
-      in if x > 2500 then str_len(t) + deep(rest, tag) + str_len(t)
-         else str_len(t) + deep(rest, tag)
+      in if x > 2500 then string.length(t) + deep(rest, tag) + string.length(t)
+         else string.length(t) + deep(rest, tag)
 
 fn deep_ref(xs: List Int, tag: String, acc: Int) -> Int =
   match xs with
   | Nil -> acc
   | Cons x rest ->
-      let n = str_len(int_to_string(x) ++ tag)
+      let n = string.length(int_to_string(x) ++ tag)
       in deep_ref(rest, tag, acc + (if x > 2500 then 2 * n else n))
 
 fn up_to(n: Int, acc: List Int) -> List Int =
@@ -112,11 +113,11 @@ fn main() -> Unit !{IO} =
     # Asserted, not assumed: the churn must really have outrun the threshold.
     assert_eq(state, "the churner allocated past the GC threshold", ref_read(burned), 10000)
     final <- ref_read(log)
-    assert_eq(state, "both parkers finished", str_len(final), 22)
+    assert_eq(state, "both parkers finished", string.length(final), 22)
     assert_true(state, "A's frame values survived the park",
-                str_find(final, "AAAAAAAAAA") != -1)
+                string.contains(final, "AAAAAAAAAA"))
     assert_true(state, "B's frame values survived the park",
-                str_find(final, "BBBBBBBBBB") != -1)
+                string.contains(final, "BBBBBBBBBB"))
 
     assert_eq(state, "deep non-tail recursion with a heap temporary per level",
               deep(up_to(5000, Nil), "!"), deep_ref(up_to(5000, Nil), "!", 0))

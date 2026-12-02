@@ -4,19 +4,21 @@ import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.ir_rooting as ir_rooting
 import testsupport.ir_verify (clang_verifies_ir)
 import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
 
 # ---------------------------------------------------------------------------
 # IRLoadWord / IRLoadU8: unchecked, non-allocating raw loads.
 # See docs/inline-byte-reads-v0.md §4.1.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_substrs(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
-                     needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_substrs(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+                    needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
   count_substrs(haystack, needle, 0)

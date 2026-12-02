@@ -1,4 +1,5 @@
 module stdlib.regex
+import stdlib.string as string
 
 export type RegexError (..) =
   | RegexInvalidPattern String
@@ -35,7 +36,7 @@ fn unsupported_detail(msg: String) -> String =
   str_slice(msg, str_len(unsupported_prefix), str_len(msg) - str_len(unsupported_prefix))
 
 fn classify_compile_error(msg: String) -> RegexError =
-  if str_starts_with(msg, unsupported_prefix) then RegexUnsupportedFeature(unsupported_detail(msg))
+  if string.starts_with(msg, unsupported_prefix) then RegexUnsupportedFeature(unsupported_detail(msg))
   else RegexInvalidPattern(msg)
 
 # Cost follows regex compilation in the native runtime and is at least linear in the pattern size.

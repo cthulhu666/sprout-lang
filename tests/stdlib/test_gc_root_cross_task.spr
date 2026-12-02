@@ -1,5 +1,6 @@
 import stdlib.test (TestState, new_state, assert_eq, summary)
 import stdlib.task (Scope, with_scope, task_spawn, task_yield)
+import stdlib.string as string
 
 # Each green task owns a root context, and the scheduler swaps the active one at
 # every yield. A root pushed into the wrong context leaves the value unrooted, so
@@ -37,7 +38,7 @@ fn churn(n: Int, acc: String) -> String =
 # left dangling.
 fn churner(sink: Ref String, burned: Ref Int) -> Unit !{IO} =
   do
-    ref_write(burned, str_len(churn(5000, "")))
+    ref_write(burned, string.length(churn(5000, "")))
     ref_write(sink, repeat_str("z", 400))
     task_yield()
     ref_write(sink, repeat_str("w", 400))

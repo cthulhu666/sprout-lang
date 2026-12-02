@@ -112,12 +112,12 @@ fn loop_tup(i: Int, acc: Double) -> Double !{IO} =
 
 # `to_string`, not `print`, on the Double: polymorphic print emits the raw i64 bit pattern.
 fn report(label: String, us: Int, checksum: Double) -> Unit !{IO} =
-  print(string_concat_many([label, " us=", int_to_string(us),
+  print(mconcat([label, " us=", int_to_string(us),
                             " checksum=", to_string(checksum)]))
 
 fn main() -> Unit !{IO} =
   do
-    print(string_concat_many(["reps=", int_to_string(reps),
+    print(mconcat(["reps=", int_to_string(reps),
       "  (subtract the baseline row to get per-call cost)"]))
     t0 <- time.now_micros()
     s_b <- loop_baseline(0, 0.0)

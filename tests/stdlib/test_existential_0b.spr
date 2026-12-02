@@ -20,7 +20,7 @@ fn main() -> Unit !{IO} =
     check_eq("heterogeneous list length", list_length([Shown(42), Shown("hi"), Shown(true)]), 3),
     check_eq(
       "heterogeneous list renders via each element's own witness",
-      string_concat_many(list_map(render, [Shown(42), Shown("hi"), Shown(true)])),
+      mconcat(list_map(render, [Shown(42), Shown("hi"), Shown(true)])),
       "42hitrue"
     )
   ])

@@ -1,5 +1,6 @@
 import stdlib.test (check_eq, run_suite)
 import testsupport.wrap_rooting as wr
+import stdlib.string as string
 
 # An imported `wrap` is classified by what it stands for: `Meters` over Int is a
 # scalar, `Label` over String stays GC-rooted.  Under SPROUT_GC_STRESS=1 an unrooted
@@ -18,11 +19,11 @@ fn meters_value(m: wr.Meters) -> Int =
 
 fn held_label(l: wr.Label, n: Int) -> String =
   let junk = churn(n, "")
-  in label_text(l) ++ int_to_string(str_len(junk))
+  in label_text(l) ++ int_to_string(string.length(junk))
 
 fn held_meters(m: wr.Meters, n: Int) -> Int =
   let junk = churn(n, "")
-  in meters_value(m) + str_len(junk)
+  in meters_value(m) + string.length(junk)
 
 fn mk_label(tag: String) -> wr.Label = wr.Label("label-" ++ tag)
 

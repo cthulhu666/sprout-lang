@@ -8,6 +8,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.string as string
 
 # Build a minimal no_pos helper.
 fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
@@ -42,9 +43,9 @@ fn main() -> Unit !{IO} =
                 # Both paths must produce output containing "define" blocks.
                 [
                   check_true("streaming IR contains define",
-                    str_find(streaming_ir, "define ") >= 0),
+                    string.contains(streaming_ir, "define ")),
                   check_true("batch IR contains define",
-                    str_find(batch_ir, "define ") >= 0),
+                    string.contains(batch_ir, "define ")),
 
                   # Both paths must produce byte-identical IR.
                   check_eq("streaming IR matches batch IR",

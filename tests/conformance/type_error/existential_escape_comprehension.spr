@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # A comprehension head is the arm result of its generated match, so the hidden
 # type may not appear in it (spec-v0.md §5.6).
 
@@ -14,4 +16,4 @@ fn mix(shapes: List Shape) -> Int =
       | [] -> 0
     | [] -> 0
 
-fn main() -> Unit !{IO} = print(mix([Shape(12345, \n -> n + 1), Shape("hello", str_len)]))
+fn main() -> Unit !{IO} = print(mix([Shape(12345, \n -> n + 1), Shape("hello", string.length)]))

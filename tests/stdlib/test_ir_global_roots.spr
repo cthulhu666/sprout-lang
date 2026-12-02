@@ -8,6 +8,7 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # W1 (F-GROOT): the typed codegen path never GC-registered top-level `let`
 # globals, so the GC swept them on the next collection (silent use-after-free,
@@ -21,13 +22,14 @@ import stdlib.compiler.typed_ast as typed_ast
 # the exhaustive ir_rooting matches alone would NOT prove.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_substrs(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
-                     needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_substrs(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+                    needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
   count_substrs(haystack, needle, 0)
@@ -57,7 +59,7 @@ fn source_to_ir(src: String) -> Result String String !{IO} =
 
 fn ir_contains(src: String, needle: String) -> Bool !{IO} =
   match source_to_ir(src) with
-  | Ok ir -> str_find(ir, needle) != -1
+  | Ok ir -> string.contains(ir, needle)
   | Err _ -> false
 
 fn ir_count(src: String, needle: String) -> Int !{IO} =

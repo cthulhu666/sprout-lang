@@ -161,7 +161,7 @@ export fn sort_ranges(rs: List Range) -> Vec Range =
   vec_sort_by(range_lo, vec_from_list(rs))
 
 fn entries_text(sorted: Vec Range) -> String =
-  string_concat_many(list_reverse(fold(\ (acc, r) -> Cons(entry_text(r), acc), Nil, sorted)))
+  mconcat(list_reverse(fold(\ (acc, r) -> Cons(entry_text(r), acc), Nil, sorted)))
 
 # Chunked because lexing one large string literal is itself superlinear
 # (measured: 8 KB -> 49 MB, 80 KB -> 1.9 GB of compiler RSS).
@@ -221,14 +221,14 @@ fn case_go(tokens: List String, cps: List String, sizes: List String,
 # U+00F7 DIVISION SIGN and U+00D7 MULTIPLICATION SIGN, built from codepoints
 # rather than written as literals: whether Sprout accepts a `\u{...}` escape is
 # not something this generator needs to depend on.
-fn break_mark() -> String = string.string_from_char(char_from_codepoint(247))
-fn joint_mark() -> String = string.string_from_char(char_from_codepoint(215))
+fn break_mark() -> String = char_to_string(char_from_codepoint(247))
+fn joint_mark() -> String = char_to_string(char_from_codepoint(215))
 
 fn close_cluster(sizes: List String, cur: Int) -> List String =
   if cur == 0 then sizes else Cons(b62_4(cur), sizes)
 
 fn case_text(cps: List String, sizes: List String) -> String =
-  string_concat_many(list_reverse(cps)) ++ ";" ++ string_concat_many(list_reverse(sizes))
+  mconcat(list_reverse(cps)) ++ ";" ++ mconcat(list_reverse(sizes))
 
 export fn conformance_cases(text: String) -> List String =
   list_reverse(fold(\ (acc, line) -> conformance_step(acc, line), Nil,

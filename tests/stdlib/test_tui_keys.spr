@@ -40,16 +40,16 @@ fn repl(n: Int) -> List ev.Event =
   if n <= 0 then Nil else Cons(kc(utf8.replacement_char()), repl(n - 1))
 
 fn repl_text(n: Int) -> String =
-  string.repeat(string.string_from_char(utf8.replacement_char()), n)
+  string.repeat(char_to_string(utf8.replacement_char()), n)
 
 # What the widgets do with a decoded key: render the Char as a String. A Char
 # `string_from_char` rejects traps here.
 fn plain_text(evs: List ev.Event) -> String =
-  string_concat_many(list_map(\e -> text_of(e), evs))
+  mconcat(list_map(\e -> text_of(e), evs))
 
 fn text_of(e: ev.Event) -> String =
   match e with
-  | ev.KeyPress (ev.KChar c) _ -> string.string_from_char(c)
+  | ev.KeyPress (ev.KChar c) _ -> char_to_string(c)
   | _ -> ""
 
 fn key(k: ev.Key) -> List ev.Event = [ev.KeyPress(k, ev.mods_none)]
@@ -133,7 +133,7 @@ fn main() -> Unit !{IO} =
     check_eq("e-acute still decodes", events(bs([195, 169])), key(ev.KChar('é'))),
     check_eq("decoded replacement Chars render as Strings",
              plain_text(events(bs([128, 65, 237, 160, 128, 240, 128, 128, 128, 195, 65]))),
-             string_concat_many([repl_text(1), "A", repl_text(3), repl_text(4), repl_text(1), "A"])),
+             mconcat([repl_text(1), "A", repl_text(3), repl_text(4), repl_text(1), "A"])),
 
     # --- CSI arrows: the four the C decoder gets right ---
     check_eq("up", events(e("[A")), key(ev.KUp)),

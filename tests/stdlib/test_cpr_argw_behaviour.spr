@@ -1,5 +1,6 @@
 module main
 import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.string as string
 
 # Behaviour guards for argument CPR (docs/arg-cpr-v0.md §7, cases 11 to 13): passing a
 # `Maybe`-returning call straight to a consumer must not change any result. Case 11
@@ -26,7 +27,7 @@ fn labelled(i: Int) -> String =
 
 fn labelled_len(i: Int, acc: Int) -> Int =
   if i < 0 then acc
-  else labelled_len(i - 1, acc + str_len(labelled(i)))
+  else labelled_len(i - 1, acc + string.length(labelled(i)))
 
 # A self-recursive consumer entered from a helper and recursing with a call argument.
 fn step(x: Int) -> Maybe Int =

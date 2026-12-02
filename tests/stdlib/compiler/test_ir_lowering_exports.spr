@@ -83,9 +83,9 @@ fn main() -> Unit !{IO} =
     let ir = ir_lowering.lower_fn_with_table(f, fn_table)
 
     assert_true(state, "lower_fn_with_table output starts with define",
-      str_starts_with(ir, "define "))
+      string.starts_with(ir, "define "))
     assert_true(state, "lower_fn_with_table output starts with expected header",
-      str_starts_with(ir, "define i64 @my_test_fn()"))
+      string.starts_with(ir, "define i64 @my_test_fn()"))
 
     let tco_ir = ir_lowering.lower_fn_with_table(make_tco_fn(""), dict_empty())
     assert_true(state, "tco define renames param to <p>$in",

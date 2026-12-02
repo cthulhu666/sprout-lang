@@ -728,7 +728,7 @@ fn dict_prefix_from(raw: Map v, prefix: String, index: Int, total: Int, acc: Lis
   else
     let Just key = map_nth_key(raw, index) else acc
         Just value = map_nth_value(raw, index) else acc
-    in if str_starts_with(key, prefix) then dict_prefix_from(raw, prefix, index + 1, total, Cons((key, value), acc))
+    in if str_starts_with_at_byte(key, 0, prefix) then dict_prefix_from(raw, prefix, index + 1, total, Cons((key, value), acc))
        else acc
 
 # The entries whose key starts with `prefix`, in key order: `dict_entries` filtered,
@@ -2157,8 +2157,8 @@ fn saturated_exponent(es: String, start: Int, neg: Bool) -> Maybe Int =
   else Nothing
 
 fn parse_exponent(es: String) -> Maybe Int =
-  let neg = str_starts_with(es, "-")
-      start = if neg || str_starts_with(es, "+") then 1 else 0
+  let neg = str_starts_with_at_byte(es, 0, "-")
+      start = if neg || str_starts_with_at_byte(es, 0, "+") then 1 else 0
   in match accum_digits(es, start, 0, false) with
      | Nothing -> saturated_exponent(es, start, neg)
      # `m` is the negative magnitude, so it IS the value when the sign is `-`.
@@ -2209,7 +2209,7 @@ fn split_exponent(body: String) -> Maybe (String, Int) =
 # from zero instead would silently drop the sign of "-0", because 0.0 - 0.0 is +0.0 under
 # round-to-nearest, and `-0.0` is a value the writer emits and callers can observe (spec §8.1.1).
 export fn parse_double(s: String) -> Maybe Double =
-  let neg = str_starts_with(s, "-")
+  let neg = str_starts_with_at_byte(s, 0, "-")
       body = if neg then str_slice(s, 1, str_len(s)) else s
   in match split_exponent(body) with
      | Nothing -> Nothing

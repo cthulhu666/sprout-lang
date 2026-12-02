@@ -72,8 +72,10 @@ reachable from every `stdlib.*` module (option (a) below).
 - These stay private: `str_concat`, `str_len`, `str_slice`, `str_char_at`, `str_find`,
   `str_compare`, `str_starts_with_at_byte`, `str_byte_at` and `string_concat_many`. Users write
   `mconcat(xs)` instead of `string_concat_many(xs)`. `instance Monoid String` defines
-  `concat_all` as `string_concat_many`, so the cost is the same O(total size). Templates lower to
-  it after bundling, which privacy does not affect. Elm (`concat : List String -> String`) and
+  `concat_all` as `string_concat_many`; `mconcat` first copies the list through
+  `foldable_to_list` (fold, then reverse), so it adds O(n) cons cells to the O(total size)
+  concatenation (BACKLOG "`mconcat` and `string.join` copy a `List`"). Templates lower to
+  it directly after bundling, which privacy does not affect. Elm (`concat : List String -> String`) and
   Haskell `Data.Text` (`concat :: [Text] -> Text`) keep this operation in their string module,
   not the prelude.
 - `str_starts_with` is removed from the prelude. It is an ordinary `export fn`, not an extern,

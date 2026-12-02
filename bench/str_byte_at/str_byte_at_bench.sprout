@@ -127,7 +127,7 @@ fn byte_len_scan(s: String, i: Int, n: Int, acc: Int) -> Int =
 
 fn c_strlen_loop(a: String, b: String, rep: Int, reps: Int, acc: Int) -> Int =
   if rep >= reps then acc
-  else c_strlen_loop(a, b, rep + 1, reps, acc + str_len(pick(a, b, rep)))
+  else c_strlen_loop(a, b, rep + 1, reps, acc + string.length(pick(a, b, rep)))
 
 fn byte_strlen_loop(a: String, b: String, rep: Int, reps: Int, acc: Int) -> Int =
   if rep >= reps then acc

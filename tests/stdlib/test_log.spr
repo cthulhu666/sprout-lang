@@ -35,12 +35,12 @@ fn msg_text(msg: String) -> String =
   string.drop(format_line("T", Info, msg, vec_empty()), 7)
 
 fn ctl(code: Int) -> String =
-  string.string_from_char(char_from_codepoint(code))
+  char_to_string(char_from_codepoint(code))
 
 fn count_lines(buf: String) -> Int =
   list_length(string.split(buf, "\n")) - 1
 
-let newlines_20000: String = string_concat_many(list_map(\_ -> "\n", range_to_list(0..19999)))
+let newlines_20000: String = mconcat(list_map(\_ -> "\n", range_to_list(0..19999)))
 
 let two_fields: Vec (String, String) =
   [("method", "GET"), ("status", "200")]

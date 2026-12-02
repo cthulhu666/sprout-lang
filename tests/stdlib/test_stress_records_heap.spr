@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.string as string
 
 # GC-rooting invariant net for records (docs/records-v0.md).  A record is a boxed
 # heap object built via IRMakeCtor; a `.field` access on a heap field is an
@@ -23,7 +24,7 @@ fn shout(s: String) -> String = s ++ "!"
 # the sweeper to run repeatedly between anchor assertions.
 fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc
-  else churn(n - 1, acc + str_len("ab" ++ int_to_string(n)))
+  else churn(n - 1, acc + string.length("ab" ++ int_to_string(n)))
 
 fn main() -> Unit !{IO} =
   # Runtime-built record with heap fields: a String label and a nested record.

@@ -23,7 +23,7 @@ fn initials_from(raw: String, index: Int, take_next: Bool, acc: String) -> Strin
     if is_word_separator(ch) then
       initials_from(raw, index + 1, true, acc)
     else if take_next then
-      initials_from(raw, index + 1, false, string.concat(acc, string.string_from_char(ch)))
+      initials_from(raw, index + 1, false, string.concat(acc, char_to_string(ch)))
     else
       initials_from(raw, index + 1, false, acc)
 where
@@ -38,7 +38,7 @@ fn strip_vowels_from(raw: String, index: Int, acc: String) -> String =
     if is_vowel(ch) then
       strip_vowels_from(raw, index + 1, acc)
     else
-      strip_vowels_from(raw, index + 1, string.concat(acc, string.string_from_char(ch)))
+      strip_vowels_from(raw, index + 1, string.concat(acc, char_to_string(ch)))
 where
   ch = string.char_at_or(raw, index, '?')
 
@@ -58,8 +58,8 @@ fn summarize(raw: String) -> String =
   ++ no_vowels_text
 where
   length_text = to_string(string.length(raw))
-  first_text = string.string_from_char(string.char_at_or(raw, 0, '?'))
-  last_text = string.string_from_char(string.char_at_or(raw, string.length(raw) - 1, '?'))
+  first_text = char_to_string(string.char_at_or(raw, 0, '?'))
+  last_text = char_to_string(string.char_at_or(raw, string.length(raw) - 1, '?'))
   initials_text = initials(raw)
   no_vowels_text = strip_vowels(raw)
 

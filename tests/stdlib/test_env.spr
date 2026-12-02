@@ -1,6 +1,7 @@
 import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
 import stdlib.env as env
 import stdlib.process (proc_run, proc_stdout_or, proc_error_message)
+import stdlib.string as string
 
 # `env.get` had NO test anywhere. Fifteen test files call it to read SPROUT_*
 # switches, and not one asserts anything about it. This closes that gap, and
@@ -37,7 +38,7 @@ fn main() -> Unit !{IO} =
 
     # PATH is the one variable guaranteed present: exec'ing this binary needed it.
     match env.get("PATH") with
-    | Ok (Just p) -> assert_true(state, "PATH is set and non-empty", str_len(p) > 0)
+    | Ok (Just p) -> assert_true(state, "PATH is set and non-empty", string.length(p) > 0)
     | Ok Nothing -> assert_true(state, "PATH is set", false)
     | Err _ -> assert_true(state, "PATH is valid UTF-8", false)
 

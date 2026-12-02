@@ -10,6 +10,7 @@ import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.typed_ast as typed_ast
 import testsupport.ir_verify (clang_verifies_ir)
+import stdlib.string as string
 
 # A closure with no captures lowers to a static constant, not a heap block:
 #   @__sprout_sclo.<code_fn> = private unnamed_addr constant { i64, ptr } { hdr, @code }
@@ -22,10 +23,11 @@ fn count(haystack: String, needle: String) -> Int =
   count_from(haystack, needle, 0)
 
 fn count_from(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_from(str_slice(haystack, pos + str_len(needle),
-                            str_len(haystack) - pos - str_len(needle)), needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_from(string.slice(haystack, pos + string.length(needle),
+                           string.length(haystack) - pos - string.length(needle)), needle, acc + 1)
 
 fn typecheck(src: String) -> Result String typed_ast.TypedProgram !{IO} =
   let Ok(toks) = lexer.tokenize(src) else Err("lex error")
@@ -54,15 +56,14 @@ fn batch_ir(src: String) -> String !{IO} =
 
 # The lowered text of one function, up to the next `define`.
 fn fn_body(ir: String, name: String) -> String =
-  body_from(ir, str_find(ir, "define i64 @" ++ name ++ "("))
-
-fn body_from(ir: String, start: Int) -> String =
-  if start == -1 then ""
-  else cut_at_next_define(str_slice(ir, start, str_len(ir) - start))
+  match string.find(ir, "define i64 @" ++ name ++ "(") with
+  | Nothing -> ""
+  | Just start -> cut_at_next_define(string.slice(ir, start, string.length(ir) - start))
 
 fn cut_at_next_define(rest: String) -> String =
-  if stop == -1 then rest else str_slice(rest, 0, stop + 1)
-  where stop = str_find(str_slice(rest, 1, str_len(rest) - 1), "\ndefine ")
+  match string.find(string.slice(rest, 1, string.length(rest) - 1), "\ndefine ") with
+  | Nothing -> rest
+  | Just stop -> string.slice(rest, 0, stop + 1)
 
 # Capture-free lambda as a value.
 let lambda_src: String =

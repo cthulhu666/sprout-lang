@@ -82,7 +82,7 @@ fn derived_compare() -> Int =
 # --- Sorting terminates and places NaN last ----------------------------------
 
 fn sorted_labels() -> String =
-  string_concat_many(list_map(\v -> if is_nan(v) then "N" else double_to_string(v),
+  mconcat(list_map(\v -> if is_nan(v) then "N" else double_to_string(v),
     sort([2.0, nan(), 1.0])))
 
 fn main() -> Unit !{IO} =

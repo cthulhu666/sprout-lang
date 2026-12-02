@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # `o.cell` reads a field of a receiver whose type is not known yet: the access is
 # settled at the end of the declaration, after the arm. That settling is what puts
 # the hidden function's type into `o`'s, so the escape check also runs once the
@@ -15,4 +17,4 @@ fn go(shapes: List Shape) -> Unit !{IO} = do
   r <- ref_new([])
   body(Holder(cell = r))
 
-fn main() -> Unit !{IO} = go([Shape("hello", str_len), Shape(12345, \n -> n + 1)])
+fn main() -> Unit !{IO} = go([Shape("hello", string.length), Shape(12345, \n -> n + 1)])

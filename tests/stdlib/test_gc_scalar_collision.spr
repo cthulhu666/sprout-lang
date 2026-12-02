@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.string as string
 
 # Polymorphic (type-variable) fields holding Ints must never be misread as
 # heap pointers by the collector. The values below are plausible macOS heap
@@ -20,7 +21,7 @@ fn sum_all(xs: List Int, acc: Int) -> Int =
 # String churn forces collections while the address-like Ints are live.
 fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc
-  else churn(n - 1, acc + str_len("x" ++ int_to_string(n)))
+  else churn(n - 1, acc + string.length("x" ++ int_to_string(n)))
 
 fn main() -> Unit !{IO} =
   run_suite("gc_scalar_collision", [

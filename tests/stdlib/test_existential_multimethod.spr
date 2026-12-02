@@ -11,6 +11,7 @@
 # is wrong (or the program crashes) rather than "int"/"str".
 
 import stdlib.test (check_eq, run_suite)
+import stdlib.string as string
 
 class Describe a
   fn dname(v: a) -> String
@@ -22,7 +23,7 @@ instance Describe Int
 
 instance Describe String
   fn dname(v: String) -> String = "str"
-  fn dsize(v: String) -> Int = str_len(v)
+  fn dsize(v: String) -> Int = string.length(v)
 
 type Box = | Box (any Describe)
 
@@ -50,7 +51,7 @@ fn main() -> Unit !{IO} =
     check_eq("string size via second slot", box_size(Box("hello")), 5),
     check_eq(
       "heterogeneous list dispatches both methods per element",
-      string_concat_many(list_map(box_name, [Box(42), Box("hello")])),
+      mconcat(list_map(box_name, [Box(42), Box("hello")])),
       "intstr"
     ),
     check_eq("both methods on one unpacked value (int)", box_both(Box(42)), "int=42"),

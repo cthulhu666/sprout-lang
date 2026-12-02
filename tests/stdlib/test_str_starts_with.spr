@@ -1,4 +1,5 @@
 import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.string as string
 
 # `str_starts_with(s, prefix)` is a byte-wise prefix test.
 
@@ -16,7 +17,7 @@ let cases = [("empty prefix", "abc", "", true),
 
 fn check(state: TestState, c: (String, String, String, Bool)) -> Unit !{IO} =
   let (label, s, prefix, expected) = c in
-  assert_eq(state, label, str_starts_with(s, prefix), expected)
+  assert_eq(state, label, string.starts_with(s, prefix), expected)
 
 fn main() -> Unit !{IO} =
   do

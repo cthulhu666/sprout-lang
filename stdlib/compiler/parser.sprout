@@ -77,9 +77,9 @@ fn radix_digits_value(text: String, index: Int, radix: Int, acc: Int) -> Maybe I
 # public String -> Maybe Int for USER input, where quietly accepting "0xFF" would
 # change the meaning of existing programs that validate input with it.
 fn radix_from_lexed(text: String) -> Maybe Int =
-  if str_starts_with(text, "0x") || str_starts_with(text, "0X") then
+  if string.starts_with(text, "0x") || string.starts_with(text, "0X") then
     radix_digits_value(text, 2, 16, 0)
-  else if str_starts_with(text, "0b") || str_starts_with(text, "0B") then
+  else if string.starts_with(text, "0b") || string.starts_with(text, "0B") then
     radix_digits_value(text, 2, 2, 0)
   else Nothing
 

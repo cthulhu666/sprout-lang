@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # Existential unpacks that stay inside their arm are accepted: folding over the
 # unpacked values, re-packing, nested unpacks, an arm-local lambda or `Ref`, and a
 # comprehension whose head uses the unpacked value at a visible type.
@@ -35,11 +37,11 @@ fn shown_all(xs: List Shown) -> String =
   list_fold(\ (acc, s) -> acc ++ s ++ ",", "", [to_string(v) for Shown v in xs])
 
 fn main() -> Unit !{IO} = do
-  let shapes = [Shape("hello", str_len), Shape(5, \n -> n + 1)]
+  let shapes = [Shape("hello", string.length), Shape(5, \n -> n + 1)]
   print(sum_all(repack(shapes)))
   print(inner_lambda(Shape(3, \n -> n * 2)))
   print(generic_call(Shape(3, \n -> n * 2)))
-  n <- arm_ref(Shape("abc", str_len))
+  n <- arm_ref(Shape("abc", string.length))
   print(n)
-  print(nested(Shape(1, \n -> n), Shape("xy", str_len)))
+  print(nested(Shape(1, \n -> n), Shape("xy", string.length)))
   print(shown_all([Shown(1), Shown("a")]))

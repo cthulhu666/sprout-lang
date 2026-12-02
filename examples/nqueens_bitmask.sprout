@@ -62,7 +62,7 @@ fn queens(mask: Int, cols: Int, ld: Int, rd: Int) -> Int =
 fn count_solutions(n: Int) -> Int = queens(bit_shl(1, n) - 1, 0, 0, 0)
 
 fn format_ms_parts(ms: Int, micros: Int) -> String =
-  string_concat_many(["(", int_to_string(ms), ".", int_to_string((micros - ms * 1000) / 100), " ms)"])
+  `(${ms}.${(micros - ms * 1000) / 100} ms)`
 
 fn format_ms(micros: Int) -> String =
   format_ms_parts(micros / 1000, micros)
@@ -70,7 +70,7 @@ fn format_ms(micros: Int) -> String =
 fn print_result(n: Int, c: Int, t0: Int) -> Unit !{IO} =
   do
     t1 <- time.now_micros()
-    print(string_concat_many(["N=", int_to_string(n), ": ", int_to_string(c), "  ", format_ms(t1 - t0)]))
+    print(`N=${n}: ${c}  ${format_ms(t1 - t0)}`)
 
 fn bench_n(n: Int) -> Unit !{IO} =
   do

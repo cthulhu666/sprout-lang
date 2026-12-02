@@ -1487,7 +1487,7 @@ fn has_key_with_prefix(prefix: String, keys: Vec String, i: Int) -> Bool =
     match vec_get(i, keys) with
     | Nothing -> false
     | Just k ->
-        if str_starts_with(k, prefix) then true
+        if string.starts_with(k, prefix) then true
         else has_key_with_prefix(prefix, keys, i + 1)
 
 # Does the reference's own alias name the module the search landed on? The search
@@ -1540,8 +1540,8 @@ fn declaring_module(leaf: String, keys: Vec String, i: Int, env: Dict types.Sche
 # `unresolved_name_hint`. A published record is in scope for anybody who imports
 # it, so "declared over there and withheld" is false of it.
 fn key_subject(k: String, env: Dict types.Scheme) -> String =
-  if str_starts_with(k, types.rec_marker_tag) then abstract_record_subject(k, env)
-  else if str_starts_with(k, "@") then ""
+  if string.starts_with(k, types.rec_marker_tag) then abstract_record_subject(k, env)
+  else if string.starts_with(k, "@") then ""
   else k
 
 fn abstract_record_subject(k: String, env: Dict types.Scheme) -> String =
@@ -3184,7 +3184,7 @@ fn user_typed_args(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
   | Nil -> Nil
   | Cons (typed_ast.TDict _ _ _ _) rest -> user_typed_args(rest)
   | Cons (typed_ast.TVar name t p) rest ->
-      if str_starts_with(name, "__tc_") then user_typed_args(rest)
+      if string.starts_with(name, "__tc_") then user_typed_args(rest)
       else Cons(typed_ast.TVar(name, t, p), user_typed_args(rest))
   | Cons e rest -> Cons(e, user_typed_args(rest))
 
@@ -3402,12 +3402,12 @@ fn canonical_nested_token(a: ast.TypeExpr, prog_to_fresh: Dict types.Type,
 # a bare `== "#none"` test, or a "#app:" token falls into the head-variable path
 # and is decoded as a type variable name.
 fn is_arg_scanned_token(head_token: String) -> Bool =
-  head_token == "#none" || str_starts_with(head_token, "#app:")
+  head_token == "#none" || string.starts_with(head_token, "#app:")
 
 # Just the head constructor for a compound head, Nothing for a truly headless
 # constraint — i.e. "may I direct the argument scan?".
 fn arg_scan_head(head_token: String) -> Maybe String =
-  if str_starts_with(head_token, "#app:")
+  if string.starts_with(head_token, "#app:")
   then Just(app_body_head(str_slice(head_token, 5, str_len(head_token))))
   else Nothing
 
@@ -3423,7 +3423,7 @@ fn app_body_head(body: String) -> String =
 # head alone — an argument that is not a bare variable, so there was nothing to
 # record.
 fn arg_scan_arg_tokens(head_token: String) -> List String =
-  if str_starts_with(head_token, "#app:")
+  if string.starts_with(head_token, "#app:")
   then app_body_arg_tokens(str_slice(head_token, 5, str_len(head_token)))
   else Nil
 
@@ -3487,7 +3487,7 @@ fn token_typeexpr(t: String, var_te: String -> Maybe ast.TypeExpr) -> ast.TypeEx
       else
         match var_te(t) with
         | Just te -> te
-        | Nothing -> if str_starts_with(t, "#") || source.is_lowercase_name(t) then ast.TypeName("_") else ast.TypeName(t)
+        | Nothing -> if string.starts_with(t, "#") || source.is_lowercase_name(t) then ast.TypeName("_") else ast.TypeName(t)
 
 # A variable token at a call: a self-call's tokens are the caller's own source names
 # (its binding is monomorphic); any other callee's decode through its instantiation
@@ -3816,7 +3816,7 @@ fn hole_tdict(class_name: String, pos: source.SourcePos) -> typed_ast.TypedExpr 
 # scheme_vars is exactly the binder list the position was computed against.
 # Legacy (non-positional) name tokens pass through unchanged.
 fn decode_constraint_var(token: String, callee: String, env: Dict types.Scheme) -> String =
-  if str_starts_with(token, "#pos:")
+  if string.starts_with(token, "#pos:")
   then
     match parse_int(str_slice(token, 5, str_len(token))) with
     | Just k ->
@@ -3910,7 +3910,7 @@ fn concrete_unsatisfiable_head(class_name: String, head_token: String, name: Str
 fn no_instance_message(class_name: String, head_str: String, env: Dict types.Scheme) -> String =
   "No instance of " ++ class_name ++ " for " ++ head_str ++ hint
   where hint = if deriving.hint_derivable(class_name)
-                  && string.contains(head_str, ".") && !str_starts_with(head_str, "stdlib.")
+                  && string.contains(head_str, ".") && !string.starts_with(head_str, "stdlib.")
                   && !stores_function(head_str, env)
                then "\n  hint: add `deriving (" ++ class_name ++ ")` to `" ++ string.after_last_dot(head_str) ++ "`"
                else ""
@@ -6902,7 +6902,7 @@ fn alias_decls_from_env(
   match entries with
   | [] -> acc
   | [(key, scheme) | rest] ->
-      if str_starts_with(key, types.alias_marker_prefix) then
+      if string.starts_with(key, types.alias_marker_prefix) then
         match scheme with
         | types.Scheme _ _ ty _ _ ->
             alias_decls_from_env(rest,
@@ -13971,7 +13971,7 @@ fn fn_body_err(name: String, pos: source.SourcePos, msg: String) -> FnBody =
   # Every Unknown-variable / Unknown-constructor error is a hard error: accepting one
   # and substituting a dummy body masked real bugs, such as unresolved class-method
   # references like `__unresolved_Semigroup_a`.
-  if str_starts_with(name, "stdlib.compiler.")
+  if string.starts_with(name, "stdlib.compiler.")
   then FnBodyErr(pos, attribute_to_function("[DIAG] " ++ msg, name))
   else FnBodyErr(pos, attribute_to_function(msg, name))
 

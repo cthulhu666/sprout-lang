@@ -1,5 +1,6 @@
 import stdlib.test (TestState, new_state, assert_eq, summary)
 import stdlib.task (Scope, with_scope, task_fork, task_await, task_spawn)
+import stdlib.string as string
 
 # A closure with no captures is a static constant outside the GC heap, so the collector
 # must pass over it wherever it is reachable from: a list cell, a record field, a task,
@@ -19,7 +20,7 @@ fn churn(n: Int, acc: String) -> String =
 
 # Allocates enough to force collections before `body` runs.
 fn after_churn(body: Int -> Int, x: Int) -> Int =
-  if str_len(churn(3000, "")) > 0 then body(x) else 0
+  if string.length(churn(3000, "")) > 0 then body(x) else 0
 
 fn run_all(fs: List (Int -> Int), x: Int) -> Int =
   list_fold(\ (acc, f) -> f(acc), x, fs)
