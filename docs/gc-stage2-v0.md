@@ -224,9 +224,8 @@ the last minor finds 16.2M live. Instructions retired, against K = 3 at 29.10G:
 | K = 1 | 25.87G (−11%) | 649 MB |
 | minors off (`SPROUT_GC_MINOR=0`) | 24.62G (−16%) | 791 MB |
 
-In the same build `sprout_gc_alloc_block` is ~37% of samples (~50 cycles an object); page
-faults are ruled out (47K reclaims, about RSS / 16 KB). K stays 3: the step 2b peak-memory goal
-outranks this workload.
+K stays 3: the step 2b peak-memory goal outranks this workload. What allocation costs on the
+same parse: §5.7 *Allocation cost, measured*.
 
 ### 5.2 Nursery size
 
@@ -674,6 +673,22 @@ instead of removing it; A keeps three of five steps per dead slot.
   put it: arena chunks are reused last-in first-out, so a new region can sort below the cursor. Allocation sets `occ` over the extent, and `slotmap` and `youngmap` at the start. The
   cursors are (region index, granule) and move with `region_table_insert` and
   `region_table_remove`, as step 4's class cursors do. Each collection resets them.
+- *Allocation cost, measured (2026-12-02).* `json.parse` of the #942 document, M3 Pro, after #948.
+  `sprout_gc_alloc_block` with its inlined callees is ~31% of leaf samples (`xctrace` Time
+  Profiler, by line with `atos -i`), and no line holds more than ~7% of it. About 40% of it is the
+  hole search, ~13% of the program: after a collection the holes are small, ~3.6 requests a hole,
+  so about one request in four leaves the in-word fast path. The rest is bookkeeping (header,
+  `occ`, `slotmap`, `youngmap`, counters, switch tests). The parse retires ~4.5 instructions a
+  cycle, so this work overlaps the mutator's. Two ablations bound what a change here can win:
+
+  | change | instructions | cycles |
+  |---|---|---|
+  | no per-allocation switch tests (`g_holes_verify`, `g_debug_alloc_enabled`, stress, lineage) | −2.8% | ±0 |
+  | cursor keeps its run's end and region, so a fitting request reads no `occ` | −1.0% | ~−1.5% |
+
+  The second leaves the self-compile's IR byte-identical, at −1.2% instructions and cycles within
+  spread. Not landed: a cached run the other cursor, a table change and each collection must clip
+  or drop, for ~1%. Page faults are ruled out too (47K reclaims, about RSS / 16 KB).
 - *Inline tails.* `sprout_vec_release_inline_tail` clears `oldocc` over the tail, gives it no
   `slotmap` bit, and lists it by exact class; allocation tries the lists before the cursors. The tail
   keeps its `occ` bits, or a cursor that has not reached it could hand it out a second time. The

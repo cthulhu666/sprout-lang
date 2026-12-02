@@ -774,8 +774,8 @@ Legend:
   Pro). Remaining cost: GC marking, ~0.8 s of a ~17.6M-object tree (a linked `JsonArray` /
   `JsonObject` is one cons per element or member), and reversing each accumulator. Representation
   option: Vec-backed arrays and objects, which breaks the exported constructors. Runtime side:
-  allocation cost per object and promotion age 3 re-marking the tree, measured in
-  [gc-stage2-v0.md §5.1](docs/gc-stage2-v0.md#51-promotion-age) "A tree that all survives".
+  promotion age 3 re-marking the tree ([gc-stage2-v0.md §5.1](docs/gc-stage2-v0.md#51-promotion-age)
+  "A tree that all survives"); allocator changes measure ~1% (§5.7 "Allocation cost, measured").
 
 ### 4) Terminal UI Runtime
 
