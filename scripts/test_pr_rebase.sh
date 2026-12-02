@@ -302,23 +302,25 @@ check "HEAD seed matches sources"   ok "$(head_seed_ok "$T/redo")"
 check "two commits kept"            2 "$(git -C "$T/redo" rev-list --count origin/master..HEAD)"
 check "worktree clean"              "" "$(git -C "$T/redo" status --porcelain)"
 
-echo "13. a seed conflict reseeds from the base's seed first"
+echo "13. a seed conflict reseeds from the rebased seed first"
 mk ours seed1
 git -C "$T/ours" show origin/master:bootstrap/compile_driver.ll >"$T/ours.start"
 START_FROM="$T/ours.start" run "$T/ours"
 check "exit 0"                      0 "$RC"
 check "no rebase left behind"       no "$(in_rebase "$T/ours")"
 check "HEAD seed matches sources"   ok "$(head_seed_ok "$T/ours")"
-check "no fallback reported"        0 "$(grep -c "the branch's seed" "$OUT")"
+check "no fallback reported"        0 "$(grep -c "the commit's own seed" "$OUT")"
 
-echo "14. it falls back to the branch's seed when the base's cannot reseed"
+echo "14. it falls back to the commit's own seed when the rebased one cannot reseed"
 mk theirs seed1
 git -C "$T/theirs" show feature:bootstrap/compile_driver.ll >"$T/theirs.start"
 START_FROM="$T/theirs.start" run "$T/theirs"
 check "exit 0"                      0 "$RC"
 check "no rebase left behind"       no "$(in_rebase "$T/theirs")"
 check "HEAD seed matches sources"   ok "$(head_seed_ok "$T/theirs")"
-check "fallback reported"           1 "$(grep -c "the branch's seed" "$OUT")"
+check "fallback reported"           1 "$(grep -c "the commit's own seed" "$OUT")"
+check "reseed.log marks both attempts" "from the rebased seed|own seed" \
+  "$(grep '^== reseed from' "$T/theirs/.git/pr-rebase/reseed.log" | sed -E 's/.*(from the rebased seed|own seed).*/\1/' | paste -sd'|' -)"
 
 echo "15. it stops when neither seed can reseed"
 mk neither seed1
@@ -326,7 +328,7 @@ echo nothing >"$T/neither.start"
 START_FROM="$T/neither.start" run "$T/neither"
 check "non-zero exit"               1 "$((RC != 0))"
 check "rebase left in place"        yes "$(in_rebase "$T/neither")"
-check "message names both seeds"    1 "$(grep -c 'neither seed' "$OUT")"
+check "message names both seeds"    1 "$(grep -c 'both seeds' "$OUT")"
 git -C "$T/neither" rebase --abort >/dev/null 2>&1
 
 exit $fail
