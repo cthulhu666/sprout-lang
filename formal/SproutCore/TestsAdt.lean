@@ -196,26 +196,57 @@ def partialCtor : Program := ⟨[maybeD, matchFn (maybeOf .int)
 -- compiler: accepts
 #guard accepts partialCtor
 
-/-- `true | false | _`: `Bool` is not an ADT, so none of the four cases flags the `_`.
-Compiler: rejects ("Unreachable match branch"); it treats `Bool` like an ADT. The model follows
-the spec's four cases; a spec gap, allowlisted as `unreachable-bool`. -/
+/-- `true | false | _`: `_` follows both `Bool` literals (spec §5.5). Compiler: rejects too. -/
 def boolThenWild : Program := ⟨[matchFn .bool
   [(.bool true, .int 1), (.bool false, .int 2), (.wild, .int 3)]]⟩
 
-#guard accepts boolThenWild
+-- compiler: rejects
+#guard rejectKey boolThenWild == "unreachable"
 
-/-- `(a, b) | (c, d)`: a tuple pattern is no case of the four. Compiler: rejects ("Unreachable
-match branch"); it flags a branch after an all-catch-all tuple. The model follows the spec; a spec
-gap, allowlisted as `unreachable-tuple`. -/
+/-- `true | false` is exhaustive and has no repeat: both literals are reachable. -/
+def boolBoth : Program := ⟨[matchFn .bool [(.bool true, .int 1), (.bool false, .int 2)]]⟩
+
+-- compiler: accepts
+#guard accepts boolBoth
+
+/-- `(a, b) | (c, d)`: the first tuple pattern covers `(Int, Int)` on its own (spec §5.5).
+Compiler: rejects too. -/
 def tupleRepeat : Program := ⟨[matchFn (.tup [.int, .int])
   [(.tup [.var "a", .var "b"], .int 1), (.tup [.var "c", .var "d"], .int 2)]]⟩
 
-#guard accepts tupleRepeat
+-- compiler: rejects
+#guard rejectKey tupleRepeat == "unreachable"
 
-/-- `() | _`: the same for `Unit`. Compiler: rejects; allowlisted as `unreachable-unit`. -/
+/-- `(a, (b, c)) | _` on `(Int, (Int, Int))`: coverage recurses into a nested tuple.
+Compiler: rejects too (`type_error/unreachable_after_nested_tuple`). -/
+def nestedTupleThenWild : Program := ⟨[matchFn (.tup [.int, .tup [.int, .int]])
+  [(.tup [.var "a", .tup [.var "b", .var "c"]], .int 1), (.wild, .int 0)]]⟩
+
+-- compiler: rejects
+#guard rejectKey nestedTupleThenWild == "unreachable"
+
+/-- `(true, _) | (false, _) | _` on `(Bool, Int)`: no one branch covers the type, and the union
+does not count, so the `_` is reachable (spec §5.5). Compiler: accepts
+(`run/unreachable_one_branch_not_union`). -/
+def tupleUnionNotOne : Program := ⟨[matchFn (.tup [.bool, .int])
+  [(.tup [.bool true, .wild], .int 1), (.tup [.bool false, .wild], .int 2), (.wild, .int 3)]]⟩
+
+-- compiler: accepts
+#guard accepts tupleUnionNotOne
+
+/-- `(1, x) | _` on `(Int, Int)`: `1` covers no `Int` on its own, so the tuple pattern does not
+cover the type and the `_` is reachable. Compiler: accepts. -/
+def tupleLitThenWild : Program := ⟨[matchFn (.tup [.int, .int])
+  [(.tup [.int 1, .var "x"], .int 1), (.wild, .int 2)]]⟩
+
+-- compiler: accepts
+#guard accepts tupleLitThenWild
+
+/-- `() | _`: `()` covers `Unit` on its own. Compiler: rejects too. -/
 def unitThenWild : Program := ⟨[matchFn .unit [(.unit, .int 1), (.wild, .int 2)]]⟩
 
-#guard accepts unitThenWild
+-- compiler: rejects
+#guard rejectKey unitThenWild == "unreachable"
 
 /-- `type U = | C Unit | D`, `| C () -> 1 | C _ -> 2 | D -> 3`: `C ()` covers `C` completely, so
 `C _` repeats it. Compiler: rejects too (`type_error/unreachable_ctor_repeat_unit_field`). -/

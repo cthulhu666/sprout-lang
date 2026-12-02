@@ -20,14 +20,22 @@ e.g. `(true, true) | (false, false)` on `(Bool, Bool)` — is not yet rejected i
 v0 (a full usefulness matrix is future work); everything else is.
 
 Unreachable top-level branches are a compile error when they are
-shadowed by an earlier `_` or variable pattern, repeat an earlier top-level
-literal pattern, repeat an earlier top-level constructor branch that already
-covers that constructor completely, or appear after all constructors of an ADT
-have already been covered. Here "covers completely" is not the exhaustiveness
+shadowed by one earlier branch that covers the scrutinee's type on its own,
+repeat an earlier top-level literal pattern, repeat an earlier top-level
+constructor branch that already covers that constructor completely, or appear
+after both `true` and `false` on a `Bool`, or after all constructors of an ADT
+have already been covered. A pattern covers a type on its own when it is `_` or
+a variable; `()` for `Unit`; a tuple pattern whose every element pattern covers
+its element type on its own (so `(a, (b, c))` covers `(Int, (Int, Int))`); or a
+constructor pattern for an ADT's only constructor whose sub-patterns each cover
+their field's type on their own. `Bool`, `Int`, `String`, `Char`, type
+variables and function types are covered on their own only by `_` or a
+variable. "Covers completely" for a constructor is not the exhaustiveness
 notion above: it means a single earlier branch whose sub-patterns each cover their
 field's type, not the union of several (a union would flag a reachable `_` in
-`| P(Nothing, _) | P(_, Nothing) | _`). More advanced nested-pattern subsumption is
-not part of the v0 contract.
+`| P(Nothing, _) | P(_, Nothing) | _`). The same holds for a tuple:
+`| (true, _) | (false, _) | _` on `(Bool, Int)` is accepted. More advanced
+nested-pattern subsumption is not part of the v0 contract.
 
 Tuple expressions use comma-separated elements inside parentheses:
 

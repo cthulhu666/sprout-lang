@@ -216,10 +216,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   - An empty constructor list: `type T =` does not parse, so the printer cannot reach it (the
     model rejects it, `ill-formed`).
 
-  Stage 2a's entries: `unreachable-bool`, `-unit` and `-tuple` (spec gap: the compiler also counts
-  `Bool`, `Unit` and tuples for §5.5's "after all constructors" case). A pattern binding a name
-  twice is a spec gap both sides accept; an unknown type name in a signature is refused by the
-  bundler, though §5.6 calls that
+  Stage 2a has no allowlist entries. `Bool`, `Unit` and tuples count for §5.5's unreachable-branch
+  rule, in the spec and the model alike (a branch is unreachable after one earlier branch that
+  covers the scrutinee on its own). A pattern binding a name twice is a spec gap both sides
+  accept; an unknown type name in a signature is refused by the bundler, though §5.6 calls that
   position unvalidated, so the generator never writes one. Each is a `BACKLOG.md` entry. Written
   types are kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation
   that applies a type to the wrong number of arguments is rejected.
@@ -375,7 +375,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
    recursive; not `linear`, records, `wrap` or existentials), the type `.adt n args`, saturated
    constructor calls, a nullary constructor as a value and a bare one as a function value (§5.3),
    and `match` with `_`, variable, Int, Bool, String, `()`, tuple and nested constructor patterns.
-   The checker follows the spec: exhaustiveness per column, as §5.5 words it, and §5.5's four
+   The checker follows the spec: exhaustiveness per column, as §5.5 words it, and §5.5's
    unreachable-branch cases. One PR per step:
    - **2a: checker and oracle.** Syntax, checker, printer, generator (with the "remove an arm" and
      "move an arm earlier" mutations), shrinker. Each compiler fallback the oracle reaches is an
@@ -401,9 +401,9 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      branch the unreachable rule flags is useless. Maranget's proof assumes no type is empty
      [11, 12]; Sprout accepts `type T = | C(T)`, which has no values. The direction T4 needs, an
      accepted match leaves no value unmatched, does not use that assumption; its converse does.
-     The oracle then referees unreachable disagreements with the full check: the `unreachable-*`
-     allowlist shapes match any such disagreement, so they would hide the compiler flagging a
-     reachable arm; an entry is allowed only when the full check finds the flagged arm useless.
+     The oracle then referees an unreachable disagreement with the full check: an allowlist shape
+     that matched one would hide the compiler flagging a reachable arm, so an entry would be
+     allowed only when the full check finds the flagged arm useless.
    - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`. A
      lemma that the checker's variances (`withVariance`) equal the judgment's
      (`Program.variance`); today only the `varsAre` guards tie them, for the test types.

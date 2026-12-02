@@ -22,27 +22,9 @@ keeps a free variable, which the compiler's value restriction rejects. -/
 def witnessValueRestriction : Program :=
   ⟨[.letD "l" none (.ite (.bool false) (.lam "x" none (.str "")) (.lam "y" none (.str "")))]⟩
 
-/-- `fn f(x: t) -> Int = match x with arms`. -/
-def matchOn (t : Ty) (arms : List (Pat × Expr)) : Decl :=
-  .fn "f" [("x", some t)] (some (.int, .pure)) (.matchE (.var "x") arms)
-
-/-- `| true -> 1 | false -> 2 | _ -> 3`: a branch after both `Bool` literals. -/
-def witnessUnreachableBool : Program :=
-  ⟨[matchOn .bool [(.bool true, .int 1), (.bool false, .int 2), (.wild, .int 3)]]⟩
-
-/-- `| () -> 1 | _ -> 2`: a branch after the unit pattern. -/
-def witnessUnreachableUnit : Program := ⟨[matchOn .unit [(.unit, .int 1), (.wild, .int 2)]]⟩
-
-/-- `| (a, b) -> 1 | (c, d) -> 2` on `(Int, Int)`: a branch after an all-catch-all tuple. -/
-def witnessUnreachableTuple : Program := ⟨[matchOn (.tup [.int, .int])
-  [(.tup [.var "a", .var "b"], .int 1), (.tup [.var "c", .var "d"], .int 2)]]⟩
-
 /-- Witness by allowlist id. -/
 def witnesses : List (String × Program) :=
   [("let-rhs-io", witnessLetRhsIO),
-   ("value-restriction", witnessValueRestriction),
-   ("unreachable-bool", witnessUnreachableBool),
-   ("unreachable-unit", witnessUnreachableUnit),
-   ("unreachable-tuple", witnessUnreachableTuple)]
+   ("value-restriction", witnessValueRestriction)]
 
 end SproutCore
