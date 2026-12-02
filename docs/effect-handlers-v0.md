@@ -430,7 +430,7 @@ row holds; inside a group the verdict then depends on source order, against spec
 plumbing: the effect substitution is not threaded between group members
 (`infer_group_members`), and `commit_fn_decl` generalises with an empty one.
 
-S2c is four repairs, each its own design, review and PR, in this order:
+S2c is five repairs, each its own design, review and PR, in this order:
 
 1. **S2c-1, check order.** A caller written above a barrier, or a top-level `let`, is checked
    before the unannotated function below it and pins its placeholders, so the callee's group
@@ -438,14 +438,12 @@ S2c is four repairs, each its own design, review and PR, in this order:
    that guard nothing (`docs/binding-group-inference-v0.md` §7.4); S2c-1b ordered top-level `let`s
    (§7.5). With both, a placeholder is pinned only inside its own group, so the
    effect substitution never needs to cross a group boundary.
-2. **S2c-2, a call's row.** A call's row is the callee's arrow effect read after that call's own
-   unification, for an argument call and a nullary one (`thunk_effect`, `resolve_zero_arg_call`),
-   not from the raw instantiated type: `fn sneak(f) -> Unit = let _ = pin(f) in f(())`, with
-   `pin(f: Unit -> Unit !{IO})`, prints from a pure caller on master, because `f`'s raw type is
-   the placeholder. An unknown callee gets a fresh effect variable. The three unifications that
-   run under `unifier.no_effect_subst()` and discard the result (`discharge_against_record`, and
-   two more in `infer.sprout`) keep it, or a deferred field call such as `r.apply(f)` loses its
-   bound.
+2. **S2c-2, a call's row** (§6.9). A call's row is the callee's arrow effect read after that
+   call's own unification, for an argument call and a nullary one, not from the raw instantiated
+   type: `fn sneak2(f) -> Unit = let _ = same(f, noisy) in f(())` prints from a pure caller on
+   master, because `f`'s raw type is the placeholder. A callee still typed by a variable keeps
+   today's pure cap until S2c-3b. `fn sneak(f) -> Unit = let _ = pin(f) in f(())`, with
+   `pin(f: Unit -> Unit !{IO})`, gives `f` only a ceiling, so it waits for S2c-4.
 3. **S2c-3, rows keep their variables.** The four eager floor reads go. A flexible variable entering
    a concrete slot gets a ceiling and is never bound to it, as §6.2 rule 2 says; `bind_open`
    binding it to `IO` today would, once rows keep variables, reject a let-bound closure used at an
@@ -453,6 +451,9 @@ S2c is four repairs, each its own design, review and PR, in this order:
    boundary, or `typed_ast.callee_is_pure` sees more variables and `bce` loses bounds-check
    removal. `merge_effect_labels` rebuilds a set from the whole row on each merge; it becomes
    incremental, and a cost fixture of many `!{e}` calls in one block joins the cost gates.
+3b. **S2c-3b, an unknown callee and deferred field reads** (§6.9). After S2c-3, whose
+    premises they need: a fresh effect variable for a callee typed by a variable, and a deferred
+    field read that keeps its effect substitution, with the report after it.
 4. **S2c-4, the group boundary.** The effect substitution is threaded between a group's members;
    Q, the open variables of the members' final types, is quantified and judged rigid; a performed
    rigid variable the member did not write is a gap under any row, compared by identity, not by
@@ -604,6 +605,134 @@ variable or a label other than `IO` anywhere in its signature (§6.5); `with (` 
 `handle` operand (§4.2); `!{IO, e}`; a linear type or parameter mode on an operation; each shape of
 §6.5. Two operations or an operation and a function of one name reuse the existing
 duplicate-declaration error (§4.1), with a conformance test of their own.
+
+### 6.9 Call rows (S2c-2, S2c-3b)
+
+**Problem.** §6.2 says a call's row is the callee's row after substitution. The code reads it
+before, off the callee's type as instantiated. A local's instantiated type is a variable the
+substitution may already bind, and a variable reads as pure. With `same(x: a, y: a) -> Unit`,
+`noisy(u: Unit) -> Unit !{IO}` and `hello() -> Unit !{IO}`, on master:
+
+```sprout
+fn sneak2(f) -> Unit =
+  let _ = same(f, noisy)
+  in f(())
+
+fn sneak0(f) -> Unit =
+  let _ = same(f, hello)
+  in f()
+```
+
+`sneak2` is accepted and prints from a pure caller. `sneak0` is rejected under any declared row,
+`!{IO}` included, with "Call type mismatch: a function that performs IO cannot be used where a pure
+one is required": `resolve_zero_arg_call` demands a thunk carrying the call's row as read before
+unification, pure, and `f` is by then a thunk that performs `IO`.
+
+| Cause | Where |
+|---|---|
+| A named callee's row is read off its instantiated type, before the call unifies it | `infer_call_var` (`call_effect_of`), `infer_call_general` (`arrows_effect`) |
+| The nullary path demands a thunk whose effect is that early read, where the argument path demands the callee's own arrow effect (`template_eff`) | `resolve_zero_arg_call` |
+
+`sneak2` is the shape §6.5 item 2 meant by `sneak`. Its own example,
+`fn sneak(f) -> Unit = let _ = pin(f) in f(())` with `pin(f: Unit -> Unit !{IO})`, gives `f`'s arrow
+a ceiling, not a floor: a variable bound to a written slot records a ceiling (`unifier.bound_role`),
+and `record_upper` keeps only a pure one. So `sneak` waits for S2c-4, which judges `f`'s variable
+rigid.
+
+**Goal.** A call's row is what evaluating the callee and its arguments performs, joined with the
+effects of the arrows the call consumes, read after the call's own unification. **Non-goals:** a
+callee whose type is still a variable at the call keeps today's pure cap (S2c-3b below); the eager
+floor reads (S2c-3); the group boundary (S2c-4).
+
+**Prior art.** Koka (Leijen, "Koka: Programming with Row-polymorphic Effect Types", MSFP 2014,
+arXiv 1406.2061): rule (APP), Fig. 3, gives an application the effect on the function's arrow; the
+inference rule (APP)ᵢ, Fig. 8, unifies the callee's type with `τ₂ → ε₂ α` and reports the effect
+under the substitutions that unification produced, `θ₄θ₃ε₂`. The paper calls its algorithm
+"basically just algorithm W", whose application case applies the call's substitution to its
+result in the same way. This is §6.2's rule, not a choice among alternatives.
+
+**Design.**
+
+1. **The row after the call's unification.** `infer_call_inner` passes the evaluation part of the
+   row: the callee expression's effect, the arguments' effects, and, for a named callee at zero
+   arguments, its scheme's declared effect, as `call_effect_of` merges it now.
+   `infer_call_resolve` reads the consumed arrows' part and returns `effect_at_floor(es3, …)` of
+   the two. When the callee's type as passed already has the arrows the call consumes, it is read
+   as is, since `apply_subst` rewrites types and leaves effects alone. Only when a type variable is
+   reached first is it read from `apply_subst(s3, callee_type)`, so a call to a callee of known
+   type copies nothing.
+2. **The nullary demand.** `resolve_zero_arg_call` demands `() -> ret` with the effect of the
+   resolved callee's own thunk, as `build_fn_type_like` does for the argument path, and pure when
+   the callee is still a variable (today's cap, S2c-3b). It no longer demands the call's row.
+
+Rejected: applying the substitution to the typed callee before `call_effect_of` reads it. It is
+the same read with a copy at every call, and it leaves the nullary demand wrong.
+
+**Verdicts.** `sneak2` is rejected with rule 8's existing message, "performs IO but is declared
+pure — add `!{IO}` after its return type". `sneak0` gets the same message in place of the call type
+mismatch, and under `!{IO}` it is accepted and prints. A call written before the use that fixes the
+callee, `let x = f(()) in let _ = same(f, noisy) in x`, stays a call type mismatch under any row:
+the cap meets `IO`. No new message.
+
+**Compatibility.** The census of §6.5 is re-run on the branch against master, over this repository
+and the downstream ones, and every changed verdict is listed; a downstream program that is now
+rejected is migrated before the PR. Golden IR is read as usual.
+
+**Spec.** No change: rule 8 already describes the intended row, and the enforcement note's open
+channel stays open (`go`, `pass` and `mkp` are still accepted). The Lean model has no effect
+variables yet.
+
+**Tests**, each failing on master unless marked:
+
+- `type_error/effect_call_row_same` and its mirror `…_same_mirror` (`same(noisy, f)`), each with
+  `.err` and `.fixed.spr`;
+- `type_error/effect_call_row_same_nullary` and `…_same_nullary_mirror`: `sneak0`, now with rule
+  8's message;
+- `run/effect_call_row_io_ok`: `sneak2` and `sneak0` under `!{IO}`, printing;
+- `run/effect_call_row_known_callee`: `list_each` with a printing lambda and a local arrow under
+  `!{IO}`, rows unchanged (passes on master);
+- `type_error/effect_call_row_call_first`: the call written before `same(f, noisy)`, still a call
+  type mismatch (passes on master; S2c-3b accepts it under `!{IO}`).
+
+**S2c-3b, an unknown callee and deferred field reads.** Planned after S2c-3, because each part
+removes a cap whose premise S2c-3 delivers (AGENTS.md, "Removing or relaxing a check").
+
+- *An unknown callee.* `template_eff` answers pure for a callee whose type is a variable, so
+  `fn go(f, x) = f(x)` caps `f` at pure. A fresh effect variable on the innermost demanded arrow,
+  given to `push_down_arg_slots` too so both demand the same arrow, removes the cap.
+  `docs/effect-subsumption-v0.md` §6.4b listed this change as part of that landed fix; the code
+  kept the pure arm. Its premises are S2c-3's. While branches read rows at their floor,
+  `bad` launders where master rejects it:
+
+  ```sprout
+  fn bad(f, c: Bool) -> Unit =
+    let x = if c then (let y = f(()) in let _ = same(f, quiet) in y) else ()
+    in let _ = same(f, noisy)
+    in x
+  ```
+
+  And while `bind_open` binds a variable to `IO` at an `!{IO}` slot,
+  `fn both_slots(f) -> Unit !{IO} = let _ = f(()) in let _ = run_io(f) in run_pure(f)` is rejected
+  in one order only.
+- *Deferred field reads.* `fn sneakf(r) -> Unit = let x = r.run(()) in let _ = take_r(r) in x`,
+  with `type R = (run: Unit -> Unit !{IO})` and `take_r(r: R)`, prints from a pure caller.
+  `discharge_against_record` unifies the access's result, as the actual side, with the field's
+  type, so `IO` arrives as a ceiling, and it discards the effect substitution. The fix is
+  `unify_expected_actual(result, field_t)`, which keeps the message order
+  `field_access_deferred_mismatch.err` pins. The effect substitution is kept, and it replaces the
+  pre-discharge one for everything after the discharge in all four callers of
+  `finish_field_obligations`: the effect report, `census_flush`, and generalisation in
+  `finish_let_decl` and `typecheck_question`. Without the last, a top-level
+  `let g = \r -> let h = r.run in let _ = take_r(r) in h` quantifies `h`'s variable unbounded.
+  `do_block_carries` keeps its effect substitution too.
+- *Tests:* `bad`; `both_slots` in both orders; `calm` (a pure field read, then `pin`), accepted;
+  `sneakf`, its `!{IO}` twin, and the same shape in an instance method and a top-level `let`;
+  `sneakf_floor` (a `same(g, quiet)` before the receiver is fixed); the `let g` above and a
+  `typecheck_question` case; the push-down path (`f(\u -> u)`, then `same(f, noisy_cb)`); a
+  two-argument unknown callee with and without a lambda argument, whose rows must have the same
+  shape; a let-bound `\f -> f(())`; the `bce` canary, since a variable arrow in the typed tree
+  makes `typed_ast.callee_is_pure` answer no; and per-function `effect-report-smoke` lines for
+  `go` and `run0`.
 
 ## 7. Codegen
 
@@ -768,9 +897,10 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S2b rigid variables~~ | **Landed** (#938). §6.5 over today's effects, where the only label is `IO`: rigid variables in declaration and instance bodies, both slot sides, the writers' guard, `bind_open`'s pure arrival, rows resolved, `++` through a fresh result variable; the two migrations; spec §7 rule 8's rigid variables, property 3 and the enforcement note. The Lean model has no effect variables yet: `docs/lean-model-v0.md` stage 4 | conformance per shape, both argument orders, the pure- and `IO`-slot forms, `[f] ++ [noisy]` under a declared `!{e}` |
 | ~~S2c-1a barriers~~ | **Landed** (#941). `docs/binding-group-inference-v0.md` §7.4: externs, types, wraps, records and aliases stop being barriers; singleton groups at module start | §7.4's tests; census of changed verdicts |
 | ~~S2c-1b top-level `let` ordering~~ | **Landed** (#943). `docs/binding-group-inference-v0.md` §7.5: a `let` as a graph node, initialisation in dependency order through functions and instance methods, a cycle through a `let` an error | §7.5's tests |
-| S2c-2 call rows | §6.5 item 2: a call's row read from the callee's arrow after the call's unification; a fresh variable for an unknown callee; the three discarded effect substitutions kept | `sneak`, `go`'s row, a nullary unknown callee, a deferred field call |
+| S2c-2 call rows | §6.9: a call's row read from the callee's arrow after the call's unification; the nullary demand from the callee's own thunk | §6.9's tests |
 | S2c-3 rows keep variables | §6.5 item 3: no eager floor reads; a concrete slot caps, never binds; typed-tree arrows settled; incremental merge | `app` in both argument orders; the lambda `run`; a let-bound closure at an `!{IO}` and a pure slot, both orders; the `bce` canary; a cost fixture |
-| S2c-4 group boundary | §6.5 item 4: threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick` | `go`, `pass`, `mkp`, `pick`, `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
+| S2c-3b unknown callees, field reads | §6.9: a fresh variable for a callee typed by a variable; a deferred field read keeps its effect substitution in all four `finish_field_obligations` callers, and the report after it | §6.9's S2c-3b tests |
+| S2c-4 group boundary | §6.5 item 4: threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick` | `go`, `pass`, `mkp`, `pick`, `sneak` (§6.9), `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
