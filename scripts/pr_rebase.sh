@@ -43,7 +43,7 @@ if [ "${1:-}" = step ]; then
 fi
 
 LOG=$(git rev-parse --absolute-git-dir)/pr-rebase || exit 2
-STATE=$LOG/state  # three lines: branch, base, lease sha
+STATE=$LOG/state  # three lines: branch, base, lease sha (empty: not on origin)
 mkdir -p "$LOG"
 RB=$(git rev-parse --git-path rebase-merge)
 in_rebase() { [ -d "$RB" ]; }
@@ -53,12 +53,12 @@ rc=0
 if in_rebase; then
   # Resume only a rebase this script started: same branch, same onto.
   { read -r BRANCH; read -r BASE; read -r OLD; } 2>/dev/null <"$STATE"
-  if [ -z "${OLD:-}" ] || [ "$(cat "$RB/head-name")" != "refs/heads/$BRANCH" ] \
+  if [ -z "${BASE:-}" ] || [ "$(cat "$RB/head-name")" != "refs/heads/$BRANCH" ] \
     || [ "$(cat "$RB/onto")" != "$BASE" ]; then
     echo "a rebase is in progress that this script did not start: finish it or run '$ABORT'"
     exit 2
   fi
-  say "resuming: branch $BRANCH, lease $OLD, base $BASE"
+  say "resuming: branch $BRANCH, lease ${OLD:-none (not on origin)}, base $BASE"
   # Unmerged paths go through the loop below. Otherwise the user's work is done.
   if [ -z "$(git diff --name-only --diff-filter=U)" ]; then
     # git does not re-run a failed exec, so run our step for HEAD first. After a
@@ -80,10 +80,11 @@ else
   [ -z "$(git status --porcelain)" ] || { say "worktree dirty: commit or stash first"; exit 2; }
   git fetch origin >>"$LOG/git.log" 2>&1 || { say "fetch FAILED (see $LOG/git.log)"; exit 2; }
   BASE=$(git rev-parse origin/master) || exit 2
-  # The lease is what the remote has, so a rerun on a rebased branch still names it.
-  OLD=$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || git rev-parse HEAD)
+  # The lease is what the remote has, so a rerun on a rebased branch still names it. Empty
+  # when the branch is not on origin: `--force-with-lease=<branch>:` then requires it absent.
+  OLD=$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH")
   printf '%s\n%s\n%s\n' "$BRANCH" "$BASE" "$OLD" >"$STATE"
-  say "branch $BRANCH, lease $OLD, base $BASE"
+  say "branch $BRANCH, lease ${OLD:-none (not on origin)}, base $BASE"
   say "logs in $LOG"
   git rebase -x "bash '$SELF' step '$LOG'" origin/master >>"$LOG/git.log" 2>&1
   rc=$?

@@ -170,9 +170,10 @@ check "plain commit touches only its file" "b.txt" \
   "$(git -C "$T/seed" diff-tree --no-commit-id --name-only -r HEAD~1)"
 check "three commits kept"          3 "$(git -C "$T/seed" rev-list --count origin/master..HEAD)"
 check "worktree clean"              "" "$(git -C "$T/seed" status --porcelain)"
-check "push command leases old head" 1 \
-  "$(grep -cxF "git push --force-with-lease=feature:$old origin feature" "$OUT")"
-check "old head printed"            1 "$(( $(grep -cF "$old" "$OUT") > 0 ))"
+check "never-pushed branch: lease expects no remote ref" 1 \
+  "$(grep -cxF "git push --force-with-lease=feature: origin feature" "$OUT")"
+check "no lease on the local head"  0 "$(grep -cF "feature:$old" "$OUT")"
+check "says the branch is not on origin" 1 "$(grep -c 'not on origin' "$OUT")"
 check "branch not pushed"           "$(git -C "$T/seed" rev-parse origin/master)" \
   "$(git --git-dir="$T/seed.origin.git" rev-parse master)"
 
