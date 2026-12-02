@@ -1,7 +1,7 @@
 import stdlib.test (TestState, new_state, assert_eq, summary)
 import stdlib.string as string
 
-# `str_starts_with(s, prefix)` is a byte-wise prefix test.
+# `string.starts_with(s, prefix)` is a byte-wise prefix test.
 
 # (label, s, prefix, expected)
 let cases = [("empty prefix", "abc", "", true),

@@ -2,7 +2,7 @@
 
 **Status:** end state (§3) approved 2026-12-02; stdlib access to prelude-private externs (§3.1)
 decided 2026-12-02: option (a). Per-function order (§4) and migration (§6) approved 2026-12-02.
-Not implemented.
+Step 1 landed in sprout (#954); downstream repos, steps 2 and 3 open.
 
 **Spec impact:** changes spec §"Externs are outside the module system" and the spec section on the
 `no_prelude` floor. Also changes `docs/guidelines.md` §6.
@@ -75,9 +75,9 @@ reachable from every `stdlib.*` module (option (a) below).
   `concat_all` as `string_concat_many`; `mconcat` first copies the list through
   `foldable_to_list` (fold, then reverse), so it adds O(n) cons cells to the O(total size)
   concatenation (BACKLOG "`mconcat` and `string.join` copy a `List`"). Templates lower to
-  it directly after bundling, which privacy does not affect. Elm (`concat : List String -> String`) and
-  Haskell `Data.Text` (`concat :: [Text] -> Text`) keep this operation in their string module,
-  not the prelude.
+  it directly after bundling, which privacy does not affect. Elm
+  (`concat : List String -> String`) and Haskell `Data.Text` (`concat :: [Text] -> Text`) keep
+  this operation in their string module, not the prelude.
 - `str_starts_with` is removed from the prelude. It is an ordinary `export fn`, not an extern,
   so (a) does not cover it.
   - Its 4 prelude uses (`dict_prefix_from`, `parse_exponent`, `parse_double`) call
@@ -97,8 +97,8 @@ reachable from every `stdlib.*` module (option (a) below).
     global namespace. Rule 1 makes the prelude no longer mean global, and private prelude
     externs keep that intent more strictly.
 
-**How `stdlib.string` and other stdlib modules reach the private ones (decided: (a)).** A symbol may be
-declared only once (`just check-extern-signatures`, `scripts/check_extern_signatures.sh`), and
+**How `stdlib.string` and other stdlib modules reach the private ones (decided: (a)).** A symbol
+may be declared only once (`just check-extern-signatures`, `scripts/check_extern_signatures.sh`), and
 the gate exists for a reason. A second copy of `str_find` with its parameter names swapped would
 typecheck, because extern signatures match up to renaming (spec, "up to renaming"). So
 `stdlib.string` cannot redeclare them. Users of these externs:
@@ -268,7 +268,8 @@ passes the full CI battery, not just `just dod`: `dod` skips task-io-smoke, the 
 argv smokes, and `compile-bench`, and these all hold flipped sites.
 
 1. **Callers outside `stdlib.*` move from `str_*` to `string.*`, keeping the same argument
-   order.**
+   order.** Landed in sprout in #954. It removes nothing: `str_starts_with` and
+   `string.string_from_char` stay until step 3, since downstream repos still call them.
    - This covers tests, bench, examples and the downstream repos.
    - It is a pure rename for every function except `str_find`. Golden IR can check it, and the
      rename cannot misorder arguments.
@@ -323,6 +324,13 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      `app_no_prelude_floor_extern`;
    - the 22 `no_prelude` files: 13 gain 1–5 `extern fn` lines; the 7 floor tests are deleted or
      rewritten as nothing-in-scope tests;
+   - tests step 1 left on the private names on purpose, each redeclaring the extern it uses:
+     `test_mconcat` (compares `mconcat` with `string_concat_many`), `test_prelude_name_identity`,
+     `test_unboxed_just_literal_runtime`, `test_match_tuple_scrutinee` and
+     `compiler/test_unboxed_maybe_shadow` (the unboxed `match str_char_at(…)` path), and the
+     line-pinned `bind_census` canaries (`canaries.spr`, `collide/dep.sprout`, re-pinned);
+   - remove `str_starts_with` and `string.string_from_char` (and its stdlib-reference entry),
+     once the downstream repos have migrated;
    - stale comments in `ast.sprout`, `parser.sprout`, `source.sprout` and `compiler.sprout` that
      describe the old rule.
 
@@ -349,7 +357,9 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
 
 ## 8. Tests
 
-- **Step 1:** golden IR unchanged except for the `str_find` sites; the full suite.
+- **Step 1:** the full suite. Golden IR changes only by call renames (`str_starts_with` →
+  `string.starts_with` or `str_starts_with_at_byte`, `string_from_char` → `char_to_string`),
+  example strings moved to templates, and renumbering.
 - **Step 2:**
   - a pipe test for each flipped function (`s |> string.starts_with("x")`);
   - `test_string.spr` and the `bytes` tests rewritten for the new order;
@@ -391,7 +401,8 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
    the stdlib (examples 13, tests 20, bench 4), and `idiomatic-sprout.md` (lines 555, 776)
    drops it.
 4. ~~`char_to_string` vs `string.string_from_char`~~ Decided 2026-12-02: `string_from_char` is
-   removed. Its 25 sites move to `char_to_string` or `to_string` in step 1. `char_to_string`
+   removed. Its 25 sites move to `char_to_string` or `to_string` in step 1; the definition goes
+   in step 3. `char_to_string`
    stays with `int_to_string` and `double_to_string`. Elm keeps all three conversions in
    `String` (`fromChar`, `fromInt`, `fromFloat`); whether Sprout's `*_to_string` family moves is
    out of scope.
