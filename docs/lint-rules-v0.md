@@ -92,7 +92,7 @@ Revision 2. An adversarial review of revision 1 found the matching half of the d
 0 (§9), and its cost section had the wrong baseline and a mitigation that contradicted §5 (§10).
 
 The ask: make the linter catch a reinvented prelude combinator, and make adding the next one cost
-one list entry instead of a new AST walk. Today's seven rules are each hand-written procedural code
+one list entry instead of a new AST walk. Its seven rules were each hand-written procedural code
 in a 1166-line module, with no config and no way to add a rule as data.
 
 ## 1. Problem
@@ -140,7 +140,7 @@ literal `match` spelling, so **every row is a floor**: `let..else` means the sam
    call. Rule *code* is compiled in. Rule *data* is not.
 2. **Autofix.** Needs an AST-aware rewriter; today's formatter is a line-based text transform.
    Stays in `BACKLOG.md`.
-3. **Replacing the seven procedural rules.** See §9 — none of them is pattern-expressible.
+3. **Replacing the procedural rules.** See §9 — none of them is pattern-expressible.
 4. **Type-directed matching.** The engine is syntactic and never consults inferred types or effect
    rows. §6 explains why effect rows would not have helped anyway.
 5. **A `?hole` pattern syntax.** v0 derives patterns from real parsed definitions, so holes need no
@@ -553,9 +553,9 @@ attempts one. And the first two rows raise a real architectural question: an `Ex
 cannot express a `Pattern` pattern or a repetition. v0 does not need either, but the module should be
 shaped so `Pattern` holes can be added without inverting it.
 
-**Added since: `literal-haystack`** (`docs/string-api-v0.md` §6). Reports a call to `contains`, `starts_with`, `ends_with`, `find`, `split`, `split_once`,
-`rsplit_once`, `strip_prefix`, `strip_suffix` or `substring_after_last` whose last argument is a
-string literal (a template with no `${}` counts). `stdlib.string` takes the searched string last, so
+**Added since: `literal-haystack`** (`docs/string-api-v0.md` §6). Reports a call to `contains`,
+`starts_with`, `ends_with`, `find`, `split`, `split_once`, `rsplit_once`, `strip_prefix`,
+`strip_suffix` or `substring_after_last` whose last argument is a string literal (a template with no `${}` counts). `stdlib.string` takes the searched string last, so
 a literal there is usually an old-order call that still type-checks. A call whose first argument is
 also a literal is skipped: two literals read the same in either order. When the literal really is
 the searched string, bind it to a name first (`let digits: String = "89ab"`). Procedural, for two

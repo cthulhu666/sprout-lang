@@ -300,9 +300,9 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      `contains`, `starts_with`, `ends_with`, `find`, `split*`, `strip_*` and
      `substring_after_last`, reached through a `stdlib.string` import (`docs/lint-rules-v0.md`
      §9). A call with a literal first argument too is skipped; bind a real literal haystack to a
-     name. `just lint` runs it, and it stays after
-     2c. Run it on every repo and every open branch: a branch that kept an old-order call through
-     the whole window would compile after 2c.
+     name. `just lint` runs it, and it stays after 2c. Run it on every repo and every open
+     branch: a branch that kept an old-order call through the whole window would compile after
+     2c.
 3. **Rule 1, Rule 2 and the floor removal:**
    - spec and `bundler.sprout`, including the decided access path from §3.1;
    - `export` marks on the prelude externs;
