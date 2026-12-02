@@ -1,0 +1,23 @@
+module main
+
+# The shapes of effect_call_row_same and effect_call_row_same_nullary, declared
+# `!{IO}`: the call's row reaches the caller and the program runs.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn sneak2(f) -> Unit !{IO} =
+  let _ = same(f, noisy)
+  in f(())
+
+fn sneak0(f) -> Unit !{IO} =
+  let _ = same(f, hello)
+  in f()
+
+fn main() -> Unit !{IO} =
+  do
+    sneak2(noisy)
+    sneak0(hello)

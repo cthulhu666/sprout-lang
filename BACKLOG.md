@@ -24,7 +24,7 @@ Legend:
   dropped too: `fn pick(c: Bool) = if c then run_pure else run_pure2` lets `pick(true)(loud)` print
   in a pure fn. An omitted row is pure, so the body is judged against it with quantified variables
   rigid; an open variable with a bound takes the bound. Owned by `docs/effect-handlers-v0.md`
-  §6.5, stages S2c-2 to S2c-4: with labels it reaches an unhandled perform.
+  §6.5, stages S2c-3 to S2c-4: with labels it reaches an unhandled perform.
 - [ ] `P2` **`vec_fold` and `vec_fold_while` take only a pure step.** Under rigid effect variables
   (spec §7 rule 8) an `!{e}` function or instance cannot pass its own callback to them, so it copies
   the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
@@ -2032,8 +2032,8 @@ deferral happened, not for current behaviour. Still open:
   the §8 error-message fixtures.
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. S0 to S2c-1b landed. Stages left:
-  S2c-2 to S2c-4 unannotated declarations; S3 rows, `effect`
+  argument, and a `Test` effect. S0 to S2c-2 landed. Stages left:
+  S2c-3 to S2c-4 unannotated declarations; S3 rows, `effect`
   declarations, `!{e}` bound to a row; S4 `handle`; S5 per-task handler list (runtime) and
   codegen; S6 `Test`; S7 IDE.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit

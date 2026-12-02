@@ -1,0 +1,15 @@
+module main
+
+# effect_call_row_same.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn sneak2(f) -> Unit !{IO} =
+  let _ = same(f, noisy)
+  in f(())
+
+fn p() -> Unit !{IO} = sneak2(\u -> print("ran"))
+
+fn main() -> Unit !{IO} = p()
