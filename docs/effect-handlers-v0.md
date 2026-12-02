@@ -444,17 +444,18 @@ S2c is five repairs, each its own design, review and PR, in this order:
    `f`'s raw type was the placeholder. A callee still typed by a variable keeps the pure cap until
    S2c-3b. `fn sneak(f) -> Unit = let _ = pin(f) in f(())`, with `pin(f: Unit -> Unit !{IO})`, gives
    `f` only a ceiling, so it waits for S2c-4.
-3. **S2c-3, rows keep their variables.** The four eager floor reads go. A flexible variable entering
-   a concrete slot gets a ceiling and is never bound to it, as §6.2 rule 2 says; `bind_open`
-   binding it to `IO` today would, once rows keep variables, reject a let-bound closure used at an
-   `!{IO}` slot and then a pure one, in one order only. Typed-tree arrows are settled at the
-   boundary, or `typed_ast.callee_is_pure` sees more variables and `bce` loses bounds-check
-   removal. `merge_effect_labels` rebuilds a set from the whole row on each merge; it becomes
-   incremental, and a cost fixture of many `!{e}` calls in one block joins the cost gates.
+3. **S2c-3, rows keep their variables, and §6.2's checks** (§6.10, §6.11), one PR. A call reads
+   at its floor only the variables that no root reaches (a parameter in scope or an unannotated
+   group member), and the `if` and branch reads go. §6.2's checks are pulled forward from S3 while
+   `IO` is the only label: ceilings are rows, so `!{IO}` is kept; rule 3 holds at every write and
+   binding; bounds are carried into rows; exact is both directions; the peer join writes no
+   effect. Master's bindings stay. Typed-tree arrows are read at their floor with S2c-4, which
+   defines Q.
 3b. **S2c-3b, an unknown callee and deferred field reads** (§6.9). After S2c-3, whose
     premises they need: a fresh effect variable for a callee typed by a variable, and a deferred
     field read that keeps its effect substitution, with the report after it.
-4. **S2c-4, the group boundary.** The effect substitution is threaded between a group's members;
+4. **S2c-4, the group boundary, and §6.2's removals** (§6.11). Bindings become aliases and types
+   are read back by polarity, with the boundary judgment that makes that sound. The effect substitution is threaded between a group's members;
    Q, the open variables of the members' final types, is quantified and judged rigid; a performed
    rigid variable the member did not write is a gap under any row, compared by identity, not by
    written name; the diagnostic; `mkp` and `pick` through `generalize` with both substitutions. Its
@@ -579,7 +580,8 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `unifier.unify_join` | A join meets with `NoExpectation` and cannot reject; `++` no longer uses it (§6.5) |
 | `unifier.effect_report_is_impure_let`, `checker.let_impure_message` | An impure top-level `let` performs `IO`; the message must name the label instead |
 | `unifier.unify_arrow_effects`, `unify_effects_applied` | A row's error is swallowed |
-| `unifier.record_lower`, `record_upper`, `carry_both`, `carry_one`, `bind_open` | Bounds are one bit each; `carry_one` never weakens a bound; `bind_open` binds nothing on a pure arrival: the pure floor or ceiling is recorded, and `unifier.effect_at_floor` reads either (S2b); a row bearing `IO` is at least `IO`: it floors a flexible variable at `IO` and binds the variable to the whole row, and a rigid variable rejects it (S2b) |
+| `infer` call closing (§6.10) | A `let` local's value is fixed once bound, so only parameters are roots. `Ref` breaks that, but every `Ref` operation is `!{IO}`, which the row already holds. With labels, a local whose type holds a variable under an invariant constructor becomes a root |
+| `unifier` meet (§6.11) | Floors and ceilings are rows, but the only label in them is `IO`; after S2c-4 a variable is only aliased, never bound to a row |
 | `unifier` gap report (`effect_report_is_gap`) | Under `!{IO}`, a performed rigid variable is a gap with or without `IO` also performed; under pure, `IO` is reported first (S2b) |
 | `infer.merge_effects` | `IO` absorbs pure and `IO`, not a variable: `IO` beside a variable is a row, so a rigid `e` is not covered by `IO` (S2b). Rows bearing `IO` live in a declaration's inference only: `unifier.generalize` collapses them to `IO`, so schemes, interface files and hover are unchanged |
 | `infer.any_effect_var`, `effect_apart`, `effect_label_list`, `label_as` | No labels besides `IO` |
@@ -725,15 +727,494 @@ removes a cap whose premise S2c-3 delivers (AGENTS.md, "Removing or relaxing a c
   `finish_field_obligations`: the effect report, `census_flush`, and generalisation in
   `finish_let_decl` and `typecheck_question`. Without the last, a top-level
   `let g = \r -> let h = r.run in let _ = take_r(r) in h` quantifies `h`'s variable unbounded.
-  `do_block_carries` keeps its effect substitution too.
+  `do_block_carries` keeps its effect substitution too. A pending read's receiver and result
+  types join a call's roots (§6.10), or `twice(r.run, 0)` closes `twice`'s variable before the
+  discharge raises it.
 - *Tests:* `bad`; `both_slots` in both orders; `calm` (a pure field read, then `pin`), accepted;
   `sneakf`, its `!{IO}` twin, and the same shape in an instance method and a top-level `let`;
-  `sneakf_floor` (a `same(g, quiet)` before the receiver is fixed); the `let g` above and a
+  `sneakf_floor` (a `same(g, quiet)` before the receiver is fixed); `twice(r.run, 0)` before
+  `take_r(r)`, rejected with a printing `run` and accepted with a pure one; the `let g` above and a
   `typecheck_question` case; the push-down path (`f(\u -> u)`, then `same(f, noisy_cb)`); a
   two-argument unknown callee with and without a lambda argument, whose rows must have the same
   shape; a let-bound `\f -> f(())`; the `bce` canary, since a variable arrow in the typed tree
   makes `typed_ast.callee_is_pure` answer no; and per-function `effect-report-smoke` lines for
   `go` and `run0`.
+
+### 6.10 Rows keep their variables (S2c-3)
+
+**Problem.** `unifier.effect_at_floor` runs at each call, `if` and match branch
+(`infer_call_resolve`, `resolve_zero_arg_call`, `infer_if_join`, `infer_branch_unify`). A variable
+with a pure floor reads as pure there, and a later arrival raises it in a row that no longer holds
+it. With `both`, `inc` and `shout_inc` from §6.5, each `h` below prints `shout` on master:
+
+```sprout
+fn h() -> Int =
+  let run = \f -> both(f, inc, 7) in run(shout_inc)
+
+fn h(c: Bool) -> Int =
+  let run = \f -> if c then both(f, inc, 7) else 0 in run(shout_inc)
+
+fn h(m: Maybe Int) -> Int =
+  let run = \f -> match m with
+    | Just n -> both(f, inc, n)
+    | Nothing -> 0
+  in run(shout_inc)
+```
+
+`both`'s variable reaches `run`'s parameter, so `run(shout_inc)` raises it to `IO`; the call's row
+read it as pure first, and `run`'s arrow says pure. `both(inc, f, 7)` behaves the same. `app`
+(§6.5) is this freeze across a declaration boundary: S2c-3 carries the variable to the boundary,
+and S2c-4 judges it there.
+
+The variable need not be the callee's own. A function value that meets a type variable carries a
+variable derived from it (`unifier.freshen_arrow_effects`), and the read freezes that one too. With
+`same(x: a, y: a) -> Unit`, a pure `quiet0()` and a printing `hello()`, both of these print on
+master:
+
+```sprout
+fn h() -> Int =
+  let run = \f -> let _ = same(f, inc) in f(1) in run(shout_inc)
+
+fn h() -> Unit =
+  let run = \f -> let _ = same(f, quiet0) in f() in run(hello)
+```
+
+**Goal.** A row keeps every variable whose floor can still rise from an arrival the row's code
+depends on, and reads the rest at their floor at once. **Non-goals:** the meet itself (§6.11, the
+same PR); the declaration boundary (S2c-4: Q, rigid variables, `app`, `go`);
+an unknown callee and deferred field reads (S2c-3b); settling the typed tree's arrows (below).
+
+**Prior art.** Both read a variable early exactly when nothing outside can reach it.
+
+- Koka (Leijen, "Type Directed Compilation of Row-Typed Algebraic Effects", POPL 2017, §3.2): a
+  closing rule drops the row variable µ from `∀µα. τ1 → ⟨l1, …, ln | µ⟩ τ2` when
+  `µ ∉ ftv(τ1, τ2, l1, …, ln)`, "applied (when possible) before assigning a type to a let-bound
+  variable". An opening rule restores the row at each use, so "the set of typeable programs is
+  unchanged".
+- OCaml (Kiselyov, "How OCaml type checker works — or what polymorphism and garbage collection
+  have in common", §Generalization, §Efficient generalization with levels): a variable may be
+  quantified only if "it does not occur in the type environment". Rémy's levels find those without
+  scanning the environment: "A free type variable still owned by that region will have the level
+  greater than the current."
+
+Both condition on the whole environment. Narrowing it to parameters is this design's own step, and
+it rests on premise 1 below. The Koka report's §3.1 notes that its generalisation restriction is
+needed for soundness with mutable reference cells; §6.7 records the matching entry condition for
+labels.
+
+**Design.**
+
+1. **Roots.** The roots at a call are the types of:
+   - the parameters in scope: the enclosing declaration's, and each enclosing lambda's, pattern
+     parameters included;
+   - the unannotated members of the binding group being inferred. An annotated member's scheme
+     has no free flexible variable.
+
+   Parameters and `let` locals enter the environment the same way (`extend_env_with_params`), so
+   the roots travel under a reserved environment key, pushed where a declaration or a lambda binds
+   its parameters. A `let`-bound local is not a root. Its value is fixed where it is bound, so a
+   later arrival in its variable comes from another call's argument. Such an arrival changes what
+   that other call performs, not this one.
+2. **A call closes what no root reaches.** `infer_call_resolve` and `resolve_zero_arg_call` resolve
+   the row and read at its floor (`effect_at_floor`) each variable that occurs in none of the roots
+   under the full substitution, type and effect. Every other variable stays. This holds for every
+   callee form, through both callers of `infer_call_resolve`: `infer_call_inner`, which serves
+   `infer_call_var` and `infer_call_general`, and `eq_via_class_method`.
+
+   The occurrence test walks the roots without rebuilding them, and is skipped unless some variable
+   of the row has a floor or a pure cap, since `effect_at_floor` changes nothing else. The read is
+   master's own read, made at fewer variables: a variable with no floor and no pure cap stays as it
+   is.
+
+   The effect substitution matters because effect aliases are invisible to `apply_subst`. A
+   second-order argument such as `g : (Int -> Int !{w}) -> Int` binds `w` to the callee's
+   variable. Push-down (`push_down_arg_slots`) needs no special case. A lambda argument's
+   parameters take the callee's variables, and inside that lambda they are roots.
+3. **No floor read at `if` or a match branch.** `infer_if_join` and `infer_branch_unify` return
+   the merged row as it is.
+4. **Final reads stay**: the effect report, the top-level `let` report, the two declaration checks,
+   `census_flush`, and `generalize` / `settled_type`. S2c-4 makes them leave Q alone.
+
+Rejected:
+
+- Closing only the variables the call's instantiation created (this section's first draft). That
+  misses every derived variable. `let add5 = mk(5) in add5(1)` would leave `add5`'s variable in
+  the row, and so would every call through a local function, an `if`-joined one or one taken out
+  of a list.
+- Removing all four reads and keeping every variable, as §6.5 item 3 first planned. Every call to
+  an `!{e}` combinator with pure arguments, such as `list_fold` or `list_each`, leaves a variable in
+  the row. `merge_effect_labels` rebuilds a set from the row at each merge, so a block of them is
+  quadratic. A monomorphic local helper used once at a pure slot and once with `IO` is rejected
+  though master accepts it.
+- All locals as roots, a scan of the whole local environment. It costs the length of the block at
+  each call, and a `let` local's later arrivals cannot change this call (item 1).
+- Levels on every type and effect variable (Rémy). They find the same variables in O(1), at the
+  cost of a level adjusted at every binding of either kind. The roots are few and independent of
+  block length, so walking them is enough.
+
+**Order.** Reading a variable no root reaches is never below what this call performs, since the
+call's own arrival is unified before the read. It can be above, when an earlier call put `IO` in a
+shared monomorphic local, and master gives the same verdicts there.
+
+A variable a root reaches is new, because master read it too. It stays in a lambda's arrow, so a
+local helper built over a parameter, used inside a lambda at a pure slot and then with
+`shout_inc`, is rejected:
+
+```sprout
+fn p() -> Int !{IO} =
+  let run = \g ->
+    let helper = \k -> both(k, g, 1) in
+    let a = pure_slot(\n -> helper(inc)) in
+    a + helper(shout_inc)
+  in run(inc)
+```
+
+Master accepts it, and it is sound. That is §6.2 rule 2's conservatism, now reaching a
+root-reached variable. §11's one-way edges would remove it, and lifting the helper to a top-level
+`fn` avoids it.
+
+One more class lives only until S2c-4, which removes master's binding at an `!{IO}` slot (§6.11).
+A closure over a parameter, used at an `!{IO}` slot and then at a pure one, is rejected in that
+order and accepted in the other:
+
+```sprout
+fn h(f) -> Int !{IO} =
+  let k = \n -> both(f, inc, n) in
+  let a = io_slot(k) in a + pure_slot(k)
+```
+
+`k`'s variable is reached by `f`, so it stays in `k`'s arrow, and `io_slot` binds it to `IO`.
+Master read it at its pure floor first.
+
+**Typed tree.** Arrows now hold only variables a root reaches. Master read those at the call, so
+`run`'s arrow in the first example says pure, and `typed_ast.callee_is_pure` answers yes for a call
+that performs `IO`. S2c-3 answers no there. It never turns a no into a yes: master's bindings stay,
+and every variable closing reads is one master also read. Reading the arrows at the declaration
+(`type_at_floor`) must leave Q alone, so it waits for S2c-4.
+
+**Cost.** Closing runs on a call whose row holds a variable with a floor or a pure cap. It walks
+that call's roots, which do not grow with the block. `merge_effect_labels` stays as it is. Three
+fixture families join the cost gates, at three doubling sizes, each bounded per element with the
+growth check:
+
+- a block in `just rooting-cost-gate`'s harness (`tests/cost/effect_rows_{small,large,huge}.sprout`)
+  with N statements of each of these shapes:
+  - `list_fold(\(a, x) -> a + x, i, xs)`;
+  - `let g = mk(i) in g(i)`;
+  - `mk(i)(i)`;
+  - a call through an `if`-joined local;
+  - `both(f, inc, i)` through one parameter.
+- a group of N unannotated mutually recursive members, each calling `list_fold`, in
+  `just scc-cost-gate`'s harness;
+- N nested lambdas, each calling `both` through the outermost parameter.
+
+**Verdicts.** Each program in the Problem is rejected with rule 8's message, "`main.h` performs IO
+but is declared pure — add `!{IO}` after its return type (spec-v0.md §7 rule 8)", as are the
+`both(inc, f, 7)` form and `run` called through a second lambda. Under `!{IO}` they are accepted
+and print. The helper above is rejected, at `helper(shout_inc)`, with "Call type mismatch: a
+function that performs IO cannot be used where a pure one is required". `app` is unchanged until
+S2c-4.
+
+**Premises of narrowing the read** (AGENTS.md, "Removing or relaxing a check"):
+
+1. A variable no root reaches rises later only through other calls' arguments. This holds while a
+   `let` local's value cannot change after binding. `Ref` changes it, but every `Ref` operation is
+   `!{IO}` (`ref_new`, `ref_read`, `ref_write`), so the row is already `IO`. `IO` does not cover a
+   rigid variable written into a cell, which stays open until S2c-4 (§6.11, non-goals), and with
+   labels §6.7 records the entry condition. Test: a monomorphic local helper used inside a lambda at
+   a pure slot with `inc`, and then with `shout_inc` under `!{IO}`, is accepted.
+2. The roots are complete: declaration parameters, lambda parameters, unannotated group members.
+   Tests:
+   - the derived-variable and nullary shapes above;
+   - the second-order `g` in both statement orders;
+   - a lambda body that unifies its pushed-down parameter with an outer parameter;
+   - the Problem's first program inside an instance method and inside a top-level `let` lambda.
+
+   Deferred field reads unify after the call. S2c-3b, which keeps their effect substitution, adds
+   a pending read's types to the roots, with its tests.
+3. §6.11's bounds hold for rows with several variables. Closing makes such rows the normal
+   lambda arrow, where master read them away. Tests: §6.11's row shapes with two parameters
+   instead of four.
+
+**Compatibility.** The census of §6.5 is re-run on the branch against master, over this repository
+and the downstream ones, in both directions. There are three classes of new rejection: a
+laundering program, a root-reached helper like `p`, and the `!{IO}`-then-pure closure until S2c-4.
+Each is listed, and a downstream one is migrated before the PR. Golden IR and `just bce-gate` are
+read as usual.
+
+**Spec.** Closing changes no sentence. It applies §6.2's "any other flexible variable resolves to
+its floor" where nothing can change it. The meet's two sentences are in §6.11. The enforcement
+note's channel stays open until S2c-4.
+
+**Tests**, each failing on master unless marked:
+
+- `type_error/effect_rows_lambda`, `…_lambda_mirror` (`both(inc, f, 7)`), `…_if`, `…_branch`,
+  `…_nested` (`run` through a second lambda), `…_derived` (`same(f, inc)`) and `…_nullary`
+  (`same(f, quiet0)`), each with `.err` and `.fixed.spr`;
+- `type_error/effect_rows_root_helper`: `p` above, with its message (passes on master as an
+  acceptance, so it fails first by being accepted);
+- `run/effect_rows_io_ok`: the rejected shapes under `!{IO}`, printing, with one result ignored
+  (`let _ = run(shout_inc) in 0`), so a dropped effect shows;
+- `run/effect_rows_two_slots` (pure slot first, passes on master) and
+  `type_error/effect_rows_io_then_pure` (the interim rejection, with a comment that S2c-4 moves it
+  to `run/`);
+- `type_error/effect_rows_slot_then_call`: `\f -> let _ = same(f, inc) in let _ = keep_io(f) in
+  f(1)` called with `shout_inc` (passes on master);
+- `run/effect_rows_local_helper`: premise 1 (passes on master);
+- `run/effect_rows_second_order`, `…_pushed_down`, `…_instance` and `…_top_let`: premise 2, accepted
+  when pure, with `type_error/` twins where the raise is real;
+- `type_error/effect_rows_two_vars_exact` and `…_two_vars_cap`: premise 3;
+- `run/effect_rows_closed`: pure uses of `twice`, `list_fold`, `list_each` and `mk(i)(i)` in a pure
+  function (passes on master);
+- the cost fixtures above;
+- the `bce` canary: a call through a closure that closes to pure, whose result is used in an index.
+
+### 6.11 §6.2's meet (S2c-3 adds, S2c-4 removes)
+
+**Problem.** The unifier does not implement §6.2's meet. Each `(value, slot)` shape has its own
+arm in `effect_slot_meet` or `exact_effect_meet`, and each arm approximates §6.2 its own way:
+
+- a ceiling is pure or nothing (`record_upper` drops `!{IO}`);
+- a floor of `IO`, of a rigid variable or of a row is a binding (`bind_open`, `rigid_enters_slot`,
+  `rigid_slot_takes`, `row_slot_takes_var`), not a bound;
+- a row with several flexible variables carries no bounds (`exact_members_flexible`,
+  `exact_rows_meet`, `carry_bounds`);
+- a peer join binds without checking bounds (`unify_arrow_effects` swallows every error).
+
+With §6.10's helpers, `keep_io(g: Int -> Int !{IO}) -> Unit` and the prelude's invariant `Vec`, each
+program below prints `shout` from a pure `h` on master:
+
+```sprout
+fn h(c: Bool) -> Int =
+  let run = \(f, f2, g, g2) ->
+    let k = \n -> both(f, f2, n) + both(g, g2, n) in
+    let v = if c then vec_singleton(k) else vec_singleton(shout_inc) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc, inc, inc)
+
+fn h() -> Int =
+  let run = \(f, f2, g, g2) ->
+    let k = \n -> both(f, f2, n) + both(g, g2, n) in
+    let inner = \x -> let a = pure_slot(x) in let _ = same(k, x) in a in
+    inner(shout_inc)
+  in run(inc, inc, inc, inc)
+
+type Tag a = | Tag Int a
+instance Eq (Tag a)
+  fn eq(x: Tag a, y: Tag a) -> Bool = true
+
+fn h() -> Int =
+  let run = \k -> let r = pure_slot(k) in let _ = Tag(0, k) == Tag(0, shout_inc) in r
+  in run(shout_inc)
+```
+
+Four parameters keep the first two rows unfloored past master's call read. With §6.10's closing,
+two would do. And master accepts each of these, while the direct form `io_slot(f)` is rejected:
+
+```sprout
+fn h(f: Int -> Int !{e}) -> Int !{IO} =
+  let run = \g -> io_slot(g) in run(f)
+
+fn h(f: Int -> Int !{e}) -> Int !{IO} =
+  let mixed = \n -> let _ = print("s") in f(n) in
+  let run = \g -> io_slot(g) in
+  run(mixed)
+
+let run = \g -> io_slot(g)
+fn h(f: Int -> Int !{e}) -> Int !{IO} = run(f)
+```
+
+This is §6.5's `io_apply` channel: once `e` can hold a label, the label reaches a slot that handles
+only `IO`.
+
+**Two halves.** §6.2's rules add checks, and they also replace master's bindings with bounds. The
+bindings are what keep a variable's effect visible to every early read: a call's floor read, the
+declaration report (`effect_at_floor`), and `commit_fn_decl`, which generalises with empty
+substitutions. Removed before those reads are gone, each one launders. With
+`same(x: a, y: a) -> Unit`, a pure `quiet`, and `pin(g: Unit -> Unit !{IO}) -> Unit`, master
+rejects all four of these. With the bindings gone and the reads as they are, each prints from a
+pure caller:
+
+```sprout
+fn sneak_b(k) -> Unit = let _ = same(k, quiet) in let _ = pin(k) in k(())
+fn h2(slot: (Unit -> Unit !{e}) -> Unit, k) -> Unit = let _ = slot(k) in k(())
+fn ret(f: Unit -> Unit !{e}) = f
+fn h(f: Unit -> Unit !{e}, k) -> Unit !{e} = let _ = same(k, f) in k(())
+```
+
+Each is called with `\u -> print("x")` for `k` or `f`. So S2c-3 takes the checks, which only
+reject more. S2c-4 takes the removals, together with the boundary judgment (Q rigid, real
+substitutions at commit) that they need (AGENTS.md, "Removing or relaxing a check").
+
+**Goal.** Every effect meet follows §6.2's rules, while `IO` is the only label. **Non-goals:**
+labels (S3); one-way edges (§11).
+
+**Prior art.** The meet is not a new choice: §6.2 is the approved rule set, and this stage
+implements its `IO`-only case ahead of S3. Koka has no bounds to carry: an application unifies the
+callee's row with the context's row (Leijen 2014, (APP)ᵢ, §6.9), and open row tails give
+subsumption. For reading bounds back into a type, MLsub (Dolan and Mycroft) and Simple-sub
+(Parreaux, "Demystifying MLsub", §Type Expansion Algorithm) "replace the positive occurrences of
+type variables with a union of their lower bounds" and "their negative occurrences with an
+intersection of their upper bounds". Simple-sub then removes only variables that occur in one
+polarity. S2c-3 reads a ceiling back only in that case.
+
+**S2c-3: the checks.** Master's bindings stay, so every read sees what it sees today.
+
+1. **State.** Floors and ceilings are rows of labels and rigid variables.
+   - A floor is absent (nothing arrived), `{}` (only pure arrivals, as `record_lower` records
+     today), or a row.
+   - A ceiling is absent, meaning any, or a row. `record_upper` keeps an `!{IO}` ceiling, and
+     intersects with a held one, so pure wins.
+   - `carry_both` intersects ceilings and joins floors.
+2. **Rule 3 everywhere.** Every bound written, and every binding of a variable that has bounds,
+   checks floor ⊆ ceiling. So:
+   - binding a capped variable to `IO`, a rigid variable or a row checks the ceiling;
+   - binding a variable to a row carries its bounds onto the row's flexible member
+     (`carry_bounds`, `bind_open`, `pin_effect`);
+   - a rigid variable entering a variable or a row under an `!{IO}` ceiling rejects. This applies
+     in `rigid_enters_slot`, `rigid_slot_takes`, `rigid_clash`, and the `(ShapeVar v, ShapeRow …)`
+     arm, which takes the row through `row_slot_meet` against the ceiling, as it already does
+     against a pure one.
+3. **Exact is both directions.** `exact_row_meet` and `exact_rows_meet` run the directional meet
+   both ways, as §6.2 defines exact, in place of declining.
+4. **Rule 0.** When something must enter a flexible variable of a slot that holds several, they
+   are aliased to the first, with the union of their floors and the intersection of their
+   ceilings. A meet whose value is already inside the slot, such as a call meeting its callee's
+   own row (`build_fn_type_like`), merges nothing.
+5. **The peer join writes no effect.** At `NoExpectation` (`unify_join`, `unify_scrutinee`) the
+   arrow-effect cell leaves `eff_subst` as it is, in place of `unify_arrow_effects`' unchecked
+   binding. An invariant argument under a join still meets exactly (`unify_tapp_arg`), and that
+   meet writes and rejects as item 3 says. This is premise 3, with one test per caller:
+   - followed by a directed meet on the same values: `check_eq`, by the `eq` call
+     (`eq_via_class_method`), so the `Tag` program is rejected there;
+   - ending at a first-order type: `check_arith`, `check_compare`, and `unify_scrutinee`, where
+     pattern types hold no arrow;
+   - discarding its effect substitution: `ctor_field_types`, `bind_slot`, `same_written_type`,
+     `unify_flow`'s `NoFlow`, and `analysis_service_driver.unify_ok`.
+6. **A negative-only variable reads as its ceiling.** In `settled_type`, a top-level `let`'s
+   scheme, a variable that occurs only in negative positions and has no floor reads as its
+   ceiling, when it has one. A type argument counts as both polarities, since `settled_type` takes
+   no variance table. So the top-level `run` above checks as `(Int -> Int !{IO}) -> Int !{IO}`,
+   and `run(f)` is rejected. Every other read is unchanged: rows, the declaration report,
+   `commit_fn_decl`, `question_scheme`, and the messages that print a type (`type_mismatch_error`,
+   the value-restriction message).
+
+A failure keeps today's messages, by the table below. A failure against a ceiling recorded
+earlier reports at the later site with the same message. Naming the earlier cap is diagnostics
+work for S3 (§6.8).
+
+| Failure | Message |
+|---|---|
+| `IO` above a pure ceiling | `io_into_pure_error` |
+| `IO` above a ceiling of rigid variables only | `io_into_rigid_error` |
+| a rigid variable above a pure ceiling | `rigid_into_pure_error` |
+| a rigid variable above a ceiling holding `IO` | `rigid_into_io_error` (wins over the `IO` row) |
+| a rigid variable above a ceiling naming another | `rigid_apart_error` |
+| two concrete effects | `effect_slot_error` |
+
+The table covers a direct slot too, as today.
+
+**S2c-4: the removals** (§6.5 item 4), with the boundary judgment that makes them sound:
+
+1. A variable is only aliased to another flexible variable, never bound to `IO`, a rigid variable
+   or a row. `apply_effect_subst` resolves aliases. The slot's variable points to the value's, as
+   master binds, so repeated calls build no chain. A pure or `!{IO}` slot only caps.
+2. `freshen_one` turns a rigid variable or a closed row into a derived variable bounded by that
+   row (§6.7). A join of `f: Unit -> Unit !{e}` with `noisy` is then judged the same in either
+   branch order. `exact_rigid_error` names the rigid variable of the bound that failed rule 3.
+3. Types are read back by polarity everywhere a final type is made, `commit_fn_decl` included,
+   once it generalises with the real substitutions.
+4. `test_effect_io_row.spr` and `test_effect_occurs_row.spr`, which write bindings by hand, move
+   to bounds.
+
+Removing the slot binding turns some rejections into acceptances.
+`with_cb(k: (Int -> Int !{e}) -> Int) -> Int !{e}`, given a pure
+`takes_io(g: Int -> Int !{IO}) -> Int`, read `IO` through the binding. Without it, a pure caller is
+accepted. That is sound, since `with_cb` performs `e` only through callbacks it receives, and it
+receives none.
+
+Tests: the four programs above, rejected; the S2c-3 interim rejection of §6.10, accepted; the
+`with_cb` program, accepted.
+
+**Verdicts (S2c-3).**
+
+- The first printing program is rejected with rule 8's message, "`main.h` performs IO but is
+  declared pure — add `!{IO}` after its return type (spec-v0.md §7 rule 8)".
+- The second and third are rejected at the call and at the `eq` call with "Call type mismatch: a
+  function that performs IO cannot be used where a pure one is required".
+- The three rigid programs are rejected with the direct form's message, "Call type mismatch: a
+  function that performs the effect variable `!{e}` cannot be used where an `!{IO}` one is
+  required — a slot takes an effect variable only if it names that variable (spec-v0.md §7) in
+  function h".
+- A conservative rejection: `keep_io` capping `k` at `!{IO}`, then `both(f, k, n)` for a rigid `f`,
+  binds `k`'s variable to `e` under that ceiling. It is rejected in both argument orders and both
+  statement orders. Master accepts it when `keep_io` comes first, and §11's one-way edges would
+  accept it. `run(inc)` is in fact pure.
+
+**Premises** (AGENTS.md, "Removing or relaxing a check"):
+
+1. S2c-3 removes no binding. Test: the four programs in "Two halves", rejected as on master.
+2. Item 5 removes the join's binding. Every `NoExpectation` caller is followed by a directed meet,
+   ends at a first-order type, or discards its effect substitution. Test: one program per caller.
+
+**Compatibility.** The census of §6.5 is re-run in both directions, over this repository and the
+downstream ones. Each changed verdict is listed, and a downstream one is migrated before the PR.
+- Rule 0 and stored ceilings are conservative (§6.2): a variable can be rejected for a cap from
+  another use.
+- A top-level `let` whose negative-only variable has a ceiling gets a narrower scheme.
+- `docs/effect-subsumption-v0.md`, `docs/effect-enforcement-v0.md`, `docs/hm-typechecker.md` and
+  §6.7 describe the arms item 2 changes; the PR rewrites those passages. Golden IR is read as
+  usual.
+
+**Cost.** Rule 0 keeps every slot at one flexible variable, so rows shrink. A bound is a list of
+one or two names. §6.10's cost fixtures cover the meet too.
+
+**Spec**, in the implementation PR, with the Lean snapshot
+(`formal/spec-snapshot/spec-7-typing-rules.md`):
+
+- Property 3 of the note after rule 16, "Every imprecision in effect inference must therefore fail
+  towards accepting a program, not rejecting one", gains its exception. Inference may reject a
+  sound program where it merges flexible variables (§6.2 rules 0 and 2), or where a variable
+  carries a cap from another use. It never accepts an unsound one. Approved §6.2 already says so
+  for `twice`.
+- Rule 8's "a function performing the rigid `e` may enter a slot that names `e` or a flexible
+  variable" adds "whose ceiling admits `e`".
+- S2c-4 changes property 2, "effect variables bind on either path", when bindings become
+  aliases.
+
+**Non-goals until S2c-4.** These stay accepted:
+
+- `fn run(g) = io_slot(g)` with `run(f)`;
+- a top-level `let run = \g -> let _ = io_slot(g) in g`, whose variable occurs in both
+  polarities;
+- a rigid variable reached through a `Ref`: `ref_write(r, f)` into a cell whose reader was built
+  over a pure value. `IO` does not cover `e`, and §6.7's entry condition covers it.
+
+**Tests** (S2c-3), each failing on master unless marked:
+
+- `tests/stdlib/compiler/test_effect_meet_cells.spr`: one case per cell of the meet, run
+  directionally and exactly, each with the expected bounds or message. Today's correct cells pass
+  on master.
+  - The value side takes each of: pure; `IO`; a flexible variable with no floor, a `{}` floor, an
+    `IO` floor, a pure ceiling or an `!{IO}` ceiling; a rigid variable; a row of `IO` with one or
+    two variables.
+  - The slot side takes the same shapes.
+- `test_effect_join_bounds.spr` extended for stored `!{IO}` ceilings;
+- `type_error/meet_exact_row`, with the branches swapped too, and a two-row form;
+- `type_error/meet_row_cap`;
+- `type_error/meet_join_eq`;
+- `type_error/meet_rigid_io_slot`, `…_after` (`run(inc)` before `run(f)`), `…_row` (`mixed`) and
+  `…_top_let`;
+- `type_error/meet_ceiling_alias`: a pure-capped and an `!{IO}`-capped variable aliased, in both
+  orders, then an `IO` arrival, rejected;
+- `type_error/meet_rigid_alias`: the conservative rejection, all four orders, with its message;
+- `type_error/meet_kept_bindings`: the four programs in "Two halves" (pass on master);
+- `run/meet_ok`: each rejected shape with a pure argument, or under `!{IO}`, accepted (passes on
+  master), and `let ap = \g -> \x -> let _ = keep_io(g) in g(x)` with a pure `ap(inc)(1)`,
+  accepted (passes on master);
+- one program per `NoExpectation` caller (premise 2).
 
 ## 7. Codegen
 
@@ -899,10 +1380,10 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S2c-1a barriers~~ | **Landed** (#941). `docs/binding-group-inference-v0.md` §7.4: externs, types, wraps, records and aliases stop being barriers; singleton groups at module start | §7.4's tests; census of changed verdicts |
 | ~~S2c-1b top-level `let` ordering~~ | **Landed** (#943). `docs/binding-group-inference-v0.md` §7.5: a `let` as a graph node, initialisation in dependency order through functions and instance methods, a cycle through a `let` an error | §7.5's tests |
 | ~~S2c-2 call rows~~ | **Landed** (#949). §6.9: a call's row read from the callee's arrow after the call's unification; the nullary demand from the callee's own thunk | §6.9's tests |
-| S2c-3 rows keep variables | §6.5 item 3: no eager floor reads; a concrete slot caps, never binds; typed-tree arrows settled; incremental merge | `app` in both argument orders; the lambda `run`; a let-bound closure at an `!{IO}` and a pure slot, both orders; the `bce` canary; a cost fixture |
+| S2c-3 rows keep variables, §6.2's checks | One PR. §6.10: a call closes what no root reaches; no floor read at `if` or a branch. §6.11: ceilings as rows, rule 3 at every write and binding, bounds carried into rows, exact both ways, rule 0, the peer join writes no effect, a negative-only top-level `let` variable reads as its ceiling; master's bindings kept | §6.10's and §6.11's tests, including one per meet cell |
 | S2c-3b unknown callees, field reads | §6.9: a fresh variable for a callee typed by a variable; a deferred field read keeps its effect substitution in all four `finish_field_obligations` callers, and the report after it | §6.9's S2c-3b tests |
-| S2c-4 group boundary | §6.5 item 4: threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick` | `go`, `pass`, `mkp`, `pick`, `sneak` (§6.9), `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
-| S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules, rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
+| S2c-4 group boundary | §6.5 item 4 and §6.11's removals (aliases only, freshened rigid rows, polarity reads, `commit_fn_decl` with the real substitutions): threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick`; typed-tree arrows read at their floor outside Q (§6.10) | `go`, `pass`, `mkp`, `pick`, `app` in both argument orders, `sneak` (§6.9), the `bce` canary, `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
+| S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules for labels (S2c-3 has their `IO`-only case), rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
