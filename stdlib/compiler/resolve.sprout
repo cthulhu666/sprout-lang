@@ -221,9 +221,9 @@ fn fill_alias_params(te: ast.TypeExpr, args: List ast.TypeExpr) -> ast.TypeExpr 
 
 # `__aliasparam__<name>:<i>` stands for argument i.
 fn alias_param_arg(n: String, args: List ast.TypeExpr) -> ast.TypeExpr =
-  if string.starts_with_dl(types.alias_param_prefix, n) == false then ast.TypeName(n)
+  if string.starts_with(types.alias_param_prefix, n) == false then ast.TypeName(n)
   else
-    match parse_int(string.substring_after_last_dl(":", n)) with
+    match parse_int(string.substring_after_last(":", n)) with
     | Just i -> te_nth_or(args, i, ast.TypeName(n))
     | Nothing -> ast.TypeName(n)
 
@@ -627,17 +627,17 @@ fn unann_owner(param: Maybe String) -> String =
 # `_unann@f/x` is parameter `x` of `f`, `_unann@f` f's return type (Nothing). An
 # instance method's owner is `#inst/<method>`, whose own `/` is not a parameter's.
 fn unann_param(placeholder: String) -> Maybe String =
-  let slot = unann_slot(string.drop_dl(string.length(types.unann_prefix), without_inner_suffix(placeholder)))
-  in if str_find(slot, "/") == -1 then Nothing else Just(string.substring_after_last_dl("/", slot))
+  let slot = unann_slot(string.drop(string.length(types.unann_prefix), without_inner_suffix(placeholder)))
+  in if str_find(slot, "/") == -1 then Nothing else Just(string.substring_after_last("/", slot))
 
 fn without_inner_suffix(placeholder: String) -> String =
   if types.is_unann_inner(placeholder)
-  then string.take_dl(string.length(placeholder) - string.length(types.unann_inner_suffix), placeholder)
+  then string.take(string.length(placeholder) - string.length(types.unann_inner_suffix), placeholder)
   else placeholder
 
 fn unann_slot(owner_and_param: String) -> String =
-  if string.starts_with_dl(types.inst_owner_prefix, owner_and_param)
-  then string.drop_dl(string.length(types.inst_owner_prefix), owner_and_param)
+  if string.starts_with(types.inst_owner_prefix, owner_and_param)
+  then string.drop(string.length(types.inst_owner_prefix), owner_and_param)
   else owner_and_param
 
 # ---------------------------------------------------------------------------

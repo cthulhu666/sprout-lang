@@ -38,17 +38,17 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "a sum type named like a constructor is not a clash",
               outcome("type Foo = | Foo Int"), "ok")
     assert_true(state, "sum constructor, then record of that name",
-                string.contains_dl(clash, outcome("type A = | Foo Int\ntype Foo = (x: Int)")))
+                string.contains(clash, outcome("type A = | Foo Int\ntype Foo = (x: Int)")))
     assert_true(state, "record, then sum constructor of that name",
-                string.contains_dl(clash, outcome("type Foo = (x: Int)\ntype A = | Foo Int")))
+                string.contains(clash, outcome("type Foo = (x: Int)\ntype A = | Foo Int")))
     assert_true(state, "sum constructor, then wrap of that name",
-                string.contains_dl(clash, outcome("type A = | Foo Int\nwrap Foo = Int")))
+                string.contains(clash, outcome("type A = | Foo Int\nwrap Foo = Int")))
     assert_true(state, "two sum types sharing a constructor",
-                string.contains_dl(clash, outcome("type A = | Foo Int\ntype B = | Foo String")))
+                string.contains(clash, outcome("type A = | Foo Int\ntype B = | Foo String")))
     assert_true(state, "two records of one name",
-                string.contains_dl(clash, outcome("type Foo = (x: Int)\ntype Foo = (y: Int)")))
+                string.contains(clash, outcome("type Foo = (x: Int)\ntype Foo = (y: Int)")))
     assert_true(state, "two wraps of one name",
-                string.contains_dl(clash, outcome("wrap Foo = Int\nwrap Foo = String")))
+                string.contains(clash, outcome("wrap Foo = Int\nwrap Foo = String")))
     assert_true(state, "one sum type naming a constructor twice",
-                string.contains_dl(clash, outcome("type A = | Foo Int | Foo String")))
+                string.contains(clash, outcome("type A = | Foo Int | Foo String")))
     summary(state)

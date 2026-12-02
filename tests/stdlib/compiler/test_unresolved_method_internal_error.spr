@@ -33,8 +33,8 @@ fn main() -> Unit !{IO} =
     state <- new_state()
     with_marker <- resolve_message([(types.inst_marker_key("Conv", "String"), types.presence_marker)])
     assert_true(state, "a marker with no instance is an internal error",
-                string.contains_dl("internal error: no instance of `Conv` was determined for `conv`", with_marker))
+                string.contains("internal error: no instance of `Conv` was determined for `conv`", with_marker))
     without <- resolve_message(Nil)
     assert_true(state, "no marker is an ordinary missing instance",
-                string.contains_dl("No instance of Conv for String", without))
+                string.contains("No instance of Conv for String", without))
     summary(state)

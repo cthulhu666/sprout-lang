@@ -141,26 +141,26 @@ fn ir_text(r: compiler.IrFullResult) -> String =
 
 # `f`'s define block, from its header to the closing brace.
 fn define_of_f(ir: String) -> String =
-  let Just(_, body) = string.split_once_dl("define i64 @$entry.f(", ir) else ""
-      Just(text, _) = string.split_once_dl("\n}\n", body) else ""
+  let Just(_, body) = string.split_once("define i64 @$entry.f(", ir) else ""
+      Just(text, _) = string.split_once("\n}\n", body) else ""
   in text
 
 # SSA values and labels renamed to `_`, so two blocks compare by shape only.
 fn normalize(block: String) -> String =
-  string.join("\n", list_map(normalize_line, string.split_dl("\n", block)))
+  string.join("\n", list_map(normalize_line, string.split("\n", block)))
 
 fn normalize_line(line: String) -> String =
-  if string.ends_with_dl(":", line) && !string.contains_dl(" ", line) then "_:"
+  if string.ends_with(":", line) && !string.contains(" ", line) then "_:"
   else
-    match string.split_dl("%", line) with
+    match string.split("%", line) with
     | [] -> line
     | [first | rest] -> first ++ string.join("", list_map(rename_value, rest))
 
 fn rename_value(piece: String) -> String =
-  "%_" ++ string.drop_dl(ident_run(piece, 0), piece)
+  "%_" ++ string.drop(ident_run(piece, 0), piece)
 
 fn ident_run(s: String, i: Int) -> Int =
-  match string.char_at_dl(i, s) with
+  match string.char_at(i, s) with
   | Just c -> if string.is_ascii_alnum(c) || c == '_' || c == '$' || c == '.' then ident_run(s, i + 1) else i
   | Nothing -> i
 
@@ -177,7 +177,7 @@ fn check_pair(state: TestState, stdlib_root: String, name: String, try_src: Stri
     hand <- compile(stdlib_root, name ++ "_hand", hand_src)
     assert_true(state, name ++ ": try compiles", fused != "")
     assert_true(state, name ++ ": hand-written compiles", hand != "")
-    assert_true(state, name ++ ": no branch call", !string.contains_dl("branch", fused))
+    assert_true(state, name ++ ": no branch call", !string.contains("branch", fused))
     assert_eq(state, name ++ ": same IR as the hand-written match", normalize(fused), normalize(hand))
 
 fn main() -> Unit !{IO} =

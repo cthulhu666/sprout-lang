@@ -199,7 +199,7 @@ export let local_rename_prefix: String = "$l_"
 export let compiler_name_prefix: String = "__"
 
 export fn is_compiler_spelling(name: String) -> Bool =
-  string.starts_with_dl(compiler_name_prefix, name)
+  string.starts_with(compiler_name_prefix, name)
 
 # Remove the synthetic prefixes from text about to be shown to a user.
 #
@@ -263,11 +263,11 @@ export fn display_ctor_name(name: String) -> String =
 export let canonical_marker: String = "@canonical:"
 
 export fn is_canonical_marked(name: String) -> Bool =
-  string.starts_with_dl(canonical_marker, name)
+  string.starts_with(canonical_marker, name)
 
 export fn strip_canonical_marker(name: String) -> String =
   if is_canonical_marked(name)
-  then string.drop_dl(string.length(canonical_marker), name)
+  then string.drop(string.length(canonical_marker), name)
   else name
 
 # Both halves of the advice, because the message cannot know which module it is
@@ -297,7 +297,7 @@ export fn mark_private_extern(module: String, name: String, writes_local: Bool) 
   private_extern_marker ++ (if writes_local then "local" else "plain") ++ ":" ++ module ++ ":" ++ name
 
 export fn is_private_extern_marked(name: String) -> Bool =
-  string.starts_with_dl(private_extern_marker, name)
+  string.starts_with(private_extern_marker, name)
 
 # `unsafe_pure` (stdlib/unsafe.sprout, docs/unsafe-primitives-v0.md §4): a listed module may
 # reference it, only `stdlib.unsafe` may declare it, and a call must pass a lambda literal.
@@ -331,11 +331,11 @@ export fn private_extern_message(marked: String) -> String =
   else
     "`" ++ name ++ "` is private to " ++ describe_declaring_module(module)
       ++ ". Mark it `export extern fn` there, or declare it in this module"
-  where rest = string.drop_dl(string.length(private_extern_marker), marked)
-        kind_split = string.split_once_dl(":", rest)
+  where rest = string.drop(string.length(private_extern_marker), marked)
+        kind_split = string.split_once(":", rest)
         kind = match kind_split with | Just (k, _) -> k | Nothing -> ""
         after_kind = match kind_split with | Just (_, r) -> r | Nothing -> rest
-        parts = string.split_once_dl(":", after_kind)
+        parts = string.split_once(":", after_kind)
         module = match parts with | Just (m, _) -> m | Nothing -> ""
         name = match parts with | Just (_, n) -> n | Nothing -> after_kind
 
@@ -359,10 +359,10 @@ export fn mark_prelude_private(name: String) -> String =
   prelude_private_marker ++ name
 
 export fn is_prelude_private_marked(name: String) -> Bool =
-  string.starts_with_dl(prelude_private_marker, name)
+  string.starts_with(prelude_private_marker, name)
 
 export fn prelude_private_message(marked: String) -> String =
-  "`" ++ string.drop_dl(string.length(prelude_private_marker), marked) ++ "` is private to the prelude"
+  "`" ++ string.drop(string.length(prelude_private_marker), marked) ++ "` is private to the prelude"
 
 # ── Header stripping ─────────────────────────────────────────────────────────
 #
@@ -503,7 +503,7 @@ fn next_line_byte(s: String, i: Int) -> Int =
 # a continuation and is consumed whatever it looks like. Depth is floored at zero
 # so a stray `)` cannot drive it negative and silently disable the check.
 fn strip_headers_go(s: String, pos: Int, stripped: Int, depth: Int) -> String =
-  if pos >= str_byte_len(s) then string.repeat_dl(stripped, "\n")
+  if pos >= str_byte_len(s) then string.repeat(stripped, "\n")
   else if depth > 0 || is_header_line_byte(s, pos) then
     strip_headers_go(s, eol, stripped + 1, floor_zero(depth + paren_delta_bytes(s, pos, eol, 0)))
   else body_after_headers(s, stripped, pos)
@@ -512,7 +512,7 @@ fn strip_headers_go(s: String, pos: Int, stripped: Int, depth: Int) -> String =
 # The body from byte `pos` on, behind one newline per stripped header line. `pos` is
 # a line start, so a codepoint boundary.
 fn body_after_headers(s: String, stripped: Int, pos: Int) -> String =
-  str_concat(string.repeat_dl(stripped, "\n"), str_slice_bytes(s, pos, str_byte_len(s) - pos))
+  str_concat(string.repeat(stripped, "\n"), str_slice_bytes(s, pos, str_byte_len(s) - pos))
 
 fn floor_zero(n: Int) -> Int = if n < 0 then 0 else n
 
@@ -593,7 +593,7 @@ fn advance_expected(cursor: SourceCursor, expected: String, index: Int, total: I
   if index >= total then
     cursor
   else
-    match string.char_at_dl(index, expected) with
+    match string.char_at(index, expected) with
     | Just _ -> advance_expected(advance_one(cursor), expected, index + 1, total)
     | Nothing -> cursor
 

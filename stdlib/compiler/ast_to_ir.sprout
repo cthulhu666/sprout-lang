@@ -629,7 +629,7 @@ fn register_ctor_one(ctor_name: String, ctor_args: List ast.TypeExpr, witness_sl
   in register_ctor_entries(rest, table, next_tag + 1, max_ar, sole, linear, type_name, acc1,
                            Cons(sprout_ir.CtorReg(ctor_name, next_tag, arity, fks), regs), cenv)
   where arity = list_length(ctor_args) + witness_slots
-        fks = fk.ctor_field_kinds_string(table, ctor_args) ++ string.repeat_dl(witness_slots, "p")
+        fks = fk.ctor_field_kinds_string(table, ctor_args) ++ string.repeat(witness_slots, "p")
 
 # Stage 0b: physical heap-field slots a constrained existential's packed
 # dictionaries occupy = the total number of dictionary methods across each
@@ -1012,7 +1012,7 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                       # Every OTHER unknown name stays a hard error — keeping this
                       # path stricter than direct codegen, a backstop for future
                       # compiler regressions.
-                      if string.starts_with_dl("__unresolved_", name)
+                      if string.starts_with("__unresolved_", name)
                       then
                         # Poison the unresolved dict instead of null-filling it.
                         # The slot is provably dead for the legitimate free-tyvar
@@ -6031,7 +6031,7 @@ fn validate_instance_methods(methods: List typed_ast.TypedInstanceMethod) -> Res
   | Cons m rest ->
       match m with
       | typed_ast.TypedInstanceMethod mname _ _ _ _ _ ->
-          if string.starts_with_dl("__sprout_", mname)
+          if string.starts_with("__sprout_", mname)
           then Err("ast_to_ir: instance method '" ++ mname ++ "' is reserved (cannot start with '__sprout_')")
           else validate_instance_methods(rest)
 
@@ -6049,15 +6049,15 @@ export fn validate_reserved_namespace(decls: List typed_ast.TypedDecl) -> Result
   | Cons d rest ->
       match d with
       | typed_ast.TFnDecl name _ _ _ _ _ ->
-          if string.starts_with_dl("__sprout_", name)
+          if string.starts_with("__sprout_", name)
           then Err("ast_to_ir: name '" ++ name ++ "' is reserved (cannot start with '__sprout_')")
           else validate_reserved_namespace(rest)
       | typed_ast.TExternFnDecl name _ _ _ ->
-          if string.starts_with_dl("__sprout_", name)
+          if string.starts_with("__sprout_", name)
           then Err("ast_to_ir: name '" ++ name ++ "' is reserved (cannot start with '__sprout_')")
           else validate_reserved_namespace(rest)
       | typed_ast.TLetDecl name _ ->
-          if string.starts_with_dl("__sprout_", name)
+          if string.starts_with("__sprout_", name)
           then Err("ast_to_ir: name '" ++ name ++ "' is reserved (cannot start with '__sprout_')")
           else validate_reserved_namespace(rest)
       # FIX R4#5: TInstanceDecl methods were not checked. A user instance with a
@@ -6393,7 +6393,7 @@ fn synthesize_unresolved_poison_thunk(thunk_name: String, sentinel: String,
 # plus the missing method when lowering found the dictionary but not the method
 # (`Two_Box_two`, from lowering.resolve_method_var / resolve_method_with_lambda).
 fn unresolved_key(sentinel: String) -> String =
-  match string.strip_prefix_dl("__unresolved_", sentinel) with
+  match string.strip_prefix("__unresolved_", sentinel) with
   | Just key -> key
   | Nothing -> sentinel
 

@@ -71,16 +71,16 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  !string.starts_with_dl("ERR: ", out)
+  !string.starts_with("ERR: ", out)
 
 fn has(out: String, needle: String) -> Bool =
-  string.contains_dl(needle, out)
+  string.contains(needle, out)
 
 fn count(out: String, needle: String) -> Int =
   count_from(out, needle, 0, 0)
 
 fn count_from(out: String, needle: String, from: Int, acc: Int) -> Int =
-  match string.find_dl(needle, string.slice_dl(from, string.length(out), out)) with
+  match string.find(needle, string.slice(from, string.length(out), out)) with
   | Nothing -> acc
   | Just at -> count_from(out, needle, from + at + string.length(needle), acc + 1)
 

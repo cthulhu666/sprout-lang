@@ -37,55 +37,55 @@ export fn length(value: Bytes) -> Int =
   bytes_length(value)
 
 # O(1): direct indexed lookup on the native bytes object.
-export fn get_dl(index: Int, value: Bytes) -> Maybe Int =
+export fn get(index: Int, value: Bytes) -> Maybe Int =
   bytes_get(value, index)
 
 # O(1), and allocation-free: the byte at `index`, or `fallback` when it is out of range.
 # `get` lowers to `bytes_get_unboxed` here, so no `Maybe` is built; passing it to a function that
 # only matches it, such as `maybe_with_default`, builds none either.
 # Pinned by tests/stdlib/test_bytes_byte_at_unboxed.spr.
-export fn get_or_dl(index: Int, fallback: Int, value: Bytes) -> Int =
-  match get_dl(index, value) with
+export fn get_or(index: Int, fallback: Int, value: Bytes) -> Int =
+  match get(index, value) with
   | Just b -> b
   | Nothing -> fallback
 
 # O(count): allocates and copies the requested byte window. A negative `start` or
 # `count` clamps to empty rather than failing.
-export fn slice_dl(start: Int, count: Int, value: Bytes) -> Bytes =
+export fn slice(start: Int, count: Int, value: Bytes) -> Bytes =
   bytes_slice(value, start, count)
 
 # O(count): the leading `count` bytes, or all of them when there are fewer.
-export fn take_dl(count: Int, value: Bytes) -> Bytes =
+export fn take(count: Int, value: Bytes) -> Bytes =
   if count <= 0 then empty()
   else if count >= length(value) then value
-  else slice_dl(0, count, value)
+  else slice(0, count, value)
 
 # O(|value| - count): everything past the leading `count` bytes. Pair with `take`
-# instead of writing `slice_dl(n, length(v) - n, v)`, whose count can go negative.
-export fn drop_dl(count: Int, value: Bytes) -> Bytes =
+# instead of writing `slice(n, length(v) - n, v)`, whose count can go negative.
+export fn drop(count: Int, value: Bytes) -> Bytes =
   if count <= 0 then value
   else if count >= length(value) then empty()
-  else slice_dl(count, length(value) - count, value)
+  else slice(count, length(value) - count, value)
 
 # O(stop): the half-open window `[start, stop)` in BYTES — `string.slice_between`
-# counts codepoints at the same offsets. Prefer this to `slice_dl(start, stop - start, v)`,
+# counts codepoints at the same offsets. Prefer this to `slice(start, stop - start, v)`,
 # whose count goes negative when the two offsets arrive out of order.
-export fn slice_between_dl(start: Int, stop: Int, value: Bytes) -> Bytes =
+export fn slice_between(start: Int, stop: Int, value: Bytes) -> Bytes =
   let from = if start < 0 then 0 else start
-  in slice_dl(from, stop - from, value)
+  in slice(from, stop - from, value)
 
 # O(count): the trailing `count` bytes, or all of them when there are fewer.
-export fn take_last_dl(count: Int, value: Bytes) -> Bytes =
+export fn take_last(count: Int, value: Bytes) -> Bytes =
   if count <= 0 then empty()
   else if count >= length(value) then value
-  else slice_dl(length(value) - count, count, value)
+  else slice(length(value) - count, count, value)
 
 # O(|value| - count): everything but the trailing `count` bytes. Pair with `take_last`;
 # the two partition `value`.
-export fn drop_last_dl(count: Int, value: Bytes) -> Bytes =
+export fn drop_last(count: Int, value: Bytes) -> Bytes =
   if count <= 0 then value
   else if count >= length(value) then empty()
-  else slice_dl(0, length(value) - count, value)
+  else slice(0, length(value) - count, value)
 
 # O(|left| + |right|): allocates one output buffer and copies both inputs.
 # Left operand first, against the data-last rule, as `string.concat` and `list_append`: it is
@@ -182,23 +182,23 @@ export fn u32_be(value: Int) -> Bytes =
 # O(1): two indexed reads. Nothing when `value` holds fewer than 2 bytes.
 export fn read_u16_be(value: Bytes) -> Maybe Int =
   do
-    b0 <- get_dl(0, value)
-    b1 <- get_dl(1, value)
+    b0 <- get(0, value)
+    b1 <- get(1, value)
     Just(b0 * 256 + b1)
 
 # O(1): four indexed reads. Nothing when `value` holds fewer than 4 bytes.
 export fn read_u32_be(value: Bytes) -> Maybe Int =
   do
-    b0 <- get_dl(0, value)
-    b1 <- get_dl(1, value)
-    b2 <- get_dl(2, value)
-    b3 <- get_dl(3, value)
+    b0 <- get(0, value)
+    b1 <- get(1, value)
+    b2 <- get(2, value)
+    b3 <- get(3, value)
     Just(b0 * 16777216 + b1 * 65536 + b2 * 256 + b3)
 
 # -1 is outside 0..255, so an out-of-bounds read never equals a real byte.
 fn matches_at(haystack: Bytes, needle: Bytes, at: Int, index: Int, needle_len: Int) -> Bool =
   if index >= needle_len then true
-  else if get_or_dl(at + index, -1, haystack) == get_or_dl(index, -1, needle) then
+  else if get_or(at + index, -1, haystack) == get_or(index, -1, needle) then
     matches_at(haystack, needle, at, index + 1, needle_len)
   else false
 
@@ -223,13 +223,13 @@ fn scan_from(haystack: Bytes, needle: Bytes, start: Int, last: Int, needle_len: 
 # how fast this function is.
 #
 # An empty needle matches at 0, following str_find and the same convention as C's strstr.
-export fn find_dl(needle: Bytes, haystack: Bytes) -> Maybe Int =
-  find_from_dl(needle, 0, haystack)
+export fn find(needle: Bytes, haystack: Bytes) -> Maybe Int =
+  find_from(needle, 0, haystack)
 
 # `find` from byte `start` on, answering an index into the whole haystack. It searches a buffer in
-# place, where `find_dl(needle, drop_dl(start, haystack))` would copy everything past `start` first. A
+# place, where `find(needle, drop(start, haystack))` would copy everything past `start` first. A
 # negative `start` searches from 0.
-export fn find_from_dl(needle: Bytes, start: Int, haystack: Bytes) -> Maybe Int =
+export fn find_from(needle: Bytes, start: Int, haystack: Bytes) -> Maybe Int =
   scan_from(haystack, needle, if start < 0 then 0 else start, length(haystack) - needle_len, needle_len)
 where
   needle_len = length(needle)
@@ -248,12 +248,12 @@ instance Eq Bytes
 
 # The first index at or after `index` whose byte `hit` accepts, or `total`.
 fn scan_byte(hit: local Int -> Bool, value: Bytes, index: Int, total: Int) -> Int =
-  if index >= total || hit(get_or_dl(index, -1, value)) then index
+  if index >= total || hit(get_or(index, -1, value)) then index
   else scan_byte(hit, value, index + 1, total)
 
 # O(|value| - start): the index of the first byte at or after `start` that `hit` accepts, or Nothing.
 # A negative `start` scans from 0; one past the end finds nothing. The index is a BYTE offset.
-export fn find_byte_from_dl(hit: local Int -> Bool, start: Int, value: Bytes) -> Maybe Int =
+export fn find_byte_from(hit: local Int -> Bool, start: Int, value: Bytes) -> Maybe Int =
   if found >= total then Nothing else Just(found)
 where
   total = length(value)
@@ -262,12 +262,12 @@ where
 # O(|value|): true when `hit` accepts every byte; the empty input passes. It stops at the first
 # rejected byte.
 export fn all_bytes(hit: local Int -> Bool, value: Bytes) -> Bool =
-  is_nothing(find_byte_from_dl(\b -> !hit(b), 0, value))
+  is_nothing(find_byte_from(\b -> !hit(b), 0, value))
 
 fn c_string_len_from(value: Bytes, index: Int, total: Int) -> Int =
   if index >= total then total
   else
-    match get_dl(index, value) with
+    match get(index, value) with
     | Nothing -> total
     | Just b ->
         if b == 0 then index
@@ -279,4 +279,4 @@ export fn c_string(raw: String) -> Bytes =
 
 # O(n): scans for the first NUL, slices, then validates/copies the substring.
 export fn read_c_string(value: Bytes) -> Result Utf8Error String =
-  to_string(slice_dl(0, c_string_len_from(value, 0, length(value)), value))
+  to_string(slice(0, c_string_len_from(value, 0, length(value)), value))

@@ -24,7 +24,7 @@ fn with_prelude(root: String, text: String) -> String !{IO} =
     fs.write_text(`${root}/prelude.sprout`, text)
     bundle_msg(root)
 
-fn has(s: String, part: String) -> Bool = string.contains_dl(part, s)
+fn has(s: String, part: String) -> Bool = string.contains(part, s)
 
 fn main() -> Unit !{IO} =
   do

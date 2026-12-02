@@ -23,7 +23,7 @@ fn is_trigger(fname: String) -> Bool =
     sprout_ir.IRCall("r", sprout_ir.IRTUnknown, fname, Cons("a", Nil)), dict_empty())
 
 fn count(haystack: String, needle: String) -> Int =
-  list_length(string.split_dl(needle, haystack)) - 1
+  list_length(string.split(needle, haystack)) - 1
 
 fn translate_source(src: String) -> Result String String !{IO} =
   match lexer.tokenize(src) with

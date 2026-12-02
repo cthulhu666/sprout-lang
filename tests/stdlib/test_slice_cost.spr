@@ -36,14 +36,14 @@ let allowed_ratio = 20
 # Always slices 2 codepoints at offset 0 — only |s| differs between arms.
 fn probe_prefix(s: String, n: Int, acc: Int) -> Int =
   if n <= 0 then acc
-  else probe_prefix(s, n - 1, acc + string.length(string.slice_dl(0, 2, s)))
+  else probe_prefix(s, n - 1, acc + string.length(string.slice(0, 2, s)))
 
 # The same shape for `string.take`, which reached `slice` only past a
 # `count >= length(raw)` guard — an O(|s|) codepoint count in front of an
 # O(count) slice, so the guard alone made every take linear in the input.
 fn probe_take(s: String, n: Int, acc: Int) -> Int =
   if n <= 0 then acc
-  else probe_take(s, n - 1, acc + string.length(string.take_dl(2, s)))
+  else probe_take(s, n - 1, acc + string.length(string.take(2, s)))
 
 fn min_take_us(s: String, remaining: Int, best: Int) -> Int !{IO} =
   if remaining <= 0 then best

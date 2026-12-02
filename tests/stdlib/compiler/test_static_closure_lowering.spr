@@ -23,10 +23,10 @@ fn count(haystack: String, needle: String) -> Int =
   count_from(haystack, needle, 0)
 
 fn count_from(haystack: String, needle: String, acc: Int) -> Int =
-  match string.find_dl(needle, haystack) with
+  match string.find(needle, haystack) with
   | Nothing -> acc
   | Just pos ->
-      count_from(string.slice_dl(pos + string.length(needle), string.length(haystack) - pos - string.length(needle),
+      count_from(string.slice(pos + string.length(needle), string.length(haystack) - pos - string.length(needle),
                            haystack), needle, acc + 1)
 
 fn typecheck(src: String) -> Result String typed_ast.TypedProgram !{IO} =
@@ -56,14 +56,14 @@ fn batch_ir(src: String) -> String !{IO} =
 
 # The lowered text of one function, up to the next `define`.
 fn fn_body(ir: String, name: String) -> String =
-  match string.find_dl("define i64 @" ++ name ++ "(", ir) with
+  match string.find("define i64 @" ++ name ++ "(", ir) with
   | Nothing -> ""
-  | Just start -> cut_at_next_define(string.slice_dl(start, string.length(ir) - start, ir))
+  | Just start -> cut_at_next_define(string.slice(start, string.length(ir) - start, ir))
 
 fn cut_at_next_define(rest: String) -> String =
-  match string.find_dl("\ndefine ", string.slice_dl(1, string.length(rest) - 1, rest)) with
+  match string.find("\ndefine ", string.slice(1, string.length(rest) - 1, rest)) with
   | Nothing -> rest
-  | Just stop -> string.slice_dl(0, stop + 1, rest)
+  | Just stop -> string.slice(0, stop + 1, rest)
 
 # Capture-free lambda as a value.
 let lambda_src: String =

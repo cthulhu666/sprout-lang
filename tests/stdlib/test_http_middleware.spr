@@ -12,12 +12,12 @@ import stdlib.string as string
 # a live wall-clock timestamp, so assertions match substrings, not the whole line.
 
 fn has(hay: String, needle: String) -> Bool =
-  match string.find_dl(needle, hay) with
+  match string.find(needle, hay) with
   | Nothing -> false
   | Just _ -> true
 
 fn idx_of(hay: String, needle: String) -> Int =
-  match string.find_dl(needle, hay) with
+  match string.find(needle, hay) with
   | Nothing -> 0 - 1
   | Just i -> i
 
@@ -83,7 +83,7 @@ fn main() -> Unit !{IO} =
     resp3 <- drive_with(with_field("user", "a\nb c", capture_logger(buf3)), ok_handler, "GET /café HTTP/1.1\r\n\r\n")
     line3 <- ref_read(buf3)
     assert_eq(state, "a base field with LF stays on the record line",
-      list_length(string.split_dl("\n", line3)), 2)
+      list_length(string.split("\n", line3)), 2)
     assert_true(state, "the base field is quoted and escaped", has(line3, "user=\"a\\nb c\""))
     assert_true(state, "a UTF-8 path is logged as is", has(line3, "path=/café"))
 

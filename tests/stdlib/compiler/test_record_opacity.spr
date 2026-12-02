@@ -197,15 +197,15 @@ fn main() -> Unit !{IO} =
 
     ctor <- check(construct_opaque(), root)
     assert_true(state, "an unmarked record's constructor is not exported",
-      string.contains_dl("(..)", ctor))
+      string.contains("(..)", ctor))
 
     read <- check(read_opaque_field(), root)
     assert_true(state, "an unmarked record's field cannot be read outside it",
-      string.contains_dl("is abstract here", read))
+      string.contains("is abstract here", read))
 
     upd <- check(update_opaque(), root)
     assert_true(state, "an unmarked record cannot be rebuilt by update outside it",
-      string.contains_dl("is abstract here", upd))
+      string.contains("is abstract here", upd))
 
     sel <- check(selective_import_opaque(), root)
     assert_true(state, "a selective import does not bind an unpublished constructor",
@@ -214,7 +214,7 @@ fn main() -> Unit !{IO} =
     # The rejections must say which module owns the type, or the reader cannot
     # tell whose declaration to change.
     assert_true(state, "the field message names the declaring module",
-      string.contains_dl("demo.recop", read))
+      string.contains("demo.recop", read))
 
     open_rec <- check(transparent_record(), root)
     assert_true(state, "a `(..)` record still constructs, reads and updates",
@@ -237,15 +237,15 @@ fn main() -> Unit !{IO} =
 
     unexported <- check(marker_without_export(), root)
     assert_true(state, "`(..)` without `export` does not publish the representation",
-      string.contains_dl("is abstract here", unexported))
+      string.contains("is abstract here", unexported))
 
     own_value <- check(own_record_referenced_as_a_value(), root)
     assert_true(state, "a record in this file gets no `declared elsewhere` note",
-      own_value != "" && string.contains_dl("note:", own_value) == false)
+      own_value != "" && string.contains("note:", own_value) == false)
 
     own_pat <- check(own_record_in_a_pattern(), root)
     assert_true(state, "a record destructured in this file gets no note",
-      own_pat != "" && string.contains_dl("note:", own_pat) == false)
+      own_pat != "" && string.contains("note:", own_pat) == false)
 
     main_own <- check(named_entry_main_reads_own_record(), root)
     assert_true(state, "a named entry's main reads its own module's record",
@@ -257,6 +257,6 @@ fn main() -> Unit !{IO} =
 
     main_foreign <- check(named_entry_main_reads_foreign_record(), root)
     assert_true(state, "a named entry's main cannot read a foreign abstract record",
-      string.contains_dl("is abstract here", main_foreign))
+      string.contains("is abstract here", main_foreign))
 
     summary(state)

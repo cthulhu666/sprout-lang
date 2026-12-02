@@ -60,10 +60,10 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  !string.starts_with_dl("ERR: ", out)
+  !string.starts_with("ERR: ", out)
 
 fn has(out: String, needle: String) -> Bool =
-  string.contains_dl(needle, out)
+  string.contains(needle, out)
 
 # The text of `define i64 @<name>(...) { ... }`, or "" when no such function exists.
 fn body_of(out: String, name: String) -> String = define_block(out, "define i64 @" ++ name ++ "(")
@@ -74,10 +74,10 @@ fn worker_body_of(out: String, name: String) -> String =
 
 # The `define` block starting at `header`, up to its closing brace.
 fn define_block(out: String, header: String) -> String =
-  let Just start = string.find_dl(header, out) else ""
-      rest = string.slice_dl(start, string.length(out) - start, out)
-      Just stop = string.find_dl("\n}", rest) else rest
-  in string.slice_dl(0, stop, rest)
+  let Just start = string.find(header, out) else ""
+      rest = string.slice(start, string.length(out) - start, out)
+      Just stop = string.find("\n}", rest) else rest
+  in string.slice(0, stop, rest)
 
 fn calls_boxed(body: String, name: String) -> Bool =
   has(body, "call i64 @" ++ name ++ "(")

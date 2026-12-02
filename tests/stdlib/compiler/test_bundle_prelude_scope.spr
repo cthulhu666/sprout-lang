@@ -70,7 +70,7 @@ fn count_of(names: List String, n: String) -> Int =
 
 fn errored(names: List String) -> Bool =
   match names with
-  | [first | _] -> string.starts_with_dl("ERR: ", first)
+  | [first | _] -> string.starts_with("ERR: ", first)
   | Nil -> true
 
 fn main() -> Unit !{IO} =

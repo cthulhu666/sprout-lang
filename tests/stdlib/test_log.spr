@@ -11,7 +11,7 @@ fn yn(b: Bool) -> String =
   if b then "yes" else "no"
 
 fn has_substr(haystack: String, needle: String) -> String =
-  match string.find_dl(needle, haystack) with
+  match string.find(needle, haystack) with
   | Nothing -> "no"
   | Just _ -> "yes"
 
@@ -28,17 +28,17 @@ fn capture_logger(buf: Ref String) -> Logger =
 # One record with a single field, minus the fixed `T INFO m ` prefix and the field's leading space, so each case reads as the
 # field text alone.
 fn field_text(k: String, v: String) -> String =
-  string.drop_dl(9, format_line("T", Info, "m", [(k, v)]))
+  string.drop(9, format_line("T", Info, "m", [(k, v)]))
 
 # The message part of a record with no fields, minus the `T INFO ` prefix.
 fn msg_text(msg: String) -> String =
-  string.drop_dl(7, format_line("T", Info, msg, vec_empty()))
+  string.drop(7, format_line("T", Info, msg, vec_empty()))
 
 fn ctl(code: Int) -> String =
   char_to_string(char_from_codepoint(code))
 
 fn count_lines(buf: String) -> Int =
-  list_length(string.split_dl("\n", buf)) - 1
+  list_length(string.split("\n", buf)) - 1
 
 let newlines_20000: String = mconcat(list_map(\_ -> "\n", range_to_list(0..19999)))
 

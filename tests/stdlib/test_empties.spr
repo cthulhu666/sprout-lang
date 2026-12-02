@@ -59,7 +59,7 @@ fn bytes_checks(state: TestState) -> Unit !{IO} =
   in
     do
       assert_true(state, "empty equals a zero-length slice",
-                  bytes.empty() == bytes.slice_dl(1, 0, bytes.from_string("abc")))
+                  bytes.empty() == bytes.slice(1, 0, bytes.from_string("abc")))
       assert_true(state, "empty equals the empty string as Bytes",
                   bytes.empty() == bytes.from_string(""))
       assert_true(state, "empty is not a non-empty Bytes", bytes.empty() != bytes.singleton(0))

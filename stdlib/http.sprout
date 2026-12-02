@@ -115,8 +115,8 @@ fn digit_byte(byte: Int) -> Bool =
 
 # HTTP-version = "HTTP/" DIGIT "." DIGIT (RFC 9112 §2.3): exactly eight bytes.
 fn is_http_version(raw: String) -> Bool =
-  bytes.length(encoded) == 8 && string.starts_with_dl("HTTP/", raw) && digit_byte(bytes.get_or_dl(5, -1, encoded))
-  && bytes.get_or_dl(6, -1, encoded) == 46 && digit_byte(bytes.get_or_dl(7, -1, encoded))
+  bytes.length(encoded) == 8 && string.starts_with("HTTP/", raw) && digit_byte(bytes.get_or(5, -1, encoded))
+  && bytes.get_or(6, -1, encoded) == 46 && digit_byte(bytes.get_or(7, -1, encoded))
 where
   encoded = bytes.from_string(raw)
 
@@ -128,7 +128,7 @@ fn request_line_parts(method: String, target: String, version: String) -> Maybe 
 # method SP request-target SP HTTP-version (RFC 9112 §3): exactly three parts split on single
 # SPs, each checked. Anything else, including a bare CR or LF anywhere in the line, is Nothing.
 export fn parse_request_line(raw: String) -> Maybe RequestLine =
-  match string.split_dl(" ", first_line(raw)) with
+  match string.split(" ", first_line(raw)) with
   | [method, target, version] -> request_line_parts(method, target, version)
   | _ -> Nothing
 

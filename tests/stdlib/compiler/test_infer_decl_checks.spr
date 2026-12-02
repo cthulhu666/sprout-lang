@@ -24,7 +24,7 @@ fn is_ok(r: checker.CheckResult) -> Bool =
 
 fn fails_with(r: checker.CheckResult, needle: String) -> Bool =
   match r with
-  | checker.CheckErr _ msg -> string.contains_dl(needle, msg)
+  | checker.CheckErr _ msg -> string.contains(needle, msg)
   | checker.CheckOk _ -> false
 
 fn err_line(r: checker.CheckResult) -> Int =

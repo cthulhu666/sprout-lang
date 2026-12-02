@@ -25,7 +25,7 @@ fn is_ok(r: typed_ast.TypedResult) -> Bool =
 
 fn ambiguous_in(r: typed_ast.TypedResult, method: String, class_name: String) -> Bool =
   match r with
-  | typed_ast.TypedErr _ msg -> string.contains_dl(typed_ast.ambiguous_method_message(method, class_name), msg)
+  | typed_ast.TypedErr _ msg -> string.contains(typed_ast.ambiguous_method_message(method, class_name), msg)
   | typed_ast.TypedOk _ _ -> false
 
 let tagged: String =

@@ -98,10 +98,10 @@ declare i64 @regex_escape(i64)
 @__sprout_sclo.__sprout_ir_lambda_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_0 }
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 36, column 60)\00" }
 @.str.1 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"matched=\00" }
-@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 14, column 33)\00" }
+@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 14, column 30)\00" }
 @.str.3 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"|prefix=\00" }
 @.str.4 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"|suffix=\00" }
-@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 18, column 46)\00" }
+@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 18, column 43)\00" }
 @.str.6 = private unnamed_addr constant { i64, [11 x i8] } { i64 163850, [11 x i8] c"|replaced=\00" }
 @.str.7 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"|escaped=\00" }
 @.str.8 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"<ID>\00" }
@@ -331,13 +331,13 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.slice_dl(i64 %p$start, i64 %p$$l_count, i64 %p$raw) {
+define i64 @stdlib.string.slice(i64 %p$start, i64 %p$$l_count, i64 %p$raw) {
 entry:
   %t$0 = call i64 @str_slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count)
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.starts_with_dl(i64 %p$prefix, i64 %p$raw) {
+define i64 @stdlib.string.starts_with(i64 %p$prefix, i64 %p$raw) {
 entry:
   %t$0 = add i64 0, 0
   %t$1 = call i64 @str_starts_with_at_byte(i64 %p$raw, i64 %t$0, i64 %p$prefix)
@@ -390,7 +390,7 @@ ovfok_5:
 define i64 @stdlib.regex.classify_compile_error(i64 %p$msg) {
 entry:
   %t$0 = load i64, ptr @stdlib.regex.unsupported_prefix
-  %t$1 = call i64 @stdlib.string.starts_with_dl(i64 %t$0, i64 %p$msg)
+  %t$1 = call i64 @stdlib.string.starts_with(i64 %t$0, i64 %p$msg)
   %t$7 = trunc i64 %t$1 to i1
   br i1 %t$7, label %then_2, label %else_2
 then_2:
@@ -575,7 +575,7 @@ ovfpanic_2:
   call i64 @panic(i64 %t$4)
   unreachable
 ovfok_2:
-  %t$5 = call i64 @stdlib.string.slice_dl(i64 %p$start, i64 %t$2, i64 %p$raw)
+  %t$5 = call i64 @stdlib.string.slice(i64 %p$start, i64 %t$2, i64 %p$raw)
   %t$32 = alloca i64
   store i64 %t$5, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
@@ -595,7 +595,7 @@ ovfok_2:
   %t$40 = alloca i64
   store i64 %t$9, ptr %t$40
   %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
-  %t$11 = call i64 @stdlib.string.slice_dl(i64 %t$10, i64 %p$start, i64 %p$raw)
+  %t$11 = call i64 @stdlib.string.slice(i64 %t$10, i64 %p$start, i64 %p$raw)
   %t$42 = alloca i64
   store i64 %t$11, ptr %t$42
   %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
@@ -624,7 +624,7 @@ ovfpanic_17:
   call i64 @panic(i64 %t$19)
   unreachable
 ovfok_17:
-  %t$20 = call i64 @stdlib.string.slice_dl(i64 %p$end, i64 %t$17, i64 %p$raw)
+  %t$20 = call i64 @stdlib.string.slice(i64 %p$end, i64 %t$17, i64 %p$raw)
   %t$50 = alloca i64
   store i64 %t$20, ptr %t$50
   %t$51 = call i64 @sprout_gc_push_i64_root(ptr %t$50)

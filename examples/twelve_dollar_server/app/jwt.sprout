@@ -54,7 +54,7 @@ fn claims(payload: Json) -> Result AuthError Claims =
 
 # HS256 only; signature, then `exp`, then the claims this API reads.
 fn verify(secret: Bytes, now_s: Int, token: String) -> Result AuthError Claims =
-  let [h, p, s] = string.split_dl(".", token) else Err(InvalidToken)
+  let [h, p, s] = string.split(".", token) else Err(InvalidToken)
       Just header = decode_json(h) else Err(InvalidToken)
       Ok sig = base64url_decode(s) else Err(InvalidToken)
       Just payload = decode_json(p) else Err(InvalidToken)
@@ -65,5 +65,5 @@ fn verify(secret: Bytes, now_s: Int, token: String) -> Result AuthError Claims =
 
 export fn authenticate(secret: Bytes, now_s: Int, header: Maybe String) -> Result AuthError Claims =
   let Just value = header else Err(MissingBearer)
-      Just token = string.strip_prefix_dl("Bearer ", value) else Err(MissingBearer)
+      Just token = string.strip_prefix("Bearer ", value) else Err(MissingBearer)
   in verify(secret, now_s, token)

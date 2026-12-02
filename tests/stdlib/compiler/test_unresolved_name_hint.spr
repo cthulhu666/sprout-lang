@@ -106,48 +106,48 @@ fn main() -> Unit !{IO} =
 
     ctor <- check(hidden_ctor_source(), root)
     assert_true(state, "a hidden constructor still fails to resolve",
-      string.contains_dl("Unknown variable: sealed.Sealed", ctor))
+      string.contains("Unknown variable: sealed.Sealed", ctor))
     assert_true(state, "the note names the module that declares it",
-      string.contains_dl("`demo.sealed` declares `Sealed`, which is not in scope here", ctor))
+      string.contains("`demo.sealed` declares `Sealed`, which is not in scope here", ctor))
     assert_true(state, "the note names the marker that would publish it",
-      string.contains_dl("exported only with `(..)`", ctor))
+      string.contains("exported only with `(..)`", ctor))
 
     # A canonical name is not a spelling the reader may write (spec-v0 §3), so
     # offering one would answer "how do I reach this?" with a form the compiler
     # rejects. Name the module and the symbol separately instead.
     assert_true(state, "the note does not offer the canonical name",
-      string.contains_dl("demo.sealed.Sealed", ctor) == false)
+      string.contains("demo.sealed.Sealed", ctor) == false)
 
     pat <- check(hidden_pattern_source(), root)
     assert_true(state, "a hidden destructor pattern still fails to resolve",
-      string.contains_dl("Unknown constructor: sealed.Sealed", pat))
+      string.contains("Unknown constructor: sealed.Sealed", pat))
     assert_true(state, "the pattern path carries the same note",
-      string.contains_dl("`demo.sealed` declares `Sealed`, which is not in scope here", pat))
+      string.contains("`demo.sealed` declares `Sealed`, which is not in scope here", pat))
 
     priv <- check(hidden_fn_source(), root)
     assert_true(state, "a private function's note names its module",
-      string.contains_dl("`demo.dup_one` declares `hidden_helper`", priv))
+      string.contains("`demo.dup_one` declares `hidden_helper`", priv))
     assert_true(state, "a private function's note does not cite `(..)`",
-      string.contains_dl("(..)", priv) == false)
+      string.contains("(..)", priv) == false)
 
     renamed <- check(hidden_fn_renamed_alias_source(), root)
     assert_true(state, "a renamed alias still fails to resolve",
-      string.contains_dl("Unknown variable: d.hidden_helper", renamed))
+      string.contains("Unknown variable: d.hidden_helper", renamed))
     assert_true(state, "a renamed alias gets no note rather than an unchecked one",
-      string.contains_dl("note:", renamed) == false)
+      string.contains("note:", renamed) == false)
 
     typo <- check(genuine_typo_source(), root)
     assert_true(state, "a genuine typo still fails to resolve",
-      string.contains_dl("Unknown variable: sealed.no_such_thing", typo))
+      string.contains("Unknown variable: sealed.no_such_thing", typo))
     assert_true(state, "a genuine typo gets no note",
-      string.contains_dl("note:", typo) == false)
+      string.contains("note:", typo) == false)
 
     wrong <- check(wrong_alias_source(), root)
     assert_true(state, "a wrong alias still fails to resolve",
-      string.contains_dl("Unknown variable: sealed.trim", wrong))
+      string.contains("Unknown variable: sealed.trim", wrong))
     # Silence beats a confident wrong answer: `stdlib.string` is imported and does
     # export `trim`, so the note would have contradicted itself.
     assert_true(state, "a leaf found under an unrelated module gets no note",
-      string.contains_dl("note:", wrong) == false)
+      string.contains("note:", wrong) == false)
 
     summary(state)

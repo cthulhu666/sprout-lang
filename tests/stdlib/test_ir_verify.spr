@@ -14,7 +14,7 @@ import stdlib.string as string
 # every direct call a trigger.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 fn mentions(violations: List String, needle: String) -> Bool =
   list_member(true, list_map(\v -> contains(v, needle), violations))

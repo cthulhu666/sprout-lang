@@ -41,7 +41,7 @@ fn reply(state: svc.StartupState, line: String) -> String !{IO} =
 fn session_update(kind: String, line: String) -> String =
   `{"op":"session_update","session_id":1,"kind":"${kind}","line":"${line}"}`
 
-fn has(s: String, part: String) -> Bool = string.contains_dl(part, s)
+fn has(s: String, part: String) -> Bool = string.contains(part, s)
 
 # `root` with a `./` in front when it is relative; an absolute root has no such spelling.
 fn dotted(root: String) -> String =

@@ -43,7 +43,7 @@ export fn client_first_message(username: String, nonce: String) -> String =
   string.concat("n,,", client_first_bare(username, nonce))
 
 fn field_value(field: String, key: String) -> Maybe String =
-  match string.split_once_dl("=", field) with
+  match string.split_once("=", field) with
   | Nothing -> Nothing
   | Just pair ->
       match pair with
@@ -52,7 +52,7 @@ fn field_value(field: String, key: String) -> Maybe String =
           else Nothing
 
 fn attr_value(raw: String, key: String) -> Maybe String =
-  match string.split_once_dl(",", raw) with
+  match string.split_once(",", raw) with
   | Nothing -> field_value(raw, key)
   | Just pair ->
       match pair with
@@ -195,7 +195,7 @@ where
 export fn client_final(password: String, client_first_bare_raw: String, server: ScramServerFirst, channel_binding: String) -> ScramResult ScramClientFinal =
   let Just client_nonce = client_nonce_from_bare(client_first_bare_raw) else Err(ScramInvalidNonce("SCRAM client-first-bare message missing nonce"))
   in
-    if string.starts_with_dl(client_nonce, server_nonce(server)) then
+    if string.starts_with(client_nonce, server_nonce(server)) then
       signed_final(password, client_first_bare_raw, server, channel_binding)
     else Err(ScramInvalidNonce("SCRAM server nonce does not extend client nonce"))
 

@@ -29,18 +29,18 @@ fn main() -> Unit !{IO} =
 `
 
 fn occurrences_from(haystack: String, needle: String, acc: Int) -> Int =
-  match string.find_dl(needle, haystack) with
+  match string.find(needle, haystack) with
   | Nothing -> acc
   | Just pos ->
-      occurrences_from(string.slice_dl(pos + string.length(needle), string.length(haystack), haystack),
+      occurrences_from(string.slice(pos + string.length(needle), string.length(haystack), haystack),
                        needle, acc + 1)
 
 # Text of the function `name` up to its closing `}`; "" when absent.
 fn fn_text(ir: String, name: String) -> String =
-  let Just start = string.find_dl("define i64 @" ++ name ++ "(", ir) else ""
-      rest = string.slice_dl(start, string.length(ir), ir)
-      Just stop = string.find_dl("\n}", rest) else ""
-  in string.slice_dl(0, stop, rest)
+  let Just start = string.find("define i64 @" ++ name ++ "(", ir) else ""
+      rest = string.slice(start, string.length(ir), ir)
+      Just stop = string.find("\n}", rest) else ""
+  in string.slice(0, stop, rest)
 
 # Root pushes in `name`; -1 when the function is missing.
 fn pushes_in(ir: String, name: String) -> Int =

@@ -30,55 +30,55 @@ fn nul_needle() -> Bytes =
 fn main() -> Unit !{IO} =
   run_suite("bytes_find", [
     # The three ordinary positions.
-    check_eq("needle at the start", describe(bytes.find_dl(of("abc"), of("abcdef"))), "0"),
-    check_eq("needle in the middle", describe(bytes.find_dl(of("cd"), of("abcdef"))), "2"),
-    check_eq("needle at the end", describe(bytes.find_dl(of("ef"), of("abcdef"))), "4"),
+    check_eq("needle at the start", describe(bytes.find(of("abc"), of("abcdef"))), "0"),
+    check_eq("needle in the middle", describe(bytes.find(of("cd"), of("abcdef"))), "2"),
+    check_eq("needle at the end", describe(bytes.find(of("ef"), of("abcdef"))), "4"),
 
     # Absence, and the two degenerate shapes.
-    check_eq("absent needle", describe(bytes.find_dl(of("xy"), of("abcdef"))), "none"),
-    check_eq("needle longer than haystack", describe(bytes.find_dl(of("abc"), of("ab"))), "none"),
-    check_eq("empty needle matches at 0", describe(bytes.find_dl(bytes.empty(), of("abc"))), "0"),
-    check_eq("empty haystack, non-empty needle", describe(bytes.find_dl(of("a"), bytes.empty())), "none"),
+    check_eq("absent needle", describe(bytes.find(of("xy"), of("abcdef"))), "none"),
+    check_eq("needle longer than haystack", describe(bytes.find(of("abc"), of("ab"))), "none"),
+    check_eq("empty needle matches at 0", describe(bytes.find(bytes.empty(), of("abc"))), "0"),
+    check_eq("empty haystack, non-empty needle", describe(bytes.find(of("a"), bytes.empty())), "none"),
 
     # The single byte at the last index — the off-by-one that an inclusive/exclusive slip produces.
-    check_eq("single trailing byte", describe(bytes.find_dl(of("c"), of("abc"))), "2"),
+    check_eq("single trailing byte", describe(bytes.find(of("c"), of("abc"))), "2"),
 
     # A failed partial match must not consume the bytes it tried. `aab` / `ab`: position 0 matches
     # `a` then fails on `a` vs `b`, and the scan has to resume at 1, not at 2.
     check_eq("a failed partial match resumes at the next byte",
-      describe(bytes.find_dl(of("ab"), of("aab"))), "1"),
+      describe(bytes.find(of("ab"), of("aab"))), "1"),
 
     # The HTTP terminator, which is what this function is for.
     check_eq("header terminator after a request line",
-      describe(bytes.find_dl(of("\r\n\r\n"), of("GET / HTTP/1.1\r\n\r\n"))), "14"),
+      describe(bytes.find(of("\r\n\r\n"), of("GET / HTTP/1.1\r\n\r\n"))), "14"),
     # A near-miss that must NOT match: \r\n\r\r\n\n contains no \r\n\r\n. Getting this wrong turns a
     # malformed request into one that parses, so it is a correctness case, not a curiosity.
     check_eq("crlf near-miss does not match",
-      describe(bytes.find_dl(of("\r\n\r\n"), of("\r\n\r\r\n\n"))), "none"),
+      describe(bytes.find(of("\r\n\r\n"), of("\r\n\r\r\n\n"))), "none"),
     # Straddling: the terminator does not start at 0, which is the shape a chunked read produces.
     check_eq("terminator not at the start",
-      describe(bytes.find_dl(of("\r\n\r\n"), of("X\r\n\r\nY"))), "1"),
+      describe(bytes.find(of("\r\n\r\n"), of("X\r\n\r\nY"))), "1"),
 
     # `find_from` starts at an offset and answers in the haystack's own indices.
     check_eq("find_from skips a match before the start",
-      describe(bytes.find_from_dl(of("abc"), 1, of("abcabc"))), "3"),
+      describe(bytes.find_from(of("abc"), 1, of("abcabc"))), "3"),
     check_eq("find_from matches at the start itself",
-      describe(bytes.find_from_dl(of("abc"), 3, of("abcabc"))), "3"),
-    check_eq("find_from past the last match", describe(bytes.find_from_dl(of("abc"), 4, of("abcabc"))), "none"),
+      describe(bytes.find_from(of("abc"), 3, of("abcabc"))), "3"),
+    check_eq("find_from past the last match", describe(bytes.find_from(of("abc"), 4, of("abcabc"))), "none"),
     check_eq("find_from from a negative start searches from 0",
-      describe(bytes.find_from_dl(of("a"), -5, of("abc"))), "0"),
-    check_eq("find_from from past the end", describe(bytes.find_from_dl(of("c"), 9, of("abc"))), "none"),
+      describe(bytes.find_from(of("a"), -5, of("abc"))), "0"),
+    check_eq("find_from from past the end", describe(bytes.find_from(of("c"), 9, of("abc"))), "none"),
 
     # The cases that justify the function's existence.
     check_eq("needle containing a NUL byte",
-      describe(bytes.find_dl(nul_needle(), nul_haystack())), "3"),
+      describe(bytes.find(nul_needle(), nul_haystack())), "3"),
     check_eq("a NUL in the haystack does not terminate the scan",
-      describe(bytes.find_dl(of("c"), nul_haystack())), "4"),
+      describe(bytes.find(of("c"), nul_haystack())), "4"),
 
     # `get_or`, the bounds-safe read `find` scans with: the byte in range, the fallback outside.
-    check_eq("get_or in range", int_to_string(bytes.get_or_dl(1, -1, of("abc"))), "98"),
-    check_eq("get_or reads a NUL byte", int_to_string(bytes.get_or_dl(1, -1, nul_haystack())), "0"),
-    check_eq("get_or negative index", int_to_string(bytes.get_or_dl(-1, -1, of("abc"))), "-1"),
-    check_eq("get_or index == length", int_to_string(bytes.get_or_dl(3, 0, of("abc"))), "0"),
-    check_eq("get_or on empty", int_to_string(bytes.get_or_dl(0, 7, bytes.empty())), "7")
+    check_eq("get_or in range", int_to_string(bytes.get_or(1, -1, of("abc"))), "98"),
+    check_eq("get_or reads a NUL byte", int_to_string(bytes.get_or(1, -1, nul_haystack())), "0"),
+    check_eq("get_or negative index", int_to_string(bytes.get_or(-1, -1, of("abc"))), "-1"),
+    check_eq("get_or index == length", int_to_string(bytes.get_or(3, 0, of("abc"))), "0"),
+    check_eq("get_or on empty", int_to_string(bytes.get_or(0, 7, bytes.empty())), "7")
   ])

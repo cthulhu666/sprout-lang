@@ -18,7 +18,7 @@ import stdlib.string as string
 # ast_to_ir.sprout still rejects non-trivial main).
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # fn greeting() -> String = "hello"
 let greeting_program =

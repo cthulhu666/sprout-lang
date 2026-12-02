@@ -14,10 +14,10 @@ import stdlib.terminal as terminal
 let ok_head: String = "HTTP/1.1 200 OK\r\n"
 let chunked_head: String = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
 
-fn a(n: Int) -> String = string.repeat_dl(n, "a")
+fn a(n: Int) -> String = string.repeat(n, "a")
 
 fn is_path(head: String, name: String) -> Bool =
-  string.contains_dl(`/${name} HTTP`, head)
+  string.contains(`/${name} HTTP`, head)
 
 fn reply_for(head: String) -> String =
   if is_path(head, "close-big") then ok_head ++ "\r\n" ++ a(300)
@@ -53,7 +53,7 @@ fn reply_for(head: String) -> String =
   else ok_head ++ "\r\nunknown"
 
 fn read_head(conn: borrowing TcpConnection, acc: String) -> String !{IO} =
-  if string.contains_dl("\r\n\r\n", acc) then acc
+  if string.contains("\r\n\r\n", acc) then acc
   else
     match read_avail_timeout(conn, 3000) with
     | Err _ -> acc
@@ -136,7 +136,7 @@ fn text_of(body: Bytes) -> String =
 fn probe(port: Int, name: String, method: HttpMethod, config: ClientConfig) -> Unit !{IO} =
   match http_request_with(config, method, `http://127.0.0.1:${int_to_string(port)}/${name}`, [], "") with
   | Ok (HttpResponse code _ body) ->
-      terminal.write(`${name}: Ok ${int_to_string(code)} body=${int_to_string(bytes.length(body))} text=${string.slice_dl(0, 5, text_of(body))}\n`)
+      terminal.write(`${name}: Ok ${int_to_string(code)} body=${int_to_string(bytes.length(body))} text=${string.slice(0, 5, text_of(body))}\n`)
   | Err e -> terminal.write(`${name}: Err ${err_text(e)}\n`)
 
 fn client(port: Int, cases: List (String, HttpMethod, ClientConfig)) -> Unit !{IO} =

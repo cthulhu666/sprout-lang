@@ -17,14 +17,14 @@ fn with_plain_cookie(name: String, resp: HttpServerResponse) -> HttpServerRespon
   | _ -> resp
 
 fn contains(hay: String, needle: String) -> Bool =
-  match string.find_dl(needle, hay) with
+  match string.find(needle, hay) with
   | Nothing -> false
   | Just _ -> true
 
 fn count_from(hay: String, needle: String, acc: Int) -> Int =
-  match string.find_dl(needle, hay) with
+  match string.find(needle, hay) with
   | Nothing -> acc
-  | Just pos -> count_from(string.drop_dl(pos + string.length(needle), hay), needle, acc + 1)
+  | Just pos -> count_from(string.drop(pos + string.length(needle), hay), needle, acc + 1)
 
 # Every status, from `HttpStatus`'s own Enum instance, so one added later is checked too.
 fn statuses_from(n: Int) -> List HttpStatus =
@@ -109,7 +109,7 @@ fn main() -> Unit !{IO} =
     check_true("a 204 carries no content-length",
       !contains(render(response(NoContent204, "")), "content-length")),
     check_true("a 204 sends no body, even when given one",
-      string.ends_with_dl("\r\n\r\n", render(response(NoContent204, "stray")))),
+      string.ends_with("\r\n\r\n", render(response(NoContent204, "stray")))),
     check_eq("a 204 gets no default content-type",
       render(response(NoContent204, "")), "HTTP/1.1 204 No Content\r\n\r\n"),
     # --- 304 Not Modified -----------------------------------------------------------------------

@@ -55,7 +55,7 @@ fn tok_id(t: consuming Tok) -> Int = ticket_value(t.id)
 # this asserts the field rendering and deliberately leaves the name convention
 # unpinned — pinning it here would bake in whichever side the decision goes
 # against. See BACKLOG "derived ToString: qualified or bare".
-fn derived_fields(p: Point) -> Bool = string.ends_with_dl("(x = 1, y = 2)", to_string(p))
+fn derived_fields(p: Point) -> Bool = string.ends_with("(x = 1, y = 2)", to_string(p))
 
 fn main() -> Unit !{IO} =
   run_suite("imported_records", [

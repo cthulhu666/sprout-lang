@@ -55,7 +55,7 @@ fn probe_slice(s: String, n: Int, acc: Int) -> Int =
 # Reads the last byte, so an O(offset) or O(length) read pays for the whole string.
 fn probe_byte_at(s: String, last: Int, n: Int, acc: Int) -> Int =
   if n <= 0 then acc
-  else probe_byte_at(s, last, n - 1, acc + string.byte_at_or_dl(last, 0, s))
+  else probe_byte_at(s, last, n - 1, acc + string.byte_at_or(last, 0, s))
 
 # Minimum elapsed microseconds over `rounds` runs. A probe that returns the wrong
 # total is folded into the timing as a large penalty, so a probe that silently

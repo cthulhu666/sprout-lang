@@ -98,7 +98,7 @@ declare i64 @split_words(i64)
 @.str.4 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 39, column 36)\00" }
 @.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 41, column 36)\00" }
 @.str.6 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 62, column 70)\00" }
+@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 62, column 67)\00" }
 @.str.8 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"len=\00" }
 @.str.9 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"|first=\00" }
 @.str.10 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"|last=\00" }
@@ -316,7 +316,7 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.char_at_dl(i64 %p$index, i64 %p$raw) {
+define i64 @stdlib.string.char_at(i64 %p$index, i64 %p$raw) {
 entry:
   %t$1 = alloca i64
   store i64 %p$raw, ptr %t$1
@@ -326,9 +326,9 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.char_at_or_dl(i64 %p$index, i64 %p$fallback, i64 %p$raw) {
+define i64 @stdlib.string.char_at_or(i64 %p$index, i64 %p$fallback, i64 %p$raw) {
 entry:
-  %t$0$st = call i128 @stdlib.string.char_at_dl_worker(i64 %p$index, i64 %p$raw)
+  %t$0$st = call i128 @stdlib.string.char_at_worker(i64 %p$index, i64 %p$raw)
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
@@ -644,7 +644,7 @@ tco_loop:
   %p$take_next = load i64, ptr %t$39
   %p$acc = load i64, ptr %t$40
   %t$0 = add i64 0, 63
-  %t$1 = call i64 @stdlib.string.char_at_or_dl(i64 %p$index, i64 %t$0, i64 %p$raw)
+  %t$1 = call i64 @stdlib.string.char_at_or(i64 %p$index, i64 %t$0, i64 %p$raw)
   br label %arm_0_2
 arm_0_2:
   %t$4 = call i64 @stdlib.string.length(i64 %p$raw)
@@ -771,7 +771,7 @@ tco_loop:
   %p$index = load i64, ptr %t$27
   %p$acc = load i64, ptr %t$28
   %t$0 = add i64 0, 63
-  %t$1 = call i64 @stdlib.string.char_at_or_dl(i64 %p$index, i64 %t$0, i64 %p$raw)
+  %t$1 = call i64 @stdlib.string.char_at_or(i64 %p$index, i64 %t$0, i64 %p$raw)
   br label %arm_0_2
 arm_0_2:
   %t$4 = call i64 @stdlib.string.length(i64 %p$raw)
@@ -868,7 +868,7 @@ entry:
 arm_0_2:
   %t$4 = add i64 0, 0
   %t$5 = add i64 0, 63
-  %t$6 = call i64 @stdlib.string.char_at_or_dl(i64 %t$4, i64 %t$5, i64 %p$raw)
+  %t$6 = call i64 @stdlib.string.char_at_or(i64 %t$4, i64 %t$5, i64 %p$raw)
   %t$7 = call i64 @char_to_string(i64 %t$6)
   %t$45$2 = getelementptr i64, ptr %t$45, i64 2
   store i64 %t$7, ptr %t$45$2
@@ -887,7 +887,7 @@ ovfpanic_12:
   unreachable
 ovfok_12:
   %t$15 = add i64 0, 63
-  %t$16 = call i64 @stdlib.string.char_at_or_dl(i64 %t$12, i64 %t$15, i64 %p$raw)
+  %t$16 = call i64 @stdlib.string.char_at_or(i64 %t$12, i64 %t$15, i64 %p$raw)
   %t$17 = call i64 @char_to_string(i64 %t$16)
   %t$45$3 = getelementptr i64, ptr %t$45, i64 3
   store i64 %t$17, ptr %t$45$3
@@ -1163,7 +1163,7 @@ wrepack_next_6:
   unreachable
 }
 
-define i128 @stdlib.string.char_at_dl_worker(i64 %p$index, i64 %p$raw) {
+define i128 @stdlib.string.char_at_worker(i64 %p$index, i64 %p$raw) {
 entry:
   %t$0$st = call i128 @str_char_at_unboxed(i64 %p$raw, i64 %p$index)
   %t$0 = trunc i128 %t$0$st to i64

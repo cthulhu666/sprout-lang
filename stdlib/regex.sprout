@@ -36,7 +36,7 @@ fn unsupported_detail(msg: String) -> String =
   str_slice(msg, str_len(unsupported_prefix), str_len(msg) - str_len(unsupported_prefix))
 
 fn classify_compile_error(msg: String) -> RegexError =
-  if string.starts_with_dl(unsupported_prefix, msg) then RegexUnsupportedFeature(unsupported_detail(msg))
+  if string.starts_with(unsupported_prefix, msg) then RegexUnsupportedFeature(unsupported_detail(msg))
   else RegexInvalidPattern(msg)
 
 # Cost follows regex compilation in the native runtime and is at least linear in the pattern size.

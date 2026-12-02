@@ -22,7 +22,7 @@ import stdlib.string as string
 # behaviour: when the gap is closed this assertion must flip to assert_false.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # A self-recursive tuple-returning reduction, destructured by the caller via `where`.
 # Shaped exactly like ln_reduce's rejected alternative.

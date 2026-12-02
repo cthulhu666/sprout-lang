@@ -534,9 +534,9 @@ suppression does not exist; `BACKLOG.md` fixes its future spelling as `# lint: a
 calls it "bigger than it looks". **Path scoping in the config file sidesteps that dependency** for
 whole-tree decisions, which is what the `tests/` case needs.
 
-## 9. What stays procedural: all seven
+## 9. What stays procedural: all eight
 
-Revision 1 claimed three of the seven could become patterns. Reading them, none can.
+Revision 1 claimed three of the first seven could become patterns. Reading them, none can.
 
 | rule | why not |
 |---|---|
@@ -553,8 +553,7 @@ attempts one. And the first two rows raise a real architectural question: an `Ex
 cannot express a `Pattern` pattern or a repetition. v0 does not need either, but the module should be
 shaped so `Pattern` holes can be added without inverting it.
 
-**Added since: `literal-haystack`** (`docs/string-api-v0.md` §6; the `_dl` spellings go with step
-2c). Reports a call to `contains`, `starts_with`, `ends_with`, `find`, `split`, `split_once`,
+**Added since: `literal-haystack`** (`docs/string-api-v0.md` §6). Reports a call to `contains`, `starts_with`, `ends_with`, `find`, `split`, `split_once`,
 `rsplit_once`, `strip_prefix`, `strip_suffix` or `substring_after_last` whose last argument is a
 string literal (a template with no `${}` counts). `stdlib.string` takes the searched string last, so
 a literal there is usually an old-order call that still type-checks. A call whose first argument is

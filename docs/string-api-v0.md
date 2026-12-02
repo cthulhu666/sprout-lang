@@ -2,7 +2,7 @@
 
 **Status:** end state (§3) approved 2026-12-02; stdlib access to prelude-private externs (§3.1)
 decided 2026-12-02: option (a). Per-function order (§4) and migration (§6) approved 2026-12-02.
-Steps 1 (#954) and 2a landed in sprout; 2b, 2c and 3 open.
+Steps 1 (#954), 2a (#956) and 2c landed in sprout, and 2b downstream; downstream 2c and step 3 open.
 
 **Spec impact:** changes spec §"Externs are outside the module system" and the spec section on the
 `no_prelude` floor. Also changes `docs/guidelines.md` §6.
@@ -281,12 +281,12 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
 2. **Data-last for `string` and `bytes`, with a compile-time net across every repo.**
    - **2a, sprout.** Each flipped function gets a temporary name in the new order, and the old
      name is deleted. Every caller in the repo is rewritten to the temporary name. Landed: 20
-     `string` and 11 `bytes` functions, 1256 sites. The docs still show the old names and
-     order; 2c updates them.
+     `string` and 11 `bytes` functions, 1256 sites.
    - **2b, downstream.** PRs migrate repbit, repbit-cards, sprout-postgres, sprout-sqlite,
      sprout-db and uncharted-suns to the temporary names. Until they land, those repos fail to
      compile, loudly; uncharted-suns CI tracks sprout master.
-   - **2c, rename back.** A rename-only PR restores the names in sprout and downstream.
+   - **2c, rename back.** A rename-only PR restores the names in sprout and downstream. Landed
+     in sprout, with the docs in the new order.
    - **How the rewrite works.** It runs on the AST via the existing parser, or failing that on a
      lexer that skips string, char and template literals and comments. It refuses a call whose
      arity does not match. At least 94 `String`/`String` sites pass a literal containing `(`, `)`
@@ -297,9 +297,10 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      - code generators that print calls inside string literals: `tools/gen_unicode_tables.sprout`
        (lines 319, 336 and 351) and `scripts/gen_p256_vectors.py:85`.
    - **Lint.** The `literal-haystack` rule flags a string literal in the last argument of
-     `contains`, `starts_with`, `ends_with`, `find`, `split*` and `strip_*`, reached through a
-     `stdlib.string` import (`docs/lint-rules-v0.md` §9). A call with a literal first argument too
-     is skipped; bind a real literal haystack to a name. `just lint` runs it, and it stays after
+     `contains`, `starts_with`, `ends_with`, `find`, `split*`, `strip_*` and
+     `substring_after_last`, reached through a `stdlib.string` import (`docs/lint-rules-v0.md`
+     §9). A call with a literal first argument too is skipped; bind a real literal haystack to a
+     name. `just lint` runs it, and it stays after
      2c. Run it on every repo and every open branch: a branch that kept an old-order call through
      the whole window would compile after 2c.
 3. **Rule 1, Rule 2 and the floor removal:**

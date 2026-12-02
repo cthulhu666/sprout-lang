@@ -21,7 +21,7 @@ import stdlib.string as string
 #   - simple non-recursive sequencing — a tiny callee feeds an outer call.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # Build the IR equivalent of:
 #   fn fact(n: Int) -> Int = if n == 0 then 1 else n * fact(n - 1)

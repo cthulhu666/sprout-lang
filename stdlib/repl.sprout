@@ -43,21 +43,21 @@ fn single_line(text: String) -> Vec String =
   vec_singleton(text)
 
 fn char_at(raw: String, index: Int) -> Char =
-  string.char_at_or_dl(index, '?', raw)
+  string.char_at_or(index, '?', raw)
 
 fn trim(raw: String) -> String =
   string.trim(raw)
 
 fn drop_prefix(raw: String, prefix: String) -> String =
-  match string.strip_prefix_dl(prefix, raw) with
+  match string.strip_prefix(prefix, raw) with
   | Just rest -> rest
   | Nothing -> raw
 
 fn slice_left(raw: String, count: Int) -> String =
-  string.take_dl(count, raw)
+  string.take(count, raw)
 
 fn slice_right(raw: String, start: Int) -> String =
-  string.drop_dl(start, raw)
+  string.drop(start, raw)
 
 export fn insert_at(raw: String, index: Int, text: String) -> String =
   slice_left(raw, index) ++ text ++ slice_right(raw, index)
@@ -142,7 +142,7 @@ fn contains_name(names: Vec String, value: String, index: Int) -> Bool =
 
 export fn filter_names_by_prefix(prefix: String, names: Vec String) -> Vec String =
   let lowered = string.to_lower_ascii(prefix)
-  in vec_filter(\n -> string.starts_with_dl(lowered, string.to_lower_ascii(n)), names)
+  in vec_filter(\n -> string.starts_with(lowered, string.to_lower_ascii(n)), names)
 
 fn append_space_name_pair(acc: Vec String, pair: (String, String)) -> Vec String =
   match pair with
@@ -151,7 +151,7 @@ fn append_space_name_pair(acc: Vec String, pair: (String, String)) -> Vec String
 fn append_space_names(acc: Vec String, raw: String) -> Vec String =
   if raw == "" then acc
   else
-    match string.split_once_dl(" ", raw) with
+    match string.split_once(" ", raw) with
     | Nothing -> append_unique_name(acc, trim(raw))
     | Just pair -> append_space_name_pair(acc, pair)
 
@@ -190,14 +190,14 @@ fn skip_to_space_or_delim(raw: String, index: Int) -> Int =
   else skip_to_space_or_delim(raw, index + 1)
 
 fn take_name_from(raw: String, index: Int) -> String =
-  string.slice_between_dl(index, skip_to_space_or_delim(raw, index), raw)
+  string.slice_between(index, skip_to_space_or_delim(raw, index), raw)
 
 fn first_from_pair(pair: (String, String)) -> String =
   match pair with
   | (before, _) -> before
 
 fn take_before(raw: String, needle: String) -> String =
-  match string.split_once_dl(needle, raw) with
+  match string.split_once(needle, raw) with
   | Just pair -> first_from_pair(pair)
   | Nothing -> raw
 
@@ -206,17 +206,17 @@ fn second_from_pair(pair: (String, String)) -> String =
   | (_, after) -> after
 
 fn take_after(raw: String, needle: String) -> String =
-  match string.split_once_dl(needle, raw) with
+  match string.split_once(needle, raw) with
   | Just pair -> second_from_pair(pair)
   | Nothing -> ""
 
 fn between_from_split(after_left: String, right: String) -> String =
-  match string.split_once_dl(right, after_left) with
+  match string.split_once(right, after_left) with
   | Just pair -> first_from_pair(pair)
   | Nothing -> ""
 
 fn take_between(raw: String, left: String, right: String) -> String =
-  match string.split_once_dl(left, raw) with
+  match string.split_once(left, raw) with
   | Nothing -> ""
   | Just pair -> between_from_split(second_from_pair(pair), right)
 
@@ -225,28 +225,28 @@ fn append_csv_name_pair(acc: Vec String, pair: (String, String)) -> Vec String =
   | (head, tail) -> append_csv_names(append_unique_name(acc, trim(head)), tail)
 
 fn append_csv_names(acc: Vec String, raw: String) -> Vec String =
-  match string.split_once_dl(",", raw) with
+  match string.split_once(",", raw) with
   | Nothing -> append_unique_name(acc, trim(raw))
   | Just pair -> append_csv_name_pair(acc, pair)
 
 fn append_import_names(names: Vec String, line: String) -> Vec String =
-  match string.find_dl(" as ", line) with
+  match string.find(" as ", line) with
   | Nothing ->
-      match string.find_dl("(", line) with
+      match string.find("(", line) with
       | Nothing -> append_unique_name(names, string.after_last_dot(trim(line)))
       | Just _ -> append_csv_names(append_unique_name(names, string.after_last_dot(trim(take_before(line, "(")))), take_between(line, "(", ")"))
   | Just as_pos ->
-      match string.find_dl("(", line) with
+      match string.find("(", line) with
       | Nothing ->
           append_unique_name(
             append_unique_name(names, trim(take_after(line, " as "))),
-            string.after_last_dot(trim(string.slice_dl(0, as_pos, line)))
+            string.after_last_dot(trim(string.slice(0, as_pos, line)))
           )
       | Just _ ->
           append_csv_names(
             append_unique_name(
               append_unique_name(names, trim(take_after(line, " as "))),
-              string.after_last_dot(trim(take_before(string.slice_dl(0, as_pos, line), "(")))
+              string.after_last_dot(trim(take_before(string.slice(0, as_pos, line), "(")))
             ),
             take_between(line, "(", ")")
           )
@@ -254,7 +254,7 @@ fn append_import_names(names: Vec String, line: String) -> Vec String =
 fn gather_import_names(imports: Vec String, index: Int, acc: Vec String) -> Vec String =
   match vec_get(index, imports) with
   | Just line ->
-      if string.starts_with_dl("import ", trim(line)) then gather_import_names(imports, index + 1, append_import_names(acc, trim(drop_prefix(trim(line), "import "))))
+      if string.starts_with("import ", trim(line)) then gather_import_names(imports, index + 1, append_import_names(acc, trim(drop_prefix(trim(line), "import "))))
       else gather_import_names(imports, index + 1, acc)
   | Nothing -> acc
 
@@ -381,13 +381,13 @@ fn qualify_names(namespace: String, names: Vec String, index: Int, acc: Vec Stri
   | Nothing -> acc
 
 fn import_target_module(line: String) -> String =
-  match string.find_dl(" as ", line) with
+  match string.find(" as ", line) with
   | Nothing ->
-      match string.find_dl("(", line) with
+      match string.find("(", line) with
       | Nothing -> trim(line)
       | Just _ -> trim(take_before(line, "("))
   | Just _ ->
-      match string.find_dl("(", trim(take_before(line, " as "))) with
+      match string.find("(", trim(take_before(line, " as "))) with
       | Nothing -> trim(take_before(line, " as "))
       | Just _ -> trim(take_before(trim(take_before(line, " as ")), "("))
 
@@ -401,7 +401,7 @@ fn imported_namespace_ref_for_namespace(namespace: String, line: String) -> Mayb
 fn find_imported_namespace_ref(namespace: String, imports: Vec String, index: Int) -> Maybe String =
   match vec_get(index, imports) with
   | Just line ->
-      if string.starts_with_dl("import ", trim(line)) then
+      if string.starts_with("import ", trim(line)) then
         match imported_namespace_ref_for_namespace(namespace, trim(drop_prefix(trim(line), "import "))) with
         | Just namespace_ref -> Just(namespace_ref)
         | Nothing -> find_imported_namespace_ref(namespace, imports, index + 1)
@@ -423,7 +423,7 @@ fn append_imported_globals(roots: module_loader.ModuleRoots, names: Vec String, 
   match vec_get(index, imports) with
   | Nothing -> names
   | Just line ->
-      if string.starts_with_dl("import ", trim(line)) then
+      if string.starts_with("import ", trim(line)) then
         append_imported_globals(roots,
           append_names_from_vec(names,
             globals_of_module(roots, import_target_module(trim(drop_prefix(trim(line), "import ")))), 0),
@@ -445,11 +445,11 @@ fn dotted_completion_candidates(roots: module_loader.ModuleRoots, prefix: String
   | Nothing -> vec_empty()
 
 fn append_declaration_names(names: Vec String, line: String) -> Vec String =
-  if string.starts_with_dl("let ", line) then append_unique_name(names, take_name_from(line, 4))
-  else if string.starts_with_dl("fn ", line) then append_unique_name(names, take_name_from(line, 3))
-  else if string.starts_with_dl("type ", line) then append_unique_name(names, take_name_from(line, 5))
-  else if string.starts_with_dl("class ", line) then append_unique_name(names, take_name_from(line, 6))
-  else if string.starts_with_dl("export ", line) then append_declaration_names(names, trim(drop_prefix(line, "export ")))
+  if string.starts_with("let ", line) then append_unique_name(names, take_name_from(line, 4))
+  else if string.starts_with("fn ", line) then append_unique_name(names, take_name_from(line, 3))
+  else if string.starts_with("type ", line) then append_unique_name(names, take_name_from(line, 5))
+  else if string.starts_with("class ", line) then append_unique_name(names, take_name_from(line, 6))
+  else if string.starts_with("export ", line) then append_declaration_names(names, trim(drop_prefix(line, "export ")))
   else names
 
 fn gather_declaration_names(declarations: Vec String, index: Int, acc: Vec String) -> Vec String =
@@ -491,7 +491,7 @@ fn unqualified_candidates(session: compiler.StatefulSession, completion_cache: R
 export fn completion_candidates_local(line_buffer: String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> (String, Vec String) !{IO} =
   match completion_prefix(line_buffer) with
   | prefix ->
-      match string.find_dl(".", prefix) with
+      match string.find(".", prefix) with
       | Nothing ->
         match unqualified_candidates(session, completion_cache) with
         | candidates ->
@@ -513,7 +513,7 @@ export fn completion_candidates_local(line_buffer: String, session: compiler.Sta
 fn apply_completion(current: String, prefix: String, matches: Vec String) -> String =
   if prefix == "" then current
   else if vec_length(matches) != 1 then current
-  else string.drop_last_dl(string.length(prefix), current) ++ vec_get_or(0, prefix, matches)
+  else string.drop_last(string.length(prefix), current) ++ vec_get_or(0, prefix, matches)
 
 fn complete_current_line(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int) -> Maybe String !{IO} =
   match completion_candidates_local(current, session, completion_cache) with
@@ -751,17 +751,17 @@ fn handle_trimmed_submission(line: String, session: compiler.StatefulSession) ->
   if line == "" then Continue(vec_empty(), session)
   else if line == ":help" then Continue(help_lines(), session)
   else if line == ":quit" || line == ":q" || line == ":exit" then Exit
-  else if line == "module" || string.starts_with_dl("module ", line) then
+  else if line == "module" || string.starts_with("module ", line) then
     Continue(render_error("repl manages its module header automatically; use `import ...` directly"), session)
-  else if string.starts_with_dl(":type ", line) then
+  else if string.starts_with(":type ", line) then
     handle_type_command(line, ":type ", session)
-  else if string.starts_with_dl(":t ", line) then
+  else if string.starts_with(":t ", line) then
     handle_type_command(line, ":t ", session)
-  else if string.starts_with_dl(":instances ", line) then
+  else if string.starts_with(":instances ", line) then
     handle_instances_command(line, ":instances ", session)
-  else if string.starts_with_dl(":i ", line) then
+  else if string.starts_with(":i ", line) then
     handle_instances_command(line, ":i ", session)
-  else if string.starts_with_dl("import ", line) then
+  else if string.starts_with("import ", line) then
     handle_import_submission(line, session)
   else if is_declaration(line) then
     handle_declaration_submission(line, session)
@@ -813,7 +813,7 @@ fn start_repl(prompt: Maybe String, banner: String) -> Unit !{IO} =
 fn repl_loop_session(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> Unit !{IO} =
   match read_submission(prompt, history, session, completion_cache) with
   | Submission line ->
-      match string.find_dl("\n", line) with
+      match string.find("\n", line) with
       | Nothing -> continue_loop(handle_submission(line, session), prompt, push_history(history, line), completion_cache)
       | Just _ -> continue_loop(handle_block_submission(line, session), prompt, push_history(history, line), completion_cache)
   | ReadNotice message ->

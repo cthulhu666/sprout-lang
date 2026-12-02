@@ -144,23 +144,23 @@ fn multi_len(b: Bytes, i: Int) -> Int =
   else if lead == 226 && next == 128 && (last == 168 || last == 169) then 3
   else 0
 where
-  lead = bytes.get_or_dl(i, 256, b)
-  next = bytes.get_or_dl(i + 1, 256, b)
-  last = bytes.get_or_dl(i + 2, 256, b)
+  lead = bytes.get_or(i, 256, b)
+  next = bytes.get_or(i + 1, 256, b)
+  last = bytes.get_or(i + 2, 256, b)
 
 # The start and length of the next sequence at or after `i` that `single` accepts as one byte (length
 # 1) or `multi_len` accepts (2 or 3). A lead byte that starts a passing sequence (U+00A0) is skipped.
 fn find_seq(single: Int -> Bool, b: Bytes, i: Int) -> Maybe (Int, Int) =
-  match bytes.find_byte_from_dl(\x -> single(x) || multi_lead(x), i, b) with
+  match bytes.find_byte_from(\x -> single(x) || multi_lead(x), i, b) with
   | Nothing -> Nothing
   | Just at ->
-      let len = if single(bytes.get_or_dl(at, 256, b)) then 1 else multi_len(b, at)
+      let len = if single(bytes.get_or(at, 256, b)) then 1 else multi_len(b, at)
       in if len == 0 then find_seq(single, b, at + 1) else Just((at, len))
 
 fn escape_piece(b: Bytes, i: Int, len: Int) -> String =
-  if len == 2 then "\\u00" ++ hex.encode(bytes.slice_dl(i + 1, 1, b))
-  else if len == 3 then (if bytes.get_or_dl(i + 2, 256, b) == 168 then "\\u2028" else "\\u2029")
-  else escape_ascii(bytes.get_or_dl(i, 256, b))
+  if len == 2 then "\\u00" ++ hex.encode(bytes.slice(i + 1, 1, b))
+  else if len == 3 then (if bytes.get_or(i + 2, 256, b) == 168 then "\\u2028" else "\\u2029")
+  else escape_ascii(bytes.get_or(i, 256, b))
 
 fn escape_ascii(b: Int) -> String =
   if b == 10 then "\\n"

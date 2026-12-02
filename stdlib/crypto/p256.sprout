@@ -356,8 +356,8 @@ fn from_mont(a: Felem) -> Felem = mont_mul(a, felem_one)
 fn bits26(raw: Bytes, offset: Int) -> Int =
   let index = 31 - offset / 8
       shift = offset - (offset / 8) * 8
-      word = bytes.get_or_dl(index, 0, raw) + bytes.get_or_dl(index - 1, 0, raw) * 256 +
-             bytes.get_or_dl(index - 2, 0, raw) * 65536 + bytes.get_or_dl(index - 3, 0, raw) * 16777216
+      word = bytes.get_or(index, 0, raw) + bytes.get_or(index - 1, 0, raw) * 256 +
+             bytes.get_or(index - 2, 0, raw) * 65536 + bytes.get_or(index - 3, 0, raw) * 16777216
   in bit_and(bit_shr_zf(word, shift), 67108863)
 
 # PRECONDITION: value is in [0, p). Callers establish it --- `coordinate` rejects
@@ -548,8 +548,8 @@ export fn public_key_xy(x: Bytes, y: Bytes) -> Maybe PublicKey =
 # than decoded --- recovering y needs a modular square root no caller in scope wants.
 export fn public_key(sec1: Bytes) -> Maybe PublicKey =
   if bytes.length(sec1) != 65 then Nothing
-  else if bytes.get_dl(0, sec1) != Just(4) then Nothing
-  else public_key_xy(bytes.slice_dl(1, 32, sec1), bytes.slice_dl(33, 32, sec1))
+  else if bytes.get(0, sec1) != Just(4) then Nothing
+  else public_key_xy(bytes.slice(1, 32, sec1), bytes.slice(33, 32, sec1))
 
 # The 26 bytes an uncompressed P-256 key is always wrapped in, decimal because there
 # are no hex literals: SEQUENCE 89 { SEQUENCE 19 { id-ecPublicKey, prime256v1 },
@@ -563,7 +563,7 @@ let spki_header =
 fn header_matches(der: Bytes, index: Int, expected: List Int) -> Bool =
   match expected with
   | [] -> true
-  | [want | rest] -> bytes.get_or_dl(index, -1, der) == want && header_matches(der, index + 1, rest)
+  | [want | rest] -> bytes.get_or(index, -1, der) == want && header_matches(der, index + 1, rest)
 
 # X.509 SubjectPublicKeyInfo, which is how a key arrives: WebAuthn's
 # `getPublicKey()`, `openssl ec -pubout`, the inside of a PEM block.
@@ -573,7 +573,7 @@ fn header_matches(der: Bytes, index: Int, expected: List Int) -> Bool =
 # the table's `BIT STRING 66` and `public_key`'s 65 pin the total at 91 between them,
 # and a third check on the same number could never fire.
 export fn public_key_spki(der: Bytes) -> Maybe PublicKey =
-  if header_matches(der, 0, spki_header) then public_key(bytes.drop_dl(26, der))
+  if header_matches(der, 0, spki_header) then public_key(bytes.drop(26, der))
   else Nothing
 
 # --- DER signature decoding ---
@@ -591,10 +591,10 @@ export fn public_key_spki(der: Bytes) -> Maybe PublicKey =
 
 # Answers the value and the offset just past it.
 fn der_integer(raw: Bytes, offset: Int) -> Maybe(bigint.BigInt, Int) =
-  let length = bytes.get_or_dl(offset + 1, -1, raw)
-      first = bytes.get_or_dl(offset + 2, -1, raw)
-      second = bytes.get_or_dl(offset + 3, -1, raw)
-  in if bytes.get_or_dl(offset, -1, raw) != 2 then Nothing
+  let length = bytes.get_or(offset + 1, -1, raw)
+      first = bytes.get_or(offset + 2, -1, raw)
+      second = bytes.get_or(offset + 3, -1, raw)
+  in if bytes.get_or(offset, -1, raw) != 2 then Nothing
      # Zero-length encodes nothing; 0 is one 0x00 byte.
      else if length < 1 || length > 127 then Nothing
      else if offset + 2 + length > bytes.length(raw) then Nothing
@@ -602,12 +602,12 @@ fn der_integer(raw: Bytes, offset: Int) -> Maybe(bigint.BigInt, Int) =
      else if first >= 128 then Nothing
      # A leading zero may only clear that high bit; otherwise it is padding.
      else if length > 1 && first == 0 && second < 128 then Nothing
-     else Just((bigint.from_bytes_be(bytes.slice_dl(offset + 2, length, raw)),
+     else Just((bigint.from_bytes_be(bytes.slice(offset + 2, length, raw)),
                 offset + 2 + length))
 
 fn signature(der: Bytes) -> Maybe(bigint.BigInt, bigint.BigInt) =
-  let length = bytes.get_or_dl(1, -1, der)
-  in if bytes.get_or_dl(0, -1, der) != 48 then Nothing
+  let length = bytes.get_or(1, -1, der)
+  in if bytes.get_or(0, -1, der) != 48 then Nothing
      else if length < 0 || length > 127 then Nothing
      # The SEQUENCE must be the whole input, or anything may be appended to a
      # signature that still verifies.

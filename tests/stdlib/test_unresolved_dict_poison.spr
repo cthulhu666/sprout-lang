@@ -28,7 +28,7 @@ import stdlib.string as string
 # nor its panic message — both asserts fail.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # Two functions whose bodies are exactly the sentinels `lowering` hands `ast_to_ir`:
 # `__unresolved_<Class>_<head>` for an unresolvable free-tyvar dict, and

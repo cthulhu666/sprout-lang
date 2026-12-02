@@ -30,7 +30,7 @@ fn fill(width: Int, lead: Int, first: Int) -> Bytes =
 
 fn bytes_eq_go(a: Bytes, b: Bytes, index: Int, total: Int) -> Bool =
   if index >= total then true
-  else if bytes.get_dl(index, a) != bytes.get_dl(index, b) then false
+  else if bytes.get(index, a) != bytes.get(index, b) then false
   else bytes_eq_go(a, b, index + 1, total)
 
 fn bytes_eq(a: Bytes, b: Bytes) -> Bool =
@@ -61,7 +61,7 @@ fn rejected(value: Maybe Bytes) -> Bool =
 
 fn byte_of(value: Maybe Bytes, index: Int) -> Int =
   match value with
-  | Just raw -> bytes.get_or_dl(index, -1, raw)
+  | Just raw -> bytes.get_or(index, -1, raw)
   | Nothing -> -1
 
 fn width_of(value: Maybe Bytes) -> Int =

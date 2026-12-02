@@ -35,10 +35,10 @@ fn compile_or_msg(src: String) -> String !{IO} =
 
 # The `define` block starting at `header`, up to its closing brace; "" when absent.
 fn define_block(out: String, header: String) -> String =
-  let Just start = string.find_dl(header, out) else ""
-      rest = string.slice_dl(start, string.length(out) - start, out)
-      Just stop = string.find_dl("\n}", rest) else rest
-  in string.slice_dl(0, stop, rest)
+  let Just start = string.find(header, out) else ""
+      rest = string.slice(start, string.length(out) - start, out)
+      Just stop = string.find("\n}", rest) else rest
+  in string.slice(0, stop, rest)
 
 # Line `a` is immediately followed by line `b`.
 fn adjacent_lines(lines: List String, a: String, b: String) -> Bool =
@@ -51,7 +51,7 @@ fn adjacent_lines(lines: List String, a: String, b: String) -> Bool =
       | [] -> false
   | [] -> false
 
-fn has(out: String, needle: String) -> Bool = string.contains_dl(needle, out)
+fn has(out: String, needle: String) -> Bool = string.contains(needle, out)
 
 fn heap_src() -> String =
   "type L =\n  | N\n  | C Int L\n\n"
@@ -67,8 +67,8 @@ fn main() -> Unit !{IO} =
     state <- new_state()
     out <- compile_or_msg(heap_src())
     let hp = define_block(out, "define i64 @hp$u(")
-    let lines = string.split_dl("\n", hp)
-    assert_true(state, "fixture compiles", !string.starts_with_dl("ERR: ", out))
+    let lines = string.split("\n", hp)
+    assert_true(state, "fixture compiles", !string.starts_with("ERR: ", out))
     assert_true(state, "hp$u is emitted as the self-TCO'd member", has(hp, "br label %tco_loop"))
     assert_true(state, "hp$u keeps its heap param in the frame", has(hp, "@sprout_gc_push_scan_root"))
     assert_true(state, "hp$u roots the inner cell across the outer allocation",

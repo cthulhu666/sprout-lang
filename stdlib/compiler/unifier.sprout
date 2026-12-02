@@ -1297,7 +1297,7 @@ fn exact_rigid_error(name: String) -> String =
     ++ " other here — `!{" ++ name ++ "}` stands for whatever its caller passes"
 
 fn is_exact_effects_error(e: String) -> Bool =
-  e == exact_effects_error || string.starts_with_dl(exact_rigid_prefix, e)
+  e == exact_effects_error || string.starts_with(exact_rigid_prefix, e)
 
 fn invariant_arg_error(head: String, e: String) -> String =
   if !is_exact_effects_error(e) then e

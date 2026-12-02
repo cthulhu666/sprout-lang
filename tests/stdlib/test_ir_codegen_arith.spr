@@ -14,7 +14,7 @@ import stdlib.string as string
 # in the verification step recorded in the PR description.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # Build `fn add1(x: Int) -> Int = x + 1` as IR.
 #   %t0 = add i64 0, 1

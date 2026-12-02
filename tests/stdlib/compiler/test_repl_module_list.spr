@@ -40,14 +40,14 @@ fn leaves_of_lines(lines: Vec String, index: Int, prefix: String, acc: List Stri
          else leaves_of_lines(lines, index + 1, prefix, Cons(leaf, acc))
 
 fn leaf_of_path(path: String, prefix: String) -> String =
-  if string.starts_with_dl(prefix, path)
-  then strip_suffix(string.slice_dl(string.length(prefix), string.length(path) - string.length(prefix),
+  if string.starts_with(prefix, path)
+  then strip_suffix(string.slice(string.length(prefix), string.length(path) - string.length(prefix),
     path), ".sprout")
   else ""
 
 fn strip_suffix(raw: String, suffix: String) -> String =
-  if string.ends_with_dl(suffix, raw)
-  then string.slice_dl(0, string.length(raw) - string.length(suffix), raw)
+  if string.ends_with(suffix, raw)
+  then string.slice(0, string.length(raw) - string.length(suffix), raw)
   else raw
 
 fn missing_from_list(disk: List String, offered_names: Vec String) -> List String =

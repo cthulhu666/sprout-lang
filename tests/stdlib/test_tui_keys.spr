@@ -30,7 +30,7 @@ fn leftover(input: Bytes) -> List Int =
 fn byte_list(b: Bytes, i: Int, n: Int, acc: List Int) -> List Int =
   if i >= n then list_reverse(acc)
   else
-    match bytes.get_dl(i, b) with
+    match bytes.get(i, b) with
     | Just v -> byte_list(b, i + 1, n, Cons(v, acc))
     | Nothing -> list_reverse(acc)
 
@@ -40,7 +40,7 @@ fn repl(n: Int) -> List ev.Event =
   if n <= 0 then Nil else Cons(kc(utf8.replacement_char()), repl(n - 1))
 
 fn repl_text(n: Int) -> String =
-  string.repeat_dl(n, char_to_string(utf8.replacement_char()))
+  string.repeat(n, char_to_string(utf8.replacement_char()))
 
 # What the widgets do with a decoded key: render the Char as a String. A Char
 # `char_to_string` rejects traps here.
