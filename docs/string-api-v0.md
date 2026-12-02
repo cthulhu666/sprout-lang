@@ -1,0 +1,332 @@
+# String API: one surface, one visibility rule, one argument order (v0, 2026-12-02)
+
+**Status:** end state (§3) approved 2026-12-02; stdlib access to prelude-private externs (§3.1)
+decided 2026-12-02: option (a). Per-function order (§4) and migration (§6) approved 2026-12-02.
+Not implemented.
+
+**Spec impact:** changes spec §"Externs are outside the module system" and the spec section on the
+`no_prelude` floor. Also changes `docs/guidelines.md` §6.
+
+**Related:**
+- `docs/stdlib-review-2026-12-02.md` §4 (PR #950), which raised this;
+- [extern-visibility-v0.md](extern-visibility-v0.md), whose goal "prelude externs and the floor
+  are exported implicitly" §3.1 reverses;
+- [no-prelude-core-v0.md](no-prelude-core-v0.md), superseded by §3.2 once it lands;
+- [collections-surface-v0.md](collections-surface-v0.md) R2.
+
+## 1. Problem
+
+Sprout has two string APIs with opposite conventions.
+
+- **Overlapping pairs.**
+  - Five are plain aliases: `str_len`/`string.length`, `str_slice`/`slice`,
+    `str_concat`/`concat`, `str_char_at`/`char_at`, `str_starts_with`/`starts_with`.
+  - `str_find` returns -1; `string.find` returns `Maybe Int`.
+  - Inside `stdlib.string` and against the prelude: `str_byte_len`/`byte_length`,
+    `split_words`/`words`, `char_to_string`/`string_from_char`.
+  - `stdlib.bytes` exports `bytes_get(b, i)` and `bytes_slice(b, start, count)` beside `get` and
+    `slice`.
+- **The docs contradict each other.**
+  - `stdlib/string.sprout`'s header and `stdlib/prelude.sprout` (around line 2258) chose to keep
+    `str_*` "beginner-facing … globally reachable".
+  - `docs/builtins-reference.md` says application code should use `stdlib.string`, and that
+    `str_*` is reserved for `stdlib.*` modules.
+- **Argument order.**
+  - Guidelines §6 says `string`/`bytes` take the receiver first "throughout"; `join(sep, xs)` and
+    `replace_all(from, to, s)` do not.
+  - Receiver-first does not pipe. `|>` fills the last argument (spec §5.3), so
+    `s |> string.starts_with("x")` runs `starts_with("x", s)` and compiles, both being `String`.
+  - Every pipe into a multi-argument `string` function in the repo today targets `replace_all` or
+    `join`, the two data-last ones.
+
+## 2. Goals and non-goals
+
+Goals:
+- One string API for application code: `stdlib.string`.
+- One extern visibility rule, with the prelude and floor exceptions removed.
+- Data-last argument order for `stdlib.string` and `stdlib.bytes`, with deviations argued at
+  their definitions.
+
+Non-goals:
+- **Qualifying exported externs.** Names declared `export extern fn` are still reached by bare
+  name.
+- **Prelude externs outside the string family.** `vector_*`, `map_*`, `ref_*`, `print_str`,
+  `int_to_string` and the rest keep their visibility via an explicit `export`.
+- **Other modules with receiver-first public functions:**
+  - `stdlib.unicode.utf8`: `codepoint_at(b, i)`, `decode_at`;
+  - `stdlib.math.bigint`: `test_bit`, `shl`, `shr`;
+  - `stdlib.json`: `json_get_field`;
+  - `stdlib.mutable`: `mutvec_*`.
+
+  These get a BACKLOG entry. Guidelines §6 names them as not yet migrated instead of silently
+  violating it.
+
+## 3. End state
+
+### 3.1 Rule 1: one visibility rule
+
+An extern is private to its declaring module unless it is written `export extern fn`. The prelude
+follows this like any module, with one addition: a prelude extern without `export` is also
+reachable from every `stdlib.*` module (option (a) below).
+- Every prelude extern outside the string family gains an explicit `export`.
+- These stay private: `str_concat`, `str_len`, `str_slice`, `str_char_at`, `str_find`,
+  `str_compare`, `str_starts_with_at_byte`, `str_byte_at` and `string_concat_many`. Users write
+  `mconcat(xs)` instead of `string_concat_many(xs)`. `instance Monoid String` defines
+  `concat_all` as `string_concat_many`, so the cost is the same O(total size). Templates lower to
+  it after bundling, which privacy does not affect. Elm (`concat : List String -> String`) and
+  Haskell `Data.Text` (`concat :: [Text] -> Text`) keep this operation in their string module,
+  not the prelude.
+- `str_starts_with` loses its `export`.
+
+**How `stdlib.string` and other stdlib modules reach the private ones (decided: (a)).** A symbol may be
+declared only once (`just check-extern-signatures`, `scripts/check_extern_signatures.sh`), and
+the gate exists for a reason. A second copy of `str_find` with its parameter names swapped would
+typecheck, because extern signatures match up to renaming (spec, "up to renaming"). So
+`stdlib.string` cannot redeclare them. Users of these externs:
+
+| Users | Sites |
+|---|---|
+| `stdlib.*` modules (compiler 207, others 82) | ~289 |
+| tests | 465 |
+| bench | 24 |
+| examples | 10 |
+| repbit | 25 |
+| repbit-cards | 5 |
+
+The `str_byte_at` and `str_starts_with_at_byte` callers have no `string.*` equivalent. They are
+in `stdlib.json`, `stdlib.uuid` and the compiler's `source`, `iface_codec` and `bundler`, and
+mostly rely on `ast_to_ir`'s direct-call unboxing of `match str_byte_at(…)`.
+
+Options:
+- **(a) Stdlib-internal.** A non-exported prelude extern is reachable from any `stdlib.*` module.
+  - This is what `builtins-reference.md` already claims.
+  - It matches Kotlin `internal` ("visible everywhere in the same module", a module being "a set of
+    Kotlin files compiled together") and Rust `pub(crate)`.
+  - Kotlin also lets the `test` source set see `main`'s internals, which would be the answer for
+    tests that exercise the externs.
+  - The compiler and stdlib keep calling `str_*` directly: no wrapper cost, nothing for the 289
+    stdlib sites to migrate.
+  - Also Go `internal/` ("only by code in the directory tree rooted at" its parent), Elm kernel
+    code (`isKernel`: packages authored by `elm` or `elm-explorations`), Rust `core::intrinsics`
+    ("should not be used outside of the standard library").
+  - To close: an import of `stdlib.*` resolves only under the stdlib root
+    (`module_loader.sprout`, `stdlib_file`), but whether an entry file may declare
+    `module stdlib.x` is unchecked. The implementation adds a test that it cannot.
+- **(b) Named users list,** like `unsafe_pure_users` (`stdlib/compiler/source.sprout`). One
+  declaration, reachable from listed modules. Finer-grained, but every new stdlib module that
+  needs one is a reviewed edit, and the compiler alone is about 20 modules. Prior art: Java
+  qualified exports (`exports jdk.internal.misc to` 16 modules), C# `InternalsVisibleTo`. In
+  Sprout this suits `unsafe_pure`, where misuse breaks type soundness, better than `str_*`.
+- **(c) Allow identical redeclarations,** with the gate tightened to match parameter names too.
+  Every user module declares what it uses. This weakens the gate's guarantee, and the compiler
+  would carry about 20 extern blocks. Prior art: OCaml `external`; `%string_length` is declared
+  separately in `string.ml`, `bytes.ml` and `stdlib.ml`.
+
+### 3.2 No floor
+
+A `no_prelude` file starts with nothing in scope and declares the externs it uses.
+- **Untested.** No current `no_prelude` file declares a floor name itself. The only `extern fn`
+  among them is the fake `__priv_add`, and that fixture calls `print_str` through the floor. A
+  passing fixture that declares all 14 floor names comes before the removal: `panic` (linear type
+  variable), `to_double` (an intrinsic with no symbol), and a `Bool` result.
+- **Compiler impact.** Removes `bundler.prelude_floor` and its type walk (`floor_type_names`
+  through `prelude_floor`, about 100 lines with comments). The compiler-written names
+  (`string_concat_many` for templates, `to_string`, `eq`) are inserted after bundling
+  (`checker.sprout`), so they never meet the privacy guard.
+- **Why the floor survey no longer decides.** `no-prelude-core-v0.md` §3 found that every
+  surveyed language with a prelude opt-out has a floor. Sprout's floor was a fixed set because a
+  `no_prelude` file had no other way to reach a runtime function. Spec §"Externs are outside the
+  module system" now lets any module declare one, so the floor only saves a few lines in a mode
+  meant for experts. Meanwhile it keeps the second exportedness exception that Rule 1 removes.
+
+### 3.3 Rule 2: one string API
+
+`stdlib.string` is the string API for application code. The prelude keeps the class-based
+operations `++`, `<`/`compare`, `show` and `${…}`.
+- No prelude `str_*` name is public.
+- `stdlib.string`'s own `export extern fn` names (`str_byte_len`, `str_slice_bytes`,
+  `str_split_lines`, `split_words`) and `stdlib.bytes`'s (`bytes_length`, `bytes_get`,
+  `bytes_slice`, `bytes_from_utf8`) lose `export` wherever a wrapper exists. Under option (a)
+  their stdlib callers still reach them.
+
+### 3.4 Rule 3: data-last, with argued deviations
+
+In `stdlib.string` and `stdlib.bytes`, the thing acted on goes last. A function whose operation
+has an established operand order keeps it, with the reason written at its definition, as
+`list_diff`, `list_append`, `safe_div` and `ord_*` already do.
+
+## 4. Argument order, per function
+
+Prior art (§5) splits by pipe direction. Languages whose pipe fills the last argument (Elm,
+Haskell, F#, and OCaml's labelled functions) put the string last. Gleam, whose pipe fills the
+first, puts it first. Sprout's pipe fills the last.
+
+### 4.1 `stdlib.string`
+
+| Function | Now | Proposed | Prior art | Sites |
+|---|---|---|---|---|
+| `take`, `drop` | `(raw, count)` | `(count, raw)` | Elm `left`/`dropLeft n s`; Haskell `take n t`; OCaml `take_first n s` | 30, 31 |
+| `take_last`, `drop_last` | `(raw, count)` | `(count, raw)` | Haskell `takeEnd n t`; OCaml `take_last n s` | 7, 11 |
+| `slice` | `(raw, start, count)` | `(start, count, raw)` | Elm `slice i j s`; prelude `vec_slice(start, count, vec)`. OCaml `sub s pos len` is string-first | 89 |
+| `slice_between` | `(raw, start, stop)` | `(start, stop, raw)` | as `slice` | 19 |
+| `find` | `(raw, needle)` | `(needle, raw)` | Elm `indexes sub s`; OCaml `find_first ~sub s` | 40 |
+| `starts_with`, `ends_with` | `(raw, affix)` | `(affix, raw)` | Elm `startsWith`; Haskell `isPrefixOf`; OCaml `starts_with ~prefix s` | 346, 65 |
+| `contains` | `(raw, needle)` | `(needle, raw)` | Elm `contains`; Haskell `isInfixOf`; OCaml `includes ~affix s` | 1108 |
+| `strip_prefix`, `strip_suffix` | `(raw, affix)` | `(affix, raw)` | Haskell `stripPrefix p t` | 29, 10 |
+| `split` | `(raw, sep)` | `(sep, raw)` | Elm `split sep s`; Haskell `splitOn`; OCaml `split_all ~sep s` | 80 |
+| `split_once`, `rsplit_once`, `substring_after_last` | `(raw, sep)` | `(sep, raw)` | Haskell `breakOn needle t`; OCaml `split_first ~sep s` | 89, 19, 6 |
+| `char_at` | `(raw, index)` | `(index, raw)` | **split:** Haskell `index t i` and OCaml `get s i` are string-first; Elm, F# and Gleam have none. Prelude `vec_get(index, vec)` is index-first | 8 |
+| `char_at_or`, `byte_at_or` | `(raw, index, fallback)` | `(index, fallback, raw)` | prelude `vec_get_or(index, fallback, vec)` | 52, 21 |
+| `repeat` | `(s, n)` | `(n, s)` | Elm `repeat n s`; Haskell `replicate n t`; F# `replicate count str` | 47 |
+| `concat` | `(left, right)` | **keep** | Elm and Haskell `append a b`, OCaml `cat s1 s2`, Gleam `append(first, second)`: left operand first everywhere; same as `list_append` | — |
+| `join` | `(sep, xs)` | keep | Elm `join`, Haskell `intercalate`, F# `concat`, OCaml `concat`: separator first | — |
+| `replace_all` | `(from, to, s)` | keep | Elm `replace`, Haskell `replace`, OCaml `replace_all ~sub ~by s` | — |
+
+Unary functions (`length`, `trim*`, `words`, …) are unaffected. 2107 call sites flip, and 1792 of
+those are `String`/`String` flips that still compile if missed.
+
+### 4.2 `stdlib.bytes`
+
+| Function | Now | Proposed | Sites |
+|---|---|---|---|
+| `get` | `(value, index)` | `(index, value)` | 77 |
+| `get_or` | `(value, index, fallback)` | `(index, fallback, value)` | 123 |
+| `slice`, `slice_between` | `(value, a, b)` | `(a, b, value)` | 107, 10 |
+| `take`, `drop`, `take_last`, `drop_last` | `(value, count)` | `(count, value)` | 35, 32, 28, 16 |
+| `find` | `(haystack, needle)` | `(needle, haystack)` | 18 |
+| `find_from` | `(haystack, needle, start)` | `(needle, start, haystack)` | 9 |
+| `find_byte_from` | `(hit, value, start)` | `(hit, start, value)` | 13 |
+| `append`, `builder_append` | `(left, right)` | keep, as `string.concat` | — |
+
+468 call sites flip; 27 of them (`find`, `find_from`) are `Bytes`/`Bytes` flips.
+
+**How the sites were counted:** qualified calls through each file's own import alias, plus bare
+calls after a selective import (`import stdlib.string (contains)`). The repos covered are this
+one, repbit, repbit-cards, sprout-postgres, sprout-sqlite, sprout-db and uncharted-suns.
+sprout-postgres sits in repbit's build through a symlink; it has 68 flipped `string` sites (48 `String`/`String`) and 96 `bytes` sites.
+
+## 5. Prior art
+
+Sources, read 2026-12-02:
+- Elm: `elm/core` 1.0.5, `src/String.elm`;
+- Haskell: `text` 2.1.5, `Data.Text`;
+- F#: FSharp.Core `String` module docs;
+- OCaml: 5.5 `String` API;
+- Gleam: `gleam_stdlib` 1.3.0, `gleam/string`;
+- Kotlin: visibility modifiers;
+- Rust: reference, "Visibility and privacy".
+
+- **Elm.** The string goes last everywhere except `join`, which takes the separator first.
+  `startsWith : String -> String -> Bool` is documented as "the second string starts with the
+  first".
+- **Haskell `Data.Text`.** Pattern or count first, text last: `take :: Int -> Text -> Text`,
+  `isPrefixOf`, `splitOn`, `replace needle rep haystack`. Exception:
+  `index :: Text -> Int -> Char`.
+- **F#.** The `String` module is small and puts the string last (`replicate count str`). Its
+  examples pipe the string in (`"Do it!" |> String.replicate 3`). Most string operations are .NET
+  methods instead.
+- **OCaml.** `sub`, `get` and `cat` take the string first. The labelled functions take it last:
+  `starts_with ~prefix`, `find_first ~sub`, `split_first ~sep`, `replace_all ~sub ~by`. So do
+  `take_first n s` and `drop_first n s`.
+- **Gleam.** The string goes first (`starts_with(string, prefix)`, `split(string, on)`), matching
+  a pipe that fills the first argument.
+- **Everywhere.** Concatenation takes its left operand first.
+
+## 6. Migration
+
+Each step is its own PR. Every step that edits `stdlib/` is reseeded, golden-IR-checked and
+passes the full CI battery, not just `just dod`: `dod` skips task-io-smoke, the http_client and
+argv smokes, and `compile-bench`, and these all hold flipped sites.
+
+1. **Callers outside `stdlib.*` move from `str_*` to `string.*`, keeping the same argument
+   order.**
+   - This covers tests, bench, examples and the downstream repos.
+   - It is a pure rename for every function except `str_find`. Golden IR can check it, and the
+     rename cannot misorder arguments.
+   - `str_find` (146 test sites, among others) becomes `string.find` returning `Maybe`. Each site
+     is reviewed by hand against what its -1 branch meant. A rewrite like
+     `str_find(ir, "x") < 0` → `!string.contains(ir, "x")` must keep the test's meaning.
+   - Under option (a), the stdlib's 289 sites stay as they are.
+2. **Data-last for `string` and `bytes`, with a compile-time net across every repo.**
+   - **2a, sprout.** Each flipped function gets a temporary name in the new order, and the old
+     name is deleted. Every caller in the repo is rewritten to the temporary name.
+   - **2b, downstream.** PRs migrate repbit, repbit-cards, sprout-postgres, sprout-sqlite,
+     sprout-db and uncharted-suns to the temporary names. Until they land, those repos fail to
+     compile, loudly; uncharted-suns CI tracks sprout master.
+   - **2c, rename back.** A rename-only PR restores the names in sprout and downstream.
+   - **How the rewrite works.** It runs on the AST via the existing parser, or failing that on a
+     lexer that skips string, char and template literals and comments. It refuses a call whose
+     arity does not match. At least 94 `String`/`String` sites pass a literal containing `(`, `)`
+     or `,`.
+   - **Reviewed by hand:**
+     - the 9 `_`-placeholder sites;
+     - the files that use a selective import;
+     - code generators that print calls inside string literals: `tools/gen_unicode_tables.sprout`
+       (lines 319, 336 and 351) and `scripts/gen_p256_vectors.py:85`.
+   - **Lint until the rename-back.** Flag a string literal in the last argument of `contains`,
+     `starts_with`, `ends_with`, `find`, `split*` and `strip_*`. Run it on every repo and every
+     open branch: a branch that kept an old-order call through the whole window would compile
+     after 2c.
+3. **Rule 1, Rule 2 and the floor removal:**
+   - spec and `bundler.sprout`, including the decided access path from §3.1;
+   - `export` marks on the prelude externs;
+   - un-exporting the `string`/`bytes` externs (§3.3);
+   - the private-extern diagnostic gains a hint for `str_*`:
+     "`str_find` is private to the prelude; use `string.find` from `stdlib.string`". Without it,
+     the existing message tells a beginner to edit the prelude or redeclare the extern;
+   - `stdlib/repl.sprout` `prelude_completion_names`, which offers every prelude extern, and its
+     pin `tests/stdlib/compiler/test_repl_completion_surface.spr`;
+   - `scripts/package_resolution_gate.sh`: `app_prelude_extern_reachable`,
+     `app_no_prelude_floor_extern`;
+   - the 22 `no_prelude` files: 13 gain 1–5 `extern fn` lines; the 7 floor tests are deleted or
+     rewritten as nothing-in-scope tests;
+   - stale comments in `ast.sprout`, `parser.sprout`, `source.sprout` and `compiler.sprout` that
+     describe the old rule.
+
+   This step needs no 2-step bootstrap, because step 1 leaves no compiler source calling a
+   now-private name from outside `stdlib.*`.
+
+## 7. Tests
+
+- **Step 1:** golden IR unchanged except for the `str_find` sites; the full suite.
+- **Step 2:**
+  - a pipe test for each flipped function (`s |> string.starts_with("x")`);
+  - `test_string.spr` and the `bytes` tests rewritten for the new order;
+  - one test per argued deviation (`concat`, `join`, `replace_all`, `append`) that pins its
+    order.
+- **Step 3:**
+  - type_error: an app calling `str_len` gets the private-extern error with the `string.length`
+    hint;
+  - run: a `stdlib.*`-internal caller still works (under option (a));
+  - run: a `no_prelude` file declaring all 14 former floor names itself;
+  - type_error: a `no_prelude` file calling `print_str` without declaring it;
+  - package_resolution: the two gate fixtures above, inverted.
+
+## 8. Docs
+
+- `docs/spec-v0.md`:
+  - §"Externs are outside the module system";
+  - §`no_prelude`;
+  - the examples around lines 1726 and 2748 that call `str_len`.
+- `docs/guidelines.md` §6: carve-out removed; deviations and not-yet-migrated modules named.
+- `docs/builtins-reference.md` (string section) and `docs/stdlib-reference.md` (the
+  `stdlib.string` signatures).
+- `docs/idiomatic-sprout.md`.
+- The `stdlib/string.sprout` header and the prelude comment around line 2258.
+- `docs/extern-visibility-v0.md` and `docs/no-prelude-core-v0.md`: superseded notes.
+
+## 9. Open questions
+
+1. ~~§3.1: the access path for stdlib modules~~ — decided 2026-12-02: (a), stdlib-internal.
+2. ~~`char_at`, `char_at_or`, `byte_at_or`, `bytes.get`, `bytes.get_or`: index or value
+   first?~~ Decided 2026-12-02: index first, as `vec_get`/`vec_get_or`/`dict_get`; no
+   deviation. Haskell `index t i` and OCaml `get s i` go the other way (subscript order).
+3. ~~`string_concat_many`: exported or private?~~ Decided 2026-12-02: private
+   (stdlib-internal); users write `mconcat` or templates. Step 1 migrates its 37 sites outside
+   the stdlib (examples 13, tests 20, bench 4), and `idiomatic-sprout.md` (lines 555, 776)
+   drops it.
+4. ~~`char_to_string` vs `string.string_from_char`~~ Decided 2026-12-02: `string_from_char` is
+   removed. Its 25 sites move to `char_to_string` or `to_string` in step 1. `char_to_string`
+   stays with `int_to_string` and `double_to_string`. Elm keeps all three conversions in
+   `String` (`fromChar`, `fromInt`, `fromFloat`); whether Sprout's `*_to_string` family moves is
+   out of scope.
