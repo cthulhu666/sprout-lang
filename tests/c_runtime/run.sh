@@ -623,7 +623,8 @@ abort_check "$HC" bad_corpse_not_in_oldocc "${GCK}corpse outside oldocc"
 abort_check "$HC" bad_corpse_count "${GCK}poison count"
 abort_check "$HC" bad_poison_no_lineage "${GCK}poison header"
 for sel in positive positive_verify scribble scribble_verify scribble_hdrcheck tail_retained \
-           positive_lineage scribble_lineage lineage_corpses tail_release_trace large_free_trace; do
+           positive_lineage scribble_lineage lineage_corpses tail_release_trace large_free_trace \
+           hole_find_ref; do
   ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$HC" "$sel" > "$TMP_DIR/hc_$sel.out" 2> "$TMP_DIR/hc_$sel.err" || {
     echo "  holes_check '$sel' failed:" >&2
     cat "$TMP_DIR/hc_$sel.out" "$TMP_DIR/hc_$sel.err" >&2

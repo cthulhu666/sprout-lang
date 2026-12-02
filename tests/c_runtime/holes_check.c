@@ -610,6 +610,67 @@ static int bad_bit13_before_major(void) {
   return 1;
 }
 
+/* hole_find and hole_fits_at against a brute-force scan, on random `occ` maps: densities from
+ * empty to full, holes that run to the region's end, starts on and across word edges, and
+ * requests from 1 granule to 256. */
+static uint64_t g_rng = 0x9e3779b97f4a7c15ull;
+static uint64_t rng(void) {
+  g_rng ^= g_rng << 13; g_rng ^= g_rng >> 7; g_rng ^= g_rng << 17;
+  return g_rng;
+}
+static int ref_clear_run(const uint64_t* m, size_t g, size_t n) {
+  if (g + n > SPROUT_OCC_NONE) return 0;
+  for (size_t i = g; i < g + n; i++) if (bitmap_test(m, i)) return 0;
+  return 1;
+}
+static size_t ref_hole_find(const uint64_t* m, size_t g, size_t n) {
+  size_t run = 0;
+  for (size_t i = g; i < SPROUT_OCC_NONE; i++) {
+    run = bitmap_test(m, i) ? 0 : run + 1;
+    if (run == n) return i + 1 - n;
+  }
+  return SPROUT_OCC_NONE;
+}
+static int hole_find_ref(void) {
+  static uint64_t m[SPROUT_OCC_WORDS];
+  static const size_t ns[] = { 1, 2, 3, 15, 16, 17, 63, 64, 65, 127, 128, 255, 256 };
+  static const unsigned dens[] = { 0, 1, 8, 32, 56, 63, 64 };   /* set bits per 64, about */
+  for (int map = 0; map < 70; map++) {
+    const unsigned d = dens[map % 7];
+    for (size_t w = 0; w < SPROUT_OCC_WORDS; w++) {
+      uint64_t v = 0;
+      for (int b = 0; b < 64; b++) if (rng() % 64 < d) v |= (uint64_t)1 << b;
+      m[w] = v;
+    }
+    if (map % 2) {   /* a clear tail, so a hole reaches the region's end */
+      const size_t from = SPROUT_OCC_NONE - 1 - rng() % 600;
+      for (size_t i = from; i < SPROUT_OCC_NONE; i++) m[i / 64] &= ~((uint64_t)1 << (i % 64));
+    }
+    for (int k = 0; k < 40; k++) {
+      const size_t n = ns[rng() % (sizeof ns / sizeof ns[0])];
+      size_t g;
+      switch (k % 4) {
+        case 0: g = rng() % (SPROUT_OCC_NONE + 1); break;
+        case 1: g = (rng() % SPROUT_OCC_WORDS) * 64 + 64 - 1 - rng() % 3; break;   /* by a word edge */
+        case 2: g = SPROUT_OCC_NONE - rng() % 300; break;                          /* by the end */
+        default: g = rng() % 64; break;
+      }
+      if (hole_find(m, g, n) != ref_hole_find(m, g, n)) {
+        fprintf(stderr, "hole_find map=%d g=%zu n=%zu: %zu, want %zu\n", map, g, n,
+                hole_find(m, g, n), ref_hole_find(m, g, n));
+        check(0, "hole_find agrees with a brute-force scan");
+        return 1;
+      }
+      if (hole_fits_at(m, g, n) != ref_clear_run(m, g, n)) {
+        fprintf(stderr, "hole_fits_at map=%d g=%zu n=%zu: %d\n", map, g, n, hole_fits_at(m, g, n));
+        check(0, "hole_fits_at agrees with a brute-force scan");
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+
 typedef struct {
   const char* name;
   int (*fn)(void);
@@ -655,6 +716,7 @@ static const HolesCase k_cases[] = {
   { "bad_hdr_too_short",      bad_hdr_too_short, "SPROUT_GC_HDRCHECK" },
   { "bad_hdr_free",           bad_hdr_free, "SPROUT_GC_HDRCHECK" },
   { "bad_bit13_before_major", bad_bit13_before_major, NULL },
+  { "hole_find_ref",          hole_find_ref, NULL },
 };
 
 int main(int argc, char** argv) {
