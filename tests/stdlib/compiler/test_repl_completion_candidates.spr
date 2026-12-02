@@ -3,6 +3,7 @@ module main
 import stdlib.test (TestState, new_state, assert_true, summary)
 import stdlib.repl as repl
 import stdlib.compiler as compiler
+import stdlib.compiler.module_loader as module_loader
 
 # Characterises what a TAB offers: prelude names, session declarations, import
 # leaf/alias namespaces, dotted module paths, imported externs and case-insensitive
@@ -11,19 +12,24 @@ import stdlib.compiler as compiler
 fn has(name: String, names: Vec String) -> Bool =
   list_member(name, vec_to_list(names))
 
-fn offered(state: TestState, session: compiler.StatefulSession, pn: Ref (Maybe (Vec String)), line: String, name: String) -> Unit !{IO} =
+fn offered(state: TestState, session: compiler.StatefulSession, pn: Ref (Maybe repl.CompletionMemo), line: String, name: String) -> Unit !{IO} =
   do
     (_, names) <- repl.completion_candidates_local(line, session, pn)
     assert_true(state, "`" ++ line ++ "` offers `" ++ name ++ "`", has(name, names))
 
-fn not_offered(state: TestState, session: compiler.StatefulSession, pn: Ref (Maybe (Vec String)), line: String, name: String) -> Unit !{IO} =
+fn not_offered(state: TestState, session: compiler.StatefulSession, pn: Ref (Maybe repl.CompletionMemo), line: String, name: String) -> Unit !{IO} =
   do
     (_, names) <- repl.completion_candidates_local(line, session, pn)
     assert_true(state, "`" ++ line ++ "` does not offer `" ++ name ++ "`", has(name, names) == false)
 
-fn is_filled(cache: Maybe (Vec String)) -> Bool =
+fn is_filled(cache: Maybe repl.CompletionMemo) -> Bool =
   match cache with
-  | Just _ -> true
+  | Just memo -> is_just(memo.base)
+  | Nothing -> false
+
+fn roots_kept(cache: Maybe repl.CompletionMemo) -> Bool =
+  match cache with
+  | Just memo -> memo.roots.stdlib_root == "stdlib"
   | Nothing -> false
 
 fn main() -> Unit !{IO} =
@@ -84,7 +90,9 @@ fn main() -> Unit !{IO} =
     cold <- ref_new(Nothing)
     (_, _) <- repl.completion_candidates_local("li", session, cold)
     assert_true(state, "first completion fills the base cache", is_filled(ref_read(cold)))
-    seeded <- ref_new(Just(foldable_to_vec(["zz_stub"])))
+    assert_true(state, "and keeps the module roots for the session", roots_kept(ref_read(cold)))
+    seeded <- ref_new(Just(repl.CompletionMemo(roots = module_loader.module_roots("stdlib", Nil, Nil),
+                                               base = Just(foldable_to_vec(["zz_stub"])))))
     offered(state, session, seeded, "zz_s", "zz_stub")
     not_offered(state, session, seeded, "list_m", "list_map")
     # unknown namespace offers nothing

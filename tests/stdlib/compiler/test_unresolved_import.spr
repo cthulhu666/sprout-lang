@@ -4,6 +4,7 @@ import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
 import stdlib.compiler.analysis_service_driver as svc
 import stdlib.compiler.bundler as bundler
 import stdlib.compiler.source as source
+import stdlib.fs.path as path
 import stdlib.json as json
 import stdlib.string as string
 import testsupport.envvar as envvar
@@ -41,6 +42,10 @@ fn session_update(kind: String, line: String) -> String =
   `{"op":"session_update","session_id":1,"kind":"${kind}","line":"${line}"}`
 
 fn has(s: String, part: String) -> Bool = string.contains(s, part)
+
+# `root` with a `./` in front when it is relative; an absolute root has no such spelling.
+fn dotted(root: String) -> String =
+  if path.is_absolute(root) then root ++ "/." else "./" ++ root
 
 fn bundle_cases(t: TestState, root: String) -> Unit !{IO} =
   do
@@ -95,6 +100,16 @@ fn bundle_cases(t: TestState, root: String) -> Unit !{IO} =
 
     (_, msg) <- bundle_err("module entry\nimport math.int (product)\n", root, [root])
     assert_eq(t, "no clash check when the package root is the stdlib root", msg, "")
+
+    # The same directory under other spellings is still the stdlib root.
+    (_, msg) <- bundle_err("module entry\nimport math.int (product)\n", root, [root ++ "/"])
+    assert_eq(t, "no clash check when the package root has a trailing slash", msg, "")
+
+    (_, msg) <- bundle_err("module entry\nimport math.int (product)\n", root, [root ++ "/./"])
+    assert_eq(t, "no clash check when the package root has a `.` segment", msg, "")
+
+    (_, msg) <- bundle_err("module entry\nimport math.int (product)\n", root, [dotted(root)])
+    assert_eq(t, "no clash check when the package root has a leading `./`", msg, "")
 
     (_, msg) <- bundle_err("module entry\nimport demo.short_import (total_of)\n", root, [package_root])
     assert_eq(t, "a package module imports a stdlib module without its prefix", msg, "")

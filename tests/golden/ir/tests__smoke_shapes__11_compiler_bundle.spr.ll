@@ -1063,7 +1063,7 @@ declare i64 @term_read_avail(i64, i64)
 @.str.919 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c".sprout\00" }
 @.str.920 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"stdlib\00" }
 @.str.921 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"stdlib\00" }
-@.str.922 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 366, column 56)\00" }
+@.str.922 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 380, column 56)\00" }
 @.str.923 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
 @.str.924 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" as \00" }
 @.str.925 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"(\00" }
@@ -1081,12 +1081,12 @@ declare i64 @term_read_avail(i64, i64)
 @.str.937 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"|\00" }
 @.str.938 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
 @.str.939 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
-@.str.940 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 393, column 76)\00" }
-@.str.941 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 394, column 66)\00" }
+@.str.940 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 407, column 76)\00" }
+@.str.941 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 408, column 66)\00" }
 @.str.942 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
 @.str.943 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
-@.str.944 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 416, column 26)\00" }
-@.str.945 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 417, column 65)\00" }
+@.str.944 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 430, column 26)\00" }
+@.str.945 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 431, column 65)\00" }
 @.str.946 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
 @.str.947 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"|\00" }
 @.str.948 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"|\00" }
@@ -1096,19 +1096,19 @@ declare i64 @term_read_avail(i64, i64)
 @.str.952 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"class \00" }
 @.str.953 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"export \00" }
 @.str.954 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"export \00" }
-@.str.955 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 443, column 63)\00" }
+@.str.955 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 457, column 63)\00" }
 @.str.956 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
 @.str.957 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.958 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@.str.959 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 507, column 132)\00" }
-@.str.960 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 508, column 133)\00" }
-@.str.961 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 513, column 109)\00" }
+@.str.959 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 521, column 132)\00" }
+@.str.960 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 522, column 133)\00" }
+@.str.961 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 527, column 109)\00" }
 @.str.962 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"\0D\0A\00" }
-@.str.963 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 519, column 99)\00" }
-@.str.964 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 525, column 44)\00" }
-@.str.965 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 526, column 94)\00" }
-@.str.966 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 532, column 44)\00" }
-@.str.967 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 533, column 94)\00" }
+@.str.963 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 533, column 99)\00" }
+@.str.964 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 539, column 44)\00" }
+@.str.965 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 540, column 94)\00" }
+@.str.966 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 546, column 44)\00" }
+@.str.967 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 547, column 94)\00" }
 @.str.968 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.969 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"ctrl-d\00" }
 @.str.970 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
@@ -1116,9 +1116,9 @@ declare i64 @term_read_avail(i64, i64)
 @.str.972 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"enter\00" }
 @.str.973 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"\0D\0A\00" }
 @.str.974 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"backspace\00" }
-@.str.975 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 553, column 45)\00" }
-@.str.976 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 554, column 95)\00" }
-@.str.977 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 554, column 100)\00" }
+@.str.975 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 567, column 45)\00" }
+@.str.976 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 568, column 95)\00" }
+@.str.977 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 568, column 100)\00" }
 @.str.978 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"escape\00" }
 @.str.979 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"tab\00" }
 @.str.980 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"left\00" }
@@ -1132,12 +1132,12 @@ declare i64 @term_read_avail(i64, i64)
 @.str.988 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"[H\00" }
 @.str.989 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"up\00" }
 @.str.990 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"down\00" }
-@.str.991 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 595, column 43)\00" }
-@.str.992 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 596, column 93)\00" }
-@.str.993 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 596, column 115)\00" }
+@.str.991 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 609, column 43)\00" }
+@.str.992 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 610, column 93)\00" }
+@.str.993 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 610, column 115)\00" }
 @.str.994 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.995 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@.str.996 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 606, column 83)\00" }
+@.str.996 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 620, column 83)\00" }
 @.str.997 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.998 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.999 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0A\00" }
@@ -1163,12 +1163,12 @@ declare i64 @term_read_avail(i64, i64)
 @.str.1019 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.1020 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.1021 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@.str.1022 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 694, column 68)\00" }
-@.str.1023 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 695, column 51)\00" }
+@.str.1022 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 708, column 68)\00" }
+@.str.1023 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 709, column 51)\00" }
 @.str.1024 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@.str.1025 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 696, column 71)\00" }
-@.str.1026 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 698, column 46)\00" }
-@.str.1027 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 700, column 46)\00" }
+@.str.1025 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 710, column 71)\00" }
+@.str.1026 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 712, column 46)\00" }
+@.str.1027 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 714, column 46)\00" }
 @.str.1028 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.1029 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.1030 = private unnamed_addr constant { i64, [28 x i8] } { i64 442378, [28 x i8] c":type expects an expression\00" }
@@ -1196,7 +1196,7 @@ declare i64 @term_read_avail(i64, i64)
 @.str.1052 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c":i \00" }
 @.str.1053 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c":i \00" }
 @.str.1054 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
-@.str.1055 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 763, column 42)\00" }
+@.str.1055 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 777, column 42)\00" }
 @.str.1056 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.1057 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.1058 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0A\00" }
@@ -1440,8 +1440,8 @@ declare i64 @term_read_avail(i64, i64)
 @.str.1291 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"block| \00" }
 @.str.1292 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
 @.str.1293 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
-@.str.1294 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 393, column 76)\00" }
-@.str.1295 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 394, column 66)\00" }
+@.str.1294 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 407, column 76)\00" }
+@.str.1295 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 408, column 66)\00" }
 @.str.1296 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" as \00" }
 @.str.1297 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.1298 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" as \00" }
@@ -57423,6 +57423,68 @@ join_5:
   ret i64 %t$6
 }
 
+define i64 @stdlib.repl.completion_memo(i64 %p$cache) {
+entry:
+  %t$14 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$14, i8 0, i64 8, i1 false)
+  %t$15 = call i64 @sprout_gc_push_scan_root(ptr %t$14, i64 8)
+  %t$14$0 = getelementptr i64, ptr %t$14, i64 0
+  store i64 %p$cache, ptr %t$14$0
+  %t$0 = call i64 @ref_read(i64 %p$cache)
+  %t$1 = call i64 @sprout_tag(i64 %t$0)
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 1
+  %t$5 = icmp eq i64 %t$1, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
+  %t$6$fptr = inttoptr i64 %t$0 to ptr
+  %t$6$fgep = getelementptr inbounds i64, ptr %t$6$fptr, i64 0
+  %t$6 = load i64, ptr %t$6$fgep
+  br label %join_2
+arm_1_2:
+  %t$7 = add i64 0, 0
+  %t$8 = icmp eq i64 %t$1, %t$7
+  br i1 %t$8, label %body_1_2, label %arm_2_2
+body_1_2:
+  %t$9 = call i64 @stdlib.repl.completion_roots()
+  %t$16 = alloca i64
+  store i64 %t$9, ptr %t$16
+  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
+  %t$10 = call i64 @sprout_alloc_obj(i64 0, i64 0)
+  %t$18 = alloca i64
+  store i64 %t$10, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
+  %t$11 = call i64 @sprout_alloc_obj(i64 221, i64 2)
+  %t$11$ptr = inttoptr i64 %t$11 to ptr
+  %t$11$f0 = getelementptr i64, ptr %t$11$ptr, i64 0
+  store i64 %t$9, ptr %t$11$f0
+  %t$11$f1 = getelementptr i64, ptr %t$11$ptr, i64 1
+  store i64 %t$10, ptr %t$11$f1
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$21 = alloca i64
+  store i64 %t$11, ptr %t$21
+  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
+  %t$12 = call i64 @sprout_alloc_obj(i64 1, i64 1)
+  %t$12$ptr = inttoptr i64 %t$12 to ptr
+  %t$12$f0 = getelementptr i64, ptr %t$12$ptr, i64 0
+  store i64 %t$11, ptr %t$12$f0
+  %t$23 = alloca i64
+  store i64 %t$12, ptr %t$23
+  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
+  %t$13 = call i64 @ref_write(i64 %p$cache, i64 %t$12)
+  %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$26 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_2
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%t$6, %body_0_2], [%t$11, %body_1_2]
+  %t$27 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
+}
+
 define i64 @stdlib.repl.module_public_names(i64 %p$content) {
 entry:
   %t$4 = alloca i64
@@ -58880,14 +58942,18 @@ join_2:
   ret i64 %t$3
 }
 
-define i64 @stdlib.repl.cached_base_names(i64 %p$cache) {
+define i64 @stdlib.repl.cached_base_names(i64 %p$memo, i64 %p$cache) {
 entry:
-  %t$21 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$21, i8 0, i64 8, i1 false)
-  %t$22 = call i64 @sprout_gc_push_scan_root(ptr %t$21, i64 8)
-  %t$21$0 = getelementptr i64, ptr %t$21, i64 0
-  store i64 %p$cache, ptr %t$21$0
-  %t$0 = call i64 @ref_read(i64 %p$cache)
+  %t$24 = alloca [2 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$24, i8 0, i64 16, i1 false)
+  %t$25 = call i64 @sprout_gc_push_scan_root(ptr %t$24, i64 16)
+  %t$24$0 = getelementptr i64, ptr %t$24, i64 0
+  store i64 %p$memo, ptr %t$24$0
+  %t$24$1 = getelementptr i64, ptr %t$24, i64 1
+  store i64 %p$cache, ptr %t$24$1
+  %t$0$fptr = inttoptr i64 %p$memo to ptr
+  %t$0$fgep = getelementptr inbounds i64, ptr %t$0$fptr, i64 1
+  %t$0 = load i64, ptr %t$0$fgep
   %t$1 = call i64 @sprout_tag(i64 %t$0)
   br label %arm_0_2
 arm_0_2:
@@ -58905,134 +58971,163 @@ arm_1_2:
   br i1 %t$8, label %body_1_2, label %arm_2_2
 body_1_2:
   %t$9 = call i64 @stdlib.repl.prelude_completion_names()
-  %t$23 = alloca i64
-  store i64 %t$9, ptr %t$23
-  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
+  %t$26 = alloca i64
+  store i64 %t$9, ptr %t$26
+  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
   %t$10 = call i64 @vec_empty()
-  %t$25 = alloca i64
-  store i64 %t$10, ptr %t$25
-  %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
+  %t$28 = alloca i64
+  store i64 %t$10, ptr %t$28
+  %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
   %t$11 = call i64 @stdlib.repl.repl_command_names()
   %t$12 = add i64 0, 0
-  %t$27 = alloca i64
-  store i64 %t$11, ptr %t$27
-  %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
-  %t$13 = call i64 @stdlib.repl.append_names_from_vec(i64 %t$10, i64 %t$11, i64 %t$12)
-  %t$29 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$30 = alloca i64
-  store i64 %t$13, ptr %t$30
+  store i64 %t$11, ptr %t$30
   %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
+  %t$13 = call i64 @stdlib.repl.append_names_from_vec(i64 %t$10, i64 %t$11, i64 %t$12)
+  %t$32 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$33 = alloca i64
+  store i64 %t$13, ptr %t$33
+  %t$34 = call i64 @sprout_gc_push_i64_root(ptr %t$33)
   %t$14 = call i64 @stdlib.repl.stdlib_module_completion_names()
   %t$15 = add i64 0, 0
-  %t$32 = alloca i64
-  store i64 %t$14, ptr %t$32
-  %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$16 = call i64 @stdlib.repl.append_names_from_vec(i64 %t$13, i64 %t$14, i64 %t$15)
-  %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$17 = add i64 0, 0
   %t$35 = alloca i64
-  store i64 %t$16, ptr %t$35
+  store i64 %t$14, ptr %t$35
   %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
-  %t$18 = call i64 @stdlib.repl.append_names_from_vec(i64 %t$16, i64 %t$9, i64 %t$17)
+  %t$16 = call i64 @stdlib.repl.append_names_from_vec(i64 %t$13, i64 %t$14, i64 %t$15)
   %t$37 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$17 = add i64 0, 0
   %t$38 = alloca i64
-  store i64 %t$18, ptr %t$38
+  store i64 %t$16, ptr %t$38
   %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
-  %t$19 = call i64 @sprout_alloc_obj(i64 1, i64 1)
-  %t$19$ptr = inttoptr i64 %t$19 to ptr
-  %t$19$f0 = getelementptr i64, ptr %t$19$ptr, i64 0
-  store i64 %t$18, ptr %t$19$f0
-  %t$40 = alloca i64
-  store i64 %t$19, ptr %t$40
-  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
-  %t$20 = call i64 @ref_write(i64 %p$cache, i64 %t$19)
-  %t$42 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$18 = call i64 @stdlib.repl.append_names_from_vec(i64 %t$16, i64 %t$9, i64 %t$17)
+  %t$40 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$19$fptr = inttoptr i64 %p$memo to ptr
+  %t$19$fgep = getelementptr inbounds i64, ptr %t$19$fptr, i64 0
+  %t$19 = load i64, ptr %t$19$fgep
+  %t$41 = alloca i64
+  store i64 %t$18, ptr %t$41
+  %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)
+  %t$43 = alloca i64
+  store i64 %t$19, ptr %t$43
+  %t$44 = call i64 @sprout_gc_push_i64_root(ptr %t$43)
+  %t$20 = call i64 @sprout_alloc_obj(i64 1, i64 1)
+  %t$20$ptr = inttoptr i64 %t$20 to ptr
+  %t$20$f0 = getelementptr i64, ptr %t$20$ptr, i64 0
+  store i64 %t$18, ptr %t$20$f0
+  %t$45 = alloca i64
+  store i64 %t$20, ptr %t$45
+  %t$46 = call i64 @sprout_gc_push_i64_root(ptr %t$45)
+  %t$21 = call i64 @sprout_alloc_obj(i64 221, i64 2)
+  %t$21$ptr = inttoptr i64 %t$21 to ptr
+  %t$21$f0 = getelementptr i64, ptr %t$21$ptr, i64 0
+  store i64 %t$19, ptr %t$21$f0
+  %t$21$f1 = getelementptr i64, ptr %t$21$ptr, i64 1
+  store i64 %t$20, ptr %t$21$f1
+  %t$47 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$48 = alloca i64
+  store i64 %t$21, ptr %t$48
+  %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
+  %t$22 = call i64 @sprout_alloc_obj(i64 1, i64 1)
+  %t$22$ptr = inttoptr i64 %t$22 to ptr
+  %t$22$f0 = getelementptr i64, ptr %t$22$ptr, i64 0
+  store i64 %t$21, ptr %t$22$f0
+  %t$50 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$51 = alloca i64
+  store i64 %t$22, ptr %t$51
+  %t$52 = call i64 @sprout_gc_push_i64_root(ptr %t$51)
+  %t$23 = call i64 @ref_write(i64 %p$cache, i64 %t$22)
+  %t$53 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$54 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
 arm_2_2:
   call void @sprout_abort_match()
   unreachable
 join_2:
   %t$3 = phi i64 [%t$6, %body_0_2], [%t$18, %body_1_2]
-  %t$44 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$55 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$3
 }
 
 define i64 @stdlib.repl.unqualified_candidates(i64 %p$session, i64 %p$completion_cache) {
 entry:
-  %t$11 = alloca i64
-  store i64 %p$session, ptr %t$11
-  %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$13 = alloca i64
-  store i64 %p$completion_cache, ptr %t$13
-  %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$0 = call i64 @stdlib.repl.cached_base_names(i64 %p$completion_cache)
-  %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$12 = alloca i64
+  store i64 %p$session, ptr %t$12
+  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$14 = alloca i64
+  store i64 %p$completion_cache, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$0 = call i64 @stdlib.repl.completion_memo(i64 %p$completion_cache)
   %t$16 = alloca i64
   store i64 %t$0, ptr %t$16
   %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
-  %t$1 = call i64 @stdlib.repl.completion_roots()
-  %t$2 = call i64 @stdlib.compiler.stateful_session_imports(i64 %p$session)
-  %t$3 = add i64 0, 0
+  %t$1 = call i64 @stdlib.repl.cached_base_names(i64 %t$0, i64 %p$completion_cache)
+  %t$2$fptr = inttoptr i64 %t$0 to ptr
+  %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
+  %t$2 = load i64, ptr %t$2$fgep
+  %t$3 = call i64 @stdlib.compiler.stateful_session_imports(i64 %p$session)
+  %t$4 = add i64 0, 0
   %t$18 = alloca i64
   store i64 %t$1, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
   %t$20 = alloca i64
   store i64 %t$2, ptr %t$20
   %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$4 = call i64 @stdlib.repl.append_imported_globals(i64 %t$1, i64 %t$0, i64 %t$2, i64 %t$3)
-  %t$22 = call i64 @sprout_gc_pop_roots(i64 3)
-  %t$5 = call i64 @stdlib.compiler.stateful_session_declarations(i64 %p$session)
-  %t$6 = add i64 0, 0
-  %t$7 = call i64 @stdlib.compiler.stateful_session_imports(i64 %p$session)
-  %t$8 = add i64 0, 0
-  %t$23 = alloca i64
-  store i64 %t$4, ptr %t$23
-  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
+  %t$22 = alloca i64
+  store i64 %t$3, ptr %t$22
+  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
+  %t$5 = call i64 @stdlib.repl.append_imported_globals(i64 %t$2, i64 %t$1, i64 %t$3, i64 %t$4)
+  %t$24 = call i64 @sprout_gc_pop_roots(i64 5)
+  %t$6 = call i64 @stdlib.compiler.stateful_session_declarations(i64 %p$session)
+  %t$7 = add i64 0, 0
+  %t$8 = call i64 @stdlib.compiler.stateful_session_imports(i64 %p$session)
+  %t$9 = add i64 0, 0
   %t$25 = alloca i64
   store i64 %t$5, ptr %t$25
   %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
   %t$27 = alloca i64
-  store i64 %t$7, ptr %t$27
+  store i64 %t$6, ptr %t$27
   %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
-  %t$9 = call i64 @stdlib.repl.gather_import_names(i64 %t$7, i64 %t$8, i64 %t$4)
-  %t$29 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$30 = alloca i64
-  store i64 %t$9, ptr %t$30
-  %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
-  %t$10 = call i64 @stdlib.repl.gather_declaration_names(i64 %t$5, i64 %t$6, i64 %t$9)
-  %t$32 = call i64 @sprout_gc_pop_roots(i64 4)
-  ret i64 %t$10
+  %t$29 = alloca i64
+  store i64 %t$8, ptr %t$29
+  %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
+  %t$10 = call i64 @stdlib.repl.gather_import_names(i64 %t$8, i64 %t$9, i64 %t$5)
+  %t$31 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$32 = alloca i64
+  store i64 %t$10, ptr %t$32
+  %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
+  %t$11 = call i64 @stdlib.repl.gather_declaration_names(i64 %t$6, i64 %t$7, i64 %t$10)
+  %t$34 = call i64 @sprout_gc_pop_roots(i64 4)
+  ret i64 %t$11
 }
 
 define i64 @stdlib.repl.completion_candidates_local(i64 %p$line_buffer, i64 %p$session, i64 %p$completion_cache) {
 entry:
-  %t$23 = alloca [3 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$23, i8 0, i64 24, i1 false)
-  %t$24 = call i64 @sprout_gc_push_scan_root(ptr %t$23, i64 24)
-  %t$23$0 = getelementptr i64, ptr %t$23, i64 0
-  store i64 %p$session, ptr %t$23$0
-  %t$23$1 = getelementptr i64, ptr %t$23, i64 1
-  store i64 %p$completion_cache, ptr %t$23$1
-  %t$25 = alloca i64
-  store i64 %p$line_buffer, ptr %t$25
-  %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
+  %t$24 = alloca [3 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$24, i8 0, i64 24, i1 false)
+  %t$25 = call i64 @sprout_gc_push_scan_root(ptr %t$24, i64 24)
+  %t$24$0 = getelementptr i64, ptr %t$24, i64 0
+  store i64 %p$session, ptr %t$24$0
+  %t$24$1 = getelementptr i64, ptr %t$24, i64 1
+  store i64 %p$completion_cache, ptr %t$24$1
+  %t$26 = alloca i64
+  store i64 %p$line_buffer, ptr %t$26
+  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
   %t$0 = call i64 @stdlib.repl.completion_prefix(i64 %p$line_buffer)
-  %t$23$2 = getelementptr i64, ptr %t$23, i64 2
-  store i64 %t$0, ptr %t$23$2
-  %t$27 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$24$2 = getelementptr i64, ptr %t$24, i64 2
+  store i64 %t$0, ptr %t$24$2
+  %t$28 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
   %t$3 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.956, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
-  %t$28 = alloca i64
-  store i64 %t$4, ptr %t$28
-  %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
+  %t$29 = alloca i64
+  store i64 %t$4, ptr %t$29
+  %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
   %t$5$st = call i128 @stdlib.string.find_worker(i64 %t$0, i64 %t$4)
   %t$5 = trunc i128 %t$5$st to i64
   %t$5$hi = lshr i128 %t$5$st, 64
   %t$6 = trunc i128 %t$5$hi to i64
-  %t$30 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$31 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_7
 arm_0_7:
   %t$9 = add i64 0, 0
@@ -59042,21 +59137,21 @@ body_0_7:
   %t$11 = call i64 @stdlib.repl.unqualified_candidates(i64 %p$session, i64 %p$completion_cache)
   br label %arm_0_12
 arm_0_12:
-  %t$31 = alloca i64
-  store i64 %t$11, ptr %t$31
-  %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
+  %t$32 = alloca i64
+  store i64 %t$11, ptr %t$32
+  %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
   %t$14 = call i64 @stdlib.repl.filter_names_by_prefix(i64 %t$0, i64 %t$11)
-  %t$33 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$34 = alloca i64
-  store i64 %t$14, ptr %t$34
-  %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
+  %t$34 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$35 = alloca i64
+  store i64 %t$14, ptr %t$35
+  %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
   %t$15 = call i64 @sprout_alloc_tuple_blob(i64 16)
   %t$15$ptr = inttoptr i64 %t$15 to ptr
   %t$15$s0 = getelementptr i64, ptr %t$15$ptr, i64 0
   store i64 %t$0, ptr %t$15$s0
   %t$15$s1 = getelementptr i64, ptr %t$15$ptr, i64 1
   store i64 %t$14, ptr %t$15$s1
-  %t$36 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$37 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_12
 arm_1_12:
   call void @sprout_abort_match()
@@ -59069,44 +59164,47 @@ arm_1_7:
   %t$17 = icmp eq i64 %t$5, %t$16
   br i1 %t$17, label %body_1_7, label %arm_2_7
 body_1_7:
-  %t$18 = call i64 @stdlib.repl.completion_roots()
-  %t$19 = call i64 @stdlib.compiler.stateful_session_imports(i64 %p$session)
-  %t$37 = alloca i64
-  store i64 %t$18, ptr %t$37
-  %t$38 = call i64 @sprout_gc_push_i64_root(ptr %t$37)
-  %t$39 = alloca i64
-  store i64 %t$19, ptr %t$39
-  %t$40 = call i64 @sprout_gc_push_i64_root(ptr %t$39)
-  %t$20 = call i64 @stdlib.repl.dotted_completion_candidates(i64 %t$18, i64 %t$0, i64 %t$19)
-  %t$41 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$42 = alloca i64
-  store i64 %t$20, ptr %t$42
-  %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
-  %t$21 = call i64 @stdlib.repl.filter_names_by_prefix(i64 %t$0, i64 %t$20)
-  %t$44 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$45 = alloca i64
-  store i64 %t$21, ptr %t$45
-  %t$46 = call i64 @sprout_gc_push_i64_root(ptr %t$45)
-  %t$22 = call i64 @sprout_alloc_tuple_blob(i64 16)
-  %t$22$ptr = inttoptr i64 %t$22 to ptr
-  %t$22$s0 = getelementptr i64, ptr %t$22$ptr, i64 0
-  store i64 %t$0, ptr %t$22$s0
-  %t$22$s1 = getelementptr i64, ptr %t$22$ptr, i64 1
-  store i64 %t$21, ptr %t$22$s1
-  %t$47 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$18 = call i64 @stdlib.repl.completion_memo(i64 %p$completion_cache)
+  %t$19$fptr = inttoptr i64 %t$18 to ptr
+  %t$19$fgep = getelementptr inbounds i64, ptr %t$19$fptr, i64 0
+  %t$19 = load i64, ptr %t$19$fgep
+  %t$20 = call i64 @stdlib.compiler.stateful_session_imports(i64 %p$session)
+  %t$38 = alloca i64
+  store i64 %t$19, ptr %t$38
+  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
+  %t$40 = alloca i64
+  store i64 %t$20, ptr %t$40
+  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
+  %t$21 = call i64 @stdlib.repl.dotted_completion_candidates(i64 %t$19, i64 %t$0, i64 %t$20)
+  %t$42 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$43 = alloca i64
+  store i64 %t$21, ptr %t$43
+  %t$44 = call i64 @sprout_gc_push_i64_root(ptr %t$43)
+  %t$22 = call i64 @stdlib.repl.filter_names_by_prefix(i64 %t$0, i64 %t$21)
+  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$46 = alloca i64
+  store i64 %t$22, ptr %t$46
+  %t$47 = call i64 @sprout_gc_push_i64_root(ptr %t$46)
+  %t$23 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$23$ptr = inttoptr i64 %t$23 to ptr
+  %t$23$s0 = getelementptr i64, ptr %t$23$ptr, i64 0
+  store i64 %t$0, ptr %t$23$s0
+  %t$23$s1 = getelementptr i64, ptr %t$23$ptr, i64 1
+  store i64 %t$22, ptr %t$23$s1
+  %t$48 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_7
 arm_2_7:
   call void @sprout_abort_match()
   unreachable
 join_7:
-  %t$8 = phi i64 [%t$13, %join_12], [%t$22, %body_1_7]
+  %t$8 = phi i64 [%t$13, %join_12], [%t$23, %body_1_7]
   br label %join_1
 arm_1_1:
   call void @sprout_abort_match()
   unreachable
 join_1:
   %t$2 = phi i64 [%t$8, %join_7]
-  %t$48 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$49 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
 

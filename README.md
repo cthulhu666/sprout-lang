@@ -128,9 +128,11 @@ write `range_down(5, 1)`
 ## Limits (v0)
 
 - **Diagnostics** show `line:col` only: no file path and no source excerpt yet.
-- **Packages** — no package manager. A dotted import outside `stdlib/` needs one
-  `--package-root <dir>`, and without it the import fails silently: the error surfaces
-  later as `Unknown variable` ([packaging-v0.md](./docs/packaging-v0.md) §10).
+- **Packages** — no package manager. A name whose first segment the stdlib owns (a
+  top-level `*.sprout` stem or subdirectory) resolves in the stdlib, short (`math.int`) or
+  prefixed (`stdlib.math.int`). Any other name, dotted or bare, needs one
+  `--package-root <dir>`; without it the import is an "unknown module" error at its line
+  (spec §Imports; [packaging-v0.md](./docs/packaging-v0.md) §10).
 - **Effects** — a function's own effect variable is not checked in its body. A call
   through a parameter `g: Int -> Int !{e}` under a pure signature is accepted, and so
   is a function declared `!{e}` whose body does IO (spec §7, enforcement note). Open

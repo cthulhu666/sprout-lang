@@ -211,6 +211,11 @@ package directory to reach the package's own module:
   under the package root (`<root>/tui/nothing.sprout`): `tui` is a stdlib name, so
   the package directory has to be renamed.
 
+When the package root is the stdlib root there is no second file, so neither case
+applies. The two roots are compared after lexical normalisation (`stdlib`, `./stdlib`
+and `stdlib/` match); a symlink, or an absolute path against a relative one, is not
+recognised as the same directory.
+
 **Upgrade consequence.** A package whose root has a top-level directory or file
 named like a stdlib top-level module cannot import its own modules under that name:
 the import is an error. A stdlib release that adds a top-level module can make a

@@ -62,15 +62,23 @@ fn definition_text(word: String, src: String) -> String !{IO} =
     state <- lsp.build_lsp_state(root, Nil)
     rendered(lsp.definition_for_word(word, src, "file:///entry.spr", state))
 
+# As `definition_text`, with a stdlib root that cannot be listed.
+fn definition_text_unlistable(word: String, src: String) -> String !{IO} =
+  do
+    state <- lsp.build_lsp_state("/no/such/stdlib", Nil)
+    rendered(lsp.definition_for_word(word, src, "file:///entry.spr", state))
+
 fn main() -> Unit !{IO} =
   do
     # A short-form import resolves through the same rule the bundler uses.
     short_qualified <- definition_text("mi.product", "import math.int as mi\n")
     short_selective <- definition_text("product", "import math.int (product)\n")
     long_qualified <- definition_text("mi.product", "import stdlib.math.int as mi\n")
-    run_suite("lsp_driver", cases(short_qualified, short_selective, long_qualified))
+    unlistable <- definition_text_unlistable("mi.product", "import math.int as mi\n")
+    run_suite("lsp_driver", cases(short_qualified, short_selective, long_qualified, unlistable))
 
-fn cases(short_qualified: String, short_selective: String, long_qualified: String) -> Vec TestCase = [
+fn cases(short_qualified: String, short_selective: String, long_qualified: String,
+         unlistable: String) -> Vec TestCase = [
     # parse_content_length
     check_eq("parse_content_length: valid header",
       lsp.parse_content_length("Content-Length: 42"), Just(42)),
@@ -235,5 +243,7 @@ fn cases(short_qualified: String, short_selective: String, long_qualified: Strin
     check_eq("go-to-definition follows a short-form selective import",
       string.contains(short_selective, "/math/int.sprout"), true),
     check_eq("a short and a `stdlib.` spelling find the same file",
-      short_qualified, long_qualified)
+      short_qualified, long_qualified),
+    check_eq("go-to-definition finds nothing when the stdlib root cannot be listed",
+      unlistable, "")
   ]

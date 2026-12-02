@@ -9,6 +9,7 @@ import stdlib.compiler.types as types
 import stdlib.compiler.deriving as deriving
 import stdlib.string as string
 import stdlib.fs as fs
+import stdlib.fs.path as fs_path
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -423,11 +424,13 @@ fn clash_issue(importer: String, spec: module_loader.ImportSpec, stdlib_there: B
 fn module_exists(path: String, load_env: LoadEnv) -> Bool !{IO} =
   if dict_member(path, load_env_overlay(load_env)) then true else fs.is_file(path)
 
-# Both roots are one directory: there is no second file to be ambiguous with.
+# Both roots are one directory: there is no second file to be ambiguous with. The
+# comparison is lexical (`stdlib`, `./stdlib` and `stdlib/` match): it follows no symlink
+# and does not relate an absolute path to a relative one.
 fn package_is_stdlib(roots: module_loader.ModuleRoots) -> Bool =
   match roots.package_roots with
   | Nil -> false
-  | [root | _] -> root == roots.stdlib_root
+  | [root | _] -> fs_path.normalize(root) == fs_path.normalize(roots.stdlib_root)
 
 fn spec_clash(importer: String, spec: module_loader.ImportSpec, roots: module_loader.ModuleRoots,
               load_env: LoadEnv) -> Maybe LoadIssue !{IO} =
