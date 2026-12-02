@@ -1,1 +1,1 @@
-`routes` is read while it is being initialised: routes → index → routes. Pass the value to `index` as a parameter, or write `routes` as a `fn`, which evaluates it at every call
+`routes` is read while it is being initialised: routes → index → routes. Pass the value to `index` as a parameter, or, if `index` does not read `routes` while `routes` is computed, write `routes` as a `fn`

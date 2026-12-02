@@ -1,10 +1,11 @@
-# The fix for `let_instance_cycle.spr`: write `a` as a `fn`.
+# The fix for `let_instance_cycle.spr`: `a` is computed without reaching a method that
+# reads it.
 
 type Foo = Foo
 
-fn a() -> String = to_string(Foo)
+let a = to_string(Foo)
 
 instance ToString Foo
-  fn to_string(x: Foo) -> String = "foo" ++ a()
+  fn to_string(x: Foo) -> String = "foo"
 
-fn main() -> Unit !{IO} = print("ok")
+fn main() -> Unit !{IO} = print(a)

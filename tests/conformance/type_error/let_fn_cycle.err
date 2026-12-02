@@ -1,1 +1,1 @@
-`l` is read while it is being initialised: l → f → l. Pass the value to `f` as a parameter, or write `l` as a `fn`, which evaluates it at every call
+`l` is read while it is being initialised: l → f → l. Pass the value to `f` as a parameter, or, if `f` does not read `l` while `l` is computed, write `l` as a `fn`

@@ -61,16 +61,17 @@ compile_one() {
   fi
 }
 
-# Hundredths. Now: objects 100/100, bytes 101/100. The environment walk: 109/100 and
-# 108/100, which is why the ceilings and not this arm caught it. Pairwise SCC
-# reachability: 231/100 and 264/100.
+# Hundredths. scc family now: objects 100/100, bytes 101/100; let order family: 100/100 and
+# 103/100. The environment walk: 109/100 and 108/100, which is why the ceilings and not
+# this arm caught it. Pairwise SCC reachability: 231/100 and 264/100.
 MAX_GROWTH_PCT=110
 over=0
 
-# price_family <name> <fixture prefix> <max objects> <max bytes> <min objects> <min bytes>
+# price_family <name> <fixture prefix> <max objects> <max bytes> <min objects> <min bytes> <growth hint>
+# The growth hint names what to suspect when per-link cost grows with the chain.
 # The fixtures are tests/cost/<prefix>_{small,large,huge}.sprout, `fn link_<i>` links each.
 price_family() {
-  local name="$1" prefix="$2" max_obj="$3" max_bytes="$4" min_obj="$5" min_bytes="$6"
+  local name="$1" prefix="$2" max_obj="$3" max_bytes="$4" min_obj="$5" min_bytes="$6" growth_hint="$7"
   local small="$ROOT/tests/cost/${prefix}_small.sprout"
   local large="$ROOT/tests/cost/${prefix}_large.sprout"
   local huge="$ROOT/tests/cost/${prefix}_huge.sprout"
@@ -149,10 +150,7 @@ price_family() {
   if [ "$obj_growth" -gt "$MAX_GROWTH_PCT" ] || [ "$sb_growth" -gt "$MAX_GROWTH_PCT" ]; then
     echo "FAIL: per-link $name cost GREW with chain length (objects ${obj_growth}/100, bytes" >&2
     echo "      ${sb_growth}/100; budget ${MAX_GROWTH_PCT}/100), so compile cost is superlinear in" >&2
-    echo "      the number of functions. Suspect a whole-program pass that searches the" >&2
-    echo "      call graph per function or per pair: Phase B's SCC pass did" >&2
-    echo "      (ast_to_ir.pb_hetero_sccs), and Phase A's mutual_reaches per same-arity" >&2
-    echo "      tail edge still does, which these fixtures dodge by alternating arity." >&2
+    echo "      the length of the chain. $growth_hint" >&2
     over=1
   fi
 }
@@ -162,11 +160,13 @@ price_family() {
 # ceilings); pairwise SCC reachability overshot them 7x and 19x before that, on
 # fixtures without the lambda. Floors at half the observation: "cheap" and
 # "compiled nothing" are the same number to a ceiling.
-price_family "scc" scc_chain 11000 520000 2700 129000
+price_family "scc" scc_chain 11000 520000 2700 129000 \
+  "Suspect a whole-program pass that searches the call graph per function or per pair: Phase B's SCC pass did (ast_to_ir.pb_hetero_sccs), and Phase A's mutual_reaches per same-arity tail edge still does, which these fixtures dodge by alternating arity."
 
-# Per link, stage-2: 3249 objects and 218469 arena bytes, growth 100/100 and 103/100.
+# Per link, stage-2: 3253 objects and 218754 arena bytes, growth 100/100 and 103/100.
 # Ceilings at twice that, floors at half.
-price_family "let order" let_chain 6500 440000 1600 109000
+price_family "let order" let_chain 6500 440000 1600 109000 \
+  "Suspect a pass in init_order that rebuilds a whole-program table per node or searches the graph per let."
 
 if [ "$over" -ne 0 ]; then exit 1; fi
 echo "==> scc-cost-gate: within budget"

@@ -25,10 +25,11 @@ import stdlib.string as string
 # its caller built it, and its call site is walked.
 #
 # Resolve rejects a missing instance and fills every dictionary it keeps, so evidence that
-# is unresolved or missing here is an internal error, not a missing edge.
+# is unresolved or missing in a node a `let` reaches is an internal error, not a missing
+# edge. A node no `let` reaches cannot change the order, so it is not checked.
 
-# A name a body may reach, and the body. `shown` is how a diagnostic names it.
-type Node = (id: String, shown: String, kind: NodeKind, body: typed_ast.TypedExpr)
+# A name a body may reach, its parameters and its body. `shown` is how a diagnostic names it.
+type Node = (id: String, shown: String, kind: NodeKind, params: List ast.Param, body: typed_ast.TypedExpr)
 
 type NodeKind deriving (Eq) =
   | FnNode
@@ -42,13 +43,18 @@ type Cx = (index: Set, methods: Dict String, insts: Dict (List String), method_i
 export fn order_lets(prog: typed_ast.TypedProgram) -> Result(source.SourcePos, String) typed_ast.TypedProgram =
   let typed_ast.TypedProgram decls = prog
       nodes = unique_nodes(list_flat_map(decl_nodes, decls))
-      Nothing = find_map(node_unresolved, nodes) else Just err -> Err(err)
       graph = build_graph(nodes, decls)
+      roots = [n.id for n in nodes if n.kind == LetNode]
+      search = Search(graph = graph, position = positions(nodes), lets = set_from_list(roots))
+      reached = visit_roots(search, roots, Dfs(visited = set_empty(), emitted = Nil))
+      ordered = list_reverse(reached.emitted)
+      true = list_length(ordered) == count_let_slots(decls) else Err((no_pos(), dropped_message))
+      Nothing = find_map(node_unresolved, [n for n in nodes if set_member(n.id, reached.visited)])
+        else Just err -> Err(err)
       comps = scc.sccs_in_source_order(list_map(\n -> n.id, nodes), graph)
       by_id = nodes_by_id(nodes)
-      position = positions(nodes)
-      Nothing = find_map(component_cycle(by_id, position, graph, _), comps) else Just err -> Err(err)
-  in Ok(reorder(prog, decls, nodes, position, graph))
+      Nothing = find_map(component_cycle(by_id, graph, _), comps) else Just err -> Err(err)
+  in Ok(reorder(prog, decls, roots, ordered))
 
 # ---------------------------------------------------------------------------
 # Nodes
@@ -56,18 +62,18 @@ export fn order_lets(prog: typed_ast.TypedProgram) -> Result(source.SourcePos, S
 
 fn decl_nodes(d: typed_ast.TypedDecl) -> List Node =
   match d with
-  | typed_ast.TFnDecl name _ _ _ _ body -> [Node(id = name, shown = name, kind = FnNode, body = body)]
-  | typed_ast.TLetDecl name value -> [Node(id = name, shown = name, kind = LetNode, body = value)]
+  | typed_ast.TFnDecl name params _ _ _ body -> [Node(id = name, shown = name, kind = FnNode, params = params, body = body)]
+  | typed_ast.TLetDecl name value -> [Node(id = name, shown = name, kind = LetNode, params = Nil, body = value)]
   | typed_ast.TInstanceDecl constraint _ methods -> list_map(method_node(constraint, _), methods)
   | typed_ast.TExternFnDecl _ _ _ _ -> []
   | typed_ast.TPassThrough _ -> []
 
 fn method_node(constraint: ast.TypeConstraint, m: typed_ast.TypedInstanceMethod) -> Node =
-  let typed_ast.TypedInstanceMethod name _ _ _ _ body = m
+  let typed_ast.TypedInstanceMethod name params _ _ _ body = m
       ast.TypeConstraint cls type_args = constraint
   in Node(id = method_id(typed_ast.constraint_key_from_tc(constraint), name),
           shown = "`" ++ string.after_last_dot(name) ++ "` of `" ++ typed_ast.instance_display(cls, type_args) ++ "`",
-          kind = MethodNode, body = body)
+          kind = MethodNode, params = params, body = body)
 
 # `$` cannot start a source name, so no function or `let` shares it.
 fn method_id(key: typed_ast.InstanceKey, method: String) -> String =
@@ -102,6 +108,10 @@ fn position_of(id: String, position: Dict Int) -> Int =
 
 let unresolved_message: String = "internal error: a dictionary was left unresolved when `let`s were ordered"
 
+let dropped_message: String = "internal error: a `let` was dropped from the initialisation graph"
+
+fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
 fn node_unresolved(n: Node) -> Maybe(source.SourcePos, String) =
   unresolved_in(n.body)
 
@@ -128,7 +138,7 @@ fn evidence_unresolved(ev: typed_ast.Evidence) -> Bool =
 
 fn build_graph(nodes: List Node, decls: List typed_ast.TypedDecl) -> Dict Set =
   let cx = context(nodes, decls)
-  in list_fold(\ (g, n) -> dict_set(n.id, reach(n.body, set_empty(), cx, set_empty()), g), dict_empty(), nodes)
+  in list_fold(\ (g, n) -> dict_set(n.id, reach(n.body, bind_params(n.params, set_empty()), cx, set_empty()), g), dict_empty(), nodes)
 
 fn context(nodes: List Node, decls: List typed_ast.TypedDecl) -> Cx =
   Cx(index = set_from_list([n.id for n in nodes if n.kind != MethodNode]),
@@ -288,11 +298,12 @@ fn add_instance_methods(key: typed_ast.InstanceKey, cx: Cx, acc: Set) -> Set =
 # ---------------------------------------------------------------------------
 
 # A component with another member, or a node with an edge to itself, holds a cycle. It is
-# an error when a `let` is on it, reported at the earliest `let` written.
-fn component_cycle(by_id: Dict Node, position: Dict Int, graph: Dict Set, comp: List String)
+# an error when a `let` is on it, reported against the one whose name sorts first, so moving
+# a declaration cannot change which one.
+fn component_cycle(by_id: Dict Node, graph: Dict Set, comp: List String)
     -> Maybe(source.SourcePos, String) =
   let members = list_filter_map(\id -> dict_get(id, by_id), comp)
-      lets = sort_by(\n -> position_of(n.id, position), list_filter(\n -> n.kind == LetNode, members))
+      lets = sort_by(\n -> n.id, list_filter(\n -> n.kind == LetNode, members))
       [start | _] = lets else Nothing
   in if list_length(comp) > 1 || reaches(start.id, start.id, graph)
      then Just(cycle_error(start, members, by_id, graph))
@@ -349,18 +360,22 @@ export fn let_cycle_msg(l: String, path: List String, lets: Set, methods: Set) -
     ++ string.join(" → ", list_map(string.after_last_dot, path)) ++ ". " ++ cycle_hint(l, path, lets, methods)
 
 # The hint names what reads the `let` back: a function takes the value as a parameter, a
-# method cannot, and a `let` that reads itself has none.
+# method cannot. A `fn` helps only where the read back never runs while the `let` is
+# computed; in a real cycle it would recurse forever, so the hint says so.
 fn cycle_hint(l: String, path: List String, lets: Set, methods: Set) -> String =
-  match list_reverse(path) with
-  | [_, reader | _] ->
-      if reader == l then "A top-level `let` cannot read itself"
-      else if set_member(reader, lets) then "Write one of them as a `fn`, which evaluates it at every call"
-      else if set_member(reader, methods) then
-        "Write `" ++ string.after_last_dot(l) ++ "` as a `fn`, which evaluates it at every call"
-      else
-        "Pass the value to `" ++ string.after_last_dot(reader) ++ "` as a parameter, or write `"
-          ++ string.after_last_dot(l) ++ "` as a `fn`, which evaluates it at every call"
-  | _ -> "A top-level `let` cannot read itself"
+  let name = "`" ++ string.after_last_dot(l) ++ "`"
+  in match list_reverse(path) with
+     | [_, reader | _] ->
+         if reader == l then "A top-level `let` cannot read itself"
+         else if set_member(reader, lets) then "Each needs the other first, so define one of them without the other"
+         else if set_member(reader, methods) then
+           "Compute " ++ name ++ " without reaching " ++ reader ++ ", or, if it does not read "
+             ++ name ++ " while " ++ name ++ " is computed, write " ++ name ++ " as a `fn`"
+         else
+           let r = "`" ++ string.after_last_dot(reader) ++ "`"
+           in "Pass the value to " ++ r ++ " as a parameter, or, if " ++ r ++ " does not read "
+                ++ name ++ " while " ++ name ++ " is computed, write " ++ name ++ " as a `fn`"
+     | _ -> "A top-level `let` cannot read itself"
 
 # ---------------------------------------------------------------------------
 # Order
@@ -372,20 +387,17 @@ type Search = (graph: Dict Set, position: Dict Int, lets: Set)
 # newest first.
 type Dfs = (visited: Set, emitted: List String)
 
+fn reorder(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl, roots: List String,
+           ordered: List String) -> typed_ast.TypedProgram =
+  if ordered == roots then prog
+  else typed_ast.TypedProgram(permute_lets(decls, ordered, lets_by_name(decls), Nil))
+
 # Depth first from each `let` in source order, emitting a `let` once everything it reaches is
 # done. With no cycle through a `let`, what it reaches is finished before it, so this is a
 # dependency order. A `let` is reached before it is a root only when an earlier one reaches
 # it, so a source order that already works is kept. Nothing is memoised but the visited set:
 # a reachable set recorded per function is wrong inside `f ↔ g`, where the first to finish
 # records what it saw while the other was still open.
-fn reorder(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl, nodes: List Node,
-           position: Dict Int, graph: Dict Set) -> typed_ast.TypedProgram =
-  let roots = [n.id for n in nodes if n.kind == LetNode]
-      search = Search(graph = graph, position = position, lets = set_from_list(roots))
-      ordered = list_reverse(visit_roots(search, roots, Dfs(visited = set_empty(), emitted = Nil)).emitted)
-  in if ordered == roots || list_length(ordered) != count_let_slots(decls) then prog
-     else typed_ast.TypedProgram(permute_lets(decls, ordered, lets_by_name(decls), Nil))
-
 fn visit_roots(search: Search, roots: List String, st: Dfs) -> Dfs =
   match roots with
   | [] -> st

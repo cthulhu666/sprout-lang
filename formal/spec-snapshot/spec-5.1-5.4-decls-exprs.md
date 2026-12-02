@@ -97,8 +97,9 @@ whose instance is known reaches that method, and the methods of the instances it
 needs. A dictionary passed on as a value reaches every method of its instance, of the
 instances its context needs and of its superclass instances. A `let` that reaches itself is
 an error naming the path (`` `l` is read while it is being initialised: l → f → l ``), the
-cycle of §7 rule 16. Pass the value to `f` as a parameter, or write `l` as a `fn`, which
-evaluates it at every call. A module whose source order is already a dependency order keeps
+cycle of §7 rule 16, reported against the `let` on the cycle whose name sorts first, at its
+initializer. The fix is to pass the value to `f` as a parameter; writing `l` as a `fn` helps
+only when `f` does not read `l` while `l` is computed, and otherwise recurses. A module whose source order is already a dependency order keeps
 it. Imported modules initialise first.
 
 **Type annotation.** A top-level `let` binding may carry an optional type annotation

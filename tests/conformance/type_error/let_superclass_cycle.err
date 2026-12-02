@@ -1,1 +1,1 @@
-`a` is read while it is being initialised: a → `name` of `Named Foo` → a. Write `a` as a `fn`, which evaluates it at every call
+`a` is read while it is being initialised: a → `name` of `Named Foo` → a. Compute `a` without reaching `name` of `Named Foo`, or, if it does not read `a` while `a` is computed, write `a` as a `fn`

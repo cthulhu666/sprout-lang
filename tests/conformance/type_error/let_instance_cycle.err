@@ -1,1 +1,1 @@
-`a` is read while it is being initialised: a → `to_string` of `ToString Foo` → a. Write `a` as a `fn`, which evaluates it at every call
+`a` is read while it is being initialised: a → `to_string` of `ToString Foo` → a. Compute `a` without reaching `to_string` of `ToString Foo`, or, if it does not read `a` while `a` is computed, write `a` as a `fn`
