@@ -35,7 +35,9 @@ fn check_minted(state: TestState) -> Unit !{IO} =
                   to_string(id))
         assert_eq(state, "v4 sets the version digit", string.slice_dl(14, 1, to_string(id)), "4")
         assert_true(state, "v4 sets the variant digit",
-                    string.contains_dl(string.slice_dl(19, 1, to_string(id)), "89ab"))
+                    string.contains_dl(string.slice_dl(19, 1, to_string(id)), variant_digits))
+
+let variant_digits: String = "89ab"
 
 fn main() -> Unit !{IO} =
   do

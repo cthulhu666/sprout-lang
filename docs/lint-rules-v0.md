@@ -553,6 +553,19 @@ attempts one. And the first two rows raise a real architectural question: an `Ex
 cannot express a `Pattern` pattern or a repetition. v0 does not need either, but the module should be
 shaped so `Pattern` holes can be added without inverting it.
 
+**Added since: `literal-haystack`** (`docs/string-api-v0.md` §6; the `_dl` spellings go with step
+2c). Reports a call to `contains`, `starts_with`, `ends_with`, `find`, `split`, `split_once`,
+`rsplit_once`, `strip_prefix`, `strip_suffix` or `substring_after_last` whose last argument is a
+string literal (a template with no `${}` counts). `stdlib.string` takes the searched string last, so
+a literal there is usually an old-order call that still type-checks. A call whose first argument is
+also a literal is skipped: two literals read the same in either order. When the literal really is
+the searched string, bind it to a name first (`let digits: String = "89ab"`). Procedural, for two
+reasons: the callee is resolved from the import header read as text (`import stdlib.string`, `as
+str`, or a selective list; a bare `contains` counts only when listed), and a pipe has to be told
+from a call. The parser desugars `x |> f(a)` to `f(a, x)` anchored at the `|>` token; the rule
+skips those, so a piped literal is taken as the haystack. Only file-wide suppression exists
+(`# sprout-ignore-all lint/literal-haystack: <reason>`), so naming the literal is the usual fix.
+
 ## 10. Cost: derive at build time
 
 Measured in this worktree:

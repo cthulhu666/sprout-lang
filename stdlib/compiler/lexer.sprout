@@ -87,8 +87,10 @@ fn is_keyword(raw: String) -> Bool =
 # run before a `..` so that an identifier on the left cannot hide the operator
 # from that check. A float keeps its dot too — `scan_float_frac_end` consumes it
 # from the digit-run path, which also runs first.
+let single_symbol_chars: String = "()=,:+-*/<>\\!{}[]|."
+
 fn single_symbol(ch: Char) -> Bool =
-  string.contains_dl(char_to_string(ch), "()=,:+-*/<>\\!{}[]|.")
+  string.contains_dl(char_to_string(ch), single_symbol_chars)
 
 fn emit_token(kind: token.TokenKind, raw: String, start: source.SourceCursor, end: source.SourceCursor) -> token.Token =
   token.Token(kind, slice_between(raw, start, end), cursor_position(start))

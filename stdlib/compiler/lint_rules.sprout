@@ -1340,6 +1340,189 @@ fn any_name_is_combinator(names: List String) -> Bool =
   any(\ (n: String) -> list_member(string.trim(n), combinator_names), names)
 
 # ---------------------------------------------------------------------------
+# Rule: literal-haystack
+#
+# `stdlib.string` takes the searched string last (`contains(needle, raw)`). A call
+# written in the old order type-checks with the arguments swapped, and the tell is
+# a string literal in the LAST position. Matching the `_dl` names is temporary: it
+# goes when the plain names come back (docs/string-api-v0.md §6, step 2c).
+#
+# Which spellings reach the module is read off the import header as text, because
+# `ast_findings` strips the header before parsing. A bare name counts only when a
+# selective import brings it in, so a local `contains` is never reported.
+#
+# A call whose first argument is a literal too is skipped (see `first_arg_is_literal`).
+# A pipe is skipped: `x |> string.contains("lit")` fills the last argument with `x`,
+# and `"lit" |> string.contains(n)` makes the literal the haystack on purpose. The
+# parser desugars a pipe into a plain call anchored at the `|>` token, so that is
+# the one thing telling it from `string.contains(n, "lit")`.
+
+let literal_haystack_rule_id: String = "literal-haystack"
+
+let haystack_fns: List String =
+  ["contains", "starts_with", "ends_with", "find", "split", "split_once", "rsplit_once",
+   "strip_prefix", "strip_suffix", "substring_after_last"]
+
+let haystack_names: List String =
+  list_append(haystack_fns, list_map(\ (n: String) -> n ++ "_dl", haystack_fns))
+
+fn literal_haystack_message(callee: String) -> String =
+  "`" ++ callee ++ "` takes the searched string last; a literal here usually means the old "
+  ++ "argument order. Swap the arguments, or bind the literal to a name if it really is the searched string."
+
+fn is_string_module(path: String) -> Bool = path == "stdlib.string" || path == "string"
+
+# The import statements of the header, one string each, a wrapped list included.
+fn import_statements(src: String) -> List String =
+  match string.split_dl("\nimport ", "\n" ++ string.join("\n", list_map(import_header_text, header_lines(src)))) with
+  | [_ | statements] -> statements
+  | [] -> Nil
+
+fn import_header_text(numbered: (Int, String)) -> String =
+  source.strip_line_comment(header_line_text(numbered))
+
+fn last_segment(path: String) -> String =
+  let Just(_, seg) = string.rsplit_once_dl(".", path) else path
+  in seg
+
+fn before_close(listed: String) -> String =
+  let Just(inside, _) = string.split_once_dl(")", listed) else listed
+  in inside
+
+fn qualified_callees(prefix: String) -> List String =
+  list_map(\ (n: String) -> prefix ++ "." ++ n, haystack_names)
+
+# The spellings one `import` statement (without its keyword) gives a flagged function:
+# `prefix.name` for a whole-module import, the bare name for a selective one.
+fn import_callees(stmt: String) -> List String =
+  match string.split_once_dl("(", stmt) with
+  | Just (head, tail) ->
+      if is_string_module(string.trim(head)) then
+        before_close(tail)
+        |> string.replace_all(",", " ")
+        |> string.words
+        |> list_filter(\ (n: String) -> list_member(n, haystack_names))
+      else Nil
+  | Nothing ->
+      match string.words(stmt) with
+      | [path, "as", alias | _] -> if is_string_module(path) then qualified_callees(alias) else Nil
+      | [path | _] -> if is_string_module(path) then qualified_callees(last_segment(path)) else Nil
+      | [] -> Nil
+
+fn haystack_callees(src: String) -> List String =
+  concat_map(import_callees, import_statements(src))
+
+# A plain string, or a template with nothing interpolated.
+fn is_string_literal(e: ast.Expr) -> Bool =
+  match e with
+  | ast.StringExpr _ _ -> true
+  | ast.StringTemplateExpr parts _ -> all(is_lit_part, parts)
+  | _ -> false
+
+fn is_lit_part(p: ast.TemplateExprPart) -> Bool =
+  match p with
+  | ast.LitPart _ -> true
+  | ast.InterpPart _ -> false
+
+fn last_arg_is_literal(args: List ast.Expr) -> Bool =
+  match list_reverse(args) with
+  | [last | _] -> is_string_literal(last)
+  | [] -> false
+
+# Two literals read the same in either order, so the shape cannot say which one is
+# the needle. Only a literal last next to a non-literal first is the tell.
+fn first_arg_is_literal(args: List ast.Expr) -> Bool =
+  match args with
+  | [first | _] -> is_string_literal(first)
+  | [] -> false
+
+fn is_pipe_call(lines: Vec String, pos: source.SourcePos) -> Bool =
+  string.starts_with_dl("|>", rest_of_line(lines, pos.line, pos.column))
+
+fn literal_haystack_finding(callees: List String, lines: Vec String, call: ast.Expr) -> Maybe LintFinding =
+  match call with
+  | ast.CallExpr (ast.VarExpr name _) args pos ->
+      if list_member(name, callees) && last_arg_is_literal(args) && !first_arg_is_literal(args)
+         && !is_pipe_call(lines, pos)
+      then Just(mk_finding(pos, literal_haystack_rule_id, literal_haystack_message(name)))
+      else Nothing
+  | _ -> Nothing
+
+fn literal_haystack_findings(src: String, lines: Vec String, prog: ast.Program) -> List LintFinding =
+  match prog with
+  | ast.Program decls _ ->
+      let callees = haystack_callees(src)
+      in if list_is_empty(callees) then Nil
+         else list_filter_map(\ (c: ast.Expr) -> literal_haystack_finding(callees, lines, c),
+                              concat_map(calls_in_decl, decls))
+
+# Every call node in a declaration, nested ones included. Shaped like
+# `patterns_in_expr`: a form missed here is a silent false negative.
+fn calls_in_decl(d: ast.Decl) -> List ast.Expr =
+  match d with
+  | ast.FnDecl _ _ _ _ _ _ body _ -> calls_in_expr(body)
+  | ast.LetDecl _ body _ _ -> calls_in_expr(body)
+  | ast.InstanceDecl _ _ _ methods _ -> concat_map(calls_in_method, methods)
+  | _ -> Nil
+
+fn calls_in_method(m: ast.InstanceMethodImpl) -> List ast.Expr =
+  match m with
+  | ast.InstanceMethodImpl _ _ _ _ _ _ body -> calls_in_expr(body)
+
+fn calls_in_expr(e: ast.Expr) -> List ast.Expr =
+  match e with
+  | ast.CallExpr callee args _ -> Cons(e, calls_in_expr(callee) ++ calls_in_exprs(args))
+  | ast.MatchExpr scrut branches _ ->
+      calls_in_expr(scrut) ++ concat_map(calls_in_branch, branches)
+  | ast.IfExpr cond then_ else_ _ -> calls_in_expr(cond) ++ calls_in_expr(then_) ++ calls_in_expr(else_)
+  | ast.TupleExpr elems _ -> calls_in_exprs(elems)
+  | ast.BinaryExpr _ left right _ -> calls_in_expr(left) ++ calls_in_expr(right)
+  | ast.UnaryExpr _ operand _ -> calls_in_expr(operand)
+  | ast.LambdaExpr _ body _ -> calls_in_expr(body)
+  | ast.DoExpr steps _ -> calls_in_do_steps(steps)
+  | ast.RecordExpr _ fields _ -> calls_in_record_fields(fields)
+  | ast.GetFieldExpr rec_expr _ _ -> calls_in_expr(rec_expr)
+  | ast.RecordUpdateExpr base fields _ -> calls_in_expr(base) ++ calls_in_record_fields(fields)
+  | ast.IntRangeExpr lo hi _ -> calls_in_expr(lo) ++ calls_in_expr(hi)
+  | ast.StringTemplateExpr parts _ -> concat_map(calls_in_part, parts)
+  | ast.ComprehensionExpr elem gens _ -> calls_in_expr(elem) ++ concat_map(calls_in_gen, gens)
+  | ast.LetBindExpr pat value els body pos -> calls_in_expr(ast.let_bind_match(pat, value, els, body, pos))
+  | ast.TryExpr operand _ -> calls_in_expr(operand)
+  | _ -> Nil
+
+fn calls_in_exprs(exprs: List ast.Expr) -> List ast.Expr =
+  concat_map(calls_in_expr, exprs)
+
+fn calls_in_do_steps(steps: List ast.DoStep) -> List ast.Expr =
+  match steps with
+  | [] -> Nil
+  | [ast.DoPatStep kind pat value els pos | rest] ->
+      calls_in_do_steps(ast.do_pat_steps(kind, pat, value, els, rest, pos))
+  | [ast.DoBindStep _ value | rest] -> calls_in_expr(value) ++ calls_in_do_steps(rest)
+  | [ast.DoLetStep _ value | rest] -> calls_in_expr(value) ++ calls_in_do_steps(rest)
+  | [ast.DoExprStep value | rest] -> calls_in_expr(value) ++ calls_in_do_steps(rest)
+
+fn calls_in_record_fields(fields: List ast.RecordField) -> List ast.Expr =
+  concat_map(calls_in_field, fields)
+
+fn calls_in_field(f: ast.RecordField) -> List ast.Expr =
+  match f with
+  | ast.RecordField _ value -> calls_in_expr(value)
+
+fn calls_in_branch(b: ast.MatchBranch) -> List ast.Expr =
+  match b with
+  | ast.MatchBranch _ body -> calls_in_expr(body)
+
+fn calls_in_part(p: ast.TemplateExprPart) -> List ast.Expr =
+  match p with
+  | ast.LitPart _ -> Nil
+  | ast.InterpPart part -> calls_in_expr(part)
+
+fn calls_in_gen(g: ast.ComprehensionGen) -> List ast.Expr =
+  match g with
+  | ast.ComprehensionGen _ src guards -> calls_in_expr(src) ++ calls_in_exprs(guards)
+
+# ---------------------------------------------------------------------------
 # Suppression directives
 #
 # `# sprout-ignore-all lint/<rule>: <reason>` turns one rule off for the whole
@@ -1478,7 +1661,8 @@ fn ast_findings(src: String, tokenized: Result token.TokenizeError (Vec token.To
                                           list_shape_message),
                  list_append(chain_findings(lines, pats, chain_terminates_in_wildcard,
                                             "list-prefix-pattern", list_prefix_message),
-                             brace_body_findings(toks))))
+                             list_append(brace_body_findings(toks),
+                                         literal_haystack_findings(src, lines, prog)))))
 
 fn program_patterns(prog: ast.Program) -> List ast.Pattern =
   match prog with
