@@ -215,15 +215,15 @@ fn adjacent_lines(lines: List String, a: String, b: String) -> Bool =
   | [l1 | rest] ->
       match rest with
       | [l2 | _] ->
-          if string.contains_dl(a, l1) && string.contains_dl(b, l2) then true
+          if string.contains(a, l1) && string.contains(b, l2) then true
           else adjacent_lines(rest, a, b)
       | [] -> false
   | [] -> false
 
 fn count_substr(haystack: String, needle: String) -> Int =
-  match string.find_dl(needle, haystack) with
+  match string.find(needle, haystack) with
   | Nothing -> 0
-  | Just pos -> 1 + count_substr(string.drop_dl(pos + string.length(needle), haystack), needle)
+  | Just pos -> 1 + count_substr(string.drop(pos + string.length(needle), haystack), needle)
 
 # Root-stack depth on reaching the first line that contains `stop`: each push is
 # +1, each `pop_roots(i64 N)` is -N.
@@ -231,21 +231,21 @@ fn root_depth_before(lines: List String, stop: String, depth: Int) -> Int =
   match lines with
   | Nil -> -1000
   | Cons l rest ->
-      if string.contains_dl(stop, l) then depth
-      else if string.contains_dl("@sprout_gc_push_i64_root", l) || string.contains_dl("@sprout_gc_push_scan_root", l)
+      if string.contains(stop, l) then depth
+      else if string.contains("@sprout_gc_push_i64_root", l) || string.contains("@sprout_gc_push_scan_root", l)
       then root_depth_before(rest, stop, depth + 1)
       else root_depth_before(rest, stop, depth - pop_count(l))
 
 fn pop_count(line: String) -> Int =
-  match string.find_dl("@sprout_gc_pop_roots(i64 ", line) with
+  match string.find("@sprout_gc_pop_roots(i64 ", line) with
   | Nothing -> 0
   | Just pos ->
-      let tail = string.drop_dl(pos + string.length("@sprout_gc_pop_roots(i64 "), line)
+      let tail = string.drop(pos + string.length("@sprout_gc_pop_roots(i64 "), line)
       in
-        match string.find_dl(")", tail) with
+        match string.find(")", tail) with
         | Nothing -> 0
         | Just stop ->
-            match parse_int(string.take_dl(stop, tail)) with
+            match parse_int(string.take(stop, tail)) with
             | Nothing -> 0
             | Just n -> n
 
@@ -280,11 +280,11 @@ fn main() -> Unit !{IO} =
     let rw = ast_to_ir.mutual_tco_rewrite_fn(make_a(), Cons(("main.b", 2), Nil))
     let rir = ir_lowering.lower_fn_with_table(rw, dict_empty())
     assert_true(state, "cycle edge: emits musttail to the partner",
-      string.contains_dl("musttail call i64 @main.b", rir))
+      string.contains("musttail call i64 @main.b", rir))
     assert_true(state, "cycle edge: plain (non-tail) call to partner is gone",
-      string.contains_dl("%r = call i64 @main.b", rir) == false)
+      string.contains("%r = call i64 @main.b", rir) == false)
     assert_true(state, "cycle edge: musttail is followed by ret",
-      string.contains_dl("ret i64 %r", rir))
+      string.contains("ret i64 %r", rir))
     assert_true(state, "cycle edge: join phi lost the elseb incoming (no dangling phi)",
       phi_incoming_count(fn_blocks(rw), "joinb") == 1)
 
@@ -292,47 +292,47 @@ fn main() -> Unit !{IO} =
     let bad = ast_to_ir.mutual_tco_rewrite_fn(make_a(), Cons(("main.b", 3), Nil))
     let bir = ir_lowering.lower_fn_with_table(bad, dict_empty())
     assert_true(state, "arity mismatch: NOT rewritten (stays a plain call)",
-      string.contains_dl("musttail", bir) == false)
+      string.contains("musttail", bir) == false)
     assert_true(state, "arity mismatch: plain call retained",
-      string.contains_dl("call i64 @main.b", bir))
+      string.contains("call i64 @main.b", bir))
 
     # 3. Self-TCO'd function → its mutual edge is a musttail too, after the loop's
     # stackrestore (the sp is the IRTcoEntry's).
     let stc = ast_to_ir.mutual_tco_rewrite_fn(make_self_tco_fn(), Cons(("main.b", 2), Nil))
     let sir = ir_lowering.lower_fn_with_table(stc, dict_empty())
-    let slines = string.split_dl("\n", sir)
+    let slines = string.split("\n", sir)
     assert_true(state, "self-TCO'd fn: mutual edge is musttail",
-      string.contains_dl("musttail call i64 @main.b", sir))
+      string.contains("musttail call i64 @main.b", sir))
     assert_true(state, "self-TCO'd fn: stackrestore(sp) immediately before the musttail",
       adjacent_lines(slines, "call void @llvm.stackrestore(ptr %sp)", "musttail call i64 @main.b"))
     assert_true(state, "self-TCO'd fn: ret immediately after the musttail",
       adjacent_lines(slines, "musttail call i64 @main.b", "ret i64 %r"))
     assert_true(state, "self-TCO'd fn: plain call to partner is gone",
-      string.contains_dl("%r = call i64 @main.b", sir) == false)
+      string.contains("%r = call i64 @main.b", sir) == false)
 
     # 3a. Same fn through rooting: no IRRoot, so the stack save/restore pair is
     # cleared from the entry, the back-edge and the tail call alike.
     let sir_rooted = lower_rooted(stc, 600)
     assert_true(state, "self-TCO'd fn, no roots: still musttail",
-      string.contains_dl("musttail call i64 @main.b", sir_rooted))
+      string.contains("musttail call i64 @main.b", sir_rooted))
     assert_true(state, "self-TCO'd fn, no roots: no stackrestore left",
-      string.contains_dl("stackrestore", sir_rooted) == false)
+      string.contains("stackrestore", sir_rooted) == false)
     assert_true(state, "self-TCO'd fn, no roots: no stacksave left",
-      string.contains_dl("stacksave", sir_rooted) == false)
+      string.contains("stacksave", sir_rooted) == false)
 
     # 3a'. A self loop with a base case, a self edge and a partner edge, run the
     # way the pipeline does: self-TCO, then mutual-TCO, then rooting.
     let loop_fn = self_then_mutual(make_self_loop_fn())
     let loop_ir = ir_lowering.lower_fn_with_table(loop_fn, dict_empty())
-    let loop_lines = string.split_dl("\n", loop_ir)
+    let loop_lines = string.split("\n", loop_ir)
     assert_true(state, "self loop + partner: partner edge is musttail",
-      string.contains_dl("musttail call i64 @main.b", loop_ir))
+      string.contains("musttail call i64 @main.b", loop_ir))
     assert_true(state, "self loop + partner: stackrestore(sp) immediately before the musttail",
       adjacent_lines(loop_lines, "call void @llvm.stackrestore(ptr", "musttail call i64 @main.b"))
     assert_true(state, "self loop + partner: one stacksave, a restore on the back-edge and one on the tail call",
       count_substr(loop_ir, "@llvm.stacksave") == 1 && count_substr(loop_ir, "@llvm.stackrestore") == 2)
     assert_true(state, "self loop + partner: back-edge kept",
-      string.contains_dl("br label %tco_loop", loop_ir))
+      string.contains("br label %tco_loop", loop_ir))
     assert_true(state, "self loop + partner: join phi keeps only the base-case incoming",
       phi_incoming_count(fn_blocks(loop_fn), "joinb") == 1)
 
@@ -340,11 +340,11 @@ fn main() -> Unit !{IO} =
     # the root allocas, so a root still pushed there would leave a dangling slot.
     let rooted_fn = self_then_mutual_rooted(make_rooted_self_loop_fn())
     let rooted_ir = ir_lowering.lower_fn_with_table(rooted_fn, dict_empty())
-    let rooted_lines = string.split_dl("\n", rooted_ir)
+    let rooted_lines = string.split("\n", rooted_ir)
     assert_true(state, "rooted self loop: the heap param is in the frame",
-      string.contains_dl("@sprout_gc_push_scan_root", rooted_ir))
+      string.contains("@sprout_gc_push_scan_root", rooted_ir))
     assert_true(state, "rooted self loop: a block-local value is rooted across the second alloc",
-      string.contains_dl("@sprout_gc_push_i64_root", rooted_ir))
+      string.contains("@sprout_gc_push_i64_root", rooted_ir))
     assert_true(state, "rooted self loop: stackrestore kept (the fn has roots)",
       adjacent_lines(rooted_lines, "call void @llvm.stackrestore(ptr", "musttail call i64 @main.b"))
     assert_true(state, "rooted self loop: no root pushed at the musttail (pushes - pops == 0)",
@@ -355,23 +355,23 @@ fn main() -> Unit !{IO} =
     let nb = self_then_mutual(make_no_base_fn())
     let nb_ir = ir_lowering.lower_fn_with_table(nb, dict_empty())
     assert_true(state, "no base case: partner edge is musttail",
-      string.contains_dl("musttail call i64 @main.b", nb_ir))
+      string.contains("musttail call i64 @main.b", nb_ir))
     assert_true(state, "no base case: self edge is a back-edge",
-      string.contains_dl("br label %tco_loop", nb_ir))
+      string.contains("br label %tco_loop", nb_ir))
     assert_true(state, "no base case: emptied join block is gone (no phi, no reference)",
-      string.contains_dl("joinb", nb_ir) == false && string.contains_dl(" phi ", nb_ir) == false)
+      string.contains("joinb", nb_ir) == false && string.contains(" phi ", nb_ir) == false)
     assert_true(state, "no base case: every block ends in a terminator",
       all_blocks_terminated(fn_blocks(nb)))
     assert_true(state, "no base case: ends in IRTcoBack or musttail only (no ret of a phi)",
-      string.contains_dl("ret i64 %m", nb_ir) == false)
+      string.contains("ret i64 %m", nb_ir) == false)
 
     # 3b. Non-tail self-call → skipped (tailcallelim would break the musttail).
     let slf = ast_to_ir.mutual_tco_rewrite_fn(make_self_calling_fn(), Cons(("main.b", 2), Nil))
     let slfir = ir_lowering.lower_fn_with_table(slf, dict_empty())
     assert_true(state, "non-tail self-call: mutual edge skipped (no musttail)",
-      string.contains_dl("musttail", slfir) == false)
+      string.contains("musttail", slfir) == false)
     assert_true(state, "non-tail self-call: partner call stays a plain call",
-      string.contains_dl("call i64 @main.b", slfir))
+      string.contains("call i64 @main.b", slfir))
 
     # 3c. A musttail carrier marks EVERY call noinline — the musttail one included,
     # or the inliner pulls the partner in through the tail edge and makes the carrier
@@ -379,27 +379,27 @@ fn main() -> Unit !{IO} =
     let carrier = ir_lowering.lower_fn_with_table(
       ast_to_ir.mutual_tco_rewrite_fn(make_two_call_fn(), Cons(("main.b", 2), Nil)), dict_empty())
     assert_true(state, "musttail carrier: the partner edge is still musttail",
-      string.contains_dl("musttail call i64 @main.b", carrier))
+      string.contains("musttail call i64 @main.b", carrier))
     assert_true(state, "musttail carrier: the musttail call itself carries noinline",
-      string.contains_dl("musttail call i64 @main.b(i64 %p$x, i64 %p$y) noinline", carrier))
+      string.contains("musttail call i64 @main.b(i64 %p$x, i64 %p$y) noinline", carrier))
     assert_true(state, "musttail carrier: its other direct call carries noinline",
-      string.contains_dl("@main.z(i64 %p$x, i64 %p$y) noinline", carrier))
+      string.contains("@main.z(i64 %p$x, i64 %p$y) noinline", carrier))
     assert_true(state, "no musttail: plain calls carry no noinline",
-      string.contains_dl("noinline", bir) == false)
+      string.contains("noinline", bir) == false)
 
     # 4. Non-i64 return → skipped.
     let i1f = ast_to_ir.mutual_tco_rewrite_fn(make_i1_fn(), Cons(("main.b", 2), Nil))
     let i1ir = ir_lowering.lower_fn_with_table(i1f, dict_empty())
     assert_true(state, "i1-returning fn: skipped (no musttail)",
-      string.contains_dl("musttail", i1ir) == false)
+      string.contains("musttail", i1ir) == false)
 
     # 5. No eligible targets → unchanged.
     let none = ast_to_ir.mutual_tco_rewrite_fn(make_a(), Nil)
     let nir = ir_lowering.lower_fn_with_table(none, dict_empty())
     assert_true(state, "no eligible targets: unchanged (plain call kept)",
-      string.contains_dl("call i64 @main.b", nir))
+      string.contains("call i64 @main.b", nir))
     assert_true(state, "no eligible targets: no musttail",
-      string.contains_dl("musttail", nir) == false)
+      string.contains("musttail", nir) == false)
 
     # 6. Eligibility logic: a 2-cycle a<->b (arity 2, i64) yields both edges.
     let raw = Cons(("a", (false, set_insert("b", set_empty()))),

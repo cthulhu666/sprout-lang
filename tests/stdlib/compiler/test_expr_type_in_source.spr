@@ -115,7 +115,7 @@ fn is_scheme_ok(r: compiler.ExprSchemeResult) -> Bool =
 
 # `== false` rather than a prefix `!` on the call: the formatter renders `!f(x)` as
 # `! f (x)`, which reads worse than the comparison it replaces.
-fn mentions_no_effect(text: String) -> Bool = string.contains_dl("!{", text) == false
+fn mentions_no_effect(text: String) -> Bool = string.contains("!{", text) == false
 
 # A `<-` bind strips the Maybe off an effectful function's result, so the Maybe is
 # matched at the call instead. "" stands for "no type": a Scheme never renders empty.
@@ -134,17 +134,17 @@ fn main() -> Unit !{IO} =
 
     # --- the rendered form, which is what hover shows ---
     literal <- rendered_type(plain_source(), "42", sr, Nil, cache)
-    assert_true(state, "a literal's type is reported", string.contains_dl("Int", literal))
+    assert_true(state, "a literal's type is reported", string.contains("Int", literal))
 
     bound <- rendered_type(plain_source(), "answer", sr, Nil, cache)
     assert_true(state, "a name declared in the source has its type reported",
-      string.contains_dl("Int", bound))
+      string.contains("Int", bound))
 
     # A function's type must render as a function, not as its result. Sprout function
     # types are curried, so the arrow is what distinguishes them.
     fn_type <- rendered_type(plain_source(), "twice", sr, Nil, cache)
     assert_true(state, "a function's type renders as a function type, not as its result",
-      string.contains_dl("->", fn_type))
+      string.contains("->", fn_type))
 
     # --- the Scheme form, which eval needs ---
     scheme <- compiler.scheme_of_expr_in_source(plain_source(), "answer", sr, Nil, cache)
@@ -159,39 +159,39 @@ fn main() -> Unit !{IO} =
     # lost. The checked env had `Unit !{IO}` under the name's own key the whole time.
     nullary_effect <- rendered_type(effectful_source(), "boot", sr, Nil, cache)
     assert_true(state, "a nullary effectful function reports its effect",
-      string.contains_dl("!{IO}", nullary_effect))
+      string.contains("!{IO}", nullary_effect))
 
     entry_main <- rendered_type(entry_main_source, "main", sr, Nil, cache)
     assert_true(state, "a headerless entry's main resolves bare",
-      string.contains_dl("!{IO}", entry_main))
+      string.contains("!{IO}", entry_main))
 
     named_main <- rendered_type(named_entry_main_source(), "main", sr, Nil, cache)
     assert_true(state, "a named entry's main resolves bare",
-      string.contains_dl("!{IO}", named_main))
+      string.contains("!{IO}", named_main))
 
     # The control that says the fix is about the Scheme and not about effects generally:
     # this one already worked, because its effect rides on the arrow inside the type.
     arrow_effect <- rendered_type(effectful_source(), "shout", sr, Nil, cache)
     assert_true(state, "an effectful function with a parameter still reports its effect",
-      string.contains_dl("!{IO}", arrow_effect))
+      string.contains("!{IO}", arrow_effect))
 
     # The opposite control. Without it, "always print !{IO}" would satisfy the assertions
     # above, and every pure function would start reading as effectful.
     pure_nullary <- rendered_type(effectful_source(), "pure_boot", sr, Nil, cache)
     assert_true(state, "a pure nullary function reports no effect",
-      string.contains_dl("Int", pure_nullary) && mentions_no_effect(pure_nullary))
+      string.contains("Int", pure_nullary) && mentions_no_effect(pure_nullary))
 
     # Preferring the declared scheme must not disturb polymorphism: a type variable stays a
     # type variable rather than being instantiated by typing a reference to it.
     poly <- rendered_type(effectful_source(), "ident", sr, Nil, cache)
     assert_true(state, "a polymorphic name still renders as a function over a variable",
-      string.contains_dl("->", poly) && mentions_no_effect(poly))
+      string.contains("->", poly) && mentions_no_effect(poly))
 
     # An expression that is not a bare name has no env entry, so it is typed as a question
     # — and must not acquire an effect on the way.
     call <- rendered_type(effectful_source(), "pure_boot()", sr, Nil, cache)
     assert_true(state, "a call expression is typed as a question",
-      string.contains_dl("Int", call) && mentions_no_effect(call))
+      string.contains("Int", call) && mentions_no_effect(call))
 
     # --- unexported prelude names are not askable ---
     #
@@ -215,14 +215,14 @@ fn main() -> Unit !{IO} =
     # constrained prelude name (`minimum`, `maximum`, `min_by`) unaskable.
     prelude_constrained <- rendered_type(plain_source(), "minimum", sr, Nil, cache)
     assert_true(state, "a constrained prelude name is typed, not rejected as a binding",
-      string.contains_dl("->", prelude_constrained))
+      string.contains("->", prelude_constrained))
 
     # The constraint is the reason the type has variables it cannot resolve, so an answer
     # that drops it is not the type of anything: `a b -> Maybe b` is a higher-kinded
     # application with nothing to explain it.
     assert_true(state, "a constrained prelude name reports its constraints",
-      string.contains_dl("where ", prelude_constrained)
-        && string.contains_dl("Ord", prelude_constrained))
+      string.contains("where ", prelude_constrained)
+        && string.contains("Ord", prelude_constrained))
 
     # A constrained name declared in the SAME source always typed — every probe that
     # reproduces the rejection references a name from another module (the prelude). So
@@ -230,7 +230,7 @@ fn main() -> Unit !{IO} =
     # working, and must not start reporting through the fallback.
     constrained <- rendered_type(constrained_source(), "show_via", sr, Nil, cache)
     assert_true(state, "a same-file constrained name is still typed",
-      string.contains_dl("->", constrained))
+      string.contains("->", constrained))
 
     # Its constraint was dropped from the answer just the same, so it is the red case for
     # the rendering even though it was never the red case for the rejection.
@@ -241,7 +241,7 @@ fn main() -> Unit !{IO} =
     # today, no constraint involved. Pinning the prefix here would pin a separate,
     # pre-existing display defect as if it were intended.
     assert_true(state, "a constrained name reports the constraint that makes it one",
-      string.contains_dl("where ", constrained) && string.contains_dl("MyShow a", constrained))
+      string.contains("where ", constrained) && string.contains("MyShow a", constrained))
 
     # --- a class method is constrained by its own class ---
     #
@@ -249,20 +249,20 @@ fn main() -> Unit !{IO} =
     # higher-kinded head.
     method <- rendered_type(plain_source(), "fmap", sr, Nil, cache)
     assert_true(state, "a class method reports the class that constrains its variable",
-      string.contains_dl("where ", method) && string.contains_dl("Functor f", method))
+      string.contains("where ", method) && string.contains("Functor f", method))
 
     # The prelude writes `fn fmap(f: a -> b, xs: f a) -> f b`, and that is what hover shows.
     # Renaming by binder position printed `(b -> c) -> a b -> a c where Functor a`, because
     # a method's class parameter is prepended to its binders and so always landed on `a`.
     assert_true(state, "a class method's variables read as the class declares them",
-      string.contains_dl("(a -> b) -> f a -> f b", method))
+      string.contains("(a -> b) -> f a -> f b", method))
 
     # A free function over the same class is written with its own letters and keeps them, so
     # the two now differ only where the source does.
     free_fn <- rendered_type(plain_source(), "map", sr, Nil, cache)
     assert_true(state, "a free function keeps the variables its signature declares",
-      string.contains_dl("(a -> b) -> c a -> c b", free_fn)
-        && string.contains_dl("Functor c", free_fn))
+      string.contains("(a -> b) -> c a -> c b", free_fn)
+        && string.contains("Functor c", free_fn))
 
     # --- a constructor names the type's parameters, not its own argument order ---
     #
@@ -271,37 +271,37 @@ fn main() -> Unit !{IO} =
     # meant something different on each line.
     ok_ctor <- rendered_type(plain_source(), "Ok", sr, Nil, cache)
     assert_true(state, "a constructor reports the type parameters as declared",
-      string.contains_dl("a -> Result e a", ok_ctor))
+      string.contains("a -> Result e a", ok_ctor))
 
     err_ctor <- rendered_type(plain_source(), "Err", sr, Nil, cache)
     assert_true(state, "a sibling constructor agrees on what those parameters are called",
-      string.contains_dl("e -> Result e a", err_ctor))
+      string.contains("e -> Result e a", err_ctor))
 
     # `parser.build_any_field` names this variable, not the author, so it is renamed like any
     # other generated one — and the clause must follow, since its head is that same name.
     exist_ctor <- rendered_type(existential_source(), "Shown", sr, Nil, cache)
     assert_true(state, "an existential constructor renames the variable the parser minted",
-      string.contains_dl("any$", exist_ctor) == false)
+      string.contains("any$", exist_ctor) == false)
 
     assert_true(state, "its constraint names the variable its type shows",
-      string.contains_dl("a -> ", exist_ctor) && string.contains_dl("MyShow a", exist_ctor))
+      string.contains("a -> ", exist_ctor) && string.contains("MyShow a", exist_ctor))
 
     # A buffer-declared class: its method is `$entry.myshow`, looked up through a bare
     # alias of its env entry and its `@class:` marker, so hover must follow both.
     own_method <- rendered_type(constrained_source(), "myshow", sr, Nil, cache)
     assert_true(state, "a class method declared in the same source reports its class",
-      string.contains_dl("where ", own_method) && string.contains_dl("MyShow a", own_method))
+      string.contains("where ", own_method) && string.contains("MyShow a", own_method))
 
     # A method's own `where` stays beside the class constraint.
     trav <- rendered_type(plain_source(), "traverse_values", sr, Nil, cache)
     assert_true(state, "a class method with its own where reports both constraints",
-      string.contains_dl("Traversable t", trav) && string.contains_dl("Applicative f", trav))
+      string.contains("Traversable t", trav) && string.contains("Applicative f", trav))
 
     # Negative control: "attach a clause to any name found in the env" passes both
     # assertions above and fails here.
     unconstrained <- rendered_type(plain_source(), "twice", sr, Nil, cache)
     assert_true(state, "an unconstrained function reports no constraints",
-      string.contains_dl("where ", unconstrained) == false)
+      string.contains("where ", unconstrained) == false)
 
     # The recovery is for a NAME. An ill-typed expression has no env entry to fall back
     # on, so its diagnostics survive — without this control, "answer from the env on any
@@ -325,13 +325,13 @@ fn main() -> Unit !{IO} =
     # about, it is just a value of its type.
     linear <- rendered_type(linear_source(), "File(1)", sr, Nil, cache)
     assert_true(state, "a linear expression is typed, not rejected as a module binding",
-      string.contains_dl("File", linear))
+      string.contains("File", linear))
 
     # The value restriction refuses to generalize a non-value binding, because one slot read
     # at two types is unsound. A question has no slot.
     non_value <- rendered_type(plain_source(), "list_reverse(Nil)", sr, Nil, cache)
     assert_true(state, "a polymorphic non-value expression is typed, not value-restricted",
-      string.contains_dl("List ", non_value))
+      string.contains("List ", non_value))
 
     # Sprout does not infer `where` clauses, so an expression whose dictionary depends on a
     # type it leaves open has no type to report. Answering without the constraint would state
@@ -356,7 +356,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "an effectful expression's type carries its effect", action == "Unit !{IO}")
     closed_method <- rendered_type(plain_source(), "\\(x: Int) -> to_string(x)", sr, Nil, cache)
     assert_true(state, "a class method at a concrete type is typed",
-      string.contains_dl("Int -> String", closed_method))
+      string.contains("Int -> String", closed_method))
 
     # The expression is parsed as an expression. Appended to the source as text, a line break
     # in it ended the binding and the rest was read as declarations.
@@ -381,13 +381,13 @@ fn main() -> Unit !{IO} =
     # used to be bound to.
     reserved <- rendered_type("let __repl_source_value = 1\n", "42", sr, Nil, cache)
     assert_true(state, "a source may bind any name without colliding with the question",
-      string.contains_dl("Int", reserved))
+      string.contains("Int", reserved))
 
     # --- package roots reach it: the property the builtin route cannot have ---
     let roots = Cons(package_root, Nil)
     with_roots <- rendered_type(source_using_package(), "use_it", sr, roots, cache)
     assert_true(state, "an expression using a package-root import is typed when the root is given",
-      string.contains_dl("String", with_roots))
+      string.contains("String", with_roots))
 
     # Negative control: without the root it must fail. A pass here would mean the default
     # search path had been widened, which is a worse bug than the one being fixed.

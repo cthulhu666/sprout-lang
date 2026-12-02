@@ -11,11 +11,11 @@ import stdlib.argv as argv
 
 fn render_match(raw: String, start: Int, end: Int, replaced: String, escaped: String) -> String =
   "matched="
-  ++ string.slice_dl(start, end - start, raw)
+  ++ string.slice(start, end - start, raw)
   ++ "|prefix="
-  ++ string.slice_dl(0, start, raw)
+  ++ string.slice(0, start, raw)
   ++ "|suffix="
-  ++ string.slice_dl(end, string.length(raw) - end, raw)
+  ++ string.slice(end, string.length(raw) - end, raw)
   ++ "|replaced="
   ++ replaced
   ++ "|escaped="

@@ -88,8 +88,8 @@ fn tag_matches_itself() -> Bool =
 # 3; this is the only case that fails if the fold stops one byte early at tag length.
 fn tag_rejects_a_changed_last_byte() -> Bool =
   let full = tag
-  in let last = maybe_with_default(0, bytes.get_dl(bytes.length(full) - 1, full))
-  in let altered = bytes.append(bytes.drop_last_dl(1, full),
+  in let last = maybe_with_default(0, bytes.get(bytes.length(full) - 1, full))
+  in let altered = bytes.append(bytes.drop_last(1, full),
        bytes.singleton(if last == 0 then 1 else 0))
   in crypto.const_time_eq(full, altered)
 

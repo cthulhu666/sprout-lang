@@ -1,5 +1,5 @@
 import stdlib.test (check_eq, check_true, check_false, run_suite)
-import stdlib.string (concat, length, slice_dl, take_dl, drop_dl, find_dl, starts_with_dl, ends_with_dl, contains_dl, is_empty, strip_prefix_dl, strip_suffix_dl, trim, trim_left, trim_right, join, replace_all, rsplit_once_dl, substring_after_last_dl)
+import stdlib.string (concat, length, slice, take, drop, find, starts_with, ends_with, contains, is_empty, strip_prefix, strip_suffix, trim, trim_left, trim_right, join, replace_all, rsplit_once, substring_after_last)
 
 # Regression: global lets that call string_concat_many (via join) must work.
 # The codegen bug emitted __sprout_init_globals before register_ctor in the
@@ -14,44 +14,44 @@ fn main() -> Unit !{IO} =
     check_eq("length hello", length("hello"), 5),
     check_eq("length empty", length(""), 0),
 
-    check_eq("take", take_dl(3, "hello"), "hel"),
-    check_eq("take zero", take_dl(0, "hello"), ""),
-    check_eq("take all", take_dl(5, "hello"), "hello"),
+    check_eq("take", take(3, "hello"), "hel"),
+    check_eq("take zero", take(0, "hello"), ""),
+    check_eq("take all", take(5, "hello"), "hello"),
 
-    check_eq("drop", drop_dl(2, "hello"), "llo"),
-    check_eq("drop zero", drop_dl(0, "hello"), "hello"),
-    check_eq("drop all", drop_dl(5, "hello"), ""),
+    check_eq("drop", drop(2, "hello"), "llo"),
+    check_eq("drop zero", drop(0, "hello"), "hello"),
+    check_eq("drop all", drop(5, "hello"), ""),
 
     # Neither carries a "count covers everything" guard; both lean on slice
     # clamping. "Cześć" is 5 codepoints in 7 bytes, so these counts land past the
     # end in codepoints while still inside it in bytes.
-    check_eq("take count between codepoints and bytes", take_dl(6, "Cześć"), "Cześć"),
-    check_eq("drop count between codepoints and bytes", drop_dl(6, "Cześć"), ""),
-    check_eq("take count equals codepoints", take_dl(5, "Cześć"), "Cześć"),
-    check_eq("drop count equals codepoints", drop_dl(5, "Cześć"), ""),
+    check_eq("take count between codepoints and bytes", take(6, "Cześć"), "Cześć"),
+    check_eq("drop count between codepoints and bytes", drop(6, "Cześć"), ""),
+    check_eq("take count equals codepoints", take(5, "Cześć"), "Cześć"),
+    check_eq("drop count equals codepoints", drop(5, "Cześć"), ""),
 
-    check_eq("slice mid", slice_dl(1, 3, "hello"), "ell"),
-    check_eq("slice start", slice_dl(0, 2, "hello"), "he"),
+    check_eq("slice mid", slice(1, 3, "hello"), "ell"),
+    check_eq("slice start", slice(0, 2, "hello"), "he"),
 
-    check_eq("find found", find_dl("ll", "hello"), Just(2)),
-    check_eq("find not found", find_dl("xyz", "hello"), Nothing),
-    check_eq("find empty needle", find_dl("", "hello"), Just(0)),
+    check_eq("find found", find("ll", "hello"), Just(2)),
+    check_eq("find not found", find("xyz", "hello"), Nothing),
+    check_eq("find empty needle", find("", "hello"), Just(0)),
 
-    check_true("starts_with match", starts_with_dl("hel", "hello")),
-    check_false("starts_with no match", starts_with_dl("ell", "hello")),
-    check_true("starts_with empty", starts_with_dl("", "hello")),
+    check_true("starts_with match", starts_with("hel", "hello")),
+    check_false("starts_with no match", starts_with("ell", "hello")),
+    check_true("starts_with empty", starts_with("", "hello")),
 
-    check_true("ends_with match", ends_with_dl("llo", "hello")),
-    check_false("ends_with no match", ends_with_dl("hel", "hello")),
+    check_true("ends_with match", ends_with("llo", "hello")),
+    check_false("ends_with no match", ends_with("hel", "hello")),
     # `ends_with` carries no length guard — it leans on `take_last` returning the
     # whole string, which cannot equal a longer suffix. These pin that.
-    check_false("ends_with suffix longer than raw", ends_with_dl("hello", "hi")),
-    check_true("ends_with empty suffix", ends_with_dl("", "hello")),
-    check_true("ends_with whole string", ends_with_dl("hello", "hello")),
-    check_false("ends_with empty raw", ends_with_dl("x", "")),
+    check_false("ends_with suffix longer than raw", ends_with("hello", "hi")),
+    check_true("ends_with empty suffix", ends_with("", "hello")),
+    check_true("ends_with whole string", ends_with("hello", "hello")),
+    check_false("ends_with empty raw", ends_with("x", "")),
 
-    check_true("contains match", contains_dl("world", "hello world")),
-    check_false("contains no match", contains_dl("xyz", "hello")),
+    check_true("contains match", contains("world", "hello world")),
+    check_false("contains no match", contains("xyz", "hello")),
 
     check_true("is_empty empty", is_empty("")),
     check_false("is_empty nonempty", is_empty("x")),
@@ -60,11 +60,11 @@ fn main() -> Unit !{IO} =
     check_eq("trim_left", trim_left("  hi"), "hi"),
     check_eq("trim_right", trim_right("hi  "), "hi"),
 
-    check_eq("strip_prefix found", strip_prefix_dl("hel", "hello"), Just("lo")),
-    check_eq("strip_prefix missing", strip_prefix_dl("xyz", "hello"), Nothing),
+    check_eq("strip_prefix found", strip_prefix("hel", "hello"), Just("lo")),
+    check_eq("strip_prefix missing", strip_prefix("xyz", "hello"), Nothing),
 
-    check_eq("strip_suffix found", strip_suffix_dl("llo", "hello"), Just("he")),
-    check_eq("strip_suffix missing", strip_suffix_dl("xyz", "hello"), Nothing),
+    check_eq("strip_suffix found", strip_suffix("llo", "hello"), Just("he")),
+    check_eq("strip_suffix missing", strip_suffix("xyz", "hello"), Nothing),
 
     check_eq("join basic", join("|", ["a", "b", "c"]), "a|b|c"),
     check_eq("join single", join(",", ["x"]), "x"),
@@ -93,12 +93,12 @@ fn main() -> Unit !{IO} =
 
     # rsplit_once: split around the LAST occurrence of sep -> Just((head, tail)),
     # or Nothing when sep is absent.
-    check_eq("rsplit_once multi-segment", rsplit_once_dl(".", "a.b.c"), Just(("a.b", "c"))),
-    check_eq("rsplit_once single segment", rsplit_once_dl(".", "plain"), Nothing),
-    check_eq("rsplit_once trailing sep", rsplit_once_dl(".", "a.b."), Just(("a.b", ""))),
-    check_eq("rsplit_once leading sep only", rsplit_once_dl(".", ".x"), Just(("", "x"))),
-    check_eq("rsplit_once sep is whole", rsplit_once_dl(".", "."), Just(("", ""))),
-    check_eq("rsplit_once multi-char sep", rsplit_once_dl("::", "a::b::c"), Just(("a::b", "c"))),
+    check_eq("rsplit_once multi-segment", rsplit_once(".", "a.b.c"), Just(("a.b", "c"))),
+    check_eq("rsplit_once single segment", rsplit_once(".", "plain"), Nothing),
+    check_eq("rsplit_once trailing sep", rsplit_once(".", "a.b."), Just(("a.b", ""))),
+    check_eq("rsplit_once leading sep only", rsplit_once(".", ".x"), Just(("", "x"))),
+    check_eq("rsplit_once sep is whole", rsplit_once(".", "."), Just(("", ""))),
+    check_eq("rsplit_once multi-char sep", rsplit_once("::", "a::b::c"), Just(("a::b", "c"))),
 
     # Eq for tuples (arities 2-5): structural, componentwise.
     check_true("tuple2 eq", (1, "x") == (1, "x")),
@@ -111,10 +111,10 @@ fn main() -> Unit !{IO} =
     check_false("tuple5 ne", (1, 2, 3, 4, 5) == (1, 2, 3, 4, 9)),
 
     # substring_after_last: tail after the last sep, or the whole string if absent.
-    check_eq("substring_after_last multi", substring_after_last_dl(".", "a.b.c"), "c"),
-    check_eq("substring_after_last absent", substring_after_last_dl(".", "plain"), "plain"),
-    check_eq("substring_after_last trailing", substring_after_last_dl(".", "a.b."), ""),
-    check_eq("substring_after_last module name", substring_after_last_dl(".", "stdlib.compiler.types.Type"), "Type"),
+    check_eq("substring_after_last multi", substring_after_last(".", "a.b.c"), "c"),
+    check_eq("substring_after_last absent", substring_after_last(".", "plain"), "plain"),
+    check_eq("substring_after_last trailing", substring_after_last(".", "a.b."), ""),
+    check_eq("substring_after_last module name", substring_after_last(".", "stdlib.compiler.types.Type"), "Type"),
 
     # Regression: GC rooting hole in emit_binary string comparison path.
     # lv and rv were unrooted when coerce_value triggered GC (string_concat_many

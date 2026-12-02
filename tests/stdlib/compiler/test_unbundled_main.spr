@@ -12,10 +12,10 @@ import stdlib.string as string
 # Typechecked with NO prelude, so the source may only use primitives.
 
 fn count_from(haystack: String, needle: String, acc: Int) -> Int =
-  match string.find_dl(needle, haystack) with
+  match string.find(needle, haystack) with
   | Nothing -> acc
   | Just pos ->
-      count_from(string.slice_dl(pos + string.length(needle), string.length(haystack) - pos - string.length(needle),
+      count_from(string.slice(pos + string.length(needle), string.length(haystack) - pos - string.length(needle),
                            haystack), needle, acc + 1)
 
 fn emit_ir(src: String) -> String !{IO} =

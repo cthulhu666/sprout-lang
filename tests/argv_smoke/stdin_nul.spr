@@ -10,7 +10,7 @@ extern fn stdin_read_bytes(n: Int) -> Maybe Bytes !{IO}
 
 fn show_bytes(raw: Bytes, i: Int) -> String =
   if i >= bytes.length(raw) then ""
-  else int_to_string(bytes.get_or_dl(i, -1, raw)) ++ " " ++ show_bytes(raw, i + 1)
+  else int_to_string(bytes.get_or(i, -1, raw)) ++ " " ++ show_bytes(raw, i + 1)
 
 fn main() -> Unit !{IO} =
   do

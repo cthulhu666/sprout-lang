@@ -91,11 +91,11 @@ declare i64 @str_slice_bytes(i64, i64, i64)
 declare i64 @str_split_lines(i64)
 declare i64 @split_words(i64)
 declare i64 @env_get_bytes(i64)
-@.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 75, column 26)\00" }
+@.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 75, column 23)\00" }
 @__sprout_sclo.__sprout_ir_lambda_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_0 }
-@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 249, column 70)\00" }
+@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 249, column 67)\00" }
 @.str.2 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 254, column 17)\00" }
-@.str.3 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 255, column 70)\00" }
+@.str.3 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 255, column 67)\00" }
 @.str.4 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.5 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 280, column 29)\00" }
 @.str.6 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
@@ -267,7 +267,7 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.bytes.get_dl(i64 %p$index, i64 %p$value) {
+define i64 @stdlib.bytes.get(i64 %p$index, i64 %p$value) {
 entry:
   %t$1 = alloca i64
   store i64 %p$value, ptr %t$1
@@ -277,9 +277,9 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.bytes.get_or_dl(i64 %p$index, i64 %p$fallback, i64 %p$value) {
+define i64 @stdlib.bytes.get_or(i64 %p$index, i64 %p$fallback, i64 %p$value) {
 entry:
-  %t$0$st = call i128 @stdlib.bytes.get_dl_worker(i64 %p$index, i64 %p$value)
+  %t$0$st = call i128 @stdlib.bytes.get_worker(i64 %p$index, i64 %p$value)
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
@@ -304,7 +304,7 @@ join_2:
   ret i64 %t$3
 }
 
-define i64 @stdlib.bytes.slice_dl(i64 %p$start, i64 %p$$l_count, i64 %p$value) {
+define i64 @stdlib.bytes.slice(i64 %p$start, i64 %p$$l_count, i64 %p$value) {
 entry:
   %t$1 = alloca i64
   store i64 %p$value, ptr %t$1
@@ -314,7 +314,7 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.bytes.slice_between_dl(i64 %p$start, i64 %p$stop, i64 %p$value) {
+define i64 @stdlib.bytes.slice_between(i64 %p$start, i64 %p$stop, i64 %p$value) {
 entry:
   %t$0 = add i64 0, 0
   %t$1 = icmp slt i64 %p$start, %t$0
@@ -343,7 +343,7 @@ ovfok_9:
   %t$13 = alloca i64
   store i64 %p$value, ptr %t$13
   %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$12 = call i64 @stdlib.bytes.slice_dl(i64 %t$4, i64 %t$9, i64 %p$value)
+  %t$12 = call i64 @stdlib.bytes.slice(i64 %t$4, i64 %t$9, i64 %p$value)
   %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_7
 arm_1_7:
@@ -508,7 +508,7 @@ then_2:
   br label %join_2
 else_2:
   %t$4 = add i64 0, 0
-  %t$5 = call i64 @stdlib.bytes.get_or_dl(i64 %p$i, i64 %t$4, i64 %p$b)
+  %t$5 = call i64 @stdlib.bytes.get_or(i64 %p$i, i64 %t$4, i64 %p$b)
   %t$6 = call i64 @stdlib.string.is_ws_byte(i64 %t$5)
   %t$14 = trunc i64 %t$6 to i1
   br i1 %t$14, label %then_7, label %else_7
@@ -568,7 +568,7 @@ ovfok_6:
   br label %join_3
 else_3:
   %t$9 = add i64 0, 0
-  %t$10 = call i64 @stdlib.bytes.get_or_dl(i64 %p$i, i64 %t$9, i64 %p$b)
+  %t$10 = call i64 @stdlib.bytes.get_or(i64 %p$i, i64 %t$9, i64 %p$b)
   %t$11 = call i64 @stdlib.string.is_ws_byte(i64 %t$10)
   %t$19 = trunc i64 %t$11 to i1
   br i1 %t$19, label %then_12, label %else_12
@@ -602,7 +602,7 @@ entry:
   %t$11 = alloca i64
   store i64 %p$b, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$0 = call i64 @stdlib.bytes.slice_between_dl(i64 %p$start, i64 %p$endx, i64 %p$b)
+  %t$0 = call i64 @stdlib.bytes.slice_between(i64 %p$start, i64 %p$endx, i64 %p$b)
   %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$14 = alloca i64
   store i64 %t$0, ptr %t$14
@@ -996,7 +996,7 @@ wrepack_next_11:
   unreachable
 }
 
-define i128 @stdlib.bytes.get_dl_worker(i64 %p$index, i64 %p$value) {
+define i128 @stdlib.bytes.get_worker(i64 %p$index, i64 %p$value) {
 entry:
   %t$0 = icmp eq i64 %p$value, 0
   br i1 %t$0, label %ibr_null_0, label %ibr_len_0

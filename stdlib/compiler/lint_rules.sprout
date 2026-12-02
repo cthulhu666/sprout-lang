@@ -501,7 +501,7 @@ fn patterns_in_template_part(p: ast.TemplateExprPart) -> List ast.Pattern =
   | ast.InterpPart e -> patterns_in_expr(e)
 
 fn is_written_as_ctor(lines: Vec String, line: Int, col: Int) -> Bool =
-  string.starts_with_dl(ast.list_ctor_cons, rest) || string.starts_with_dl(ast.list_ctor_nil, rest)
+  string.starts_with(ast.list_ctor_cons, rest) || string.starts_with(ast.list_ctor_nil, rest)
   where rest = rest_of_line(lines, line, col)
 
 # The text of 1-based `line` from `col` on, "" when the line does not exist.
@@ -1190,7 +1190,7 @@ fn scrutinee_is_in_hand(free_fns: Set, bound: List String, pattern: ast.Expr, su
 # segment separates them: a field read on a local binding is free, a module-
 # qualified function is a closure the rewrite would build on every call.
 fn root_segment(name: String) -> String =
-  let Just(root, _) = string.split_once_dl(".", name) else name
+  let Just(root, _) = string.split_once(".", name) else name
   in root
 
 # A combinator name bound locally — a parameter, a `let`, a lambda argument —
@@ -1344,8 +1344,7 @@ fn any_name_is_combinator(names: List String) -> Bool =
 #
 # `stdlib.string` takes the searched string last (`contains(needle, raw)`). A call
 # written in the old order type-checks with the arguments swapped, and the tell is
-# a string literal in the LAST position. Matching the `_dl` names is temporary: it
-# goes when the plain names come back (docs/string-api-v0.md §6, step 2c).
+# a string literal in the LAST position (docs/string-api-v0.md §6).
 #
 # Which spellings reach the module is read off the import header as text, because
 # `ast_findings` strips the header before parsing. A bare name counts only when a
@@ -1363,9 +1362,6 @@ let haystack_fns: List String =
   ["contains", "starts_with", "ends_with", "find", "split", "split_once", "rsplit_once",
    "strip_prefix", "strip_suffix", "substring_after_last"]
 
-let haystack_names: List String =
-  list_append(haystack_fns, list_map(\ (n: String) -> n ++ "_dl", haystack_fns))
-
 fn literal_haystack_message(callee: String) -> String =
   "`" ++ callee ++ "` takes the searched string last; a literal here usually means the old "
   ++ "argument order. Swap the arguments, or bind the literal to a name if it really is the searched string."
@@ -1374,7 +1370,7 @@ fn is_string_module(path: String) -> Bool = path == "stdlib.string" || path == "
 
 # The import statements of the header, one string each, a wrapped list included.
 fn import_statements(src: String) -> List String =
-  match string.split_dl("\nimport ", "\n" ++ string.join("\n", list_map(import_header_text, header_lines(src)))) with
+  match string.split("\nimport ", "\n" ++ string.join("\n", list_map(import_header_text, header_lines(src)))) with
   | [_ | statements] -> statements
   | [] -> Nil
 
@@ -1382,26 +1378,26 @@ fn import_header_text(numbered: (Int, String)) -> String =
   source.strip_line_comment(header_line_text(numbered))
 
 fn last_segment(path: String) -> String =
-  let Just(_, seg) = string.rsplit_once_dl(".", path) else path
+  let Just(_, seg) = string.rsplit_once(".", path) else path
   in seg
 
 fn before_close(listed: String) -> String =
-  let Just(inside, _) = string.split_once_dl(")", listed) else listed
+  let Just(inside, _) = string.split_once(")", listed) else listed
   in inside
 
 fn qualified_callees(prefix: String) -> List String =
-  list_map(\ (n: String) -> prefix ++ "." ++ n, haystack_names)
+  list_map(\ (n: String) -> prefix ++ "." ++ n, haystack_fns)
 
 # The spellings one `import` statement (without its keyword) gives a flagged function:
 # `prefix.name` for a whole-module import, the bare name for a selective one.
 fn import_callees(stmt: String) -> List String =
-  match string.split_once_dl("(", stmt) with
+  match string.split_once("(", stmt) with
   | Just (head, tail) ->
       if is_string_module(string.trim(head)) then
         before_close(tail)
         |> string.replace_all(",", " ")
         |> string.words
-        |> list_filter(\ (n: String) -> list_member(n, haystack_names))
+        |> list_filter(\ (n: String) -> list_member(n, haystack_fns))
       else Nil
   | Nothing ->
       match string.words(stmt) with
@@ -1437,7 +1433,7 @@ fn first_arg_is_literal(args: List ast.Expr) -> Bool =
   | [] -> false
 
 fn is_pipe_call(lines: Vec String, pos: source.SourcePos) -> Bool =
-  string.starts_with_dl("|>", rest_of_line(lines, pos.line, pos.column))
+  string.starts_with("|>", rest_of_line(lines, pos.line, pos.column))
 
 fn literal_haystack_finding(callees: List String, lines: Vec String, call: ast.Expr) -> Maybe LintFinding =
   match call with
@@ -1564,7 +1560,7 @@ fn header_lines_go(orig: List String, stripped: List String, n: Int, acc: List (
 
 # The text after `#`, for a line whose first non-space character is one.
 fn comment_body(line: String) -> Maybe String =
-  match string.split_once_dl("#", string.trim(line)) with
+  match string.split_once("#", string.trim(line)) with
   | Just (before, after) -> if before == "" then Just(string.trim(after)) else Nothing
   | Nothing -> Nothing
 
@@ -1572,7 +1568,7 @@ fn comment_body(line: String) -> Maybe String =
 # the prefix is what leaves room for `fmt/` and `assist/` categories later,
 # which is why Biome namespaces its own.
 fn directive_rule_id(category: String) -> Maybe String =
-  match string.split_once_dl("/", string.trim(category)) with
+  match string.split_once("/", string.trim(category)) with
   | Just (head, rule) ->
       if head == ignore_all_category && string.trim(rule) != "" then Just(string.trim(rule))
       else Nothing
@@ -1590,12 +1586,12 @@ let needs_reason_msg: String =
 fn parse_ignore_all(body: String) -> Maybe IgnoreDirective =
   if body == ignore_all_directive then Just(IgnoreMalformed(needs_rule_msg))
   else
-    match string.split_once_dl(" ", body) with
+    match string.split_once(" ", body) with
     | Nothing -> Nothing
     | Just (word, tail) ->
         if word != ignore_all_directive then Nothing
         else
-          match string.split_once_dl(":", tail) with
+          match string.split_once(":", tail) with
           | Nothing -> Just(IgnoreMalformed(needs_reason_msg))
           | Just (category, reason) ->
               if string.trim(reason) == "" then Just(IgnoreMalformed(needs_reason_msg))

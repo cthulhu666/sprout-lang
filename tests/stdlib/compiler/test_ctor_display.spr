@@ -80,9 +80,9 @@ fn main() -> Unit !{IO} =
           r_named <- compiler.compile_full(source.FilePath(named), source.StdlibRoot(stdlib_root))
           let msg_named = first_diag_msg(r_named)
           assert_true(state, "a diagnostic keeps the qualified FUNCTION name",
-            string.contains_dl("demo.f", msg_named))
+            string.contains("demo.f", msg_named))
           assert_true(state, "a diagnostic keeps the qualified TYPE name",
-            string.contains_dl("demo.Fruit", msg_named))
+            string.contains("demo.Fruit", msg_named))
 
           # The other half of #164's guarantee: the synthetic entry-module name
           # is unspeakable, so it must never reach a message even though a real
@@ -91,6 +91,6 @@ fn main() -> Unit !{IO} =
           fs.write_text(head, "fn describe(n: Int) -> String = n\n")
           r_head <- compiler.compile_full(source.FilePath(head), source.StdlibRoot(stdlib_root))
           assert_false(state, "no synthetic entry-module name in a diagnostic",
-            string.contains_dl("$entry", first_diag_msg(r_head)))
+            string.contains("$entry", first_diag_msg(r_head)))
 
     summary(state)

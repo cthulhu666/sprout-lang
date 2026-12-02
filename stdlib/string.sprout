@@ -56,7 +56,7 @@ export fn byte_length(raw: String) -> Int =
 
 # O(1), allocation-free: byte `i` of `s` (0-255), or `fallback` when `i` is out of range. The
 # `match` takes the unboxed read, so no `Maybe` is built. A negative `fallback` never equals a byte.
-export fn byte_at_or_dl(i: Int, fallback: Int, s: String) -> Int =
+export fn byte_at_or(i: Int, fallback: Int, s: String) -> Int =
   match str_byte_at(s, i) with
   | Just b -> b
   | Nothing -> fallback
@@ -64,17 +64,17 @@ export fn byte_at_or_dl(i: Int, fallback: Int, s: String) -> Int =
 # O(start + count): the builtin walks the UTF-8 sequence to `start`, then `count` further —
 # independent of `|raw|`, so slicing a prefix of a huge string is cheap.
 # A negative `start` or `count` clamps to empty rather than failing.
-export fn slice_dl(start: Int, count: Int, raw: String) -> String =
+export fn slice(start: Int, count: Int, raw: String) -> String =
   str_slice(raw, start, count)
 
 # O(codepoints × occurrences of sep): split `raw` around the LAST occurrence of
 # `sep`, returning Just((before, after)), or Nothing when `sep` is absent (or
 # empty).  Mirrors Rust's `str::rsplit_once`; the Maybe carries found-ness, so no
 # redundant separator element is returned (cf. Python/Ruby `rpartition`).
-export fn rsplit_once_dl(sep: String, raw: String) -> Maybe (String, String) =
+export fn rsplit_once(sep: String, raw: String) -> Maybe (String, String) =
   if sep == "" then Nothing
   else if idx == -1 then Nothing
-  else Just((slice_dl(0, idx, raw), drop_dl(idx + length(sep), raw)))
+  else Just((slice(0, idx, raw), drop(idx + length(sep), raw)))
   where idx = last_index_of(raw, sep)
 
 # Last codepoint index at which `sep` starts in `raw`, or -1 if absent.
@@ -82,15 +82,15 @@ fn last_index_of(raw: String, sep: String) -> Int =
   last_index_of_loop(raw, sep, 0, -1)
 
 fn last_index_of_loop(raw: String, sep: String, offset: Int, best: Int) -> Int =
-  match find_dl(sep, drop_dl(offset, raw)) with
+  match find(sep, drop(offset, raw)) with
   | Nothing -> best
   | Just rel -> last_index_of_loop(raw, sep, offset + rel + 1, offset + rel)
 
 # O(codepoints × occurrences of sep): the segment after the last `sep`, or the
 # whole string if `sep` is absent.  Convenience over rsplit_once for the common
 # "bare-ify a dotted/qualified name" case ("a.b.c" / "." -> "c").
-export fn substring_after_last_dl(sep: String, raw: String) -> String =
-  match rsplit_once_dl(sep, raw) with
+export fn substring_after_last(sep: String, raw: String) -> String =
+  match rsplit_once(sep, raw) with
   | Just (_, tail) -> tail
   | Nothing -> raw
 
@@ -98,68 +98,68 @@ export fn substring_after_last_dl(sep: String, raw: String) -> String =
 # none.  Dot-specific convenience over substring_after_last for bare-ifying a
 # dotted/qualified name ("a.b.c" -> "c", "x" -> "x").
 export fn after_last_dot(name: String) -> String =
-  substring_after_last_dl(".", name)
+  substring_after_last(".", name)
 
 # O(count): the leading `count` codepoints, or all of them when there are fewer.
 # There is no "count covers everything" guard because `slice` already clamps, and
 # asking would cost the O(|raw|) codepoint count this avoids — the guard only ever
 # bought returning `raw` itself instead of an equal copy.
-export fn take_dl(count: Int, raw: String) -> String =
+export fn take(count: Int, raw: String) -> String =
   if count <= 0 then ""
-  else slice_dl(0, count, raw)
+  else slice(0, count, raw)
 
 # O(|raw|): everything but the leading `count` codepoints. The codepoint count is
 # irreducible here, so it is taken once and fed straight to `slice`, which clamps
 # a non-positive remainder to the empty string.
-export fn drop_dl(count: Int, raw: String) -> String =
+export fn drop(count: Int, raw: String) -> String =
   if count <= 0 then raw
-  else slice_dl(count, length(raw) - count, raw)
+  else slice(count, length(raw) - count, raw)
 
 # O(stop): the half-open window `[start, stop)` in codepoints. Prefer this to
-# `slice_dl(start, stop - start, raw)`, whose count goes negative when the two offsets
+# `slice(start, stop - start, raw)`, whose count goes negative when the two offsets
 # arrive out of order; here an inverted or empty window is just the empty string.
-export fn slice_between_dl(start: Int, stop: Int, raw: String) -> String =
+export fn slice_between(start: Int, stop: Int, raw: String) -> String =
   let from = if start < 0 then 0 else start
-  in slice_dl(from, stop - from, raw)
+  in slice(from, stop - from, raw)
 
 # O(|raw|): the trailing `count` codepoints, or all of them when there are fewer.
 # An offset counted from the end needs the codepoint length, so unlike `take` this
 # cannot be O(count); a `count` past the end just makes the start negative, which
 # `slice` clamps to zero.
-export fn take_last_dl(count: Int, raw: String) -> String =
+export fn take_last(count: Int, raw: String) -> String =
   if count <= 0 then ""
-  else slice_dl(length(raw) - count, count, raw)
+  else slice(length(raw) - count, count, raw)
 
 # O(|raw|): everything but the trailing `count` codepoints. Pair with `take_last`;
 # the two partition `raw`.
-export fn drop_last_dl(count: Int, raw: String) -> String =
+export fn drop_last(count: Int, raw: String) -> String =
   if count <= 0 then raw
-  else slice_dl(0, length(raw) - count, raw)
+  else slice(0, length(raw) - count, raw)
 
 # O(|raw| * |needle|) in the worst case: delegates to the native substring search.
-export fn find_dl(needle: String, raw: String) -> Maybe Int =
+export fn find(needle: String, raw: String) -> Maybe Int =
   if r < 0 then Nothing else Just(r)
   where r = str_find(raw, needle)
 
 # O(|prefix|): compares only the prefix region.
-export fn starts_with_dl(prefix: String, raw: String) -> Bool =
+export fn starts_with(prefix: String, raw: String) -> Bool =
   str_starts_with_at_byte(raw, 0, prefix)
 
-export fn contains_dl(needle: String, raw: String) -> Bool =
-  match find_dl(needle, raw) with | Just _ -> true | Nothing -> false
+export fn contains(needle: String, raw: String) -> Bool =
+  match find(needle, raw) with | Just _ -> true | Nothing -> false
 
 # O(|suffix|): one byte-offset compare. UTF-8 is self-synchronising, so a match
 # cannot start mid-codepoint. A suffix longer than `raw` gives a negative offset.
-export fn ends_with_dl(suffix: String, raw: String) -> Bool =
+export fn ends_with(suffix: String, raw: String) -> Bool =
   let start = str_byte_len(raw) - str_byte_len(suffix)
   in start >= 0 && str_starts_with_at_byte(raw, start, suffix)
 
 # O(index): scans UTF-8 codepoints up to the requested position.
-export fn char_at_dl(index: Int, raw: String) -> Maybe Char =
+export fn char_at(index: Int, raw: String) -> Maybe Char =
   str_char_at(raw, index)
 
-export fn char_at_or_dl(index: Int, fallback: Char, raw: String) -> Char =
-  match char_at_dl(index, raw) with
+export fn char_at_or(index: Int, fallback: Char, raw: String) -> Char =
+  match char_at(index, raw) with
   | Just (ch) -> ch
   | Nothing -> fallback
 
@@ -220,9 +220,9 @@ export fn is_ident_continue(ch: Char) -> Bool =
 # hex, so a caller decoding base 2 uses hex_digit_value and rejects any value >= 2.
 # Shared by the lexer (which scans the run) and the parser (which decodes it).
 export fn hex_digit_value(ch: Char) -> Maybe Int =
-  match find_dl(string_from_char(ch), "0123456789abcdef") with
+  match find(string_from_char(ch), "0123456789abcdef") with
   | Just v -> Just(v)
-  | Nothing -> find_dl(string_from_char(ch), "0123456789ABCDEF")
+  | Nothing -> find(string_from_char(ch), "0123456789ABCDEF")
 
 export fn is_hex_digit(ch: Char) -> Bool =
   is_ascii_digit_char(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
@@ -246,20 +246,20 @@ fn is_ws_byte(b: Int) -> Bool =
 # First index in [i, n) whose byte is not whitespace; n if the tail from i is all whitespace.
 fn scan_ws_fwd(b: Bytes, i: Int, n: Int) -> Int =
   if i >= n then n
-  else if is_ws_byte(bytes.get_or_dl(i, 0, b)) then scan_ws_fwd(b, i + 1, n)
+  else if is_ws_byte(bytes.get_or(i, 0, b)) then scan_ws_fwd(b, i + 1, n)
   else i
 
 # Last index in [0, i] whose byte is not whitespace; -1 if [0, i] is all whitespace.
 fn scan_ws_bwd(b: Bytes, i: Int) -> Int =
   if i < 0 then -1
-  else if is_ws_byte(bytes.get_or_dl(i, 0, b)) then scan_ws_bwd(b, i - 1)
+  else if is_ws_byte(bytes.get_or(i, 0, b)) then scan_ws_bwd(b, i - 1)
   else i
 
 # Decode the byte range [start, endx) back to a String. The range is always on codepoint boundaries
 # here (cuts fall at ASCII whitespace, or at ASCII A..Z for the lowercaser), so to_string is Ok;
 # the Err arm is an unreachable total fallback, never the observed path.
 fn byte_range_string(b: Bytes, start: Int, endx: Int) -> String =
-  match bytes.to_string(bytes.slice_between_dl(start, endx, b)) with
+  match bytes.to_string(bytes.slice_between(start, endx, b)) with
   | Ok s -> s
   | Err _ -> ""
 
@@ -301,7 +301,7 @@ fn is_upper_byte(b: Int) -> Bool =
 
 # The index of the first upper byte at or after `i`, or `n` when there is none.
 fn first_upper(b: Bytes, i: Int, n: Int) -> Int =
-  if i >= n || is_upper_byte(bytes.get_or_dl(i, 0, b)) then i else first_upper(b, i + 1, n)
+  if i >= n || is_upper_byte(bytes.get_or(i, 0, b)) then i else first_upper(b, i + 1, n)
 
 # Byte `b` (guaranteed 0x41..0x5A) as a one-character lowercase String, via a single-byte Bytes.
 fn lower_byte_string(b: Int) -> String =
@@ -312,32 +312,32 @@ fn lower_byte_string(b: Int) -> String =
 # fresh run after it. At end, flush the final run [run, n).
 fn scan_lower(b: Bytes, run: Int, i: Int, n: Int, acc: List String) -> List String =
   if i >= n then Cons(byte_range_string(b, run, n), acc)
-  else if is_upper_byte(bytes.get_or_dl(i, 0, b)) then
+  else if is_upper_byte(bytes.get_or(i, 0, b)) then
     scan_lower(b, i + 1, i + 1, n,
-      Cons(lower_byte_string(bytes.get_or_dl(i, 0, b)), Cons(byte_range_string(b, run, i), acc)))
+      Cons(lower_byte_string(bytes.get_or(i, 0, b)), Cons(byte_range_string(b, run, i), acc)))
   else scan_lower(b, run, i + 1, n, acc)
 
 # O(1): `==` against "" stops at the first byte.
 export fn is_empty(raw: String) -> Bool =
   raw == ""
 
-export fn strip_prefix_dl(prefix: String, raw: String) -> Maybe String =
-  if starts_with_dl(prefix, raw) then Just(drop_dl(length(prefix), raw))
+export fn strip_prefix(prefix: String, raw: String) -> Maybe String =
+  if starts_with(prefix, raw) then Just(drop(length(prefix), raw))
   else Nothing
 
-export fn strip_suffix_dl(suffix: String, raw: String) -> Maybe String =
-  if ends_with_dl(suffix, raw) then Just(drop_last_dl(length(suffix), raw))
+export fn strip_suffix(suffix: String, raw: String) -> Maybe String =
+  if ends_with(suffix, raw) then Just(drop_last(length(suffix), raw))
   else Nothing
 
-export fn split_once_dl(sep: String, raw: String) -> Maybe (String, String) =
+export fn split_once(sep: String, raw: String) -> Maybe (String, String) =
   if is_empty(sep) then Nothing
   else
-    match find_dl(sep, raw) with
+    match find(sep, raw) with
     | Nothing -> Nothing
-    | Just pos -> Just((take_dl(pos, raw), drop_dl(pos + length(sep), raw)))
+    | Just pos -> Just((take(pos, raw), drop(pos + length(sep), raw)))
 
 # Every occurrence of `sep`, in order, including the empty segments a leading,
-# trailing or doubled separator produces — `split_dl("/", "/a//b/")` is
+# trailing or doubled separator produces — `split("/", "/a//b/")` is
 # `["", "a", "", "b", ""]`. Callers wanting them dropped filter; a splitter that
 # dropped them could not be used to parse a record with empty fields.
 #
@@ -350,7 +350,7 @@ export fn split_once_dl(sep: String, raw: String) -> Maybe (String, String) =
 # step. Scanning bytes is safe for any valid UTF-8 separator because UTF-8 is
 # self-synchronising: no encoded character occurs as a subsequence of another, so
 # a match can only ever begin on a character boundary.
-export fn split_dl(sep: String, raw: String) -> List String =
+export fn split(sep: String, raw: String) -> List String =
   if str_byte_len(sep) == 0 then Cons(raw, Nil) else split_from(raw, sep, 0)
 
 # `split` of a non-empty `sep`, scanning from byte `pos`, before which no match starts. `pos` may
@@ -385,7 +385,7 @@ fn copies(s: String, n: Int, acc: List String) -> List String =
   if n <= 0 then acc else copies(s, n - 1, Cons(s, acc))
 
 # O(n * |s|): a tail-recursive list of n copies, joined in one pass.
-export fn repeat_dl(n: Int, s: String) -> String =
+export fn repeat(n: Int, s: String) -> String =
   string_concat_many(copies(s, n, Nil))
 
 # O(|s| * |from|): `split` compares `from` at each byte, then one join. An empty `from` returns `s`.
@@ -400,7 +400,7 @@ where
 
 # Strip a single trailing '\r' — for a CRLF line that str_split_lines split on the '\n'.
 fn strip_trailing_cr(s: String) -> String =
-  if ends_with_dl("\r", s) then drop_last_dl(1, s) else s
+  if ends_with("\r", s) then drop_last(1, s) else s
 
 # Restore string_lines' exact contract on top of str_split_lines (a C extern that splits on '\n' in
 # O(n) but keeps the '\r' and always emits a final segment, even an empty one): strip the CR from
@@ -424,7 +424,7 @@ export fn string_lines(raw: String) -> Vec String =
 fn digits_loop(b: Bytes, i: Int, n: Int, acc: List Int) -> List Int =
   if i >= n then acc
   else
-    let byte = bytes.get_or_dl(i, 0, b)
+    let byte = bytes.get_or(i, 0, b)
     in if byte >= 48 && byte <= 57 then digits_loop(b, i + 1, n, Cons(byte - 48, acc))
        else digits_loop(b, i + 1, n, acc)
 
@@ -436,7 +436,7 @@ export fn string_digits(raw: String) -> Vec Int =
 fn chars_loop(b: Bytes, i: Int, n: Int, acc: List Char) -> List Char =
   if i >= n then acc
   else
-    chars_loop(b, i + utf8.seq_length(bytes.get_or_dl(i, 0, b)), n,
+    chars_loop(b, i + utf8.seq_length(bytes.get_or(i, 0, b)), n,
                Cons(char_from_codepoint(utf8.codepoint_at(b, i)), acc))
 
 # O(bytes): steps by each codepoint's UTF-8 width and decodes it in place.

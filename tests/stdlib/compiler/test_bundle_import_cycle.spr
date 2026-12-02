@@ -30,7 +30,7 @@ fn main() -> Unit !{IO} =
           r <- bundler.bundle_file_with_roots(source.FilePath(entry), source.StdlibRoot(stdlib_root), [root])
           let msg = cycle_error(r)
           assert_true(state, "a mutual import is a bundle error",
-            string.contains_dl("Import cycle detected", msg))
+            string.contains("Import cycle detected", msg))
           assert_true(state, "the error names the re-entered module",
-            string.contains_dl("cyc/a.sprout", msg))
+            string.contains("cyc/a.sprout", msg))
     summary(state)

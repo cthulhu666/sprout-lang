@@ -1,5 +1,5 @@
 module examples.aoc_2025_day_5
-import stdlib.string (split_once_dl, string_lines, trim)
+import stdlib.string (split_once, string_lines, trim)
 import stdlib.terminal as terminal
 import stdlib.sort (sort_by)
 
@@ -21,7 +21,7 @@ fn id_or_zero(raw: String) -> Int =
   maybe_with_default(0, parse_int(trim(raw)))
 
 fn parse_range(raw: String) -> IntRange =
-  match split_once_dl("-", raw) with
+  match split_once("-", raw) with
   | Just (low, high) -> range_up(id_or_zero(low), id_or_zero(high))
   | Nothing -> range_up(id_or_zero(raw), id_or_zero(raw))
 

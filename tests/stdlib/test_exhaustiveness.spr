@@ -32,7 +32,7 @@ fn accepts(src: String) -> Bool !{IO} =
 
 fn rejects_with(src: String, needle: String) -> Bool !{IO} =
   match verdict(src) with
-  | Err msg -> string.contains_dl(needle, msg)
+  | Err msg -> string.contains(needle, msg)
   | Ok _ -> false
 
 fn main() -> Unit !{IO} =

@@ -78,10 +78,10 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  if string.starts_with_dl("ERR: ", out) then false else true
+  if string.starts_with("ERR: ", out) then false else true
 
 fn has(out: String, needle: String) -> Bool =
-  string.contains_dl(needle, out)
+  string.contains(needle, out)
 
 fn main() -> Unit !{IO} =
   do

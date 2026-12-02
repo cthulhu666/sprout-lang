@@ -1,5 +1,5 @@
 import stdlib.test (check_eq, run_suite)
-import stdlib.string (repeat_dl, string_lines)
+import stdlib.string (repeat, string_lines)
 
 # Characterization test for string_lines, pinning its exact splitting contract so the O(n)
 # reimplementation (str_split_lines + post-pass) preserves behavior for its REPL/LSP/compiler
@@ -19,7 +19,7 @@ fn main() -> Unit !{IO} =
       crlf_trail = string_lines("a\r\nb\r\n")
       lone = string_lines("\n")
       final_cr = string_lines("a\nb\r")
-      many = string_lines(repeat_dl(50000, "x\n"))
+      many = string_lines(repeat(50000, "x\n"))
   in run_suite("string_lines", [
     check_eq("empty string -> no lines", vec_length(empty), 0),
 

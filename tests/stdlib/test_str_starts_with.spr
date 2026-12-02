@@ -1,7 +1,7 @@
 import stdlib.test (TestState, new_state, assert_eq, summary)
 import stdlib.string as string
 
-# `string.starts_with_dl(prefix, s)` is a byte-wise prefix test.
+# `string.starts_with(prefix, s)` is a byte-wise prefix test.
 
 # (label, s, prefix, expected)
 let cases = [("empty prefix", "abc", "", true),
@@ -17,7 +17,7 @@ let cases = [("empty prefix", "abc", "", true),
 
 fn check(state: TestState, c: (String, String, String, Bool)) -> Unit !{IO} =
   let (label, s, prefix, expected) = c in
-  assert_eq(state, label, string.starts_with_dl(prefix, s), expected)
+  assert_eq(state, label, string.starts_with(prefix, s), expected)
 
 fn main() -> Unit !{IO} =
   do

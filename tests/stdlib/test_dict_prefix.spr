@@ -5,7 +5,7 @@ import stdlib.string as string
 # order included: infer swaps one for the other at four call sites.
 fn has_prefix(prefix: String, entry: (String, Int)) -> Bool =
   match entry with
-  | (key, _) -> string.starts_with_dl(prefix, key)
+  | (key, _) -> string.starts_with(prefix, key)
 
 fn filtered(prefix: String, d: Dict Int) -> Vec (String, Int) =
   vec_filter(has_prefix(prefix, _), dict_entries(d))

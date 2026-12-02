@@ -15,7 +15,7 @@ import stdlib.string as string
 #   - extraction:   emits  an inline load (`$fgep` getelementptr + load)
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # Both sources include a main that calls make/get so DCE cannot eliminate them.
 # fn main() -> Int !{IO} is recognized as the Sprout entry point.

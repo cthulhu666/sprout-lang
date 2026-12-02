@@ -36,4 +36,4 @@ fn check_paths(rest: List String, label: String) -> Result String (List String) 
       | _ -> Ok(rest)
 
 fn is_flag(arg: String) -> Bool =
-  string.starts_with_dl("--", arg)
+  string.starts_with("--", arg)

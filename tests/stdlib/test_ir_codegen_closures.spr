@@ -21,7 +21,7 @@ import stdlib.string as string
 #   - Partial application -> Err (deferred)
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # Drive a Sprout source string through lex -> parse -> typecheck -> lower ->
 # ast_to_ir.translate_program.  Returns the translator's Result.
@@ -55,12 +55,12 @@ fn translated_sprout_ir_contains(src: String, needle: String) -> Bool !{IO} =
 
 fn translated_err_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Err msg -> string.contains_dl(needle, msg)
+  | Err msg -> string.contains(needle, msg)
   | Ok _ -> false
 
 fn translated_ok_ir_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Ok ir -> string.contains_dl(needle, ir)
+  | Ok ir -> string.contains(needle, ir)
   | Err _ -> false
 
 # True iff translate_source(src) returned Ok and clang accepts the lowered IR.

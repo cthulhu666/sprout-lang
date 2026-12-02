@@ -43,7 +43,7 @@ fn doubled(seed: Bytes, target: Int) -> Bytes =
 
 # 50000 copies of byte `65 + k`.
 fn chunk(k: Int) -> Bytes =
-  bytes.slice_dl(0, chunk_size, doubled(bytes.singleton(65 + k), chunk_size))
+  bytes.slice(0, chunk_size, doubled(bytes.singleton(65 + k), chunk_size))
 
 fn send_chunks(conn: borrowing TcpConnection, k: Int) -> Unit !{IO} =
   if k >= chunk_count then ()
@@ -112,7 +112,7 @@ fn check_huge(conn: borrowing TcpConnection) -> Unit !{IO} =
 # or -1.
 fn first_diff(payload: Bytes, i: Int, total: Int) -> Int =
   if i >= total then -1
-  else if bytes.get_or_dl(i, -1, payload) != 65 + i / chunk_size then i
+  else if bytes.get_or(i, -1, payload) != 65 + i / chunk_size then i
   else first_diff(payload, i + 1, total)
 
 fn report_diff(at: Int) -> Unit !{IO} =

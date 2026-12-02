@@ -38,7 +38,7 @@ fn alive(pid: String) -> Bool !{IO} =
   match proc_run(["sh", "-c", `ps -o stat= -p ${pid}`]) with
   | Ok r ->
       let stat = string.trim(proc_stdout_or(r, ""))
-      in stat != "" && !string.starts_with_dl("Z", stat)
+      in stat != "" && !string.starts_with("Z", stat)
   | Err _ -> false
 
 # Up to about two seconds for the kill to take effect.

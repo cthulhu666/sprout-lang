@@ -330,7 +330,7 @@ fn mark_text(m: Mark) -> String =
   | MOpen -> "v"
 
 fn line_of(row: Row) -> String =
-  mark_text(row.mark) ++ " " ++ string.repeat_dl(row.depth * 2, " ") ++ row.label
+  mark_text(row.mark) ++ " " ++ string.repeat(row.depth * 2, " ") ++ row.label
 
 # The window is a function of the selection, so there is no scroll position to
 # drift out of step with it (`list_view` §4.4).

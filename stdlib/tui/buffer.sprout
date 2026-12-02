@@ -175,7 +175,7 @@ fn opened_at(ls: List String) -> Doc =
 # CR as a control character instead would put a trailing space on every line of
 # every Windows paste.
 fn split_lines(s: String) -> List String =
-  list_map(lz.flatten, string.split_dl("\n", normalized(s)))
+  list_map(lz.flatten, string.split("\n", normalized(s)))
 
 fn normalized(s: String) -> String =
   string.replace_all("\r", "\n", string.replace_all("\r\n", "\n", s))

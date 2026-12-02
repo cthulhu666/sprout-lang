@@ -39,13 +39,13 @@ export fn seq_length(b0: Int) -> Int =
 # missing bytes as zero and yields a wrong answer rather than failing. Input
 # must be well-formed; for bytes that did not come from a String use
 # `decode_at`.
-export fn codepoint_at(b: Bytes, i: Int) -> Int = cp_of(bytes.get_or_dl(i, 0, b), b, i)
+export fn codepoint_at(b: Bytes, i: Int) -> Int = cp_of(bytes.get_or(i, 0, b), b, i)
 
 fn cp_of(b0: Int, b: Bytes, i: Int) -> Int =
   if b0 < 128 then b0
-  else if b0 < 224 then cp2(b0, bytes.get_or_dl(i + 1, 0, b))
-  else if b0 < 240 then cp3(b0, bytes.get_or_dl(i + 1, 0, b), bytes.get_or_dl(i + 2, 0, b))
-  else cp4(b0, bytes.get_or_dl(i + 1, 0, b), bytes.get_or_dl(i + 2, 0, b), bytes.get_or_dl(i + 3, 0, b))
+  else if b0 < 224 then cp2(b0, bytes.get_or(i + 1, 0, b))
+  else if b0 < 240 then cp3(b0, bytes.get_or(i + 1, 0, b), bytes.get_or(i + 2, 0, b))
+  else cp4(b0, bytes.get_or(i + 1, 0, b), bytes.get_or(i + 2, 0, b), bytes.get_or(i + 3, 0, b))
 
 # One step of validating decode, for untrusted bytes.
 #   Valid cp len  a well-formed sequence of `len` bytes encoding `cp`.
@@ -66,7 +66,7 @@ export fn replacement_char() -> Char = char_from_codepoint(65533)
 # `n` is the buffer length. `i >= n` is Partial: there is nothing to decode yet.
 export fn decode_at(b: Bytes, i: Int, n: Int) -> Decoded =
   if i >= n then Partial
-  else decode_lead(b, i, n, bytes.get_or_dl(i, 0, b))
+  else decode_lead(b, i, n, bytes.get_or(i, 0, b))
 
 fn decode_lead(b: Bytes, i: Int, n: Int, b0: Int) -> Decoded =
   if b0 < 128 then Valid(b0, 1)
@@ -92,7 +92,7 @@ fn check_from(b: Bytes, i: Int, n: Int, b0: Int, len: Int, k: Int, lo: Int,
               hi: Int) -> Decoded =
   if k >= len then Valid(cp_of(b0, b, i), len)
   else if i + k >= n then Partial
-  else check_byte(b, i, n, b0, len, k, lo, hi, bytes.get_or_dl(i + k, 0, b))
+  else check_byte(b, i, n, b0, len, k, lo, hi, bytes.get_or(i + k, 0, b))
 
 fn check_byte(b: Bytes, i: Int, n: Int, b0: Int, len: Int, k: Int, lo: Int, hi: Int,
               v: Int) -> Decoded =
@@ -108,7 +108,7 @@ export fn codepoints(s: String) -> List Int =
 
 fn decode_go(b: Bytes, i: Int, n: Int, acc: List Int) -> List Int =
   if i >= n then acc
-  else decode_step(b, i, n, acc, bytes.get_or_dl(i, 0, b))
+  else decode_step(b, i, n, acc, bytes.get_or(i, 0, b))
 
 fn decode_step(b: Bytes, i: Int, n: Int, acc: List Int, b0: Int) -> List Int =
   decode_go(b, i + seq_length(b0), n, Cons(cp_of(b0, b, i), acc))

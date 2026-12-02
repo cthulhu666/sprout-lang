@@ -16,7 +16,7 @@ import stdlib.crypto.p256 as p256
 # that verifies, so a lenient implementation passes every "valid" case and fails these.
 
 fn nibble(raw: String, index: Int) -> Int =
-  match string.hex_digit_value(string.char_at_or_dl(index, 'x', raw)) with
+  match string.hex_digit_value(string.char_at_or(index, 'x', raw)) with
   | Just value -> value
   | Nothing -> panic("test_p256_vectors: a vector held a non-hex character")
 

@@ -115,15 +115,15 @@ fn main() -> Unit !{IO} =
             let ir = ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
             in [
               check_true("concrete-result callee still emits a worker",
-                string.contains_dl("define i128 @bget_worker(", ir)),
+                string.contains("define i128 @bget_worker(", ir)),
               check_true("concrete-result call site still routes to it",
-                string.contains_dl("call i128 @bget_worker(", ir)),
+                string.contains("call i128 @bget_worker(", ir)),
               check_true("known-head generic result still emits a worker",
-                string.contains_dl("define i128 @gbox_worker(", ir)),
+                string.contains("define i128 @gbox_worker(", ir)),
               check_true("known-head generic call site still routes to it",
-                string.contains_dl("call i128 @gbox_worker(", ir)),
+                string.contains("call i128 @gbox_worker(", ir)),
               check_true("tyvar-result callee emits NO worker",
-                !string.contains_dl("@gident_worker", ir)),
+                !string.contains("@gident_worker", ir)),
               check_true("tyvar-result call site stays boxed",
-                string.contains_dl("call i64 @gident(", ir))
+                string.contains("call i64 @gident(", ir))
             ])

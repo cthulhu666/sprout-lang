@@ -92,7 +92,7 @@ export fn pass_enabled(p: Pass) -> Bool !{IO} =
 fn requested_names(off: Maybe String) -> List String =
   match off with
   | Nothing -> []
-  | Just raw -> list_filter(is_named, list_map(normalise, string.split_dl(",", raw)))
+  | Just raw -> list_filter(is_named, list_map(normalise, string.split(",", raw)))
 
 fn is_named(name: String) -> Bool =
   !string.is_empty(name)

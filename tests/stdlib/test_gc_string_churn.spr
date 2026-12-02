@@ -42,8 +42,8 @@ fn main() -> Unit !{IO} =
     check_eq("pre_len_c is 9", pre_len_c, 9),
 
     # str_slice: codepoint offset arithmetic on a surviving CSTR.
-    check_eq("str_slice first 5 chars", string.slice_dl(0, 5, anchor_a), "hello"),
-    check_eq("str_slice tail 5 chars", string.slice_dl(7, 5, anchor_a), "world"),
+    check_eq("str_slice first 5 chars", string.slice(0, 5, anchor_a), "hello"),
+    check_eq("str_slice tail 5 chars", string.slice(7, 5, anchor_a), "world"),
 
     check_eq("fresh concat after churn", post, "post-churn"),
     check_eq("fresh concat str_len", string.length(post), 10)

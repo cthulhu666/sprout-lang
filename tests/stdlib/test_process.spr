@@ -86,7 +86,7 @@ fn is_alive(pid: String) -> Bool !{IO} =
   match proc_run(sh(`ps -o stat= -p ${pid}`)) with
   | Ok r ->
       let stat = string.trim(out(r))
-      in stat != "" && !string.starts_with_dl("Z", stat)
+      in stat != "" && !string.starts_with("Z", stat)
   | Err _ -> false
 
 # Polls for up to about two seconds for the process to go away.
@@ -155,7 +155,7 @@ fn main() -> Unit !{IO} =
 
     # A stdin payload larger than a pipe buffer, from a child that does not read until it has
     # written: the output must be drained while the input is fed.
-    big <- run_stdin(["cat"], string.repeat_dl(16384, "0123456789abcdef"))
+    big <- run_stdin(["cat"], string.repeat(16384, "0123456789abcdef"))
     assert_eq(state, "large stdin round-trips", bytes.length(proc_stdout_bytes(big)), 262144)
 
     # Invalid configuration is an Err before anything runs.
@@ -182,7 +182,7 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "missing program", describe(proc_run(["sprout-no-such-program-xyz"])), "spawn_failed")
     assert_eq(state, "missing absolute path", describe(proc_run(["/nonexistent/dir/prog"])), "spawn_failed")
     # 399 ASCII bytes and an "é" put the 400-byte cut inside the "é".
-    let long_name = string.repeat_dl(399, "a") ++ "é"
+    let long_name = string.repeat(399, "a") ++ "é"
     assert_true(state, "long non-ASCII program name", not_found_text_ok(proc_run([long_name])))
     let noexec = `${tmp_dir}/sprout_proc_noexec.txt`
     let _ = fs.write_text(noexec, "not a program\n")

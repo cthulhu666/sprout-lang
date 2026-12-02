@@ -36,7 +36,7 @@ fn refs_inc_in_lambda(name: String) -> typed_ast.TypedDecl =
     typed_ast.TLambda(Cons(param("x"), Nil), typed_ast.TVar("inc", int_fn_t(), no_pos()),
       types.TFunc(int_t(), int_fn_t(), types.effect_pure, types.OwnConsume), no_pos()))
 
-fn count_of(text: String, needle: String) -> Int = list_length(string.split_dl(needle, text)) - 1
+fn count_of(text: String, needle: String) -> Int = list_length(string.split(needle, text)) - 1
 
 # Lowered text of a decl's lifted fns followed by the fn itself, plus the lifted names.
 fn lower_decl(d: typed_ast.TypedDecl, penv: ast_to_ir.ProgEnv) -> Result String (String, List String) !{IO} =
@@ -74,7 +74,7 @@ fn check_shared(state: TestState, per_decl: List (String, List String)) -> Unit 
     assert_true(state, "exactly one eta wrapper is defined for `inc` across three references",
       count_of(all_text, "define i64 @__sprout_ir_eta_inc_") == 1)
     # Every reference points at that wrapper, including one inside a lambda body.
-    let wrappers = list_filter(\n -> string.starts_with_dl("__sprout_ir_eta_inc_", n),
+    let wrappers = list_filter(\n -> string.starts_with("__sprout_ir_eta_inc_", n),
                                list_fold(\ (acc, one) -> list_append(acc, lifted_names_of(one)), Nil, per_decl))
     match wrappers with
     | [w] ->

@@ -146,26 +146,26 @@ fn main() -> Unit !{IO} =
           # ── 1. A name the module does not export ──────────────────────────
           missing <- bundle_msg(unexported_name(), root)
           assert_true(state, "an unexported name is rejected, not ignored",
-            string.contains_dl("nope", missing))
+            string.contains("nope", missing))
           assert_true(state, "the rejection names the module it was imported from",
-            string.contains_dl("demo.dup_one", missing))
+            string.contains("demo.dup_one", missing))
 
           hidden <- bundle_msg(declared_but_not_exported(), root)
           assert_true(state, "a declared-but-unexported name says so",
-            string.contains_dl("not exported", hidden))
+            string.contains("not exported", hidden))
 
           # ── 2. One unqualified name bound twice ───────────────────────────
           dup_ctor <- bundle_msg(same_ctor_from_two_modules(), root)
           assert_true(state, "the same ctor name from two modules is rejected",
-            string.contains_dl("Dup", dup_ctor))
+            string.contains("Dup", dup_ctor))
           assert_true(state, "the collision names both symbols",
-            string.contains_dl("demo.dup_two.Dup", dup_ctor))
+            string.contains("demo.dup_two.Dup", dup_ctor))
 
           # The ctors arrive through `(..)` on the TYPE import, so neither import
           # line mentions the name that collides.
           dup_type <- bundle_msg(ctor_collision_via_type_imports(), root)
           assert_true(state, "ctors brought in by two (..) type imports collide too",
-            string.contains_dl("Dup", dup_type))
+            string.contains("Dup", dup_type))
 
           # Same symbol by two routes is not a collision — nothing is ambiguous.
           twice <- bundle_msg(same_name_from_one_module_twice(), root)
@@ -174,7 +174,7 @@ fn main() -> Unit !{IO} =
           # ── 3. Two modules sharing a prefix ───────────────────────────────
           prefix <- bundle_msg(colliding_module_prefix(), root)
           assert_true(state, "two modules binding one prefix are rejected",
-            string.contains_dl("dup_one", prefix))
+            string.contains("dup_one", prefix))
 
           aliased <- bundle_msg(aliased_module_prefix(), root)
           assert_eq(state, "an explicit alias resolves the prefix collision", aliased, "")

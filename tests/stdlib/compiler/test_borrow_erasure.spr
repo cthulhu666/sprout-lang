@@ -29,7 +29,7 @@ import stdlib.string as string
 # this same guard.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 let unmodified_src =
   "type linear File = File Int\n" ++
@@ -139,15 +139,15 @@ let rebuild_borrowing_src =
 
 # Calls to the allocator inside `@$entry.bump`.
 fn bump_allocs(ir: String) -> Int =
-  let Just start = string.find_dl("define i64 @$entry.bump(", ir) else -1
-      rest = string.slice_dl(start, string.length(ir), ir)
-      Just stop = string.find_dl("\n}\n", rest) else 0
-  in count_allocs(string.slice_dl(0, stop, rest), 0)
+  let Just start = string.find("define i64 @$entry.bump(", ir) else -1
+      rest = string.slice(start, string.length(ir), ir)
+      Just stop = string.find("\n}\n", rest) else 0
+  in count_allocs(string.slice(0, stop, rest), 0)
 
 fn count_allocs(text: String, acc: Int) -> Int =
-  match string.find_dl("@sprout_alloc_obj(", text) with
+  match string.find("@sprout_alloc_obj(", text) with
   | Nothing -> acc
-  | Just pos -> count_allocs(string.slice_dl(pos + 1, string.length(text), text), acc + 1)
+  | Just pos -> count_allocs(string.slice(pos + 1, string.length(text), text), acc + 1)
 
 fn ir_ok(r: compiler.IrFullResult) -> Bool =
   match r with

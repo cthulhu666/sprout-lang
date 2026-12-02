@@ -83,33 +83,33 @@ fn main() -> Unit !{IO} =
     let ir = ir_lowering.lower_fn_with_table(f, fn_table)
 
     assert_true(state, "lower_fn_with_table output starts with define",
-      string.starts_with_dl("define ", ir))
+      string.starts_with("define ", ir))
     assert_true(state, "lower_fn_with_table output starts with expected header",
-      string.starts_with_dl("define i64 @my_test_fn()", ir))
+      string.starts_with("define i64 @my_test_fn()", ir))
 
     let tco_ir = ir_lowering.lower_fn_with_table(make_tco_fn(""), dict_empty())
     assert_true(state, "tco define renames param to <p>$in",
-      string.contains_dl("define i64 @tco_fn(i64 %p$p$in)", tco_ir))
+      string.contains("define i64 @tco_fn(i64 %p$p$in)", tco_ir))
     assert_true(state, "tco entry allocas the param slot",
-      string.contains_dl("%p.slot = alloca i64", tco_ir))
+      string.contains("%p.slot = alloca i64", tco_ir))
     assert_true(state, "tco entry stores the incoming param into the slot",
-      string.contains_dl("store i64 %p$p$in, ptr %p.slot", tco_ir))
+      string.contains("store i64 %p$p$in, ptr %p.slot", tco_ir))
     # Rooting empties `sp` when the loop pushes no root; the printer then emits no pair.
     assert_true(state, "tco entry with no sp does not stacksave",
-      string.contains_dl("@llvm.stacksave", tco_ir) == false)
+      string.contains("@llvm.stacksave", tco_ir) == false)
     assert_true(state, "tco loop header reloads the slot",
-      string.contains_dl("%p$p = load i64, ptr %p.slot", tco_ir))
+      string.contains("%p$p = load i64, ptr %p.slot", tco_ir))
     assert_true(state, "tco back-edge stores the new value",
-      string.contains_dl("store i64 %p$p, ptr %p.slot", tco_ir))
+      string.contains("store i64 %p$p, ptr %p.slot", tco_ir))
     assert_true(state, "tco back-edge with no sp does not stackrestore",
-      string.contains_dl("@llvm.stackrestore", tco_ir) == false)
+      string.contains("@llvm.stackrestore", tco_ir) == false)
     assert_true(state, "tco back-edge branches to the loop header",
-      string.contains_dl("br label %tco_loop", tco_ir))
+      string.contains("br label %tco_loop", tco_ir))
     let sp_ir = ir_lowering.lower_fn_with_table(make_tco_fn("%sp"), dict_empty())
     assert_true(state, "tco entry with an sp stacksaves",
-      string.contains_dl("%sp = call ptr @llvm.stacksave()", sp_ir))
+      string.contains("%sp = call ptr @llvm.stacksave()", sp_ir))
     assert_true(state, "tco back-edge with an sp stackrestores",
-      string.contains_dl("call void @llvm.stackrestore(ptr %sp)\n  br label %tco_loop", sp_ir))
+      string.contains("call void @llvm.stackrestore(ptr %sp)\n  br label %tco_loop", sp_ir))
 
     match ir_lowering.walk_blocks_for_globals(str_blocks, 5, dict_empty(), set_empty()) with
     | (text, next_idx, table, _) ->
@@ -155,11 +155,11 @@ fn main() -> Unit !{IO} =
 
     let shim = ir_lowering.main_shim(ctor_regs, false, false, false)
     assert_true(state, "main_shim: ctor registrations in order, then ret",
-      string.contains_dl("%creg_7 = call i64 @sprout_register_ctor(i64 7, ptr %cname_ptr_7, i64 2, ptr %cfkinds_ptr_7)\n  %cname_ptr_8", shim)
-        && string.contains_dl("%creg_8 = call i64 @sprout_register_ctor(i64 8, ptr %cname_ptr_8, i64 0, ptr %cfkinds_ptr_8)\n  %cname_ptr_9", shim)
-        && string.ends_with_dl("ptr %cfkinds_ptr_9)\n  ret i32 0\n}\n", shim))
+      string.contains("%creg_7 = call i64 @sprout_register_ctor(i64 7, ptr %cname_ptr_7, i64 2, ptr %cfkinds_ptr_7)\n  %cname_ptr_8", shim)
+        && string.contains("%creg_8 = call i64 @sprout_register_ctor(i64 8, ptr %cname_ptr_8, i64 0, ptr %cfkinds_ptr_8)\n  %cname_ptr_9", shim)
+        && string.ends_with("ptr %cfkinds_ptr_9)\n  ret i32 0\n}\n", shim))
     assert_true(state, "main_shim: no regs has no registrations",
-      !string.contains_dl("sprout_register_ctor", ir_lowering.main_shim(Nil, false, false, false)))
+      !string.contains("sprout_register_ctor", ir_lowering.main_shim(Nil, false, false, false)))
 
     assert_true(state, "lower_globals: one line per global, in order",
       ir_lowering.lower_globals(let_globals) ==

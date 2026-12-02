@@ -429,19 +429,19 @@ fn main() -> Unit !{IO} =
     # §5.3's loud rejections. Each must name the function, or the authoring bug
     # it reports is unactionable.
     assert_true(state, "a let-bodied combinator is rejected, by name",
-      string.contains_dl("result_from_maybe",
+      string.contains("result_from_maybe",
         err_message(
         lint_rules.derive_combinators(["result_from_maybe"], let_bodied))))
     assert_true(state, "a do-bodied combinator is rejected, by name",
-      string.contains_dl("guard", err_message(
+      string.contains("guard", err_message(
         lint_rules.derive_combinators(["guard"], do_bodied))))
     assert_true(state, "a body rebinding a parameter is rejected, naming the parameter",
-      string.contains_dl("`err`", err_message(
+      string.contains("`err`", err_message(
         lint_rules.derive_combinators(["result_from_maybe"], rebinds_param))))
 
     # A name the source does not define is an authoring bug in the same class.
     assert_true(state, "an absent combinator name is rejected, by name",
-      string.contains_dl("maybe_from_result",
+      string.contains("maybe_from_result",
         err_message(
         lint_rules.derive_combinators(["maybe_from_result"], let_bodied))))
 

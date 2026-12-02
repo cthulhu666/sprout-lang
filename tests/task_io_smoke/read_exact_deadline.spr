@@ -107,7 +107,7 @@ fn doubled(seed: Bytes, target: Int) -> Bytes =
 # recv drains everything buffered up to the size it was asked for.
 let bulk_size = 65600
 
-let bulk_payload = bytes.slice_dl(0, bulk_size, doubled(bytes.singleton(65), bulk_size))
+let bulk_payload = bytes.slice(0, bulk_size, doubled(bytes.singleton(65), bulk_size))
 
 # The whole payload in one write, then a stall: 65600 bytes fit the 128 KiB loopback buffers on both
 # backends, so it is all readable before the client looks and no part of the count is still in flight.

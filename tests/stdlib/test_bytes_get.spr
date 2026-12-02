@@ -10,19 +10,19 @@ fn of(raw: String) -> Bytes =
   bytes.from_string(raw)
 
 fn direct(b: Bytes, i: Int) -> Int =
-  match bytes.get_dl(i, b) with
+  match bytes.get(i, b) with
   | Just v -> v
   | Nothing -> -1
 
 fn pair_sum(b: Bytes, i: Int, j: Int) -> Int =
-  match (bytes.get_dl(i, b), bytes.get_dl(j, b)) with
+  match (bytes.get(i, b), bytes.get(j, b)) with
   | (Just x, Just y) -> x + y
   | _ -> -1
 
 fn bind_sum(b: Bytes, i: Int) -> Maybe Int =
   do
-    x <- bytes.get_dl(i, b)
-    y <- bytes.get_dl(i + 1, b)
+    x <- bytes.get(i, b)
+    y <- bytes.get(i + 1, b)
     Just(x + y)
 
 fn add_byte(acc: Int, m: Maybe Int) -> Int =
@@ -32,7 +32,7 @@ fn add_byte(acc: Int, m: Maybe Int) -> Int =
 
 fn fold_bytes(b: Bytes, i: Int, acc: Int) -> Int =
   if i >= bytes.length(b) then acc
-  else fold_bytes(b, i + 1, add_byte(acc, bytes.get_dl(i, b)))
+  else fold_bytes(b, i + 1, add_byte(acc, bytes.get(i, b)))
 
 fn main() -> Unit !{IO} =
   run_suite("bytes_get", [
@@ -45,18 +45,18 @@ fn main() -> Unit !{IO} =
     check_eq("empty", direct(bytes.empty(), 0), -1),
     check_eq("empty, negative", direct(bytes.empty(), -1), -1),
     check_eq("from an empty string", direct(of(""), 0), -1),
-    check_eq("sliced to empty", direct(bytes.slice_dl(1, 0, of("abc")), 0), -1),
-    check_eq("slice reads its own window", direct(bytes.slice_dl(1, 2, of("abc")), 0), 98),
-    check_eq("slice stops at its own end", direct(bytes.slice_dl(1, 1, of("abc")), 1), -1),
+    check_eq("sliced to empty", direct(bytes.slice(1, 0, of("abc")), 0), -1),
+    check_eq("slice reads its own window", direct(bytes.slice(1, 2, of("abc")), 0), 98),
+    check_eq("slice stops at its own end", direct(bytes.slice(1, 1, of("abc")), 1), -1),
     check_eq("zero byte", direct(bytes.singleton(0), 0), 0),
     check_eq("byte 255 reads unsigned", direct(bytes.singleton(255), 0), 255),
     check_eq("byte 128 reads unsigned", direct(bytes.singleton(128), 0), 128),
     check_eq("multibyte String, lead byte", direct(of("é"), 0), 195),
     check_eq("multibyte String, trail byte", direct(of("é"), 1), 169),
-    check_eq("get_or hit", bytes.get_or_dl(1, -1, of("abc")), 98),
-    check_eq("get_or past end", bytes.get_or_dl(3, 7, of("abc")), 7),
-    check_eq("get_or empty", bytes.get_or_dl(0, 7, bytes.empty()), 7),
-    check_eq("get_or negative", bytes.get_or_dl(-1, 7, of("abc")), 7),
+    check_eq("get_or hit", bytes.get_or(1, -1, of("abc")), 98),
+    check_eq("get_or past end", bytes.get_or(3, 7, of("abc")), 7),
+    check_eq("get_or empty", bytes.get_or(0, 7, bytes.empty()), 7),
+    check_eq("get_or negative", bytes.get_or(-1, 7, of("abc")), 7),
     check_eq("split, both in range", pair_sum(of("abc"), 0, 2), 196),
     check_eq("split, second past end", pair_sum(of("abc"), 0, 3), -1),
     check_eq("split, over empty", pair_sum(bytes.empty(), 0, 0), -1),

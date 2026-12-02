@@ -22,7 +22,7 @@ where
 
 fn in_order(b: Bytes, i: Int, n: Int) -> Bool =
   if i >= n then true
-  else if bytes.get_dl(i, b) == Just(low_byte(i)) then in_order(b, i + 1, n)
+  else if bytes.get(i, b) == Just(low_byte(i)) then in_order(b, i + 1, n)
   else false
 
 fn main() -> Unit !{IO} =

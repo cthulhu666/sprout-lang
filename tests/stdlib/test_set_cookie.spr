@@ -9,8 +9,8 @@ import stdlib.string as string
 
 # Every `set-cookie:` line of `resp`, joined with `|` in wire order.
 fn set_cookie_lines(resp: HttpServerResponse) -> String =
-  string.split_dl("\r\n", render(resp))
-    |> list_filter(\line -> string.starts_with_dl("set-cookie: ", line))
+  string.split("\r\n", render(resp))
+    |> list_filter(\line -> string.starts_with("set-cookie: ", line))
     |> string.join("|")
 
 # The tests' literal names are all valid; one that is not shows up as `refused-name` on the wire.
@@ -40,7 +40,7 @@ fn name_refused(raw: String) -> Bool =
   | Nothing -> true
 
 fn lacks(hay: String, needle: String) -> Bool =
-  match string.find_dl(needle, hay) with
+  match string.find(needle, hay) with
   | Just _ -> false
   | Nothing -> true
 

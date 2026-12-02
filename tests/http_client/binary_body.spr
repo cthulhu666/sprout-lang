@@ -115,7 +115,7 @@ fn header_response(lines: List Builder) -> Bytes =
 
 # Read until the request head is complete, so the reply is not written into a half-sent request.
 fn read_request_head(conn: borrowing TcpConnection, acc: String) -> String !{IO} =
-  if string.contains_dl("\r\n\r\n", acc) then acc
+  if string.contains("\r\n\r\n", acc) then acc
   else
     match read_avail_timeout(conn, 5000) with
     | Err _ -> acc
@@ -135,14 +135,14 @@ fn serve_one(conn: consuming TcpConnection) -> Unit !{IO} =
     close(conn)
 
 fn pick_reply(head: String) -> Bytes !{IO} =
-  if string.contains_dl("/chunked", head) then chunked_response()
-  else if string.contains_dl("/bad-header", head) then
+  if string.contains("/chunked", head) then chunked_response()
+  else if string.contains("/bad-header", head) then
     header_response([header_line("X-Name", bytes.singleton(255))])
-  else if string.contains_dl("/latin1", head) then
+  else if string.contains("/latin1", head) then
     header_response([header_line("X-Name", bytes.singleton(233))])
-  else if string.contains_dl("/utf8-header", head) then
+  else if string.contains("/utf8-header", head) then
     header_response([header_line("X-Name", bytes.from_string("é"))])
-  else if string.contains_dl("/mixed", head) then
+  else if string.contains("/mixed", head) then
     header_response([header_line("X-A", bytes.singleton(233)), header_line("X-B", bytes.from_string("é"))])
   else framed_response()
 
@@ -188,7 +188,7 @@ fn report_headers(label: String, url: String, wants: List String) -> Unit !{IO} 
   match http_get(url, [], 5000) with
   | Err _ -> terminal.write(line(label, "REQUEST FAILED"))
   | Ok (HttpResponse _ headers body) ->
-      if all(\w -> string.contains_dl(w, headers), wants) && body_is_ok(body)
+      if all(\w -> string.contains(w, headers), wants) && body_is_ok(body)
       then terminal.write(line(label, "Ok"))
       else terminal.write(line(label, string.concat("FAIL ", headers)))
 

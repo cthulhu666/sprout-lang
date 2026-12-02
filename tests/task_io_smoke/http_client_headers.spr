@@ -14,7 +14,7 @@ import stdlib.terminal as terminal
 let crlf: String = "\r\n"
 
 fn read_head(conn: borrowing TcpConnection, acc: String) -> String !{IO} =
-  if string.contains_dl("\r\n\r\n", acc) then acc
+  if string.contains("\r\n\r\n", acc) then acc
   else
     match read_avail_timeout(conn, 3000) with
     | Err _ -> acc
@@ -52,7 +52,7 @@ fn echoed_head(port: Int, headers: Vec (String, String)) -> String !{IO} =
   | Err _ -> "request failed"
 
 fn report(name: String, head: String, expected: String) -> Unit !{IO} =
-  terminal.write(if string.contains_dl(expected, head) then `${name}: ok\n` else `${name}: BAD ${head}\n`)
+  terminal.write(if string.contains(expected, head) then `${name}: ok\n` else `${name}: BAD ${head}\n`)
 
 fn client(port: Int) -> Unit !{IO} =
   do

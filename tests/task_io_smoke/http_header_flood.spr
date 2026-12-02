@@ -41,7 +41,7 @@ fn handle_request(req: HttpRequest) -> HttpServerResponse =
 
 # 1 KiB of header-ish bytes with no terminator anywhere in it.
 fn chunk() -> String =
-  string.repeat_dl(13, "x-pad: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n")
+  string.repeat(13, "x-pad: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n")
 
 # Write `rounds` chunks, stopping early once the server hangs up on us (an Err here is the bound
 # working, not a failure). With a 2 KiB cap, the server should give up after the first round or two.

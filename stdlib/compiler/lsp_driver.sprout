@@ -70,7 +70,7 @@ fn lsp_send(body: String) -> Unit !{IO} =
 # W8/P1: parse_int is total (Maybe Int); a malformed header yields Nothing
 # instead of Just(0).
 export fn parse_content_length(line: String) -> Maybe Int =
-  and_then(parse_int, string.strip_prefix_dl("Content-Length: ", line))
+  and_then(parse_int, string.strip_prefix("Content-Length: ", line))
 
 # What one header line adds to the length seen so far: its value when it is a `Content-Length`
 # line, else the length unchanged.
@@ -201,7 +201,7 @@ fn is_hover_ident_ch(ch: Char) -> Bool =
   string.is_ident_continue(ch) || ch == '.'
 
 fn is_dot_at(line: String, i: Int) -> Bool =
-  match string.char_at_dl(i, line) with
+  match string.char_at(i, line) with
   | Nothing -> false
   | Just ch -> ch == '.'
 
@@ -216,7 +216,7 @@ fn is_range_dot(line: String, i: Int) -> Bool =
 # True when the character at [i] continues the hover word. Off the end of the
 # line it is false, which stops both scans at the boundary.
 fn hover_word_continues(line: String, i: Int) -> Bool =
-  match string.char_at_dl(i, line) with
+  match string.char_at(i, line) with
   | Nothing -> false
   | Just ch -> if is_range_dot(line, i) then false else is_hover_ident_ch(ch)
 
@@ -231,13 +231,13 @@ fn word_end_loop(line: String, col: Int, total: Int) -> Int =
   else col
 
 fn extract_word_impl(line: String, col: Int, len: Int) -> String =
-  string.slice_dl(wstart, word_end_loop(line, col, len) - wstart, line)
+  string.slice(wstart, word_end_loop(line, col, len) - wstart, line)
   where wstart = word_start(line, col)
 
 export fn extract_word(line: String, col: Int) -> String =
   if col >= len then ""
   else
-    match string.char_at_dl(col, line) with
+    match string.char_at(col, line) with
     | Nothing -> ""
     | Just ch ->
         if is_hover_ident_ch(ch) then extract_word_impl(line, col, len)
@@ -422,7 +422,7 @@ fn uri_for_path(path: String) -> String = "file://" ++ path
 # URI scheme (an untitled buffer, say) gets the URI back unchanged — it is only ever used
 # as a label and as the overlay key, so an unusual one costs nothing.
 export fn path_for_uri(uri: String) -> String =
-  match string.strip_prefix_dl("file://", uri) with
+  match string.strip_prefix("file://", uri) with
   | Just path -> path
   | Nothing -> uri
 
@@ -470,7 +470,7 @@ fn definition_in_module(module_name: String, member: String, state: LspState) ->
 # dotted only when the word spells a module's full name (`stdlib.string.trim`), which the
 # compiler rejects as a canonical name (spec-v0 §3) but this lookup still follows.
 fn definition_qualified(word: String, src: String, state: LspState) -> Maybe json.Json !{IO} =
-  let Just(qualifier, member) = string.rsplit_once_dl(".", word) else Nothing
+  let Just(qualifier, member) = string.rsplit_once(".", word) else Nothing
       Just module_name = module_for_qualifier(module_loader.collect_imports(src), qualifier) else Nothing
   in definition_in_module(module_name, member, state)
 
@@ -484,7 +484,7 @@ fn definition_bare(word: String, src: String, uri: String, state: LspState) -> M
       | Just module_name -> definition_in_module(module_name, word, state)
 
 export fn definition_for_word(word: String, src: String, uri: String, state: LspState) -> Maybe json.Json !{IO} =
-  if string.contains_dl(".", word) then definition_qualified(word, src, state)
+  if string.contains(".", word) then definition_qualified(word, src, state)
   else definition_bare(word, src, uri, state)
 
 # The result is matched at the call rather than bound with `<-`: a do-bind unwraps a

@@ -19,7 +19,7 @@ import stdlib.string as string
 # (translate_source returns the IR string; no link step).
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains_dl(needle, haystack)
+  string.contains(needle, haystack)
 
 # Drive a Sprout source string through lex -> parse -> typecheck_typed ->
 # lower_program -> ast_to_ir.translate_program, return IR string or Err.
@@ -44,12 +44,12 @@ fn translate_source(src: String) -> Result String String !{IO} =
 
 fn translated_ok_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Ok ir -> string.contains_dl(needle, ir)
+  | Ok ir -> string.contains(needle, ir)
   | Err _ -> false
 
 fn translated_err_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Err msg -> string.contains_dl(needle, msg)
+  | Err msg -> string.contains(needle, msg)
   | Ok _ -> false
 
 fn main() -> Unit !{IO} =

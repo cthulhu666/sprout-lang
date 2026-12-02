@@ -11,17 +11,17 @@ import stdlib.terminal as terminal
 # no header lines, mixed CR/LF terminators, or CRLF bytes inside a bare-LF body used to crash the
 # process or report the wrong head. Prints one line per case; the justfile asserts each.
 fn reply_for(head: String) -> String =
-  if string.contains_dl("/lflf", head) then "HTTP/1.1 200 OK\n\nhi"
-  else if string.contains_dl("/crlf", head) then "HTTP/1.1 204 No Content\r\n\r\n"
-  else if string.contains_dl("/mixed1", head) then "HTTP/1.1 200 OK\r\n\nhi"
-  else if string.contains_dl("/mixed2", head) then "HTTP/1.1 200 OK\nX-A: 1\r\n\r\nhi"
-  else if string.contains_dl("/lfcr", head) then "HTTP/1.1 200 OK\nA: 1\n\nx\r\ny\r\n\r\nz"
-  else if string.contains_dl("/bad", head) then "HTTP/1.1 404 Not Found\r\n\r\n"
-  else if string.contains_dl("/lfbody", head) then "HTTP/1.1 200 OK\nX-A: 1\n\nab\r\n\r\ncd"
+  if string.contains("/lflf", head) then "HTTP/1.1 200 OK\n\nhi"
+  else if string.contains("/crlf", head) then "HTTP/1.1 204 No Content\r\n\r\n"
+  else if string.contains("/mixed1", head) then "HTTP/1.1 200 OK\r\n\nhi"
+  else if string.contains("/mixed2", head) then "HTTP/1.1 200 OK\nX-A: 1\r\n\r\nhi"
+  else if string.contains("/lfcr", head) then "HTTP/1.1 200 OK\nA: 1\n\nx\r\ny\r\n\r\nz"
+  else if string.contains("/bad", head) then "HTTP/1.1 404 Not Found\r\n\r\n"
+  else if string.contains("/lfbody", head) then "HTTP/1.1 200 OK\nX-A: 1\n\nab\r\n\r\ncd"
   else "HTTP/1.1 200 OK\r\nX-A: 1\r\n\r\nhi"
 
 fn read_head(conn: borrowing TcpConnection, acc: String) -> String !{IO} =
-  if string.contains_dl("\r\n\r\n", acc) then acc
+  if string.contains("\r\n\r\n", acc) then acc
   else
     match read_avail_timeout(conn, 3000) with
     | Err _ -> acc

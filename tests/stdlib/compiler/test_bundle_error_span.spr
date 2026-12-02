@@ -48,7 +48,7 @@ fn main() -> Unit !{IO} =
           assert_true(state, "bundle error message names the unknown class",
             match first_full_diag(r) with
             | Nothing -> false
-            | Just d -> string.contains_dl("Bogus", diag_msg(d)))
+            | Just d -> string.contains("Bogus", diag_msg(d)))
           assert_true(state, "bundle error carries the offending decl's line (1, not 0)",
             match first_full_diag(r) with
             | Nothing -> false

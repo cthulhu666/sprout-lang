@@ -263,7 +263,7 @@ fn drop_comp_acc_type(params: List ast.Param, t: types.Type) -> types.Type =
 fn first_param_is_comp_acc(params: List ast.Param) -> Bool =
   match params with
   | [] -> false
-  | [prm | _] -> string.starts_with_dl(ast.comp_binder_prefix, ast.param_name(prm))
+  | [prm | _] -> string.starts_with(ast.comp_binder_prefix, ast.param_name(prm))
 
 fn params_tail(ps: List ast.Param) -> List ast.Param =
   match ps with
@@ -367,7 +367,7 @@ fn lambda_borrow_subject(name: String) -> String =
 # comprehension_binder_subject. Both lambda messages ask, so the test is one
 # place: a second copy is how one of them drifts.
 fn is_placeholder_param(name: String) -> Bool =
-  string.starts_with_dl(ast.placeholder_param_prefix, name)
+  string.starts_with(ast.placeholder_param_prefix, name)
 
 fn method_once_mismatch_msg(name: String) -> String =
   "instance method parameter '" ++ name ++ "' must match the class declaration on `once`: a call dispatches through the CLASS signature, so callers move linear values into the closure they pass on the strength of the class's promise, and an instance free to invoke it repeatedly would consume those values more than once"
@@ -542,7 +542,7 @@ fn comprehension_binder_msg(name: String) -> String =
 # The fold parameter is the user's own binder for a plain variable generator
 # pattern, and a generated name for any other pattern; never show the latter.
 fn comprehension_binder_subject(name: String) -> String =
-  if string.starts_with_dl(ast.comp_binder_prefix, name)
+  if string.starts_with(ast.comp_binder_prefix, name)
   then "this comprehension generator"
   else "comprehension generator '" ++ name ++ "'"
 
@@ -741,7 +741,7 @@ fn zip_tvars(vars: List String, args: List types.Type) -> Dict types.Type =
 
 fn record_field_names(rec: String, env: LinEnv) -> List String =
   let prefix = types.rec_fields_prefix(rec)
-  in vec_to_list(vec_filter_map(\k -> string.strip_prefix_dl(prefix, k), dict_keys(env.env)))
+  in vec_to_list(vec_filter_map(\k -> string.strip_prefix(prefix, k), dict_keys(env.env)))
 
 # `e with (f = v)` drops the old `f`, so an updated field that holds a linear
 # value would leak it.
@@ -1718,7 +1718,7 @@ fn phantom_table(env: Dict types.Scheme) -> Dict (List Int) =
 
 # A key is `<TypeName>:<index>`, spelled by types.phantom_marker_key.
 fn phantom_add(tail: String, acc: Dict (List Int)) -> Dict (List Int) =
-  let Just(name, index_text) = string.rsplit_once_dl(":", tail) else malformed_phantom(tail)
+  let Just(name, index_text) = string.rsplit_once(":", tail) else malformed_phantom(tail)
       Just index = parse_int(index_text) else malformed_phantom(tail)
   in dict_set(name, Cons(index, maybe_with_default([], dict_get(name, acc))), acc)
 
@@ -1926,7 +1926,7 @@ fn is_comprehension_fold(params: List ast.Param) -> Bool =
   match params with
   | Nil -> false
   | Cons prm rest ->
-      if string.starts_with_dl(ast.comp_binder_prefix, ast.param_name(prm)) then true
+      if string.starts_with(ast.comp_binder_prefix, ast.param_name(prm)) then true
       else is_comprehension_fold(rest)
 
 # Every parameter SHADOWS first, then the borrowing linear ones are tracked —

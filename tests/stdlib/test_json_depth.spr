@@ -10,10 +10,10 @@ import stdlib.task (Scope, with_scope, task_fork, task_await)
 let limit = 128
 
 fn arrays(n: Int) -> String =
-  string.repeat_dl(n, "[") ++ string.repeat_dl(n, "]")
+  string.repeat(n, "[") ++ string.repeat(n, "]")
 
 fn objects(n: Int) -> String =
-  string.repeat_dl(n, "{\"a\":") ++ "1" ++ string.repeat_dl(n, "}")
+  string.repeat(n, "{\"a\":") ++ "1" ++ string.repeat(n, "}")
 
 # Alternating `[{"a":` levels, `n` levels in all.
 fn mixed(n: Int) -> String =
@@ -50,13 +50,13 @@ fn main() -> Unit !{IO} =
     assert_true(state, "objects nested past the limit are rejected", is_err(json.parse(objects(limit + 1))))
     assert_true(state, "mixed nesting past the limit is rejected", is_err(json.parse(mixed(limit + 1))))
     assert_true(state, "unclosed arrays past the limit are rejected",
-                is_err(json.parse(string.repeat_dl(limit + 1, "["))))
+                is_err(json.parse(string.repeat(limit + 1, "["))))
     assert_true(state, "wide input at depth 1 is not limited",
-                is_ok(json.parse("[" ++ string.repeat_dl(1000, "[],") ++ "[]]")))
+                is_ok(json.parse("[" ++ string.repeat(1000, "[],") ++ "[]]")))
     in_limit <- in_task(\_ -> is_ok(json.parse(arrays(limit))))
     assert_true(state, "in a task: arrays nested to the limit parse", in_limit)
-    deep <- in_task(\_ -> is_err(json.parse(string.repeat_dl(100000, "["))))
+    deep <- in_task(\_ -> is_err(json.parse(string.repeat(100000, "["))))
     assert_true(state, "in a task: 100k nested arrays are rejected", deep)
-    deep_obj <- in_task(\_ -> is_err(json.parse(string.repeat_dl(100000, "{\"a\":"))))
+    deep_obj <- in_task(\_ -> is_err(json.parse(string.repeat(100000, "{\"a\":"))))
     assert_true(state, "in a task: 100k nested objects are rejected", deep_obj)
     summary(state)

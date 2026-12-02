@@ -120,9 +120,9 @@ fn split_crlf(conn: borrowing TcpConnection) -> Unit !{IO} =
 # `max_header_bytes` (2048 here) holds for a request read together with the one before it.
 fn pipelined_oversize(conn: borrowing TcpConnection) -> Unit !{IO} =
   do
-    send(conn, "GET / HTTP/1.1\r\nHost: x\r\n\r\nGET / HTTP/1.1\r\nHost: x\r\nX-Pad: " ++ string.repeat_dl(4000, "a") ++ "\r\n\r\n")
+    send(conn, "GET / HTTP/1.1\r\nHost: x\r\n\r\nGET / HTTP/1.1\r\nHost: x\r\nX-Pad: " ++ string.repeat(4000, "a") ++ "\r\n\r\n")
     match read_to_end(conn) with
-    | Ok all -> mark("pipelined-headers-capped", count_of(all, "HTTP/1.1 200") == 1 && string.contains_dl("HTTP/1.1 431", all), all)
+    | Ok all -> mark("pipelined-headers-capped", count_of(all, "HTTP/1.1 200") == 1 && string.contains("HTTP/1.1 431", all), all)
     | Err e -> mark("pipelined-headers-capped", false, e)
 
 fn clients(port: Int) -> Unit !{IO} =

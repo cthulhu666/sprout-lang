@@ -10,7 +10,7 @@ import stdlib.string as string
 # emitted instead of `print_str(apply(closure, arg))`), producing
 # garbage output rather than the expected string.
 
-let f = string.repeat_dl(_, "dupa")
+let f = string.repeat(_, "dupa")
 
 fn main() -> Unit !{IO} =
   run_suite("toplevel_let_closure", [

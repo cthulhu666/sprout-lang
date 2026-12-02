@@ -347,7 +347,7 @@ fn qualify(prefix: String, i: WidgetId) -> WidgetId =
 # rather than forwards — the inner widget must never see an address that was
 # not meant for it.
 fn unqualify(prefix: String, target: WidgetId) -> Maybe WidgetId =
-  map(WidgetId, string.strip_prefix_dl(prefix ++ namespace_sep, id_text(target)))
+  map(WidgetId, string.strip_prefix(prefix ++ namespace_sep, id_text(target)))
 
 fn namespaced_on_event(prefix: String,
                        inner: s -> event.Event -> Handled s m,
