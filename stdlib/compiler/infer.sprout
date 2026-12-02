@@ -2172,8 +2172,8 @@ fn infer_call_var(
       do
         (t, prog_to_fresh) <- unifier.instantiate_with_vars(state, scheme)
         park_bound_obligations(state, env, name, scheme, prog_to_fresh, cpos)
-        match maybe_or_else(call_arity_error_for(name, list_length(args), env),
-                            unsafe_pure_argument_error(name, args, env)) with
+        match maybe_or_else(unsafe_pure_argument_error(name, args, env),
+                            call_arity_error_for(name, list_length(args), env)) with
         | Just msg -> InferErr(cpos, msg)
         | Nothing ->
             infer_call_inner(state, env, subst, eff_subst, callee,
@@ -5850,8 +5850,8 @@ fn arm_leak(arm: unifier.ArmEscape, subst: Dict types.Type) -> Maybe String =
       parts = list_map(type_shape,
                        list_flat_map(type_subterms, list_filter(\t -> list_length(young_skolems(arm.mark, t)) > 0, outer)))
       sharing = list_filter(shares_skolem(arm.mark, leaked, _), arm.hidden)
-      Just h = maybe_or_else(min_by(hidden_rank, list_filter(occurs_in_parts(subst, parts, _), sharing)),
-                             find(\_ -> true, sharing))
+      Just h = maybe_or_else(find(\_ -> true, sharing),
+                             min_by(hidden_rank, list_filter(occurs_in_parts(subst, parts, _), sharing)))
         else Nothing
   in Just(arm_escape_msg(h, if is_bare_skolem(h.ty) then sharing else [h]))
 
@@ -8393,7 +8393,7 @@ fn validate_fn_constraint(c: ast.TypeConstraint, decl_name: String, classes: Set
   match c with
   | ast.TypeConstraint head args ->
       if set_member(string.after_last_dot(head), classes)
-      then maybe_or_else(constraint_count_error(c), check_constraint_tyvars_in_sig(head, args, decl_name, sig_tyvars))
+      then maybe_or_else(check_constraint_tyvars_in_sig(head, args, decl_name, sig_tyvars), constraint_count_error(c))
       else
         match first_known_class_arg(args, classes) with
         | Just cls -> Just(swapped_order_hint(head, decl_name, cls, sig_tyvars))
@@ -8422,7 +8422,7 @@ fn decl_constraint_error(classes: Set, decl: ast.Decl) -> Maybe String =
   match decl with
   | ast.FnDecl name params ret _ constraints bounds _ _ ->
       let tvs = fn_sig_tyvars(params, ret)
-      in maybe_or_else(bound_sig_error(bounds, name, tvs), validate_fn_constraints(constraints, name, classes, tvs))
+      in maybe_or_else(validate_fn_constraints(constraints, name, classes, tvs), bound_sig_error(bounds, name, tvs))
   | ast.ExternFnDecl name params ret _ bounds _ _ -> bound_sig_error(bounds, name, fn_sig_tyvars(params, ret))
   | ast.ClassDecl name class_vars sigs supers _ -> class_decl_error(name, class_vars, sigs, supers, classes)
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
@@ -8455,8 +8455,8 @@ fn instance_owner(constraint: ast.TypeConstraint) -> String =
 # (docs/linearity-bound-v0.md §6.1).
 fn sig_bound_error(class_vars: List String, sig: ast.ClassMethodSig) -> Maybe String =
   let ast.ClassMethodSig name params ret _ _ bounds = sig
-  in maybe_or_else(map(bound_on_class_var_msg(_, name), find(list_member(_, class_vars), bounds)),
-                   bound_sig_error(bounds, name, fn_sig_tyvars(params, Just(ret))))
+  in maybe_or_else(bound_sig_error(bounds, name, fn_sig_tyvars(params, Just(ret))),
+                   map(bound_on_class_var_msg(_, name), find(list_member(_, class_vars), bounds)))
 
 fn bound_on_class_var_msg(v: String, method: String) -> String =
   "`where linear " ++ v ++ "` on `" ++ string.after_last_dot(method)
@@ -8468,8 +8468,8 @@ fn class_decl_error(name: String, class_vars: List String, sigs: List ast.ClassM
                     supers: List ast.TypeConstraint, classes: Set) -> Maybe String =
   let short = string.after_last_dot(name)
   in match class_vars with
-     | [v] -> maybe_or_else(find_map(superclass_error(name, v, classes, _), supers),
-                            find_map(class_sig_error(class_vars, _), sigs))
+     | [v] -> maybe_or_else(find_map(class_sig_error(class_vars, _), sigs),
+                            find_map(superclass_error(name, v, classes, _), supers))
      | [] -> Just("class `" ++ short ++ "` declares no type parameter; a class takes exactly one")
      | _ -> Just("class `" ++ short ++ "` declares " ++ int_to_string(list_length(class_vars))
                    ++ " type parameters; a class takes exactly one")
@@ -8503,7 +8503,7 @@ fn is_bare_var(type_args: List ast.TypeExpr, v: String) -> Bool =
 
 fn class_sig_error(class_vars: List String, sig: ast.ClassMethodSig) -> Maybe String =
   let ast.ClassMethodSig _ _ _ _ constraints _ = sig
-  in maybe_or_else(find_map(constraint_count_error, constraints), sig_bound_error(class_vars, sig))
+  in maybe_or_else(sig_bound_error(class_vars, sig), find_map(constraint_count_error, constraints))
 
 # An instance head and every constraint under it apply their class to one type, and the
 # context names only variables of the head (spec-v0.md §8.5).
@@ -10427,7 +10427,7 @@ fn seed_method_types(site: InstanceSite, sigs: List ast.ClassMethodSig,
       sub = apart_names(vars, taken, list_append(cls_vars, where_vars), dict_set(site.param, site.head, written))
       seed = seeded_type(sub, written_effect_vars(params, ret, effs), _)
   in ast.InstanceMethodImpl(name, seed_params(params, cparams, seed),
-                            maybe_or_else(ret, Just(seed(cret))), effs, wheres, bounds, body)
+                            maybe_or_else(Just(seed(cret)), ret), effs, wheres, bounds, body)
 
 fn fixed_type_expr(v: String, vars: Dict ClassVar, acc: Dict ast.TypeExpr) -> Dict ast.TypeExpr =
   match fixed_type(v, vars) with
@@ -11922,8 +11922,8 @@ fn typecheck_decl(
                         lin <- unifier.get_lin_tables(state)
                         let bound_env = linear_check.make_lin_env(
                               with_unpack_types(unpacks, with_bound_marks(marks, global_env_dict(env))), lin)
-                        match maybe_or_else(map(\m -> (let_pos, m), deferred_mode_error(unifier.deferred_modes(s1), s1, bound_env)),
-                                            bound_obligation_error(obligations, s1, bound_env, marks)) with
+                        match maybe_or_else(bound_obligation_error(obligations, s1, bound_env, marks),
+                                            map(\m -> (let_pos, m), deferred_mode_error(unifier.deferred_modes(s1), s1, bound_env))) with
                         | Just (bp, bm) -> TypedDeclErr(bp, bm)
                         | Nothing ->
                             finish_let_decl(name, expr,
@@ -13203,7 +13203,7 @@ fn linear_reason(t: types.Type, lin: types.Type, env: Dict types.Scheme, marks: 
          else "`" ++ linear_check.type_text(t, env) ++ "` holds the linear `" ++ v ++ "`"
 
 fn bound_mark_of(t: types.Type, marks: List unifier.BoundMark) -> Maybe unifier.BoundMark =
-  let Just id = maybe_or_else(types.type_var_name(t), skolem_name_of_type(t)) else Nothing
+  let Just id = maybe_or_else(skolem_name_of_type(t), types.type_var_name(t)) else Nothing
   in find(\m -> m.id == id, marks)
 
 # M4.2 linear check, gated on the program declaring any linear type. When it does
@@ -14461,10 +14461,10 @@ fn finish_instance_method(name: String, label: MethodLabel, params: List ast.Par
                           prog_to_fresh: Dict types.Type,
                           sig_vars: List String,
                           env_ftv: List String) -> InstanceMethodResult =
-  match maybe_or_else(maybe_or_else(class_method_mode_error(name, params, unifier.apply_subst(s2, inst_type),
-                                                            with_bound_marks(bound_marks(gate, s2), env), gate.lin),
-                                    class_method_constraints_error(name, label, method_constraints, env)),
-                      instance_method_rigidity_error(label, prog_to_fresh, s2, sig_vars)) with
+  match maybe_or_else(instance_method_rigidity_error(label, prog_to_fresh, s2, sig_vars),
+                      maybe_or_else(class_method_constraints_error(name, label, method_constraints, env),
+                                    class_method_mode_error(name, params, unifier.apply_subst(s2, inst_type),
+                                                            with_bound_marks(bound_marks(gate, s2), env), gate.lin))) with
   | Just bad ->
       InstanceMethodErr(typed_ast.typed_expr_pos(typed_body), bad)
   | Nothing ->
@@ -14490,7 +14490,7 @@ fn instance_bound_restate_error(name: String, label: MethodLabel, decl_scheme: t
       Just class_scheme = dict_get(name, env) else Nothing
       (omitted, added) = bound_mismatch(class_scheme, linear_bounds_of(name, env),
                                         types.scheme_type(decl_scheme), bounds)
-  in maybe_or_else(map(omitted_bound_msg(label, _), omitted), map(added_bound_msg(label, _), added))
+  in maybe_or_else(map(added_bound_msg(label, _), added), map(omitted_bound_msg(label, _), omitted))
 
 fn omitted_bound_msg(label: MethodLabel, v: String) -> String =
   "instance method `" ++ label_text(label) ++ "` omits `where linear " ++ v

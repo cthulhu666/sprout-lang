@@ -61,6 +61,7 @@ fn int_is_min(a: Int) -> Bool =
   a == min_int()
 
 # O(1)
+# Dividend first, against the data-last rule: it reads as `a / b`, so `x |> safe_div(y)` is y / x.
 export fn safe_div(a: Int, b: Int) -> Result DivByZero Int =
   if b == 0 then Err(DivByZero)
   else if b == -1 && int_is_min(a) then Err(DivByZero)
@@ -312,6 +313,8 @@ export fn list_each(f: local a -> Unit !{e}, xs: List a) -> Unit !{e} =
 # O(|left|), two passes: `left` is reversed, then unreversed onto `right`, which is
 # shared. That allocates 2|left| cells — the dead intermediate plus the result —
 # where the body-recursive version allocated |left|. Backs `Semigroup List`.
+# Left operand first, against the data-last rule: it is `left ++ right`, as Elm's and F#'s
+# `List.append` are, so `x |> list_append(y)` is y ++ x.
 export fn list_append(left: List a, right: List a) -> List a =
   list_reverse_go(list_reverse_go(left, Nil), right)
 
@@ -566,15 +569,20 @@ export class Enum a
   fn ordinal(v: a) -> Int
   fn from_ordinal(n: Int) -> Maybe a
 
+# The ord_* functions take `<`'s operand order, against the data-last rule: `ord_lt(x, y)` is
+# x < y, so `x |> ord_lt(y)` is y < x.
 export fn ord_lt(x: a, y: a) -> Bool where Ord a =
   compare(x, y) < 0
 
+# Operand order of `<=`, as `ord_lt`: `x |> ord_lte(y)` is y <= x.
 export fn ord_lte(x: a, y: a) -> Bool where Ord a =
   compare(x, y) <= 0
 
+# Operand order of `>`, as `ord_lt`: `x |> ord_gt(y)` is y > x.
 export fn ord_gt(x: a, y: a) -> Bool where Ord a =
   compare(x, y) > 0
 
+# Operand order of `>=`, as `ord_lt`: `x |> ord_gte(y)` is y >= x.
 export fn ord_gte(x: a, y: a) -> Bool where Ord a =
   compare(x, y) >= 0
 
@@ -614,7 +622,9 @@ fn list_diff_go(xs: List a, ys: List a, acc: List a) -> List a where Eq a =
       else list_diff_go(t, ys, Cons(h, acc))
 
 # O(|xs| * |ys|): list_member on `ys` per element. `xs`'s elements absent from
-# `ys`, in order.
+# `ys`, in order. Minuend first, against the data-last rule: Haskell's `\\`, OCaml's `diff`,
+# Elm's `Set.diff`, F#'s `Set.difference` and Ramda's `difference` all read a minus b, so
+# `x |> list_diff(y)` is y minus x.
 export fn list_diff(xs: List a, ys: List a) -> List a where Eq a =
   list_diff_go(xs, ys, Nil)
 
@@ -771,6 +781,7 @@ export fn set_union(xs: Set, ys: Set) -> Set =
 
 # O(min(n, m) log(n+m)) where n = |xs|, m = |ys|: walks the smaller set. A smaller
 # ys is removed from xs; otherwise the xs not in ys go into a fresh set.
+# Minuend first, against the data-last rule, as `list_diff`: `x |> set_diff(y)` is y minus x.
 export fn set_diff(xs: Set, ys: Set) -> Set =
   if set_size(ys) < set_size(xs)
   then list_fold(\ (acc, y) -> set_remove(y, acc), xs, set_to_list(ys))
@@ -1703,7 +1714,9 @@ export fn maybe_with_default(fallback: a, m: Maybe a) -> a =
   | Just x -> x
   | Nothing -> fallback
 
-export fn maybe_or_else(primary: Maybe a, fallback: Maybe a) -> Maybe a =
+# Data-last, so `m |> maybe_or_else(fb)` reads naturally. Same order as F#'s
+# `Option.orElse`. `fallback` is evaluated eagerly.
+export fn maybe_or_else(fallback: Maybe a, primary: Maybe a) -> Maybe a =
   match primary with
   | Just x -> Just(x)
   | Nothing -> fallback

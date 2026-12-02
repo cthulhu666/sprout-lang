@@ -84,10 +84,10 @@ fn head_of(xs: List a) -> Maybe a =
 # Next and Prev wrap; a close does not, so the tab that replaces a closed one
 # is beside it on screen.
 fn wrapped(ks: List widget.WidgetId, k: widget.WidgetId) -> Maybe widget.WidgetId =
-  maybe_or_else(key_after(ks, k), head_of(ks))
+  maybe_or_else(head_of(ks), key_after(ks, k))
 
 fn neighbour(ks: List widget.WidgetId, k: widget.WidgetId) -> Maybe widget.WidgetId =
-  maybe_or_else(key_after(ks, k), key_after(list_reverse(ks), k))
+  maybe_or_else(key_after(list_reverse(ks), k), key_after(ks, k))
 
 # ── rebuilding ──────────────────────────────────────────────────────────────
 

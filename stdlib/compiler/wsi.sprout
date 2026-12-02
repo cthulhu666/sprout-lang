@@ -48,7 +48,7 @@ fn rewrite_method(m: typed_ast.TypedInstanceMethod, stores: Stores) ->
 # nothing below or at `e` changed.
 fn rewrite(e: typed_ast.TypedExpr, stores: Stores) -> Maybe typed_ast.TypedExpr =
   let rebuilt = typed_ast.map_children_shared(rewrite(_, stores), e)
-  in maybe_or_else(expand_store(maybe_with_default(e, rebuilt), stores), rebuilt)
+  in maybe_or_else(rebuilt, expand_store(maybe_with_default(e, rebuilt), stores))
 
 # Neither name can be captured, so no scope tracking. The wrapper is a top-level, which the
 # bundler writes `module.name`, and a local binder never has a dot. The inserted callee is an

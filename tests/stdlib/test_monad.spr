@@ -54,9 +54,11 @@ fn main() -> Unit !{IO} =
     check_eq("maybe_with_default nothing", maybe_with_default(0, no_int), 0),
 
     # --- maybe_or_else -------------------------------------------------------
-    check_eq("maybe_or_else primary present", maybe_or_else(Just(5), Just(9)), Just(5)),
-    check_eq("maybe_or_else falls back", maybe_or_else(no_int, Just(9)), Just(9)),
+    check_eq("maybe_or_else primary present", maybe_or_else(Just(9), Just(5)), Just(5)),
+    check_eq("maybe_or_else falls back", maybe_or_else(Just(9), no_int), Just(9)),
     check_eq("maybe_or_else both nothing", maybe_or_else(no_int, no_int), no_int),
+    check_eq("maybe_or_else pipe keeps piped Just", Just(1) |> maybe_or_else(Just(2)), Just(1)),
+    check_eq("maybe_or_else pipe falls back", no_int |> maybe_or_else(Just(2)), Just(2)),
 
     # --- polymorphic-over-Monad (forwarded-dict / superclass-slot path) -------
     check_eq("bind_twice maybe", bind_twice(m_inc, Just(1)), Just(3)),

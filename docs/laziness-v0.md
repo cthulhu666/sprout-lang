@@ -117,7 +117,7 @@ when no command is pending. **Preferred for §5.1's game sites.**
 ### 6.2 Function — take a thunk
 
 Add `_with` forms whose fallback is `() -> a`, as Rust's `unwrap_or_else`:
-`maybe_or_else_with(primary, \-> lookup(k))`. `() -> T` is already a real type
+`maybe_or_else_with(\-> lookup(k), primary)`. `() -> T` is already a real type
 (`tests/conformance/run/nullary_thunk_type_ok.spr`). The delay shows at the call site and in the
 type. Each call allocates a closure, so it only pays when the fallback costs more than that.
 **Preferred for the prelude fallbacks**, once a caller needs one.
