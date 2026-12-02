@@ -98,6 +98,19 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "bare te misses qualified head (probe needed)",
       string.join(",", svc.instance_match_names_for_type(prog_q, tn("Color"))), "")
 
+    # The match is a join, so an instance headed `Int -> Int !{IO}` answers a query for
+    # `Int -> Int` and the other way round (effect-handlers-v0.md §6.11, item 5: the
+    # join stays a yes/no probe once it writes no effect).
+    let io_head = ast.TypeArrow(tn("Int"), tn("Int"), Just(["IO"]), ast.ModeDefault)
+    let pure_head = ast.TypeArrow(tn("Int"), tn("Int"), Nothing, ast.ModeDefault)
+    assert_eq(state, "an IO-arrow head matches a pure-arrow query",
+      list_length(svc.instance_match_names_for_type(ast.Program([inst("Describe", io_head)], pos()), pure_head)), 1)
+    assert_eq(state, "a pure-arrow head matches an IO-arrow query",
+      list_length(svc.instance_match_names_for_type(ast.Program([inst("Describe", pure_head)], pos()), io_head)), 1)
+    assert_eq(state, "an IO-arrow head still misses a different arrow",
+      list_length(svc.instance_match_names_for_type(ast.Program([inst("Describe", io_head)], pos()),
+        ast.TypeArrow(tn("Int"), tn("Bool"), Nothing, ast.ModeDefault))), 0)
+
     # Integration: drive the real bundle+probe path when the suite provides the
     # stdlib root (no-op under `just test-file`, which does not set it).
     match envvar.read("SPROUT_STDLIB_ROOT") with

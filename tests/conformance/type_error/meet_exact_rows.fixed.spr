@@ -1,0 +1,25 @@
+module main
+
+# meet_exact_rows.spr with the hint applied.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn h(c: Bool) -> Int !{IO} =
+  let run = \ (f, g, f2, g2) ->
+    let k = \n -> both(f, f, n) + both(g, g, n) in
+    let k2 = \n -> both(f2, f2, n) + both(g2, g2, n) in
+    let v = if c then vec_singleton(k) else vec_singleton(k2) in
+    let _ = same(k2, shout_inc) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc, inc, inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h(true)))

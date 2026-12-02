@@ -1,0 +1,22 @@
+module main
+
+# A conservative rejection (effect-handlers-v0.md §6.11, "Verdicts"): `keep_io(k)` caps
+# `k` at `!{IO}`, and `both(f, k, n)` then binds `k`'s variable to the rigid `e` under
+# that ceiling. `run(inc)` is in fact pure; one-way edges (§11) would accept it.
+# Four orders are rejected: this one, meet_rigid_alias_mirror.spr (arguments of `both`
+# swapped), and meet_rigid_alias_late{,_mirror}.spr (statements swapped).
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn keep_io(g: Int -> Int !{IO}) -> Unit = ()
+
+fn h(f: Int -> Int !{e}, n: Int) -> Int !{e} =
+  let run = \k ->
+    let _ = keep_io(k) in
+    both(f, k, n)
+#~^ ERROR
+  in run(inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h(inc, 1)))

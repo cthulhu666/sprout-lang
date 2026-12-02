@@ -1061,6 +1061,10 @@ What still swallows is exactly `NoExpectation`: `unify_join` calls `unify_arrow_
 which binds and records no bound at all. Six sites (`infer.sprout` 1572, 3713, 3770, 3796,
 3889, 4061, plus `analysis_service_driver:390`).
 
+Now `NoExpectation` writes no effect at all: each caller is followed by a directed meet,
+ends at a first-order type, or discards its substitution (`docs/effect-handlers-v0.md`
+§6.11).
+
 **And the swallow is not symmetric**, which §6.5 assumed it was. `if c then io else pure`
 is rejected today; only `if c then pure else io` launders. So "keep today's behaviour" is
 not the neutral option §6.5 lists — it is already an order-dependent rule. The mirrored
@@ -1185,6 +1189,9 @@ probes in both directions found neither laundering nor false rejection AT THAT D
 the case they did not reach. It is the reason the
 `!{IO}`-slot cells of the matrix reject on the *declaration* rather than inside the join.
 
+Now `record_upper` keeps an `!{IO}` ceiling too, and two ceilings intersect, so pure wins
+(`docs/effect-handlers-v0.md` §6.11).
+
 That is the fifth mechanism in this document asserted from a passing fixture and then
 retracted (§6.4a's `Ref`, property 2's branch order, the `unify_join` rationale twice, and
 §6.5b's order-independence). The fixtures were green every time. **A green test reports the
@@ -1241,8 +1248,8 @@ implementation aliased without merging.
 
 The fix is `carry_bounds`, called where `bind_open` creates the alias: resolve the variable
 through `apply_effect_subst`, and if it now names a different variable, carry `@lo:` and
-`@hi:` across. Each slot is one-valued — `record_lower` only ever stores IO, `record_upper`
-only Pure — so carrying is a union and can never weaken the target. Bounds recorded *after*
+`@hi:` across. A floor is `{}` or IO, so carrying it is a union; a ceiling may be pure or
+`!{IO}`, so carrying it is an intersection. Neither weakens the target. Bounds recorded *after*
 an alias need nothing: `effect_slot_meet` applies the substitution before it reads a
 variable's name, so it already holds the representative.
 

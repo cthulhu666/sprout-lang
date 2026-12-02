@@ -67,6 +67,50 @@ fn io_through_alias(first: types.Type, second: types.Type) -> String =
         else unifier.UnifyErr e -> "REJECT"
   in "ACCEPT"
 
+# A stored `!{IO}` ceiling (effect-handlers-v0.md §6.11, item 1) is read off by what
+# may be supplied for the joined slot afterwards: the join goes into a signature whose
+# slot is open, then a callback of effect `eff` goes into that slot. A rigid variable
+# is marked in the substitution as a declaration's own variable is. An `!{IO}` ceiling
+# admits pure and IO and refuses it, and a pure one refuses it too.
+fn callback_with(eff: types.Effect) -> types.Type =
+  types.TFunc(types.type_int(), types.type_int(), eff, types.OwnConsume)
+
+fn rigid_callback_effect() -> types.Effect = types.effect_var("$rigid")
+
+fn rigid_marked() -> Dict types.Effect =
+  dict_set("@rigid:$rigid", types.effect_var("e"), dict_empty())
+
+fn callback_after_join(first: types.Type, second: types.Type, eff: types.Effect) -> String =
+  let unifier.UnifyOk s1 es1 =
+        unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), rigid_marked(), first, result_var())
+        else unifier.UnifyErr e -> "REJECT"
+      unifier.UnifyOk s2 es2 =
+        unifier.unify_actual_expected(unifier.no_variances(), s1, es1, second, result_var())
+        else unifier.UnifyErr e -> "REJECT"
+      unifier.UnifyOk s3 es3 =
+        unifier.unify_actual_expected(unifier.no_variances(), s2, es2, result_var(), alias_slot_arrow())
+        else unifier.UnifyErr e -> "REJECT"
+      unifier.UnifyOk s4 es4 =
+        unifier.unify_actual_expected(unifier.no_variances(), s3, es3, callback_with(eff), alias_slot())
+        else unifier.UnifyErr e -> "REJECT"
+  in "ACCEPT"
+
+# The ceilings a join stored, read straight off the substitution: how many of the
+# `@hi:` entries hold `eff`. The derived variables' names are not part of the contract,
+# so none is named.
+fn stored_ceilings(first: types.Type, second: types.Type, eff: types.Effect) -> Int =
+  let unifier.UnifyOk s1 es1 =
+        unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), dict_empty(), first, result_var())
+        else unifier.UnifyErr e -> -1
+      unifier.UnifyOk s2 es2 =
+        unifier.unify_actual_expected(unifier.no_variances(), s1, es1, second, result_var())
+        else unifier.UnifyErr e -> -1
+  in vec_fold(count_effect(eff, _, _), 0, dict_entries_with_prefix("@hi:", es2))
+
+fn count_effect(eff: types.Effect, n: Int, kv: (String, types.Effect)) -> Int =
+  let (_, e) = kv
+  in if e == eff then n + 1 else n
+
 fn main() -> Unit !{IO} =
   run_suite("effect_join_bounds", [
     # The defect this pins: the pure branch's slot obligation was dropped, so the
@@ -102,5 +146,49 @@ fn main() -> Unit !{IO} =
     check_true("neither order rejects a legal join",
       join(io_arrow(), pure_arrow()) != "REJECT"),
     check_true("nor does the mirror",
-      join(pure_arrow(), io_arrow()) != "REJECT")
+      join(pure_arrow(), io_arrow()) != "REJECT"),
+
+    # Two `!{IO}` slots keep the `!{IO}` ceiling: it admits an IO callback and a pure
+    # one, and refuses a rigid variable, which may stand for any effect. The ceiling
+    # was dropped when it was recorded, so the rigid callback went through.
+    check_eq("an !{IO} ceiling admits an IO callback",
+      callback_after_join(io_arrow(), io_arrow(), types.effect_io), "ACCEPT"),
+    check_eq("and a pure one",
+      callback_after_join(io_arrow(), io_arrow(), types.effect_pure), "ACCEPT"),
+    check_eq("but not a rigid variable",
+      callback_after_join(io_arrow(), io_arrow(), rigid_callback_effect()), "REJECT"),
+
+    # The ceiling itself is stored: two `!{IO}` slots leave an `!{IO}` one, and no pure one.
+    check_true("two !{IO} callback slots store an !{IO} ceiling",
+      stored_ceilings(io_arrow(), io_arrow(), types.effect_io) > 0),
+    check_eq("and no pure ceiling",
+      stored_ceilings(io_arrow(), io_arrow(), types.effect_pure), 0),
+    check_true("two pure slots store a pure ceiling",
+      stored_ceilings(pure_arrow(), pure_arrow(), types.effect_pure) > 0),
+    check_eq("and no !{IO} one",
+      stored_ceilings(pure_arrow(), pure_arrow(), types.effect_io), 0),
+
+    # Two ceilings intersect and pure wins: the `!{IO}` one does not survive beside it.
+    check_eq("an !{IO} slot and a pure one store no !{IO} ceiling",
+      stored_ceilings(io_arrow(), pure_arrow(), types.effect_io), 0),
+    check_eq("in the other order too",
+      stored_ceilings(pure_arrow(), io_arrow(), types.effect_io), 0),
+    check_true("and store a pure one",
+      stored_ceilings(io_arrow(), pure_arrow(), types.effect_pure) > 0),
+    check_true("in the other order too, a pure one",
+      stored_ceilings(pure_arrow(), io_arrow(), types.effect_pure) > 0),
+
+    # Two ceilings intersect and pure wins, in either order.
+    check_eq("an !{IO} slot and a pure one leave a pure ceiling, which admits a pure callback",
+      callback_after_join(io_arrow(), pure_arrow(), types.effect_pure), "ACCEPT"),
+    check_eq("in the other order too",
+      callback_after_join(pure_arrow(), io_arrow(), types.effect_pure), "ACCEPT"),
+    check_eq("and refuses a rigid variable",
+      callback_after_join(io_arrow(), pure_arrow(), rigid_callback_effect()), "REJECT"),
+    check_eq("in the other order too, a rigid variable",
+      callback_after_join(pure_arrow(), io_arrow(), rigid_callback_effect()), "REJECT"),
+    check_eq("and refuses an IO callback",
+      callback_after_join(io_arrow(), pure_arrow(), types.effect_io), "REJECT"),
+    check_eq("in the other order too, an IO callback",
+      callback_after_join(pure_arrow(), io_arrow(), types.effect_io), "REJECT")
   ])

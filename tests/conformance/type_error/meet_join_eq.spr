@@ -1,0 +1,25 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: `==` joins its operands as peers, and the `eq`
+# call then meets them directed. `k` is capped pure at `pure_slot`, so `Tag(0, shout_inc)`
+# is rejected at the `eq` call and the join writes nothing.
+
+type Tag a = | Tag Int a
+
+instance Eq (Tag a)
+  fn eq(x: Tag a, y: Tag a) -> Bool = true
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn h() -> Int =
+  let run = \k ->
+    let r = pure_slot(k) in
+    let _ = Tag(0, k) == Tag(0, shout_inc) in
+#~^ ERROR
+    r
+  in run(shout_inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

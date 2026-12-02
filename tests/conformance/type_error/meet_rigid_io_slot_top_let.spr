@@ -1,0 +1,16 @@
+module main
+
+# meet_rigid_io_slot.spr with `run` a top-level `let`. Its parameter's variable occurs
+# only in a negative position, so its scheme reads it as the `!{IO}` ceiling
+# (effect-handlers-v0.md §6.11, item 6).
+
+fn inc(n: Int) -> Int = n + 1
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(1)
+
+let run = \g -> io_slot(g)
+
+fn h(f: Int -> Int !{e}) -> Int !{IO} = run(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(inc)))

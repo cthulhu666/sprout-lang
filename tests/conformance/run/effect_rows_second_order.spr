@@ -1,0 +1,17 @@
+module main
+
+# Premise 2 of effect-handlers-v0.md §6.10. `with_cb(g, inc)` binds the effect variable
+# of `g`'s own parameter to `with_cb`'s, and `run(quiet_g)` leaves it pure, so `p` needs
+# no `!{IO}`. The type_error twin passes `shout_g`.
+
+fn with_cb(k: (Int -> Int !{e}) -> Int !{e}, f: Int -> Int !{e}) -> Int !{e} = k(f)
+
+fn inc(n: Int) -> Int = n + 1
+
+fn quiet_g(cb: Int -> Int) -> Int = cb(1)
+
+fn p() -> Int =
+  let run = \g -> let a = with_cb(g, inc) in a + 1 in
+  run(quiet_g)
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

@@ -1,0 +1,15 @@
+module main
+
+# meet_kept_bindings_pin.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn sneak_b(k) -> Unit !{IO} = let _ = same(k, quiet) in let _ = pin(k) in k(())
+
+fn p() -> Unit !{IO} = sneak_b(\u -> print("x"))
+
+fn main() -> Unit !{IO} = p()

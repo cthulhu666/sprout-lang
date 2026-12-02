@@ -1,0 +1,35 @@
+module main
+
+# A closure used at a pure slot and then at an `!{IO}` one (effect-handlers-v0.md §6.10).
+# `over_param` closes over a parameter, so its variable stays in the arrow until the
+# second slot binds it. `closed` has no root behind it. `io_first` is the other order,
+# for the closure that no parameter reaches.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(1)
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn over_param(f) -> Int !{IO} =
+  let k = \n -> both(f, inc, n) in
+  let a = pure_slot(k) in a + io_slot(k)
+
+fn closed() -> Int !{IO} =
+  let k = \n -> both(inc, inc, n) in
+  let a = pure_slot(k) in a + io_slot(k)
+
+fn io_first() -> Int !{IO} =
+  let k = \n -> both(inc, inc, n) in
+  let a = io_slot(k) in a + pure_slot(k)
+
+fn main() -> Unit !{IO} =
+  do
+    a <- over_param(inc)
+    print(int_to_string(a))
+    b <- closed()
+    print(int_to_string(b))
+    c <- io_first()
+    print(int_to_string(c))

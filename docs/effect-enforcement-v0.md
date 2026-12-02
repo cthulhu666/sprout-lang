@@ -391,7 +391,8 @@ discarded. The moment it is read, every imprecision anywhere in inference become
 error on correct code — and Sprout's rule is *subsumption*, so two arrows whose effects differ are
 not thereby a type error (over-declaring is legal, §7 of the spec). Swallowing `unify_effects`' `Err`
 preserves the old guarantee: turning effect inference on can make the report wrong, never the
-accept/reject decision.
+accept/reject decision. Arrow meets now reject by direction instead
+(`docs/effect-subsumption-v0.md`, `docs/effect-handlers-v0.md` §6.2 and §6.11).
 
 **`build_fn_type_like` inherits each arrow's effect from the callee** rather than hardcoding
 `EffectPure`, exactly as it already inherited ownership via `template_own`. A hardcoded `Pure` is an

@@ -1,0 +1,21 @@
+module main
+
+# effect_rows_two_vars_exact.spr with the hint applied.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h(c: Bool) -> Int !{IO} =
+  let run = \ (f, g) ->
+    let k = \n -> both(f, f, n) + both(g, g, n) in
+    let v = if c then vec_singleton(k) else vec_singleton(shout_inc) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h(false)))

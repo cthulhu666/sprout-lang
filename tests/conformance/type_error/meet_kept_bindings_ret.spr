@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.11, "Two halves": `ret` returns `f` with its `!{e}`, and
+# the call applies it, so `p` performs the IO that `e` was bound to.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn ret(f: Unit -> Unit !{e}) = f
+
+fn p() -> Unit = ret(\u -> print("x"))(())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

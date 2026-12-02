@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: the comparison operands join as peers and end at
+# a first-order type, as in meet_noexp_check_arith.spr.
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Bool = inc < shout_inc
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(to_string(h()))

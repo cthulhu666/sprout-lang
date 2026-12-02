@@ -1,0 +1,99 @@
+# Cost fixture for `just rooting-cost-gate` -- see scripts/rooting_cost_gate.sh.
+#
+# N nested lambdas, each calling `both` through the outermost parameter `f`
+# (docs/effect-handlers-v0.md §6.10). Every call's variable is reached by `f`, a root, and
+# every lambda adds a root. Nesting is superlinear in the compiler with or without effects,
+# so the gate bounds the growth against that baseline.
+#
+# Three sizes that MUST differ only in nesting depth, this header included: the gate reads
+# the differences between them, so anything else that differs is measured as per-lambda
+# cost.  Change one, change all three.
+
+fn inc(n: Int) -> Int = n + 1
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn nest(f, i: Int) -> Int =
+  (\a_0 -> both(f, inc, a_0) +
+    (\a_1 -> both(f, inc, a_1) +
+      (\a_2 -> both(f, inc, a_2) +
+        (\a_3 -> both(f, inc, a_3) +
+          (\a_4 -> both(f, inc, a_4) +
+            (\a_5 -> both(f, inc, a_5) +
+              (\a_6 -> both(f, inc, a_6) +
+                (\a_7 -> both(f, inc, a_7) +
+                  (\a_8 -> both(f, inc, a_8) +
+                    (\a_9 -> both(f, inc, a_9) +
+                      (\a_10 -> both(f, inc, a_10) +
+                        (\a_11 -> both(f, inc, a_11) +
+                          (\a_12 -> both(f, inc, a_12) +
+                            (\a_13 -> both(f, inc, a_13) +
+                              (\a_14 -> both(f, inc, a_14) +
+                                (\a_15 -> both(f, inc, a_15) +
+                                  (\a_16 -> both(f, inc, a_16) +
+                                    (\a_17 -> both(f, inc, a_17) +
+                                      (\a_18 -> both(f, inc, a_18) +
+                                        (\a_19 -> both(f, inc, a_19) +
+                                          (\a_20 -> both(f, inc, a_20) +
+                                            (\a_21 -> both(f, inc, a_21) +
+                                              (\a_22 -> both(f, inc, a_22) +
+                                                (\a_23 -> both(f, inc, a_23) +
+                                                  (\a_24 -> both(f, inc, a_24) +
+                                                    (\a_25 -> both(f, inc, a_25) +
+                                                      (\a_26 -> both(f, inc, a_26) +
+                                                        (\a_27 -> both(f, inc, a_27) +
+                                                          (\a_28 -> both(f, inc, a_28) +
+                                                            (\a_29 -> both(f, inc, a_29) +
+                                                              (\a_30 -> both(f, inc, a_30) +
+                                                                (\a_31 -> both(f, inc, a_31) +
+                                                                  (\a_32 -> both(f, inc, a_32) +
+                                                                    (\a_33 -> both(f, inc, a_33) +
+                                                                      (\a_34 -> both(f, inc, a_34) +
+                                                                        (\a_35 -> both(f, inc, a_35) +
+                                                                          (\a_36 -> both(f, inc, a_36) +
+                                                                            (\a_37 -> both(f, inc, a_37) +
+                                                                              (\a_38 -> both(f, inc, a_38) +
+                                                                                (\a_39 -> both(f, inc, a_39) +
+                                                                                  (\a_40 -> both(f, inc, a_40) +
+                                                                                    (\a_41 -> both(f, inc, a_41) +
+                                                                                      (\a_42 -> both(f, inc, a_42) +
+                                                                                        (\a_43 -> both(f, inc, a_43) +
+                                                                                          (\a_44 -> both(f, inc, a_44) +
+                                                                                            (\a_45 -> both(f, inc, a_45) +
+                                                                                              (\a_46 -> both(f, inc, a_46) +
+                                                                                                (\a_47 -> both(f, inc, a_47) +
+                                                                                                  (\a_48 -> both(f, inc, a_48) +
+                                                                                                    (\a_49 -> both(f, inc, a_49) +
+                                                                                                      (\a_50 -> both(f, inc, a_50) +
+                                                                                                        (\a_51 -> both(f, inc, a_51) +
+                                                                                                          (\a_52 -> both(f, inc, a_52) +
+                                                                                                            (\a_53 -> both(f, inc, a_53) +
+                                                                                                              (\a_54 -> both(f, inc, a_54) +
+                                                                                                                (\a_55 -> both(f, inc, a_55) +
+                                                                                                                  (\a_56 -> both(f, inc, a_56) +
+                                                                                                                    (\a_57 -> both(f, inc, a_57) +
+                                                                                                                      (\a_58 -> both(f, inc, a_58) +
+                                                                                                                        (\a_59 -> both(f, inc, a_59) +
+                                                                                                                          (\a_60 -> both(f, inc, a_60) +
+                                                                                                                            (\a_61 -> both(f, inc, a_61) +
+                                                                                                                              (\a_62 -> both(f, inc, a_62) +
+                                                                                                                                (\a_63 -> both(f, inc, a_63) +
+                                                                                                                                  (\a_64 -> both(f, inc, a_64) +
+                                                                                                                                    (\a_65 -> both(f, inc, a_65) +
+                                                                                                                                      (\a_66 -> both(f, inc, a_66) +
+                                                                                                                                        (\a_67 -> both(f, inc, a_67) +
+                                                                                                                                          (\a_68 -> both(f, inc, a_68) +
+                                                                                                                                            (\a_69 -> both(f, inc, a_69) +
+                                                                                                                                              (\a_70 -> both(f, inc, a_70) +
+                                                                                                                                                (\a_71 -> both(f, inc, a_71) +
+                                                                                                                                                  (\a_72 -> both(f, inc, a_72) +
+                                                                                                                                                    (\a_73 -> both(f, inc, a_73) +
+                                                                                                                                                      (\a_74 -> both(f, inc, a_74) +
+                                                                                                                                                        (\a_75 -> both(f, inc, a_75) +
+                                                                                                                                                          (\a_76 -> both(f, inc, a_76) +
+                                                                                                                                                            (\a_77 -> both(f, inc, a_77) +
+                                                                                                                                                              (\a_78 -> both(f, inc, a_78) +
+                                                                                                                                                                (\a_79 -> both(f, inc, a_79) +
+                                                                                                                                                                  0)(a_78))(a_77))(a_76))(a_75))(a_74))(a_73))(a_72))(a_71))(a_70))(a_69))(a_68))(a_67))(a_66))(a_65))(a_64))(a_63))(a_62))(a_61))(a_60))(a_59))(a_58))(a_57))(a_56))(a_55))(a_54))(a_53))(a_52))(a_51))(a_50))(a_49))(a_48))(a_47))(a_46))(a_45))(a_44))(a_43))(a_42))(a_41))(a_40))(a_39))(a_38))(a_37))(a_36))(a_35))(a_34))(a_33))(a_32))(a_31))(a_30))(a_29))(a_28))(a_27))(a_26))(a_25))(a_24))(a_23))(a_22))(a_21))(a_20))(a_19))(a_18))(a_17))(a_16))(a_15))(a_14))(a_13))(a_12))(a_11))(a_10))(a_9))(a_8))(a_7))(a_6))(a_5))(a_4))(a_3))(a_2))(a_1))(a_0))(i)
+
+fn main() -> Unit !{IO} = print(int_to_string(nest(inc, 1)))

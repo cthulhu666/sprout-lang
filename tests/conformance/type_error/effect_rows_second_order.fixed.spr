@@ -1,0 +1,16 @@
+module main
+
+# effect_rows_second_order.spr with the hint applied.
+
+fn with_cb(k: (Int -> Int !{e}) -> Int !{e}, f: Int -> Int !{e}) -> Int !{e} = k(f)
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_g(cb: Int -> Int !{IO}) -> Int !{IO} =
+  let _ = print("shout") in cb(1)
+
+fn p() -> Int !{IO} =
+  let run = \g -> let a = with_cb(g, inc) in a + 1 in
+  run(shout_g)
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

@@ -1,0 +1,20 @@
+module main
+
+# meet_rigid_alias.spr with the statements swapped: `k`'s variable is bound to `e`
+# first, and the `!{IO}` ceiling of `keep_io` arrives after it.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn keep_io(g: Int -> Int !{IO}) -> Unit = ()
+
+fn h(f: Int -> Int !{e}, n: Int) -> Int !{e} =
+  let run = \k ->
+    let r = both(f, k, n) in
+    let _ = keep_io(k) in
+#~^ ERROR
+    r
+  in run(inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h(inc, 1)))

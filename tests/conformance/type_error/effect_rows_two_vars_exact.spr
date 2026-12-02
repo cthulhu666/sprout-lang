@@ -1,0 +1,24 @@
+module main
+
+# effect-handlers-v0.md §6.10, premise 3: a row of two variables, one per parameter,
+# meets an `!{IO}` arrow exactly (the `Vec` argument is invariant). meet_exact_row.spr
+# has four parameters.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h(c: Bool) -> Int =
+  let run = \ (f, g) ->
+    let k = \n -> both(f, f, n) + both(g, g, n) in
+    let v = if c then vec_singleton(k) else vec_singleton(shout_inc) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc)
+#~^^^^^^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(false)))

@@ -2823,7 +2823,7 @@ Effect note for v0:
    IO under `!{e}` is rejected; a body performing `e` under a pure row, or under `!{IO}`, is
    rejected, since `!{IO}` does not name `e`; performing IO as well does not cover it. At a
    slot, a function performing the rigid `e` may enter a slot that names `e` or a flexible
-   variable; it is rejected from a pure slot, from an `!{IO}` slot, and from a slot naming a
+   variable whose ceiling admits `e`; it is rejected from a pure slot, from an `!{IO}` slot, and from a slot naming a
    different rigid variable. A function performing IO is rejected from a slot naming rigid
    `e`; a pure one is accepted. A function performing both IO and `e` is judged on each
    part. In an invariant position a rigid variable equals only itself. A variable a callee brings is
@@ -3155,7 +3155,10 @@ Effect note for v0:
 >    violated until instantiation; where the checker does not know, it accepts. A
 >    declaration's own variable is not unresolved inside its body: it is rigid (rule 8). Every
 >    imprecision in effect inference must therefore fail towards accepting a program, not
->    rejecting one.
+>    rejecting one, with one exception: inference may reject a sound program where it merges
+>    flexible variables, or where a variable carries a cap from another use (an `!{IO}`
+>    slot's cap stays on a variable later bound to a rigid one). It never accepts an unsound
+>    one.
 >
 >    This licenses nothing about which labels may be *written*. An effect label that is
 >    not `IO` is ill-formed (rule 9) and is rejected where the annotation is read —

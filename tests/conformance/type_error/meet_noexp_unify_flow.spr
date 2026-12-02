@@ -1,0 +1,16 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: the signature check first joins the instance's
+# written slots with the class's (`NoFlow`) and then judges the arrows by direction. The
+# class passes an `!{IO}` callback, so a method that declares a pure one is rejected.
+
+class Runner a
+  fn go(x: a, f: Int -> Int !{IO}) -> Int !{IO}
+
+instance Runner Int
+  fn go(x: Int, f: Int -> Int) -> Int !{IO} = f(x)
+#~^^ ERROR
+
+fn inc(n: Int) -> Int = n + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(go(1, inc)))

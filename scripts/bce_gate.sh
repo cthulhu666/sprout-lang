@@ -34,6 +34,7 @@ CASES=(
   "copy_cases:ok,stop_past_end,start_negative,start_min,dst_short,dst_start_negative,stop_max,dst_max,empty_range,down_ok,down_n_big,down_start_negative,rev_ok,rev_k_low,rev_k_high"
   "insert_cases:ok,lo_negative,lo_min,j_at_len,j_past_len,j_negative,j_max,hi_past_len,lo_past_j"
   "generic_sort:"
+  "closure_pure:"
 )
 
 build() { # <fixture> <on|off> -> $TMP/<fixture>.<mode>

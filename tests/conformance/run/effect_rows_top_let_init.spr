@@ -1,0 +1,13 @@
+module main
+
+# A top-level `let` initializer that calls through a closure with pure arguments stays
+# pure (effect-handlers-v0.md §6.10, the top-level `let` report). The type_error twin
+# passes `shout_inc`.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+let x = let run = \f -> both(f, inc, 7) in run(inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(x))

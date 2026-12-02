@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.10: `run` called through a second lambda. The inner call
+# `run(g)` keeps the variable `g` carries, and `k(shout_inc)` raises it.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int =
+  let run = \f -> both(f, inc, 7) in
+  let k = \g -> run(g) in k(shout_inc)
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

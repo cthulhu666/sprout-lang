@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: `+` joins its operands as peers and ends at a
+# first-order type. Two arrows never pass the numeric check, and the join, which writes
+# no effect, does not change the message.
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int = inc + shout_inc
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

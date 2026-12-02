@@ -1,0 +1,16 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: the seeding of an instance method joins each written
+# slot with the class's (`bind_slot`). The slot's `!{IO}` arrow is kept, so the method
+# calls `shout_inc` through it.
+
+class Runner a
+  fn go(x: a, y: b, f: b -> Int !{IO}) -> Int !{IO}
+
+instance Runner Int
+  fn go(x: Int, y: c, f: c -> Int !{IO}) -> Int !{IO} = f(y)
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(go(1, 2, shout_inc)))

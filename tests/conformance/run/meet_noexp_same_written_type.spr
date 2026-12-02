@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: two written slots fix the same class variable, so
+# the seeding compares them with `same_written_type`, a join that discards its effect
+# substitution. Both `!{IO}` arrows are kept.
+
+class Runner a
+  fn go(x: a, y: b, f: b -> Int !{IO}, g: b -> Int !{IO}) -> Int !{IO}
+
+instance Runner Int
+  fn go(x: Int, y: c, f: c -> Int !{IO}, g: c -> Int !{IO}) -> Int !{IO} =
+    let _ = f(y) in g(y)
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(go(1, 2, shout_inc, shout_inc)))

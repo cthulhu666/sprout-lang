@@ -1,0 +1,16 @@
+module main
+
+# meet_rigid_io_slot.spr after `run(inc)`: a pure call first does not let a later
+# `run(f)` through (effect-handlers-v0.md §6.11).
+
+fn inc(n: Int) -> Int = n + 1
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(1)
+
+fn h(f: Int -> Int !{e}) -> Int !{IO} =
+  let run = \g -> io_slot(g) in
+  let x = run(inc) in
+  x + run(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(inc)))

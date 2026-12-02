@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: a tuple pattern meets its scrutinee as a peer.
+# The binder `g` keeps `shout_inc`'s IO arrow, so `h` is under-declared.
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int =
+  match (shout_inc, 1) with
+  | (g, n) -> g(n)
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

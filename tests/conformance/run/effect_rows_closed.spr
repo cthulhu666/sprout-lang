@@ -1,0 +1,17 @@
+module main
+
+# A pure function that calls effect-polymorphic code with pure arguments: every call's
+# variable closes to pure, so `p` needs no `!{IO}` (effect-handlers-v0.md §6.10).
+
+fn twice(f: Int -> Int !{e}, n: Int) -> Int !{e} = f(f(n))
+
+fn mk(k: Int) -> (Int -> Int) = \n -> n + k
+
+fn p(xs: List Int) -> Int =
+  let a = twice(\x -> x + 1, 1) in
+  let b = list_fold(\ (acc, x) -> acc + x, 0, xs) in
+  let _ = list_each(\x -> (), xs) in
+  let add5 = mk(5) in
+  a + b + add5(1) + mk(2)(3)
+
+fn main() -> Unit !{IO} = print(int_to_string(p([1, 2, 3])))

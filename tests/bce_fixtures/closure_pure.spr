@@ -1,0 +1,30 @@
+module main
+import stdlib.mutable (MutVec, mutvec_new, mutvec_at, mutvec_set)
+
+# BCE differential fixture (scripts/bce_gate.sh): the loop calls a local closure and a global
+# function inside its body. Both calls are pure, so they cannot change a vector's length and
+# `total` is still versioned. A call that read as effectful would keep every check.
+fn bump(k: Int) -> Int = k + 1
+
+fn total(v: MutVec Int, i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i >= n then acc
+  else
+    let step = \q -> bump(q) + 1 in
+    let pad = step(i) - i in
+    do
+      x <- mutvec_at(v, i)
+      total(v, i + 1, n, acc + x * pad)
+
+fn fill(v: MutVec Int, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_set(v, i, i * 3)
+      fill(v, i + 1, n)
+
+fn main() -> Unit !{IO} =
+  do
+    v <- mutvec_new(10, 0)
+    _ <- fill(v, 0, 10)
+    sum <- total(v, 0, 10, 0)
+    print(`total ${sum}`)

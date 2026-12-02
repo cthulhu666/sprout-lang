@@ -1,0 +1,25 @@
+module main
+
+# effect-handlers-v0.md §6.10, "Order". `helper`'s variable is reached by the lambda
+# parameter `g`, so it stays in `helper`'s arrow. The call at the pure slot does not
+# freeze it, and `helper(shout_inc)` meets that slot's ceiling. A conservative rejection:
+# lifting `helper` to a top-level `fn` avoids it.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn p() -> Int !{IO} =
+  let run = \g ->
+    let helper = \k -> both(k, g, 1) in
+    let a = pure_slot(\n -> helper(inc)) in
+    a + helper(shout_inc)
+#~^ ERROR
+  in run(inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

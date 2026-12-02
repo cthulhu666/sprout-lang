@@ -1,0 +1,15 @@
+module main
+
+# effect_rows_derived.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int !{IO} =
+  let run = \f -> let _ = same(f, inc) in f(1) in run(shout_inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

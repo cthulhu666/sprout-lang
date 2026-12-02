@@ -1,0 +1,14 @@
+module main
+
+# Premise 2 of effect-handlers-v0.md §6.10, in a top-level `let` lambda: with a pure
+# `inc` the lambda is pure and a pure `p` may call it.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+let top = \u -> let run = \f -> both(f, inc, 7) in run(inc)
+
+fn p() -> Int = top(())
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

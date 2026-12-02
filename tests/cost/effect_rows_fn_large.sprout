@@ -1,0 +1,218 @@
+# Cost fixture for `just scc-cost-gate` -- see scripts/scc_cost_gate.sh.
+#
+# A chain of independent top-level functions. Each calls through a `let` local and through
+# an `if`-joined local, and `both` through the parameter `f` (docs/effect-handlers-v0.md
+# §6.10). They are functions, not statements of one block, because a block holding many
+# `let`s or `if`s is superlinear in the rooting pass with or without effects.
+#
+# Three sizes that MUST differ only in link count, this header included: the gate reads
+# the differences between them, so anything else that differs is measured as per-link
+# cost.  Change one, change all three.
+
+fn inc(n: Int) -> Int = n + 1
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn mk(k: Int) -> (Int -> Int) = \n -> n + k
+
+fn link_0(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_1(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_2(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_3(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_4(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_5(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_6(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_7(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_8(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_9(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_10(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_11(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_12(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_13(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_14(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_15(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_16(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_17(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_18(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_19(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_20(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_21(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_22(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_23(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_24(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_25(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_26(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_27(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_28(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_29(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_30(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_31(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_32(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_33(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_34(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_35(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_36(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_37(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_38(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn link_39(f, c: Bool, i: Int) -> Int =
+  let g = mk(i) in
+  let h = if c then mk(i) else mk(i + 1) in
+  g(i) + h(i) + both(f, inc, i)
+
+fn main() -> Unit !{IO} = print(int_to_string(link_0(inc, true, 1)))

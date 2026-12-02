@@ -467,6 +467,9 @@ failing test that reached the unchecked clone would read out of range instead of
 original panic. `scripts/bce_gate.sh --snapshot` rewrites the goldens from the pass-off build;
 read the diff before staging it, since the off build is the behaviour being preserved.
 
+`closure_pure.spr` calls a local closure and a global function in a versioned loop, so a call that
+read as effectful would show as a missing `$fast` clone.
+
 The IR-shape half (what qualifies, what is left alone and why) is `tests/stdlib/compiler/test_bce.spr`.
 Wired into `just ci-fast-gates` as `bce-gate`.
 
@@ -1040,6 +1043,23 @@ in a block it only passes through. The pre-frame compiler pushed **50** in this 
 
 It reads the emitted IR of a stage-2 compile, like the arms above, so it needs no reseed first.
 
+### Effect-row arms
+
+Two more fixture families price a call's row ([effect-handlers-v0.md §6.10](effect-handlers-v0.md)):
+the roots walk in `unifier.effect_at_floor_unreached`, and variables kept in rows. Both read objects
+and arena bytes per counted line, with a growth ratio.
+
+- `effect_rows_{small,large,huge}.sprout`: one list literal of 15, 30 and 60 groups of four
+  effect-polymorphic calls. Stage-2, 2026-12-02: 5036 / 5040 objects and 302,530 / 306,608 bytes
+  per group, growth 100/100 and 101/100 (budget 106).
+- `effect_rows_nest_*`: 20, 40 and 80 nested lambdas calling `both` through the outermost
+  parameter. 2186 / 2909 objects and 172,646 / 278,666 bytes, growth 133/100 and 161/100 (budget 180). Nesting alone, with
+  `inc(a)` for `both(f, inc, a)`, reads 140/100 on the same compiler, so this arm sees a jump above
+  that baseline, not a drift. The roots walk adds about 1% to its per-lambda objects.
+
+The `let` and `if` shapes live in the many-functions gate below: one block holding many of either
+is already superlinear in the rooting pass (BACKLOG, "Chained `let`" and "A long `match`").
+
 ## Compiling many functions — `just scc-cost-gate`
 
 The rooting gate's fixtures are one function, so it cannot see a cost that grows with the number of
@@ -1074,6 +1094,14 @@ which reads `v_(i+1)` and calls a class method: every `let` waits on a later one
 (2026-12-02): 3253 objects and 218,754 arena bytes, growth 100/100 and 103/100. A graph pass
 that rebuilt a whole-program table per node, or re-searched per `let`, shows in the growth arm.
 The pass costs about 3% of the objects of a compile.
+
+**Two families price effect rows** ([effect-handlers-v0.md §6.10](effect-handlers-v0.md);
+`tests/cost/effect_rows_fn_*` and `effect_rows_group_*`, 20, 40 and 80 links). Each link of the
+first calls through a `let` local, an `if`-joined local and a parameter; the second is one group of
+unannotated mutually recursive members that fold a list, so every call may walk 3N roots. Per link,
+stage-2 (2026-12-02): 4294 objects and 201,056 bytes (growth 102/100, 103/100), and 5023 objects
+and 305,989 bytes (100/100, 100/100). The walk allocates nothing per root, so these arms see what
+it or the rows it leaves make grow.
 
 `ci-fast-gates` runs it in one `just` call with `rooting-cost-gate`: both depend on `build-stage2`,
 which always relinks, and two parallel entries would write the same binary at once.

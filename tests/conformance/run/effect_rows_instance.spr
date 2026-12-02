@@ -1,0 +1,17 @@
+module main
+
+# Premise 2 of effect-handlers-v0.md §6.10, in an instance method: the shapes of
+# type_error/effect_rows_lambda with a pure `inc` need no `!{IO}` on the method.
+
+class Runner a
+  fn go(x: a) -> Int
+
+instance Runner Int
+  fn go(x: Int) -> Int =
+    let run = \f -> both(f, inc, x) in run(inc)
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(go(7)))
