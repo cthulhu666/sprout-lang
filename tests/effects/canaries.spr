@@ -85,9 +85,10 @@ fn make_shouter() -> String -> Unit !{IO} = \s -> print(s)
 fn apply_now(s: String) -> Unit = (\x -> print(x))(s)
 
 # --- Must be flagged: closure bound to a local, then called. ---
-# The third path: `f` is a variable, so the effect must come from its arrow via
-# infer_call_var/arrows_effect. Between this, apply_now and each_named, all three
-# ways an effect can reach a call site are pinned.
+# The third path: `f` is a variable, so the effect must come from its arrow, read
+# after the call's unification (infer_call_resolve/call_arrows_effect). Between
+# this, apply_now and each_named, all three ways an effect can reach a call site
+# are pinned.
 fn via_local(s: String) -> Unit =
   let f = \x -> print(x)
   in f(s)

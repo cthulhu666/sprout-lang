@@ -655,7 +655,8 @@ result in the same way. This is §6.2's rule, not a choice among alternatives.
 
 1. **The row after the call's unification.** `infer_call_inner` passes the evaluation part of the
    row: the callee expression's effect, the arguments' effects, and, for a named callee at zero
-   arguments, its scheme's declared effect, as `call_effect_of` merges it now.
+   arguments, its scheme's declared effect (`named_call_eval_effect`; `call_effect_of` merged it
+   before).
    `infer_call_resolve` reads the consumed arrows' part and returns `effect_at_floor(es3, …)` of
    the two. When the callee's type as passed already has the arrows the call consumes, it is read
    as is, since `apply_subst` rewrites types and leaves effects alone. Only when a type variable is

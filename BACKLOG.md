@@ -25,6 +25,12 @@ Legend:
   in a pure fn. An omitted row is pure, so the body is judged against it with quantified variables
   rigid; an open variable with a bound takes the bound. Owned by `docs/effect-handlers-v0.md`
   §6.5, stages S2c-3 to S2c-4: with labels it reaches an unhandled perform.
+- [ ] `P1` **A call through a deferred field read, or a parameter capped only by a slot, does IO
+  in pure code.** `fn sneakf(r) -> Unit = let x = r.run(()) in let _ = take_r(r) in x`, with an
+  `IO` field `run`, prints from a pure caller: `discharge_against_record` unifies with the field
+  as the expected side and discards the effect substitution. `fn sneak(f) -> Unit =
+  let _ = pin(f) in f(())`, with `pin(f: Unit -> Unit !{IO})`, does too: a slot gives `f` only a
+  ceiling. `docs/effect-handlers-v0.md` §6.9: S2c-3b for the first, S2c-4 for the second.
 - [ ] `P2` **`vec_fold` and `vec_fold_while` take only a pure step.** Under rigid effect variables
   (spec §7 rule 8) an `!{e}` function or instance cannot pass its own callback to them, so it copies
   the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
