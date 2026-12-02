@@ -1468,23 +1468,24 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 **Stdlib API consistency** — findings of `docs/stdlib-review-2026-12-02.md` ("Review" below)
 
-- [ ] `P2` **Two string APIs with opposite conventions.** The prelude's `str_find` returns -1 and
-  `str_starts_with(s, prefix)` is receiver-first; `stdlib.string.find` returns `Maybe`. The
-  module comment calls `str_*` beginner-facing, `builtins-reference.md` says apps should not use
-  it. Guidelines §6 says `string`/`bytes` are receiver-first throughout, but
-  `string.replace_all(from, to, s)` and `join(sep, xs)` are data-last. Decide which surface users
-  get and make §6 true. Review §4.
+- [ ] `P2` **Two string APIs with opposite conventions.** The prelude's `str_*` (`str_find` returns
+  -1) overlap `stdlib.string` (`find` returns `Maybe`), and `string`/`bytes` are receiver-first so
+  `|>` swaps same-typed arguments. Approved design: `docs/string-api-v0.md`. Three steps (§6):
+  rename `str_*` callers to `string.*`; flip `string`/`bytes` to data-last under temporary names
+  across all repos; make prelude `str_*` stdlib-internal, drop the `no_prelude` floor. Review §4.
 - [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `net.tcp_write` aborts
   on a send failure, so a peer reset kills the process. `http_server.serve*`
   panics on an accept failure and on a bad `max_live_connections`; `serve_pooled_with` returns
   `Result ServePoolError` for its own config. `regex.regex_find_match` and `json.json_stringify`
   are exported externs that skip their safe wrappers: the first aborts on a bad pattern, the
   second skips `stringify`'s NaN/inf and duplicate-key checks. Guidelines §2. Review §1.
-- [ ] `P3` **Argument order is mixed inside one module.** `log.with_field(k, v, lg)` is data-last,
-  `log.info(lg, msg)` receiver-first. `stdlib.mutable` reads receiver-first (`mutvec_get(v, i)`)
+- [ ] `P3` **Receiver-first public functions outside `string`/`bytes`.** `log.info(lg, msg)` beside
+  data-last `log.with_field(k, v, lg)`; `stdlib.mutable` reads receiver-first (`mutvec_get(v, i)`)
   and traverses data-last (`mutvec_each(f, v)`); `mutmatrix_row_zip_fold(step, init, m, r, v)` is
-  neither. `string.take_last(raw, n)` and `list.take_last(n, xs)` share a name, not an order.
-  Review §4.
+  neither. Also `utf8.codepoint_at(b, i)`, `decode_at`, `bigint.test_bit`/`shl`/`shr`,
+  `json_get_field(value, key)`. `|>` fills the wrong argument. `docs/string-api-v0.md` moves
+  `string`/`bytes` to data-last and leaves these out of scope (§2); migrate each module with its
+  temporary-name net (§6 step 2). Review §4.
 - [ ] `P3` **Qualified modules repeat their name and export two names for one function.**
   `string.string_lines`, `json.json_get_int`, `rng.rng_next`, `process.proc_run`,
   `chan.chan_send`, `task.task_spawn`, `http_client.http_get`; and pairs `json.parse`/`json_parse`,
@@ -2832,11 +2833,6 @@ acting.
 
 **Stdlib argument order and primitives**
 
-- [ ] `P3` **Receiver-first public functions outside `string`/`bytes`.** `utf8.codepoint_at(b, i)`,
-  `decode_at`, `bigint.test_bit`/`shl`/`shr`, `json_get_field(value, key)` and the `mutvec_*`
-  family take the value first, so `|>` fills the wrong argument. `docs/string-api-v0.md` moves
-  `string` and `bytes` to data-last and leaves these out of scope (§2); guidelines §6 names them
-  as not yet migrated. Migrate per module with the same temporary-name net (§6 step 2).
 - [ ] `P3` **String externs that Sprout could implement.** Over `str_byte_at`, `str_byte_len` and
   `str_slice_bytes`, the prelude's `str_find`, `str_compare`, `str_len`, `str_slice`,
   `str_char_at` and `str_starts_with_at_byte` are byte scans; most carry no `APPROVED_BUILTINS`
