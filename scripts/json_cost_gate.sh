@@ -9,8 +9,9 @@
 # workload with no clock and no input the counters repeat exactly.
 #
 # The probe builds a ~4 MB document in memory and, given the argument `parse`, parses it once. The
-# build costs about as much as the parse, so it is run twice, with and without `parse`, and the
-# DIFFERENCE of the two reports is the cost of the parse. The budget is per input byte.
+# build allocates 75 MB of arena bytes to the parse's 95 MB, so it is run twice, with and without
+# `parse`, and the DIFFERENCE of the two reports is the cost of the parse. The budget is per input
+# byte.
 #
 # Deliberately NOT an exact golden: the counts are stable on one machine but the gate must also
 # pass on CI's Linux x86_64, and pinning exact values would trade a real signal for a maintenance

@@ -844,9 +844,9 @@ must also pass on CI's Linux x86_64.
 Prices `stdlib.json.parse` per input byte (`tests/cost/json_parse.sprout`, `scripts/json_cost_gate.sh`),
 the render-cost gate's shape. The probe builds a ~4 MB glTF-shaped document in memory (six-key
 accessor objects, nodes with escaped names, objects of 80 distinct keys so the Set regime past
-`scan_limit` runs). The build costs about as much as the parse, so the probe runs twice, with and
-without the argument `parse`, and the budget is on the **difference** of the two `SPROUT_DEBUG_ALLOC`
-reports.
+`scan_limit` runs). Building the text with `++` chains allocates 75 MB of arena bytes, against
+95 MB for the parse (objects: 0.12M against 2.66M), so the probe runs twice, with and without the
+argument `parse`, and the budget is on the **difference** of the two `SPROUT_DEBUG_ALLOC` reports.
 
 Budgeted: `arena_bytes` and `gc_swept`, never `sprout_obj` alone, which does not count cstrs (the
 key and number slices). Swept is per KiB because per byte it rounds to 0 or 1. Observed on the
