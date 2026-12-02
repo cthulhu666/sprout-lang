@@ -1,0 +1,7 @@
+# The fix for `let_cycle_order_b.spr`: one of them reads nothing.
+
+let a = b + 1
+
+let b = 1
+
+fn main() -> Unit !{IO} = print(int_to_string(a))

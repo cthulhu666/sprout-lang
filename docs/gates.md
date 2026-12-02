@@ -1047,7 +1047,7 @@ red here means Phase B or something new, not the known debt.
 the same 40, 80 and 160 links). Link `i` is `let v_i = link_i(1)`, written above `fn link_i`,
 which reads `v_(i+1)` and calls a class method: every `let` waits on a later one, so
 `init_order.order_lets` walks the whole chain and permutes every `let` slot. Per link, stage-2
-(2026-12-02): 3248 objects and 218,466 arena bytes, growth 100/100 and 103/100. A graph pass
+(2026-12-02): 3253 objects and 218,754 arena bytes, growth 100/100 and 103/100. A graph pass
 that rebuilt a whole-program table per node, or re-searched per `let`, shows in the growth arm.
 The pass costs about 3% of the objects of a compile.
 

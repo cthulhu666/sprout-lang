@@ -706,7 +706,8 @@ group order twice on every signature verification.
 A `let` may be written anywhere in its module, and runs after every `let` it reaches,
 through functions and instance methods. One that reaches itself through its
 initializer, as `let l = f(1)` does when `f` reads `l`, is a compile error: pass the value
-to `f` as a parameter, or write `l` as a `fn`.
+to `f` as a parameter. Writing `l` as a `fn` helps only when `f` does not read `l` while
+`l` is computed; otherwise the two call each other forever.
 
 `lint/nullary-const-fn` reports this shape, but only on a **pure**, non-linear `fn`
 other than `main` whose body is a syntactic value: a top-level `let` initializer must

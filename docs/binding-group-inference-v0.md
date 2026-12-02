@@ -459,13 +459,16 @@ resolved before code generation, so it can follow the edge Go leaves unspecified
    exception is dropped (below).
 3. *Cycles.* A `let` that reaches itself (rule 4 defines "reaches") is an error naming the path:
    `` `l` is read while it is being initialised: l → f → l ``, with the hint to pass the value
-   to `f` as a parameter, or write `l` as a `fn`, which evaluates it at every call. It also
+   to `f` as a parameter, or write `l` as a `fn` if `f` does not read `l` while `l` is computed
+   (in a real cycle a `fn` recurses forever; it fits where rule 4 over-approximates). It also
    rejects a cycle only a function value closes, `let routes = [("/", index)]` with `index`
    reading `routes`, which runs correctly today when `index` is written below `routes`; Go
    rejects the same (it has `init` functions for it; Sprout does not). A heuristic scan of all
    3,901 Sprout files we have found no such cycle and no forward `let` read: every hit was a
    field or parameter named like a `let`. Accepting the delayed case is a later, additive
-   relaxation (see *Rejected*). Two places report a cycle, with one message:
+   relaxation (see *Rejected*). The error is reported against the `let` on the cycle whose
+   (qualified) name sorts first, at its initializer, and the path starts there, so moving a
+   declaration cannot change it (rule 16). Two places report a cycle, with one message:
    - *Typing*, for a cycle the typing graph shows. `typecheck_group` reports a group holding a
      `let`, which today is `internal: a multi-member binding group must contain only FnDecls`
      at no position; a singleton `let` whose initializer names itself is reported where its

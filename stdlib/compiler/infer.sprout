@@ -11307,17 +11307,25 @@ fn typecheck_group(
           | [_ | _] -> mixed_group_error(members)
 
 # A group of two or more that holds a `let` is rule 3's cycle (spec §7 rule 16), reported
-# at the earliest `let` written. Any other mix is a plan bug.
+# against the `let` whose name sorts first, at its initializer. Any other mix is a plan bug.
 fn mixed_group_error(members: List (Int, ast.Decl)) -> GroupResult =
-  match find_map(let_member, members) with
-  | Just (name, pos) ->
-      GroupErr(pos, init_order.let_cycle_msg(name, cycle_path(name, members), let_names(members), set_empty()))
+  match list_fold(first_let, Nothing, list_filter_map(let_member, members)) with
+  | Just (name, init) ->
+      GroupErr(ast.expr_pos(init),
+               init_order.let_cycle_msg(name, cycle_path(name, members), let_names(members), set_empty()))
   | Nothing -> GroupErr(no_pos(), "internal: a multi-member binding group must contain only FnDecls")
 
-fn let_member(m: (Int, ast.Decl)) -> Maybe (String, source.SourcePos) =
+fn let_member(m: (Int, ast.Decl)) -> Maybe (String, ast.Expr) =
   match m with
-  | (_, ast.LetDecl name _ _ pos) -> Just((name, pos))
+  | (_, ast.LetDecl name init _ _) -> Just((name, init))
   | _ -> Nothing
+
+fn first_let(best: Maybe (String, ast.Expr), c: (String, ast.Expr)) -> Maybe (String, ast.Expr) =
+  match best with
+  | Just (name, _) ->
+      let (cname, _) = c
+      in if compare(name, cname) <= 0 then best else Just(c)
+  | Nothing -> Just(c)
 
 fn let_names(members: List (Int, ast.Decl)) -> Set =
   set_from_list(list_filter_map(let_name, members))
@@ -11405,9 +11413,9 @@ fn typecheck_singleton(
 # singleton group and is caught here.
 fn let_self_read(decl: ast.Decl) -> Maybe(source.SourcePos, String) =
   match decl with
-  | ast.LetDecl name init _ pos ->
+  | ast.LetDecl name init _ _ ->
       if set_member(name, referenced_names(init, set_empty(), set_from_list([name]), set_empty()))
-      then Just((pos, init_order.let_cycle_msg(name, [name, name], set_empty(), set_empty())))
+      then Just((ast.expr_pos(init), init_order.let_cycle_msg(name, [name, name], set_empty(), set_empty())))
       else Nothing
   | _ -> Nothing
 

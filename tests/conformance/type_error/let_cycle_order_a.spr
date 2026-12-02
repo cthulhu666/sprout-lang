@@ -1,0 +1,9 @@
+# A cycle of two `let`s is reported against the one whose name sorts first, wherever it is
+# written. `let_cycle_order_b.spr` swaps the two lines.
+
+let a = b + 1
+#~^ ERROR
+
+let b = a + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(a))
