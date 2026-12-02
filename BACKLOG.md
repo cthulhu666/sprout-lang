@@ -2833,6 +2833,12 @@ acting.
 
 **Stdlib argument order and primitives**
 
+- [ ] `P3` **`mconcat` and `string.join` copy a `List` before concatenating.** Both reach
+  `string_concat_many` through `Foldable`: `foldable_to_list` (prelude) folds into a reversed list
+  and reverses it, so a `List String` argument costs n extra cons cells and ~240 lines of IR per
+  example that uses it (golden diff of string-api step 1). With `string_concat_many` private
+  (`docs/string-api-v0.md` §3.1), users have no copy-free list concatenation. Fix at the class:
+  a `Foldable` method or `List` fast path so `foldable_to_list` on a `List` is the identity.
 - [ ] `P3` **String externs that Sprout could implement.** Over `str_byte_at`, `str_byte_len` and
   `str_slice_bytes`, the prelude's `str_find`, `str_compare`, `str_len`, `str_slice`,
   `str_char_at` and `str_starts_with_at_byte` are byte scans; most carry no `APPROVED_BUILTINS`

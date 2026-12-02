@@ -3,6 +3,7 @@ import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.ir_lowering as ir_lowering
 import testsupport.ir_verify (clang_verifies_ir)
 import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
 
 # ---------------------------------------------------------------------------
 # Tests for Milestone 1, PR 1.5: direct calls + recursion (IRCall).
@@ -20,7 +21,7 @@ import testsupport.ir_fixtures (scalar)
 #   - simple non-recursive sequencing — a tiny callee feeds an outer call.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # Build the IR equivalent of:
 #   fn fact(n: Int) -> Int = if n == 0 then 1 else n * fact(n - 1)

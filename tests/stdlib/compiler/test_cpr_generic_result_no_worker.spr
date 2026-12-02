@@ -7,6 +7,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.string as string
 
 # CPR is a REPRESENTATION decision, so it may only be made where the
 # representation is known. A fn whose declared result is a type variable has no
@@ -114,15 +115,15 @@ fn main() -> Unit !{IO} =
             let ir = ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
             in [
               check_true("concrete-result callee still emits a worker",
-                str_find(ir, "define i128 @bget_worker(") >= 0),
+                string.contains(ir, "define i128 @bget_worker(")),
               check_true("concrete-result call site still routes to it",
-                str_find(ir, "call i128 @bget_worker(") >= 0),
+                string.contains(ir, "call i128 @bget_worker(")),
               check_true("known-head generic result still emits a worker",
-                str_find(ir, "define i128 @gbox_worker(") >= 0),
+                string.contains(ir, "define i128 @gbox_worker(")),
               check_true("known-head generic call site still routes to it",
-                str_find(ir, "call i128 @gbox_worker(") >= 0),
+                string.contains(ir, "call i128 @gbox_worker(")),
               check_true("tyvar-result callee emits NO worker",
-                str_find(ir, "@gident_worker") < 0),
+                !string.contains(ir, "@gident_worker")),
               check_true("tyvar-result call site stays boxed",
-                str_find(ir, "call i64 @gident(") >= 0)
+                string.contains(ir, "call i64 @gident("))
             ])

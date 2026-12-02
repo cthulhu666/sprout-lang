@@ -5,6 +5,7 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.ir_pipeline as ir_pipeline
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # A runtime-computed top-level `let` whose type is a NON-HEAP SCALAR must not be
 # registered as a permanent GC root.
@@ -38,13 +39,14 @@ import stdlib.compiler.typed_ast as typed_ast
 # ctor is the better control regardless: it is unambiguously a heap handle.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 fn count_from(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_from(str_slice(haystack, pos + str_len(needle),
-                            str_len(haystack) - pos - str_len(needle)), needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_from(string.slice(haystack, pos + string.length(needle),
+                           string.length(haystack) - pos - string.length(needle)), needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
   count_from(haystack, needle, 0)

@@ -805,8 +805,8 @@ fn applied_base(te: ast.TypeExpr) -> ast.TypeExpr =
 # unknown let `where Eq (Maybe a)` serve them with `a`'s dictionary.
 export fn is_unnamed(name: String) -> Bool =
   name == "_"
-    || (str_starts_with(name, "$") && is_existential_name(name) == false
-          && str_starts_with(name, source.entry_module_prefix) == false)
+    || (string.starts_with(name, "$") && is_existential_name(name) == false
+          && string.starts_with(name, source.entry_module_prefix) == false)
 
 fn is_existential_name(name: String) -> Bool =
   types.is_existential_head(name) || types.is_skolem_name(name)

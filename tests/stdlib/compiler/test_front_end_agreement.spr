@@ -6,6 +6,7 @@ import stdlib.compiler.source as source
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.fs as fs
 import testsupport.envvar as envvar
+import stdlib.string as string
 
 # ONE QUESTION, ONE ANSWER: the two typecheck front ends must reach the same verdict.
 #
@@ -67,7 +68,7 @@ fn check_fixture(state: TestState, name: String, root: String, expected: Bool) -
   do
     let path = fixture(name)
     src <- read_or_empty(path)
-    assert_true(state, name ++ ": fixture is readable", str_len(src) > 0)
+    assert_true(state, name ++ ": fixture is readable", string.length(src) > 0)
     bundler <- bundler_accepts(path, root)
     envp <- env_accepts(src, root)
     assert_true(state, name ++ ": bundler verdict is the spec's", bundler == expected)

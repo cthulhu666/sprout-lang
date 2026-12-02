@@ -12,7 +12,7 @@ fn show(r: Maybe RequestLine) -> String =
   | Just (RequestLine m (RequestPathVersion t v)) -> `${m}|${t}|${v}`
 
 fn ctl(code: Int) -> String =
-  string.string_from_char(char_from_codepoint(code))
+  char_to_string(char_from_codepoint(code))
 
 fn describe(r: Result HttpServerError HttpRequest) -> String =
   match r with

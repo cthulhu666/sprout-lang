@@ -1,5 +1,5 @@
 module examples.aoc_2025_day_4
-import stdlib.string (char_at_or, join, length, string_from_char, string_lines)
+import stdlib.string (char_at_or, join, length, string_lines)
 import stdlib.terminal as terminal
 
 # Advent of Code 2025 Day 4: Printing Department
@@ -54,7 +54,7 @@ fn count_accessible_now(grid: Vec String) -> Int =
 
 fn cell_after(grid: Vec String, row: Int, col: Int) -> String =
   if is_accessible(grid, row, col) then "."
-  else string_from_char(cell_at(grid, row, col))
+  else char_to_string(cell_at(grid, row, col))
 
 fn cleared_row(grid: Vec String, row: Int) -> String =
   join("", [cell_after(grid, row, col) for col in 0..(row_width(grid, row) - 1)])

@@ -1,6 +1,7 @@
 import stdlib.test (TestState, new_state, assert_eq, summary)
 import stdlib.compiler.lint_rules as lint_rules
 import stdlib.compiler.lexer as lexer
+import stdlib.string as string
 
 fn count_list(lst: List a) -> Int =
   match lst with
@@ -39,13 +40,13 @@ fn shared_tokens(src: String) -> List lint_rules.LintFinding =
   lint_rules.lint_ast_tokens(src, lexer.tokenize_source(src))
 
 fn mentions_let_else(msg: String) -> Bool =
-  str_find(msg, "let..else") != -1
+  string.contains(msg, "let..else")
 
 fn mentions_one_binding(msg: String) -> Bool =
-  str_find(msg, "one binding per line") != -1
+  string.contains(msg, "one binding per line")
 
 fn mentions_annotation(msg: String) -> Bool =
-  str_find(msg, "let <name>: <type>") != -1
+  string.contains(msg, "let <name>: <type>")
 
 # Rule-scoped count — keeps an assertion about ONE rule from breaking when a
 # fixture also happens to trip a different rule (e.g. a Cons/Nil-recursion

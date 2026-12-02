@@ -8,6 +8,7 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # In-place reuse of a consumed linear cell (docs/linear-reuse-v0.md §6): which
 # shapes of "match an owned linear parameter, rebuild" reuse the cell
@@ -24,25 +25,30 @@ import stdlib.compiler.typed_ast as typed_ast
 #      `SPROUT_RUNTIME_CTORS` in runtime/sprout_runtime.c
 
 fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_substrs(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
-                     needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_substrs(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+                    needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
   count_substrs(haystack, needle, 0)
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
+
+# Both found, `first` earlier.
+fn appears_before(text: String, first: String, second: String) -> Bool =
+  match (string.find(text, first), string.find(text, second)) with
+  | (Just i, Just j) -> i < j
+  | _ -> false
 
 # The text of one function: from `marker` up to the next function header.
 fn slice_fn(text: String, marker: String, next: String) -> String =
-  if start == -1 then ""
-  else
-    let rest = str_slice(text, start + 1, str_len(text))
-        stop = str_find(rest, next)
-    in if stop == -1 then rest else str_slice(rest, 0, stop)
-  where start = str_find(text, marker)
+  let Just start = string.find(text, marker) else ""
+      rest = string.slice(text, start + 1, string.length(text))
+      Just stop = string.find(rest, next) else rest
+  in string.slice(rest, 0, stop)
 
 # One function of the printed IR (`fn name(`).
 fn ir_fn(text: String, name: String) -> String =
@@ -323,7 +329,7 @@ fn check_barrier(state: TestState, ir: String, ll: String) -> Unit !{IO} =
     let flip = ll_fn(ll, "flip_sw")
     assert_eq(state, "tag change with a heap field: one barrier per reuse", barriers(flip), 2)
     assert_true(state, "tag change: the barrier follows the header rewrite",
-                str_find(flip, "16383") != -1 && str_find(flip, "16383") < str_find(flip, "@sprout_gc_write_barrier("))
+                appears_before(flip, "16383", "@sprout_gc_write_barrier("))
 
 fn check_lambda(state: TestState, ir: String) -> Unit !{IO} =
   do

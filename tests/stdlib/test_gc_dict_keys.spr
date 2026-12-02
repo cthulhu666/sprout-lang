@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.string as string
 
 # A Dict or Set key is a GC child of its map node: a key reachable only from the
 # map must survive collection. Keys are built at runtime (heap strings, not
@@ -22,7 +23,7 @@ fn remove_evens(i: Int, n: Int, d: Dict Int) -> Dict Int =
 # Each call allocates strings and drops them, so collections run between uses.
 fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc
-  else churn(n - 1, acc + str_len("ab" ++ int_to_string(n)))
+  else churn(n - 1, acc + string.length("ab" ++ int_to_string(n)))
 
 fn all_present(i: Int, n: Int, d: Dict Int) -> Bool =
   if i >= n then true
@@ -41,10 +42,10 @@ fn odd_present_even_absent(i: Int, n: Int, d: Dict Int) -> Bool =
     in dict_member(key_of(i), d) == want && odd_present_even_absent(i + 1, n, d)
 
 fn key_len(total: Int, key: String) -> Int =
-  total + str_len(key)
+  total + string.length(key)
 
 fn expected_len(i: Int, n: Int, acc: Int) -> Int =
-  if i >= n then acc else expected_len(i + 1, n, acc + str_len(key_of(i)))
+  if i >= n then acc else expected_len(i + 1, n, acc + string.length(key_of(i)))
 
 fn main() -> Unit !{IO} =
   let n = 300

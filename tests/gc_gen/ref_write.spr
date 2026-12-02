@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # Barrier site: ref_write. `just gc-gen-check` runs this under SPROUT_GC_MINOR=1
 # SPROUT_GC_GENCHECK=1 SPROUT_GC_STRESS=1, so every allocation collects and the Ref is old after
 # the first one. Each round stores a fresh heap value into it, allocates garbage so collections
@@ -10,11 +12,11 @@ fn fresh(i: Int) -> List String =
   Cons(int_to_string(i), Cons("v" ++ int_to_string(i * 3), Nil))
 
 fn churn(n: Int, acc: Int) -> Int =
-  if n <= 0 then acc else churn(n - 1, acc + str_len(int_to_string(n)))
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
 
 fn weight(xs: List String) -> Int =
   match xs with
-  | [a, b] -> str_len(a) * 100 + str_len(b)
+  | [a, b] -> string.length(a) * 100 + string.length(b)
   | _ -> -1
 
 fn rounds(r: Ref (List String), i: Int, n: Int, acc: Int) -> Int !{IO} =

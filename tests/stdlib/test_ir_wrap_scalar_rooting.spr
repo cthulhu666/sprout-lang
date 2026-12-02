@@ -8,6 +8,7 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # A `wrap` or `type alias` over a non-heap scalar is classified like its inner
 # type.  Each scalar case counts `sprout_gc_push_i64_root` in one function's IR
@@ -16,10 +17,11 @@ import stdlib.compiler.typed_ast as typed_ast
 # users of the same predicate.
 
 fn occurrences_from(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else occurrences_from(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
-                     needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      occurrences_from(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+                    needle, acc + 1)
 
 fn occurrences(haystack: String, needle: String) -> Int =
   occurrences_from(haystack, needle, 0)
@@ -48,10 +50,10 @@ fn source_to_ir(src: String) -> Result String String !{IO} =
 
 # Text of `define i64 @<name>(` up to its closing `}`; "" when absent.
 fn fn_text(ir: String, name: String) -> String =
-  if start == -1 then ""
-  else str_slice(rest, 0, str_find(rest, "\n}"))
-  where start = str_find(ir, "define i64 @" ++ name ++ "(")
-        rest = str_slice(ir, start, str_len(ir))
+  let Just start = string.find(ir, "define i64 @" ++ name ++ "(") else ""
+      rest = string.slice(ir, start, string.length(ir))
+      Just stop = string.find(rest, "\n}") else ""
+  in string.slice(rest, 0, stop)
 
 # Root pushes in `name`; -1 when the source fails or the function is missing.
 fn roots_in_text(ir: String, name: String) -> Int =
@@ -132,7 +134,7 @@ fn use_pair(x: Int) -> Int =
 fn has_worker(src: String) -> Bool !{IO} =
   match source_to_ir(src) with
   | Err _ -> false
-  | Ok ir -> str_find(ir, "define i128 @pair_worker(") >= 0
+  | Ok ir -> string.contains(ir, "define i128 @pair_worker(")
 
 # A store through the raw extern, of a value of type `ty`.  A scalar store lowers
 # inline; any other stays a checked call to `vector_mutset`.

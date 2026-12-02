@@ -74,11 +74,6 @@ declare i64 @map_nth_value(i64, i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
 declare i64 @ref_write(i64, i64)
-declare i64 @regex_validate(i64)
-declare i64 @regex_is_match(i64, i64)
-declare i64 @regex_find_match(i64, i64)
-declare i64 @regex_replace_all_literal(i64, i64, i64)
-declare i64 @regex_escape(i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -95,8 +90,13 @@ declare i64 @str_byte_len(i64)
 declare i64 @str_slice_bytes(i64, i64, i64)
 declare i64 @str_split_lines(i64)
 declare i64 @split_words(i64)
-@.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 35, column 60)\00" }
+declare i64 @regex_validate(i64)
+declare i64 @regex_is_match(i64, i64)
+declare i64 @regex_find_match(i64, i64)
+declare i64 @regex_replace_all_literal(i64, i64, i64)
+declare i64 @regex_escape(i64)
 @__sprout_sclo.__sprout_ir_lambda_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_0 }
+@.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 36, column 60)\00" }
 @.str.1 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"matched=\00" }
 @.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 14, column 35)\00" }
 @.str.3 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"|prefix=\00" }
@@ -114,8 +114,8 @@ declare i64 @split_words(i64)
 @.str.15 = private unnamed_addr constant { i64, [52 x i8] } { i64 835594, [52 x i8] c"usage: sprout run examples/regex_demo.sprout <text>\00" }
 @.str.16 = private unnamed_addr constant { i64, [32 x i8] } { i64 507914, [32 x i8] c"the argument is not valid UTF-8\00" }
 @__sprout_sclo.__sprout_ir_lambda_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_1 }
-@.str.17 = private unnamed_addr constant { i64, [28 x i8] } { i64 442378, [28 x i8] c"unsupported regex feature: \00" }
-@.str.18 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
+@.str.17 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
+@.str.18 = private unnamed_addr constant { i64, [28 x i8] } { i64 442378, [28 x i8] c"unsupported regex feature: \00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -148,22 +148,22 @@ declare i64 @split_words(i64)
 @.cfkinds.14 = private unnamed_addr constant [2 x i8] c"_\00"
 @.cname.15 = private unnamed_addr constant [6 x i8] c"Break\00"
 @.cfkinds.15 = private unnamed_addr constant [2 x i8] c"_\00"
-@.cname.16 = private unnamed_addr constant [33 x i8] c"stdlib.regex.RegexInvalidPattern\00"
+@.cname.16 = private unnamed_addr constant [29 x i8] c"stdlib.bytes.Utf8DecodeError\00"
 @.cfkinds.16 = private unnamed_addr constant [2 x i8] c"s\00"
-@.cname.17 = private unnamed_addr constant [37 x i8] c"stdlib.regex.RegexUnsupportedFeature\00"
-@.cfkinds.17 = private unnamed_addr constant [2 x i8] c"s\00"
-@.cname.18 = private unnamed_addr constant [19 x i8] c"stdlib.regex.Regex\00"
-@.cfkinds.18 = private unnamed_addr constant [2 x i8] c"s\00"
-@.cname.19 = private unnamed_addr constant [19 x i8] c"stdlib.regex.Match\00"
-@.cfkinds.19 = private unnamed_addr constant [3 x i8] c"ii\00"
-@.cname.20 = private unnamed_addr constant [29 x i8] c"stdlib.bytes.Utf8DecodeError\00"
+@.cname.17 = private unnamed_addr constant [26 x i8] c"stdlib.unicode.utf8.Valid\00"
+@.cfkinds.17 = private unnamed_addr constant [3 x i8] c"ii\00"
+@.cname.18 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Invalid\00"
+@.cfkinds.18 = private unnamed_addr constant [2 x i8] c"i\00"
+@.cname.19 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Partial\00"
+@.cfkinds.19 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.20 = private unnamed_addr constant [33 x i8] c"stdlib.regex.RegexInvalidPattern\00"
 @.cfkinds.20 = private unnamed_addr constant [2 x i8] c"s\00"
-@.cname.21 = private unnamed_addr constant [26 x i8] c"stdlib.unicode.utf8.Valid\00"
-@.cfkinds.21 = private unnamed_addr constant [3 x i8] c"ii\00"
-@.cname.22 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Invalid\00"
-@.cfkinds.22 = private unnamed_addr constant [2 x i8] c"i\00"
-@.cname.23 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Partial\00"
-@.cfkinds.23 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.21 = private unnamed_addr constant [37 x i8] c"stdlib.regex.RegexUnsupportedFeature\00"
+@.cfkinds.21 = private unnamed_addr constant [2 x i8] c"s\00"
+@.cname.22 = private unnamed_addr constant [19 x i8] c"stdlib.regex.Regex\00"
+@.cfkinds.22 = private unnamed_addr constant [2 x i8] c"s\00"
+@.cname.23 = private unnamed_addr constant [19 x i8] c"stdlib.regex.Match\00"
+@.cfkinds.23 = private unnamed_addr constant [3 x i8] c"ii\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -180,23 +180,23 @@ declare i64 @split_words(i64)
 @"sprout_tag$IntRange" = constant i64 13
 @"sprout_tag$Continue" = constant i64 14
 @"sprout_tag$Break" = constant i64 15
-@"sprout_tag$stdlib$regex$RegexInvalidPattern" = constant i64 16
-@"sprout_tag$stdlib$regex$RegexUnsupportedFeature" = constant i64 17
-@"sprout_tag$stdlib$regex$Regex" = constant i64 18
-@"sprout_tag$stdlib$regex$Match" = constant i64 19
-@"sprout_tag$stdlib$bytes$Utf8DecodeError" = constant i64 20
-@"sprout_tag$stdlib$unicode$utf8$Valid" = constant i64 21
-@"sprout_tag$stdlib$unicode$utf8$Invalid" = constant i64 22
-@"sprout_tag$stdlib$unicode$utf8$Partial" = constant i64 23
+@"sprout_tag$stdlib$bytes$Utf8DecodeError" = constant i64 16
+@"sprout_tag$stdlib$unicode$utf8$Valid" = constant i64 17
+@"sprout_tag$stdlib$unicode$utf8$Invalid" = constant i64 18
+@"sprout_tag$stdlib$unicode$utf8$Partial" = constant i64 19
+@"sprout_tag$stdlib$regex$RegexInvalidPattern" = constant i64 20
+@"sprout_tag$stdlib$regex$RegexUnsupportedFeature" = constant i64 21
+@"sprout_tag$stdlib$regex$Regex" = constant i64 22
+@"sprout_tag$stdlib$regex$Match" = constant i64 23
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
 @pow10_exact_max = private constant i64 22
 @pow10_exact_unit = global i64 zeroinitializer
 @pow10_finite_max = private constant i64 308
-@stdlib.regex.unsupported_prefix = global i64 zeroinitializer
 @stdlib.bytes.empty_bytes = global i64 zeroinitializer
 @stdlib.bytes.empty_builder = global i64 zeroinitializer
+@stdlib.regex.unsupported_prefix = global i64 zeroinitializer
 
 define i64 @result_map(i64 %p$f, i64 %p$r) {
 entry:
@@ -248,10 +248,99 @@ join_1:
   ret i64 %t$2
 }
 
-define i64 @str_starts_with(i64 %p$s, i64 %p$prefix) {
+define i64 @stdlib.bytes.to_string(i64 %p$value) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$value, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @bytes_to_utf8(i64 %p$value)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
+define i64 @__sprout_ir_lambda_0(i64 %p$env$, i64 %p$text) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$text, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @sprout_alloc_obj(i64 1, i64 1)
+  %t$0$ptr = inttoptr i64 %t$0 to ptr
+  %t$0$f0 = getelementptr i64, ptr %t$0$ptr, i64 0
+  store i64 %p$text, ptr %t$0$f0
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
+define i64 @stdlib.bytes.to_string_maybe(i64 %p$value) {
+entry:
+  %t$0 = call i64 @sprout_tag(i64 %p$value)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 0
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  %t$5 = call i64 @sprout_alloc_obj(i64 0, i64 0)
+  %t$14 = alloca i64
+  store i64 %t$5, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$6 = call i64 @sprout_alloc_obj(i64 7, i64 1)
+  %t$6$ptr = inttoptr i64 %t$6 to ptr
+  %t$6$f0 = getelementptr i64, ptr %t$6$ptr, i64 0
+  store i64 %t$5, ptr %t$6$f0
+  %t$16 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_1
+arm_1_1:
+  %t$7 = add i64 0, 1
+  %t$8 = icmp eq i64 %t$0, %t$7
+  br i1 %t$8, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$9$fptr = inttoptr i64 %p$value to ptr
+  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 0
+  %t$9 = load i64, ptr %t$9$fgep
+  %t$10 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_0, i64 8) to i64
+  %t$17 = alloca i64
+  store i64 %t$9, ptr %t$17
+  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
+  %t$11$st = call i128 @stdlib.bytes.to_string_worker(i64 %t$9)
+  %t$11 = trunc i128 %t$11$st to i64
+  %t$11$hi = lshr i128 %t$11$st, 64
+  %t$12 = trunc i128 %t$11$hi to i64
+  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$20 = alloca i64
+  store i64 %t$12, ptr %t$20
+  %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
+  %t$13 = call i64 @result_map_argw(i64 %t$10, i64 %t$11, i64 %t$12)
+  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_1
+arm_2_1:
+  call void @sprout_abort_match()
+  unreachable
+join_1:
+  %t$2 = phi i64 [%t$6, %body_0_1], [%t$13, %body_1_1]
+  ret i64 %t$2
+}
+
+define i64 @stdlib.string.length(i64 %p$raw) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$raw, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @str_len(i64 %p$raw)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
+define i64 @stdlib.string.slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count) {
+entry:
+  %t$0 = call i64 @str_slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count)
+  ret i64 %t$0
+}
+
+define i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix) {
 entry:
   %t$0 = add i64 0, 0
-  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$s, i64 %t$0, i64 %p$prefix)
+  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$raw, i64 %t$0, i64 %p$prefix)
   ret i64 %t$1
 }
 
@@ -301,7 +390,7 @@ ovfok_5:
 define i64 @stdlib.regex.classify_compile_error(i64 %p$msg) {
 entry:
   %t$0 = load i64, ptr @stdlib.regex.unsupported_prefix
-  %t$1 = call i64 @str_starts_with(i64 %p$msg, i64 %t$0)
+  %t$1 = call i64 @stdlib.string.starts_with(i64 %p$msg, i64 %t$0)
   %t$7 = trunc i64 %t$1 to i1
   br i1 %t$7, label %then_2, label %else_2
 then_2:
@@ -313,7 +402,7 @@ then_2:
   %t$11 = alloca i64
   store i64 %t$4, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$5 = call i64 @sprout_alloc_obj(i64 17, i64 1)
+  %t$5 = call i64 @sprout_alloc_obj(i64 21, i64 1)
   %t$5$ptr = inttoptr i64 %t$5 to ptr
   %t$5$f0 = getelementptr i64, ptr %t$5$ptr, i64 0
   store i64 %t$4, ptr %t$5$f0
@@ -323,7 +412,7 @@ else_2:
   %t$14 = alloca i64
   store i64 %p$msg, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$6 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$6 = call i64 @sprout_alloc_obj(i64 20, i64 1)
   %t$6$ptr = inttoptr i64 %t$6 to ptr
   %t$6$f0 = getelementptr i64, ptr %t$6$ptr, i64 0
   store i64 %p$msg, ptr %t$6$f0
@@ -351,7 +440,7 @@ arm_0_2:
   %t$5 = icmp eq i64 %t$0, %t$4
   br i1 %t$5, label %body_0_2, label %arm_1_2
 body_0_2:
-  %t$6 = call i64 @sprout_alloc_obj(i64 18, i64 1)
+  %t$6 = call i64 @sprout_alloc_obj(i64 22, i64 1)
   %t$6$ptr = inttoptr i64 %t$6 to ptr
   %t$6$f0 = getelementptr i64, ptr %t$6$ptr, i64 0
   store i64 %p$pattern, ptr %t$6$f0
@@ -444,95 +533,6 @@ entry:
   %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
   %t$0 = call i64 @regex_escape(i64 %p$raw)
   %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
-}
-
-define i64 @stdlib.bytes.to_string(i64 %p$value) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$value, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @bytes_to_utf8(i64 %p$value)
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
-}
-
-define i64 @__sprout_ir_lambda_0(i64 %p$env$, i64 %p$text) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$text, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @sprout_alloc_obj(i64 1, i64 1)
-  %t$0$ptr = inttoptr i64 %t$0 to ptr
-  %t$0$f0 = getelementptr i64, ptr %t$0$ptr, i64 0
-  store i64 %p$text, ptr %t$0$f0
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
-}
-
-define i64 @stdlib.bytes.to_string_maybe(i64 %p$value) {
-entry:
-  %t$0 = call i64 @sprout_tag(i64 %p$value)
-  br label %arm_0_1
-arm_0_1:
-  %t$3 = add i64 0, 0
-  %t$4 = icmp eq i64 %t$0, %t$3
-  br i1 %t$4, label %body_0_1, label %arm_1_1
-body_0_1:
-  %t$5 = call i64 @sprout_alloc_obj(i64 0, i64 0)
-  %t$14 = alloca i64
-  store i64 %t$5, ptr %t$14
-  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$6 = call i64 @sprout_alloc_obj(i64 7, i64 1)
-  %t$6$ptr = inttoptr i64 %t$6 to ptr
-  %t$6$f0 = getelementptr i64, ptr %t$6$ptr, i64 0
-  store i64 %t$5, ptr %t$6$f0
-  %t$16 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_1
-arm_1_1:
-  %t$7 = add i64 0, 1
-  %t$8 = icmp eq i64 %t$0, %t$7
-  br i1 %t$8, label %body_1_1, label %arm_2_1
-body_1_1:
-  %t$9$fptr = inttoptr i64 %p$value to ptr
-  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 0
-  %t$9 = load i64, ptr %t$9$fgep
-  %t$10 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_0, i64 8) to i64
-  %t$17 = alloca i64
-  store i64 %t$9, ptr %t$17
-  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  %t$11$st = call i128 @stdlib.bytes.to_string_worker(i64 %t$9)
-  %t$11 = trunc i128 %t$11$st to i64
-  %t$11$hi = lshr i128 %t$11$st, 64
-  %t$12 = trunc i128 %t$11$hi to i64
-  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$20 = alloca i64
-  store i64 %t$12, ptr %t$20
-  %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$13 = call i64 @result_map_argw(i64 %t$10, i64 %t$11, i64 %t$12)
-  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_1
-arm_2_1:
-  call void @sprout_abort_match()
-  unreachable
-join_1:
-  %t$2 = phi i64 [%t$6, %body_0_1], [%t$13, %body_1_1]
-  ret i64 %t$2
-}
-
-define i64 @stdlib.string.length(i64 %p$raw) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$raw, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @str_len(i64 %p$raw)
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
-}
-
-define i64 @stdlib.string.slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count) {
-entry:
-  %t$0 = call i64 @str_slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count)
   ret i64 %t$0
 }
 
@@ -778,7 +778,7 @@ body_1_4:
   %t$11 = call i64 @sprout_tag(i64 %t$3)
   br label %arm_0_12
 arm_0_12:
-  %t$14 = add i64 0, 16
+  %t$14 = add i64 0, 20
   %t$15 = icmp eq i64 %t$11, %t$14
   br i1 %t$15, label %body_0_12, label %arm_1_12
 body_0_12:
@@ -797,7 +797,7 @@ body_0_12:
   %t$38 = call i64 @sprout_gc_pop_roots(i64 2)
   br label %join_12
 arm_1_12:
-  %t$20 = add i64 0, 17
+  %t$20 = add i64 0, 21
   %t$21 = icmp eq i64 %t$11, %t$20
   br i1 %t$21, label %body_1_12, label %arm_2_12
 body_1_12:
@@ -1038,7 +1038,7 @@ arm_0_2:
   %t$5 = icmp eq i64 %t$0, %t$4
   br i1 %t$5, label %body_0_2, label %arm_1_2
 body_0_2:
-  %t$6 = call i64 @sprout_alloc_obj(i64 18, i64 1)
+  %t$6 = call i64 @sprout_alloc_obj(i64 22, i64 1)
   %t$6$ptr = inttoptr i64 %t$6 to ptr
   %t$6$f0 = getelementptr i64, ptr %t$6$ptr, i64 0
   store i64 %p$pattern, ptr %t$6$f0
@@ -1217,23 +1217,23 @@ entry:
   call i64 @sprout_gc_register_i64_root(ptr @list_builder_empty)
   %t$1 = bitcast double 10000000000000000000000.0 to i64
   store i64 %t$1, ptr @pow10_exact_unit
-  %t$2 = getelementptr inbounds { i64, [28 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
-  store i64 %t$3, ptr @stdlib.regex.unsupported_prefix
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.regex.unsupported_prefix)
-  %t$4 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
-  %t$5 = ptrtoint ptr %t$4 to i64
   %t$9 = alloca i64
-  store i64 %t$5, ptr %t$9
+  store i64 %t$3, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$6 = call i64 @bytes_from_utf8(i64 %t$5)
+  %t$4 = call i64 @bytes_from_utf8(i64 %t$3)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %t$6, ptr @stdlib.bytes.empty_bytes
+  store i64 %t$4, ptr @stdlib.bytes.empty_bytes
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_bytes)
-  %t$7 = load i64, ptr @stdlib.bytes.empty_bytes
-  %t$8 = call i64 @bytes_builder_bytes(i64 %t$7)
-  store i64 %t$8, ptr @stdlib.bytes.empty_builder
+  %t$5 = load i64, ptr @stdlib.bytes.empty_bytes
+  %t$6 = call i64 @bytes_builder_bytes(i64 %t$5)
+  store i64 %t$6, ptr @stdlib.bytes.empty_builder
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_builder)
+  %t$7 = getelementptr inbounds { i64, [28 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
+  %t$8 = ptrtoint ptr %t$7 to i64
+  store i64 %t$8, ptr @stdlib.regex.unsupported_prefix
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.regex.unsupported_prefix)
   ret void
 }
 
@@ -1288,30 +1288,30 @@ entry:
   %cname_ptr_15 = getelementptr inbounds [6 x i8], ptr @.cname.15, i64 0, i64 0
   %cfkinds_ptr_15 = getelementptr inbounds [2 x i8], ptr @.cfkinds.15, i64 0, i64 0
   %creg_15 = call i64 @sprout_register_ctor(i64 15, ptr %cname_ptr_15, i64 1, ptr %cfkinds_ptr_15)
-  %cname_ptr_16 = getelementptr inbounds [33 x i8], ptr @.cname.16, i64 0, i64 0
+  %cname_ptr_16 = getelementptr inbounds [29 x i8], ptr @.cname.16, i64 0, i64 0
   %cfkinds_ptr_16 = getelementptr inbounds [2 x i8], ptr @.cfkinds.16, i64 0, i64 0
   %creg_16 = call i64 @sprout_register_ctor(i64 16, ptr %cname_ptr_16, i64 1, ptr %cfkinds_ptr_16)
-  %cname_ptr_17 = getelementptr inbounds [37 x i8], ptr @.cname.17, i64 0, i64 0
-  %cfkinds_ptr_17 = getelementptr inbounds [2 x i8], ptr @.cfkinds.17, i64 0, i64 0
-  %creg_17 = call i64 @sprout_register_ctor(i64 17, ptr %cname_ptr_17, i64 1, ptr %cfkinds_ptr_17)
-  %cname_ptr_18 = getelementptr inbounds [19 x i8], ptr @.cname.18, i64 0, i64 0
+  %cname_ptr_17 = getelementptr inbounds [26 x i8], ptr @.cname.17, i64 0, i64 0
+  %cfkinds_ptr_17 = getelementptr inbounds [3 x i8], ptr @.cfkinds.17, i64 0, i64 0
+  %creg_17 = call i64 @sprout_register_ctor(i64 17, ptr %cname_ptr_17, i64 2, ptr %cfkinds_ptr_17)
+  %cname_ptr_18 = getelementptr inbounds [28 x i8], ptr @.cname.18, i64 0, i64 0
   %cfkinds_ptr_18 = getelementptr inbounds [2 x i8], ptr @.cfkinds.18, i64 0, i64 0
   %creg_18 = call i64 @sprout_register_ctor(i64 18, ptr %cname_ptr_18, i64 1, ptr %cfkinds_ptr_18)
-  %cname_ptr_19 = getelementptr inbounds [19 x i8], ptr @.cname.19, i64 0, i64 0
-  %cfkinds_ptr_19 = getelementptr inbounds [3 x i8], ptr @.cfkinds.19, i64 0, i64 0
-  %creg_19 = call i64 @sprout_register_ctor(i64 19, ptr %cname_ptr_19, i64 2, ptr %cfkinds_ptr_19)
-  %cname_ptr_20 = getelementptr inbounds [29 x i8], ptr @.cname.20, i64 0, i64 0
+  %cname_ptr_19 = getelementptr inbounds [28 x i8], ptr @.cname.19, i64 0, i64 0
+  %cfkinds_ptr_19 = getelementptr inbounds [1 x i8], ptr @.cfkinds.19, i64 0, i64 0
+  %creg_19 = call i64 @sprout_register_ctor(i64 19, ptr %cname_ptr_19, i64 0, ptr %cfkinds_ptr_19)
+  %cname_ptr_20 = getelementptr inbounds [33 x i8], ptr @.cname.20, i64 0, i64 0
   %cfkinds_ptr_20 = getelementptr inbounds [2 x i8], ptr @.cfkinds.20, i64 0, i64 0
   %creg_20 = call i64 @sprout_register_ctor(i64 20, ptr %cname_ptr_20, i64 1, ptr %cfkinds_ptr_20)
-  %cname_ptr_21 = getelementptr inbounds [26 x i8], ptr @.cname.21, i64 0, i64 0
-  %cfkinds_ptr_21 = getelementptr inbounds [3 x i8], ptr @.cfkinds.21, i64 0, i64 0
-  %creg_21 = call i64 @sprout_register_ctor(i64 21, ptr %cname_ptr_21, i64 2, ptr %cfkinds_ptr_21)
-  %cname_ptr_22 = getelementptr inbounds [28 x i8], ptr @.cname.22, i64 0, i64 0
+  %cname_ptr_21 = getelementptr inbounds [37 x i8], ptr @.cname.21, i64 0, i64 0
+  %cfkinds_ptr_21 = getelementptr inbounds [2 x i8], ptr @.cfkinds.21, i64 0, i64 0
+  %creg_21 = call i64 @sprout_register_ctor(i64 21, ptr %cname_ptr_21, i64 1, ptr %cfkinds_ptr_21)
+  %cname_ptr_22 = getelementptr inbounds [19 x i8], ptr @.cname.22, i64 0, i64 0
   %cfkinds_ptr_22 = getelementptr inbounds [2 x i8], ptr @.cfkinds.22, i64 0, i64 0
   %creg_22 = call i64 @sprout_register_ctor(i64 22, ptr %cname_ptr_22, i64 1, ptr %cfkinds_ptr_22)
-  %cname_ptr_23 = getelementptr inbounds [28 x i8], ptr @.cname.23, i64 0, i64 0
-  %cfkinds_ptr_23 = getelementptr inbounds [1 x i8], ptr @.cfkinds.23, i64 0, i64 0
-  %creg_23 = call i64 @sprout_register_ctor(i64 23, ptr %cname_ptr_23, i64 0, ptr %cfkinds_ptr_23)
+  %cname_ptr_23 = getelementptr inbounds [19 x i8], ptr @.cname.23, i64 0, i64 0
+  %cfkinds_ptr_23 = getelementptr inbounds [3 x i8], ptr @.cfkinds.23, i64 0, i64 0
+  %creg_23 = call i64 @sprout_register_ctor(i64 23, ptr %cname_ptr_23, i64 2, ptr %cfkinds_ptr_23)
   call void @__sprout_init_globals()
   %user_main_ret = call i64 @__sprout_user_main_int()
   %exit_code = trunc i64 %user_main_ret to i32

@@ -7,6 +7,7 @@ import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # IR shape of argument CPR (docs/arg-cpr-v0.md §4, §7): a call passed straight to a
 # consumer that only matches that parameter lowers to `<g>_worker` + `<f>_argw`
@@ -59,10 +60,10 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  !str_starts_with(out, "ERR: ")
+  !string.starts_with(out, "ERR: ")
 
 fn has(out: String, needle: String) -> Bool =
-  str_find(out, needle) != -1
+  string.contains(out, needle)
 
 # The text of `define i64 @<name>(...) { ... }`, or "" when no such function exists.
 fn body_of(out: String, name: String) -> String = define_block(out, "define i64 @" ++ name ++ "(")
@@ -73,13 +74,10 @@ fn worker_body_of(out: String, name: String) -> String =
 
 # The `define` block starting at `header`, up to its closing brace.
 fn define_block(out: String, header: String) -> String =
-  let start = str_find(out, header)
-  in
-    if start == -1 then ""
-    else
-      let rest = str_slice(out, start, str_len(out) - start)
-          stop = str_find(rest, "\n}")
-      in if stop == -1 then rest else str_slice(rest, 0, stop)
+  let Just start = string.find(out, header) else ""
+      rest = string.slice(out, start, string.length(out) - start)
+      Just stop = string.find(rest, "\n}") else rest
+  in string.slice(rest, 0, stop)
 
 fn calls_boxed(body: String, name: String) -> Bool =
   has(body, "call i64 @" ++ name ++ "(")

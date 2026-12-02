@@ -1049,7 +1049,7 @@ export fn is_polymorphic_scheme(s: types.Scheme) -> Bool =
   | _ -> true
 
 export fn fn_display_type_str(type_str: String) -> String =
-  if str_starts_with(type_str, "forall ") && dot != -1
+  if string.starts_with(type_str, "forall ") && dot != -1
   then str_slice(type_str, dot + 2, str_len(type_str))
   else type_str
   where dot = str_find(type_str, ". ")

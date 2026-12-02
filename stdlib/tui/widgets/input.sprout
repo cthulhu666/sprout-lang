@@ -62,7 +62,7 @@ fn field_key(f: Field m, k: event.Key, mods: event.Mods) -> Reply m =
 fn field_plain(f: Field m, k: event.Key) -> Reply m =
   match k with
   | event.KChar c ->
-      changed(f, lz.zipper_insert(string.string_from_char(c), f.line))
+      changed(f, lz.zipper_insert(char_to_string(c), f.line))
   | event.KBackspace -> changed(f, lz.zipper_backspace(f.line))
   | event.KDelete -> changed(f, lz.zipper_delete(f.line))
   | event.KLeft -> moved(f, lz.zipper_left(f.line))

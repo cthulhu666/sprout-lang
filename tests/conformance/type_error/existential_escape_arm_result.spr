@@ -1,5 +1,7 @@
 module main
 
+import stdlib.string as string
+
 # The arm's result type is outside the arm. Pairing the hidden value with its
 # function in the result lets a later element's function meet an earlier
 # element's value (spec-v0.md §5.6).
@@ -15,4 +17,4 @@ fn first_with_last(shapes: List Shape) -> Int =
       | [] -> 0
     | [] -> 0
 
-fn main() -> Unit !{IO} = print(first_with_last([Shape(12345, \n -> n + 1), Shape("hello", str_len)]))
+fn main() -> Unit !{IO} = print(first_with_last([Shape(12345, \n -> n + 1), Shape("hello", string.length)]))

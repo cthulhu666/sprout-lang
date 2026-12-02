@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, run_suite)
+import stdlib.string as string
 
 # W1 (F-GROOT) runtime regression.  Before the fix the typed codegen path never
 # GC-registered top-level `let` globals, so under SPROUT_GC_STRESS=1 (collect on
@@ -29,7 +30,7 @@ fn main() -> Unit !{IO} =
   # Force ~500 collections under stress before touching the globals.
   let junk = churn(500, "")
   in run_suite("stress_global_roots", [
-    check_eq("local churn produced 500 chars", str_len(junk), 500),
+    check_eq("local churn produced 500 chars", string.length(junk), 500),
     # If greeting's slot was swept, its recycled memory reads back garbage.
     check_eq("string global survives GC churn", greeting, "hello, world"),
     # Ctor-built (List String) global — exercises IRMakeCtor heap production.

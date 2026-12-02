@@ -2,6 +2,7 @@ import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
 import stdlib.process as process
 import stdlib.fs as fs
 import stdlib.fs.path as path
+import stdlib.string as string
 
 # Rooting of an imported `wrap`, through the real driver: bundled, so every name is
 # canonical, unlike the bare pipeline of test_ir_wrap_scalar_rooting.  A wrap over Int
@@ -28,17 +29,18 @@ fn main() -> Unit !{IO} =
 `
 
 fn occurrences_from(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else occurrences_from(str_slice(haystack, pos + str_len(needle), str_len(haystack)),
-                        needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      occurrences_from(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+                       needle, acc + 1)
 
 # Text of the function `name` up to its closing `}`; "" when absent.
 fn fn_text(ir: String, name: String) -> String =
-  if start == -1 then ""
-  else str_slice(rest, 0, str_find(rest, "\n}"))
-  where start = str_find(ir, "define i64 @" ++ name ++ "(")
-        rest = str_slice(ir, start, str_len(ir))
+  let Just start = string.find(ir, "define i64 @" ++ name ++ "(") else ""
+      rest = string.slice(ir, start, string.length(ir))
+      Just stop = string.find(rest, "\n}") else ""
+  in string.slice(rest, 0, stop)
 
 # Root pushes in `name`; -1 when the function is missing.
 fn pushes_in(ir: String, name: String) -> Int =

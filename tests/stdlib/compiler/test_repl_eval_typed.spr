@@ -5,6 +5,7 @@ import stdlib.compiler.source as source
 import stdlib.compiler.bundler as bundler
 import stdlib.fs as fs
 import testsupport.envvar as envvar
+import stdlib.string as string
 
 # Coverage + forward-regression guard for `compile_full_ir` and
 # `compile_question_ir`, the entry the REPL / analysis-service daemon uses to
@@ -27,7 +28,7 @@ fn is_ir_ok(r: compiler.IrFullResult) -> Bool =
 fn ir_has_define(r: compiler.IrFullResult) -> Bool =
   match r with
   | compiler.IrFullFail _ -> false
-  | compiler.IrFullOk ir -> str_find(ir, "define ") != -1
+  | compiler.IrFullOk ir -> string.contains(ir, "define ")
 
 fn ir_text(r: compiler.IrFullResult) -> String =
   match r with
@@ -73,7 +74,7 @@ fn main() -> Unit !{IO} =
           r_type_err <- compiler.compile_full_ir(source.FilePath(type_err_path), source.StdlibRoot(stdlib_root))
           assert_true(state, "compile_full_ir returns Fail for type error", is_ir_fail(r_type_err))
           assert_true(state, "type-error diagnostic starts with 'check: '",
-            str_starts_with(first_diag_msg(r_type_err), "check: "))
+            string.starts_with(first_diag_msg(r_type_err), "check: "))
 
           # The cached, in-memory entry the daemon's eval uses: a shared LoadEnv never
           # serves one eval's source to the next.
@@ -99,9 +100,9 @@ fn main() -> Unit !{IO} =
           q_red <- compiler.compile_question_ir(color_src, color_path, "Red", compiler.PrintValue, root, Nil, cache)
           q_int <- compiler.compile_question_ir(color_src, color_path, "1", compiler.PrintValue, root, Nil, cache)
           assert_true(state, "an evaluated user value prints through its ToString instance",
-            str_find(ir_text(q_red), "zzredzz") != -1)
+            string.contains(ir_text(q_red), "zzredzz"))
           assert_true(state, "an eval that does not use the instance does not emit it",
-            ir_has_define(q_int) && str_find(ir_text(q_int), "zzredzz") == -1)
+            ir_has_define(q_int) && !string.contains(ir_text(q_int), "zzredzz"))
 
           # An import edited on disk between two compiles through one LoadEnv is re-read:
           # a memo hit needs the same source text, so eval never sees a stale module.

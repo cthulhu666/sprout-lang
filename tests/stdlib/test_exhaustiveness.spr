@@ -3,6 +3,7 @@ import stdlib.compiler.lexer as lexer
 import stdlib.compiler.parser as parser
 import stdlib.compiler.checker as checker
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # W5 behavioral coverage, RUN by test-stdlib-stage1 (unlike tests/conformance/run,
 # which no recipe executes). Uses only MODULE-DEFINED ADTs so it works in the
@@ -31,7 +32,7 @@ fn accepts(src: String) -> Bool !{IO} =
 
 fn rejects_with(src: String, needle: String) -> Bool !{IO} =
   match verdict(src) with
-  | Err msg -> str_find(msg, needle) != -1
+  | Err msg -> string.contains(msg, needle)
   | Ok _ -> false
 
 fn main() -> Unit !{IO} =

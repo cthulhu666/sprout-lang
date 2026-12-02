@@ -4,6 +4,7 @@ import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
 import stdlib.fs as fs
 import testsupport.envvar as envvar
+import stdlib.string as string
 
 # IR-level tests for the 'wrap' zero-cost guarantee, checked against the typed
 # IR pipeline (the sole codegen backend since the direct backend was retired).
@@ -14,7 +15,7 @@ import testsupport.envvar as envvar
 #   - extraction:   emits  an inline load (`$fgep` getelementptr + load)
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # Both sources include a main that calls make/get so DCE cannot eliminate them.
 # fn main() -> Int !{IO} is recognized as the Sprout entry point.

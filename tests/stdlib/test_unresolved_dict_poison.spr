@@ -4,6 +4,7 @@ import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.source as source
+import stdlib.string as string
 
 # Loud unresolved-dict sink (compiler-soundness backstop).
 #
@@ -27,7 +28,7 @@ import stdlib.compiler.source as source
 # nor its panic message — both asserts fail.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # Two functions whose bodies are exactly the sentinels `lowering` hands `ast_to_ir`:
 # `__unresolved_<Class>_<head>` for an unresolvable free-tyvar dict, and

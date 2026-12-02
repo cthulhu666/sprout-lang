@@ -9,6 +9,7 @@ import stdlib.compiler.lowering as lowering
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.typed_ast as typed_ast
 import testsupport.ir_verify (clang_verifies_ir)
+import stdlib.string as string
 
 # Tests for Milestone 2, PR 2.4: lambda lifting + closure emission.
 # See docs/gc-rooting-model-c-plan-2026-06-02.md.
@@ -20,7 +21,7 @@ import testsupport.ir_verify (clang_verifies_ir)
 #   - Partial application -> Err (deferred)
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # Drive a Sprout source string through lex -> parse -> typecheck -> lower ->
 # ast_to_ir.translate_program.  Returns the translator's Result.
@@ -54,12 +55,12 @@ fn translated_sprout_ir_contains(src: String, needle: String) -> Bool !{IO} =
 
 fn translated_err_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Err msg -> str_find(msg, needle) != -1
+  | Err msg -> string.contains(msg, needle)
   | Ok _ -> false
 
 fn translated_ok_ir_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Ok ir -> str_find(ir, needle) != -1
+  | Ok ir -> string.contains(ir, needle)
   | Err _ -> false
 
 # True iff translate_source(src) returned Ok and clang accepts the lowered IR.

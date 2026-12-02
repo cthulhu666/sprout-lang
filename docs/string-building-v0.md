@@ -169,9 +169,10 @@ fn render(rows: List String) -> String = string.join("", rows)
 ```
 
 Accumulate into a `List String` and concatenate once — `string.join`
-(`stdlib/string.sprout`) or `string_concat_many` (a prelude extern). That buys
-the single-pass sizing that makes templates win at scale, and costs no cons cell
-beyond the list you were already building.
+(`stdlib/string.sprout`) or `mconcat`. That buys the single-pass sizing that makes
+templates win at scale. Both first copy the list once (`fold` then reverse, through
+`Foldable`), O(n) cons cells beside the O(total bytes) concatenation; BACKLOG
+"`mconcat` and `string.join` copy a `List` before concatenating".
 
 ## 7. Practical guidance
 
@@ -188,7 +189,7 @@ When it does matter:
 | result ~1–2 KB | either | a tie; readability decides |
 | result over ~3 KB | **template** | 1.38× at 3 KB → 9.41× at 13 KB |
 | multi-line literal block (shader, query, HTML) | **template** | not about speed: newlines are literal content, so it replaces a `"…\n" ++ "…\n"` chain |
-| accumulating in a loop | **neither** — `string.join` / `string_concat_many` | both forms are O(n²) per-iteration; see §6 |
+| accumulating in a loop | **neither** — `string.join` / `mconcat` | both forms are O(n²) per-iteration; see §6 |
 
 Two things *not* to conclude:
 

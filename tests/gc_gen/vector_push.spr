@@ -1,5 +1,6 @@
 module main
 import stdlib.mutable (MutVec, mutvec_new, mutvec_push, mutvec_fold)
+import stdlib.string as string
 
 # Barrier site: vector_push, through mutvec_push. Run by `just gc-gen-check` under
 # SPROUT_GC_MINOR=1 SPROUT_GC_GENCHECK=1 SPROUT_GC_STRESS=1. Each vector starts inline, so its
@@ -11,13 +12,13 @@ import stdlib.mutable (MutVec, mutvec_new, mutvec_push, mutvec_fold)
 type Holder = Holder(MutVec String)
 
 fn churn(n: Int, acc: Int) -> Int =
-  if n <= 0 then acc else churn(n - 1, acc + str_len(int_to_string(n)))
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
 
 fn push_item(h: Holder, s: String) -> Unit !{IO} =
   let Holder(v) = h in mutvec_push(v, s)
 
 fn total_len(h: Holder) -> Int !{IO} =
-  let Holder(v) = h in mutvec_fold(\ (sum, s) -> sum + str_len(s), 0, v)
+  let Holder(v) = h in mutvec_fold(\ (sum, s) -> sum + string.length(s), 0, v)
 
 fn rounds(h: Holder, i: Int, n: Int, acc: Int) -> Int !{IO} =
   if i >= n then acc

@@ -215,7 +215,7 @@ fn adjacent_lines(lines: List String, a: String, b: String) -> Bool =
   | [l1 | rest] ->
       match rest with
       | [l2 | _] ->
-          if str_find(l1, a) != -1 && str_find(l2, b) != -1 then true
+          if string.contains(l1, a) && string.contains(l2, b) then true
           else adjacent_lines(rest, a, b)
       | [] -> false
   | [] -> false
@@ -231,8 +231,8 @@ fn root_depth_before(lines: List String, stop: String, depth: Int) -> Int =
   match lines with
   | Nil -> -1000
   | Cons l rest ->
-      if str_find(l, stop) != -1 then depth
-      else if str_find(l, "@sprout_gc_push_i64_root") != -1 || str_find(l, "@sprout_gc_push_scan_root") != -1
+      if string.contains(l, stop) then depth
+      else if string.contains(l, "@sprout_gc_push_i64_root") || string.contains(l, "@sprout_gc_push_scan_root")
       then root_depth_before(rest, stop, depth + 1)
       else root_depth_before(rest, stop, depth - pop_count(l))
 

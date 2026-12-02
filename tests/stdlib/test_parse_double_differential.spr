@@ -117,7 +117,7 @@ fn misrounding(text: String, digits: String, exp10: Int) -> Int =
 
 fn greater(a: Int, b: Int) -> Int = if a >= b then a else b
 
-fn digit_char(d: Int) -> String = str_slice("0123456789", d, 1)
+fn digit_char(d: Int) -> String = string.slice("0123456789", d, 1)
 
 # `n` digits, most significant non-zero. Digits are prepended, so the LAST one
 # drawn is the leading one — which is why `n == 1` is where zero is excluded.
@@ -220,9 +220,9 @@ fn sweep(step: Sweep -> Int -> Sweep, seed: Int, runs: Int, lengths: Vec Int) ->
 # Both ends, because neither alone reproduces: the exponent is at the tail and
 # `0.<zeros><digits>` is all zeros at the head.
 fn brief(text: String) -> String =
-  let n = str_len(text)
+  let n = string.length(text)
   in if n <= 48 then text
-     else str_slice(text, 0, 20) ++ `..${int_to_string(n)}..` ++ str_slice(text, n - 20, 20)
+     else string.slice(text, 0, 20) ++ `..${int_to_string(n)}..` ++ string.slice(text, n - 20, 20)
 
 # The sample count is asserted, not just printed: `--runs=0` drew nothing and
 # every row reported `worst 0 ULP`, which is indistinguishable from a sweep whose

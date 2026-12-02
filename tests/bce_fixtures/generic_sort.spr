@@ -23,7 +23,7 @@ fn ordered_strings(v: MutVec String, i: Int, n: Int, prev: String, acc: Int) -> 
   else
     do
       s <- mutvec_at(v, i)
-      ordered_strings(v, i + 1, n, s, if str_compare(s, prev) < 0 then acc + 1 else acc)
+      ordered_strings(v, i + 1, n, s, if compare(s, prev) < 0 then acc + 1 else acc)
 
 fn ordered_ints(v: MutVec Int, i: Int, n: Int, prev: Int, acc: Int, total: Int) -> (Int, Int) !{IO} =
   if i >= n then (acc, total)

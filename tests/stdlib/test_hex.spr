@@ -12,7 +12,7 @@ fn all_bytes() -> Bytes =
 # "00" through "ff" in order, built without `hex`'s arithmetic.
 fn every_pair() -> String =
   let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
-  in string_concat_many([high ++ low for high in digits, low in digits])
+  in mconcat([high ++ low for high in digits, low in digits])
 
 # The decoded bytes re-encoded, or the error, so one string compares both arms.
 fn show(result: Result hex.HexError Bytes) -> String =

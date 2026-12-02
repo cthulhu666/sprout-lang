@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.string as string
 
 # Objects LARGER THAN ONE REGION, held live across collections.
 #
@@ -24,7 +25,7 @@ import stdlib.test (check_eq, check_true, run_suite)
 # steps clears a megabyte without a long allocation loop.
 fn double_n(s: String, n: Int) -> String =
   if n <= 0 then s
-  else double_n(str_concat(s, s), n - 1)
+  else double_n(string.concat(s, s), n - 1)
 
 # Churn to force collections while the large strings stay reachable. Allocates only
 # short-lived small objects, so every collection it triggers must trace the large
@@ -49,16 +50,16 @@ fn churn(n: Int, acc: Int) -> Int =
 fn main() -> Unit !{IO} =
   # 2 bytes doubled 21 times = 4 MiB: four chunks' worth in a single object.
   let big = double_n("ab", 21)
-      big_len = str_len(big)
+      big_len = string.length(big)
       # A second large object, so the overflow table holds more than one entry and
       # its binary search is actually exercised rather than trivially hitting.
       other = double_n("xyz", 19)
-      other_len = str_len(other)
+      other_len = string.length(other)
       churned = churn(20000, 0)
       # Re-read AFTER the churn: these lengths prove both objects were traced and
       # kept, not reclaimed or corrupted, across every collection the churn drove.
-      big_len_after = str_len(big)
-      other_len_after = str_len(other)
+      big_len_after = string.length(big)
+      other_len_after = string.length(other)
   in
   run_suite("gc_large_object_arena", [
     check_eq("4 MiB string built", big_len, 4194304),

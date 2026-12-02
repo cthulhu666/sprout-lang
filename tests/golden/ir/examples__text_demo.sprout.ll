@@ -98,7 +98,7 @@ declare i64 @split_words(i64)
 @.str.4 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 39, column 36)\00" }
 @.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 41, column 36)\00" }
 @.str.6 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 62, column 81)\00" }
+@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 62, column 72)\00" }
 @.str.8 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"len=\00" }
 @.str.9 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"|first=\00" }
 @.str.10 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"|last=\00" }
@@ -351,12 +351,6 @@ arm_2_2:
 join_2:
   %t$3 = phi i64 [%t$1, %body_0_2], [%p$fallback, %body_1_2]
   ret i64 %t$3
-}
-
-define i64 @stdlib.string.string_from_char(i64 %p$ch) {
-entry:
-  %t$0 = call i64 @char_to_string(i64 %p$ch)
-  ret i64 %t$0
 }
 
 define i64 @stdlib.argv.get(i64 %p$idx) {
@@ -699,7 +693,7 @@ ovfpanic_21:
   unreachable
 ovfok_21:
   %t$24 = add i64 0, 0
-  %t$25 = call i64 @stdlib.string.string_from_char(i64 %t$1)
+  %t$25 = call i64 @char_to_string(i64 %t$1)
   %t$44 = alloca i64
   store i64 %t$25, ptr %t$44
   %t$45 = call i64 @sprout_gc_push_i64_root(ptr %t$44)
@@ -820,7 +814,7 @@ ovfpanic_18:
   call i64 @panic(i64 %t$20)
   unreachable
 ovfok_18:
-  %t$21 = call i64 @stdlib.string.string_from_char(i64 %t$1)
+  %t$21 = call i64 @char_to_string(i64 %t$1)
   %t$32 = alloca i64
   store i64 %t$21, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
@@ -875,7 +869,7 @@ arm_0_2:
   %t$4 = add i64 0, 0
   %t$5 = add i64 0, 63
   %t$6 = call i64 @stdlib.string.char_at_or(i64 %p$raw, i64 %t$4, i64 %t$5)
-  %t$7 = call i64 @stdlib.string.string_from_char(i64 %t$6)
+  %t$7 = call i64 @char_to_string(i64 %t$6)
   %t$45$2 = getelementptr i64, ptr %t$45, i64 2
   store i64 %t$7, ptr %t$45$2
   br label %arm_0_8
@@ -894,7 +888,7 @@ ovfpanic_12:
 ovfok_12:
   %t$15 = add i64 0, 63
   %t$16 = call i64 @stdlib.string.char_at_or(i64 %p$raw, i64 %t$12, i64 %t$15)
-  %t$17 = call i64 @stdlib.string.string_from_char(i64 %t$16)
+  %t$17 = call i64 @char_to_string(i64 %t$16)
   %t$45$3 = getelementptr i64, ptr %t$45, i64 3
   store i64 %t$17, ptr %t$45$3
   br label %arm_0_18

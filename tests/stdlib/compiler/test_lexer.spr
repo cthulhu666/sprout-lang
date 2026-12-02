@@ -58,7 +58,7 @@ fn lex_err(src: String) -> String =
 fn tok_dump(src: String) -> String =
   match lexer.tokenize(src) with
   | Err _ -> "lex_error"
-  | Ok toks -> string_concat_many(list_map(\t -> kind_str(t) ++ ":" ++ token.token_text(t) ++ " ", vec_to_list(toks)))
+  | Ok toks -> mconcat(list_map(\t -> kind_str(t) ++ ":" ++ token.token_text(t) ++ " ", vec_to_list(toks)))
 
 # Token n's position as `index:line:column`; index counts codepoints.
 fn tok_pos(src: String, n: Int) -> String =
@@ -82,7 +82,7 @@ fn token_count(src: String) -> Int =
 # Build a string of n backtick template literals "`x` " to stress the
 # tokenize_from ↔ scan_template_from mutual recursion cycle.
 fn make_templates(n: Int, acc: List String) -> String =
-  if n <= 0 then string_concat_many(list_reverse(acc))
+  if n <= 0 then mconcat(list_reverse(acc))
   else make_templates(n - 1, Cons("`x` ", acc))
 
 fn main() -> Unit !{IO} =

@@ -5,12 +5,14 @@
 # a deferred obligation the body type-checks and `str_len` runs on a raw Int.
 module main
 
+import stdlib.string as string
+
 type P = (x: Int, y: Int)
 
 fn zero(q: P) -> Int = 0
 
 fn bad(p) =
   let s = p.x
-  in str_len(s) + zero(p)
+  in string.length(s) + zero(p)
 
 fn main() -> Unit !{IO} = print(int_to_string(bad(P(x = 1, y = 2))))

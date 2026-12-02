@@ -243,7 +243,7 @@ fn header_eligible(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr
 
 fn param_eligible(p: ast.Param) -> Bool =
   match p with
-  | ast.Param name (Just te) mode -> closed_type(te) && !str_starts_with(name, "__tc_") && mode_plain(mode)
+  | ast.Param name (Just te) mode -> closed_type(te) && !string.starts_with(name, "__tc_") && mode_plain(mode)
   | ast.Param _ Nothing _ -> false
 
 fn mode_plain(m: ast.ParamMode) -> Bool =

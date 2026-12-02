@@ -51,7 +51,7 @@ fn wide_member(i: Int) -> String = sep(i) ++ "\"attribute" ++ str(i) ++ "\":" ++
 fn wide_object(i: Int) -> String = "{" ++ joined(0, wide, wide_member, Nil) ++ "}"
 
 fn joined(i: Int, n: Int, mk: Int -> String, acc: List String) -> String =
-  if i >= n then string_concat_many(list_reverse(acc))
+  if i >= n then mconcat(list_reverse(acc))
   else joined(i + 1, n, mk, Cons(mk(i), acc))
 
 fn list_of(n: Int, mk: Int -> String) -> String = joined(0, n, mk, Nil)

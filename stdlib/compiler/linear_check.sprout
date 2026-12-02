@@ -263,7 +263,7 @@ fn drop_comp_acc_type(params: List ast.Param, t: types.Type) -> types.Type =
 fn first_param_is_comp_acc(params: List ast.Param) -> Bool =
   match params with
   | [] -> false
-  | [prm | _] -> str_starts_with(ast.param_name(prm), ast.comp_binder_prefix)
+  | [prm | _] -> string.starts_with(ast.param_name(prm), ast.comp_binder_prefix)
 
 fn params_tail(ps: List ast.Param) -> List ast.Param =
   match ps with
@@ -367,7 +367,7 @@ fn lambda_borrow_subject(name: String) -> String =
 # comprehension_binder_subject. Both lambda messages ask, so the test is one
 # place: a second copy is how one of them drifts.
 fn is_placeholder_param(name: String) -> Bool =
-  str_starts_with(name, ast.placeholder_param_prefix)
+  string.starts_with(name, ast.placeholder_param_prefix)
 
 fn method_once_mismatch_msg(name: String) -> String =
   "instance method parameter '" ++ name ++ "' must match the class declaration on `once`: a call dispatches through the CLASS signature, so callers move linear values into the closure they pass on the strength of the class's promise, and an instance free to invoke it repeatedly would consume those values more than once"
@@ -542,7 +542,7 @@ fn comprehension_binder_msg(name: String) -> String =
 # The fold parameter is the user's own binder for a plain variable generator
 # pattern, and a generated name for any other pattern; never show the latter.
 fn comprehension_binder_subject(name: String) -> String =
-  if str_starts_with(name, ast.comp_binder_prefix)
+  if string.starts_with(name, ast.comp_binder_prefix)
   then "this comprehension generator"
   else "comprehension generator '" ++ name ++ "'"
 
@@ -1926,7 +1926,7 @@ fn is_comprehension_fold(params: List ast.Param) -> Bool =
   match params with
   | Nil -> false
   | Cons prm rest ->
-      if str_starts_with(ast.param_name(prm), ast.comp_binder_prefix) then true
+      if string.starts_with(ast.param_name(prm), ast.comp_binder_prefix) then true
       else is_comprehension_fold(rest)
 
 # Every parameter SHADOWS first, then the borrowing linear ones are tracked —

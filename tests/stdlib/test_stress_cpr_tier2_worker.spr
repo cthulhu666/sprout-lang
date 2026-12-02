@@ -1,5 +1,6 @@
 module main
 import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.string as string
 
 # GC-stress regression for Tier-2 CPR *workers* returning a HEAP payload.
 #
@@ -14,11 +15,11 @@ import stdlib.test (TestState, new_state, assert_eq, summary)
 # Allocate `n` fresh strings and discard them — forces collections under stress.
 fn burn(n: Int, acc: String) -> String !{IO} =
   if n <= 0 then acc
-  else burn(n - 1, str_concat(acc, "x"))
+  else burn(n - 1, string.concat(acc, "x"))
 
 # inner is matched (probe_inner) -> inner_worker exists; returns a heap String.
 fn inner(i: Int) -> Maybe String =
-  if i < 0 then Nothing else Just(str_concat("v", int_to_string(i)))
+  if i < 0 then Nothing else Just(string.concat("v", int_to_string(i)))
 
 # outer's tail-call to inner chains to @inner_worker (no box); heap payload flows
 # through the chain.
@@ -30,7 +31,7 @@ fn probe_inner(i: Int) -> String !{IO} =
   | Just s ->
       do
         _ <- burn(40, "")
-        str_concat(s, "#")
+        string.concat(s, "#")
   | Nothing -> "none"
 
 # Consume the chained worker's heap payload via `match`, held live across burn.
@@ -39,7 +40,7 @@ fn probe_match(i: Int) -> String !{IO} =
   | Just s ->
       do
         _ <- burn(40, "")
-        str_concat(s, "!")
+        string.concat(s, "!")
   | Nothing -> "none"
 
 # Consume it via do-bind unboxing, held live across burn.
@@ -52,7 +53,7 @@ fn run_dobind(i: Int) -> Maybe String !{IO} =
   do
     s <- outer(i)
     _ <- burn(40, "")
-    Just(str_concat(s, "?"))
+    Just(string.concat(s, "?"))
 
 fn main() -> Unit !{IO} =
   do

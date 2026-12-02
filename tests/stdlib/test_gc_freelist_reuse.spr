@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.string as string
 
 # Regression net for hole reuse under the occupancy-map collector.
 #
@@ -55,8 +56,8 @@ fn churn(n: Int, acc: Int) -> Int =
       + shape_sum(S1(1))
       + shape_sum(S3(1, 1, 1))
       + shape_sum(S7(1, 1, 1, 1, 1, 1, 1))
-      + str_len("k" ++ int_to_string(n))
-      + str_len("longer-key-" ++ int_to_string(n)))
+      + string.length("k" ++ int_to_string(n))
+      + string.length("longer-key-" ++ int_to_string(n)))
 
 fn main() -> Unit !{IO} =
   # Allocated before any churn, and live to the end: these keep their regions

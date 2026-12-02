@@ -1,5 +1,6 @@
 module main
 import stdlib.mutable (MutVec, mutvec_new, mutvec_fold, mutvec_set)
+import stdlib.string as string
 
 # Barrier site: vector_mutset, through mutvec_set. Run by `just gc-gen-check` under
 # SPROUT_GC_MINOR=1 SPROUT_GC_GENCHECK=1 SPROUT_GC_STRESS=1. The MutVec is old after the first
@@ -8,7 +9,7 @@ import stdlib.mutable (MutVec, mutvec_new, mutvec_fold, mutvec_set)
 # old vector, which no minor collection scans: GENCHECK aborts.
 
 fn churn(n: Int, acc: Int) -> Int =
-  if n <= 0 then acc else churn(n - 1, acc + str_len(int_to_string(n)))
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
 
 fn rounds(v: MutVec String, i: Int, n: Int, acc: Int) -> Int !{IO} =
   if i >= n then acc
@@ -16,7 +17,7 @@ fn rounds(v: MutVec String, i: Int, n: Int, acc: Int) -> Int !{IO} =
     do
       _ <- mutvec_set(v, i - (i / 8) * 8, "item-" ++ int_to_string(i))
       _ <- churn(3, 0)
-      total <- mutvec_fold(\ (sum, s) -> sum + str_len(s), 0, v)
+      total <- mutvec_fold(\ (sum, s) -> sum + string.length(s), 0, v)
       rounds(v, i + 1, n, acc + total)
 
 fn main() -> Unit !{IO} =

@@ -4,6 +4,7 @@ import stdlib.compiler.parser as parser
 import stdlib.compiler.checker as checker
 import stdlib.compiler.types as types
 import stdlib.compiler.linear_check as lc
+import stdlib.string as string
 
 # `build_lin_tables` answers "does declared type T hold a linear value" once, and
 # `lin_holds` must agree with `first_linear_in` on every type. Each group below is
@@ -38,7 +39,7 @@ fn holds_of(lin: lc.LinTables) -> List String = set_to_list(lin.holds)
 
 fn key_name(prefix: String, e: (String, types.Scheme)) -> String =
   let (key, _) = e
-  in str_slice(key, str_len(prefix), str_len(key))
+  in string.slice(key, string.length(prefix), string.length(key))
 
 fn key_names(prefix: String, env: Dict types.Scheme) -> List String =
   list_map(key_name(prefix, _), vec_to_list(dict_entries_with_prefix(prefix, env)))

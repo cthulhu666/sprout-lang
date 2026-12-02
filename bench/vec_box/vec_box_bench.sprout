@@ -31,6 +31,7 @@ import stdlib.math as math
 import stdlib.mutable (MutVec, mutvec_at, mutvec_get, mutvec_new, mutvec_set)
 import stdlib.terminal (term_write)
 import stdlib.time as time
+import stdlib.string as string
 
 let total_reads = 12000000
 
@@ -106,7 +107,7 @@ fn round_2(value: Double) -> Double =
   math.truncate(value * 100.0 + 0.5) / 100.0
 
 fn pad(text: String, width: Int) -> String =
-  if str_len(text) >= width then text
+  if string.length(text) >= width then text
   else pad(text ++ " ", width)
 
 fn cell(value: Double) -> String = pad(to_string(round_2(value)), 11)

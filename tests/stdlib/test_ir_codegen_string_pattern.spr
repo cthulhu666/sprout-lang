@@ -7,6 +7,7 @@ import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # M3 PR 15d — StringPattern in match arms via --use-ir-codegen.
 # Covers:
@@ -18,7 +19,7 @@ import stdlib.compiler.typed_ast as typed_ast
 # (translate_source returns the IR string; no link step).
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # Drive a Sprout source string through lex -> parse -> typecheck_typed ->
 # lower_program -> ast_to_ir.translate_program, return IR string or Err.
@@ -43,12 +44,12 @@ fn translate_source(src: String) -> Result String String !{IO} =
 
 fn translated_ok_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Ok ir -> str_find(ir, needle) != -1
+  | Ok ir -> string.contains(ir, needle)
   | Err _ -> false
 
 fn translated_err_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Err msg -> str_find(msg, needle) != -1
+  | Err msg -> string.contains(msg, needle)
   | Ok _ -> false
 
 fn main() -> Unit !{IO} =

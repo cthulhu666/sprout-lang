@@ -92,12 +92,12 @@ fn loop_sqrt_wide(i: Int, acc: Double) -> Double !{IO} =
 # (999995.0 comes out as 4696837103735013376). `to_string` routes through the
 # ToString Double instance and formats properly.
 fn report(label: String, us: Int, checksum: Double) -> Unit !{IO} =
-  print(string_concat_many([label, " us=", int_to_string(us),
+  print(mconcat([label, " us=", int_to_string(us),
                             " checksum=", to_string(checksum)]))
 
 fn main() -> Unit !{IO} =
   do
-    print(string_concat_many(["reps=", int_to_string(reps)]))
+    print(mconcat(["reps=", int_to_string(reps)]))
     t0 <- time.now_micros()
     s_base <- loop_baseline(0, 0.0)
     t1 <- time.now_micros()

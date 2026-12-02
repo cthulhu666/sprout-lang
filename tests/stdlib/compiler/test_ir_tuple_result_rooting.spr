@@ -5,6 +5,7 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.ir_pipeline as ir_pipeline
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # Regression: the typed IR rooting pass (ir_rooting) must root a tuple value
 # produced by IRMakeTuple when it stays live across a later allocating op.
@@ -32,10 +33,11 @@ import stdlib.compiler.typed_ast as typed_ast
 # would vanish — a wrong callee here masks the regression, not a rooting bug.
 
 fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_substrs(str_slice(haystack, pos + str_len(needle), str_len(haystack) - pos - str_len(needle)),
-                     needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_substrs(string.slice(haystack, pos + string.length(needle), string.length(haystack) - pos - string.length(needle)),
+                    needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
   count_substrs(haystack, needle, 0)

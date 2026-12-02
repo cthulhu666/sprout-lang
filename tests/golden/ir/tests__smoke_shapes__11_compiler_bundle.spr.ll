@@ -3924,13 +3924,6 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @str_starts_with(i64 %p$s, i64 %p$prefix) {
-entry:
-  %t$0 = add i64 0, 0
-  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$s, i64 %t$0, i64 %p$prefix)
-  ret i64 %t$1
-}
-
 define i64 @stdlib.bytes.utf8_error_message(i64 %p$err) {
 entry:
   br label %arm_0_0
@@ -4598,8 +4591,9 @@ join_1:
 
 define i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix) {
 entry:
-  %t$0 = call i64 @str_starts_with(i64 %p$raw, i64 %p$prefix)
-  ret i64 %t$0
+  %t$0 = add i64 0, 0
+  %t$1 = call i64 @str_starts_with_at_byte(i64 %p$raw, i64 %t$0, i64 %p$prefix)
+  ret i64 %t$1
 }
 
 define i64 @stdlib.string.contains(i64 %p$raw, i64 %p$needle) {
@@ -19409,7 +19403,7 @@ define i64 @stdlib.compiler.parser.radix_from_lexed(i64 %p$text) {
 entry:
   %t$0 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.286, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
-  %t$2 = call i64 @str_starts_with(i64 %p$text, i64 %t$1)
+  %t$2 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$1)
   %t$9 = trunc i64 %t$2 to i1
   br i1 %t$9, label %then_3, label %else_3
 then_3:
@@ -19418,7 +19412,7 @@ then_3:
 else_3:
   %t$6 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.287, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
-  %t$8 = call i64 @str_starts_with(i64 %p$text, i64 %t$7)
+  %t$8 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$7)
   br label %join_3
 join_3:
   %t$4 = phi i64 [%t$5, %then_3], [%t$8, %else_3]
@@ -19437,7 +19431,7 @@ then_10:
 else_10:
   %t$16 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.288, i64 0, i32 1, i64 0
   %t$17 = ptrtoint ptr %t$16 to i64
-  %t$18 = call i64 @str_starts_with(i64 %p$text, i64 %t$17)
+  %t$18 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$17)
   %t$25 = trunc i64 %t$18 to i1
   br i1 %t$25, label %then_19, label %else_19
 then_19:
@@ -19446,7 +19440,7 @@ then_19:
 else_19:
   %t$22 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.289, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
-  %t$24 = call i64 @str_starts_with(i64 %p$text, i64 %t$23)
+  %t$24 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$23)
   br label %join_19
 join_19:
   %t$20 = phi i64 [%t$21, %then_19], [%t$24, %else_19]
@@ -49981,7 +49975,7 @@ entry:
   %t$4 = alloca i64
   store i64 %t$1, ptr %t$4
   %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$2 = call i64 @stdlib.string.string_from_char(i64 %p$ch)
+  %t$2 = call i64 @char_to_string(i64 %p$ch)
   %t$6 = alloca i64
   store i64 %t$2, ptr %t$6
   %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
@@ -50096,7 +50090,7 @@ entry:
   %t$8 = alloca i64
   store i64 %t$1, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$2 = call i64 @stdlib.string.string_from_char(i64 %p$ch)
+  %t$2 = call i64 @char_to_string(i64 %p$ch)
   %t$10 = alloca i64
   store i64 %t$2, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
@@ -50786,7 +50780,7 @@ arm_1_46:
   %t$55 = icmp eq i64 %t$44, %t$54
   br i1 %t$55, label %body_1_46, label %arm_2_46
 body_1_46:
-  %t$56 = call i64 @stdlib.string.string_from_char(i64 %t$45)
+  %t$56 = call i64 @char_to_string(i64 %t$45)
   %t$97 = alloca i64
   store i64 %t$56, ptr %t$97
   %t$98 = call i64 @sprout_gc_push_i64_root(ptr %t$97)
@@ -50820,7 +50814,7 @@ else_27:
   %t$101 = alloca i64
   store i64 %t$13, ptr %t$101
   %t$102 = call i64 @sprout_gc_push_i64_root(ptr %t$101)
-  %t$59 = call i64 @stdlib.string.string_from_char(i64 %t$13)
+  %t$59 = call i64 @char_to_string(i64 %t$13)
   %t$103 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$104 = alloca i64
   store i64 %t$59, ptr %t$104
@@ -51845,7 +51839,7 @@ else_38:
   %t$82 = alloca i64
   store i64 %t$13, ptr %t$82
   %t$83 = call i64 @sprout_gc_push_i64_root(ptr %t$82)
-  %t$41 = call i64 @stdlib.string.string_from_char(i64 %t$13) noinline
+  %t$41 = call i64 @char_to_string(i64 %t$13) noinline
   %t$84 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$85 = alloca i64
   store i64 %t$41, ptr %t$85
@@ -53530,7 +53524,7 @@ body_1_16:
   %t$53 = alloca i64
   store i64 %t$27, ptr %t$53
   %t$54 = call i64 @sprout_gc_push_i64_root(ptr %t$53)
-  %t$28 = call i64 @stdlib.string.string_from_char(i64 %t$25)
+  %t$28 = call i64 @char_to_string(i64 %t$25)
   %t$55 = alloca i64
   store i64 %t$28, ptr %t$55
   %t$56 = call i64 @sprout_gc_push_i64_root(ptr %t$55)
@@ -54749,7 +54743,7 @@ entry:
   store i64 %p$acc, ptr %t$29$2
   %t$0 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.837, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
-  %t$2 = call i64 @str_starts_with(i64 %p$entry, i64 %t$1)
+  %t$2 = call i64 @stdlib.string.starts_with(i64 %p$entry, i64 %t$1)
   %t$28 = trunc i64 %t$2 to i1
   br i1 %t$28, label %then_3, label %else_3
 then_3:
@@ -54890,7 +54884,7 @@ entry:
   store i64 %p$roots, ptr %t$11$0
   %t$0 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.843, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
-  %t$2 = call i64 @str_starts_with(i64 %p$name, i64 %t$1)
+  %t$2 = call i64 @stdlib.string.starts_with(i64 %p$name, i64 %t$1)
   %t$3 = xor i64 %t$2, 1
   %t$10 = trunc i64 %t$3 to i1
   br i1 %t$10, label %then_4, label %else_4
@@ -55052,7 +55046,7 @@ entry:
 arm_0_1:
   %t$3 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.849, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
-  %t$5 = call i64 @str_starts_with(i64 %t$0, i64 %t$4)
+  %t$5 = call i64 @stdlib.string.starts_with(i64 %t$0, i64 %t$4)
   %t$20 = trunc i64 %t$5 to i1
   br i1 %t$20, label %then_6, label %else_6
 then_6:
@@ -56000,7 +55994,7 @@ ovfok_12:
   %t$25 = alloca i64
   store i64 %t$15, ptr %t$25
   %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
-  %t$17 = call i64 @stdlib.string.string_from_char(i64 %t$16)
+  %t$17 = call i64 @char_to_string(i64 %t$16)
   %t$27 = alloca i64
   store i64 %t$17, ptr %t$27
   %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
@@ -65829,7 +65823,7 @@ entry:
 arm_0_1:
   %t$3 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.1093, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
-  %t$5 = call i64 @str_starts_with(i64 %t$0, i64 %t$4)
+  %t$5 = call i64 @stdlib.string.starts_with(i64 %t$0, i64 %t$4)
   %t$20 = trunc i64 %t$5 to i1
   br i1 %t$20, label %then_6, label %else_6
 then_6:
@@ -82135,7 +82129,7 @@ define i128 @stdlib.compiler.parser.radix_from_lexed_worker(i64 %p$text) {
 entry:
   %t$0 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1278, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
-  %t$2 = call i64 @str_starts_with(i64 %p$text, i64 %t$1)
+  %t$2 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$1)
   %t$9 = trunc i64 %t$2 to i1
   br i1 %t$9, label %then_3, label %else_3
 then_3:
@@ -82144,7 +82138,7 @@ then_3:
 else_3:
   %t$6 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1279, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
-  %t$8 = call i64 @str_starts_with(i64 %p$text, i64 %t$7)
+  %t$8 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$7)
   br label %join_3
 join_3:
   %t$4 = phi i64 [%t$5, %then_3], [%t$8, %else_3]
@@ -82188,7 +82182,7 @@ wrepack_next_20:
 else_10:
   %t$24 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1280, i64 0, i32 1, i64 0
   %t$25 = ptrtoint ptr %t$24 to i64
-  %t$26 = call i64 @str_starts_with(i64 %p$text, i64 %t$25)
+  %t$26 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$25)
   %t$33 = trunc i64 %t$26 to i1
   br i1 %t$33, label %then_27, label %else_27
 then_27:
@@ -82197,7 +82191,7 @@ then_27:
 else_27:
   %t$30 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1281, i64 0, i32 1, i64 0
   %t$31 = ptrtoint ptr %t$30 to i64
-  %t$32 = call i64 @str_starts_with(i64 %p$text, i64 %t$31)
+  %t$32 = call i64 @stdlib.string.starts_with(i64 %p$text, i64 %t$31)
   br label %join_27
 join_27:
   %t$28 = phi i64 [%t$29, %then_27], [%t$32, %else_27]

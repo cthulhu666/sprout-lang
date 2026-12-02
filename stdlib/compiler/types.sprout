@@ -1045,7 +1045,7 @@ fn nth_var_name(n: Int) -> String =
 # name the parameter in a diagnostic.
 export let unann_prefix: String = "_unann@"
 
-export fn is_unann_placeholder(name: String) -> Bool = str_starts_with(name, unann_prefix)
+export fn is_unann_placeholder(name: String) -> Bool = string.starts_with(name, unann_prefix)
 
 # Marks a name given to a variable INSIDE an unannotated slot's inferred type
 # (infer.seed_unann_inner_names): `_unann@f/b~` is a variable within parameter `b`'s
@@ -1065,9 +1065,9 @@ export let inst_owner_prefix: String = "#inst/"
 # odd one out: it is lowercase (so a type-variable test still sees a variable), spelled
 # `any$<n>`, and `$` cannot appear in a source identifier.
 export fn is_generated_var(name: String) -> Bool =
-  str_starts_with(name, "$") || is_unann_placeholder(name) || is_exist_var(name)
+  string.starts_with(name, "$") || is_unann_placeholder(name) || is_exist_var(name)
 
-export fn is_exist_var(name: String) -> Bool = str_starts_with(name, "any$")
+export fn is_exist_var(name: String) -> Bool = string.starts_with(name, "any$")
 
 # A binder's POSITION must not decide its display name. Each declaration kind assembles the
 # list its own way — a class method prepends its class parameter (infer.register_class_method),
@@ -1173,11 +1173,11 @@ fn constraint_terms(renamed_vars: List String, rename: Dict String,
 fn constraint_head_name(renamed_vars: List String, rename: Dict String,
                         head: String) -> Maybe String =
   if head == "" || head == "#none" then Nothing
-  else if str_starts_with(head, "#pos:") then
+  else if string.starts_with(head, "#pos:") then
     match parse_int(str_slice(head, 5, str_len(head))) with
     | Nothing -> Nothing
     | Just k -> nth_string(renamed_vars, k)
-  else if str_starts_with(head, "#app:") then Just(app_token_text(renamed_vars, rename, str_slice(head, 5, str_len(head))))
+  else if string.starts_with(head, "#app:") then Just(app_token_text(renamed_vars, rename, str_slice(head, 5, str_len(head))))
   else
     match dict_get(head, rename) with
     | Just renamed -> Just(renamed)
@@ -1214,7 +1214,7 @@ fn nested_text(renamed_vars: List String, rename: Dict String, head: String,
 
 # A variable head is a token (`#pos:1`); a constructor is its own name.
 fn nested_head_text(renamed_vars: List String, rename: Dict String, head: String) -> String =
-  if str_starts_with(head, "#") then arg_token_text(renamed_vars, rename, head)
+  if string.starts_with(head, "#") then arg_token_text(renamed_vars, rename, head)
   else string.after_last_dot(head)
 
 fn app_arg_text(renamed_vars: List String, rename: Dict String, t: String) -> String =
@@ -1233,7 +1233,7 @@ export fn nested_arg_token(head: String, args: List String) -> String =
   "[" ++ join_list(";", Cons(head, args)) ++ "]"
 
 export fn nested_arg_parts(t: String) -> Maybe (String, List String) =
-  if str_starts_with(t, "[") && string.ends_with(t, "]") then
+  if string.starts_with(t, "[") && string.ends_with(t, "]") then
     match split_top_level(str_slice(t, 1, str_len(t) - 2), 0, 0, 0, Nil) with
     | [head | args] -> Just((head, args))
     | [] -> Nothing

@@ -119,7 +119,7 @@ fn is_completion_rest_char(value: Char) -> Bool =
 
 fn completion_prefix_from(line_buffer: String, index: Int) -> String =
   if index < 0 then ""
-  else if is_completion_rest_char(char_at(line_buffer, index)) then completion_prefix_from(line_buffer, index - 1) ++ string.string_from_char(char_at(line_buffer, index))
+  else if is_completion_rest_char(char_at(line_buffer, index)) then completion_prefix_from(line_buffer, index - 1) ++ char_to_string(char_at(line_buffer, index))
   else ""
 
 fn completion_prefix(line_buffer: String) -> String =

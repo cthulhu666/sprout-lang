@@ -7,6 +7,7 @@ import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # A byte read stays unboxed both when matched directly and when handed to a helper that only
 # matches it (argument CPR, docs/arg-cpr-v0.md).
@@ -77,10 +78,10 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  if str_starts_with(out, "ERR: ") then false else true
+  if string.starts_with(out, "ERR: ") then false else true
 
 fn has(out: String, needle: String) -> Bool =
-  str_find(out, needle) != -1
+  string.contains(out, needle)
 
 fn main() -> Unit !{IO} =
   do

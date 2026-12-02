@@ -4,6 +4,7 @@ import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
 import stdlib.fs as fs
 import testsupport.envvar as envvar
+import stdlib.string as string
 
 # IR-level tests pinning where tuple-return CPR (docs/scalar-replacement-v0.md) does and
 # does NOT fire. Both facts are load-bearing for a decision recorded in stdlib/math.sprout:
@@ -21,7 +22,7 @@ import testsupport.envvar as envvar
 # behaviour: when the gap is closed this assertion must flip to assert_false.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  str_find(haystack, needle) != -1
+  string.contains(haystack, needle)
 
 # A self-recursive tuple-returning reduction, destructured by the caller via `where`.
 # Shaped exactly like ln_reduce's rejected alternative.

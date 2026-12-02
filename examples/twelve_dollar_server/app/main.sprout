@@ -32,7 +32,7 @@ fn reason(status: Int) -> String =
   | _ -> "Internal Server Error"
 
 fn render(resp: Response, keep_alive: Bool) -> String =
-  string_concat_many([
+  mconcat([
     "HTTP/1.1 ", to_string(resp.status), " ", reason(resp.status),
     "\r\nContent-Type: application/json\r\nContent-Length: ", to_string(string.byte_length(resp.body)),
     "\r\n", connection, "\r\n", resp.body

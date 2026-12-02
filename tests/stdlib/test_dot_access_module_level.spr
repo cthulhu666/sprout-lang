@@ -1,5 +1,6 @@
 import stdlib.test (check_eq, check_true, run_suite)
 import testsupport.rec_fixture (Point, Line, Ops, origin, unit_line, std_ops)
+import stdlib.string as string
 
 # Dot access whose HEAD is a module-level binding (docs/records-v0.md §4.3).
 #
@@ -65,7 +66,7 @@ fn from_local() -> Int =
 # resolves as qualification when no value claims the head.
 fn module_qualified_still_works() -> Int = string_length_of("abcd")
 
-fn string_length_of(s: String) -> Int = str_len(s)
+fn string_length_of(s: String) -> Int = string.length(s)
 
 fn main() -> Unit !{IO} =
   run_suite("dot access on module-level bindings", [

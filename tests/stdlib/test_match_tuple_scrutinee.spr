@@ -1,4 +1,5 @@
 import stdlib.test (check_eq, run_suite)
+import stdlib.string as string
 
 # `match (a, b) with` over a tuple literal binds each arm's fields straight to the
 # element values, with no tuple built (docs/compiler-internals.md §Tuple-CPR).
@@ -104,7 +105,7 @@ fn held(a: String, b: String) -> String =
   match (a ++ "!", b ++ "?") with
   | (s, t) ->
       let junk = burn(40, "")
-      in s ++ t ++ to_string(str_len(junk))
+      in s ++ t ++ to_string(string.length(junk))
 
 # Elements whose column a single `match` would unbox take the unboxed call: the
 # first payload stays live while the second call and the arm allocate.
@@ -114,7 +115,7 @@ fn unboxed_pair(a: String, b: String) -> String =
   match (tagged(a), tagged(b)) with
   | (Just s, Just t) ->
       let junk = burn(40, "")
-      in s ++ t ++ to_string(str_len(junk))
+      in s ++ t ++ to_string(string.length(junk))
   | (Just s, Nothing) -> s
   | (Nothing, Just t) -> t
   | _ -> "-"

@@ -9,7 +9,7 @@ instance Summ Int
   fn total(xs: List Int) -> Int = list_fold(\ (a, b) -> a + b, 0, xs)
 
 instance Summ String
-  fn total(xs: List String) -> String = string_concat_many(xs)
+  fn total(xs: List String) -> String = mconcat(xs)
 
 fn two(xs: List a, ys: List b) -> (a, b) where Summ a, Summ b = (total(xs), total(ys))
 

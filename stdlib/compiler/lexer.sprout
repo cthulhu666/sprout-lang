@@ -88,7 +88,7 @@ fn is_keyword(raw: String) -> Bool =
 # from that check. A float keeps its dot too — `scan_float_frac_end` consumes it
 # from the digit-run path, which also runs first.
 fn single_symbol(ch: Char) -> Bool =
-  string.contains("()=,:+-*/<>\\!{}[]|.", string.string_from_char(ch))
+  string.contains("()=,:+-*/<>\\!{}[]|.", char_to_string(ch))
 
 fn emit_token(kind: token.TokenKind, raw: String, start: source.SourceCursor, end: source.SourceCursor) -> token.Token =
   token.Token(kind, slice_between(raw, start, end), cursor_position(start))
@@ -105,7 +105,7 @@ fn ident_token_from_text(text: String, start: source.SourceCursor) -> token.Toke
 
 fn unexpected_char_error(ch: Char, cursor: source.SourceCursor) -> token.TokenizeError =
   token.TokenizeError(
-    string.concat("Unexpected character ", string.string_from_char(ch)),
+    string.concat("Unexpected character ", char_to_string(ch)),
     cursor_position(cursor)
   )
 
@@ -165,9 +165,9 @@ fn scan_string_content(cursor: source.SourceCursor, start_pos: source.SourcePos,
             match decode_escape(esc) with
             | Nothing -> Err(token.TokenizeError("\\0 escape is not supported in string literals", start_pos))
             | Just decoded ->
-                scan_string_content(c2, start_pos, Cons(string.string_from_char(decoded), acc))
+                scan_string_content(c2, start_pos, Cons(char_to_string(decoded), acc))
       else
-        scan_string_content(c1, start_pos, Cons(string.string_from_char(ch), acc))
+        scan_string_content(c1, start_pos, Cons(char_to_string(ch), acc))
 
 # Decodes a template escape (the char after \).
 # Recognised (spec §5.7): \` -> ` , \${ -> $ (only \ before $ is special for
@@ -253,7 +253,7 @@ fn scan_template_content(raw: String, cursor: source.SourceCursor, start_pos: so
         scan_template_escape(raw, cursor, start_pos, lit_acc, lit_start, toks_acc)
       else
         scan_template_content(raw, c1, start_pos,
-          Cons(string.string_from_char(ch), lit_acc), lit_start, toks_acc)
+          Cons(char_to_string(ch), lit_acc), lit_start, toks_acc)
 
 # Handle $ in template: either ${ (interp start) or bare $ (literal).
 # cursor is at '$'.
@@ -400,7 +400,7 @@ fn scan_char_next(cursor: source.SourceCursor, start_pos: source.SourcePos) -> R
   | Just (_, c1) ->
       match scan_char_content(c1, start_pos) with
       | Err e -> Err(e)
-      | Ok (lit_ch, nxt) -> Ok((nxt, token.Token(token.TokenCharKind, string.string_from_char(lit_ch), start_pos)))
+      | Ok (lit_ch, nxt) -> Ok((nxt, token.Token(token.TokenCharKind, char_to_string(lit_ch), start_pos)))
 
 fn scan_template_from(raw: String, cursor: source.SourceCursor, acc: List token.Token) -> Result token.TokenizeError (List token.Token) =
   scan_template_from_with_pos(raw, cursor, cursor_position(cursor), acc)

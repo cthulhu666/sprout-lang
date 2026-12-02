@@ -1,5 +1,6 @@
 module main
 import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.string as string
 
 # GC-stress regression for the Tier-1 CPR peephole (IRCallUnboxed2).
 #
@@ -17,7 +18,7 @@ import stdlib.test (TestState, new_state, assert_eq, summary)
 # Allocate `n` fresh strings and discard them — forces collections under stress.
 fn burn(n: Int, acc: String) -> String !{IO} =
   if n <= 0 then acc
-  else burn(n - 1, str_concat(acc, "x"))
+  else burn(n - 1, string.concat(acc, "x"))
 
 # `match vector_get(...)` is the peephole target.  `s` (a heap String) is bound
 # from the unboxed struct, then held live across `burn` (a GC trigger) before use.
@@ -27,7 +28,7 @@ fn lookup(v: Vector String, i: Int) -> String !{IO} =
   | Just s ->
       do
         _ <- burn(40, "")
-        str_concat(s, "!")
+        string.concat(s, "!")
   | Nothing -> "none"
 
 fn main() -> Unit !{IO} =

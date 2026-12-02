@@ -5,16 +5,18 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.ir_pipeline as ir_pipeline
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
 
 # The unbundled front end never renames `main`, so a bare `fn main` must still be the
 # entry point, leaving `@main` to the C-ABI shim alone.
 # Typechecked with NO prelude, so the source may only use primitives.
 
 fn count_from(haystack: String, needle: String, acc: Int) -> Int =
-  if pos == -1 then acc
-  else count_from(str_slice(haystack, pos + str_len(needle),
-                            str_len(haystack) - pos - str_len(needle)), needle, acc + 1)
-  where pos = str_find(haystack, needle)
+  match string.find(haystack, needle) with
+  | Nothing -> acc
+  | Just pos ->
+      count_from(string.slice(haystack, pos + string.length(needle),
+                           string.length(haystack) - pos - string.length(needle)), needle, acc + 1)
 
 fn emit_ir(src: String) -> String !{IO} =
   match lexer.tokenize(src) with
