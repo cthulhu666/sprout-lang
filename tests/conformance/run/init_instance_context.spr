@@ -1,0 +1,23 @@
+# `Label (Box a)` calls `label` at its element type. `Label Foo`, which `a` reaches only
+# through the context instance, reads `b`, written below `a`.
+
+type Foo = Foo
+
+type Box a = Box a
+
+class Label a
+  fn label(x: a) -> String
+
+instance Label (Box a) where Label a
+  fn label(x: Box a) -> String =
+    match x with
+    | Box v -> "box:" ++ label(v)
+
+let a = label(Box (Foo))
+
+let b = "bar" ++ "baz"
+
+instance Label Foo
+  fn label(x: Foo) -> String = "foo" ++ b
+
+fn main() -> Unit !{IO} = print(a)

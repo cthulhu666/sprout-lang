@@ -1,0 +1,10 @@
+# `limit` is written below `capped`, which reads it.
+
+fn capped(n: Int) -> Int = if n > limit then limit else n
+
+let limit = 10
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(capped(3)))
+    print(int_to_string(capped(30)))

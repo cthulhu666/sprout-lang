@@ -133,8 +133,10 @@ everywhere (spec §3). `print` is out: it needs `ToString`.
 - A written type variable is rigid (§7 rule 15). An omitted annotation is monomorphic until
   inferred (rule 16). Polymorphic recursion needs a full signature.
 - Arguments are checked in two passes, non-lambdas first (rule 3).
-- A top-level `let` must be pure and may not hold a linear value (§5.2, §5.8). A `fn` may not
-  come before a top-level `let` it uses, so the printer orders `let`s first.
+- A top-level `let` must be pure and may not hold a linear value (§5.2, §5.8). A `let` is a node
+  of the binding-group graph, so declaration order is not significant for it; a `let` in a
+  recursive group, or one that reads itself, is rejected (§7 rule 16). The printer still writes
+  `let`s first.
 - A top-level `let` generalises only when its initialiser is a syntactic value. The compiler does
   this (`is_syntactic_value` in `infer.sprout`); the spec does not say so. The model follows the
   spec, so the oracle is expected to flag it as a spec gap (§6).
@@ -304,7 +306,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        rigid), one rule per construct, effect subsumption only where rule 8 puts it. The program
        level is existential: some partition into groups and some order, each group typed
        monomorphically and then generalised (rule 16). That is weaker than rule 16's *minimal*
-       groups, and the declaration-order rejects stay outside it, since they only remove accepts.
+       groups, and the plan's rejects (a `let` in a group or reading itself) stay outside it, since they
+       only remove accepts.
        `JudgmentLemmas.lean` and `JudgmentExamples.lean` prove it **rejects** the spec's own bad
        examples (rule 15's three, a generalised local `let`, `() -> T` against `Unit -> T`, an
        `!{IO}` value in a pure slot), each with an accepted twin and the checker's verdict on

@@ -1,0 +1,7 @@
+# `a` reads `b`, written below it. `a` is not a literal, but it reads only a constant global.
+
+let a = b + 1
+
+let b = 41
+
+fn main() -> Unit !{IO} = print(int_to_string(a))

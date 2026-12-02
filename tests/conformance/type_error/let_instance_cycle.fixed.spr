@@ -1,0 +1,10 @@
+# The fix for `let_instance_cycle.spr`: write `a` as a `fn`.
+
+type Foo = Foo
+
+fn a() -> String = to_string(Foo)
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ a()
+
+fn main() -> Unit !{IO} = print("ok")

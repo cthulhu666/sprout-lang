@@ -41,10 +41,11 @@ fn callee_later(x: a, n: Int) -> String where Tag a =
 fn count_before_def(flag: Bool) -> String =
   if flag then mixed_later(true, [1, 2, 3]) else mixed_later(7, [10, 20])
 
-let split_run = 0  # a top-level let: count_before_def is typed before mixed_later
-
+# mixed_later calls count_before_def back (never taken), so the two are one group and
+# count_before_def is typed first, against mixed_later's provisional scheme.
 fn mixed_later(x: a, xs: List Int) -> String where Tag a, Foldable List =
-  tag(x) ++ ":" ++ int_to_string(vec_length(foldable_to_vec(xs)))
+  let n = vec_length(foldable_to_vec(xs))
+  in if n < 0 then count_before_def(true) else tag(x) ++ ":" ++ int_to_string(n)
 
 fn main() -> Unit !{IO} =
   run_suite("constrained_recursion_dispatch", [

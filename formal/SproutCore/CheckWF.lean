@@ -2494,8 +2494,8 @@ theorem instTy_idx {ms : Array Ty} {sz n i : Nat} (hm : ms.size = n) (h : Ty.WF 
 `headD`, `reachAt`), not `!`: safety needs no index proof. The range invariants of the plan it
 builds are `Plan.Inv`, proved by `checkPlan_inv` (PlanInv.lean). The reads that select a node or an
 edge list in `checkPlan` and `orderGroups` are not silent: an index out of range there is an
-`internal` rejection, because a default node would be an `fn` that passes the declaration-order
-rules. What stays total is `reachAt`/`reachSet` (indices are `[0:n]` loop bounds or edge targets
+`internal` rejection, because a default node would stand in for a declaration that is not there.
+What stays total is `reachAt`/`reachSet` (indices are `[0:n]` loop bounds or edge targets
 already checked as nodes) and `runPlan`'s reads, which have no guard. On in-range indices these
 are the `!` they replaced (`getElem!_eq_getD`, `head!_eq_headD`); the per-program verdicts of the
 oracle were diffed before and after.

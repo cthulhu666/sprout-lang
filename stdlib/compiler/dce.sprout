@@ -176,7 +176,7 @@ fn is_rooted_decl(d: typed_ast.TypedDecl) -> Bool =
   match d with
   | typed_ast.TFnDecl name _ _ _ _ _ -> source.is_entry_main(name)
   | typed_ast.TExternFnDecl _ _ _ _ -> true
-  # Order-sensitive and effectively free to keep: the prelude declares none.
+  # Order-sensitive: a kept `let` is initialised in the order init_order gave it.
   | typed_ast.TLetDecl _ _ -> true
   | typed_ast.TInstanceDecl _ _ _ -> true
   | typed_ast.TPassThrough _ -> true

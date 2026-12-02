@@ -644,6 +644,17 @@ is rejected with ``top-level `let boom` performs IO when its module loads, but t
 bindings must be pure``. Binding a function that performs IO is pure — the effect stays on
 its arrow and fires when it is called (`let shout = \s -> print(s)`).
 
+**Initialisation order.** Top-level initializers run in dependency order: a `let` runs after
+every `let` it *reaches*, wherever each is written. A declaration reaches what its body or
+initializer names, closure bodies included, and what those reach. A call of a class method
+whose instance is known reaches that method, and the methods of the instances its context
+needs. A dictionary passed on as a value reaches every method of its instance, of the
+instances its context needs and of its superclass instances. A `let` that reaches itself is
+an error naming the path (`` `l` is read while it is being initialised: l → f → l ``), the
+cycle of §7 rule 16. Pass the value to `f` as a parameter, or write `l` as a `fn`, which
+evaluates it at every call. A module whose source order is already a dependency order keeps
+it. Imported modules initialise first.
+
 **Type annotation.** A top-level `let` binding may carry an optional type annotation
 between the name and `=`:
 
@@ -2942,8 +2953,11 @@ Effect note for v0:
     module that imports this one is not in scope here: an imported module is
     checked first. A method named like
     a prelude function names the method throughout its module, and the function
-    in the prelude. An alias is in scope throughout its module (§5.6.2). A `fn` may not be moved above a top-level
-    `let` it depends on: a `let` must already be in scope where it is used.
+    in the prelude. An alias is in scope throughout its module (§5.6.2). A top-level `let` is a
+    declaration like any other: it may be written anywhere in its module, and a
+    `fn`, `main` or another `let` may read it from above. A `let` that reaches itself
+    through its initializer is an error: `let l = f(1)` with a `fn f` that reads `l`
+    (§5.2 defines what a declaration reaches).
 
     **Polymorphic recursion requires a complete, constraint-free signature.** A
     function may call itself at a *different* type than the one it was called with

@@ -1,0 +1,12 @@
+# `adder` holds a closure built by `make`; `r` calls it. The closure reads `k`, written
+# below both.
+
+let r = adder(1)
+
+let adder = make(1)
+
+let k = 5 + 5
+
+fn make(n: Int) -> Int -> Int = \x -> x + n + k
+
+fn main() -> Unit !{IO} = print(int_to_string(r))

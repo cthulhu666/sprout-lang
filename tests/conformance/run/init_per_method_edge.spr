@@ -1,0 +1,21 @@
+# `unit_area` calls `area`, and `describe` of the same instance reads `unit_area`. A call
+# reaches the one method, so there is no cycle.
+
+type Sq = Sq Int
+
+class Shape a
+  fn area(x: a) -> Int
+  fn describe(x: a) -> String
+
+let unit_area = area(Sq(1))
+
+instance Shape Sq
+  fn area(x: Sq) -> Int =
+    match x with
+    | Sq n -> n * n
+  fn describe(x: Sq) -> String = "area " ++ int_to_string(unit_area)
+
+fn main() -> Unit !{IO} =
+  do
+    print(describe(Sq(3)))
+    print(int_to_string(unit_area))

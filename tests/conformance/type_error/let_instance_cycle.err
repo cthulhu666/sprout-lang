@@ -1,0 +1,1 @@
+`a` is read while it is being initialised: a → `to_string` of `ToString Foo` → a. Write `a` as a `fn`, which evaluates it at every call

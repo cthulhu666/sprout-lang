@@ -4,8 +4,8 @@ import SproutCore.Gen
 # Whole programs and mutations
 
 `genBase` builds a program the model should accept. `mutate` plants one known-bad shape
-(docs/lean-model-v0.md §6). The generator keeps `let`s first, so a program is printed in the
-order the spec's binding-order rule allows (spec §7 rule 16).
+(docs/lean-model-v0.md §6). The generator keeps `let`s first, though declaration order is not
+significant (spec §7 rule 16).
 -/
 
 namespace SproutCore
@@ -336,12 +336,12 @@ def mutate (info : Info) (decls : List Decl) : G (List Decl) := do
       firstOf [(1, pure (Expr.app (.var "print_str") [.str "m"])), (2, pure (.app (.var s.name) args))]
     pure (.letD m none init :: decls)
   | 7 =>
-    -- order: a `fn` above a `let` it uses, or a `let` above one it uses (spec §7 rule 16)
-    let l ← freshName "l"
-    if (← chance 50) then
-      pure (decls ++ [.fn m [] (some (.int, .pure)) (.var l), .letD l none (.int 1)])
-    else
-      pure (.letD m none (.var l) :: .letD l none (.int 1) :: decls)
+    -- a `let` in a recursive group with a `fn`: its initializer calls `f`, which reads it
+    -- (spec §7 rule 16); either may be written first
+    let f ← freshName "f"
+    let letD := Decl.letD m none (.app (.var f) [.int 1])
+    let fnD := Decl.fn f [("x", some .int)] (some (.int, .pure)) (.var m)
+    if (← chance 50) then pure (decls ++ [letD, fnD]) else pure (decls ++ [fnD, letD])
   | 8 =>
     -- polymorphic recursion: needs a complete signature (spec §7 rule 16)
     let complete ← chance 50
@@ -388,9 +388,8 @@ def mutate (info : Info) (decls : List Decl) : G (List Decl) := do
     -- an unknown variable
     pure (decls ++ [.fn m [] (some (.int, .pure)) (.var "zz")])
   | 15 =>
-    -- `main` above a top-level `let` it uses: `main` is a `fn` too (spec §7 rule 16)
-    pure (decls.filter (!·.isMain) ++ [.mainFn (some (.unit, .io)) (.app (.var "print_str") [.var m]),
-      .letD m none (.str "m")])
+    -- a top-level `let` that reads itself (spec §7 rule 16)
+    pure (decls ++ [.letD m none (.var m)])
   | 16 =>
     -- a peer join under a parameter, and a second function value in a slot (spec §7 rule 8)
     let h ← freshName "h"

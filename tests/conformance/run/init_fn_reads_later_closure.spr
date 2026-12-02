@@ -1,0 +1,9 @@
+# `g` calls `h`, a closure held by a `let` written below `a`. `h` is initialised first.
+
+let a = g(1)
+
+let h = \x -> x + 1
+
+fn g(x: Int) -> Int = h(x)
+
+fn main() -> Unit !{IO} = print(int_to_string(a))

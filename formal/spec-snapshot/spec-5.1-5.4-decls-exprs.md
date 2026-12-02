@@ -90,6 +90,17 @@ is rejected with ``top-level `let boom` performs IO when its module loads, but t
 bindings must be pure``. Binding a function that performs IO is pure — the effect stays on
 its arrow and fires when it is called (`let shout = \s -> print(s)`).
 
+**Initialisation order.** Top-level initializers run in dependency order: a `let` runs after
+every `let` it *reaches*, wherever each is written. A declaration reaches what its body or
+initializer names, closure bodies included, and what those reach. A call of a class method
+whose instance is known reaches that method, and the methods of the instances its context
+needs. A dictionary passed on as a value reaches every method of its instance, of the
+instances its context needs and of its superclass instances. A `let` that reaches itself is
+an error naming the path (`` `l` is read while it is being initialised: l → f → l ``), the
+cycle of §7 rule 16. Pass the value to `f` as a parameter, or write `l` as a `fn`, which
+evaluates it at every call. A module whose source order is already a dependency order keeps
+it. Imported modules initialise first.
+
 **Type annotation.** A top-level `let` binding may carry an optional type annotation
 between the name and `=`:
 

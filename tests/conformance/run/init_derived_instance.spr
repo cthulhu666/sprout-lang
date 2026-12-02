@@ -1,0 +1,15 @@
+# A derived `ToString` for `Wrap` calls the instance of its field, which reads `b`,
+# written below `a`.
+
+type Foo = Foo
+
+type Wrap deriving (ToString) = Wrap Foo
+
+let a = to_string(Wrap (Foo))
+
+let b = "bar" ++ "baz"
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ b
+
+fn main() -> Unit !{IO} = print(a)

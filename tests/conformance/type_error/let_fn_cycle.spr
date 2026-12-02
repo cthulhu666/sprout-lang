@@ -1,0 +1,8 @@
+# `l` is initialised by `f`, which reads `l`.
+
+let l = f(1)
+#~^ ERROR
+
+fn f(x: Int) -> Int = x + l
+
+fn main() -> Unit !{IO} = print(int_to_string(l))

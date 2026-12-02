@@ -1,0 +1,16 @@
+# `to_string` passed as a value is a method reference. The method it names reads `b`,
+# written below `a`.
+
+type Foo = Foo
+
+let a = list_map(to_string, [Foo])
+
+let b = "bar" ++ "baz"
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ b
+
+fn main() -> Unit !{IO} =
+  match a with
+  | [s] -> print(s)
+  | _ -> print("?")

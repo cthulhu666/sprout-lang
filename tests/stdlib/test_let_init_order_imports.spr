@@ -1,0 +1,23 @@
+import stdlib.test (check_eq, run_suite)
+import testsupport.let_order_lib as lib
+
+# A `let` in this module calls into an imported module whose `let` reaches a later `let`
+# of its own, and a `let` whose dictionary dispatches, through an imported function, to
+# an instance written here that reads a `let` written below it.
+
+type Foo = Foo
+
+let from_lib = lib.seed + 1
+
+let rendered = lib.render(Foo)
+
+let suffix = "!" ++ "?"
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ suffix
+
+fn main() -> Unit !{IO} =
+  run_suite("let init order across modules", [
+    check_eq("imported let reads a later let of its module", from_lib, 12),
+    check_eq("imported function dispatches to a local instance", rendered, "[foo!?]")
+  ])

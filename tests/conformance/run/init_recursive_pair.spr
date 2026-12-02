@@ -1,0 +1,17 @@
+# `f` and `g` call each other, and `g` reads `b`. Both `a` and `c` reach the pair, and
+# both see `b` set.
+
+let a = g(2)
+
+let c = f(1)
+
+let b = 5 + 5
+
+fn f(x: Int) -> Int = if x == 0 then 0 else g(x - 1)
+
+fn g(x: Int) -> Int = if x == 0 then b else f(x - 1)
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(a))
+    print(int_to_string(c))
