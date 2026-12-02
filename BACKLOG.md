@@ -750,6 +750,10 @@ Legend:
   `2.4703282292062328e-324` (just over half the smallest subnormal) reads as 0, not that subnormal.
   Fixes: a two-double power-of-ten table with Dekker products, a correctly-rounded algorithm, or a
   `strtod`-backed builtin (needs approval under Builtin vs Stdlib 4-6, on *correctness*, not speed).
+- [ ] `P3` **`json.parse` accepts raw control characters in strings.** A literal LF, TAB or other
+  byte below 0x20 between the quotes parses (`"a<LF>b"` gives `Ok`); RFC 8259 §7 requires U+0000 to
+  U+001F escaped. `plain_end` in `stdlib/json.sprout` stops only at `"` and `\`. Fix: stop there at
+  bytes below 0x20 and fail the string. Rejecting is a behaviour change for documents read today.
 - [ ] `P3` **`json.parse` accepts leading zeros.** `01`, `00` and `-01` parse as the ints 1, 0 and
   -1; RFC 8259 §6 forbids them. Both number paths (the 18-digit fast path and `p_number_slow`)
   take them, and the slow path inherits it from `parse_int`. Fix: reject a `0` followed by a digit

@@ -257,10 +257,13 @@ fn p_string_run(s: String, i: Int, parts: List String) -> StrStep =
 # plain prefix already scanned becomes the first part.
 fn p_string(s: String, i: Int) -> StrStep =
   let j = plain_end(s, i + 1)
-      prefix = str_slice_bytes(s, i + 1, j - (i + 1))
   in match str_byte_at(s, j) with
-     | Just 34 -> StrStep(prefix, j + 1)  # '"'
-     | _ -> p_string_run(s, j, Cons(prefix, Nil))
+     | Just 34 -> StrStep(str_slice_bytes(s, i + 1, j - (i + 1)), j + 1)  # '"'
+     | _ -> p_string_run(s, j, prefix_parts(s, i + 1, j))
+
+# The plain run from `i` to `j` as a one-part list, or no part when it is empty.
+fn prefix_parts(s: String, i: Int, j: Int) -> List String =
+  if j == i then [] else [str_slice_bytes(s, i, j - i)]
 
 # Deepest array/object nesting `parse` accepts; deeper input fails like any other invalid JSON. The
 # parser recurses once per level and a task stack is fixed (1 MiB). The smallest measured crash

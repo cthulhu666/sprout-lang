@@ -591,8 +591,8 @@ fn main() -> Unit !{IO} =
     check_true("[-] is an error", decode_err("[-]")),
     check_true("1a is an error", decode_err("1a")),
     check_true("12 34 is an error", decode_err("12 34")),
-    # KNOWN: RFC 8259 §6 forbids leading zeros. `parse_int` accepts them and both number paths
-    # defer to it, so `01` reads as 1. Pinned, not endorsed (BACKLOG: json.parse leading zeros).
+    # KNOWN: RFC 8259 §6 forbids leading zeros. Both number paths accept them: the slow path
+    # through `parse_int`, the integer fast path on its own. So `01` reads as 1. Pinned, not endorsed (BACKLOG: json.parse leading zeros).
     check_true("KNOWN: 01 parses as the JsonInt 1", parsed("01") == "i1"),
     check_true("KNOWN: 00 parses as the JsonInt 0", parsed("00") == "i0"),
     check_true("KNOWN: -01 parses as the JsonInt -1", parsed("-01") == "i-1"),
