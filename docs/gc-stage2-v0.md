@@ -213,6 +213,21 @@ not walked for: a young-only minor adds the slots it promotes, a full walk recou
 major's sweep that clears colour sets it to 0. GENCHECK's existing count check covers the new
 formula, and the premise 2 walk checks the old count.
 
+**A tree that all survives (2026-12-02).** K = 3 costs most where nearly every young object
+lives: a minor re-marks each survivor until it ages out. `json.parse` of the #942 document (75 MB,
+M3 Pro, with the bounded fit test of #948) makes 29 collections that mark 40.1M objects in all;
+the last minor finds 16.2M live. Instructions retired, against K = 3 at 29.10G:
+
+| arm | instructions | peak RSS |
+|---|---|---|
+| K = 3 (default) | 29.10G | 619 MB |
+| K = 1 | 25.87G (−11%) | 649 MB |
+| minors off (`SPROUT_GC_MINOR=0`) | 24.62G (−16%) | 791 MB |
+
+In the same build `sprout_gc_alloc_block` is ~37% of samples (~50 cycles an object); page
+faults are ruled out (47K reclaims, about RSS / 16 KB). K stays 3: the step 2b peak-memory goal
+outranks this workload.
+
 ### 5.2 Nursery size
 
 Step 2's rule (`SPROUT_GC_NURSERY=1`, since removed; §5.5's heap-share rule replaced it): after a
