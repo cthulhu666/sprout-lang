@@ -1,6 +1,6 @@
 module main
 
-# Cost of `str_starts_with`, one row per input; `long` (a 4096-byte compare) is the slowest.
+# Cost of `string.starts_with`, one row per input; `long` (a 4096-byte compare) is the slowest.
 #
 # usage: str_starts_with_bench <hit|miss|long|empty> <iterations>
 

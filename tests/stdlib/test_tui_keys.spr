@@ -43,7 +43,7 @@ fn repl_text(n: Int) -> String =
   string.repeat(char_to_string(utf8.replacement_char()), n)
 
 # What the widgets do with a decoded key: render the Char as a String. A Char
-# `string_from_char` rejects traps here.
+# `char_to_string` rejects traps here.
 fn plain_text(evs: List ev.Event) -> String =
   mconcat(list_map(\e -> text_of(e), evs))
 

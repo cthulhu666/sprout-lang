@@ -1,8 +1,8 @@
 # A field access whose receiver is not yet resolved must still be type-checked
 # once the receiver IS resolved, later in the same body. Here `p.x` is read
-# before `zero(p)` pins `p` to `P`, and the result is passed to `str_len`. The
+# before `zero(p)` pins `p` to `P`, and the result is passed to `string.length`. The
 # access mints an unconstrained result variable at the point of use, so without
-# a deferred obligation the body type-checks and `str_len` runs on a raw Int.
+# a deferred obligation the body type-checks and `string.length` runs on a raw Int.
 module main
 
 import stdlib.string as string
