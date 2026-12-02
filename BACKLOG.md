@@ -2830,6 +2830,19 @@ acting.
 
 ### Compiler / Stdlib Misc
 
+**Stdlib argument order and primitives**
+
+- [ ] `P3` **Receiver-first public functions outside `string`/`bytes`.** `utf8.codepoint_at(b, i)`,
+  `decode_at`, `bigint.test_bit`/`shl`/`shr`, `json_get_field(value, key)` and the `mutvec_*`
+  family take the value first, so `|>` fills the wrong argument. `docs/string-api-v0.md` moves
+  `string` and `bytes` to data-last and leaves these out of scope (§2); guidelines §6 names them
+  as not yet migrated. Migrate per module with the same temporary-name net (§6 step 2).
+- [ ] `P3` **String externs that Sprout could implement.** Over `str_byte_at`, `str_byte_len` and
+  `str_slice_bytes`, the prelude's `str_find`, `str_compare`, `str_len`, `str_slice`,
+  `str_char_at` and `str_starts_with_at_byte` are byte scans; most carry no `APPROVED_BUILTINS`
+  justification ("predates the policy"). AGENTS.md "Builtin vs Stdlib": move each to Sprout
+  unless a measured bottleneck justifies the extern. Measure the json parse loop and the lexer.
+
 **Codegen and IR correctness**
 
 - [ ] `P3` **Dead runtime functions.** Defined in `runtime/` and named by no `extern fn`, compiler
