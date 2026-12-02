@@ -27,11 +27,14 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 # see; padding keeps a base edit of line 1 and a branch edit of line 5 from conflicting.
 # When RESEED_LOG / CHECK_LOG is set, a reseed / check appends the subject of HEAD to it.
 # When FAIL_ONCE names a file, the next reseed deletes it and fails.
+# When START_FROM names a file, a reseed fails unless the seed it starts from equals it: a
+# seed too old to compile the sources it is given.
 cat >"$T/hash.sh" <<'EOF'
 cat $(find "$1/stdlib/compiler" -name '*.sprout' | LC_ALL=C sort) | shasum -a 256 | cut -d' ' -f1
 EOF
 cat >"$T/reseed.sh" <<EOF
 if [ -e "\${FAIL_ONCE:-}" ]; then rm -f "\$FAIL_ONCE"; exit 1; fi
+if [ -n "\${START_FROM:-}" ] && ! cmp -s bootstrap/compile_driver.ll "\$START_FROM"; then exit 1; fi
 h=\$(bash "$T/hash.sh" .)
 p=\$(cat stdlib/*.sprout | shasum -a 256 | cut -d' ' -f1)
 printf '; seed-fingerprint: %s\n;\n;\n;\n; prelude: %s\n' "\$h" "\$p" > bootstrap/compile_driver.ll
@@ -96,6 +99,11 @@ mk() {
       ;;
     prelude)  # branch: prelude + seed, no compiler file. base: compiler.
       echo feat >stdlib/prelude.sprout; reseed; commit p1
+      git switch -q master
+      echo m >stdlib/compiler/m.sprout; reseed; commit base
+      ;;
+    seed1)  # one seeded compiler commit on each side, in different files
+      printf 'one\ntwo\nfeat\n' >stdlib/compiler/a.sprout; reseed; commit c1
       git switch -q master
       echo m >stdlib/compiler/m.sprout; reseed; commit base
       ;;
@@ -292,5 +300,32 @@ check "compiler commit seeded"      "1 compiler commits, 0 stale" "$(seeds_match
 check "HEAD seed matches sources"   ok "$(head_seed_ok "$T/redo")"
 check "two commits kept"            2 "$(git -C "$T/redo" rev-list --count origin/master..HEAD)"
 check "worktree clean"              "" "$(git -C "$T/redo" status --porcelain)"
+
+echo "13. a seed conflict reseeds from the base's seed first"
+mk ours seed1
+git -C "$T/ours" show origin/master:bootstrap/compile_driver.ll >"$T/ours.start"
+START_FROM="$T/ours.start" run "$T/ours"
+check "exit 0"                      0 "$RC"
+check "no rebase left behind"       no "$(in_rebase "$T/ours")"
+check "HEAD seed matches sources"   ok "$(head_seed_ok "$T/ours")"
+check "no fallback reported"        0 "$(grep -c "the branch's seed" "$OUT")"
+
+echo "14. it falls back to the branch's seed when the base's cannot reseed"
+mk theirs seed1
+git -C "$T/theirs" show feature:bootstrap/compile_driver.ll >"$T/theirs.start"
+START_FROM="$T/theirs.start" run "$T/theirs"
+check "exit 0"                      0 "$RC"
+check "no rebase left behind"       no "$(in_rebase "$T/theirs")"
+check "HEAD seed matches sources"   ok "$(head_seed_ok "$T/theirs")"
+check "fallback reported"           1 "$(grep -c "the branch's seed" "$OUT")"
+
+echo "15. it stops when neither seed can reseed"
+mk neither seed1
+echo nothing >"$T/neither.start"
+START_FROM="$T/neither.start" run "$T/neither"
+check "non-zero exit"               1 "$((RC != 0))"
+check "rebase left in place"        yes "$(in_rebase "$T/neither")"
+check "message names both seeds"    1 "$(grep -c 'neither seed' "$OUT")"
+git -C "$T/neither" rebase --abort >/dev/null 2>&1
 
 exit $fail

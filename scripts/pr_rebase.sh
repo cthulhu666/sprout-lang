@@ -102,8 +102,15 @@ while in_rebase; do
     exit 1
   fi
   say "seed conflict at $(git rev-parse --short REBASE_HEAD), reseeding"
-  git checkout --theirs -- "$SEED"
-  reseed || { say "  reseed FAILED (see $LOG/reseed.log); run '$ABORT' to undo"; exit 1; }
+  # Start from the base's seed: it knows every feature the base's compiler uses. If the
+  # branch's compiler uses one the base's seed lacks, start from the branch's instead.
+  if git checkout --ours -- "$SEED" && reseed; then :
+  elif git checkout --theirs -- "$SEED" && reseed; then
+    say "  the base's seed could not reseed; reseeded from the branch's seed"
+  else
+    say "  reseed FAILED from neither seed (see $LOG/reseed.log); run '$ABORT' to undo"
+    exit 1
+  fi
   git add "$SEED"
   touch "$LOG/fresh"
   git rebase --continue >>"$LOG/git.log" 2>&1
