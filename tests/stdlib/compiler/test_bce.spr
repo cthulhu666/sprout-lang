@@ -47,16 +47,16 @@ fn trace_of(src: String) -> String !{IO} =
 
 # The text of one function: from its `define` line to the closing brace.
 fn body_of(ir: String, name: String) -> String =
-  let Just start = string.find(ir, "define i64 @" ++ name ++ "(") else ""
-      rest = string.slice(ir, start, string.length(ir) - start)
-      Just stop = string.find(rest, "\n}") else ""
-  in string.slice(rest, 0, stop)
+  let Just start = string.find_dl("define i64 @" ++ name ++ "(", ir) else ""
+      rest = string.slice_dl(start, string.length(ir) - start, ir)
+      Just stop = string.find_dl("\n}", rest) else ""
+  in string.slice_dl(0, stop, rest)
 
-fn has(s: String, needle: String) -> Bool = string.contains(s, needle)
+fn has(s: String, needle: String) -> Bool = string.contains_dl(needle, s)
 
 # Both found, `first` earlier.
 fn appears_before(text: String, first: String, second: String) -> Bool =
-  match (string.find(text, first), string.find(text, second)) with
+  match (string.find_dl(first, text), string.find_dl(second, text)) with
   | (Just i, Just j) -> i < j
   | _ -> false
 

@@ -60,9 +60,9 @@ fn main() -> Unit !{IO} =
     # Length 3 is the whole point: a value truncated at the NUL has length 1. The trailing 'b' is
     # what proves nothing DOWNSTREAM of the NUL was dropped either.
     assert_eq(state, "nul stdout length", bytes.length(out_nul), 3)
-    assert_eq(state, "nul stdout byte 0", bytes.get_or(out_nul, 0, -1), 97)
-    assert_eq(state, "nul stdout byte 1", bytes.get_or(out_nul, 1, -1), 0)
-    assert_eq(state, "nul stdout byte 2", bytes.get_or(out_nul, 2, -1), 98)
+    assert_eq(state, "nul stdout byte 0", bytes.get_or_dl(0, -1, out_nul), 97)
+    assert_eq(state, "nul stdout byte 1", bytes.get_or_dl(1, -1, out_nul), 0)
+    assert_eq(state, "nul stdout byte 2", bytes.get_or_dl(2, -1, out_nul), 98)
     # The choke point. Delivering these bytes is correct; calling them text is not.
     assert_false(state, "nul stdout decode refused", stdout_decodes(r_nul))
     assert_eq(state, "nul stdout falls back", stdout_text_or_marker(r_nul), "<not-utf8>")
@@ -73,16 +73,16 @@ fn main() -> Unit !{IO} =
     r_bad <- run(["printf", "a\\377b"])
     let out_bad = proc_stdout_bytes(r_bad)
     assert_eq(state, "bad-utf8 stdout length", bytes.length(out_bad), 3)
-    assert_eq(state, "bad-utf8 stdout byte 0", bytes.get_or(out_bad, 0, -1), 97)
-    assert_eq(state, "bad-utf8 stdout byte 1", bytes.get_or(out_bad, 1, -1), 255)
-    assert_eq(state, "bad-utf8 stdout byte 2", bytes.get_or(out_bad, 2, -1), 98)
+    assert_eq(state, "bad-utf8 stdout byte 0", bytes.get_or_dl(0, -1, out_bad), 97)
+    assert_eq(state, "bad-utf8 stdout byte 1", bytes.get_or_dl(1, -1, out_bad), 255)
+    assert_eq(state, "bad-utf8 stdout byte 2", bytes.get_or_dl(2, -1, out_bad), 98)
     assert_false(state, "bad-utf8 stdout decode refused", stdout_decodes(r_bad))
 
     # ── The same on stderr, which is a separate buffer and a separate conversion ──
     r_err <- run(["sh", "-c", "printf 'x\\377y' >&2"])
     let err_bad = proc_stderr_bytes(r_err)
     assert_eq(state, "bad-utf8 stderr length", bytes.length(err_bad), 3)
-    assert_eq(state, "bad-utf8 stderr byte 1", bytes.get_or(err_bad, 1, -1), 255)
+    assert_eq(state, "bad-utf8 stderr byte 1", bytes.get_or_dl(1, -1, err_bad), 255)
     assert_eq(state, "bad-utf8 stderr falls back", proc_stderr_or(r_err, "<not-utf8>"), "<not-utf8>")
 
     # ── Ordinary text still decodes, so the fix is not "refuse everything" ───────

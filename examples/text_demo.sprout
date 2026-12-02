@@ -27,7 +27,7 @@ fn initials_from(raw: String, index: Int, take_next: Bool, acc: String) -> Strin
     else
       initials_from(raw, index + 1, false, acc)
 where
-  ch = string.char_at_or(raw, index, '?')
+  ch = string.char_at_or_dl(index, '?', raw)
 
 fn initials(raw: String) -> String =
   initials_from(raw, 0, true, "")
@@ -40,7 +40,7 @@ fn strip_vowels_from(raw: String, index: Int, acc: String) -> String =
     else
       strip_vowels_from(raw, index + 1, string.concat(acc, char_to_string(ch)))
 where
-  ch = string.char_at_or(raw, index, '?')
+  ch = string.char_at_or_dl(index, '?', raw)
 
 fn strip_vowels(raw: String) -> String =
   strip_vowels_from(raw, 0, "")
@@ -58,8 +58,8 @@ fn summarize(raw: String) -> String =
   ++ no_vowels_text
 where
   length_text = to_string(string.length(raw))
-  first_text = char_to_string(string.char_at_or(raw, 0, '?'))
-  last_text = char_to_string(string.char_at_or(raw, string.length(raw) - 1, '?'))
+  first_text = char_to_string(string.char_at_or_dl(0, '?', raw))
+  last_text = char_to_string(string.char_at_or_dl(string.length(raw) - 1, '?', raw))
   initials_text = initials(raw)
   no_vowels_text = strip_vowels(raw)
 

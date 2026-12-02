@@ -17,28 +17,28 @@ fn from(raw: String) -> Bytes =
 fn main() -> Unit !{IO} =
   run_suite("slice bounds", [
     # --- negative arguments are clamped, not fatal ---
-    check_eq("str negative start", string.slice("hello", -2, 3), "hel"),
-    check_eq("str negative count", string.slice("hello", 1, -1), ""),
-    check_eq("str both negative", string.slice("hello", -4, -4), ""),
-    check_eq("bytes negative start", rendered(bytes.slice(from("hello"), -2, 3)), "hel"),
-    check_eq("bytes negative count", rendered(bytes.slice(from("hello"), 1, -1)), ""),
-    check_eq("bytes both negative", rendered(bytes.slice(from("hello"), -4, -4)), ""),
+    check_eq("str negative start", string.slice_dl(-2, 3, "hello"), "hel"),
+    check_eq("str negative count", string.slice_dl(1, -1, "hello"), ""),
+    check_eq("str both negative", string.slice_dl(-4, -4, "hello"), ""),
+    check_eq("bytes negative start", rendered(bytes.slice_dl(-2, 3, from("hello"))), "hel"),
+    check_eq("bytes negative count", rendered(bytes.slice_dl(1, -1, from("hello"))), ""),
+    check_eq("bytes both negative", rendered(bytes.slice_dl(-4, -4, from("hello"))), ""),
 
     # --- bytes.take / bytes.drop, mirroring string.take / string.drop ---
-    check_eq("bytes take prefix", rendered(bytes.take(from("hello"), 2)), "he"),
-    check_eq("bytes take zero", rendered(bytes.take(from("hello"), 0)), ""),
-    check_eq("bytes take negative", rendered(bytes.take(from("hello"), -3)), ""),
-    check_eq("bytes take past end", rendered(bytes.take(from("hello"), 99)), "hello"),
-    check_eq("bytes drop rest", rendered(bytes.drop(from("hello"), 2)), "llo"),
-    check_eq("bytes drop zero", rendered(bytes.drop(from("hello"), 0)), "hello"),
-    check_eq("bytes drop negative", rendered(bytes.drop(from("hello"), -3)), "hello"),
-    check_eq("bytes drop past end", rendered(bytes.drop(from("hello"), 99)), ""),
+    check_eq("bytes take prefix", rendered(bytes.take_dl(2, from("hello"))), "he"),
+    check_eq("bytes take zero", rendered(bytes.take_dl(0, from("hello"))), ""),
+    check_eq("bytes take negative", rendered(bytes.take_dl(-3, from("hello"))), ""),
+    check_eq("bytes take past end", rendered(bytes.take_dl(99, from("hello"))), "hello"),
+    check_eq("bytes drop rest", rendered(bytes.drop_dl(2, from("hello"))), "llo"),
+    check_eq("bytes drop zero", rendered(bytes.drop_dl(0, from("hello"))), "hello"),
+    check_eq("bytes drop negative", rendered(bytes.drop_dl(-3, from("hello"))), "hello"),
+    check_eq("bytes drop past end", rendered(bytes.drop_dl(99, from("hello"))), ""),
 
     # `take`/`drop` count BYTES, as every other `bytes` function does. "Cześć" is 5 codepoints in
     # 7 bytes, so a codepoint reading of 5 would take all of it and drop nothing.
-    check_eq("bytes take counts bytes", rendered(bytes.take(from("Cześć"), 5)), "Cześ"),
-    check_eq("bytes drop counts bytes", rendered(bytes.drop(from("Cześć"), 5)), "ć"),
-    check_eq("bytes take and drop partition", rendered(bytes.append(bytes.take(from("hello"), 2),
-                                                                   bytes.drop(from("hello"), 2))),
+    check_eq("bytes take counts bytes", rendered(bytes.take_dl(5, from("Cześć"))), "Cześ"),
+    check_eq("bytes drop counts bytes", rendered(bytes.drop_dl(5, from("Cześć"))), "ć"),
+    check_eq("bytes take and drop partition", rendered(bytes.append(bytes.take_dl(2, from("hello")),
+                                                                   bytes.drop_dl(2, from("hello")))),
              "hello")
   ])

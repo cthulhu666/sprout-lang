@@ -113,7 +113,7 @@ fn authed(cfg: Config, req: Request, k: local Claims -> Response !{IO}) -> Respo
     | Err err -> error(401, auth_error_message(err))
 
 fn route(cfg: Config, db: borrowing SqliteDb, req: Request) -> Response !{IO} =
-  match (req.method, string.split(req.path, "/")) with
+  match (req.method, string.split_dl("/", req.path)) with
   | ("GET", ["", "health"]) -> health(cfg, db)
   | ("GET", ["", "feed"]) -> get_feed(db)
   | ("GET", ["", "posts", id]) -> get_post(db, id)
@@ -129,12 +129,12 @@ fn crlf2() -> Bytes =
   bytes.from_string("\r\n\r\n")
 
 fn without_query(target: String) -> String =
-  match string.split_once(target, "?") with
+  match string.split_once_dl("?", target) with
   | Just (path, _) -> path
   | Nothing -> target
 
 fn fold_header(head: Head, line: String) -> Head =
-  match string.split_once(line, ":") with
+  match string.split_once_dl(":", line) with
   | Nothing -> head
   | Just (name, value) ->
       match string.to_lower_ascii(name) with
@@ -151,8 +151,8 @@ fn int_or(fallback: Int, text: String) -> Int =
 
 fn parse_head(block: Bytes) -> Maybe Head =
   let Ok text = bytes.to_string(block) else Nothing
-      [first | lines] = string.split(text, "\r\n") else Nothing
-      [method, target, version] = string.split(first, " ") else Nothing
+      [first | lines] = string.split_dl("\r\n", text) else Nothing
+      [method, target, version] = string.split_dl(" ", first) else Nothing
       start = Head(method = method, path = without_query(target), auth = Nothing, content_length = 0, keep_alive = version == "HTTP/1.1")
   in Just(list_fold(fold_header, start, lines))
 
@@ -170,17 +170,17 @@ type Framed =
   | Framed Request Int  # the request, and the bytes it used
 
 fn frame(buf: Bytes) -> Framed =
-  match bytes.find(buf, crlf2()) with
+  match bytes.find_dl(crlf2(), buf) with
   | Nothing -> if bytes.length(buf) > max_head then Malformed else NeedMore
   | Just at ->
-      match parse_head(bytes.take(buf, at)) with
+      match parse_head(bytes.take_dl(at, buf)) with
       | Nothing -> Malformed
       | Just head ->
           if head.content_length < 0 || head.content_length > max_body then Malformed
           else if bytes.length(buf) < at + 4 + head.content_length then NeedMore
           else
             Framed(Request(method = head.method, path = head.path, auth = head.auth,
-                           body = bytes.slice(buf, at + 4, head.content_length), keep_alive = head.keep_alive),
+                           body = bytes.slice_dl(at + 4, head.content_length, buf), keep_alive = head.keep_alive),
                    at + 4 + head.content_length)
 
 # The one sqlite connection, lent to a request and given back. Tasks cannot
@@ -211,7 +211,7 @@ fn serve_conn(cfg: Config, pool: Pool, conn: borrowing TcpConnection, buf: Bytes
       do
         resp <- with_db(cfg, pool, req)
         sent <- send(conn, render(resp, req.keep_alive))
-        if sent && req.keep_alive then serve_conn(cfg, pool, conn, bytes.drop(buf, used))
+        if sent && req.keep_alive then serve_conn(cfg, pool, conn, bytes.drop_dl(used, buf))
         else ()
 
 fn send(conn: borrowing TcpConnection, payload: String) -> Bool !{IO} =

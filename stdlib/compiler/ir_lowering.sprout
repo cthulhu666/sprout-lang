@@ -25,7 +25,7 @@ fn encode_str_for_ir(s: String) -> String =
 
 # `start` is where the current plain run began; `parts` is reversed.
 fn encode_bytes_for_ir(s: String, b: Bytes, start: Int, i: Int, parts: List String) -> List String =
-  match bytes.get(b, i) with
+  match bytes.get_dl(i, b) with
   | Nothing -> push_run(s, start, i, parts)
   | Just c ->
       if is_escaped_byte(c)

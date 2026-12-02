@@ -1,5 +1,5 @@
 module examples.aoc_2025_day_4
-import stdlib.string (char_at_or, join, length, string_lines)
+import stdlib.string (char_at_or_dl, join, length, string_lines)
 import stdlib.terminal as terminal
 
 # Advent of Code 2025 Day 4: Printing Department
@@ -22,7 +22,7 @@ fn line_at(grid: Vec String, row: Int) -> String =
 # Off-grid reads answer '.', so no caller needs a bounds check.
 fn cell_at(grid: Vec String, row: Int, col: Int) -> Char =
   if row < 0 then '.'
-  else char_at_or(line_at(grid, row), col, '.')
+  else char_at_or_dl(col, '.', line_at(grid, row))
 
 fn is_roll(grid: Vec String, row: Int, col: Int) -> Bool =
   cell_at(grid, row, col) == '@'

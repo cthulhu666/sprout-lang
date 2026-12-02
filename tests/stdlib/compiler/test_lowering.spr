@@ -52,7 +52,7 @@ fn has_tc_name_in(decls: List typed_ast.TypedDecl) -> Bool =
   | Cons d rest ->
       match d with
       | typed_ast.TFnDecl name _ _ _ _ _ ->
-          if string.starts_with(name, "__tc_") then true
+          if string.starts_with_dl("__tc_", name) then true
           else has_tc_name_in(rest)
       | _ -> has_tc_name_in(rest)
 
@@ -218,7 +218,7 @@ fn lowered_fn_lambda_inner_call_type(result: LowerOutcome, fname: String) -> Str
 fn tc_var_name_if_any(arg: typed_ast.TypedExpr) -> Maybe String =
   match arg with
   | typed_ast.TVar name _ _ ->
-      if string.starts_with(name, "__tc_") then Just(name) else Nothing
+      if string.starts_with_dl("__tc_", name) then Just(name) else Nothing
   | _ -> Nothing
 
 fn find_tc_var_in_args(args: List typed_ast.TypedExpr) -> String =
@@ -271,7 +271,7 @@ fn find_tc_var_for_prefix_in_args(args: List typed_ast.TypedExpr, prefix: String
   | Cons first rest ->
       match tc_var_name_if_any(first) with
       | Just name ->
-          if string.starts_with(name, prefix) then name
+          if string.starts_with_dl(prefix, name) then name
           else find_tc_var_for_prefix_in_args(rest, prefix)
       | Nothing -> find_tc_var_for_prefix_in_args(rest, prefix)
 
@@ -420,7 +420,7 @@ fn main() -> Unit !{IO} =
     r_eta_two_same_class <- run_lower("class MyShow a {\n  fn myshow(x: a) -> String\n}\nfn test_b(fb: (b -> String) -> String, xa: a) -> String where MyShow a, MyShow b = fb(myshow)")
     assert_true(state, "same-class two-vars fwd: lowers ok", is_lower_ok(r_eta_two_same_class))
     assert_true(state, "same-class two-vars fwd: picks b-slot (__tc_MyShow_1) not a-slot",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_eta_two_same_class, "test_b"), "__tc_MyShow_1_"))
+      string.starts_with_dl("__tc_MyShow_1_", lowered_fn_lambda_inner_callee(r_eta_two_same_class, "test_b")))
 
     # Regression: constrained fn call must inject the element dict (Int), not the
     # container dict (Box Int) when the constraint variable appears inside a container
@@ -437,7 +437,7 @@ fn main() -> Unit !{IO} =
     r_dict_conc <- run_lower("class MyC a {\n  fn myop(x: a) -> String\n}\ninstance MyC Int {\n  fn myop(x: Int) -> String = \"int\"\n}\ntype Box a = Box a\ninstance MyC (Box a) {\n  fn myop(xs: Box a) -> String = \"boxint\"\n}\nfn boxwrap(xs: Box a) -> String where MyC a = \"ok\"\nfn probe() -> String = boxwrap(Box(42))")
     assert_true(state, "constrained dict injection (container arg) lowers ok", is_lower_ok(r_dict_conc))
     assert_true(state, "constrained dict injection uses Int dict not Box dict",
-      string.starts_with(lowered_fn_body_dict_var_name(r_dict_conc, "probe"), "__tc_MyC_Int_"))
+      string.starts_with_dl("__tc_MyC_Int_", lowered_fn_body_dict_var_name(r_dict_conc, "probe")))
 
     # Gap 2: two independent constraint vars, both in container positions.
     # Each must resolve to its own element dict (Int / Bool), not the container dicts.
@@ -446,9 +446,9 @@ fn main() -> Unit !{IO} =
     r_dual <- run_lower("class CA a {\n  fn opA(x: a) -> String\n}\nclass CB a {\n  fn opB(x: a) -> Int\n}\ninstance CA Int {\n  fn opA(x: Int) -> String = \"a\"\n}\ninstance CB Bool {\n  fn opB(x: Bool) -> Int = 0\n}\ntype BoxA a = BoxA a\ntype BoxB a = BoxB a\ninstance CA (BoxA a) {\n  fn opA(xs: BoxA a) -> String = \"abox\"\n}\ninstance CB (BoxB b) {\n  fn opB(xs: BoxB b) -> Int = 1\n}\nfn dual(x: BoxA a, y: BoxB b) -> String where CA a, CB b = \"ok\"\nfn probe() -> String = dual(BoxA(42), BoxB(true))")
     assert_true(state, "dual constraint (two containers) lowers ok", is_lower_ok(r_dual))
     assert_true(state, "dual constraint: first var resolves to Int dict (CA)",
-      string.starts_with(lowered_fn_body_dict_var_for_prefix(r_dual, "probe", "__tc_CA_Int_"), "__tc_CA_Int_"))
+      string.starts_with_dl("__tc_CA_Int_", lowered_fn_body_dict_var_for_prefix(r_dual, "probe", "__tc_CA_Int_")))
     assert_true(state, "dual constraint: second var resolves to Bool dict (CB)",
-      string.starts_with(lowered_fn_body_dict_var_for_prefix(r_dual, "probe", "__tc_CB_Bool_"), "__tc_CB_Bool_"))
+      string.starts_with_dl("__tc_CB_Bool_", lowered_fn_body_dict_var_for_prefix(r_dual, "probe", "__tc_CB_Bool_")))
 
     # Gap 3: direct (non-container) constrained call — constraint var is the arg type
     # itself.  With concrete-instance devirtualization (docs/devirtualization-v0.md) this
@@ -459,7 +459,7 @@ fn main() -> Unit !{IO} =
     r_direct <- run_lower("class Greet a {\n  fn greet(x: a) -> String\n}\ninstance Greet Int {\n  fn greet(x: Int) -> String = \"hi\"\n}\nfn probe() -> String = greet(42)")
     assert_true(state, "direct constrained call lowers ok", is_lower_ok(r_direct))
     assert_true(state, "direct constrained call devirtualizes to the Int instance fn",
-      string.starts_with(lowered_fn_body_callee_name(r_direct, "probe"), "__tc_Greet_Int_greet"))
+      string.starts_with_dl("__tc_Greet_Int_greet", lowered_fn_body_callee_name(r_direct, "probe")))
     assert_eq(state, "direct constrained call injects NO dict (devirtualized)",
       lowered_fn_body_dict_var_name(r_direct, "probe"), "__none")
 
@@ -511,7 +511,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "second class method: lowers ok", is_lower_ok(r_two_cls))
     assert_true(state, "second class method: eta-expanded", lowered_fn_body_has_lambda_first_arg(r_two_cls, "test"))
     assert_true(state, "second class method: resolves to MyTag instance",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_two_cls, "test"), "__tc_MyTag_"))
+      string.starts_with_dl("__tc_MyTag_", lowered_fn_lambda_inner_callee(r_two_cls, "test")))
 
     # A binder stays in scope through many later steps, not just the next one.
     r_do_far <- run_lower("class MyShow a {\n  fn myshow(x: a) -> String\n}\ninstance MyShow Int {\n  fn myshow(x: Int) -> String = \"int\"\n}\nfn test(h: (Int -> String) -> String) -> String =\n  do\n    let myshow = \\x -> \"local\"\n    let a = 1\n    let b = 2\n    let c = 3\n    h(myshow)")
@@ -575,14 +575,14 @@ fn main() -> Unit !{IO} =
     r_p1c_decode <- run_lower("class Decode a {\n  fn decode(s: String) -> a\n}\ninstance Decode Int {\n  fn decode(s: String) -> Int = 1\n}\ninstance Decode String {\n  fn decode(s: String) -> String = s\n}\nfn test(f: (String -> Int) -> Int) -> Int = f(decode)")
     assert_true(state, "p1c-decode: lowers ok", is_lower_ok(r_p1c_decode))
     assert_true(state, "p1c-decode: picks Decode Int not Decode String",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_p1c_decode, "test"), "__tc_Decode_Int_"))
+      string.starts_with_dl("__tc_Decode_Int_", lowered_fn_lambda_inner_callee(r_p1c_decode, "test")))
 
     # `() -> Int`, not `Unit -> Int`: `make()` takes no argument, and the two are
     # different types. Dispatch must come from the RESULT, as in p1c-decode above.
     r_p1c_make <- run_lower("class Make a {\n  fn make() -> a\n}\ninstance Make Int {\n  fn make() -> Int = 1\n}\ninstance Make String {\n  fn make() -> String = \"s\"\n}\nfn test(f: (() -> Int) -> Int) -> Int = f(make)")
     assert_true(state, "p1c-zero-arg: lowers ok", is_lower_ok(r_p1c_make))
     assert_true(state, "p1c-zero-arg: picks Make Int not Make String",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_p1c_make, "test"), "__tc_Make_Int_"))
+      string.starts_with_dl("__tc_Make_Int_", lowered_fn_lambda_inner_callee(r_p1c_make, "test")))
 
     # P2: forwarded parameterised constraint (MyEq (Box a)) with NO MyEq a in scope.
     # Bug: concrete-head branch fires for head "Box", but inner dict for MyEq a cannot
@@ -591,7 +591,7 @@ fn main() -> Unit !{IO} =
     r_p2 <- run_lower("class MyEq a {\n  fn my_eq(x: a, y: a) -> Bool\n}\ntype Box a = Box a\ninstance MyEq Int {\n  fn my_eq(x: Int, y: Int) -> Bool = true\n}\ninstance MyEq (Box a) where MyEq a {\n  fn my_eq(x: Box a, y: Box a) -> Bool = true\n}\nfn test(f: (Box a -> Box a -> Bool) -> Bool) -> Bool where MyEq (Box a) = f(my_eq)")
     assert_true(state, "p2-fwd-only: lowers ok", is_lower_ok(r_p2))
     assert_true(state, "p2-fwd-only: uses forwarded slot (__tc_MyEq_0_) not concrete instance",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_p2, "test"), "__tc_MyEq_0_"))
+      string.starts_with_dl("__tc_MyEq_0_", lowered_fn_lambda_inner_callee(r_p2, "test")))
     assert_eq(state, "p2-fwd-only: 2 args in inner call (fwd slot, no unresolved inner dict)",
       lowered_fn_lambda_inner_arg_count(r_p2, "test"), 2)
 
@@ -600,7 +600,7 @@ fn main() -> Unit !{IO} =
     r_tvar_fwd <- run_lower("class MyEq a {\n  fn my_eq(x: a, y: a) -> Bool\n}\nfn test(f: (a -> a -> Bool) -> Bool) -> Bool where MyEq a = f(my_eq)")
     assert_true(state, "tvar-fwd: lowers ok", is_lower_ok(r_tvar_fwd))
     assert_true(state, "tvar-fwd: uses forwarded slot (__tc_MyEq_0_)",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_tvar_fwd, "test"), "__tc_MyEq_0_"))
+      string.starts_with_dl("__tc_MyEq_0_", lowered_fn_lambda_inner_callee(r_tvar_fwd, "test")))
     assert_eq(state, "tvar-fwd: 2 args in inner call (value args only, no dict in lambda body)",
       lowered_fn_lambda_inner_arg_count(r_tvar_fwd, "test"), 2)
 
@@ -609,7 +609,7 @@ fn main() -> Unit !{IO} =
     r_thunk_fwd <- run_lower("class Blank a {\n  fn blank() -> a\n}\nfn test(f: (() -> a) -> Int) -> Int where Blank a = f(blank)")
     assert_true(state, "thunk-fwd: lowers ok", is_lower_ok(r_thunk_fwd))
     assert_true(state, "thunk-fwd: uses forwarded slot (__tc_Blank_0_)",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_thunk_fwd, "test"), "__tc_Blank_0_"))
+      string.starts_with_dl("__tc_Blank_0_", lowered_fn_lambda_inner_callee(r_thunk_fwd, "test")))
 
     # Same, but the result is `List a`: the class variable is nested, so the type has no
     # tvar head. Resolve names the slot by the class variable's binding, so the one
@@ -617,10 +617,10 @@ fn main() -> Unit !{IO} =
     r_thunk_nested <- run_lower("class Blank a {\n  fn blanks() -> List a\n}\nfn test(f: (() -> List a) -> Int) -> Int where Blank a = f(blanks)")
     assert_true(state, "thunk-nested: lowers ok", is_lower_ok(r_thunk_nested))
     assert_true(state, "thunk-nested: uses the forwarded slot",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_thunk_nested, "test"), "__tc_Blank_0_"))
+      string.starts_with_dl("__tc_Blank_0_", lowered_fn_lambda_inner_callee(r_thunk_nested, "test")))
     r_thunk_nested_two <- run_lower("class Blank a {\n  fn blanks() -> List a\n}\nfn test(f: (() -> List a) -> Int, g: (() -> List b) -> Int) -> Int where Blank a, Blank b = g(blanks)")
     assert_true(state, "thunk-nested, two constraints: uses the slot of the variable the use names",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_thunk_nested_two, "test"), "__tc_Blank_1_"))
+      string.starts_with_dl("__tc_Blank_1_", lowered_fn_lambda_inner_callee(r_thunk_nested_two, "test")))
 
     # `from_int`'s class variable is in its RESULT, so its own type carries no tvar
     # head. An ANNOTATED higher-order parameter still pins it: resolve.method_evidence keys
@@ -630,19 +630,19 @@ fn main() -> Unit !{IO} =
     r_pinned_one <- run_lower("class Make a {\n  fn from_int(n: Int) -> a\n}\nfn test(f: (Int -> a) -> Int) -> Int where Make a = f(from_int)")
     assert_true(state, "pinned by annotation, one constraint: lowers ok", is_lower_ok(r_pinned_one))
     assert_true(state, "pinned by annotation, one constraint: resolves to the only slot",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_pinned_one, "test"), "__tc_Make_0_"))
+      string.starts_with_dl("__tc_Make_0_", lowered_fn_lambda_inner_callee(r_pinned_one, "test")))
 
     # Slot 1, not slot 0: the discriminating case. A first-slot pick would answer
     # __tc_Make_0_ here, so this is what separates resolving from guessing.
     r_pinned_two <- run_lower("class Make a {\n  fn from_int(n: Int) -> a\n}\nfn test(f: (Int -> a) -> Int, g: (Int -> b) -> Int) -> Int where Make a, Make b = g(from_int)")
     assert_true(state, "pinned by annotation, second constraint: resolves to slot 1",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_pinned_two, "test"), "__tc_Make_1_"))
+      string.starts_with_dl("__tc_Make_1_", lowered_fn_lambda_inner_callee(r_pinned_two, "test")))
 
     # Method-to-class table: each of two classes' methods resolves to its own class.
     r_two_cls <- run_lower("class Ca a {\n  fn ca(x: a) -> Int\n}\nclass Cb a {\n  fn cb(x: a) -> Int\n}\nfn test(f: (a -> Int) -> Int) -> Int where Cb a = f(cb)")
     assert_true(state, "two-classes: lowers ok", is_lower_ok(r_two_cls))
     assert_true(state, "two-classes: second class method uses its own slot",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_two_cls, "test"), "__tc_Cb_0_"))
+      string.starts_with_dl("__tc_Cb_0_", lowered_fn_lambda_inner_callee(r_two_cls, "test")))
 
     # A subclass method (class MyOrd where MyEq) as a bare value at a concrete type: the
     # evidence is the MyOrd instance, not the MyEq superclass block, so the lambda calls
@@ -652,7 +652,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "subclass method value (concrete): eta-expanded to lambda",
       lowered_fn_body_has_lambda_first_arg(r_super_conc, "test"))
     assert_true(state, "subclass method value (concrete): calls the MyOrd Int impl",
-      string.starts_with(lowered_fn_lambda_inner_callee(r_super_conc, "test"), "__tc_MyOrd_Int_"))
+      string.starts_with_dl("__tc_MyOrd_Int_", lowered_fn_lambda_inner_callee(r_super_conc, "test")))
     assert_eq(state, "subclass method value (concrete): inner call has 2 args (no dict)",
       lowered_fn_lambda_inner_arg_count(r_super_conc, "test"), 2)
 

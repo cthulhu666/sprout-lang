@@ -53,7 +53,7 @@ fn big_of(digits: String) -> big.BigInt =
   | Ok value -> value
   | Err _ -> big.from_int(0)
 
-fn ten_pow(n: Int) -> big.BigInt = big_of("1" ++ string.repeat("0", n))
+fn ten_pow(n: Int) -> big.BigInt = big_of("1" ++ string.repeat_dl(n, "0"))
 
 # `digits * 10^exp10` as an exact fraction (numerator, denominator).
 fn exact_value(digits: String, exp10: Int) -> (big.BigInt, big.BigInt) =
@@ -117,7 +117,7 @@ fn misrounding(text: String, digits: String, exp10: Int) -> Int =
 
 fn greater(a: Int, b: Int) -> Int = if a >= b then a else b
 
-fn digit_char(d: Int) -> String = string.slice("0123456789", d, 1)
+fn digit_char(d: Int) -> String = string.slice_dl(d, 1, "0123456789")
 
 # `n` digits, most significant non-zero. Digits are prepended, so the LAST one
 # drawn is the leading one — which is why `n == 1` is where zero is excluded.
@@ -185,7 +185,7 @@ fn sample_fraction(s: Sweep, n: Int) -> Sweep =
       let (st, digits) = gen_run(state, n, Nil)
           st2 = rng_next(st)
           zeros = rng_below(st2, 323 - n)
-          text = "0." ++ string.repeat("0", zeros) ++ digits
+          text = "0." ++ string.repeat_dl(zeros, "0") ++ digits
       in note(s, st2, sample_error(text, digits, 0 - (zeros + n)), text)
 
 # At most 15 significant digits and a scale binary64 holds exactly: one exactly
@@ -222,7 +222,7 @@ fn sweep(step: Sweep -> Int -> Sweep, seed: Int, runs: Int, lengths: Vec Int) ->
 fn brief(text: String) -> String =
   let n = string.length(text)
   in if n <= 48 then text
-     else string.slice(text, 0, 20) ++ `..${int_to_string(n)}..` ++ string.slice(text, n - 20, 20)
+     else string.slice_dl(0, 20, text) ++ `..${int_to_string(n)}..` ++ string.slice_dl(n - 20, 20, text)
 
 # The sample count is asserted, not just printed: `--runs=0` drew nothing and
 # every row reported `worst 0 ULP`, which is indistinguishable from a sweep whose
@@ -239,7 +239,7 @@ fn verdict(label: String, s: Sweep, bound: Int) -> TestCase =
 # exponent clamped before it was combined with the digit-derived scale (a
 # 120-digit run at e-430 read 28 orders of magnitude high), and `10^k` built by
 # k sequential multiplications (1e105 off by 6 ULP).
-fn long_run(n: Int) -> String = "1" ++ string.repeat("0", n - 1)
+fn long_run(n: Int) -> String = "1" ++ string.repeat_dl(n - 1, "0")
 
 # The pinned cases share a bound tighter than the suite-wide one. Every defect
 # they pin reads far outside it unfixed — four are unmeasurable (zero, or an

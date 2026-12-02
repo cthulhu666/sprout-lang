@@ -89,14 +89,14 @@ fn translate_or_msg(src: String) -> String !{IO} =
                     ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn tag_calls(ir: String) -> Int =
-  if string.starts_with(ir, "ERR: ") then -1
-  else list_length(string.split(ir, "call i64 @sprout_tag(")) - 1
+  if string.starts_with_dl("ERR: ", ir) then -1
+  else list_length(string.split_dl("call i64 @sprout_tag(", ir)) - 1
 
 # A sole or wrap arm starts its body at the arm's own label; a block that only
 # jumps to `body_` is wasted.
 fn body_jumps(ir: String) -> Int =
-  if string.starts_with(ir, "ERR: ") then -1
-  else list_length(string.split(ir, "br label %body_")) - 1
+  if string.starts_with_dl("ERR: ", ir) then -1
+  else list_length(string.split_dl("br label %body_", ir)) - 1
 
 fn main() -> Unit !{IO} =
   do

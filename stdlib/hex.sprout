@@ -27,7 +27,7 @@ export fn encode(value: Bytes) -> String =
 fn encode_from(value: Bytes, index: Int, acc: List String) -> List String =
   if index < 0 then acc
   else
-    match bytes.get(value, index) with
+    match bytes.get_dl(index, value) with
     | Just b -> encode_from(value, index - 1, Cons(str_slice_bytes(digit_pairs, b * 2, 2), acc))
     | Nothing -> acc
 
@@ -50,7 +50,7 @@ fn digit_value(code: Int) -> Int =
   else -1
 
 fn digit_at(digits: Bytes, index: Int) -> Int =
-  digit_value(bytes.get_or(digits, index, -1))
+  digit_value(bytes.get_or_dl(index, -1, digits))
 
 fn first_bad_digit(digits: Bytes, index: Int, total: Int) -> Maybe Int =
   if index >= total then Nothing

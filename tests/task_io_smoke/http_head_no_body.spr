@@ -38,10 +38,10 @@ fn report(label: String, pass: Bool, reply: String) -> Unit !{IO} =
 fn client(port: Int) -> Unit !{IO} =
   do
     head <- exchange(port, "HEAD / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
-    report("head-keeps-length", string.contains(head, "content-length: 5\r\n"), head)
-    report("head-has-no-body", string.ends_with(head, "\r\n\r\n"), head)
+    report("head-keeps-length", string.contains_dl("content-length: 5\r\n", head), head)
+    report("head-has-no-body", string.ends_with_dl("\r\n\r\n", head), head)
     get <- exchange(port, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
-    report("get-has-body", string.ends_with(get, "\r\n\r\nhello"), get)
+    report("get-has-body", string.ends_with_dl("\r\n\r\nhello", get), get)
 
 fn run(s: Scope) -> Unit !{IO} =
   do

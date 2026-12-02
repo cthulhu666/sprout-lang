@@ -18,14 +18,14 @@ import stdlib.string as string
 # one place the surveyed languages actually disagree.
 
 export fn is_absolute(p: String) -> Bool =
-  string.starts_with(p, "/")
+  string.starts_with_dl("/", p)
 
 # Strip EVERY trailing separator, so "/" and "//" both reduce to "". Callers
 # below rely on that empty result to detect an all-separators path, which is the
 # case POSIX gives its own answer to.
 fn drop_trailing_seps(p: String) -> String =
-  if string.ends_with(p, "/") then
-    drop_trailing_seps(string.take(p, string.length(p) - 1))
+  if string.ends_with_dl("/", p) then
+    drop_trailing_seps(string.take_dl(string.length(p) - 1, p))
   else p
 
 # POSIX basename(3). Its EXAMPLES table is the authority for the three odd
@@ -38,7 +38,7 @@ export fn basename(p: String) -> String =
 fn basename_trimmed(trimmed: String) -> String =
   if string.is_empty(trimmed) then "/"
   else
-    match string.rsplit_once(trimmed, "/") with
+    match string.rsplit_once_dl("/", trimmed) with
     | Nothing -> trimmed
     | Just (_, last) -> last
 
@@ -51,7 +51,7 @@ export fn dirname(p: String) -> String =
 fn dirname_trimmed(trimmed: String) -> String =
   if string.is_empty(trimmed) then "/"
   else
-    match string.rsplit_once(trimmed, "/") with
+    match string.rsplit_once_dl("/", trimmed) with
     | Nothing -> "."
     | Just (before, _) -> dirname_head(trimmed, drop_trailing_seps(before))
 
@@ -71,7 +71,7 @@ fn dirname_head(trimmed: String, head: String) -> String =
 # dropped: Go and Node keep the dot only because they need it to tell "" apart
 # from a real empty extension, and `Maybe` already carries that.
 export fn extension(p: String) -> Maybe String =
-  match string.rsplit_once(basename(p), ".") with
+  match string.rsplit_once_dl(".", basename(p)) with
   | Nothing -> Nothing
   | Just (before, after) -> if string.is_empty(before) then Nothing else Just(after)
 
@@ -83,7 +83,7 @@ export fn stem(p: String) -> String =
 fn stem_of(name: String, ext: Maybe String) -> String =
   match ext with
   | Nothing -> name
-  | Just e -> string.take(name, string.length(name) - string.length(e) - 1)
+  | Just e -> string.take_dl(string.length(name) - string.length(e) - 1, name)
 
 # An absolute right-hand side DISCARDS the left, matching Rust's `Path::join`:
 # joining an absolute path onto a base is almost always a caller mistake, and
@@ -92,7 +92,7 @@ export fn join(left: String, right: String) -> String =
   if string.is_empty(right) then left
   else if is_absolute(right) then right
   else if string.is_empty(left) then right
-  else if string.ends_with(left, "/") then left ++ right
+  else if string.ends_with_dl("/", left) then left ++ right
   else left ++ "/" ++ right
 
 # The non-empty components, dropping the empties that a leading, trailing or
@@ -100,7 +100,7 @@ export fn join(left: String, right: String) -> String =
 # `split("/a")` and `split("a")` are both `["a"]` — so ask `is_absolute`
 # separately rather than looking for a leading empty component.
 export fn split(p: String) -> List String =
-  list_filter(\c -> !string.is_empty(c), string.split(p, "/"))
+  list_filter(\c -> !string.is_empty(c), string.split_dl("/", p))
 
 fn clean_step(rooted: Bool, acc: List String, c: String) -> List String =
   if c == "." then acc
@@ -135,8 +135,8 @@ export fn normalize(p: String) -> String =
 # `starts_with` would say it does.
 fn relative_under(nb: String, np: String) -> Maybe String =
   if nb == np then Just(".")
-  else if string.ends_with(nb, "/") then string.strip_prefix(np, nb)
-  else string.strip_prefix(np, nb ++ "/")
+  else if string.ends_with_dl("/", nb) then string.strip_prefix_dl(nb, np)
+  else string.strip_prefix_dl(nb ++ "/", np)
 
 # `p` expressed relative to `base`, or Nothing when `p` is not under it.
 #

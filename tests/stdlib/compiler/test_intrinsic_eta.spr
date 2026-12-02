@@ -66,10 +66,10 @@ fn check_lowering(state: TestState, label: String, d: typed_ast.TypedDecl,
   | Err msg -> assert_true(state, label ++ ": lowered (got Err: " ++ msg ++ ")", false)
   | Ok text ->
       do
-        assert_true(state, label ++ ": wrapper contains " ++ expect, string.contains(text, expect))
+        assert_true(state, label ++ ": wrapper contains " ++ expect, string.contains_dl(expect, text))
         # The bug this replaces: a wrapper body forwarding to the absent symbol.
         assert_true(state, label ++ ": no call to the absent " ++ absent,
-          string.contains(text, "call i64 " ++ absent ++ "(") == false)
+          string.contains_dl("call i64 " ++ absent ++ "(", text) == false)
 
 # A free type variable carries no lowering, and must be REJECTED rather than silently
 # lowered at the wrong operand type.
@@ -79,9 +79,9 @@ fn check_rejected(state: TestState, label: String, d: typed_ast.TypedDecl, name:
   | Err msg ->
       do
         assert_true(state, label ++ ": rejected, naming the intrinsic",
-          string.contains(msg, "'" ++ name ++ "' cannot be used as a first-class value"))
+          string.contains_dl("'" ++ name ++ "' cannot be used as a first-class value", msg))
         assert_true(state, label ++ ": rejection says what to do instead",
-          string.contains(msg, "Wrap it in an ordinary function"))
+          string.contains_dl("Wrap it in an ordinary function", msg))
 
 fn main() -> Unit !{IO} =
   do

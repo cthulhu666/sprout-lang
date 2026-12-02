@@ -1,5 +1,5 @@
 import stdlib.test (check_eq, run_suite)
-import stdlib.string (concat, slice)
+import stdlib.string (concat, slice_dl)
 import stdlib.net (TcpError, TcpConnection, TcpListener, close, close_listener, connect, listen_local, listen_on, local_port, tcp_error_message)
 
 # `==` on strings rejects on the byte lengths in the CSTR headers before comparing
@@ -49,7 +49,7 @@ fn main() -> Unit !{IO} =
       check_eq("gc = literal", concat("ca", "fé") == "café", true),
       check_eq("literal = interned", "café" == interned("café"), true),
       check_eq("gc = interned", concat("ca", "fé") == interned("café"), true),
-      check_eq("empty literal = empty gc", "" == slice("abc", 1, 0), true),
+      check_eq("empty literal = empty gc", "" == slice_dl(1, 0, "abc"), true),
       check_eq("literal != longer gc", "caf" == concat("ca", "fé"), false),
       check_eq("interned != shorter literal", interned("abcd") == "abc", false),
       check_eq("same length, other bytes", "cafe" == concat("ca", "fx"), false),

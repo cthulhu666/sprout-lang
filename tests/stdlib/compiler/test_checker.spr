@@ -72,12 +72,12 @@ fn main() -> Unit !{IO} =
 
     r12 <- run_check("fn f(x: Int) -> Int = x\nfn g() -> Int = f()")
     assert_true(state, "zero-arg call on function fails", is_check_err(r12))
-    assert_true(state, "zero-arg error names the callee", string.contains(check_err_msg(r12), "'f'"))
+    assert_true(state, "zero-arg error names the callee", string.contains_dl("'f'", check_err_msg(r12)))
 
     # Exhaustiveness checking
     r13 <- run_check("type Color = Red | Green | Blue\nfn f(c: Color) -> Int = match c with | Red -> 1 | Blue -> 2")
     assert_true(state, "non-exhaustive match on ADT fails", is_check_err(r13))
-    assert_true(state, "non-exhaustive error mentions missing ctor", string.contains(check_err_msg(r13), "Green"))
+    assert_true(state, "non-exhaustive error mentions missing ctor", string.contains_dl("Green", check_err_msg(r13)))
 
     r14 <- run_check("type Color = Red | Green | Blue\nfn f(c: Color) -> Int = match c with | Red -> 1 | Blue -> 2 | Green -> 3")
     assert_true(state, "exhaustive match on ADT typechecks", is_check_ok(r14))
@@ -91,8 +91,8 @@ fn main() -> Unit !{IO} =
     # Strict type-name validation
     r17 <- run_check("type Foo = | Bar Baz")
     assert_true(state, "undeclared constructor field type fails", is_check_err(r17))
-    assert_true(state, "undeclared type error names the unknown type", string.contains(check_err_msg(r17), "Baz"))
-    assert_true(state, "undeclared type error names the enclosing decl", string.contains(check_err_msg(r17), "Foo"))
+    assert_true(state, "undeclared type error names the unknown type", string.contains_dl("Baz", check_err_msg(r17)))
+    assert_true(state, "undeclared type error names the enclosing decl", string.contains_dl("Foo", check_err_msg(r17)))
 
     r18 <- run_check("type A = | MkA B\ntype B = | MkB A")
     assert_true(state, "mutually recursive ADTs compile", is_check_ok(r18))

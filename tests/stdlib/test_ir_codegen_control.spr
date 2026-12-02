@@ -15,7 +15,7 @@ import stdlib.string as string
 # in the verification step recorded in the PR description.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains(haystack, needle)
+  string.contains_dl(needle, haystack)
 
 # Build the IR equivalent of:
 #   fn abs(x: Int) -> Int = if x < 0 then 0 - x else x

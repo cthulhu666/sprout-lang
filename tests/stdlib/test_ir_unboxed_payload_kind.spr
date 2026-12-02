@@ -112,20 +112,20 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  !string.starts_with(out, "ERR: ")
+  !string.starts_with_dl("ERR: ", out)
 
 fn has(out: String, needle: String) -> Bool =
-  string.contains(out, needle)
+  string.contains_dl(needle, out)
 
 fn count(out: String, needle: String) -> Int =
-  list_length(string.split(out, needle)) - 1
+  list_length(string.split_dl(needle, out)) - 1
 
 # The text of the `define` starting at `header`, up to its closing brace, or "".
 fn define_block(out: String, header: String) -> String =
-  let Just start = string.find(out, header) else ""
-      rest = string.slice(out, start, string.length(out) - start)
-      Just stop = string.find(rest, "\n}") else rest
-  in string.slice(rest, 0, stop)
+  let Just start = string.find_dl(header, out) else ""
+      rest = string.slice_dl(start, string.length(out) - start, out)
+      Just stop = string.find_dl("\n}", rest) else rest
+  in string.slice_dl(0, stop, rest)
 
 # Root pushes in one function, or -1 when the module does not translate or the function is
 # missing, so neither the `== 0` nor the `> 0` assertion passes vacuously.

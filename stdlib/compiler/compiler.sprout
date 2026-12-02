@@ -230,10 +230,10 @@ fn add_bare_aliases(entries: List (String, types.Scheme), prefix: String, acc: D
 
 # A class method's `@class:` marker is re-exposed with the method, since hover reads both.
 fn bare_alias(key: String, prefix: String) -> Maybe String =
-  match string.strip_prefix(key, prefix) with
+  match string.strip_prefix_dl(prefix, key) with
   | Just bare -> Just(bare)
   | Nothing ->
-      match string.strip_prefix(key, types.class_marker_key(prefix)) with
+      match string.strip_prefix_dl(types.class_marker_key(prefix), key) with
       | Just method -> Just(types.class_marker_key(method))
       | Nothing -> Nothing
 

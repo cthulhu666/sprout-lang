@@ -639,5 +639,5 @@ fn main() -> Unit !{IO} =
     check_true("a repeated key message names the key",
       stringify_message(obj_dup("a", json.JsonInt(1), json.JsonInt(2))) == "repeated object key: a"),
     check_true("a non-finite number message names the value",
-      string.starts_with(stringify_message(json.JsonFloat(pos_inf())), "non-finite number: "))
+      string.starts_with_dl("non-finite number: ", stringify_message(json.JsonFloat(pos_inf()))))
   ])

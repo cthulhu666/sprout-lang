@@ -39,14 +39,14 @@ import stdlib.string as string
 # ctor is the better control regardless: it is unambiguously a heap handle.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains(haystack, needle)
+  string.contains_dl(needle, haystack)
 
 fn count_from(haystack: String, needle: String, acc: Int) -> Int =
-  match string.find(haystack, needle) with
+  match string.find_dl(needle, haystack) with
   | Nothing -> acc
   | Just pos ->
-      count_from(string.slice(haystack, pos + string.length(needle),
-                           string.length(haystack) - pos - string.length(needle)), needle, acc + 1)
+      count_from(string.slice_dl(pos + string.length(needle), string.length(haystack) - pos - string.length(needle),
+                           haystack), needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
   count_from(haystack, needle, 0)

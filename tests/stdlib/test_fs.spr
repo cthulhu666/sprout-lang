@@ -69,7 +69,7 @@ fn byte_at(r: Result fs.FsError Bytes, i: Int) -> Int =
   match r with
   | Err _ -> -1
   | Ok b ->
-      match bytes.get(b, i) with
+      match bytes.get_dl(i, b) with
       | Nothing -> -1
       | Just v -> v
 
@@ -296,7 +296,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "make_temp_dir returns a path", temp_a != "")
     assert_eq(state, "make_temp_dir creates a directory", kind_of(fs.stat(temp_a)), "dir")
     assert_true(state, "make_temp_dir name starts with the prefix",
-      string.starts_with(fspath.basename(temp_a), "sprout-fs-test-"))
+      string.starts_with_dl("sprout-fs-test-", fspath.basename(temp_a)))
     assert_true(state, "make_temp_dir adds a random suffix after the prefix",
       string.length(fspath.basename(temp_a)) > string.length("sprout-fs-test-"))
     assert_true(state, "two make_temp_dir calls give different paths", temp_a != temp_b)
@@ -305,7 +305,7 @@ fn main() -> Unit !{IO} =
 
     # mkdir applies the umask, which only clears bits, so owner-only is the most it can be.
     assert_true(state, "make_temp_dir creates an owner-only directory",
-      string.starts_with(long_listing(temp_a), "drwx------"))
+      string.starts_with_dl("drwx------", long_listing(temp_a)))
 
     assert_eq(state, "make_temp_dir rejects a prefix with a slash",
       outcome(fs.make_temp_dir("a/b")), "invalid_path")
@@ -343,21 +343,21 @@ fn main() -> Unit !{IO} =
 
     let absent = text_dir ++ "/absent.txt"
     assert_true(state, "read_text of a missing file is an Err naming the path",
-      string.contains(text_error(fs.read_text(absent)), absent))
+      string.contains_dl(absent, text_error(fs.read_text(absent))))
     assert_true(state, "read_text of a directory is an Err naming the path",
-      string.contains(text_error(fs.read_text(text_dir)), text_dir))
+      string.contains_dl(text_dir, text_error(fs.read_text(text_dir))))
     assert_true(state, "read_text of the path \"-\" is an ordinary lookup",
-      string.contains(text_error(fs.read_text(text_dir ++ "/-")), text_dir ++ "/-"))
+      string.contains_dl(text_dir ++ "/-", text_error(fs.read_text(text_dir ++ "/-"))))
 
     let not_text = text_dir ++ "/bad.dat"
     assert_eq(state, "a non-UTF-8 file is written for the next check",
       outcome(fs.write_bytes(not_text, bytes.singleton(255))), "ok")
     assert_true(state, "read_text of a non-UTF-8 file is an Err naming the path",
-      string.contains(text_error(fs.read_text(not_text)), not_text))
+      string.contains_dl(not_text, text_error(fs.read_text(not_text))))
 
     let no_parent = text_dir ++ "/no/such/dir/f.txt"
     assert_true(state, "write_text into a missing directory is an Err naming the path",
-      string.contains(text_error(fs.write_text(no_parent, "x")), no_parent))
+      string.contains_dl(no_parent, text_error(fs.write_text(no_parent, "x"))))
 
     # --- regular files only ---------------------------------------------------
     #
@@ -376,19 +376,19 @@ fn main() -> Unit !{IO} =
       result_with_default(false, result_map(process.proc_ok, process.proc_run(
         ["python3", "-c", "import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])", sock]))))
     assert_true(state, "read_text of a socket says not a regular file",
-      string.contains(text_error(fs.read_text(sock)), "not a regular file"))
+      string.contains_dl("not a regular file", text_error(fs.read_text(sock))))
     assert_true(state, "write_text to a socket says not a regular file",
-      string.contains(text_error(fs.write_text(sock, "x")), "not a regular file"))
+      string.contains_dl("not a regular file", text_error(fs.write_text(sock, "x"))))
     assert_true(state, "read_text of a FIFO names the path",
-      string.contains(text_error(fs.read_text(fifo)), fifo))
+      string.contains_dl(fifo, text_error(fs.read_text(fifo))))
     assert_eq(state, "read_bytes of /dev/zero is an io_error",
       outcome(fs.read_bytes("/dev/zero")), "io_error")
     assert_true(state, "read_text of /dev/zero says not a regular file",
-      string.contains(text_error(fs.read_text("/dev/zero")), "not a regular file"))
+      string.contains_dl("not a regular file", text_error(fs.read_text("/dev/zero"))))
     assert_eq(state, "write_bytes to /dev/null is an io_error",
       outcome(fs.write_bytes("/dev/null", bytes.from_string("x"))), "io_error")
     assert_true(state, "write_text to /dev/null says not a regular file",
-      string.contains(text_error(fs.write_text("/dev/null", "x")), "not a regular file"))
+      string.contains_dl("not a regular file", text_error(fs.write_text("/dev/null", "x"))))
 
     assert_eq(state, "remove_dir_all clears the text-pair dir", outcome(fs.remove_dir_all(text_dir)), "ok")
 

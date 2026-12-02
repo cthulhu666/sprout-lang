@@ -51,7 +51,7 @@ fn main() -> Unit !{IO} =
     # Through the CLASS, not the operator: `Eq (List a) where Eq a` forwards the dictionary, which
     # the direct `==` above would devirtualize away.
     check_true("List Bytes equality forwards the dictionary",
-      [of("ab"), of("cd")] == [bytes.take(abc_built(), 2), of("cd")]),
+      [of("ab"), of("cd")] == [bytes.take_dl(2, abc_built()), of("cd")]),
     check_false("List Bytes inequality", [of("ab")] == [of("ac")]),
     check_true("list_member finds a structurally equal element",
       list_member(abc_built(), [of("x"), of("abc")])),

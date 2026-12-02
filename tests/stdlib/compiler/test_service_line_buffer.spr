@@ -74,7 +74,7 @@ fn many_cases(test: TestState) -> Unit !{IO} =
     let chunks = list_append(many_chunks(500, "abcd", Nil), [text("\nnext")])
     assert_eq(test, "a line spread over many reads is joined whole",
       show_feed(chunks),
-      "L:" ++ string.repeat("abcd", 500) ++ " /next")
+      "L:" ++ string.repeat_dl(500, "abcd") ++ " /next")
     let many_lines = many_chunks(300, "x\n", Nil)
     assert_eq(test, "many short lines each come out",
       show_feed(many_lines),

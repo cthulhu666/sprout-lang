@@ -311,7 +311,7 @@ fn idled(ch: Chan (Signal m), tick_ms: Int, held: Bytes) -> Unit !{IO} =
 export fn escape_timed_out(held: Bytes) -> Bool =
   if bytes.length(held) != 1 then false
   else
-    match bytes.get(held, 0) with
+    match bytes.get_dl(0, held) with
     | Just b -> b == 27
     | Nothing -> false
 

@@ -105,13 +105,13 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  !string.starts_with(out, "ERR: ")
+  !string.starts_with_dl("ERR: ", out)
 
 fn has(out: String, needle: String) -> Bool =
-  string.contains(out, needle)
+  string.contains_dl(needle, out)
 
 fn count(out: String, needle: String) -> Int =
-  list_length(string.split(out, needle)) - 1
+  list_length(string.split_dl(needle, out)) - 1
 
 # `a` is live after the call (both arms return it), so a callee that can collect roots it. The
 # non-collecting `_unboxed` read pushes no root, so the whole module has no `call` to the push.
@@ -126,14 +126,14 @@ fn probe_live_string(name: String) -> String =
 # The inline Bytes read's hit block: the data word is loaded, then the byte, and nothing that can
 # allocate (a call) sits between. docs/inline-byte-reads-v0.md §4.2.
 fn hit_block(out: String) -> String =
-  let Just start = string.find(out, "ibr_hit_") else ""
-      tail = string.slice(out, start, string.length(out) - start)
-      Just stop = string.find(tail, "ibr_miss_") else tail
-  in string.slice(tail, 0, stop)
+  let Just start = string.find_dl("ibr_hit_", out) else ""
+      tail = string.slice_dl(start, string.length(out) - start, out)
+      Just stop = string.find_dl("ibr_miss_", tail) else tail
+  in string.slice_dl(0, stop, tail)
 
 fn data_then_byte_load(block: String) -> Bool =
-  match (string.find(block, "load i64"), string.find(block, "load i8")) with
-  | (Just word, Just byte) -> byte > word && !has(string.slice(block, word, byte - word), "call ")
+  match (string.find_dl("load i64", block), string.find_dl("load i8", block)) with
+  | (Just word, Just byte) -> byte > word && !has(string.slice_dl(word, byte - word, block), "call ")
   | _ -> false
 
 # -1 when the fixture does not translate, so neither assertion on the count passes vacuously.

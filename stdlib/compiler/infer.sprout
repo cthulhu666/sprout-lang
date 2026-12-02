@@ -1412,7 +1412,7 @@ fn infer_var_or_field(
   name: String,
   pos: source.SourcePos
 ) -> InferResult !{IO} =
-  match string.split_once(name, ".") with
+  match string.split_once_dl(".", name) with
   | Nothing -> infer_var(state, env, subst, eff_subst, name, pos)
   | Just (head, rest) ->
       match dict_get(head, env) with
@@ -1487,7 +1487,7 @@ fn has_key_with_prefix(prefix: String, keys: Vec String, i: Int) -> Bool =
     match vec_get(i, keys) with
     | Nothing -> false
     | Just k ->
-        if string.starts_with(k, prefix) then true
+        if string.starts_with_dl(prefix, k) then true
         else has_key_with_prefix(prefix, keys, i + 1)
 
 # Does the reference's own alias name the module the search landed on? The search
@@ -1497,10 +1497,10 @@ fn has_key_with_prefix(prefix: String, keys: Vec String, i: Int) -> Bool =
 # so requiring that agreement keeps the note honest; an `as` alias that does not
 # match simply gets no note, which is a missed lead rather than a wrong one.
 fn names_that_module(name: String, mod_name: String) -> Bool =
-  match string.split_once(name, ".") with
+  match string.split_once_dl(".", name) with
   | Nothing -> true
   | Just (alias, _) ->
-      mod_name == alias || string.ends_with(mod_name, "." ++ alias)
+      mod_name == alias || string.ends_with_dl("." ++ alias, mod_name)
 
 # The first environment key with the same last component, minus that component.
 # The value-side twin of `bundler.exporting_module`. Taking the first match is safe
@@ -1540,12 +1540,12 @@ fn declaring_module(leaf: String, keys: Vec String, i: Int, env: Dict types.Sche
 # `unresolved_name_hint`. A published record is in scope for anybody who imports
 # it, so "declared over there and withheld" is false of it.
 fn key_subject(k: String, env: Dict types.Scheme) -> String =
-  if string.starts_with(k, types.rec_marker_tag) then abstract_record_subject(k, env)
-  else if string.starts_with(k, "@") then ""
+  if string.starts_with_dl(types.rec_marker_tag, k) then abstract_record_subject(k, env)
+  else if string.starts_with_dl("@", k) then ""
   else k
 
 fn abstract_record_subject(k: String, env: Dict types.Scheme) -> String =
-  let Just(rec_name, _) = string.split_once(str_slice(k, str_len(types.rec_marker_tag), str_len(k)), ":") else ""
+  let Just(rec_name, _) = string.split_once_dl(":", str_slice(k, str_len(types.rec_marker_tag), str_len(k))) else ""
       Just _ = dict_get(abstract_record_marker(rec_name), env) else ""
   in rec_name
 
@@ -1829,7 +1829,7 @@ fn infer_call(
 # return the GetFieldExpr chain for it; else Nothing (a plain or module-qualified
 # call). Same head-first, value-wins rule as infer_var_or_field.
 fn dotted_field_callee(name: String, env: Dict types.Scheme, pos: source.SourcePos) -> Maybe ast.Expr =
-  match string.split_once(name, ".") with
+  match string.split_once_dl(".", name) with
   | Nothing -> Nothing
   | Just (head, rest) ->
       match dict_get(head, env) with
@@ -3190,7 +3190,7 @@ fn user_typed_args(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
   | Nil -> Nil
   | Cons (typed_ast.TDict _ _ _ _) rest -> user_typed_args(rest)
   | Cons (typed_ast.TVar name t p) rest ->
-      if string.starts_with(name, "__tc_") then user_typed_args(rest)
+      if string.starts_with_dl("__tc_", name) then user_typed_args(rest)
       else Cons(typed_ast.TVar(name, t, p), user_typed_args(rest))
   | Cons e rest -> Cons(e, user_typed_args(rest))
 
@@ -3408,12 +3408,12 @@ fn canonical_nested_token(a: ast.TypeExpr, prog_to_fresh: Dict types.Type,
 # a bare `== "#none"` test, or a "#app:" token falls into the head-variable path
 # and is decoded as a type variable name.
 fn is_arg_scanned_token(head_token: String) -> Bool =
-  head_token == "#none" || string.starts_with(head_token, "#app:")
+  head_token == "#none" || string.starts_with_dl("#app:", head_token)
 
 # Just the head constructor for a compound head, Nothing for a truly headless
 # constraint — i.e. "may I direct the argument scan?".
 fn arg_scan_head(head_token: String) -> Maybe String =
-  if string.starts_with(head_token, "#app:")
+  if string.starts_with_dl("#app:", head_token)
   then Just(app_body_head(str_slice(head_token, 5, str_len(head_token))))
   else Nothing
 
@@ -3421,7 +3421,7 @@ fn arg_scan_head(head_token: String) -> Maybe String =
 # argument-token list. A "#pos:" token inside that list carries its own colon,
 # which is why the split is at the FIRST one and not the last.
 fn app_body_head(body: String) -> String =
-  match string.split_once(body, ":") with
+  match string.split_once_dl(":", body) with
   | Just (h, _) -> h
   | Nothing -> body
 
@@ -3429,13 +3429,13 @@ fn app_body_head(body: String) -> String =
 # head alone — an argument that is not a bare variable, so there was nothing to
 # record.
 fn arg_scan_arg_tokens(head_token: String) -> List String =
-  if string.starts_with(head_token, "#app:")
+  if string.starts_with_dl("#app:", head_token)
   then app_body_arg_tokens(str_slice(head_token, 5, str_len(head_token)))
   else Nil
 
 fn app_body_arg_tokens(body: String) -> List String =
-  match string.split_once(body, ":") with
-  | Just (_, toks) -> string.split(toks, ",")
+  match string.split_once_dl(":", body) with
+  | Just (_, toks) -> string.split_dl(",", toks)
   | Nothing -> Nil
 
 # A compound-head constraint at a call. Each written argument decodes to the type this
@@ -3493,7 +3493,7 @@ fn token_typeexpr(t: String, var_te: String -> Maybe ast.TypeExpr) -> ast.TypeEx
       else
         match var_te(t) with
         | Just te -> te
-        | Nothing -> if string.starts_with(t, "#") || source.is_lowercase_name(t) then ast.TypeName("_") else ast.TypeName(t)
+        | Nothing -> if string.starts_with_dl("#", t) || source.is_lowercase_name(t) then ast.TypeName("_") else ast.TypeName(t)
 
 # A variable token at a call: a self-call's tokens are the caller's own source names
 # (its binding is monomorphic); any other callee's decode through its instantiation
@@ -3617,7 +3617,7 @@ fn scan_fwd_marker_entries(
 # Whether an @fwd marker key is for the given class. Callers pass keys already scanned
 # by `fwd_marker_tag`. Key format: "@fwd:" ++ tvar_name ++ ":" ++ class_name
 fn is_fwd_key_for_class(key: String, class_name: String) -> Bool =
-  string.ends_with(key, ":" ++ class_name)
+  string.ends_with_dl(":" ++ class_name, key)
 
 # When a function has multiple constraints for the same class (e.g. Eq a, Eq b), there are
 # two @fwd:*:Eq markers in env — one per prog_var.  resolve_via_fwd_or_scan picks the first
@@ -3822,7 +3822,7 @@ fn hole_tdict(class_name: String, pos: source.SourcePos) -> typed_ast.TypedExpr 
 # scheme_vars is exactly the binder list the position was computed against.
 # Legacy (non-positional) name tokens pass through unchanged.
 fn decode_constraint_var(token: String, callee: String, env: Dict types.Scheme) -> String =
-  if string.starts_with(token, "#pos:")
+  if string.starts_with_dl("#pos:", token)
   then
     match parse_int(str_slice(token, 5, str_len(token))) with
     | Just k ->
@@ -3916,7 +3916,7 @@ fn concrete_unsatisfiable_head(class_name: String, head_token: String, name: Str
 fn no_instance_message(class_name: String, head_str: String, env: Dict types.Scheme) -> String =
   "No instance of " ++ class_name ++ " for " ++ head_str ++ hint
   where hint = if deriving.hint_derivable(class_name)
-                  && string.contains(head_str, ".") && !string.starts_with(head_str, "stdlib.")
+                  && string.contains_dl(".", head_str) && !string.starts_with_dl("stdlib.", head_str)
                   && !stores_function(head_str, env)
                then "\n  hint: add `deriving (" ++ class_name ++ ")` to `" ++ string.after_last_dot(head_str) ++ "`"
                else ""
@@ -4076,7 +4076,7 @@ fn direct_superclasses(class_name: String, entries: List (String, types.Scheme))
 
 fn superclass_of(class_name: String, entry: (String, types.Scheme)) -> Maybe String =
   let (key, _) = entry
-  in string.strip_prefix(key, types.super_marker_prefix(class_name))
+  in string.strip_prefix_dl(types.super_marker_prefix(class_name), key)
 
 # Seed the direct @fwd marker and then transitively seed all superclass markers.
 # fresh_name and prog_var are wrapped at the boundary: the @fwd:* key is built
@@ -6932,11 +6932,11 @@ fn alias_decls_from_env(
   match entries with
   | [] -> acc
   | [(key, scheme) | rest] ->
-      if string.starts_with(key, types.alias_marker_prefix) then
+      if string.starts_with_dl(types.alias_marker_prefix, key) then
         match scheme with
         | types.Scheme _ _ ty _ _ ->
             alias_decls_from_env(rest,
-              dict_set(string.drop(key, string.length(types.alias_marker_prefix)), ty, acc))
+              dict_set(string.drop_dl(string.length(types.alias_marker_prefix), key), ty, acc))
       else alias_decls_from_env(rest, acc)
 
 # `pos` is the LAMBDA's position, threaded in so the error is constructed with a
@@ -10518,7 +10518,7 @@ fn seed_var(v: String) -> types.Type = types.TVar(types.tyvar_id(seed_var_prefix
 fn seed_vars(t: types.Type, acc: List String) -> List String =
   match t with
   | types.TVar id ->
-      match string.strip_prefix(types.tyvar_name(id), seed_var_prefix) with
+      match string.strip_prefix_dl(seed_var_prefix, types.tyvar_name(id)) with
       | Just v -> list_add_unique(v, acc)
       | Nothing -> acc
   | types.TConst _ -> acc
@@ -10798,7 +10798,7 @@ fn renamed_head_var(subst: Dict types.Type, vars: List String) -> Maybe (String,
   | [v | rest] ->
       let types.TConst id = unifier.apply_subst(subst, types.TVar(types.tyvar_id(inst_var_prefix ++ v)))
             else renamed_head_var(subst, rest)
-          Just h = string.strip_prefix(types.type_id_name(id), head_rigid_prefix)
+          Just h = string.strip_prefix_dl(head_rigid_prefix, types.type_id_name(id))
             else renamed_head_var(subst, rest)
       in Just((v, h))
 
@@ -10852,7 +10852,7 @@ fn constraint_text(c: ast.TypeConstraint, env: Dict types.Type) -> String =
 
 fn constraint_arg_text(te: ast.TypeExpr, env: Dict types.Type) -> String =
   let text = type_display(type_from_ast(te, env))
-  in if string.contains(text, " ") then "(" ++ text ++ ")" else text
+  in if string.contains_dl(" ", text) then "(" ++ text ++ ")" else text
 
 # A type read back off the comparison, under the names the message prints: a rigid
 # class or head variable by its display name, a free method variable by its own.
@@ -10866,18 +10866,18 @@ fn rigid_names(t: types.Type, class_names: Dict types.Type) -> types.Type =
   | types.TTuple ts -> types.TTuple(list_map(rigid_names(_, class_names), ts))
 
 fn rigid_name(name: String, t: types.Type, class_names: Dict types.Type) -> types.Type =
-  match string.strip_prefix(name, class_rigid_prefix) with
+  match string.strip_prefix_dl(class_rigid_prefix, name) with
   | Just w ->
       match dict_get(w, class_names) with
       | Just shown -> shown
       | Nothing -> types.TVar(types.tyvar_id(w))
   | Nothing ->
-      match string.strip_prefix(name, head_rigid_prefix) with
+      match string.strip_prefix_dl(head_rigid_prefix, name) with
       | Just h -> types.TVar(types.tyvar_id(h))
       | Nothing -> t
 
 fn unprefixed(name: String, prefix: String) -> String =
-  match string.strip_prefix(name, prefix) with
+  match string.strip_prefix_dl(prefix, name) with
   | Just rest -> rest
   | Nothing -> name
 
@@ -10915,7 +10915,7 @@ fn head_as_written(site: InstanceSite) -> types.Type =
 
 fn instance_site_label(site: InstanceSite) -> String =
   let head = type_display(head_as_written(site))
-  in string.after_last_dot(site.cls) ++ " " ++ (if string.contains(head, " ") then "(" ++ head ++ ")" else head)
+  in string.after_last_dot(site.cls) ++ " " ++ (if string.contains_dl(" ", head) then "(" ++ head ++ ")" else head)
 
 fn sig_text(p: SigParts, env: Dict types.Type) -> String =
   "(" ++ string.join(", ", list_map(maybe_type_text(_, env), p.params)) ++ ") -> "
@@ -12661,7 +12661,7 @@ fn match_fwd_marker_by_subst(
 
 # The type-variable name embedded in an "@fwd:{tvar}:{class}" key.
 fn fwd_key_tyvar_name(key: String, class_name: String) -> String =
-  string.slice_between(key, string.length(types.fwd_marker_tag), string.length(key) - string.length(":" ++ class_name))
+  string.slice_between_dl(string.length(types.fwd_marker_tag), string.length(key) - string.length(":" ++ class_name), key)
 
 # Does this "@fwd:{tvar}:{class}" key name a variable that the substitution has
 # identified with `v`? Both sides are substituted before comparison.
@@ -13501,7 +13501,7 @@ fn rename_each(ivs: List String, name: String, acc: Dict String) -> Dict String 
 # Every diagnostic below interpolates a class name after an article, and `a Applicative`
 # shipped.
 fn a_or_an(word: String) -> String =
-  if list_member(string.take(word, 1), ["A", "E", "I", "O", "U"]) then "an" else "a"
+  if list_member(string.take_dl(1, word), ["A", "E", "I", "O", "U"]) then "an" else "a"
 
 # How to name the subject in prose, and how to spell it inside a `where` clause. A
 # constructor short of its arguments is the subject itself: `Result e`, not `e`, which
@@ -14001,7 +14001,7 @@ fn fn_body_err(name: String, pos: source.SourcePos, msg: String) -> FnBody =
   # Every Unknown-variable / Unknown-constructor error is a hard error: accepting one
   # and substituting a dummy body masked real bugs, such as unresolved class-method
   # references like `__unresolved_Semigroup_a`.
-  if string.starts_with(name, "stdlib.compiler.")
+  if string.starts_with_dl("stdlib.compiler.", name)
   then FnBodyErr(pos, attribute_to_function("[DIAG] " ++ msg, name))
   else FnBodyErr(pos, attribute_to_function(msg, name))
 
@@ -14009,7 +14009,7 @@ fn fn_body_err(name: String, pos: source.SourcePos, msg: String) -> FnBody =
 # lines (see `unresolved_name_hint`) would otherwise get " in function f" stranded
 # below the explanation, attributing the note rather than the error.
 fn attribute_to_function(msg: String, name: String) -> String =
-  match string.split_once(msg, "\n") with
+  match string.split_once_dl("\n", msg) with
   | Nothing -> msg ++ " in function " ++ name
   | Just (head, rest) -> head ++ " in function " ++ name ++ "\n" ++ rest
 

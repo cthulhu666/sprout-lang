@@ -21,13 +21,13 @@ import stdlib.string as string
 # trigger AND used after it.
 
 fn contains(haystack: String, needle: String) -> Bool =
-  string.contains(haystack, needle)
+  string.contains_dl(needle, haystack)
 
 fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
-  match string.find(haystack, needle) with
+  match string.find_dl(needle, haystack) with
   | Nothing -> acc
   | Just pos ->
-      count_substrs(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+      count_substrs(string.slice_dl(pos + string.length(needle), string.length(haystack), haystack),
                     needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =
@@ -858,7 +858,7 @@ fn memsets(ir: String) -> Int = count(ir, "call void @llvm.memset")
 fn pops(ir: String) -> Int = count(ir, "call i64 @sprout_gc_pop_roots")
 
 fn before(ir: String, a: String, b: String) -> Bool =
-  match (string.find(ir, a), string.find(ir, b)) with
+  match (string.find_dl(a, ir), string.find_dl(b, ir)) with
   | (Just i, Just j) -> i < j
   | _ -> false
 

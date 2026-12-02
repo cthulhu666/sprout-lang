@@ -18,25 +18,25 @@ fn main() -> Unit !{IO} =
   run_suite("slice count semantics", [
     # --- String ---
     # An end-index reading of (6, 5) is empty, since 5 < 6.
-    check_eq("str third arg is a count", string.slice("hello world", 6, 5), "world"),
-    check_eq("str count mid", string.slice("hello", 1, 3), "ell"),
-    check_eq("str count zero", string.slice("hello", 2, 0), ""),
-    check_eq("str count clamps past end", string.slice("hello", 3, 100), "lo"),
+    check_eq("str third arg is a count", string.slice_dl(6, 5, "hello world"), "world"),
+    check_eq("str count mid", string.slice_dl(1, 3, "hello"), "ell"),
+    check_eq("str count zero", string.slice_dl(2, 0, "hello"), ""),
+    check_eq("str count clamps past end", string.slice_dl(3, 100, "hello"), "lo"),
     # An end-index reading of (2, 4) is "ll"; the count reading runs off the end and clamps.
-    check_eq("str count outruns an end-index reading", string.slice("hello", 2, 4), "llo"),
-    check_eq("str start past end", string.slice("hello", 9, 2), ""),
+    check_eq("str count outruns an end-index reading", string.slice_dl(2, 4, "hello"), "llo"),
+    check_eq("str start past end", string.slice_dl(9, 2, "hello"), ""),
 
     # --- Bytes: the same contract, previously untested at this level ---
-    check_eq("bytes third arg is a count", rendered(bytes.slice(from("hello world"), 6, 5)),
+    check_eq("bytes third arg is a count", rendered(bytes.slice_dl(6, 5, from("hello world"))),
              "world"),
-    check_eq("bytes count mid", rendered(bytes.slice(from("hello"), 1, 3)), "ell"),
-    check_eq("bytes count zero", rendered(bytes.slice(from("hello"), 2, 0)), ""),
-    check_eq("bytes count clamps past end", rendered(bytes.slice(from("hello"), 3, 100)), "lo"),
-    check_eq("bytes count outruns an end-index reading", rendered(bytes.slice(from("hello"), 2, 4)),
+    check_eq("bytes count mid", rendered(bytes.slice_dl(1, 3, from("hello"))), "ell"),
+    check_eq("bytes count zero", rendered(bytes.slice_dl(2, 0, from("hello"))), ""),
+    check_eq("bytes count clamps past end", rendered(bytes.slice_dl(3, 100, from("hello"))), "lo"),
+    check_eq("bytes count outruns an end-index reading", rendered(bytes.slice_dl(2, 4, from("hello"))),
              "llo"),
-    check_eq("bytes start past end", rendered(bytes.slice(from("hello"), 9, 2)), ""),
+    check_eq("bytes start past end", rendered(bytes.slice_dl(9, 2, from("hello"))), ""),
 
     # "Cześć" is 5 codepoints and 7 bytes; ś and ć are two bytes each.
-    check_eq("str counts codepoints", string.slice("Cześć", 3, 2), "ść"),
-    check_eq("bytes counts bytes", rendered(bytes.slice(from("Cześć"), 3, 2)), "ś")
+    check_eq("str counts codepoints", string.slice_dl(3, 2, "Cześć"), "ść"),
+    check_eq("bytes counts bytes", rendered(bytes.slice_dl(3, 2, from("Cześć"))), "ś")
   ])

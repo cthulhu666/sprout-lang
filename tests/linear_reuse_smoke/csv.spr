@@ -32,7 +32,7 @@ fn step(i: Int, c: Int, st: Csv) -> Csv =
 # The input is ROWS copies of one row, read by index so the input itself allocates nothing per row.
 fn scan(i: Int, n: Int, row: Bytes, len: Int, st: Csv) -> Csv =
   if i >= n then st
-  else scan(i + 1, n, row, len, step(i, bytes.get_or(row, i - (i / len) * len, 0), st))
+  else scan(i + 1, n, row, len, step(i, bytes.get_or_dl(i - (i / len) * len, 0, row), st))
 
 fn fields(st: Csv) -> Int =
   match st with

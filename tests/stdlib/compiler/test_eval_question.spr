@@ -56,11 +56,11 @@ fn run_cases(test: TestState, state: service.StartupState) -> Unit !{IO} =
 
     has_main <- eval_text("fn main() -> Unit !{IO} = print(\"x\")\n", "1", state)
     assert_true(test, "a buffer that declares main is refused by name",
-      string.contains(has_main, "\"ok\":false") && string.contains(has_main, "`main`"))
+      string.contains_dl("\"ok\":false", has_main) && string.contains_dl("`main`", has_main))
 
     trailing <- eval_text("", "1\nfn sneaky() -> Int = 2", state)
     assert_true(test, "declarations after the expression are rejected",
-      string.contains(trailing, "\"ok\":false"))
+      string.contains_dl("\"ok\":false", trailing))
 
 # The scratch dir is made on the first eval and removed by `shutdown_state`. Starts from a fresh
 # state and leaves a live scratch dir for the cases that follow.
@@ -153,7 +153,7 @@ fn link_failure_cases(test: TestState, state: service.StartupState) -> Unit !{IO
     | Ok names -> list_each(\n -> remove_in(objs, n), names)
     | Err e -> assert_true(test, "list the objects (" ++ fs.fs_error_message(e) ++ ")", false)
     broken <- eval_text("", "2 + 2", state)
-    assert_true(test, "an eval with no objects fails to link", string.contains(broken, "\"ok\":false"))
+    assert_true(test, "an eval with no objects fails to link", string.contains_dl("\"ok\":false", broken))
     let forgotten = service.runtime_objects_of(state)
     assert_true(test, "a link that found an object missing forgets the objects", is_nothing(forgotten))
     assert_evals(test, "the next eval compiles the objects again", "3 + 3", "6", state)
@@ -168,7 +168,7 @@ fn bad_ir_cases(test: TestState, state: service.StartupState) -> Unit !{IO} =
     broken <- eval_text("extern fn sprout_no_such_runtime_symbol(x: Int) -> Int\n",
                         "sprout_no_such_runtime_symbol(1)", state)
     assert_true(test, "a program that calls a symbol the runtime lacks fails to link",
-      string.contains(broken, "\"ok\":false") && string.contains(broken, "clang link failed"))
+      string.contains_dl("\"ok\":false", broken) && string.contains_dl("clang link failed", broken))
     let after = service.runtime_objects_of(state)
     assert_true(test, "the runtime objects are still recorded after that link failure", after == before)
     assert_evals(test, "the next eval links the recorded objects", "2 + 2", "4", state)

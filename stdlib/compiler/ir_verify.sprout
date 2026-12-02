@@ -51,7 +51,7 @@ fn at(site: Site, index: Int, text: String) -> String =
 
 # Operands that are not SSA values (immediates such as `0` or `-1`) are not uses.
 fn is_ssa(name: String) -> Bool =
-  string.starts_with(name, "%")
+  string.starts_with_dl("%", name)
 
 fn ssa_uses(op: sprout_ir.IROp) -> List String =
   list_filter(is_ssa, ir_rooting.op_uses(op))

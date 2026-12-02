@@ -204,11 +204,11 @@ fn split_header_lines(raw: String) -> ServerResult (Vec String) =
   if any(has_bare_terminator, lines) then Err(HttpInvalidRequest("malformed header line terminator"))
   else Ok(vec_from_list(lines))
 where
-  lines = string.split(raw, "\r\n")
+  lines = string.split_dl("\r\n", raw)
 
 # A segment already cut at its CRLF, so any CR or LF still in it is by definition bare.
 fn has_bare_terminator(line: String) -> Bool =
-  string.contains(line, "\r") || string.contains(line, "\n")
+  string.contains_dl("\r", line) || string.contains_dl("\n", line)
 
 # The raw name must be a non-empty token. Trimming it first read `Content-Length : 5`, a fold line
 # ` Content-Length: 5` and `X Y: 1` as headers that a stricter proxy in front refuses or ignores
@@ -221,7 +221,7 @@ fn parse_header_pair(pair: (String, String)) -> Maybe (String, String) =
       else Nothing
 
 fn parse_header_line(raw: String) -> Maybe (String, String) =
-  and_then(parse_header_pair, string.split_once(raw, ":"))
+  and_then(parse_header_pair, string.split_once_dl(":", raw))
 
 fn parse_header_lines(lines: Vec String, index: Int, total: Int, headers: Dict String) -> ServerResult (Dict String) =
   if index >= total then Ok(headers)
@@ -321,12 +321,12 @@ fn parse_content_length(headers: Dict String) -> ServerResult Int =
 # accepts exactly the blocks that decoding the whole would. A header-less request has an inverted
 # header window, which slices to empty.
 fn request_head(raw: Bytes, start: Int, body_start: Int) -> ServerResult (RequestLine, Dict String, Int) =
-  match bytes.find_from(raw, crlf(), start) with
+  match bytes.find_from_dl(crlf(), start, raw) with
   | Nothing -> Err(HttpInvalidRequest("missing request line terminator"))
   | Just line_end ->
       do
-        line <- decode_header_block(bytes.slice_between(raw, start, line_end))
-        block <- decode_header_block(bytes.slice_between(raw, line_end + 2, body_start - 4))
+        line <- decode_header_block(bytes.slice_between_dl(start, line_end, raw))
+        block <- decode_header_block(bytes.slice_between_dl(line_end + 2, body_start - 4, raw))
         req <- result_from_maybe(HttpInvalidRequest("invalid request line"), parse_request_line(line))
         headers <- parse_headers(block)
         content_length <- parse_body_framing(headers)
@@ -343,14 +343,14 @@ fn build_request(req: RequestLine, headers: Dict String, body: Bytes) -> HttpReq
 # a codepoint parses here and fails in `request_body`.
 fn complete_request(raw: Bytes, body_start: Int, head: (RequestLine, Dict String, Int)) -> Maybe HttpRequest =
   if bytes.length(raw) - body_start >= content_length then
-    Just(build_request(req, headers, bytes.slice(raw, body_start, content_length)))
+    Just(build_request(req, headers, bytes.slice_dl(body_start, content_length, raw)))
   else Nothing
 where
   (req, headers, content_length) = head
 
 # Frames an already-read request the way the socket path does, over the same bytes.
 export fn parse(raw: String) -> ServerResult HttpRequest =
-  match bytes.find(block, crlf_crlf()) with
+  match bytes.find_dl(crlf_crlf(), block) with
   | Nothing -> Err(HttpInvalidRequest("missing header terminator"))
   | Just at -> parse_block(block, at + 4)
 where
@@ -412,7 +412,7 @@ fn parse_block(raw: Bytes, body_start: Int) -> ServerResult HttpRequest =
 #
 # Returns the block read so far together with the BYTE offset just past the terminator. That offset is
 # where the body starts, and it is a byte count by construction — the old code derived it from a
-# codepoint index via `string.byte_length(string.take(text, body_start))`, which was correct but only
+# codepoint index via `string.byte_length(string.take_dl(body_start, text))`, which was correct but only
 # because that conversion was got right.
 fn crlf_crlf() -> Bytes =
   bytes.from_string("\r\n\r\n")
@@ -439,7 +439,7 @@ fn read_until_headers(conn: borrowing TcpConnection, parts: List Builder, total:
 # `match` inside the `do` above cannot carry them.
 fn scan_for_terminator(conn: borrowing TcpConnection, parts: List Builder, total: Int, overlap: Bytes,
                        chunk: Bytes, deadline: Int, max_bytes: Int) -> ServerResult (Bytes, Int) !{IO} =
-  match bytes.find(probe, crlf_crlf()) with
+  match bytes.find_dl(crlf_crlf(), probe) with
   # `probe` index 0 sits at absolute byte `total - |overlap|`, so the terminator ends 4 bytes past the
   # match in that frame of reference.
   | Just at -> Ok((build_chunks(grown), total - bytes.length(overlap) + at + 4))
@@ -448,7 +448,7 @@ fn scan_for_terminator(conn: borrowing TcpConnection, parts: List Builder, total
 where
   probe = bytes.append(overlap, chunk)
   grown = Cons(bytes.builder_bytes(chunk), parts)
-  next_overlap = bytes.take_last(probe, 3)
+  next_overlap = bytes.take_last_dl(3, probe)
 
 # `parts` is newest-first, as both read loops prepend.
 fn build_chunks(parts: List Builder) -> Bytes =
@@ -473,11 +473,11 @@ fn read_request(conn: borrowing TcpConnection, config: ServerConfig, pending: (B
 # its blank line. A block already in `pending` is used where it is; otherwise the unread bytes are
 # copied once and the socket is read for the rest.
 fn header_block(conn: borrowing TcpConnection, pending: (Bytes, Int), deadline: Int, max_bytes: Int) -> ServerResult (Bytes, Int, Int) !{IO} =
-  match bytes.find_from(buf, crlf_crlf(), from) with
+  match bytes.find_from_dl(crlf_crlf(), from, buf) with
   | Just at -> capped((buf, from, at + 4), max_bytes)
   | Nothing ->
       do
-        block <- try scan_for_terminator(conn, Nil, 0, bytes.empty(), bytes.drop(buf, from), deadline, max_bytes)
+        block <- try scan_for_terminator(conn, Nil, 0, bytes.empty(), bytes.drop_dl(from, buf), deadline, max_bytes)
         capped(from_start(block), max_bytes)
 where
   (buf, from) = pending
@@ -570,9 +570,9 @@ fn continue_read_request(conn: borrowing TcpConnection, raw: Bytes, body_start: 
           # Total, scaled by the promised size: enough time to receive `content_length` bytes at
           # `min_rate_bps`, plus `body_ms` of grace. Never re-armed, so occupancy is bounded.
           body_deadline <- deadline_in(config.body_ms + rate_ms(content_length, config.min_rate_bps))
-          full <- try read_body(conn, bytes.drop(raw, body_start), content_length, body_deadline)
+          full <- try read_body(conn, bytes.drop_dl(body_start, raw), content_length, body_deadline)
           # The final chunk can overshoot: past `content_length` is the next request, not this body.
-          Ok((build_request(req, headers, bytes.slice(full, 0, content_length)), (full, content_length)))
+          Ok((build_request(req, headers, bytes.slice_dl(0, content_length, full)), (full, content_length)))
 where
   (req, headers, content_length) = prefix
 
@@ -815,7 +815,7 @@ export type Route (..) =
 # `request_path` returns the raw target including any `?query`, so match on the path
 # up to the first `?` — otherwise `/search?q=foo` would never match a `/search` route.
 fn path_before_query(path: String) -> String =
-  match string.split_once(path, "?") with
+  match string.split_once_dl("?", path) with
   | Nothing -> path
   | Just parts -> match parts with | (base, _) -> base
 
@@ -892,7 +892,7 @@ fn value_for(name: String, pair: (String, String)) -> Maybe String =
 
 # The raw query substring after the first `?` in the target, "" if there is none.
 export fn query_string(req: HttpRequest) -> String =
-  match string.split_once(request_path(req), "?") with
+  match string.split_once_dl("?", request_path(req)) with
   | Nothing -> ""
   | Just parts -> match parts with | (_, query) -> query
 
@@ -916,7 +916,7 @@ where
 # The media type of a Content-Type header, lowercased, without any `;` parameters
 # (so "application/x-www-form-urlencoded; charset=utf-8" -> the bare media type).
 fn media_type(content_type: String) -> String =
-  match string.split_once(content_type, ";") with
+  match string.split_once_dl(";", content_type) with
   | Nothing -> string.to_lower_ascii(string.trim(content_type))
   | Just parts -> match parts with | (media, _) -> string.to_lower_ascii(string.trim(media))
 
@@ -962,8 +962,8 @@ where
 # `"abc"` -> `abc`, and anything else unchanged.
 fn unquoted(value: String) -> String =
   if string.length(value) >= 2
-     && string.starts_with(value, "\"") && string.ends_with(value, "\"") then
-    string.slice_between(value, 1, string.length(value) - 1)
+     && string.starts_with_dl("\"", value) && string.ends_with_dl("\"", value) then
+    string.slice_between_dl(1, string.length(value) - 1, value)
   else value
 
 # Printable ASCII without DQUOTE, semicolon or backslash. `cookie-octet` (RFC 6265
@@ -986,7 +986,7 @@ fn cookie_segments(segs: List String,
   match segs with
   | [] -> acc
   | [seg | rest] ->
-      match string.split_once(string.trim(seg), "=") with
+      match string.split_once_dl("=", string.trim(seg)) with
       | Nothing -> cookie_segments(rest, acc)
       | Just parts ->
           match parts with
@@ -1005,7 +1005,7 @@ export fn cookie_pairs(req: HttpRequest) -> Vec (String, String) =
   match request_header("cookie", req) with
   | Nothing -> vec_empty()
   | Just raw ->
-      vec_from_list(list_builder_build(cookie_segments(string.split(raw, ";"),
+      vec_from_list(list_builder_build(cookie_segments(string.split_dl(";", raw),
                                                        list_builder_empty)))
 
 # First value for `name`, or Nothing. A cookie's own name is case-SENSITIVE, unlike
@@ -1158,7 +1158,7 @@ fn bump(count: Ref Int, by: Int) -> Unit !{IO} =
 
 # RFC 9110 §7.6.1: connection options are a comma-separated list, matched case-insensitively.
 fn lists_close(options: String) -> Bool =
-  any(\opt -> string.to_lower_ascii(string.trim(opt)) == "close", string.split(options, ","))
+  any(\opt -> string.to_lower_ascii(string.trim(opt)) == "close", string.split_dl(",", options))
 
 # RFC 9112 §9.3: an HTTP/1.1 request persists unless it carries the `close` option. Persistence is
 # opt-in for HTTP/1.0 and not implemented, so a 1.0 request closes.
@@ -1250,7 +1250,7 @@ where
   (buf, at) = pending
   from = past_empty_lines(buf, at)
   # A CR ending the read may be half of an empty line whose LF has not arrived.
-  held_cr = bytes.length(buf) == from + 1 && bytes.get_or(buf, from, -1) == 13
+  held_cr = bytes.length(buf) == from + 1 && bytes.get_or_dl(from, -1, buf) == 13
 
 # Takes no buffer, so the last request's, which may hold a large body, is not kept alive for
 # `idle_ms`. The deadline is checked before each read, since a read that finds data returns without
@@ -1270,7 +1270,7 @@ fn after_cr(held_cr: Bool, first: Bytes) -> Bytes =
   if held_cr then bytes.append(bytes.singleton(13), first) else first
 
 fn past_empty_lines(buf: Bytes, at: Int) -> Int =
-  if bytes.get_or(buf, at, -1) == 13 && bytes.get_or(buf, at + 1, -1) == 10 then past_empty_lines(buf, at + 2)
+  if bytes.get_or_dl(at, -1, buf) == 13 && bytes.get_or_dl(at + 1, -1, buf) == 10 then past_empty_lines(buf, at + 2)
   else at
 
 # A HEAD reply is the header block a GET would get, Content-Length included, and no body (RFC 9110

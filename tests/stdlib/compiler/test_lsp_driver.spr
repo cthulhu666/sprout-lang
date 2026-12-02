@@ -239,9 +239,9 @@ fn cases(short_qualified: String, short_selective: String, long_qualified: Strin
       "{\"range\":{\"start\":{\"line\":0,\"character\":0},"
         ++ "\"end\":{\"line\":0,\"character\":0}},\"severity\":2,\"message\":\"meh\"}"),
     check_eq("go-to-definition follows a short-form alias import",
-      string.contains(short_qualified, "/math/int.sprout"), true),
+      string.contains_dl("/math/int.sprout", short_qualified), true),
     check_eq("go-to-definition follows a short-form selective import",
-      string.contains(short_selective, "/math/int.sprout"), true),
+      string.contains_dl("/math/int.sprout", short_selective), true),
     check_eq("a short and a `stdlib.` spelling find the same file",
       short_qualified, long_qualified),
     check_eq("go-to-definition finds nothing when the stdlib root cannot be listed",

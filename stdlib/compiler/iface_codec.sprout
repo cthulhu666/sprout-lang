@@ -575,7 +575,7 @@ fn filter_dict_entries(entries: Vec (String, types.Scheme), i: Int, total: Int, 
     | Nothing -> filter_dict_entries(entries, i + 1, total, prefix, acc)
     | Just entry -> match entry with
         | (name, scheme) ->
-            if string.starts_with(name, prefix) then
+            if string.starts_with_dl(prefix, name) then
               filter_dict_entries(entries, i + 1, total, prefix, Cons (NamedScheme(name, scheme), acc))
             else filter_dict_entries(entries, i + 1, total, prefix, acc)
 
@@ -793,7 +793,7 @@ fn collect_ctor_infos_from_decls(decls: List typed_ast.TypedDecl, prefix: String
       | typed_ast.TPassThrough inner_decl ->
           match inner_decl with
           | ast.TypeDecl name type_params ctors _ _ _ _ ->
-              if string.starts_with(name, prefix) then
+              if string.starts_with_dl(prefix, name) then
                 collect_ctor_infos_from_decls(rest, prefix,
                   collect_ctors_for_type(ctors, name, make_local_vars(type_params), acc))
               else collect_ctor_infos_from_decls(rest, prefix, acc)
@@ -843,7 +843,7 @@ fn collect_class_infos_from_decls(decls: List typed_ast.TypedDecl, prefix: Strin
       | typed_ast.TPassThrough inner_decl ->
           match inner_decl with
           | ast.ClassDecl name type_params methods superclasses _ ->
-              if string.starts_with(name, prefix) then
+              if string.starts_with_dl(prefix, name) then
                 collect_class_infos_from_decls(rest, prefix,
                   Cons(build_class_info(name, type_params, methods, superclasses), acc))
               else collect_class_infos_from_decls(rest, prefix, acc)
@@ -901,7 +901,7 @@ fn collect_instance_infos_from_decls(decls: List typed_ast.TypedDecl, prefix: St
       | typed_ast.TInstanceDecl constraint _ _ ->
           match constraint with
           | ast.TypeConstraint class_name type_args ->
-              if string.starts_with(class_name, prefix) then
+              if string.starts_with_dl(prefix, class_name) then
                 collect_instance_infos_from_decls(rest, prefix,
                   Cons(build_instance_info(class_name, type_args), acc))
               else collect_instance_infos_from_decls(rest, prefix, acc)

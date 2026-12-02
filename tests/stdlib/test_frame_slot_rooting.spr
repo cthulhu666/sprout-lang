@@ -115,9 +115,9 @@ fn main() -> Unit !{IO} =
     final <- ref_read(log)
     assert_eq(state, "both parkers finished", string.length(final), 22)
     assert_true(state, "A's frame values survived the park",
-                string.contains(final, "AAAAAAAAAA"))
+                string.contains_dl("AAAAAAAAAA", final))
     assert_true(state, "B's frame values survived the park",
-                string.contains(final, "BBBBBBBBBB"))
+                string.contains_dl("BBBBBBBBBB", final))
 
     assert_eq(state, "deep non-tail recursion with a heap temporary per level",
               deep(up_to(5000, Nil), "!"), deep_ref(up_to(5000, Nil), "!", 0))

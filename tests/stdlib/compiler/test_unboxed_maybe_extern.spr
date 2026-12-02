@@ -70,9 +70,9 @@ fn main() -> Unit !{IO} =
             in
             [
               check_true("unboxed call emitted",
-                string.contains(ir, "@vector_get_unboxed")),
+                string.contains_dl("@vector_get_unboxed", ir)),
               check_true("payload split from the i128",
-                string.contains(ir, "lshr i128 ")),
+                string.contains_dl("lshr i128 ", ir)),
               check_true("no boxed vector_get call at match site",
-                !string.contains(ir, "call i64 @vector_get("))
+                !string.contains_dl("call i64 @vector_get(", ir))
             ])

@@ -36,28 +36,28 @@ fn fold_bytes(s: String, i: Int, acc: Int) -> Int =
   else fold_bytes(s, i + 1, add_byte(acc, str_byte_at(s, i)))
 
 fn agrees_with_bytes(s: String, i: Int) -> Bool =
-  string.byte_at_or(s, i, -1) == bytes.get_or(bytes.from_string(s), i, -1)
+  string.byte_at_or_dl(i, -1, s) == bytes.get_or_dl(i, -1, bytes.from_string(s))
 
 fn main() -> Unit !{IO} =
   run_suite("str_byte_at", [
-    check_eq("first", string.byte_at_or("abc", 0, -1), 97),
-    check_eq("last", string.byte_at_or("abc", 2, -1), 99),
-    check_eq("negative", string.byte_at_or("abc", -1, -1), -1),
-    check_eq("at length", string.byte_at_or("abc", 3, -1), -1),
-    check_eq("huge offset", string.byte_at_or("abc", 9223372036854775807, -1), -1),
-    check_eq("empty", string.byte_at_or("", 0, -1), -1),
-    check_eq("e-acute first byte", string.byte_at_or("é", 0, -1), 195),
-    check_eq("e-acute second byte", string.byte_at_or("é", 1, -1), 169),
-    check_eq("e-acute past end", string.byte_at_or("é", 2, -1), -1),
-    check_eq("fallback returned as given", string.byte_at_or("abc", -1, 7), 7),
+    check_eq("first", string.byte_at_or_dl(0, -1, "abc"), 97),
+    check_eq("last", string.byte_at_or_dl(2, -1, "abc"), 99),
+    check_eq("negative", string.byte_at_or_dl(-1, -1, "abc"), -1),
+    check_eq("at length", string.byte_at_or_dl(3, -1, "abc"), -1),
+    check_eq("huge offset", string.byte_at_or_dl(9223372036854775807, -1, "abc"), -1),
+    check_eq("empty", string.byte_at_or_dl(0, -1, ""), -1),
+    check_eq("e-acute first byte", string.byte_at_or_dl(0, -1, "é"), 195),
+    check_eq("e-acute second byte", string.byte_at_or_dl(1, -1, "é"), 169),
+    check_eq("e-acute past end", string.byte_at_or_dl(2, -1, "é"), -1),
+    check_eq("fallback returned as given", string.byte_at_or_dl(-1, 7, "abc"), 7),
     check_eq("boxed in range", boxed_or("abc", 1, -1), 98),
     check_eq("boxed out of range", boxed_or("abc", 3, -1), -1),
     check_eq("boxed high byte", boxed_or("é", 0, -1), 195),
     check_eq("stored in range", stored_or("é", 1, -1), 169),
     check_eq("stored out of range", stored_or("é", 2, -1), -1),
-    check_eq("four-byte scalar, first byte", string.byte_at_or("😀", 0, -1), 240),
-    check_eq("four-byte scalar, last byte", string.byte_at_or("😀", 3, -1), 128),
-    check_eq("four-byte scalar, past end", string.byte_at_or("😀", 4, -1), -1),
+    check_eq("four-byte scalar, first byte", string.byte_at_or_dl(0, -1, "😀"), 240),
+    check_eq("four-byte scalar, last byte", string.byte_at_or_dl(3, -1, "😀"), 128),
+    check_eq("four-byte scalar, past end", string.byte_at_or_dl(4, -1, "😀"), -1),
     check_eq("split, both in range", pair_sum("é", 0, 1), 364),
     check_eq("split, second past end", pair_sum("é", 0, 2), -1),
     check_eq("split, negative first", pair_sum("é", -1, 1), -1),

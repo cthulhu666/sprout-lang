@@ -31,11 +31,11 @@ fn main() -> Unit !{IO} =
     assert_true(
       state,
       "fresh type var is unspellable by users (\"$\"-prefixed)",
-      string.starts_with(tv, "$t")
+      string.starts_with_dl("$t", tv)
     )
     assert_true(
       state,
       "fresh effect var is unspellable by users (\"$\"-prefixed)",
-      string.starts_with(ev, "$e")
+      string.starts_with_dl("$e", ev)
     )
     summary(state)

@@ -46,7 +46,7 @@ fn expect_timed_out(conn: borrowing TcpConnection, label: String) -> Unit !{IO} 
   match read_response(conn) with
   | Ok (head, _) ->
       match read_to_end(conn) with
-      | Ok rest -> mark(label, rest == "" && string.contains(head, "HTTP/1.1 408"), head)
+      | Ok rest -> mark(label, rest == "" && string.contains_dl("HTTP/1.1 408", head), head)
       | Err e -> mark(label, false, e)
   | Err e -> mark(label, false, e)
 

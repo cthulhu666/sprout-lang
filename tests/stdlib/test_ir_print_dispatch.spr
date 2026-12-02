@@ -23,7 +23,7 @@ fn compile_source(name: String, text: String, root: String) -> String !{IO} =
     emitted_ir(path, root)
 
 fn occurrences(haystack: String, needle: String) -> Int =
-  list_length(string.split(haystack, needle)) - 1
+  list_length(string.split_dl(needle, haystack)) - 1
 
 fn main() -> Unit !{IO} =
   do
@@ -34,38 +34,38 @@ fn main() -> Unit !{IO} =
         do
           sinks <- compile_source("sinks",
             "fn main() -> Unit !{IO} =\n  do\n    print_str(\"out\")\n    eprint(\"err\")\n", root)
-          assert_true(state, "print_str/eprint program compiles", string.contains(sinks, "define "))
+          assert_true(state, "print_str/eprint program compiles", string.contains_dl("define ", sinks))
           assert_true(state, "print_str is a plain i64 call",
-            string.contains(sinks, "call i64 @print_str(i64"))
+            string.contains_dl("call i64 @print_str(i64", sinks))
           assert_true(state, "eprint is a plain i64 call",
-            string.contains(sinks, "call i64 @eprint(i64"))
-          assert_true(state, "no @eprint_str in the IR", !string.contains(sinks, "@eprint_str"))
-          assert_true(state, "no ptr-taking @print_str", !string.contains(sinks, "@print_str(ptr"))
-          assert_true(state, "no ptr-taking @eprint", !string.contains(sinks, "@eprint(ptr"))
+            string.contains_dl("call i64 @eprint(i64", sinks))
+          assert_true(state, "no @eprint_str in the IR", !string.contains_dl("@eprint_str", sinks))
+          assert_true(state, "no ptr-taking @print_str", !string.contains_dl("@print_str(ptr", sinks))
+          assert_true(state, "no ptr-taking @eprint", !string.contains_dl("@eprint(ptr", sinks))
           assert_eq(state, "print_str is declared once",
             occurrences(sinks, "declare i64 @print_str(i64)"), 1)
           assert_eq(state, "eprint is declared once",
             occurrences(sinks, "declare i64 @eprint(i64)"), 1)
           assert_true(state, "no @print_value in the String sinks' IR",
-            !string.contains(sinks, "@print_value"))
+            !string.contains_dl("@print_value", sinks))
 
           valued <- compile_source("valued",
             "fn main() -> Unit !{IO} =\n  do\n    list_each(eprint, [\"a\"])\n    list_each(print_str, [\"b\"])\n", root)
-          assert_true(state, "sinks as values compile", string.contains(valued, "define "))
+          assert_true(state, "sinks as values compile", string.contains_dl("define ", valued))
           assert_true(state, "eprint as a value wraps a plain @eprint(i64 call",
-            string.contains(valued, "call i64 @eprint(i64"))
+            string.contains_dl("call i64 @eprint(i64", valued))
           assert_true(state, "print_str as a value wraps a plain @print_str(i64 call",
-            string.contains(valued, "call i64 @print_str(i64"))
-          assert_true(state, "no @eprint_str behind a wrapper", !string.contains(valued, "@eprint_str"))
+            string.contains_dl("call i64 @print_str(i64", valued))
+          assert_true(state, "no @eprint_str behind a wrapper", !string.contains_dl("@eprint_str", valued))
           assert_eq(state, "eprint stays declared once as a value",
             occurrences(valued, "declare i64 @eprint(i64)"), 1)
 
           printed <- compile_source("printed",
             "fn main() -> Unit !{IO} =\n  do\n    print(\"hello\")\n    print(42)\n    print(true)\n    print('z')\n", root)
-          assert_true(state, "print over String/Int/Bool/Char compiles", string.contains(printed, "define "))
+          assert_true(state, "print over String/Int/Bool/Char compiles", string.contains_dl("define ", printed))
           assert_true(state, "print writes through @print_str(i64",
-            string.contains(printed, "call i64 @print_str(i64"))
-          assert_true(state, "no ptr-taking @print_str in the IR of print", !string.contains(printed, "@print_str(ptr"))
+            string.contains_dl("call i64 @print_str(i64", printed))
+          assert_true(state, "no ptr-taking @print_str in the IR of print", !string.contains_dl("@print_str(ptr", printed))
           assert_true(state, "no @print_value in the IR of print over String/Int/Bool/Char",
-            !string.contains(printed, "@print_value"))
+            !string.contains_dl("@print_value", printed))
     summary(state)

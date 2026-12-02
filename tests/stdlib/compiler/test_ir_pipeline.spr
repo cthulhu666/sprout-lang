@@ -43,9 +43,9 @@ fn main() -> Unit !{IO} =
                 # Both paths must produce output containing "define" blocks.
                 [
                   check_true("streaming IR contains define",
-                    string.contains(streaming_ir, "define ")),
+                    string.contains_dl("define ", streaming_ir)),
                   check_true("batch IR contains define",
-                    string.contains(batch_ir, "define ")),
+                    string.contains_dl("define ", batch_ir)),
 
                   # Both paths must produce byte-identical IR.
                   check_eq("streaming IR matches batch IR",
