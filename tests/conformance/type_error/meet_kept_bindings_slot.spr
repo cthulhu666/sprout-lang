@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.11, "Two halves": `slot` takes `k` at `!{e}`, so `k(())`
+# performs `e` and `h2` is under-declared.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn h2(slot: (Unit -> Unit !{e}) -> Unit, k) -> Unit = let _ = slot(k) in k(())
+#~^ ERROR
+
+fn p() -> Unit = h2(\g -> (), \u -> print("x"))
+
+fn main() -> Unit !{IO} = p()

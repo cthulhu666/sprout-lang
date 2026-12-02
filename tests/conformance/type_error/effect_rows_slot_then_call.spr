@@ -1,0 +1,20 @@
+module main
+
+# effect-handlers-v0.md §6.10: `same(f, inc)` and then `keep_io(f)` cap and floor `f`'s
+# arrow. `run(shout_inc)` still reaches `h` through the call's row.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn keep_io(g: Int -> Int !{IO}) -> Unit = ()
+
+fn h() -> Int =
+  let run = \f -> let _ = same(f, inc) in let _ = keep_io(f) in f(1) in
+  run(shout_inc)
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

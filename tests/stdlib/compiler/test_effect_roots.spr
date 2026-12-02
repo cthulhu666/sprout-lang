@@ -1,0 +1,62 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+
+# A call's row is read at its floor only where no root reaches the variable
+# (docs/effect-handlers-v0.md §6.10). Bounds are written into the effect substitution by
+# hand, as `effect_occurs_row` does: `@lo:v` a floor, `@hi:v` a ceiling, `@rigid:v` a mark.
+
+fn arrow(e: types.Effect) -> types.Type =
+  types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
+
+let v: types.Effect = types.effect_var("v")
+
+let w: types.Effect = types.effect_var("w")
+
+let floor_pure: Dict types.Effect = dict_set("@lo:v", types.effect_pure, dict_empty())
+
+let cap_pure: Dict types.Effect = dict_set("@hi:v", types.effect_pure, dict_empty())
+
+fn read(subst: Dict types.Type, es: Dict types.Effect, roots: List types.Type,
+        e: types.Effect) -> types.Effect =
+  unifier.effect_at_floor_unreached(subst, es, roots, e)
+
+fn bound_type(name: String, t: types.Type) -> Dict types.Type =
+  dict_set(name, t, dict_empty())
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_roots", [
+    check_eq("a variable with a pure floor and no root reads as pure",
+      read(dict_empty(), floor_pure, Nil, v), types.effect_pure),
+    check_eq("a variable with a pure cap and no root reads as pure",
+      read(dict_empty(), cap_pure, Nil, v), types.effect_pure),
+    check_eq("a root arrow holding the variable keeps it",
+      read(dict_empty(), floor_pure, [arrow(v)], v), v),
+    check_eq("a root that does not hold it leaves it to the floor",
+      read(dict_empty(), floor_pure, [arrow(w)], v), types.effect_pure),
+    check_eq("a type variable bound to an arrow with it is a root that holds it",
+      read(bound_type("p", arrow(v)), floor_pure, [types.TVar(types.tyvar_id("p"))], v), v),
+    check_eq("an effect alias in a root resolves to the variable",
+      read(dict_empty(), dict_set("u", v, floor_pure), [arrow(types.effect_var("u"))], v), v),
+    check_eq("the arrow's own effect, inside a tuple root, counts",
+      read(dict_empty(), floor_pure, [types.TTuple([types.type_bool(), arrow(v)])], v), v),
+    check_eq("the argument of a type application counts",
+      read(dict_empty(), floor_pure,
+           [types.TApp(types.TConst(types.type_id("Vec")), arrow(v))], v), v),
+    check_eq("a thunk's effect counts",
+      read(dict_empty(), floor_pure, [types.TThunk(types.type_int(), v)], v), v),
+    check_eq("a variable nothing met stays a variable",
+      read(dict_empty(), dict_empty(), Nil, v), v),
+    check_eq("a rigid variable stays",
+      read(dict_empty(), dict_set("@rigid:v", types.effect_var("e"), floor_pure), Nil, v), v),
+    check_eq("an IO binding reads as IO whatever the roots hold",
+      read(dict_empty(), dict_set("v", types.effect_io, floor_pure), [arrow(v)], v), types.effect_io),
+    check_eq("in a row, the reached variable stays and the closed one is read",
+      read(dict_empty(), dict_set("@lo:w", types.effect_pure, floor_pure), [arrow(v)],
+           types.effect_row(Nil, ["v", "w"])), v),
+    check_eq("in a row, no root closes every variable with a floor",
+      read(dict_empty(), dict_set("@lo:w", types.effect_pure, floor_pure), Nil,
+           types.effect_row(Nil, ["v", "w"])), types.effect_pure),
+    check_eq("in a row, a variable without a bound stays beside a closed one",
+      read(dict_empty(), floor_pure, Nil, types.effect_row(Nil, ["v", "w"])), w)
+  ])

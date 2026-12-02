@@ -1,0 +1,236 @@
+import stdlib.test (TestCase, check_eq, check_true, run_suite)
+import stdlib.string as string
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+
+# Every cell of §6.2's meet (docs/effect-handlers-v0.md §6.11), read off the unifier
+# directly: a value of one shape entering a slot of another, directionally
+# (`unify_actual_expected`) and exactly (an invariant `Ref` argument).
+#
+# `arrow_effect_meet`, `exact_effect_meet` and `effect_slot_meet` are not exported, so
+# each cell goes through the arrows that reach them. A shape is an effect plus the
+# bounds it stands on. Bounds sit in the effect substitution under `@lo:`, `@hi:` and
+# `@rigid:` keys, which is how `effect_io_row` and `effect_occurs_row` write them by hand.
+# The value's variables are `v`, `w`, `r`; the slot's are `s`, `t`, `q`.
+#
+# Directional cells carry the kind of the failure (the table in §6.11); exact cells only
+# the verdict, since an exact failure is reworded for the invariant type.
+#
+# An "IO floor" is a binding as well as a floor: S2c-3 keeps master's bindings, so that
+# shape reads as IO. A rigid variable's written name is `e` on the value side and `f` on
+# the slot side. A cell the unifier gets wrong today fails here until S2c-3 lands.
+
+type Shape (..) =
+  | Shape String types.Effect (List (String, types.Effect))
+
+fn shape_name(s: Shape) -> String =
+  match s with
+  | Shape n _ _ -> n
+
+fn shape_effect(s: Shape) -> types.Effect =
+  match s with
+  | Shape _ e _ -> e
+
+fn shape_state(s: Shape) -> List (String, types.Effect) =
+  match s with
+  | Shape _ _ st -> st
+
+# `a` and `b` name the flexible variables, `rig` the rigid one and `written` its source
+# spelling.
+fn shape(i: Int, a: String, b: String, rig: String, written: String) -> Shape =
+  if i == 0 then Shape("pure", types.effect_pure, [])
+  else if i == 1 then Shape("IO", types.effect_io, [])
+  else if i == 2 then Shape("var", types.effect_var(a), [])
+  else if i == 3 then Shape("var floor {}", types.effect_var(a), [("@lo:" ++ a, types.effect_pure)])
+  else if i == 4 then
+    Shape("var floor IO", types.effect_var(a), [("@lo:" ++ a, types.effect_io), (a, types.effect_io)])
+  else if i == 5 then Shape("var ceiling pure", types.effect_var(a), [("@hi:" ++ a, types.effect_pure)])
+  else if i == 6 then Shape("var ceiling IO", types.effect_var(a), [("@hi:" ++ a, types.effect_io)])
+  else if i == 7 then Shape("rigid", types.effect_var(rig), [("@rigid:" ++ rig, types.effect_var(written))])
+  else if i == 8 then Shape("row {IO | 1 var}", types.effect_row(["IO"], [a]), [])
+  else Shape("row {IO | 2 vars}", types.effect_row(["IO"], [a, b]), [])
+
+fn value_shape(i: Int) -> Shape = shape(i, "v", "w", "r", "e")
+
+fn slot_shape(i: Int) -> Shape = shape(i, "s", "t", "q", "f")
+
+fn state_of(entries: List (String, types.Effect)) -> Dict types.Effect =
+  list_fold(set_entry, dict_empty(), entries)
+
+fn set_entry(acc: Dict types.Effect, kv: (String, types.Effect)) -> Dict types.Effect =
+  let (k, e) = kv
+  in dict_set(k, e, acc)
+
+fn start(value: Shape, slot: Shape) -> Dict types.Effect =
+  state_of(list_append(shape_state(value), shape_state(slot)))
+
+fn arrow(e: types.Effect) -> types.Type =
+  types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
+
+fn ref_of(e: types.Effect) -> types.Type =
+  types.TApp(types.TConst(types.type_id("Ref")), arrow(e))
+
+# The value's arrow entering the slot's, as a call argument is judged.
+fn directional(value: Shape, slot: Shape) -> unifier.Unified =
+  unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), start(value, slot),
+                                arrow(shape_effect(value)), arrow(shape_effect(slot)))
+
+# The same two as the arguments of an invariant type.
+fn exactly(value: Shape, slot: Shape) -> unifier.Unified =
+  unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), start(value, slot),
+                                ref_of(shape_effect(value)), ref_of(shape_effect(slot)))
+
+# Which row of the §6.11 table a message is. The helpers are not exported, so the
+# opening words tell them apart: IO above a pure ceiling, IO above a ceiling of rigid
+# variables only, a rigid variable above a pure ceiling, above a ceiling holding IO,
+# above a ceiling naming another.
+fn failure_kind(msg: String) -> String =
+  if string.starts_with(msg, "a function that performs IO cannot be used where a pure one") then "io_pure"
+  else if string.starts_with(msg, "a function that performs IO cannot be used where one performing") then "io_rigid"
+  else if string.starts_with(msg, "a function that performs the effect variable") then
+    (if string.contains(msg, "where a pure one") then "rigid_pure"
+     else if string.contains(msg, "an `!{IO}` one is required") then "rigid_io"
+     else if string.contains(msg, "performing the effect variable") then "rigid_apart"
+     else "other: " ++ msg)
+  else "other: " ++ msg
+
+fn verdict_kind(u: unifier.Unified) -> String =
+  match u with
+  | unifier.UnifyOk _ _ -> "ok"
+  | unifier.UnifyErr msg -> failure_kind(msg)
+
+fn verdict_ok(u: unifier.Unified) -> String =
+  match u with
+  | unifier.UnifyOk _ _ -> "ok"
+  | unifier.UnifyErr _ -> "reject"
+
+fn nth_or(xs: List String, i: Int, fallback: String) -> String =
+  match xs with
+  | [] -> fallback
+  | [x | rest] -> if i == 0 then x else nth_or(rest, i - 1, fallback)
+
+let indices: List Int = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+# Rows are the value's shape, columns the slot's, both in `shape`'s order.
+# The failures of a value that is IO or holds IO, and of a rigid one, are the same
+# across the rows that read alike, so those rows repeat.
+let io_row: List String =
+  ["io_pure", "ok", "ok", "ok", "ok", "io_pure", "ok", "io_rigid", "ok", "ok"]
+
+let directional_table: List (List String) = [
+  # pure
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  # IO
+  io_row,
+  # var, var floor {}
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  # var floor IO reads as IO
+  io_row,
+  # var ceiling pure, var ceiling IO. An `!{IO}`-capped variable bound to a rigid one
+  # is rejected until bindings become aliases (§6.11 "Verdicts", meet_rigid_alias.spr).
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "rigid_io", "ok", "ok"],
+  # rigid
+  ["rigid_pure", "rigid_io", "ok", "ok", "rigid_io", "rigid_pure", "rigid_io", "rigid_apart", "ok", "ok"],
+  # row {IO | 1 var}, row {IO | 2 vars}
+  io_row,
+  io_row
+]
+
+let exact_table: List (List String) = [
+  # pure
+  ["ok", "reject", "ok", "ok", "reject", "ok", "ok", "reject", "reject", "reject"],
+  # IO
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"],
+  # var, var floor {}
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  # var floor IO reads as IO
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"],
+  # var ceiling pure
+  ["ok", "reject", "ok", "ok", "reject", "ok", "ok", "reject", "reject", "reject"],
+  # var ceiling IO
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "reject", "ok", "ok"],
+  # rigid
+  ["reject", "reject", "ok", "ok", "reject", "reject", "reject", "reject", "reject", "reject"],
+  # row {IO | 1 var}, row {IO | 2 vars}
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"],
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"]
+]
+
+fn row_of(table: List (List String), i: Int) -> List String =
+  match table with
+  | [] -> []
+  | [r | rest] -> if i == 0 then r else row_of(rest, i - 1)
+
+fn cell_name(kind: String, vi: Int, si: Int) -> String =
+  kind ++ ": " ++ shape_name(value_shape(vi)) ++ " into " ++ shape_name(slot_shape(si))
+
+fn directional_case(vi: Int, si: Int) -> TestCase =
+  check_eq(cell_name("directional", vi, si),
+           verdict_kind(directional(value_shape(vi), slot_shape(si))),
+           nth_or(row_of(directional_table, vi), si, "?"))
+
+fn exact_case(vi: Int, si: Int) -> TestCase =
+  check_eq(cell_name("exact", vi, si),
+           verdict_ok(exactly(value_shape(vi), slot_shape(si))),
+           nth_or(row_of(exact_table, vi), si, "?"))
+
+fn directional_cases() -> List TestCase =
+  list_flat_map(\vi -> list_map(\si -> directional_case(vi, si), indices), indices)
+
+fn exact_cases() -> List TestCase =
+  list_flat_map(\vi -> list_map(\si -> exact_case(vi, si), indices), indices)
+
+# What a successful meet leaves behind.
+fn bounds_after(value: Shape, slot: Shape) -> Dict types.Effect =
+  match directional(value, slot) with
+  | unifier.UnifyOk _ es -> es
+  | unifier.UnifyErr _ -> dict_empty()
+
+fn bound_of(es: Dict types.Effect, key: String) -> Maybe types.Effect = dict_get(key, es)
+
+# A rigid variable entering a slot of two flexible variables: they are one afterwards
+# (rule 0), so the two read alike.
+fn slot_vars_read_alike(value: Shape, slot: Shape) -> Bool =
+  let es = bounds_after(value, slot)
+  in unifier.apply_effect_subst(es, types.effect_var("s")) == unifier.apply_effect_subst(es, types.effect_var("t"))
+
+# A row entering itself: the value is already inside the slot, so nothing is merged.
+fn same_row_merges_nothing() -> Bool =
+  let row = types.effect_row(["IO"], ["s", "t"])
+      es = match unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), dict_empty(), arrow(row), arrow(row)) with
+           | unifier.UnifyOk _ es1 -> es1
+           | unifier.UnifyErr _ -> dict_empty()
+  in unifier.apply_effect_subst(es, types.effect_var("s")) != unifier.apply_effect_subst(es, types.effect_var("t"))
+
+fn extra_cases() -> List TestCase =
+  [
+    # Floors are `{}` for a pure arrival and a row for IO.
+    check_true("a pure value leaves a {} floor on an open slot",
+      bound_of(bounds_after(value_shape(0), slot_shape(2)), "@lo:s") == Just(types.effect_pure)),
+    check_true("IO leaves an IO floor on an open slot",
+      bound_of(bounds_after(value_shape(1), slot_shape(2)), "@lo:s") == Just(types.effect_io)),
+
+    # A ceiling is the slot's row, `!{IO}` included.
+    check_true("an open value entering a pure slot is capped pure",
+      bound_of(bounds_after(value_shape(2), slot_shape(0)), "@hi:v") == Just(types.effect_pure)),
+    check_true("an open value entering an !{IO} slot keeps an !{IO} ceiling",
+      bound_of(bounds_after(value_shape(2), slot_shape(1)), "@hi:v") == Just(types.effect_io)),
+    check_true("a pure ceiling is not lifted by an !{IO} slot",
+      bound_of(bounds_after(value_shape(5), slot_shape(1)), "@hi:v") == Just(types.effect_pure)),
+    check_true("two ceilings intersect and pure wins",
+      bound_of(bounds_after(value_shape(6), slot_shape(0)), "@hi:v") == Just(types.effect_pure)),
+    check_true("an !{IO} ceiling meeting an !{IO} slot stays !{IO}",
+      bound_of(bounds_after(value_shape(6), slot_shape(1)), "@hi:v") == Just(types.effect_io)),
+
+    # Rule 0.
+    check_true("a rigid variable entering two flexible variables makes them one",
+      slot_vars_read_alike(value_shape(7), slot_shape(9))),
+    check_true("a value already inside the slot merges nothing", same_row_merges_nothing())
+  ]
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_meet_cells",
+    vec_from_list(list_append(directional_cases(), list_append(exact_cases(), extra_cases()))))

@@ -893,20 +893,23 @@ and every variable closing reads is one master also read. Reading the arrows at 
 (`type_at_floor`) must leave Q alone, so it waits for S2c-4.
 
 **Cost.** Closing runs on a call whose row holds a variable with a floor or a pure cap. It walks
-that call's roots, which do not grow with the block. `merge_effect_labels` stays as it is. Three
-fixture families join the cost gates, at three doubling sizes, each bounded per element with the
-growth check:
+that call's roots, which do not grow with the block. `merge_effect_labels` stays as it is. Four
+fixture families join the cost gates, at three doubling sizes, each bounded per counted line with
+the growth check:
 
-- a block in `just rooting-cost-gate`'s harness (`tests/cost/effect_rows_{small,large,huge}.sprout`)
-  with N statements of each of these shapes:
-  - `list_fold(\(a, x) -> a + x, i, xs)`;
-  - `let g = mk(i) in g(i)`;
-  - `mk(i)(i)`;
-  - a call through an `if`-joined local;
-  - `both(f, inc, i)` through one parameter.
-- a group of N unannotated mutually recursive members, each calling `list_fold`, in
-  `just scc-cost-gate`'s harness;
-- N nested lambdas, each calling `both` through the outermost parameter.
+- a list literal in `just rooting-cost-gate`'s harness
+  (`tests/cost/effect_rows_{small,large,huge}.sprout`), per group of `list_fold(\(a, x) -> a + x,
+  i, xs)`, a call through a lambda parameter, `mk(i)(i)` and `both(f, inc, i)` through one
+  parameter;
+- N nested lambdas, each calling `both` through the outermost parameter
+  (`effect_rows_nest_*`, the same harness);
+- in `just scc-cost-gate`'s harness, N independent functions each calling through a `let` local
+  and an `if`-joined local (`effect_rows_fn_*`), and a group of N unannotated mutually recursive
+  members each calling `list_fold` (`effect_rows_group_*`).
+
+The `let` and `if` shapes are functions, not statements of one block, because a block holding
+many of either is superlinear in the rooting pass without effects (BACKLOG). Nesting is
+superlinear on its own too, so the nested arm's growth budget sits above that baseline.
 
 **Verdicts.** Each program in the Problem is rejected with rule 8's message, "`main.h` performs IO
 but is declared pure — add `!{IO}` after its return type (spec-v0.md §7 rule 8)", as are the
@@ -926,7 +929,8 @@ S2c-4.
 2. The roots are complete: declaration parameters, lambda parameters, unannotated group members.
    Tests:
    - the derived-variable and nullary shapes above;
-   - the second-order `g` in both statement orders;
+   - the second-order `g`, with `with_cb(g, …)` before `g(shout_inc)` (the other order meets the
+     unknown-callee cap first, and is S2c-3b's test);
    - a lambda body that unifies its pushed-down parameter with an outer parameter;
    - the Problem's first program inside an instance method and inside a top-level `let` lambda.
 
@@ -934,13 +938,15 @@ S2c-4.
    a pending read's types to the roots, with its tests.
 3. §6.11's bounds hold for rows with several variables. Closing makes such rows the normal
    lambda arrow, where master read them away. Tests: §6.11's row shapes with two parameters
-   instead of four.
+   instead of four, each passed twice (`both(f, f, n)`), since `inc` beside one gives a pure floor.
 
 **Compatibility.** The census of §6.5 is re-run on the branch against master, over this repository
 and the downstream ones, in both directions. There are three classes of new rejection: a
 laundering program, a root-reached helper like `p`, and the `!{IO}`-then-pure closure until S2c-4.
 Each is listed, and a downstream one is migrated before the PR. Golden IR and `just bce-gate` are
-read as usual.
+read as usual. The census of S2c-3 (§6.10 and §6.11 together) checked 4059 files: 28 verdicts
+changed, each one of this stage's `type_error/` fixtures, and no accepted file's output changed. No
+downstream file changed.
 
 **Spec.** Closing changes no sentence. It applies §6.2's "any other flexible variable resolves to
 its floor" where nothing can change it. The meet's two sentences are in §6.11. The enforcement
@@ -963,6 +969,8 @@ note's channel stays open until S2c-4.
 - `run/effect_rows_local_helper`: premise 1 (passes on master);
 - `run/effect_rows_second_order`, `…_pushed_down`, `…_instance` and `…_top_let`: premise 2, accepted
   when pure, with `type_error/` twins where the raise is real;
+- `type_error/effect_rows_match_arm` (a match-arm binder of a parameter) and `…_param_alias` (a
+  `let` local bound to a parameter): premise 2, reached through the substitution;
 - `type_error/effect_rows_two_vars_exact` and `…_two_vars_cap`: premise 3;
 - `run/effect_rows_closed`: pure uses of `twice`, `list_fold`, `list_each` and `mk(i)(i)` in a pure
   function (passes on master);
@@ -1208,7 +1216,7 @@ one or two names. §6.10's cost fixtures cover the meet too.
 - `type_error/meet_rigid_io_slot`, `…_after` (`run(inc)` before `run(f)`), `…_row` (`mixed`) and
   `…_top_let`;
 - `type_error/meet_ceiling_alias`: a pure-capped and an `!{IO}`-capped variable aliased, in both
-  orders, then an `IO` arrival, rejected;
+  orders, then an `IO` arrival, rejected (passes on master: the pure cap survives the alias);
 - `type_error/meet_rigid_alias`: the conservative rejection, all four orders, with its message;
 - `type_error/meet_kept_bindings`: the four programs in "Two halves" (pass on master);
 - `run/meet_ok`: each rejected shape with a pure argument, or under `!{IO}`, accepted (passes on

@@ -1,0 +1,16 @@
+module main
+
+# The program of effect_rows_lambda.spr as a top-level `let` initializer, which runs
+# when the module loads (effect-handlers-v0.md §6.10, premise 2).
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+let x = let run = \f -> both(f, inc, 7) in run(shout_inc)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(x))

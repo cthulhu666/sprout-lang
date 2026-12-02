@@ -1,0 +1,16 @@
+module main
+
+# effect_rows_top_let.spr with the hint applied.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+let top = \u -> let run = \f -> both(f, inc, 7) in run(shout_inc)
+
+fn p() -> Int !{IO} = top(())
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

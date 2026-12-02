@@ -1,0 +1,16 @@
+module main
+
+# meet_rigid_io_slot.spr with a row in place of the bare variable: `mixed` performs IO
+# and then `f`'s `e`, so its row holds both (effect-handlers-v0.md §6.11).
+
+fn inc(n: Int) -> Int = n + 1
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(1)
+
+fn h(f: Int -> Int !{e}) -> Int !{IO} =
+  let mixed = \n -> let _ = print("s") in f(n) in
+  let run = \g -> io_slot(g) in
+  run(mixed)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(inc)))

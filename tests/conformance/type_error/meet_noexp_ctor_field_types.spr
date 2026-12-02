@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: the exhaustiveness check expands the `Loud` column
+# with `ctor_field_types`, which joins the constructor's result with the column's type
+# and discards its effect substitution. The field's IO arrow still reaches `h`.
+
+type Loud = | Loud (Int -> Int !{IO})
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int =
+  match (Loud(shout_inc), true) with
+  | (Loud g, true) -> g(1)
+  | (Loud g, false) -> g(2)
+#~^^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

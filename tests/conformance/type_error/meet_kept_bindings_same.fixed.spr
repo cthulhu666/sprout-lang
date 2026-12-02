@@ -1,0 +1,15 @@
+module main
+
+# meet_kept_bindings_same.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn h(f: Unit -> Unit !{e}, k) -> Unit !{e} = let _ = same(k, f) in k(())
+
+fn p() -> Unit !{IO} = h(quiet, \u -> print("x"))
+
+fn main() -> Unit !{IO} = p()

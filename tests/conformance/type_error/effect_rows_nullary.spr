@@ -1,0 +1,16 @@
+module main
+
+# effect-handlers-v0.md §6.10: the nullary form of effect_rows_derived.spr. `f()` takes
+# its row from a thunk derived from `quiet0`, which `run(hello)` raises.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet0() -> Unit = same(0, 0)
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn h() -> Unit =
+  let run = \f -> let _ = same(f, quiet0) in f() in run(hello)
+#~^^ ERROR
+
+fn main() -> Unit !{IO} = h()

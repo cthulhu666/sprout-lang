@@ -1,0 +1,12 @@
+module main
+
+# meet_noexp_unify_scrutinee.spr with the hint applied.
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int !{IO} =
+  match (shout_inc, 1) with
+  | (g, n) -> g(n)
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

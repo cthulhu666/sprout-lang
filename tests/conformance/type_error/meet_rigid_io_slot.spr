@@ -1,0 +1,16 @@
+module main
+
+# effect-handlers-v0.md §6.11: `run`'s parameter is capped at `!{IO}` by `io_slot`, and
+# `f`'s variable `e` may hold any effect, so `run(f)` is rejected, as the direct
+# `io_slot(f)` is (type_error/rigid_effect_var_into_io_slot.spr).
+
+fn inc(n: Int) -> Int = n + 1
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(1)
+
+fn h(f: Int -> Int !{e}) -> Int !{IO} =
+  let run = \g -> io_slot(g) in
+  run(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(inc)))

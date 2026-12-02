@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.11, "Two halves": `same(k, f)` makes `k` perform `f`'s
+# `e`, and `h` declares `!{e}`, so `h(quiet, \u -> print("x"))` performs IO in `p`.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn h(f: Unit -> Unit !{e}, k) -> Unit !{e} = let _ = same(k, f) in k(())
+
+fn p() -> Unit = h(quiet, \u -> print("x"))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

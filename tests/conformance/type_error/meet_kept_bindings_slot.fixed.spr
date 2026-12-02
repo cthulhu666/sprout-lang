@@ -1,0 +1,15 @@
+module main
+
+# meet_kept_bindings_slot.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn h2(slot: (Unit -> Unit !{e}) -> Unit, k) -> Unit !{e} = let _ = slot(k) in k(())
+
+fn p() -> Unit !{IO} = h2(\g -> (), \u -> print("x"))
+
+fn main() -> Unit !{IO} = p()

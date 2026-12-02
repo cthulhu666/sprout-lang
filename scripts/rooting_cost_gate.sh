@@ -421,9 +421,80 @@ if [ "$chain_i64" -gt "$MAX_FRAME_CHAIN_I64_PUSHES" ]; then
 fi
 [ "$push_failed" -eq 0 ] || exit 1
 
+# EFFECT ROWS (docs/effect-handlers-v0.md §6.10). A call's row keeps a variable that a
+# root reaches and reads the rest at their floor, which walks the roots; an edit that
+# makes that walk, or the rows it leaves, grow with the block or the nesting is caught
+# by the growth ratio, since the walk's per-call cost is flat today.
+#
+# price_effect_rows <name> <fixture prefix> <call line, fixed string> <entry fn> <max obj>
+#                   <max bytes> <min obj> <min bytes> <max growth pct> <hint>
+# Costs are per counted line. The fixtures are tests/cost/<prefix>_{small,large,huge}.sprout.
+price_effect_rows() {
+  local name="$1" prefix="$2" pat="$3" entry="$4" max_obj="$5" max_bytes="$6"
+  local min_obj="$7" min_bytes="$8" max_growth="$9" hint="${10}"
+  local small="$ROOT/tests/cost/${prefix}_small.sprout"
+  local large="$ROOT/tests/cost/${prefix}_large.sprout"
+  local huge="$ROOT/tests/cost/${prefix}_huge.sprout"
+  local small_n large_n huge_n
+  small_n=$(grep -cF -- "$pat" "$small"); large_n=$(grep -cF -- "$pat" "$large")
+  huge_n=$(grep -cF -- "$pat" "$huge")
+  local delta_n=$((large_n - small_n)) delta2_n=$((huge_n - large_n))
+  if [ "$small_n" -eq 0 ] || [ "$large_n" -ne $((2 * small_n)) ] || [ "$huge_n" -ne $((2 * large_n)) ]; then
+    echo "FAIL: the $name fixtures must double: got $small_n / $large_n / $huge_n lines of '$pat'." >&2
+    exit 1
+  fi
+  head_of() { sed "/^fn ${entry}(/,\$d" "$1"; }
+  if [ "$(head_of "$small")" != "$(head_of "$large")" ] || [ "$(head_of "$small")" != "$(head_of "$huge")" ]; then
+    echo "FAIL: the $name fixtures' headers differ (everything above \`fn $entry\`)." >&2
+    exit 1
+  fi
+  compile_one "$small" "$err_small"; compile_one "$large" "$err_large"; compile_one "$huge" "$err_huge"
+  local f
+  for f in "$err_small" "$err_large" "$err_huge"; do
+    require_unique "$f" sprout_obj
+    require_unique "$f" arena_bytes
+  done
+  local obj_per obj_per2 sb_per sb_per2
+  obj_per=$(( ($(counter "$err_large" sprout_obj) - $(counter "$err_small" sprout_obj)) / delta_n ))
+  obj_per2=$(( ($(counter "$err_huge" sprout_obj) - $(counter "$err_large" sprout_obj)) / delta2_n ))
+  sb_per=$(( ($(counter "$err_large" arena_bytes) - $(counter "$err_small" arena_bytes)) / delta_n ))
+  sb_per2=$(( ($(counter "$err_huge" arena_bytes) - $(counter "$err_large" arena_bytes)) / delta2_n ))
+  echo "==> $name cost: ${obj_per} objects and ${sb_per} arena bytes per counted line" \
+       "($small_n -> $large_n); ${obj_per2} / ${sb_per2} ($large_n -> $huge_n)"
+  if [ "$obj_per" -lt "$min_obj" ] || [ "$obj_per2" -lt "$min_obj" ] \
+     || [ "$sb_per" -lt "$min_bytes" ] || [ "$sb_per2" -lt "$min_bytes" ]; then
+    echo "FAIL: $name costs below the floor of $min_obj objects / $min_bytes bytes per counted line;" >&2
+    echo "      the fixtures have stopped differing, so the bounds guard nothing." >&2
+    exit 1
+  fi
+  if [ "$obj_per" -gt "$max_obj" ] || [ "$sb_per" -gt "$max_bytes" ]; then
+    echo "FAIL: $name: $obj_per objects / $sb_per arena bytes per counted line exceeds $max_obj / $max_bytes. $hint" >&2
+    over=1
+  fi
+  local obj_growth sb_growth
+  obj_growth=$(( (100 * obj_per2) / obj_per )); sb_growth=$(( (100 * sb_per2) / sb_per ))
+  echo "==> $name growth at 2x: objects ${obj_growth}/100, arena bytes ${sb_growth}/100 (budget ${max_growth}/100)"
+  if [ "$obj_growth" -gt "$max_growth" ] || [ "$sb_growth" -gt "$max_growth" ]; then
+    echo "FAIL: $name: per-call cost GREW with size (objects ${obj_growth}/100, bytes ${sb_growth}/100;" >&2
+    echo "      budget ${max_growth}/100). $hint" >&2
+    over=1
+  fi
+}
+
+# A group of four calls per fixture step, 15 -> 30 -> 60: 5036 objects and 302530 arena bytes
+# per group, growth 100/100 and 101/100 (2026-12-02, stage-2). Ceilings at twice, floors at half.
+price_effect_rows "effect rows block" effect_rows "both(f, inc, i)" block 10100 610000 2500 150000 106 \
+  "Suspect the root walk in unifier.effect_at_floor_unreached, or rows that keep growing across calls."
+
+# Per lambda, 20 -> 40 -> 80 nested: 2186 objects and 172646 bytes, growth 133/100 and 161/100.
+# Nesting alone, with `inc(a)` in place of `both(f, inc, a)`, reads 140/100 on the same compiler, so
+# the growth budget sits over that baseline and the arm catches a jump above it, not a drift.
+price_effect_rows "effect rows nested lambdas" effect_rows_nest "both(f, inc, a_" nest 4400 350000 1100 86000 180 \
+  "Suspect the root walk, whose cost per call grows with the number of enclosing lambdas."
+
 if [ "$over" -ne 0 ]; then
-  echo "      Per-op cost in a single block grew. If it now rises with block size," >&2
-  echo "      compiling a generated vector suite will OOM rather than fail visibly." >&2
+  echo "      Compile cost per counted line grew (each FAIL above names its suspect). If it" >&2
+  echo "      now rises with input size, a large program will OOM rather than fail visibly." >&2
   echo "      Find what each op allocates before raising the ceiling." >&2
   exit 1
 fi

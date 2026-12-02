@@ -1,0 +1,24 @@
+module main
+
+# Premise 1 of effect-handlers-v0.md §6.10: no root reaches `helper`'s variable, so the
+# call at the pure slot reads it at once, and the later `helper(shout_inc)` under `!{IO}`
+# does not reach back into it.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn p() -> Int !{IO} =
+  let helper = \k -> both(k, inc, 1) in
+  let a = pure_slot(\n -> helper(inc)) in
+  a + helper(shout_inc)
+
+fn main() -> Unit !{IO} =
+  do
+    x <- p()
+    print(int_to_string(x))

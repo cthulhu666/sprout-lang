@@ -1,0 +1,251 @@
+# Cost fixture for `just scc-cost-gate` -- see scripts/scc_cost_gate.sh.
+#
+# One binding group of unannotated mutually recursive members, each folding a list. The
+# group's placeholders are roots of every call inside it (docs/effect-handlers-v0.md
+# §6.10), so a cost per call that grows with the group shows in the growth arm.
+#
+# Three sizes that MUST differ only in link count, this header included: the gate reads
+# the differences between them, so anything else that differs is measured as per-link
+# cost.  Change one, change all three.
+
+fn link_0(xs, n) =
+  if n > 0 then link_1(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_1(xs, n) =
+  if n > 0 then link_2(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_2(xs, n) =
+  if n > 0 then link_3(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_3(xs, n) =
+  if n > 0 then link_4(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_4(xs, n) =
+  if n > 0 then link_5(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_5(xs, n) =
+  if n > 0 then link_6(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_6(xs, n) =
+  if n > 0 then link_7(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_7(xs, n) =
+  if n > 0 then link_8(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_8(xs, n) =
+  if n > 0 then link_9(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_9(xs, n) =
+  if n > 0 then link_10(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_10(xs, n) =
+  if n > 0 then link_11(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_11(xs, n) =
+  if n > 0 then link_12(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_12(xs, n) =
+  if n > 0 then link_13(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_13(xs, n) =
+  if n > 0 then link_14(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_14(xs, n) =
+  if n > 0 then link_15(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_15(xs, n) =
+  if n > 0 then link_16(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_16(xs, n) =
+  if n > 0 then link_17(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_17(xs, n) =
+  if n > 0 then link_18(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_18(xs, n) =
+  if n > 0 then link_19(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_19(xs, n) =
+  if n > 0 then link_20(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_20(xs, n) =
+  if n > 0 then link_21(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_21(xs, n) =
+  if n > 0 then link_22(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_22(xs, n) =
+  if n > 0 then link_23(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_23(xs, n) =
+  if n > 0 then link_24(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_24(xs, n) =
+  if n > 0 then link_25(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_25(xs, n) =
+  if n > 0 then link_26(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_26(xs, n) =
+  if n > 0 then link_27(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_27(xs, n) =
+  if n > 0 then link_28(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_28(xs, n) =
+  if n > 0 then link_29(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_29(xs, n) =
+  if n > 0 then link_30(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_30(xs, n) =
+  if n > 0 then link_31(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_31(xs, n) =
+  if n > 0 then link_32(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_32(xs, n) =
+  if n > 0 then link_33(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_33(xs, n) =
+  if n > 0 then link_34(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_34(xs, n) =
+  if n > 0 then link_35(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_35(xs, n) =
+  if n > 0 then link_36(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_36(xs, n) =
+  if n > 0 then link_37(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_37(xs, n) =
+  if n > 0 then link_38(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_38(xs, n) =
+  if n > 0 then link_39(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_39(xs, n) =
+  if n > 0 then link_40(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_40(xs, n) =
+  if n > 0 then link_41(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_41(xs, n) =
+  if n > 0 then link_42(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_42(xs, n) =
+  if n > 0 then link_43(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_43(xs, n) =
+  if n > 0 then link_44(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_44(xs, n) =
+  if n > 0 then link_45(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_45(xs, n) =
+  if n > 0 then link_46(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_46(xs, n) =
+  if n > 0 then link_47(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_47(xs, n) =
+  if n > 0 then link_48(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_48(xs, n) =
+  if n > 0 then link_49(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_49(xs, n) =
+  if n > 0 then link_50(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_50(xs, n) =
+  if n > 0 then link_51(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_51(xs, n) =
+  if n > 0 then link_52(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_52(xs, n) =
+  if n > 0 then link_53(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_53(xs, n) =
+  if n > 0 then link_54(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_54(xs, n) =
+  if n > 0 then link_55(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_55(xs, n) =
+  if n > 0 then link_56(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_56(xs, n) =
+  if n > 0 then link_57(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_57(xs, n) =
+  if n > 0 then link_58(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_58(xs, n) =
+  if n > 0 then link_59(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_59(xs, n) =
+  if n > 0 then link_60(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_60(xs, n) =
+  if n > 0 then link_61(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_61(xs, n) =
+  if n > 0 then link_62(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_62(xs, n) =
+  if n > 0 then link_63(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_63(xs, n) =
+  if n > 0 then link_64(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_64(xs, n) =
+  if n > 0 then link_65(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_65(xs, n) =
+  if n > 0 then link_66(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_66(xs, n) =
+  if n > 0 then link_67(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_67(xs, n) =
+  if n > 0 then link_68(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_68(xs, n) =
+  if n > 0 then link_69(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_69(xs, n) =
+  if n > 0 then link_70(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_70(xs, n) =
+  if n > 0 then link_71(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_71(xs, n) =
+  if n > 0 then link_72(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_72(xs, n) =
+  if n > 0 then link_73(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_73(xs, n) =
+  if n > 0 then link_74(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_74(xs, n) =
+  if n > 0 then link_75(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_75(xs, n) =
+  if n > 0 then link_76(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_76(xs, n) =
+  if n > 0 then link_77(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_77(xs, n) =
+  if n > 0 then link_78(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_78(xs, n) =
+  if n > 0 then link_79(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn link_79(xs, n) =
+  if n > 0 then link_0(xs, n - 1) + list_fold(\ (a, x) -> a + x, 0, xs) else 0
+
+fn main() -> Unit !{IO} = print(int_to_string(link_0([1, 2, 3], 4)))

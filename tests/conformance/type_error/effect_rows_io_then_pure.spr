@@ -1,0 +1,22 @@
+module main
+
+# effect-handlers-v0.md §6.10, "Order": a closure over a parameter, used at an `!{IO}`
+# slot and then at a pure one. `k`'s variable stays in its arrow, `io_slot` binds it
+# to IO and `pure_slot` rejects it. In the other order it is accepted
+# (run/effect_rows_two_slots.spr). S2c-4 drops the binding at an `!{IO}` slot, and this
+# program then moves to run/.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(1)
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn h(f) -> Int !{IO} =
+  let k = \n -> both(f, inc, n) in
+  let a = io_slot(k) in a + pure_slot(k)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(inc)))

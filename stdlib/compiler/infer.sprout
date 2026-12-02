@@ -1790,8 +1790,7 @@ fn infer_if_join(
        typed_ast.TIf(typed_cond, typed_then, typed_else,
                      unifier.apply_subst(s6, ret_type), pos),
        s6, es6,
-       unifier.effect_at_floor(es6,
-         merge_effects(cond_eff, merge_effects(then_eff, else_eff)))
+       merge_effects(cond_eff, merge_effects(then_eff, else_eff))
      )
 
 # --- Call ---
@@ -2110,6 +2109,10 @@ fn with_bounded_decl(bounded: Bool, env: Dict types.Scheme) -> Dict types.Scheme
 fn with_group_bound(members: List (Int, ast.Decl), env: Dict types.Scheme) -> Dict types.Scheme =
   with_bounded_decl(any(\m -> member_bounds(m) != Nil, members), env)
 
+# The unannotated members' placeholders are roots of every call in the group.
+fn with_group_roots(members: List (Int, ast.Decl), env: Dict types.Scheme) -> Dict types.Scheme =
+  with_call_roots(list_map(\p -> types.TVar(types.tyvar_id(p)), group_unann_vars(members, Nil)), env)
+
 # A group holds only `fn` declarations (infer_fn_decl).
 fn member_bounds(m: (Int, ast.Decl)) -> List String =
   let (_, d) = m
@@ -2280,7 +2283,7 @@ fn infer_call_inner(
         do
           v <- unifier.fresh(state)
           r <- infer_call_resolve(
-            state.variances, s2, es2,
+            state.variances, s2, es2, call_roots(env),
             typed_ast.typed_expr_type(typed_callee),
             list_map(\e -> typed_ast.typed_expr_type(e), typed_args),
             types.TVar(types.tyvar_id(v)),
@@ -2303,6 +2306,7 @@ fn resolve_zero_arg_call(
   vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
+  roots: List types.Type,
   resolved: types.Type,
   ret_type: types.Type,
   eff: types.Effect,
@@ -2320,7 +2324,8 @@ fn resolve_zero_arg_call(
     | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
     | unifier.UnifyOk s3 es3 ->
         CallOk(unifier.apply_subst(s3, ret_type), s3, es3,
-               unifier.effect_at_floor(es3, merge_effects(eff, call_arrows_effect(s3, resolved, 0))))
+               unifier.effect_at_floor_unreached(s3, es3, roots,
+                 merge_effects(eff, call_arrows_effect(s3, resolved, 0))))
 
 fn callee_display_name(callee: ast.Expr) -> String =
   match callee with
@@ -2331,6 +2336,7 @@ fn infer_call_resolve(
   vt: variance.VarianceTable,
   subst: Dict types.Type,
   eff_subst: Dict types.Effect,
+  roots: List types.Type,
   callee_type: types.Type,
   arg_types: List types.Type,
   ret_type: types.Type,
@@ -2341,7 +2347,7 @@ fn infer_call_resolve(
 ) -> CallResult =
   match arg_types with
   | Nil ->
-      resolve_zero_arg_call(vt, subst, eff_subst, unifier.apply_subst(subst, callee_type),
+      resolve_zero_arg_call(vt, subst, eff_subst, roots, unifier.apply_subst(subst, callee_type),
                             ret_type, eff, callee_display, zero_arity_ok, pos)
   | _ ->
       # Unifying the callee's type against the shape this call demands meets a
@@ -2353,7 +2359,7 @@ fn infer_call_resolve(
       | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
       | unifier.UnifyOk s3 es3 ->
           CallOk(unifier.apply_subst(s3, ret_type), s3, es3,
-                 unifier.effect_at_floor(es3,
+                 unifier.effect_at_floor_unreached(s3, es3, roots,
                    merge_effects(eff, call_arrows_effect(s3, callee_type, list_length(arg_types)))))
 
 # --- Constraint checking ---
@@ -4638,7 +4644,7 @@ fn eq_via_class_method(
         let typed_callee = typed_ast.TVar("eq", callee_t, pos)
         v <- unifier.fresh(state)
         r <- infer_call_resolve(
-          state.variances, subst, eff_subst,
+          state.variances, subst, eff_subst, call_roots(env),
           callee_t,
           Cons(typed_ast.typed_expr_type(typed_left),
                Cons(typed_ast.typed_expr_type(typed_right), Nil)),
@@ -5949,7 +5955,7 @@ fn infer_branch_unify(
                                         subst, eff_subst)
       in InferErr(epos, msg)
   | unifier.UnifyOk s3 es3 ->
-      InferOk(typed_body, s3, es3, unifier.effect_at_floor(es3, body_eff))
+      InferOk(typed_body, s3, es3, body_eff)
 
 # --- Pattern inference ---
 #
@@ -6845,12 +6851,36 @@ fn mode_or_slot(written: ast.ParamMode, own: types.Ownership) -> ast.ParamMode =
   | _ -> written
 
 fn extend_env_with_params(params: List ast.Param, param_types: List types.Type, env: Dict types.Scheme) -> Dict types.Scheme =
+  with_call_roots(paired_param_types(params, param_types), bind_param_schemes(params, param_types, env))
+
+fn bind_param_schemes(params: List ast.Param, param_types: List types.Type, env: Dict types.Scheme) -> Dict types.Scheme =
   match (params, param_types) with
   | (Nil, _) -> env
   | (_, Nil) -> env
   | (Cons p rest_p, Cons t rest_t) ->
       match p with
-      | ast.Param name _ _ -> extend_env_with_params(rest_p, rest_t, bind_local_scheme(name, types.mono(t), env))
+      | ast.Param name _ _ -> bind_param_schemes(rest_p, rest_t, bind_local_scheme(name, types.mono(t), env))
+
+# The parameters' types, paired by position, for `with_call_roots`.
+fn paired_param_types(params: List ast.Param, param_types: List types.Type) -> List types.Type =
+  match (params, param_types) with
+  | (Cons _ rest_p, Cons t rest_t) -> Cons(t, paired_param_types(rest_p, rest_t))
+  | _ -> Nil
+
+# The types a call's row must not read early: the parameters in scope and the
+# unannotated members of the group. Held as one TTuple, as `sig_vars_key` is. A `let`
+# local is not one (docs/effect-handlers-v0.md §6.10).
+let call_roots_key: String = "@roots"
+
+fn call_roots(env: Dict types.Scheme) -> List types.Type =
+  let Just s = dict_get(call_roots_key, env) else Nil
+      types.TTuple items = types.scheme_type(s) else Nil
+  in items
+
+fn with_call_roots(extra: List types.Type, env: Dict types.Scheme) -> Dict types.Scheme =
+  match extra with
+  | Nil -> env
+  | _ -> dict_set(call_roots_key, types.mono(types.TTuple(list_append(extra, call_roots(env)))), env)
 
 # ---------------------------------------------------------------------------
 # Lambda parameter annotations
@@ -11588,7 +11618,7 @@ fn typecheck_fn_group(
     # variable — or, worse, not quantifying its own.
     let group_env_ftv = env_ftv_for_decl(env_ftv, group_unann_vars(members, Nil))
     (err, inferred, final_subst) <- infer_group_members(state, members,
-                                                        with_group_bound(members, global_env_dict(env)), subst,
+                                                        with_group_roots(members, with_group_bound(members, global_env_dict(env))), subst,
                                                         eff_subst, alias_env, group_env_ftv)
     match err with
     | Just (pos, msg) -> GroupErr(pos, msg)
@@ -13637,7 +13667,7 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
                TypedDeclOk(
                  typed_ast.TLetDecl(name, typed_expr),
                  GlobalEnv(dict_set(name,
-                   unifier.generalize(env_ftv, s1, eff_subst,
+                   unifier.generalize_let(env_ftv, s1, eff_subst,
                      typed_ast.typed_expr_type(typed_expr), types.effect_pure),
                    global_env_dict(env))),
                  env_ftv, s1)
@@ -13649,7 +13679,7 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
             TypedDeclOk(
               typed_ast.TLetDecl(name, typed_expr),
               GlobalEnv(dict_set(name,
-                types.mono(unifier.settled_type(eff_subst, unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr)))),
+                types.mono(unifier.settled_let_type(eff_subst, unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr)))),
                 global_env_dict(env))),
               env_ftv, s1)
 

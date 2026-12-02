@@ -1,0 +1,25 @@
+module main
+
+# effect-handlers-v0.md §6.11, item 5: `==` joins its operands as peers, then the `eq`
+# call meets them directed. A pure and an IO arrow in the field are a valid join, and the
+# program still compiles in both operand orders (type_error/meet_join_eq.spr rejects the
+# capped one).
+
+type Tag a = | Tag Int a
+
+instance Eq (Tag a)
+  fn eq(x: Tag a, y: Tag a) -> Bool = true
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn left() -> Bool = Tag(0, inc) == Tag(0, shout_inc)
+
+fn right() -> Bool = Tag(0, shout_inc) != Tag(0, inc)
+
+fn main() -> Unit !{IO} =
+  do
+    print(if left() then "eq" else "ne")
+    print(if right() then "ne" else "eq")

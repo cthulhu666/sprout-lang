@@ -1,0 +1,14 @@
+module main
+
+# effect_rows_nullary.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet0() -> Unit = same(0, 0)
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn h() -> Unit !{IO} =
+  let run = \f -> let _ = same(f, quiet0) in f() in run(hello)
+
+fn main() -> Unit !{IO} = h()

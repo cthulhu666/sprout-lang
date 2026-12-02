@@ -1,0 +1,21 @@
+module main
+
+# effect-handlers-v0.md §6.10, premise 2: `f` is bound by a match arm, but its type is
+# part of the parameter `p`'s, so `both`'s variable stays open and `run(Just(shout_inc))`
+# raises it to IO.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int =
+  let run = \p -> match p with
+    | Just f -> both(f, inc, 7)
+    | Nothing -> 0
+  in run(Just(shout_inc))
+#~^^^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

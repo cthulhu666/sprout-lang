@@ -1,0 +1,26 @@
+module main
+
+# effect-handlers-v0.md §6.10, premise 3: a row of two variables, one per parameter,
+# meets the pure ceiling of `inner`'s parameter, and `inner(shout_inc)` breaks it.
+# meet_row_cap.spr has four parameters.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn h() -> Int =
+  let run = \ (f, g) ->
+    let k = \n -> both(f, f, n) + both(g, g, n) in
+    let inner = \x -> let a = pure_slot(x) in let _ = same(k, x) in a in
+    inner(shout_inc)
+#~^ ERROR
+  in run(inc, inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

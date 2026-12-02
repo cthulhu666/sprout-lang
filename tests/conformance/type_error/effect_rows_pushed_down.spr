@@ -1,0 +1,21 @@
+module main
+
+# Premise 2 of effect-handlers-v0.md §6.10: the lambda's pushed-down parameter `x`
+# meets the outer parameter `outer`, so `outer` reaches `with_fn`'s variable and
+# `run(shout_inc)` raises it. The twin with `inc` is run/effect_rows_pushed_down.spr.
+
+fn with_fn(k: (Int -> Int !{e}) -> Int !{e}, f: Int -> Int !{e}) -> Int !{e} = k(f)
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn p() -> Int =
+  let run = \outer -> with_fn(\x -> let _ = same(x, outer) in x(1), inc) in
+  run(shout_inc)
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

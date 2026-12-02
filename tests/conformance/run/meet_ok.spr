@@ -1,0 +1,120 @@
+module main
+
+# The accept side of the meet fixtures (effect-handlers-v0.md §6.11): each shape that
+# the type_error/meet_* fixtures reject, given a pure argument or declared `!{IO}`,
+# still compiles and runs. The last one is `ap`, whose `keep_io(g)` caps `g` at `!{IO}`
+# and which takes a pure `inc`.
+
+type Tag a = | Tag Int a
+
+instance Eq (Tag a)
+  fn eq(x: Tag a, y: Tag a) -> Bool = true
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(1)
+
+fn keep_io(g: Int -> Int !{IO}) -> Unit = ()
+
+fn exact_row_pure(c: Bool) -> Int =
+  let run = \ (f, f2, g, g2) ->
+    let k = \n -> both(f, f2, n) + both(g, g2, n) in
+    let v = if c then vec_singleton(k) else vec_singleton(inc) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc, inc, inc)
+
+fn exact_row_io(c: Bool) -> Int !{IO} =
+  let run = \ (f, f2, g, g2) ->
+    let k = \n -> both(f, f2, n) + both(g, g2, n) in
+    let v = if c then vec_singleton(k) else vec_singleton(shout_inc) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc, inc, inc)
+
+fn exact_rows_pure(c: Bool) -> Int =
+  let run = \ (f, g, f2, g2) ->
+    let k = \n -> both(f, f, n) + both(g, g, n) in
+    let k2 = \n -> both(f2, f2, n) + both(g2, g2, n) in
+    let v = if c then vec_singleton(k) else vec_singleton(k2) in
+    let _ = same(k2, inc) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc, inc, inc)
+
+fn row_cap_pure() -> Int =
+  let run = \ (f, f2, g, g2) ->
+    let k = \n -> both(f, f2, n) + both(g, g2, n) in
+    let inner = \x -> let a = pure_slot(x) in let _ = same(k, x) in a in
+    inner(inc)
+  in run(inc, inc, inc, inc)
+
+fn join_eq_pure() -> Int =
+  let run = \k ->
+    let r = pure_slot(k) in
+    let _ = Tag(0, k) == Tag(0, inc) in
+    r
+  in run(inc)
+
+fn join_eq_io() -> Int !{IO} =
+  let run = \k ->
+    let r = io_slot(k) in
+    let _ = Tag(0, k) == Tag(0, shout_inc) in
+    r
+  in run(shout_inc)
+
+fn rigid_slot(f: Int -> Int !{IO}) -> Int !{IO} =
+  let run = \g -> io_slot(g) in
+  run(f)
+
+fn rigid_slot_pure() -> Int !{IO} =
+  let run = \g -> io_slot(g) in
+  let x = run(inc) in
+  x + run(shout_inc)
+
+fn rigid_slot_mixed(f: Int -> Int !{IO}) -> Int !{IO} =
+  let mixed = \n -> let _ = print("mixed") in f(n) in
+  let run = \g -> io_slot(g) in
+  run(mixed)
+
+fn ap_pure() -> Int =
+  let ap = \g -> \x -> let _ = keep_io(g) in g(x) in
+  ap(inc)(1)
+
+fn ceiling_alias_pure() -> Int =
+  let run = \ (a, b) ->
+    let _ = pure_slot(a) in
+    let _ = keep_io(b) in
+    let _ = same(a, b) in
+    a(1)
+  in run(inc, inc)
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(exact_row_pure(true)))
+    print(int_to_string(exact_row_io(false)))
+    print(int_to_string(exact_rows_pure(true)))
+    print(int_to_string(row_cap_pure()))
+    print(int_to_string(join_eq_pure()))
+    x <- join_eq_io()
+    print(int_to_string(x))
+    y <- rigid_slot(shout_inc)
+    print(int_to_string(y))
+    z <- rigid_slot_pure()
+    print(int_to_string(z))
+    w <- rigid_slot_mixed(shout_inc)
+    print(int_to_string(w))
+    print(int_to_string(ap_pure()))
+    print(int_to_string(ceiling_alias_pure()))

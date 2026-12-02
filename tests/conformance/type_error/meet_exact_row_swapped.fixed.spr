@@ -1,0 +1,21 @@
+module main
+
+# meet_exact_row_swapped.spr with the hint applied.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h(c: Bool) -> Int !{IO} =
+  let run = \ (f, f2, g, g2) ->
+    let k = \n -> both(f, f2, n) + both(g, g2, n) in
+    let v = if c then vec_singleton(shout_inc) else vec_singleton(k) in
+    match vec_get(0, v) with
+    | Just m -> m(1)
+    | Nothing -> 0
+  in run(inc, inc, inc, inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(h(false)))

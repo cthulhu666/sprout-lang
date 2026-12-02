@@ -108,20 +108,22 @@ than fail to parse it (`docs/effect-handlers-v0.md` §6.1).
 
 Effects are inferred and enforced, and the two halves are deliberately separate.
 
-**Inference is permissive.** `unify_effects` (`unifier.sprout`) binds effect variables
-and treats `Pure` and `IO` as compatible in both directions — it never rejects a program
-on its own. At arrow positions it is wrapped by `unify_arrow_effects`, which *swallows*
-even the one error `unify_effects` can produce. That looks strange until you see why:
-Sprout's rule at a declaration boundary is **subsumption, not equality**. A pure body
-under an `!{IO}` signature is legal and idiomatic, so two arrows whose effects differ are
-not thereby a type error. Keeping rejection out of unification means turning effect
-inference on can make a *report* wrong, but never the accept/reject decision.
+**Inference meets effects by direction.** At an arrow position `arrow_effect_meet`
+(`unifier.sprout`) compares two effects by the position's polarity. A directed meet records
+floors and ceilings on effect variables and rejects where they contradict: a function
+performing IO cannot enter a pure slot. An exact (invariant) meet runs both directions. An
+`if` or `match` meets each branch against a fresh result. A peer join (arithmetic, comparison
+and `==` operands, scrutinee patterns) writes no effect. Sprout's rule is
+**subsumption, not equality**: a pure function enters an `!{IO}` slot, and a pure body
+under an `!{IO}` signature is legal. The rules are `docs/effect-handlers-v0.md` §6.2 and
+`docs/effect-subsumption-v0.md`.
 
 Effect variables are quantified like type variables: `Scheme` carries
 `scheme_effect_vars` alongside `scheme_vars`, and `instantiate` freshens both.
 
-**Enforcement happens in exactly one place** — `enforce_effects` in `checker.sprout`,
-a post-pass over the declared-vs-inferred census that inference accumulated:
+**The declaration check happens in one place** — `enforce_effects` in `checker.sprout`,
+a post-pass over the declared-vs-inferred census that inference accumulated. A slot meet
+that contradicts rejects at the call instead.
 
 - **Rule 8** — a body that performs IO under a pure signature is rejected:
 

@@ -168,5 +168,18 @@ price_family "scc" scc_chain 11000 520000 2700 129000 \
 price_family "let order" let_chain 6500 440000 1600 109000 \
   "Suspect a pass in init_order that rebuilds a whole-program table per node or searches the graph per let."
 
+# Effect rows (docs/effect-handlers-v0.md §6.10), 20 -> 40 -> 80 links, stage-2 2026-12-02.
+# Independent functions calling through a `let` local, an `if`-joined local and a parameter:
+# 4294 objects and 201056 arena bytes per link, growth 102/100 and 103/100. Ceilings at
+# twice that, floors at half.
+price_family "effect rows" effect_rows_fn 8600 410000 2100 100000 \
+  "Suspect the root walk in unifier.effect_at_floor_unreached, or a variable kept in rows that no later call resolves."
+
+# One group of N unannotated members, each folding a list: every call may walk the group's
+# placeholders, 3N roots. 5023 objects and 305989 arena bytes per link, growth 100/100. The
+# walk allocates nothing per root, so this arm sees what the walk or the rows make grow.
+price_family "effect rows group" effect_rows_group 10000 615000 2500 150000 \
+  "Suspect the root walk, or rows that keep every member's variable."
+
 if [ "$over" -ne 0 ]; then exit 1; fi
 echo "==> scc-cost-gate: within budget"

@@ -1,0 +1,15 @@
+module main
+
+# meet_noexp_ctor_field_types.spr with the hint applied.
+
+type Loud = | Loud (Int -> Int !{IO})
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn h() -> Int !{IO} =
+  match (Loud(shout_inc), true) with
+  | (Loud g, true) -> g(1)
+  | (Loud g, false) -> g(2)
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

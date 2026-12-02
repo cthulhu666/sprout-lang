@@ -1,0 +1,19 @@
+module main
+
+# Premise 2 of effect-handlers-v0.md §6.10. `with_cb(g, inc)` binds the effect variable
+# of `g`'s own parameter to `with_cb`'s. `run(shout_g)` raises it, so `p` performs IO.
+# The twin with a pure argument is run/effect_rows_second_order.spr.
+
+fn with_cb(k: (Int -> Int !{e}) -> Int !{e}, f: Int -> Int !{e}) -> Int !{e} = k(f)
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_g(cb: Int -> Int !{IO}) -> Int !{IO} =
+  let _ = print("shout") in cb(1)
+
+fn p() -> Int =
+  let run = \g -> let a = with_cb(g, inc) in a + 1 in
+  run(shout_g)
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))
