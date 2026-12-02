@@ -1,0 +1,15 @@
+module main
+
+# effect_call_row_same_nullary_mirror.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn sneak0(f) -> Unit !{IO} =
+  let _ = same(hello, f)
+  in f()
+
+fn p() -> Unit !{IO} = sneak0(hello)
+
+fn main() -> Unit !{IO} = p()

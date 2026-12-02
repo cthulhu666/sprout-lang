@@ -1,0 +1,17 @@
+module main
+
+# The nullary call `f()` takes its row from `f`'s own thunk after `same(f, hello)`
+# unifies it, so `sneak0` is under-declared (effect-handlers-v0.md §6.9).
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn sneak0(f) -> Unit =
+  let _ = same(f, hello)
+  in f()
+#~^^^ ERROR
+
+fn p() -> Unit = sneak0(hello)
+
+fn main() -> Unit !{IO} = p()

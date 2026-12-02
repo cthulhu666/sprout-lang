@@ -1,0 +1,16 @@
+module main
+
+# effect_call_row_same_nullary.spr with the arguments of `same` swapped.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn sneak0(f) -> Unit =
+  let _ = same(hello, f)
+  in f()
+#~^^^ ERROR
+
+fn p() -> Unit = sneak0(hello)
+
+fn main() -> Unit !{IO} = p()

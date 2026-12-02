@@ -1,0 +1,15 @@
+module main
+
+# A call to a callee of known type reads its row as before: `list_each` with a
+# printing lambda, and a call through a local arrow, both under `!{IO}`.
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn via_local() -> Unit !{IO} =
+  let g = noisy
+  in g(())
+
+fn main() -> Unit !{IO} =
+  do
+    list_each(\n -> print(int_to_string(n)), [1, 2])
+    via_local()

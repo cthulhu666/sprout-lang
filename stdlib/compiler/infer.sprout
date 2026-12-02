@@ -1853,21 +1853,10 @@ fn infer_call_general(
     match cr with
     | InferErr pos e -> InferErr(pos, e)
     | InferOk typed_callee s1 es1 callee_eff ->
-        # Two distinct effects meet here and both belong in the call's effect:
-        # evaluating the callee EXPRESSION (`callee_eff` — computing which function
-        # to call may itself do IO), and INVOKING the resulting function
-        # (`arrows_effect`, read off the callee's own arrows). Only the first was
-        # counted. `infer_call_var` has always merged both — `call_effect_of` is its
-        # equivalent of the second — so this arm was the asymmetric one.
-        #
-        # It went unnoticed because a callee that is an expression rather than a
-        # name is usually a lambda applied on the spot, and `infer_lambda` used to
-        # report the lambda body's effect as the lambda expression's, so the effect
-        # arrived through `callee_eff` by accident. Correcting that attribution
-        # removes the accident. Canary: `apply_now`.
-        infer_call_inner(state, env, s1, es1, callee, typed_callee,
-          merge_effects(callee_eff,
-            arrows_effect(typed_ast.typed_expr_type(typed_callee), list_length(args))),
+        # Evaluating the callee EXPRESSION may itself do IO, so `callee_eff` is the
+        # evaluation part of the call's row. The invoked arrows' effect is read
+        # after the call's unification, in `infer_call_resolve`. Canary: `apply_now`.
+        infer_call_inner(state, env, s1, es1, callee, typed_callee, callee_eff,
           dict_empty(), args, pos)
 
 # Package C-b part 2 (n-ary): a top-level function's declared parameter count is
@@ -2187,12 +2176,8 @@ fn infer_call_var(
                             unsafe_pure_argument_error(name, args, env)) with
         | Just msg -> InferErr(cpos, msg)
         | Nothing ->
-            # This slot was a hardcoded pure effect until 2026-08-16, and it
-            # is the single reason effect inference produced no signal: every named
-            # call is routed through here, so every callee looked pure and
-            # merge_effects only ever merged pure with pure.
             infer_call_inner(state, env, subst, eff_subst, callee,
-              typed_ast.TVar(name, t, cpos), call_effect_of(scheme, t, list_length(args)),
+              typed_ast.TVar(name, t, cpos), named_call_eval_effect(scheme, list_length(args)),
               prog_to_fresh, args, pos)
 
 # `unsafe_pure` is an intrinsic that lowers its lambda in place (docs/unsafe-primitives-v0.md
@@ -2210,27 +2195,41 @@ fn unsafe_pure_argument_error(name: String, args: List ast.Expr, env: Dict types
 fn is_declared_unsafe_pure(name: String, env: Dict types.Scheme) -> Bool =
   name == source.unsafe_pure_name && dict_member(types.arity_marker_key(name), env)
 
-# The effect a SATURATED call performs: the merge of every arrow the call
-# consumes. Calls are always saturated (§5.3 — never a partial application), so
-# every arrow goes at once and only their merge is observable. Normally exactly
-# one of them is non-pure, since build_fn_type_modes puts the declared effect on
-# the innermost arrow; merging rather than indexing keeps this correct for a
-# hand-written type that places it somewhere else.
-#
-# At argc 0 the Scheme is merged in rather than replaced: it carries the
-# declaration-site effect and the arrow carries the use-site one. They agree for
-# a declared signature, and a `let` binding keeps only the arrow.
-fn call_effect_of(scheme: types.Scheme, t: types.Type, argc: Int) -> types.Effect =
-  if argc <= 0
-  then merge_effects(types.scheme_effects(scheme), arrows_effect(t, argc))
-  else arrows_effect(t, argc)
+# The evaluation part of a named call's row. At argc 0 the scheme carries the
+# declaration-site effect, merged with the thunk's use-site effect read after
+# unification. At argc > 0 only the arrows contribute.
+fn named_call_eval_effect(scheme: types.Scheme, argc: Int) -> types.Effect =
+  if argc <= 0 then types.scheme_effects(scheme) else types.effect_pure
 
-# A ZERO-ARGUMENT call consumes the thunk arrow, so the thunk's effect is
-# performed and has to be read. Only at the entry: the same `argc <= 0` reached
-# through the recursion is the end of the consumed chain, where a thunk-typed
-# RESULT is handed back rather than invoked, and reading it would be wrong.
+# The effect of the arrows a SATURATED call consumes (§5.3 — never a partial
+# application): the merge of all of them. A ZERO-ARGUMENT call consumes the thunk
+# arrow. Only at the entry: the same `argc <= 0` reached through the recursion is
+# the end of the consumed chain, where a thunk-typed RESULT is handed back rather
+# than invoked, and reading it would be wrong.
 fn arrows_effect(t: types.Type, argc: Int) -> types.Effect =
   if argc <= 0 then thunk_effect(t) else consumed_arrows_effect(t, argc)
+
+# The consumed arrows' effect, read after the call's unification `s3`. A type
+# that already shows every consumed arrow is read as is, since `apply_subst`
+# rewrites types and leaves effects alone; otherwise a variable came first and its
+# binding is applied.
+fn call_arrows_effect(s3: Dict types.Type, t: types.Type, argc: Int) -> types.Effect =
+  if consumed_arrows_shown(t, argc) then arrows_effect(t, argc)
+  else arrows_effect(unifier.apply_subst(s3, t), argc)
+
+fn consumed_arrows_shown(t: types.Type, argc: Int) -> Bool =
+  if argc <= 0 then
+    match t with
+    | types.TThunk _ _ -> true
+    | _ -> false
+  else shown_func_chain(t, argc)
+
+fn shown_func_chain(t: types.Type, argc: Int) -> Bool =
+  if argc <= 0 then true
+  else
+    match t with
+    | types.TFunc _ ret _ _ -> shown_func_chain(ret, argc - 1)
+    | _ -> false
 
 # Enumerated, not a catch-all: a future arrow-carrying variant answering Pure here
 # would launder its effect at every nullary call, which is the bug this function
@@ -2314,11 +2313,14 @@ fn resolve_zero_arg_call(
   if type_expects_arguments(resolved) && !zero_arity_ok
   then CallErr(pos, callee_display ++ " requires arguments but was called with none")
   else
+    # The demand carries the callee's own thunk effect, pure for a variable; the
+    # call's row is that thunk's effect after the unification.
     match unifier.unify_actual_expected(vt, subst, eff_subst, resolved,
-            types.TThunk(ret_type, eff)) with
+            types.TThunk(ret_type, template_eff(resolved))) with
     | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
     | unifier.UnifyOk s3 es3 ->
-        CallOk(unifier.apply_subst(s3, ret_type), s3, es3, unifier.effect_at_floor(es3, eff))
+        CallOk(unifier.apply_subst(s3, ret_type), s3, es3,
+               unifier.effect_at_floor(es3, merge_effects(eff, call_arrows_effect(s3, resolved, 0))))
 
 fn callee_display_name(callee: ast.Expr) -> String =
   match callee with
@@ -2342,17 +2344,17 @@ fn infer_call_resolve(
       resolve_zero_arg_call(vt, subst, eff_subst, unifier.apply_subst(subst, callee_type),
                             ret_type, eff, callee_display, zero_arity_ok, pos)
   | _ ->
-      # THE site effect unification exists for. Unifying the callee's declared
-      # type against the shape this call demands is what meets a parameter's
-      # `!{e}` with the argument's actual arrow effect, so `list_each(print, xs)`
-      # binds e := IO here — and `effect_at_floor` below reads that binding, or a
-      # pure arrival's floor, as the call's reported effect. Passing `eff` through
-      # unresolved (as this did) makes the whole channel a silent no-op.
+      # Unifying the callee's type against the shape this call demands meets a
+      # parameter's `!{e}` with the argument's arrow effect, so `list_each(print, xs)`
+      # binds e := IO here. The consumed arrows' effect is read after it, and
+      # `effect_at_floor` resolves that binding or a pure arrival's floor.
       match unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
               build_fn_type_like(arg_types, unifier.apply_subst(subst, callee_type), ret_type)) with
       | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
       | unifier.UnifyOk s3 es3 ->
-          CallOk(unifier.apply_subst(s3, ret_type), s3, es3, unifier.effect_at_floor(es3, eff))
+          CallOk(unifier.apply_subst(s3, ret_type), s3, es3,
+                 unifier.effect_at_floor(es3,
+                   merge_effects(eff, call_arrows_effect(s3, callee_type, list_length(arg_types)))))
 
 # --- Constraint checking ---
 #

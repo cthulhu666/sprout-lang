@@ -1,0 +1,17 @@
+module main
+
+# A call's row is read after the call's own unification (effect-handlers-v0.md §6.9):
+# `same(f, noisy)` makes `f` an IO arrow, so `f(())` performs IO and `sneak2` is under-declared.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn sneak2(f) -> Unit =
+  let _ = same(f, noisy)
+  in f(())
+#~^^^ ERROR
+
+fn p() -> Unit = sneak2(\u -> print("ran"))
+
+fn main() -> Unit !{IO} = p()

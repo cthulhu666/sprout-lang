@@ -1,0 +1,17 @@
+module main
+
+# effect_call_row_same.spr with the arguments of `same` swapped: the order of the
+# unification does not change the call's row.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn sneak2(f) -> Unit =
+  let _ = same(noisy, f)
+  in f(())
+#~^^^ ERROR
+
+fn p() -> Unit = sneak2(\u -> print("ran"))
+
+fn main() -> Unit !{IO} = p()
