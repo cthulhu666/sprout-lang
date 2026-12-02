@@ -172,6 +172,14 @@ declare i64 @json_stringify(i64)
 @.cfkinds.34 = private unnamed_addr constant [3 x i8] c"pp\00"
 @.cname.35 = private unnamed_addr constant [27 x i8] c"stdlib.json.JsonObjectStep\00"
 @.cfkinds.35 = private unnamed_addr constant [4 x i8] c"spp\00"
+@.cname.36 = private unnamed_addr constant [17 x i8] c"stdlib.json.Step\00"
+@.cfkinds.36 = private unnamed_addr constant [3 x i8] c"pi\00"
+@.cname.37 = private unnamed_addr constant [17 x i8] c"stdlib.json.Fail\00"
+@.cfkinds.37 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.38 = private unnamed_addr constant [20 x i8] c"stdlib.json.StrStep\00"
+@.cfkinds.38 = private unnamed_addr constant [3 x i8] c"si\00"
+@.cname.39 = private unnamed_addr constant [20 x i8] c"stdlib.json.StrFail\00"
+@.cfkinds.39 = private unnamed_addr constant [1 x i8] c"\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -208,6 +216,10 @@ declare i64 @json_stringify(i64)
 @"sprout_tag$stdlib$json$JsonObjectNil" = constant i64 33
 @"sprout_tag$stdlib$json$JsonArrayStep" = constant i64 34
 @"sprout_tag$stdlib$json$JsonObjectStep" = constant i64 35
+@"sprout_tag$stdlib$json$Step" = constant i64 36
+@"sprout_tag$stdlib$json$Fail" = constant i64 37
+@"sprout_tag$stdlib$json$StrStep" = constant i64 38
+@"sprout_tag$stdlib$json$StrFail" = constant i64 39
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
@@ -217,7 +229,9 @@ declare i64 @json_stringify(i64)
 @stdlib.bytes.empty_bytes = global i64 zeroinitializer
 @stdlib.bytes.empty_builder = global i64 zeroinitializer
 @stdlib.json.null = global i64 zeroinitializer
+@stdlib.json.fast_digits = private constant i64 18
 @stdlib.json.max_depth = private constant i64 128
+@stdlib.json.scan_limit = private constant i64 64
 
 define i64 @list_reverse_go(i64 %p$xs$in, i64 %p$acc$in) {
 entry:
@@ -1735,6 +1749,18 @@ entry:
   %cname_ptr_35 = getelementptr inbounds [27 x i8], ptr @.cname.35, i64 0, i64 0
   %cfkinds_ptr_35 = getelementptr inbounds [4 x i8], ptr @.cfkinds.35, i64 0, i64 0
   %creg_35 = call i64 @sprout_register_ctor(i64 35, ptr %cname_ptr_35, i64 3, ptr %cfkinds_ptr_35)
+  %cname_ptr_36 = getelementptr inbounds [17 x i8], ptr @.cname.36, i64 0, i64 0
+  %cfkinds_ptr_36 = getelementptr inbounds [3 x i8], ptr @.cfkinds.36, i64 0, i64 0
+  %creg_36 = call i64 @sprout_register_ctor(i64 36, ptr %cname_ptr_36, i64 2, ptr %cfkinds_ptr_36)
+  %cname_ptr_37 = getelementptr inbounds [17 x i8], ptr @.cname.37, i64 0, i64 0
+  %cfkinds_ptr_37 = getelementptr inbounds [1 x i8], ptr @.cfkinds.37, i64 0, i64 0
+  %creg_37 = call i64 @sprout_register_ctor(i64 37, ptr %cname_ptr_37, i64 0, ptr %cfkinds_ptr_37)
+  %cname_ptr_38 = getelementptr inbounds [20 x i8], ptr @.cname.38, i64 0, i64 0
+  %cfkinds_ptr_38 = getelementptr inbounds [3 x i8], ptr @.cfkinds.38, i64 0, i64 0
+  %creg_38 = call i64 @sprout_register_ctor(i64 38, ptr %cname_ptr_38, i64 2, ptr %cfkinds_ptr_38)
+  %cname_ptr_39 = getelementptr inbounds [20 x i8], ptr @.cname.39, i64 0, i64 0
+  %cfkinds_ptr_39 = getelementptr inbounds [1 x i8], ptr @.cfkinds.39, i64 0, i64 0
+  %creg_39 = call i64 @sprout_register_ctor(i64 39, ptr %cname_ptr_39, i64 0, ptr %cfkinds_ptr_39)
   call void @__sprout_init_globals()
   call i64 @__sprout_user_main()
   ret i32 0

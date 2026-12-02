@@ -4886,6 +4886,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "renaming-termination|test-renaming-termination"
     "ide-smoke|ide-smoke"
     "render-cost|render-cost-gate"
+    "json-cost|json-cost-gate"
     "type-errors|test-type-errors"
     "linear-grid|test-linear-grid"
     "linear-grid-drift|linear-grid-drift"
@@ -5137,6 +5138,16 @@ render-cost-gate: bootstrap-from-seed
   clang "{{build_dir}}/render_cost.ll" {{runtime_src}} -O2 {{clang_extra}} -o "{{build_dir}}/render_cost"
   SPROUT_RENDER_COST_BIN="{{build_dir}}/render_cost" bash scripts/render_cost_gate.sh
 
+# Prices `json.parse` per input byte. The probe builds a glTF-shaped document and is run twice,
+# with and without parsing it; the budget is on the difference (docs/gates.md §Json parse cost).
+json-cost-gate: bootstrap-from-seed
+  #!/usr/bin/env bash
+  set -euo pipefail
+  SRC="tests/cost/json_parse.sprout"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$SRC" > "{{build_dir}}/json_cost.ll"
+  clang "{{build_dir}}/json_cost.ll" {{runtime_src}} -O2 {{clang_extra}} -o "{{build_dir}}/json_cost"
+  SPROUT_JSON_COST_BIN="{{build_dir}}/json_cost" bash scripts/json_cost_gate.sh
+
 # Prices the COMPILER, not a compiled program: what one more op in a single
 # basic block costs the rooting pass. A per-op cost that grows with block size
 # OOMs on a generated vector suite and reports it as a compile error.
@@ -5219,7 +5230,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures cpr-declare-check ctor-tag-fold-check backlog-shape test-runtime-word-casts cloexec-gate test-cloexec-gate test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures cpr-declare-check ctor-tag-fold-check backlog-shape test-runtime-word-casts cloexec-gate test-cloexec-gate test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."
