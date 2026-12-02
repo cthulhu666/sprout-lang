@@ -155,14 +155,22 @@ Bytes helpers (in `stdlib/bytes.sprout`):
 - `empty() -> Bytes`
 - `singleton(value) -> Bytes`
 - `length(value) -> Int`
-- `get(value, index) -> Maybe Int`
-- `slice(value, start, count) -> Bytes`
+- `get(index, value) -> Maybe Int`
+- `slice(start, count, value) -> Bytes`
 - `append(left, right) -> Bytes`
 - `u16_be(value) -> Bytes`
 - `u32_be(value) -> Bytes`
+- `take(count, value) -> Bytes`
+- `drop(count, value) -> Bytes`
+- `slice_between(start, stop, value) -> Bytes`
+- `take_last(count, value) -> Bytes`
+- `drop_last(count, value) -> Bytes`
+- `find(needle, haystack) -> Maybe Int`
+- `find_from(needle, start, haystack) -> Maybe Int`
+- `get_or(index, fallback, value) -> Int`
 - `read_u16_be(value) -> Maybe Int`
 - `read_u32_be(value) -> Maybe Int`
-- `find_byte_from(hit, value, start) -> Maybe Int` — the byte offset of the first byte at or
+- `find_byte_from(hit, start, value) -> Maybe Int` — the byte offset of the first byte at or
   after `start` that `hit: Int -> Bool` accepts. A negative `start` scans from 0; a `start` past
   the end finds nothing. O(|value| - start)
 - `all_bytes(hit, value) -> Bool` — true when `hit` accepts every byte; the empty input passes.
@@ -899,15 +907,15 @@ String module (in `stdlib/string.sprout`):
 - `words(raw: String) -> List String`
 - `concat(left: String, right: String) -> String`
 - `length(raw: String) -> Int`
-- `slice(raw: String, start: Int, count: Int) -> String`
-- `take(raw: String, count: Int) -> String`
-- `drop(raw: String, count: Int) -> String`
-- `find(raw: String, needle: String) -> Int`
-- `starts_with(raw: String, prefix: String) -> Bool`
-- `contains(raw: String, needle: String) -> Bool`
-- `ends_with(raw: String, suffix: String) -> Bool`
-- `char_at(raw: String, index: Int) -> Maybe Char`
-- `char_at_or(raw: String, index: Int, fallback: Char) -> Char`
+- `slice(start: Int, count: Int, raw: String) -> String`
+- `take(count: Int, raw: String) -> String`
+- `drop(count: Int, raw: String) -> String`
+- `find(needle: String, raw: String) -> Maybe Int`
+- `starts_with(prefix: String, raw: String) -> Bool`
+- `contains(needle: String, raw: String) -> Bool`
+- `ends_with(suffix: String, raw: String) -> Bool`
+- `char_at(index: Int, raw: String) -> Maybe Char`
+- `char_at_or(index: Int, fallback: Char, raw: String) -> Char`
 - `string_from_char(ch: Char) -> String`
 - `is_ascii_whitespace(ch: Char) -> Bool`
 - `is_ascii_digit(ch: Char) -> Bool`
@@ -921,9 +929,17 @@ String module (in `stdlib/string.sprout`):
 - `trim_right(raw: String) -> String`
 - `trim(raw: String) -> String`
 - `is_empty(raw: String) -> Bool`
-- `strip_prefix(raw: String, prefix: String) -> Maybe String`
-- `strip_suffix(raw: String, suffix: String) -> Maybe String`
-- `split_once(raw: String, sep: String) -> Maybe (String, String)`
+- `strip_prefix(prefix: String, raw: String) -> Maybe String`
+- `strip_suffix(suffix: String, raw: String) -> Maybe String`
+- `split_once(sep: String, raw: String) -> Maybe (String, String)`
+- `split(sep: String, raw: String) -> List String`
+- `rsplit_once(sep: String, raw: String) -> Maybe (String, String)`
+- `substring_after_last(sep: String, raw: String) -> String`
+- `slice_between(start: Int, stop: Int, raw: String) -> String`
+- `take_last(count: Int, raw: String) -> String`
+- `drop_last(count: Int, raw: String) -> String`
+- `byte_at_or(i: Int, fallback: Int, s: String) -> Int`
+- `repeat(n: Int, s: String) -> String`
 - `string_chars(raw: String) -> Vec Char`
 - `string_lines(raw: String) -> Vec String`
 - `string_digits(raw: String) -> Vec Int`
