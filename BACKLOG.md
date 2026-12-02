@@ -1083,8 +1083,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **`|>` silently swaps the arguments of primary-first two-input functions.**
   `x |> f(y)` is `f(y, x)`; when both parameters share a type the swap type-checks. Open:
   `str_starts_with(s, prefix)` and 11 `stdlib.string` functions (`find`, `contains`, `split`, …),
-  to decide with guidelines §6's receiver-first carve-out; `range_contains(range, x)` (a type
-  error, not silent). Then a lint for a public function whose first two parameters share a type,
+  receiver-first under guidelines §6's carve-out, which `docs/string-api-v0.md` (#953) removes;
+  `range_contains(range, x)` (a type error, not silent). Then a lint for a public function whose
+  first two parameters share a type,
   exempting deviations argued at their definition (`list_diff`, `set_diff`, `list_append`,
   `safe_div`, `ord_*`, which keep conventional order). `docs/stdlib-review-2026-12-02.md` §1.
 - [ ] `P2` **An out-of-range write does one of four things.** `vec_set` returns an unchanged copy
@@ -1098,9 +1099,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `vec_is_empty`, `dict_size`, `dict_get_or`, `list.get`/`index_of`/`last`), the moves to
   `stdlib.list` and a new `stdlib.vector`, and the removals. The proposal counted 71 sites testing
   emptiness with `list_length(…) == 0`. Not approved. `docs/collections-surface-v0.md` §6, §8.
-- [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with
-  `$t3241 Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any generic
-  consumer. `docs/stdlib-review-2026-12-02.md` §6.
+- [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with a
+  type mismatch, `Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any
+  generic consumer. `docs/stdlib-review-2026-12-02.md` §6.
 - [ ] `P3` **Collection gaps no other entry names.** Deque/FIFO queue, `chunks`/`windows`,
   `unzip`, `intersperse`, `fold1`, a right fold, binary search, `zip_longest`; `Set` intersection
   and `Eq Set`; `Monoid (Vec a)` (only `Semigroup` exists); `MutVec` to and from `Vec`/`List`;
@@ -1473,7 +1474,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   it. Guidelines §6 says `string`/`bytes` are receiver-first throughout, but
   `string.replace_all(from, to, s)` and `join(sep, xs)` are data-last. Decide which surface users
   get and make §6 true. Review §4.
-- [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `http_server.serve*`
+- [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `net.tcp_write` aborts
+  on a send failure, so a peer reset kills the process. `http_server.serve*`
   panics on an accept failure and on a bad `max_live_connections`; `serve_pooled_with` returns
   `Result ServePoolError` for its own config. `regex.regex_find_match` and `json.json_stringify`
   are exported externs that skip their safe wrappers: the first aborts on a bad pattern, the

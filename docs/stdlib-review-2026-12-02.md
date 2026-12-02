@@ -9,10 +9,11 @@ Not `compiler/` or `tui/`. Builds on [collections-surface-v0.md](collections-sur
 ## 1. Top findings by user impact
 
 1. **`|>` silently picks the wrong argument on primary-first two-input functions.**
-   `Just(1) |> maybe_or_else(Just(2))` prints `Just(2)` (probe). Same shape: `list_diff(xs, ys)`,
-   `set_diff`, `list_append`. `range_contains(range, x)` is receiver-first, so the pipe form is a
-   type error. *Since:* `maybe_or_else` takes `(fallback, primary)` (#952, F#'s `Option.orElse`
-   order); `list_diff`, `set_diff`, `list_append`, `safe_div` and `ord_*` keep conventional order,
+   `x |> f(y)` is `f(y, x)`, so `"abc" |> string.starts_with("a")` runs `starts_with("a", "abc")`
+   and is `False`; both are `String`, so it type-checks. `str_starts_with` and 11 `stdlib.string`
+   functions share the shape (design: `docs/string-api-v0.md`, #953).
+   `range_contains(range, x)` is receiver-first, so the pipe form is a type error. *Since:*
+   `maybe_or_else` takes `(fallback, primary)` (#952, F#'s `Option.orElse` order); `list_diff`, `set_diff`, `list_append`, `safe_div` and `ord_*` keep conventional order,
    argued at each definition, since every language checked reads `diff(a, b)` as a minus b.
 2. **HTTPS works only on macOS.** `http_request` is `#ifdef __APPLE__`; Linux, the release
    platform, returns `Err(HttpNetwork "https unsupported on this platform")`. Not in
@@ -21,8 +22,9 @@ Not `compiler/` or `tui/`. Builds on [collections-surface-v0.md](collections-sur
    `join`, `replace_all`, `repeat`), the Double→Int functions (`to_int`, `round`, `truncate`) and
    `eprint` are missing. Wrong entries: `string.find -> Int` (it is `Maybe Int`), `split_ints`,
    `pipe`, a `Show` class (none exist), `import stdlib.collections (Vec, …)` (fails), the
-   `parse_int` example (does not type-check). No section: `args`, `process`, `task`, `test`,
-   `mutable`, `bits`, `rng`, `template`, and nested `unicode.*`, `math.modular`, `crypto.p256`.
+   `parse_int` example (does not type-check). No section: `args`, `bits`, `http_middleware`,
+   `mutable`, `process`, `repl`, `rng`, `stamped`, `task`, `template`, `test`, `version`, and
+   nested `unicode.*`, `math.modular`, `math.bigint`, `crypto.p256`.
 4. **Two string APIs with opposite conventions.** Prelude `str_find` returns -1, `stdlib.string.find`
    returns `Maybe`. `string.sprout` calls `str_*` beginner-facing; `builtins-reference.md` says
    apps should not use it.
@@ -111,7 +113,7 @@ The untracked findings below are filed in `BACKLOG.md`, mostly under **Stdlib AP
 
 ## 6. Friendliness traps
 
-- `IntRange` is not `Foldable`: `any(f, range_up(1, 5))` → `$t3241 Int vs IntRange`.
+- `IntRange` is not `Foldable`: `any(f, range_up(1, 5))` fails with a type mismatch, `Int vs IntRange`.
 - `rng_below` never returns ≥ 32768 (tracked). No shuffle, choice or random `Double`.
 - `--name world` parses as flag `name=""` plus positional `world`. No short flags, no `--help`.
 - A failing test suite exits 0; only the runner's grep sees `SUITE FAILED` (tracked).
