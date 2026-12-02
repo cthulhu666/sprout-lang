@@ -337,7 +337,7 @@ export fn split_once_dl(sep: String, raw: String) -> Maybe (String, String) =
     | Just pos -> Just((take_dl(pos, raw), drop_dl(pos + length(sep), raw)))
 
 # Every occurrence of `sep`, in order, including the empty segments a leading,
-# trailing or doubled separator produces — `split("/a//b/", "/")` is
+# trailing or doubled separator produces — `split_dl("/", "/a//b/")` is
 # `["", "a", "", "b", ""]`. Callers wanting them dropped filter; a splitter that
 # dropped them could not be used to parse a record with empty fields.
 #
