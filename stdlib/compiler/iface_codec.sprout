@@ -737,8 +737,8 @@ fn arg_names_done(acc: List String) -> Maybe (List String) =
 # applications are n-ary (spec §5.3), so only the arrow that actually returns the
 # result can be the one performing the effect. Every arrow was pure here until
 # effect unification landed, which left a method's declared effect recorded in
-# the scheme's effect field but absent from the type — and `call_effect_of` reads
-# the arrows, not that field, for any call with arguments. Latent for the same
+# the scheme's effect field but absent from the type — and `infer.call_arrows_effect`
+# reads the arrows, not that field, for any call with arguments. Latent for the same
 # reason as `typeexpr_to_type_with_vars` above: no consumer reads it back yet.
 # No params at all is `() -> ret`; the same `Nil` inside the recursion is only the
 # end of the chain. Splitting them apart is what keeps a nullary declaration from

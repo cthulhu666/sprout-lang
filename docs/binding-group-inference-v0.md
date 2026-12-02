@@ -701,7 +701,7 @@ boundaries at `tests/conformance/type_error/polymorphic_recursion_{partial,const
 ### 8.4 A latent effect bug this fixed
 
 `types.mono` hardcodes `EffectPure`, and `call_effect_of` read a scheme's effect
-field and nothing else when `argc <= 0` (it now merges the thunk arrow's too). So
+field and nothing else when `argc <= 0` (`infer_call_resolve` now merges the thunk arrow's too). So
 a **nullary** self-call took its effect from a scheme that claimed purity
 regardless of the declaration:
 
