@@ -1887,6 +1887,21 @@ static inline size_t occ_next(const uint64_t* m, size_t g, uint64_t flip) {
 static inline size_t occ_next_clear(const uint64_t* m, size_t g) { return occ_next(m, g, ~(uint64_t)0); }
 static inline size_t occ_next_set(const uint64_t* m, size_t g) { return occ_next(m, g, 0); }
 
+/* The first set bit of `m` in [g, lim), else lim; g < lim <= SPROUT_OCC_NONE.  A fit test reads
+ * the words the request covers, not the whole hole: occ_next_set ran to the hole's end, up to
+ * the region's, and in a parse of a 75 MB document that was 115M words for 45M requests. */
+static inline size_t occ_next_set_before(const uint64_t* m, size_t g, size_t lim) {
+  size_t w = g / 64;
+  const size_t last = (lim - 1) / 64;
+  uint64_t v = m[w] & (~(uint64_t)0 << (g % 64));
+  while (v == 0) {
+    if (++w > last) return lim;
+    v = m[w];
+  }
+  const size_t e = w * 64 + (size_t)__builtin_ctzll(v);
+  return e < lim ? e : lim;
+}
+
 /* Are the n bits from bit g clear, all in one word?  The common case: g is where the last request
  * ended.  0 means "not known to be", and the caller scans. */
 static inline int occ_clear_in_word(const uint64_t* m, size_t g, size_t n) {
@@ -1901,8 +1916,8 @@ static size_t hole_find(const uint64_t* m, size_t g, size_t n) {
   while (g + n <= SPROUT_OCC_NONE) {
     size_t p = occ_next_clear(m, g);
     if (p + n > SPROUT_OCC_NONE) break;
-    size_t e = occ_next_set(m, p);
-    if (e - p >= n) return p;
+    size_t e = occ_next_set_before(m, p, p + n);
+    if (e == p + n) return p;
     g = e;
   }
   return SPROUT_OCC_NONE;
@@ -1913,7 +1928,7 @@ static inline int hole_fits_at(const uint64_t* m, size_t g, size_t n) {
   if (occ_clear_in_word(m, g, n)) return 1;
   if (g + n > SPROUT_OCC_NONE) return 0;
   size_t p = occ_next_clear(m, g);
-  return p == g && occ_next_set(m, g) - g >= n;
+  return p == g && occ_next_set_before(m, g, g + n) == g + n;
 }
 
 /* The next hole of n granules for cursor c, opening a region past the last one.  A region opened
