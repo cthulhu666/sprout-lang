@@ -85,12 +85,12 @@ fn exactly(value: Shape, slot: Shape) -> unifier.Unified =
 # variables only, a rigid variable above a pure ceiling, above a ceiling holding IO,
 # above a ceiling naming another.
 fn failure_kind(msg: String) -> String =
-  if string.starts_with(msg, "a function that performs IO cannot be used where a pure one") then "io_pure"
-  else if string.starts_with(msg, "a function that performs IO cannot be used where one performing") then "io_rigid"
-  else if string.starts_with(msg, "a function that performs the effect variable") then
-    (if string.contains(msg, "where a pure one") then "rigid_pure"
-     else if string.contains(msg, "an `!{IO}` one is required") then "rigid_io"
-     else if string.contains(msg, "performing the effect variable") then "rigid_apart"
+  if string.starts_with_dl("a function that performs IO cannot be used where a pure one", msg) then "io_pure"
+  else if string.starts_with_dl("a function that performs IO cannot be used where one performing", msg) then "io_rigid"
+  else if string.starts_with_dl("a function that performs the effect variable", msg) then
+    (if string.contains_dl("where a pure one", msg) then "rigid_pure"
+     else if string.contains_dl("an `!{IO}` one is required", msg) then "rigid_io"
+     else if string.contains_dl("performing the effect variable", msg) then "rigid_apart"
      else "other: " ++ msg)
   else "other: " ++ msg
 
