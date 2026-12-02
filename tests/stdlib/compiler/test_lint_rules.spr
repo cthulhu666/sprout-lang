@@ -814,6 +814,42 @@ let suppression_self_shield =
   "# sprout-ignore-all lint/unparsed\n" ++
   unparseable
 
+# --- literal-haystack fixtures -------------------------------------------
+#
+# A header and one expression, wrapped in a function. The rule reads the import
+# header as source text, so each case names its own.
+
+fn hay_src(header: String, body: String) -> String =
+  header ++ "\n\nfn f(s: String) -> Bool =\n  " ++ body ++ "\n"
+
+fn hay_count(header: String, body: String) -> Int =
+  count_by_rule(lint_rules.lint_ast(hay_src(header, body)), "literal-haystack")
+
+let hay_string = "import stdlib.string as string"
+let hay_string_bare = "import stdlib.string"
+let hay_string_alias = "import stdlib.string as str"
+
+# Every flagged name, plain, with a literal last.
+let hay_all_plain =
+  "(string.contains(s, \"b\"), string.starts_with(s, \"b\"), string.ends_with(s, \"b\"), " ++
+  "string.find(s, \"b\"), string.split(s, \"b\"), string.split_once(s, \"b\"), " ++
+  "string.rsplit_once(s, \"b\"), string.strip_prefix(s, \"b\"), string.strip_suffix(s, \"b\"), " ++
+  "string.substring_after_last(s, \"b\"))"
+
+let hay_all_dl =
+  "(string.contains_dl(s, \"b\"), string.starts_with_dl(s, \"b\"), string.ends_with_dl(s, \"b\"), " ++
+  "string.find_dl(s, \"b\"), string.split_dl(s, \"b\"), string.split_once_dl(s, \"b\"), " ++
+  "string.rsplit_once_dl(s, \"b\"), string.strip_prefix_dl(s, \"b\"), string.strip_suffix_dl(s, \"b\"), " ++
+  "string.substring_after_last_dl(s, \"b\"))"
+
+let hay_local_fn =
+  "fn contains(needle: String, raw: String) -> Bool = needle == raw\n\n" ++
+  "fn g() -> Bool =\n  contains(s, \"abc\")\n"
+
+let hay_suppressed =
+  "# sprout-ignore-all lint/literal-haystack: the literal is the searched string\n" ++
+  hay_src(hay_string, "string.contains_dl(s, \"abc\")")
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -1115,5 +1151,79 @@ fn main() -> Unit !{IO} =
       count_by_rule(lint_rules.lint_ast(nullary_main), "nullary-const-fn"), 0)
     assert_eq(state, "nullary const fn under a suppression directive: no finding",
       count_by_rule(lint_rules.lint_ast(nullary_suppressed), "nullary-const-fn"), 0)
+
+    # --- literal-haystack -------------------------------------------------
+    assert_eq(state, "literal-haystack: all ten plain names, string. prefix",
+      hay_count(hay_string, hay_all_plain), 10)
+    assert_eq(state, "literal-haystack: all ten _dl names, string. prefix",
+      hay_count(hay_string, hay_all_dl), 10)
+    assert_eq(state, "literal-haystack: unaliased import binds the last segment",
+      hay_count(hay_string_bare, "string.find_dl(s, \"abc\")"), 1)
+    assert_eq(state, "literal-haystack: aliased import, plain name",
+      hay_count(hay_string_alias, "str.starts_with(s, \"abc\")"), 1)
+    assert_eq(state, "literal-haystack: aliased import, _dl name",
+      hay_count(hay_string_alias, "str.split_dl(s, \"a,b\")"), 1)
+    assert_eq(state, "literal-haystack: the replaced prefix is not bound under an alias",
+      hay_count(hay_string_alias, "string.contains(s, \"abc\")"), 0)
+    assert_eq(state, "literal-haystack: selective import, _dl name",
+      hay_count("import stdlib.string (contains_dl, trim)", "contains_dl(s, \"abc\")"), 1)
+    assert_eq(state, "literal-haystack: selective import, plain name",
+      hay_count("import stdlib.string (ends_with)", "ends_with(s, \"abc\")"), 1)
+    assert_eq(state, "literal-haystack: selective import list that wraps",
+      hay_count("import stdlib.string (trim,\n                      starts_with)", "starts_with(s, \"abc\")"), 1)
+    assert_eq(state, "literal-haystack: bare name not in the selective list",
+      hay_count("import stdlib.string (trim)", "contains(s, \"abc\")"), 0)
+    assert_eq(state, "literal-haystack: bare name with no import",
+      hay_count("", "contains(s, \"abc\")"), 0)
+    assert_eq(state, "literal-haystack: a local fn named contains",
+      count_by_rule(lint_rules.lint_ast(hay_local_fn), "literal-haystack"), 0)
+    assert_eq(state, "literal-haystack: another module's contains",
+      hay_count("import stdlib.list as list", "list.contains(s, \"abc\")"), 0)
+    assert_eq(state, "literal-haystack: a string function outside the ten",
+      hay_count(hay_string, "string.replace_all(s, \"b\", \"abc\")"), 0)
+
+    assert_eq(state, "literal-haystack: template literal with no interpolation",
+      hay_count(hay_string, "string.contains_dl(s, `abc`)"), 1)
+    assert_eq(state, "literal-haystack: template literal with interpolation",
+      hay_count(hay_string, "string.contains_dl(\"x\", `a${s}`)"), 0)
+    assert_eq(state, "literal-haystack: variable last",
+      hay_count(hay_string, "string.contains_dl(\"x\", s)"), 0)
+    assert_eq(state, "literal-haystack: literal needle, variable haystack",
+      hay_count(hay_string, "string.starts_with_dl(\"x\", s)"), 0)
+    assert_eq(state, "literal-haystack: call last",
+      hay_count(hay_string, "string.contains_dl(\"x\", string.trim(s))"), 0)
+    assert_eq(state, "literal-haystack: two literals cannot be told apart",
+      hay_count(hay_string, "string.contains(\"a\", \"b\")"), 0)
+    assert_eq(state, "literal-haystack: two literals, the first a template",
+      hay_count(hay_string, "string.contains_dl(`a`, \"b\")"), 0)
+    assert_eq(state, "literal-haystack: first a template with interpolation, last a literal",
+      hay_count(hay_string, "string.contains_dl(`a${s}`, \"b\")"), 1)
+    assert_eq(state, "literal-haystack: message says to bind the literal to a name",
+      string.contains_dl("bind the literal to a name",
+        first_message(lint_rules.lint_ast(hay_src(hay_string, "string.contains_dl(s, \"b\")")))), true)
+
+    assert_eq(state, "literal-haystack: a pipe fills the last argument",
+      hay_count(hay_string, "s |> string.contains_dl(\"x\")"), 0)
+    assert_eq(state, "literal-haystack: a literal piped in is the haystack",
+      hay_count(hay_string, "\"abc\" |> string.contains_dl(\"x\")"), 0)
+    assert_eq(state, "literal-haystack: a pipe chain",
+      hay_count(hay_string, "s |> string.trim |> string.contains_dl(\"x\")"), 0)
+
+    assert_eq(state, "literal-haystack: nested in an if condition",
+      hay_count(hay_string, "if string.contains_dl(s, \"abc\") then true else false"), 1)
+    assert_eq(state, "literal-haystack: nested in a match branch and a lambda",
+      hay_count(hay_string, "match s with | \"\" -> any(\\ (t: String) -> string.contains_dl(s, \"abc\"), [s]) | _ -> false"), 1)
+    assert_eq(state, "literal-haystack: nested in a do step",
+      hay_count(hay_string, "do\n    string.starts_with_dl(s, \"abc\")\n    true"), 1)
+
+    assert_eq(state, "literal-haystack: sprout-ignore-all suppresses it",
+      count_by_rule(lint_rules.lint_ast(hay_suppressed), "literal-haystack"), 0)
+    assert_eq(state, "literal-haystack: anchored at the call's line",
+      first_line(lint_rules.lint_ast(hay_src(hay_string, "string.contains_dl(s, \"abc\")"))), 4)
+    assert_eq(state, "literal-haystack: rule id",
+      first_rule(lint_rules.lint_ast(hay_src(hay_string, "string.contains_dl(s, \"abc\")"))), "literal-haystack")
+    assert_eq(state, "literal-haystack: message names the callee as written",
+      string.contains_dl("`str.starts_with` takes the searched string last",
+        first_message(lint_rules.lint_ast(hay_src(hay_string_alias, "str.starts_with(s, \"abc\")")))), true)
 
     summary(state)

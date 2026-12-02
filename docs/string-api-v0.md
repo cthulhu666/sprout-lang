@@ -296,10 +296,12 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      - the files that use a selective import;
      - code generators that print calls inside string literals: `tools/gen_unicode_tables.sprout`
        (lines 319, 336 and 351) and `scripts/gen_p256_vectors.py:85`.
-   - **Lint until the rename-back.** Flag a string literal in the last argument of `contains`,
-     `starts_with`, `ends_with`, `find`, `split*` and `strip_*`. Run it on every repo and every
-     open branch: a branch that kept an old-order call through the whole window would compile
-     after 2c.
+   - **Lint.** The `literal-haystack` rule flags a string literal in the last argument of
+     `contains`, `starts_with`, `ends_with`, `find`, `split*` and `strip_*`, reached through a
+     `stdlib.string` import (`docs/lint-rules-v0.md` §9). A call with a literal first argument too
+     is skipped; bind a real literal haystack to a name. `just lint` runs it, and it stays after
+     2c. Run it on every repo and every open branch: a branch that kept an old-order call through
+     the whole window would compile after 2c.
 3. **Rule 1, Rule 2 and the floor removal:**
    - spec and `bundler.sprout`, including the decided access path from §3.1;
    - `export` marks on the prelude externs;
