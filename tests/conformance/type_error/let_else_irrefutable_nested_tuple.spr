@@ -1,0 +1,11 @@
+module main
+
+# Spec §5.2.1: an `else` on an irrefutable pattern is an error. `(a, (b, c))` cannot fail on
+# `(Int, (Int, Int))` (§5.5: it covers the type on its own), so the `else` arm is unreachable.
+fn f(p: (Int, (Int, Int))) -> Int =
+  let (a, (b, c)) = p else 0
+#~^ ERROR
+  in a + b + c
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(f((1, (2, 3)))))

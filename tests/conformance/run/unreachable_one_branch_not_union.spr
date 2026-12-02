@@ -1,0 +1,21 @@
+module main
+
+# Spec §5.5: a branch is unreachable after ONE earlier branch that covers the type on its own,
+# never after the union of several. Both matches below are accepted; `by_flag`'s `_` never runs.
+fn by_flag(p: (Bool, Int)) -> Int =
+  match p with
+  | (true, _) -> 1
+  | (false, _) -> 2
+  | _ -> 3
+
+fn by_lit(p: (Int, Int)) -> Int =
+  match p with
+  | (1, x) -> x
+  | _ -> 0
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(by_flag((true, 0))))
+    print(int_to_string(by_flag((false, 0))))
+    print(int_to_string(by_lit((1, 5))))
+    print(int_to_string(by_lit((2, 5))))

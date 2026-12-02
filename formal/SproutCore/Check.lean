@@ -17,7 +17,8 @@ ADTs (stage 2a): `checkTypes` reads the type declarations into a `Table` before 
 each parameter's variance read from the fields (`withVariance`, spec §7 rule 8), and `infer` reads
 it through `Rules.tab`; `flow` and `joinTy` take the variances as `Table.variance`.
 Exhaustiveness (`covers`) and the unreachable-branch rule (`branchUnreachable`) are functions of
-the patterns and the resolved scrutinee type only.
+the patterns and the resolved scrutinee type only. `branchUnreachable` also uses `covers` on one
+pattern at a time: `Bool`, `Unit` and tuples count, as for the compiler's `pattern_covers`.
 -/
 
 namespace SproutCore
@@ -635,23 +636,27 @@ def ctorComplete (tab : Table) (t : Ty) (c : String) (qs : List Pat) : Bool :=
       ((ci.fields.map (instTy args.toArray)).zip qs).all fun (f, q) => covers tab f [q]
   | _, _ => false
 
-/-- spec §5.5: a top-level branch `p` after the branches `prev` is unreachable when it is shadowed
-by an earlier `_` or variable pattern, repeats an earlier top-level literal pattern, repeats an
-earlier constructor branch that covers that constructor completely, or comes after all
-constructors of an ADT are covered. "Covered" in the last two cases is one earlier branch covering
-the constructor on its own: §5.5's per-column notion over several branches would flag a reachable
-`_` (`| P(Nothing, _) | P(_, Nothing) | _`). -/
+/-- spec §5.5: a top-level branch `p` after the branches `prev` is unreachable when one earlier
+branch `q` covers the scrutinee type on its own (`covers tab t [q]`: a catch-all, `()` on `Unit`, a
+tuple pattern whose elements each cover on their own, the only constructor of an ADT with
+sub-patterns that each cover their field), repeats an earlier top-level literal pattern, repeats an
+earlier constructor branch that covers that constructor completely, comes after both `true` and
+`false` on a `Bool`, or comes after all constructors of an ADT are covered. "Covered" in the
+constructor cases is one earlier branch covering the constructor on its own, and `covers` on one
+pattern is likewise one branch: §5.5's per-column notion over several branches would flag a
+reachable `_` (`| P(Nothing, _) | P(_, Nothing) | _`, `| (true, _) | (false, _) | _`). -/
 def branchUnreachable (tab : Table) (t : Ty) (prev : List Pat) (p : Pat) : Bool :=
   let done (c : String) := prev.any fun q =>
     match q with
     | .ctor d qs => d == c && ctorComplete tab t d qs
     | _ => false
-  prev.any Pat.isCatchAll ||
+  prev.any (fun q => covers tab t [q]) ||
   (p.isLit && prev.contains p) ||
   (match p with
     | .ctor c _ => done c
     | _ => false) ||
   (match t with
+    | .bool => prev.contains (.bool true) && prev.contains (.bool false)
     | .adt n _ => match tab.type? n with
       | some ti => ti.ctors.all done
       | none => false

@@ -1,0 +1,16 @@
+module main
+
+# Spec §5.5: a tuple pattern covers its tuple type on its own when each element pattern does,
+# recursively. `(a, ((), B _))` covers `(Int, (Unit, B))`: `a` covers `Int`, `()` covers `Unit`,
+# and `B _` covers `B`, whose only constructor has a catch-all field. The `_` is unreachable.
+type B =
+  | B Int
+
+fn f(p: (Int, (Unit, B))) -> Int =
+  match p with
+  | (a, ((), B _)) -> a
+  | _ -> 0
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(f((1, ((), B(2))))))

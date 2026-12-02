@@ -128,12 +128,6 @@ Legend:
 - [ ] `P3` **Full Maranget usefulness matrix for product exhaustiveness.**
   `(true,true)|(false,false)` on `(Bool,Bool)` is not yet rejected; sound to over-accept per spec
   §5.5.
-- [ ] `P3` **The spec does not say whether `Bool`, `Unit` and tuples count for §5.5's "after all
-  constructors" case.** The compiler rejects `| true -> 1 | false -> 2 | _ -> 3`, `| () -> 1 |
-  _ -> 2` and `| (a, b) -> 1 | (c, d) -> 2` as unreachable (`prefix_covers_toplevel` in
-  `infer.sprout`); §5.5's four cases name catch-alls, repeated literals and ADT constructors only.
-  Decide, and say so in §5.5. Found by the Lean oracle (`unreachable-bool`, `unreachable-unit`,
-  `unreachable-tuple` in `formal/oracle/ALLOWLIST`).
 - [ ] `P3` **The `_`-drops-linear check reads constructor coverage from the pattern alone.**
   `linear_check.pattern_takes` takes a constructor only when every sub-pattern is irrefutable by
   shape (`ast.pattern_irrefutable`), so `| Filled (Box t) -> drop_tok(t) | _ -> 0` is rejected:
