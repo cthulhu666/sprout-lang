@@ -185,7 +185,7 @@ export fn make_dir(p: String) -> Result FsError Unit !{IO} =
 #
 # The caller owns the directory and removes it with `remove_dir_all`.
 export fn make_temp_dir(prefix: String) -> Result FsError String !{IO} =
-  if string.contains(prefix, "/") then
+  if string.contains_dl("/", prefix) then
     Err(FsInvalidPath("make_temp_dir: prefix must not contain '/': " ++ prefix))
   else
     let Ok tmpdir = env.get("TMPDIR")

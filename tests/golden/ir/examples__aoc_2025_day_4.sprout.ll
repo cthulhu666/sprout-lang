@@ -112,8 +112,8 @@ declare i64 @term_read_avail(i64, i64)
 @.str.7 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 500, column 49)\00" }
 @.str.8 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 543, column 50)\00" }
 @__sprout_sclo.__sprout_ir_eta_add_ints_0 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_add_ints_0 }
-@.str.9 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 135, column 34)\00" }
-@.str.10 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 152, column 33)\00" }
+@.str.9 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 137, column 32)\00" }
+@.str.10 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 154, column 33)\00" }
 @.str.11 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.12 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0D\00" }
 @__sprout_sclo.__sprout_ir_eta_stdlib.bytes.utf8_error_message_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.bytes.utf8_error_message_1 }
@@ -1379,13 +1379,13 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count) {
+define i64 @stdlib.string.slice_dl(i64 %p$start, i64 %p$$l_count, i64 %p$raw) {
 entry:
   %t$0 = call i64 @str_slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count)
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.drop_last(i64 %p$raw, i64 %p$$l_count) {
+define i64 @stdlib.string.drop_last_dl(i64 %p$$l_count, i64 %p$raw) {
 entry:
   %t$12 = alloca [1 x i64]
   call void @llvm.memset.p0.i64(ptr %t$12, i8 0, i64 8, i1 false)
@@ -1412,7 +1412,7 @@ ovfpanic_7:
   call i64 @panic(i64 %t$9)
   unreachable
 ovfok_7:
-  %t$10 = call i64 @stdlib.string.slice(i64 %p$raw, i64 %t$5, i64 %t$7)
+  %t$10 = call i64 @stdlib.string.slice_dl(i64 %t$5, i64 %t$7, i64 %p$raw)
   br label %join_3
 join_3:
   %t$4 = phi i64 [%p$raw, %then_3], [%t$10, %ovfok_7]
@@ -1420,15 +1420,15 @@ join_3:
   ret i64 %t$4
 }
 
-define i64 @stdlib.string.ends_with(i64 %p$raw, i64 %p$suffix) {
+define i64 @stdlib.string.ends_with_dl(i64 %p$suffix, i64 %p$raw) {
 entry:
   %t$15 = alloca [2 x i64]
   call void @llvm.memset.p0.i64(ptr %t$15, i8 0, i64 16, i1 false)
   %t$16 = call i64 @sprout_gc_push_scan_root(ptr %t$15, i64 16)
   %t$15$0 = getelementptr i64, ptr %t$15, i64 0
-  store i64 %p$raw, ptr %t$15$0
+  store i64 %p$suffix, ptr %t$15$0
   %t$15$1 = getelementptr i64, ptr %t$15, i64 1
-  store i64 %p$suffix, ptr %t$15$1
+  store i64 %p$raw, ptr %t$15$1
   %t$0 = call i64 @str_byte_len(i64 %p$raw)
   %t$1 = call i64 @str_byte_len(i64 %p$suffix)
   %t$2$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$0, i64 %t$1)
@@ -1466,7 +1466,7 @@ join_5:
   ret i64 %t$6
 }
 
-define i64 @stdlib.string.char_at(i64 %p$raw, i64 %p$index) {
+define i64 @stdlib.string.char_at_dl(i64 %p$index, i64 %p$raw) {
 entry:
   %t$1 = alloca i64
   store i64 %p$raw, ptr %t$1
@@ -1476,9 +1476,9 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.char_at_or(i64 %p$raw, i64 %p$index, i64 %p$fallback) {
+define i64 @stdlib.string.char_at_or_dl(i64 %p$index, i64 %p$fallback, i64 %p$raw) {
 entry:
-  %t$0$st = call i128 @stdlib.string.char_at_worker(i64 %p$raw, i64 %p$index)
+  %t$0$st = call i128 @stdlib.string.char_at_dl_worker(i64 %p$index, i64 %p$raw)
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
@@ -1586,13 +1586,13 @@ entry:
   %t$10 = alloca i64
   store i64 %t$1, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$2 = call i64 @stdlib.string.ends_with(i64 %p$s, i64 %t$1)
+  %t$2 = call i64 @stdlib.string.ends_with_dl(i64 %t$1, i64 %p$s)
   %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$7 = trunc i64 %t$2 to i1
   br i1 %t$7, label %then_3, label %else_3
 then_3:
   %t$5 = add i64 0, 1
-  %t$6 = call i64 @stdlib.string.drop_last(i64 %p$s, i64 %t$5)
+  %t$6 = call i64 @stdlib.string.drop_last_dl(i64 %t$5, i64 %p$s)
   br label %join_3
 else_3:
   br label %join_3
@@ -1926,9 +1926,9 @@ then_3:
   %t$5 = add i64 0, 46
   br label %join_3
 else_3:
-  %t$6 = call i64 @examples.aoc_2025_day_4.line_at(i64 %p$grid, i64 %p$row)
-  %t$7 = add i64 0, 46
-  %t$8 = call i64 @stdlib.string.char_at_or(i64 %t$6, i64 %p$col, i64 %t$7)
+  %t$6 = add i64 0, 46
+  %t$7 = call i64 @examples.aoc_2025_day_4.line_at(i64 %p$grid, i64 %p$row)
+  %t$8 = call i64 @stdlib.string.char_at_or_dl(i64 %p$col, i64 %t$6, i64 %t$7)
   br label %join_3
 join_3:
   %t$4 = phi i64 [%t$5, %then_3], [%t$8, %else_3]
@@ -2832,7 +2832,7 @@ join_0:
   ret i64 %t$1
 }
 
-define i128 @stdlib.string.char_at_worker(i64 %p$raw, i64 %p$index) {
+define i128 @stdlib.string.char_at_dl_worker(i64 %p$index, i64 %p$raw) {
 entry:
   %t$0$st = call i128 @str_char_at_unboxed(i64 %p$raw, i64 %p$index)
   %t$0 = trunc i128 %t$0$st to i64

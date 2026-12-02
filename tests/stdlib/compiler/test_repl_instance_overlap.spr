@@ -12,7 +12,7 @@ import testsupport.envvar as envvar
 
 fn fails_with(r: compiler.CompileResult, needle: String) -> Bool =
   let compiler.CompileFail [compiler.DiagError _ msg | _] = r else false
-  in string.contains(msg, needle)
+  in string.contains_dl(needle, msg)
 
 fn is_compile_ok(r: compiler.CompileResult) -> Bool =
   match r with

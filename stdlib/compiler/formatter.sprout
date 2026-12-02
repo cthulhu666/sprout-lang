@@ -562,11 +562,11 @@ fn lint_line_issues(raw_line: String, ln: Int, base: List LintIssue) -> List Lin
 fn trailing_then_tab(raw_line: String, ln: Int, base: List LintIssue) -> List LintIssue =
   if line_has_trailing_ws(raw_line) then
     Cons(LintIssue(ln, trailing_ws_col(raw_line), "trailing whitespace"),
-      if string.contains(raw_line, "\t") then
+      if string.contains_dl("\t", raw_line) then
         Cons(LintIssue(ln, find_tab_col(raw_line, 0), "tab indentation is not allowed"), base)
       else base)
   else
-    if string.contains(raw_line, "\t") then
+    if string.contains_dl("\t", raw_line) then
       Cons(LintIssue(ln, find_tab_col(raw_line, 0), "tab indentation is not allowed"), base)
     else base
 
@@ -588,7 +588,7 @@ fn last_line_text(lines: List String) -> String =
 
 fn add_missing_newline_issue(src: String, lines: List String, issues: List LintIssue) -> List LintIssue =
   if src == "" then issues
-  else if string.ends_with(src, "\n") then issues
+  else if string.ends_with_dl("\n", src) then issues
   else Cons(LintIssue(last_line_no(lines), str_len(last_line_text(lines)) + 1, "missing trailing newline"), issues)
 
 fn add_format_issue(src: String, formatted: String, issues: List LintIssue) -> List LintIssue =
@@ -597,7 +597,7 @@ fn add_format_issue(src: String, formatted: String, issues: List LintIssue) -> L
   else issues
 
 export fn with_trailing_newline(src: String) -> String =
-  if string.ends_with(src, "\n") then src else src ++ "\n"
+  if string.ends_with_dl("\n", src) then src else src ++ "\n"
 
 export fn is_formatted(src: String) -> Bool =
   format_source(src) == with_trailing_newline(src)

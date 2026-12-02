@@ -14,7 +14,7 @@ fn replaces_many(s: String) -> Bool =
   string.byte_length(string.replace_all("ab", "c", s)) == string.byte_length(s) / 2
 
 fn repeats(n: Int) -> Bool =
-  string.byte_length(string.repeat("ab", n)) == n * 2
+  string.byte_length(string.repeat_dl(n, "ab")) == n * 2
 
 # A fixed number of calls, so only the INPUT length varies.
 fn empties_go(s: String, n: Int, acc: Int) -> Int =
@@ -23,7 +23,7 @@ fn empties_go(s: String, n: Int, acc: Int) -> Int =
 fn is_empty_probe(s: String) -> Bool = empties_go(s, 2000, 0) == 2000
 
 fn ends_go(s: String, n: Int, acc: Int) -> Int =
-  if n <= 0 then acc else ends_go(s, n - 1, if string.ends_with(s, "xy") then acc + 1 else acc)
+  if n <= 0 then acc else ends_go(s, n - 1, if string.ends_with_dl("xy", s) then acc + 1 else acc)
 
 fn ends_with_probe(s: String) -> Bool = ends_go(s, 200, 0) == 200
 

@@ -128,18 +128,25 @@ The convention prevents nested expressions like the current `lint_source` five-c
 
 **Scope — public APIs only.** A "public API" is a function whose callers live outside its defining module. This rule does **not** bind internal pipeline entry points that are never `|>`-chained: the compiler's `lower_program(prog, env)`, `check_program(prog)`, and `bundle_file(path, stdlib_root)` place the program receiver *first* deliberately — they are invoked by name in a fixed sequence, not composed into pipelines, so receiver-first is the clearer order there and is **not** a deviation from this rule.
 
-**Module-qualified modules are receiver-first, and that is not a deviation either.** `stdlib.string`
-and `stdlib.bytes` place the receiver first throughout (`string.take(raw, count)`,
-`bytes.get(value, index)`). The rule's examples are all *unqualified prelude globals*, where
-data-last is what keeps `vec_get(i, v)` pipeable; a call already carrying its namespace reads fine
-either way. Change one of these to data-last and the module becomes internally inconsistent to match
-a convention it was never under — so match the module you are in.
+**`stdlib.string` and `stdlib.bytes` are data-last like the prelude**: `string.take(count, raw)`,
+`bytes.get(index, value)`. A qualified call is not exempt from the rule. Their argued deviations,
+each explained at its definition:
+- `string.concat` and `bytes.append` / `bytes.builder_append`: left operand first, as `++`, Elm's and
+  Haskell's `append`.
+- `string.join`: separator first, as Elm's `join`, Haskell's `intercalate` and F#'s and OCaml's
+  `concat`.
+- `string.replace_all`: `(from, to, s)` is already data-last, as Elm's and Haskell's `replace`.
 
-**A justified deviation is not an exemption.** The two carve-outs above are about *scope* —
+Modules not yet migrated still read receiver-first: `stdlib.log` `info`, `stdlib.mutable`
+`mutvec_*` / `mutmatrix_*`, `stdlib.unicode.utf8` `codepoint_at` / `decode_at`, `stdlib.math.bigint`
+`test_bit` / `shl` / `shr`, and `stdlib.json` `json_get_field`. They are not a carve-out; BACKLOG
+tracks them under "Receiver-first public functions outside `string`/`bytes`".
+
+**A justified deviation is not an exemption.** The Scope paragraph above is about *scope* —
 cases the rule never reached. A deviation is different: the rule applies and is knowingly broken,
 which §Process allows against a justification in the PR description. The prelude's
 `guard(condition, err)` is one, argued at its definition in `stdlib/prelude.sprout`. Do not move
-such a function up into the carve-outs to make it look clean — that turns a recorded exception
+such a function up into the scope carve-out to make it look clean — that turns a recorded exception
 into a silent licence, and the next reader cannot tell which they are looking at.
 
 **Pipe-style with `|>` is permitted, not required.** Use it for linear sequences of pure transforms where it reads top-to-bottom better than nested calls:

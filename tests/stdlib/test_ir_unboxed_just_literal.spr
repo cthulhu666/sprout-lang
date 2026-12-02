@@ -80,10 +80,10 @@ fn translate_or_msg(src: String) -> String !{IO} =
                         ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn translated(out: String) -> Bool =
-  !string.starts_with(out, "ERR: ")
+  !string.starts_with_dl("ERR: ", out)
 
 fn has(out: String, needle: String) -> Bool =
-  string.contains(out, needle)
+  string.contains_dl(needle, out)
 
 # Inline byte read: a byte load, and neither the boxed call nor the C unboxed body.
 fn inline_read(out: String, name: String) -> Bool =

@@ -486,7 +486,7 @@ fn find_probe_query_type(decls: List ast.Decl) -> Maybe ast.TypeExpr =
   | Cons d rest ->
       match d with
       | ast.FnDecl name params _ _ _ _ _ _ ->
-          if name == probe_name || string.ends_with(name, "." ++ probe_name)
+          if name == probe_name || string.ends_with_dl("." ++ probe_name, name)
           then first_param_type(params)
           else find_probe_query_type(rest)
       | _ -> find_probe_query_type(rest)
@@ -853,12 +853,12 @@ fn fs_failure(prefix: String, r: Result fs.FsError a) -> Result String a =
 # the filesystem's listing order. Names starting with '.' are dropped: they are editor and OS
 # droppings (`._foo.c`, `.#foo.c`), not part of the runtime.
 fn sorted_names_ending(dir: String, suffix: String) -> Result fs.FsError (List String) !{IO} =
-  result_map(\names -> sort_strings(list_filter(\n -> !string.starts_with(n, ".") && string.ends_with(n, suffix), names)),
+  result_map(\names -> sort_strings(list_filter(\n -> !string.starts_with_dl(".", n) && string.ends_with_dl(suffix, n), names)),
              fs.list_dir(dir))
 
 # `foo.c` -> `foo.o`; the caller has already kept only names that end in `.c`.
 fn object_name(c_name: String) -> String =
-  string.drop_last(c_name, 2) ++ ".o"
+  string.drop_last_dl(2, c_name) ++ ".o"
 
 fn compile_runtime_sources(intake: Ref Intake, rt_dir: String, objs_dir: String, c_names: List String) -> Result String Unit !{IO} =
   match c_names with
@@ -955,7 +955,7 @@ export fn compile_runtime_and_link_eval(
            Err(msg)
 
 fn eval_main_for(type_str: String) -> Maybe compiler.EvalMain =
-  if string.ends_with(type_str, " !{IO}") then
+  if string.ends_with_dl(" !{IO}", type_str) then
     if type_str == "Unit !{IO}" then Just(compiler.RunAction) else Nothing
   else Just(compiler.PrintValue)
 
@@ -1049,7 +1049,7 @@ export fn is_polymorphic_scheme(s: types.Scheme) -> Bool =
   | _ -> true
 
 export fn fn_display_type_str(type_str: String) -> String =
-  if string.starts_with(type_str, "forall ") && dot != -1
+  if string.starts_with_dl("forall ", type_str) && dot != -1
   then str_slice(type_str, dot + 2, str_len(type_str))
   else type_str
   where dot = str_find(type_str, ". ")
@@ -1242,7 +1242,7 @@ let newline: Bytes = bytes.singleton(10)
 
 # Trailing CRs go, so `\r\n` ends a line like `\n`.
 fn strip_cr(line: Bytes) -> Bytes =
-  if bytes.get_or(line, bytes.length(line) - 1, 0) == 13 then strip_cr(bytes.drop_last(line, 1))
+  if bytes.get_or_dl(bytes.length(line) - 1, 0, line) == 13 then strip_cr(bytes.drop_last_dl(1, line))
   else line
 
 # The request in one line's bytes; `Nothing` for a blank line, which is skipped.
@@ -1261,10 +1261,10 @@ fn add_request(request: Maybe Request, acc: List Request) -> List Request =
 
 # `start` is where the line being cut begins; the newline search resumes at `scan`.
 fn cut_lines(all: Bytes, start: Int, scan: Int, acc: List Request) -> (List Request, Bytes) =
-  match bytes.find_from(all, newline, scan) with
-  | Nothing -> (list_reverse(acc), bytes.drop(all, start))
+  match bytes.find_from_dl(newline, scan, all) with
+  | Nothing -> (list_reverse(acc), bytes.drop_dl(start, all))
   | Just i ->
-      cut_lines(all, i + 1, i + 1, add_request(line_request(bytes.slice_between(all, start, i)), acc))
+      cut_lines(all, i + 1, i + 1, add_request(line_request(bytes.slice_between_dl(start, i, all)), acc))
 
 # The chunks held back, newest first, joined in one pass. Joining on every read would copy the
 # whole line again each time, which is quadratic in the length of a line.
@@ -1280,7 +1280,7 @@ fn hold_rest(rest: Bytes) -> List Bytes =
 # search for newlines starts at the chunk, since `held` has none. A line has no length limit, as
 # with `getline`.
 export fn split_requests(held: List Bytes, chunk: Bytes) -> (List Request, List Bytes) =
-  match bytes.find_from(chunk, newline, 0) with
+  match bytes.find_from_dl(newline, 0, chunk) with
   | Nothing -> (Nil, Cons(chunk, held))
   | Just _ ->
       let all = join_chunks(Cons(chunk, held))

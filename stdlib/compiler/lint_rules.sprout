@@ -501,7 +501,7 @@ fn patterns_in_template_part(p: ast.TemplateExprPart) -> List ast.Pattern =
   | ast.InterpPart e -> patterns_in_expr(e)
 
 fn is_written_as_ctor(lines: Vec String, line: Int, col: Int) -> Bool =
-  string.starts_with(rest, ast.list_ctor_cons) || string.starts_with(rest, ast.list_ctor_nil)
+  string.starts_with_dl(ast.list_ctor_cons, rest) || string.starts_with_dl(ast.list_ctor_nil, rest)
   where rest = rest_of_line(lines, line, col)
 
 # The text of 1-based `line` from `col` on, "" when the line does not exist.
@@ -1190,7 +1190,7 @@ fn scrutinee_is_in_hand(free_fns: Set, bound: List String, pattern: ast.Expr, su
 # segment separates them: a field read on a local binding is free, a module-
 # qualified function is a closure the rewrite would build on every call.
 fn root_segment(name: String) -> String =
-  let Just(root, _) = string.split_once(name, ".") else name
+  let Just(root, _) = string.split_once_dl(".", name) else name
   in root
 
 # A combinator name bound locally — a parameter, a `let`, a lambda argument —
@@ -1381,7 +1381,7 @@ fn header_lines_go(orig: List String, stripped: List String, n: Int, acc: List (
 
 # The text after `#`, for a line whose first non-space character is one.
 fn comment_body(line: String) -> Maybe String =
-  match string.split_once(string.trim(line), "#") with
+  match string.split_once_dl("#", string.trim(line)) with
   | Just (before, after) -> if before == "" then Just(string.trim(after)) else Nothing
   | Nothing -> Nothing
 
@@ -1389,7 +1389,7 @@ fn comment_body(line: String) -> Maybe String =
 # the prefix is what leaves room for `fmt/` and `assist/` categories later,
 # which is why Biome namespaces its own.
 fn directive_rule_id(category: String) -> Maybe String =
-  match string.split_once(string.trim(category), "/") with
+  match string.split_once_dl("/", string.trim(category)) with
   | Just (head, rule) ->
       if head == ignore_all_category && string.trim(rule) != "" then Just(string.trim(rule))
       else Nothing
@@ -1407,12 +1407,12 @@ let needs_reason_msg: String =
 fn parse_ignore_all(body: String) -> Maybe IgnoreDirective =
   if body == ignore_all_directive then Just(IgnoreMalformed(needs_rule_msg))
   else
-    match string.split_once(body, " ") with
+    match string.split_once_dl(" ", body) with
     | Nothing -> Nothing
     | Just (word, tail) ->
         if word != ignore_all_directive then Nothing
         else
-          match string.split_once(tail, ":") with
+          match string.split_once_dl(":", tail) with
           | Nothing -> Just(IgnoreMalformed(needs_reason_msg))
           | Just (category, reason) ->
               if string.trim(reason) == "" then Just(IgnoreMalformed(needs_reason_msg))

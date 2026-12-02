@@ -85,7 +85,7 @@ fn main() -> Unit !{IO} =
     # Unparseable query → Err (must not silently render as "no instances").
     let r_bad = svc.instance_matches_in_program(prog, "->")
     assert_true(state, "malformed query is an error",
-      string.starts_with(query_type_of(r_bad), "ERR:"))
+      string.starts_with_dl("ERR:", query_type_of(r_bad)))
 
     # Qualified head (as bundling produces for a session type) matches a qualified
     # query type, and the module prefix is stripped for display.
@@ -123,9 +123,9 @@ fn main() -> Unit !{IO} =
               # `:i String` surfaces the prelude's String instances (bundling pulls the prelude in).
               r_str <- svc.resolve_instances("module app.session", "String", source.StdlibRoot(stdlib_root), scratch)
               assert_true(state, "resolve_instances String includes Eq String",
-                string.contains(instances_result_joined(r_str), "Eq String"))
+                string.contains_dl("Eq String", instances_result_joined(r_str)))
               assert_true(state, "resolve_instances String includes ToString String",
-                string.contains(instances_result_joined(r_str), "ToString String"))
+                string.contains_dl("ToString String", instances_result_joined(r_str)))
               # Session-defined type + instance: the probe resolves it in session
               # context; the match renders with the module prefix stripped.
               r_color <- svc.resolve_instances(

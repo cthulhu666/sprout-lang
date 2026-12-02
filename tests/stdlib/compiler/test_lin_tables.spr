@@ -39,7 +39,7 @@ fn holds_of(lin: lc.LinTables) -> List String = set_to_list(lin.holds)
 
 fn key_name(prefix: String, e: (String, types.Scheme)) -> String =
   let (key, _) = e
-  in string.slice(key, string.length(prefix), string.length(key))
+  in string.slice_dl(string.length(prefix), string.length(key), key)
 
 fn key_names(prefix: String, env: Dict types.Scheme) -> List String =
   list_map(key_name(prefix, _), vec_to_list(dict_entries_with_prefix(prefix, env)))

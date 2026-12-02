@@ -202,87 +202,87 @@ fn main() -> Unit !{IO} =
           let wir = ir_lowering.lower_fn_with_table(wide, dict_empty())
           # Five back-edges plus the entry block's jump into the loop.
           assert_true(state, "wide: five tail arms become back-edges",
-            list_length(string.split(wir, "br label %tco_loop")) == 7)
+            list_length(string.split_dl("br label %tco_loop", wir)) == 7)
           assert_true(state, "wide: the non-tail arm keeps its call",
-            list_length(string.split(wir, "call i64 @main.wide")) == 2)
+            list_length(string.split_dl("call i64 @main.wide", wir)) == 2)
           assert_true(state, "wide: tail arms drop their phi incoming",
-            string.contains(wir, "[%r_0, %arm_0]") == false && string.contains(wir, "[%r_5, %arm_5]") == false)
+            string.contains_dl("[%r_0, %arm_0]", wir) == false && string.contains_dl("[%r_5, %arm_5]", wir) == false)
           assert_true(state, "wide: non-tail and base incomings stay",
-            string.contains(wir, "[%r_2, %arm_2]") && string.contains(wir, "[%b, %base]"))
+            string.contains_dl("[%r_2, %arm_2]", wir) && string.contains_dl("[%b, %base]", wir))
     match ast_to_ir.tco_rewrite(make_same_pair_fn(), 700) with
     | (sp, _nisp) ->
         do
           let spir = ir_lowering.lower_fn_with_table(sp, dict_empty())
           assert_true(state, "same pair: join1's own incoming stays",
-            string.contains(spir, "%same = phi i64 [%rx, %else2]"))
+            string.contains_dl("%same = phi i64 [%rx, %else2]", spir))
           assert_true(state, "same pair: join2's incoming is dropped",
-            string.contains(spir, "%m2 = phi i64 [%base2, %then2]"))
+            string.contains_dl("%m2 = phi i64 [%base2, %then2]", spir))
     match ast_to_ir.tco_rewrite(make_no_self_call_fn(), 500) with
     | (unchanged, _ni5) ->
         do
           let ncir = ir_lowering.lower_fn_with_table(unchanged, dict_empty())
-          assert_true(state, "no-self-call: not rewritten (no tco_loop)", string.contains(ncir, "tco_loop") == false)
-          assert_true(state, "no-self-call: param kept (not renamed to $in)", string.contains(ncir, "%p$n$in") == false)
-          assert_true(state, "no-self-call: define keeps plain param", string.contains(ncir, "define i64 @main.inc(i64 %p$n)"))
+          assert_true(state, "no-self-call: not rewritten (no tco_loop)", string.contains_dl("tco_loop", ncir) == false)
+          assert_true(state, "no-self-call: param kept (not renamed to $in)", string.contains_dl("%p$n$in", ncir) == false)
+          assert_true(state, "no-self-call: define keeps plain param", string.contains_dl("define i64 @main.inc(i64 %p$n)", ncir))
     match ast_to_ir.tco_rewrite(make_non_tail_fn(), 400) with
     | (nt, _ni4) ->
         do
           let ntir = ir_lowering.lower_fn_with_table(nt, dict_empty())
-          assert_true(state, "non-tail: self-call kept (not TCO'd)", string.contains(ntir, "call i64 @main.g"))
-          assert_true(state, "non-tail: no back-edge emitted", string.contains(ntir, "br label %tco_loop") == false)
+          assert_true(state, "non-tail: self-call kept (not TCO'd)", string.contains_dl("call i64 @main.g", ntir))
+          assert_true(state, "non-tail: no back-edge emitted", string.contains_dl("br label %tco_loop", ntir) == false)
     match ast_to_ir.tco_rewrite(make_single_arm_fn(), 300) with
     | (sa, _ni3) ->
         do
           let sair = ir_lowering.lower_fn_with_table(sa, dict_empty())
-          assert_true(state, "single-arm: has tco_loop", string.contains(sair, "tco_loop:"))
-          assert_true(state, "single-arm: back-edge to loop", string.contains(sair, "br label %tco_loop"))
-          assert_true(state, "single-arm: self-call gone", string.contains(sair, "call i64 @main.h") == false)
-          assert_true(state, "single-arm: dead join_inner block removed", string.contains(sair, "join_inner") == false)
+          assert_true(state, "single-arm: has tco_loop", string.contains_dl("tco_loop:", sair))
+          assert_true(state, "single-arm: back-edge to loop", string.contains_dl("br label %tco_loop", sair))
+          assert_true(state, "single-arm: self-call gone", string.contains_dl("call i64 @main.h", sair) == false)
+          assert_true(state, "single-arm: dead join_inner block removed", string.contains_dl("join_inner", sair) == false)
     match ast_to_ir.tco_rewrite(make_nested_fn(), 200) with
     | (nested, nested_ni) ->
         do
           let nir = ir_lowering.lower_fn_with_table(nested, dict_empty())
-          assert_true(state, "nested: renames param", string.contains(nir, "@main.g(i64 %p$n$in)"))
-          assert_true(state, "nested: has tco_loop", string.contains(nir, "tco_loop:"))
-          assert_true(state, "nested: back-edge to loop", string.contains(nir, "br label %tco_loop"))
-          assert_true(state, "nested: self-call gone", string.contains(nir, "call i64 @main.g") == false)
+          assert_true(state, "nested: renames param", string.contains_dl("@main.g(i64 %p$n$in)", nir))
+          assert_true(state, "nested: has tco_loop", string.contains_dl("tco_loop:", nir))
+          assert_true(state, "nested: back-edge to loop", string.contains_dl("br label %tco_loop", nir))
+          assert_true(state, "nested: self-call gone", string.contains_dl("call i64 @main.g", nir) == false)
           # The pair only frees an iteration's root slots. An all-scalar loop has
           # none, so rooting drops it: LLVM treats stackrestore as a write.
           let rnir = lower_rooted(nested, nested_ni)
-          assert_true(state, "nested, rooted: no stacksave", string.contains(rnir, "@llvm.stacksave") == false)
-          assert_true(state, "nested, rooted: no stackrestore", string.contains(rnir, "@llvm.stackrestore") == false)
+          assert_true(state, "nested, rooted: no stacksave", string.contains_dl("@llvm.stacksave", rnir) == false)
+          assert_true(state, "nested, rooted: no stackrestore", string.contains_dl("@llvm.stackrestore", rnir) == false)
     match ast_to_ir.tco_rewrite(make_loop_fn(), 100) with
     | (rewritten, next_idx) ->
         do
           let ir = ir_lowering.lower_fn_with_table(rewritten, dict_empty())
           assert_true(state, "renames params to $in",
-            string.contains(ir, "define i64 @main.loop(i64 %p$n$in, i64 %p$s$in)"))
-          assert_true(state, "has a tco_loop block", string.contains(ir, "tco_loop:"))
-          assert_true(state, "entry stacksaves", string.contains(ir, "@llvm.stacksave()"))
+            string.contains_dl("define i64 @main.loop(i64 %p$n$in, i64 %p$s$in)", ir))
+          assert_true(state, "has a tco_loop block", string.contains_dl("tco_loop:", ir))
+          assert_true(state, "entry stacksaves", string.contains_dl("@llvm.stacksave()", ir))
           assert_true(state, "entry slots are one per line",
-            string.contains(ir, "store i64 %p$n$in, ptr %t$100\n  %t$101 = alloca i64\n"))
-          assert_true(state, "loop header reloads n", string.contains(ir, "%p$n = load i64, ptr"))
-          assert_true(state, "loop header reloads s", string.contains(ir, "%p$s = load i64, ptr"))
-          assert_true(state, "back-edge stores new n", string.contains(ir, "store i64 %t$7, ptr"))
-          assert_true(state, "back-edge stores new s", string.contains(ir, "store i64 %t$8, ptr"))
-          assert_true(state, "back-edge stackrestores", string.contains(ir, "@llvm.stackrestore"))
-          assert_true(state, "back-edge branches to the loop", string.contains(ir, "br label %tco_loop"))
+            string.contains_dl("store i64 %p$n$in, ptr %t$100\n  %t$101 = alloca i64\n", ir))
+          assert_true(state, "loop header reloads n", string.contains_dl("%p$n = load i64, ptr", ir))
+          assert_true(state, "loop header reloads s", string.contains_dl("%p$s = load i64, ptr", ir))
+          assert_true(state, "back-edge stores new n", string.contains_dl("store i64 %t$7, ptr", ir))
+          assert_true(state, "back-edge stores new s", string.contains_dl("store i64 %t$8, ptr", ir))
+          assert_true(state, "back-edge stackrestores", string.contains_dl("@llvm.stackrestore", ir))
+          assert_true(state, "back-edge branches to the loop", string.contains_dl("br label %tco_loop", ir))
           assert_true(state, "the self-call is gone",
-            string.contains(ir, "call i64 @main.loop") == false)
+            string.contains_dl("call i64 @main.loop", ir) == false)
           # The rewritten arm branches back to tco_loop instead of falling into
           # join_3, so join_3's phi must lose that incoming — otherwise it names
           # a predecessor that no longer reaches it and the module fails verify.
           assert_true(state, "phi drops the rewritten predecessor",
-            string.contains(ir, "[%t$9, %else_3]") == false)
+            string.contains_dl("[%t$9, %else_3]", ir) == false)
           assert_true(state, "phi keeps the base arm as its only incoming",
-            string.contains(ir, "%t$4 = phi i64 [%t$5, %then_3]"))
+            string.contains_dl("%t$4 = phi i64 [%t$5, %then_3]", ir))
           # Under an empty summary str_len is a GC trigger. The carried heap param `s` lives in a
           # slot of the frame (docs/frame-slot-rooting-v0.md); `%t$11`, live across the first
           # str_len and defined in the same block, is the block-local root that needs the stack reset.
           let kir = lower_rooted(rewritten, next_idx)
           assert_true(state, "rooted loop keeps its heap param in the frame",
-            string.contains(kir, "@sprout_gc_push_scan_root"))
-          assert_true(state, "rooted loop pushes a block-local root", string.contains(kir, "@sprout_gc_push_i64_root"))
-          assert_true(state, "rooted loop keeps its stacksave", string.contains(kir, "@llvm.stacksave()"))
-          assert_true(state, "rooted loop keeps its stackrestore", string.contains(kir, "@llvm.stackrestore"))
+            string.contains_dl("@sprout_gc_push_scan_root", kir))
+          assert_true(state, "rooted loop pushes a block-local root", string.contains_dl("@sprout_gc_push_i64_root", kir))
+          assert_true(state, "rooted loop keeps its stacksave", string.contains_dl("@llvm.stacksave()", kir))
+          assert_true(state, "rooted loop keeps its stackrestore", string.contains_dl("@llvm.stackrestore", kir))
           summary(state)

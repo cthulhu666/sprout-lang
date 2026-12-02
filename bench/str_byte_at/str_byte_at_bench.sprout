@@ -36,7 +36,7 @@ fn report(row: String, iters: Int, out: Int, units: Int, t0: Int, t1: Int) -> Un
 # codepoints. Each kind has two inputs that differ, and a loop alternates them, so no scan is
 # loop-invariant.
 fn fill_64k(pattern: String) -> String =
-  string.repeat(pattern, 65536 / str_byte_len(pattern) + 1)
+  string.repeat_dl(65536 / str_byte_len(pattern) + 1, pattern)
 
 fn len_at(a: String, b: String, rep: Int) -> Int =
   str_byte_len(pick(a, b, rep))
@@ -89,7 +89,7 @@ fn byte_num_loop(a: String, b: String, rep: Int, reps: Int, acc: Int) -> Int =
 fn copy_sum_scan(v: Bytes, i: Int, n: Int, acc: Int) -> Int =
   if i >= n then acc
   else
-    match bytes.get(v, i) with
+    match bytes.get_dl(i, v) with
     | Just b -> copy_sum_scan(v, i + 1, n, acc + b)
     | Nothing -> acc
 

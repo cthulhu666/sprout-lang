@@ -797,7 +797,7 @@ fn collect_chunks(i: Int, n: Int, acc: List String) -> List String =
 
 fn decode4(s: String, i: Int, n: Int, acc: List Int) -> List Int =
   if i >= n then list_reverse(acc)
-  else decode4(s, i + 4, n, Cons(lookup.b62_decode(string.slice(s, i, 4)), acc))
+  else decode4(s, i + 4, n, Cons(lookup.b62_decode(string.slice_dl(i, 4, s)), acc))
 
 # Tested at the CODEPOINT level, not by round-tripping through a String:
 # a Sprout String is NUL-terminated, so the suite's U+0000 cases would lose
@@ -814,7 +814,7 @@ fn expected_sizes(sizes_enc: String) -> String =
                             decode4(sizes_enc, 0, string.length(sizes_enc), Nil)))
 
 fn run_case(state: TestState, c: String) -> Unit !{IO} =
-  match string.split_once(c, ";") with
+  match string.split_once_dl(";", c) with
   | Nothing -> ()
   | Just (cps_enc, sizes_enc) ->
       assert_eq(state, `case ${cps_enc}`,
@@ -829,5 +829,5 @@ fn run_cases(state: TestState, cases: List String) -> Unit !{IO} =
 
 fn main() -> Unit !{IO} = do
   state <- new_state()
-  run_cases(state, string.split(all_data(), "\n"))
+  run_cases(state, string.split_dl("\n", all_data()))
   summary(state)

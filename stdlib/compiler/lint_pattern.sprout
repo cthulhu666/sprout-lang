@@ -68,14 +68,14 @@ fn is_bound_left(name: String, r: Ren) -> Bool =
 # head — closedness, renaming and holes alike. Reading the whole string instead is
 # what let `e.message` escape the branch that bound `e`.
 fn name_head(name: String) -> String =
-  match string.split_once(name, ".") with
+  match string.split_once_dl(".", name) with
   | Nothing -> name
   | Just (head, _) -> head
 
 # The field path after the head, "" when there is none. Compared literally: a
 # field label is not a binder and never renames.
 fn name_path(name: String) -> String =
-  match string.split_once(name, ".") with
+  match string.split_once_dl(".", name) with
   | Nothing -> ""
   | Just (_, rest) -> rest
 

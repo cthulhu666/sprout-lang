@@ -47,13 +47,13 @@ fn carry_order_bad(cps: List Int) -> Int =
 # --- table shape -----------------------------------------------------------
 
 fn entry_lo(chunk: Int -> String, i: Int) -> Int =
-  lookup.b62_decode(string.slice(lookup.entry_at(chunk, i), 0, 4))
+  lookup.b62_decode(string.slice_dl(0, 4, lookup.entry_at(chunk, i)))
 
 fn entry_hi(chunk: Int -> String, i: Int) -> Int =
-  lookup.b62_decode(string.slice(lookup.entry_at(chunk, i), 4, 4))
+  lookup.b62_decode(string.slice_dl(4, 4, lookup.entry_at(chunk, i)))
 
 fn entry_tag(chunk: Int -> String, i: Int) -> String =
-  string.slice(lookup.entry_at(chunk, i), 8, 1)
+  string.slice_dl(8, 1, lookup.entry_at(chunk, i))
 
 # Sorted, non-empty, non-overlapping, in range. Binary search assumes all four:
 # an overlap would make the containing range ambiguous, and a descending pair

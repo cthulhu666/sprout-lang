@@ -39,5 +39,5 @@ fn main() -> Unit !{IO} =
     # --- Equivalence to str_slice for ASCII (semantically: codepoint==byte) ---
     check_eq("matches str_slice on ascii",
               str_slice_bytes("hello world", 6, 5),
-              string.slice("hello world", 6, 5))
+              string.slice_dl(6, 5, "hello world"))
   ])

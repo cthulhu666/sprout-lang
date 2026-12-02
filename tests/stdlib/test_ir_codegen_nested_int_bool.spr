@@ -42,12 +42,12 @@ fn translate_source(src: String) -> Result String String !{IO} =
 
 fn translated_ok_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Ok ir -> string.contains(ir, needle)
+  | Ok ir -> string.contains_dl(needle, ir)
   | Err _ -> false
 
 fn translated_err_contains(src: String, needle: String) -> Bool !{IO} =
   match translate_source(src) with
-  | Err msg -> string.contains(msg, needle)
+  | Err msg -> string.contains_dl(needle, msg)
   | Ok _ -> false
 
 fn main() -> Unit !{IO} =

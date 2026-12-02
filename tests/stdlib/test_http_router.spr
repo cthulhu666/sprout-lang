@@ -38,7 +38,7 @@ fn served(raw: String) -> String !{IO} =
   served_in(routes(), raw)
 
 fn contains(hay: String, needle: String) -> Bool =
-  match string.find(hay, needle) with
+  match string.find_dl(needle, hay) with
   | Nothing -> false
   | Just _ -> true
 

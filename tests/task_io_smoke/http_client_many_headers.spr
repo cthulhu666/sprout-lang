@@ -13,10 +13,10 @@ import stdlib.terminal as terminal
 # alarm. The pass/fail signal is completion plus the marker, not a timing assertion.
 
 fn response() -> String =
-  "HTTP/1.1 200 OK\r\n" ++ string.repeat("Content-Length: 5\r\n", 100000) ++ "\r\nhello"
+  "HTTP/1.1 200 OK\r\n" ++ string.repeat_dl(100000, "Content-Length: 5\r\n") ++ "\r\nhello"
 
 fn read_head(conn: borrowing TcpConnection, acc: String) -> String !{IO} =
-  if string.contains(acc, "\r\n\r\n") then acc
+  if string.contains_dl("\r\n\r\n", acc) then acc
   else
     match read_avail_timeout(conn, 3000) with
     | Err _ -> acc

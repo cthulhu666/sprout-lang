@@ -1,6 +1,6 @@
 import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
 import stdlib.net (TcpError, TcpInvalidArgument, TcpListenFailed, TcpListener, close_listener, listen_local, listen_on, local_port, tcp_error_message)
-import stdlib.string (contains, starts_with)
+import stdlib.string (contains_dl, starts_with_dl)
 
 # A failed listen is an Err, not an exit. Every listener here asks for port 0, so the OS picks a
 # free port and two runs of this suite never collide.
@@ -17,16 +17,16 @@ fn outcome(r: Result TcpError TcpListener) -> String !{IO} =
   | Err e -> `other: ${tcp_error_message(e)}`
 
 fn is_invalid(r: Result TcpError TcpListener) -> Bool !{IO} =
-  starts_with(outcome(r), "invalid: ")
+  starts_with_dl("invalid: ", outcome(r))
 
 fn check_held_port(state: TestState, first: borrowing TcpListener) -> Unit !{IO} =
   do
     let port = local_port(first)
     assert_true(state, "port 0 binds an OS-chosen port", port > 0)
     let again = outcome(listen_local(port))
-    assert_true(state, `a held port is a TcpListenFailed (${again})`, starts_with(again, "failed: "))
-    assert_true(state, `the error names the address and port (${again})`, contains(again, `127.0.0.1:${port}`))
-    assert_true(state, `the error carries the errno text (${again})`, contains(again, "in use"))
+    assert_true(state, `a held port is a TcpListenFailed (${again})`, starts_with_dl("failed: ", again))
+    assert_true(state, `the error names the address and port (${again})`, contains_dl(`127.0.0.1:${port}`, again))
+    assert_true(state, `the error carries the errno text (${again})`, contains_dl("in use", again))
 
 fn main() -> Unit !{IO} =
   do
@@ -49,8 +49,8 @@ fn main() -> Unit !{IO} =
           close_listener(any)
 
     let v6 = outcome(listen_on("::1", 0))
-    assert_true(state, `an IPv6 literal is TcpInvalidArgument (${v6})`, starts_with(v6, "invalid: "))
-    assert_true(state, `the IPv6 error says not yet (${v6})`, contains(v6, "IPv6 is not supported yet"))
+    assert_true(state, `an IPv6 literal is TcpInvalidArgument (${v6})`, starts_with_dl("invalid: ", v6))
+    assert_true(state, `the IPv6 error says not yet (${v6})`, contains_dl("IPv6 is not supported yet", v6))
 
     assert_true(state, "a host name is rejected, not resolved", is_invalid(listen_on("localhost", 0)))
     assert_true(state, "an empty host is rejected", is_invalid(listen_on("", 0)))

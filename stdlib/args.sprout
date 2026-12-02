@@ -29,10 +29,10 @@ fn parse_go(tokens: List String, opts: Dict String, pos_rev: List String) -> Arg
   match tokens with
   | Nil -> Args(opts, list_reverse(pos_rev))
   | [tok | rest] ->
-      match string.strip_prefix(tok, "--") with
+      match string.strip_prefix_dl("--", tok) with
       | Nothing -> parse_go(rest, opts, Cons(tok, pos_rev))
       | Just body ->
-          match string.split_once(body, "=") with
+          match string.split_once_dl("=", body) with
           | Just (key, value) ->
               if string.is_empty(key) then parse_go(rest, opts, pos_rev)
               else parse_go(rest, dict_set(key, value, opts), pos_rev)

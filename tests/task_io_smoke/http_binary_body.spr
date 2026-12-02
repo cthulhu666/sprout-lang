@@ -23,7 +23,7 @@ fn payload() -> Bytes =
   bytes.append(bytes.append(bytes.singleton(0), bytes.singleton(255)), bytes.singleton(65))
 
 fn byte_at(b: Bytes, i: Int) -> Int =
-  match bytes.get(b, i) with
+  match bytes.get_dl(i, b) with
   | Just v -> v
   | Nothing -> 0 - 1
 

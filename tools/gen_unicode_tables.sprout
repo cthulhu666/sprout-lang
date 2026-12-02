@@ -25,7 +25,7 @@ export fn range_tag(r: Range) -> String = match r with | Range _ _ tag -> tag
 # with blank and comment-only lines interleaved.
 
 export fn strip_comment(line: String) -> String =
-  match string.split_once(line, "#") with
+  match string.split_once_dl("#", line) with
   | Nothing -> line
   | Just (before, _) -> before
 
@@ -35,13 +35,13 @@ export fn hex_value(raw: String) -> Int =
 fn hex_value_go(raw: String, i: Int, acc: Int) -> Int =
   if i >= string.length(raw) then acc
   else
-    match string.hex_digit_value(string.char_at_or(raw, i, '0')) with
+    match string.hex_digit_value(string.char_at_or_dl(i, '0', raw)) with
     | Nothing -> acc
     | Just d -> hex_value_go(raw, i + 1, acc * 16 + d)
 
 # "0300..036F" -> (768, 879); "094D" -> (1101, 1101)
 export fn parse_span(field: String) -> (Int, Int) =
-  match string.split_once(string.trim(field), "..") with
+  match string.split_once_dl("..", string.trim(field)) with
   | Nothing -> span_single(hex_value(field))
   | Just (lo, hi) -> (hex_value(lo), hex_value(hi))
 
@@ -50,7 +50,7 @@ fn span_lo(s: (Int, Int)) -> Int = match s with | (lo, _) -> lo
 fn span_hi(s: (Int, Int)) -> Int = match s with | (_, hi) -> hi
 
 export fn line_fields(line: String) -> List String =
-  list_map(\f -> string.trim(f), string.split(strip_comment(line), ";"))
+  list_map(\f -> string.trim(f), string.split_dl(";", strip_comment(line)))
 
 export fn field_at(fields: List String, i: Int) -> String =
   match fields with
@@ -67,7 +67,7 @@ fn is_data_line(fields: List String) -> Bool =
 
 export fn select_ranges(text: String, want: List String -> Maybe String) -> List Range =
   list_reverse(fold(\ (acc, line) -> select_step(acc, line, want), Nil,
-                    string.split(text, "\n")))
+                    string.split_dl("\n", text)))
 
 fn select_step(acc: List Range, line: String,
                want: List String -> Maybe String) -> List Range =
@@ -174,7 +174,7 @@ fn chunk_lines(body: String, per_chunk: Int, i: Int, acc: List String) -> List S
     let count = if start + per_chunk > total then total - start else per_chunk
     in
     chunk_lines(body, per_chunk, i + 1,
-                Cons(`  | ${to_string(i)} -> "${string.slice(body, start, count)}"`, acc))
+                Cons(`  | ${to_string(i)} -> "${string.slice_dl(start, count, body)}"`, acc))
 
 fn emit_table(name: String, sorted: Vec Range) -> String =
   emit_chunked(name, entries_text(sorted), vec_length(sorted), "export ")
@@ -232,7 +232,7 @@ fn case_text(cps: List String, sizes: List String) -> String =
 
 export fn conformance_cases(text: String) -> List String =
   list_reverse(fold(\ (acc, line) -> conformance_step(acc, line), Nil,
-                    string.split(text, "\n")))
+                    string.split_dl("\n", text)))
 
 fn conformance_step(acc: List String, line: String) -> List String =
   let body = string.trim(strip_comment(line))
@@ -241,7 +241,7 @@ fn conformance_step(acc: List String, line: String) -> List String =
   else
     let encoded = parse_case(line)
     in
-    if string.starts_with(encoded, ";") then acc else Cons(encoded, acc)
+    if string.starts_with_dl(";", encoded) then acc else Cons(encoded, acc)
 
 # ── Driver ──────────────────────────────────────────────────────────────────
 
@@ -316,7 +316,7 @@ fn conformance_body() -> String =
     "",
     "fn decode4(s: String, i: Int, n: Int, acc: List Int) -> List Int =",
     "  if i >= n then list_reverse(acc)",
-    "  else decode4(s, i + 4, n, Cons(lookup.b62_decode(string.slice(s, i, 4)), acc))",
+    "  else decode4(s, i + 4, n, Cons(lookup.b62_decode(string.slice_dl(i, 4, s)), acc))",
     "",
     "# Tested at the CODEPOINT level, not by round-tripping through a String:",
     "# a Sprout String is NUL-terminated, so the suite's U+0000 cases would lose",
@@ -333,7 +333,7 @@ fn conformance_body() -> String =
     "                            decode4(sizes_enc, 0, string.length(sizes_enc), Nil)))",
     "",
     "fn run_case(state: TestState, c: String) -> Unit !{IO} =",
-    "  match string.split_once(c, \";\") with",
+    "  match string.split_once_dl(\";\", c) with",
     "  | Nothing -> ()",
     "  | Just (cps_enc, sizes_enc) ->",
     "      assert_eq(state, `case ${cps_enc}`,",
@@ -348,7 +348,7 @@ fn conformance_body() -> String =
     "",
     "fn main() -> Unit !{IO} = do",
     "  state <- new_state()",
-    "  run_cases(state, string.split(all_data(), \"\\n\"))",
+    "  run_cases(state, string.split_dl(\"\\n\", all_data()))",
     "  summary(state)",
     ""
   ])

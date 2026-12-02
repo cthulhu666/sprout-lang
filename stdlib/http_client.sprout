@@ -32,12 +32,12 @@ fn ows_byte(byte: Int) -> Bool =
   byte == 32 || byte == 9
 
 fn end_after_ows(encoded: Bytes, end: Int) -> Int =
-  if end > 0 && ows_byte(bytes.get_or(encoded, end - 1, 0)) then end_after_ows(encoded, end - 1) else end
+  if end > 0 && ows_byte(bytes.get_or_dl(end - 1, 0, encoded)) then end_after_ows(encoded, end - 1) else end
 
 # Cuts fall at ASCII bytes, so the slice decodes; the `else` is a total fallback, not an observed path.
 fn trim_ows(encoded: Bytes) -> String =
-  let Just start = bytes.find_byte_from(\byte -> !ows_byte(byte), encoded, 0) else ""
-      Ok text = bytes.to_string(bytes.slice_between(encoded, start, end_after_ows(encoded, bytes.length(encoded)))) else ""
+  let Just start = bytes.find_byte_from_dl(\byte -> !ows_byte(byte), 0, encoded) else ""
+      Ok text = bytes.to_string(bytes.slice_between_dl(start, end_after_ows(encoded, bytes.length(encoded)), encoded)) else ""
   in text
 
 # SP and HTAB pass `value_byte`, so checking the untrimmed bytes gives the same answer as the trimmed.

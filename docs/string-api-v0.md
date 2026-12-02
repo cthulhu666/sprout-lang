@@ -2,7 +2,7 @@
 
 **Status:** end state (§3) approved 2026-12-02; stdlib access to prelude-private externs (§3.1)
 decided 2026-12-02: option (a). Per-function order (§4) and migration (§6) approved 2026-12-02.
-Step 1 landed in sprout (#954); downstream repos, steps 2 and 3 open.
+Steps 1 (#954) and 2a landed in sprout; 2b, 2c and 3 open.
 
 **Spec impact:** changes spec §"Externs are outside the module system" and the spec section on the
 `no_prelude` floor. Also changes `docs/guidelines.md` §6.
@@ -280,7 +280,9 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      same order (§3.1). The other `str_*` stdlib sites stay as they are, under (a).
 2. **Data-last for `string` and `bytes`, with a compile-time net across every repo.**
    - **2a, sprout.** Each flipped function gets a temporary name in the new order, and the old
-     name is deleted. Every caller in the repo is rewritten to the temporary name.
+     name is deleted. Every caller in the repo is rewritten to the temporary name. Landed: 20
+     `string` and 11 `bytes` functions, 1256 sites. The docs still show the old names and
+     order; 2c updates them.
    - **2b, downstream.** PRs migrate repbit, repbit-cards, sprout-postgres, sprout-sqlite,
      sprout-db and uncharted-suns to the temporary names. Until they land, those repos fail to
      compile, loudly; uncharted-suns CI tracks sprout master.

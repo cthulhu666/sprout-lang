@@ -38,13 +38,13 @@ fn main() -> Unit !{IO} =
   in run_suite("session_state", [
     # session_add_line — import kind
     check_true("add import: source contains import line",
-      string.contains(src1, "import stdlib.string as string")),
+      string.contains_dl("import stdlib.string as string", src1)),
 
     # session_add_line — declaration kind
     check_true("add decl: source contains import",
-      string.contains(src2, "import stdlib.string as string")),
+      string.contains_dl("import stdlib.string as string", src2)),
     check_true("add decl: source contains declaration",
-      string.contains(src2, "fn greet()")),
+      string.contains_dl("fn greet()", src2)),
 
     # rebuild_session_source — no imports, no decls → just module header
     check_eq("empty session source is module header only",
@@ -52,26 +52,26 @@ fn main() -> Unit !{IO} =
 
     # rebuild_session_source — import only, no decls
     check_true("import-only session has module header",
-      string.starts_with(src_imp, "module app.session")),
+      string.starts_with_dl("module app.session", src_imp)),
     check_true("import-only session has import line",
-      string.contains(src_imp, "import stdlib.math as math")),
+      string.contains_dl("import stdlib.math as math", src_imp)),
     check_true("import-only session has no extra blank decl section",
-      string.contains(src_imp, "fn ") == false),
+      string.contains_dl("fn ", src_imp) == false),
 
     # session_add_line — wrong kind defaults to declaration bucket
     check_true("declaration-only session contains let binding",
-      string.contains(src_decl, "let x = 42")),
+      string.contains_dl("let x = 42", src_decl)),
 
     # Multiple imports accumulate
-    check_true("two imports: first present", string.contains(src_two, "import stdlib.string")),
-    check_true("two imports: second present", string.contains(src_two, "import stdlib.math")),
+    check_true("two imports: first present", string.contains_dl("import stdlib.string", src_two)),
+    check_true("two imports: second present", string.contains_dl("import stdlib.math", src_two)),
 
     # Redefinition replaces by name
-    check_true("redef foo: new body kept", string.contains(src_redef, "= 2")),
-    check_true("redef foo: old body dropped", string.contains(src_redef, "= 1") == false),
+    check_true("redef foo: new body kept", string.contains_dl("= 2", src_redef)),
+    check_true("redef foo: old body dropped", string.contains_dl("= 1", src_redef) == false),
 
     # Redefinition leaves unrelated decls intact
-    check_true("mixed redef: bar preserved", string.contains(src_mixed, "fn bar()")),
-    check_true("mixed redef: foo new body kept", string.contains(src_mixed, "= 2")),
-    check_true("mixed redef: foo old body dropped", string.contains(src_mixed, "= 1") == false)
+    check_true("mixed redef: bar preserved", string.contains_dl("fn bar()", src_mixed)),
+    check_true("mixed redef: foo new body kept", string.contains_dl("= 2", src_mixed)),
+    check_true("mixed redef: foo old body dropped", string.contains_dl("= 1", src_mixed) == false)
   ])

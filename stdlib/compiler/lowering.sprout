@@ -704,7 +704,7 @@ fn has_unresolved_dict(dicts: List typed_ast.TypedExpr) -> Bool =
   | Cons d rest ->
       match d with
       | typed_ast.TVar name _ _ ->
-          if string.starts_with(name, "__unresolved_") then true
+          if string.starts_with_dl("__unresolved_", name) then true
           else has_unresolved_dict(rest)
       | _ -> has_unresolved_dict(rest)
 
@@ -1266,7 +1266,7 @@ fn named_forward_miss(ev: typed_ast.Evidence, ctx: LowerCtx) -> Bool =
 fn unnamed_forward(key: typed_ast.SlotKey) -> Bool =
   let Just arg = typed_ast.slot_key_sole_arg(key) else false
   in arg == "_"
-     || (string.starts_with(arg, "$") && types.is_existential_head(arg) == false
+     || (string.starts_with_dl("$", arg) && types.is_existential_head(arg) == false
            && types.is_skolem_name(arg) == false)
 
 # ---------------------------------------------------------------------------

@@ -44,7 +44,7 @@ fn drip(conn: borrowing TcpConnection, remaining: Int) -> Unit !{IO} =
           drip(conn, remaining - 1)
 
 fn read_head(conn: borrowing TcpConnection, acc: String) -> String !{IO} =
-  if string.contains(acc, "\r\n\r\n") then acc
+  if string.contains_dl("\r\n\r\n", acc) then acc
   else
     match read_avail_timeout(conn, 5000) with
     | Err _ -> acc

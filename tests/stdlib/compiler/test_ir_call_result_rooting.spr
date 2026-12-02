@@ -27,10 +27,10 @@ import stdlib.string as string
 # never rooted); post-fix heap > scalar.
 
 fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
-  match string.find(haystack, needle) with
+  match string.find_dl(needle, haystack) with
   | Nothing -> acc
   | Just pos ->
-      count_substrs(string.slice(haystack, pos + string.length(needle), string.length(haystack) - pos - string.length(needle)),
+      count_substrs(string.slice_dl(pos + string.length(needle), string.length(haystack) - pos - string.length(needle), haystack),
                     needle, acc + 1)
 
 fn count(haystack: String, needle: String) -> Int =

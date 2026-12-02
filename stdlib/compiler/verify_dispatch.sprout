@@ -94,7 +94,7 @@ fn starts_lower(s: String) -> Bool =
 # Verifying an existential's dict is resolve_skolem_given's job, which looks the
 # given up PRECISELY by skolem name. This pass re-derives truth from a source
 # signature, which cannot see the packing, so it skips rather than guesses.
-fn is_reserved_head(s: String) -> Bool = string.starts_with(short(s), "$")
+fn is_reserved_head(s: String) -> Bool = string.starts_with_dl("$", short(s))
 
 fn bind_var(name: String, concrete: types.Type, theta: Dict types.Type) -> Maybe (Dict types.Type) =
   match dict_get(name, theta) with

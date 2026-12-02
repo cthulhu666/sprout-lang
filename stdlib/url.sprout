@@ -9,7 +9,7 @@ module stdlib.url
 # A malformed escape (`%zz`, a truncated or trailing `%`) yields Err rather than
 # silently corrupting the output.
 
-import stdlib.bytes (Utf8Error, Utf8DecodeError, builder_byte, builder_bytes, builder_concat, builder_build, from_string, to_string, get, length, slice)
+import stdlib.bytes (Utf8Error, Utf8DecodeError, builder_byte, builder_bytes, builder_concat, builder_build, from_string, to_string, get_dl, length, slice_dl)
 import stdlib.string as string
 
 # ASCII hex digit (as a byte value) -> its 0..15 nibble, or Nothing if not hex.
@@ -25,8 +25,8 @@ fn hex_pair(input: Bytes, j: Int, total: Int) -> Maybe Int =
   if j + 1 >= total then Nothing
   else
     do
-      hb <- get(input, j)
-      lb <- get(input, j + 1)
+      hb <- get_dl(j, input)
+      lb <- get_dl(j + 1, input)
       hi <- hex_nibble(hb)
       lo <- hex_nibble(lb)
       Just(hi * 16 + lo)
@@ -39,7 +39,7 @@ fn decode_bytes(input: Bytes, index: Int, total: Int, plus_space: Bool, run: Int
                 parts: List Builder) -> Result Utf8Error (List Builder) =
   if index >= total then Ok(with_run(input, run, index, parts))
   else
-    match get(input, index) with
+    match get_dl(index, input) with
     | Nothing -> Ok(with_run(input, run, index, parts))
     | Just b ->
         if b == 37 then decode_escape(input, index, total, plus_space, with_run(input, run, index, parts))  # '%'
@@ -50,7 +50,7 @@ fn decode_bytes(input: Bytes, index: Int, total: Int, plus_space: Bool, run: Int
 
 # The plain run `[run, stop)` as one chunk, if it is not empty.
 fn with_run(input: Bytes, run: Int, stop: Int, parts: List Builder) -> List Builder =
-  if stop > run then Cons(builder_bytes(slice(input, run, stop - run)), parts) else parts
+  if stop > run then Cons(builder_bytes(slice_dl(run, stop - run, input)), parts) else parts
 
 fn decode_escape(input: Bytes, index: Int, total: Int, plus_space: Bool,
                  parts: List Builder) -> Result Utf8Error (List Builder) =
@@ -84,7 +84,7 @@ fn decode_kv(raw_key: String, raw_value: String) -> Maybe (String, String) =
 # One `key=value` segment -> a decoded pair. A segment with no '=' is a bare key
 # with an empty value. Returns Nothing when either side fails to decode.
 fn decode_segment(seg: String) -> Maybe (String, String) =
-  match string.split_once(seg, "=") with
+  match string.split_once_dl("=", seg) with
   | Nothing -> decode_kv(seg, "")
   | Just parts ->
       match parts with
@@ -99,4 +99,4 @@ fn parse_segment(seg: String) -> Maybe (String, String) =
 # segments (from `&&` or a leading/trailing `&`) and segments whose key or value
 # fails to decode are dropped.
 export fn parse_query(s: String) -> Vec (String, String) =
-  vec_from_list(list_filter_map(parse_segment, string.split(s, "&")))
+  vec_from_list(list_filter_map(parse_segment, string.split_dl("&", s)))

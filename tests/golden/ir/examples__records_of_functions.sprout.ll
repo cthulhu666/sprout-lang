@@ -90,9 +90,9 @@ declare i64 @str_byte_len(i64)
 declare i64 @str_slice_bytes(i64, i64, i64)
 declare i64 @str_split_lines(i64)
 declare i64 @split_words(i64)
-@.str.0 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 114, column 38)\00" }
-@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 135, column 34)\00" }
-@.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 152, column 33)\00" }
+@.str.0 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 116, column 36)\00" }
+@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 137, column 32)\00" }
+@.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 154, column 33)\00" }
 @.str.3 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c":\00" }
 @.str.4 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.5 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"angle\00" }
@@ -263,13 +263,13 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count) {
+define i64 @stdlib.string.slice_dl(i64 %p$start, i64 %p$$l_count, i64 %p$raw) {
 entry:
   %t$0 = call i64 @str_slice(i64 %p$raw, i64 %p$start, i64 %p$$l_count)
   ret i64 %t$0
 }
 
-define i64 @stdlib.string.drop(i64 %p$raw, i64 %p$$l_count) {
+define i64 @stdlib.string.drop_dl(i64 %p$$l_count, i64 %p$raw) {
 entry:
   %t$11 = alloca [1 x i64]
   call void @llvm.memset.p0.i64(ptr %t$11, i8 0, i64 8, i1 false)
@@ -295,7 +295,7 @@ ovfpanic_6:
   call i64 @panic(i64 %t$8)
   unreachable
 ovfok_6:
-  %t$9 = call i64 @stdlib.string.slice(i64 %p$raw, i64 %p$$l_count, i64 %t$6)
+  %t$9 = call i64 @stdlib.string.slice_dl(i64 %p$$l_count, i64 %t$6, i64 %p$raw)
   br label %join_3
 join_3:
   %t$4 = phi i64 [%p$raw, %then_3], [%t$9, %ovfok_6]
@@ -303,7 +303,7 @@ join_3:
   ret i64 %t$4
 }
 
-define i64 @stdlib.string.drop_last(i64 %p$raw, i64 %p$$l_count) {
+define i64 @stdlib.string.drop_last_dl(i64 %p$$l_count, i64 %p$raw) {
 entry:
   %t$12 = alloca [1 x i64]
   call void @llvm.memset.p0.i64(ptr %t$12, i8 0, i64 8, i1 false)
@@ -330,7 +330,7 @@ ovfpanic_7:
   call i64 @panic(i64 %t$9)
   unreachable
 ovfok_7:
-  %t$10 = call i64 @stdlib.string.slice(i64 %p$raw, i64 %t$5, i64 %t$7)
+  %t$10 = call i64 @stdlib.string.slice_dl(i64 %t$5, i64 %t$7, i64 %p$raw)
   br label %join_3
 join_3:
   %t$4 = phi i64 [%p$raw, %then_3], [%t$10, %ovfok_7]
@@ -338,22 +338,22 @@ join_3:
   ret i64 %t$4
 }
 
-define i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix) {
+define i64 @stdlib.string.starts_with_dl(i64 %p$prefix, i64 %p$raw) {
 entry:
   %t$0 = add i64 0, 0
   %t$1 = call i64 @str_starts_with_at_byte(i64 %p$raw, i64 %t$0, i64 %p$prefix)
   ret i64 %t$1
 }
 
-define i64 @stdlib.string.ends_with(i64 %p$raw, i64 %p$suffix) {
+define i64 @stdlib.string.ends_with_dl(i64 %p$suffix, i64 %p$raw) {
 entry:
   %t$15 = alloca [2 x i64]
   call void @llvm.memset.p0.i64(ptr %t$15, i8 0, i64 16, i1 false)
   %t$16 = call i64 @sprout_gc_push_scan_root(ptr %t$15, i64 16)
   %t$15$0 = getelementptr i64, ptr %t$15, i64 0
-  store i64 %p$raw, ptr %t$15$0
+  store i64 %p$suffix, ptr %t$15$0
   %t$15$1 = getelementptr i64, ptr %t$15, i64 1
-  store i64 %p$suffix, ptr %t$15$1
+  store i64 %p$raw, ptr %t$15$1
   %t$0 = call i64 @str_byte_len(i64 %p$raw)
   %t$1 = call i64 @str_byte_len(i64 %p$suffix)
   %t$2$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$0, i64 %t$1)
@@ -391,14 +391,14 @@ join_5:
   ret i64 %t$6
 }
 
-define i64 @stdlib.string.strip_prefix(i64 %p$raw, i64 %p$prefix) {
+define i64 @stdlib.string.strip_prefix_dl(i64 %p$prefix, i64 %p$raw) {
 entry:
   %t$8 = alloca [1 x i64]
   call void @llvm.memset.p0.i64(ptr %t$8, i8 0, i64 8, i1 false)
   %t$9 = call i64 @sprout_gc_push_scan_root(ptr %t$8, i64 8)
   %t$8$0 = getelementptr i64, ptr %t$8, i64 0
   store i64 %p$raw, ptr %t$8$0
-  %t$0 = call i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix)
+  %t$0 = call i64 @stdlib.string.starts_with_dl(i64 %p$prefix, i64 %p$raw)
   %t$7 = trunc i64 %t$0 to i1
   br i1 %t$7, label %then_1, label %else_1
 then_1:
@@ -407,7 +407,7 @@ then_1:
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
   %t$3 = call i64 @stdlib.string.length(i64 %p$prefix)
   %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$4 = call i64 @stdlib.string.drop(i64 %p$raw, i64 %t$3)
+  %t$4 = call i64 @stdlib.string.drop_dl(i64 %t$3, i64 %p$raw)
   %t$13 = alloca i64
   store i64 %t$4, ptr %t$13
   %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
@@ -426,21 +426,21 @@ join_1:
   ret i64 %t$2
 }
 
-define i64 @stdlib.string.strip_suffix(i64 %p$raw, i64 %p$suffix) {
+define i64 @stdlib.string.strip_suffix_dl(i64 %p$suffix, i64 %p$raw) {
 entry:
   %t$8 = alloca [2 x i64]
   call void @llvm.memset.p0.i64(ptr %t$8, i8 0, i64 16, i1 false)
   %t$9 = call i64 @sprout_gc_push_scan_root(ptr %t$8, i64 16)
   %t$8$0 = getelementptr i64, ptr %t$8, i64 0
-  store i64 %p$raw, ptr %t$8$0
+  store i64 %p$suffix, ptr %t$8$0
   %t$8$1 = getelementptr i64, ptr %t$8, i64 1
-  store i64 %p$suffix, ptr %t$8$1
-  %t$0 = call i64 @stdlib.string.ends_with(i64 %p$raw, i64 %p$suffix)
+  store i64 %p$raw, ptr %t$8$1
+  %t$0 = call i64 @stdlib.string.ends_with_dl(i64 %p$suffix, i64 %p$raw)
   %t$7 = trunc i64 %t$0 to i1
   br i1 %t$7, label %then_1, label %else_1
 then_1:
   %t$3 = call i64 @stdlib.string.length(i64 %p$suffix)
-  %t$4 = call i64 @stdlib.string.drop_last(i64 %p$raw, i64 %t$3)
+  %t$4 = call i64 @stdlib.string.drop_last_dl(i64 %t$3, i64 %p$raw)
   %t$10 = alloca i64
   store i64 %t$4, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
@@ -589,7 +589,7 @@ entry:
   %t$14 = alloca i64
   store i64 %p$close, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$0$st = call i128 @stdlib.string.strip_suffix_worker(i64 %p$text, i64 %p$close)
+  %t$0$st = call i128 @stdlib.string.strip_suffix_dl_worker(i64 %p$close, i64 %p$text)
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
@@ -603,7 +603,7 @@ body_0_2:
   %t$17 = alloca i64
   store i64 %t$1, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  %t$6$st = call i128 @stdlib.string.strip_prefix_worker(i64 %t$1, i64 %p$open)
+  %t$6$st = call i128 @stdlib.string.strip_prefix_dl_worker(i64 %p$open, i64 %t$1)
   %t$6 = trunc i128 %t$6$st to i64
   %t$6$hi = lshr i128 %t$6$st, 64
   %t$7 = trunc i128 %t$6$hi to i64
@@ -1124,14 +1124,14 @@ entry:
   ret i64 %p$value
 }
 
-define i128 @stdlib.string.strip_prefix_worker(i64 %p$raw, i64 %p$prefix) {
+define i128 @stdlib.string.strip_prefix_dl_worker(i64 %p$prefix, i64 %p$raw) {
 entry:
   %t$6 = alloca [1 x i64]
   call void @llvm.memset.p0.i64(ptr %t$6, i8 0, i64 8, i1 false)
   %t$7 = call i64 @sprout_gc_push_scan_root(ptr %t$6, i64 8)
   %t$6$0 = getelementptr i64, ptr %t$6, i64 0
   store i64 %p$raw, ptr %t$6$0
-  %t$0 = call i64 @stdlib.string.starts_with(i64 %p$raw, i64 %p$prefix)
+  %t$0 = call i64 @stdlib.string.starts_with_dl(i64 %p$prefix, i64 %p$raw)
   %t$1 = trunc i64 %t$0 to i1
   br i1 %t$1, label %then_1, label %else_1
 then_1:
@@ -1140,7 +1140,7 @@ then_1:
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
   %t$2 = call i64 @stdlib.string.length(i64 %p$prefix)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$3 = call i64 @stdlib.string.drop(i64 %p$raw, i64 %t$2)
+  %t$3 = call i64 @stdlib.string.drop_dl(i64 %t$2, i64 %p$raw)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$4$lo = zext i64 1 to i128
   %t$4$hw = zext i64 %t$3 to i128
@@ -1156,21 +1156,21 @@ else_1:
   ret i128 %t$5$r
 }
 
-define i128 @stdlib.string.strip_suffix_worker(i64 %p$raw, i64 %p$suffix) {
+define i128 @stdlib.string.strip_suffix_dl_worker(i64 %p$suffix, i64 %p$raw) {
 entry:
   %t$6 = alloca [2 x i64]
   call void @llvm.memset.p0.i64(ptr %t$6, i8 0, i64 16, i1 false)
   %t$7 = call i64 @sprout_gc_push_scan_root(ptr %t$6, i64 16)
   %t$6$0 = getelementptr i64, ptr %t$6, i64 0
-  store i64 %p$raw, ptr %t$6$0
+  store i64 %p$suffix, ptr %t$6$0
   %t$6$1 = getelementptr i64, ptr %t$6, i64 1
-  store i64 %p$suffix, ptr %t$6$1
-  %t$0 = call i64 @stdlib.string.ends_with(i64 %p$raw, i64 %p$suffix)
+  store i64 %p$raw, ptr %t$6$1
+  %t$0 = call i64 @stdlib.string.ends_with_dl(i64 %p$suffix, i64 %p$raw)
   %t$1 = trunc i64 %t$0 to i1
   br i1 %t$1, label %then_1, label %else_1
 then_1:
   %t$2 = call i64 @stdlib.string.length(i64 %p$suffix)
-  %t$3 = call i64 @stdlib.string.drop_last(i64 %p$raw, i64 %t$2)
+  %t$3 = call i64 @stdlib.string.drop_last_dl(i64 %t$2, i64 %p$raw)
   %t$8 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$4$lo = zext i64 1 to i128
   %t$4$hw = zext i64 %t$3 to i128

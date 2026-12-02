@@ -243,7 +243,7 @@ fn header_eligible(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr
 
 fn param_eligible(p: ast.Param) -> Bool =
   match p with
-  | ast.Param name (Just te) mode -> closed_type(te) && !string.starts_with(name, "__tc_") && mode_plain(mode)
+  | ast.Param name (Just te) mode -> closed_type(te) && !string.starts_with_dl("__tc_", name) && mode_plain(mode)
   | ast.Param _ Nothing _ -> false
 
 fn mode_plain(m: ast.ParamMode) -> Bool =
@@ -735,7 +735,7 @@ fn fresh_name(x: String, n: Int, field: String) -> String =
 fn pass_name(base: String, n: Int) -> String =
   base ++ "$" ++ int_to_string(n) ++ "$ri"
 
-fn is_pass_name(name: String) -> Bool = string.ends_with(name, "$ri")
+fn is_pass_name(name: String) -> Bool = string.ends_with_dl("$ri", name)
 
 # The literal's field values in declaration order, the order lowering evaluates a literal in.
 # `Nothing` when a declared field is missing or the literal carries more fields than the record

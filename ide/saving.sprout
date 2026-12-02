@@ -41,7 +41,7 @@ export fn save_strategy(spec: String) -> ed.SaveWhen =
   match spec with
   | "manual" -> ed.Manually
   | "unfocused" -> ed.WhenUnfocused
-  | _ -> after_delay(string.strip_prefix(spec, "idle:"))
+  | _ -> after_delay(string.strip_prefix_dl("idle:", spec))
 
 fn after_delay(ms: Maybe String) -> ed.SaveWhen =
   let Just text = ms else default_when()

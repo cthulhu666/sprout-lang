@@ -14,7 +14,7 @@ fn rem(a: Int, m: Int) -> Int =
 # Each result is counted, so no call can be dropped.
 fn loop(s: String, prefix: String, i: Int, hits: Int) -> Int =
   if i <= 0 then hits
-  else loop(s, prefix, i - 1, if string.starts_with(s, prefix) then hits + 1 else hits)
+  else loop(s, prefix, i - 1, if string.starts_with_dl(prefix, s) then hits + 1 else hits)
 
 fn run(row: String, s: String, prefix: String, iters: Int) -> Unit !{IO} =
   do
@@ -30,7 +30,7 @@ fn main() -> Unit !{IO} =
   do
     let Ok([row, iters_text]) = argv.all() else print(usage)
     let Just iters = parse_int(iters_text) else print(usage)
-    let long = string.repeat("a", 8192)
+    let long = string.repeat_dl(8192, "a")
     match row with
     | "hit" -> run(row, "hello world", "hello", iters)
     | "miss" -> run(row, "hello world", "x", iters)

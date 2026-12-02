@@ -50,8 +50,8 @@ let header_end = bytes.from_string("\r\n\r\n")
 
 # The header block and whatever body bytes arrived with it.
 fn read_head(conn: borrowing TcpConnection, acc: Bytes) -> Result String (String, Bytes) !{IO} =
-  match bytes.find(acc, header_end) with
-  | Just at -> Ok((text(bytes.take(acc, at + 4)), bytes.drop(acc, at + 4)))
+  match bytes.find_dl(header_end, acc) with
+  | Just at -> Ok((text(bytes.take_dl(at + 4, acc)), bytes.drop_dl(at + 4, acc)))
   | Nothing ->
       match read_avail_timeout(conn, 2000) with
       | Ok chunk -> read_head(conn, bytes.append(acc, chunk))
@@ -74,13 +74,13 @@ fn text(data: Bytes) -> String =
   | Err _ -> "NOT UTF-8"
 
 export fn content_length(head: String) -> Int =
-  match string.find(head, "content-length: ") with
+  match string.find_dl("content-length: ", head) with
   | Nothing -> 0
-  | Just at -> digits(string.drop(head, at + 16))
+  | Just at -> digits(string.drop_dl(at + 16, head))
 
 fn digits(rest: String) -> Int =
-  let Just end = string.find(rest, "\r\n") else 0
-      Just n = parse_int(string.take(rest, end)) else 0
+  let Just end = string.find_dl("\r\n", rest) else 0
+      Just n = parse_int(string.take_dl(end, rest)) else 0
   in n
 
 # Everything left on the connection until the server closes it. Empty when the server closed without
@@ -98,10 +98,10 @@ fn collect(conn: borrowing TcpConnection, parts: List Builder) -> Result String 
 
 # How many times `needle` occurs in `hay`, without overlap.
 export fn count_of(hay: String, needle: String) -> Int =
-  list_length(string.split(hay, needle)) - 1
+  list_length(string.split_dl(needle, hay)) - 1
 
 export fn says_close(head: String) -> Bool =
-  string.contains(head, "connection: close\r\n")
+  string.contains_dl("connection: close\r\n", head)
 
 # A kept response: the body is "hello" and nothing said close.
 export fn expect_kept(conn: borrowing TcpConnection, label: String) -> Unit !{IO} =

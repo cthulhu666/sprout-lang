@@ -81,9 +81,9 @@ fn main() -> Unit !{IO} =
             let ir = ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
             in [
               check_true("worker define emitted",
-                string.contains(ir, "define i128 @mvget_worker(")),
+                string.contains_dl("define i128 @mvget_worker(", ir)),
               check_true("match site calls the worker",
-                string.contains(ir, "call i128 @mvget_worker(")),
+                string.contains_dl("call i128 @mvget_worker(", ir)),
               check_true("no boxed mvget call at match site",
-                !string.contains(ir, "call i64 @mvget("))
+                !string.contains_dl("call i64 @mvget(", ir))
             ])

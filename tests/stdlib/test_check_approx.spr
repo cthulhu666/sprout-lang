@@ -1,5 +1,5 @@
 import stdlib.test (TestState, new_state, assert_true, summary, TestCase, check_approx, check_approx2)
-import stdlib.string (contains)
+import stdlib.string (contains_dl)
 
 # stdlib.test.check_approx / check_approx2 — the float-tolerance assertion builders.
 #
@@ -34,8 +34,8 @@ fn main() -> Unit !{IO} =
     assert_true(state, "symmetric for a negative difference", passed(check_approx("x", 2.0, 1.99999, 0.0001)))
     # A passing case carries no detail; a failing case names the expected value.
     assert_true(state, "a pass has empty detail", detail(check_approx("x", 1.0, 1.0, 0.0001)) == "")
-    assert_true(state, "a fail's detail reports the expected value", contains(detail(check_approx("x", 1.0, 2.0, 0.0001)), "2.0"))
-    assert_true(state, "a fail's detail reports the actual value", contains(detail(check_approx("x", 1.0, 2.0, 0.0001)), "1.0"))
+    assert_true(state, "a fail's detail reports the expected value", contains_dl("2.0", detail(check_approx("x", 1.0, 2.0, 0.0001))))
+    assert_true(state, "a fail's detail reports the actual value", contains_dl("1.0", detail(check_approx("x", 1.0, 2.0, 0.0001))))
 
     # --- check_approx2: both components must be within eps --------------------------------------
     assert_true(state, "both components within passes", passed(check_approx2("p", (1.0, 2.0), 1.00005, 2.00005, 0.0001)))

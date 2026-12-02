@@ -462,7 +462,7 @@ fn numbers(top: Int, count: Int, width: Int, acc: List String) -> List String =
                Cons(right_aligned(int_to_string(top + 1), width - 1), acc))
 
 fn right_aligned(s: String, width: Int) -> String =
-  string.repeat(" ", width - string.length(s)) ++ s
+  string.repeat_dl(width - string.length(s), " ") ++ s
 
 # As big as it is given, on BOTH axes: a document taller or wider than its
 # region scrolls rather than demanding room.

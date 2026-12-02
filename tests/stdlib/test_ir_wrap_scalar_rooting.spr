@@ -17,10 +17,10 @@ import stdlib.string as string
 # users of the same predicate.
 
 fn occurrences_from(haystack: String, needle: String, acc: Int) -> Int =
-  match string.find(haystack, needle) with
+  match string.find_dl(needle, haystack) with
   | Nothing -> acc
   | Just pos ->
-      occurrences_from(string.slice(haystack, pos + string.length(needle), string.length(haystack)),
+      occurrences_from(string.slice_dl(pos + string.length(needle), string.length(haystack), haystack),
                     needle, acc + 1)
 
 fn occurrences(haystack: String, needle: String) -> Int =
@@ -50,10 +50,10 @@ fn source_to_ir(src: String) -> Result String String !{IO} =
 
 # Text of `define i64 @<name>(` up to its closing `}`; "" when absent.
 fn fn_text(ir: String, name: String) -> String =
-  let Just start = string.find(ir, "define i64 @" ++ name ++ "(") else ""
-      rest = string.slice(ir, start, string.length(ir))
-      Just stop = string.find(rest, "\n}") else ""
-  in string.slice(rest, 0, stop)
+  let Just start = string.find_dl("define i64 @" ++ name ++ "(", ir) else ""
+      rest = string.slice_dl(start, string.length(ir), ir)
+      Just stop = string.find_dl("\n}", rest) else ""
+  in string.slice_dl(0, stop, rest)
 
 # Root pushes in `name`; -1 when the source fails or the function is missing.
 fn roots_in_text(ir: String, name: String) -> Int =
@@ -134,7 +134,7 @@ fn use_pair(x: Int) -> Int =
 fn has_worker(src: String) -> Bool !{IO} =
   match source_to_ir(src) with
   | Err _ -> false
-  | Ok ir -> string.contains(ir, "define i128 @pair_worker(")
+  | Ok ir -> string.contains_dl("define i128 @pair_worker(", ir)
 
 # A store through the raw extern, of a value of type `ty`.  A scalar store lowers
 # inline; any other stays a checked call to `vector_mutset`.

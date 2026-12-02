@@ -59,7 +59,7 @@ fn copy_runtime(state: TestState, rt_dir: String) -> Unit !{IO} =
     | Err _ -> assert_true(state, "list runtime/", false)
     | Ok names ->
         list_each(\n -> copy_runtime_file(state, rt_dir, n),
-                  list_filter(\n -> string.ends_with(n, ".c") || string.ends_with(n, ".h"), names))
+                  list_filter(\n -> string.ends_with_dl(".c", n) || string.ends_with_dl(".h", n), names))
 
 # The objects are kept across a link that fails because of the program, and dropped across one that
 # fails after the runtime sources changed. The state under test is the recorded objects.

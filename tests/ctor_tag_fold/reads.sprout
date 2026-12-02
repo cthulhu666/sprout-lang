@@ -14,7 +14,7 @@ fn sum_vec(xs: Vec Int, i: Int, acc: Int) -> Int =
   | Nothing -> acc
 
 fn sum_bytes(b: Bytes, i: Int, acc: Int) -> Int =
-  match bytes.get(b, i) with
+  match bytes.get_dl(i, b) with
   | Just x -> sum_bytes(b, i + 1, acc + x)
   | Nothing -> acc
 

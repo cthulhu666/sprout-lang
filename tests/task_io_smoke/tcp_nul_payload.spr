@@ -32,7 +32,7 @@ fn payload() -> Bytes =
   bytes.append(bytes.append(bytes.from_string("a"), bytes.singleton(0)), bytes.from_string("b"))
 
 fn byte_at(b: Bytes, i: Int) -> Int =
-  maybe_with_default(-1, bytes.get(b, i))
+  maybe_with_default(-1, bytes.get_dl(i, b))
 
 # A single 3-byte write on loopback arrives in one segment, but asserting that would be testing the
 # kernel rather than the read. Accumulate until the expected length is in hand or the read stops

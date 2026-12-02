@@ -13,7 +13,7 @@
 #   - a Char carried in a tuple
 #   - a Char in a constructor field and a record field (field kind 'i', a scalar)
 #   - MULTI-BYTE chars throughout (the swept-multi-byte-char UAF class)
-import stdlib.string (char_at)
+import stdlib.string (char_at_dl)
 import stdlib.test (check_eq, check_true, check_false, run_suite)
 
 # A Char beside a String in a constructor and in a record.
@@ -49,7 +49,7 @@ fn fields_intact(f: (Int, Glyph, Cell)) -> Bool =
 
 # Non-trivial: builds a Maybe, compares the payload (not a trivial accessor).
 fn char_at_eq(s: String, i: Int, expected: Char) -> Bool =
-  match char_at(s, i) with
+  match char_at_dl(i, s) with
   | Just c -> c == expected
   | Nothing -> false
 

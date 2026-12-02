@@ -43,9 +43,9 @@ fn resume(b: Bytes, n: Int, i: Int, acc: List event.Event,
   match s with
   | Emit e next -> go(b, n, next, Cons(e, acc))
   | Skip next -> go(b, n, next, acc)
-  | Incomplete -> (list_reverse(acc), bytes.drop(b, i))
+  | Incomplete -> (list_reverse(acc), bytes.drop_dl(i, b))
 
-fn step(b: Bytes, n: Int, i: Int) -> Step = dispatch(b, n, i, bytes.get_or(b, i, 0))
+fn step(b: Bytes, n: Int, i: Int) -> Step = dispatch(b, n, i, bytes.get_or_dl(i, 0, b))
 
 fn dispatch(b: Bytes, n: Int, i: Int, b0: Int) -> Step =
   if b0 == 27 then esc_step(b, n, i)
@@ -85,7 +85,7 @@ fn utf8_result(d: utf8.Decoded, i: Int) -> Step =
 
 fn esc_step(b: Bytes, n: Int, i: Int) -> Step =
   if i + 1 >= n then Incomplete
-  else esc_body(b, n, i, bytes.get_or(b, i + 1, 0))
+  else esc_body(b, n, i, bytes.get_or_dl(i + 1, 0, b))
 
 fn esc_body(b: Bytes, n: Int, i: Int, b1: Int) -> Step =
   if b1 == 91 then csi_step(b, n, i)
@@ -113,7 +113,7 @@ fn alt_event(e: event.Event) -> event.Event =
 # keypad mode.
 fn ss3_step(b: Bytes, n: Int, i: Int) -> Step =
   if i + 2 >= n then Incomplete
-  else ss3_final(bytes.get_or(b, i + 2, 0), i + 3)
+  else ss3_final(bytes.get_or_dl(i + 2, 0, b), i + 3)
 
 fn ss3_final(f: Int, next: Int) -> Step =
   if f >= 80 && f <= 83 then plain(event.KF(f - 79), next) else Skip(next)
@@ -125,7 +125,7 @@ fn ss3_final(f: Int, next: Int) -> Step =
 # unrecognised sequence be dropped whole instead of leaking its tail.
 fn csi_final_index(b: Bytes, n: Int, j: Int) -> Int =
   if j >= n then -1
-  else scan_final(b, n, j, bytes.get_or(b, j, 0))
+  else scan_final(b, n, j, bytes.get_or_dl(j, 0, b))
 
 fn scan_final(b: Bytes, n: Int, j: Int, v: Int) -> Int =
   if v >= 32 && v <= 63 then csi_final_index(b, n, j + 1)
@@ -137,17 +137,17 @@ fn csi_step(b: Bytes, n: Int, i: Int) -> Step =
 
 fn csi_at(b: Bytes, n: Int, i: Int, fin: Int) -> Step =
   if fin < 0 then Incomplete
-  else csi_parsed(b, n, i, fin, ascii(b, i + 2, fin - i - 2), bytes.get_or(b, fin, 0))
+  else csi_parsed(b, n, i, fin, ascii(b, i + 2, fin - i - 2), bytes.get_or_dl(fin, 0, b))
 
 # CSI parameters are ASCII digits, `;` and `<`, so the decode never fails; the
 # fallback keeps this total without inventing an error path callers must handle.
 fn ascii(b: Bytes, start: Int, count: Int) -> String =
-  match bytes.to_string(bytes.slice(b, start, count)) with
+  match bytes.to_string(bytes.slice_dl(start, count, b)) with
   | Ok s -> s
   | Err _ -> ""
 
 fn csi_parsed(b: Bytes, n: Int, i: Int, fin: Int, params: String, f: Int) -> Step =
-  if string.starts_with(params, "<") then mouse_step(params, f, fin + 1)
+  if string.starts_with_dl("<", params) then mouse_step(params, f, fin + 1)
   else if params == "200" && f == 126 then paste_step(b, fin + 1)
   else csi_key(params, f, fin + 1)
 
@@ -156,7 +156,7 @@ fn csi_parsed(b: Bytes, n: Int, i: Int, fin: Int, params: String, f: Int) -> Ste
 # The `;`-separated parameters, split once per sequence. A malformed one reads
 # as 0, as does any index past the end in `param_at`.
 fn params_of(params: String) -> List Int =
-  list_map(\raw -> maybe_with_default(0, parse_int(raw)), string.split(params, ";"))
+  list_map(\raw -> maybe_with_default(0, parse_int(raw)), string.split_dl(";", params))
 
 fn param_at(ps: List Int, k: Int) -> Int =
   match list.drop(k, ps) with
@@ -223,7 +223,7 @@ fn tilde_code(p: Int) -> Maybe event.Key =
 fn mouse_step(params: String, f: Int, next: Int) -> Step =
   mouse_event(param_at(fields, 0), param_at(fields, 1), param_at(fields, 2), f, next)
 where
-  fields = params_of(string.drop(params, 1))
+  fields = params_of(string.drop_dl(1, params))
 
 fn mouse_event(btn: Int, col: Int, row: Int, f: Int, next: Int) -> Step =
   if f == 77 then Emit(event.MousePress(mouse_button(btn), at(col, row)), next)
@@ -249,7 +249,7 @@ fn mouse_button(btn: Int) -> event.MouseButton =
 # decoding the body would re-open the injection it exists to prevent. Without
 # the terminator the paste is a prefix, not a short paste.
 fn paste_step(b: Bytes, start: Int) -> Step =
-  paste_at(b, start, bytes.find(bytes.drop(b, start), end_marker()))
+  paste_at(b, start, bytes.find_dl(end_marker(), bytes.drop_dl(start, b)))
 
 fn end_marker() -> Bytes =
   bytes.append(bytes.singleton(27), bytes.from_string("[201~"))
@@ -266,6 +266,6 @@ fn paste_at(b: Bytes, start: Int, found: Maybe Int) -> Step =
 # because `Paste String` has nowhere to put one; a caller that needs the bytes
 # needs a different event.
 fn paste_text(b: Bytes, start: Int, count: Int) -> String =
-  match bytes.to_string(bytes.slice(b, start, count)) with
+  match bytes.to_string(bytes.slice_dl(start, count, b)) with
   | Ok s -> s
   | Err _ -> ""

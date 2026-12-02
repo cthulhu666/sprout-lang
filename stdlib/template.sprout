@@ -51,7 +51,7 @@ export fn escape_html(raw: String) -> String =
 # Fine because templates are compiled once and rendered many times — do not reach for
 # this scanner in a hot loop.
 fn find_from(src: String, needle: String, start: Int) -> Maybe Int =
-  match string.find(string.drop(src, start), needle) with
+  match string.find_dl(needle, string.drop_dl(start, src)) with
   | Nothing -> Nothing
   | Just rel -> Just(start + rel)
 
@@ -79,15 +79,15 @@ fn next_tag(src: String, pos: Int) -> Maybe (Int, Int) =
 
 # Split `s` on every occurrence of `sep`, preserving order.
 fn split_on(s: String, sep: String) -> Vec String =
-  vec_from_list(string.split(s, sep))
+  vec_from_list(string.split_dl(sep, s))
 
 fn first_word(s: String) -> String =
-  match string.split_once(string.trim(s), " ") with
+  match string.split_once_dl(" ", string.trim(s)) with
   | Nothing -> string.trim(s)
   | Just (w, _) -> w
 
 fn after_word(s: String) -> String =
-  match string.split_once(string.trim(s), " ") with
+  match string.split_once_dl(" ", string.trim(s)) with
   | Nothing -> ""
   | Just (_, rest) -> string.trim(rest)
 
@@ -97,13 +97,13 @@ fn push_text(acc: Vec Node, text: String) -> Vec Node =
 # --- Parser ----------------------------------------------------------------
 fn parse_seq(src: String, pos: Int, total: Int, acc: Vec Node) -> Result TemplateError ParseSeq =
   match next_tag(src, pos) with
-  | Nothing -> Ok(ParseSeq(push_text(acc, string.drop(src, pos)), "", total))
+  | Nothing -> Ok(ParseSeq(push_text(acc, string.drop_dl(pos, src)), "", total))
   | Just (tagpos, kind) -> parse_after_text(src, pos, total, acc, tagpos, kind)
 
 fn parse_after_text(src: String, pos: Int, total: Int, acc: Vec Node, tagpos: Int, kind: Int) -> Result TemplateError ParseSeq =
   do
     step <- parse_tag(src, tagpos, kind, total)
-    dispatch_step(src, total, push_text(acc, string.slice_between(src, pos, tagpos)), step)
+    dispatch_step(src, total, push_text(acc, string.slice_between_dl(pos, tagpos, src)), step)
 
 fn dispatch_step(src: String, total: Int, acc: Vec Node, step: Step) -> Result TemplateError ParseSeq =
   match step with
@@ -126,11 +126,11 @@ fn parse_interp_tag(src: String, tagpos: Int) -> Result TemplateError Step =
   | Nothing -> Err(TemplateParseError("unclosed interpolation {{"))
   | Just close ->
       do
-        node <- parse_interp(string.slice_between(src, tagpos + 2, close))
+        node <- parse_interp(string.slice_between_dl(tagpos + 2, close, src))
         Ok(StepNode(node, close + 2))
 
 fn parse_interp(inner: String) -> Result TemplateError Node =
-  match string.split_once(string.trim(inner), "|") with
+  match string.split_once_dl("|", string.trim(inner)) with
   | Nothing -> Ok(NodeInterp(split_on(string.trim(inner), "."), false))
   | Just (lhs, rhs) ->
       if string.trim(rhs) == "safe" then Ok(NodeInterp(split_on(string.trim(lhs), "."), true))
@@ -139,7 +139,7 @@ fn parse_interp(inner: String) -> Result TemplateError Node =
 fn parse_stmt_tag(src: String, tagpos: Int, total: Int) -> Result TemplateError Step =
   match find_from(src, "%}", tagpos + 2) with
   | Nothing -> Err(TemplateParseError("unclosed statement {%"))
-  | Just close -> parse_stmt(src, close + 2, total, string.trim(string.slice_between(src, tagpos + 2, close)))
+  | Just close -> parse_stmt(src, close + 2, total, string.trim(string.slice_between_dl(tagpos + 2, close, src)))
 
 fn parse_stmt(src: String, body_pos: Int, total: Int, inner: String) -> Result TemplateError Step =
   if kw == "endif" || kw == "endfor" || kw == "else" then Ok(StepTerm(kw, body_pos))
@@ -173,7 +173,7 @@ fn build_if_else(cond: Vec String, then_nodes: Vec Node, else_seq: ParseSeq) -> 
       else Err(TemplateParseError("missing endif after else"))
 
 fn parse_for(src: String, body_pos: Int, total: Int, spec: String) -> Result TemplateError Step =
-  match string.split_once(spec, " in ") with
+  match string.split_once_dl(" in ", spec) with
   | Nothing -> Err(TemplateParseError("malformed for (expected: for <var> in <path>)"))
   | Just (varname, pathstr) ->
       parse_for_body(src, body_pos, total, string.trim(varname), split_on(string.trim(pathstr), "."))

@@ -40,7 +40,7 @@ fn report(elapsed_ms: Int) -> Unit !{IO} =
 # Grow `unit` by doubling until it reaches `target`, then cut to exactly `target` — so the harness
 # that builds the payload is itself linear, not part of what we are measuring.
 fn grow(target: Int, unit: String, acc: String) -> String =
-  if string.length(acc) >= target then string.take(acc, target)
+  if string.length(acc) >= target then string.take_dl(target, acc)
   else grow(target, unit, string.concat(acc, acc))
 
 fn handler(req: HttpRequest) -> HttpServerResponse =

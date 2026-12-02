@@ -30,13 +30,13 @@ fn print_diag(decl: String, ctor_expr: String, stdlib_root: String) -> String !{
 
 fn check_hint(state: TestState, label: String, msg: String) -> Unit !{IO} =
   do
-    assert_true(state, label ++ ": rejects with the missing instance", string.contains(msg, "No instance of ToString for"))
-    assert_true(state, label ++ ": hints deriving", string.contains(msg, "hint: add `deriving (ToString)`"))
+    assert_true(state, label ++ ": rejects with the missing instance", string.contains_dl("No instance of ToString for", msg))
+    assert_true(state, label ++ ": hints deriving", string.contains_dl("hint: add `deriving (ToString)`", msg))
 
 fn check_no_hint(state: TestState, label: String, msg: String) -> Unit !{IO} =
   do
-    assert_true(state, label ++ ": rejects with the missing instance", string.contains(msg, "No instance of ToString for"))
-    assert_true(state, label ++ ": gives no deriving hint", !string.contains(msg, "hint:"))
+    assert_true(state, label ++ ": rejects with the missing instance", string.contains_dl("No instance of ToString for", msg))
+    assert_true(state, label ++ ": gives no deriving hint", !string.contains_dl("hint:", msg))
 
 fn main() -> Unit !{IO} =
   do

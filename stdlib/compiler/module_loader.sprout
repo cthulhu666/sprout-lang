@@ -142,13 +142,13 @@ fn parse_import_after_module(rest: String, module_name: String, i: Int, pos: sou
       | ("", _) -> Nothing
       | (alias, _) -> Just(ImportAlias(module_name, alias, pos))
   | _ ->
-      if string.starts_with(str_slice(rest, skip_spaces(rest, i), str_len(rest)), "(") then
+      if string.starts_with_dl("(", str_slice(rest, skip_spaces(rest, i), str_len(rest))) then
         Just(ImportSelective(module_name, parse_selective_names_acc(rest, skip_spaces(rest, i) + 1, Nil), pos))
       else Just(ImportAlias(module_name, module_last_segment(module_name), pos))
 
 # `pos` is where `line` starts in its file.
 export fn parse_import_line(line: String, pos: source.SourcePos) -> Maybe ImportSpec =
-  if string.starts_with(line, "import ") then
+  if string.starts_with_dl("import ", line) then
     match read_word(line, 7) with
     | ("", _) -> Nothing
     | (module_name, i2) -> parse_import_after_module(line, module_name, i2, pos)
@@ -191,7 +191,7 @@ fn collect_imports_from_lines(lines: List String, pos: source.SourcePos, acc: Li
   match lines with
   | Nil -> list_reverse(acc)
   | Cons line rest ->
-      if string.starts_with(line, "import ") then
+      if string.starts_with_dl("import ", line) then
         match join_wrapped_import(source.strip_line_comment(line), rest,
                                   source.line_paren_delta(line), after_line(pos, line)) with
         | (joined, remaining, next) ->
@@ -254,8 +254,8 @@ fn stdlib_names_of(stdlib_root: String, entries: List String) -> List String !{I
 # A `.sprout` file contributes its stem and a directory its name. A dotted entry is
 # neither a module nor a package path.
 fn add_stdlib_name(stdlib_root: String, entry: String, acc: List String) -> List String !{IO} =
-  if string.starts_with(entry, ".") then acc
-  else if string.ends_with(entry, ".sprout") then Cons(str_slice(entry, 0, str_len(entry) - 7), acc)
+  if string.starts_with_dl(".", entry) then acc
+  else if string.ends_with_dl(".sprout", entry) then Cons(str_slice(entry, 0, str_len(entry) - 7), acc)
   else
     do
       is_dir <- fs.is_dir(stdlib_root ++ "/" ++ entry)
@@ -268,7 +268,7 @@ export fn first_segment(name: String) -> String =
 
 # A short stdlib import: no `stdlib.` prefix, and a first segment the stdlib owns.
 export fn is_short_stdlib_name(name: String, roots: ModuleRoots) -> Bool =
-  !string.starts_with(name, "stdlib.") && set_member(first_segment(name), roots.stdlib_names)
+  !string.starts_with_dl("stdlib.", name) && set_member(first_segment(name), roots.stdlib_names)
 
 fn rel_path(name: String) -> String =
   string.replace_all(".", "/", name) ++ ".sprout"
@@ -287,7 +287,7 @@ export fn package_file(roots: ModuleRoots, name: String) -> Maybe String =
 # Pure: no existence check. Only the first package root is consulted; telling several
 # apart needs IO and is not done.
 export fn resolve_module_path(name: source.ModuleName, roots: ModuleRoots) -> Maybe String =
-  if string.starts_with(n, "stdlib.") then Just(stdlib_file(roots, str_slice(n, 7, str_len(n))))
+  if string.starts_with_dl("stdlib.", n) then Just(stdlib_file(roots, str_slice(n, 7, str_len(n))))
   else if is_short_stdlib_name(n, roots) then Just(stdlib_file(roots, n))
   else package_file(roots, n)
   where n = source.module_name_str(name)

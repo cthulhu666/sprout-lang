@@ -13,7 +13,7 @@ import stdlib.crypto.p256 as p256
 # Halved rather than appended a byte at a time: `bytes.builder_append` copies both
 # sides' chunk arrays, the defect Stage 2 fixed in `bigint.to_bytes_be`.
 fn nibble(raw: String, index: Int) -> Int =
-  match string.hex_digit_value(string.char_at_or(raw, index, 'x')) with
+  match string.hex_digit_value(string.char_at_or_dl(index, 'x', raw)) with
   | Just value -> value
   | Nothing -> panic("test_p256: a vector held a non-hex character")
 

@@ -77,9 +77,9 @@ fn radix_digits_value(text: String, index: Int, radix: Int, acc: Int) -> Maybe I
 # public String -> Maybe Int for USER input, where quietly accepting "0xFF" would
 # change the meaning of existing programs that validate input with it.
 fn radix_from_lexed(text: String) -> Maybe Int =
-  if string.starts_with(text, "0x") || string.starts_with(text, "0X") then
+  if string.starts_with_dl("0x", text) || string.starts_with_dl("0X", text) then
     radix_digits_value(text, 2, 16, 0)
-  else if string.starts_with(text, "0b") || string.starts_with(text, "0B") then
+  else if string.starts_with_dl("0b", text) || string.starts_with_dl("0B", text) then
     radix_digits_value(text, 2, 2, 0)
   else Nothing
 
@@ -1790,8 +1790,8 @@ fn collect_exist_vars(tokens: Vec token.Token, i: Int, acc: List String) -> Resu
   match match_ident(tokens, i) with
   | Just (t, i2) ->
       let txt = token.token_text(t)
-      in if string.ends_with(txt, ".")
-         then Ok((list_reverse(Cons(string.slice(txt, 0, string.length(txt) - 1), acc)), i2))
+      in if string.ends_with_dl(".", txt)
+         then Ok((list_reverse(Cons(string.slice_dl(0, string.length(txt) - 1, txt), acc)), i2))
          else collect_exist_vars(tokens, i2, Cons(txt, acc))
   | Nothing ->
       do

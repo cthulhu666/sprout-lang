@@ -161,7 +161,7 @@ fn check(src: String, root: String) -> String !{IO} =
     fail_message(result)
 
 fn names_the_rule(msg: String) -> Bool =
-  string.contains(msg, "is a canonical name")
+  string.contains_dl("is a canonical name", msg)
 
 fn main() -> Unit !{IO} =
   do
@@ -176,7 +176,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a short stdlib canonical name is rejected",
       names_the_rule(short_val))
     assert_true(state, "the message names the short spelling",
-      string.contains(short_val, "`math.int.product`"))
+      string.contains_dl("`math.int.product`", short_val))
 
     short_long_import <- check(short_stdlib_value_long_import(), root)
     assert_true(state, "a short canonical name is rejected whichever way the module was imported",
@@ -190,8 +190,8 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a name whose head is an import alias is not a canonical name",
       names_the_rule(alias_val) == false)
     assert_true(state, "it is an unknown name with the not-exported note",
-      string.contains(alias_val, "Unknown variable: string.last_index_of")
-        && string.contains(alias_val, "check that it is exported"))
+      string.contains_dl("Unknown variable: string.last_index_of", alias_val)
+        && string.contains_dl("check that it is exported", alias_val))
 
     alias_type <- check(alias_head_unexported_type(), root)
     assert_true(state, "an unknown type through an import alias is not a canonical name",
@@ -212,16 +212,16 @@ fn main() -> Unit !{IO} =
     # The message must say what to do instead, or it only tells the reader that a
     # spelling they had every reason to expect to work does not.
     assert_true(state, "the message names the module to import",
-      string.contains(exported, "demo.dup_one"))
+      string.contains_dl("demo.dup_one", exported))
 
     # Both halves of the advice: the message cannot know which module it is read
     # in, and naming only the import tells a module to import itself.
     assert_true(state, "the message covers being inside the declaring module",
-      string.contains(exported, "or unqualified inside it"))
+      string.contains_dl("or unqualified inside it", exported))
 
     rec <- check(canonical_record_type(), root)
     assert_true(state, "a canonical record type reports the rule, not the marker",
-      names_the_rule(rec) && string.contains(rec, "@canonical:") == false)
+      names_the_rule(rec) && string.contains_dl("@canonical:", rec) == false)
 
     shadow <- check(local_head_shadowing_a_module(), root)
     assert_true(state, "a local whose name shadows a module keeps its field chain",

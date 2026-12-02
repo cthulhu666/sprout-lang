@@ -28,7 +28,7 @@ fn seed() -> Bytes =
                bytes.append(bytes.singleton(171), bytes.singleton(255)))
 
 fn input(len: Int) -> Bytes =
-  bytes.take(grow(seed(), 14), len)
+  bytes.take_dl(len, grow(seed(), 14))
 
 fn round_trips(value: Bytes) -> Bool =
   match hex.decode(hex.encode(value)) with

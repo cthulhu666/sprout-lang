@@ -40,13 +40,13 @@ fn shared_tokens(src: String) -> List lint_rules.LintFinding =
   lint_rules.lint_ast_tokens(src, lexer.tokenize_source(src))
 
 fn mentions_let_else(msg: String) -> Bool =
-  string.contains(msg, "let..else")
+  string.contains_dl("let..else", msg)
 
 fn mentions_one_binding(msg: String) -> Bool =
-  string.contains(msg, "one binding per line")
+  string.contains_dl("one binding per line", msg)
 
 fn mentions_annotation(msg: String) -> Bool =
-  string.contains(msg, "let <name>: <type>")
+  string.contains_dl("let <name>: <type>", msg)
 
 # Rule-scoped count — keeps an assertion about ONE rule from breaking when a
 # fixture also happens to trip a different rule (e.g. a Cons/Nil-recursion

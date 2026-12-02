@@ -267,7 +267,7 @@ fn main() -> Unit !{IO} =
         do
           assert_eq(state, "grow: counted", n, 40)
           assert_eq(state, "grow: string built across reuse",
-                    text, "L" ++ string.repeat("lr", 20))
+                    text, "L" ++ string.repeat_dl(20, "lr"))
 
     match read_bag(refill_n(4, Open(0, Nil))) with
     | (is_open, n, len) ->

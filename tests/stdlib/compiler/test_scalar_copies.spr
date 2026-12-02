@@ -38,7 +38,7 @@ fn has_key(l: Loaded, name: String) -> Bool = list_member(name, key_names(l))
 
 # How many keys have a name starting with `prefix`.
 fn keys_under(l: Loaded, prefix: String) -> Int =
-  count(\n -> string.starts_with(n, prefix), key_names(l))
+  count(\n -> string.starts_with_dl(prefix, n), key_names(l))
 
 # The creating variables of a function, in signature order; none for a function that is
 # not a candidate or creates nothing.
@@ -64,7 +64,7 @@ fn has_fn(prog: typed_ast.TypedProgram, name: String) -> Bool = list_member(name
 
 # How many functions have a name starting with `prefix`.
 fn fns_under(prog: typed_ast.TypedProgram, prefix: String) -> Int =
-  count(\n -> string.starts_with(n, prefix), fn_names(prog))
+  count(\n -> string.starts_with_dl(prefix, n), fn_names(prog))
 
 fn fn_body(name: String, d: typed_ast.TypedDecl) -> Maybe typed_ast.TypedExpr =
   match d with
@@ -88,7 +88,7 @@ fn names_callee(l: Loaded, fn_name: String, callee: String) -> Bool =
 
 # How many names in a function's body start with `prefix`.
 fn names_under(l: Loaded, fn_name: String, prefix: String) -> Int =
-  count(\n -> string.starts_with(n, prefix), names_in(l.out.program, fn_name))
+  count(\n -> string.starts_with_dl(prefix, n), names_in(l.out.program, fn_name))
 
 # The written result type of a function, as a copy's substituted signature shows it.
 fn written_ret(prog: typed_ast.TypedProgram, name: String) -> Maybe ast.TypeExpr =
@@ -103,10 +103,10 @@ fn is_vec_of(elem: String, te: Maybe ast.TypeExpr) -> Bool =
 
 # The stdlib's creating functions, sorted: the fixture's own functions and the externs left out.
 fn stdlib_creating(l: Loaded) -> List String =
-  sort(list_filter(\n -> !string.starts_with(n, "$entry.") && !type_kind.is_vector_creator(n),
+  sort(list_filter(\n -> !string.starts_with_dl("$entry.", n) && !type_kind.is_vector_creator(n),
                    vec_to_list(dict_keys(l.analysis.creating))))
 
-fn is_copy_line(line: String) -> Bool = string.starts_with(line, "[scalar] copy ")
+fn is_copy_line(line: String) -> Bool = string.starts_with_dl("[scalar] copy ", line)
 
 fn summary_line(l: Loaded) -> String =
   `[scalar] keys=${list_length(l.analysis.keys)} nodes=${l.analysis.nodes}`
@@ -175,9 +175,9 @@ fn suite(l: Loaded) -> Unit !{IO} =
                scalar_copies.copy_name("g$spec_Int", ["Int"]) != scalar_copies.copy_name("g", ["Int"])),
     check_eq("name: nothing in the program names a key twice",
              list_length(key_names(l)), list_length(dedupe(key_names(l)))),
-    check_eq("name: no key name has a dot after its $", count(\n -> string.contains(scalar_suffix(n), "."), key_names(l)), 0),
+    check_eq("name: no key name has a dot after its $", count(\n -> string.contains_dl(".", scalar_suffix(n)), key_names(l)), 0),
     check_eq("name: and every suffix is scalar names alone, so none is a specialise copy's",
-             count(\n -> !all(is_scalar_name, string.split(scalar_suffix(n), "_")), key_names(l)), 0),
+             count(\n -> !all(is_scalar_name, string.split_dl("_", scalar_suffix(n))), key_names(l)), 0),
 
     # --- the copies ---
     check_true("run: it found keys", list_length(l.analysis.keys) > 0),
@@ -189,7 +189,7 @@ fn suite(l: Loaded) -> Unit !{IO} =
     check_eq("run: every key is a function in the output",
              count(\k -> has_fn(l.out.program, k.name), l.analysis.keys), list_length(l.analysis.keys)),
     check_eq("run: no function name ends in a bare $",
-             count(\n -> string.ends_with(n, "$"), fn_names(l.out.program)), 0),
+             count(\n -> string.ends_with_dl("$", n), fn_names(l.out.program)), 0),
     check_true("copy: a copy's result type is substituted", is_vec_of("Int", written_ret(l.out.program, "$entry.build$Int"))),
     check_true("copy: the original's result type is not", !is_vec_of("Int", written_ret(l.out.program, "$entry.build"))),
 
@@ -239,7 +239,7 @@ fn suite(l: Loaded) -> Unit !{IO} =
 fn is_scalar_name(s: String) -> Bool = list_member(s, ["Int", "Bool", "Char", "Double"])
 
 # What a key name carries after its last `$`.
-fn scalar_suffix(name: String) -> String = maybe_with_default("", last_of(string.split(name, "$")))
+fn scalar_suffix(name: String) -> String = maybe_with_default("", last_of(string.split_dl("$", name)))
 
 fn last_of(xs: List String) -> Maybe String =
   match list_reverse(xs) with

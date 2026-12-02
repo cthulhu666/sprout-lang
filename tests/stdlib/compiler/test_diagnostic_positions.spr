@@ -94,7 +94,7 @@ fn main() -> Unit !{IO} =
           assert_true(state, "keyword-name parse error message mentions 'keyword'",
             match first_diag(r_kw) with
             | Nothing -> false
-            | Just d -> string.contains(diag_msg(d), "keyword"))
+            | Just d -> string.contains_dl("keyword", diag_msg(d)))
 
     # --- direct: strip_headers replaces each stripped header with a blank line ---
     # (path-independent regression for the single shared authority). The module
