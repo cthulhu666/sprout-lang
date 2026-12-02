@@ -260,7 +260,7 @@ fn gather_import_names(imports: Vec String, index: Int, acc: Vec String) -> Vec 
 
 # The file an import names, by the compiler's rule: a `stdlib.` name, or a name whose first
 # segment the stdlib owns (`math.int`), is under the stdlib root. A name the stdlib does not
-# own has no package root here, so it keeps the cwd-relative path it always had.
+# own has no package root here, so it falls back to the cwd-relative path from its dotted name.
 fn module_path(roots: module_loader.ModuleRoots, module_name: String) -> String =
   match module_loader.resolve_module_path(source.ModuleName(module_name), roots) with
   | Just path -> path
@@ -273,6 +273,20 @@ fn completion_roots() -> module_loader.ModuleRoots !{IO} =
   match module_loader.load_module_roots("stdlib", Nil) with
   | Ok roots -> roots
   | Err _ -> module_loader.module_roots("stdlib", Nil, Nil)
+
+# What completion keeps for the session: the module roots (listed once, on the first TAB)
+# and, once a bare name is completed, the prelude-derived base names.
+export type CompletionMemo (..) = (roots: module_loader.ModuleRoots, base: Maybe (Vec String))
+
+fn completion_memo(cache: Ref (Maybe CompletionMemo)) -> CompletionMemo !{IO} =
+  match ref_read(cache) with
+  | Just memo -> memo
+  | Nothing ->
+      do
+        roots <- completion_roots()
+        let memo = CompletionMemo(roots = roots, base = Nothing)
+        ref_write(cache, Just(memo))
+        memo
 
 # ---------------------------------------------------------------------------
 # What a module publishes, for completion
@@ -446,8 +460,8 @@ fn gather_declaration_names(declarations: Vec String, index: Int, acc: Vec Strin
 # The REPL commands, importable module names and prelude names (exports and externs),
 # deduped. Session-invariant: built on the first TAB and kept for the session, so a
 # session that never completes never reads the prelude.
-fn cached_base_names(cache: Ref (Maybe (Vec String))) -> Vec String !{IO} =
-  match ref_read(cache) with
+fn cached_base_names(memo: CompletionMemo, cache: Ref (Maybe CompletionMemo)) -> Vec String !{IO} =
+  match memo.base with
   | Just names -> names
   | Nothing ->
       do
@@ -458,23 +472,23 @@ fn cached_base_names(cache: Ref (Maybe (Vec String))) -> Vec String !{IO} =
               append_names_from_vec(vec_empty(), repl_command_names(), 0),
               stdlib_module_completion_names(), 0),
             prelude_names, 0)
-        ref_write(cache, Just(names))
+        ref_write(cache, Just (CompletionMemo(roots = memo.roots, base = Just(names))))
         names
 
 # Everything spellable without a `.`: the cached base, the session's own declarations,
 # the leaf names and selectively-imported names of its imports, and the externs of
 # every imported module.
-fn unqualified_candidates(session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String))) -> Vec String !{IO} =
+fn unqualified_candidates(session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> Vec String !{IO} =
   do
-    base <- cached_base_names(completion_cache)
-    roots <- completion_roots()
-    with_globals <- append_imported_globals(roots, base, compiler.stateful_session_imports(session), 0)
+    memo <- completion_memo(completion_cache)
+    base <- cached_base_names(memo, completion_cache)
+    with_globals <- append_imported_globals(memo.roots, base, compiler.stateful_session_imports(session), 0)
     gather_declaration_names(
       compiler.stateful_session_declarations(session),
       0,
       gather_import_names(compiler.stateful_session_imports(session), 0, with_globals))
 
-export fn completion_candidates_local(line_buffer: String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String))) -> (String, Vec String) !{IO} =
+export fn completion_candidates_local(line_buffer: String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> (String, Vec String) !{IO} =
   match completion_prefix(line_buffer) with
   | prefix ->
       match string.find(prefix, ".") with
@@ -487,12 +501,12 @@ export fn completion_candidates_local(line_buffer: String, session: compiler.Sta
             )
       | Just _ ->
         do
-          roots <- completion_roots()
+          memo <- completion_memo(completion_cache)
           (
             prefix,
             filter_names_by_prefix(
               prefix,
-              dotted_completion_candidates(roots, prefix, compiler.stateful_session_imports(session))
+              dotted_completion_candidates(memo.roots, prefix, compiler.stateful_session_imports(session))
             )
           )
 
@@ -501,7 +515,7 @@ fn apply_completion(current: String, prefix: String, matches: Vec String) -> Str
   else if vec_length(matches) != 1 then current
   else string.drop_last(current, string.length(prefix)) ++ vec_get_or(0, prefix, matches)
 
-fn complete_current_line(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String)), current: String, cursor: Int) -> Maybe String !{IO} =
+fn complete_current_line(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int) -> Maybe String !{IO} =
   match completion_candidates_local(current, session, completion_cache) with
   | (prefix, matches) ->
       if prefix == "" then interactive_read_line_loop(prompt, history, session, completion_cache, current, string.length(current), -1, current)
@@ -518,21 +532,21 @@ fn complete_current_line(prompt: String, history: Vec String, session: compiler.
           redraw_input(prompt, current, cursor)
           interactive_read_line_loop(prompt, history, session, completion_cache, current, cursor, -1, current)
 
-fn step_cursor_left(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String)), current: String, cursor: Int, browse_index: Int, draft: String) -> Maybe String !{IO} =
+fn step_cursor_left(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int, browse_index: Int, draft: String) -> Maybe String !{IO} =
   if cursor <= 0 then interactive_read_line_loop(prompt, history, session, completion_cache, current, cursor, browse_index, draft)
   else
     do
       redraw_input(prompt, current, cursor - 1)
       interactive_read_line_loop(prompt, history, session, completion_cache, current, cursor - 1, browse_index, draft)
 
-fn step_cursor_right(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String)), current: String, cursor: Int, browse_index: Int, draft: String) -> Maybe String !{IO} =
+fn step_cursor_right(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int, browse_index: Int, draft: String) -> Maybe String !{IO} =
   if cursor >= string.length(current) then interactive_read_line_loop(prompt, history, session, completion_cache, current, cursor, browse_index, draft)
   else
     do
       redraw_input(prompt, current, cursor + 1)
       interactive_read_line_loop(prompt, history, session, completion_cache, current, cursor + 1, browse_index, draft)
 
-fn interactive_read_line_step(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String)), current: String, cursor: Int, browse_index: Int, draft: String, key: String) -> Maybe String !{IO} =
+fn interactive_read_line_step(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int, browse_index: Int, draft: String, key: String) -> Maybe String !{IO} =
   match key with
   | "" -> Nothing
   | "ctrl-d" ->
@@ -595,19 +609,19 @@ fn interactive_read_line_step(prompt: String, history: Vec String, session: comp
         redraw_input(prompt, next, cursor + string.length(key))
         interactive_read_line_loop(prompt, history, session, completion_cache, next, cursor + string.length(key), -1, next)
 
-fn interactive_read_line_loop(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String)), current: String, cursor: Int, browse_index: Int, draft: String) -> Maybe String !{IO} =
+fn interactive_read_line_loop(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int, browse_index: Int, draft: String) -> Maybe String !{IO} =
   do
     key <- terminal.term_read_key_once()
     interactive_read_line_step(prompt, history, session, completion_cache, current, cursor, browse_index, draft, key)
 
-fn interactive_read_line(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String))) -> Maybe String !{IO} =
+fn interactive_read_line(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> Maybe String !{IO} =
   do
     redraw_input(prompt, "", 0)
     interactive_read_line_loop(prompt, history, session, completion_cache, "", 0, -1, "")
 
 # `Err` is a stdin line that is not valid UTF-8 or holds a NUL; the line has been consumed. A key-by-key
 # line from a terminal is always valid.
-fn read_input_line(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String))) -> Result bytes.Utf8Error (Maybe String) !{IO} =
+fn read_input_line(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> Result bytes.Utf8Error (Maybe String) !{IO} =
   match prompt with
   | Just text -> Ok(interactive_read_line(text, history, session, completion_cache))
   | Nothing -> terminal.term_read_line()
@@ -620,7 +634,7 @@ fn block_prompt(prompt: Maybe String) -> Maybe String =
   | Just _ -> Just("block| ")
   | Nothing -> Nothing
 
-fn read_block_submission(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String)), acc: String) -> ReadResult !{IO} =
+fn read_block_submission(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), acc: String) -> ReadResult !{IO} =
   match read_input_line(block_prompt(prompt), history, session, completion_cache) with
   | Ok (Just line) ->
       if trim(line) == ":}" then Submission(acc)
@@ -632,7 +646,7 @@ fn read_block_submission(prompt: Maybe String, history: Vec String, session: com
 # A line that cannot be read must not be left out of the block quietly: the block would run without
 # it. So the partial block is dropped, and the rest of it up to `:}` (or the end of input) is read
 # and thrown away, so that its lines are not taken for input of their own. Then the prompt comes back.
-fn discard_block_rest(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String))) -> ReadResult !{IO} =
+fn discard_block_rest(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> ReadResult !{IO} =
   match read_input_line(block_prompt(prompt), history, session, completion_cache) with
   | Ok (Just line) ->
       if trim(line) == ":}" || trim(line) == ":cancel" || trim(line) == ":abort"
@@ -641,7 +655,7 @@ fn discard_block_rest(prompt: Maybe String, history: Vec String, session: compil
   | Ok Nothing -> ReadNotice("input line is not valid UTF-8; block cancelled")
   | Err _ -> discard_block_rest(prompt, history, session, completion_cache)
 
-fn read_submission(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String))) -> ReadResult !{IO} =
+fn read_submission(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> ReadResult !{IO} =
   match read_input_line(prompt, history, session, completion_cache) with
   | Ok (Just line) ->
       if trim(line) == ":{" then read_block_submission(prompt, history, session, completion_cache, "")
@@ -775,7 +789,7 @@ fn push_history(history: Vec String, raw: String) -> Vec String =
   if trim(raw) == "" then history
   else vec_append(raw, history)
 
-fn continue_loop(result: SubmissionResult, prompt: Maybe String, history: Vec String, completion_cache: Ref (Maybe (Vec String))) -> Unit !{IO} =
+fn continue_loop(result: SubmissionResult, prompt: Maybe String, history: Vec String, completion_cache: Ref (Maybe CompletionMemo)) -> Unit !{IO} =
   match result with
   | Continue lines next_session ->
       do
@@ -796,7 +810,7 @@ fn start_repl(prompt: Maybe String, banner: String) -> Unit !{IO} =
       terminal.write(banner)
       run_repl(prompt)
 
-fn repl_loop_session(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe (Vec String))) -> Unit !{IO} =
+fn repl_loop_session(prompt: Maybe String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo)) -> Unit !{IO} =
   match read_submission(prompt, history, session, completion_cache) with
   | Submission line ->
       match string.find(line, "\n") with

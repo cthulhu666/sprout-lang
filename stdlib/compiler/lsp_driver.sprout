@@ -15,38 +15,44 @@ extern fn stdin_read_bytes(n: Int) -> Maybe Bytes !{IO}
 # ---------------------------------------------------------------------------
 # LspState
 
-type LspState = LspState String (List String) (Ref (Dict String)) (Ref Bool) bundler.LoadEnv
+type LspState = LspState String (List String) (Ref (Dict String)) (Ref Bool) bundler.LoadEnv(Maybe module_loader.ModuleRoots)
   # stdlib_root, package_roots, open_documents (uri -> source), shutdown_requested,
-  # load_env (parsed-module + prelude-scheme memo, held for the whole session)
+  # load_env (parsed-module + prelude-scheme memo, held for the whole session),
+  # module_roots (listed once at startup; Nothing when the stdlib root cannot be listed)
 
 fn lsp_stdlib_root(state: LspState) -> String =
-  match state with | LspState r _ _ _ _ -> r
+  match state with | LspState r _ _ _ _ _ -> r
 
-# Package roots for dotted non-stdlib imports. Without them a multi-root project gets no
-# import error and then `Unknown variable` for every name from those modules — the whole
-# project underlined in the editor.
+# Package roots, for imports whose first segment the stdlib does not own. Without one each
+# such import is an `unknown module` error at its line.
 fn lsp_package_roots(state: LspState) -> List String =
-  match state with | LspState _ p _ _ _ -> p
+  match state with | LspState _ p _ _ _ _ -> p
 
 fn lsp_documents(state: LspState) -> Ref (Dict String) =
-  match state with | LspState _ _ d _ _ -> d
+  match state with | LspState _ _ d _ _ _ -> d
 
 fn lsp_shutdown_flag(state: LspState) -> Ref Bool =
-  match state with | LspState _ _ _ s _ -> s
+  match state with | LspState _ _ _ s _ _ -> s
 
 # One memo for the session. A check re-parses the edited buffer and reuses every import,
 # which is what makes typechecking the way the batch compiler does affordable per
 # keystroke: without it the prelude alone is re-read, re-parsed and re-typechecked on
 # every diagnostic and every hover.
 fn lsp_load_env(state: LspState) -> bundler.LoadEnv =
-  match state with | LspState _ _ _ _ e -> e
+  match state with | LspState _ _ _ _ e _ -> e
+
+# For go-to-definition, which resolves a module name to a path.
+fn lsp_module_roots(state: LspState) -> Maybe module_loader.ModuleRoots =
+  match state with | LspState _ _ _ _ _ r -> r
 
 export fn build_lsp_state(stdlib_root: String, package_roots: List String) -> LspState !{IO} =
   do
     docs <- ref_new(dict_empty())
     shutdown <- ref_new(false)
     load_env <- bundler.new_load_env()
-    LspState(stdlib_root, package_roots, docs, shutdown, load_env)
+    match module_loader.load_module_roots(stdlib_root, package_roots) with
+    | Ok roots -> LspState(stdlib_root, package_roots, docs, shutdown, load_env, Just(roots))
+    | Err _ -> LspState(stdlib_root, package_roots, docs, shutdown, load_env, Nothing)
 
 # ---------------------------------------------------------------------------
 # LSP framing
@@ -452,7 +458,7 @@ fn module_for_selected_name(specs: List module_loader.ImportSpec, name: String) 
       | module_loader.ImportAlias _ _ _ -> module_for_selected_name(rest, name)
 
 fn definition_in_module(module_name: String, member: String, state: LspState) -> Maybe json.Json !{IO} =
-  let Ok roots = module_loader.load_module_roots(lsp_stdlib_root(state), lsp_package_roots(state)) else Nothing
+  let Just roots = lsp_module_roots(state) else Nothing
       Just path = module_loader.resolve_module_path(source.ModuleName(module_name), roots) else Nothing
       Ok module_src = fs.read_text(path) else Nothing
       Just pos = compiler.declaration_position(module_src, member) else Nothing

@@ -6,9 +6,10 @@ is future work, gated on the approval step in [§10](#10-implementation-overview
 
 **Origin:** reviving `sprout-postgres` (a Postgres client library that lives in a
 separate repo and depends on this one) surfaced that the compiler has **no
-concept of an external package**. `module_loader.module_name_to_path` resolves
+concept of an external package**. `module_loader.module_name_to_path` resolved
 only `stdlib.*` and bare dot-less names against a single `stdlib_root`; every
-`import postgres.wire`-style app module resolves to `Nothing`. That local
+`import postgres.wire`-style app module resolved to `Nothing`. The current rule is
+`module_loader.resolve_module_path`, specified in `docs/spec-v0.md` §Imports. That local
 symptom ("Category A") is the degenerate, single-package case of a general gap:
 Sprout has no story for a production setup where a library, an application, and
 other libraries each live in their own repo and version independently.
