@@ -660,6 +660,19 @@ Legend:
   non-printable rune; decide whether to escape them or all non-printable runes.
   `docs/logging-v0.md` §4.2, §9–§10.
 
+**HTTP client**
+
+- [ ] `P1` **HTTPS works only on macOS.** `http_request` (`runtime/sprout_runtime.c`) has TLS only
+  under `#ifdef __APPLE__`. On Linux, the release platform, an `https://` URL returns
+  `Err(HttpNetwork "https unsupported on this platform")`. `builtins-reference.md` says so;
+  `stdlib-reference.md`'s `http_client` section does not. A Linux TLS backend is a new runtime
+  dependency, so it needs approval first. `docs/stdlib-review-2026-12-02.md` §1.
+- [ ] `P3` **HTTP client gaps.** No redirect following. A status of 400 or more drops the body
+  (`HttpBadStatus` carries only the code). The request body is `String`, the response body
+  `Bytes`. No accessor for response headers. `HttpError` has no message function or `ToString`,
+  so `examples/http_get_cli.sprout` writes its own. Caller mistakes (a bad header name, a limit
+  below 1) come back as `HttpDecode`. `docs/stdlib-review-2026-12-02.md` §5, §7.
+
 **Runtime and diagnostics**
 
 - [ ] `P2` **Diagnostics show no file path or source excerpt.** An error prints as
@@ -945,8 +958,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   second grid caller beyond LeetCode p0054.
 - [ ] `P2` **Prelude O(n²) audit.** Several helpers are quadratic via naive list-append recursion
   and mostly undocumented: `ToString` for `List`/`Vec`/`Dict`, `list_dedup`,
-  `Semigroup (Dict v)`, and several `vec_*` (`map`/`filter`/`filter_map`/`reverse`/`slice`).
-  Document true complexity inline or fix to linear.
+  `Semigroup (Dict v)`. Document true complexity inline or fix to linear.
   Findings and probes: `docs/fundamentals-code-review-handoff-2026-07-03.md`.
   `list_builder_*` fixes the list-append half: O(1) per add, one reverse at the end.
 - [ ] `P3` **Three stdlib loops build a `Vec` with `vec_append`, O(n²).** `vec_append` copies its
@@ -1068,6 +1080,32 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `vec_append` fold is quadratic (4.7 s at 1e5); only `LinVec` with explicit recursion is fast,
   and `range_fold` has no `where linear b`, so it cannot drive one. Options: add the bound to
   `range_fold`, or a `vec_build(n, f)` builder.
+- [ ] `P2` **`|>` silently swaps the arguments of primary-first two-input functions.**
+  `x |> f(y)` is `f(y, x)`, so a function whose main value comes first gets the two swapped, and
+  when both have one type it still type-checks: `Just(1) |> maybe_or_else(Just(2))` gives
+  `Just(2)`. Same shape: `list_diff(xs, ys)`, `set_diff`, `list_append`. `range_contains(range, x)`
+  breaks data-last too, as a type error. Fix: flip each to data-last, and lint a public function
+  whose first two parameters share a type. `docs/stdlib-review-2026-12-02.md` §1.
+- [ ] `P2` **An out-of-range write does one of four things.** `vec_set` returns an unchanged copy
+  (runtime `vector_set`) and says so nowhere; `mutmatrix_set` does nothing; `mutvec_set` and
+  `linvec.set` trap; `mutvec_insert` returns `Bool`. An off-by-one in `vec_set` is silent. Pick one
+  rule for a persistent write and one for an in-place write, and document it on each.
+  `docs/stdlib-review-2026-12-02.md` §1.
+- [ ] `P2` **collections-surface-v0 stages 2–5 are not started.** Stage 1 (specialisation) landed
+  2026-11-02. Open: the re-measure (`bench/generic_vs_concrete/`), the renames (`vec_push`,
+  `range_length`, `mutvec_length`), the additions (`vec_each`, `vec_flat_map`, `list_is_empty`,
+  `vec_is_empty`, `dict_size`, `dict_get_or`, `list.get`/`index_of`/`last`), the moves to
+  `stdlib.list` and a new `stdlib.vector`, and the removals. The proposal counted 71 sites testing
+  emptiness with `list_length(…) == 0`. Not approved. `docs/collections-surface-v0.md` §6, §8.
+- [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with
+  `$t3241 Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any generic
+  consumer. `docs/stdlib-review-2026-12-02.md` §6.
+- [ ] `P3` **Collection gaps no other entry names.** Deque/FIFO queue, `chunks`/`windows`,
+  `unzip`, `intersperse`, `fold1`, a right fold, binary search, `zip_longest`; `Set` intersection
+  and `Eq Set`; `Monoid (Vec a)` (only `Semigroup` exists); `MutVec` to and from `Vec`/`List`;
+  `LinVec` `to_list`/`fold`/`each`; `LinHeap` `is_empty`. `take`/`drop`/`take_while` exist for
+  `List` only. `list_dedup` is Haskell `nub` (every repeat, O(n²)), not Rust `dedup`.
+  `docs/stdlib-review-2026-12-02.md` §7.
 
 ### 6) Modules and Packaging
 
@@ -1115,6 +1153,10 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 - [ ] `P3` **`fs.make_temp_file`.** `make_temp_dir` exists; a temp file is made today by creating
   a temp dir and writing into it. A file-level call would hold the same exclusive-create rule.
+- [ ] `P3` **File and process gaps.** `stdlib.fs` has no append, copy, directory walk or glob.
+  There is no cwd/chdir, no `exit(n)` below `main`, no signal handling beyond SIGWINCH, and no
+  stderr write without a newline (`eprint` always adds one). `ProcConfig` sets no child cwd or
+  env, and a child cannot be spawned, streamed or killed. `docs/stdlib-review-2026-12-02.md` §7.
 - [ ] `P2` **`proc_shell(cmd: String) -> ProcResult !{IO}`** in `stdlib.process`, when a concrete
   use case requires pipes, redirects or glob. `proc_run` covers all current needs. Implementation is
   `argv = ["/bin/sh", "-c", cmd]` through `proc_run_with`.
@@ -1209,11 +1251,18 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 **Gates and diagnostics**
 
-- [ ] `P3` **14 stdlib modules have no section in `docs/stdlib-reference.md`.** `args`, `bits`,
-  `chan`, `http_middleware`, `log`, `mutable`, `process`, `repl`, `rng`, `stamped`, `task`,
-  `template`, `test`, `version` — listed as `UNDOCUMENTED` in
-  `scripts/stdlib_reference_gate.sh`, which fails once one gains a section until it leaves the
-  list. Several (`task`, `chan`) have design docs but no API reference a user would find.
+- [ ] `P3` **12 stdlib modules have no section in `docs/stdlib-reference.md`.** `args`, `bits`,
+  `http_middleware`, `mutable`, `process`, `repl`, `rng`, `stamped`, `task`, `template`, `test`,
+  `version` — listed as `UNDOCUMENTED` in `scripts/stdlib_reference_gate.sh`, which fails once one
+  gains a section until it leaves the list. The gate sees only top-level modules: `unicode.*`,
+  `math.modular` and `crypto.p256` have no section either.
+- [ ] `P2` **`docs/stdlib-reference.md` has wrong entries and misses ~100 exports.** Wrong:
+  `string.find -> Int` (it is `Maybe Int`), `split_ints`, `pipe` and a `Show` class (none exist),
+  `import stdlib.collections (Vec, …)` (fails), a `parse_int` example that does not type-check.
+  Missing: ~70 prelude exports (all `range_*`, `set_*`, most `list_*`), 20 of `stdlib.string`
+  (`split`, `join`, `replace_all`), `math.to_int`/`round`, `eprint`, 12 of `terminal`. A gate that
+  diffs each section against the module's exports would keep it current.
+  `docs/stdlib-review-2026-12-02.md` §1, §8.
 - [ ] `P2` **`just gate-audit` derives "CI runs task X" by grepping the workflow's COMMENTS.** The
   pattern matches anywhere in `ci.yml`, so prose invents requirements: a task named only in a
   comment counts as CI-run, and the English word "just" manufactures a task name. **Not a
@@ -1414,6 +1463,48 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `--emit-ir`/codegen, where `has_user_main` is already computed. Also decide separately whether to
   delete `runtime_error/main_arity_mismatch` (a mislabeled duplicate) and `parity_*` (byte-parity
   against the retired reference, no golden).
+
+**Stdlib API consistency** — findings of `docs/stdlib-review-2026-12-02.md` ("Review" below)
+
+- [ ] `P2` **Two string APIs with opposite conventions.** The prelude's `str_find` returns -1 and
+  `str_starts_with(s, prefix)` is receiver-first; `stdlib.string.find` returns `Maybe`. The
+  module comment calls `str_*` beginner-facing, `builtins-reference.md` says apps should not use
+  it. Guidelines §6 says `string`/`bytes` are receiver-first throughout, but
+  `string.replace_all(from, to, s)` and `join(sep, xs)` are data-last. Decide which surface users
+  get and make §6 true. Review §4.
+- [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `http_server.serve*`
+  panics on an accept failure and on a bad `max_live_connections`; `serve_pooled_with` returns
+  `Result ServePoolError` for its own config. `regex.regex_find_match` and `json.json_stringify`
+  are exported externs that skip their safe wrappers: the first aborts on a bad pattern, the
+  second skips `stringify`'s NaN/inf and duplicate-key checks. Guidelines §2. Review §1.
+- [ ] `P3` **Argument order is mixed inside one module.** `log.with_field(k, v, lg)` is data-last,
+  `log.info(lg, msg)` receiver-first. `stdlib.mutable` reads receiver-first (`mutvec_get(v, i)`)
+  and traverses data-last (`mutvec_each(f, v)`); `mutmatrix_row_zip_fold(step, init, m, r, v)` is
+  neither. `string.take_last(raw, n)` and `list.take_last(n, xs)` share a name, not an order.
+  Review §4.
+- [ ] `P3` **Qualified modules repeat their name and export two names for one function.**
+  `string.string_lines`, `json.json_get_int`, `rng.rng_next`, `process.proc_run`,
+  `chan.chan_send`, `task.task_spawn`, `http_client.http_get`; and pairs `json.parse`/`json_parse`,
+  `string.words`/`split_words`, `bytes.length`/`bytes_length`, `terminal.write`/`term_write`,
+  `result_pipe*` aliasing `result_and_then`/`result_map`/`result_map_error`. `args` and `argv`
+  differ by one letter and neither points to the other. Review §3.
+- [ ] `P3` **Stdlib errors have no common shape.** `fs.read_text` returns a `String` error, the
+  rest of `fs` an `FsError`. `env.get` and `argv.get` return `Result Utf8Error (Maybe String)`.
+  Message functions exist for some (`fs_error_message`, `json_error_message`), not others
+  (`HttpError`, `RegexError`, `TemplateError`, crypto). Parsers mix `Maybe` and `Result`.
+  `url.percent_decode` reports `%zz` as `Utf8DecodeError`. `JsonDecode`, `RegexInvalidPattern`
+  and `TemplateParseError` carry no position (guidelines §5). Review §5.
+- [ ] `P3` **Time is bare `Int` with mixed units, and there are no dates.** `task_sleep(ms)`,
+  `with_timeout(ms)`, `deadline_us`, `now_micros`; guidelines §7 recommends `wrap` for this.
+  `task_sleep` lives in `task`, not `time`. No date type, time zone, parsing or `Duration`; the
+  only formatter is UTC `log.format_iso8601`. Review §6, §7.
+- [ ] `P3` **Text and number gaps.** No `to_upper_ascii`, pad left/right, exported `rfind`,
+  `parse_int` with a radix, `Double` to N decimal places, `Int` to hex, percent-encoding (url only
+  decodes), Unicode case mapping, `abs_diff`, `isqrt`, `popcount`. `BigInt` has no `pow`, `gcd` or
+  `Ord` (`bigint.cmp` returns -1/0/1). `rng` has no shuffle, choice or random `Double`. Review §7.
+- [ ] `P3` **Four stdlib comments say `export` on an `extern fn` is inert.** `fs`, `env`, `time`
+  and `terminal`. Spec §3 ("Externs are outside the module system") says an extern is private
+  unless written `export extern fn`, and `env.sprout` itself uses that form. Review §6.
 
 **Developer setup**
 
