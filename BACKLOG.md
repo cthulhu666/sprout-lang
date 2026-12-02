@@ -1081,11 +1081,12 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   and `range_fold` has no `where linear b`, so it cannot drive one. Options: add the bound to
   `range_fold`, or a `vec_build(n, f)` builder.
 - [ ] `P2` **`|>` silently swaps the arguments of primary-first two-input functions.**
-  `x |> f(y)` is `f(y, x)`, so a function whose main value comes first gets the two swapped, and
-  when both have one type it still type-checks: `Just(1) |> maybe_or_else(Just(2))` gives
-  `Just(2)`. Same shape: `list_diff(xs, ys)`, `set_diff`, `list_append`. `range_contains(range, x)`
-  breaks data-last too, as a type error. Fix: flip each to data-last, and lint a public function
-  whose first two parameters share a type. `docs/stdlib-review-2026-12-02.md` §1.
+  `x |> f(y)` is `f(y, x)`; when both parameters share a type the swap type-checks. Open:
+  `str_starts_with(s, prefix)` and 11 `stdlib.string` functions (`find`, `contains`, `split`, …),
+  to decide with guidelines §6's receiver-first carve-out; `range_contains(range, x)` (a type
+  error, not silent). Then a lint for a public function whose first two parameters share a type,
+  exempting deviations argued at their definition (`list_diff`, `set_diff`, `list_append`,
+  `safe_div`, `ord_*`, which keep conventional order). `docs/stdlib-review-2026-12-02.md` §1.
 - [ ] `P2` **An out-of-range write does one of four things.** `vec_set` returns an unchanged copy
   (runtime `vector_set`) and says so nowhere; `mutmatrix_set` does nothing; `mutvec_set` and
   `linvec.set` trap; `mutvec_insert` returns `Bool`. An off-by-one in `vec_set` is silent. Pick one

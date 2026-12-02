@@ -11,7 +11,9 @@ Not `compiler/` or `tui/`. Builds on [collections-surface-v0.md](collections-sur
 1. **`|>` silently picks the wrong argument on primary-first two-input functions.**
    `Just(1) |> maybe_or_else(Just(2))` prints `Just(2)` (probe). Same shape: `list_diff(xs, ys)`,
    `set_diff`, `list_append`. `range_contains(range, x)` is receiver-first, so the pipe form is a
-   type error.
+   type error. *Since:* `maybe_or_else` takes `(fallback, primary)` (#952, F#'s `Option.orElse`
+   order); `list_diff`, `set_diff`, `list_append`, `safe_div` and `ord_*` keep conventional order,
+   argued at each definition, since every language checked reads `diff(a, b)` as a minus b.
 2. **HTTPS works only on macOS.** `http_request` is `#ifdef __APPLE__`; Linux, the release
    platform, returns `Err(HttpNetwork "https unsupported on this platform")`. Not in
    `stdlib-reference.md`.
