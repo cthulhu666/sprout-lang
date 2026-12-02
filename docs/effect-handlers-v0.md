@@ -444,13 +444,13 @@ S2c is five repairs, each its own design, review and PR, in this order:
    `f`'s raw type was the placeholder. A callee still typed by a variable keeps the pure cap until
    S2c-3b. `fn sneak(f) -> Unit = let _ = pin(f) in f(())`, with `pin(f: Unit -> Unit !{IO})`, gives
    `f` only a ceiling, so it waits for S2c-4.
-3. **S2c-3, rows keep their variables, and §6.2's checks** (§6.10, §6.11), one PR. A call reads
-   at its floor only the variables that no root reaches (a parameter in scope or an unannotated
-   group member), and the `if` and branch reads go. §6.2's checks are pulled forward from S3 while
-   `IO` is the only label: ceilings are rows, so `!{IO}` is kept; rule 3 holds at every write and
-   binding; bounds are carried into rows; exact is both directions; the peer join writes no
-   effect. Master's bindings stay. Typed-tree arrows are read at their floor with S2c-4, which
-   defines Q.
+3. **S2c-3, rows keep their variables, and §6.2's checks** (§6.10, §6.11; #955). S2c-3 made a
+   call read at its floor only the variables that no root reaches (a parameter in scope or an
+   unannotated group member), and removed the `if` and branch reads. It pulled §6.2's checks
+   forward from S3 while `IO` is the only label: ceilings are rows, so `!{IO}` is kept; rule 3
+   holds at every write and binding; bounds are carried into rows; exact is both directions; the
+   peer join writes no effect. Master's bindings stayed. Typed-tree arrows are read at their floor
+   with S2c-4, which defines Q.
 3b. **S2c-3b, an unknown callee and deferred field reads** (§6.9). After S2c-3, whose
     premises they need: a fresh effect variable for a callee typed by a variable, and a deferred
     field read that keeps its effect substitution, with the report after it.
@@ -1388,7 +1388,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S2c-1a barriers~~ | **Landed** (#941). `docs/binding-group-inference-v0.md` §7.4: externs, types, wraps, records and aliases stop being barriers; singleton groups at module start | §7.4's tests; census of changed verdicts |
 | ~~S2c-1b top-level `let` ordering~~ | **Landed** (#943). `docs/binding-group-inference-v0.md` §7.5: a `let` as a graph node, initialisation in dependency order through functions and instance methods, a cycle through a `let` an error | §7.5's tests |
 | ~~S2c-2 call rows~~ | **Landed** (#949). §6.9: a call's row read from the callee's arrow after the call's unification; the nullary demand from the callee's own thunk | §6.9's tests |
-| S2c-3 rows keep variables, §6.2's checks | One PR. §6.10: a call closes what no root reaches; no floor read at `if` or a branch. §6.11: ceilings as rows, rule 3 at every write and binding, bounds carried into rows, exact both ways, rule 0, the peer join writes no effect, a negative-only top-level `let` variable reads as its ceiling; master's bindings kept | §6.10's and §6.11's tests, including one per meet cell |
+| ~~S2c-3 rows keep variables, §6.2's checks~~ | **Landed** (#955). §6.10: a call closes what no root reaches; no floor read at `if` or a branch. §6.11: ceilings as rows, rule 3 at every write and binding, bounds carried into rows, exact both ways, rule 0, the peer join writes no effect, a negative-only top-level `let` variable reads as its ceiling; master's bindings kept | §6.10's and §6.11's tests, including one per meet cell |
 | S2c-3b unknown callees, field reads | §6.9: a fresh variable for a callee typed by a variable; a deferred field read keeps its effect substitution in all four `finish_field_obligations` callers, and the report after it | §6.9's S2c-3b tests |
 | S2c-4 group boundary | §6.5 item 4 and §6.11's removals (aliases only, freshened rigid rows, polarity reads, `commit_fn_decl` with the real substitutions): threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick`; typed-tree arrows read at their floor outside Q (§6.10) | `go`, `pass`, `mkp`, `pick`, `app` in both argument orders, `sneak` (§6.9), the `bce` canary, `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules for labels (S2c-3 has their `IO`-only case), rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
