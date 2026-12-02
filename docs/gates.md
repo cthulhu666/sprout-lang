@@ -214,8 +214,9 @@ has it. Each worktree's hooks are as strict as its own branch's copy; CI's
 It rebases onto `origin/master`, reseeds each replayed commit that touches `stdlib/compiler/` or
 the seed (a commit that carries a seed needs one even when only `stdlib/prelude.sprout` changed),
 resolves a conflict confined to the seed by reseeding, and stops on any other conflict. The reseed
-starts from the base's seed, which knows every feature the base's compiler uses; if that fails it
-starts from the branch's seed, for a branch whose compiler uses a feature it adds itself. It then
+starts from the rebased seed (the base plus the commits replayed so far), which knows every feature
+the base's compiler uses; if that fails it starts from the commit's own seed, for a commit whose
+compiler uses a feature its branch adds. `reseed.log` marks each attempt. It then
 checks that every commit touching `stdlib/compiler/` also touches the seed, and prints the
 `--force-with-lease` push command, leased on `origin/<branch>` when it exists and on its absence
 (`<branch>:`) when it does not. After a stop, fix the cause and run `just pr-rebase` again: it

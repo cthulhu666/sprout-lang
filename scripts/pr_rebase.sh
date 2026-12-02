@@ -19,6 +19,7 @@ SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 say() { echo "$*"; echo "$*" >>"$LOG/summary.txt"; }
 
 reseed() {  # refresh-seed-clean removes stage1 itself; a stale stage2 would survive it
+  echo "== reseed ${1:-} ==" >>"$LOG/reseed.log"
   rm -f build/compile_driver_bin_stage2
   bash -c "$RESEED" >>"$LOG/reseed.log" 2>&1
 }
@@ -103,13 +104,16 @@ while in_rebase; do
     exit 1
   fi
   say "seed conflict at $(git rev-parse --short REBASE_HEAD), reseeding"
-  # Start from the base's seed: it knows every feature the base's compiler uses. If the
-  # branch's compiler uses one the base's seed lacks, start from the branch's instead.
-  if git checkout --ours -- "$SEED" && reseed; then :
-  elif git checkout --theirs -- "$SEED" && reseed; then
-    say "  the base's seed could not reseed; reseeded from the branch's seed"
+  # Start from the rebased seed (HEAD: the base plus the commits replayed so far), which knows
+  # every feature the base's compiler uses. If this commit's compiler uses one that seed lacks,
+  # start from the commit's own seed instead. Any failure falls back, a real compile error too.
+  C=$(git rev-parse --short REBASE_HEAD)
+  if git checkout --ours -- "$SEED" && reseed "from the rebased seed, $C"; then :
+  elif git checkout --theirs -- "$SEED" && reseed "from $C's own seed"; then
+    say "  the rebased seed could not reseed; reseeded from the commit's own seed"
   else
-    say "  reseed FAILED from neither seed (see $LOG/reseed.log); run '$ABORT' to undo"
+    say "  reseed FAILED from both seeds; the sources may not compile (see $LOG/reseed.log)"
+    say "  run '$ABORT' to undo"
     exit 1
   fi
   git add "$SEED"
