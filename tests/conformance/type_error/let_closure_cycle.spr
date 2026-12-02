@@ -1,0 +1,9 @@
+# `routes` holds `index`, which reads `routes`. The read is delayed, but the cycle is
+# still an error.
+
+let routes = [("/", index)]
+#~^ ERROR
+
+fn index(s: String) -> Int = list_length(routes)
+
+fn main() -> Unit !{IO} = print(int_to_string(index("/")))

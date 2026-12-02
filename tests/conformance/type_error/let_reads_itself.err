@@ -1,0 +1,1 @@
+`l` is read while it is being initialised: l → l. A top-level `let` cannot read itself

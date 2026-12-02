@@ -1,0 +1,1 @@
+`a` is read while it is being initialised: a → `name` of `Named Foo` → a. Write `a` as a `fn`, which evaluates it at every call

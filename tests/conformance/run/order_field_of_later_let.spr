@@ -1,0 +1,9 @@
+# `f` reads a field of `origin`, a record `let` written below it.
+
+type Point = (x: Int, y: Int)
+
+fn f() -> Int = origin.x
+
+let origin = Point(x = 1, y = 2)
+
+fn main() -> Unit !{IO} = print(int_to_string(f()))

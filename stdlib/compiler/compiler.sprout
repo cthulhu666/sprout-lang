@@ -13,6 +13,7 @@ import stdlib.compiler.bind_census as bind_census
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.resolve as resolve
 import stdlib.compiler.verify_dispatch as verify_dispatch
+import stdlib.compiler.init_order as init_order
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.specialise as specialise
 import stdlib.compiler.scalar_copies as scalar_copies
@@ -575,8 +576,15 @@ fn resolve_checked(typed_prog: typed_ast.TypedProgram, env: Dict types.Scheme) -
       do
         _ <- report_verify_stats(resolved)
         match enforced_dispatch_finding(verify_dispatch.verify_program(resolved)) with
-        | Nothing -> typed_ast.TypedOk(resolved, env)
+        | Nothing -> ordered_checked(resolved, env)
         | Just (vpos, vmsg) -> typed_ast.TypedErr(vpos, "check: dispatch-verify: " ++ vmsg)
+
+# The `let`s run in dependency order, which needs the resolved dictionaries to see the
+# methods a call reaches (docs/binding-group-inference-v0.md §7.5).
+fn ordered_checked(resolved: typed_ast.TypedProgram, env: Dict types.Scheme) -> typed_ast.TypedResult =
+  match init_order.order_lets(resolved) with
+  | Err (pos, msg) -> typed_ast.TypedErr(pos, "check: " ++ msg)
+  | Ok ordered -> typed_ast.TypedOk(ordered, env)
 
 # SPROUT_VERIFY_DISPATCH_OFF downgrades a verifier finding to a warning.
 fn enforced_dispatch_finding(found: Maybe (source.SourcePos, String)) -> Maybe(source.SourcePos, String) !{IO} =

@@ -703,6 +703,11 @@ Top-level initializers must be pure, and may be `export`ed. Measured in
 `docs/bigint-v0.md` §9 Stage 4, where the function spelling was re-parsing the P-256
 group order twice on every signature verification.
 
+A `let` may be written anywhere in its module, and runs after every `let` it reaches,
+through functions and instance methods. One that reaches itself through its
+initializer, as `let l = f(1)` does when `f` reads `l`, is a compile error: pass the value
+to `f` as a parameter, or write `l` as a `fn`.
+
 `lint/nullary-const-fn` reports this shape, but only on a **pure**, non-linear `fn`
 other than `main` whose body is a syntactic value: a top-level `let` initializer must
 be pure (spec §5.2), and outside that set a `let` is monomorphic.

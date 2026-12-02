@@ -24,7 +24,7 @@ Legend:
   dropped too: `fn pick(c: Bool) = if c then run_pure else run_pure2` lets `pick(true)(loud)` print
   in a pure fn. An omitted row is pure, so the body is judged against it with quantified variables
   rigid; an open variable with a bound takes the bound. Owned by `docs/effect-handlers-v0.md`
-  §6.5, stages S2c-1b to S2c-4: with labels it reaches an unhandled perform.
+  §6.5, stages S2c-2 to S2c-4: with labels it reaches an unhandled perform.
 - [ ] `P2` **`vec_fold` and `vec_fold_while` take only a pure step.** Under rigid effect variables
   (spec §7 rule 8) an `!{e}` function or instance cannot pass its own callback to them, so it copies
   the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
@@ -95,19 +95,12 @@ Legend:
 
 **Types and inference**
 
-- [ ] `P1` **A top-level `let` can read another before it is initialised.** `let a = f(1)`,
-  `let b = 5 + 5`, `fn f(x: Int) -> Int = x + b` prints `1`, not `11`; with `let h = \x -> x + 1`
-  read through `g`, it fails at run time, "applied a null function value". Non-literal `let`s are
-  zero-initialised and stored in source order by `__sprout_init_globals` (`ast_to_ir`), and a read
-  has no guard, so a path through a function or an instance reads zero. Fix: initialise in
-  dependency order, with top-level `let` ordering (`docs/binding-group-inference-v0.md` §7.5).
 - [ ] `P1` **An earlier group member's dispatch is never re-resolved; a dictionary goes missing.**
   `fn p(n: Int) -> Unit !{IO} = if n == 0 then () else go(\s -> print(s), "hi", n)` above
   `fn go(f, x, n: Int) -> Unit !{IO} = do f(x); p(n - 1)` is rejected, "No instance of ToString
   for String"; with `go` first it runs. `commit_fn_decl` re-applies the group's substitution to an
-  earlier member's body but not `resolve_dispatch_typed_expr`. With a top-level `let` between `p`
-  and an unannotated `go` the shape compiles and aborts at run time on an unresolved dictionary;
-  S2c-1b (`docs/binding-group-inference-v0.md` §7.5) removes that trigger, not this cause.
+  earlier member's body but not `resolve_dispatch_typed_expr`. Only a recursive group can put a
+  caller before its callee now (`docs/binding-group-inference-v0.md` §7.5), so this is the one path.
 - [ ] `P2` **Allow polymorphic recursion for a CONSTRAINED declaration.** A complete signature
   enables it only when the declaration has no constraints; `fn f(n: Nest a) -> Int where Eq a`
   reports the occurs check. This is a constraint-solver feature, not a different self-binding
@@ -129,12 +122,6 @@ Legend:
   `state / 65536`, which is below 32768. So `n > 32768` never yields a value >= 32768, and an `n`
   that does not divide 32768 is slightly biased. Fix by drawing more bits (or rejection
   sampling), which changes pinned streams in `tests/stdlib/test_rng.spr`.
-- [ ] `P3` **Make a top-level `let` visible above its own declaration.** Forward-referencing one is
-  `Unknown variable` — `pre_scan_fn_decls` has no `LetDecl` arm. Never worked; filed as the
-  additive feature it is. Bigger than it looks: pre-scanning means inferring the RHS, so the
-  principled form makes a top-level `let` a binding-group member under the value restriction
-  (Haskell Report §4.5.1). Until then `LetDecl` is a reordering barrier and `spec-v0.md` §7 rule
-  16 says so.
 - [ ] `P3` **A `with` update on a receiver whose head is still a variable is rejected.** `let b =
   pure(3)` then `b with (val = 4)`, with `f` pinned to `Box` only by a later use, reports "no
   field `val` on `Unknown`": `record_head_name` turns an open head into the placeholder
@@ -2040,8 +2027,8 @@ deferral happened, not for current behaviour. Still open:
   the §8 error-message fixtures.
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. S0 to S2c-1a landed. Stages left:
-  S2c-1b to S2c-4 unannotated declarations; S3 rows, `effect`
+  argument, and a `Test` effect. S0 to S2c-1b landed. Stages left:
+  S2c-2 to S2c-4 unannotated declarations; S3 rows, `effect`
   declarations, `!{e}` bound to a row; S4 `handle`; S5 per-task handler list (runtime) and
   codegen; S6 `Test`; S7 IDE.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit

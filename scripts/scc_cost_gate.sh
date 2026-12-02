@@ -18,50 +18,14 @@
 # across platforms, and reads DIFFERENCES between fixtures, so compiling the
 # prelude cancels out. rooting_cost_gate.sh, whose fixtures are one long basic
 # block, cannot see this: its function count does not vary.
+#
+# A second family prices initialisation order (init_order.order_lets): a chain of
+# top-level `let`s, each waiting on a later one through a function, so one search
+# walks the whole chain and every `let` slot is permuted.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="${SPROUT_SCC_COST_BIN:-$ROOT/build/compile_driver_bin_stage1}"
 STDLIB="${SPROUT_SCC_COST_STDLIB:-$ROOT/stdlib}"
-SMALL="$ROOT/tests/cost/scc_chain_small.sprout"
-LARGE="$ROOT/tests/cost/scc_chain_large.sprout"
-HUGE="$ROOT/tests/cost/scc_chain_huge.sprout"
-
-# Counted from the fixtures, so a truncated one fails here rather than reading as flat.
-fixture_n() { grep -c '^fn link_' "$1"; }
-SMALL_N=$(fixture_n "$SMALL")
-LARGE_N=$(fixture_n "$LARGE")
-HUGE_N=$(fixture_n "$HUGE")
-DELTA_N=$((LARGE_N - SMALL_N))
-DELTA2_N=$((HUGE_N - LARGE_N))
-if [ "$LARGE_N" -ne $((2 * SMALL_N)) ] || [ "$HUGE_N" -ne $((2 * LARGE_N)) ]; then
-  echo "FAIL: the SCC cost fixtures must double: got $SMALL_N / $LARGE_N / $HUGE_N links." >&2
-  echo "      The growth arm reads its ratio as the cost of doubling the chain." >&2
-  exit 1
-fi
-
-# Everything above the chain must match too: a longer comment in one fixture is
-# measured as per-link cost (rooting_cost_gate.sh found that out the hard way).
-fixture_head() { sed '/^fn link_0(/,$d' "$1"; }
-if [ "$(fixture_head "$SMALL")" != "$(fixture_head "$LARGE")" ] \
-   || [ "$(fixture_head "$SMALL")" != "$(fixture_head "$HUGE")" ]; then
-  echo "FAIL: the SCC cost fixtures' headers differ (everything above \`fn link_0\`)." >&2
-  exit 1
-fi
-
-# Per link, 2026-10-05 (stage-2), first delta: 5404 objects and 257959 arena bytes.
-# The whole-environment walk per lambda read 21464 and 797229 (1.9x and 1.5x these
-# ceilings); pairwise SCC reachability overshot them 7x and 19x before that, on
-# fixtures without the lambda.
-MAX_SPROUT_OBJ_PER_LINK=11000
-MAX_ARENA_BYTES_PER_LINK=520000
-# Floors at half the observation: "cheap" and "compiled nothing" are the same number
-# to a ceiling.
-MIN_SPROUT_OBJ_PER_LINK=2700
-MIN_ARENA_BYTES_PER_LINK=129000
-# Hundredths. Now: objects 100/100, bytes 101/100. The environment walk: 109/100 and
-# 108/100, which is why the ceilings and not this arm caught it. Pairwise SCC
-# reachability: 231/100 and 264/100.
-MAX_GROWTH_PCT=110
 
 if [ ! -x "$BIN" ]; then
   echo "ERROR: $BIN not found; run: just scc-cost-gate" >&2
@@ -97,60 +61,112 @@ compile_one() {
   fi
 }
 
-compile_one "$SMALL" "$err_small"
-compile_one "$LARGE" "$err_large"
-compile_one "$HUGE" "$err_huge"
+# Hundredths. Now: objects 100/100, bytes 101/100. The environment walk: 109/100 and
+# 108/100, which is why the ceilings and not this arm caught it. Pairwise SCC
+# reachability: 231/100 and 264/100.
+MAX_GROWTH_PCT=110
+over=0
 
-for f in "$err_small" "$err_large" "$err_huge"; do
-  require_unique "$f" sprout_obj
-  require_unique "$f" arena_bytes
-done
+# price_family <name> <fixture prefix> <max objects> <max bytes> <min objects> <min bytes>
+# The fixtures are tests/cost/<prefix>_{small,large,huge}.sprout, `fn link_<i>` links each.
+price_family() {
+  local name="$1" prefix="$2" max_obj="$3" max_bytes="$4" min_obj="$5" min_bytes="$6"
+  local small="$ROOT/tests/cost/${prefix}_small.sprout"
+  local large="$ROOT/tests/cost/${prefix}_large.sprout"
+  local huge="$ROOT/tests/cost/${prefix}_huge.sprout"
 
-obj_s=$(counter "$err_small" sprout_obj); obj_l=$(counter "$err_large" sprout_obj)
-obj_h=$(counter "$err_huge" sprout_obj)
-sb_s=$(counter "$err_small" arena_bytes);  sb_l=$(counter "$err_large" arena_bytes)
-sb_h=$(counter "$err_huge" arena_bytes)
-
-obj_per=$(( (obj_l - obj_s) / DELTA_N ));  obj_per2=$(( (obj_h - obj_l) / DELTA2_N ))
-sb_per=$(( (sb_l - sb_s) / DELTA_N ));     sb_per2=$(( (sb_h - sb_l) / DELTA2_N ))
-echo "==> scc cost: ${obj_per} objects and ${sb_per} arena bytes per link" \
-     "($SMALL_N -> $LARGE_N links); ${obj_per2} / ${sb_per2} ($LARGE_N -> $HUGE_N)"
-
-# Floors on BOTH deltas: a fixture that stops costing more than the smaller one
-# drives the ratio below toward zero, which reads as flat.
-for v in "$obj_per:$MIN_SPROUT_OBJ_PER_LINK:objects" "$obj_per2:$MIN_SPROUT_OBJ_PER_LINK:objects" \
-         "$sb_per:$MIN_ARENA_BYTES_PER_LINK:arena bytes" "$sb_per2:$MIN_ARENA_BYTES_PER_LINK:arena bytes"; do
-  IFS=: read -r got floor what <<< "$v"
-  if [ "$got" -lt "$floor" ]; then
-    echo "FAIL: $got $what per link is below the floor of $floor. The fixtures have" >&2
-    echo "      stopped differing by a chain of functions, so the bounds guard nothing." >&2
-    echo "      Check what they contain before lowering the floor." >&2
+  # Counted from the fixtures, so a truncated one fails here rather than reading as flat.
+  local small_n large_n huge_n
+  small_n=$(grep -c '^fn link_' "$small")
+  large_n=$(grep -c '^fn link_' "$large")
+  huge_n=$(grep -c '^fn link_' "$huge")
+  local delta_n=$((large_n - small_n)) delta2_n=$((huge_n - large_n))
+  if [ "$large_n" -ne $((2 * small_n)) ] || [ "$huge_n" -ne $((2 * large_n)) ]; then
+    echo "FAIL: the $name fixtures must double: got $small_n / $large_n / $huge_n links." >&2
+    echo "      The growth arm reads its ratio as the cost of doubling the chain." >&2
     exit 1
   fi
-done
 
-over=0
-if [ "$obj_per" -gt "$MAX_SPROUT_OBJ_PER_LINK" ] || [ "$sb_per" -gt "$MAX_ARENA_BYTES_PER_LINK" ]; then
-  echo "FAIL: $obj_per objects / $sb_per arena bytes per link exceeds the budget of" >&2
-  echo "      $MAX_SPROUT_OBJ_PER_LINK / $MAX_ARENA_BYTES_PER_LINK. Suspect work per function or per" >&2
-  echo "      lambda that reads the whole type environment (dict_entries(env))." >&2
-  over=1
-fi
+  # Everything above the chain must match too: a longer comment in one fixture is
+  # measured as per-link cost (rooting_cost_gate.sh found that out the hard way).
+  fixture_head() { sed '/^fn link_0(/,$d' "$1"; }
+  if [ "$(fixture_head "$small")" != "$(fixture_head "$large")" ] \
+     || [ "$(fixture_head "$small")" != "$(fixture_head "$huge")" ]; then
+    echo "FAIL: the $name fixtures' headers differ (everything above \`fn link_0\`)." >&2
+    exit 1
+  fi
 
-# SHAPE, not level: per-link cost measured again over a chain twice as long.
-obj_growth=$(( (100 * obj_per2) / obj_per ))
-sb_growth=$(( (100 * sb_per2) / sb_per ))
-echo "==> growth at 2x chain length: objects ${obj_growth}/100, arena bytes ${sb_growth}/100;" \
-     "flat is 100/100, quadratic 200/100"
-if [ "$obj_growth" -gt "$MAX_GROWTH_PCT" ] || [ "$sb_growth" -gt "$MAX_GROWTH_PCT" ]; then
-  echo "FAIL: per-link cost GREW with chain length (objects ${obj_growth}/100, bytes" >&2
-  echo "      ${sb_growth}/100; budget ${MAX_GROWTH_PCT}/100), so compile cost is superlinear in" >&2
-  echo "      the number of functions. Suspect a whole-program pass that searches the" >&2
-  echo "      call graph per function or per pair: Phase B's SCC pass did" >&2
-  echo "      (ast_to_ir.pb_hetero_sccs), and Phase A's mutual_reaches per same-arity" >&2
-  echo "      tail edge still does, which these fixtures dodge by alternating arity." >&2
-  over=1
-fi
+  compile_one "$small" "$err_small"
+  compile_one "$large" "$err_large"
+  compile_one "$huge" "$err_huge"
+
+  local f
+  for f in "$err_small" "$err_large" "$err_huge"; do
+    require_unique "$f" sprout_obj
+    require_unique "$f" arena_bytes
+  done
+
+  local obj_s obj_l obj_h sb_s sb_l sb_h
+  obj_s=$(counter "$err_small" sprout_obj); obj_l=$(counter "$err_large" sprout_obj)
+  obj_h=$(counter "$err_huge" sprout_obj)
+  sb_s=$(counter "$err_small" arena_bytes);  sb_l=$(counter "$err_large" arena_bytes)
+  sb_h=$(counter "$err_huge" arena_bytes)
+
+  local obj_per obj_per2 sb_per sb_per2
+  obj_per=$(( (obj_l - obj_s) / delta_n ));  obj_per2=$(( (obj_h - obj_l) / delta2_n ))
+  sb_per=$(( (sb_l - sb_s) / delta_n ));     sb_per2=$(( (sb_h - sb_l) / delta2_n ))
+  echo "==> $name cost: ${obj_per} objects and ${sb_per} arena bytes per link" \
+       "($small_n -> $large_n links); ${obj_per2} / ${sb_per2} ($large_n -> $huge_n)"
+
+  # Floors on BOTH deltas: a fixture that stops costing more than the smaller one
+  # drives the ratio below toward zero, which reads as flat.
+  local v got floor what
+  for v in "$obj_per:$min_obj:objects" "$obj_per2:$min_obj:objects" \
+           "$sb_per:$min_bytes:arena bytes" "$sb_per2:$min_bytes:arena bytes"; do
+    IFS=: read -r got floor what <<< "$v"
+    if [ "$got" -lt "$floor" ]; then
+      echo "FAIL: $got $what per link is below the floor of $floor. The $name fixtures have" >&2
+      echo "      stopped differing by a chain of functions, so the bounds guard nothing." >&2
+      echo "      Check what they contain before lowering the floor." >&2
+      exit 1
+    fi
+  done
+
+  if [ "$obj_per" -gt "$max_obj" ] || [ "$sb_per" -gt "$max_bytes" ]; then
+    echo "FAIL: $obj_per objects / $sb_per arena bytes per $name link exceeds the budget of" >&2
+    echo "      $max_obj / $max_bytes. Suspect work per function or per lambda that reads" >&2
+    echo "      the whole type environment (dict_entries(env)); for the let chain, work per" >&2
+    echo "      node that rebuilds a whole-program table (init_order)." >&2
+    over=1
+  fi
+
+  # SHAPE, not level: per-link cost measured again over a chain twice as long.
+  local obj_growth sb_growth
+  obj_growth=$(( (100 * obj_per2) / obj_per ))
+  sb_growth=$(( (100 * sb_per2) / sb_per ))
+  echo "==> $name growth at 2x chain length: objects ${obj_growth}/100, arena bytes ${sb_growth}/100;" \
+       "flat is 100/100, quadratic 200/100"
+  if [ "$obj_growth" -gt "$MAX_GROWTH_PCT" ] || [ "$sb_growth" -gt "$MAX_GROWTH_PCT" ]; then
+    echo "FAIL: per-link $name cost GREW with chain length (objects ${obj_growth}/100, bytes" >&2
+    echo "      ${sb_growth}/100; budget ${MAX_GROWTH_PCT}/100), so compile cost is superlinear in" >&2
+    echo "      the number of functions. Suspect a whole-program pass that searches the" >&2
+    echo "      call graph per function or per pair: Phase B's SCC pass did" >&2
+    echo "      (ast_to_ir.pb_hetero_sccs), and Phase A's mutual_reaches per same-arity" >&2
+    echo "      tail edge still does, which these fixtures dodge by alternating arity." >&2
+    over=1
+  fi
+}
+
+# Per link, 2026-10-05 (stage-2), first delta: 5404 objects and 257959 arena bytes.
+# The whole-environment walk per lambda read 21464 and 797229 (1.9x and 1.5x these
+# ceilings); pairwise SCC reachability overshot them 7x and 19x before that, on
+# fixtures without the lambda. Floors at half the observation: "cheap" and
+# "compiled nothing" are the same number to a ceiling.
+price_family "scc" scc_chain 11000 520000 2700 129000
+
+# Per link, stage-2: 3249 objects and 218469 arena bytes, growth 100/100 and 103/100.
+# Ceilings at twice that, floors at half.
+price_family "let order" let_chain 6500 440000 1600 109000
 
 if [ "$over" -ne 0 ]; then exit 1; fi
 echo "==> scc-cost-gate: within budget"

@@ -173,8 +173,8 @@ carries it to the next declaration.
 
 ## 7. What landed, and what did not
 
-All four parts are implemented. Dependency analysis landed last, per segment between barriers;
-since §7.4 only a top-level `let` ends a segment.
+All four parts are implemented. Dependency analysis landed last, over the module's one run of
+nodes; since §7.5 a top-level `let` is a node too, and nothing ends a run.
 
 | Part | Status |
 |---|---|
@@ -276,9 +276,8 @@ covered the machinery instead of stepping around it: every `FnDecl` runs the gro
 path, at size one. The second step replaced `group_plan`'s body, leaving a small
 diff whose entire blast radius is the ordering.
 
-**Barriers.** Only `FnDecl`s and `InstanceDecl`s are reordered, and only within
-the run between two barriers. Only a top-level `let` is a barrier: its own group, in
-place, which neither crosses. Every other declaration is its own group at its module's
+**Barriers.** `FnDecl`s, `InstanceDecl`s and top-level `let`s are reordered, within one run
+per module (§7.5). Every other declaration is its own group at its module's
 start (§7.4). This is what the environments allow rather than caution:
 
 - `InstanceDecl` is registered at the **start of its module**
@@ -307,16 +306,15 @@ start (§7.4). This is what the environments allow rather than caution:
   for is checked by then.
 - `RecordDecl` is pre-scanned, so it guards nothing and is no barrier (§7.4).
 - A top-level `let` is pre-scanned only as a presence marker (`types.top_let_key`); its type
-  exists once it is checked, so forward-referencing one is `Unknown variable`. It is the
-  one barrier left.
+  exists once it is checked. It is a graph node, so a reader of it is checked after it
+  (§7.5).
 - `AliasDecl` guards nothing either: `register_all_aliases` completes `alias_env` before the
   walk, and `typecheck_decls_resolved` mirrors it into the env once (`mirror_alias_env`), so it
   is no barrier (§7.4).
 
-Edges are restricted to the segment between two `let`s. That is not exact: a reference
-to an earlier segment names something already checked, but one to a later segment is
-reachable, because `pre_scan` publishes every `FnDecl` before the walk. §7.5 lists what that
-costs; S2c-1b removes the last barrier.
+Edges cover the module's whole run (§7.5); before it they were restricted to the segment
+between two `let`s, and a function above a `let` was checked against its callee's
+placeholders, because `pre_scan` publishes every `FnDecl` before the walk.
 
 **The edge set.** `referenced_names` walks `ast.Expr` tracking shadowed names
 (lambda parameters, pattern binders, `do let`). `where` and `let … in` need no case
@@ -398,7 +396,7 @@ reports no difference over its 75 files.
 
 **Fixtures that lose their point.** `tests/bind_census/canaries.spr`'s `early` / `type Barrier` /
 `late` exists to check a declaration typed before its callee; with no barrier `late` is checked
-first, so the canary is re-aimed at a `let`, still a barrier.
+first, so the canary was re-aimed at a `let`, then (§7.5) at a recursive pair.
 `tests/stdlib/test_constrained_recursion_dispatch.spr` lost its barrier the same way: pattern (2)
 is now a mutual pair, and pattern (3) is split by a `let`.
 

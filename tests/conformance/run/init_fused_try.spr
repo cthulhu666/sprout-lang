@@ -1,0 +1,25 @@
+# `bump` fuses `try` into the arms of `Fetch`'s `branch`, so its body holds the failure
+# arm, which reads `reason`, written below `a`.
+
+type Fetch a =
+  | Got a
+  | Failed String
+
+instance Propagate Fetch
+  fn branch(value: Fetch a) -> ControlFlow (Fetch b) a where linear a, linear b =
+    match value with
+    | Got v -> Continue(v)
+    | Failed _ -> Break(Failed(reason))
+
+fn bump(f: Fetch Int) -> Fetch Int =
+  let v = try f
+  in Got(v + 1)
+
+let a = bump(Failed("x"))
+
+let reason = "no" ++ "ne"
+
+fn main() -> Unit !{IO} =
+  match a with
+  | Got v -> print(to_string(v))
+  | Failed why -> print(why)

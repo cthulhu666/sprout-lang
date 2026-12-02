@@ -1,0 +1,14 @@
+# `a` calls a `where` function that dispatches to a method reading `b`, written below `a`.
+
+type Foo = Foo
+
+let a = shout(Foo)
+
+let b = "bar" ++ "baz"
+
+fn shout(x: t) -> String where ToString t = to_string(x) ++ "!"
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ b
+
+fn main() -> Unit !{IO} = print(a)

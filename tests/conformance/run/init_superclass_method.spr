@@ -1,0 +1,24 @@
+# `call_name` is constrained by `Greeter` and calls `name`, a method of its superclass
+# `Named`. The `Named Foo` method reads `b`, written below `a`.
+
+type Foo = Foo
+
+class Named a
+  fn name(x: a) -> String
+
+class Greeter a where Named a
+  fn greet(x: a) -> String
+
+let a = call_name(Foo)
+
+let b = "bar" ++ "baz"
+
+instance Named Foo
+  fn name(x: Foo) -> String = "foo" ++ b
+
+instance Greeter Foo
+  fn greet(x: Foo) -> String = "hi"
+
+fn call_name(x: a) -> String where Greeter a = name(x)
+
+fn main() -> Unit !{IO} = print(a)

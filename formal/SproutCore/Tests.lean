@@ -58,14 +58,29 @@ private def gDecl : Decl :=
   .fn "m" [] (some (.arr [.str] .unit .pure, .pure)) (.app (.var "ap") [.var "g", .str "a"])]⟩
   == "effect-slot"
 
--- `main` follows the declaration-order rule too (spec §7 rule 16): it may not use a `let`
--- declared below it. `fn main() -> Unit !{IO} = print_str(l)` above `let l = "a"`.
-#guard rejectKey ⟨[.mainFn (some (.unit, .io)) (.app (.var "print_str") [.var "l"]),
-  .letD "l" none (.str "a")]⟩ == "fn-before-let"
+-- Declaration order is not significant for a `let` (spec §7 rule 16): `main` may use a `let`
+-- declared below it. `fn main() -> Unit !{IO} = print_str(l)` above `let l = "a"`. Accepted.
+#guard accepts ⟨[.mainFn (some (.unit, .io)) (.app (.var "print_str") [.var "l"]),
+  .letD "l" none (.str "a")]⟩
 
--- ... and a `let` above it is fine.
+-- ... as is a `let` above it.
 #guard accepts ⟨[.letD "l" none (.str "a"),
   .mainFn (some (.unit, .io)) (.app (.var "print_str") [.var "l"])]⟩
+
+-- A `fn` may read a `let` below it, and a `let` a later one. `fn f() -> Int = a`,
+-- `let a = b`, `let b = 1`. Accepted.
+#guard accepts ⟨[.fn "f" [] (some (.int, .pure)) (.var "a"), .letD "a" none (.var "b"),
+  .letD "b" none (.int 1)]⟩
+
+-- A `let` in a recursive group with a `fn` is a cycle, in either order. `let l = f(1)` and
+-- `fn f(x: Int) -> Int = l`. Rejected.
+#guard rejectKey ⟨[.letD "l" none (.app (.var "f") [.int 1]),
+  .fn "f" [("x", some .int)] (some (.int, .pure)) (.var "l")]⟩ == "let-in-group"
+#guard rejectKey ⟨[.fn "f" [("x", some .int)] (some (.int, .pure)) (.var "l"),
+  .letD "l" none (.app (.var "f") [.int 1])]⟩ == "let-in-group"
+
+-- A `let` that reads itself. `let l = l`. Rejected.
+#guard rejectKey ⟨[.letD "l" none (.var "l")]⟩ == "unknown-var"
 
 /-! ### A zero-parameter function has an arrow (spec §7 rule 9) -/
 

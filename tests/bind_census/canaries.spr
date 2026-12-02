@@ -124,9 +124,9 @@ fn early(n: Int) -> Maybe Int =
     late(n)
     Just(1)
 
-let barrier = 0  # a top-level let splits the run: `early` is typed before `late`
+# `late` calls `early` back: one recursive group, so `early` is typed before `late`.
 
-fn late(n: Int) = get(n)
+fn late(n: Int) = if n > 0 then early(n - 1) else get(n)
 
 # Inferred twice — print's type peek, a comprehension's check phase — and
 # listed once.

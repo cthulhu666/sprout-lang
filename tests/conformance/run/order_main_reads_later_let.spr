@@ -1,0 +1,5 @@
+# `main` is written above the `let` it reads.
+
+fn main() -> Unit !{IO} = print(int_to_string(answer))
+
+let answer = 42

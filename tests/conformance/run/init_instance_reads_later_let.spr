@@ -1,0 +1,12 @@
+# `a` calls a method of `ToString Foo`, which reads `b`, written below `a`.
+
+type Foo = Foo
+
+let a = to_string(Foo)
+
+let b = "bar" ++ "baz"
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ b
+
+fn main() -> Unit !{IO} = print(a)

@@ -1,0 +1,21 @@
+# `p` packs a `ToString Foo` dictionary; `shown` calls its method. The method reads `b`,
+# written below both.
+
+type Foo = Foo
+
+type Pack = | exists a. Pack a where ToString a
+
+let p = Pack(Foo)
+
+let shown = show(p)
+
+let b = "bar" ++ "baz"
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ b
+
+fn show(q: Pack) -> String =
+  match q with
+  | Pack x -> to_string(x)
+
+fn main() -> Unit !{IO} = print(shown)

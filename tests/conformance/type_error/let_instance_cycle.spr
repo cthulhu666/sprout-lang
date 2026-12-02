@@ -1,0 +1,12 @@
+# `a` calls a method of `ToString Foo`, which reads `a`. Only an instance closes this cycle:
+# no function in it names the instance.
+
+type Foo = Foo
+
+let a = to_string(Foo)
+#~^ ERROR
+
+instance ToString Foo
+  fn to_string(x: Foo) -> String = "foo" ++ a
+
+fn main() -> Unit !{IO} = print(a)

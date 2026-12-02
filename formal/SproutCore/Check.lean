@@ -1000,10 +1000,6 @@ def Node.name : Node → String
   | .fnN f => f.name
   | .letN n _ _ => n
 
-def Node.isLet : Node → Bool
-  | .letN .. => true
-  | .fnN _ => false
-
 def Node.refs (names : List String) : Node → List String
   | .fnN f => (fv (f.params.map (·.1)) f.body).filter names.contains
   | .letN _ _ i => (fv [] i).filter names.contains
@@ -1042,10 +1038,10 @@ def reachAt (reach : Array (Array Bool)) (i j : Nat) : Bool :=
 def reachSet (reach : Array (Array Bool)) (i j : Nat) : Array (Array Bool) :=
   reach.set! i ((reach[i]?.getD #[]).set! j true)
 
-/-- The part of the checker that spends no fuel: duplicate and declaration-order rules, the
-reference graph and the binding groups in dependency order. A read that selects a node or an edge
-list is checked, and an index out of range is an `internal` rejection, never a default node: a
-default `fn` would pass the declaration-order rules. The `reach` matrix reads (`reachAt`,
+/-- The part of the checker that spends no fuel: the duplicate rules, the reference graph and the
+binding groups in dependency order. Declaration order is not significant, for a `let` as for a
+`fn`. A read that selects a node or an edge list is checked, and an index out of range is an
+`internal` rejection, never a default node. The `reach` matrix reads (`reachAt`,
 `reachSet`) stay total: every index is a loop bound over `[0:n]` or an edge target that was
 checked as a node index when the edge was made. -/
 def checkPlan (p : Program) : Except CErr Plan := do
@@ -1065,32 +1061,16 @@ def checkPlan (p : Program) : Except CErr Plan := do
       throw (.reject "duplicate" s!"{n} is defined more than once")
   if mains.length > 1 then throw (.reject "duplicate" "main is defined more than once")
   let idx (n : String) : Option Nat := names.findIdx? (· == n)
-  -- reference edges, and the declaration-order rules
+  -- reference edges; a `let` is a node like a `fn`, so declaration order is not significant
   let mut edges : Array (List Nat) := #[]
-  for (nd, i) in nodes.toList.zipIdx do
+  for nd in nodes.toList do
     let rs := nd.refs names
     let mut es := []
     for r in rs do
       let some j := idx r | throw (.reject "internal" s!"no node named {r}")
-      let some tgt := nodes[j]? | throw (.reject "internal" s!"no node {j}")
-      match nd, tgt with
-      | .fnN _, .letN .. =>
-        -- spec §7 rule 16: a `fn` may not be moved above a top-level `let` it depends on
-        if j > i then throw (.reject "fn-before-let" s!"{nd.name} precedes the `let` {r} it uses")
-      | .letN .., .letN .. =>
-        -- spec §7 rule 16: a `let` must already be in scope where it is used
-        if j ≥ i then
-          throw (.reject "unknown-var" s!"let {nd.name} uses {r} before its declaration")
-      | _, _ => pure ()
+      let some _ := nodes[j]? | throw (.reject "internal" s!"no node {j}")
       es := es ++ [j]
     edges := edges.push es
-  for (pos, _, body) in mains do
-    for r in (fv [] body).filter names.contains do
-      -- spec §7 rule 16: `main` is a `fn`, so it may not sit above a top-level `let` it uses
-      let some j := idx r | throw (.reject "internal" s!"no node named {r}")
-      let some tgt := nodes[j]? | throw (.reject "internal" s!"no node {j}")
-      if j ≥ pos && tgt.isLet then
-        throw (.reject "fn-before-let" s!"main precedes the `let` {r} it uses")
   -- reachability, to find binding groups (minimal mutually dependent sets)
   let n := nodes.size
   let mut reach : Array (Array Bool) := Array.replicate n (Array.replicate n false)

@@ -1,0 +1,16 @@
+# Three non-literal `let`s written in reverse dependency order, the first link through a
+# function.
+
+let c = double(b)
+
+let b = a + 1
+
+let a = 5 + 5
+
+fn double(x: Int) -> Int = x * 2
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(a))
+    print(int_to_string(b))
+    print(int_to_string(c))

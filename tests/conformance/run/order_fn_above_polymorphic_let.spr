@@ -1,0 +1,11 @@
+# `use_pick` reads a polymorphic value `let` written below it, at two types: the `let` is
+# generalised before the function is typed.
+
+fn use_pick() -> Unit !{IO} =
+  do
+    print(int_to_string(pick_first(1)(2)))
+    print(pick_first("a")("b"))
+
+let pick_first = \x -> \y -> x
+
+fn main() -> Unit !{IO} = use_pick()

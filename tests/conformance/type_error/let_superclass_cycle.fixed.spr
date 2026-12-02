@@ -1,0 +1,21 @@
+# The fix for `let_superclass_cycle.spr`: write `a` as a `fn`.
+
+type Foo = Foo
+
+class Named a
+  fn name(x: a) -> String
+
+class Greeter a where Named a
+  fn greet(x: a) -> String
+
+fn a() -> String = call_name(Foo)
+
+fn call_name(x: t) -> String where Greeter t = greet(x)
+
+instance Named Foo
+  fn name(x: Foo) -> String = a()
+
+instance Greeter Foo
+  fn greet(x: Foo) -> String = "hi"
+
+fn main() -> Unit !{IO} = print("ok")

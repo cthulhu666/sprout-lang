@@ -1,0 +1,10 @@
+# `p` passes `print` to `go`, written below a `let`. `go` is generalised first, so the
+# call is typed against its scheme and carries the `ToString` dictionary.
+
+fn p() -> Unit !{IO} = go(\s -> print(s), "hi")
+
+let split = 0
+
+fn go(f, x) = f(x)
+
+fn main() -> Unit !{IO} = p()

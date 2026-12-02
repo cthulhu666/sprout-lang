@@ -1,0 +1,183 @@
+# Cost fixture for `just scc-cost-gate` -- see scripts/scc_cost_gate.sh.
+#
+# A chain of top-level `let`s and functions. Link i holds `let v_i = link_i(1)`, and
+# `link_i` reads `v_(i+1)`, written below it, so every `let` waits on a later one and
+# initialisation order (init_order.order_lets) must walk the whole chain: a graph with a
+# node per function and per `let`, one search from the first `let`, and a permutation of
+# every `let` slot. Each `let` also reaches a method through a dictionary.
+#
+# Three sizes that MUST differ only in link count, this header included: the gate reads
+# the differences between them, so anything else that differs is measured as per-link
+# cost.  Change one, change all three.
+
+type Tag = Tag
+
+class Weigh a
+  fn weigh(x: a) -> Int
+
+instance Weigh Tag
+  fn weigh(x: Tag) -> Int = 1
+
+let v_end = 5 + 5
+
+let v_0 = link_0(1)
+
+fn link_0(a: Int) -> Int = a + weigh(Tag) + v_1
+
+let v_1 = link_1(1)
+
+fn link_1(a: Int) -> Int = a + weigh(Tag) + v_2
+
+let v_2 = link_2(1)
+
+fn link_2(a: Int) -> Int = a + weigh(Tag) + v_3
+
+let v_3 = link_3(1)
+
+fn link_3(a: Int) -> Int = a + weigh(Tag) + v_4
+
+let v_4 = link_4(1)
+
+fn link_4(a: Int) -> Int = a + weigh(Tag) + v_5
+
+let v_5 = link_5(1)
+
+fn link_5(a: Int) -> Int = a + weigh(Tag) + v_6
+
+let v_6 = link_6(1)
+
+fn link_6(a: Int) -> Int = a + weigh(Tag) + v_7
+
+let v_7 = link_7(1)
+
+fn link_7(a: Int) -> Int = a + weigh(Tag) + v_8
+
+let v_8 = link_8(1)
+
+fn link_8(a: Int) -> Int = a + weigh(Tag) + v_9
+
+let v_9 = link_9(1)
+
+fn link_9(a: Int) -> Int = a + weigh(Tag) + v_10
+
+let v_10 = link_10(1)
+
+fn link_10(a: Int) -> Int = a + weigh(Tag) + v_11
+
+let v_11 = link_11(1)
+
+fn link_11(a: Int) -> Int = a + weigh(Tag) + v_12
+
+let v_12 = link_12(1)
+
+fn link_12(a: Int) -> Int = a + weigh(Tag) + v_13
+
+let v_13 = link_13(1)
+
+fn link_13(a: Int) -> Int = a + weigh(Tag) + v_14
+
+let v_14 = link_14(1)
+
+fn link_14(a: Int) -> Int = a + weigh(Tag) + v_15
+
+let v_15 = link_15(1)
+
+fn link_15(a: Int) -> Int = a + weigh(Tag) + v_16
+
+let v_16 = link_16(1)
+
+fn link_16(a: Int) -> Int = a + weigh(Tag) + v_17
+
+let v_17 = link_17(1)
+
+fn link_17(a: Int) -> Int = a + weigh(Tag) + v_18
+
+let v_18 = link_18(1)
+
+fn link_18(a: Int) -> Int = a + weigh(Tag) + v_19
+
+let v_19 = link_19(1)
+
+fn link_19(a: Int) -> Int = a + weigh(Tag) + v_20
+
+let v_20 = link_20(1)
+
+fn link_20(a: Int) -> Int = a + weigh(Tag) + v_21
+
+let v_21 = link_21(1)
+
+fn link_21(a: Int) -> Int = a + weigh(Tag) + v_22
+
+let v_22 = link_22(1)
+
+fn link_22(a: Int) -> Int = a + weigh(Tag) + v_23
+
+let v_23 = link_23(1)
+
+fn link_23(a: Int) -> Int = a + weigh(Tag) + v_24
+
+let v_24 = link_24(1)
+
+fn link_24(a: Int) -> Int = a + weigh(Tag) + v_25
+
+let v_25 = link_25(1)
+
+fn link_25(a: Int) -> Int = a + weigh(Tag) + v_26
+
+let v_26 = link_26(1)
+
+fn link_26(a: Int) -> Int = a + weigh(Tag) + v_27
+
+let v_27 = link_27(1)
+
+fn link_27(a: Int) -> Int = a + weigh(Tag) + v_28
+
+let v_28 = link_28(1)
+
+fn link_28(a: Int) -> Int = a + weigh(Tag) + v_29
+
+let v_29 = link_29(1)
+
+fn link_29(a: Int) -> Int = a + weigh(Tag) + v_30
+
+let v_30 = link_30(1)
+
+fn link_30(a: Int) -> Int = a + weigh(Tag) + v_31
+
+let v_31 = link_31(1)
+
+fn link_31(a: Int) -> Int = a + weigh(Tag) + v_32
+
+let v_32 = link_32(1)
+
+fn link_32(a: Int) -> Int = a + weigh(Tag) + v_33
+
+let v_33 = link_33(1)
+
+fn link_33(a: Int) -> Int = a + weigh(Tag) + v_34
+
+let v_34 = link_34(1)
+
+fn link_34(a: Int) -> Int = a + weigh(Tag) + v_35
+
+let v_35 = link_35(1)
+
+fn link_35(a: Int) -> Int = a + weigh(Tag) + v_36
+
+let v_36 = link_36(1)
+
+fn link_36(a: Int) -> Int = a + weigh(Tag) + v_37
+
+let v_37 = link_37(1)
+
+fn link_37(a: Int) -> Int = a + weigh(Tag) + v_38
+
+let v_38 = link_38(1)
+
+fn link_38(a: Int) -> Int = a + weigh(Tag) + v_39
+
+let v_39 = link_39(1)
+
+fn link_39(a: Int) -> Int = a + weigh(Tag) + v_end
+
+fn main() -> Unit !{IO} = print(int_to_string(v_0))

@@ -1,0 +1,12 @@
+module testsupport.let_order_lib
+
+# Two top-level `let`s whose initializers reach a later `let`: `seed` through `bump`, and
+# `render` through a method of the importer's instance.
+
+export let seed = bump(1)
+
+let step = 5 + 5
+
+fn bump(x: Int) -> Int = x + step
+
+export fn render(x: a) -> String where ToString a = "[" ++ to_string(x) ++ "]"

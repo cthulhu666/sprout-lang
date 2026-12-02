@@ -1,0 +1,7 @@
+# The fix for `let_fn_cycle.spr`: pass the value as a parameter.
+
+let l = f(1, 5)
+
+fn f(x: Int, base: Int) -> Int = x + base
+
+fn main() -> Unit !{IO} = print(int_to_string(l))

@@ -1,0 +1,7 @@
+# The fix for `let_closure_cycle.spr`: pass the value as a parameter.
+
+let routes = [("/", index)]
+
+fn index(n: Int) -> Int = n
+
+fn main() -> Unit !{IO} = print(int_to_string(index(list_length(routes))))

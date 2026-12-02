@@ -76,8 +76,8 @@ checker on every program it proves about, to show the two agree.
 * **A signature's `!{IO}` on a function-typed result** (`fn f(x: Int) -> Int -> Int !{IO}`) goes on
   the innermost arrow, and the call itself is pure (spec §7 rule 9). `Check.FnInfo.build` rejects
   the form and the compiler accepts it; the judgment follows the spec (`RetTy.writtenInner`).
-* **Outside the judgment**, as in the checker, and only removing accepts: the declaration-order
-  rejects (a `fn` above a `let` it uses, a duplicate name, a second `main`, a `let` using itself).
+* **Outside the judgment**, as in the checker, and only removing accepts: the plan's rejects (a
+  duplicate name, a second `main`, a `let` in a recursive group, a `let` using itself).
   A judgment without them accepts a superset; T2 only needs the checker's accepts inside it.
 -/
 

@@ -234,8 +234,11 @@
     module that imports this one is not in scope here: an imported module is
     checked first. A method named like
     a prelude function names the method throughout its module, and the function
-    in the prelude. An alias is in scope throughout its module (§5.6.2). A `fn` may not be moved above a top-level
-    `let` it depends on: a `let` must already be in scope where it is used.
+    in the prelude. An alias is in scope throughout its module (§5.6.2). A top-level `let` is a
+    declaration like any other: it may be written anywhere in its module, and a
+    `fn`, `main` or another `let` may read it from above. A `let` that reaches itself
+    through its initializer is an error: `let l = f(1)` with a `fn f` that reads `l`
+    (§5.2 defines what a declaration reaches).
 
     **Polymorphic recursion requires a complete, constraint-free signature.** A
     function may call itself at a *different* type than the one it was called with

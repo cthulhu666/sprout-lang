@@ -705,13 +705,12 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
   obtain ⟨edges, h3, h⟩ := h
   -- the edges
   have hedges : edges.size = st.1.size ∧ ∀ es ∈ edges.toList, ∀ j ∈ es, j < st.1.size := by
-    let I : List (Node × Nat) → Array (List Nat) → Prop := fun pre s =>
+    let I : List Node → Array (List Nat) → Prop := fun pre s =>
       s.size = pre.length ∧ ∀ es ∈ s.toList, ∀ j ∈ es, j < st.1.size
-    have := Except.forIn_prefix _ I st.1.toList.zipIdx ?_ ?_ st.1.toList.zipIdx [] _ edges (by simp)
+    have := Except.forIn_prefix _ I st.1.toList ?_ ?_ st.1.toList [] _ edges (by simp)
       ⟨by simp, by simp⟩ h3
     · simpa [I] using this
-    · intro pre x post s1 s2 hpre ⟨hsz, hb⟩ hf
-      obtain ⟨nd, i⟩ := x
+    · intro pre nd post s1 s2 hpre ⟨hsz, hb⟩ hf
       try dsimp only at hf
       rw [bind_ok_iff] at hf
       obtain ⟨es, hes, hy⟩ := hf
@@ -729,12 +728,8 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
             · rename_i tgt htgt
               have hj : j < st.1.size := (Array.getElem?_eq_some_iff.mp htgt).1
               have hy : es2 = es1 ++ [j] := by
-                split at hfr <;> (try split at hfr) <;>
-                  first
-                  | (simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind,
-                      Except.bind] at hfr; exact hfr.symm)
-                  | (simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind,
-                      Except.bind] at hfr)
+                simp only [pure, Except.pure, Except.ok.injEq, ForInStep.yield.injEq] at hfr
+                exact hfr.symm
               subst hy
               intro j' hj'
               rcases List.mem_append.mp hj' with hj' | hj'
@@ -747,8 +742,7 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
           try dsimp only at hfr
           split at hfr
           · split at hfr
-            · split at hfr <;> (try split at hfr) <;>
-                simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind, Except.bind] at hfr
+            · simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind, Except.bind] at hfr
             · simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind, Except.bind] at hfr
           · simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind, Except.bind] at hfr
       refine ⟨by simp [hsz], ?_⟩
@@ -759,14 +753,11 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
       · have : es' = es := by simpa using h'
         rw [this] at hj
         exact hesb j hj
-    · intro pre x post s1 s2 hpre _ hf
-      obtain ⟨nd, i⟩ := x
+    · intro pre nd post s1 s2 hpre _ hf
       try dsimp only at hf
       rw [bind_ok_iff] at hf
       obtain ⟨es, hes, hy⟩ := hf
       simp [pure, Except.pure] at hy
-  rw [bind_ok_iff] at h
-  obtain ⟨u2, h4, h⟩ := h
   rw [bind_ok_iff] at h
   obtain ⟨R0, h5, h⟩ := h
   rw [bind_ok_iff] at h

@@ -1,0 +1,22 @@
+# A parameter, a lambda parameter and a pattern binder named like a `let` add no edge,
+# so none of these `let`s is on a cycle.
+
+let total = bump(1)
+
+let items = shift([1, 2])
+
+let first = head_or(items)
+
+fn bump(total: Int) -> Int = total + 1
+
+fn shift(xs: List Int) -> List Int = list_map(\items -> items + 1, xs)
+
+fn head_or(xs: List Int) -> Int =
+  match xs with
+  | [first | _] -> first
+  | [] -> 0
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(total))
+    print(int_to_string(first))

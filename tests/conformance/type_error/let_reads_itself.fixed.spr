@@ -1,0 +1,5 @@
+# The fix for `let_reads_itself.spr`: the initializer names something other than `l`.
+
+let l = 1 + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(l))

@@ -1,0 +1,11 @@
+# `a` is written above `fwd` and reads it. A `let` is a node in the binding-group graph,
+# so `fwd` is generalised before `a` is typed, and `main` may call it at String.
+
+let a = fwd(1)
+
+fn fwd(x) = x
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(a))
+    print(fwd("s"))

@@ -8,6 +8,7 @@ import stdlib.compiler.source as source
 import stdlib.compiler.linear_check as linear_check
 import stdlib.compiler.variance as variance
 import stdlib.compiler.scc as scc
+import stdlib.compiler.init_order as init_order
 import stdlib.compiler.deriving as deriving
 import stdlib.string as string
 import stdlib.compiler.switches as switches
@@ -10990,43 +10991,41 @@ fn bind_params(params: List ast.Param, bound: Set) -> Set =
 # its members must be CHECKED; group_plan returns the groups themselves in check
 # order. The typed output is re-keyed to SOURCE order afterwards
 # (typed_decls_in_source_order), so no plan this function can return is able to
-# move emitted code — which is what makes swapping its body a contained change.
+# move emitted code — which is what makes swapping its body a contained change. The one exception
+# is init_order, which runs after dispatch is resolved and permutes the top-level `let`s
+# among their own slots, so each initialises after the `let`s it reaches.
 #
-# FnDecls and instances are partitioned into strongly connected components and
-# ordered so a group's dependencies are checked before it, within the run between
-# two top-level `let`s. A `let` is the only BARRIER: its own group, in place, that
-# neither may cross. A class, extern, type, wrap, record or alias is its own group at
-# the module's start and splits no run.
+# FnDecls, instances and top-level `let`s are nodes of one graph. They are partitioned
+# into strongly connected components and ordered so a group's dependencies are checked
+# before it: one reorderable run per module, with no barrier. A class, extern, type,
+# wrap, record or alias is its own group at the module's start and splits no run.
 #
 # It plans one module: typecheck_modules checks each whole before the next, and
-# registers its instances first, so they need not be barriers. A class is checked
-# at the START of its module, so its module's uses above it see its methods.
-# The other five are registered before the walk (pre_scan_fn_decls,
-# register_all_aliases), so the walk learns nothing from them and none guards a run.
-# A top-level `let` is typed where it stands, so a forward reference to one is
-# `Unknown variable`, which this must not change.
+# registers its instances first. A class is checked at the START of its module, so its
+# module's uses above it see its methods. The other five are registered before the
+# walk (pre_scan_fn_decls, register_all_aliases), so the walk learns nothing from them.
+# A `let` on a cycle lands in a group with the rest of it. typecheck_group reports that
+# group as rule 3's cycle and never types it.
 #
 # The invariant every plan owes typecheck_groups: the groups partition the module's
 # indices EXACTLY once. A missing index silently drops a declaration from the emitted
 # program; a duplicated one emits it twice. It holds by construction here — each
-# declaration is a barrier singleton, a module-start singleton (emitted once, there)
-# or in exactly one segment, and an SCC
-# partition covers its node set — with one dependency: names must be unique, which
-# check_duplicate_module_values has already guaranteed by the time this runs (an
-# instance's node is named by its index). The
+# declaration is a module-start singleton (emitted once, there) or in exactly one
+# segment, and an SCC partition covers its node set — with one dependency: names must
+# be unique, which check_duplicate_module_values has already guaranteed by the time
+# this runs (an instance's node is named by its index). The
 # verification below is not a substitute for that argument; it is there because a
 # silently vanishing declaration is the one failure mode worth paying to rule out.
 #
 # The module-start declarations come first, each its own group in source order, then
 # the rest in order.
 fn group_plan(items: List (Int, ast.Decl)) -> List (List Int) =
-  checked_plan(list_append(list_filter_map(start_group, items), plan_walk(items, Nil, Nil)), items)
+  checked_plan(list_append(list_filter_map(start_group, items), plan_walk(items, Nil)), items)
 
 fn start_group(item: (Int, ast.Decl)) -> Maybe (List Int) =
   match placement(item) with
   | AtModuleStart -> Just([i_of(item)])
   | InSegment -> Nothing
-  | Barrier -> Nothing
 
 # A plan that does not partition the module falls back to source order. Reordering is
 # an optimisation of COMPLETENESS — it makes more correct programs typable — so
@@ -11053,26 +11052,22 @@ fn index_decls(decls: List ast.Decl, i: Int) -> List (Int, ast.Decl) =
   | Nil -> Nil
   | Cons d rest -> Cons((i, d), index_decls(rest, i + 1))
 
-# `seg` is the current run of FnDecls and instances, `acc` the finished groups,
-# both held in REVERSE so the walk stays a cons. Hitting a barrier flushes the run,
-# then emits the barrier itself as a singleton in its original position. A
+# `seg` is the module's run of nodes, held in REVERSE so the walk stays a cons. A
 # module-start declaration is skipped: group_plan has emitted it already.
-fn plan_walk(items: List (Int, ast.Decl), seg: List (Int, ast.Decl), acc: List (List Int)) -> List (List Int) =
+fn plan_walk(items: List (Int, ast.Decl), seg: List (Int, ast.Decl)) -> List (List Int) =
   match items with
-  | [] -> list_reverse(flush_segment(seg, acc))
+  | [] -> partition_segment(list_reverse(seg))
   | [item | rest] ->
       match placement(item) with
-      | InSegment -> plan_walk(rest, Cons(item, seg), acc)
-      | Barrier -> plan_walk(rest, Nil, Cons([i_of(item)], flush_segment(seg, acc)))
-      | AtModuleStart -> plan_walk(rest, seg, acc)
+      | InSegment -> plan_walk(rest, Cons(item, seg))
+      | AtModuleStart -> plan_walk(rest, seg)
 
 type Placement =
   | InSegment
-  | Barrier
   | AtModuleStart
 
-# Every kind is named: a new one is a barrier only once the header above says why.
-# AtModuleStart is for a kind whose registration precedes the walk.
+# Every kind is named. InSegment is a node of the module's graph; AtModuleStart is for
+# a kind whose registration precedes the walk.
 fn placement(item: (Int, ast.Decl)) -> Placement =
   match item with
   | (_, ast.FnDecl _ _ _ _ _ _ _ _) -> InSegment
@@ -11081,18 +11076,12 @@ fn placement(item: (Int, ast.Decl)) -> Placement =
   | (_, ast.ExternFnDecl _ _ _ _ _ _ _) -> AtModuleStart
   | (_, ast.TypeDecl _ _ _ _ _ _ _) -> AtModuleStart
   | (_, ast.RecordDecl _ _ _ _ _ _ _) -> AtModuleStart
-  | (_, ast.LetDecl _ _ _ _) -> Barrier
+  | (_, ast.LetDecl _ _ _ _) -> InSegment
   | (_, ast.AliasDecl _ _ _ _) -> AtModuleStart
   | (_, ast.WrapDecl _ _ _ _ _ _ _) -> AtModuleStart
 
-# The segment's groups land on `acc` reversed, in one pass.
-fn flush_segment(seg: List (Int, ast.Decl), acc: List (List Int)) -> List (List Int) =
-  list_fold(\ (rest, g) -> Cons(g, rest), acc, partition_segment(list_reverse(seg)))
-
-# The edge set is restricted to the SEGMENT, not the whole program: a reference to an
-# earlier segment names a declaration already checked, and one to a later segment is
-# not an edge. pre_scan publishes it, so it is reachable, and the segment is checked
-# before it against its placeholders.
+# The edge set covers the module's whole run: a function's or method's reference to a
+# `let`, and a `let` initializer's reference to either, are edges.
 fn partition_segment(seg: List (Int, ast.Decl)) -> List (List Int) =
   match list_filter_map(segment_node, seg) with
   | [] -> []
@@ -11103,13 +11092,14 @@ fn partition_segment(seg: List (Int, ast.Decl)) -> List (List Int) =
            scc.sccs_in_source_order(names, list_fold(add_node_edges(index, _, _), dict_empty(), nodes)),
            dict_from_list(list_map(\n -> (n.name, n.at), nodes)))
 
-# A FnDecl or instance as a graph node: its index, its name, and the bodies, with
-# their parameters, whose references are its edges.
+# A FnDecl, instance or `let` as a graph node: its index, its name, and the bodies, with
+# their parameters, whose references are its edges. A `let`'s one body is its initializer.
 type SegmentNode = (at: Int, name: String, bodies: List (List ast.Param, ast.Expr))
 
 fn segment_node(m: (Int, ast.Decl)) -> Maybe SegmentNode =
   match m with
   | (i, ast.FnDecl name params _ _ _ _ body _) -> Just (SegmentNode(at = i, name = name, bodies = [(params, body)]))
+  | (i, ast.LetDecl name init _ _) -> Just (SegmentNode(at = i, name = name, bodies = [(Nil, init)]))
   | (i, ast.InstanceDecl _ _ _ methods _) ->
       Just(SegmentNode(at = i, name = instance_node(i), bodies = list_map(method_body, methods)))
   | _ -> Nothing
@@ -11314,8 +11304,36 @@ fn typecheck_group(
           | Nil ->
               match m with
               | (i, decl) -> typecheck_singleton(state, i, decl, genv, subst, eff_subst, alias_env, out, env_ftv)
-          | [_ | _] ->
-              GroupErr(no_pos(), "internal: a multi-member binding group must contain only FnDecls")
+          | [_ | _] -> mixed_group_error(members)
+
+# A group of two or more that holds a `let` is rule 3's cycle (spec §7 rule 16), reported
+# at the earliest `let` written. Any other mix is a plan bug.
+fn mixed_group_error(members: List (Int, ast.Decl)) -> GroupResult =
+  match find_map(let_member, members) with
+  | Just (name, pos) ->
+      GroupErr(pos, init_order.let_cycle_msg(name, cycle_path(name, members), let_names(members), set_empty()))
+  | Nothing -> GroupErr(no_pos(), "internal: a multi-member binding group must contain only FnDecls")
+
+fn let_member(m: (Int, ast.Decl)) -> Maybe (String, source.SourcePos) =
+  match m with
+  | (_, ast.LetDecl name _ _ pos) -> Just((name, pos))
+  | _ -> Nothing
+
+fn let_names(members: List (Int, ast.Decl)) -> Set =
+  set_from_list(list_filter_map(let_name, members))
+
+fn let_name(m: (Int, ast.Decl)) -> Maybe String =
+  match m with
+  | (_, ast.LetDecl name _ _ _) -> Just(name)
+  | _ -> Nothing
+
+# The shortest path from `start` back to itself over the members' references, as
+# `[start, ..., start]`. Breadth first: `parents` maps each node reached to the node it
+# was reached from, so `start` has a parent once the walk closes the loop.
+fn cycle_path(start: String, members: List (Int, ast.Decl)) -> List String =
+  let nodes = list_filter_map(segment_node, members)
+      index = set_from_list(list_map(\n -> n.name, nodes))
+  in init_order.shortest_cycle(start, list_fold(add_node_edges(index, _, _), dict_empty(), nodes))
 
 
 # An AliasDecl is a pass-through: `alias_env` already holds every alias in the
@@ -11372,13 +11390,26 @@ fn typecheck_singleton(
   | ast.AliasDecl _ _ _ _ ->
       alias_group_ok(i, decl, out, env, subst, env_ftv, alias_env)
   | _ ->
-      do
-        r <- typecheck_decl(state, decl, env, subst, eff_subst, alias_env, env_ftv)
-        match r with
-        | TypedDeclErr pos e -> GroupErr(pos, e)
-        | TypedDeclOk typed_decl new_env new_env_ftv new_subst ->
-            GroupOk(dict_set(int_to_string(i), typed_decl, out), new_env, new_subst,
-                    alias_env, new_env_ftv)
+      match let_self_read(decl) with
+      | Just (pos, msg) -> GroupErr(pos, msg)
+      | Nothing ->
+          do
+            r <- typecheck_decl(state, decl, env, subst, eff_subst, alias_env, env_ftv)
+            match r with
+            | TypedDeclErr pos e -> GroupErr(pos, e)
+            | TypedDeclOk typed_decl new_env new_env_ftv new_subst ->
+                GroupOk(dict_set(int_to_string(i), typed_decl, out), new_env, new_subst,
+                        alias_env, new_env_ftv)
+
+# An SCC cannot show a self-edge, so a `let` whose initializer names itself is a
+# singleton group and is caught here.
+fn let_self_read(decl: ast.Decl) -> Maybe(source.SourcePos, String) =
+  match decl with
+  | ast.LetDecl name init _ pos ->
+      if set_member(name, referenced_names(init, set_empty(), set_from_list([name]), set_empty()))
+      then Just((pos, init_order.let_cycle_msg(name, [name, name], set_empty(), set_empty())))
+      else Nothing
+  | _ -> Nothing
 
 # A group of two or more mutually dependent FnDecls. Every member is inferred
 # against the SAME env — pre_scan's shared monomorphic assumptions — with the

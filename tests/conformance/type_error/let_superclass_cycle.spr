@@ -1,0 +1,23 @@
+# `call_name` takes a `Greeter` dictionary, which carries its superclass `Named`. `a` passes
+# one in, and the `Named Foo` method reads `a`.
+
+type Foo = Foo
+
+class Named a
+  fn name(x: a) -> String
+
+class Greeter a where Named a
+  fn greet(x: a) -> String
+
+let a = call_name(Foo)
+#~^ ERROR
+
+fn call_name(x: t) -> String where Greeter t = greet(x)
+
+instance Named Foo
+  fn name(x: Foo) -> String = a
+
+instance Greeter Foo
+  fn greet(x: Foo) -> String = "hi"
+
+fn main() -> Unit !{IO} = print(a)

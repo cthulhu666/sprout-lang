@@ -1,0 +1,6 @@
+# A top-level `let` cannot read itself.
+
+let l = l + 1
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(l))
