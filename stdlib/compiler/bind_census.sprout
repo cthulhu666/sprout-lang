@@ -266,7 +266,7 @@ fn type_of_let(p: Piece) -> Maybe types.Type =
 
 # A `let`'s pattern, or a bare `try`'s, which has no `let` (ast.try_bind).
 fn binding_shape(g: List Piece) -> Shape =
-  maybe_with_default(NameShape, maybe_or_else(find_map(let_shape, g), find_map(try_shape, g)))
+  maybe_with_default(NameShape, maybe_or_else(find_map(try_shape, g), find_map(let_shape, g)))
 
 fn let_shape(p: Piece) -> Maybe Shape =
   match p with

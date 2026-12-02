@@ -345,7 +345,7 @@ Legend:
   wrap the caller's lambda in a `fold` step, 1.6–2.5× per element (`docs/collections-surface-v0.md`
   §4). Needs its own design; `docs/specialisation-v0.md` lists it as a non-goal.
 - [ ] `P3` **Argument CPR reaches only calls `translate_direct_call` lowers.** A consumer call as a
-  `match` scrutinee (`match maybe_or_else(vec_get(i, v), fb) with`), in a worker's tail chain, or
+  `match` scrutinee (`match maybe_or_else(fb, vec_get(i, v)) with`), in a worker's tail chain, or
   as a routed producer's argument goes through `translate_args`, so its argument is boxed; and
   `scan_workers` still emits an `@f_argw` for such a site, which nothing calls. Fix: a
   worker unboxed on both sides, `@f_argw_worker`. `docs/arg-cpr-v0.md` §2.

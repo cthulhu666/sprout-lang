@@ -4605,7 +4605,7 @@ provides per-type combinators covering the axes no class does:
 | Function | Meaning |
 |---|---|
 | `maybe_with_default(fallback, m)` | `m`'s value, or `fallback` when `Nothing` |
-| `maybe_or_else(primary, fallback)` | `primary` when `Just`, else `fallback` (left-biased choice) |
+| `maybe_or_else(fallback, primary)` | `primary` when `Just`, else `fallback`; both are evaluated. Data-last: `m \|> maybe_or_else(fb)` |
 | `is_just(m)`, `is_nothing(m)` | whether `m` is `Just` / `Nothing`; no `Eq` on the payload |
 | `is_ok(r)`, `is_err(r)` | whether `r` is `Ok` / `Err` |
 | `result_from_maybe(err, m)` | `Ok` of `m`'s value, or `Err(err)` when `Nothing` |

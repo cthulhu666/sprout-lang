@@ -162,7 +162,7 @@ fn apply_tvar_subst(sub: Dict types.Type, t: types.Type) -> types.Type =
 # constructor's scheme.
 fn ctor_field_types_at(ctor: String, pos: source.SourcePos, value_type: types.Type,
                        env: LinEnv) -> Maybe (List types.Type) =
-  match maybe_or_else(dict_get(types.unpack_key(ctor, pos.index), env.env), dict_get(ctor, env.env)) with
+  match maybe_or_else(dict_get(ctor, env.env), dict_get(types.unpack_key(ctor, pos.index), env.env)) with
   | Nothing -> Nothing
   | Just scheme ->
       let body = types.scheme_type(scheme)

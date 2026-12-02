@@ -1287,10 +1287,10 @@ fn fn_or_let_name(d: ast.Decl) -> List String =
   | ast.WrapDecl _ _ _ _ _ _ _ -> []
 
 fn prelude_value(names: PreludeNames, name: String) -> Maybe String =
-  maybe_or_else(dict_get(name, names.values), dict_get(name, names.bare))
+  maybe_or_else(dict_get(name, names.bare), dict_get(name, names.values))
 
 fn prelude_type(names: PreludeNames, name: String) -> Maybe String =
-  maybe_or_else(dict_get(name, names.types), dict_get(name, names.classes))
+  maybe_or_else(dict_get(name, names.classes), dict_get(name, names.types))
 
 # Every `<module>.<name>` the bundle declares, keyed for lookup. Built once per
 # bundle and handed to every module's ResolveCtx: a name that is in here and that
@@ -2153,7 +2153,7 @@ fn bundle_names(modules: List ParsedModule, entry_path: String, roots: module_lo
       facts = extern_facts_of(modules, all_symbols, roots, canonical, prelude)
       externs = bundle_externs_of(facts)
   in BundleNames(all_symbols = all_symbols, canonical = canonical, prelude = prelude, externs = externs,
-                 extern_decl_error = maybe_or_else(unsafe_pure_decl_error(facts), export_local_extern_error(facts)),
+                 extern_decl_error = maybe_or_else(export_local_extern_error(facts), unsafe_pure_decl_error(facts)),
                  qualified = list_map(qualify_one(_, all_symbols, roots, canonical, prelude, externs), modules))
 
 fn qualify_one(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String, prelude: PreludeNames,

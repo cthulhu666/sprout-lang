@@ -1431,7 +1431,7 @@ fn rebuilt_payload(kind: ShortCircuit, val: String) -> List String =
 # The tag of prelude constructor `name`, under its bare or qualified key. 0 when
 # neither is present, which a program that typechecked cannot reach.
 fn prelude_ctor_tag(name: String, ctors: Dict sprout_ir.CtorInfo) -> Int =
-  match maybe_or_else(dict_get(name, ctors), dict_get("stdlib.prelude." ++ name, ctors)) with
+  match maybe_or_else(dict_get("stdlib.prelude." ++ name, ctors), dict_get(name, ctors)) with
   | Just entry ->
       entry.tag
   | Nothing -> 0

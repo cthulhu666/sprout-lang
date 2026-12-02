@@ -26,7 +26,7 @@ Goals:
 
 Non-goals, each a follow-up:
 - A consumer call reached by another path: as a `match` scrutinee
-  (`match maybe_or_else(vec_get(i, v), fb) with`, lowered by `translate_unboxed_maybe_match`), in a
+  (`match maybe_or_else(fb, vec_get(i, v)) with`, lowered by `translate_unboxed_maybe_match`), in a
   worker's tail chain (`translate_tail_chain`), or as an argument of a routed producer. All three
   go through `translate_args`. Covering them needs a worker unboxed on both sides,
   `@f_argw_worker`.
