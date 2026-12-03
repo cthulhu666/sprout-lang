@@ -21,8 +21,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="${SPROUT_JSON_COST_BIN:-$ROOT/build/json_cost}"
 
-# Per input byte. Observed on the delta: 25 arena bytes (24.2, rounded up) and 903 swept per KiB
-# (0.88 per byte). Each ceiling allows ~1.4x that. The pre-#942 parser measured 43 arena bytes and
+# Per input byte. Observed on the delta: 24 arena bytes (23.1, rounded up) and 852 swept per KiB
+# (0.83 per byte), with key sharing; 25 and 903 before it. Each ceiling allows ~1.4x the latter. The pre-#942 parser measured 43 arena bytes and
 # 1616 swept per KiB on this probe, so both ceilings fail it: the gate was verified against that
 # parser.
 #
