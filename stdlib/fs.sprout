@@ -11,10 +11,9 @@ import stdlib.string as string
 # module. Touching the filesystem becomes an explicit dependency — the same reasoning the prelude
 # already records for stdlib.net's socket primitives and stdlib.terminal's control codes.
 #
-# `export` on an `extern fn` would be inert: the parser discards it (parser.sprout:1941) and the
-# bundler never registers extern names (bundler.sprout:597), so an extern is reachable by bare name
-# from anywhere this module is bundled. The wrapper API below is what makes that reach intentional
-# and greppable, not a visibility rule.
+# These externs are written without `export`, so they are private: another module reaches one
+# only by declaring it itself (spec-v0 §"Externs are outside the module system"). Callers use
+# the wrapper API below.
 #
 # This module once carried a "NO TYPE DECLARATIONS, deliberately" rule: the REPL's module loader
 # validated type-decl field names against a fixed vocabulary and silently swallowed the failure, so

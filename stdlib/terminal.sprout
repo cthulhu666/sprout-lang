@@ -7,11 +7,9 @@ import stdlib.bytes as bytes
 # that module. Reaching a terminal becomes an explicit dependency — the same reasoning the
 # prelude already records for stdlib.net's socket primitives.
 #
-# Callers use the wrappers below (`write`, `clear`, ...), not these names directly. Note that
-# `export` on an `extern fn` would be inert: the parser discards it (parser.sprout:1941) and the
-# bundler never registers extern names (bundler.sprout:597), so an extern is reachable by bare
-# name from anywhere this module is bundled. The wrapper API is what makes that reach
-# intentional and greppable, not a visibility rule.
+# Callers use the wrappers below (`write`, `clear`, ...), not these names directly. An extern is
+# private unless written `export extern fn`: another module reaches a private one only by
+# declaring it itself (spec-v0 §"Externs are outside the module system").
 extern fn term_clear() -> Unit !{IO}
 extern fn term_move(row: Int, col: Int) -> Unit !{IO}
 extern fn term_hide_cursor() -> Unit !{IO}
