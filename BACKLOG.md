@@ -1080,13 +1080,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `vec_append` fold is quadratic (4.7 s at 1e5); only `LinVec` with explicit recursion is fast,
   and `range_fold` has no `where linear b`, so it cannot drive one. Options: add the bound to
   `range_fold`, or a `vec_build(n, f)` builder.
-- [ ] `P2` **`|>` silently swaps the arguments of primary-first two-input functions.**
-  `x |> f(y)` is `f(y, x)`; when both parameters share a type the swap type-checks. Open:
-  `range_contains(range, x)` (a type error, not silent; `str_starts_with(s, prefix)` was removed
-  in `docs/string-api-v0.md` step 3). Then a lint for a public function whose
-  first two parameters share a type, exempting deviations argued at their definition
-  (`list_diff`, `set_diff`, `list_append`, `safe_div`, `ord_*`, which keep conventional order).
-  `docs/stdlib-review-2026-12-02.md` §1.
 - [ ] `P2` **An out-of-range write does one of four things.** `vec_set` returns an unchanged copy
   (runtime `vector_set`) and says so nowhere; `mutmatrix_set` does nothing; `mutvec_set` and
   `linvec.set` trap; `mutvec_insert` returns `Bool`. An off-by-one in `vec_set` is silent. Pick one
@@ -1477,15 +1470,15 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   data-last `log.with_field(k, v, lg)`; `stdlib.mutable` reads receiver-first (`mutvec_get(v, i)`)
   and traverses data-last (`mutvec_each(f, v)`); `mutmatrix_row_zip_fold(step, init, m, r, v)` is
   neither. Also `utf8.codepoint_at(b, i)`, `decode_at`, `bigint.test_bit`/`shl`/`shr`,
-  `json_get_field(value, key)`. `|>` fills the wrong argument. `docs/string-api-v0.md` moves
-  `string`/`bytes` to data-last and leaves these out of scope (§2); migrate each module with its
-  temporary-name net (§6 step 2). Review §4.
+  `json_get_field(value, key)`, `range_contains(range, x)`. `|>` fills the wrong argument.
+  `docs/string-api-v0.md` moves `string`/`bytes` to data-last and leaves these out of scope (§2);
+  migrate each module with its temporary-name net (§6 step 2). Review §1, §4.
 - [ ] `P3` **Qualified modules repeat their name and export two names for one function.**
   `string.string_lines`, `json.json_get_int`, `rng.rng_next`, `process.proc_run`,
   `chan.chan_send`, `task.task_spawn`, `http_client.http_get`; and pairs `json.parse`/`json_parse`,
-  `terminal.write`/`term_write`,
-  `result_pipe*` aliasing `result_and_then`/`result_map`/`result_map_error`. `args` and `argv`
-  differ by one letter and neither points to the other. Review §3.
+  `terminal.write`/`term_write`, `result_pipe*` aliasing `result_and_then`/`result_map`/
+  `result_map_error`. `args` and `argv` differ by one letter and neither points to the other.
+  Review §3.
 - [ ] `P3` **Stdlib errors have no common shape.** `fs.read_text` returns a `String` error, the
   rest of `fs` an `FsError`. `env.get` and `argv.get` return `Result Utf8Error (Maybe String)`.
   Message functions exist for some (`fs_error_message`, `json_error_message`), not others
