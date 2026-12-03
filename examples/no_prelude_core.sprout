@@ -1,16 +1,18 @@
 no_prelude
 
-# `no_prelude` leaves only the floor: the 14 prelude externs whose signatures
-# mention primitive types only (docs/no-prelude-core-v0.md §4.1).
+# `no_prelude` starts with nothing in scope: no types, classes or functions, and no externs.
+# The file declares the runtime functions it uses (docs/string-api-v0.md §3.2).
 #
-#   print_str  eprint  panic  int_to_string  double_to_string  char_to_string
-#   char_from_codepoint  to_double  str_concat  str_len
-#   str_slice  str_find  str_compare  str_starts_with_at_byte
-#
-# Everything else is an Unknown variable error: List, Maybe, Vec, Dict, every
-# combinator and class, and the off-floor externs (argv_get_bytes, vector_*, map_*,
-# ref_*). `++` goes through Semigroup, and `${…}` through string_concat_many,
-# so both are out. Primitives, operators, match, do and effects are untouched.
+# Anything undeclared is an Unknown variable error: List, Maybe, Vec, Dict, every
+# combinator and class. `++` goes through Semigroup, and `${…}` through
+# string_concat_many and to_string, so both are out. Primitives, operators, match, do and
+# effects are untouched.
+
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn str_concat(a: String, b: String) -> String
+extern fn str_len(s: String) -> Int
+extern fn str_slice(s: String, start: Int, count: Int) -> String
+extern fn str_find(haystack: String, needle: String) -> Int
 
 type Maybe a =
   | Nothing

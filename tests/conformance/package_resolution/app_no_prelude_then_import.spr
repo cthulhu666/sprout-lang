@@ -3,4 +3,7 @@ import demo.tokbar (bar_value)
 
 # `no_prelude` is a header line, so the import after it is still in the header
 # block and `bar_value` resolves.
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn int_to_string(n: Int) -> String
+
 fn main() -> Unit !{IO} = print_str(int_to_string(bar_value))

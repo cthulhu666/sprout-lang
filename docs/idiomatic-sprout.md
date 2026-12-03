@@ -1132,13 +1132,11 @@ fn twice(n: Int) -> Int = n + n
 
 A `no_prelude` file stays *unqualified*, which is what lets it redefine `Maybe` and bind
 it with `<-`, or declare its own `class Eq`. Both resolve by unqualified name, so they
-only work without a prelude to collide with. What is left is the **floor**: the 16
-`extern fn`s whose signatures mention only primitive types (`print_str`, `eprint`,
-`panic`, `str_concat`, …). Naming anything else the prelude declares is a checked error
-with a source position (`Unknown variable: argv_get_bytes`), not a link failure.
-[no_prelude_core.sprout](../examples/no_prelude_core.sprout) is a whole program written
-against that floor; [no-prelude-core-v0.md](./no-prelude-core-v0.md) §4.1 lists the 16 and
-says why the cut falls there.
+only work without a prelude to collide with. Nothing is in scope: the file declares the
+`extern fn`s it uses (`extern fn print_str(s: String) -> Unit !{IO}`). Naming anything it
+did not declare is a checked error with a source position (`Unknown variable: print_str`),
+not a link failure. [no_prelude_core.sprout](../examples/no_prelude_core.sprout) is a whole
+program written this way.
 
 ### Give an imported file a `module` header
 

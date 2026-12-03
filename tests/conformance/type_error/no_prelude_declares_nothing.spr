@@ -1,0 +1,7 @@
+no_prelude
+
+# A `no_prelude` file receives no externs. `print_str` is in scope only where the file
+# declares it (docs/string-api-v0.md §3.2).
+
+fn main() -> Unit !{IO} = print_str("x")
+#~^ ERROR

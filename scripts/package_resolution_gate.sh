@@ -335,12 +335,18 @@ for order in ab ba; do
     --package-root "$PKG_ROOT" "$FIX/app_extern_collision_$order.spr"
 done
 
-# The prelude's externs and the `no_prelude` floor's are exported implicitly.
-for shape in prelude_extern_reachable no_prelude_floor_extern; do
+# The prelude's externs are exported implicitly.
+for shape in prelude_extern_reachable; do
   expect_clean "extern visibility ($shape): accepted" \
-    "extern visibility ($shape): a prelude or floor extern was rejected" \
+    "extern visibility ($shape): a prelude extern was rejected" \
     --package-root "$PKG_ROOT" "$FIX/app_$shape.spr"
 done
+
+# A `no_prelude` file receives no externs: `str_len` is unknown until it declares it.
+expect_has "extern visibility: a no_prelude app gets no extern it did not declare" \
+  "extern visibility: a no_prelude app reached an extern it did not declare" \
+  'Unknown variable: str_len' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_no_prelude_undeclared_extern.spr"
 
 expect_has "extern visibility: \`export\` on an extern that writes \`local\` is an error" \
   "extern visibility: expected \`export\` on a \`local\` extern to be rejected" \

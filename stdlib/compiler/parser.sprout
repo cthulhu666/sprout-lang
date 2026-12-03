@@ -2461,7 +2461,7 @@ export fn surface_globals(s: ModuleSurface) -> List String =
   | ModuleSurface _ _ globals _ -> globals
 
 # The globals another module may reach: those written `export extern fn`. The
-# prelude and the `no_prelude` floor export every extern, whatever they write.
+# prelude exports every extern, whatever it writes.
 export fn surface_exported_globals(s: ModuleSurface) -> List String =
   match s with
   | ModuleSurface _ _ _ exported_globals -> exported_globals

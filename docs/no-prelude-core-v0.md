@@ -1,5 +1,9 @@
 # The `no_prelude` floor: a core the opt-out cannot remove
 
+**Superseded by [string-api-v0.md](string-api-v0.md) §3.2.** The floor is removed: a `no_prelude`
+file starts with nothing in scope and declares the externs it uses. This document is the record
+of the design it replaced.
+
 Status: **implemented.** The boundary in §4.1 was approved and built;
 `bundler.prelude_floor` derives the floor and `check_bundled` no longer seeds
 prelude schemes. Two things this document predicted turned out wrong when

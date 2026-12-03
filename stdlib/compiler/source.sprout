@@ -285,7 +285,7 @@ export fn canonical_name_message(marked: String) -> String =
 # ── Private externs ──────────────────────────────────────────────────────────
 #
 # An extern is reachable only from a module that declares it, unless some declaring
-# module writes `export extern fn` (or it is the prelude's or the floor's). One whose
+# module writes `export extern fn` (or it is the prelude's). One whose
 # signature writes `local` stays private whatever is written. The bundler MARKS a bare
 # reference from any other module with this prefix, on the same terms as
 # `canonical_marker` (no error channel there; a marked name resolves nowhere; `infer`

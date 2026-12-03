@@ -131,6 +131,7 @@ fn main() -> Unit !{IO} =
             "/tmp/sprout_prelude_scope_optout.spr", stdlib_root)
           assert_false(state, "a no_prelude file bundles cleanly", errored(optout))
           assert_false(state, "no_prelude means no prelude declarations", has(optout, "negate"))
+          assert_false(state, "no_prelude hands the file no extern", has(optout, "print_str"))
           assert_true(state, "a no_prelude file's own Maybe stays unqualified", has(optout, "Maybe"))
           assert_false(state, "a no_prelude file is NOT renamed to $entry",
             has(optout, "$entry.Maybe"))

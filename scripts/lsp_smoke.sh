@@ -127,24 +127,16 @@ resp="$(drive "$INIT" "$(open_doc "$NP_URI" 'no_prelude\n\nfn main() -> Int !{IO
 has "$resp" 'Unknown variable: totally_bogus_name'
 check "no_prelude: a genuinely unknown name is rejected" $?
 
-# The floor must survive. `no_prelude` drops the library, not the language: the
-# prelude's primitive-only externs stay in scope (`bundler.prelude_floor`). Without
-# this, both assertions above would also pass on a server that handed a `no_prelude`
-# file nothing at all — which is the failure mode the floor exists to prevent, and the
-# one a prototype shipped past a fully green suite.
-resp="$(drive "$INIT" "$(open_doc "$NP_URI" 'no_prelude\n\nfn main() -> Int !{IO} = str_len(\"ab\")\n')")"
+# `no_prelude` starts with nothing in scope, externs included (docs/string-api-v0.md §3.2).
+# An extern the file declares itself resolves; one it does not is unknown. Without the
+# first assertion, the second would also pass on a server that rejected every name.
+resp="$(drive "$INIT" "$(open_doc "$NP_URI" 'no_prelude\n\nextern fn str_len(s: String) -> Int\n\nfn main() -> Int !{IO} = str_len(\"ab\")\n')")"
 has "$resp" '"diagnostics":\[\]'
-check "no_prelude: a floor name stays in scope" $?
+check "no_prelude: a declared extern is in scope" $?
 
-# THE DISCRIMINATING ASSERTION. The floor is a CUT, and only a name on the far side of
-# it shows where the cut is. `vector_length` is an extern like `str_len` and its
-# signature mentions nothing the prelude declares (`Vector` is a builtin type constant),
-# so a floor defined as "type-closed against the prelude" would admit it — the floor is
-# deliberately narrower, scalars only. Without this, the assertion above would pass just
-# as well on a server that handed a `no_prelude` file the whole prelude back.
-resp="$(drive "$INIT" "$(open_doc "$NP_URI" 'no_prelude\n\nfn main() -> Int !{IO} = vector_length(vector_empty())\n')")"
-has "$resp" 'Unknown variable: vector_length'
-check "no_prelude: a non-floor extern is out of scope" $?
+resp="$(drive "$INIT" "$(open_doc "$NP_URI" 'no_prelude\n\nfn main() -> Int !{IO} = str_len(\"ab\")\n')")"
+has "$resp" 'Unknown variable: str_len'
+check "no_prelude: an extern the file did not declare is out of scope" $?
 
 # And the whole section must be about `no_prelude`, not about the server being broken:
 # with the directive removed, both names resolve.
