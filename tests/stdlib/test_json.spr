@@ -107,6 +107,19 @@ fn stringify_message(value: json.Json) -> String =
   | Ok _ -> ""
   | Err e -> json.json_error_message(e)
 
+# Key sharing: the parser reuses a sibling's key string when the bytes match. Each case below
+# parses an array of records and checks the result written back, so a key wrongly taken from the
+# sibling shows up as the sibling's text.
+fn reads_back_as(input: String, want: String) -> Bool =
+  let Ok v = json.parse(input) else false
+  in stringified(v) == want
+
+# The first key of the second element of a top-level array.
+fn second_first_key(input: String) -> String =
+  match json.parse(input) with
+  | Ok (json.JsonArray(json.JsonArrayCons _ (json.JsonArrayCons(json.JsonObject(json.JsonObjectCons key _ _)) _))) -> key
+  | _ -> "<no key>"
+
 fn repeated_key_is(value: json.Json, want: String) -> Bool =
   match json.stringify(value) with
   | Err (json.JsonDuplicateKey key) -> key == want
@@ -554,6 +567,43 @@ fn main() -> Unit !{IO} =
     check_true("200 distinct members parse in order", distinct_obj_ok(200)),
     check_true("the last of 66 members is reachable",
       field_int_is(obj_text(66, -1, 0, false), "k65", 65)),
+
+    # --- key sharing between sibling records never changes a key ---
+    check_true("siblings with the same keys",
+      reads_back_as("[{\"a\":1,\"b\":2},{\"a\":3,\"b\":4}]", "[{\"a\":1,\"b\":2},{\"a\":3,\"b\":4}]")),
+    check_true("a key that extends the sibling's",
+      reads_back_as("[{\"a\":1},{\"ab\":2}]", "[{\"a\":1},{\"ab\":2}]")),
+    check_true("a key that is a prefix of the sibling's",
+      reads_back_as("[{\"ab\":1},{\"a\":2}]", "[{\"ab\":1},{\"a\":2}]")),
+    check_true("a key of the same length with other bytes",
+      reads_back_as("[{\"ab\":1},{\"ac\":2}]", "[{\"ab\":1},{\"ac\":2}]")),
+    check_true("more members than the sibling",
+      reads_back_as("[{\"a\":1},{\"a\":2,\"b\":3}]", "[{\"a\":1},{\"a\":2,\"b\":3}]")),
+    check_true("fewer members than the sibling",
+      reads_back_as("[{\"a\":1,\"b\":2},{\"a\":3}]", "[{\"a\":1,\"b\":2},{\"a\":3}]")),
+    check_true("the same keys in another order",
+      reads_back_as("[{\"a\":1,\"b\":2},{\"b\":3,\"a\":4}]", "[{\"a\":1,\"b\":2},{\"b\":3,\"a\":4}]")),
+    check_true("empty keys", reads_back_as("[{\"\":1},{\"\":2}]", "[{\"\":1},{\"\":2}]")),
+    check_true("an empty key after a non-empty one",
+      reads_back_as("[{\"a\":1},{\"\":2}]", "[{\"a\":1},{\"\":2}]")),
+    check_true("a multi-byte key", reads_back_as("[{\"é\":1},{\"é\":2}]", "[{\"é\":1},{\"é\":2}]")),
+    check_true("a sibling that is not an object",
+      reads_back_as("[1,{\"a\":2},[3]]", "[1,{\"a\":2},[3]]")),
+    check_true("records in nested arrays",
+      reads_back_as("[[{\"x\":1}],[{\"x\":2},{\"y\":3}]]", "[[{\"x\":1}],[{\"x\":2},{\"y\":3}]]")),
+    check_true("records nested in records",
+      reads_back_as("[{\"p\":{\"x\":1}},{\"p\":{\"y\":2}}]", "[{\"p\":{\"x\":1}},{\"p\":{\"y\":2}}]")),
+    # The sibling's key is the three bytes `a\b`; the next key's raw bytes are the same three, but
+    # they spell an escape, so the key is `a` and a backspace.
+    check_true("an escape whose raw bytes equal the sibling's key",
+      second_first_key("[{\"a\\\\b\":1},{\"a\\b\":2}]") == "a" ++ char_to_str(8)),
+    check_true("an escaped key equal to the sibling's",
+      second_first_key("[{\"a\":1},{\"\\u0061\":2}]") == "a"),
+    # The sibling's key is `a"b`. The next key ends at the first quote, so `b"` is garbage.
+    check_true("a raw quote is not the sibling's escaped quote",
+      is_err(json.parse("[{\"a\\\"b\":1},{\"a\"b\":2}]"))),
+    check_true("a repeat is still an error when the sibling has the key",
+      is_err(json.parse("[{\"a\":1,\"b\":2},{\"a\":3,\"a\":4}]"))),
 
     # --- integers: the fast path (<= 18 digits) and the slow path (more) ---
     check_true("18 nines is a JsonInt", top_int_is("999999999999999999", 999999999999999999)),
