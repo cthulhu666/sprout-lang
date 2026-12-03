@@ -360,7 +360,7 @@ fn prelude_extern_replacement(name: String) -> Maybe String =
 fn replacement_tail(name: String) -> String =
   match prelude_extern_replacement(name) with
   | Just replacement -> "; use " ++ replacement
-  | Nothing -> ""
+  | Nothing -> "; it has no public form: declare it in this module with the prelude's signature to call it directly"
 
 # `export` on an extern whose signature writes `local` is an error, not a no-op.
 export fn export_local_extern_message(module: String, name: String) -> String =

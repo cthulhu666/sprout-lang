@@ -41,9 +41,16 @@ fi
 
 # The corpus. examples/ is the user-facing surface and the one an editor actually opens;
 # the agreement fixtures pin the specific divergences that motivated this gate.
+#
+# Two stdlib files are in it as well. `module stdlib.*` is reserved to files under the stdlib
+# root, so the source path must bundle a buffer under its real path: bundled as the placeholder
+# `<source>`, a stdlib file was refused where the batch compiler accepted it.
 corpus=()
 while IFS= read -r f; do corpus+=("$f"); done < <(
-  find examples tests/conformance/front_end_agreement -name '*.sprout' 2>/dev/null | sort
+  {
+    find examples tests/conformance/front_end_agreement -name '*.sprout' 2>/dev/null
+    printf '%s\n' "$STDLIB_ROOT/string.sprout" "$STDLIB_ROOT/compiler/token.sprout"
+  } | sort
 )
 
 if [ "${#corpus[@]}" -eq 0 ]; then

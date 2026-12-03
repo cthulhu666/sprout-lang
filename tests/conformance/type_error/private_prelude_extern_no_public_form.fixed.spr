@@ -1,0 +1,7 @@
+module main
+
+# `private_prelude_extern_no_public_form.spr` with the hint applied.
+
+extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
+
+fn main() -> Unit !{IO} = print_str(if str_starts_with_at_byte("prelude", 3, "lude") then "yes" else "no")

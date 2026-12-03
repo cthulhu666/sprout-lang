@@ -3,6 +3,7 @@ import stdlib.test (new_state, assert_true, assert_false, summary)
 import stdlib.compiler.bundler as bundler
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.compiler.compiler as compiler
 import stdlib.fs as fs
 import stdlib.string as string
 
@@ -62,6 +63,12 @@ fn main() -> Unit !{IO} =
     (ok_else, msg_else) <- outcome(entry_src("module stdlib.fake"), "elsewhere/fake.sprout")
     assert_false(state, "a `stdlib.*` module outside the root is refused", ok_else)
     assert_true(state, "with the reserved-name message: " ++ msg_else, string.contains("is reserved for the standard library", msg_else))
+
+    # The placeholder path of an in-memory snippet is not a stdlib path either: a buffer
+    # cannot gain the stdlib's access by being bundled as `<source>`.
+    (ok_snip, msg_snip) <- outcome(entry_src("module stdlib.fake"), compiler.source_entry_path)
+    assert_false(state, "a `stdlib.*` snippet bundled as the placeholder path is refused", ok_snip)
+    assert_true(state, "with the reserved-name message: " ++ msg_snip, string.contains("is reserved for the standard library", msg_snip))
 
     (ok_app, call_app) <- outcome(entry_src("module fake"), "elsewhere/fake.sprout")
     assert_true(state, "a module elsewhere bundles: " ++ call_app, ok_app)

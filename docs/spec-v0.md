@@ -443,10 +443,11 @@ modules may reach it:
   An extern whose signature writes `local` (below) is not reachable this way.
 - `module stdlib` and `module stdlib.<name>` are **reserved**. A file outside the stdlib
   root that declares one, whether the entry or an imported package module, is a compile
-  error, so a file cannot gain the stdlib's access, or `unsafe_pure` (§6), by taking its
-  module name. Paths are compared lexically, so an entry file spelled relative to an absolute
-  root also counts when it ends in the root's directory name and the path its module name
-  gives (`stdlib/compiler/token.sprout` for `stdlib.compiler.token`).
+  error, so a header alone does not give a file the stdlib's access, or `unsafe_pure` (§6).
+  Paths are compared lexically, so an entry file spelled relative to an absolute root also
+  counts when it ends in the root's directory name and the path its module name gives
+  (`stdlib/compiler/token.sprout` for `stdlib.compiler.token`). A file deliberately placed at
+  such a path is not defended against (a non-goal, `docs/unsafe-primitives-v0.md`).
 - An **exported** extern is reachable by its bare name from anywhere its declaring
   module is part of the build. Importing the module — under any alias, or
   selectively for some unrelated name — is what puts it there.

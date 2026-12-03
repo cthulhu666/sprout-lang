@@ -179,7 +179,8 @@ Pure value transforms and runtime-backed persistent data helpers:
 - `int_to_string(value: Int) -> String` (runtime primitive; public formatting should prefer `Show.to_string`)
 - `char_to_string(value: Char) -> String` (traps on `Char` 0: a `String` holds no NUL)
 - `char_from_codepoint(cp: Int) -> Char`
-Nine string externs, listed here and below, are **private to the prelude** and reachable from
+
+Nine string externs are **private to the prelude** and reachable from
 `stdlib.*` modules only: `str_concat`, `str_len`, `str_slice`, `str_char_at`, `str_find`,
 `str_compare`, `str_starts_with_at_byte`, `str_byte_at` and `string_concat_many`. Application
 code uses `stdlib.string`, `++`, `compare` or `mconcat`, and the diagnostic names which. Every

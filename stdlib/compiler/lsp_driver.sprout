@@ -252,7 +252,9 @@ fn make_hover_result(id: json.Json, type_str: String) -> json.Json =
         ("value", json.JsonString(type_str))]))]))
 
 # Hover types the word under the cursor by asking for its type IN THIS SOURCE, so a
-# name means what it means here — including names from package-root modules.
+# name means what it means here — including names from package-root modules. The document
+# is bundled at its own path, as the diagnostics are: a stdlib file is told from an
+# application's by where it lives.
 #
 # Deliberately NOT `compiler.type_of_in_source`, despite the name: that one is a builtin
 # that talks to a co-process launched as `sproutd --analysis-service <stdlib_root>`, a
@@ -262,9 +264,9 @@ fn make_hover_result(id: json.Json, type_str: String) -> json.Json =
 # A failure answers null. There is nothing useful to say to an editor about an
 # expression whose type could not be determined, and the type checker is already
 # reporting the reason as a diagnostic on the same document.
-fn do_hover(id: json.Json, src: String, word: String, state: LspState) -> Unit !{IO} =
+fn do_hover(id: json.Json, src: String, path: String, word: String, state: LspState) -> Unit !{IO} =
   do
-    match compiler.type_of_expr_in_source(src, word,
+    match compiler.type_of_expr_in_source(src, path, word,
         source.StdlibRoot(lsp_stdlib_root(state)), lsp_package_roots(state), lsp_load_env(state)) with
     | Nothing -> send_message(make_result(id, json.JsonNull))
     | Just type_str -> send_message(make_hover_result(id, type_str))
@@ -374,15 +376,17 @@ fn handle_did_close(params: json.Json, state: LspState) -> Unit !{IO} =
             ref_write(lsp_documents(state), dict_remove(uri, docs))
             push_diagnostics(uri, Nil, state)
 
-fn hover_for_line(id: json.Json, src: String, line_str: String, char_num: Int, state: LspState) -> Unit !{IO} =
+fn hover_for_line(id: json.Json, src: String, path: String, line_str: String, char_num: Int,
+                  state: LspState) -> Unit !{IO} =
   if string.is_empty(word) then send_message(make_result(id, json.JsonNull))
-  else do_hover(id, src, word, state)
+  else do_hover(id, src, path, word, state)
   where word = extract_word(line_str, char_num)
 
-fn handle_hover_with_source(id: json.Json, src: String, line_num: Int, char_num: Int, state: LspState) -> Unit !{IO} =
+fn handle_hover_with_source(id: json.Json, src: String, path: String, line_num: Int, char_num: Int,
+                            state: LspState) -> Unit !{IO} =
   match vec_get(line_num, string.string_lines(src)) with
   | Nothing -> send_message(make_result(id, json.JsonNull))
-  | Just line_str -> hover_for_line(id, src, line_str, char_num, state)
+  | Just line_str -> hover_for_line(id, src, path, line_str, char_num, state)
 
 fn handle_hover(id: json.Json, params: json.Json, state: LspState) -> Unit !{IO} =
   match extract_hover_params(params) with
@@ -394,7 +398,7 @@ fn handle_hover(id: json.Json, params: json.Json, state: LspState) -> Unit !{IO}
             docs <- ref_read(lsp_documents(state))
             match dict_get(uri, docs) with
             | Nothing -> send_message(make_result(id, json.JsonNull))
-            | Just src -> handle_hover_with_source(id, src, line_num, char_num, state)
+            | Just src -> handle_hover_with_source(id, src, path_for_uri(uri), line_num, char_num, state)
 
 # ---------------------------------------------------------------------------
 # Go to definition

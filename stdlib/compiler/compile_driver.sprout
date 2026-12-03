@@ -84,7 +84,7 @@ fn print_diags(diags: List compiler.Diagnostic, failed: Ref Int) -> Unit !{IO} =
 fn run_file(path: String, stdlib_root: String, failed: Ref Int) -> Unit !{IO} =
   match fs.read_text(path) with
   | Err msg -> panic("cannot read " ++ msg)
-  | Ok raw -> run_with_src(raw, stdlib_root, failed)
+  | Ok raw -> run_with_src(raw, path, stdlib_root, failed)
 
 fn parse_for_decls(src: String) -> Maybe (List ast.Decl) =
   match lexer.tokenize(src) with
@@ -96,9 +96,11 @@ fn parse_for_decls(src: String) -> Maybe (List ast.Decl) =
           match prog with
           | ast.Program decls _ -> Just(decls)
 
-fn run_with_src(src: String, stdlib_root: String, failed: Ref Int) -> Unit !{IO} =
+# Bundled at the file's own path: a stdlib file is told from an application's by where it lives.
+fn run_with_src(src: String, path: String, stdlib_root: String, failed: Ref Int) -> Unit !{IO} =
   do
-    result <- compiler.compile_source_with_root(src, source.StdlibRoot(stdlib_root))
+    load_env <- bundler.new_load_env()
+    result <- compiler.compile_source_at_with_cache_roots(src, path, source.StdlibRoot(stdlib_root), Nil, load_env)
     match result with
     | compiler.CompileFail diags -> print_diags(diags, failed)
     | compiler.CompileOk env ->

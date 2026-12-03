@@ -5,6 +5,7 @@ import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
 import stdlib.compiler.bundler as bundler
 import stdlib.string as string
+import stdlib.fs as fs
 import testsupport.envvar as envvar
 
 # THE TYPE OF AN EXPRESSION IN A SOURCE CONTEXT — ONE AUTHORITY.
@@ -26,6 +27,11 @@ import testsupport.envvar as envvar
 #
 # Failures are an ADT, not a message: the service's error strings and the REPL's :type
 # output are observable, so each caller renders its own wording.
+
+fn read_or_empty(path: String) -> String !{IO} =
+  match fs.read_text(path) with
+  | Ok text -> text
+  | Err _ -> ""
 
 fn stdlib_root() -> String !{IO} =
   match envvar.read("SPROUT_STDLIB_ROOT") with
@@ -121,7 +127,11 @@ fn mentions_no_effect(text: String) -> Bool = string.contains("!{", text) == fal
 # matched at the call instead. "" stands for "no type": a Scheme never renders empty.
 fn rendered_type(src: String, expr: String, sr: source.StdlibRoot, roots: List String,
                  cache: bundler.LoadEnv) -> String !{IO} =
-  match compiler.type_of_expr_in_source(src, expr, sr, roots, cache) with
+  rendered_type_at(src, compiler.source_entry_path, expr, sr, roots, cache)
+
+fn rendered_type_at(src: String, entry_path: String, expr: String, sr: source.StdlibRoot,
+                    roots: List String, cache: bundler.LoadEnv) -> String !{IO} =
+  match compiler.type_of_expr_in_source(src, entry_path, expr, sr, roots, cache) with
   | Nothing -> ""
   | Just text -> text
 
@@ -146,8 +156,26 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a function's type renders as a function type, not as its result",
       string.contains("->", fn_type))
 
+    # --- a stdlib file is asked about under its own path ---
+    #
+    # `module stdlib.*` and the prelude's private externs belong to files under the stdlib
+    # root, and a file is told from an application's by its path. Hover on a stdlib file was
+    # bundled as `<source>` and refused whole. The text is the real `string.sprout`, which
+    # calls private prelude externs (`str_len`), so it also has to reach them.
+    let string_path = root ++ "/string.sprout"
+    string_src <- read_or_empty(string_path)
+    assert_true(state, "the stdlib file under test is readable", string.length(string_src) > 0)
+    stdlib_name <- rendered_type_at(string_src, string_path, "length", sr, Nil, cache)
+    assert_true(state, "a name in a stdlib file is typed under the file's own path",
+      string.contains("->", stdlib_name))
+
+    # The control: the same text as an anonymous snippet claims a reserved module name and
+    # is refused, so no buffer gains the stdlib's access by being called `<source>`.
+    as_snippet <- compiler.scheme_of_expr_in_source(string_src, compiler.source_entry_path, "length", sr, Nil, cache)
+    assert_true(state, "the same text as an anonymous snippet is refused", reports_diagnostics(as_snippet))
+
     # --- the Scheme form, which eval needs ---
-    scheme <- compiler.scheme_of_expr_in_source(plain_source(), "answer", sr, Nil, cache)
+    scheme <- compiler.scheme_of_expr_in_source(plain_source(), compiler.source_entry_path, "answer", sr, Nil, cache)
     assert_true(state, "the Scheme form succeeds on the same expression",
       is_scheme_ok(scheme))
 
@@ -197,11 +225,11 @@ fn main() -> Unit !{IO} =
     #
     # A private prelude helper is not in scope outside the prelude, so asking its type
     # fails; an exported name beside it still answers.
-    private_name <- compiler.scheme_of_expr_in_source(plain_source(), "split_on_char", sr, Nil, cache)
+    private_name <- compiler.scheme_of_expr_in_source(plain_source(), compiler.source_entry_path, "split_on_char", sr, Nil, cache)
     assert_true(state, "an unexported prelude name has no type outside the prelude",
       reports_diagnostics(private_name))
 
-    exported_name <- compiler.scheme_of_expr_in_source(plain_source(), "list_length", sr, Nil, cache)
+    exported_name <- compiler.scheme_of_expr_in_source(plain_source(), compiler.source_entry_path, "list_length", sr, Nil, cache)
     assert_true(state, "an exported prelude name is still typed",
       is_scheme_ok(exported_name))
 
@@ -310,7 +338,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "an ill-typed expression still fails", ill_typed == "")
 
     # --- failures are distinguishable, so each caller can word its own message ---
-    unknown <- compiler.scheme_of_expr_in_source(plain_source(), "nope", sr, Nil, cache)
+    unknown <- compiler.scheme_of_expr_in_source(plain_source(), compiler.source_entry_path, "nope", sr, Nil, cache)
     assert_true(state, "an unknown name reports the typecheck diagnostics",
       reports_diagnostics(unknown))
 

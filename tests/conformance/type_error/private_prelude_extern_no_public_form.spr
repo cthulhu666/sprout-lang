@@ -1,0 +1,7 @@
+module main
+
+# `str_starts_with_at_byte` is private to the prelude and no `string` function takes its byte
+# offset, so the message has no replacement to name. It says how to reach the extern instead.
+
+fn main() -> Unit !{IO} = print_str(if str_starts_with_at_byte("prelude", 3, "lude") then "yes" else "no")
+#~^ ERROR
