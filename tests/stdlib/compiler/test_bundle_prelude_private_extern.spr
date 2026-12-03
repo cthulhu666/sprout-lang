@@ -14,7 +14,7 @@ import stdlib.string as string
 let root: String = "/tmp/sprout_prelude_private_extern_root"
 
 let prelude_src: String =
-  "extern fn __pre_priv(f: local Unit -> Int) -> Int\nextern fn __pre_pub(n: Int) -> Int\n"
+  "extern fn __pre_priv(f: local Unit -> Int) -> Int\nexport extern fn __pre_pub(n: Int) -> Int\n"
 
 let entry_src: String =
   "fn via_prelude() -> Int = prelude.__pre_priv(\\_ -> 1)\n\nfn via_bare() -> Int = __pre_priv(\\_ -> 1)\n\nfn via_public() -> Int = prelude.__pre_pub(1)\n"

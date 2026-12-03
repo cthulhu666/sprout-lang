@@ -63,7 +63,8 @@ Goals:
 - The `local` rule becomes a special case of the general one: an extern that writes `local` stays
   private, and `export` on one is an error.
 - Prelude externs, and the `no_prelude` floor (spec §"`no_prelude`"), are exported implicitly.
-  They are reachable everywhere, as today. (The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.)
+  They are reachable everywhere, as today. (Superseded: the floor was removed (docs/string-api-v0.md §3.2),
+  and a prelude extern is exported only when written `export extern fn` (§3.1).)
 
 Non-goals:
 

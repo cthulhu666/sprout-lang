@@ -2,7 +2,8 @@
 
 **Status:** end state (§3) approved 2026-12-02; stdlib access to prelude-private externs (§3.1)
 decided 2026-12-02: option (a). Per-function order (§4) and migration (§6) approved 2026-12-02.
-Steps 1 (#954), 2a (#956) and 2c landed in sprout, and 2b downstream; downstream 2c and step 3 open.
+Steps 1 (#954), 2a (#956) and 2c landed in sprout, and 2b downstream; downstream 2c open. Step 3
+landed in part: Rule 1 and the floor removal.
 
 **Spec impact:** changes spec §"Externs are outside the module system" and the spec section on the
 `no_prelude` floor. Also changes `docs/guidelines.md` §6.
@@ -128,9 +129,10 @@ Options:
   - Also Go `internal/` ("only by code in the directory tree rooted at" its parent), Elm kernel
     code (`isKernel`: packages authored by `elm` or `elm-explorations`), Rust `core::intrinsics`
     ("should not be used outside of the standard library").
-  - To close: an import of `stdlib.*` resolves only under the stdlib root
-    (`module_loader.sprout`, `stdlib_file`), but whether an entry file may declare
-    `module stdlib.x` is unchecked. The implementation adds a test that it cannot.
+  - Closed. An import of `stdlib.*` resolves only under the stdlib root
+    (`module_loader.sprout`, `stdlib_file`), but an entry file could declare `module stdlib.x`.
+    The bundler now refuses `module stdlib` and `module stdlib.*` in any file outside the stdlib
+    root, entry or imported; tests in §6 step 3.
 - **(b) Named users list,** like `unsafe_pure_users` (`stdlib/compiler/source.sprout`). One
   declaration, reachable from listed modules. Finer-grained, but every new stdlib module that
   needs one is a reviewed edit, and the compiler alone is about 20 modules. Prior art: Java
@@ -304,34 +306,42 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      branch: a branch that kept an old-order call through the whole window would compile after
      2c.
 3. **Rule 1, Rule 2 and the floor removal:**
-   - spec and `bundler.sprout`, including the decided access path from §3.1;
-   - `export` marks on the prelude externs;
+   - Landed. Spec and `bundler.sprout`, including the decided access path from §3.1. A file
+     outside the stdlib root cannot declare `module stdlib` or `module stdlib.*`
+     (`type_error/reserved_module_name*`, `package_resolution/app_reserved_module_import`). The
+     `export extern fn unsafe_pure` rule moved to `tests/stdlib/compiler/test_unsafe_pure_declaration.spr`,
+     since an entry file can no longer take `stdlib.unsafe`;
+   - Landed. `export` marks on the prelude externs: all but the nine private ones;
    - `str_byte_len` and `str_slice_bytes` moved to the prelude; `str_split_lines` and
      `split_words` rewritten in Sprout; `bytes_*` un-exported (§3.3);
-   - for a prelude-private extern, the private-extern diagnostic reads only
-     "`str_find` is private to the prelude; use `string.find` from `stdlib.string`". The current
-     message tells a beginner to edit the prelude or redeclare the extern;
+   - Landed. For a prelude-private extern, the private-extern diagnostic reads only
+     "`str_find` is private to the prelude; use `string.find` from `stdlib.string`", with the
+     replacement for each of the nine (`type_error/private_prelude_extern_reached`);
    - ~~the same-signature check also compares parameter names, in order~~. Dropped 2026-12-03:
      all callers are in our repos, tests catch most swaps, and externs keep moving into Sprout.
      A copy with swapped same-typed parameters (`str_find(needle, haystack)`) still compiles
      and runs backwards;
    - Landed. `to_double` has no C symbol. A file's own declaration reaches the same name-keyed
      intrinsic in `ast_to_ir`; `run/no_prelude_declares_externs` proves it;
-   - `stdlib/repl.sprout` `prelude_completion_names`, which offers every prelude extern, and its
-     pin `tests/stdlib/compiler/test_repl_completion_surface.spr`;
-   - `scripts/package_resolution_gate.sh`: `app_prelude_extern_reachable`; landed for
-     `app_no_prelude_floor_extern` (now `app_no_prelude_undeclared_extern`);
+   - Landed. `stdlib/repl.sprout` `prelude_completion_names` offers only the exported prelude
+     externs, pinned by `tests/stdlib/compiler/test_repl_completion_surface.spr`;
+   - Landed. `scripts/package_resolution_gate.sh`: `app_prelude_extern_reachable` keeps
+     `vector_length`, and `app_prelude_extern_private` expects the new message for `str_len`;
+     `app_no_prelude_floor_extern` is now `app_no_prelude_undeclared_extern`;
    - Landed. The 22 `no_prelude` files: 13 gain 1–5 `extern fn` lines; the 7 floor tests are
      deleted or rewritten as nothing-in-scope tests;
-   - tests step 1 left on the private names on purpose, each redeclaring the extern it uses:
+   - Landed. Tests and benches that exercise a primitive itself redeclare the extern with the
+     prelude's signature (the rest use `string.*`). Step 1 left them on the private names on
+     purpose:
      `test_mconcat` (compares `mconcat` with `string_concat_many`), `test_prelude_name_identity`,
      `test_unboxed_just_literal_runtime`, `test_match_tuple_scrutinee` and
      `compiler/test_unboxed_maybe_shadow` (the unboxed `match str_char_at(…)` path), and the
      line-pinned `bind_census` canaries (`canaries.spr`, `collide/dep.sprout`, re-pinned);
    - remove `str_starts_with` and `string.string_from_char` (and its stdlib-reference entry),
      once the downstream repos have migrated;
-   - Floor comments landed in `ast.sprout`, `parser.sprout`, `source.sprout` and `compiler.sprout`;
-     the old-visibility-rule comments in them remain.
+   - Landed. Floor comments in `ast.sprout`, `parser.sprout`, `source.sprout` and
+     `compiler.sprout`, and the old-visibility-rule comments in them, the prelude's string-extern
+     comment and the `stdlib/string.sprout` header.
 
    This step needs no 2-step bootstrap, because step 1 leaves no compiler source calling a
    now-private name from outside `stdlib.*`.
@@ -363,14 +373,17 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
   - one test per argued deviation (`concat`, `join`, `replace_all`, `append`) that pins its
     order.
 - **Step 3:**
-  - type_error: an app calling `str_len` gets the private-extern error with the `string.length`
-    hint;
-  - run: a `stdlib.*`-internal caller still works (under option (a));
+  - Landed. type_error: an app calling `str_len` gets the private-extern error with the
+    `string.length` hint;
+  - Landed. run: a `stdlib.*`-internal caller still works (under option (a)): the whole stdlib
+    and compiler call the private externs;
+  - Landed. type_error: `module stdlib.*` in an entry file; package_resolution: in an imported
+    package file, and a package module reaching a private prelude extern;
   - Landed. run: a `no_prelude` file declaring all 14 former floor names itself, `to_double`
     included;
   - Landed. type_error: a `no_prelude` file calling `print_str` without declaring it;
-  - package_resolution: `app_no_prelude_floor_extern` inverted (landed);
-    `app_prelude_extern_reachable` still open.
+  - Landed. package_resolution: `app_no_prelude_floor_extern` inverted;
+    `app_prelude_extern_reachable` keeps the exported `vector_length`.
 
 ## 9. Docs
 

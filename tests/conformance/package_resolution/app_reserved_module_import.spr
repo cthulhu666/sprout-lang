@@ -1,0 +1,7 @@
+module main
+import demo.reserved_name (answer)
+
+# `demo/reserved_name.sprout` declares `module stdlib.reserved`. The file is not under the
+# stdlib root, so the name is refused for it as for an entry file.
+
+fn main() -> Unit !{IO} = print(int_to_string(answer))

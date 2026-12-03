@@ -1,0 +1,69 @@
+module main
+import stdlib.test (new_state, assert_true, assert_false, summary)
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.ast as ast
+import stdlib.compiler.source as source
+import stdlib.fs as fs
+import stdlib.string as string
+
+# A module of the standard library may reach the prelude's private externs, and only such a
+# module may be named `stdlib.*`. Which files count is decided by path, and an entry file is
+# often spelled relative where the stdlib root is absolute (`just` does that), so a file also
+# counts when its path ends in the one its module name gives. The suite bundles an in-memory
+# entry against a stand-in root whose prelude has one private extern.
+
+let root: String = "/tmp/sprout_stdlib_module_paths_root"
+
+let prelude_src: String = "extern fn __pre_priv(n: Int) -> Int\n"
+
+fn entry_src(header: String) -> String =
+  header ++ "\n\nfn f() -> Int = __pre_priv(1)\n"
+
+fn called_name(d: ast.Decl) -> String =
+  match d with
+  | ast.FnDecl _ _ _ _ _ _ body _ ->
+      match body with
+      | ast.CallExpr (ast.VarExpr n _) _ _ -> n
+      | _ -> ""
+  | _ -> ""
+
+fn first_called(decls: List ast.Decl) -> String =
+  match decls with
+  | Nil -> "<missing>"
+  | Cons d rest -> if called_name(d) == "" then first_called(rest) else called_name(d)
+
+fn marked(n: String) -> Bool = string.starts_with(source.private_extern_marker, n)
+
+# Whether the entry bundles, and what its private-extern call became when it does.
+fn outcome(src: String, entry_path: String) -> (Bool, String) !{IO} =
+  do
+    load_env <- bundler.new_load_env()
+    r <- bundler.bundle_source_with_roots(src, entry_path, source.StdlibRoot(root), Nil, load_env)
+    match r with
+    | bundler.BundleErr _ msg -> (false, msg)
+    | bundler.BundleOk modules ->
+        match bundler.bundle_program(modules) with
+        | ast.Program decls _ -> (true, first_called(decls))
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    fs.make_dir_all(root)
+    fs.write_text(root ++ "/prelude.sprout", prelude_src)
+
+    (ok_rel, call_rel) <- outcome(entry_src("module stdlib.compiler.fake"), "sprout_stdlib_module_paths_root/compiler/fake.sprout")
+    assert_true(state, "a stdlib module spelled relative, under an absolute root, bundles: " ++ call_rel, ok_rel)
+    assert_false(state, "and reaches the prelude's private extern", marked(call_rel))
+
+    (ok_root, call_root) <- outcome(entry_src("module stdlib.fake"), root ++ "/fake.sprout")
+    assert_true(state, "a stdlib module under the root bundles: " ++ call_root, ok_root)
+    assert_false(state, "and reaches the prelude's private extern", marked(call_root))
+
+    (ok_else, msg_else) <- outcome(entry_src("module stdlib.fake"), "elsewhere/fake.sprout")
+    assert_false(state, "a `stdlib.*` module outside the root is refused", ok_else)
+    assert_true(state, "with the reserved-name message: " ++ msg_else, string.contains("is reserved for the standard library", msg_else))
+
+    (ok_app, call_app) <- outcome(entry_src("module fake"), "elsewhere/fake.sprout")
+    assert_true(state, "a module elsewhere bundles: " ++ call_app, ok_app)
+    assert_true(state, "but its reference to the private extern is marked", marked(call_app))
+    summary(state)

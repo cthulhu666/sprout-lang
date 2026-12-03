@@ -1,0 +1,7 @@
+module main
+
+# `str_len` is a prelude extern written without `export`: it is private to the prelude and to
+# the standard library's own modules. An application calls `string.length`.
+
+fn main() -> Unit !{IO} = print(int_to_string(str_len("ab")))
+#~^ ERROR

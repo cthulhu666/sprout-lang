@@ -1853,9 +1853,9 @@ instance ToString (a, b, c, d, e) where linear a, linear b, linear c, linear d, 
 # ---------------------------------------------------------------------------
 
 # I/O
-extern fn eprint(val: String) -> Unit !{IO}
+export extern fn eprint(val: String) -> Unit !{IO}
 # Writes a String and a newline to stdout. A plain extern, like `eprint` (stderr).
-extern fn print_str(s: String) -> Unit !{IO}
+export extern fn print_str(s: String) -> Unit !{IO}
 
 # Writes `to_string(value)` and a newline to stdout. O(n) in the rendered length.
 export fn print(value: a) -> Unit !{IO} where linear a, ToString a =
@@ -1902,12 +1902,12 @@ export fn print(value: a) -> Unit !{IO} where linear a, ToString a =
 # they return and end in `| _ -> panic("... (internal error)")`; declaring panic
 # effectful made all nine advertise an impurity they do not have.
 # tests/effects/canaries.spr pins it via `unreachable_arm`.
-extern fn panic(msg: String) -> a where linear a
+export extern fn panic(msg: String) -> a where linear a
 # Process arguments, raw. Nothing here checks UTF-8: an argument is whatever bytes the OS passed.
 # The checked String forms, `argv.get` and `argv.all`, are in stdlib.argv — they need `Utf8Error`,
 # which lives in stdlib.bytes and so cannot be named from the prelude. `Nothing` is an index past
 # the last argument.
-extern fn argv_get_bytes(idx: Int) -> Maybe Bytes !{IO}
+export extern fn argv_get_bytes(idx: Int) -> Maybe Bytes !{IO}
 
 export fn argv_all_bytes() -> List Bytes !{IO} =
   argv_collect_bytes(0, Nil)
@@ -2221,10 +2221,10 @@ export fn parse_double(s: String) -> Maybe Double =
              # and `k + e` is checked arithmetic, so the add saturates instead.
              let magnitude = scale_significand(sig, add_saturating(k, e))
              in Just(if neg then -magnitude else magnitude)
-extern fn int_to_string(n: Int) -> String
-extern fn double_to_string(x: Double) -> String
-extern fn char_to_string(c: Char) -> String
-extern fn char_from_codepoint(cp: Int) -> Char
+export extern fn int_to_string(n: Int) -> String
+export extern fn double_to_string(x: Double) -> String
+export extern fn char_to_string(c: Char) -> String
+export extern fn char_from_codepoint(cp: Int) -> Char
 
 # O(1): the UTF-8 encoding of one codepoint. Traps on a value outside the Unicode scalar range,
 # and on 0: a String holds no NUL.
@@ -2237,7 +2237,7 @@ export fn char_to_str(codepoint: Int) -> String =
 # Compiler intrinsic: intercepted in ast_to_ir/codegen and lowered to an inline
 # `sitofp` (an Int value to the equal Double value), NOT a runtime call — there
 # is no @to_double symbol.  The extern decl exists only to give it a type.
-extern fn to_double(n: Int) -> Double
+export extern fn to_double(n: Int) -> Double
 
 # Raw IEEE 754 binary64 bit access is NOT declared here. `double_to_bits` /
 # `double_from_bits` live in stdlib.math, their only consumer in the tree, with the full
@@ -2247,7 +2247,11 @@ extern fn to_double(n: Int) -> Double
 # Integer ranges need no externs: IntRange is an ordinary Sprout type declared
 # above, and `a..b` lowers to a `range_up` call.
 
-# String primitives
+# String primitives. Nine externs, these seven and the two below, are written without `export`:
+# private to the prelude and reachable from the standard library's own modules, not from an
+# application or a package (docs/string-api-v0.md §3.1). An application uses the `stdlib.string`
+# function, `++`, `compare` or `mconcat`, and the diagnostic names which. Every other prelude
+# extern is `export`ed.
 extern fn str_concat(a: String, b: String) -> String
 extern fn string_concat_many(xs: List String) -> String
 extern fn str_len(s: String) -> Int
@@ -2255,36 +2259,20 @@ extern fn str_slice(s: String, start: Int, count: Int) -> String
 extern fn str_char_at(s: String, i: Int) -> Maybe Char
 extern fn str_find(haystack: String, needle: String) -> Int
 extern fn str_compare(a: String, b: String) -> Int
-# What stays above is the CHAR-INDEXED core: the operations a beginner reaches for without
-# thinking, which is why they stay globally reachable. The rest of the BYTE-indexed surface
-# (`str_byte_len`, `str_slice_bytes`) and the whole-string splitters (`str_split_lines`,
-# `split_words`) are NOT declared here — they live in stdlib.string and are called by bare name
-# once it is imported. Byte offsets are an encoding and performance concern, and reaching for
-# one over the char-indexed equivalent should be a deliberate, recorded choice rather than an
-# accident of what happened to be in scope.
+# The byte-indexed surface (`str_byte_len`, `str_slice_bytes`) and the whole-string splitters
+# (`str_split_lines`, `split_words`) are declared in stdlib.string, not here.
 #
-# stdlib.string is a fair home for those four even though it is not a leaf, because it CALLS
-# three of them (`words`, `byte_length`, `string_lines`) and because most consumers are compiler
-# sources that already import it. Two are not: stdlib.unicode.lookup, which already imported
-# stdlib.string so adds no bundling cost, and stdlib.json, which pays ~2,700 lines of unused
-# stdlib.string and stdlib.bytes bodies for three call sites (two `str_slice_bytes`, one
-# `str_byte_len`) — an honest dependency for a text parser, and the concrete cost of having no
-# cross-module DCE (BACKLOG §7).
-#
-# The TWO EXCEPTIONS are `str_starts_with_at_byte` and `str_byte_at`, below. The prelude's own
-# `parse_int` and `parse_double` need a linear scan over their input, `str_char_at` is O(i) per
-# call, and the prelude cannot import stdlib.string. They scan with `str_byte_at`;
-# `str_starts_with_at_byte` serves `str_starts_with` and multi-byte prefixes elsewhere.
-# `str_byte_at` is also for moving `str_len` and `str_slice` onto byte reads
-# (docs/string-byte-read-v0.md §7). A symbol is declared once (`just check-extern-signatures`), so stdlib.string
-# does not declare them; its callers there and in stdlib.json use the global names.
-# Both read in place at a byte offset in O(1), and no offset makes either abort.
+# `str_starts_with_at_byte` and `str_byte_at` are the exceptions: the prelude's own `parse_int`
+# and `parse_double` scan their input by byte, `str_char_at` is O(i) per call, and the prelude
+# cannot import stdlib.string. A symbol is declared once (`just check-extern-signatures`), so
+# stdlib.string does not declare them either; its callers and stdlib.json's use the names as
+# they are. Both read in place at a byte offset in O(1), and no offset makes either abort.
 extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
 
 # O(1): byte `i` of `s` (0-255), or Nothing when `i` is out of range.
 extern fn str_byte_at(s: String, i: Int) -> Maybe Int
 
-# O(|prefix|). Part of the char-indexed core above, so global, but defined over this extern.
+# O(|prefix|). Global, and defined over the private extern above.
 export fn str_starts_with(s: String, prefix: String) -> Bool =
   str_starts_with_at_byte(s, 0, prefix)
 
@@ -2292,32 +2280,32 @@ export fn str_starts_with(s: String, prefix: String) -> Bool =
 # prelude code below, so they cannot move: the prelude has no imports (bundler.sprout:536) and a
 # prelude wrapper therefore pins its extern. The mutable and fill ops (vec_make_filled,
 # vector_mutset, vector_get_direct, ...) are never called here and live in stdlib.mutable.
-extern fn vector_empty() -> Vector a
-extern fn vector_length(v: Vector a) -> Int
-extern fn vector_get(v: Vector a, i: Int) -> Maybe a
-extern fn vector_set(v: Vector a, i: Int, val: a) -> Vector a
-extern fn vector_append(v: Vector a, val: a) -> Vector a
-extern fn vector_concat(a: Vector x, b: Vector x) -> Vector x
-extern fn vector_from_list(xs: List a) -> Vector a
+export extern fn vector_empty() -> Vector a
+export extern fn vector_length(v: Vector a) -> Int
+export extern fn vector_get(v: Vector a, i: Int) -> Maybe a
+export extern fn vector_set(v: Vector a, i: Int, val: a) -> Vector a
+export extern fn vector_append(v: Vector a, val: a) -> Vector a
+export extern fn vector_concat(a: Vector x, b: Vector x) -> Vector x
+export extern fn vector_from_list(xs: List a) -> Vector a
 
 # Raw map: a persistent AVL tree keyed by String. `Dict` and `Set` both wrap it.
-extern fn map_empty() -> Map v
-extern fn map_get(m: Map v, key: String) -> Maybe v
-extern fn map_set(m: Map v, key: String, val: v) -> Map v
-extern fn map_remove(m: Map v, key: String) -> Map v
-extern fn map_size(m: Map v) -> Int
-extern fn map_keys(m: Map v) -> List String
-extern fn map_nth_key(m: Map v, n: Int) -> Maybe String
-extern fn map_nth_value(m: Map v, n: Int) -> Maybe v
+export extern fn map_empty() -> Map v
+export extern fn map_get(m: Map v, key: String) -> Maybe v
+export extern fn map_set(m: Map v, key: String, val: v) -> Map v
+export extern fn map_remove(m: Map v, key: String) -> Map v
+export extern fn map_size(m: Map v) -> Int
+export extern fn map_keys(m: Map v) -> List String
+export extern fn map_nth_key(m: Map v, n: Int) -> Maybe String
+export extern fn map_nth_value(m: Map v, n: Int) -> Maybe v
 
 # Bytes primitives are NOT declared here. They live in stdlib.bytes, which declares the full set
 # (these seven plus bytes_to_utf8 and the bytes_builder_* family) and must be imported explicitly.
 # `Bytes` itself stays a prelude type: it is named in signatures across net/http/crypto.
 
 # Mutable references
-extern fn ref_new(val: a) -> Ref a !{IO}
-extern fn ref_read(r: Ref a) -> a !{IO}
-extern fn ref_write(r: Ref a, val: a) -> Unit !{IO}
+export extern fn ref_new(val: a) -> Ref a !{IO}
+export extern fn ref_read(r: Ref a) -> a !{IO}
+export extern fn ref_write(r: Ref a, val: a) -> Unit !{IO}
 
 # Mutable vectors and matrices now live in stdlib.mutable (import explicitly).
 

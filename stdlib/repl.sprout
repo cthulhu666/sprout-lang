@@ -170,13 +170,14 @@ export fn stdlib_module_completion_names() -> Vec String =
       ++ "repl rng scram sort stamped string task template terminal test time unsafe url uuid version")
 
 # The prelude is in scope unqualified, so BOTH its exports and its externs are
-# offered bare. The externs are the ones that were missing entirely: `print`,
-# `panic`, `int_to_string`, `str_len` and 40 others.
+# offered bare: `print`, `panic`, `int_to_string` and the rest. Only the externs written
+# `export` are, since the others are private to the prelude and the stdlib and an
+# application is refused them.
 export fn prelude_completion_names() -> Vec String !{IO} =
   match fs.read_text("stdlib/prelude.sprout") with
   | Err msg -> panic("cannot read " ++ msg)
   | Ok content ->
-      match module_surface_names(content) with
+      match surface_names_with(parser.surface_exported_globals, content) with
       | (public, globals) -> append_names_from_vec(public, globals, 0)
 
 fn append_names_from_vec(acc: Vec String, names: Vec String, index: Int) -> Vec String =
@@ -314,11 +315,15 @@ export fn module_public_names(content: String) -> Vec String =
 
 # Tokenizes and scans once; (qualifiable names, bare globals). Empty pair on a lex error.
 export fn module_surface_names(content: String) -> (Vec String, Vec String) =
+  surface_names_with(parser.surface_globals, content)
+
+# `globals_of` picks which externs count: every one the module declares, or the exported ones.
+fn surface_names_with(globals_of: parser.ModuleSurface -> List String, content: String) -> (Vec String, Vec String) =
   match lexer.tokenize_source(content) with
   | Err _ -> (vec_empty(), vec_empty())
   | Ok toks ->
       let surface = parser.scan_module_surface(toks)
-      in (public_names_from_tokens(toks, surface), vec_from_list(parser.surface_globals(surface)))
+      in (public_names_from_tokens(toks, surface), vec_from_list(globals_of(surface)))
 
 fn public_names_from_tokens(toks: Vec token.Token, surface: parser.ModuleSurface) -> Vec String =
   match parser.parse_program(toks) with

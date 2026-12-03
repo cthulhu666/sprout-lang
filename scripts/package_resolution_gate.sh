@@ -335,12 +335,26 @@ for order in ab ba; do
     --package-root "$PKG_ROOT" "$FIX/app_extern_collision_$order.spr"
 done
 
-# The prelude's externs are exported implicitly.
+# A prelude extern is exported only when written `export extern fn`, like any module's.
 for shape in prelude_extern_reachable; do
   expect_clean "extern visibility ($shape): accepted" \
-    "extern visibility ($shape): a prelude extern was rejected" \
+    "extern visibility ($shape): an exported prelude extern was rejected" \
     --package-root "$PKG_ROOT" "$FIX/app_$shape.spr"
 done
+
+# One written without `export` is reachable from the stdlib's own modules only, so a package
+# module is refused, with the replacement named.
+expect_has "extern visibility: a package module cannot reach a private prelude extern" \
+  "extern visibility: expected a package module's \`str_len\` to be refused" \
+  '`str_len` is private to the prelude; use `string.length` from `stdlib.string`' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_prelude_extern_private.spr"
+
+# `stdlib` and `stdlib.*` are module names for files under the stdlib root only.
+expect_has "reserved module name: a package file declaring \`module stdlib.*\` is refused" \
+  "reserved module name: expected the package file's \`module stdlib.reserved\` to be refused" \
+  '`module stdlib.reserved` is reserved for the standard library; give this module another name' \
+  'reserved_name.sprout' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_reserved_module_import.spr"
 
 # A `no_prelude` file receives no externs: `str_len` is unknown until it declares it.
 expect_has "extern visibility: a no_prelude app gets no extern it did not declare" \

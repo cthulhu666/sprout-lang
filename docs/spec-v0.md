@@ -432,9 +432,21 @@ modules may reach it:
   there, or declare it in this module. When several modules declare it privately,
   the error names the first in bundle order, where a module's imports come before it.
 - Exportedness is decided per **name** across the build. An extern is exported if
-  any module that declares it writes `export extern fn`, or if the prelude declares it.
-  One module's private redeclaration cannot hide another module's exported extern from a
-  third.
+  any module that declares it writes `export extern fn`. The prelude follows the same
+  rule: its externs are exported only where it writes `export`. One module's private
+  redeclaration cannot hide another module's exported extern from a third.
+- A prelude extern written without `export` is also reachable from every module under the
+  stdlib root, the standard library's own modules, and from no other. The reference from
+  an application or a package module is a compile error that names the replacement where
+  there is one, as in
+  `str_find` is private to the prelude; use `string.find` from `stdlib.string`.
+  An extern whose signature writes `local` (below) is not reachable this way.
+- `module stdlib` and `module stdlib.<name>` are **reserved**. A file outside the stdlib
+  root that declares one, whether the entry or an imported package module, is a compile
+  error, so a file cannot gain the stdlib's access, or `unsafe_pure` (§6), by taking its
+  module name. Paths are compared lexically, so an entry file spelled relative to an absolute
+  root also counts when it ends in the root's directory name and the path its module name
+  gives (`stdlib/compiler/token.sprout` for `stdlib.compiler.token`).
 - An **exported** extern is reachable by its bare name from anywhere its declaring
   module is part of the build. Importing the module — under any alias, or
   selectively for some unrelated name — is what puts it there.
@@ -1721,8 +1733,8 @@ same declaration may be what determines it, and both orders must give the same
 answer:
 
 ```sprout
-fn early(p) = str_len(p.x) + zero(p)   # `.x` read before `zero` pins `p` to `P`
-fn late(p)  = zero(p) + str_len(p.x)   # `zero` first — same program, same verdict
+fn early(p) = string.length(p.x) + zero(p)   # `.x` read before `zero` pins `p` to `P`
+fn late(p)  = zero(p) + string.length(p.x)   # `zero` first — same program, same verdict
 ```
 
 Both are rejected, for the same reason: `P.x` is an `Int`, not a `String`. (The
@@ -2723,7 +2735,8 @@ Effect note for v0:
   `unsafe_pure(action: local Unit -> a !{IO}) -> a where linear a`, which runs `action(())` and gives its result a
   pure type. The caller asserts that, apart from a trap, the action's effects are observable only
   through its result. It is a compiler intrinsic with no C symbol, reserved for the stdlib
-  modules the compiler lists (`stdlib.linvec`): a reference from any other module, a declaration
+  modules the compiler lists (`stdlib.linvec`; module names under `stdlib` belong to the stdlib
+  root, §"Externs are outside the module system"): a reference from any other module, a declaration
   outside `stdlib.unsafe` and `export` on it are compile errors. Its argument must be a lambda
   literal, and the name cannot be used as a value. Design: `docs/unsafe-primitives-v0.md`.
 - A builtin uses `!{IO}` when evaluating the call may interact with runtime or

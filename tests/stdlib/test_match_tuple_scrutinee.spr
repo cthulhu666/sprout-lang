@@ -1,6 +1,10 @@
 import stdlib.test (check_eq, run_suite)
 import stdlib.string as string
 
+# This file exercises the primitive itself. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn str_char_at(s: String, i: Int) -> Maybe Char
+
 # `match (a, b) with` over a tuple literal binds each arm's fields straight to the
 # element values, with no tuple built (docs/compiler-internals.md §Tuple-CPR).
 # These cases pin behaviour across arm shapes, nesting and the `let` forms that

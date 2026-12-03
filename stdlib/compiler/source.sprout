@@ -285,7 +285,8 @@ export fn canonical_name_message(marked: String) -> String =
 # ── Private externs ──────────────────────────────────────────────────────────
 #
 # An extern is reachable only from a module that declares it, unless some declaring
-# module writes `export extern fn` (or it is the prelude's). One whose
+# module writes `export extern fn`; the prelude follows this like any module, except that a
+# stdlib module may also reach a prelude extern written without `export`. One whose
 # signature writes `local` stays private whatever is written. The bundler MARKS a bare
 # reference from any other module with this prefix, on the same terms as
 # `canonical_marker` (no error channel there; a marked name resolves nowhere; `infer`
@@ -328,6 +329,8 @@ export fn private_extern_message(marked: String) -> String =
   else if kind == "local" then
     "`" ++ name ++ "` is private to " ++ describe_declaring_module(module)
       ++ ": an extern whose signature writes `local` is reachable only from the module that declares it, because `local` on an extern is a promise the compiler cannot check, kept only by that module's own callers (spec-v0 §Externs)"
+  else if module == "" then
+    "`" ++ name ++ "` is private to the prelude" ++ replacement_tail(name)
   else
     "`" ++ name ++ "` is private to " ++ describe_declaring_module(module)
       ++ ". Mark it `export extern fn` there, or declare it in this module"
@@ -338,6 +341,26 @@ export fn private_extern_message(marked: String) -> String =
         parts = string.split_once(":", after_kind)
         module = match parts with | Just (m, _) -> m | Nothing -> ""
         name = match parts with | Just (_, n) -> n | Nothing -> after_kind
+
+# What an application writes instead of a private prelude extern, verified against the
+# functions' signatures; `Nothing` for `str_starts_with_at_byte`, whose byte offset no `string`
+# function takes.
+fn prelude_extern_replacement(name: String) -> Maybe String =
+  match name with
+  | "str_len" -> Just("`string.length` from `stdlib.string`")
+  | "str_slice" -> Just("`string.slice` from `stdlib.string`")
+  | "str_char_at" -> Just("`string.char_at` from `stdlib.string`")
+  | "str_find" -> Just("`string.find` from `stdlib.string`")
+  | "str_byte_at" -> Just("`string.byte_at_or` from `stdlib.string`")
+  | "str_concat" -> Just("`++`")
+  | "str_compare" -> Just("`compare`")
+  | "string_concat_many" -> Just("`mconcat`")
+  | _ -> Nothing
+
+fn replacement_tail(name: String) -> String =
+  match prelude_extern_replacement(name) with
+  | Just replacement -> "; use " ++ replacement
+  | Nothing -> ""
 
 # `export` on an extern whose signature writes `local` is an error, not a no-op.
 export fn export_local_extern_message(module: String, name: String) -> String =

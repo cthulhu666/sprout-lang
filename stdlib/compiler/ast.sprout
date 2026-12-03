@@ -642,7 +642,7 @@ export type Representation (..) =
 
 # Whether an `extern fn` is reachable outside its declaring module: `export extern fn`
 # is `Exported`, a bare `extern fn` is `Private`. Spec-v0 §"Externs are outside the
-# module system"; the prelude's externs are exported whatever it writes.
+# module system"; the prelude's externs follow the same rule.
 export type Visibility (..) =
   | Exported
   | Private

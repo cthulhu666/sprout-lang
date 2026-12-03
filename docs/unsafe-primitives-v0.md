@@ -35,9 +35,9 @@ Goals:
 Non-goals:
 - User-level unsafe code, or any `trusted` marker users could write.
 - Defending against a deliberate spoof. A module's name is its header
-  (`bundler.scan_module_name`), and nothing compares it with the import path that loaded the file,
-  so any file headed `module stdlib.linvec` or `module stdlib.unsafe`, entry or imported, passes
-  the gate. Such a user could already declare any C function pure through an extern.
+  (`bundler.scan_module_name`). The bundler refuses `module stdlib` and `module stdlib.*` in a
+  file outside the stdlib root (string-api-v0 §3.1), so a header cannot claim `stdlib.linvec` or
+  `stdlib.unsafe`. A user could still declare any C function pure through an extern.
 - Gating extern declarations. User code declares externs (uncharted-suns `loam/gfx.sprout`,
   `loam/audio.sprout`, `loam/digest.sprout`, `game/wire_json.sprout`; sprout-sqlite's FFI), and a
   user extern can still state a C function pure. That hole is unchanged (§8).
@@ -226,8 +226,9 @@ for linvec users changes (the `declare` lines and the calls).
 ## 7. Tests
 
 - Conformance `type_error/`: a user module that imports `stdlib.unsafe` and calls `unsafe_pure`; a
-  user module declaring `extern fn unsafe_pure`; an entry file headed `module stdlib.unsafe` that
-  writes `export extern fn unsafe_pure` (rule 2's message, not §3's).
+  user module declaring `extern fn unsafe_pure`; `export` on the declaration in `stdlib.unsafe`
+  (rule 2's message, not §3's), in `tests/stdlib/compiler/test_unsafe_pure_declaration.spr`
+  against a stand-in stdlib root, because an entry file can no longer take that module's name.
 - Conformance `run/`: a user module that imports `stdlib.unsafe` and never references
   `unsafe_pure` compiles and runs; a user function whose parameter is named `unsafe_pure` calls
   the parameter.

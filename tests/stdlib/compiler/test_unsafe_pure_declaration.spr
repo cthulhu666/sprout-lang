@@ -1,0 +1,43 @@
+module main
+import stdlib.test (new_state, assert_true, assert_eq, summary)
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.source as source
+import stdlib.fs as fs
+import stdlib.string as string
+
+# `unsafe_pure` may be declared only in `stdlib.unsafe`, and never exported. An entry file cannot
+# take that module's name (it is reserved), so the suite bundles against a stand-in stdlib
+# root whose `unsafe.sprout` is the declaring module.
+
+let root: String = "/tmp/sprout_unsafe_pure_declaration_root"
+
+let entry_path: String = "/tmp/sprout_unsafe_pure_declaration_entry.spr"
+
+let entry_src: String = "module main\nimport stdlib.unsafe\n\nfn main() -> Unit = ()\n"
+
+let decl: String = "extern fn unsafe_pure(action: local Unit -> a !{IO}) -> a where linear a\n"
+
+fn unsafe_src(declaration: String) -> String =
+  "module stdlib.unsafe\n\n" ++ declaration
+
+# The bundle's error message, or "" when it bundles.
+fn bundle_message(unsafe_module: String) -> String !{IO} =
+  do
+    fs.make_dir_all(root)
+    fs.write_text(root ++ "/prelude.sprout", "extern fn __unused() -> Int\n")
+    fs.write_text(root ++ "/unsafe.sprout", unsafe_module)
+    fs.write_text(entry_path, entry_src)
+    r <- bundler.bundle_file(source.FilePath(entry_path), source.StdlibRoot(root))
+    match r with
+    | bundler.BundleErr _ msg -> msg
+    | bundler.BundleOk _ -> ""
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    private_msg <- bundle_message(unsafe_src(decl))
+    exported_msg <- bundle_message(unsafe_src("export " ++ decl))
+    assert_eq(state, "a private declaration in stdlib.unsafe bundles", private_msg, "")
+    assert_eq(state, "`export` on the declaration is refused", exported_msg, source.unsafe_pure_export_message)
+    assert_true(state, "the refusal says what to remove", string.contains("Remove `export`", exported_msg))
+    summary(state)

@@ -2,27 +2,19 @@ module stdlib.string
 import stdlib.bytes as bytes
 import stdlib.unicode.utf8 as utf8
 
-# String primitives owned by this module rather than by the prelude, bar one.
+# The string API. The prelude declares the char-indexed externs (`str_len`, `str_slice`,
+# `str_char_at`, `str_find`, `str_concat`, `str_compare`) and the two byte reads
+# (`str_starts_with_at_byte`, `str_byte_at`) without `export`: they are private to the prelude
+# and to the standard library's modules, so this module's functions are what an application
+# calls (docs/string-api-v0.md §3.1). This module declares the byte-indexed externs, the
+# whole-string splitters and the codepoint-level Char conversions itself.
 #
-# The prelude keeps the CHAR-INDEXED core that every program uses without thinking —
-# `str_len`, `str_slice`, `str_char_at`, `str_find`, `str_starts_with`, `str_concat`,
-# `str_compare`, `char_to_string`. Those are beginner-facing ergonomics and stay globally
-# reachable. What lives here is the specialist surface: BYTE-indexed operations, whole-string
-# splitters, and codepoint-level Char conversion. The one exception is
-# `str_starts_with_at_byte`: the prelude declares it for its own number parsers (the prelude
-# cannot import this module), and a symbol is declared once, so it is not declared here. It is
-# global, and called by bare name like the rest.
-#
-# Byte offsets in particular are an encoding and performance concern, not a first-week one — a
-# caller reaching for `str_byte_len` over `str_len` is making a deliberate choice, and an
-# explicit import is the right place to record it.
-#
-# Unlike stdlib.fs / stdlib.time / stdlib.terminal, consumers of these call them BY BARE NAME and
-# import this module only to bundle it. That is deliberate: `str_slice_bytes` sits in the
-# lexer's per-token path, so routing it through a wrapper would fold an unmeasured performance
-# change into a relocation refactor. Externs resolve by bare name wherever their module is
-# bundled (bundler.sprout:597 never registers them), so the import alone is sufficient — and a
-# consumer that forgets it gets `Unknown variable`, not a missing-import diagnostic.
+# A symbol is declared once (`just check-extern-signatures`), so this module does not redeclare
+# the prelude's; it calls them by bare name, as every stdlib module does. A consumer of the
+# externs declared here likewise calls them by bare name (`str_slice_bytes` sits in the lexer's
+# per-token path, where a wrapper would add an unmeasured cost) and imports this module only to
+# bundle it. Externs resolve by bare name wherever their module is bundled, so a consumer that
+# forgets the import gets `Unknown variable`, not a missing-import diagnostic.
 export extern fn str_byte_len(s: String) -> Int
 # O(byte_len), whatever the offset: the bounds check reads the CSTR header rather than
 # scanning. Byte-indexed substring; cheaper than str_slice when the caller already tracks

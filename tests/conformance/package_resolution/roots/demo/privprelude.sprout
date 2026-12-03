@@ -1,0 +1,4 @@
+module demo.privprelude
+
+# `str_len` is a private prelude extern: a package module cannot reach it.
+export fn twice_len(s: String) -> Int = str_len(s) * 2

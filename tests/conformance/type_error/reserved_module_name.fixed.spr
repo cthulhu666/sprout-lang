@@ -1,0 +1,5 @@
+module sneaky
+
+# `reserved_module_name.spr` with the module renamed.
+
+fn main() -> Unit !{IO} = print("x")

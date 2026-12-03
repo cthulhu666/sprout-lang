@@ -22,6 +22,10 @@ import stdlib.math as math
 import stdlib.string as string
 import stdlib.uuid as uuid
 
+# This file exercises the primitive itself. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn str_byte_at(s: String, i: Int) -> Maybe Int
+
 fn rem(a: Int, m: Int) -> Int =
   a - (a / m) * m
 

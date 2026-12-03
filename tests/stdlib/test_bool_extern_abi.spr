@@ -3,6 +3,10 @@ import stdlib.regex as regex
 import stdlib.terminal as terminal
 import stdlib.string as string
 
+# This file exercises the primitive itself. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
+
 # ABI guard for every builtin reached through `extern fn … -> Bool`.
 #
 # THE BUG THIS PINS. `extern fn … -> Bool` lowers to `declare i64 @f(…)`, so the

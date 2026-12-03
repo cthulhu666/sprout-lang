@@ -1,5 +1,9 @@
 import stdlib.test (check_eq, run_suite)
 
+# This file exercises the primitive itself. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn str_len(s: String) -> Int
+
 # Names the compiler writes reach the prelude's declarations whatever a local is
 # called, and `prelude.X` names the prelude's `X` beside a module's own
 # (docs/prelude-name-identity-v0.md).

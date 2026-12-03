@@ -5,3 +5,7 @@ instance ToString Foo
     do
       k <- str_len("foo")
       int_to_string(k)
+
+# The census pins the line numbers above, so the declaration goes last. `str_len` is private to
+# the prelude: this file declares it, with the prelude's signature.
+extern fn str_len(s: String) -> Int

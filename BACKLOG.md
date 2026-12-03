@@ -1470,8 +1470,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 - [ ] `P2` **Two string APIs with opposite conventions.** The prelude's `str_*` (`str_find` returns
   -1) overlap `stdlib.string` (`find` returns `Maybe`). Approved design: `docs/string-api-v0.md`.
-  Steps 1 and 2 (data-last `string`/`bytes`) landed, and the `no_prelude` floor is gone. Open:
-  make prelude `str_*` stdlib-internal and finish Rule 2 (§3.1, §3.3). Review §4.
+  Steps 1 and 2 (data-last `string`/`bytes`) landed, and so did Rule 1 (private prelude `str_*`)
+  and the `no_prelude` floor removal. Open: Rule 2 (§3.3) and the rest of step 3. Review §4.
 - [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `net.tcp_write` aborts
   on a send failure, so a peer reset kills the process. `http_server.serve*`
   panics on an accept failure and on a bad `max_live_connections`; `serve_pooled_with` returns

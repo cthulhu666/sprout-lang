@@ -4,6 +4,10 @@ import stdlib.terminal as terminal
 import stdlib.time as time
 import testsupport.cost (grow)
 
+# This file exercises the primitive itself. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
+
 # Pins the DEFINING property of the byte-offset string builtins (`str_byte_at` joined the
 # original two later): their cost must not depend on the length of the string being scanned.
 #

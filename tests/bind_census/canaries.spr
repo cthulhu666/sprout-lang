@@ -139,3 +139,7 @@ fn comprehended(n: Int) -> List Int !{IO} =
   [x for x in (do
     k <- ref_new(n)
     [n])]
+
+# The census pins the line numbers above, so the declaration goes last. `str_len` is private to
+# the prelude: this file declares it, with the prelude's signature.
+extern fn str_len(s: String) -> Int
