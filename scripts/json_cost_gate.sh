@@ -22,9 +22,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="${SPROUT_JSON_COST_BIN:-$ROOT/build/json_cost}"
 
 # Per input byte. Observed on the delta: 24 arena bytes (23.1, rounded up) and 852 swept per KiB
-# (0.83 per byte), with key sharing; 25 and 903 before it. Each ceiling allows ~1.4x the latter. The pre-#942 parser measured 43 arena bytes and
-# 1616 swept per KiB on this probe, so both ceilings fail it: the gate was verified against that
-# parser.
+# (0.83 per byte), with key sharing; 25 and 903 before it. Each ceiling allows ~1.4x the latter.
+# The pre-#942 parser measured 43 arena bytes and 1616 swept per KiB on this probe, so both
+# ceilings fail it: the gate was verified against that parser.
 #
 # BOTH counters are budgeted. `sprout_obj` is deliberately not: it does not count cstr
 # allocations, and the number slices and key strings this parser makes are cstrs, so an
@@ -151,6 +151,51 @@ if [ "$over" -ne 0 ]; then
   echo "      the ceiling; that is the bug this gate is for." >&2
 fi
 if [ "$over" -ne 0 ] || [ "$under" -ne 0 ]; then
+  exit 1
+fi
+
+# RECORDS ARM: key sharing. The probe's `records` document repeats four ~200-byte keys around small
+# ints, so an unshared parse slices every key and a shared one reuses the first record's. Arena
+# bytes per KiB of input, observed: 880 shared, 1958 unshared. The ceiling allows ~1.4x the shared
+# figure and fails the unshared one by 1.6x; the swept count barely moves, so it is not budgeted.
+MAX_RECORDS_ARENA_PER_KIB=1230
+MIN_RECORDS_ARENA_PER_KIB=440
+
+SPROUT_DEBUG_ALLOC=1 "$BIN" records > "$out_a" 2> "$err_a"
+status_a=$?
+SPROUT_DEBUG_ALLOC=1 "$BIN" records-parse > "$out_b" 2> "$err_b"
+status_b=$?
+if [ "$status_a" -ne 0 ] || [ "$status_b" -ne 0 ]; then
+  echo "FAIL: the records probe exited $status_a (build only) and $status_b (build and parse)" >&2
+  dump_probe
+  exit 1
+fi
+for f in "$err_a" "$err_b"; do
+  require_unique arena_bytes "$f"
+done
+r_bytes=$(sed -n 's/.*cost-probe bytes=\([0-9]*\).*/\1/p' "$out_b")
+r_bytes_a=$(sed -n 's/.*cost-probe bytes=\([0-9]*\).*/\1/p' "$out_a")
+r_values=$(sed -n 's/.*cost-probe values=\([0-9]*\).*/\1/p' "$out_b")
+# 5000 records of four members each, plus the array: 25001 values.
+if grep -q 'cost-probe error=' "$out_b" || [ -z "$r_bytes" ] || [ "$r_bytes" != "$r_bytes_a" ] \
+   || [ "$r_values" != "25001" ]; then
+  echo "FAIL: the records parse did not produce its 25001 values (bytes='$r_bytes' / '$r_bytes_a'" \
+       "values='$r_values')" >&2
+  dump_probe
+  exit 1
+fi
+r_arena=$(( $(counter arena_bytes "$err_b") - $(counter arena_bytes "$err_a") ))
+r_per=$(( (r_arena * 1024 + r_bytes - 1) / r_bytes ))
+echo "==> json records cost: ${r_per} arena bytes per KiB (${r_arena} over ${r_bytes} bytes)"
+if [ "$r_per" -gt "$MAX_RECORDS_ARENA_PER_KIB" ]; then
+  echo "FAIL: $r_per arena bytes per KiB on repeated records exceeds" \
+       "$MAX_RECORDS_ARENA_PER_KIB." >&2
+  echo "      Sibling records no longer share their keys (\`p_string\` in stdlib/json.sprout)." >&2
+  exit 1
+fi
+if [ "$r_per" -lt "$MIN_RECORDS_ARENA_PER_KIB" ]; then
+  echo "FAIL: $r_per arena bytes per KiB on repeated records is below the floor of" \
+       "$MIN_RECORDS_ARENA_PER_KIB; check what the records probe parses." >&2
   exit 1
 fi
 

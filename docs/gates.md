@@ -857,9 +857,14 @@ argument `parse`, and the budget is on the **difference** of the two `SPROUT_DEB
 
 Budgeted: `arena_bytes` and `gc_swept`, never `sprout_obj` alone, which does not count cstrs (the
 key and number slices). Swept is per KiB because per byte it rounds to 0 or 1. Observed on the
-delta: 25 arena bytes and 903 swept per KiB; ceilings 34 and 1265, floors 17 and 600. The floors
-guard against a probe whose parse stops early; a `values` count and an `error=` line in the probe's
-output are checked for the same reason.
+delta: 24 arena bytes and 852 swept per KiB (25 and 903 before key sharing); ceilings 34 and 1265,
+floors 17 and 600. The floors guard against a probe whose parse stops early; a `values` count and
+an `error=` line in the probe's output are checked for the same reason.
+
+**Records arm.** Those ceilings sit above the pre-sharing figures, so they cannot see sibling
+records stop sharing key strings. A second document (arguments `records` / `records-parse`)
+repeats four ~200-byte keys around small ints, so keys dominate an unshared parse: 880 arena bytes
+per KiB shared, 1959 unshared. Ceiling 1230, floor 440; it fails a parser without sharing.
 
 Added with the #942 fix (75 MB in 4-5 s). On the pre-fix parser the same probe measures 43 arena
 bytes and 1616 swept per KiB, so both ceilings fail it. The delta repeats exactly, but it is not a
