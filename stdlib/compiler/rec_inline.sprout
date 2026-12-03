@@ -25,7 +25,9 @@ import stdlib.string as string
 # context, so the builders it calls inline in turn and its record lets split. That re-walk can
 # nest without end, so each top-level declaration (and each instance method) has a budget of
 # `inline_budget` nodes: an inline spends the size of the callee's prepared body, and a call the
-# budget cannot cover stays a call. A record that then has a bare use stays boxed.
+# budget cannot cover stays a call. A record that then has a bare use stays boxed. The budget a
+# split will need is held back while the nodes that lead to it walk (the copy of a branch builder,
+# the body of a branching let), so nothing inlined on the way spends it.
 #
 # A callee body may hold `if` and `match` with any patterns. One whose tail branches into record
 # literals, variables and constants of the result record (past one-arm lets, in every branch) is
@@ -36,7 +38,13 @@ import stdlib.string as string
 # order, each the same branches with every tail replaced by that field. A field that is itself a
 # record splits again: after a split the generated field lets are walked like source lets (in
 # `walk_let`), so a builder call, literal or branch among them splits in turn. That ends: every
-# step replaces a record-valued let by lets of its parts, and a branch copy spends the budget.
+# step replaces a record-valued let by lets of its parts, and a branch copy spends the budget. The
+# re-walk of the generated lets runs only when what it walks fits the budget left, so a chain of
+# such lets does not walk its scope once per link.
+#
+# Before the walk, a builder call at a branch tail counts as a literal only if it inlines to a tail
+# a copy can repeat: every argument call-free, and the builder's own leading lets too
+# (`tail_builder_call`). Else the let would inline both calls and then split nothing.
 #
 # Order. The original evaluates the scrutinee, the chosen arm's own lets, then the fields in
 # declaration order. The split evaluates the scrutinee once, then for each field in declaration
@@ -128,10 +136,11 @@ fn pure_name(d: typed_ast.TypedDecl) -> Maybe String =
 
 # A callee that may inline: its parameter names, which of them are field-only (parallel to
 # `params`), its body with its own calls already prepared, what its body builds (`Build`), the
-# body's node count, the budget a split of its result costs (0 unless a branch builder), and its
-# free names: the top-level names the body reads, through the calls already inlined into it as well.
+# body's node count, the budget a split of its result costs (0 unless a branch builder), whether
+# the body can sit at the tail of a branch that is copied for each field (`flat_tail`), and its free
+# names: the top-level names the body reads, through the calls already inlined into it as well.
 type Callee = (params: List String, field_only: List Bool, body: typed_ast.TypedExpr, builder: Build,
-               size: Int, split: Int, free: List String)
+               size: Int, split: Int, flat_tail: Bool, free: List String)
 
 # What a callee's result is, past its leading lets: a record literal (`BuildLit`), a branching
 # expression whose every tail is a literal, a variable or a constant of the record and at least
@@ -258,6 +267,7 @@ fn callee_of(params: List ast.Param, body: typed_ast.TypedExpr, cx: Ctx, top: Se
     if size > inline_limit then Nothing
     else Just(Callee(params = names, field_only = list_map(splittable(_, cx, body), names),
                      body = body, builder = build, size = size, split = split_cost(build, body, cx),
+                     flat_tail = is_just(tail_size(body, cx, false, set_empty())),
                      free = set_to_list(free_names(body, set_from_list(names), set_empty()))))
 
 # The budget a split of the callee's result costs once it inlines under `OnlyFields`: the nodes a
@@ -266,7 +276,7 @@ fn callee_of(params: List ast.Param, body: typed_ast.TypedExpr, cx: Ctx, top: Se
 fn split_cost(build: Build, body: typed_ast.TypedExpr, cx: Ctx) -> Int =
   match build with
   | BuildBranch rname ->
-      (list_length(maybe_with_default([], dict_get(rname, cx.recs))) - 1) * skeleton_size(tail_expr(body))
+      split_spend(maybe_with_default([], dict_get(rname, cx.recs)), tail_expr(body))
   | BuildLit _ -> 0
   | BuildNone -> 0
 
@@ -455,22 +465,26 @@ fn walk_match(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, branches: List
 
 # `f(args)`, when `f` is a callee, a record allocation goes away, the budget covers the body and
 # the copy would not read a local in place of a top-level (`captures`): copy its body in and walk
-# the copy, whose calls may now inline in turn. Otherwise the arguments walk as values.
+# the copy, whose calls may now inline in turn. Otherwise the arguments walk as values. The split
+# the inline commits to (`split_extra`) is held out of the budget the copy walks with, so an inline
+# inside the copy cannot spend its share, and handed back after: the split spends it later.
 fn walk_call(e: typed_ast.TypedExpr, f: String, args: List typed_ast.TypedExpr, t: types.Type,
              p: source.SourcePos, dm: Demand, cx: Ctx, g: Gen) -> (typed_ast.TypedExpr, Bool, Gen) =
   match callee_at(f, cx) with
   | Just c ->
-      if inlines(c, args, dm, cx) && c.size + split_extra(c, args, cx) <= g.budget
-      then
-        let (copy, n1) = instantiate(c, args, t, p, g.n)
-            (r, _, g2) = walk(copy, dm, cx, Gen(n = n1, budget = g.budget - c.size))
-        in (r, true, g2)
-      else walk_children(e, cx, g)
+      let extra = split_extra(c, args, cx)
+      in if inlines(c, args, dm, cx) && c.size + extra <= g.budget
+         then
+           let (copy, n1) = instantiate(c, args, t, p, g.n)
+               (r, _, g2) = walk(copy, dm, cx, Gen(n = n1, budget = g.budget - c.size - extra))
+           in (r, true, g2 with (budget = g2.budget + extra))
+         else walk_children(e, cx, g)
   | Nothing -> walk_children(e, cx, g)
 
 # What inlining `c` also commits the budget to. A branch builder inlined for its result is split
-# afterwards, which costs `c.split`; a call a flat argument inlines is not counted on to split. So
-# a split the budget cannot pay is not started: no copy of the body is left behind.
+# afterwards, which costs `c.split`; a call a flat argument inlines is not counted on to split (that
+# is `walk_let`'s reservation). So a split the budget cannot pay is not started: no copy of the body
+# is left behind.
 fn split_extra(c: Callee, args: List typed_ast.TypedExpr, cx: Ctx) -> Int =
   if has_flat_arg(c.field_only, args, cx) then 0 else c.split
 
@@ -525,7 +539,10 @@ fn arg_binding(p: source.SourcePos, b: (String, typed_ast.TypedExpr)) ->
 # A variable's field, or a field of one (`a.v`, `a.v.x`): a load of an existing value, with no
 # effect and no trap. It substitutes like a variable, so the copy reads `a.v` where it read the
 # parameter, and a split of `a` rewrites those reads to the field's own variable, which a let of
-# the read (`let p = a.v`) would hide as a bare use.
+# the read (`let p = a.v`) would hide as a bare use. Moving it after a later argument is safe: a read
+# of an owned linear record is a use, so the same call cannot also consume it (the checker rejects
+# `mk(h.n, total(step(h)))`: "linear value 'h' is used more than once"); a borrowed one cannot be
+# consumed; a non-linear record is immutable.
 fn is_field_read(e: typed_ast.TypedExpr) -> Bool =
   match e with
   | typed_ast.TGetField (typed_ast.TVar _ _ _) _ _ _ -> true
@@ -701,47 +718,88 @@ fn rename_patterns(pats: List ast.Pattern, env: Dict Sub, n: Int) -> (List ast.P
 # expression of them (`record_source`) and `body` only reads `x` by field or hands it to a
 # field-only parameter, `x` is expected to split: `scrut` walks as read by field. `x` is flat in
 # `body` only if the walked `scrut` then ends in a record literal or a branch builder's branches
-# (`ends_in_record`). A builder call the budget kept from inlining is still a call, so `x` stays an
+# (`split_value_cost`). A builder call the budget kept from inlining is still a call, so `x` stays an
 # allocated result and a callee that takes it must not inline. With `x` flat, the calls in `body`
 # that take it inline: one walk for a cycle ("`x` splits iff the call inlines iff `x` is flat").
 # The split runs only when `x` was flat (a let that does not expect to split cannot: the check
 # with callees is the looser one) and on what the walk produced; when the budget kept a call in
 # `body` from inlining, `x` has a bare use left, `subst` refuses, and the let stays.
 #
+# A branching value costs budget to split (`split_spend`). That cost is held out of the budget the
+# body walks with, so the inlines `x` being flat allows cannot spend it; it is handed back before
+# the split, which spends it. If the budget cannot pay it, `x` is not flat: no call in `body`
+# inlines on its account, and the let stays. A literal value costs nothing to split.
+#
 # The field lets a split makes (not the pass-made lets floated out of the value, which were walked)
 # are walked again, once, when one of the fields is itself a record source: a `Vec3` field of a
 # split `Quat`, built by a call or a branch, splits in turn, and the body, which read it through a
-# call that needed a flat argument, now inlines. A split inside that walk walks its own field
-# lets the same way. Each step replaces a record-valued let by lets of its fields, whose values are
-# parts of the original, and a branch copy spends budget, so the walk ends.
+# call that needed a flat argument, now inlines. That walk covers the new lets and the body under
+# them, which the first walk did too, so a chain of such lets would walk the rest of its scope once
+# per link. It runs only when what it walks is no larger than the budget left (`rewalk_split`);
+# otherwise the split stays plain. Each walk is then at most `inline_budget` nodes plus the inlines
+# it spends. A split inside that walk walks its own field lets the same way. Each step replaces a
+# record-valued let by lets of its fields, whose values are parts of the original, and a branch
+# copy spends budget, so the walk ends.
 fn walk_let(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, x: String, vp: source.SourcePos,
             body: typed_ast.TypedExpr, t: types.Type, p: source.SourcePos, dm: Demand, cx: Ctx, g: Gen) ->
     (typed_ast.TypedExpr, Bool, Gen) =
   let expected = split_expected(scrut, x, body, cx)
       (s, ch1, g1) = walk(scrut, if expected then OnlyFields else AsValue, cx, g)
-      flat_x = expected && ends_in_record(s, cx)
+      (flat_x, held) = match (if expected then split_value_cost(s, cx) else Nothing) with
+                       | Just k -> if k <= g1.budget then (true, k) else (false, 0)
+                       | Nothing -> (false, 0)
       cx_body = bind_flat(cx, x, flat_x)
-      (b, ch2, g2) = walk(body, dm, cx_body, g1)
+      (b, ch2, g2) = walk(body, dm, cx_body, g1 with (budget = g1.budget - held))
+      g3 = g2 with (budget = g2.budget + held)
       rebuilt = if ch1 || ch2
                 then typed_ast.TMatch(s, [typed_ast.TypedMatchBranch(ast.VarPattern(x, vp), b)], t, p)
                 else e
-  in if !flat_x then (rebuilt, ch1 || ch2, g2)
+  in if !flat_x then (rebuilt, ch1 || ch2, g3)
      else
-       match split_let(rebuilt, cx, g2) with
+       match split_let(rebuilt, cx, g3) with
        | Just sp ->
-           if sp.nested
-           then
-             let (r, _, g3) = walk(sp.inner, dm, cx, sp.g)
-             in (let_chain(sp.floated, r, t), true, g3)
-           else (let_chain(sp.floated, sp.inner, t), true, sp.g)
-       | Nothing -> (rebuilt, ch1 || ch2, g2)
+           if sp.nested then rewalk_split(sp, t, dm, cx) else (let_chain(sp.floated, sp.inner, t), true, sp.g)
+       | Nothing -> (rebuilt, ch1 || ch2, g3)
 
-# Whether `e`, past its leading pass-made lets, is a literal of a non-linear record or branches
-# that end in them: what `split_let` takes apart.
-fn ends_in_record(e: typed_ast.TypedExpr, cx: Ctx) -> Bool =
+# A split whose field lets may split in turn: walked again when its size is at most the budget left.
+# The walk is not charged: charging the body's size too, which the inlines before it spent, left
+# `blend` short of budget for its last inlines. The count stops once it passes the budget, so the
+# check costs no more than the budget, and the walk no more than that.
+fn rewalk_split(sp: Split, t: types.Type, dm: Demand, cx: Ctx) -> (typed_ast.TypedExpr, Bool, Gen) =
+  let size = capped_size(sp.inner, 0, sp.g.budget)
+  in if size > sp.g.budget
+     then (let_chain(sp.floated, sp.inner, t), true, sp.g)
+     else
+       let (r, _, g1) = walk(sp.inner, dm, cx, sp.g)
+       in (let_chain(sp.floated, r, t), true, g1)
+
+# The nodes of `e`, counted up to `cap`: once the count passes `cap` it stops descending, so the
+# result is the size when that is at most `cap` and some larger number otherwise.
+fn capped_size(e: typed_ast.TypedExpr, acc: Int, cap: Int) -> Int =
+  if acc > cap then acc else capped_sizes(typed_ast.children(e), acc + 1, cap)
+
+fn capped_sizes(es: List typed_ast.TypedExpr, acc: Int, cap: Int) -> Int =
+  match es with
+  | [] -> acc
+  | [x | rest] -> if acc > cap then acc else capped_sizes(rest, capped_size(x, acc, cap), cap)
+
+# What `split_let` would spend on the walked value `e`: `Nothing` unless, past its leading pass-made
+# lets, it is a literal of a non-linear record (0) or branches that end in them (`split_spend`).
+fn split_value_cost(e: typed_ast.TypedExpr, cx: Ctx) -> Maybe Int =
   match peel_lets(e, []) with
-  | (_, typed_ast.TRecord rname _ _ _) -> dict_member(rname, cx.recs)
-  | (_, tail) -> is_branch(tail) && is_just(branch_record(tail, cx, false))
+  | (_, typed_ast.TRecord rname _ _ _) -> if dict_member(rname, cx.recs) then Just(0) else Nothing
+  | (_, tail) ->
+      if is_branch(tail)
+      then
+        let Just rname = branch_record(tail, cx, false) else Nothing
+            Just decl_names = dict_get(rname, cx.recs) else Nothing
+        in Just(split_spend(decl_names, tail))
+      else Nothing
+
+# The budget a split through the branches `tail` costs: its skeleton (`skeleton_size`) once for each
+# field after the first.
+fn split_spend(decl_names: List String, tail: typed_ast.TypedExpr) -> Int =
+  (list_length(decl_names) - 1) * skeleton_size(tail)
 
 # `cx` for the body of `let x`: `x` flat when it will split, and not flat otherwise, since it
 # shadows an outer variable of the same name.
@@ -783,7 +841,8 @@ type Tail = TailLit String | TailAtom | TailNo
 
 # The tails of `e`, past one-arm lets, joined: `TailLit` when every tail is a literal or an atom and
 # one at least is a literal. `soft` also counts a builder call as a literal, which walking the
-# value under `OnlyFields` makes one: what a let expects, before the walk.
+# value under `OnlyFields` makes one: what a let expects, before the walk. Only a call that inlines
+# to a copyable tail counts (`tail_builder_call`).
 fn tail_of(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool) -> Tail =
   match e with
   | typed_ast.TRecord rname _ _ _ -> TailLit(rname)
@@ -792,7 +851,7 @@ fn tail_of(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool) -> Tail =
   | typed_ast.TCall (typed_ast.TVar g _ _) gargs _ _ ->
       if soft
       then
-        match builder_call(g, gargs, cx) with
+        match tail_builder_call(g, gargs, cx) with
         | Just rname -> TailLit(rname)
         | Nothing -> TailNo
       else TailNo
@@ -802,6 +861,17 @@ fn tail_of(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool) -> Tail =
   | typed_ast.TIf _ then_e else_e _ _ ->
       join_tail(tail_of(then_e, cx, soft), tail_of(else_e, cx, soft))
   | _ -> TailNo
+
+# `builder_call` for a tail that inlines to something a copy for each field can repeat. Inlined at
+# a tail, an argument that is not a variable, literal or field read is let-bound in the arm, and a
+# builder's own leading lets stay there: each is a one-arm match whose scrutinee must be call-free
+# (`flat_size`), the arguments here and the callee's lets in `Callee.flat_tail`.
+fn tail_builder_call(g: String, gargs: List typed_ast.TypedExpr, cx: Ctx) -> Maybe String =
+  let Just c = callee_at(g, cx) else Nothing
+  in if c.flat_tail && all(tail_arg, gargs) then builder_call(g, gargs, cx) else Nothing
+
+fn tail_arg(a: typed_ast.TypedExpr) -> Bool =
+  vec_wrappers.is_atomic(a) || is_field_read(a) || is_just(flat_size(a))
 
 fn tail_of_read(base: typed_ast.TypedExpr) -> Tail =
   match base with
@@ -1127,7 +1197,7 @@ fn split_branch(x: String, vp: source.SourcePos, body: typed_ast.TypedExpr, t: t
                 tail: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> Maybe Split =
   let Just rname = branch_record(tail, cx, false) else Nothing
       Just decl_names = dict_get(rname, cx.recs) else Nothing
-      spend = (list_length(decl_names) - 1) * skeleton_size(tail)
+      spend = split_spend(decl_names, tail)
   in
     if spend > g.budget then Nothing
     else
