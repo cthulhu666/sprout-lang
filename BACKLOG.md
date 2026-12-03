@@ -1479,7 +1479,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P3` **Qualified modules repeat their name and export two names for one function.**
   `string.string_lines`, `json.json_get_int`, `rng.rng_next`, `process.proc_run`,
   `chan.chan_send`, `task.task_spawn`, `http_client.http_get`; and pairs `json.parse`/`json_parse`,
-  `string.words`/`split_words`, `bytes.length`/`bytes_length`, `terminal.write`/`term_write`,
+  `terminal.write`/`term_write`,
   `result_pipe*` aliasing `result_and_then`/`result_map`/`result_map_error`. `args` and `argv`
   differ by one letter and neither points to the other. Review §3.
 - [ ] `P3` **Stdlib errors have no common shape.** `fs.read_text` returns a `String` error, the

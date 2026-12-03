@@ -6,7 +6,8 @@
 # bench/native_runtime/bench.sh does.
 #
 # The builtin is gone after the commit that moved it, so build the baseline from that commit's
-# parent.
+# parent. The prelude wrapper `str_starts_with` is gone too (docs/string-api-v0.md step 3); the
+# bench source calls `string.starts_with`.
 #
 # usage: bench.sh build <name>      build bin/<name> and bin/<name>_compiler from the checked-out tree
 #        bench.sh run [rounds]      compare bin/baseline with bin/candidate (default 15)
