@@ -1,7 +1,10 @@
 import stdlib.test (check_eq, run_suite)
 import stdlib.string as string
 
-# Tests for the byte-indexed str_slice_bytes builtin.
+# Tests for the byte-indexed str_slice_bytes builtin. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String
+
 # str_slice_bytes(s, byte_start, byte_len) -> String
 # Caller is responsible for honoring UTF-8 codepoint boundaries; the runtime
 # panics if byte_start or byte_start+byte_len lands in the middle of a

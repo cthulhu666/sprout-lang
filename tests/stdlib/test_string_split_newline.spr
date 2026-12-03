@@ -1,0 +1,51 @@
+import stdlib.test (TestCase, check_eq, run_suite)
+import stdlib.string as string
+
+# Pins `string.split("\n", s)`, the whole-source line splitter of the compiler (module_loader,
+# formatter, lint_rules). It replaces the `str_split_lines` extern, whose contract this file was
+# written against: split on '\n' only; a '\r' stays on its line; a final '\n' leaves a trailing
+# empty segment; "" is one empty segment. Positions in the compiler are codepoint indices, so a
+# multi-byte line must come back whole.
+
+fn lines(s: String) -> Vec String = vec_from_list(string.split("\n", s))
+
+fn nth(v: Vec String, i: Int) -> String = vec_get_or(i, "<none>", v)
+
+fn count(label: String, s: String, expected: Int) -> TestCase =
+  check_eq(label ++ ": count", vec_length(lines(s)), expected)
+
+fn main() -> Unit !{IO} =
+  run_suite("string_split_newline", [
+    count("empty is one empty segment", "", 1),
+    check_eq("empty [0]", nth(lines(""), 0), ""),
+
+    count("no newline", "no newline", 1),
+    check_eq("no newline [0]", nth(lines("no newline"), 0), "no newline"),
+
+    count("two lines", "a\nb", 2),
+    check_eq("two lines [1]", nth(lines("a\nb"), 1), "b"),
+
+    count("trailing newline keeps an empty tail", "a\n", 2),
+    check_eq("trailing newline [0]", nth(lines("a\n"), 0), "a"),
+    check_eq("trailing newline [1] empty", nth(lines("a\n"), 1), ""),
+
+    count("lone newline", "\n", 2),
+    check_eq("lone newline [0]", nth(lines("\n"), 0), ""),
+    check_eq("lone newline [1]", nth(lines("\n"), 1), ""),
+
+    count("two trailing newlines", "a\n\n", 3),
+
+    count("blank middle line", "x\n\ny", 3),
+    check_eq("blank middle [1] empty", nth(lines("x\n\ny"), 1), ""),
+    check_eq("blank middle [2]", nth(lines("x\n\ny"), 2), "y"),
+
+    count("CRLF keeps the CR", "a\r\nb", 2),
+    check_eq("CRLF [0] keeps CR", nth(lines("a\r\nb"), 0), "a\r"),
+    check_eq("CRLF [1]", nth(lines("a\r\nb"), 1), "b"),
+
+    count("lone CR is not a separator", "a\rb", 1),
+
+    count("multi-byte lines", "héllo\n日", 2),
+    check_eq("multi-byte [0] intact", nth(lines("héllo\n日"), 0), "héllo"),
+    check_eq("multi-byte [1] intact", nth(lines("héllo\n日"), 1), "日")
+  ])

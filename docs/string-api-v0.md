@@ -2,8 +2,8 @@
 
 **Status:** end state (§3) approved 2026-12-02; stdlib access to prelude-private externs (§3.1)
 decided 2026-12-02: option (a). Per-function order (§4) and migration (§6) approved 2026-12-02.
-Steps 1 (#954), 2a (#956) and 2c landed in sprout, and 2b downstream; downstream 2c open. Step 3
-landed in part: Rule 1 and the floor removal.
+Steps 1 (#954), 2a (#956), 2b, 2c and 3 landed, in sprout and downstream. Step 3 is Rule 1
+(#963), the floor removal (#959) and Rule 2.
 
 **Spec impact:** changes spec §"Externs are outside the module system" and the spec section on the
 `no_prelude` floor. Also changes `docs/guidelines.md` §6.
@@ -165,17 +165,21 @@ A `no_prelude` file starts with nothing in scope and declares the externs it use
 `stdlib.string` is the string API for application code. The prelude keeps the class-based
 operations `++`, `<`/`compare`, `show` and `${…}`.
 - No prelude `str_*` name is public.
-- `stdlib.string` ends with no externs of its own.
+- `stdlib.string` ends with no externs of its own. Landed.
   - `str_byte_len` and `str_slice_bytes` move to the prelude (§3.1).
-  - `str_split_lines` and `split_words` stop being externs. In C they are one byte scan each
+  - `str_split_lines` and `split_words` stop being externs. In C they were one byte scan each
     (for `\n`; for ASCII space, tab, `\n`, `\r`) building a list of slices. In Sprout they are a
-    `str_byte_at` loop plus `str_slice_bytes`, still O(n), as `string_lines` and `words`.
-    `APPROVED_BUILTINS` gives neither a justification.
-  - Their stdlib callers (3 compiler files, `tui/text`) call the `string.*` function. Before the
-    compiler switches, time it on a large source: its uses split whole sources, not tokens.
+    byte loop plus `str_slice_bytes`, still O(n): `string.words`, and `string.split("\n", _)`
+    (which `string_lines` builds on) for the lines. Both C functions and their
+    `APPROVED_BUILTINS` entries are gone.
+  - Their stdlib callers (3 compiler files; `tui/text` has a `split_words` of its own and is
+    unaffected) call the `string.*` function, and so does uncharted-suns (#543). Timed first,
+    on `infer.sprout` (753 KB), the largest compiler source: `--phase check` and `--emit-ir` end
+    to end are within noise of the C version (medians 0.95 s and 2.1 s on a loaded machine);
+    `lint` is about 8% slower.
 - `stdlib.bytes`'s externs (`bytes_length`, `bytes_get`, `bytes_slice`, `bytes_from_utf8`) lose
-  `export` and stay private to `stdlib.bytes`.
-  - No other stdlib module calls them. Callers outside the stdlib (tests, uncharted-suns 1) move
+  `export` and stay private to `stdlib.bytes`. Landed.
+  - No other stdlib module calls them. Callers outside the stdlib (tests, uncharted-suns #542) moved
     to `bytes.length`, `get`, `slice` and `from_string`.
   - This also removes a public `bytes_get(b, i)` that would sit opposite `bytes.get(i, b)` after
     step 2.
@@ -271,7 +275,7 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
 
 1. **Callers outside `stdlib.*` move from `str_*` to `string.*`, keeping the same argument
    order.** Landed in sprout in #954. It removes nothing: `str_starts_with` and
-   `string.string_from_char` stay until step 3, since downstream repos still call them.
+   `string.string_from_char` stayed until step 3, since downstream repos still called them.
    - This covers tests, bench, examples and the downstream repos.
    - It is a pure rename for every function except `str_find`. Golden IR can check it, and the
      rename cannot misorder arguments.
@@ -312,8 +316,11 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      `export extern fn unsafe_pure` rule moved to `tests/stdlib/compiler/test_unsafe_pure_declaration.spr`,
      since an entry file can no longer take `stdlib.unsafe`;
    - Landed. `export` marks on the prelude externs: all but the nine private ones;
-   - `str_byte_len` and `str_slice_bytes` moved to the prelude; `str_split_lines` and
-     `split_words` rewritten in Sprout; `bytes_*` un-exported (§3.3);
+   - Landed. `str_byte_len` and `str_slice_bytes` moved to the prelude; `str_split_lines` and
+     `split_words` rewritten in Sprout and deleted from the runtime; `bytes_*` un-exported (§3.3).
+     `str_byte_len` joins `prelude_extern_replacement` (`string.byte_length`);
+     `str_slice_bytes` has no `string` form, so its message gives no replacement
+     (`type_error/private_prelude_extern_byte_len`, `private_prelude_extern_slice_bytes`);
    - Landed. For a prelude-private extern, the private-extern diagnostic reads only
      "`str_find` is private to the prelude; use `string.find` from `stdlib.string`", with the
      replacement for each of the nine (`type_error/private_prelude_extern_reached`);
@@ -337,8 +344,8 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      `test_unboxed_just_literal_runtime`, `test_match_tuple_scrutinee` and
      `compiler/test_unboxed_maybe_shadow` (the unboxed `match str_char_at(…)` path), and the
      line-pinned `bind_census` canaries (`canaries.spr`, `collide/dep.sprout`, re-pinned);
-   - remove `str_starts_with` and `string.string_from_char` (and its stdlib-reference entry),
-     once the downstream repos have migrated;
+   - Landed. `str_starts_with` and `string.string_from_char` removed, with the latter's
+     stdlib-reference entry. No downstream repo called either;
    - Landed. Floor comments in `ast.sprout`, `parser.sprout`, `source.sprout` and
      `compiler.sprout`, and the old-visibility-rule comments in them, the prelude's string-extern
      comment and the `stdlib/string.sprout` header.
@@ -383,7 +390,16 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
     included;
   - Landed. type_error: a `no_prelude` file calling `print_str` without declaring it;
   - Landed. package_resolution: `app_no_prelude_floor_extern` inverted;
-    `app_prelude_extern_reachable` keeps the exported `vector_length`.
+    `app_prelude_extern_reachable` keeps the exported `vector_length`;
+  - Landed. Rule 2: `test_string_words` (tabs, CR, LF, runs, UTF-8) and
+    `test_string_split_newline` (trailing newline, CRLF, lone CR, UTF-8) pin the splitters. Both
+    were run against the C functions first, case by case, before it was deleted. The C-side
+    `str_strings` cases for the two went with them;
+  - Landed. type_error: an app calling `str_byte_len` gets the `string.byte_length` hint, and
+    `str_slice_bytes` the no-public-form message;
+  - Landed. The `bytes_*` externs are private: the REPL completion and module-surface tests use
+    `stdlib.mutable`'s exported extern where they used `bytes_length`, and
+    `test_repl_completion_surface` checks `bytes_length` is not offered to an importer.
 
 ## 9. Docs
 

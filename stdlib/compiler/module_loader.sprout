@@ -182,7 +182,7 @@ fn join_wrapped_import(joined: String, lines: List String, depth: Int, next: sou
         join_wrapped_import(joined ++ " " ++ source.strip_line_comment(l), rest,
                             depth + source.line_paren_delta(l), after_line(next, l))
 
-# The start of the line after `line`, which starts at `pos`. `str_split_lines`
+# The start of the line after `line`, which starts at `pos`. Splitting on `"\n"`
 # drops only the `\n`, so the index advances by the line's codepoints plus one.
 fn after_line(pos: source.SourcePos, line: String) -> source.SourcePos =
   source.SourcePos(index = pos.index + str_len(line) + 1, line = pos.line + 1, column = 1)
@@ -205,7 +205,7 @@ fn collect_imports_from_lines(lines: List String, pos: source.SourcePos, acc: Li
         list_reverse(acc)
 
 export fn collect_imports(src: String) -> List ImportSpec =
-  collect_imports_from_lines(str_split_lines(src), source.SourcePos(index = 0, line = 1, column = 1), Nil)
+  collect_imports_from_lines(string.split("\n", src), source.SourcePos(index = 0, line = 1, column = 1), Nil)
 
 # ---------------------------------------------------------------------------
 # Module path resolution

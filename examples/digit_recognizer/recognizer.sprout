@@ -139,7 +139,7 @@ fn load_lines(lines: List String) -> List (MutVec Double, Int) !{IO} =
   | Nil -> Nil
   | Cons line rest ->
       do
-        let ints = parse_ints(split_words(line))
+        let ints = parse_ints(string.words(line))
         if list_fold(\ (acc, _) -> acc + 1, 0, ints) < n_in + 1 then load_lines(rest)
         else
           do
@@ -152,7 +152,7 @@ fn load_dataset(path: String) -> List (MutVec Double, Int) !{IO} =
   # Match fs.read_text directly: a do-bind would strip the Result wrapper.
   match fs.read_text(path) with
   | Err _ -> Nil
-  | Ok text -> load_lines(str_split_lines(text))
+  | Ok text -> load_lines(string.split("\n", text))
 
 # ---------------------------------------------------------------------------
 # Forward pass (writes into the ctx hidden/out buffers)

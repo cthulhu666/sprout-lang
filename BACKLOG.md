@@ -1078,8 +1078,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `range_fold`, or a `vec_build(n, f)` builder.
 - [ ] `P2` **`|>` silently swaps the arguments of primary-first two-input functions.**
   `x |> f(y)` is `f(y, x)`; when both parameters share a type the swap type-checks. Open:
-  `str_starts_with(s, prefix)` (removed in `docs/string-api-v0.md` step 3) and
-  `range_contains(range, x)` (a type error, not silent). Then a lint for a public function whose
+  `range_contains(range, x)` (a type error, not silent; `str_starts_with(s, prefix)` was removed
+  in `docs/string-api-v0.md` step 3). Then a lint for a public function whose
   first two parameters share a type, exempting deviations argued at their definition
   (`list_diff`, `set_diff`, `list_append`, `safe_div`, `ord_*`, which keep conventional order).
   `docs/stdlib-review-2026-12-02.md` §1.
@@ -1463,10 +1463,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 **Stdlib API consistency** — findings of `docs/stdlib-review-2026-12-02.md` ("Review" below)
 
-- [ ] `P2` **Two string APIs with opposite conventions.** The prelude's `str_*` (`str_find` returns
-  -1) overlap `stdlib.string` (`find` returns `Maybe`). Approved design: `docs/string-api-v0.md`.
-  Steps 1 and 2 (data-last `string`/`bytes`) landed, and so did Rule 1 (private prelude `str_*`)
-  and the `no_prelude` floor removal. Open: Rule 2 (§3.3) and the rest of step 3. Review §4.
 - [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `net.tcp_write` aborts
   on a send failure, so a peer reset kills the process. `http_server.serve*`
   panics on an accept failure and on a bad `max_live_connections`; `serve_pooled_with` returns

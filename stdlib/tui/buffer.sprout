@@ -135,7 +135,7 @@ fn continues(r: Run, s: String) -> Bool =
   | Typing n -> n < run_cap && is_one_key(s)
 
 # What a keystroke looks like from here: both widgets hand a single character
-# in (`string_from_char`), and a paste arrives whole through `Paste`. A newline
+# in (`char_to_string`), and a paste arrives whole through `Paste`. A newline
 # closes the run whatever its length.
 fn is_one_key(s: String) -> Bool = string.length(s) == 1 && s != "\n"
 

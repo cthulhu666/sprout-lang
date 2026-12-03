@@ -1,0 +1,7 @@
+module main
+
+# `private_prelude_extern_slice_bytes.spr` with the hint applied.
+
+extern fn str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String
+
+fn main() -> Unit !{IO} = print_str(str_slice_bytes("prelude", 3, 4))

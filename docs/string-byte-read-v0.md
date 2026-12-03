@@ -18,7 +18,8 @@ Sprout code cannot read one byte of a `String`. It has three workarounds, and ea
   in `uuid.sprout` and `compiler/source.sprout`. `json.is_num_byte_at` makes up to 15 of them to
   classify one byte.
 - **Keep the scan in C.** `str_len`, `str_char_at`, `str_slice`, `str_find`, `split_words` and
-  `str_split_lines` stay builtins partly for this reason.
+  `str_split_lines` stay builtins partly for this reason. (`split_words` and `str_split_lines`
+  became Sprout byte loops: [string-api-v0.md](string-api-v0.md) §3.3.)
 
 `str_char_at_byte` read a `Char` at a byte offset until 2026-06-28. It was removed (runtime review
 F3, `docs/archive/runtime-review-2026-06-27.md`) because it had no upper bound, and a `strlen`

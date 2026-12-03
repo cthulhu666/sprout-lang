@@ -105,7 +105,7 @@ fn main() -> Unit !{IO} =
   do
     let r = try_binds(1)
     print(int_to_string(maybe_with_default(0, r)))
-    print(int_to_string(bytes_length(bytes_from_utf8("x"))))
+    print(int_to_string(bytes.length(bytes.from_string("x"))))
 
 fn try_let_in(n: Int) -> Maybe Int !{IO} =
   let _ = try load(n) in Just(1)

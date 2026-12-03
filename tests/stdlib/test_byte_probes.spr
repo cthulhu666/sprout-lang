@@ -224,7 +224,7 @@ fn uuid_none(label: String, raw: String) -> TestCase =
 
 # `canonical` with the ASCII byte at `at` replaced.
 fn uuid_with(at: Int, c: String) -> String =
-  str_slice_bytes(canonical, 0, at) ++ c ++ str_slice_bytes(canonical, at + 1, 35 - at)
+  string.slice(0, at, canonical) ++ c ++ string.slice(at + 1, 35 - at, canonical)
 
 let dash_positions = [8, 13, 18, 23]
 let not_dash = ["0", "a", "_", ".", ",", "/", ":", " ", "+", "=", "x"]

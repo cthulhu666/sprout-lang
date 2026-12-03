@@ -2,7 +2,7 @@ import stdlib.test (check_eq, run_suite)
 import stdlib.string (repeat, string_lines)
 
 # Characterization test for string_lines, pinning its exact splitting contract so the O(n)
-# reimplementation (str_split_lines + post-pass) preserves behavior for its REPL/LSP/compiler
+# reimplementation (a byte-scan split + post-pass) preserves behavior for its REPL/LSP/compiler
 # consumers. Contract: split on '\n'; strip a '\r' immediately before a '\n' (CRLF); preserve
 # interior empty lines; NO trailing empty line after a final '\n'; "" -> no lines; a final
 # non-newline-terminated line keeps any trailing '\r'.

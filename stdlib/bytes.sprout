@@ -9,11 +9,11 @@ export fn utf8_error_message(err: Utf8Error) -> String =
   | Utf8DecodeError msg -> msg
 
 extern fn bytes_singleton(val: Int) -> Bytes
-export extern fn bytes_length(b: Bytes) -> Int
-export extern fn bytes_get(b: Bytes, i: Int) -> Maybe Int
-export extern fn bytes_slice(b: Bytes, start: Int, count: Int) -> Bytes
+extern fn bytes_length(b: Bytes) -> Int
+extern fn bytes_get(b: Bytes, i: Int) -> Maybe Int
+extern fn bytes_slice(b: Bytes, start: Int, count: Int) -> Bytes
 extern fn bytes_append(a: Bytes, b: Bytes) -> Bytes
-export extern fn bytes_from_utf8(s: String) -> Bytes
+extern fn bytes_from_utf8(s: String) -> Bytes
 extern fn bytes_to_utf8(b: Bytes) -> Result Utf8Error String
 extern fn bytes_builder_bytes(b: Bytes) -> Builder
 extern fn bytes_builder_u16_be(val: Int) -> Builder

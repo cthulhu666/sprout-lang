@@ -118,14 +118,14 @@ fn use_it() -> Int = vec_length(vec_singleton(7))
 `
 
 # An extern is never in a module's exported set at all (spec-v0 §"Externs are
-# outside the module system"), and `str_byte_len` is not even written `export`.
+# outside the module system"), though `vec_make_filled` is written `export`.
 # Listing it is still how its module gets bundled, so it has to be accepted —
 # rejecting it would advise adding `export`, which the parser discards.
 fn extern_imported_by_name() -> String =
   `module entry
-import stdlib.string (str_byte_len)
+import stdlib.mutable (vec_make_filled)
 
-fn use_it() -> Int = str_byte_len("hi")
+fn use_it() -> Int = vector_length(vec_make_filled(1, 0))
 `
 
 fn main() -> Unit !{IO} =

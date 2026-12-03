@@ -2247,7 +2247,7 @@ export extern fn to_double(n: Int) -> Double
 # Integer ranges need no externs: IntRange is an ordinary Sprout type declared
 # above, and `a..b` lowers to a `range_up` call.
 
-# String primitives. Nine externs, these seven and the two below, are written without `export`:
+# String primitives. Eleven externs, these seven and the four below, are written without `export`:
 # private to the prelude and reachable from the standard library's own modules, not from an
 # application or a package (docs/string-api-v0.md §3.1). An application uses the `stdlib.string`
 # function, `++`, `compare` or `mconcat`, and the diagnostic names which. Every other prelude
@@ -2259,22 +2259,27 @@ extern fn str_slice(s: String, start: Int, count: Int) -> String
 extern fn str_char_at(s: String, i: Int) -> Maybe Char
 extern fn str_find(haystack: String, needle: String) -> Int
 extern fn str_compare(a: String, b: String) -> Int
-# The byte-indexed surface (`str_byte_len`, `str_slice_bytes`) and the whole-string splitters
-# (`str_split_lines`, `split_words`) are declared in stdlib.string, not here.
+# The byte-indexed surface. `stdlib.string` declares none of it: the prelude's own `parse_int` and
+# `parse_double` scan their input by byte, `str_char_at` is O(i) per call, and the prelude cannot
+# import stdlib.string. A symbol is declared once (`just check-extern-signatures`), so every
+# stdlib module, `stdlib.string` included, uses these names as they are. The whole-string
+# splitters (`string.words`, `string.split`) are Sprout loops over them.
 #
-# `str_starts_with_at_byte` and `str_byte_at` are the exceptions: the prelude's own `parse_int`
-# and `parse_double` scan their input by byte, `str_char_at` is O(i) per call, and the prelude
-# cannot import stdlib.string. A symbol is declared once (`just check-extern-signatures`), so
-# stdlib.string does not declare them either; its callers and stdlib.json's use the names as
-# they are. Both read in place at a byte offset in O(1), and no offset makes either abort.
+# O(1): the byte count, read from the CSTR header.
+extern fn str_byte_len(s: String) -> Int
+# O(byte_len), whatever the offset: the bounds check reads the CSTR header rather than
+# scanning. Byte-indexed substring; cheaper than str_slice when the caller already tracks
+# byte positions (most compiler stdlib scanning loops).
+# CALLER CONTRACT: byte_start and byte_start+byte_len MUST land on UTF-8 codepoint
+# boundaries. The runtime panics on a mid-codepoint split rather than silently emitting
+# invalid UTF-8. For codepoint-indexed slicing of arbitrary user input, use `str_slice`
+# or `string.slice` instead.
+extern fn str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String
+# Both of the next two read in place at a byte offset in O(1), and no offset makes either abort.
 extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
 
 # O(1): byte `i` of `s` (0-255), or Nothing when `i` is out of range.
 extern fn str_byte_at(s: String, i: Int) -> Maybe Int
-
-# O(|prefix|). Global, and defined over the private extern above.
-export fn str_starts_with(s: String, prefix: String) -> Bool =
-  str_starts_with_at_byte(s, 0, prefix)
 
 # Raw vector — the PERSISTENT ops only. These back the immutable `Vec` whose combinators are
 # prelude code below, so they cannot move: the prelude has no imports (bundler.sprout:536) and a

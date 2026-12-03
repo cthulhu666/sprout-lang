@@ -12,7 +12,7 @@ extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
 # THE BUG THIS PINS. `extern fn … -> Bool` lowers to `declare i64 @f(…)`, so the
 # caller reads the full 64-bit return register and treats any nonzero value as
 # true. Four builtins were DEFINED as `_Bool` instead of `long long`:
-# str_starts_with_at_byte, str_starts_with (now Sprout, over the former), regex_is_match and
+# str_starts_with_at_byte, str_starts_with (since removed), regex_is_match and
 # term_is_interactive.
 # On x86-64 SysV a `_Bool` return lives in AL with the upper 56 bits of RAX
 # UNDEFINED — clang emits `sete %al` and leaves the previous call's return value

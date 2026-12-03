@@ -4,8 +4,9 @@ import stdlib.terminal as terminal
 import stdlib.time as time
 import testsupport.cost (grow)
 
-# This file exercises the primitive itself. It is private to the prelude, so the file
-# declares it, with the prelude's signature.
+# This file exercises the primitives themselves. They are private to the prelude, so the file
+# declares them, with the prelude's signatures.
+extern fn str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String
 extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
 
 # Pins the DEFINING property of the byte-offset string builtins (`str_byte_at` joined the

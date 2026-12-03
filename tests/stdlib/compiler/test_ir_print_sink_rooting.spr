@@ -60,8 +60,8 @@ fn pushes(sink: String) -> Int !{IO} =
     ir <- get_ir_or_msg("extern fn int_to_string(n: Int) -> String\n" ++ sink_src(sink))
     count(ir, "sprout_gc_push_i64_root")
 
-# `str_starts_with_at_byte` returns a Bool and only reads, so a one-call wrapper over it, the
-# prelude's `str_starts_with`, roots nothing; an unlisted callee roots both params.
+# `str_starts_with_at_byte` returns a Bool and only reads, so a one-call wrapper over it, as
+# `string.starts_with` is, roots nothing; an unlisted callee roots both params.
 fn starts_with_pushes(callee: String) -> Int !{IO} =
   do
     ir <- get_ir_or_msg(

@@ -13,9 +13,9 @@ import stdlib.test (check_eq, run_suite)
 # branch in ast_to_ir.sprout's TVar resolution.
 #
 # Real-world example of the shape:
-#   list_map(parse_int, string.split_words(s))
-# where `parse_int` is a prelude fn (`String -> Maybe Int`) and `split_words` an
-# extern in stdlib.string — a named fn passed by name as list_map's first
+#   list_map(parse_int, string.words(s))
+# where `parse_int` is a prelude fn (`String -> Maybe Int`) and `words` a
+# fn in stdlib.string — a named fn passed by name as list_map's first
 # argument, never called at that site.
 #
 # Implementation: M3 PR 6 mirrors direct codegen's emit_named_fn_wrapper_lines

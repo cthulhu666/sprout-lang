@@ -1,0 +1,7 @@
+module main
+
+# `str_slice_bytes` is private to the prelude and no `string` function takes a byte offset, so the
+# message has no replacement to name. It says how to reach the extern instead.
+
+fn main() -> Unit !{IO} = print_str(str_slice_bytes("prelude", 3, 4))
+#~^ ERROR

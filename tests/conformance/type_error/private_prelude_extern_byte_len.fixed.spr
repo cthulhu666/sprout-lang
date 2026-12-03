@@ -1,0 +1,6 @@
+module main
+import stdlib.string as string
+
+# `private_prelude_extern_byte_len.spr` with the hint applied.
+
+fn main() -> Unit !{IO} = print(int_to_string(string.byte_length("ab")))

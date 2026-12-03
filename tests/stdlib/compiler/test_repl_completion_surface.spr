@@ -87,14 +87,18 @@ fn main() -> Unit !{IO} =
       vec_length(bits_public) == 0)
 
     # --- a module with both kinds keeps them apart ---
-    bytes_src <- read_module(root, "bytes")
-    assert_true(state, "bytes offers its extern bytes_length",
-      offered("bytes_length", repl.module_global_names(bytes_src)))
-    assert_true(state, "bytes offers its exported fn length",
-      offered("length", repl.module_public_names(bytes_src)))
+    mutable_src <- read_module(root, "mutable")
+    assert_true(state, "mutable offers its extern vec_make_filled",
+      offered("vec_make_filled", repl.module_global_names(mutable_src)))
+    assert_true(state, "mutable offers its exported fn mutvec_len",
+      offered("mutvec_len", repl.module_public_names(mutable_src)))
 
     # --- what an importer may reach: only `export extern fn` ---
-    mutable_src <- read_module(root, "mutable")
+    bytes_src <- read_module(root, "bytes")
+    assert_true(state, "bytes offers its private extern bytes_length to itself",
+      offered("bytes_length", repl.module_global_names(bytes_src)))
+    assert_true(state, "bytes' private extern bytes_length is not offered to an importer",
+      offered("bytes_length", repl.module_reachable_global_names(bytes_src)) == false)
     assert_true(state, "mutable's private extern is not offered to an importer",
       offered("vector_mutset", repl.module_reachable_global_names(mutable_src)) == false)
     assert_true(state, "mutable's exported extern is offered to an importer",
