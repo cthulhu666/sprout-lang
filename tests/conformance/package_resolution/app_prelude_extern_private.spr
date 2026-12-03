@@ -1,0 +1,8 @@
+module main
+
+# A prelude extern written without `export` is private to the prelude and to the standard
+# library's own modules. This package module is neither.
+
+import demo.privprelude (twice_len)
+
+fn main() -> Unit !{IO} = print(int_to_string(twice_len("ab")))

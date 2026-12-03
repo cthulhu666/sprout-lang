@@ -1,5 +1,9 @@
 import stdlib.test (check_eq, run_suite)
 
+# This file exercises the primitive itself. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn string_concat_many(xs: List String) -> String
+
 type Total = (n: Int)
 
 instance Semigroup Total

@@ -1,0 +1,6 @@
+module stdlib
+#~^ ERROR
+
+# The bare name `stdlib` is reserved too.
+
+fn main() -> Unit !{IO} = print("x")

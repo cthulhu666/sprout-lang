@@ -50,9 +50,11 @@ contributes nothing and neither figure reproduces. See
 decision to remove it, which is a design change rather than a correction.
 
 Note that an extern is invisible to the module system — the bundler never
-registers extern names, so `export` on one is inert and a moved extern is still
+registers extern names into a module's bindings, so a moved extern is still
 called by **bare name**. Importing its module is what brings it into the build,
-not the import list's contents. A consumer that forgets the import gets
+not the import list's contents. `export extern fn` decides whether other modules
+may reach it; the prelude's externs follow that rule too (spec §"Externs are
+outside the module system"). A consumer that forgets the import gets
 `Unknown variable` from the typechecker or an undefined symbol at link time, not
 a missing-import diagnostic.
 
@@ -177,6 +179,12 @@ Pure value transforms and runtime-backed persistent data helpers:
 - `int_to_string(value: Int) -> String` (runtime primitive; public formatting should prefer `Show.to_string`)
 - `char_to_string(value: Char) -> String` (traps on `Char` 0: a `String` holds no NUL)
 - `char_from_codepoint(cp: Int) -> Char`
+Nine string externs, listed here and below, are **private to the prelude** and reachable from
+`stdlib.*` modules only: `str_concat`, `str_len`, `str_slice`, `str_char_at`, `str_find`,
+`str_compare`, `str_starts_with_at_byte`, `str_byte_at` and `string_concat_many`. Application
+code uses `stdlib.string`, `++`, `compare` or `mconcat`, and the diagnostic names which. Every
+other prelude extern is `export`ed.
+
 - `str_concat(a: String, b: String) -> String`
 - `str_len(s: String) -> Int`
 - `str_slice(s: String, start: Int, count: Int) -> String` — O(start + count), not O(|s|) (total: a negative `start` or `count` clamps to empty)
@@ -184,23 +192,25 @@ Pure value transforms and runtime-backed persistent data helpers:
 - `str_find(s: String, needle: String) -> Int` (`-1` when not found)
 - `str_compare(left: String, right: String) -> Int` (`-1`, `0`, `1`)
 
-The list above is the **char-indexed** core, which stays in the prelude. The
-byte-indexed surface and the splitters live in `stdlib.string` and need
+The list above is the **char-indexed** core, which the prelude declares. The
+byte-indexed surface and the splitters are declared in `stdlib.string` and need
 `import stdlib.string` — they are then called by bare name, not through a
-wrapper, because several sit in per-token and per-byte parse loops. The two
-exceptions are `str_starts_with_at_byte` and `str_byte_at`, which only the prelude
-declares because the prelude cannot import: `parse_int` and `parse_double` scan with
-the second, and `str_starts_with` is built on the first. Moving `str_len` and `str_slice` onto
-`str_byte_at` is open (`BACKLOG.md`). They are reachable without the import:
+wrapper, because several sit in per-token and per-byte parse loops:
 
 - `str_byte_len(s: String) -> Int` (O(1), from the CSTR header)
 - `str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String`
+- `str_split_lines(s: String) -> List String`
+- `split_words(s: String) -> List String`
+
+The two exceptions are `str_starts_with_at_byte` and `str_byte_at`, which only the prelude
+declares because the prelude cannot import: `parse_int` and `parse_double` scan with
+the second, and `str_starts_with` is built on the first. Moving `str_len` and `str_slice` onto
+`str_byte_at` is open (`BACKLOG.md`).
+
 - `str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool`
 - `str_byte_at(s: String, i: Int) -> Maybe Int` — O(1): byte `i` (0-255), or `Nothing` when `i` is
   out of range (negative or at least the byte length). A `match` on it builds no `Maybe`;
   `stdlib.string.byte_at_or` wraps that. See [string-byte-read-v0.md](./string-byte-read-v0.md)
-- `str_split_lines(s: String) -> List String`
-- `split_words(s: String) -> List String`
 
 Likewise `double_to_bits` / `double_from_bits` live in `stdlib.math`
 (see [spec-v0.md §8.1.1](./spec-v0.md)), and the bitwise intrinsics live in
@@ -278,7 +288,7 @@ Effect notes:
   pressure that the current `!{IO}` and singleton `!{e}` model cannot express
   cleanly.
 
-String/runtime helpers are host-implemented primitives. In the current experimental text slice, `str_len`, `str_slice`, `str_char_at`, and `str_find` use Unicode code-point semantics rather than UTF-8 byte offsets. Application code should use `stdlib.string`; direct `str_*`/`split_words` usage is reserved for `stdlib.*` modules. The same applies to raw `regex_*` helpers, which are internal to `stdlib.regex`. Note that the byte-offset builtins are not globally reachable, with two exceptions — `str_byte_len`, `str_slice_bytes`, `str_split_lines` and `split_words` are declared in `stdlib.string`, so reaching one requires importing that module rather than merely ignoring a convention. The exceptions are `str_starts_with_at_byte` and `str_byte_at`, which the prelude declares (and `stdlib.string` does not) for its own scans: its number parsers read with `str_byte_at`.
+String/runtime helpers are host-implemented primitives. In the current experimental text slice, `str_len`, `str_slice`, `str_char_at`, and `str_find` use Unicode code-point semantics rather than UTF-8 byte offsets. Application code should use `stdlib.string`; the prelude's `str_*` externs are private to the prelude and `stdlib.*` modules, which the compiler enforces. The same applies to raw `regex_*` helpers, which are internal to `stdlib.regex`. Note that the byte-offset builtins are not globally reachable, with two exceptions — `str_byte_len`, `str_slice_bytes`, `str_split_lines` and `split_words` are declared in `stdlib.string`, so reaching one requires importing that module rather than merely ignoring a convention. The exceptions are `str_starts_with_at_byte` and `str_byte_at`, which the prelude declares (and `stdlib.string` does not) for its own scans: its number parsers read with `str_byte_at`.
 
 Low-level runtime notes:
 

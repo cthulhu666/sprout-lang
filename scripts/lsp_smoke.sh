@@ -139,10 +139,11 @@ has "$resp" 'Unknown variable: str_len'
 check "no_prelude: an extern the file did not declare is out of scope" $?
 
 # And the whole section must be about `no_prelude`, not about the server being broken:
-# with the directive removed, both names resolve.
-resp="$(drive "$INIT" "$(open_doc "$NP_URI" 'module m\n\nfn main() -> Int !{IO} = str_len(\"ab\") + vector_length(vector_empty())\n')")"
+# with the directive removed, the prelude's exported externs resolve. (`str_len` is private
+# to the prelude, so an application is refused it: docs/string-api-v0.md §3.1.)
+resp="$(drive "$INIT" "$(open_doc "$NP_URI" 'module m\n\nfn main() -> Int !{IO} = vector_length(vector_empty())\n')")"
 has "$resp" '"diagnostics":\[\]'
-check "no_prelude: dropping the directive restores both names" $?
+check "no_prelude: dropping the directive restores the prelude's externs" $?
 
 # --- 3. document lifecycle -------------------------------------------------------
 # didChange must re-check: opening broken and then fixing it must clear the squiggle.

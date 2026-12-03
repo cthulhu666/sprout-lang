@@ -2,6 +2,11 @@ import stdlib.test (check_eq, run_suite)
 import stdlib.bytes as bytes
 import stdlib.bytes (bytes_get)
 
+# This file exercises the primitive itself. It is private to the prelude, so the file
+# declares it, with the prelude's signature.
+extern fn str_byte_at(s: String, i: Int) -> Maybe Int
+extern fn str_char_at(s: String, i: Int) -> Maybe Char
+
 # `Just <literal>` arms over the Tier-1 Maybe reads (docs/inline-byte-reads-v0.md): the match tests
 # the tag, then the payload. Each arm order is run over a hit, a miss and the two out-of-range
 # indices, for `str_byte_at`, `bytes_get` and a Char literal over `str_char_at`.

@@ -310,8 +310,8 @@ The same reasoning covers every `vec_*` that duplicates a generic function (`vec
   prelude would join `source.unsafe_pure_users`. Its module name is `""`, which every headerless
   entry file shares, so the gate would have to match it by path. It cannot `import stdlib.unsafe`
   (it is parsed with no imports), so the bundler would load that module unasked, or the gate's
-  rule 1 would be rebuilt off extern privacy. And every prelude extern is exported
-  (`bundler.exported_name_of`), so declaring `vector_mutset` there would put an in-place write
+  rule 1 would be rebuilt off extern privacy. And every prelude extern was exported
+  (`bundler.exported_name_of`; since string-api-v0 §3.1 only those written `export` are), so declaring `vector_mutset` there would put an in-place write
   on any `Vec` one call away from every module. Nothing would check that the array is fresh.
 - **Raw writes behind `unsafe_pure`, in `stdlib.sort`.** The designed way to add an
   `unsafe_pure` user, with none of the prelude's exceptions. No faster than `LinVec`, and the

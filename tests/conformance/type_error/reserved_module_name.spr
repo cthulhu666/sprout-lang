@@ -1,0 +1,7 @@
+module stdlib.sneaky
+#~^ ERROR
+
+# `stdlib` and `stdlib.*` name the standard library, which loads from the stdlib root. A file
+# elsewhere cannot take one of those names: stdlib modules reach externs an application cannot.
+
+fn main() -> Unit !{IO} = print("x")

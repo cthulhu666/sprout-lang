@@ -1,0 +1,4 @@
+module stdlib.reserved
+
+# A package file under the `stdlib` name: reserved for modules under the stdlib root.
+export let answer: Int = 42

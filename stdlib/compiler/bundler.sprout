@@ -134,8 +134,9 @@ type ResolveCtx = (value_locals: Dict String, type_locals: Dict String,
 type PrivateExtern = (declarer: String, name: String, writes_local: Bool)
 
 # What the bundle's extern declarations give each module's context: the externs it may
-# not reach, and every extern's name (private or not) for the local rename.
-type BundleExterns = (private: List PrivateExtern, names: Set)
+# not reach, every extern's name (private or not) for the local rename, and the prelude externs
+# written without `export` that a module under the stdlib root may still reach.
+type BundleExterns = (private: List PrivateExtern, names: Set, stdlib_internal: Set)
 
 # The prelude's own symbol tables, held as they are, built once per bundle beside
 # `canonical`. `bare` is built from the externs, which are in no value table.
@@ -604,6 +605,10 @@ fn parsed_path(mod: ParsedModule) -> String =
   match mod with
   | ParsedModule _ path _ _ _ _ -> path
 
+fn parsed_module_name(mod: ParsedModule) -> String =
+  match mod with
+  | ParsedModule name _ _ _ _ _ -> name
+
 fn issue_message(issue: LoadIssue) -> String =
   match issue with | LoadIssue _ _ msg -> msg
 
@@ -707,7 +712,7 @@ fn collect_modules(entry_path: String, roots: module_loader.ModuleRoots, load_en
         do
           mods <- ref_read(ordered)
           let plain_mods = list_reverse(mods)
-          match headerless_import(plain_mods, entry_path) with
+          match header_issue_of(plain_mods, entry_path, roots, load_env) with
           | Just issue -> (Just(issue), Nil)
           | Nothing ->
               do
@@ -753,6 +758,66 @@ fn headerless_import(mods: List ParsedModule, entry_path: String) -> Maybe LoadI
               "imported file " ++ path ++ " has no `module` header; an imported file must "
                 ++ "declare one so its declarations have a namespace of their own"))
           else headerless_import(rest, entry_path)
+
+# The first module whose header the bundle refuses.
+fn header_issue_of(mods: List ParsedModule, entry_path: String, roots: module_loader.ModuleRoots,
+                   load_env: LoadEnv) -> Maybe LoadIssue !{IO} =
+  match headerless_import(mods, entry_path) with
+  | Just issue -> Just(issue)
+  | Nothing -> reserved_module_issue(mods, entry_path, roots, load_env)
+
+# A file may be a module of the standard library only by living under the stdlib root.
+# `module stdlib` and `module stdlib.*` elsewhere are refused: the stdlib's modules are
+# the ones that reach the prelude's private externs, and `unsafe_pure` is matched by module
+# name, so a file anywhere could otherwise claim both by writing the header.
+fn reserved_module_issue(mods: List ParsedModule, entry_path: String, roots: module_loader.ModuleRoots,
+                         load_env: LoadEnv) -> Maybe LoadIssue !{IO} =
+  match find(claims_reserved_name(roots, _), mods) with
+  | Nothing -> Nothing
+  | Just mod ->
+      match module_source(parsed_path(mod), load_env) with
+      | Ok text -> Just(reserved_issue(mod, module_header_pos(text), entry_path))
+      | Err _ -> Just(reserved_issue(mod, no_pos(), entry_path))
+
+fn claims_reserved_name(roots: module_loader.ModuleRoots, mod: ParsedModule) -> Bool =
+  is_reserved_module_name(name) && !is_stdlib_module(roots, name, parsed_path(mod))
+  where name = parsed_module_name(mod)
+
+fn reserved_issue(mod: ParsedModule, pos: source.SourcePos, entry_path: String) -> LoadIssue =
+  LoadIssue(parsed_path(mod), pos, reserved_module_message(parsed_module_name(mod), parsed_path(mod), entry_path))
+
+fn is_reserved_module_name(name: String) -> Bool =
+  name == "stdlib" || string.starts_with("stdlib.", name)
+
+# A stdlib module lives under the stdlib root. The comparison is lexical, and an entry file
+# is often spelled relative where the root is absolute (`just` passes both so), or the reverse
+# (an editor's URI). So a file also counts when its path ends in the root's directory name and
+# the path its own module name gives: `stdlib/compiler/token.sprout` for `stdlib.compiler.token`
+# under a root called `stdlib`. A copy elsewhere would have to be named exactly so; a
+# deliberate spoof is a non-goal (docs/unsafe-primitives-v0.md).
+fn is_stdlib_module(roots: module_loader.ModuleRoots, mod_name: String, path: String) -> Bool =
+  is_just(fs_path.relative_to(roots.stdlib_root, path)) || named_by_its_path(roots, mod_name, path)
+
+fn named_by_its_path(roots: module_loader.ModuleRoots, mod_name: String, path: String) -> Bool =
+  string.starts_with("stdlib.", mod_name)
+    && (norm == tail || string.ends_with("/" ++ tail, norm))
+  where root_dir = fs_path.basename(fs_path.normalize(roots.stdlib_root))
+        tail = root_dir ++ "/" ++ string.replace_all(".", "/", string.drop(7, mod_name)) ++ ".sprout"
+        norm = fs_path.normalize(path)
+
+# An imported file is named, since its position is in that file.
+fn reserved_module_message(name: String, path: String, entry_path: String) -> String =
+  (if path == entry_path then "" else path ++ ": ")
+    ++ "`module " ++ name ++ "` is reserved for the standard library; give this module another name"
+
+# The `module` header's line, as `scan_module_name` finds it.
+fn module_header_pos(src: String) -> source.SourcePos =
+  module_header_pos_at(src, 0, 1)
+
+fn module_header_pos_at(src: String, i: Int, line: Int) -> source.SourcePos =
+  if i >= str_byte_len(src) then no_pos()
+  else if str_starts_with_at_byte(src, i, "module ") then source.SourcePos(index = i, line = line, column = 1)
+  else module_header_pos_at(src, find_newline(src, i) + 1, line + 1)
 
 # The two cases that get no prelude prepended.
 #
@@ -1035,12 +1100,14 @@ fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: 
               class_locals = sym_class_locals(own_syms),
               canonical_names = canonical,
               prelude = prelude_seen_from(path, roots.stdlib_root, prelude),
-              foreign = foreign_externs(own_externs_of(mod_name, sym_extern_names(own_syms)), externs.private),
+              foreign = foreign_externs(own_externs_of(mod_name, sym_extern_names(own_syms)),
+                                        if is_stdlib_module(roots, mod_name, path) then externs.stdlib_internal else set_empty(),
+                                        externs.private),
               extern_names = externs.names))
 
 # One extern declaration. `in_prelude` is the prelude, found by path, since a
-# headerless `no_prelude` entry also has module ""; its externs are exported whatever it
-# writes. `written_export` is `export extern fn`. `writes_local` is
+# headerless `no_prelude` entry also has module "". `written_export` is `export extern fn`,
+# the only way an extern is exported, the prelude's included. `writes_local` is
 # decided on the signature as QUALIFIED, so a type name is canonical and finds its
 # definition in the table whichever module declared it.
 type ExternFact = (declarer: String, path: String, name: String, in_prelude: Bool,
@@ -1055,15 +1122,22 @@ fn extern_facts_of(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
   where ctx_of = build_resolve_ctx(_, all_symbols, roots, canonical, prelude, no_externs())
         defs = type_bodies(modules, ctx_of)
 
-fn no_externs() -> BundleExterns = BundleExterns(private = Nil, names = set_empty())
+fn no_externs() -> BundleExterns = BundleExterns(private = Nil, names = set_empty(), stdlib_internal = set_empty())
 
 fn bundle_externs_of(facts: List ExternFact) -> BundleExterns =
-  BundleExterns(private = private_externs_of(facts), names = set_from_list(list_map(\f -> f.name, facts)))
+  BundleExterns(private = private_externs_of(facts), names = set_from_list(list_map(\f -> f.name, facts)),
+                stdlib_internal = set_from_list(list_filter_map(stdlib_internal_name_of, facts)))
+
+# A prelude extern written without `export` is internal to the standard library: reachable
+# from its modules, not from an application or a package. One that writes `local` stays with its
+# declarer, like any other.
+fn stdlib_internal_name_of(f: ExternFact) -> Maybe String =
+  if f.in_prelude && !f.written_export && !f.writes_local then Just(f.name) else Nothing
 
 # The externs a module outside their declarers may not reach. Exportedness is decided
 # per NAME across the build: a name is exported if any module declaring it writes
-# `export extern fn` or is the prelude, so one module's private redeclaration
-# cannot hide another's exported extern. A name whose signature writes `local` is
+# `export extern fn`, so one module's private redeclaration cannot hide another's exported
+# extern. A name whose signature writes `local` is
 # private whatever is written, because its `local` is a promise the compiler cannot
 # check (spec-v0 §Externs). Few `local` ones, built once per bundle.
 fn private_externs_of(facts: List ExternFact) -> List PrivateExtern =
@@ -1074,7 +1148,7 @@ fn local_name_of(f: ExternFact) -> Maybe String =
   if f.writes_local then Just(f.name) else Nothing
 
 fn exported_name_of(f: ExternFact) -> Maybe String =
-  if f.in_prelude || f.written_export then Just(f.name) else Nothing
+  if f.written_export then Just(f.name) else Nothing
 
 fn private_extern_of(locals: Set, exported: Set, f: ExternFact) -> Maybe PrivateExtern =
   if set_member(f.name, locals) then Just(PrivateExtern(declarer = f.declarer, name = f.name, writes_local = true))
@@ -1218,13 +1292,14 @@ fn own_externs_of(mod_name: String, declared: List String) -> List String =
 
 # The private externs a module may NOT reach, by name. `own` is every extern the module
 # declares itself. Two declarations of a name must agree (infer.extern_decl_ok), so
-# declaring it is the module's own claim about it. When several modules declare a name, the
-# first declarer is the one an error names.
-fn foreign_externs(own: List String, externs: List PrivateExtern) -> Dict PrivateExtern =
-  fold(add_foreign_extern(own, _, _), dict_empty(), externs)
+# declaring it is the module's own claim about it. `internal` is what the module reaches
+# without declaring it: the prelude's unexported externs, for a stdlib module. When several
+# modules declare a name, the first declarer is the one an error names.
+fn foreign_externs(own: List String, internal: Set, externs: List PrivateExtern) -> Dict PrivateExtern =
+  fold(add_foreign_extern(own, internal, _, _), dict_empty(), externs)
 
-fn add_foreign_extern(own: List String, acc: Dict PrivateExtern, entry: PrivateExtern) -> Dict PrivateExtern =
-  if str_list_member(entry.name, own) || dict_member(entry.name, acc) then acc
+fn add_foreign_extern(own: List String, internal: Set, acc: Dict PrivateExtern, entry: PrivateExtern) -> Dict PrivateExtern =
+  if str_list_member(entry.name, own) || set_member(entry.name, internal) || dict_member(entry.name, acc) then acc
   else dict_set(entry.name, entry, acc)
 
 # Found by path, as `prelude_type_names` does. Empty when the bundle has no
@@ -1815,9 +1890,9 @@ fn head_is_import_alias(ctx: ResolveCtx, head: String) -> Bool =
   dict_member(head, ctx.alias_val_exports) || dict_member(head, ctx.alias_type_exports)
 
 # An extern no declaring module exports, or that writes `local`, is reachable only from
-# a module that declares it (spec-v0 §Externs). `foreign_externs` holds the ones declared
-# ELSEWHERE, so an own-module reference stays bare. Marked for the reason
-# `guard_canonical` marks.
+# a module that declares it (spec-v0 §Externs), or, for the prelude's, from a stdlib module.
+# `foreign_externs` holds the ones declared ELSEWHERE, so an own-module reference stays bare.
+# Marked for the reason `guard_canonical` marks.
 #
 # The `unsafe_pure` exemption is decided per module, in `own_externs_of`.
 fn guard_private_extern(ctx: ResolveCtx, name: String) -> String =
