@@ -17,14 +17,8 @@ def witnessLetRhsIO : Program :=
   ⟨[.fn "f" [] (some (.unit, .io))
     (.letIn "y" (.app (.var "print_str") [.str "m"]) .unit)]⟩
 
-/-- `let l = if false then (\x -> "") else (\y -> "")`: a non-value top-level `let` whose type
-keeps a free variable, which the compiler's value restriction rejects. -/
-def witnessValueRestriction : Program :=
-  ⟨[.letD "l" none (.ite (.bool false) (.lam "x" none (.str "")) (.lam "y" none (.str "")))]⟩
-
 /-- Witness by allowlist id. -/
 def witnesses : List (String × Program) :=
-  [("let-rhs-io", witnessLetRhsIO),
-   ("value-restriction", witnessValueRestriction)]
+  [("let-rhs-io", witnessLetRhsIO)]
 
 end SproutCore

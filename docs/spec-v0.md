@@ -741,6 +741,27 @@ lowering, so `let xs : Vec Int = [1, 2, 3]` yields a `Vec` (§5.5.1) at the
 binding site. Free lowercase names in the annotation are ordinary type variables
 (`let id_pair : (a, a) = …`).
 
+**Generalisation (the value restriction).** A top-level `let` generalises only when its
+initializer is a *syntactic value*: a literal (Int, Float, Bool, String, Char, Unit); a
+variable, including a constructor named on its own (`Nothing`, `Nil`); a lambda; a tuple of
+syntactic values; or a constructor applied to syntactic values. A list literal is
+`Nil`/`Cons` calls, so `[]` and `[Nil]` are values. Every other initializer (a call of a
+function, `if`, `match`, `do`, `let … in`, an operator, `!`) is not generalised. If the type
+of such a binding still has a free type variable after inference and the annotation, it is a
+compile error: `` value restriction: non-value binding '<name>' has an ambiguous polymorphic
+type <T>; bind a value or add a concrete type annotation ``. A type variable written in the
+annotation does not help: it is an ordinary inferable variable. A non-value whose type has no
+free variable is bound at that type.
+
+```sprout
+let e = Nil                           # forall a. List a
+let r = list_reverse(Nil)             # error: value restriction
+let r : List Int = list_reverse(Nil)  # ok: List Int
+```
+
+A top-level `let` is one value of one type, computed once; this rule stays sound if a pure
+way to allocate mutable state is ever added.
+
 **The annotation is evidence, not just a check.** When the initializer is a
 function literal, its parameters take their types from the annotation *before*
 the body is inferred — the same direction §5.1 makes normative for `where`
@@ -3059,7 +3080,8 @@ Effect note for v0:
     different types: the first use to constrain it commits it, and a second use
     that disagrees is a compile error. Once the body is inferred, the declaration
     generalizes over whatever remains free in its own type — so
-    `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter.
+    `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter. A top-level
+    `let` generalises only when its initializer is a syntactic value (§5.2).
 
     **Effect variables follow the same rule.** A declaration with no return type has one
     effect variable on its innermost arrow, shared by every use of it in the group and

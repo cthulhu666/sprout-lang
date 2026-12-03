@@ -244,7 +244,8 @@
     different types: the first use to constrain it commits it, and a second use
     that disagrees is a compile error. Once the body is inferred, the declaration
     generalizes over whatever remains free in its own type — so
-    `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter.
+    `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter. A top-level
+    `let` generalises only when its initializer is a syntactic value (§5.2).
 
     **Effect variables follow the same rule.** A declaration with no return type has one
     effect variable on its innermost arrow, shared by every use of it in the group and

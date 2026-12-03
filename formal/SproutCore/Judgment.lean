@@ -476,9 +476,11 @@ def LetAnn (V : VTab) (ann : Option Ty) (t : Ty) : Prop :=
 /-- One binding group. A top-level `let` is a group of its own. -/
 inductive GroupTy (V : VTab) : Ctx → List Decl → Ctx → Prop
   /-- spec §5.2: a top-level `let` initialiser is pure; spec §7 rule 16: the binding generalises.
-  -/
+  Spec §5.2 (the value restriction): it quantifies a variable only when the initialiser is a
+  syntactic value, so any other initialiser has a type with no free variable (`s.n = 0`). -/
   | letG (Γ : Ctx) (name : String) (ann : Option Ty) (init : Expr) (t : Ty) (s : Scheme) :
       HasType V Γ init t .pure → LetAnn V ann t → Generalises t s →
+      (init.isValue = true ∨ s.n = 0) →
       GroupTy V Γ [.letD name ann init] ((name, .val s) :: Γ)
   /-- spec §7 rule 16: a group is typed monomorphically (a complete signature is visible to its
   group already quantified), then each member is generalised. Spec §7 rule 15: distinct written
