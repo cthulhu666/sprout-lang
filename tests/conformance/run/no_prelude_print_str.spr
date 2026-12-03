@@ -1,7 +1,9 @@
 no_prelude
 
-# `print_str` is the `no_prelude` floor's stdout sink. It is called directly and passed by
+# A `no_prelude` file declares `print_str` itself. It is called directly and passed by
 # name to a local higher-order function.
+
+extern fn print_str(s: String) -> Unit !{IO}
 
 fn twice(f: String -> Unit !{IO}, s: String) -> Unit !{IO} =
   do

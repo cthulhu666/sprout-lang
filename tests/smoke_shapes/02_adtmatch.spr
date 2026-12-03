@@ -4,6 +4,9 @@ no_prelude
 # See `01_noparam.spr` for the full note. This shape declares its own `Color`, so
 # opting out also removes any chance of it colliding with a prelude type.
 
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn int_to_string(n: Int) -> String
+
 type Color = Red | Green | Blue
 fn color_code(c: Color) -> Int =
   match c with

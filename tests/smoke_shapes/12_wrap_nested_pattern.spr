@@ -10,6 +10,9 @@ no_prelude
 # codegen bug. The behavioural counterpart is
 # `tests/stdlib/test_wrap_nested_patterns.spr`; this shape is the IR tripwire.
 
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn int_to_string(n: Int) -> String
+
 wrap Line = Int
 
 fn add_lines(p: (Line, Line)) -> Int =

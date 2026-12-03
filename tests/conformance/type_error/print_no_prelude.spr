@@ -1,6 +1,6 @@
 no_prelude
 
-# The `no_prelude` floor offers `print_str`, not `print`.
+# Nothing is in scope under `no_prelude`, `print` included.
 
 fn main() -> Unit !{IO} = print("x")
 #~^ ERROR

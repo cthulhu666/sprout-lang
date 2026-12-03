@@ -2278,9 +2278,7 @@ extern fn str_compare(a: String, b: String) -> Int
 # `str_byte_at` is also for moving `str_len` and `str_slice` onto byte reads
 # (docs/string-byte-read-v0.md §7). A symbol is declared once (`just check-extern-signatures`), so stdlib.string
 # does not declare them; its callers there and in stdlib.json use the global names.
-# `str_starts_with_at_byte` is on the `no_prelude` floor, since its signature mentions only
-# primitives; `str_byte_at` is not, since `Maybe` is not a floor type. Both read in place at a
-# byte offset in O(1), and no offset makes either abort.
+# Both read in place at a byte offset in O(1), and no offset makes either abort.
 extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
 
 # O(1): byte `i` of `s` (0-255), or Nothing when `i` is out of range.

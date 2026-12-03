@@ -1,0 +1,46 @@
+no_prelude
+
+# A `no_prelude` file starts with nothing in scope and declares the externs it uses
+# (docs/string-api-v0.md §3.2). This declares the 14 externs that used to be handed
+# to it, signatures as in stdlib/prelude.sprout, and calls each.
+#
+# `panic` is a linear type variable result. `to_double` has no C symbol: the compiler
+# lowers it by name, so a file's own declaration must reach the same intrinsic.
+# `str_starts_with_at_byte` returns `Bool`.
+
+extern fn eprint(val: String) -> Unit !{IO}
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn panic(msg: String) -> a where linear a
+extern fn int_to_string(n: Int) -> String
+extern fn double_to_string(x: Double) -> String
+extern fn char_to_string(c: Char) -> String
+extern fn char_from_codepoint(cp: Int) -> Char
+extern fn to_double(n: Int) -> Double
+extern fn str_concat(a: String, b: String) -> String
+extern fn str_len(s: String) -> Int
+extern fn str_slice(s: String, start: Int, count: Int) -> String
+extern fn str_find(haystack: String, needle: String) -> Int
+extern fn str_compare(a: String, b: String) -> Int
+extern fn str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool
+
+fn describe_len(s: String) -> String = int_to_string(str_len(s))
+
+# Naming `panic` pins its type; calling it would abort.
+fn unreachable_abort(msg: String) -> Int = panic(msg)
+
+fn main() -> Unit !{IO} =
+  do
+    print_str(str_concat("str_concat=", "ok"))
+    print_str(str_concat("str_len=", describe_len("abcde")))
+    print_str(str_concat("str_slice=", str_slice("abcdef", 1, 4)))
+    print_str(str_concat("str_find=", int_to_string(str_find("hayneedle", "needle"))))
+    print_str(str_concat("str_compare=", int_to_string(str_compare("a", "a"))))
+    print_str(str_concat("int_to_string=", int_to_string(-7)))
+    print_str(str_concat("to_double=", double_to_string(to_double(3))))
+    print_str(str_concat("char_to_string=", char_to_string('z')))
+    print_str(str_concat("char_from_codepoint=", char_to_string(char_from_codepoint(66))))
+    if str_starts_with_at_byte("prelude", 3, "lude") then print_str("str_starts_with_at_byte=true")
+    else print_str("str_starts_with_at_byte=false")
+    print_str("print_str=ok")
+    eprint("eprint reached stderr")
+    print_str("externs=complete")

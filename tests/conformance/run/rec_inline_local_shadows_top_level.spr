@@ -5,6 +5,9 @@ no_prelude
 # A `no_prelude` entry keeps its names bare, so the bundler's local rename does not protect it
 # (a normal entry is qualified to `$entry.k`). Each line is 3 + 2 + 100, or 3 * 2 + 100.
 
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn int_to_string(n: Int) -> String
+
 type Pair = (x: Int, y: Int)
 type Box = Box Int
 type Fun = Fun(Pair -> Int)

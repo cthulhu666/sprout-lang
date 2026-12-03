@@ -311,24 +311,18 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
    - for a prelude-private extern, the private-extern diagnostic reads only
      "`str_find` is private to the prelude; use `string.find` from `stdlib.string`". The current
      message tells a beginner to edit the prelude or redeclare the extern;
-   - the same-signature check also compares parameter names, in order (decided 2026-12-02,
-     review run 1796234324-52398 findings 3 and 4).
-     - Spec §"Externs are outside the module system" says several modules may declare one extern
-       only with the same signature (types, modes, effects). Today the check compares types
-       only, so a copy with swapped same-typed parameters (`str_find(needle, haystack)`)
-       compiles and runs backwards.
-     - The prelude is in every normal build, so every app redeclaration of a prelude extern is
-       checked against it.
-     - A `no_prelude` file has nothing to compare against and stays unchecked. The fixture
-       declaring all 14 former floor names checks those names once.
-     - `to_double` has no C symbol. A file's own declaration has to reach the same name-keyed
-       intrinsic in `ast_to_ir`, and that fixture proves it before the floor goes;
+   - ~~the same-signature check also compares parameter names, in order~~. Dropped 2026-12-03:
+     all callers are in our repos, tests catch most swaps, and externs keep moving into Sprout.
+     A copy with swapped same-typed parameters (`str_find(needle, haystack)`) still compiles
+     and runs backwards;
+   - Landed. `to_double` has no C symbol. A file's own declaration reaches the same name-keyed
+     intrinsic in `ast_to_ir`; `run/no_prelude_declares_externs` proves it;
    - `stdlib/repl.sprout` `prelude_completion_names`, which offers every prelude extern, and its
      pin `tests/stdlib/compiler/test_repl_completion_surface.spr`;
-   - `scripts/package_resolution_gate.sh`: `app_prelude_extern_reachable`,
-     `app_no_prelude_floor_extern`;
-   - the 22 `no_prelude` files: 13 gain 1–5 `extern fn` lines; the 7 floor tests are deleted or
-     rewritten as nothing-in-scope tests;
+   - `scripts/package_resolution_gate.sh`: `app_prelude_extern_reachable`; landed for
+     `app_no_prelude_floor_extern` (now `app_no_prelude_undeclared_extern`);
+   - Landed. The 22 `no_prelude` files: 13 gain 1–5 `extern fn` lines; the 7 floor tests are
+     deleted or rewritten as nothing-in-scope tests;
    - tests step 1 left on the private names on purpose, each redeclaring the extern it uses:
      `test_mconcat` (compares `mconcat` with `string_concat_many`), `test_prelude_name_identity`,
      `test_unboxed_just_literal_runtime`, `test_match_tuple_scrutinee` and
@@ -349,11 +343,9 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
 - **Visibility (spec §"Externs are outside the module system"):**
   - Rule 1 replaces the prelude and floor exceptions.
   - A prelude extern without `export` is reachable from `stdlib.*` modules only.
-  - Redeclarations must also match parameter names.
 - **`no_prelude` (spec):** the floor is removed; such a file declares what it uses.
 - **Errors:**
   - A prelude-private extern gets the error with a `string.*` hint.
-  - A redeclaration whose parameter names differ is a new compile error.
   - A program that used `str_find`'s -1 must handle `Nothing` instead; rewriting the name alone
     is not enough.
 - **Compatibility:** breaking for application code that calls `str_*`, `string_concat_many`,
@@ -375,10 +367,6 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
     hint;
   - run: a `stdlib.*`-internal caller still works (under option (a));
   - run: a `no_prelude` file declaring all 14 former floor names itself, `to_double` included;
-  - type_error: an app redeclaring `extern fn str_find(needle: String, haystack: String) -> Int`
-    is rejected for parameter names that differ from the prelude's;
-  - run: the 30 existing test redeclarations (`vector_*`, `__task_*`, `stdin_read_bytes`) still
-    compile, renamed where their names differ;
   - type_error: a `no_prelude` file calling `print_str` without declaring it;
   - package_resolution: the two gate fixtures above, inverted.
 

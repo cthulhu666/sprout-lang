@@ -4,10 +4,9 @@
 #
 # `++` is not a call to the `str_concat` extern — it is `Semigroup.append`
 # dispatch, and it lowers to `__tc_Semigroup_String_append`, whose body then calls
-# `str_concat`. The floor (`docs/no-prelude-core-v0.md`) carries the prelude's
-# primitive-only EXTERNS and no types, classes or instances, so `instance Semigroup
-# String` is not in it and adding the directive here fails at check time with
-# `No Semigroup instance for String in function cat`.
+# `str_concat`. `no_prelude` leaves out the prelude's types, classes and
+# instances, so `instance Semigroup String` is gone and adding the directive here fails at
+# check time with `No Semigroup instance for String in function cat`.
 #
 # That operator -> instance -> extern chain is what the shape is FOR. The
 # smoke-shapes gate's null-pointer assertion (`str_concat(ptr null,`) is a negative

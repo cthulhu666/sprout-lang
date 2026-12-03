@@ -3,6 +3,9 @@ no_prelude
 # Under `no_prelude` the class's own dictionary slot name is bare, so a signature
 # parameter can spell it.
 
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn int_to_string(n: Int) -> String
+
 class Foo t
   fn foo(__tc_Foo_0_foo: t) -> Int
 

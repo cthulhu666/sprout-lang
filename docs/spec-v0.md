@@ -391,33 +391,27 @@ to be shadowed, and staying bare is what makes the two limits above go away.
 
 The opt-out is whole-file. Selective hiding (`hiding(null)`) is not provided.
 
-What a `no_prelude` file *does* receive is the **floor**: the prelude `extern fn`
-declarations whose signatures mention only primitive types. Those 14 names are
+A `no_prelude` file gets nothing from the prelude: no types, classes, functions or
+externs. The built-in types (`Int`, `String`, …) remain. It declares the externs it uses itself (§"Externs are outside the module
+system"), as in
 
+```sprout
+no_prelude
+
+extern fn print_str(s: String) -> Unit !{IO}
+
+fn main() -> Unit !{IO} = print_str("hi")
 ```
-eprint  print_str  panic
-int_to_string  double_to_string  char_to_string
-char_from_codepoint  to_double
-str_concat  str_len  str_slice  str_find  str_compare
-str_starts_with_at_byte
-```
 
-Nothing else the prelude declares is in scope. Naming any other prelude name —
-a function, a type, a class, or an off-floor extern such as `argv_get_bytes`,
-`vector_*`, `map_*` or `ref_*` — is an `Unknown variable` error
-from the typechecker, reported with a source position.
+Naming anything it did not declare, a prelude function, type, class or extern, is an
+`Unknown variable` error from the typechecker, reported with a source position.
 
-The floor's externs are **exported**: the prelude and the floor need no `export`
-to be reachable (§"Externs are outside the module system").
-
-The floor carries no types, classes or instances, which is precisely what leaves
-the file's own `Maybe`, `Cons`/`Nil` and `class` declarations nothing to collide
-with. Two consequences follow from the same rule: `++` resolves through the
-`Semigroup` class and is therefore unavailable (use `str_concat`), and a
-`` `${…}` `` template lowers to `string_concat_many`, which is off-floor.
-`examples/no_prelude_core.sprout` is a complete program written against the
-floor; [no-prelude-core-v0.md](./no-prelude-core-v0.md) §4.1 gives the
-rationale for where the cut falls.
+With no prelude types, classes or instances, the file's own `Maybe`, `Cons`/`Nil` and
+`class` declarations have nothing to collide with. Two consequences follow from the same
+rule: `++` resolves through the `Semigroup` class and is therefore unavailable (declare
+and use `str_concat`), and a `` `${…}` `` template lowers to `string_concat_many` and
+`to_string`, which a declared extern does not supply. `examples/no_prelude_core.sprout` is
+a complete program written this way.
 
 ### Externs are outside the module system
 
@@ -434,9 +428,9 @@ modules may reach it:
   there, or declare it in this module. When several modules declare it privately,
   the error names the first in bundle order, where a module's imports come before it.
 - Exportedness is decided per **name** across the build. An extern is exported if
-  any module that declares it writes `export extern fn`, or if the prelude or the
-  `no_prelude` floor declares it. One module's private redeclaration cannot hide
-  another module's exported extern from a third.
+  any module that declares it writes `export extern fn`, or if the prelude declares it.
+  One module's private redeclaration cannot hide another module's exported extern from a
+  third.
 - An **exported** extern is reachable by its bare name from anywhere its declaring
   module is part of the build. Importing the module — under any alias, or
   selectively for some unrelated name — is what puts it there.

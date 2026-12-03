@@ -31,25 +31,13 @@ fn main() -> Unit !{IO} =
     # compile_source_with_cache: the subject here is CACHE SHARING across calls,
     # not prelude scope.
     #
-    # A REAL stdlib_root is required, and used to not be. These three calls passed
-    # `StdlibRoot("")` on the reasoning — correct at the time, and recorded in the
-    # comment this replaces — that `no_prelude` meant the bundle read no prelude
-    # off disk, so no root was needed. `docs/no-prelude-core-v0.md` ended that:
-    # a `no_prelude` file now gets the FLOOR, the prelude's primitive-only externs,
-    # and the floor is derived from the prelude source rather than hardcoded, so
-    # the bundler must read and parse the prelude even when opting out.
-    #
-    # The alternative — degrade to no floor when the prelude cannot be read — was
-    # rejected deliberately: it would make a `no_prelude` file's language surface
-    # depend on whether the prelude happened to be findable, which is exactly the
-    # kind of invisible, environment-dependent scoping that prelude-scope-v0 set
-    # out to remove.
+    # These sources opt out of the prelude, so the cache memoises only the entry's parse.
     cache3 <- bundler.new_load_env()
 
     r1 <- compiler.compile_source_with_cache("no_prelude\n\nfn x() -> Int = 42", source.StdlibRoot("stdlib"), cache3)
     assert_true(state, "compile_source_with_cache: valid source compiles ok", is_ok(r1))
 
-    # Second call on the same cache — the parsed prelude is memoised, no re-read.
+    # Second call on the same cache.
     r2 <- compiler.compile_source_with_cache("no_prelude\n\nfn y() -> Bool = true", source.StdlibRoot("stdlib"), cache3)
     assert_true(state, "compile_source_with_cache: cache persists across calls", is_ok(r2))
 

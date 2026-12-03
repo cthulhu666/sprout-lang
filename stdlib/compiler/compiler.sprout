@@ -547,8 +547,7 @@ export fn compile_phase_check_with_roots(path: source.FilePath, stdlib_root: sou
 # scheme whose declaration was deliberately absent, emitted a call with no define,
 # and failed inside clang instead of producing a diagnostic
 # (docs/no-prelude-core-v0.md §1). Removing the seed is what makes `no_prelude`
-# mean what it says; `bundler.prelude_floor` is what keeps it from meaning too
-# much.
+# mean what it says: such a file declares the externs it uses.
 #
 # This restores the state bd90e4b5 changed, and for a reason that did not exist
 # then. That commit passed the pairs to fix `Unknown variable: print` for BARE

@@ -85,7 +85,7 @@ names, and `prelude.X` is the qualified spelling.
 `X`, in value, constructor-pattern and type positions, skipping the module's own declarations and
 its imports. A local, an import alias or a top-level value named `prelude` wins over it in every
 position, as for any dotted head. `prelude.X` where the prelude has no `X` stays unresolved, and
-inference reports it as an unknown name. Under `no_prelude` only the floor's names resolve.
+inference reports it as an unknown name. Under `no_prelude` only the file's own names resolve.
 
 Both halves live in the bundler only: a module checked without bundling neither resolves
 `prelude.X` nor renames its locals.
