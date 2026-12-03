@@ -1493,9 +1493,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `parse_int` with a radix, `Double` to N decimal places, `Int` to hex, percent-encoding (url only
   decodes), Unicode case mapping, `abs_diff`, `isqrt`, `popcount`. `BigInt` has no `pow`, `gcd` or
   `Ord` (`bigint.cmp` returns -1/0/1). `rng` has no shuffle, choice or random `Double`. Review §7.
-- [ ] `P3` **Four stdlib comments say `export` on an `extern fn` is inert.** `fs`, `env`, `time`
-  and `terminal`. Spec §3 ("Externs are outside the module system") says an extern is private
-  unless written `export extern fn`, and `env.sprout` itself uses that form. Review §6.
 
 **Developer setup**
 
