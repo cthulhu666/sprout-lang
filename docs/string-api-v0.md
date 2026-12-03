@@ -315,7 +315,7 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      (`type_error/reserved_module_name*`, `package_resolution/app_reserved_module_import`). The
      `export extern fn unsafe_pure` rule moved to `tests/stdlib/compiler/test_unsafe_pure_declaration.spr`,
      since an entry file can no longer take `stdlib.unsafe`;
-   - Landed. `export` marks on the prelude externs: all but the nine private ones;
+   - Landed. `export` marks on the prelude externs: all but the nine private ones (eleven since Rule 2);
    - Landed. `str_byte_len` and `str_slice_bytes` moved to the prelude; `str_split_lines` and
      `split_words` rewritten in Sprout and deleted from the runtime; `bytes_*` un-exported (§3.3).
      `str_byte_len` joins `prelude_extern_replacement` (`string.byte_length`);

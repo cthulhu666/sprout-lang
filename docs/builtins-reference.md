@@ -196,9 +196,9 @@ the diagnostic names which. Every other prelude extern is `export`ed.
 The list above is the **char-indexed** core. The byte-indexed surface is declared in the
 prelude too, because the prelude cannot import and `parse_int` and `parse_double` scan with it.
 `stdlib.*` modules call it by bare name, not through a wrapper, because several sit in per-token
-and per-byte parse loops. The whole-string splitters are not externs: `string.words` and
-`string.split` are Sprout loops over `str_byte_at` and `str_slice_bytes`. Moving `str_len` and
-`str_slice` onto `str_byte_at` is open (`BACKLOG.md`).
+and per-byte parse loops. The whole-string splitters are not externs: `string.words` reads
+with `str_byte_at` and `string.split` with `str_starts_with_at_byte`, both cutting with
+`str_slice_bytes`. Moving `str_len` and `str_slice` onto `str_byte_at` is open (`BACKLOG.md`).
 
 - `str_byte_len(s: String) -> Int` (O(1), from the CSTR header)
 - `str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String`

@@ -251,9 +251,8 @@ will cost time until Phase 2 lands. Do them for the smaller C surface, or not ye
 
 1. Encoders off the compiler's path: `crypto_base64_*`, `json_*` (used by `lsp_driver`, outside
    the seed). No reseed.
-2. String helpers: `split_words`, `str_split_lines` (both declared in the seed — `module_loader`
-   calls `str_split_lines` — so each move reseeds), `string_join_newlines`, `regex_escape` (not in
-   the seed).
+2. String helpers: `string_join_newlines`, `regex_escape` (not in the seed). `split_words` and
+   `str_split_lines` moved to Sprout in [string-api-v0.md](string-api-v0.md) §3.3.
 3. Byte-level crypto (`crypto_sha256`, `crypto_hmac_sha256`), once byte access is unboxed.
 
 **3.1 fails its gate today.** A pure Sprout base64 encoder is 22–55× slower than C. A buffer
