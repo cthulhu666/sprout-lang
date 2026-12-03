@@ -733,4 +733,55 @@ def all : List (String × Program) := [
   ("matchInv", joinMatch [invD] "I" cbPure cbIO cbIO false),
   ("joinInvPure", joinIf [invD] "I" cbPure cbIO cbPure false)]
 
+/-! ### The value restriction on a top-level `let` (spec §5.2) -/
+
+/-- `let l = e` after `type Maybe a = | Nothing | Just a`. -/
+def vrLet (e : Expr) : Program := ⟨[maybeD, .letD "l" none e]⟩
+
+-- A syntactic value generalises: a lambda, a nullary constructor, a tuple of values, a
+-- constructor applied to values. compiler: accepts all four.
+#guard accepts (vrLet (.lam "x" none (.var "x")))
+#guard accepts (vrLet (.ctor "Nothing"))
+#guard accepts (vrLet (.tup [.ctor "Nothing", .lam "x" none (.var "x")]))
+#guard accepts (vrLet (.app (.ctor "Just") [.ctor "Nothing"]))
+
+-- Values generalise: `let n = Nothing` is used at two types. `let a: Maybe Int = n`,
+-- `let b: Maybe Bool = n`. compiler: accepts.
+#guard accepts ⟨[maybeD, .letD "n" none (.ctor "Nothing"),
+  .letD "a" (some (maybeOf .int)) (.var "n"), .letD "b" (some (maybeOf .bool)) (.var "n")]⟩
+
+-- A non-value does not, and its free variable is an error. compiler: rejects all three
+-- ("value restriction: non-value binding …").
+-- `let l = if false then (\x -> "") else (\y -> "")`
+#guard rejectKey (vrLet (.ite (.bool false) (.lam "x" none (.str "")) (.lam "y" none (.str ""))))
+  == "value-restriction"
+-- `let l = let v = "" in \x -> x`
+#guard rejectKey (vrLet (.letIn "v" (.str "") (.lam "x" none (.var "x")))) == "value-restriction"
+-- `let l = if true then Nothing else Nothing`
+#guard rejectKey (vrLet (.ite (.bool true) (.ctor "Nothing") (.ctor "Nothing"))) == "value-restriction"
+
+-- A constructor applied to a non-value is a non-value:
+-- `let l = Just(if true then Nothing else Nothing)`. compiler: rejects.
+#guard rejectKey (vrLet (.app (.ctor "Just") [.ite (.bool true) (.ctor "Nothing") (.ctor "Nothing")]))
+  == "value-restriction"
+
+-- A tuple with one non-value item is a non-value: `let l = (Nothing, if true then 1 else 2)`.
+-- The type keeps a free variable. compiler: rejects.
+#guard rejectKey (vrLet (.tup [.ctor "Nothing", .ite (.bool true) (.int 1) (.int 2)]))
+  == "value-restriction"
+
+-- A non-value whose type is closed is bound monomorphically: `let l = if true then 1 else 2`.
+-- compiler: accepts.
+#guard accepts (vrLet (.ite (.bool true) (.int 1) (.int 2)))
+
+-- An annotation that closes the type admits a non-value: `let l: Maybe Int = if true then Nothing
+-- else Nothing`. compiler: accepts.
+#guard accepts ⟨[maybeD, .letD "l" (some (maybeOf .int))
+  (.ite (.bool true) (.ctor "Nothing") (.ctor "Nothing"))]⟩
+
+-- A type variable written in the annotation is an ordinary variable and does not help:
+-- `let l: Maybe a = if true then Nothing else Nothing`. compiler: rejects.
+#guard rejectKey ⟨[maybeD, .letD "l" (some (maybeOf (.named "a")))
+  (.ite (.bool true) (.ctor "Nothing") (.ctor "Nothing"))]⟩ == "value-restriction"
+
 end SproutCore.TestsAdt

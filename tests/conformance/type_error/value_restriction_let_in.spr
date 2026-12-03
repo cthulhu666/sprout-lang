@@ -1,0 +1,6 @@
+# A `let ... in` initializer is a non-value, even when its body is a lambda.
+
+let l = let v = "" in (\x -> x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

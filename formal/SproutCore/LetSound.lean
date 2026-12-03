@@ -223,6 +223,11 @@ theorem elabTy_map_leaf {Q : Ty → CState → Prop} {s : CState} {tab : Table} 
   · rcases hf x with e | ⟨j, e, hj⟩ <;> simp [e]
 
 
+/-- The checker's guard `init.isValue || n == 0` is the judgment's premise. -/
+theorem vr_of_or {v : Bool} {n : Nat} (h : (v || n == 0) = true) : v = true ∨ n = 0 := by
+  simp only [Bool.or_eq_true, beq_iff_eq] at h
+  exact h
+
 theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {name : String}
     {ann : Option Ty} {init : Expr} (hs : s.WF) (hnf : s.NF) (hbase : Env.Closed base)
     (hann : ∀ a, ann = some a → Ty.surf a = true) (hsurf : init.Surf)
@@ -243,25 +248,30 @@ theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {
     subst hε'
     have hnf1 : s1.NF := e1.nf hnf
     have fin : ∀ (n : Nat) (t' : Ty) (s' : CState), Ext s1 s' → s'.WF → t'.ok n = true →
+        (init.isValue = true ∨ n = 0) →
         (∃ zt, (∀ m ∈ metasOf zt, s'.Unbound m) ∧ ∀ B, zt.SkLt B → ∀ θ, Solves θ s' →
           (∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
           (∃ t0, HasType VTab.inv (Env.app θ base) init t0 .pure ∧ LetAnn VTab.inv ann t0 ∧
             Generalises t0 ⟨n, t'⟩)) →
         Q ((name, Bind.poly n t') :: base) s' := by
-      intro n t' s' ex hw hok ⟨zt, hu, hz⟩
+      intro n t' s' ex hw hok hv ⟨zt, hu, hz⟩
       refine h _ s' (e1.trans ex) hw (hbase.cons hok) ⟨zt, hu, ?_⟩
       intro B hB θ hθ hm
       obtain ⟨t0, h1, h2, h3⟩ := hz B hB θ hθ hm
       have : Env.app θ ((name, Bind.poly n t') :: base) = (name, Binding.val ⟨n, t'⟩) :: Env.app θ base := by
         simp only [Env.app_cons, Bind.app, Ty.app_of_ok_gen θ t' hok]
       rw [this]
-      exact GroupTy.letG _ name ann init t0 ⟨n, t'⟩ h1 h2 h3
+      exact GroupTy.letG _ name ann init t0 ⟨n, t'⟩ h1 h2 h3 hv
     cases ann with
     | none =>
       refine Wp.bind (generalize_sound w1 hnf1 wt nt ?_)
       intro n t' zt hok hu hgen
-      refine Wp.pure' (fin n t' s1 (Ext.refl _) w1 hok ⟨zt, hu, fun B hB θ hθ hm => ?_⟩)
-      exact ⟨Ty.app θ t, ht θ hθ, trivial, hgen B hB θ hθ hm⟩
+      dsimp only
+      split
+      · rename_i hv
+        refine Wp.pure' (fin n t' s1 (Ext.refl _) w1 hok (vr_of_or hv) ⟨zt, hu, fun B hB θ hθ hm => ?_⟩)
+        exact ⟨Ty.app θ t, ht θ hθ, trivial, hgen B hB θ hθ hm⟩
+      · exact Wp.reject' _ _
     | some a0 =>
       have hsf := hann a0 rfl
       refine Wp.bind (fresh_pairs_sound w1 ?_)
@@ -273,13 +283,17 @@ theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {
       intro s3 e3 w3 hfl
       refine Wp.bind (generalize_sound w3 (e3.nf (e2.nf hnf1)) (wt.mono (by have := e2.sz; have := e3.sz; omega) (Nat.le_refl _)) nt ?_)
       intro n t' zt hok hu hgen
-      refine Wp.pure' (fin n t' s3 (e2.trans e3) w3 hok ⟨zt, hu, fun B hB θ hθ hm => ?_⟩)
-      refine ⟨Ty.app θ t, ht θ (hθ.back ((e2.trans e3))), ?_, hgen B hB θ hθ hm⟩
-      refine ⟨fun v => Ty.app θ ((sks.lookup v).getD .unit), Ty.app θ a', ?_, Ty.elab_app θ a0 a' hel, hfl θ hθ⟩
-      intro v
-      rcases hf v with e | ⟨j, e, _⟩
-      · simp only [e, Ty.app]; rfl
-      · simp only [e, Ty.app]; exact hθ.solved j
+      dsimp only
+      split
+      · rename_i hv
+        refine Wp.pure' (fin n t' s3 (e2.trans e3) w3 hok (vr_of_or hv) ⟨zt, hu, fun B hB θ hθ hm => ?_⟩)
+        refine ⟨Ty.app θ t, ht θ (hθ.back ((e2.trans e3))), ?_, hgen B hB θ hθ hm⟩
+        refine ⟨fun v => Ty.app θ ((sks.lookup v).getD .unit), Ty.app θ a', ?_, Ty.elab_app θ a0 a' hel, hfl θ hθ⟩
+        intro v
+        rcases hf v with e | ⟨j, e, _⟩
+        · simp only [e, Ty.app]; rfl
+        · simp only [e, Ty.app]; exact hθ.solved j
+      · exact Wp.reject' _ _
   · exact Wp.reject' _ _
 
 end SproutCore

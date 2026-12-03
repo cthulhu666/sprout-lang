@@ -1,0 +1,30 @@
+# A top-level `let` bound to a syntactic value is generalised; a non-value with a closed type is not.
+
+let e = []
+
+let p = (Nil, \x -> x)
+
+let r: List Int = list_reverse(Nil)
+
+let n = if true then 1 else 2
+
+let a: List Int = Cons(1, e)
+
+let b: List String = Cons("s", e)
+
+fn apply_int(q: (List Int, Int -> Int)) -> Int =
+  match q with
+  | (_, f) -> f(7)
+
+fn apply_str(q: (List String, String -> String)) -> String =
+  match q with
+  | (_, f) -> f("str")
+
+fn main() -> Unit !{IO} =
+  do
+    print(a)
+    print(b)
+    print(apply_int(p))
+    print(apply_str(p))
+    print(r)
+    print(n)
