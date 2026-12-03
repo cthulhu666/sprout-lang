@@ -330,8 +330,8 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
      line-pinned `bind_census` canaries (`canaries.spr`, `collide/dep.sprout`, re-pinned);
    - remove `str_starts_with` and `string.string_from_char` (and its stdlib-reference entry),
      once the downstream repos have migrated;
-   - stale comments in `ast.sprout`, `parser.sprout`, `source.sprout` and `compiler.sprout` that
-     describe the old rule.
+   - Floor comments landed in `ast.sprout`, `parser.sprout`, `source.sprout` and `compiler.sprout`;
+     the old-visibility-rule comments in them remain.
 
    This step needs no 2-step bootstrap, because step 1 leaves no compiler source calling a
    now-private name from outside `stdlib.*`.
@@ -366,9 +366,11 @@ argv smokes, and `compile-bench`, and these all hold flipped sites.
   - type_error: an app calling `str_len` gets the private-extern error with the `string.length`
     hint;
   - run: a `stdlib.*`-internal caller still works (under option (a));
-  - run: a `no_prelude` file declaring all 14 former floor names itself, `to_double` included;
-  - type_error: a `no_prelude` file calling `print_str` without declaring it;
-  - package_resolution: the two gate fixtures above, inverted.
+  - Landed. run: a `no_prelude` file declaring all 14 former floor names itself, `to_double`
+    included;
+  - Landed. type_error: a `no_prelude` file calling `print_str` without declaring it;
+  - package_resolution: `app_no_prelude_floor_extern` inverted (landed);
+    `app_prelude_extern_reachable` still open.
 
 ## 9. Docs
 

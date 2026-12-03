@@ -406,6 +406,10 @@ fn main() -> Unit !{IO} = print_str("hi")
 Naming anything it did not declare, a prelude function, type, class or extern, is an
 `Unknown variable` error from the typechecker, reported with a source position.
 
+The compiler trusts a declared extern's signature as written. Nothing checks it against the C
+function, so a wrong declaration (`extern fn str_len(s: String) -> String`) compiles and
+misbehaves at run time. Copy the signature from `stdlib/prelude.sprout`.
+
 With no prelude types, classes or instances, the file's own `Maybe`, `Cons`/`Nil` and
 `class` declarations have nothing to collide with. Two consequences follow from the same
 rule: `++` resolves through the `Semigroup` class and is therefore unavailable (declare
