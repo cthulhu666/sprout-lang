@@ -16,10 +16,15 @@ Not `compiler/` or `tui/`. Builds on [collections-surface-v0.md](collections-sur
    `maybe_or_else` takes `(fallback, primary)` (#952, F#'s `Option.orElse` order); `list_diff`,
    `set_diff`, `list_append`, `safe_div` and `ord_*` keep conventional order, argued at each
    definition, since every language checked reads `diff(a, b)` as a minus b.
-   *Status 2026-12-03:* the `string` side is fixed (`docs/string-api-v0.md`); `range_contains`
-   joins the receiver-first BACKLOG entry. A lint for public functions whose last two parameters
-   share a type was dropped: it cannot tell which one is the data, so it also flags correct
-   data-last functions (`string.starts_with(prefix, s)`). The data-last rule and tests cover it.
+   *Status 2026-12-03:* the `string` side is fixed (`docs/string-api-v0.md`). `range_contains`
+   moves to the P3 receiver-first BACKLOG entry: its parameter types differ, so a wrong pipe is a
+   type error, not a silent swap. The proposed lint (public functions whose first two parameters
+   share a type; the hazard is really the last two, the slot `|>` fills) was dropped. It cannot
+   tell which parameter is the data, so every correct data-last function of that shape
+   (`string.starts_with(prefix, s)`, `string.ends_with(suffix, s)`, …) would need an exemption
+   beside the argued deviations, and that noise is not worth it. The argued deviations keep the
+   swap by design: `x |> list_diff(y)` is y minus x, as the comment at each definition says, and
+   the lint would have exempted them too.
 2. **HTTPS works only on macOS.** `http_request` is `#ifdef __APPLE__`; Linux, the release
    platform, returns `Err(HttpNetwork "https unsupported on this platform")`. Not in
    `stdlib-reference.md`.
