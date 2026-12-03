@@ -767,12 +767,11 @@ Legend:
   in both paths. Pinned by the `KNOWN:` tests in `tests/stdlib/test_json.spr`, which flip then.
 - [ ] `P3` **`json.parse` is still ~3x CPython on the #942 input** (1.8-2.2 s against 0.57 s, M3
   Pro). Remaining cost: GC marking of the tree (a linked `JsonArray` / `JsonObject` is one cons per
-  element or member) and reversing each accumulator. Vec-backed arrays and objects measured worse
-  (2026-12-03): built with `LinVec`, +6% instructions and +130 MB peak RSS, as a pushed vector
-  keeps a malloc'd buffer; it needs a compacting `freeze` (a new builtin) and breaks the exported
-  constructors. Runtime side: promotion age 3 re-marking the tree, which a survival-based K cannot
-  single out ([gc-stage2-v0.md §5.1](docs/gc-stage2-v0.md#51-promotion-age)); allocator changes
-  measure ~1% (§5.7 "Allocation cost, measured").
+  element or member) and reversing each accumulator. Vec-backed arrays and objects measure worse
+  (gc-stage2-v0.md §5.7 "Fewer objects for the same tree"). Runtime side: promotion age 3
+  re-marking the tree, which a survival-based K cannot single out
+  ([gc-stage2-v0.md §5.1](docs/gc-stage2-v0.md#51-promotion-age)); allocator changes measure ~1%
+  (§5.7 "Allocation cost, measured").
 
 ### 4) Terminal UI Runtime
 

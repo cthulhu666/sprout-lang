@@ -18,6 +18,7 @@ module main
 
 import stdlib.json as json
 import stdlib.argv as argv
+import stdlib.string as string
 
 let accessors: Int = 15000
 let nodes: Int = 15000
@@ -58,6 +59,20 @@ fn list_of(n: Int, mk: Int -> String) -> String = joined(0, n, mk, Nil)
 
 fn wide_item(i: Int) -> String = sep(i) ++ wide_object(i)
 
+# Records that repeat long keys around small values, so key strings are most of what an unshared
+# parse allocates. The gate's records arm prices this alone to see that keys are shared: a member
+# costs ~140 arena bytes besides its key, so a short key would hide among them.
+let records: Int = 5000
+
+fn long_key(name: String) -> String = "\"" ++ name ++ string.repeat(192, "x") ++ "\":"
+
+fn record(i: Int) -> String =
+  sep(i) ++ "{" ++ long_key("buffer") ++ str(rem(i, 7)) ++ "," ++ long_key("component")
+    ++ str(rem(i, 5)) ++ "," ++ long_key("normalized") ++ str(rem(i, 2)) ++ ","
+    ++ long_key("count") ++ str(rem(i, 9)) ++ "}"
+
+fn records_document() -> String = "[" ++ list_of(records, record) ++ "]"
+
 fn document() -> String =
   "{\"accessors\":[" ++ list_of(accessors, accessor) ++ "],\"nodes\":[" ++ list_of(nodes, node)
     ++ "],\"wide\":[" ++ list_of(wide_objects, wide_item) ++ "]}"
@@ -92,4 +107,6 @@ fn run(text: String, parse: Bool) -> Unit !{IO} = do
 fn main() -> Unit !{IO} =
   match argv.get(0) with
   | Ok (Just "parse") -> run(document(), true)
+  | Ok (Just "records") -> run(records_document(), false)
+  | Ok (Just "records-parse") -> run(records_document(), true)
   | _ -> run(document(), false)

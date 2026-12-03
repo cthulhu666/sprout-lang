@@ -708,6 +708,18 @@ instead of removing it; A keeps three of five steps per dead slot.
   The second leaves the self-compile's IR byte-identical, at −1.2% instructions and cycles within
   spread. Not landed: a cached run the other cursor, a table change and each collection must clip
   or drop, for ~1%. Page faults are ruled out too (47K reclaims, about RSS / 16 KB).
+- *Fewer objects for the same tree (2026-12-03).* Same parse, medians of 5 (3 for LinVec):
+
+  | change | instructions | peak RSS |
+  |---|---|---|
+  | sibling records share key strings (landed, `p_string` in `stdlib/json.sprout`) | −8.6% | −19% |
+  | arrays and objects as `Vec`s, built as a list, reversed, copied | +10% | +16% |
+  | the same, built with `LinVec` `push` and `freeze` | +6% | +130 MB |
+
+  The `LinVec` arm cuts GC objects by 12%, but a pushed vector keeps its items in a malloc'd
+  buffer: 3.1M vectors become 6.24M allocations and 222 MB off the heap. Only a vector built at
+  its final size holds up to 508 items inline. A compacting `freeze` (a new builtin) would fix
+  that, for at most ~2.9M of ~17M live objects, and the change breaks the exported constructors.
 - *Inline tails.* `sprout_vec_release_inline_tail` clears `oldocc` over the tail, gives it no
   `slotmap` bit, and lists it by exact class; allocation tries the lists before the cursors. The tail
   keeps its `occ` bits, or a cursor that has not reached it could hand it out a second time. The
