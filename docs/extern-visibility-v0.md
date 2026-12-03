@@ -63,7 +63,7 @@ Goals:
 - The `local` rule becomes a special case of the general one: an extern that writes `local` stays
   private, and `export` on one is an error.
 - Prelude externs, and the `no_prelude` floor (spec §"`no_prelude`"), are exported implicitly.
-  They are reachable everywhere, as today.
+  They are reachable everywhere, as today. (The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.)
 
 Non-goals:
 
@@ -118,7 +118,7 @@ calling, not on declaring.
 ### 4.1 Rule
 
 An extern is **exported** if some module in the build that declares it writes `export extern fn`,
-or if the prelude or the floor declares it. Otherwise it is **private**, and only a module that
+or if the prelude or the floor declares it (The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.) Otherwise it is **private**, and only a module that
 declares it may call it. An exported extern is reachable as today: by bare name, from anywhere its
 declaring module is part of the build.
 
@@ -167,6 +167,7 @@ without breaking anything this proposal adds.
    discarding it, and `ModuleSurface`'s globals carry the flag, so completion offers only what a
    module may reach.
 2. **Bundler.**
+   - (The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.)
    - The prelude and the floor are found by path, not by module `""`: a headerless
      `no_prelude` entry has module `""` too, and must not export its externs.
    - The externs list becomes the names that no declaring module exports, plus every name whose
@@ -236,7 +237,7 @@ lands. A call that breaks gets §4.4's diagnostic, which names the module and th
 
 - Spec §"Externs are outside the module system" is rewritten. An extern becomes a module-scoped
   name for visibility only, and its resolution stays bare. The governing rule on where a builtin is
-  declared stays. The `no_prelude` floor text says floor externs are exported.
+  declared stays. The `no_prelude` floor text says floor externs are exported. (The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.)
 - `docs/linear-publish-v0.md` §7 and PR #714: the deferral's premise becomes the claim in §1's last
   paragraph, and the text says so.
 - BACKLOG: the P3 **`export extern fn` is dead syntax** entry closes. The open question, a gate on

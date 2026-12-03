@@ -42,7 +42,7 @@ had missed.
    `469924cf` (`docs/no-prelude-core-v0.md`): the four bundled-program call sites
    in `compiler.sprout` now pass `Nil`, and a `no_prelude` file gets the *floor* —
    the prelude's primitive-only externs — so the nine names that already worked
-   keep working. The warning here that all 9 call sites needed their own
+   keep working. (The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.) The warning here that all 9 call sites needed their own
    verification pass turned out not to hold: two are in orphaned executables, and
    the analysis service's is a cache pre-warm that never reaches a checker
    environment. `scripts/lsp_smoke.sh` now pins that the editor and the batch

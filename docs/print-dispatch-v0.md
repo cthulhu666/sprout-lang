@@ -117,6 +117,8 @@ claimed as a gain of this design.
 
 ### 4.2 The floor gets `print_str`
 
+(The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.)
+
 `print_str(s: String) -> Unit !{IO}` replaces `print` in the `no_prelude` floor (spec §3.1). It is
 the existing runtime symbol `print_str`, already in `runtime/APPROVED_BUILTINS`; no runtime
 function is added. It is a plain extern, declared `i64` like `eprint`, with no special lowering

@@ -4,7 +4,8 @@
 file starts with nothing in scope and declares the externs it uses. This document is the record
 of the design it replaced.
 
-Status: **implemented.** The boundary in §4.1 was approved and built;
+Status: **superseded** by [string-api-v0.md](string-api-v0.md) §3.2 (floor removed). It was
+implemented, and the boundary in §4.1 was approved and built;
 `bundler.prelude_floor` derives the floor and `check_bundled` no longer seeds
 prelude schemes. Two things this document predicted turned out wrong when
 measured against the implementation, and both are corrected in place rather than

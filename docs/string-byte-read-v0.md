@@ -4,6 +4,7 @@
 §Blocked on a missing primitive. Measured in
 [results-2026-11-02-str-byte-at.md](../bench/results-2026-11-02-str-byte-at.md). Non-normative:
 `spec-v0.md` lists only the `no_prelude` floor, which this builtin is not on.
+(The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.)
 
 ## 1. Problem
 
@@ -103,7 +104,7 @@ extern fn str_byte_at(s: String, i: Int) -> Maybe Int
 - **In the prelude**, beside `str_starts_with_at_byte`, as the byte-surface policy's second
   exception (§5). The prelude's `str_len`, `str_slice` and the rest, which item 1 exists for, can
   only be written over it there. `Maybe` is not a floor type, so it is not on the `no_prelude`
-  floor.
+  floor. (The `no_prelude` floor was removed: docs/string-api-v0.md §3.2.)
 
 **The guarantee and its premises.** No offset reads outside a String whose header was written by
 `sprout_str_alloc`, `sprout_str_intern` or the compiler's literals: every String the runtime and
@@ -192,7 +193,8 @@ Compatibility: a new name; no caller changes, no migration. Diagnostics: none ne
 - `tests/stdlib/test_ir_codegen_cpr_maybe_externs.spr`: seven names, not six.
 - `tests/ctor_tag_fold/reads.sprout`: a String loop, so `scripts/ctor_tag_fold_check.sh` sees the
   new read's tag fold under the whole-program link.
-- `tests/conformance/type_error/no_prelude_excludes_str_byte_at`, as for `str_starts_with`.
+- `tests/conformance/type_error/no_prelude_excludes_str_byte_at`, as for `str_starts_with`. It
+  was deleted with the floor; `no_prelude_calls_prelude_fn` covers the case now.
 - Docs: `builtins-reference.md`; `runtime-memory-safety-v0.md` item 1 rewritten as landed, with
   the moves pending §7.
 - Golden IR: the new `declare` changes all 75 golden files; read the diff, then snapshot.
