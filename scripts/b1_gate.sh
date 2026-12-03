@@ -20,6 +20,10 @@
 #   inline `vec3` builders inline where an allocation goes away (q_mul, q_rot, distance) and
 #          stay calls where it does not (escape, projection, ineligible callee); arguments
 #          keep their order and a trap in an inlined body still fires.
+#   gaps   a callee body with `if` or `match` inlines when a field-only parameter gets a flat
+#          argument; a callee that branches into record literals is split through its branches
+#          where its result is read by field, and a record field of a split record splits again;
+#          an escaping result is not split, and the first trap is the call's.
 #
 # Run: mise exec -- just b1-gate   (needs build/compile_driver_bin_stage1)
 set -uo pipefail
@@ -286,6 +290,13 @@ for entry in keep_escape:stdlib.linalg.vec3.add keep_proj:stdlib.linalg.vec3.add
     echo "  FAIL: $fn lost its call to $sym (an ineligible or escaping builder was inlined)"; fail=1
   fi
 done
+# An `if`-tailed callee read by field is split through its branches: no call, no allocation.
+body="$(fn_body 'main\.pos_if_tail' <<<"$inl_ir")"
+if [ -n "$body" ] && [ "$(count_alloc <<<"$body")" -eq 0 ] && ! has_call main.if_b <<<"$body"; then
+  echo "  ok: pos_if_tail splits the if builder, no allocation or call"
+else
+  echo "  FAIL: pos_if_tail still builds a Vec3 or calls main.if_b (or has no body)"; fail=1
+fi
 # A constrained callee may be specialised to `con_b$spec_Double`; either spelling is a call.
 if fn_body 'main\.neg_constrained' <<<"$inl_ir" | grep -qE '@main[.]con_b[($]'; then
   echo "  ok: neg_constrained keeps the call to main.con_b"
@@ -339,6 +350,81 @@ check_trap "$FIX/fixture_rec_inline_order.spr" recinorder \
   'runtime error: arg a' 'inlined call with trapping arguments'
 check_trap "$FIX/fixture_rec_inline_body.spr" recinbody \
   'runtime error: division by zero' 'trap inside an inlined body'
+
+
+# Callee bodies with `if` and `match`, result-side splitting through branches, and the re-split of
+# a record field (docs/record-sra-v0.md §9). Each pair is a function and a call that must be gone
+# from its body.
+gap_ir="$(emit "$FIX/fixture_rec_inline_gaps.spr")"
+vec3_all='stdlib.linalg.vec3'
+for entry in blend:main.unit_of blend:main.sum_turns blend:$vec3_all.add blend:$vec3_all.scale \
+             blend:$vec3_all.length_squared norm_sum:main.v_norm norm_sum:$vec3_all.add \
+             norm_read:main.v_norm norm_read:$vec3_all.add norm_read:$vec3_all.scale \
+             norm_read:$vec3_all.length use_weighed:main.weighed use_weighed:$vec3_all.scale \
+             use_pick:main.pick_rot use_pick:$vec3_all.scale unit_read:main.unit_of \
+             unit_read:main.sum_turns unit_read:$vec3_all.add unit_read:$vec3_all.scale \
+             unit_read:$vec3_all.length_squared; do
+  fn="${entry%%:*}"; sym="${entry#*:}"
+  body="$(fn_body "main\\.$fn" <<<"$gap_ir")"
+  if [ -n "$body" ] && ! has_call "$sym" <<<"$body"; then
+    echo "  ok: $fn no longer calls $sym"
+  else
+    echo "  FAIL: $fn still calls $sym (or has no body)"; fail=1
+  fi
+done
+# No record is built where the result is read by field: no Quat (width 2), no Vec3 (width 3).
+for fn in norm_read use_weighed use_pick unit_read; do
+  body="$(fn_body "main\\.$fn" <<<"$gap_ir")"
+  if [ -n "$body" ] && [ "$(count_alloc <<<"$body")" -eq 0 ]; then
+    echo "  ok: $fn builds no record"
+  else
+    echo "  FAIL: $fn still builds a record (or has no body)"; fail=1
+  fi
+done
+# `norm_sum` and `blend` build what they return: one Vec3; one Vec3 and one Quat inside a Just.
+body="$(fn_body 'main\.norm_sum' <<<"$gap_ir")"
+if [ -n "$body" ] && [ "$(count_alloc <<<"$body")" -eq 1 ] && [ "$(count_alloc 3 <<<"$body")" -eq 1 ]; then
+  echo "  ok: norm_sum allocates only the Vec3 it returns"
+else
+  echo "  FAIL: norm_sum does not build exactly one Vec3 (or has no body)"; fail=1
+fi
+body="$(fn_body 'main\.blend' <<<"$gap_ir")"
+if [ -n "$body" ] && [ "$(count_alloc 3 <<<"$body")" -eq 1 ] && [ "$(count_alloc 2 <<<"$body")" -eq 1 ]; then
+  echo "  ok: blend builds one Vec3 and one Quat, not the sum_turns tree"
+else
+  echo "  FAIL: blend does not build exactly one Vec3 and one Quat (or has no body)"; fail=1
+fi
+# A result that escapes is not split: the call stays. A branch with a call the copy cannot
+# duplicate (a constructor) is not split either: the literal stays.
+for entry in esc:main.weighed esc_list:main.weighed; do
+  fn="${entry%%:*}"; sym="${entry#*:}"
+  if fn_body "main\\.$fn" <<<"$gap_ir" | has_call "$sym"; then
+    echo "  ok: $fn keeps the call to $sym"
+  else
+    echo "  FAIL: $fn lost its call to $sym (an escaping branch builder was inlined)"; fail=1
+  fi
+done
+body="$(fn_body 'main\.neg_copy' <<<"$gap_ir")"
+if [ -n "$body" ] && [ "$(count_alloc 2 <<<"$body")" -ge 1 ]; then
+  echo "  ok: neg_copy keeps its Quat literal"
+else
+  echo "  FAIL: neg_copy lost its Quat literal (a branch with a constructor call was copied)"; fail=1
+fi
+off_ir="$(env SPROUT_OPT_OFF=rec_inline "$STAGE1" --emit-ir stdlib "$FIX/fixture_rec_inline_gaps.spr" 2>/dev/null)"
+if fn_body 'main\.use_weighed' <<<"$off_ir" | has_call main.weighed; then
+  echo "  ok: SPROUT_OPT_OFF=rec_inline keeps the weighed call"
+else
+  echo "  FAIL: SPROUT_OPT_OFF=rec_inline did not disable the pass on use_weighed"; fail=1
+fi
+
+# A split branch builder evaluates the scrutinee once and first, then, per field in declaration
+# order, the chosen arm's own lets and that field: the first trap is the call's.
+check_trap "$FIX/fixture_rec_inline_branch_scrut.spr" recbscrut \
+  'runtime error: scrut' 'branch builder whose scrutinee, arm let and field all trap'
+check_trap "$FIX/fixture_rec_inline_branch_prefix.spr" recbprefix \
+  'runtime error: prefix' 'branch builder whose arm let and fields trap'
+check_trap "$FIX/fixture_rec_inline_branch_fields.spr" recbfields \
+  'runtime error: x' 'branch builder whose fields trap out of source order'
 
 if [ "$fail" -eq 0 ]; then echo "b1-gate: PASS"; else echo "b1-gate: FAIL"; fi
 exit "$fail"

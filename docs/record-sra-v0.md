@@ -1,6 +1,7 @@
 # Record scalar replacement: inline record builders, split record lets (v0)
 
-Status: stages 1 and 2 landed (PR #915); follow-ups in §8. Issue #913. A compiler optimisation: no syntax, semantics, typing or diagnostic change, so
+Status: stages 1 and 2 landed (PR #915); stage 3 (§9: `if`/`match` in callees, branch builders,
+the re-split of a record field) lands in the `rec_inline` gaps PR; the rest in §8. Issue #913. A compiler optimisation: no syntax, semantics, typing or diagnostic change, so
 nothing here is normative and `docs/spec-v0.md` is untouched.
 
 ## 1. Problem
@@ -41,7 +42,8 @@ Goals:
 Non-goals (follow-ups, each with a negative test):
 - A general inliner.
 - `do`-block `let` (`TDoLetStep`). v0 handles `let..in` / `where` only.
-- Splitting through `if`: a builder whose tail is not a single record literal does not inline.
+- ~~Splitting through `if` or `match`~~ (§9: a branch builder read by field splits through its
+  branches; a result that escapes does not).
 - Records that cross a call that does not inline, or are stored in a structure.
 - Generic or constrained callees.
 
@@ -100,11 +102,12 @@ A top-level `TFnDecl f` is *eligible* when all hold:
 - its result type is a non-linear single-constructor record, or `Int`/`Double`/`Bool`/`Char`.
   Never an ADT or tuple: CPR routes those by the shape of the call, and an inlined call is no
   longer a call;
-- its body, after its own calls are prepared (§4.5), is zero or more lets followed by a *simple
-  tail*: `TVar`, literal, `TBinary`, `TUnary`, `TGetField`, `TRecord`, or `TCall` of a top-level
-  name; no lambda, `match` (other than a let), `do`, `if` or record update; at most `K = 64` nodes.
+- its body, after its own calls are prepared (§4.5), holds only the forms of §9.1 (stage 3 added
+  `if` and `match`; lambda, `do`, tuple, range, dictionary references and record updates still end
+  eligibility); at most `K = 64` nodes.
 
-A *builder* is an eligible callee whose tail is one `TRecord`.
+A *builder* is an eligible callee whose tail, past its leading lets, is one `TRecord`; a *branch
+builder* one whose tail branches into literals, variables and constants (§9.1).
 
 A parameter is *field-only* when each occurrence in the body is the base of a `TGetField`, or an
 argument at a field-only parameter of an eligible callee. Computed callee-first, so
@@ -141,7 +144,7 @@ Nothing else inlines. `dot(a.v, b.v)` stays a call (its arguments are field load
 ### 4.3 Inlining a call
 
 `f(a_1..a_n)` becomes the body with each parameter replaced:
-- an argument that is a variable or literal substitutes directly. This keeps a split variable
+- an argument that is a variable, a literal or a field read (`a.v`, §9.2) substitutes directly. This keeps a split variable
   visible to §4.4 (`scale(q.w, t)` puts `t.x` in the body, not `let v = t`);
 - any other argument is let-bound first, in argument order, to a fresh `p_i$N`.
 
@@ -254,7 +257,8 @@ Behaviour, results identical with `SPROUT_OPT_OFF=rec_inline`:
 - a builder with an empty effect row `!{}` inlines.
 
 Negatives (still a call): recursive, unannotated generic, constrained (dict param), effectful,
-over `K`, `if`-tailed builder, linear record, partial application, `do`-let. `specialise` runs
+over `K`, a branch builder whose result escapes (`neg_if_tail`), linear record, partial
+application, `do`-let. Stage 3's tests are in §9.6. `specialise` runs
 before this pass, so a constrained function called at a concrete type is a closed copy with no
 dictionary and does inline; the constrained negative needs a polymorphic caller.
 
@@ -270,6 +274,135 @@ Then smoke shape, golden IR (read the diff), GC stress, reseed, `just dod`, benc
    self-compile time does not move outside noise (4.1–4.3 s either way; IR +0.15%). The gap is
    repeated `q.v` loads: `sprout_field` was an opaque call, so LLVM could not merge them.
    Declaring it `memory(read)` in the emitted IR gave 87.6 ms for both.
-3. Follow-ups: `do`-let and `if`-tailed builders, now the BACKLOG entry **`rec_inline` gaps**.
+3. ~~`if`/`match` in callee bodies, branch builders, the re-split of a record field~~ (§9). The
+   rest, `do`-let and `with` updates, is the BACKLOG entry **`rec_inline` gaps**.
    The `q.v` reload gap is closed: field reads lower to an inline load, which LLVM merges. Same
    bench: 126/128 → 62/64 ms with the pass, hand-expanded 104/106 → 62/64 ms.
+
+## 9. Stage 3: `if` and `match` in callees, branch builders, the re-split
+
+Motivation, from a game's quaternion code: a callee with an `if` (`unit_of`, `v_norm`) or a
+`match` (`weighed`) was refused, so a record built for it stayed on the heap; and a `Vec3` that is
+a field of a split `Quat`, built by a call, stayed boxed.
+
+### 9.1 Admitted forms
+
+`body_size` admits: variables, literals, `TBinary`, `TUnary`, `TGetField`, `TRecord`, calls of a
+top-level name, **`TIf`** and **`TMatch` with any number of arms and any patterns** (a let is a
+one-arm match on a variable). A `match` or `if` costs its scrutinee or condition, every arm, and
+one; `K = 64` and `inline_budget` are unchanged. Still refused: lambda, `do`, tuple literal, range,
+dictionary reference, record update.
+
+An eligible callee's `Callee.builder` is a `Build`:
+- `BuildLit R`: past its leading lets the tail is a literal of `R` (§4.1);
+- `BuildBranch R`: the tail is an `if` or a `match` that is not a let, and every tail below it
+  (through nested branches and one-arm lets) is a literal of `R`, a variable (a parameter, a local
+  or a top-level constant such as `q_id`) or a field chain off one (`q_id.v`), with one literal at
+  least, and the whole can be copied (§9.3);
+- `BuildNone`.
+
+A `BuildBranch` callee inlines like a builder, where its result is read by field (`OnlyFields`).
+A `BuildNone` callee inlines only when a field-only parameter gets a flat argument
+(`has_flat_arg`), and its result is built as written.
+
+The walk carries its demand into the branches: under `OnlyFields` a builder call at the tail of a
+branch inlines, so a prepared body's tails are literals, and a let's value after the walk is
+branches that end in literals.
+
+### 9.2 Copy safety: arm binders
+
+`inst` renames every binder of the copied body to `y$N$ri`, one name per arm variable per copy
+(`rename_pattern`, exhaustive over `ast.Pattern`: a variable, a constructor or tuple pattern, nested
+to any depth; literals and `_` bind nothing). The new name replaces the old one in `env` for that
+arm's body alone (`Rename`; the occurrence keeps its own type and position, since a pattern
+variable has no type of its own). So:
+- an argument that is substituted directly (a variable, a literal or a field read `a.v`) and
+  mentions a caller variable `q` cannot be captured by an arm `| Just q -> ..`: the arm's `q` is
+  `q$N$ri`;
+- a parameter an arm rebinds is the arm's own there: `env` maps the name to the rename, not to the
+  argument (`| Just v -> v * 2.0` in a callee that also has a parameter `v`).
+
+`free_names` treats an arm's variables as bound in that arm only, so `captures` stays exact, not
+over-refusing. `splittable` and `subst` already stopped below an arm that rebinds the variable
+(`branch_splittable`, `subst_branch`); `walk_branch` already adds the arm's names to `Ctx.locals`.
+
+A field read `a.v` of a variable is substituted for a parameter like a variable (`is_field_read`)
+rather than let-bound: it is a load with no effect or trap, and a let of it (`let p = a.v`) would
+turn into `let p = a$v` after `a` splits, a bare use that stops `a$v` splitting in turn.
+
+### 9.3 Splitting through branches
+
+`let x = <value> in b`, `x` read by field in `b` (or at a field-only parameter), is expected to
+split when `<value>`, past pass-made lets, is a literal, a builder call of either kind, or an `if`
+or `match` whose tails are such (`record_source`; a tail that is a builder call counts, since
+walking the value under `OnlyFields` makes it a literal). It is split when the walked value ends
+in literals and atoms (`ends_in_record`), with one literal at least, and `split_branch` can copy it.
+
+`split_branch` binds the scrutinee or condition once to a fresh `c$N$ri` / `s$N$ri` let, unless it
+is a variable or literal, then binds one let per field `x$f$N$ri`, in declaration order, each the
+same branches with every tail replaced by that field (`branch_field`): a literal's expression for
+`f`, `v.f` for a variable or field chain `v`. The field's type is the one the first literal's
+expression has. `branch_field` renames every arm variable and arm let as `inst` does (it uses
+`inst` and `rename_pattern`), so each copy has its own names. An arm whose tail is `let t = e in
+R(..)` has its lets copied into each field's branch.
+
+**Order.** The original evaluates the scrutinee, the chosen arm's own lets, then the fields in
+declaration order. The split evaluates the scrutinee once, then for each field in declaration order
+the chosen arm's lets and that field. The arm's lets run once per field, so what a copy repeats is
+restricted: the conditions, scrutinees and arm lets below the outermost may hold **no call**, only
+variables, literals, field reads and arithmetic or comparisons (`flat_size`). Repeating that is
+arithmetic: the same values, no trap the first run did not give, and a cost the budget sees. A
+call stays where it runs once: in the outermost scrutinee or condition, which is bound once, and
+in a field expression, which sits in one copy only. So the first trap is the original's: the
+scrutinee's; else the arm let's, which sits in the first field's copy before that field; else the
+first field's in declaration order. `fixture_rec_inline_branch_scrut.spr` ("scrut"),
+`_prefix.spr` ("prefix") and `_fields.spr` ("x", with the literal written `y` first) pin it.
+
+Why no call, even a pure one. Effect rows do not tell the whole story: `stdlib.linvec`'s `push`,
+`set` and `pop` mutate in place behind `unsafe_pure` (`stdlib/compiler/bce.sprout` notes it), and
+have no effect row. A copied call would run the mutation once per field
+(`tests/stdlib/test_rec_inline.spr`, `grow`). And a call is unbounded in cost, which the node
+budget cannot see. A field expression may hold a call of a pure top-level function (`copy_size`);
+a lambda, `do` or constructor call is not moved at all (`neg_copy`).
+
+**Budget.** A copy repeats the scrutinees, conditions and arm lets of the branches once for each
+field after the first, and the literal field expressions once each, so the let spends
+`(fields - 1) * skeleton_size` nodes of the declaration's budget; if that does not fit the let
+stays. A branch builder inlined to be split is charged that too, up front (`Callee.split`,
+`split_extra`), unless a flat argument already justifies the inline: a split the budget cannot pay
+is not started, so no copy of the body is left behind.
+
+### 9.4 The re-split
+
+After `split_let`, a field let whose value is itself a record source (a `Vec3` built by a call or
+a literal, or a branch of them) and whose variable is read only by field or at a field-only
+parameter is expected to split like a source let. When a field value is a record source,
+`walk_let` walks the generated field lets (and the body under them; not the pass-made lets floated
+out of the value) again, once, as source lets: the value walks under `OnlyFields`, and the rest,
+which read it through a call that needed a flat argument, now inlines. A split inside that walk
+walks its own field lets the same way.
+
+This ends. A step replaces a record-valued let by lets of its fields, whose values are
+sub-expressions of the original (or per-field copies of its branches, which spend budget); the
+record literals in a finite expression are finite, and each step removes one. A walk that finds no
+field let to split does not walk again.
+
+### 9.5 What it does not do
+
+- `(q_conj(q)).w` stays a call: a projection of a call is not folded (§4.2).
+- A result that escapes stays boxed and the call stays: a branch builder under `AsValue` is not
+  split (`esc`, `esc_list`).
+- A branch with a call a copy cannot repeat (effectful, a constructor) is not split.
+- `r with (f = e)` is untouched: an update is not a callee-body form and not a record source.
+- `do`-block `let` is untouched.
+
+### 9.6 Tests
+
+Typed ASTs (`tests/stdlib/compiler/test_rec_inline_pass.spr`) and IR (`scripts/b1_gate.sh`,
+`tests/b1_fixtures/fixture_rec_inline_gaps.spr`): `weighed` (a `match` builder) read by field has no
+call, no record literal and one `match` per scalar field; `v_norm` (`if`, a constant branch) read
+by field builds nothing; an arm-local let is copied; `blend` and the `unit_of` tree over
+`sum_turns` lose every `vec3.add`, `scale` and `length_squared` call and build only what they
+return; an escaping result keeps its call; a branch with a constructor call keeps its literal; arm
+binders are renamed. Output equality (`tests/stdlib/test_rec_inline.spr`): the same cases against
+the arithmetic written out, and the same text with `SPROUT_OPT_OFF=rec_inline`.

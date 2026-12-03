@@ -1,0 +1,19 @@
+module main
+
+# A branch builder read by field is split through its branches; the scrutinee is evaluated first,
+# then the chosen arm's own lets, then the fields. Here the scrutinee, the arm's let and a field
+# all trap: "scrut" is the one that fires, as it does when `mk` is a call. The b1-gate runs this
+# and expects "scrut" (docs/record-sra-v0.md §9).
+type P = (x: Int, y: Int)
+
+fn bad_i(msg: String) -> Int = panic(msg)
+
+fn mk(n: Int) -> P =
+  if bad_i("scrut") > n then (let t = bad_i("prefix") in P(x = t, y = bad_i("field")))
+  else P(x = 0, y = 0)
+
+fn pick(n: Int) -> Int =
+  let r = mk(n)
+  in r.x + r.y
+
+fn main() -> Unit !{IO} = print(int_to_string(pick(1)))

@@ -90,9 +90,15 @@ fn neg_over_k(a: Double) -> Double =
 
 fn if_b(c: Bool, a: Vec3) -> Vec3 = if c then a else Vec3(x = a.y, y = a.x, z = a.z)
 
-fn neg_if_tail(c: Bool, a: Vec3) -> Double =
+# An `if`-tailed callee is a branch builder (docs/record-sra-v0.md §9): read by field it is split
+# through its branches, and a result that escapes keeps the call.
+fn pos_if_tail(c: Bool, a: Vec3) -> Double =
   let t = if_b(c, a)
   in t.x + t.y
+
+fn neg_if_tail(c: Bool, a: Vec3) -> List Vec3 =
+  let t = if_b(c, a)
+  in [t]
 
 fn lin_b(a: Int) -> L = L(x = a, y = a)
 

@@ -1,0 +1,19 @@
+module main
+
+# The scrutinee is fine; the chosen arm's let traps and so do the fields. The split evaluates the
+# arm's let in the first field's copy, before the field, so "prefix" fires, as it does when `mk`
+# is a call. The b1-gate runs this and expects "prefix" (docs/record-sra-v0.md §9).
+type P = (x: Int, y: Int)
+
+fn bad_i(msg: String) -> Int = panic(msg)
+
+fn mk(n: Int) -> P =
+  match n with
+  | 0 -> P(x = 0, y = 0)
+  | _ -> (let t = bad_i("prefix") in P(y = bad_i("y") + t, x = bad_i("x") + t))
+
+fn pick(n: Int) -> Int =
+  let r = mk(n)
+  in r.x + r.y
+
+fn main() -> Unit !{IO} = print(int_to_string(pick(1)))

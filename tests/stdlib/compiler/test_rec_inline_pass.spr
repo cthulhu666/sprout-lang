@@ -7,7 +7,9 @@ import stdlib.compiler.lowering as lowering
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.rec_inline as rec_inline
 import stdlib.compiler.source as source
+import stdlib.compiler.ast as ast
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
 import stdlib.fs as fs
 import testsupport.envvar as envvar
 
@@ -41,6 +43,55 @@ fn is_fn_named(name: String, d: typed_ast.TypedDecl) -> Bool =
   | typed_ast.TFnDecl n _ _ _ _ _ -> n == name
   | _ -> false
 
+# The body of top-level `name`, or `Nothing`.
+fn body_of(prog: typed_ast.TypedProgram, name: String) -> Maybe typed_ast.TypedExpr =
+  match prog with
+  | typed_ast.TypedProgram decls ->
+      match list_filter(is_fn_named(name, _), decls) with
+      | [typed_ast.TFnDecl _ _ _ _ _ body] -> Just(body)
+      | _ -> Nothing
+
+fn body_or_unit(prog: typed_ast.TypedProgram, name: String) -> typed_ast.TypedExpr =
+  maybe_with_default(typed_ast.TUnit(types.TTuple([]), source.SourcePos(index = 0, line = 0, column = 0)), body_of(prog, name))
+
+# Whether a match arm or `let` in `e` binds `name`.
+fn binds_name(name: String, e: typed_ast.TypedExpr) -> Bool =
+  let here = match e with
+             | typed_ast.TMatch _ branches _ _ -> any(branch_binds(name, _), branches)
+             | _ -> false
+  in here || any(binds_name(name, _), typed_ast.children(e))
+
+fn branch_binds(name: String, b: typed_ast.TypedMatchBranch) -> Bool =
+  match b with
+  | typed_ast.TypedMatchBranch pat _ -> list_member(name, ast.pattern_names(pat))
+
+# The record literals in `e`.
+fn count_records(e: typed_ast.TypedExpr) -> Int =
+  let here = match e with
+             | typed_ast.TRecord _ _ _ _ -> 1
+             | _ -> 0
+  in list_fold(\ (acc, x) -> acc + count_records(x), here, typed_ast.children(e))
+
+# The record literals in the body of `caller`; -1 when `caller` is not declared.
+fn records_in(prog: typed_ast.TypedProgram, caller: String) -> Int =
+  match body_of(prog, caller) with
+  | Just body -> count_records(body)
+  | Nothing -> -1
+
+# The branches in `e`: an `if`, or a `match` that is not a let (a one-arm match on a variable).
+fn count_branches(e: typed_ast.TypedExpr) -> Int =
+  let here = match e with
+             | typed_ast.TIf _ _ _ _ _ -> 1
+             | typed_ast.TMatch _ [typed_ast.TypedMatchBranch(ast.VarPattern _ _) _] _ _ -> 0
+             | typed_ast.TMatch _ _ _ _ -> 1
+             | _ -> 0
+  in list_fold(\ (acc, x) -> acc + count_branches(x), here, typed_ast.children(e))
+
+# The branches in the body of `caller`; -1 when `caller` is not declared.
+fn branches_in(prog: typed_ast.TypedProgram, caller: String) -> Int =
+  match body_of(prog, caller) with
+  | Just body -> count_branches(body)
+  | Nothing -> -1
 # The unbundled front end, as `test_unbundled_main.spr` drives it, with no prelude: the source
 # may only use primitives.
 fn typed_unbundled(src: String) -> Typed !{IO} =
@@ -121,6 +172,84 @@ let budget_src =
   "  in p1.x + p2.x + p3.x + p4.x + h(x)\n" ++
   "fn main() -> Unit !{IO} = print(burn(1.5))\n"
 
+# Callee bodies with `if` and `match`, branch builders and the re-split of a record field
+# (docs/record-sra-v0.md §9). `unit_of` and `v_norm` branch with `if`, `weighed` with `match`,
+# `pick_rot` has an arm-local let; each is a branch builder. The `esc` functions let the result
+# escape and `neg_copy` holds a constructor call, which a per-field copy must not duplicate.
+let gaps_src =
+  "type Vec = (x: Double, y: Double, z: Double)\n" ++
+  "type Quat = (w: Double, v: Vec)\n" ++
+  "let vzero: Vec = Vec(x = 0.0, y = 0.0, z = 0.0)\n" ++
+  "fn vadd(a: Vec, b: Vec) -> Vec = Vec(x = a.x + b.x, y = a.y + b.y, z = a.z + b.z)\n" ++
+  "fn vscale(s: Double, v: Vec) -> Vec = Vec(x = s * v.x, y = s * v.y, z = s * v.z)\n" ++
+  "fn vlen2(v: Vec) -> Double = v.x * v.x + v.y * v.y + v.z * v.z\n" ++
+  "fn unit_of(q: Quat) -> Quat =\n" ++
+  "  let n = q.w * q.w + vlen2(q.v)\n" ++
+  "  in if n < 0.001 then Quat(w = 1.0, v = vzero)\n" ++
+  "     else Quat(w = q.w / n, v = vscale(1.0 / n, q.v))\n" ++
+  "fn sum_turns(a: Quat, b: Quat) -> Quat = Quat(w = a.w + b.w, v = vadd(a.v, b.v))\n" ++
+  "fn blend(a: Quat, b: Quat, c: Quat, d: Quat) -> Maybe Quat =\n" ++
+  "  Just(unit_of(sum_turns(sum_turns(a, b), sum_turns(c, d))))\n" ++
+  "fn v_norm(v: Vec) -> Vec =\n" ++
+  "  let l = vlen2(v)\n" ++
+  "  in if l < 0.001 then vzero else vscale(1.0 / l, v)\n" ++
+  "fn norm_sum(a: Vec, b: Vec) -> Vec = v_norm(vadd(a, b))\n" ++
+  "fn norm_read(a: Vec, b: Vec) -> Double =\n" ++
+  "  let n = v_norm(vadd(a, b))\n" ++
+  "  in n.x + n.y\n" ++
+  "fn weighed(w: Double, m: Maybe Quat) -> Quat =\n" ++
+  "  match m with\n" ++
+  "  | Just q -> Quat(w = w * q.w, v = vscale(w, q.v))\n" ++
+  "  | Nothing -> Quat(w = w, v = vzero)\n" ++
+  "fn use_weighed(w: Double, m: Maybe Quat) -> Double =\n" ++
+  "  let r = weighed(w, m)\n" ++
+  "  in r.w + r.v.x\n" ++
+  "fn pick_rot(c: Bool, q: Quat) -> Quat =\n" ++
+  "  if c then (let t = q.w * 2.0 in Quat(w = t, v = vscale(t, q.v)))\n" ++
+  "  else Quat(w = 0.0, v = q.v)\n" ++
+  "fn use_pick(c: Bool, q: Quat) -> Double =\n" ++
+  "  let r = pick_rot(c, q)\n" ++
+  "  in r.w + r.v.y\n" ++
+  "fn unit_read(a: Quat, b: Quat, c: Quat, d: Quat) -> Double =\n" ++
+  "  let u = unit_of(sum_turns(sum_turns(a, b), sum_turns(c, d)))\n" ++
+  "  in u.w + u.v.x\n" ++
+  "fn esc(w: Double, m: Maybe Quat) -> Quat = weighed(w, m)\n" ++
+  "fn esc_list(w: Double, m: Maybe Quat) -> List Quat =\n" ++
+  "  let r = weighed(w, m)\n" ++
+  "  in [r]\n" ++
+  "fn neg_copy(c: Bool, q: Quat) -> Double =\n" ++
+  "  let r = if c then Quat(w = (match Just(1.0) with | Just z -> z | Nothing -> 0.0), v = q.v) else q\n" ++
+  "  in r.w\n" ++
+  "type Pr = (x: Int, y: Int)\n" ++
+  "fn bump(n: Int) -> Int = n + 1\n" ++
+  "fn arm_call(c: Bool, n: Int) -> Pr =\n" ++
+  "  if c then (let t = bump(n) in Pr(x = t, y = t)) else Pr(x = 0, y = 0)\n" ++
+  "fn use_arm_call(c: Bool, n: Int) -> Int =\n" ++
+  "  let r = arm_call(c, n)\n" ++
+  "  in r.x + r.y\n" ++
+  "fn user_arm_call(c: Bool, n: Int) -> Int =\n" ++
+  "  let r = if c then (let t = bump(n) in Pr(x = t, y = t)) else Pr(x = 0, y = 0)\n" ++
+  "  in r.x + r.y\n" ++
+  "fn nested_cond_call(c: Bool, n: Int) -> Int =\n" ++
+  "  let r = if c then (if bump(n) > 0 then Pr(x = 1, y = 2) else Pr(x = 3, y = 4)) else Pr(x = 0, y = 0)\n" ++
+  "  in r.x + r.y\n" ++
+  "fn top_cond_call(n: Int) -> Int =\n" ++
+  "  let r = if bump(n) > 0 then Pr(x = 1, y = 2) else Pr(x = 3, y = 4)\n" ++
+  "  in r.x + r.y\n" ++
+  "type R8 = (a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g: Double, h: Double)\n" ++
+  "fn pick8(c: Bool, x: Double) -> R8 =\n" ++
+  "  if c then (let t = x * x + x * x + x * x + x * x in R8(a = t, b = t, c = t, d = t, e = t, f = t, g = t, h = t))\n" ++
+  "  else (let u = x * x + x * x + x * x + x * x in R8(a = u, b = u, c = u, d = u, e = u, f = u, g = u, h = u))\n" ++
+  "fn use8(c: Bool, x: Double) -> Double =\n" ++
+  "  let r = pick8(c, x)\n" ++
+  "  in r.a\n" ++
+  "fn arm_k(v: Vec, k: Double, m: Maybe Double) -> Double =\n" ++
+  "  match m with\n" ++
+  "  | Just q -> v.x * q + k\n" ++
+  "  | Nothing -> k\n" ++
+  "fn arm_capture(a: Vec, b: Vec, q: Double) -> Double = arm_k(vadd(a, b), q, Just(10.0))\n" ++
+  "fn main() -> Unit !{IO} = print(\"ok\")\n"
+
 # A bundled program with the prelude, where the pass runs.
 fn typed_bundled(src: String, stdlib_root: String) -> Typed !{IO} =
   do
@@ -172,4 +301,62 @@ fn main() -> Unit !{IO} =
           assert_true(state, "bundled: the budget leaves a builder call", big_calls >= 1)
           assert_eq(state, "bundled: h stays a call while its argument stays boxed",
                     calls_in(prog, "$entry.burn", "$entry.h"), 1)
+
+    # Callee bodies with `if` and `match`, branch builders, and the re-split of a record field.
+    gaps <- typed_bundled(gaps_src, stdlib_root)
+    match gaps with
+    | Failed -> assert_true(state, "the gaps source compiles", false)
+    | Typed prog0 ->
+        do
+          let prog = rec_inline.expand_program(prog0)
+          assert_eq(state, "before the pass: blend calls unit_of", calls_in(prog0, "$entry.blend", "$entry.unit_of"), 1)
+          assert_eq(state, "an `if` in a callee: blend inlines unit_of", calls_in(prog, "$entry.blend", "$entry.unit_of"), 0)
+          assert_eq(state, "blend inlines sum_turns", calls_in(prog, "$entry.blend", "$entry.sum_turns"), 0)
+          assert_eq(state, "a record field is split again: blend has no vadd", calls_in(prog, "$entry.blend", "$entry.vadd"), 0)
+          assert_eq(state, "blend inlines vscale", calls_in(prog, "$entry.blend", "$entry.vscale"), 0)
+          assert_eq(state, "blend inlines vlen2", calls_in(prog, "$entry.blend", "$entry.vlen2"), 0)
+          assert_eq(state, "an `if` in a callee: norm_sum inlines v_norm", calls_in(prog, "$entry.norm_sum", "$entry.v_norm"), 0)
+          assert_eq(state, "norm_sum splits the vadd argument", calls_in(prog, "$entry.norm_sum", "$entry.vadd"), 0)
+          assert_eq(state, "a branch builder with a constant branch: norm_read inlines v_norm",
+                    calls_in(prog, "$entry.norm_read", "$entry.v_norm"), 0)
+          assert_eq(state, "norm_read has no vadd", calls_in(prog, "$entry.norm_read", "$entry.vadd"), 0)
+          assert_eq(state, "norm_read has no vscale", calls_in(prog, "$entry.norm_read", "$entry.vscale"), 0)
+          assert_eq(state, "norm_read has no vlen2", calls_in(prog, "$entry.norm_read", "$entry.vlen2"), 0)
+          assert_eq(state, "norm_read builds no record", records_in(prog, "$entry.norm_read"), 0)
+          assert_eq(state, "a match builder read by field: use_weighed inlines weighed",
+                    calls_in(prog, "$entry.use_weighed", "$entry.weighed"), 0)
+          assert_eq(state, "use_weighed inlines vscale", calls_in(prog, "$entry.use_weighed", "$entry.vscale"), 0)
+          assert_eq(state, "use_weighed builds no record", records_in(prog, "$entry.use_weighed"), 0)
+          assert_eq(state, "one match per scalar field of the Quat (w, and the Vec's x, y, z)",
+                    branches_in(prog, "$entry.use_weighed"), 4)
+          assert_eq(state, "an arm-local let: use_pick inlines pick_rot", calls_in(prog, "$entry.use_pick", "$entry.pick_rot"), 0)
+          assert_eq(state, "use_pick inlines vscale", calls_in(prog, "$entry.use_pick", "$entry.vscale"), 0)
+          assert_eq(state, "use_pick builds no record", records_in(prog, "$entry.use_pick"), 0)
+          assert_eq(state, "unit_read inlines unit_of", calls_in(prog, "$entry.unit_read", "$entry.unit_of"), 0)
+          assert_eq(state, "unit_read inlines sum_turns", calls_in(prog, "$entry.unit_read", "$entry.sum_turns"), 0)
+          assert_eq(state, "unit_read has no vadd", calls_in(prog, "$entry.unit_read", "$entry.vadd"), 0)
+          assert_eq(state, "unit_read has no vscale", calls_in(prog, "$entry.unit_read", "$entry.vscale"), 0)
+          assert_eq(state, "unit_read has no vlen2", calls_in(prog, "$entry.unit_read", "$entry.vlen2"), 0)
+          assert_eq(state, "unit_read builds no record", records_in(prog, "$entry.unit_read"), 0)
+          assert_eq(state, "a result that escapes is not split: esc keeps the call",
+                    calls_in(prog, "$entry.esc", "$entry.weighed"), 1)
+          assert_eq(state, "a result that escapes in a list: esc_list keeps the call",
+                    calls_in(prog, "$entry.esc_list", "$entry.weighed"), 1)
+          assert_eq(state, "a branch with a constructor call is not copied: neg_copy keeps its literal",
+                    records_in(prog, "$entry.neg_copy"), 1)
+          assert_eq(state, "an arm let that calls is not copied per field: arm_call is no branch builder",
+                    calls_in(prog, "$entry.use_arm_call", "$entry.arm_call"), 1)
+          assert_eq(state, "the call stays whole: use_arm_call builds no record itself", records_in(prog, "$entry.use_arm_call"), 0)
+          assert_eq(state, "a branching let whose arm let calls is not split: both literals stay",
+                    records_in(prog, "$entry.user_arm_call"), 2)
+          assert_eq(state, "a nested condition that calls is not copied per field: all three literals stay",
+                    records_in(prog, "$entry.nested_cond_call"), 3)
+          assert_eq(state, "the outermost condition may call: it is bound once and the let splits",
+                    records_in(prog, "$entry.top_cond_call"), 0)
+          assert_eq(state, "the outermost condition's call runs once", calls_in(prog, "$entry.top_cond_call", "$entry.bump"), 1)
+          assert_eq(state, "a split the budget cannot pay is not started: pick8 stays a call",
+                    calls_in(prog, "$entry.use8", "$entry.pick8"), 1)
+          assert_eq(state, "and no copy of it is left behind", records_in(prog, "$entry.use8"), 0)
+          assert_eq(state, "an arm variable in a copy is renamed: arm_k inlines", calls_in(prog, "$entry.arm_capture", "$entry.arm_k"), 0)
+          assert_true(state, "no arm of arm_capture binds the caller's `q`", !binds_name("q", body_or_unit(prog, "$entry.arm_capture")))
     summary(state)
