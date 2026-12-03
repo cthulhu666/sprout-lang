@@ -11,9 +11,9 @@ import stdlib.string as string
 # module. Touching the filesystem becomes an explicit dependency — the same reasoning the prelude
 # already records for stdlib.net's socket primitives and stdlib.terminal's control codes.
 #
-# These externs are written without `export`, so they are private: another module reaches one
-# only by declaring it itself (spec-v0 §"Externs are outside the module system"). Callers use
-# the wrapper API below.
+# The `fs_*` externs near the end of this file are written without `export`, so they are
+# private: another module reaches one only by declaring it itself (spec-v0 §"Externs are outside
+# the module system"). Callers use the wrapper API below.
 #
 # This module once carried a "NO TYPE DECLARATIONS, deliberately" rule: the REPL's module loader
 # validated type-decl field names against a fixed vocabulary and silently swallowed the failure, so

@@ -7,9 +7,10 @@ import stdlib.bytes as bytes
 # that module. Reaching a terminal becomes an explicit dependency — the same reasoning the
 # prelude already records for stdlib.net's socket primitives.
 #
-# Callers use the wrappers below (`write`, `clear`, ...), not these names directly. An extern is
-# private unless written `export extern fn`: another module reaches a private one only by
-# declaring it itself (spec-v0 §"Externs are outside the module system").
+# An extern is private unless written `export extern fn`: another module reaches a private one
+# only by declaring it itself (spec-v0 §"Externs are outside the module system"). Two are
+# exported and called directly too, `term_read_line_bytes` and `term_write`; callers reach the
+# rest through the wrappers below (`write`, `clear`, ...).
 extern fn term_clear() -> Unit !{IO}
 extern fn term_move(row: Int, col: Int) -> Unit !{IO}
 extern fn term_hide_cursor() -> Unit !{IO}
