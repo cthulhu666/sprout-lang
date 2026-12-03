@@ -227,6 +227,25 @@ the last minor finds 16.2M live. Instructions retired, against K = 3 at 29.10G:
 K stays 3: the step 2b peak-memory goal outranks this workload. What allocation costs on the
 same parse: §5.7 *Allocation cost, measured*.
 
+**A K that adapts to survival: shelved (2026-12-02).** The idea: promote early when minors keep
+most of the young set. A minor's survival is marked / (marked + swept), since it sweeps only the
+young set. Default settings, the step 2b set without galaxy_client (it opens a window):
+
+| workload | minors | young kept, overall | minors keeping ≥ 50% |
+|---|---|---|---|
+| json_parse (#942) | 20 | 57% | 20 |
+| mutvec_int | 1,679 | 28% | 667, all at 90–100% |
+| digit_recognizer | 41 | 24% | 1 |
+| load_spike | 1,180 | 19% | 223 (220 at 90–100%) |
+| self-compile | 123 | 12% | 1 |
+| mutvec_push, astar, compiler_test | 54, 132, 17 | 10%, 6%, 4.5% | 0 |
+| nqueens, rotate_classes, gc_roots, http_log_middleware | 4,775–46,717 | ≤ 1% | 0 |
+
+A per-minor rule fires on mutvec_int first, where K = 2 already raises peak slots to 1.24 (§7
+step 2b). A rule on survival averaged over many minors separates the parse (57%) from the next
+workload (28%), but one workload sets that margin, and mutvec_int's minors are bimodal (664 at
+0–10%, 667 at 90–100%), so a short window crosses any threshold. Not worth ~11% on one parse.
+
 ### 5.2 Nursery size
 
 Step 2's rule (`SPROUT_GC_NURSERY=1`, since removed; §5.5's heap-share rule replaced it): after a
