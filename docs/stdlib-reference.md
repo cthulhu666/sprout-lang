@@ -144,7 +144,8 @@ valid UTF-8; the raw form `argv_all_bytes() -> List Bytes !{IO}` (prelude) never
 
 ## stdlib.bytes
 
-Bytes helpers (in `stdlib/bytes.sprout`):
+Bytes helpers (in `stdlib/bytes.sprout`). The module's externs (`bytes_length`, `bytes_get`,
+`bytes_slice`, `bytes_from_utf8`, ...) are private to it; use the functions below:
 
 - uses foundational prelude `Maybe` and `Result`
 - `Builder` opaque type for efficient packet construction
@@ -904,9 +905,10 @@ The first slice is intentionally generic and SCRAM-SHA-256-focused; protocol-spe
 
 String module (in `stdlib/string.sprout`):
 
-- `words(raw: String) -> List String`
+- `words(raw: String) -> List String` — splits on ASCII space, tab, CR and LF; no empty words. A Sprout byte loop, O(bytes)
 - `concat(left: String, right: String) -> String`
 - `length(raw: String) -> Int`
+- `byte_length(raw: String) -> Int` — O(1)
 - `slice(start: Int, count: Int, raw: String) -> String`
 - `take(count: Int, raw: String) -> String`
 - `drop(count: Int, raw: String) -> String`
@@ -916,7 +918,6 @@ String module (in `stdlib/string.sprout`):
 - `ends_with(suffix: String, raw: String) -> Bool`
 - `char_at(index: Int, raw: String) -> Maybe Char`
 - `char_at_or(index: Int, fallback: Char, raw: String) -> Char`
-- `string_from_char(ch: Char) -> String`
 - `is_ascii_whitespace(ch: Char) -> Bool`
 - `is_ascii_digit(ch: Char) -> Bool`
 - `is_ascii_alpha(ch: Char) -> Bool`

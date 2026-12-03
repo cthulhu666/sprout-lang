@@ -1549,7 +1549,7 @@ type IgnoreDirective (..) =
 # authority for that boundary — a second predicate here would drift from it, and
 # a wrapped `import (a,\n b)` list is the case that would break first.
 fn header_lines(src: String) -> List (Int, String) =
-  header_lines_go(str_split_lines(src), str_split_lines(source.strip_headers(src)), 1, Nil)
+  header_lines_go(string.split("\n", src), string.split("\n", source.strip_headers(src)), 1, Nil)
 
 fn header_lines_go(orig: List String, stripped: List String, n: Int, acc: List (Int, String)) -> List (Int, String) =
   match (orig, stripped) with
@@ -1651,7 +1651,7 @@ fn ast_findings(src: String, tokenized: Result token.TokenizeError (Vec token.To
           # The rules match the matches bindings mean, as inference sees them.
           let prog = ast.elaborate_bindings(parsed)
               pats = program_patterns(prog)
-              lines = vec_from_list(str_split_lines(src))
+              lines = vec_from_list(string.split("\n", src))
           in list_append(guarded_program_findings(src, written_matches(toks), prog),
                list_append(chain_findings(lines, pats, chain_terminates_in_nil, "list-shape-pattern",
                                           list_shape_message),

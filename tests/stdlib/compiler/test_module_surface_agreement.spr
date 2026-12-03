@@ -111,24 +111,24 @@ fn main() -> Unit !{IO} =
     both_paths(state, "plain import: alias-qualified extern does not resolve",
       session("import stdlib.bits", "fn f() -> Int = bits.bit_or(3, 5)"), false, root, cache)
 
-    # A selective list has no bearing on an extern: `length` is named, the extern
-    # `bytes_length` is not, and it resolves anyway (spec §Externs, third bullet).
+    # A selective list has no bearing on an extern: `mutvec_len` is named, the extern
+    # `vec_make_filled` is not, and it resolves anyway (spec §Externs, third bullet).
     both_paths(state, "selective import: an unlisted extern still resolves",
-      session("import stdlib.bytes (length)",
-        "fn f() -> Int = bytes_length(bytes_from_utf8(\"hi\"))"), true, root, cache)
+      session("import stdlib.mutable (mutvec_len)",
+        "fn f() -> Int = vector_length(vec_make_filled(2, 0))"), true, root, cache)
 
     # An alias does not rename an extern either.
     both_paths(state, "aliased import: extern is still bare, not alias-qualified",
       session("import stdlib.bits as b", "fn f() -> Int = bit_or(3, 5)"), true, root, cache)
 
     # "Wherever its declaring module is part of the build" includes TRANSITIVELY.
-    # `stdlib.http` imports `stdlib.bytes`; that puts bytes in the build, so the
-    # bytes externs resolve here without bytes being imported directly. Global
+    # `stdlib.linvec` imports `stdlib.mutable`; that puts mutable in the build, so its
+    # exported extern resolves here without mutable being imported directly. Global
     # names must therefore cross a module boundary the way markers do — an extern
     # that stopped at its importer would satisfy every case above and still break.
     both_paths(state, "transitive import: an extern from an indirect module resolves",
-      session("import stdlib.http",
-        "fn f() -> Int = bytes_length(bytes_from_utf8(\"hi\"))"), true, root, cache)
+      session("import stdlib.linvec",
+        "fn f() -> Int = vector_length(vec_make_filled(2, 0))"), true, root, cache)
 
     # --- controls: these must already agree, or the harness proves nothing ---
 

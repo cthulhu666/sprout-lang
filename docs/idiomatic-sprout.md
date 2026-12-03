@@ -204,10 +204,12 @@ scales with the live set (`bench/results-2026-09-28-vec-box-tax.md`). It is why
 `mutvec_at` exists beside `mutvec_get`.
 
 A literal under `Just` keeps a builtin read unboxed when the payload is a scalar: `| Just 45 -> …`
-allocates nothing, also in a tuple column. In an application that read is `bytes_get(b, i)`,
-exported by `stdlib.bytes`. `str_byte_at` and `str_char_at` are private to the prelude, so an
-application gets `string.char_at`, a function: a function worker or argument worker takes only
-a variable or `_` under `Just`, so a literal over `bytes.get` or `string.char_at` builds the wrapper ([why](inline-byte-reads-v0.md#43-the-payload-kind)).
+allocates nothing, also in a tuple column. That holds over the extern itself: `bytes_get`,
+`str_byte_at` and `str_char_at`. All three are private (to `stdlib.bytes` and the prelude), so
+only the standard library, or a file that declares the extern with its signature, writes it.
+An application calls `bytes.get` or `string.char_at`, functions: a function worker or argument
+worker takes only a variable or `_` under `Just`, so a literal over them builds the wrapper, and
+`| Just b -> …` is the allocation-free form ([why](inline-byte-reads-v0.md#43-the-payload-kind)).
 
 Returning a wrapper keeps it unboxed through a layer that ends in a constructor,
 an `if`, or a call to a function some `match` also scrutinises, unless that

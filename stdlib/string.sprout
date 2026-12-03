@@ -2,33 +2,35 @@ module stdlib.string
 import stdlib.bytes as bytes
 import stdlib.unicode.utf8 as utf8
 
-# The string API. The prelude declares the char-indexed externs (`str_len`, `str_slice`,
-# `str_char_at`, `str_find`, `str_concat`, `str_compare`) and the two byte reads
-# (`str_starts_with_at_byte`, `str_byte_at`) without `export`: they are private to the prelude
-# and to the standard library's modules, so this module's functions are what an application
-# calls (docs/string-api-v0.md §3.1). This module declares the byte-indexed externs, the
-# whole-string splitters and the codepoint-level Char conversions itself.
+# The string API. The prelude declares every string extern, none of them with `export`: the
+# char-indexed ones (`str_len`, `str_slice`, `str_char_at`, `str_find`, `str_concat`,
+# `str_compare`), the byte-indexed ones (`str_byte_len`, `str_slice_bytes`) and the two byte reads
+# (`str_starts_with_at_byte`, `str_byte_at`). They are private to the prelude and to the standard
+# library's modules, so this module's functions are what an application calls
+# (docs/string-api-v0.md §3.1, §3.3). This module declares no extern of its own.
 #
-# A symbol is declared once (`just check-extern-signatures`), so this module does not redeclare
-# the prelude's; it calls them by bare name, as every stdlib module does. A consumer of the
-# externs declared here likewise calls them by bare name (`str_slice_bytes` sits in the lexer's
-# per-token path, where a wrapper would add an unmeasured cost) and imports this module only to
-# bundle it. Externs resolve by bare name wherever their module is bundled, so a consumer that
-# forgets the import gets `Unknown variable`, not a missing-import diagnostic.
-export extern fn str_byte_len(s: String) -> Int
-# O(byte_len), whatever the offset: the bounds check reads the CSTR header rather than
-# scanning. Byte-indexed substring; cheaper than str_slice when the caller already tracks
-# byte positions (most compiler stdlib scanning loops).
-# CALLER CONTRACT: byte_start and byte_start+byte_len MUST land on UTF-8 codepoint
-# boundaries. The runtime panics on a mid-codepoint split rather than silently emitting
-# invalid UTF-8. For codepoint-indexed slicing of arbitrary user input, use `str_slice`
-# (prelude) or `slice` below instead.
-export extern fn str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String
-export extern fn str_split_lines(s: String) -> List String
-export extern fn split_words(s: String) -> List String
+# A symbol is declared once (`just check-extern-signatures`), so this module calls the prelude's
+# by bare name, as every stdlib module does. `str_slice_bytes` sits in the lexer's per-token path,
+# where a wrapper would add an unmeasured cost, so stdlib consumers call it directly.
 
+# O(bytes): one byte scan. Splits on ASCII space, tab, CR and LF; runs of them collapse and edge ones
+# are dropped, so no word is empty. Bytewise is safe: no UTF-8 continuation byte is ASCII, so a
+# word boundary is always a codepoint boundary.
 export fn words(raw: String) -> List String =
-  split_words(raw)
+  list_reverse(words_go(raw, str_byte_len(raw), 0, -1, Nil))
+
+fn is_word_space(b: Int) -> Bool =
+  b == 32 || b == 9 || b == 10 || b == 13
+
+# `start` = byte offset of the current word, or -1 between words. `acc` = words, REVERSED.
+fn words_go(raw: String, n: Int, i: Int, start: Int, acc: List String) -> List String =
+  if i >= n then
+    if start < 0 then acc else Cons(str_slice_bytes(raw, start, n - start), acc)
+  else if is_word_space(byte_at_or(i, -1, raw)) then
+    if start < 0 then words_go(raw, n, i + 1, -1, acc)
+    else words_go(raw, n, i + 1, -1, Cons(str_slice_bytes(raw, start, i - start), acc))
+  else if start < 0 then words_go(raw, n, i + 1, i, acc)
+  else words_go(raw, n, i + 1, start, acc)
 
 # O(|left| + |right|): allocates and copies both inputs.
 # Left operand first, against the data-last rule: it is `left ++ right`, as Elm's and Haskell's
@@ -155,9 +157,6 @@ export fn char_at_or(index: Int, fallback: Char, raw: String) -> Char =
   | Just (ch) -> ch
   | Nothing -> fallback
 
-export fn string_from_char(ch: Char) -> String =
-  char_to_string(ch)
-
 fn is_newline(ch: Char) -> Bool =
   ch == '\n'
 
@@ -212,9 +211,9 @@ export fn is_ident_continue(ch: Char) -> Bool =
 # hex, so a caller decoding base 2 uses hex_digit_value and rejects any value >= 2.
 # Shared by the lexer (which scans the run) and the parser (which decodes it).
 export fn hex_digit_value(ch: Char) -> Maybe Int =
-  match find(string_from_char(ch), "0123456789abcdef") with
+  match find(char_to_string(ch), "0123456789abcdef") with
   | Just v -> Just(v)
-  | Nothing -> find(string_from_char(ch), "0123456789ABCDEF")
+  | Nothing -> find(char_to_string(ch), "0123456789ABCDEF")
 
 export fn is_hex_digit(ch: Char) -> Bool =
   is_ascii_digit_char(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
@@ -390,12 +389,12 @@ export fn replace_all(from: String, to: String, s: String) -> String =
 where
   at = str_find(s, from)
 
-# Strip a single trailing '\r' — for a CRLF line that str_split_lines split on the '\n'.
+# Strip a single trailing '\r' — for a CRLF line that `split("\n", _)` split on the '\n'.
 fn strip_trailing_cr(s: String) -> String =
   if ends_with("\r", s) then drop_last(1, s) else s
 
-# Restore string_lines' exact contract on top of str_split_lines (a C extern that splits on '\n' in
-# O(n) but keeps the '\r' and always emits a final segment, even an empty one): strip the CR from
+# Restore string_lines' exact contract on top of `split("\n", _)` (one O(n) byte scan that keeps the
+# '\r' and always emits a final segment, even an empty one): strip the CR from
 # every line EXCEPT the final segment, and drop that final segment iff it is empty. So a trailing
 # '\n' (or the empty string) yields no trailing blank line, an interior blank line is preserved, and
 # a final non-newline-terminated line keeps any trailing '\r' — matching the old codepoint scanner.
@@ -407,11 +406,11 @@ fn finalize_lines(xs: List String, acc: List String) -> List String =
   | [last] -> if is_empty(last) then acc else Cons(last, acc)
   | [head | rest] -> finalize_lines(rest, Cons(strip_trailing_cr(head), acc))
 
-# O(n): str_split_lines is one C-side pass; finalize_lines is one more pass with O(line) CR strips,
-# at constant stack depth. (The previous pure-Sprout version was O(n^2) — char_at/slice per codepoint
+# O(n): `split` is one byte scan; finalize_lines is one more pass with O(line) CR strips, at constant
+# stack depth. (The previous pure-Sprout version was O(n^2) — char_at/slice per codepoint
 # index — which made a ~650 KB input grind for many seconds.)
 export fn string_lines(raw: String) -> Vec String =
-  vec_from_list(list_reverse(finalize_lines(str_split_lines(raw), Nil)))
+  vec_from_list(list_reverse(finalize_lines(split("\n", raw), Nil)))
 
 fn digits_loop(b: Bytes, i: Int, n: Int, acc: List Int) -> List Int =
   if i >= n then acc

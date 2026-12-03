@@ -5,6 +5,7 @@ import stdlib.string as string
 # This file exercises the primitive itself. It is private to the prelude, so the file
 # declares it, with the prelude's signature.
 extern fn str_byte_at(s: String, i: Int) -> Maybe Int
+extern fn str_byte_len(s: String) -> Int
 
 # str_byte_at: O(1) bounds-checked byte read (docs/string-byte-read-v0.md). `string.byte_at_or`
 # matches on it, so it takes the unboxed path; `with_default` and a list take the boxed one.

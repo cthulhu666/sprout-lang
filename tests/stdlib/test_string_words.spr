@@ -1,13 +1,12 @@
 import stdlib.test (check_eq, run_suite)
 import stdlib.string (words)
 
-# Characterization test for `words`, which wraps the `split_words` builtin. It had
-# NO coverage: the only test-side reference to `split_words` anywhere was
-# test_ir_codegen_named_fn_eta.spr, which uses it as an arbitrary named function
-# to eta-expand and asserts nothing about what it returns. This pins the contract
-# ahead of moving the declaration out of the prelude into stdlib.string.
+# Characterization test for `words`. It was a C extern (`split_words`) with no coverage of its
+# own; this pinned its contract, and still pins it now that `words` is a Sprout byte loop.
+# The cases below, and the lines-vs-words ones in test_string_split_newline.spr, were
+# run against both implementations.
 #
-# Contract (`split_words` in sprout_runtime.c): split on ASCII space, tab, CR or LF.
+# Contract: split on ASCII space, tab, CR or LF.
 # Runs of separators collapse, and leading/trailing ones are dropped, so no empty
 # word is ever produced — unlike `string_lines`, which preserves interior blanks.
 # That asymmetry between the two splitters is the thing most likely to be assumed
@@ -25,6 +24,11 @@ fn main() -> Unit !{IO} =
       padded = split("  a  b  ")
       mixed = split("a\tb\nc\rd")
       utf8 = split("café 日本 ok")
+      crlf = split("a\r\nb\r\n")
+      blank_lines = split("a \n\n b")
+      tabs_only = split("\t\t")
+      lead_run = split("   a")
+      trail_run = split("a   ")
   in run_suite("string_words", [
     check_eq("empty string -> no words", vec_length(empty), 0),
 
@@ -58,5 +62,16 @@ fn main() -> Unit !{IO} =
     check_eq("multi-byte words: count", vec_length(utf8), 3),
     check_eq("multi-byte [0] intact", nth(utf8, 0), "café"),
     check_eq("multi-byte [1] intact", nth(utf8, 1), "日本"),
-    check_eq("multi-byte [2]", nth(utf8, 2), "ok")
+    check_eq("multi-byte [2]", nth(utf8, 2), "ok"),
+
+    check_eq("CRLF pairs collapse: count", vec_length(crlf), 2),
+    check_eq("CRLF [0]", nth(crlf, 0), "a"),
+    check_eq("CRLF [1]", nth(crlf, 1), "b"),
+    check_eq("blank lines collapse: count", vec_length(blank_lines), 2),
+    check_eq("blank lines [1]", nth(blank_lines, 1), "b"),
+    check_eq("tabs only -> no words", vec_length(tabs_only), 0),
+    check_eq("leading run: count", vec_length(lead_run), 1),
+    check_eq("leading run [0]", nth(lead_run, 0), "a"),
+    check_eq("trailing run: count", vec_length(trail_run), 1),
+    check_eq("trailing run [0]", nth(trail_run, 0), "a")
   ])

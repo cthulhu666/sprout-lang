@@ -88,7 +88,7 @@ call the wrapper API:
 | `wall_time_micros() -> Int` | `stdlib.time` | `time.wall_micros()` — realtime, for timestamps |
 | `term_*` | `stdlib.terminal` | `terminal.write(…)`, `terminal.clear()`, … |
 | `vec_make_filled`, `vector_mutset`, `vector_get_direct`, `vector_push`, `vector_truncate` | `stdlib.mutable` | the `MutVec` API; `vec_make_filled` is pure and also backs `LinVec` |
-| `bytes_*` | `stdlib.bytes` | bare name for `bytes_length`, `bytes_get`, `bytes_slice`, `bytes_from_utf8`; the rest are private (`bytes.*` API) |
+| `bytes_*` | `stdlib.bytes` | private; the `bytes.*` API (`bytes.length`, `bytes.get`, `bytes.slice`, `bytes.from_string`) |
 | `crypto_*` | `stdlib.crypto` | private; the `crypto.*` API |
 | `regex_*` | `stdlib.regex` | bare name for `regex_find_match`; the rest are private (`regex.*` API) |
 | `proc_run_raw` | `stdlib.process` | `process.proc_run(…)`, `proc_run_with(…)` — `Result ProcError ProcResult`; see [process-run-v0.md](process-run-v0.md) |
@@ -180,11 +180,11 @@ Pure value transforms and runtime-backed persistent data helpers:
 - `char_to_string(value: Char) -> String` (traps on `Char` 0: a `String` holds no NUL)
 - `char_from_codepoint(cp: Int) -> Char`
 
-Nine string externs are **private to the prelude** and reachable from
+Eleven string externs are **private to the prelude** and reachable from
 `stdlib.*` modules only: `str_concat`, `str_len`, `str_slice`, `str_char_at`, `str_find`,
-`str_compare`, `str_starts_with_at_byte`, `str_byte_at` and `string_concat_many`. Application
-code uses `stdlib.string`, `++`, `compare` or `mconcat`, and the diagnostic names which. Every
-other prelude extern is `export`ed.
+`str_compare`, `str_byte_len`, `str_slice_bytes`, `str_starts_with_at_byte`, `str_byte_at` and
+`string_concat_many`. Application code uses `stdlib.string`, `++`, `compare` or `mconcat`, and
+the diagnostic names which. Every other prelude extern is `export`ed.
 
 - `str_concat(a: String, b: String) -> String`
 - `str_len(s: String) -> Int`
@@ -193,20 +193,15 @@ other prelude extern is `export`ed.
 - `str_find(s: String, needle: String) -> Int` (`-1` when not found)
 - `str_compare(left: String, right: String) -> Int` (`-1`, `0`, `1`)
 
-The list above is the **char-indexed** core, which the prelude declares. The
-byte-indexed surface and the splitters are declared in `stdlib.string` and need
-`import stdlib.string` — they are then called by bare name, not through a
-wrapper, because several sit in per-token and per-byte parse loops:
+The list above is the **char-indexed** core. The byte-indexed surface is declared in the
+prelude too, because the prelude cannot import and `parse_int` and `parse_double` scan with it.
+`stdlib.*` modules call it by bare name, not through a wrapper, because several sit in per-token
+and per-byte parse loops. The whole-string splitters are not externs: `string.words` and
+`string.split` are Sprout loops over `str_byte_at` and `str_slice_bytes`. Moving `str_len` and
+`str_slice` onto `str_byte_at` is open (`BACKLOG.md`).
 
 - `str_byte_len(s: String) -> Int` (O(1), from the CSTR header)
 - `str_slice_bytes(s: String, byte_start: Int, byte_len: Int) -> String`
-- `str_split_lines(s: String) -> List String`
-- `split_words(s: String) -> List String`
-
-The two exceptions are `str_starts_with_at_byte` and `str_byte_at`, which only the prelude
-declares because the prelude cannot import: `parse_int` and `parse_double` scan with
-the second, and `str_starts_with` is built on the first. Moving `str_len` and `str_slice` onto
-`str_byte_at` is open (`BACKLOG.md`).
 
 - `str_starts_with_at_byte(s: String, byte: Int, prefix: String) -> Bool`
 - `str_byte_at(s: String, i: Int) -> Maybe Int` — O(1): byte `i` (0-255), or `Nothing` when `i` is
@@ -228,6 +223,11 @@ lowers to a machine instruction, so there is nothing to call:
 
 A shift count of `0..63` shifts as expected; `>= 64` saturates; a negative count
 panics, and a negative *literal* count is a compile error.
+
+The `bytes_*` externs below are private to `stdlib.bytes`. Application code uses `bytes.length`,
+`bytes.get(index, value)`, `bytes.slice(start, count, value)` and `bytes.from_string`, which take
+the value last.
+
 - `bytes_length(value: Bytes) -> Int`
 - `bytes_get(value: Bytes, index: Int) -> Maybe Int`
 - `bytes_slice(value: Bytes, start: Int, count: Int) -> Bytes` (total: a negative `start` or `count` clamps to empty)
@@ -289,7 +289,7 @@ Effect notes:
   pressure that the current `!{IO}` and singleton `!{e}` model cannot express
   cleanly.
 
-String/runtime helpers are host-implemented primitives. In the current experimental text slice, `str_len`, `str_slice`, `str_char_at`, and `str_find` use Unicode code-point semantics rather than UTF-8 byte offsets. Application code should use `stdlib.string`; the prelude's `str_*` externs are private to the prelude and `stdlib.*` modules, which the compiler enforces. The same applies to raw `regex_*` helpers, which are internal to `stdlib.regex`. Note that the byte-offset builtins are not globally reachable, with two exceptions — `str_byte_len`, `str_slice_bytes`, `str_split_lines` and `split_words` are declared in `stdlib.string`, so reaching one requires importing that module rather than merely ignoring a convention. The exceptions are `str_starts_with_at_byte` and `str_byte_at`, which the prelude declares (and `stdlib.string` does not) for its own scans: its number parsers read with `str_byte_at`.
+String/runtime helpers are host-implemented primitives. In the current experimental text slice, `str_len`, `str_slice`, `str_char_at`, and `str_find` use Unicode code-point semantics rather than UTF-8 byte offsets. Application code should use `stdlib.string`; the prelude's `str_*` externs are private to the prelude and `stdlib.*` modules, which the compiler enforces. The same applies to raw `regex_*` helpers, which are internal to `stdlib.regex`. The byte-offset builtins (`str_byte_len`, `str_slice_bytes`, `str_starts_with_at_byte`, `str_byte_at`) are prelude externs without `export`, so they are not reachable from an application either. The prelude declares them for its own scans: its number parsers read with `str_byte_at`.
 
 Low-level runtime notes:
 

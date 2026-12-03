@@ -1,9 +1,9 @@
 import stdlib.test (check_eq, run_suite)
 import stdlib.bytes as bytes
-import stdlib.bytes (bytes_get)
 
-# This file exercises the primitive itself. It is private to the prelude, so the file
-# declares it, with the prelude's signature.
+# This file exercises the primitives themselves. `str_byte_at` and `str_char_at` are private to the
+# prelude and `bytes_get` to `stdlib.bytes`, so the file declares them, with their signatures.
+extern fn bytes_get(b: Bytes, i: Int) -> Maybe Int
 extern fn str_byte_at(s: String, i: Int) -> Maybe Int
 extern fn str_char_at(s: String, i: Int) -> Maybe Char
 

@@ -1,7 +1,7 @@
 import stdlib.test (TestCase, check_eq, run_suite)
 import stdlib.string as string
 
-# dict_entries_with_prefix must equal dict_entries filtered by str_starts_with,
+# dict_entries_with_prefix must equal dict_entries filtered by string.starts_with,
 # order included: infer swaps one for the other at four call sites.
 fn has_prefix(prefix: String, entry: (String, Int)) -> Bool =
   match entry with

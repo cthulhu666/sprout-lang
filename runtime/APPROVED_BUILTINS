@@ -107,7 +107,6 @@ regex_find_match  # Renamed from regex_find_range (2026-08-19). Same justificati
 regex_is_match  # Pre-existing builtin, not new. Absent until 2026-08-08 only because it was DEFINED `_Bool` while declared `i64`; the gate then grepped `long long <name>(`, so the ABI mismatch also hid it from this allowlist. Cannot be Sprout: wraps POSIX regcomp/regexec.
 regex_replace_all_literal
 regex_validate
-split_words
 sprout_abort_match
 sprout_alloc_obj  # arity-generic boxed-product allocation; replaces the former sprout_make0..sprout_make10 set (codegen now emits one call plus a store per field, as IRMakeTuple already did). Allocation writes the GC object header, so it cannot live in Sprout
 sprout_alloc_closure  # closure-env allocation carrying the closure's parameter count; writes the GC object header (kind plus the packed capture-count/arity aux), so it cannot live in Sprout. Replaces sprout_alloc_closure_env, which recorded no arity
@@ -137,7 +136,6 @@ str_len
 str_slice
 str_slice_bytes  # byte-indexed substring; required to avoid two O(N) codepoint->byte conversions per call inside hot compiler loops (codegen.dbg_count_header_lines pattern). Caller responsible for UTF-8 codepoint boundary alignment; runtime panics on mid-codepoint split.
 str_starts_with_at_byte  # Pre-existing builtin, not new. Absent until 2026-08-08 only because it was DEFINED `_Bool` while declared `i64`; the gate then grepped `long long <name>(`, so the ABI mismatch also hid it from this allowlist. Cannot be Sprout: byte-offset prefix compare; the whole point is to avoid the O(N) remaining-text slice a Sprout implementation would need.
-str_split_lines
 string_concat_many
 tcp_accept
 tcp_close

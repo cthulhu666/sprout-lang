@@ -352,6 +352,7 @@ fn prelude_extern_replacement(name: String) -> Maybe String =
   | "str_char_at" -> Just("`string.char_at` from `stdlib.string`")
   | "str_find" -> Just("`string.find` from `stdlib.string`")
   | "str_byte_at" -> Just("`string.byte_at_or` from `stdlib.string`")
+  | "str_byte_len" -> Just("`string.byte_length` from `stdlib.string`")
   | "str_concat" -> Just("`++`")
   | "str_compare" -> Just("`compare`")
   | "string_concat_many" -> Just("`mconcat`")
@@ -418,7 +419,7 @@ fn is_header_line_byte(s: String, pos: Int) -> Bool =
       str_starts_with_at_byte(s, pos, "import ") ||
       is_no_prelude_line_byte(s, pos)
 
-# The same rule for a line without its `\n`, as `str_split_lines` gives it.
+# The same rule for a line without its `\n`, as `string.split("\n", src)` gives it.
 export fn is_header_line(line: String) -> Bool = is_header_line_byte(line, 0)
 
 # Unqualified and lowercase-initial: what makes a name a type or effect VARIABLE

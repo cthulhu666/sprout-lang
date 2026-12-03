@@ -1,0 +1,7 @@
+module main
+
+# `str_byte_len` moved from `stdlib.string` into the prelude, written without `export`: an application
+# calls `string.byte_length`.
+
+fn main() -> Unit !{IO} = print(int_to_string(str_byte_len("ab")))
+#~^ ERROR

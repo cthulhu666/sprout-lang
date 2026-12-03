@@ -6,10 +6,10 @@
  * reach sprout_err_string_result and build inputs (interned, hence headered, Strings and Cons
  * lists). argv[1] = "stress" also sets SPROUT_GC_STRESS=1: every allocation collects, so a value
  * a function fails to root across its own allocations is freed and fails the byte check. Interned
- * inputs are never freed; the list builders also get an unrooted one (F), which they must root.
+ * inputs are never freed.
  *
  * Covered: int_to_string, double_to_string, char_to_string, str_concat, string_concat_many,
- * string_join_newlines, str_slice, str_slice_bytes, str_split_lines, split_words, and
+ * string_join_newlines, str_slice, str_slice_bytes, and
  * sprout_err_string_result (directly, and through analysis_check_source).
  * Not covered: the null-input and out-of-range aborts (sprout_fail), char_to_string(0) (a 1-byte
  * block holding an empty text), and sprout_err_string_result's request-failed fallback text,
@@ -35,16 +35,6 @@ static long long mklist(int n, const char* const* items) {
   for (int i = n; i-- > 0;)
     SPROUT_HANDLE_SET(h_list, sprout_make2(CONS, I(items[i]), sprout_handle_get(h_list)));
   return sprout_handle_get(h_list);
-}
-
-/* `l` is a Cons list of exactly `n` headered Strings, equal to `want`. */
-static int list_is(long long l, int n, const char* const* want) {
-  for (int i = 0; i < n; i++) {
-    if (sprout_tag(l) != CONS) return 0;
-    if (!is_str(sprout_field(l, 0), want[i])) return 0;
-    l = sprout_field(l, 1);
-  }
-  return sprout_tag(l) == NIL;
 }
 
 static void run_scalars(void) {
@@ -117,40 +107,6 @@ static void run_slices(void) {
   check(is_str(str_slice_bytes(I(""), 0, 0), ""), "str_slice_bytes of \"\"");
 }
 
-static void run_lists(void) {
-  static const char* const empty1[] = { "" };
-  static const char* const a_b[] = { "a", "b" };
-  static const char* const a_empty[] = { "a", "" };
-  static const char* const two_empty[] = { "", "" };
-  static const char* const cr[] = { "a\r", "b" };
-  static const char* const one[] = { "no newline" };
-  static const char* const mb[] = { "h\xc3\xa9llo", "\xe6\x97\xa5" };
-  static const char* const blank_mid[] = { "x", "", "y" };
-  check(list_is(str_split_lines(I("")), 1, empty1), "str_split_lines(\"\")");
-  check(list_is(str_split_lines(I("a\nb")), 2, a_b), "str_split_lines(a\\nb)");
-  check(list_is(str_split_lines(I("a\n")), 2, a_empty), "str_split_lines(trailing newline)");
-  check(list_is(str_split_lines(I("\n")), 2, two_empty), "str_split_lines(\"\\n\")");
-  check(list_is(str_split_lines(I("a\r\nb")), 2, cr), "str_split_lines(CRLF keeps the \\r)");
-  check(list_is(str_split_lines(I("no newline")), 1, one), "str_split_lines(no newline)");
-  check(list_is(str_split_lines(I("h\xc3\xa9llo\n\xe6\x97\xa5")), 2, mb), "str_split_lines(multi-byte)");
-  check(list_is(str_split_lines(I("x\n\ny")), 3, blank_mid), "str_split_lines(blank middle line)");
-
-  static const char* const abc[] = { "a", "b", "c" };
-  static const char* const lone[] = { "word" };
-  static const char* const mbw[] = { "h\xc3\xa9llo", "w\xc3\xb6rld" };
-  check(list_is(split_words(I("")), 0, abc), "split_words(\"\")");
-  check(list_is(split_words(I("   \t\r\n ")), 0, abc), "split_words(only spaces)");
-  check(list_is(split_words(I(" a  b\t\nc\r ")), 3, abc), "split_words(leading, trailing, runs)");
-  check(list_is(split_words(I("word")), 1, lone), "split_words(one word)");
-  check(list_is(split_words(I("h\xc3\xa9llo  w\xc3\xb6rld")), 2, mbw), "split_words(multi-byte)");
-
-  static const char* const fresh[] = { "alpha", "beta", "gamma", "delta", "epsilon", "zeta" };
-  check(list_is(str_split_lines(F("alpha\nbeta\ngamma\ndelta\nepsilon\nzeta")), 6, fresh),
-        "str_split_lines of an unrooted String");
-  check(list_is(split_words(F("alpha beta gamma delta epsilon zeta")), 6, fresh),
-        "split_words of an unrooted String");
-}
-
 static int is_err_text(long long r, const char* want) {
   return sprout_tag(r) == ERR && is_str(sprout_field(r, 0), want);
 }
@@ -181,7 +137,6 @@ int main(int argc, char** argv) {
   run_scalars();
   run_concat();
   run_slices();
-  run_lists();
   run_err();
   if (g_failed) return 1;
   printf("str-strings%s\n", argc == 2 ? "-stress" : "");

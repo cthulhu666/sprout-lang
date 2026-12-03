@@ -100,7 +100,7 @@ fn parsed(text: String) -> Unit !{IO} =
   | Err e -> print(`cost-probe error=${json.json_error_message(e)}`)
 
 fn run(text: String, parse: Bool) -> Unit !{IO} = do
-  print(`cost-probe bytes=${str(str_byte_len(text))}`)
+  print(`cost-probe bytes=${str(string.byte_length(text))}`)
   if parse then parsed(text) else ()
 
 # `bytes` is the denominator; `values` proves the parse produced the whole tree.

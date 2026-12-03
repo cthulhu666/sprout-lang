@@ -34,6 +34,6 @@ fn main() -> Unit !{IO} =
     match row with
     | "hit" -> run(row, "hello world", "hello", iters)
     | "miss" -> run(row, "hello world", "x", iters)
-    | "long" -> run(row, long, str_slice_bytes(long, 0, 4096), iters)
+    | "long" -> run(row, long, string.slice(0, 4096, long), iters)
     | "empty" -> run(row, "hello world", "", iters)
     | _ -> print(usage)

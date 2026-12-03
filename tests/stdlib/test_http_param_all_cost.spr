@@ -1,5 +1,6 @@
 import stdlib.test (new_state, assert_true, summary)
 import stdlib.http_server (parse, query_param_all, form_param_all)
+import stdlib.string as string
 import testsupport.cost (assert_scales, grow)
 
 # `query_param_all` / `form_param_all` take every pair for a key, and the pair count is
@@ -11,7 +12,7 @@ fn query_request(k: Int) -> String =
 fn form_request(k: Int) -> String =
   let body = grow("a=x&", k) ++ "a=x"
   in "POST / HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: "
-     ++ int_to_string(str_byte_len(body)) ++ "\r\n\r\n" ++ body
+     ++ int_to_string(string.byte_length(body)) ++ "\r\n\r\n" ++ body
 
 fn all_eq(want: String, vs: Vec String) -> Bool =
   vec_length(vs) > 0 && vec_all(\v -> v == want, vs)

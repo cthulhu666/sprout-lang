@@ -448,7 +448,7 @@ fn format_line(line: String) -> String =
 # ---------------------------------------------------------------------------
 # format_source
 #
-# str_split_lines includes a trailing empty string when src ends with "\n",
+# string.split("\n", src) includes a trailing empty string when src ends with "\n",
 # unlike Python's str.splitlines(). We normalise by dropping the trailing
 # empty-string element if present, to match Python behaviour.
 
@@ -526,7 +526,7 @@ fn format_lines_indexed(lines: List String, spans: List TplSpan, line_no: Int) -
 # Original line-by-line behaviour; the safety-net path when whole-file
 # tokenize fails (no multi-line span info available).
 fn format_per_line(src: String) -> String =
-  string.join("\n", list_map(format_line, drop_trailing_empty(str_split_lines(src)))) ++ "\n"
+  string.join("\n", list_map(format_line, drop_trailing_empty(string.split("\n", src)))) ++ "\n"
 
 export fn format_source(src: String) -> String =
   format_tokenized(src, lexer.tokenize_source(src))
@@ -536,7 +536,7 @@ fn format_tokenized(src: String, tokenized: Result token.TokenizeError (Vec toke
   | Err _ -> format_per_line(src)
   | Ok toks ->
       string.join("\n",
-        format_lines_indexed(drop_trailing_empty(str_split_lines(src)), collect_spans(toks), 1))
+        format_lines_indexed(drop_trailing_empty(string.split("\n", src)), collect_spans(toks), 1))
         ++ "\n"
 
 # ---------------------------------------------------------------------------
@@ -622,4 +622,4 @@ export fn lint_tokens(src: String, tokenized: Result token.TokenizeError (Vec to
     |> add_format_issue(src, format_tokenized(src, tokenized))
     |> list_reverse
   where
-    lines = str_split_lines(src)
+    lines = string.split("\n", src)
