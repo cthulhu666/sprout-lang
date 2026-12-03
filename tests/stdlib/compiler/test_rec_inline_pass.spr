@@ -250,6 +250,80 @@ let gaps_src =
   "fn arm_capture(a: Vec, b: Vec, q: Double) -> Double = arm_k(vadd(a, b), q, Just(10.0))\n" ++
   "fn main() -> Unit !{IO} = print(\"ok\")\n"
 
+# The budget a split needs is held, not only checked (docs/record-sra-v0.md §9.3). `big` is a
+# builder of 59 nodes, so four inlines leave 256 - 236 = 20. Not bundled: each of the four cases
+# is one declaration with its own budget.
+#   - `hold_split`: `pick` (12 nodes, a branch builder whose split costs 4) inlines. Its copy holds
+#     `scaled(Vec2(..))` (7 nodes), which `pick`'s own body left as a call because `scaled` reads the
+#     top-level `k` and `pick` has a parameter `k` (`captures`), and which a flat argument inlines at
+#     this call. 20 - 12 = 8 would pay for it and leave 1, short of the split's 4.
+#   - `hold_body`: `x` is a branching value whose split costs 28, over the 20 left. `sum2(x)` must
+#     not inline on `x`'s account when the split cannot be paid.
+#   - `rewalk_skipped`: `q = mkout(z)` splits, and its field `inn = mkin(z)` is a record source, so
+#     the field lets and the body are walked again; their size is over the 15 left, so that walk is
+#     skipped: `mkin` stays a call. `rewalk_done` has the budget for it.
+#   - `arg_call`, `lead_let`, `flat_arg`: a builder call at a branch tail counts as a literal only
+#     when inlining it leaves a call-free tail: `mk(root(a))` binds `root(a)` in a let in the arm,
+#     and `mk_let` has the call in its own leading let. Neither is ever split, so neither inlines.
+let reserve_src =
+  "type Pair = (x: Double, y: Double)\n" ++
+  "type Vec2 = (s: Double, t: Double)\n" ++
+  "type R8 = (a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g: Double, h: Double)\n" ++
+  "type Inner = (i: Double, j: Double)\n" ++
+  "type Outer = (inn: Inner, o: Double)\n" ++
+  "let k: Double = 2.0\n" ++
+  "fn big(a: Double) -> Pair =\n" ++
+  "  Pair(x = a * a + a * a + a * a + a * a + a * a,\n" ++
+  "       y = a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a)\n" ++
+  "fn scaled(w: Vec2) -> Double = w.s * k + w.t\n" ++
+  "fn pick(k: Double, c: Bool) -> Pair =\n" ++
+  "  if c then Pair(x = scaled(Vec2(s = k, t = 1.0)), y = 0.0) else Pair(x = k, y = k)\n" ++
+  "fn hold_split(c: Bool, z: Double) -> Double =\n" ++
+  "  let p1 = big(z)\n" ++
+  "      p2 = big(z + 1.0)\n" ++
+  "      p3 = big(z + 2.0)\n" ++
+  "      p4 = big(z + 3.0)\n" ++
+  "      r = pick(z, c)\n" ++
+  "  in p1.x + p2.x + p3.x + p4.x + r.x + r.y\n" ++
+  "fn sum2(v: R8) -> Double = v.a + v.b\n" ++
+  "fn hold_body(c: Bool, z: Double) -> Double =\n" ++
+  "  let p1 = big(z)\n" ++
+  "      p2 = big(z + 1.0)\n" ++
+  "      p3 = big(z + 2.0)\n" ++
+  "      p4 = big(z + 3.0)\n" ++
+  "      x = if c then R8(a = z, b = z, c = z, d = z, e = z, f = z, g = z, h = z)\n" ++
+  "          else R8(a = 0.0, b = 0.0, c = 0.0, d = 0.0, e = 0.0, f = 0.0, g = 0.0, h = 0.0)\n" ++
+  "  in p1.x + p2.x + p3.x + p4.x + sum2(x)\n" ++
+  "fn hold_body_paid(c: Bool, z: Double) -> Double =\n" ++
+  "  let x = if c then R8(a = z, b = z, c = z, d = z, e = z, f = z, g = z, h = z)\n" ++
+  "          else R8(a = 0.0, b = 0.0, c = 0.0, d = 0.0, e = 0.0, f = 0.0, g = 0.0, h = 0.0)\n" ++
+  "  in sum2(x)\n" ++
+  "fn mkin(a: Double) -> Inner = Inner(i = a, j = a + 1.0)\n" ++
+  "fn mkout(a: Double) -> Outer = Outer(inn = mkin(a), o = a)\n" ++
+  "fn rewalk_skipped(z: Double) -> Double =\n" ++
+  "  let p1 = big(z)\n" ++
+  "      p2 = big(z + 1.0)\n" ++
+  "      p3 = big(z + 2.0)\n" ++
+  "      p4 = big(z + 3.0)\n" ++
+  "      q = mkout(z)\n" ++
+  "  in p1.x + p2.x + p3.x + p4.x + q.inn.i + q.inn.j + q.o + q.inn.i + q.inn.j + q.o\n" ++
+  "fn rewalk_done(z: Double) -> Double =\n" ++
+  "  let q = mkout(z)\n" ++
+  "  in q.inn.i + q.inn.j + q.o\n" ++
+  "fn root(a: Double) -> Double = a * a\n" ++
+  "fn mk(a: Double) -> Pair = Pair(x = a, y = a + 1.0)\n" ++
+  "fn mk_let(a: Double) -> Pair = let t = root(a) in Pair(x = t, y = t)\n" ++
+  "fn arg_call(c: Bool, a: Double, b: Double) -> Double =\n" ++
+  "  let r = if c then mk(root(a)) else mk(b)\n" ++
+  "  in r.x\n" ++
+  "fn lead_let(c: Bool, a: Double, b: Double) -> Double =\n" ++
+  "  let r = if c then mk_let(a) else mk(b)\n" ++
+  "  in r.x\n" ++
+  "fn flat_arg(c: Bool, a: Double, b: Double) -> Double =\n" ++
+  "  let r = if c then mk(a * 2.0) else mk(b)\n" ++
+  "  in r.x\n" ++
+  "fn main() -> Unit !{IO} = ()\n"
+
 # A bundled program with the prelude, where the pass runs.
 fn typed_bundled(src: String, stdlib_root: String) -> Typed !{IO} =
   do
@@ -288,6 +362,39 @@ fn main() -> Unit !{IO} =
                     calls_in(prog, "whole_use", "twice"), 1)
           assert_eq(state, "a local the callee does not name does not block: twice inlines",
                     calls_in(prog, "unrelated", "twice"), 0)
+
+    # The budget a split needs stays reserved, and the nested re-walk is paid for from it. Not bundled.
+    reserved <- typed_unbundled(reserve_src)
+    match reserved with
+    | Failed -> assert_true(state, "the budget source compiles", false)
+    | Typed prog0 ->
+        do
+          let prog = rec_inline.expand_program(prog0)
+          assert_eq(state, "before the pass: hold_split calls pick", calls_in(prog0, "hold_split", "pick"), 1)
+          assert_eq(state, "pick inlines: its split fits the budget", calls_in(prog, "hold_split", "pick"), 0)
+          assert_eq(state, "the inline inside the copy does not spend the split's share: scaled stays a call",
+                    calls_in(prog, "hold_split", "scaled"), 1)
+          assert_eq(state, "so the split happens: only the Vec2 argument of the call that stayed is built",
+                    records_in(prog, "hold_split"), 1)
+          assert_eq(state, "a split the budget cannot pay does not take its body inlines: sum2 stays a call",
+                    calls_in(prog, "hold_body", "sum2"), 1)
+          assert_eq(state, "hold_body keeps its let: both R8 literals stay", records_in(prog, "hold_body"), 2)
+          assert_eq(state, "a split the budget pays: sum2 inlines on a flat x", calls_in(prog, "hold_body_paid", "sum2"), 0)
+          assert_eq(state, "and builds no record", records_in(prog, "hold_body_paid"), 0)
+          assert_eq(state, "a nested re-walk over the budget is skipped: mkin stays a call",
+                    calls_in(prog, "rewalk_skipped", "mkin"), 1)
+          assert_eq(state, "the outer split still happens: mkout is inlined", calls_in(prog, "rewalk_skipped", "mkout"), 0)
+          assert_eq(state, "and no Outer is built", records_in(prog, "rewalk_skipped"), 0)
+          assert_eq(state, "a nested re-walk the budget covers runs: mkin inlines", calls_in(prog, "rewalk_done", "mkin"), 0)
+          assert_eq(state, "rewalk_done builds no record", records_in(prog, "rewalk_done"), 0)
+          assert_eq(state, "a builder call at a branch tail with a call argument is not counted: mk stays",
+                    calls_in(prog, "arg_call", "mk"), 2)
+          assert_eq(state, "arg_call builds no record", records_in(prog, "arg_call"), 0)
+          assert_eq(state, "a builder whose leading let calls is not counted: mk_let stays",
+                    calls_in(prog, "lead_let", "mk_let"), 1)
+          assert_eq(state, "and its sibling mk stays too", calls_in(prog, "lead_let", "mk"), 1)
+          assert_eq(state, "a flat non-atomic argument is counted: mk inlines", calls_in(prog, "flat_arg", "mk"), 0)
+          assert_eq(state, "and flat_arg builds no record", records_in(prog, "flat_arg"), 0)
 
     # Bundled: the pass runs, and a field-only callee follows its argument.
     bundled <- typed_bundled(budget_src, stdlib_root)

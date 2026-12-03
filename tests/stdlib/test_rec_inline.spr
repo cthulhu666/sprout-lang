@@ -265,6 +265,12 @@ fn grow_sum(c: Bool) -> Int =
   let r = grow(c, linvec.empty())
   in r.lo + r.hi
 
+# Builder calls at the tails of a branch, one with a call argument: `sqrt(a)` is let-bound in its
+# arm, which a per-field copy must not repeat, so the branch is not split and both calls stay.
+fn sqrt_pick(c: Bool, a: Double, b: Double) -> Double =
+  let r = if c then vec3.new(sqrt(a), 0.0, 1.0) else vec3.new(b, 0.0, 2.0)
+  in r.x + r.z
+
 fn main() -> Unit !{IO} =
   do
     w <- waste(vec3.new(1.0, 2.0, 3.0), vec3.new(1.0, 2.0, 3.0))
@@ -322,5 +328,7 @@ fn main() -> Unit !{IO} =
       check_eq("nested pattern arm, Nothing", use_nested(p, r, Nothing), 2.0),
       check_eq("tuple pattern arm", use_tuple(p, r, 2.0), 8.0 + 0.5),
       check_eq("arm let with an in-place call, then", grow_sum(true), 2),
-      check_eq("arm let with an in-place call, else", grow_sum(false), 0)
+      check_eq("arm let with an in-place call, else", grow_sum(false), 0),
+      check_eq("builder call with a call argument in a branch, then", sqrt_pick(true, 16.0, 7.0), 5.0),
+      check_eq("builder call with a call argument in a branch, else", sqrt_pick(false, 16.0, 7.0), 9.0)
     ])

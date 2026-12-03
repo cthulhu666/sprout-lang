@@ -1,7 +1,8 @@
 # Record scalar replacement: inline record builders, split record lets (v0)
 
-Status: stages 1 and 2 landed (PR #915); stage 3 (§9: `if`/`match` in callees, branch builders,
-the re-split of a record field) lands in the `rec_inline` gaps PR; the rest in §8. Issue #913. A compiler optimisation: no syntax, semantics, typing or diagnostic change, so
+Status: stages 1 to 3 landed (stages 1 and 2 in PR #915; stage 3, §9: `if`/`match` in callees,
+branch builders, the re-split of a record field, in PR #962); the rest in §8.
+Issue #913. A compiler optimisation: no syntax, semantics, typing or diagnostic change, so
 nothing here is normative and `docs/spec-v0.md` is untouched.
 
 ## 1. Problem
@@ -336,7 +337,16 @@ turn into `let p = a$v` after `a` splits, a bare use that stops `a$v` splitting 
 split when `<value>`, past pass-made lets, is a literal, a builder call of either kind, or an `if`
 or `match` whose tails are such (`record_source`; a tail that is a builder call counts, since
 walking the value under `OnlyFields` makes it a literal). It is split when the walked value ends
-in literals and atoms (`ends_in_record`), with one literal at least, and `split_branch` can copy it.
+in literals and atoms (`split_value_cost`), with one literal at least, and `split_branch` can copy it.
+
+**Prediction.** The expectation is made before the walk, so a builder call at a branch tail counts
+as a literal only if it will inline to a tail a copy can repeat (`tail_builder_call`). Inlined at a
+tail, an argument that is not a variable, literal or field read is let-bound in the arm
+(`bind_args`), and a builder's own leading lets stay there; each is a one-arm match whose scrutinee
+must be call-free. So every argument must be atomic, a field read or call-free (`flat_size`), and
+the callee's own body must pass the non-soft tail check (`Callee.flat_tail`, computed once). A call
+that fails this is not counted, so `let r = if c then mk(sqrt(a)) else mk(b) in r.x` keeps both
+calls instead of inlining them and splitting nothing.
 
 `split_branch` binds the scrutinee or condition once to a fresh `c$N$ri` / `s$N$ri` let, unless it
 is a variable or literal, then binds one let per field `x$f$N$ri`, in declaration order, each the
@@ -372,6 +382,14 @@ stays. A branch builder inlined to be split is charged that too, up front (`Call
 `split_extra`), unless a flat argument already justifies the inline: a split the budget cannot pay
 is not started, so no copy of the body is left behind.
 
+**The reservation is held, not only checked.** `walk_call` walks the copy of a branch builder with
+`budget - size - split`, so an inline inside the copy cannot spend the split's share, and adds the
+split back to the budget it returns; the split spends it. `walk_let` does the same for a let whose
+walked value is a branch: it computes the split's cost (`split_spend`, shared with `split_branch`),
+and if the budget cannot pay it `x` is not flat, so no call in the body inlines on `x`'s account and
+the let stays. Otherwise the body walks with the budget less that cost, which is handed back before
+the split. A literal value costs nothing to split.
+
 ### 9.4 The re-split
 
 After `split_let`, a field let whose value is itself a record source (a `Vec3` built by a call or
@@ -381,6 +399,14 @@ parameter is expected to split like a source let. When a field value is a record
 out of the value) again, once, as source lets: the value walks under `OnlyFields`, and the rest,
 which read it through a call that needed a flat argument, now inlines. A split inside that walk
 walks its own field lets the same way.
+
+That walk covers the new lets and the body under them, which the first walk did too, so a chain of
+`n` such lets walked its scope `n` times (compile time quadratic in `n`). It runs only when what it
+walks is no larger than the budget left (`rewalk_split`, `capped_size` stops counting once past the
+budget, so the check is no dearer than that); otherwise the split stays plain. Each walk is at most
+`inline_budget` nodes plus the inlines it spends, so a chain costs linear time. The walk is not
+charged to the budget: charging the body's size too left the `blend` and `unit_read` trees short of
+budget for their last inlines (`test_rec_inline_pass.spr`).
 
 This ends. A step replaces a record-valued let by lets of its fields, whose values are
 sub-expressions of the original (or per-field copies of its branches, which spend budget); the
@@ -404,5 +430,8 @@ call, no record literal and one `match` per scalar field; `v_norm` (`if`, a cons
 by field builds nothing; an arm-local let is copied; `blend` and the `unit_of` tree over
 `sum_turns` lose every `vec3.add`, `scale` and `length_squared` call and build only what they
 return; an escaping result keeps its call; a branch with a constructor call keeps its literal; arm
-binders are renamed. Output equality (`tests/stdlib/test_rec_inline.spr`): the same cases against
-the arithmetic written out, and the same text with `SPROUT_OPT_OFF=rec_inline`.
+binders are renamed; the split reservation is held through the copy walk (`hold_split`) and the body
+walk (`hold_body`), a nested re-walk over the budget is skipped (`rewalk_skipped`), and a builder
+call with a call argument or a leading call at a branch tail is not counted (`arg_call`,
+`lead_let`), each failing without its fix. Output equality (`tests/stdlib/test_rec_inline.spr`):
+the same cases against the arithmetic written out, and the same text with `SPROUT_OPT_OFF=rec_inline`.
