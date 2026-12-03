@@ -560,7 +560,7 @@ fn first_diag_response(diags: List compiler.Diagnostic, fallback: String) -> jso
 
 fn op_type_of_in_source(src: String, expr: String, state: StartupState) -> json.Json !{IO} =
   match compiler.scheme_of_expr_in_source(
-      src, expr, source.StdlibRoot(state_stdlib_root(state)), Nil, state_cache(state)) with
+      src, compiler.source_entry_path, expr, source.StdlibRoot(state_stdlib_root(state)), Nil, state_cache(state)) with
   | compiler.ExprCheckFailed diags -> first_diag_response(diags, "type_of_in_source: typecheck failed")
   | compiler.ExprSchemeOk scheme -> ok_response(json.JsonString(types.scheme_to_string(scheme)))
 
@@ -1070,7 +1070,7 @@ fn eval_with_scheme(src: String, expr: String, state: StartupState, scheme: type
 # returns a Scheme and the string form is a wrapper over it.
 fn op_eval_expr_in_source(src: String, expr: String, state: StartupState) -> json.Json !{IO} =
   match compiler.scheme_of_expr_in_source(
-      src, expr, source.StdlibRoot(state_stdlib_root(state)), Nil, state_cache(state)) with
+      src, compiler.source_entry_path, expr, source.StdlibRoot(state_stdlib_root(state)), Nil, state_cache(state)) with
   | compiler.ExprCheckFailed diags -> first_diag_response(diags, "eval_expr_in_source: typecheck failed")
   | compiler.ExprSchemeOk scheme -> eval_with_scheme(src, expr, state, scheme)
 

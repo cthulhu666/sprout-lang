@@ -270,6 +270,23 @@ resp="$(drive "$INIT" "$(open_doc "$URI" "$GOOD")" "$(hov_req 36 "$URI" 2 4)")"
 has "$resp" '"id":36,"result":{"contents":{"kind":"plaintext","value":"Int"}}'
 check "hover reports no effect for a pure binding" $?
 
+# A stdlib file is hovered under its own path. `module stdlib.*` and the prelude's private
+# externs belong to files under the stdlib root, so hover must bundle the document at the
+# path the editor opened it from: bundled as a placeholder, every stdlib file was refused.
+# `str_len` is private to the prelude (docs/string-api-v0.md 3.1), so the second hover also
+# proves the stdlib module reaches it.
+STD_URI="file://$STDLIB/lsp_smoke_hover.sprout"
+STD_SRC='module stdlib.lsp_smoke_hover\n\nlet size = str_len(\"ab\")\n'
+resp="$(drive "$INIT" "$(open_doc "$STD_URI" "$STD_SRC")" "$(hov_req 37 "$STD_URI" 2 4)")"
+has "$resp" '"id":37,"result":{"contents":{"kind":"plaintext","value":"Int"}}'
+check "hover types a name in a stdlib file, which may call a private prelude extern" $?
+
+# The control: the same header in a file outside the stdlib root is refused, so hover
+# answers null. Without it, "never refuse a reserved name in hover" would pass the above.
+resp="$(drive "$INIT" "$(open_doc "$URI" "$STD_SRC")" "$(hov_req 38 "$URI" 2 4)")"
+has "$resp" '"id":38,"result":null'
+check "hover on a file outside the stdlib root that claims module stdlib.* answers null" $?
+
 # --- 7b. the server announces itself ----------------------------------------------
 # A `window/logMessage` on initialize is what puts the server in the IDE's own log. It
 # exists because a real "go to definition does not work" report could not be diagnosed

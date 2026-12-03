@@ -257,18 +257,22 @@ export fn compile_source_with_cache(src: String, stdlib_root: source.StdlibRoot,
 # and the REPL's :type output are observable, so each caller renders its own wording. A
 # custom ADT and not Result, for the LexParseResult reason above. A diagnostic about the
 # expression is positioned in the expression's own text, not the buffer's.
+#
+# `entry_path` is the buffer's real path when it has one, `source_entry_path` when it is a
+# snippet. It is not only a label: whether a buffer is a stdlib module is decided by its path
+# (`bundler.is_stdlib_module`), so a stdlib file asked about under the placeholder is refused.
 
 export type ExprSchemeResult (..) =
   | ExprSchemeOk types.Scheme
   | ExprCheckFailed (List Diagnostic)
 
-export fn scheme_of_expr_in_source(src: String, expr: String, stdlib_root: source.StdlibRoot,
+export fn scheme_of_expr_in_source(src: String, entry_path: String, expr: String, stdlib_root: source.StdlibRoot,
                                    extra_roots: List String, cache: bundler.LoadEnv) -> ExprSchemeResult !{IO} =
   match parse_question(expr) with
   | Err diag -> ExprCheckFailed([diag])
   | Ok question ->
       do
-        bundled <- bundler.bundle_source_with_question(src, source_entry_path, question, stdlib_root,
+        bundled <- bundler.bundle_source_with_question(src, entry_path, question, stdlib_root,
                                                        extra_roots, cache)
         match bundled with
         | bundler.QuestionBundleErr pos msg -> check_failed(pos, "bundle: " ++ msg)
@@ -385,9 +389,9 @@ fn index_of_name(needle: String, names: List String, k: Int) -> Maybe Int =
 
 # Rendered form, for hover and :type. Nothing on any failure — a caller that needs to
 # say WHY calls scheme_of_expr_in_source and matches the reason.
-export fn type_of_expr_in_source(src: String, expr: String, stdlib_root: source.StdlibRoot,
+export fn type_of_expr_in_source(src: String, entry_path: String, expr: String, stdlib_root: source.StdlibRoot,
                                  extra_roots: List String, cache: bundler.LoadEnv) -> Maybe String !{IO} =
-  match scheme_of_expr_in_source(src, expr, stdlib_root, extra_roots, cache) with
+  match scheme_of_expr_in_source(src, entry_path, expr, stdlib_root, extra_roots, cache) with
   | ExprSchemeOk scheme -> Just(types.scheme_to_string(scheme))
   | ExprCheckFailed _ -> Nothing
 
