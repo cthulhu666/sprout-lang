@@ -549,9 +549,9 @@ let ops = list_builder_build(emit(tree, list_builder_empty))
 
 `list_builder_empty` takes **no parentheses** — it is a top-level `let`, evaluated once
 for the process. It is polymorphic because its initializer is a *syntactic value*,
-which exempts it from the value restriction; the annotation pins the type, it does not
-generalise (see "Bind a constant with a top-level `let`" below). `vec_empty()` keeps
-its parentheses because its body is a call rather than a value, so a `let` there could
+which exempts it from the value restriction (spec §5.2); the annotation pins the type,
+it does not generalise (see "Bind a constant with a top-level `let`" below). `vec_empty()`
+keeps its parentheses because its body is a call rather than a value, so a `let` there could
 not be generalised.
 
 `list_builder_build` gives the elements back in the order they were added. The type

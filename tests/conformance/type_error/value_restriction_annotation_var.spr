@@ -1,0 +1,6 @@
+# A type variable written in the annotation is an ordinary variable and does not close the type.
+
+let a: List a = list_reverse(Nil)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")
