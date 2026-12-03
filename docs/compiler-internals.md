@@ -301,7 +301,14 @@ the copy is renamed to a fresh `$` name, and the copy is walked again so its own
 re-walk would grow without bound (`h1 = h0 + h0 + h0`, down to `h6`, is 3^6 copies), so each
 declaration, instance method and callee preparation has an `inline_budget` of 256 nodes: an inline
 spends the callee's body size, a call the budget cannot cover stays a call, and its record stays
-boxed. The walk keeps every name a binder above it binds (`Ctx.locals`) and checks it
+boxed. A callee body may hold `if` and `match` (any arms and patterns): `inst` renames every arm
+variable, so a copy cannot capture, and `free_names` scopes them to their arm. A callee whose tail
+branches into literals, variables and constants of its record is a branch builder (`Build`): a
+let that reads its result by field is split through the branches, one let per field with the
+scrutinee bound once and every arm variable and arm let renamed per copy (`split_branch`; what a
+copy repeats holds no call, `branch_size`; the first trap is the call's,
+[record-sra-v0.md §9.3](record-sra-v0.md)).
+The lets a split makes are walked again, so a record field built by a call splits in turn. The walk keeps every name a binder above it binds (`Ctx.locals`) and checks it
 in one lookup, `callee_at`: a call stays when its target is itself a local name, or when the
 callee's free names (the top-levels its prepared body reads, call targets included) include a
 local name at the call site. So the pass needs no bundler rename and runs on any program. Leading

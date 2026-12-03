@@ -27,10 +27,33 @@ import stdlib.string as string
 # `inline_budget` nodes: an inline spends the size of the callee's prepared body, and a call the
 # budget cannot cover stays a call. A record that then has a bare use stays boxed.
 #
+# A callee body may hold `if` and `match` with any patterns. One whose tail branches into record
+# literals, variables and constants of the result record (past one-arm lets, in every branch) is
+# a branch builder (`Build`): like a builder it inlines where its result is read by field.
+#
+# A let whose value is, past pass-made lets, such a branching expression splits through the
+# branches (`split_branch`): the scrutinee is bound once, then one let per field, in declaration
+# order, each the same branches with every tail replaced by that field. A field that is itself a
+# record splits again: after a split the generated field lets are walked like source lets (in
+# `walk_let`), so a builder call, literal or branch among them splits in turn. That ends: every
+# step replaces a record-valued let by lets of its parts, and a branch copy spends the budget.
+#
+# Order. The original evaluates the scrutinee, the chosen arm's own lets, then the fields in
+# declaration order. The split evaluates the scrutinee once, then for each field in declaration
+# order the chosen arm's lets and that field. What a copy repeats (the conditions, scrutinees and
+# arm lets below the outermost) holds no call: only variables, literals, field reads and
+# arithmetic (`flat_size`), so repeating it is arithmetic, with the same values and no trap the
+# first run did not give. A call stays where it runs once: in the outermost scrutinee, or a field
+# expression, each in one copy. The first trap is the original's: the scrutinee's; else the arm
+# let's (in the first field's copy, before its field); else the first field's in declaration order.
+#
 # Fields are bound in DECLARATION order, which is the order lowering evaluates a literal in, not
 # the order the source wrote them, so traps and effects happen in the same order. A field no one
 # reads is still bound, so its trap still fires. An inlined call binds each argument that is not a
-# variable or literal, left to right, before the body: the call's own order.
+# variable, literal or field read, left to right, before the body: the call's own order. A field
+# read (`a.v`, `a.v.x`) is substituted for the parameter instead (`is_field_read`): it reads
+# immutable data of a record that exists and cannot trap, so repeating it or moving it is not
+# observable, and a split of `a` can then rewrite it to the field's own variable.
 #
 # Scope: the occurrence check and the substitution both stop below a binder that rebinds `x`: a
 # match-arm pattern, a lambda parameter, a do step (for the steps after it only). `$` cannot
@@ -62,8 +85,10 @@ export fn expand_program(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram
       | [] -> prog
       | entries ->
           let recs = dict_from_list(entries)
-              (callees, n) = prepare_callees(decls, recs)
-          in expand_decls(prog, decls, Ctx(recs = recs, callees = callees, flat = [], locals = set_empty()),
+              pure = set_from_list(list_filter_map(pure_name, decls))
+              (callees, n) = prepare_callees(decls, recs, pure)
+          in expand_decls(prog, decls,
+                          Ctx(recs = recs, callees = callees, flat = [], locals = set_empty(), pure = pure),
                           Gen(n = n, budget = inline_budget))
 
 fn expand_decls(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl, cx: Ctx, g: Gen) ->
@@ -85,22 +110,41 @@ fn field_decl_name(f: ast.RecordFieldDecl) -> String =
   match f with
   | ast.RecordFieldDecl name _ -> name
 
+# The top-level functions with no effect row. A call that a branch split moves into a copy must be
+# one of these (`copy_size`); that is necessary, not enough, which is why nothing a copy repeats
+# holds a call (`branch_size`).
+fn pure_name(d: typed_ast.TypedDecl) -> Maybe String =
+  match d with
+  | typed_ast.TFnDecl name _ _ eff _ _ -> if vec_wrappers.is_pure_decl(eff) then Just(name) else Nothing
+  | typed_ast.TExternFnDecl name _ _ eff -> if vec_wrappers.is_pure_decl(eff) then Just(name) else Nothing
+  | typed_ast.TLetDecl _ _ -> Nothing
+  | typed_ast.TInstanceDecl _ _ _ -> Nothing
+  | typed_ast.TPassThrough _ -> Nothing
+
+
 # ---------------------------------------------------------------------------
 # What the walk knows.
 # ---------------------------------------------------------------------------
 
 # A callee that may inline: its parameter names, which of them are field-only (parallel to
-# `params`), its body with its own calls already prepared, the record its body builds when the
-# tail is a record literal (a builder), the body's node count, and its free names: the top-level
-# names the body reads, through the calls already inlined into it as well.
-type Callee = (params: List String, field_only: List Bool, body: typed_ast.TypedExpr, builder: Maybe String,
-               size: Int, free: List String)
+# `params`), its body with its own calls already prepared, what its body builds (`Build`), the
+# body's node count, the budget a split of its result costs (0 unless a branch builder), and its
+# free names: the top-level names the body reads, through the calls already inlined into it as well.
+type Callee = (params: List String, field_only: List Bool, body: typed_ast.TypedExpr, builder: Build,
+               size: Int, split: Int, free: List String)
+
+# What a callee's result is, past its leading lets: a record literal (`BuildLit`), a branching
+# expression whose every tail is a literal, a variable or a constant of the record and at least
+# one a literal (`BuildBranch`), or neither. Both name the record. Either inlines under
+# `OnlyFields`, and a let that reads its result by field splits.
+type Build = BuildLit String | BuildBranch String | BuildNone
 
 # `flat` lists the variables bound by a let that is about to split. A binder that rebinds one of
 # them removes it, so a name in `flat` is always the let's own. `locals` is every name a binder
 # above the current point binds: a copy of a callee that reads a top-level of such a name would
-# read the local instead, so that call stays (`captures`).
-type Ctx = (recs: Dict (List String), callees: Dict Callee, flat: List String, locals: Set)
+# read the local instead, so that call stays (`captures`). `pure` is the top-level functions
+# with no effect row.
+type Ctx = (recs: Dict (List String), callees: Dict Callee, flat: List String, locals: Set, pure: Set)
 
 # What the context does with a value: `OnlyFields` reads it by field, `AsValue` takes it whole.
 type Demand = OnlyFields | AsValue
@@ -146,15 +190,16 @@ fn callee_at(f: String, cx: Ctx) -> Maybe Callee =
 # Eligible callees (docs/record-sra-v0.md §4.1, §4.5).
 # ---------------------------------------------------------------------------
 
-type PrepEnv = (recs: Dict (List String), fns: Dict typed_ast.TypedDecl, graph: Dict Set, top: Set)
+type PrepEnv = (recs: Dict (List String), pure: Set, fns: Dict typed_ast.TypedDecl, graph: Dict Set, top: Set)
 
 # Callees by name, and the next free suffix. Callee-first over the call graph, so a callee's body
 # is prepared with the calls to eligible callees below it already inlined, and its field-only
 # parameters read the callee's own flags.
-fn prepare_callees(decls: List typed_ast.TypedDecl, recs: Dict (List String)) -> (Dict Callee, Int) =
+fn prepare_callees(decls: List typed_ast.TypedDecl, recs: Dict (List String), pure: Set) ->
+    (Dict Callee, Int) =
   let graph = scc.call_graph(decls)
-      pe = PrepEnv(recs = recs, fns = dict_from_list(list_filter_map(fn_entry, decls)), graph = graph,
-                   top = set_from_list(list_filter_map(typed_ast.decl_name, decls)))
+      pe = PrepEnv(recs = recs, pure = pure, fns = dict_from_list(list_filter_map(fn_entry, decls)),
+                   graph = graph, top = set_from_list(list_filter_map(typed_ast.decl_name, decls)))
   in list_fold(prepare_comp(pe, _, _), (dict_empty(), 0),
                scc.sccs_in_dependency_order(scc.fn_order(decls), graph))
 
@@ -190,7 +235,7 @@ fn prepare_fn(d: typed_ast.TypedDecl, pe: PrepEnv, st: (Dict Callee, Int)) -> (D
       in
         if raw_size > 2 * inline_limit then st
         else
-          let cx = cx_bind(Ctx(recs = pe.recs, callees = callees, flat = [], locals = set_empty()),
+          let cx = cx_bind(Ctx(recs = pe.recs, callees = callees, flat = [], locals = set_empty(), pure = pe.pure),
                            ast.param_names, params)
               (b, _, g1) = walk(body, tail_demand(ret, pe.recs), cx, Gen(n = n, budget = inline_budget))
           in match callee_of(params, b, cx, pe.top) with
@@ -208,26 +253,64 @@ fn tail_demand(ret: Maybe ast.TypeExpr, recs: Dict (List String)) -> Demand =
 fn callee_of(params: List ast.Param, body: typed_ast.TypedExpr, cx: Ctx, top: Set) -> Maybe Callee =
   let Just size = body_size(body, top) else Nothing
       names = ast.param_names(params)
+      build = tail_build(body, cx)
   in
     if size > inline_limit then Nothing
     else Just(Callee(params = names, field_only = list_map(splittable(_, cx, body), names),
-                     body = body, builder = tail_record(body), size = size,
+                     body = body, builder = build, size = size, split = split_cost(build, body, cx),
                      free = set_to_list(free_names(body, set_from_list(names), set_empty()))))
 
-# The variables `e` reads that `bound` and the lets inside `e` do not bind, added to `acc`. The
-# only binder in a callee body is the one-arm variable let that `body_size` admits.
+# The budget a split of the callee's result costs once it inlines under `OnlyFields`: the nodes a
+# copy for each field repeats (`skeleton_size`) for each field after the first. A literal builder
+# is split by `split_literal`, which copies nothing.
+fn split_cost(build: Build, body: typed_ast.TypedExpr, cx: Ctx) -> Int =
+  match build with
+  | BuildBranch rname ->
+      (list_length(maybe_with_default([], dict_get(rname, cx.recs))) - 1) * skeleton_size(tail_expr(body))
+  | BuildLit _ -> 0
+  | BuildNone -> 0
+
+# `e` past its leading lets (one-arm matches on a variable).
+fn tail_expr(e: typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+  match e with
+  | typed_ast.TMatch _ [typed_ast.TypedMatchBranch(ast.VarPattern _ _) body] _ _ -> tail_expr(body)
+  | _ -> e
+
+# The variables `e` reads that `bound` and the binders inside `e` do not bind, added to `acc`. The
+# only binder in a callee body is the match arm, a let being a one-arm match on a variable: its
+# pattern variables are bound in its own body alone.
 fn free_names(e: typed_ast.TypedExpr, bound: Set, acc: Set) -> Set =
   match e with
   | typed_ast.TVar v _ _ -> if set_member(v, bound) then acc else set_insert(v, acc)
-  | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern y _) body] _ _ ->
-      free_names(body, set_insert(y, bound), free_names(scrut, bound, acc))
+  | typed_ast.TMatch scrut branches _ _ ->
+      list_fold(\ (a, b) -> free_in_branch(b, bound, a), free_names(scrut, bound, acc), branches)
   | _ -> list_fold(\ (a, c) -> free_names(c, bound, a), acc, typed_ast.children(e))
 
-fn tail_record(e: typed_ast.TypedExpr) -> Maybe String =
+fn free_in_branch(b: typed_ast.TypedMatchBranch, bound: Set, acc: Set) -> Set =
+  match b with
+  | typed_ast.TypedMatchBranch pat body ->
+      free_names(body, list_fold(\ (s, y) -> set_insert(y, s), bound, ast.pattern_names(pat)), acc)
+
+# What the body builds, past its leading lets (a one-arm match on a variable).
+fn tail_build(e: typed_ast.TypedExpr, cx: Ctx) -> Build =
   match e with
-  | typed_ast.TRecord rname _ _ _ -> Just(rname)
-  | typed_ast.TMatch _ [typed_ast.TypedMatchBranch(ast.VarPattern _ _) body] _ _ -> tail_record(body)
-  | _ -> Nothing
+  | typed_ast.TRecord rname _ _ _ -> BuildLit(rname)
+  | typed_ast.TMatch _ [typed_ast.TypedMatchBranch(ast.VarPattern _ _) body] _ _ -> tail_build(body, cx)
+  | typed_ast.TIf _ _ _ _ _ -> branch_build(e, cx)
+  | typed_ast.TMatch _ _ _ _ -> branch_build(e, cx)
+  | _ -> BuildNone
+
+fn branch_build(e: typed_ast.TypedExpr, cx: Ctx) -> Build =
+  match branch_record(e, cx, false) with
+  | Just rname -> BuildBranch(rname)
+  | Nothing -> BuildNone
+
+# The record a build names, when it names one.
+fn build_record(b: Build) -> Maybe String =
+  match b with
+  | BuildLit rname -> Just(rname)
+  | BuildBranch rname -> Just(rname)
+  | BuildNone -> Nothing
 
 # Pure, no dictionary parameter, every type written and closed, and a result that is a non-linear
 # record or a primitive: never an ADT or tuple, which CPR routes by the shape of the call, and an
@@ -273,9 +356,9 @@ fn closed_type(te: ast.TypeExpr) -> Bool =
   | ast.TypeEffect _ _ -> false
 
 # The node count of an inlinable body, `Nothing` when it holds a form that cannot be copied:
-# only variables, literals, arithmetic, field reads, record literals, calls of a top-level name
-# and one-arm variable lets. A lambda, `match`, `do`, `if`, tuple, range, record update or
-# dictionary reference makes the callee ineligible.
+# only variables, literals, arithmetic, field reads, record literals, calls of a top-level name,
+# `if` and `match` (any arms, any patterns; a let is a one-arm match on a variable). A lambda,
+# `do`, tuple, range, record update or dictionary reference makes the callee ineligible.
 fn body_size(e: typed_ast.TypedExpr, top: Set) -> Maybe Int =
   match e with
   | typed_ast.TVar _ _ _ -> Just(1)
@@ -294,11 +377,9 @@ fn body_size(e: typed_ast.TypedExpr, top: Set) -> Maybe Int =
       | typed_ast.TVar f _ _ -> if set_member(f, top) then sum_sizes(args, top, 2) else Nothing
       | _ -> Nothing
   | typed_ast.TMatch scrut branches _ _ ->
-      match branches with
-      | [typed_ast.TypedMatchBranch(ast.VarPattern _ _) body] -> sum_sizes([scrut, body], top, 1)
-      | _ -> Nothing
+      sum_sizes(Cons(scrut, list_map(typed_ast.branch_body, branches)), top, 1)
+  | typed_ast.TIf cond then_e else_e _ _ -> sum_sizes([cond, then_e, else_e], top, 1)
   | typed_ast.TTuple _ _ _ -> Nothing
-  | typed_ast.TIf _ _ _ _ _ -> Nothing
   | typed_ast.TDict _ _ _ _ -> Nothing
   | typed_ast.TMethodRef _ _ _ _ _ -> Nothing
   | typed_ast.TLambda _ _ _ _ -> Nothing
@@ -350,7 +431,27 @@ fn walk(e: typed_ast.TypedExpr, dm: Demand, cx: Ctx, g: Gen) -> (typed_ast.Typed
   | typed_ast.TCall (typed_ast.TVar f _ _) args t p -> walk_call(e, f, args, t, p, dm, cx, g)
   | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern x vp) body] t p ->
       walk_let(e, scrut, x, vp, body, t, p, dm, cx, g)
+  | typed_ast.TIf cond then_e else_e t p -> walk_if(e, cond, then_e, else_e, t, p, dm, cx, g)
+  | typed_ast.TMatch scrut branches t p -> walk_match(e, scrut, branches, t, p, dm, cx, g)
   | _ -> walk_children(e, cx, g)
+
+# The branches of an `if` or `match` carry the demand: a builder call at the tail of a branch inlines
+# when the whole is read by field, so a branch builder's tails are literals. The condition and the
+# scrutinee are values.
+fn walk_if(e: typed_ast.TypedExpr, cond: typed_ast.TypedExpr, then_e: typed_ast.TypedExpr,
+           else_e: typed_ast.TypedExpr, t: types.Type, p: source.SourcePos, dm: Demand, cx: Ctx, g: Gen) ->
+    (typed_ast.TypedExpr, Bool, Gen) =
+  let (c, ch1, g1) = walk(cond, AsValue, cx, g)
+      (a, ch2, g2) = walk(then_e, dm, cx, g1)
+      (b, ch3, g3) = walk(else_e, dm, cx, g2)
+  in if ch1 || ch2 || ch3 then (typed_ast.TIf(c, a, b, t, p), true, g3) else (e, false, g3)
+
+fn walk_match(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, branches: List typed_ast.TypedMatchBranch,
+              t: types.Type, p: source.SourcePos, dm: Demand, cx: Ctx, g: Gen) ->
+    (typed_ast.TypedExpr, Bool, Gen) =
+  let (s, ch1, g1) = walk(scrut, AsValue, cx, g)
+      (bs, ch2, g2) = walk_seq(\ (b, k) -> walk_branch(b, dm, cx, k), branches, g1)
+  in if ch1 || ch2 then (typed_ast.TMatch(s, bs, t, p), true, g2) else (e, false, g2)
 
 # `f(args)`, when `f` is a callee, a record allocation goes away, the budget covers the body and
 # the copy would not read a local in place of a top-level (`captures`): copy its body in and walk
@@ -359,7 +460,7 @@ fn walk_call(e: typed_ast.TypedExpr, f: String, args: List typed_ast.TypedExpr, 
              p: source.SourcePos, dm: Demand, cx: Ctx, g: Gen) -> (typed_ast.TypedExpr, Bool, Gen) =
   match callee_at(f, cx) with
   | Just c ->
-      if inlines(c, args, dm, cx) && c.size <= g.budget
+      if inlines(c, args, dm, cx) && c.size + split_extra(c, args, cx) <= g.budget
       then
         let (copy, n1) = instantiate(c, args, t, p, g.n)
             (r, _, g2) = walk(copy, dm, cx, Gen(n = n1, budget = g.budget - c.size))
@@ -367,11 +468,17 @@ fn walk_call(e: typed_ast.TypedExpr, f: String, args: List typed_ast.TypedExpr, 
       else walk_children(e, cx, g)
   | Nothing -> walk_children(e, cx, g)
 
+# What inlining `c` also commits the budget to. A branch builder inlined for its result is split
+# afterwards, which costs `c.split`; a call a flat argument inlines is not counted on to split. So
+# a split the budget cannot pay is not started: no copy of the body is left behind.
+fn split_extra(c: Callee, args: List typed_ast.TypedExpr, cx: Ctx) -> Int =
+  if has_flat_arg(c.field_only, args, cx) then 0 else c.split
+
 # A builder under `OnlyFields` always inlines; any callee inlines when a field-only parameter gets a
 # flat argument. A call that does not pass every parameter is a partial application and stays.
 fn inlines(c: Callee, args: List typed_ast.TypedExpr, dm: Demand, cx: Ctx) -> Bool =
   list_length(args) == list_length(c.params)
-  && ((wants_fields(dm) && is_just(c.builder)) || has_flat_arg(c.field_only, args, cx))
+  && ((wants_fields(dm) && is_just(build_record(c.builder))) || has_flat_arg(c.field_only, args, cx))
 
 fn has_flat_arg(flags: List Bool, args: List typed_ast.TypedExpr, cx: Ctx) -> Bool =
   match flags with
@@ -381,8 +488,8 @@ fn has_flat_arg(flags: List Bool, args: List typed_ast.TypedExpr, cx: Ctx) -> Bo
       | [] -> false
       | [a | more] -> (fo && flat_arg(a, cx)) || has_flat_arg(rest, more, cx)
 
-# A builder call, a literal of a non-linear record (`recs` holds no other), or a variable bound by
-# a let that will split. Inlining let-binds a literal, which `walk_let` then splits.
+# A builder call (of either kind), a literal of a non-linear record (`recs` holds no other), or a
+# variable bound by a let that will split. Inlining let-binds a literal, which `walk_let` then splits.
 fn flat_arg(a: typed_ast.TypedExpr, cx: Ctx) -> Bool =
   match a with
   | typed_ast.TVar v _ _ -> list_member(v, cx.flat)
@@ -393,14 +500,14 @@ fn flat_arg(a: typed_ast.TypedExpr, cx: Ctx) -> Bool =
 # The record `g(gargs)` builds, when `g` is a builder and the call passes every parameter.
 fn builder_call(g: String, gargs: List typed_ast.TypedExpr, cx: Ctx) -> Maybe String =
   let Just c = callee_at(g, cx) else Nothing
-  in if list_length(gargs) == list_length(c.params) then c.builder else Nothing
+  in if list_length(gargs) == list_length(c.params) then build_record(c.builder) else Nothing
 
 # ---------------------------------------------------------------------------
 # Inlining a call (docs/record-sra-v0.md §4.3).
 # ---------------------------------------------------------------------------
 
-# The callee's body with each parameter replaced. A variable or literal argument substitutes
-# directly, which keeps a split variable visible to the split; any other is let-bound first, in
+# The callee's body with each parameter replaced. A variable, literal or field read (`is_field_read`)
+# argument substitutes directly, which keeps a split variable visible to the split; any other is let-bound first, in
 # argument order, to a fresh `param$N`. The lets carry the call's type and position; the body keeps
 # the callee's.
 fn instantiate(c: Callee, args: List typed_ast.TypedExpr, t: types.Type, p: source.SourcePos, n: Int) ->
@@ -415,20 +522,31 @@ fn arg_binding(p: source.SourcePos, b: (String, typed_ast.TypedExpr)) ->
   let (name, value) = b
   in (name, typed_ast.typed_expr_pos(value), value, p)
 
-fn bind_args(params: List String, args: List typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr,
+# A variable's field, or a field of one (`a.v`, `a.v.x`): a load of an existing value, with no
+# effect and no trap. It substitutes like a variable, so the copy reads `a.v` where it read the
+# parameter, and a split of `a` rewrites those reads to the field's own variable, which a let of
+# the read (`let p = a.v`) would hide as a bare use.
+fn is_field_read(e: typed_ast.TypedExpr) -> Bool =
+  match e with
+  | typed_ast.TGetField (typed_ast.TVar _ _ _) _ _ _ -> true
+  | typed_ast.TGetField inner _ _ _ -> is_field_read(inner)
+  | _ -> false
+
+fn bind_args(params: List String, args: List typed_ast.TypedExpr, env: Dict Sub,
              lets: List (String, typed_ast.TypedExpr), n: Int) ->
-    (Dict typed_ast.TypedExpr, List (String, typed_ast.TypedExpr), Int) =
+    (Dict Sub, List (String, typed_ast.TypedExpr), Int) =
   match params with
   | [] -> (env, list_reverse(lets), n)
   | [pn | prest] ->
       match args with
       | [] -> (env, list_reverse(lets), n)
       | [a | arest] ->
-          if vec_wrappers.is_atomic(a) then bind_args(prest, arest, dict_set(pn, a, env), lets, n)
+          if vec_wrappers.is_atomic(a) || is_field_read(a)
+          then bind_args(prest, arest, dict_set(pn, Subst(a), env), lets, n)
           else
             let fresh = pass_name(pn, n)
                 v = typed_ast.TVar(fresh, typed_ast.typed_expr_type(a), typed_ast.typed_expr_pos(a))
-            in bind_args(prest, arest, dict_set(pn, v, env), Cons((fresh, a), lets), n + 1)
+            in bind_args(prest, arest, dict_set(pn, Subst(v), env), Cons((fresh, a), lets), n + 1)
 
 # `let n1 = v1 in let n2 = v2 in ... body`, the first binding outermost so it runs first. A binding
 # is its name, the position of its pattern, its value and the position of its let; every let has
@@ -441,13 +559,18 @@ fn let_chain(lets: List (String, source.SourcePos, typed_ast.TypedExpr, source.S
       typed_ast.TMatch(value, [typed_ast.TypedMatchBranch(ast.VarPattern(name, vp), let_chain(rest, body, t))],
                        t, p)
 
-# `e` with each variable `env` maps replaced, and every let binder renamed to a fresh name. A
-# callee body holds only the forms `body_size` admits, so the rest cannot arrive.
-fn inst(e: typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr, n: Int) -> (typed_ast.TypedExpr, Int) =
+# What an instantiated body does with a variable: `Subst` an argument for a parameter, or `Rename`
+# a binder to its fresh name, the occurrence keeping its own type and position.
+type Sub = Subst typed_ast.TypedExpr | Rename String
+
+# `e` with each variable `env` maps replaced, and every binder (let or match arm) renamed to a
+# fresh name. A callee body holds only the forms `body_size` admits, so the rest cannot arrive.
+fn inst(e: typed_ast.TypedExpr, env: Dict Sub, n: Int) -> (typed_ast.TypedExpr, Int) =
   match e with
-  | typed_ast.TVar v _ _ ->
+  | typed_ast.TVar v t p ->
       match dict_get(v, env) with
-      | Just r -> (r, n)
+      | Just (Subst r) -> (r, n)
+      | Just (Rename fresh) -> (typed_ast.TVar(fresh, t, p), n)
       | Nothing -> (e, n)
   | typed_ast.TInt _ _ _ -> (e, n)
   | typed_ast.TFloat _ _ _ -> (e, n)
@@ -472,9 +595,13 @@ fn inst(e: typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr, n: Int) -> (typed
       let (f, n1) = inst(callee, env, n)
           (xs, n2) = inst_list(args, env, n1)
       in (typed_ast.TCall(f, xs, t, p), n2)
-  | typed_ast.TMatch scrut branches t p -> inst_let(scrut, branches, t, p, env, n)
+  | typed_ast.TIf cond then_e else_e t p ->
+      let (c, n1) = inst(cond, env, n)
+          (a, n2) = inst(then_e, env, n1)
+          (b, n3) = inst(else_e, env, n2)
+      in (typed_ast.TIf(c, a, b, t, p), n3)
+  | typed_ast.TMatch scrut branches t p -> inst_match(scrut, branches, t, p, env, n)
   | typed_ast.TTuple _ _ _ -> inst_unreachable()
-  | typed_ast.TIf _ _ _ _ _ -> inst_unreachable()
   | typed_ast.TDict _ _ _ _ -> inst_unreachable()
   | typed_ast.TMethodRef _ _ _ _ _ -> inst_unreachable()
   | typed_ast.TLambda _ _ _ _ -> inst_unreachable()
@@ -485,7 +612,7 @@ fn inst(e: typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr, n: Int) -> (typed
 fn inst_unreachable() -> (typed_ast.TypedExpr, Int) =
   panic("rec_inline.inst: a callee body holds a form body_size rejects (internal error)")
 
-fn inst_list(es: List typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr, n: Int) ->
+fn inst_list(es: List typed_ast.TypedExpr, env: Dict Sub, n: Int) ->
     (List typed_ast.TypedExpr, Int) =
   match es with
   | [] -> ([], n)
@@ -494,7 +621,7 @@ fn inst_list(es: List typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr, n: Int
           (ys, n2) = inst_list(rest, env, n1)
       in (Cons(y, ys), n2)
 
-fn inst_fields(fields: List typed_ast.TypedRecordField, env: Dict typed_ast.TypedExpr, n: Int) ->
+fn inst_fields(fields: List typed_ast.TypedRecordField, env: Dict Sub, n: Int) ->
     (List typed_ast.TypedRecordField, Int) =
   match fields with
   | [] -> ([], n)
@@ -503,37 +630,96 @@ fn inst_fields(fields: List typed_ast.TypedRecordField, env: Dict typed_ast.Type
           (rest1, n2) = inst_fields(rest, env, n1)
       in (Cons(typed_ast.TypedRecordField(name, v1), rest1), n2)
 
-# A one-arm variable let: the value sees the outer scope, the body sees the fresh binder.
-fn inst_let(scrut: typed_ast.TypedExpr, branches: List typed_ast.TypedMatchBranch, t: types.Type,
-            p: source.SourcePos, env: Dict typed_ast.TypedExpr, n: Int) -> (typed_ast.TypedExpr, Int) =
+# A match: the scrutinee sees the outer scope. A one-arm variable let renames its binder, and its
+# body sees the fresh one. Any other arm renames every variable its pattern binds (`inst_branch`).
+fn inst_match(scrut: typed_ast.TypedExpr, branches: List typed_ast.TypedMatchBranch, t: types.Type,
+              p: source.SourcePos, env: Dict Sub, n: Int) -> (typed_ast.TypedExpr, Int) =
   match branches with
   | [typed_ast.TypedMatchBranch(ast.VarPattern x vp) body] ->
       let (s, n1) = inst(scrut, env, n)
           fresh = pass_name(x, n1)
           v = typed_ast.TVar(fresh, typed_ast.typed_expr_type(s), vp)
-          (b, n2) = inst(body, dict_set(x, v, env), n1 + 1)
+          (b, n2) = inst(body, dict_set(x, Subst(v), env), n1 + 1)
       in (typed_ast.TMatch(s, [typed_ast.TypedMatchBranch(ast.VarPattern(fresh, vp), b)], t, p), n2)
-  | _ -> inst_unreachable()
+  | _ ->
+      let (s, n1) = inst(scrut, env, n)
+          (bs, n2) = inst_branches(branches, env, n1)
+      in (typed_ast.TMatch(s, bs, t, p), n2)
+
+fn inst_branches(branches: List typed_ast.TypedMatchBranch, env: Dict Sub, n: Int) ->
+    (List typed_ast.TypedMatchBranch, Int) =
+  match branches with
+  | [] -> ([], n)
+  | [b | rest] ->
+      let (b1, n1) = inst_branch(b, env, n)
+          (rest1, n2) = inst_branches(rest, env, n1)
+      in (Cons(b1, rest1), n2)
+
+# An arm: each variable the pattern binds becomes a fresh name, for the arm's body only. It
+# replaces whatever `env` held for that name, so a parameter the arm rebinds is the arm's own there
+# and an argument naming the same variable is not captured.
+fn inst_branch(b: typed_ast.TypedMatchBranch, env: Dict Sub, n: Int) -> (typed_ast.TypedMatchBranch, Int) =
+  match b with
+  | typed_ast.TypedMatchBranch pat body ->
+      let (pat1, env1, n1) = rename_pattern(pat, env, n)
+          (body1, n2) = inst(body, env1, n1)
+      in (typed_ast.TypedMatchBranch(pat1, body1), n2)
+
+# `pat` with every variable renamed to a fresh name, and `env` extended with each rename. Exhaustive
+# with no wildcard: a new pattern form may bind names.
+fn rename_pattern(pat: ast.Pattern, env: Dict Sub, n: Int) -> (ast.Pattern, Dict Sub, Int) =
+  match pat with
+  | ast.VarPattern y vp ->
+      let fresh = pass_name(y, n)
+      in (ast.VarPattern(fresh, vp), dict_set(y, Rename(fresh), env), n + 1)
+  | ast.WildcardPattern _ -> (pat, env, n)
+  | ast.IntPattern _ _ -> (pat, env, n)
+  | ast.BoolPattern _ _ -> (pat, env, n)
+  | ast.StringPattern _ _ -> (pat, env, n)
+  | ast.CharPattern _ _ -> (pat, env, n)
+  | ast.UnitPattern _ -> (pat, env, n)
+  | ast.TuplePattern pats p ->
+      let (ps, env1, n1) = rename_patterns(pats, env, n)
+      in (ast.TuplePattern(ps, p), env1, n1)
+  | ast.ConstructorPattern c pats p ->
+      let (ps, env1, n1) = rename_patterns(pats, env, n)
+      in (ast.ConstructorPattern(c, ps, p), env1, n1)
+
+fn rename_patterns(pats: List ast.Pattern, env: Dict Sub, n: Int) -> (List ast.Pattern, Dict Sub, Int) =
+  match pats with
+  | [] -> ([], env, n)
+  | [pat | rest] ->
+      let (pat1, env1, n1) = rename_pattern(pat, env, n)
+          (rest1, env2, n2) = rename_patterns(rest, env1, n1)
+      in (Cons(pat1, rest1), env2, n2)
 
 # ---------------------------------------------------------------------------
 # A let, and the split it may take.
 # ---------------------------------------------------------------------------
 
-# `let x = scrut in body`. When `scrut` is a record literal or a builder call and `body` only reads
-# `x` by field or hands it to a field-only parameter, `x` is expected to split: `scrut` walks as
-# read by field. `x` is flat in `body` only if the walked `scrut` then ends in a record literal. A
-# builder call the budget kept from inlining is still a call, so `x` stays an allocated result and
-# a callee that takes it must not inline. With `x` flat, the calls in `body` that take it inline:
-# one walk for a cycle ("`x` splits iff the call inlines iff `x` is flat"). The split runs only
-# when `x` was flat (a let that does not expect to split cannot: the check with callees is the
-# looser one) and on what the walk produced; when the budget kept a call in `body` from inlining,
-# `x` has a bare use left, `subst` refuses, and the let stays.
+# `let x = scrut in body`. When `scrut` is a record literal, a builder call or a branching
+# expression of them (`record_source`) and `body` only reads `x` by field or hands it to a
+# field-only parameter, `x` is expected to split: `scrut` walks as read by field. `x` is flat in
+# `body` only if the walked `scrut` then ends in a record literal or a branch builder's branches
+# (`ends_in_record`). A builder call the budget kept from inlining is still a call, so `x` stays an
+# allocated result and a callee that takes it must not inline. With `x` flat, the calls in `body`
+# that take it inline: one walk for a cycle ("`x` splits iff the call inlines iff `x` is flat").
+# The split runs only when `x` was flat (a let that does not expect to split cannot: the check
+# with callees is the looser one) and on what the walk produced; when the budget kept a call in
+# `body` from inlining, `x` has a bare use left, `subst` refuses, and the let stays.
+#
+# The field lets a split makes (not the pass-made lets floated out of the value, which were walked)
+# are walked again, once, when one of the fields is itself a record source: a `Vec3` field of a
+# split `Quat`, built by a call or a branch, splits in turn, and the body, which read it through a
+# call that needed a flat argument, now inlines. A split inside that walk walks its own field
+# lets the same way. Each step replaces a record-valued let by lets of its fields, whose values are
+# parts of the original, and a branch copy spends budget, so the walk ends.
 fn walk_let(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, x: String, vp: source.SourcePos,
             body: typed_ast.TypedExpr, t: types.Type, p: source.SourcePos, dm: Demand, cx: Ctx, g: Gen) ->
     (typed_ast.TypedExpr, Bool, Gen) =
   let expected = split_expected(scrut, x, body, cx)
       (s, ch1, g1) = walk(scrut, if expected then OnlyFields else AsValue, cx, g)
-      flat_x = expected && ends_in_record(s, cx.recs)
+      flat_x = expected && ends_in_record(s, cx)
       cx_body = bind_flat(cx, x, flat_x)
       (b, ch2, g2) = walk(body, dm, cx_body, g1)
       rebuilt = if ch1 || ch2
@@ -541,16 +727,21 @@ fn walk_let(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, x: String, vp: s
                 else e
   in if !flat_x then (rebuilt, ch1 || ch2, g2)
      else
-       match split_let(rebuilt, cx.recs, g2.n) with
-       | Just (split, n3) -> (split, true, g2 with (n = n3))
+       match split_let(rebuilt, cx, g2) with
+       | Just sp ->
+           if sp.nested
+           then
+             let (r, _, g3) = walk(sp.inner, dm, cx, sp.g)
+             in (let_chain(sp.floated, r, t), true, g3)
+           else (let_chain(sp.floated, sp.inner, t), true, sp.g)
        | Nothing -> (rebuilt, ch1 || ch2, g2)
 
-# Whether `e`, past its leading pass-made lets, is a literal of a non-linear record: what
-# `split_let` takes apart.
-fn ends_in_record(e: typed_ast.TypedExpr, recs: Dict (List String)) -> Bool =
+# Whether `e`, past its leading pass-made lets, is a literal of a non-linear record or branches
+# that end in them: what `split_let` takes apart.
+fn ends_in_record(e: typed_ast.TypedExpr, cx: Ctx) -> Bool =
   match peel_lets(e, []) with
-  | (_, typed_ast.TRecord rname _ _ _) -> dict_member(rname, recs)
-  | _ -> false
+  | (_, typed_ast.TRecord rname _ _ _) -> dict_member(rname, cx.recs)
+  | (_, tail) -> is_branch(tail) && is_just(branch_record(tail, cx, false))
 
 # `cx` for the body of `let x`: `x` flat when it will split, and not flat otherwise, since it
 # shadows an outer variable of the same name.
@@ -558,18 +749,215 @@ fn bind_flat(cx: Ctx, x: String, is_flat: Bool) -> Ctx =
   let outer = cx_bind_names(cx, [x])
   in if is_flat then outer with (flat = Cons(x, outer.flat)) else outer
 
-# Whether the let will split: its value is a record literal or a builder call, and every use of
-# `x` in the body allows it.
+# Whether the let will split: its value is a record literal, a builder call or a branching
+# expression, and every use of `x` in the body allows it.
 fn split_expected(scrut: typed_ast.TypedExpr, x: String, body: typed_ast.TypedExpr, cx: Ctx) -> Bool =
   let Just rname = record_source(scrut, cx) else false
       Just _ = dict_get(rname, cx.recs) else false
   in splittable(x, cx, body)
 
+# Past its leading pass-made lets, which an inlined call puts before its body and `split_let`
+# floats out: a literal, a builder call, or branches of them.
 fn record_source(scrut: typed_ast.TypedExpr, cx: Ctx) -> Maybe String =
-  match scrut with
-  | typed_ast.TRecord rname _ _ _ -> Just(rname)
-  | typed_ast.TCall (typed_ast.TVar g _ _) gargs _ _ -> builder_call(g, gargs, cx)
+  let (_, tail) = peel_lets(scrut, [])
+  in match tail with
+     | typed_ast.TRecord rname _ _ _ -> Just(rname)
+     | typed_ast.TCall (typed_ast.TVar g _ _) gargs _ _ -> builder_call(g, gargs, cx)
+     | _ -> if is_branch(tail) then branch_record(tail, cx, true) else Nothing
+
+# ---------------------------------------------------------------------------
+# Branches that build a record (docs/record-sra-v0.md §9).
+# ---------------------------------------------------------------------------
+
+# An `if`, or a `match` that is not a let (a one-arm match on a variable).
+fn is_branch(e: typed_ast.TypedExpr) -> Bool =
+  match e with
+  | typed_ast.TIf _ _ _ _ _ -> true
+  | typed_ast.TMatch _ [typed_ast.TypedMatchBranch(ast.VarPattern _ _) _] _ _ -> false
+  | typed_ast.TMatch _ _ _ _ -> true
+  | _ -> false
+
+# What a tail is: a literal of the record, a read of an existing value of it (a variable, or a
+# field chain off one), or neither.
+type Tail = TailLit String | TailAtom | TailNo
+
+# The tails of `e`, past one-arm lets, joined: `TailLit` when every tail is a literal or an atom and
+# one at least is a literal. `soft` also counts a builder call as a literal, which walking the
+# value under `OnlyFields` makes one: what a let expects, before the walk.
+fn tail_of(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool) -> Tail =
+  match e with
+  | typed_ast.TRecord rname _ _ _ -> TailLit(rname)
+  | typed_ast.TVar _ _ _ -> TailAtom
+  | typed_ast.TGetField base _ _ _ -> tail_of_read(base)
+  | typed_ast.TCall (typed_ast.TVar g _ _) gargs _ _ ->
+      if soft
+      then
+        match builder_call(g, gargs, cx) with
+        | Just rname -> TailLit(rname)
+        | Nothing -> TailNo
+      else TailNo
+  | typed_ast.TMatch _ [typed_ast.TypedMatchBranch(ast.VarPattern _ _) body] _ _ -> tail_of(body, cx, soft)
+  | typed_ast.TMatch _ branches _ _ ->
+      list_fold(\ (acc, b) -> join_tail(acc, tail_of(typed_ast.branch_body(b), cx, soft)), TailAtom, branches)
+  | typed_ast.TIf _ then_e else_e _ _ ->
+      join_tail(tail_of(then_e, cx, soft), tail_of(else_e, cx, soft))
+  | _ -> TailNo
+
+fn tail_of_read(base: typed_ast.TypedExpr) -> Tail =
+  match base with
+  | typed_ast.TVar _ _ _ -> TailAtom
+  | typed_ast.TGetField inner _ _ _ -> tail_of_read(inner)
+  | _ -> TailNo
+
+fn join_tail(a: Tail, b: Tail) -> Tail =
+  match a with
+  | TailNo -> TailNo
+  | TailAtom -> b
+  | TailLit rname ->
+      match b with
+      | TailNo -> TailNo
+      | TailAtom -> a
+      | TailLit _ -> a
+
+# The record a branching `e` builds, when every tail is a literal or an atom, one at least a
+# literal, and the whole can be copied once per field (`branch_size`).
+fn branch_record(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool) -> Maybe String =
+  match tail_of(e, cx, soft) with
+  | TailLit rname -> if is_just(branch_size(e, cx, soft)) then Just(rname) else Nothing
+  | TailAtom -> Nothing
+  | TailNo -> Nothing
+
+# The node count of the branching `e`, `Nothing` when a copy for each field cannot be made. A copy
+# repeats the conditions, scrutinees and arm lets of every branch, so those hold no call at all
+# (`flat_size`): a call may repeat an in-place effect (`linvec.push` hides a mutation behind
+# `unsafe_pure`, with no effect row) or an expensive computation the budget does not see. The
+# outermost scrutinee or condition is bound once, and each field expression is in one copy only, so
+# those may hold calls of a pure top-level function (`copy_size`).
+fn branch_size(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool) -> Maybe Int =
+  match e with
+  | typed_ast.TIf cond then_e else_e _ _ ->
+      let Just k = copy_size(cond, cx, set_empty()) else Nothing
+      in tail_sizes([then_e, else_e], cx, soft, set_empty(), k + 1)
+  | typed_ast.TMatch scrut branches _ _ ->
+      let Just k = copy_size(scrut, cx, set_empty()) else Nothing
+      in arm_sizes(branches, cx, soft, set_empty(), k + 1)
   | _ -> Nothing
+
+# The node count of a branch tail: a literal (its field expressions), an atom, a builder call that
+# `soft` counts as a literal, or branches below it with a call-free condition or scrutinee. `bound`
+# is the names the copy binds.
+fn tail_size(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool, bound: Set) -> Maybe Int =
+  match e with
+  | typed_ast.TRecord _ fields _ _ -> copy_sizes(list_map(typed_ast.field_value, fields), cx, bound, 1)
+  | typed_ast.TVar _ _ _ -> Just(1)
+  | typed_ast.TGetField base _ _ _ ->
+      match tail_of_read(base) with
+      | TailAtom -> Just(2)
+      | TailLit _ -> Nothing
+      | TailNo -> Nothing
+  | typed_ast.TCall _ _ _ _ -> if soft then copy_size(e, cx, bound) else Nothing
+  | typed_ast.TIf cond then_e else_e _ _ ->
+      let Just k = flat_size(cond) else Nothing
+      in tail_sizes([then_e, else_e], cx, soft, bound, k + 1)
+  | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern y _) body] _ _ ->
+      let Just k = flat_size(scrut) else Nothing
+          Just m = tail_size(body, cx, soft, set_insert(y, bound)) else Nothing
+      in Just(k + m + 1)
+  | typed_ast.TMatch scrut branches _ _ ->
+      let Just k = flat_size(scrut) else Nothing
+      in arm_sizes(branches, cx, soft, bound, k + 1)
+  | _ -> Nothing
+
+fn tail_sizes(es: List typed_ast.TypedExpr, cx: Ctx, soft: Bool, bound: Set, acc: Int) -> Maybe Int =
+  match es with
+  | [] -> Just(acc)
+  | [x | rest] ->
+      let Just k = tail_size(x, cx, soft, bound) else Nothing
+      in tail_sizes(rest, cx, soft, bound, acc + k)
+
+fn arm_sizes(branches: List typed_ast.TypedMatchBranch, cx: Ctx, soft: Bool, bound: Set, acc: Int) ->
+    Maybe Int =
+  match branches with
+  | [] -> Just(acc)
+  | [typed_ast.TypedMatchBranch pat body | rest] ->
+      let inner = list_fold(\ (s, y) -> set_insert(y, s), bound, ast.pattern_names(pat))
+          Just k = tail_size(body, cx, soft, inner) else Nothing
+      in arm_sizes(rest, cx, soft, bound, acc + k)
+
+# The node count of `e` when it holds only variables, literals, field reads and arithmetic or
+# comparisons: no call, no allocation, nothing a second run could do differently or cost much.
+fn flat_size(e: typed_ast.TypedExpr) -> Maybe Int =
+  match e with
+  | typed_ast.TVar _ _ _ -> Just(1)
+  | typed_ast.TInt _ _ _ -> Just(1)
+  | typed_ast.TFloat _ _ _ -> Just(1)
+  | typed_ast.TBool _ _ _ -> Just(1)
+  | typed_ast.TString _ _ _ -> Just(1)
+  | typed_ast.TChar _ _ _ -> Just(1)
+  | typed_ast.TUnit _ _ -> Just(1)
+  | typed_ast.TBinary _ l r _ _ -> flat_sizes([l, r], 1)
+  | typed_ast.TUnary _ x _ _ -> flat_sizes([x], 1)
+  | typed_ast.TGetField base _ _ _ -> flat_sizes([base], 1)
+  | _ -> Nothing
+
+fn flat_sizes(es: List typed_ast.TypedExpr, acc: Int) -> Maybe Int =
+  match es with
+  | [] -> Just(acc)
+  | [x | rest] ->
+      let Just k = flat_size(x) else Nothing
+      in flat_sizes(rest, acc + k)
+
+# The node count of `e`, `Nothing` when it cannot be moved into a copy: only variables, literals,
+# arithmetic, field reads, record literals, `if`, `match`, and calls of a pure top-level function
+# that no binder here or above shadows. It runs once in the copy it is moved to. A call that may
+# have an effect, a lambda, `do` or constructor call stays as written. `bound` is the names the
+# copy binds.
+fn copy_size(e: typed_ast.TypedExpr, cx: Ctx, bound: Set) -> Maybe Int =
+  match e with
+  | typed_ast.TVar _ _ _ -> Just(1)
+  | typed_ast.TInt _ _ _ -> Just(1)
+  | typed_ast.TFloat _ _ _ -> Just(1)
+  | typed_ast.TBool _ _ _ -> Just(1)
+  | typed_ast.TString _ _ _ -> Just(1)
+  | typed_ast.TChar _ _ _ -> Just(1)
+  | typed_ast.TUnit _ _ -> Just(1)
+  | typed_ast.TBinary _ l r _ _ -> copy_sizes([l, r], cx, bound, 1)
+  | typed_ast.TUnary _ x _ _ -> copy_sizes([x], cx, bound, 1)
+  | typed_ast.TGetField base _ _ _ -> copy_sizes([base], cx, bound, 1)
+  | typed_ast.TRecord _ fields _ _ -> copy_sizes(list_map(typed_ast.field_value, fields), cx, bound, 1)
+  | typed_ast.TCall callee args _ _ ->
+      match callee with
+      | typed_ast.TVar f _ _ ->
+          if set_member(f, cx.pure) && !set_member(f, cx.locals) && !set_member(f, bound)
+          then copy_sizes(args, cx, bound, 2)
+          else Nothing
+      | _ -> Nothing
+  | typed_ast.TIf cond then_e else_e _ _ -> copy_sizes([cond, then_e, else_e], cx, bound, 1)
+  | typed_ast.TMatch scrut branches _ _ ->
+      let Just k = copy_size(scrut, cx, bound) else Nothing
+      in copy_branches(branches, cx, bound, k + 1)
+  | typed_ast.TTuple _ _ _ -> Nothing
+  | typed_ast.TDict _ _ _ _ -> Nothing
+  | typed_ast.TMethodRef _ _ _ _ _ -> Nothing
+  | typed_ast.TLambda _ _ _ _ -> Nothing
+  | typed_ast.TRange _ _ _ _ -> Nothing
+  | typed_ast.TDo _ _ _ -> Nothing
+  | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
+
+fn copy_sizes(es: List typed_ast.TypedExpr, cx: Ctx, bound: Set, acc: Int) -> Maybe Int =
+  match es with
+  | [] -> Just(acc)
+  | [x | rest] ->
+      let Just k = copy_size(x, cx, bound) else Nothing
+      in copy_sizes(rest, cx, bound, acc + k)
+
+fn copy_branches(branches: List typed_ast.TypedMatchBranch, cx: Ctx, bound: Set, acc: Int) -> Maybe Int =
+  match branches with
+  | [] -> Just(acc)
+  | [typed_ast.TypedMatchBranch pat body | rest] ->
+      let inner = list_fold(\ (s, y) -> set_insert(y, s), bound, ast.pattern_names(pat))
+          Just k = copy_size(body, cx, inner) else Nothing
+      in copy_branches(rest, cx, bound, acc + k)
 
 # `e` with each child walked, left to right, as a value. Exhaustive with no wildcard, as
 # `typed_ast.children` is, so a new expression form stops the build here. A binder removes the
@@ -588,15 +976,8 @@ fn walk_children(e: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (typed_ast.TypedExp
   | typed_ast.TTuple items t p ->
       let (xs, changed, g1) = walk_exprs(items, cx, g)
       in if changed then (typed_ast.TTuple(xs, t, p), true, g1) else (e, false, g1)
-  | typed_ast.TIf cond then_e else_e t p ->
-      let (c, ch1, g1) = walk(cond, AsValue, cx, g)
-          (a, ch2, g2) = walk(then_e, AsValue, cx, g1)
-          (b, ch3, g3) = walk(else_e, AsValue, cx, g2)
-      in if ch1 || ch2 || ch3 then (typed_ast.TIf(c, a, b, t, p), true, g3) else (e, false, g3)
-  | typed_ast.TMatch scrut branches t p ->
-      let (s, ch1, g1) = walk(scrut, AsValue, cx, g)
-          (bs, ch2, g2) = walk_seq(\ (b, k) -> walk_branch(b, cx, k), branches, g1)
-      in if ch1 || ch2 then (typed_ast.TMatch(s, bs, t, p), true, g2) else (e, false, g2)
+  | typed_ast.TIf cond then_e else_e t p -> walk_if(e, cond, then_e, else_e, t, p, AsValue, cx, g)
+  | typed_ast.TMatch scrut branches t p -> walk_match(e, scrut, branches, t, p, AsValue, cx, g)
   | typed_ast.TCall callee args t p ->
       let (f, ch1, g1) = walk(callee, AsValue, cx, g)
           (xs, ch2, g2) = walk_exprs(args, cx, g1)
@@ -632,10 +1013,11 @@ fn walk_children(e: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (typed_ast.TypedExp
 fn walk_exprs(es: List typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (List typed_ast.TypedExpr, Bool, Gen) =
   walk_seq(\ (x, k) -> walk(x, AsValue, cx, k), es, g)
 
-fn walk_branch(b: typed_ast.TypedMatchBranch, cx: Ctx, g: Gen) -> (typed_ast.TypedMatchBranch, Bool, Gen) =
+fn walk_branch(b: typed_ast.TypedMatchBranch, dm: Demand, cx: Ctx, g: Gen) ->
+    (typed_ast.TypedMatchBranch, Bool, Gen) =
   match b with
   | typed_ast.TypedMatchBranch pat body ->
-      let (x, changed, g1) = walk(body, AsValue, cx_bind(cx, ast.pattern_names, pat), g)
+      let (x, changed, g1) = walk(body, dm, cx_bind(cx, ast.pattern_names, pat), g)
       in if changed then (typed_ast.TypedMatchBranch(pat, x), true, g1) else (b, false, g1)
 
 fn step_binders(s: typed_ast.TypedDoStep) -> List String =
@@ -685,8 +1067,14 @@ fn walk_seq_go(step: a -> Gen -> (a, Bool, Gen), xs: List a, g: Gen, acc: List a
       in walk_seq_go(step, rest, g1, Cons(y, acc), changed || ch)
 
 # ---------------------------------------------------------------------------
-# The split (docs/record-sra-v0.md §4.4).
+# The split (docs/record-sra-v0.md §4.4, §9).
 # ---------------------------------------------------------------------------
+
+# What a split makes: the pass-made lets floated out of the value (not walked again), the field
+# lets with the body under them, whether a field let is itself a record source (the caller walks
+# `inner` again then), and the state.
+type Split = (floated: List (String, source.SourcePos, typed_ast.TypedExpr, source.SourcePos),
+              inner: typed_ast.TypedExpr, nested: Bool, g: Gen)
 
 # A `let x = R(..) in b` is a one-arm match on a variable pattern (`ast.let_bind_match`; `where`
 # is the same construct). Splits it when `R` is a splittable record, the literal names every field
@@ -698,18 +1086,177 @@ fn walk_seq_go(step: a -> Gen -> (a, Bool, Gen), xs: List a, g: Gen, acc: List a
 #
 # `y` is fresh, so `b` cannot mention it. Any other let stays and blocks the split: a user's, and
 # a bundler-renamed one (`$l_<name>`), which holds `$` too and may shadow a name `b` reads.
-fn split_let(e: typed_ast.TypedExpr, recs: Dict (List String), n: Int) -> Maybe(typed_ast.TypedExpr, Int) =
+#
+# When the value is branches that end in literals (`split_branch`) the split goes through them.
+fn split_let(e: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> Maybe Split =
   match e with
   | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern x vp) body] t p ->
       let (floated, tail) = peel_lets(scrut, [])
-          typed_ast.TRecord rname fields _ _ = tail else Nothing
-          Just decl_names = dict_get(rname, recs) else Nothing
-          Just values = in_decl_order(decl_names, fields) else Nothing
-          fresh = list_map(fresh_name(x, n, _), decl_names)
-          Ok body1 = subst(x, dict_from_list(zip(decl_names, fresh)), body) else Nothing
-          fields_lets = list_map(field_binding(vp, p, _), zip(fresh, values))
-      in Just((let_chain(floated, let_chain(fields_lets, body1, t), t), n + 1))
+      in match tail with
+         | typed_ast.TRecord rname fields _ _ -> split_literal(x, vp, body, t, p, floated, rname, fields, cx, g)
+         | _ -> split_branch(x, vp, body, t, p, floated, tail, cx, g)
   | _ -> Nothing
+
+fn split_literal(x: String, vp: source.SourcePos, body: typed_ast.TypedExpr, t: types.Type,
+                 p: source.SourcePos,
+                 floated: List (String, source.SourcePos, typed_ast.TypedExpr, source.SourcePos), rname: String,
+                 fields: List typed_ast.TypedRecordField, cx: Ctx, g: Gen) -> Maybe Split =
+  let Just decl_names = dict_get(rname, cx.recs) else Nothing
+      Just values = in_decl_order(decl_names, fields) else Nothing
+      fresh = list_map(fresh_name(x, g.n, _), decl_names)
+      Ok body1 = subst(x, dict_from_list(zip(decl_names, fresh)), body) else Nothing
+      fields_lets = list_map(field_binding(vp, p, _), zip(fresh, values))
+  in Just(Split(floated = floated, inner = let_chain(fields_lets, body1, t), nested = any_source(values, cx),
+                g = g with (n = g.n + 1)))
+
+# Whether one of the field values is a record source, which the walk of the field lets may split.
+# That is all this asks: the walk itself checks that its variable is only read by field.
+fn any_source(values: List typed_ast.TypedExpr, cx: Ctx) -> Bool =
+  any(\v -> is_just(record_source(v, cx)), values)
+
+# `let x = <branches ending in literals> in b` as one let per field, in declaration order, each the
+# same branches with every tail replaced by that field (`branch_field`): a literal's field
+# expression, `v.f` for a variable or constant `v`. A scrutinee or condition that is not an atom is
+# bound once first, so it is evaluated once and first. Every other condition, scrutinee and arm
+# let is copied into each field's branch (renamed, as is every arm variable), so it runs once per
+# field: `branch_size` admits only call-free ones there, so a second run gives the same values and
+# no trap the first did not give, and costs arithmetic. Each copy spends the budget its size; if it
+# does not fit the let stays.
+fn split_branch(x: String, vp: source.SourcePos, body: typed_ast.TypedExpr, t: types.Type, p: source.SourcePos,
+                floated: List (String, source.SourcePos, typed_ast.TypedExpr, source.SourcePos),
+                tail: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> Maybe Split =
+  let Just rname = branch_record(tail, cx, false) else Nothing
+      Just decl_names = dict_get(rname, cx.recs) else Nothing
+      spend = (list_length(decl_names) - 1) * skeleton_size(tail)
+  in
+    if spend > g.budget then Nothing
+    else
+      let (bound, tail1, n1) = bind_scrutinee(tail, g.n)
+          fresh = list_map(fresh_name(x, n1, _), decl_names)
+          Just ftypes = traverse(field_ty(tail1, _), decl_names) else Nothing
+          Ok body1 = subst(x, dict_from_list(zip(decl_names, fresh)), body) else Nothing
+          Just(values, n2) = branch_fields(decl_names, ftypes, tail1, n1 + 1) else Nothing
+          fields_lets = list_map(field_binding(vp, p, _), zip(fresh, values))
+      in Just(Split(floated = floated, inner = let_chain(bound ++ fields_lets, body1, t),
+                    nested = any_source(values, cx), g = Gen(n = n2, budget = g.budget - spend)))
+
+# The nodes of the branching `e` a copy for each field repeats: its conditions, scrutinees and arm
+# lets (call-free, `flat_size`), and one node per tail, since a literal's field expressions are
+# each used in one copy only. The budget a split of a branch builder's result costs is this times
+# one less than its fields.
+fn skeleton_size(e: typed_ast.TypedExpr) -> Int =
+  match e with
+  | typed_ast.TIf cond then_e else_e _ _ ->
+      1 + flat_or_one(cond) + skeleton_size(then_e) + skeleton_size(else_e)
+  | typed_ast.TMatch scrut branches _ _ ->
+      list_fold(\ (acc, b) -> acc + skeleton_size(typed_ast.branch_body(b)), 1 + flat_or_one(scrut), branches)
+  | _ -> 1
+
+fn flat_or_one(e: typed_ast.TypedExpr) -> Int = maybe_with_default(1, flat_size(e))
+
+# The scrutinee of a top-level `if` or `match` bound to a fresh name unless it is an atom, as
+# (name, pattern position, value, position) beside the branch that reads the name.
+fn bind_scrutinee(e: typed_ast.TypedExpr, n: Int) ->
+    (List (String, source.SourcePos, typed_ast.TypedExpr, source.SourcePos), typed_ast.TypedExpr, Int) =
+  match e with
+  | typed_ast.TIf cond then_e else_e t p ->
+      if vec_wrappers.is_atomic(cond) then ([], e, n)
+      else
+        let name = pass_name("c", n)
+            v = typed_ast.TVar(name, typed_ast.typed_expr_type(cond), typed_ast.typed_expr_pos(cond))
+        in ([(name, typed_ast.typed_expr_pos(cond), cond, p)], typed_ast.TIf(v, then_e, else_e, t, p), n + 1)
+  | typed_ast.TMatch scrut branches t p ->
+      if vec_wrappers.is_atomic(scrut) then ([], e, n)
+      else
+        let name = pass_name("s", n)
+            v = typed_ast.TVar(name, typed_ast.typed_expr_type(scrut), typed_ast.typed_expr_pos(scrut))
+        in ([(name, typed_ast.typed_expr_pos(scrut), scrut, p)], typed_ast.TMatch(v, branches, t, p), n + 1)
+  | _ -> ([], e, n)
+
+# The type of field `fld` as the first literal under `e` gives it. Every tail has one record
+# type, so every literal's field has the same.
+fn field_ty(e: typed_ast.TypedExpr, fld: String) -> Maybe types.Type =
+  match e with
+  | typed_ast.TRecord _ fields _ _ -> fmap(typed_ast.typed_expr_type, typed_ast.typed_field_expr_for(fld, fields))
+  | typed_ast.TIf _ then_e else_e _ _ ->
+      match field_ty(then_e, fld) with
+      | Just ft -> Just(ft)
+      | Nothing -> field_ty(else_e, fld)
+  | typed_ast.TMatch _ branches _ _ -> find_map(\b -> field_ty(typed_ast.branch_body(b), fld), branches)
+  | _ -> Nothing
+
+# The copy of the branches for each field, in declaration order.
+fn branch_fields(names: List String, ftypes: List types.Type, e: typed_ast.TypedExpr, n: Int) ->
+    Maybe(List typed_ast.TypedExpr, Int) =
+  match names with
+  | [] -> Just(([], n))
+  | [fld | rest] ->
+      match ftypes with
+      | [] -> Nothing
+      | [ft | frest] ->
+          let Just(v, n1) = branch_field(e, fld, ft, dict_empty(), n) else Nothing
+              Just(vs, n2) = branch_fields(rest, frest, e, n1) else Nothing
+          in Just((Cons(v, vs), n2))
+
+# `e` with every tail replaced by its field `fld`, of type `ft`; every binder renamed, as `inst`
+# does, and every use in the copy with it. A literal's field expression is used once, in its own
+# copy. `Nothing` for a form `branch_size` does not admit, so a split built on a tail this cannot
+# copy is refused. Exhaustive: a new expression form stops the build here.
+fn branch_field(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict Sub, n: Int) ->
+    Maybe(typed_ast.TypedExpr, Int) =
+  match e with
+  | typed_ast.TRecord _ fields _ _ ->
+      let Just v = typed_ast.typed_field_expr_for(fld, fields) else Nothing
+      in Just(inst(v, env, n))
+  | typed_ast.TVar _ _ _ -> Just(branch_read(e, fld, ft, env, n))
+  | typed_ast.TGetField _ _ _ _ -> Just(branch_read(e, fld, ft, env, n))
+  | typed_ast.TIf cond then_e else_e _ p ->
+      let (c, n1) = inst(cond, env, n)
+          Just(a, n2) = branch_field(then_e, fld, ft, env, n1) else Nothing
+          Just(b, n3) = branch_field(else_e, fld, ft, env, n2) else Nothing
+      in Just((typed_ast.TIf(c, a, b, ft, p), n3))
+  | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern y vp) inner] _ p ->
+      let (s, n1) = inst(scrut, env, n)
+          fresh = pass_name(y, n1)
+          v = typed_ast.TVar(fresh, typed_ast.typed_expr_type(s), vp)
+          Just(b, n2) = branch_field(inner, fld, ft, dict_set(y, Subst(v), env), n1 + 1) else Nothing
+      in Just((typed_ast.TMatch(s, [typed_ast.TypedMatchBranch(ast.VarPattern(fresh, vp), b)], ft, p), n2))
+  | typed_ast.TMatch scrut branches _ p ->
+      let (s, n1) = inst(scrut, env, n)
+          Just(bs, n2) = branch_field_arms(branches, fld, ft, env, n1) else Nothing
+      in Just((typed_ast.TMatch(s, bs, ft, p), n2))
+  | typed_ast.TInt _ _ _ -> Nothing
+  | typed_ast.TFloat _ _ _ -> Nothing
+  | typed_ast.TBool _ _ _ -> Nothing
+  | typed_ast.TString _ _ _ -> Nothing
+  | typed_ast.TChar _ _ _ -> Nothing
+  | typed_ast.TUnit _ _ -> Nothing
+  | typed_ast.TTuple _ _ _ -> Nothing
+  | typed_ast.TCall _ _ _ _ -> Nothing
+  | typed_ast.TDict _ _ _ _ -> Nothing
+  | typed_ast.TMethodRef _ _ _ _ _ -> Nothing
+  | typed_ast.TLambda _ _ _ _ -> Nothing
+  | typed_ast.TBinary _ _ _ _ _ -> Nothing
+  | typed_ast.TUnary _ _ _ _ -> Nothing
+  | typed_ast.TRange _ _ _ _ -> Nothing
+  | typed_ast.TDo _ _ _ -> Nothing
+  | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
+
+# A tail that reads an existing value of the record: its field.
+fn branch_read(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict Sub, n: Int) ->
+    (typed_ast.TypedExpr, Int) =
+  let (a, n1) = inst(e, env, n)
+  in (typed_ast.TGetField(a, fld, ft, typed_ast.typed_expr_pos(e)), n1)
+
+fn branch_field_arms(branches: List typed_ast.TypedMatchBranch, fld: String, ft: types.Type,
+                     env: Dict Sub, n: Int) -> Maybe (List typed_ast.TypedMatchBranch, Int) =
+  match branches with
+  | [] -> Just(([], n))
+  | [typed_ast.TypedMatchBranch pat inner | rest] ->
+      let (pat1, env1, n1) = rename_pattern(pat, env, n)
+          Just(b, n2) = branch_field(inner, fld, ft, env1, n1) else Nothing
+          Just(rest1, n3) = branch_field_arms(rest, fld, ft, env, n2) else Nothing
+      in Just((Cons(typed_ast.TypedMatchBranch(pat1, b), rest1), n3))
 
 # A field's let: the original let's pattern and position.
 fn field_binding(vp: source.SourcePos, p: source.SourcePos, b: (String, typed_ast.TypedExpr)) ->

@@ -1,0 +1,74 @@
+module main
+
+import stdlib.linalg.vec3
+import stdlib.linalg.vec3 (Vec3)
+import stdlib.math (sqrt)
+
+# `rec_inline` gaps (docs/record-sra-v0.md §9). A callee body may hold `if` and `match`; a callee
+# whose tail branches into record literals, variables and constants is a branch builder, and a
+# let that reads its result by field is split through the branches; a field that is itself a
+# record is split again. The b1-gate checks each function's own IR. `esc` and `neg_*` must keep
+# their call or their allocation.
+
+type Quat = (w: Double, v: Vec3)
+
+let tiny: Double = 0.000001
+let v_eps: Double = 0.000001
+let q_id: Quat = Quat(w = 1.0, v = vec3.zero)
+
+fn unit_of(q: Quat) -> Quat =
+  let n = sqrt(q.w * q.w + vec3.length_squared(q.v))
+  in if n < tiny then q_id else Quat(w = q.w / n, v = vec3.scale(1.0 / n, q.v))
+
+fn sum_turns(a: Quat, b: Quat) -> Quat = Quat(w = a.w + b.w, v = vec3.add(a.v, b.v))
+
+# The `sum_turns` tree is read by `unit_of` field by field, and each `v` by field again.
+fn blend(a: Quat, b: Quat, c: Quat, d: Quat) -> Maybe Quat =
+  Just(unit_of(sum_turns(sum_turns(a, b), sum_turns(c, d))))
+
+fn v_norm(v: Vec3) -> Vec3 =
+  let l = vec3.length(v)
+  in if l < v_eps then vec3.zero else vec3.scale(1.0 / l, v)
+
+fn norm_sum(a: Vec3, b: Vec3) -> Vec3 = v_norm(vec3.add(a, b))
+
+# A branch builder with a constant branch (`vec3.zero`), read by field: no allocation at all.
+fn norm_read(a: Vec3, b: Vec3) -> Double =
+  let n = v_norm(vec3.add(a, b))
+  in n.x + n.y
+
+# A `match` builder: the result is split through the arms, and so is its `v`.
+fn weighed(w: Double, m: Maybe Quat) -> Quat =
+  match m with
+  | Just q -> Quat(w = w * q.w, v = vec3.scale(w, q.v))
+  | Nothing -> Quat(w = w, v = vec3.zero)
+
+fn use_weighed(w: Double, m: Maybe Quat) -> Double =
+  let r = weighed(w, m)
+  in r.w + r.v.x
+
+# An arm-local let is duplicated into each field's copy.
+fn pick_rot(c: Bool, q: Quat) -> Quat =
+  if c then (let t = q.w * 2.0 in Quat(w = t, v = vec3.scale(t, q.v)))
+  else Quat(w = 0.0, v = q.v)
+
+fn use_pick(c: Bool, q: Quat) -> Double =
+  let r = pick_rot(c, q)
+  in r.w + r.v.y
+
+# The `unit_of` tree read by field: nothing of the `sum_turns` Quats or the `vec3.add`s is built.
+fn unit_read(a: Quat, b: Quat, c: Quat, d: Quat) -> Double =
+  let u = unit_of(sum_turns(sum_turns(a, b), sum_turns(c, d)))
+  in u.w + u.v.x
+
+# The result escapes, so nothing is split: the call stays.
+fn esc(w: Double, m: Maybe Quat) -> Quat = weighed(w, m)
+
+fn esc_list(w: Double, m: Maybe Quat) -> List Quat =
+  let r = weighed(w, m)
+  in [r]
+
+# A branch that holds a constructor call is not copied: the `if` stays and so does its literal.
+fn neg_copy(c: Bool, q: Quat) -> Double =
+  let r = if c then Quat(w = (match Just(1.0) with | Just z -> z | Nothing -> 0.0), v = q.v) else q
+  in r.w

@@ -2,6 +2,8 @@ import stdlib.test (check_eq, run_suite)
 import stdlib.linalg.vec3
 import stdlib.linalg.vec3 (Vec3)
 import stdlib.math (sqrt)
+import stdlib.linvec (LinVec)
+import stdlib.linvec as linvec
 
 # Record builder inlining (docs/record-sra-v0.md stage 2): `vec3` builders inline into a caller
 # that reads their result by field. Results must equal the hand-expanded code, bit for bit.
@@ -137,6 +139,132 @@ fn empty_effect(a: Double) -> Double =
   let t = pure_b(a)
   in t.x + t.y
 
+# Callee bodies with `if` and `match`, and `with` as a literal (docs/record-sra-v0.md §9).
+let tiny: Double = 0.000001
+let q_id: Quat = Quat(w = 1.0, v = vec3.zero)
+
+fn unit_of(q: Quat) -> Quat =
+  let n = sqrt(q.w * q.w + vec3.length_squared(q.v))
+  in if n < tiny then q_id else Quat(w = q.w / n, v = vec3.scale(1.0 / n, q.v))
+
+fn sum_turns(a: Quat, b: Quat) -> Quat = Quat(w = a.w + b.w, v = vec3.add(a.v, b.v))
+
+fn blend(a: Quat, b: Quat, c: Quat, d: Quat) -> Maybe Quat =
+  Just(unit_of(sum_turns(sum_turns(a, b), sum_turns(c, d))))
+
+fn blend_hand(a: Quat, b: Quat, c: Quat, d: Quat) -> Maybe Quat =
+  let sw = (a.w + b.w) + (c.w + d.w)
+      sx = (a.v.x + b.v.x) + (c.v.x + d.v.x)
+      sy = (a.v.y + b.v.y) + (c.v.y + d.v.y)
+      sz = (a.v.z + b.v.z) + (c.v.z + d.v.z)
+      n = sqrt((sw * sw) + (((sx * sx) + (sy * sy)) + (sz * sz)))
+  in if n < tiny then Just(q_id)
+     else Just(Quat(w = sw / n, v = Vec3(x = (1.0 / n) * sx, y = (1.0 / n) * sy, z = (1.0 / n) * sz)))
+
+fn maybe_parts(m: Maybe Quat) -> List Double =
+  match m with
+  | Just q -> quat_parts(q)
+  | Nothing -> []
+
+let v_eps: Double = 0.000001
+
+fn v_norm(v: Vec3) -> Vec3 =
+  let l = vec3.length(v)
+  in if l < v_eps then vec3.zero else vec3.scale(1.0 / l, v)
+
+fn norm_sum(a: Vec3, b: Vec3) -> Vec3 = v_norm(vec3.add(a, b))
+
+fn norm_sum_hand(a: Vec3, b: Vec3) -> Vec3 =
+  let x = a.x + b.x
+      y = a.y + b.y
+      z = a.z + b.z
+      l = sqrt(((x * x) + (y * y)) + (z * z))
+  in if l < 0.000001 then Vec3(x = 0.0, y = 0.0, z = 0.0)
+     else Vec3(x = (1.0 / l) * x, y = (1.0 / l) * y, z = (1.0 / l) * z)
+
+# Branch builders read by field: split through the branches, and each `v` split again. A `match`
+# with an arm-local let, an `if` with one, and the `unit_of` tree. Each against the same
+# arithmetic written out.
+fn pick_rot(c: Bool, q: Quat) -> Quat =
+  if c then (let t = q.w * 2.0 in Quat(w = t, v = vec3.scale(t, q.v)))
+  else Quat(w = 0.0, v = q.v)
+
+fn use_pick(c: Bool, q: Quat) -> List Double =
+  let r = pick_rot(c, q)
+  in [r.w, r.v.x, r.v.y, r.v.z]
+
+fn use_pick_hand(c: Bool, q: Quat) -> List Double =
+  if c then [q.w * 2.0, (q.w * 2.0) * q.v.x, (q.w * 2.0) * q.v.y, (q.w * 2.0) * q.v.z]
+  else [0.0, q.v.x, q.v.y, q.v.z]
+
+fn norm_read(a: Vec3, b: Vec3) -> List Double =
+  let n = v_norm(vec3.add(a, b))
+  in [n.x, n.y, n.z]
+
+fn unit_read(a: Quat, b: Quat, c: Quat, d: Quat) -> List Double =
+  let u = unit_of(sum_turns(sum_turns(a, b), sum_turns(c, d)))
+  in [u.w, u.v.x, u.v.y, u.v.z]
+
+fn unit_read_hand(a: Quat, b: Quat, c: Quat, d: Quat) -> List Double = maybe_parts(blend_hand(a, b, c, d))
+
+fn weighed_all(w: Double, m: Maybe Quat) -> List Double =
+  let r = weighed(w, m)
+  in [r.w, r.v.x, r.v.y, r.v.z]
+
+# A `match` builder; `use_weighed` reads two fields.
+fn weighed(w: Double, m: Maybe Quat) -> Quat =
+  match m with
+  | Just q -> Quat(w = w * q.w, v = vec3.scale(w, q.v))
+  | Nothing -> Quat(w = w, v = vec3.zero)
+
+fn use_weighed(w: Double, m: Maybe Quat) -> Double =
+  let r = weighed(w, m)
+  in r.w + r.v.x
+
+# A pattern variable in the callee must not capture a caller variable, and a parameter an arm
+# rebinds is its own in that arm. `k` is atomic, so it is substituted into the arm, where `q` is bound.
+fn arm_k(v: Vec3, k: Double, m: Maybe Double) -> Double =
+  match m with
+  | Just q -> (v.x * q) + k
+  | Nothing -> k
+
+fn arm_capture(a: Vec3, b: Vec3, q: Double) -> Double = arm_k(vec3.add(a, b), q, Just(10.0))
+
+fn arm_param(v: Vec3, m: Maybe Double) -> Double =
+  match m with
+  | Just v -> v * 2.0
+  | Nothing -> v.x
+
+fn arm_param_just(a: Vec3, b: Vec3) -> Double = arm_param(vec3.add(a, b), Just(3.0))
+
+fn arm_param_nothing(a: Vec3, b: Vec3) -> Double = arm_param(vec3.add(a, b), Nothing)
+
+fn arm_nested(v: Vec3, m: Maybe (Maybe Double)) -> Double =
+  match m with
+  | Just (Just q) -> v.x + q
+  | Just Nothing -> v.y
+  | Nothing -> v.z
+
+fn use_nested(a: Vec3, b: Vec3, m: Maybe (Maybe Double)) -> Double = arm_nested(vec3.sub(a, b), m)
+
+fn arm_tuple(v: Vec3, p: (Double, Double)) -> Double =
+  match p with
+  | (q, r) -> (v.x * q) + r
+
+fn use_tuple(a: Vec3, b: Vec3, q: Double) -> Double = arm_tuple(vec3.add(a, b), (q, 0.5))
+
+# An arm let that calls an in-place writer (`linvec.push` hides the write behind `unsafe_pure`):
+# a split must not copy it into each field's branch, or the vector grows once per field.
+type Cnt = (lo: Int, hi: Int)
+
+fn grow(c: Bool, v: LinVec Int) -> Cnt =
+  if c then (let w = linvec.push(1, v) in let f = linvec.freeze(w) in Cnt(lo = vec_length(f), hi = vec_length(f)))
+  else (let d = linvec.drop(v) in Cnt(lo = 0, hi = 0))
+
+fn grow_sum(c: Bool) -> Int =
+  let r = grow(c, linvec.empty())
+  in r.lo + r.hi
+
 fn main() -> Unit !{IO} =
   do
     w <- waste(vec3.new(1.0, 2.0, 3.0), vec3.new(1.0, 2.0, 3.0))
@@ -147,6 +275,8 @@ fn main() -> Unit !{IO} =
     let p = vec3.new(1.0, 2.0, 3.0)
     let r = vec3.new(3.0, 2.0, 1.0)
     let s = vec3.new(1.0, 0.0, 4.0)
+    let d = Quat(w = 0.25, v = vec3.new(0.0, 1.0, -1.0))
+    let z = Quat(w = 0.0, v = vec3.new(0.0, 0.0, 0.0))
     run_suite("rec_inline", [
       check_eq("q_mul, hand-computed", quat_parts(q_mul(a, b)), [2.5, -1.0, 7.5, -2.0]),
       check_eq("q_mul, hand-expanded", quat_parts(q_mul(a, b)), quat_parts(q_mul_hand(a, b))),
@@ -169,5 +299,28 @@ fn main() -> Unit !{IO} =
       check_eq("nested inlining stays exact", blow(1.5), 2187.0),
       check_eq("do step rebinds after a read", w, vec3.length(vec3.new(2.0, 4.0, 6.0))),
       check_eq("record literal at a field-only parameter", use_ro(2.0), 6.0),
-      check_eq("empty effect row builder", empty_effect(2.5), 5.0)
+      check_eq("empty effect row builder", empty_effect(2.5), 5.0),
+      check_eq("blend, hand-expanded", maybe_parts(blend(a, b, c, d)), maybe_parts(blend_hand(a, b, c, d))),
+      check_eq("blend, then branch", maybe_parts(blend(z, z, z, z)), [1.0, 0.0, 0.0, 0.0]),
+      check_eq("v_norm of a sum, hand-expanded", parts(norm_sum(p, r)), parts(norm_sum_hand(p, r))),
+      check_eq("v_norm of a sum, then branch", parts(norm_sum(p, vec3.neg(p))), [0.0, 0.0, 0.0]),
+      check_eq("match builder read by field, Just", use_weighed(2.0, Just(a)), 2.0 + 4.0),
+      check_eq("match builder read by field, Nothing", use_weighed(2.0, Nothing), 2.0),
+      check_eq("match builder, every field, Just", weighed_all(2.0, Just(a)), [2.0, 4.0, 6.0, 8.0]),
+      check_eq("match builder, every field, Nothing", weighed_all(2.0, Nothing), [2.0, 0.0, 0.0, 0.0]),
+      check_eq("if builder with an arm let, then", use_pick(true, a), use_pick_hand(true, a)),
+      check_eq("if builder with an arm let, else", use_pick(false, a), use_pick_hand(false, a)),
+      check_eq("if builder with a constant branch, else", norm_read(p, r), parts(norm_sum_hand(p, r))),
+      check_eq("if builder with a constant branch, then", norm_read(p, vec3.neg(p)), [0.0, 0.0, 0.0]),
+      check_eq("split tree, else", unit_read(a, b, c, d), unit_read_hand(a, b, c, d)),
+      check_eq("split tree, then (the constant)", unit_read(z, z, z, z), [1.0, 0.0, 0.0, 0.0]),
+      check_eq("arm variable does not capture the caller's", arm_capture(p, r, 7.0), 4.0 * 10.0 + 7.0),
+      check_eq("arm rebinds a parameter, Just", arm_param_just(p, r), 6.0),
+      check_eq("arm rebinds a parameter, Nothing", arm_param_nothing(p, r), 4.0),
+      check_eq("nested pattern arm, Just Just", use_nested(p, r, Just (Just(10.0))), 8.0),
+      check_eq("nested pattern arm, Just Nothing", use_nested(p, r, Just (Nothing)), 0.0),
+      check_eq("nested pattern arm, Nothing", use_nested(p, r, Nothing), 2.0),
+      check_eq("tuple pattern arm", use_tuple(p, r, 2.0), 8.0 + 0.5),
+      check_eq("arm let with an in-place call, then", grow_sum(true), 2),
+      check_eq("arm let with an in-place call, else", grow_sum(false), 0)
     ])
