@@ -29,8 +29,8 @@ done
 case "${1:-}" in
   build)
     cd "$REPO"
-    mise exec -- just compile-native "$DIR/ordmap_bench.sprout" "$BIN/spec" > /dev/null 2>&1
-    SPROUT_OPT_OFF=spec mise exec -- just compile-native "$DIR/ordmap_bench.sprout" "$BIN/nospec" > /dev/null 2>&1
+    mise exec -- just compile-native "$DIR/ordmap_bench.sprout" "$BIN/spec" > /dev/null
+    SPROUT_OPT_OFF=spec mise exec -- just compile-native "$DIR/ordmap_bench.sprout" "$BIN/nospec" > /dev/null
     ;;
   run)
     ROUNDS="${2:-9}"
@@ -53,6 +53,11 @@ case "${1:-}" in
       done
     done
     echo "load: $(uptime | sed 's/.*load averages*: //')" >&2
+    # Every impl and variant of one (keys, op, n) must return the same checksum.
+    awk -F'\t' '{ split($1, f, " "); k = f[2] " " f[3] " " f[4]
+                  if (k in want && want[k] != $2) { print "check mismatch: " $1 " = " $2 ", expected " want[k] > "/dev/stderr"; bad = 1 }
+                  want[k] = $2 }
+                END { exit bad }' "$CHK"
     sort -t$'\t' -k1,1 -k3,3g "$OUT" | awk -F'\t' '
       { k = $1; unit[k] = $2; v[k, ++c[k]] = $3; if (!(k in seen)) { seen[k] = 1; order[++m] = k } }
       END {
