@@ -1,0 +1,105 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.string as string
+
+# A self-call (or mutual call) reached through phis is a tail call only when nothing runs between
+# the call and the return. A join block on the way can hold effects, and the back-edge jumps over
+# them: `f(3)` printed only `step 0`. Each function logs to a `Ref String`, so the test checks
+# the effects as well as the result.
+
+fn note(log: Ref String, n: Int) -> Unit !{IO} =
+  do
+    s <- ref_read(log)
+    ref_write(log, string.concat(s, string.concat(int_to_string(n), ",")))
+
+# The effect sits in the root's own join block, between the phi and the return.
+fn f(n: Int, log: Ref String) -> Int !{IO} =
+  do
+    let r = if n == 0 then 0 else f(n - 1, log)
+    note(log, n)
+    r
+
+# The same through a CPR worker: its caller matches the result in place.
+fn fm(n: Int, log: Ref String) -> Maybe Int !{IO} =
+  do
+    let r = if n == 0 then Just(0) else fm(n - 1, log)
+    note(log, n)
+    r
+
+# The effect sits in a join block that is not the root: the inner join's value flows on into the
+# outer join.
+fn nest(n: Int, log: Ref String) -> Int !{IO} =
+  if n == 0 then 0
+  else
+    do
+      let r = if n > 1 then nest(n - 1, log) else 5
+      note(log, n)
+      r
+
+fn nestm(n: Int, log: Ref String) -> Maybe Int !{IO} =
+  if n == 0 then Nothing
+  else
+    do
+      let r = if n > 1 then nestm(n - 1, log) else Just(5)
+      note(log, n)
+      r
+
+# The mutual pair.
+fn mf(n: Int, log: Ref String) -> Int !{IO} =
+  do
+    let r = if n == 0 then 0 else mg(n - 1, log)
+    note(log, n)
+    r
+
+fn mg(n: Int, log: Ref String) -> Int !{IO} =
+  do
+    let r = if n == 0 then 0 else mf(n - 1, log)
+    note(log, n)
+    r
+
+# Genuine tail calls: a million steps each, and the effect runs before the call.
+fn count(n: Int, acc: Int, log: Ref String) -> Int !{IO} =
+  if n == 0 then acc else count(n - 1, acc + 1, log)
+
+fn ping(n: Int, acc: Int, log: Ref String) -> Int !{IO} =
+  if n == 0 then acc else pong(n - 1, acc + 1, log)
+
+fn pong(n: Int, acc: Int, log: Ref String) -> Int !{IO} =
+  if n == 0 then acc else ping(n - 1, acc + 1, log)
+
+fn with_log(body: Ref String -> Int !{IO}) -> String !{IO} =
+  do
+    log <- ref_new("")
+    v <- body(log)
+    s <- ref_read(log)
+    string.concat(int_to_string(v), string.concat(":", s))
+
+fn run_fm(n: Int, log: Ref String) -> Int !{IO} =
+  match fm(n, log) with
+  | Just v -> v
+  | Nothing -> -1
+
+fn run_nestm(n: Int, log: Ref String) -> Int !{IO} =
+  match nestm(n, log) with
+  | Just v -> v
+  | Nothing -> -1
+
+fn main() -> Unit !{IO} =
+  do
+    a <- with_log(\log -> f(3, log))
+    b <- with_log(\log -> run_fm(3, log))
+    c <- with_log(\log -> nest(3, log))
+    d <- with_log(\log -> run_nestm(3, log))
+    e <- with_log(\log -> mf(3, log))
+    g <- with_log(\log -> mg(4, log))
+    h <- with_log(\log -> count(1000000, 0, log))
+    i <- with_log(\log -> ping(1000000, 0, log))
+    run_suite("tco_join_effects", [
+      check_eq("boxed: root join", a, "0:0,1,2,3,"),
+      check_eq("worker", b, "0:0,1,2,3,"),
+      check_eq("inner join", c, "5:1,2,3,"),
+      check_eq("inner join, worker", d, "5:1,2,3,"),
+      check_eq("mutual", e, "0:0,1,2,3,"),
+      check_eq("mutual, other side", g, "0:0,1,2,3,4,"),
+      check_eq("tail call loops", h, "1000000:"),
+      check_eq("mutual tail pair loops", i, "1000000:")
+    ])
