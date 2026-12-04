@@ -50,11 +50,18 @@ fn get_ir_or_msg(src: String) -> String !{IO} =
 fn root_pushes(text: String) -> Int =
   count(text, "call i64 @sprout_gc_push_")
 
-# The text of the `define` whose header starts with `header`, or "" if there is none.
-fn define_text(ir: String, header: String) -> String =
+# The text of the `define` whose header starts with `header`.
+fn define_text(ir: String, header: String) -> Maybe String =
   match list_filter(string.starts_with(header, _), string.split("define ", ir)) with
-  | [chunk | _] -> chunk
-  | [] -> ""
+  | [chunk | _] -> Just(chunk)
+  | [] -> Nothing
+
+# Root pushes in the `define` named by `header`; -1 when it is missing (a compile error), so the
+# `== 0` checks cannot pass on a failed compile.
+fn define_pushes(ir: String, header: String) -> Int =
+  match define_text(ir, header) with
+  | Just text -> root_pushes(text)
+  | Nothing -> -1
 
 # One-call wrapper, as `__tc_Ord_String_compare` is.
 fn wrapper_pushes(callee: String) -> Int !{IO} =
@@ -62,7 +69,7 @@ fn wrapper_pushes(callee: String) -> Int !{IO} =
     ir <- get_ir_or_msg(
       "extern fn " ++ callee ++ "(a: String, b: String) -> Int\n" ++
       "fn cmp(a: String, b: String) -> Int = " ++ callee ++ "(a, b)\n")
-    root_pushes(define_text(ir, "i64 @cmp("))
+    define_pushes(ir, "i64 @cmp(")
 
 # `k` is live across the first call to `cmp` and used by the second. Pushes in `caller` only.
 fn caller_pushes(callee: String) -> Int !{IO} =
@@ -71,7 +78,7 @@ fn caller_pushes(callee: String) -> Int !{IO} =
       "extern fn " ++ callee ++ "(a: String, b: String) -> Int\n" ++
       "fn cmp(a: String, b: String) -> Int = " ++ callee ++ "(a, b)\n" ++
       "fn caller(k: String, other: String) -> Int = cmp(k, other) + cmp(k, other)\n")
-    root_pushes(define_text(ir, "i64 @caller("))
+    define_pushes(ir, "i64 @caller(")
 
 fn main() -> Unit !{IO} =
   do
