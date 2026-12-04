@@ -2191,7 +2191,7 @@ deferral happened, not for current behaviour. Still open:
 
 ### Sprout-IR / Model-C codegen
 
-- [ ] `P1` **No golden shows codegen on the compiler's back end or its tooling.** The one corpus
+- [ ] `P3` **No golden shows codegen on the compiler's back end or its tooling.** The one corpus
   entry bundling compiler source, `tests/smoke_shapes/11_compiler_bundle.spr`, reaches only the
   front end. `infer`, `ast_to_ir`, `bundler` and the rest are in the seed, where the fixed point
   and `just test` catch a miscompile; a codegen regression that still passes (a lost
