@@ -1,0 +1,61 @@
+import stdlib.test (check_eq, run_suite)
+
+# A self-call is a tail call only when its value IS the function's result. Here the call's value
+# `r` is also the scrutinee of a match that adds one, so rewriting the call to a jump drops the
+# `+ 1` of every outer frame: `f(5)` came out `Just 2` instead of `Just 6`.
+
+fn f(n: Int) -> Maybe Int =
+  let r = if n > 0 then f(n - 1) else Just(0)
+  in match r with
+     | Just v -> Just(v + 1)
+     | Nothing -> r
+
+# The same shape on the `Nothing` path: the match returns `r` itself.
+fn g(n: Int) -> Maybe Int =
+  let r = if n > 0 then g(n - 1) else Nothing
+  in match r with
+     | Just v -> Just(v + 1)
+     | Nothing -> r
+
+# Both arms return `r` or a function of it, with the call in the else branch.
+fn h(n: Int) -> Maybe Int =
+  let r = if n == 0 then Just(0) else h(n - 1)
+  in match r with
+     | Just v -> if v >= 3 then r else Just(v + 1)
+     | Nothing -> Nothing
+
+# A genuine tail call stays a loop: a million steps.
+fn count(n: Int, acc: Int) -> Maybe Int =
+  if n == 0 then Just(acc) else count(n - 1, acc + 1)
+
+fn show(m: Maybe Int) -> String =
+  match m with
+  | Just v -> "Just " ++ int_to_string(v)
+  | Nothing -> "Nothing"
+
+# Matching the result in place gives `f` and `g` a CPR worker; `show` takes the boxed value.
+fn unwrap_f(n: Int) -> Int =
+  match f(n) with
+  | Just v -> v
+  | Nothing -> -1
+
+fn unwrap_g(n: Int) -> Int =
+  match g(n) with
+  | Just v -> v
+  | Nothing -> -1
+
+fn main() -> Unit !{IO} =
+  run_suite("self_tco_shared_value", [
+    check_eq("f(0), boxed", show(f(0)), "Just 1"),
+    check_eq("f(5), boxed", show(f(5)), "Just 6"),
+    check_eq("f(100000), boxed", show(f(100000)), "Just 100001"),
+    check_eq("f(5), worker", unwrap_f(5), 6),
+    check_eq("f(100000), worker", unwrap_f(100000), 100001),
+    check_eq("g(5), boxed", show(g(5)), "Nothing"),
+    check_eq("g(100000), boxed", show(g(100000)), "Nothing"),
+    check_eq("g(5), worker", unwrap_g(5), -1),
+    check_eq("h(0), boxed", show(h(0)), "Just 1"),
+    check_eq("h(2), boxed", show(h(2)), "Just 3"),
+    check_eq("h(10), boxed", show(h(10)), "Just 3"),
+    check_eq("count loops", show(count(1000000, 0)), "Just 1000000")
+  ])

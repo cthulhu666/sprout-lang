@@ -491,7 +491,10 @@ worker return the repack of `f(args)`, which is what `@f_worker(args)` returns, 
 `tco_rewrite_worker` (called by `emit_worker_fn`, before rooting) turns it into a `tco_loop`
 back-edge. It reuses the boxed pass's hit collection and assembly, and returns the worker as it was
 when there is no hit, when a value on the way to a box has another use (`let r = <if> in match r
-with .. | _ -> r`), or when a phi would lose its last incoming. Only `name == self_name` calls are
+with .. | _ -> r`), or when a phi would lose its last incoming. The use check is `tco_guarded_hits`,
+shared with the boxed `tco_rewrite`, whose hits through phis from each `ret` operand pass it too: a
+jump would drop the `+ 1` of `let r = if c then f(..) else b in match r with | Just v -> Just(v + 1)
+| Nothing -> r`. Mutual TCO (`tco_collect` without a guard) does not use it yet. Only `name == self_name` calls are
 hits: a mutual group's calls stay boxed. A self-call that is a direct tail (`if c then x else
 f(..)`, no phi) is not a hit and still calls the boxed `@f`. Pinned by
 `tests/stdlib/compiler/test_ir_worker_self_tco.spr` and `tests/stdlib/test_cpr_worker_self_tco.spr`.
