@@ -611,8 +611,11 @@ entry:
   %t$3 = icmp eq i64 %t$0, %t$2
   br i1 %t$3, label %do_short_2, label %do_cont_2
 do_short_2:
-  %t$5 = call i64 @sprout_alloc_obj(i64 0, i64 0)
-  br label %do_done_2
+  %t$27$lo = zext i64 0 to i128
+  %t$27$hw = zext i64 0 to i128
+  %t$27$hi = shl i128 %t$27$hw, 64
+  %t$27$r = or i128 %t$27$hi, %t$27$lo
+  ret i128 %t$27$r
 do_cont_2:
   %t$6$st = call i128 @examples.do_notation_demo.half_if_even_worker(i64 %p$right)
   %t$6 = trunc i128 %t$6$st to i64
@@ -622,8 +625,11 @@ do_cont_2:
   %t$9 = icmp eq i64 %t$6, %t$8
   br i1 %t$9, label %do_short_8, label %do_cont_8
 do_short_8:
-  %t$11 = call i64 @sprout_alloc_obj(i64 0, i64 0)
-  br label %do_done_8
+  %t$28$lo = zext i64 0 to i128
+  %t$28$hw = zext i64 0 to i128
+  %t$28$hi = shl i128 %t$28$hw, 64
+  %t$28$r = or i128 %t$28$hi, %t$28$lo
+  ret i128 %t$28$r
 do_cont_8:
   %t$12$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$7)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
@@ -635,42 +641,11 @@ ovfpanic_12:
   call i64 @panic(i64 %t$14)
   unreachable
 ovfok_12:
-  %t$15 = call i64 @sprout_alloc_obj(i64 1, i64 1)
-  %t$15$ptr = inttoptr i64 %t$15 to ptr
-  %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
-  store i64 %t$12, ptr %t$15$f0
-  br label %do_done_8
-do_done_8:
-  %t$16 = phi i64 [%t$11, %do_short_8], [%t$15, %ovfok_12]
-  br label %do_done_2
-do_done_2:
-  %t$17 = phi i64 [%t$5, %do_short_2], [%t$16, %do_done_8]
-  %t$18 = call i64 @sprout_tag(i64 %t$17)
-  %t$19 = add i64 0, 0
-  %t$20 = icmp eq i64 %t$18, %t$19
-  br i1 %t$20, label %wrepack_hit_19, label %wrepack_next_19
-wrepack_hit_19:
-  %t$22$lo = zext i64 %t$18 to i128
-  %t$22$hw = zext i64 0 to i128
-  %t$22$hi = shl i128 %t$22$hw, 64
-  %t$22$r = or i128 %t$22$hi, %t$22$lo
-  ret i128 %t$22$r
-wrepack_next_19:
-  %t$23 = add i64 0, 1
-  %t$24 = icmp eq i64 %t$18, %t$23
-  br i1 %t$24, label %wrepack_hit_23, label %wrepack_next_23
-wrepack_hit_23:
-  %t$25$fptr = inttoptr i64 %t$17 to ptr
-  %t$25$fgep = getelementptr inbounds i64, ptr %t$25$fptr, i64 0
-  %t$25 = load i64, ptr %t$25$fgep
-  %t$26$lo = zext i64 %t$18 to i128
-  %t$26$hw = zext i64 %t$25 to i128
-  %t$26$hi = shl i128 %t$26$hw, 64
-  %t$26$r = or i128 %t$26$hi, %t$26$lo
-  ret i128 %t$26$r
-wrepack_next_23:
-  call void @sprout_abort_match()
-  unreachable
+  %t$29$lo = zext i64 1 to i128
+  %t$29$hw = zext i64 %t$12 to i128
+  %t$29$hi = shl i128 %t$29$hw, 64
+  %t$29$r = or i128 %t$29$hi, %t$29$lo
+  ret i128 %t$29$r
 }
 
 define i128 @examples.do_notation_demo.positive_worker(i64 %p$x) {
@@ -706,15 +681,11 @@ entry:
   %t$3 = icmp eq i64 %t$0, %t$2
   br i1 %t$3, label %do_short_2, label %do_cont_2
 do_short_2:
-  %t$27 = alloca i64
-  store i64 %t$1, ptr %t$27
-  %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
-  %t$5 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$5$ptr = inttoptr i64 %t$5 to ptr
-  %t$5$f0 = getelementptr i64, ptr %t$5$ptr, i64 0
-  store i64 %t$1, ptr %t$5$f0
-  %t$29 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_2
+  %t$27$lo = zext i64 8 to i128
+  %t$27$hw = zext i64 %t$1 to i128
+  %t$27$hi = shl i128 %t$27$hw, 64
+  %t$27$r = or i128 %t$27$hi, %t$27$lo
+  ret i128 %t$27$r
 do_cont_2:
   %t$6$st = call i128 @examples.do_notation_demo.positive_worker(i64 %p$right)
   %t$6 = trunc i128 %t$6$st to i64
@@ -724,15 +695,11 @@ do_cont_2:
   %t$9 = icmp eq i64 %t$6, %t$8
   br i1 %t$9, label %do_short_8, label %do_cont_8
 do_short_8:
-  %t$30 = alloca i64
-  store i64 %t$7, ptr %t$30
-  %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
-  %t$11 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$11$ptr = inttoptr i64 %t$11 to ptr
-  %t$11$f0 = getelementptr i64, ptr %t$11$ptr, i64 0
-  store i64 %t$7, ptr %t$11$f0
-  %t$32 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_8
+  %t$28$lo = zext i64 8 to i128
+  %t$28$hw = zext i64 %t$7 to i128
+  %t$28$hi = shl i128 %t$28$hw, 64
+  %t$28$r = or i128 %t$28$hi, %t$28$lo
+  ret i128 %t$28$r
 do_cont_8:
   %t$12$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$7)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
@@ -744,45 +711,11 @@ ovfpanic_12:
   call i64 @panic(i64 %t$14)
   unreachable
 ovfok_12:
-  %t$15 = call i64 @sprout_alloc_obj(i64 7, i64 1)
-  %t$15$ptr = inttoptr i64 %t$15 to ptr
-  %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
-  store i64 %t$12, ptr %t$15$f0
-  br label %do_done_8
-do_done_8:
-  %t$16 = phi i64 [%t$11, %do_short_8], [%t$15, %ovfok_12]
-  br label %do_done_2
-do_done_2:
-  %t$17 = phi i64 [%t$5, %do_short_2], [%t$16, %do_done_8]
-  %t$18 = call i64 @sprout_tag(i64 %t$17)
-  %t$19 = add i64 0, 7
-  %t$20 = icmp eq i64 %t$18, %t$19
-  br i1 %t$20, label %wrepack_hit_19, label %wrepack_next_19
-wrepack_hit_19:
-  %t$21$fptr = inttoptr i64 %t$17 to ptr
-  %t$21$fgep = getelementptr inbounds i64, ptr %t$21$fptr, i64 0
-  %t$21 = load i64, ptr %t$21$fgep
-  %t$22$lo = zext i64 %t$18 to i128
-  %t$22$hw = zext i64 %t$21 to i128
-  %t$22$hi = shl i128 %t$22$hw, 64
-  %t$22$r = or i128 %t$22$hi, %t$22$lo
-  ret i128 %t$22$r
-wrepack_next_19:
-  %t$23 = add i64 0, 8
-  %t$24 = icmp eq i64 %t$18, %t$23
-  br i1 %t$24, label %wrepack_hit_23, label %wrepack_next_23
-wrepack_hit_23:
-  %t$25$fptr = inttoptr i64 %t$17 to ptr
-  %t$25$fgep = getelementptr inbounds i64, ptr %t$25$fptr, i64 0
-  %t$25 = load i64, ptr %t$25$fgep
-  %t$26$lo = zext i64 %t$18 to i128
-  %t$26$hw = zext i64 %t$25 to i128
-  %t$26$hi = shl i128 %t$26$hw, 64
-  %t$26$r = or i128 %t$26$hi, %t$26$lo
-  ret i128 %t$26$r
-wrepack_next_23:
-  call void @sprout_abort_match()
-  unreachable
+  %t$29$lo = zext i64 7 to i128
+  %t$29$hw = zext i64 %t$12 to i128
+  %t$29$hi = shl i128 %t$29$hw, 64
+  %t$29$r = or i128 %t$29$hi, %t$29$lo
+  ret i128 %t$29$r
 }
 
 define i64 @examples.do_notation_demo.render_maybe_argw(i64 %p$value$tag, i64 %p$value$val) {

@@ -514,6 +514,22 @@ still calls the boxed `@f`. Pinned by `tests/stdlib/compiler/test_ir_worker_self
 `tests/stdlib/test_cpr_worker_self_tco.spr`, `tests/stdlib/test_self_tco_shared_value.spr` and
 `tests/stdlib/test_tco_join_effects.spr`.
 
+### Result-worker unboxed exits
+
+After the self-TCO pass, `ux_rewrite_worker` (called by `emit_worker_fn`, before rooting) returns a
+constructor exit unboxed. A catch-all worker tail otherwise builds each exit's constructor, sends the
+box through the join phis and reads it back in the repack (`IRGetTag`, `IRGetField`): a `Just` per
+lookup and a `sprout_tag` call. An exit is a phi incoming of a recorded box, directly or through plain
+joins (the TCO guard's rule: phis and one `br`), whose value is an `IRMakeCtor` of at most one field
+in its predecessor block and is read by nothing but that phi. Its block loses the constructor and
+its `br` and ends in `IRRetUnboxed2(tag, field)`, the shape `translate_tail_unary_ctor` emits (`"0"`
+for a nullary constructor). The join's phis lose the incoming, and blocks no edge reaches any more
+(the joins, and the repack once no exit is boxed) are dropped. Any other incoming stays boxed, and the
+worker is returned as it was when no box has an exit. The box must sit in the repack's first block,
+as for TCO. A box that is not a phi (a single exit built in the repack's own block) is not handled.
+Pinned by `tests/stdlib/compiler/test_ir_worker_unboxed_exits.spr` and
+`tests/stdlib/test_cpr_worker_unboxed_exits.spr` (also a stress file).
+
 ## Argument CPR (`_argw` workers)
 
 Design: [arg-cpr-v0.md](arg-cpr-v0.md). `f(a, g(x))`, where `f`'s body is `match p_k with` simple

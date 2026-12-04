@@ -359,13 +359,16 @@ arm_1_2:
   %t$7 = icmp eq i64 %t$0, %t$6
   br i1 %t$7, label %body_1_2, label %arm_2_2
 body_1_2:
-  %t$8 = call i64 @sprout_alloc_obj(i64 16, i64 0)
-  br label %join_2
+  %t$22$lo = zext i64 16 to i128
+  %t$22$hw = zext i64 0 to i128
+  %t$22$hi = shl i128 %t$22$hw, 64
+  %t$22$r = or i128 %t$22$hi, %t$22$lo
+  ret i128 %t$22$r
 arm_2_2:
   call void @sprout_abort_match()
   unreachable
 join_2:
-  %t$3 = phi i64 [%t$1, %body_0_2], [%t$8, %body_1_2]
+  %t$3 = phi i64 [%t$1, %body_0_2]
   %t$9 = call i64 @sprout_tag(i64 %t$3)
   %t$10 = add i64 0, 16
   %t$11 = icmp eq i64 %t$9, %t$10

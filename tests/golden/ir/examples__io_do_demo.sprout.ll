@@ -902,51 +902,22 @@ entry:
   %t$9 = icmp eq i64 %t$6, %t$8
   br i1 %t$9, label %do_short_8, label %do_cont_8
 do_short_8:
-  %t$11 = call i64 @sprout_alloc_obj(i64 0, i64 0)
-  br label %do_done_8
+  %t$24$lo = zext i64 0 to i128
+  %t$24$hw = zext i64 0 to i128
+  %t$24$hi = shl i128 %t$24$hw, 64
+  %t$24$r = or i128 %t$24$hi, %t$24$lo
+  ret i128 %t$24$r
 do_cont_8:
-  %t$24 = alloca i64
-  store i64 %t$7, ptr %t$24
-  %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
+  %t$26 = alloca i64
+  store i64 %t$7, ptr %t$26
+  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
   %t$12 = call i64 @stdlib.string.trim(i64 %t$7)
-  %t$26 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$27 = alloca i64
-  store i64 %t$12, ptr %t$27
-  %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
-  %t$13 = call i64 @sprout_alloc_obj(i64 1, i64 1)
-  %t$13$ptr = inttoptr i64 %t$13 to ptr
-  %t$13$f0 = getelementptr i64, ptr %t$13$ptr, i64 0
-  store i64 %t$12, ptr %t$13$f0
-  %t$29 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_8
-do_done_8:
-  %t$14 = phi i64 [%t$11, %do_short_8], [%t$13, %do_cont_8]
-  %t$15 = call i64 @sprout_tag(i64 %t$14)
-  %t$16 = add i64 0, 0
-  %t$17 = icmp eq i64 %t$15, %t$16
-  br i1 %t$17, label %wrepack_hit_16, label %wrepack_next_16
-wrepack_hit_16:
-  %t$19$lo = zext i64 %t$15 to i128
-  %t$19$hw = zext i64 0 to i128
-  %t$19$hi = shl i128 %t$19$hw, 64
-  %t$19$r = or i128 %t$19$hi, %t$19$lo
-  ret i128 %t$19$r
-wrepack_next_16:
-  %t$20 = add i64 0, 1
-  %t$21 = icmp eq i64 %t$15, %t$20
-  br i1 %t$21, label %wrepack_hit_20, label %wrepack_next_20
-wrepack_hit_20:
-  %t$22$fptr = inttoptr i64 %t$14 to ptr
-  %t$22$fgep = getelementptr inbounds i64, ptr %t$22$fptr, i64 0
-  %t$22 = load i64, ptr %t$22$fgep
-  %t$23$lo = zext i64 %t$15 to i128
-  %t$23$hw = zext i64 %t$22 to i128
-  %t$23$hi = shl i128 %t$23$hw, 64
-  %t$23$r = or i128 %t$23$hi, %t$23$lo
-  ret i128 %t$23$r
-wrepack_next_20:
-  call void @sprout_abort_match()
-  unreachable
+  %t$28 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$25$lo = zext i64 1 to i128
+  %t$25$hw = zext i64 %t$12 to i128
+  %t$25$hi = shl i128 %t$25$hw, 64
+  %t$25$r = or i128 %t$25$hi, %t$25$lo
+  ret i128 %t$25$r
 }
 
 define i128 @examples.io_do_demo.env_name_worker() {

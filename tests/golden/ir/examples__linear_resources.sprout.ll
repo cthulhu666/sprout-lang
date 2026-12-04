@@ -2011,14 +2011,13 @@ entry:
 
 define i128 @examples.linear_resources.retry_worker(i64 %p$times$in, i64 %p$body$in) {
 entry:
-  %t$36 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$36, i8 0, i64 8, i1 false)
-  %t$37 = call i64 @sprout_gc_push_scan_root(ptr %t$36, i64 8)
-  %t$34 = getelementptr i64, ptr %t$36, i64 0
+  %t$38 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$38, i8 0, i64 8, i1 false)
+  %t$39 = call i64 @sprout_gc_push_scan_root(ptr %t$38, i64 8)
+  %t$34 = getelementptr i64, ptr %t$38, i64 0
   store i64 %p$body$in, ptr %t$34
   %t$33 = alloca i64
   store i64 %p$times$in, ptr %t$33
-  %t$35 = call ptr @llvm.stacksave()
   br label %tco_loop
 tco_loop:
   %p$times = load i64, ptr %t$33
@@ -2038,15 +2037,12 @@ body_0_3:
   %t$7$fptr = inttoptr i64 %t$1 to ptr
   %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 0
   %t$7 = load i64, ptr %t$7$fgep
-  %t$38 = alloca i64
-  store i64 %t$7, ptr %t$38
-  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
-  %t$8 = call i64 @sprout_alloc_obj(i64 7, i64 1)
-  %t$8$ptr = inttoptr i64 %t$8 to ptr
-  %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
-  store i64 %t$7, ptr %t$8$f0
   %t$40 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_3
+  %t$36$lo = zext i64 7 to i128
+  %t$36$hw = zext i64 %t$7 to i128
+  %t$36$hi = shl i128 %t$36$hw, 64
+  %t$36$r = or i128 %t$36$hi, %t$36$lo
+  ret i128 %t$36$r
 arm_1_3:
   %t$9 = add i64 0, 8
   %t$10 = icmp eq i64 %t$2, %t$9
@@ -2061,15 +2057,12 @@ body_1_3:
   %t$23 = trunc i64 %t$14 to i1
   br i1 %t$23, label %then_15, label %else_15
 then_15:
-  %t$41 = alloca i64
-  store i64 %t$11, ptr %t$41
-  %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)
-  %t$17 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$17$ptr = inttoptr i64 %t$17 to ptr
-  %t$17$f0 = getelementptr i64, ptr %t$17$ptr, i64 0
-  store i64 %t$11, ptr %t$17$f0
-  %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_15
+  %t$41 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$37$lo = zext i64 8 to i128
+  %t$37$hw = zext i64 %t$11 to i128
+  %t$37$hi = shl i128 %t$37$hw, 64
+  %t$37$r = or i128 %t$37$hi, %t$37$lo
+  ret i128 %t$37$r
 else_15:
   %t$18 = add i64 0, 1
   %t$19$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$times, i64 %t$18)
@@ -2084,45 +2077,8 @@ ovfpanic_19:
 ovfok_19:
   store i64 %t$19, ptr %t$33
   store i64 %p$body, ptr %t$34
-  call void @llvm.stackrestore(ptr %t$35)
   br label %tco_loop
-join_15:
-  %t$16 = phi i64 [%t$17, %then_15]
-  br label %join_3
 arm_2_3:
-  call void @sprout_abort_match()
-  unreachable
-join_3:
-  %t$4 = phi i64 [%t$8, %body_0_3], [%t$16, %join_15]
-  %t$24 = call i64 @sprout_tag(i64 %t$4)
-  %t$25 = add i64 0, 7
-  %t$26 = icmp eq i64 %t$24, %t$25
-  br i1 %t$26, label %wrepack_hit_25, label %wrepack_next_25
-wrepack_hit_25:
-  %t$27$fptr = inttoptr i64 %t$4 to ptr
-  %t$27$fgep = getelementptr inbounds i64, ptr %t$27$fptr, i64 0
-  %t$27 = load i64, ptr %t$27$fgep
-  %t$44 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$28$lo = zext i64 %t$24 to i128
-  %t$28$hw = zext i64 %t$27 to i128
-  %t$28$hi = shl i128 %t$28$hw, 64
-  %t$28$r = or i128 %t$28$hi, %t$28$lo
-  ret i128 %t$28$r
-wrepack_next_25:
-  %t$29 = add i64 0, 8
-  %t$30 = icmp eq i64 %t$24, %t$29
-  br i1 %t$30, label %wrepack_hit_29, label %wrepack_next_29
-wrepack_hit_29:
-  %t$31$fptr = inttoptr i64 %t$4 to ptr
-  %t$31$fgep = getelementptr inbounds i64, ptr %t$31$fptr, i64 0
-  %t$31 = load i64, ptr %t$31$fgep
-  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$32$lo = zext i64 %t$24 to i128
-  %t$32$hw = zext i64 %t$31 to i128
-  %t$32$hi = shl i128 %t$32$hw, 64
-  %t$32$r = or i128 %t$32$hi, %t$32$lo
-  ret i128 %t$32$r
-wrepack_next_29:
   call void @sprout_abort_match()
   unreachable
 }

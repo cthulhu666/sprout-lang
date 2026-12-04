@@ -1,0 +1,121 @@
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ir_pipeline as ir_pipeline
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# A CPR worker's catch-all tail built each exit's constructor, sent the box through the join phis
+# and took it apart in the repack. An exit that builds a fresh constructor now returns it
+# unboxed (`ux_rewrite_worker`), so a worker whose every exit does has no allocation and no
+# repack (the worker still reads its argument's tag). An exit whose constructor has another use stays boxed, with its repack.
+
+fn translate_source(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                ir_pipeline.compile_program_streaming(lowering.lower_program(typed_prog, env))
+
+fn get_ir_or_msg(src: String) -> String !{IO} =
+  do
+    match translate_source(src) with
+    | Ok ir -> ir
+    | Err msg -> "ERROR: " ++ msg
+
+# The text of `define i128 @<name>_worker(...)` up to the next `define`, or a sentinel when the
+# worker is missing, so no check can pass on a compile error or an absent worker.
+fn worker_of(ir: String, name: String) -> String =
+  match string.find("define i128 @" ++ name ++ "_worker(", ir) with
+  | Nothing -> "WORKER MISSING"
+  | Just start -> cut_at_next_define(string.slice(start, string.length(ir) - start, ir))
+
+fn cut_at_next_define(rest: String) -> String =
+  match string.find("\ndefine ", string.slice(1, string.length(rest) - 1, rest)) with
+  | Nothing -> rest
+  | Just stop -> string.slice(0, stop + 1, rest)
+
+fn has(hay: String, needle: String) -> Bool = string.contains(needle, hay)
+
+let decls: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "type Chain = End | Link Int Chain\n"
+
+let list_src: String =
+  decls ++
+  "fn find(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> if x == k then Just(x * 2) else find(rest, k)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match find(Link(1, Link(2, Link(3, End))), 2) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+let tree_src: String =
+  decls ++
+  "type Tree = Leaf | Bin Tree Int Int Tree\n" ++
+  "fn get(t: Tree, k: Int) -> Maybe Int =\n" ++
+  "  match t with\n" ++
+  "  | Leaf -> Nothing\n" ++
+  "  | Bin l key v r ->\n" ++
+  "      let c = key - k\n" ++
+  "      in if c > 0 then get(l, k) else if c < 0 then get(r, k) else Just(v)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match get(Bin(Leaf, 1, 10, Leaf), 1) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+# `r` is built once and read by `big` as well as returned: that exit keeps its box.
+let shared_src: String =
+  decls ++
+  "fn big(m: Maybe Int) -> Bool =\n" ++
+  "  match m with\n" ++
+  "  | Just v -> v > 10\n" ++
+  "  | Nothing -> false\n" ++
+  "fn find(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest ->\n" ++
+  "      let r = Just(x * 2)\n" ++
+  "      in if x == k then (if big(r) then r else Nothing) else find(rest, k)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match find(Link(1, Link(2, Link(3, End))), 2) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    list_ir <- get_ir_or_msg(list_src)
+    let list_w = worker_of(list_ir, "find")
+    assert_true(state, "list: worker emitted", list_w != "WORKER MISSING")
+    assert_true(state, "list: no allocation", !has(list_w, "@sprout_alloc_obj("))
+    assert_true(state, "list: no repack", !has(list_w, "wrepack_hit_"))
+    assert_true(state, "list: still loops", has(list_w, "tco_loop"))
+
+    tree_ir <- get_ir_or_msg(tree_src)
+    let tree_w = worker_of(tree_ir, "get")
+    assert_true(state, "tree: worker emitted", tree_w != "WORKER MISSING")
+    assert_true(state, "tree: no allocation", !has(tree_w, "@sprout_alloc_obj("))
+    assert_true(state, "tree: no repack", !has(tree_w, "wrepack_hit_"))
+    assert_true(state, "tree: still loops", has(tree_w, "tco_loop"))
+
+    shared_ir <- get_ir_or_msg(shared_src)
+    let shared_w = worker_of(shared_ir, "find")
+    assert_true(state, "shared: worker emitted", shared_w != "WORKER MISSING")
+    assert_true(state, "shared: the shared exit keeps its box", has(shared_w, "@sprout_alloc_obj(i64 1,"))
+    assert_true(state, "shared: the shared exit keeps its repack", has(shared_w, "wrepack_hit_"))
+    assert_true(state, "shared: the miss exit builds no box", !has(shared_w, "@sprout_alloc_obj(i64 0,"))
+
+    summary(state)
