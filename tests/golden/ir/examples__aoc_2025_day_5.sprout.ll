@@ -5394,8 +5394,22 @@ join_0:
   ret i64 %t$1
 }
 
-define i128 @accum_digits_worker(i64 %p$s, i64 %p$i, i64 %p$acc, i64 %p$seen) {
+define i128 @accum_digits_worker(i64 %p$s$in, i64 %p$i$in, i64 %p$acc$in, i64 %p$seen$in) {
 entry:
+  %t$93 = alloca i64
+  store i64 %p$s$in, ptr %t$93
+  %t$94 = alloca i64
+  store i64 %p$i$in, ptr %t$94
+  %t$95 = alloca i64
+  store i64 %p$acc$in, ptr %t$95
+  %t$96 = alloca i64
+  store i64 %p$seen$in, ptr %t$96
+  br label %tco_loop
+tco_loop:
+  %p$s = load i64, ptr %t$93
+  %p$i = load i64, ptr %t$94
+  %p$acc = load i64, ptr %t$95
+  %p$seen = load i64, ptr %t$96
   %t$0 = icmp eq i64 %p$s, 0
   br i1 %t$0, label %ibr_null_0, label %ibr_hdr_0
 ibr_null_0:
@@ -5564,14 +5578,13 @@ ovfpanic_76:
   unreachable
 ovfok_76:
   %t$79 = add i64 0, 1
-  %t$93 = alloca i64
   store i64 %p$s, ptr %t$93
-  %t$94 = call i64 @sprout_gc_push_i64_root(ptr %t$93)
-  %t$80 = call i64 @accum_digits(i64 %p$s, i64 %t$65, i64 %t$76, i64 %t$79)
-  %t$95 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_61
+  store i64 %t$65, ptr %t$94
+  store i64 %t$76, ptr %t$95
+  store i64 %t$79, ptr %t$96
+  br label %tco_loop
 join_61:
-  %t$62 = phi i64 [%t$63, %then_61], [%t$80, %ovfok_76]
+  %t$62 = phi i64 [%t$63, %then_61]
   br label %join_44
 join_44:
   %t$45 = phi i64 [%t$46, %then_44], [%t$62, %join_61]

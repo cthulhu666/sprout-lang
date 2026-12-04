@@ -2009,13 +2009,20 @@ entry:
   ret i64 %t$0
 }
 
-define i128 @examples.linear_resources.retry_worker(i64 %p$times, i64 %p$body) {
+define i128 @examples.linear_resources.retry_worker(i64 %p$times$in, i64 %p$body$in) {
 entry:
-  %t$33 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$33, i8 0, i64 8, i1 false)
-  %t$34 = call i64 @sprout_gc_push_scan_root(ptr %t$33, i64 8)
-  %t$33$0 = getelementptr i64, ptr %t$33, i64 0
-  store i64 %p$body, ptr %t$33$0
+  %t$36 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$36, i8 0, i64 8, i1 false)
+  %t$37 = call i64 @sprout_gc_push_scan_root(ptr %t$36, i64 8)
+  %t$34 = getelementptr i64, ptr %t$36, i64 0
+  store i64 %p$body$in, ptr %t$34
+  %t$33 = alloca i64
+  store i64 %p$times$in, ptr %t$33
+  %t$35 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$times = load i64, ptr %t$33
+  %p$body = load i64, ptr %t$34
   %t$0 = add i64 0, 0
   call void @sprout_closure_arity_check(i64 %p$body, i64 1)
   %t$1$env_ptr = inttoptr i64 %p$body to ptr
@@ -2031,14 +2038,14 @@ body_0_3:
   %t$7$fptr = inttoptr i64 %t$1 to ptr
   %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 0
   %t$7 = load i64, ptr %t$7$fgep
-  %t$35 = alloca i64
-  store i64 %t$7, ptr %t$35
-  %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
+  %t$38 = alloca i64
+  store i64 %t$7, ptr %t$38
+  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
   %t$8 = call i64 @sprout_alloc_obj(i64 7, i64 1)
   %t$8$ptr = inttoptr i64 %t$8 to ptr
   %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
   store i64 %t$7, ptr %t$8$f0
-  %t$37 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$40 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_3
 arm_1_3:
   %t$9 = add i64 0, 8
@@ -2054,14 +2061,14 @@ body_1_3:
   %t$23 = trunc i64 %t$14 to i1
   br i1 %t$23, label %then_15, label %else_15
 then_15:
-  %t$38 = alloca i64
-  store i64 %t$11, ptr %t$38
-  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
+  %t$41 = alloca i64
+  store i64 %t$11, ptr %t$41
+  %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)
   %t$17 = call i64 @sprout_alloc_obj(i64 8, i64 1)
   %t$17$ptr = inttoptr i64 %t$17 to ptr
   %t$17$f0 = getelementptr i64, ptr %t$17$ptr, i64 0
   store i64 %t$11, ptr %t$17$f0
-  %t$40 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_15
 else_15:
   %t$18 = add i64 0, 1
@@ -2075,10 +2082,12 @@ ovfpanic_19:
   call i64 @panic(i64 %t$21)
   unreachable
 ovfok_19:
-  %t$22 = call i64 @examples.linear_resources.retry(i64 %t$19, i64 %p$body)
-  br label %join_15
+  store i64 %t$19, ptr %t$33
+  store i64 %p$body, ptr %t$34
+  call void @llvm.stackrestore(ptr %t$35)
+  br label %tco_loop
 join_15:
-  %t$16 = phi i64 [%t$17, %then_15], [%t$22, %ovfok_19]
+  %t$16 = phi i64 [%t$17, %then_15]
   br label %join_3
 arm_2_3:
   call void @sprout_abort_match()
@@ -2093,7 +2102,7 @@ wrepack_hit_25:
   %t$27$fptr = inttoptr i64 %t$4 to ptr
   %t$27$fgep = getelementptr inbounds i64, ptr %t$27$fptr, i64 0
   %t$27 = load i64, ptr %t$27$fgep
-  %t$41 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$44 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$28$lo = zext i64 %t$24 to i128
   %t$28$hw = zext i64 %t$27 to i128
   %t$28$hi = shl i128 %t$28$hw, 64
@@ -2107,7 +2116,7 @@ wrepack_hit_29:
   %t$31$fptr = inttoptr i64 %t$4 to ptr
   %t$31$fgep = getelementptr inbounds i64, ptr %t$31$fptr, i64 0
   %t$31 = load i64, ptr %t$31$fgep
-  %t$42 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$32$lo = zext i64 %t$24 to i128
   %t$32$hw = zext i64 %t$31 to i128
   %t$32$hi = shl i128 %t$32$hw, 64

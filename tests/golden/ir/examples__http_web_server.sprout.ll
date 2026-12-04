@@ -24285,8 +24285,22 @@ join_0:
   ret i64 %t$1
 }
 
-define i128 @accum_digits_worker(i64 %p$s, i64 %p$i, i64 %p$acc, i64 %p$seen) {
+define i128 @accum_digits_worker(i64 %p$s$in, i64 %p$i$in, i64 %p$acc$in, i64 %p$seen$in) {
 entry:
+  %t$93 = alloca i64
+  store i64 %p$s$in, ptr %t$93
+  %t$94 = alloca i64
+  store i64 %p$i$in, ptr %t$94
+  %t$95 = alloca i64
+  store i64 %p$acc$in, ptr %t$95
+  %t$96 = alloca i64
+  store i64 %p$seen$in, ptr %t$96
+  br label %tco_loop
+tco_loop:
+  %p$s = load i64, ptr %t$93
+  %p$i = load i64, ptr %t$94
+  %p$acc = load i64, ptr %t$95
+  %p$seen = load i64, ptr %t$96
   %t$0 = icmp eq i64 %p$s, 0
   br i1 %t$0, label %ibr_null_0, label %ibr_hdr_0
 ibr_null_0:
@@ -24455,14 +24469,13 @@ ovfpanic_76:
   unreachable
 ovfok_76:
   %t$79 = add i64 0, 1
-  %t$93 = alloca i64
   store i64 %p$s, ptr %t$93
-  %t$94 = call i64 @sprout_gc_push_i64_root(ptr %t$93)
-  %t$80 = call i64 @accum_digits(i64 %p$s, i64 %t$65, i64 %t$76, i64 %t$79)
-  %t$95 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_61
+  store i64 %t$65, ptr %t$94
+  store i64 %t$76, ptr %t$95
+  store i64 %t$79, ptr %t$96
+  br label %tco_loop
 join_61:
-  %t$62 = phi i64 [%t$63, %then_61], [%t$80, %ovfok_76]
+  %t$62 = phi i64 [%t$63, %then_61]
   br label %join_44
 join_44:
   %t$45 = phi i64 [%t$46, %then_44], [%t$62, %join_61]
@@ -27601,28 +27614,36 @@ join_2:
   ret i64 %t$3
 }
 
-define i128 @stdlib.log.find_seq_worker(i64 %p$single, i64 %p$b, i64 %p$i) {
+define i128 @stdlib.log.find_seq_worker(i64 %p$single$in, i64 %p$b$in, i64 %p$i$in) {
 entry:
-  %t$42 = alloca [2 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$42, i8 0, i64 16, i1 false)
-  %t$43 = call i64 @sprout_gc_push_scan_root(ptr %t$42, i64 16)
-  %t$42$0 = getelementptr i64, ptr %t$42, i64 0
-  store i64 %p$single, ptr %t$42$0
-  %t$42$1 = getelementptr i64, ptr %t$42, i64 1
-  store i64 %p$b, ptr %t$42$1
+  %t$46 = alloca [2 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$46, i8 0, i64 16, i1 false)
+  %t$47 = call i64 @sprout_gc_push_scan_root(ptr %t$46, i64 16)
+  %t$42 = getelementptr i64, ptr %t$46, i64 0
+  store i64 %p$single$in, ptr %t$42
+  %t$43 = getelementptr i64, ptr %t$46, i64 1
+  store i64 %p$b$in, ptr %t$43
+  %t$44 = alloca i64
+  store i64 %p$i$in, ptr %t$44
+  %t$45 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$single = load i64, ptr %t$42
+  %p$b = load i64, ptr %t$43
+  %p$i = load i64, ptr %t$44
   %t$0 = call i64 @sprout_alloc_closure(i64 16, i64 1)
   %t$0$raw = inttoptr i64 %t$0 to ptr
   store ptr @__sprout_ir_lambda_63, ptr %t$0$raw
   %t$0$raw$slot$1 = getelementptr i64, ptr %t$0$raw, i64 1
   store i64 %p$single, ptr %t$0$raw$slot$1
-  %t$44 = alloca i64
-  store i64 %t$0, ptr %t$44
-  %t$45 = call i64 @sprout_gc_push_i64_root(ptr %t$44)
+  %t$48 = alloca i64
+  store i64 %t$0, ptr %t$48
+  %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
   %t$1$st = call i128 @stdlib.bytes.find_byte_from_worker(i64 %t$0, i64 %p$i, i64 %p$b)
   %t$1 = trunc i128 %t$1$st to i64
   %t$1$hi = lshr i128 %t$1$st, 64
   %t$2 = trunc i128 %t$1$hi to i64
-  %t$46 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$50 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_3
 arm_0_3:
   %t$5 = add i64 0, 0
@@ -27671,8 +27692,11 @@ ovfpanic_26:
   call i64 @panic(i64 %t$28)
   unreachable
 ovfok_26:
-  %t$29 = call i64 @stdlib.log.find_seq(i64 %p$single, i64 %p$b, i64 %t$26)
-  br label %join_23
+  store i64 %p$single, ptr %t$42
+  store i64 %p$b, ptr %t$43
+  store i64 %t$26, ptr %t$44
+  call void @llvm.stackrestore(ptr %t$45)
+  br label %tco_loop
 else_23:
   %t$30 = call i64 @sprout_alloc_tuple_blob(i64 16)
   %t$30$ptr = inttoptr i64 %t$30 to ptr
@@ -27680,17 +27704,17 @@ else_23:
   store i64 %t$2, ptr %t$30$s0
   %t$30$s1 = getelementptr i64, ptr %t$30$ptr, i64 1
   store i64 %t$14, ptr %t$30$s1
-  %t$47 = alloca i64
-  store i64 %t$30, ptr %t$47
-  %t$48 = call i64 @sprout_gc_push_i64_root(ptr %t$47)
+  %t$51 = alloca i64
+  store i64 %t$30, ptr %t$51
+  %t$52 = call i64 @sprout_gc_push_i64_root(ptr %t$51)
   %t$31 = call i64 @sprout_alloc_obj(i64 1, i64 1)
   %t$31$ptr = inttoptr i64 %t$31 to ptr
   %t$31$f0 = getelementptr i64, ptr %t$31$ptr, i64 0
   store i64 %t$30, ptr %t$31$f0
-  %t$49 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$53 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_23
 join_23:
-  %t$24 = phi i64 [%t$29, %ovfok_26], [%t$31, %else_23]
+  %t$24 = phi i64 [%t$31, %else_23]
   br label %join_18
 arm_1_18:
   call void @sprout_abort_match()
@@ -27708,7 +27732,7 @@ join_3:
   %t$35 = icmp eq i64 %t$33, %t$34
   br i1 %t$35, label %wrepack_hit_34, label %wrepack_next_34
 wrepack_hit_34:
-  %t$50 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$54 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$37$lo = zext i64 %t$33 to i128
   %t$37$hw = zext i64 0 to i128
   %t$37$hi = shl i128 %t$37$hw, 64
@@ -27722,7 +27746,7 @@ wrepack_hit_38:
   %t$40$fptr = inttoptr i64 %t$4 to ptr
   %t$40$fgep = getelementptr inbounds i64, ptr %t$40$fptr, i64 0
   %t$40 = load i64, ptr %t$40$fgep
-  %t$51 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$55 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$41$lo = zext i64 %t$33 to i128
   %t$41$hw = zext i64 %t$40 to i128
   %t$41$hi = shl i128 %t$41$hw, 64

@@ -862,8 +862,17 @@ wrepack_next_28:
   unreachable
 }
 
-define i128 @lookup_worker(i64 %p$key, i64 %p$settings) {
+define i128 @lookup_worker(i64 %p$key$in, i64 %p$settings$in) {
 entry:
+  %t$27 = alloca i64
+  store i64 %p$key$in, ptr %t$27
+  %t$28 = alloca i64
+  store i64 %p$settings$in, ptr %t$28
+  %t$29 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$key = load i64, ptr %t$27
+  %p$settings = load i64, ptr %t$28
   %t$0 = call i64 @sprout_tag(i64 %p$settings)
   br label %arm_0_1
 arm_0_1:
@@ -897,27 +906,22 @@ body_1_1:
   %t$17 = trunc i64 %t$12 to i1
   br i1 %t$17, label %then_13, label %else_13
 then_13:
-  %t$27 = alloca i64
-  store i64 %t$10, ptr %t$27
-  %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
+  %t$30 = alloca i64
+  store i64 %t$10, ptr %t$30
+  %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
   %t$15 = call i64 @sprout_alloc_obj(i64 1, i64 1)
   %t$15$ptr = inttoptr i64 %t$15 to ptr
   %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
   store i64 %t$10, ptr %t$15$f0
-  %t$29 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$32 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_13
 else_13:
-  %t$30 = alloca i64
-  store i64 %t$11, ptr %t$30
-  %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
-  %t$32 = alloca i64
-  store i64 %p$key, ptr %t$32
-  %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$16 = call i64 @lookup(i64 %p$key, i64 %t$11)
-  %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
-  br label %join_13
+  store i64 %p$key, ptr %t$27
+  store i64 %t$11, ptr %t$28
+  call void @llvm.stackrestore(ptr %t$29)
+  br label %tco_loop
 join_13:
-  %t$14 = phi i64 [%t$15, %then_13], [%t$16, %else_13]
+  %t$14 = phi i64 [%t$15, %then_13]
   br label %join_1
 arm_2_1:
   call void @sprout_abort_match()
