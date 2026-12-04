@@ -34848,8 +34848,22 @@ entry:
   ret i64 %t$5
 }
 
-define i128 @accum_digits_worker(i64 %p$s, i64 %p$i, i64 %p$acc, i64 %p$seen) {
+define i128 @accum_digits_worker(i64 %p$s$in, i64 %p$i$in, i64 %p$acc$in, i64 %p$seen$in) {
 entry:
+  %t$93 = alloca i64
+  store i64 %p$s$in, ptr %t$93
+  %t$94 = alloca i64
+  store i64 %p$i$in, ptr %t$94
+  %t$95 = alloca i64
+  store i64 %p$acc$in, ptr %t$95
+  %t$96 = alloca i64
+  store i64 %p$seen$in, ptr %t$96
+  br label %tco_loop
+tco_loop:
+  %p$s = load i64, ptr %t$93
+  %p$i = load i64, ptr %t$94
+  %p$acc = load i64, ptr %t$95
+  %p$seen = load i64, ptr %t$96
   %t$0 = icmp eq i64 %p$s, 0
   br i1 %t$0, label %ibr_null_0, label %ibr_hdr_0
 ibr_null_0:
@@ -35018,14 +35032,13 @@ ovfpanic_76:
   unreachable
 ovfok_76:
   %t$79 = add i64 0, 1
-  %t$93 = alloca i64
   store i64 %p$s, ptr %t$93
-  %t$94 = call i64 @sprout_gc_push_i64_root(ptr %t$93)
-  %t$80 = call i64 @accum_digits(i64 %p$s, i64 %t$65, i64 %t$76, i64 %t$79)
-  %t$95 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_61
+  store i64 %t$65, ptr %t$94
+  store i64 %t$76, ptr %t$95
+  store i64 %t$79, ptr %t$96
+  br label %tco_loop
 join_61:
-  %t$62 = phi i64 [%t$63, %then_61], [%t$80, %ovfok_76]
+  %t$62 = phi i64 [%t$63, %then_61]
   br label %join_44
 join_44:
   %t$45 = phi i64 [%t$46, %then_44], [%t$62, %join_61]
@@ -36764,8 +36777,17 @@ wrepack_next_13:
   unreachable
 }
 
-define i128 @stdlib.tui.widgets.tree.named_worker(i64 %p$ns, i64 %p$seg) {
+define i128 @stdlib.tui.widgets.tree.named_worker(i64 %p$ns$in, i64 %p$seg$in) {
 entry:
+  %t$26 = alloca i64
+  store i64 %p$ns$in, ptr %t$26
+  %t$27 = alloca i64
+  store i64 %p$seg$in, ptr %t$27
+  %t$28 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$ns = load i64, ptr %t$26
+  %p$seg = load i64, ptr %t$27
   %t$0 = call i64 @sprout_tag(i64 %p$ns)
   br label %arm_0_1
 arm_0_1:
@@ -36796,27 +36818,22 @@ body_1_1:
   %t$16 = trunc i64 %t$11 to i1
   br i1 %t$16, label %then_12, label %else_12
 then_12:
-  %t$26 = alloca i64
-  store i64 %t$8, ptr %t$26
-  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
+  %t$29 = alloca i64
+  store i64 %t$8, ptr %t$29
+  %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
   %t$14 = call i64 @sprout_alloc_obj(i64 1, i64 1)
   %t$14$ptr = inttoptr i64 %t$14 to ptr
   %t$14$f0 = getelementptr i64, ptr %t$14$ptr, i64 0
   store i64 %t$8, ptr %t$14$f0
-  %t$28 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$31 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_12
 else_12:
-  %t$29 = alloca i64
-  store i64 %t$9, ptr %t$29
-  %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
-  %t$31 = alloca i64
-  store i64 %p$seg, ptr %t$31
-  %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$15 = call i64 @stdlib.tui.widgets.tree.named(i64 %t$9, i64 %p$seg)
-  %t$33 = call i64 @sprout_gc_pop_roots(i64 2)
-  br label %join_12
+  store i64 %t$9, ptr %t$26
+  store i64 %p$seg, ptr %t$27
+  call void @llvm.stackrestore(ptr %t$28)
+  br label %tco_loop
 join_12:
-  %t$13 = phi i64 [%t$14, %then_12], [%t$15, %else_12]
+  %t$13 = phi i64 [%t$14, %then_12]
   br label %join_1
 arm_2_1:
   call void @sprout_abort_match()

@@ -333,6 +333,13 @@ Legend:
   `str_list_member`; static constants (hand-patched seed) bring it to 227–236 MB. On #652's first
   commit the same patch recovered nothing, and on master as is it gains nothing, so the win is
   unstable. Fix: emit captureless closures as static constants, as string literals are.
+- [ ] `P3` **A worker's direct tail self-call still calls the boxed fn, allocating one `Just`.**
+  `if c then Just(x) else f(..)` is a worker tail the translator sends to
+  `translate_tail_catchall` with no phi in between, so `tco_rewrite_worker` finds no hit: the
+  worker calls boxed `@f` (which loops) and repacks its result, one allocation per outer call, not
+  per step. Fix: have `translate_tail_unboxed` emit the self-call as a back-edge, or let the
+  rewrite take a call that feeds the repack directly. `docs/compiler-internals.md` §Result-worker
+  self-TCO.
 - [ ] `P3` **The CPR worker set is not closed over tail calls, so a wrapper's worker can box.**
   `scan_workers` admits only callees some `match` scrutinises. A wrapper whose tail
   calls a function nothing else matches gets a worker, but `translate_tail_chain` finds no callee

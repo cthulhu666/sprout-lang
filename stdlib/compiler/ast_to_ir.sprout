@@ -4,6 +4,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.source as source
 import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.field_kinds as fk
 import stdlib.compiler.type_kind as type_kind
 import stdlib.compiler.scc as scc
@@ -694,9 +695,11 @@ export fn with_fresh_refs(penv: ProgEnv) -> ProgEnv !{IO} =
 # `group` is the source fn's recursive group: a call into it is never argument-routed.
 # `split` is the innermost tuple-literal match's placeholder scrutinee name and its
 # element values (translate_match); a tuple arm over that name binds the elements.
+# `worker_boxes` collects the boxed result SSA of each CPR-worker tail that was translated
+# boxed and repacked (translate_tail_catchall), for `tco_rewrite_worker`.
 type TxEnv = (prog: ProgEnv, lifted_ref: Ref (List sprout_ir.IRFunction),
               reuse_ref: Ref ReuseState, owned: Set, group: Set,
-              split: Maybe (String, Vector SplitElem))
+              split: Maybe (String, Vector SplitElem), worker_boxes: Ref (List String))
 
 # A sub-value a pattern binds: its value, or, for a tuple-literal match element whose
 # column of sub-patterns a single `match` would unbox, the (tag, payload) of the call.
@@ -719,8 +722,9 @@ fn new_tx_env(penv: ProgEnv, lifted_ref: Ref (List sprout_ir.IRFunction), owned:
               group: Set) -> TxEnv !{IO} =
   do
     reuse_ref <- ref_new(ReuseState(stack = Nil, frames = Nil))
+    boxes_ref <- ref_new(Nil)
     TxEnv(prog = penv, lifted_ref = lifted_ref, reuse_ref = reuse_ref, owned = owned, group = group,
-          split = Nothing)
+          split = Nothing, worker_boxes = boxes_ref)
 
 # A closure body's env: its own reuse state and no owned parameters. The body may run 0..n
 # times and its parameters can share `%p$name` with the enclosing function's, so none of the
@@ -5412,6 +5416,132 @@ fn tco_assemble(name: String, params: List (String, sprout_ir.IRType), ret_ty: S
                         Cons(sprout_ir.IRBr("tco_loop"), Nil)))
         new_blocks = tco_prune_dead_blocks(Cons(entry_block, loop_blocks))
 
+# --- Worker self-TCO ---------------------------------------------------------------------
+# A CPR worker `@f_worker` translates a tail it cannot unbox (a multi-arm match, a `let`) as the
+# boxed body plus a repack of the box into { tag, val } (translate_tail_catchall). Repacking the
+# value of `f(args)` is what `f_worker(args)` returns, so a boxed self-call that reaches that
+# box only through phis is a tail self-call of the worker: it becomes a back-edge to a
+# `tco_loop`, and the repack stays for the non-recursive exits. `boxes` are the repack boxes
+# the translation recorded (TxEnv.worker_boxes). The worker is returned as it is when any step
+# is unclear: no hit, a value on the way to a box with another use, or a phi left with no
+# incoming (its join block would be pruned while the repack still reads the box).
+
+# The phis (`phis`, the boxes included) and the values flowing into them through other phis or
+# as a self-call result (`vals`). A box is read by the repack; a value in `vals` must be read
+# by nothing but those phis, or the call is not the worker's result.
+type TcoChain = (phis: Set, vals: Set)
+
+fn tco_worker_chain(self_name: String, ix: TcoIndex, worklist: List String, chain: TcoChain) -> TcoChain =
+  match worklist with
+  | Nil -> chain
+  | Cons v rest ->
+      if set_member(v, chain.phis) then tco_worker_chain(self_name, ix, rest, chain)
+      else
+        match dict_get(v, ix.phis) with
+        | Nothing -> tco_worker_chain(self_name, ix, rest, chain)
+        | Just (_blk, incomings) ->
+            match tco_chain_incomings(self_name, ix, incomings, rest,
+                                      TcoChain(phis = set_insert(v, chain.phis), vals = chain.vals)) with
+            | (wl2, chain2) -> tco_worker_chain(self_name, ix, wl2, chain2)
+
+fn tco_chain_incomings(self_name: String, ix: TcoIndex, incomings: List (String, String),
+                       worklist: List String, chain: TcoChain) -> (List String, TcoChain) =
+  match incomings with
+  | Nil -> (worklist, chain)
+  | Cons (val, pred) rest ->
+      if dict_member(val, ix.phis)
+      then tco_chain_incomings(self_name, ix, rest, Cons(val, worklist),
+                               TcoChain(phis = chain.phis, vals = set_insert(val, chain.vals)))
+      else
+        match tco_self_call_in_block(val, self_name, pred, ix) with
+        | Just _ ->
+            tco_chain_incomings(self_name, ix, rest, worklist,
+                                TcoChain(phis = chain.phis, vals = set_insert(val, chain.vals)))
+        | Nothing -> tco_chain_incomings(self_name, ix, rest, worklist, chain)
+
+# Every name a non-phi op reads. A phi's incoming is not a use here (ir_rooting.op_uses is Nil).
+fn tco_used_names(blocks: List sprout_ir.IRBlock, acc: Set) -> Set =
+  match blocks with
+  | Nil -> acc
+  | Cons b rest -> tco_used_names(rest, tco_used_in_ops(tco_block_ops(b), acc))
+
+fn tco_used_in_ops(ops: List sprout_ir.IROp, acc: Set) -> Set =
+  match ops with
+  | Nil -> acc
+  | Cons op rest -> tco_used_in_ops(rest, tco_insert_all(ir_rooting.op_uses(op), acc))
+
+fn tco_insert_all(names: List String, acc: Set) -> Set =
+  match names with
+  | Nil -> acc
+  | Cons n rest -> tco_insert_all(rest, set_insert(n, acc))
+
+fn tco_any_member(names: List String, s: Set) -> Bool =
+  match names with
+  | Nil -> false
+  | Cons n rest -> set_member(n, s) || tco_any_member(rest, s)
+
+# No phi outside the chain takes one of its values.
+fn tco_vals_stay_in_chain(blocks: List sprout_ir.IRBlock, chain: TcoChain) -> Bool =
+  match blocks with
+  | Nil -> true
+  | Cons b rest -> tco_ops_vals_stay(tco_block_ops(b), chain) && tco_vals_stay_in_chain(rest, chain)
+
+fn tco_ops_vals_stay(ops: List sprout_ir.IROp, chain: TcoChain) -> Bool =
+  match ops with
+  | Nil -> true
+  | Cons op rest ->
+      match op with
+      | sprout_ir.IRPhi r _ inc ->
+          (set_member(r, chain.phis) || !tco_any_member(tco_incoming_vals(inc), chain.vals))
+            && tco_ops_vals_stay(rest, chain)
+      | _ -> tco_ops_vals_stay(rest, chain)
+
+fn tco_incoming_vals(incomings: List (String, String)) -> List String =
+  match incomings with
+  | Nil -> Nil
+  | Cons (v, _pred) rest -> Cons(v, tco_incoming_vals(rest))
+
+# The hits whose self-call passes every argument: a short list would leave a param slot unset.
+fn tco_hits_with_arity(hits: List (String, List String, String, String), arity: Int) ->
+    List(String, List String, String, String) =
+  match hits with
+  | Nil -> Nil
+  | Cons (pred, args, call_result, phi_block) rest ->
+      if list_length(args) == arity
+      then Cons((pred, args, call_result, phi_block), tco_hits_with_arity(rest, arity))
+      else tco_hits_with_arity(rest, arity)
+
+export fn tco_rewrite_worker(f: sprout_ir.IRFunction, next_idx: Int, boxes: List String,
+                             self_name: String) -> (sprout_ir.IRFunction, Int) =
+  match f with
+  | sprout_ir.IRFunction name params ret_ty blocks ->
+      match boxes with
+      | Nil -> (f, next_idx)
+      | _ ->
+          match tco_worker_hits(self_name, boxes, list_length(params), blocks) with
+          | Nil -> (f, next_idx)
+          | hits ->
+              if tco_ops_have_empty_phi_in(tco_fix_all_phis(blocks, hits))
+              then (f, next_idx)
+              else
+                match tco_build_slots(params, next_idx, Nil) with
+                | (slots, idx1) ->
+                    tco_assemble(name, params, ret_ty, blocks, hits, slots, fresh_name(idx1), idx1 + 1)
+
+fn tco_worker_hits(self_name: String, boxes: List String, arity: Int,
+                   blocks: List sprout_ir.IRBlock) -> List (String, List String, String, String) =
+  if !tco_any_member(set_to_list(chain.vals), tco_used_names(blocks, set_empty()))
+     && tco_vals_stay_in_chain(blocks, chain)
+  then tco_hits_with_arity(tco_tail_safe_hits(tco_trace_phis(self_name, ix, boxes, set_empty(), Nil), ix), arity)
+  else Nil
+  where ix = tco_index(blocks)
+        chain = tco_worker_chain(self_name, ix, boxes, TcoChain(phis = set_empty(), vals = set_empty()))
+
+fn tco_ops_have_empty_phi_in(blocks: List sprout_ir.IRBlock) -> Bool =
+  match tco_find_empty_phi_block(blocks) with
+  | Just _ -> true
+  | Nothing -> false
+
 # Apply TCO unless this is the program entry point (mirrors direct codegen's
 # is_entry exclusion). tco_rewrite is itself a no-op without a tail self-call.
 fn maybe_tco(name: String, f: sprout_ir.IRFunction, next_idx: Int) -> (sprout_ir.IRFunction, Int) =
@@ -7061,6 +7191,8 @@ fn translate_tail_catchall(body: typed_ast.TypedExpr, params: List String,
   do
     (blocks, lbl, ops, box_ssa, idx1) <-
       translate_expr(body, params, env, idx, cur_label, cur_ops, captures)
+    boxes <- ref_read(env.worker_boxes)
+    ref_write(env.worker_boxes, Cons(box_ssa, boxes))
     match fresh_name(idx1) with
     | tag_ssa ->
         emit_repack_arms(box_ssa, tag_ssa, result_adt_ctors, idx1 + 1, lbl,
@@ -7123,10 +7255,13 @@ fn emit_worker_fn(worker_name: String, self_name: String, params: List ast.Param
       translate_tail_unboxed(body, ast.param_names(params), env, 0, "entry",
                              list_builder_empty, dict_empty(), result_adt_ctors, worker_set, self_name)
     lifted <- ref_read(lifted_ref)
-    Ok((sprout_ir.IRFunction(worker_name,
-          ast_params_to_irtype_pairs(penv.transparent, params),
-          worker_ret_ty(penv.transparent, body), blocks),
-        next_idx, list_reverse(lifted)))
+    boxes <- ref_read(env.worker_boxes)
+    match tco_rewrite_worker(
+            sprout_ir.IRFunction(worker_name,
+              ast_params_to_irtype_pairs(penv.transparent, params),
+              worker_ret_ty(penv.transparent, body), blocks),
+            next_idx, boxes, self_name) with
+    | (wfn, wnext) -> Ok((wfn, wnext, list_reverse(lifted)))
 
 # What the worker passes (pre-pass and emit) both need, built once per compile: `callees` are the
 # matched callees plus the producers of argument sites, `argw` the consumers that get an

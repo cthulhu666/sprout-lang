@@ -1,0 +1,182 @@
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ir_pipeline as ir_pipeline
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# A CPR worker `@f_worker` returns its result unboxed. Its tail was translated as the boxed body
+# plus a repack, so a self tail-call inside a multi-arm match or a `let` was a call to the BOXED
+# `@f`, whose `Just` the repack then took apart. The worker now loops on its own tail self-calls
+# (`tco_rewrite_worker`), keeping the repack for the non-recursive exits.
+
+fn translate_source(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                ir_pipeline.compile_program_streaming(lowering.lower_program(typed_prog, env))
+
+fn get_ir_or_msg(src: String) -> String !{IO} =
+  do
+    match translate_source(src) with
+    | Ok ir -> ir
+    | Err msg -> "ERROR: " ++ msg
+
+# Names are unqualified: this path has no module header.
+# The text of `define i128 @<name>_worker(...)` up to the next `define`, or a sentinel when the
+# worker is missing, so no check can pass on a compile error or an absent worker.
+fn worker_of(ir: String, name: String) -> String =
+  match string.find("define i128 @" ++ name ++ "_worker(", ir) with
+  | Nothing -> "WORKER MISSING"
+  | Just start -> cut_at_next_define(string.slice(start, string.length(ir) - start, ir))
+
+fn cut_at_next_define(rest: String) -> String =
+  match string.find("\ndefine ", string.slice(1, string.length(rest) - 1, rest)) with
+  | Nothing -> rest
+  | Just stop -> string.slice(0, stop + 1, rest)
+
+fn has(hay: String, needle: String) -> Bool = string.contains(needle, hay)
+
+let maybe_decl: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "type Chain = End | Link Int Chain\n"
+
+# A list search: a two-arm match whose `Cons` arm ends in an if-chain.
+let list_src: String =
+  maybe_decl ++
+  "fn find(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> if x == k then Just(x * 2) else find(rest, k)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match find(Link(1, Link(2, Link(3, End))), 2) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+# The shape of ordmap `get`: a two-arm match whose second arm is a `let` and an if-chain.
+let tree_src: String =
+  maybe_decl ++
+  "type Tree = Leaf | Bin Tree Int Int Tree\n" ++
+  "fn get(t: Tree, k: Int) -> Maybe Int =\n" ++
+  "  match t with\n" ++
+  "  | Leaf -> Nothing\n" ++
+  "  | Bin l key v r ->\n" ++
+  "      let c = key - k\n" ++
+  "      in if c > 0 then get(l, k) else if c < 0 then get(r, k) else Just(v)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match get(Bin(Leaf, 1, 10, Leaf), 1) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+# Two fns that tail-call each other: a mutual group, left alone.
+let mutual_src: String =
+  maybe_decl ++
+  "fn ping(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> if x == k then Just(x) else pong(rest, k)\n" ++
+  "fn pong(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> ping(rest, k)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match ping(Link(1, Link(2, Link(3, End))), 2) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+# The self-call's result is taken apart by a match, so it is not in tail position. The worker
+# reaches it through `@f_worker`, not the boxed `@f`.
+let nontail_src: String =
+  maybe_decl ++
+  "fn f(n: Int) -> Maybe Int =\n" ++
+  "  match n with\n" ++
+  "  | 0 -> Nothing\n" ++
+  "  | _ ->\n" ++
+  "      match f(n - 1) with\n" ++
+  "      | Just v -> Just(v + 1)\n" ++
+  "      | Nothing -> Just(n)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match f(3) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+# `r` is the self-call's value AND the scrutinee of the match that returns it in one arm, so the
+# call is not the worker's result: the other arm adds one. Rewriting it to a jump would drop that.
+let shared_src: String =
+  maybe_decl ++
+  "fn g(n: Int) -> Maybe Int =\n" ++
+  "  let r = if n > 5 then g(n - 1) else Just(n)\n" ++
+  "  in match r with\n" ++
+  "     | Just v -> Just(v + 1)\n" ++
+  "     | Nothing -> r\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match g(8) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+# Every exit recurses, so removing the calls would leave the join with no incoming. The repack
+# reads the join's value, so the worker is left as it is.
+let all_rec_src: String =
+  maybe_decl ++
+  "fn spin(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> spin(xs, k)\n" ++
+  "  | Link x rest -> if x == k then spin(rest, k) else spin(rest, k)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match spin(End, 1) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    list_ir <- get_ir_or_msg(list_src)
+    let list_w = worker_of(list_ir, "find")
+    assert_true(state, "list: worker emitted", list_w != "WORKER MISSING")
+    assert_true(state, "list: worker has no boxed self-call", !has(list_w, "@find("))
+    assert_true(state, "list: worker loops", has(list_w, "tco_loop"))
+    assert_true(state, "list: worker still repacks", has(list_w, "wrepack_hit_"))
+
+    tree_ir <- get_ir_or_msg(tree_src)
+    let tree_w = worker_of(tree_ir, "get")
+    assert_true(state, "tree: worker emitted", tree_w != "WORKER MISSING")
+    assert_true(state, "tree: worker has no boxed self-call", !has(tree_w, "@get("))
+    assert_true(state, "tree: worker loops", has(tree_w, "tco_loop"))
+    assert_true(state, "tree: worker still repacks", has(tree_w, "wrepack_hit_"))
+
+    mutual_ir <- get_ir_or_msg(mutual_src)
+    let mutual_w = worker_of(mutual_ir, "ping")
+    assert_true(state, "mutual: worker emitted", mutual_w != "WORKER MISSING")
+    assert_true(state, "mutual: worker still calls the boxed partner", has(mutual_w, "@pong("))
+    assert_true(state, "mutual: worker does not loop", !has(mutual_w, "tco_loop"))
+
+    nontail_ir <- get_ir_or_msg(nontail_src)
+    let nontail_w = worker_of(nontail_ir, "f")
+    assert_true(state, "non-tail: worker emitted", nontail_w != "WORKER MISSING")
+    assert_true(state, "non-tail: worker keeps its recursive call", has(nontail_w, "call i128 @f_worker("))
+    assert_true(state, "non-tail: worker does not loop", !has(nontail_w, "tco_loop"))
+
+    shared_ir <- get_ir_or_msg(shared_src)
+    let shared_w = worker_of(shared_ir, "g")
+    assert_true(state, "shared value: worker emitted", shared_w != "WORKER MISSING")
+    assert_true(state, "shared value: worker keeps the boxed self-call", has(shared_w, "@g("))
+    assert_true(state, "shared value: worker does not loop", !has(shared_w, "tco_loop"))
+
+    all_rec_ir <- get_ir_or_msg(all_rec_src)
+    let all_rec_w = worker_of(all_rec_ir, "spin")
+    assert_true(state, "all-recursive: worker emitted", all_rec_w != "WORKER MISSING")
+    assert_true(state, "all-recursive: worker keeps the boxed self-call", has(all_rec_w, "@spin("))
+    assert_true(state, "all-recursive: worker does not loop", !has(all_rec_w, "tco_loop"))
+
+    summary(state)
