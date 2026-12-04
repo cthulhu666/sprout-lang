@@ -1282,16 +1282,29 @@ otherwise.
      arrow at its floor, `IO`;
    - `typecheck_question`: its scheme, the same way.
 3. **A call through a pending read gets a fresh effect variable.** When a call's callee type
-   resolves to the result variable of an obligation not yet discharged, the demanded arrow carries
-   a fresh effect variable in place of `template_eff`'s pure. The variable is made once per call
-   and used by `push_down_arg_slots` and the resolve step alike, for an argument call and a nullary
-   one. The discharge then gives it the field's floor.
+   resolves to a variable that occurs in the result type of an obligation not yet discharged, the
+   demanded arrow carries a fresh effect variable in place of `template_eff`'s pure. That covers
+   the read itself, a function taken out of a tuple, `List` or `Maybe` field
+   (`let (g, _) = r.pair in g(1)`), and a callee its own argument ties to a read
+   (`g(same(g, r.run))`): the check runs after the arguments the push-down needs, and again at the
+   resolve step while the callee is still a variable. The variable is shared by the push-down and
+   the resolve step, for an argument call and a nullary one. The discharge then gives it the
+   field's floor.
 4. **Pending reads are roots.** At both `call_roots` sites (a call, and `==` through
    `eq_via_class_method`), through one helper, the receiver and result types of the
    obligations not yet discharged join the roots (§6.10). Without them `sl` reads `both`'s variable
    at its `{}` floor at the call, and the discharge raises it too late. Item 3's variable needs the
    same: unrooted, the call would read it at `{}`. `unifier` gains a read of the pending list that
-   leaves it in place.
+   leaves it in place, and the helper builds the roots from it at each call. Item 5 bounds that
+   list by the distinct (receiver, field) pairs, so the walk is short.
+5. **Reads of one receiver share.** When a deferred read's receiver is a bare type variable and a
+   read of the same field of the same variable is already pending, the new read takes that read's
+   result variable: no obligation, root or item 3 variable of its own. A receiver that is not a bare
+   variable parks as before. No type changes: a field's scheme quantifies only the record's
+   parameters, so two reads of one receiver get the same field type at the discharge, and sharing
+   makes them equal earlier. `unifier` keeps the shared variables in a map by field and receiver,
+   cleared with the pending list; after a unification joins two receiver variables, a read keyed by
+   the other one parks its own, which costs a duplicate and no answer.
 
 `do_block_carries` keeps `no_effect_subst`: the block's type reaches the signature through
 `check_fn_body`'s unification, which keeps effects, so an arrow in `E` is bounded there.
@@ -1308,6 +1321,12 @@ otherwise.
   with a pure field. Item 3's variable meets an `!{IO}` slot and then a pure one, which is §6.10's
   `effect_rows_io_then_pure` class and property 3's exception. Master accepts it. S2c-4's aliases
   accept it again.
+- A conservative rejection: a call through a variable made before the variable is tied to a
+  deferred read, `let x = g(()) in let _ = same(g, r.run) in take_r(r)`, under `!{IO}`. The call
+  caps `g` at pure, and the field's `IO` then meets that cap. With `r: R` written it is
+  `effect_call_row_call_first`, rejected on master too, so the order of the read does not change
+  the verdict; master accepted the deferred form only because the discharge dropped the field's
+  effect. S2c-4 removes the cap.
 - `calm` (a pure field read, then `take_q`) stays accepted.
 
 **Premises.** Item 1 relaxes one direction: a pure field whose result an `!{IO}` slot or an
@@ -1320,12 +1339,26 @@ conservative rejection rests on `bind_open`'s kept binding, which S2c-4 replaces
 
 **Error messages.** No new message. The new rejections use rule 8's message, or the field message
 where the read meets a pure slot. Which error comes first does not change: a discharge failure
-still returns before the report is read, at all three report sites.
+still returns before the report is read, at all three report sites. One report moves: two reads
+of one deferred field used at two types fail at the second use, with that use's message, where the
+discharge reported "Record field type mismatch reading `.n`" at the second read
+(`field_read_shared_mismatch`). The verdict is the same, and the message is the one the same
+program gets with `p: P` written.
 
 **Cost.** The pending list lives for one declaration (`take_field_obligations` empties it at the
-end) and grows by one per deferred read. Item 4 walks it at each call whose row has an unreached
-flexible variable, and skips the walk when the list is empty. A deferred-read fixture at three
-sizes joins `just rooting-cost-gate`'s growth arm (`tests/cost/effect_rows_field_{small,large,huge}`).
+end) and holds one obligation per distinct (receiver variable, field) pair, so its length does not
+grow with the number of reads. Each call builds the roots from it (item 4) and each call whose
+callee is a variable scans it once (item 3); both cost O(pairs). After the first call through a
+shared read its variable is bound to an arrow, so later calls demand nothing and add no row
+variable. Without sharing, every read had its own obligation and its own variable per call, and a
+block of n reads cost O(n^2) to compile: 202/100 in objects and 226/100 in arena bytes per doubling
+(`tests/cost/effect_rows_field_*`, 15, 30 and 60 groups of two reads; 4.8 s against 0.12 s for 240
+groups). With it, that fixture costs 1874 / 1875 objects and 117872 / 119297 bytes per group, growth
+100/100 and 101/100, and a 240-group body compiles in 0.12 s, as on master. `effect_rows_fields_*`
+(three fields, two receivers, four pairs) is flat too: 2925 / 2924 objects, 186436 / 190060 bytes,
+growth 99/100 and 101/100. The occurs check in item 3 walks each pending result type once per call
+whose callee is a variable, which these numbers include.
+A function with many distinct unannotated receivers pays O(receivers x fields) per call.
 
 **Compatibility.** The census of §6.5 is re-run in both directions, over this repository and the
 downstream ones. Each changed verdict is listed, and a downstream one is migrated before the PR.
@@ -1347,17 +1380,24 @@ remaining sites and why each is safe. `discharge_against_record`'s comment goes,
 
 - `type_error/field_read_effect_call` (`sneakf`), `…_lambda` (`tw`), `…_slot` (`sl`), `…_let` (the
   top-level `let` form, for the report move), `…_scheme` (`g` and `p`), `…_push_down` (`t.go(\u -> u)`),
-  `…_nullary` (`r.go()` on `go: () -> Unit !{IO}`), `…_question` (`g`'s `let` through `typecheck_question`, as a REPL test) and
-  `…_instance` (a local lambda's read inside a pure instance method, with the " in instance method"
+  `…_nullary` (`r.go()` on `go: () -> Unit !{IO}`) and `…_instance` (a local lambda's read inside a pure instance method, with the " in instance method"
   suffix), each with rule 8's message and a `.fixed.spr`;
+- `tests/stdlib/compiler/test_expr_type_field_read_effect.spr`: `g`'s `let` through
+  `typecheck_question`, whose type reads `!{IO}`;
 - `type_error/field_read_effect_pure_slot`: `run_pure(r.run)`, with the field message;
+- `type_error/field_read_effect_call_before_tie`: the call before the tie, with the field message
+  and a comment that S2c-4 moves it to `run/` (master accepts it, so it fails there);
 - `type_error/field_read_effect_io_then_pure`: the conservative rejection, with a comment that S2c-4
   moves it to `run/` (passes on master as an acceptance, so it fails first by being accepted);
 - `run/field_read_effect_ok`: each shape above under `!{IO}`, printing; the receiver fixed before
-  the call; the local lambda through `list_each`; `calm`; `same(r.run, noisy)` with a pure field
+  the call; the local lambda through `list_each`; a function taken out of a tuple, `List` and
+  `Maybe` field and called; `g(same(g, r.run))`; `calm`; `same(r.run, noisy)` with a pure field
   (passes on master);
 - an `==` program for the second `call_roots` site, if one fails without item 4; otherwise the
   shared helper is its cover;
+- `run/field_read_shared` (item 5: a pure-field record read several times before its receiver is
+  fixed, at its one type, printing; passes on master) and `type_error/field_read_shared_mismatch`
+  (two reads of one field used at two types: rejected on master too, at the second read);
 - the cost fixtures, and `bce-gate` unchanged;
 - `field_access_deferred_mismatch` and the deferred-read fixtures, unchanged.
 
@@ -1526,7 +1566,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S2c-1b top-level `let` ordering~~ | **Landed** (#943). `docs/binding-group-inference-v0.md` §7.5: a `let` as a graph node, initialisation in dependency order through functions and instance methods, a cycle through a `let` an error | §7.5's tests |
 | ~~S2c-2 call rows~~ | **Landed** (#949). §6.9: a call's row read from the callee's arrow after the call's unification; the nullary demand from the callee's own thunk | §6.9's tests |
 | ~~S2c-3 rows keep variables, §6.2's checks~~ | **Landed** (#955). §6.10: a call closes what no root reaches; no floor read at `if` or a branch. §6.11: ceilings as rows, rule 3 at every write and binding, bounds carried into rows, exact both ways, rule 0, the peer join writes no effect, a negative-only top-level `let` variable reads as its ceiling; master's bindings kept | §6.10's and §6.11's tests, including one per meet cell |
-| S2c-3b deferred field reads | §6.12: the discharge meets the field as a value and keeps its effect substitution in all four `finish_field_obligations` callers, the report after it; a call through a pending read gets a fresh effect variable; pending reads are roots | §6.12's tests |
+| S2c-3b deferred field reads | §6.12: the discharge meets the field as a value and keeps its effect substitution in all four `finish_field_obligations` callers, the report after it; a call through a pending read gets a fresh effect variable; pending reads are roots; reads of one receiver share a variable | §6.12's tests |
 | S2c-4 group boundary | §6.5 item 4, the unknown callee's fresh variable (§6.9), and §6.11's removals (aliases only, freshened rigid rows, polarity reads, `commit_fn_decl` with the real substitutions): threading within a group, Q quantified and rigid, the unwritten-variable gap by identity, the diagnostic, `mkp`/`pick`; typed-tree arrows read at their floor outside Q (§6.10) | `go`, `pass`, `mkp`, `pick`, `app` in both argument orders, `sneak` (§6.9), the `bce` canary, `h` under `!{e}`, a mutual pair in both orders, two variables against rule 9, a tuple parameter, mono self-recursion, a `where` function, an imported one, `--phase effects` lines; census re-run |
 | S3 rows | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), §6.2's rules for labels (S2c-3 has their `IO`-only case), rule 9 (§6.6), the premise table (§6.7), canonical order, interface encoding, §6.8's declaration errors. The Lean model's pure < variable < `IO` order becomes sets. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5 | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |

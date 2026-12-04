@@ -2,7 +2,7 @@ module main
 
 # `f(())` is checked before `same(f, noisy)` fixes `f`. The callee is still a
 # variable at the call, so the pure cap meets IO: a call type mismatch until an
-# unknown callee gets an effect variable (effect-handlers-v0.md §6.9, S2c-3b).
+# unknown callee gets an effect variable (effect-handlers-v0.md §6.9, S2c-4).
 
 fn same(x: a, y: a) -> Unit = ()
 

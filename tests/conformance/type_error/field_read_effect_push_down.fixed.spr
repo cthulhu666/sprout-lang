@@ -1,0 +1,16 @@
+module main
+
+# field_read_effect_push_down.spr with the hint applied.
+
+type T = (go: (Unit -> Unit) -> Unit !{IO})
+
+fn take_t(t: T) -> Unit = ()
+
+fn gogo(k: Unit -> Unit) -> Unit !{IO} = print("pushed")
+
+fn f(t) -> Unit !{IO} =
+  let x = t.go(\u -> u)
+  in let _ = take_t(t)
+  in x
+
+fn main() -> Unit !{IO} = f(T(go = gogo))

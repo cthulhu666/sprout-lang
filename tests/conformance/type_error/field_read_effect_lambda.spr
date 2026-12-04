@@ -1,0 +1,20 @@
+module main
+
+# effect-handlers-v0.md §6.12: the read sits in a lambda passed to `twice`, whose row is
+# the lambda's. The discharge after `take_r(r)` gives the read its `IO`, so `tw` performs IO.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn twice(f: Int -> Int !{e}, n: Int) -> Int !{e} = f(f(n))
+
+fn tw(r) -> Int =
+  let n = twice(\k -> let _ = r.run(()) in k, 0)
+  in let _ = take_r(r)
+  in n
+#~^^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(tw(R(run = noisy))))

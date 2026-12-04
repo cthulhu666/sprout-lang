@@ -1050,8 +1050,8 @@ It reads the emitted IR of a stage-2 compile, like the arms above, so it needs n
 
 ### Effect-row arms
 
-Two more fixture families price a call's row ([effect-handlers-v0.md §6.10](effect-handlers-v0.md)):
-the roots walk in `unifier.effect_at_floor_unreached`, and variables kept in rows. Both read objects
+Four more fixture families price a call's row ([effect-handlers-v0.md §6.10](effect-handlers-v0.md)):
+the roots walk in `unifier.effect_at_floor_unreached`, and variables kept in rows. All read objects
 and arena bytes per counted line, with a growth ratio.
 
 - `effect_rows_{small,large,huge}.sprout`: one list literal of 15, 30 and 60 groups of four
@@ -1061,6 +1061,15 @@ and arena bytes per counted line, with a growth ratio.
   parameter. 2186 / 2909 objects and 172,646 / 278,666 bytes, growth 133/100 and 161/100 (budget 180). Nesting alone, with
   `inc(a)` for `both(f, inc, a)`, reads 140/100 on the same compiler, so this arm sees a jump above
   that baseline, not a drift. The roots walk adds about 1% to its per-lambda objects.
+- `effect_rows_field_*`: 15, 30 and 60 groups of two reads of a field of an untyped parameter, each
+  followed by a call through the read (`r.step(i)`, `both(r.step, inc, i)`), receiver fixed at the
+  end ([§6.12](effect-handlers-v0.md)). Reads of one field of one receiver share a variable, so the
+  pending list stays one entry long: 1874 / 1875 objects and 117,872 / 119,297 bytes per group, growth
+  100/100 and 101/100 (budget 106). Before sharing, each read added a row variable and an entry
+  every `both` call walked: 4939 / 10026 objects, growth 202/100.
+- `effect_rows_fields_*`: three fields read through two untyped parameters, four pending pairs, 15,
+  30 and 60 groups of three reads. 2925 / 2924 objects and 186,436 / 190,060 bytes per group, growth
+  99/100 and 101/100 (budget 106). It sees a cost per call that grows with the pending pairs.
 
 The `let` and `if` shapes live in the many-functions gate below: one block holding many of either
 is already superlinear in the rooting pass (BACKLOG, "Chained `let`" and "A long `match`").

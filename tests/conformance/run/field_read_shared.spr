@@ -1,0 +1,30 @@
+# Reads of one field of one receiver, before the receiver's type is fixed, share one
+# result (docs/effect-handlers-v0.md §6.12). Used at the field's one type, they print
+# what two separate reads would.
+
+type P = (n: Int, label: String)
+
+type Box a = (val: a)
+
+fn take_p(p: P) -> Unit = ()
+
+fn take_box(b: Box Int) -> Unit = ()
+
+fn show(p) -> String =
+  let a = p.n
+  in let b = p.n
+  in let c = p.label
+  in let d = p.label
+  in let _ = take_p(p)
+  in int_to_string(a + b) ++ c ++ d
+
+fn twice_val(b) -> Int =
+  let x = b.val
+  in let y = b.val
+  in let _ = take_box(b)
+  in x + y
+
+fn main() -> Unit !{IO} =
+  do
+    print(show(P(n = 20, label = "x")))
+    print(int_to_string(twice_val(Box(val = 21))))

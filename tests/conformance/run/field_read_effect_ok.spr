@@ -1,0 +1,167 @@
+module main
+
+# effect-handlers-v0.md §6.12: the accept side of the type_error/field_read_effect_*
+# fixtures. Each deferred read is declared `!{IO}` and prints; a read after its receiver
+# is fixed, a local lambda over `list_each`, a pure field and `same(r.run, noisy)` hold,
+# as do a callee taken out of a tuple, List or Maybe field and one tied by its own argument.
+
+type R = (run: Unit -> Unit !{IO})
+
+type Q = (run: Unit -> Unit)
+
+type S = (step: Int -> Int !{IO})
+
+type T = (go: (Unit -> Unit) -> Unit !{IO})
+
+type N = (go: () -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn take_q(q: Q) -> Unit = ()
+
+fn take_s(s: S) -> Unit = ()
+
+fn take_t(t: T) -> Unit = ()
+
+fn take_n(n: N) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn gogo(k: Unit -> Unit) -> Unit !{IO} = print("pushed")
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn twice(f: Int -> Int !{e}, n: Int) -> Int !{e} = f(f(n))
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = g(f(n))
+
+fn sneakf(r) -> Unit !{IO} =
+  let x = r.run(())
+  in let _ = take_r(r)
+  in x
+
+fn tw(r) -> Int !{IO} =
+  let n = twice(\k -> let _ = r.run(()) in k, 0)
+  in let _ = take_r(r)
+  in n
+
+fn sl(s) -> Int !{IO} =
+  let v = both(s.step, inc, 0)
+  in let _ = take_s(s)
+  in v
+
+fn let_form() -> Int !{IO} =
+  (\s -> let v = both(s.step, inc, 0) in let _ = take_s(s) in v) (S(step = shout_inc))
+
+let g = \r -> let h = r.run in let _ = take_r(r) in h
+
+fn p() -> Unit !{IO} = g(R(run = noisy))(())
+
+fn push_down(t) -> Unit !{IO} =
+  let x = t.go(\u -> u)
+  in let _ = take_t(t)
+  in x
+
+fn nullary(t) -> Unit !{IO} =
+  let x = t.go()
+  in let _ = take_n(t)
+  in x
+
+class Fire a
+  fn fire(x: a) -> Unit !{IO}
+
+instance Fire R
+  fn fire(r: R) -> Unit !{IO} =
+    let k = \q -> let x = q.run(()) in let _ = take_r(q) in x
+    in k(r)
+
+fn held(r) -> Unit !{IO} =
+  let h = r.run
+  in let _ = take_r(r)
+  in h(())
+
+fn fire_all(rs: List R) -> Unit !{IO} =
+  let fire = \h -> h.run(())
+  in list_each(fire, rs)
+
+type P = (pair: (Int -> Int !{IO}, Int))
+
+type H = (hs: List (Int -> Unit !{IO}))
+
+type M = (mb: Maybe (Int -> Int !{IO}))
+
+fn take_p(p: P) -> Unit = ()
+
+fn take_h(h: H) -> Unit = ()
+
+fn take_m(m: M) -> Unit = ()
+
+fn loud(n: Int) -> Int !{IO} =
+  let _ = print("loud") in n + 1
+
+fn shout(n: Int) -> Unit !{IO} = print(int_to_string(n))
+
+fn from_tuple(p) -> Int !{IO} =
+  let (g, _) = p.pair
+  in let v = g(1)
+  in let _ = take_p(p)
+  in v
+
+fn from_list(h) -> Unit !{IO} =
+  let _ = list_each(\k -> k(1), h.hs)
+  in take_h(h)
+
+fn from_maybe(m) -> Int !{IO} =
+  match m.mb with
+  | Just g ->
+      let v = g(1)
+      in let _ = take_m(m)
+      in v
+  | Nothing -> 0
+
+fn tied(r, g) -> Unit !{IO} =
+  let _ = g(same(g, r.run))
+  in take_r(r)
+
+fn calm(r) -> Unit =
+  let x = r.run(())
+  in let _ = take_q(r)
+  in x
+
+fn relaxed(r) -> Unit !{IO} =
+  let _ = same(r.run, noisy)
+  in take_q(r)
+
+fn main() -> Unit !{IO} =
+  do
+    sneakf(R(run = noisy))
+    a <- tw(R(run = noisy))
+    print(int_to_string(a))
+    b <- sl(S(step = shout_inc))
+    print(int_to_string(b))
+    c <- let_form()
+    print(int_to_string(c))
+    p()
+    push_down(T(go = gogo))
+    nullary(N(go = hello))
+    fire(R(run = noisy))
+    held(R(run = noisy))
+    fire_all([R(run = noisy), R(run = noisy)])
+    calm(Q(run = quiet))
+    relaxed(Q(run = quiet))
+    d <- from_tuple(P(pair = (loud, 0)))
+    print(int_to_string(d))
+    from_list(H(hs = [shout]))
+    e <- from_maybe(M(mb = Just(loud)))
+    print(int_to_string(e))
+    tied(R(run = noisy), noisy)
+    print("done")

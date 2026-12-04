@@ -1,0 +1,22 @@
+module main
+
+# `g(())` is checked before `same(g, r.run)` ties `g` to the read, so the pure cap on `g`
+# meets the field's IO. S2c-4 moves this to run/. With `r: R` written it is
+# `effect_call_row_call_first`, rejected on master too.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn f(r, g) -> Unit !{IO} =
+  let x = g(())
+  in let _ = same(g, r.run)
+#~^ ERROR
+  in let _ = take_r(r)
+  in x
+
+fn main() -> Unit !{IO} = f(R(run = noisy), noisy)

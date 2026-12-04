@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.12: `r.run` is read at a pure slot before `take_r(r)` fixes
+# `r`. The discharge meets the field's `IO` arrow with that slot and reports at the read.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn f(r) -> Unit !{IO} =
+  let _ = run_pure(r.run)
+#~^ ERROR
+  in take_r(r)
+
+fn main() -> Unit !{IO} = f(R(run = noisy))

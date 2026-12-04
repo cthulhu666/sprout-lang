@@ -1,0 +1,16 @@
+module main
+
+# field_read_effect_nullary.spr with the hint applied.
+
+type T = (go: () -> Unit !{IO})
+
+fn take_t(t: T) -> Unit = ()
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn f(t) -> Unit !{IO} =
+  let x = t.go()
+  in let _ = take_t(t)
+  in x
+
+fn main() -> Unit !{IO} = f(T(go = hello))

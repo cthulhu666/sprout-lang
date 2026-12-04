@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.12: a call through a pending read with a lambda argument.
+# The demanded arrow carries a fresh effect variable, which the discharge raises to `IO`.
+
+type T = (go: (Unit -> Unit) -> Unit !{IO})
+
+fn take_t(t: T) -> Unit = ()
+
+fn gogo(k: Unit -> Unit) -> Unit !{IO} = print("pushed")
+
+fn f(t) -> Unit =
+  let x = t.go(\u -> u)
+  in let _ = take_t(t)
+  in x
+#~^^^^ ERROR
+
+fn main() -> Unit !{IO} = f(T(go = gogo))

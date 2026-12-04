@@ -1,0 +1,23 @@
+module main
+
+# effect-handlers-v0.md §6.12: `s.step` fills the effect-polymorphic slot of `both`, and
+# the discharge after `take_s(s)` raises it to IO. `sl` performs IO and is declared pure.
+
+type S = (step: Int -> Int !{IO})
+
+fn take_s(s: S) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = g(f(n))
+
+fn sl(s) -> Int =
+  let v = both(s.step, inc, 0)
+  in let _ = take_s(s)
+  in v
+#~^^^^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(sl(S(step = shout_inc))))

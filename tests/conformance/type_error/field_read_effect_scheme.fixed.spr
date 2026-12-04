@@ -1,0 +1,15 @@
+module main
+
+# field_read_effect_scheme.spr with the hint applied.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+let g = \r -> let h = r.run in let _ = take_r(r) in h
+
+fn p() -> Unit !{IO} = g(R(run = noisy))(())
+
+fn main() -> Unit !{IO} = p()

@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.12: `r.run` is read before `take_r(r)` fixes `r`. The read
+# meets the field's `!{IO}` arrow, so `sneakf` performs IO and cannot be declared pure.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn sneakf(r) -> Unit =
+  let x = r.run(())
+  in let _ = take_r(r)
+  in x
+#~^^^^ ERROR
+
+fn main() -> Unit !{IO} = sneakf(R(run = noisy))

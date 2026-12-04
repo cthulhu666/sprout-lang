@@ -1,0 +1,16 @@
+module main
+
+# Two reads of one field of one receiver, before the receiver's type is fixed, used at
+# two different types: the field has one type, so one use is wrong. The reads share one
+# result, so the error is at the second use, as when `p: P` is written (§6.12).
+
+type P = (n: Int)
+
+fn take_p(p: P) -> Unit = ()
+
+fn bad(p) -> String =
+  let a = p.n
+  in let b = p.n
+  in let _ = take_p(p)
+  in int_to_string(a) ++ b
+#~^ ERROR

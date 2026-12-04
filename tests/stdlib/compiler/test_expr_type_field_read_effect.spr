@@ -1,0 +1,43 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.compiler.bundler as bundler
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# effect-handlers-v0.md §6.12: `typecheck_question` generalises after the deferred field
+# reads are discharged. A question that reads `r.run` before `take_r(r)` fixes `r` is
+# typed with the field's `!{IO}`, not with a quantified effect variable.
+
+fn stdlib_root() -> String !{IO} =
+  match envvar.read("SPROUT_STDLIB_ROOT") with
+  | Just root -> root
+  | Nothing -> "stdlib"
+
+fn record_source() -> String =
+  "type R = (run: Unit -> Unit !{IO})\n"
+    ++ "\n"
+    ++ "fn take_r(r: R) -> Unit = ()\n"
+
+let io_question: String = "\\r -> let h = r.run in let _ = take_r(r) in h"
+
+fn rendered_type(src: String, expr: String, sr: source.StdlibRoot,
+                 cache: bundler.LoadEnv) -> String !{IO} =
+  match compiler.type_of_expr_in_source(src, compiler.source_entry_path, expr, sr, Nil, cache) with
+  | Nothing -> ""
+  | Just text -> text
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    root <- stdlib_root()
+    let sr = source.StdlibRoot(root)
+    cache <- bundler.new_load_env()
+
+    io_type <- rendered_type(record_source(), io_question, sr, cache)
+    assert_true(state, "the question over an !{IO} field is typed", string.length(io_type) > 0)
+    assert_true(state, "its deferred read reports the field's effect, not a quantified variable",
+      string.contains("!{IO}", io_type))
+    summary(state)
