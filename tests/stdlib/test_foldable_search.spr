@@ -1,7 +1,7 @@
 import stdlib.test (check_eq, run_suite)
 
 # Tests for the Foldable-generic search and test combinators — `any`, `all`,
-# `find`, `index_of`, `find_map`, `count`, `member` (docs/collection-combinators-v0.md).
+# `find`, `find_index`, `index_of`, `find_map`, `count`, `member` (docs/collection-combinators-v0.md).
 #
 # These are the CONSUMERS: they return a scalar or a `Maybe`, never a
 # container, so they are keyed on the source alone and need only `Foldable`.
@@ -84,6 +84,13 @@ fn main() -> Unit !{IO} =
     check_eq("find of the empty vec is Nothing", find(is_positive, empty_vec_int()), no_int),
     check_eq("find on a record element",
       find(is_adult, people), Just (Person(name = "ada", age = 36))),
+
+    check_eq("find_index over List returns the first matching index", find_index(is_even, ints), Just(1)),
+    check_eq("find_index over Vec returns the first matching index", find_index(is_even, ints_vec), Just(1)),
+    check_eq("find_index with no match is Nothing", find_index(is_negative, ints), no_int),
+    check_eq("find_index on an empty Vec is Nothing", find_index(is_even, empty_vec_int()), no_int),
+    check_eq("find_index stops applying the predicate at the match",
+      find_index(eq(_, SearchHit), probes), Just(0)),
 
     check_eq("index_of uses zero-based indexes", index_of(1, ints), Just(0)),
     check_eq("index_of over List returns the first matching index", index_of(2, duplicate_ints), Just(1)),

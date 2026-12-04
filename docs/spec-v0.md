@@ -2398,7 +2398,7 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
   `vec_*`, `result_*`, `when_ok`, `when_error`; `stdlib.mutable`'s `mutvec_*` and
   `mutmatrix_*`; `stdlib.linvec`'s `linvec.accum`; `stdlib.list`'s `map_adjacent`), the
   `Foldable` methods and the generic functions over them (`fold`, `fold_while`, `any`,
-  `all`, `find`, `find_map`, `count`, `fold_indexed`, `min_by`, `max_by`), `Zip`'s
+  `all`, `find`, `find_index`, `find_map`, `count`, `fold_indexed`, `min_by`, `max_by`), `Zip`'s
   method with `zip_with`, and `stdlib.sort`'s `Sort` method with `sort_by`, take their
   function `local`, so a lambda passed to them may read a borrowed value, comprehensions
   included. `Functor`, `Filterable`, `Applicative`, `Monad`
@@ -4551,6 +4551,7 @@ Design: `docs/list-toolkit-v0.md` §4.2.
 any(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
 all(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
 find(pred: a -> Bool, xs: c a)     -> Maybe a  where Foldable c
+find_index(pred: local a -> Bool, xs: c a) -> Maybe Int where Foldable c
 index_of(needle: a, xs: c a)      -> Maybe Int where Foldable c, Eq a
 find_map(f: a -> Maybe b, xs: c a) -> Maybe b  where Foldable c
 count(pred: a -> Bool, xs: c a)    -> Int      where Foldable c
@@ -4560,9 +4561,10 @@ member(x: a, xs: c a)              -> Bool     where Foldable c, Eq a
 These **consumers** return a scalar or a `Maybe`. They are free functions
 over `Foldable`, and `index_of` and `member` also use `Eq` to compare elements.
 
-`find` returns the **first** element satisfying `pred`, `find_map` the first
-`Just` that `f` produces, and `index_of` the first zero-based index equal to
-`needle` in fold order. All three return `Nothing` on a miss or empty input.
+`find` returns the **first** element satisfying `pred` and `find_index` returns
+its zero-based index in fold order. `find_map` returns the first `Just` that `f`
+produces. `index_of` returns the first zero-based index of an element equal to
+`needle`. Each returns `Nothing` on a miss or empty input.
 
 The empty cases for the pair are asymmetric and deliberate: `any` of an empty
 structure is `false` and `all` of one is **`true`** — the vacuous case, since
@@ -4573,7 +4575,7 @@ matches every language that ships the pair.
 `list_member`.
 
 > **These short-circuit the traversal**, except `count`.  `any`, `all`, `find`,
-> `index_of`, `find_map` and `member` use `fold_while` (below) and stop at the
+> `find_index`, `index_of`, `find_map` and `member` use `fold_while` (below) and stop at the
 > deciding element. They take O(k) steps for k elements visited. `count` must
 > see every element by definition and is built on `fold`.  `vec_any` and
 > `vec_all` are `any`/`all` specialised to `Vec`, not faster alternatives to

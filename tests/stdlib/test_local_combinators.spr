@@ -112,6 +112,9 @@ fn any_case(xs: f Int, c: borrowing File) -> Int where Foldable f =
 fn find_case(xs: f Int, c: borrowing File) -> Int where Foldable f =
   maybe_with_default(-1, find(\x -> x > peek(c), xs))
 
+fn find_index_case(xs: f Int, c: borrowing File) -> Int where Foldable f =
+  maybe_with_default(-1, find_index(\x -> x > peek(c), xs))
+
 fn count_case(xs: f Int, c: borrowing File) -> Int where Foldable f =
   count(\x -> x > peek(c), xs)
 
@@ -133,6 +136,8 @@ fn any_vec(c: borrowing File) -> Int = any_case(vec_xs, c)
 fn find_list(c: borrowing File) -> Int = find_case(list_xs, c)
 
 fn find_vec(c: borrowing File) -> Int = find_case(vec_xs, c)
+
+fn find_index_vec(c: borrowing File) -> Int = find_index_case(vec_xs, c)
 
 fn count_list(c: borrowing File) -> Int = count_case(list_xs, c)
 
@@ -209,6 +214,7 @@ fn main() -> Unit !{IO} =
       check_eq("any over a Vec", on_file(9, any_vec), 0),
       check_eq("find over a List", on_file(3, find_list), 4),
       check_eq("find over a Vec", on_file(3, find_vec), 4),
+      check_eq("find_index over a Vec reads a borrowed value", on_file(3, find_index_vec), 3),
       check_eq("count over a List", on_file(2, count_list), 3),
       check_eq("count over a Vec", on_file(2, count_vec), 3),
       check_eq("min_by over a List", on_file(4, min_by_list), 4),

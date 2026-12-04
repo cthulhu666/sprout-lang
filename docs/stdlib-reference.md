@@ -22,6 +22,10 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
 - `partition(predicate, xs) -> (c a, c a)` (`where Filterable c` — matches, then non-matches)
 - `any(predicate, xs) -> Bool` / `all(predicate, xs) -> Bool` (`where Foldable c`)
 - `find(predicate, xs) -> Maybe a` / `find_map(f, xs) -> Maybe b` (`where Foldable c`)
+- `find_index(predicate, xs) -> Maybe Int` (`where Foldable c`) returns the zero-based index of
+  the first element satisfying the predicate in fold order, or `Nothing` on a miss. It makes
+  O(k) predicate calls for k elements visited and carries a single integer accumulator.
+  For example, `find_index(\n -> n > 3, [1, 4, 5])` returns `Just(1)`.
 - `index_of(needle, xs) -> Maybe Int` (`where Foldable c, Eq a`) returns the first zero-based
   index in fold order, or `Nothing` if absent. For `List` and `Vec`, it visits only the
   elements through the match. The cost is O(k) equality comparisons for k elements visited,
@@ -680,8 +684,8 @@ end, so none fails. All run in constant stack; `take_last` and `drop_last` count
 - `transpose(rows)` — rows become columns; O(cells + rows). A row that has run out is skipped, so
   ragged input does not round-trip: `transpose([[1], [2, 3]]) == [[1, 2], [3]]`
 
-There is no index lookup on `List`. A loop that needs the index is `fold_indexed`; a position
-kept as state wants a `Vec`.
+Use the prelude's `find_index` or `index_of` to search a `List` for a position.
+Use `fold_indexed` when each step needs its index, or a `Vec` to look up elements by index.
 
 ## stdlib.log
 

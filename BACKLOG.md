@@ -1051,8 +1051,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   O(n) *even on `Vec`*, so free functions would put two spellings of one question at different
   complexities in one prelude; doing it right needs class methods with per-instance overrides, which
   Sprout cannot soften with default bodies (`parse_class_body` collects signatures only), so both
-  become mandatory for every future instance. `list_length` is the List-only form. (c)
-  `position` for predicate-based index search. (d) a `Set` `Filterable`, gated on
+  become mandatory for every future instance. `list_length` is the List-only form.
+  (d) a `Set` `Filterable`, gated on
   `Set` getting `Functor`/`Foldable` (`Dict` has `Filterable`).
   (e) An effectful predicate (`a -> Bool !{e}`) needs `Filterable` to state `pred`'s call order,
   not B2 (`docs/effect-polymorphism-policy-v0.md`).
