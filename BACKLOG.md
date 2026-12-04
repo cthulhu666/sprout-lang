@@ -1044,7 +1044,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   complexities in one prelude; doing it right needs class methods with per-instance overrides, which
   Sprout cannot soften with default bodies (`parse_class_body` collects signatures only), so both
   become mandatory for every future instance. `list_length` is the List-only form. (c)
-  `position`/`index_of` (List-shaped, not `Foldable`-derivable). (d) a `Set` `Filterable`, gated on
+  `position` for predicate-based index search. (d) a `Set` `Filterable`, gated on
   `Set` getting `Functor`/`Foldable` (`Dict` has `Filterable`).
   (e) An effectful predicate (`a -> Bool !{e}`) needs `Filterable` to state `pred`'s call order,
   not B2 (`docs/effect-polymorphism-policy-v0.md`).
@@ -1090,7 +1090,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **collections-surface-v0 stages 2–5 are not started.** Stage 1 (specialisation) landed
   2026-11-02. Open: the re-measure (`bench/generic_vs_concrete/`), the renames (`vec_push`,
   `range_length`, `mutvec_length`), the additions (`vec_each`, `vec_flat_map`, `list_is_empty`,
-  `vec_is_empty`, `dict_size`, `dict_get_or`, `list.get`/`index_of`/`last`), the moves to
+  `vec_is_empty`, `dict_size`, `dict_get_or`, `list.get`/`last`), the moves to
   `stdlib.list` and a new `stdlib.vector`, and the removals. The proposal counted 71 sites testing
   emptiness with `list_length(…) == 0`. Not approved. `docs/collections-surface-v0.md` §6, §8.
 - [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with a

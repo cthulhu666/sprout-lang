@@ -52,6 +52,8 @@ fn main() -> Unit !{IO} =
     check_eq("find survives an instance that over-steps", find(is_even, hit_first), Just(2)),
     check_eq("find is still Nothing when nothing matches", find(is_even, miss_first), no_int),
 
+    check_eq("index_of survives an instance that over-steps", index_of(2, hit_first), Just(0)),
+
     # `find_map`: the first `Just` must not be replaced by a later `Nothing`.
     check_eq("find_map survives an instance that over-steps",
       find_map(half_if_even, hit_first), Just(1)),

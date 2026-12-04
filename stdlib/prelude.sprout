@@ -955,7 +955,7 @@ export fn partition(pred: a -> Bool, xs: c a) -> (c a, c a) where Filterable c =
 #
 # O(k) up to the deciding element: true when some element satisfies `pred`. The
 # traversal STOPS at the first hit — `fold_while` is what buys that, and it is
-# why these five are built on it rather than on `fold`. `vec_any` is this same
+# why the short-circuiting consumers use it. `vec_any` is this same
 # function specialised to `Vec`, not a faster one.
 export fn any(pred: local a -> Bool, xs: c a) -> Bool where Foldable c =
   fold_while(\ (acc, x) -> if acc then acc else pred(x), \acc -> !acc, false, xs)
@@ -971,6 +971,19 @@ export fn find(pred: local a -> Bool, xs: c a) -> Maybe a where Foldable c =
   fold_while(\ (acc, x) -> if pred(x) then Just(x) else acc,
              \acc -> match acc with | Just _ -> false | Nothing -> true,
              Nothing, xs)
+
+# O(k) comparisons for k elements visited, O(n) on a miss. Returns the first
+# zero-based index equal to `needle` in fold order, or `Nothing`.
+export fn index_of(needle: a, xs: c a) -> Maybe Int where Foldable c, Eq a =
+  let cursor = fold_while(index_of_step(needle, _, _), \i -> i >= 0, 0, xs)
+  in if cursor < 0 then Just(-1 - cursor) else Nothing
+
+# A nonnegative cursor is the next index. A negative cursor stores the match
+# as -1 - index, so the fold carries one Int and can stop at index 0 too.
+fn index_of_step(needle: a, cursor: Int, x: a) -> Int where Eq a =
+  if cursor < 0 then cursor
+  else if eq(x, needle) then -1 - cursor
+  else cursor + 1
 
 # O(k) up to the match: the first `Just` that `f` produces — search and
 # transform in one step, for when the test and the result share work.

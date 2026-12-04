@@ -167,7 +167,8 @@ after specialisation (§8 stage 2). The rest do not depend on speed.
 | `sum`, `sum_by` | new | added per type, Foldable-generic: [sum-product-v0.md](sum-product-v0.md) | replaces `vec_sum*` once D5 lands |
 | `list_union`, `list_diff`, `list_dedup`, `list_add_unique` | 96 | move → `list.union`, … | R2 |
 | `vec_slice` | 17 | move → `vector.slice`; add `vector.take`, `drop`, `last` | R2 |
-| — | new | add `list.get`, `list.index_of` (both `Maybe`), `list.last` | R2; gaps in §1 |
+| — | new | add `list.get` (`Maybe`) and `list.last` | R2; gaps in §1 |
+| `index_of` | new | added as a Foldable-generic prelude function | `List` and `Vec` use the same search |
 | `vec_any`, `vec_all`, `vec_sum`, `vec_sum_by` | 36 | remove → `any`, `all`, `sum`, `sum_by`, **after re-measure**; `vec_sum*` wait on [sum-product-v0.md](sum-product-v0.md) D5 | duplicate if equal |
 | `vec_fold_while`, `list_fold_while` | 13 | remove → `fold_while`, **after re-measure**; stay as private instance helpers | duplicate if equal |
 | `list_member`, `vec_count` | 155 | keep until a function-values design lands, then re-measure | speed, per element (§4) |
@@ -179,9 +180,8 @@ included.
 
 Hand-written copies that the new names replace are deleted in the stage that adds the name:
 `list_is_empty` (`lint_rules`) and `dict_get_or` (`bundler`, whose `(key, dict, default)` order
-flips to data-last `(key, default, dict)`) in stage 3; `list_index_of` and `list_nth_or`
-(`infer`, which returns `-1` and a default where `list.index_of` and `list.get` return `Maybe`)
-in stage 4. Left in place, each would shadow the prelude name silently (spec §3.1).
+flips to data-last `(key, default, dict)`) in stage 3, and `list_nth_or` (`infer`, which
+returns a default where `list.get` returns `Maybe`) in stage 4.
 
 Beyond the `mutvec_len` rename, `stdlib.mutable`'s style (prefixed, receiver-first) is a
 migration of its own and not part of this design.
@@ -226,8 +226,8 @@ Stages, each its own PR:
 
 Per stage: each new function gets a behaviour test in `tests/stdlib/`, including the empty case;
 `vec_fold` gets an effectful-step test and `vec_each` an order test; each renamed function's
-existing tests move with it; `sum` gets a `List`, a `Vec` and an empty case; `list.index_of` and
-`list.get` get a miss case.
+existing tests move with it; `sum` gets a `List`, a `Vec` and an empty case; `list.get`
+gets a miss case. The prelude's `index_of` has tests for both containers and a miss.
 
 ## 10. Spec and docs
 
@@ -238,10 +238,9 @@ renamed function; `list-toolkit-v0.md` §4.6.2 points here. Guidelines §6 gains
 "module-qualified modules are receiver-first" paragraph is narrowed to `stdlib.string` and
 `stdlib.bytes`, which predate it.
 
-BACKLOG: stage 1 closes P2 **Specialise generic functions at concrete types**. Stage 4 deletes item
-(c) `position`/`index_of` from **Deferred non-goals**, and edits **`stdlib.collections` is a
-7-line module** to say `stdlib.vector` is the collections module and `stdlib.collections`
-survives only as the fixture that entry describes.
+BACKLOG: stage 1 closes P2 **Specialise generic functions at concrete types**. Stage 4 edits
+**`stdlib.collections` is a 7-line module** to say `stdlib.vector` is the collections module
+and `stdlib.collections` survives only as the fixture that entry describes.
 
 ## 11. Alternatives
 

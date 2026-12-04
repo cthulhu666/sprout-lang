@@ -30,7 +30,7 @@ written out by hand.
 Goals: one spelling per verb, working on both containers, with the container
 preserved where the verb returns one.
 
-Non-goals (§7): `length`/`is_empty`, `position`/`index_of`, `take`/`drop`/`zip`,
+Non-goals (§7): `length`/`is_empty`, predicate-based `position`, `take`/`drop`/`zip`,
 an effectful predicate, `Dict`/`Set` instances.
 
 ## 3. The organising rule
@@ -38,9 +38,8 @@ an effectful predicate, `Dict`/`Set` instances.
 The survey (§4) produces one clean result: **every language splits these by
 what the verb returns, not by which container it came from.**
 
-- **Consumers** return a scalar or a `Maybe` — `any`, `all`, `find`,
-  `find_map`, `count`, `member`. They are keyed on the *source* alone, so they
-  need only `Foldable` and are plain free functions with no class change.
+- **Consumers** return a scalar or a `Maybe`. `any`, `all`, `find`,
+  `index_of`, `find_map`, `count` and `member` are free functions over `Foldable`.
 - **Producers** return the same container — `filter`, `filter_map`,
   `partition`. The class variable appears in the result, so they need
   `Filterable` methods.
@@ -79,16 +78,20 @@ PureScript's record `{no, yes}` is the outlier, and Sprout tuples already carry
 
 ## 5. Design
 
-Six free functions over `Foldable`, no class change:
+Free functions over `Foldable`:
 
 ```sprout
 any(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
 all(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
 find(pred: a -> Bool, xs: c a)     -> Maybe a  where Foldable c
+index_of(needle: a, xs: c a)      -> Maybe Int where Foldable c, Eq a
 find_map(f: a -> Maybe b, xs: c a) -> Maybe b  where Foldable c
 count(pred: a -> Bool, xs: c a)    -> Int      where Foldable c
 member(x: a, xs: c a)              -> Bool     where Foldable c, Eq a
 ```
+
+`index_of` returns the first zero-based index by equality in fold order. Its
+`fold_while` step uses one integer and takes O(k) comparisons for k visited elements.
 
 Two additions to `Filterable`, with the free functions delegating as `filter`
 already does:
@@ -147,9 +150,8 @@ inherent rather than a limitation.
   bodies (`parse_class_body` collects signatures only), so that route makes
   them mandatory for every future instance. Left out rather than shipped at the
   wrong complexity. `list_length` is the List-only form.
-- `position` / `index_of`, and `take`/`drop`/`zip` (List-shaped, not derivable
-  from `Foldable`). Since landed: `take`/`drop` in `stdlib.list`, and `zip` as the
-  `Zip` class (`docs/list-toolkit-v0.md` §4.2).
+- Predicate-based `position`. `take` and `drop` landed in `stdlib.list`, and `zip`
+  landed as the `Zip` class (`docs/list-toolkit-v0.md` §4.2).
 - An effectful predicate — **not** the `class Each` blocker, as this line said until 2026-09-08.
   Blocked on `Filterable` stating what order `pred` runs in; an effect needs one to mean anything.
   See `docs/effect-polymorphism-policy-v0.md`.
@@ -159,9 +161,10 @@ Recorded in `BACKLOG.md`.
 
 ## 8. Tests
 
-- `tests/stdlib/test_foldable_search.spr` — 44 assertions: both instances for
+- `tests/stdlib/test_foldable_search.spr` — both instances for
   every function, the vacuous cases (`any` of empty is false, `all` of empty is
-  **true**), `find` returning the *first* match, the De Morgan `all`/`any` pair
+  **true**), first-match and early-exit cases for `index_of`, `find` returning the
+  *first* match, the De Morgan `all`/`any` pair
   and the `any`/`find`/`count` agreement laws, and dictionary **forwarding**
   through `where Foldable c` callers.
 - `tests/stdlib/test_filterable.spr` — extended to 37: `filter_map` and
