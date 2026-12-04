@@ -937,13 +937,11 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 ### 5) Data Structures and Collections
 
-- [ ] `P1` **Polymorphic-keyed dicts (`Dict k v` instead of today's `String`-keyed `Dict v`).**
-  Needs (a) a `Hash a` class — pick the method signature (`-> Int` vs `-> Bytes`) and algorithm
-  (FNV-1a, Murmur3, wyhash) with runtime primitives for the primitives; (b) a runtime hashmap
-  reshape, either a callback hash or coercing keys to a canonical `Bytes`; (c) migration of every
-  `Dict` site plus the `Eq`/`ToString`/`dict_keys`/`dict_values`/`dict_entries` surface. Today's
-  `Dict` forces callers to pre-stringify, which contradicts typeclass-based design. Unblocks
-  `deriving (Hash)`.
+- [ ] `P3` **No `HashMap k v`.** Generic keys come from an ordered tree (`docs/ordmap-v0.md`); a
+  hash map would sit beside it, as Rust's `HashMap` beside `BTreeMap`. Needs a `Hash` class with
+  `deriving (Hash)`, wrapping arithmetic (every common hash multiplies mod 2^64; `*` traps), a
+  `popcount`, and a fixed-or-seeded choice. Same function names in its own module, not a shared
+  class (`docs/ordmap-v0.md` §11). Design after wrapping arithmetic lands.
 - [ ] `P2` **`Dict` order is relied on but never promised; split out `SortedDict`.** Every
   `dict_keys`/`dict_entries`/`set_to_list` returns ascending keys only because the runtime is a
   tree; 62 compiler calls read it, unmarked. Proposal: `SortedDict`/`SortedSet` promise the order,
@@ -1069,9 +1067,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   laziness.
 - [ ] `P2` **`Dict`/`Set` take only `String` keys.** They sit on runtime externs
   (`map_get(m, key: String)`), so Int keys cost an `int_to_string` per access and `dict_entries`
-  orders `"10"` before `"9"`; 6 of 31 survey problems paid for it. A pure-Sprout
-  `Map k v where Ord k` needs no builtin; measure it against the C map first. The counting helpers
-  (`dict_update`, `dict_get_or`, `frequencies`, `group_by`) belong with it.
+  orders `"10"` before `"9"`; 6 of 31 survey problems paid for it. Design: `docs/ordmap-v0.md`
+  (a pure-Sprout `OrdMap k v where Ord k`, then a benchmarked swap under `Dict`). The counting
+  helpers (`dict_update`, `dict_get_or`, `frequencies`, `group_by`) belong with it.
 - [ ] `P3` **No trapping `Vec` index read.** Index-heavy code writes `vec_get_or(i, 0, v)` with a
   meaningless fallback (7 of 31 survey problems). `mutvec_at` traps on a bad index; a `vec_at`
   would mirror it. Needs a ruling against guideline §2: is an out-of-range index our bug or caller
