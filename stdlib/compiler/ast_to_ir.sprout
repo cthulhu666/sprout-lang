@@ -695,11 +695,12 @@ export fn with_fresh_refs(penv: ProgEnv) -> ProgEnv !{IO} =
 # `group` is the source fn's recursive group: a call into it is never argument-routed.
 # `split` is the innermost tuple-literal match's placeholder scrutinee name and its
 # element values (translate_match); a tuple arm over that name binds the elements.
-# `worker_boxes` collects the boxed result SSA of each CPR-worker tail that was translated
-# boxed and repacked (translate_tail_catchall), for `tco_rewrite_worker`.
+# `worker_boxes` collects, for each CPR-worker tail that was translated boxed and repacked
+# (translate_tail_catchall), the box and the tag the repack's first op defines, for
+# `tco_rewrite_worker`.
 type TxEnv = (prog: ProgEnv, lifted_ref: Ref (List sprout_ir.IRFunction),
               reuse_ref: Ref ReuseState, owned: Set, group: Set,
-              split: Maybe (String, Vector SplitElem), worker_boxes: Ref (List String))
+              split: Maybe (String, Vector SplitElem), worker_boxes: Ref (List (String, String)))
 
 # A sub-value a pattern binds: its value, or, for a tuple-literal match element whose
 # column of sub-patterns a single `match` would unbox, the (tag, payload) of the call.
@@ -5092,17 +5093,17 @@ fn tco_index_phi_ops(lbl: String, ops: List sprout_ir.IROp, acc: Dict (String, L
 
 # A tail-call hit: (pred_label, args, call_result, phi_block).
 # phi_block == "" means a direct `call; ret` (no phi incoming to drop).
-# `guard` is the function's blocks when a hit reached through phis must pass `tco_guarded_hits`,
-# as every caller's does today; Nothing keeps every hit.
+# `guard` is the function-wide facts when a hit reached through phis must pass
+# `tco_guarded_hits`; Nothing keeps every hit.
 fn tco_collect(self_name: String, blocks: List sprout_ir.IRBlock, ix: TcoIndex,
-               guard: Maybe (List sprout_ir.IRBlock)) -> List (String, List String, String, String) =
+               guard: Maybe TcoGuardCtx) -> List (String, List String, String, String) =
   match blocks with
   | Nil -> Nil
   | Cons b rest ->
       list_append(tco_hits_for_block(self_name, b, ix, guard), tco_collect(self_name, rest, ix, guard))
 
 fn tco_hits_for_block(self_name: String, b: sprout_ir.IRBlock, ix: TcoIndex,
-                      guard: Maybe (List sprout_ir.IRBlock)) -> List (String, List String, String, String) =
+                      guard: Maybe TcoGuardCtx) -> List (String, List String, String, String) =
   match tco_ret_value(ops) with
   | Nothing -> Nil
   | Just rv ->
@@ -5110,7 +5111,7 @@ fn tco_hits_for_block(self_name: String, b: sprout_ir.IRBlock, ix: TcoIndex,
       | Just args -> Cons((tco_block_label(b), args, rv, ""), Nil)
       | Nothing ->
           match guard with
-          | Just blocks -> tco_guarded_hits(self_name, ix, blocks, Cons(rv, Nil))
+          | Just ctx -> tco_guarded_hits(self_name, ix, ctx, TcoRoot(val = rv, tag = ""))
           | Nothing -> tco_trace_phis(self_name, ix, Cons(rv, Nil), set_empty(), Nil)
   where ops = tco_block_ops(b)
 
@@ -5394,8 +5395,11 @@ fn tco_only_terminators(ops: List sprout_ir.IROp) -> Bool =
       | sprout_ir.IRRet _ -> tco_only_terminators(rest)
       | _ -> false
 
+# The guard's whole-function facts are built only for a function that has a candidate hit.
 fn tco_tail_hits(name: String, blocks: List sprout_ir.IRBlock) -> List (String, List String, String, String) =
-  tco_tail_safe_hits(tco_collect(name, blocks, ix, Just(blocks)), ix)
+  match tco_collect(name, blocks, ix, Nothing) with
+  | Nil -> Nil
+  | _ -> tco_tail_safe_hits(tco_collect(name, blocks, ix, Just(tco_guard_ctx(blocks))), ix)
   where ix = tco_index(blocks)
 
 export fn tco_rewrite(f: sprout_ir.IRFunction, next_idx: Int) -> (sprout_ir.IRFunction, Int) =
@@ -5424,21 +5428,50 @@ fn tco_assemble(name: String, params: List (String, sprout_ir.IRType), ret_ty: S
         new_blocks = tco_prune_dead_blocks(Cons(entry_block, loop_blocks))
 
 # --- The chain guard, and worker self-TCO -------------------------------------------------
-# A self-call reached through phis is a tail call only when its value IS the function's result.
-# `let r = if c then f(..) else b in match r with | Just v -> Just(v + 1) | Nothing -> r` returns
-# `r` on one path, so the call's value reaches the return, but the other arm adds one to it:
-# a jump would drop that. `tco_guarded_hits` keeps a root's hits only when no value on the way
-# to it has another use. `tco_rewrite` guards its hits from each `ret` operand; the worker
-# pass below from the repack boxes.
+# A self-call reached through phis is a tail call only when its value IS the function's result
+# and nothing runs between the call and the return. Two shapes break that:
+# - `let r = if c then f(..) else b in match r with | Just v -> Just(v + 1) | Nothing -> r`
+#   returns `r` on one path, but the other arm adds one to it. A jump would drop that.
+# - `let r = if c then f(..) else b`, then an effect, then `r`: the join block holds the effect,
+#   and the back-edge jumps over it.
+# `tco_guarded_hits` keeps a root's hits only when every join block on the way is a plain join
+# (phis and one `br`), the root's block is its phis and then its consumer, and no value on the
+# way has another use. `tco_rewrite` and mutual TCO guard their hits from each `ret` operand;
+# the worker pass below from the repack boxes.
 #
 # A CPR worker `@f_worker` translates a tail it cannot unbox (a multi-arm match, a `let`) as the
 # boxed body plus a repack of the box into { tag, val } (translate_tail_catchall). Repacking the
 # value of `f(args)` is what `f_worker(args)` returns, so a boxed self-call that reaches that
 # box only through phis is a tail self-call of the worker: it becomes a back-edge to a
 # `tco_loop`, and the repack stays for the non-recursive exits. `boxes` are the repack boxes
-# the translation recorded (TxEnv.worker_boxes). The worker is returned as it is when any step
-# is unclear: no hit, a guard failure, or a phi left with no incoming (its join block would be
-# pruned while the repack still reads the box).
+# the translation recorded (TxEnv.worker_boxes), each with the tag its `IRGetTag` defines, which
+# marks where the repack starts. The worker is returned as it is when any step is unclear: no
+# hit, a guard failure, or a phi left with no incoming (its join block would be pruned while the
+# repack still reads the box).
+
+# A chain's end: the value, and what consumes it. `tag` is "" when the block returns `val`
+# (`IRRet`), else the name its `IRGetTag(tag, val)` defines, the repack's first op.
+type TcoRoot = (val: String, tag: String)
+
+# What the guard reads from the whole function, built once: every name a non-phi op uses, and
+# every phi with its incoming values.
+type TcoGuardCtx = (used: Set, phis: List (String, List (String, String)))
+
+fn tco_guard_ctx(blocks: List sprout_ir.IRBlock) -> TcoGuardCtx =
+  TcoGuardCtx(used = tco_used_names(blocks, set_empty()), phis = tco_all_phis(blocks))
+
+fn tco_all_phis(blocks: List sprout_ir.IRBlock) -> List (String, List (String, String)) =
+  match blocks with
+  | Nil -> Nil
+  | Cons b rest -> list_append(tco_ops_phis(tco_block_ops(b)), tco_all_phis(rest))
+
+fn tco_ops_phis(ops: List sprout_ir.IROp) -> List (String, List (String, String)) =
+  match ops with
+  | Nil -> Nil
+  | Cons op rest ->
+      match op with
+      | sprout_ir.IRPhi r _ inc -> Cons((r, inc), tco_ops_phis(rest))
+      | _ -> tco_ops_phis(rest)
 
 # The phis (`phis`, the roots included) and the values flowing into them through other phis or
 # as a hit's call result (`vals`). A root is read by the return or the repack; a value in `vals`
@@ -5478,21 +5511,70 @@ fn tco_hit_results(hits: List (String, List String, String, String)) -> Set =
   | Nil -> set_empty()
   | Cons (_pred, _args, call_result, _phi) rest -> set_insert(call_result, tco_hit_results(rest))
 
-# The tail-position self-calls that reach `roots` through phis, or none when a value on the way
-# has another use.
-fn tco_guarded_hits(self_name: String, ix: TcoIndex, blocks: List sprout_ir.IRBlock,
-                    roots: List String) -> List (String, List String, String, String) =
-  match tco_tail_safe_hits(tco_trace_phis(self_name, ix, roots, set_empty(), Nil), ix) with
+# The tail-position self-calls that reach `root` through phis, or none when the guard fails.
+fn tco_guarded_hits(self_name: String, ix: TcoIndex, ctx: TcoGuardCtx,
+                    root: TcoRoot) -> List (String, List String, String, String) =
+  match tco_tail_safe_hits(tco_trace_phis(self_name, ix, Cons(root.val, Nil), set_empty(), Nil), ix) with
   | Nil -> Nil
-  | hits ->
-      if tco_chain_isolated(blocks, tco_chain(ix, tco_hit_results(hits), roots,
-                                              TcoChain(phis = set_empty(), vals = set_empty())))
-      then hits
-      else Nil
+  | hits -> if tco_guard_holds(ix, ctx, root, hits) then hits else Nil
 
-fn tco_chain_isolated(blocks: List sprout_ir.IRBlock, chain: TcoChain) -> Bool =
-  !tco_any_member(set_to_list(chain.vals), tco_used_names(blocks, set_empty()))
-    && tco_vals_stay_in_chain(blocks, chain)
+fn tco_guard_holds(ix: TcoIndex, ctx: TcoGuardCtx, root: TcoRoot,
+                   hits: List (String, List String, String, String)) -> Bool =
+  tco_root_block_ok(ix, root)
+    && tco_joins_plain(ix, root, set_to_list(chain.phis))
+    && tco_chain_isolated(ctx, chain)
+  where chain = tco_chain(ix, tco_hit_results(hits), Cons(root.val, Nil),
+                          TcoChain(phis = set_empty(), vals = set_empty()))
+
+# The root's block is its phis, then the root's consumer: nothing runs between them.
+fn tco_root_block_ok(ix: TcoIndex, root: TcoRoot) -> Bool =
+  match dict_get(root.val, ix.phis) with
+  | Nothing -> false
+  | Just (blk, _inc) ->
+      match dict_get(blk, ix.by_label) with
+      | Just b -> tco_root_ops_ok(tco_block_ops(b), root)
+      | Nothing -> false
+
+fn tco_root_ops_ok(ops: List sprout_ir.IROp, root: TcoRoot) -> Bool =
+  match ops with
+  | Nil -> false
+  | Cons op rest ->
+      match op with
+      | sprout_ir.IRPhi _ _ _ -> tco_root_ops_ok(rest, root)
+      | sprout_ir.IRRet v -> root.tag == "" && v == root.val
+      | sprout_ir.IRGetTag t s -> root.tag != "" && t == root.tag && s == root.val
+      | _ -> false
+
+# Every other phi on the chain sits in a plain join: phis and one `br`.
+fn tco_joins_plain(ix: TcoIndex, root: TcoRoot, phis: List String) -> Bool =
+  match phis with
+  | Nil -> true
+  | Cons v rest ->
+      if v == root.val then tco_joins_plain(ix, root, rest)
+      else
+        match dict_get(v, ix.phis) with
+        | Just (blk, _inc) ->
+            match dict_get(blk, ix.by_label) with
+            | Just b -> tco_ops_plain_join(tco_block_ops(b)) && tco_joins_plain(ix, root, rest)
+            | Nothing -> false
+        | Nothing -> false
+
+fn tco_ops_plain_join(ops: List sprout_ir.IROp) -> Bool =
+  match ops with
+  | Nil -> false
+  | Cons op rest ->
+      match op with
+      | sprout_ir.IRPhi _ _ _ -> tco_ops_plain_join(rest)
+      | sprout_ir.IRBr _ -> tco_no_ops(rest)
+      | _ -> false
+
+fn tco_no_ops(ops: List sprout_ir.IROp) -> Bool =
+  match ops with
+  | Nil -> true
+  | _ -> false
+
+fn tco_chain_isolated(ctx: TcoGuardCtx, chain: TcoChain) -> Bool =
+  !tco_any_member(set_to_list(chain.vals), ctx.used) && tco_vals_stay_in_chain(ctx.phis, chain)
 
 # Every name a non-phi op reads. A phi's incoming is not a use here (ir_rooting.op_uses is Nil).
 fn tco_used_names(blocks: List sprout_ir.IRBlock, acc: Set) -> Set =
@@ -5516,20 +5598,12 @@ fn tco_any_member(names: List String, s: Set) -> Bool =
   | Cons n rest -> set_member(n, s) || tco_any_member(rest, s)
 
 # No phi outside the chain takes one of its values.
-fn tco_vals_stay_in_chain(blocks: List sprout_ir.IRBlock, chain: TcoChain) -> Bool =
-  match blocks with
+fn tco_vals_stay_in_chain(phis: List (String, List (String, String)), chain: TcoChain) -> Bool =
+  match phis with
   | Nil -> true
-  | Cons b rest -> tco_ops_vals_stay(tco_block_ops(b), chain) && tco_vals_stay_in_chain(rest, chain)
-
-fn tco_ops_vals_stay(ops: List sprout_ir.IROp, chain: TcoChain) -> Bool =
-  match ops with
-  | Nil -> true
-  | Cons op rest ->
-      match op with
-      | sprout_ir.IRPhi r _ inc ->
-          (set_member(r, chain.phis) || !tco_any_member(tco_incoming_vals(inc), chain.vals))
-            && tco_ops_vals_stay(rest, chain)
-      | _ -> tco_ops_vals_stay(rest, chain)
+  | Cons (r, inc) rest ->
+      (set_member(r, chain.phis) || !tco_any_member(tco_incoming_vals(inc), chain.vals))
+        && tco_vals_stay_in_chain(rest, chain)
 
 fn tco_incoming_vals(incomings: List (String, String)) -> List String =
   match incomings with
@@ -5546,7 +5620,7 @@ fn tco_hits_with_arity(hits: List (String, List String, String, String), arity: 
       then Cons((pred, args, call_result, phi_block), tco_hits_with_arity(rest, arity))
       else tco_hits_with_arity(rest, arity)
 
-export fn tco_rewrite_worker(f: sprout_ir.IRFunction, next_idx: Int, boxes: List String,
+export fn tco_rewrite_worker(f: sprout_ir.IRFunction, next_idx: Int, boxes: List (String, String),
                              self_name: String) -> (sprout_ir.IRFunction, Int) =
   match f with
   | sprout_ir.IRFunction name params ret_ty blocks ->
@@ -5563,9 +5637,26 @@ export fn tco_rewrite_worker(f: sprout_ir.IRFunction, next_idx: Int, boxes: List
                 | (slots, idx1) ->
                     tco_assemble(name, params, ret_ty, blocks, hits, slots, fresh_name(idx1), idx1 + 1)
 
-fn tco_worker_hits(self_name: String, boxes: List String, arity: Int,
+# Each box is guarded on its own: one repack that fails leaves the others to loop.
+fn tco_worker_hits(self_name: String, boxes: List (String, String), arity: Int,
                    blocks: List sprout_ir.IRBlock) -> List (String, List String, String, String) =
-  tco_hits_with_arity(tco_guarded_hits(self_name, tco_index(blocks), blocks, boxes), arity)
+  match tco_trace_phis(self_name, ix, tco_box_vals(boxes), set_empty(), Nil) with
+  | Nil -> Nil
+  | _ -> tco_hits_with_arity(tco_boxes_hits(self_name, ix, tco_guard_ctx(blocks), boxes), arity)
+  where ix = tco_index(blocks)
+
+fn tco_box_vals(boxes: List (String, String)) -> List String =
+  match boxes with
+  | Nil -> Nil
+  | Cons (box, _tag) rest -> Cons(box, tco_box_vals(rest))
+
+fn tco_boxes_hits(self_name: String, ix: TcoIndex, ctx: TcoGuardCtx,
+                  boxes: List (String, String)) -> List (String, List String, String, String) =
+  match boxes with
+  | Nil -> Nil
+  | Cons (box, tag) rest ->
+      list_append(tco_guarded_hits(self_name, ix, ctx, TcoRoot(val = box, tag = tag)),
+                  tco_boxes_hits(self_name, ix, ctx, rest))
 
 fn tco_ops_have_empty_phi_in(blocks: List sprout_ir.IRBlock) -> Bool =
   match tco_find_empty_phi_block(blocks) with
@@ -5622,16 +5713,20 @@ fn mutual_op_calls(name: String, op: sprout_ir.IROp) -> Bool =
 # is a no-op, never an illegal musttail.  Each hit is tagged with its callee.
 fn mutual_collect_hits(targets: List (String, Int), blocks: List sprout_ir.IRBlock) ->
     List(String, (String, List String, String, String)) =
-  mutual_collect_hits_ix(targets, blocks, tco_index(blocks))
+  match mutual_collect_hits_ix(targets, blocks, ix, Nothing) with
+  | Nil -> Nil
+  | _ -> mutual_collect_hits_ix(targets, blocks, ix, Just(tco_guard_ctx(blocks)))
+  where ix = tco_index(blocks)
 
-fn mutual_collect_hits_ix(targets: List (String, Int), blocks: List sprout_ir.IRBlock, ix: TcoIndex) ->
+fn mutual_collect_hits_ix(targets: List (String, Int), blocks: List sprout_ir.IRBlock, ix: TcoIndex,
+                          guard: Maybe TcoGuardCtx) ->
     List(String, (String, List String, String, String)) =
   match targets with
   | Nil -> Nil
   | Cons (g, g_arity) rest ->
       list_append(
-        mutual_tag_hits(g, g_arity, tco_tail_safe_hits(tco_collect(g, blocks, ix, Just(blocks)), ix)),
-        mutual_collect_hits_ix(rest, blocks, ix))
+        mutual_tag_hits(g, g_arity, tco_tail_safe_hits(tco_collect(g, blocks, ix, guard), ix)),
+        mutual_collect_hits_ix(rest, blocks, ix, guard))
 
 fn mutual_tag_hits(g: String, g_arity: Int,
                    hits: List (String, List String, String, String)) ->
@@ -7222,7 +7317,7 @@ fn translate_tail_catchall(body: typed_ast.TypedExpr, params: List String,
     (blocks, lbl, ops, box_ssa, idx1) <-
       translate_expr(body, params, env, idx, cur_label, cur_ops, captures)
     boxes <- ref_read(env.worker_boxes)
-    ref_write(env.worker_boxes, Cons(box_ssa, boxes))
+    ref_write(env.worker_boxes, Cons((box_ssa, fresh_name(idx1)), boxes))
     match fresh_name(idx1) with
     | tag_ssa ->
         emit_repack_arms(box_ssa, tag_ssa, result_adt_ctors, idx1 + 1, lbl,
