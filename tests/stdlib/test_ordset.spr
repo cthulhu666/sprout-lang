@@ -1,0 +1,198 @@
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.ordset (OrdSet)
+import stdlib.ordset as ordset
+import stdlib.rng (rng_next, rng_below)
+
+# `stdlib.ordset`: a sealed wrap over `OrdMap a Unit`. Every function, four element kinds,
+# the empty and duplicate cases, the instances, and a seeded model test of the bulk
+# operations against a sorted list, with `valid` after every step.
+
+type Color (..) deriving (Eq, Ord, ToString) =
+  | Red
+  | Green
+  | Blue
+
+fn ints(xs: List Int) -> OrdSet Int =
+  ordset.from_list(xs)
+
+fn no_ints() -> OrdSet Int =
+  ordset.empty()
+
+fn monoid_empty() -> OrdSet Int =
+  mconcat([])
+
+fn elems(s: OrdSet a) -> List a =
+  ordset.to_list(s)
+
+fn ascending(n: Int) -> OrdSet Int =
+  list_fold(\ (s, i) -> ordset.insert(i, s), ordset.empty(), range_to_list(range_up(1, n)))
+
+fn descending(n: Int) -> OrdSet Int =
+  list_fold(\ (s, i) -> ordset.insert(i, s), ordset.empty(), range_to_list(range_down(n, 1)))
+
+fn remove_all(xs: List Int, s: OrdSet Int) -> OrdSet Int =
+  list_fold(\ (acc, x) -> ordset.remove(x, acc), s, xs)
+
+# --- model: a sorted list without duplicates ---
+
+fn model_insert(x: Int, xs: List Int) -> List Int =
+  match xs with
+  | [] -> [x]
+  | [y | rest] ->
+      if x < y then Cons(x, xs)
+      else if x == y then xs
+      else Cons(y, model_insert(x, rest))
+
+fn model_remove(x: Int, xs: List Int) -> List Int =
+  list_filter(\y -> y != x, xs)
+
+fn model_union(left: List Int, right: List Int) -> List Int =
+  list_fold(\ (acc, x) -> model_insert(x, acc), left, right)
+
+fn model_difference(left: List Int, right: List Int) -> List Int =
+  list_filter(\x -> !list_member(x, right), left)
+
+fn model_intersection(left: List Int, right: List Int) -> List Int =
+  list_filter(\x -> list_member(x, right), left)
+
+fn model_from_list(xs: List Int) -> List Int =
+  list_fold(\ (acc, x) -> model_insert(x, acc), [], xs)
+
+fn random_elems(count: Int, state: Int) -> List Int =
+  if count <= 0 then []
+  else
+    let s1 = rng_next(state)
+    in Cons(rng_below(s1, 256), random_elems(count - 1, s1))
+
+fn agrees(s: OrdSet Int, model: List Int) -> Bool =
+  elems(s) == model && ordset.valid(s) && ordset.size(s) == list_length(model)
+
+fn mismatch(s: OrdSet Int, model: List Int) -> Int =
+  if agrees(s, model) then 0 else 1
+
+fn model_run(left: Int, state: Int, s: OrdSet Int, model: List Int, bad: Int) -> Int =
+  if left == 0 then bad
+  else
+    let s1 = rng_next(state)
+        s2 = rng_next(s1)
+        s3 = rng_next(s2)
+        kind = rng_below(s1, 8)
+        x = rng_below(s2, 256)
+        other = random_elems(rng_below(s3, 120), s3)
+        other_set = ordset.from_list(other)
+        other_model = model_from_list(other)
+    in if kind <= 3 then model_next(left, s3, ordset.insert(x, s), model_insert(x, model), bad)
+       else if kind <= 5 then model_next(left, s3, ordset.remove(x, s), model_remove(x, model), bad)
+       else if kind == 6 then model_next(left, s3, ordset.union(s, other_set), model_union(model, other_model), bad)
+       else model_next(left, s3, ordset.difference(s, other_set), model_difference(model, other_model), bad)
+
+fn model_next(left: Int, state: Int, s: OrdSet Int, model: List Int, bad: Int) -> Int =
+  model_run(left - 1, state, s, model, bad + mismatch(s, model))
+
+# The same walk with `intersection` in place of `difference`.
+fn model_run_inter(left: Int, state: Int, s: OrdSet Int, model: List Int, bad: Int) -> Int =
+  if left == 0 then bad
+  else
+    let s1 = rng_next(state)
+        s2 = rng_next(s1)
+        other = random_elems(rng_below(s2, 200), s2)
+        grown = ordset.union(s, ordset.from_list(random_elems(rng_below(s1, 60), s1)))
+        grown_model = model_union(model, model_from_list(random_elems(rng_below(s1, 60), s1)))
+        cut = ordset.intersection(grown, ordset.from_list(other))
+        cut_model = model_intersection(grown_model, model_from_list(other))
+    in model_run_inter(left - 1, s2, cut, cut_model, bad + mismatch(grown, grown_model) + mismatch(cut, cut_model))
+
+fn main() -> Unit !{IO} =
+  let s = ints([3, 1, 2])
+      empty_ints = no_ints()
+      big = ascending(500)
+      words = ordset.from_list(["pear", "apple", "fig", "apple"])
+      pairs = ordset.from_list([(2, 1), (1, 9), (1, 2), (2, 0)])
+      colors = ordset.from_list([Blue, Red, Green, Red])
+      left = ints([1, 2, 3])
+      right = ints([3, 4])
+  in run_suite("stdlib.ordset", [
+    # --- empty ---
+    check_eq("empty size", ordset.size(empty_ints), 0),
+    check_eq("empty to_list", elems(empty_ints), []),
+    check_true("empty member", !ordset.member(1, empty_ints)),
+    check_eq("empty min", ordset.min(empty_ints), Nothing),
+    check_eq("empty max", ordset.max(empty_ints), Nothing),
+    check_true("empty valid", ordset.valid(empty_ints)),
+    check_eq("empty remove", elems(ordset.remove(1, empty_ints)), []),
+    check_eq("empty union empty", elems(ordset.union(empty_ints, empty_ints)), []),
+    check_eq("empty from_list", elems(ints([])), []),
+
+    # --- insert, member, remove ---
+    check_eq("from_list sorts and dedups", elems(s), [1, 2, 3]),
+    check_eq("from_list with duplicates", elems(ints([2, 2, 1, 2, 1])), [1, 2]),
+    check_eq("size", ordset.size(s), 3),
+    check_eq("insert a new element", elems(ordset.insert(0, s)), [0, 1, 2, 3]),
+    check_eq("insert a duplicate", elems(ordset.insert(2, s)), [1, 2, 3]),
+    check_eq("insert a duplicate keeps size", ordset.size(ordset.insert(2, s)), 3),
+    check_eq("original untouched by insert", elems(s), [1, 2, 3]),
+    check_true("member present", ordset.member(2, s)),
+    check_true("member missing", !ordset.member(9, s)),
+    check_eq("remove present", elems(ordset.remove(2, s)), [1, 3]),
+    check_eq("remove missing", elems(ordset.remove(9, s)), [1, 2, 3]),
+    check_eq("remove the last element", elems(ordset.remove(1, ints([1]))), []),
+    check_eq("original untouched by remove", elems(s), [1, 2, 3]),
+
+    # --- min, max ---
+    check_eq("min", ordset.min(s), Just(1)),
+    check_eq("max", ordset.max(s), Just(3)),
+    check_eq("min of one", ordset.min(ints([5])), Just(5)),
+    check_eq("max of one", ordset.max(ints([5])), Just(5)),
+    check_eq("min after removing it", ordset.min(ordset.remove(1, s)), Just(2)),
+
+    # --- bulk operations ---
+    check_eq("union", elems(ordset.union(left, right)), [1, 2, 3, 4]),
+    check_eq("union with empty", elems(ordset.union(left, empty_ints)), [1, 2, 3]),
+    check_eq("difference", elems(ordset.difference(left, right)), [1, 2]),
+    check_eq("difference of the same", elems(ordset.difference(left, left)), []),
+    check_eq("difference with empty", elems(ordset.difference(left, empty_ints)), [1, 2, 3]),
+    check_eq("difference of empty", elems(ordset.difference(empty_ints, left)), []),
+    check_eq("intersection", elems(ordset.intersection(left, right)), [3]),
+    check_eq("intersection disjoint", elems(ordset.intersection(left, ints([8, 9]))), []),
+    check_eq("intersection with empty", elems(ordset.intersection(left, empty_ints)), []),
+    check_true("union valid", ordset.valid(ordset.union(big, ascending(200)))),
+    check_eq("union size", ordset.size(ordset.union(big, ints([499, 500, 501, 502]))), 502),
+
+    # --- other element kinds ---
+    check_eq("String elements", elems(words), ["apple", "fig", "pear"]),
+    check_true("String member", ordset.member("fig", words)),
+    check_eq("tuple elements", elems(pairs), [(1, 2), (1, 9), (2, 0), (2, 1)]),
+    check_true("tuple member", ordset.member((2, 0), pairs)),
+    check_true("tuple missing", !ordset.member((0, 0), pairs)),
+    check_eq("deriving Ord elements", elems(colors), [Red, Green, Blue]),
+    check_true("deriving Ord member", ordset.member(Green, colors)),
+    check_eq("deriving Ord min", ordset.min(colors), Just (Red)),
+    check_eq("deriving Ord max", ordset.max(colors), Just (Blue)),
+
+    # --- balance ---
+    check_true("ascending inserts stay balanced", ordset.valid(big)),
+    check_true("descending inserts stay balanced", ordset.valid(descending(500))),
+    check_eq("ascending and descending agree", elems(descending(100)), elems(ascending(100))),
+    check_true("removing half stays balanced", ordset.valid(remove_all(range_to_list(range_up(1, 250)), big))),
+    check_eq("removing half leaves half", ordset.size(remove_all(range_to_list(range_up(1, 250)), big)), 250),
+    check_eq("removing everything", elems(remove_all(range_to_list(range_up(1, 500)), big)), []),
+
+    # --- instances ---
+    check_true("Eq ignores insertion order", ints([1, 2, 3]) == ints([3, 1, 2])),
+    check_true("Eq on elements", !(ints([1, 2]) == ints([1, 3]))),
+    check_true("Eq on sizes", !(ints([1, 2]) == ints([1, 2, 3]))),
+    check_true("Eq on empties", empty_ints == no_ints()),
+    check_eq("ToString", to_string(s), "{1, 2, 3}"),
+    check_eq("ToString empty", to_string(empty_ints), "{}"),
+    check_eq("ToString strings", to_string(words), "{apple, fig, pear}"),
+    check_eq("Semigroup", elems(left ++ right), [1, 2, 3, 4]),
+    check_eq("Monoid concat_all", elems(mconcat([left, right, ints([0])])), [0, 1, 2, 3, 4]),
+    check_eq("Monoid of nothing", elems(monoid_empty()), []),
+
+    # --- model: bulk operations against a sorted list ---
+    check_eq("model corpus, seed 1", model_run(300, 1, empty_ints, [], 0), 0),
+    check_eq("model corpus, seed 20261204", model_run(300, 20261204, empty_ints, [], 0), 0),
+    check_eq("model corpus, seed 7", model_run(300, 7, empty_ints, [], 0), 0),
+    check_eq("intersection corpus, seed 3", model_run_inter(100, 3, empty_ints, [], 0), 0),
+    check_eq("intersection corpus, seed 11", model_run_inter(100, 11, empty_ints, [], 0), 0)
+  ])

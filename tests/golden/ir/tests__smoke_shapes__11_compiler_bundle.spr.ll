@@ -1044,8 +1044,8 @@ declare i64 @term_read_avail(i64, i64)
 @.str.901 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c" \00" }
 @.str.902 = private unnamed_addr constant { i64, [44 x i8] } { i64 704522, [44 x i8] c":help :quit :q :exit :type :t :instances :i\00" }
 @.str.903 = private unnamed_addr constant { i64, [83 x i8] } { i64 1343498, [83 x i8] c"args argv bits bytes chan collections compiler crypto env fs hex http http_client \00" }
-@.str.904 = private unnamed_addr constant { i64, [89 x i8] } { i64 1441802, [89 x i8] c"http_middleware http_server json linheap linvec list log math mutable net process regex \00" }
-@.str.905 = private unnamed_addr constant { i64, [92 x i8] } { i64 1490954, [92 x i8] c"repl rng scram sort stamped string task template terminal test time unsafe url uuid version\00" }
+@.str.904 = private unnamed_addr constant { i64, [97 x i8] } { i64 1572874, [97 x i8] c"http_middleware http_server json linheap linvec list log math mutable net ordmap ordset process \00" }
+@.str.905 = private unnamed_addr constant { i64, [98 x i8] } { i64 1589258, [98 x i8] c"regex repl rng scram sort stamped string task template terminal test time unsafe url uuid version\00" }
 @.str.906 = private unnamed_addr constant { i64, [22 x i8] } { i64 344074, [22 x i8] c"stdlib/prelude.sprout\00" }
 @.str.907 = private unnamed_addr constant { i64, [13 x i8] } { i64 196618, [13 x i8] c"cannot read \00" }
 @__sprout_sclo.__sprout_ir_eta_stdlib.compiler.parser.surface_exported_globals_17 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.compiler.parser.surface_exported_globals_17 }
@@ -56767,7 +56767,7 @@ entry:
   %t$0 = call i64 @vec_empty()
   %t$1 = getelementptr inbounds { i64, [83 x i8] }, ptr @.str.903, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
-  %t$3 = getelementptr inbounds { i64, [89 x i8] }, ptr @.str.904, i64 0, i32 1, i64 0
+  %t$3 = getelementptr inbounds { i64, [97 x i8] }, ptr @.str.904, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
   %t$10 = alloca i64
   store i64 %t$0, ptr %t$10
@@ -56780,7 +56780,7 @@ entry:
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
   %t$5 = call i64 @__tc_Semigroup_String_append(i64 %t$2, i64 %t$4)
   %t$16 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$6 = getelementptr inbounds { i64, [92 x i8] }, ptr @.str.905, i64 0, i32 1, i64 0
+  %t$6 = getelementptr inbounds { i64, [98 x i8] }, ptr @.str.905, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
   %t$17 = alloca i64
   store i64 %t$5, ptr %t$17

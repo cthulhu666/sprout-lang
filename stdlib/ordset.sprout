@@ -1,0 +1,111 @@
+module stdlib.ordset
+
+import stdlib.ordmap (OrdMap)
+import stdlib.ordmap as ordmap
+import stdlib.string as string
+
+# A persistent set of any `Ord` element, iterated in ascending order. Call it qualified
+# (`ordset.insert`), data last. It is `stdlib.ordmap`'s tree with `Unit` values, sealed, so
+# the cost of each function is that of its map twin. The instances are written by hand:
+# there is no `Eq Unit` or `ToString Unit` to derive them through.
+export wrap OrdSet a = OrdMap a Unit
+
+# O(1).
+export fn empty() -> OrdSet a =
+  OrdSet(ordmap.empty())
+
+# O(1): the size is stored.
+export fn size(s: OrdSet a) -> Int =
+  match s with
+  | OrdSet m -> ordmap.size(m)
+
+# O(log n).
+export fn member(x: a, s: OrdSet a) -> Bool where Ord a =
+  match s with
+  | OrdSet m -> ordmap.member(x, m)
+
+# O(log n): path-copies the root-to-element path. An element already present is replaced.
+export fn insert(x: a, s: OrdSet a) -> OrdSet a where Ord a =
+  match s with
+  | OrdSet m -> OrdSet(ordmap.set(x, (), m))
+
+# O(log n): an element that is not present leaves the set as it was.
+export fn remove(x: a, s: OrdSet a) -> OrdSet a where Ord a =
+  match s with
+  | OrdSet m -> OrdSet(ordmap.remove(x, m))
+
+# O(n log n): duplicates collapse.
+export fn from_list(xs: List a) -> OrdSet a where Ord a =
+  list_fold(\ (acc, x) -> insert(x, acc), empty(), xs)
+
+# O(n): the elements in ascending order.
+export fn to_list(s: OrdSet a) -> List a =
+  match s with
+  | OrdSet m -> list_reverse(ordmap.fold(cons_key, Nil, m))
+
+fn cons_key(acc: List a, key: a, _: Unit) -> List a =
+  Cons(key, acc)
+
+# O(m log(n/m + 1)) for m <= n.
+export fn union(left: OrdSet a, right: OrdSet a) -> OrdSet a where Ord a =
+  match left with
+  | OrdSet lm ->
+      match right with
+      | OrdSet rm -> OrdSet(ordmap.union(lm, rm))
+
+# O(m log(n/m + 1)) for m <= n: the elements of `left` that `right` lacks. The minuend is
+# first, against the data-last rule, as `set_diff` and `list_diff`: `s |> difference(t)` is
+# `t` minus `s`.
+export fn difference(left: OrdSet a, right: OrdSet a) -> OrdSet a where Ord a =
+  match left with
+  | OrdSet lm ->
+      match right with
+      | OrdSet rm -> OrdSet(ordmap.difference(lm, rm))
+
+# O(m log(n/m + 1)) for m <= n.
+export fn intersection(left: OrdSet a, right: OrdSet a) -> OrdSet a where Ord a =
+  match left with
+  | OrdSet lm ->
+      match right with
+      | OrdSet rm -> OrdSet(ordmap.intersection(lm, rm))
+
+# O(log n): the smallest element.
+export fn min(s: OrdSet a) -> Maybe a =
+  match s with
+  | OrdSet m ->
+      match ordmap.min_entry(m) with
+      | Just (x, _) -> Just(x)
+      | Nothing -> Nothing
+
+# O(log n): the largest element.
+export fn max(s: OrdSet a) -> Maybe a =
+  match s with
+  | OrdSet m ->
+      match ordmap.max_entry(m) with
+      | Just (x, _) -> Just(x)
+      | Nothing -> Nothing
+
+# O(n): whether the tree keeps its invariants (see `ordmap.valid`). For tests.
+export fn valid(s: OrdSet a) -> Bool where Ord a =
+  match s with
+  | OrdSet m -> ordmap.valid(m)
+
+# Equal sizes and equal elements in order. O(n).
+instance Eq (OrdSet a) where Eq a
+  fn eq(left: OrdSet a, right: OrdSet a) -> Bool =
+    size(left) == size(right) && to_list(left) == to_list(right)
+
+# `{a, b}` in ascending order, as `Set`. O(n).
+instance ToString (OrdSet a) where ToString a
+  fn to_string(s: OrdSet a) -> String =
+    "{" ++ string.join(", ", list_map(to_string, to_list(s))) ++ "}"
+
+# O(m log(n/m + 1)).
+instance Semigroup (OrdSet a) where Ord a
+  fn append(left: OrdSet a, right: OrdSet a) -> OrdSet a =
+    union(left, right)
+
+instance Monoid (OrdSet a) where Ord a
+  fn empty() -> OrdSet a = OrdSet(ordmap.empty())
+  fn concat_all(xs: List (OrdSet a)) -> OrdSet a =
+    list_fold(\ (acc, s) -> union(acc, s), empty(), xs)

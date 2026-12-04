@@ -160,6 +160,10 @@ count(is_err, results)                       # vs. a match whose arms are true/f
 `is_just(m)` and then unwrapping `m` asks twice; `match` once. A key's presence
 in a `Dict` is `dict_member`, which says what you mean.
 
+A `Dict` takes `String` keys only. For a map keyed by an `Int`, a tuple or a `deriving (Ord)`
+type, use `stdlib.ordmap` (`ordmap.get(key, m)`, `ordmap.set(key, value, m)`), and
+`stdlib.ordset` for a set: no `int_to_string` per access, and `ordmap.keys` is in key order.
+
 `map` and `and_then` work over any `Functor`/`Monad` — `Maybe`, `Result`, and
 `List` — so the same two names cover every container; `Result` adds
 `result_map_error`/`result_with_default`. Still `match` directly when you branch

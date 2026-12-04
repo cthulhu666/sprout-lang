@@ -1,0 +1,534 @@
+# sprout-ignore-all lint/nullary-const-fn: `empty` is polymorphic in k and v, and a top-level `let` is monomorphic
+module stdlib.ordmap
+
+import stdlib.string as string
+
+# A persistent map from any `Ord` key to a value, iterated in ascending key order. Call it
+# qualified (`ordmap.get`), data last, as `dict_get`. The `Dict` of the prelude is a C tree
+# that takes `String` keys only; this one is written in Sprout and takes any key with an
+# `Ord` instance, including `Int`, tuples and `deriving (Ord)` types.
+#
+# The tree is weight-balanced, as Haskell's `Data.Map` (containers): each node stores the size
+# of its subtree, and `delta = 3`, `ratio = 2` (Adams 1993; Hirai and Yamamoto 2011). `link`
+# and `link2` join two trees around a key or without one, and `split` cuts a tree at a key,
+# so `union`, `difference`, `intersection` and `filter` cost O(m log(n/m + 1)) rather than
+# one insert or remove per entry.
+#
+# INVARIANTS the constructors must never break (the module exports the type without them, so
+# no other module can build or take apart a node):
+#   order    every key in `l` is below `k` and every key in `r` is above it;
+#   size     `sz` is the number of entries in the node's subtree;
+#   balance  where the two subtrees hold more than one entry between them, neither is more
+#            than `delta` times the size of the other.
+# `balance` restores the last one after a single insert or remove, and `link` and `link2`
+# after a join. `valid` checks all three.
+#
+# A union or an intersection takes the right map's value for a shared key, as `++` does.
+export type OrdMap k v =
+  | Tip
+  | Bin Int k v (OrdMap k v) (OrdMap k v)
+
+# `delta` is how lopsided a node may get; `ratio` picks a single or a double rotation.
+let delta = 3
+
+let ratio = 2
+
+# --- construction and lookup ---
+
+# O(1).
+export fn empty() -> OrdMap k v = Tip
+
+# O(1).
+export fn singleton(key: k, value: v) -> OrdMap k v =
+  Bin(1, key, value, Tip, Tip)
+
+# O(1): the size is stored.
+export fn size(m: OrdMap k v) -> Int =
+  match m with
+  | Tip -> 0
+  | Bin sz _ _ _ _ -> sz
+
+# O(1).
+export fn is_empty(m: OrdMap k v) -> Bool =
+  match m with
+  | Tip -> true
+  | Bin _ _ _ _ _ -> false
+
+# O(log n): a descent comparing with `compare`.
+export fn get(key: k, m: OrdMap k v) -> Maybe v where Ord k =
+  match m with
+  | Tip -> Nothing
+  | Bin _ k2 v l r ->
+      let c = compare(key, k2)
+      in if c < 0 then get(key, l)
+         else if c > 0 then get(key, r)
+         else Just(v)
+
+# O(log n).
+export fn get_or(key: k, fallback: v, m: OrdMap k v) -> v where Ord k =
+  match get(key, m) with
+  | Just v -> v
+  | Nothing -> fallback
+
+# O(log n): whether `key` is bound, whatever its value.
+export fn member(key: k, m: OrdMap k v) -> Bool where Ord k =
+  match m with
+  | Tip -> false
+  | Bin _ k2 _ l r ->
+      let c = compare(key, k2)
+      in if c < 0 then member(key, l)
+         else if c > 0 then member(key, r)
+         else true
+
+# --- the balance core ---
+
+fn bin(key: k, value: v, l: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  Bin(size(l) + size(r) + 1, key, value, l, r)
+
+# O(1): rebuilds a node whose subtrees were off by at most one insert or remove.
+fn balance(key: k, value: v, l: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  let sl = size(l)
+      sr = size(r)
+  in if sl + sr <= 1 then Bin(sl + sr + 1, key, value, l, r)
+     else if sr > delta * sl then rotate_left(key, value, l, r)
+     else if sl > delta * sr then rotate_right(key, value, l, r)
+     else Bin(sl + sr + 1, key, value, l, r)
+
+fn rotate_left(key: k, value: v, l: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  match r with
+  | Bin _ rk rv rl rr ->
+      if size(rl) < ratio * size(rr) then bin(rk, rv, bin(key, value, l, rl), rr)
+      else double_left(key, value, l, rk, rv, rl, rr)
+  | Tip -> panic("ordmap: rotate_left of an empty tree (internal error)")
+
+fn double_left(key: k, value: v, l: OrdMap k v, rk: k, rv: v, rl: OrdMap k v, rr: OrdMap k v) -> OrdMap k v =
+  match rl with
+  | Bin _ mk mv ml mr -> bin(mk, mv, bin(key, value, l, ml), bin(rk, rv, mr, rr))
+  | Tip -> panic("ordmap: double_left without a middle subtree (internal error)")
+
+fn rotate_right(key: k, value: v, l: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  match l with
+  | Bin _ lk lv ll lr ->
+      if size(lr) < ratio * size(ll) then bin(lk, lv, ll, bin(key, value, lr, r))
+      else double_right(key, value, lk, lv, ll, lr, r)
+  | Tip -> panic("ordmap: rotate_right of an empty tree (internal error)")
+
+fn double_right(key: k, value: v, lk: k, lv: v, ll: OrdMap k v, lr: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  match lr with
+  | Bin _ mk mv ml mr -> bin(mk, mv, bin(lk, lv, ll, ml), bin(key, value, mr, r))
+  | Tip -> panic("ordmap: double_right without a middle subtree (internal error)")
+
+# --- insert, remove, update ---
+
+# O(log n): path-copies the root-to-key path. A key already bound takes the new value.
+export fn set(key: k, value: v, m: OrdMap k v) -> OrdMap k v where Ord k =
+  match m with
+  | Tip -> Bin(1, key, value, Tip, Tip)
+  | Bin sz k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then balance(k2, v2, set(key, value, l), r)
+         else if c > 0 then balance(k2, v2, l, set(key, value, r))
+         else Bin(sz, key, value, l, r)
+
+# O(log n): a key that is not bound leaves the map as it was.
+export fn remove(key: k, m: OrdMap k v) -> OrdMap k v where Ord k =
+  match m with
+  | Tip -> Tip
+  | Bin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then balance(k2, v2, remove(key, l), r)
+         else if c > 0 then balance(k2, v2, l, remove(key, r))
+         else glue(l, r)
+
+# O(log n): `f` sees the current value, or `Nothing`, and answers the new one: `Just` binds
+# the key, `Nothing` removes it (or leaves it unbound).
+export fn update(key: k, f: Maybe v -> Maybe v, m: OrdMap k v) -> OrdMap k v where Ord k =
+  match m with
+  | Tip ->
+      match f(Nothing) with
+      | Just v -> Bin(1, key, v, Tip, Tip)
+      | Nothing -> Tip
+  | Bin sz k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then balance(k2, v2, update(key, f, l), r)
+         else if c > 0 then balance(k2, v2, l, update(key, f, r))
+         else
+           match f(Just(v2)) with
+           | Just v -> Bin(sz, key, v, l, r)
+           | Nothing -> glue(l, r)
+
+# Joins two trees whose sizes are balanced against each other, every key of `l` below every
+# key of `r`, by lifting the nearer extreme of the larger one into the root.
+fn glue(l: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  match l with
+  | Tip -> r
+  | Bin ls lk lv ll lr ->
+      match r with
+      | Tip -> l
+      | Bin rs rk rv rl rr ->
+          if ls > rs then
+            let (mk, mv, rest) = delete_find_max(lk, lv, ll, lr)
+            in balance(mk, mv, rest, r)
+          else
+            let (mk, mv, rest) = delete_find_min(rk, rv, rl, rr)
+            in balance(mk, mv, l, rest)
+
+# The smallest entry of the tree `Bin _ key value l r`, and the tree without it.
+fn delete_find_min(key: k, value: v, l: OrdMap k v, r: OrdMap k v) -> (k, v, OrdMap k v) =
+  match l with
+  | Tip -> (key, value, r)
+  | Bin _ lk lv ll lr ->
+      let (mk, mv, rest) = delete_find_min(lk, lv, ll, lr)
+      in (mk, mv, balance(key, value, rest, r))
+
+fn delete_find_max(key: k, value: v, l: OrdMap k v, r: OrdMap k v) -> (k, v, OrdMap k v) =
+  match r with
+  | Tip -> (key, value, l)
+  | Bin _ rk rv rl rr ->
+      let (mk, mv, rest) = delete_find_max(rk, rv, rl, rr)
+      in (mk, mv, balance(key, value, l, rest))
+
+# --- join and split ---
+
+# O(log n): `key` and `value` become the new smallest entry.
+fn insert_min(key: k, value: v, m: OrdMap k v) -> OrdMap k v =
+  match m with
+  | Tip -> Bin(1, key, value, Tip, Tip)
+  | Bin _ k2 v2 l r -> balance(k2, v2, insert_min(key, value, l), r)
+
+fn insert_max(key: k, value: v, m: OrdMap k v) -> OrdMap k v =
+  match m with
+  | Tip -> Bin(1, key, value, Tip, Tip)
+  | Bin _ k2 v2 l r -> balance(k2, v2, l, insert_max(key, value, r))
+
+# O(|log(size l) - log(size r)|): a tree of `l`, `key` and `r`, every key of `l` below `key`
+# and every key of `r` above it, with the two trees of any relative size.
+fn link(key: k, value: v, l: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  match l with
+  | Tip -> insert_min(key, value, r)
+  | Bin ls lk lv ll lr ->
+      match r with
+      | Tip -> insert_max(key, value, l)
+      | Bin rs rk rv rl rr ->
+          if delta * ls < rs then balance(rk, rv, link(key, value, l, rl), rr)
+          else if delta * rs < ls then balance(lk, lv, ll, link(key, value, lr, r))
+          else bin(key, value, l, r)
+
+# O(|log(size l) - log(size r)|): as `link`, with no key to put between the two trees.
+fn link2(l: OrdMap k v, r: OrdMap k v) -> OrdMap k v =
+  match l with
+  | Tip -> r
+  | Bin ls lk lv ll lr ->
+      match r with
+      | Tip -> l
+      | Bin rs rk rv rl rr ->
+          if delta * ls < rs then balance(rk, rv, link2(l, rl), rr)
+          else if delta * rs < ls then balance(lk, lv, ll, link2(lr, r))
+          else glue(l, r)
+
+# O(log n): the entries below `key`, the value bound to it if any, and the entries above.
+fn split_lookup(key: k, m: OrdMap k v) -> (OrdMap k v, Maybe v, OrdMap k v) where Ord k =
+  match m with
+  | Tip -> (Tip, Nothing, Tip)
+  | Bin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then
+           let (lt, found, gt) = split_lookup(key, l)
+           in (lt, found, link(k2, v2, gt, r))
+         else if c > 0 then
+           let (lt, found, gt) = split_lookup(key, r)
+           in (link(k2, v2, l, lt), found, gt)
+         else (l, Just(v2), r)
+
+# --- lists and folds ---
+
+# O(n log n): later pairs win a repeated key.
+export fn from_list(pairs: List (k, v)) -> OrdMap k v where Ord k =
+  list_fold(\ (acc, pair) -> set_pair(pair, acc), Tip, pairs)
+
+fn set_pair(pair: (k, v), m: OrdMap k v) -> OrdMap k v where Ord k =
+  match pair with
+  | (key, value) -> set(key, value, m)
+
+fn keys_onto(m: OrdMap k v, acc: List k) -> List k =
+  match m with
+  | Tip -> acc
+  | Bin _ key _ l r -> keys_onto(l, Cons(key, keys_onto(r, acc)))
+
+fn values_onto(m: OrdMap k v, acc: List v) -> List v =
+  match m with
+  | Tip -> acc
+  | Bin _ _ value l r -> values_onto(l, Cons(value, values_onto(r, acc)))
+
+fn entries_onto(m: OrdMap k v, acc: List (k, v)) -> List(k, v) =
+  match m with
+  | Tip -> acc
+  | Bin _ key value l r -> entries_onto(l, Cons((key, value), entries_onto(r, acc)))
+
+# O(n): one in-order walk.
+export fn keys(m: OrdMap k v) -> Vec k =
+  vec_from_list(keys_onto(m, Nil))
+
+# O(n): one in-order walk.
+export fn values(m: OrdMap k v) -> Vec v =
+  vec_from_list(values_onto(m, Nil))
+
+# O(n): one in-order walk.
+export fn entries(m: OrdMap k v) -> Vec(k, v) =
+  vec_from_list(entries_onto(m, Nil))
+
+# O(n): `step` sees each entry in ascending key order, accumulator first.
+export fn fold(step: local b -> k -> v -> b, init: b, m: OrdMap k v) -> b =
+  match m with
+  | Tip -> init
+  | Bin _ key value l r -> fold(step, step(fold(step, init, l), key, value), r)
+
+# --- bulk operations ---
+
+# O(m log(n/m + 1)) for m <= n: splits the one map at each root of the other. A shared key
+# takes the right map's value.
+export fn union(left: OrdMap k v, right: OrdMap k v) -> OrdMap k v where Ord k =
+  union_keep_first(right, left)
+
+# `first` wins a shared key.
+fn union_keep_first(first: OrdMap k v, second: OrdMap k v) -> OrdMap k v where Ord k =
+  match second with
+  | Tip -> first
+  | Bin _ _ _ _ _ ->
+      match first with
+      | Tip -> second
+      | Bin _ key value l r ->
+          let (l2, _, r2) = split_lookup(key, second)
+          in link(key, value, union_keep_first(l, l2), union_keep_first(r, r2))
+
+# O(m log(n/m + 1)) for m <= n: the entries of `left` whose key is not in `right`.
+export fn difference(left: OrdMap k v, right: OrdMap k w) -> OrdMap k v where Ord k =
+  match left with
+  | Tip -> Tip
+  | Bin _ _ _ _ _ ->
+      match right with
+      | Tip -> left
+      | Bin _ key _ rl rr ->
+          let (ll, _, lr) = split_lookup(key, left)
+          in link2(difference(ll, rl), difference(lr, rr))
+
+# O(m log(n/m + 1)) for m <= n: the keys bound in both maps, with the right map's values.
+export fn intersection(left: OrdMap k v, right: OrdMap k v) -> OrdMap k v where Ord k =
+  intersection_keep_first(right, left)
+
+# The keys of `first` that `second` also binds, with `first`'s values.
+fn intersection_keep_first(first: OrdMap k v, second: OrdMap k v) -> OrdMap k v where Ord k =
+  match first with
+  | Tip -> Tip
+  | Bin _ key value l r ->
+      match second with
+      | Tip -> Tip
+      | Bin _ _ _ _ _ ->
+          let (l2, found, r2) = split_lookup(key, second)
+              kept_l = intersection_keep_first(l, l2)
+              kept_r = intersection_keep_first(r, r2)
+          in match found with
+             | Just _ -> link(key, value, kept_l, kept_r)
+             | Nothing -> link2(kept_l, kept_r)
+
+# O(n + m): each key of `xs`, and how many times it occurs.
+export fn frequencies(xs: List k) -> OrdMap k Int where Ord k =
+  list_fold(\ (acc, x) -> update(x, count_one, acc), Tip, xs)
+
+fn count_one(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Just n -> Just(n + 1)
+  | Nothing -> Just(1)
+
+# O(n log k) for k groups: each element under its key, in input order within a group.
+export fn group_by(key_of: a -> k, xs: List a) -> OrdMap k (List a) where Ord k =
+  list_fold(\ (acc, x) -> update(key_of(x), prepend_to(x, _), acc), Tip, list_reverse(xs))
+
+fn prepend_to(x: a, group: Maybe (List a)) -> Maybe (List a) =
+  match group with
+  | Just rest -> Just(Cons(x, rest))
+  | Nothing -> Just([x])
+
+# --- ordered queries ---
+
+# O(log n): the entry with the smallest key.
+export fn min_entry(m: OrdMap k v) -> Maybe(k, v) =
+  match m with
+  | Tip -> Nothing
+  | Bin _ key value l _ ->
+      match l with
+      | Tip -> Just((key, value))
+      | Bin _ _ _ _ _ -> min_entry(l)
+
+# O(log n): the entry with the largest key.
+export fn max_entry(m: OrdMap k v) -> Maybe(k, v) =
+  match m with
+  | Tip -> Nothing
+  | Bin _ key value _ r ->
+      match r with
+      | Tip -> Just((key, value))
+      | Bin _ _ _ _ _ -> max_entry(r)
+
+# O(log n): the entry with the smallest key at or above `key`.
+export fn lookup_ge(key: k, m: OrdMap k v) -> Maybe(k, v) where Ord k =
+  lookup_ge_from(key, m, Nothing)
+
+fn lookup_ge_from(key: k, m: OrdMap k v, best: Maybe (k, v)) -> Maybe(k, v) where Ord k =
+  match m with
+  | Tip -> best
+  | Bin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then lookup_ge_from(key, l, Just((k2, v2)))
+         else if c > 0 then lookup_ge_from(key, r, best)
+         else Just((k2, v2))
+
+# O(log n): the entry with the largest key at or below `key`.
+export fn lookup_le(key: k, m: OrdMap k v) -> Maybe(k, v) where Ord k =
+  lookup_le_from(key, m, Nothing)
+
+fn lookup_le_from(key: k, m: OrdMap k v, best: Maybe (k, v)) -> Maybe(k, v) where Ord k =
+  match m with
+  | Tip -> best
+  | Bin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then lookup_le_from(key, l, best)
+         else if c > 0 then lookup_le_from(key, r, Just((k2, v2)))
+         else Just((k2, v2))
+
+# O(log n + k) for k entries: the entries with `lo <= key <= hi`, in key order. Empty when
+# `lo` is above `hi`.
+export fn range(lo: k, hi: k, m: OrdMap k v) -> Vec(k, v) where Ord k =
+  vec_from_list(range_onto(lo, hi, m, Nil))
+
+# Walks right to left, so consing builds the ascending list.
+fn range_onto(lo: k, hi: k, m: OrdMap k v, acc: List (k, v)) -> List(k, v) where Ord k =
+  match m with
+  | Tip -> acc
+  | Bin _ key value l r ->
+      if compare(key, lo) < 0 then range_onto(lo, hi, r, acc)
+      else if compare(key, hi) > 0 then range_onto(lo, hi, l, acc)
+      else range_onto(lo, hi, l, Cons((key, value), range_onto(lo, hi, r, acc)))
+
+# O(log n + k) for k entries: the entries whose key starts with `prefix`, in key order. A key
+# equal to `prefix` counts. The keys sharing a prefix are one run in `String` order, starting
+# at the first key not below the prefix.
+export fn entries_with_prefix(prefix: String, m: OrdMap String v) -> Vec (String, v) =
+  vec_from_list(prefix_onto(prefix, m, Nil))
+
+fn prefix_onto(prefix: String, m: OrdMap String v, acc: List (String, v)) -> List (String, v) =
+  match m with
+  | Tip -> acc
+  | Bin _ key value l r ->
+      if compare(key, prefix) < 0 then prefix_onto(prefix, r, acc)
+      else if string.starts_with(prefix, key) then
+        prefix_onto(prefix, l, Cons((key, value), prefix_onto(prefix, r, acc)))
+      else prefix_onto(prefix, l, acc)
+
+# --- checking ---
+
+# O(n): whether the tree keeps its three invariants (order, sizes, balance). For tests, as
+# `Data.Map.valid`.
+export fn valid(m: OrdMap k v) -> Bool where Ord k =
+  ordered_between(Nothing, Nothing, m) && sized(m) && balanced(m)
+
+fn ordered_between(lo: Maybe k, hi: Maybe k, m: OrdMap k v) -> Bool where Ord k =
+  match m with
+  | Tip -> true
+  | Bin _ key _ l r ->
+      above(lo, key) && below(hi, key) && ordered_between(lo, Just(key), l) && ordered_between(Just(key), hi, r)
+
+fn above(lo: Maybe k, key: k) -> Bool where Ord k =
+  match lo with
+  | Nothing -> true
+  | Just bound -> compare(bound, key) < 0
+
+fn below(hi: Maybe k, key: k) -> Bool where Ord k =
+  match hi with
+  | Nothing -> true
+  | Just bound -> compare(key, bound) < 0
+
+fn sized(m: OrdMap k v) -> Bool =
+  match m with
+  | Tip -> true
+  | Bin sz _ _ l r -> sz == size(l) + size(r) + 1 && sized(l) && sized(r)
+
+fn balanced(m: OrdMap k v) -> Bool =
+  match m with
+  | Tip -> true
+  | Bin _ _ _ l r ->
+      let sl = size(l)
+          sr = size(r)
+      in (sl + sr <= 1 || (sl <= delta * sr && sr <= delta * sl)) && balanced(l) && balanced(r)
+
+# --- instances ---
+
+# Maps the values, keys unchanged. O(n).
+instance Functor (OrdMap k)
+  fn fmap(f: a -> b, xs: OrdMap k a) -> OrdMap k b =
+    match xs with
+    | Tip -> Tip
+    | Bin sz key value l r -> Bin(sz, key, f(value), fmap(f, l), fmap(f, r))
+
+# Folds the values in ascending key order. O(n); `fold_while` stops the walk.
+instance Foldable (OrdMap k)
+  fn fold_values(step: local b -> a -> b, init: b, xs: OrdMap k a) -> b =
+    match xs with
+    | Tip -> init
+    | Bin _ _ value l r -> fold_values(step, step(fold_values(step, init, l), value), r)
+  fn fold_while_values(step: local b -> a -> b, cond: local b -> Bool, init: b, xs: OrdMap k a) -> b =
+    if !cond(init) then init
+    else
+      match xs with
+      | Tip -> init
+      | Bin _ _ value l r ->
+          let from_left = fold_while_values(step, cond, init, l)
+          in if !cond(from_left) then from_left
+             else fold_while_values(step, cond, step(from_left, value), r)
+
+# Tests values only; a kept entry keeps its key. O(n): rebuilt with `link` and `link2`.
+instance Filterable (OrdMap k)
+  fn filter_values(pred: a -> Bool, xs: OrdMap k a) -> OrdMap k a =
+    match xs with
+    | Tip -> Tip
+    | Bin _ key value l r ->
+        if pred(value) then link(key, value, filter_values(pred, l), filter_values(pred, r))
+        else link2(filter_values(pred, l), filter_values(pred, r))
+  fn filter_map_values(f: a -> Maybe b, xs: OrdMap k a) -> OrdMap k b =
+    match xs with
+    | Tip -> Tip
+    | Bin _ key value l r ->
+        match f(value) with
+        | Just kept -> link(key, kept, filter_map_values(f, l), filter_map_values(f, r))
+        | Nothing -> link2(filter_map_values(f, l), filter_map_values(f, r))
+  fn partition_values(pred: a -> Bool, xs: OrdMap k a) -> (OrdMap k a, OrdMap k a) =
+    match xs with
+    | Tip -> (Tip, Tip)
+    | Bin _ key value l r ->
+        let (yes_l, no_l) = partition_values(pred, l)
+            (yes_r, no_r) = partition_values(pred, r)
+        in if pred(value) then (link(key, value, yes_l, yes_r), link2(no_l, no_r))
+           else (link2(yes_l, yes_r), link(key, value, no_l, no_r))
+
+# Equal sizes and equal entries in key order. O(n).
+instance Eq (OrdMap k v) where Eq k, Eq v
+  fn eq(left: OrdMap k v, right: OrdMap k v) -> Bool =
+    size(left) == size(right) && entries_onto(left, Nil) == entries_onto(right, Nil)
+
+# `{k: v, k: v}` in key order, as `Dict`. O(n).
+instance ToString (OrdMap k v) where ToString k, ToString v
+  fn to_string(m: OrdMap k v) -> String =
+    "{" ++ string.join(", ", list_map(entry_to_string, entries_onto(m, Nil))) ++ "}"
+
+fn entry_to_string(entry: (k, v)) -> String where ToString k, ToString v =
+  match entry with
+  | (key, value) -> to_string(key) ++ ": " ++ to_string(value)
+
+# The right map wins a shared key. O(m log(n/m + 1)).
+instance Semigroup (OrdMap k v) where Ord k
+  fn append(left: OrdMap k v, right: OrdMap k v) -> OrdMap k v =
+    union(left, right)
+
+instance Monoid (OrdMap k v) where Ord k
+  fn empty() -> OrdMap k v = Tip
+  fn concat_all(xs: List (OrdMap k v)) -> OrdMap k v =
+    list_fold(\ (acc, m) -> union(acc, m), Tip, xs)
