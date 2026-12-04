@@ -10,6 +10,9 @@ the partiality rules this layer obeys.
 below about `sqrt`'s reduction, Newton passes, accuracy, `sqrt_strided` and timings is the
 history of the pure-Sprout implementation it replaced; the measurements are not re-run.
 
+**Update 2026-12-04:** `atan` and `atan2` are now ports of fdlibm (§18); the halving
+reduction, its 1.6e-11 figure and the `asin`/`acos` figures quoted below are superseded.
+
 ## 1. Problem statement
 
 `stdlib.math` exported `sqrt` for `Double` but no exponential, logarithm, cube root, or
@@ -866,3 +869,47 @@ LLVM intrinsic, not a runtime builtin). No runtime symbol and no `APPROVED_BUILT
   sweep on the pre-change code either.
 - **Speed.** One instruction against about 2.8 ns (§8) and 6 passes of `fdiv`. Not re-measured
   here.
+
+## 18. `atan` and `atan2` become fdlibm ports (2026-12-04)
+
+`atan` was a Maclaurin series behind three halvings, `x / (1 + sqrt(1 + x*x))`. That step
+overflows `x*x` above about 1.3e154 and returns 0, so `atan(1e155)` and `atan2(1e300, 1.0)`
+were `0.0`, not `pi/2`; `atan2` also compared a `NaN` against `0.0` and fell through, and its
+range was `(-pi, pi]` with no signed zeros. Both are now ports of FreeBSD msun `s_atan.c` and
+`e_atan2.c` (release/14.1.0, Sun notice kept in `stdlib/math.sprout`).
+
+- **`atan`.** Four reductions at 7/16, 11/16, 19/16, 39/16 against `atan(0.5)`, `atan(1)`,
+  `atan(1.5)`, `atan(inf)` held as hi/lo pairs, an 11-term polynomial, `x` itself below 2^-27
+  and `atan(inf)` at or above 2^66. fdlibm's high-word compares become plain `Double`
+  compares; they are equivalent because every threshold's low word is zero.
+- **`atan2`.** C11 Annex F: the whole special-value table, signed zeros, `x == 1.0` shortcut,
+  and the exponent-gap shortcuts (`k > 60` gives `pi/2`, `x < 0 && k < -60` gives `0`) that keep
+  `y / x` from overflowing. `k = (iy - ix) >> 20` is a floor division of a high-word difference,
+  done by biasing the numerator non-negative (the `floor_div_3` trick). Range is `[-pi, pi]`.
+  fdlibm's `+ tiny` terms only raise the inexact flag and are dropped; Sprout has no FP flags.
+- **Accuracy.** Measured against a 70-digit `decimal` reference on 214k `atan` and 360k
+  `atan2` samples (log-uniform magnitudes, both signs, `[0, 4]` linear, and fixed-`x` sweeps
+  across 12 values of `x`): `atan` 0.80 ulp, `atan2` 1.3 ulp. The 1.6e-11 whole-line figure is gone.
+  Bit-for-bit against an exact binary64 Python port of the C: 0 mismatches over 1.28M `atan`
+  and 2.16M `atan2` inputs. `tests/stdlib/test_math_atan.spr` pins 152 values from that port,
+  each a bit pattern, since there is no libm in Sprout to sweep against.
+- **Speed.** 1e7 `atan2` calls in 0.07 s, against 0.10 s for the series version.
+- **`asin`/`acos`.** The §15 and §16 figures did not reproduce (§17). The cause is the
+  radicand: `1 - x*x` rounds `x*x`, and near `|x| = 1` the true radicand is about `2(1 - |x|)`.
+  `asin(1 - 2^-27)` was off by 2.3e-13. `(1 - x) * (1 + x)` removes it, because `1 - x` is exact
+  there (Sterbenz). Measured against libm on 2M uniform samples of `[-1, 1]` and on
+  `x = ±(1 - 2^-k)`, `k = 1..52`:
+
+  | | before | after |
+  |---|---|---|
+  | `asin`, uniform, worst abs | 6.88e-15 | 4.44e-16 |
+  | `acos`, uniform, worst abs | 6.22e-15 | 4.44e-16 |
+  | `asin`, `1 - 2^-k`, worst abs | 2.26e-13 | 2.22e-16 |
+  | `acos`, `1 - 2^-k`, worst rel | 7.2e-14 | 2.22e-16 |
+
+  (The `acos` "before" row covers negative `x` too, where `pi/2 - asin(x)` inherits `asin`'s
+  error; §16's 4.7e-16 was positive `x` only.) Zero results leave `[-pi/2, pi/2]` and `[0, pi]`.
+  With this `atan`, `2*atan(1)` is exactly `pi/2`, so `asin`'s endpoint branch is no longer
+  needed for the overshoot §15.3 describes; it stays, since it pins `asin(±1) == ±pi/2`, and so `acos(-1.0) == pi`, whatever
+  `atan`'s last bit.
+  `test_math_double.spr` pins `asin(±(1 - 2^-27))` and `acos(-(1 - 2^-27))` within 1e-15.

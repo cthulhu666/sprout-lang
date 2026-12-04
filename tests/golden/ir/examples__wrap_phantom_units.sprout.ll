@@ -235,6 +235,30 @@ declare i64 @term_read_avail(i64, i64)
 @stdlib.math.neg_zero = global i64 zeroinitializer
 @stdlib.math.two52_bits = private constant i64 4841369599423283200
 @stdlib.math.two63 = global i64 zeroinitializer
+@stdlib.math.atan_hi0 = global i64 zeroinitializer
+@stdlib.math.atan_hi1 = global i64 zeroinitializer
+@stdlib.math.atan_hi2 = global i64 zeroinitializer
+@stdlib.math.atan_hi3 = global i64 zeroinitializer
+@stdlib.math.atan_lo0 = global i64 zeroinitializer
+@stdlib.math.atan_lo1 = global i64 zeroinitializer
+@stdlib.math.atan_lo2 = global i64 zeroinitializer
+@stdlib.math.atan_lo3 = global i64 zeroinitializer
+@stdlib.math.atan_t0 = global i64 zeroinitializer
+@stdlib.math.atan_t1 = global i64 zeroinitializer
+@stdlib.math.atan_t2 = global i64 zeroinitializer
+@stdlib.math.atan_t3 = global i64 zeroinitializer
+@stdlib.math.atan_t4 = global i64 zeroinitializer
+@stdlib.math.atan_t5 = global i64 zeroinitializer
+@stdlib.math.atan_t6 = global i64 zeroinitializer
+@stdlib.math.atan_t7 = global i64 zeroinitializer
+@stdlib.math.atan_t8 = global i64 zeroinitializer
+@stdlib.math.atan_t9 = global i64 zeroinitializer
+@stdlib.math.atan_t10 = global i64 zeroinitializer
+@stdlib.math.atan_huge = global i64 zeroinitializer
+@stdlib.math.atan_tiny = global i64 zeroinitializer
+@stdlib.math.pi_o_4 = global i64 zeroinitializer
+@stdlib.math.three_pi_o_4 = global i64 zeroinitializer
+@stdlib.math.pi_lo = global i64 zeroinitializer
 @stdlib.bytes.empty_bytes = global i64 zeroinitializer
 @stdlib.bytes.empty_builder = global i64 zeroinitializer
 @stdlib.terminal.esc = global i64 zeroinitializer
@@ -989,25 +1013,93 @@ entry:
   %t$66$fr = fdiv double %t$66$la, %t$66$lb
   %t$66 = bitcast double %t$66$fr to i64
   store i64 %t$66, ptr @stdlib.math.two63
-  %t$67 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
-  %t$68 = ptrtoint ptr %t$67 to i64
-  %t$75 = alloca i64
-  store i64 %t$68, ptr %t$75
-  %t$76 = call i64 @sprout_gc_push_i64_root(ptr %t$75)
-  %t$69 = call i64 @bytes_from_utf8(i64 %t$68)
-  %t$77 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %t$69, ptr @stdlib.bytes.empty_bytes
+  %t$67 = bitcast double 0.463647609000806093515 to i64
+  store i64 %t$67, ptr @stdlib.math.atan_hi0
+  %t$68 = bitcast double 0.785398163397448278999 to i64
+  store i64 %t$68, ptr @stdlib.math.atan_hi1
+  %t$69 = bitcast double 0.982793723247329054082 to i64
+  store i64 %t$69, ptr @stdlib.math.atan_hi2
+  %t$70 = bitcast double 1.57079632679489655800 to i64
+  store i64 %t$70, ptr @stdlib.math.atan_hi3
+  %t$71 = bitcast double 0.0000000000000000226987774529616870924 to i64
+  store i64 %t$71, ptr @stdlib.math.atan_lo0
+  %t$72 = bitcast double 0.0000000000000000306161699786838301793 to i64
+  store i64 %t$72, ptr @stdlib.math.atan_lo1
+  %t$73 = bitcast double 0.0000000000000000139033110312309984516 to i64
+  store i64 %t$73, ptr @stdlib.math.atan_lo2
+  %t$74 = bitcast double 0.0000000000000000612323399573676603587 to i64
+  store i64 %t$74, ptr @stdlib.math.atan_lo3
+  %t$75 = bitcast double 0.333333333333329318027 to i64
+  store i64 %t$75, ptr @stdlib.math.atan_t0
+  %t$76 = bitcast double 0.199999999998764832476 to i64
+  %t$77$fa = bitcast i64 %t$76 to double
+  %t$77$fr = fneg double %t$77$fa
+  %t$77 = bitcast double %t$77$fr to i64
+  store i64 %t$77, ptr @stdlib.math.atan_t1
+  %t$78 = bitcast double 0.142857142725034663711 to i64
+  store i64 %t$78, ptr @stdlib.math.atan_t2
+  %t$79 = bitcast double 0.111111104054623557880 to i64
+  %t$80$fa = bitcast i64 %t$79 to double
+  %t$80$fr = fneg double %t$80$fa
+  %t$80 = bitcast double %t$80$fr to i64
+  store i64 %t$80, ptr @stdlib.math.atan_t3
+  %t$81 = bitcast double 0.0909088713343650656196 to i64
+  store i64 %t$81, ptr @stdlib.math.atan_t4
+  %t$82 = bitcast double 0.0769187620504482999495 to i64
+  %t$83$fa = bitcast i64 %t$82 to double
+  %t$83$fr = fneg double %t$83$fa
+  %t$83 = bitcast double %t$83$fr to i64
+  store i64 %t$83, ptr @stdlib.math.atan_t5
+  %t$84 = bitcast double 0.0666107313738753120669 to i64
+  store i64 %t$84, ptr @stdlib.math.atan_t6
+  %t$85 = bitcast double 0.0583357013379057348645 to i64
+  %t$86$fa = bitcast i64 %t$85 to double
+  %t$86$fr = fneg double %t$86$fa
+  %t$86 = bitcast double %t$86$fr to i64
+  store i64 %t$86, ptr @stdlib.math.atan_t7
+  %t$87 = bitcast double 0.0497687799461593236017 to i64
+  store i64 %t$87, ptr @stdlib.math.atan_t8
+  %t$88 = bitcast double 0.0365315727442169155270 to i64
+  %t$89$fa = bitcast i64 %t$88 to double
+  %t$89$fr = fneg double %t$89$fa
+  %t$89 = bitcast double %t$89$fr to i64
+  store i64 %t$89, ptr @stdlib.math.atan_t9
+  %t$90 = bitcast double 0.0162858201153657823623 to i64
+  store i64 %t$90, ptr @stdlib.math.atan_t10
+  %t$91 = bitcast double 73786976294838206464.0 to i64
+  store i64 %t$91, ptr @stdlib.math.atan_huge
+  %t$92 = bitcast double 0.000000007450580596923828125 to i64
+  store i64 %t$92, ptr @stdlib.math.atan_tiny
+  %t$93 = bitcast double 0.78539816339744827900 to i64
+  store i64 %t$93, ptr @stdlib.math.pi_o_4
+  %t$94 = bitcast double 3.0 to i64
+  %t$95 = load i64, ptr @stdlib.math.pi_o_4
+  %t$96$la = bitcast i64 %t$94 to double
+  %t$96$lb = bitcast i64 %t$95 to double
+  %t$96$fr = fmul double %t$96$la, %t$96$lb
+  %t$96 = bitcast double %t$96$fr to i64
+  store i64 %t$96, ptr @stdlib.math.three_pi_o_4
+  %t$97 = bitcast double 0.00000000000000012246467991473531772 to i64
+  store i64 %t$97, ptr @stdlib.math.pi_lo
+  %t$98 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
+  %t$99 = ptrtoint ptr %t$98 to i64
+  %t$106 = alloca i64
+  store i64 %t$99, ptr %t$106
+  %t$107 = call i64 @sprout_gc_push_i64_root(ptr %t$106)
+  %t$100 = call i64 @bytes_from_utf8(i64 %t$99)
+  %t$108 = call i64 @sprout_gc_pop_roots(i64 1)
+  store i64 %t$100, ptr @stdlib.bytes.empty_bytes
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_bytes)
-  %t$70 = load i64, ptr @stdlib.bytes.empty_bytes
-  %t$71 = call i64 @bytes_builder_bytes(i64 %t$70)
-  store i64 %t$71, ptr @stdlib.bytes.empty_builder
+  %t$101 = load i64, ptr @stdlib.bytes.empty_bytes
+  %t$102 = call i64 @bytes_builder_bytes(i64 %t$101)
+  store i64 %t$102, ptr @stdlib.bytes.empty_builder
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_builder)
-  %t$72 = add i64 0, 27
-  %t$73 = call i64 @char_to_str(i64 %t$72)
-  store i64 %t$73, ptr @stdlib.terminal.esc
+  %t$103 = add i64 0, 27
+  %t$104 = call i64 @char_to_str(i64 %t$103)
+  store i64 %t$104, ptr @stdlib.terminal.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.terminal.esc)
-  %t$74 = bitcast double 149597870.7 to i64
-  store i64 %t$74, ptr @examples.wrap_phantom_units.km_per_au
+  %t$105 = bitcast double 149597870.7 to i64
+  store i64 %t$105, ptr @examples.wrap_phantom_units.km_per_au
   ret void
 }
 

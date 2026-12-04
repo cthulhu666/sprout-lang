@@ -176,7 +176,7 @@ fn main() -> Unit !{IO} =
     check_true("lerp t=0.5 -> mid", lerp(2.0, 8.0, 0.5) == 5.0),
     check_true("lerp extrapolates t=2", lerp(2.0, 8.0, 2.0) == 14.0),
     check_true("lerp negative t", lerp(0.0, 10.0, -0.5) == -5.0),
-    # --- atan (pure; accurate on and beyond [-1,1] via halving reduction) ---
+    # --- atan (fdlibm port; bit-exact pins and special values live in test_math_atan.spr) ---
     check_true("atan(0) == 0", close(atan(0.0), 0.0)),
     check_true("atan(1) == pi/4", close(atan(1.0), pi / 4.0)),
     check_true("atan(-1) == -pi/4", close(atan(0.0 - 1.0), 0.0 - pi / 4.0)),
@@ -195,6 +195,7 @@ fn main() -> Unit !{IO} =
     check_true("atan2(-1,-1) == -3pi/4", close(atan2(0.0 - 1.0, 0.0 - 1.0), 0.0 - 3.0 * pi / 4.0)),
     check_true("atan2(-1,1) == -pi/4", close(atan2(0.0 - 1.0, 1.0), 0.0 - pi / 4.0)),
     check_true("atan2(0,0) == 0 (defined)", close(atan2(0.0, 0.0), 0.0)),
+    check_true("atan2(-0,-1) == -pi (range is [-pi, pi])", atan2(-0.0, 0.0 - 1.0) == 0.0 - pi),
     check_true("atan2 odd symmetry", close(atan2(0.0 - 0.7, 0.4), 0.0 - atan2(0.7, 0.4))),
     # --- asin / acos (half-angle form over atan; range [-pi/2,pi/2] and [0,pi]) ---
     check_true("asin(0) == 0", close(asin(0.0), 0.0)),
@@ -210,9 +211,7 @@ fn main() -> Unit !{IO} =
     check_true("acos(cos(x)) == x on the principal branch", close(acos(cos(2.0)), 2.0)),
     check_true("asin + acos == pi/2", close(asin(0.42) + acos(0.42), pi / 2.0)),
     # Rule 2 (docs/math-partiality-v0.md): |x| > 1 is out of domain -> NaN, never a
-    # clamped edge value. The naive `atan2(x, sqrt(1-x*x))` form would return pi/2 here:
-    # sqrt of a negative is NaN, and atan2's cascade falls through both NaN-false
-    # comparisons on x into its `y > 0.0` arm. Regression guard against that rewrite.
+    # clamped edge value. NaN must survive the atan call asin makes; atan(NaN) is NaN.
     check_true("asin(2) is NaN", is_nan(asin(2.0))),
     check_true("asin(-2) is NaN", is_nan(asin(0.0 - 2.0))),
     check_true("acos(2) is NaN", is_nan(acos(2.0))),
@@ -250,5 +249,13 @@ fn main() -> Unit !{IO} =
     check_true("acos keeps relative accuracy as x -> 1",
       rel_close(acos(1.0 - halves(52)), 2.1073424255447017 / p10(8))),
     check_true("acos relative accuracy holds mid-way too",
-      rel_close(acos(1.0 - halves(40)), 1.3486991523487112 / p10(6)))
+      rel_close(acos(1.0 - halves(40)), 1.3486991523487112 / p10(6))),
+    # Absolute accuracy as |x| -> 1. The radicand `1 - x*x` cancels there, so asin was off by up
+    # to 2.3e-13 (worst at 1 - 2^-27) until it became `(1 - x) * (1 + x)`. Oracle: libm.
+    check_true("asin(1 - 2^-27) is accurate near 1",
+      dabs(asin(1.0 - halves(27)) - 1.5706742564823208) < 1.0 / p10(15)),
+    check_true("asin(-(1 - 2^-27)) is accurate near -1",
+      dabs(asin(halves(27) - 1.0) + 1.5706742564823208) < 1.0 / p10(15)),
+    check_true("acos(-(1 - 2^-27)) is accurate near -1",
+      dabs(acos(halves(27) - 1.0) - 3.1414705832772176) < 1.0 / p10(15))
   ])
