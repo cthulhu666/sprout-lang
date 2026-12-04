@@ -192,6 +192,10 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict (String, Int), c
   | sprout_ir.IRSIToF r a ->
       "  " ++ r ++ "$fr = sitofp i64 " ++ a ++ " to double\n" ++
       "  " ++ r ++ " = bitcast double " ++ r ++ "$fr to i64"
+  | sprout_ir.IRFUnary r intrinsic a ->
+      "  " ++ r ++ "$fa = bitcast i64 " ++ a ++ " to double\n" ++
+      "  " ++ r ++ "$fr = call double @llvm." ++ intrinsic ++ "(double " ++ r ++ "$fa)\n" ++
+      "  " ++ r ++ " = bitcast double " ++ r ++ "$fr to i64"
   | sprout_ir.IRBoolNot r a -> "  " ++ r ++ " = xor i64 " ++ a ++ ", 1"
   | sprout_ir.IRINeg r a -> "  " ++ r ++ " = sub i64 0, " ++ a
   | sprout_ir.IRLoadGlobal r name -> "  " ++ r ++ " = load i64, ptr @" ++ name
@@ -616,6 +620,8 @@ let runtime_declares: List RuntimeDeclare =
    # A function's frame of GC root slots: one scan root, zeroed by the intrinsic.
    decl("i64", "sprout_gc_push_scan_root", "ptr, i64"),
    decl("void", "llvm.memset.p0.i64", "ptr, i8, i64, i1"),
+   # IRFUnary "sqrt.f64" (the double_sqrt intrinsic).
+   decl("double", "llvm.sqrt.f64", "double"),
    decl("i64", "sprout_gc_register_i64_root", "ptr"),
    decl("i64", "sprout_alloc_closure", "i64, i64"),
    # Arity guard on every closure-value application; aborts on a mismatch rather

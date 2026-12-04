@@ -183,6 +183,12 @@ export type IROp (..) =
   # to carry it as a bit-pattern (uniform ABI).  The bitcast lands AFTER the
   # convert (opposite side from IRFCmp/IRFNeg, whose operands are already bits).
   | IRSIToF String String
+  # IRFUnary <result> <intrinsic> <operand>  — one-operand float intrinsic.
+  # <intrinsic> is the LLVM suffix after `llvm.` (e.g. "sqrt.f64"); the operand is
+  # an i64 bit-pattern like IRFNeg's.  Lowers to a bitcast to double, `call double
+  # @llvm.<intrinsic>(double)`, and a bitcast back.  The intrinsic must be declared
+  # in ir_lowering.runtime_declares.
+  | IRFUnary String String String
   # IRBoolNot <result> <operand>  — boolean negation (lowers to `xor i64 %x, 1`).
   # Sprout's `!` operator.  Both operand and result are the i64-uniform Bool
   # representation (0 = false, 1 = true).  Xor with 1 flips the low bit.
@@ -609,6 +615,7 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRFCmp _ _ _ _ -> Nothing
   | IRFNeg _ _ -> Nothing
   | IRSIToF _ _ -> Nothing
+  | IRFUnary _ _ _ -> Nothing
   | IRBoolNot _ _ -> Nothing
   | IRINeg _ _ -> Nothing
   | IRLoadGlobal _ _ -> Nothing
@@ -790,6 +797,7 @@ export fn print_op(op: IROp) -> String =
   | IRFCmp r pred a b -> "    " ++ r ++ " = fcmp " ++ pred ++ " " ++ a ++ ", " ++ b
   | IRFNeg r a -> "    " ++ r ++ " = fneg " ++ a
   | IRSIToF r a -> "    " ++ r ++ " = sitofp " ++ a
+  | IRFUnary r intrinsic a -> "    " ++ r ++ " = funary_" ++ intrinsic ++ " " ++ a
   | IRBoolNot r a -> "    " ++ r ++ " = bnot " ++ a
   | IRINeg r a -> "    " ++ r ++ " = ineg " ++ a
   | IRLoadGlobal r name -> "    " ++ r ++ " = load_global @" ++ name

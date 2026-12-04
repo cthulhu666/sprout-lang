@@ -35,8 +35,12 @@ fn intrinsic_as_value(name: String, ty: types.Type) -> typed_ast.TypedDecl =
 fn to_double_as_value(t: types.Type) -> typed_ast.TypedDecl =
   intrinsic_as_value("to_double", pure_arrow(t, double_t()))
 
+fn double_sqrt_as_value() -> typed_ast.TypedDecl =
+  intrinsic_as_value("double_sqrt", pure_arrow(double_t(), double_t()))
+
 fn intrinsic_arities() -> Dict ast_to_ir.FnInfo =
-  dict_set("to_double", ast_to_ir.fn_info(1, false), dict_empty())
+  dict_set("double_sqrt", ast_to_ir.fn_info(1, false),
+    dict_set("to_double", ast_to_ir.fn_info(1, false), dict_empty()))
 
 # Lower the decl and hand back the whole emitted text — the wrapper is a LIFTED
 # function, so the decl's own body is only the IRMkClosure that references it.
@@ -87,5 +91,7 @@ fn main() -> Unit !{IO} =
   do
     state <- new_state()
     check_lowering(state, "to_double at Int", to_double_as_value(int_t()), "sitofp i64", "@to_double")
+    check_lowering(state, "double_sqrt at Double", double_sqrt_as_value(),
+      "call double @llvm.sqrt.f64(", "@double_sqrt")
     check_rejected(state, "to_double at a free tyvar", to_double_as_value(free_t()), "to_double")
     summary(state)

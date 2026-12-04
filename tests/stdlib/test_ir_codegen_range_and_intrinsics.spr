@@ -160,4 +160,28 @@ fn main() -> Unit !{IO} =
     t3c <- translated_ok_contains(t3_src, "call i64 @unsafe_pure")
     assert_false(state, "T3c: unsafe_pure is not called", t3c)
 
+    # ---------------------------------------------------------------------------
+    # T4: `double_sqrt` is a call-site intrinsic: one `llvm.sqrt.f64`, no call to
+    # the extern symbol. lower_extern_decls still declares `@double_sqrt` (as for
+    # the other intrinsics), so only the CALL is asserted absent.
+    let t4_decl = "extern fn double_sqrt(x: Double) -> Double\n\n"
+    let t4_src = t4_decl ++ "fn root(x: Double) -> Double =\n  double_sqrt(x)\n"
+    t4a <- translated_ok_contains(t4_src, "call double @llvm.sqrt.f64(double")
+    assert_true(state, "T4a: double_sqrt lowers to llvm.sqrt.f64", t4a)
+    t4b <- translated_ok_contains(t4_src, "call i64 @double_sqrt(")
+    assert_false(state, "T4b: double_sqrt is not called as a symbol", t4b)
+    t4c <- translated_ok_contains(t4_src, "declare double @llvm.sqrt.f64(double)")
+    assert_true(state, "T4c: module header declares llvm.sqrt.f64", t4c)
+    t4d <- translated_ok_contains(
+      t4_decl ++ "fn root2() -> Double =\n  double_sqrt(2.0)\n",
+      "call double @llvm.sqrt.f64(double")
+    assert_true(state, "T4d: double_sqrt on a literal lowers to llvm.sqrt.f64", t4d)
+    # A second argument is rejected, not truncated.
+    t4e <- translated_err_contains(
+      t4_decl ++ "fn bad() -> Double =\n  double_sqrt(1.0, 2.0)\n",
+      "'double_sqrt' expects 1 arguments, got 2")
+    assert_true(state, "T4e: double_sqrt(1.0, 2.0) is rejected by the checker", t4e)
+    t4f <- translated_ok_contains("fn plain() -> Int =\n  1\n", "define i64 @plain")
+    assert_true(state, "T4f: sanity, plain program still translates", t4f)
+
     summary(state)
