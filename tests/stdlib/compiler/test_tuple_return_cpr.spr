@@ -8,7 +8,7 @@ import stdlib.string as string
 
 # IR-level tests pinning where tuple-return CPR (docs/scalar-replacement-v0.md) does and
 # does NOT fire. Both facts are load-bearing for a decision recorded in stdlib/math.sprout:
-# `sqrt_reduce` / `ln_reduce` / `cbrt_reduce` thread an accumulator rather than returning
+# `ln_reduce` / `cbrt_reduce` thread an accumulator rather than returning
 # (mantissa, exponent), because the tuple form measured 2.9x slower for `ln` (12.5 ns/call
 # vs 4.25, bit-identical results). If either fact here changes, that comment and the
 # BACKLOG item are stale — which is the point of pinning them.

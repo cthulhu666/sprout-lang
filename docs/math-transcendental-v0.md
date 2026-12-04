@@ -6,6 +6,10 @@ in `stdlib/math.sprout` (`exp`, `ln`, `log2`, `log10`, `log`, `cbrt`, `pow`) and
 normative for the `Int` surface; `docs/math-partiality-v0.md` remains the reference for
 the partiality rules this layer obeys.
 
+**Update 2026-12-04:** `sqrt` is now one `llvm.sqrt.f64`, correctly rounded (§17). Everything
+below about `sqrt`'s reduction, Newton passes, accuracy, `sqrt_strided` and timings is the
+history of the pure-Sprout implementation it replaced; the measurements are not re-run.
+
 ## 1. Problem statement
 
 `stdlib.math` exported `sqrt` for `Double` but no exponential, logarithm, cube root, or
@@ -137,7 +141,7 @@ the common near-1 caller exits after a single comparison.
   makes `ln(2^k)` exact (§11.4). Centring on `√2` rather than `[1,2)` caps `|s|` at 0.172
   instead of 1/3 — half the terms for equal accuracy.
 - **`log2`/`log10`/`log`** — `ln` divided by a constant, or by `ln(base)`.
-- **`sqrt(x)`** — reduce into `[1,4)` by exact powers of **four** (strides 512/64/8/4, all
+- **`sqrt(x)`** (replaced by an intrinsic, §17) — reduce into `[1,4)` by exact powers of **four** (strides 512/64/8/4, all
   even powers of two so each has an exact square root), then Newton. The reduction is what
   keeps Newton's seed within a factor of two of the root; without it the iteration cap was
   reached first and large arguments returned silently wrong answers (§11.1).
@@ -171,7 +175,7 @@ Prototyped against libm before implementation, then re-verified by
 | `exp` | 5.9e-12 | subnormal tail `[-745, -708]` |
 | `ln` | 1.9e-14 | `1e-300 … 1e300` |
 | `ln` | 0.0 absolute | at exact powers of two (see §11) |
-| `sqrt` | ~1e-16 | whole range, after the §11 reduction fix |
+| `sqrt` | ~1e-16 | whole range, after the §11 reduction fix (now correctly rounded, §17) |
 | `cbrt` | 1.3e-14 | `1e-300 … 1e300`; exact on perfect cubes |
 | `pow`, integer exponent | exact when every intermediate product is | see §11 — **not** unconditionally bit-exact |
 | `pow`, fractional exponent | ~6.4e-14 | after the §11 `ln` fix |
@@ -572,7 +576,7 @@ test that compares a function against itself proves nothing.
 ## 14. O(1) reduction for `sqrt`, `cbrt` and `exp` (2026-08-07)
 
 §13 converted `ln`. This completes the layer. All results stay **bit-identical** to the
-retained stride ladders (`sqrt_strided`, `cbrt_strided`, `exp_strided`, exported solely
+retained stride ladders (`sqrt_strided` — removed in §17 — `cbrt_strided`, `exp_strided`, exported solely
 as oracles for `tests/stdlib/test_math_wide_reduction.spr`).
 
 | input | O(1) | stride ladder | |
@@ -823,3 +827,42 @@ The general lesson, and the reason this section exists rather than a one-line fi
 fails when a documented bound drifts from the truth — no test asserts a doc comment. The
 only way it surfaces is someone re-measuring, which happened here only because a *different*
 function's figure looked implausible.
+
+## 17. `sqrt` becomes an LLVM intrinsic (2026-12-04)
+
+`sqrt` was pure Sprout: O(1) exponent split (§14), then six Newton passes (§12). It is now
+`export fn sqrt(x) = double_sqrt(x)`, where `double_sqrt` is a private `extern fn` of
+`stdlib.math` that the compiler lowers to one `llvm.sqrt.f64` — the escalation §8 names (an
+LLVM intrinsic, not a runtime builtin). No runtime symbol and no `APPROVED_BUILTINS` entry
+(spec §8.1.1).
+
+- **Accuracy.** Correctly rounded, as libm's. The old Newton path was within 1 ulp but not
+  exact: `sqrt(1.000123)` was `1.0000614981089915`, now `1.0000614981089913`; about a quarter of
+  sampled inputs moved by 1 ulp. Worst relative residual `|r*r - x|/x` over `[1,4)`: 4.39e-16
+  before, 2.22e-16 now.
+- **Edges.** NaN, negative, `-0.0`, `+inf` and subnormals come from the instruction, so the
+  guards (`is_nan`, `x < 0.0`, zero, `x * 0.5 == x`) are gone.
+- **Removed.** `sqrt_iter`, `sqrt_reduce*`, exported `sqrt_strided` (no oracle: the
+  instruction is the reference) and the helpers only they used, `floor_div_2`, `inv_two32`,
+  `inv_two256`. The oracle-cost rationale moved to `cbrt_reduce_strided`; three `*_strided`
+  oracles remain.
+- **Callers.** `atan` (via its halving reduction), `asin`, `acos` and `linalg` call `sqrt`.
+  Re-measured against libm on 2M linear samples of `[-1,1]` (step 1e-6; geometric `1..1e150`
+  for `atan`) and `x = 1 - 2^-k`, before and after:
+
+  | | before | after |
+  |---|---|---|
+  | `atan`, `[-1,1]`, worst abs | 7.77e-16 | 7.77e-16 |
+  | `atan`, `1..1e150`, worst abs | 1.56e-11 | 1.56e-11 |
+  | `atan2`, 2M samples, worst abs | 4.41e-12 | 4.41e-12 |
+  | `asin`, worst abs | 6.88e-15 | 6.88e-15 |
+  | `acos`, worst abs | 6.66e-15 | 6.22e-15 |
+  | `acos`, `x = 1 - 2^-k`, worst rel | 3.14e-16 | 4.7e-16 |
+
+  The headline `atan`/`atan2` figures stand. `asin`/`acos` are as §15.2 and §16 say only on
+  grids that avoid `|x|` within about 1e-6 of 1, where `1 - x*x` rounds into the radicand:
+  `asin(1 - 2^-k)` reaches 2.3e-13 absolute. That is the same before and after this change; it
+  does not come from `sqrt`, and the 1.6e-15 / 1.8e-15 of §15.2 are not reproduced by this
+  sweep on the pre-change code either.
+- **Speed.** One instruction against about 2.8 ns (§8) and 6 passes of `fdiv`. Not re-measured
+  here.

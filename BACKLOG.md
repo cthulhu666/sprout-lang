@@ -296,7 +296,7 @@ Legend:
   invisible in the source. Proposed: implicit by default, with shadowing or a `no_prelude` pragma
   for the blank-slate cases. Design-doc-level.
 - [ ] `P3` **No test-only visibility, so a test oracle must be `export`ed and ships in every
-  consumer's IR.** `stdlib/math.sprout`'s four `*_strided` accuracy oracles cost
+  consumer's IR.** `stdlib/math.sprout`'s three `*_strided` accuracy oracles cost
   `10_double_math.spr` ~7% of its IR. Not fixable by moving them into the test (they need private
   helpers, and duplicating those makes the oracle worse). Investigated and shelved, no decision
   taken: `docs/test-visibility-v0.md` — §9-10 has the unresolved comparison (Go's additive
@@ -495,6 +495,11 @@ Legend:
 
 **Double math**
 
+- [ ] `P2` **`atan` and `atan2` return 0 for a huge ratio.** `atan_reduce` (`stdlib/math.sprout`)
+  computes `x / (1 + sqrt(1 + x * x))`; above |x| ≈ 1.3e154 `x * x` is inf, so the step gives 0.
+  `atan(1e155)`, `atan2(1e300, 1.0)` and `atan2(1.0, 1e-300)` return 0.0, not ~pi/2: a silent wrong
+  answer. Also: the asin/acos accuracy figures (~2e-15) measure 6.9e-15 on a 2M sweep of [-1, 1]
+  (`docs/math-transcendental-v0.md` §17). A faster `atan2` (#888 ask 2) is the place to fix both.
 - [ ] `P3` **`Double` `min`/`max`/`sign`.** Unblocked by `Ord Double` (2026-08-29). C's
   `fmin`/`fmax` return the non-NaN operand when exactly one is NaN, which differs from the prelude's
   `Ord Double` (NaN greatest, so a `compare`-based `max` propagates it). Prior art is split —
@@ -2866,16 +2871,16 @@ acting.
   the short name, so one call or `where` needing both `main.Eq` and `prelude.Eq` can pair them
   crosswise. `take_dict_for_class` cites an unqualified field entry (`Tag`) no bundled path was
   found to produce; prove that with a test, then compare in full.
-- [ ] `P3` **Ten intrinsics get a `declare` for a symbol the runtime does not define** —
-  `@to_double`, `@double_to_bits`, `@double_from_bits` and the seven `@bit_*`. Nothing calls them
-  any more and LLVM does not require an unreferenced declare to resolve, so this is inert today.
-  **It is worth closing because it is the mechanism that made the eta bug expensive to find:**
-  `eprint` is on `is_hardcoded_intrinsic`'s list so its declare is suppressed and a
-  dangling reference is caught by `opt --passes=verify`, which every IR gate runs; the other ten
-  keep the declare, LLVM believes the promise, and the lie survives to the **linker**, which only
-  `run-example-canary` (5 files) and `test-conformance-run` reach. Adding the ten to
-  `is_hardcoded_intrinsic` moves any future regression one stage earlier, into a tool that runs
-  everywhere. Costs a reseed and a golden cycle.
+- [ ] `P3` **Eleven intrinsics get a `declare` for a symbol the runtime does not define** —
+  `@to_double`, `@double_to_bits`, `@double_from_bits`, `@double_sqrt` and the seven `@bit_*`.
+  Nothing calls them any more and LLVM does not require an unreferenced declare to resolve, so
+  this is inert today. **It is worth closing because it is the mechanism that made the eta bug
+  expensive to find:** `eprint` is on `is_hardcoded_intrinsic`'s list so its declare is
+  suppressed and a dangling reference is caught by `opt --passes=verify`, which every IR gate
+  runs; the other eleven keep the declare, LLVM believes the promise, and the lie survives to the
+  **linker**, which only `run-example-canary` (5 files) and `test-conformance-run` reach. Adding
+  the eleven to `is_hardcoded_intrinsic` moves any future regression one stage earlier. Costs a
+  reseed and a golden cycle.
 **Types and inference**
 
 - [ ] `P2` **Top-level `let` annotations sharing a type-variable NAME share one variable across the

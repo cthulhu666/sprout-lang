@@ -10,11 +10,13 @@ import stdlib.math (sqrt, cbrt, exp, ln, pow)
 # `just ir-golden-diff`, the codegen change-detector wired into CI, was structurally blind to
 # sqrt / cbrt / exp / ln / pow. Rewriting both Newton iterations from a convergence guard to a
 # fixed pass count changed every one of their emitted loops and moved 0 of 57 goldens.
+# (`sqrt` is now a single `llvm.sqrt.f64`; this file pins that call too.)
 #
-# What it pins. The five reduce-then-series functions, each reached both on a normal magnitude
-# and at an exponent extreme, so the goldens capture the range-reduction ladders as well as the
-# iteration bodies. Any change to the pass counts, the stride ladders, or the series
-# coefficients now shows up as a golden diff instead of passing silently.
+# What it pins. The five functions (`sqrt` is one intrinsic call, the other four are
+# reduce-then-series), each reached both on a normal magnitude and at an exponent extreme, so
+# the goldens capture the range reductions as well as the iteration bodies. Any change to the
+# pass counts, the stride ladders, or the series coefficients now shows up as a golden diff
+# instead of passing silently.
 #
 # Keep this all-scalar and allocation-free: Double is a non-heap scalar, so there is no
 # GC-rooting hazard to entangle with the arithmetic being pinned.
@@ -23,8 +25,9 @@ fn roots(x: Double) -> Double = sqrt(x) + cbrt(x)
 
 fn logs_and_exps(x: Double) -> Double = ln(x) + exp(x) + pow(x, 4.0)
 
-# Exponent extremes: these take the long path through the stride ladders, which is where the
-# reduction cost lives and where the seeding regression (sqrt(1e40) -> 8.674e21) once hid.
+# Exponent extremes: these take the long path through the range reductions, which is where
+# the reduction cost lives and where the seeding regression (the old Newton sqrt(1e40) ->
+# 8.674e21) once hid.
 #
 # The scale factors are built with `pow` rather than written as literals because Sprout's
 # lexer has no scientific-notation Double literal — `1.0e300` is a parse error, and the

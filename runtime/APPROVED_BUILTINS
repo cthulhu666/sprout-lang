@@ -26,6 +26,9 @@
 #     nothing at all — ast_to_ir returns the argument's SSA name unchanged. Same
 #     arrangement as `to_double` and `print`, neither of which is listed here
 #     either. See docs/double-bit-access-v0.md.
+#   double_sqrt — private to stdlib.math (`sqrt` is the API). A COMPILER INTRINSIC:
+#     a call lowers to one `llvm.sqrt.f64`, the IEEE correctly rounded root, so there
+#     is no @double_sqrt symbol to allowlist.
 #   bit_and / bit_or / bit_xor / bit_not / bit_shl / bit_shr / bit_shr_zf —
 #     stdlib.bits, added 2026-08-17. Also COMPILER INTRINSICS with no runtime
 #     symbol: each lowers to one LLVM instruction (and/or/xor/shl/ashr/lshr;

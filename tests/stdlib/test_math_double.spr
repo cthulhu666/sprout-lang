@@ -1,10 +1,10 @@
 import stdlib.test (check_eq, check_true, run_suite)
-import stdlib.math (pi, abs, floor, sqrt, pow, sin, cos, tan, radians, clamp, lerp, nan, is_nan, atan, atan2, asin, acos, sum, sum_by, product, product_by)
+import stdlib.math (double_to_bits, double_from_bits, pi, abs, floor, sqrt, pow, sin, cos, tan, radians, clamp, lerp, nan, is_nan, atan, atan2, asin, acos, sum, sum_by, product, product_by)
 
 # TDD — the Double math primitives that back the M2 vector/matrix layer.
-# All implemented in PURE Sprout — no C builtins:
-# sqrt via Newton-Raphson, sin/cos via range reduction + Taylor series, floor
-# via the 2^52 magic-number trick. RED until the real implementations land.
+# Pure Sprout — no C builtins — bar `sqrt`, a compiler intrinsic (one `llvm.sqrt.f64`):
+# sin/cos via range reduction + Taylor series, floor via the 2^52 magic-number trick.
+# RED until the real implementations land.
 
 # Local approximate equality — Double `==` is exact, useless for transcendentals.
 fn dabs(x: Double) -> Double = if x < 0.0 then -x else x
@@ -87,26 +87,42 @@ fn main() -> Unit !{IO} =
     # preserves the sign of a zero argument).
     check_true("floor(-0.0) is -0.0", 1.0 / floor(-0.0) == (0.0 - 1.0 / 0.0)),
     check_true("floor(0.0) is +0.0", 1.0 / floor(0.0) == (1.0 / 0.0)),
-    # --- sqrt (Newton-Raphson) ---
+    # --- sqrt (llvm.sqrt.f64, IEEE correctly rounded) ---
     check_true("sqrt(0.0) == 0.0", sqrt(0.0) == 0.0),
     # Out-of-domain (x < 0) is IEEE NaN, not the old silent 0.0 lie
     # (Rule 2, docs/math-partiality-v0.md). Regression guard.
     check_true("sqrt(-4.0) is NaN", is_nan(sqrt(-4.0))),
     check_true("sqrt(-0.001) is NaN", is_nan(sqrt(-0.001))),
     check_true("exported nan is NaN", is_nan(nan)),
-    # In-domain edge cases still follow IEEE: +inf is its own root (Newton would
-    # compute inf/inf = NaN), and -0.0 keeps its sign (1.0 / -0.0 == -inf < 0).
+    # In-domain edge cases follow IEEE: +inf is its own root, and -0.0 keeps its sign
+    # (1.0 / -0.0 == -inf < 0).
     check_true("sqrt(+inf) == +inf", sqrt(1.0 / 0.0) == (1.0 / 0.0)),
     check_true("sqrt(-0.0) keeps the sign", 1.0 / sqrt(-0.0) < 0.0),
+    # Bit-exact IEEE results. sqrt is one hardware instruction, so these are the libm bits.
+    # sqrt(1.000123) was 1.0000614981089915 (1 ulp high) under the old Newton path.
+    check_eq("sqrt(1.000123) is correctly rounded",
+      double_to_bits(sqrt(1.000123)), double_to_bits(1.0000614981089913)),
+    check_eq("sqrt(-0.0) is -0.0 bitwise", double_to_bits(sqrt(-0.0)), double_to_bits(-0.0)),
+    check_eq("sqrt(0.0) is +0.0 bitwise", double_to_bits(sqrt(0.0)), 0),
+    check_true("sqrt(-1.0) is NaN", is_nan(sqrt(-1.0))),
+    check_true("sqrt(NaN) is NaN", is_nan(sqrt(nan))),
+    check_eq("sqrt(+inf) is +inf bitwise", double_to_bits(sqrt(1.0 / 0.0)),
+      double_to_bits(1.0 / 0.0)),
+    check_true("sqrt(-inf) is NaN", is_nan(sqrt(-1.0 / 0.0))),
+    # Smallest subnormal 2^-1074: root is 2^-537, the libm bits.
+    check_eq("sqrt(2^-1074) is correctly rounded",
+      double_to_bits(sqrt(double_from_bits(1))), 2188749418902061056),
+    check_eq("sqrt(2.0) is correctly rounded",
+      double_to_bits(sqrt(2.0)), double_to_bits(1.4142135623730951)),
     check_true("sqrt(1.0) == 1.0", close(sqrt(1.0), 1.0)),
     check_true("sqrt(16.0) == 4.0", close(sqrt(16.0), 4.0)),
     check_true("sqrt(2.0) ~ 1.41421356", close(sqrt(2.0), 1.4142135623)),
     check_true("sqrt(1e6) == 1000.0", close(sqrt(1000000.0), 1000.0)),
-    # REGRESSION: sqrt was seeded with `x` itself and capped at 60 Newton steps. Newton
-    # only roughly HALVES a guess that starts far above the root, so above ~1e35 the cap
-    # was hit long before convergence and an unconverged guess was returned silently —
-    # sqrt(1e40) gave 8.674e21 instead of 1e20. The fix is an exact power-of-four range
-    # reduction, so these must now hold across the whole exponent range.
+    # REGRESSION from the old pure-Sprout sqrt: it was seeded with `x` itself and capped at
+    # 60 Newton steps. Newton only roughly HALVES a guess that starts far above the root,
+    # so above ~1e35 the cap was hit long before convergence and an unconverged guess was
+    # returned silently — sqrt(1e40) gave 8.674e21 instead of 1e20. These must hold across
+    # the whole exponent range.
     check_true("sqrt(1e40) == 1e20", rel_close(sqrt(p10(40)), p10(20))),
     check_true("sqrt(1e60) == 1e30", rel_close(sqrt(p10(60)), p10(30))),
     check_true("sqrt(1e100) == 1e50", rel_close(sqrt(p10(100)), p10(50))),

@@ -207,7 +207,7 @@ field to 1023:
 m = double_from_bits(bits - (biased - 1023) * 4503599627370496)   # m in [1, 2)
 ```
 
-Reduction only ever runs on positive magnitudes (`sqrt` requires `x >= 0`, `ln`
+Reduction only ever runs on positive magnitudes (`ln`
 requires `x > 0`, `cbrt` takes the magnitude and re-signs), so the no-mask
 precondition holds by construction. This is documented at the use site because it
 is a real precondition, not an accident.

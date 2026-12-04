@@ -10,6 +10,7 @@ declare i64 @sprout_gc_push_i64_root(ptr)
 declare i64 @sprout_gc_pop_roots(i64)
 declare i64 @sprout_gc_push_scan_root(ptr, i64)
 declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
+declare double @llvm.sqrt.f64(double)
 declare i64 @sprout_gc_register_i64_root(ptr)
 declare i64 @sprout_alloc_closure(i64, i64)
 declare void @sprout_closure_arity_check(i64, i64)
@@ -78,43 +79,34 @@ declare i64 @ref_read(i64)
 declare i64 @ref_write(i64, i64)
 declare i64 @double_to_bits(i64)
 declare i64 @double_from_bits(i64)
+declare i64 @double_sqrt(i64)
 @.str.0 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 193, column 21)\00" }
-@.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 199, column 23)\00" }
-@.str.3 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 199, column 35)\00" }
-@.str.4 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 226, column 36)\00" }
+@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 192, column 21)\00" }
+@.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 198, column 23)\00" }
+@.str.3 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 198, column 35)\00" }
+@.str.4 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 225, column 36)\00" }
 @.str.5 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.6 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 226, column 54)\00" }
-@.str.7 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 226, column 58)\00" }
-@.str.8 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 228, column 36)\00" }
-@.str.9 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.10 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 228, column 54)\00" }
-@.str.11 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 228, column 58)\00" }
-@.str.12 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 243, column 42)\00" }
-@.str.13 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 243, column 38)\00" }
-@.str.14 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 377, column 50)\00" }
-@.str.15 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 408, column 64)\00" }
-@.str.16 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 417, column 25)\00" }
-@.str.17 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 417, column 36)\00" }
-@.str.18 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 419, column 28)\00" }
-@.str.19 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 419, column 32)\00" }
-@.str.20 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 571, column 29)\00" }
-@.str.21 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 574, column 21)\00" }
-@.str.22 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 663, column 52)\00" }
-@.str.23 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 699, column 16)\00" }
-@.str.24 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 699, column 55)\00" }
-@.str.25 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.26 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 782, column 14)\00" }
-@.str.27 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 783, column 24)\00" }
-@.str.28 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 784, column 36)\00" }
-@.str.29 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 784, column 48)\00" }
-@.str.30 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 784, column 26)\00" }
-@.str.31 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 848, column 74)\00" }
-@.str.32 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 868, column 64)\00" }
-@.str.33 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 874, column 25)\00" }
-@.str.34 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 874, column 36)\00" }
-@.str.35 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 876, column 28)\00" }
-@.str.36 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 876, column 32)\00" }
+@.str.6 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 225, column 54)\00" }
+@.str.7 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 225, column 58)\00" }
+@.str.8 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 240, column 42)\00" }
+@.str.9 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 240, column 38)\00" }
+@.str.10 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 460, column 29)\00" }
+@.str.11 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 463, column 21)\00" }
+@.str.12 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 552, column 52)\00" }
+@.str.13 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 588, column 16)\00" }
+@.str.14 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 588, column 55)\00" }
+@.str.15 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
+@.str.16 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 671, column 14)\00" }
+@.str.17 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 672, column 24)\00" }
+@.str.18 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 673, column 36)\00" }
+@.str.19 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 673, column 48)\00" }
+@.str.20 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 673, column 26)\00" }
+@.str.21 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 737, column 74)\00" }
+@.str.22 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 760, column 64)\00" }
+@.str.23 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 766, column 25)\00" }
+@.str.24 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 766, column 36)\00" }
+@.str.25 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 768, column 28)\00" }
+@.str.26 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 768, column 32)\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -187,11 +179,9 @@ declare i64 @double_from_bits(i64)
 @stdlib.math.inv_two8 = global i64 zeroinitializer
 @stdlib.math.inv_two12 = global i64 zeroinitializer
 @stdlib.math.inv_two16 = global i64 zeroinitializer
-@stdlib.math.inv_two32 = global i64 zeroinitializer
 @stdlib.math.inv_two48 = global i64 zeroinitializer
 @stdlib.math.inv_two64 = global i64 zeroinitializer
 @stdlib.math.inv_two128 = global i64 zeroinitializer
-@stdlib.math.inv_two256 = global i64 zeroinitializer
 @stdlib.math.inv_two384 = global i64 zeroinitializer
 @stdlib.math.inv_two512 = global i64 zeroinitializer
 @stdlib.math.exp_field_unit = private constant i64 4503599627370496
@@ -270,7 +260,7 @@ ovfok_5:
   ret i64 %t$5
 }
 
-define i64 @stdlib.math.floor_div_2(i64 %p$e) {
+define i64 @stdlib.math.floor_div_3(i64 %p$e) {
 entry:
   %t$0 = load i64, ptr @stdlib.math.exp_floor_bias
   %t$1$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$e, i64 %t$0)
@@ -283,7 +273,7 @@ ovfpanic_1:
   call i64 @panic(i64 %t$3)
   unreachable
 ovfok_1:
-  %t$4 = add i64 0, 2
+  %t$4 = add i64 0, 3
   %t$5 = icmp eq i64 %t$4, 0
   br i1 %t$5, label %divpanic_5, label %divchk2_5
 divpanic_5:
@@ -304,61 +294,13 @@ divovfpanic_5:
   unreachable
 divok_5:
   %t$12 = sdiv i64 %t$1, %t$4
-  %t$13 = add i64 0, 537
-  %t$14$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$12, i64 %t$13)
-  %t$14 = extractvalue { i64, i1 } %t$14$agg, 0
-  %t$14$ovf = extractvalue { i64, i1 } %t$14$agg, 1
-  br i1 %t$14$ovf, label %ovfpanic_14, label %ovfok_14
-ovfpanic_14:
-  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
-  %t$16 = ptrtoint ptr %t$15 to i64
-  call i64 @panic(i64 %t$16)
-  unreachable
-ovfok_14:
-  ret i64 %t$14
-}
-
-define i64 @stdlib.math.floor_div_3(i64 %p$e) {
-entry:
-  %t$0 = load i64, ptr @stdlib.math.exp_floor_bias
-  %t$1$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$e, i64 %t$0)
-  %t$1 = extractvalue { i64, i1 } %t$1$agg, 0
-  %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
-  br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
-ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
-  %t$3 = ptrtoint ptr %t$2 to i64
-  call i64 @panic(i64 %t$3)
-  unreachable
-ovfok_1:
-  %t$4 = add i64 0, 3
-  %t$5 = icmp eq i64 %t$4, 0
-  br i1 %t$5, label %divpanic_5, label %divchk2_5
-divpanic_5:
-  %t$6 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
-  %t$7 = ptrtoint ptr %t$6 to i64
-  call i64 @panic(i64 %t$7)
-  unreachable
-divchk2_5:
-  %t$8 = icmp eq i64 %t$4, -1
-  br i1 %t$8, label %divovfchk_5, label %divok_5
-divovfchk_5:
-  %t$9 = icmp eq i64 %t$1, -9223372036854775808
-  br i1 %t$9, label %divovfpanic_5, label %divok_5
-divovfpanic_5:
-  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
-  %t$11 = ptrtoint ptr %t$10 to i64
-  call i64 @panic(i64 %t$11)
-  unreachable
-divok_5:
-  %t$12 = sdiv i64 %t$1, %t$4
   %t$13 = add i64 0, 358
   %t$14$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$12, i64 %t$13)
   %t$14 = extractvalue { i64, i1 } %t$14$agg, 0
   %t$14$ovf = extractvalue { i64, i1 } %t$14$agg, 1
   br i1 %t$14$ovf, label %ovfpanic_14, label %ovfok_14
 ovfpanic_14:
-  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
+  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
   %t$16 = ptrtoint ptr %t$15 to i64
   call i64 @panic(i64 %t$16)
   unreachable
@@ -374,7 +316,7 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -384,7 +326,7 @@ ovfok_1:
   %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
   br i1 %t$4$ovf, label %ovfpanic_4, label %ovfok_4
 ovfpanic_4:
-  %t$5 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   call i64 @panic(i64 %t$6)
   unreachable
@@ -539,235 +481,12 @@ join_1:
   ret i64 %t$2
 }
 
-define i64 @stdlib.math.sqrt_iter(i64 %p$x$in, i64 %p$guess$in, i64 %p$i$in) {
-entry:
-  %t$15 = alloca i64
-  store i64 %p$x$in, ptr %t$15
-  %t$16 = alloca i64
-  store i64 %p$guess$in, ptr %t$16
-  %t$17 = alloca i64
-  store i64 %p$i$in, ptr %t$17
-  br label %tco_loop
-tco_loop:
-  %p$x = load i64, ptr %t$15
-  %p$guess = load i64, ptr %t$16
-  %p$i = load i64, ptr %t$17
-  %t$0 = add i64 0, 6
-  %t$1 = icmp sge i64 %p$i, %t$0
-  %t$2 = zext i1 %t$1 to i64
-  %t$14 = trunc i64 %t$2 to i1
-  br i1 %t$14, label %then_3, label %else_3
-then_3:
-  br label %join_3
-else_3:
-  %t$5 = bitcast double 0.5 to i64
-  %t$6$la = bitcast i64 %p$x to double
-  %t$6$lb = bitcast i64 %p$guess to double
-  %t$6$fr = fdiv double %t$6$la, %t$6$lb
-  %t$6 = bitcast double %t$6$fr to i64
-  %t$7$la = bitcast i64 %p$guess to double
-  %t$7$lb = bitcast i64 %t$6 to double
-  %t$7$fr = fadd double %t$7$la, %t$7$lb
-  %t$7 = bitcast double %t$7$fr to i64
-  %t$8$la = bitcast i64 %t$5 to double
-  %t$8$lb = bitcast i64 %t$7 to double
-  %t$8$fr = fmul double %t$8$la, %t$8$lb
-  %t$8 = bitcast double %t$8$fr to i64
-  %t$9 = add i64 0, 1
-  %t$10$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$9)
-  %t$10 = extractvalue { i64, i1 } %t$10$agg, 0
-  %t$10$ovf = extractvalue { i64, i1 } %t$10$agg, 1
-  br i1 %t$10$ovf, label %ovfpanic_10, label %ovfok_10
-ovfpanic_10:
-  %t$11 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
-  %t$12 = ptrtoint ptr %t$11 to i64
-  call i64 @panic(i64 %t$12)
-  unreachable
-ovfok_10:
-  store i64 %p$x, ptr %t$15
-  store i64 %t$8, ptr %t$16
-  store i64 %t$10, ptr %t$17
-  br label %tco_loop
-join_3:
-  %t$4 = phi i64 [%p$guess, %then_3]
-  ret i64 %t$4
-}
-
-define i64 @stdlib.math.sqrt_reduce(i64 %p$x) {
-entry:
-  %t$0 = call i64 @stdlib.math.raw_biased_exp(i64 %p$x)
-  %t$1 = add i64 0, 0
-  %t$2 = icmp eq i64 %t$0, %t$1
-  %t$3 = zext i1 %t$2 to i64
-  %t$16 = trunc i64 %t$3 to i1
-  br i1 %t$16, label %then_4, label %else_4
-then_4:
-  %t$6 = load i64, ptr @stdlib.math.two54
-  %t$7$la = bitcast i64 %p$x to double
-  %t$7$lb = bitcast i64 %t$6 to double
-  %t$7$fr = fmul double %t$7$la, %t$7$lb
-  %t$7 = bitcast double %t$7$fr to i64
-  %t$8 = add i64 0, 0
-  %t$9 = add i64 0, 54
-  %t$10$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$8, i64 %t$9)
-  %t$10 = extractvalue { i64, i1 } %t$10$agg, 0
-  %t$10$ovf = extractvalue { i64, i1 } %t$10$agg, 1
-  br i1 %t$10$ovf, label %ovfpanic_10, label %ovfok_10
-ovfpanic_10:
-  %t$11 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
-  %t$12 = ptrtoint ptr %t$11 to i64
-  call i64 @panic(i64 %t$12)
-  unreachable
-ovfok_10:
-  %t$13 = call i64 @stdlib.math.sqrt_reduce_norm(i64 %t$7, i64 %t$10)
-  br label %join_4
-else_4:
-  %t$14 = add i64 0, 0
-  %t$15 = call i64 @stdlib.math.sqrt_reduce_norm(i64 %p$x, i64 %t$14)
-  br label %join_4
-join_4:
-  %t$5 = phi i64 [%t$13, %ovfok_10], [%t$15, %else_4]
-  ret i64 %t$5
-}
-
-define i64 @stdlib.math.sqrt_reduce_norm(i64 %p$x, i64 %p$adj) {
-entry:
-  %t$0 = call i64 @stdlib.math.raw_biased_exp(i64 %p$x)
-  %t$1 = load i64, ptr @stdlib.math.exp_bias
-  %t$2$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$0, i64 %t$1)
-  %t$2 = extractvalue { i64, i1 } %t$2$agg, 0
-  %t$2$ovf = extractvalue { i64, i1 } %t$2$agg, 1
-  br i1 %t$2$ovf, label %ovfpanic_2, label %ovfok_2
-ovfpanic_2:
-  %t$3 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
-  %t$4 = ptrtoint ptr %t$3 to i64
-  call i64 @panic(i64 %t$4)
-  unreachable
-ovfok_2:
-  %t$5$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$2, i64 %p$adj)
-  %t$5 = extractvalue { i64, i1 } %t$5$agg, 0
-  %t$5$ovf = extractvalue { i64, i1 } %t$5$agg, 1
-  br i1 %t$5$ovf, label %ovfpanic_5, label %ovfok_5
-ovfpanic_5:
-  %t$6 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
-  %t$7 = ptrtoint ptr %t$6 to i64
-  call i64 @panic(i64 %t$7)
-  unreachable
-ovfok_5:
-  br label %arm_0_8
-arm_0_8:
-  %t$10 = call i64 @stdlib.math.floor_div_2(i64 %t$5)
-  br label %arm_0_11
-arm_0_11:
-  %t$13 = add i64 0, 2
-  %t$14$agg = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %t$13, i64 %t$10)
-  %t$14 = extractvalue { i64, i1 } %t$14$agg, 0
-  %t$14$ovf = extractvalue { i64, i1 } %t$14$agg, 1
-  br i1 %t$14$ovf, label %ovfpanic_14, label %ovfok_14
-ovfpanic_14:
-  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
-  %t$16 = ptrtoint ptr %t$15 to i64
-  call i64 @panic(i64 %t$16)
-  unreachable
-ovfok_14:
-  %t$17$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$14, i64 %p$adj)
-  %t$17 = extractvalue { i64, i1 } %t$17$agg, 0
-  %t$17$ovf = extractvalue { i64, i1 } %t$17$agg, 1
-  br i1 %t$17$ovf, label %ovfpanic_17, label %ovfok_17
-ovfpanic_17:
-  %t$18 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
-  %t$19 = ptrtoint ptr %t$18 to i64
-  call i64 @panic(i64 %t$19)
-  unreachable
-ovfok_17:
-  %t$20 = call i64 @stdlib.math.scale_down_pow2(i64 %p$x, i64 %t$17)
-  br label %arm_0_21
-arm_0_21:
-  %t$23 = call i64 @stdlib.math.two_pow(i64 %t$10)
-  %t$24 = add i64 0, 0
-  %t$25 = call i64 @stdlib.math.sqrt_iter(i64 %t$20, i64 %t$20, i64 %t$24)
-  %t$26$la = bitcast i64 %t$23 to double
-  %t$26$lb = bitcast i64 %t$25 to double
-  %t$26$fr = fmul double %t$26$la, %t$26$lb
-  %t$26 = bitcast double %t$26$fr to i64
-  br label %join_21
-arm_1_21:
-  call void @sprout_abort_match()
-  unreachable
-join_21:
-  %t$22 = phi i64 [%t$26, %arm_0_21]
-  br label %join_11
-arm_1_11:
-  call void @sprout_abort_match()
-  unreachable
-join_11:
-  %t$12 = phi i64 [%t$22, %join_21]
-  br label %join_8
-arm_1_8:
-  call void @sprout_abort_match()
-  unreachable
-join_8:
-  %t$9 = phi i64 [%t$12, %join_11]
-  ret i64 %t$9
-}
-
 define i64 @stdlib.math.sqrt(i64 %p$x) {
 entry:
-  %t$0 = call i64 @stdlib.math.is_nan(i64 %p$x)
-  %t$24 = trunc i64 %t$0 to i1
-  br i1 %t$24, label %then_1, label %else_1
-then_1:
-  br label %join_1
-else_1:
-  %t$3 = bitcast double 0.0 to i64
-  %t$4$fa = bitcast i64 %p$x to double
-  %t$4$fb = bitcast i64 %t$3 to double
-  %t$4 = fcmp olt double %t$4$fa, %t$4$fb
-  %t$5 = zext i1 %t$4 to i64
-  %t$23 = trunc i64 %t$5 to i1
-  br i1 %t$23, label %then_6, label %else_6
-then_6:
-  %t$8 = load i64, ptr @stdlib.math.nan
-  br label %join_6
-else_6:
-  %t$9 = bitcast double 0.0 to i64
-  %t$10$fa = bitcast i64 %p$x to double
-  %t$10$fb = bitcast i64 %t$9 to double
-  %t$10 = fcmp oeq double %t$10$fa, %t$10$fb
-  %t$11 = zext i1 %t$10 to i64
-  %t$22 = trunc i64 %t$11 to i1
-  br i1 %t$22, label %then_12, label %else_12
-then_12:
-  br label %join_12
-else_12:
-  %t$14 = bitcast double 0.5 to i64
-  %t$15$la = bitcast i64 %p$x to double
-  %t$15$lb = bitcast i64 %t$14 to double
-  %t$15$fr = fmul double %t$15$la, %t$15$lb
-  %t$15 = bitcast double %t$15$fr to i64
-  %t$16$fa = bitcast i64 %t$15 to double
-  %t$16$fb = bitcast i64 %p$x to double
-  %t$16 = fcmp oeq double %t$16$fa, %t$16$fb
-  %t$17 = zext i1 %t$16 to i64
-  %t$21 = trunc i64 %t$17 to i1
-  br i1 %t$21, label %then_18, label %else_18
-then_18:
-  br label %join_18
-else_18:
-  %t$20 = call i64 @stdlib.math.sqrt_reduce(i64 %p$x)
-  br label %join_18
-join_18:
-  %t$19 = phi i64 [%p$x, %then_18], [%t$20, %else_18]
-  br label %join_12
-join_12:
-  %t$13 = phi i64 [%p$x, %then_12], [%t$19, %join_18]
-  br label %join_6
-join_6:
-  %t$7 = phi i64 [%t$8, %then_6], [%t$13, %join_12]
-  br label %join_1
-join_1:
-  %t$2 = phi i64 [%p$x, %then_1], [%t$7, %join_6]
-  ret i64 %t$2
+  %t$0$fa = bitcast i64 %p$x to double
+  %t$0$fr = call double @llvm.sqrt.f64(double %t$0$fa)
+  %t$0 = bitcast double %t$0$fr to i64
+  ret i64 %t$0
 }
 
 define i64 @stdlib.math.exp_series(i64 %p$r) {
@@ -1002,7 +721,7 @@ entry:
   %t$3$ovf = extractvalue { i64, i1 } %t$3$agg, 1
   br i1 %t$3$ovf, label %ovfpanic_3, label %ovfok_3
 ovfpanic_3:
-  %t$4 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
+  %t$4 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
   %t$5 = ptrtoint ptr %t$4 to i64
   call i64 @panic(i64 %t$5)
   unreachable
@@ -1032,7 +751,7 @@ then_3:
   %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
   br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
 ovfpanic_9:
-  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
+  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
   call i64 @panic(i64 %t$11)
   unreachable
@@ -1066,7 +785,7 @@ then_3:
   %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
   br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
 ovfpanic_9:
-  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
+  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
   call i64 @panic(i64 %t$11)
   unreachable
@@ -1151,7 +870,7 @@ else_26:
   %t$30$ovf = extractvalue { i64, i1 } %t$30$agg, 1
   br i1 %t$30$ovf, label %ovfpanic_30, label %ovfok_30
 ovfpanic_30:
-  %t$31 = getelementptr inbounds { i64, [46 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
+  %t$31 = getelementptr inbounds { i64, [46 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
   %t$32 = ptrtoint ptr %t$31 to i64
   call i64 @panic(i64 %t$32)
   unreachable
@@ -1168,7 +887,7 @@ then_35:
   %t$39$ovf = extractvalue { i64, i1 } %t$39$agg, 1
   br i1 %t$39$ovf, label %ovfpanic_39, label %ovfok_39
 ovfpanic_39:
-  %t$40 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
+  %t$40 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
   %t$41 = ptrtoint ptr %t$40 to i64
   call i64 @panic(i64 %t$41)
   unreachable
@@ -1402,7 +1121,7 @@ arm_0_0:
   %t$3 = icmp eq i64 %t$2, 0
   br i1 %t$3, label %divpanic_3, label %divchk2_3
 divpanic_3:
-  %t$4 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
+  %t$4 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
   %t$5 = ptrtoint ptr %t$4 to i64
   call i64 @panic(i64 %t$5)
   unreachable
@@ -1413,7 +1132,7 @@ divovfchk_3:
   %t$7 = icmp eq i64 %p$x, -9223372036854775808
   br i1 %t$7, label %divovfpanic_3, label %divok_3
 divovfpanic_3:
-  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
+  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
   %t$9 = ptrtoint ptr %t$8 to i64
   call i64 @panic(i64 %t$9)
   unreachable
@@ -1427,7 +1146,7 @@ arm_0_11:
   %t$14$ovf = extractvalue { i64, i1 } %t$14$agg, 1
   br i1 %t$14$ovf, label %ovfpanic_14, label %ovfok_14
 ovfpanic_14:
-  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.27, i64 0, i32 1, i64 0
+  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
   %t$16 = ptrtoint ptr %t$15 to i64
   call i64 @panic(i64 %t$16)
   unreachable
@@ -1442,7 +1161,7 @@ arm_0_18:
   %t$21$ovf = extractvalue { i64, i1 } %t$21$agg, 1
   br i1 %t$21$ovf, label %ovfpanic_21, label %ovfok_21
 ovfpanic_21:
-  %t$22 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.28, i64 0, i32 1, i64 0
+  %t$22 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
   call i64 @panic(i64 %t$23)
   unreachable
@@ -1453,7 +1172,7 @@ ovfok_21:
   %t$25$ovf = extractvalue { i64, i1 } %t$25$agg, 1
   br i1 %t$25$ovf, label %ovfpanic_25, label %ovfok_25
 ovfpanic_25:
-  %t$26 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.29, i64 0, i32 1, i64 0
+  %t$26 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
   %t$27 = ptrtoint ptr %t$26 to i64
   call i64 @panic(i64 %t$27)
   unreachable
@@ -1463,7 +1182,7 @@ ovfok_25:
   %t$28$ovf = extractvalue { i64, i1 } %t$28$agg, 1
   br i1 %t$28$ovf, label %ovfpanic_28, label %ovfok_28
 ovfpanic_28:
-  %t$29 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.30, i64 0, i32 1, i64 0
+  %t$29 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
   %t$30 = ptrtoint ptr %t$29 to i64
   call i64 @panic(i64 %t$30)
   unreachable
@@ -1667,7 +1386,7 @@ else_3:
   %t$15$ovf = extractvalue { i64, i1 } %t$15$agg, 1
   br i1 %t$15$ovf, label %ovfpanic_15, label %ovfok_15
 ovfpanic_15:
-  %t$16 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.31, i64 0, i32 1, i64 0
+  %t$16 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
   %t$17 = ptrtoint ptr %t$16 to i64
   call i64 @panic(i64 %t$17)
   unreachable
@@ -1702,7 +1421,7 @@ then_4:
   %t$10$ovf = extractvalue { i64, i1 } %t$10$agg, 1
   br i1 %t$10$ovf, label %ovfpanic_10, label %ovfok_10
 ovfpanic_10:
-  %t$11 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.32, i64 0, i32 1, i64 0
+  %t$11 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
   %t$12 = ptrtoint ptr %t$11 to i64
   call i64 @panic(i64 %t$12)
   unreachable
@@ -1727,7 +1446,7 @@ entry:
   %t$2$ovf = extractvalue { i64, i1 } %t$2$agg, 1
   br i1 %t$2$ovf, label %ovfpanic_2, label %ovfok_2
 ovfpanic_2:
-  %t$3 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.33, i64 0, i32 1, i64 0
+  %t$3 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
   call i64 @panic(i64 %t$4)
   unreachable
@@ -1737,7 +1456,7 @@ ovfok_2:
   %t$5$ovf = extractvalue { i64, i1 } %t$5$agg, 1
   br i1 %t$5$ovf, label %ovfpanic_5, label %ovfok_5
 ovfpanic_5:
-  %t$6 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.34, i64 0, i32 1, i64 0
+  %t$6 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
   call i64 @panic(i64 %t$7)
   unreachable
@@ -1753,7 +1472,7 @@ arm_0_11:
   %t$14$ovf = extractvalue { i64, i1 } %t$14$agg, 1
   br i1 %t$14$ovf, label %ovfpanic_14, label %ovfok_14
 ovfpanic_14:
-  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.35, i64 0, i32 1, i64 0
+  %t$15 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
   %t$16 = ptrtoint ptr %t$15 to i64
   call i64 @panic(i64 %t$16)
   unreachable
@@ -1763,7 +1482,7 @@ ovfok_14:
   %t$17$ovf = extractvalue { i64, i1 } %t$17$agg, 1
   br i1 %t$17$ovf, label %ovfpanic_17, label %ovfok_17
 ovfpanic_17:
-  %t$18 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.36, i64 0, i32 1, i64 0
+  %t$18 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
   %t$19 = ptrtoint ptr %t$18 to i64
   call i64 @panic(i64 %t$19)
   unreachable
@@ -2585,90 +2304,76 @@ entry:
   %t$35 = bitcast double %t$35$fr to i64
   store i64 %t$35, ptr @stdlib.math.inv_two16
   %t$36 = bitcast double 1.0 to i64
-  %t$37 = load i64, ptr @stdlib.math.two32
+  %t$37 = load i64, ptr @stdlib.math.two48
   %t$38$la = bitcast i64 %t$36 to double
   %t$38$lb = bitcast i64 %t$37 to double
   %t$38$fr = fdiv double %t$38$la, %t$38$lb
   %t$38 = bitcast double %t$38$fr to i64
-  store i64 %t$38, ptr @stdlib.math.inv_two32
+  store i64 %t$38, ptr @stdlib.math.inv_two48
   %t$39 = bitcast double 1.0 to i64
-  %t$40 = load i64, ptr @stdlib.math.two48
+  %t$40 = load i64, ptr @stdlib.math.two64
   %t$41$la = bitcast i64 %t$39 to double
   %t$41$lb = bitcast i64 %t$40 to double
   %t$41$fr = fdiv double %t$41$la, %t$41$lb
   %t$41 = bitcast double %t$41$fr to i64
-  store i64 %t$41, ptr @stdlib.math.inv_two48
+  store i64 %t$41, ptr @stdlib.math.inv_two64
   %t$42 = bitcast double 1.0 to i64
-  %t$43 = load i64, ptr @stdlib.math.two64
+  %t$43 = load i64, ptr @stdlib.math.two128
   %t$44$la = bitcast i64 %t$42 to double
   %t$44$lb = bitcast i64 %t$43 to double
   %t$44$fr = fdiv double %t$44$la, %t$44$lb
   %t$44 = bitcast double %t$44$fr to i64
-  store i64 %t$44, ptr @stdlib.math.inv_two64
+  store i64 %t$44, ptr @stdlib.math.inv_two128
   %t$45 = bitcast double 1.0 to i64
-  %t$46 = load i64, ptr @stdlib.math.two128
+  %t$46 = load i64, ptr @stdlib.math.two384
   %t$47$la = bitcast i64 %t$45 to double
   %t$47$lb = bitcast i64 %t$46 to double
   %t$47$fr = fdiv double %t$47$la, %t$47$lb
   %t$47 = bitcast double %t$47$fr to i64
-  store i64 %t$47, ptr @stdlib.math.inv_two128
+  store i64 %t$47, ptr @stdlib.math.inv_two384
   %t$48 = bitcast double 1.0 to i64
-  %t$49 = load i64, ptr @stdlib.math.two256
+  %t$49 = load i64, ptr @stdlib.math.two512
   %t$50$la = bitcast i64 %t$48 to double
   %t$50$lb = bitcast i64 %t$49 to double
   %t$50$fr = fdiv double %t$50$la, %t$50$lb
   %t$50 = bitcast double %t$50$fr to i64
-  store i64 %t$50, ptr @stdlib.math.inv_two256
-  %t$51 = bitcast double 1.0 to i64
-  %t$52 = load i64, ptr @stdlib.math.two384
+  store i64 %t$50, ptr @stdlib.math.inv_two512
+  %t$51 = bitcast double 0.0 to i64
+  %t$52 = bitcast double 0.0 to i64
   %t$53$la = bitcast i64 %t$51 to double
   %t$53$lb = bitcast i64 %t$52 to double
   %t$53$fr = fdiv double %t$53$la, %t$53$lb
   %t$53 = bitcast double %t$53$fr to i64
-  store i64 %t$53, ptr @stdlib.math.inv_two384
-  %t$54 = bitcast double 1.0 to i64
-  %t$55 = load i64, ptr @stdlib.math.two512
-  %t$56$la = bitcast i64 %t$54 to double
-  %t$56$lb = bitcast i64 %t$55 to double
-  %t$56$fr = fdiv double %t$56$la, %t$56$lb
-  %t$56 = bitcast double %t$56$fr to i64
-  store i64 %t$56, ptr @stdlib.math.inv_two512
-  %t$57 = bitcast double 0.0 to i64
-  %t$58 = bitcast double 0.0 to i64
-  %t$59$la = bitcast i64 %t$57 to double
-  %t$59$lb = bitcast i64 %t$58 to double
-  %t$59$fr = fdiv double %t$59$la, %t$59$lb
-  %t$59 = bitcast double %t$59$fr to i64
-  store i64 %t$59, ptr @stdlib.math.nan
-  %t$60 = bitcast double 0.6931471805599453 to i64
-  store i64 %t$60, ptr @stdlib.math.ln2
-  %t$61 = bitcast double 2.302585092994046 to i64
-  store i64 %t$61, ptr @stdlib.math.ln10
-  %t$62 = bitcast double 1.4426950408889634 to i64
-  store i64 %t$62, ptr @stdlib.math.inv_ln2
-  %t$63 = bitcast double 1.4142135623730951 to i64
-  store i64 %t$63, ptr @stdlib.math.sqrt2
-  %t$64 = bitcast double 0.7071067811865476 to i64
-  store i64 %t$64, ptr @stdlib.math.inv_sqrt2
-  %t$65 = bitcast double 1.0 to i64
-  %t$66 = bitcast double 0.0 to i64
-  %t$67$la = bitcast i64 %t$65 to double
-  %t$67$lb = bitcast i64 %t$66 to double
-  %t$67$fr = fdiv double %t$67$la, %t$67$lb
-  %t$67 = bitcast double %t$67$fr to i64
-  store i64 %t$67, ptr @stdlib.math.inf
-  %t$68 = bitcast double 0.0 to i64
-  %t$69$fa = bitcast i64 %t$68 to double
-  %t$69$fr = fneg double %t$69$fa
-  %t$69 = bitcast double %t$69$fr to i64
-  store i64 %t$69, ptr @stdlib.math.neg_zero
-  %t$70 = load i64, ptr @stdlib.math.two64
-  %t$71 = bitcast double 2.0 to i64
-  %t$72$la = bitcast i64 %t$70 to double
-  %t$72$lb = bitcast i64 %t$71 to double
-  %t$72$fr = fdiv double %t$72$la, %t$72$lb
-  %t$72 = bitcast double %t$72$fr to i64
-  store i64 %t$72, ptr @stdlib.math.two63
+  store i64 %t$53, ptr @stdlib.math.nan
+  %t$54 = bitcast double 0.6931471805599453 to i64
+  store i64 %t$54, ptr @stdlib.math.ln2
+  %t$55 = bitcast double 2.302585092994046 to i64
+  store i64 %t$55, ptr @stdlib.math.ln10
+  %t$56 = bitcast double 1.4426950408889634 to i64
+  store i64 %t$56, ptr @stdlib.math.inv_ln2
+  %t$57 = bitcast double 1.4142135623730951 to i64
+  store i64 %t$57, ptr @stdlib.math.sqrt2
+  %t$58 = bitcast double 0.7071067811865476 to i64
+  store i64 %t$58, ptr @stdlib.math.inv_sqrt2
+  %t$59 = bitcast double 1.0 to i64
+  %t$60 = bitcast double 0.0 to i64
+  %t$61$la = bitcast i64 %t$59 to double
+  %t$61$lb = bitcast i64 %t$60 to double
+  %t$61$fr = fdiv double %t$61$la, %t$61$lb
+  %t$61 = bitcast double %t$61$fr to i64
+  store i64 %t$61, ptr @stdlib.math.inf
+  %t$62 = bitcast double 0.0 to i64
+  %t$63$fa = bitcast i64 %t$62 to double
+  %t$63$fr = fneg double %t$63$fa
+  %t$63 = bitcast double %t$63$fr to i64
+  store i64 %t$63, ptr @stdlib.math.neg_zero
+  %t$64 = load i64, ptr @stdlib.math.two64
+  %t$65 = bitcast double 2.0 to i64
+  %t$66$la = bitcast i64 %t$64 to double
+  %t$66$lb = bitcast i64 %t$65 to double
+  %t$66$fr = fdiv double %t$66$la, %t$66$lb
+  %t$66 = bitcast double %t$66$fr to i64
+  store i64 %t$66, ptr @stdlib.math.two63
   ret void
 }
 

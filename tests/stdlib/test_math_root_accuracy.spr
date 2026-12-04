@@ -1,8 +1,8 @@
 import stdlib.test (TestState, new_state, assert_true, summary)
 import stdlib.math (sqrt, cbrt, abs)
 
-# Residual SWEEPS for the two Newton-iterated roots, across the whole interval their
-# range reduction targets — plus the exponent extremes that exercise the reduction itself.
+# Residual SWEEPS for the two roots — sqrt (one IEEE-exact hardware instruction) and the
+# Newton-iterated cbrt — across [1,4) and [1,8), plus the exponent extremes.
 #
 # The coverage gap this closes. `tests/stdlib/test_math_transcendental.spr` checks sqrt and
 # cbrt only at hand-picked points against hardcoded constants (`cbrt(27) == 3`,
@@ -10,18 +10,21 @@ import stdlib.math (sqrt, cbrt, abs)
 # interval, which is where a Newton iteration is at its worst: the error peaks at the end
 # of the interval furthest from the seed, not at the tidy cube/square numbers. A wrong
 # iteration count that happens to be exact at 8, 27 and 1000 would pass the entire existing
-# suite. This file sweeps the interval instead.
+# suite. This file sweeps the interval instead. For sqrt the sweep is now a backstop: the
+# result is correctly rounded, so the residual is the rounding of `r * r` itself.
 #
 # The metric is the relative residual |f(r) - x| / x — reference-free, so it needs no libm
 # binding, and it is the property callers actually depend on.
 #
-# Why the bounds are what they are. Both iterations run a FIXED pass count rather than a
-# per-pass convergence check (`stdlib/math.sprout`, "Why the root iterations run a fixed
-# pass count"). The bounds below are the measured worst case over 400k samples with a small
-# margin — tight enough that dropping a pass fails loudly (at 5 passes sqrt degrades to
-# 9.3e-08 and cbrt to 3.7e-08, five orders out), and stable enough not to be brittle.
+# Why the bounds are what they are. cbrt's iteration runs a FIXED pass count rather than a
+# per-pass convergence check (`stdlib/math.sprout`, "Why the cube-root iteration runs a fixed
+# pass count"). The cbrt bound is the measured worst case over 400k samples with a small
+# margin — tight enough that dropping a pass fails loudly (at 5 passes cbrt degrades to
+# 3.7e-08, five orders out), and stable enough not to be brittle. The sqrt bound is the
+# ceiling for a correctly rounded root (|r*r - x| / x is at most ~3.33e-16); the old Newton
+# sqrt measured 4.39e-16 and would fail it. Measured worst now: 2.22e-16 over [1,4).
 
-let sqrt_bound = 0.0000000000000005  # 5e-16;  measured worst 4.39e-16 over [1,4)
+let sqrt_bound = 0.00000000000000034  # 3.4e-16; correctly rounded <= ~3.33e-16, measured 2.22e-16
 let cbrt_bound = 0.00000000000000095  # 9.5e-16; measured worst 9.38e-16 over [1,8)
 
 fn sqrt_resid(x: Double) -> Double = abs(r * r - x) / x
@@ -30,7 +33,7 @@ where r = sqrt(x)
 fn cbrt_resid(x: Double) -> Double = abs(r * r * r - x) / x
 where r = cbrt(x)
 
-# 400k samples * 7.5e-6 = 3.0 -> sweeps [1,4), exactly sqrt_reduce's target interval.
+# 400k samples * 7.5e-6 = 3.0 -> sweeps [1,4), the span of two binades.
 #
 # SAMPLE DENSITY IS PART OF THE ASSERTION, not a free parameter. At a 10x coarser 40k
 # sweep the same interval reports cbrt's worst residual as 9.30e-16 rather than the true
@@ -75,9 +78,9 @@ fn main() -> Unit !{IO} =
     assert_true(state, "sqrt residual within bound across all of [1,4)", ws < sqrt_bound)
     assert_true(state, "cbrt residual within bound across all of [1,8)", wc < cbrt_bound)
 
-    # Reduction coverage: 200 doublings from 1.0 reaches ~1.6e60; 200 halvings ~6e-61.
-    # This is the path where seeding Newton with `x` itself once returned 8.674e21 for
-    # sqrt(1e40) — see the REGRESSION GUARD note on sqrt_reduce.
+    # Exponent coverage: 200 doublings from 1.0 reaches ~1.6e60; 200 halvings ~6e-61.
+    # This is the path where seeding the old Newton sqrt with `x` itself returned 8.674e21
+    # for sqrt(1e40); cbrt's range reduction is exercised the same way.
     assert_true(state, "sqrt residual within bound climbing to ~1e60",
       worst_scaled(0, 200, 1.0, 2.0, false, 0.0) < sqrt_bound)
     assert_true(state, "sqrt residual within bound descending to ~1e-60",
