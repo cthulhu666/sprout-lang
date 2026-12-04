@@ -4766,8 +4766,8 @@ right-hand side stores and none for a phantom one, exactly as for an ADT.
 Serialization (`Serialize`/`Deserialize`) and hashing (`Hash`) are intentionally
 **not** in v1.  Both require design decisions the language hasn't made yet —
 serialization needs a format-agnostic visitor abstraction (serde-style) rather
-than baking S-expressions into a class name, and `Hash` waits on polymorphic-keyed
-dicts.  Both are tracked in `BACKLOG.md`.
+than baking S-expressions into a class name, and `Hash` waits on a hash map.  Both
+are tracked in `BACKLOG.md`.
 
 ### Limitations (this version)
 
@@ -4807,7 +4807,7 @@ dicts.  Both are tracked in `BACKLOG.md`.
   `wrap` extensions, including the structural-vs-lifted decision for wraps and
   the prior-art survey behind it.
 - `BACKLOG.md` §1, §5 — companion items: strict type-name validation
-  (improves deriving's phantom-type diagnostics), polymorphic-keyed dicts
+  (improves deriving's phantom-type diagnostics), `HashMap k v`
   (unblocks `deriving (Hash)`), field-bearing Ord, format-agnostic
   serialization design.
 

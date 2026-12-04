@@ -945,9 +945,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **`Dict` order is relied on but never promised; split out `SortedDict`.** Every
   `dict_keys`/`dict_entries`/`set_to_list` returns ascending keys only because the runtime is a
   tree; 62 compiler calls read it, unmarked. Proposal: `SortedDict`/`SortedSet` promise the order,
-  `Dict`/`Set` do not, and a scrambled-order test mode finds callers that rely on it. Stage 1 (add
-  the types) is safe now; stage 2 (migrate) goes with `Dict k v`, since a hash `Dict` alone would
-  save ~4–5% of a self-compile (`docs/dict-representation-v0.md` §6). `docs/sorted-dict-v0.md`.
+  `Dict`/`Set` do not (`docs/sorted-dict-v0.md`). Superseded if `docs/ordmap-v0.md` stage 3
+  lands: `Dict` becomes an ordered tree and the spec promises its order, which closes this.
 - [ ] `P3` **No immutable `Matrix a`.** Only `MutMatrix` exists (`stdlib.mutable`), and it is
   `!{IO}` throughout, so pure code holds a grid as `List (List a)`, which can be ragged:
   `list.transpose` must skip missing cells and so does not round-trip. Wanted: a module

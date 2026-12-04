@@ -91,7 +91,7 @@ Concrete pressure points today:
 3. Higher-kinded class derivation (`Functor`, `Applicative`, `Monad`) — defer.
 4. Orphan-style deriving — adding instances for a type you don't own. Defer
    until a package ecosystem exists.
-5. `deriving (Hash)` — deferred to `BACKLOG.md` §5 (polymorphic-keyed dicts);
+5. `deriving (Hash)` — deferred to `BACKLOG.md` §5 (**No `HashMap k v`**);
    `Hash` typeclass itself is undesigned and has no in-language consumer today.
 6. Compile-time user-defined handlers (the v2 trajectory) — v1 is closed-set,
    v2 will open it. See "v2 trajectory" below.
@@ -474,7 +474,7 @@ no useful intermediate state for bisecting).
 
 - `docs/iface-precompiled-modules-v1-draft.md` — consuming PR; original
   motivation for this design.
-- `BACKLOG.md` §5, P1 — polymorphic-keyed dicts; motivates `Hash` deferral.
+- `BACKLOG.md` §5, P3 — **No `HashMap k v`**; motivates `Hash` deferral.
 - `BACKLOG.md` §1, P1 — strict type-name validation in TypeDecl field positions;
   improves deriving's phantom-type diagnostics independently.
 - `docs/spec-v0.md` — gains a new **Deriving** section as part of this PR.
