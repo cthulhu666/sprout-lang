@@ -1167,6 +1167,16 @@ fn unsafe_pure_decl_error_of(f: ExternFact) -> Maybe (String, source.SourcePos, 
   else if f.written_export then Just((f.path, f.pos, source.unsafe_pure_export_message))
   else Nothing
 
+# Declaration rule for `double_sqrt`: a call lowers to `llvm.sqrt.f64` by name, so another
+# module's extern of that name would be silently replaced.
+fn double_sqrt_decl_error(facts: List ExternFact) -> Maybe (String, source.SourcePos, String) =
+  find_map(double_sqrt_decl_error_of, facts)
+
+fn double_sqrt_decl_error_of(f: ExternFact) -> Maybe (String, source.SourcePos, String) =
+  if f.name == source.double_sqrt_name && f.declarer != source.double_sqrt_declarer
+  then Just((f.path, f.pos, source.double_sqrt_declaration_message))
+  else Nothing
+
 # `export` on an extern that writes `local` promises what the `local` rule withholds.
 fn export_local_extern_error(facts: List ExternFact) -> Maybe (String, source.SourcePos, String) =
   find_map(export_local_error_of, facts)
@@ -2214,7 +2224,9 @@ fn bundle_names(modules: List ParsedModule, entry_path: String, roots: module_lo
       facts = extern_facts_of(modules, all_symbols, roots, canonical, prelude)
       externs = bundle_externs_of(facts)
   in BundleNames(all_symbols = all_symbols, canonical = canonical, prelude = prelude, externs = externs,
-                 extern_decl_error = maybe_or_else(export_local_extern_error(facts), unsafe_pure_decl_error(facts)),
+                 extern_decl_error = unsafe_pure_decl_error(facts)
+                   |> maybe_or_else(double_sqrt_decl_error(facts))
+                   |> maybe_or_else(export_local_extern_error(facts)),
                  qualified = list_map(qualify_one(_, all_symbols, roots, canonical, prelude, externs), modules))
 
 fn qualify_one(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String, prelude: PreludeNames,

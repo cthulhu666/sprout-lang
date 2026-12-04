@@ -3294,7 +3294,8 @@ Rationale, the prior-art survey, and the rejected alternatives are in
 without `export`: it is private to the module and `sqrt` is the API. The compiler lowers a
 call to it to a single `llvm.sqrt.f64` — the IEEE 754 correctly rounded root, so `sqrt` of
 a negative is `NaN`, of `-0.0` is `-0.0` and of `+inf` is `+inf`. It has no runtime symbol
-and no `runtime/APPROVED_BUILTINS` entry.
+and no `runtime/APPROVED_BUILTINS` entry. Because a call is lowered by name, declaring an
+`extern fn double_sqrt` in any other module is a compile error.
 
 ### 8.1.2 Bitwise integer operations
 

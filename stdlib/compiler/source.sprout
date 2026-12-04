@@ -318,6 +318,15 @@ export let unsafe_pure_declaration_message: String =
 export let unsafe_pure_export_message: String =
   "`unsafe_pure` cannot be exported. Remove `export`"
 
+# `double_sqrt` (stdlib/math.sprout): ast_to_ir lowers any call to this name to `llvm.sqrt.f64`,
+# so only its declarer may declare it — another module's extern would never reach its symbol.
+export let double_sqrt_name: String = "double_sqrt"
+
+export let double_sqrt_declarer: String = "stdlib.math"
+
+export let double_sqrt_declaration_message: String =
+  "`" ++ double_sqrt_name ++ "` may be declared only in `" ++ double_sqrt_declarer ++ "`"
+
 export let unsafe_pure_argument_message: String =
   "`unsafe_pure` takes a lambda literal, as in `unsafe_pure(\\_ -> body)`"
 
