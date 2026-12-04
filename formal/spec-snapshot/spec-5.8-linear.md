@@ -526,7 +526,7 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
   `vec_*`, `result_*`, `when_ok`, `when_error`; `stdlib.mutable`'s `mutvec_*` and
   `mutmatrix_*`; `stdlib.linvec`'s `linvec.accum`; `stdlib.list`'s `map_adjacent`), the
   `Foldable` methods and the generic functions over them (`fold`, `fold_while`, `any`,
-  `all`, `find`, `find_map`, `count`, `fold_indexed`, `min_by`, `max_by`), `Zip`'s
+  `all`, `find`, `find_index`, `find_map`, `count`, `fold_indexed`, `min_by`, `max_by`), `Zip`'s
   method with `zip_with`, and `stdlib.sort`'s `Sort` method with `sort_by`, take their
   function `local`, so a lambda passed to them may read a borrowed value, comprehensions
   included. `Functor`, `Filterable`, `Applicative`, `Monad`
