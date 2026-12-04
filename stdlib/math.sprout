@@ -22,9 +22,9 @@ module stdlib.math
 
 # --- Double primitives (M2 math layer) ---
 # Pure Sprout, no C builtins, except one compiler intrinsic: `sqrt` lowers to a single
-# `llvm.sqrt.f64`. The rest is slower than libm, which is fine for the transform-scale
-# math this layer serves; if a measured hot path ever demands it, the right escalation is
-# another LLVM intrinsic, not a runtime builtin.
+# `llvm.sqrt.f64`. `atan` and `atan2` are ports of fdlibm. The rest is slower than libm,
+# which is fine for the transform-scale math this layer serves; if a measured hot path ever
+# demands it, the right escalation is another LLVM intrinsic, not a runtime builtin.
 #
 # ACCURACY IS NOT UNIFORM ACROSS THIS BLOCK — do not size a tolerance from one figure:
 #
@@ -41,14 +41,11 @@ module stdlib.math
 #   tan                                     NO SINGLE FIGURE — see the warning below. It
 #                                           is sin/cos, so cos's ~2e-8 ABSOLUTE error
 #                                           becomes an unbounded RELATIVE one as cos -> 0
-#   atan, atan2                             1.6e-11 absolute worst case over the whole
-#                                           line, but 8e-16 on [-1, 1] — the large-argument
-#                                           figure is set by the halving reduction
-#                                           saturating, not by the series
-#   asin, acos                              ~2e-15 absolute, ~5e-16 relative — TIGHTER than
-#                                           the trig rows despite being built on `atan`,
-#                                           because they only ever hand it an argument of
-#                                           magnitude <= 1, where it is at its best
+#   atan, atan2                             0.8 ulp and 1.3 ulp worst case, whole line
+#                                           (measured against a 70-digit reference; ports
+#                                           of fdlibm, see below)
+#   asin, acos                              4.4e-16 absolute over [-1, 1]; acos 2.2e-16
+#                                           relative as x -> 1 (measured against libm)
 #
 # THE `tan` WARNING, because a single number would be a lie. Accuracy degrades continuously
 # as x approaches an odd multiple of pi/2 — this is not a point singularity at the pole.
@@ -944,70 +941,169 @@ export fn radians(deg: Double) -> Double =
 export fn tan(x: Double) -> Double =
   sin(x) / cos(x)
 
-# atan via the Maclaurin series, accurate only for small |x|: sum (-1)^k x^(2k+1)/(2k+1)
-# through x^13, Horner-nested on x2 = x*x. The reduction below keeps |x| small before this runs.
-fn atan_series(x: Double) -> Double =
-  x * (1.0 - x2 * (1.0 / 3.0 - x2 * (1.0 / 5.0 - x2 * (1.0 / 7.0 - x2
-    * (1.0 / 9.0 - x2 * (1.0 / 11.0 - x2 * (1.0 / 13.0)))))))
-  where x2 = x * x
+# atan and atan2 are ported from FreeBSD msun s_atan.c and e_atan2.c (release/14.1.0). The
+# notice below is the original's, kept verbatim as its license requires:
+#
+#   Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+#
+#   Developed at SunPro, a Sun Microsystems, Inc. business.
+#   Permission to use, copy, modify, and distribute this
+#   software is freely granted, provided that this notice
+#   is preserved.
+#
+#   (e_atan2.c: same notice, "Developed at SunSoft, a Sun Microsystems, Inc. business.")
+#
+# Differences from the C: fdlibm's `+ tiny` terms (they only raise the inexact flag; Sprout has
+# no FP flags, and `pi + 1e-300` rounds to pi) are dropped, and the high-word threshold
+# compares on |x| are plain Double compares (each threshold's low word is 0, so they agree).
+#
+# The decimal constants round to the hex values in the comments; tests/stdlib/test_math_atan.spr
+# checks that each literal parses to its hex value.
 
-# Halving reduction: atan(x) = 2*atan(x / (1 + sqrt(1 + x^2))), applied `depth` times before the
-# series. Each pass shrinks the argument toward 0 (and SATURATES — even huge x collapses to ~1 on the
-# first pass, ~0.2 by the third), so a fixed depth of 3 covers the whole real line. Measured
-# worst absolute error 1.6e-11, and that figure is set entirely by the saturation: an argument
-# of magnitude <= 1 reduces to 0.098 where the series is good to 8e-16, while a huge one only
-# reaches 0.199 where the x^13 truncation is ~2e-12, doubled three times back up to 1.6e-11.
-fn atan_reduce(x: Double, depth: Int) -> Double =
-  if depth <= 0 then atan_series(x)
-  else 2.0 * atan_reduce(x / (1.0 + sqrt(1.0 + x * x)), depth - 1)
+# atan(0.5), atan(1.0), atan(1.5), atan(inf), each split into a high and a low part.
+let atan_hi0 = 0.463647609000806093515  # 0x3FDDAC67 0561BB4F
+let atan_hi1 = 0.785398163397448278999  # 0x3FE921FB 54442D18
+let atan_hi2 = 0.982793723247329054082  # 0x3FEF730B D281F69B
+let atan_hi3 = 1.57079632679489655800  # 0x3FF921FB 54442D18
+let atan_lo0 = 0.0000000000000000226987774529616870924  # 0x3C7A2B7F 222F65E2
+let atan_lo1 = 0.0000000000000000306161699786838301793  # 0x3C81A626 33145C07
+let atan_lo2 = 0.0000000000000000139033110312309984516  # 0x3C700788 7AF0CBBD
+let atan_lo3 = 0.0000000000000000612323399573676603587  # 0x3C91A626 33145C07
 
+# Coefficients of the odd polynomial on the reduced argument, atan_t0 .. atan_t10.
+let atan_t0 = 0.333333333333329318027  # 0x3FD55555 5555550D
+let atan_t1 = -0.199999999998764832476  # 0xBFC99999 9998EBC4
+let atan_t2 = 0.142857142725034663711  # 0x3FC24924 920083FF
+let atan_t3 = -0.111111104054623557880  # 0xBFBC71C6 FE231671
+let atan_t4 = 0.0909088713343650656196  # 0x3FB745CD C54C206E
+let atan_t5 = -0.0769187620504482999495  # 0xBFB3B0F2 AF749A6D
+let atan_t6 = 0.0666107313738753120669  # 0x3FB10D66 A0D03D51
+let atan_t7 = -0.0583357013379057348645  # 0xBFADDE2D 52DEFD9A
+let atan_t8 = 0.0497687799461593236017  # 0x3FA97B4B 24760DEB
+let atan_t9 = -0.0365315727442169155270  # 0xBFA2B444 2C6A6C2F
+let atan_t10 = 0.0162858201153657823623  # 0x3F90AD3A E322DA11
+
+# 2^66 and 2^-27: at or above the first, atan is atan(inf) to the last bit; below the second,
+# atan(x) is x.
+let atan_huge = 73786976294838206464.0
+let atan_tiny = 0.000000007450580596923828125
+
+# s1 + s2 of fdlibm: the even and odd coefficients, each a Horner polynomial in w = t^4.
+fn atan_poly(t: Double) -> Double =
+  z * (atan_t0 + w * (atan_t2 + w * (atan_t4 + w * (atan_t6 + w * (atan_t8 + w * atan_t10)))))
+    + w * (atan_t1 + w * (atan_t3 + w * (atan_t5 + w * (atan_t7 + w * atan_t9))))
+where
+  z = t * t
+  w = z * z
+
+# atan(a) for a reduced to t: hi + atan(t), with the hi/lo split carrying the rounding of atan(c).
+fn atan_shift(hi: Double, lo: Double, t: Double) -> Double =
+  hi - ((t * atan_poly(t) - lo) - t)
+
+# atan of a in [7/16, 2^66): which of the four reductions applies is chosen by a.
+fn atan_reduced(a: Double) -> Double =
+  if a < 1.1875 then
+    if a < 0.6875 then atan_shift(atan_hi0, atan_lo0, (2.0 * a - 1.0) / (2.0 + a))
+    else atan_shift(atan_hi1, atan_lo1, (a - 1.0) / (a + 1.0))
+  else if a < 2.4375 then atan_shift(atan_hi2, atan_lo2, (a - 1.5) / (1.0 + 1.5 * a))
+  else atan_shift(atan_hi3, atan_lo3, -1.0 / a)
+
+# Arctangent, in [-pi/2, pi/2]. Worst error 0.8 ulp measured (fdlibm: under 1 ulp). atan(+-0)
+# is +-0, atan(+-inf) is +-pi/2, atan(NaN) is NaN.
 export fn atan(x: Double) -> Double =
-  atan_reduce(x, 3)
+  if is_nan(x) then x
+  else if a >= atan_huge then (if x < 0.0 then -(atan_hi3 + atan_lo3) else atan_hi3 + atan_lo3)
+  else if a < atan_tiny then x
+  else if a < 0.4375 then x - x * atan_poly(x)
+  else if x < 0.0 then -atan_reduced(a)
+  else atan_reduced(a)
+where a = abs(x)
 
-# Full-circle bearing atan2(y, x) in (-pi, pi]. atan alone loses the sign of x (a target dead-ahead
-# and dead-astern share a ratio), so the x<0 branch adds ±pi to place the quadrant, and x==0 handles
-# the poles. atan2(0,0) is defined as 0 (there is no meaningful direction; 0 is the conventional pick).
+let pi_o_4 = 0.78539816339744827900  # 0x3FE921FB 54442D18
+let three_pi_o_4 = 3.0 * pi_o_4
+let pi_lo = 0.00000000000000012246467991473531772  # 0x3CA1A626 33145C07
+
+# The biased high 32 bits of |v| (sign cleared): the exponent and the top 20 mantissa bits.
+fn high_word_abs(v: Double) -> Int = double_to_bits(abs(v)) / 4294967296
+
+# floor((hy - hx) / 2^20), fdlibm's `(iy - ix) >> 20`. The difference is at least -2^31, so
+# biasing by 2^31 makes the numerator non-negative, where truncation is floor (floor_div_3's trick).
+fn word_diff_exp(hy: Int, hx: Int) -> Int = (hy - hx + 2147483648) / 1048576 - 2048
+
+fn is_inf(x: Double) -> Bool = abs(x) == inf
+
+# atan2 for finite y and x, both non-zero. When the ratio is beyond 2^60 either way it is
+# decided by the exponent gap alone, without dividing (the quotient could overflow or underflow).
+fn atan2_finite(y: Double, x: Double, y_neg: Bool, x_neg: Bool) -> Double =
+  if k > 60 then (if y_neg then -(half_pi + 0.5 * pi_lo) else half_pi + 0.5 * pi_lo)
+  else if x_neg && k < -60 then (if y_neg then -pi else pi)
+  else if !x_neg then (if y_neg then -z else z)
+  else if y_neg then (z - pi_lo) - pi
+  else pi - (z - pi_lo)
+where
+  k = word_diff_exp(high_word_abs(y), high_word_abs(x))
+  z = atan(abs(y / x))
+
+# Full-circle bearing atan2(y, x) in [-pi, pi], following C11 Annex F. Both arguments' signs count,
+# including the sign of a zero. Special values:
+#   NaN in either argument        NaN
+#   y = +-0, x > 0 or +0          y (a signed zero)
+#   y = +-0, x < 0 or -0          +-pi, by the sign of y   (so atan2(-0.0, -1.0) is -pi)
+#   x = +-0, y not 0              +-pi/2
+#   y = +-inf, x finite           +-pi/2
+#   x = +inf, y finite            +-0;  y = +-inf: +-pi/4
+#   x = -inf, y finite            +-pi; y = +-inf: +-3pi/4
+# atan2(0.0, 0.0) is 0.0. Worst error 1.3 ulp measured.
 export fn atan2(y: Double, x: Double) -> Double =
-  if x > 0.0 then atan(y / x)
-  else if x < 0.0 then
-    if y >= 0.0 then atan(y / x) + pi
-    else atan(y / x) - pi
-  else if y > 0.0 then half_pi
-  else if y < 0.0 then -half_pi
-  else 0.0
+  if is_nan(x) || is_nan(y) then nan
+  else if x == 1.0 then atan(y)
+  else if y == 0.0 then (if x_neg then (if y_neg then -pi else pi) else y)
+  else if x == 0.0 then (if y_neg then -half_pi else half_pi)
+  else if is_inf(x) then
+    if is_inf(y) then
+      if x_neg then (if y_neg then -three_pi_o_4 else three_pi_o_4)
+      else if y_neg then -pi_o_4 else pi_o_4
+    else if x_neg then (if y_neg then -pi else pi)
+    else if y_neg then neg_zero else 0.0
+  else if is_inf(y) then (if y_neg then -half_pi else half_pi)
+  else atan2_finite(y, x, y_neg, x_neg)
+where
+  y_neg = double_to_bits(y) < 0
+  x_neg = double_to_bits(x) < 0
 
-# asin via the half-angle identity asin(x) = 2*atan(x / (1 + sqrt(1 - x^2))), which follows
-# from tan(t/2) = sin(t) / (1 + cos(t)). The textbook form atan(x / sqrt(1 - x^2)) is unusable
-# over this atan: at |x| = 1 it feeds +-inf into atan_reduce, whose x / (1 + sqrt(1 + x*x))
-# step then evaluates inf/inf = NaN. The half-angle denominator never drops below 1, so the
-# endpoints land on the finite 2*atan(+-1) and no argument ever leaves atan's accurate range.
+# asin via the half-angle identity asin(x) = 2*atan(x / (1 + sqrt((1 - x)(1 + x)))), which
+# follows from tan(t/2) = sin(t) / (1 + cos(t)). The denominator never drops below 1, so the
+# argument handed to atan stays in [-1, 1] and the endpoints are finite (the textbook
+# atan(x / sqrt(1 - x^2)) divides by zero there).
 #
-# Out of domain (|x| > 1) the radicand goes negative, sqrt yields NaN and NaN propagates —
-# Rule 2, docs/math-partiality-v0.md. Writing this as atan2(x, sqrt(1 - x*x)) instead would
-# LOSE that: atan2 compares its NaN x against 0.0 twice (both false) and falls through to the
-# `y > 0.0` arm, silently answering pi/2 for an out-of-domain input.
+# The radicand is the product (1 - x)(1 + x), not 1 - x*x. `x*x` rounds, and near |x| = 1 the
+# true radicand is about 2*(1 - |x|), so that rounding error is a large share of it: asin(1 - 2^-27)
+# was off by 2.3e-13 through the square root. `1 - |x|` is exact there (Sterbenz), so the
+# product has one rounding and no cancellation.
 #
-# The endpoints are answered directly rather than computed, because the series result there
-# OVERSHOOTS the range: 2*atan(1) lands on 1.5707963267948974, one ulp above pi/2, which makes
-# acos(1.0) a NEGATIVE -8.9e-16 and breaks the `acos(dot(u, v)) >= 0.0` that every
-# angle-between-unit-vectors caller assumes. The overshoot is confined to exactly +-1: one ulp
-# inward the true acos is already 1.5e-8 (it leaves 1 like sqrt(2*eps)), far above the error
-# floor, so these two equalities restore the range guarantee across the whole domain. Verified
-# by a 2M-sample sweep of [-1, 1] against libm: zero out-of-range results, worst absolute
-# error 1.6e-15 (asin) and 1.8e-15 (acos). `test_math_double.spr` keeps a 20001-sample
-# in-repo version of that range check, which fails if this branch is removed.
+# Out of domain (|x| > 1) the radicand goes negative, sqrt yields NaN and atan propagates
+# it — Rule 2, docs/math-partiality-v0.md.
+#
+# The endpoints are still answered directly. With this atan 2*atan(1) happens to equal pi/2
+# exactly, but the equalities are cheap and pin asin(+-1) == +-pi/2, and through it
+# acos(-1.0) == pi, independent of atan's last bit. (acos(1.0) == +0.0 does not depend on them:
+# acos's x > 0.5 arm reaches asin(0.0).) `test_math_double.spr` keeps a 20001-sample in-repo
+# range check.
+#
+# Measured against libm over a 2M-sample uniform sweep of [-1, 1]: zero out-of-range results,
+# worst absolute error 4.4e-16 (asin) and 4.4e-16 (acos).
 export fn asin(x: Double) -> Double =
   if x == 1.0 then half_pi
   else if x == -1.0 then -half_pi
-  else 2.0 * atan(x / (1.0 + sqrt(1.0 - x * x)))
+  else 2.0 * atan(x / (1.0 + sqrt((1.0 - x) * (1.0 + x))))
 
 # acos in two arms, split at 0.5 — and the split point is forced, not tuned.
 #
 # The complement `half_pi - asin(x)` is correct everywhere but loses RELATIVE accuracy as
 # x -> 1: there asin(x) -> pi/2, so the subtraction cancels two nearly-equal numbers and
-# asin's ~1.6e-15 absolute error lands on a result of ~2e-8. Measured, that is a relative
-# error of 2.8e-8 at x = 1 - 2^-52 — eight significant digits gone, on the arm every
-# angle-between-unit-vectors caller uses most.
+# asin's ~4e-16 absolute error lands on a result of ~2e-8: a relative error of order 2e-8 at
+# x = 1 - 2^-52 — eight significant digits gone, on the arm every angle-between-unit-vectors
+# caller uses most.
 #
 # The half-angle arm has no cancellation at all, because `1.0 - x` is EXACT: Sterbenz's
 # lemma makes a - b exact whenever b/2 <= a <= 2b, which holds for every x in [0.5, 2].
@@ -1015,10 +1111,10 @@ export fn asin(x: Double) -> Double =
 # would start rounding and buy nothing, and above it the subtraction is free of error.
 # Halving is exact too (a power of two), so sqrt receives an exactly-representable argument.
 #
-# Measured over x = 1 - 2^-k for k = 1..52: worst relative error 2.8e-8 -> 4.7e-16. Nothing
-# else moves — whole-domain worst absolute error stays 1.8e-15 with zero out-of-range
-# results, and the exact values survive: acos(1.0) is +0.0 (now from 2*asin(sqrt(0.0)),
-# independent of asin's endpoint branch), acos(-1.0) is pi, acos(0.0) is pi/2.
+# Measured over x = 1 - 2^-k for k = 1..52: worst relative error 2.2e-16. Whole-domain worst
+# absolute error is 4.4e-16 with zero out-of-range results, and the exact values hold:
+# acos(1.0) is +0.0 (now from 2*asin(sqrt(0.0)), independent of asin's endpoint branch),
+# acos(-1.0) is pi, acos(0.0) is pi/2.
 #
 # Rule 2 survives both arms. NaN and any x > 1 fail `x > 0.5` into the complement arm only
 # when NaN (NaN > 0.5 is false) and reach asin, which is NaN-propagating; a real x > 1 takes

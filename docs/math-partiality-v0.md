@@ -204,15 +204,17 @@ New Rule-2 domains:
 | `pow(x, y)` for `x < 0` with fractional `y` | `NaN` — no real value exists |
 | `asin(x)` / `acos(x)` for `abs(x) > 1` | `NaN` — no real angle has that sine/cosine |
 
-The inverse-trig row is worth one note, because the natural implementation loses it. Both
-are built on `atan` over `sqrt(1 - x*x)`, so an out-of-domain argument makes the radicand
-negative and `sqrt` produces the `NaN` that then propagates — Rule 2 falls out for free.
-But writing `asin` as `atan2(x, sqrt(1 - x*x))` instead, which looks equivalent and is
-tidier at the endpoints, *silently returns `pi/2`*: `atan2` compares its `NaN` first
-argument against `0.0` twice, both comparisons are false, and control falls through to the
-`y > 0.0` arm. That is exactly the §2 "silent in-band lie" this convention exists to
-forbid, reachable through a refactor that reads as a simplification, so
+The inverse-trig row is worth one note. Both are built on `atan` over
+`sqrt((1 - x)(1 + x))`, so an out-of-domain argument makes the radicand negative and `sqrt`
+produces a `NaN` that `atan` propagates — Rule 2 falls out for free.
 `tests/stdlib/test_math_double.spr` pins it with `is_nan(asin(2.0))`.
+
+`atan2` follows C11 Annex F, which is not Rule 2: a `NaN` in either argument gives `NaN`, but
+the finite special points have defined values rather than `NaN` (`atan2(±0.0, ±0.0)` is
+`±0` or `±pi`, `atan2(y, 0.0)` is `±pi/2`). Before 2026-12-04 `atan2` compared a `NaN`
+argument against `0.0`, both tests were false, and it fell through to `0.0` or `±pi/2` — a
+silent in-band lie for exactly the §2 reason. `tests/stdlib/test_math_atan.spr` pins the
+`NaN` cases.
 
 Two notes on how this interacts with §2's caveats.
 

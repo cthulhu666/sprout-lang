@@ -785,6 +785,12 @@ Double math semantics:
   `acos(1.0)` is `+0.0`, `acos(-1.0)` is `pi`, `asin(±1.0)` is `±pi/2`, and `asin(±0.0)`
   keeps the sign of its zero. This matters for the common `acos(dot(u, v))` on unit
   vectors, where parallel inputs land on exactly `1.0`.
+- `atan`/`atan2` are ports of FreeBSD msun `s_atan.c`/`e_atan2.c` and follow C11 Annex F.
+  `atan2` returns `[-pi, pi]` and honours the sign of a zero: `atan2(±0.0, x)` is `±0.0` for
+  `x` positive or `+0.0` and `±pi` for `x` negative or `-0.0`, so `atan2(-0.0, -1.0)` is `-pi`;
+  `atan2(y, ±0.0)` is `±pi/2` for `y ≠ 0`; infinite arguments give `±0`, `±pi/4`, `±pi/2`,
+  `±3pi/4` or `±pi`; `NaN` in either argument gives `NaN`. `atan2(0.0, 0.0)` is `0.0`.
+  A huge ratio gives `±pi/2`: `atan(1e155)` and `atan2(1e300, 3.0)` are `pi/2`.
 - `pow(x, y)` follows C99/IEEE F.9.4.4, which differs from Python: `pow(0.0, -1.0)` is
   `+inf` rather than an error, and `pow(x, 0.0)` / `pow(1.0, y)` are `1.0` even when the
   other operand is `NaN`.
@@ -798,9 +804,9 @@ Double math semantics:
   ~1e-14 relative across the whole exponent range; `pow` with a fractional exponent is
   ~1e-13 (it composes `exp` and `ln`, inheriting both); the **trigonometric** functions
   functions are not one group. `sin` and `cos` are ~2e-8 absolute, their series being
-  truncated for transform-scale use. `atan`/`atan2` are 1.6e-11 over the whole line and
-  8e-16 on `[-1, 1]`. `asin`/`acos` are ~2e-15 absolute and ~5e-16 relative, because they
-  only ever drive `atan` over `[-1, 1]` where it is at its best. **`tan` has no single
+  truncated for transform-scale use. `atan` is 0.8 ulp and `atan2` 1.3 ulp worst case over
+  the whole line. `asin`/`acos` are 4.4e-16 absolute over `[-1, 1]`, and `acos` 2.2e-16
+  relative as `x → 1`. **`tan` has no single
   figure**: it is `sin/cos`, so `cos`'s absolute error becomes an unbounded relative error
   as `cos → 0` — measured 4.5e-5 relative at 5e-4 from `pi/2`, 0.31 at 5e-8, 0.98 at 5e-10.
   Near a pole `tan` returns a large, plausible, arbitrarily wrong number with nothing to

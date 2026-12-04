@@ -495,11 +495,6 @@ Legend:
 
 **Double math**
 
-- [ ] `P2` **`atan` and `atan2` return 0 for a huge ratio.** `atan_reduce` (`stdlib/math.sprout`)
-  computes `x / (1 + sqrt(1 + x * x))`; above |x| ≈ 1.3e154 `x * x` is inf, so the step gives 0.
-  `atan(1e155)`, `atan2(1e300, 1.0)` and `atan2(1.0, 1e-300)` return 0.0, not ~pi/2: a silent wrong
-  answer. Also: the asin/acos accuracy figures (~2e-15) measure 6.9e-15 on a 2M sweep of [-1, 1]
-  (`docs/math-transcendental-v0.md` §17). A faster `atan2` (#888 ask 2) is the place to fix both.
 - [ ] `P3` **`Double` `min`/`max`/`sign`.** Unblocked by `Ord Double` (2026-08-29). C's
   `fmin`/`fmax` return the non-NaN operand when exactly one is NaN, which differs from the prelude's
   `Ord Double` (NaN greatest, so a `compare`-based `max` propagates it). Prior art is split —
