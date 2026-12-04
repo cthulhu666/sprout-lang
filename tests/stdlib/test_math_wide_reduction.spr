@@ -103,6 +103,42 @@ fn main() -> Unit !{IO} =
     # mantissa of 0.5 (outside it) — which would seed Newton outside its intended
     # interval. The sweeps below cross the origin precisely so a truncating
     # implementation cannot pass.
+    assert_eq(state, "cbrt == cbrt_strided across the whole exponent range",
+      sweep_same_f(cbrt, cbrt_strided, double_from_bits(4503599627370496), 2.0, 2046, 0), 0)
+    assert_eq(state, "cbrt == cbrt_strided down through the subnormals",
+      sweep_same_f(cbrt, cbrt_strided, 1.0, 0.5, 1075, 0), 0)
+    assert_eq(state, "cbrt == cbrt_strided on a 3x sweep",
+      sweep_same_f(cbrt, cbrt_strided, 1.0, 3.0, 640, 0), 0)
+    assert_eq(state, "cbrt == cbrt_strided on a 1/3 sweep",
+      sweep_same_f(cbrt, cbrt_strided, 1.0, 1.0 / 3.0, 640, 0), 0)
+
+    # exp's reduction is the INVERSE direction — it builds 2^k from an integer k
+    # rather than extracting k from a double — so its failure mode is different:
+    # overflow to inf and gradual underflow through the subnormals at the ends.
+    # Stepped by ADDITION, not multiplication: exp's argument is linear.
+    #
+    # The step count MUST carry the sweep past 710. An earlier version used 3900
+    # steps, which stopped at 698 and so never reached the overflow boundary — and
+    # it missed a real bug there: exp(709.78) has k = 1024 but a FINITE result
+    # (~1.79e308, just under DBL_MAX), which a naive "k > 1023 means overflow"
+    # short-circuit gets wrong. 4000 steps reach 735, covering both the last finite
+    # value and the genuine overflow past it. The sweep bound is part of the
+    # assertion, not an arbitrary constant.
+    assert_eq(state, "exp == exp_strided across the finite range AND past overflow",
+      exp_sweep(0.0 - 745.0, 0.37, 4000, 0), 0)
+    assert_true(state, "exp(709.78) is finite — k = 1024 does not imply overflow",
+      exp(709.78) < 1.0 / 0.0 && exp(709.78) > 1.0)
+    # Compared against +inf itself, not against a large finite threshold: a
+    # regression returning 1e308 instead of inf would satisfy `> 1e303` and pass.
+    assert_eq(state, "exp(710) overflows to exactly +inf", bits(exp(710.0)), bits(1.0 / 0.0))
+
+    assert_eq(state, "sqrt(0.0) is +0.0", bits(sqrt(0.0)), bits(0.0))
+    assert_eq(state, "sqrt(1.0) is exactly 1.0", bits(sqrt(1.0)), bits(1.0))
+    assert_eq(state, "sqrt(4.0) is exactly 2.0", bits(sqrt(4.0)), bits(2.0))
+    assert_true(state, "sqrt of a negative is NaN", is_nan(sqrt(0.0 - 1.0)))
+
+    # --- NON-FINITE INPUTS. This block exists because its absence shipped a bug. ---
+    #
     # The O(1) reductions read the EXPONENT FIELD, and NaN's field is 2047 — a
     # perfectly ordinary-looking exponent. The stride ladders were accidentally
     # immune: every one of their comparisons (`x >= 4.0`, `x < 1.0`, …) is false
