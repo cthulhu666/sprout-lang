@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.12: `g`'s scheme is generalised after the discharge, so it
+# reads `h`'s arrow at its floor, `IO`. `p` calls through it from a pure function.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+let g = \r -> let h = r.run in let _ = take_r(r) in h
+
+fn p() -> Unit = g(R(run = noisy))(())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

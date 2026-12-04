@@ -1,0 +1,19 @@
+module main
+
+# field_read_effect_instance.spr with the hint applied.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+class Fire a
+  fn fire(x: a) -> Unit !{IO}
+
+instance Fire R
+  fn fire(r: R) -> Unit !{IO} =
+    let k = \q -> let x = q.run(()) in let _ = take_r(q) in x
+    in k(r)
+
+fn main() -> Unit !{IO} = fire(R(run = noisy))

@@ -1,0 +1,21 @@
+module main
+
+# effect-handlers-v0.md §6.12: the body of `field_read_effect_slot.spr`'s `sl` as a
+# top-level `let`. The effect report is read after the discharge, so the `let` performs
+# IO when its module loads.
+
+type S = (step: Int -> Int !{IO})
+
+fn take_s(s: S) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = g(f(n))
+
+let n = (\s -> let v = both(s.step, inc, 0) in let _ = take_s(s) in v) (S(step = shout_inc))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(n))

@@ -1,0 +1,17 @@
+module main
+
+# field_read_effect_pure_slot.spr with the hint applied: the slot takes an `!{IO}` function.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn run_io(g: Unit -> Unit !{IO}) -> Unit !{IO} = g(())
+
+fn f(r) -> Unit !{IO} =
+  let _ = run_io(r.run)
+  in take_r(r)
+
+fn main() -> Unit !{IO} = f(R(run = noisy))

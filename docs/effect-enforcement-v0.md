@@ -404,9 +404,12 @@ which is then absorbed by the conservative arm.
 **`unify_types` returns one `Unified` value carrying both substitutions**, not two results. Several
 callers unify speculatively and drop the result on failure; a separately-returned effect substitution
 would leak a failed attempt's bindings into the real one. Bundling them makes a discarded unification
-discard both halves, with no per-call-site discipline required. Sites behind a result type that
-carries only a type substitution opt out through `unifier.no_effect_subst()` — greppable, and sound
-because totality (above) means the effect substitution can never change whether unification succeeds.
+discard both halves, with no per-call-site discipline required. Three sites keep no effect substitution
+and pass `unifier.no_effect_subst()`, which is greppable: `analysis_service_driver.unify_ok`, a yes/no
+type-search probe; `ctor_field_types` in `infer`, which asks exhaustiveness only for a constructor's
+field types; and `do_block_carries`, which meets a block type against `Maybe a` or `Result e a`, after
+which the block's type reaches the signature through `check_fn_body`'s unification, which keeps effects.
+No effect judgment reads what any of them would bind.
 
 ### 9.2a The second AST walk, and why the canaries could not see it
 

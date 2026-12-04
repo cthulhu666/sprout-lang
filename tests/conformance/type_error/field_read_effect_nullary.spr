@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.12: the nullary call `t.go()` through a pending read. The
+# resolve step demands a thunk with a fresh effect variable, which the discharge raises.
+
+type T = (go: () -> Unit !{IO})
+
+fn take_t(t: T) -> Unit = ()
+
+fn hello() -> Unit !{IO} = print("hello")
+
+fn f(t) -> Unit =
+  let x = t.go()
+  in let _ = take_t(t)
+  in x
+#~^^^^ ERROR
+
+fn main() -> Unit !{IO} = f(T(go = hello))

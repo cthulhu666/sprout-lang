@@ -492,6 +492,18 @@ price_effect_rows "effect rows block" effect_rows "both(f, inc, i)" block 10100 
 price_effect_rows "effect rows nested lambdas" effect_rows_nest "both(f, inc, a_" nest 4400 350000 1100 86000 180 \
   "Suspect the root walk, whose cost per call grows with the number of enclosing lambdas."
 
+# Deferred field reads (§6.12): reads of one field of one receiver share a variable, so the
+# pending list and each call's row stay the same size however many reads there are. One field,
+# per group of two reads, 15 -> 30 -> 60: 1874 / 1875 objects and 117872 / 119297 arena bytes,
+# growth 100/100 and 101/100 (2026-12-04, stage-2). Ceilings at twice, floors at half.
+price_effect_rows "effect rows deferred reads" effect_rows_field "      both(r.step, inc, i)" block 3750 236000 930 59000 106 \
+  "Suspect a read that no longer shares (unifier.field_read_result) or the fresh variable per call (infer.pending_read_demand)."
+
+# Three fields of two receivers, four pending pairs, per group of three reads: 2925 / 2924
+# objects and 186436 / 190060 bytes, growth 99/100 and 101/100.
+price_effect_rows "effect rows deferred reads, several fields" effect_rows_fields "      both(r.hop, q.hop, i)" block 5850 373000 1460 93000 106 \
+  "Suspect the pending list (infer.call_roots_with_pending, infer.pending_read_demand), which is walked once per pair."
+
 if [ "$over" -ne 0 ]; then
   echo "      Compile cost per counted line grew (each FAIL above names its suspect). If it" >&2
   echo "      now rises with input size, a large program will OOM rather than fail visibly." >&2

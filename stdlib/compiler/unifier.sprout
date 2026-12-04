@@ -311,23 +311,12 @@ fn bound_role(polarity: Polarity, bound_is_left: Bool) -> BoundRole =
   | ExpectedLeft -> if bound_is_left then AsCeiling else AsFloor
   | ExpectedRight -> if bound_is_left then AsFloor else AsCeiling
 
-# A unification that deliberately does not participate in effect
-# inference. Grep for it to find every such site.
-#
-# Some callers sit behind a result type that carries only a type substitution —
-# the deferred field-obligation chain (`OneResult`) is six functions deep and
-# would need all six widened. Rather than widen them for a case that needs a
-# record field whose type is a function carrying an effect variable, reached
-# through a DEFERRED access, those sites opt out here.
-#
-# This is sound, not merely tolerable, and the reason is worth stating: arrow
-# effect unification is total (see `unify_arrow_effects`), so the effect
-# substitution can never change whether a unification succeeds. Passing an empty
-# one therefore produces exactly the same types and the same errors as passing
-# the real one; the only loss is that a binding CREATED at such a site is not
-# visible later. That direction under-reports an effect, which is the direction
-# the report is already conservative in. It is not a correctness hole, and it
-# would become one only if arrow effect unification were ever made strict.
+# A unification that deliberately keeps no effect substitution. Grep for it to find
+# every such site. Each is safe because no effect judgment reads what it would bind:
+# `analysis_service_driver.unify_ok` is a yes/no type-search probe; `ctor_field_types`
+# asks exhaustiveness only for a constructor's field types; `do_block_carries` meets a
+# block type against `Maybe a` or `Result e a`, and the block's type then reaches the
+# signature through `check_fn_body`'s unification, which keeps effects.
 export fn no_effect_subst() -> Dict types.Effect = dict_empty()
 
 # The `Propagate` instances a `try` can be fused with, by head type; the
@@ -354,6 +343,9 @@ export type InferState (..) = (
   next_effect_id: Ref Int,
   ctor_map: Ref (Dict (List String)),
   field_obligations: Ref (List FieldObligation),
+  # The result variable of each pending read whose receiver is a bare variable, by field
+  # and receiver: a later read of the same pair shares it (§6.12).
+  field_reads: Ref (Dict types.Type),
   bound_obligations: Ref (List BoundObligation),
   effect_reports: Ref (List EffectReport),
   parked_binds: Ref (List ParkedBind),
@@ -375,6 +367,7 @@ export fn new_state() -> InferState !{IO} =
     e_id <- ref_new(0)
     ctor_ref <- ref_new(dict_empty())
     field_ref <- ref_new(Nil)
+    field_reads_ref <- ref_new(dict_empty())
     bound_ref <- ref_new(Nil)
     effect_ref <- ref_new(Nil)
     bind_ref <- ref_new(Nil)
@@ -386,7 +379,7 @@ export fn new_state() -> InferState !{IO} =
     arm_ref <- ref_new(Nil)
     lin_ref <- ref_new(linear_check.build_lin_tables(dict_empty()))
     InferState(next_type_id = t_id, next_effect_id = e_id, ctor_map = ctor_ref, field_obligations = field_ref,
-               bound_obligations = bound_ref,
+               field_reads = field_reads_ref, bound_obligations = bound_ref,
                effect_reports = effect_ref, parked_binds = bind_ref, try_fusions = fusion_ref,
                try_positions = try_ref, census = census_ref, unpacks = unpack_ref,
                decl_unpacks = decl_unpack_ref, arm_escapes = arm_ref, lin_tables = lin_ref,
@@ -446,20 +439,57 @@ export fn effect_reports(state: InferState) -> List EffectReport !{IO} =
     prior <- ref_read(state.effect_reports)
     list_reverse(prior)
 
-export fn park_field_obligation(state: InferState, o: FieldObligation) -> Unit !{IO} =
+# The type of a read of `field_name` on `receiver`. A bare-variable receiver shares the result
+# variable of a read of the same field already pending (§6.12); any other parks a fresh one.
+export fn field_read_result(state: InferState, receiver: types.Type, field_name: String,
+                            pos: source.SourcePos) -> types.Type !{IO} =
   do
-    parked <- ref_read(state.field_obligations)
-    ref_write(state.field_obligations, Cons(o, parked))
+    reads <- ref_read(state.field_reads)
+    match find_read(reads, receiver, field_name) with
+    | Just shared -> shared
+    | Nothing -> park_field_read(state, receiver, field_name, pos)
 
-# Read AND clear. Every declaration body passes through the boundary that calls
-# this, so clearing keeps one declaration's unresolved accesses from being
-# discharged against the next declaration's environment — including when a body
-# errors out before its own obligations are discharged.
+fn read_key(receiver: types.Type, field_name: String) -> Maybe String =
+  map(\name -> field_name ++ "." ++ name, types.type_var_name(receiver))
+
+fn find_read(reads: Dict types.Type, receiver: types.Type, field_name: String) -> Maybe types.Type =
+  let Just key = read_key(receiver, field_name) else Nothing
+  in dict_get(key, reads)
+
+fn park_field_read(state: InferState, receiver: types.Type, field_name: String,
+                   pos: source.SourcePos) -> types.Type !{IO} =
+  do
+    v <- fresh(state)
+    let result_var = types.TVar(types.tyvar_id(v))
+    parked <- ref_read(state.field_obligations)
+    ref_write(state.field_obligations,
+      Cons(FieldObligation(receiver, field_name, result_var, pos), parked))
+    remember_read(state, receiver, field_name, result_var)
+    result_var
+
+fn remember_read(state: InferState, receiver: types.Type, field_name: String,
+                 result_var: types.Type) -> Unit !{IO} =
+  match read_key(receiver, field_name) with
+  | Nothing -> ()
+  | Just key ->
+      do
+        reads <- ref_read(state.field_reads)
+        ref_write(state.field_reads, dict_set(key, result_var, reads))
+
+# Read AND clear, at each declaration's discharge and on typecheck_expr's error path. A
+# body that fails between those leaves its accesses parked; nothing sees them, since
+# the first declaration error ends the check and an InferState serves one check. The
+# shared results go with them: a read must not share a variable whose obligation was taken.
 export fn take_field_obligations(state: InferState) -> List FieldObligation !{IO} =
   do
     parked <- ref_read(state.field_obligations)
     ref_write(state.field_obligations, Nil)
+    ref_write(state.field_reads, dict_empty())
     list_reverse(parked)
+
+# The obligations not yet discharged, newest first, left in place.
+export fn read_field_obligations(state: InferState) -> List FieldObligation !{IO} =
+  ref_read(state.field_obligations)
 
 export fn park_arm_escape(state: InferState, a: ArmEscape) -> Unit !{IO} =
   do

@@ -1,0 +1,22 @@
+module main
+
+# field_read_effect_let.spr with the hint applied.
+
+type S = (step: Int -> Int !{IO})
+
+fn take_s(s: S) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = g(f(n))
+
+fn n() -> Int !{IO} =
+  (\s -> let v = both(s.step, inc, 0) in let _ = take_s(s) in v) (S(step = shout_inc))
+
+fn main() -> Unit !{IO} =
+  do
+    x <- n()
+    print(int_to_string(x))
