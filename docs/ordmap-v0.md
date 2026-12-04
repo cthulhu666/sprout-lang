@@ -113,6 +113,12 @@ Usable at once: `Int` and tuple keys stop paying for `int_to_string`.
 A cheap check before stage 2: if R is far outside what §6.1 allows, stop here and record the lever
 (for example an inline tag load in place of the `sprout_tag` call), without a prelude swap.
 
+*Result, 2026-12-04* (`bench/results-2026-12-04-ordmap-screen.md`): §6.5 passes, `Int` and
+`(Int, Int)` keys 1.2–3× faster than `int_to_string` plus `Dict`. `String` lookups on a 1e3 map
+are 1.3–1.5× slower, about 1× at 1e5; the self-compile's maps are small, so this projects +3% to
++6% against §6.1's +2%. Stage 2 waits on the per-step lever: profile `get` at `String` and fix
+the largest cost in the compiler, then screen again.
+
 **Stage 2: the swap, on a scratch branch never merged.** Copy the tree into the prelude, with
 constructors named `DictTip`/`DictBin` so they cannot clash with a user's `Tip` or `Bin`, and
 redefine `Dict v` as `Dict (OrdMap String v)`, keeping every `dict_*` signature, so no caller
