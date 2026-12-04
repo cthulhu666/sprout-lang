@@ -175,6 +175,13 @@ export let entry_module_name: String = "$entry"
 
 export let entry_module_prefix: String = "$entry."
 
+# The synthetic module name of a headerless file the REPL `:load`s. Same reasoning as
+# `entry_module_name`: `$` cannot occur in a source module name. It differs from `$entry` because
+# the session buffer stays `$entry`; the loaded file is a second module beside it.
+export let opened_module_name: String = "$loaded"
+
+export let opened_module_prefix: String = "$loaded."
+
 # The canonical name of the program entry point. The bundler gives the entry
 # file's `main` this name whatever its module is called; an imported module's
 # `main` stays `<module>.main`. The checker, DCE and codegen all recognise the
@@ -218,7 +225,8 @@ export fn is_compiler_spelling(name: String) -> Bool =
 # Deliberately NOT applied to `--phase qualify`'s debug dump: a debug surface
 # should show the real qualified names, which is the whole reason to look at it.
 export fn strip_entry_names(msg: String) -> String =
-  string.replace_all(local_rename_prefix, "", string.replace_all(entry_module_prefix, "", msg))
+  string.replace_all(local_rename_prefix, "",
+    string.replace_all(opened_module_prefix, "", string.replace_all(entry_module_prefix, "", msg)))
 
 # The display name of a constructor: the name the user wrote, with the bundler's
 # module qualification dropped. `main.Apple` -> `Apple`, `$entry.Box` -> `Box`,

@@ -1,0 +1,3 @@
+fn wm_helper(n: Int) -> Int = n * 3
+
+fn main() -> Unit !{IO} = print("from loaded main")

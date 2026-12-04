@@ -1,0 +1,3 @@
+# A headerless file with a type error on line 3.
+
+fn bad(n: Int) -> Int = "str"

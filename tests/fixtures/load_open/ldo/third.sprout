@@ -1,0 +1,5 @@
+module ldo.third
+
+# Exports `tag` with a type that differs from ldo.other's.
+
+export fn tag(n: Int) -> String = "third tag"

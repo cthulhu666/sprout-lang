@@ -115,7 +115,9 @@ install. Full toolchain, tasks, driver CLI and platform support:
 - **Formatter and linter** — `just fmt-file <file>` and `just lint-file <file>`.
 - **Language server** — `sproutd` serves LSP: diagnostics, go-to-definition, hover,
   completion. A JetBrains plugin lives in [`editors/intellij`](./editors/intellij).
-- **REPL** — `just build-sproutd && just repl`.
+- **REPL** — `just build-sproutd && just repl`. `:load FILE` opens a file so all its top-level
+  names, private ones too, are callable; `:reload` checks it again after an edit; `:type EXPR`
+  and `:instances TYPE` inspect. Details: [docs/repl-load-v0.md](./docs/repl-load-v0.md).
 - **Diagnostics** — errors carry `line:col`, check exhaustiveness, report unknown
   names and missing instances, and many say how to fix the code:
 

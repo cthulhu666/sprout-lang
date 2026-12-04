@@ -1,5 +1,6 @@
 module stdlib.compiler
 import stdlib.string as string
+import stdlib.compiler.module_loader as module_loader
 
 export type CompilerSession (..) =
   | CompilerSession (Vec String) (Vec String)
@@ -204,18 +205,23 @@ export fn diagnostic_message(value: ReportEntry) -> String =
 # by the REPL's tab-completion system, which needs the raw lists locally
 # without an extra round-trip.
 
-export type StatefulSession (..) = StatefulSession Int (Vec String) (Vec String)
-  # session_id, local_imports_mirror, local_declarations_mirror
+export type StatefulSession (..) = StatefulSession Int (Vec String) (Vec String) (Maybe String)
+  # session_id, local_imports_mirror, local_declarations_mirror, the absolute path of the file
+  # `:load` opened. Kept only when the server accepts the load.
 
 export fn stateful_session_imports(session: StatefulSession) -> Vec String =
-  match session with | StatefulSession _ imports _ -> imports
+  match session with | StatefulSession _ imports _ _ -> imports
 
 export fn stateful_session_declarations(session: StatefulSession) -> Vec String =
-  match session with | StatefulSession _ _ declarations -> declarations
+  match session with | StatefulSession _ _ declarations _ -> declarations
+
+# The absolute path of the file this session has loaded.
+export fn stateful_session_loaded(session: StatefulSession) -> Maybe String =
+  match session with | StatefulSession _ _ _ loaded -> loaded
 
 fn stateful_session_source(session: StatefulSession) -> String =
   match session with
-  | StatefulSession _ imports declarations -> session_source(CompilerSession(imports, declarations))
+  | StatefulSession _ imports declarations _ -> session_source(CompilerSession(imports, declarations))
 
 extern fn analysis_session_create(dummy: String) -> Int !{IO}
 extern fn analysis_session_update(session_id: Int, kind: String, line: String) -> Result String Unit !{IO}
@@ -227,34 +233,62 @@ extern fn analysis_session_destroy(session_id: Int) -> Unit !{IO}
 export fn create_session() -> StatefulSession !{IO} =
   do
     id <- analysis_session_create("")
-    StatefulSession(id, vec_empty(), vec_empty())
+    StatefulSession(id, vec_empty(), vec_empty(), Nothing)
 
 export fn session_import(session: StatefulSession, line: String) -> Result String StatefulSession !{IO} =
   match session with
-  | StatefulSession id imports declarations ->
+  | StatefulSession id imports declarations loaded ->
       match analysis_session_update(id, "import", line) with
       | Err msg -> Err(msg)
-      | Ok _ -> Ok(StatefulSession(id, vec_append(line, imports), declarations))
+      | Ok _ -> Ok(StatefulSession(id, vec_append(line, imports), declarations, loaded))
 
 export fn session_declare(session: StatefulSession, line: String) -> Result String StatefulSession !{IO} =
   match session with
-  | StatefulSession id imports declarations ->
+  | StatefulSession id imports declarations loaded ->
       match analysis_session_update(id, "declaration", line) with
       | Err msg -> Err(msg)
-      | Ok _ -> Ok(StatefulSession(id, imports, vec_append(line, declarations)))
+      | Ok _ -> Ok(StatefulSession(id, imports, vec_append(line, declarations), loaded))
+
+# Load the file at `path` (relative to PWD, or absolute) so every top-level name in it,
+# private ones included, is usable from the session. The session changes only when the server
+# accepts the whole session with the file open. The text is what was loaded: its module and
+# root, from the same `module_loader.read_load_plan` the server loaded by.
+export fn session_load(session: StatefulSession, path: String) -> Result String (StatefulSession, String) !{IO} =
+  do
+    abs <- try module_loader.absolute_load_path(path)
+    plan <- try module_loader.read_load_plan(abs)
+    update_load(session, "load", abs, plan)
+
+# Check the loaded file again, with the session's declarations and imports. An edit to the file
+# is read from disk. Nothing loaded is an error.
+export fn session_reload(session: StatefulSession) -> Result String (StatefulSession, String) !{IO} =
+  match stateful_session_loaded(session) with
+  | Nothing -> Err("nothing is loaded; use :load FILE")
+  | Just abs ->
+      do
+        plan <- try module_loader.read_load_plan(abs)
+        update_load(session, "reload", abs, plan)
+
+fn update_load(session: StatefulSession, kind: String, abs: String,
+               plan: module_loader.LoadPlan) -> Result String (StatefulSession, String) !{IO} =
+  match session with
+  | StatefulSession id imports declarations _ ->
+      match analysis_session_update(id, kind, abs) with
+      | Err msg -> Err(msg)
+      | Ok _ -> Ok((StatefulSession(id, imports, declarations, Just(abs)), module_loader.describe_load(plan)))
 
 export fn eval_in_session(session: StatefulSession, expr: String) -> Result String (Vec String) !{IO} =
   match session with
-  | StatefulSession id _ _ -> analysis_session_eval(id, expr)
+  | StatefulSession id _ _ _ -> analysis_session_eval(id, expr)
 
 export fn type_of_in_session(session: StatefulSession, expr: String) -> Result String String !{IO} =
   match session with
-  | StatefulSession id _ _ -> analysis_session_type_of(id, expr)
+  | StatefulSession id _ _ _ -> analysis_session_type_of(id, expr)
 
 export fn diagnostics_in_session(session: StatefulSession) -> Vec ReportEntry !{IO} =
   match session with
-  | StatefulSession id _ _ -> map_diagnostics(analysis_session_diagnostics(id), 0, vec_empty())
+  | StatefulSession id _ _ _ -> map_diagnostics(analysis_session_diagnostics(id), 0, vec_empty())
 
 export fn destroy_session(session: StatefulSession) -> Unit !{IO} =
   match session with
-  | StatefulSession id _ _ -> analysis_session_destroy(id)
+  | StatefulSession id _ _ _ -> analysis_session_destroy(id)

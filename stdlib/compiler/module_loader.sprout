@@ -2,6 +2,8 @@ module stdlib.compiler.module_loader
 import stdlib.compiler.source as source
 import stdlib.string as string
 import stdlib.fs as fs
+import stdlib.fs.path as fs_path
+import stdlib.env as env
 
 # ---------------------------------------------------------------------------
 # ImportSpec — parsed representation of one import line
@@ -16,20 +18,40 @@ import stdlib.fs as fs
 #   Only the listed names are exposed, unqualified.
 #
 # Both carry the position of the line the import starts on, where its diagnostics point.
+#
+# ImportOpen target file_imports
+#   Never written in source and never parsed: the REPL's `:load` has the bundler add one to
+#   the entry's specs. It binds EVERY top-level name of the opened module, private ones
+#   included, unqualified, as if the entry were that module (GHCi's `*M`). `file_imports` are
+#   the opened module's own import specs, applied to the entry before the open bindings, so a
+#   name the file declares beats one it imports; the bundler fills them in once the module is
+#   loaded, and the walk needs only the target.
+
+export type OpenTarget (..) =
+  | OpenModule String  # by module name, through the roots: a later `import` of it is the same file
+  | OpenPath String String  # module name, then file path: a file the roots do not reach by its name
+
+export fn open_target_module(t: OpenTarget) -> String =
+  match t with
+  | OpenModule m -> m
+  | OpenPath m _ -> m
 
 export type ImportSpec (..) =
   | ImportAlias String String source.SourcePos
   | ImportSelective String (List String) source.SourcePos
+  | ImportOpen OpenTarget (List ImportSpec) source.SourcePos
 
 export fn import_module(spec: ImportSpec) -> String =
   match spec with
   | ImportAlias m _ _ -> m
   | ImportSelective m _ _ -> m
+  | ImportOpen t _ _ -> open_target_module(t)
 
 export fn import_pos(spec: ImportSpec) -> source.SourcePos =
   match spec with
   | ImportAlias _ _ pos -> pos
   | ImportSelective _ _ pos -> pos
+  | ImportOpen _ _ pos -> pos
 
 # ---------------------------------------------------------------------------
 # Import header parsing
@@ -291,3 +313,140 @@ export fn resolve_module_path(name: source.ModuleName, roots: ModuleRoots) -> Ma
   else if is_short_stdlib_name(n, roots) then Just(stdlib_file(roots, n))
   else package_file(roots, n)
   where n = source.module_name_str(name)
+
+# ---------------------------------------------------------------------------
+# Module header scan
+# ---------------------------------------------------------------------------
+#
+# These scans read bytes: every delimiter they test is ASCII, which never occurs inside a
+# multi-byte sequence, so they stop where a codepoint scan would.
+
+# The offset of the next `\n` at or after b, or the end of the string.
+export fn find_newline(s: String, b: Int) -> Int =
+  match str_byte_at(s, b) with
+  | Nothing -> str_byte_len(s)
+  # '\n'
+  | Just 10 -> b
+  | Just _ -> find_newline(s, b + 1)
+
+fn skip_spaces_in(s: String, b: Int) -> Int =
+  match str_byte_at(s, b) with
+  | Nothing -> b
+  # ' ' and '\t'
+  | Just c -> if c == 32 || c == 9 then skip_spaces_in(s, b + 1) else b
+
+# 'a'-'z', 'A'-'Z', '0'-'9', '_'
+fn is_ident_byte(c: Int) -> Bool =
+  (c >= 97 && c <= 122) || (c >= 65 && c <= 90) ||
+  (c >= 48 && c <= 57) || c == 95
+
+# The offset where the dotted identifier starting at b ends. A '.' belongs to it
+# only when an identifier byte follows.
+fn read_dotted_ident_end(s: String, b: Int) -> Int =
+  match str_byte_at(s, b) with
+  | Nothing -> b
+  | Just c ->
+      if is_ident_byte(c) then read_dotted_ident_end(s, b + 1)
+      # '.'
+      else if c == 46 then
+        match str_byte_at(s, b + 1) with
+        | Nothing -> b
+        | Just next -> if is_ident_byte(next) then read_dotted_ident_end(s, b + 1) else b
+      else b
+
+# Read a dotted identifier like "stdlib.compiler.ast". Both slice ends are
+# codepoint boundaries: the start follows ASCII spaces, the end an ASCII byte.
+fn read_dotted_ident_at(s: String, b: Int) -> (String, Int) =
+  (str_slice_bytes(s, start, end_pos - start), end_pos)
+  where start = skip_spaces_in(s, b)
+        end_pos = read_dotted_ident_end(s, start)
+
+# The `module x.y` header, or "" when there is none. Takes the FIRST such line: a
+# module header is the first declaration in a file, and the line scan this replaced
+# took the last, which would have preferred a line inside a multi-line string
+# literal over the real header.
+export fn scan_module_name(src: String) -> String =
+  scan_module_name_at(src, 0)
+
+fn scan_module_name_at(src: String, i: Int) -> String =
+  if i >= str_byte_len(src) then ""
+  else if str_starts_with_at_byte(src, i, "module ") then
+    match read_dotted_ident_at(src, i + 7) with
+    | (name, _) -> name
+  else scan_module_name_at(src, find_newline(src, i) + 1)
+
+# ---------------------------------------------------------------------------
+# A file the REPL loads
+# ---------------------------------------------------------------------------
+#
+# What `:load` opens (`OpenTarget`), the package root the file's imports resolve under, and
+# the file's path. A pure function of the path, the file's text and the REPL's working
+# directory, so the service that loads the file and the client that reports it cannot
+# disagree.
+#
+#   header matches the path   `/x/demo/mathy.sprout` with `module demo.mathy`: opened by module
+#                             name, root `/x`. A later `import demo.mathy` names the same file.
+#   header does not match     opened by path, root = the working directory: the imports of a
+#                             test file (`module main`) resolve from where the REPL runs.
+#   no header                 opened by path under `source.opened_module_name`, root = the
+#                             file's directory.
+#   `module app.session`      rejected: it is the REPL's own module.
+export type LoadPlan (..) = (target: OpenTarget, root: String, path: String)
+
+export fn plan_load(path: String, src: String, cwd: Maybe String) -> Result String LoadPlan =
+  let header = scan_module_name(src)
+  in if !fs_path.is_absolute(path) then Err(`cannot load ${path}: the path is not absolute`)
+     else if header == "app.session" then
+       Err(`cannot load ${path}: it declares module app.session, the REPL's own module`)
+     else if header == "" then
+       Ok(LoadPlan(target = OpenPath(source.opened_module_name, path), root = fs_path.dirname(path), path = path))
+     else
+       match root_above(path, header) with
+       | Just root -> Ok (LoadPlan(target = OpenModule(header), root = root, path = path))
+       | Nothing -> plan_by_path(path, header, cwd)
+
+fn plan_by_path(path: String, header: String, cwd: Maybe String) -> Result String LoadPlan =
+  match cwd with
+  | Just dir -> Ok (LoadPlan(target = OpenPath(header, path), root = dir, path = path))
+  | Nothing ->
+      Err(`cannot load ${path}: it declares module ${header}, which is not at that path, and PWD is not set`)
+
+# The directory `header` is rooted at when the file sits at its module path, `/x` for
+# `/x/demo/mathy.sprout` and `demo.mathy`. The separator is part of the match, so
+# `/x/xdemo/mathy.sprout` is not under `demo`.
+fn root_above(path: String, header: String) -> Maybe String =
+  match string.strip_suffix("/" ++ rel_path(header), path) with
+  | Just "" -> Just("/")
+  | Just root -> Just(root)
+  | Nothing -> Nothing
+
+# One line for `:load` to print: the module, and the root its imports resolve under.
+export fn describe_load(plan: LoadPlan) -> String =
+  match plan.target with
+  | OpenModule m -> `loaded ${m} (root ${plan.root})`
+  | OpenPath m _ ->
+      if m == source.opened_module_name then `loaded ${plan.path} (no module header; root ${plan.root})`
+      else `loaded ${m} from ${plan.path} (not at its module path; root ${plan.root})`
+
+# The REPL's working directory, from PWD. An unset, empty or unreadable one is no directory.
+export fn repl_cwd() -> Maybe String !{IO} =
+  match env.get("PWD") with
+  | Ok (Just dir) -> if dir == "" then Nothing else Just(dir)
+  | Ok Nothing -> Nothing
+  | Err _ -> Nothing
+
+# `:load`'s argument as an absolute, normalised path. The client does this; the service takes
+# only absolute paths, so a relative one never depends on where the service was started.
+export fn absolute_load_path(path: String) -> Result String String !{IO} =
+  if fs_path.is_absolute(path) then Ok(fs_path.normalize(path))
+  else
+    match repl_cwd() with
+    | Just dir -> Ok(fs_path.normalize(fs_path.join(dir, path)))
+    | Nothing -> Err(`cannot load ${path}: the path is relative and PWD is not set`)
+
+# The plan for the file at an absolute `path`: reads the file and the working directory, then
+# `plan_load`. The service loads by this and the client reports by it.
+export fn read_load_plan(path: String) -> Result String LoadPlan !{IO} =
+  match fs.read_text(path) with
+  | Err msg -> Err(`cannot load ${msg}`)
+  | Ok src -> plan_load(path, src, repl_cwd())

@@ -1,0 +1,111 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.module_loader as module_loader
+import stdlib.compiler.source as source
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# EVAL AFTER AN OPEN IMPORT.
+#
+# Eval wraps the question in a `main` of the session buffer. Two readings of that wrapper
+# went wrong once a module is opened, because the opened module is a second place a name
+# such as `main` or `print` can come from:
+#
+#   * `main()` in the question resolved to the wrapper itself, a self-call that never
+#     returns, instead of the opened module's `main`;
+#   * the wrapper's own `print(...)` resolved to the opened module's private `print`, which
+#     then swallowed every printed value.
+#
+# So the question is resolved before the wrapper is added, and the wrapper calls the
+# prelude's `print` by its canonical name. The IR text stands in for running the program:
+# a call is a `@<name>(` and a module's `print` is only emitted when something reaches it.
+
+let package_root: String = "tests/fixtures/load_open"
+
+fn stdlib_root() -> String !{IO} =
+  match envvar.read("SPROUT_STDLIB_ROOT") with
+  | Just root -> root
+  | Nothing -> "stdlib"
+
+fn open_env(target: module_loader.OpenTarget) -> bundler.LoadEnv !{IO} =
+  do
+    base <- bundler.new_load_env()
+    bundler.load_env_with_open(target, base)
+
+fn ir_of(r: compiler.IrFullResult) -> String =
+  match r with
+  | compiler.IrFullOk ir -> ir
+  | compiler.IrFullFail _ -> ""
+
+fn failure_of(r: compiler.IrFullResult) -> String =
+  match r with
+  | compiler.IrFullOk _ -> ""
+  | compiler.IrFullFail diags ->
+      match diags with
+      | Nil -> "failed"
+      | [d | _] ->
+          match d with
+          | compiler.DiagError _ msg -> msg
+          | compiler.DiagWarning _ msg -> msg
+
+fn eval(src: String, expr: String, how: compiler.EvalMain, cache: bundler.LoadEnv) -> compiler.IrFullResult !{IO} =
+  do
+    root <- stdlib_root()
+    compiler.compile_question_ir(src, "<repl>", expr, how, source.StdlibRoot(root), [package_root], cache)
+
+fn calls(name: String, ir: String) -> Bool = string.contains("@" ++ name ++ "(", ir)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    cache <- open_env(module_loader.OpenModule("ldo.mathy"))
+    plain <- bundler.new_load_env()
+
+    helper_ir <- eval("", "helper(2)", compiler.PrintValue, cache)
+    assert_true(state, "an opened private fn is evaluated: " ++ failure_of(helper_ir),
+      calls("ldo.mathy.helper", ir_of(helper_ir)))
+
+    # The opened module defines `print`. The wrapper's print is the prelude's.
+    assert_true(state, "an opened module's own print does not capture the printed value",
+      ir_of(helper_ir) != "" && !calls("ldo.mathy.print", ir_of(helper_ir)))
+
+    # The control: a question that names `print` itself does get the opened module's.
+    print_ir <- eval("", "print(\"x\")", compiler.RunAction, cache)
+    assert_true(state, "a question that writes print names the opened module's: " ++ failure_of(print_ir),
+      calls("ldo.mathy.print", ir_of(print_ir)))
+
+    main_ir <- eval("", "main()", compiler.RunAction, cache)
+    assert_true(state, "main() in a question is the opened module's main: " ++ failure_of(main_ir),
+      calls("ldo.mathy.main", ir_of(main_ir)))
+
+    # With nothing opened there is no `main` to call. It used to resolve to the wrapper
+    # itself, which compiled and then recursed forever.
+    plain_main <- eval("", "main()", compiler.RunAction, plain)
+    assert_true(state, "without an open import main() is an unknown name: " ++ failure_of(plain_main),
+      ir_of(plain_main) == "" && string.contains("Unknown variable: main", failure_of(plain_main)))
+
+    field_ir <- eval("fn t() -> Int = 1\n", "make_pt(3).px", compiler.PrintValue, cache)
+    assert_true(state, "an opened module's private record is read in eval: " ++ failure_of(field_ir),
+      calls("ldo.mathy.make_pt", ir_of(field_ir)))
+
+    extern_ir <- eval("", "__ldo_priv_add(1, 2)", compiler.PrintValue, cache)
+    assert_true(state, "an opened module's private extern is evaluated: " ++ failure_of(extern_ir),
+      ir_of(extern_ir) != "")
+
+    # The prelude's `print` is still what prints, for a value of a user type too.
+    tok_ir <- eval("", "tally(1)", compiler.PrintValue, cache)
+    assert_true(state, "an opened class's method is evaluated: " ++ failure_of(tok_ir),
+      ir_of(tok_ir) != "")
+
+    # A session `main` is still refused as a duplicate of the wrapper's.
+    dup <- eval("fn main() -> Unit !{IO} = ()\n", "1", compiler.PrintValue, plain)
+    assert_true(state, "a session main collides with the wrapper's: " ++ failure_of(dup),
+      ir_of(dup) == "" && string.contains("main", failure_of(dup)))
+    dup_open <- eval("fn main() -> Unit !{IO} = ()\n", "1", compiler.PrintValue, cache)
+    assert_true(state, "and still does with a file open: " ++ failure_of(dup_open),
+      ir_of(dup_open) == "" && string.contains("main", failure_of(dup_open)))
+
+    summary(state)

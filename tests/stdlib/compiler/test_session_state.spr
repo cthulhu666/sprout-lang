@@ -1,10 +1,19 @@
 module main
 import stdlib.test (check_eq, check_true, run_suite)
 import stdlib.compiler.analysis_service_driver as svc
+import stdlib.compiler.module_loader as module_loader
 import stdlib.string as string
 
 fn empty_session() -> svc.SessionState =
-  svc.SessionState(vec_empty(), vec_empty())
+  svc.empty_session_state()
+
+fn plan(path: String) -> module_loader.LoadPlan =
+  module_loader.LoadPlan(target = module_loader.OpenModule("demo.mathy"), root = "/x", path = path)
+
+fn loaded_path(sess: svc.SessionState) -> String =
+  match svc.session_loaded(sess) with
+  | Just p -> p.path
+  | Nothing -> "<none>"
 
 fn main() -> Unit !{IO} =
   let s0 = empty_session()
@@ -35,6 +44,11 @@ fn main() -> Unit !{IO} =
          "declaration", "fn bar() -> Int = 9"),
        "declaration", "fn foo() -> Int = 2")
   in let src_mixed = svc.rebuild_session_source(s_mixed)
+  # A loaded file lives beside the imports and declarations, not in them.
+  in let s_load = svc.session_with_load(plan("/x/demo/mathy.sprout"), s2)
+  in let s_load_decl = svc.session_add_line(s_load, "declaration", "fn later() -> Int = 3")
+  in let s_load_imp = svc.session_add_line(s_load_decl, "import", "import stdlib.math as math")
+  in let s_replaced = svc.session_with_load(plan("/x/demo/other.sprout"), s_load_imp)
   in run_suite("session_state", [
     # session_add_line — import kind
     check_true("add import: source contains import line",
@@ -73,5 +87,21 @@ fn main() -> Unit !{IO} =
     # Redefinition leaves unrelated decls intact
     check_true("mixed redef: bar preserved", string.contains("fn bar()", src_mixed)),
     check_true("mixed redef: foo new body kept", string.contains("= 2", src_mixed)),
-    check_true("mixed redef: foo old body dropped", string.contains("= 1", src_mixed) == false)
+    check_true("mixed redef: foo old body dropped", string.contains("= 1", src_mixed) == false),
+
+    # Load state
+    check_eq("a new session has nothing loaded", loaded_path(s0), "<none>"),
+    check_eq("a load is recorded", loaded_path(s_load), "/x/demo/mathy.sprout"),
+    check_eq("the imports and declarations stay when a file is loaded",
+      svc.rebuild_session_source(s_load), src2),
+    check_eq("a declaration added after a load keeps the load", loaded_path(s_load_decl),
+      "/x/demo/mathy.sprout"),
+    check_eq("an import added after a load keeps the load", loaded_path(s_load_imp),
+      "/x/demo/mathy.sprout"),
+    check_true("what was added after the load is in the source",
+      string.contains("fn later()", svc.rebuild_session_source(s_load_imp))
+        && string.contains("import stdlib.math as math", svc.rebuild_session_source(s_load_imp))),
+    check_eq("a second load replaces the first", loaded_path(s_replaced), "/x/demo/other.sprout"),
+    check_eq("and keeps what was added",
+      svc.rebuild_session_source(s_replaced), svc.rebuild_session_source(s_load_imp))
   ])

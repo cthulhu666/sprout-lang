@@ -10,6 +10,9 @@
 > in-Sprout tree-walking interpreter for REPL eval"). The motivation, problem
 > statement, and forward-looking design below remain relevant; the references
 > to `sprout/repl_host.py`, `sprout.analysis.py`, etc. are historical.
+>
+> `:load` / `:reload` (a file's private names callable at the prompt) are specified in
+> [repl-load-v0.md](./repl-load-v0.md).
 
 This document is a draft design for a Sprout-implemented REPL session engine in
 v1.

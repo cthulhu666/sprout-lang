@@ -1,0 +1,163 @@
+module main
+import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
+import stdlib.compiler.analysis_service_driver as svc
+import stdlib.json as json
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# The analysis service's `load` and `reload` session updates: the file a session opens, what
+# it keeps, and what a failed load leaves alone. Driven through `dispatch_line` with a real
+# stdlib root, so a skipped run is announced, never green.
+#
+# Fixtures are under tests/fixtures/load_open. The paths are made absolute from PWD, as the
+# REPL client does.
+
+let dir: String = "tests/fixtures/load_open"
+
+fn text_of(value: json.Json) -> String =
+  match json.stringify(value) with
+  | Ok text -> text
+  | Err _ -> "<unprintable>"
+
+fn call(state: svc.StartupState, op: String, fields: List (String, json.Json)) -> String !{IO} =
+  do
+    resp <- svc.dispatch_line(text_of(json.object_from_pairs(Cons(("op", json.string(op)), fields))), state)
+    text_of(resp)
+
+fn update(state: svc.StartupState, id: Int, kind: String, line: String) -> String !{IO} =
+  call(state, "session_update",
+    [("session_id", json.int(id)), ("kind", json.string(kind)), ("line", json.string(line))])
+
+fn eval(state: svc.StartupState, id: Int, expr: String) -> String !{IO} =
+  call(state, "session_eval", [("session_id", json.int(id)), ("expr", json.string(expr))])
+
+fn type_of(state: svc.StartupState, id: Int, expr: String) -> String !{IO} =
+  call(state, "session_type_of", [("session_id", json.int(id)), ("expr", json.string(expr))])
+
+fn ok(text: String) -> Bool = string.starts_with("{\"ok\":true", text)
+
+fn new_session(state: svc.StartupState) -> Int !{IO} =
+  do
+    resp <- svc.dispatch_line("{\"op\":\"session_create\"}", state)
+    match json.json_get_field(resp, "value") with
+    | Just v -> maybe_with_default(0, json.json_get_int(v))
+    | Nothing -> 0
+
+fn run(state: TestState, stdlib_root: String, cwd: String) -> Unit !{IO} =
+  do
+    svc_state <- svc.build_startup_state(stdlib_root)
+    id <- new_session(svc_state)
+    let abs = \name -> cwd ++ "/" ++ dir ++ "/" ++ name
+
+    # --- nothing loaded ---
+    nothing <- update(svc_state, id, "reload", "")
+    assert_true(state, "reload with nothing loaded fails: " ++ nothing,
+      !ok(nothing) && string.contains("nothing is loaded", nothing))
+    before <- eval(svc_state, id, "helper(1)")
+    assert_true(state, "an opened name is unknown before a load: " ++ before, !ok(before))
+
+    # --- a prompt declaration made before the load survives it ---
+    kept <- update(svc_state, id, "declaration", "fn mine() -> Int = 5")
+    assert_true(state, "a prompt declaration is accepted: " ++ kept, ok(kept))
+
+    # --- header matches the path: opened by module name, root above it ---
+    loaded <- update(svc_state, id, "load", abs("ldo/mathy.sprout"))
+    assert_true(state, "a load whose header matches its path succeeds: " ++ loaded, ok(loaded))
+    private_fn <- eval(svc_state, id, "helper(21)")
+    assert_eq(state, "a private fn of the loaded file is callable", private_fn,
+      "{\"ok\":true,\"value\":[\"42\"]}")
+    ty <- type_of(svc_state, id, "make_pt(1)")
+    assert_true(state, "a private type is known to :type: " ++ ty, string.contains("Pt", ty))
+    mine <- eval(svc_state, id, "mine()")
+    assert_eq(state, "a declaration made before the load is kept", mine,
+      "{\"ok\":true,\"value\":[\"5\"]}")
+    sibling <- eval(svc_state, id, "tag(0)")
+    assert_eq(state, "the file's own import (a sibling module under the root) is in scope", sibling,
+      "{\"ok\":true,\"value\":[\"7\"]}")
+    decl_after <- update(svc_state, id, "declaration", "fn twice(n: Int) -> Int = helper(n) + helper(n)")
+    assert_true(state, "a declaration made after the load can call a private fn: " ++ decl_after,
+      ok(decl_after))
+    twice <- eval(svc_state, id, "twice(2)")
+    assert_eq(state, "and it runs", twice, "{\"ok\":true,\"value\":[\"8\"]}")
+
+    # --- reload re-checks the stored target ---
+    reload <- update(svc_state, id, "reload", "")
+    assert_true(state, "reload re-checks the loaded file: " ++ reload, ok(reload))
+    still <- eval(svc_state, id, "helper(1)")
+    assert_eq(state, "and the file stays loaded", still, "{\"ok\":true,\"value\":[\"2\"]}")
+
+    # --- a user import line still takes the old path and keeps the load ---
+    imp <- update(svc_state, id, "import", "import stdlib.string as str")
+    assert_true(state, "an import line is accepted while a file is loaded: " ++ imp, ok(imp))
+    after_import <- eval(svc_state, id, "helper(2)")
+    assert_eq(state, "and the loaded file is still open", after_import, "{\"ok\":true,\"value\":[\"4\"]}")
+
+    # --- a failed load changes nothing ---
+    broken <- update(svc_state, id, "load", abs("broken.sprout"))
+    assert_true(state, "a file with a type error does not load: " ++ broken, !ok(broken))
+    assert_true(state, "the error names the file, line and column: " ++ broken,
+      string.contains(abs("broken.sprout") ++ ":3:", broken))
+    kept_open <- eval(svc_state, id, "helper(3)")
+    assert_eq(state, "a failed load leaves the previous file open", kept_open,
+      "{\"ok\":true,\"value\":[\"6\"]}")
+    missing <- update(svc_state, id, "load", abs("no_such_file.sprout"))
+    assert_true(state, "a file that does not exist does not load: " ++ missing,
+      !ok(missing) && string.contains("no_such_file.sprout", missing))
+    relative <- update(svc_state, id, "load", dir ++ "/ldo/mathy.sprout")
+    assert_true(state, "the service wants an absolute path: " ++ relative, !ok(relative))
+    reserved <- update(svc_state, id, "load", abs("appsession.sprout"))
+    assert_true(state, "a file declaring module app.session is rejected: " ++ reserved,
+      !ok(reserved) && string.contains("app.session", reserved))
+    still_open <- eval(svc_state, id, "helper(4)")
+    assert_eq(state, "rejected loads leave the previous file open", still_open,
+      "{\"ok\":true,\"value\":[\"8\"]}")
+
+    # --- a prompt declaration that needs the old file blocks replacing it ---
+    blocked <- update(svc_state, id, "load", abs("mismatch.sprout"))
+    assert_true(state, "a load that breaks a prompt declaration is refused: " ++ blocked,
+      !ok(blocked) && string.contains("helper", blocked))
+    unchanged <- eval(svc_state, id, "twice(1)")
+    assert_eq(state, "and leaves the session as it was", unchanged, "{\"ok\":true,\"value\":[\"4\"]}")
+
+    # --- a second load replaces the first ---
+    id <- new_session(svc_state)
+    first <- update(svc_state, id, "load", abs("ldo/mathy.sprout"))
+    assert_true(state, "a load in a fresh session succeeds: " ++ first, ok(first))
+    second <- update(svc_state, id, "load", abs("mismatch.sprout"))
+    assert_true(state, "a file whose header does not match its path loads by path: " ++ second,
+      ok(second))
+    mm <- eval(svc_state, id, "mm_helper(1)")
+    assert_eq(state, "its private fn is callable", mm, "{\"ok\":true,\"value\":[\"8\"]}")
+    gone <- eval(svc_state, id, "helper(1)")
+    assert_true(state, "the first file's names are gone: " ++ gone, !ok(gone))
+
+    # --- headerless: opened by path under a synthetic name ---
+    headless <- update(svc_state, id, "load", abs("headless_file.sprout"))
+    assert_true(state, "a headerless file loads: " ++ headless, ok(headless))
+    hl <- eval(svc_state, id, "hl_helper(1)")
+    assert_eq(state, "its private fn is callable", hl, "{\"ok\":true,\"value\":[\"101\"]}")
+
+    # --- the loaded file's main is a function, not the entry point ---
+    with_main <- update(svc_state, id, "load", abs("with_main.sprout"))
+    assert_true(state, "a file with a main loads: " ++ with_main, ok(with_main))
+    ran <- eval(svc_state, id, "main()")
+    assert_eq(state, "`main()` at the prompt runs the loaded file's main", ran,
+      "{\"ok\":true,\"value\":[\"from loaded main\"]}")
+    wm <- eval(svc_state, id, "wm_helper(2)")
+    assert_eq(state, "and loading it printed nothing", wm, "{\"ok\":true,\"value\":[\"6\"]}")
+
+    # --- a second session is not affected ---
+    other <- new_session(svc_state)
+    other_eval <- eval(svc_state, other, "wm_helper(1)")
+    assert_true(state, "another session has nothing loaded: " ++ other_eval, !ok(other_eval))
+    svc.shutdown_state(svc_state)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match (envvar.read("SPROUT_STDLIB_ROOT"), envvar.read("PWD")) with
+    # Loud, not silent: a skipped run reports "0 passed", which reads as green.
+    | (Nothing, _) -> print("SKIP: SPROUT_STDLIB_ROOT unset - no assertion ran")
+    | (_, Nothing) -> print("SKIP: PWD unset - no assertion ran")
+    | (Just stdlib_root, Just cwd) -> run(state, stdlib_root, cwd)
+    summary(state)

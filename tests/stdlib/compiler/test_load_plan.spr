@@ -1,0 +1,67 @@
+module main
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.compiler.module_loader as module_loader
+import stdlib.compiler.source as source
+import stdlib.string as string
+
+# How the REPL's `:load` decides what to open and where its imports resolve: a pure function
+# of the path, the file's text and the working directory.
+
+fn plan_of(path: String, src: String, cwd: Maybe String) -> String =
+  match module_loader.plan_load(path, src, cwd) with
+  | Err msg -> `ERR ${msg}`
+  | Ok plan -> `${target_text(plan.target)} root=${plan.root}`
+
+fn target_text(t: module_loader.OpenTarget) -> String =
+  match t with
+  | module_loader.OpenModule m -> `module ${m}`
+  | module_loader.OpenPath m p -> `path ${m} ${p}`
+
+fn is_err(text: String) -> Bool = string.starts_with("ERR", text)
+
+fn described(path: String, src: String, cwd: Maybe String) -> String =
+  match module_loader.plan_load(path, src, cwd) with
+  | Err msg -> msg
+  | Ok plan -> module_loader.describe_load(plan)
+
+fn main() -> Unit !{IO} =
+  run_suite("load_plan", [
+    check_eq("a header that matches the path opens by module name, the root is above it",
+      plan_of("/x/demo/mathy.sprout", "module demo.mathy\n\nfn f() -> Int = 1\n", Just("/cwd")),
+      "module demo.mathy root=/x"),
+    check_eq("a deeper header gives the root above all its segments",
+      plan_of("/a/b/c/d/e.sprout", "module c.d.e\n", Nothing),
+      "module c.d.e root=/a/b"),
+    check_eq("a module at the filesystem root has root /",
+      plan_of("/demo.sprout", "module demo\n", Nothing),
+      "module demo root=/"),
+    check_eq("a header that does not match the path opens by path under the cwd",
+      plan_of("/x/tests/t.sprout", "module main\n", Just("/cwd")),
+      "path main /x/tests/t.sprout root=/cwd"),
+    check_eq("a header matching only a suffix of a segment is a mismatch",
+      plan_of("/x/xdemo/mathy.sprout", "module demo.mathy\n", Just("/cwd")),
+      "path demo.mathy /x/xdemo/mathy.sprout root=/cwd"),
+    check_true("a mismatch with no cwd is an error naming PWD",
+      string.contains("PWD", plan_of("/x/t.sprout", "module main\n", Nothing))),
+    check_eq("a headerless file opens by path under the synthetic name, root is its directory",
+      plan_of("/x/y/plain.sprout", "fn f() -> Int = 1\n", Just("/cwd")),
+      `path ${source.opened_module_name} /x/y/plain.sprout root=/x/y`),
+    check_eq("a headerless file needs no cwd",
+      plan_of("/plain.sprout", "fn f() -> Int = 1\n", Nothing),
+      `path ${source.opened_module_name} /plain.sprout root=/`),
+    check_true("module app.session is rejected",
+      is_err(plan_of("/x/app/session.sprout", "module app.session\n", Just("/cwd")))),
+    check_true("a relative path is rejected",
+      is_err(plan_of("demo/mathy.sprout", "module demo.mathy\n", Just("/cwd")))),
+    check_eq("the first module line is the header, as the bundler reads it",
+      plan_of("/x/demo/mathy.sprout", "# c\nmodule demo.mathy\nmodule other.name\n", Nothing),
+      "module demo.mathy root=/x"),
+    check_eq("a matched file is described by its module and root",
+      described("/x/demo/mathy.sprout", "module demo.mathy\n", Nothing),
+      "loaded demo.mathy (root /x)"),
+    check_true("a mismatched file's description names its path and root",
+      string.contains("/x/tests/t.sprout", described("/x/tests/t.sprout", "module main\n", Just("/cwd")))
+        && string.contains("root /cwd", described("/x/tests/t.sprout", "module main\n", Just("/cwd")))),
+    check_true("a headerless file's description says it has no header",
+      string.contains("no module header", described("/x/plain.sprout", "fn f() -> Int = 1\n", Nothing)))
+  ])

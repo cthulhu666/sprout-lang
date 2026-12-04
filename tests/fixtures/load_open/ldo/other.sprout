@@ -1,0 +1,14 @@
+module ldo.other
+
+# A second module for the open-import tests: names that clash with ldo.mathy's, and an
+# abstract record that must stay abstract when ldo.mathy is opened.
+
+export type Opaque = (x: Int, y: Int)
+
+export fn mk(x: Int) -> Opaque = Opaque(x = x, y = x)
+
+export fn helper(n: Int) -> String = "other helper"
+
+export fn clash(n: Int) -> String = "other clash"
+
+export fn tag(n: Int) -> Int = n + 7
