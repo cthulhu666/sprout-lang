@@ -1,0 +1,20 @@
+module main
+
+# field_read_effect_invariant.spr with the hint applied.
+
+type W = (fs: Vector (Int -> Int !{IO}))
+
+fn take_w(w: W) -> Unit = ()
+
+fn id(n: Int) -> Int = n
+
+fn f(w) -> Int !{IO} =
+  let h = maybe_with_default(id, vector_get(w.fs, 0))
+  in let n = h(1)
+  in let _ = take_w(w)
+  in n
+
+fn main() -> Unit !{IO} =
+  do
+    x <- f(W(fs = vector_from_list([id])))
+    print(int_to_string(x))
