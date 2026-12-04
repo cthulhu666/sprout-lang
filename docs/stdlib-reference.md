@@ -877,7 +877,8 @@ without its constructors, so no other module can forge a node. `size` is O(1).
 
 - `empty() -> OrdMap k v`, `singleton(key, value)`, `size(m)`, `is_empty(m)` — O(1)
 - `get(key, m) -> Maybe v`, `get_or(key, fallback, m) -> v`, `member(key, m) -> Bool` — O(log n)
-- `set(key, value, m)` — O(log n); a bound key takes the new value
+- `set(key, value, m)` — O(log n); a bound key takes the new value, and the new key replaces the
+  stored one
 - `remove(key, m)` — O(log n); a key that is not bound leaves `m` as it was
 - `update(key, f, m)` where `f: Maybe v -> Maybe v` — O(log n); `f` sees the current value or
   `Nothing`, and `Just` binds the key while `Nothing` removes it or leaves it unbound
@@ -889,9 +890,10 @@ without its constructors, so no other module can forge a node. `size` is O(1).
 - `union(left, right)`, `difference(left, right)`, `intersection(left, right)` —
   O(m log(n/m + 1)) for m ≤ n. A shared key takes the **right** map's value in `union` and
   `intersection`; `difference` keeps the entries of `left` whose key `right` lacks, and `right`'s
-  values may have another type
+  values may have another type. Its minuend is first, as `set_diff`: `m |> difference(other)` is
+  `other` minus `m`
 - `frequencies(xs: List k) -> OrdMap k Int`, `group_by(key_of, xs: List a) -> OrdMap k (List a)` —
-  a group keeps the input order
+  O(n log k) for k distinct keys; a group keeps the input order
 - Ordered queries, O(log n) unless noted: `min_entry(m)`, `max_entry(m)` → `Maybe (k, v)`;
   `lookup_ge(key, m)` and `lookup_le(key, m)` → the entry with the least key at or above, or the
   greatest key at or below, `key`; `range(lo, hi, m) -> Vec (k, v)`, both ends inclusive, empty when
@@ -910,7 +912,7 @@ A persistent set of any `Ord` element, iterated in ascending order (in `stdlib/o
 constructor. Data-last. Each cost is its map twin's.
 
 - `empty() -> OrdSet a`, `size(s)` — O(1)
-- `insert(x, s)`, `member(x, s)`, `remove(x, s)` — O(log n); an element already present is kept
+- `insert(x, s)`, `member(x, s)`, `remove(x, s)` — O(log n); `insert` replaces an element already present
 - `from_list(xs)` — O(n log n); `to_list(s)` — O(n), ascending
 - `union(left, right)`, `difference(left, right)`, `intersection(left, right)` —
   O(m log(n/m + 1)) for m ≤ n; `difference` has the minuend first, as `set_diff`

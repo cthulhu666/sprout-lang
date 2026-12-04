@@ -14,6 +14,28 @@ type Color (..) deriving (Eq, Ord, ToString) =
   | Green
   | Blue
 
+# Ordered by the number alone, so two keys can compare equal and still differ by the label.
+type Keyed = Keyed Int String
+
+instance Eq Keyed
+  fn eq(left: Keyed, right: Keyed) -> Bool =
+    let Keyed l _ = left
+        Keyed r _ = right
+    in l == r
+
+instance Ord Keyed
+  fn compare(left: Keyed, right: Keyed) -> Int =
+    let Keyed l _ = left
+        Keyed r _ = right
+    in compare(l, r)
+
+fn label(k: Keyed) -> String =
+  let Keyed _ s = k
+  in s
+
+fn key_labels(m: OrdMap Keyed Int) -> List String =
+  list_map(label, vec_to_list(ordmap.keys(m)))
+
 fn ents(m: OrdMap k v) -> List(k, v) =
   vec_to_list(ordmap.entries(m))
 
@@ -255,6 +277,8 @@ fn main() -> Unit !{IO} =
     check_eq("from_list sorts", ents(m), [(1, "a"), (2, "b"), (3, "c")]),
     check_eq("duplicate set replaces", ents(dup), [(1, "a"), (2, "B"), (3, "c")]),
     check_eq("duplicate set keeps size", ordmap.size(dup), 3),
+    check_eq("set replaces an equal key",
+             key_labels(ordmap.set(Keyed(1, "new"), 2, ordmap.singleton(Keyed(1, "old"), 1))), ["new"]),
     check_eq("original untouched by set", ents(m), [(1, "a"), (2, "b"), (3, "c")]),
     check_eq("from_list duplicate key: last wins",
              ents(int_map([(1, "x"), (2, "y"), (1, "z")])), [(1, "z"), (2, "y")]),
