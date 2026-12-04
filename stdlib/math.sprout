@@ -1037,19 +1037,21 @@ fn is_inf(x: Double) -> Bool = abs(x) == inf
 fn atan2_finite(y: Double, x: Double, y_neg: Bool, x_neg: Bool) -> Double =
   if k > 60 then (if y_neg then -(half_pi + 0.5 * pi_lo) else half_pi + 0.5 * pi_lo)
   else if x_neg && k < -60 then (if y_neg then -pi else pi)
-  else if !x_neg then (if y_neg then -z else z)
+  else atan2_quadrant(atan(abs(y / x)), y_neg, x_neg)
+where k = word_diff_exp(high_word_abs(y), high_word_abs(x))
+
+# Moves z = atan(|y / x|) into the quadrant of (y, x); pi_lo restores the bits pi drops.
+fn atan2_quadrant(z: Double, y_neg: Bool, x_neg: Bool) -> Double =
+  if !x_neg then (if y_neg then -z else z)
   else if y_neg then (z - pi_lo) - pi
   else pi - (z - pi_lo)
-where
-  k = word_diff_exp(high_word_abs(y), high_word_abs(x))
-  z = atan(abs(y / x))
 
 # Full-circle bearing atan2(y, x) in [-pi, pi], following C11 Annex F. Both arguments' signs count,
 # including the sign of a zero. Special values:
 #   NaN in either argument        NaN
 #   y = +-0, x > 0 or +0          y (a signed zero)
 #   y = +-0, x < 0 or -0          +-pi, by the sign of y   (so atan2(-0.0, -1.0) is -pi)
-#   x = +-0, y not 0              +-pi/2
+#   x = +-0, y > 0 / y < 0        pi/2 / -pi/2
 #   y = +-inf, x finite           +-pi/2
 #   x = +inf, y finite            +-0;  y = +-inf: +-pi/4
 #   x = -inf, y finite            +-pi; y = +-inf: +-3pi/4

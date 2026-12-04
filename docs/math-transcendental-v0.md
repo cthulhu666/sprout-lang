@@ -666,9 +666,11 @@ asin(x) = 2 * atan(x / (1 + sqrt(1 - x²)))     # half-angle, from tan(t/2) = si
 acos(x) = pi/2 - asin(x)
 ```
 
-> **Superseded in part by §16.** `acos` gained a second arm for `x > 0.5` shortly after,
-> to fix the relative-accuracy caveat §15.3 records below. The `asin` analysis in this
-> section stands unchanged.
+> **Superseded in part by §16 and §18.** `acos` gained a second arm for `x > 0.5` shortly
+> after, to fix the relative-accuracy caveat §15.3 records below. §18 (2026-12-04) then
+> replaced `atan`, changed the radicand to `(1 - x)(1 + x)` and made `atan2` return NaN
+> for a NaN argument, so §15.1's NaN at the endpoints, §15.2's figures and §15.4's
+> `atan2` warning describe the old code.
 
 Three things about this were not obvious in advance, and each is a trap a later
 "simplification" can walk back into.
@@ -737,7 +739,8 @@ out-of-range results across the same 2M-sample sweep.
 
 `|x| > 1` makes the radicand negative, `sqrt` returns NaN, and NaN propagates — Rule 2 for
 free. The tidier-looking `atan2(x, sqrt(1 - x·x))` would silently return `pi/2` instead;
-`docs/math-partiality-v0.md` §8 records why, and the test suite pins it.
+`docs/math-partiality-v0.md` §8 records why, and the test suite pins it. *(Since §18
+`atan2` returns NaN for a NaN argument, so this no longer applies.)*
 
 ### 15.5 Verification
 
