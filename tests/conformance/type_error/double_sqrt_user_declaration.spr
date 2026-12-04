@@ -1,0 +1,9 @@
+module main
+
+# A module may not declare its own `double_sqrt`: the compiler lowers any call to that name to
+# `llvm.sqrt.f64`, so a user extern of that name would never reach its C function.
+
+extern fn double_sqrt(x: Int) -> Int
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(double_sqrt(9)))

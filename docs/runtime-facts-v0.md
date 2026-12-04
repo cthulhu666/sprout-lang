@@ -357,8 +357,8 @@ Each stage is one PR, and each moves its lists into the module unchanged before 
 
 `recognize_vector_op` (`VecOp`), `recognize_string_builtin` (`StringBuiltin`),
 `is_call_site_intrinsic` and `is_bits_intrinsic` are the remaining name lists. They decide what
-`ast_to_ir` expands inline (`to_double`, the bits ops, `unsafe_pure`, the B1 vector
-accesses), which is a compiler choice, not a fact about C. Folding them into one `Intrinsic` ADT
+`ast_to_ir` expands inline (`to_double`, `double_sqrt`, the bits ops, `unsafe_pure`, the B1
+vector accesses), which is a compiler choice, not a fact about C. Folding them into one `Intrinsic` ADT
 and one parse would leave one place for those names too. That is a separate design, and so is
 inlining more runtime calls as IR ops (`vector_length` as a guard plus `IRVecLenD`).
 
