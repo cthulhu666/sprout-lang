@@ -1595,6 +1595,12 @@ literally because they carry no extension. Nothing else: `examples/` is compiled
 it edits, so none of those three counts as docs. Fail open, as before: any non-`pull_request` event,
 an unresolvable base, or a failed diff runs everything.
 
+**A docs-only change still runs the gates that read prose.** `backlog-shape`,
+`runtime-line-refs` and `stdlib-reference` read `BACKLOG.md` and `docs/`, and they ran only inside
+`test-gates`, which a docs-only PR skips, so a malformed BACKLOG entry could merge green and turn
+the next non-docs PR red. The `docs` job runs `docs-gates` (all three) when `docs_only` is true, and `test`
+requires it then.
+
 **`test` is never skipped; the shards are.** GitHub treats the two kinds of skip differently, and
 both are traps for a required check. A workflow skipped by a path filter leaves its checks
 *pending* forever, so a `paths-ignore` here would block every docs PR. A job skipped by `if:`
