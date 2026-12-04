@@ -8325,11 +8325,7 @@ entry:
   %t$0 = add i64 0, 0
   %t$1 = add i64 0, 4
   %t$2 = call i64 @stdlib.string.slice(i64 %t$0, i64 %t$1, i64 %p$e) noinline
-  %t$40 = alloca i64
-  store i64 %t$2, ptr %t$40
-  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
   %t$3 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$2) noinline
-  %t$42 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$4 = add i64 0, 0
   %t$5 = icmp slt i64 %t$3, %t$4
   %t$6 = zext i1 %t$5 to i64
@@ -8349,18 +8345,14 @@ ovfpanic_10:
 ovfok_10:
   %t$13 = add i64 0, 0
   %t$14 = add i64 0, 0
-  %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$40 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$15 = musttail call i64 @stdlib.unicode.lookup.find_go$u(i64 %p$chunk, i64 %p$key, i64 %p$lo, i64 %t$10, i64 %t$13, i64 %t$14) noinline
   ret i64 %t$15
 else_7:
   %t$16 = add i64 0, 4
   %t$17 = add i64 0, 4
   %t$18 = call i64 @stdlib.string.slice(i64 %t$16, i64 %t$17, i64 %p$e) noinline
-  %t$44 = alloca i64
-  store i64 %t$18, ptr %t$44
-  %t$45 = call i64 @sprout_gc_push_i64_root(ptr %t$44)
   %t$19 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$18) noinline
-  %t$46 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$20 = add i64 0, 0
   %t$21 = icmp sgt i64 %t$19, %t$20
   %t$22 = zext i1 %t$21 to i64
@@ -8380,28 +8372,28 @@ ovfpanic_26:
 ovfok_26:
   %t$29 = add i64 0, 0
   %t$30 = add i64 0, 0
-  %t$47 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$41 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$31 = musttail call i64 @stdlib.unicode.lookup.find_go$u(i64 %p$chunk, i64 %p$key, i64 %t$26, i64 %p$hi, i64 %t$29, i64 %t$30) noinline
   ret i64 %t$31
 else_23:
   %t$32 = add i64 0, 8
   %t$33 = add i64 0, 1
   %t$34 = call i64 @stdlib.string.slice(i64 %t$32, i64 %t$33, i64 %p$e) noinline
-  %t$48 = alloca i64
-  store i64 %t$34, ptr %t$48
-  %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
+  %t$42 = alloca i64
+  store i64 %t$34, ptr %t$42
+  %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
   %t$35 = call i64 @sprout_alloc_obj(i64 1, i64 1)
   %t$35$ptr = inttoptr i64 %t$35 to ptr
   %t$35$f0 = getelementptr i64, ptr %t$35$ptr, i64 0
   store i64 %t$34, ptr %t$35$f0
-  %t$50 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$44 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_23
 join_23:
   %t$24 = phi i64 [%t$35, %else_23]
   br label %join_7
 join_7:
   %t$8 = phi i64 [%t$24, %join_23]
-  %t$51 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$8
 }
 
@@ -25575,14 +25567,7 @@ join_2:
 
 define i64 @__tc_Ord_String_compare(i64 %p$left, i64 %p$right) {
 entry:
-  %t$1 = alloca i64
-  store i64 %p$right, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$left, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
   %t$0 = call i64 @str_compare(i64 %p$left, i64 %p$right)
-  %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$0
 }
 

@@ -1,0 +1,91 @@
+module main
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ir_pipeline as ir_pipeline
+import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# `str_compare` is a plain extern that strcmp's two Strings and builds no heap object, so it is
+# allow-listed as non-allocating (ir_rooting.is_nonallocating_read). The prelude's
+# `instance Ord String` is a one-call wrapper over it: the wrapper must root nothing, and the
+# alloc summary must then mark the wrapper non-triggering, so a caller does not root a live
+# String across a call to it either.
+#
+# `str_compare(a, b)` written as a call is an IRCall; only the `<` / `>` operators on Strings
+# make an IRStrCompare, so the allow-list is what reaches the instance method.
+
+fn is_trigger(fname: String) -> Bool =
+  ir_rooting.op_triggers_gc_summary(
+    sprout_ir.IRCall("r", sprout_ir.IRTUnknown, fname, Cons("a", Cons("b", Nil))), dict_empty())
+
+fn count(haystack: String, needle: String) -> Int =
+  list_length(string.split(needle, haystack)) - 1
+
+fn translate_source(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                ir_pipeline.compile_program_streaming(lowering.lower_program(typed_prog, env))
+
+fn get_ir_or_msg(src: String) -> String !{IO} =
+  do
+    match translate_source(src) with
+    | Ok ir -> ir
+    | Err msg -> "ERROR: " ++ msg
+
+# Root pushes of either kind (`i64_root`, `scan_root`) in `text`.
+fn root_pushes(text: String) -> Int =
+  count(text, "call i64 @sprout_gc_push_")
+
+# The text of the `define` whose header starts with `header`, or "" if there is none.
+fn define_text(ir: String, header: String) -> String =
+  match list_filter(string.starts_with(header, _), string.split("define ", ir)) with
+  | [chunk | _] -> chunk
+  | [] -> ""
+
+# One-call wrapper, as `__tc_Ord_String_compare` is.
+fn wrapper_pushes(callee: String) -> Int !{IO} =
+  do
+    ir <- get_ir_or_msg(
+      "extern fn " ++ callee ++ "(a: String, b: String) -> Int\n" ++
+      "fn cmp(a: String, b: String) -> Int = " ++ callee ++ "(a, b)\n")
+    root_pushes(define_text(ir, "i64 @cmp("))
+
+# `k` is live across the first call to `cmp` and used by the second. Pushes in `caller` only.
+fn caller_pushes(callee: String) -> Int !{IO} =
+  do
+    ir <- get_ir_or_msg(
+      "extern fn " ++ callee ++ "(a: String, b: String) -> Int\n" ++
+      "fn cmp(a: String, b: String) -> Int = " ++ callee ++ "(a, b)\n" ++
+      "fn caller(k: String, other: String) -> Int = cmp(k, other) + cmp(k, other)\n")
+    root_pushes(define_text(ir, "i64 @caller("))
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_true(state, "str_compare is not a GC trigger", !is_trigger("str_compare"))
+    assert_true(state, "an unlisted extern is a GC trigger", is_trigger("str_compare_somewhere"))
+
+    wrapper_unlisted <- wrapper_pushes("str_compare_somewhere")
+    wrapper_listed <- wrapper_pushes("str_compare")
+    assert_true(state, "the unlisted twin roots both params in the wrapper", wrapper_unlisted > 0)
+    assert_true(state, "no root in a wrapper over str_compare", wrapper_listed == 0)
+
+    caller_unlisted <- caller_pushes("str_compare_somewhere")
+    caller_listed <- caller_pushes("str_compare")
+    assert_true(state, "the unlisted twin roots k across the wrapper call", caller_unlisted > 0)
+    assert_true(state, "no root across a call to a wrapper over str_compare", caller_listed == 0)
+    summary(state)

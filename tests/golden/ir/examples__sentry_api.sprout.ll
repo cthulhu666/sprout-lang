@@ -5563,14 +5563,7 @@ join_0:
 define i64 @map_lower_bound(i64 %p$raw, i64 %p$prefix, i64 %p$lo, i64 %p$hi) {
 entry:
   %t$0 = add i64 0, 0
-  %t$2 = alloca i64
-  store i64 %p$raw, ptr %t$2
-  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$4 = alloca i64
-  store i64 %p$prefix, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
   %t$1 = call i64 @map_lower_bound$u(i64 %p$raw, i64 %p$prefix, i64 %p$lo, i64 %p$hi, i64 %t$0)
-  %t$6 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$1
 }
 
@@ -5633,26 +5626,12 @@ join_2:
 
 define i64 @map_lower_bound_at(i64 %p$raw, i64 %p$prefix, i64 %p$lo, i64 %p$hi, i64 %p$mid) {
 entry:
-  %t$1 = alloca i64
-  store i64 %p$raw, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$prefix, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
   %t$0 = call i64 @map_lower_bound_at$u(i64 %p$raw, i64 %p$prefix, i64 %p$lo, i64 %p$hi, i64 %p$mid)
-  %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$0
 }
 
 define i64 @map_lower_bound_at$u(i64 %p$raw, i64 %p$prefix, i64 %p$lo, i64 %p$hi, i64 %p$mid) {
 entry:
-  %t$23 = alloca [2 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$23, i8 0, i64 16, i1 false)
-  %t$24 = call i64 @sprout_gc_push_scan_root(ptr %t$23, i64 16)
-  %t$23$0 = getelementptr i64, ptr %t$23, i64 0
-  store i64 %p$raw, ptr %t$23$0
-  %t$23$1 = getelementptr i64, ptr %t$23, i64 1
-  store i64 %p$prefix, ptr %t$23$1
   %t$0$st = call i128 @map_nth_key_unboxed(i64 %p$raw, i64 %p$mid) noinline
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
@@ -5663,11 +5642,7 @@ arm_0_2:
   %t$5 = icmp eq i64 %t$0, %t$4
   br i1 %t$5, label %body_0_2, label %arm_1_2
 body_0_2:
-  %t$25 = alloca i64
-  store i64 %t$1, ptr %t$25
-  %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
   %t$6 = call i64 @str_compare(i64 %t$1, i64 %p$prefix) noinline
-  %t$27 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$7 = add i64 0, 0
   %t$8 = icmp slt i64 %t$6, %t$7
   %t$9 = zext i1 %t$8 to i64
@@ -5686,12 +5661,10 @@ ovfpanic_13:
   unreachable
 ovfok_13:
   %t$16 = add i64 0, 0
-  %t$28 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$17 = musttail call i64 @map_lower_bound$u(i64 %p$raw, i64 %p$prefix, i64 %t$13, i64 %p$hi, i64 %t$16) noinline
   ret i64 %t$17
 else_10:
   %t$18 = add i64 0, 0
-  %t$29 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$19 = musttail call i64 @map_lower_bound$u(i64 %p$raw, i64 %p$prefix, i64 %p$lo, i64 %p$mid, i64 %t$18) noinline
   ret i64 %t$19
 arm_1_2:
@@ -5705,7 +5678,6 @@ arm_2_2:
   unreachable
 join_2:
   %t$3 = phi i64 [%p$hi, %body_1_2]
-  %t$30 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$3
 }
 
@@ -29570,14 +29542,7 @@ join_2:
 
 define i64 @__tc_Ord_String_compare(i64 %p$left, i64 %p$right) {
 entry:
-  %t$1 = alloca i64
-  store i64 %p$right, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$left, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
   %t$0 = call i64 @str_compare(i64 %p$left, i64 %p$right)
-  %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$0
 }
 
