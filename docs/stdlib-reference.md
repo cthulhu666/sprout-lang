@@ -865,6 +865,59 @@ one silently restarts on every call.
 
 `TcpConnection` and `TcpListener` are now exported as opaque handle types; application code can use the types but cannot forge the underlying constructors outside `stdlib.net`.
 
+## stdlib.ordmap
+
+A persistent map from any `Ord` key to a value, iterated in ascending key order (in
+`stdlib/ordmap.sprout`; `import stdlib.ordmap as ordmap`). The prelude's `Dict` takes `String`
+keys only; this takes `Int`, tuples, `deriving (Ord)` types and anything else with an `Ord`
+instance. Data-last, as `dict_get`: `m |> ordmap.get(key)` is `ordmap.get(key, m)`.
+
+`OrdMap k v` is a weight-balanced tree as Haskell's `Data.Map` (`delta = 3`, `ratio = 2`), exported
+without its constructors, so no other module can forge a node. `size` is O(1).
+
+- `empty() -> OrdMap k v`, `singleton(key, value)`, `size(m)`, `is_empty(m)` — O(1)
+- `get(key, m) -> Maybe v`, `get_or(key, fallback, m) -> v`, `member(key, m) -> Bool` — O(log n)
+- `set(key, value, m)` — O(log n); a bound key takes the new value
+- `remove(key, m)` — O(log n); a key that is not bound leaves `m` as it was
+- `update(key, f, m)` where `f: Maybe v -> Maybe v` — O(log n); `f` sees the current value or
+  `Nothing`, and `Just` binds the key while `Nothing` removes it or leaves it unbound
+- `from_list(pairs: List (k, v))` — O(n log n); the last of a repeated key wins
+- `keys(m) -> Vec k`, `values(m) -> Vec v`, `entries(m) -> Vec (k, v)` — O(n), ascending by key
+  (`dict_values` and `dict_entries` are O(n log n))
+- `fold(step, init, m)` — O(n); `step(acc, key, value)` in ascending key order. The `Foldable`
+  instance folds the values alone
+- `union(left, right)`, `difference(left, right)`, `intersection(left, right)` —
+  O(m log(n/m + 1)) for m ≤ n. A shared key takes the **right** map's value in `union` and
+  `intersection`; `difference` keeps the entries of `left` whose key `right` lacks, and `right`'s
+  values may have another type
+- `frequencies(xs: List k) -> OrdMap k Int`, `group_by(key_of, xs: List a) -> OrdMap k (List a)` —
+  a group keeps the input order
+- Ordered queries, O(log n) unless noted: `min_entry(m)`, `max_entry(m)` → `Maybe (k, v)`;
+  `lookup_ge(key, m)` and `lookup_le(key, m)` → the entry with the least key at or above, or the
+  greatest key at or below, `key`; `range(lo, hi, m) -> Vec (k, v)`, both ends inclusive, empty when
+  `lo` is above `hi`, O(log n + k); `entries_with_prefix(prefix, m: OrdMap String v)` — the keys
+  that start with `prefix`, a key equal to it included, O(log n + k)
+- `valid(m) -> Bool` where `Ord k` — O(n); checks order, sizes and balance. For tests
+- Instances: `Eq (OrdMap k v)` (equal entries, whatever the insertion order), `ToString`
+  (`{1: a, 2: b}`), `Semigroup` and `Monoid` where `Ord k` (`++` is `union`: the right map wins),
+  and `Functor`, `Foldable` and `Filterable` on `OrdMap k`, which touch values only and need no
+  `Ord k`. No `Ord` instance
+
+## stdlib.ordset
+
+A persistent set of any `Ord` element, iterated in ascending order (in `stdlib/ordset.sprout`;
+`import stdlib.ordset as ordset`). `OrdSet a` wraps `OrdMap a Unit` and is exported without its
+constructor. Data-last. Each cost is its map twin's.
+
+- `empty() -> OrdSet a`, `size(s)` — O(1)
+- `insert(x, s)`, `member(x, s)`, `remove(x, s)` — O(log n); an element already present is kept
+- `from_list(xs)` — O(n log n); `to_list(s)` — O(n), ascending
+- `union(left, right)`, `difference(left, right)`, `intersection(left, right)` —
+  O(m log(n/m + 1)) for m ≤ n; `difference` has the minuend first, as `set_diff`
+- `min(s)`, `max(s)` → `Maybe a` — O(log n)
+- `valid(s) -> Bool` where `Ord a` — O(n)
+- Instances: `Eq`, `ToString` (`{1, 2, 3}`), `Semigroup` and `Monoid` where `Ord a` (`++` is `union`)
+
 ## stdlib.regex
 
 Regex module (experimental, in `stdlib/regex.sprout`):

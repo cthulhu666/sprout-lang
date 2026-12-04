@@ -1,0 +1,10 @@
+module main
+
+import stdlib.ordmap as ordmap
+
+type Opaque deriving (Eq, Ord) = Opaque Int
+
+fn size_of() -> Int =
+  ordmap.size(ordmap.set(Opaque(1), 1, ordmap.empty()))
+
+fn main() -> Unit !{IO} = print(int_to_string(size_of()))
