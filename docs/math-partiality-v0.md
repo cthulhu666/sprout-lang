@@ -47,11 +47,13 @@ A partial `math` function follows exactly one rule, chosen by its result type:
   (see §8). `Double` *has* a bottom value, and IEEE NaN self-propagates through
   downstream arithmetic, so a numeric pipeline can check once at the end (with
   `math.is_nan`). This is **terminal** — it matches every mainstream language and
-  will not migrate. Two caveats: (a) the Double layer is pure-Sprout, so it is IEEE
-  *in spirit*, not bit-exact — the in-domain edges that matter
-  (`sqrt(+inf) = +inf`, `sqrt(-0.0) = -0.0`, `sqrt(NaN) = NaN`) are handled
-  explicitly, but general rounding is not IEEE-guaranteed. Accuracy is **not
-  uniform**: `sqrt`/`cbrt`/`exp`/`ln`/`log*` are ~1e-14 relative and `pow` ~1e-13,
+  will not migrate. Two caveats: (a) `sqrt` is bit-exact IEEE — it lowers to one
+  `llvm.sqrt.f64`, so `sqrt(+inf) = +inf`, `sqrt(-0.0) = -0.0` and `sqrt(NaN) = NaN`
+  come from the hardware — but the rest of the Double layer is pure-Sprout, so it is IEEE
+  *in spirit*, not bit-exact: its in-domain edges are handled explicitly and general
+  rounding is not IEEE-guaranteed. Accuracy is **not
+  uniform**: `sqrt` is correctly rounded, `cbrt`/`exp`/`ln`/`log*` are ~1e-14 relative and
+  `pow` ~1e-13,
   while the trigonometric functions are ~1e-8 — so take a tolerance from the right
   group (figures in `docs/math-transcendental-v0.md`, module header in
   `stdlib/math.sprout`); (b) the functions are
@@ -147,7 +149,8 @@ Minimal first pass — coherence without overcommitment:
 2. Fixed the one violator: `sqrt(x < 0)` now returns `NaN`, not `0.0`. In-domain
    IEEE edges are handled too — `sqrt(+inf) = +inf` (Newton alone would give
    `inf/inf = NaN`) and `sqrt(-0.0) = -0.0` (sign preserved). Regression tests in
-   `tests/stdlib/test_math_double.spr`.
+   `tests/stdlib/test_math_double.spr`. (Those were explicit guards over a Newton
+   iteration; since 2026-12-04 `sqrt` is `llvm.sqrt.f64` and IEEE gives all three.)
 3. Exported `nan` and `is_nan` so callers can detect the Rule-2 sentinel, and a
    `tan`-pole test pins its out-of-domain behavior.
 4. Internal tidy: `is_even` and `gcd_loop` call the total private

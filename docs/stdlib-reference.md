@@ -748,7 +748,8 @@ Integer math semantics:
   gives `0` and `1`, not a `Maybe`. `sum_by` / `product_by` apply `f` to each element first.
   O(n). They trap on overflow at the first partial result that overflows, like `+` and `*`
 
-Double math (`stdlib.math`) — all pure Sprout, **no C builtins** (`Double`: spec §4.1):
+Double math (`stdlib.math`) — pure Sprout, **no C builtins**, except that `sqrt` is a compiler
+intrinsic, one `llvm.sqrt.f64` (`Double`: spec §4.1):
 
 - `pi -> Double`, `nan -> Double`, `is_nan(x) -> Bool`
 - `abs(x) -> Double`, `clamp(x, lo, hi) -> Double`, `lerp(a, b, t) -> Double`
@@ -788,7 +789,8 @@ Double math semantics:
   intermediate product is exactly representable (e.g. `pow(5772.0, 4.0)`), and within
   about an ulp otherwise — it is **not** a guarantee of equality with `t*t*t*t`, whose
   left-to-right multiplication order rounds a different number of times.
-- **Accuracy is not uniform.** `sqrt`, `cbrt`, `exp`, `ln`, `log2`, `log10` and `log` are
+- **Accuracy is not uniform.** `sqrt` is correctly rounded (IEEE 754, bit-exact, like libm's).
+  `cbrt`, `exp`, `ln`, `log2`, `log10` and `log` are
   ~1e-14 relative across the whole exponent range; `pow` with a fractional exponent is
   ~1e-13 (it composes `exp` and `ln`, inheriting both); the **trigonometric** functions
   functions are not one group. `sin` and `cos` are ~2e-8 absolute, their series being

@@ -44,12 +44,13 @@ import stdlib.math (pi)
 # ONLY IEEE-DETERMINISTIC INPUTS BELONG IN THIS FILE. Every case uses a literal or `+ - * /`,
 # which IEEE-754 defines as exactly rounded and therefore bit-identical everywhere. The first
 # draft of this test asserted `to_string(sqrt(2.0)) == "1.4142135623730951"` and failed —
-# because that string is libm's `sqrt(2)`, while Sprout's pure-Sprout `sqrt` returns
-# 0x3ff6a09e667f3bcc, exactly **1 ULP** below it. That is inside the module's documented
-# accuracy and is free to move (the root iterations were rewritten the same day). So pinning
-# a transcendental's printed form couples a FORMATTING test to a transcendental's ACCURACY,
-# and the coupling breaks on legitimate changes to either. Accuracy belongs in
-# test_math_root_accuracy.spr; this file tests only the formatter.
+# because that string is libm's `sqrt(2)`, while the then pure-Sprout `sqrt` returned
+# 0x3ff6a09e667f3bcc, exactly **1 ULP** below it. `sqrt` is now one `llvm.sqrt.f64`, correctly
+# rounded, so that case would pass (test_math_double.spr pins the bits). The rule stands for
+# the rest: pinning a pure-Sprout transcendental's (`exp`, `ln`, `cbrt`, `sin`…) printed form
+# couples a FORMATTING test to that function's ACCURACY, and the coupling breaks on
+# legitimate changes to either. Accuracy belongs in test_math_root_accuracy.spr; this file
+# tests only the formatter.
 
 fn main() -> Unit !{IO} =
   do

@@ -15,18 +15,21 @@ module stdlib.math
 #   Rule 2 — Double out-of-domain -> IEEE-style NaN / +-inf. Governs THIS module
 #            (sqrt, tan, ln, log2, log10, log, pow, cbrt). Terminal — it will not
 #            migrate. Strict: no roundoff tolerance (a tiny-negative input is NaN,
-#            not 0), and IEEE in spirit not bit-exact (this layer is pure-Sprout).
+#            not 0). `sqrt` is bit-exact IEEE (an LLVM intrinsic); the rest of this layer is
+#            pure Sprout, IEEE in spirit and not bit-exact.
 # A partial function follows exactly one; nothing returns a silent in-band lie.
 # Callers detect a Rule-2 NaN with `is_nan`.
 
 # --- Double primitives (M2 math layer) ---
-# All pure Sprout, no C builtins. Slower than libm, which is fine for the transform-scale
+# Pure Sprout, no C builtins, except one compiler intrinsic: `sqrt` lowers to a single
+# `llvm.sqrt.f64`. The rest is slower than libm, which is fine for the transform-scale
 # math this layer serves; if a measured hot path ever demands it, the right escalation is
-# lowering to an LLVM intrinsic (e.g. llvm.sqrt.f64), not a runtime builtin.
+# another LLVM intrinsic, not a runtime builtin.
 #
 # ACCURACY IS NOT UNIFORM ACROSS THIS BLOCK — do not size a tolerance from one figure:
 #
-#   sqrt, cbrt, exp, ln, log2, log10, log   ~1e-14 relative, whole exponent range
+#   sqrt                                    correctly rounded (IEEE 754): half an ulp
+#   cbrt, exp, ln, log2, log10, log         ~1e-14 relative, whole exponent range
 #   pow, integer exponent                   exact when every intermediate product is
 #                                           (see `ipow`); ~1e-14 otherwise
 #   pow, fractional exponent                ~1e-13 (it composes exp and ln, so it
@@ -91,9 +94,8 @@ let two52 = 4503599627370496.0
 # ~20 steps instead. Every constant is an exact power of two whose reciprocal is also
 # exact and finite (2^-512 is still a normal Double), so no step introduces rounding.
 #
-# The strides are grouped by what each consumer needs an exact root of: sqrt reduces by
-# powers of FOUR (sqrt(4) = 2 is representable), cbrt by powers of EIGHT, exp and ln by
-# any power of two.
+# The strides are grouped by what each consumer needs an exact root of: cbrt reduces by
+# powers of EIGHT (cbrt(8) = 2 is representable), exp and ln by any power of two.
 fn sq(v: Double) -> Double = v * v
 
 let two8 = 256.0
@@ -116,11 +118,9 @@ let two512 = sq(two256)
 let inv_two8 = 1.0 / two8
 let inv_two12 = 1.0 / two12
 let inv_two16 = 1.0 / two16
-let inv_two32 = 1.0 / two32
 let inv_two48 = 1.0 / two48
 let inv_two64 = 1.0 / two64
 let inv_two128 = 1.0 / two128
-let inv_two256 = 1.0 / two256
 let inv_two384 = 1.0 / two384
 let inv_two512 = 1.0 / two512
 
@@ -131,15 +131,15 @@ let inv_two512 = 1.0 / two512
 # that lower to nothing — declared just below, and see docs/double-bit-access-v0.md).
 # Before this, reduction walked the exponent in
 # power-of-two strides: ~20 compare-multiply-branch steps, which is exactly why
-# `ln(1e-300)` and `sqrt(1e300)` were 13-20x libm while normal magnitudes were 1-2x.
+# `ln(1e-300)` and the then pure-Sprout `sqrt(1e300)` were 13-20x libm while normal
+# magnitudes were 1-2x.
 #
 # NO BIT MASKS ARE NEEDED, and that is a precondition rather than a coincidence.
 # For x > 0 the sign bit is 0, so the value is below 2^63 and integer division by
 # 2^52 leaves exactly the 11 exponent bits. Every caller here guarantees x > 0:
-# `sqrt` rejects negatives, `ln` rejects negatives and zero, `cbrt` takes the
-# magnitude and re-applies the sign. Sprout has no bitwise operators at all — `>>`
-# and `<<` are function composition — so this is what makes the technique available
-# without adding any.
+# `ln` rejects negatives and zero, `cbrt` takes the magnitude and re-applies the sign.
+# Sprout has no bitwise operators at all — `>>` and `<<` are function composition — so
+# this is what makes the technique available without adding any.
 #
 # The mantissa comes out by SUBTRACTION, not masking: forcing the exponent field to
 # the bias yields m in [1, 2) with the mantissa bits untouched, so the split is
@@ -184,11 +184,10 @@ let exp_bias = 1023
 #
 # TWO results are out-of-band and every caller must handle them:
 #   0     — x is SUBNORMAL. The decomposition does not hold; each `*_reduce` below
-#           lifts by 2^54 and threads an `adj` correction (see sqrt_reduce).
+#           lifts by 2^54 and threads an `adj` correction (see cbrt_reduce).
 #   2047  — x is NaN or infinity. NOT a real exponent, though it decodes as one:
-#           this is what made `sqrt(NaN)` return 1.64e154 before `sqrt` gained its
-#           `is_nan` guard. Callers must reject non-finite inputs BEFORE reducing;
-#           all four entry points now do.
+#           it made the old pure-Sprout `sqrt(NaN)` return 1.64e154. Callers must
+#           reject non-finite inputs BEFORE reducing; all three entry points do.
 fn raw_biased_exp(x: Double) -> Int =
   double_to_bits(x) / exp_field_unit
 
@@ -200,35 +199,33 @@ fn two_pow(n: Int) -> Double =
 
 # --- Floor-dividing the exponent, branchlessly ---
 #
-# The root reductions need floor(e/2) and floor(e/3), but Sprout's `/` truncates
-# toward ZERO, which is not floor for a negative numerator: `-1 / 2` is 0 where
-# floor(-0.5) is -1. The difference is not cosmetic — at x = 0.5 the exponent is -1,
-# so floor gives j = -1 and a mantissa of 2.0 (inside [1,4)), while truncation gives
-# j = 0 and a mantissa of 0.5, OUTSIDE the interval Newton is seeded for. Every
-# negative odd exponent hits it: half of all inputs below 1.0.
+# The cube-root reduction needs floor(e/3), but Sprout's `/` truncates toward ZERO,
+# which is not floor for a negative numerator: `-1 / 3` is 0 where floor(-1/3) is -1.
+# The difference is not cosmetic — at x = 0.5 the exponent is -1, so floor gives j = -1
+# and a mantissa of 4.0 (inside [1,8)), while truncation gives j = 0 and a mantissa of
+# 0.5, OUTSIDE the interval Newton is seeded for. TWO of every three negative exponents
+# hit it.
 #
 # Rather than correct after the fact (`if a < 0 && q*n != a then q-1`, which needs a
 # branch and, having no `%` operator, a multiply to test the remainder), the
 # numerator is BIASED non-negative first. A binary64 exponent is never below -1074,
-# and 1074 is divisible by both 2 and 3, so
+# and 1074 is divisible by 3, so
 #
-#     floor(e/n)  ==  (e + 1074) / n  -  1074/n        for every e >= -1074
+#     floor(e/3)  ==  (e + 1074) / 3  -  1074/3        for every e >= -1074
 #
 # because (e + 1074) is non-negative, where truncation and floor coincide, and the
 # constant shift comes back out exactly. Verified exhaustively over the whole
-# domain e in [-1074, 1023] for both divisors.
+# domain e in [-1074, 1023].
 #
 # This is not micro-optimisation for its own sake: the branchy version cost `cbrt`
 # ~10% at normal magnitudes (7.41 vs 6.66 ns), which is exactly the "gave back at
 # the common case what it won at the extremes" trap that `ln` hit earlier.
 let exp_floor_bias = 1074
 
-fn floor_div_2(e: Int) -> Int = (e + exp_floor_bias) / 2 - 537
-
 fn floor_div_3(e: Int) -> Int = (e + exp_floor_bias) / 3 - 358
 
 # A general `binary_exponent(x)` helper has now been written and deleted TWICE —
-# once for `ln`, once for sqrt/cbrt/exp. Each reduction ends up inlining the
+# once for `ln`, once for cbrt/exp. Each reduction ends up inlining the
 # decomposition in its own `where` block, because it already has the bit pattern in
 # hand and wants ONE division rather than two, so the general helper never acquires
 # a caller. A private function with no callers is still emitted into the IR of every
@@ -243,7 +240,7 @@ fn scale_down_pow2(x: Double, n: Int) -> Double =
   double_from_bits(double_to_bits(x) - n * exp_field_unit)
 
 # --- Why the reductions thread an accumulator ---
-# `sqrt_reduce`, `ln_reduce` and `cbrt_reduce` each carry the extracted factor along as a
+# `ln_reduce` and `cbrt_reduce` each carry the extracted factor along as a
 # parameter and combine it with the series result at the base case. The tidier-looking
 # alternative is to return the decomposition and let the caller put it together:
 #
@@ -335,14 +332,16 @@ export fn truncate(x: Double) -> Double =
 # zero (its ties-to-even spelling is `round_ties_even`).
 export fn round(x: Double) -> Double = round_nearest(x)
 
-# --- Why the root iterations run a fixed pass count ---
-# `sqrt_iter` and `cbrt_iter` below run an UNCONDITIONAL 6 Newton passes. Neither tests
-# whether it has converged, which looks wasteful and is the opposite: the test cost more
-# than the passes it saved.
+# --- Why the cube-root iteration runs a fixed pass count ---
+# `cbrt_iter` below runs an UNCONDITIONAL 6 Newton passes. It does not test whether it has
+# converged, which looks wasteful and is the opposite: the test cost more than the passes
+# it saved. (`sqrt` was the same shape until it became an LLVM intrinsic; the sqrt figures
+# below are from that era and are kept because the reasoning is the same.)
 #
-# Both used to run up to 60 passes, exiting early on `abs(next - guess) < 1e-15 * guess`.
-# Measured on a 2M-call sweep across the reduced interval, dropping that guard is
-# **3.86x on sqrt** (7.17 -> 1.86 ns/call) and **2.50x on cbrt** (7.99 -> 3.20 ns/call).
+# Both roots used to run up to 60 passes, exiting early on
+# `abs(next - guess) < 1e-15 * guess`. Measured on a 2M-call sweep across the reduced
+# interval, dropping that guard is **3.86x on sqrt** (7.17 -> 1.86 ns/call) and **2.50x on
+# cbrt** (7.99 -> 3.20 ns/call).
 #
 # The cost was never the arithmetic — the inlined `fdiv` count is essentially unchanged
 # (13 vs 11 for sqrt). It was the BRANCH. The guard makes the trip count depend on the
@@ -352,17 +351,15 @@ export fn round(x: Double) -> Double = round_nearest(x)
 # `fcmp=2` / 8 conditional branches for the guarded form.
 #
 # 6 is not a guess. The guarded version took up to 7 passes; 6 unconditional passes match
-# or beat its accuracy everywhere, and 5 does not — sqrt degrades to 9.3e-08 and cbrt to
-# 3.7e-08, five orders outside this module's contract. Worst relative residual over 400k
-# samples: sqrt 4.39e-16 across [1,4), cbrt 9.38e-16 across [1,8), both pinned by
-# `tests/stdlib/test_math_root_accuracy.spr`.
+# or beat its accuracy everywhere, and 5 does not — cbrt degrades to 3.7e-08 (sqrt did to
+# 9.3e-08), five orders outside this module's contract. Worst cbrt relative residual over
+# 400k samples is 9.38e-16 across [1,8), pinned by `tests/stdlib/test_math_root_accuracy.spr`.
 #
-# NOT bit-compatible for cbrt. `sqrt` is bit-identical to the guarded version at every one
-# of 400k samples, because it had already converged before the guard fired. `cbrt` differs
-# by ~1 ULP on about 3.5% of inputs: its guard fired at different pass counts for different
-# inputs (3 near x=8, 7 elsewhere), so no fixed count can reproduce it. cbrt's worst-case
-# residual IMPROVES, 1.005e-15 -> 9.38e-16, and callers comparing exact cbrt bit patterns
-# against pre-2026-08-06 output will see a difference.
+# NOT bit-compatible for cbrt. Its guard fired at different pass counts for different
+# inputs (3 near x=8, 7 elsewhere), so no fixed count can reproduce it: results differ by
+# ~1 ULP on about 3.5% of inputs. cbrt's worst-case residual IMPROVES, 1.005e-15 ->
+# 9.38e-16, and callers comparing exact cbrt bit patterns against pre-2026-08-06 output
+# will see a difference.
 #
 # The obvious alternative was measured and rejected: iterating the inverse cube root
 # (`r' = r*(4 - x*r^3)/3`) is division-free, but the five serially-dependent multiplies form
@@ -370,122 +367,14 @@ export fn round(x: Double) -> Double = round_nearest(x)
 #
 # Full write-up: bench/results-2026-08-06-math-transcendental.md.
 
-# Newton-Raphson (Heron), quadratic convergence. Seeded from a value reduced into [1,4),
-# so the seed is within a factor of two of the root (see sqrt_reduce).
-fn sqrt_iter(x: Double, guess: Double, i: Int) -> Double =
-  if i >= 6 then guess
-  else sqrt_iter(x, 0.5 * (guess + x / guess), i + 1)
+# Compiler intrinsic: one `llvm.sqrt.f64`, the IEEE 754 correctly rounded square root. It
+# is lowered in ast_to_ir and has no runtime symbol, so it is not in
+# runtime/APPROVED_BUILTINS. Private on purpose: `sqrt` below is the API.
+extern fn double_sqrt(x: Double) -> Double
 
-# Reduce the magnitude into [1, 4) by exact powers of four, tracking the square root of
-# the extracted factor — a power of two, so also exact. Four is the right stride because
-# sqrt(4) = 2 is representable, which is what keeps the scale-back error-free.
-#
-# REGRESSION GUARD. Newton used to be seeded with `x` itself. For a guess far above the
-# root the Heron step only roughly HALVES it, so reaching the right order of magnitude
-# alone took ~log2(x) iterations: above ~1e35 the 60-step ceiling was hit first and
-# sqrt_iter returned its unconverged guess as the answer — sqrt(1e40) gave 8.674e21
-# instead of 1e20, silently, which is exactly the in-band lie this module's header
-# forbids. Reduced into [1,4) the seed is within a factor of two of the root, so Newton
-# converges in a handful of steps for every representable input.
-#
-# `scale` is threaded rather than returned as `(mantissa, scale)` for a measured reason —
-# see "Why the reductions thread an accumulator" above.
-# O(1) since 2026-08-07 — the exponent comes out of the bit pattern rather than
-# being walked in strides. `sqrt_reduce_strided` below is the retained oracle.
-#
-# sqrt(x) = sqrt(m) * 2^j where x = m * 2^(2j). The exponent must be split into an
-# EVEN part (which halves exactly) and a remainder that stays with the mantissa, so
-# j = floor(e/2) and m lands in [1, 4) — the interval sqrt_iter is seeded for.
-#
-# floor, not truncation: see floor_div_2 above. At x = 0.5 (e = -1) floor gives j = -1
-# and m = 2.0; truncation would give j = 0 and m = 0.5, seeding Newton outside its
-# interval. That is half of all inputs below 1.0, not a corner case.
-#
-# Both the division by 2^(2j) and the multiply by 2^j are exact powers of two, so
-# the reduction contributes zero rounding error — the same property the stride
-# ladder had, and why the two agree bit-for-bit.
-fn sqrt_reduce(x: Double) -> Double =
-  if raw_biased_exp(x) == 0 then sqrt_reduce_norm(x * two54, 0 - 54)
-  else sqrt_reduce_norm(x, 0)
-
-# `adj` is the exponent correction owed by a subnormal lifted by 2^54. It is folded
-# into the exponent BEFORE the split, never applied to the result afterwards — the
-# same single-rounding discipline ln_reduce_norm documents.
-fn sqrt_reduce_norm(x: Double, adj: Int) -> Double =
-  two_pow(j) * sqrt_iter(m, m, 0)
-where
-  e = raw_biased_exp(x) - exp_bias + adj
-  j = floor_div_2(e)
-  m = scale_down_pow2(x, 2 * j - adj)
-
-# The pre-2026-08-07 stride ladder, retained as the accuracy oracle for the O(1)
-# form (tests/stdlib/test_math_wide_reduction.spr cross-checks them). It is an
-# independently-derived implementation of the same split, which is what makes it
-# worth keeping — a test comparing a function against itself proves nothing. It
-# earned that keep immediately: it is what showed `sqrt(NaN)` had regressed.
-#
-# THE COST, measured rather than hand-waved. Exporting the oracles means they are
-# emitted into the IR of any module that imports `stdlib.math`, even under a
-# selective import list — `tests/smoke_shapes/10_double_math.spr` imports exactly
-# `(sqrt, cbrt, exp, ln, pow)` and still carries 1136 lines of oracle IR, ~7% of the
-# file. Today that is the ONLY affected file in the tree (no shipped example imports
-# `stdlib.math`; `astar` imports `stdlib.math.int`), so the present cost is close to
-# nil, but it grows with every future consumer.
-#
-# Kept anyway, deliberately. Moving the ladders into the test file would mean
-# duplicating `sqrt_iter`/`cbrt_iter`/`exp_series`/`ln_series` there too, since they
-# are private — and that makes the oracle WORSE, not just noisier: a legitimate
-# change to a series would then show up as a reduction divergence, which is a false
-# alarm in exactly the test meant to be trusted. Sharing the series and varying only
-# the reduction is the whole point.
-#
-# The real gap is that Sprout has no test-only visibility (no `#[cfg(test)]`, no
-# friend modules), so "exported" is the only way a test can reach this. Filed in
-# BACKLOG; when that lands, drop the `export` on the four `*_strided` entry points.
-fn sqrt_reduce_strided(x: Double, scale: Double) -> Double =
-  if x >= 4.0 then
-    if x < two8 then sqrt_reduce_strided(x * 0.25, scale * 2.0)
-    else if x < two64 then sqrt_reduce_strided(x * inv_two8, scale * 16.0)
-    else if x < two512 then sqrt_reduce_strided(x * inv_two64, scale * two32)
-    else sqrt_reduce_strided(x * inv_two512, scale * two256)
-  else if x < 1.0 then
-    if x >= inv_two8 then sqrt_reduce_strided(x * 4.0, scale * 0.5)
-    else if x >= inv_two64 then sqrt_reduce_strided(x * two8, scale * 0.0625)
-    else if x >= inv_two512 then sqrt_reduce_strided(x * two64, scale * inv_two32)
-    else sqrt_reduce_strided(x * two512, scale * inv_two256)
-  else scale * sqrt_iter(x, x, 0)
-
-# Domain: x >= 0. A negative argument is outside the real domain -> NaN (Rule 2),
-# not the old silent 0.0. Both zeros return x unchanged (preserving -0.0, per IEEE)
-# and skip the Newton step, whose first guess would divide 0/0. +inf is its own
-# root, but Newton would compute inf/inf = NaN, so short-circuit it — only +inf
-# satisfies `x * 0.5 == x` among positive x.
-# The `is_nan` guard is REQUIRED, not defensive, and its absence was a shipped bug.
-#
-# Under the old stride ladder `sqrt` needed no NaN guard and had none: every one of
-# the ladder's comparisons (`x >= 4.0`, `x < 1.0`, …) is false against NaN, so NaN
-# fell straight through to the base case and `sqrt_iter` propagated it. The O(1)
-# reduction instead reads the EXPONENT FIELD, and NaN's field is 2047 — an entirely
-# ordinary-looking exponent. It decoded NaN as 1.5 * 2^1024 and returned
-# 1.6421143998800672e+154, and pushed e = 1024 into floor_div_2, outside the
-# [-1074, 1023] domain that helper is verified for.
-#
-# `ln`, `exp` and `cbrt` all already guarded; `sqrt` was the only one that did not,
-# precisely because it was the only one that had never needed to.
-export fn sqrt(x: Double) -> Double =
-  if is_nan(x) then x
-  else if x < 0.0 then nan
-  else if x == 0.0 then x
-  else if x * 0.5 == x then x
-  else sqrt_reduce(x)
-
-# sqrt via the reference stride ladder. Exported for the cross-check test only —
-# the production path is `sqrt`.
-export fn sqrt_strided(x: Double) -> Double =
-  if x < 0.0 then nan
-  else if x == 0.0 then x
-  else if x * 0.5 == x then x
-  else sqrt_reduce_strided(x, 1.0)
+# Rule 2 holds by IEEE, so there are no guards: a negative argument gives NaN, -0.0 gives
+# -0.0, +inf gives +inf and NaN gives NaN.
+export fn sqrt(x: Double) -> Double = double_sqrt(x)
 
 # --- Exponential, logarithm, cube root, power ---
 # Each is range reduction into a narrow interval + a series (or Newton) there. The
@@ -812,7 +701,7 @@ export fn ln_strided(x: Double) -> Double =
 
 # Domain: x >= 0 (Rule 2 — a negative argument is NaN, not a clamped 0). ln(0) is the
 # pole at -inf. +inf must be short-circuited or the halving loop would never exit;
-# among positive x only +inf satisfies `x * 0.5 == x`, the same test sqrt uses.
+# among positive x only +inf satisfies `x * 0.5 == x`.
 export fn ln(x: Double) -> Double =
   if is_nan(x) then x
   else if x < 0.0 then nan
@@ -842,7 +731,7 @@ export fn log(x: Double, base: Double) -> Double =
 # A linear initial guess (1 + (m-1)/7 across the reduced [1,8)) was measured and
 # rejected: it cuts the worst case from 7 passes to 6, which does not pay for the code.
 # Newton on g^3 = x, seeded at 2.0 from a value reduced into [1,8) (see cbrt_reduce).
-# Fixed 6 passes; rationale and measurements on sqrt_iter above.
+# Fixed 6 passes; see "Why the cube-root iteration runs a fixed pass count" above.
 fn cbrt_iter(x: Double, guess: Double, i: Int) -> Double =
   if i >= 6 then guess
   else cbrt_iter(x, (2.0 * guess + x / (guess * guess)) * (1.0 / 3.0), i + 1)
@@ -857,13 +746,16 @@ fn cbrt_iter(x: Double, guess: Double, i: Int) -> Double =
 #
 # `scale` is threaded rather than returned as `(mantissa, scale)` for a measured reason —
 # see "Why the reductions thread an accumulator" above.
-# O(1) since 2026-08-07, same shape as sqrt_reduce but splitting the exponent into
-# thirds: cbrt(x) = cbrt(m) * 2^j where x = m * 2^(3j), j = floor(e/3), m in [1, 8)
-# — the interval cbrt_iter's seed of 2.0 is chosen for.
+# O(1) since 2026-08-07 — the exponent comes out of the bit pattern rather than being
+# walked in strides. cbrt(x) = cbrt(m) * 2^j where x = m * 2^(3j), j = floor(e/3),
+# m in [1, 8) — the interval cbrt_iter's seed of 2.0 is chosen for. floor, not truncation:
+# see floor_div_3 above.
 #
-# floor again, not truncation, and the mod-3 case is stricter than sqrt's mod-2:
-# TWO of every three negative exponents disagree between floor and truncation
-# rather than one of two.
+# Both the division by 2^(3j) and the multiply by 2^j are exact powers of two, so the
+# reduction contributes zero rounding error. `adj`, in cbrt_reduce_norm, is the exponent
+# correction owed by a subnormal lifted by 2^54. It is folded into the exponent BEFORE the
+# split, never applied to the result afterwards — the same single-rounding discipline
+# ln_reduce_norm documents.
 fn cbrt_reduce(x: Double) -> Double =
   if raw_biased_exp(x) == 0 then cbrt_reduce_norm(x * two54, 0 - 54)
   else cbrt_reduce_norm(x, 0)
@@ -875,8 +767,31 @@ where
   j = floor_div_3(e)
   m = scale_down_pow2(x, 3 * j - adj)
 
-# The pre-2026-08-07 stride ladder, retained as the accuracy oracle. See
-# sqrt_reduce_strided for why an independently-derived implementation is kept.
+# The pre-2026-08-07 stride ladder, retained as the accuracy oracle for the O(1) form
+# (tests/stdlib/test_math_wide_reduction.spr cross-checks them). It is an
+# independently-derived implementation of the same split, which is what makes it
+# worth keeping — a test comparing a function against itself proves nothing. It
+# earned that keep immediately: it is what showed the old pure-Sprout `sqrt(NaN)` had
+# regressed.
+#
+# THE COST, measured rather than hand-waved. Exporting the oracles means they are
+# emitted into the IR of any module that imports `stdlib.math`, even under a
+# selective import list — `tests/smoke_shapes/10_double_math.spr` imports exactly
+# `(sqrt, cbrt, exp, ln, pow)` and carried 1136 lines of oracle IR, ~7% of the
+# file, when four oracles existed (three now). Today that is the ONLY affected file in
+# the tree (no shipped example imports `stdlib.math`; `astar` imports
+# `stdlib.math.int`), so the present cost is close to nil, but it grows with every
+# future consumer.
+#
+# Kept anyway, deliberately. Moving the ladders into the test file would mean
+# duplicating `cbrt_iter`/`exp_series`/`ln_series` there too, since they are private —
+# and that makes the oracle WORSE, not just noisier: a legitimate change to a series would
+# then show up as a reduction divergence, which is a false alarm in exactly the test meant
+# to be trusted. Sharing the series and varying only the reduction is the whole point.
+#
+# The real gap is that Sprout has no test-only visibility (no `#[cfg(test)]`, no
+# friend modules), so "exported" is the only way a test can reach this. Filed in
+# BACKLOG; when that lands, drop the `export` on the three `*_strided` entry points.
 fn cbrt_reduce_strided(x: Double, scale: Double) -> Double =
   if x >= 8.0 then
     if x < two12 then cbrt_reduce_strided(x * 0.125, scale * 2.0)

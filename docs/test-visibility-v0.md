@@ -13,7 +13,9 @@ ships in every consumer's IR" (`BACKLOG.md`, Double math section).
 
 ## 1. Problem statement
 
-`stdlib/math.sprout` exports four functions that **no non-test code calls**:
+`stdlib/math.sprout` exports four functions that **no non-test code calls**
+(`sqrt_strided` was removed on 2026-12-04 when `sqrt` became an LLVM intrinsic, leaving
+three; the listing and counts below are as written then):
 
 ```
 412: export fn sqrt_strided(x: Double) -> Double

@@ -3290,6 +3290,12 @@ therefore rejected at compile time.
 Rationale, the prior-art survey, and the rejected alternatives are in
 `docs/double-bit-access-v0.md`.
 
+`stdlib.math` declares one more intrinsic, `extern fn double_sqrt(x: Double) -> Double`,
+without `export`: it is private to the module and `sqrt` is the API. The compiler lowers a
+call to it to a single `llvm.sqrt.f64` — the IEEE 754 correctly rounded root, so `sqrt` of
+a negative is `NaN`, of `-0.0` is `-0.0` and of `+inf` is `+inf`. It has no runtime symbol
+and no `runtime/APPROVED_BUILTINS` entry.
+
 ### 8.1.2 Bitwise integer operations
 
 `stdlib.bits` provides bitwise operations on `Int`. They are **functions, not
@@ -3314,8 +3320,8 @@ instruction, as for the two functions above. Being
 outside the module system") — `import stdlib.bits` puts them in the build and they
 are then called by bare name. They are written `export extern fn`. A parameter or
 local binding with one of these names (or `to_double`,
-`double_to_bits`, `double_from_bits`) is an ordinary binding: a call through it calls the bound
-function.
+`double_to_bits`, `double_from_bits`, `double_sqrt`) is an ordinary binding: a call through
+it calls the bound function.
 
 `bit_not(x)` is `-x - 1`: it flips every bit, so `bit_not(0)` is `-1`. It is the
 integer complement, not the boolean `!`.

@@ -10,6 +10,7 @@ declare i64 @sprout_gc_push_i64_root(ptr)
 declare i64 @sprout_gc_pop_roots(i64)
 declare i64 @sprout_gc_push_scan_root(ptr, i64)
 declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
+declare double @llvm.sqrt.f64(double)
 declare i64 @sprout_gc_register_i64_root(ptr)
 declare i64 @sprout_alloc_closure(i64, i64)
 declare void @sprout_closure_arity_check(i64, i64)
@@ -78,6 +79,7 @@ declare i64 @ref_read(i64)
 declare i64 @ref_write(i64, i64)
 declare i64 @double_to_bits(i64)
 declare i64 @double_from_bits(i64)
+declare i64 @double_sqrt(i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -215,11 +217,9 @@ declare i64 @term_read_avail(i64, i64)
 @stdlib.math.inv_two8 = global i64 zeroinitializer
 @stdlib.math.inv_two12 = global i64 zeroinitializer
 @stdlib.math.inv_two16 = global i64 zeroinitializer
-@stdlib.math.inv_two32 = global i64 zeroinitializer
 @stdlib.math.inv_two48 = global i64 zeroinitializer
 @stdlib.math.inv_two64 = global i64 zeroinitializer
 @stdlib.math.inv_two128 = global i64 zeroinitializer
-@stdlib.math.inv_two256 = global i64 zeroinitializer
 @stdlib.math.inv_two384 = global i64 zeroinitializer
 @stdlib.math.inv_two512 = global i64 zeroinitializer
 @stdlib.math.exp_field_unit = private constant i64 4503599627370496
@@ -919,109 +919,95 @@ entry:
   %t$35 = bitcast double %t$35$fr to i64
   store i64 %t$35, ptr @stdlib.math.inv_two16
   %t$36 = bitcast double 1.0 to i64
-  %t$37 = load i64, ptr @stdlib.math.two32
+  %t$37 = load i64, ptr @stdlib.math.two48
   %t$38$la = bitcast i64 %t$36 to double
   %t$38$lb = bitcast i64 %t$37 to double
   %t$38$fr = fdiv double %t$38$la, %t$38$lb
   %t$38 = bitcast double %t$38$fr to i64
-  store i64 %t$38, ptr @stdlib.math.inv_two32
+  store i64 %t$38, ptr @stdlib.math.inv_two48
   %t$39 = bitcast double 1.0 to i64
-  %t$40 = load i64, ptr @stdlib.math.two48
+  %t$40 = load i64, ptr @stdlib.math.two64
   %t$41$la = bitcast i64 %t$39 to double
   %t$41$lb = bitcast i64 %t$40 to double
   %t$41$fr = fdiv double %t$41$la, %t$41$lb
   %t$41 = bitcast double %t$41$fr to i64
-  store i64 %t$41, ptr @stdlib.math.inv_two48
+  store i64 %t$41, ptr @stdlib.math.inv_two64
   %t$42 = bitcast double 1.0 to i64
-  %t$43 = load i64, ptr @stdlib.math.two64
+  %t$43 = load i64, ptr @stdlib.math.two128
   %t$44$la = bitcast i64 %t$42 to double
   %t$44$lb = bitcast i64 %t$43 to double
   %t$44$fr = fdiv double %t$44$la, %t$44$lb
   %t$44 = bitcast double %t$44$fr to i64
-  store i64 %t$44, ptr @stdlib.math.inv_two64
+  store i64 %t$44, ptr @stdlib.math.inv_two128
   %t$45 = bitcast double 1.0 to i64
-  %t$46 = load i64, ptr @stdlib.math.two128
+  %t$46 = load i64, ptr @stdlib.math.two384
   %t$47$la = bitcast i64 %t$45 to double
   %t$47$lb = bitcast i64 %t$46 to double
   %t$47$fr = fdiv double %t$47$la, %t$47$lb
   %t$47 = bitcast double %t$47$fr to i64
-  store i64 %t$47, ptr @stdlib.math.inv_two128
+  store i64 %t$47, ptr @stdlib.math.inv_two384
   %t$48 = bitcast double 1.0 to i64
-  %t$49 = load i64, ptr @stdlib.math.two256
+  %t$49 = load i64, ptr @stdlib.math.two512
   %t$50$la = bitcast i64 %t$48 to double
   %t$50$lb = bitcast i64 %t$49 to double
   %t$50$fr = fdiv double %t$50$la, %t$50$lb
   %t$50 = bitcast double %t$50$fr to i64
-  store i64 %t$50, ptr @stdlib.math.inv_two256
-  %t$51 = bitcast double 1.0 to i64
-  %t$52 = load i64, ptr @stdlib.math.two384
+  store i64 %t$50, ptr @stdlib.math.inv_two512
+  %t$51 = bitcast double 0.0 to i64
+  %t$52 = bitcast double 0.0 to i64
   %t$53$la = bitcast i64 %t$51 to double
   %t$53$lb = bitcast i64 %t$52 to double
   %t$53$fr = fdiv double %t$53$la, %t$53$lb
   %t$53 = bitcast double %t$53$fr to i64
-  store i64 %t$53, ptr @stdlib.math.inv_two384
-  %t$54 = bitcast double 1.0 to i64
-  %t$55 = load i64, ptr @stdlib.math.two512
-  %t$56$la = bitcast i64 %t$54 to double
-  %t$56$lb = bitcast i64 %t$55 to double
-  %t$56$fr = fdiv double %t$56$la, %t$56$lb
-  %t$56 = bitcast double %t$56$fr to i64
-  store i64 %t$56, ptr @stdlib.math.inv_two512
-  %t$57 = bitcast double 0.0 to i64
-  %t$58 = bitcast double 0.0 to i64
-  %t$59$la = bitcast i64 %t$57 to double
-  %t$59$lb = bitcast i64 %t$58 to double
-  %t$59$fr = fdiv double %t$59$la, %t$59$lb
-  %t$59 = bitcast double %t$59$fr to i64
-  store i64 %t$59, ptr @stdlib.math.nan
-  %t$60 = bitcast double 0.6931471805599453 to i64
-  store i64 %t$60, ptr @stdlib.math.ln2
-  %t$61 = bitcast double 2.302585092994046 to i64
-  store i64 %t$61, ptr @stdlib.math.ln10
-  %t$62 = bitcast double 1.4426950408889634 to i64
-  store i64 %t$62, ptr @stdlib.math.inv_ln2
-  %t$63 = bitcast double 1.4142135623730951 to i64
-  store i64 %t$63, ptr @stdlib.math.sqrt2
-  %t$64 = bitcast double 0.7071067811865476 to i64
-  store i64 %t$64, ptr @stdlib.math.inv_sqrt2
-  %t$65 = bitcast double 1.0 to i64
-  %t$66 = bitcast double 0.0 to i64
-  %t$67$la = bitcast i64 %t$65 to double
-  %t$67$lb = bitcast i64 %t$66 to double
-  %t$67$fr = fdiv double %t$67$la, %t$67$lb
-  %t$67 = bitcast double %t$67$fr to i64
-  store i64 %t$67, ptr @stdlib.math.inf
-  %t$68 = bitcast double 0.0 to i64
-  %t$69$fa = bitcast i64 %t$68 to double
-  %t$69$fr = fneg double %t$69$fa
-  %t$69 = bitcast double %t$69$fr to i64
-  store i64 %t$69, ptr @stdlib.math.neg_zero
-  %t$70 = load i64, ptr @stdlib.math.two64
-  %t$71 = bitcast double 2.0 to i64
-  %t$72$la = bitcast i64 %t$70 to double
-  %t$72$lb = bitcast i64 %t$71 to double
-  %t$72$fr = fdiv double %t$72$la, %t$72$lb
-  %t$72 = bitcast double %t$72$fr to i64
-  store i64 %t$72, ptr @stdlib.math.two63
-  %t$73 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
-  %t$74 = ptrtoint ptr %t$73 to i64
-  %t$81 = alloca i64
-  store i64 %t$74, ptr %t$81
-  %t$82 = call i64 @sprout_gc_push_i64_root(ptr %t$81)
-  %t$75 = call i64 @bytes_from_utf8(i64 %t$74)
-  %t$83 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %t$75, ptr @stdlib.bytes.empty_bytes
+  store i64 %t$53, ptr @stdlib.math.nan
+  %t$54 = bitcast double 0.6931471805599453 to i64
+  store i64 %t$54, ptr @stdlib.math.ln2
+  %t$55 = bitcast double 2.302585092994046 to i64
+  store i64 %t$55, ptr @stdlib.math.ln10
+  %t$56 = bitcast double 1.4426950408889634 to i64
+  store i64 %t$56, ptr @stdlib.math.inv_ln2
+  %t$57 = bitcast double 1.4142135623730951 to i64
+  store i64 %t$57, ptr @stdlib.math.sqrt2
+  %t$58 = bitcast double 0.7071067811865476 to i64
+  store i64 %t$58, ptr @stdlib.math.inv_sqrt2
+  %t$59 = bitcast double 1.0 to i64
+  %t$60 = bitcast double 0.0 to i64
+  %t$61$la = bitcast i64 %t$59 to double
+  %t$61$lb = bitcast i64 %t$60 to double
+  %t$61$fr = fdiv double %t$61$la, %t$61$lb
+  %t$61 = bitcast double %t$61$fr to i64
+  store i64 %t$61, ptr @stdlib.math.inf
+  %t$62 = bitcast double 0.0 to i64
+  %t$63$fa = bitcast i64 %t$62 to double
+  %t$63$fr = fneg double %t$63$fa
+  %t$63 = bitcast double %t$63$fr to i64
+  store i64 %t$63, ptr @stdlib.math.neg_zero
+  %t$64 = load i64, ptr @stdlib.math.two64
+  %t$65 = bitcast double 2.0 to i64
+  %t$66$la = bitcast i64 %t$64 to double
+  %t$66$lb = bitcast i64 %t$65 to double
+  %t$66$fr = fdiv double %t$66$la, %t$66$lb
+  %t$66 = bitcast double %t$66$fr to i64
+  store i64 %t$66, ptr @stdlib.math.two63
+  %t$67 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
+  %t$68 = ptrtoint ptr %t$67 to i64
+  %t$75 = alloca i64
+  store i64 %t$68, ptr %t$75
+  %t$76 = call i64 @sprout_gc_push_i64_root(ptr %t$75)
+  %t$69 = call i64 @bytes_from_utf8(i64 %t$68)
+  %t$77 = call i64 @sprout_gc_pop_roots(i64 1)
+  store i64 %t$69, ptr @stdlib.bytes.empty_bytes
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_bytes)
-  %t$76 = load i64, ptr @stdlib.bytes.empty_bytes
-  %t$77 = call i64 @bytes_builder_bytes(i64 %t$76)
-  store i64 %t$77, ptr @stdlib.bytes.empty_builder
+  %t$70 = load i64, ptr @stdlib.bytes.empty_bytes
+  %t$71 = call i64 @bytes_builder_bytes(i64 %t$70)
+  store i64 %t$71, ptr @stdlib.bytes.empty_builder
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_builder)
-  %t$78 = add i64 0, 27
-  %t$79 = call i64 @char_to_str(i64 %t$78)
-  store i64 %t$79, ptr @stdlib.terminal.esc
+  %t$72 = add i64 0, 27
+  %t$73 = call i64 @char_to_str(i64 %t$72)
+  store i64 %t$73, ptr @stdlib.terminal.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.terminal.esc)
-  %t$80 = bitcast double 149597870.7 to i64
-  store i64 %t$80, ptr @examples.wrap_phantom_units.km_per_au
+  %t$74 = bitcast double 149597870.7 to i64
+  store i64 %t$74, ptr @examples.wrap_phantom_units.km_per_au
   ret void
 }
 
