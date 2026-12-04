@@ -11,8 +11,8 @@ import stdlib.string as string
 # The tree is weight-balanced, as Haskell's `Data.Map` (containers): each node stores the size
 # of its subtree, and `delta = 3`, `ratio = 2` (Adams 1993; Hirai and Yamamoto 2011). `link`
 # and `link2` join two trees around a key or without one, and `split` cuts a tree at a key,
-# so `union`, `difference`, `intersection` and `filter` cost O(m log(n/m + 1)) rather than
-# one insert or remove per entry.
+# so `union`, `difference` and `intersection` cost O(m log(n/m + 1)) rather than one insert
+# or remove per entry, and `filter` costs O(n) rather than O(n log n).
 #
 # INVARIANTS the constructors must never break (the module exports the type without them, so
 # no other module can build or take apart a node):
@@ -120,7 +120,8 @@ fn double_right(key: k, value: v, lk: k, lv: v, ll: OrdMap k v, lr: OrdMap k v, 
 
 # --- insert, remove, update ---
 
-# O(log n): path-copies the root-to-key path. A key already bound takes the new value.
+# O(log n): path-copies the root-to-key path. A key already bound takes the new value, and the
+# new key replaces the stored one.
 export fn set(key: k, value: v, m: OrdMap k v) -> OrdMap k v where Ord k =
   match m with
   | Tip -> Bin(1, key, value, Tip, Tip)
@@ -301,7 +302,9 @@ fn union_keep_first(first: OrdMap k v, second: OrdMap k v) -> OrdMap k v where O
           let (l2, _, r2) = split_lookup(key, second)
           in link(key, value, union_keep_first(l, l2), union_keep_first(r, r2))
 
-# O(m log(n/m + 1)) for m <= n: the entries of `left` whose key is not in `right`.
+# O(m log(n/m + 1)) for m <= n: the entries of `left` whose key is not in `right`. The
+# minuend is first, against the data-last rule, as `set_diff` and `list_diff`:
+# `m |> difference(other)` is `other` minus `m`.
 export fn difference(left: OrdMap k v, right: OrdMap k w) -> OrdMap k v where Ord k =
   match left with
   | Tip -> Tip
@@ -331,7 +334,7 @@ fn intersection_keep_first(first: OrdMap k v, second: OrdMap k v) -> OrdMap k v 
              | Just _ -> link(key, value, kept_l, kept_r)
              | Nothing -> link2(kept_l, kept_r)
 
-# O(n + m): each key of `xs`, and how many times it occurs.
+# O(n log k) for k distinct keys: each key of `xs`, and how many times it occurs.
 export fn frequencies(xs: List k) -> OrdMap k Int where Ord k =
   list_fold(\ (acc, x) -> update(x, count_one, acc), Tip, xs)
 
