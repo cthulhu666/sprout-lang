@@ -2,8 +2,8 @@
 
 **Status:** proposal, not approved. No code change. Not normative until it lands in
 [spec-v0.md](spec-v0.md). Related: [dict-representation-v0.md](dict-representation-v0.md) (why
-`Dict` is slow) and the `BACKLOG.md` P1 **Polymorphic-keyed dicts** (`Dict k v` and a `Hash`
-class).
+`Dict` is slow) and [ordmap-v0.md](ordmap-v0.md) (generic keys on an ordered tree; its stage 3
+withdraws this proposal).
 
 ## 1. Problem
 

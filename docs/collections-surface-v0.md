@@ -41,8 +41,9 @@ down, per element or per call.
 
 Non-goals:
 - **Changing `dict_*` or `set_*` beyond `dict_size` and `dict_get_or`.** Both sit on one runtime
-  map and face two pending changes: `Dict k v` with `Hash` (`BACKLOG.md` P1 **Polymorphic-keyed
-  dicts**) and the sorted split of [sorted-dict-v0.md](sorted-dict-v0.md). No renames, moves or
+  map and face a pending change: generic keys on an ordered tree
+  ([ordmap-v0.md](ordmap-v0.md), which replaces the sorted split of
+  [sorted-dict-v0.md](sorted-dict-v0.md) if its stage 3 lands). No renames, moves or
   other additions until those land, so their surface moves once. `dict_entries_with_prefix`
   stays in the prelude on the same ground.
 - **`range_*`**, beyond the `range_count` rename.

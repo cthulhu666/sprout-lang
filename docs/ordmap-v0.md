@@ -1,9 +1,9 @@
 # `OrdMap`: an ordered map with any `Ord` key (v0, 2026-12-04)
 
-**Status:** proposal, not approved. No code change. Not normative until stage 3 lands in
-[spec-v0.md](spec-v0.md). Supersedes the `BACKLOG.md` P2 **`Dict`/`Set` take only `String`
-keys** and, if stage 3 lands, [sorted-dict-v0.md](sorted-dict-v0.md). A hash map is a later,
-separate design (§11).
+**Status:** approved 2026-12-04 for stages 1a, 1b and 2. Not normative until stage 3 lands in
+[spec-v0.md](spec-v0.md). The design for the `BACKLOG.md` P2 **`Dict`/`Set` take only `String`
+keys**; if stage 3 lands, it withdraws [sorted-dict-v0.md](sorted-dict-v0.md).
+A hash map is a later, separate design (§11).
 
 ## 1. Problem
 
@@ -103,16 +103,18 @@ instance until a caller wants one.
 
 ## 5. Stages
 
-**Stage 1a: the modules.** `ordmap.sprout`, `ordset.sprout`, their tests (§7) and docs. The seed
-gate sees a staged `stdlib/*.sprout`; the compiler's IR is unchanged, so this takes the
-`verify-bootstrap-fixed-point` then `seed-fp-ack` path. Usable at once: `Int` and tuple keys stop
-paying for `int_to_string`.
+**Stage 1a: the modules.** `ordmap.sprout`, `ordset.sprout`, their tests (§7) and docs, plus the
+two names in `repl.sprout`'s module list, which changes one golden IR snapshot (the compiler
+bundle's string literals). The seed gate sees a staged `stdlib/*.sprout`; the compiler's IR is
+unchanged, so this takes the `verify-bootstrap-fixed-point` then `seed-fp-ack` path.
+Usable at once: `Int` and tuple keys stop paying for `int_to_string`.
 
 **Stage 1b: the screen.** §6.4's per-operation bench on `OrdMap String Int` against C `Dict Int`.
 A cheap check before stage 2: if R is far outside what §6.1 allows, stop here and record the lever
 (for example an inline tag load in place of the `sprout_tag` call), without a prelude swap.
 
-**Stage 2: the swap, on a scratch branch never merged.** Copy the tree into the prelude and
+**Stage 2: the swap, on a scratch branch never merged.** Copy the tree into the prelude, with
+constructors named `DictTip`/`DictBin` so they cannot clash with a user's `Tip` or `Bin`, and
 redefine `Dict v` as `Dict (OrdMap String v)`, keeping every `dict_*` signature, so no caller
 changes. Reseed, then measure against §6. The numbers go into this doc whichever way they fall.
 
@@ -134,17 +136,19 @@ changes. Reseed, then measure against §6. The numbers go into this doc whicheve
   `ir_rooting`, `ir_lowering`), and the `"Map"` type name in `bundler`, `infer` and `variance`.
 - **Runtime (commit B).** The 8 `map_*` externs, the 3 `_unboxed` twins, the `bst_*` code,
   `SPROUT_HEAP_MAP`, their `APPROVED_BUILTINS` lines, and the C tests that use them
-  (`tests/c_runtime/container_words.c`, `map_key_survival.c`, `intern_table_report.c`).
+  (`tests/c_runtime/container_words.c`, `map_key_survival.c`, `intern_table_report.c`) and the
+  `map_set` interning check in `tests/c_runtime/run.sh`.
 - **Golden IR.** All ~70 snapshots declare `@map_empty` and change. Read the full diff before
   regenerating (AGENTS.md DoD #12).
 - **Spec and docs.** The prelude-names list, the `Dict` instances section and every `Dict v` in
   the spec; `docs/stdlib-reference.md`; the order promise for `Dict` and `Set`.
-- **Gate again.** Stage 2 measures `Dict (OrdMap String v)`, where every instance runs at a
-  concrete `String`. In stage 3, `Eq`, `Semigroup` and `Monoid` on `Dict k v` call `compare`
-  through a dictionary (specialisation does not copy instance bodies). So §6.1 runs again on the
-  stage-3 PR and gates it.
-- **Closes.** `sorted-dict-v0.md` is withdrawn; the BACKLOG P2 **`Dict` order is relied on but never
-  promised** and P3 **`Dict` and `Set` box their map** are deleted.
+- **Gate again.** Stage 2 measures `Dict (OrdMap String v)`, where every call runs at a concrete
+  `String`. In stage 3, `Semigroup` union on `Dict k v` and every generic `dict_*` caller that
+  specialisation does not reach (it does not copy instance bodies) call `compare` through a
+  dictionary. So §6.1 runs again on the stage-3 PR and gates it.
+- **Closes.** `sorted-dict-v0.md` is withdrawn; the BACKLOG P2 **`Dict`/`Set` take only `String`
+  keys**, P2 **`Dict` order is relied on but never promised** and P3 **`Dict` and `Set` box their
+  map** are deleted.
 
 **If stage 1b or 2 fails**, stage 1a stands as the generic map, `Dict` stays the `String` map on
 C, and this doc records the numbers and the lever.
@@ -164,9 +168,9 @@ byte-identical, or the runs measure different work.
 2. **The same with `SPROUT_OPT_OFF=spec`.** Recorded, not gated: what an unspecialised caller pays.
 3. **Allocation.** `SPROUT_DEBUG_ALLOC`, summing the `map=` and `sprout_obj=` counts
    (`docs/debugging.md`), and the GC cycle count. Recorded.
-4. **Per operation.** ns per lookup (hit and miss separately; C walks take 53–81 ns,
-   dict-representation §6), per insert, per `dict_entries_with_prefix`.
-   Recorded; stage 1b's screen.
+4. **Per operation.** ns per lookup, hit and miss separately, against the C map measured the
+   same way (dict-representation §6 has 53–81 ns per walk, split by first and repeat walk),
+   per insert, per `dict_entries_with_prefix`. Recorded; stage 1b's screen.
 5. **Generic keys.** `Int` and `(Int, Int)` keys on `OrdMap` against `int_to_string` plus C `Dict`,
    at 1e3 and 1e5 entries. **Pass:** `OrdMap` is faster at both sizes.
 6. **Gates.** `just rooting-cost-gate`, `just scc-cost-gate` and `just o2-codegen-smoke` pass.
