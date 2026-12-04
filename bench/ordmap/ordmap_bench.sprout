@@ -138,8 +138,6 @@ fn rounds_for(n: Int, iters: Int) -> Int =
 fn miss_flag(op: String) -> Int =
   if op == "hit" then 0 else 1
 
-# The map is built before `t0`; `built` (its size minus n, so 0) joins the checksum so the build
-# cannot move past the timer.
 fn run_dict_insert(mode: Int, ks: Vec String, keys: String, n: Int, iters: Int) -> Unit !{IO} =
   do
     let rounds = rounds_for(n, iters)
@@ -148,6 +146,8 @@ fn run_dict_insert(mode: Int, ks: Vec String, keys: String, n: Int, iters: Int) 
     t1 <- time.now_micros()
     report("dict", keys, "insert", n, iters, rounds * n, chk, t1 - t0)
 
+# Here and in the `ordmap` runners, the map is built before `t0`; `built` (its size minus n, so
+# 0) joins the checksum so the build cannot move past the timer.
 fn run_dict_read(mode: Int, ks: Vec String, keys: String, op: String, n: Int, iters: Int) -> Unit !{IO} =
   do
     let d = d_build(mode, ks, n, 0, dict_empty())
@@ -207,9 +207,15 @@ fn run(impl: String, keys: String, op: String, n: Int, iters: Int) -> Unit !{IO}
 
 let usage = "usage: ordmap_bench <dict|ordmap> <str|int|pair> <hit|miss|insert|prefix> <n> <iters>"
 
+# `prefix` takes `str` keys only.
+fn known_row(impl: String, keys: String, op: String) -> Bool =
+  (impl == "dict" || impl == "ordmap")
+  && (keys == "str" || keys == "int" || keys == "pair")
+  && (op == "hit" || op == "miss" || op == "insert" || (op == "prefix" && keys == "str"))
+
 fn main() -> Unit !{IO} =
   do
     let Ok([impl, keys, op, n_text, iters_text]) = argv.all() else print(usage)
     let Just n = parse_int(n_text) else print(usage)
     let Just iters = parse_int(iters_text) else print(usage)
-    run(impl, keys, op, n, iters)
+    if known_row(impl, keys, op) then run(impl, keys, op, n, iters) else print(usage)
