@@ -2,7 +2,8 @@ import stdlib.test (check_eq, run_suite)
 
 # A self-call is a tail call only when its value IS the function's result. Here the call's value
 # `r` is also the scrutinee of a match that adds one, so rewriting the call to a jump drops the
-# `+ 1` of every outer frame: `f(5)` came out `Just 2` instead of `Just 6`.
+# `+ 1` of every outer frame: `f(5)` came out `Just 2` instead of `Just 6`. Self-TCO and mutual
+# TCO both took it.
 
 fn f(n: Int) -> Maybe Int =
   let r = if n > 0 then f(n - 1) else Just(0)
@@ -23,6 +24,26 @@ fn h(n: Int) -> Maybe Int =
   in match r with
      | Just v -> if v >= 3 then r else Just(v + 1)
      | Nothing -> Nothing
+
+# The same shape through a mutual pair: `mf` tail-calls `mg` into `r`, and the match adds one.
+fn mf(n: Int) -> Maybe Int =
+  let r = if n > 0 then mg(n - 1) else Just(0)
+  in match r with
+     | Just v -> Just(v + 1)
+     | Nothing -> r
+
+fn mg(n: Int) -> Maybe Int =
+  let r = if n > 0 then mf(n - 1) else Just(0)
+  in match r with
+     | Just v -> Just(v + 1)
+     | Nothing -> r
+
+# A genuine mutual tail pair stays in constant stack: a million steps.
+fn ping(n: Int, acc: Int) -> Int =
+  if n == 0 then acc else pong(n - 1, acc + 1)
+
+fn pong(n: Int, acc: Int) -> Int =
+  if n == 0 then acc else ping(n - 1, acc + 1)
 
 # A genuine tail call stays a loop: a million steps.
 fn count(n: Int, acc: Int) -> Maybe Int =
@@ -57,5 +78,10 @@ fn main() -> Unit !{IO} =
     check_eq("h(0), boxed", show(h(0)), "Just 1"),
     check_eq("h(2), boxed", show(h(2)), "Just 3"),
     check_eq("h(10), boxed", show(h(10)), "Just 3"),
+    check_eq("mf(0), boxed", show(mf(0)), "Just 1"),
+    check_eq("mf(5), boxed", show(mf(5)), "Just 6"),
+    check_eq("mg(5), boxed", show(mg(5)), "Just 6"),
+    check_eq("mf(100000), boxed", show(mf(100000)), "Just 100001"),
+    check_eq("mutual tail pair", ping(1000000, 0), 1000000),
     check_eq("count loops", show(count(1000000, 0)), "Just 1000000")
   ])
