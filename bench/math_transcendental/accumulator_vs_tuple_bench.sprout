@@ -4,8 +4,8 @@ import stdlib.time as time
 # A/B microbenchmark: accumulator-threading range reduction vs the tuple-returning
 # `(mantissa, exponent)` form, for `ln`.
 #
-# Why this exists. stdlib/math.sprout's `sqrt_reduce` / `ln_reduce` / `cbrt_reduce` thread the
-# extracted factor as a parameter and combine at the base case. The obvious alternative is to
+# Why this exists. stdlib/math.sprout's `ln_reduce` / `cbrt_reduce` (and the since-removed
+# `sqrt_reduce`) thread the extracted factor as a parameter and combine at the base case. The obvious alternative is to
 # return the decomposition and let the caller destructure it, which reads better and separates
 # reduction from combination. It was originally avoided because a `where`-bound tuple did not
 # type-check (bindings took their type from body usage rather than the right-hand side; fixed

@@ -295,10 +295,10 @@ Legend:
   `fn main() -> Unit !{IO} = print((1, true))` gets no stdlib and a hard link error for a reason
   invisible in the source. Proposed: implicit by default, with shadowing or a `no_prelude` pragma
   for the blank-slate cases. Design-doc-level.
-- [ ] `P3` **No test-only visibility, so a test oracle must be `export`ed and ships in every
-  consumer's IR.** `stdlib/math.sprout`'s three `*_strided` accuracy oracles cost
-  `10_double_math.spr` ~7% of its IR. Not fixable by moving them into the test (they need private
-  helpers, and duplicating those makes the oracle worse). Investigated and shelved, no decision
+- [ ] `P3` **No test-only visibility, so a test oracle must be `export`ed.** `stdlib/math.sprout`'s
+  three `*_strided` accuracy oracles are public API. Dead-code elimination keeps them out of a
+  consumer's IR (`10_double_math.spr`'s golden has none). Not fixable by moving them into the test
+  (they need private helpers, and duplicating those makes the oracle worse). Shelved, no decision
   taken: `docs/test-visibility-v0.md` — §9-10 has the unresolved comparison (Go's additive
   `export_test.go` shape vs the mirrored tree). The real gap is that Sprout has no build-mode
   file-selection stage.

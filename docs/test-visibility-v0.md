@@ -42,6 +42,10 @@ imports the Double `stdlib.math`; `examples/astar.sprout` imports
 `stdlib.math.int` — so the cost is currently near-nil. It grows with every
 consumer.
 
+*Update 2026-12-04:* no longer true. Dead-code elimination drops an exported function no
+consumer calls; the `10_double_math` golden has no oracle IR. The remaining cost is the
+public API surface.
+
 **Moving the oracles into the test file does not work.** They call
 `sqrt_iter` / `cbrt_iter` / `exp_series` / `ln_series`, which are private.
 Duplicating those into the test would make the oracle actively worse: a

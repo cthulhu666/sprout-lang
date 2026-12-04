@@ -774,14 +774,10 @@ where
 # earned that keep immediately: it is what showed the old pure-Sprout `sqrt(NaN)` had
 # regressed.
 #
-# THE COST, measured rather than hand-waved. Exporting the oracles means they are
-# emitted into the IR of any module that imports `stdlib.math`, even under a
-# selective import list — `tests/smoke_shapes/10_double_math.spr` imports exactly
-# `(sqrt, cbrt, exp, ln, pow)` and carried 1136 lines of oracle IR, ~7% of the
-# file, when four oracles existed (three now). Today that is the ONLY affected file in
-# the tree (no shipped example imports `stdlib.math`; `astar` imports
-# `stdlib.math.int`), so the present cost is close to nil, but it grows with every
-# future consumer.
+# THE COST. Exported oracles were once emitted into the IR of every module importing
+# `stdlib.math` (~7% of `tests/smoke_shapes/10_double_math.spr`). Dead-code elimination
+# now drops them from a consumer that does not call them; that file's golden has none.
+# What is left is API surface: they are public names.
 #
 # Kept anyway, deliberately. Moving the ladders into the test file would mean
 # duplicating `cbrt_iter`/`exp_series`/`ln_series` there too, since they are private —
