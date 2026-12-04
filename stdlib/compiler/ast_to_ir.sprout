@@ -5092,8 +5092,8 @@ fn tco_index_phi_ops(lbl: String, ops: List sprout_ir.IROp, acc: Dict (String, L
 
 # A tail-call hit: (pred_label, args, call_result, phi_block).
 # phi_block == "" means a direct `call; ret` (no phi incoming to drop).
-# `guard` is the function's blocks when a hit reached through phis must pass `tco_guarded_hits`
-# (self-TCO), Nothing when it needs not (mutual TCO).
+# `guard` is the function's blocks when a hit reached through phis must pass `tco_guarded_hits`,
+# as every caller's does today; Nothing keeps every hit.
 fn tco_collect(self_name: String, blocks: List sprout_ir.IRBlock, ix: TcoIndex,
                guard: Maybe (List sprout_ir.IRBlock)) -> List (String, List String, String, String) =
   match blocks with
@@ -5630,7 +5630,7 @@ fn mutual_collect_hits_ix(targets: List (String, Int), blocks: List sprout_ir.IR
   | Nil -> Nil
   | Cons (g, g_arity) rest ->
       list_append(
-        mutual_tag_hits(g, g_arity, tco_tail_safe_hits(tco_collect(g, blocks, ix, Nothing), ix)),
+        mutual_tag_hits(g, g_arity, tco_tail_safe_hits(tco_collect(g, blocks, ix, Just(blocks)), ix)),
         mutual_collect_hits_ix(rest, blocks, ix))
 
 fn mutual_tag_hits(g: String, g_arity: Int,
