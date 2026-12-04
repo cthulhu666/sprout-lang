@@ -788,7 +788,7 @@ Double math semantics:
 - `atan`/`atan2` are ports of FreeBSD msun `s_atan.c`/`e_atan2.c` and follow C11 Annex F.
   `atan2` returns `[-pi, pi]` and honours the sign of a zero: `atan2(±0.0, x)` is `±0.0` for
   `x` positive or `+0.0` and `±pi` for `x` negative or `-0.0`, so `atan2(-0.0, -1.0)` is `-pi`;
-  `atan2(y, ±0.0)` is `±pi/2` for `y ≠ 0`; infinite arguments give `±0`, `±pi/4`, `±pi/2`,
+  `atan2(y, ±0.0)` is `pi/2` for `y > 0` and `-pi/2` for `y < 0`; infinite arguments give `±0`, `±pi/4`, `±pi/2`,
   `±3pi/4` or `±pi`; `NaN` in either argument gives `NaN`. `atan2(0.0, 0.0)` is `0.0`.
   A huge ratio gives `±pi/2`: `atan(1e155)` and `atan2(1e300, 3.0)` are `pi/2`.
 - `pow(x, y)` follows C99/IEEE F.9.4.4, which differs from Python: `pow(0.0, -1.0)` is
