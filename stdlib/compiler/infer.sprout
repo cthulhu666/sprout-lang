@@ -811,8 +811,8 @@ type CallDemand =
   | NoDemand
   | PendingDemand types.Type
 
-# A callee typed by a variable that occurs in the result type of a field read not yet
-# discharged demands an arrow with a fresh effect variable, which the discharge floors
+# A callee typed by a variable that occurs positively in the result type of a field read
+# not yet discharged demands an arrow with a fresh effect variable, which the discharge floors
 # with the field's effect (§6.12). Any other variable keeps template_eff's pure. Called
 # where the call has learned the most: after its plain arguments for the push-down, and
 # after all of them for the resolve step, which finds a callee the push-down bound as an arrow.
@@ -823,15 +823,37 @@ fn pending_read_demand(state: unifier.InferState, subst: Dict types.Type, callee
   | Just name ->
       do
         pending <- unifier.read_field_obligations(state)
-        if any(read_result_has(subst, name, _), pending)
+        if any(read_result_has(state.variances, subst, name, _), pending)
         then
           do
             e <- unifier.fresh_effect(state)
             PendingDemand(demand_arrows(argc, types.effect_var(e)))
         else NoDemand
 
-fn read_result_has(subst: Dict types.Type, name: String, o: unifier.FieldObligation) -> Bool =
-  list_member(name, types.ftv(unifier.apply_subst(subst, unifier.field_obligation_result(o))))
+fn read_result_has(vt: variance.VarianceTable, subst: Dict types.Type, name: String,
+                   o: unifier.FieldObligation) -> Bool =
+  occurs_positively(vt, name, true, unifier.apply_subst(subst, unifier.field_obligation_result(o)))
+
+# Whether `name` occurs in `t` where a value can come out of the field: not under an odd
+# number of arrow parameters. A contravariant type argument flips the polarity, an
+# invariant one counts either way. `positive` is `t`'s own polarity.
+fn occurs_positively(vt: variance.VarianceTable, name: String, positive: Bool, t: types.Type) -> Bool =
+  match t with
+  | types.TVar v -> positive && types.tyvar_identity(v) == name
+  | types.TConst _ -> false
+  | types.TFunc p r _ _ -> occurs_positively(vt, name, !positive, p) || occurs_positively(vt, name, positive, r)
+  | types.TThunk r _ -> occurs_positively(vt, name, positive, r)
+  | types.TTuple items -> any(\i -> occurs_positively(vt, name, positive, i), items)
+  | types.TApp base arg ->
+      occurs_positively(vt, name, positive, base)
+      || occurs_positively_in_arg(vt, name, positive, variance.arg_variance(vt, base), arg)
+
+fn occurs_positively_in_arg(vt: variance.VarianceTable, name: String, positive: Bool,
+                            v: variance.Variance, arg: types.Type) -> Bool =
+  match v with
+  | variance.Co -> occurs_positively(vt, name, positive, arg)
+  | variance.Contra -> occurs_positively(vt, name, !positive, arg)
+  | variance.Inv -> list_member(name, types.ftv(arg))
 
 # The template `build_fn_type_like` and `resolve_zero_arg_call` read: the effect on the
 # innermost arrow, as a written `a -> b -> C !{e}`. Only effects and ownership are read.
@@ -4358,10 +4380,43 @@ fn infer_call_args(
           do
             ret <- unifier.fresh(state)
             demand <- pending_read_demand(state, s1, callee_type, list_length(args))
+            s1t <- tie_lambda_slots(state, demand, s1, es1, slots)
             infer_lambda_slots(state, env,
-              push_down_arg_slots(state.variances, s1, es1, callee_type, demand, slots,
+              push_down_arg_slots(state.variances, s1t, es1, callee_type, demand, slots,
                                 types.TVar(types.tyvar_id(ret))),
               es1, slots, Nil, types.effect_pure)
+
+# A lambda argument's slot is a bare variable, so a call through the lambda's own
+# parameter sees no pending read until the body is done (§6.12 item 3). Under a pending
+# demand each such slot is bound first to an arrow of fresh parameter types, which the
+# lambda then takes as its own and the callee's slot shares.
+fn tie_lambda_slots(state: unifier.InferState, demand: CallDemand, subst: Dict types.Type,
+                    eff_subst: Dict types.Effect, slots: List ArgSlot) -> Dict types.Type !{IO} =
+  match demand with
+  | NoDemand -> subst
+  | PendingDemand _ -> tie_slots(state, subst, eff_subst, slots)
+
+fn tie_slots(state: unifier.InferState, subst: Dict types.Type, eff_subst: Dict types.Effect,
+             slots: List ArgSlot) -> Dict types.Type !{IO} =
+  match slots with
+  | Nil -> subst
+  | Cons slot rest ->
+      match slot with
+      | ArgDone _ _ -> tie_slots(state, subst, eff_subst, rest)
+      | ArgLambda params _ v _ ->
+          match unifier.apply_subst(subst, v) with
+          | types.TVar _ ->
+              do
+                ps <- fresh_vars_for(state, params)
+                r <- unifier.fresh(state)
+                e <- unifier.fresh_effect(state)
+                tie_slots(state,
+                  unifier.unified_subst(
+                    unifier.unify_actual_expected(state.variances, subst, eff_subst, v,
+                      build_fn_type_modes(ps, Nil, types.TVar(types.tyvar_id(r)), types.effect_var(e))),
+                    subst),
+                  eff_subst, rest)
+          | _ -> tie_slots(state, subst, eff_subst, rest)
 
 # A bare `VarExpr` naming a constrained function or a constructor, as its eta-lambda; anything
 # else unchanged.

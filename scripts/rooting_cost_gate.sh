@@ -496,7 +496,7 @@ price_effect_rows "effect rows nested lambdas" effect_rows_nest "both(f, inc, a_
 # pending list and each call's row stay the same size however many reads there are. One field,
 # per group of two reads, 15 -> 30 -> 60: 1874 / 1875 objects and 117872 / 119297 arena bytes,
 # growth 100/100 and 101/100 (2026-12-04, stage-2). Ceilings at twice, floors at half.
-price_effect_rows "effect rows deferred reads" effect_rows_field "      both(r.step, inc, i)" block 3750 236000 930 59000 106 \
+price_effect_rows "effect rows deferred reads" effect_rows_field "      both(r.step, inc, i)" block 3750 236000 930 58900 106 \
   "Suspect a read that no longer shares (unifier.field_read_result) or the fresh variable per call (infer.pending_read_demand)."
 
 # Three fields of two receivers, four pending pairs, per group of three reads: 2925 / 2924

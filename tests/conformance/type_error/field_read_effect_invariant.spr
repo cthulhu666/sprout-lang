@@ -1,0 +1,20 @@
+module main
+
+# effect-handlers-v0.md §6.12 item 3: an invariant type argument counts as a positive
+# occurrence, since a `Vector` hands out what it holds. `h` is the field's element, so
+# `h(1)` performs IO, as it does with `w: W` written.
+
+type W = (fs: Vector (Int -> Int !{IO}))
+
+fn take_w(w: W) -> Unit = ()
+
+fn id(n: Int) -> Int = n
+
+fn f(w) -> Int =
+#~^ ERROR
+  let h = maybe_with_default(id, vector_get(w.fs, 0))
+  in let n = h(1)
+  in let _ = take_w(w)
+  in n
+
+fn main() -> Unit !{IO} = print(int_to_string(f(W(fs = vector_from_list([id])))))

@@ -111,6 +111,12 @@ Legend:
   `Int vs Double` error and valid code is rejected. Incomplete fix, not a regression — it replaced
   a silent Int-arithmetic miscompile. Fix: make defaulting yield to an undischarged obligation.
   `docs/type-system-review-2026-08-13.md`.
+- [ ] `P3` **An unannotated lambda passed through a deferred field read misses a `borrowing`
+  slot.** With `step: ((borrowing L) -> Int) -> Int` and `w` unannotated, `w.step(\s -> peek(s))`
+  is rejected with an ownership mismatch, and accepted with `w: W` written: the lambda takes its
+  modes from the slot (M4.4b), which is a bare variable until the read is discharged. The
+  annotation changes the verdict. Fix: let the discharge carry the field's modes to the lambda,
+  or defer the lambda's mode check to the discharge (`docs/effect-handlers-v0.md` §6.12 item 3).
 - [ ] `P2` **Extend strict type-name validation to `ClassDecl` method signatures and `InstanceDecl`
   constraint types.** `validate_decl` matches `| _ -> Nothing` there. The `FnDecl` half is **stale**
   (measured 2026-08-18): an unresolved uppercase name in a param/return annotation is already

@@ -1282,14 +1282,24 @@ otherwise.
      arrow at its floor, `IO`;
    - `typecheck_question`: its scheme, the same way.
 3. **A call through a pending read gets a fresh effect variable.** When a call's callee type
-   resolves to a variable that occurs in the result type of an obligation not yet discharged, the
-   demanded arrow carries a fresh effect variable in place of `template_eff`'s pure. That covers
-   the read itself, a function taken out of a tuple, `List` or `Maybe` field
+   resolves to a variable that occurs positively in the result type of an obligation not yet
+   discharged, the demanded arrow carries a fresh effect variable in place of `template_eff`'s
+   pure. Positively means not under an odd number of arrow parameters: a contravariant type
+   argument flips the polarity and an invariant one counts either way (`Vector`, `Ref`, which hand
+   out what they hold). A variable that only flows into the field, as `g` in `w.feed(g)` with
+   `feed: (Int -> Int !{IO}) -> Unit`, keeps the pure cap, as it does with `w: W` written. That
+   covers the read itself, a function taken out of a tuple, `List` or `Maybe` field
    (`let (g, _) = r.pair in g(1)`), and a callee its own argument ties to a read
    (`g(same(g, r.run))`): the check runs after the arguments the push-down needs, and again at the
    resolve step while the callee is still a variable. The variable is shared by the push-down and
    the resolve step, for an argument call and a nullary one. The discharge then gives it the
    field's floor.
+
+   A lambda argument's slot is a bare variable until the lambda is checked, so a call through
+   the lambda's own parameter (`w.feed(\k -> k(1))`, `feed: ((Int -> Int !{IO}) -> Unit !{IO})
+   -> Unit`) would not see the read. Under this demand each such slot is first bound to an arrow
+   of fresh parameter types with a fresh effect variable; the lambda takes those types, so `k`
+   sits under two arrow parameters, positive in the read's result, and the call gets the variable.
 4. **Pending reads are roots.** At both `call_roots` sites (a call, and `==` through
    `eq_via_class_method`), through one helper, the receiver and result types of the
    obligations not yet discharged join the roots (§6.10). Without them `sl` reads `both`'s variable
@@ -1393,6 +1403,13 @@ remaining sites and why each is safe. `discharge_against_record`'s comment goes,
   the call; the local lambda through `list_each`; a function taken out of a tuple, `List` and
   `Maybe` field and called; `g(same(g, r.run))`; `calm`; `same(r.run, noisy)` with a pure field
   (passes on master);
+- `run/field_read_effect_polarity`: a callee that only flows into the field keeps the pure cap
+  (`w.feed(g)`, then `g(1)`); a callee under two arrow parameters gets the variable
+  (`w.feed(\k -> k(1))`), the first two also with the receiver annotated (`w: W`), and
+  `pure_inner` with a pure `k` as a guard. Without the polarity rule and the lambda binding the
+  unannotated `arg_flows_in` and `param_of_param` are rejected; master accepts all of them;
+- `type_error/field_read_effect_invariant`: an invariant argument counts (`Vector (Int -> Int
+  !{IO})`), rejected with rule 8's message and, with `w: W` written, on master too;
 - an `==` program for the second `call_roots` site, if one fails without item 4; otherwise the
   shared helper is its cover;
 - `run/field_read_shared` (item 5: a pure-field record read several times before its receiver is
