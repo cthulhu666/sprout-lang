@@ -1727,12 +1727,17 @@ fn owning_module(canonical: String) -> String =
 # Both names are canonical, so this is a prefix question and needs no import
 # information: `demo.recop.Opaque` is reachable from `demo.recop.mk` and nowhere
 # else.
+#
+# A module the REPL's `:load` opened is the exception, bundle-wide: the prompt acts as
+# inside it, and a question has no stable `here` to test (it reads whichever module was
+# inferred last). The session marks it with `types.opens_marker_key`.
 fn record_is_abstract_here(rec_name: String, env: Dict types.Scheme) -> Bool =
   match dict_get(abstract_record_marker(rec_name), env) with
   | Nothing -> false
   | Just _ ->
-      here != unattributed_module && owning_module(rec_name) != here
+      !dict_member(types.opens_marker_key(owner), env) && here != unattributed_module && owner != here
       where here = current_module(env)
+            owner = owning_module(rec_name)
 
 # Says what is missing, not what the other module did: a record reaches this
 # without being exported at all (a value escapes through an exported function's

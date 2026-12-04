@@ -86,10 +86,11 @@ export type BundleQuestion (..) =
   | BundleQuestionOk typed_ast.TypedProgram (Dict types.Scheme) infer.QuestionResult
   | BundleQuestionErr source.SourcePos String
 
-export fn typecheck_bundle_question(modules: List (List ast.Decl), question: ast.Expr) -> BundleQuestion !{IO} =
+export fn typecheck_bundle_question(modules: List (List ast.Decl), question: ast.Expr,
+                                    extra: List (String, types.Scheme)) -> BundleQuestion !{IO} =
   do
     state <- unifier.new_state()
-    result <- typecheck_enforced(state, modules, Nil)
+    result <- typecheck_enforced(state, modules, extra)
     match result with
     | typed_ast.TypedErr pos msg -> BundleQuestionErr(pos, msg)
     | typed_ast.TypedOk prog env ->

@@ -197,12 +197,12 @@ fn check_source_at(src: String, entry_path: String, stdlib_root: source.StdlibRo
                    extra_roots: List String, cache: bundler.LoadEnv) -> typed_ast.TypedResult !{IO} =
   do
     bundled <- bundler.bundle_source_with_roots(src, entry_path, stdlib_root, extra_roots, cache)
-    check_bundle_result(bundled)
+    check_bundle_result(bundled, bundler.open_markers(cache))
 
-fn check_bundle_result(bundled: bundler.BundleResult) -> typed_ast.TypedResult !{IO} =
+fn check_bundle_result(bundled: bundler.BundleResult, extra: List (String, types.Scheme)) -> typed_ast.TypedResult !{IO} =
   match bundled with
   | bundler.BundleErr pos msg -> typed_ast.TypedErr(pos, "bundle: " ++ msg)
-  | bundler.BundleOk modules -> check_bundled(modules)
+  | bundler.BundleOk modules -> check_bundled(modules, extra)
 
 # Bundling qualifies a named module's own top-level names (`examples.foo.bar`), but every
 # consumer of this env looks them up as written in the file — a bare-name `:type` or hover,
@@ -278,7 +278,7 @@ export fn scheme_of_expr_in_source(src: String, entry_path: String, expr: String
         | bundler.QuestionBundleErr pos msg -> check_failed(pos, "bundle: " ++ msg)
         | bundler.QuestionBundleOk modules qualified ->
             do
-              checked <- checker.typecheck_bundle_question(modules, qualified)
+              checked <- checker.typecheck_bundle_question(modules, qualified, bundler.open_markers(cache))
               answer_in_buffer(src, expr, qualified, checked)
 
 fn parse_question(expr: String) -> Result Diagnostic ast.Expr =
@@ -311,9 +311,20 @@ fn answer_in_buffer(src: String, expr: String, question: ast.Expr,
             # marked private must not be answered from it.
             if is_prelude_private(question) then scheme_of_answer(prog, env, answer)
             else
-              match env_scheme(string.trim(expr), unqualify_entry_names(bundler.scan_module_name(src), env)) with
+              match declared_scheme(question, string.trim(expr), unqualify_entry_names(bundler.scan_module_name(src), env)) with
               | Just declared -> ExprSchemeOk(declared)
               | Nothing -> scheme_of_answer(prog, env, answer)
+
+# What a bare name was declared as. The name the bundler resolved it to is looked up first:
+# the text alone finds the prelude's `min` when an opened module declares its own, and the
+# question then answers with the wrong type.
+fn declared_scheme(question: ast.Expr, text: String, env: Dict types.Scheme) -> Maybe types.Scheme =
+  match question with
+  | ast.VarExpr resolved _ ->
+      match env_scheme(resolved, env) with
+      | Just scheme -> Just(scheme)
+      | Nothing -> env_scheme(text, env)
+  | _ -> env_scheme(text, env)
 
 fn is_prelude_private(question: ast.Expr) -> Bool =
   match question with
@@ -427,7 +438,7 @@ export fn compile_full(path: source.FilePath, stdlib_root: source.StdlibRoot) ->
     | bundler.BundleErr pos msg -> FullFail(Cons(diag_error(pos, "bundle: " ++ msg), Nil))
     | bundler.BundleOk modules ->
         do
-          checked <- check_bundled(modules)
+          checked <- check_bundled(modules, Nil)
           match checked with
           | typed_ast.TypedErr pos msg -> FullFail(Cons(diag_error(pos, msg), Nil))
           | typed_ast.TypedOk prog renv -> FullOk(lowering.lower_program(prog, renv), renv)
@@ -535,7 +546,7 @@ export fn compile_phase_check_with_roots(path: source.FilePath, stdlib_root: sou
     match bundle_result with
     | bundler.BundleErr pos msg -> typed_ast.TypedErr(pos, "bundle: " ++ msg)
     | bundler.BundleOk modules ->
-        check_bundled(modules)
+        check_bundled(modules, Nil)
 
 # Everything after the bundle: typecheck, resolve, verify dispatch. Shared so that
 # checking a FILE and checking a BUFFER cannot diverge — the whole point of retiring the
@@ -558,9 +569,11 @@ export fn compile_phase_check_with_roots(path: source.FilePath, stdlib_root: sou
 # files, which at the time received no prelude at all. Since
 # docs/prelude-scope-v0.md the prelude is unconditional, so bare files get it from
 # the bundle and the compensation had outlived its cause.
-fn check_bundled(modules: List (List ast.Decl)) -> typed_ast.TypedResult !{IO} =
+#
+# `extra` is checker-env markers a session adds; see `bundler.open_markers`.
+fn check_bundled(modules: List (List ast.Decl), extra: List (String, types.Scheme)) -> typed_ast.TypedResult !{IO} =
   do
-    result <- checker.typecheck_bundle(modules, Nil)
+    result <- checker.typecheck_bundle(modules, extra)
     match result with
     | typed_ast.TypedErr pos msg -> typed_ast.TypedErr(pos, "check: " ++ msg)
     | typed_ast.TypedOk typed_prog env -> resolve_checked(typed_prog, env)
@@ -717,7 +730,9 @@ export type EvalMain (..) =
 
 # The program eval runs: the buffer, and a `main` declared in it around the expression.
 # No binding is added, so no name is reserved; a buffer with its own `main` is refused as
-# a duplicate. The caller's LoadEnv is reused, so a session re-parses only the buffer;
+# a duplicate. The expression is resolved in the buffer's scope without that `main`, so a
+# `main()` in it names the buffer's or an opened module's, never the wrapper
+# (`bundler.bundle_source_with_main`). The caller's LoadEnv is reused, so a session re-parses only the buffer;
 # `entry_path` is the buffer's key in the overlay and need not exist.
 export fn compile_question_ir(src: String, entry_path: String, expr: String, how: EvalMain,
                               stdlib_root: source.StdlibRoot, extra_roots: List String,
@@ -726,20 +741,16 @@ export fn compile_question_ir(src: String, entry_path: String, expr: String, how
   | Err diag -> IrFullFail([diag])
   | Ok question ->
       do
-        bundled <- bundler.bundle_source_with_decl(src, entry_path, eval_main(how, question), stdlib_root,
+        bundled <- bundler.bundle_source_with_main(src, entry_path, question, prints_value(how), stdlib_root,
                                                    extra_roots, cache)
-        checked <- check_bundle_result(bundled)
+        checked <- check_bundle_result(bundled, bundler.open_markers(cache))
         lowered <- lower_checked(checked)
         emit_ir(lowered)
 
-fn eval_main(how: EvalMain, question: ast.Expr) -> ast.Decl =
-  ast.FnDecl("main", Nil, Just(ast.TypeName("Unit")), Just(["IO"]), Nil, Nil, eval_main_body(how, question, pos), pos)
-  where pos = ast.expr_pos(question)
-
-fn eval_main_body(how: EvalMain, question: ast.Expr, pos: source.SourcePos) -> ast.Expr =
+fn prints_value(how: EvalMain) -> Bool =
   match how with
-  | RunAction -> question
-  | PrintValue -> ast.CallExpr(ast.VarExpr("print", pos), [question], pos)
+  | RunAction -> false
+  | PrintValue -> true
 
 fn emit_ir(lowered: typed_ast.TypedResult) -> IrFullResult !{IO} =
   match lowered with
