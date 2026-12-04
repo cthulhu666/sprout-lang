@@ -10,7 +10,7 @@ import stdlib.string as string
 # A CPR worker `@f_worker` returns its result unboxed. Its tail was translated as the boxed body
 # plus a repack, so a self tail-call inside a multi-arm match or a `let` was a call to the BOXED
 # `@f`, whose `Just` the repack then took apart. The worker now loops on its own tail self-calls
-# (`tco_rewrite_worker`), keeping the repack for the non-recursive exits.
+# (`tco_rewrite_worker`).
 
 fn translate_source(src: String) -> Result String String !{IO} =
   match lexer.tokenize(src) with
@@ -146,14 +146,12 @@ fn main() -> Unit !{IO} =
     assert_true(state, "list: worker emitted", list_w != "WORKER MISSING")
     assert_true(state, "list: worker has no boxed self-call", !has(list_w, "@find("))
     assert_true(state, "list: worker loops", has(list_w, "tco_loop"))
-    assert_true(state, "list: worker still repacks", has(list_w, "wrepack_hit_"))
 
     tree_ir <- get_ir_or_msg(tree_src)
     let tree_w = worker_of(tree_ir, "get")
     assert_true(state, "tree: worker emitted", tree_w != "WORKER MISSING")
     assert_true(state, "tree: worker has no boxed self-call", !has(tree_w, "@get("))
     assert_true(state, "tree: worker loops", has(tree_w, "tco_loop"))
-    assert_true(state, "tree: worker still repacks", has(tree_w, "wrepack_hit_"))
 
     mutual_ir <- get_ir_or_msg(mutual_src)
     let mutual_w = worker_of(mutual_ir, "ping")
