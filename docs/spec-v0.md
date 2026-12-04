@@ -4551,18 +4551,18 @@ Design: `docs/list-toolkit-v0.md` §4.2.
 any(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
 all(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
 find(pred: a -> Bool, xs: c a)     -> Maybe a  where Foldable c
+index_of(needle: a, xs: c a)      -> Maybe Int where Foldable c, Eq a
 find_map(f: a -> Maybe b, xs: c a) -> Maybe b  where Foldable c
 count(pred: a -> Bool, xs: c a)    -> Int      where Foldable c
 member(x: a, xs: c a)              -> Bool     where Foldable c, Eq a
 ```
 
-These are the **consumers**: they return a scalar or a `Maybe`, never a
-container, so they are keyed on the source alone and need only `Foldable`.
-They are plain free functions — no class method backs them.
+These **consumers** return a scalar or a `Maybe`. They are free functions
+over `Foldable`, and `index_of` and `member` also use `Eq` to compare elements.
 
 `find` returns the **first** element satisfying `pred`, `find_map` the first
-`Just` that `f` produces.  Both are **total**: an empty structure yields
-`Nothing`, never a panic (§8.2).
+`Just` that `f` produces, and `index_of` the first zero-based index equal to
+`needle` in fold order. All three return `Nothing` on a miss or empty input.
 
 The empty cases for the pair are asymmetric and deliberate: `any` of an empty
 structure is `false` and `all` of one is **`true`** — the vacuous case, since
@@ -4573,8 +4573,8 @@ matches every language that ships the pair.
 `list_member`.
 
 > **These short-circuit the traversal**, except `count`.  `any`, `all`, `find`,
-> `find_map` and `member` are built on `fold_while` (below) and stop walking at
-> the deciding element — O(k) in the elements visited, not O(n).  `count` must
+> `index_of`, `find_map` and `member` use `fold_while` (below) and stop at the
+> deciding element. They take O(k) steps for k elements visited. `count` must
 > see every element by definition and is built on `fold`.  `vec_any` and
 > `vec_all` are `any`/`all` specialised to `Vec`, not faster alternatives to
 > them.

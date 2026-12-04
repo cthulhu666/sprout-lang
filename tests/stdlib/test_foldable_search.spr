@@ -1,7 +1,7 @@
 import stdlib.test (check_eq, run_suite)
 
 # Tests for the Foldable-generic search and test combinators — `any`, `all`,
-# `find`, `find_map`, `count`, `member` (docs/collection-combinators-v0.md).
+# `find`, `index_of`, `find_map`, `count`, `member` (docs/collection-combinators-v0.md).
 #
 # These are the CONSUMERS: they return a scalar or a `Maybe`, never a
 # container, so they are keyed on the source alone and need only `Foldable`.
@@ -15,6 +15,14 @@ import stdlib.test (check_eq, run_suite)
 #     their respective identities.
 
 type Person = (name: String, age: Int) deriving (Eq, ToString)
+
+type SearchProbe = | SearchHit | SearchPastHit
+
+instance Eq SearchProbe
+  fn eq(left: SearchProbe, right: SearchProbe) -> Bool =
+    match (left, right) with
+    | (SearchHit, SearchHit) -> true
+    | _ -> panic("index_of compared an element past the first match")
 
 # Type anchors. An empty container leaves the element type free on both sides
 # of the comparison, so each empty case needs a typed nullary fn.
@@ -45,6 +53,8 @@ fn contains(x: a, xs: c a) -> Bool where Foldable c, Eq a = member(x, xs)
 fn main() -> Unit !{IO} =
   let ints = Cons(1, Cons(2, Cons(3, Cons(4, Cons(5, Nil)))))
       ints_vec = vec_from_list(ints)
+      duplicate_ints = [1, 2, 2, 3]
+      probes = [SearchHit, SearchPastHit]
       strs = Cons("pear", Cons("apple", Cons("fig", Nil)))
       people = Cons(Person(name = "kid", age = 9),
                Cons(Person(name = "ada", age = 36),
@@ -74,6 +84,17 @@ fn main() -> Unit !{IO} =
     check_eq("find of the empty vec is Nothing", find(is_positive, empty_vec_int()), no_int),
     check_eq("find on a record element",
       find(is_adult, people), Just (Person(name = "ada", age = 36))),
+
+    check_eq("index_of uses zero-based indexes", index_of(1, ints), Just(0)),
+    check_eq("index_of over List returns the first matching index", index_of(2, duplicate_ints), Just(1)),
+    check_eq("index_of over Vec returns the first matching index",
+      index_of(2, vec_from_list(duplicate_ints)), Just(1)),
+    check_eq("index_of with no match is Nothing", index_of(9, ints_vec), no_int),
+    check_eq("index_of on an empty List is Nothing", index_of(1, nil_int), no_int),
+    check_eq("index_of on an empty Vec is Nothing", index_of(1, empty_vec_int()), no_int),
+    check_eq("index_of over List stops comparing at the match", index_of(SearchHit, probes), Just(0)),
+    check_eq("index_of over Vec stops comparing at the match",
+      index_of(SearchHit, vec_from_list(probes)), Just(0)),
 
     # --- find_map: transform and search in one step --------------------------
     check_eq("find_map returns the first mapped hit",

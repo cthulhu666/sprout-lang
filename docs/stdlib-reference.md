@@ -22,6 +22,10 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
 - `partition(predicate, xs) -> (c a, c a)` (`where Filterable c` — matches, then non-matches)
 - `any(predicate, xs) -> Bool` / `all(predicate, xs) -> Bool` (`where Foldable c`)
 - `find(predicate, xs) -> Maybe a` / `find_map(f, xs) -> Maybe b` (`where Foldable c`)
+- `index_of(needle, xs) -> Maybe Int` (`where Foldable c, Eq a`) returns the first zero-based
+  index in fold order, or `Nothing` if absent. For `List` and `Vec`, it visits only the
+  elements through the match. The cost is O(k) equality comparisons for k elements visited,
+  O(n) on a miss, with a single integer accumulator.
 - `count(predicate, xs) -> Int` (`where Foldable c`)
 - `member(x, xs) -> Bool` (`where Foldable c, Eq a`)
 - `zip_with(g, xs, ys) -> f c` / `zip(xs, ys) -> f (a, b)` (`where Zip f` — `List` or `Vec`,
