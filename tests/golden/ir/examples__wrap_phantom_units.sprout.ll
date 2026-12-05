@@ -264,7 +264,7 @@ declare i64 @term_read_avail(i64, i64)
 @stdlib.terminal.esc = global i64 zeroinitializer
 @examples.wrap_phantom_units.km_per_au = global i64 zeroinitializer
 
-define i64 @char_to_str(i64 %p$codepoint) {
+define i64 @codepoint_to_string(i64 %p$codepoint) {
 entry:
   %t$0 = call i64 @char_from_codepoint(i64 %p$codepoint)
   %t$1 = call i64 @char_to_string(i64 %t$0)
@@ -1095,7 +1095,7 @@ entry:
   store i64 %t$102, ptr @stdlib.bytes.empty_builder
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_builder)
   %t$103 = add i64 0, 27
-  %t$104 = call i64 @char_to_str(i64 %t$103)
+  %t$104 = call i64 @codepoint_to_string(i64 %t$103)
   store i64 %t$104, ptr @stdlib.terminal.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.terminal.esc)
   %t$105 = bitcast double 149597870.7 to i64

@@ -1,8 +1,9 @@
 module main
 
-# Cost of the prelude's `char_to_str`, one row per UTF-8 length; 4 bytes is the slowest input.
+# Cost of the prelude's `codepoint_to_string`, one row per UTF-8 length; 4 bytes is the slowest
+# input.
 #
-# usage: char_to_str_bench <utf8-bytes> <iterations>
+# usage: codepoint_to_string_bench <utf8-bytes> <iterations>
 
 import stdlib.time as time
 import stdlib.argv as argv
@@ -21,7 +22,7 @@ fn codepoint_for(width: Int) -> Int =
 # Each result is passed on, so no call can be dropped.
 fn loop(cp: Int, i: Int, last: String) -> String =
   if i <= 0 then last
-  else loop(cp, i - 1, char_to_str(cp))
+  else loop(cp, i - 1, codepoint_to_string(cp))
 
 fn run(width: Int, iters: Int) -> Unit !{IO} =
   do
@@ -32,7 +33,7 @@ fn run(width: Int, iters: Int) -> Unit !{IO} =
     let ns_x10 = (t1 - t0) * 10000 / iters
     print(`${int_to_string(width)} iters=${iters} out=${out} ns_per_call=${ns_x10 / 10}.${rem(ns_x10, 10)}`)
 
-let usage = "usage: char_to_str_bench <utf8-bytes> <iterations>"
+let usage = "usage: codepoint_to_string_bench <utf8-bytes> <iterations>"
 
 fn main() -> Unit !{IO} =
   do

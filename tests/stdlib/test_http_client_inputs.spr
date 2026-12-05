@@ -36,14 +36,14 @@ fn main() -> Unit !{IO} =
       "decode url contains a space or control byte"),
     check_eq("url with a space is rejected", get_with("http://127.0.0.1:1/a b", []),
       "decode url contains a space or control byte"),
-    check_eq("url with DEL is rejected", get_with(`http://127.0.0.1:1/a${char_to_str(127)}`, []),
+    check_eq("url with DEL is rejected", get_with(`http://127.0.0.1:1/a${codepoint_to_string(127)}`, []),
       "decode url contains a space or control byte"),
 
     # --- header values ---
     check_eq("value with LF is rejected", get_header("X-A", "a\nb"), "decode invalid header value: X-A"),
     check_eq("value with CR is rejected", get_header("X-A", "a\rb"), "decode invalid header value: X-A"),
-    check_eq("value with DEL is rejected", get_header("X-A", `a${char_to_str(127)}b`), "decode invalid header value: X-A"),
-    check_eq("value with an inner NUL-range byte is rejected", get_header("X-A", `a${char_to_str(1)}b`),
+    check_eq("value with DEL is rejected", get_header("X-A", `a${codepoint_to_string(127)}b`), "decode invalid header value: X-A"),
+    check_eq("value with an inner NUL-range byte is rejected", get_header("X-A", `a${codepoint_to_string(1)}b`),
       "decode invalid header value: X-A"),
     check_eq("CRLF only at the edge is still rejected", get_header("X-A", "a\r\n"),
       "decode invalid header value: X-A"),

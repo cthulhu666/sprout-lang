@@ -2054,7 +2054,7 @@ join_18:
   ret i64 %t$19
 }
 
-define i64 @char_to_str(i64 %p$codepoint) {
+define i64 @codepoint_to_string(i64 %p$codepoint) {
 entry:
   %t$0 = call i64 @char_from_codepoint(i64 %p$codepoint)
   %t$1 = call i64 @char_to_string(i64 %t$0)
@@ -7535,7 +7535,7 @@ entry:
 define i64 @stdlib.tui.style.esc() {
 entry:
   %t$0 = add i64 0, 27
-  %t$1 = call i64 @char_to_str(i64 %t$0)
+  %t$1 = call i64 @codepoint_to_string(i64 %t$0)
   ret i64 %t$1
 }
 
@@ -11508,7 +11508,7 @@ join_2:
 define i64 @stdlib.tui.screen.esc() {
 entry:
   %t$0 = add i64 0, 27
-  %t$1 = call i64 @char_to_str(i64 %t$0)
+  %t$1 = call i64 @codepoint_to_string(i64 %t$0)
   ret i64 %t$1
 }
 
@@ -28197,7 +28197,7 @@ entry:
   store i64 %t$6, ptr @stdlib.bytes.empty_builder
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_builder)
   %t$7 = add i64 0, 27
-  %t$8 = call i64 @char_to_str(i64 %t$7)
+  %t$8 = call i64 @codepoint_to_string(i64 %t$7)
   store i64 %t$8, ptr @stdlib.terminal.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.terminal.esc)
   %t$9 = add i64 0, 0

@@ -4,10 +4,10 @@ import stdlib.tui.style as st
 # Byte-exact SGR output. Design: docs/tui-core-v0.md §3.4.
 #
 # The escape is built here the same way stdlib/terminal.sprout builds it —
-# `char_to_str(27)` — rather than written as a literal, because a literal ESC
+# `codepoint_to_string(27)` — rather than written as a literal, because a literal ESC
 # in a source file is invisible in a diff and easy to corrupt on a copy.
 
-fn esc() -> String = char_to_str(27)
+fn esc() -> String = codepoint_to_string(27)
 
 fn sgr(body: String) -> String = esc() ++ "[" ++ body ++ "m"
 

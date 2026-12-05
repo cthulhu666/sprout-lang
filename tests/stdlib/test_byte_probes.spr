@@ -86,7 +86,7 @@ fn is_kind(raw: String, want: String) -> TestCase =
 
 fn bad_ws_byte(code: Int) -> TestCase =
   check_true(`json rejects byte ${code} before a number`,
-             is_err(json.parse(char_to_str(code) ++ "1")))
+             is_err(json.parse(codepoint_to_string(code) ++ "1")))
 
 let json_good = [
   "0", "-0", "9", "-9", "1.5", "-1.5", "1e5", "1E5", "1e+5", "1e-5", "[1]", "[1,2]", "[-1,-2]",
@@ -156,8 +156,8 @@ let json_numbers = [
 # bytes just outside `"` and `\` (`!` `#` `[` `]`) must pass through verbatim.
 let json_strings = [
   ("\"\"", ""), ("\"abc\"", "abc"), ("\"\\\"\"", "\""), ("\"\\\\\"", "\\"), ("\"\\/\"", "/"),
-  ("\"\\n\"", "\n"), ("\"\\t\"", "\t"), ("\"\\r\"", "\r"), ("\"\\b\"", char_to_str(8)),
-  ("\"\\f\"", char_to_str(12)), ("\"a\\nb\\\\c\\\"d\"", "a\nb\\c\"d"), ("\"!#[]\"", "!#[]"),
+  ("\"\\n\"", "\n"), ("\"\\t\"", "\t"), ("\"\\r\"", "\r"), ("\"\\b\"", codepoint_to_string(8)),
+  ("\"\\f\"", codepoint_to_string(12)), ("\"a\\nb\\\\c\\\"d\"", "a\nb\\c\"d"), ("\"!#[]\"", "!#[]"),
   ("\"/ ~\"", "/ ~"), ("\"é\"", "é"), ("\"é\\né\"", "é\né"), ("\"日本\\t語\"", "日本\t語"),
   ("\"\\n\\n\"", "\n\n"), ("\"\\\\\\\\\"", "\\\\"), ("\"a\\/b\"", "a/b"), ("\"\\\"\\\"\"", "\"\"")
 ]
@@ -170,25 +170,25 @@ let escape_bad = [
 
 # `\u` takes four hex digits of either case.
 let unicode_ok = [
-  ("\"\\u0041\"", "A"), ("\"\\u00e9\"", "é"), ("\"\\u00E9\"", "é"), ("\"\\u0001\"", char_to_str(1)),
-  ("\"\\u000a\"", char_to_str(10)), ("\"\\u000b\"", char_to_str(11)),
-  ("\"\\u000c\"", char_to_str(12)), ("\"\\u000d\"", char_to_str(13)),
-  ("\"\\u000e\"", char_to_str(14)), ("\"\\u000f\"", char_to_str(15)),
-  ("\"\\u000A\"", char_to_str(10)), ("\"\\u000B\"", char_to_str(11)),
-  ("\"\\u000C\"", char_to_str(12)), ("\"\\u000D\"", char_to_str(13)),
-  ("\"\\u000E\"", char_to_str(14)), ("\"\\u000F\"", char_to_str(15)),
-  ("\"\\u0123\"", char_to_str(291)),
-  ("\"\\u4567\"", char_to_str(17767)), ("\"\\u89ab\"", char_to_str(35243)),
-  ("\"\\uabcd\"", char_to_str(43981)), ("\"\\uABCD\"", char_to_str(43981)),
-  ("\"\\ucdef\"", char_to_str(52719)), ("\"\\uCDEF\"", char_to_str(52719)),
-  ("\"\\u1000\"", char_to_str(4096)), ("\"\\u0100\"", char_to_str(256)),
-  ("\"\\u0010\"", char_to_str(16)), ("\"\\u00a0\"", char_to_str(160)),
-  ("\"\\ud7ff\"", char_to_str(55295)), ("\"\\ue000\"", char_to_str(57344)),
+  ("\"\\u0041\"", "A"), ("\"\\u00e9\"", "é"), ("\"\\u00E9\"", "é"), ("\"\\u0001\"", codepoint_to_string(1)),
+  ("\"\\u000a\"", codepoint_to_string(10)), ("\"\\u000b\"", codepoint_to_string(11)),
+  ("\"\\u000c\"", codepoint_to_string(12)), ("\"\\u000d\"", codepoint_to_string(13)),
+  ("\"\\u000e\"", codepoint_to_string(14)), ("\"\\u000f\"", codepoint_to_string(15)),
+  ("\"\\u000A\"", codepoint_to_string(10)), ("\"\\u000B\"", codepoint_to_string(11)),
+  ("\"\\u000C\"", codepoint_to_string(12)), ("\"\\u000D\"", codepoint_to_string(13)),
+  ("\"\\u000E\"", codepoint_to_string(14)), ("\"\\u000F\"", codepoint_to_string(15)),
+  ("\"\\u0123\"", codepoint_to_string(291)),
+  ("\"\\u4567\"", codepoint_to_string(17767)), ("\"\\u89ab\"", codepoint_to_string(35243)),
+  ("\"\\uabcd\"", codepoint_to_string(43981)), ("\"\\uABCD\"", codepoint_to_string(43981)),
+  ("\"\\ucdef\"", codepoint_to_string(52719)), ("\"\\uCDEF\"", codepoint_to_string(52719)),
+  ("\"\\u1000\"", codepoint_to_string(4096)), ("\"\\u0100\"", codepoint_to_string(256)),
+  ("\"\\u0010\"", codepoint_to_string(16)), ("\"\\u00a0\"", codepoint_to_string(160)),
+  ("\"\\ud7ff\"", codepoint_to_string(55295)), ("\"\\ue000\"", codepoint_to_string(57344)),
   ("\"\\u0041b\"", "Ab"), ("\"a\\u0041\"", "aA"), ("\"\\u0041\\u0042\"", "AB"),
-  ("\"\\u0041\\n\"", "A\n"), ("\"\\ud83d\\ude00\"", char_to_str(128512)),
-  ("\"\\uD83D\\uDE00\"", char_to_str(128512)), ("\"\\ud83d\\ude00x\"", char_to_str(128512) ++ "x"),
-  ("\"\\ud800\\udc00\"", char_to_str(65536)), ("\"\\udbff\\udfff\"", char_to_str(1114111)),
-  ("\"\\ud83D\\uDe00\"", char_to_str(128512))
+  ("\"\\u0041\\n\"", "A\n"), ("\"\\ud83d\\ude00\"", codepoint_to_string(128512)),
+  ("\"\\uD83D\\uDE00\"", codepoint_to_string(128512)), ("\"\\ud83d\\ude00x\"", codepoint_to_string(128512) ++ "x"),
+  ("\"\\ud800\\udc00\"", codepoint_to_string(65536)), ("\"\\udbff\\udfff\"", codepoint_to_string(1114111)),
+  ("\"\\ud83D\\uDe00\"", codepoint_to_string(128512))
 ]
 
 let unicode_bad = [

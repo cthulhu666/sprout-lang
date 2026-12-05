@@ -38,7 +38,7 @@ export fn hide_cursor() -> Unit !{IO} =
 export fn show_cursor() -> Unit !{IO} =
   term_show_cursor()
 
-let esc = char_to_str(27)
+let esc = codepoint_to_string(27)
 
 export fn enter_alt_screen() -> Unit !{IO} =
   term_write(esc ++ "[?1049h")

@@ -13,7 +13,7 @@ import stdlib.fs as fs
 import stdlib.fs.path as fs_path
 import stdlib.sort as sort
 
-let esc = char_to_str(27)
+let esc = codepoint_to_string(27)
 
 export type SubmissionResult (..) =
   | Continue (Vec String)(compiler.StatefulSession)

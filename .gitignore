@@ -26,7 +26,7 @@ bench/list_sort/bin/
 bench/min_max/bin/
 bench/sum_product/bin/
 bench/bytes_builder_byte/bin/
-bench/char_to_str/bin/
+bench/codepoint_to_string/bin/
 bench/str_starts_with/bin/
 bench/empties/bin/
 bench/str_byte_at/bin/

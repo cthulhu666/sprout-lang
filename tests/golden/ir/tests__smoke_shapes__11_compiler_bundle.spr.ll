@@ -4395,7 +4395,7 @@ join_18:
   ret i64 %t$19
 }
 
-define i64 @char_to_str(i64 %p$codepoint) {
+define i64 @codepoint_to_string(i64 %p$codepoint) {
 entry:
   %t$0 = call i64 @char_from_codepoint(i64 %p$codepoint)
   %t$1 = call i64 @char_to_string(i64 %t$0)
@@ -93375,11 +93375,11 @@ entry:
   store i64 %t$201, ptr @stdlib.compiler.lexer.single_symbol_chars
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.lexer.single_symbol_chars)
   %t$202 = add i64 0, 27
-  %t$203 = call i64 @char_to_str(i64 %t$202)
+  %t$203 = call i64 @codepoint_to_string(i64 %t$202)
   store i64 %t$203, ptr @stdlib.terminal.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.terminal.esc)
   %t$204 = add i64 0, 27
-  %t$205 = call i64 @char_to_str(i64 %t$204)
+  %t$205 = call i64 @codepoint_to_string(i64 %t$204)
   store i64 %t$205, ptr @stdlib.repl.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.repl.esc)
   ret void

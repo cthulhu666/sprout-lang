@@ -7,7 +7,7 @@
 # touches:
 #   - equality / inequality (str_eq path -> integer compare)
 #   - pattern-match dispatch returning values (IRStrEq -> IRICmp)
-#   - to_string / char_to_string / char_to_str encoding
+#   - to_string / char_to_string / codepoint_to_string encoding
 #   - char_from_codepoint round-trip (encode -> identity)
 #   - char_at / str_char_at result (Maybe Char return value flips ABI)
 #   - a Char carried in a tuple
@@ -84,12 +84,12 @@ fn main() -> Unit !{IO} =
     check_eq("rank lambda", rank('λ'), 3),
     check_eq("rank default", rank('z'), 0),
 
-    # to_string / char_to_string / char_to_str encoding
+    # to_string / char_to_string / codepoint_to_string encoding
     check_eq("to_string a", to_string('a'), "a"),
     check_eq("char_to_string a", char_to_string('a'), "a"),
     check_eq("to_string lambda", to_string('λ'), "λ"),
-    check_eq("char_to_str 97", char_to_str(97), "a"),
-    check_eq("char_to_str 955", char_to_str(955), "λ"),
+    check_eq("codepoint_to_string 97", codepoint_to_string(97), "a"),
+    check_eq("codepoint_to_string 955", codepoint_to_string(955), "λ"),
 
     # char_from_codepoint round-trip (encode today, identity after the flip)
     check_true("from_cp 97", char_from_codepoint(97) == 'a'),
@@ -112,7 +112,7 @@ fn main() -> Unit !{IO} =
     check_true("eq emoji emoji", '😀' == '😀'),
     check_false("eq emoji lambda", '😀' == 'λ'),
     check_eq("to_string emoji", to_string('😀'), "😀"),
-    check_eq("char_to_str 128512", char_to_str(128512), "😀"),
+    check_eq("codepoint_to_string 128512", codepoint_to_string(128512), "😀"),
     check_true("from_cp 128512", char_from_codepoint(128512) == '😀'),
     check_true("char_at emoji", char_at_eq("a😀b", 1, '😀')),
 

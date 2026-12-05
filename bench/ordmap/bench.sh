@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # `stdlib.ordmap` (Sprout weight-balanced tree) against the prelude's C-backed `Dict`, per operation
 # and key type; every ordmap row also with the `spec` pass off. Rows run interleaved. Prints min,
-# median and spread per row, as bench/char_to_str/bench.sh does.
+# median and spread per row, as bench/codepoint_to_string/bench.sh does.
 #
 # usage: bench.sh build             build bin/spec and bin/nospec (SPROUT_OPT_OFF=spec)
 #        bench.sh run [rounds]      run every row (default 9)
