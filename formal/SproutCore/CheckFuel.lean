@@ -629,6 +629,56 @@ macro_rules
 macro_rules
   | `(tactic| le_step) => `(tactic| with_reducible exact inferLet_le _ _ _ _ _)
 
+theorem bodyEff_le (rules : Rules) (env : Env) (params : List (String × Ty)) (ret : Ty)
+    (body : Expr) : Le (bodyEff rules env params ret body) (bodyEff rules env params ret body) := by
+  unfold bodyEff
+  dsimp only
+  le_tac
+
+macro_rules
+  | `(tactic| le_step) => `(tactic| with_reducible exact bodyEff_le _ _ _ _ _)
+
+theorem probeGroup_le (rules : Rules) (base : Env) (fns : List FnInfo) :
+    Le (probeGroup rules base fns) (probeGroup rules base fns) := by
+  unfold probeGroup
+  dsimp only
+  le_tac
+
+macro_rules
+  | `(tactic| le_step) => `(tactic| with_reducible exact probeGroup_le _ _ _)
+
+theorem probeAt_le (rules : Rules) (base : Env) (fns : List FnInfo) :
+    Le (probeAt rules base fns) (probeAt rules base fns) := by
+  unfold probeAt
+  le_tac
+
+macro_rules
+  | `(tactic| le_step) => `(tactic| with_reducible exact probeAt_le _ _ _)
+
+theorem groupEffs_le (rules : Rules) (base : Env) (fns : List FnInfo) :
+    ∀ (k : Nat) (effs : List Eff),
+      Le (groupEffs rules base fns k effs) (groupEffs rules base fns k effs) := by
+  intro k
+  induction k with
+  | zero => intro effs; exact Le.pure _
+  | succ k ih =>
+    intro effs
+    unfold groupEffs
+    refine Le.bind (probeAt_le _ _ _) fun needs => ?_
+    dsimp only
+    apply Le.ite
+    · exact Le.pure _
+    · exact ih _
+
+theorem inferFnGroupFix_le (rules : Rules) (base : Env) (fns : List FnInfo) :
+    Le (inferFnGroupFix rules base fns) (inferFnGroupFix rules base fns) := by
+  unfold inferFnGroupFix
+  refine Le.bind (groupEffs_le _ _ _ _ _) fun effs => ?_
+  exact inferFnGroup_le _ _ _
+
+macro_rules
+  | `(tactic| le_step) => `(tactic| with_reducible exact inferFnGroupFix_le _ _ _)
+
 theorem runPlan_le (rules : Rules) (pl : Plan) : Le (runPlan rules pl) (runPlan rules pl) := by
   unfold runPlan
   dsimp only

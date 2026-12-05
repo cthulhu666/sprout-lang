@@ -6,6 +6,11 @@ Read §9–§13 for the current state; §1–§8 are the original measurement an
 but their numbers are superseded. §12.1 corrects a claim made in §11, and **§13 corrects rule 9's
 implementation as landed in §12** — it checked the wrong side and got both directions wrong.
 
+The unifier functions this document names (`unify_effects`, `unify_arrow_effects`) are those of
+the stage it describes; the unifier no longer has them. An arrow position meets by
+`arrow_effect_meet`, and a declaration's effect is judged once per binding group by
+`settle_group` (`docs/effect-handlers-v0.md` §6.9 to §6.13).
+
 Landed 2026-08-16, in order: the measurement instrument (§4), `panic` decided **pure** (§6), effect
 variables quantified and bound by unification (§9), closure construction correctly attributed as pure
 (§10), and enforcement (§11). Together those took the corpus from 12 reported gaps to **zero real

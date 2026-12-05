@@ -16,21 +16,6 @@ Legend:
 
 **Effects**
 
-- [ ] `P1` **An unannotated parameter's effect variable escapes generalisation; pure code does IO.**
-  `fn go(f, x) = f(x)` checks as `forall a b. (a -> b !{$b_unann@main.go/f/0}) -> a -> b`: the
-  binding-group placeholder for `f`'s effect is neither quantified nor resolved at the group
-  boundary, so `fn p() -> Unit = go(\s -> print(s), "hi")` is accepted and prints; so are
-  `fn pass(f, xs) = list_each(f, xs)` and `fn mkp(s: String) = \u -> print(s)`. A pure ceiling is
-  dropped too: `fn pick(c: Bool) = if c then run_pure else run_pure2` lets `pick(true)(loud)` print
-  in a pure fn. Fix: a declaration with no return type gets its row inferred, a written row caps
-  the body's flexible variables, and the scheme is generalised with the real substitutions.
-  `docs/effect-handlers-v0.md` §6.13, stage S2c-4: with labels it reaches an unhandled perform.
-- [ ] `P1` **A parameter capped only by a slot does IO in pure code.** `fn sneak(f) -> Unit =
-  let _ = pin(f) in f(())`, with `pin(f: Unit -> Unit !{IO})`, prints from a pure caller: a slot
-  gives `f` only a ceiling. So does a field of a parametric record (`type Box a = (run: a)`, the
-  receiver fixed by `take_b(b: Box (Unit -> Unit !{IO}))`), and a `fn` returning a deferred read
-  (`fn getrun(r) = let h = r.run in let _ = take_r(r) in h`), whose scheme drops the effect
-  substitution. `docs/effect-handlers-v0.md` §6.13, stage S2c-4.
 - [ ] `P2` **`vec_fold` and `vec_fold_while` take only a pure step.** Under rigid effect variables
   (spec §7 rule 8) an `!{e}` function or instance cannot pass its own callback to them, so it copies
   the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
@@ -88,7 +73,7 @@ Legend:
 - [ ] `P3` **The effect report is one wave, not a fixed point.** A declaration's written row, not
   its body's, reaches the env, so a caller of a mis-declared function is not flagged until that
   function is annotated and the compile repeated — `--phase effects` counts are a lower bound. A
-  declaration with no return type has its inferred row in the env from S2c-4
+  declaration with no return type is not affected: its inferred row reaches the env
   (`docs/effect-handlers-v0.md` §6.13).
 - [ ] `P3` **Rule 9 is not checked on a class METHOD SIGNATURE** — no body, so no effect report is
   recorded. Any instance of the class is rejected, so only a class declared and never instantiated
@@ -2129,8 +2114,7 @@ deferral happened, not for current behaviour. Still open:
   the §8 error-message fixtures.
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. S0 to S2c-3 landed. Stages left:
-  S2c-3b and S2c-4 unannotated declarations; S3 rows, `effect`
+  argument, and a `Test` effect. S0 to S2c-4 landed. Stages left: S3 rows, `effect`
   declarations, `!{e}` bound to a row; S4 `handle`; S5 per-task handler list (runtime) and
   codegen; S6 `Test`; S7 IDE.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit

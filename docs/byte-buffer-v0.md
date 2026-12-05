@@ -155,7 +155,7 @@ would a generic `LocalVec a` (a buffer could be stored in an outer one and used 
 builder ends). Haskell and Koka both use rank-2 types for exactly this.
 
 - **For:** purity checked by the type checker; small runtime.
-- **Against:** a new effect level touches `unify_effects_applied`, `merge_effects`, the
+- **Against:** a new effect level touches `arrow_effect_meet`, `settle_group`, `merge_effects`, the
   enforcement rules, method subsumption (spec §7 rule 8), diagnostics and the printer. It
   covers one type and never becomes general local state without rank-2 types or 5.5's
   second-class parameters. When effect rows land

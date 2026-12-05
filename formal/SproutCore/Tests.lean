@@ -224,4 +224,50 @@ private def zAp : Decl := .fn "z" [] (some (.int, .io)) (.app (.var "ap") [.var 
   .fn "k3" [("x", some .int)] (some (.arr [.int] .int .pure, .io))
     (.app (.app (.var "f3") [.var "x"]) [.var "x"])]⟩
 
+/-! ### A declaration with no return type has the row its body performs (spec §7 rule 8) -/
+
+/-- `fn helper(x: String) = print_str(x)`. -/
+private def helperDecl : Decl :=
+  .fn "helper" [("x", some .str)] none (.app (.var "print_str") [.var "x"])
+
+-- `fn main() -> Unit !{IO} = helper("a")`. Accepted: `helper` performs IO.
+#guard accepts ⟨[helperDecl,
+  .mainFn (some (.unit, .io)) (.app (.var "helper") [.str "a"])]⟩
+
+-- `fn p() -> Unit = helper("a")`. Rejected: the caller is declared pure.
+#guard rejectKey ⟨[helperDecl,
+  .fn "p" [] (some (.unit, .pure)) (.app (.var "helper") [.str "a"])]⟩ == "io-in-pure"
+
+-- A written return type with no row is pure: `fn h(x: String) -> Unit = print_str(x)`. Rejected.
+#guard rejectKey ⟨[.fn "h" [("x", some .str)] (some (.unit, .pure))
+  (.app (.var "print_str") [.var "x"])]⟩ == "io-in-pure"
+
+-- A body that performs nothing leaves the row pure: `fn id2(x: Int) = x` under a pure caller.
+#guard accepts ⟨[.fn "id2" [("x", some .int)] none (.var "x"),
+  .fn "p" [] (some (.int, .pure)) (.app (.var "id2") [.int 1])]⟩
+
+/-- `fn a(n: Int) = b(n)` and `fn b(n: Int) = do print_str("x"); a(n)`: one group, and the row
+reaches `a` through `b`. -/
+private def pairA : Decl := .fn "a" [("n", some .int)] none (.app (.var "b") [.var "n"])
+private def pairB : Decl :=
+  .fn "b" [("n", some .int)] none (.doB [.exprS (printStr "x")] (.app (.var "a") [.var "n"]))
+private def callA : Decl := .fn "p" [] (some (.int, .pure)) (.app (.var "a") [.int 1])
+
+-- Rejected from a pure caller, in both member orders: the row is the group's, not `a`'s alone.
+#guard rejectKey ⟨[pairA, pairB, callA]⟩ == "io-in-pure"
+#guard rejectKey ⟨[pairB, pairA, callA]⟩ == "io-in-pure"
+
+-- ... and accepted from `main`.
+#guard accepts ⟨[pairA, pairB, .mainFn (some (.unit, .io)) (.app (.var "a") [.int 1])]⟩
+#guard accepts ⟨[pairB, pairA, .mainFn (some (.unit, .io)) (.app (.var "a") [.int 1])]⟩
+
+-- A group that performs nothing stays pure: `fn a(n: Int) = b(n)`, `fn b(n: Int) = a(n)`.
+#guard accepts ⟨[.fn "a" [("n", some .int)] none (.app (.var "b") [.var "n"]),
+  .fn "b" [("n", some .int)] none (.app (.var "a") [.var "n"]), callA]⟩
+
+-- A written pure member of the group caps its sibling: `fn a(n: Int) -> Int = b(n)` and
+-- `fn b(n: Int) = do print_str("x"); a(n)`. Rejected at `a`, which performs b's IO.
+#guard rejectKey ⟨[.fn "a" [("n", some .int)] (some (.int, .pure)) (.app (.var "b") [.var "n"]),
+  pairB]⟩ == "io-in-pure"
+
 end SproutCore.Tests

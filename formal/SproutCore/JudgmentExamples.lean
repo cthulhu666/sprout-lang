@@ -623,7 +623,7 @@ theorem okFnGen_typed : okFnGen.Typed := by
         (Groups.nil _)))
   case id =>
     exact ⟨[.skolem 0], .skolem 0, .pure, .skolem 0, .pure,
-      ParamsTy.omitted "x" _ _ _ rfl ParamsTy.nil, RetTy.omitted _ rfl, rfl,
+      ParamsTy.omitted "x" _ _ _ rfl ParamsTy.nil, RetTy.omitted _ _ rfl, rfl,
       HasType.var _ _ (.local (.skolem 0)) _ rfl rfl, Flows.skolem 0, rfl⟩
   case f =>
     have hs : ∀ t : Ty, t.Solved → mkArr [t] t .pure = .arr [t] t .pure →

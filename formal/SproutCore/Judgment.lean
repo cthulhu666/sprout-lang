@@ -417,8 +417,9 @@ inductive ParamsTy (σ : String → Ty) : List (String × Option Ty) → List Ty
       p.Solved → ParamsTy σ prs ps → ParamsTy σ ((x, none) :: prs) (p :: ps)
 
 /-- spec §5.1, §7 rule 9: the declared return type `r` and the effect `e` the function itself
-performs when called with its declared parameters. Omitted: the function is pure and the return
-type is "one type" (rule 16). Written `-> T !{IO}`: `!{IO}` is the function's own effect, unless
+performs when called with its declared parameters. Omitted: the return type is "one type" (rule
+16) and the effect is any one the body stays within (rule 8: a declaration with no return type has
+the row its body performs; the checker finds the least one, `inferFnGroupFix`). Written `-> T !{IO}`: `!{IO}` is the function's own effect, unless
 `T` is a function type; then spec §7 rule 9 puts it on `T`'s innermost arrow (`-> A -> B !{IO}` is
 `A -> B !{IO}` returned by a pure call), and the call itself is pure. The two rules split on the
 WRITTEN `T` (`a.isArr`), as `Ty.elab` and `Check.elabTy` do, not on `σ`'s reading of it. The
@@ -430,7 +431,7 @@ inductive RetTy (σ : String → Ty) : Option (Ty × Eff) → Ty → Eff → Pro
   | writtenInner (a a' r : Ty) :
       a.isArr = true → a.attachIO = some a' → a'.elab σ = some r →
       RetTy σ (some (a, .io)) r .pure
-  | omitted (r : Ty) : r.Solved → RetTy σ none r .pure
+  | omitted (r : Ty) (e : Eff) : r.Solved → RetTy σ none r e
 
 /-- Parameters in scope in a body. Later parameters shadow earlier ones, as in `Check.checkBody`. -/
 def bindParams (Γ : Ctx) (ps : List (String × Ty)) : Ctx :=

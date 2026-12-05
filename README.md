@@ -60,8 +60,9 @@ Running with `USER="  Ada  "` prints `Hello, Ada`.
 - **Typeclasses** — `Eq`, `Ord`, `ToString`, `Semigroup`, `Monoid`, `Functor`,
   `Foldable`, … with return-type dispatch and `deriving`. Existential constructors
   (`(any C)`) give trait objects and heterogeneous collections.
-- **Effects** — pure functions are unannotated; effectful ones carry `!{IO}`, and
-  higher-order helpers take an effect variable `!{e}`. Over-declaring is fine: the
+- **Effects** — a function that writes a return type and no row is pure; effectful ones
+  carry `!{IO}`, and higher-order helpers take an effect variable `!{e}`. A function that
+  writes no return type has its effect inferred. Over-declaring is fine: the
   rule is *inferred ⊑ declared*. `panic` is pure
   ([why](docs/effect-enforcement-v0.md#6-is-panic-an-effect-decided-no)).
 - **Linear types** — `consuming`, `borrowing`, `once` and `local` parameter modes.
@@ -136,10 +137,9 @@ write `range_down(5, 1)`
   prefixed (`stdlib.math.int`). Any other name, dotted or bare, needs one
   `--package-root <dir>`; without it the import is an "unknown module" error at its line
   (spec §Imports; [packaging-v0.md](./docs/packaging-v0.md) §10).
-- **Effects** — a function's own effect variable is not checked in its body. A call
-  through a parameter `g: Int -> Int !{e}` under a pure signature is accepted, and so
-  is a function declared `!{e}` whose body does IO (spec §7, enforcement note). Open
-  effect rows are not supported.
+- **Effects** — `IO` is the only label, and a row holds one effect variable or one
+  label, not both: `!{IO, e}` is rejected, and so is an inferred type that needs it
+  (spec §7 rule 8). Open effect rows are not supported.
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
 - **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`), and a
   lambda body cannot be a multi-statement `do` block.

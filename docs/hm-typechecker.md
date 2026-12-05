@@ -98,7 +98,8 @@ This lets one function work at multiple types safely.
 
 An effect is not a type — it is a **third field on the arrow**, alongside the parameter
 and result types. `fn f(x: Int) -> Int !{IO}` is `TFunc(Int, Int, effect_io)`; the same
-function without the annotation is `TFunc(Int, Int, effect_pure)`. An `Effect` in
+function with a return type and no row is `TFunc(Int, Int, effect_pure)`. A declaration with no
+return type has no written row: its row is inferred (below). An `Effect` in
 `types.sprout` is a list of labels and a list of effect variables, built only by
 `effect_pure`, `effect_io`, `effect_var`, `effect_row` and `effect_of_names` (which files
 written or merged names). Today's rules read it through
@@ -123,7 +124,20 @@ Effect variables are quantified like type variables: `Scheme` carries
 
 **The declaration check happens in one place** — `enforce_effects` in `checker.sprout`,
 a post-pass over the declared-vs-inferred census that inference accumulated. A slot meet
-that contradicts rejects at the call instead.
+that contradicts rejects at the call instead. The census is recorded once per binding group,
+after its last member: `unifier.settle_group` judges every member under the group's final
+substitutions (`docs/effect-handlers-v0.md` §6.13).
+
+- A declaration with no return type is seeded with an effect variable on its innermost arrow
+  (`$unann_row@<owner>`). Its row is the least fixpoint, over the group, of what its body
+  performs, generalised with the rest of its scheme: `fn go(f, x) = f(x)` is
+  `forall a b e. (a -> b !{e}) -> a -> b !{e}`. An instance method and an `extern fn` keep
+  their written rows.
+- A written row bounds the body's flexible variables: a variable whose floor holds a label or
+  rigid variable outside the row is a rule 8 gap, any other takes the row as a ceiling.
+  `fn apply(f) -> Int = f(1)` checks as `(Int -> Int) -> Int`.
+- The committed scheme reads each effect variable as one point of its floor and ceiling,
+  since a scheme holds no bounds (§6.13 item 8).
 
 - **Rule 8** — a body that performs IO under a pure signature is rejected:
 
@@ -150,7 +164,8 @@ Two consequences worth knowing:
   rationale; `docs/guidelines.md` §2 has the discipline this removes the brake from.
 
 Rows and open effects are still unsupported: an annotation is one concrete effect
-(`!{IO}`), one effect variable (`!{e}`), or omitted for purity.
+(`!{IO}`), one effect variable (`!{e}`), or omitted. Omitted means pure when the declaration
+writes a return type, and inferred when it does not.
 
 ## ADTs and pattern matching
 
@@ -189,7 +204,7 @@ Corrected 2026-08-13. This section previously claimed "No typeclasses/traits" an
   using a concrete type does not exercise the dictionary path at all — write a function
   polymorphic over the class to do that.
 - **Effects are enforced.** Corrected 2026-08-18; this bullet previously said effects
-  were represented but not enforced and that `unify_effects` had zero call sites. Both
+  were represented but not enforced and that an effect unifier had zero call sites. Both
   became false on 2026-08-16, when spec §7 rules 8 and 9 landed as real rejections. See
   §Effects below for how it works.
 - **Exhaustiveness is per-column, not a full usefulness matrix.** W5 checks each column's
@@ -215,7 +230,7 @@ found them is `docs/type-system-review-2026-08-13.md`.
 3. `infer_pattern` + `ensure_exhaustive_match`
 4. `unify`, `bind_var`, `apply`
 5. `generalize` / `instantiate`
-6. `unify_effects` / `unify_arrow_effects` (unifier) then `enforce_effects` (checker)
+6. `arrow_effect_meet` and `settle_group` (unifier) then `enforce_effects` (checker)
 
 ## Quick examples
 
