@@ -16,6 +16,8 @@ Goals:
 
 - `:load FILE` makes every top-level name of the file callable at the prompt, private ones
   included. `main` is a function there; loading does not run it.
+- TAB after `:load` / `:l` completes the path: directories and `.sprout` / `.spr` files, dotfiles
+  only after a typed `.`.
 - `:reload` checks the loaded file again, after an edit.
 - Prompt imports and declarations survive a `:reload` and a `:load` of the same file. A `:load`
   of a different file, or the first load, clears them (GHCi's rule) and says what it cleared.

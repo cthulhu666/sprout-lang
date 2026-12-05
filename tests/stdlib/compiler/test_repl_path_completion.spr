@@ -1,0 +1,106 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.repl as repl
+import stdlib.string as string
+import stdlib.compiler.module_loader as module_loader
+
+# TAB after `:load` / `:l` completes a file path. The pure core (`path_completion`,
+# `load_path_argument`, `path_listing_dir`) is tested over given directory entries;
+# one case at the end lists a real directory.
+
+let entries: List (String, Bool) =
+  [("alpha.sprout", false), ("alpine", true), ("notes.txt", false), ("util.spr", false),
+   (".hidden.sprout", false), (".git", true), ("Alpha2.sprout", false), ("zeta.sprout", false),
+   ("my dir", true)]
+
+# The completed line and the listed names, joined with `|`.
+fn complete(line: String) -> (String, String) =
+  match repl.load_path_argument(line) with
+  | Nothing -> ("<not a load line>", "")
+  | Just arg ->
+      match repl.path_completion(line, arg, entries) with
+      | (next, names) -> (next, string.join("|", vec_to_list(names)))
+
+fn check(state: TestState, label: String, line: String, next: String, names: String) -> Unit !{IO} =
+  assert_eq(state, label, complete(line), (next, names))
+
+fn arg_of(line: String) -> String =
+  match repl.load_path_argument(line) with
+  | Just a -> "[" ++ a ++ "]"
+  | Nothing -> "none"
+
+fn real(line: String) -> (String, String) !{IO} =
+  match repl.complete_load_path(line) with
+  | Just (next, names) -> (next, string.join("|", vec_to_list(names)))
+  | Nothing -> ("<not a load line>", "")
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    # argument extraction
+    assert_eq(state, "load arg", arg_of(":load foo/b"), "[foo/b]")
+    assert_eq(state, "l alias arg", arg_of(":l foo"), "[foo]")
+    assert_eq(state, "empty arg", arg_of(":load "), "[]")
+    assert_eq(state, "spaces only is empty", arg_of(":l   "), "[]")
+    assert_eq(state, "left-trimmed arg", arg_of(":load   a b"), "[a b]")
+    assert_eq(state, "leading blanks on the line", arg_of("  :load x"), "[x]")
+    assert_eq(state, "space inside path kept", arg_of(":load my dir/sp"), "[my dir/sp]")
+    assert_eq(state, "bare :load is not a path line", arg_of(":load"), "none")
+    assert_eq(state, ":reload is not a path line", arg_of(":reload x"), "none")
+    assert_eq(state, ":r is not a path line", arg_of(":r x"), "none")
+    assert_eq(state, "plain expression is not a path line", arg_of("alp"), "none")
+    assert_eq(state, ":type is not a path line", arg_of(":type alp"), "none")
+    # listing directory
+    assert_eq(state, "no slash lists cwd", repl.path_listing_dir(Just("/w"), "al"), Just("/w"))
+    assert_eq(state, "empty arg lists cwd", repl.path_listing_dir(Just("/w"), ""), Just("/w"))
+    assert_eq(state, "root", repl.path_listing_dir(Just("/w"), "/"), Just("/"))
+    assert_eq(state, "absolute dir as is", repl.path_listing_dir(Just("/w"), "/usr/lo"), Just("/usr/"))
+    assert_eq(state, "relative dir joins cwd", repl.path_listing_dir(Just("/w"), "sub/x"), Just("/w/sub/"))
+    assert_eq(state, "dotdot dir", repl.path_listing_dir(Just("/w/a"), "../x"), Just("/w/a/../"))
+    assert_eq(state, "PWD unset, no slash", repl.path_listing_dir(Nothing, "al"), Nothing)
+    assert_eq(state, "PWD unset, relative dir", repl.path_listing_dir(Nothing, "sub/x"), Nothing)
+    assert_eq(state, "PWD unset, absolute dir", repl.path_listing_dir(Nothing, "/usr/x"), Just("/usr/"))
+    assert_eq(state, "PWD unset, root", repl.path_listing_dir(Nothing, "/x"), Just("/"))
+    # completion
+    check(state, "single match replaces base", ":load zet", ":load zeta.sprout", "")
+    check(state, "single dir match gets slash", ":load alpi", ":load alpine/", "")
+    check(state, "dir part kept as typed", ":load sub/../zet", ":load sub/../zeta.sprout", "")
+    check(state, "alias", ":l zet", ":l zeta.sprout", "")
+    check(state, "blanks after command kept", ":load   zet", ":load   zeta.sprout", "")
+    check(state, "lcp extends and lists", ":load al", ":load alp", "alpha.sprout|alpine/")
+    check(state, "several, nothing to extend", ":load alp", ":load alp", "alpha.sprout|alpine/")
+    check(state, "no match", ":load qq", ":load qq", "")
+    check(state, "case sensitive", ":load ALP", ":load ALP", "")
+    check(state, "uppercase prefix matches uppercase entry", ":load Alp", ":load Alpha2.sprout", "")
+    check(state, "empty arg lists all, sorted", ":load ", ":load ",
+      "Alpha2.sprout|alpha.sprout|alpine/|my dir/|util.spr|zeta.sprout")
+    check(state, "hides dotfiles", ":load .", ":load .", ".git/|.hidden.sprout")
+    check(state, "dot prefix lcp", ":load .h", ":load .hidden.sprout", "")
+    check(state, "non-sprout files excluded", ":load not", ":load not", "")
+    check(state, "spr kept", ":load ut", ":load util.spr", "")
+    check(state, "space in dir name", ":load my", ":load my dir/", "")
+    check(state, "trailing slash arg lists entries", ":load sub/", ":load sub/",
+      "Alpha2.sprout|alpha.sprout|alpine/|my dir/|util.spr|zeta.sprout")
+    check(state, "absolute path", ":load /usr/zet", ":load /usr/zeta.sprout", "")
+    check(state, "root path", ":load /z", ":load /zeta.sprout", "")
+    check(state, "dotdot", ":load ../zet", ":load ../zeta.sprout", "")
+    check(state, "non-load line untouched", ":reload zet", "<not a load line>", "")
+    check(state, "identifier line untouched", "zet", "<not a load line>", "")
+    # real directory
+    match module_loader.repl_cwd() with
+    | Nothing -> ()
+    | Just dir ->
+        do
+          let base = dir ++ "/tests/fixtures/load_open/"
+          one <- real(":load " ++ base ++ "ld")
+          assert_eq(state, "real dir: single dir", one, (":load " ++ base ++ "ldo/", ""))
+          many <- real(":l " ++ base ++ "l")
+          assert_eq(state, "real dir: dirs listed", many, (":l " ++ base ++ "l", "ldo/|libmain.sprout|lop/"))
+          file <- real(":l " ++ base ++ "ldo/ma")
+          assert_eq(state, "real dir: file", file, (":l " ++ base ++ "ldo/mathy.sprout", ""))
+          gone <- real(":l " ++ base ++ "nope/x")
+          assert_eq(state, "real dir: missing dir", gone, (":l " ++ base ++ "nope/x", ""))
+          other <- real(":reload " ++ base)
+          assert_eq(state, "real dir: not a load line", other, ("<not a load line>", ""))
+    summary(state)

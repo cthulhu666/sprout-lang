@@ -10,6 +10,8 @@ import stdlib.bytes as bytes
 import stdlib.terminal as terminal
 import stdlib.string as string
 import stdlib.fs as fs
+import stdlib.fs.path as fs_path
+import stdlib.sort as sort
 
 let esc = char_to_str(27)
 
@@ -520,7 +522,125 @@ fn apply_completion(current: String, prefix: String, matches: Vec String) -> Str
   else if vec_length(matches) != 1 then current
   else string.drop_last(string.length(prefix), current) ++ vec_get_or(0, prefix, matches)
 
+# ---------------------------------------------------------------------------
+# File-path completion after `:load` / `:l`
+# ---------------------------------------------------------------------------
+
+# The path typed after `:load ` / `:l `: everything after the command word, left-trimmed
+# (spaces inside a path belong to it). Nothing for any other line, `:reload` included.
+export fn load_path_argument(line: String) -> Maybe String =
+  match load_command_rest(string.trim_left(line)) with
+  | Just rest -> Just(string.trim_left(rest))
+  | Nothing -> Nothing
+
+fn load_command_rest(line: String) -> Maybe String =
+  if string.starts_with(":load ", line) then Just(string.drop(6, line))
+  else if string.starts_with(":l ", line) then Just(string.drop(3, line))
+  else Nothing
+
+# (directory part with its trailing slash, name part) of a typed path.
+fn split_path_argument(argument: String) -> (String, String) =
+  match string.rsplit_once("/", argument) with
+  | Just (head, tail) -> (head ++ "/", tail)
+  | Nothing -> ("", argument)
+
+# The directory to list for `argument`: its directory part, resolved against `cwd` when
+# relative. Nothing when it is relative and there is no `cwd`. No `~` expansion, as `:load` has none.
+export fn path_listing_dir(cwd: Maybe String, argument: String) -> Maybe String =
+  let (dir, _) = split_path_argument(argument)
+  in
+    if dir == "" then cwd
+    else if fs_path.is_absolute(dir) then Just(dir)
+    else
+      match cwd with
+      | Just base -> Just(fs_path.join(base, dir))
+      | Nothing -> Nothing
+
+fn path_base(argument: String) -> String =
+  let (_, base) = split_path_argument(argument)
+  in base
+
+fn is_path_candidate(base: String, entry: (String, Bool)) -> Bool =
+  let (name, is_dir) = entry
+  in
+    string.starts_with(base, name)
+      && (!string.starts_with(".", name) || string.starts_with(".", base))
+      && (is_dir || string.ends_with(".sprout", name) || string.ends_with(".spr", name))
+
+fn path_entry_display(entry: (String, Bool)) -> String =
+  let (name, is_dir) = entry
+  in if is_dir then name ++ "/" else name
+
+fn common_prefix_length(a: String, b: String, index: Int, limit: Int) -> Int =
+  if index >= limit then index
+  else if char_at(a, index) == char_at(b, index) then common_prefix_length(a, b, index + 1, limit)
+  else index
+
+fn common_prefix(a: String, b: String) -> String =
+  string.take(common_prefix_length(a, b, 0, min(string.length(a), string.length(b))), a)
+
+fn longest_common_prefix(names: List String) -> String =
+  match names with
+  | Nil -> ""
+  | Cons first rest -> list_fold(common_prefix, first, rest)
+
+# Completes `argument` (the path in `line`) over the entries (name, is a directory) of its
+# directory. Gives the new line and the names to list. One match fills it in; several extend
+# the name part to their longest common prefix and list them; none changes nothing.
+export fn path_completion(line: String, argument: String, entries: List (String, Bool)) -> (String, Vec String) =
+  let (dir, base) = split_path_argument(argument)
+  in
+    match sort.sort(list_map(path_entry_display, list_filter(is_path_candidate(base, _), entries))) with
+    | [] -> (line, vec_empty())
+    | [only] -> (path_line(line, argument, dir, only), vec_empty())
+    | matches ->
+        let common = longest_common_prefix(matches)
+        in (
+          path_line(line, argument, dir, if string.length(common) > string.length(base) then common else base),
+          vec_from_list(matches)
+        )
+
+fn path_line(line: String, argument: String, dir: String, name: String) -> String =
+  string.drop_last(string.length(argument), line) ++ dir ++ name
+
+fn classify_path_entries(dir: String, names: List String, acc: List (String, Bool)) -> List (String, Bool) !{IO} =
+  match names with
+  | Nil -> acc
+  | Cons name rest -> classify_path_entries(dir, rest, Cons((name, fs.is_dir(fs_path.join(dir, name))), acc))
+
+# Path completion of `line`: Nothing when it is not `:load PATH` / `:l PATH`. A directory that
+# cannot be listed completes nothing.
+export fn complete_load_path(line: String) -> Maybe (String, Vec String) !{IO} =
+  match load_path_argument(line) with
+  | Nothing -> Nothing
+  | Just argument -> Just(complete_load_argument(line, argument, module_loader.repl_cwd()))
+
+fn complete_load_argument(line: String, argument: String, cwd: Maybe String) -> (String, Vec String) !{IO} =
+  match path_listing_dir(cwd, argument) with
+  | Nothing -> (line, vec_empty())
+  | Just dir ->
+      match fs.list_dir(dir) with
+      | Err _ -> (line, vec_empty())
+      | Ok names ->
+          path_completion(line, argument, classify_path_entries(dir, list_filter(string.starts_with(path_base(argument), _), names), Nil))
+
+fn list_path_names(names: Vec String) -> Unit !{IO} =
+  if vec_length(names) == 0 then ()
+  else
+    do
+      terminal.write("\r\n")
+      render_interactive_match_lines(names)
+
 fn complete_current_line(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int) -> Maybe String !{IO} =
+  match complete_load_path(current) with
+  | Just (next, names) ->
+      do
+        list_path_names(names)
+        redraw_input(prompt, next, string.length(next))
+        interactive_read_line_loop(prompt, history, session, completion_cache, next, string.length(next), -1, next)
+  | Nothing -> complete_identifier_at_cursor(prompt, history, session, completion_cache, current, cursor)
+
+fn complete_identifier_at_cursor(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int) -> Maybe String !{IO} =
   match completion_candidates_local(current, session, completion_cache) with
   | (prefix, matches) ->
       if prefix == "" then interactive_read_line_loop(prompt, history, session, completion_cache, current, string.length(current), -1, current)
