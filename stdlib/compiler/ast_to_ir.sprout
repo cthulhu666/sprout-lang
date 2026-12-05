@@ -7656,15 +7656,70 @@ fn emit_worker_fn(worker_name: String, self_name: String, params: List ast.Param
         | (wfn2, wnext2) -> Ok((wfn2, wnext2, list_reverse(lifted)))
 
 # What the worker passes (pre-pass and emit) both need, built once per compile: `callees` are the
-# matched callees plus the producers of argument sites, `argw` the consumers that get an
-# `@<fn>_argw`, `decls` the fn/extern decls by name, `adt_index` the ADT ctor index.
+# matched callees plus the producers of argument sites, closed over tail calls
+# (`close_over_tail_calls`); `argw` the consumers that get an `@<fn>_argw`, `decls` the fn/extern
+# decls by name, `adt_index` the ADT ctor index.
 export type WorkerPlan (..) = (callees: Set, argw: Set, decls: Dict typed_ast.TypedDecl,
                                adt_index: Dict (List (Int, Int)))
 
 export fn worker_plan(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerPlan =
   let scan = scan_workers(decls, penv)
-  in WorkerPlan(callees = set_union(scan.matched, scan.producers), argw = scan.consumers,
-                decls = build_worker_decls(decls), adt_index = penv.adt_index)
+      worker_decls = build_worker_decls(decls)
+  in WorkerPlan(callees = close_over_tail_calls(set_union(scan.matched, scan.producers),
+                                                worker_decls, penv),
+                argw = scan.consumers, decls = worker_decls, adt_index = penv.adt_index)
+
+# A worker that tail-calls `g` returns `g`'s result as it is, so `g` needs a worker too or the
+# call stays boxed (a `Just` built per hit, then repacked). Adds every such `g` to a fixpoint, so
+# a chain f -> g -> h gets all three. Collection stays shadow-free, a superset of what
+# `translate_tail_unboxed` chains to (translation ⊆ collection).
+fn close_over_tail_calls(seed: Set, worker_decls: Dict typed_ast.TypedDecl, penv: ProgEnv) -> Set =
+  close_tail_work(set_to_list(seed), seed, worker_decls, penv)
+
+fn close_tail_work(work: List String, acc: Set, worker_decls: Dict typed_ast.TypedDecl,
+                   penv: ProgEnv) -> Set =
+  match work with
+  | Nil -> acc
+  | Cons f rest ->
+      match list_fold(\ (st, g) -> add_tail_callee(g, st), (rest, acc),
+                      tail_callees(f, worker_decls, penv)) with
+      | (work2, acc2) -> close_tail_work(work2, acc2, worker_decls, penv)
+
+fn add_tail_callee(g: String, st: (List String, Set)) -> (List String, Set) =
+  match st with
+  | (work, acc) -> if set_member(g, acc) then st else (Cons(g, work), set_insert(g, acc))
+
+# The top-level fns `f`'s body tail-calls where `translate_tail_unboxed` would chain: through `if`
+# arms and the sole constructor arm of a match (not a tuple result, which repacks). A callee needs
+# a Sprout body, a known result representation, a free `@g_worker` name and a group other than
+# `f`'s.
+fn tail_callees(f: String, worker_decls: Dict typed_ast.TypedDecl, penv: ProgEnv) -> List String =
+  match dict_get(f, worker_decls) with
+  | Just (typed_ast.TFnDecl _ _ _ _ _ body) ->
+      list_filter(\g -> tail_callee_ok(f, g, worker_decls, penv), tail_calls(body, penv, Nil))
+  | _ -> Nil
+
+fn tail_callee_ok(f: String, g: String, worker_decls: Dict typed_ast.TypedDecl, penv: ProgEnv) -> Bool =
+  g != f
+  && set_member(g, penv.top_level)
+  && cpr_result_known(g, penv.fn_arities)
+  && !set_member(g, group_of(f, penv))
+  && !set_member(g ++ "_worker", penv.top_level)
+  && (match dict_get(g, worker_decls) with
+      | Just (typed_ast.TFnDecl _ _ _ _ _ _) -> true
+      | _ -> false)
+
+fn tail_calls(body: typed_ast.TypedExpr, penv: ProgEnv, acc: List String) -> List String =
+  match body with
+  | typed_ast.TIf _ t e _ _ -> tail_calls(e, penv, tail_calls(t, penv, acc))
+  | typed_ast.TMatch _ arms _ _ ->
+      match (scalar_tuple_width(penv.transparent, typed_ast.typed_expr_type(body)), arms) with
+      | (Nothing, [typed_ast.TypedMatchBranch(ast.ConstructorPattern _ cargs _) arm_body]) ->
+          if all_var_or_wild(cargs) then tail_calls(arm_body, penv, acc) else acc
+      | _ -> acc
+  | typed_ast.TCall (typed_ast.TVar name _ _) _ _ _ ->
+      if dict_member(name, penv.ctors) then acc else Cons(name, acc)
+  | _ -> acc
 
 # What one pass over every body finds, all shadow-free supersets of what the routers route
 # (translation ⊆ collection): `matched` callees whose result is taken apart in place, `producers`

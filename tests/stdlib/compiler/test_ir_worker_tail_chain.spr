@@ -1,0 +1,152 @@
+module main
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.string as string
+import stdlib.fs as fs
+import testsupport.envvar as envvar
+
+# A CPR worker collected because a caller matches on it tail-calls its callee. That callee has no
+# caller that takes it apart, so it had no worker: `@wrap_worker` called the BOXED callee, which
+# built a `Just` per hit, then repacked it. Worker collection now follows tail calls, so the
+# callee gets `@g_worker` and the wrapper's worker tail-calls it.
+
+fn ir_text(r: compiler.IrFullResult) -> String =
+  match r with
+  | compiler.IrFullOk ir -> ir
+  | compiler.IrFullFail _ -> ""
+
+fn compile(stdlib_root: String, name: String, src: String) -> String !{IO} =
+  do
+    let path = "/tmp/sprout_test_ir_worker_tail_chain_" ++ name ++ ".sprout"
+    fs.write_text(path, src)
+    r <- compiler.compile_full_ir(source.FilePath(path), source.StdlibRoot(stdlib_root))
+    ir_text(r)
+
+# The text of `define i128 @<name>_worker(...)` up to the next `define`, or a sentinel when the
+# worker is missing, so no check can pass on a compile error or an absent worker.
+fn worker_of(ir: String, name: String) -> String =
+  match string.find("define i128 @$entry." ++ name ++ "_worker(", ir) with
+  | Nothing -> "WORKER MISSING"
+  | Just start -> cut_at_next_define(string.slice(start, string.length(ir) - start, ir))
+
+fn cut_at_next_define(rest: String) -> String =
+  match string.find("\ndefine ", string.slice(1, string.length(rest) - 1, rest)) with
+  | Nothing -> rest
+  | Just stop -> string.slice(0, stop + 1, rest)
+
+fn has(hay: String, needle: String) -> Bool = string.contains(needle, hay)
+
+# Absence counts only in a worker that exists.
+fn lacks(worker: String, needle: String) -> Bool =
+  worker != "WORKER MISSING" && !string.contains(needle, worker)
+
+# A generic tree walk at String keys, behind a non-generic wrapper over a one-constructor type:
+# the shape of `dict_get` over `dtree_get`. The walk specialises to `tget$spec_String`.
+let tree_src: String =
+  "type Tree k v =\n" ++
+  "  | Tip\n" ++
+  "  | Bin Int k v (Tree k v) (Tree k v)\n" ++
+  "type Box v =\n" ++
+  "  | Box (Tree String v)\n" ++
+  "fn tget(key: k, m: Tree k v) -> Maybe v where Ord k =\n" ++
+  "  match m with\n" ++
+  "  | Tip -> Nothing\n" ++
+  "  | Bin _ k2 v l r ->\n" ++
+  "      let c = compare(key, k2)\n" ++
+  "      in if c < 0 then tget(key, l) else if c > 0 then tget(key, r) else Just(v)\n" ++
+  "fn box_get(key: String, b: Box v) -> Maybe v =\n" ++
+  "  match b with\n" ++
+  "  | Box t -> tget(key, t)\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  match box_get(\"a\", Box(Bin(1, \"a\", 1, Tip, Tip))) with\n" ++
+  "  | Just v -> print(int_to_string(v))\n" ++
+  "  | Nothing -> print(\"none\")\n"
+
+# f -> g -> h, each a direct tail call; only `f` is matched on.
+let chain_src: String =
+  "type Chain = End | Link Int Chain\n" ++
+  "fn h(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> if x == k then Just(x * 2) else h(rest, k)\n" ++
+  "fn g(xs: Chain, k: Int) -> Maybe Int = if k < 0 then Nothing else h(xs, k)\n" ++
+  "fn f(xs: Chain, k: Int) -> Maybe Int = g(xs, k)\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  match f(Link(1, Link(2, End)), 2) with\n" ++
+  "  | Just v -> print(int_to_string(v))\n" ++
+  "  | Nothing -> print(\"none\")\n"
+
+# `f` calls `g` in a `let`, and `big` reads the result, so the call is not a tail: `g` has no
+# worker. `f` still has one (`main` matches on it).
+let not_tail_src: String =
+  "type Chain = End | Link Int Chain\n" ++
+  "fn big(m: Maybe Int) -> Bool =\n" ++
+  "  match m with\n" ++
+  "  | Just v -> v > 10\n" ++
+  "  | Nothing -> false\n" ++
+  "fn g(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> if x == k then Just(x * 2) else g(rest, k)\n" ++
+  "fn f(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  let r = g(xs, k)\n" ++
+  "  in if big(r) then r else Nothing\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  match f(Link(1, Link(2, End)), 2) with\n" ++
+  "  | Just v -> print(int_to_string(v))\n" ++
+  "  | Nothing -> print(\"none\")\n"
+
+fn check_tree(state: TestState, ir: String) -> Unit !{IO} =
+  let walk = worker_of(ir, "tget$spec_String")
+      wrapper = worker_of(ir, "box_get")
+  in
+    do
+      assert_true(state, "tree: the wrapper has a worker", wrapper != "WORKER MISSING")
+      assert_true(state, "tree: the walk has a worker", walk != "WORKER MISSING")
+      assert_true(state, "tree: the wrapper tail-calls the walk's worker",
+                  has(wrapper, "@$entry.tget$spec_String_worker("))
+      assert_true(state, "tree: the wrapper does not call the boxed walk",
+                  lacks(wrapper, "call i64 @$entry.tget$spec_String("))
+      assert_true(state, "tree: the wrapper allocates nothing", lacks(wrapper, "@sprout_alloc_obj("))
+      assert_true(state, "tree: the walk returns its exits unboxed", lacks(walk, "@sprout_alloc_obj("))
+      assert_true(state, "tree: the walk has no repack", lacks(walk, "wrepack_hit_"))
+      assert_true(state, "tree: the walk loops", has(walk, "tco_loop"))
+
+fn check_chain(state: TestState, ir: String) -> Unit !{IO} =
+  let wf = worker_of(ir, "f")
+      wg = worker_of(ir, "g")
+      wh = worker_of(ir, "h")
+  in
+    do
+      assert_true(state, "chain: f has a worker", wf != "WORKER MISSING")
+      assert_true(state, "chain: g has a worker", wg != "WORKER MISSING")
+      assert_true(state, "chain: h has a worker", wh != "WORKER MISSING")
+      assert_true(state, "chain: f calls g's worker", has(wf, "@$entry.g_worker("))
+      assert_true(state, "chain: g calls h's worker", has(wg, "@$entry.h_worker("))
+      assert_true(state, "chain: f does not call the boxed g", lacks(wf, "call i64 @$entry.g("))
+      assert_true(state, "chain: g does not call the boxed h", lacks(wg, "call i64 @$entry.h("))
+      assert_true(state, "chain: h allocates nothing", lacks(wh, "@sprout_alloc_obj("))
+
+fn check_not_tail(state: TestState, ir: String) -> Unit !{IO} =
+  do
+    assert_true(state, "not tail: f has a worker", worker_of(ir, "f") != "WORKER MISSING")
+    assert_true(state, "not tail: g has no worker", worker_of(ir, "g") == "WORKER MISSING")
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match envvar.read("SPROUT_STDLIB_ROOT") with
+    | Nothing -> ()
+    | Just stdlib_root ->
+        do
+          tree_ir <- compile(stdlib_root, "tree", tree_src)
+          chain_ir <- compile(stdlib_root, "chain", chain_src)
+          not_tail_ir <- compile(stdlib_root, "not_tail", not_tail_src)
+          assert_true(state, "tree source compiles", tree_ir != "")
+          assert_true(state, "chain source compiles", chain_ir != "")
+          assert_true(state, "not-tail source compiles", not_tail_ir != "")
+          check_tree(state, tree_ir)
+          check_chain(state, chain_ir)
+          check_not_tail(state, not_tail_ir)
+    summary(state)
