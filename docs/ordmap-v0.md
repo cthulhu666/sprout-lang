@@ -131,6 +131,15 @@ constructors named `DictTip`/`DictBin` so they cannot clash with a user's `Tip` 
 redefine `Dict v` as `Dict (OrdMap String v)`, keeping every `dict_*` signature, so no caller
 changes. Reseed, then measure against §6. The numbers go into this doc whichever way they fall.
 
+*Result, 2026-12-05* (`bench/results-2026-12-05-ordmap-stage2.md`, branch
+`scratch/ordmap-stage2`). The first run failed §6.1: the separate-link self-compile, the one the
+release ships, was +6.6%. The tree lookup had no CPR worker, so every hit allocated a `Just`;
+#983 closed the worker set over tail calls. Rerun on top of it: self-compile +0.9% (separate) and
+−0.8% (whole-program), every workload within −1.4% to +1.3%, compiler output byte-identical.
+**Stage 2 passes.** `nospec` costs 9%. `rooting-cost-gate`'s `map` arm measures nothing once
+`Dict` allocates no C maps; stage 3 replaces it. The tree is generic `DictTree k v`, unexported,
+with `DictTip`/`DictBin`, so §10 is what stage 3 waits on.
+
 **Stage 3: the migration, only if stage 2 passes and §10 is decided.**
 
 - **Order of commits.** `just refresh-seed` links the committed seed against the current runtime,
