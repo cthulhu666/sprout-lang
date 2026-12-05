@@ -137,9 +137,10 @@ everywhere (spec §3). `print` is out: it needs `ToString`.
   of the binding-group graph, so declaration order is not significant for it; a `let` in a
   recursive group, or one that reads itself, is rejected (§7 rule 16). The printer still writes
   `let`s first.
-- A top-level `let` generalises only when its initialiser is a syntactic value. The compiler does
-  this (`is_syntactic_value` in `infer.sprout`); the spec does not say so. The model follows the
-  spec, so the oracle is expected to flag it as a spec gap (§6).
+- A top-level `let` generalises only when its initialiser is a syntactic value (§5.2, the value
+  restriction; `Expr.isValue` in `Syntax.lean`, `is_syntactic_value` in `infer.sprout`). Any other
+  initialiser whose type keeps a free variable is rejected (`value-restriction`), and
+  `GroupTy.letG` carries the same premise.
 - Exhaustiveness is per column (§5.5). Top-level unreachable branches are an error (§5.5,
   "Unreachable top-level branches").
 - Linearity: a declared `linear` ADT; a type that contains one structurally, not through an arrow
@@ -290,13 +291,13 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      stored arity differs (a result variable solved to an arrow later).
      The oracle's findings are in `formal/oracle/ALLOWLIST`, each with a witness: one compiler gap
      (an effectful `let` right-hand side, spec §5.2.1, already scheduled in `try-propagate-v0.md`),
-     one spec gap (the compiler's value restriction on a top-level `let`, which the spec does not
-     state), and three findings since closed with their allowlist entries: a top-level `let`
-     calling a non-generalised pure function value was rejected as impure, the same value passed
-     to an `!{IO}` slot was read back as IO at its other uses, and a peer join of a nested join
-     with an `!{IO}` function was order-dependent. A top-level `let`'s type is read at its floor
-     (`run/effect_nongen_let_ok.spr`), and a join no longer depends on branch order
-     (`run/effect_peer_join_nested_order_ok.spr`). The open spec gaps and compiler bugs are
+     and four findings since closed with their allowlist entries. The spec did not state the
+     compiler's value restriction on a top-level `let`; §5.2 now does, and the model follows it.
+     A top-level `let` calling a non-generalised pure function value was rejected as impure, the
+     same value passed to an `!{IO}` slot was read back as IO at its other uses, and a peer join
+     of a nested join with an `!{IO}` function was order-dependent. A top-level `let`'s type is
+     read at its floor (`run/effect_nongen_let_ok.spr`), and a join no longer depends on branch
+     order (`run/effect_peer_join_nested_order_ok.spr`). The open spec gaps and compiler bugs are
      `BACKLOG.md` entries.
    - **1b (landed): T2**, inference soundness, and the axiom check of §7. One PR per step, in this
      order:

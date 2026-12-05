@@ -1,0 +1,5 @@
+# Fixed by a concrete annotation: the type has no free variable.
+
+let c: List Int = if true then Nil else Nil
+
+fn main() -> Unit !{IO} = print("ok")

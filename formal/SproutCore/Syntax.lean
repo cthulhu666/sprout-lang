@@ -204,6 +204,22 @@ inductive Step where
 
 end
 
+mutual
+/-- The compiler's syntactic values (`ast.is_syntactic_value`, spec §5.2): a literal, a variable
+or constructor named alone, a lambda, a tuple of values, a constructor applied to values. Every
+other form is not, including `!e` and a `do` block. A list literal is `Nil`/`Cons` calls before
+the compiler asks, so it needs no case here. -/
+def Expr.isValue : Expr → Bool
+  | .var _ | .int _ | .bool _ | .str _ | .unit | .lam .. | .ctor _ => true
+  | .tup es => Expr.isValueList es
+  | .app (.ctor _) args => Expr.isValueList args
+  | _ => false
+
+def Expr.isValueList : List Expr → Bool
+  | [] => true
+  | e :: es => e.isValue && Expr.isValueList es
+end
+
 /-- Declarations. A `fn` with `sig = none` omits its return type and is pure; with
 `sig = some (r, e)` it writes `-> r` and `!{IO}` when `e = .io`. `main` is the zero-parameter
 entry point and is never referenced. -/

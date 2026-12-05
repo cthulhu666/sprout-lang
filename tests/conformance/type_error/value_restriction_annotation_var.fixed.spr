@@ -1,0 +1,5 @@
+# Fixed by a concrete annotation: the type has no free variable.
+
+let a: List Int = list_reverse(Nil)
+
+fn main() -> Unit !{IO} = print("ok")

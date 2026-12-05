@@ -564,7 +564,7 @@ theorem idCall {Γ : Ctx} {b : Binding} {a : Expr} {t : Ty} (hb : Γ.lookup "id"
     (FlowsAll.cons _ _ _ _ hf FlowsAll.nil)
 
 /-- `let id = \x -> x` and `let p = (id(1), id(true))`: a top-level `let` generalises, so `id` is
-used at two types (spec §7 rule 16). -/
+used at two types (spec §7 rule 16). `p` is a non-value, and its type is closed (spec §5.2). -/
 def okLetGen : Program :=
   ⟨[.letD "id" none (.lam "x" none (.var "x")),
     .letD "p" none (.tup [.app (.var "id") [.int 1], .app (.var "id") [.bool true]])]⟩
@@ -573,10 +573,11 @@ theorem okLetGen_typed : okLetGen.Typed := by
   refine Program.typed_nomain (hm := by simp [okLetGen])
     (Groups.cons1
       (GroupTy.letG _ "id" none _ (mkArr [.skolem 0] (.skolem 0) .pure)
-        ⟨1, .arr [.gen 0] (.gen 0) .pure⟩ ?lam trivial ⟨rfl, rfl, [0], rfl, by decide, rfl⟩)
+        ⟨1, .arr [.gen 0] (.gen 0) .pure⟩ ?lam trivial ⟨rfl, rfl, [0], rfl, by decide, rfl⟩
+        (Or.inl rfl))
       (Groups.cons1
         (GroupTy.letG _ "p" none _ (.tup [.int, .bool]) ⟨0, .tup [.int, .bool]⟩
-          ?pair trivial ⟨rfl, rfl, [], rfl, by decide, rfl⟩)
+          ?pair trivial ⟨rfl, rfl, [], rfl, by decide, rfl⟩ (Or.inr rfl))
         (Groups.nil _)))
   case lam =>
     exact HasType.lam _ "x" none _ (.skolem 0) (.skolem 0) .pure rfl
@@ -1041,7 +1042,7 @@ theorem c5_typed : c5.Typed := by
     (Groups.cons1
       (GroupTy.letG _ "shout" none _ (mkArr [.str] .unit .io) ⟨0, mkArr [.str] .unit .io⟩ ?lam
         trivial
-        ⟨rfl, rfl, [], rfl, by decide, rfl⟩)
+        ⟨rfl, rfl, [], rfl, by decide, rfl⟩ (Or.inl rfl))
       (Groups.nil _))
   exact HasType.lam _ "s" none _ .str .unit .io rfl
     (printCall rfl (HasType.var _ _ (.local .str) _ rfl rfl))
@@ -1063,7 +1064,7 @@ theorem okLetAnnIO_typed : okLetAnnIO.Typed := by
   · refine Groups.cons1
       (GroupTy.letG _ "f" _ _ (.arr [.arr [.int] .int .pure, .int] .int .pure)
         ⟨0, .arr [.arr [.int] .int .pure, .int] .int .pure⟩ ?lam ?ann
-        ⟨rfl, rfl, [], rfl, by decide, rfl⟩)
+        ⟨rfl, rfl, [], rfl, by decide, rfl⟩ (Or.inl rfl))
       (Groups.nil _)
     case lam =>
       exact HasType.lam _ "h" _ _ (.arr [.int] .int .pure) (.arr [.int] .int .pure) .pure

@@ -1,0 +1,6 @@
+# A top-level `let` bound to an `if` is a non-value, so its type is not generalised.
+
+let c = if true then Nil else Nil
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

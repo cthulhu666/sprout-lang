@@ -999,7 +999,8 @@ def inferFnGroup (rules : Rules) (base : Env) (fns : List FnInfo) : M Env := do
       out := (f.name, .fnPoly f.params.length n t') :: out
   return out ++ base
 
-/-- A top-level `let`: pure initialiser, generalised. -/
+/-- A top-level `let`: pure initialiser, generalised when it is a syntactic value; any other
+initialiser whose type keeps a free variable is an error (spec §5.2). -/
 def inferLet (rules : Rules) (base : Env) (name : String) (ann : Option Ty) (init : Expr) :
     M Env := do
   let (t, e) ← infer rules base init
@@ -1013,6 +1014,9 @@ def inferLet (rules : Rules) (base : Env) (name : String) (ann : Option Ty) (ini
     let a' ← elabTy rules.tab (fun s => (sks.lookup s).getD .unit) a
     flow rules.tab.variance t a'
   let (n, t') ← generalize [] t
+  -- spec §5.2: only a syntactic value generalises
+  unless init.isValue || n == 0 do
+    reject "value-restriction" "non-value `let` has a type with a free variable"
   return (name, .poly n t') :: base
 
 inductive Node where

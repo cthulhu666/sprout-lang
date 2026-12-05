@@ -210,7 +210,8 @@
     different types: the first use to constrain it commits it, and a second use
     that disagrees is a compile error. Once the body is inferred, the declaration
     generalizes over whatever remains free in its own type — so
-    `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter.
+    `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter. A top-level
+    `let` generalises only when its initializer is a syntactic value (§5.2).
 
     This is Hindley-Milner's rule for a declaration group (Haskell 2010 §4.5.2):
     infer without universal quantification, then generalize at the boundary. It
