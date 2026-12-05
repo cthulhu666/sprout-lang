@@ -908,6 +908,10 @@ structure FnInfo where
   params : List (String × Option Ty)
   sig : Option (Ty × Eff)
   body : Expr
+  /-- The effect a call of the member performs when `sig` is omitted: spec §7 rule 8, a
+  declaration with no return type has the row its body performs. `inferFnGroupFix` sets it; it is
+  read only where `sig` is `none`. -/
+  eo : Eff := .pure
   deriving Inhabited
 
 def FnInfo.complete (f : FnInfo) : Bool :=
@@ -951,7 +955,7 @@ def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
       match t.retSig e with
       | some (t', e') => do pure (← elabTy tab m t', e')
       | none => reject "ill-formed" "two effects on one arrow"
-    | none => do pure (← fresh, Eff.pure)
+    | none => do pure (← fresh, f.eo)
   pure (ps, r, e, mkArr ps r e)
 
 /-- A body is checked against the declared return type and effect. -/
@@ -968,6 +972,14 @@ def FnInfo.scheme (f : FnInfo) (tab : Table) : M (Nat × Ty) := do
   let m := fun s => match vs.findIdx? (· == s) with | some i => Ty.gen i | none => Ty.unit
   let (_, _, _, t) ← f.build tab m
   pure (vs.length, t)
+
+/-- A body's effect, with its type flowed into the declared result as `checkBody` does, and no
+check against the declared effect. -/
+def bodyEff (rules : Rules) (env : Env) (params : List (String × Ty)) (ret : Ty) (body : Expr) :
+    M Eff := do
+  let (tb, eb) ← infer rules (bindPat env params) body
+  flow rules.tab.variance tb ret
+  pure eb
 
 def inferFnGroup (rules : Rules) (base : Env) (fns : List FnInfo) : M Env := do
   -- spec §7 rule 16: a group is typed monomorphically, then generalised at the boundary.
@@ -998,6 +1010,64 @@ def inferFnGroup (rules : Rules) (base : Env) (fns : List FnInfo) : M Env := do
       let (n, t') ← generalize [] t
       out := (f.name, .fnPoly f.params.length n t') :: out
   return out ++ base
+
+/-- The first two loops of `inferFnGroup`, reporting what each member's body performs instead of
+checking it: the effect for a member with no return type, `pure` for a written one. -/
+def probeGroup (rules : Rules) (base : Env) (fns : List FnInfo) : M (List Eff) := do
+  let mut groupEnv : Env := []
+  let mut built : List (FnInfo × List Ty × Ty × Eff × Ty × Option (Nat × Ty)) := []
+  for f in fns do
+    let vs := f.writtenVars
+    let mut sks := []
+    for v in vs do sks := sks ++ [(v, ← freshSkolem)]
+    let m := fun s => (sks.lookup s).getD .unit
+    let (ps, r, e, t) ← f.build rules.tab m
+    let sch ← if f.complete then some <$> f.scheme rules.tab else pure none
+    built := built ++ [(f, ps, r, e, t, sch)]
+    match sch with
+    | some (n, sc) => groupEnv := (f.name, .fnPoly f.params.length n sc) :: groupEnv
+    | none => groupEnv := (f.name, .fnMono f.params.length t) :: groupEnv
+  let env := groupEnv ++ base
+  let mut needs : List Eff := []
+  for (f, ps, r, _, _, _) in built do
+    let params := (f.params.map (·.1)).zip ps
+    let eb ← bodyEff rules env params r f.body
+    needs := needs ++ [if f.sig.isNone then eb else Eff.pure]
+  return needs
+
+/-- `probeGroup` from the current state, which it leaves as it was. A rejection ends the probe
+with nothing performed, and `inferFnGroup` then reports it; running out of fuel is passed on. -/
+def probeAt (rules : Rules) (base : Env) (fns : List FnInfo) : M (List Eff) := do
+  let s ← get
+  let needs ← try probeGroup rules base fns catch
+    | .reject .. => pure (fns.map fun _ => Eff.pure)
+    | .fuel => throw .fuel
+  set s
+  pure needs
+
+/-- `fns` with the effects `effs` assumed for omitted return types, in order. A short list leaves
+the rest as they are. -/
+def FnInfo.withEos : List FnInfo → List Eff → List FnInfo
+  | [], _ => []
+  | f :: fs, [] => f :: FnInfo.withEos fs []
+  | f :: fs, e :: es => { f with eo := e } :: FnInfo.withEos fs es
+
+/-- spec §7 rule 8: the effects of a group's members with no return type, the least fixpoint of
+what their bodies perform on `pure ≤ io`. Each round assumes `effs`, probes the bodies and joins
+what they perform into `effs`; a body only performs more when a callee does, so it ends within
+one round per member. -/
+def groupEffs (rules : Rules) (base : Env) (fns : List FnInfo) : Nat → List Eff → M (List Eff)
+  | 0, effs => pure effs
+  | k + 1, effs => do
+    let needs ← probeAt rules base (FnInfo.withEos fns effs)
+    let effs' := List.zipWith Eff.join effs needs
+    if effs' == effs then pure effs else groupEffs rules base fns k effs'
+
+/-- `inferFnGroup`, with each member's omitted return type given the effect its body performs. The
+group is checked once against the effects found, so a wrong probe can only reject, never accept. -/
+def inferFnGroupFix (rules : Rules) (base : Env) (fns : List FnInfo) : M Env := do
+  let effs ← groupEffs rules base fns (fns.length + 1) (fns.map (·.eo))
+  inferFnGroup rules base (FnInfo.withEos fns effs)
 
 /-- A top-level `let`: pure initialiser, generalised. -/
 def inferLet (rules : Rules) (base : Env) (name : String) (ann : Option Ty) (init : Expr) :
@@ -1074,7 +1144,7 @@ def checkPlan (p : Program) : Except CErr Plan := do
   let mut mains : List (Nat × Option (Ty × Eff) × Expr) := []
   for d in p.decls do
     match d with
-    | .fn n ps sg b => nodes := nodes.push (.fnN ⟨n, ps, sg, b⟩)
+    | .fn n ps sg b => nodes := nodes.push (.fnN { name := n, params := ps, sig := sg, body := b })
     | .letD n a i => nodes := nodes.push (.letN n a i)
     | .mainFn sg b => mains := mains ++ [(nodes.size, sg, b)]
     | .typeD .. => pure ()
@@ -1132,7 +1202,7 @@ def runPlan (rules : Rules) (pl : Plan) : M Unit := do
     | _ =>
       if fnMembers.length != members.length then
         reject "let-in-group" "a top-level `let` in a recursive group"
-      env ← inferFnGroup rules env fnMembers
+      env ← inferFnGroupFix rules env fnMembers
   for (_, sg, body) in pl.mains do
     -- spec §10.10 / §7 rule 10: `main` is `fn main() -> Unit !{IO}` (or `Int !{IO}`), written out
     -- (not elaborated: `Unit` and `Int` are the only types it may write, and neither is ill-kinded)

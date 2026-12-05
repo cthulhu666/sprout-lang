@@ -70,15 +70,15 @@ Define strict, beginner-friendly evaluation semantics for a statically typed, fu
 - Tradeoff: Requires stronger type-checker implementation and high-quality diagnostics.
 
 11. Effects are attached to function types in v0.
-- Semantics: effectful functions are annotated explicitly, for example `fn main() -> Unit !{IO} = ...`; omitted effect annotations mean purity.
+- Semantics: effectful functions are annotated explicitly, for example `fn main() -> Unit !{IO} = ...`; an omitted effect annotation means purity where a return type is written, and a declaration that writes no return type has its row inferred (`fn go(f, x) = f(x)` takes the effect of `f`).
 - Rationale: This keeps runtime interaction explicit without changing Sprout's strict execution model.
 - Tradeoff: v0 currently supports closed effects with the built-in `IO` label plus restricted singleton effect variables such as `!{e}`; mixed/open rows and richer effect labels are still deferred.
-- Status: annotations are **enforced**, not documentation — a body that performs IO under a pure signature is rejected (spec §7 rule 8), and a signature may quantify at most one effect variable (rule 9). Landed 2026-08-16; see `docs/effect-enforcement-v0.md`. The rule is *inferred ⊑ declared*, so over-declaring `!{IO}` is accepted.
+- Status: annotations are **enforced**, not documentation — a body that performs IO under a pure signature is rejected (spec §7 rule 8), and a signature may quantify at most one effect variable (rule 9). Landed 2026-08-16; see `docs/effect-enforcement-v0.md`. The rule is *inferred ⊑ declared*, so over-declaring `!{IO}` is accepted. A written row also bounds the effect variables of the body, and a declaration with no return type is judged by its inferred row, not against a written one (`docs/effect-handlers-v0.md` §6.13).
 
 ## v0 Positioning
 - Default evaluation strategy: strict.
 - Beginner promise: explicit behavior, deterministic execution, clear diagnostics.
 - Annotation stance: infer types wherever they can be determined unambiguously without compromising implementation simplicity, predictable behavior, or diagnostic quality; keep explicit annotations available for clarity.
-- v0 effect model: functions are pure by default; effectful functions use explicit `!{IO}` annotations, and higher-order helpers may abstract over a single effect variable with `!{e}`.
+- v0 effect model: a function that writes a return type is pure unless it writes a row; a function that writes none has its row inferred; effectful functions use explicit `!{IO}` annotations, and higher-order helpers may abstract over a single effect variable with `!{e}`.
 - Memory-management stance: keep memory management abstract at the core-language level unless Sprout explicitly introduces visible ownership, lifetime, destructor, or allocator semantics; runtime/profile documents must state any concrete strategy separately.
 - Future extension path: mixed/open effect rows, additional effect labels, and explicit laziness can be added in later milestones without changing default strict evaluation.

@@ -12,7 +12,9 @@ Multiple parameters in a declaration are surface syntax for a function whose
 type is written with nested arrows. For example, `fn add(x: Int, y: Int) ->
 Int` has type `Int -> Int -> Int`.
 
-Omitted effect annotations mean the function is pure. In v0, the only built-in
+A declaration that writes a return type and no effect annotation is pure. A declaration that
+writes no return type has its effect row inferred from its body (§7 rule 8). An instance
+method's omitted row is pure, and an `extern fn` writes its row. In v0, the only built-in
 effect label is `IO`.
 
 **A name may be declared at most once at a module's top level.** A second `fn`

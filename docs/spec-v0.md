@@ -550,7 +550,8 @@ Type forms:
 
 For this v0 milestone, effect annotations support only:
 
-- closed rows: omitted annotation (pure) and `!{IO}`
+- closed rows: `!{IO}`, and pure, which an omitted annotation means where the declaration
+  writes a return type (§7 rule 8)
 - singleton effect variables: `!{e}`
 
 Mixed or multi-entry rows such as `!{IO, e}` and `!{e, f}` are not part of the
@@ -630,7 +631,9 @@ Multiple parameters in a declaration are surface syntax for a function whose
 type is written with nested arrows. For example, `fn add(x: Int, y: Int) ->
 Int` has type `Int -> Int -> Int`.
 
-Omitted effect annotations mean the function is pure. In v0, the only built-in
+A declaration that writes a return type and no effect annotation is pure. A declaration that
+writes no return type has its effect row inferred from its body (§7 rule 8). An instance
+method's omitted row is pure, and an `extern fn` writes its row. In v0, the only built-in
 effect label is `IO`.
 
 **A name may be declared at most once at a module's top level.** A second `fn`
@@ -2826,7 +2829,9 @@ Effect note for v0:
 5. `match` branches must have a unified result type.
 6. Pattern-bound variables are scoped to their branch.
 7. ADT constructors produce values of their declared type.
-8. Effect annotations are checked on function types; omitted annotations mean purity.
+8. Effect annotations are checked on function types. An omitted annotation means purity when
+   the declaration writes a return type; a declaration that writes none has its row inferred
+   (below).
 
    **An instance method may not declare more effect than its class method.** A call
    dispatches through the class signature, so the instance's own annotation is invisible
@@ -2860,8 +2865,35 @@ Effect note for v0:
    part. In an invariant position a rigid variable equals only itself. A variable a callee brings is
    instantiated fresh and flexible, so passing `f` on to `list_each` or another `!{e}`
    combinator is unaffected. An effect variable the signature does not write — an
-   unannotated parameter's, or one inference leaves in an unannotated result — is not yet
-   rigid (see the enforcement note after rule 16).
+   unannotated parameter's, or one inference leaves in an unannotated result — is flexible,
+   and is judged by its bounds (the next two paragraphs).
+
+   **A declaration that writes no return type has its effect row inferred.** Its row is what
+   its body performs, including what the members of its binding group that it calls perform,
+   and it is generalised with the rest of its type, as a `let`-bound lambda's is.
+   `fn go(f, x) = f(x)` checks as `forall a b e. (a -> b !{e}) -> a -> b !{e}`,
+   `fn helper(x) = print(x)` as `a -> Unit !{IO}`, and
+   `fn mkp(s: String) = \u -> print(s)` as `String -> a -> Unit !{IO}`. A caller passing a
+   printing function to `go` has `!{IO}` in its own row, so a pure caller is rejected here.
+   A declaration that writes a return type and no row is pure, as are an instance method
+   with no row (bounded by its class's, above) and an `extern fn`, which writes its row.
+
+   **A written row bounds the body's flexible variables.** A flexible effect variable in the
+   body's effect whose floor holds `IO` or a rigid variable outside the written row is a
+   violation of this rule; any other takes the written row as its ceiling. So
+   `fn apply(f) -> Int = f(1)` checks as `(Int -> Int) -> Int`, and a caller passing an
+   `!{IO}` function is rejected at the call, while
+   `fn apply_io(f, x) -> Unit !{IO} = f(x)` checks as `(a -> Unit !{IO}) -> a -> Unit !{IO}`.
+   The verdict does not depend on the order of a group's members. Writing a return type on a
+   declaration that had none can therefore narrow its callbacks.
+
+   **An inferred type that no signature could write is rejected.** `IO` beside a rigid
+   effect variable, in the row or on any arrow of the inferred type, has no spelling until a
+   row may hold both; `fn h3(f: Int -> Int !{e}, x) = let _ = print("x") in f(x)` is
+   rejected, and the message says to write `!{IO}` on the parameter's arrow in place of
+   `!{e}`. So is a member whose type holds a rigid variable from another member's signature:
+   the member writes its own signature. A member with a written row that performs such a
+   variable is rejected too, and the other member writes its signature in full.
 
    **A function VALUE may not enter a slot that permits less effect than it performs.**
    Passing an `!{IO}` function where a pure arrow is required is rejected, in an argument
@@ -2925,11 +2957,16 @@ Effect note for v0:
 
    An annotation is a single concrete effect (`!{IO}`), a single effect variable
    (`!{e}`), the empty row `!{}`, or omitted. The last two both mean purity:
-   `!{}` spells it explicitly and an omitted annotation is sugar for it. A
+   `!{}` spells it explicitly and an omitted annotation is sugar for it where the
+   declaration writes a return type. A
    multi-label row — `!{IO, e}`, `!{a, b}` — is not a form this section defines
    and is rejected wherever it is written, including on a parameter's arrow.
    Note `!{IO, e}` names only one variable and so satisfies the singleton limit
    above; it is rejected under this sentence rather than that one.
+
+   **The singleton limit reads the declaration as written.** An inferred row is not counted
+   against it, and a declaration with no return type that names two effect variables in its
+   parameters is rejected although its row is inferred.
 
    **A label that is not a concrete effect this version defines is ill-formed**,
    not an effect variable. `IO` is the only such label in v0. A lowercase name is
@@ -3024,6 +3061,17 @@ Effect note for v0:
     generalizes over whatever remains free in its own type — so
     `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter.
 
+    **Effect variables follow the same rule.** A declaration with no return type has one
+    effect variable on its innermost arrow, shared by every use of it in the group and
+    quantified only when the group is judged. A scheme holds no bounds, so at that boundary
+    each effect variable reads as one point of its bounds. A floor holding a label or a rigid
+    variable is the reading. Without one, a ceiling is the reading where the variable occurs
+    only in parameter positions of the group's types, and pure where it also occurs in a
+    result. With neither, a variable in a parameter position is quantified and one only in
+    result positions is pure. Positions follow the variance of each type argument (rule 8),
+    and are taken over all the group's member types together, so an alias class reads one
+    way in every member.
+
     This is Hindley-Milner's rule for a declaration group (Haskell 2010 §4.5.2):
     infer without universal quantification, then generalize at the boundary. It
     is what makes unannotated **mutual recursion** infer without annotations —
@@ -3115,26 +3163,29 @@ Effect note for v0:
 > >
 > > **State the guarantee positively now, but not further than it goes.** A declaration is
 > > checked against the effects its own body's calls infer *and* against every function
-> > value crossing a slot boundary in either direction, joins included. **One channel is
-> > still unchecked: an effect arriving through an effect variable of an unannotated
-> > declaration**, in three shapes: a parameter with no annotation called in the body
+> > value crossing a slot boundary in either direction, joins included. **The channel
+> > through an effect variable of an unannotated declaration is closed 2026-12-05.** It had
+> > three shapes: a parameter with no annotation called in the body
 > > (`fn go(f, x) = f(x)`), a callee's variable held by inference
 > > (`fn pass(f, xs) = list_each(f, xs)`), and a returned lambda performing IO
-> > (`fn mkp(s: String) = \u -> print(s)`). Such a declaration's variables are not rigid
-> > yet; `docs/effect-handlers-v0.md` §6.5, "Unannotated declarations", closes them.
+> > (`fn mkp(s: String) = \u -> print(s)`). A declaration with no return type now has its
+> > row inferred and generalised, and its scheme holds what its body learned about its
+> > parameters' effects, so a caller passing a printing function has `!{IO}` in its own row
+> > and a pure caller is rejected (rule 8; `docs/effect-handlers-v0.md` §6.13).
 > >
-> > A **class dispatch** is no longer on that list as such: an instance may no longer
-> > declare more effect than its class. It can still carry that one remaining channel,
-> > since a class method's arrow parameter is an arrow like any other.
+> > A **class dispatch** is not a channel of its own: an instance may not declare more
+> > effect than its class, and a class method's arrow parameter is an arrow like any other.
 >
 > Which check covers which rule:
 >
 > - **8** and **11** are one check. Rule 11 ("a pure function body may not call `!{IO}`
 >   functions…") is rule 8 stated operationally — a body calling an `!{IO}` function infers
->   `!{IO}`, which a pure signature does not admit. Its escape clause is honoured only for a
->   variable the body got from a callee, which is flexible: where the body's effect resolves
->   to such a variable rather than to `!{IO}`, the declaration is accepted. A declaration's
->   own variable is rigid, so it must be declared to be performed.
+>   `!{IO}`, which a pure signature does not admit. Its escape clause is the variable the
+>   body got from a callee, which is flexible. Against a written row such a variable takes
+>   the row as its ceiling, and the declaration is rejected if what the variable already holds
+>   does not fit; a declaration with no return type has no written row and takes the variable
+>   as its own row. A declaration's own variable is rigid, so it must be declared to be
+>   performed.
 >   Rule 8's instance/class sentence is a **second, separate** check: two declared effects,
 >   no body and no inference. It runs as a whole-program pass over the declaration list, so
 >   that an instance declared above its class is checked like any other — §16's "declaration
@@ -3161,7 +3212,8 @@ Effect note for v0:
 >   never combines them infers no row and would pass an inference-side check, while two
 >   fresh instantiations of a *single* variable — `fn f(n: Int) -> Unit !{e}` called twice —
 >   do infer a row and would fail one, despite naming exactly one variable and being
->   conformant. Rule 9 constrains what the author wrote, so that is what is read.
+>   conformant. Rule 9 constrains what the author wrote, so that is what is read: the row
+>   inferred for a declaration with no return type is not.
 > - **10** (`main` may not be effect-polymorphic) was already enforced, syntactically.
 >
 > Three properties of the check are normative, not implementation detail:
@@ -3172,8 +3224,9 @@ Effect note for v0:
 >    *under*-declaration is rejected.
 > 2. **An arrow's effect is compared, and the comparison is directional.** Where one side
 >    is *expected* — a written slot — an `!{IO}` arrow is rejected and a pure one accepted,
->    the direction reversing under a parameter. Effect **variables** bind on either path,
->    carrying bounds that reject only where they contradict, so acceptance does not depend
+>    the direction reversing under a parameter. Effect **variables** are aliased on either
+>    path, never bound to a label or a row, and carry a floor and a ceiling that reject only
+>    where they contradict, so acceptance does not depend
 >    on effect inference reaching a particular answer mid-way: **element order, argument
 >    order and branch order do not decide it.** A construct that joins peers — `if`, a
 >    `match` arm — introduces a fresh result type that none of the peers owns, so no peer
@@ -3182,14 +3235,16 @@ Effect note for v0:
 >    This replaces "unification of an arrow's effect is total… rejection happens at the
 >    declaration boundary and nowhere else", which stood until 2026-09-10 and was the
 >    normative reason a function value could launder its effect into a pure slot.
-> 3. **An unresolved flexible effect variable is accepted.** `!{e}` is neither satisfied nor
->    violated until instantiation; where the checker does not know, it accepts. A
->    declaration's own variable is not unresolved inside its body: it is rigid (rule 8). Every
->    imprecision in effect inference must therefore fail towards accepting a program, not
->    rejecting one, with one exception: inference may reject a sound program where it merges
->    flexible variables, or where a variable carries a cap from another use (an `!{IO}`
->    slot's cap stays on a variable later bound to a rigid one). It never accepts an unsound
->    one.
+> 3. **Inference may reject a sound program; it never accepts an unsound one.** `!{e}` is
+>    neither satisfied nor violated until instantiation, so a flexible effect variable is
+>    judged by its bounds: a floor of what entered it, a ceiling from each slot it entered,
+>    and the written row of its declaration. A declaration's own variable is not flexible
+>    inside its body: it is rigid (rule 8). An imprecision in effect inference fails towards
+>    accepting a program where it can. It may reject a sound one where it merges flexible
+>    variables, where a variable carries a cap from another use (an `!{IO}` slot's cap stays
+>    on a variable that a rigid variable later enters), and where a written row caps a
+>    callback's variable, so that a caller's `!{IO}` function is rejected although the body
+>    would take it.
 >
 >    This licenses nothing about which labels may be *written*. An effect label that is
 >    not `IO` is ill-formed (rule 9) and is rejected where the annotation is read —
@@ -3200,7 +3255,10 @@ Effect note for v0:
 > offending declaration, so a codebase adopting it sees every gap in one compile.
 > `compile_driver --phase effects` prints the same declared-vs-inferred census **without**
 > rejecting, and shares the checker's gap predicate, so the report is an exact preview of
-> what will be rejected.
+> what will be rejected. The census is recorded once per binding group, after its last
+> member. A row inferred for a declaration with no return type prints with "(inferred)", and
+> the three rejections of that judgment print their own verdicts, `group-cap`,
+> `inferred-unwritable` and `sibling-rigid`, in place of `ok`.
 >
 > Note this note earlier said effects were "carried on `TFunc`" and "never unified"; both
 > were misleading. They were carried on `Scheme` with the arrows hardcoded pure, and the

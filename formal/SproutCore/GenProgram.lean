@@ -122,7 +122,10 @@ def genFnDecl (info : Info) (sig : FnSig) : G Decl := do
   for t in sig.params do
     let a ← if poly || isArr t then pure true else chance 80
     anns := anns ++ [if a then some t else none]
-  let annR ← if poly || sig.eff == .io || isArr sig.ret then pure true else chance 70
+  -- a `fn` with no return type has the row its body performs (spec §7 rule 8), so an `IO` one
+  -- may omit it too, when its type is closed and no arrow
+  let annR ← if poly || isArr sig.ret then pure true
+    else if sig.eff == .io then chance 60 else chance 70
   let env : GEnv := {
     vars := info.letVars ++ pnames.zip sig.params
     fns := info.polyLets ++ info.sigs

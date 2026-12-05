@@ -53,9 +53,10 @@ Non-goals:
   of the model (§9 says which come later).
 - Effect variables before stage 4. Spec §7 rule 8 makes a declaration's own effect variable
   rigid in its body; the model has none until stage 4, which takes rigid variables with them. The
-  channel through an unannotated declaration stays open in the spec until
-  `docs/effect-handlers-v0.md` §6.5 closes it (S2c); the model follows the spec, so T3 (§5) is
-  stated around it.
+  spec closes the channel through an unannotated declaration by inferring its row
+  (`docs/effect-handlers-v0.md` §6.13). The model has that row for the two effects `pure` and
+  `IO`, not the variable it carries when a callback's effect is open, so T3 (§5) is stated around
+  the variable channel.
 - Completeness or principality of inference. The spec already admits non-principal cases
   (`type-system-review-2026-08-13.md`).
 - Matching diagnostics. The oracle compares verdicts, not messages.
@@ -132,6 +133,8 @@ everywhere (spec §3). `print` is out: it needs `ToString`.
   "a local `let` is monomorphic"), so `let id = \x -> x in (id(1), id(true))` is rejected.
 - A written type variable is rigid (§7 rule 15). An omitted annotation is monomorphic until
   inferred (rule 16). Polymorphic recursion needs a full signature.
+- A declaration with no return type has the effect row its body performs (§7 rule 8): the least
+  fixpoint over its binding group on `pure ≤ IO`. A written return type with no row is pure.
 - Arguments are checked in two passes, non-lambdas first (rule 3).
 - A top-level `let` must be pure and may not hold a linear value (§5.2, §5.8). A `let` is a node
   of the binding-group graph, so declaration order is not significant for it; a `let` in a
@@ -369,6 +372,18 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      Prior art: Algorithm W's soundness in Isabelle (Naraschewski and Nipkow, JAR 1999 [10]). Its
      hard part was the fresh-variable invariant, which is what the well-formedness invariants are
      for.
+   - **1c (landed): inferred rows.** A `fn` with no return type has the row its body performs
+     (spec §7 rule 8, `docs/effect-handlers-v0.md` §6.13), on the two effects `pure` and `IO`.
+     `Judgment.RetTy.omitted` takes the effect as a free choice. The checker finds the least one:
+     `FnInfo.eo` holds the effect assumed for an omitted return type, `Check.groupEffs` iterates
+     `Check.probeAt` (the bodies' effects, from a state it restores) until the effects stop
+     growing, and `Check.inferFnGroupFix` runs `inferFnGroup` once on the result, so a wrong probe
+     can only reject. `CheckFuel.lean` (`inferFnGroupFix_le`), `CheckWF.lean` (`groupEffs_wp`,
+     `inferFnGroupFix_wp`: the probe leaves the state as it was) and `FnSound.lean`
+     (`inferFnGroupFix_sound`) carry the proofs. No theorem about the fixpoint is stated: the
+     check at the end makes it unnecessary for soundness. The generator omits the return type of
+     an `IO` function, and `Tests.lean` pins `helper`, a pure caller of it, and a mutually
+     recursive pair whose row arrives through the second member.
 2. **ADTs and match.** T1, T4, the unreachable-branch rule. Exit: the per-column gap and the
    fallbacks are written up in this doc.
    Core gains `type` declarations (parameters, positional fields, recursive and mutually
@@ -422,7 +437,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
    rows and the `mode`, `lend`, `comp` and `wild` columns need classes, externs, existentials,
    borrowing or `<-`. The exact list is written here when the stage starts.
 4. **Effect variables.** Rule 9's singleton limit, bounds on variables, rigid declared variables
-   (spec §7 rule 8), T3 as stated once the spec closes unannotated declarations.
+   (spec §7 rule 8), T3 over the variable channel, which the spec closes for unannotated
+   declarations (`docs/effect-handlers-v0.md` §6.13).
 5. **Later, each its own decision:** single-parameter classes (the retro's instance-head bug lives
    here), externs, `<-`, records, borrowing, existentials.
 

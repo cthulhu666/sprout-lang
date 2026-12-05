@@ -26,7 +26,7 @@ Verified against the current spec, compiler, prelude, and tests (2026-07). Verdi
 |---|------|---------|----------|
 | 1 | Laziness by default | ✅ | Strict; `spec-v0.md` §6; no thunk primitive |
 | 2 | `String = [Char]` | ✅ | UTF-8 buffer, trap avoided. `byte_length` is **O(1)** for *every* String — arena, literal, and interned all carry a CSTR header at `payload-8` (`runtime/sprout_runtime.c` `str_byte_len`, `HDRCHECK`-enforced); `length` (codepoints) is O(n) by design, as in Rust/Go/Swift |
-| 3 | No effect tracking | ⚠️ | Only `!{IO}`+`!{e}` in contract; `!{FileIO,Net}` "future use"; pure→IO **not enforced on fn bodies** (`unifier.sprout` `unify_effects`) |
+| 3 | No effect tracking | ⚠️ | Only `!{IO}`+`!{e}` in contract; `!{FileIO,Net}` "future use"; pure→IO enforced on fn bodies (spec §7 rule 8; `unifier.sprout` `settle_group`) |
 | 4 | Orphan instances | 🕗 | Overlaps *unconditionally rejected* (`infer.sprout` `check_overlapping_instances`) — but that is **not** an orphan rule, and there is none: `spec-v0.md` §5.6.4. Proposal: `typeclass-policy-v0.md` §5.1 |
 | 5 | Partial functions | ✅ | No head/tail; `Maybe` accessors; exhaustiveness sound (nested-product gap deferred) |
 | 6 | `return` vs `pure` | ✅ | `pure` only, no `return`; `prelude.sprout` `class Applicative` |

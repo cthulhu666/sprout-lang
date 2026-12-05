@@ -217,6 +217,14 @@ for the permissive half.
 
 ## 6. Implementation overview (for approval)
 
+**Names in this section.** The unifier functions it cites (`unify_effects`,
+`unify_effects_applied`, `unify_arrow_effects`, `bind_open`, `carry_bounds`) are
+the ones of the stage that landed each part. They no longer exist. An arrow position meets by
+`arrow_effect_meet`, and its `NoExpectation` arm writes no effect. A flexible effect variable is
+never bound to `IO`, a rigid variable or a row: it is aliased to another flexible variable
+(`alias_to`) and bounded by a floor and a ceiling, both rows. The declaration's judgment is
+`settle_group`. `docs/effect-handlers-v0.md` §6.10 to §6.13 describe the current rules.
+
 ### 6.0 An unknown effect label is a variable, which bypasses part 1 — LANDED 2026-09-09
 
 **Status: implemented.** `!{}` is admitted as an explicit spelling of purity — the form

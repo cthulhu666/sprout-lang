@@ -736,9 +736,10 @@ impure and pure at once.
   `unifier.apply_full_subst` (no visited set); a larger shared substitution
   raises, but does not create, that exposure. Unchanged by this work and still
   open.
-- **Effects.** `check_fn_body` drops its effect substitution exactly as it used
-  to drop its type substitution. Whether omitted effect annotations have the same
-  shape of hole is not answered here; it is filed in `BACKLOG.md`.
+- **Effects.** A member's effect substitution is threaded to the next member and the
+  group's judgment (`unifier.settle_group`) runs once after the last, under the final
+  substitutions. A declaration with no return type has a row placeholder shared by the
+  group and resolved there (`docs/effect-handlers-v0.md` §6.13).
 
 ## 10. Tests
 

@@ -14,7 +14,7 @@ term (`Expr.Surf`). The parser builds nothing else. `Expr.Src` follows from `Exp
 `runPlan_sound` walks the plan's groups in order. After each group the environment holds only
 closed schemes, so `Env.app θ` of it does not depend on `θ` (`Env.app_closed`); the loop keeps one
 context `Γ` and a `Groups` derivation, and each group picks its own grounding (`pick_grounding`) to
-turn `inferLet_sound` / `inferFnGroup_sound` into a `GroupTy`. Then each `main` is checked against
+turn `inferLet_sound` / `inferFnGroupFix_sound` into a `GroupTy`. Then each `main` is checked against
 §10.10's signature. `preludeEnv` holds `print_str` as an `fnPoly` of arity 1, so `Env.app θ` of it
 is `Ctx.prelude`.
 -/
@@ -30,7 +30,7 @@ set_option linter.unusedVariables false
 /-- A declaration's written types are surface types and its terms are source terms (the parser
 builds no metavariable, skolem or `gen`). -/
 def Decl.Surf : Decl → Prop
-  | .fn n ps sg b => FnInfo.Surf ⟨n, ps, sg, b⟩
+  | .fn n ps sg b => FnInfo.Surf { name := n, params := ps, sig := sg, body := b }
   | .letD _ a i => (∀ t, a = some t → t.surf = true) ∧ i.Surf
   | .mainFn _ b => b.Surf
   -- stage 2a: T2 covers programs without type declarations until 2c
@@ -190,8 +190,10 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
             rw [hnd'] at hfe
             simp only [Option.some.injEq] at hfe
             subst hfe
-            simpa [Plan.declAt, hnd', Node.toDecl, Decl.Surf] using hs1
-        refine Wp.bind (inferFnGroup_sound h1 hnf1 hcl hne hfsurf ?_)
+            have h2 : Decl.Surf (Node.toDecl (Node.fnN f')) := by
+              simpa [Plan.declAt, hnd'] using hs1
+            exact h2
+        refine Wp.bind (inferFnGroupFix_sound h1 hnf1 hcl hne hfsurf ?_)
         intro env' s' ex w hcl' ⟨zts, hu, hz⟩
         refine Wp.pure' ⟨_, rfl, e1.trans ex, w, hcl', ?_⟩
         have hnf' : s'.NF := ex.nf hnf1

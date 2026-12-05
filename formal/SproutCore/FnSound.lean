@@ -346,7 +346,7 @@ type `a'` that `retSig` makes of it is what `r` reads. -/
 def RetB (m : String → Ty) (sig : Option (Ty × Eff)) (r : Ty) (e : Eff) : Prop :=
   match sig with
   | some (a, e0) => ∃ a', a.retSig e0 = some (a', e) ∧ a'.elab m = some r
-  | none => e = .pure ∧ ∃ j, r = .mv j
+  | none => ∃ j, r = .mv j
 
 theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CState} {f : FnInfo}
     {tab : Table} {m : String → Ty} {g : Nat} (hs : s.WF)
@@ -424,14 +424,14 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
       intro d s2 hd ⟨j, hj⟩ e2 h2 hnk2
       subst hj
       have hj2 : j < s2.sz := Ty.WF_mv.mp hd
-      refine Wp.bind (Wp.pure' (a := ((Ty.mv j, Eff.pure) : Ty × Eff)) ?_)
+      refine Wp.bind (Wp.pure' (a := ((Ty.mv j, f.eo) : Ty × Eff)) ?_)
       dsimp only
-      refine Wp.pure' (h ps (.mv j) .pure _ s2 (e1.trans e2) h2 (hnk2.trans hnk) ?_ ⟨hd.mono (Nat.le_refl _) (Nat.zero_le g), Ty.NF_mv⟩ rfl hlen ?_ ?_ ?_)
+      refine Wp.pure' (h ps (.mv j) f.eo _ s2 (e1.trans e2) h2 (hnk2.trans hnk) ?_ ⟨hd.mono (Nat.le_refl _) (Nat.zero_le g), Ty.NF_mv⟩ rfl hlen ?_ ?_ ?_)
       · intro y hy
         exact ⟨((hr y hy).1).mono e2.sz (Nat.le_refl _), (hr y hy).2⟩
       · intro θ hθ
         exact hP1 θ (hθ.back e2)
-      · rw [hsig]; unfold RetB; exact ⟨rfl, j, rfl⟩
+      · rw [hsig]; unfold RetB; exact ⟨j, rfl⟩
       · intro hc
         simp [FnInfo.complete, hsig] at hc
     · dsimp only
@@ -892,11 +892,11 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
       cases hsg : b.f.sig with
       | none =>
         rw [hsg] at hr
-        obtain ⟨he, j, hj⟩ := hr
+        obtain ⟨j, hj⟩ := hr
         have : (FnInfo.toFnD b.f).sig = none := hsg
         show RetTy (skMap sks) (FnInfo.toFnD b.f).sig _ _
-        rw [this, he]
-        refine RetTy.omitted _ ?_
+        rw [this]
+        refine RetTy.omitted _ _ ?_
         rw [hj]
         exact hθ.solved j
       | some p =>
@@ -1224,5 +1224,66 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
             rw [hpf] at this
             rw [← hout] at this
             exact this
+
+/-! ### The group's effects
+
+`inferFnGroupFix` runs `inferFnGroup` once, on the members with the effects `groupEffs` found for
+their omitted return types. The probe leaves the state as it was and the effect is a free choice in
+the judgment (`RetTy.omitted`), so the soundness of the group is `inferFnGroup_sound`'s on the same
+declarations. -/
+
+theorem FnInfo.Surf_withEos {fns : List FnInfo} (h : ∀ f ∈ fns, f.Surf) :
+    ∀ (effs : List Eff), ∀ f ∈ FnInfo.withEos fns effs, f.Surf := by
+  induction fns with
+  | nil => intro effs f hf; simp [FnInfo.withEos] at hf
+  | cons f0 fs ih =>
+    intro effs f hf
+    have hrest : ∀ g ∈ fs, g.Surf := fun g hg => h g (List.mem_cons_of_mem _ hg)
+    cases effs with
+    | nil =>
+      simp only [FnInfo.withEos, List.mem_cons] at hf
+      rcases hf with rfl | hf
+      · exact h _ (List.mem_cons_self ..)
+      · exact ih hrest [] f hf
+    | cons e es =>
+      simp only [FnInfo.withEos, List.mem_cons] at hf
+      rcases hf with rfl | hf
+      · exact h f0 (List.mem_cons_self ..)
+      · exact ih hrest es f hf
+
+theorem FnInfo.map_toDecl_withEos :
+    ∀ (fns : List FnInfo) (effs : List Eff),
+      (FnInfo.withEos fns effs).map FnInfo.toDecl = fns.map FnInfo.toDecl
+  | [], _ => rfl
+  | f :: fs, [] => by simp [FnInfo.withEos, FnInfo.map_toDecl_withEos fs []]
+  | f :: fs, e :: es => by
+    simp [FnInfo.withEos, FnInfo.toDecl, FnInfo.map_toDecl_withEos fs es]
+
+theorem inferFnGroupFix_sound {Q : Env → CState → Prop} {s : CState} {base : Env}
+    {fns : List FnInfo} (hs : s.WF) (hnf : s.NF) (hbase : Env.Closed base) (hne : fns ≠ [])
+    (hfns : ∀ f ∈ fns, f.Surf)
+    (h : ∀ env' s', Ext s s' → s'.WF → Env.Closed env' →
+      (∃ zts : List Ty, (∀ zt ∈ zts, ∀ m ∈ metasOf zt, s'.Unbound m) ∧
+        ∀ B, (∀ zt ∈ zts, zt.SkLt B) → ∀ θ, Solves θ s' →
+          (∀ zt ∈ zts, ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
+          GroupTy VTab.inv (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
+        Q env' s') :
+    Wp (inferFnGroupFix {} base fns) Q s := by
+  unfold inferFnGroupFix
+  refine Wp.bind (Wp.mono (groupEffs_wp (rules := {}) (base := base) (fns := fns) _ _) ?_)
+  intro effs s1 hs1
+  subst hs1
+  refine inferFnGroup_sound hs hnf hbase ?_ (FnInfo.Surf_withEos hfns effs) ?_
+  · intro h0
+    apply hne
+    have hl := FnInfo.length_withEos fns effs
+    rw [h0] at hl
+    exact List.length_eq_zero_iff.mp hl.symm
+  · intro env' s' ex w hcl' hgt
+    refine h env' s' ex w hcl' ?_
+    obtain ⟨zts, hu, hz⟩ := hgt
+    refine ⟨zts, hu, fun B hB θ hθ hm => ?_⟩
+    have := hz B hB θ hθ hm
+    rwa [List.map_reverse, FnInfo.map_toDecl_withEos, ← List.map_reverse] at this
 
 end SproutCore

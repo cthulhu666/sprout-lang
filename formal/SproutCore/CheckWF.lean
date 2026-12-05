@@ -2195,7 +2195,7 @@ theorem build_wp {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CStat
           match t.retSig e with
           | some (t', e') => do pure (← elabTy tab m t', e')
           | none => reject "ill-formed" "two effects on one arrow"
-        | none => do pure (← fresh, Eff.pure)
+        | none => do pure (← fresh, f.eo)
       pure (ps, r, e, mkArr ps r e)) Q s1)
     (fun (ps : List Ty) s1 => s1.WF ∧ s.sz ≤ s1.sz ∧ ∀ x ∈ ps, Ty.WF s1.sz g x)
     f.params [] ⟨hs, Nat.le_refl _, by simp⟩ ?_ ?_)
@@ -2468,6 +2468,75 @@ theorem inferFnGroup_wp {Q : Env → CState → Prop} {s : CState} {rules : Rule
 
 macro_rules
   | `(tactic| wp_step) => `(tactic| leaf inferFnGroup_wp)
+
+/-! ### The group's effects -/
+
+theorem Wp.trivial' {α : Type} (x : M α) (s : CState) : Wp x (fun _ _ => True) s :=
+  fun _ _ _ _ => trivial
+
+/-- `probeAt` leaves the state as it found it. -/
+theorem probeAt_wp {Q : List Eff → CState → Prop} {s : CState} {rules : Rules} {base : Env}
+    {fns : List FnInfo} (h : ∀ needs, Q needs s) : Wp (probeAt rules base fns) Q s := by
+  unfold probeAt
+  refine Wp.bind (Wp.get' ?_)
+  refine Wp.bind (Wp.mono (Wp.trivial' _ s) fun needs s1 _ => ?_)
+  refine Wp.bind (Wp.set' (Q := fun _ s2 => Wp (pure needs : M (List Eff)) Q s2) ?_)
+  exact Wp.pure' (h needs)
+
+theorem groupEffs_wp {s : CState} {rules : Rules} {base : Env} {fns : List FnInfo} :
+    ∀ (k : Nat) (effs : List Eff),
+      Wp (groupEffs rules base fns k effs) (fun _ s' => s' = s) s := by
+  intro k
+  induction k with
+  | zero => intro effs; exact Wp.pure' rfl
+  | succ k ih =>
+    intro effs
+    unfold groupEffs
+    refine Wp.bind (Wp.mono (probeAt_wp (Q := fun _ s1 => s1 = s) fun _ => rfl) ?_)
+    intro needs s1 hs1
+    subst hs1
+    dsimp only
+    split
+    · exact Wp.pure' rfl
+    · exact ih _
+
+theorem FnInfo.length_withEos : ∀ (fns : List FnInfo) (effs : List Eff),
+    (FnInfo.withEos fns effs).length = fns.length
+  | [], _ => rfl
+  | f :: fs, [] => by simp [FnInfo.withEos, FnInfo.length_withEos fs []]
+  | f :: fs, e :: es => by simp [FnInfo.withEos, FnInfo.length_withEos fs es]
+
+theorem FnInfo.Src_withEos {fns : List FnInfo} (h : ∀ f ∈ fns, f.Src) :
+    ∀ (effs : List Eff), ∀ f ∈ FnInfo.withEos fns effs, f.Src := by
+  induction fns with
+  | nil => intro effs f hf; simp [FnInfo.withEos] at hf
+  | cons f0 fs ih =>
+    intro effs f hf
+    have hrest : ∀ g ∈ fs, g.Src := fun g hg => h g (List.mem_cons_of_mem _ hg)
+    cases effs with
+    | nil =>
+      simp only [FnInfo.withEos, List.mem_cons] at hf
+      rcases hf with rfl | hf
+      · exact h _ (List.mem_cons_self ..)
+      · exact ih hrest [] f hf
+    | cons e es =>
+      simp only [FnInfo.withEos, List.mem_cons] at hf
+      rcases hf with rfl | hf
+      · exact h f0 (List.mem_cons_self ..)
+      · exact ih hrest es f hf
+
+theorem inferFnGroupFix_wp {Q : Env → CState → Prop} {s : CState} {rules : Rules} {base : Env}
+    {fns : List FnInfo} (hs : s.WF) (hbase : Env.WF s.sz base) (hfns : ∀ f ∈ fns, f.Src)
+    (h : ∀ env' s', s.sz ≤ s'.sz → s'.WF → Env.WF s'.sz env' → Q env' s') :
+    Wp (inferFnGroupFix rules base fns) Q s := by
+  unfold inferFnGroupFix
+  refine Wp.bind (Wp.mono (groupEffs_wp (rules := rules) (base := base) (fns := fns) _ _) ?_)
+  intro effs s1 hs1
+  subst hs1
+  exact inferFnGroup_wp hs hbase (FnInfo.Src_withEos hfns effs) h
+
+macro_rules
+  | `(tactic| wp_step) => `(tactic| leaf inferFnGroupFix_wp)
 
 theorem nodes_src {nodes : Array Node} (h : ∀ nd ∈ nodes.toList, Node.Src nd) (i : Nat) :
     Node.Src (nodes[i]?.getD default) := by
