@@ -1492,10 +1492,10 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `with_timeout(ms)`, `deadline_us`, `now_micros`; guidelines §7 recommends `wrap` for this.
   `task_sleep` lives in `task`, not `time`. No date type, time zone, parsing or `Duration`; the
   only formatter is UTC `log.format_iso8601`. Review §6, §7.
-- [ ] `P3` **Text and number gaps.** No `to_upper_ascii`, pad left/right, exported `rfind`,
-  `parse_int` with a radix, `Double` to N decimal places, `Int` to hex, percent-encoding (url only
-  decodes), Unicode case mapping, `abs_diff`, `isqrt`, `popcount`. `BigInt` has no `pow`, `gcd` or
-  `Ord` (`bigint.cmp` returns -1/0/1). `rng` has no shuffle, choice or random `Double`. Review §7.
+- [ ] `P3` **Text and number gaps.** No pad left/right, exported `rfind`, `parse_int` with a
+  radix, `Double` to N decimal places, `Int` to hex, percent-encoding (url only decodes), Unicode
+  case mapping, `abs_diff`, `isqrt`, `popcount`. `BigInt` has no `pow`, `gcd` or `Ord`
+  (`bigint.cmp` returns -1/0/1). `rng` has no shuffle, choice or random `Double`. Review §7.
 
 **Developer setup**
 
