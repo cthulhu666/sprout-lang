@@ -1,6 +1,6 @@
 module main
 
-import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
 import stdlib.repl as repl
 import stdlib.string as string
 import stdlib.compiler.module_loader as module_loader
@@ -8,6 +8,8 @@ import stdlib.compiler.module_loader as module_loader
 # TAB after `:load` / `:l` completes a file path. The pure core (`path_completion`,
 # `load_path_argument`, `path_listing_dir`) is tested over given directory entries;
 # one case at the end lists a real directory.
+
+let esc = char_to_str(27)
 
 let entries: List (String, Bool) =
   [("alpha.sprout", false), ("alpine", true), ("notes.txt", false), ("util.spr", false),
@@ -55,12 +57,15 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "no slash lists cwd", repl.path_listing_dir(Just("/w"), "al"), Just("/w"))
     assert_eq(state, "empty arg lists cwd", repl.path_listing_dir(Just("/w"), ""), Just("/w"))
     assert_eq(state, "root", repl.path_listing_dir(Just("/w"), "/"), Just("/"))
-    assert_eq(state, "absolute dir as is", repl.path_listing_dir(Just("/w"), "/usr/lo"), Just("/usr/"))
-    assert_eq(state, "relative dir joins cwd", repl.path_listing_dir(Just("/w"), "sub/x"), Just("/w/sub/"))
-    assert_eq(state, "dotdot dir", repl.path_listing_dir(Just("/w/a"), "../x"), Just("/w/a/../"))
+    assert_eq(state, "absolute dir as is", repl.path_listing_dir(Just("/w"), "/usr/lo"), Just("/usr"))
+    assert_eq(state, "relative dir joins cwd", repl.path_listing_dir(Just("/w"), "sub/x"), Just("/w/sub"))
+    assert_eq(state, "dotdot dir", repl.path_listing_dir(Just("/w/a"), "../x"), Just("/w"))
+    assert_eq(state, "normalized, missing dir", repl.path_listing_dir(Just("/w"), "sub/../z"), Just("/w"))
+    assert_eq(state, "absolute dir normalized", repl.path_listing_dir(Just("/w"), "/a/b/../x"), Just("/a"))
+    assert_eq(state, "absolute dotdot with trailing slash", repl.path_listing_dir(Just("/w"), "/a/b/../"), Just("/a"))
     assert_eq(state, "PWD unset, no slash", repl.path_listing_dir(Nothing, "al"), Nothing)
     assert_eq(state, "PWD unset, relative dir", repl.path_listing_dir(Nothing, "sub/x"), Nothing)
-    assert_eq(state, "PWD unset, absolute dir", repl.path_listing_dir(Nothing, "/usr/x"), Just("/usr/"))
+    assert_eq(state, "PWD unset, absolute dir", repl.path_listing_dir(Nothing, "/usr/x"), Just("/usr"))
     assert_eq(state, "PWD unset, root", repl.path_listing_dir(Nothing, "/x"), Just("/"))
     # completion
     check(state, "single match replaces base", ":load zet", ":load zeta.sprout", "")
@@ -85,11 +90,17 @@ fn main() -> Unit !{IO} =
     check(state, "absolute path", ":load /usr/zet", ":load /usr/zeta.sprout", "")
     check(state, "root path", ":load /z", ":load /zeta.sprout", "")
     check(state, "dotdot", ":load ../zet", ":load ../zeta.sprout", "")
+    # control characters in a name never reach the terminal or the line
+    match repl.path_completion(":load x", "x", [("x" ++ esc ++ "]0;t" ++ char_to_str(7) ++ ".sprout", false), ("x2.sprout", false), ("x\n3.sprout", false), ("x" ++ char_to_str(127) ++ ".spr", false)]) with
+    | (next, names) ->
+        do
+          assert_eq(state, "control-char names dropped from line", next, ":load x2.sprout")
+          assert_eq(state, "control-char names dropped from list", vec_length(names), 0)
     check(state, "non-load line untouched", ":reload zet", "<not a load line>", "")
     check(state, "identifier line untouched", "zet", "<not a load line>", "")
     # real directory
     match module_loader.repl_cwd() with
-    | Nothing -> ()
+    | Nothing -> assert_true(state, "PWD is unset: the real-directory cases cannot run", false)
     | Just dir ->
         do
           let base = dir ++ "/tests/fixtures/load_open/"
