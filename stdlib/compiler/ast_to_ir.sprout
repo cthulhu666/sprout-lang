@@ -696,8 +696,8 @@ export fn with_fresh_refs(penv: ProgEnv) -> ProgEnv !{IO} =
 # `split` is the innermost tuple-literal match's placeholder scrutinee name and its
 # element values (translate_match); a tuple arm over that name binds the elements.
 # `worker_boxes` collects, for each CPR-worker tail that was translated boxed and repacked
-# (translate_tail_catchall), the box and the tag the repack's first op defines, for
-# `tco_rewrite_worker`.
+# (translate_tail_catchall), the box and the tag the repack's first op defines. Both
+# `tco_rewrite_worker` and `ux_rewrite_worker` read it.
 type TxEnv = (prog: ProgEnv, lifted_ref: Ref (List sprout_ir.IRFunction),
               reuse_ref: Ref ReuseState, owned: Set, group: Set,
               split: Maybe (String, Vector SplitElem), worker_boxes: Ref (List (String, String)))
@@ -5443,7 +5443,7 @@ fn tco_assemble(name: String, params: List (String, sprout_ir.IRType), ret_ty: S
 # boxed body plus a repack of the box into { tag, val } (translate_tail_catchall). Repacking the
 # value of `f(args)` is what `f_worker(args)` returns, so a boxed self-call that reaches that
 # box only through phis is a tail self-call of the worker: it becomes a back-edge to a
-# `tco_loop`, and the repack stays for the non-recursive exits. `boxes` are the repack boxes
+# `tco_loop`; the repack stays for the exits `ux_rewrite_worker` leaves boxed. `boxes` are the repack boxes
 # the translation recorded (TxEnv.worker_boxes), each with the tag its `IRGetTag` defines, which
 # marks where the repack starts. The worker is returned as it is when any step is unclear: no
 # hit, a guard failure, or a phi left with no incoming (its join block would be pruned while the
@@ -5522,6 +5522,7 @@ fn tco_guard_holds(ix: TcoIndex, ctx: TcoGuardCtx, root: TcoRoot,
                    hits: List (String, List String, String, String)) -> Bool =
   tco_root_block_ok(ix, root)
     && tco_joins_plain(ix, root, set_to_list(chain.phis))
+    && tco_joins_adjacent(ix, set_to_list(chain.phis))
     && tco_chain_isolated(ctx, chain)
   where chain = tco_chain(ix, tco_hit_results(hits), Cons(root.val, Nil),
                           TcoChain(phis = set_empty(), vals = set_empty()))
@@ -5558,6 +5559,24 @@ fn tco_joins_plain(ix: TcoIndex, root: TcoRoot, phis: List String) -> Bool =
             | Just b -> tco_ops_plain_join(tco_block_ops(b)) && tco_joins_plain(ix, root, rest)
             | Nothing -> false
         | Nothing -> false
+
+# A phi that feeds another on the chain sits in that incoming's own predecessor: a block between
+# them would run on the way, and the rewrite skips it.
+fn tco_joins_adjacent(ix: TcoIndex, phis: List String) -> Bool =
+  match phis with
+  | Nil -> true
+  | Cons v rest ->
+      match dict_get(v, ix.phis) with
+      | Just (_blk, incomings) -> tco_incomings_adjacent(ix, incomings) && tco_joins_adjacent(ix, rest)
+      | Nothing -> tco_joins_adjacent(ix, rest)
+
+fn tco_incomings_adjacent(ix: TcoIndex, incomings: List (String, String)) -> Bool =
+  match incomings with
+  | Nil -> true
+  | Cons (val, pred) rest ->
+      match dict_get(val, ix.phis) with
+      | Just (vblk, _inc) -> vblk == pred && tco_incomings_adjacent(ix, rest)
+      | Nothing -> tco_incomings_adjacent(ix, rest)
 
 fn tco_ops_plain_join(ops: List sprout_ir.IROp) -> Bool =
   match ops with
@@ -5716,27 +5735,58 @@ fn mutual_op_calls(name: String, op: sprout_ir.IROp) -> Bool =
 #
 # An exit (a leaf) is a phi incoming, directly on the box phi or through plain joins (phis and
 # one `br`), whose value is an `IRMakeCtor` of at most one field in its predecessor block and
-# is read by nothing but that phi. Any other incoming stays boxed. The worker is returned as it
-# is when no box has a leaf.
+# is read by nothing but that phi. A nested join must be the incoming's own predecessor: with a
+# block between them, the early return would skip it. Any other incoming stays boxed. The
+# worker is returned as it is when no box has a leaf.
 
 # One exit: the block that builds the constructor, the join it branched to, the box it defines,
 # the constructor's tag and field ("0" when nullary), and a fresh name for the return.
 type UxLeaf = (pred: String, succ: String, box: String, tag: Int, field: String, base: String)
 
-# The phi incomings that take `v`.
-fn ux_phi_uses(v: String, phis: List (String, List (String, String))) -> Int =
-  match phis with
-  | Nil -> 0
-  | Cons (_r, inc) rest -> ux_count_val(v, inc) + ux_phi_uses(v, rest)
+# The worker with its constructor exits returned unboxed, or as it is when there are none.
+export fn ux_rewrite_worker(f: sprout_ir.IRFunction, next_idx: Int, boxes: List (String, String)) ->
+    (sprout_ir.IRFunction, Int) =
+  match f with
+  | sprout_ir.IRFunction name params ret_ty blocks ->
+      match boxes with
+      | [] -> (f, next_idx)
+      | _ ->
+          if ret_ty != "i128" then (f, next_idx)
+          else
+            match ux_roots_leaves(tco_index(blocks), ux_ctx(tco_guard_ctx(blocks)), boxes) with
+            | [] -> (f, next_idx)
+            | leaves ->
+                ux_apply(name, params, ret_ty, blocks, ux_name_leaves(leaves, next_idx),
+                         next_idx + list_length(leaves))
 
-fn ux_count_val(v: String, inc: List (String, String)) -> Int =
+fn ux_apply(name: String, params: List (String, sprout_ir.IRType), ret_ty: String,
+            blocks: List sprout_ir.IRBlock, leaves: List UxLeaf, next_idx: Int) ->
+    (sprout_ir.IRFunction, Int) =
+  (sprout_ir.IRFunction(name, params, ret_ty,
+     ux_prune_unreachable(list_map(\b -> ux_rewrite_block(b, by_pred, by_succ), blocks))),
+   next_idx)
+  where by_pred = ux_by_pred(leaves, dict_empty())
+        by_succ = ux_by_succ(leaves, dict_empty())
+
+# What the leaf search reads from the whole function, built once: the names a non-phi op uses,
+# and how many phi incomings take each value.
+type UxCtx = (used: Set, uses: Dict Int)
+
+fn ux_ctx(ctx: TcoGuardCtx) -> UxCtx = UxCtx(used = ctx.used, uses = ux_count_uses(ctx.phis, dict_empty()))
+
+fn ux_count_uses(phis: List (String, List (String, String)), acc: Dict Int) -> Dict Int =
+  match phis with
+  | [] -> acc
+  | [(_r, inc) | rest] -> ux_count_uses(rest, ux_count_incoming(inc, acc))
+
+fn ux_count_incoming(inc: List (String, String), acc: Dict Int) -> Dict Int =
   match inc with
-  | Nil -> 0
-  | Cons (w, _p) rest -> (if w == v then 1 else 0) + ux_count_val(v, rest)
+  | [] -> acc
+  | [(v, _p) | rest] -> ux_count_incoming(rest, dict_set(v, 1 + maybe_with_default(0, dict_get(v, acc)), acc))
 
 # `v` is read by no op, and by one phi incoming.
-fn ux_private_to_phi(ctx: TcoGuardCtx, v: String) -> Bool =
-  !set_member(v, ctx.used) && ux_phi_uses(v, ctx.phis) == 1
+fn ux_private_to_phi(ctx: UxCtx, v: String) -> Bool =
+  !set_member(v, ctx.used) && maybe_with_default(0, dict_get(v, ctx.uses)) == 1
 
 # The tag and fields of the `IRMakeCtor` that defines `v` in block `lbl`.
 fn ux_ctor_in_block(ix: TcoIndex, lbl: String, v: String) -> Maybe (Int, List String) =
@@ -5746,8 +5796,8 @@ fn ux_ctor_in_block(ix: TcoIndex, lbl: String, v: String) -> Maybe (Int, List St
 
 fn ux_ctor_in_ops(ops: List sprout_ir.IROp, v: String) -> Maybe (Int, List String) =
   match ops with
-  | Nil -> Nothing
-  | Cons op rest ->
+  | [] -> Nothing
+  | [op | rest] ->
       match op with
       | sprout_ir.IRMakeCtor r _ tag args -> if r == v then Just((tag, args)) else ux_ctor_in_ops(rest, v)
       | _ -> ux_ctor_in_ops(rest, v)
@@ -5770,36 +5820,36 @@ fn ux_plain_join_block(ix: TcoIndex, lbl: String) -> Bool =
   | Nothing -> false
 
 # The exits under phi `phi`. `depth` stops a cycle of phis.
-fn ux_leaves(ix: TcoIndex, ctx: TcoGuardCtx, phi: String, depth: Int) -> List UxLeaf =
-  if depth >= 32 then Nil
+fn ux_leaves(ix: TcoIndex, ctx: UxCtx, phi: String, depth: Int) -> List UxLeaf =
+  if depth >= 32 then []
   else
     match dict_get(phi, ix.phis) with
     | Just (blk, incomings) -> ux_incoming_leaves(ix, ctx, blk, incomings, depth)
-    | Nothing -> Nil
+    | Nothing -> []
 
-fn ux_incoming_leaves(ix: TcoIndex, ctx: TcoGuardCtx, blk: String,
-                      incomings: List (String, String), depth: Int) -> List UxLeaf =
+fn ux_incoming_leaves(ix: TcoIndex, ctx: UxCtx, blk: String, incomings: List (String, String),
+                      depth: Int) -> List UxLeaf =
   match incomings with
-  | Nil -> Nil
-  | Cons (v, pred) rest ->
+  | [] -> []
+  | [(v, pred) | rest] ->
       list_append(ux_leaf_of(ix, ctx, blk, v, pred, depth), ux_incoming_leaves(ix, ctx, blk, rest, depth))
 
-# `v` reaches the phi in block `blk` from `pred`: a nested plain join is searched in turn, a
-# private constructor is an exit, anything else stays boxed.
-fn ux_leaf_of(ix: TcoIndex, ctx: TcoGuardCtx, blk: String, v: String, pred: String,
-              depth: Int) -> List UxLeaf =
+# `v` reaches the phi in block `blk` from `pred`: a nested plain join is searched in turn when it
+# is `pred` itself, a private constructor is an exit, anything else stays boxed.
+fn ux_leaf_of(ix: TcoIndex, ctx: UxCtx, blk: String, v: String, pred: String, depth: Int) ->
+    List UxLeaf =
   match dict_get(v, ix.phis) with
   | Just (vblk, _inc) ->
-      if ux_plain_join_block(ix, vblk) && ux_private_to_phi(ctx, v)
+      if vblk == pred && ux_plain_join_block(ix, vblk) && ux_private_to_phi(ctx, v)
       then ux_leaves(ix, ctx, v, depth + 1)
-      else Nil
+      else []
   | Nothing ->
       match ux_ctor_in_block(ix, pred, v) with
       | Just (tag, args) ->
           if list_length(args) <= 1 && ux_private_to_phi(ctx, v) && ux_ends_br_to(ix, pred, blk)
           then [UxLeaf(pred = pred, succ = blk, box = v, tag = tag, field = ux_field(args), base = "")]
-          else Nil
-      | Nothing -> Nil
+          else []
+      | Nothing -> []
 
 fn ux_field(args: List String) -> String =
   match args with
@@ -5809,18 +5859,18 @@ fn ux_field(args: List String) -> String =
 # Name each leaf's return, from `idx` on.
 fn ux_name_leaves(leaves: List UxLeaf, idx: Int) -> List UxLeaf =
   match leaves with
-  | Nil -> Nil
-  | Cons l rest ->
+  | [] -> []
+  | [l | rest] ->
       Cons(UxLeaf(pred = l.pred, succ = l.succ, box = l.box, tag = l.tag, field = l.field,
                   base = fresh_name(idx)),
            ux_name_leaves(rest, idx + 1))
 
-fn ux_roots_leaves(ix: TcoIndex, ctx: TcoGuardCtx, boxes: List (String, String)) -> List UxLeaf =
+fn ux_roots_leaves(ix: TcoIndex, ctx: UxCtx, boxes: List (String, String)) -> List UxLeaf =
   match boxes with
-  | Nil -> Nil
-  | Cons (box, tag) rest ->
+  | [] -> []
+  | [(box, tag) | rest] ->
       list_append(
-        if tco_root_block_ok(ix, TcoRoot(val = box, tag = tag)) then ux_leaves(ix, ctx, box, 0) else Nil,
+        if tco_root_block_ok(ix, TcoRoot(val = box, tag = tag)) then ux_leaves(ix, ctx, box, 0) else [],
         ux_roots_leaves(ix, ctx, rest))
 
 # Drop the constructor and the `br`, and return unboxed.
@@ -5830,8 +5880,8 @@ fn ux_rewrite_leaf_ops(ops: List sprout_ir.IROp, leaf: UxLeaf) -> List sprout_ir
 
 fn ux_without_ctor_and_br(ops: List sprout_ir.IROp, box: String) -> List sprout_ir.IROp =
   match ops with
-  | Nil -> Nil
-  | Cons op rest ->
+  | [] -> []
+  | [op | rest] ->
       match op with
       | sprout_ir.IRMakeCtor r _ _ _ ->
           if r == box then ux_without_ctor_and_br(rest, box) else Cons(op, ux_without_ctor_and_br(rest, box))
@@ -5841,19 +5891,19 @@ fn ux_without_ctor_and_br(ops: List sprout_ir.IROp, box: String) -> List sprout_
 # pred label -> its leaf; join label -> the preds that no longer reach it.
 fn ux_by_pred(leaves: List UxLeaf, acc: Dict UxLeaf) -> Dict UxLeaf =
   match leaves with
-  | Nil -> acc
-  | Cons l rest -> ux_by_pred(rest, dict_set(l.pred, l, acc))
+  | [] -> acc
+  | [l | rest] -> ux_by_pred(rest, dict_set(l.pred, l, acc))
 
 fn ux_by_succ(leaves: List UxLeaf, acc: Dict (List String)) -> Dict (List String) =
   match leaves with
-  | Nil -> acc
-  | Cons l rest ->
-      ux_by_succ(rest, dict_set(l.succ, Cons(l.pred, maybe_with_default(Nil, dict_get(l.succ, acc))), acc))
+  | [] -> acc
+  | [l | rest] ->
+      ux_by_succ(rest, dict_set(l.succ, Cons(l.pred, maybe_with_default([], dict_get(l.succ, acc))), acc))
 
 fn ux_strip_preds(ops: List sprout_ir.IROp, preds: List String) -> List sprout_ir.IROp =
   match preds with
-  | Nil -> ops
-  | Cons p rest -> ux_strip_preds(tco_strip_pred_in_ops(ops, p), rest)
+  | [] -> ops
+  | [p | rest] -> ux_strip_preds(tco_strip_pred_in_ops(ops, p), rest)
 
 fn ux_rewrite_block(b: sprout_ir.IRBlock, by_pred: Dict UxLeaf, by_succ: Dict (List String)) ->
     sprout_ir.IRBlock =
@@ -5872,23 +5922,23 @@ fn ux_strip_dropped(lbl: String, ops: List sprout_ir.IROp, by_succ: Dict (List S
 # The labels a block can branch to.
 fn ux_succs(ops: List sprout_ir.IROp) -> List String =
   match ops with
-  | Nil -> Nil
-  | Cons op rest ->
+  | [] -> []
+  | [op | rest] ->
       match op with
       | sprout_ir.IRBr t -> Cons(t, ux_succs(rest))
       | sprout_ir.IRCondBr _ a b -> Cons(a, Cons(b, ux_succs(rest)))
       | sprout_ir.IRTcoBack _ _ loop -> Cons(loop, ux_succs(rest))
       | _ -> ux_succs(rest)
 
-fn ux_reachable(ix: TcoIndex, worklist: List String, seen: Set) -> Set =
+fn ux_reachable(by_label: Dict sprout_ir.IRBlock, worklist: List String, seen: Set) -> Set =
   match worklist with
-  | Nil -> seen
-  | Cons l rest ->
-      if set_member(l, seen) then ux_reachable(ix, rest, seen)
+  | [] -> seen
+  | [l | rest] ->
+      if set_member(l, seen) then ux_reachable(by_label, rest, seen)
       else
-        match dict_get(l, ix.by_label) with
-        | Just b -> ux_reachable(ix, list_append(ux_succs(tco_block_ops(b)), rest), set_insert(l, seen))
-        | Nothing -> ux_reachable(ix, rest, seen)
+        match dict_get(l, by_label) with
+        | Just b -> ux_reachable(by_label, list_append(ux_succs(tco_block_ops(b)), rest), set_insert(l, seen))
+        | Nothing -> ux_reachable(by_label, rest, seen)
 
 # Blocks no edge reaches any more (the joins and repack of a box with no boxed exit left), and
 # the phi incomings from them.
@@ -5896,7 +5946,7 @@ fn ux_prune_unreachable(blocks: List sprout_ir.IRBlock) -> List sprout_ir.IRBloc
   match blocks with
   | [] -> []
   | [first | _] ->
-      ux_keep_live(blocks, ux_reachable(tco_index(blocks), [tco_block_label(first)], set_empty()))
+      ux_keep_live(blocks, ux_reachable(tco_index_labels(blocks, dict_empty()), [tco_block_label(first)], set_empty()))
 
 fn ux_keep_live(blocks: List sprout_ir.IRBlock, live: Set) -> List sprout_ir.IRBlock =
   if set_size(live) == list_length(blocks) then blocks
@@ -5908,8 +5958,8 @@ fn ux_drop_dead_preds(b: sprout_ir.IRBlock, live: Set) -> sprout_ir.IRBlock =
 
 fn ux_keep_live_phis(ops: List sprout_ir.IROp, live: Set) -> List sprout_ir.IROp =
   match ops with
-  | Nil -> Nil
-  | Cons op rest ->
+  | [] -> []
+  | [op | rest] ->
       match op with
       | sprout_ir.IRPhi r ty inc ->
           Cons(sprout_ir.IRPhi(r, ty, ux_live_incomings(inc, live)), ux_keep_live_phis(rest, live))
@@ -5917,33 +5967,10 @@ fn ux_keep_live_phis(ops: List sprout_ir.IROp, live: Set) -> List sprout_ir.IROp
 
 fn ux_live_incomings(inc: List (String, String), live: Set) -> List (String, String) =
   match inc with
-  | Nil -> Nil
-  | Cons (v, p) rest ->
+  | [] -> []
+  | [(v, p) | rest] ->
       if set_member(p, live) then Cons((v, p), ux_live_incomings(rest, live))
       else ux_live_incomings(rest, live)
-
-# The worker with its constructor exits returned unboxed, or as it is when there are none.
-export fn ux_rewrite_worker(f: sprout_ir.IRFunction, next_idx: Int, boxes: List (String, String)) ->
-    (sprout_ir.IRFunction, Int) =
-  match f with
-  | sprout_ir.IRFunction name params ret_ty blocks ->
-      match boxes with
-      | Nil -> (f, next_idx)
-      | _ ->
-          if ret_ty != "i128" then (f, next_idx)
-          else
-            match ux_roots_leaves(tco_index(blocks), tco_guard_ctx(blocks), boxes) with
-            | Nil -> (f, next_idx)
-            | leaves -> ux_apply(name, params, ret_ty, blocks, ux_name_leaves(leaves, next_idx), next_idx + list_length(leaves))
-
-fn ux_apply(name: String, params: List (String, sprout_ir.IRType), ret_ty: String,
-            blocks: List sprout_ir.IRBlock, leaves: List UxLeaf, next_idx: Int) ->
-    (sprout_ir.IRFunction, Int) =
-  (sprout_ir.IRFunction(name, params, ret_ty,
-     ux_prune_unreachable(list_map(\b -> ux_rewrite_block(b, by_pred, by_succ), blocks))),
-   next_idx)
-  where by_pred = ux_by_pred(leaves, dict_empty())
-        by_succ = ux_by_succ(leaves, dict_empty())
 
 # Collect tagged hits for every eligible target: reuse tco_collect (finds tail
 # calls to a NAME within blocks) + tco_tail_safe_hits (result not consumed after),

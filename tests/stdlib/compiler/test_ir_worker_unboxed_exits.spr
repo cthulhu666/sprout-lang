@@ -93,6 +93,20 @@ let shared_src: String =
   "  | Just v -> v\n" ++
   "  | Nothing -> -1\n"
 
+# One exit returns a parameter (a box the pass cannot unbox), beside two fresh constructors and a
+# tail self-call: the worker loops, the constructors return unboxed, the parameter keeps the repack.
+let mixed_src: String =
+  decls ++
+  "fn find(xs: Chain, k: Int, d: Maybe Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest ->\n" ++
+  "      if x == k then Just(x * 2) else if x < 0 then d else find(rest, k, d)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match find(Link(1, Link(2, End)), 2, Nothing) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n"
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -117,5 +131,13 @@ fn main() -> Unit !{IO} =
     assert_true(state, "shared: the shared exit keeps its box", has(shared_w, "@sprout_alloc_obj(i64 1,"))
     assert_true(state, "shared: the shared exit keeps its repack", has(shared_w, "wrepack_hit_"))
     assert_true(state, "shared: the miss exit builds no box", !has(shared_w, "@sprout_alloc_obj(i64 0,"))
+
+    mixed_ir <- get_ir_or_msg(mixed_src)
+    let mixed_w = worker_of(mixed_ir, "find")
+    assert_true(state, "mixed: worker emitted", mixed_w != "WORKER MISSING")
+    assert_true(state, "mixed: still loops", has(mixed_w, "tco_loop"))
+    assert_true(state, "mixed: the constructor exits build no box", !has(mixed_w, "@sprout_alloc_obj("))
+    assert_true(state, "mixed: the parameter exit keeps its repack", has(mixed_w, "wrepack_hit_"))
+    assert_true(state, "mixed: the constructor exits return unboxed", has(mixed_w, "zext i64 1 to i128"))
 
     summary(state)

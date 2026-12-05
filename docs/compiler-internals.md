@@ -500,7 +500,9 @@ survive only when:
 
 - every other phi on the chain sits in a plain join: phis and one `br`. A join holding an effect
   would be jumped over: `let r = if n == 0 then 0 else f(n - 1)`, a `print_str`, then `r`
-  printed only `step 0`.
+  printed only `step 0`. Each join is also the predecessor its incoming names: a phi that feeds
+  another on the chain must sit in the block the incoming comes from, since a block between them
+  (an effect, say) would be skipped by the jump.
 - the root's block is its phis and then its consumer: `IRRet(root)` (boxed, mutual) or the repack's
   first op `IRGetTag(tag, box)`. `translate_tail_catchall` records the box with that tag in
   `TxEnv.worker_boxes`, so the repack's start is identified by name, not by label.
@@ -520,7 +522,7 @@ After the self-TCO pass, `ux_rewrite_worker` (called by `emit_worker_fn`, before
 constructor exit unboxed. A catch-all worker tail otherwise builds each exit's constructor, sends the
 box through the join phis and reads it back in the repack (`IRGetTag`, `IRGetField`): a `Just` per
 lookup and a `sprout_tag` call. An exit is a phi incoming of a recorded box, directly or through plain
-joins (the TCO guard's rule: phis and one `br`), whose value is an `IRMakeCtor` of at most one field
+joins (the TCO guard's rule: phis and one `br`, each the predecessor its incoming names), whose value is an `IRMakeCtor` of at most one field
 in its predecessor block and is read by nothing but that phi. Its block loses the constructor and
 its `br` and ends in `IRRetUnboxed2(tag, field)`, the shape `translate_tail_unary_ctor` emits (`"0"`
 for a nullary constructor). The join's phis lose the incoming, and blocks no edge reaches any more
