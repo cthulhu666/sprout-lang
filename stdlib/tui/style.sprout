@@ -46,7 +46,7 @@ export fn with_underline(s: Style, on: Bool) -> Style =
 export fn with_reverse(s: Style, on: Bool) -> Style =
   Style(style_fg(s), style_bg(s), style_bold(s), style_underline(s), on)
 
-fn esc() -> String = char_to_str(27)
+fn esc() -> String = codepoint_to_string(27)
 
 # `38`/`48` select the extended forms; `5;n` is the palette index and `2;r;g;b`
 # is truecolor. The 30-37 shorthand for the first eight colours is deliberately

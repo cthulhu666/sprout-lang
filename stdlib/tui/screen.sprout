@@ -260,7 +260,7 @@ fn clear_cols(s: Screen, right: Int, row: Int, col: Int, c: Cell) -> Unit !{IO} 
 
 # ── Diffing ─────────────────────────────────────────────────────────────────
 
-fn esc() -> String = char_to_str(27)
+fn esc() -> String = codepoint_to_string(27)
 
 # `ESC [ row ; col H`, 1-based on the wire, 0-based here.
 fn cup(row: Int, col: Int) -> String =

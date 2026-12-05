@@ -13,7 +13,7 @@ fn truncated() -> Bytes =
   bytes.singleton(233)
 
 fn cafe() -> String =
-  "caf" ++ char_to_str(233)
+  "caf" ++ codepoint_to_string(233)
 
 fn reason(r: Result bytes.Utf8Error a) -> String =
   match r with

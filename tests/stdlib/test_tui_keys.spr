@@ -218,7 +218,7 @@ fn main() -> Unit !{IO} =
              [ev.Paste("hi")]),
     check_eq("a paste containing what looks like an escape sequence stays text",
              events(bytes.append(e("[200~"), bytes.append(e("[A"), e("[201~")))),
-             [ev.Paste(char_to_str(27) ++ "[A")]),
+             [ev.Paste(codepoint_to_string(27) ++ "[A")]),
     check_eq("an unterminated paste is incomplete, not a truncated one",
              events(bytes.append(e("[200~"), bytes.from_string("hi"))), no_events),
     check_eq("and the whole unterminated paste is held, introducer included",

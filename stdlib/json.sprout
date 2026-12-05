@@ -214,11 +214,11 @@ fn p_unicode(s: String, i: Int, parts: List String) -> StrStep =
          let lo = hex4(s, i + 6)
          in if (lo >= 56320) && (lo <= 57343)
             then p_string_run(s, i + 10,
-                              Cons(char_to_str(65536 + ((cp - 55296) * 1024) + (lo - 56320)), parts))
+                              Cons(codepoint_to_string(65536 + ((cp - 55296) * 1024) + (lo - 56320)), parts))
             else StrFail
        else StrFail
      else if (cp >= 56320) && (cp <= 57343) then StrFail
-     else p_string_run(s, i + 4, Cons(char_to_str(cp), parts))
+     else p_string_run(s, i + 4, Cons(codepoint_to_string(cp), parts))
 
 fn p_escape(s: String, i: Int, parts: List String) -> StrStep =
   match str_byte_at(s, i) with
@@ -237,8 +237,8 @@ fn escape_char(b: Int) -> Maybe String =
   | 110 -> Just("\n")  # 'n'
   | 116 -> Just("\t")  # 't'
   | 114 -> Just("\r")  # 'r'
-  | 98 -> Just(char_to_str(8))  # 'b'
-  | 102 -> Just(char_to_str(12))  # 'f'
+  | 98 -> Just(codepoint_to_string(8))  # 'b'
+  | 102 -> Just(codepoint_to_string(12))  # 'f'
   | _ -> Nothing
 
 # i points into the string body (after the opening quote). Returns (decoded, indexAfterCloseQuote).

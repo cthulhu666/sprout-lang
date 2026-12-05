@@ -12,7 +12,7 @@ import stdlib.unicode.utf8 as utf8
 # the cell to its right, and every way of disturbing that pair has to leave the
 # grid in a state the renderer can still describe.
 
-fn esc() -> String = char_to_str(27)
+fn esc() -> String = codepoint_to_string(27)
 
 # `ESC [ row ; col H`, 1-based, which is what a cursor move looks like on the
 # wire. Written out here so an expectation reads as the bytes it asserts.

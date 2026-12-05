@@ -2254,10 +2254,10 @@ export extern fn char_from_codepoint(cp: Int) -> Char
 
 # O(1): the UTF-8 encoding of one codepoint. Traps on a value outside the Unicode scalar range,
 # and on 0: a String holds no NUL.
-# Takes an Int CODEPOINT; `char_to_string` takes a `Char`. Kept in the prelude, not
-# stdlib.string: stdlib.terminal needs `char_to_str(27)`, and importing stdlib.string for it put
-# 62 unused wrapper bodies into every terminal consumer (examples/tcp_echo_once grew ~12%).
-export fn char_to_str(codepoint: Int) -> String =
+# Kept in the prelude, not stdlib.string: stdlib.terminal needs it for ESC (27), and importing
+# stdlib.string for that put 62 unused wrapper bodies into every terminal consumer
+# (examples/tcp_echo_once grew ~12%).
+export fn codepoint_to_string(codepoint: Int) -> String =
   char_to_string(char_from_codepoint(codepoint))
 
 # Compiler intrinsic: intercepted in ast_to_ir/codegen and lowered to an inline

@@ -455,11 +455,11 @@ declare i64 @http_request(i64, i64, i64, i64, i64, i64, i64)
 @.str.340 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"\5Cu\00" }
 @.str.341 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 214, column 29)\00" }
 @.str.342 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 216, column 36)\00" }
-@.str.343 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 217, column 61)\00" }
-@.str.344 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 217, column 70)\00" }
-@.str.345 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 217, column 54)\00" }
-@.str.346 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 217, column 84)\00" }
-@.str.347 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 217, column 78)\00" }
+@.str.343 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 217, column 69)\00" }
+@.str.344 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 217, column 78)\00" }
+@.str.345 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 217, column 62)\00" }
+@.str.346 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 217, column 92)\00" }
+@.str.347 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 217, column 86)\00" }
 @.str.348 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 221, column 29)\00" }
 @.str.349 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.350 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
@@ -13149,7 +13149,7 @@ join_4:
   ret i64 %t$5
 }
 
-define i64 @char_to_str(i64 %p$codepoint) {
+define i64 @codepoint_to_string(i64 %p$codepoint) {
 entry:
   %t$0 = call i64 @char_from_codepoint(i64 %p$codepoint)
   %t$1 = call i64 @char_to_string(i64 %t$0)
@@ -21780,7 +21780,7 @@ ovfpanic_69:
   call i64 @panic(i64 %t$71)
   unreachable
 ovfok_69:
-  %t$72 = call i64 @char_to_str(i64 %t$69) noinline
+  %t$72 = call i64 @codepoint_to_string(i64 %t$69) noinline
   %t$104 = alloca i64
   store i64 %t$72, ptr %t$104
   %t$105 = call i64 @sprout_gc_push_i64_root(ptr %t$104)
@@ -21845,7 +21845,7 @@ ovfpanic_93:
   call i64 @panic(i64 %t$95)
   unreachable
 ovfok_93:
-  %t$96 = call i64 @char_to_str(i64 %t$0) noinline
+  %t$96 = call i64 @codepoint_to_string(i64 %t$0) noinline
   %t$108 = alloca i64
   store i64 %t$96, ptr %t$108
   %t$109 = call i64 @sprout_gc_push_i64_root(ptr %t$108)
@@ -22116,7 +22116,7 @@ arm_6_0:
   br i1 %t$33, label %body_6_0, label %arm_7_0
 body_6_0:
   %t$34 = add i64 0, 8
-  %t$35 = call i64 @char_to_str(i64 %t$34)
+  %t$35 = call i64 @codepoint_to_string(i64 %t$34)
   %t$61 = alloca i64
   store i64 %t$35, ptr %t$61
   %t$62 = call i64 @sprout_gc_push_i64_root(ptr %t$61)
@@ -22132,7 +22132,7 @@ arm_7_0:
   br i1 %t$38, label %body_7_0, label %arm_8_0
 body_7_0:
   %t$39 = add i64 0, 12
-  %t$40 = call i64 @char_to_str(i64 %t$39)
+  %t$40 = call i64 @codepoint_to_string(i64 %t$39)
   %t$64 = alloca i64
   store i64 %t$40, ptr %t$64
   %t$65 = call i64 @sprout_gc_push_i64_root(ptr %t$64)
@@ -35347,7 +35347,7 @@ arm_6_0:
   br i1 %t$33, label %body_6_0, label %arm_7_0
 body_6_0:
   %t$34 = add i64 0, 8
-  %t$35 = call i64 @char_to_str(i64 %t$34)
+  %t$35 = call i64 @codepoint_to_string(i64 %t$34)
   %t$58$lo = zext i64 1 to i128
   %t$58$hw = zext i64 %t$35 to i128
   %t$58$hi = shl i128 %t$58$hw, 64
@@ -35359,7 +35359,7 @@ arm_7_0:
   br i1 %t$38, label %body_7_0, label %arm_8_0
 body_7_0:
   %t$39 = add i64 0, 12
-  %t$40 = call i64 @char_to_str(i64 %t$39)
+  %t$40 = call i64 @codepoint_to_string(i64 %t$39)
   %t$59$lo = zext i64 1 to i128
   %t$59$hw = zext i64 %t$40 to i128
   %t$59$hi = shl i128 %t$59$hw, 64

@@ -257,7 +257,7 @@ declare i64 @term_read_avail(i64, i64)
 @stdlib.net.read_chunk = private constant i64 65536
 @stdlib.terminal.esc = global i64 zeroinitializer
 
-define i64 @char_to_str(i64 %p$codepoint) {
+define i64 @codepoint_to_string(i64 %p$codepoint) {
 entry:
   %t$0 = call i64 @char_from_codepoint(i64 %p$codepoint)
   %t$1 = call i64 @char_to_string(i64 %t$0)
@@ -1456,7 +1456,7 @@ entry:
   store i64 %t$6, ptr @stdlib.bytes.empty_builder
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_builder)
   %t$7 = add i64 0, 27
-  %t$8 = call i64 @char_to_str(i64 %t$7)
+  %t$8 = call i64 @codepoint_to_string(i64 %t$7)
   store i64 %t$8, ptr @stdlib.terminal.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.terminal.esc)
   ret void

@@ -596,7 +596,7 @@ fn main() -> Unit !{IO} =
     # The sibling's key is the three bytes `a\b`; the next key's raw bytes are the same three, but
     # they spell an escape, so the key is `a` and a backspace.
     check_true("an escape whose raw bytes equal the sibling's key",
-      second_first_key("[{\"a\\\\b\":1},{\"a\\b\":2}]") == "a" ++ char_to_str(8)),
+      second_first_key("[{\"a\\\\b\":1},{\"a\\b\":2}]") == "a" ++ codepoint_to_string(8)),
     check_true("an escaped key equal to the sibling's",
       second_first_key("[{\"a\":1},{\"\\u0061\":2}]") == "a"),
     # The sibling's key is `a"b`. The next key ends at the first quote, so `b"` is garbage.

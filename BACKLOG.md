@@ -1248,6 +1248,11 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 **Gates and diagnostics**
 
+- [ ] `P2` **`test_tui_viewport_cost` caret-far-below arm flakes under `just test`.** It bounds
+  65536 vs 64 lines at `walk_ratio = 100`, but the walk of `above` is linear. `just test` links
+  the runtime at `-O2`, which shrinks the fixed per-frame cost, so the ratio sits near the bound:
+  a `just dod` run failed at 104x (295us to 30574us); `just test-file` (runtime at `-O0`) reads
+  20-26x. Fix: bound per-line growth over doubling sizes, as `rooting-cost-gate`'s growth arm does.
 - [ ] `P3` **12 stdlib modules have no section in `docs/stdlib-reference.md`.** `args`, `bits`,
   `http_middleware`, `mutable`, `process`, `repl`, `rng`, `stamped`, `task`, `template`, `test`,
   `version` — listed as `UNDOCUMENTED` in `scripts/stdlib_reference_gate.sh`, which fails once one
@@ -1510,9 +1515,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **Runtime traps carry no Sprout source position.** Only the compiler's own overflow and
   division traps say `(line N, column M)` (`ast_to_ir.panic_loc`). A user `panic("boom")` prints
   `runtime error: boom`, and a builtin's `sprout_fail` names the C function that failed. So
-  `char_to_str(55296)` reports `char_from_codepoint: codepoint out of Unicode range`, a function
-  the caller never wrote, and nothing says which call it was. Each builtin move to Sprout pushes
-  the failing check one call deeper. Fix at the call site, not per builtin: pass the caller's
+  `codepoint_to_string(55296)` reports `char_from_codepoint: codepoint out of Unicode range`, a
+  function the caller never wrote, and nothing says which call it was. Each builtin move to Sprout
+  pushes the failing check one call deeper. Fix at the call site, not per builtin: pass the caller's
   position to the trap, or print a symbolised backtrace as the stack-overflow handler does.
 
 **Review tooling**
