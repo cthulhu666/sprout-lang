@@ -1,0 +1,53 @@
+import stdlib.test (TestCase, check_eq, check_true, run_suite)
+
+# Dict and Set promise keys in strcmp order and an exact size through heavy insert, overwrite
+# and remove churn, whatever structure sits underneath.
+fn key_of(i: Int) -> String =
+  "k" ++ to_string(i * 37 - (i * 37 / 211) * 211)
+
+fn ascending_from(keys: Vec String, i: Int, total: Int) -> Bool =
+  if i + 1 >= total then true
+  else
+    let Just a = vec_get(i, keys) else false
+        Just b = vec_get(i + 1, keys) else false
+    in if compare(a, b) < 0 then ascending_from(keys, i + 1, total) else false
+
+fn ascending(keys: Vec String) -> Bool =
+  ascending_from(keys, 0, vec_length(keys))
+
+fn fill(i: Int, total: Int, d: Dict Int) -> Dict Int =
+  if i >= total then d else fill(i + 1, total, dict_set(key_of(i), i, d))
+
+fn drop_multiples(i: Int, total: Int, d: Dict Int) -> Dict Int =
+  if i >= total then d
+  else if i - (i / 3) * 3 == 0 then drop_multiples(i + 1, total, dict_remove(key_of(i), d))
+  else drop_multiples(i + 1, total, d)
+
+fn set_fill(i: Int, total: Int, s: Set) -> Set =
+  if i >= total then s else set_fill(i + 1, total, set_insert(key_of(i), s))
+
+fn entries_in_step(entries: Vec (String, Int), keys: Vec String, values: Vec Int) -> Bool =
+  vec_length(entries) == vec_length(keys) && vec_length(keys) == vec_length(values)
+
+fn main() -> Unit !{IO} =
+  let full = fill(0, 400, dict_empty())
+      thinned = drop_multiples(0, 400, full)
+      s1 = set_fill(0, 150, set_empty())
+      s2 = set_fill(100, 400, set_empty())
+  in run_suite("dict_order_churn", [
+    check_eq("full size after overwrites", vec_length(dict_keys(full)), 211),
+    check_true("full keys ascend", ascending(dict_keys(full))),
+    check_true("entries, keys and values agree", entries_in_step(dict_entries(full), dict_keys(full), dict_values(full))),
+    check_true("thinned keys ascend", ascending(dict_keys(thinned))),
+    check_true("thinned smaller", vec_length(dict_keys(thinned)) < 211),
+    check_eq("removed key is gone", dict_member(key_of(0), thinned), false),
+    check_eq("kept key is there", dict_member(key_of(1), thinned), true),
+    check_eq("original untouched by removes", vec_length(dict_keys(full)), 211),
+    check_eq("append is a union", vec_length(dict_keys(thinned ++ full)), 211),
+    check_true("union keys ascend", ascending(dict_keys(thinned ++ full))),
+    check_true("set union ascends", ascending(vec_from_list(set_to_list(set_union(s1, s2))))),
+    check_eq("set union size", set_size(set_union(s1, s2)), 211),
+    check_true("set diff ascends", ascending(vec_from_list(set_to_list(set_diff(s2, s1))))),
+    check_eq("set diff size", set_size(set_diff(s2, s1)), 61),
+    check_eq("set diff of a subset is empty", set_size(set_diff(s1, s2)), 0)
+  ])

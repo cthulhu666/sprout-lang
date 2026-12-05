@@ -1,6 +1,6 @@
 # Sprout Prelude (v0)
 # Foundational helpers implemented in Sprout itself.
-
+# sprout-ignore-all lint/nullary-const-fn: `dict_empty` and `set_empty` are polymorphic, and a top-level `let` is monomorphic
 export type Maybe a =
   | Nothing
   | Just a
@@ -70,11 +70,17 @@ export fn safe_div(a: Int, b: Int) -> Result DivByZero Int =
 export type Vec a =
   | Vec (Vector a)
 
+# A weight-balanced tree (Adams 1993), as `stdlib.ordmap`: `DictBin size key value left right`.
+# `Dict` and `Set` are this tree at `String` keys, ordered by `compare` (strcmp).
+type DictTree k v =
+  | DictTip
+  | DictBin Int k v (DictTree k v) (DictTree k v)
+
 export type Dict v =
-  | Dict (Map v)
+  | Dict (DictTree String v)
 
 export type Set =
-  | Set (Map Unit)
+  | Set (DictTree String Unit)
 
 # An inclusive interval walked in a FIXED direction: start, end, step.
 #
@@ -654,146 +660,341 @@ export fn list_length(xs: List a) -> Int =
 export fn vec_from_list(xs: List a) -> Vec a =
   Vec(vector_from_list(xs))
 
-export fn dict_empty() -> Dict v =
-  Dict(map_empty())
+# --- Dict and Set: a weight-balanced tree at String keys ---
+#
+# The tree is `stdlib.ordmap`'s, under names no user code can clash with. Every node stores its
+# subtree's size; `delta = 3`, `ratio = 2` (Hirai and Yamamoto 2011). INVARIANTS: every key of
+# the left subtree is below the node's key and every key of the right is above it; the stored
+# size is the entry count; where the subtrees hold more than one entry between them, neither is
+# more than 3 times the other. `dtree_balance` restores the last after one insert or remove,
+# `dtree_link` and `dtree_link2` after a join.
 
-# O(log n): the native map is a balanced AVL tree; lookup is a strcmp descent.
+fn dtree_size(m: DictTree k v) -> Int =
+  match m with
+  | DictTip -> 0
+  | DictBin sz _ _ _ _ -> sz
+
+fn dtree_get(key: k, m: DictTree k v) -> Maybe v where Ord k =
+  match m with
+  | DictTip -> Nothing
+  | DictBin _ k2 v l r ->
+      let c = compare(key, k2)
+      in if c < 0 then dtree_get(key, l)
+         else if c > 0 then dtree_get(key, r)
+         else Just(v)
+
+fn dtree_member(key: k, m: DictTree k v) -> Bool where Ord k =
+  match m with
+  | DictTip -> false
+  | DictBin _ k2 _ l r ->
+      let c = compare(key, k2)
+      in if c < 0 then dtree_member(key, l)
+         else if c > 0 then dtree_member(key, r)
+         else true
+
+fn dtree_bin(key: k, value: v, l: DictTree k v, r: DictTree k v) -> DictTree k v =
+  DictBin(dtree_size(l) + dtree_size(r) + 1, key, value, l, r)
+
+fn dtree_balance(key: k, value: v, l: DictTree k v, r: DictTree k v) -> DictTree k v =
+  let sl = dtree_size(l)
+      sr = dtree_size(r)
+  in if sl + sr <= 1 then DictBin(sl + sr + 1, key, value, l, r)
+     else if sr > 3 * sl then dtree_rotate_left(key, value, l, r)
+     else if sl > 3 * sr then dtree_rotate_right(key, value, l, r)
+     else DictBin(sl + sr + 1, key, value, l, r)
+
+fn dtree_rotate_left(key: k, value: v, l: DictTree k v, r: DictTree k v) -> DictTree k v =
+  match r with
+  | DictBin _ rk rv rl rr ->
+      if dtree_size(rl) < 2 * dtree_size(rr) then dtree_bin(rk, rv, dtree_bin(key, value, l, rl), rr)
+      else dtree_double_left(key, value, l, rk, rv, rl, rr)
+  | DictTip -> panic("dict: rotate_left of an empty tree (internal error)")
+
+fn dtree_double_left(key: k, value: v, l: DictTree k v, rk: k, rv: v, rl: DictTree k v, rr: DictTree k v) -> DictTree k v =
+  match rl with
+  | DictBin _ mk mv ml mr -> dtree_bin(mk, mv, dtree_bin(key, value, l, ml), dtree_bin(rk, rv, mr, rr))
+  | DictTip -> panic("dict: double_left without a middle subtree (internal error)")
+
+fn dtree_rotate_right(key: k, value: v, l: DictTree k v, r: DictTree k v) -> DictTree k v =
+  match l with
+  | DictBin _ lk lv ll lr ->
+      if dtree_size(lr) < 2 * dtree_size(ll) then dtree_bin(lk, lv, ll, dtree_bin(key, value, lr, r))
+      else dtree_double_right(key, value, lk, lv, ll, lr, r)
+  | DictTip -> panic("dict: rotate_right of an empty tree (internal error)")
+
+fn dtree_double_right(key: k, value: v, lk: k, lv: v, ll: DictTree k v, lr: DictTree k v, r: DictTree k v) -> DictTree k v =
+  match lr with
+  | DictBin _ mk mv ml mr -> dtree_bin(mk, mv, dtree_bin(lk, lv, ll, ml), dtree_bin(key, value, mr, r))
+  | DictTip -> panic("dict: double_right without a middle subtree (internal error)")
+
+fn dtree_set(key: k, value: v, m: DictTree k v) -> DictTree k v where Ord k =
+  match m with
+  | DictTip -> DictBin(1, key, value, DictTip, DictTip)
+  | DictBin sz k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then dtree_balance(k2, v2, dtree_set(key, value, l), r)
+         else if c > 0 then dtree_balance(k2, v2, l, dtree_set(key, value, r))
+         else DictBin(sz, key, value, l, r)
+
+fn dtree_remove(key: k, m: DictTree k v) -> DictTree k v where Ord k =
+  match m with
+  | DictTip -> DictTip
+  | DictBin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then dtree_balance(k2, v2, dtree_remove(key, l), r)
+         else if c > 0 then dtree_balance(k2, v2, l, dtree_remove(key, r))
+         else dtree_glue(l, r)
+
+# Joins two balanced-against-each-other trees, every key of `l` below every key of `r`.
+fn dtree_glue(l: DictTree k v, r: DictTree k v) -> DictTree k v =
+  match l with
+  | DictTip -> r
+  | DictBin ls lk lv ll lr ->
+      match r with
+      | DictTip -> l
+      | DictBin rs rk rv rl rr ->
+          if ls > rs then
+            let (mk, mv, rest) = dtree_delete_find_max(lk, lv, ll, lr)
+            in dtree_balance(mk, mv, rest, r)
+          else
+            let (mk, mv, rest) = dtree_delete_find_min(rk, rv, rl, rr)
+            in dtree_balance(mk, mv, l, rest)
+
+fn dtree_delete_find_min(key: k, value: v, l: DictTree k v, r: DictTree k v) -> (k, v, DictTree k v) =
+  match l with
+  | DictTip -> (key, value, r)
+  | DictBin _ lk lv ll lr ->
+      let (mk, mv, rest) = dtree_delete_find_min(lk, lv, ll, lr)
+      in (mk, mv, dtree_balance(key, value, rest, r))
+
+fn dtree_delete_find_max(key: k, value: v, l: DictTree k v, r: DictTree k v) -> (k, v, DictTree k v) =
+  match r with
+  | DictTip -> (key, value, l)
+  | DictBin _ rk rv rl rr ->
+      let (mk, mv, rest) = dtree_delete_find_max(rk, rv, rl, rr)
+      in (mk, mv, dtree_balance(key, value, l, rest))
+
+fn dtree_insert_min(key: k, value: v, m: DictTree k v) -> DictTree k v =
+  match m with
+  | DictTip -> DictBin(1, key, value, DictTip, DictTip)
+  | DictBin _ k2 v2 l r -> dtree_balance(k2, v2, dtree_insert_min(key, value, l), r)
+
+fn dtree_insert_max(key: k, value: v, m: DictTree k v) -> DictTree k v =
+  match m with
+  | DictTip -> DictBin(1, key, value, DictTip, DictTip)
+  | DictBin _ k2 v2 l r -> dtree_balance(k2, v2, l, dtree_insert_max(key, value, r))
+
+# A tree of `l`, `key` and `r`, every key of `l` below `key` and every key of `r` above it, the
+# two of any relative size.
+fn dtree_link(key: k, value: v, l: DictTree k v, r: DictTree k v) -> DictTree k v =
+  match l with
+  | DictTip -> dtree_insert_min(key, value, r)
+  | DictBin ls lk lv ll lr ->
+      match r with
+      | DictTip -> dtree_insert_max(key, value, l)
+      | DictBin rs rk rv rl rr ->
+          if 3 * ls < rs then dtree_balance(rk, rv, dtree_link(key, value, l, rl), rr)
+          else if 3 * rs < ls then dtree_balance(lk, lv, ll, dtree_link(key, value, lr, r))
+          else dtree_bin(key, value, l, r)
+
+fn dtree_link2(l: DictTree k v, r: DictTree k v) -> DictTree k v =
+  match l with
+  | DictTip -> r
+  | DictBin ls lk lv ll lr ->
+      match r with
+      | DictTip -> l
+      | DictBin rs rk rv rl rr ->
+          if 3 * ls < rs then dtree_balance(rk, rv, dtree_link2(l, rl), rr)
+          else if 3 * rs < ls then dtree_balance(lk, lv, ll, dtree_link2(lr, r))
+          else dtree_glue(l, r)
+
+# The entries below `key`, the value bound to it if any, and the entries above.
+fn dtree_split_lookup(key: k, m: DictTree k v) -> (DictTree k v, Maybe v, DictTree k v) where Ord k =
+  match m with
+  | DictTip -> (DictTip, Nothing, DictTip)
+  | DictBin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then
+           let (lt, found, gt) = dtree_split_lookup(key, l)
+           in (lt, found, dtree_link(k2, v2, gt, r))
+         else if c > 0 then
+           let (lt, found, gt) = dtree_split_lookup(key, r)
+           in (dtree_link(k2, v2, l, lt), found, gt)
+         else (l, Just(v2), r)
+
+# The right tree wins a shared key.
+fn dtree_union(left: DictTree k v, right: DictTree k v) -> DictTree k v where Ord k =
+  dtree_union_keep_first(right, left)
+
+fn dtree_union_keep_first(first: DictTree k v, second: DictTree k v) -> DictTree k v where Ord k =
+  match second with
+  | DictTip -> first
+  | DictBin _ _ _ _ _ ->
+      match first with
+      | DictTip -> second
+      | DictBin _ key value l r ->
+          let (l2, _, r2) = dtree_split_lookup(key, second)
+          in dtree_link(key, value, dtree_union_keep_first(l, l2), dtree_union_keep_first(r, r2))
+
+# The entries of `left` whose key is not in `right`.
+fn dtree_difference(left: DictTree k v, right: DictTree k w) -> DictTree k v where Ord k =
+  match left with
+  | DictTip -> DictTip
+  | DictBin _ _ _ _ _ ->
+      match right with
+      | DictTip -> left
+      | DictBin _ key _ rl rr ->
+          let (ll, _, lr) = dtree_split_lookup(key, left)
+          in dtree_link2(dtree_difference(ll, rl), dtree_difference(lr, rr))
+
+fn dtree_keys_onto(m: DictTree k v, acc: List k) -> List k =
+  match m with
+  | DictTip -> acc
+  | DictBin _ key _ l r -> dtree_keys_onto(l, Cons(key, dtree_keys_onto(r, acc)))
+
+fn dtree_values_onto(m: DictTree k v, acc: List v) -> List v =
+  match m with
+  | DictTip -> acc
+  | DictBin _ _ value l r -> dtree_values_onto(l, Cons(value, dtree_values_onto(r, acc)))
+
+fn dtree_entries_onto(m: DictTree k v, acc: List (k, v)) -> List(k, v) =
+  match m with
+  | DictTip -> acc
+  | DictBin _ key value l r -> dtree_entries_onto(l, Cons((key, value), dtree_entries_onto(r, acc)))
+
+# Walks right to left, so consing builds the ascending list. The keys that start with `prefix`
+# are one run in strcmp order, starting at the first key not below the prefix.
+fn dtree_prefix_onto(prefix: String, m: DictTree String v, acc: List (String, v)) -> List (String, v) =
+  match m with
+  | DictTip -> acc
+  | DictBin _ key value l r ->
+      if str_compare(key, prefix) < 0 then dtree_prefix_onto(prefix, r, acc)
+      else if str_starts_with_at_byte(key, 0, prefix) then
+        dtree_prefix_onto(prefix, l, Cons((key, value), dtree_prefix_onto(prefix, r, acc)))
+      else dtree_prefix_onto(prefix, l, acc)
+
+fn dtree_map(f: a -> b, m: DictTree k a) -> DictTree k b =
+  match m with
+  | DictTip -> DictTip
+  | DictBin sz key value l r -> DictBin(sz, key, f(value), dtree_map(f, l), dtree_map(f, r))
+
+fn dtree_filter(pred: a -> Bool, m: DictTree k a) -> DictTree k a =
+  match m with
+  | DictTip -> DictTip
+  | DictBin _ key value l r ->
+      if pred(value) then dtree_link(key, value, dtree_filter(pred, l), dtree_filter(pred, r))
+      else dtree_link2(dtree_filter(pred, l), dtree_filter(pred, r))
+
+fn dtree_filter_map(f: a -> Maybe b, m: DictTree k a) -> DictTree k b =
+  match m with
+  | DictTip -> DictTip
+  | DictBin _ key value l r ->
+      match f(value) with
+      | Just kept -> dtree_link(key, kept, dtree_filter_map(f, l), dtree_filter_map(f, r))
+      | Nothing -> dtree_link2(dtree_filter_map(f, l), dtree_filter_map(f, r))
+
+fn dtree_partition(pred: a -> Bool, m: DictTree k a) -> (DictTree k a, DictTree k a) =
+  match m with
+  | DictTip -> (DictTip, DictTip)
+  | DictBin _ key value l r ->
+      let (yes_l, no_l) = dtree_partition(pred, l)
+          (yes_r, no_r) = dtree_partition(pred, r)
+      in if pred(value) then (dtree_link(key, value, yes_l, yes_r), dtree_link2(no_l, no_r))
+         else (dtree_link2(yes_l, yes_r), dtree_link(key, value, no_l, no_r))
+
+export fn dict_empty() -> Dict v =
+  Dict(DictTip)
+
+# O(log n): a `compare` descent.
 export fn dict_get(key: String, dict: Dict v) -> Maybe v =
   match dict with
-  | Dict raw -> map_get(raw, key)
+  | Dict t -> dtree_get(key, t)
 
 # O(log n): whether `key` is bound, whatever its value.
 export fn dict_member(key: String, dict: Dict v) -> Bool =
-  match dict_get(key, dict) with
-  | Just _ -> true
-  | Nothing -> false
+  match dict with
+  | Dict t -> dtree_member(key, t)
 
-# O(log n): AVL insert; path-copies only the nodes on the root-to-key path.
+# O(log n): path-copies only the nodes on the root-to-key path.
 export fn dict_set(key: String, value: v, dict: Dict v) -> Dict v =
   match dict with
-  | Dict raw -> Dict(map_set(raw, key, value))
+  | Dict t -> Dict(dtree_set(key, value, t))
 
-# O(log n): AVL delete; path-copies the search path and rebalances.
+# O(log n): path-copies the search path and rebalances.
 export fn dict_remove(key: String, dict: Dict v) -> Dict v =
   match dict with
-  | Dict raw -> Dict(map_remove(raw, key))
+  | Dict t -> Dict(dtree_remove(key, t))
 
 # O(n): one in-order walk.
 export fn dict_keys(dict: Dict v) -> Vec String =
   match dict with
-  | Dict raw -> vec_from_list(map_keys(raw))
+  | Dict t -> vec_from_list(dtree_keys_onto(t, Nil))
 
-fn dict_values_from(raw: Map v, index: Int, total: Int, acc: List v) -> List v =
-  if index >= total then acc
-  else
-    match map_nth_value(raw, index) with
-    | Nothing -> acc
-    | Just value -> dict_values_from(raw, index + 1, total, Cons(value, acc))
-
-# O(n log n): n indexed map_nth_value lookups, each an O(log n) order-statistic descent.
+# O(n): one in-order walk.
 export fn dict_values(dict: Dict v) -> Vec v =
   match dict with
-  | Dict raw -> vec_from_list(list_reverse_go(dict_values_from(raw, 0, map_size(raw), Nil), Nil))
+  | Dict t -> vec_from_list(dtree_values_onto(t, Nil))
 
-fn dict_entries_from(raw: Map v, index: Int, total: Int, acc: List (String, v)) -> List (String, v) =
-  if index >= total then acc
-  else
-    match map_nth_key(raw, index) with
-    | Nothing -> acc
-    | Just key ->
-        match map_nth_value(raw, index) with
-        | Nothing -> acc
-        | Just value -> dict_entries_from(raw, index + 1, total, Cons((key, value), acc))
-
-# O(n log n): n indexed map_nth key+value lookups, each an O(log n) order-statistic descent.
+# O(n): one in-order walk.
 export fn dict_entries(dict: Dict v) -> Vec (String, v) =
   match dict with
-  | Dict raw -> vec_from_list(list_reverse_go(dict_entries_from(raw, 0, map_size(raw), Nil), Nil))
+  | Dict t -> vec_from_list(dtree_entries_onto(t, Nil))
 
-# The index of the first key in [lo, hi) that sorts at or after `prefix`, else hi.
-fn map_lower_bound(raw: Map v, prefix: String, lo: Int, hi: Int) -> Int =
-  if lo >= hi then lo
-  else map_lower_bound_at(raw, prefix, lo, hi, lo + (hi - lo) / 2)
-
-fn map_lower_bound_at(raw: Map v, prefix: String, lo: Int, hi: Int, mid: Int) -> Int =
-  match map_nth_key(raw, mid) with
-  | Just key ->
-      if str_compare(key, prefix) < 0 then map_lower_bound(raw, prefix, mid + 1, hi)
-      else map_lower_bound(raw, prefix, lo, mid)
-  # Unreachable: lo <= mid < hi <= map_size.
-  | Nothing -> hi
-
-fn dict_prefix_from(raw: Map v, prefix: String, index: Int, total: Int, acc: List (String, v)) -> List (String, v) =
-  if index >= total then acc
-  else
-    let Just key = map_nth_key(raw, index) else acc
-        Just value = map_nth_value(raw, index) else acc
-    in if str_starts_with_at_byte(key, 0, prefix) then dict_prefix_from(raw, prefix, index + 1, total, Cons((key, value), acc))
-       else acc
-
-# The entries whose key starts with `prefix`, in key order: `dict_entries` filtered,
-# in O((log n + k) log n) rather than O(n log n). The map orders keys by strcmp, as
-# str_compare does, so the keys sharing a prefix are one contiguous run starting at
-# the first key that sorts at or after it.
+# The entries whose key starts with `prefix`, in key order: `dict_entries` filtered, in
+# O(log n + k) rather than O(n). The tree orders keys by strcmp, as str_compare does, so the
+# keys sharing a prefix are one contiguous run starting at the first key that sorts at or
+# after it.
 export fn dict_entries_with_prefix(prefix: String, dict: Dict v) -> Vec (String, v) =
   match dict with
-  | Dict raw ->
-      vec_from_list(list_reverse_go(
-        dict_prefix_from(raw, prefix, map_lower_bound(raw, prefix, 0, map_size(raw)), map_size(raw), Nil),
-        Nil))
+  | Dict t -> vec_from_list(dtree_prefix_onto(prefix, t, Nil))
 
-# A `Set` is a `Dict`'s map with no values, so it shares the map's AVL delete.
+# A `Set` is a `Dict`'s tree with no values.
 
 # O(1).
 export fn set_empty() -> Set =
-  Set(map_empty())
+  Set(DictTip)
 
-# O(log n): AVL insert with path-copying; an item already present returns `s` itself.
+# O(log n): path-copying insert; an item already present returns `s` itself.
 export fn set_insert(item: String, s: Set) -> Set =
   match s with
-  | Set raw ->
-      match map_get(raw, item) with
-      | Just _ -> s
-      | Nothing -> Set(map_set(raw, item, ()))
+  | Set t ->
+      if dtree_member(item, t) then s
+      else Set(dtree_set(item, (), t))
 
-# O(log n): AVL binary search.
+# O(log n).
 export fn set_member(item: String, s: Set) -> Bool =
   match s with
-  | Set raw ->
-      match map_get(raw, item) with
-      | Just _ -> true
-      | Nothing -> false
+  | Set t -> dtree_member(item, t)
 
 # O(n): in-order traversal; the returned list is sorted by the keys' byte (strcmp) order.
 export fn set_to_list(s: Set) -> List String =
   match s with
-  | Set raw -> map_keys(raw)
+  | Set t -> dtree_keys_onto(t, Nil)
 
-# O(1): the AVL nodes cache `size`.
+# O(1): the nodes store `size`.
 export fn set_size(s: Set) -> Int =
   match s with
-  | Set raw -> map_size(raw)
+  | Set t -> dtree_size(t)
 
-# O(m log(n+m)) where n = |xs|, m = |ys|: walks ys (O(m)), set_inserts each
-# into xs (O(log(n+m)) per insert as the tree grows).
+# O(m log(n/m + 1)) for m <= n, where n = |xs|, m = |ys|: splits one tree at each root of the other.
 export fn set_union(xs: Set, ys: Set) -> Set =
-  list_fold(\ (acc, y) -> set_insert(y, acc), xs, set_to_list(ys))
+  match xs with
+  | Set xt ->
+      match ys with
+      | Set yt -> Set(dtree_union(xt, yt))
 
-# O(min(n, m) log(n+m)) where n = |xs|, m = |ys|: walks the smaller set. A smaller
-# ys is removed from xs; otherwise the xs not in ys go into a fresh set.
+# O(m log(n/m + 1)) for m <= n, where n = |xs|, m = |ys|.
 # Minuend first, against the data-last rule, as `list_diff`: `x |> set_diff(y)` is y minus x.
 export fn set_diff(xs: Set, ys: Set) -> Set =
-  if set_size(ys) < set_size(xs)
-  then list_fold(\ (acc, y) -> set_remove(y, acc), xs, set_to_list(ys))
-  else list_fold(\ (acc, x) -> keep_unless_in(ys, acc, x), set_empty(), set_to_list(xs))
+  match xs with
+  | Set xt ->
+      match ys with
+      | Set yt -> Set(dtree_difference(xt, yt))
 
-fn keep_unless_in(ys: Set, acc: Set, x: String) -> Set =
-  if set_member(x, ys) then acc else set_insert(x, acc)
-
-# O(log n): AVL delete; path-copies the search path and rebalances.
+# O(log n): path-copies the search path and rebalances.
 export fn set_remove(target: String, xs: Set) -> Set =
   match xs with
-  | Set raw -> Set(map_remove(raw, target))
+  | Set t -> Set(dtree_remove(target, t))
 
 # O(n log n).
 export fn set_from_list(xs: List String) -> Set =
@@ -1578,75 +1779,34 @@ instance Semigroup (Vec a)
         match right with
         | Vec rraw -> Vec(vector_concat(lraw, rraw))
 
-# O(m · log(n + m)): each of the m right-hand entries is read via an O(log m) map_nth
-# and inserted via an O(log) dict_set on the growing (n..n+m) left. No bulk-build map primitive exists.
-fn dict_append_entries(acc: Dict v, raw: Map v, index: Int, total: Int) -> Dict v =
-  if index >= total then acc
-  else
-    match map_nth_key(raw, index) with
-    | Nothing -> acc
-    | Just key ->
-        match map_nth_value(raw, index) with
-        | Nothing -> acc
-        | Just value -> dict_append_entries(dict_set(key, value, acc), raw, index + 1, total)
-
+# O(m log(n/m + 1)) for m <= n: the right dict wins a shared key.
 instance Semigroup (Dict v)
   fn append(left: Dict v, right: Dict v) -> Dict v =
-    match right with
-    | Dict raw -> dict_append_entries(left, raw, 0, map_size(raw))
+    match left with
+    | Dict lt ->
+        match right with
+        | Dict rt -> Dict(dtree_union(lt, rt))
 
-# O(n log n) for the three instances below: each walks the entries by index (an
-# O(log n) order-statistic read apiece) and rebuilds a dict with `dict_set`. Keys never
-# change and no instance looks at one, so the result is independent of key order.
-fn dict_map_from(f: a -> b, raw: Map a, index: Int, total: Int, acc: Dict b) -> Dict b =
-  if index >= total then acc
-  else
-    let Just key = map_nth_key(raw, index) else acc
-        Just value = map_nth_value(raw, index) else acc
-    in dict_map_from(f, raw, index + 1, total, dict_set(key, f(value), acc))
-
+# O(n) for the three instances below. Keys never change and no instance looks at one.
 # Maps the values, keys unchanged.
 instance Functor Dict
   fn fmap(f: a -> b, xs: Dict a) -> Dict b =
     match xs with
-    | Dict raw -> dict_map_from(f, raw, 0, map_size(raw), dict_empty())
-
-fn dict_filter_from(pred: a -> Bool, raw: Map a, index: Int, total: Int, acc: Dict a) -> Dict a =
-  if index >= total then acc
-  else
-    let Just key = map_nth_key(raw, index) else acc
-        Just value = map_nth_value(raw, index) else acc
-    in if pred(value) then dict_filter_from(pred, raw, index + 1, total, dict_set(key, value, acc))
-       else dict_filter_from(pred, raw, index + 1, total, acc)
-
-fn dict_filter_map_from(f: a -> Maybe b, raw: Map a, index: Int, total: Int, acc: Dict b) -> Dict b =
-  if index >= total then acc
-  else
-    let Just key = map_nth_key(raw, index) else acc
-        Just value = map_nth_value(raw, index) else acc
-    in match f(value) with
-       | Just kept -> dict_filter_map_from(f, raw, index + 1, total, dict_set(key, kept, acc))
-       | Nothing -> dict_filter_map_from(f, raw, index + 1, total, acc)
-
-fn dict_partition_from(pred: a -> Bool, raw: Map a, index: Int, total: Int, yes: Dict a, no: Dict a) -> (Dict a, Dict a) =
-  if index >= total then (yes, no)
-  else
-    let Just key = map_nth_key(raw, index) else (yes, no)
-        Just value = map_nth_value(raw, index) else (yes, no)
-    in if pred(value) then dict_partition_from(pred, raw, index + 1, total, dict_set(key, value, yes), no)
-       else dict_partition_from(pred, raw, index + 1, total, yes, dict_set(key, value, no))
+    | Dict t -> Dict(dtree_map(f, t))
 
 # Tests values only; a kept entry keeps its key.
 instance Filterable Dict
   fn filter_values(pred: a -> Bool, xs: Dict a) -> Dict a =
     match xs with
-    | Dict raw -> dict_filter_from(pred, raw, 0, map_size(raw), dict_empty())
+    | Dict t -> Dict(dtree_filter(pred, t))
   fn filter_map_values(f: a -> Maybe b, xs: Dict a) -> Dict b =
     match xs with
-    | Dict raw -> dict_filter_map_from(f, raw, 0, map_size(raw), dict_empty())
+    | Dict t -> Dict(dtree_filter_map(f, t))
   fn partition_values(pred: a -> Bool, xs: Dict a) -> (Dict a, Dict a) =
     match xs with
-    | Dict raw -> dict_partition_from(pred, raw, 0, map_size(raw), dict_empty(), dict_empty())
+    | Dict t ->
+        let (yes, no) = dtree_partition(pred, t)
+        in (Dict(yes), Dict(no))
 
 # No bulk primitive, so it folds over `++`: a later dict wins on a shared key.
 instance Monoid (Dict v)
