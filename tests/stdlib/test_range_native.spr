@@ -9,9 +9,9 @@ import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
 #     compile at all.
 #  2. The constructor is directly constructible, and therefore constructible
 #     WRONG — the `sprout_fail` in `int_range_by` that rejected a step outside
-#     {+1, -1} has no Sprout equivalent, because prelude constructors are in
-#     scope everywhere regardless of `(..)` (the prelude is inlined, not
-#     imported). A malformed step must therefore be survivable rather than
+#     {+1, -1} has no Sprout equivalent, because `IntRange` is declared with
+#     `(..)` (spec §8.3 makes the constructor applicable), so every file may
+#     write it. A malformed step must therefore be survivable rather than
 #     fatal: the walkers stop on "past the end" as well as "at the end", so a
 #     step that skips over the end terminates instead of running to Int overflow.
 #

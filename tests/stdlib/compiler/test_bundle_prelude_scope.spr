@@ -146,9 +146,10 @@ fn main() -> Unit !{IO} =
             has(lookalike, "negate"))
 
           # ── The prelude publishes every type it declares ──────────────────
-          # Its constructors are in scope everywhere, so its declarations are
-          # stamped Published whatever their marker; a module's own type is
-          # Published only with `export` AND `(..)` (docs/linear-publish-v0.md §5).
+          # Its declarations are stamped Published whether or not they carry `(..)`
+          # (a type without it has a private constructor, and the linear-publish check
+          # still applies); a module's own type is Published only with `export` AND
+          # `(..)` (docs/linear-publish-v0.md §5).
           reprs <- bundled_published(
             "module demo\n\ntype Hidden =\n  | Hidden Int\n\nexport type Shown (..) =\n  | Shown Int\n\nexport wrap Kept = Int\n\nfn main() -> Unit !{IO} =\n  print(1)\n",
             "/tmp/sprout_prelude_scope_reprs.spr", stdlib_root)

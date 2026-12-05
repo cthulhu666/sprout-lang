@@ -1,7 +1,7 @@
 # Sprout Prelude (v0)
 # Foundational helpers implemented in Sprout itself.
 
-export type Maybe a =
+export type Maybe a (..) =
   | Nothing
   | Just a
 
@@ -10,11 +10,11 @@ export type Maybe a =
 # Each TemplatePart holds an already-evaluated String; the ADT is opaque
 # to the HM typechecker and carries no type variables.
 
-export type TemplatePart =
+export type TemplatePart (..) =
   | TemplateLit String
   | TemplateInterp String
 
-export type StringTemplate =
+export type StringTemplate (..) =
   | StringTemplate (List TemplatePart)
 
 export fn template_to_string(t: StringTemplate) -> String =
@@ -32,18 +32,18 @@ fn template_parts_to_strings_go(parts: List TemplatePart, acc: List String) -> L
 export fn template_parts_to_strings(parts: List TemplatePart) -> List String =
   template_parts_to_strings_go(parts, Nil)
 
-export type List a =
+export type List a (..) =
   | Nil
   | Cons a (List a)
 
-export type Result e a =
+export type Result e a (..) =
   | Ok a
   | Err e
 
 # W7/D1: the total division API. The `/` operator panics on a zero divisor and on
 # the INT_MIN / -1 overflow (both undefined for machine integers); safe_div is the
 # non-panicking sibling, returning Err(DivByZero) in exactly those two cases.
-export type DivByZero =
+export type DivByZero (..) =
   | DivByZero
 
 # INT_MIN, spelled without a decimal literal (the lexer/parser range-checks
@@ -67,13 +67,13 @@ export fn safe_div(a: Int, b: Int) -> Result DivByZero Int =
   else if b == -1 && int_is_min(a) then Err(DivByZero)
   else Ok(a / b)
 
-export type Vec a =
+export type Vec a =  # no `(..)`: the constructor is private to the prelude (spec §3.1)
   | Vec (Vector a)
 
-export type Dict v =
+export type Dict v =  # likewise
   | Dict (Map v)
 
-export type Set =
+export type Set =  # likewise
   | Set (Map Unit)
 
 # An inclusive interval walked in a FIXED direction: start, end, step.
@@ -88,7 +88,7 @@ export type Set =
 #
 # Read `step` through `range_step`, never off the field: the accessor normalizes it
 # to +1 or -1, and every walker depends on that.
-export type IntRange =
+export type IntRange (..) =
   | IntRange Int Int Int
 
 # `range_up` and `range_down` are peers — neither is the default spelling — and each
@@ -120,10 +120,10 @@ export fn range_end(value: IntRange) -> Int =
 #
 # Normalized to the SIGN of the stored field, which is what upholds the "+1 or -1"
 # invariant now that the constructor is ordinary Sprout. It used to be a C builtin
-# that `sprout_fail`ed on any other step, and that check has no Sprout equivalent: a
-# prelude constructor is in scope in every file regardless of `(..)`, because the
-# prelude is inlined rather than imported, so `IntRange(1, 6, 4)` cannot be
-# prevented. Normalizing here makes it harmless instead of fatal.
+# that `sprout_fail`ed on any other step, and that check has no Sprout equivalent: the
+# declaration carries `(..)` (spec §8.3 makes the constructor applicable), so
+# `IntRange(1, 6, 4)` cannot be prevented. Normalizing here makes it harmless
+# instead of fatal.
 #
 # Honouring an arbitrary step would be worse than either. `range_at_end` stops on
 # exact equality with the end bound, so a step larger than 1 can step OVER the end
@@ -334,10 +334,10 @@ export fn list_flat_map(f: local a -> List b, xs: List a) -> List b =
 # folds — `list_append(acc, [x])` in a loop is O(n) per step and quadratic overall.
 # `bytes.builder_*` is the same pattern for `Bytes`.
 #
-# The elements are held REVERSED, and `(..)` cannot hide that: a prelude declaration
-# puts its constructor in scope everywhere regardless (as `Cons` and `Vec` are), so
-# `ListBuilder(xs)` type-checks anywhere and yields a builder that builds `xs`
-# backwards. Go through these four functions; nothing enforces it.
+# The elements are held REVERSED. The declaration has no `(..)`, so the constructor is
+# private to the prelude and `ListBuilder(xs)` is an error in every other file, stdlib
+# included (no module may write it): a builder is made and read only through these four
+# functions, which keep the order.
 export wrap ListBuilder a = List a
 
 # One `Nil` for the whole process (plus one permanent GC root), where a nullary
@@ -879,7 +879,7 @@ export class Traversable t
 export class Zip f
   fn zip_with_values(g: local a -> b -> c, xs: f a, ys: f b) -> f c
 
-export type ControlFlow r a deriving (Eq, ToString) =
+export type ControlFlow r a (..) deriving (Eq, ToString) =
   | Continue a
   | Break r
 

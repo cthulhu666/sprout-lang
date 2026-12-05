@@ -334,31 +334,26 @@ fn public_names_from_tokens(toks: Vec token.Token, surface: parser.ModuleSurface
   | Err _ -> vec_from_list(parser.surface_exported(surface))
   | Ok prog ->
       let exported = parser.surface_exported(surface)
-      in exported_ctor_names(prog, exported, vec_from_list(exported))
+      in exported_ctor_names(prog, parser.surface_ctor_types(surface), vec_from_list(exported))
 
-# Constructors of every EXPORTED type, gated on the export set rather than on the
-# `(..)` marker. That looks like the looser choice and is the accurate one: the
-# prelude declares `Maybe`, `List` and `Result` with no `(..)` at all, yet `Just`
-# and `Ok` are in scope everywhere, because the prelude is inlined rather than
-# imported. Gating on `(..)` silently dropped all four from completion.
-#
-# Whether an ALIASED import should offer `ns.Ctor` for a type without `(..)` is a
-# genuinely open question — the bundler behaves as if it does, the env path does not
-# (docs/repl-env-type-vocabulary-v0.md §11.2). Preserving the previous completion
-# behaviour keeps this change from ruling on it by accident.
-fn exported_ctor_names(prog: ast.Program, exported: List String, acc: Vec String) -> Vec String =
+# Constructors of every type declared with `(..)`, the marker the compiler gates them on.
+# The gate was the export set while the prelude put every constructor in scope with or without
+# the marker; it honours the marker now (docs/prelude-sealing-v0.md §4.7), so one rule covers
+# the prelude and every module. An exported type without `(..)` is offered by name only: an
+# importer, aliased or not, cannot write its constructors.
+fn exported_ctor_names(prog: ast.Program, ctor_types: List String, acc: Vec String) -> Vec String =
   match prog with
-  | ast.Program decls _ -> ctor_names_of_decls(decls, exported, acc)
+  | ast.Program decls _ -> ctor_names_of_decls(decls, ctor_types, acc)
 
-fn ctor_names_of_decls(decls: List ast.Decl, exported: List String, acc: Vec String) -> Vec String =
+fn ctor_names_of_decls(decls: List ast.Decl, ctor_types: List String, acc: Vec String) -> Vec String =
   match decls with
   | Nil -> acc
-  | Cons d rest -> ctor_names_of_decls(rest, exported, ctor_names_of_decl(d, exported, acc))
+  | Cons d rest -> ctor_names_of_decls(rest, ctor_types, ctor_names_of_decl(d, ctor_types, acc))
 
-fn ctor_names_of_decl(d: ast.Decl, exported: List String, acc: Vec String) -> Vec String =
+fn ctor_names_of_decl(d: ast.Decl, ctor_types: List String, acc: Vec String) -> Vec String =
   match d with
   | ast.TypeDecl name _ _ _ _ _ _ ->
-      if list_member(name, exported)
+      if list_member(name, ctor_types)
       then append_names_from_list(acc, ast.scope_names_module(ast.decl_value_scopes(d)))
       else acc
   | _ -> acc

@@ -18,7 +18,8 @@ fn forge() -> Fd = Fd(5)
 ```
 
 Inside the declaring module that is trusted code. Outside it, the constructor is reachable through
-`(..)`, and through the prelude, whose constructors are in scope everywhere (spec §3.1). For a
+`(..)`, and through a prelude type declared with `(..)`, whose constructors are in scope
+everywhere (spec §3.1). For a
 handle over an fd that means a double close. For `LinVec`, whose `linvec.set` writes in place under a
 pure signature, a `LinVec` around a shared `Vector` changes a value someone else holds: a wrong
 answer, not a crash.
@@ -61,7 +62,9 @@ it was not found in its spec. This design makes Sprout's compiler enforce it.
 **Rule.** A linear type (ADT, record or wrap) whose constructors are published may only have
 fields whose type, aliases expanded, is a linear type or a variable of its constructor's `where
 linear` bound, which is marked linear where the pattern unpacks it. "Published" means `export`
-with `(..)`, or declared in the prelude. A linear field's own declaration guards what it holds:
+with `(..)`, or declared in the prelude, `(..)` or not (a prelude type without it keeps its
+constructor private but is still checked: [prelude-sealing-v0.md](prelude-sealing-v0.md) §4.5).
+A linear field's own declaration guards what it holds:
 it is published, so this rule checks it, or abstract, so its module is trusted.
 
 | declaration | published? |
@@ -117,9 +120,9 @@ A fixture with the hint applied (`.fixed.spr`) checks the hint can be followed.
 
 1. `ast.TypeDecl` and `ast.WrapDecl` gain the `Representation` field `RecordDecl` carries
    (`ast.sprout`), all three stamped by the bundler from the export scan as records were
-   (`bundler.publish_if_marked`). Prelude declarations are stamped `Published`, since their
-   constructors are in scope everywhere whatever their marker (BACKLOG P2 **`(..)` is
-   unenforced for everything the prelude declares**).
+   (`bundler.publish_if_marked`). Prelude declarations are stamped `Published` whether or not
+   they carry `(..)`: the stamp feeds this check, and a sealed type's constructor is hidden by
+   name resolution, not by the stamp ([prelude-sealing-v0.md](prelude-sealing-v0.md) §4.5).
 2. `infer.check_published_linear_types` runs with the other declaration checks in
    `typecheck_decls_resolved`, under `program_has_linear`. For each linear, published
    declaration it converts each field's type expression as registration does (`type_from_ast`,

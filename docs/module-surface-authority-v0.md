@@ -240,13 +240,13 @@ Completion runs on TAB only, so exactness was worth the difference. Externs are 
 never `alias.`-qualified, matching §5.4 — which is why they appear in the unqualified candidate set
 and are deliberately absent from the dotted one.
 
-**Constructor names are gated on the export set, not on `(..)`,** and that is deliberate. The
-looser-looking choice is the accurate one: the prelude declares `Maybe`, `List` and `Result` with no
-`(..)` at all, yet `Just` and `Ok` are in scope everywhere because the prelude is inlined rather
-than imported. A first attempt gated on `(..)` and silently dropped all four from completion.
-Whether an *aliased* import should offer `ns.Ctor` for a type without `(..)` is genuinely open
-(`repl-env-type-vocabulary-v0.md` §11.2 — the bundler behaves as if it does, the env path does not);
-preserving the previous completion behaviour keeps this change from ruling on it by accident.
+**Constructor names are gated on `(..)`.** They were gated on the export set while the prelude
+put every constructor in scope with or without the marker (`Maybe`, `List` and `Result` carried no
+`(..)`, yet `Just` and `Ok` were usable everywhere), and a gate on `(..)` then dropped all four from
+completion. The prelude now carries `(..)` where its constructors are public and omits it where
+they are private ([prelude-sealing-v0.md](prelude-sealing-v0.md) §4.7), so one rule covers the
+prelude and every module. An exported type without `(..)` is offered by name only; an importer,
+aliased or not, cannot write its constructors.
 
 ### 6.4 The module-name list stays a literal, checked by a test
 

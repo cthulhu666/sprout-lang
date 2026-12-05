@@ -1,0 +1,24 @@
+module main
+
+# A sealed type's NAME stays in scope everywhere, bare and as `prelude.<Name>`: only its
+# constructor is private (docs/prelude-sealing-v0.md §4.1).
+
+fn first(v: prelude.Vec Int) -> Maybe Int = vec_get(0, v)
+
+fn lookup(d: Dict Int, k: String) -> Maybe Int = dict_get(k, d)
+
+fn members(s: prelude.Set) -> Bool = set_member("a", s)
+
+fn built(b: ListBuilder Int) -> List Int = list_builder_build(b)
+
+fn describe(m: Maybe Int) -> String =
+  match m with
+  | Just n -> int_to_string(n)
+  | Nothing -> "none"
+
+fn main() -> Unit !{IO} =
+  do
+    print(describe(first([7, 8])))
+    print(describe(lookup(dict_set("a", 5, dict_empty()), "a")))
+    print(to_string(members(set_insert("a", set_empty()))))
+    print(to_string(built(list_builder_add(1, list_builder_empty))))

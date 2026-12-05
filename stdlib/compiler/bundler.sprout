@@ -78,7 +78,8 @@ fn load_env_opens(e: LoadEnv) -> Maybe module_loader.OpenTarget =
 #   ParsedModule module_name path specs exported ctor_types decls
 #   module_name : "" for prelude (no module header)
 #   exported    : names declared with `export` (fn / type / let / class)
-#   ctor_types  : subset of exported – type names whose ctors are exported (export type X(..))
+#   ctor_types  : subset of exported – type names whose ctors are exported (export type X(..));
+#                 for the prelude, every type declared `(..)`, exported or not
 type ParsedModule =
   | ParsedModule String String (List module_loader.ImportSpec) (List String) (List String) (List ast.Decl)
 
@@ -157,8 +158,13 @@ type BundleExterns = (private: List PrivateExtern, names: Set, stdlib_internal: 
 # `unexported` is the prelude's `fn` and `let` names that it does not export. It is
 # built from the declarations, not the value table, which also holds constructors
 # and methods. Empty in the prelude's own context, and when the bundle has none.
+#
+# `sealed_ctors` maps each constructor of a prelude type declared without `(..)` to that type.
+# A constructor is private to the prelude exactly then (docs/prelude-sealing-v0.md). Empty in
+# the prelude's own context and when the bundle has no prelude. A module on
+# `source.sealed_ctor_users` sees it without the constructors of the listed type.
 type PreludeNames = (values: Dict String, bare: Dict String, types: Dict String,
-                     classes: Dict String, unexported: Set)
+                     classes: Dict String, unexported: Set, sealed_ctors: Dict String)
 
 # ---------------------------------------------------------------------------
 # ModuleSymbols accessors
@@ -918,7 +924,9 @@ fn parse_prelude(path: String, src: String, load_env: LoadEnv) -> (Maybe LoadIss
     let Ok(ast.Program decls _) = parser.parse_program(tokens)
       else Err (parser.ParseError msg pos) -> (Just(LoadIssue(path, pos, `Parse error in prelude: ${msg}`)), Nothing)
     let surface = parser.scan_module_surface(tokens)
-    let mod = ParsedModule("", path, Nil, parser.surface_exported(surface), parser.surface_ctor_types(surface), decls)
+    # `ctor_types` is every type declared `(..)`, exported or not: nothing imports the prelude, so the
+    # marker alone opens a type's constructors (`sealed_ctors_of`).
+    let mod = ParsedModule("", path, Nil, parser.surface_exported(surface), parser.marked_type_names(tokens), decls)
     memoise_module(path, src, mod, load_env)
     (Nothing, Just(mod))
 
@@ -1126,7 +1134,7 @@ fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: 
               type_locals = sym_type_locals(own_syms),
               class_locals = sym_class_locals(own_syms),
               canonical_names = canonical,
-              prelude = prelude_seen_from(path, roots.stdlib_root, prelude),
+              prelude = prelude_seen_from(path, mod_name, roots.stdlib_root, prelude),
               foreign = foreign_externs(own_externs_of(mod_name,
                                           list_append(sym_extern_names(own_syms), opened_extern_names(specs, all_symbols, roots))),
                                         if is_stdlib_module(roots, mod_name, path) then externs.stdlib_internal else set_empty(),
@@ -1364,20 +1372,33 @@ fn prelude_names(modules: List ParsedModule, all_symbols: Dict ModuleSymbols, st
       PreludeNames(values = sym_value_locals(syms),
                    bare = fold(\ (acc, m) -> dict_set(m, m, acc), dict_empty(), sym_extern_names(syms)),
                    types = sym_type_locals(syms), classes = sym_class_locals(syms),
-                   unexported = unexported_fns_and_lets(prelude, sym_exported_vals(syms)))
+                   unexported = unexported_fns_and_lets(prelude, sym_exported_vals(syms)),
+                   sealed_ctors = sealed_ctors_of(prelude))
   where prelude = find(\m -> parsed_path(m) == prelude_path(stdlib_root), modules)
 
 fn no_prelude_names() -> PreludeNames =
   PreludeNames(values = dict_empty(), bare = dict_empty(), types = dict_empty(), classes = dict_empty(),
-               unexported = set_empty())
+               unexported = set_empty(), sealed_ctors = dict_empty())
 
-# The module at `path` sees its own unexported names; every other module does not.
-fn prelude_seen_from(path: String, stdlib_root: String, names: PreludeNames) -> PreludeNames =
-  if path == prelude_path(stdlib_root) then names with (unexported = set_empty()) else names
+# The module at `path` sees its own unexported names and sealed constructors; every other module
+# does not. A module on `source.sealed_ctor_users` loses the seal on the listed type's
+# constructors only: every other sealed constructor, and every unexported name, stays private.
+fn prelude_seen_from(path: String, mod_name: String, stdlib_root: String, names: PreludeNames) -> PreludeNames =
+  if path == prelude_path(stdlib_root) then names with (unexported = set_empty(), sealed_ctors = dict_empty())
+  else names with (sealed_ctors = sealed_for(mod_name, names.sealed_ctors))
+
+# `sealed` without the constructors of the types `mod_name` may write.
+fn sealed_for(mod_name: String, sealed: Dict String) -> Dict String =
+  fold(\ (acc, entry) -> keep_sealed(mod_name, acc, entry), dict_empty(), vec_to_list(dict_entries(sealed)))
+
+fn keep_sealed(mod_name: String, acc: Dict String, entry: (String, String)) -> Dict String =
+  match entry with
+  | (ctor, type_name) ->
+      if source.may_write_sealed_ctor(mod_name, type_name) then acc else dict_set(ctor, type_name, acc)
 
 # Types, constructors, classes and externs are not in the set: the prelude has no
-# unexported type or class, a constructor is in scope without `(..)`, and an extern is
-# outside the module system (spec-v0 §3.1).
+# unexported type or class, a constructor has its own table (`sealed_ctors_of`), and an
+# extern is outside the module system (spec-v0 §3.1).
 fn unexported_fns_and_lets(prelude: Maybe ParsedModule, public: Dict String) -> Set =
   match prelude with
   | Nothing -> set_empty()
@@ -1399,6 +1420,36 @@ fn fn_or_let_name(d: ast.Decl) -> List String =
   | ast.InstanceDecl _ _ _ _ _ -> []
   | ast.AliasDecl _ _ _ _ -> []
   | ast.WrapDecl _ _ _ _ _ _ _ -> []
+
+# The constructors of every prelude type whose declaration has no `(..)`, keyed to the type.
+# Like `unexported_fns_and_lets`, every variant is listed, so a new declaration kind has to
+# decide whether its constructor can be sealed.
+fn sealed_ctors_of(prelude: Maybe ParsedModule) -> Dict String =
+  match prelude with
+  | Nothing -> dict_empty()
+  | Just (ParsedModule _ _ _ _ ctor_types decls) -> fold(add_sealed_ctors(ctor_types, _, _), dict_empty(), decls)
+
+fn add_sealed_ctors(open_types: List String, acc: Dict String, d: ast.Decl) -> Dict String =
+  match d with
+  | ast.TypeDecl name _ ctors _ _ _ _ ->
+      if str_list_member(name, open_types) then acc
+      else fold(\ (found, c) -> dict_set(ctor_decl_name(c), name, found), acc, ctors)
+  | ast.RecordDecl name _ _ _ _ _ _ -> seal_own_name(open_types, name, acc)
+  | ast.WrapDecl name _ _ _ _ _ _ -> seal_own_name(open_types, name, acc)
+  | ast.FnDecl _ _ _ _ _ _ _ _ -> acc
+  | ast.LetDecl _ _ _ _ -> acc
+  | ast.ExternFnDecl _ _ _ _ _ _ _ -> acc
+  | ast.ClassDecl _ _ _ _ _ -> acc
+  | ast.InstanceDecl _ _ _ _ _ -> acc
+  | ast.AliasDecl _ _ _ _ -> acc
+
+# A record or a wrap has one constructor, named after its type.
+fn seal_own_name(open_types: List String, name: String, acc: Dict String) -> Dict String =
+  if str_list_member(name, open_types) then acc else dict_set(name, name, acc)
+
+fn ctor_decl_name(c: ast.TypeConstructor) -> String =
+  match c with
+  | ast.TypeConstructor name _ _ _ _ -> name
 
 fn prelude_value(names: PreludeNames, name: String) -> Maybe String =
   maybe_or_else(dict_get(name, names.bare), dict_get(name, names.values))
@@ -1847,7 +1898,11 @@ fn qualify_var(ctx: ResolveCtx, scope: List String, name: String, pos: source.So
           # A private prelude head is reported as private, not as a bad field on it.
           if set_member(head, ctx.prelude.unexported) then
             ast.build_field_chain(ast.VarExpr(source.mark_prelude_private(head), pos), rest, pos)
-          else ast.VarExpr(guard_canonical(ctx, name), pos)
+          else
+            match dict_get(head, ctx.prelude.sealed_ctors) with
+            | Just type_name ->
+                ast.build_field_chain(ast.VarExpr(source.mark_sealed_ctor(head, type_name), pos), rest, pos)
+            | Nothing -> ast.VarExpr(guard_canonical(ctx, name), pos)
 
 # What readings A and C to E make of a value name. `Unclaimed` is a dotted name
 # none of them took, as its split at the first dot. One field per constructor, so
@@ -1886,13 +1941,17 @@ fn bare_value_name(ctx: ResolveCtx, name: String) -> String =
 
 # A name that is neither the module's own nor imported is the prelude's, or an extern.
 #
-# An unexported prelude `fn` or `let` is private to the prelude. The rule binds
-# source text only: every name the compiler writes after bundling (deriving's
-# `eq`/`to_string`/`compare`, desugarings) is exported. Marked for the reason
-# `guard_canonical` marks.
+# An unexported prelude `fn` or `let` is private to the prelude, and so is a constructor of a
+# prelude type declared without `(..)`. The rule binds source text only: every name the
+# compiler writes after bundling (deriving's `eq`/`to_string`/`compare`, `Just`/`Nothing`,
+# `Break`/`Continue`, desugarings) is exported or belongs to an open type. Marked for the
+# reason `guard_canonical` marks.
 fn guard_prelude_value(ctx: ResolveCtx, name: String) -> String =
   if set_member(name, ctx.prelude.unexported) then source.mark_prelude_private(name)
-  else guard_private_extern(ctx, name)
+  else
+    match dict_get(name, ctx.prelude.sealed_ctors) with
+    | Just type_name -> source.mark_sealed_ctor(name, type_name)
+    | Nothing -> guard_private_extern(ctx, name)
 
 # `prelude.X` is the prelude's `X`, after a local, an import alias or a top-level
 # value named `prelude` has declined it (docs/prelude-name-identity-v0.md §5). `Nothing` for an `X` the
@@ -2301,9 +2360,10 @@ fn qualify_one(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module
 # instead made an unexported `type R (..)` publish its fields to anyone who could
 # obtain a value, which is not what the two markers mean together anywhere else.
 #
-# The prelude publishes every type it declares: it is prepended to every bundle
-# rather than imported, so its constructors are in scope everywhere whatever
-# their marker (spec-v0 §3.1).
+# The prelude is stamped published for every type it declares, `(..)` or not. A type without
+# the marker has constructors private to the prelude (`sealed_ctors_of`), but the stamp still
+# makes the linear-publish check apply to it, so sealing relaxes no check
+# (docs/prelude-sealing-v0.md §4.5).
 type PublishedTypes = (in_prelude: Bool, ctor_types: List String)
 
 # Settle each type declaration's Representation from the module's EXPORT SURFACE.

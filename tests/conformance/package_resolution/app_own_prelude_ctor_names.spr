@@ -1,0 +1,11 @@
+module main
+
+# `Vec` and `Dict` here are the imported module's constructors; so is `Bin`.
+
+import demo.own_prelude_ctor_names (Shape, measure)
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(measure(Vec(1, 2))))
+    print(int_to_string(measure(Dict("abc"))))
+    print(int_to_string(measure(Bin(9))))

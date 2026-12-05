@@ -287,6 +287,20 @@ resp="$(drive "$INIT" "$(open_doc "$URI" "$STD_SRC")" "$(hov_req 38 "$URI" 2 4)"
 has "$resp" '"id":38,"result":null'
 check "hover on a file outside the stdlib root that claims module stdlib.* answers null" $?
 
+# A sealed prelude type's NAME in a type position (docs/prelude-sealing-v0.md §4.7). Hover reads
+# the word as an expression, and `Dict` as an expression is the prelude's private constructor.
+# It answers null, as it does for `Maybe`, whose name is no constructor's. Before the seal it
+# answered the constructor's scheme (`forall v. Map v -> Dict v`), a value type for a type name.
+SEAL_SRC='module main\n\nfn first(d: Dict Int, v: Vec Int) -> Int = 0\n'
+resp="$(drive "$INIT" "$(open_doc "$URI" "$SEAL_SRC")" "$(hov_req 39 "$URI" 2 13)")"
+has "$resp" '"id":39,"result":null'
+check "hover on a sealed prelude type name in a type position answers null" $?
+resp="$(drive "$INIT" "$(open_doc "$URI" "$SEAL_SRC")" "$(hov_req 40 "$URI" 2 26)")"
+has "$resp" '"id":40,"result":null'
+check "hover on another sealed type name answers null, with no private-name text" $?
+! has "$resp" 'private to the prelude'
+check "hover does not report a sealed constructor as private" $?
+
 # --- 7b. the server announces itself ----------------------------------------------
 # A `window/logMessage` on initialize is what puts the server in the IDE's own log. It
 # exists because a real "go to definition does not work" report could not be diagnosed

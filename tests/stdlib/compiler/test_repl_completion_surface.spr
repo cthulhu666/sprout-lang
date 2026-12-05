@@ -62,16 +62,31 @@ fn main() -> Unit !{IO} =
     # `print` is an exported prelude fn over ToString, not an extern.
     assert_true(state, "exported fn `print` is offered", offered("print", prelude_public))
 
-    # --- constructors of an exported type are still offered ---
+    # --- constructors of the prelude's open types are offered ---
     # The line scan collected these from `| Ctor` lines. Losing them while fixing
-    # externs would trade one gap for another, which is exactly what happened on the
-    # first attempt: gating them on the `(..)` marker dropped all four, because the
-    # prelude declares Maybe/List/Result WITHOUT `(..)` and their constructors are in
-    # scope anyway (the prelude is inlined, not imported). Pinned here for that reason.
+    # externs would trade one gap for another. `Maybe`, `List` and `Result` carry `(..)`,
+    # the marker constructors are gated on, so all four are offered.
     assert_true(state, "constructor `Just` is offered", offered("Just", prelude_public))
     assert_true(state, "constructor `Nothing` is offered", offered("Nothing", prelude_public))
     assert_true(state, "constructor `Ok` is offered", offered("Ok", prelude_public))
     assert_true(state, "constructor `Err` is offered", offered("Err", prelude_public))
+
+    # --- constructors are gated on `(..)`, now that the prelude honours it ---
+    # The gate was the export set because the prelude's constructors were in scope with or
+    # without `(..)`. They are not any more (docs/prelude-sealing-v0.md §4.7): a type's
+    # constructors are offered exactly when its declaration carries the marker. Pinned on
+    # the prelude's own open types, so adding `(..)` to them cannot silently lose a
+    # candidate, and on a stand-in module, where an unmarked type offers its name only.
+    assert_true(state, "constructor `Break` of an open prelude type is offered", offered("Break", prelude_public))
+    assert_true(state, "constructor `IntRange` is offered", offered("IntRange", prelude_public))
+    assert_true(state, "constructor `TemplateLit` is offered", offered("TemplateLit", prelude_public))
+    assert_true(state, "a sealed type's name is still offered", offered("Dict", prelude_public))
+    let marked = repl.module_public_names("module m\n\nexport type Open (..) =\n  | OpenA\n  | OpenB Int\n")
+    assert_true(state, "constructors of an exported `(..)` type are offered", offered("OpenA", marked))
+    let unmarked = repl.module_public_names("module m\n\nexport type Hidden =\n  | HiddenA\n  | HiddenB Int\n")
+    assert_true(state, "an exported type without `(..)` is offered by name", offered("Hidden", unmarked))
+    assert_true(state, "its constructors are not offered", offered("HiddenA", unmarked) == false)
+    assert_true(state, "its other constructors are not offered", offered("HiddenB", unmarked) == false)
 
     # An extern is never in the module-scoped set, because it is never `alias.`-spelled.
     assert_true(state, "an extern is not offered as a qualifiable name",

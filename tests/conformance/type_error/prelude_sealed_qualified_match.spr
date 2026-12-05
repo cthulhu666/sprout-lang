@@ -1,0 +1,10 @@
+module main
+
+# The pattern form of `prelude.Vec`: the destructor is private too.
+
+fn steal(x: Vec Int) -> Vector Int =
+  match x with
+  | prelude.Vec raw -> raw
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

@@ -345,13 +345,12 @@ Ubiquity is what earns a flat name, and the prelude is the only thing in the
 language that is genuinely ubiquitous. Everything else is a domain type in
 someone's codebase, which is exactly the population that wants `Shape.Circle`.
 
-This does not depend on the prelude's current irregularity. `stdlib/prelude.sprout`
-has no `module` header and declares `export type Maybe a =` *without* `(..)`, yet
-`Just` and `Nothing` are in scope everywhere — the exemption `BACKLOG.md` has filed
-against it. Closing that entry would add `(..)` to the prelude's *declarations*; it
-adds no import line to user code, because the prelude is injected rather than
-imported. The argument above is about import-side markers, so it survives either
-way.
+This does not depend on how the prelude marks its declarations. `stdlib/prelude.sprout`
+has no `module` header; it declares `export type Maybe a (..) =` since
+[prelude-sealing-v0.md](prelude-sealing-v0.md), so `Just` and `Nothing` are in scope
+everywhere by the same marker a module uses. That added `(..)` to the prelude's
+*declarations* and no import line to user code, because the prelude is injected rather than
+imported. The argument above is about import-side markers, so it survives either way.
 
 **What §7.4 does not yet specify.** It is a direction, not a proposal; each of
 these must be settled before it could be implemented.

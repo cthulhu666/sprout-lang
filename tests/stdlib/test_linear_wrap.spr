@@ -27,10 +27,18 @@ fn arr_length(arr: borrowing Arr a) -> Int =
   match arr with
   | Arr raw -> vector_length(raw)
 
-# Ends the array's life as an ordinary Vec.
-fn arr_freeze(arr: Arr a) -> Vec a =
+# The untracked value a frozen array becomes. A wrap of this file's own: the prelude's `Vec`
+# is sealed, so its constructor is not written here (docs/prelude-sealing-v0.md).
+wrap Frozen a = Vector a
+
+fn frozen_length(f: Frozen a) -> Int =
+  match f with
+  | Frozen raw -> vector_length(raw)
+
+# Ends the array's life as an ordinary, untracked value.
+fn arr_freeze(arr: Arr a) -> Frozen a =
   match arr with
-  | Arr raw -> Vec(raw)
+  | Arr raw -> Frozen(raw)
 
 # Matched with a binding, so the read compiles to a worker over the unboxed read.
 fn read_or(i: Int, fallback: Int, arr: borrowing Arr Int) -> Int =
@@ -38,7 +46,7 @@ fn read_or(i: Int, fallback: Int, arr: borrowing Arr Int) -> Int =
   | Just v -> v
   | Nothing -> fallback
 
-fn borrow_then_freeze(i: Int, arr: Arr Int) -> (Int, Int, Vec Int) =
+fn borrow_then_freeze(i: Int, arr: Arr Int) -> (Int, Int, Frozen Int) =
   let n = arr_length(arr)
   in let x = read_or(i, -1, arr)
   in (n, x, arr_freeze(arr))
@@ -47,9 +55,9 @@ fn close(h: Handle s) -> Int =
   match h with
   | Handle fd -> fd
 
-fn summary(t: (Int, Int, Vec Int)) -> String =
+fn summary(t: (Int, Int, Frozen Int)) -> String =
   match t with
-  | (n, x, v) -> `${int_to_string(n)} ${int_to_string(x)} ${int_to_string(vec_length(v))}`
+  | (n, x, v) -> `${int_to_string(n)} ${int_to_string(x)} ${int_to_string(frozen_length(v))}`
 
 fn main() -> Unit !{IO} =
   run_suite("linear_wrap", [

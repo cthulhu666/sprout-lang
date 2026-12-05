@@ -244,15 +244,17 @@ At each layer:
 
 ## 10. Open before stage 3
 
-**Sealing in the prelude.** The prelude has no import boundary, so every constructor it declares
-is visible to every file (spec-v0.md §"prelude names"; BACKLOG P2 **`(..)` is unenforced for
-everything the prelude declares**). Today a forged `Dict(raw)` is harmless, because `raw` is an
-opaque C `Map`. A tree in the prelude could be forged as `Bin 9 "z" v Tip Tip`, and `dict_get`
-would then miss silently. `Tip` and `Bin` would also become global names
-(`tests/codegen_o2/musttail_inlined_through_tail_edge.spr` declares a `Bin`). Options:
+**Sealing in the prelude.** Landed: per-name constructor export for the prelude
+([prelude-sealing-v0.md](prelude-sealing-v0.md)). `Dict`, `Set`, `Vec` and `ListBuilder` are declared
+without `(..)`, so no file but the prelude (and `stdlib.linvec`, for `Vec`) can build or match them. Before it,
+every constructor the prelude declares was visible to every file (spec-v0.md §3.1). A forged
+`Dict(raw)` was harmless, because `raw` is an opaque C `Map`; a tree in the prelude forged as
+`Bin 9 "z" v Tip Tip` would have made `dict_get` miss silently. `Tip` and `Bin` would be sealed
+names, so a file's own `Bin` still resolves to its own
+(`tests/codegen_o2/musttail_inlined_through_tail_edge.spr` declares one). Options:
 
-- Land per-name export filtering for the prelude first (the BACKLOG P2), then seal `Dict`, `Set`
-  and `Vec`. **Chosen, 2026-12-05.**
+- Land per-name export filtering for the prelude first, then seal `Dict`, `Set` and `Vec`.
+  **Chosen, 2026-12-05; landed.**
 - Accept forging, with constructor names no one writes by accident (`DictTip`, `DictBin`), and say
   so in the spec.
 - `type alias Dict v = OrdMap String v`, with `OrdMap` kept in its own sealed module and the
