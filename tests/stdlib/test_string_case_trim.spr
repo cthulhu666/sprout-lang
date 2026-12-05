@@ -1,11 +1,12 @@
 import stdlib.test (check_eq, run_suite)
 import stdlib.string as string
 
-# Correctness of the O(n) rewrites of `string.to_lower_ascii` (new) and `string.trim`
-# (code review finding 5). The previous implementations rebuilt an immutable String one codepoint at
-# a time — Θ(n²) per header line — and were replaced with byte-scan / bulk-join versions. Both must
-# preserve the exact old semantics AND leave multibyte UTF-8 untouched, which is the property a
-# byte-level rewrite most risks getting wrong.
+# Correctness of the O(n) `string.to_lower_ascii` and `string.trim` rewrites (code review
+# finding 5), and of `string.to_upper_ascii`, which mirrors `to_lower_ascii`. The previous
+# implementations rebuilt an immutable String one codepoint at a time — Θ(n²) per header line — and
+# were replaced with byte-scan / bulk-join versions. All must preserve the exact old semantics AND
+# leave multibyte UTF-8 untouched, which is the property a byte-level rewrite most risks getting
+# wrong.
 
 fn main() -> Unit !{IO} =
   run_suite("string case + trim", [
@@ -28,6 +29,23 @@ fn main() -> Unit !{IO} =
     check_eq("lower only first byte upper", string.to_lower_ascii("Host"), "host"),
     check_eq("lower multibyte before the first upper", string.to_lower_ascii("caféX-y"), "caféx-y"),
     check_eq("lower single upper byte", string.to_lower_ascii("Q"), "q"),
+
+    # ── to_upper_ascii ──────────────────────────────────────────────────────────────────────────
+    check_eq("upper all-lower", string.to_upper_ascii("abc"), "ABC"),
+    check_eq("upper mixed + digits", string.to_upper_ascii("aBcD123"), "ABCD123"),
+    check_eq("upper empty", string.to_upper_ascii(""), ""),
+    check_eq("upper already-upper", string.to_upper_ascii("ALREADY UPPER"), "ALREADY UPPER"),
+    # Boundary bytes around a..z: '`' is 0x60 (just below 'a'), '{' is 0x7B (just above 'z').
+    check_eq("upper boundary `az{", string.to_upper_ascii("`az{"), "`AZ{"),
+    # UTF-8 safety: only ASCII a..z change; é passes through byte-for-byte.
+    check_eq("upper keeps é, uppers ASCII", string.to_upper_ascii("aéb"), "AéB"),
+    check_eq("upper all-nonascii unchanged", string.to_upper_ascii("éà"), "éà"),
+    check_eq("upper only last byte lower", string.to_upper_ascii("CONTENT-TYPe"), "CONTENT-TYPE"),
+    check_eq("upper only first byte lower", string.to_upper_ascii("hOST"), "HOST"),
+    check_eq("upper multibyte before the first lower", string.to_upper_ascii("éàx-Y"), "éàX-Y"),
+    check_eq("upper single lower byte", string.to_upper_ascii("q"), "Q"),
+    check_eq("upper/lower round trip",
+      string.to_lower_ascii(string.to_upper_ascii("Mixed-Case_é9")), "mixed-case_é9"),
 
     # ── trim ────────────────────────────────────────────────────────────────────────────────────
     check_eq("trim both sides", string.trim("  hi  "), "hi"),

@@ -997,6 +997,8 @@ String module (in `stdlib/string.sprout`):
 - `is_ascii_alnum(ch: Char) -> Bool`
 - `is_ident_start(ch: Char) -> Bool`
 - `is_ident_continue(ch: Char) -> Bool`
+- `to_lower_ascii(raw: String) -> String` — lowercases A..Z only; every other byte is unchanged
+- `to_upper_ascii(raw: String) -> String` — uppercases a..z only; every other byte is unchanged
 - `trim_left(raw: String) -> String`
 - `trim_right(raw: String) -> String`
 - `trim(raw: String) -> String`

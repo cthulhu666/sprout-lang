@@ -271,42 +271,52 @@ export fn trim(raw: String) -> String =
       hi = scan_ws_bwd(b, n - 1)
   in if lo > hi then "" else byte_range_string(b, lo, hi + 1)
 
-# ── ASCII lowercasing, O(n) ─────────────────────────────────────────────────────────────────────
-# Lowercase A..Z; every other byte is left exactly as-is. The old `http_server` copy rebuilt the
-# String one codepoint at a time (Θ(n²)). This finds the first upper byte; an already-lowercase
-# input, the header-name common case, comes back as is. Otherwise the walk goes on from that byte,
-# coalescing maximal runs that need no change into a single verbatim slice and emitting each upper
-# byte as a lowercased one, then joins the pieces in one O(total) `string_concat_many` pass. Only
-# bytes 0x41..0x5A are ever split on, and those are single-codepoint, so every slice boundary is a
-# codepoint boundary — multibyte UTF-8 (and any non-ASCII uppercase such as É) passes through
-# untouched.
+# ── ASCII case mapping, O(n) ────────────────────────────────────────────────────────────────────
+# Each maps one 26-letter ASCII block and leaves every other byte exactly as-is. The old
+# `http_server` copy rebuilt the String one codepoint at a time (Θ(n²)). `shift_letters` finds the
+# first letter in the block; input with none (to_lower_ascii on a lowercase header name) comes back
+# as is. Otherwise the walk goes on from that byte, coalescing maximal runs that need no change into
+# a single verbatim slice and emitting each letter shifted, then joins the pieces in one O(total)
+# `string_concat_many` pass. Only ASCII bytes are ever split on, and those are single-codepoint, so
+# every slice boundary is a codepoint boundary — multibyte UTF-8 (and any non-ASCII letter such as
+# É) passes through untouched.
 export fn to_lower_ascii(raw: String) -> String =
-  if first == n then raw else string_concat_many(list_reverse(scan_lower(b, 0, first, n, Nil)))
+  shift_letters(65, 90, 32, raw)
+
+export fn to_upper_ascii(raw: String) -> String =
+  shift_letters(97, 122, -32, raw)
+
+# Adds `delta` to every byte in `lo`..`hi`. Both that range and the shifted one must be ASCII.
+fn shift_letters(lo: Int, hi: Int, delta: Int, raw: String) -> String =
+  if first == n then raw
+  else string_concat_many(list_reverse(scan_letters(b, lo, hi, delta, 0, first, n, Nil)))
 where
   b = bytes.from_string(raw)
   n = bytes.length(b)
-  first = first_upper(b, 0, n)
+  first = first_letter(b, lo, hi, 0, n)
 
-fn is_upper_byte(b: Int) -> Bool =
-  b >= 65 && b <= 90
+fn is_letter_byte(lo: Int, hi: Int, b: Int) -> Bool =
+  b >= lo && b <= hi
 
-# The index of the first upper byte at or after `i`, or `n` when there is none.
-fn first_upper(b: Bytes, i: Int, n: Int) -> Int =
-  if i >= n || is_upper_byte(bytes.get_or(i, 0, b)) then i else first_upper(b, i + 1, n)
-
-# Byte `b` (guaranteed 0x41..0x5A) as a one-character lowercase String, via a single-byte Bytes.
-fn lower_byte_string(b: Int) -> String =
-  byte_range_string(bytes.singleton(b + 32), 0, 1)
+# The index of the first byte in `lo`..`hi` at or after `i`, or `n` when there is none.
+fn first_letter(b: Bytes, lo: Int, hi: Int, i: Int, n: Int) -> Int =
+  if i >= n || is_letter_byte(lo, hi, bytes.get_or(i, 0, b)) then i
+  else first_letter(b, lo, hi, i + 1, n)
 
 # `run` = start of the current verbatim (unchanged) run; `i` = cursor; `acc` = pieces, REVERSED.
-# At each upper byte, flush the run [run, i) verbatim, then the lowercased single byte, and start a
-# fresh run after it. At end, flush the final run [run, n).
-fn scan_lower(b: Bytes, run: Int, i: Int, n: Int, acc: List String) -> List String =
+# At each letter, flush the run [run, i) verbatim, then the shifted letter as a one-byte String,
+# and start a fresh run after it. At end, flush the final run [run, n).
+fn scan_letters(b: Bytes, lo: Int, hi: Int, delta: Int, run: Int, i: Int, n: Int,
+  acc: List String) -> List String =
   if i >= n then Cons(byte_range_string(b, run, n), acc)
-  else if is_upper_byte(bytes.get_or(i, 0, b)) then
-    scan_lower(b, i + 1, i + 1, n,
-      Cons(lower_byte_string(bytes.get_or(i, 0, b)), Cons(byte_range_string(b, run, i), acc)))
-  else scan_lower(b, run, i + 1, n, acc)
+  else if is_letter_byte(lo, hi, bytes.get_or(i, 0, b)) then
+    scan_letters(b, lo, hi, delta, i + 1, i + 1, n,
+      Cons(shifted_byte_at(b, i, delta), Cons(byte_range_string(b, run, i), acc)))
+  else scan_letters(b, lo, hi, delta, run, i + 1, n, acc)
+
+# Byte `i` of `b` plus `delta`, as a one-byte String.
+fn shifted_byte_at(b: Bytes, i: Int, delta: Int) -> String =
+  byte_range_string(bytes.singleton(bytes.get_or(i, 0, b) + delta), 0, 1)
 
 # O(1): `==` against "" stops at the first byte.
 export fn is_empty(raw: String) -> Bool =
