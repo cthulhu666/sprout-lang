@@ -1988,41 +1988,52 @@ entry:
   %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_14, i64 8) to i64
   %t$1 = call i64 @sprout_alloc_obj(i64 5, i64 0)
   %t$2 = add i64 0, 1
-  %t$12 = alloca i64
-  store i64 %t$1, ptr %t$12
-  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$9 = alloca i64
+  store i64 %t$1, ptr %t$9
+  %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
   %t$3 = call i64 @range_up(i64 %t$2, i64 %p$n)
-  %t$14 = alloca i64
-  store i64 %t$3, ptr %t$14
-  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$11 = alloca i64
+  store i64 %t$3, ptr %t$11
+  %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
   %t$4 = call i64 @range_fold(i64 %t$0, i64 %t$1, i64 %t$3)
-  %t$16 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$17 = alloca i64
-  store i64 %t$4, ptr %t$17
-  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
+  %t$13 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$14 = alloca i64
+  store i64 %t$4, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
   %t$5 = call i64 @list_reverse(i64 %t$4)
+  %t$16 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$17 = alloca i64
+  store i64 %t$5, ptr %t$17
+  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
+  %t$6$st = call i128 @vec_from_list$Int_worker(i64 %t$5)
+  %t$6 = trunc i128 %t$6$st to i64
+  %t$6$hi = lshr i128 %t$6$st, 64
+  %t$7 = trunc i128 %t$6$hi to i64
   %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$20 = alloca i64
-  store i64 %t$5, ptr %t$20
-  %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$6 = call i64 @vec_from_list$Int(i64 %t$5)
-  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$7 = call i64 @sprout_tag(i64 %t$6)
-  %t$8 = add i64 0, 10
-  %t$9 = icmp eq i64 %t$7, %t$8
-  br i1 %t$9, label %wrepack_hit_8, label %wrepack_next_8
-wrepack_hit_8:
-  %t$10$fptr = inttoptr i64 %t$6 to ptr
-  %t$10$fgep = getelementptr inbounds i64, ptr %t$10$fptr, i64 0
-  %t$10 = load i64, ptr %t$10$fgep
-  %t$11$lo = zext i64 %t$7 to i128
-  %t$11$hw = zext i64 %t$10 to i128
-  %t$11$hi = shl i128 %t$11$hw, 64
-  %t$11$r = or i128 %t$11$hi, %t$11$lo
-  ret i128 %t$11$r
-wrepack_next_8:
-  call void @sprout_abort_match()
-  unreachable
+  %t$8$lo = zext i64 %t$6 to i128
+  %t$8$hw = zext i64 %t$7 to i128
+  %t$8$hi = shl i128 %t$8$hw, 64
+  %t$8$r = or i128 %t$8$hi, %t$8$lo
+  ret i128 %t$8$r
+}
+
+define i128 @vec_from_list$Int_worker(i64 %p$xs) {
+entry:
+  %t$2 = alloca i64
+  store i64 %p$xs, ptr %t$2
+  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
+  %t$0 = call i64 @vector_from_list(i64 %p$xs)
+  %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$0$nsp = inttoptr i64 %t$0 to ptr
+  %t$0$nshp = getelementptr i8, ptr %t$0$nsp, i64 -8
+  %t$0$nsh0 = load i64, ptr %t$0$nshp
+  %t$0$nsh1 = or i64 %t$0$nsh0, -9223372036854775808
+  store i64 %t$0$nsh1, ptr %t$0$nshp
+  %t$1$lo = zext i64 10 to i128
+  %t$1$hw = zext i64 %t$0 to i128
+  %t$1$hi = shl i128 %t$1$hw, 64
+  %t$1$r = or i128 %t$1$hi, %t$1$lo
+  ret i128 %t$1$r
 }
 
 define i64 @vec_length_argw(i64 %p$vec$tag, i64 %p$vec$val) {
