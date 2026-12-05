@@ -216,8 +216,9 @@ worker takes only a variable or `_` under `Just`, so a literal over them builds 
 `| Just b -> …` is the allocation-free form ([why](inline-byte-reads-v0.md#43-the-payload-kind)).
 
 Returning a wrapper keeps it unboxed through a layer that ends in a constructor,
-an `if`, or a call to a function some `match` also scrutinises, unless that
-function is in the caller's own recursive group. Nor is this
+an `if`, or a tail call to any top-level function with a known result (it
+gets a worker even if no caller matches on it), unless that function is in the
+caller's own recursive group. Nor is this
 builtins-only: the worker exists for **any top-level function** whose result is
 an ADT with at most one field per constructor, user-defined ones and `Maybe a`
 included (`ast_to_ir.cpr_result_known`). A result that is a bare type variable

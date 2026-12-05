@@ -1,12 +1,13 @@
 import stdlib.test (check_eq, run_suite)
 import stdlib.string as string
+import stdlib.env (env_get_bytes)
 
 # A CPR worker tail-calls the worker of its callee (worker collection follows tail calls). These
 # run those chains, hit and miss: a generic tree walk behind a wrapper over a one-constructor
 # type (at String, Int and pair keys), a plain f -> g -> h chain, a mutual pair behind a wrapper,
-# a payload that is a heap string, and wrappers whose tail call cannot chain (an extern's result,
-# a closure parameter, a call whose result is used after). Small sizes, so the file also runs
-# under SPROUT_GC_STRESS=1.
+# a mixed-arity mutual pair (Phase B `$u` copies) with a heap-string payload, and wrappers whose
+# tail call cannot chain (an extern's result, a closure parameter, a call whose result is used
+# after). Small sizes, so the file also runs under SPROUT_GC_STRESS=1.
 
 type Tree k v =
   | Tip
@@ -115,13 +116,35 @@ fn lab_probe(xs: List Int, k: Int) -> String =
   | Just s -> string.concat(s, "!")
   | Nothing -> "none"
 
-# Tail calls that cannot chain: an extern's result, a closure parameter, a result used after.
-fn via_extern(xs: Vec Int, i: Int) -> Maybe Int = vec_get(i, xs)
+# A mixed-arity mutual pair behind a wrapper: Phase B unifies `ping`/`pong` into trampolines and
+# `ping$u`/`pong$u`, and the worker closure reaches `ping$u`. The payload is a heap string, and
+# `ping` has a tail self-call (with an empty tag) as well as the mutual edge.
+fn ping(n: Int, tag: String) -> Maybe String =
+  if n == 0 then Just(string.concat(tag, "!"))
+  else if n < 0 then Nothing
+  else if string.length(tag) == 0 then ping(n, "e")
+  else pong(n - 1, tag, n)
 
-fn via_extern_probe(xs: Vec Int, i: Int) -> Int =
-  match via_extern(xs, i) with
-  | Just v -> v
-  | Nothing -> -1
+fn pong(n: Int, tag: String, k: Int) -> Maybe String =
+  if k > 1000000 then Nothing
+  else if n == 0 then Just(string.concat(tag, int_to_string(k)))
+  else ping(n - 1, string.slice(0, 3, string.concat(tag, ".")))
+
+fn lookup(n: Int, tag: String) -> Maybe String = ping(n, tag)
+
+fn lookup_probe(n: Int, tag: String) -> String =
+  match lookup(n, tag) with
+  | Just s -> s
+  | Nothing -> "none"
+
+# Tail calls that cannot chain: an extern's result (`env_get_bytes` has no `_unboxed` form, so
+# no `@env_get_bytes_worker` exists), a closure parameter, a result used after.
+fn via_extern(name: String) -> Maybe Bytes !{IO} = env_get_bytes(name)
+
+fn via_extern_probe(name: String) -> Bool !{IO} =
+  match via_extern(name) with
+  | Just _ -> true
+  | Nothing -> false
 
 fn via_closure(f: Int -> Maybe Int, k: Int) -> Maybe Int = f(k)
 
@@ -145,12 +168,15 @@ fn after_probe(xs: Chain, k: Int) -> Int =
   | Nothing -> -1
 
 fn main() -> Unit !{IO} =
-  let deep = deep_box(400)
-      it = int_tree(50)
-      pt = pair_tree(60)
-      long = chain_of(2000)
-      nums = range_to_list(range_up(1, 500))
-  in run_suite("cpr_worker_tail_chain", [
+  do
+    env_hit <- via_extern_probe("PATH")
+    env_miss <- via_extern_probe("SPROUT_NO_SUCH_VARIABLE_XYZ")
+    let deep = deep_box(400)
+    let it = int_tree(50)
+    let pt = pair_tree(60)
+    let long = chain_of(2000)
+    let nums = range_to_list(range_up(1, 500))
+    run_suite("cpr_worker_tail_chain", [
     check_eq("tree String: hit at the root", box_label(deep, 1), "v1!"),
     check_eq("tree String: hit at the bottom", box_label(deep, 400), "v400!"),
     check_eq("tree String: hit in the middle", box_label(deep, 200), "v200!"),
@@ -172,8 +198,19 @@ fn main() -> Unit !{IO} =
     check_eq("mutual: long", m_probe(5000), 27500),
     check_eq("string payload: hit", lab_probe(nums, 321), "n321!"),
     check_eq("string payload: miss", lab_probe(nums, 0), "none"),
-    check_eq("extern tail: hit", via_extern_probe([4, 5, 6], 1), 5),
-    check_eq("extern tail: miss", via_extern_probe([4, 5, 6], 3), -1),
+    check_eq("mixed arity: zero", lookup_probe(0, "ab"), "ab!"),
+    check_eq("mixed arity: one, through pong", lookup_probe(1, "ab"), "ab1"),
+    check_eq("mixed arity: two", lookup_probe(2, "ab"), "ab.!"),
+    check_eq("mixed arity: three", lookup_probe(3, "ab"), "ab.1"),
+    check_eq("mixed arity: four", lookup_probe(4, "ab"), "ab.!"),
+    check_eq("mixed arity: negative", lookup_probe(-3, "ab"), "none"),
+    check_eq("mixed arity: tail self-call on an empty tag, even", lookup_probe(4, ""), "e..!"),
+    check_eq("mixed arity: tail self-call on an empty tag, odd", lookup_probe(3, ""), "e.1"),
+    check_eq("mixed arity: miss in pong", lookup_probe(1000001, "ab"), "none"),
+    check_eq("mixed arity: deep, even", lookup_probe(100000, "ab"), "ab.!"),
+    check_eq("mixed arity: deep, odd", lookup_probe(99999, "ab"), "ab.1"),
+    check_eq("extern tail: hit", env_hit, true),
+    check_eq("extern tail: miss", env_miss, false),
     check_eq("closure tail: hit", via_closure_probe(4), 12),
     check_eq("closure tail: miss", via_closure_probe(0), -1),
     check_eq("result used after: big", after_probe(chain_of(30), 20), 40),

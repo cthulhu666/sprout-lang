@@ -221,14 +221,30 @@ emission derives the repack ctor list from that body type:
 emit produces an `ERROR:` line and **zero `define`s** (no valid module) — so the "bootstrap-breaker"
 framing stands; only its *attribution* to `$u` was wrong.
 
-**Why it is structurally never `$u`.** The CPR worker set is **call-site-driven**: `collect_wc_scrutinee`
-adds a name iff it appears as `match <name>(args) with …` at some site (via `tier2_worker_shape`), and
-`emit_all_workers` emits workers *solely* for that set — there is no "emit a worker for every
-ADT-returning decl" path. `phase_b_unify` never rewrites external call sites, so the **trampoline keeps
-the original name and stays match-routed** → it gets a worker. `f$u` is a synthetic name that appears
-only as a plain forwarding call (from the trampoline) or a retargeted *tail* call (from sibling `$u`s,
-via `pb_retarget_tail` — tail calls only, never match scrutinees) → it can never enter `worker_set` →
-never gets a worker → cannot hit this crash.
+**Why the crash was never `$u`, and why a `$u` worker is sound.** Scanning alone gave a worker only
+to a name some `match <name>(args) with …` takes apart (`collect_wc_scrutinee`). `phase_b_unify` never
+rewrites external call sites, so the trampoline keeps the original name and is match-routed; `f$u`
+appears only as a forwarding call from the trampoline or a retargeted tail call from a sibling
+`$u`, so scanning never added it. That is no longer the whole story: `worker_plan` closes the set
+over tail calls (`close_over_tail_calls`, [compiler-internals.md](compiler-internals.md)), and the
+trampoline's worker tail-calls `f$u`, in another group, so `f$u` gets a worker too
+(`ping$u_worker`, `find_go$u_worker`). It is sound because:
+
+- **The worker is the boxed body plus a repack.** `@f$u_worker` returns what `@f$u` returns, split
+  into `{ tag, val }`. `pb_gen_pair` gives `f$u` the member's own declared return and body, and the
+  trampoline's call the member's real type (§5b fix), so both repack from the right ctor list.
+- **The cycle stays boxed.** A worker never chains into its own group, and `ProgEnv.groups` is built
+  after Phase B, so `f$u`'s calls to its siblings are ordinary boxed calls into the `musttail` cycle:
+  one call, constant stack, then the repack. No worker `musttail`s into another worker.
+- **Padding is inert.** `pbpad$k` parameters are unannotated and read nowhere in the body, so the
+  worker takes them and neither stores nor roots them; the trampoline's worker passes `0`.
+- **Real parameters root as in the boxed copy.** Rooting is by type kind, so a heap `tag` is rooted
+  around the call into the cycle and around the unboxed exits as it is in `@f$u`.
+
+Pinned by the mixed-arity cases of `tests/stdlib/compiler/test_ir_worker_tail_chain.spr` (a
+`ping/2 <-> pong/3` pair returning `Maybe String` behind a wrapper: `$u_worker` exists, is called by
+the trampoline's worker, keeps the boxed mutual edge and never stores the padding) and
+`tests/stdlib/test_cpr_worker_tail_chain.spr` (values, a deep run, and `SPROUT_GC_STRESS=1`).
 
 **Primary evidence (replayable).** Lift the scalar gate to also accept named-head types:
 ```
