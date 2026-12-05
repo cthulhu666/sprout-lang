@@ -7679,8 +7679,8 @@ fn close_over_tail_calls(seed: Set, worker_decls: Dict typed_ast.TypedDecl, penv
 fn close_tail_work(work: List String, acc: Set, worker_decls: Dict typed_ast.TypedDecl,
                    penv: ProgEnv) -> Set =
   match work with
-  | Nil -> acc
-  | Cons f rest ->
+  | [] -> acc
+  | [f | rest] ->
       match list_fold(\ (st, g) -> add_tail_callee(g, st), (rest, acc),
                       tail_callees(f, worker_decls, penv)) with
       | (work2, acc2) -> close_tail_work(work2, acc2, worker_decls, penv)
