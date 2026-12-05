@@ -346,13 +346,6 @@ Legend:
   per step. Fix: have `translate_tail_unboxed` emit the self-call as a back-edge, or let the
   rewrite take a call that feeds the repack directly. `docs/compiler-internals.md` §Result-worker
   self-TCO.
-- [ ] `P3` **The CPR worker set is not closed over tail calls, so a wrapper's worker can box.**
-  `scan_workers` admits only callees some `match` scrutinises. A wrapper whose tail
-  calls a function nothing else matches gets a worker, but `translate_tail_chain` finds no callee
-  worker and falls to `translate_tail_catchall`: box, then repack. Seen in
-  `lexer.tokenize_source_worker` (golden `11_compiler_bundle`), where it costs nothing, since
-  `tokenize`'s own arms box too. Fix: add tail-call targets of workerized fns to the set, to a
-  fixed point. Docs claim the workers compose; that holds only when the callee is matched.
 - [ ] `P3` **A `Maybe` returned by a lambda is boxed: CPR does not reach a closure call.**
   `list_filter_map(\n -> bvec_index(n, len), ns)` allocates a `Just` per element, where direct
   recursion over `match bvec_index(n, len)` allocates none: BFS w = 1,000 runs 415 against 335 ms

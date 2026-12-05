@@ -543,7 +543,9 @@ the positions `translate_tail_unboxed` walks) that directly calls a top-level fn
 and `translate_tail_chain` then routes the call to `@g_worker`. `g` needs a Sprout body (an extern
 gets none), a known result representation (`cpr_result_known`), a free `@g_worker` name, and a
 group other than `f`'s, as the chain itself requires. The closure is shadow-free, a superset of
-what the chain routes. It runs on the post-specialisation program, so it names `dtree_get$spec_String`.
+what the chain routes. It runs on the post-specialisation, post-Phase-B program, so it names
+`dtree_get$spec_String`, and a Phase B trampoline's worker reaches `f$u` (why that is sound:
+[mutual-tco-phase-b-v0.md §5b](mutual-tco-phase-b-v0.md)).
 Pinned by `tests/stdlib/compiler/test_ir_worker_tail_chain.spr` and
 `tests/stdlib/test_cpr_worker_tail_chain.spr`.
 

@@ -9,7 +9,8 @@ import testsupport.envvar as envvar
 # A CPR worker collected because a caller matches on it tail-calls its callee. That callee has no
 # caller that takes it apart, so it had no worker: `@wrap_worker` called the BOXED callee, which
 # built a `Just` per hit, then repacked it. Worker collection now follows tail calls, so the
-# callee gets `@g_worker` and the wrapper's worker tail-calls it.
+# callee gets `@g_worker` and the wrapper's worker tail-calls it. A callee that is an extern gets
+# none, and a Phase B `$u` copy (a trampoline tail-calls it from another group) gets one.
 
 fn ir_text(r: compiler.IrFullResult) -> String =
   match r with
@@ -97,6 +98,31 @@ let not_tail_src: String =
   "  | Just v -> print(int_to_string(v))\n" ++
   "  | Nothing -> print(\"none\")\n"
 
+# Mixed arities: Phase B unifies ping/2 and pong/3 into trampolines and `$u` copies. `lookup`
+# matches nothing itself, `main` matches on it; the closure reaches `ping` and `ping$u`.
+let mixed_src: String =
+  "fn ping(n: Int, tag: String) -> Maybe String =\n" ++
+  "  if n == 0 then Just(string.concat(tag, \"!\"))\n" ++
+  "  else if n < 0 then Nothing\n" ++
+  "  else pong(n - 1, tag, n)\n" ++
+  "fn pong(n: Int, tag: String, k: Int) -> Maybe String =\n" ++
+  "  if n == 0 then Just(string.concat(tag, int_to_string(k)))\n" ++
+  "  else ping(n - 1, string.concat(tag, \".\"))\n" ++
+  "fn lookup(n: Int, tag: String) -> Maybe String = ping(n, tag)\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  match lookup(3, \"ab\") with\n" ++
+  "  | Just s -> print(s)\n" ++
+  "  | Nothing -> print(\"none\")\n"
+
+# `argv_get_bytes` is an extern with no `_unboxed` form: its worker would only box and repack, so
+# the wrapper's worker keeps the boxed call and no `@argv_get_bytes_worker` exists.
+let extern_src: String =
+  "fn arg_tail(i: Int) -> Maybe Bytes !{IO} = argv_get_bytes(i)\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  match arg_tail(0) with\n" ++
+  "  | Just _ -> print(\"some\")\n" ++
+  "  | Nothing -> print(\"none\")\n"
+
 fn check_tree(state: TestState, ir: String) -> Unit !{IO} =
   let walk = worker_of(ir, "tget$spec_String")
       wrapper = worker_of(ir, "box_get")
@@ -133,6 +159,44 @@ fn check_not_tail(state: TestState, ir: String) -> Unit !{IO} =
     assert_true(state, "not tail: f has a worker", worker_of(ir, "f") != "WORKER MISSING")
     assert_true(state, "not tail: g has no worker", worker_of(ir, "g") == "WORKER MISSING")
 
+fn check_mixed(state: TestState, ir: String) -> Unit !{IO} =
+  let wl = worker_of(ir, "lookup")
+      wt = worker_of(ir, "ping")
+      wu = worker_of(ir, "ping$u")
+  in
+    do
+      assert_true(state, "mixed: lookup has a worker", wl != "WORKER MISSING")
+      assert_true(state, "mixed: the ping trampoline has a worker", wt != "WORKER MISSING")
+      assert_true(state, "mixed: ping$u has a worker", wu != "WORKER MISSING")
+      assert_true(state, "mixed: lookup's worker calls the trampoline's worker",
+                  has(wl, "@$entry.ping_worker("))
+      assert_true(state, "mixed: the trampoline's worker calls ping$u's worker",
+                  has(wt, "@$entry.ping$u_worker("))
+      assert_true(state, "mixed: the trampoline's worker does not call the boxed ping$u",
+                  lacks(wt, "call i64 @$entry.ping$u("))
+      assert_true(state, "mixed: ping$u's worker takes the padding parameter",
+                  has(wu, "i64 %p$pbpad$2)"))
+      assert_true(state, "mixed: the padding is never stored or rooted",
+                  lacks(wu, "%p$pbpad$2,"))
+      assert_true(state, "mixed: the heap tag is rooted around the calls",
+                  has(wu, "store i64 %p$tag"))
+      assert_true(state, "mixed: the exits return unboxed (no Just allocated)",
+                  lacks(wu, "@sprout_alloc_obj(i64 1,"))
+      assert_true(state, "mixed: the mutual edge stays a boxed call to pong$u",
+                  has(wu, "call i64 @$entry.pong$u("))
+      assert_true(state, "mixed: pong$u has no worker (same group as ping$u)",
+                  worker_of(ir, "pong$u") == "WORKER MISSING")
+
+fn check_extern(state: TestState, ir: String) -> Unit !{IO} =
+  let wa = worker_of(ir, "arg_tail")
+  in
+    do
+      assert_true(state, "extern: the wrapper has a worker", wa != "WORKER MISSING")
+      assert_true(state, "extern: the wrapper's worker keeps the boxed extern call",
+                  has(wa, "call i64 @argv_get_bytes("))
+      assert_true(state, "extern: no worker is emitted for the extern",
+                  !has(ir, "@argv_get_bytes_worker"))
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -143,10 +207,16 @@ fn main() -> Unit !{IO} =
           tree_ir <- compile(stdlib_root, "tree", tree_src)
           chain_ir <- compile(stdlib_root, "chain", chain_src)
           not_tail_ir <- compile(stdlib_root, "not_tail", not_tail_src)
+          mixed_ir <- compile(stdlib_root, "mixed", "import stdlib.string as string\n" ++ mixed_src)
+          extern_ir <- compile(stdlib_root, "extern", extern_src)
           assert_true(state, "tree source compiles", tree_ir != "")
           assert_true(state, "chain source compiles", chain_ir != "")
           assert_true(state, "not-tail source compiles", not_tail_ir != "")
+          assert_true(state, "mixed-arity source compiles", mixed_ir != "")
+          assert_true(state, "extern source compiles", extern_ir != "")
           check_tree(state, tree_ir)
           check_chain(state, chain_ir)
           check_not_tail(state, not_tail_ir)
+          check_mixed(state, mixed_ir)
+          check_extern(state, extern_ir)
     summary(state)
