@@ -1,0 +1,130 @@
+module main
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.ast_to_ir as ast_to_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.string as string
+import testsupport.ir_fixtures (scalar)
+
+# A value that reaches a phi through a nested join must come from that join's own block. With a
+# block X between the inner join and the outer phi, the incoming is (value, X), not
+# (value, inner join), and X's effects run on the way. A rewrite that jumps or returns early from
+# the leaf skips X. Each shape is built by hand, once with X (the pass must leave the leaf alone)
+# and once without (the control: the pass rewrites it).
+#
+#   leaf -> inner join (phis, br) -> X (a call, br) -> outer join (box phi) -> repack
+
+fn has(hay: String, needle: String) -> Bool = string.contains(needle, hay)
+
+# The block X: a call with an effect, then the branch to the outer join.
+fn x_blocks(with_x: Bool) -> List sprout_ir.IRBlock =
+  if with_x
+  then [sprout_ir.IRBlock("x", [sprout_ir.IRCall("%e", scalar(), "print_str", [sprout_ir.param_ssa("n")]),
+                                sprout_ir.IRBr("outer")])]
+  else []
+
+# The block the inner join branches to, and the predecessor the outer phi names for it.
+fn after_inner(with_x: Bool) -> String = if with_x then "x" else "outer"
+
+fn pred_of_inner(with_x: Bool) -> String = if with_x then "x" else "inner"
+
+# f(n) = <base> or <self call>, returned through two joins. `callee` is the call's target.
+fn boxed_fn(callee: String, with_x: Bool) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("main.f", [("n", scalar())], "i64",
+    list_append(
+      [sprout_ir.IRBlock("entry", [sprout_ir.IRConst("%one", 1), sprout_ir.IRCondBr("%one", "base", "rec")]),
+       sprout_ir.IRBlock("base", [sprout_ir.IRConst("%b", 7), sprout_ir.IRBr("outer")]),
+       sprout_ir.IRBlock("rec", [sprout_ir.IRCall("%r", scalar(), callee, [sprout_ir.param_ssa("n")]),
+                                 sprout_ir.IRBr("inner")]),
+       sprout_ir.IRBlock("inner", [sprout_ir.IRPhi("%mi", "i64", [("%r", "rec")]),
+                                   sprout_ir.IRBr(after_inner(with_x))])],
+      list_append(x_blocks(with_x),
+        [sprout_ir.IRBlock("outer", [sprout_ir.IRPhi("%m", "i64", [("%b", "base"), ("%mi", pred_of_inner(with_x))]),
+                                     sprout_ir.IRRet("%m")])])))
+
+# The repack of a box: its tag, a test, an unboxed return, an abort.
+let repack_blocks: List sprout_ir.IRBlock =
+  [sprout_ir.IRBlock("hit", [sprout_ir.IRGetField("%f", "%box", 0, sprout_ir.IRTUnknown),
+                             sprout_ir.IRRetUnboxed2("%rb", "%tag", "%f")]),
+   sprout_ir.IRBlock("next", [sprout_ir.IRAbortMatch])]
+
+let repack_head: List sprout_ir.IROp =
+  [sprout_ir.IRGetTag("%tag", "%box"), sprout_ir.IRConst("%k", 1),
+   sprout_ir.IRICmp("%c", "eq", "%tag", "%k"), sprout_ir.IRCondBr("%c", "hit", "next")]
+
+# A worker whose `rec` block calls the boxed `main.f`; its other exits build nullary constructors.
+fn worker_tco_fn(with_x: Bool) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("main.f_worker", [("n", scalar())], "i128",
+    list_append(
+      [sprout_ir.IRBlock("entry", [sprout_ir.IRConst("%one", 1), sprout_ir.IRCondBr("%one", "base", "mid")]),
+       sprout_ir.IRBlock("base", [sprout_ir.IRMakeCtor("%b0", "Nothing", 0, []), sprout_ir.IRBr("outer")]),
+       sprout_ir.IRBlock("mid", [sprout_ir.IRCondBr("%one", "rec", "alt")]),
+       sprout_ir.IRBlock("rec", [sprout_ir.IRCall("%r", scalar(), "main.f", [sprout_ir.param_ssa("n")]),
+                                 sprout_ir.IRBr("inner")]),
+       sprout_ir.IRBlock("alt", [sprout_ir.IRMakeCtor("%b2", "Nothing", 0, []), sprout_ir.IRBr("inner")]),
+       sprout_ir.IRBlock("inner", [sprout_ir.IRPhi("%bi", "i64", [("%r", "rec"), ("%b2", "alt")]),
+                                   sprout_ir.IRBr(after_inner(with_x))])],
+      list_append(x_blocks(with_x),
+        list_append(
+          [sprout_ir.IRBlock("outer",
+             Cons(sprout_ir.IRPhi("%box", "i64", [("%b0", "base"), ("%bi", pred_of_inner(with_x))]),
+                  repack_head))],
+          repack_blocks))))
+
+# A worker whose `mk` block builds a `Just` and returns it through two joins.
+fn worker_ux_fn(with_x: Bool) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("main.f_worker", [("n", scalar())], "i128",
+    list_append(
+      [sprout_ir.IRBlock("entry", [sprout_ir.IRConst("%one", 1), sprout_ir.IRCondBr("%one", "mk", "other")]),
+       sprout_ir.IRBlock("mk", [sprout_ir.IRConst("%v", 5), sprout_ir.IRMakeCtor("%b1", "Just", 1, ["%v"]),
+                                sprout_ir.IRBr("inner")]),
+       sprout_ir.IRBlock("other", [sprout_ir.IRMakeCtor("%b0", "Nothing", 0, []), sprout_ir.IRBr("outer")]),
+       sprout_ir.IRBlock("inner", [sprout_ir.IRPhi("%bi", "i64", [("%b1", "mk")]),
+                                   sprout_ir.IRBr(after_inner(with_x))])],
+      list_append(x_blocks(with_x),
+        list_append(
+          [sprout_ir.IRBlock("outer",
+             Cons(sprout_ir.IRPhi("%box", "i64", [("%b0", "other"), ("%bi", pred_of_inner(with_x))]),
+                  repack_head))],
+          repack_blocks))))
+
+fn lowered(f: sprout_ir.IRFunction) -> String = ir_lowering.lower_fn_with_table(f, dict_empty())
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    match ast_to_ir.tco_rewrite(boxed_fn("main.f", true), 100) with
+    | (f, _) ->
+        assert_true(state, "boxed self-TCO: an effect block between the joins stops the rewrite",
+          !has(lowered(f), "tco_loop"))
+    match ast_to_ir.tco_rewrite(boxed_fn("main.f", false), 100) with
+    | (f, _) ->
+        assert_true(state, "boxed self-TCO: adjacent joins still loop (control)", has(lowered(f), "tco_loop:"))
+
+    assert_true(state, "mutual TCO: an effect block between the joins stops the rewrite",
+      !has(lowered(ast_to_ir.mutual_tco_rewrite_fn(boxed_fn("main.g", true), [("main.g", 1)])), "musttail"))
+    assert_true(state, "mutual TCO: adjacent joins still tail-call (control)",
+      has(lowered(ast_to_ir.mutual_tco_rewrite_fn(boxed_fn("main.g", false), [("main.g", 1)])), "musttail"))
+
+    match ast_to_ir.tco_rewrite_worker(worker_tco_fn(true), 100, [("%box", "%tag")], "main.f") with
+    | (f, _) ->
+        assert_true(state, "worker TCO: an effect block between the joins stops the rewrite",
+          !has(lowered(f), "tco_loop"))
+    match ast_to_ir.tco_rewrite_worker(worker_tco_fn(false), 100, [("%box", "%tag")], "main.f") with
+    | (f, _) ->
+        assert_true(state, "worker TCO: adjacent joins still loop (control)", has(lowered(f), "tco_loop:"))
+
+    match ast_to_ir.ux_rewrite_worker(worker_ux_fn(true), 100, [("%box", "%tag")]) with
+    | (f, _) ->
+        do
+          let ir = lowered(f)
+          assert_true(state, "unboxed exits: an effect block between the joins keeps the exit boxed",
+            has(ir, "@sprout_alloc_obj(i64 1,"))
+          assert_true(state, "unboxed exits: the direct exit is still unboxed", !has(ir, "@sprout_alloc_obj(i64 0,"))
+    match ast_to_ir.ux_rewrite_worker(worker_ux_fn(false), 100, [("%box", "%tag")]) with
+    | (f, _) ->
+        assert_true(state, "unboxed exits: adjacent joins unbox the exit (control)",
+          !has(lowered(f), "@sprout_alloc_obj(i64 1,"))
+
+    summary(state)
