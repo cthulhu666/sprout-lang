@@ -41,14 +41,23 @@ export type SessionState (..) = SessionState(Vec String) (Vec String) (Maybe mod
 export fn empty_session_state() -> SessionState =
   SessionState(vec_empty(), vec_empty(), Nothing)
 
+fn loaded_path(loaded: Maybe module_loader.LoadPlan) -> Maybe String =
+  match loaded with
+  | Just p -> Just(p.path)
+  | Nothing -> Nothing
+
 export fn session_loaded(sess: SessionState) -> Maybe module_loader.LoadPlan =
   match sess with
   | SessionState _ _ loaded -> loaded
 
-# A load replaces the previous one; the imports and declarations stay.
+# A load replaces the previous one. Loading a different file (`module_loader.load_replaces`)
+# clears the imports and declarations; the same path, as `:reload` does, keeps them.
 export fn session_with_load(plan: module_loader.LoadPlan, sess: SessionState) -> SessionState =
   match sess with
-  | SessionState imports declarations _ -> SessionState(imports, declarations, Just(plan))
+  | SessionState imports declarations loaded ->
+      if module_loader.load_replaces(loaded_path(loaded), plan.path)
+      then SessionState(vec_empty(), vec_empty(), Just(plan))
+      else SessionState(imports, declarations, Just(plan))
 
 export fn session_add_line(sess: SessionState, kind: String, line: String) -> SessionState =
   match sess with

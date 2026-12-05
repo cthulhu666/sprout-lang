@@ -56,9 +56,9 @@ fn run(state: TestState, stdlib_root: String, cwd: String) -> Unit !{IO} =
     before <- eval(svc_state, id, "helper(1)")
     assert_true(state, "an opened name is unknown before a load: " ++ before, !ok(before))
 
-    # --- a prompt declaration made before the load survives it ---
-    kept <- update(svc_state, id, "declaration", "fn mine() -> Int = 5")
-    assert_true(state, "a prompt declaration is accepted: " ++ kept, ok(kept))
+    # --- the first load clears what the prompt had ---
+    early <- update(svc_state, id, "declaration", "fn early() -> Int = 1")
+    assert_true(state, "a prompt declaration is accepted: " ++ early, ok(early))
 
     # --- header matches the path: opened by module name, root above it ---
     loaded <- update(svc_state, id, "load", abs("ldo/mathy.sprout"))
@@ -68,9 +68,13 @@ fn run(state: TestState, stdlib_root: String, cwd: String) -> Unit !{IO} =
       "{\"ok\":true,\"value\":[\"42\"]}")
     ty <- type_of(svc_state, id, "make_pt(1)")
     assert_true(state, "a private type is known to :type: " ++ ty, string.contains("Pt", ty))
+    early_gone <- eval(svc_state, id, "early()")
+    assert_true(state, "a declaration made before the first load is cleared: " ++ early_gone,
+      !ok(early_gone))
+    kept <- update(svc_state, id, "declaration", "fn mine() -> Int = 5")
+    assert_true(state, "a declaration made after the load is accepted: " ++ kept, ok(kept))
     mine <- eval(svc_state, id, "mine()")
-    assert_eq(state, "a declaration made before the load is kept", mine,
-      "{\"ok\":true,\"value\":[\"5\"]}")
+    assert_eq(state, "and kept", mine, "{\"ok\":true,\"value\":[\"5\"]}")
     sibling <- eval(svc_state, id, "tag(0)")
     assert_eq(state, "the file's own import (a sibling module under the root) is in scope", sibling,
       "{\"ok\":true,\"value\":[\"7\"]}")
@@ -112,12 +116,35 @@ fn run(state: TestState, stdlib_root: String, cwd: String) -> Unit !{IO} =
     assert_eq(state, "rejected loads leave the previous file open", still_open,
       "{\"ok\":true,\"value\":[\"8\"]}")
 
-    # --- a prompt declaration that needs the old file blocks replacing it ---
-    blocked <- update(svc_state, id, "load", abs("mismatch.sprout"))
-    assert_true(state, "a load that breaks a prompt declaration is refused: " ++ blocked,
-      !ok(blocked) && string.contains("helper", blocked))
-    unchanged <- eval(svc_state, id, "twice(1)")
-    assert_eq(state, "and leaves the session as it was", unchanged, "{\"ok\":true,\"value\":[\"4\"]}")
+    # --- reload and a load of the same path keep the prompt's declarations ---
+    reload2 <- update(svc_state, id, "reload", "")
+    assert_true(state, "reload succeeds: " ++ reload2, ok(reload2))
+    after_reload <- eval(svc_state, id, "twice(1)")
+    assert_eq(state, "reload keeps the prompt declarations", after_reload,
+      "{\"ok\":true,\"value\":[\"4\"]}")
+    same <- update(svc_state, id, "load", abs("ldo/mathy.sprout"))
+    assert_true(state, "a load of the same file succeeds: " ++ same, ok(same))
+    after_same <- eval(svc_state, id, "twice(1)")
+    assert_eq(state, "a load of the same path keeps the prompt declarations", after_same,
+      "{\"ok\":true,\"value\":[\"4\"]}")
+
+    # --- a failed load of a new file keeps the old declarations ---
+    failed <- update(svc_state, id, "load", abs("broken.sprout"))
+    assert_true(state, "the broken file is refused: " ++ failed, !ok(failed))
+    after_failed <- eval(svc_state, id, "twice(1)")
+    assert_eq(state, "a failed load of a new file keeps the old declarations", after_failed,
+      "{\"ok\":true,\"value\":[\"4\"]}")
+
+    # --- a load of a different file clears the prompt's declarations and imports ---
+    replaced <- update(svc_state, id, "load", abs("mismatch.sprout"))
+    assert_true(state, "a different file loads though a declaration needed the old one: " ++ replaced,
+      ok(replaced))
+    gone_decl <- eval(svc_state, id, "twice(1)")
+    assert_true(state, "and the prompt declaration is gone: " ++ gone_decl, !ok(gone_decl))
+    gone_mine <- eval(svc_state, id, "mine()")
+    assert_true(state, "so is an earlier one: " ++ gone_mine, !ok(gone_mine))
+    gone_imp <- eval(svc_state, id, "str.length(\"ab\")")
+    assert_true(state, "and the prompt import: " ++ gone_imp, !ok(gone_imp))
 
     # --- a second load replaces the first ---
     id <- new_session(svc_state)
