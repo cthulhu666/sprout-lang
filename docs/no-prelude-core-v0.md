@@ -99,9 +99,10 @@ the lowerer's untouched. The two were never the same set.
 > with `print_str`. Below, "the floor name `print`" reads `print_str`. The floor is 16
 > again since `str_starts_with_at_byte` joined it: the prelude's `parse_int` and
 > `parse_double` scan by byte offset, and the prelude cannot import `stdlib.string`. The floor is
-> 15 again since `codepoint_to_string` became a prelude function over `char_to_string`, and 14 since
+> 15 again since `char_to_str` became a prelude function over `char_to_string`, and 14 since
 > `str_starts_with` became one over `str_starts_with_at_byte`. `str_byte_at` joined the prelude's
 > externs without joining the floor: its signature mentions `Maybe`.
+> `char_to_str` is named `codepoint_to_string` today; this doc keeps the name it was measured under.
 > Counts not edited below are left as measured; read a "15" or "16" below as the
 > floor at that time, and 14 as today's.
 
@@ -111,7 +112,7 @@ Those sets overlap on 9 names and disagree on 31. Measured on `0e1e6fd2`, in a
 | group | n | today | if the seeding is simply deleted |
 |---|---|---|---|
 | extern **and** intrinsic — `argv_get char_to_string eprint int_to_string panic print str_compare str_concat str_slice` | 9 | compiles, links, **runs** | **rejected** — regression |
-| extern only — `str_len str_find str_starts_with double_to_string codepoint_to_string char_from_codepoint to_double string_concat_many str_char_at vector_* map_* native_set_* ref_*` | 31 | typechecks, then `clang: use of undefined value '@str_len'` | correct diagnostic |
+| extern only — `str_len str_find str_starts_with double_to_string char_to_str char_from_codepoint to_double string_concat_many str_char_at vector_* map_* native_set_* ref_*` | 31 | typechecks, then `clang: use of undefined value '@str_len'` | correct diagnostic |
 | prelude Sprout `fn` — `range_count`, … | — | typechecks, then `clang: use of undefined value '@range_count'` | correct diagnostic |
 
 Verified end to end, not inferred: `int_to_string` prints `7`, `eprint` prints
@@ -493,7 +494,7 @@ the seeded schemes were inert for every program in the corpus.
 1. **31 names move from a `clang` error to a Sprout diagnostic.** Not a
    regression: no such program ever produced a working binary.
 2. **7 names start working that do not today** — `str_len`, `str_find`,
-   `str_starts_with`, `double_to_string`, `codepoint_to_string`, `char_from_codepoint`,
+   `str_starts_with`, `double_to_string`, `char_to_str`, `char_from_codepoint`,
    `to_double`. They are in the floor but have no unconditional lowering, so
    today they typecheck and die at `clang`.
 3. **`argv_get` stops working.** It is the one name in §1's first row excluded
