@@ -1,0 +1,22 @@
+module main
+
+# A file's own constructors named like the prelude's sealed ones (`Vec`, `Dict`, `Set`,
+# `ListBuilder`) resolve to the file's: the seal binds only a name nothing else claims
+# (docs/prelude-sealing-v0.md §6). The prelude's types stay usable in type position.
+
+type Shape = | Vec Int Int | Dict String | Set Int | ListBuilder Int
+
+fn show(s: Shape) -> String =
+  match s with
+  | Vec a b -> "Vec " ++ int_to_string(a) ++ "," ++ int_to_string(b)
+  | Dict k -> "Dict " ++ k
+  | Set n -> "Set " ++ int_to_string(n)
+  | ListBuilder n -> "ListBuilder " ++ int_to_string(n)
+
+fn main() -> Unit !{IO} =
+  do
+    print(show(Vec(1, 2)))
+    print(show(Dict("k")))
+    print(show(Set(3)))
+    print(show(ListBuilder(4)))
+    print(int_to_string(vec_length(vec_from_list([1, 2, 3]))))

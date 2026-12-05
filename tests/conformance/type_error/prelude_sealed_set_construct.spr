@@ -1,0 +1,9 @@
+module main
+
+# `Set` is declared in the prelude without `(..)`: its constructor is private to the
+# prelude, so an entry file cannot build one around a raw value (docs/prelude-sealing-v0.md).
+
+fn forge() -> Set = Set(map_empty())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

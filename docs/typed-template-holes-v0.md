@@ -82,9 +82,9 @@ export fn template_segments(t: TemplateOf h) -> List (TemplateSegment h)
 instance Semigroup (TemplateOf h)           # `a ++ b` appends segment lists
 ```
 
-- **A module, not the prelude.** The prelude cannot hide a constructor (spec §3.1: all its
-  constructor names are visible everywhere). With the `TemplateOf` constructor hidden, user code
-  can build a `TemplateSegment` but cannot turn one into a `TemplateOf`. The only sources are the
+- **A module, not the prelude.** This design puts it in a module. (A prelude type declared
+  without `(..)` hides its constructor as well, spec §3.1.) With the `TemplateOf` constructor
+  hidden, user code can build a `TemplateSegment` but cannot turn one into a `TemplateOf`. The only sources are the
   desugar (§4.2) and `++` of two existing values. That is what makes the text-only-from-literals
   goal hold. `StringTemplate`'s `TemplateLit` has no such guarantee today.
 - **`++` composes fragments.** A `WHERE` clause built separately is appended to a `SELECT`. The

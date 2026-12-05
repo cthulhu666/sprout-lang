@@ -1,0 +1,9 @@
+module main
+
+# `prelude.Vec(...)` names the same private constructor as `Vec(...)`: the qualifier
+# is not a way around the seal (docs/prelude-sealing-v0.md).
+
+fn forge() -> Vec Int = prelude.Vec(vector_empty())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

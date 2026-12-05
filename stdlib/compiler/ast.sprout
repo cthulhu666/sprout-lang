@@ -637,7 +637,7 @@ fn ctor_has_bound(c: TypeConstructor) -> Bool =
 # Not a Bool: the reading site asks "is this abstract HERE", and `Abstract`
 # answers that in the source where `false` would not.
 export type Representation (..) =
-  | Published  # `export` + `(..)`, or the prelude — constructor and fields are public
+  | Published  # `export` + `(..)`, or any prelude type (a sealed one too: its constructor is private, the check still applies)
   | Abstract  # no marker — representation is private to the declaring module
 
 # Whether an `extern fn` is reachable outside its declaring module: `export extern fn`

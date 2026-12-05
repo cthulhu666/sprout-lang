@@ -1,0 +1,36 @@
+module demo.open_prelude_types
+
+# The prelude types declared with `(..)` stay open to a package module: every constructor
+# here is the prelude's, written in source or by `try` and a template literal
+# (docs/prelude-sealing-v0.md §4.2, §6). Only `Vec`, `Dict`, `Set` and `ListBuilder` are sealed.
+
+fn half(a: Int, b: Int) -> Maybe Int = if b == 0 then Nothing else Just(a / b)
+
+fn chained(a: Int, b: Int) -> Maybe Int =
+  let x = try half(a, b)
+  in Just(x + 1)
+
+fn positive(n: Int) -> Result String Int = if n > 0 then Ok(n) else Err("not positive")
+
+fn greeting(name: String) -> StringTemplate = `hi ${name}`
+
+let span: IntRange = IntRange(1, 6, 4)
+
+fn halted(c: ControlFlow String Int) -> Int =
+  match c with
+  | Break _ -> 0
+  | Continue n -> n
+
+fn div_error(e: DivByZero) -> String =
+  match e with
+  | DivByZero -> "div by zero"
+
+fn part_text(p: TemplatePart) -> String =
+  match p with
+  | TemplateLit s -> s
+  | TemplateInterp s -> s
+
+export fn go() -> Int =
+  match (chained(10, 2), positive(3), span, halted(Continue(4))) with
+  | (Just a, Ok b, IntRange lo hi _, c) -> a + b + lo + hi + c + (if template_to_string(greeting("x")) == "hi x" then 1 else 0)
+  | _ -> 0

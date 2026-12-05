@@ -163,6 +163,30 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a plain extern is not among the exported globals",
       has("plain_extern", exported_globals) == false)
 
+    # --- `(..)` alone, exported or not: what the prelude reads (§4.1 of prelude-sealing-v0) ---
+    # `surface_ctor_types` is `export` AND `(..)`; the prelude has no importers, so its openness is
+    # the marker alone.
+    match lexer.tokenize(sample_source()) with
+    | Err _ -> assert_true(state, "tokenize the sample for the marker scan", false)
+    | Ok toks ->
+        do
+          let marked = parser.marked_type_names(toks)
+          assert_true(state, "an exported (..) type is marked", has("Opened", marked))
+          assert_true(state, "a parameterised (..) type is marked", has("Parm", marked))
+          assert_true(state, "a (..) type after a linear marker is marked", has("Owned", marked))
+          assert_true(state, "a wrap with (..) is marked", has("WrappedOpen", marked))
+          assert_true(state, "a type without (..) is not marked", has("Closed", marked) == false)
+          assert_true(state, "a wrap without (..) is not marked", has("Wrapped", marked) == false)
+          assert_true(state, "an alias is not marked", has("Aliased", marked) == false)
+          assert_true(state, "the word linear is never a name", has("linear", marked) == false)
+    match lexer.tokenize("type Hidden (..) =\n  | HiddenA Int\n\nexport type Shown (..) =\n  | ShownA Int\n") with
+    | Err _ -> assert_true(state, "tokenize the unexported sample", false)
+    | Ok toks ->
+        do
+          assert_true(state, "an unexported (..) type is marked", has("Hidden", parser.marked_type_names(toks)))
+          assert_true(state, "and is not a ctor-export type",
+            has("Hidden", parser.surface_ctor_types(parser.scan_module_surface(toks))) == false)
+
     # --- the bundler still delegates rather than re-deriving ---
     # bundler.scan_source_info now CALLS parser.scan_module_surface, so these two
     # cannot disagree today — they pin the delegation, not two implementations.

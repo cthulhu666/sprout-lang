@@ -1,0 +1,13 @@
+module demo.own_prelude_ctor_names
+
+# Constructors named like the prelude's sealed `Vec` and `Dict`, exported with `(..)`. An
+# importer that brings them in resolves to these, not to the prelude's private ones
+# (docs/prelude-sealing-v0.md §6, shadowing).
+
+export type Shape (..) = | Vec Int Int | Dict String | Bin Int
+
+export fn measure(s: Shape) -> Int =
+  match s with
+  | Vec a b -> a + b
+  | Dict k -> if k == "" then 0 else 7
+  | Bin n -> n

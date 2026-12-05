@@ -315,6 +315,16 @@ export let unsafe_pure_name: String = "unsafe_pure"
 # The modules that may reference `unsafe_pure`, by module name. Adding one is a reviewed edit.
 export let unsafe_pure_users: List String = ["stdlib.linvec"]
 
+# The (module, type) pairs that may write a sealed prelude constructor: the type is declared in
+# the prelude without `(..)`, and the module, by name, sees that type's constructors only.
+# Every other sealed constructor stays private to it. Adding a pair is a reviewed edit.
+# `stdlib.*` is reserved for files under the stdlib root, so a user file cannot claim a name
+# here (docs/prelude-sealing-v0.md §4.4).
+export let sealed_ctor_users: List (String, String) = [("stdlib.linvec", "Vec")]
+
+export fn may_write_sealed_ctor(module: String, type_name: String) -> Bool =
+  list_member((module, type_name), sealed_ctor_users)
+
 export let unsafe_pure_reserved_message: String =
   "`unsafe_pure` is reserved for selected stdlib modules"
 
@@ -394,16 +404,27 @@ fn describe_declaring_module(module: String) -> String =
 # reachable by its bare name unless the bundler stops it. It marks a reference
 # from any other module with this prefix, on the same terms as `canonical_marker`:
 # a marked name resolves nowhere and `infer` raises it. Shape: `@prelude_private:<name>`.
+#
+# A constructor of a prelude type declared without `(..)` is private to the prelude too, and is
+# marked `@prelude_private:<constructor>:<type>`. An identifier holds no `:`, so the shapes
+# cannot be confused (docs/prelude-sealing-v0.md §4.6).
 export let prelude_private_marker: String = "@prelude_private:"
 
 export fn mark_prelude_private(name: String) -> String =
   prelude_private_marker ++ name
 
+export fn mark_sealed_ctor(ctor: String, type_name: String) -> String =
+  prelude_private_marker ++ ctor ++ ":" ++ type_name
+
 export fn is_prelude_private_marked(name: String) -> Bool =
   string.starts_with(prelude_private_marker, name)
 
 export fn prelude_private_message(marked: String) -> String =
-  "`" ++ string.drop(string.length(prelude_private_marker), marked) ++ "` is private to the prelude"
+  match string.split_once(":", payload) with
+  | Nothing -> "`" ++ payload ++ "` is private to the prelude"
+  | Just (ctor, type_name) ->
+      "the constructor `" ++ ctor ++ "` is private to the prelude: `" ++ type_name ++ "` is declared without `(..)`"
+  where payload = string.drop(string.length(prelude_private_marker), marked)
 
 # ── Header stripping ─────────────────────────────────────────────────────────
 #

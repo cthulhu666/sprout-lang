@@ -1,0 +1,7 @@
+module main
+
+# A package module that builds and matches the prelude's open types.
+
+import demo.open_prelude_types (go)
+
+fn main() -> Unit !{IO} = print(int_to_string(go()))

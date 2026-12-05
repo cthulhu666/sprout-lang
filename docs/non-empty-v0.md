@@ -80,20 +80,20 @@ The first element of a plain list:
 ### 4.1 The type
 
 ```sprout
-export type NonEmpty a =
+export type NonEmpty a (..) =
   | NonEmpty a (List a)
 ```
 
 The head and tail representation enforces itself: no value of this type has no element, so the
-constructor stays public and every `match` on it is total. Type and constructor share a name, as
-`Vec` does. `NonEmpty(x, [])` is the one-element value; `NonEmpty(x, ne.to_list(xs))` prepends.
+constructor stays public and every `match` on it is total. The `(..)` is what keeps it public:
+a prelude type without it has a private constructor (spec §3.1). Type and constructor share a
+name, as `Vec` does. `NonEmpty(x, [])` is the one-element value; `NonEmpty(x, ne.to_list(xs))` prepends.
 
-`non_empty` is not the only way in, for three reasons:
+`non_empty` is not the only way in, for two reasons:
 - Hiding the constructor protects nothing, since no value of the type is empty.
 - With `non_empty` alone, every value comes back in a `Maybe`. `non_empty([1, 2, 3])` would make the
   caller handle a `Nothing` that cannot happen. Until a literal rule exists (§4.5), the constructor
   is the only total way to build a value.
-- The prelude cannot hide a constructor anyway: spec §3.1 puts its constructors in scope everywhere.
 
 Haskell (`:|`), cats (a public case class) and PureScript (`NonEmptyList(..)`) all export theirs.
 

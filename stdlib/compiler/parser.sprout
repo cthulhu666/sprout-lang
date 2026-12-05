@@ -2550,6 +2550,26 @@ fn scan_named_type(
 fn exports_ctors(tokens: Vec token.Token, i: Int) -> Bool =
   skip_visibility(tokens, i) != i
 
+# The types whose declaration carries `(..)`, exported or not. `surface_ctor_types` is narrower
+# on purpose (`export` AND `(..)`: a module's unexported marker publishes nothing). The prelude
+# has no importers, so the marker alone decides whether its constructors are open
+# (docs/prelude-sealing-v0.md §4.1). Decided by the parser's own predicates, as the surface scan is.
+export fn marked_type_names(tokens: Vec token.Token) -> List String =
+  list_reverse(marked_from(tokens, 0, Nil))
+
+fn marked_from(tokens: Vec token.Token, i: Int, acc: List String) -> List String =
+  if i >= vec_length(tokens) || tok_is_eof(tok_at(tokens, i)) then acc
+  else if token.is_keyword_token(tok_at(tokens, i), "type") || token.is_keyword_token(tok_at(tokens, i), "wrap") then
+    marked_from(tokens, i + 1, marked_after_keyword(tokens, i, acc))
+  else marked_from(tokens, i + 1, acc)
+
+# `i` indexes the `type` or `wrap` keyword.
+fn marked_after_keyword(tokens: Vec token.Token, i: Int, acc: List String) -> List String =
+  if is_alias_type_decl(tokens, i) then acc
+  else if exports_ctors(tokens, skip_type_param_idents(tokens, name_index + 1)) then name_at(tokens, name_index, acc)
+  else acc
+  where name_index = skip_linear_marker(tokens, i + 1)
+
 fn skip_type_param_idents(tokens: Vec token.Token, i: Int) -> Int =
   if tok_is_ident(tok_at(tokens, i)) then skip_type_param_idents(tokens, i + 1) else i
 

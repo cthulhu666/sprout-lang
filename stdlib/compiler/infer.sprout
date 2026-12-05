@@ -8126,7 +8126,8 @@ fn published_linear_fault(decl: ast.Decl, env: linear_check.LinEnv,
 
 # Every variant is spelled out: a declaration form added later that declares a
 # type has fields this check must see. The fields are built only for a type that
-# is published and linear; the prelude stamps every one of its types published.
+# is published and linear; the prelude stamps every one of its types published, sealed ones
+# included (docs/prelude-sealing-v0.md §4.5).
 fn published_linear_type(decl: ast.Decl, env: Dict types.Scheme,
                          alias_env: Dict types.Type) -> Maybe PublishedType =
   match decl with

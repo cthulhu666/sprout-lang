@@ -2471,17 +2471,6 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   of constructor names is rejected (`check_duplicate_module_values`), so this is caught only when
   the two declarations also share one. Check type names beside value names.
 
-- [ ] `P2` **`(..)` is unenforced for everything the prelude declares.** The prelude has no module
-  header, so `bundler.ParsedModule` carries `module_name = ""` and its names are injected
-  unqualified into every module — never passing through the `(..)`-filtered export maps. `Dict` is
-  declared without the marker and any file still destructures and forges it (`match d with | Dict
-  raw -> raw`, `Dict(map_set(…))` both check clean, from a headerless entry *and* a named module),
-  which is the `steal_raw`/`forge` program from
-  `docs/archive/collections-facade-soundness-analysis-2026-07-12.md` §3B, still reproducing. Not a
-  simple fix: the exemption is load-bearing for `Maybe`/`List`/`Result`, whose constructors every
-  file must be able to write. Only `Vec`/`Dict`/`Set` want sealing, so the prelude needs per-name
-  export filtering it does not have.
-
 - [ ] `P2` **An import list entry starting with a non-word character silently empties the whole
   list.** `read_word` returns "" on a leading `(`, and `parse_selective_names_acc`
   (`module_loader.sprout:103`) reads that as end-of-list — one arm serves both "hit the closing

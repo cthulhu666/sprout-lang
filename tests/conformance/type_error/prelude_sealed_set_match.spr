@@ -1,0 +1,11 @@
+module main
+
+# `Set` is declared in the prelude without `(..)`: its constructor is private to the
+# prelude, so an entry file cannot take one apart (docs/prelude-sealing-v0.md).
+
+fn steal(x: Set) -> Map Unit =
+  match x with
+  | Set raw -> raw
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

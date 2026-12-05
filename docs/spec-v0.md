@@ -292,11 +292,13 @@ prepended to every bundle. Rationale and migration: `docs/prelude-scope-v0.md`.
 What is in scope from every file is asymmetric:
 
 - the prelude's **exported** `fn` and `let` names;
-- **all** its type and constructor names, with or without `(..)`: being prepended
-  rather than imported, its types are locally declared in every bundle (§5.6), so
-  there is no import boundary for the `(..)` marker to filter. None of `Maybe`,
-  `List`, `Vec`, `Dict` or `Set` carries the marker, and `Just`, `Cons` and `Vec` are
-  nevertheless usable unqualified in any file;
+- **all** its type names, with or without `(..)`;
+- the **constructors** of each type whose declaration carries `(..)`: `Maybe`, `List`,
+  `Result`, `TemplatePart`, `StringTemplate`, `DivByZero`, `IntRange` and `ControlFlow`,
+  so `Just`, `Cons` and `Ok` are usable unqualified in any file. The prelude is prepended
+  rather than imported, so no export list filters it; `(..)` is read per name, as §5.6.1
+  reads it for a module. `Vec`, `Dict`, `Set` and `ListBuilder` are declared without it, and
+  their constructors are private to the prelude;
 - its externs, which are outside the module system (§ Externs).
 
 An **unexported** prelude `fn` or `let` is private to the prelude. Naming it from any
@@ -305,9 +307,21 @@ prelude``. A top-level declaration or a local binder of the same name shadows it
 usual. The rule binds source text only: every name the compiler writes after bundling
 (deriving's `eq`, `to_string` and `compare`; desugarings) is exported.
 
-The consequence for a library author is that an **abstract, invariant-carrying `wrap`
-(§5.6.1) cannot live in the prelude** — hiding a constructor requires an import
-boundary, so it requires its own module.
+A **constructor of a prelude type declared without `(..)`** is private to the prelude in
+the same way. Naming it from any other module, to construct or in a pattern, bare or as
+`prelude.<Name>`, is an error: `` the constructor `Dict` is private to the prelude: `Dict` is declared without `(..)` ``.
+The type's name stays in scope, in a type position and as `prelude.<Name>`. A top-level
+declaration, an import or a local binder that declares the same name shadows it as usual.
+The rule binds source text only: the constructors the compiler writes (`Just` and
+`Nothing` from deriving, `Break` and `Continue` from `try`, `StringTemplate` parts) belong
+to open types. Of the stdlib, only `stdlib.linvec` may write a sealed constructor, and only
+`Vec`'s: the compiler lists (module, type) pairs by module name, and `stdlib.*` is reserved for
+files under the stdlib root.
+
+The consequence for a library author is that a prelude type declared without `(..)`
+is **abstract**: only the prelude (and, for `Vec`, `stdlib.linvec`) can build one or take it
+apart, so an invariant its representation carries, as `ListBuilder` holds its elements
+reversed, is enforced and not only documented. ([prelude-sealing-v0.md](prelude-sealing-v0.md).)
 
 **A `module` header is required on any imported file; only the entry file may omit
 it.** An imported file without one is rejected at bundle time, naming the file.
@@ -1524,6 +1538,10 @@ variable` in expression position, `Unknown constructor` in a pattern.
 Where the compiler can identify the declaring module it adds a note naming
 it and this marker, so the case stays distinguishable from a misspelling;
 the note is advisory and withheld when that module cannot be confirmed.
+The prelude's boundary is the prelude itself, since no file imports it. A prelude type
+declared without `(..)` hides its constructor from every other file, and the refusal
+differs from a module's: it names the constructor and the type, in expression and in
+pattern position alike (§3.1).
 
 **Linear wraps.** `wrap linear Name params = T` declares a wrap
 that is also a linear type (§5.8): its representation is `T`'s, unchanged, and
@@ -2028,8 +2046,9 @@ a variable of its constructor's `where linear`, which is linear where a pattern
 unpacks it. Containing a linear type is not enough: a pattern takes a tuple or a
 `Maybe` apart and binds each part at its own type, so `(File, Vector Int)` would
 hand out its `Vector`. Aliases are expanded first. Published means `export` with
-`(..)` (§5.6.1, §5.6.4), or declared in the prelude, whose constructors are in
-scope everywhere (§3.1). Every field of every constructor is checked, and the
+`(..)` (§5.6.1, §5.6.4), or declared in the prelude, `(..)` or not: the prelude is
+checked as if every type were published, so keeping a prelude constructor private
+(§3.1) relaxes nothing. Every field of every constructor is checked, and the
 error is reported at the declaration:
 
 ```sprout

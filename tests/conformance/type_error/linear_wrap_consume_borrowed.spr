@@ -7,11 +7,16 @@ extern fn vector_from_list(xs: List a) -> Vector a
 
 wrap linear Arr a = Vector a
 
-fn freeze(arr: Arr a) -> Vec a = match arr with | Arr raw -> Vec(raw)
+# An untracked wrap of this file's own: the prelude's `Vec` is sealed.
+wrap Frozen a = Vector a
 
-fn peek(arr: borrowing Arr a) -> Vec a = freeze(arr)
+fn freeze(arr: Arr a) -> Frozen a = match arr with | Arr raw -> Frozen(raw)
+
+fn frozen_length(f: Frozen a) -> Int = match f with | Frozen raw -> vector_length(raw)
+
+fn peek(arr: borrowing Arr a) -> Frozen a = freeze(arr)
 
 fn main() -> Unit !{IO} =
   do
     let arr = Arr(vector_from_list([1, 2]))
-    print(int_to_string(vec_length(peek(arr)) + vec_length(freeze(arr))))
+    print(int_to_string(frozen_length(peek(arr)) + frozen_length(freeze(arr))))

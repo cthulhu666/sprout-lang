@@ -555,9 +555,8 @@ its parentheses because its body is a call rather than a value, so a `let` there
 not be generalised.
 
 `list_builder_build` gives the elements back in the order they were added. The type
-holds them reversed, so build it with these functions and never with the bare
-`ListBuilder(…)` constructor — a prelude declaration cannot hide its constructor
-(spec §3.1), so nothing stops you, and the list comes out backwards.
+holds them reversed, so build it with these functions: the bare `ListBuilder(…)`
+constructor is private to the prelude (spec §3.1) and is refused elsewhere.
 
 `bytes.builder_*` is the same pattern for `Bytes`, and `string.join` / `mconcat` are what
 to use for strings — see "Build strings with `++` and

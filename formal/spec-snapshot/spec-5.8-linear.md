@@ -156,8 +156,9 @@ a variable of its constructor's `where linear`, which is linear where a pattern
 unpacks it. Containing a linear type is not enough: a pattern takes a tuple or a
 `Maybe` apart and binds each part at its own type, so `(File, Vector Int)` would
 hand out its `Vector`. Aliases are expanded first. Published means `export` with
-`(..)` (§5.6.1, §5.6.4), or declared in the prelude, whose constructors are in
-scope everywhere (§3.1). Every field of every constructor is checked, and the
+`(..)` (§5.6.1, §5.6.4), or declared in the prelude, `(..)` or not: the prelude is
+checked as if every type were published, so keeping a prelude constructor private
+(§3.1) relaxes nothing. Every field of every constructor is checked, and the
 error is reported at the declaration:
 
 ```sprout

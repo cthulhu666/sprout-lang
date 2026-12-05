@@ -306,10 +306,11 @@ A read borrows, so it does not hand the array back as Clean's and `linear-base`'
 allocates nothing when the caller matches it with a binding (§3.4). A set consumes the array and
 returns it; the write returns the same object, so a set allocates nothing. `linvec.freeze` ends
 the array's life as an ordinary `Vec`, in O(1): `Vec a` is `Vec(Vector a)`
-(`stdlib/prelude.sprout`), so freezing unwraps the `Vector` and wraps it as a `Vec`, one box,
-whose constructor is in scope everywhere. `LinVec` itself cannot live in the prelude: a prelude
-constructor is in scope everywhere too, so an abstract wrap there would let any code build an
-`LinVec` around a shared `Vector` (spec §3.1). It gets its own module. A thaw from `Vec` must copy,
+(`stdlib/prelude.sprout`), so freezing unwraps the `Vector` and wraps it as a `Vec`, one box.
+`Vec`'s constructor is private to the prelude (declared without `(..)`, spec §3.1), and
+`stdlib.linvec` is the one other module on `source.sealed_ctor_users`, for `Vec` only
+([prelude-sealing-v0.md](prelude-sealing-v0.md)), so `freeze` can write it. `LinVec` gets its
+own module, which the `unsafe_pure` gate names (unsafe-primitives-v0.md §4.2). A thaw from `Vec` must copy,
 since a `Vec` may be shared. A drop needs no builtin: `linvec.drop(arr) = let _ = linvec.freeze(arr)
 in ()`, in Sprout, O(1), since a `Vec` may be discarded.
 
@@ -553,7 +554,7 @@ fn scratch_set(v: local ScratchVec a, i: Int, x: a) -> Unit =
 fn run_local_vec(n: Int, x: a, f: local (local ScratchVec a) -> Unit) -> Vec a =
   let raw = vec_make_filled(n, x)
       _ = f(ScratchVec(raw))
-  in Vec(raw)
+  in Vec(raw)   # as in `stdlib.linvec`, the module listed for `Vec`; the prelude seals it
 
 fn mark(v: local ScratchVec Bool, j: Int, step: Int, n: Int) -> Unit =
   if j > n then ()

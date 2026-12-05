@@ -407,5 +407,129 @@ expect_has "record ctor clash: an abstract record sharing a sum constructor's na
   '`demo.recforge.Token` is defined more than once in this module' \
   -- --package-root "$PKG_ROOT" "$FIX/app_record_forge_via_ctor.spr"
 
+# The prelude's sealed types (`Vec`, `Dict`, `Set`, `ListBuilder`): `(..)` publishes a
+# prelude type's constructors to every file and these four are declared without it, so naming
+# one outside the prelude is an error (docs/prelude-sealing-v0.md). The type_error corpus
+# covers an entry file; the cases here are a named module, bare and as `prelude.<Name>`, and
+# the one named exemption, `stdlib.linvec`, which needs a stand-in stdlib root.
+SEAL_TMP="$(mktemp -d /tmp/sprout_seal_XXXXXX)"
+trap 'rm -rf "$SEAL_TMP"' EXIT
+SEAL_ROOT="$SEAL_TMP/roots"
+mkdir -p "$SEAL_ROOT/demo"
+
+# seal_module <file-stem> <module body>: a package module `demo.<stem>`, plus an app importing it.
+seal_module() {
+  printf 'module demo.%s\n\n%s\n' "$1" "$2" > "$SEAL_ROOT/demo/$1.sprout"
+  printf 'module main\n\nimport demo.%s (probe)\n\nfn main() -> Unit !{IO} = print("unreachable")\n' "$1" \
+    > "$SEAL_TMP/app_$1.spr"
+}
+
+# seal_case <ctor> <type> <raw type> <raw value>: construct and match, bare and `prelude.`-qualified.
+seal_case() {
+  local ctor="$1" ty="$2" raw="$3" val="$4" stem msg
+  msg="the constructor \`$ctor\` is private to the prelude: \`$ctor\` is declared without \`(..)\`"
+  stem="seal_$(tr 'A-Z' 'a-z' <<<"$ctor")"
+  seal_module "${stem}_build" "export fn probe() -> $ty = $ctor($val)"
+  expect_has "sealed prelude constructor: a package module cannot build \`$ctor\`" "" "$msg" \
+    -- --package-root "$SEAL_ROOT" "$SEAL_TMP/app_${stem}_build.spr"
+  seal_module "${stem}_match" "export fn probe(x: $ty) -> $raw =
+  match x with
+  | $ctor inner -> inner"
+  expect_has "sealed prelude constructor: a package module cannot match \`$ctor\`" "" "$msg" \
+    -- --package-root "$SEAL_ROOT" "$SEAL_TMP/app_${stem}_match.spr"
+  seal_module "${stem}_qualified" "export fn probe() -> $ty = prelude.$ctor($val)"
+  expect_has "sealed prelude constructor: \`prelude.$ctor\` is the same private name" "" "$msg" \
+    -- --package-root "$SEAL_ROOT" "$SEAL_TMP/app_${stem}_qualified.spr"
+}
+
+seal_case Vec "Vec Int" "Vector Int" "vector_empty()"
+seal_case Dict "Dict Int" "Map Int" "map_empty()"
+seal_case Set "Set" "Map Unit" "map_empty()"
+seal_case ListBuilder "ListBuilder Int" "List Int" "Nil"
+
+# The prelude's open types, written in source and by `try` and a template literal, stay open to
+# a package module; so does a package module's own constructor named like a sealed one.
+expect_clean "sealed prelude: Maybe, Result, ControlFlow, IntRange and templates stay open" \
+  "sealed prelude: a package module could not use the prelude's open types" \
+  --package-root "$PKG_ROOT" "$FIX/app_open_prelude_types.spr"
+
+expect_clean "sealed prelude: an imported constructor named \`Vec\` resolves to the import" \
+  "sealed prelude: an imported \`Vec\` constructor was taken for the prelude's" \
+  --package-root "$PKG_ROOT" "$FIX/app_own_prelude_ctor_names.spr"
+
+# The exemption is the named list `source.sealed_ctor_users`, by module name. A stand-in stdlib
+# root: a copy of the real one in which `stdlib.linvec` is replaced and `stdlib.sealprobe`, a
+# stdlib module that is not on the list, is added. Only the sealed constructors are lifted for
+# the listed module: its view of an unexported prelude fn is unchanged.
+SEAL_STD="$SEAL_TMP/stdlib"
+cp -R "$STDLIB" "$SEAL_STD"
+seal_stdlib_module() { printf 'module stdlib.%s\n\n%s\n' "$1" "$2" > "$SEAL_STD/$1.sprout"; }
+seal_stdlib_app() {
+  printf 'module main\n\nimport stdlib.%s (probe)\n\nfn main() -> Unit !{IO} = print(int_to_string(probe()))\n' "$1" \
+    > "$SEAL_TMP/app_std_$1.spr"
+}
+SEAL_REAL_STD="$STDLIB"
+STDLIB="$SEAL_STD"
+
+seal_stdlib_module linvec 'export fn probe() -> Int =
+  match Vec(vector_empty()) with
+  | Vec raw -> vector_length(raw)'
+seal_stdlib_app linvec
+expect_clean "sealed prelude: stdlib.linvec, on the exemption list, builds and matches \`Vec\`" \
+  "sealed prelude: stdlib.linvec was refused its own \`Vec\` constructor" \
+  "$SEAL_TMP/app_std_linvec.spr"
+
+seal_stdlib_module linvec 'export fn probe() -> Int = min_int()'
+expect_has "sealed prelude: the exemption does not lift an unexported prelude fn" "" \
+  '`min_int` is private to the prelude' \
+  -- "$SEAL_TMP/app_std_linvec.spr"
+
+# The exemption is per (module, type): stdlib.linvec reaches `Vec` only. The other three stay
+# sealed for it, bare and as `prelude.<Name>`, in an expression and in a pattern.
+# seal_linvec_case <ctor> <raw value>
+seal_linvec_case() {
+  local ctor="$1" val="$2" msg
+  msg="the constructor \`$ctor\` is private to the prelude: \`$ctor\` is declared without \`(..)\`"
+  seal_stdlib_module linvec "export fn probe() -> Int =
+  match $ctor($val) with
+  | $ctor _ -> 0"
+  expect_has "sealed prelude: stdlib.linvec cannot build or match \`$ctor\`" "" "$msg" \
+    -- "$SEAL_TMP/app_std_linvec.spr"
+  seal_stdlib_module linvec "export fn probe() -> Int =
+  match prelude.$ctor($val) with
+  | prelude.$ctor _ -> 0"
+  expect_has "sealed prelude: stdlib.linvec cannot reach \`prelude.$ctor\`" "" "$msg" \
+    -- "$SEAL_TMP/app_std_linvec.spr"
+}
+seal_linvec_case Dict "map_empty()"
+seal_linvec_case Set "map_empty()"
+seal_linvec_case ListBuilder "Nil"
+
+seal_stdlib_module sealprobe 'export fn probe() -> Int =
+  match Vec(vector_empty()) with
+  | Vec raw -> vector_length(raw)'
+seal_stdlib_app sealprobe
+expect_has "sealed prelude: a stdlib module not on the exemption list is refused" "" \
+  'the constructor `Vec` is private to the prelude: `Vec` is declared without `(..)`' \
+  -- "$SEAL_TMP/app_std_sealprobe.spr"
+
+# Openness is read from the `(..)` on the declaration, not from the export list: the prelude has
+# no importers, so a type it declares `(..)` is open whether or not it is `export`ed, and one
+# declared without it is sealed whatever it exports. Two types are appended to the stand-in
+# prelude. The second also shows the message names the TYPE, which is not the constructor's name.
+printf '\ntype ProbeOpen (..) =\n  | ProbeOpenA Int\n\ntype ProbeShut =\n  | ProbeShutA Int\n' >> "$SEAL_STD/prelude.sprout"
+printf 'module main\n\nfn main() -> Unit !{IO} =\n  print(int_to_string(match ProbeOpenA(1) with\n    | ProbeOpenA n -> n))\n' \
+  > "$SEAL_TMP/app_probe_open.spr"
+expect_clean "sealed prelude: an unexported prelude type declared \`(..)\` is open" \
+  "sealed prelude: an unexported \`type T (..)\` in the prelude was sealed" \
+  "$SEAL_TMP/app_probe_open.spr"
+printf 'module main\n\nfn main() -> Unit !{IO} =\n  print(int_to_string(match ProbeShutA(1) with\n    | ProbeShutA n -> n))\n' \
+  > "$SEAL_TMP/app_probe_shut.spr"
+expect_has "sealed prelude: an unexported prelude type without \`(..)\` is sealed, and the message names the type" "" \
+  'the constructor `ProbeShutA` is private to the prelude: `ProbeShut` is declared without `(..)`' \
+  -- "$SEAL_TMP/app_probe_shut.spr"
+
+STDLIB="$SEAL_REAL_STD"
+
 [ "$fail" -eq 0 ] && echo "==> package-resolution gate: OK" || echo "==> package-resolution gate: FAILED"
 exit $fail
