@@ -197,7 +197,11 @@ fn check_source_at(src: String, entry_path: String, stdlib_root: source.StdlibRo
                    extra_roots: List String, cache: bundler.LoadEnv) -> typed_ast.TypedResult !{IO} =
   do
     bundled <- bundler.bundle_source_with_roots(src, entry_path, stdlib_root, extra_roots, cache)
-    check_bundle_result(bundled, bundler.open_markers(cache))
+    check_bundle_result(bundled, session_markers(src, cache))
+
+# What a session adds to the checker's env: the module it opened, and the buffer's own module.
+fn session_markers(src: String, cache: bundler.LoadEnv) -> List (String, types.Scheme) =
+  bundler.open_markers(cache) ++ bundler.entry_module_markers(src)
 
 fn check_bundle_result(bundled: bundler.BundleResult, extra: List (String, types.Scheme)) -> typed_ast.TypedResult !{IO} =
   match bundled with
@@ -278,7 +282,7 @@ export fn scheme_of_expr_in_source(src: String, entry_path: String, expr: String
         | bundler.QuestionBundleErr pos msg -> check_failed(pos, "bundle: " ++ msg)
         | bundler.QuestionBundleOk modules qualified ->
             do
-              checked <- checker.typecheck_bundle_question(modules, qualified, bundler.open_markers(cache))
+              checked <- checker.typecheck_bundle_question(modules, qualified, session_markers(src, cache))
               answer_in_buffer(src, expr, qualified, checked)
 
 fn parse_question(expr: String) -> Result Diagnostic ast.Expr =
@@ -743,7 +747,7 @@ export fn compile_question_ir(src: String, entry_path: String, expr: String, how
       do
         bundled <- bundler.bundle_source_with_main(src, entry_path, question, prints_value(how), stdlib_root,
                                                    extra_roots, cache)
-        checked <- check_bundle_result(bundled, bundler.open_markers(cache))
+        checked <- check_bundle_result(bundled, session_markers(src, cache))
         lowered <- lower_checked(checked)
         emit_ir(lowered)
 

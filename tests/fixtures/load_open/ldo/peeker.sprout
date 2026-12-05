@@ -1,0 +1,8 @@
+module ldo.peeker
+
+# Reads the field of a record that ldo.other keeps abstract. It is legal only when ldo.other is
+# the module being compiled, so a prompt that opens ldo.other must not let this module in.
+
+import ldo.other as oth
+
+export fn peek(n: Int) -> Int = oth.mk(n).x

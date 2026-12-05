@@ -2441,11 +2441,6 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   `repl.unqualified_candidates` reads the session's own imports and declarations, not what `:load`
   opened, so a private function of the loaded file is callable but never offered. Fix: complete
   from `complete_in_state` (above), given the open target. `docs/repl-load-v0.md`.
-- [ ] `P3` **A question's `infer.current_module` is the last module inferred, not the question's.**
-  `record_is_abstract_here` reads it, so with an empty session buffer a record of another module
-  is readable at the prompt (`import m as o` then `o.mk(1).x` is `Int`; one declaration in the
-  buffer makes it the error it should be). Pre-existing, found by `:load`, which sidesteps it for
-  the opened module only. Fix: give a question its own module, as the buffer's decls have.
 - [ ] `P2` **A rendered effect variable leaks its generated name.** `list_fold` hovers as
   `(a -> b -> a !{$e14}) -> … !{$e14}` though the prelude declares `!{e}`. `types.effect_suffix`
   prints a variable's name verbatim and no rename reaches it — `build_var_rename` covers type

@@ -1,6 +1,7 @@
 module main
 import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
 import stdlib.compiler.analysis_service_driver as svc
+import stdlib.fs as fs
 import stdlib.json as json
 import stdlib.string as string
 import testsupport.envvar as envvar
@@ -42,6 +43,11 @@ fn new_session(state: svc.StartupState) -> Int !{IO} =
     match json.json_get_field(resp, "value") with
     | Just v -> maybe_with_default(0, json.json_get_int(v))
     | Nothing -> 0
+
+fn make_tmp_dir() -> String !{IO} =
+  match fs.make_temp_dir("sprout_load_session_") with
+  | Ok dir -> dir
+  | Err _ -> "/tmp/sprout_load_session_fallback"
 
 fn run(state: TestState, stdlib_root: String, cwd: String) -> Unit !{IO} =
   do
@@ -172,6 +178,103 @@ fn run(state: TestState, stdlib_root: String, cwd: String) -> Unit !{IO} =
       "{\"ok\":true,\"value\":[\"from loaded main\"]}")
     wm <- eval(svc_state, id, "wm_helper(2)")
     assert_eq(state, "and loading it printed nothing", wm, "{\"ok\":true,\"value\":[\"6\"]}")
+
+    # --- a user file named like a stdlib module opens by its path, not the stdlib's file ---
+    id <- new_session(svc_state)
+    shadow <- update(svc_state, id, "load", abs("shadow/json.sprout"))
+    assert_true(state, "a user `module json` loads: " ++ shadow, ok(shadow))
+    marker <- eval(svc_state, id, "shadow_marker")
+    assert_eq(state, "and its own names are the ones opened", marker, "{\"ok\":true,\"value\":[\"77\"]}")
+
+    # --- a matched header names one module: a prompt import of it is the same file ---
+    id <- new_session(svc_state)
+    lop <- update(svc_state, id, "load", abs("lop/shown.sprout"))
+    assert_true(state, "a file whose header matches its path loads: " ++ lop, ok(lop))
+    lop_imp <- update(svc_state, id, "import", "import lop.shown as sh")
+    assert_true(state, "importing the loaded module by name is accepted: " ++ lop_imp, ok(lop_imp))
+    lop_priv <- eval(svc_state, id, "hidden(2)")
+    assert_eq(state, "a private name is opened", lop_priv, "{\"ok\":true,\"value\":[\"20\"]}")
+    lop_pub <- eval(svc_state, id, "sh.shown(2)")
+    assert_eq(state, "the import reaches the same module, with no duplicate definitions", lop_pub,
+      "{\"ok\":true,\"value\":[\"21\"]}")
+    lop_both <- update(svc_state, id, "declaration", "fn both(n: Int) -> Int = hidden(n) + sh.shown(n)")
+    assert_true(state, "a declaration can use both: " ++ lop_both, ok(lop_both))
+    lop_run <- eval(svc_state, id, "both(1)")
+    assert_eq(state, "and runs", lop_run, "{\"ok\":true,\"value\":[\"21\"]}")
+
+    # --- a header that does not match, whose module name the working directory already holds ---
+    id <- new_session(svc_state)
+    clash <- update(svc_state, id, "load", abs("clash/t.sprout"))
+    assert_true(state, "a load that would give two modules one name is refused: " ++ clash,
+      !ok(clash) && string.contains("testsupport/envvar.sprout", clash))
+    clash_imp <- update(svc_state, id, "import", "import testsupport.envvar as ev")
+    clash_ev <- eval(svc_state, id, "clash_marker")
+    assert_true(state, "and nothing is left open: " ++ clash_imp ++ " / " ++ clash_ev, !ok(clash_ev))
+
+    # --- reload plans again from the stored path, as a load of the same path does ---
+    tmp <- make_tmp_dir()
+    let edited = tmp ++ "/demo/m.sprout"
+    fs.make_dir_all(tmp ++ "/demo")
+    fs.write_text(edited, "module demo.m\n\nfn one() -> Int = 1\n")
+    id <- new_session(svc_state)
+    edit_load <- update(svc_state, id, "load", edited)
+    assert_true(state, "a file at its module path loads: " ++ edit_load, ok(edit_load))
+    edit_decl <- update(svc_state, id, "declaration", "fn mine() -> Int = 5")
+    assert_true(state, "a declaration is accepted: " ++ edit_decl, ok(edit_decl))
+    # The new header moves the root to the file's directory, where its new import is.
+    fs.write_text(tmp ++ "/demo/sib.sprout", "module sib\n\nexport fn sibv() -> Int = 40\n")
+    fs.write_text(edited, "module m\n\nimport sib (sibv)\n\nfn two() -> Int = sibv() + 2\n")
+    edit_reload <- update(svc_state, id, "reload", "")
+    assert_true(state, "after a header edit, reload plans the file again: " ++ edit_reload,
+      ok(edit_reload))
+    edit_two <- eval(svc_state, id, "two()")
+    assert_eq(state, "and the edited file's names are open", edit_two, "{\"ok\":true,\"value\":[\"42\"]}")
+    edit_mine <- eval(svc_state, id, "mine()")
+    assert_eq(state, "and the prompt declaration is kept", edit_mine, "{\"ok\":true,\"value\":[\"5\"]}")
+    fs.remove_dir_all(tmp)
+
+    # --- the opened module's records: the prompt reads them, a module the prompt imports does not ---
+    id <- new_session(svc_state)
+    rec_load <- update(svc_state, id, "load", abs("ldo/mathy.sprout"))
+    assert_true(state, "a file with a private record loads: " ++ rec_load, ok(rec_load))
+    rec_empty <- eval(svc_state, id, "make_pt(4).px")
+    assert_eq(state, "the prompt reads its field, empty buffer", rec_empty, "{\"ok\":true,\"value\":[\"4\"]}")
+    rec_decl <- update(svc_state, id, "declaration", "fn pxs(n: Int) -> Int = make_pt(n).px")
+    assert_true(state, "a prompt declaration reads it: " ++ rec_decl, ok(rec_decl))
+    rec_inst <- update(svc_state, id, "declaration",
+      "type Local = | Local\n\ninstance ToString Local\n  fn to_string(x: Local) -> String = \"l\"")
+    assert_true(state, "an instance declaration is accepted: " ++ rec_inst, ok(rec_inst))
+    rec_after <- eval(svc_state, id, "make_pt(5).px")
+    assert_eq(state, "and the prompt still reads the field", rec_after, "{\"ok\":true,\"value\":[\"5\"]}")
+    rec_type <- type_of(svc_state, id, "make_pt(5).px")
+    assert_true(state, ":type reads it too: " ++ rec_type, ok(rec_type) && string.contains("Int", rec_type))
+    id <- new_session(svc_state)
+    leak_load <- update(svc_state, id, "load", abs("ldo/mathy.sprout"))
+    assert_true(state, "mathy loads in a fresh session: " ++ leak_load, ok(leak_load))
+    leak_imp <- update(svc_state, id, "import", "import ldo.other as oth")
+    assert_true(state, "an import is accepted: " ++ leak_imp, ok(leak_imp))
+    leak_read <- eval(svc_state, id, "oth.mk(1).x")
+    assert_true(state, "another module's record is abstract at the prompt, empty buffer: " ++ leak_read,
+      !ok(leak_read) && string.contains("is abstract here", leak_read))
+    id <- new_session(svc_state)
+    peek_load <- update(svc_state, id, "load", abs("ldo/other.sprout"))
+    assert_true(state, "ldo.other loads: " ++ peek_load, ok(peek_load))
+    peek_own <- eval(svc_state, id, "mk(2).x")
+    assert_eq(state, "the prompt reads its abstract record", peek_own, "{\"ok\":true,\"value\":[\"2\"]}")
+    peek_imp <- update(svc_state, id, "import", "import ldo.peeker as pk")
+    assert_true(state, "a module that reads the opened module's record is refused: " ++ peek_imp,
+      !ok(peek_imp) && string.contains("is abstract here", peek_imp))
+
+    # --- a prompt error is not replaced by the loaded file's `main` rules ---
+    id <- new_session(svc_state)
+    lib <- update(svc_state, id, "load", abs("libmain.sprout"))
+    assert_true(state, "a library whose main takes a parameter loads: " ++ lib, ok(lib))
+    bad <- update(svc_state, id, "declaration", "fn bad() -> Int = \"s\"")
+    assert_true(state, "a prompt type error is refused: " ++ bad, !ok(bad))
+    assert_true(state, "and it is the prompt's error, not a main-signature one: " ++ bad,
+      !string.contains("main", bad))
+    lib_ok <- eval(svc_state, id, "lib_helper(1)")
+    assert_eq(state, "the library stays open", lib_ok, "{\"ok\":true,\"value\":[\"2\"]}")
 
     # --- a second session is not affected ---
     other <- new_session(svc_state)

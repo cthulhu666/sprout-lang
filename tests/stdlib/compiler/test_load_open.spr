@@ -151,6 +151,35 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a record of a module that was not opened stays abstract: " ++ other_field,
       is_err(other_field) && string.contains("is abstract here", other_field))
 
+    # With an empty session buffer the question has no declaration to say which module it is in,
+    # so it is the entry's, and the record of an imported module is abstract there too.
+    leak_empty <- type_of("import ldo.other as oth\n", "oth.mk(1).x", cache)
+    assert_true(state, "an imported module's record is abstract with an empty buffer, a file open: " ++ leak_empty,
+      is_err(leak_empty) && string.contains("is abstract here", leak_empty))
+    leak_plain <- type_of("import ldo.other as oth\n", "oth.mk(1).x", plain)
+    assert_true(state, "and with an empty buffer and nothing open: " ++ leak_plain,
+      is_err(leak_plain) && string.contains("is abstract here", leak_plain))
+    leak_plain_decl <- type_of("import ldo.other as oth\n\n" ++ plain_decl, "oth.mk(1).x", plain)
+    assert_true(state, "which is what a declaration in the buffer already gave: " ++ leak_plain_decl,
+      is_err(leak_plain_decl) && string.contains("is abstract here", leak_plain_decl))
+
+    # The opened module is exempt for the prompt only, not for a module the prompt imports.
+    open_other <- open_env(module_loader.OpenModule("ldo.other"))
+    own_empty <- type_of("", "mk(1).x", open_other)
+    assert_true(state, "the prompt reads the opened module's record, empty buffer: " ++ own_empty,
+      own_empty == "Int")
+    own_inst <- type_of(instance_decl, "mk(1).x", open_other)
+    assert_true(state, "and after an instance declaration: " ++ own_inst, own_inst == "Int")
+    peeker_msg <- compile_message("import ldo.peeker as pk\n", open_other)
+    assert_true(state, "a module the prompt imports cannot read the opened module's record: " ++ peeker_msg,
+      string.contains("is abstract here", peeker_msg))
+    peeker_question <- type_of("import ldo.peeker as pk\n", "pk.peek(1)", open_other)
+    assert_true(state, "and a question through it is refused: " ++ peeker_question,
+      is_err(peeker_question) && string.contains("is abstract here", peeker_question))
+    peeker_closed <- compile_message("import ldo.peeker as pk\n", plain)
+    assert_true(state, "the same module is refused with nothing open: " ++ peeker_closed,
+      string.contains("is abstract here", peeker_closed))
+
     # --- externs and linear types ---
     extern_open <- type_of("", "__ldo_priv_add(1, 2)", cache)
     assert_true(state, "an opened module's private extern is reachable: " ++ extern_open,

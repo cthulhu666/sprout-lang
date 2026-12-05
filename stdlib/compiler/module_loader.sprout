@@ -384,8 +384,11 @@ fn scan_module_name_at(src: String, i: Int) -> String =
 # directory, so the service that loads the file and the client that reports it cannot
 # disagree.
 #
-#   header matches the path   `/x/demo/mathy.sprout` with `module demo.mathy`: opened by module
-#                             name, root `/x`. A later `import demo.mathy` names the same file.
+#   header `stdlib.x`         opened by module name, so `import stdlib.x` names the same file.
+#   any other header that     opened by path, root = above the path's module segments. A later
+#   matches the path          `import demo.mathy` resolves to `root/demo/mathy.sprout`, the
+#                             same path string, so it is the same module. Not by name: a short
+#                             name such as `json` would resolve to the stdlib's file.
 #   header does not match     opened by path, root = the working directory: the imports of a
 #                             test file (`module main`) resolve from where the REPL runs.
 #   no header                 opened by path under `source.opened_module_name`, root = the
@@ -402,8 +405,11 @@ export fn plan_load(path: String, src: String, cwd: Maybe String) -> Result Stri
        Ok(LoadPlan(target = OpenPath(source.opened_module_name, path), root = fs_path.dirname(path), path = path))
      else
        match root_above(path, header) with
-       | Just root -> Ok (LoadPlan(target = OpenModule(header), root = root, path = path))
+       | Just root -> Ok (LoadPlan(target = open_matched(header, path), root = root, path = path))
        | Nothing -> plan_by_path(path, header, cwd)
+
+fn open_matched(header: String, path: String) -> OpenTarget =
+  if string.starts_with("stdlib.", header) then OpenModule(header) else OpenPath(header, path)
 
 fn plan_by_path(path: String, header: String, cwd: Maybe String) -> Result String LoadPlan =
   match cwd with
@@ -426,7 +432,10 @@ export fn describe_load(plan: LoadPlan) -> String =
   | OpenModule m -> `loaded ${m} (root ${plan.root})`
   | OpenPath m _ ->
       if m == source.opened_module_name then `loaded ${plan.path} (no module header; root ${plan.root})`
-      else `loaded ${m} from ${plan.path} (not at its module path; root ${plan.root})`
+      else
+        match root_above(plan.path, m) with
+        | Just _ -> `loaded ${m} (root ${plan.root})`
+        | Nothing -> `loaded ${m} from ${plan.path} (not at its module path; root ${plan.root})`
 
 # True when loading `path` replaces the session's prompt state: nothing was loaded, or the
 # absolute path differs from the loaded one (GHCi's rule). The service and the client both
@@ -457,4 +466,17 @@ export fn absolute_load_path(path: String) -> Result String String !{IO} =
 export fn read_load_plan(path: String) -> Result String LoadPlan !{IO} =
   match fs.read_text(path) with
   | Err msg -> Err(`cannot load ${msg}`)
-  | Ok src -> plan_load(path, src, repl_cwd())
+  | Ok src ->
+      do
+        plan <- try plan_load(path, src, repl_cwd())
+        refuse_second_module(plan)
+
+# A file opened by path under a header that is not its path's, when the root already has a
+# file at that header's path: a later `import <header>` would bundle two modules with one name.
+fn refuse_second_module(plan: LoadPlan) -> Result String LoadPlan !{IO} =
+  match plan.target with
+  | OpenModule _ -> Ok(plan)
+  | OpenPath m _ ->
+      let other = plan.root ++ "/" ++ rel_path(m)
+      in if m == source.opened_module_name || is_just(root_above(plan.path, m)) || !fs.exists(other) then Ok(plan)
+         else Err(`cannot load ${plan.path}: it declares module ${m}, which is not at that path, and ${other} already holds that module`)
