@@ -1,0 +1,41 @@
+module ldo.mathy
+
+# The file `:load` opens in the REPL tests. Nothing here is exported, so every name
+# the tests reach is one only an open import can reach.
+
+import stdlib.string as sfile
+import ldo.other (tag, clash)
+
+class Tally a
+  fn tally(x: a) -> Int
+
+instance Tally Int
+  fn tally(x: Int) -> Int = x + 1
+
+type Shape =
+  | Circle Int
+  | Square Int
+
+type Pt = (px: Int, py: Int)
+
+type linear Tok = | Tok Int
+
+extern fn __ldo_priv_add(a: Int, b: Int) -> Int
+
+fn helper(n: Int) -> Int = n * 2
+
+# Declared here and imported from ldo.other above: inside this module the local wins.
+fn clash(n: Int) -> Int = n
+
+# Shadows the prelude's `min`.
+fn min(a: Int, b: Int) -> String = "loaded min"
+
+fn make_pt(a: Int) -> Pt = Pt(px = a, py = a)
+
+fn add_priv(a: Int, b: Int) -> Int = __ldo_priv_add(a, b)
+
+fn shout(s: String) -> String = sfile.trim(s)
+
+fn print(s: String) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} = ()

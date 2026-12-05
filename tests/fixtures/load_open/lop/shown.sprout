@@ -1,0 +1,7 @@
+module lop.shown
+
+# Its header matches its path, so a prompt `import lop.shown` must name this same file.
+
+export fn shown(n: Int) -> Int = hidden(n) + 1
+
+fn hidden(n: Int) -> Int = n * 10

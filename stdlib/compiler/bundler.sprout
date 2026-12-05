@@ -24,7 +24,7 @@ export type BundleResult (..) =
 export fn bundle_program(modules: List (List ast.Decl)) -> ast.Program =
   ast.Program(ast.flatten_modules(modules), no_pos())
 
-# Where module sources come from, and what has already been parsed.
+# Where module sources come from, what has already been parsed, and what the entry opens.
 #
 #   overlay : in-memory sources, keyed by path, that take PRECEDENCE over the
 #             filesystem. An editor typechecks buffers that are not on disk — unsaved
@@ -33,29 +33,42 @@ export fn bundle_program(modules: List (List ast.Decl)) -> ast.Program =
 #             the active one, which the env path could never do.
 #   parsed  : memo of path → (source text, ParsedModule), so a session that checks the
 #             same file after each keystroke re-parses its imports once instead of always.
+#   opens   : a module the ENTRY opens (module_loader.ImportOpen): its every top-level name,
+#             private ones included, is in scope in the entry unqualified. Only the REPL's
+#             `:load` sets it, so no source syntax reaches the CLI, the LSP or any other
+#             caller. It rides in the LoadEnv because every session entry point already takes
+#             one. Nothing is memoised under it: the entry is an overlay path.
 #
 # A memo hit needs the source just read to equal the source the module was parsed from,
 # so an import edited on disk is re-parsed. The read is the cost of that check; mtime
 # would skip it but has whole-second resolution and would miss a save-then-eval.
 # Overlay paths are never memoised: they are dirty by definition.
 export type LoadEnv (..) =
-  | LoadEnv (Dict String) (Ref (Dict (String, ParsedModule)))
+  | LoadEnv (Dict String) (Ref (Dict (String, ParsedModule))) (Maybe module_loader.OpenTarget)
 
 export fn new_load_env() -> LoadEnv !{IO} =
   do
     parsed <- ref_new(dict_empty())
-    LoadEnv(dict_empty(), parsed)
+    LoadEnv(dict_empty(), parsed, Nothing)
 
 # A LoadEnv sharing this one's memos but reading the given in-memory sources first.
 export fn load_env_with_overlay(overlay: Dict String, base: LoadEnv) -> LoadEnv =
   match base with
-  | LoadEnv _ parsed -> LoadEnv(overlay, parsed)
+  | LoadEnv _ parsed opens -> LoadEnv(overlay, parsed, opens)
+
+# A LoadEnv sharing this one's memos and overlay whose entry opens `target`.
+export fn load_env_with_open(target: module_loader.OpenTarget, base: LoadEnv) -> LoadEnv =
+  match base with
+  | LoadEnv overlay parsed _ -> LoadEnv(overlay, parsed, Just(target))
 
 fn load_env_overlay(e: LoadEnv) -> Dict String =
-  match e with | LoadEnv o _ -> o
+  match e with | LoadEnv o _ _ -> o
 
 fn load_env_parsed(e: LoadEnv) -> Ref (Dict (String, ParsedModule)) =
-  match e with | LoadEnv _ p -> p
+  match e with | LoadEnv _ p _ -> p
+
+fn load_env_opens(e: LoadEnv) -> Maybe module_loader.OpenTarget =
+  match e with | LoadEnv _ _ o -> o
 
 # ---------------------------------------------------------------------------
 # Internal types
@@ -234,49 +247,6 @@ fn dict_get_or(key: String, d: Dict String, default: String) -> String =
 # Source scanning: module name and export names from raw source text
 # ---------------------------------------------------------------------------
 
-# These scans read bytes: every delimiter they test is ASCII, which never occurs
-# inside a multi-byte sequence, so they stop where a codepoint scan would.
-
-# The offset of the next `\n` at or after b, or the end of the string.
-fn find_newline(s: String, b: Int) -> Int =
-  match str_byte_at(s, b) with
-  | Nothing -> str_byte_len(s)
-  # '\n'
-  | Just 10 -> b
-  | Just _ -> find_newline(s, b + 1)
-
-fn skip_spaces_in(s: String, b: Int) -> Int =
-  match str_byte_at(s, b) with
-  | Nothing -> b
-  # ' ' and '\t'
-  | Just c -> if c == 32 || c == 9 then skip_spaces_in(s, b + 1) else b
-
-# 'a'-'z', 'A'-'Z', '0'-'9', '_'
-fn is_ident_byte(c: Int) -> Bool =
-  (c >= 97 && c <= 122) || (c >= 65 && c <= 90) ||
-  (c >= 48 && c <= 57) || c == 95
-
-# The offset where the dotted identifier starting at b ends. A '.' belongs to it
-# only when an identifier byte follows.
-fn read_dotted_ident_end(s: String, b: Int) -> Int =
-  match str_byte_at(s, b) with
-  | Nothing -> b
-  | Just c ->
-      if is_ident_byte(c) then read_dotted_ident_end(s, b + 1)
-      # '.'
-      else if c == 46 then
-        match str_byte_at(s, b + 1) with
-        | Nothing -> b
-        | Just next -> if is_ident_byte(next) then read_dotted_ident_end(s, b + 1) else b
-      else b
-
-# Read a dotted identifier like "stdlib.compiler.ast". Both slice ends are
-# codepoint boundaries: the start follows ASCII spaces, the end an ASCII byte.
-fn read_dotted_ident_at(s: String, b: Int) -> (String, Int) =
-  (str_slice_bytes(s, start, end_pos - start), end_pos)
-  where start = skip_spaces_in(s, b)
-        end_pos = read_dotted_ident_end(s, start)
-
 # Returns (module_name, exported_names, ctor_export_type_names).
 #
 # The export set and the `(..)` constructor-export markers come from
@@ -302,19 +272,10 @@ export fn scan_source_info(src: String) -> (String, List String, List String) =
 fn surface_info(mod_name: String, surface: parser.ModuleSurface) -> (String, List String, List String) =
   (mod_name, parser.surface_exported(surface), parser.surface_ctor_types(surface))
 
-# The `module x.y` header, or "" when there is none. Takes the FIRST such line: a
-# module header is the first declaration in a file, and the line scan this replaced
-# took the last, which would have preferred a line inside a multi-line string
-# literal over the real header.
+# The `module x.y` header, or "" when there is none. It lives in `module_loader`, which
+# the REPL client reaches without the bundler.
 export fn scan_module_name(src: String) -> String =
-  scan_module_name_at(src, 0)
-
-fn scan_module_name_at(src: String, i: Int) -> String =
-  if i >= str_byte_len(src) then ""
-  else if str_starts_with_at_byte(src, i, "module ") then
-    match read_dotted_ident_at(src, i + 7) with
-    | (name, _) -> name
-  else scan_module_name_at(src, find_newline(src, i) + 1)
+  module_loader.scan_module_name(src)
 
 # ---------------------------------------------------------------------------
 # Header stripping (strips module + import lines before parsing)
@@ -365,7 +326,43 @@ type LoadIssue =
   | LoadIssue String source.SourcePos String
 
 fn spec_to_path(spec: module_loader.ImportSpec, roots: module_loader.ModuleRoots) -> Maybe String =
-  module_loader.resolve_module_path(source.ModuleName(module_loader.import_module(spec)), roots)
+  match spec with
+  | module_loader.ImportOpen target _ _ -> open_target_path(target, roots)
+  | _ -> module_loader.resolve_module_path(source.ModuleName(module_loader.import_module(spec)), roots)
+
+# An open target names its file directly, or through the roots like any import.
+fn open_target_path(target: module_loader.OpenTarget, roots: module_loader.ModuleRoots) -> Maybe String =
+  match target with
+  | module_loader.OpenModule name -> module_loader.resolve_module_path(source.ModuleName(name), roots)
+  | module_loader.OpenPath _ path -> Just(path)
+
+# The open import the entry gets. Its file imports are filled in once the file is loaded
+# (`open_in_entry`); the walk needs only the target.
+fn open_spec(target: module_loader.OpenTarget, file_imports: List module_loader.ImportSpec) -> module_loader.ImportSpec =
+  module_loader.ImportOpen(target, file_imports, no_pos())
+
+# The specs the walk follows. The entry also follows its open target, which is not in its
+# source and so is not in the specs the parse records.
+fn walk_specs(edge: Maybe ImportEdge, specs: List module_loader.ImportSpec,
+              load_env: LoadEnv) -> List module_loader.ImportSpec =
+  match (edge, load_env_opens(load_env)) with
+  | (Nothing, Just target) -> Cons(open_spec(target, Nil), specs)
+  | _ -> specs
+
+# The markers a checker needs for the module the entry opens: its records are not abstract
+# anywhere in the bundle (`infer.record_is_abstract_here`). A session entry point passes these
+# as `extra` to the checker. Keyed by the module name the open target carries.
+export fn open_markers(load_env: LoadEnv) -> List (String, types.Scheme) =
+  match load_env_opens(load_env) with
+  | Nothing -> Nil
+  | Just target -> [(types.opens_marker_key(module_loader.open_target_module(target)), types.mono(types.TConst(types.type_id("opened"))))]
+
+# The entry's own module as its header names it, for the checker's `extra`. A buffer with no
+# declarations has nothing to read it off; a headerless entry is `$entry` and needs no marker.
+export fn entry_module_markers(src: String) -> List (String, types.Scheme) =
+  match scan_module_name(src) with
+  | "" -> Nil
+  | name -> [(types.entry_module_marker, types.mono(types.TConst(types.type_id(name))))]
 
 # Each import with its path, or the first import that resolves to no path.
 fn resolve_specs(specs: List module_loader.ImportSpec, roots: module_loader.ModuleRoots) -> Result module_loader.ImportSpec (List (String, module_loader.ImportSpec)) =
@@ -433,8 +430,15 @@ fn package_is_stdlib(roots: module_loader.ModuleRoots) -> Bool =
   | Nil -> false
   | [root | _] -> fs_path.normalize(root) == fs_path.normalize(roots.stdlib_root)
 
+# An open target is named exactly, so the short-name rule has nothing to say about it.
 fn spec_clash(importer: String, spec: module_loader.ImportSpec, roots: module_loader.ModuleRoots,
               load_env: LoadEnv) -> Maybe LoadIssue !{IO} =
+  match spec with
+  | module_loader.ImportOpen _ _ _ -> Nothing
+  | _ -> import_spec_clash(importer, spec, roots, load_env)
+
+fn import_spec_clash(importer: String, spec: module_loader.ImportSpec, roots: module_loader.ModuleRoots,
+                     load_env: LoadEnv) -> Maybe LoadIssue !{IO} =
   let name = module_loader.import_module(spec)
       Just package_file = module_loader.package_file(roots, name) else Nothing
   in if !module_loader.is_short_stdlib_name(name, roots) || package_is_stdlib(roots) then Nothing
@@ -562,12 +566,12 @@ fn process_wi_visit(
                 # returned from an effectful function and would lose the miss case.
                 match memoised_module(path, src, load_env) with
                 | Just mod ->
-                    enqueue_module(path, parsed_specs(mod), WIRecord(mod),
+                    enqueue_module(path, walk_specs(edge, parsed_specs(mod), load_env), WIRecord(mod),
                       work, visiting, visiting_list, roots, load_env)
                 | Nothing ->
                     do
                       let specs = module_loader.collect_imports(src)
-                      enqueue_module(path, specs, WIFinalize(path, src, specs),
+                      enqueue_module(path, walk_specs(edge, specs, load_env), WIFinalize(path, src, specs),
                         work, visiting, visiting_list, roots, load_env)
 
 # Mark the module in progress and push its dependencies above the item that completes it,
@@ -711,7 +715,7 @@ fn collect_modules(entry_path: String, roots: module_loader.ModuleRoots, load_en
     | Nil ->
         do
           mods <- ref_read(ordered)
-          let plain_mods = list_reverse(mods)
+          let plain_mods = name_opened_module(list_reverse(mods), opened_path(roots, load_env))
           match header_issue_of(plain_mods, entry_path, roots, load_env) with
           | Just issue -> (Just(issue), Nil)
           | Nothing ->
@@ -733,6 +737,29 @@ fn collect_modules(entry_path: String, roots: module_loader.ModuleRoots, load_en
                     match prelude with
                     | Nothing -> (err, Nil)
                     | Just mod -> (Nothing, Cons(mod, name_entry_module(plain_mods, entry_path)))
+
+# The path of the file the entry opens, when it is opened by path.
+fn opened_path(roots: module_loader.ModuleRoots, load_env: LoadEnv) -> Maybe String =
+  match load_env_opens(load_env) with
+  | Just (module_loader.OpenPath _ path) -> Just(path)
+  | Just (module_loader.OpenModule _) -> Nothing
+  | Nothing -> Nothing
+
+# A headerless file the entry opens gets the synthetic name `source.opened_module_name`, so
+# it is a module like any other and not an "imported file with no header". Applied here, not
+# at the parse, for the reason `name_entry_module` is: the parse is memoised across bundles.
+# Only one file can be opened, so one fixed name cannot collide with another.
+fn name_opened_module(mods: List ParsedModule, path: Maybe String) -> List ParsedModule =
+  match path with
+  | Nothing -> mods
+  | Just opened -> list_map(name_if_opened(opened, _), mods)
+
+fn name_if_opened(opened: String, mod: ParsedModule) -> ParsedModule =
+  match mod with
+  | ParsedModule mod_name path specs exported ctor_types decls ->
+      if mod_name == "" && path == opened then
+        ParsedModule(source.opened_module_name, path, specs, exported, ctor_types, decls)
+      else mod
 
 # An IMPORTED file must declare a module header.
 #
@@ -817,7 +844,7 @@ fn module_header_pos(src: String) -> source.SourcePos =
 fn module_header_pos_at(src: String, i: Int, line: Int) -> source.SourcePos =
   if i >= str_byte_len(src) then no_pos()
   else if str_starts_with_at_byte(src, i, "module ") then source.SourcePos(index = i, line = line, column = 1)
-  else module_header_pos_at(src, find_newline(src, i) + 1, line + 1)
+  else module_header_pos_at(src, module_loader.find_newline(src, i) + 1, line + 1)
 
 # The two cases that get no prelude prepended.
 #
@@ -1100,10 +1127,26 @@ fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: 
               class_locals = sym_class_locals(own_syms),
               canonical_names = canonical,
               prelude = prelude_seen_from(path, roots.stdlib_root, prelude),
-              foreign = foreign_externs(own_externs_of(mod_name, sym_extern_names(own_syms)),
+              foreign = foreign_externs(own_externs_of(mod_name,
+                                          list_append(sym_extern_names(own_syms), opened_extern_names(specs, all_symbols, roots))),
                                         if is_stdlib_module(roots, mod_name, path) then externs.stdlib_internal else set_empty(),
                                         externs.private),
               extern_names = externs.names))
+
+# The externs of the module an open import opens, which the opening module reaches as its own.
+fn opened_extern_names(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+                       roots: module_loader.ModuleRoots) -> List String =
+  list_flat_map(opened_externs_of(_, all_symbols, roots), specs)
+
+fn opened_externs_of(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+                     roots: module_loader.ModuleRoots) -> List String =
+  match spec with
+  | module_loader.ImportOpen _ _ _ ->
+      match spec_symbols(spec, all_symbols, roots) with
+      | Just symbols -> sym_extern_names(symbols)
+      | Nothing -> Nil
+  | module_loader.ImportAlias _ _ _ -> Nil
+  | module_loader.ImportSelective _ _ _ -> Nil
 
 # One extern declaration. `in_prelude` is the prelude, found by path, since a
 # headerless `no_prelude` entry also has module "". `written_export` is `export extern fn`,
@@ -1419,6 +1462,18 @@ fn apply_one_import(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymb
            ctx_with_alias_val(ctx, alias, sym_exported_vals(symbols)),
            alias, merge_type_exports(symbols))
      | module_loader.ImportSelective _ names _ -> apply_selective_names(names, symbols, ctx)
+     # The module's own imports, then every top-level name of the module over them: a name
+     # the file declares beats a name it imports, as in the file. The entry's explicit imports
+     # are applied after this, so they win.
+     | module_loader.ImportOpen _ file_imports _ ->
+         ctx_with_open(symbols, apply_imports_to_ctx(file_imports, all_symbols, roots, ctx))
+
+# An open import binds the module's locals, private ones included, as unqualified names. A
+# constructor, a record's constructor and a class method are in `value_locals` already.
+fn ctx_with_open(symbols: ModuleSymbols, c: ResolveCtx) -> ResolveCtx =
+  c with (unqual_values = c.unqual_values ++ sym_value_locals(symbols),
+          unqual_types = c.unqual_types ++ sym_type_locals(symbols),
+          unqual_classes = c.unqual_classes ++ sym_class_locals(symbols))
 
 fn merge_type_exports(symbols: ModuleSymbols) -> Dict String =
   sym_exported_types(symbols) ++ sym_exported_cls(symbols)
@@ -1516,6 +1571,7 @@ fn spec_bindings(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols
   in match spec with
      | module_loader.ImportAlias mod_name alias _ -> [ImportBinding (NsPrefix(mod_name), alias, path)]
      | module_loader.ImportSelective _ names _ -> selective_names_bindings(names, symbols)
+     | module_loader.ImportOpen _ _ _ -> Nil
 
 fn selective_names_bindings(names: List String, symbols: ModuleSymbols) -> List ImportBinding =
   match names with
@@ -2764,17 +2820,47 @@ export fn bundle_source_with_roots(src: String, entry_path: String, stdlib_root:
     (bundle, _) <- bundle_entry(entry_path, stdlib_root, extra_roots, with_entry_source(entry_path, src, load_env))
     bundle
 
-# A buffer with a declaration it does not contain: eval's `main`. The declaration is
-# named, resolved and checked as if it were written at the end of the buffer.
-export fn bundle_source_with_decl(src: String, entry_path: String, decl: ast.Decl,
+# A buffer with eval's `main` declared at the end of it: `main` runs `question`, or prints it
+# when `print_value`. The buffer is checked first, as if the `main` were not there.
+#
+# The question is resolved as `bundle_source_with_question` resolves it, in the buffer's scope
+# WITHOUT the `main`, and the `main` is added already resolved. Written into the buffer and
+# resolved with it, `main()` in the question would be the wrapper calling itself, and a `print`
+# of the buffer's own, or of a module the entry opens, would take the place of the prelude's.
+# The print is the prelude's, named canonically. A buffer with its own `main` still makes two.
+export fn bundle_source_with_main(src: String, entry_path: String, question: ast.Expr, print_value: Bool,
                                   stdlib_root: source.StdlibRoot, extra_roots: List String,
                                   load_env: LoadEnv) -> BundleResult !{IO} =
   do
     let root = source.stdlib_root_str(stdlib_root)
-    loaded <- load_bundle(entry_path, root, extra_roots, [decl], with_entry_source(entry_path, src, load_env))
+    loaded <- load_bundle(entry_path, root, extra_roots, with_entry_source(entry_path, src, load_env))
     match loaded with
     | LoadFailed pos msg -> BundleErr(pos, msg)
-    | LoadedBundle modules names roots -> make_bundle_or_err(modules, entry_path, roots, names)
+    | LoadedBundle modules names roots ->
+        add_eval_main(question, print_value, entry_path, roots, modules, names)
+
+fn add_eval_main(question: ast.Expr, print_value: Bool, entry_path: String, roots: module_loader.ModuleRoots,
+                 modules: List ParsedModule, names: BundleNames) -> BundleResult =
+  let BundleOk bundled = make_bundle_or_err(modules, entry_path, roots, names)
+        else BundleErr pos msg -> BundleErr(pos, msg)
+      QuestionBundleOk _ qualified = qualify_question(question, entry_path, roots, modules, names, bundled)
+        else QuestionBundleErr pos msg -> BundleErr(pos, msg)
+  in BundleOk(append_to_entry_group(entry_path, [eval_main_decl(qualified, print_value)], modules, bundled))
+
+# `main` in the entry's own name, around an already resolved question.
+fn eval_main_decl(question: ast.Expr, print_value: Bool) -> ast.Decl =
+  ast.FnDecl(source.entry_main_name, Nil, Just(ast.TypeName("Unit")), Just(["IO"]), Nil, Nil, body, pos)
+  where pos = ast.expr_pos(question)
+        body = if print_value then ast.CallExpr(ast.VarExpr("print", pos), [question], pos) else question
+
+# `groups` is each module's declarations, in the order of `modules`.
+fn append_to_entry_group(entry_path: String, extra: List ast.Decl, modules: List ParsedModule,
+                         groups: List (List ast.Decl)) -> List (List ast.Decl) =
+  match (modules, groups) with
+  | (Cons mod mods, Cons group rest) ->
+      Cons(if parsed_path(mod) == entry_path then group ++ extra else group,
+           append_to_entry_group(entry_path, extra, mods, rest))
+  | _ -> groups
 
 fn with_entry_source(entry_path: String, src: String, load_env: LoadEnv) -> LoadEnv =
   load_env_with_overlay(dict_set(entry_path, src, load_env_overlay(load_env)), load_env)
@@ -2789,15 +2875,14 @@ export fn bundle_with_entry_decls(path: source.FilePath, stdlib_root: source.Std
     bundle_entry(source.filepath_str(path), stdlib_root, extra_roots, load_env)
 
 # Every bundle is loaded here: its modules, the names they are qualified against, and the
-# roots they were resolved with. `entry_extra` is appended to the entry module's
-# declarations before the names are computed.
+# roots they were resolved with.
 type LoadedBundle =
   | LoadFailed source.SourcePos String
   | LoadedBundle (List ParsedModule) BundleNames module_loader.ModuleRoots
 
 # The stdlib's top-level names are listed once here, for the whole bundle. A stdlib root
 # that cannot be listed fails the bundle, at no position, naming the root.
-fn load_bundle(entry_path: String, root: String, extra_roots: List String, entry_extra: List ast.Decl,
+fn load_bundle(entry_path: String, root: String, extra_roots: List String,
                load_env: LoadEnv) -> LoadedBundle !{IO} =
   match module_loader.load_module_roots(root, extra_roots) with
   | Err msg -> LoadFailed(no_pos(), msg)
@@ -2807,13 +2892,31 @@ fn load_bundle(entry_path: String, root: String, extra_roots: List String, entry
         match err with
         | Just issue -> LoadFailed(issue_pos_for_entry(issue, entry_path), issue_message(issue))
         | Nothing ->
-            let modules = list_map(append_to_entry(entry_path, entry_extra, _), loaded)
+            let modules = open_in_entry(entry_path, load_env, roots, loaded)
             in LoadedBundle(modules, bundle_names(modules, entry_path, roots), roots)
 
-fn append_to_entry(entry_path: String, extra: List ast.Decl, mod: ParsedModule) -> ParsedModule =
+# The entry's open import goes first among its specs, with the opened file's own imports
+# inside it. First, so the entry's explicit imports are applied after it and win.
+fn open_in_entry(entry_path: String, load_env: LoadEnv, roots: module_loader.ModuleRoots,
+                 mods: List ParsedModule) -> List ParsedModule =
+  match load_env_opens(load_env) with
+  | Nothing -> mods
+  | Just target ->
+      list_map(add_open_spec(entry_path, open_spec(target, opened_file_imports(target, roots, mods)), _), mods)
+
+fn opened_file_imports(target: module_loader.OpenTarget, roots: module_loader.ModuleRoots,
+                       mods: List ParsedModule) -> List module_loader.ImportSpec =
+  match open_target_path(target, roots) with
+  | Nothing -> Nil
+  | Just path ->
+      match find(\m -> parsed_path(m) == path, mods) with
+      | Just mod -> parsed_specs(mod)
+      | Nothing -> Nil
+
+fn add_open_spec(entry_path: String, open: module_loader.ImportSpec, mod: ParsedModule) -> ParsedModule =
   match mod with
   | ParsedModule name path specs exported ctor_types decls ->
-      if path == entry_path then ParsedModule(name, path, specs, exported, ctor_types, decls ++ extra)
+      if path == entry_path then ParsedModule(name, path, Cons(open, specs), exported, ctor_types, decls)
       else mod
 
 # The bundle, and the entry module's declarations.
@@ -2821,7 +2924,7 @@ fn bundle_entry(entry_path: String, stdlib_root: source.StdlibRoot, extra_roots:
                 load_env: LoadEnv) -> (BundleResult, List ast.Decl) !{IO} =
   do
     let root = source.stdlib_root_str(stdlib_root)
-    loaded <- load_bundle(entry_path, root, extra_roots, Nil, load_env)
+    loaded <- load_bundle(entry_path, root, extra_roots, load_env)
     match loaded with
     | LoadFailed pos msg -> (BundleErr(pos, msg), Nil)
     | LoadedBundle modules names roots ->
@@ -2840,7 +2943,7 @@ export fn bundle_source_with_question(src: String, entry_path: String, question:
                                       load_env: LoadEnv) -> QuestionBundle !{IO} =
   do
     let root = source.stdlib_root_str(stdlib_root)
-    loaded <- load_bundle(entry_path, root, extra_roots, Nil, with_entry_source(entry_path, src, load_env))
+    loaded <- load_bundle(entry_path, root, extra_roots, with_entry_source(entry_path, src, load_env))
     match loaded with
     | LoadFailed pos msg -> QuestionBundleErr(pos, msg)
     | LoadedBundle modules names roots ->

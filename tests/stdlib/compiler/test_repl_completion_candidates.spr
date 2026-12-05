@@ -40,7 +40,7 @@ fn main() -> Unit !{IO} =
     let session = compiler.StatefulSession(0,
       foldable_to_vec(["import stdlib.string", "import stdlib.http_server as hs",
                        "import stdlib.compiler.lexer", "import stdlib.bits"]),
-      foldable_to_vec(["fn my_helper_fn() -> Int = 1"]))
+      foldable_to_vec(["fn my_helper_fn() -> Int = 1"]), Nothing)
 
     # prelude names, bare
     offered(state, session, pn, "list_m", "list_map")
@@ -72,7 +72,7 @@ fn main() -> Unit !{IO} =
     # imports without the `stdlib.` prefix read the stdlib's module, not a cwd-relative path
     let short = compiler.StatefulSession(0,
       foldable_to_vec(["import math.int", "import bits", "import tui.geometry as geo"]),
-      foldable_to_vec(["fn my_helper_fn() -> Int = 1"]))
+      foldable_to_vec(["fn my_helper_fn() -> Int = 1"]), Nothing)
     offered(state, short, pn, "int.prod", "int.product")
     offered(state, short, pn, "geo.size_c", "geo.size_cols")
     offered(state, short, pn, "bit_o", "bit_or")

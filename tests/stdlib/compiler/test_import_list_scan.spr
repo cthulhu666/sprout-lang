@@ -35,6 +35,7 @@ fn spec_line(spec: module_loader.ImportSpec) -> String =
   match spec with
   | module_loader.ImportSelective m names _ -> m ++ ": " ++ string.join(", ", names)
   | module_loader.ImportAlias m alias _ -> m ++ " as " ++ alias
+  | module_loader.ImportOpen _ _ _ -> module_loader.import_module(spec) ++ " (open)"
 
 # Where each import starts, as `module@index:line:column`. An import diagnostic
 # points here, so a wrapped list must not shift the imports below it.

@@ -31,13 +31,38 @@ import stdlib.crypto as crypto
 # ---------------------------------------------------------------------------
 # SessionState — server-side per-session state (M2)
 
-export type SessionState (..) = SessionState(Vec String) (Vec String)
-  # imports, declarations
+# The file `:load` opened sits beside the imports and declarations, not among them: the
+# session source is the same `module app.session` with or without it, and the file is reached
+# through an open import on the entry (`bundler.load_env_with_open`) and the file's package
+# root. One file at a time.
+export type SessionState (..) = SessionState(Vec String) (Vec String) (Maybe module_loader.LoadPlan)
+  # imports, declarations, the file loaded
+
+export fn empty_session_state() -> SessionState =
+  SessionState(vec_empty(), vec_empty(), Nothing)
+
+fn loaded_path(loaded: Maybe module_loader.LoadPlan) -> Maybe String =
+  match loaded with
+  | Just p -> Just(p.path)
+  | Nothing -> Nothing
+
+export fn session_loaded(sess: SessionState) -> Maybe module_loader.LoadPlan =
+  match sess with
+  | SessionState _ _ loaded -> loaded
+
+# A load replaces the previous one. Loading a different file (`module_loader.load_replaces`)
+# clears the imports and declarations; the same path, as `:reload` does, keeps them.
+export fn session_with_load(plan: module_loader.LoadPlan, sess: SessionState) -> SessionState =
+  match sess with
+  | SessionState imports declarations loaded ->
+      if module_loader.load_replaces(loaded_path(loaded), plan.path)
+      then SessionState(vec_empty(), vec_empty(), Just(plan))
+      else SessionState(imports, declarations, Just(plan))
 
 export fn session_add_line(sess: SessionState, kind: String, line: String) -> SessionState =
   match sess with
-  | SessionState imports declarations ->
-      if kind == "import" then SessionState(vec_append(line, imports), declarations)
+  | SessionState imports declarations loaded ->
+      if kind == "import" then SessionState(vec_append(line, imports), declarations, loaded)
       else
         # Redefining a top-level name REPLACES the prior declaration instead of
         # appending a duplicate: two declarations of the same name would emit two
@@ -47,7 +72,8 @@ export fn session_add_line(sess: SessionState, kind: String, line: String) -> Se
         let new_names = parse_decl_names(line)
         in SessionState(imports,
              vec_append(line,
-               vec_filter(\d -> decl_names_disjoint(parse_decl_names(d), new_names), declarations)))
+               vec_filter(\d -> decl_names_disjoint(parse_decl_names(d), new_names), declarations)),
+             loaded)
 
 # True when two declaration-name lists share no name.
 fn decl_names_disjoint(a: List String, b: List String) -> Bool =
@@ -64,7 +90,7 @@ fn build_source_parts(header: String, imports: Vec String, declarations: Vec Str
 
 export fn rebuild_session_source(sess: SessionState) -> String =
   match sess with
-  | SessionState imports declarations ->
+  | SessionState imports declarations _ ->
       build_source_parts("module app.session", imports, declarations)
 
 # ---------------------------------------------------------------------------
@@ -210,6 +236,7 @@ fn import_spec_names(spec: module_loader.ImportSpec) -> List String =
   match spec with
   | module_loader.ImportAlias _ alias _ -> Cons(alias, Nil)
   | module_loader.ImportSelective _ names _ -> names
+  | module_loader.ImportOpen _ _ _ -> Nil
 
 fn collect_import_names(specs: List module_loader.ImportSpec, acc: List String) -> List String =
   match specs with
@@ -430,9 +457,25 @@ export fn instance_matches_in_program(prog: ast.Program, query: String) -> Resul
 # ---------------------------------------------------------------------------
 # Op handlers
 
+# What a check of a buffer reads besides the stdlib: package roots and the LoadEnv, which
+# carries the file a session has open. A buffer that is not a session's has none.
+type CheckEnv = (roots: List String, cache: bundler.LoadEnv)
+
+fn plain_env(state: StartupState) -> CheckEnv =
+  CheckEnv(roots = Nil, cache = state_cache(state))
+
+fn session_env(sess: SessionState, state: StartupState) -> CheckEnv =
+  match session_loaded(sess) with
+  | Nothing -> plain_env(state)
+  | Just plan ->
+      CheckEnv(roots = [plan.root], cache = bundler.load_env_with_open(plan.target, state_cache(state)))
+
+fn check_in_env(src: String, state: StartupState, env: CheckEnv) -> compiler.CompileResult !{IO} =
+  compiler.compile_source_with_cache_roots(src, source.StdlibRoot(state_stdlib_root(state)), env.roots, env.cache)
+
 fn op_check_source(src: String, state: StartupState) -> json.Json !{IO} =
   do
-    result <- compiler.compile_source_with_cache(src, source.StdlibRoot(state_stdlib_root(state)), state_cache(state))
+    result <- check_in_env(src, state, plain_env(state))
     match result with
     | compiler.CompileOk _ -> ok_response(json.JsonNull)
     | compiler.CompileFail diags ->
@@ -444,8 +487,11 @@ fn op_check_source(src: String, state: StartupState) -> json.Json !{IO} =
             | compiler.DiagWarning _ msg -> error_response(msg)
 
 fn op_diagnostics_in_source(src: String, state: StartupState) -> json.Json !{IO} =
+  diagnostics_in_env(src, state, plain_env(state))
+
+fn diagnostics_in_env(src: String, state: StartupState, env: CheckEnv) -> json.Json !{IO} =
   do
-    result <- compiler.compile_source_with_cache(src, source.StdlibRoot(state_stdlib_root(state)), state_cache(state))
+    result <- check_in_env(src, state, env)
     match result with
     | compiler.CompileOk _ -> empty_diags_response()
     | compiler.CompileFail diags -> diags_to_json(diags)
@@ -559,8 +605,11 @@ fn first_diag_response(diags: List compiler.Diagnostic, fallback: String) -> jso
   | [d | _] -> error_response(diag_msg(d))
 
 fn op_type_of_in_source(src: String, expr: String, state: StartupState) -> json.Json !{IO} =
+  type_of_in_env(src, expr, state, plain_env(state))
+
+fn type_of_in_env(src: String, expr: String, state: StartupState, env: CheckEnv) -> json.Json !{IO} =
   match compiler.scheme_of_expr_in_source(
-      src, compiler.source_entry_path, expr, source.StdlibRoot(state_stdlib_root(state)), Nil, state_cache(state)) with
+      src, compiler.source_entry_path, expr, source.StdlibRoot(state_stdlib_root(state)), env.roots, env.cache) with
   | compiler.ExprCheckFailed diags -> first_diag_response(diags, "type_of_in_source: typecheck failed")
   | compiler.ExprSchemeOk scheme -> ok_response(json.JsonString(types.scheme_to_string(scheme)))
 
@@ -1031,10 +1080,11 @@ fn link_and_run_eval(ir_result: compiler.IrFullResult, state: StartupState) -> j
         else Err msg -> error_response("eval_expr_in_source: " ++ msg)
   in run_eval_binary(state_intake_ref(state), bin_path)
 
-fn compile_and_run_eval(src: String, expr: String, how: compiler.EvalMain, state: StartupState) -> json.Json !{IO} =
+fn compile_and_run_eval(src: String, expr: String, how: compiler.EvalMain, state: StartupState,
+                        env: CheckEnv) -> json.Json !{IO} =
   do
     ir_result <- compiler.compile_question_ir(src, eval_source_path, expr, how,
-      source.StdlibRoot(state_stdlib_root(state)), Nil, state_cache(state))
+      source.StdlibRoot(state_stdlib_root(state)), env.roots, env.cache)
     link_and_run_eval(ir_result, state)
 
 export fn is_function_scheme(s: types.Scheme) -> Bool =
@@ -1054,7 +1104,8 @@ export fn fn_display_type_str(type_str: String) -> String =
   else type_str
   where dot = str_find(type_str, ". ")
 
-fn eval_with_scheme(src: String, expr: String, state: StartupState, scheme: types.Scheme) -> json.Json !{IO} =
+fn eval_with_scheme(src: String, expr: String, state: StartupState, env: CheckEnv,
+                    scheme: types.Scheme) -> json.Json !{IO} =
   if is_function_scheme(scheme) then
     ok_response(vec_strings_to_json_array(vec_singleton("<fn: " ++ fn_display_type_str(type_str) ++ ">")))
   else if is_polymorphic_scheme(scheme) then
@@ -1062,17 +1113,20 @@ fn eval_with_scheme(src: String, expr: String, state: StartupState, scheme: type
   else
     match eval_main_for(type_str) with
     | Nothing -> error_response("eval_expr_in_source: cannot auto-print effectful non-Unit expression of type: " ++ type_str)
-    | Just how -> compile_and_run_eval(src, expr, how, state)
+    | Just how -> compile_and_run_eval(src, expr, how, state, env)
   where type_str = types.scheme_to_string(scheme)
 
 # Evaluation needs the Scheme itself, not its rendering: it branches on function /
 # polymorphic / effectful to decide how to print the value. That is why the shared core
 # returns a Scheme and the string form is a wrapper over it.
 fn op_eval_expr_in_source(src: String, expr: String, state: StartupState) -> json.Json !{IO} =
+  eval_in_env(src, expr, state, plain_env(state))
+
+fn eval_in_env(src: String, expr: String, state: StartupState, env: CheckEnv) -> json.Json !{IO} =
   match compiler.scheme_of_expr_in_source(
-      src, compiler.source_entry_path, expr, source.StdlibRoot(state_stdlib_root(state)), Nil, state_cache(state)) with
+      src, compiler.source_entry_path, expr, source.StdlibRoot(state_stdlib_root(state)), env.roots, env.cache) with
   | compiler.ExprCheckFailed diags -> first_diag_response(diags, "eval_expr_in_source: typecheck failed")
-  | compiler.ExprSchemeOk scheme -> eval_with_scheme(src, expr, state, scheme)
+  | compiler.ExprSchemeOk scheme -> eval_with_scheme(src, expr, state, env, scheme)
 
 # ---------------------------------------------------------------------------
 # Session ops (M2)
@@ -1084,7 +1138,7 @@ fn op_session_create(state: StartupState) -> json.Json !{IO} =
   do
     sessions <- ref_read(state_sessions(state))
     next_id <- ref_read(state_next_id(state))
-    ref_write(state_sessions(state), dict_set(int_to_string(next_id), SessionState(vec_empty(), vec_empty()), sessions))
+    ref_write(state_sessions(state), dict_set(int_to_string(next_id), empty_session_state(), sessions))
     ref_write(state_next_id(state), next_id + 1)
     ok_response(json.JsonInt(next_id))
 
@@ -1097,6 +1151,31 @@ fn op_session_destroy(req: json.Json, state: StartupState) -> json.Json !{IO} =
         ref_write(state_sessions(state), dict_remove(int_to_string(session_id), sessions))
         ok_response(json.JsonBool(true))
 
+# The session an update would leave, or the response that refuses it. Its own ADT, not
+# `Result`: a `Result` bound with `<-` in a do-block loses its `Err`.
+type Candidate =
+  | CandidateOk SessionState
+  | CandidateErr json.Json
+
+# `load` is `module_loader.read_load_plan`, which the client calls too, so what it reports
+# is what happened.
+fn load_candidate(sess: SessionState, path: String) -> Candidate !{IO} =
+  match module_loader.read_load_plan(path) with
+  | Err msg -> CandidateErr(error_response(msg))
+  | Ok plan -> CandidateOk(session_with_load(plan, sess))
+
+fn update_candidate(sess: SessionState, kind: String, line: String) -> Candidate !{IO} =
+  if kind == "load" then load_candidate(sess, line)
+  else if kind == "reload" then
+    # Planned again from the stored path, as the client does and as a load of the same path
+    # does (which keeps the prompt's state): an edit to the header can change the plan.
+    match session_loaded(sess) with
+    | Just plan -> load_candidate(sess, plan.path)
+    | Nothing -> CandidateErr(error_response("nothing is loaded; use :load FILE"))
+  else CandidateOk(session_add_line(sess, kind, line))
+
+# A session update changes the session only when the whole session checks afterwards, so a
+# load that fails, or an edit that broke the loaded file, leaves the session as it was.
 fn op_session_update(req: json.Json, state: StartupState) -> json.Json !{IO} =
   do
     let Ok session_id = require_int_field(req, "session_id") else Err msg -> error_response(msg)
@@ -1107,15 +1186,59 @@ fn op_session_update(req: json.Json, state: StartupState) -> json.Json !{IO} =
     | Nothing -> error_response("unknown session: " ++ int_to_string(session_id))
     | Just sess ->
         do
-          let new_sess = session_add_line(sess, kind, line)
-          let check_src = rebuild_session_source(new_sess)
-          check_result <- compiler.compile_source_with_cache(check_src, source.StdlibRoot(state_stdlib_root(state)), state_cache(state))
-          match check_result with
-          | compiler.CompileFail diags -> compile_fail_response(diags)
-          | compiler.CompileOk _ ->
-              do
-                ref_write(state_sessions(state), dict_set(int_to_string(session_id), new_sess, sessions))
-                ok_response(json.JsonBool(true))
+          candidate <- update_candidate(sess, kind, line)
+          match candidate with
+          | CandidateErr resp -> resp
+          | CandidateOk new_sess -> commit_if_checks(session_id, sessions, new_sess, state)
+
+fn commit_if_checks(session_id: Int, sessions: Dict SessionState, new_sess: SessionState,
+                    state: StartupState) -> json.Json !{IO} =
+  do
+    check_result <- check_in_env(rebuild_session_source(new_sess), state, session_env(new_sess, state))
+    match check_result with
+    | compiler.CompileFail diags -> locate_in_file(new_sess, state, compile_fail_response(diags))
+    | compiler.CompileOk _ ->
+        do
+          ref_write(state_sessions(state), dict_set(int_to_string(session_id), new_sess, sessions))
+          ok_response(json.JsonBool(true))
+
+# A failure while a file is loaded. Diagnostics carry a position and no file: a type error in
+# the loaded file reads `5:19` exactly as one in the session buffer does, and an error in the
+# file's parse or imports has its position zeroed and its path in the message. So the file is
+# checked the way the session sees it, as an opened module under an empty session buffer, where
+# every position is its own. Not as the entry: the entry rules (`main`'s signature) do not apply
+# to a library. If that fails, the failure is the file's and is reported as
+# `path:line:col: message`; if the file is fine, `response` stands. The session check decides
+# what is accepted; this only places the error.
+fn locate_in_file(sess: SessionState, state: StartupState, response: json.Json) -> json.Json !{IO} =
+  match session_loaded(sess) with
+  | Nothing -> response
+  | Just plan -> if response_failed(response) then locate_in_plan(plan, state, response) else response
+
+fn response_failed(response: json.Json) -> Bool =
+  match json.json_get_field(response, "ok") with
+  | Just flag -> json.json_get_bool(flag) == Just(false)
+  | Nothing -> false
+
+fn locate_in_plan(plan: module_loader.LoadPlan, state: StartupState, response: json.Json) -> json.Json !{IO} =
+  do
+    let bare = SessionState(vec_empty(), vec_empty(), Just(plan))
+    result <- check_in_env(rebuild_session_source(bare), state, session_env(bare, state))
+    located_failure(plan.path, result, response)
+
+fn located_failure(path: String, result: compiler.CompileResult, otherwise: json.Json) -> json.Json =
+  match result with
+  | compiler.CompileOk _ -> otherwise
+  | compiler.CompileFail Nil -> otherwise
+  | compiler.CompileFail [d | _] ->
+      match d with
+      | compiler.DiagError pos msg -> error_response(file_location(path, pos, msg))
+      | compiler.DiagWarning pos msg -> error_response(file_location(path, pos, msg))
+
+# A position of 0 is "no position" (`compiler.diag_error`'s placeholder).
+fn file_location(path: String, pos: source.SourcePos, msg: String) -> String =
+  if pos.line == 0 then path ++ ": " ++ msg
+  else path ++ ":" ++ int_to_string(pos.line) ++ ":" ++ int_to_string(pos.column) ++ ": " ++ msg
 
 fn session_or_error(session_id: Int, sessions: Dict SessionState) -> Result json.Json SessionState =
   match dict_get(int_to_string(session_id), sessions) with
@@ -1128,7 +1251,8 @@ fn op_session_eval(req: json.Json, state: StartupState) -> json.Json !{IO} =
     let Ok expr = require_string_field(req, "expr") else Err msg -> error_response(msg)
     sessions <- ref_read(state_sessions(state))
     let Ok sess = session_or_error(session_id, sessions) else Err resp -> resp
-    op_eval_expr_in_source(rebuild_session_source(sess), expr, state)
+    resp <- eval_in_env(rebuild_session_source(sess), expr, state, session_env(sess, state))
+    locate_in_file(sess, state, resp)
 
 fn op_session_type_of(req: json.Json, state: StartupState) -> json.Json !{IO} =
   do
@@ -1136,14 +1260,17 @@ fn op_session_type_of(req: json.Json, state: StartupState) -> json.Json !{IO} =
     let Ok expr = require_string_field(req, "expr") else Err msg -> error_response(msg)
     sessions <- ref_read(state_sessions(state))
     let Ok sess = session_or_error(session_id, sessions) else Err resp -> resp
-    op_type_of_in_source(rebuild_session_source(sess), expr, state)
+    resp <- type_of_in_env(rebuild_session_source(sess), expr, state, session_env(sess, state))
+    locate_in_file(sess, state, resp)
 
+# Diagnostics stay positions in the session buffer or the loaded file, unlabelled: the REPL
+# does not call this op, and a client that does has `session_update`'s located errors.
 fn op_session_diagnostics(req: json.Json, state: StartupState) -> json.Json !{IO} =
   do
     let Ok session_id = require_int_field(req, "session_id") else Err msg -> error_response(msg)
     sessions <- ref_read(state_sessions(state))
     let Ok sess = session_or_error(session_id, sessions) else Err resp -> resp
-    op_diagnostics_in_source(rebuild_session_source(sess), state)
+    diagnostics_in_env(rebuild_session_source(sess), state, session_env(sess, state))
 
 # ---------------------------------------------------------------------------
 # Request dispatch

@@ -13,7 +13,7 @@ import stdlib.fs as fs
 
 let esc = char_to_str(27)
 
-type SubmissionResult =
+export type SubmissionResult (..) =
   | Continue (Vec String)(compiler.StatefulSession)
   | Exit
 
@@ -156,7 +156,7 @@ fn append_space_names(acc: Vec String, raw: String) -> Vec String =
     | Just pair -> append_space_name_pair(acc, pair)
 
 fn repl_command_names() -> Vec String =
-  append_space_names(vec_empty(), ":help :quit :q :exit :type :t :instances :i")
+  append_space_names(vec_empty(), ":help :quit :q :exit :type :t :instances :i :load :l :reload :r")
 
 # The module names offered for completion, minus `prelude` (always in scope, never
 # imported by name). A literal for now, not read from the stdlib directory.
@@ -687,7 +687,7 @@ fn render_expr_result(result: Result String (Vec String)) -> Vec String =
   | Err message -> render_error(message)
 
 fn help_lines() -> Vec String =
-  single_line("Commands: :type EXPR, :t EXPR, :instances TYPE, :i TYPE, :quit, :help, :{ ... :}, and :cancel inside block mode, plus ordinary import lines")
+  single_line("Commands: :type EXPR, :t EXPR, :instances TYPE, :i TYPE, :load FILE, :l FILE, :reload, :r, :quit, :help, :{ ... :}, and :cancel inside block mode, plus ordinary import lines")
 
 # Routes a submission to the declaration path. Delegates to the parser's own
 # keyword predicate so the REPL holds no copy of the decl-keyword set.
@@ -737,10 +737,26 @@ fn render_compiler_instances_result(result: Result String compiler.InstanceMatch
 
 fn handle_instances_command(line: String, prefix: String, session: compiler.StatefulSession) -> SubmissionResult !{IO} =
   if trim(drop_prefix(line, prefix)) == "" then Continue(render_error(":instances expects a type"), session)
+  else if is_just(compiler.stateful_session_loaded(session)) then
+    # The probe bundle behind `:instances` is built without the loaded file's package root, so it
+    # would fail on its imports. A session op for it is BACKLOG.
+    Continue(render_error(":instances is not available while a file is loaded (BACKLOG)"), session)
   else
     Continue(render_compiler_instances_result(compiler.instances(
       compiler.CompilerSession(compiler.stateful_session_imports(session), compiler.stateful_session_declarations(session)),
       trim(drop_prefix(line, prefix)))), session)
+
+# A load or reload that the server accepted: the line that says what was opened, and the session
+# that now remembers it. One that failed leaves the session as it was.
+fn render_load_result(result: Result String (compiler.StatefulSession, String),
+                      session: compiler.StatefulSession) -> SubmissionResult =
+  match result with
+  | Err message -> Continue(render_error(message), session)
+  | Ok (next, info) -> Continue(single_line(info), next)
+
+fn handle_load_command(line: String, prefix: String, session: compiler.StatefulSession) -> SubmissionResult !{IO} =
+  if trim(drop_prefix(line, prefix)) == "" then Continue(render_error(":load expects a file path"), session)
+  else render_load_result(compiler.session_load(session, trim(drop_prefix(line, prefix))), session)
 
 fn handle_import_submission(line: String, session: compiler.StatefulSession) -> SubmissionResult !{IO} =
   match compiler.session_import(session, line) with
@@ -766,6 +782,14 @@ fn handle_trimmed_submission(line: String, session: compiler.StatefulSession) ->
     handle_instances_command(line, ":instances ", session)
   else if string.starts_with(":i ", line) then
     handle_instances_command(line, ":i ", session)
+  else if line == ":load" || line == ":l" then
+    Continue(render_error(":load expects a file path"), session)
+  else if string.starts_with(":load ", line) then
+    handle_load_command(line, ":load ", session)
+  else if string.starts_with(":l ", line) then
+    handle_load_command(line, ":l ", session)
+  else if line == ":reload" || line == ":r" then
+    render_load_result(compiler.session_reload(session), session)
   else if string.starts_with("import ", line) then
     handle_import_submission(line, session)
   else if is_declaration(line) then
@@ -773,7 +797,7 @@ fn handle_trimmed_submission(line: String, session: compiler.StatefulSession) ->
   else
     Continue(render_expr_result(compiler.eval_in_session(session, line)), session)
 
-fn handle_submission(raw: String, session: compiler.StatefulSession) -> SubmissionResult !{IO} =
+export fn handle_submission(raw: String, session: compiler.StatefulSession) -> SubmissionResult !{IO} =
   handle_trimmed_submission(trim(raw), session)
 
 fn continue_block_execution(result: SubmissionResult, chunks: Vec String, index: Int, outputs: Vec String) -> SubmissionResult !{IO} =

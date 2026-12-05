@@ -1,0 +1,58 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.repl as repl
+import stdlib.compiler as compiler
+import stdlib.string as string
+
+# The REPL's `:load` / `:reload` commands, in the cases that need no analysis service: a
+# missing argument, a reload with nothing loaded, and `:instances` while a file is loaded
+# (which the service cannot answer). The loads themselves are tests/stdlib/compiler/
+# test_load_session.spr and scripts/repl_smoke.sh.
+
+let none: compiler.StatefulSession =
+  compiler.StatefulSession(0, vec_empty(), vec_empty(), Nothing)
+
+let loaded: compiler.StatefulSession =
+  compiler.StatefulSession(0, vec_empty(), vec_empty(), Just("/x/demo/mathy.sprout"))
+
+# The output lines of a submission, joined, and whether the session came back unchanged.
+fn run(raw: String, session: compiler.StatefulSession) -> (String, Bool) !{IO} =
+  do
+    result <- repl.handle_submission(raw, session)
+    match result with
+    | repl.Continue lines next ->
+        (string.join("\n", lines), compiler.stateful_session_loaded(next) == compiler.stateful_session_loaded(session))
+    | repl.Exit -> ("<exit>", false)
+
+fn says(state: TestState, label: String, raw: String, session: compiler.StatefulSession, needle: String) -> Unit !{IO} =
+  do
+    (out, same) <- run(raw, session)
+    assert_true(state, label ++ ": " ++ out, string.contains(needle, out) && same)
+
+fn offers(state: TestState, line: String, name: String) -> Unit !{IO} =
+  do
+    cache <- ref_new(Nothing)
+    (_, names) <- repl.completion_candidates_local(line, none, cache)
+    assert_true(state, "`" ++ line ++ "` offers `" ++ name ++ "`", list_member(name, vec_to_list(names)))
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    says(state, ":load needs a path", ":load", none, "error: :load expects a file path")
+    says(state, ":l needs a path", ":l", none, "error: :load expects a file path")
+    says(state, ":load with only spaces needs a path", ":load   ", none, "error: :load expects a file path")
+    says(state, ":reload with nothing loaded", ":reload", none, "nothing is loaded")
+    says(state, ":r with nothing loaded", ":r", none, "nothing is loaded")
+    says(state, ":instances is refused while a file is loaded", ":instances Int", loaded,
+      "not available while a file is loaded")
+    says(state, ":i is refused while a file is loaded", ":i Int", loaded,
+      "not available while a file is loaded")
+    (help, _) <- run(":help", none)
+    assert_true(state, ":help lists :load: " ++ help, string.contains(":load", help))
+    assert_true(state, ":help lists :reload: " ++ help, string.contains(":reload", help))
+    offers(state, ":lo", ":load")
+    offers(state, ":re", ":reload")
+    offers(state, ":l", ":l")
+    offers(state, ":r", ":r")
+    summary(state)

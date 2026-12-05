@@ -1,0 +1,284 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_true, assert_false, summary)
+import stdlib.compiler.ast as ast
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.module_loader as module_loader
+import stdlib.compiler.source as source
+import stdlib.compiler.types as types
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# AN OPEN IMPORT: THE ENTRY SEES EVERY TOP-LEVEL NAME OF ONE MODULE.
+#
+# The REPL's `:load` has the bundler add `module_loader.ImportOpen` to the entry's imports.
+# It binds all of the opened module's top-level names, private ones included, unqualified,
+# as if the prompt were inside that module (GHCi's `*M`). These tests drive the three
+# session entry points with no analysis service: a LoadEnv that carries an open target.
+#
+# Name order at the entry, last wins: the opened module's own imports, then the open
+# bindings (its declarations), then the entry's explicit imports. The entry's own
+# declarations beat all of them. The file's imports are applied first so a name the file
+# declares beats a name it imports, as in the file itself; the explicit imports come last
+# so they win a clash without an "imported twice" error.
+
+let package_root: String = "tests/fixtures/load_open"
+
+fn stdlib_root() -> String !{IO} =
+  match envvar.read("SPROUT_STDLIB_ROOT") with
+  | Just root -> root
+  | Nothing -> "stdlib"
+
+let open_mathy: module_loader.OpenTarget = module_loader.OpenModule("ldo.mathy")
+
+fn open_env(target: module_loader.OpenTarget) -> bundler.LoadEnv !{IO} =
+  do
+    base <- bundler.new_load_env()
+    bundler.load_env_with_open(target, base)
+
+fn first_message(diags: List compiler.Diagnostic) -> String =
+  match diags with
+  | Nil -> ""
+  | [d | _] ->
+      match d with
+      | compiler.DiagError _ msg -> msg
+      | compiler.DiagWarning _ msg -> msg
+
+# The question's type as `:type` shows it, or `ERR <message>`.
+fn type_of(src: String, expr: String, cache: bundler.LoadEnv) -> String !{IO} =
+  do
+    root <- stdlib_root()
+    result <- compiler.scheme_of_expr_in_source(src, compiler.source_entry_path, expr,
+      source.StdlibRoot(root), [package_root], cache)
+    match result with
+    | compiler.ExprSchemeOk scheme -> types.scheme_to_string(scheme)
+    | compiler.ExprCheckFailed diags -> "ERR " ++ first_message(diags)
+
+fn is_err(text: String) -> Bool = string.starts_with("ERR", text)
+
+# A type name appears in an error message too, so a `contains` alone proves nothing.
+fn has_type(name: String, text: String) -> Bool = !is_err(text) && string.contains(name, text)
+
+fn compile_message(src: String, cache: bundler.LoadEnv) -> String !{IO} =
+  do
+    root <- stdlib_root()
+    result <- compiler.compile_source_with_cache_roots(src, source.StdlibRoot(root), [package_root], cache)
+    match result with
+    | compiler.CompileOk _ -> ""
+    | compiler.CompileFail diags -> first_message(diags)
+
+# Matched at the call, not bound with `<-`: a do-bind unwraps a Result and would lose the Err.
+fn bundled_decls(src: String, cache: bundler.LoadEnv) -> Result String (List ast.Decl) !{IO} =
+  do
+    root <- stdlib_root()
+    result <- bundler.bundle_source_with_roots(src, compiler.source_entry_path,
+      source.StdlibRoot(root), [package_root], cache)
+    match result with
+    | bundler.BundleErr _ msg -> Err(msg)
+    | bundler.BundleOk modules -> Ok(ast.flatten_modules(modules))
+
+fn count_fns_named(name: String, decls: List ast.Decl) -> Int =
+  list_length(list_filter(is_fn_named(name, _), decls))
+
+fn is_fn_named(name: String, d: ast.Decl) -> Bool =
+  match d with
+  | ast.FnDecl n _ _ _ _ _ _ _ -> n == name
+  | _ -> false
+
+# A session declaration of the entry, in three shapes. The record check reads the module
+# the question is checked in, which is the last one inferred, so each shape moves it.
+let plain_decl: String = "fn t() -> Int = 1\n"
+
+let instance_decl: String =
+  "type Local = | Local\n\ninstance ToString Local\n  fn to_string(x: Local) -> String = \"l\"\n"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    cache <- open_env(open_mathy)
+    plain <- bundler.new_load_env()
+
+    # --- every top-level name, private ones included ---
+    helper_type <- type_of("", "helper(1)", cache)
+    assert_true(state, "an opened module's private fn is callable at the entry: " ++ helper_type,
+      helper_type == "Int")
+
+    helper_in_decl <- compile_message("fn use_it() -> Int = helper(2)\n", cache)
+    assert_true(state, "a session declaration calls the opened module's private fn: " ++ helper_in_decl,
+      helper_in_decl == "")
+
+    without_open <- type_of("", "helper(1)", plain)
+    assert_true(state, "without an open import the same name is unknown: " ++ without_open,
+      is_err(without_open))
+
+    ctor_type <- type_of("", "Circle(3)", cache)
+    assert_true(state, "a private constructor is usable: " ++ ctor_type,
+      has_type("Shape", ctor_type))
+
+    method_type <- type_of("", "tally(1)", cache)
+    assert_true(state, "a private class's method resolves, with its instance: " ++ method_type,
+      method_type == "Int")
+
+    # --- record fields: readable and updatable at the prompt, in every session shape ---
+    field_empty <- type_of("", "make_pt(1).px", cache)
+    assert_true(state, "an opened module's private record field is readable, no session decls: " ++ field_empty,
+      field_empty == "Int")
+    with_empty <- type_of("", "make_pt(1) with (px = 5)", cache)
+    assert_true(state, "an opened module's private record is updatable, no session decls: " ++ with_empty,
+      has_type("Pt", with_empty))
+
+    field_plain <- type_of(plain_decl, "make_pt(1).px", cache)
+    assert_true(state, "the field is readable with a plain session declaration: " ++ field_plain,
+      field_plain == "Int")
+    with_plain <- type_of(plain_decl, "make_pt(1) with (py = 5)", cache)
+    assert_true(state, "the record is updatable with a plain session declaration: " ++ with_plain,
+      has_type("Pt", with_plain))
+
+    field_inst <- type_of(instance_decl, "make_pt(1).px", cache)
+    assert_true(state, "the field is readable after an instance declaration: " ++ field_inst,
+      field_inst == "Int")
+    with_inst <- type_of(instance_decl, "make_pt(1) with (py = 5)", cache)
+    assert_true(state, "the record is updatable after an instance declaration: " ++ with_inst,
+      has_type("Pt", with_inst))
+
+    construct <- type_of("", "Pt(px = 1, py = 2)", cache)
+    assert_true(state, "an abstract record's constructor is usable at the prompt: " ++ construct,
+      has_type("Pt", construct))
+
+    # A module that was not opened keeps its records abstract, opened one beside it or not.
+    other_field <- type_of("import ldo.other as oth\n\n" ++ plain_decl, "oth.mk(1).x", cache)
+    assert_true(state, "a record of a module that was not opened stays abstract: " ++ other_field,
+      is_err(other_field) && string.contains("is abstract here", other_field))
+
+    # With an empty session buffer the question has no declaration to say which module it is in,
+    # so it is the entry's, and the record of an imported module is abstract there too.
+    leak_empty <- type_of("import ldo.other as oth\n", "oth.mk(1).x", cache)
+    assert_true(state, "an imported module's record is abstract with an empty buffer, a file open: " ++ leak_empty,
+      is_err(leak_empty) && string.contains("is abstract here", leak_empty))
+    leak_plain <- type_of("import ldo.other as oth\n", "oth.mk(1).x", plain)
+    assert_true(state, "and with an empty buffer and nothing open: " ++ leak_plain,
+      is_err(leak_plain) && string.contains("is abstract here", leak_plain))
+    leak_plain_decl <- type_of("import ldo.other as oth\n\n" ++ plain_decl, "oth.mk(1).x", plain)
+    assert_true(state, "which is what a declaration in the buffer already gave: " ++ leak_plain_decl,
+      is_err(leak_plain_decl) && string.contains("is abstract here", leak_plain_decl))
+
+    # The opened module is exempt for the prompt only, not for a module the prompt imports.
+    open_other <- open_env(module_loader.OpenModule("ldo.other"))
+    own_empty <- type_of("", "mk(1).x", open_other)
+    assert_true(state, "the prompt reads the opened module's record, empty buffer: " ++ own_empty,
+      own_empty == "Int")
+    own_inst <- type_of(instance_decl, "mk(1).x", open_other)
+    assert_true(state, "and after an instance declaration: " ++ own_inst, own_inst == "Int")
+    peeker_msg <- compile_message("import ldo.peeker as pk\n", open_other)
+    assert_true(state, "a module the prompt imports cannot read the opened module's record: " ++ peeker_msg,
+      string.contains("is abstract here", peeker_msg))
+    peeker_question <- type_of("import ldo.peeker as pk\n", "pk.peek(1)", open_other)
+    assert_true(state, "and a question through it is refused: " ++ peeker_question,
+      is_err(peeker_question) && string.contains("is abstract here", peeker_question))
+    peeker_closed <- compile_message("import ldo.peeker as pk\n", plain)
+    assert_true(state, "the same module is refused with nothing open: " ++ peeker_closed,
+      string.contains("is abstract here", peeker_closed))
+
+    # --- externs and linear types ---
+    extern_open <- type_of("", "__ldo_priv_add(1, 2)", cache)
+    assert_true(state, "an opened module's private extern is reachable: " ++ extern_open,
+      extern_open == "Int")
+    extern_closed <- type_of("", "__ldo_priv_add(1, 2)", plain)
+    assert_true(state, "without the open import a private extern is not: " ++ extern_closed,
+      is_err(extern_closed))
+
+    linear_ctor <- type_of("", "Tok(1)", cache)
+    assert_true(state, "a private linear type is constructible from the prompt: " ++ linear_ctor,
+      has_type("Tok", linear_ctor))
+
+    # --- `main` ---
+    main_type <- type_of("", "main", cache)
+    assert_true(state, "the opened module's main is a name at the prompt: " ++ main_type,
+      has_type("!{IO}", main_type))
+
+    match bundled_decls("", cache) with
+    | Err msg -> assert_true(state, "the bundle is accepted: " ++ msg, false)
+    | Ok decls ->
+        do
+          assert_true(state, "the opened module's main is not the entry point",
+            count_fns_named(source.entry_main_name, decls) == 0)
+          assert_true(state, "it stays an ordinary function of its module",
+            count_fns_named("ldo.mathy.main", decls) == 1)
+
+    # --- name order ---
+    explicit <- type_of("import ldo.other (helper)\n", "helper(1)", cache)
+    assert_true(state, "an explicit entry import beats an opened name: " ++ explicit,
+      explicit == "String")
+
+    shadow <- type_of("", "min(1, 2)", cache)
+    assert_true(state, "an opened name beats the prelude's: " ++ shadow,
+      shadow == "String")
+    shadow_name <- type_of("", "min", cache)
+    assert_true(state, ":type of a name an opened module shadows reports the opened type: " ++ shadow_name,
+      has_type("String", shadow_name) && !string.contains("Ord", shadow_name))
+    prelude_min <- type_of("", "min", plain)
+    assert_true(state, "without the open import `min` is still the prelude's: " ++ prelude_min,
+      string.contains("Ord", prelude_min))
+
+    # The entry's own declaration beats everything.
+    local <- type_of("fn helper(n: Int) -> Bool = true\n", "helper(1)", cache)
+    assert_true(state, "an entry declaration beats an opened name: " ++ local,
+      local == "Bool")
+
+    # --- the opened module's own imports ---
+    file_import <- type_of("", "sfile.trim(\" a \")", cache)
+    assert_true(state, "an import of the opened file is usable at the entry: " ++ file_import,
+      file_import == "String")
+    file_selective <- type_of("", "tag(0)", cache)
+    assert_true(state, "a selective import of the opened file is usable at the entry: " ++ file_selective,
+      file_selective == "Int")
+
+    alias_wins <- type_of("import ldo.other as sfile\n", "sfile.tag(0)", cache)
+    assert_true(state, "an explicit alias beats the file's alias, with no error: " ++ alias_wins,
+      alias_wins == "Int")
+    selective_wins <- type_of("import ldo.third (tag)\n", "tag(0)", cache)
+    assert_true(state, "an explicit selective import beats the file's, with no error: " ++ selective_wins,
+      selective_wins == "String")
+
+    # `clash` is declared in the file and also imported by it. The file's imports are applied
+    # first, so the file's own declaration wins here, as it does inside the file.
+    open_vs_import <- type_of("", "clash(1)", cache)
+    assert_true(state, "the file's declaration beats the file's import: " ++ open_vs_import,
+      open_vs_import == "Int")
+
+    # --- how the file is named ---
+    headless <- open_env(module_loader.OpenPath(source.opened_module_name,
+      package_root ++ "/headless_file.sprout"))
+    headless_type <- type_of("", "hl_helper(1)", headless)
+    assert_true(state, "a headerless file opens under a synthetic name: " ++ headless_type,
+      headless_type == "Int")
+    match bundled_decls("", headless) with
+    | Err msg -> assert_true(state, "a headerless opened file is not a headerless import: " ++ msg, false)
+    | Ok decls ->
+        do
+          assert_true(state, "a headerless opened file's main is not the entry point",
+            count_fns_named(source.entry_main_name, decls) == 0)
+          assert_true(state, "its names are under the synthetic module name",
+            count_fns_named("$loaded.hl_helper", decls) == 1)
+
+    # An import of the opened module, by the name the roots give it, is the same file. Only its
+# exports can be imported, so the alias form.
+    match bundled_decls("import ldo.mathy as m\n", cache) with
+    | Err msg -> assert_true(state, "an open and an import of one module bundle: " ++ msg, false)
+    | Ok decls ->
+        assert_true(state, "an open and an import of one module bundle it once",
+          count_fns_named("ldo.mathy.helper", decls) == 1)
+
+    # A stdlib module opens through the stdlib root, and its private names come with it.
+    stdlib_cache <- open_env(module_loader.OpenModule("stdlib.string"))
+    stdlib_private <- type_of("", "last_index_of(\"abc\", \"b\")", stdlib_cache)
+    assert_true(state, "a stdlib module opens, private names included: " ++ stdlib_private,
+      stdlib_private == "Int")
+
+    missing <- open_env(module_loader.OpenModule("ldo.nosuch"))
+    missing_type <- type_of("", "1", missing)
+    assert_true(state, "an open of a module that does not exist is an error: " ++ missing_type,
+      is_err(missing_type))
+
+    summary(state)

@@ -1665,8 +1665,9 @@ fn marker_module(marker: String, env: Dict types.Scheme) -> Maybe String =
 
 # The entry file's own module, whatever it is called. Set once per program: the
 # entry `main` is `source.entry_main_name`, which names no module, so the module
-# that owns it is read off its siblings instead.
-let entry_module_marker: String = "@entry_module"
+# that owns it is read off its siblings instead. A caller that knows it (a session buffer's
+# header) supplies it through `extra`, which wins: an empty buffer has no siblings.
+let entry_module_marker: String = types.entry_module_marker
 
 # `main`'s owner reads as the synthetic `$entry`; swap in the entry file's real
 # module, or leave `$entry` when it has none (a headerless file, whose own names
@@ -1727,12 +1728,20 @@ fn owning_module(canonical: String) -> String =
 # Both names are canonical, so this is a prefix question and needs no import
 # information: `demo.recop.Opaque` is reachable from `demo.recop.mk` and nowhere
 # else.
+#
+# A module the REPL's `:load` opened is the exception, for the entry only: the prompt acts as
+# inside it, and the session buffer is the entry module. A module the prompt imports is not
+# the entry, so it does not read the opened module's records. The session marks the module
+# with `types.opens_marker_key`.
 fn record_is_abstract_here(rec_name: String, env: Dict types.Scheme) -> Bool =
   match dict_get(abstract_record_marker(rec_name), env) with
   | Nothing -> false
   | Just _ ->
-      here != unattributed_module && owning_module(rec_name) != here
+      here != unattributed_module && owner != here && !(opened_by_entry && here_is_entry)
       where here = current_module(env)
+            owner = owning_module(rec_name)
+            opened_by_entry = dict_member(types.opens_marker_key(owner), env)
+            here_is_entry = marker_module(entry_module_marker, env) == Just(here)
 
 # Says what is missing, not what the other module did: a record reaches this
 # without being exported at all (a value escapes through an exported function's
@@ -8024,7 +8033,8 @@ fn typecheck_decls_resolved(
     # before processing bodies.  This enables forward references and
     # mutual recursion (e.g., decorated_sort_split calling decorated_sort which
     # is defined later in the same file).
-    let scanned_env = dict_set(entry_module_marker, module_marker(entry_module_of(modules)),
+    let entry_module = maybe_with_default(entry_module_of(modules), marker_module(entry_module_marker, env))
+    let scanned_env = dict_set(entry_module_marker, module_marker(entry_module),
                                pre_scan_fn_decls(decls, env, qual_env))
     # Containment, answered once per program. `scanned_env` holds every declared type's
     # marks and none of a gate's scoped ones (bounds, unpacks), which each gate adds to
@@ -13822,9 +13832,12 @@ export type QuestionResult (..) =
   | QuestionOk typed_ast.TypedExpr types.Scheme
   | QuestionErr source.SourcePos String
 
-export fn typecheck_question(state0: unifier.InferState, env: Dict types.Scheme,
+export fn typecheck_question(state0: unifier.InferState, env0: Dict types.Scheme,
                              question: ast.Expr) -> QuestionResult !{IO} =
   do
+    # The question is in the entry module, as the buffer's declarations are, and not in
+    # whichever module was inferred last: with an empty buffer that is another module's.
+    let env = in_entry_module(env0)
     # The bundle was checked with its own copy of the state, so `state0` holds no table;
     # `env` keeps every type's `@stores:` marker, so it is read from there, once per question.
     let state = with_variances(state0, env)
@@ -13839,6 +13852,11 @@ export fn typecheck_question(state0: unifier.InferState, env: Dict types.Scheme,
           | FinishOk typed1 s1 es1 ->
               question_scheme(resolve_dispatch_typed_expr(env, s1, set_empty(), typed1), s1, es1, eff,
                               unifier.ftv_env(env), ast.expr_pos(question))
+
+fn in_entry_module(env: Dict types.Scheme) -> Dict types.Scheme =
+  match marker_module(entry_module_marker, env) with
+  | Just entry -> dict_set(current_module_marker, module_marker(entry), env)
+  | Nothing -> env
 
 # The scheme carries the expression's effect, so `print("hi")` is `Unit !{IO}`.
 fn question_scheme(typed: typed_ast.TypedExpr, s1: Dict types.Type, es: Dict types.Effect,
