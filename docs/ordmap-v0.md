@@ -119,6 +119,12 @@ are 1.3–1.5× slower, about 1× at 1e5; the self-compile's maps are small, so 
 +6% against §6.1's +2%. Stage 2 waits on the per-step lever: profile `get` at `String` and fix
 the largest cost in the compiler, then screen again.
 
+*Rescreen, 2026-12-05* (`bench/results-2026-12-05-ordmap-rescreen.md`), after three compiler
+levers: `str_compare` stopped rooting (#974), the result worker loops on its own tail calls
+(#978) and returns constructor exits unboxed (#980). `String` lookups on a 1e3 map are now 0.95×
+(hit) and 1.02× (miss) the C map; inserts stay 1.12×. That projects +0.2% to +0.9% against
+§6.1's +2%. The screen passes; stage 2 is next.
+
 **Stage 2: the swap, on a scratch branch never merged.** Copy the tree into the prelude, with
 constructors named `DictTip`/`DictBin` so they cannot clash with a user's `Tip` or `Bin`, and
 redefine `Dict v` as `Dict (OrdMap String v)`, keeping every `dict_*` signature, so no caller
