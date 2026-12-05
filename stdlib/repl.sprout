@@ -545,25 +545,34 @@ fn split_path_argument(argument: String) -> (String, String) =
   | Nothing -> ("", argument)
 
 # The directory to list for `argument`: its directory part, resolved against `cwd` when
-# relative. Nothing when it is relative and there is no `cwd`. No `~` expansion, as `:load` has none.
+# relative, normalized as `:load` normalizes its path (so `sub/../` lists what `:load sub/../x`
+# reads). Nothing when it is relative and there is no `cwd`. No `~` expansion, as `:load` has none.
 export fn path_listing_dir(cwd: Maybe String, argument: String) -> Maybe String =
   let (dir, _) = split_path_argument(argument)
   in
     if dir == "" then cwd
-    else if fs_path.is_absolute(dir) then Just(dir)
+    else if fs_path.is_absolute(dir) then Just(fs_path.normalize(dir))
     else
       match cwd with
-      | Just base -> Just(fs_path.join(base, dir))
+      | Just base -> Just(fs_path.normalize(fs_path.join(base, dir)))
       | Nothing -> Nothing
 
 fn path_base(argument: String) -> String =
   let (_, base) = split_path_argument(argument)
   in base
 
+# A control byte (below 0x20, or DEL) would reach the terminal raw when the name is listed.
+fn has_control_byte(name: String, index: Int) -> Bool =
+  if index >= str_byte_len(name) then false
+  else
+    let b = string.byte_at_or(index, 0, name)
+    in b < 32 || b == 127 || has_control_byte(name, index + 1)
+
 fn is_path_candidate(base: String, entry: (String, Bool)) -> Bool =
   let (name, is_dir) = entry
   in
-    string.starts_with(base, name)
+    !has_control_byte(name, 0)
+      && string.starts_with(base, name)
       && (!string.starts_with(".", name) || string.starts_with(".", base))
       && (is_dir || string.ends_with(".sprout", name) || string.ends_with(".spr", name))
 
@@ -631,13 +640,15 @@ fn list_path_names(names: Vec String) -> Unit !{IO} =
       terminal.write("\r\n")
       render_interactive_match_lines(names)
 
+# Path completion only at the end of the line, so text after the cursor is never read as path.
 fn complete_current_line(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int) -> Maybe String !{IO} =
-  match complete_load_path(current) with
+  match (if cursor == string.length(current) then complete_load_path(current) else Nothing) with
   | Just (next, names) ->
       do
         list_path_names(names)
-        redraw_input(prompt, next, string.length(next))
-        interactive_read_line_loop(prompt, history, session, completion_cache, next, string.length(next), -1, next)
+        let at = if next == current then cursor else string.length(next)
+        redraw_input(prompt, next, at)
+        interactive_read_line_loop(prompt, history, session, completion_cache, next, at, -1, next)
   | Nothing -> complete_identifier_at_cursor(prompt, history, session, completion_cache, current, cursor)
 
 fn complete_identifier_at_cursor(prompt: String, history: Vec String, session: compiler.StatefulSession, completion_cache: Ref (Maybe CompletionMemo), current: String, cursor: Int) -> Maybe String !{IO} =
