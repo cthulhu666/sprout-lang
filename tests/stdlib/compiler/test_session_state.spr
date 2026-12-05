@@ -49,6 +49,9 @@ fn main() -> Unit !{IO} =
   in let s_load_decl = svc.session_add_line(s_load, "declaration", "fn later() -> Int = 3")
   in let s_load_imp = svc.session_add_line(s_load_decl, "import", "import stdlib.math as math")
   in let s_replaced = svc.session_with_load(plan("/x/demo/other.sprout"), s_load_imp)
+  # A load of a different file clears the prompt's imports and declarations; the same path,
+  # and a reload, keep them.
+  in let s_same = svc.session_with_load(plan("/x/demo/mathy.sprout"), s_load_imp)
   in run_suite("session_state", [
     # session_add_line — import kind
     check_true("add import: source contains import line",
@@ -92,8 +95,8 @@ fn main() -> Unit !{IO} =
     # Load state
     check_eq("a new session has nothing loaded", loaded_path(s0), "<none>"),
     check_eq("a load is recorded", loaded_path(s_load), "/x/demo/mathy.sprout"),
-    check_eq("the imports and declarations stay when a file is loaded",
-      svc.rebuild_session_source(s_load), src2),
+    check_eq("the first load clears the imports and declarations",
+      svc.rebuild_session_source(s_load), src_empty),
     check_eq("a declaration added after a load keeps the load", loaded_path(s_load_decl),
       "/x/demo/mathy.sprout"),
     check_eq("an import added after a load keeps the load", loaded_path(s_load_imp),
@@ -102,6 +105,12 @@ fn main() -> Unit !{IO} =
       string.contains("fn later()", svc.rebuild_session_source(s_load_imp))
         && string.contains("import stdlib.math as math", svc.rebuild_session_source(s_load_imp))),
     check_eq("a second load replaces the first", loaded_path(s_replaced), "/x/demo/other.sprout"),
-    check_eq("and keeps what was added",
-      svc.rebuild_session_source(s_replaced), svc.rebuild_session_source(s_load_imp))
+    check_eq("and clears the imports and declarations",
+      svc.rebuild_session_source(s_replaced), src_empty),
+    check_eq("a load of the same path keeps them",
+      svc.rebuild_session_source(s_same), svc.rebuild_session_source(s_load_imp)),
+    check_true("nothing loaded: any path is a different file",
+      module_loader.load_replaces(Nothing, "/x/a.sprout")),
+    check_true("another path replaces", module_loader.load_replaces(Just("/x/a.sprout"), "/x/b.sprout")),
+    check_true("the same path does not", !module_loader.load_replaces(Just("/x/a.sprout"), "/x/a.sprout"))
   ])

@@ -17,7 +17,8 @@ Goals:
 - `:load FILE` makes every top-level name of the file callable at the prompt, private ones
   included. `main` is a function there; loading does not run it.
 - `:reload` checks the loaded file again, after an edit.
-- Prompt imports and declarations survive a load and a reload.
+- Prompt imports and declarations survive a `:reload` and a `:load` of the same file. A `:load`
+  of a different file, or the first load, clears them (GHCi's rule) and says what it cleared.
 - The file is its real module, so `import demo.mathy` at the prompt names the same file.
 
 Non-goals (v0):
@@ -87,8 +88,14 @@ path). Every session op passes the root and the open target. `load` and `reload`
 the whole session checks with the file open, so a failed load leaves the previous file open.
 `reload` re-checks the stored target and fails when nothing is loaded.
 
-Because the prompt's declarations are kept, one that needs a name only the old file has makes the
-next `:load` fail, naming that declaration. The session is then unchanged.
+A `:load` of a different file clears the prompt's imports and declarations: the absolute path
+differs from the loaded one, or nothing was loaded. `module_loader.load_replaces` decides, and
+both the service (`session_with_load`) and the client call it, so the client's mirrors (used for
+completion and `:instances`) clear with the server's state. A declaration that needed the old
+file therefore cannot block the replacing load. `:reload` and a `:load` of the same path keep
+them. The clearing is part of the candidate: a load that fails leaves the old file and the old
+declarations. `:load` prints what it cleared, e.g. `; cleared 2 prompt declarations, 1 import`,
+and nothing when nothing was dropped.
 
 The file is read from disk by every op, so an edit shows without `:reload`; `:reload` is the
 check that says whether it still compiles.
@@ -110,11 +117,12 @@ Checked against the GHC User's Guide (`ghci.html`).
 | | GHCi | Here |
 |---|---|---|
 | `:load` and earlier modules | "All previously loaded modules, except package modules, are forgotten" | one file; a new `:load` replaces it |
-| bindings made at the prompt | "Temporary bindings introduced at the prompt only last until the next `:load`, `:reload`, `:add` or `:unadd` command" | kept, deliberately: imports and declarations survive both |
+| bindings made at the prompt | "Temporary bindings introduced at the prompt only last until the next `:load`, `:reload`, `:add` or `:unadd` command" | cleared by a `:load` of a different file; kept by `:reload` and a `:load` of the same path |
 | private names | `:module *M` gives "the full top-level scope" of an interpreted module | `:load` opens the full top-level scope, always |
 
-Keeping the prompt's declarations is a choice, not GHCi's rule. It costs the failure above when
-a declaration depends on a replaced file. It saves redefining everything after each `:reload`.
+Keeping the prompt's declarations across `:reload` is a choice, not GHCi's rule (GHCi clears
+them). It saves redefining everything after each edit. A different file clears them, as in GHCi,
+because a declaration written against the old file's names has no meaning against the new one.
 
 ## 5. Limits
 

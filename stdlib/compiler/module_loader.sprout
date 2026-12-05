@@ -428,6 +428,14 @@ export fn describe_load(plan: LoadPlan) -> String =
       if m == source.opened_module_name then `loaded ${plan.path} (no module header; root ${plan.root})`
       else `loaded ${m} from ${plan.path} (not at its module path; root ${plan.root})`
 
+# True when loading `path` replaces the session's prompt state: nothing was loaded, or the
+# absolute path differs from the loaded one (GHCi's rule). The service and the client both
+# call this, so the two mirrors clear together.
+export fn load_replaces(loaded: Maybe String, path: String) -> Bool =
+  match loaded with
+  | Nothing -> true
+  | Just prev -> prev != path
+
 # The REPL's working directory, from PWD. An unset, empty or unreadable one is no directory.
 export fn repl_cwd() -> Maybe String !{IO} =
   match env.get("PWD") with

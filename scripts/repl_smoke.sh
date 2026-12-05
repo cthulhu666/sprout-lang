@@ -143,6 +143,11 @@ step ":reload"
 answer_has "reload re-checks the edited file" "loaded demo.mathy"
 step "helper(10)"
 answer_has "the edit is in effect" "30"
+step "fn mine() -> Int = helper(1)"
+step ":reload"
+answer_lacks "a reload clears nothing" "cleared"
+step "mine()"
+answer_has "a prompt declaration survives a reload" "3"
 printf 'module demo.mathy\n\nimport demo.other (tag)\n\nfn helper(n: Int) -> Int = "s"\n' > "$T/proj/demo/mathy.sprout"
 step "helper(1)"
 has "$answer" -E "$T/proj/demo/mathy.sprout:5:[0-9]+: "
@@ -162,11 +167,23 @@ step "1 + 1"
 answer_has "the session goes on after a failed reload" "2"
 write_mathy "$T/proj" 3
 
-# A second load, under another root, replaces the first.
+# A second load of the same file keeps the prompt's declarations and imports.
+step ":load $T/proj/demo/mathy.sprout"
+answer_lacks "a load of the same file clears nothing" "cleared"
+step "mine()"
+answer_has "a prompt declaration survives a load of the same file" "3"
+
+# A load of a different file, under another root, replaces the first and clears the prompt's.
 step ":load $T/proj2/demo/mathy.sprout"
 answer_has "a second load names its own root" "(root $T/proj2)"
+answer_has "and says what it cleared" "cleared 1 prompt declaration, 1 import"
 step "helper(1)"
 answer_has "the second file's function is the one called" "100"
+step "mine()"
+answer_lacks "a prompt declaration is gone after loading a different file" "3"
+step "o.tag()"
+answer_lacks "a prompt import is gone after loading a different file" "8"
+step "import demo.other as o"
 step "o.tag()"
 answer_has "a session import now resolves under the new root" "8"
 repl_stop
