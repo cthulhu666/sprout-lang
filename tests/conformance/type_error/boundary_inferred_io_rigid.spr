@@ -1,0 +1,11 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7: `h3` writes no return type, so its row is inferred,
+# and the row holds `IO` beside the parameter's `e`. No signature can write that until
+# labels exist, so the declaration is rejected. boundary_inferred_io_rigid_mirror.spr
+# swaps the statements.
+
+fn h3(f: Int -> Int !{e}, x) = let _ = print("x") in f(x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h3(\n -> n, 1)))

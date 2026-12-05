@@ -1,0 +1,17 @@
+module main
+
+# boundary_sibling_floor_empty_mirror.spr with `!{IO}` added after `a`'s return type.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn b(n) = a(shout_inc, n)
+
+fn a(f, n: Int) -> Int !{IO} =
+  let y = f(n) in let _ = same(f, inc) in if n == 0 then y else b(n - 1)
+
+fn main() -> Unit !{IO} = print(int_to_string(b(1)))

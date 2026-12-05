@@ -1,0 +1,15 @@
+module main
+
+# boundary_root_pair.spr with the hint applied.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn a(n) = both(b, inc, n)
+
+fn b(n) = let _ = print("x") in if n == 0 then 0 else a(n - 1)
+
+fn p() -> Int !{IO} = a(3)
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

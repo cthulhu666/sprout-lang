@@ -1,10 +1,10 @@
 module main
 
-# effect-handlers-v0.md §6.12 item 3: a callee gets a fresh effect variable only where its
-# type occurs positively in a pending read's result. `g` flows into the field in
-# `arg_flows_in`, so it keeps the pure cap and the field's IO arrow is no floor on it. `k`
-# sits under two arrow parameters in `param_of_param` and `pure_inner`, so it is positive.
-# Writing the receiver's annotation gives each the same verdict.
+# effect-handlers-v0.md §6.13: every callee whose type is a variable gets a fresh effect
+# variable, whether or not a field read is pending. `g` flows into the field in
+# `arg_flows_in`, so its variable has an `!{IO}` ceiling and no floor, and the call is no
+# more than that. `k` sits under two arrow parameters in `param_of_param` and `pure_inner`.
+# Both shapes pass, and writing the receiver's annotation gives each the same verdict.
 
 type W = (feed: (Int -> Int !{IO}) -> Unit)
 

@@ -1,0 +1,16 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 8: a top-level `let` whose value cannot be generalised
+# reads a variable with no floor and no ceiling as pure, so `v` is `Vec (Int -> Int)` and not
+# a type holding a free effect variable.
+
+fn inc(n: Int) -> Int = n + 1
+
+let v = vec_singleton(inc)
+
+fn use_v() -> Int =
+  match vec_get(0, v) with
+  | Just f -> f(1)
+  | Nothing -> 0
+
+fn main() -> Unit !{IO} = print(int_to_string(use_v()))

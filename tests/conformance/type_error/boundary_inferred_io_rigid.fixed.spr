@@ -1,0 +1,7 @@
+module main
+
+# boundary_inferred_io_rigid.spr with the hint applied.
+
+fn h3(f: Int -> Int !{IO}, x) = let _ = print("x") in f(x)
+
+fn main() -> Unit !{IO} = print(int_to_string(h3(\n -> n, 1)))

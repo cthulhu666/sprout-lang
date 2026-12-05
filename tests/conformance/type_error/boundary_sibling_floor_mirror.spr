@@ -1,0 +1,13 @@
+module main
+
+# boundary_sibling_floor.spr with the members in the other order.
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn b(n) = a(shout_inc, n)
+
+fn a(f, n: Int) -> Int = if n == 0 then f(n) else b(n - 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(b(1)))

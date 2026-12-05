@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.13 premise 1: `b`'s print reaches `a` through the group's row
+# placeholder, so `a` is `Int -> Int !{IO}` and the pure caller is under-declared. The
+# group's members are checked in declaration order; boundary_root_pair_mirror.spr swaps them.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn a(n) = both(b, inc, n)
+
+fn b(n) = let _ = print("x") in if n == 0 then 0 else a(n - 1)
+
+fn p() -> Int = a(3)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

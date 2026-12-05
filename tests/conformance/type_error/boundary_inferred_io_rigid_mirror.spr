@@ -1,0 +1,9 @@
+module main
+
+# boundary_inferred_io_rigid.spr with the statements swapped: the verdict does not depend on
+# which of the label and the variable the body reaches first.
+
+fn h3(f: Int -> Int !{e}, x) = let y = f(x) in let _ = print("x") in y
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h3(\n -> n, 1)))

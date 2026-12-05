@@ -1,0 +1,18 @@
+module main
+
+# boundary_phase1_floored.spr with the members written in reverse.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn print_cb(s: String) -> Unit !{IO} = print(s)
+
+fn pure_slot(g: Int -> Int) -> Int = g(0)
+
+fn c(f, xs) = let _ = same(f, print_cb) in let _ = a(xs) in list_each(f, xs)
+#~^ ERROR
+
+fn b(xs: List String) = let _ = c(\s -> (), xs) in 0
+
+fn a(xs: List String) = pure_slot(\m -> b(xs))
+
+fn main() -> Unit !{IO} = print(int_to_string(a(["x"])))

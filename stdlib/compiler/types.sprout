@@ -780,7 +780,7 @@ export fn mono(t: Type) -> Scheme =
 # alone is not enough to find them.
 export fn scheme_quantified(type_params: List String, t: Type, e: Effect,
                             constraints: List (String, String)) -> Scheme =
-  Scheme(type_params, scheme_effect_vars_of(t, e), t, e, constraints)
+  Scheme(type_params, list_filter(\v -> !is_unann_row(v), scheme_effect_vars_of(t, e)), t, e, constraints)
 
 export fn scheme_vars(s: Scheme) -> List String =
   match s with | Scheme vs _ _ _ _ -> vs
@@ -1055,6 +1055,15 @@ fn nth_var_name(n: Int) -> String =
 export let unann_prefix: String = "_unann@"
 
 export fn is_unann_placeholder(name: String) -> Bool = string.starts_with(unann_prefix, name)
+
+# The effect variable on the innermost arrow of a declaration that writes no return type
+# (infer.scheme_from_fn_decl). Like the type placeholders it is left out of the binder
+# list, so every use in the group shares it; the group's boundary resolves it
+# (docs/effect-handlers-v0.md §6.13). `$` opens it, so `effect_var_name_is_wellformed`
+# and the interface decoder accept it, and `seed_unann_names` never sees it.
+export let unann_row_prefix: String = "$unann_row@"
+
+export fn is_unann_row(name: String) -> Bool = string.starts_with(unann_row_prefix, name)
 
 # Marks a name given to a variable INSIDE an unannotated slot's inferred type
 # (infer.seed_unann_inner_names): `_unann@f/b~` is a variable within parameter `b`'s

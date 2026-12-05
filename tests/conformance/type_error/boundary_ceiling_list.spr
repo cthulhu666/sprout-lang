@@ -1,0 +1,15 @@
+module main
+
+# boundary_ceiling_maybe.spr with `g` in a list.
+
+fn quiet(s: String) -> Unit = ()
+
+fn h(f: a -> Unit !{e}, g, xs: List a) -> Unit !{e} =
+  match g with
+  | [k | _] -> list_each(k, xs)
+  | [] -> ()
+
+fn p(xs: List String) -> Unit = h(quiet, [\s -> print(s)], xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p(["x"])

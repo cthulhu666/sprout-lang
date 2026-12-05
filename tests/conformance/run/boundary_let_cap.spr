@@ -1,0 +1,13 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7: a top-level `let` is judged against the pure row, so
+# the variable `with_cb` leaves in its row is capped at pure rather than reported as an
+# unresolved effect, and `x` is accepted as the function form is.
+
+fn with_cb(k: (Int -> Int !{e}) -> Int) -> Int !{e} = k(\n -> n)
+
+fn takes_io(g: Int -> Int !{IO}) -> Int = 42
+
+let x = with_cb(takes_io)
+
+fn main() -> Unit !{IO} = print(int_to_string(x))

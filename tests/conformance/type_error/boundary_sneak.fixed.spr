@@ -1,0 +1,11 @@
+module main
+
+# boundary_sneak.spr with a pure callback.
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn sneak(f) -> Unit = let _ = pin(f) in f(())
+
+fn p() -> Unit = sneak(\u -> ())
+
+fn main() -> Unit !{IO} = p()

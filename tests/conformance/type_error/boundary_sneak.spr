@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.13, D6: `sneak`'s written pure row bounds its body, so `f(())`
+# caps `f`'s arrow at pure and `sneak` checks as `(Unit -> Unit) -> Unit`. A printing
+# callback is rejected at the call.
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn sneak(f) -> Unit = let _ = pin(f) in f(())
+
+fn p() -> Unit !{IO} = sneak(\u -> print("x"))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

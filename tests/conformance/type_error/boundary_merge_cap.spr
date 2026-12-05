@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.13, Compatibility: `h` merges two callbacks through its one row
+# (§6.2 rule 2), and the second is capped at pure, so the merged variable is. Sound but
+# narrower than necessary: `h(print_cb, quiet, xs)` is rejected under `!{IO}` though `f`
+# alone could print.
+
+fn print_cb(s: String) -> Unit !{IO} = print(s)
+
+fn quiet(s: String) -> Unit = ()
+
+fn pure_slot_cb(g: String -> Unit) -> Unit = ()
+
+fn h(f, g, xs) = let _ = list_each(f, xs) in let _ = pure_slot_cb(g) in list_each(g, xs)
+
+fn p(xs: List String) -> Unit !{IO} = h(print_cb, quiet, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p(["x"])

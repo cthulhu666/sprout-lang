@@ -1,0 +1,26 @@
+module main
+
+# effect-handlers-v0.md §6.12: the read's variable meets an `!{IO}` slot and then a pure
+# one, the class of run/effect_rows_io_then_pure. An `!{IO}` slot caps a variable and
+# binds nothing, so the pure slot caps it further and the program is accepted.
+
+type Q = (run: Unit -> Unit)
+
+fn take_q(q: Q) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn run_io(g: Unit -> Unit !{IO}) -> Unit !{IO} = g(())
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn f(r) -> Unit !{IO} =
+  let h = r.run
+  in let _ = h(())
+  in let _ = run_io(h)
+  in let _ = run_pure(h)
+  in take_q(r)
+
+fn main() -> Unit !{IO} =
+  let _ = f(Q(run = quiet))
+  in print("done")

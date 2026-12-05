@@ -1,0 +1,15 @@
+module main
+
+# boundary_pick.spr with a pure callback.
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn run_pure2(g: Unit -> Unit) -> Unit = g(())
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pick(c: Bool) = if c then run_pure else run_pure2
+
+fn p() -> Unit = pick(true)(quiet)
+
+fn main() -> Unit !{IO} = p()

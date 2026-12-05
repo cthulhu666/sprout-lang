@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.13, D6: `apply` writes a pure row, so its parameter's variable
+# takes the row as a ceiling and `apply` checks as `(Int -> Int) -> Int`. A printing
+# argument is a call mismatch that does not name the omitted row.
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn apply(f) -> Int = f(1)
+
+fn p() -> Int !{IO} = apply(shout_inc)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

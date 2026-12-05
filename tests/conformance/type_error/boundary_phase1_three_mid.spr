@@ -1,0 +1,14 @@
+module main
+
+# boundary_phase1_three.spr with the members written in the order b, c, a.
+
+fn pure_slot(g: Int -> Int) -> Int = g(0)
+
+fn b(n) = c(n)
+
+fn c(n) = let _ = print("c") in if n == 0 then 0 else a(n - 1)
+#~^ ERROR
+
+fn a(n) = pure_slot(\m -> b(m))
+
+fn main() -> Unit !{IO} = print(int_to_string(a(2)))

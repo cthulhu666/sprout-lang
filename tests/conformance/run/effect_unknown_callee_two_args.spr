@@ -1,0 +1,36 @@
+module main
+
+# An unknown callee consuming two arguments takes the fresh effect variable on its second
+# arrow, the first staying pure, with or without a lambda among the arguments
+# (effect-handlers-v0.md §6.9). The two shapes read the same row.
+
+fn noisy2(a: Int, b: Int) -> Int !{IO} =
+  let _ = print("noisy2")
+  in a + b
+
+fn noisy_l(a: Int, g: Int -> Int) -> Int !{IO} =
+  let _ = print("noisy_l")
+  in g(a)
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn apply_l(a: Int, g: Int -> Int) -> Int = g(a)
+
+fn two(f, a, b) -> Int !{IO} = f(a, b)
+
+fn two_lambda(f, a) -> Int !{IO} = f(a, \x -> x + 1)
+
+fn two_open(f, a, b) = f(a, b)
+
+fn two_lambda_open(f, a) = f(a, \x -> x + 1)
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(two(noisy2, 1, 2)))
+    print(int_to_string(two(add, 1, 2)))
+    print(int_to_string(two_lambda(noisy_l, 1)))
+    print(int_to_string(two_lambda(apply_l, 1)))
+    print(int_to_string(two_open(noisy2, 3, 4)))
+    print(int_to_string(two_open(add, 3, 4)))
+    print(int_to_string(two_lambda_open(noisy_l, 5)))
+    print(int_to_string(two_lambda_open(apply_l, 5)))

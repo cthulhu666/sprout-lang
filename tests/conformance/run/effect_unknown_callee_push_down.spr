@@ -1,0 +1,15 @@
+module main
+
+# An unknown callee called with a lambda argument takes the push-down path. Its fresh effect
+# variable is the one the resolve step reads, so `same(f, noisy_cb)` floors it at IO
+# afterwards (effect-handlers-v0.md §6.9).
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy_cb(g: Unit -> Unit) -> Unit !{IO} = print("noisy_cb")
+
+fn pd(f) -> Unit !{IO} =
+  let _ = f(\u -> u)
+  in same(f, noisy_cb)
+
+fn main() -> Unit !{IO} = pd(noisy_cb)

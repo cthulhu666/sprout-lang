@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7, phase 2: `b` hands `a` a printing function for the
+# callback `a` calls, which raises that callback's variable to a floor of `IO` while `a`
+# writes a pure row. Rejected at `a` with rule 8's message, whichever member is checked
+# first (boundary_sibling_floor_mirror.spr); the `_empty` pair puts a `{}` floor on the
+# variable before the raise.
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn a(f, n: Int) -> Int = if n == 0 then f(n) else b(n - 1)
+#~^ ERROR
+
+fn b(n) = a(shout_inc, n)
+
+fn main() -> Unit !{IO} = print(int_to_string(b(1)))

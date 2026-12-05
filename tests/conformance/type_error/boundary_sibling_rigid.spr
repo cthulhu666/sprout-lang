@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 10: `b1`'s `k` is `a1`'s `g`, which `a1` ties to the
+# rigid `e` of its own signature. `b1`'s committed type would hold `!{e}` from a signature
+# that is not its own, so it is rejected at `b1`.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn a1(f: Int -> Int !{e}, g, n: Int) -> Int !{e} =
+  if n == 0 then both(f, g, 1) else b1(g, n - 1)
+
+fn b1(k, n: Int) -> Int = a1(inc, k, n)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(a1(inc, inc, 1)))

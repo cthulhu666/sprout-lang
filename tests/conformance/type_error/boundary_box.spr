@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.13, D6: `f`'s written pure row caps the function inside its
+# argument's `Box` at pure, so `f` checks as `Box (Unit -> Unit) -> Unit`. A box holding a
+# printing function is rejected at the call.
+
+type Box a = (run: a)
+
+fn take_b(b: Box (Unit -> Unit !{IO})) -> Unit = ()
+
+fn loud(u: Unit) -> Unit !{IO} = print("loud")
+
+fn f(b) -> Unit = let h = b.run in let _ = take_b(b) in h(())
+
+fn p() -> Unit !{IO} = f(Box(run = loud))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

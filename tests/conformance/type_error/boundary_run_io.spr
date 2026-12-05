@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.11's first non-goal, closed by §6.13: `run`'s variable occurs only
+# negatively and has an `!{IO}` ceiling, so it reads as `!{IO}`, and a rigid `e` cannot enter
+# it.
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(0)
+
+fn run(g) = io_slot(g)
+
+fn h(f: Int -> Int !{e}) -> Int !{IO} = run(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(\n -> n)))

@@ -1,0 +1,7 @@
+module main
+
+# boundary_inferred_io_arrow.spr with `!{IO}` on the parameter's arrow in place of `!{e}`.
+
+fn h3c(f: Int -> Int !{IO}) = \x -> let _ = print("x") in f(x)
+
+fn main() -> Unit !{IO} = print(int_to_string(h3c(\n -> n)(1)))

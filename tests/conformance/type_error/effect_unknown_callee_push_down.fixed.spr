@@ -1,0 +1,13 @@
+module main
+
+# effect_unknown_callee_push_down.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy_cb(g: Unit -> Unit) -> Unit !{IO} = print("noisy_cb")
+
+fn pd(f) -> Unit !{IO} =
+  let _ = f(\u -> u)
+  in same(f, noisy_cb)
+
+fn main() -> Unit !{IO} = pd(noisy_cb)

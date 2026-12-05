@@ -2018,6 +2018,32 @@ effect-report-smoke: bootstrap-from-seed
     grep -E 'boom' <<<"$letout" >&2 || echo "  (no line at all)" >&2
     failed=$((failed + 1))
   fi
+  # A declaration with no return type has its row inferred (effect-handlers-v0.md §6.13): its
+  # line is `ok` with "(inferred)", and the inferred row is not an unresolved variable
+  # (the count assertion above holds with `pass` and `helper` in the fixture).
+  if ! grep -qE "^effect ok ${Q}pass: declared !\{[^}]+\}, inferred !\{[^}]+\} \(inferred\)$" "$TMPD/out"; then
+    echo "effect-report-smoke: pass should read 'ok ... (inferred)', got:" >&2
+    grep -E "^effect [A-Za-z-]+ ${Q}pass:" "$TMPD/out" >&2 || echo "  (no line at all)" >&2
+    failed=$((failed + 1))
+  fi
+  if ! grep -qE "^effect ok ${Q}helper: declared !\{IO\}, inferred !\{IO\} \(inferred\)$" "$TMPD/out"; then
+    echo "effect-report-smoke: helper should read 'ok declared !{IO}, inferred !{IO} (inferred)', got:" >&2
+    grep -E "^effect [A-Za-z-]+ ${Q}helper:" "$TMPD/out" >&2 || echo "  (no line at all)" >&2
+    failed=$((failed + 1))
+  fi
+  # The group boundary's three rejections print a verdict of their own, never `ok` and
+  # never GAP (§6.13 item 7): each fixture is a program the checker rejects with it.
+  for pair in "inferred-unwritable:boundary_inferred_io_rigid:h3" \
+              "group-cap:boundary_phase1_three:c" \
+              "sibling-rigid:boundary_sibling_rigid:b1"; do
+    IFS=: read -r verdict fixture name <<<"$pair"
+    if ! bout="$("{{build_dir}}/compile_driver_bin_stage1" --phase effects "{{stdlib_root}}" "tests/conformance/type_error/$fixture.spr" 2>&1)" \
+       || ! has "$bout" -E "^effect ${verdict} ${Q}${name}:"; then
+      echo "effect-report-smoke: no ${verdict} verdict for ${name} in ${fixture}" >&2
+      grep -E "${name}:" <<<"$bout" >&2 || echo "  (no line at all)" >&2
+      failed=$((failed + 1))
+    fi
+  done
   if ! grep -qE "^effect-summary: [0-9]+ declarations, [0-9]+ gaps" "$TMPD/out"; then
     echo "effect-report-smoke: no effect-summary line in output:" >&2
     cat "$TMPD/out" >&2
@@ -2063,6 +2089,13 @@ effect-report-smoke: bootstrap-from-seed
   if ! grep -qE "NamedScheme ${Q}run_with \(Scheme \(a\) \(e\)" "$TMPD/iface"; then
     echo "effect-report-smoke: 'run_with' does not quantify its effect variable:" >&2
     tr ')' ')\n' < "$TMPD/iface" | grep -A2 -E "NamedScheme ${Q}run_with" >&2
+    failed=$((failed + 1))
+  fi
+  # A function with no return type commits an INFERRED row (effect-handlers-v0.md §6.13): its
+  # variable is quantified under a name the decoder accepts, which the round trip above checks.
+  if ! grep -qE 'NamedScheme [A-Za-z0-9_.]*pass \(Scheme \([^)]*\) \(\$e[0-9]+\)' "$TMPD/iface"; then
+    echo "effect-report-smoke: 'pass' does not quantify its inferred effect variable:" >&2
+    tr ')' ')\n' < "$TMPD/iface" | grep -A2 -E "NamedScheme ${Q}pass" >&2
     failed=$((failed + 1))
   fi
   # A PARENTHESISED arrow parameter reaches the walk as a TypeEffect wrapper, not

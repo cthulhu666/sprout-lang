@@ -1,0 +1,25 @@
+module main
+
+# A let-bound `\f -> f(())` calls an unknown callee, so its arrow carries a fresh effect
+# variable that each use instantiates (effect-handlers-v0.md §6.9). It is accepted at a pure
+# argument and, under `!{IO}`, at a printing one.
+
+let run0 = \f -> f(())
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn local() -> Unit !{IO} =
+  let go = \f -> f(())
+  in let _ = go(quiet)
+  in go(noisy)
+
+fn top() -> Unit !{IO} =
+  let _ = run0(quiet)
+  in run0(noisy)
+
+fn main() -> Unit !{IO} =
+  do
+    local()
+    top()

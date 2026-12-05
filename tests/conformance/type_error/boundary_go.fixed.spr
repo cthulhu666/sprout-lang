@@ -1,0 +1,9 @@
+module main
+
+# boundary_go.spr with the hint applied.
+
+fn go(f, x) = f(x)
+
+fn p() -> Unit !{IO} = go(\s -> print(s), "hi")
+
+fn main() -> Unit !{IO} = p()

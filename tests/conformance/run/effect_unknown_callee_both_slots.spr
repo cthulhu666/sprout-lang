@@ -1,0 +1,43 @@
+module main
+
+# A callee that is a variable at its call takes a fresh effect variable on the innermost
+# arrow it consumes (effect-handlers-v0.md §6.9). Here it also meets an `!{IO}` slot and a
+# pure one, with the call before, between or after them. An `!{IO}` slot caps the variable
+# and floors nothing, so every order is accepted under `!{IO}`.
+
+fn run_io(g: Unit -> Unit !{IO}) -> Unit !{IO} = g(())
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn call_io_pure(f) -> Unit !{IO} =
+  let _ = f(())
+  in let _ = run_io(f)
+  in run_pure(f)
+
+fn call_pure_io(f) -> Unit !{IO} =
+  let _ = f(())
+  in let _ = run_pure(f)
+  in run_io(f)
+
+fn io_pure_call(f) -> Unit !{IO} =
+  let _ = run_io(f)
+  in let _ = run_pure(f)
+  in f(())
+
+fn pure_io_call(f) -> Unit !{IO} =
+  let _ = run_pure(f)
+  in let _ = run_io(f)
+  in f(())
+
+fn main() -> Unit !{IO} =
+  do
+    call_io_pure(quiet)
+    print("call_io_pure")
+    call_pure_io(quiet)
+    print("call_pure_io")
+    io_pure_call(quiet)
+    print("io_pure_call")
+    pure_io_call(quiet)
+    print("pure_io_call")

@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.13: `pass` writes no return type, so its row is inferred and
+# generalised, `(a -> Unit !{e}) -> List a -> Unit !{e}`. A printing callback therefore
+# makes the caller perform IO, and `p` is declared pure.
+
+fn pass(f, xs) = list_each(f, xs)
+
+fn p(xs: List String) -> Unit = pass(\s -> print(s), xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p(["hi"])

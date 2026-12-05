@@ -1,0 +1,13 @@
+module main
+
+# `with_cb` performs `e` only through callbacks it receives, and it receives a pure one.
+# `takes_io` is pure and merely accepts an `!{IO}` callback, so a pure caller passes it
+# (effect-handlers-v0.md §6.11).
+
+fn with_cb(k: (Int -> Int !{e}) -> Int) -> Int !{e} = k(\n -> n)
+
+fn takes_io(g: Int -> Int !{IO}) -> Int = 42
+
+fn pure_caller() -> Int = with_cb(takes_io)
+
+fn main() -> Unit !{IO} = print(int_to_string(pure_caller()))

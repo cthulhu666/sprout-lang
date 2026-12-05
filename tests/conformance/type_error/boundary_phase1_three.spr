@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7, phase 1: `a` caps `b`'s row at pure through
+# `pure_slot`, `b` calls `c`, and `c` prints. The members' rows meet in one class at the
+# group's boundary, and the failure is reported at `c`, whose contribution holds the
+# label, whichever order the members are written (boundary_phase1_three_{rev,mid}.spr).
+
+fn pure_slot(g: Int -> Int) -> Int = g(0)
+
+fn a(n) = pure_slot(\m -> b(m))
+
+fn b(n) = c(n)
+
+fn c(n) = let _ = print("c") in if n == 0 then 0 else a(n - 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(a(2)))

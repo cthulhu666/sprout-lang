@@ -1,0 +1,67 @@
+module main
+import stdlib.test (check_eq, run_suite)
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.vec_wrappers as vec_wrappers
+import stdlib.fs as fs
+import testsupport.envvar as envvar
+
+# effect-handlers-v0.md §6.13 item 9 and premise 3: `commit_fn_decl` writes the row it inferred
+# into `TFnDecl`'s effect field for a declaration with no return type, `Nothing` when it is
+# pure. `vec_wrappers.is_pure_decl` is the one reader `bce` and `rec_inline` share, and it takes
+# `Nothing` for pure, so a declaration that performs something must not carry `Nothing`.
+# The source has no module header, so its names are `$entry.<name>`.
+
+let src: String =
+  "fn id2(x) = x\n" ++
+  "fn helper(s: String) = print(s)\n" ++
+  "fn spin(n: Int) = if n == 0 then 0 else spin(n - 1)\n" ++
+  "fn forward(f, x) = f(x)\n" ++
+  "fn written(n: Int) -> Int = n\n" ++
+  "fn written_io(s: String) -> Unit !{IO} = print(s)\n" ++
+  "fn main() -> Unit !{IO} = ()\n"
+
+# The effect field of top-level `name`: `Nothing` when it is not declared, `Just` of the field.
+fn field_of(decls: List typed_ast.TypedDecl, name: String) -> Maybe (Maybe (List String)) =
+  match list_filter(is_fn_named("$entry." ++ name, _), decls) with
+  | [typed_ast.TFnDecl _ _ _ eff _ _] -> Just(eff)
+  | _ -> Nothing
+
+fn is_fn_named(name: String, d: typed_ast.TypedDecl) -> Bool =
+  match d with
+  | typed_ast.TFnDecl n _ _ _ _ _ -> n == name
+  | _ -> false
+
+# Whether the reader `bce` and `rec_inline` share takes `name` for pure; `Nothing` if undeclared.
+fn reads_pure(decls: List typed_ast.TypedDecl, name: String) -> Maybe Bool =
+  map(vec_wrappers.is_pure_decl, field_of(decls, name))
+
+fn is_pure_field(eff: Maybe (List String)) -> Bool = vec_wrappers.is_pure_decl(eff)
+
+# The program, bundled with the prelude and lowered; empty if it does not check.
+fn typed_decls(stdlib_root: String) -> List typed_ast.TypedDecl !{IO} =
+  do
+    let path = "/tmp/sprout_test_boundary_effect_field.sprout"
+    fs.write_text(path, src)
+    r <- compiler.compile_phase_lower_with_roots(source.FilePath(path), source.StdlibRoot(stdlib_root), Nil)
+    match r with
+    | typed_ast.TypedErr _ _ -> Nil
+    | typed_ast.TypedOk (typed_ast.TypedProgram decls) _ -> decls
+
+fn main() -> Unit !{IO} =
+  do
+    decls <- typed_decls(maybe_with_default("stdlib", envvar.read("SPROUT_STDLIB_ROOT")))
+    run_suite("boundary_effect_field", [
+      check_eq("the source checks", list_length(decls) > 0, true),
+      check_eq("a pure inferred declaration has Nothing", field_of(decls, "id2"), Just (Nothing)),
+      check_eq("a pure self-recursive one too", field_of(decls, "spin"), Just (Nothing)),
+      check_eq("a declaration that performs IO carries it", field_of(decls, "helper"), Just (Just(["IO"]))),
+      check_eq("one that only forwards a callback's effect is not pure",
+        map(is_pure_field, field_of(decls, "forward")), Just(false)),
+      check_eq("a written pure row stays Nothing", field_of(decls, "written"), Just (Nothing)),
+      check_eq("a written IO row is kept", field_of(decls, "written_io"), Just (Just(["IO"]))),
+      check_eq("the shared reader takes the inferred IO declaration for impure",
+        reads_pure(decls, "helper"), Just(false)),
+      check_eq("and the pure ones for pure", reads_pure(decls, "id2"), Just(true))
+    ])

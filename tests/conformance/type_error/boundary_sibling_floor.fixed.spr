@@ -1,0 +1,12 @@
+module main
+
+# boundary_sibling_floor.spr with `!{IO}` added after `a`'s return type.
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn a(f, n: Int) -> Int !{IO} = if n == 0 then f(n) else b(n - 1)
+
+fn b(n) = a(shout_inc, n)
+
+fn main() -> Unit !{IO} = print(int_to_string(b(1)))

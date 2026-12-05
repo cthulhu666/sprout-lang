@@ -137,8 +137,23 @@ type TypedDeclResult =
 # binding-group inference exists to preserve.
 # See docs/binding-group-inference-v0.md §6.
 type FnInferred =
-  | FnInferred ast.Decl typed_ast.TypedExpr types.Type (Dict types.Scheme) (List (String, String)) (List String) LinearGate
-  # FnInferred decl  typed_body  inferred_type  fwd_markers  decl_constraints  group_env_ftv  linear_gate
+  | FnInferred ast.Decl typed_ast.TypedExpr types.Type (Dict types.Scheme) (List (String, String)) (List String) LinearGate FnBoundary
+  # FnInferred decl  typed_body  inferred_type  fwd_markers  decl_constraints  group_env_ftv  linear_gate  boundary
+
+# What a member hands to its group's boundary judgment (unifier.settle_group): the effect
+# its body performs, the effect substitution its body ended with (the next member starts
+# from it), the declaration's scheme as written, its declared row as this body instantiated
+# it, its own rigid effect variables, the census pieces its body recorded (resolved at the
+# boundary, where the substitution is final) and its position.
+type FnBoundary (..) = (
+  row: types.Effect,
+  eff_subst: Dict types.Effect,
+  scheme: types.Scheme,
+  declared: types.Effect,
+  rigid: List String,
+  pieces: List bind_census.Piece,
+  pos: source.SourcePos
+)
 
 type FnInferResult =
   | FnInferOk FnInferred
@@ -488,6 +503,47 @@ fn scheme_from_fn_parts(
     alias_env
   )
 
+# `scheme_from_fn_parts` for a `FnDecl`. One that writes no return type has its row inferred
+# (docs/effect-handlers-v0.md §6.13 D5): its innermost arrow carries the row placeholder,
+# shared by every use of the declaration in its group and left out of the binder list as the
+# type placeholders are. A return type with no row is pure, and an instance method or an
+# extern keeps its written row; neither reaches this builder.
+fn scheme_from_fn_decl(
+  owner: String,
+  params: List ast.Param,
+  ret_type_maybe: Maybe ast.TypeExpr,
+  effects_maybe: Maybe (List String),
+  alias_env: Dict types.Type
+) -> types.Scheme =
+  match (ret_type_maybe, effects_maybe) with
+  | (Nothing, Nothing) -> scheme_from_fn_parts(owner, params, Nothing, Just([unann_row_var(owner)]), alias_env)
+  | _ -> scheme_from_fn_parts(owner, params, ret_type_maybe, effects_maybe, alias_env)
+
+fn unann_row_var(owner: String) -> String = types.unann_row_prefix ++ owner
+
+# The row placeholder a declaration seeds, if it writes no return type and no row.
+fn own_unann_row(owner: String, ret_type_maybe: Maybe ast.TypeExpr,
+                 effects_maybe: Maybe (List String)) -> List String =
+  match (ret_type_maybe, effects_maybe) with
+  | (Nothing, Nothing) -> [unann_row_var(owner)]
+  | _ -> Nil
+
+# The placeholder an instantiated declared row is, if it is one.
+fn row_placeholder_of(declared: types.Effect) -> Maybe String =
+  match types.effect_names(declared) with
+  | [p] -> if types.is_unann_row(p) then Just(p) else Nothing
+  | _ -> Nothing
+
+# The row on the innermost arrow of a declaration's `nparams` parameters.
+fn declared_row_of(t: types.Type, nparams: Int) -> types.Effect =
+  match t with
+  | types.TFunc _ ret eff _ -> if nparams > 1 then declared_row_of(ret, nparams - 1) else eff
+  | types.TThunk _ eff -> eff
+  | types.TVar _ -> types.effect_pure
+  | types.TConst _ -> types.effect_pure
+  | types.TApp _ _ -> types.effect_pure
+  | types.TTuple _ -> types.effect_pure
+
 # The placeholder standing in for a slot the programmer did not annotate. It is
 # an ordinary type variable with a name no source program can write, and — the
 # part that matters — it is NOT added to the scheme's quantified list, so
@@ -805,55 +861,34 @@ fn template_ret(t: types.Type) -> types.Type =
   | types.TApp _ _ -> t
   | types.TTuple _ -> t
 
-# What a call demands of a callee that is still a variable. Not a `Maybe`, which a
-# `<-` would unwrap.
+# What a call demands of a callee still unknown at the call: the fresh effect variable on
+# the innermost arrow it consumes. Not a `Maybe`, which a `<-` would unwrap.
 type CallDemand =
   | NoDemand
-  | PendingDemand types.Type
+  | PendingDemand types.Effect
 
-# A callee typed by a variable that occurs positively in the result type of a field read
-# not yet discharged demands an arrow with a fresh effect variable, which the discharge floors
-# with the field's effect (§6.12). Any other variable keeps template_eff's pure. Called
-# where the call has learned the most: after its plain arguments for the push-down, and
-# after all of them for the resolve step, which finds a callee the push-down bound as an arrow.
+# A callee whose type is a variable, or whose arrows run out in one before `argc` arguments
+# are consumed (a returned variable), demands an arrow with a fresh effect variable in
+# place of `template_eff`'s pure cap (§6.9). Called where the call has learned the most:
+# after its plain arguments for the push-down, and after all of them for the resolve step,
+# which finds a callee the push-down bound as an arrow.
 fn pending_read_demand(state: unifier.InferState, subst: Dict types.Type, callee_type: types.Type,
                        argc: Int) -> CallDemand !{IO} =
-  match types.type_var_name(unifier.apply_subst(subst, callee_type)) with
-  | Nothing -> NoDemand
-  | Just name ->
-      do
-        pending <- unifier.read_field_obligations(state)
-        if any(read_result_has(state.variances, subst, name, _), pending)
-        then
-          do
-            e <- unifier.fresh_effect(state)
-            PendingDemand(demand_arrows(argc, types.effect_var(e)))
-        else NoDemand
+  if reaches_variable(unifier.apply_subst(subst, callee_type), argc) then
+    do
+      e <- unifier.fresh_effect(state)
+      PendingDemand(types.effect_var(e))
+  else NoDemand
 
-fn read_result_has(vt: variance.VarianceTable, subst: Dict types.Type, name: String,
-                   o: unifier.FieldObligation) -> Bool =
-  occurs_positively(vt, name, true, unifier.apply_subst(subst, unifier.field_obligation_result(o)))
-
-# Whether `name` occurs in `t` where a value can come out of the field: not under an odd
-# number of arrow parameters. A contravariant type argument flips the polarity, an
-# invariant one counts either way. `positive` is `t`'s own polarity.
-fn occurs_positively(vt: variance.VarianceTable, name: String, positive: Bool, t: types.Type) -> Bool =
+# Whether consuming `argc` arguments of `t` reaches a type variable that must then be an arrow.
+fn reaches_variable(t: types.Type, argc: Int) -> Bool =
   match t with
-  | types.TVar v -> positive && types.tyvar_identity(v) == name
+  | types.TVar _ -> true
+  | types.TFunc _ r _ _ -> argc > 1 && reaches_variable(r, argc - 1)
+  | types.TThunk _ _ -> false
   | types.TConst _ -> false
-  | types.TFunc p r _ _ -> occurs_positively(vt, name, !positive, p) || occurs_positively(vt, name, positive, r)
-  | types.TThunk r _ -> occurs_positively(vt, name, positive, r)
-  | types.TTuple items -> any(\i -> occurs_positively(vt, name, positive, i), items)
-  | types.TApp base arg ->
-      occurs_positively(vt, name, positive, base)
-      || occurs_positively_in_arg(vt, name, positive, variance.arg_variance(vt, base), arg)
-
-fn occurs_positively_in_arg(vt: variance.VarianceTable, name: String, positive: Bool,
-                            v: variance.Variance, arg: types.Type) -> Bool =
-  match v with
-  | variance.Co -> occurs_positively(vt, name, positive, arg)
-  | variance.Contra -> occurs_positively(vt, name, !positive, arg)
-  | variance.Inv -> list_member(name, types.ftv(arg))
+  | types.TApp _ _ -> false
+  | types.TTuple _ -> false
 
 # The template `build_fn_type_like` and `resolve_zero_arg_call` read: the effect on the
 # innermost arrow, as a written `a -> b -> C !{e}`. Only effects and ownership are read.
@@ -862,15 +897,22 @@ fn demand_arrows(argc: Int, eff: types.Effect) -> types.Type =
   else if argc == 1 then types.TFunc(types.type_int(), types.type_int(), eff, types.OwnConsume)
   else types.TFunc(types.type_int(), demand_arrows(argc - 1, eff), types.effect_pure, types.OwnConsume)
 
-# The demand stands in for a callee that is still a variable. Once the push-down has
-# bound it to an arrow, the arrow's own effect is read.
-fn demand_template(demand: CallDemand, resolved: types.Type) -> types.Type =
-  match resolved with
-  | types.TVar _ ->
-      match demand with
-      | PendingDemand t -> t
-      | NoDemand -> resolved
-  | _ -> resolved
+# The demand stands in for the callee's arrows from the variable on: the callee's own
+# arrows, and so their effects, are read up to it. Once the push-down has bound the
+# variable to an arrow, the whole of it is the callee's own.
+fn demand_template(demand: CallDemand, resolved: types.Type, argc: Int) -> types.Type =
+  match demand with
+  | NoDemand -> resolved
+  | PendingDemand eff -> splice_demand(resolved, argc, eff)
+
+fn splice_demand(t: types.Type, argc: Int, eff: types.Effect) -> types.Type =
+  match t with
+  | types.TVar _ -> demand_arrows(argc, eff)
+  | types.TFunc p r e own -> if argc > 1 then types.TFunc(p, splice_demand(r, argc - 1, eff), e, own) else t
+  | types.TThunk _ _ -> t
+  | types.TConst _ -> t
+  | types.TApp _ _ -> t
+  | types.TTuple _ -> t
 
 # ---------------------------------------------------------------------------
 # Constructor registration
@@ -2190,9 +2232,27 @@ fn with_bounded_decl(bounded: Bool, env: Dict types.Scheme) -> Dict types.Scheme
 fn with_group_bound(members: List (Int, ast.Decl), env: Dict types.Scheme) -> Dict types.Scheme =
   with_bounded_decl(any(\m -> member_bounds(m) != Nil, members), env)
 
-# The unannotated members' placeholders are roots of every call in the group.
+# The unannotated members' placeholders are roots of every call in the group. A row
+# placeholder is an effect variable, so it is a root through a carrier type that holds it,
+# `() -> Unit !{$unann_row@<owner>}`: a call's row keeps the placeholder (§6.10, §6.13 item 6).
 fn with_group_roots(members: List (Int, ast.Decl), env: Dict types.Scheme) -> Dict types.Scheme =
-  with_call_roots(list_map(\p -> types.TVar(types.tyvar_id(p)), group_unann_vars(members, Nil)), env)
+  with_call_roots(
+    list_append(list_map(\p -> types.TVar(types.tyvar_id(p)), group_unann_vars(members, Nil)),
+                list_map(row_carrier, group_unann_rows(members, Nil))),
+    env)
+
+fn row_carrier(p: String) -> types.Type =
+  types.TThunk(types.TConst(types.type_id("Unit")), types.effect_var(p))
+
+# The row placeholders of the group's members, one per declaration with no return type.
+fn group_unann_rows(members: List (Int, ast.Decl), acc: List String) -> List String =
+  match members with
+  | Nil -> acc
+  | Cons m rest ->
+      match m with
+      | (_, ast.FnDecl name _ ret_type_maybe effects_maybe _ _ _ _) ->
+          group_unann_rows(rest, list_append(own_unann_row(name, ret_type_maybe, effects_maybe), acc))
+      | _ -> group_unann_rows(rest, acc)
 
 # A group holds only `fn` declarations (infer_fn_decl).
 fn member_bounds(m: (Int, ast.Decl)) -> List String =
@@ -2290,16 +2350,16 @@ fn named_call_eval_effect(scheme: types.Scheme, argc: Int) -> types.Effect =
 # arrow. Only at the entry: the same `argc <= 0` reached through the recursion is
 # the end of the consumed chain, where a thunk-typed RESULT is handed back rather
 # than invoked, and reading it would be wrong.
-fn arrows_effect(t: types.Type, argc: Int) -> types.Effect =
-  if argc <= 0 then thunk_effect(t) else consumed_arrows_effect(t, argc)
+fn arrows_effect(es: Dict types.Effect, t: types.Type, argc: Int) -> types.Effect =
+  if argc <= 0 then thunk_effect(t) else consumed_arrows_effect(es, t, argc)
 
-# The consumed arrows' effect, read after the call's unification `s3`. A type
+# The consumed arrows' effect, read after the call's unification `s3` and `es`. A type
 # that already shows every consumed arrow is read as is, since `apply_subst`
 # rewrites types and leaves effects alone; otherwise a variable came first and its
 # binding is applied.
-fn call_arrows_effect(s3: Dict types.Type, t: types.Type, argc: Int) -> types.Effect =
-  if consumed_arrows_shown(t, argc) then arrows_effect(t, argc)
-  else arrows_effect(unifier.apply_subst(s3, t), argc)
+fn call_arrows_effect(s3: Dict types.Type, es: Dict types.Effect, t: types.Type, argc: Int) -> types.Effect =
+  if consumed_arrows_shown(t, argc) then arrows_effect(es, t, argc)
+  else arrows_effect(es, unifier.apply_subst(s3, t), argc)
 
 fn consumed_arrows_shown(t: types.Type, argc: Int) -> Bool =
   if argc <= 0 then
@@ -2328,11 +2388,17 @@ fn thunk_effect(t: types.Type) -> types.Effect =
   | types.TApp _ _ -> types.effect_pure
   | types.TTuple _ -> types.effect_pure
 
-fn consumed_arrows_effect(t: types.Type, argc: Int) -> types.Effect =
+fn consumed_arrows_effect(es: Dict types.Effect, t: types.Type, argc: Int) -> types.Effect =
   if argc <= 0 then types.effect_pure
   else
     match t with
-    | types.TFunc _ ret eff _ -> merge_effects(eff, consumed_arrows_effect(ret, argc - 1))
+    # An outer arrow capped at pure is a pure step, so it adds nothing to the row. Calling
+    # an unknown callee with several arguments demands every arrow but the last pure, and the
+    # derived variable that carries the cap would join the innermost arrow's class at the
+    # group boundary (§6.13 item 7) and cap it.
+    | types.TFunc _ ret eff _ ->
+        if argc > 1 && unifier.effect_is_closed_pure(es, eff) then consumed_arrows_effect(es, ret, argc - 1)
+        else merge_effects(eff, consumed_arrows_effect(es, ret, argc - 1))
     # Fewer arrows than arguments: an over-application the arity check rejects,
     # or a TVar for a callee whose shape is not known yet. A TThunk takes no
     # argument, so it is that same rejected shape. Enumerated like thunk_effect:
@@ -2401,15 +2467,15 @@ fn resolve_zero_arg_call(
   if type_expects_arguments(resolved) && !zero_arity_ok
   then CallErr(pos, callee_display ++ " requires arguments but was called with none")
   else
-    # The demand carries the callee's own thunk effect, pure for a variable that is not
-    # a pending read's; the call's row is that thunk's effect after the unification.
+    # The demand carries the callee's own thunk effect, a fresh variable for a callee that is
+    # still a variable; the call's row is that thunk's effect after the unification.
     match unifier.unify_actual_expected(vt, subst, eff_subst, resolved,
-            types.TThunk(ret_type, template_eff(demand_template(demand, resolved)))) with
+            types.TThunk(ret_type, template_eff(demand_template(demand, resolved, 0)))) with
     | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
     | unifier.UnifyOk s3 es3 ->
         CallOk(unifier.apply_subst(s3, ret_type), s3, es3,
                unifier.effect_at_floor_unreached(s3, es3, roots,
-                 merge_effects(eff, call_arrows_effect(s3, resolved, 0))))
+                 merge_effects(eff, call_arrows_effect(s3, es3, resolved, 0))))
 
 fn callee_display_name(callee: ast.Expr) -> String =
   match callee with
@@ -2441,12 +2507,13 @@ fn infer_call_resolve(
       # `effect_at_floor` resolves that binding or a pure arrival's floor.
       match unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
               build_fn_type_like(arg_types,
-                demand_template(demand, unifier.apply_subst(subst, callee_type)), ret_type)) with
+                demand_template(demand, unifier.apply_subst(subst, callee_type), list_length(arg_types)),
+                ret_type)) with
       | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
       | unifier.UnifyOk s3 es3 ->
           CallOk(unifier.apply_subst(s3, ret_type), s3, es3,
                  unifier.effect_at_floor_unreached(s3, es3, roots,
-                   merge_effects(eff, call_arrows_effect(s3, callee_type, list_length(arg_types)))))
+                   merge_effects(eff, call_arrows_effect(s3, es3, callee_type, list_length(arg_types)))))
 
 # --- Constraint checking ---
 #
@@ -4389,43 +4456,10 @@ fn infer_call_args(
           do
             ret <- unifier.fresh(state)
             demand <- pending_read_demand(state, s1, callee_type, list_length(args))
-            s1t <- tie_lambda_slots(state, demand, s1, es1, slots)
             infer_lambda_slots(state, env,
-              push_down_arg_slots(state.variances, s1t, es1, callee_type, demand, slots,
+              push_down_arg_slots(state.variances, s1, es1, callee_type, demand, slots,
                                 types.TVar(types.tyvar_id(ret))),
               es1, slots, Nil, types.effect_pure)
-
-# A lambda argument's slot is a bare variable, so a call through the lambda's own
-# parameter sees no pending read until the body is done (§6.12 item 3). Under a pending
-# demand each such slot is bound first to an arrow of fresh parameter types, which the
-# lambda then takes as its own and the callee's slot shares.
-fn tie_lambda_slots(state: unifier.InferState, demand: CallDemand, subst: Dict types.Type,
-                    eff_subst: Dict types.Effect, slots: List ArgSlot) -> Dict types.Type !{IO} =
-  match demand with
-  | NoDemand -> subst
-  | PendingDemand _ -> tie_slots(state, subst, eff_subst, slots)
-
-fn tie_slots(state: unifier.InferState, subst: Dict types.Type, eff_subst: Dict types.Effect,
-             slots: List ArgSlot) -> Dict types.Type !{IO} =
-  match slots with
-  | Nil -> subst
-  | Cons slot rest ->
-      match slot with
-      | ArgDone _ _ -> tie_slots(state, subst, eff_subst, rest)
-      | ArgLambda params _ v _ ->
-          match unifier.apply_subst(subst, v) with
-          | types.TVar _ ->
-              do
-                ps <- fresh_vars_for(state, params)
-                r <- unifier.fresh(state)
-                e <- unifier.fresh_effect(state)
-                tie_slots(state,
-                  unifier.unified_subst(
-                    unifier.unify_actual_expected(state.variances, subst, eff_subst, v,
-                      build_fn_type_modes(ps, Nil, types.TVar(types.tyvar_id(r)), types.effect_var(e))),
-                    subst),
-                  eff_subst, rest)
-          | _ -> tie_slots(state, subst, eff_subst, rest)
 
 # A bare `VarExpr` naming a constrained function or a constructor, as its eta-lambda; anything
 # else unchanged.
@@ -4499,7 +4533,7 @@ fn push_down_arg_slots(
   unifier.unified_subst(
     unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
       build_fn_type_like(list_map(arg_slot_type, slots),
-        demand_template(demand, unifier.apply_subst(subst, callee_type)), ret)),
+        demand_template(demand, unifier.apply_subst(subst, callee_type), list_length(slots)), ret)),
     subst)
 
 fn arg_slot_type(slot: ArgSlot) -> types.Type =
@@ -11753,18 +11787,61 @@ fn typecheck_fn_group(
     # The group's own placeholders, released together at its boundary. Per member
     # would leave the first member quantifying over a sibling's still-unresolved
     # variable — or, worse, not quantifying its own.
-    let group_env_ftv = env_ftv_for_decl(env_ftv, group_unann_vars(members, Nil))
-    (err, inferred, final_subst) <- infer_group_members(state, members,
-                                                        with_group_roots(members, with_group_bound(members, global_env_dict(env))), subst,
-                                                        eff_subst, alias_env, group_env_ftv)
+    let group_env_ftv = env_ftv_for_decl(env_ftv, list_append(group_unann_vars(members, Nil),
+                                                              group_unann_rows(members, Nil)))
+    (err, inferred, final_subst, final_eff) <- infer_group_members(state, members,
+                                                                   with_group_roots(members, with_group_bound(members, global_env_dict(env))), subst,
+                                                                   eff_subst, alias_env, group_env_ftv)
     match err with
     | Just (pos, msg) -> GroupErr(pos, msg)
     | Nothing ->
         match group_linear_error(inferred, final_subst) with
         | Just (pos, msg) -> GroupErr(pos, msg)
         | Nothing ->
-            let (new_out, new_env, new_env_ftv) = commit_group_members(inferred, final_subst, env, env_ftv, out)
-            in GroupOk(new_out, new_env, final_subst, alias_env, new_env_ftv)
+            do
+              settled <- settle_group_effects(state, inferred, final_subst, final_eff, group_env_ftv)
+              let (new_out, new_env, new_env_ftv) = commit_group_members(inferred, settled.schemes, final_subst, env, env_ftv, out)
+              GroupOk(new_out, new_env, final_subst, alias_env, new_env_ftv)
+
+# The group's effect judgment, once every member is inferred and the linear gates have
+# passed (`unifier.settle_group`). It records each member's report and flushes its census
+# pieces under the settled substitution, and hands back the schemes the members commit.
+fn settle_group_effects(
+  state: unifier.InferState,
+  inferred: List (Int, FnInferred),
+  final_subst: Dict types.Type,
+  final_eff: Dict types.Effect,
+  group_env_ftv: List String
+) -> unifier.Boundary !{IO} =
+  do
+    let settled = unifier.settle_group(state.variances, final_subst, final_eff, group_env_ftv,
+                                       list_map(boundary_member, inferred))
+    list_each(unifier.record_effect_report(state, _), settled.reports)
+    list_each(\m -> census_member(state, final_subst, settled.eff_subst, m), inferred)
+    settled
+
+fn census_member(state: unifier.InferState, subst: Dict types.Type, eff_subst: Dict types.Effect,
+                 m: (Int, FnInferred)) -> Unit !{IO} =
+  let (_, FnInferred _ _ _ _ _ _ _ boundary) = m
+  in unifier.census_commit(state, boundary.pieces, subst, eff_subst)
+
+fn boundary_member(m: (Int, FnInferred)) -> unifier.BoundaryMember =
+  let (_, FnInferred decl _ inferred_type _ _ _ _ boundary) = m
+  in unifier.BoundaryMember(
+       name = decl_name(decl),
+       pos = boundary.pos,
+       scheme = boundary.scheme,
+       written = types.scheme_effects(boundary.scheme),
+       declared = boundary.declared,
+       placeholder = row_placeholder_of(boundary.declared),
+       row = boundary.row,
+       rigid = boundary.rigid,
+       ty = inferred_type)
+
+fn decl_name(decl: ast.Decl) -> String =
+  match decl with
+  | ast.FnDecl name _ _ _ _ _ _ _ -> name
+  | _ -> ""
 
 # Every member's linear gate, under the group's final types: a member checked before
 # the last saw only part of the group's substitution. Each runs with every member's
@@ -11774,7 +11851,7 @@ fn group_linear_error(inferred: List (Int, FnInferred), final_subst: Dict types.
   linear_gates_error(list_map(member_gate, inferred), final_subst)
 
 fn member_gate(m: (Int, FnInferred)) -> LinearGate =
-  let (_, FnInferred _ _ _ _ _ _ gate) = m
+  let (_, FnInferred _ _ _ _ _ _ gate _) = m
   in gate
 
 fn linear_gates_error(gates: List LinearGate, subst: Dict types.Type) -> Maybe(source.SourcePos, String) =
@@ -11833,40 +11910,48 @@ fn infer_group_members(
   eff_subst: Dict types.Effect,
   alias_env: Dict types.Type,
   group_env_ftv: List String
-) -> (Maybe(source.SourcePos, String), List (Int, FnInferred), Dict types.Type) !{IO} =
+) -> (Maybe(source.SourcePos, String), List (Int, FnInferred), Dict types.Type, Dict types.Effect) !{IO} =
   match members with
-  | Nil -> (Nothing, Nil, subst)
+  | Nil -> (Nothing, Nil, subst, eff_subst)
   | Cons m rest ->
       match m with
       | (i, decl) ->
           do
-            # env is passed through UNCHANGED — that is the point of a group.
+            # env is passed through UNCHANGED — that is the point of a group. The effect
+            # substitution is threaded like the type one: each member ends with what the
+            # previous members learned, and the last member's is the group's.
             (r, body_subst) <- infer_fn_decl(state, decl, env, subst, eff_subst, alias_env, group_env_ftv)
             match r with
-            | FnInferErr pos msg -> (Just((pos, msg)), Nil, body_subst)
+            | FnInferErr pos msg -> (Just((pos, msg)), Nil, body_subst, eff_subst)
             | FnInferOk inf ->
                 do
-                  (err, rest_inferred, final_subst) <- infer_group_members(state, rest, env, body_subst,
-                                                                           eff_subst, alias_env, group_env_ftv)
-                  (err, Cons((i, inf), rest_inferred), final_subst)
+                  (err, rest_inferred, final_subst, final_eff) <- infer_group_members(state, rest, env, body_subst,
+                                                                                      member_eff_subst(inf),
+                                                                                      alias_env, group_env_ftv)
+                  (err, Cons((i, inf), rest_inferred), final_subst, final_eff)
+
+fn member_eff_subst(inf: FnInferred) -> Dict types.Effect =
+  let FnInferred _ _ _ _ _ _ _ boundary = inf
+  in boundary.eff_subst
 
 fn commit_group_members(
   inferred: List (Int, FnInferred),
+  schemes: List types.Scheme,
   final_subst: Dict types.Type,
   env: GlobalEnv,
   env_ftv: List String,
   out: Dict typed_ast.TypedDecl
 ) -> (Dict typed_ast.TypedDecl, GlobalEnv, List String) =
-  match inferred with
-  | Nil -> (out, env, env_ftv)
-  | Cons m rest ->
+  match (inferred, schemes) with
+  | (Cons m rest, Cons scheme more) ->
       match m with
       | (i, inf) ->
           # `rest` empty means this member produced final_subst, so its typed body
           # already carries it and the re-resolve walk is skipped.
-          let (td, new_env, new_env_ftv) = commit_fn_decl(inf, final_subst, is_nonempty_inferred(rest), env, env_ftv)
-          in commit_group_members(rest, final_subst, new_env, new_env_ftv,
+          let (td, new_env, new_env_ftv) = commit_fn_decl(inf, scheme, final_subst, is_nonempty_inferred(rest), env, env_ftv)
+          in commit_group_members(rest, more, final_subst, new_env, new_env_ftv,
                                   dict_set(int_to_string(i), td, out))
+  | _ -> (out, env, env_ftv)
 
 fn is_nonempty_inferred(xs: List (Int, FnInferred)) -> Bool =
   match xs with
@@ -11923,7 +12008,7 @@ fn infer_fn_decl(
         r <- check_fn_body(state, decl, env, subst, eff_subst, alias_env, group_env_ftv)
         match r with
         | FnBodyErr pos e -> (FnInferErr(pos, e), subst)
-        | FnBodyOk typed_body inferred_fn_type fwd_markers decl_constraints body_subst linear_gate ->
+        | FnBodyOk typed_body inferred_fn_type fwd_markers decl_constraints body_subst linear_gate boundary ->
             # Backstop behind check_arm_escape, which rejects a hidden type leaving
             # its arm first: no fixture reaches this branch now. A skolem in the
             # decl's own type would escape a match branch, and generalize cannot
@@ -11935,7 +12020,7 @@ fn infer_fn_decl(
             # unpacks that `existential_merge` rejects directly.
             if types.type_mentions_skolem(inferred_fn_type)
             then (FnInferErr(decl_pos, skolem_escape_msg(name)), body_subst)
-            else (FnInferOk (FnInferred(decl, typed_body, inferred_fn_type, fwd_markers, decl_constraints, group_env_ftv, linear_gate)),
+            else (FnInferOk (FnInferred(decl, typed_body, inferred_fn_type, fwd_markers, decl_constraints, group_env_ftv, linear_gate, boundary)),
                   body_subst)
   | _ -> (FnInferErr(no_pos(), "internal: infer_fn_decl on a non-FnDecl"), subst)
 
@@ -11951,19 +12036,21 @@ fn infer_fn_decl(
 # bundle is not a rounding error.
 fn commit_fn_decl(
   inf: FnInferred,
+  scheme: types.Scheme,
   final_subst: Dict types.Type,
   needs_resolve: Bool,
   env: GlobalEnv,
   env_ftv: List String
 ) -> (typed_ast.TypedDecl, GlobalEnv, List String) =
   match inf with
-  | FnInferred decl typed_body0 inferred0 fwd_markers decl_constraints group_env_ftv _ ->
+  | FnInferred decl typed_body0 inferred0 fwd_markers decl_constraints _ _ _ ->
       match decl with
       | ast.FnDecl name params ret_type_maybe effects_maybe constraints bounds _ _ ->
           let typed_body = if needs_resolve then apply_subst_typed_expr(final_subst, typed_body0) else typed_body0
               inferred_fn_type = if needs_resolve then unifier.apply_subst(final_subst, inferred0) else inferred0
           in
-            (typed_ast.TFnDecl(name, params, ret_type_maybe, effects_maybe, constraints, typed_body),
+            (typed_ast.TFnDecl(name, params, ret_type_maybe, committed_effects(ret_type_maybe, effects_maybe, scheme),
+                               constraints, typed_body),
              # WHY: fold @eta_fwd markers into the global env so lowering can map fresh
              # TVar names back to programmer constraint var names when eta-expanding
              # class methods in value position. Keys use @eta_fwd: prefix (not @fwd:)
@@ -11973,16 +12060,25 @@ fn commit_fn_decl(
                GlobalEnv(with_linear_bounds(name,
                  committed_bounds(name, bounds, inferred_fn_type, global_env_dict(env)),
                  dict_set(name,
-                   types.scheme_with_constraints(
-                     unifier.generalize(group_env_ftv, dict_empty(), dict_empty(),
-                       inferred_fn_type, types.effect_from_labels(effects_maybe)),
-                     decl_constraints),
+                   types.scheme_with_constraints(scheme, decl_constraints),
                    global_env_dict(env))))),
              # WHY: @eta_fwd markers have free type variables that must be included
              # in env_ftv so subsequent declarations don't incorrectly generalize
              # over them. Computed once per declaration → stays O(n).
              list_union(unifier.ftv_env(fwd_markers), env_ftv))
       | _ -> (typed_ast.TPassThrough(decl), env, env_ftv)
+
+# The effect field a committed declaration carries: what it wrote, or for a declaration with no
+# return type the row its boundary inferred, `Nothing` when that is pure. The readers of the
+# field (`vec_wrappers.is_pure_decl`, `bce`, `rec_inline`) take `Nothing` for pure, which an
+# inferred declaration that performs something must not be taken for (§6.13 item 9).
+fn committed_effects(ret_type_maybe: Maybe ast.TypeExpr, effects_maybe: Maybe (List String),
+                     scheme: types.Scheme) -> Maybe (List String) =
+  match (ret_type_maybe, effects_maybe) with
+  | (Nothing, Nothing) ->
+      let row = types.scheme_effects(scheme)
+      in if types.effect_is_pure(row) then Nothing else Just(types.effect_names(row))
+  | _ -> effects_maybe
 
 # A function's bounded variables under the names its committed scheme gives them,
 # which are the inferred type's rather than the source's.
@@ -12078,11 +12174,15 @@ fn typecheck_decl(
                       # short of the arity its dictionary parameters imply.
                       do
                         # Spec §5.2: the initializer's effect, resolved with the
-                        # discharge's substitution. Recorded for every top-level
-                        # `let`; `checker.enforce_effects` rejects a non-pure one.
+                        # discharge's substitution and judged against the pure row, so a
+                        # flexible variable left with only a ceiling is capped, not impure.
+                        # Recorded for every top-level `let`; `checker.enforce_effects`
+                        # rejects a non-pure one. The capped substitution is the one the
+                        # `let`'s scheme is read under.
+                        let (es_cap, performed) = unifier.judge_written(es1, types.effect_pure, types.effect_pure, Nil, rhs_eff)
                         unifier.record_effect_report(state,
-                          unifier.LetEffectReport(name, unifier.effect_at_floor(es1, rhs_eff), let_pos))
-                        unifier.census_flush(state, s1, es1)
+                          unifier.LetEffectReport(name, performed, let_pos))
+                        unifier.census_flush(state, s1, es_cap)
                         obligations <- unifier.take_bound_obligations(state)
                         unpacks <- unifier.take_decl_unpacks(state)
                         let marks = unifier.unpack_marks(unpacks)
@@ -12095,7 +12195,7 @@ fn typecheck_decl(
                         | Nothing ->
                             finish_let_decl(name, expr,
                               resolve_dispatch_typed_expr(global_env_dict(env), s1, set_empty(), typed_expr),
-                              s1, let_pos, env, bound_env, env_ftv, es1)
+                              s1, let_pos, env, bound_env, env_ftv, es_cap, state.variances)
   | ast.AliasDecl _ _ _ _ ->
       TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
   # Checked at its module's start (group_plan), so its methods are in scope
@@ -13776,7 +13876,7 @@ fn bind_if_matched(matched: Dict types.Type, acc: Dict types.Type, v: String) ->
 fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr,
                    s1: Dict types.Type, let_pos: source.SourcePos, env: GlobalEnv,
                    bound_env: linear_check.LinEnv, env_ftv: List String,
-                   eff_subst: Dict types.Effect) -> TypedDeclResult =
+                   eff_subst: Dict types.Effect, vt: variance.VarianceTable) -> TypedDeclResult =
   match letdecl_linear_gate(name, s1, typed_expr, let_pos, bound_env) with
   | linear_check.LinFail lp lm -> TypedDeclErr(lp, lm)
   | linear_check.LinPass ->
@@ -13804,8 +13904,8 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
                TypedDeclOk(
                  typed_ast.TLetDecl(name, typed_expr),
                  GlobalEnv(dict_set(name,
-                   unifier.generalize_let(env_ftv, s1, eff_subst,
-                     typed_ast.typed_expr_type(typed_expr), types.effect_pure),
+                   unifier.generalize_let(vt, env_ftv, s1, eff_subst,
+                     typed_ast.typed_expr_type(typed_expr)),
                    global_env_dict(env))),
                  env_ftv, s1)
       else
@@ -13816,7 +13916,7 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
             TypedDeclOk(
               typed_ast.TLetDecl(name, typed_expr),
               GlobalEnv(dict_set(name,
-                types.mono(unifier.settled_let_type(eff_subst, unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr)))),
+                types.mono(unifier.settled_let_type(vt, s1, eff_subst, typed_ast.typed_expr_type(typed_expr))),
                 global_env_dict(env))),
               env_ftv, s1)
 
@@ -13851,7 +13951,7 @@ export fn typecheck_question(state0: unifier.InferState, env0: Dict types.Scheme
           match f with
           | FinishErr fpos fmsg -> QuestionErr(fpos, fmsg)
           | FinishOk typed1 s1 es1 ->
-              question_scheme(resolve_dispatch_typed_expr(env, s1, set_empty(), typed1), s1, es1, eff,
+              question_scheme(state.variances, resolve_dispatch_typed_expr(env, s1, set_empty(), typed1), s1, es1, eff,
                               unifier.ftv_env(env), ast.expr_pos(question))
 
 fn in_entry_module(env: Dict types.Scheme) -> Dict types.Scheme =
@@ -13860,8 +13960,9 @@ fn in_entry_module(env: Dict types.Scheme) -> Dict types.Scheme =
   | Nothing -> env
 
 # The scheme carries the expression's effect, so `print("hi")` is `Unit !{IO}`.
-fn question_scheme(typed: typed_ast.TypedExpr, s1: Dict types.Type, es: Dict types.Effect,
-                   eff: types.Effect, env_ftv: List String, pos: source.SourcePos) -> QuestionResult =
+fn question_scheme(vt: variance.VarianceTable, typed: typed_ast.TypedExpr, s1: Dict types.Type,
+                   es: Dict types.Effect, eff: types.Effect, env_ftv: List String,
+                   pos: source.SourcePos) -> QuestionResult =
   let t = unifier.apply_subst(s1, typed_ast.typed_expr_type(typed))
       quantified = list_diff(types.ftv(t), env_ftv)
   in if types.type_mentions_skolem(t) then QuestionErr(pos, skolem_question_msg())
@@ -13871,7 +13972,7 @@ fn question_scheme(typed: typed_ast.TypedExpr, s1: Dict types.Type, es: Dict typ
        match first_ambiguous_dict_class(typed, s1, quantified) with
        | Just _ -> QuestionErr(pos, open_dict_question_msg(quantified, t))
        | Nothing ->
-           QuestionOk(typed, unifier.generalize(env_ftv, s1, es, typed_ast.typed_expr_type(typed), eff))
+           QuestionOk(typed, unifier.generalize(vt, env_ftv, s1, es, typed_ast.typed_expr_type(typed), eff))
 
 fn skolem_question_msg() -> String =
   skolem_escape_prefix("the expression") ++ "be the type of the whole expression"
@@ -13884,8 +13985,8 @@ fn open_dict_question_msg(quantified: List String, t: types.Type) -> String =
 
 # check_fn_body's outcome. Its linear gate exists only beside a body that checked.
 type FnBody =
-  | FnBodyOk typed_ast.TypedExpr types.Type (Dict types.Scheme) (List (String, String)) (Dict types.Type) LinearGate
-  # FnBodyOk typed_body  fn_type  fwd_markers  decl_constraints  s2  linear_gate
+  | FnBodyOk typed_ast.TypedExpr types.Type (Dict types.Scheme) (List (String, String)) (Dict types.Type) LinearGate FnBoundary
+  # FnBodyOk typed_body  fn_type  fwd_markers  decl_constraints  s2  linear_gate  boundary
   | FnBodyErr source.SourcePos String
 
 fn check_fn_body(
@@ -13900,8 +14001,8 @@ fn check_fn_body(
   match decl with
   | ast.FnDecl name params ret_type_maybe effects_maybe constraints bounds body fn_pos ->
       do
-        let decl_scheme = scheme_from_fn_parts(name, params, ret_type_maybe, effects_maybe, alias_env)
-        (inst_type, prog_to_fresh, eff_subst0) <- unifier.instantiate_declared(state, decl_scheme, eff_subst)
+        let decl_scheme = scheme_from_fn_decl(name, params, ret_type_maybe, effects_maybe, alias_env)
+        (inst_type, prog_to_fresh, eff_subst0, own_rigid) <- unifier.instantiate_declared(state, decl_scheme, eff_subst)
         enter_try_decl(state, env, fn_return_type(inst_type, list_length(params)))
         unifier.census_enter(state, census_key(decl))
         let fwd_env = seed_unann_names(own_unann_vars(name, params, ret_type_maybe),
@@ -13922,25 +14023,14 @@ fn check_fn_body(
         # AFTER the return-type unify: the declared return type may be the only
         # thing that determines a deferred field access's receiver.
         FinishOk typed_body s2 es2 <- finish_field_obligations(state, body_env, s2a, es2a, typed_body0) else FinishErr fpos fmsg -> fn_body_err(name, fpos, fmsg)
-        # The declaration boundary: the one place that holds both the declared
-        # effect and the effect the body was inferred to perform. Recorded for
-        # every declaration whether or not they agree; `checker.typecheck_bundle`
-        # turns a disagreement into an error as a post-pass over the whole list,
-        # and `--phase effects` prints the same list without rejecting anything.
-        #
-        # Recorded AFTER the return-type unify and the field discharge, and resolved
-        # with the substitution the discharge returns (es2). A return type can bind
-        # an effect variable the body's own inference left open, and a deferred
-        # read's field type floors one at the discharge, so an earlier substitution
-        # leaves effects reported as raw variables or missed. A declaration with both
-        # a type error and an effect gap reports the type error: this arm exits
-        # before recording.
-        let performed = unifier.effect_at_floor(es2, body_eff)
-        _ <- unifier.record_effect_report(state,
-               unifier.EffectReport(name, types.scheme_effects(decl_scheme),
-                 unifier.effect_in_source_names(es2, performed), fn_pos, decl_scheme,
-                 unifier.performed_rigid_vars(es2, performed)))
-        unifier.census_flush(state, s2, es2)
+        # The effect report is the GROUP boundary's (`unifier.settle_group`), which holds the
+        # declared effect and the one the body performs for every member under the group's
+        # final substitution: a later member can still raise a variable this body used.
+        # What this body leaves for it is the row it performed, its substitution (es2,
+        # after the return-type unify and the field discharge, which can bind an effect
+        # variable the body left open) and its census pieces, which `census_enter` would
+        # clear. A declaration with a type error records nothing.
+        pieces <- unifier.census_take(state)
         obligations <- unifier.take_bound_obligations(state)
         unpacks <- unifier.take_decl_unpacks(state)
         lin <- unifier.get_lin_tables(state)
@@ -13971,7 +14061,10 @@ fn check_fn_body(
                         unifier.apply_subst(s2, inst_type),
                         eta_fwdvar_markers(prog_to_fresh, s2, fwd_markers),
                         canonicalize_constrained_constraints(constraints, prog_to_fresh, s2, inst_type, env_ftv),
-                        s2, gate)
+                        s2, gate,
+                        FnBoundary(row = body_eff, eff_subst = es2, scheme = decl_scheme,
+                                   declared = declared_row_of(inst_type, list_length(params)),
+                                   rigid = own_rigid, pieces = pieces, pos = fn_pos))
   | _ -> FnBodyErr(no_pos(), "internal: check_fn_body on a non-FnDecl")
 
 # --- Positional constraint-var identity helpers (canonical-identity Stage 3) ---
@@ -14290,7 +14383,7 @@ fn register_fn_decl_scheme(
   dict_remove(types.class_marker_key(name),
     dict_set(name,
       types.scheme_with_constraints(
-        scheme_from_fn_parts(name, params, ret_type_maybe, effects_maybe, alias_env),
+        scheme_from_fn_decl(name, params, ret_type_maybe, effects_maybe, alias_env),
         constraint_source_tokens(constraints)),
       env))
 
@@ -14522,7 +14615,7 @@ fn check_instance_method(
       | Just msg -> InstanceMethodErr(ast.expr_pos(body), msg)
       | Nothing ->
       do
-        (inst_type, prog_to_fresh, eff_subst0) <- unifier.instantiate_declared(state, decl_scheme, eff_subst)
+        (inst_type, prog_to_fresh, eff_subst0, own_rigid) <- unifier.instantiate_declared(state, decl_scheme, eff_subst)
         # The instance's own constraints and the method's restated ones seed the
         # same marker table: both name variables of THIS method's signature, and
         # both reach the body as hidden dictionaries.
@@ -14551,7 +14644,7 @@ fn check_instance_method(
             # return-type unify and the field discharge — same as check_fn_body.
             instance_method_checked(state, name, label, params, ret_maybe, eff_maybe,
               body_env, s1, es1, inst_type, typed_body0, body_eff, env, decl_scheme,
-              inst_constraints, method_constraints, bounds, head, prog_to_fresh, env_ftv)
+              inst_constraints, method_constraints, bounds, head, prog_to_fresh, own_rigid, env_ftv)
 
 # Two instances of one class define the same method name, so the bare name would
 # collapse them into a single census entry. The instance HEAD is not in scope here
@@ -14584,6 +14677,7 @@ fn instance_method_checked(
   bounds: List String,
   head: InstanceHead,
   prog_to_fresh: Dict types.Type,
+  own_rigid: List String,
   env_ftv: List String
 ) -> InstanceMethodResult !{IO} =
   match unifier.unify_actual_expected(state.variances, s1, es1, typed_ast.typed_expr_type(typed_body0), fn_return_type(inst_type, list_length(params))) with
@@ -14597,15 +14691,19 @@ fn instance_method_checked(
         | FinishErr fpos fmsg -> InstanceMethodErr(fpos, fmsg ++ " in instance method " ++ label_text(label))
         | FinishOk typed_body s2 es2 ->
             do
-              let performed = unifier.effect_at_floor(es2, body_eff)
+              # Phase 2 of the group boundary for one method: its body is judged against the
+              # row it writes, which is its class's.
+              let (es_cap, performed) = unifier.judge_written(es2, types.effect_from_labels(eff_maybe),
+                                          declared_row_of(inst_type, list_length(params)), own_rigid, body_eff)
               _ <- unifier.record_effect_report(state,
                      unifier.EffectReport(instance_report_name(label, inst_type),
                        types.effect_from_labels(eff_maybe),
-                       unifier.effect_in_source_names(es2, performed),
+                       unifier.effect_in_source_names(es_cap, performed),
                        typed_ast.typed_expr_pos(typed_body0),
                        decl_scheme,
-                       unifier.performed_rigid_vars(es2, performed)))
-              unifier.census_flush(state, s2, es2)
+                       unifier.performed_rigid_vars(es_cap, performed),
+                       unifier.RowWritten, unifier.NoFault))
+              unifier.census_flush(state, s2, es_cap)
               obligations <- unifier.take_bound_obligations(state)
               unpacks <- unifier.take_decl_unpacks(state)
               lin <- unifier.get_lin_tables(state)

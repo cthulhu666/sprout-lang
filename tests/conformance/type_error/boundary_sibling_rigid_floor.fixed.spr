@@ -1,0 +1,12 @@
+module main
+
+# boundary_sibling_rigid_floor.spr with `pass`'s return type written, so `s` instantiates
+# `pass`'s signature.
+
+fn print_cb(s: String) -> Unit !{IO} = print(s)
+
+fn pass(f: a -> Unit !{e}, xs: List a) -> Unit !{e} = let _ = s in list_each(f, xs)
+
+fn s(xs: List String) -> Unit !{IO} = pass(print_cb, xs)
+
+fn main() -> Unit !{IO} = s(["x"])

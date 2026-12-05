@@ -1,0 +1,9 @@
+module main
+
+# boundary_pass.spr with the hint applied.
+
+fn pass(f, xs) = list_each(f, xs)
+
+fn p(xs: List String) -> Unit !{IO} = pass(\s -> print(s), xs)
+
+fn main() -> Unit !{IO} = p(["hi"])

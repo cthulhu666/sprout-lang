@@ -1,0 +1,71 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+import stdlib.compiler.variance as variance
+
+# How a final type reads each effect variable, by the table of effect-handlers-v0.md §6.13
+# item 8. Bounds are written into the effect substitution by hand, as `effect_roots` does:
+# `@lo:v` a floor, `@hi:v` a ceiling, `@rigid:r` a mark. A `{}` floor counts as none.
+
+fn arrow(e: types.Effect) -> types.Type =
+  types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
+
+let v: types.Effect = types.effect_var("v")
+
+# `(Int -> Int !{v}) -> Int`: `v` only in a parameter, so only negatively.
+fn negative_only() -> types.Type = types.TFunc(arrow(v), types.type_int(), types.effect_pure, types.OwnConsume)
+
+# `(Int -> Int !{v}) -> Int -> Int !{v}`: also the function's own row, so positively too.
+fn both_ways() -> types.Type =
+  types.TFunc(arrow(v), arrow(v), types.effect_pure, types.OwnConsume)
+
+# `Int -> Int !{v}`: only positively.
+fn positive_only() -> types.Type = arrow(v)
+
+fn with_floor(e: types.Effect) -> Dict types.Effect = dict_set("@lo:v", e, dict_empty())
+
+fn with_ceiling(e: types.Effect) -> Dict types.Effect = dict_set("@hi:v", e, dict_empty())
+
+fn read(es: Dict types.Effect, t: types.Type) -> String =
+  read_in(dict_empty(), es, t)
+
+# The same with a variance table that makes `Box` covariant and `Cell` invariant.
+fn table() -> variance.VarianceTable =
+  dict_set("Box", [variance.Co], dict_set("Cell", [variance.Inv], dict_empty()))
+
+fn read_in(vt: variance.VarianceTable, es: Dict types.Effect, t: types.Type) -> String =
+  types.type_to_string(types.scheme_type(unifier.generalize(vt, Nil, dict_empty(), es, t, types.effect_pure)))
+
+fn quantified(es: Dict types.Effect, t: types.Type) -> List String =
+  types.scheme_effect_vars(unifier.generalize(dict_empty(), Nil, dict_empty(), es, t, types.effect_pure))
+
+fn held(name: String, arg: types.Type) -> types.Type =
+  types.TFunc(types.TApp(types.TConst(types.type_id(name)), arg), types.type_int(), types.effect_pure, types.OwnConsume)
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_read", [
+    check_eq("a floor of IO is the reading, whatever the polarity",
+      read(with_floor(types.effect_io), both_ways()), "(Int -> Int !{IO}) -> Int -> Int !{IO}"),
+    check_eq("a floor of a rigid variable is that variable",
+      read(dict_set("@rigid:r", types.effect_var("e"), with_floor(types.effect_var("r"))), negative_only()),
+      "(Int -> Int !{r}) -> Int"),
+    check_eq("a ceiling with no floor is the reading where the variable is only negative",
+      read(with_ceiling(types.effect_io), negative_only()), "(Int -> Int !{IO}) -> Int"),
+    check_eq("a ceiling of IO is pure where the variable is also positive",
+      read(with_ceiling(types.effect_io), both_ways()), "(Int -> Int) -> Int -> Int"),
+    check_eq("a pure ceiling is pure",
+      read(with_ceiling(types.effect_pure), negative_only()), "(Int -> Int) -> Int"),
+    check_eq("a `{}` floor counts as none, so a ceiling still reads",
+      read(dict_set("@lo:v", types.effect_pure, with_ceiling(types.effect_io)), negative_only()),
+      "(Int -> Int !{IO}) -> Int"),
+    check_eq("no bounds and a negative occurrence quantifies the variable",
+      quantified(dict_empty(), negative_only()), ["v"]),
+    check_eq("and so does both polarities", quantified(dict_empty(), both_ways()), ["v"]),
+    check_eq("a `{}` floor does not stop it", quantified(with_floor(types.effect_pure), negative_only()), ["v"]),
+    check_eq("no bounds and only a positive occurrence is pure",
+      read(dict_empty(), positive_only()), "Int -> Int"),
+    check_eq("a covariant container keeps its argument's polarity: negative only, the ceiling",
+      read_in(table(), with_ceiling(types.effect_io), held("Box", arrow(v))), "Box (Int -> Int !{IO}) -> Int"),
+    check_eq("an invariant one counts both ways, so the ceiling is pure",
+      read_in(table(), with_ceiling(types.effect_io), held("Cell", arrow(v))), "Cell (Int -> Int) -> Int")
+  ])
