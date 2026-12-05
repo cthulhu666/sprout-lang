@@ -22,15 +22,15 @@ Legend:
   boundary, so `fn p() -> Unit = go(\s -> print(s), "hi")` is accepted and prints; so are
   `fn pass(f, xs) = list_each(f, xs)` and `fn mkp(s: String) = \u -> print(s)`. A pure ceiling is
   dropped too: `fn pick(c: Bool) = if c then run_pure else run_pure2` lets `pick(true)(loud)` print
-  in a pure fn. An omitted row is pure, so the body is judged against it with quantified variables
-  rigid; an open variable with a bound takes the bound. Owned by `docs/effect-handlers-v0.md`
-  §6.5, stage S2c-4: with labels it reaches an unhandled perform.
+  in a pure fn. Fix: a declaration with no return type gets its row inferred, a written row caps
+  the body's flexible variables, and the scheme is generalised with the real substitutions.
+  `docs/effect-handlers-v0.md` §6.13, stage S2c-4: with labels it reaches an unhandled perform.
 - [ ] `P1` **A parameter capped only by a slot does IO in pure code.** `fn sneak(f) -> Unit =
   let _ = pin(f) in f(())`, with `pin(f: Unit -> Unit !{IO})`, prints from a pure caller: a slot
   gives `f` only a ceiling. So does a field of a parametric record (`type Box a = (run: a)`, the
   receiver fixed by `take_b(b: Box (Unit -> Unit !{IO}))`), and a `fn` returning a deferred read
   (`fn getrun(r) = let h = r.run in let _ = take_r(r) in h`), whose scheme drops the effect
-  substitution. `docs/effect-handlers-v0.md` §6.12 non-goals, S2c-4.
+  substitution. `docs/effect-handlers-v0.md` §6.13, stage S2c-4.
 - [ ] `P2` **`vec_fold` and `vec_fold_while` take only a pure step.** Under rigid effect variables
   (spec §7 rule 8) an `!{e}` function or instance cannot pass its own callback to them, so it copies
   the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
@@ -85,9 +85,11 @@ Legend:
   fails at the `->` because `parse_type_expr_cont` returns after consuming the annotation without
   looking for one. Enclosing it works and is correct, so this is a grammar wart, not a missing
   capability. Fixture: `effect_annotation_before_arrow.spr`.
-- [ ] `P3` **The effect report is one wave, not a fixed point.** An inferred effect is never written
-  back to the env, so a caller of a mis-declared function is not flagged until that function is
-  annotated and the compile repeated — `--phase effects` counts are a lower bound.
+- [ ] `P3` **The effect report is one wave, not a fixed point.** A declaration's written row, not
+  its body's, reaches the env, so a caller of a mis-declared function is not flagged until that
+  function is annotated and the compile repeated — `--phase effects` counts are a lower bound. A
+  declaration with no return type has its inferred row in the env from S2c-4
+  (`docs/effect-handlers-v0.md` §6.13).
 - [ ] `P3` **Rule 9 is not checked on a class METHOD SIGNATURE** — no body, so no effect report is
   recorded. Any instance of the class is rejected, so only a class declared and never instantiated
   escapes. `docs/effect-enforcement-v0.md` §13.
