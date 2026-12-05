@@ -9,7 +9,7 @@ import stdlib.compiler.module_loader as module_loader
 # `load_path_argument`, `path_listing_dir`) is tested over given directory entries;
 # one case at the end lists a real directory.
 
-let esc = char_to_str(27)
+let esc = codepoint_to_string(27)
 
 let entries: List (String, Bool) =
   [("alpha.sprout", false), ("alpine", true), ("notes.txt", false), ("util.spr", false),
@@ -91,7 +91,7 @@ fn main() -> Unit !{IO} =
     check(state, "root path", ":load /z", ":load /zeta.sprout", "")
     check(state, "dotdot", ":load ../zet", ":load ../zeta.sprout", "")
     # control characters in a name never reach the terminal or the line
-    match repl.path_completion(":load x", "x", [("x" ++ esc ++ "]0;t" ++ char_to_str(7) ++ ".sprout", false), ("x2.sprout", false), ("x\n3.sprout", false), ("x" ++ char_to_str(127) ++ ".spr", false)]) with
+    match repl.path_completion(":load x", "x", [("x" ++ esc ++ "]0;t" ++ codepoint_to_string(7) ++ ".sprout", false), ("x2.sprout", false), ("x\n3.sprout", false), ("x" ++ codepoint_to_string(127) ++ ".spr", false)]) with
     | (next, names) ->
         do
           assert_eq(state, "control-char names dropped from line", next, ":load x2.sprout")
