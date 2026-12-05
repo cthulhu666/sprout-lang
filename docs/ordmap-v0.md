@@ -136,9 +136,13 @@ changes. Reseed, then measure against §6. The numbers go into this doc whicheve
 release ships, was +6.6%. The tree lookup had no CPR worker, so every hit allocated a `Just`;
 #983 closed the worker set over tail calls. Rerun on top of it: self-compile +0.9% (separate) and
 −0.8% (whole-program), every workload within −1.4% to +1.3%, compiler output byte-identical.
-**Stage 2 passes.** `nospec` costs 9%. `rooting-cost-gate`'s `map` arm measures nothing once
-`Dict` allocates no C maps; stage 3 replaces it. The tree is generic `DictTree k v`, unexported,
-with `DictTip`/`DictBin`, so §10 is what stage 3 waits on.
+§6.1 passes. Both runs broke §6's load bound, and the baseline drifted 4.2% between them, so the
++0.9% bounds the cost at about 2% rather than measuring it. §6.6 fails on `rooting-cost-gate`'s
+`map` floor alone: that arm counts C maps, and the tree allocates none. Accepted for stage 2;
+stage 3 must replace the arm before it lands. `nospec` costs 9%. The tree is generic
+`DictTree k v`, a type the prelude does not export, but its `DictTip`/`DictBin` constructors are
+global (§10). **Stage 2 passes on speed**; stage 3 waits on §10, decided 2026-12-05: per-name
+export filtering for the prelude first, then seal `Dict`, `Set` and `Vec`.
 
 **Stage 3: the migration, only if stage 2 passes and §10 is decided.**
 
@@ -160,7 +164,7 @@ with `DictTip`/`DictBin`, so §10 is what stage 3 waits on.
   `SPROUT_HEAP_MAP`, their `APPROVED_BUILTINS` lines, and the C tests that use them
   (`tests/c_runtime/container_words.c`, `map_key_survival.c`, `intern_table_report.c`) and the
   `map_set` interning check in `tests/c_runtime/run.sh`.
-- **Golden IR.** All ~70 snapshots declare `@map_empty` and change. Read the full diff before
+- **Golden IR.** 70 of the 75 snapshots change (stage 2's count). Read the full diff before
   regenerating (AGENTS.md DoD #12).
 - **Spec and docs.** The prelude-names list, the `Dict` instances section and every `Dict v` in
   the spec; `docs/stdlib-reference.md`; the order promise for `Dict` and `Set`.
@@ -248,7 +252,7 @@ would then miss silently. `Tip` and `Bin` would also become global names
 (`tests/codegen_o2/musttail_inlined_through_tail_edge.spr` declares a `Bin`). Options:
 
 - Land per-name export filtering for the prelude first (the BACKLOG P2), then seal `Dict`, `Set`
-  and `Vec`.
+  and `Vec`. **Chosen, 2026-12-05.**
 - Accept forging, with constructor names no one writes by accident (`DictTip`, `DictBin`), and say
   so in the spec.
 - `type alias Dict v = OrdMap String v`, with `OrdMap` kept in its own sealed module and the
