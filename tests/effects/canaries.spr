@@ -12,7 +12,7 @@
 # so the report stays a handful of lines instead of hundreds.
 
 # --- Must be flagged: declared pure, body reaches IO directly. ---
-# This is the case docs/spec-v0.md §7's enforcement note names as accepted today.
+# This is the case docs/spec-v0.md §7's enforcement note opens with: a compile error.
 fn shout(s: String) -> Unit = print(s)
 
 # --- Must NOT be flagged: declared !{IO}, body does IO. Honest. ---
@@ -134,6 +134,14 @@ fn pure_apply(g: Int -> Int !{e}, n: Int) -> Int = g(n)
 # Must NOT be flagged, and must NOT count as an unresolved effect variable: `e` is the
 # declaration's own and the signature covers it.
 fn var_apply(g: Int -> Int !{e}, n: Int) -> Int !{e} = g(n)
+
+# --- A declaration with no return type has its row inferred (effect-handlers-v0.md §6.13). ---
+# Both are accepted, and their lines carry "(inferred)": `pass` takes a variable from the
+# callback it forwards, `helper` performs IO and so is `!{IO}` where a pure signature would
+# have made it a gap. An inferred row is not an unresolved effect variable.
+fn pass(f, xs) = list_each(f, xs)
+
+fn helper(x: String) = print(x)
 
 fn main() -> Unit !{IO} =
   do

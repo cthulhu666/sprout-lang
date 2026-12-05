@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.13: `mkp` returns a function that prints, and its row is
+# inferred, so the committed scheme says `String -> a -> Unit !{IO}`. Applying the result
+# in a pure function performs IO.
+
+fn mkp(s: String) = \u -> print(s)
+
+fn p() -> Unit = mkp("x")(())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

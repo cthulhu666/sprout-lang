@@ -1,0 +1,20 @@
+module main
+
+# An unknown callee called in a branch, then judged against a pure and an `!{IO}` value
+# (effect-handlers-v0.md §6.9): the last use floors the callee's effect at IO, so `bad`
+# is under-declared.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn bad(f, c: Bool) -> Unit =
+  let x = if c then f(()) else ()
+  in let _ = same(f, quiet)
+  in let _ = same(f, noisy)
+  in x
+#~^^^^^ ERROR
+
+fn main() -> Unit !{IO} = bad(quiet, false)

@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7, phase 1: `a` caps `b`'s row at pure through
+# `pure_slot` before `b`'s own row enters the group, and `b` prints. Reported at `b` with the
+# group message, whichever member is checked first (boundary_sibling_cap_mirror.spr); the
+# `_empty` pair puts a `{}` floor on `b`'s row before the cap.
+
+fn pure_slot(g: Int -> Int) -> Int = g(0)
+
+fn a(n: Int) -> Int = pure_slot(\m -> b(m))
+
+fn b(n) = let _ = print("x") in a(n)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(a(1)))

@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.13, D6 and item 8: `h`'s written `!{e}` is the ceiling of `g`'s
+# variable, which occurs only negatively, so `g` reads as `e` inside its `Maybe`, and the
+# call's `e` rises to `IO` with a printing `g`. The pure caller is under-declared, and is
+# rejected with rule 8's message.
+# boundary_ceiling_{list,record}.spr hold `g` in a list and in a record.
+
+fn quiet(s: String) -> Unit = ()
+
+fn h(f: a -> Unit !{e}, g, xs: List a) -> Unit !{e} =
+  match g with
+  | Just k -> list_each(k, xs)
+  | Nothing -> ()
+
+fn p(xs: List String) -> Unit = h(quiet, Just(\s -> print(s)), xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p(["x"])

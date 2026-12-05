@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.13 premise 1: `b` prints and calls `a`, whose written pure row
+# its body now exceeds through `b`'s placeholder. Reported at `a`; the mirror swaps the
+# members.
+
+fn a(n: Int) -> Int = if n == 0 then 0 else b(n - 1)
+#~^ ERROR
+
+fn b(n) = let _ = print("x") in a(n)
+
+fn main() -> Unit !{IO} = print(int_to_string(a(3)))

@@ -1,0 +1,17 @@
+module main
+
+# effect_unknown_callee_bad.spr with the hint applied.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn bad(f, c: Bool) -> Unit !{IO} =
+  let x = if c then f(()) else ()
+  in let _ = same(f, quiet)
+  in let _ = same(f, noisy)
+  in x
+
+fn main() -> Unit !{IO} = bad(quiet, false)

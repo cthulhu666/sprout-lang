@@ -1,0 +1,12 @@
+module main
+
+# boundary_sibling_cap.spr with the members in the other order.
+
+fn pure_slot(g: Int -> Int) -> Int = g(0)
+
+fn b(n) = let _ = print("x") in a(n)
+#~^ ERROR
+
+fn a(n: Int) -> Int = pure_slot(\m -> b(m))
+
+fn main() -> Unit !{IO} = print(int_to_string(a(1)))

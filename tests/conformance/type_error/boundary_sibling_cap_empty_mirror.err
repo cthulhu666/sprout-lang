@@ -1,0 +1,1 @@
+`b` performs IO, but a use in its binding group requires a pure function (spec-v0.md §7)

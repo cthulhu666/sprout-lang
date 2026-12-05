@@ -1,0 +1,20 @@
+module main
+
+# effect-handlers-v0.md §6.13, D5: an instance method keeps its written row with or without a
+# return type, so an unannotated method whose body prints is still under-declared. Its row
+# is its class's, which is pure here.
+
+class Describe a
+  fn describe(x: a) -> String
+
+type Noisy = Noisy
+
+instance Describe Noisy
+  fn describe(x: Noisy) =
+    do
+#~^ ERROR
+      print("noisy")
+      "noisy"
+
+fn main() -> Unit !{IO} =
+  print(describe(Noisy))

@@ -1,0 +1,14 @@
+module main
+
+# run/boundary_group_polarity.spr with a printing callback: both members read the callback
+# as pure, so it is a call mismatch. Read one member at a time, `a`'s parameter would have
+# taken its `!{IO}` ceiling and this program would run.
+
+fn io_slot(h: Int -> Int !{IO}) -> Int !{IO} = h(0)
+
+fn a(g, n) = let _ = io_slot(\u -> b(g, u)) in n
+
+fn b(k, n) = let _unused = \u -> a(k, u) in k(n)
+
+fn main() -> Unit !{IO} = print(int_to_string(a(\x -> let _ = print("p") in x, 5)))
+#~^ ERROR

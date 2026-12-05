@@ -14,7 +14,10 @@ fn io_with_var() -> types.Effect = types.effect_row(["IO"], ["e"])
 fn arrow(e: types.Effect) -> types.Type =
   types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
 
-fn bind(v: String, e: types.Effect) -> Dict types.Effect = dict_set(v, e, dict_empty())
+fn alias(v: String, w: String) -> Dict types.Effect = dict_set(v, types.effect_var(w), dict_empty())
+
+# A floor is a row of `IO` and rigid variables, keyed `@lo:`.
+fn floor(v: String, e: types.Effect) -> Dict types.Effect = dict_set("@lo:" ++ v, e, dict_empty())
 
 # `actual` against a slot, as a call argument is judged.
 fn into_slot(slot: types.Effect, actual: types.Effect) -> String =
@@ -33,24 +36,31 @@ fn exactly(a: types.Effect, b: types.Effect) -> String =
 fn gap(declared: types.Effect, inferred: types.Effect, performed: List String) -> String =
   match unifier.effect_report_gap(unifier.EffectReport("f", declared, inferred, pos(),
                                     types.scheme_quantified(Nil, types.type_int(), declared, Nil),
-                                    performed)) with
+                                    performed, unifier.RowWritten, unifier.NoFault)) with
   | unifier.NoGap -> "none"
   | unifier.GapIO -> "IO"
   | unifier.GapIOUnderVar v -> "IO under " ++ v
   | unifier.GapVarUnderPure v -> v ++ " under pure"
   | unifier.GapVarUnderIO v -> v ++ " under IO"
+  | unifier.GapGroupCap -> "group cap"
+  | unifier.GapUnwritable v -> "unwritable " ++ v
+  | unifier.GapSiblingRigid v sibling -> v ++ " from " ++ sibling
+  | unifier.GapSiblingRow v sibling -> v ++ " performed from " ++ sibling
 
 fn main() -> Unit !{IO} =
   run_suite("effect_io_row", [
-    check_eq("a member resolved to IO keeps the row's other variable",
-      unifier.apply_effect_subst(bind("e", types.effect_io), types.effect_row(Nil, ["e", "f"])),
+    check_eq("a member with an IO floor keeps the row's other variable",
+      unifier.effect_at_floor(floor("e", types.effect_io), types.effect_row(Nil, ["e", "f"])),
       types.effect_row(["IO"], ["f"])),
-    check_eq("a member resolved to a row joins its names",
-      unifier.apply_effect_subst(bind("e", types.effect_row(["IO"], ["g"])), types.effect_row(Nil, ["e", "f"])),
+    check_eq("a member with a row floor joins its names",
+      unifier.effect_at_floor(floor("e", types.effect_row(["IO"], ["g"])), types.effect_row(Nil, ["e", "f"])),
       types.effect_row(["IO"], ["g", "f"])),
-    check_eq("a row with IO and a resolved variable is not collapsed to IO",
-      unifier.apply_effect_subst(bind("f", types.effect_io), types.effect_row(["IO"], ["e", "f"])),
+    check_eq("a row with IO and a floored variable is not collapsed to IO",
+      unifier.effect_at_floor(floor("f", types.effect_io), types.effect_row(["IO"], ["e", "f"])),
       types.effect_row(["IO"], ["e"])),
+    check_eq("an aliased member resolves to the variable it points to",
+      unifier.apply_effect_subst(alias("e", "g"), types.effect_row(Nil, ["e", "f"])),
+      types.effect_row(Nil, ["g", "f"])),
 
     check_eq("an unbound row member stays beside a floored one",
       unifier.effect_at_floor(dict_set("@lo:f", types.effect_io, dict_empty()), types.effect_row(Nil, ["e", "f"])),

@@ -1,7 +1,8 @@
 module main
 
-# effect-handlers-v0.md §6.11, "Two halves": `slot` takes `k` at `!{e}`, so `k(())`
-# performs `e` and `h2` is under-declared.
+# effect-handlers-v0.md §6.11, "Two halves", as §6.13 settles it: `slot` takes `k` at
+# `!{e}` and `h2` writes a pure row, so `k`'s arrow is capped at pure and the declaration
+# checks. The caller passing a printing lambda is rejected at that call.
 
 fn same(x: a, y: a) -> Unit = ()
 
@@ -10,8 +11,8 @@ fn quiet(u: Unit) -> Unit = ()
 fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
 
 fn h2(slot: (Unit -> Unit !{e}) -> Unit, k) -> Unit = let _ = slot(k) in k(())
-#~^ ERROR
 
 fn p() -> Unit = h2(\g -> (), \u -> print("x"))
+#~^ ERROR
 
 fn main() -> Unit !{IO} = p()

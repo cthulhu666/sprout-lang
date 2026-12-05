@@ -39,6 +39,11 @@ export class Runner a
 export class Wrapped a
   fn accept(s: a, f: (Int -> Unit) !{IO}) -> Unit !{IO}
 
+# A function with no return type, whose row the group boundary infers (effect-handlers-v0.md
+# §6.13). Its scheme quantifies the variable it forwards, `(a -> Unit !{e}) -> List a -> Unit
+# !{e}`, and the encoded name must be one the decoder accepts.
+export fn pass(f, xs) = list_each(f, xs)
+
 export type Stderr = Stderr
 
 instance Sink Stderr

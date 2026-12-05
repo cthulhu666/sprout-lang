@@ -1,0 +1,16 @@
+module main
+
+# `f(())` is checked before `same(f, noisy)` fixes `f`. The callee is a variable at the
+# call, so the call demands an arrow with a fresh effect variable in place of a pure cap;
+# `noisy` meets that variable afterwards (effect-handlers-v0.md §6.9).
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy(u: Unit) -> Unit !{IO} = print("noisy")
+
+fn call_first(f) -> Unit !{IO} =
+  let x = f(())
+  in let _ = same(f, noisy)
+  in x
+
+fn main() -> Unit !{IO} = call_first(noisy)

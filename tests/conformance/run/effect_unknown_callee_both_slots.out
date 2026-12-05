@@ -1,0 +1,4 @@
+call_io_pure
+call_pure_io
+io_pure_call
+pure_io_call

@@ -1,0 +1,17 @@
+module main
+
+# boundary_sibling_cap.spr where `a` first ties `b` to a pure function, so `b`'s row holds
+# a `{}` floor before the cap.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn inc(n: Int) -> Int = n + 1
+
+fn pure_slot(g: Int -> Int) -> Int = g(0)
+
+fn a(n: Int) -> Int = let _ = same(b, inc) in pure_slot(\m -> b(m))
+
+fn b(n) = let _ = print("x") in a(n)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(a(1)))

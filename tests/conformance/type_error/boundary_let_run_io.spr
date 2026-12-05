@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.11's second non-goal, closed by §6.13: the top-level `let`'s
+# variable also occurs positively, so it reads as pure, and a rigid `e` is rejected with the
+# rigid-into-pure message.
+
+fn io_slot(g: Int -> Int !{IO}) -> Int !{IO} = g(0)
+
+let run = \g -> let _ = io_slot(g) in g
+
+fn h(f: Int -> Int !{e}) -> Int !{IO} = run(f)(1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(\n -> n)))

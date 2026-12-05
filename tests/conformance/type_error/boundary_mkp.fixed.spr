@@ -1,0 +1,9 @@
+module main
+
+# boundary_mkp.spr with the hint applied.
+
+fn mkp(s: String) = \u -> print(s)
+
+fn p() -> Unit !{IO} = mkp("x")(())
+
+fn main() -> Unit !{IO} = p()

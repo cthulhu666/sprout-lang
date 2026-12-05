@@ -1,0 +1,1 @@
+`main.two_hofs` names 2 effect variables (`e`, `d`), but a signature may quantify only one (spec-v0.md §7 rule 9) — write the same variable on every effect-polymorphic parameter, e.g. `f: a -> Unit !{e}, g: b -> Unit !{e}`

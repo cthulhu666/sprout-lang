@@ -1,0 +1,77 @@
+module main
+
+# effect-handlers-v0.md §6.13, D5: a declaration with no return type has its row inferred
+# and generalised, so each of these takes a printing callback from an `!{IO}` caller and
+# a pure one from anywhere. Each scheme keeps what its body learned about effects.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn quiet(u: Unit) -> Unit = ()
+
+fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
+
+fn loud(u: Unit) -> Unit !{IO} = print("loud")
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn run_pure2(g: Unit -> Unit) -> Unit = g(())
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn go(f, x) = f(x)
+
+fn pass(f, xs) = list_each(f, xs)
+
+fn mkp(s: String) = \u -> print(s)
+
+fn getrun(r) = let h = r.run in let _ = take_r(r) in h
+
+fn helper(x: String) = print(x)
+
+fn kb(k) -> Unit !{IO} = let _ = same(k, quiet) in let _ = pin(k) in k(())
+
+fn apply_io(f, x) -> Unit !{IO} = f(x)
+
+fn app_a(f) = both(f, inc, 7)
+
+fn app_b(f) = both(inc, f, 7)
+
+fn tup(p, f) =
+  match p with
+  | (x, y) -> f(x) + f(y)
+
+fn count(f, n) = if n == 0 then 0 else let _ = f(n) in count(f, n - 1)
+
+fn sum_with(f, xs) = list_fold(step, 0, xs)
+where
+  step = \ (acc, x) -> acc + f(x)
+
+fn pick(c: Bool) = if c then run_pure else run_pure2
+
+let twice_inc = inc >> inc
+
+fn main() -> Unit !{IO} =
+  do
+    go(\s -> print(s), "go")
+    pass(\s -> print(s), ["p1", "p2"])
+    mkp("mkp")(())
+    getrun(R(run = loud))(())
+    helper("helper")
+    kb(loud)
+    apply_io(\s -> print(s), "apply_io")
+    print(int_to_string(app_a(shout_inc)))
+    print(int_to_string(app_b(shout_inc)))
+    print(int_to_string(tup((1, 2), \n -> let _ = print("t") in n * 10)))
+    print(int_to_string(count(\n -> print(int_to_string(n)), 3)))
+    print(int_to_string(sum_with(\n -> n * 2, [1, 2, 3])))
+    pick(true)(\u -> ())
+    print(int_to_string(twice_inc(1)))

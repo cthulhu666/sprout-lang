@@ -1,0 +1,14 @@
+module main
+
+# boundary_sibling_rigid.spr with `a1` and `b1` signatures written in full.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn a1(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} =
+  if n == 0 then both(f, g, 1) else b1(g, n - 1)
+
+fn b1(k: Int -> Int !{e}, n: Int) -> Int !{e} = a1(inc, k, n)
+
+fn main() -> Unit !{IO} = print(int_to_string(a1(inc, inc, 1)))

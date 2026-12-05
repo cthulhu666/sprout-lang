@@ -1,0 +1,16 @@
+module main
+
+# boundary_app.spr with the hint applied.
+
+fn both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e} = f(g(n))
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout_inc(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn app(f) = both(f, inc, 7)
+
+fn p() -> Int !{IO} = app(shout_inc)
+
+fn main() -> Unit !{IO} = print(int_to_string(p()))

@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7: rule 9's limit reads the declaration as written, so two
+# effect variables named in the parameters of a declaration with no return type are rejected
+# although its row is inferred.
+
+fn two_hofs(f: Int -> Int !{e}, g: Int -> Int !{d}, n: Int) = f(g(n))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(two_hofs(\n -> n, \n -> n, 1)))

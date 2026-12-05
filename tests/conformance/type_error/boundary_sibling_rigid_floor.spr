@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 10, as a written-row member: `pass`'s inferred row holds
+# its own `e`, which reaches `s` through `pass`'s placeholder as a floor outside `s`'s
+# `!{IO}`. The variable belongs to a sibling's signature, so the message names it, not rule 8.
+
+fn print_cb(s: String) -> Unit !{IO} = print(s)
+
+fn pass(f: a -> Unit !{e}, xs: List a) = let _ = s in list_each(f, xs)
+
+fn s(xs: List String) -> Unit !{IO} = pass(print_cb, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = s(["x"])

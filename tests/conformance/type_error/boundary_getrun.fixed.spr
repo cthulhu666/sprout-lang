@@ -1,0 +1,15 @@
+module main
+
+# boundary_getrun.spr with the hint applied.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn loud(u: Unit) -> Unit !{IO} = print("loud")
+
+fn getrun(r) = let h = r.run in let _ = take_r(r) in h
+
+fn p() -> Unit !{IO} = getrun(R(run = loud))(())
+
+fn main() -> Unit !{IO} = p()

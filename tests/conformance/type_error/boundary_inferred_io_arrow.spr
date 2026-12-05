@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7: the same rejection when the label and the variable
+# meet on an arrow of the inferred type rather than in the declaration's own row. `h3c`
+# returns a function that prints and calls `f`.
+
+fn h3c(f: Int -> Int !{e}) = \x -> let _ = print("x") in f(x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h3c(\n -> n)(1)))

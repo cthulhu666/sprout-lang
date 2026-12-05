@@ -1,0 +1,13 @@
+module main
+
+# effect-handlers-v0.md §6.13, D6: a written `!{IO}` row is the ceiling of the body's
+# flexible variable, so `each_io` checks as `(a -> Unit !{IO}) -> List a -> Unit !{IO}` and
+# takes a printing callback and a pure one.
+
+fn each_io(f, xs) -> Unit !{IO} = list_each(f, xs)
+
+fn main() -> Unit !{IO} =
+  do
+    each_io(\s -> print(s), ["a", "b"])
+    each_io(\s -> (), ["c"])
+    print("done")

@@ -1,0 +1,14 @@
+module main
+
+# boundary_ceiling_maybe.spr with the hint applied.
+
+fn quiet(s: String) -> Unit = ()
+
+fn h(f: a -> Unit !{e}, g, xs: List a) -> Unit !{e} =
+  match g with
+  | Just k -> list_each(k, xs)
+  | Nothing -> ()
+
+fn p(xs: List String) -> Unit !{IO} = h(quiet, Just(\s -> print(s)), xs)
+
+fn main() -> Unit !{IO} = p(["x"])

@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 8: the commit reads each effect variable over every
+# member's type together. `b` takes `a`'s callback and returns it applied, so the variable
+# is also `b`'s own row (positive) and both members read it as pure, though in `a` alone it
+# occurs only in a parameter and its `!{IO}` ceiling would be the reading.
+
+fn io_slot(h: Int -> Int !{IO}) -> Int !{IO} = h(0)
+
+fn a(g, n) = let _ = io_slot(\u -> b(g, u)) in n
+
+fn b(k, n) = let _unused = \u -> a(k, u) in k(n)
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(a(\x -> x, 5)))
+    print(int_to_string(b(\x -> x + 1, 4)))

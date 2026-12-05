@@ -1,0 +1,42 @@
+module main
+import stdlib.mutable (MutVec, mutvec_new, mutvec_at, mutvec_truncate)
+import stdlib.argv as argv
+
+# BCE differential fixture (scripts/bce_gate.sh), effect-handlers-v0.md §6.13 premise 3:
+# `shrink` writes no return type, so its row is inferred and its effect field must say it
+# performs IO. Read as pure, `drain` would be versioned though its loop empties the vector it
+# indexes, and the check the second iteration needs would be gone. `total` is the loop that
+# stays versioned, so the gate still sees the pass fire.
+fn shrink(v) = mutvec_truncate(v, 0)
+
+fn total(v: MutVec Int, i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i >= n then acc
+  else
+    do
+      x <- mutvec_at(v, i)
+      total(v, i + 1, n, acc + x)
+
+fn drain(v: MutVec Int, i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i >= n then acc
+  else
+    do
+      x <- mutvec_at(v, i)
+      _ <- shrink(v)
+      drain(v, i + 1, n, acc + x)
+
+fn run_case(name: String, v: MutVec Int) -> Int !{IO} =
+  match name with
+  | "ok" -> total(v, 0, 6, 0)
+  | "shrink" -> drain(v, 0, 6, 0)
+  | _ -> 0 - 1
+
+fn main() -> Unit !{IO} =
+  do
+    v <- mutvec_new(6, 4)
+    _ <- print("before")
+    match argv.get(0) with
+    | Ok (Just name) ->
+        do
+          sum <- run_case(name, v)
+          print(`${name}:${sum}`)
+    | _ -> print("no case")

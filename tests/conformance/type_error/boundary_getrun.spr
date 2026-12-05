@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.13: `getrun` returns a field of its argument. `take_r(r)` fixes
+# `r` as an `R`, whose `run` field is `!{IO}`, so the returned function reads as `IO` in the
+# committed scheme and the pure caller is under-declared.
+
+type R = (run: Unit -> Unit !{IO})
+
+fn take_r(r: R) -> Unit = ()
+
+fn loud(u: Unit) -> Unit !{IO} = print("loud")
+
+fn getrun(r) = let h = r.run in let _ = take_r(r) in h
+
+fn p() -> Unit = getrun(R(run = loud))(())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

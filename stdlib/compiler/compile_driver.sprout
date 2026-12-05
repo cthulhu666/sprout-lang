@@ -181,6 +181,7 @@ fn effect_report_line(r: unifier.EffectReport) -> String =
     ++ unifier.effect_report_name(r) ++ ": declared "
     ++ types.effect_to_string(unifier.effect_report_declared(r)) ++ ", inferred "
     ++ types.effect_to_string(unifier.effect_report_inferred(r))
+    ++ (if unifier.effect_report_is_inferred(r) then " (inferred)" else "")
 
 # Every verdict other than `ok` is a REJECTION by `checker.enforce_effects`, and
 # that correspondence is the phase's whole value — a reader migrating a codebase
@@ -204,10 +205,24 @@ fn effect_report_line(r: unifier.EffectReport) -> String =
 # `docs/effect-enforcement-v0.md` all pin the token; it means "rule 9", not "a row
 # was inferred".
 fn effect_report_verdict(r: unifier.EffectReport) -> String =
-  if effect_report_is_gap(r) then "GAP"
+  if effect_report_is_gap(r) then gap_verdict(unifier.effect_report_gap(r))
   else if unifier.effect_report_is_impure_let(r) then "LET"
   else if unifier.effect_report_is_multi_var(r) then "ROW"
   else "ok"
+
+# The group boundary's three rejections each print a verdict of their own
+# (docs/effect-handlers-v0.md §6.13 item 7), where a rule-8 cell prints GAP.
+fn gap_verdict(gap: unifier.EffectGap) -> String =
+  match gap with
+  | unifier.GapGroupCap -> "group-cap"
+  | unifier.GapUnwritable _ -> "inferred-unwritable"
+  | unifier.GapSiblingRigid _ _ -> "sibling-rigid"
+  | unifier.GapSiblingRow _ _ -> "sibling-rigid"
+  | unifier.NoGap -> "GAP"
+  | unifier.GapIO -> "GAP"
+  | unifier.GapIOUnderVar _ -> "GAP"
+  | unifier.GapVarUnderPure _ -> "GAP"
+  | unifier.GapVarUnderIO _ -> "GAP"
 
 # Deliberately NOT a local copy. This phase's whole value is that a GAP line
 # predicts exactly what `checker.enforce_effects` will reject, so both read the
@@ -225,7 +240,8 @@ fn effect_report_is_gap(r: unifier.EffectReport) -> Bool =
 fn effect_report_is_var(r: unifier.EffectReport) -> Bool =
   let inferred = unifier.effect_report_inferred(r)
       own = unifier.effect_report_performed_vars(r)
-  in !types.effect_has_io(inferred)
+  in !unifier.effect_report_is_inferred(r)
+       && !types.effect_has_io(inferred)
        && any(\v -> !list_member(v, own), types.ftv_effect(inferred))
 
 # The two violation counts are disjoint by construction — one reads the inferred

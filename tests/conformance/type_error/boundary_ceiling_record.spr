@@ -1,0 +1,18 @@
+module main
+
+# boundary_ceiling_maybe.spr with `g` in a record. `keep` fixes the receiver, so the field read
+# is not deferred.
+
+type Holder b = (cb: b)
+
+fn keep(x: Holder b) -> Unit = ()
+
+fn quiet(s: String) -> Unit = ()
+
+fn h(f: a -> Unit !{e}, g, xs: List a) -> Unit !{e} =
+  let _ = keep(g) in let k = g.cb in list_each(k, xs)
+
+fn p(xs: List String) -> Unit = h(quiet, Holder(cb = \s -> print(s)), xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p(["x"])

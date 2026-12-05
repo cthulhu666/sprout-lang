@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.13: `go` calls its parameter, which is unknown at the call, and
+# writes no return type, so its row is inferred, `(a -> b !{e}) -> a -> b !{e}`: a printing
+# callback makes the pure caller perform IO.
+
+fn go(f, x) = f(x)
+
+fn p() -> Unit = go(\s -> print(s), "hi")
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

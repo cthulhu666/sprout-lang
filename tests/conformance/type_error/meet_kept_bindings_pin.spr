@@ -1,8 +1,8 @@
 module main
 
-# effect-handlers-v0.md §6.11, "Two halves": S2c-3 keeps master's bindings, so `k` still
-# reads as IO after `pin(k)` and `sneak_b` is rejected. Removing the binding before the
-# reads change would let this print from a pure caller. The other three programs are
+# effect-handlers-v0.md §6.11, "Two halves", as §6.13 settles it: `sneak_b` writes a pure row,
+# so `k(())` caps `k` at pure and the declaration checks. The caller passing a printing
+# lambda is rejected at that call. The other three programs are
 # meet_kept_bindings_{slot,ret,same}.spr.
 
 fn same(x: a, y: a) -> Unit = ()
@@ -12,8 +12,8 @@ fn quiet(u: Unit) -> Unit = ()
 fn pin(g: Unit -> Unit !{IO}) -> Unit = ()
 
 fn sneak_b(k) -> Unit = let _ = same(k, quiet) in let _ = pin(k) in k(())
-#~^ ERROR
 
 fn p() -> Unit = sneak_b(\u -> print("x"))
+#~^ ERROR
 
 fn main() -> Unit !{IO} = p()

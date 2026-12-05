@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.13, Compatibility: `f` is capped at `!{IO}` by the `Handler`
+# field, and the same variable is `register`'s own row, so it occurs in both polarities with
+# a ceiling and no floor, which reads as pure. A printing `f` is rejected at the caller.
+
+type Handler = (run: String -> Unit !{IO})
+
+fn print_cb(s: String) -> Unit !{IO} = print(s)
+
+fn register(f, xs) =
+  let h = Handler(run = f) in let _ = list_each(f, xs) in h
+
+fn p(xs: List String) -> Unit !{IO} =
+  let _ = register(print_cb, xs) in ()
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p(["x"])

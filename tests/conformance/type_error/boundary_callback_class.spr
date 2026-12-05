@@ -1,0 +1,13 @@
+module main
+
+# A callback called in the body shares the row's alias class (effect-handlers-v0.md §6.13
+# item 7), so a pure cap on it caps the row. Sound but narrower: only `f` must be pure.
+
+fn pure_slot(g: Int -> Int) -> Int = g(0)
+
+fn a(f, n) = let _ = pure_slot(f) in if n <= 0 then f(n) else b(f, n - 1)
+
+fn b(f, n) = let _ = print("x") in a(f, n)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(a(\m -> m, 2)))

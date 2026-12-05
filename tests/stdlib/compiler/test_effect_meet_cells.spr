@@ -16,9 +16,9 @@ import stdlib.compiler.unifier as unifier
 # Directional cells carry the kind of the failure (the table in §6.11); exact cells only
 # the verdict, since an exact failure is reworded for the invariant type.
 #
-# An "IO floor" is a binding as well as a floor: S2c-3 keeps master's bindings, so that
-# shape reads as IO. A rigid variable's written name is `e` on the value side and `f` on
-# the slot side. A cell the unifier gets wrong today fails here until S2c-3 lands.
+# A floor is a row of `IO` and rigid variables, and a variable is only aliased, never
+# bound to a row (§6.13 item 1). A rigid variable's written name is `e` on the value side
+# and `f` on the slot side.
 
 type Shape (..) =
   | Shape String types.Effect (List (String, types.Effect))
@@ -42,13 +42,18 @@ fn shape(i: Int, a: String, b: String, rig: String, written: String) -> Shape =
   else if i == 1 then Shape("IO", types.effect_io, [])
   else if i == 2 then Shape("var", types.effect_var(a), [])
   else if i == 3 then Shape("var floor {}", types.effect_var(a), [("@lo:" ++ a, types.effect_pure)])
-  else if i == 4 then
-    Shape("var floor IO", types.effect_var(a), [("@lo:" ++ a, types.effect_io), (a, types.effect_io)])
+  else if i == 4 then Shape("var floor IO", types.effect_var(a), [("@lo:" ++ a, types.effect_io)])
   else if i == 5 then Shape("var ceiling pure", types.effect_var(a), [("@hi:" ++ a, types.effect_pure)])
   else if i == 6 then Shape("var ceiling IO", types.effect_var(a), [("@hi:" ++ a, types.effect_io)])
   else if i == 7 then Shape("rigid", types.effect_var(rig), [("@rigid:" ++ rig, types.effect_var(written))])
   else if i == 8 then Shape("row {IO | 1 var}", types.effect_row(["IO"], [a]), [])
-  else Shape("row {IO | 2 vars}", types.effect_row(["IO"], [a, b]), [])
+  else if i == 9 then Shape("row {IO | 2 vars}", types.effect_row(["IO"], [a, b]), [])
+  else if i == 10 then
+    Shape("var floor {e}", types.effect_var(a),
+          [("@lo:" ++ a, types.effect_var(rig)), ("@rigid:" ++ rig, types.effect_var(written))])
+  else
+    Shape("var floor {IO, e}", types.effect_var(a),
+          [("@lo:" ++ a, types.effect_row(["IO"], [rig])), ("@rigid:" ++ rig, types.effect_var(written))])
 
 fn value_shape(i: Int) -> Shape = shape(i, "v", "w", "r", "e")
 
@@ -109,54 +114,61 @@ fn nth_or(xs: List String, i: Int, fallback: String) -> String =
   | [] -> fallback
   | [x | rest] -> if i == 0 then x else nth_or(rest, i - 1, fallback)
 
-let indices: List Int = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+let indices: List Int = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
-# Rows are the value's shape, columns the slot's, both in `shape`'s order.
-# The failures of a value that is IO or holds IO, and of a rigid one, are the same
-# across the rows that read alike, so those rows repeat.
+# Rows are the value's shape, columns the slot's, both in `shape`'s order. A floor is a
+# bound, not a binding, so a slot floored at IO still takes a rigid variable (it joins the
+# floor) and rejects a value capped pure (the floor does not fit the cap, §6.2 rule 3).
+# The failures of a value that is IO or holds IO are the same across the rows that read
+# alike, so those rows repeat.
 let io_row: List String =
-  ["io_pure", "ok", "ok", "ok", "ok", "io_pure", "ok", "io_rigid", "ok", "ok"]
+  ["io_pure", "ok", "ok", "ok", "ok", "io_pure", "ok", "io_rigid", "ok", "ok", "ok", "ok"]
 
 let directional_table: List (List String) = [
   # pure
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
   # IO
   io_row,
   # var, var floor {}
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
-  # var floor IO reads as IO
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  # var floor IO
   io_row,
-  # var ceiling pure, var ceiling IO. An `!{IO}`-capped variable bound to a rigid one
-  # is rejected until bindings become aliases (§6.11 "Verdicts", meet_rigid_alias.spr).
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "rigid_io", "ok", "ok"],
+  # var ceiling pure, var ceiling IO: a slot floor must fit the ceiling the value carries
+  ["ok", "ok", "ok", "ok", "io_pure", "ok", "ok", "ok", "ok", "ok", "rigid_pure", "io_pure"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "rigid_io", "rigid_io"],
   # rigid
-  ["rigid_pure", "rigid_io", "ok", "ok", "rigid_io", "rigid_pure", "rigid_io", "rigid_apart", "ok", "ok"],
+  ["rigid_pure", "rigid_io", "ok", "ok", "ok", "rigid_pure", "rigid_io", "rigid_apart", "ok", "ok", "ok", "ok"],
   # row {IO | 1 var}, row {IO | 2 vars}
   io_row,
-  io_row
+  io_row,
+  # var floor {e}, var floor {IO, e}
+  ["rigid_pure", "rigid_io", "ok", "ok", "ok", "rigid_pure", "rigid_io", "rigid_apart", "ok", "ok", "ok", "ok"],
+  ["io_pure", "rigid_io", "ok", "ok", "ok", "io_pure", "rigid_io", "io_rigid", "ok", "ok", "ok", "ok"]
 ]
 
 let exact_table: List (List String) = [
   # pure
-  ["ok", "reject", "ok", "ok", "reject", "ok", "ok", "reject", "reject", "reject"],
+  ["ok", "reject", "ok", "ok", "reject", "ok", "ok", "reject", "reject", "reject", "reject", "reject"],
   # IO
-  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"],
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok", "reject", "reject"],
   # var, var floor {}
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
-  # var floor IO reads as IO
-  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],
+  # var floor IO
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok", "ok", "ok"],
   # var ceiling pure
-  ["ok", "reject", "ok", "ok", "reject", "ok", "ok", "reject", "reject", "reject"],
+  ["ok", "reject", "ok", "ok", "reject", "ok", "ok", "reject", "reject", "reject", "reject", "reject"],
   # var ceiling IO
-  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "reject", "ok", "ok"],
+  ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "reject", "ok", "ok", "reject", "reject"],
   # rigid
-  ["reject", "reject", "ok", "ok", "reject", "reject", "reject", "reject", "reject", "reject"],
+  ["reject", "reject", "ok", "ok", "reject", "reject", "reject", "reject", "reject", "reject", "reject", "reject"],
   # row {IO | 1 var}, row {IO | 2 vars}
-  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"],
-  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok"]
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok", "ok", "ok"],
+  ["reject", "ok", "ok", "ok", "ok", "reject", "ok", "reject", "ok", "ok", "ok", "ok"],
+  # var floor {e}, var floor {IO, e}
+  ["reject", "reject", "ok", "ok", "ok", "reject", "reject", "reject", "ok", "ok", "ok", "ok"],
+  ["reject", "reject", "ok", "ok", "ok", "reject", "reject", "reject", "ok", "ok", "ok", "ok"]
 ]
 
 fn row_of(table: List (List String), i: Int) -> List String =
@@ -224,6 +236,25 @@ fn extra_cases() -> List TestCase =
       bound_of(bounds_after(value_shape(6), slot_shape(0)), "@hi:v") == Just(types.effect_pure)),
     check_true("an !{IO} ceiling meeting an !{IO} slot stays !{IO}",
       bound_of(bounds_after(value_shape(6), slot_shape(1)), "@hi:v") == Just(types.effect_io)),
+
+    # Floors are rows, and nothing binds a variable to a row (§6.13 item 1).
+    check_true("a rigid arrival joins an IO floor",
+      bound_of(bounds_after(value_shape(7), slot_shape(4)), "@lo:s") == Just(types.effect_row(["IO"], ["r"]))),
+    check_true("a rigid arrival joins a rigid floor",
+      bound_of(bounds_after(value_shape(7), slot_shape(10)), "@lo:s") == Just(types.effect_row(Nil, ["q", "r"]))),
+    check_true("IO joins a rigid floor",
+      bound_of(bounds_after(value_shape(1), slot_shape(10)), "@lo:s") == Just(types.effect_row(["IO"], ["q"]))),
+    check_true("a flexible value entering an open slot is aliased: the slot points to it",
+      unifier.apply_effect_subst(bounds_after(value_shape(2), slot_shape(2)), types.effect_var("s"))
+        == types.effect_var("v")),
+    check_true("the alias carries the slot's floor",
+      bound_of(bounds_after(value_shape(2), slot_shape(10)), "@lo:v") == Just(types.effect_var("q"))),
+    check_true("a row entering an open slot aliases its variable and floors its label",
+      bound_of(bounds_after(value_shape(8), slot_shape(2)), "@lo:v") == Just(types.effect_io)),
+    check_true("IO entering an open slot binds nothing",
+      bound_of(bounds_after(value_shape(1), slot_shape(2)), "s") == Nothing),
+    check_true("a rigid variable entering an open slot binds nothing",
+      bound_of(bounds_after(value_shape(7), slot_shape(2)), "s") == Nothing),
 
     # Rule 0.
     check_true("a rigid variable entering two flexible variables makes them one",

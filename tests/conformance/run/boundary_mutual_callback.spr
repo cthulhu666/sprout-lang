@@ -1,0 +1,16 @@
+module main
+
+# effect-handlers-v0.md §6.13: an unannotated mutually recursive pair taking a callback is
+# generalised over the callback's effect, so one pure use and one printing use (from an
+# `!{IO}` function) both check.
+
+fn ping(f, n) = if n == 0 then 0 else let _ = f(n) in pong(f, n - 1)
+
+fn pong(f, n) = if n == 0 then 0 else let _ = f(n) in ping(f, n - 1)
+
+fn pure_use() -> Int = ping(\n -> n, 3)
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(pure_use()))
+    print(int_to_string(pong(\n -> print(int_to_string(n)), 3)))

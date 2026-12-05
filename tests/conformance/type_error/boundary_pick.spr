@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.13: `pick` has no return type, and its two branches take a
+# callback at a pure slot. Its committed scheme is `Bool -> (Unit -> Unit) -> Unit`, so a
+# printing callback is a call mismatch.
+
+fn run_pure(g: Unit -> Unit) -> Unit = g(())
+
+fn run_pure2(g: Unit -> Unit) -> Unit = g(())
+
+fn loud(u: Unit) -> Unit !{IO} = print("loud")
+
+fn pick(c: Bool) = if c then run_pure else run_pure2
+
+fn p() -> Unit !{IO} = pick(true)(loud)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = p()

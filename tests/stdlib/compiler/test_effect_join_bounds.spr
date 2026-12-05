@@ -137,6 +137,8 @@ fn main() -> Unit !{IO} =
     check_eq("two pure arrows join pure",
       join(pure_arrow(), pure_arrow()),
       "(Int -> Int) -> Int -> Int"),
+    # The slot's variable holds an `!{IO}` ceiling and nothing is bound to IO, and a message
+    # reads the ceiling (§6.13 item 8), so the join renders as it always did.
     check_eq("two IO arrows join IO",
       join(io_arrow(), io_arrow()),
       "(Int -> Int !{IO}) -> Int -> Int !{IO}"),

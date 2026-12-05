@@ -1,0 +1,16 @@
+module main
+
+# An unknown callee called with a lambda argument takes the push-down path, and a later
+# `same(f, noisy_cb)` floors its effect at IO (effect-handlers-v0.md §6.9), so `pd` is
+# under-declared.
+
+fn same(x: a, y: a) -> Unit = ()
+
+fn noisy_cb(g: Unit -> Unit) -> Unit !{IO} = print("noisy_cb")
+
+fn pd(f) -> Unit =
+  let _ = f(\u -> u)
+  in same(f, noisy_cb)
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = pd(noisy_cb)

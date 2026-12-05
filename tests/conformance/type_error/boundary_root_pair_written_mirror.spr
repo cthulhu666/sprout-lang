@@ -1,0 +1,10 @@
+module main
+
+# boundary_root_pair_written.spr with the members in the other order.
+
+fn b(n) = let _ = print("x") in a(n)
+
+fn a(n: Int) -> Int = if n == 0 then 0 else b(n - 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(a(3)))

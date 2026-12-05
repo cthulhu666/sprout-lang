@@ -1,0 +1,7 @@
+module main
+
+# boundary_inferred_io_rigid_mirror.spr with `!{IO}` on the parameter's arrow in place of `!{e}`.
+
+fn h3(f: Int -> Int !{IO}, x) = let y = f(x) in let _ = print("x") in y
+
+fn main() -> Unit !{IO} = print(int_to_string(h3(\n -> n, 1)))
