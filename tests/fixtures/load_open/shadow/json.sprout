@@ -1,0 +1,5 @@
+module json
+
+# A user file named like a stdlib module. `:load` opens it by its path, not the stdlib's file.
+
+let shadow_marker: Int = 77

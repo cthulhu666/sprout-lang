@@ -289,6 +289,11 @@ export fn arity_marker_key(ctor: String) -> String = "@arity:" ++ ctor
 # (infer.record_is_abstract_here). A session writes it through the checker's `extra`.
 export fn opens_marker_key(module: String) -> String = "@opens:" ++ module
 
+# The entry's own module, its name in the marker's type (infer.entry_module_of guesses it from
+# the entry's declarations, which an empty session buffer does not have). A buffer with a
+# `module` header supplies it through the checker's `extra`; see `bundler.entry_module_markers`.
+export let entry_module_marker: String = "@entry_module"
+
 # The declared parameter count an `@arity:` marker holds (infer.arity_marker writes it).
 export fn arity_marker_count(marker: Scheme) -> Maybe Int =
   let TConst id = scheme_type(marker) else Nothing

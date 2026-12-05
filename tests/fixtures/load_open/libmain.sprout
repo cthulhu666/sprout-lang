@@ -1,0 +1,5 @@
+# A legal library: a `main` that takes a parameter is not an entry point.
+
+fn lib_helper(n: Int) -> Int = n + 1
+
+fn main(n: Int) -> Int = n

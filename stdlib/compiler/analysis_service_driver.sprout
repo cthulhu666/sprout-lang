@@ -1167,8 +1167,10 @@ fn load_candidate(sess: SessionState, path: String) -> Candidate !{IO} =
 fn update_candidate(sess: SessionState, kind: String, line: String) -> Candidate !{IO} =
   if kind == "load" then load_candidate(sess, line)
   else if kind == "reload" then
+    # Planned again from the stored path, as the client does and as a load of the same path
+    # does (which keeps the prompt's state): an edit to the header can change the plan.
     match session_loaded(sess) with
-    | Just _ -> CandidateOk(sess)
+    | Just plan -> load_candidate(sess, plan.path)
     | Nothing -> CandidateErr(error_response("nothing is loaded; use :load FILE"))
   else CandidateOk(session_add_line(sess, kind, line))
 
@@ -1203,9 +1205,11 @@ fn commit_if_checks(session_id: Int, sessions: Dict SessionState, new_sess: Sess
 # A failure while a file is loaded. Diagnostics carry a position and no file: a type error in
 # the loaded file reads `5:19` exactly as one in the session buffer does, and an error in the
 # file's parse or imports has its position zeroed and its path in the message. So the file is
-# checked on its own, as the entry, where every position is its own. If that fails, the failure
-# is the file's and is reported as `path:line:col: message`; if the file is fine, `response`
-# stands. The session check decides what is accepted; this only places the error.
+# checked the way the session sees it, as an opened module under an empty session buffer, where
+# every position is its own. Not as the entry: the entry rules (`main`'s signature) do not apply
+# to a library. If that fails, the failure is the file's and is reported as
+# `path:line:col: message`; if the file is fine, `response` stands. The session check decides
+# what is accepted; this only places the error.
 fn locate_in_file(sess: SessionState, state: StartupState, response: json.Json) -> json.Json !{IO} =
   match session_loaded(sess) with
   | Nothing -> response
@@ -1217,13 +1221,10 @@ fn response_failed(response: json.Json) -> Bool =
   | Nothing -> false
 
 fn locate_in_plan(plan: module_loader.LoadPlan, state: StartupState, response: json.Json) -> json.Json !{IO} =
-  match fs.read_text(plan.path) with
-  | Err _ -> response
-  | Ok src ->
-      do
-        result <- compiler.compile_source_at_with_cache_roots(src, plan.path,
-          source.StdlibRoot(state_stdlib_root(state)), [plan.root], state_cache(state))
-        located_failure(plan.path, result, response)
+  do
+    let bare = SessionState(vec_empty(), vec_empty(), Just(plan))
+    result <- check_in_env(rebuild_session_source(bare), state, session_env(bare, state))
+    located_failure(plan.path, result, response)
 
 fn located_failure(path: String, result: compiler.CompileResult, otherwise: json.Json) -> json.Json =
   match result with

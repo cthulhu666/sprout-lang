@@ -1,0 +1,9 @@
+module testsupport.envvar
+
+# Its header does not match its path, and the working directory (the repo root) already has a
+# different file at that module's path. Loading this would give two modules one name, and the
+# same top-level name `read` twice.
+
+fn read(name: String) -> Maybe String !{IO} = Nothing
+
+let clash_marker: Int = 1

@@ -91,6 +91,17 @@ fn main() -> Unit !{IO} =
     assert_true(state, "an opened module's private record is read in eval: " ++ failure_of(field_ir),
       calls("ldo.mathy.make_pt", ir_of(field_ir)))
 
+    field_empty_ir <- eval("", "make_pt(3).px", compiler.PrintValue, cache)
+    assert_true(state, "and with an empty buffer: " ++ failure_of(field_empty_ir),
+      calls("ldo.mathy.make_pt", ir_of(field_empty_ir)))
+    field_inst_ir <- eval("type Local = | Local\n\ninstance ToString Local\n  fn to_string(x: Local) -> String = \"l\"\n",
+      "make_pt(3).px", compiler.PrintValue, cache)
+    assert_true(state, "and after an instance declaration: " ++ failure_of(field_inst_ir),
+      calls("ldo.mathy.make_pt", ir_of(field_inst_ir)))
+    leak_ir <- eval("import ldo.other as oth\n", "oth.mk(1).x", compiler.PrintValue, plain)
+    assert_true(state, "an imported module's record stays abstract in eval with an empty buffer: " ++ failure_of(leak_ir),
+      ir_of(leak_ir) == "" && string.contains("is abstract here", failure_of(leak_ir)))
+
     extern_ir <- eval("", "__ldo_priv_add(1, 2)", compiler.PrintValue, cache)
     assert_true(state, "an opened module's private extern is evaluated: " ++ failure_of(extern_ir),
       ir_of(extern_ir) != "")

@@ -357,6 +357,13 @@ export fn open_markers(load_env: LoadEnv) -> List (String, types.Scheme) =
   | Nothing -> Nil
   | Just target -> [(types.opens_marker_key(module_loader.open_target_module(target)), types.mono(types.TConst(types.type_id("opened"))))]
 
+# The entry's own module as its header names it, for the checker's `extra`. A buffer with no
+# declarations has nothing to read it off; a headerless entry is `$entry` and needs no marker.
+export fn entry_module_markers(src: String) -> List (String, types.Scheme) =
+  match scan_module_name(src) with
+  | "" -> Nil
+  | name -> [(types.entry_module_marker, types.mono(types.TConst(types.type_id(name))))]
+
 # Each import with its path, or the first import that resolves to no path.
 fn resolve_specs(specs: List module_loader.ImportSpec, roots: module_loader.ModuleRoots) -> Result module_loader.ImportSpec (List (String, module_loader.ImportSpec)) =
   match specs with

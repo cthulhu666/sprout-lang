@@ -282,13 +282,12 @@ fn update_load(session: StatefulSession, kind: String, abs: String,
           else Ok((StatefulSession(id, imports, declarations, Just(abs)), module_loader.describe_load(plan)))
 
 # What a load of a different file dropped, for `:load`'s line; empty when it dropped nothing.
+# No counts: the mirrors append a redefinition the server replaced, so their length is not the
+# number of declarations the session held.
 fn describe_cleared(declarations: Int, imports: Int) -> String =
-  match [count_noun(n, noun) for (n, noun) in [(declarations, "prompt declaration"), (imports, "import")] if n > 0] with
+  match [noun for (n, noun) in [(declarations, "prompt declarations"), (imports, "imports")] if n > 0] with
   | [] -> ""
-  | parts -> "; cleared " ++ string.join(", ", parts)
-
-fn count_noun(n: Int, noun: String) -> String =
-  int_to_string(n) ++ " " ++ noun ++ (if n == 1 then "" else "s")
+  | parts -> "; cleared " ++ string.join(" and ", parts)
 
 export fn eval_in_session(session: StatefulSession, expr: String) -> Result String (Vec String) !{IO} =
   match session with
