@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# `codepoint_to_string` as the C builtin (baseline) against
-# `char_to_string(char_from_codepoint(cp))` in Sprout (candidate). Same bench source, two binaries,
-# run interleaved so machine load lands on both alike. Prints min, median and spread per row,
-# as bench/native_runtime/bench.sh does.
+# The old `char_to_str` C builtin (baseline) against `codepoint_to_string`, its Sprout
+# replacement (candidate). Same bench source, two binaries, run interleaved so machine load lands
+# on both alike. Prints min, median and spread per row, as bench/native_runtime/bench.sh does.
+#
+# The builtin exists only before 45521571, where the function is `char_to_str`: build the
+# baseline there with this bench source's calls renamed back.
 #
 # usage: bench.sh build <name>      build bin/<name> from the checked-out tree
 #        bench.sh run [rounds]      compare bin/baseline with bin/candidate (default 15)
@@ -25,7 +27,7 @@ ROWS=(
 case "${1:-}" in
   build)
     cd "$REPO"
-    mise exec -- just compile-native "$DIR/codepoint_to_string_bench.sprout" "$BIN/${2:?name}" > /dev/null 2>&1
+    mise exec -- just compile-native "$DIR/codepoint_to_string_bench.sprout" "$BIN/${2:?name}" > /dev/null
     ;;
   run)
     ROUNDS="${2:-15}"

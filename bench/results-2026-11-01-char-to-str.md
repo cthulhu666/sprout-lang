@@ -1,9 +1,9 @@
 # `char_to_str` in Sprout — 2026-11-01
 
-`bench/char_to_str/bench.sh run <rounds>`, on `7a2f04b9`, after `bench.sh build baseline` on
-master and `bench.sh build candidate` on the branch. The no-slower check
-[runtime-memory-safety-v0.md](../docs/runtime-memory-safety-v0.md) stage 2 asks for before the
-`char_to_str` builtin is deleted.
+`bench/codepoint_to_string/bench.sh run <rounds>` (then `bench/char_to_str/`), on `7a2f04b9`,
+after `bench.sh build baseline` on master and `bench.sh build candidate` on the branch. The
+no-slower check [runtime-memory-safety-v0.md](../docs/runtime-memory-safety-v0.md) stage 2 asks
+for before the `char_to_str` builtin is deleted. `char_to_str` is now `codepoint_to_string`.
 
 Machine: Apple M3 Pro, built with `just compile-native`. Load average 8–15 during both runs. One
 row per UTF-8 length of the result, 10M calls each; 4 bytes is the slowest input.
