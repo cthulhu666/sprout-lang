@@ -4,9 +4,10 @@ Stage 1b's rescreen ([ordmap-v0.md](../docs/ordmap-v0.md) §5), after the per-st
 `str_compare` off the rooting list (#974), the result worker's self-TCO (#978) and its unboxed
 constructor exits (#980). Same bench, rows and keys as
 [the first screen](results-2026-12-04-ordmap-screen.md). `bench/ordmap/bench.sh run 9` on
-`b24ca8fd`, Apple M3 Pro. Load 5.72 at the start, 4.14 at the end: above §6's bound of 4, so
-the 1e5 rows are noisy (spread up to 46%). Every row's `check=` agrees across `dict`, `spec` and
-`nospec`.
+`b24ca8fd`, Apple M3 Pro. Load 5.72 at the start, 4.14 at the end: above §6's bound of 4, and
+the machine did not get below it that day. The 1e5 rows are noisy (spread up to 46%). The
+verdict rests on the 1e3 rows, whose spreads are 3–6%, within the 1.8–6.8% §6 quotes for a quiet
+machine. Every row's `check=` agrees across `dict`, `spec` and `nospec`.
 
 ## Medians, ns per op, `spec` build (min in brackets where the spread is above 15%)
 
@@ -30,11 +31,12 @@ the 1e5 rows are noisy (spread up to 46%). Every row's `check=` agrees across `d
 | pair | insert | 1e5 | 1217.3 (1037.1) | 895.3 | 0.74 (0.79) | 0.81 |
 
 `OrdMap` against itself on 12-04: `String` hit 1e3 117.9 → 74.8 ns (−37%), miss 115.9 → 89.7
-(−23%), `Int` hit 37.9 → 24.6 (−35%), pair hit 126.7 → 114.7 (−9%). Inserts are unchanged
-(380.9 → 378.6): the levers touched `get`, not `insert`.
+(−23%), `Int` hit 37.9 → 24.6 (−35%), pair hit 126.7 → 114.7 (−9%). `String` inserts did not
+move: 380.9 → 378.6 at 1e3; at 1e5 the median fell 1210.5 → 1104.9, but the mins agree (1006.8,
+1021.4), so that is noise.
 
 Specialisation, `OrdMap` `nospec` over `spec`: hits 1.25 (str 1e3), 2.36 (int 1e3), 1.25
-(pair 1e3); inserts 1.02–1.06.
+(pair 1e3); inserts 1.02–1.05 at 1e3, 0.99–1.08 at 1e5.
 
 ## Reading
 
@@ -42,10 +44,10 @@ Specialisation, `OrdMap` `nospec` over `spec`: hits 1.25 (str 1e3), 2.36 (int 1e
   sizes, by 1.3× to 4×.
 - **String lookups on a small map now match the C map:** hits 0.95, misses 1.02. Inserts stay
   1.12×.
-- **Projection for the self-compile**, as 12-04 did it: walks are 8–10% of user time and inserts
-  about 6% (dict-representation-v0 §6). Walks at 0.95–1.02 give −0.5% to +0.2%; inserts at 1.12
-  give +0.7%. About +0.2% to +0.9%, against §6.1's bound of +2% (12-04: +3% to +6%). The screen
-  passes; stage 2 measures the real number.
+- **Projection for the self-compile:** walks are 8–10% of user time and inserts about 6%
+  (dict-representation-v0 §6); 63% of walks miss (§1 there). Walks at 0.37 × 0.95 + 0.63 × 1.02
+  ≈ 0.99 give about −0.05%; inserts at 1.12 give +0.7%. About +0.7%, against §6.1's bound of +2%
+  (12-04: +3% to +6%, unweighted). The screen passes; stage 2 measures the real number.
 
 ## Full table
 

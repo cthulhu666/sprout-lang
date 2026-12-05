@@ -116,14 +116,15 @@ A cheap check before stage 2: if R is far outside what §6.1 allows, stop here a
 *Result, 2026-12-04* (`bench/results-2026-12-04-ordmap-screen.md`): §6.5 passes, `Int` and
 `(Int, Int)` keys 1.2–3× faster than `int_to_string` plus `Dict`. `String` lookups on a 1e3 map
 are 1.3–1.5× slower, about 1× at 1e5; the self-compile's maps are small, so this projects +3% to
-+6% against §6.1's +2%. Stage 2 waits on the per-step lever: profile `get` at `String` and fix
-the largest cost in the compiler, then screen again.
++6% against §6.1's +2%. ~~Stage 2 waits on the per-step lever: profile `get` at `String` and
+fix the largest cost in the compiler, then screen again.~~ Done; see the rescreen below.
 
 *Rescreen, 2026-12-05* (`bench/results-2026-12-05-ordmap-rescreen.md`), after three compiler
 levers: `str_compare` stopped rooting (#974), the result worker loops on its own tail calls
 (#978) and returns constructor exits unboxed (#980). `String` lookups on a 1e3 map are now 0.95×
-(hit) and 1.02× (miss) the C map; inserts stay 1.12×. That projects +0.2% to +0.9% against
-§6.1's +2%. The screen passes; stage 2 is next.
+(hit) and 1.02× (miss) the C map; inserts stay 1.12×. Weighted by the 63% miss rate, that
+projects about +0.7% against §6.1's +2%. Load was 4.1–5.7, above §6's bound; the 1e3 rows that
+decide it have 3–6% spread. The screen passes; stage 2 is next.
 
 **Stage 2: the swap, on a scratch branch never merged.** Copy the tree into the prelude, with
 constructors named `DictTip`/`DictBin` so they cannot clash with a user's `Tip` or `Bin`, and
