@@ -532,6 +532,21 @@ as for TCO. A box that is not a phi (a single exit built in the repack's own blo
 Pinned by `tests/stdlib/compiler/test_ir_worker_unboxed_exits.spr` and
 `tests/stdlib/test_cpr_worker_unboxed_exits.spr` (also a stress file).
 
+### Result-worker tail closure
+
+A function that is only tail-called by a worker (`dtree_get` under `dict_get`) is matched by no
+caller, so scanning alone gave it no worker, and `@dict_get_worker` called the boxed `dtree_get`,
+which built a `Just` per hit for the repack to take apart. `worker_plan` closes the collected set
+over tail calls (`close_over_tail_calls`, to a fixpoint, so f -> g -> h gets all three): a worker
+`f`'s tail position (`tail_calls`: both `if` arms, the sole constructor arm of a non-tuple match,
+the positions `translate_tail_unboxed` walks) that directly calls a top-level fn `g` adds `g`,
+and `translate_tail_chain` then routes the call to `@g_worker`. `g` needs a Sprout body (an extern
+gets none), a known result representation (`cpr_result_known`), a free `@g_worker` name, and a
+group other than `f`'s, as the chain itself requires. The closure is shadow-free, a superset of
+what the chain routes. It runs on the post-specialisation program, so it names `dtree_get$spec_String`.
+Pinned by `tests/stdlib/compiler/test_ir_worker_tail_chain.spr` and
+`tests/stdlib/test_cpr_worker_tail_chain.spr`.
+
 ## Argument CPR (`_argw` workers)
 
 Design: [arg-cpr-v0.md](arg-cpr-v0.md). `f(a, g(x))`, where `f`'s body is `match p_k with` simple
