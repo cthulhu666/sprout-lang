@@ -870,7 +870,7 @@ covered only the runtime types. A user type launders too: `type S a = | S (a -> 
 lets a pure function call an `!{IO}` callback (found by the Lean model's review).
 The rule now: each parameter's variance is computed from where it appears in the
 constructor fields, to a fixed point. The runtime types are listed (`Ref` and `Vector`
-invariant, `Map` covariant). Nothing is written by the user. The default above still
+invariant; `Map` was covariant while it existed). Nothing is written by the user. The default above still
 holds: **a parameter no field mentions is invariant.** A first draft made it covariant,
 and `type Chan a = | Chan Int` (`stdlib/chan.sprout`) then laundered: `chan_send` on a
 `Chan (Int -> Unit)` passed as a `Chan (Int -> Unit !{IO})`, then `chan_recv`, hands a pure

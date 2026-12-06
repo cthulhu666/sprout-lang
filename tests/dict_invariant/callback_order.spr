@@ -1,0 +1,24 @@
+module main
+
+# `fmap`, `filter_values`, `filter_map_values` and `partition_values` on a `Dict` call their
+# callback in ascending key order (spec: `Dict` instances). The callback accepts the value of the
+# smallest key, "a" = 1, and panics on any other, so stderr names the second value it was called
+# on: 2 in ascending order, where a root-first order says 4 and a post-order (left, right, node)
+# says 3 on the tree the seven keys build. scripts/dict_invariant_gate.sh builds this four times,
+# `which` at 0 to 3, and reads stderr.
+
+let which = 0
+
+fn boom(v: Int) -> Int = if v == 1 then v else panic("second-value=" ++ int_to_string(v))
+
+fn boom_bool(v: Int) -> Bool = if v == 1 then true else panic("second-value=" ++ int_to_string(v))
+
+fn boom_maybe(v: Int) -> Maybe Int =
+  if v == 1 then Just(v) else panic("second-value=" ++ int_to_string(v))
+
+fn main() -> Unit !{IO} =
+  let d = dict_from_list([("d", 4), ("b", 2), ("a", 1), ("e", 5), ("c", 3), ("f", 6), ("g", 7)])
+  in if which == 0 then print(dict_entries(fmap(boom, d)))
+     else if which == 1 then print(dict_entries(filter_values(boom_bool, d)))
+     else if which == 2 then print(dict_entries(filter_map_values(boom_maybe, d)))
+     else print(dict_entries(match partition_values(boom_bool, d) with | (yes, _) -> yes))

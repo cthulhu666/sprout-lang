@@ -1,0 +1,24 @@
+module main
+
+# `dict_remove` and `set_remove` of an absent key return their input: no path copy, no new node.
+# scripts/dict_invariant_gate.sh builds this twice, with `rounds` at 0 and at 1000, runs both with
+# SPROUT_DEBUG_ALLOC=1 and requires the allocation counts to be equal. Anything allocated per call,
+# a rebuilt path or a wrapper box, shows up as 1000 more objects.
+#
+# The loops allocate nothing themselves: the key is a literal, the counter is an Int and the dicts
+# are threaded through the tail call.
+
+let rounds = 1000
+
+fn remove_dict(i: Int, n: Int, d: Dict Int) -> Dict Int =
+  if i >= n then d else remove_dict(i + 1, n, dict_remove("absent", d))
+
+fn remove_set(i: Int, n: Int, s: Set) -> Set =
+  if i >= n then s else remove_set(i + 1, n, set_remove("absent", s))
+
+fn main() -> Unit !{IO} =
+  let d = dict_from_list([("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5)])
+      s = set_from_list(["a", "b", "c", "d", "e"])
+      d2 = remove_dict(0, rounds, d)
+      s2 = remove_set(0, rounds, s)
+  in print(int_to_string(vec_length(dict_keys(d2)) + list_length(set_to_list(s2))))

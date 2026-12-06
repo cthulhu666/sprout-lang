@@ -1,0 +1,9 @@
+module main
+
+# `Map` was the C runtime's tree handle, a built-in type name no program could declare a value of.
+# `Dict` and `Set` are prelude code now: in a type position `Map` is an unknown type.
+
+fn count(m: Map Int) -> Int = 0
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

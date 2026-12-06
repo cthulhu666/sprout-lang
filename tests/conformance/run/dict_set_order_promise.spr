@@ -1,0 +1,17 @@
+module main
+
+# `Dict` and `Set` walk their keys ascending in `String` order, the byte order of the UTF-8
+# (spec §Dict and Set: order and keys): "" first, "10" before "9", "B" before "a". Insertion
+# order does not show, and a replaced value keeps its key's place.
+
+fn main() -> Unit !{IO} =
+  let d = dict_from_list([("b", 2), ("10", 3), ("a", 1), ("9", 4), ("B", 5), ("", 0), ("b", 20)])
+      s = set_from_list(["b", "10", "a", "9", "B", "", "a"])
+  in do
+    print(dict_keys(d))
+    print(dict_values(d))
+    print(dict_entries(d))
+    print(dict_entries_with_prefix("1", d))
+    print(set_to_list(s))
+    print(d)
+    print(s)

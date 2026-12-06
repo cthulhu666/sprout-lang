@@ -8042,13 +8042,13 @@ fn pure_typed_err(pos: source.SourcePos, msg: String) -> typed_ast.TypedResult !
     typed_ast.TypedErr(pos, msg)
 
 let c_runtime_type_names: List String =
-  ["Vector", "Map", "Ref"]
+  ["Vector", "Ref"]
 
 let primitive_type_names: List String =
   ["Int", "Double", "Bool", "String", "Char", "Unit", "Bytes"]
 
 # Built-in type names, valid without a declaration: the language primitives
-# plus the opaque C-runtime types stdlib declarations name (Vector, Map, Ref).
+# plus the opaque C-runtime types stdlib declarations name (Vector, Ref).
 let builtin_type_names: List String =
   primitive_type_names ++ c_runtime_type_names
 

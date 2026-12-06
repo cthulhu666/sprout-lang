@@ -1,7 +1,8 @@
 # `OrdMap`: an ordered map with any `Ord` key (v0, 2026-12-04)
 
-**Status:** approved 2026-12-04 for stages 1a, 1b and 2. Not normative until stage 3 lands in
-[spec-v0.md](spec-v0.md). The design for the `BACKLOG.md` P2 **`Dict`/`Set` take only `String`
+**Status:** approved 2026-12-04 for stages 1a, 1b and 2; stage 3 approved 2026-12-06 and landing as PRs
+A1, A2a, A2b and B (§5). A1 is in [spec-v0.md](spec-v0.md) (order, key retention); the rest is not
+normative until A2b. The design for the `BACKLOG.md` P2 **`Dict`/`Set` take only `String`
 keys**; if stage 3 lands, it withdraws [sorted-dict-v0.md](sorted-dict-v0.md).
 A hash map is a later, separate design (§11).
 
@@ -34,7 +35,7 @@ Goals:
 - `OrdMap k v where Ord k` and `OrdSet a where Ord a`: persistent, sealed, O(log n) lookup, insert
   and remove, iteration in ascending key order **by promise**.
 - If stage 2 passes: `Dict` and `Set` become this tree, the C map and its externs are deleted, and
-  every caller migrates once.
+  every caller migrates once (stage 3 is four PRs; see §5).
 
 Non-goals:
 
@@ -79,7 +80,7 @@ time today. The node is 40 bytes, like the C `BSTNode`, which is also a GC objec
 (`sprout_alloc_bst_node`), so allocation per insert does not change.
 
 **Modules.** `stdlib/ordmap.sprout` and `stdlib/ordset.sprout`, outside the prelude, so stage 1
-changes neither the seed nor any golden IR. Unprefixed names used qualified (`ordmap.get`), per
+changes neither the seed nor any golden IR. Stage 3 deletes them (A2b); the prelude holds the tree. Unprefixed names used qualified (`ordmap.get`), per
 `docs/guidelines.md`; data last, as `dict_get`.
 
 | `OrdMap`, shared with `Dict` | `OrdMap`, ordered only |
@@ -139,42 +140,62 @@ release ships, was +6.6%. The tree lookup had no CPR worker, so every hit alloca
 §6.1 passes. Both runs broke §6's load bound, and the baseline drifted 4.2% between them, so the
 +0.9% bounds the cost at about 2% rather than measuring it. §6.6 fails on `rooting-cost-gate`'s
 `map` floor alone: that arm counts C maps, and the tree allocates none. Accepted for stage 2;
-stage 3 must replace the arm before it lands. `nospec` costs 9%. The tree is generic
+A1 drops the arm (the objects arm prices the rooting pass now, docs/gates.md). `nospec` costs 9%. The tree is generic
 `DictTree k v`, a type the prelude does not export, but its `DictTip`/`DictBin` constructors are
 global (§10). **Stage 2 passes on speed**; stage 3 waits on §10, decided 2026-12-05: per-name
 export filtering for the prelude first, then seal `Dict`, `Set` and `Vec`.
 
-**Stage 3: the migration, only if stage 2 passes and §10 is decided.**
+**Stage 3: the migration, approved 2026-12-06 after stage 2 passed and §10 landed.** Four PRs,
+because the committed seed calls the `map_*` externs and `just refresh-seed` links it against the
+current runtime: the C map stays until the Sprout side stops naming it (debugging.md §Builtin-Removal
+Bridge, step 1).
 
-- **Order of commits.** `just refresh-seed` links the committed seed against the current runtime,
-  and the seed calls the `map_*` externs. So commit A migrates and reseeds with the C map still
-  present; commit B deletes the C map. `just pr-rebase` keeps working across both.
-- **Prelude.** `Dict` and `Set` are the tree; every `dict_*`/`set_*` gains the key variable and
-  `where Ord k`; `dict_entries_with_prefix` takes `Dict String v`. `stdlib/ordmap.sprout` and
-  `ordset.sprout` are deleted, or become the prelude's names (§10).
-- **Callers.** A token-aware rewrite in type positions only: `Dict X` → `Dict String X`, including
-  the unspaced `Dict(…)` form (`ast_to_ir.sprout`, `variance.sprout`); `Set` → `Set String`, but
-  not in comments, where it is often the English word; `instance Functor Dict` →
-  `Functor (Dict k)`.
-  About 2,500 matching lines in `stdlib/compiler` (`Dict` ~2,170, `Set` ~380), plus tests,
-  examples, `json.object_from_dict`, `http_server` and three downstream repos (counted at stage 3).
-- **Compiler.** Drop `map_get`/`map_nth_*` from the unboxed-call lists (`ast_to_ir`,
-  `ir_rooting`, `ir_lowering`), and the `"Map"` type name in `bundler`, `infer` and `variance`.
-- **Runtime (commit B).** The 8 `map_*` externs, the 3 `_unboxed` twins, the `bst_*` code,
-  `SPROUT_HEAP_MAP`, their `APPROVED_BUILTINS` lines, and the C tests that use them
-  (`tests/c_runtime/container_words.c`, `map_key_survival.c`, `intern_table_report.c`) and the
-  `map_set` interning check in `tests/c_runtime/run.sh`.
-- **Golden IR.** 70 of the 75 snapshots change (stage 2's count). Read the full diff before
-  regenerating (AGENTS.md DoD #12).
-- **Spec and docs.** The prelude-names list, the `Dict` instances section and every `Dict v` in
-  the spec; `docs/stdlib-reference.md`; the order promise for `Dict` and `Set`.
-- **Gate again.** Stage 2 measures `Dict (OrdMap String v)`, where every call runs at a concrete
-  `String`. In stage 3, `Semigroup` union on `Dict k v` and every generic `dict_*` caller that
-  specialisation does not reach (it does not copy instance bodies) call `compare` through a
-  dictionary. So §6.1 runs again on the stage-3 PR and gates it.
-- **Closes.** `sorted-dict-v0.md` is withdrawn; the BACKLOG P2 **`Dict`/`Set` take only `String`
-  keys**, P2 **`Dict` order is relied on but never promised** and P3 **`Dict` and `Set` box their
-  map** are deleted.
+- **A1: the tree, `String` keys; every Sprout-side `Map` name goes.**
+  - `export type Dict v = | DictTip | DictBin Int String v (Dict v) (Dict v)` and
+    `export wrap Set = Dict Unit`, neither with `(..)`, so they are sealed. The tree is the type: the
+    12-byte box per update is gone. The tree code is stage 2's, ported by hand onto master. Every `dict_*`
+    and `set_*` signature is unchanged, so no caller changes.
+  - **Keys are kept as first stored**, as the C map did (`bst_insert_node` keeps `old->key`):
+    `dict_set` of a present key replaces the value and keeps the key; `set_insert` of a present element
+    returns the set; the `from_list` functions keep the first key; `++` and `set_union` keep the left key
+    and `++` takes the right value. `String` keys cannot show it, so A1 tests what they can (values, sizes,
+    order) and A2a adds `Double` keys, where `-0.0` and `0.0` are `Eq` and `Ord`-equal and print differently.
+  - **Absent-key remove** returns its input with no path copy: a member pre-check, as `map_remove` does.
+  - **Two behaviours become promises, tested:** ascending key order, and a stored `Int` equal to
+    `LLONG_MIN` reads back as present (the C map's "absent" marker made `dict_get` miss it).
+  - Removed: the 8 prelude `map_*` externs, `"Map"` in `bundler`, `infer` (`c_runtime_type_names`) and
+    `variance`, the `map_get`/`map_nth_*` unboxed-call lists in `ast_to_ir`, `ir_rooting` and
+    `ir_lowering`, and the 11 `APPROVED_BUILTINS` lines. The C functions stay, so the reseed is additive.
+  - **Invariants are gated, not exported** (`just dict-invariant-gate`, docs/gates.md): a stand-in
+    prelude gets a test-only `dict_valid` appended and a seeded model corpus checks order, stored sizes and
+    balance after every step. Every `Dict` and `Set`, the compiler's own included, now runs on this tree, so
+    `ordmap.valid` checking the module's copy would not cover it.
+  - `rooting-cost-gate` loses its `map` arm (it counted C-map allocations and reads 0); the objects arm
+    prices the rooting pass now (premise test in docs/gates.md).
+  - Golden IR: all 75 snapshots change. Outside the `dict_*`/`set_*`/`dtree_*` definitions and the
+    removed `declare`s nothing moves, and every corpus program's output is unchanged (checked by script).
+- **A2a: generic keys, mechanical.** `Dict k v` and `Set a` with `where Ord k`, by a token-aware rewrite
+  of every `Dict X` to `Dict String X`, `Set` to `Set String`, and `Functor`/`Filterable (Dict k)`, plus the
+  hand cases (AST-built types, Sprout inside string literals, `lsp_smoke.sh`). No new names. Tests first:
+  `Dict Int` order, a key without `Ord` at `dict_set`, `Double` keys. Its golden IR equals A1's after
+  stripping `$spec_String` and adding the generic definitions. §6.1 runs again on it: unspecialised
+  callers (`Semigroup` union, which specialisation does not reach, and generic `dict_*` callers) call
+  `compare` through a dictionary.
+- **A2b: the API.** `dict_size`, `dict_union`, `dict_diff`, `dict_intersection`, `dict_update`,
+  `dict_fold`, `dict_min_entry`, `dict_max_entry`, `dict_lookup_ge`, `dict_lookup_le`, `dict_range`,
+  `dict_get_or`, `dict_is_empty`, `set_intersection`, `set_min`, `set_max`, `set_is_empty` and `Eq`,
+  `Semigroup`, `Monoid` on `Set a`; `list.frequencies`; `stdlib.ordmap` and `ordset` are deleted and their
+  tests move onto `Dict` and `Set`. No `Foldable (Dict k)`: it would make `member` and `any` type-check over
+  the values (`member("k", d)` silently tests values), and collections-surface-v0 lists it as a non-goal.
+  `group_by` waits for list-toolkit-v0's `NonEmpty` groups.
+- **B: delete the C map**, only after A2a passes §6.1 (BACKLOG **Delete the C map**): `bst_*`, the 11
+  functions, `SPROUT_HEAP_MAP`, the `map=` census fields and their readers, and the C tests that use them.
+  C only, no reseed.
+- **If A2a fails §6.1**, A1 stays (the `String`-keyed tree), B still lands, and generic keys wait on the
+  lever, recorded here.
+- **Closes.** A1: the P3 **`Dict` and `Set` box their map** and the P2 **`Dict` order is relied on but
+  never promised** (the spec promises it), and withdraws `sorted-dict-v0.md`. A2a and A2b: the P2
+  **`Dict`/`Set` take only `String` keys**.
 
 **If stage 1b or 2 fails**, stage 1a stands as the generic map, `Dict` stays the `String` map on
 C, and this doc records the numbers and the lever.
@@ -215,8 +236,11 @@ with timings masked, or the runs measure different work.
   `dict_entries` agree.
 - A type-error fixture: an `OrdMap` keyed by a type with no `Ord` instance names the missing
   instance.
-- Stage 3: a conformance fixture for the order promise; the existing `Dict`/`Set` suites run with
-  only their annotations changed.
+- Stage 3, A1: `tests/stdlib/test_dict_mutation.spr` (every mutation against a sorted association list,
+  also under `just test-stress`), `test_dict_min_int_value.spr`, the invariant corpus and the absent-remove
+  allocation check behind `just dict-invariant-gate`, `tests/conformance/run/dict_set_order_promise.spr`,
+  the sealing fixtures rewritten to forge `DictBin`, and `Map` as an unknown type in a type position
+  against a user type named `Map` that compiles. The existing `Dict`/`Set` suites run unchanged.
 
 ## 8. Impact
 
@@ -225,7 +249,8 @@ with timings masked, or the runs measure different work.
 - **Types:** `Dict` and `Set` each gain a parameter; every annotation changes. `Ord Char` is
   missing, so `Char` keys wait on that BACKLOG entry.
 - **Errors:** a key type without `Ord` reports a missing `Ord` instance at the call.
-- **Builtins:** stage 3 removes 11 runtime functions and adds none.
+- **Builtins:** stage 3 removes 11 runtime functions and adds none: A1 stops naming them in Sprout and
+  drops their `APPROVED_BUILTINS` lines, B deletes the C.
 
 ## 9. Alternatives
 

@@ -18,7 +18,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SPROUTD="$ROOT/build/sproutd"
-STDLIB="$ROOT/stdlib"
+STDLIB="${SPROUT_LSP_SMOKE_STDLIB:-$ROOT/stdlib}"
 fail=0
 
 # shellcheck source=scripts/test_lib.sh
@@ -288,14 +288,17 @@ has "$resp" '"id":38,"result":null'
 check "hover on a file outside the stdlib root that claims module stdlib.* answers null" $?
 
 # A sealed prelude type's NAME in a type position (docs/prelude-sealing-v0.md §4.7). Hover reads
-# the word as an expression, and `Dict` as an expression is the prelude's private constructor.
-# It answers null, as it does for `Maybe`, whose name is no constructor's. Before the seal it
-# answered the constructor's scheme (`forall v. Map v -> Dict v`), a value type for a type name.
-SEAL_SRC='module main\n\nfn first(d: Dict Int, v: Vec Int) -> Int = 0\n'
+# the word as an expression, and `Set` as an expression is the prelude's private constructor (a
+# `wrap` named after its type; `Dict`'s constructors are `DictTip` and `DictBin`, so the name
+# `Dict` is no constructor's). It answers null, as it does for `Maybe`, whose name is no
+# constructor's. Before the seal it answered the constructor's scheme, a value type for a type
+# name. Control: with `wrap Set (..)` in the prelude of SPROUT_LSP_SMOKE_STDLIB, case 39 answers
+# the scheme (checked by hand when the case was changed from `Dict` to `Set`).
+SEAL_SRC='module main\n\nfn first(d: Set, v: Vec Int) -> Int = 0\n'
 resp="$(drive "$INIT" "$(open_doc "$URI" "$SEAL_SRC")" "$(hov_req 39 "$URI" 2 13)")"
 has "$resp" '"id":39,"result":null'
 check "hover on a sealed prelude type name in a type position answers null" $?
-resp="$(drive "$INIT" "$(open_doc "$URI" "$SEAL_SRC")" "$(hov_req 40 "$URI" 2 26)")"
+resp="$(drive "$INIT" "$(open_doc "$URI" "$SEAL_SRC")" "$(hov_req 40 "$URI" 2 21)")"
 has "$resp" '"id":40,"result":null'
 check "hover on another sealed type name answers null, with no private-name text" $?
 ! has "$resp" 'private to the prelude'

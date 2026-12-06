@@ -1229,7 +1229,7 @@ def preludeTypeNames : List String :=
 one-constructor type may not name its constructor after one. Most are outside Core, but each is a
 type in scope. -/
 def builtinTypeNames : List String :=
-  ["Int", "Double", "Bool", "String", "Char", "Unit", "Bytes", "Vector", "Map", "Ref", "Builder"] ++
+  ["Int", "Double", "Bool", "String", "Char", "Unit", "Bytes", "Vector", "Ref", "Builder"] ++
     preludeTypeNames
 
 mutual

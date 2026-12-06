@@ -1,0 +1,18 @@
+import stdlib.test (check_eq, run_suite)
+
+# A stored value equal to the smallest Int reads back as present. The C map used
+# LLONG_MIN as its "absent" marker, so `dict_get` returned `Nothing` for it and
+# `dict_member` said false (bst_get in runtime/sprout_runtime.c).
+
+fn lowest() -> Int = -9223372036854775807 - 1
+
+fn main() -> Unit !{IO} =
+  let d = dict_set("b", 7, dict_set("a", lowest(), dict_empty()))
+  in run_suite("dict_min_int_value", [
+    check_eq("get reads the smallest Int", dict_get("a", d), Just(lowest())),
+    check_eq("member sees it", dict_member("a", d), true),
+    check_eq("its neighbour is unaffected", dict_get("b", d), Just(7)),
+    check_eq("values keep it", dict_values(d), foldable_to_vec([lowest(), 7])),
+    check_eq("replacing it works", dict_get("a", dict_set("a", 1, d)), Just(1)),
+    check_eq("removing it works", dict_member("a", dict_remove("a", d)), false)
+  ])

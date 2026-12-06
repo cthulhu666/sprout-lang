@@ -1,0 +1,206 @@
+import stdlib.test (check_eq, run_suite)
+
+# `Dict` and `Set` mutation against a sorted association list: set, remove, `++`, `set_union`,
+# `set_diff` and the `from_list` functions, with the entries compared after every step. The
+# structural invariants (order, stored sizes, balance) are checked by `just dict-invariant-gate`,
+# which appends a validator to a copy of the prelude; this file checks behaviour, and runs under
+# `just test-stress` for the collector.
+#
+# Key retention, as the C map had it: `dict_set` of a present key keeps the stored key and
+# replaces the value; `set_insert` of a present element returns the set; the `from_list`
+# functions keep the first key; `++` keeps the left key and takes the right value. `String` keys
+# cannot tell a kept key from a replaced one, so each rule is pinned here by what a `String`
+# shows: the values, the sizes and the order.
+
+fn modulo(a: Int, b: Int) -> Int = a - (a / b) * b
+
+fn lcg(seed: Int) -> Int = modulo(seed * 1103515245 + 12345, 2147483648)
+
+fn key_of(seed: Int) -> String = "k" ++ int_to_string(modulo(seed / 16, 61))
+
+fn pad3(n: Int) -> String =
+  if n < 10 then "00" ++ int_to_string(n)
+  else if n < 100 then "0" ++ int_to_string(n)
+  else int_to_string(n)
+
+fn model_insert(k: String, v: Int, m: List (String, Int)) -> List (String, Int) =
+  match m with
+  | Nil -> [(k, v)]
+  | Cons head rest ->
+      match head with
+      | (k2, v2) ->
+          let c = compare(k, k2)
+          in if c < 0 then Cons((k, v), m)
+             else if c == 0 then Cons((k2, v), rest)
+             else Cons((k2, v2), model_insert(k, v, rest))
+
+fn model_remove(k: String, m: List (String, Int)) -> List (String, Int) =
+  match m with
+  | Nil -> Nil
+  | Cons head rest ->
+      match head with
+      | (k2, v2) ->
+          let c = compare(k, k2)
+          in if c < 0 then m
+             else if c == 0 then rest
+             else Cons((k2, v2), model_remove(k, rest))
+
+fn model_get(k: String, m: List (String, Int)) -> Maybe Int =
+  match m with
+  | Nil -> Nothing
+  | Cons head rest ->
+      match head with
+      | (k2, v2) -> if k == k2 then Just(v2) else model_get(k, rest)
+
+fn model_insert_pair(m: List (String, Int), e: (String, Int)) -> List (String, Int) =
+  match e with
+  | (k, v) -> model_insert(k, v, m)
+
+fn model_union(left: List (String, Int), right: List (String, Int)) -> List (String, Int) =
+  list_fold(model_insert_pair, left, right)
+
+fn agrees(d: Dict Int, m: List (String, Int), probe: String) -> Bool =
+  dict_entries(d) == vec_from_list(m)
+  && dict_get(probe, d) == model_get(probe, m)
+  && dict_member(probe, d) == (model_get(probe, m) != Nothing)
+  && vec_length(dict_keys(d)) == list_length(m)
+
+# Random sets, removes and replacements; every step compares the whole dict.
+fn walk(i: Int, n: Int, seed: Int, d: Dict Int, m: List (String, Int), bad: Int) -> Int =
+  if i >= n then bad
+  else
+    let s1 = lcg(seed)
+        s2 = lcg(s1)
+        k = key_of(s1)
+        v = modulo(s2, 1000)
+        remove_it = modulo(s1 / 4096, 4) == 3
+        d2 = if remove_it then dict_remove(k, d) else dict_set(k, v, d)
+        m2 = if remove_it then model_remove(k, m) else model_insert(k, v, m)
+    in walk(i + 1, n, s2, d2, m2, if agrees(d2, m2, k) then bad else bad + 1)
+
+fn build_up(i: Int, n: Int, d: Dict Int) -> Dict Int =
+  if i >= n then d else build_up(i + 1, n, dict_set("k" ++ pad3(i), i, d))
+
+fn build_down(i: Int, d: Dict Int) -> Dict Int =
+  if i < 0 then d else build_down(i - 1, dict_set("k" ++ pad3(i), i, d))
+
+# Alternates the two ends, so the tree is built from outside in.
+fn build_zigzag(lo: Int, hi: Int, d: Dict Int) -> Dict Int =
+  if lo > hi then d
+  else build_zigzag(lo + 1, hi - 1,
+    dict_set("k" ++ pad3(hi), hi, dict_set("k" ++ pad3(lo), lo, d)))
+
+fn expected_up(i: Int, n: Int) -> List (String, Int) =
+  if i >= n then Nil else Cons(("k" ++ pad3(i), i), expected_up(i + 1, n))
+
+fn remove_up(i: Int, n: Int, d: Dict Int) -> Dict Int =
+  if i >= n then d else remove_up(i + 1, n, dict_remove("k" ++ pad3(i), d))
+
+fn remove_down(i: Int, d: Dict Int) -> Dict Int =
+  if i < 0 then d else remove_down(i - 1, dict_remove("k" ++ pad3(i), d))
+
+fn random_pairs(i: Int, n: Int, seed: Int, acc: List (String, Int)) -> List (String, Int) =
+  if i >= n then acc
+  else
+    let s1 = lcg(seed)
+        s2 = lcg(s1)
+    in random_pairs(i + 1, n, s2, Cons((key_of(s1), modulo(s2, 1000)), acc))
+
+fn model_from_pairs(pairs: List (String, Int)) -> List (String, Int) =
+  list_fold(model_insert_pair, Nil, pairs)
+
+# The set model: a sorted list without duplicates.
+fn set_model_insert(k: String, m: List String) -> List String =
+  match m with
+  | Nil -> [k]
+  | Cons k2 rest ->
+      let c = compare(k, k2)
+      in if c < 0 then Cons(k, m)
+         else if c == 0 then m
+         else Cons(k2, set_model_insert(k, rest))
+
+fn set_model_from(xs: List String) -> List String =
+  list_fold(\ (acc, x) -> set_model_insert(x, acc), Nil, xs)
+
+fn set_model_diff(xs: List String, ys: List String) -> List String =
+  list_filter(\x -> !list_member(x, ys), xs)
+
+fn random_keys(i: Int, n: Int, seed: Int, acc: List String) -> List String =
+  if i >= n then acc
+  else
+    let s1 = lcg(seed)
+    in random_keys(i + 1, n, s1, Cons(key_of(s1), acc))
+
+fn set_walk(i: Int, n: Int, seed: Int, s: Set, m: List String, bad: Int) -> Int =
+  if i >= n then bad
+  else
+    let s1 = lcg(seed)
+        k = key_of(s1)
+        remove_it = modulo(s1 / 4096, 3) == 2
+        s2 = if remove_it then set_remove(k, s) else set_insert(k, s)
+        m2 = if remove_it then list_filter(\x -> x != k, m) else set_model_insert(k, m)
+        ok = set_to_list(s2) == m2 && set_size(s2) == list_length(m2)
+             && set_member(k, s2) == list_member(k, m2)
+    in set_walk(i + 1, n, s1, s2, m2, if ok then bad else bad + 1)
+
+fn main() -> Unit !{IO} =
+  let n = 200
+      walked = walk(0, 600, 7, dict_empty(), Nil, 0)
+      up = build_up(0, n, dict_empty())
+      down = build_down(n - 1, dict_empty())
+      zig = build_zigzag(0, n - 1, dict_empty())
+      want = vec_from_list(expected_up(0, n))
+      left_pairs = random_pairs(0, 40, 11, Nil)
+      right_pairs = random_pairs(0, 40, 99, Nil)
+      left = dict_from_list(left_pairs)
+      right = dict_from_list(right_pairs)
+      left_model = model_from_pairs(left_pairs)
+      right_model = model_from_pairs(right_pairs)
+      xs_keys = random_keys(0, 45, 5, Nil)
+      ys_keys = random_keys(0, 45, 123, Nil)
+      xs = set_from_list(xs_keys)
+      ys = set_from_list(ys_keys)
+      xs_model = set_model_from(xs_keys)
+      ys_model = set_model_from(ys_keys)
+      both_model = set_model_from(list_append(xs_keys, ys_keys))
+  in run_suite("dict_mutation", [
+    check_eq("random set/remove steps agree with the model", walked, 0),
+    check_eq("ascending build", dict_entries(up), want),
+    check_eq("descending build", dict_entries(down), want),
+    check_eq("zigzag build", dict_entries(zig), want),
+    check_eq("remove ascending empties it", dict_entries(remove_up(0, n, up)), foldable_to_vec([])),
+    check_eq("remove descending empties it", dict_entries(remove_down(n - 1, zig)), foldable_to_vec([])),
+    check_eq("remove the first half keeps the rest",
+      dict_entries(remove_up(0, n / 2, up)), vec_from_list(expected_up(n / 2, n))),
+    check_eq("absent remove changes nothing", dict_remove("zzz", up) == up, true),
+    check_eq("absent remove on empty", dict_entries(dict_remove("a", dict_empty())), foldable_to_vec([])),
+    check_eq("set of a present key replaces the value, keeps the entry count",
+      dict_entries(dict_set("b", 9, dict_from_list([("a", 1), ("b", 2), ("c", 3)]))),
+      foldable_to_vec([("a", 1), ("b", 9), ("c", 3)])),
+    check_eq("dict_from_list: a later duplicate replaces the value",
+      dict_entries(dict_from_list([("a", 1), ("b", 2), ("a", 3)])),
+      foldable_to_vec([("a", 3), ("b", 2)])),
+    check_eq("++ takes the right value on a shared key",
+      dict_entries(dict_from_list([("a", 1), ("b", 2)]) ++ dict_from_list([("b", 20), ("c", 30)])),
+      foldable_to_vec([("a", 1), ("b", 20), ("c", 30)])),
+    check_eq("++ against the model", dict_entries(left ++ right), vec_from_list(model_union(left_model, right_model))),
+    check_eq("++ with an empty left", dict_entries(dict_empty() ++ right), vec_from_list(right_model)),
+    check_eq("++ with an empty right", dict_entries(left ++ dict_empty()), vec_from_list(left_model)),
+    check_eq("++ of large against small",
+      dict_entries(up ++ left) == vec_from_list(model_union(expected_up(0, n), left_model)), true),
+    check_eq("++ of small against large",
+      dict_entries(left ++ up) == vec_from_list(model_union(left_model, expected_up(0, n))), true),
+    check_eq("set walk agrees with the model", set_walk(0, 500, 3, set_empty(), Nil, 0), 0),
+    check_eq("set_insert of a present element returns the set",
+      set_to_list(set_insert("b", set_from_list(["a", "b"]))), ["a", "b"]),
+    check_eq("set_from_list drops duplicates", set_to_list(set_from_list(["b", "a", "b", "c", "a"])), ["a", "b", "c"]),
+    check_eq("set_union against the model", set_to_list(set_union(xs, ys)), both_model),
+    check_eq("set_union size", set_size(set_union(xs, ys)), list_length(both_model)),
+    check_eq("set_diff against the model", set_to_list(set_diff(xs, ys)), set_model_diff(xs_model, ys_model)),
+    check_eq("set_diff the other way", set_to_list(set_diff(ys, xs)), set_model_diff(ys_model, xs_model)),
+    check_eq("set_diff of itself", set_size(set_diff(xs, xs)), 0),
+    check_eq("set_diff of empty", set_to_list(set_diff(xs, set_empty())), xs_model),
+    check_eq("set_diff from empty", set_size(set_diff(set_empty(), xs)), 0),
+    check_eq("set_remove of an absent element", set_to_list(set_remove("zzz", xs)), xs_model),
+    check_eq("sets stay unchanged under union", set_to_list(xs), xs_model)
+  ])

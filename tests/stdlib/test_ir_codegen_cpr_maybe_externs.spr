@@ -164,13 +164,13 @@ fn main() -> Unit !{IO} =
     assert_false(state, "term_read_line_unboxed appears nowhere (call or declare)",
                  has(trl, "term_read_line_unboxed"))
 
-    # --- SURVIVORS: all seven keep the peephole. ---------------------------
+    # --- SURVIVORS: all four keep the peephole. ---------------------------
     # These are the hot ones — across the 60-file golden corpus str_char_at has
-    # 165 call sites, map_nth_key/map_nth_value 147 each, vector_get 98 — and none
-    # can trigger a collection, which is what lets the runtime block assert its
-    # strong invariant once the two allocating variants above go.
+    # 165 call sites, vector_get 98 — and none can trigger a collection, which is
+    # what lets the runtime block assert its strong invariant once the two
+    # allocating variants above go.
     #
-    # All seven are asserted, deliberately. A first draft covered only four; the
+    # All four are asserted, deliberately. A first draft covered only some; the
     # header comment and two documents nevertheless described this file as pinning
     # "the survivors", so dropping bytes_get from the allow-list would have
     # left the suite green while three separate places claimed otherwise.
@@ -186,17 +186,17 @@ fn main() -> Unit !{IO} =
     assert_true(state, "str_char_at keeps CPR (non-allocating read)",
                 has(schar, "call i128 @str_char_at_unboxed"))
 
+    # --- GONE with the C map: Dict and Set are prelude code, so `map_get`,
+    # `map_nth_key` and `map_nth_value` are ordinary names and lower to the boxed call.
     mget <- translate_or_msg(probe_two_arg("map_get"))
-    assert_true(state, "map_get keeps CPR (non-allocating read)",
-                has(mget, "call i128 @map_get_unboxed"))
-
-    mnk <- translate_or_msg(probe_two_arg("map_nth_key"))
-    assert_true(state, "map_nth_key keeps CPR (non-allocating read)",
-                has(mnk, "call i128 @map_nth_key_unboxed"))
-
-    mnv <- translate_or_msg(probe_two_arg("map_nth_value"))
-    assert_true(state, "map_nth_value keeps CPR (non-allocating read)",
-                has(mnv, "call i128 @map_nth_value_unboxed"))
+    assert_true(state, "map_get lowers to the BOXED call",
+                has(mget, "call i64 @map_get("))
+    assert_false(state, "map_get_unboxed appears nowhere (call or declare)",
+                 has(mget, "map_get_unboxed"))
+    assert_false(state, "map_nth_key_unboxed appears nowhere (declare)",
+                 has(mget, "map_nth_key_unboxed"))
+    assert_false(state, "map_nth_value_unboxed appears nowhere (declare)",
+                 has(mget, "map_nth_value_unboxed"))
 
     bget <- translate_or_msg(probe_two_arg("bytes_get"))
     assert_true(state, "bytes_get keeps CPR (non-allocating read), read inline",
@@ -247,15 +247,9 @@ fn main() -> Unit !{IO} =
     # allow-list — a drift that surfaces at link time, which is the exact failure
     # the "Must stay in sync" comment at ir_lowering.sprout:520 warns about.
     # ir_lowering emits the whole block unconditionally, so ONE fixture's IR
-    # carries all seven declares.
+    # carries all four declares.
     assert_true(state, "declare: vector_get_unboxed",
                 has(eget, "declare i128 @vector_get_unboxed(i64, i64)"))
-    assert_true(state, "declare: map_get_unboxed",
-                has(eget, "declare i128 @map_get_unboxed(i64, i64)"))
-    assert_true(state, "declare: map_nth_key_unboxed",
-                has(eget, "declare i128 @map_nth_key_unboxed(i64, i64)"))
-    assert_true(state, "declare: map_nth_value_unboxed",
-                has(eget, "declare i128 @map_nth_value_unboxed(i64, i64)"))
     assert_true(state, "declare: bytes_get_unboxed",
                 has(eget, "declare i128 @bytes_get_unboxed(i64, i64)"))
     assert_true(state, "declare: str_char_at_unboxed",

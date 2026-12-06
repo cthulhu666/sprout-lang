@@ -424,28 +424,30 @@ seal_module() {
     > "$SEAL_TMP/app_$1.spr"
 }
 
-# seal_case <ctor> <type> <raw type> <raw value>: construct and match, bare and `prelude.`-qualified.
+# seal_case <ctor> <type name> <type> <build> <raw type> <pattern>: construct and match, bare and
+# `prelude.`-qualified. The message names the TYPE, which for `Dict` is not the constructor's name:
+# `<build>` is a constructor application and `<pattern>` binds its first field as `inner`.
 seal_case() {
-  local ctor="$1" ty="$2" raw="$3" val="$4" stem msg
-  msg="the constructor \`$ctor\` is private to the prelude: \`$ctor\` is declared without \`(..)\`"
-  stem="seal_$(tr 'A-Z' 'a-z' <<<"$ctor")"
-  seal_module "${stem}_build" "export fn probe() -> $ty = $ctor($val)"
+  local ctor="$1" tyname="$2" ty="$3" build="$4" raw="$5" pat="$6" stem msg
+  msg="the constructor \`$ctor\` is private to the prelude: \`$tyname\` is declared without \`(..)\`"
+  stem="seal_$(tr 'A-Z' 'a-z' <<<"$tyname")"
+  seal_module "${stem}_build" "export fn probe() -> $ty = $build"
   expect_has "sealed prelude constructor: a package module cannot build \`$ctor\`" "" "$msg" \
     -- --package-root "$SEAL_ROOT" "$SEAL_TMP/app_${stem}_build.spr"
   seal_module "${stem}_match" "export fn probe(x: $ty) -> $raw =
   match x with
-  | $ctor inner -> inner"
+  | $pat -> inner"
   expect_has "sealed prelude constructor: a package module cannot match \`$ctor\`" "" "$msg" \
     -- --package-root "$SEAL_ROOT" "$SEAL_TMP/app_${stem}_match.spr"
-  seal_module "${stem}_qualified" "export fn probe() -> $ty = prelude.$ctor($val)"
+  seal_module "${stem}_qualified" "export fn probe() -> $ty = prelude.$build"
   expect_has "sealed prelude constructor: \`prelude.$ctor\` is the same private name" "" "$msg" \
     -- --package-root "$SEAL_ROOT" "$SEAL_TMP/app_${stem}_qualified.spr"
 }
 
-seal_case Vec "Vec Int" "Vector Int" "vector_empty()"
-seal_case Dict "Dict Int" "Map Int" "map_empty()"
-seal_case Set "Set" "Map Unit" "map_empty()"
-seal_case ListBuilder "ListBuilder Int" "List Int" "Nil"
+seal_case Vec Vec "Vec Int" "Vec(vector_empty())" "Vector Int" "Vec inner"
+seal_case DictBin Dict "Dict Int" 'DictBin(1, "k", 1, dict_empty(), dict_empty())' "Int" "DictBin inner _ _ _ _"
+seal_case Set Set "Set" "Set(dict_empty())" "Dict Unit" "Set inner"
+seal_case ListBuilder ListBuilder "ListBuilder Int" "ListBuilder(Nil)" "List Int" "ListBuilder inner"
 
 # The prelude's open types, written in source and by `try` and a template literal, stay open to
 # a package module; so does a package module's own constructor named like a sealed one.
@@ -486,24 +488,24 @@ expect_has "sealed prelude: the exemption does not lift an unexported prelude fn
 
 # The exemption is per (module, type): stdlib.linvec reaches `Vec` only. The other three stay
 # sealed for it, bare and as `prelude.<Name>`, in an expression and in a pattern.
-# seal_linvec_case <ctor> <raw value>
+# seal_linvec_case <ctor> <type name> <build> <pattern>
 seal_linvec_case() {
-  local ctor="$1" val="$2" msg
-  msg="the constructor \`$ctor\` is private to the prelude: \`$ctor\` is declared without \`(..)\`"
+  local ctor="$1" tyname="$2" build="$3" pat="$4" msg
+  msg="the constructor \`$ctor\` is private to the prelude: \`$tyname\` is declared without \`(..)\`"
   seal_stdlib_module linvec "export fn probe() -> Int =
-  match $ctor($val) with
-  | $ctor _ -> 0"
+  match $build with
+  | $pat -> 0"
   expect_has "sealed prelude: stdlib.linvec cannot build or match \`$ctor\`" "" "$msg" \
     -- "$SEAL_TMP/app_std_linvec.spr"
   seal_stdlib_module linvec "export fn probe() -> Int =
-  match prelude.$ctor($val) with
-  | prelude.$ctor _ -> 0"
+  match prelude.$build with
+  | prelude.$pat -> 0"
   expect_has "sealed prelude: stdlib.linvec cannot reach \`prelude.$ctor\`" "" "$msg" \
     -- "$SEAL_TMP/app_std_linvec.spr"
 }
-seal_linvec_case Dict "map_empty()"
-seal_linvec_case Set "map_empty()"
-seal_linvec_case ListBuilder "Nil"
+seal_linvec_case DictBin Dict 'DictBin(1, "k", 1, dict_empty(), dict_empty())' "DictBin _ _ _ _ _"
+seal_linvec_case Set Set "Set(dict_empty())" "Set _"
+seal_linvec_case ListBuilder ListBuilder "ListBuilder(Nil)" "ListBuilder _"
 
 seal_stdlib_module sealprobe 'export fn probe() -> Int =
   match Vec(vector_empty()) with

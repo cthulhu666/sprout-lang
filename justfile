@@ -431,7 +431,7 @@ debug-run file: bootstrap-from-seed
 
 # Run all stdlib + compiler-stage tests (stage-1).
 [group('test')]
-test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-executable-errors test-emit-errors test-conformance-run test-package-resolution test-front-end-agreement test-renaming-termination
+test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-executable-errors test-emit-errors test-conformance-run test-package-resolution dict-invariant-gate test-front-end-agreement test-renaming-termination
 
 # MANUAL, not a gate: runs the whole suite under an instrumented compiler plus every test binary (long).
 # Compiler, stdlib and C runtime coverage from `just test`'s inputs, in build/coverage/results.
@@ -489,6 +489,14 @@ test-renaming-termination: bootstrap-from-seed
 [group('test')]
 test-package-resolution: bootstrap-from-seed
   bash scripts/package_resolution_gate.sh
+
+# `Dict` and `Set` are the prelude's weight-balanced tree: a stand-in prelude with a test-only
+# validator runs a model corpus and checks order, stored sizes and balance after every step, and
+# an absent-key remove must allocate nothing. See scripts/dict_invariant_gate.sh,
+# docs/gates.md §Dict and Set tree.
+[group('test')]
+dict-invariant-gate: bootstrap-from-seed
+  SPROUT_DICT_GATE_BIN="{{build_dir}}/compile_driver_bin_stage1" SPROUT_DICT_GATE_STDLIB="{{stdlib_root}}" SPROUT_DICT_GATE_CC_EXTRA="{{clang_extra}}" bash scripts/dict_invariant_gate.sh
 
 # Golden-stdout conformance gate. Each tests/conformance/run/<name>.spr is
 # compiled (stage-1), linked, and run; its stdout must equal <name>.out byte for
@@ -4139,9 +4147,13 @@ test-stress: bootstrap-from-seed
   # parked with its frame values while another allocates, deep recursion and a TCO loop.
   # test_vec_noscan: a directly built Vector String must keep every string, and `vector_empty()`
   # at Int and at String in one body must not share a flagged vector (pointer-free-vectors-v0 §4.5).
+  # test_dict_mutation, test_gc_dict_keys: Dict and Set are the prelude's tree, so every set, remove,
+  # `++` and set_union/set_diff allocates GC nodes whose keys and values must stay rooted across the
+  # allocations of the path copy; the first checks each against a sorted association list, the second
+  # reads back keys built at runtime after the other references are dropped.
   # test_vec_noscan_copies: each creating stdlib function at Int and Double reads back after
   # collections, and a `Vec String` built through vec_map or a user generic builder keeps its strings.
-  STRESS_FILES="tests/stdlib/test_vec_noscan.spr tests/stdlib/test_vec_noscan_copies.spr tests/stdlib/test_frame_slot_rooting.spr tests/stdlib/test_linear_reuse.spr tests/stdlib/test_match_tuple_scrutinee.spr tests/stdlib/test_gc_vec_buffer_heap_elems.spr tests/stdlib/test_gc_freelist_reuse.spr tests/stdlib/test_ir_rooting.spr tests/stdlib/test_gc_phi_of_params.spr tests/stdlib/test_ir_codegen_ctors.spr tests/stdlib/test_ir_codegen_match.spr tests/stdlib/test_ir_codegen_closures.spr tests/stdlib/test_ir_codegen_char_rooting.spr tests/stdlib/test_stress_global_roots.spr tests/stdlib/test_stress_unboxed_maybe_heap_payload.spr tests/stdlib/test_stress_cpr_tier2_worker.spr tests/stdlib/test_cpr_worker_unboxed_exits.spr tests/stdlib/test_cpr_worker_tail_chain.spr tests/stdlib/test_cpr_argw_behaviour.spr tests/stdlib/test_stress_records_heap.spr tests/stdlib/test_stress_wrap_heap_roots.spr tests/stdlib/test_stress_wrap_cross_module.spr tests/stdlib/test_stress_wrap_vector_store.spr tests/stdlib/test_gc_shadowed_scalar_name.spr tests/stdlib/test_task_cooperative.spr tests/stdlib/test_task_nested_scope.spr tests/stdlib/test_gc_root_cross_task.spr tests/stdlib/test_chan.spr tests/stdlib/test_chan_close.spr tests/stdlib/test_chan_rendezvous.spr tests/stdlib/test_chan_select.spr"
+  STRESS_FILES="tests/stdlib/test_vec_noscan.spr tests/stdlib/test_vec_noscan_copies.spr tests/stdlib/test_frame_slot_rooting.spr tests/stdlib/test_linear_reuse.spr tests/stdlib/test_match_tuple_scrutinee.spr tests/stdlib/test_gc_vec_buffer_heap_elems.spr tests/stdlib/test_gc_freelist_reuse.spr tests/stdlib/test_ir_rooting.spr tests/stdlib/test_gc_phi_of_params.spr tests/stdlib/test_ir_codegen_ctors.spr tests/stdlib/test_ir_codegen_match.spr tests/stdlib/test_ir_codegen_closures.spr tests/stdlib/test_ir_codegen_char_rooting.spr tests/stdlib/test_stress_global_roots.spr tests/stdlib/test_stress_unboxed_maybe_heap_payload.spr tests/stdlib/test_stress_cpr_tier2_worker.spr tests/stdlib/test_cpr_worker_unboxed_exits.spr tests/stdlib/test_cpr_worker_tail_chain.spr tests/stdlib/test_cpr_argw_behaviour.spr tests/stdlib/test_stress_records_heap.spr tests/stdlib/test_stress_wrap_heap_roots.spr tests/stdlib/test_stress_wrap_cross_module.spr tests/stdlib/test_stress_wrap_vector_store.spr tests/stdlib/test_gc_shadowed_scalar_name.spr tests/stdlib/test_task_cooperative.spr tests/stdlib/test_task_nested_scope.spr tests/stdlib/test_gc_root_cross_task.spr tests/stdlib/test_chan.spr tests/stdlib/test_chan_close.spr tests/stdlib/test_chan_rendezvous.spr tests/stdlib/test_chan_select.spr tests/stdlib/test_dict_mutation.spr tests/stdlib/test_gc_dict_keys.spr"
   # Known-failing under stress — false-green at the default threshold, FOUND BY
   # THIS PASS (residual typed-codegen rooting UAF, GC-confirmed via
   # SPROUT_GC_DISABLE).  Tracked in BACKLOG.md; warn-only here.  Promote to
@@ -4928,6 +4940,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "fmt-batch-smoke|fmt-batch-smoke"
     "tui-files-smoke|tui-files-smoke"
     "package-resolution|test-package-resolution"
+    "dict-invariant|dict-invariant-gate"
     "renaming-termination|test-renaming-termination"
     "ide-smoke|ide-smoke"
     "render-cost|render-cost-gate"

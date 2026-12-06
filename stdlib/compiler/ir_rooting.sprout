@@ -78,9 +78,7 @@ fn is_nonallocating_read(fname: String) -> Bool =
 # which returns { tag, value } BY VALUE.  The reads below build no Sprout heap
 # object (all verified in runtime/sprout_runtime.c — only add a name after
 # reading its body):
-#   vector_get_unboxed, map_get_unboxed, map_nth_key_unboxed,
-#     map_nth_value_unboxed, bytes_get_unboxed — return data[i] / node->key /
-#     node->value directly.
+#   vector_get_unboxed, bytes_get_unboxed — return data[i] directly.
 #   str_char_at_unboxed — returns the decoded codepoint (immediate i64).
 #   str_byte_at_unboxed — returns one byte of the String's data (immediate i64).
 # bytes_get_unboxed and str_byte_at_unboxed are called only for a non-scalar payload kind; a scalar
@@ -100,9 +98,6 @@ fn is_nonallocating_read(fname: String) -> Bool =
 # than silently trusted.
 fn is_nonallocating_unboxed_read(fname: String) -> Bool =
   fname == "vector_get_unboxed"
-  || fname == "map_get_unboxed"
-  || fname == "map_nth_key_unboxed"
-  || fname == "map_nth_value_unboxed"
   || fname == "bytes_get_unboxed"
   || fname == "str_char_at_unboxed"
   || fname == "str_byte_at_unboxed"

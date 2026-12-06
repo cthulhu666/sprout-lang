@@ -26,9 +26,9 @@ type Stored (..) = (name: String, params: List String, fields: List types.Type)
 type Round (..) = (marks: Dict (List Marks), absent: Marks)
 
 # The runtime types have no fields, so their marks are given: `ref_write` and
-# `vector_mutset` write in place, and a `Map v` only reads its one parameter.
+# `vector_mutset` write in place.
 let runtime_marks: List (String, List Marks) =
-  [("Ref", [BothWays]), ("Vector", [BothWays]), ("Map", [Positive])]
+  [("Ref", [BothWays]), ("Vector", [BothWays])]
 
 # ---------------------------------------------------------------------------
 # reading a table

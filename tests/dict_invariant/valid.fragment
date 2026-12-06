@@ -1,0 +1,36 @@
+
+# --- test-only validator, appended to a COPY of the prelude by scripts/dict_invariant_gate.sh ---
+# Never part of the shipped prelude: nothing exports it there.
+
+# Whether `key` is above the exclusive lower bound.
+fn dtree_above(lo: Maybe String, key: String) -> Bool =
+  match lo with
+  | Nothing -> true
+  | Just bound -> compare(bound, key) < 0
+
+fn dtree_below(hi: Maybe String, key: String) -> Bool =
+  match hi with
+  | Nothing -> true
+  | Just bound -> compare(key, bound) < 0
+
+# The subtree's entry count, or -1 when it breaks an invariant: a key outside the bounds its
+# ancestors set, a stored size that is not the entry count, or two subtrees more than 3 times
+# apart once they hold more than one entry between them.
+fn dtree_check(m: Dict v, lo: Maybe String, hi: Maybe String) -> Int =
+  match m with
+  | DictTip -> 0
+  | DictBin stored key _ l r ->
+      if !dtree_above(lo, key) || !dtree_below(hi, key) then -1
+      else
+        let sl = dtree_check(l, lo, Just(key))
+            sr = dtree_check(r, Just(key), hi)
+        in if sl < 0 || sr < 0 then -1
+           else if stored != sl + sr + 1 then -1
+           else if sl + sr > 1 && (sl > 3 * sr || sr > 3 * sl) then -1
+           else stored
+
+export fn dict_valid(d: Dict v) -> Bool = dtree_check(d, Nothing, Nothing) >= 0
+
+export fn set_valid(s: Set) -> Bool =
+  match s with
+  | Set t -> dict_valid(t)

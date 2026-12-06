@@ -18,7 +18,7 @@ names exist, which live in the prelude, or what a verb means.
   one element; `Semigroup.append` (`++`) joins.
 - **Size is named five ways:** `list_length`, `vec_length`, `range_count`, `mutvec_len`,
   `set_size`/`linheap.size`. `Dict` has none; uncharted-suns (`loam/terrain.sprout`) takes
-  `vec_length` of `dict_keys` for a count the AVL nodes cache.
+  `vec_length` of `dict_keys` for a count the tree's nodes store.
 - **Parity is accidental.** `vec_any`/`vec_all`/`vec_count`/`vec_sum` exist, their `List` twins
   do not. `list_each`/`list_fold` take an effect row, `Vec` has no `vec_each` and a pure
   `vec_fold`, so effectful `Vec` iteration goes through `vec_to_list`. `list_flat_map` has no
