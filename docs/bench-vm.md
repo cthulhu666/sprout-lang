@@ -130,9 +130,10 @@ just bench-vm-workloads <base-ref> <head-ref>
 scripts/bench_vm.sh --workloads <base-ref> <head-ref>
 ```
 
-The check [ordmap-v0](ordmap-v0.md) §6.1 gates a PR on: each workload's median at most +2% against
-master in both link modes, outputs byte-identical. A laptop is too noisy for it. Config, VM flags,
-trap and leftover check are the compiler mode's. `BENCH_ROUNDS` applies.
+The check [ordmap-v0](ordmap-v0.md) §6.1 gates a PR on: each row's median wall time at most +2%
+against master in both link modes (`sep`, `wp`), outputs equal with timings masked. A laptop is too
+noisy for it. Config, VM flags, trap and leftover check are the compiler mode's. `BENCH_ROUNDS`
+applies.
 
 - **Shipped from each ref's commit:** the seed, `runtime/`, `stdlib/`,
   `scripts/check_clang_cpr.sh`, `scripts/link_whole_program.sh`, `examples/nqueens.sprout`,
@@ -144,10 +145,12 @@ trap and leftover check are the compiler mode's. `BENCH_ROUNDS` applies.
   - `nospec`: IR emitted under `SPROUT_OPT_OFF=spec`, linked like `wp`. Recorded, not gated.
   - The rows are `nqueens`, `gc_roots`, `http_log_middleware` and `self` (the compiler compiling a
     tree), each in the three modes. `self` `sep` and `wp` are the seed linked each way; `self`
-    `nospec` is the tree's compiler emitted under `SPROUT_OPT_OFF=spec`, linked like `sep`.
-- **The self-compile input is head's tree for both sides.** Base's compiler can compile head's
-  tree. The reverse fails when head removes something base's prelude uses (a head that moves the C
-  `Map` into Sprout rejects master's prelude), which is the case this mode exists for.
+    `nospec` is the tree's compiler emitted under `SPROUT_OPT_OFF=spec`, linked like `wp`.
+- **The self-compile input is head's tree for both sides.** Head's compiler can reject base's
+  prelude when head removes a name base's prelude uses (a head that moves the C `Map` into Sprout
+  rejects master's), so base's tree cannot be the common input. If base's compiler cannot compile
+  head's tree (new syntax in `stdlib/compiler`), the `self` rows are skipped in every mode and
+  `results.txt` says so, naming `diffs/self_<mode>_<side>.err`. The workloads still run.
 - **Output checks**, before any timing: each workload's stdout and exit status, A against B, per
   mode, with timings masked (`mask_timings` in `scripts/bench_vm_remote.sh`: `(N ms)`,
   `time_us=`, `dur_us=`, `N ns/op`, ISO-8601 `...Z` timestamps). `same` or `DIFFER`. For `self`,
@@ -156,12 +159,15 @@ trap and leftover check are the compiler mode's. `BENCH_ROUNDS` applies.
 - **Timing:** `BENCH_ROUNDS` interleaved rounds over every row (odd rounds A then B, even rounds B
   then A), each run under `/usr/bin/time -v`. Wall is measured around `time` with millisecond
   resolution, since `time -v` reports centiseconds, 2% of a half-second run. CPU is user + sys from
-  `time -v` (10 ms). Load average is recorded at the start and end of each round.
+  `time -v` (10 ms). Load average is recorded at the start and end of each round. A run that
+  exits nonzero is counted, not fatal: the row shows the medians of the runs that succeeded (`-`
+  if none) and `FAILED A (k/n runs)`, and `results.txt` and `diffs.tgz` are still written. If the
+  remote script still exits nonzero, `bench_vm.sh` fetches what exists, then exits with that status.
 - **Allocation:** one `SPROUT_DEBUG_ALLOC=1` run per side of `self sep` and each workload `sep`.
 - **TTL:** `30 + 5 * BENCH_ROUNDS` minutes (`75m` for 9 rounds); `BENCH_TTL` overrides it.
 
 Results land in `build/bench-vm/<vm-name>/` (`BENCH_OUT_DIR`): `results.txt` (printed), and
-`diffs/` with one `.diff` per workload and mode (empty when the outputs match) and per `self` mode
-that differs. `results.txt` has the header of the compiler mode, the output-check lines, per-round
+`diffs/` with one `.diff` per workload and mode (empty when the outputs match), per `self` mode
+that differs, and the `.err` of a failed `self` compile. `results.txt` has the header of the compiler mode, the output-check lines, per-round
 load, a wall table and a CPU table (per row: A median, B median, delta of the medians, A and B min
 and max; `nospec` rows end with `recorded, not gated`), and the allocation tables.

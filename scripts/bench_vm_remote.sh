@@ -175,9 +175,10 @@ wl_src() { # wl_src <workload>: its source, relative to a tree
 
 link_wp() { bash "$1/scripts/link_whole_program.sh" "$2" "$3"; } # link_wp <tree> <ir.ll> <out>
 
-# The self-compile input is HEAD's tree for both sides: base's compiler compiles head's tree, but
-# head's compiler can reject base's (it refuses a prelude name that head removed, e.g. a C type
-# that moved into Sprout). Run from head's tree, so the root argument is the literal `stdlib`.
+# The self-compile input is HEAD's tree for both sides: head's compiler can reject base's tree (it
+# refuses a prelude name that head removed, e.g. a C type that moved into Sprout). Base's compiler
+# can fail on head's tree too (new syntax in stdlib/compiler); the self rows are then skipped and
+# reported. Run from head's tree, so the root argument is the literal `stdlib`.
 wl_self_args() { echo "--emit-ir stdlib stdlib/compiler/compile_driver.sprout"; }
 
 wl_build_side() { # wl_build_side <A|B> <tree>: every binary of one side
@@ -186,7 +187,7 @@ wl_build_side() { # wl_build_side <A|B> <tree>: every binary of one side
   build_seed_compiler "$t" "$comp"
   link_wp "$t" "$t/bootstrap/compile_driver.ll" "$WL/bin/${s}_self_wp"
   (cd "$t" && SPROUT_OPT_OFF=spec "$comp" --emit-ir stdlib stdlib/compiler/compile_driver.sprout) > "$WL/ll/${s}_self_nospec.ll"
-  link_ir "$t" "$WL/ll/${s}_self_nospec.ll" "$WL/bin/${s}_self_nospec"
+  link_wp "$t" "$WL/ll/${s}_self_nospec.ll" "$WL/bin/${s}_self_nospec"
   for w in $WL_NAMES; do
     src="$(wl_src "$w")"
     echo "==> building side $s: $w (sep, wp, nospec)"
@@ -220,6 +221,7 @@ wl_masked_out() { # wl_masked_out <side> <row>
   echo "exit=$rc"
 }
 
+# A run that exits nonzero is counted in the row's .fail file and skipped; the script goes on.
 wl_time_row() { # wl_time_row <side> <row>: appends wall and cpu seconds to the row's sample files
   local side="$1" row="$2" tf="$WL/out/time.txt" t0 t1 rc=0
   t0="$(date +%s%N)"
@@ -227,7 +229,8 @@ wl_time_row() { # wl_time_row <side> <row>: appends wall and cpu seconds to the 
   t1="$(date +%s%N)"
   if [ "$rc" -ne 0 ]; then
     echo "bench_vm_remote: $side $row failed (exit $rc) in the timing loop" >&2
-    return 1
+    echo "$rc" >> "$WL/samples/${side}_$row.fail"
+    return 0
   fi
   elapsed_secs "$t0" "$t1" >> "$WL/samples/${side}_$row.wall"
   time_cpu_secs "$tf" >> "$WL/samples/${side}_$row.cpu"
@@ -238,24 +241,71 @@ wl_alloc() { # wl_alloc <side> <row>
   { wl_exec "$1" "$2" env SPROUT_DEBUG_ALLOC=1 2>&1 > /dev/null | grep -a '^\[sprout alloc\]' || true; } > "$WL/alloc/${1}_$2.txt"
 }
 
+# One statistic of a sample file, or "-" when it holds no samples (every run of the row failed).
+wl_stat() { # wl_stat <median|min|max> <file> <decimals>
+  local v
+  v="$("stat_$1" "$3" < "$2" 2> /dev/null)" || v=""
+  echo "${v:--}"
+}
+
+wl_fails() { # wl_fails <side> <row>: how many timed runs of the row exited nonzero
+  if [ -f "$WL/samples/${1}_$2.fail" ]; then wc -l < "$WL/samples/${1}_$2.fail" | tr -d ' '; else echo 0; fi
+}
+
+# A row with failed runs shows the statistics of the runs that succeeded ("-" if none) and, per
+# side, how many of the WL_ROUNDS runs failed.
 wl_table() { # wl_table <title> <wall|cpu> <decimals>: per row, A and B median, delta, min, max
-  local row ma mb fa fb note
+  local row ma mb fa fb note side k
   echo "$1"
   printf '%-28s %9s %9s %9s   %9s %9s   %9s %9s\n' row "A med" "B med" "delta" "A min" "A max" "B min" "B max"
   for row in $WL_ROWS; do
     fa="$WL/samples/A_$row.$2"; fb="$WL/samples/B_$row.$2"
-    ma="$(stat_median 6 < "$fa")"; mb="$(stat_median 6 < "$fb")"
+    ma="$(wl_stat median "$fa" 6)"; mb="$(wl_stat median "$fb" 6)"
     note=""
     if [ "${row##*.}" = nospec ]; then note="  recorded, not gated"; fi
+    for side in A B; do
+      k="$(wl_fails "$side" "$row")"
+      if [ "$k" -gt 0 ]; then note="$note  FAILED $side ($k/$WL_ROUNDS runs)"; fi
+    done
     printf '%-28s %9s %9s %9s   %9s %9s   %9s %9s%s\n' "$row" \
-      "$(stat_median "$3" < "$fa")" "$(stat_median "$3" < "$fb")" "$(delta_pct "$ma" "$mb")" \
-      "$(stat_min "$3" < "$fa")" "$(stat_max "$3" < "$fa")" "$(stat_min "$3" < "$fb")" "$(stat_max "$3" < "$fb")" "$note"
+      "$(wl_stat median "$fa" "$3")" "$(wl_stat median "$fb" "$3")" "$(delta_pct "$ma" "$mb")" \
+      "$(wl_stat min "$fa" "$3")" "$(wl_stat max "$fa" "$3")" "$(wl_stat min "$fb" "$3")" "$(wl_stat max "$fb" "$3")" "$note"
   done
+}
+
+# Both sides' compilers compile head's tree in mode $1. If either fails, its stderr stays in
+# diffs/self_<m>_<side>.err, the failure is the output, and the status is 1. Otherwise the IR is
+# compared: informational, since base may emit runtime declares that head no longer has.
+wl_self_check() { # wl_self_check <mode>: prints the results line(s)
+  local m="$1" rcA=0 rcB=0 n
+  wl_exec A "self.$m" env > "$WL/ll/self_$m.A.ll" 2> "$WL/diffs/self_${m}_A.err" || rcA=$?
+  wl_exec B "self.$m" env > "$WL/ll/self_$m.B.ll" 2> "$WL/diffs/self_${m}_B.err" || rcB=$?
+  if [ "$rcA" -eq 0 ]; then rm -f "$WL/diffs/self_${m}_A.err"; fi
+  if [ "$rcB" -eq 0 ]; then rm -f "$WL/diffs/self_${m}_B.err"; fi
+  if [ "$rcA" -ne 0 ] || [ "$rcB" -ne 0 ]; then
+    if [ "$rcA" -ne 0 ]; then
+      printf "self rows skipped: A failed to compile head's tree, %s mode (exit %s); see diffs/self_%s_A.err\n" "$m" "$rcA" "$m"
+    fi
+    if [ "$rcB" -ne 0 ]; then
+      printf "self rows skipped: B failed to compile head's tree, %s mode (exit %s); see diffs/self_%s_B.err\n" "$m" "$rcB" "$m"
+    fi
+    rm -f "$WL/ll/self_$m.A.ll" "$WL/ll/self_$m.B.ll"
+    return 1
+  fi
+  if cmp -s "$WL/ll/self_$m.A.ll" "$WL/ll/self_$m.B.ll"; then
+    printf 'A vs B compiling head tree %-6s identical IR\n' "$m"
+  else
+    diff -a "$WL/ll/self_$m.A.ll" "$WL/ll/self_$m.B.ll" > "$WL/diffs/self_$m.diff" || true
+    n="$(grep -a -c '^[<>]' "$WL/diffs/self_$m.diff" || true)"
+    printf 'A vs B compiling head tree %-6s IR DIFFERS (%s lines)\n' "$m" "$n"
+  fi
+  rm -f "$WL/ll/self_$m.A.ll" "$WL/ll/self_$m.B.ll"
 }
 
 workloads_main() { # workloads_main <base.tar> <head.tar> <base-sha> <head-sha>
   local base_tar="$1" head_tar="$2" base_sha="$3" head_sha="$4" rounds="${BENCH_ROUNDS:-9}"
   local w m row side order r verdict out_lines="" round_lines="" load_before load_after load_busy r0
+  local self_ok=1 alloc_rows="nqueens.sep gc_roots.sep http_log_middleware.sep"
   cd "$HOME"
   install_packages
 
@@ -273,15 +323,14 @@ workloads_main() { # workloads_main <base.tar> <head.tar> <base-sha> <head-sha>
   wl_build_side A "$HOME/base"
   wl_build_side B "$HOME/head"
 
-  WL_ROWS="self.sep self.wp self.nospec"
-  for w in $WL_NAMES; do for m in $WL_MODES; do WL_ROWS="$WL_ROWS $w.$m"; done; done
+  WL_ROUNDS="$rounds"
 
   echo "==> output checks"
   for w in $WL_NAMES; do
     for m in $WL_MODES; do
       wl_masked_out A "$w.$m" > "$WL/out/${w}_$m.A"
       wl_masked_out B "$w.$m" > "$WL/out/${w}_$m.B"
-      if diff "$WL/out/${w}_$m.A" "$WL/out/${w}_$m.B" > "$WL/diffs/${w}_$m.diff"; then
+      if diff -a "$WL/out/${w}_$m.A" "$WL/out/${w}_$m.B" > "$WL/diffs/${w}_$m.diff"; then
         verdict="same"
       else
         verdict="DIFFER"
@@ -290,21 +339,21 @@ workloads_main() { # workloads_main <base.tar> <head.tar> <base-sha> <head-sha>
 "
     done
   done
-  # Informational: base may emit runtime declares the head no longer has.
   for m in $WL_MODES; do
-    wl_exec A "self.$m" env > "$WL/ll/self_$m.A.ll"
-    wl_exec B "self.$m" env > "$WL/ll/self_$m.B.ll"
-    if cmp -s "$WL/ll/self_$m.A.ll" "$WL/ll/self_$m.B.ll"; then
-      verdict="identical IR"
-    else
-      diff "$WL/ll/self_$m.A.ll" "$WL/ll/self_$m.B.ll" > "$WL/diffs/self_$m.diff" || true
-      verdict="IR DIFFERS ($(grep -c '^[<>]' "$WL/diffs/self_$m.diff") lines)"
-    fi
-    out_lines="$out_lines$(printf 'A vs B compiling head tree %-6s %s' "$m" "$verdict")
-"
-    rm -f "$WL/ll/self_$m.A.ll" "$WL/ll/self_$m.B.ll"
+    out_lines="$out_lines$(wl_self_check "$m")
+" || self_ok=0
   done
   printf '%s' "$out_lines"
+  # A side that cannot compile head's tree drops every self row, in all modes.
+  WL_ROWS=""
+  if [ "$self_ok" -eq 1 ]; then
+    WL_ROWS="self.sep self.wp self.nospec"
+    alloc_rows="self.sep $alloc_rows"
+  fi
+  for w in $WL_NAMES; do for m in $WL_MODES; do WL_ROWS="$WL_ROWS $w.$m"; done; done
+  for row in $WL_ROWS; do
+    for side in A B; do : > "$WL/samples/${side}_$row.wall"; : > "$WL/samples/${side}_$row.cpu"; done
+  done
 
   wait_load_settle
 
@@ -325,7 +374,7 @@ workloads_main() { # workloads_main <base.tar> <head.tar> <base-sha> <head-sha>
   load_after="$(cut -d' ' -f1-3 /proc/loadavg)"
 
   echo "==> allocation counters"
-  for row in self.sep nqueens.sep gc_roots.sep http_log_middleware.sep; do
+  for row in $alloc_rows; do
     wl_alloc A "$row"
     wl_alloc B "$row"
   done
@@ -351,7 +400,7 @@ workloads_main() { # workloads_main <base.tar> <head.tar> <base-sha> <head-sha>
     echo
     wl_table "cpu (s), user + sys from /usr/bin/time -v (10 ms resolution)" cpu 2
     echo
-    for row in self.sep nqueens.sep gc_roots.sep http_log_middleware.sep; do
+    for row in $alloc_rows; do
       printf '%-16s %14s %14s   (%s)\n' "alloc counter" "A" "B" "$row"
       alloc_table "$WL/alloc/A_$row.txt" "$WL/alloc/B_$row.txt"
       echo
