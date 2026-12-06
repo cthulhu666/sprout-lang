@@ -1,0 +1,17 @@
+module main
+
+# effect_two_variables_instance.spr's class is now rejected at the class (effect-handlers-v0.md
+# §6.15 item 8), which hid the instance boundary of rule 9. Here the class names one
+# variable, and the instance method names two.
+
+class Runner a
+  fn run_both(x: a, f: Int -> Unit !{e}, g: Int -> Unit !{e}) -> Unit !{e}
+
+type Box = Box
+
+instance Runner Box
+  fn run_both(x: Box, f: Int -> Unit !{e}, g: Int -> Unit !{d}) -> Unit !{e} =
+    f(1)
+
+fn main() -> Unit !{IO} =
+  run_both(Box, \n -> print(int_to_string(n)), \n -> ())

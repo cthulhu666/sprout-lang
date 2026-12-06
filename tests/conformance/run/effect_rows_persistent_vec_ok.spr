@@ -1,0 +1,20 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7, premise 1: a persistent `Vec` of functions is
+# not state. `fs` is read inside a lambda at a pure slot, then extended with a printing
+# function under `!{IO}`; it is not a call-closing root and the program is accepted.
+
+fn inc(n: Int) -> Int = n + 1
+
+fn shout(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n + 1
+
+fn pure_slot(g: Int -> Int) -> Int = g(1)
+
+fn h() -> Int !{IO} =
+  let fs = vec_append(inc, vec_empty())
+      a = pure_slot(\n -> vec_get_or(0, inc, fs)(n))
+      gs = vec_append(shout, fs)
+  in a + vec_get_or(1, inc, gs)(2)
+
+fn main() -> Unit !{IO} = print(int_to_string(h()))

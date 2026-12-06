@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7, premise 2. Two cells are made from one source that
+# is a call result, so it is monomorphic and they share its variable. The read goes
+# through `r1` and the write through `r2`; each cell is a root.
+
+fn keep(x: a) -> a = x
+
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let src = keep(\_ -> ())
+#~^ ERROR
+      r1 = ref_new(src)
+      r2 = ref_new(src)
+      fire = \_ -> ref_read(r1)(())
+      _ = ref_write(r2, f)
+  in fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 8, through a type alias: `Callback !{e}` is an arrow
+# once the alias expands, so the parameter names `e` as `go`'s class does.
+
+type alias Callback = Int -> Unit
+
+type T = T
+
+class Run t
+#~^ ERROR
+  fn run(x: t, f: Callback !{e}) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, f: Callback !{e}) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} = run(T, \n -> print(int_to_string(n)))

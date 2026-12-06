@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 8, in a thunk: `() -> Unit !{e}` carries the variable
+# as an arrow does.
+
+type T = T
+
+class Run t
+#~^ ERROR
+  fn run(x: t, f: () -> Unit !{e}) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, f: () -> Unit !{e}) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} = run(T, \ () -> print("x"))

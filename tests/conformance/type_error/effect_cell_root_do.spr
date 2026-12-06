@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7, `<-`: the cell is bound by `r <- ref_new(…)`.
+
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} = do
+#~^ ERROR
+  r <- ref_new(\_ -> ())
+  let fire = \_ -> ref_read(r)(())
+  ref_write(r, f)
+  fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

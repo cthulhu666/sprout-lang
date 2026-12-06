@@ -1,0 +1,20 @@
+module main
+
+# effect_cell_root_contra.spr with the hint applied.
+
+type Sink a = Sink(a -> Unit !{IO})
+
+fn mk_cell(init: a) -> (Sink a, Unit -> a !{IO}) !{IO} =
+  let r = ref_new(init) in (Sink(\x -> ref_write(r, x)), \_ -> ref_read(r))
+
+fn put(s: Sink a, x: a) -> Unit !{IO} =
+  match s with
+  | Sink w -> w(x)
+
+fn arm(f: Unit -> Unit !{IO}) -> (Unit -> Unit !{IO}) !{IO} =
+  let (sink, get) = mk_cell(\_ -> ())
+      fire = \_ -> get(())(())
+      _ = put(sink, f)
+  in fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

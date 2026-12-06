@@ -1,0 +1,16 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7. The setter is curried, `a -> Unit -> Unit !{IO}`, and
+# called `set(f)(())`; its outer arrow is pure, so only the binding's row marks it.
+
+fn mk_cell(init: a) -> (Unit -> a !{IO}, a -> Unit -> Unit !{IO}) !{IO} =
+  let r = ref_new(init) in (\_ -> ref_read(r), \x -> \_ -> ref_write(r, x))
+
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let (get, set) = mk_cell(\_ -> ())
+#~^ ERROR
+      fire = \_ -> get(())(())
+      _ = set(f)(())
+  in fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

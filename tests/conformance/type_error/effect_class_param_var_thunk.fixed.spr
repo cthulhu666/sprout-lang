@@ -1,0 +1,13 @@
+module main
+
+# effect_class_param_var_thunk.spr with the hint applied.
+
+type T = T
+
+class Run t
+  fn run(x: t, f: () -> Unit !{IO}) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, f: () -> Unit !{IO}) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} = run(T, \ () -> print("x"))

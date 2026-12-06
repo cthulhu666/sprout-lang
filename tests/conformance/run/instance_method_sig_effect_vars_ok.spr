@@ -6,6 +6,8 @@ module main
 # callback at it too, and is pure under the class's row; `Ordered` and `Mirrored` are one
 # program with the parameters in opposite orders, calling the callback. A pure or `!{IO}`
 # callback there is rejected (type_error/instance_param_*_under_class_effect_var).
+# Each class method's row is its own variable `e`, the only one its parameter arrows
+# may name (effect-handlers-v0.md §6.15 item 8).
 
 type Box = Box
 
@@ -13,7 +15,7 @@ class Named t
   fn named(k: t, g: Int -> Int !{e}, f: Int -> Int !{IO}) -> Int !{e}
 
 instance Named Box
-  fn named(k: Box, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int = 1
+  fn named(k: Box, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int !{e} = 1
 
 class Ordered t
   fn ordered(k: t, f: Int -> Int !{e}, g: Int -> Int !{e}) -> Int !{e}

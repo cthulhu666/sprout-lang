@@ -17,10 +17,9 @@ module main
 # the two never meet and no row is inferred — this fixture pins the instance
 # boundary AND the read-the-signature behaviour at once.
 #
-# Note the class method signature above declares the same two variables and is
-# NOT reported: a class method has no body, so no effect report is recorded for
-# it. Any instance of the class is rejected, so the form cannot be used; a class
-# declared and never instantiated is not.
+# Since effect-handlers-v0.md §6.15 item 8 the class is rejected first: `d` is on a
+# parameter's arrow and is not the method's row. effect_two_variables_instance_decl.spr
+# keeps the instance boundary, with a class that names one variable.
 
 class Runner a
   fn run_both(x: a, f: Int -> Unit !{e}, g: Int -> Unit !{d}) -> Unit !{e}

@@ -1,0 +1,13 @@
+module main
+
+# effect_class_param_var_nested.spr with the hint applied.
+
+type T = T
+
+class Run t
+  fn run(x: t, fs: List (Int -> Unit !{IO})) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, fs: List (Int -> Unit !{IO})) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} = run(T, [\n -> print(int_to_string(n))])

@@ -1,0 +1,1 @@
+Return type mismatch in main.arm: a function that performs the effect variable `!{e}` cannot be used where an `!{IO}` one is required — a slot takes an effect variable only if it names that variable (spec-v0.md §7)

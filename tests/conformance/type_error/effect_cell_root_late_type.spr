@@ -1,0 +1,21 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7. `r`'s type is `Ref (Maybe a)` when the cell is made:
+# a type variable and no arrow. The first write gives `a` an arrow with a pure floor, which
+# `call_with` inside `fire` would read; the second write puts `e` in it. A free type
+# variable in the binding's type makes `r` a root.
+
+fn call_with(g: Unit -> Unit !{q}) -> Unit !{q} = g(())
+
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let r = ref_new(Nothing)
+#~^ ERROR
+      _ = ref_write(r, Just(\_ -> ()))
+      fire = \_ ->
+        match ref_read(r) with
+        | Just g -> call_with(g)
+        | Nothing -> ()
+      _ = ref_write(r, Just(f))
+  in fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

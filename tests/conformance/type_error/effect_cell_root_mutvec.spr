@@ -1,0 +1,14 @@
+module main
+import stdlib.mutable as mutable
+
+# effect-handlers-v0.md §6.15 item 7, over a `MutVec`: `mutvec_new` is `!{IO}`, so `v`
+# is a root, as a `Ref` is.
+
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let v = mutable.mutvec_new(1, \_ -> ())
+#~^ ERROR
+      fire = \_ -> mutable.mutvec_at(v, 0)(())
+      _ = mutable.mutvec_set(v, 0, f)
+  in fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

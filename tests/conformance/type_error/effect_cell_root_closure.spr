@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7, `arm2`: the cell is hidden behind two closures
+# that `mk_cell` returns. `get` and `set` are bound from an `!{IO}` call, and their
+# types hold the cell's variable.
+
+fn mk_cell(init: a) -> (Unit -> a !{IO}, a -> Unit !{IO}) !{IO} =
+  let r = ref_new(init) in (\_ -> ref_read(r), \x -> ref_write(r, x))
+
+fn arm2(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let (get, set) = mk_cell(\_ -> ())
+#~^ ERROR
+      fire = \_ -> get(())(())
+      _ = set(f)
+  in fire
+
+fn main() -> Unit !{IO} = arm2(\_ -> print("x"))(())

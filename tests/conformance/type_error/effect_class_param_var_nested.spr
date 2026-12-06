@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 8, at depth: the arrow sits inside a `List` argument.
+
+type T = T
+
+class Run t
+#~^ ERROR
+  fn run(x: t, fs: List (Int -> Unit !{e})) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, fs: List (Int -> Unit !{e})) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} = run(T, [\n -> print(int_to_string(n))])

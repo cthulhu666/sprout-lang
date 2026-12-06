@@ -5521,7 +5521,7 @@ fn infer_match(
           census_let(state, src, typed_scrut, scrut_eff, branches, pos)
           v <- unifier.fresh(state)
           infer_branches(state, env, s1, es1, typed_scrut, types.TVar(types.tyvar_id(v)), branches, Nil, scrut_eff,
-                         src, pos)
+                         scrut_eff, src, pos)
 
 # A binding's `match` is a `let` to the census: its first branch is the
 # binding's pattern, and a second is its `else` (ast.let_bind_branches).
@@ -5598,7 +5598,7 @@ fn infer_try(
           | (Just(fusion, scope), Just failure_ty) ->
               infer_branches(state, env, s1, es1, typed_operand, failure_ty,
                              list_map(\a -> fuse_try_arm(a, success, pos), fusion.arms), Nil, operand_eff,
-                             TryBinding(tm with (success = fusion.success, arm_scope = Just(scope))), pos)
+                             operand_eff, TryBinding(tm with (success = fusion.success, arm_scope = Just(scope))), pos)
           | _ ->
               match no_propagate_error(operand_ty, env) with
               | Just msg -> InferErr(pos, msg)
@@ -5612,7 +5612,7 @@ fn infer_try(
                         infer_branches(state, env, s2, es2, splice_try_operand(typed_call, typed_operand),
                                        break_type(unifier.apply_subst(s2, typed_ast.typed_expr_type(typed_call)), b),
                                        ast.try_match_arms(success, pos), Nil, operand_eff,
-                                       TryBinding(tm), pos)
+                                       operand_eff, TryBinding(tm), pos)
 
 fn try_bind_shape(success: ast.MatchBranch) -> bind_census.Shape =
   let ast.MatchBranch pat _ = success
@@ -5873,6 +5873,7 @@ fn infer_branches(
   branches: List ast.MatchBranch,
   acc_branches: List typed_ast.TypedMatchBranch,
   acc_eff: types.Effect,
+  bound_eff: types.Effect,
   src: MatchSource,
   pos: source.SourcePos
 ) -> InferResult !{IO} =
@@ -5899,7 +5900,7 @@ fn infer_branches(
           do
             let (arm_src, arm_env) = arm_context(src, acc_branches, env)
             br <- infer_branch(state, arm_env, subst, eff_subst, typed_ast.typed_expr_type(typed_scrut), ret_type,
-                               branch, arm_src)
+                               branch, bound_eff, arm_src)
             match br with
             | InferErr pos e -> InferErr(pos, e)
             | InferOk typed_body s1 es1 branch_eff ->
@@ -5907,8 +5908,9 @@ fn infer_branches(
                                unifier.apply_subst(s1, ret_type),
                                rest,
                                Cons(typed_ast.TypedMatchBranch(pat, typed_body), acc_branches),
-                               merge_effects(acc_eff, branch_eff), src, pos)
+                               merge_effects(acc_eff, branch_eff), bound_eff, src, pos)
 
+# `bound_eff` is the row of the expression the arm's pattern binds from.
 fn infer_branch(
   state: unifier.InferState,
   env: Dict String types.Scheme,
@@ -5917,6 +5919,7 @@ fn infer_branch(
   scrut_type: types.Type,
   ret_type: types.Type,
   branch: ast.MatchBranch,
+  bound_eff: types.Effect,
   src: MatchSource
 ) -> InferResult !{IO} =
   match branch with
@@ -5936,7 +5939,8 @@ fn infer_branch(
               # a class method on the unpacked value forwards the packed witness rather
               # than searching global instances (which have none for a skolem).
               br <- infer_branch_body(state,
-                      extend_env_with_existential_givens(pat, s1, extend_env_from_pattern(pat, s1, env)),
+                      with_stateful_roots(bound_eff, ast.pattern_names(pat), s1, es1,
+                        extend_env_with_existential_givens(pat, s1, extend_env_from_pattern(pat, s1, env))),
                       s1, es1, ret_type, body, src)
               check_arm_escape(state, mark, pat, env, scrut_type, ret_type, s1, br)
 
@@ -6685,7 +6689,8 @@ fn infer_do_steps(
                   typed_step <- typed_do_step(state, step, typed_step_expr, s1)
                   census_step(state, typed_step, step_eff, is_nil_steps(rest))
                   infer_do_steps(
-                    state, extend_env_from_do_step(typed_step, s1, env),
+                    state, with_stateful_roots(step_eff, do_step_names(typed_step), s1, es1,
+                                               extend_env_from_do_step(typed_step, s1, env)),
                     s1, es1, rest, typed_step_expr, Cons(typed_step, acc_steps),
                     merge_effects(acc_eff, step_eff), new_family, pos)
 
@@ -6806,6 +6811,12 @@ fn late_bind_head_msg(fam: String, t: types.Type) -> String =
     "this `<-` bind's type was not known at the bind, which made it a plain bind; it became ",
     types.type_to_string(t), " later, and a ", fam, " bind must unwrap. Give the right-hand side a ",
     "known type here (a constructor or a function returning ", fam, ", not `pure`)."])
+
+fn do_step_names(step: typed_ast.TypedDoStep) -> List String =
+  match step with
+  | typed_ast.TDoBindStep pat _ _ -> ast.pattern_names(pat)
+  | typed_ast.TDoLetStep name _ -> if name == "_" then Nil else [name]
+  | typed_ast.TDoExprStep _ -> Nil
 
 # A propagating bind binds the payload; a plain bind binds the whole value.
 fn extend_env_from_do_step(step: typed_ast.TypedDoStep, subst: Dict String types.Type, env: Dict String types.Scheme) -> Dict String types.Scheme =
@@ -7075,9 +7086,9 @@ fn paired_param_types(params: List ast.Param, param_types: List types.Type) -> L
   | (Cons _ rest_p, Cons t rest_t) -> Cons(t, paired_param_types(rest_p, rest_t))
   | _ -> Nil
 
-# The types a call's row must not read early: the parameters in scope and the
-# unannotated members of the group. Held as one TTuple, as `sig_vars_key` is. A `let`
-# local is not one (docs/effect-handlers-v0.md §6.10).
+# The types a call's row must not read early: the parameters in scope, the unannotated
+# members of the group and the stateful locals (`with_stateful_roots`). Held as one TTuple,
+# as `sig_vars_key` is. A pure local is not one (docs/effect-handlers-v0.md §6.10, §6.15).
 let call_roots_key: String = "@roots"
 
 fn call_roots(env: Dict String types.Scheme) -> List types.Type =
@@ -7100,6 +7111,23 @@ fn with_call_roots(extra: List types.Type, env: Dict String types.Scheme) -> Dic
   match extra with
   | Nil -> env
   | _ -> dict_set(call_roots_key, types.mono(types.TTuple(list_append(extra, call_roots(env)))), env)
+
+# A local bound from an expression whose row `row` is not pure, with a free type or effect
+# variable in its type, may hold state that a later write changes after a call read it. It
+# is a root as a parameter is (§6.15 item 7). `env` already binds `names`.
+fn with_stateful_roots(row: types.Effect, names: List String, subst: Dict String types.Type,
+                       eff_subst: Dict String types.Effect, env: Dict String types.Scheme) -> Dict String types.Scheme =
+  if unifier.effect_is_closed_pure(eff_subst, row) then env
+  else with_call_roots(list_filter(holds_free_var, list_flat_map(binder_type(subst, eff_subst, env, _), names)), env)
+
+fn binder_type(subst: Dict String types.Type, eff_subst: Dict String types.Effect, env: Dict String types.Scheme,
+               name: String) -> List types.Type =
+  match dict_get(name, env) with
+  | Just s -> [unifier.apply_full_subst(subst, eff_subst, types.scheme_type(s))]
+  | Nothing -> Nil
+
+fn holds_free_var(t: types.Type) -> Bool =
+  types.ftv(t) != Nil || types.ftv_effect_type(t) != Nil
 
 # ---------------------------------------------------------------------------
 # Lambda parameter annotations
@@ -8156,7 +8184,7 @@ fn typecheck_decls_resolved(
     # as the stray name it is, not as the method it should have been.
     let Nothing = check_instance_method_signatures(decls, class_sigs, qual_env, state.variances) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_missing_instance_methods(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
-    let Nothing = check_instance_class_effects(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
+    let Nothing = check_instance_class_effects(decls, qual_env) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_published_linear_types(decls, linear_check.make_lin_env(scanned_env, lin), qual_env) else Just(p, m) -> typed_ast.TypedErr(p, m)
     # Wrap scanned_env_with_types as GlobalEnv at this seam — it is the
     # output of pre_scan_fn_decls (Dict, raw pre-pass) plus this module's
@@ -14492,8 +14520,9 @@ fn register_fn_decl_scheme(
 #
 # Distinct from rule 8's body check, which compares a body against its OWN
 # declaration: in every program rejected here those two agree.
-export fn check_instance_class_effects(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
-  match first_class_row_error(decls) with
+export fn check_instance_class_effects(decls: List ast.Decl,
+                                       alias_env: Dict String types.Type) -> Maybe(source.SourcePos, String) =
+  match first_class_row_error(decls, alias_env) with
   | Just err -> Just(err)
   | Nothing -> first_instance_effect_error(decls, class_effect_table(decls, dict_empty()))
 
@@ -14501,28 +14530,58 @@ export fn check_instance_class_effects(decls: List ast.Decl) -> Maybe(source.Sou
 # so records no EffectReport (docs/effect-enforcement-v0.md §13.7) — nothing else
 # reaches it. Its own scan, not a by-product of the instance walk: there it fired
 # only when a matching instance existed, and reported at the instance's position.
-fn first_class_row_error(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
+# A parameter arrow's variable is the same gap (§6.15 item 8).
+fn first_class_row_error(decls: List ast.Decl,
+                         alias_env: Dict String types.Type) -> Maybe(source.SourcePos, String) =
   match decls with
   | Nil -> Nothing
   | Cons decl rest ->
       match decl with
       | ast.ClassDecl class_name _ methods _ pos ->
-          match first_class_method_row(class_name, methods) with
+          match first_class_method_row(class_name, methods, alias_env) with
           | Just msg -> Just((pos, msg))
-          | Nothing -> first_class_row_error(rest)
-      | _ -> first_class_row_error(rest)
+          | Nothing -> first_class_row_error(rest, alias_env)
+      | _ -> first_class_row_error(rest, alias_env)
 
-fn first_class_method_row(class_name: String, methods: List ast.ClassMethodSig) -> Maybe String =
+fn first_class_method_row(class_name: String, methods: List ast.ClassMethodSig,
+                          alias_env: Dict String types.Type) -> Maybe String =
   match methods with
   | Nil -> Nothing
   | Cons sig rest ->
       match sig with
-      | ast.ClassMethodSig name _ _ effects_maybe _ _ ->
+      | ast.ClassMethodSig name params ret effects_maybe _ _ ->
           let eff = types.effect_from_labels(effects_maybe)
           in
             if types.effect_is_row(eff)
             then Just(class_row_message(name, class_name, eff))
-            else first_class_method_row(class_name, rest)
+            else
+              match foreign_param_effect_var(name, params, ret, effects_maybe, alias_env) with
+              | Just v -> Just(class_param_var_message(name, class_name, eff, v))
+              | Nothing -> first_class_method_row(class_name, rest, alias_env)
+
+# The first effect variable on a parameter's arrow, at any depth and through aliases,
+# that is neither the method's own row variable nor in its result type. A variable the
+# result carries is handed back, not performed behind the row.
+fn foreign_param_effect_var(name: String, params: List ast.Param, ret: ast.TypeExpr,
+                            effects_maybe: Maybe (List String),
+                            alias_env: Dict String types.Type) -> Maybe String =
+  let t = types.scheme_type(scheme_from_fn_parts(name, params, Just(ret), effects_maybe, alias_env))
+      n = list_length(params)
+      own = types.ftv_effect(types.effect_from_labels(effects_maybe))
+            ++ types.ftv_effect_type(arrow_result(t, n))
+  in find(\v -> !list_member(v, own), list_flat_map(types.ftv_effect_type, arrow_params(t, n)))
+
+# The first `n` parameter types of a curried arrow chain.
+fn arrow_params(t: types.Type, n: Int) -> List types.Type =
+  match t with
+  | types.TFunc p r _ _ -> if n > 0 then Cons(p, arrow_params(r, n - 1)) else Nil
+  | _ -> Nil
+
+# What a curried arrow chain returns after `n` parameters.
+fn arrow_result(t: types.Type, n: Int) -> types.Type =
+  match t with
+  | types.TFunc _ r _ _ -> if n > 0 then arrow_result(r, n - 1) else t
+  | _ -> t
 
 # Keyed by CLASS and method, verbatim as the decl spells them. The bundler qualifies
 # the ClassDecl name and the instance head alike, so the two sides agree wherever
@@ -14618,6 +14677,9 @@ fn class_row_message(name: String, class_name: String, class_eff: types.Effect) 
   types.effect_row_undefined_message(
     "class method `" ++ class_name ++ "." ++ method_display(name) ++ "`",
     types.effect_to_string(class_eff))
+
+fn class_param_var_message(name: String, class_name: String, class_eff: types.Effect, v: String) -> String =
+  `class method \`${class_name}.${method_display(name)}\` names the effect variable \`!{${v}}\` on a parameter's arrow, which neither the method's row (${types.effect_to_string(class_eff)}) nor its result names, so a call through the class would perform \`${v}\` behind it, as \`io_apply\` does (spec-v0.md §7 rule 8) — write \`!{IO}\` on the parameter's arrow in place of \`!{${v}}\``
 
 fn instance_effect_message(name: String, class_name: String, inst_eff: types.Effect,
                            class_eff: types.Effect) -> String =
