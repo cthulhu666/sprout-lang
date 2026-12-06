@@ -271,9 +271,10 @@ fn int_items_are(items: List json.Json, want: List Int) -> Bool =
 fn items_text(items: List json.Json) -> String =
   stringified(json.array_from_list(items))
 
-fn array_to_list_round_trip(xs: List json.Json) -> Bool =
+# Compares with literal text: a stringify failure on both sides would otherwise pass as "" == "".
+fn array_to_list_round_trip(xs: List json.Json, want: String) -> Bool =
   match json.array_from_list(xs) with
-  | json.JsonArray arr -> items_text(json.array_to_list(arr)) == items_text(xs)
+  | json.JsonArray arr -> items_text(json.array_to_list(arr)) == want
   | _ -> false
 
 fn main() -> Unit !{IO} =
@@ -357,9 +358,10 @@ fn main() -> Unit !{IO} =
     check_true("array_to_list keeps mixed kinds unchanged and in order",
       items_text(array_items("[null,true,\"s\",[1,2],7]")) == "[null,true,\"s\",[1,2],7]"),
     check_true("array_to_list inverts array_from_list",
-      array_to_list_round_trip([json.int(1), json.JsonNull, json.string("x"), json.bool(false)])),
+      array_to_list_round_trip([json.int(1), json.JsonNull, json.string("x"), json.bool(false)],
+        "[1,null,\"x\",false]")),
     check_true("array_to_list inverts array_from_list on an empty list",
-      array_to_list_round_trip([])),
+      array_to_list_round_trip([], "[]")),
 
     # --- json_stringify round-trip ---
 

@@ -595,7 +595,7 @@ JSON stdlib helpers (in `stdlib/json.sprout`):
 - `json_get_object(value) -> Maybe JsonObject`
 - `json_array_next(array) -> Maybe JsonArrayStep`
 - `json_object_next(object) -> Maybe JsonObjectStep`
-- `array_to_list(array) -> List Json` — inverse of `array_from_list`; O(n)
+- `array_to_list(array) -> List Json` — the items of a `JsonArray` (as `json_get_array` returns), in order; `array_from_list` builds one; O(n)
 
 Example:
 
