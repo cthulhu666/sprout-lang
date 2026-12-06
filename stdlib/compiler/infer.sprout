@@ -13910,16 +13910,26 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
                    global_env_dict(env))),
                  env_ftv, s1)
       else
-        match list_diff(types.ftv(unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr))), env_ftv) with
-        | [_ | _] ->
-            TypedDeclErr(let_pos, "value restriction: non-value binding '" ++ name ++ "' has an ambiguous polymorphic type " ++ types.type_to_string(unifier.type_at_floor(eff_subst, unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr)))) ++ "; bind a value or add a concrete type annotation")
-        | Nil ->
-            TypedDeclOk(
-              typed_ast.TLetDecl(name, typed_expr),
-              GlobalEnv(dict_set(name,
-                types.mono(unifier.settled_let_type(vt, s1, eff_subst, typed_ast.typed_expr_type(typed_expr))),
-                global_env_dict(env))),
-              env_ftv, s1)
+        let resolved = unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr))
+            free = list_diff(types.ftv(resolved), env_ftv)
+        in match free with
+           | [_ | _] -> TypedDeclErr(let_pos, value_restriction_msg(name, free, eff_subst, resolved))
+           | Nil ->
+               TypedDeclOk(
+                 typed_ast.TLetDecl(name, typed_expr),
+                 GlobalEnv(dict_set(name,
+                   types.mono(unifier.settled_let_type(vt, s1, eff_subst,
+                     typed_ast.typed_expr_type(typed_expr))),
+                   global_env_dict(env))),
+                 env_ftv, s1)
+
+# `free` are the binding's own free variables, shown as `a`, `b`, … so the message
+# names no inference variable.
+fn value_restriction_msg(name: String, free: List String, eff_subst: Dict types.Effect,
+                         resolved: types.Type) -> String =
+  "value restriction: non-value binding '" ++ name ++ "' has an ambiguous polymorphic type "
+    ++ types.type_to_string_renamed(free, unifier.type_at_floor(eff_subst, resolved))
+    ++ "; bind a value or add a concrete type annotation"
 
 # ---------------------------------------------------------------------------
 # A question: the type of an expression in a checked program

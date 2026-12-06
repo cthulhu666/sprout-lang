@@ -1,1 +1,1 @@
-value restriction: non-value binding 'l' has an ambiguous polymorphic type
+value restriction: non-value binding 'l' has an ambiguous polymorphic type a -> a; bind a value or add a concrete type annotation

@@ -1,0 +1,8 @@
+# A `_`-named function is a function, not a constructor: its result is not generalised.
+
+fn _mk(x: Int) -> List a = list_reverse(Nil)
+
+let c = _mk(1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

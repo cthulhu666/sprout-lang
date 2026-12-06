@@ -12,6 +12,30 @@ let a: List Int = Cons(1, e)
 
 let b: List String = Cons("s", e)
 
+type Box a = (items: List a)
+
+type Tag a = (n: Int)
+
+let j = Just(Nil)
+
+let bx = Box(items = Nil)
+
+let t = Tag(n = 1)
+
+let ja: Maybe (List Int) = j
+
+let jb: Maybe (List String) = j
+
+let bi: List Int = Cons(1, (bx).items)
+
+let bs: List String = Cons("s", (bx).items)
+
+let bd: List Bool = Cons(true, bx.items)
+
+let ti: Tag Int = t
+
+let ts: Tag String = t
+
 fn apply_int(q: (List Int, Int -> Int)) -> Int =
   match q with
   | (_, f) -> f(7)
@@ -28,3 +52,10 @@ fn main() -> Unit !{IO} =
     print(apply_str(p))
     print(r)
     print(n)
+    print(ja)
+    print(jb)
+    print(bi)
+    print(bs)
+    print(bd)
+    print(ti.n)
+    print(ts.n)

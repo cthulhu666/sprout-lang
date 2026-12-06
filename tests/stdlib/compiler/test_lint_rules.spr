@@ -652,9 +652,28 @@ let nullary_arithmetic =
 let nullary_list_with_call =
   "fn sizes() -> List Int = [width(), 2]\n"
 
-# A record literal is a RecordExpr, which the value restriction excludes.
+# The value restriction admits a record literal of values; the rule excludes it
+# locally (`is_const_body`), at the top, under a constructor and under a tuple.
 let nullary_record_literal =
   "fn scratch() -> Document = Document(file = Nothing, dirty = false)\n"
+
+let nullary_record_under_ctor =
+  "fn scratch2() -> Maybe Document = Just(Document(file = Nothing, dirty = false))\n"
+
+let nullary_record_under_tuple =
+  "fn scratch3() -> (Document, Int) = (Document(file = Nothing, dirty = false), 1)\n"
+
+# A field read of a value is a value to the checker; the rule excludes it too.
+let nullary_field_read =
+  "fn size_of() -> Int = (cfg).size\n"
+
+# A `_`-named function is a function. Applied, it is a call; named as an argument,
+# it takes its type from context like any lowercase name.
+let nullary_underscore_call =
+  "fn mk() -> List Int = _mk(1)\n"
+
+let nullary_underscore_arg =
+  "fn pick() -> Maybe (Colour -> String) = Just(_label)\n"
 
 # Parameters are a function's reason to exist. The rule is only about a
 # function that has none.
@@ -670,12 +689,11 @@ let nullary_linear_ctor =
   "\n" ++
   "fn make_token() -> Token = Token(0)\n"
 
-# A linear RECORD is already out of reach of the value gate — named-field
-# construction is a RecordExpr, which is not a syntactic value. Pinned so that
-# stays true if RecordExpr ever joins the predicate.
+# A linear RECORD is out of reach of the rule because it excludes record
+# literals (`is_const_body`), not because the predicate rejects them. If that
+# exclusion goes, `mentions_linear_ctor`'s RecordExpr arm is the gate.
 let nullary_linear_record =
-  "record linear Handle (..) =\n" ++
-  "  fd: Int\n" ++
+  "type linear Handle = (fd: Int)\n" ++
   "\n" ++
   "fn make_handle() -> Handle = Handle(fd = 1)\n"
 
@@ -1119,6 +1137,18 @@ fn main() -> Unit !{IO} =
       count_by_rule(lint_rules.lint_ast(unary_literal_fn), "nullary-const-fn"), 0)
     assert_eq(state, "nullary fn building a LINEAR value: no finding",
       count_by_rule(lint_rules.lint_ast(nullary_linear_ctor), "nullary-const-fn"), 0)
+    assert_eq(state, "nullary fn returning a record literal under a constructor: no finding",
+      count_by_rule(lint_rules.lint_ast(nullary_record_under_ctor), "nullary-const-fn"), 0)
+    assert_eq(state, "nullary fn returning a record literal in a tuple: no finding",
+      count_by_rule(lint_rules.lint_ast(nullary_record_under_tuple), "nullary-const-fn"), 0)
+    assert_eq(state, "nullary fn reading a field of a parenthesised name: no finding",
+      count_by_rule(lint_rules.lint_ast(nullary_field_read), "nullary-const-fn"), 0)
+    assert_eq(state, "nullary fn calling a `_`-named function: no finding",
+      count_by_rule(lint_rules.lint_ast(nullary_underscore_call), "nullary-const-fn"), 0)
+    assert_eq(state, "nullary fn passing a `_`-named function to a constructor: no finding",
+      count_by_rule(lint_rules.lint_ast(nullary_underscore_arg), "nullary-const-fn"), 0)
+    assert_eq(state, "linear record fixture parses",
+      count_by_rule(lint_rules.lint_ast(nullary_linear_record), "unparsed"), 0)
     assert_eq(state, "nullary fn building a linear RECORD: no finding",
       count_by_rule(lint_rules.lint_ast(nullary_linear_record), "nullary-const-fn"), 0)
     assert_eq(state, "nullary fn building a linear WRAP: no finding",

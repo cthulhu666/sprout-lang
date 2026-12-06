@@ -741,23 +741,34 @@ lowering, so `let xs : Vec Int = [1, 2, 3]` yields a `Vec` (§5.5.1) at the
 binding site. Free lowercase names in the annotation are ordinary type variables
 (`let id_pair : (a, a) = …`).
 
-**Generalisation (the value restriction).** A top-level `let` generalises only when its
+**Generalization (the value restriction).** A top-level `let` generalizes only when its
 initializer is a *syntactic value*: a literal (Int, Float, Bool, String, Char, Unit); a
 variable, including a constructor named on its own (`Nothing`, `Nil`); a lambda; a tuple of
-syntactic values; or a constructor applied to syntactic values. A list literal is
-`Nil`/`Cons` calls, so `[]` and `[Nil]` are values. Every other initializer (a call of a
-function, `if`, `match`, `do`, `let … in`, an operator, `!`) is not generalised. If the type
-of such a binding still has a free type variable after inference and the annotation, it is a
-compile error: `` value restriction: non-value binding '<name>' has an ambiguous polymorphic
-type <T>; bind a value or add a concrete type annotation ``. A type variable written in the
-annotation does not help: it is an ordinary inferable variable. A non-value whose type has no
-free variable is bound at that type.
+syntactic values; a constructor applied to syntactic values; a record literal whose fields
+are syntactic values (`Box(items = Nil)`); or a field read of a syntactic value (`cfg.items`,
+`(cfg).items`; the two spellings agree, §5.6). A constructor name starts with an ASCII
+uppercase letter, so `_mk(1)` is a function call. A list literal is `Nil`/`Cons` calls, so
+`[]` and `[Nil]` are values. Every other initializer (a call of a function, `if`, `match`,
+`do`, `let … in`, an operator, `!`, a record update `r with (…)`) is not generalized. If the
+type of such a binding still has a free type variable after inference and the annotation, it
+is a compile error: `` value restriction: non-value binding '<name>' has an ambiguous
+polymorphic type <T>; bind a value or add a concrete type annotation ``, where `<T>` shows
+its free variables as `a`, `b`, …. A type variable written in the annotation does not help:
+it is an ordinary inferable variable. A non-value whose type has no free variable is bound at
+that type.
 
 ```sprout
-let e = Nil                           # forall a. List a
-let r = list_reverse(Nil)             # error: value restriction
-let r : List Int = list_reverse(Nil)  # ok: List Int
+type Box a = (items: List a)
+
+let e = Nil                            # forall a. List a
+let b = Box(items = Nil)               # forall a. Box a
+let r1 = list_reverse(Nil)             # error: value restriction
+let r2 : List Int = list_reverse(Nil)  # ok: List Int
 ```
+
+A syntactic value still has to pass the class-dictionary rule: a generalized constrained
+variable that nothing resolves is rejected (*An undetermined dictionary in a top-level
+binding is an error*, below; §8.5 *Constrained functions as values*).
 
 A top-level `let` is one value of one type, computed once; this rule stays sound if a pure
 way to allocate mutable state is ever added.
@@ -3081,7 +3092,7 @@ Effect note for v0:
     that disagrees is a compile error. Once the body is inferred, the declaration
     generalizes over whatever remains free in its own type — so
     `fn id(x) = x` is `forall a. a -> a`, usable at any type thereafter. A top-level
-    `let` generalises only when its initializer is a syntactic value (§5.2).
+    `let` generalizes only when its initializer is a syntactic value (§5.2).
 
     **Effect variables follow the same rule.** A declaration with no return type has one
     effect variable on its innermost arrow, shared by every use of it in the group and

@@ -208,7 +208,8 @@ mutual
 /-- The compiler's syntactic values (`ast.is_syntactic_value`, spec §5.2): a literal, a variable
 or constructor named alone, a lambda, a tuple of values, a constructor applied to values. Every
 other form is not, including `!e` and a `do` block. A list literal is `Nil`/`Cons` calls before
-the compiler asks, so it needs no case here. -/
+the compiler asks, so it needs no case here. The model has no records, so it has no case for a
+record literal of values or a field read of a value, which the compiler also accepts. -/
 def Expr.isValue : Expr → Bool
   | .var _ | .int _ | .bool _ | .str _ | .unit | .lam .. | .ctor _ => true
   | .tup es => Expr.isValueList es
