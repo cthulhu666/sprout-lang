@@ -6,18 +6,15 @@ import stdlib.sort (sort)
 # 347 Top K Frequent Elements: count, then bucket sort by count in O(n). Bucket c
 # holds the elements seen c times; read the buckets from the top.
 fn top_k_frequent(nums: List Int, k: Int) -> List Int =
-  let counts = vec_to_list(dict_values(list_fold(bump, dict_empty(), nums)))
+  let counts = vec_to_list(dict_entries(list_fold(bump, dict_empty(), nums)))
       buckets = linvec.new(list_length(nums) + 1, [])
         |> linvec.accum(\ (b, x) -> Cons(x, b), [(n, x) for (x, n) in counts])
         |> linvec.freeze
   in take(k, list_flat_map(identity, vec_to_list(vec_reverse(buckets))))
 
-# Dict keys are Strings, so the table maps int_to_string(x) -> (x, count). Keeping
-# x in the value avoids parsing the key back.
-fn bump(d: Dict String (Int, Int), x: Int) -> Dict String (Int, Int) =
-  let key = int_to_string(x)
-      (_, n) = maybe_with_default((x, 0), dict_get(key, d))
-  in dict_set(key, (x, n + 1), d)
+# The table maps x -> count.
+fn bump(d: Dict Int Int, x: Int) -> Dict Int Int =
+  dict_set(x, maybe_with_default(0, dict_get(x, d)) + 1, d)
 
 # Order within a count is free, so sort before comparing.
 fn check(nums: List Int, k: Int, want: List Int) -> Unit !{IO} =

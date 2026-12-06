@@ -283,7 +283,7 @@ Maybe v`). A record is the opposite on every axis:
 | Layout | fixed offsets | hash/tree nodes |
 
 The **heterogeneity** axis is the wall: `{name: String, age: Int}` cannot be a
-`Dict v` because a Dict forces one value type. Unifying them would require going
+`Dict k v` because a Dict forces one value type. Unifying them would require going
 dynamic (the Clojure/Elixir "record is a map" model — forfeits static
 heterogeneous fields) or adding row polymorphism (a §2 non-goal). Every
 statically-typed language in §3 keeps them distinct; Sprout does the same.

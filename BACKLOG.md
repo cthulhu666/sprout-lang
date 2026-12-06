@@ -1062,7 +1062,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **`Dict` counting helpers.** `Dict`/`Set` take any `Ord` key now; what is left is the
   survey's counting idiom (5 of 31 problems hand-write get-default-set): `dict_update`,
   `dict_get_or` and `list.frequencies`, with `dict_size` and the bulk and ordered queries. Design:
-  `docs/ordmap-v0.md` §5, stage 3 A2b. A keyed `group_by` waits on `NonEmpty` (below).
+  `docs/ordmap-v0.md` §5, stage 3 A2b. A keyed `group_by` waits on **No `NonEmpty a`**.
 - [ ] `P3` **No trapping `Vec` index read.** Index-heavy code writes `vec_get_or(i, 0, v)` with a
   meaningless fallback (7 of 31 survey problems). `mutvec_at` traps on a bad index; a `vec_at`
   would mirror it. Needs a ruling against guideline §2: is an out-of-range index our bug or caller

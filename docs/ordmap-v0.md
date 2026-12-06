@@ -2,8 +2,8 @@
 
 **Status:** approved 2026-12-04 for stages 1a, 1b and 2; stage 3 approved 2026-12-06 and landing as PRs
 A1, A2a, A2b and B (§5). A1 and A2a have landed and are in [spec-v0.md](spec-v0.md) (order, key
-retention, `Ord` keys); the rest is not normative until A2b. The design for the `BACKLOG.md` P2 **`Dict`/`Set` take only `String`
-keys**; if stage 3 lands, it withdraws [sorted-dict-v0.md](sorted-dict-v0.md).
+retention, `Ord` keys); the rest is not normative until A2b. The design for the `BACKLOG.md` P2 **`Dict` counting helpers** (before A2a: **`Dict`/`Set` take only `String`
+keys**); if stage 3 lands, it withdraws [sorted-dict-v0.md](sorted-dict-v0.md).
 A hash map is a later, separate design (§11).
 
 ## 1. Problem
@@ -182,7 +182,7 @@ Bridge, step 1).
   key retention, tuple and `deriving (Ord)` keys, a key without `Ord` at `dict_set` and `set_insert`
   (type errors), and the invariant corpus again on `Int` keys. Golden IR: a `String` caller runs the
   code it ran on A1 (the `$spec_String` copy is A1's function); the unspecialised callers are the
-  instance methods, which call `compare` through a dictionary. §6.1 still has to run on it.
+  instance methods, which call `compare` through a dictionary. §6.1 passed (A2a results below).
 - **A2b: the API.** `dict_size`, `dict_union`, `dict_diff`, `dict_intersection`, `dict_update`,
   `dict_fold`, `dict_min_entry`, `dict_max_entry`, `dict_lookup_ge`, `dict_lookup_le`, `dict_range`,
   `dict_get_or`, `dict_is_empty`, `set_intersection`, `set_min`, `set_max`, `set_is_empty` and `Eq`,
@@ -222,6 +222,31 @@ Every gated row (`sep`, `wp`) is within +2%. Allocation, `self.sep`, base then h
 48078784 then 61344001, `map` 20745718 then 0, `arena_bytes` 3165437360 then 2958911968, `gc_cycles`
 131 then 139, `gc_swept` 81846231 then 74322951, `closure` 3673539 then 3630760. The other workloads
 allocate the same (`http_log_middleware.sep`: `sprout_obj` 58044883 then 58045527).
+
+*A2a results, 2026-12-06* (`just bench-vm-workloads`, §6.1; GCE VM c4a-standard-2, Neoverse-V2, 2
+CPUs, base d19d7b93 (A1) against head 01d86fc1, 9 interleaved rounds, load 0.47 to 1.00). Outputs
+equal with timings masked in every link mode, and A and B compiling the head tree emit identical IR in
+`sep`, `wp` and `nospec`. Median wall time in seconds, head against base:
+
+| row | base | head | delta |
+|---|---|---|---|
+| self.sep | 5.814 | 5.834 | +0.34% |
+| self.wp | 5.393 | 5.403 | +0.19% |
+| self.nospec | 5.428 | 5.822 | +7.26% |
+| nqueens.sep | 1.683 | 1.684 | +0.06% |
+| nqueens.wp | 1.374 | 1.377 | +0.22% |
+| nqueens.nospec | 1.378 | 1.379 | +0.07% |
+| gc_roots.sep | 0.762 | 0.765 | +0.39% |
+| gc_roots.wp | 0.614 | 0.613 | -0.16% |
+| gc_roots.nospec | 0.692 | 0.693 | +0.14% |
+| http_log_middleware.sep | 7.505 | 7.471 | -0.45% |
+| http_log_middleware.wp | 6.881 | 6.908 | +0.39% |
+| http_log_middleware.nospec | 6.937 | 6.930 | -0.10% |
+
+Every gated row (`sep`, `wp`) is within +2%, so §6.1 passes. `self.nospec` is recorded, not gated: its
++7.26% is what an unspecialised caller pays, `compare` through a dictionary. Allocation, `self.sep`, is
+identical in base and head: `sprout_obj` 62527829, `closure` 3716202, `arena_bytes` 3006723792,
+`gc_cycles` 128, `gc_swept` 75714706.
 
 **If stage 1b or 2 fails**, stage 1a stands as the generic map, `Dict` stays the `String` map on
 C, and this doc records the numbers and the lever.
