@@ -1,7 +1,8 @@
 # `OrdMap` against the C `Dict`, per operation — 2026-12-04
 
 Stage 1b of [ordmap-v0.md](../docs/ordmap-v0.md), §6.4 and §6.5. `bench/ordmap/bench.sh run 9` on
-`8e1c6f93`, after `bench.sh build`. Machine: Apple M3 Pro, `just compile-native`. Load 3.80 at
+`8e1c6f93`, after `bench.sh build` (the bench was deleted in PR #1000; `git show 8e1c6f93:bench/ordmap/bench.sh`
+recovers it). Machine: Apple M3 Pro, `just compile-native`. Load 3.80 at
 the start, 4.98 at the end: above §6's bound of 4 by the end, so the 1e5 rows are noisy (spread
 up to 59%). One binary holds both maps; `spec` is the normal build, `nospec` is built with
 `SPROUT_OPT_OFF=spec`. Every row's `check=` agrees across `dict`, `spec` and `nospec`.

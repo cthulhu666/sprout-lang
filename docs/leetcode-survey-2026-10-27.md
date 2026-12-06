@@ -36,7 +36,7 @@ that already covers it.
 | 3 | `vec_at(i, v) -> a` that traps out of range | 7 | Today `vec_get_or(i, 0, v)` with a meaningless fallback. `mutvec_at` is the precedent; guideline §2 is the tension. | "No trapping `Vec` index read" |
 | 4 | Map/Set keyed by anything but `String` | 6 | `Dict` sits on runtime externs (`map_get(m, key: String)`). Int keys cost an `int_to_string` per access, and `dict_entries` orders `"10"` before `"9"`. | closed by `docs/ordmap-v0.md` stage 3 A2a |
 | 5 | `scanl` | 6 | Absent. | "List toolkit" |
-| 6 | `dict_update`, `dict_get_or`, `group_by`, `frequencies` | 5 | Every counting solution hand-writes get-default-set. | "`Dict` counting helpers" |
+| 6 | `dict_update`, `dict_get_or`, `group_by`, `frequencies` | 5 | Every counting solution hand-writes get-default-set. | closed by `docs/ordmap-v0.md` stage 3 A2b (`dict_update`, `dict_get_or`; `frequencies` is `list.frequencies`; `group_by` waits on **No `NonEmpty a`**) |
 | 7 | `list_sort` / `list_sort_by` | 5 | Today a round trip through `Vec`. | "List toolkit" |
 | 8 | `instance Ord Char`, and `Char -> Int` | 4 | `<` accepts `Char` (spec), but there is no `Ord Char`, so `vec_sort` on chars does not compile. | "No `instance Ord Char`, though `<` accepts `Char`"; "There is no `Char -> Int`" |
 | 9 | A total Int remainder | 3, plus test-data generators | There is no `%`; `stdlib.math.int.mod` returns `Maybe`. | "No total Int remainder" |

@@ -4740,7 +4740,7 @@ show it.
 **Every `Int` value is storable.** A value equal to the smallest `Int` reads back as present.
 (The C map this replaced used that value as its "absent" marker and read it as missing.)
 
-### `Dict` instances
+### `Dict` and `Set` instances
 
 `Set a` has `Eq` (needs `Eq a`), `ToString`, `Semigroup` and `Monoid` (`Ord a`; `++` is
 `set_union`, `empty()` is `set_empty()`).

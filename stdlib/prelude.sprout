@@ -867,23 +867,6 @@ fn dtree_intersection(left: Dict k v, right: Dict k v) -> Dict k v where Ord k =
              | Just stored -> dtree_link(stored, value, kept_l, kept_r)
              | Nothing -> dtree_link2(kept_l, kept_r)
 
-# `f` sees the current value, or `Nothing`, and answers the new one: `Just` binds the key (a
-# present key keeps its stored key, as `dtree_set`), `Nothing` removes it or leaves it unbound.
-fn dtree_update(key: k, f: Maybe v -> Maybe v, m: Dict k v) -> Dict k v where Ord k =
-  match m with
-  | DictTip ->
-      match f(Nothing) with
-      | Just v -> DictBin(1, key, v, DictTip, DictTip)
-      | Nothing -> DictTip
-  | DictBin sz k2 v2 l r ->
-      let c = compare(key, k2)
-      in if c < 0 then dtree_balance(k2, v2, dtree_update(key, f, l), r)
-         else if c > 0 then dtree_balance(k2, v2, l, dtree_update(key, f, r))
-         else
-           match f(Just(v2)) with
-           | Just v -> DictBin(sz, k2, v, l, r)
-           | Nothing -> dtree_glue(l, r)
-
 fn dtree_fold(step: local b -> k -> v -> b, init: b, m: Dict k v) -> b =
   match m with
   | DictTip -> init
@@ -1055,9 +1038,18 @@ export fn dict_get_or(key: k, fallback: v, dict: Dict k v) -> v where Ord k =
   | Nothing -> fallback
 
 # O(log n): `f` sees the value bound to `key`, or `Nothing`, and answers the new one: `Just` binds
-# the key (a bound key keeps its stored key), `Nothing` removes it or leaves it unbound.
+# the key (a bound key keeps its stored key), `Nothing` removes it or leaves it unbound. `f` is
+# called once. An unbound key that `f` leaves unbound returns `dict` itself.
 export fn dict_update(key: k, f: Maybe v -> Maybe v, dict: Dict k v) -> Dict k v where Ord k =
-  dtree_update(key, f, dict)
+  match dtree_get(key, dict) with
+  | Just old ->
+      match f(Just(old)) with
+      | Just v -> dtree_set(key, v, dict)
+      | Nothing -> dtree_remove(key, dict)
+  | Nothing ->
+      match f(Nothing) with
+      | Just v -> dtree_set(key, v, dict)
+      | Nothing -> dict
 
 # O(n): `step` sees each entry in ascending key order, accumulator first.
 export fn dict_fold(step: local b -> k -> v -> b, init: b, dict: Dict k v) -> b =
@@ -1128,7 +1120,7 @@ export fn set_size(s: Set a) -> Int =
   match s with
   | Set t -> dtree_size(t)
 
-# O(m log(n/m + 1)) for m <= n, where n = |xs|, m = |ys|: splits one tree at each root of the
+# O(m log(n/m + 1)) for m <= n, the smaller and larger sizes: splits one tree at each root of the
 # other. A shared element keeps xs's copy.
 export fn set_union(xs: Set a, ys: Set a) -> Set a where Ord a =
   match xs with
@@ -1136,7 +1128,7 @@ export fn set_union(xs: Set a, ys: Set a) -> Set a where Ord a =
       match ys with
       | Set yt -> Set(dtree_union(xt, yt))
 
-# O(m log(n/m + 1)) for m <= n, where n = |xs|, m = |ys|.
+# O(m log(n/m + 1)) for m <= n, the smaller and larger sizes.
 # Minuend first, against the data-last rule, as `list_diff`: `x |> set_diff(y)` is y minus x.
 export fn set_diff(xs: Set a, ys: Set a) -> Set a where Ord a =
   match xs with
@@ -1144,7 +1136,7 @@ export fn set_diff(xs: Set a, ys: Set a) -> Set a where Ord a =
       match ys with
       | Set yt -> Set(dtree_difference(xt, yt))
 
-# O(m log(n/m + 1)) for m <= n, where n = |xs|, m = |ys|. A shared element keeps xs's copy.
+# O(m log(n/m + 1)) for m <= n, the smaller and larger sizes. A shared element keeps xs's copy.
 export fn set_intersection(xs: Set a, ys: Set a) -> Set a where Ord a =
   match xs with
   | Set xt ->
