@@ -290,7 +290,7 @@ lowers in), and each `x.f` reads its let: no record is built. Any bare use keeps
 occurrence check (`splittable`, which allocates nothing; `subst` only rewrites) stops below a
 pattern, lambda parameter or `do` step that rebinds `x` (for the steps after it only); `N` is a
 program-wide counter and `$` is not an identifier character, so the new names are fresh.
-The inliner (stage 2) copies the body of a small pure top-level function (at most 64 nodes after
+The inliner (stage 2) copies the body of a small pure top-level function (at most 192 nodes after
 its own calls inline, closed annotated types, pure, no dictionary parameter, not in a
 recursive group and not calling itself, result a non-linear record or `Int`/`Double`/`Bool`/`Char`) when a record
 allocation goes away: a record builder read by a splitting let, or a call whose field-only
@@ -299,7 +299,7 @@ record literal, or a variable bound by a splitting let. Callees are prepared cal
 cached; a non-variable, non-literal argument is let-bound to `p$N$ri` in call order, every binder in
 the copy is renamed to a fresh `$` name, and the copy is walked again so its own calls inline. That
 re-walk would grow without bound (`h1 = h0 + h0 + h0`, down to `h6`, is 3^6 copies), so each
-declaration, instance method and callee preparation has an `inline_budget` of 256 nodes: an inline
+declaration, instance method and callee preparation has an `inline_budget` of 512 nodes: an inline
 spends the callee's body size, a call the budget cannot cover stays a call, and its record stays
 boxed. A callee body may hold `if` and `match` (any arms and patterns): `inst` renames every arm
 variable, so a copy cannot capture, and `free_names` scopes them to their arm. A callee whose tail

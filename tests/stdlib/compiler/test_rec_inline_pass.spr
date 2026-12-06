@@ -11,6 +11,7 @@ import stdlib.compiler.ast as ast
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.fs as fs
+import stdlib.string as string
 import testsupport.envvar as envvar
 
 # The `rec_inline` pass on typed programs, inspected as typed ASTs (docs/record-sra-v0.md).
@@ -155,13 +156,22 @@ let unbundled_src =
   "  let r = by_let(3) + a.b()\n" ++
   "  in ()\n"
 
-# `big` is a builder of about 60 nodes, so a declaration's budget covers four copies and the
-# fifth call stays. `h` reads only fields, and could inline on `x` only if `x` split.
-let budget_src =
-  "type Pair = (x: Double, y: Double)\n" ++
+# `big` is a builder sized from the budget: `big_size` nodes, so four inlines leave 20 of
+# `inline_budget` and a fifth call stays. Its body is a `Pair` literal (1 node), `x` of five
+# `a * a` terms (19 nodes) and `y` of `big_pad` copies of `a` joined by `+` (2 * big_pad - 1), so
+# `big_size = 19 + 2 * big_pad`. `big_size` must stay under `inline_limit`.
+let big_size: Int = (rec_inline.inline_budget - 20) / 4
+let big_pad: Int = (big_size - 19) / 2
+let big_decl: String =
   "fn big(a: Double) -> Pair =\n" ++
   "  Pair(x = a * a + a * a + a * a + a * a + a * a,\n" ++
-  "       y = a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a)\n" ++
+  "       y = a" ++ string.repeat(big_pad - 1, " + a") ++ ")\n"
+
+# A declaration's budget covers four copies of `big` and the fifth call stays. `h` reads only
+# fields, and could inline on `x` only if `x` split.
+let budget_src =
+  "type Pair = (x: Double, y: Double)\n" ++
+  big_decl ++
   "fn h(v: Pair) -> Double = v.x + v.y\n" ++
   "fn burn(a: Double) -> Double =\n" ++
   "  let p1 = big(a)\n" ++
@@ -171,6 +181,12 @@ let budget_src =
   "      x = big(a + 4.0)\n" ++
   "  in p1.x + p2.x + p3.x + p4.x + h(x)\n" ++
   "fn main() -> Unit !{IO} = print(burn(1.5))\n"
+
+# `pick8` is a branch builder over 8 fields whose split costs 7 copies of its skeleton, more than
+# `inline_budget`: each arm's let holds `square_terms` terms of `x * x` (4 * terms - 1 nodes). Its
+# body stays under `inline_limit`, so the budget is what refuses it.
+let square_terms: Int = rec_inline.inline_budget / 48
+let squares: String = "x * x" ++ string.repeat(square_terms - 1, " + x * x")
 
 # Callee bodies with `if` and `match`, branch builders and the re-split of a record field
 # (docs/record-sra-v0.md §9). `unit_of` and `v_norm` branch with `if`, `weighed` with `match`,
@@ -238,8 +254,8 @@ let gaps_src =
   "  in r.x + r.y\n" ++
   "type R8 = (a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g: Double, h: Double)\n" ++
   "fn pick8(c: Bool, x: Double) -> R8 =\n" ++
-  "  if c then (let t = x * x + x * x + x * x + x * x in R8(a = t, b = t, c = t, d = t, e = t, f = t, g = t, h = t))\n" ++
-  "  else (let u = x * x + x * x + x * x + x * x in R8(a = u, b = u, c = u, d = u, e = u, f = u, g = u, h = u))\n" ++
+  "  if c then (let t = " ++ squares ++ " in R8(a = t, b = t, c = t, d = t, e = t, f = t, g = t, h = t))\n" ++
+  "  else (let u = " ++ squares ++ " in R8(a = u, b = u, c = u, d = u, e = u, f = u, g = u, h = u))\n" ++
   "fn use8(c: Bool, x: Double) -> Double =\n" ++
   "  let r = pick8(c, x)\n" ++
   "  in r.a\n" ++
@@ -251,8 +267,9 @@ let gaps_src =
   "fn main() -> Unit !{IO} = print(\"ok\")\n"
 
 # The budget a split needs is held, not only checked (docs/record-sra-v0.md §9.3). `big` is a
-# builder of 59 nodes, so four inlines leave 256 - 236 = 20. Not bundled: each of the four cases
-# is one declaration with its own budget.
+# builder of `big_size` nodes, so four inlines leave `inline_budget - 4 * big_size` = 20. The
+# numbers below (12, 7, 4, 28, 15) are those of the small bodies and do not move with the budget.
+# Not bundled: each of the four cases is one declaration with its own budget.
 #   - `hold_split`: `pick` (12 nodes, a branch builder whose split costs 4) inlines. Its copy holds
 #     `scaled(Vec2(..))` (7 nodes), which `pick`'s own body left as a call because `scaled` reads the
 #     top-level `k` and `pick` has a parameter `k` (`captures`), and which a flat argument inlines at
@@ -272,9 +289,7 @@ let reserve_src =
   "type Inner = (i: Double, j: Double)\n" ++
   "type Outer = (inn: Inner, o: Double)\n" ++
   "let k: Double = 2.0\n" ++
-  "fn big(a: Double) -> Pair =\n" ++
-  "  Pair(x = a * a + a * a + a * a + a * a + a * a,\n" ++
-  "       y = a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a)\n" ++
+  big_decl ++
   "fn scaled(w: Vec2) -> Double = w.s * k + w.t\n" ++
   "fn pick(k: Double, c: Bool) -> Pair =\n" ++
   "  if c then Pair(x = scaled(Vec2(s = k, t = 1.0)), y = 0.0) else Pair(x = k, y = k)\n" ++

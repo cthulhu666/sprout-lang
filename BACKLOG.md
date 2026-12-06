@@ -1823,7 +1823,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 - [ ] `P2` **Unbox small records that cross a call.** `rec_inline` (`docs/record-sra-v0.md`)
   removes a record built and read in one function, after inlining small builders. A record still
-  allocates when it crosses a call that does not inline (a callee over 64 nodes, recursive, or
+  allocates when it crosses a call that does not inline (a callee over 192 nodes, recursive, or
   effectful), is returned, or is stored. Field-wise worker copies were weighed and rejected there
   (§3); revisit with a measured case.
 - [ ] `P2` **Native `Float` (f32) type + `Vector Float` unboxed path.** Doubles-everywhere is
