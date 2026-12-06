@@ -46,19 +46,39 @@ fn sample_io_scheme() -> types.Scheme =
   # String -> Unit !{IO}
   types.mono(types.TFunc(types.TConst(types.type_id("String")), types.TConst(types.type_id("Unit")), types.effect_io, types.OwnConsume))
 
+fn sample_label_scheme(label: String) -> types.Scheme =
+  # Int -> Unit !{label}
+  types.Scheme(Nil, Nil,
+    types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Unit")),
+                types.effect_row([label], Nil), types.OwnConsume),
+    types.effect_row([label], Nil), Nil)
+
+# The scheme `sample_label_scheme` builds, as the decoder reads it back.
+fn label_scheme_decodes(label: String) -> Bool =
+  match iface_codec.decode_scheme(iface_codec.encode_scheme(sample_label_scheme(label))) with
+  | Nothing -> false
+  | Just s -> iface_codec.encode_scheme(s) == iface_codec.encode_scheme(sample_label_scheme(label))
+
+# A label atom written straight into a scheme's effect row, which `types.effect_row`
+# would refuse to build for a malformed name.
+fn row_atom_decodes(label: String) -> Bool =
+  match iface_codec.decode_scheme(`(Scheme () () (TConst Int) (EffectRow (${label}) ()) ())`) with
+  | Just _ -> true
+  | Nothing -> false
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
 
     # --- Empty iface (module with no exports) ---
     assert_true(state, "empty schemes roundtrip",
-      roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "stdlib.compiler.empty", Nil, Nil, Nil, Nil)))
+      roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "stdlib.compiler.empty", Nil, Nil, Nil, Nil, Nil)))
 
     # --- Single-scheme iface ---
     assert_true(state, "single scheme roundtrip",
       roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "stdlib.foo",
         Cons(iface_codec.NamedScheme("stdlib.foo.bar", sample_const_scheme("Int")), Nil),
-        Nil, Nil, Nil)))
+        Nil, Nil, Nil, Nil)))
 
     # --- Multi-scheme iface mirroring a real module shape ---
     assert_true(state, "multi-scheme roundtrip",
@@ -67,13 +87,13 @@ fn main() -> Unit !{IO} =
           Cons(iface_codec.NamedScheme("stdlib.compiler.types.type_bool", sample_const_scheme("Bool")),
             Cons(iface_codec.NamedScheme("stdlib.compiler.types.list_length", sample_poly_scheme()),
               Cons(iface_codec.NamedScheme("stdlib.io.print", sample_io_scheme()), Nil)))),
-        Nil, Nil, Nil)))
+        Nil, Nil, Nil, Nil)))
 
     # --- Qualified module names with dots ---
     assert_true(state, "qualified module name",
       roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "stdlib.compiler.iface_codec",
         Cons(iface_codec.NamedScheme("stdlib.compiler.iface_codec.encode_scheme", sample_io_scheme()), Nil),
-        Nil, Nil, Nil)))
+        Nil, Nil, Nil, Nil)))
 
     # --- v2 with non-empty metadata tables ---
     # CtorInfo: simulates `type Maybe a = Just a | Nothing` registered metadata
@@ -81,7 +101,7 @@ fn main() -> Unit !{IO} =
       roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "stdlib.foo", Nil,
         Cons(iface_codec.CtorInfo("Just", "Maybe", Cons(types.TVar(types.tyvar_id("a")), Nil)),
           Cons(iface_codec.CtorInfo("Nothing", "Maybe", Nil), Nil)),
-        Nil, Nil)))
+        Nil, Nil, Nil)))
     # ClassInfo: simulates `class Eq a where Ord a { fn eq(...) }`
     assert_true(state, "iface with class roundtrip",
       roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "stdlib.foo", Nil, Nil,
@@ -89,11 +109,16 @@ fn main() -> Unit !{IO} =
           Cons("a", Nil),
           Cons("Ord", Nil),
           Cons(iface_codec.NamedScheme("eq", sample_poly_scheme()), Nil)), Nil),
-        Nil)))
+        Nil, Nil)))
     # InstanceInfo: simulates `instance Eq Int = int_eq_inst`
     assert_true(state, "iface with instances roundtrip",
       roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "stdlib.foo", Nil, Nil, Nil,
-        Cons(iface_codec.InstanceInfo("Eq", types.TConst(types.type_id("Int")), "stdlib.prelude.int_eq_inst"), Nil))))
+        Cons(iface_codec.InstanceInfo("Eq", types.TConst(types.type_id("Int")), "stdlib.prelude.int_eq_inst"), Nil), Nil)))
+    # EffectInfo: simulates `export effect Gfx` with one operation `draw_cube(x: Int) -> Unit`
+    assert_true(state, "iface with an effect table roundtrip",
+      roundtrip_eq(iface_codec.IfaceFile(iface_codec.iface_version, "m", Nil, Nil, Nil, Nil,
+        Cons(iface_codec.EffectInfo("m.Gfx",
+          Cons(iface_codec.NamedScheme("m.draw_cube", sample_label_scheme("m.Gfx")), Nil)), Nil))))
 
     # --- Malformed input rejection (v2 wire format) ---
     assert_true(state, "decode empty rejected",
@@ -172,10 +197,55 @@ fn main() -> Unit !{IO} =
     # v15 is retired by v16: an `EffectRow` is two lists, labels then variables.
     assert_true(state, "decode v15 rejected (retired by v16)",
       match iface_codec.decode_iface_file("(IfaceFile 15 foo () () () ())") with | Nothing -> true | _ -> false)
+    # v16 is retired by v17: the file gained an effect table after the instances.
+    assert_true(state, "decode v16 rejected (retired by v17)",
+      match iface_codec.decode_iface_file("(IfaceFile 16 foo () () () ())") with | Nothing -> true | _ -> false)
     assert_true(state, "decode trailing chars rejected",
-      match iface_codec.decode_iface_file("(IfaceFile 16 foo () () () ()) garbage") with | Nothing -> true | _ -> false)
+      match iface_codec.decode_iface_file("(IfaceFile 17 foo () () () () ()) garbage") with | Nothing -> true | _ -> false)
     assert_true(state, "decode well-formed accepted",
-      match iface_codec.decode_iface_file("(IfaceFile 16 foo () () () ())") with | Just _ -> true | _ -> false)
+      match iface_codec.decode_iface_file("(IfaceFile 17 foo () () () () ())") with | Just _ -> true | _ -> false)
+    assert_true(state, "decode without the effect table rejected",
+      match iface_codec.decode_iface_file("(IfaceFile 17 foo () () () ())") with | Nothing -> true | _ -> false)
+
+    # --- Effect labels in a row: each form the bundler writes round-trips ---
+    assert_true(state, "label IO round-trips", label_scheme_decodes("IO"))
+    assert_true(state, "label m.Gfx round-trips", label_scheme_decodes("m.Gfx"))
+    assert_true(state, "label a.b.Gfx round-trips", label_scheme_decodes("a.b.Gfx"))
+    assert_true(state, "label $entry.Gfx round-trips", label_scheme_decodes("$entry.Gfx"))
+    assert_true(state, "label $loaded.Gfx round-trips", label_scheme_decodes("$loaded.Gfx"))
+    # A scheme may name another module's label, so the table need not list it.
+    assert_true(state, "a label absent from the effect table decodes",
+      match iface_codec.decode_iface_file(
+        "(IfaceFile 17 m ((NamedScheme m.f (Scheme () () (TConst Int) (EffectRow (other.Gfx) ()) ()))) () () () ())") with
+      | Just _ -> true
+      | Nothing -> false)
+    assert_true(state, "an effect table label decodes with a variable beside it",
+      match iface_codec.decode_scheme("(Scheme () ($e1) (TConst Int) (EffectRow (m.Gfx) ($e1)) ())") with
+      | Just _ -> true
+      | Nothing -> false)
+
+    # --- Effect labels: malformed names are rejected ---
+    assert_true(state, "a bare uppercase name is no label", !row_atom_decodes("Gfx"))
+    assert_true(state, "a lowercase last part is no label", !row_atom_decodes("m.gfx"))
+    assert_true(state, "an empty last part is no label", !row_atom_decodes("m."))
+    assert_true(state, "an empty first part is no label", !row_atom_decodes(".Gfx"))
+    assert_true(state, "an empty middle part is no label", !row_atom_decodes("a..Gfx"))
+    assert_true(state, "a headerless prefix alone is no label", !row_atom_decodes("$entry."))
+    assert_true(state, "a variable in the label list is no label", !row_atom_decodes("e"))
+    assert_true(state, "a generated variable in the label list is no label", !row_atom_decodes("$e1"))
+    assert_true(state, "a qualified well-formed label is accepted", row_atom_decodes("m.Gfx"))
+    assert_true(state, "a malformed effect table label is rejected",
+      match iface_codec.decode_iface_file("(IfaceFile 17 m () () () () ((EffectInfo m.gfx ())))") with
+      | Nothing -> true
+      | Just _ -> false)
+    assert_true(state, "a bare effect table label is rejected",
+      match iface_codec.decode_iface_file("(IfaceFile 17 m () () () () ((EffectInfo Gfx ())))") with
+      | Nothing -> true
+      | Just _ -> false)
+    assert_true(state, "a well-formed effect table label is accepted",
+      match iface_codec.decode_iface_file("(IfaceFile 17 m () () () () ((EffectInfo m.Gfx ())))") with
+      | Just _ -> true
+      | Nothing -> false)
 
     # --- extract_named_schemes: env-filtering helper ---
     # Build a Dict simulating a post-typecheck env with entries from two
@@ -197,11 +267,11 @@ fn main() -> Unit !{IO} =
     # around decode_iface_file. These assertions pin the contract the CLI
     # relies on: well-formed input decodes, truncated input fails.
     assert_true(state, "check-iface contract: well-formed minimal accepted",
-      match iface_codec.decode_iface_file("(IfaceFile 16 foo () () () ())") with
+      match iface_codec.decode_iface_file("(IfaceFile 17 foo () () () () ())") with
       | Just _ -> true
       | Nothing -> false)
     assert_true(state, "check-iface contract: missing trailing paren rejected",
-      match iface_codec.decode_iface_file("(IfaceFile 16 foo () () () ()") with
+      match iface_codec.decode_iface_file("(IfaceFile 17 foo () () () () ()") with
       | Nothing -> true
       | _ -> false)
 

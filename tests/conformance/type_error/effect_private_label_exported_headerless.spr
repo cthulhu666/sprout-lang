@@ -1,0 +1,8 @@
+# effect_private_label_exported.spr in a headerless file: the label is `$entry.Tick`, which
+# the message shows as `Tick`.
+
+effect Tick
+  fn tick() -> Int
+
+export fn ticks() = tick()
+#~^ ERROR

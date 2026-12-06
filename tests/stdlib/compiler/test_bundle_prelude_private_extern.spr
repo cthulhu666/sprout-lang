@@ -50,7 +50,7 @@ fn main() -> Unit !{IO} =
                              source.StdlibRoot(root))
     match r with
     | bundler.BundleErr _ msg -> assert_true(state, "the entry bundles: " ++ msg, false)
-    | bundler.BundleOk modules ->
+    | bundler.BundleOk modules _ ->
         match bundler.bundle_program(modules) with
         | ast.Program decls _ ->
             do

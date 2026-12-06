@@ -41,5 +41,14 @@
   (constraint
     class: (identifier) @name))
 
+(exported_effect_declaration
+  name: (identifier) @name)
+
+(effect_declaration
+  name: (identifier) @name)
+
+(effect_operation
+  name: (identifier) @name)
+
 (type_constructor
   name: (identifier) @name)

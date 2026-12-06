@@ -1,0 +1,7 @@
+module main
+import demo.effect_private_label as p
+
+# The imported module exports a function that performs a label it keeps private, so the
+# program is rejected where that function is declared.
+
+fn f(x: Int) -> Int = x

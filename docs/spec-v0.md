@@ -5074,8 +5074,29 @@ a label like any other.
 
 ### Private labels
 
-*The rule for a declaration whose type names a label its module does not export is written with
-its implementation (`docs/effect-handlers-v0.md` §6.15 item 6).*
+An exported declaration whose type names a label that its module declares but does not export is
+rejected. The declarations are a function, a top-level `let`, a class method (through its
+signature) and an operation of an exported effect (through another effect's label). An importer
+could neither write that label in an annotation nor handle it, so the type would be one it cannot
+use. The type is the committed one, written or inferred, after inference has finished, and the
+error is reported at the declaration:
+
+```sprout
+module m
+
+effect Tick
+  fn tick() -> Int
+
+export fn ticks() = tick()    # error: `m.ticks` performs `m.Tick`, which its module does not export
+```
+
+The message names the declaration and the label and asks for `export effect Tick`. A function
+that is not exported may perform the label: only an exported type is judged. A label of another
+module reached this module through an import, so that module exported it. A file with no
+`module` header is a module like any other.
+
+Labels cannot yet be written in annotations (§7 rule 9), so today a label reaches a type only
+through inference: an exported function with no return type that calls the operation.
 
 ### Compilation
 

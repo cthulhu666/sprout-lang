@@ -2173,6 +2173,31 @@ effect-report-smoke: bootstrap-from-seed
     tr ')' ')\n' < "$TMPD/iface" | grep -A2 -E "NamedScheme ${Q}accept" >&2
     failed=$((failed + 1))
   fi
+  # A module that declares an effect: its interface lists the label and its operations in the
+  # effect table, a scheme performing the label is written with the qualified name, and the
+  # decoder reads all of it back (`--check-iface` once rejected every label but `IO`).
+  IFD=tests/effects/iface_declared_effect.sprout
+  [ -f "$IFD" ] || { echo "effect-report-smoke: missing fixture $IFD" >&2; exit 1; }
+  if ! "{{build_dir}}/compile_driver_bin_stage1" --emit-iface "{{stdlib_root}}" \
+         tests.effects.iface_declared_effect "$IFD" > "$TMPD/iface_decl" 2>"$TMPD/iface_decl.err"; then
+    echo "effect-report-smoke: --emit-iface failed on $IFD" >&2; cat "$TMPD/iface_decl.err" >&2; exit 1
+  fi
+  if ! "{{build_dir}}/compile_driver_bin_stage1" --check-iface "$TMPD/iface_decl" > "$TMPD/check_decl" 2>&1 \
+     || ! grep -q '^OK:.* 1 effects)' "$TMPD/check_decl"; then
+    echo "effect-report-smoke: --check-iface does not accept an interface with an effect table:" >&2
+    cat "$TMPD/check_decl" >&2
+    failed=$((failed + 1))
+  fi
+  if ! grep -q '(EffectInfo tests.effects.iface_declared_effect.Gfx ((NamedScheme tests.effects.iface_declared_effect.draw ' "$TMPD/iface_decl"; then
+    echo "effect-report-smoke: the effect table lost the declared effect or its operations:" >&2
+    tr ')' ')\n' < "$TMPD/iface_decl" | grep -A2 'EffectInfo' >&2
+    failed=$((failed + 1))
+  fi
+  if ! grep -qE 'NamedScheme tests.effects.iface_declared_effect.spin \(Scheme \(\) \(\) \(TFunc \(TConst Int\) \(TConst Unit\) \(EffectRow \(tests.effects.iface_declared_effect.Gfx\) \(\)\)' "$TMPD/iface_decl"; then
+    echo "effect-report-smoke: 'spin' does not perform the qualified label in its scheme:" >&2
+    tr ')' ')\n' < "$TMPD/iface_decl" | grep -A2 -E "NamedScheme ${Q}spin" >&2
+    failed=$((failed + 1))
+  fi
   if (( failed > 0 )); then
     echo "effect-report-smoke: $failed assertion(s) failed" >&2; exit 1
   fi

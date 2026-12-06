@@ -124,11 +124,11 @@ fn main() -> Unit !{IO} =
               Just(sch(Nil, Nil,
                        types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(Nil, ["e", "d"]), types.OwnConsume),
                        types.effect_pure)))
-    # The label list admits `IO` alone and the variable list well-formed variable names.
-    assert_eq(state, "effect row rejects a non-IO label",
+    # The label list admits `IO` and qualified labels, the variable list well-formed variable names.
+    assert_eq(state, "effect row rejects a bare label",
               iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (Async) ()) ())"),
               Nothing)
-    assert_eq(state, "effect row rejects an unknown label beside IO",
+    assert_eq(state, "effect row rejects a bare label beside IO",
               iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO Async) ()) ())"),
               Nothing)
     assert_eq(state, "effect row rejects a label in the variable list",

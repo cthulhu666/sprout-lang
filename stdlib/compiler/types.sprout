@@ -985,6 +985,20 @@ export fn scheme_row_labels(s: Scheme) -> List String =
   | Nil -> type_row_labels(scheme_type(s))
   | labels -> labels
 
+# Every label a scheme names, in its own effect and on each arrow of its type, each once.
+export fn scheme_labels(s: Scheme) -> List String =
+  list_dedup(type_effect_labels(scheme_type(s), effect_labels(scheme_effects(s))))
+
+fn type_effect_labels(t: Type, acc: List String) -> List String =
+  match t with
+  | TVar _ -> acc
+  | TConst _ -> acc
+  | TApp base arg -> type_effect_labels(base, type_effect_labels(arg, acc))
+  | TFunc param ret eff _ ->
+      type_effect_labels(param, type_effect_labels(ret, effect_labels(eff) ++ acc))
+  | TThunk ret eff -> type_effect_labels(ret, effect_labels(eff) ++ acc)
+  | TTuple items -> list_fold(\ (a, item) -> type_effect_labels(item, a), acc, items)
+
 export fn scheme_has_multi_label_row(s: Scheme) -> Bool =
   match scheme_row_labels(s) with
   | Nil -> false

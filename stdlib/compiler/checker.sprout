@@ -112,6 +112,59 @@ fn enforce_stored_effect_vars(decls: List ast.Decl,
       | Nothing -> result
       | Just (pos, msg) -> typed_ast.TypedErr(pos, msg)
 
+# An exported declaration whose final type names a label its module does not export is
+# rejected: an importer could neither write that label nor handle it (docs/effect-handlers-v0.md
+# §6.15 item 6). Run on the checked env, where each exported scheme is final. A module reports
+# its earliest offender; source indices are compared only within one module's file.
+export fn private_label_error(modules: List (List ast.Decl), privates: List ast.PrivateEffects,
+                              env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =
+  match privates with
+  | Nil -> Nothing
+  | _ ->
+      let decls = ast.flatten_modules(modules)
+      in find_map(\p -> list_fold(\ (best, e) -> earlier_error(best, e), Nothing,
+                                  module_private_label_errors(decls, env, p)),
+                  privates)
+
+fn module_private_label_errors(decls: List ast.Decl, env: Dict String types.Scheme,
+                               p: ast.PrivateEffects) -> List(source.SourcePos, String) =
+  list_filter_map(exported_private_label(decls, env, p.private_labels, _), p.exported_values)
+
+fn exported_private_label(decls: List ast.Decl, env: Dict String types.Scheme, private_labels: List String,
+                          name: String) -> Maybe(source.SourcePos, String) =
+  let Just scheme = dict_get(name, env) else Nothing
+      Just label = find(\l -> list_member(l, private_labels), types.scheme_labels(scheme)) else Nothing
+      Just pos = find_map(value_decl_pos(name, _), decls) else Nothing
+  in Just((pos, private_label_message(name, label)))
+
+fn earlier_error(best: Maybe (source.SourcePos, String),
+                 e: (source.SourcePos, String)) -> Maybe(source.SourcePos, String) =
+  match (best, e) with
+  | (Nothing, _) -> Just(e)
+  | (Just(pos, _), (epos, _)) -> if epos.index < pos.index then Just(e) else best
+
+# The position of the declaration that defines value `name`: a function, a top-level `let`,
+# an effect's operation, or the class that declares a method.
+fn value_decl_pos(name: String, d: ast.Decl) -> Maybe source.SourcePos =
+  match d with
+  | ast.FnDecl n _ _ _ _ _ _ pos -> if n == name then Just(pos) else Nothing
+  | ast.LetDecl n _ _ pos -> if n == name then Just(pos) else Nothing
+  | ast.EffectDecl _ ops _ -> find_map(op_decl_pos(name, _), ops)
+  | ast.ClassDecl _ _ methods _ pos ->
+      if any(\m -> method_sig_name(m) == name, methods) then Just(pos) else Nothing
+  | _ -> Nothing
+
+fn op_decl_pos(name: String, op: ast.EffectOp) -> Maybe source.SourcePos =
+  match op with
+  | ast.EffectOp n _ _ pos -> if n == name then Just(pos) else Nothing
+
+fn method_sig_name(m: ast.ClassMethodSig) -> String =
+  match m with
+  | ast.ClassMethodSig n _ _ _ _ _ -> n
+
+fn private_label_message(name: String, label: String) -> String =
+  `exported \`${name}\` performs \`${label}\`, which its module does not export, so an importer could neither name nor handle it — write \`export effect ${string.after_last_dot(label)}\``
+
 # spec-v0.md §7 rule 8, enforced. A declaration whose body performs IO under a
 # pure signature is rejected here.
 #

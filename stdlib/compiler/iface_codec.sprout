@@ -28,8 +28,9 @@ import stdlib.string as string
 #              | ( EffectRow <strs> <strs> )     # labels, then variables
 #              | ( EffectVar <atom> )
 #     Encode picks the tag by effect shape. `{IO}` alone is `( EffectIO )`. Decode admits
-#     `IO` alone in the label list until an effect table says which labels exist, and
-#     only names that pass the `( EffectVar <atom> )` check in the variable list.
+#     `IO` or a qualified label (`m.Gfx`, `$entry.Gfx`) in the label list, whether or not the
+#     file's own effect table lists it, and only names that pass the `( EffectVar <atom> )`
+#     check in the variable list.
 #   <strs>    := ( atom* )
 #   <types>   := ( <type>* )
 #   <atom>    := ASCII identifier — no whitespace, no parens, no quotes
@@ -314,15 +315,30 @@ fn decode_close(value: a, s: String, i: Int) -> Maybe(a, Int) =
   let Just end = expect_close(s, skip_ws(s, i)) else Nothing
   in Just((value, end))
 
-# The label list admits `IO` alone until an effect table says which labels exist; the
-# variable list holds well-formed variable names.
+# The label list admits `IO` and qualified labels; the variable list holds well-formed
+# variable names.
 fn decode_effect_row_at(s: String, i: Int) -> Maybe(types.Effect, Int) =
   let Just(labels, j) = decode_str_list_at(s, skip_ws(s, i)) else Nothing
       Just(vars, k) = decode_str_list_at(s, skip_ws(s, j)) else Nothing
       Just end = expect_close(s, skip_ws(s, k)) else Nothing
-  in if all(\l -> l == "IO", labels) && all(types.effect_var_name_is_wellformed, vars)
+  in if all(label_is_admitted, labels) && all(types.effect_var_name_is_wellformed, vars)
      then Just((types.effect_row(labels, vars), end))
      else Nothing
+
+# `IO`, or a name its module qualifies: `m.Gfx`, `a.b.Gfx`, `$entry.Gfx`. A scheme may name
+# another module's label, which this file's effect table cannot list, so the table is not
+# consulted. Every part is non-empty and the last starts uppercase.
+fn label_is_admitted(name: String) -> Bool =
+  types.effect_label_is_known(name) && (name == "IO" || is_qualified_label(name))
+
+fn is_qualified_label(name: String) -> Bool =
+  let parts = string.split(".", name)
+  in list_length(parts) > 1 && all(\p -> str_byte_len(p) > 0, parts) && starts_uppercase(string.after_last_dot(name))
+
+fn starts_uppercase(s: String) -> Bool =
+  match str_char_at(s, 0) with
+  | Just c -> string.is_ascii_upper(c)
+  | Nothing -> false
 
 # An interface is a file on disk, so the source-side rule-9 check is not enough:
 # a hand-edited `(EffectVar NOPE)` would otherwise reintroduce the unknown label
@@ -375,7 +391,7 @@ fn decode_type_list_at(s: String, i: Int) -> Maybe (List types.Type, Int) =
 # `iface_version`, which the driver also writes; see decode_iface_version for the
 # change log.
 
-export let iface_version: Int = 16
+export let iface_version: Int = 17
 
 export type NamedScheme (..) =
   | NamedScheme String types.Scheme
@@ -408,20 +424,29 @@ export type ClassInfo (..) =
 export type InstanceInfo (..) =
   | InstanceInfo String types.Type String
 
-# IfaceFile v2 wire format:
+# Effect declaration metadata, as ClassInfo records a class: the canonical label and each
+# operation's scheme, which performs that label.
 #
-#   (IfaceFile 2 <module-name>
+# Example: `effect Gfx` with `fn frames() -> Int` in module `m` yields:
+#   EffectInfo("m.Gfx", [NamedScheme("m.frames", <Unit -> Int !{m.Gfx}>)])
+export type EffectInfo (..) =
+  | EffectInfo String (List NamedScheme)
+
+# IfaceFile wire format (v17):
+#
+#   (IfaceFile 17 <module-name>
 #     (NamedScheme ...)*         # exported value/fn schemes
 #     (CtorInfo ...)*            # ADT constructor metadata
 #     (ClassInfo ...)*           # class declarations
-#     (InstanceInfo ...)*)       # instance declarations
+#     (InstanceInfo ...)*        # instance declarations
+#     (EffectInfo ...)*)         # effect declarations
 #
 # Phase 1.x: schemas defined here and round-trip tested with hand-built data.
 # Extraction from a typechecked program (so --emit-iface actually populates
 # the ctor/class/instance tables) is a follow-up — current --emit-iface
 # emits empty Nil lists for these three.
 export type IfaceFile (..) =
-  | IfaceFile Int String (List NamedScheme) (List CtorInfo) (List ClassInfo) (List InstanceInfo)
+  | IfaceFile Int String (List NamedScheme) (List CtorInfo) (List ClassInfo) (List InstanceInfo) (List EffectInfo)
 
 # ----------------------------------------------------------------------------
 # Encoder
@@ -429,7 +454,7 @@ export type IfaceFile (..) =
 
 export fn encode_iface_file(f: IfaceFile) -> String =
   match f with
-  | IfaceFile version mod schemes ctors classes instances ->
+  | IfaceFile version mod schemes ctors classes instances effects ->
       string_concat_many([
         "(IfaceFile ", int_to_string(version),
         " ", mod,
@@ -437,6 +462,7 @@ export fn encode_iface_file(f: IfaceFile) -> String =
         " ", encode_ctor_info_list(ctors),
         " ", encode_class_info_list(classes),
         " ", encode_instance_info_list(instances),
+        " ", encode_effect_info_list(effects),
         ")"
       ])
 
@@ -482,6 +508,14 @@ fn encode_instance_info(i: InstanceInfo) -> String =
         "(InstanceInfo ", class_name, " ", encode_type(head_type), " ", dict_name, ")"
       ])
 
+fn encode_effect_info_list(es: List EffectInfo) -> String =
+  string_concat_many(["(", string.join(" ", list_map(encode_effect_info, es)), ")"])
+
+fn encode_effect_info(e: EffectInfo) -> String =
+  match e with
+  | EffectInfo label ops ->
+      string_concat_many(["(EffectInfo ", label, " ", encode_named_scheme_list(ops), ")"])
+
 # ----------------------------------------------------------------------------
 # Decoder
 # ----------------------------------------------------------------------------
@@ -503,8 +537,9 @@ fn decode_iface_v2_tail(s: String, i: Int, version: Int) -> Maybe (IfaceFile, In
       Just(ctors, n2) = decode_ctor_info_list_at(s, skip_ws(s, m)) else Nothing
       Just(classes, n3) = decode_class_info_list_at(s, skip_ws(s, n2)) else Nothing
       Just(instances, n4) = decode_instance_info_list_at(s, skip_ws(s, n3)) else Nothing
-      Just end = expect_close(s, skip_ws(s, n4)) else Nothing
-  in Just((IfaceFile(version, mod_name, schemes, ctors, classes, instances), end))
+      Just(effects, n5) = decode_effect_info_list_at(s, skip_ws(s, n4)) else Nothing
+      Just end = expect_close(s, skip_ws(s, n5)) else Nothing
+  in Just((IfaceFile(version, mod_name, schemes, ctors, classes, instances, effects), end))
 
 # Accept only the current version — future bumps add to the if-chain. Using
 # string equality (rather than parse_int) avoids parse_int's partial behaviour
@@ -544,6 +579,9 @@ fn decode_iface_v2_tail(s: String, i: Int, version: Int) -> Maybe (IfaceFile, In
 # name is; a v14 file could hold `IO` or any atom in one.
 # v16: an `EffectRow` is two lists, labels then variables, as a scheme can now hold `IO`
 # beside a variable; a v15 file has one list.
+# v17: the file ends with an effect table (`EffectInfo`), and a row's label list admits
+# qualified labels besides `IO`. A v16 file has no table and would decode a scheme naming a
+# declared label as malformed.
 fn decode_iface_version(s: String) -> Maybe Int =
   if s == int_to_string(iface_version) then Just(iface_version) else Nothing
 
@@ -924,8 +962,32 @@ fn head_type_from_args(type_args: List ast.TypeExpr) -> types.Type =
   | Nil -> types.TConst(types.type_id("Unknown"))
   | [te | _] -> typeexpr_to_type_with_vars(te, dict_empty())
 
+# ---------------------------------------------------------------------------
+# EffectInfo extraction
+# ---------------------------------------------------------------------------
+#
+# One EffectInfo per `effect` whose label starts with `module_name ++ "."`. An operation's
+# scheme is built as a class method's is, performing the declaring label.
+
+export fn extract_effect_infos(prog: typed_ast.TypedProgram, module_name: String) -> List EffectInfo =
+  match prog with
+  | typed_ast.TypedProgram decls -> list_filter_map(effect_info_of(module_name ++ ".", _), decls)
+
+fn effect_info_of(prefix: String, d: typed_ast.TypedDecl) -> Maybe EffectInfo =
+  match d with
+  | typed_ast.TPassThrough (ast.EffectDecl label ops _) ->
+      if string.starts_with(prefix, label)
+      then Just(EffectInfo(label, list_map(effect_op_scheme(label, _), ops)))
+      else Nothing
+  | _ -> Nothing
+
+fn effect_op_scheme(label: String, op: ast.EffectOp) -> NamedScheme =
+  match op with
+  | ast.EffectOp name params result _ ->
+      NamedScheme(name, method_scheme(Nil, params, result, Just([label]), Nil))
+
 # ============================================================================
-# Decoders for CtorInfo / ClassInfo / InstanceInfo
+# Decoders for CtorInfo / ClassInfo / InstanceInfo / EffectInfo
 # ============================================================================
 
 fn decode_ctor_info_list_at(s: String, i: Int) -> Maybe (List CtorInfo, Int) =
@@ -968,3 +1030,18 @@ fn decode_instance_info_body(s: String, i: Int) -> Maybe (InstanceInfo, Int) =
       Just(dict_name, m) = read_atom(s, skip_ws(s, k)) else Nothing
       Just end = expect_close(s, skip_ws(s, m)) else Nothing
   in Just((InstanceInfo(class_name, head_type, dict_name), end))
+
+fn decode_effect_info_list_at(s: String, i: Int) -> Maybe (List EffectInfo, Int) =
+  decode_list_at(decode_effect_info_at, s, i)
+
+fn decode_effect_info_at(s: String, i: Int) -> Maybe (EffectInfo, Int) =
+  decode_tagged("EffectInfo", decode_effect_info_body, s, i)
+
+# The label is held to the same rule as a row's, so a table cannot declare what a row would refuse.
+fn decode_effect_info_body(s: String, i: Int) -> Maybe (EffectInfo, Int) =
+  let Just(label, j) = read_atom(s, skip_ws(s, i)) else Nothing
+      Just(ops, k) = decode_named_scheme_list_at(s, skip_ws(s, j)) else Nothing
+      Just end = expect_close(s, skip_ws(s, k)) else Nothing
+  in if label_is_admitted(label) && label != "IO"
+     then Just((EffectInfo(label, ops), end))
+     else Nothing

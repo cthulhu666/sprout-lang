@@ -67,6 +67,23 @@ fn sample_class_decl_other() -> ast.Decl =
     Nil,
     source.SourcePos(index = 0, line = 0, column = 0))
 
+# `effect Gfx` with `fn draw(x: Int) -> Unit` and `fn frames() -> Int` in "mymod"
+fn sample_effect_decl() -> ast.Decl =
+  ast.EffectDecl("mymod.Gfx",
+    Cons(ast.EffectOp("mymod.draw",
+           Cons(ast.Param("x", Just(ast.TypeName("Int")), ast.ModeDefault), Nil),
+           ast.TypeName("Unit"), source.SourcePos(index = 0, line = 0, column = 0)),
+      Cons(ast.EffectOp("mymod.frames", Nil, ast.TypeName("Int"),
+                        source.SourcePos(index = 0, line = 0, column = 0)), Nil)),
+    source.SourcePos(index = 0, line = 0, column = 0))
+
+# `effect Other` in "other.mod" — should be filtered out
+fn sample_effect_decl_other() -> ast.Decl =
+  ast.EffectDecl("other.mod.Other",
+    Cons(ast.EffectOp("other.mod.poke", Nil, ast.TypeName("Unit"),
+                      source.SourcePos(index = 0, line = 0, column = 0)), Nil),
+    source.SourcePos(index = 0, line = 0, column = 0))
+
 # `instance MyEq Int` in "mymod"
 let sample_instance_decl_int =
   typed_ast.TInstanceDecl(
@@ -107,10 +124,37 @@ fn sample_tuple_constraint_class() -> ast.Decl =
 # The method constraints of every class, after an encode/decode round trip.
 fn round_tripped_method_constraints(classes: List iface_codec.ClassInfo) -> List (String, String) =
   let Just iface = iface_codec.decode_iface_file(iface_codec.encode_iface_file(
-        iface_codec.IfaceFile(iface_codec.iface_version, "tup.mod", Nil, Nil, classes, Nil))) else Nil
-      iface_codec.IfaceFile _ _ _ _ [iface_codec.ClassInfo _ _ _ [iface_codec.NamedScheme _ sch]] _ = iface
+        iface_codec.IfaceFile(iface_codec.iface_version, "tup.mod", Nil, Nil, classes, Nil, Nil))) else Nil
+      iface_codec.IfaceFile _ _ _ _ [iface_codec.ClassInfo _ _ _ [iface_codec.NamedScheme _ sch]] _ _ = iface
         else Nil
   in types.scheme_constraints(sch)
+
+fn effect_label(e: iface_codec.EffectInfo) -> String =
+  match e with
+  | iface_codec.EffectInfo label _ -> label
+
+fn effect_names(infos: List iface_codec.EffectInfo) -> List String =
+  list_map(effect_label, infos)
+
+fn effect_ops(e: iface_codec.EffectInfo) -> List iface_codec.NamedScheme =
+  match e with
+  | iface_codec.EffectInfo _ ops -> ops
+
+fn effect_op_names(infos: List iface_codec.EffectInfo) -> List String =
+  list_map(named_scheme_name, list_flat_map(effect_ops, infos))
+
+fn named_scheme_name(n: iface_codec.NamedScheme) -> String =
+  match n with
+  | iface_codec.NamedScheme name _ -> name
+
+# The encoded scheme of operation `op`, or "missing".
+fn op_scheme_text(infos: List iface_codec.EffectInfo, op: String) -> String =
+  maybe_with_default("missing", find_map(scheme_text_if_named(op, _), list_flat_map(effect_ops, infos)))
+
+fn scheme_text_if_named(op: String, n: iface_codec.NamedScheme) -> Maybe String =
+  match n with
+  | iface_codec.NamedScheme name s ->
+      if name == op then Just(iface_codec.encode_scheme(s)) else Nothing
 
 # ---------------------------------------------------------------------------
 # Build typed programs for testing
@@ -126,7 +170,9 @@ fn all_decls() -> List typed_ast.TypedDecl =
           Cons(typed_ast.TPassThrough(sample_class_decl_other()),
             Cons(sample_instance_decl_int,
               Cons(sample_instance_decl_bool,
-                Cons(sample_instance_decl_other, Nil))))))))
+                Cons(sample_instance_decl_other,
+                  Cons(typed_ast.TPassThrough(sample_effect_decl()),
+                    Cons(typed_ast.TPassThrough(sample_effect_decl_other()), Nil))))))))))
 
 # ---------------------------------------------------------------------------
 # Tests
@@ -158,7 +204,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "extract_ctor_infos: round-trips via iface encode/decode",
       match iface_codec.decode_iface_file(
         iface_codec.encode_iface_file(
-          iface_codec.IfaceFile(iface_codec.iface_version, "mymod", Nil, ctors_mymod, Nil, Nil))) with
+          iface_codec.IfaceFile(iface_codec.iface_version, "mymod", Nil, ctors_mymod, Nil, Nil, Nil))) with
       | Nothing -> false
       | Just _ -> true)
 
@@ -202,11 +248,31 @@ fn main() -> Unit !{IO} =
     let full_iface = iface_codec.IfaceFile(iface_codec.iface_version, "mymod", Nil,
       iface_codec.extract_ctor_infos(prog, "mymod"),
       iface_codec.extract_class_infos(prog, "mymod"),
-      iface_codec.extract_instance_infos(prog, "mymod"))
+      iface_codec.extract_instance_infos(prog, "mymod"),
+      iface_codec.extract_effect_infos(prog, "mymod"))
     assert_true(state, "full iface with extracted metadata round-trips",
       match iface_codec.decode_iface_file(iface_codec.encode_iface_file(full_iface)) with
       | Nothing -> false
       | Just _ -> true)
+
+    # --- extract_effect_infos ---
+
+    let effects_mymod = iface_codec.extract_effect_infos(prog, "mymod")
+    assert_true(state, "extract_effect_infos: mymod yields 1 effect",
+      list_length(effects_mymod) == 1)
+    assert_true(state, "extract_effect_infos: other.mod yields 1 effect",
+      list_length(iface_codec.extract_effect_infos(prog, "other.mod")) == 1)
+    assert_true(state, "extract_effect_infos: absent module yields empty",
+      list_length(iface_codec.extract_effect_infos(prog, "no.such.mod")) == 0)
+    assert_true(state, "extract_effect_infos: the table names the label and both operations",
+      effect_names(effects_mymod) == ["mymod.Gfx"] && effect_op_names(effects_mymod) == ["mymod.draw", "mymod.frames"])
+    # An operation's scheme performs its label: `draw` is `Int -> Unit !{mymod.Gfx}`.
+    assert_true(state, "extract_effect_infos: an operation performs its label",
+      op_scheme_text(effects_mymod, "mymod.draw")
+        == "(Scheme () () (TFunc (TConst Int) (TConst Unit) (EffectRow (mymod.Gfx) ()) consume) (EffectRow (mymod.Gfx) ()) ())")
+    assert_true(state, "extract_effect_infos: a nullary operation is a thunk performing its label",
+      op_scheme_text(effects_mymod, "mymod.frames")
+        == "(Scheme () () (TThunk (TConst Int) (EffectRow (mymod.Gfx) ())) (EffectRow (mymod.Gfx) ()) ())")
 
     # A tuple constraint is a compound head, `Tuple2` over its elements by name. Written
     # as `#none`, a call site took the first concrete argument's dictionary instead.

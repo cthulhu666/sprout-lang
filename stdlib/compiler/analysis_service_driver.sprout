@@ -548,7 +548,7 @@ export type InstancesResult (..) =
 fn resolve_instances_from_bundle(result: bundler.BundleResult, query_display: String) -> InstancesResult =
   match result with
   | bundler.BundleErr _ msg -> InstancesErr(source.strip_entry_names(msg))
-  | bundler.BundleOk modules ->
+  | bundler.BundleOk modules _ ->
       let prog = bundler.bundle_program(modules)
           ast.Program decls _ = prog
       in match find_probe_query_type(decls) with

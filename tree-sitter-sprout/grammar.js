@@ -50,6 +50,7 @@ module.exports = grammar({
       $.type_declaration,
       $.class_declaration,
       $.instance_declaration,
+      $.effect_declaration,
       $.function_declaration,
       $.let_declaration,
     ),
@@ -72,6 +73,7 @@ module.exports = grammar({
         $.exported_type_declaration,
         $.exported_class_declaration,
         $.exported_instance_declaration,
+        $.exported_effect_declaration,
         $.exported_function_declaration,
         $.exported_let_declaration,
       ),
@@ -100,6 +102,13 @@ module.exports = grammar({
       optional(seq("where", $.constraint_list)),
       optional(seq($.newline, $.instance_body)),
     )),
+
+    exported_effect_declaration: ($) => seq(
+      "effect",
+      field("name", $.identifier),
+      $.newline,
+      $.effect_body,
+    ),
 
     exported_function_declaration: ($) => seq(
       "fn",
@@ -202,6 +211,29 @@ module.exports = grammar({
       optional(seq("->", $.type_expression)),
       "=",
       $.expression,
+    ),
+
+    effect_declaration: ($) => seq(
+      "effect",
+      field("name", $.identifier),
+      $.newline,
+      $.effect_body,
+    ),
+
+    effect_body: ($) => seq(
+      $.indent,
+      repeat1($.effect_operation),
+      $.dedent,
+    ),
+
+    effect_operation: ($) => seq(
+      "fn",
+      field("name", $.identifier),
+      "(",
+      optional(commaSep($.param)),
+      ")",
+      "->",
+      $.type_expression,
     ),
 
     function_declaration: ($) => seq(

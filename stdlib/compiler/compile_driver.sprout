@@ -129,7 +129,7 @@ fn run_file_bundle(path: String, stdlib_root: String, extra_roots: List String, 
     result <- compiler.compile_phase_bundle_with_roots(source.FilePath(path), source.StdlibRoot(stdlib_root), extra_roots)
     match result with
     | bundler.BundleErr _ msg -> report_error(failed, "ERROR: bundle: " ++ msg)
-    | bundler.BundleOk modules ->
+    | bundler.BundleOk modules _ ->
         do
           print("OK")
           dump_ast_decl_names(ast.flatten_modules(modules))
@@ -349,7 +349,8 @@ fn run_file_emit_iface(module_name: String, path: String, stdlib_root: String, f
           let ctors = iface_codec.extract_ctor_infos(typed_prog, module_name)
           let classes = iface_codec.extract_class_infos(typed_prog, module_name)
           let instances = iface_codec.extract_instance_infos(typed_prog, module_name)
-          let iface = iface_codec.IfaceFile(iface_codec.iface_version, module_name, schemes, ctors, classes, instances)
+          let effects = iface_codec.extract_effect_infos(typed_prog, module_name)
+          let iface = iface_codec.IfaceFile(iface_codec.iface_version, module_name, schemes, ctors, classes, instances, effects)
           print(iface_codec.encode_iface_file(iface))
 
 # ---------------------------------------------------------------------------
@@ -399,14 +400,15 @@ fn run_check_iface_contents(path: String, contents: String, failed: Ref Int) -> 
           ref_write(failed, 1)
     | Just iface ->
         match iface with
-        | iface_codec.IfaceFile version mod schemes ctors classes instances ->
+        | iface_codec.IfaceFile version mod schemes ctors classes instances effects ->
             print("OK: " ++ path
               ++ " (version " ++ int_to_string(version)
               ++ ", module " ++ mod
               ++ ", " ++ int_to_string(list_length(schemes)) ++ " schemes"
               ++ ", " ++ int_to_string(list_length(ctors)) ++ " ctors"
               ++ ", " ++ int_to_string(list_length(classes)) ++ " classes"
-              ++ ", " ++ int_to_string(list_length(instances)) ++ " instances)")
+              ++ ", " ++ int_to_string(list_length(instances)) ++ " instances"
+              ++ ", " ++ int_to_string(list_length(effects)) ++ " effects)")
 
 
 fn print_lines(lines: List String) -> Unit !{IO} =

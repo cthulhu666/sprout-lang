@@ -1,0 +1,10 @@
+module main
+
+# effect_private_label_exported.spr through an exported `let` holding a function: the value is
+# pure, but its type carries the label.
+
+effect Tick
+  fn tick() -> Int
+
+export let hook = \_ -> tick()
+#~^ ERROR

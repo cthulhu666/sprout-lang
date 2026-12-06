@@ -409,6 +409,14 @@ expect_has "effect scope: an unexported effect cannot be imported" \
   '`Hidden` is declared in module `demo.effect_hidden` but not exported' \
   -- --package-root "$PKG_ROOT" "$FIX/app_import_hidden_effect.spr"
 
+# An exported declaration whose type names a label its module keeps private is rejected in
+# the declaring module (docs/effect-handlers-v0.md §6.15 item 6), even when only an importer
+# is checked.
+expect_has "effect scope: an imported module exporting a private label is rejected" \
+  "effect scope: expected the private label in an exported type to be rejected" \
+  'which its module does not export, so an importer could neither name nor handle it — write `export effect Hidden`' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_import_private_label.spr"
+
 # A record's constructor is named after its type, so an abstract record and a sum
 # constructor of the same name are one constructor declared twice. Rejected in the
 # declaring module; without the rule the sum's exported `Token` bound to the same
