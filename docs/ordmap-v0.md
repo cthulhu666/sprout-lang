@@ -8,8 +8,8 @@ A hash map is a later, separate design (§11).
 
 ## 1. Problem
 
-`Dict v` and `Set` are a C persistent AVL tree (`Map v`, `bst_get`/`bst_insert_node` in
-`runtime/sprout_runtime.c`) keyed by `strcmp`. Keys must be `String`:
+`Dict v` and `Set` were a C persistent AVL tree (`Map v`, `bst_get`/`bst_insert_node` in
+`runtime/sprout_runtime.c`, deleted in stage 3 B) keyed by `strcmp`. Keys had to be `String`:
 
 - An `Int` key costs an `int_to_string` per access, and `dict_entries` lists `"10"` before `"9"`.
   6 of 31 LeetCode survey problems paid for this (`docs/leetcode-survey-2026-10-27.md`).
@@ -76,7 +76,7 @@ export type OrdMap k v =
 Exported without `(..)`, so other modules cannot build or take apart a node and break the order or
 the sizes. The stored size gives O(1) `size` and positional access; `link`/`split` give union and
 difference in O(m log(n/m + 1)), where `set_union` and `set_diff` insert or remove one key at a
-time today. The node is 40 bytes, like the C `BSTNode`, which is also a GC object
+time today. The node is 40 bytes, like the deleted C `BSTNode`, which was also a GC object
 (`sprout_alloc_bst_node`), so allocation per insert does not change.
 
 **Modules.** `stdlib/ordmap.sprout` and `stdlib/ordset.sprout`, outside the prelude, so stage 1
@@ -155,17 +155,17 @@ Bridge, step 1).
     `export wrap Set = Dict Unit`, neither with `(..)`, so they are sealed. The tree is the type: the
     12-byte box per update is gone. The tree code is stage 2's, ported by hand onto master. Every `dict_*`
     and `set_*` signature is unchanged, so no caller changes.
-  - **Keys are kept as first stored**, as the C map did (`bst_insert_node` keeps `old->key`):
+  - **Keys are kept as first stored**, as the C map did (its `bst_insert_node` kept `old->key`):
     `dict_set` of a present key replaces the value and keeps the key; `set_insert` of a present element
     returns the set; the `from_list` functions keep the first key; `++` and `set_union` keep the left key
     and `++` takes the right value. `String` keys cannot show it, so A1 tests what they can (values, sizes,
     order) and A2a adds `Double` keys, where `-0.0` and `0.0` are `Eq` and `Ord`-equal and print differently.
-  - **Absent-key remove** returns its input with no path copy: a member pre-check, as `map_remove` does.
+  - **Absent-key remove** returns its input with no path copy: a member pre-check, as the C `map_remove` did.
   - **Two behaviours become promises, tested:** ascending key order, and a stored `Int` equal to
     `LLONG_MIN` reads back as present (the C map's "absent" marker made `dict_get` miss it).
   - Removed: the 8 prelude `map_*` externs, `"Map"` in `bundler`, `infer` (`c_runtime_type_names`) and
     `variance`, the `map_get`/`map_nth_*` unboxed-call lists in `ast_to_ir`, `ir_rooting` and
-    `ir_lowering`, and the 11 `APPROVED_BUILTINS` lines. The C functions stay, so the reseed is additive.
+    `ir_lowering`, and the 11 `APPROVED_BUILTINS` lines. The C functions stayed until stage 3 B, so the reseed was additive.
   - **Invariants are gated, not exported** (`just dict-invariant-gate`, docs/gates.md): a stand-in
     prelude gets a test-only `dict_valid` appended and a seeded model corpus checks order, stored sizes and
     balance after every step. Every `Dict` and `Set`, the compiler's own included, now runs on this tree, so

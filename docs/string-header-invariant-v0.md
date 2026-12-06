@@ -99,7 +99,7 @@ static inline long long sprout_str_word_in(SproutStr s, const char* caller);
 
 The only conversion from a String to a Sprout value. Under HDRCHECK it checks that the kind byte
 at `s.hdr_p - 8` is CSTR, and on failure aborts with the caller's name. The check is O(1). It
-does not compare aux with `strlen`: exits like `map_nth_key` and the interned-String returns hand
+does not compare aux with `strlen`: exits like the interned-String returns (and the deleted `map_nth_key`) hand
 back existing, possibly long Strings, and an O(n) check there makes HDRCHECK mode quadratic. That
 already happened once, and failed CI at a 389x ratio (`sprout_cstr_byte_len`'s comment). The
 aux-versus-`strlen` check stays in `str_byte_len`.

@@ -5,9 +5,10 @@
  * is the only account of it, since neither the allocation counters nor the live
  * census can see that memory.
  *
- * Container keys once went through it, so a program computing a fresh key per
- * insert grew it for the life of the process. Each selector below must leave it
- * where one string repeated leaves it:
+ * This probe covers `int_to_string` only: computed strings must not be interned.
+ * It does not exercise Dict or Set, which are prelude trees whose keys are
+ * ordinary heap strings, so it cannot fail for them. Each selector below must
+ * leave the table where one string repeated leaves it:
  *
  *   distinct - KEYS computed strings must add no entries.
  *   repeated - the same string KEYS times: the baseline.
