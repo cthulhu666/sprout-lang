@@ -841,7 +841,7 @@ fn upper_bound_key(v: String) -> String = "@hi:" ++ v
 # `types.ftv_effect` never sees a mark, so the fresh name is still quantified at commit.
 fn rigid_key(v: String) -> String = "@rigid:" ++ v
 
-fn mark_rigid(eff_subst: Dict types.Effect, fresh_name: String, written: String) -> Dict types.Effect =
+export fn mark_rigid(eff_subst: Dict types.Effect, fresh_name: String, written: String) -> Dict types.Effect =
   dict_set(rigid_key(fresh_name), types.effect_var(written), eff_subst)
 
 fn is_rigid(eff_subst: Dict types.Effect, v: String) -> Bool = dict_member(rigid_key(v), eff_subst)

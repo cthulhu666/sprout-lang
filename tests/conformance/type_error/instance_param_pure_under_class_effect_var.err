@@ -1,0 +1,1 @@
+instance method `named` of instance Named Box has type `(Box, Int -> Int) -> Int`, but class Named declares `(Box, Int -> Int !{e}) -> Int` for this head
