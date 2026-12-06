@@ -218,7 +218,7 @@ then writes its word 0. With it, `ref_new`, which may collect, keeps lengths.
 An awk prototype of the GC and a simpler length rule, over the current runtime, agrees with every
 hand-written entry but one:
 
-- Cannot trigger GC: the five vector functions and the eight `_unboxed` reads. Can: `vector_get`
+- Cannot trigger GC: the five vector functions and the four `_unboxed` reads (`vector_get`, `bytes_get`, `str_char_at`, `str_byte_at`). Can: `vector_get`
   (it builds a `Just`), `ref_new`, `vec_make_filled`, and `task_yield`, `__task_await` and
   `__chan_send` (they switch tasks).
 - Further declared externs cannot trigger GC, among them `str_len`, `str_byte_len`,

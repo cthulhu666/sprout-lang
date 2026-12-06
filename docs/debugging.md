@@ -212,18 +212,20 @@ counts the whole prelude.
 `SPROUT_DEBUG_ALLOC=1` prints one line at exit: totals for the run. `SPROUT_DEBUG_GC=1` prints
 **three** lines per collection — the cycle, a live census by heap kind, and an `offheap:` line.
 
-One compile of `tests/cost/rooting_block_small.sprout`: one cycle, then the exit totals. Every line
-but the first is verbatim — the cycle line is elided at each `...`, since its timings never repeat.
+One compile of `tests/cost/rooting_block_small.sprout` (`SPROUT_DEBUG_ALLOC=1 SPROUT_DEBUG_GC=1
+compile_driver_bin_stage1 --emit-ir stdlib tests/cost/rooting_block_small.sprout`): one major cycle,
+then the exit totals. Every line but the first is verbatim — the cycle line is elided at each `...`,
+since its timings never repeat.
 
 ```
-[sprout gc] cycle=140 reason=threshold threshold=136698 ... live=38413 ... swept=98285 elapsed_us=4347 arena_regions=8 overflow_regions=0 walked=253364
-[sprout gc]   types: obj=31029 closure=0 vec=0 ref=5 cstr=6640(34.5KB) bytes=0 builder=0 tuple=42
-[sprout gc]   offheap: intern=5770(190.4KB)
-[sprout alloc] sprout_obj=5149588 closure=59263 vector=1983 bytes=40 builder=0 arena_bytes=175114064 offarena_bytes=3834302 intern=5830 intern_bytes=196822 gc_swept=5914965 gc_cycles=141 gc_walked=15776682
+[sprout gc] cycle=41 reason=threshold threshold=288216 ... live=83104 ... swept=205112 elapsed_us=2719 arena_regions=11 overflow_regions=0 walked=10292 ...
+[sprout gc]   types: obj=70895 closure=0 vec=1 ref=16 cstr=11590(73.1KB) bytes=1 builder=1 tuple=600
+[sprout gc]   offheap: intern=0(0.0KB)
+[sprout alloc] sprout_obj=1703005 closure=107498 vector=3561 bytes=227 builder=1 arena_bytes=69227520 offarena_bytes=415000 intern=0 intern_bytes=0 gc_swept=1941907 gc_cycles=45 gc_walked=144656 closure_apply=377953
 ```
 
-The line also ends in `closure_apply=<n>` (older output lacks it): closure values applied. `closure=`
-counts allocations, and a capture-free closure is a static constant that never allocates.
+The exit line ends in `closure_apply=<n>`: closure values applied. `closure=` counts allocations, and a
+capture-free closure is a static constant that never allocates.
 
 The marker counts the census, so it is printed at majors only; a minor's cycle line has no
 `types:` line. Live large objects, which have a region of their own, are counted too.
@@ -253,10 +255,13 @@ and not the other reproduces the same blind spot one allocation class over. On a
 doubling stays near 2n, a quadratic regrowth does not.
 
 **A `Dict`/`Set` entry is one `obj=` in the census** (a `DictBin` node of the prelude's
-tree), so a resident dictionary's mark cost is its entry count at ~100 ns apiece. A census
-dominated by `obj` that is *flat cycle to cycle* is resident data, not churn; one that climbs and
-resets is a shape bug. Same field, opposite diagnosis. (The C map had a `map=` field of its own;
-it went with the map.)
+tree), so a resident dictionary's mark cost is its entry count at ~100 ns apiece. But `obj=` counts
+every ADT node (`List` cells, `Maybe`, user types, `DictBin`), and the census has no per-type
+split, so a climbing `obj=` does not say a `Dict` is the cause. The check that exists is in the
+program: print the entry count (`set_size`, or `vec_length(dict_keys(d))` for a `Dict`) next to
+`obj=` and see whether they move together. A census dominated by `obj` that is *flat cycle to
+cycle* is resident data, not churn; one that climbs and resets is a shape bug. Same field,
+opposite diagnosis.
 
 **`intern` is not in the census's universe, which is why it has its own line.** Interned strings
 (env, argv, terminal key tokens) live in a permanent malloc'd table outside the arena, so they are

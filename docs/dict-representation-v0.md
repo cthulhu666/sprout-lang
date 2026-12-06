@@ -8,9 +8,10 @@ type of its own.
 
 ## 1. Problem
 
-`Dict` is a persistent AVL tree in C (`bst_get`, `bst_insert_node` in `runtime/sprout_runtime.c`),
-keyed by `strcmp`, with each node's subtree size kept for order statistics. It is the second
-largest cost when the compiler compiles itself, after GC.
+`Dict` was a persistent AVL tree in C (`bst_get`, `bst_insert_node` in `runtime/sprout_runtime.c`,
+deleted in ordmap stage 3 B; it is now a prelude tree), keyed by `strcmp`, with each node's
+subtree size kept for order statistics. It was the second largest cost when the compiler compiled
+itself, after GC.
 
 **Profile.** `--emit-ir stdlib/compiler/compile_driver.sprout` with the stage-1 binary (seed IR
 and runtime both at `-O2`, per-TU link), master `773e3274`, macOS arm64. `sample` at 1 ms over 5
