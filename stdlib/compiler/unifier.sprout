@@ -93,7 +93,9 @@ export type RowOrigin (..) =
 # performs is `FaultSiblingRow`.
 export type BoundaryFault (..) =
   | NoFault
-  | FaultGroupCap
+  | FaultGroupCap String (List String) Bool
+  # FaultGroupCap name ceiling own: `name` is what the member performs, `ceiling` what a use
+  # allows, both as the source writes them; `own` says `name` is the member's own variable
   | FaultUnwritable String
   | FaultSiblingRigid String String
   | FaultSiblingRow String String
@@ -162,7 +164,7 @@ export fn effect_report_is_gap(r: EffectReport) -> Bool =
   | GapIOUnderVar _ -> true
   | GapVarUnderPure _ -> true
   | GapVarUnderIO _ -> true
-  | GapGroupCap -> true
+  | GapGroupCap _ _ _ -> true
   | GapUnwritable _ -> true
   | GapSiblingRigid _ _ -> true
   | GapSiblingRow _ _ -> true
@@ -182,8 +184,9 @@ export type EffectGap (..) =
   # performs the rigid variable, declared pure
   | GapVarUnderIO String
   # performs the rigid variable, declares only IO
-  | GapGroupCap
-  # performs IO, but a use in its binding group caps it at pure
+  | GapGroupCap String (List String) Bool
+  # performs a name (first) that a use in its binding group caps at the second; the Bool
+  # says the name is the member's own variable
   | GapUnwritable String
   # an inferred type holds IO beside the rigid variable
   | GapSiblingRigid String String
@@ -196,7 +199,7 @@ export fn effect_report_gap(r: EffectReport) -> EffectGap =
   | LetEffectReport _ _ _ -> NoGap
   | EffectReport _ declared inferred _ _ performed _ fault ->
       match fault with
-      | FaultGroupCap -> GapGroupCap
+      | FaultGroupCap name ceiling own -> GapGroupCap(name, ceiling, own)
       | FaultUnwritable v -> GapUnwritable(v)
       | FaultSiblingRigid v sibling -> GapSiblingRigid(v, sibling)
       | FaultSiblingRow v sibling -> GapSiblingRow(v, sibling)
@@ -2140,7 +2143,7 @@ export type Boundary (..) = (
 type Judged (..) = (
   m: BoundaryMember,
   contribution: types.Effect,
-  capped: Bool,
+  cap: Maybe (String, types.Effect),
   performed: types.Effect,
   read: types.Type,
   own: types.Effect
@@ -2148,7 +2151,7 @@ type Judged (..) = (
 
 export fn settle_group(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
                        env_ftv: List String, members: List BoundaryMember) -> Boundary =
-  let judged0 = list_map(\m -> Judged(m = m, contribution = contribution(eff_subst, m), capped = false,
+  let judged0 = list_map(\m -> Judged(m = m, contribution = contribution(eff_subst, m), cap = Nothing,
                                       performed = types.effect_pure, read = m.ty, own = types.effect_pure),
                          members)
       es1 = list_fold(alias_row, eff_subst, judged0)
@@ -2233,15 +2236,17 @@ fn join_one(eff_subst: Dict types.Effect, j: Judged) -> (Dict types.Effect, Judg
           over = contribution_exceeds(eff_subst, r, j.contribution)
           es1 = if types.effect_is_pure(j.contribution) then eff_subst
                 else dict_set(lower_bound_key(r), join_floor(floor_of(eff_subst, r), j.contribution), eff_subst)
-      in (es1, j with (capped = over))
+      in (es1, j with (cap = over))
 
-fn contribution_exceeds(eff_subst: Dict types.Effect, r: String, c: types.Effect) -> Bool =
+# The first name of `c` outside the class's ceiling, with the ceiling.
+fn contribution_exceeds(eff_subst: Dict types.Effect, r: String,
+                        c: types.Effect) -> Maybe (String, types.Effect) =
   match ceiling_of(eff_subst, r) with
   | Just cap ->
-      match names_fit(eff_subst, cap, types.effect_names(c)) with
-      | Err _ -> true
-      | Ok _ -> false
-  | Nothing -> false
+      match find(\n -> !list_member(n, types.effect_names(cap)), types.effect_names(c)) with
+      | Just n -> Just((n, cap))
+      | Nothing -> Nothing
+  | Nothing -> Nothing
 
 # Phase 2 for a member with a written row: a flexible variable of its body takes the row as a
 # ceiling, unless the body performs something outside it (rule 8, or a sibling's variable).
@@ -2265,7 +2270,7 @@ fn gap_is_rejected(g: EffectGap) -> Bool =
   | GapIOUnderVar _ -> true
   | GapVarUnderPure _ -> true
   | GapVarUnderIO _ -> true
-  | GapGroupCap -> true
+  | GapGroupCap _ _ _ -> true
   | GapUnwritable _ -> true
   | GapSiblingRigid _ _ -> true
   | GapSiblingRow _ _ -> true
@@ -2311,20 +2316,32 @@ fn type_effects(t: types.Type, acc: List types.Effect) -> List types.Effect =
 # in a written member's body row. An inferred type that holds IO beside a rigid variable has
 # no signature to be written in (item 7).
 fn member_fault(eff_subst: Dict types.Effect, members: List BoundaryMember, j: Judged) -> BoundaryFault =
-  if j.capped then FaultGroupCap
-  else
-    let effects = type_effects(j.read, Nil)
-        in_type = list_flat_map(rigid_names(eff_subst, _), effects)
-        in_body = match j.m.placeholder with
-                  | Nothing -> rigid_names(eff_subst, j.performed)
-                  | Just _ -> Nil
-        Nothing = foreign_rigid(eff_subst, j.m.rigid, in_type)
-          else Just n -> FaultSiblingRigid(rigid_written(eff_subst, n), sibling_of(members, n))
-        Nothing = foreign_rigid(eff_subst, j.m.rigid, in_body)
-          else Just n -> FaultSiblingRow(rigid_written(eff_subst, n), sibling_of(members, n))
-    in match j.m.placeholder with
-       | Nothing -> NoFault
-       | Just _ -> unwritable_fault(eff_subst, effects)
+  match j.cap with
+  | Just (n, ceiling) -> group_cap_fault(eff_subst, j, n, ceiling)
+  | Nothing -> sibling_fault(eff_subst, members, j)
+
+# A rigid variable over the cap, in a member that also performs IO, has no signature to be
+# written in; any other overflow is reported as the cap.
+fn group_cap_fault(eff_subst: Dict types.Effect, j: Judged, n: String,
+                   ceiling: types.Effect) -> BoundaryFault =
+  if is_rigid(eff_subst, n) && performs_io(j.contribution) then FaultUnwritable(rigid_written(eff_subst, n))
+  else FaultGroupCap(rigid_written(eff_subst, n),
+                     list_map(rigid_written(eff_subst, _), types.effect_names(ceiling)),
+                     list_member(n, j.m.rigid))
+
+fn sibling_fault(eff_subst: Dict types.Effect, members: List BoundaryMember, j: Judged) -> BoundaryFault =
+  let effects = type_effects(j.read, Nil)
+      in_type = list_flat_map(rigid_names(eff_subst, _), effects)
+      in_body = match j.m.placeholder with
+                | Nothing -> rigid_names(eff_subst, j.performed)
+                | Just _ -> Nil
+      Nothing = foreign_rigid(eff_subst, j.m.rigid, in_type)
+        else Just n -> FaultSiblingRigid(rigid_written(eff_subst, n), sibling_of(members, n))
+      Nothing = foreign_rigid(eff_subst, j.m.rigid, in_body)
+        else Just n -> FaultSiblingRow(rigid_written(eff_subst, n), sibling_of(members, n))
+  in match j.m.placeholder with
+     | Nothing -> NoFault
+     | Just _ -> unwritable_fault(eff_subst, effects)
 
 # The bare name of the member whose signature owns the rigid variable `n`.
 fn sibling_of(members: List BoundaryMember, n: String) -> String =

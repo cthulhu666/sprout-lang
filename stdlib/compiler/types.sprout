@@ -884,10 +884,9 @@ export fn scheme_effect_vars_of(t: Type, e: Effect) -> List String =
 # Does this signature WRITE a multi-label effect row anywhere?
 #
 # §7 defines an effect annotation as a concrete closed effect (`!{IO}`) or a
-# singleton variable (`!{e}`); it defines no row, and `unify_effects` has no rule
-# relating a row to anything. `effect_from_labels` builds one only for a source
-# annotation of two or more labels, so this is asking a question about what the
-# author wrote, not about anything inference produced.
+# singleton variable (`!{e}`); it defines no row form. `effect_from_labels` builds one
+# only for a source annotation of two or more labels, so this is asking a question
+# about what the author wrote, not about anything inference produced.
 #
 # Separate from the singleton count because `!{IO, e}` names exactly ONE variable
 # and so satisfies rule 9 — it is undefined for a different reason, and saying so

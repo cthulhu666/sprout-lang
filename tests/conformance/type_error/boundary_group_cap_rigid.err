@@ -1,0 +1,1 @@
+`a` performs `!{e}`, but a use in its binding group allows only `!{IO}` — write `a`'s signature in full, its return type included (spec-v0.md §7)

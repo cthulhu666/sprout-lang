@@ -11943,6 +11943,7 @@ fn commit_group_members(
   out: Dict typed_ast.TypedDecl
 ) -> (Dict typed_ast.TypedDecl, GlobalEnv, List String) =
   match (inferred, schemes) with
+  | (Nil, Nil) -> (out, env, env_ftv)
   | (Cons m rest, Cons scheme more) ->
       match m with
       | (i, inf) ->
@@ -11951,7 +11952,7 @@ fn commit_group_members(
           let (td, new_env, new_env_ftv) = commit_fn_decl(inf, scheme, final_subst, is_nonempty_inferred(rest), env, env_ftv)
           in commit_group_members(rest, more, final_subst, new_env, new_env_ftv,
                                   dict_set(int_to_string(i), td, out))
-  | _ -> (out, env, env_ftv)
+  | _ -> panic("infer.commit_group_members: members and schemes differ in length (internal error)")
 
 fn is_nonempty_inferred(xs: List (Int, FnInferred)) -> Bool =
   match xs with

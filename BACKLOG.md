@@ -75,6 +75,12 @@ Legend:
   function is annotated and the compile repeated — `--phase effects` counts are a lower bound. A
   declaration with no return type is not affected: its inferred row reaches the env
   (`docs/effect-handlers-v0.md` §6.13).
+- [ ] `P3` **Inferred effect rows reject four classes of sound program.** The group boundary
+  (`docs/effect-handlers-v0.md` §6.13, "Compatibility") rejects: a consistent use of a sibling's
+  rigid variable (`boundary_sibling_rigid`); two callbacks merged by rule 2, which share one
+  ceiling (`boundary_merge_cap`); a variable with a ceiling in both polarities, read as pure
+  (`boundary_register`); a callback called in the body, whose pure cap caps the row
+  (`boundary_callback_class`).
 - [ ] `P3` **Rule 9 is not checked on a class METHOD SIGNATURE** — no body, so no effect report is
   recorded. Any instance of the class is rejected, so only a class declared and never instantiated
   escapes. `docs/effect-enforcement-v0.md` §13.
