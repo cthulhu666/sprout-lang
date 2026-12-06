@@ -215,14 +215,14 @@ fn effect_report_verdict(r: unifier.EffectReport) -> String =
 fn gap_verdict(gap: unifier.EffectGap) -> String =
   match gap with
   | unifier.GapGroupCap _ _ _ -> "group-cap"
-  | unifier.GapUnwritable _ -> "inferred-unwritable"
+  | unifier.GapUnwritable _ _ -> "inferred-unwritable"
   | unifier.GapSiblingRigid _ _ -> "sibling-rigid"
   | unifier.GapSiblingRow _ _ -> "sibling-rigid"
   | unifier.NoGap -> "GAP"
-  | unifier.GapIO -> "GAP"
-  | unifier.GapIOUnderVar _ -> "GAP"
+  | unifier.GapLabel _ -> "GAP"
+  | unifier.GapLabelUnderVar _ _ -> "GAP"
   | unifier.GapVarUnderPure _ -> "GAP"
-  | unifier.GapVarUnderIO _ -> "GAP"
+  | unifier.GapVarUnderRow _ _ -> "GAP"
 
 # Deliberately NOT a local copy. This phase's whole value is that a GAP line
 # predicts exactly what `checker.enforce_effects` will reject, so both read the
@@ -231,17 +231,17 @@ fn gap_verdict(gap: unifier.EffectGap) -> String =
 fn effect_report_is_gap(r: unifier.EffectReport) -> Bool =
   unifier.effect_report_is_gap(r)
 
-# An effect counts as unresolved when it holds a FLEXIBLE variable and no IO: such a
+# An effect counts as unresolved when it holds a FLEXIBLE variable and no label: such a
 # variable is unbound, and after rule 9 moved to the declared side an inferred row of
 # them is no longer a rejection — it is what two fresh instantiations of one legitimate
 # variable look like. A declaration's own (rigid) variable is resolved: it is the
-# declaration's, so a name in `performed_vars` does not count. A row bearing IO
-# performs IO, so it is resolved too.
+# declaration's, so a name in `performed_vars` does not count. A row bearing a label
+# performs it, so it is resolved too.
 fn effect_report_is_var(r: unifier.EffectReport) -> Bool =
   let inferred = unifier.effect_report_inferred(r)
       own = unifier.effect_report_performed_vars(r)
   in !unifier.effect_report_is_inferred(r)
-       && !types.effect_has_io(inferred)
+       && !types.effect_has_label(inferred)
        && any(\v -> !list_member(v, own), types.ftv_effect(inferred))
 
 # The two violation counts are disjoint by construction — one reads the inferred

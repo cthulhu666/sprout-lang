@@ -102,10 +102,13 @@ function with a return type and no row is `TFunc(Int, Int, effect_pure)`. A decl
 return type has no written row: its row is inferred (below). An `Effect` in
 `types.sprout` is a list of labels and a list of effect variables, built only by
 `effect_pure`, `effect_io`, `effect_var`, `effect_row` and `effect_of_names` (which files
-written or merged names). Today's rules read it through
-`effect_shape`, which has four cases: pure, `IO`, one variable (`!{e}`), and a row. Spec §7
-does not define a row; the checker keeps it so it can *reject* it with a good message rather
-than fail to parse it (`docs/effect-handlers-v0.md` §6.1).
+written or merged names; each sorts and drops repeats, so derived equality is set equality).
+Today's rules read it through `effect_shape`, which has four cases: pure, a closed row of
+labels (`ShapeClosed`, `{IO}` being the one a program can write), one variable (`!{e}`), and
+a row that mixes labels with a variable or holds several variables. Spec §7 does not define
+a mixed row; the checker keeps it so it can *reject* it with a good message rather than fail
+to parse it (`docs/effect-handlers-v0.md` §6.1). A scheme may hold one, as inference builds
+it (`(a -> b !{v}) -> a -> b !{IO, v}`); no signature can write it.
 
 Effects are inferred and enforced, and the two halves are deliberately separate.
 

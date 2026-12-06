@@ -1,0 +1,77 @@
+import stdlib.test (TestCase, check_eq, run_suite)
+import stdlib.string as string
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+import stdlib.compiler.checker as checker
+import stdlib.compiler.source as source
+
+# Rule 8's and the boundary's messages take the labels they found (docs/effect-handlers-v0.md
+# §6.14 item 11): `{IO}` prints the text it always did, and any other label is named the way
+# `IO` is.
+
+fn pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn report(declared: types.Effect, inferred: types.Effect) -> unifier.EffectReport =
+  unifier.EffectReport("f", declared, inferred, pos(),
+                       types.scheme_quantified(Nil, types.type_int(), declared, Nil),
+                       Nil, unifier.RowWritten, unifier.NoFault)
+
+fn text(gap: unifier.EffectGap) -> String =
+  checker.gap_text(report(types.effect_pure, types.effect_pure), gap)
+
+fn let_text(inferred: types.Effect) -> String =
+  checker.let_impure_message(unifier.LetEffectReport("x", inferred, pos()), Nil)
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_label_messages", [
+    check_eq("IO under pure",
+      text(unifier.GapLabel("IO")),
+      "`f` performs IO but is declared pure — add `!{IO}` after its return type (spec-v0.md §7 rule 8)"),
+    check_eq("a label under pure",
+      text(unifier.GapLabel("m.Gfx")),
+      "`f` performs m.Gfx but is declared pure — add `!{m.Gfx}` after its return type (spec-v0.md §7 rule 8)"),
+    check_eq("IO under a variable",
+      text(unifier.GapLabelUnderVar("IO", "e")),
+      "`f` performs IO but declares only `!{e}` — write `!{IO}` in place of `!{e}` (spec-v0.md §7 rule 8)"),
+    check_eq("a label under a variable",
+      text(unifier.GapLabelUnderVar("m.Gfx", "e")),
+      "`f` performs m.Gfx but declares only `!{e}` — write `!{m.Gfx}` in place of `!{e}` (spec-v0.md §7 rule 8)"),
+    check_eq("a variable under IO",
+      text(unifier.GapVarUnderRow("e", ["IO"])),
+      "`f` performs the effect variable `!{e}` but declares only `!{IO}`, which does not name it"
+        ++ " — write `!{IO}` on the parameter's arrow in place of `!{e}` (spec-v0.md §7 rule 8)"),
+    check_eq("a variable under a label",
+      text(unifier.GapVarUnderRow("e", ["m.Gfx"])),
+      "`f` performs the effect variable `!{e}` but declares only `!{m.Gfx}`, which does not name it"
+        ++ " — write `!{m.Gfx}` on the parameter's arrow in place of `!{e}` (spec-v0.md §7 rule 8)"),
+    check_eq("IO beside a rigid variable in an inferred type",
+      text(unifier.GapUnwritable("e", ["IO"])),
+      "`f` performs IO and the effect variable `!{e}`, which no row can name"
+        ++ " — write `!{IO}` on the parameter's arrow in place of `!{e}`"),
+    check_eq("a label beside a rigid variable in an inferred type",
+      text(unifier.GapUnwritable("e", ["m.Gfx"])),
+      "`f` performs m.Gfx and the effect variable `!{e}`, which no row can name"
+        ++ " — write `!{m.Gfx}` on the parameter's arrow in place of `!{e}`"),
+    check_eq("IO over a group cap",
+      text(unifier.GapGroupCap("IO", Nil, false)),
+      "`f` performs IO, but a use in its binding group requires a pure function (spec-v0.md §7)"),
+    check_eq("a label over a group cap",
+      text(unifier.GapGroupCap("m.Gfx", Nil, false)),
+      "`f` performs m.Gfx, but a use in its binding group requires a pure function (spec-v0.md §7)"),
+    check_eq("a variable over a group cap",
+      text(unifier.GapGroupCap("e", ["IO"], true)),
+      "`f` performs `!{e}`, but a use in its binding group allows only `!{IO}`"
+        ++ " — write `f`'s signature in full, its return type included (spec-v0.md §7)"),
+    check_eq("a top-level let that performs IO",
+      let_text(types.effect_io),
+      "top-level `let x` performs IO when its module loads, but top-level bindings must be pure"
+        ++ " (spec-v0.md §5.2) — move the call into `main` or a function"),
+    check_eq("a top-level let that performs a label",
+      let_text(types.effect_row(["m.Gfx"], Nil)),
+      "top-level `let x` performs m.Gfx when its module loads, but top-level bindings must be pure"
+        ++ " (spec-v0.md §5.2) — move the call into `main` or a function"),
+    check_eq("a top-level let with only a variable is still reported as IO",
+      let_text(types.effect_var("e")),
+      "top-level `let x` performs IO when its module loads, but top-level bindings must be pure"
+        ++ " (spec-v0.md §5.2) — move the call into `main` or a function")
+  ])

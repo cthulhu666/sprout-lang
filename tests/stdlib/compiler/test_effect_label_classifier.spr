@@ -20,6 +20,14 @@ fn main() -> Unit !{IO} =
     check_false("a qualified name is not a variable", types.effect_label_is_var("mod.e")),
     check_false("a leading underscore is not a variable", types.effect_label_is_var("_e")),
 
+    # A name is a label exactly when it is not a well-formed variable name.
+    check_true("`IO` is a label", types.effect_label_is_known("IO")),
+    check_true("an uppercase name is a label", types.effect_label_is_known("Gfx")),
+    check_true("a qualified name is a label", types.effect_label_is_known("m.Gfx")),
+    check_false("a source variable is not a label", types.effect_label_is_known("e")),
+    check_false("a generated variable is not a label", types.effect_label_is_known("$e3")),
+    check_false("a generated skolem is not a label", types.effect_label_is_known("$sk1")),
+
     # The classifier the rule above is built on. `is_ascii_alpha` accepts both
     # cases, so it cannot answer this question.
     check_true("'a' is lowercase", string.is_ascii_lower('a')),

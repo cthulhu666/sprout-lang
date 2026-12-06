@@ -1,0 +1,9 @@
+module main
+
+# mixed_row_rigid_under_io.spr with `!{IO}` written on `k`'s arrow.
+
+fn mk(g) = \x -> let _ = print("x") in g(x)
+
+fn h(k: Int -> Int !{IO}) -> Int !{IO} = mk(k)(1)
+
+fn main() -> Unit !{IO} = print(int_to_string(h(\x -> x)))

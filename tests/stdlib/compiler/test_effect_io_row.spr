@@ -2,6 +2,7 @@ import stdlib.test (check_eq, check_true, run_suite)
 import stdlib.compiler.types as types
 import stdlib.compiler.unifier as unifier
 import stdlib.compiler.source as source
+import stdlib.string as string
 
 # IO does not absorb a variable: inference keeps it beside the IO label, and every
 # reader that asks "does this perform IO" asks the label. Read off the unifier directly
@@ -38,12 +39,12 @@ fn gap(declared: types.Effect, inferred: types.Effect, performed: List String) -
                                     types.scheme_quantified(Nil, types.type_int(), declared, Nil),
                                     performed, unifier.RowWritten, unifier.NoFault)) with
   | unifier.NoGap -> "none"
-  | unifier.GapIO -> "IO"
-  | unifier.GapIOUnderVar v -> "IO under " ++ v
+  | unifier.GapLabel l -> l
+  | unifier.GapLabelUnderVar l v -> l ++ " under " ++ v
   | unifier.GapVarUnderPure v -> v ++ " under pure"
-  | unifier.GapVarUnderIO v -> v ++ " under IO"
+  | unifier.GapVarUnderRow v held -> v ++ " under " ++ string.join(",", held)
   | unifier.GapGroupCap _ _ _ -> "group cap"
-  | unifier.GapUnwritable v -> "unwritable " ++ v
+  | unifier.GapUnwritable v _ -> "unwritable " ++ v
   | unifier.GapSiblingRigid v sibling -> v ++ " from " ++ sibling
   | unifier.GapSiblingRow v sibling -> v ++ " performed from " ++ sibling
 
@@ -87,6 +88,18 @@ fn main() -> Unit !{IO} =
 
     check_eq("declared IO, performing IO and a rigid variable, is a gap",
       gap(types.effect_io, io_with_var(), ["e"]), "e under IO"),
+    check_eq("declared pure, performing a label, is a label gap",
+      gap(types.effect_pure, types.effect_row(["m.Gfx"], Nil), Nil), "m.Gfx"),
+    check_eq("declared IO, performing IO and a label, is a label gap",
+      gap(types.effect_io, types.effect_row(["IO", "m.Gfx"], Nil), Nil), "m.Gfx"),
+    check_eq("declared IO and a label, performing both, is none",
+      gap(types.effect_row(["IO", "m.Gfx"], Nil), types.effect_row(["IO", "m.Gfx"], Nil), Nil), "none"),
+    check_eq("declared a variable, performing a label beside it, is a label gap",
+      gap(types.effect_var("e"), types.effect_row(["m.Gfx"], ["e"]), ["e"]), "m.Gfx under e"),
+    check_eq("declared a label, performing a rigid variable, is a variable gap",
+      gap(types.effect_row(["m.Gfx"], Nil), types.effect_var("e"), ["e"]), "e under m.Gfx"),
+    check_eq("a label gap comes before a variable gap",
+      gap(types.effect_io, types.effect_row(["m.Gfx"], ["e"]), ["e"]), "m.Gfx"),
     check_eq("declared IO, performing only IO, is none",
       gap(types.effect_io, types.effect_io, Nil), "none"),
     check_eq("declared pure, performing IO beside a variable, is an IO gap",

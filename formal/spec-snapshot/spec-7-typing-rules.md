@@ -72,13 +72,20 @@
    The verdict does not depend on the order of a group's members. Writing a return type on a
    declaration that had none can therefore narrow its callbacks.
 
-   **An inferred type that no signature could write is rejected.** `IO` beside a rigid
+   **An inferred type that no signature could write is rejected.** A label beside a rigid
    effect variable, in the row or on any arrow of the inferred type, has no spelling until a
    row may hold both; `fn h3(f: Int -> Int !{e}, x) = let _ = print("x") in f(x)` is
    rejected, and the message says to write `!{IO}` on the parameter's arrow in place of
-   `!{e}`. So is a member whose type holds a rigid variable from another member's signature:
-   the member writes its own signature. A member with a written row that performs such a
-   variable is rejected too, and the other member writes its signature in full.
+   `!{e}`. A member with a written row is judged the same way on its type:
+   `fn f(g, k: Int -> Int !{e}) -> Int !{IO} = g(\x -> let _ = print("x") in k(x))` is
+   rejected, since the arrow it passes to `g` holds `IO` beside `e`. A quantified variable
+   may stand beside a label in an inferred type, which no signature may write:
+   `fn mk(g) = \x -> let _ = print("x") in g(x)` checks as
+   `(a -> b !{v}) -> a -> b !{IO, v}`, so a caller passing a pure or a printing function is
+   accepted, and a caller whose own row does not cover the callback's variable is rejected
+   by rule 8. A member whose type holds a rigid variable from another member's signature is
+   rejected too: the member writes its own signature. A member with a written row that
+   performs such a variable is rejected, and the other member writes its signature in full.
 
    **A function VALUE may not enter a slot that permits less effect than it performs.**
    Passing an `!{IO}` function where a pure arrow is required is rejected, in an argument

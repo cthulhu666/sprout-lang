@@ -1,0 +1,7 @@
+module main
+
+# The same rule for a variable: `!{e, e}` is rejected, not read as `!{e}`.
+
+fn apply(f: Int -> Int !{e, e}, n: Int) -> Int !{e} = f(n)
+
+fn main() -> Unit !{IO} = print(int_to_string(apply(\x -> x + 1, 1)))

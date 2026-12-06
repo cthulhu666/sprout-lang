@@ -1,0 +1,9 @@
+module main
+
+# An annotation names each effect once. `!{IO, IO}` is the set `{IO}`, so a
+# repeat is a slip rather than a different row; rule 9 rejects it at the
+# parser, which sees the written names before they are built into a set.
+
+fn plain(n: Int) -> Int !{IO, IO} = n + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(plain(1)))
