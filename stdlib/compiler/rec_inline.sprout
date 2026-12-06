@@ -77,11 +77,15 @@ import stdlib.string as string
 #     `f`, whatever it looks like.
 # Only lets named so float (`peel_lets`).
 
-# The most nodes a callee body may have, once its own calls are prepared.
-let inline_limit: Int = 64
+# The most nodes a callee body may have, once its own calls are prepared. A cap is a cliff: a
+# callee just over it gains nothing. The prepared bodies of `loam.quat.q_mul`, `q_rot` and `q_axis`
+# (uncharted-suns) fall between 160 and 192 nodes; below that the consumer gains nothing, at 192 it
+# gains most of what unlimited inlining gives (docs/record-sra-v0.md §9.7).
+export let inline_limit: Int = 192
 
-# The most nodes of callee body one declaration may inline, and one callee's preparation.
-let inline_budget: Int = 256
+# The most nodes of callee body one declaration may inline, and one callee's preparation. Sized
+# with `inline_limit`: it covers a few of the largest callees.
+export let inline_budget: Int = 512
 
 # Runs on any program, bundled or not: capture safety is the walk's own (`captures`), not the
 # bundler's local rename. `recs` below: the field names of every non-linear record, in

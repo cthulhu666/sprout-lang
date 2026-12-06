@@ -77,11 +77,16 @@ fn pos_empty_effect(a: Double) -> Double =
   let t = pure_b(a)
   in t.x + t.y
 
+# 2 * (28 * 3 + 27) + 2 = 224 nodes: over `inline_limit` (192), so it stays a call.
 fn big_b(a: Double) -> Vec3 =
-  Vec3(x = (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
-           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a),
-       y = (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
-           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a),
+  Vec3(x = (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
+           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
+           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
+           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a),
+       y = (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
+           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
+           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
+           + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a),
        z = a)
 
 fn neg_over_k(a: Double) -> Double =

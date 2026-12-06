@@ -105,7 +105,7 @@ A top-level `TFnDecl f` is *eligible* when all hold:
   longer a call;
 - its body, after its own calls are prepared (§4.5), holds only the forms of §9.1 (stage 3 added
   `if` and `match`; lambda, `do`, tuple, range, dictionary references and record updates still end
-  eligibility); at most `K = 64` nodes.
+  eligibility); at most `K = inline_limit = 192` nodes (§9.7).
 
 A *builder* is an eligible callee whose tail, past its leading lets, is one `TRecord`; a *branch
 builder* one whose tail branches into literals, variables and constants (§9.1).
@@ -182,7 +182,7 @@ The copy of an inlined body is walked again, so the callees it calls inline in t
 of callees that each call the next several times grows exponentially: with `h1 = h0 + h0 + h0`
 down to `h6`, one flat call to `h6` would become 3^6 copies of `h0`. Growth is therefore bounded
 by a budget per declaration (and per instance method, and per callee preparation) of
-`inline_budget = 256` nodes. An inline spends the node count of the callee's prepared body; a
+`inline_budget = 512` nodes (§9.7). An inline spends the node count of the callee's prepared body; a
 call the remaining budget cannot cover does not inline and stays a call. A let that expected the
 call to inline then keeps a bare use, so its record stays boxed: always correct, and the budget
 only costs the allocation it would have removed. `q_mul`, `q_rot` and `distance` fit.
@@ -291,7 +291,7 @@ a field of a split `Quat`, built by a call, stayed boxed.
 `body_size` admits: variables, literals, `TBinary`, `TUnary`, `TGetField`, `TRecord`, calls of a
 top-level name, **`TIf`** and **`TMatch` with any number of arms and any patterns** (a let is a
 one-arm match on a variable). A `match` or `if` costs its scrutinee or condition, every arm, and
-one; `K = 64` and `inline_budget` are unchanged. Still refused: lambda, `do`, tuple literal, range,
+one; `K` and `inline_budget` are unchanged. Still refused: lambda, `do`, tuple literal, range,
 dictionary reference, record update.
 
 An eligible callee's `Callee.builder` is a `Build`:
@@ -435,3 +435,23 @@ walk (`hold_body`), a nested re-walk over the budget is skipped (`rewalk_skipped
 call with a call argument or a leading call at a branch tail is not counted (`arg_call`,
 `lead_let`), each failing without its fix. Output equality (`tests/stdlib/test_rec_inline.spr`):
 the same cases against the arithmetic written out, and the same text with `SPROUT_OPT_OFF=rec_inline`.
+
+### 9.7 Choosing K and the budget
+
+`K = inline_limit` and `inline_budget` were swept on uncharted-suns
+`tests/loam/bench_body_stack.spr` (best of 8 interleaved runs, us per figure; consumer IR in lines). The prepared bodies of
+`loam.quat.q_mul`, `q_rot` and `q_axis` fall between 160 and 192 nodes.
+
+| K / budget | additive | full solve | +aim | +curl | IR lines |
+|---|---|---|---|---|---|
+| 64 / 256 (old) | 22.2 | 119.9 | 68.6 | 51.2 | 21.3k |
+| 160 / 1024 | 21.7 | 118.8 | 68.5 | 48.8 | 31.2k |
+| **192 / 512** | 20.6 | 110.1 | 59.2 | 47.2 | 35.2k |
+| 192 / 1024 | 20.3 | 109.7 | 59.0 | 46.3 | 41.1k |
+| 1024 / 16384 (every pure record callee inlines) | 20.3 | 107.3 | 57.8 | 45.9 | 51.6k |
+
+A cap is a cliff: a callee just over K gains nothing, so 160 gains almost nothing over 64 and 192
+gains most of what unlimited inlining gives. The budget moves little past 512. The 63 `examples/`
+compile to the same IR line counts at every setting, the compiler's self-compile time does not move
+(4.2 to 4.4 s), and the consumer's `clang -O2` time goes from 0.25 to 0.30 s.
+
