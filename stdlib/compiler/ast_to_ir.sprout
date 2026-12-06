@@ -50,7 +50,7 @@ import stdlib.sort (sort_by)
 # O(n * log(n)) where n = number of TVar nodes.
 
 # O(n * log(n)).
-fn compute_free_vars(expr: typed_ast.TypedExpr, bound: Set) -> Set =
+fn compute_free_vars(expr: typed_ast.TypedExpr, bound: Set String) -> Set String =
   match expr with
   | typed_ast.TVar name _ _ ->
       if set_member(name, bound)
@@ -98,7 +98,7 @@ fn compute_free_vars(expr: typed_ast.TypedExpr, bound: Set) -> Set =
                 compute_free_vars_record_fields(fields, bound))
 
 # O(n * k * log(k)) where n = list length, k = expr size.
-fn compute_free_vars_list(exprs: List typed_ast.TypedExpr, bound: Set) -> Set =
+fn compute_free_vars_list(exprs: List typed_ast.TypedExpr, bound: Set String) -> Set String =
   match exprs with
   | Nil -> set_empty()
   | Cons e rest ->
@@ -111,7 +111,7 @@ fn compute_free_vars_list(exprs: List typed_ast.TypedExpr, bound: Set) -> Set =
 # with no IR emitted (see translate_expr's TVar arm), exactly like a do-block `let`.
 # Names and ssas are equal length (the caller's arity guard); a short list stops early.
 # O(n * log n).
-fn bind_params(names: List String, ssas: List String, captures: Dict String) -> Dict String =
+fn bind_params(names: List String, ssas: List String, captures: Dict String String) -> Dict String String =
   match names with
   | Nil -> captures
   | Cons n nrest ->
@@ -125,7 +125,7 @@ fn bind_params(names: List String, ssas: List String, captures: Dict String) -> 
 # changes to this helper.
 # O(n * k * log(k)) where n = steps, k = expr size.
 fn compute_free_vars_do_steps(steps: List typed_ast.TypedDoStep,
-                              bound: Set) -> Set =
+                              bound: Set String) -> Set String =
   match steps with
   | Nil -> set_empty()
   | Cons step rest ->
@@ -146,7 +146,7 @@ fn compute_free_vars_do_steps(steps: List typed_ast.TypedDoStep,
 # before recursing into each arm body.
 # O(n * k * log(k)) where n = arms, k = arm body size.
 fn compute_free_vars_match_arms(arms: List typed_ast.TypedMatchBranch,
-                                bound: Set) -> Set =
+                                bound: Set String) -> Set String =
   match arms with
   | Nil -> set_empty()
   | Cons arm rest ->
@@ -161,7 +161,7 @@ fn compute_free_vars_match_arms(arms: List typed_ast.TypedMatchBranch,
 # collects the free vars of each field value expression.
 # O(n * k * log(k)) where n = fields, k = field expr size.
 fn compute_free_vars_record_fields(fields: List typed_ast.TypedRecordField,
-                                   bound: Set) -> Set =
+                                   bound: Set String) -> Set String =
   match fields with
   | Nil -> set_empty()
   | Cons field rest ->
@@ -173,12 +173,12 @@ fn compute_free_vars_record_fields(fields: List typed_ast.TypedRecordField,
 # Build the top-level name Set from decl list + ctor dict.
 # Includes user fn names, extern fn names, and ctor names.
 # O(n * log(n)).
-export fn build_top_level_set(decls: List typed_ast.TypedDecl, ctors: Dict sprout_ir.CtorInfo) -> Set =
+export fn build_top_level_set(decls: List typed_ast.TypedDecl, ctors: Dict String sprout_ir.CtorInfo) -> Set String =
   set_union(build_top_level_fn_set(decls),
             set_from_list(vec_to_list(dict_keys(ctors))))
 
 # O(n).
-fn build_top_level_fn_set(decls: List typed_ast.TypedDecl) -> Set =
+fn build_top_level_fn_set(decls: List typed_ast.TypedDecl) -> Set String =
   match decls with
   | Nil -> set_empty()
   | Cons d rest ->
@@ -201,7 +201,7 @@ fn build_top_level_fn_set(decls: List typed_ast.TypedDecl) -> Set =
 # Names not in either are top-level and addressable by @ — skip them.
 # O(n).
 fn filter_capturable(frees: List String, params: List String,
-                     captures: Dict String) -> List String =
+                     captures: Dict String String) -> List String =
   match frees with
   | Nil -> Nil
   | Cons v rest ->
@@ -215,7 +215,7 @@ fn filter_capturable(frees: List String, params: List String,
 # Returns Nothing if not found (should not happen after filter_capturable).
 # O(log n).
 fn lookup_free_var_ssa(v: String, params: List String,
-                       captures: Dict String) -> Maybe String =
+                       captures: Dict String String) -> Maybe String =
   match dict_get(v, captures) with
   | Just ssa -> Just(ssa)
   | Nothing ->
@@ -228,7 +228,7 @@ fn lookup_free_var_ssa(v: String, params: List String,
 # filter_capturable: it should only pass names known to params or captures).
 # O(n).
 fn build_captures_list_ir(frees: List String, params: List String,
-                          captures: Dict String) -> Result String (List String) =
+                          captures: Dict String String) -> Result String (List String) =
   match frees with
   | Nil -> Ok(Nil)
   | Cons v rest ->
@@ -243,11 +243,11 @@ fn build_captures_list_ir(frees: List String, params: List String,
 # For each free var at index i (0-based), the lifted body reads it from
 # env slot (i+1) as temp `base + i` (sprout_ir.temp_ssa).
 # O(n).
-fn build_lifted_captures(frees: List String, base_idx: Int) -> Dict String =
+fn build_lifted_captures(frees: List String, base_idx: Int) -> Dict String String =
   build_lifted_captures_go(frees, base_idx, 0, dict_empty())
 
 fn build_lifted_captures_go(frees: List String, base_idx: Int,
-                             i: Int, acc: Dict String) -> Dict String =
+                             i: Int, acc: Dict String String) -> Dict String String =
   match frees with
   | Nil -> acc
   | Cons v rest ->
@@ -454,24 +454,24 @@ fn build_load_env_ops_go(frees: List String, kinds: List sprout_ir.IRType, base_
 # before codegen; ctor_table_put, the one place a key is written, makes a gap in that
 # check a compile error instead.
 export fn build_ctor_table(decls: List typed_ast.TypedDecl) ->
-    Result String (Dict sprout_ir.CtorInfo, List sprout_ir.CtorReg) =
+    Result String (Dict String sprout_ir.CtorInfo, List sprout_ir.CtorReg) =
   build_ctor_table_acc(decls, type_kind.transparent_table(decls), 0, dict_empty(), Nil,
                        (tables.order, tables.supers))
   where tables = typed_ast.class_tables(decls)
 
 # Every write to the ctor table goes through here: Err when `name` is already keyed.
 fn ctor_table_put(name: String, info: sprout_ir.CtorInfo,
-                  acc: Dict sprout_ir.CtorInfo) -> Result String (Dict sprout_ir.CtorInfo) =
+                  acc: Dict String sprout_ir.CtorInfo) -> Result String (Dict String sprout_ir.CtorInfo) =
   match dict_get(name, acc) with
   | Just _ -> Err("internal error: constructor `" ++ name ++ "` is declared twice in one module")
   | Nothing -> Ok(dict_set(name, info, acc))
 
 fn build_ctor_table_acc(decls: List typed_ast.TypedDecl, table: type_kind.TransparentTable,
                         next_tag: Int,
-                        acc: Dict sprout_ir.CtorInfo,
+                        acc: Dict String sprout_ir.CtorInfo,
                         regs: List sprout_ir.CtorReg,
-                        cenv: (Dict (List String), Dict (List String))) ->
-    Result String (Dict sprout_ir.CtorInfo, List sprout_ir.CtorReg) =
+                        cenv: (Dict String (List String), Dict String (List String))) ->
+    Result String (Dict String sprout_ir.CtorInfo, List sprout_ir.CtorReg) =
   match decls with
   | Nil -> Ok((acc, list_reverse(regs)))
   | Cons decl rest ->
@@ -588,10 +588,10 @@ fn max_arity_of(ctors: List ast.TypeConstructor, m: Int) -> Int =
 
 fn register_ctor_entries(ctors: List ast.TypeConstructor, table: type_kind.TransparentTable,
                          next_tag: Int, max_ar: Int, sole: Bool, linear: Bool, type_name: String,
-                         acc: Dict sprout_ir.CtorInfo,
+                         acc: Dict String sprout_ir.CtorInfo,
                          regs: List sprout_ir.CtorReg,
-                         cenv: (Dict (List String), Dict (List String))) ->
-    Result String (Dict sprout_ir.CtorInfo, Int, List sprout_ir.CtorReg) =
+                         cenv: (Dict String (List String), Dict String (List String))) ->
+    Result String (Dict String sprout_ir.CtorInfo, Int, List sprout_ir.CtorReg) =
   match ctors with
   | Nil -> Ok((acc, next_tag, regs))
   | Cons tc rest ->
@@ -617,10 +617,10 @@ fn register_ctor_entries(ctors: List ast.TypeConstructor, table: type_kind.Trans
 fn register_ctor_one(ctor_name: String, ctor_args: List ast.TypeExpr, witness_slots: Int,
                      rest: List ast.TypeConstructor, table: type_kind.TransparentTable,
                      next_tag: Int, max_ar: Int,
-                     sole: Bool, linear: Bool, type_name: String, acc: Dict sprout_ir.CtorInfo,
+                     sole: Bool, linear: Bool, type_name: String, acc: Dict String sprout_ir.CtorInfo,
                      regs: List sprout_ir.CtorReg,
-                     cenv: (Dict (List String), Dict (List String))) ->
-    Result String (Dict sprout_ir.CtorInfo, Int, List sprout_ir.CtorReg) =
+                     cenv: (Dict String (List String), Dict String (List String))) ->
+    Result String (Dict String sprout_ir.CtorInfo, Int, List sprout_ir.CtorReg) =
   let acc1 = try ctor_table_put(ctor_name,
                sprout_ir.CtorInfo(tag = next_tag, arity = arity, max_arity = max_ar,
                                   field_kinds = fks, field_names = Nil,
@@ -637,7 +637,7 @@ fn register_ctor_one(ctor_name: String, ctor_args: List ast.TypeExpr, witness_sl
 # constraint's class and its transitive superclasses, via the shared enumerator
 # so the count equals construction's per-method dict expansion (cannot drift).
 fn witness_slot_count(exist_constraints: List ast.TypeConstraint,
-                      cenv: (Dict (List String), Dict (List String))) -> Int =
+                      cenv: (Dict String (List String), Dict String (List String))) -> Int =
   match cenv with
   | (class_order, super_map) ->
       match exist_constraints with
@@ -657,13 +657,13 @@ fn witness_slot_count(exist_constraints: List ast.TypeConstraint,
 # first reference and reused by the rest (eta_wrapper_for).
 # `transparent` is every `wrap` and `type alias` read as the type it stands for, so a
 # `wrap` over a scalar classifies as that scalar (type_kind.transparent_table).
-export type ProgEnv (..) = (ctors: Dict sprout_ir.CtorInfo, top_level: Set, let_names: Set,
-                            fn_arities: Dict FnInfo, lambda_ctr_ref: Ref Int,
-                            lifted_idx_ref: Ref (Dict Int), adt_index: Dict (List (Int, Int)),
-                            argw: Dict Int, groups: Dict Set, eta_wrappers_ref: Ref (Dict String),
+export type ProgEnv (..) = (ctors: Dict String sprout_ir.CtorInfo, top_level: Set String, let_names: Set String,
+                            fn_arities: Dict String FnInfo, lambda_ctr_ref: Ref Int,
+                            lifted_idx_ref: Ref (Dict String Int), adt_index: Dict String (List (Int, Int)),
+                            argw: Dict String Int, groups: Dict String (Set String), eta_wrappers_ref: Ref (Dict String String),
                             transparent: type_kind.TransparentTable)
 
-export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict sprout_ir.CtorInfo) -> ProgEnv !{IO} =
+export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict String sprout_ir.CtorInfo) -> ProgEnv !{IO} =
   do
     lambda_ctr_ref <- ref_new(0)
     lifted_idx_ref <- ref_new(dict_empty())
@@ -699,7 +699,7 @@ export fn with_fresh_refs(penv: ProgEnv) -> ProgEnv !{IO} =
 # (translate_tail_catchall), the box and the tag the repack's first op defines. Both
 # `tco_rewrite_worker` and `ux_rewrite_worker` read it.
 type TxEnv = (prog: ProgEnv, lifted_ref: Ref (List sprout_ir.IRFunction),
-              reuse_ref: Ref ReuseState, owned: Set, group: Set,
+              reuse_ref: Ref ReuseState, owned: Set String, group: Set String,
               split: Maybe (String, Vector SplitElem), worker_boxes: Ref (List (String, String)))
 
 # A sub-value a pattern binds: its value, or, for a tuple-literal match element whose
@@ -719,8 +719,8 @@ type ReuseTok = (ssa: String, ty: String, tag: Int, arity: Int, taken: Bool)
 type ReuseFrame = (base: List ReuseTok, acc: List ReuseTok)
 type ReuseState = (stack: List ReuseTok, frames: List ReuseFrame)
 
-fn new_tx_env(penv: ProgEnv, lifted_ref: Ref (List sprout_ir.IRFunction), owned: Set,
-              group: Set) -> TxEnv !{IO} =
+fn new_tx_env(penv: ProgEnv, lifted_ref: Ref (List sprout_ir.IRFunction), owned: Set String,
+              group: Set String) -> TxEnv !{IO} =
   do
     reuse_ref <- ref_new(ReuseState(stack = Nil, frames = Nil))
     boxes_ref <- ref_new(Nil)
@@ -747,7 +747,7 @@ fn borrowed_arg_ssas(lparams: List ast.Param, arg_ssas: List String) -> List Str
   | _ -> Nil
 
 # SSA names of the parameters a function owns (`ast.mode_is_owned`).
-fn owned_param_ssas(params: List ast.Param) -> Set =
+fn owned_param_ssas(params: List ast.Param) -> Set String =
   set_from_list(list_map(\p -> sprout_ir.param_ssa(ast.param_name(p)),
                         list_filter(\p -> ast.mode_is_owned(ast.param_mode_of(p)), params)))
 
@@ -940,7 +940,7 @@ let closure_arity_any: Int = 262143
 fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                   env: TxEnv, idx: Int,
                   cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                  captures: Dict String) ->
+                  captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match expr with
   | typed_ast.TInt n _ _ ->
@@ -1242,10 +1242,10 @@ fn field_index(names: List String, field: String, i: Int) -> Maybe Int =
 # The ordinary (boxed) do-expr-step: last step → its value is the do value; non-last → emit for
 # side-effects then continue. Factored so the SRA-consumer path reuses it with a substituted
 # expression + captures (the arm body + tuple binders bound to the field scalars).
-fn translate_do_expr_step(step_expr: typed_ast.TypedExpr, step_caps: Dict String,
+fn translate_do_expr_step(step_expr: typed_ast.TypedExpr, step_caps: Dict String String,
                           rest: List typed_ast.TypedDoStep, params: List String,
                           env: TxEnv, idx: Int, cur_label: String,
-                          cur_ops: ListBuilder sprout_ir.IROp, sra: Dict (List String)) ->
+                          cur_ops: ListBuilder sprout_ir.IROp, sra: Dict String (List String)) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match rest with
   | Nil ->
@@ -1263,8 +1263,8 @@ fn translate_do_expr_step(step_expr: typed_ast.TypedExpr, step_caps: Dict String
 fn translate_do_let_sra(name: String, e: typed_ast.TypedExpr, width: Int,
                         rest: List typed_ast.TypedDoStep,
                         params: List String, env: TxEnv, idx: Int,
-                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String,
-                        sra: Dict (List String)) ->
+                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String,
+                        sra: Dict String (List String)) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (eblocks, elabel, eops, scalars, eidx) <-
@@ -1277,8 +1277,8 @@ fn translate_do_let_sra(name: String, e: typed_ast.TypedExpr, width: Int,
 # is not SRA-eligible (or its producers are shadowed).
 fn translate_do_let_boxed(name: String, e: typed_ast.TypedExpr, rest: List typed_ast.TypedDoStep,
                           params: List String, env: TxEnv, idx: Int,
-                          cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String,
-                          sra: Dict (List String)) ->
+                          cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String,
+                          sra: Dict String (List String)) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (eblocks, elabel, eops, ename, eidx) <-
@@ -1291,8 +1291,8 @@ fn translate_do_let_boxed(name: String, e: typed_ast.TypedExpr, rest: List typed
 fn translate_do(steps: List typed_ast.TypedDoStep,
                 params: List String, env: TxEnv,
                 idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                captures: Dict String,
-                sra: Dict (List String)) ->
+                captures: Dict String String,
+                sra: Dict String (List String)) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match steps with
   | Nil ->
@@ -1355,8 +1355,8 @@ fn translate_do(steps: List typed_ast.TypedDoStep,
 # Returns (emitted_ops, new_captures, new_idx).
 # O(n) where n = total pattern nodes in pat (recursively).
 fn do_bind_captures(pat: ast.Pattern, ssa: String,
-                    captures: Dict String,
-                    idx: Int) -> Result String (List sprout_ir.IROp, Dict String, Int) =
+                    captures: Dict String String,
+                    idx: Int) -> Result String (List sprout_ir.IROp, Dict String String, Int) =
   match pat with
   | ast.VarPattern name _ -> Ok((Nil, dict_set(name, ssa, captures), idx))
   | ast.WildcardPattern _ -> Ok((Nil, captures, idx))
@@ -1379,8 +1379,8 @@ fn do_bind_captures(pat: ast.Pattern, ssa: String,
 fn do_bind_tuple_items(items: List ast.Pattern, scrut_name: String,
                        idx: Int, field_idx: Int,
                        acc_ops: ListBuilder sprout_ir.IROp,
-                       acc_captures: Dict String) ->
-    Result String (ListBuilder sprout_ir.IROp, Dict String, Int) =
+                       acc_captures: Dict String String) ->
+    Result String (ListBuilder sprout_ir.IROp, Dict String String, Int) =
   match items with
   | Nil -> Ok((acc_ops, acc_captures, idx))
   | Cons pat rest_items ->
@@ -1435,7 +1435,7 @@ fn rebuilt_payload(kind: ShortCircuit, val: String) -> List String =
 
 # The tag of prelude constructor `name`, under its bare or qualified key. 0 when
 # neither is present, which a program that typechecked cannot reach.
-fn prelude_ctor_tag(name: String, ctors: Dict sprout_ir.CtorInfo) -> Int =
+fn prelude_ctor_tag(name: String, ctors: Dict String sprout_ir.CtorInfo) -> Int =
   match maybe_or_else(dict_get("stdlib.prelude." ++ name, ctors), dict_get(name, ctors)) with
   | Just entry ->
       entry.tag
@@ -1446,7 +1446,7 @@ fn prelude_ctor_tag(name: String, ctors: Dict sprout_ir.CtorInfo) -> Int =
 # Local, like translate_match's router — the worker is guaranteed to exist because
 # scan_workers scans do-binds (collect_wc_do_bind_callee). Also returns the call's arguments and
 # the payload kind.
-fn do_bind_unbox_target(e: typed_ast.TypedExpr, params: List String, captures: Dict String,
+fn do_bind_unbox_target(e: typed_ast.TypedExpr, params: List String, captures: Dict String String,
                         penv: ProgEnv) ->
     Maybe(String, List typed_ast.TypedExpr, sprout_ir.IRType) =
   let typed_ast.TCall(typed_ast.TVar name _ _) args call_ty _ = e else Nothing
@@ -1475,7 +1475,7 @@ fn translate_do_bind_short(kind: ShortCircuit, pat: ast.Pattern, e: typed_ast.Ty
                            rest: List typed_ast.TypedDoStep,
                            params: List String, env: TxEnv,
                            idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                           captures: Dict String) ->
+                           captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match do_bind_unbox_target(e, params, captures, env.prog) with
   | Just (target, eargs, payload_kind) ->
@@ -1492,7 +1492,7 @@ fn translate_do_bind_short(kind: ShortCircuit, pat: ast.Pattern, e: typed_ast.Ty
 fn finish_do_bind_boxed(kind: ShortCircuit, pat: ast.Pattern, rest: List typed_ast.TypedDoStep,
                         eblocks: List sprout_ir.IRBlock, elbl: String,
                         eops: ListBuilder sprout_ir.IROp, ename: String, eidx: Int,
-                        params: List String, env: TxEnv, captures: Dict String) ->
+                        params: List String, env: TxEnv, captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match kind with
   | OnNothing ->
@@ -1518,7 +1518,7 @@ fn translate_do_bind_unboxed(kind: ShortCircuit, pat: ast.Pattern, target: Strin
                              rest: List typed_ast.TypedDoStep,
                              params: List String, env: TxEnv,
                              idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                             captures: Dict String) ->
+                             captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (ablocks, albl, call_ops, tag_ssa, val_ssa, eidx) <-
@@ -1555,7 +1555,7 @@ fn finish_do_short_circuit(pat: ast.Pattern, rest: List typed_ast.TypedDoStep,
                            short_ops: List sprout_ir.IROp, short_val: String,
                            cont_ops: List sprout_ir.IROp, bound: String, bind_idx: Int,
                            eidx: Int, params: List String, env: TxEnv,
-                           captures: Dict String) ->
+                           captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (bind_ops, new_captures, next_idx) <- do_bind_captures(pat, bound, captures, bind_idx)
@@ -1696,7 +1696,7 @@ fn find_capture_type_do_steps(steps: List typed_ast.TypedDoStep, name: String) -
 fn translate_lambda(lparams: List ast.Param, body: typed_ast.TypedExpr,
                     params: List String, env: TxEnv,
                     idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                    captures: Dict String) ->
+                    captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     let lam_param_names = ast.param_names(lparams)
@@ -1739,7 +1739,7 @@ fn translate_lambda(lparams: List ast.Param, body: typed_ast.TypedExpr,
 fn translate_binary(op: String, left: typed_ast.TypedExpr, right: typed_ast.TypedExpr,
                     params: List String, env: TxEnv, idx: Int,
                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                    captures: Dict String,
+                    captures: Dict String String,
                     pos: source.SourcePos) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # M3 PR 4: `&&` and `||` are short-circuit operators.  Desugar into the
@@ -1845,7 +1845,7 @@ fn translate_binary(op: String, left: typed_ast.TypedExpr, right: typed_ast.Type
 fn translate_operands(left: typed_ast.TypedExpr, right: typed_ast.TypedExpr,
                       params: List String, env: TxEnv, idx: Int,
                       cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                      captures: Dict String) ->
+                      captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, String, Int) !{IO} =
   do
     (lblocks, lcur_lbl, lcur_ops, l_name, idx1) <-
@@ -2076,7 +2076,7 @@ fn translate_if(cond: typed_ast.TypedExpr, t: typed_ast.TypedExpr, e: typed_ast.
                 if_ty: types.Type, params: List String, env: TxEnv,
                 idx: Int,
                 cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                captures: Dict String) ->
+                captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (cblocks, ccur_lbl, ccur_ops, c_name, idx1) <-
@@ -2091,7 +2091,7 @@ fn translate_if_after_cond(t: typed_ast.TypedExpr, e: typed_ast.TypedExpr,
                            cblocks: List sprout_ir.IRBlock,
                            ccur_lbl: String, ccur_ops: ListBuilder sprout_ir.IROp,
                            c_name: String, idx: Int,
-                           captures: Dict String) ->
+                           captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # Allocate one fresh id `idx` shared by then_<idx> / else_<idx> / join_<idx>
   # — they live in disjoint label namespaces so uniqueness is preserved.
@@ -2193,7 +2193,7 @@ fn finish_if(if_ty: types.Type,
 # be a crash, not a waste: the value is the unboxed payload, and sprout_tag on a
 # raw Int derefs it.  Every ctor arm names a ctor of one type, so the first decides.
 fn is_sole_ctor_match(arms: List typed_ast.TypedMatchBranch,
-                      ctors: Dict sprout_ir.CtorInfo) -> Bool =
+                      ctors: Dict String sprout_ir.CtorInfo) -> Bool =
   match arms with
   | Nil -> false
   | Cons arm rest ->
@@ -2264,11 +2264,11 @@ fn str_eq_ops(subject: String, s: String, k: Int) -> List sprout_ir.IROp =
 fn bind_pattern_fields(pats: List ast.Pattern, scrut_name: String, src: FieldSource,
                        idx: Int, field_idx: Int,
                        cur_ops: ListBuilder sprout_ir.IROp,
-                       acc_captures: Dict String,
+                       acc_captures: Dict String String,
                        cur_lbl: String, miss_lbl: String,
-                       ctors: Dict sprout_ir.CtorInfo,
+                       ctors: Dict String sprout_ir.CtorInfo,
                        acc_extra: List sprout_ir.IRBlock) ->
-    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String, Int) =
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String String, Int) =
   match pats with
   | Nil -> Ok((list_reverse(acc_extra), cur_lbl, cur_ops, acc_captures, idx))
   | Cons pat rest ->
@@ -2290,9 +2290,9 @@ fn bind_pattern_fields(pats: List ast.Pattern, scrut_name: String, src: FieldSou
 fn bind_unboxed_field(pat: ast.Pattern, rest: List ast.Pattern, scrut_name: String,
                       src: FieldSource, tag_ssa: String, val_ssa: String, idx: Int,
                       field_idx: Int, cur_ops: ListBuilder sprout_ir.IROp,
-                      acc_captures: Dict String, cur_lbl: String, miss_lbl: String,
-                      ctors: Dict sprout_ir.CtorInfo, acc_extra: List sprout_ir.IRBlock) ->
-    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String, Int) =
+                      acc_captures: Dict String String, cur_lbl: String, miss_lbl: String,
+                      ctors: Dict String sprout_ir.CtorInfo, acc_extra: List sprout_ir.IRBlock) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String String, Int) =
   match pat with
   | ast.WildcardPattern _ ->
       bind_pattern_fields(rest, scrut_name, src, idx, field_idx + 1, cur_ops, acc_captures,
@@ -2347,11 +2347,11 @@ fn field_of(src: FieldSource, idx: Int, field_idx: Int) -> Result String SplitEl
 fn bind_pattern_field(pat: ast.Pattern, rest: List ast.Pattern, scrut_name: String,
                       src: FieldSource, field_ssa: String, idx: Int, field_idx: Int,
                       cur_ops: ListBuilder sprout_ir.IROp,
-                      acc_captures: Dict String,
+                      acc_captures: Dict String String,
                       cur_lbl: String, miss_lbl: String,
-                      ctors: Dict sprout_ir.CtorInfo,
+                      ctors: Dict String sprout_ir.CtorInfo,
                       acc_extra: List sprout_ir.IRBlock) ->
-    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String, Int) =
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String String, Int) =
   match pat with
   | ast.WildcardPattern _ ->
       bind_pattern_fields(rest, scrut_name, src, idx, field_idx + 1, cur_ops, acc_captures,
@@ -2438,11 +2438,11 @@ fn bind_pattern_field(pat: ast.Pattern, rest: List ast.Pattern, scrut_name: Stri
 fn bind_after_test(fetch: List sprout_ir.IROp, test_ops: List sprout_ir.IROp, cmp: String, next_idx: Int,
                    rest: List ast.Pattern, scrut_name: String, src: FieldSource, field_idx: Int,
                    cur_ops: ListBuilder sprout_ir.IROp,
-                   acc_captures: Dict String,
+                   acc_captures: Dict String String,
                    cur_lbl: String, hit_lbl: String, miss_lbl: String,
-                   ctors: Dict sprout_ir.CtorInfo,
+                   ctors: Dict String sprout_ir.CtorInfo,
                    acc_extra: List sprout_ir.IRBlock) ->
-    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String, Int) =
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, Dict String String, Int) =
   bind_pattern_fields(rest, scrut_name, src, next_idx, field_idx + 1, list_builder_empty,
                       acc_captures, hit_lbl, miss_lbl, ctors,
                       Cons(tested_block(cur_lbl, cur_ops, fetch, test_ops, cmp, hit_lbl, miss_lbl),
@@ -2461,8 +2461,8 @@ fn bind_after_test(fetch: List sprout_ir.IROp, test_ops: List sprout_ir.IROp, cm
 # false for `Line 0`, which supplies exactly one. Reachable from a nested
 # position as well as the top of a match, since bind_pattern_fields routes
 # nested wrap patterns here.
-fn bind_wrap_inner_arg(args: List ast.Pattern, s_name: String, captures: Dict String) ->
-    Result String (Dict String) =
+fn bind_wrap_inner_arg(args: List ast.Pattern, s_name: String, captures: Dict String String) ->
+    Result String (Dict String String) =
   match args with
   | [ast.VarPattern v _] -> Ok(dict_set(v, s_name, captures))
   | [ast.WildcardPattern _] -> Ok(captures)
@@ -2485,7 +2485,7 @@ fn translate_match_arm_tuple(tuple_items: List ast.Pattern,
                               idx: Int,
                               acc_blocks: List sprout_ir.IRBlock,
                               acc_phi: List (String, String),
-                              captures: Dict String) ->
+                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   # miss_lbl: where to branch when a nested ConstructorPattern tag test fails.
   # For a TuplePattern arm (always-match), a nested ctor failure falls through to
@@ -2607,7 +2607,7 @@ fn all_arms_simple_maybe(arms: List typed_ast.TypedMatchBranch, scalar: Bool) ->
 # shape as is_simple_maybe_arm but keyed on the ctor table's max_ar (field 3) so
 # it covers Maybe/Result AND custom `type Box a = Empty | Full a`.  A top-level
 # VarPattern (binds the whole value) is excluded — it needs the boxed handle.
-fn is_simple_width2_arm(pat: ast.Pattern, ctors: Dict sprout_ir.CtorInfo) -> Bool =
+fn is_simple_width2_arm(pat: ast.Pattern, ctors: Dict String sprout_ir.CtorInfo) -> Bool =
   match pat with
   | ast.WildcardPattern _ -> true
   | ast.ConstructorPattern name args _ ->
@@ -2626,7 +2626,7 @@ fn is_simple_width2_arm(pat: ast.Pattern, ctors: Dict sprout_ir.CtorInfo) -> Boo
   | _ -> false
 
 fn all_arms_simple_width2(arms: List typed_ast.TypedMatchBranch,
-                          ctors: Dict sprout_ir.CtorInfo) -> Bool =
+                          ctors: Dict String sprout_ir.CtorInfo) -> Bool =
   match arms with
   | Nil -> true
   | Cons (typed_ast.TypedMatchBranch pat _) rest ->
@@ -2651,7 +2651,7 @@ fn arms_have_ctor_anchor(arms: List typed_ast.TypedMatchBranch) -> Bool =
 # Mirrors translate_call's dispatch precedence (captures → param → let → ctor →
 # direct call); a param named e.g. `str_char_at` would otherwise be miscompiled into
 # a direct `@str_char_at_unboxed` call to the C runtime.
-fn callee_name_shadowed(name: String, params: List String, captures: Dict String,
+fn callee_name_shadowed(name: String, params: List String, captures: Dict String String,
                         penv: ProgEnv) -> Bool =
   dict_member(name, captures)
   || param_known(name, params)
@@ -2661,7 +2661,7 @@ fn callee_name_shadowed(name: String, params: List String, captures: Dict String
 # A direct call to `name` may route to `@<name>_worker`: an unshadowed top-level fn whose declared
 # result is lowerable. The last is the filter scan_workers applies, so the worker exists.
 # Every worker router asks this; one that skips the representation check calls an un-emitted symbol.
-fn worker_callee_routable(name: String, params: List String, captures: Dict String,
+fn worker_callee_routable(name: String, params: List String, captures: Dict String String,
                           penv: ProgEnv) -> Bool =
   set_member(name, penv.top_level)
   && cpr_result_known(name, penv.fn_arities)
@@ -2674,7 +2674,7 @@ fn worker_callee_routable(name: String, params: List String, captures: Dict Stri
 # and the emission scan (scan_workers, which stays shadow-free — a
 # superset, so it can never fail to emit a worker the router routes to).
 fn tier2_worker_shape(name: String, arms: List typed_ast.TypedMatchBranch,
-                      ctors: Dict sprout_ir.CtorInfo) -> Bool =
+                      ctors: Dict String sprout_ir.CtorInfo) -> Bool =
   (match unboxed_maybe_extern_name(name) with | Just _ -> false | Nothing -> true)
   && all_arms_simple_width2(arms, ctors)
   && arms_have_ctor_anchor(arms)
@@ -2705,7 +2705,7 @@ fn is_scalar_kind(kind: sprout_ir.IRType) -> Bool =
 # also takes `Just <literal>` arms when the payload is a scalar; Tier-2 workers do not.
 fn unboxed_maybe_match_target(scrut: typed_ast.TypedExpr,
                               arms: List typed_ast.TypedMatchBranch,
-                              params: List String, captures: Dict String,
+                              params: List String, captures: Dict String String,
                               penv: ProgEnv) ->
     Maybe(String, List typed_ast.TypedExpr, sprout_ir.IRType) =
   let typed_ast.TCall callee args call_ty _ = scrut else Nothing
@@ -2738,7 +2738,7 @@ fn unboxed_maybe_match_target(scrut: typed_ast.TypedExpr,
 # Bind the `Just x` payload variable to the extracted val SSA (no IRGetField).
 # `Just _`, `Nothing`, and wildcard bind nothing.
 fn bind_just_arg(ctor_args: List ast.Pattern, val_ssa: String,
-                 captures: Dict String) -> Dict String =
+                 captures: Dict String String) -> Dict String String =
   match ctor_args with
   | [ast.VarPattern v _] -> dict_set(v, val_ssa, captures)
   | _ -> captures
@@ -2764,7 +2764,7 @@ fn emit_unboxed_arm_body(body: typed_ast.TypedExpr,
                          idx: Int,
                          acc_blocks: List sprout_ir.IRBlock,
                          acc_phi: List (String, String),
-                         body_captures: Dict String, outer_captures: Dict String) ->
+                         body_captures: Dict String String, outer_captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   do
     reuse_branch_start(env)
@@ -2792,7 +2792,7 @@ fn translate_unboxed_maybe_one_arm(pat: ast.Pattern, body: typed_ast.TypedExpr,
                                    idx: Int,
                                    acc_blocks: List sprout_ir.IRBlock,
                                    acc_phi: List (String, String),
-                                   captures: Dict String) ->
+                                   captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   match pat with
   | ast.WildcardPattern _ ->
@@ -2833,7 +2833,7 @@ fn translate_unboxed_maybe_arms(arms: List typed_ast.TypedMatchBranch,
                                 idx: Int,
                                 acc_blocks: List sprout_ir.IRBlock,
                                 acc_phi: List (String, String),
-                                captures: Dict String) ->
+                                captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   match arms with
   | Nil ->
@@ -2857,7 +2857,7 @@ fn translate_unboxed_maybe_match(ufn: String, call_args: List typed_ast.TypedExp
                                  match_ty: types.Type, params: List String,
                                  env: TxEnv, idx: Int,
                                  cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                                 captures: Dict String) ->
+                                 captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (arg_blocks, arg_cur_lbl, call_ops, tag_ssa, val_ssa, base) <-
@@ -2869,7 +2869,7 @@ fn translate_unboxed_maybe_match(ufn: String, call_args: List typed_ast.TypedExp
 # has kind `kind`. Returns (blocks, open label, open ops, tag, payload, next idx).
 fn emit_unboxed_call(ufn: String, call_args: List typed_ast.TypedExpr, kind: sprout_ir.IRType,
                      params: List String, env: TxEnv, idx: Int, cur_label: String,
-                     cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String) ->
+                     cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, String, Int) !{IO} =
   do
     (blocks, lbl, ops, arg_names, idx1) <-
@@ -2881,7 +2881,7 @@ fn emit_unboxed_call(ufn: String, call_args: List typed_ast.TypedExpr, kind: spr
 # two sites cannot disagree on the lowering.
 fn emit_unboxed_producer(ufn: String, kind: sprout_ir.IRType, blocks: List sprout_ir.IRBlock,
                          lbl: String, ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                         ctors: Dict sprout_ir.CtorInfo, idx: Int) ->
+                         ctors: Dict String sprout_ir.CtorInfo, idx: Int) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, String, Int) =
   if inlines_byte_read(ufn, kind)
   then emit_inline_byte_read(ufn, blocks, lbl, ops, arg_names, ctors, idx)
@@ -2915,7 +2915,7 @@ fn is_byte_read_extern(ufn: String) -> Bool =
 # no op between that could allocate. An empty Bytes has a NULL `data`; the bounds check runs first.
 fn emit_inline_byte_read(ufn: String, blocks: List sprout_ir.IRBlock, lbl: String,
                          ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                         ctors: Dict sprout_ir.CtorInfo, idx: Int) ->
+                         ctors: Dict String sprout_ir.CtorInfo, idx: Int) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, String, Int) =
   match arg_names with
   | [x, i] ->
@@ -2945,7 +2945,7 @@ fn ibr_null_guard(lbl: String, ops: ListBuilder sprout_ir.IROp, x: String, next_
 # The hit block (`hit_ops`, then the Just tag), the miss block (Nothing, payload 0) and the join
 # phis. Returns (hit and miss blocks, join ops, tag phi, payload phi). Slots idx+6..idx+11: the
 # byte is idx+6, and the caller's `hit_ops` define it.
-fn ibr_exits(hit_ops: List sprout_ir.IROp, ctors: Dict sprout_ir.CtorInfo, idx: Int) ->
+fn ibr_exits(hit_ops: List sprout_ir.IROp, ctors: Dict String sprout_ir.CtorInfo, idx: Int) ->
     (List sprout_ir.IRBlock, List sprout_ir.IROp, String, String) =
   ([sprout_ir.IRBlock(hit_lbl,
       list_append(hit_ops, [sprout_ir.IRConst(tag_hit, prelude_ctor_tag("Just", ctors)),
@@ -2976,7 +2976,7 @@ fn ibr_bounds(lbl: String, len_ops: List sprout_ir.IROp, len: String, i: String,
   where oob = fresh_name(idx + 4)
 
 fn inline_bytes_read(lbl: String, ops: ListBuilder sprout_ir.IROp, b: String, i: String,
-                     ctors: Dict sprout_ir.CtorInfo, idx: Int) ->
+                     ctors: Dict String sprout_ir.CtorInfo, idx: Int) ->
     (List sprout_ir.IRBlock, List sprout_ir.IROp, String, String) =
   let (entry_block, null_block) =
         ibr_null_guard(lbl, ops, b, len_lbl, "bytes_get_unboxed: null bytes", idx)
@@ -2990,7 +2990,7 @@ fn inline_bytes_read(lbl: String, ops: ListBuilder sprout_ir.IROp, b: String, i:
         data = fresh_name(idx + 5)
 
 fn inline_str_read(lbl: String, ops: ListBuilder sprout_ir.IROp, s: String, i: String,
-                   ctors: Dict sprout_ir.CtorInfo, idx: Int) ->
+                   ctors: Dict String sprout_ir.CtorInfo, idx: Int) ->
     (List sprout_ir.IRBlock, List sprout_ir.IROp, String, String) =
   let (entry_block, null_block) =
         ibr_null_guard(lbl, ops, s, hdr_lbl, "str_byte_at: null input", idx)
@@ -3026,7 +3026,7 @@ fn translate_unboxed_maybe_dispatch(tag_ssa: String, val_ssa: String, base: Int,
                                     pre_blocks: List sprout_ir.IRBlock, scrut_lbl: String,
                                     scrut_ops: ListBuilder sprout_ir.IROp,
                                     arms: List typed_ast.TypedMatchBranch, match_ty: types.Type,
-                                    params: List String, env: TxEnv, captures: Dict String) ->
+                                    params: List String, env: TxEnv, captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     reuse_frame_push(env)
@@ -3048,7 +3048,7 @@ fn translate_unboxed_maybe_dispatch(tag_ssa: String, val_ssa: String, base: Int,
 # The parameter of a fn that `@<fn>_argw` unboxes: the body is `match p with arms`, every arm
 # is a simple width-2 pattern with a constructor among them, and `p` is in no arm body.
 fn argw_param_index(params: List ast.Param, body: typed_ast.TypedExpr,
-                    ctors: Dict sprout_ir.CtorInfo) -> Maybe Int =
+                    ctors: Dict String sprout_ir.CtorInfo) -> Maybe Int =
   let typed_ast.TMatch(typed_ast.TVar p _ _) arms _ _ = body else Nothing
       Just k = field_index(ast.param_names(params), p, 0) else Nothing
   in
@@ -3059,15 +3059,15 @@ fn arms_mention(name: String, arms: List typed_ast.TypedMatchBranch) -> Bool =
   any(\b -> set_member(name, compute_free_vars(typed_ast.branch_body(b), set_empty())), arms)
 
 # fn name -> parameter index of its argument worker, for each fn that has one.
-fn build_argw_index(decls: List typed_ast.TypedDecl, ctors: Dict sprout_ir.CtorInfo) -> Dict Int =
+fn build_argw_index(decls: List typed_ast.TypedDecl, ctors: Dict String sprout_ir.CtorInfo) -> Dict String Int =
   list_fold(\ (acc, d) -> add_argw_entry(d, ctors, acc), dict_empty(), decls)
 
-fn add_argw_entry(d: typed_ast.TypedDecl, ctors: Dict sprout_ir.CtorInfo, acc: Dict Int) -> Dict Int =
+fn add_argw_entry(d: typed_ast.TypedDecl, ctors: Dict String sprout_ir.CtorInfo, acc: Dict String Int) -> Dict String Int =
   let typed_ast.TFnDecl name params _ _ _ body = d else acc
       Just k = argw_param_index(params, body, ctors) else acc
   in dict_set_absent(name, k, acc)
 
-fn group_of(name: String, penv: ProgEnv) -> Set =
+fn group_of(name: String, penv: ProgEnv) -> Set String =
   maybe_with_default(set_empty(), dict_get(name, penv.groups))
 
 # How `g(..)` arrives as (tag, payload): a Tier-1 extern's `_unboxed` symbol, or the result
@@ -3112,7 +3112,7 @@ fn argw_producer_symbol(site: ArgwSite) -> String =
 
 # The same shadow rules the other routers apply: an extern producer is unshadowed, a worker
 # producer passes `worker_callee_routable`.
-fn argw_producer_routable(site: ArgwSite, params: List String, captures: Dict String,
+fn argw_producer_routable(site: ArgwSite, params: List String, captures: Dict String String,
                           penv: ProgEnv) -> Bool =
   match site.kind with
   | ExternProducer _ -> !callee_name_shadowed(site.producer, params, captures, penv)
@@ -3121,7 +3121,7 @@ fn argw_producer_routable(site: ArgwSite, params: List String, captures: Dict St
 # The site, once `f` and `g` are unshadowed and `f` is outside the caller's recursive group:
 # a call to `@f_argw` is not a call to `f`, so routing a group member would break its loop.
 fn argw_target(fname: String, args: List typed_ast.TypedExpr, params: List String,
-               captures: Dict String, env: TxEnv) -> Maybe ArgwSite =
+               captures: Dict String String, env: TxEnv) -> Maybe ArgwSite =
   let Just site = argw_shape(fname, args, env.prog) else Nothing
   in
     if !set_member(fname, env.group)
@@ -3134,7 +3134,7 @@ fn argw_target(fname: String, args: List typed_ast.TypedExpr, params: List Strin
 fn translate_argw_call(fname: String, site: ArgwSite, args: List typed_ast.TypedExpr,
                        call_ty: types.Type, params: List String, env: TxEnv, idx: Int,
                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                       captures: Dict String) ->
+                       captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match list.split_at(site.k, args) with
   | (before, [_ | after]) ->
@@ -3217,7 +3217,7 @@ fn chain_width(table: type_kind.TransparentTable, body: typed_ast.TypedExpr) -> 
 # Callees inside a scalar-tuple PRODUCER `e` that must be workerized: Nil for a tuple literal, [f] for
 # a bare top-level call f(args), the union for an `if` of producers. Nothing if `e` is not a lowerable
 # producer. Shadow-free — over-collecting a worker is harmless; calling an un-emitted one is not.
-fn sra_producer_callees(e: typed_ast.TypedExpr, width: Int, top_level: Set) -> Maybe (List String) =
+fn sra_producer_callees(e: typed_ast.TypedExpr, width: Int, top_level: Set String) -> Maybe (List String) =
   match e with
   | typed_ast.TTuple items _ _ ->
       if list_length(items) == width then Just(Nil) else Nothing
@@ -3316,7 +3316,7 @@ fn sra_rest_plain(rest: List typed_ast.TypedDoStep) -> Bool =
 # Shared SRA eligibility oracle (shadow-free). Just (width, producer-callees, binders, arm_body) when
 # `let name = e` in a do-block is scalar-replaceable. Consulted by BOTH collect_wc and translate_do.
 fn sra_core_eligible(name: String, e: typed_ast.TypedExpr, rest: List typed_ast.TypedDoStep,
-                     top_level: Set, table: type_kind.TransparentTable) ->
+                     top_level: Set String, table: type_kind.TransparentTable) ->
     Maybe(Int, List String, List ast.Pattern, typed_ast.TypedExpr) =
   let Just w = scalar_tuple_width(table, typed_ast.typed_expr_type(e)) else Nothing
       Just producers = sra_producer_callees(e, w, top_level) else Nothing
@@ -3329,7 +3329,7 @@ fn sra_core_eligible(name: String, e: typed_ast.TypedExpr, rest: List typed_ast.
 # When a do-expr-step is the consuming `match name with | (pats) -> body` for an SRA-bound `name`,
 # return (binders, arm_body, field-scalars) so the caller binds the binders to the scalars and
 # translates the arm body directly — the boxed scrutinee is never materialized. Nothing otherwise.
-fn sra_consume_here(e: typed_ast.TypedExpr, sra: Dict (List String)) ->
+fn sra_consume_here(e: typed_ast.TypedExpr, sra: Dict String (List String)) ->
     Maybe(List ast.Pattern, typed_ast.TypedExpr, List String) =
   let typed_ast.TMatch scrut arms _ _ = e else Nothing
       typed_ast.TVar name _ _ = scrut else Nothing
@@ -3371,7 +3371,7 @@ fn emit_tuple_worker_call(worker: String, anames: List String, width: Int,
 # `e` with sra_producer_callees (+ shadow check), so the catch-all is an internal invariant break.
 fn translate_tuple_scalars(e: typed_ast.TypedExpr, width: Int, params: List String,
                            env: TxEnv, idx: Int, cur_label: String,
-                           cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String) ->
+                           cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
   match e with
   | typed_ast.TTuple items _ _ ->
@@ -3393,7 +3393,7 @@ fn translate_tuple_scalars(e: typed_ast.TypedExpr, width: Int, params: List Stri
 fn translate_tuple_if(thn: typed_ast.TypedExpr, els: typed_ast.TypedExpr, width: Int,
                       params: List String, env: TxEnv,
                       cblocks: List sprout_ir.IRBlock, ccur_lbl: String, ccur_ops: ListBuilder sprout_ir.IROp,
-                      c_name: String, idx: Int, captures: Dict String) ->
+                      c_name: String, idx: Int, captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
   do
     (tblocks, tcur_lbl, tcur_ops, t_names, idx2) <-
@@ -3452,7 +3452,7 @@ fn tuple_worker_shape(table: type_kind.TransparentTable, arms: List typed_ast.Ty
 # Returns Just (worker_name, args, binders, body) when the tuple peephole applies.
 fn unboxed_tuple_match_target(scrut: typed_ast.TypedExpr,
                               arms: List typed_ast.TypedMatchBranch,
-                              params: List String, captures: Dict String,
+                              params: List String, captures: Dict String String,
                               penv: ProgEnv) ->
     Maybe(String, List typed_ast.TypedExpr, List ast.Pattern, typed_ast.TypedExpr) =
   let typed_ast.TCall callee args _ _ = scrut else Nothing
@@ -3470,14 +3470,14 @@ fn unboxed_tuple_match_target(scrut: typed_ast.TypedExpr,
 
 # Bind the tuple pattern's two binders to the two unboxed return slots (VarPattern → slot; wildcard
 # binds nothing). Mirrors bind_just_arg for the tuple case.
-fn bind_one_slot(p: ast.Pattern, ssa: String, caps: Dict String) -> Dict String =
+fn bind_one_slot(p: ast.Pattern, ssa: String, caps: Dict String String) -> Dict String String =
   match p with
   | ast.VarPattern v _ -> dict_set(v, ssa, caps)
   | _ -> caps
 
 # Bind each tuple binder to its unboxed return slot, pairwise (width 2 or 3). VarPattern → slot;
 # wildcard binds nothing. Lengths always match (the router ties pattern arity to the tuple width).
-fn bind_tuple_slots(pats: List ast.Pattern, slots: List String, caps: Dict String) -> Dict String =
+fn bind_tuple_slots(pats: List ast.Pattern, slots: List String, caps: Dict String String) -> Dict String String =
   match pats with
   | Cons p prest ->
       (match slots with
@@ -3491,7 +3491,7 @@ fn translate_unboxed_tuple_match(worker: String, call_args: List typed_ast.Typed
                                  binders: List ast.Pattern, body: typed_ast.TypedExpr,
                                  params: List String, env: TxEnv, idx: Int,
                                  cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                                 captures: Dict String) ->
+                                 captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (arg_blocks, arg_lbl, arg_ops, arg_names, idx1) <-
@@ -3509,7 +3509,7 @@ fn translate_match(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMatchBr
                    match_ty: types.Type, params: List String,
                    env: TxEnv, idx: Int,
                    cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                   captures: Dict String) ->
+                   captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # Tier-1 CPR peephole: a `match` over a Maybe-returning C extern with an `_unboxed` variant
   # and only `_`, `Nothing`, `Just <var|_>` (or `Just <literal>` for a scalar payload) arms
@@ -3580,7 +3580,7 @@ fn translate_split_elems(items: List typed_ast.TypedExpr, col: Int,
                          env: TxEnv, idx: Int, cur_label: String,
                          cur_ops: ListBuilder sprout_ir.IROp,
                          acc_blocks: ListBuilder sprout_ir.IRBlock, acc_elems: List SplitElem,
-                         captures: Dict String) ->
+                         captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List SplitElem, Int) !{IO} =
   match items with
   | Nil -> Ok((list_builder_build(acc_blocks), cur_label, cur_ops, list_reverse(acc_elems), idx))
@@ -3595,7 +3595,7 @@ fn translate_split_elems(items: List typed_ast.TypedExpr, col: Int,
 
 fn translate_split_elem(item: typed_ast.TypedExpr, column: List typed_ast.TypedMatchBranch,
                         params: List String, env: TxEnv, idx: Int, cur_label: String,
-                        cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String) ->
+                        cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, SplitElem, Int) !{IO} =
   match unboxed_maybe_match_target(item, column, params, captures, env.prog) with
   | Just (ufn, call_args, kind) ->
@@ -3617,7 +3617,7 @@ fn translate_match_after_scrut(arms: List typed_ast.TypedMatchBranch,
                                 s_blocks: List sprout_ir.IRBlock,
                                 s_cur_lbl: String, s_ops: ListBuilder sprout_ir.IROp,
                                 s_name: String, idx: Int,
-                                captures: Dict String) ->
+                                captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # Hoist IRGetTag once up-front if an arm tests a ctor of a multi-ctor type;
   # a sole-ctor or wrap match never reads the tag.
@@ -3649,7 +3649,7 @@ fn translate_match_dispatch(arms: List typed_ast.TypedMatchBranch,
                              s_blocks: List sprout_ir.IRBlock,
                              s_cur_lbl: String, s_ops: ListBuilder sprout_ir.IROp,
                              s_name: String, tag_name: String, idx: Int,
-                             captures: Dict String) ->
+                             captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # Allocate join_lbl and phi_name from the current idx, arms start at idx+2.
   # join_lbl uses "join_N" label-namespace (disjoint from %tN SSA names).
@@ -3680,7 +3680,7 @@ fn translate_match_arms(arms: List typed_ast.TypedMatchBranch,
                          idx: Int,
                          acc_blocks: List sprout_ir.IRBlock,
                          acc_phi: List (String, String),
-                         captures: Dict String) ->
+                         captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   match arms with
   | Nil ->
@@ -3714,7 +3714,7 @@ fn translate_match_one_arm(pat: ast.Pattern, body: typed_ast.TypedExpr,
                             idx: Int,
                             acc_blocks: List sprout_ir.IRBlock,
                             acc_phi: List (String, String),
-                            captures: Dict String) ->
+                            captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   match pat with
   | ast.WildcardPattern _ ->
@@ -3770,7 +3770,7 @@ fn translate_match_arm_tested(test_ops: List sprout_ir.IROp, cmp: String, next_i
                               params: List String, env: TxEnv,
                               acc_blocks: List sprout_ir.IRBlock,
                               acc_phi: List (String, String),
-                              captures: Dict String) ->
+                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   translate_match_arm_sealed(body, Nothing, rest_arms, branch_idx, base_idx,
                              Just(arm_test_block(dispatch_lbl, test_ops, cmp, branch_idx, base_idx)),
@@ -3805,7 +3805,7 @@ fn translate_match_arm_eq_int(value: Int, body: typed_ast.TypedExpr,
                               idx: Int,
                               acc_blocks: List sprout_ir.IRBlock,
                               acc_phi: List (String, String),
-                              captures: Dict String) ->
+                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   translate_match_arm_tested(eq_const_ops(s_name, value, idx),
     fresh_name(idx + 1), idx + 2, body, rest_arms, branch_idx, base_idx,
@@ -3827,7 +3827,7 @@ fn translate_match_arm_string(s: String, body: typed_ast.TypedExpr,
                                idx: Int,
                                acc_blocks: List sprout_ir.IRBlock,
                                acc_phi: List (String, String),
-                               captures: Dict String) ->
+                               captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   translate_match_arm_tested(str_eq_ops(s_name, s, idx), fresh_name(idx + 4), idx + 5, body, rest_arms, branch_idx, base_idx,
     dispatch_lbl, join_lbl, match_ty, s_name, tag_name, params, env,
@@ -3862,7 +3862,7 @@ fn translate_match_arm_ctor(ctor_name: String, ctor_args: List ast.Pattern,
                              idx: Int,
                              acc_blocks: List sprout_ir.IRBlock,
                              acc_phi: List (String, String),
-                             captures: Dict String) ->
+                             captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   match dict_get(ctor_name, env.prog.ctors) with
   | Nothing -> Err("ast_to_ir: unknown constructor '" ++ ctor_name ++ "' in match pattern")
@@ -3927,8 +3927,8 @@ fn translate_match_arm_sealed(body: typed_ast.TypedExpr, tok: Maybe ReuseTok,
                               params: List String, env: TxEnv, idx: Int,
                               acc_blocks: List sprout_ir.IRBlock,
                               acc_phi: List (String, String),
-                              captures: Dict String,
-                              outer_captures: Dict String) ->
+                              captures: Dict String String,
+                              outer_captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, List (String, String), Int) !{IO} =
   do
     reuse_branch_start(env)
@@ -3991,7 +3991,7 @@ export fn is_call_site_intrinsic(fname: String) -> Bool =
 fn translate_call_site_intrinsic(fname: String, args: List typed_ast.TypedExpr,
                                  params: List String, env: TxEnv, idx: Int,
                                  cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                                 captures: Dict String) ->
+                                 captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   if fname == "to_double"
   then translate_to_double_call(args, params, env, idx,
@@ -4013,7 +4013,7 @@ fn translate_call_site_intrinsic(fname: String, args: List typed_ast.TypedExpr,
 fn translate_unsafe_pure_call(args: List typed_ast.TypedExpr,
                               params: List String, env: TxEnv, idx: Int,
                               cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                              captures: Dict String) ->
+                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   let not_lambda = Err("ast_to_ir: unsafe_pure expects a lambda literal")
       [lam] = args else not_lambda
@@ -4047,7 +4047,7 @@ fn translate_unsafe_pure_call(args: List typed_ast.TypedExpr,
 fn translate_to_double_call(args: List typed_ast.TypedExpr,
                             params: List String, env: TxEnv, idx: Int,
                             cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                            captures: Dict String) ->
+                            captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match args with
   | [arg | _] ->
@@ -4065,7 +4065,7 @@ fn translate_to_double_call(args: List typed_ast.TypedExpr,
 fn translate_double_sqrt_call(args: List typed_ast.TypedExpr,
                               params: List String, env: TxEnv, idx: Int,
                               cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                              captures: Dict String) ->
+                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match args with
   | [arg] ->
@@ -4095,7 +4095,7 @@ fn translate_double_sqrt_call(args: List typed_ast.TypedExpr,
 fn translate_double_bits_call(fname: String, args: List typed_ast.TypedExpr,
                               params: List String, env: TxEnv, idx: Int,
                               cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                              captures: Dict String) ->
+                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match args with
   | [arg | _] ->
@@ -4229,7 +4229,7 @@ fn translate_folded_shift(fname: String, n: Int,
 fn translate_bits_call(fname: String, args: List typed_ast.TypedExpr,
                        params: List String, env: TxEnv, idx: Int,
                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                       captures: Dict String) ->
+                       captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match args with
   | [x, n | _] ->
@@ -4277,7 +4277,7 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
                   call_ty: types.Type, params: List String,
                   env: TxEnv, idx: Int,
                   cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                  captures: Dict String) ->
+                  captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match callee with
   | typed_ast.TVar fname _ _ ->
@@ -4372,7 +4372,7 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
 fn translate_callee_then_apply(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
                                params: List String, env: TxEnv, idx: Int,
                                cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                               captures: Dict String) ->
+                               captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (callee_blocks, callee_lbl, callee_ops, callee_result, idx1) <-
@@ -4389,7 +4389,7 @@ fn translate_callee_then_apply(callee: typed_ast.TypedExpr, args: List typed_ast
 fn translate_closure_call(callee_ssa: String, args: List typed_ast.TypedExpr,
                           params: List String, env: TxEnv,
                           idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                          captures: Dict String) ->
+                          captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1) <-
@@ -4411,7 +4411,7 @@ fn translate_boxed_ctor_call(name: String, tag: Int, actual_ar: Int,
                              params: List String, env: TxEnv,
                              idx: Int, cur_label: String,
                              cur_ops: ListBuilder sprout_ir.IROp,
-                             captures: Dict String) ->
+                             captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # Wrap ctor: identity — evaluate the single inner arg and return its SSA unchanged.
   # Mirrors codegen.sprout ctor_is_wrap path (emit_wrap_ctor_wrapper:1924):
@@ -4484,7 +4484,7 @@ fn translate_append_call(args: List typed_ast.TypedExpr, call_ty: types.Type,
                          params: List String,
                          env: TxEnv, idx: Int,
                          cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                         captures: Dict String) ->
+                         captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match args with
   | [typed_ast.TDict _ _ _ _, left, right | ws] ->
@@ -4509,7 +4509,7 @@ fn translate_append_operands(left: typed_ast.TypedExpr, right: typed_ast.TypedEx
                               params: List String,
                               env: TxEnv, idx: Int,
                               cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                              captures: Dict String) ->
+                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   if is_string_type(typed_ast.typed_expr_type(left)) || is_string_type(call_ty) then
     # String ++ String → IRStrConcat.  Fallback only; see the note on
@@ -4550,7 +4550,7 @@ fn translate_direct_call(fname: String, args: List typed_ast.TypedExpr,
                          call_ty: types.Type, params: List String,
                          env: TxEnv, idx: Int,
                          cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                         captures: Dict String) ->
+                         captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # The String/List `++` peephole (str_concat / list_append) keys on the mangled
   # Semigroup dispatch identity, NOT the source name "append".  lowering rewrites
@@ -4577,7 +4577,7 @@ fn translate_plain_direct_call(fname: String, args: List typed_ast.TypedExpr,
                                call_ty: types.Type, params: List String,
                                env: TxEnv, idx: Int,
                                cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                               captures: Dict String) ->
+                               captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # FIX R4#3: removed the is_string_type(call_ty) rejection that was here.
   # All IR values are i64 — String-returning user fns are i64 just like Int.
@@ -4608,7 +4608,7 @@ fn translate_string_builtin(kind: StringBuiltin, fname: String,
                             params: List String, env: TxEnv,
                             idx: Int,
                             cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                            captures: Dict String) ->
+                            captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1) <-
@@ -4673,7 +4673,7 @@ fn noscan_creation(fname: String, call_ty: types.Type) -> Bool =
 fn translate_general_call(fname: String, call_ty: types.Type,
                           arg_blocks: List sprout_ir.IRBlock, cur_lbl: String,
                           cur_ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                          idx: Int, fn_arities: Dict FnInfo,
+                          idx: Int, fn_arities: Dict String FnInfo,
                           table: type_kind.TransparentTable) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
   match dict_get(fname, fn_arities) with
@@ -4752,7 +4752,7 @@ fn vec_store_inlinable(table: type_kind.TransparentTable, args: List typed_ast.T
 # DECLARATION (externs are in fn_arities), NOT a hardcoded literal. An
 # under-applied call returns false; the vector fast-path then declines it and
 # translate_general_call rejects the under-application (inference should already).
-fn is_fully_applied(fname: String, arg_names: List String, fn_arities: Dict FnInfo) -> Bool =
+fn is_fully_applied(fname: String, arg_names: List String, fn_arities: Dict String FnInfo) -> Bool =
   match dict_get(fname, fn_arities) with
   | Just info -> list_length(arg_names) == info.arity
   | Nothing -> false
@@ -4763,7 +4763,7 @@ fn is_fully_applied(fname: String, arg_names: List String, fn_arities: Dict FnIn
 fn try_vector_intrinsic(fname: String, args: List typed_ast.TypedExpr,
                         arg_blocks: List sprout_ir.IRBlock, cur_lbl: String,
                         cur_ops: ListBuilder sprout_ir.IROp, arg_names: List String,
-                        idx: Int, fn_arities: Dict FnInfo,
+                        idx: Int, fn_arities: Dict String FnInfo,
                         table: type_kind.TransparentTable) ->
     Maybe(Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int)) =
   match recognize_vector_op(fname) with
@@ -4912,7 +4912,7 @@ fn translate_tuple_items(items: List typed_ast.TypedExpr, params: List String,
                           idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
                           acc_blocks: List sprout_ir.IRBlock,
                           acc_names: List String,
-                          captures: Dict String) ->
+                          captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match items with
   | Nil ->
@@ -4939,7 +4939,7 @@ fn build_update_args(decl_names: List String, field_pos: Int,
                      params: List String, env: TxEnv,
                      idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
                      acc_blocks: List sprout_ir.IRBlock, acc_names: List String,
-                     captures: Dict String) ->
+                     captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   match decl_names with
   | Nil ->
@@ -4971,7 +4971,7 @@ fn translate_args(args: List typed_ast.TypedExpr, params: List String,
                        env: TxEnv,
                        idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
                        acc_blocks: List sprout_ir.IRBlock, acc_names: List String,
-                       captures: Dict String) ->
+                       captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
   match args with
   | Nil -> Ok((acc_blocks, cur_label, cur_ops, list_reverse(acc_names), idx))
@@ -4989,7 +4989,7 @@ fn translate_args(args: List typed_ast.TypedExpr, params: List String,
 # translation) is sealed with IRRet.
 fn translate_body(body: typed_ast.TypedExpr, params: List String,
                   env: TxEnv, idx: Int,
-                  captures: Dict String) ->
+                  captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   do
     (blocks, cur_lbl, cur_ops, name, next_idx) <-
@@ -5060,28 +5060,28 @@ fn tco_self_call_args(val: String, self_name: String, ops: List sprout_ir.IROp) 
 
 # Lookups over a function's blocks, built once: block by label and phi by result
 # name (-> defining block label, incomings). The first definition wins.
-type TcoIndex = (by_label: Dict sprout_ir.IRBlock, phis: Dict (String, List (String, String)))
+type TcoIndex = (by_label: Dict String sprout_ir.IRBlock, phis: Dict String (String, List (String, String)))
 
 fn tco_index(blocks: List sprout_ir.IRBlock) -> TcoIndex =
   TcoIndex(by_label = tco_index_labels(blocks, dict_empty()), phis = tco_index_phis(blocks, dict_empty()))
 
 # Insert only when the key is new: the first insert wins.
-fn dict_set_absent(k: String, v: a, d: Dict a) -> Dict a =
+fn dict_set_absent(k: String, v: a, d: Dict String a) -> Dict String a =
   if dict_member(k, d) then d else dict_set(k, v, d)
 
-fn tco_index_labels(blocks: List sprout_ir.IRBlock, acc: Dict sprout_ir.IRBlock) -> Dict sprout_ir.IRBlock =
+fn tco_index_labels(blocks: List sprout_ir.IRBlock, acc: Dict String sprout_ir.IRBlock) -> Dict String sprout_ir.IRBlock =
   match blocks with
   | Nil -> acc
   | Cons b rest -> tco_index_labels(rest, dict_set_absent(tco_block_label(b), b, acc))
 
-fn tco_index_phis(blocks: List sprout_ir.IRBlock, acc: Dict (String, List (String, String))) ->
-    Dict(String, List (String, String)) =
+fn tco_index_phis(blocks: List sprout_ir.IRBlock, acc: Dict String (String, List (String, String))) ->
+    Dict String (String, List (String, String)) =
   match blocks with
   | Nil -> acc
   | Cons b rest -> tco_index_phis(rest, tco_index_phi_ops(tco_block_label(b), tco_block_ops(b), acc))
 
-fn tco_index_phi_ops(lbl: String, ops: List sprout_ir.IROp, acc: Dict (String, List (String, String))) ->
-    Dict(String, List (String, String)) =
+fn tco_index_phi_ops(lbl: String, ops: List sprout_ir.IROp, acc: Dict String (String, List (String, String))) ->
+    Dict String (String, List (String, String)) =
   match ops with
   | Nil -> acc
   | Cons op rest ->
@@ -5127,7 +5127,7 @@ fn tco_self_call_in_block(val: String, self_name: String, pred: String, ix: TcoI
 # Trace returned values through (possibly nested) phis to collect tail self-calls.
 # worklist holds phi-result names still to expand; visited prevents cycles.
 fn tco_trace_phis(self_name: String, ix: TcoIndex, worklist: List String,
-                  visited: Set, acc: List (String, List String, String, String)) -> List (String, List String, String, String) =
+                  visited: Set String, acc: List (String, List String, String, String)) -> List (String, List String, String, String) =
   match worklist with
   | Nil -> acc
   | Cons v rest ->
@@ -5208,13 +5208,13 @@ fn tco_filter_call_and_term(ops: List sprout_ir.IROp, call_result: String) -> Li
 
 # pred label -> (args, call_result) of its first hit.
 fn tco_hits_by_pred(hits: List (String, List String, String, String),
-                    acc: Dict (List String, String)) -> Dict (List String, String) =
+                    acc: Dict String (List String, String)) -> Dict String (List String, String) =
   match hits with
   | Nil -> acc
   | Cons (pred, args, call_result, _phi) rest ->
       tco_hits_by_pred(rest, dict_set_absent(pred, (args, call_result), acc))
 
-fn tco_rewrite_block_if_pred(b: sprout_ir.IRBlock, by_pred: Dict (List String, String),
+fn tco_rewrite_block_if_pred(b: sprout_ir.IRBlock, by_pred: Dict String (List String, String),
                              slots: List (String, String, String, sprout_ir.IRType), sp: String) -> sprout_ir.IRBlock =
   match dict_get(tco_block_label(b), by_pred) with
   | Nothing -> b
@@ -5227,7 +5227,7 @@ fn tco_phi_key(removed_val: String, pred: String) -> String =
   removed_val ++ "\n" ++ pred
 
 # Phi block label -> keys of the incomings to drop from its phis.
-fn tco_phi_drop_keys(hits: List (String, List String, String, String), acc: Dict Set) -> Dict Set =
+fn tco_phi_drop_keys(hits: List (String, List String, String, String), acc: Dict String (Set String)) -> Dict String (Set String) =
   match hits with
   | Nil -> acc
   | Cons (pred, _args, call_result, phi_block) rest ->
@@ -5235,13 +5235,13 @@ fn tco_phi_drop_keys(hits: List (String, List String, String, String), acc: Dict
         if phi_block == "" then acc
         else dict_set(phi_block, set_insert(tco_phi_key(call_result, pred), tco_drop_set_of(phi_block, acc)), acc))
 
-fn tco_drop_set_of(phi_block: String, drop: Dict Set) -> Set =
+fn tco_drop_set_of(phi_block: String, drop: Dict String (Set String)) -> Set String =
   match dict_get(phi_block, drop) with
   | Just keys -> keys
   | Nothing -> set_empty()
 
 # Drop the dead incomings from every IRPhi in `ops`.
-fn tco_fix_phi_in_ops(ops: List sprout_ir.IROp, drop: Set) -> List sprout_ir.IROp =
+fn tco_fix_phi_in_ops(ops: List sprout_ir.IROp, drop: Set String) -> List sprout_ir.IROp =
   match ops with
   | Nil -> Nil
   | Cons op rest ->
@@ -5250,7 +5250,7 @@ fn tco_fix_phi_in_ops(ops: List sprout_ir.IROp, drop: Set) -> List sprout_ir.IRO
           Cons(sprout_ir.IRPhi(r, ty, tco_drop_incoming(inc, drop)), tco_fix_phi_in_ops(rest, drop))
       | _ -> Cons(op, tco_fix_phi_in_ops(rest, drop))
 
-fn tco_drop_incoming(inc: List (String, String), drop: Set) -> List (String, String) =
+fn tco_drop_incoming(inc: List (String, String), drop: Set String) -> List (String, String) =
   match inc with
   | Nil -> Nil
   | Cons (v, p) rest ->
@@ -5454,7 +5454,7 @@ type TcoRoot = (val: String, tag: String)
 
 # What the guard reads from the whole function, built once: every name a non-phi op uses, and
 # every phi with its incoming values.
-type TcoGuardCtx = (used: Set, phis: List (String, List (String, String)))
+type TcoGuardCtx = (used: Set String, phis: List (String, List (String, String)))
 
 fn tco_guard_ctx(blocks: List sprout_ir.IRBlock) -> TcoGuardCtx =
   TcoGuardCtx(used = tco_used_names(blocks, set_empty()), phis = tco_all_phis(blocks))
@@ -5475,11 +5475,11 @@ fn tco_ops_phis(ops: List sprout_ir.IROp) -> List (String, List (String, String)
 # The phis (`phis`, the roots included) and the values flowing into them through other phis or
 # as a hit's call result (`vals`). A root is read by the return or the repack; a value in `vals`
 # must be read by nothing but those phis, or the call is not the function's result.
-type TcoChain = (phis: Set, vals: Set)
+type TcoChain = (phis: Set String, vals: Set String)
 
 # `calls` are the call results of the hits being guarded: a self-call that stays a call (not in
 # tail position) may be used freely.
-fn tco_chain(ix: TcoIndex, calls: Set, worklist: List String, chain: TcoChain) -> TcoChain =
+fn tco_chain(ix: TcoIndex, calls: Set String, worklist: List String, chain: TcoChain) -> TcoChain =
   match worklist with
   | Nil -> chain
   | Cons v rest ->
@@ -5492,7 +5492,7 @@ fn tco_chain(ix: TcoIndex, calls: Set, worklist: List String, chain: TcoChain) -
                                       TcoChain(phis = set_insert(v, chain.phis), vals = chain.vals)) with
             | (wl2, chain2) -> tco_chain(ix, calls, wl2, chain2)
 
-fn tco_chain_incomings(ix: TcoIndex, calls: Set, incomings: List (String, String),
+fn tco_chain_incomings(ix: TcoIndex, calls: Set String, incomings: List (String, String),
                        worklist: List String, chain: TcoChain) -> (List String, TcoChain) =
   match incomings with
   | Nil -> (worklist, chain)
@@ -5505,7 +5505,7 @@ fn tco_chain_incomings(ix: TcoIndex, calls: Set, incomings: List (String, String
                                TcoChain(phis = chain.phis, vals = set_insert(val, chain.vals)))
       else tco_chain_incomings(ix, calls, rest, worklist, chain)
 
-fn tco_hit_results(hits: List (String, List String, String, String)) -> Set =
+fn tco_hit_results(hits: List (String, List String, String, String)) -> Set String =
   match hits with
   | Nil -> set_empty()
   | Cons (_pred, _args, call_result, _phi) rest -> set_insert(call_result, tco_hit_results(rest))
@@ -5595,22 +5595,22 @@ fn tco_chain_isolated(ctx: TcoGuardCtx, chain: TcoChain) -> Bool =
   !tco_any_member(set_to_list(chain.vals), ctx.used) && tco_vals_stay_in_chain(ctx.phis, chain)
 
 # Every name a non-phi op reads. A phi's incoming is not a use here (ir_rooting.op_uses is Nil).
-fn tco_used_names(blocks: List sprout_ir.IRBlock, acc: Set) -> Set =
+fn tco_used_names(blocks: List sprout_ir.IRBlock, acc: Set String) -> Set String =
   match blocks with
   | Nil -> acc
   | Cons b rest -> tco_used_names(rest, tco_used_in_ops(tco_block_ops(b), acc))
 
-fn tco_used_in_ops(ops: List sprout_ir.IROp, acc: Set) -> Set =
+fn tco_used_in_ops(ops: List sprout_ir.IROp, acc: Set String) -> Set String =
   match ops with
   | Nil -> acc
   | Cons op rest -> tco_used_in_ops(rest, tco_insert_all(ir_rooting.op_uses(op), acc))
 
-fn tco_insert_all(names: List String, acc: Set) -> Set =
+fn tco_insert_all(names: List String, acc: Set String) -> Set String =
   match names with
   | Nil -> acc
   | Cons n rest -> tco_insert_all(rest, set_insert(n, acc))
 
-fn tco_any_member(names: List String, s: Set) -> Bool =
+fn tco_any_member(names: List String, s: Set String) -> Bool =
   match names with
   | Nil -> false
   | Cons n rest -> set_member(n, s) || tco_any_member(rest, s)
@@ -5769,16 +5769,16 @@ fn ux_apply(name: String, params: List (String, sprout_ir.IRType), ret_ty: Strin
 
 # What the leaf search reads from the whole function, built once: the names a non-phi op uses,
 # and how many phi incomings take each value.
-type UxCtx = (used: Set, uses: Dict Int)
+type UxCtx = (used: Set String, uses: Dict String Int)
 
 fn ux_ctx(ctx: TcoGuardCtx) -> UxCtx = UxCtx(used = ctx.used, uses = ux_count_uses(ctx.phis, dict_empty()))
 
-fn ux_count_uses(phis: List (String, List (String, String)), acc: Dict Int) -> Dict Int =
+fn ux_count_uses(phis: List (String, List (String, String)), acc: Dict String Int) -> Dict String Int =
   match phis with
   | [] -> acc
   | [(_r, inc) | rest] -> ux_count_uses(rest, ux_count_incoming(inc, acc))
 
-fn ux_count_incoming(inc: List (String, String), acc: Dict Int) -> Dict Int =
+fn ux_count_incoming(inc: List (String, String), acc: Dict String Int) -> Dict String Int =
   match inc with
   | [] -> acc
   | [(v, _p) | rest] -> ux_count_incoming(rest, dict_set(v, 1 + maybe_with_default(0, dict_get(v, acc)), acc))
@@ -5888,12 +5888,12 @@ fn ux_without_ctor_and_br(ops: List sprout_ir.IROp, box: String) -> List sprout_
       | _ -> Cons(op, ux_without_ctor_and_br(rest, box))
 
 # pred label -> its leaf; join label -> the preds that no longer reach it.
-fn ux_by_pred(leaves: List UxLeaf, acc: Dict UxLeaf) -> Dict UxLeaf =
+fn ux_by_pred(leaves: List UxLeaf, acc: Dict String UxLeaf) -> Dict String UxLeaf =
   match leaves with
   | [] -> acc
   | [l | rest] -> ux_by_pred(rest, dict_set(l.pred, l, acc))
 
-fn ux_by_succ(leaves: List UxLeaf, acc: Dict (List String)) -> Dict (List String) =
+fn ux_by_succ(leaves: List UxLeaf, acc: Dict String (List String)) -> Dict String (List String) =
   match leaves with
   | [] -> acc
   | [l | rest] ->
@@ -5904,7 +5904,7 @@ fn ux_strip_preds(ops: List sprout_ir.IROp, preds: List String) -> List sprout_i
   | [] -> ops
   | [p | rest] -> ux_strip_preds(tco_strip_pred_in_ops(ops, p), rest)
 
-fn ux_rewrite_block(b: sprout_ir.IRBlock, by_pred: Dict UxLeaf, by_succ: Dict (List String)) ->
+fn ux_rewrite_block(b: sprout_ir.IRBlock, by_pred: Dict String UxLeaf, by_succ: Dict String (List String)) ->
     sprout_ir.IRBlock =
   match b with
   | sprout_ir.IRBlock lbl ops ->
@@ -5913,7 +5913,7 @@ fn ux_rewrite_block(b: sprout_ir.IRBlock, by_pred: Dict UxLeaf, by_succ: Dict (L
       | Nothing -> sprout_ir.IRBlock(lbl, ux_strip_dropped(lbl, ops, by_succ))
 
 # The phi incomings from the exits that no longer branch to this join.
-fn ux_strip_dropped(lbl: String, ops: List sprout_ir.IROp, by_succ: Dict (List String)) -> List sprout_ir.IROp =
+fn ux_strip_dropped(lbl: String, ops: List sprout_ir.IROp, by_succ: Dict String (List String)) -> List sprout_ir.IROp =
   match dict_get(lbl, by_succ) with
   | Just preds -> ux_strip_preds(ops, preds)
   | Nothing -> ops
@@ -5929,7 +5929,7 @@ fn ux_succs(ops: List sprout_ir.IROp) -> List String =
       | sprout_ir.IRTcoBack _ _ loop -> Cons(loop, ux_succs(rest))
       | _ -> ux_succs(rest)
 
-fn ux_reachable(by_label: Dict sprout_ir.IRBlock, worklist: List String, seen: Set) -> Set =
+fn ux_reachable(by_label: Dict String sprout_ir.IRBlock, worklist: List String, seen: Set String) -> Set String =
   match worklist with
   | [] -> seen
   | [l | rest] ->
@@ -5947,15 +5947,15 @@ fn ux_prune_unreachable(blocks: List sprout_ir.IRBlock) -> List sprout_ir.IRBloc
   | [first | _] ->
       ux_keep_live(blocks, ux_reachable(tco_index_labels(blocks, dict_empty()), [tco_block_label(first)], set_empty()))
 
-fn ux_keep_live(blocks: List sprout_ir.IRBlock, live: Set) -> List sprout_ir.IRBlock =
+fn ux_keep_live(blocks: List sprout_ir.IRBlock, live: Set String) -> List sprout_ir.IRBlock =
   if set_size(live) == list_length(blocks) then blocks
   else list_map(\b -> ux_drop_dead_preds(b, live), list_filter(\b -> set_member(tco_block_label(b), live), blocks))
 
-fn ux_drop_dead_preds(b: sprout_ir.IRBlock, live: Set) -> sprout_ir.IRBlock =
+fn ux_drop_dead_preds(b: sprout_ir.IRBlock, live: Set String) -> sprout_ir.IRBlock =
   match b with
   | sprout_ir.IRBlock lbl ops -> sprout_ir.IRBlock(lbl, ux_keep_live_phis(ops, live))
 
-fn ux_keep_live_phis(ops: List sprout_ir.IROp, live: Set) -> List sprout_ir.IROp =
+fn ux_keep_live_phis(ops: List sprout_ir.IROp, live: Set String) -> List sprout_ir.IROp =
   match ops with
   | [] -> []
   | [op | rest] ->
@@ -5964,7 +5964,7 @@ fn ux_keep_live_phis(ops: List sprout_ir.IROp, live: Set) -> List sprout_ir.IROp
           Cons(sprout_ir.IRPhi(r, ty, ux_live_incomings(inc, live)), ux_keep_live_phis(rest, live))
       | _ -> Cons(op, ux_keep_live_phis(rest, live))
 
-fn ux_live_incomings(inc: List (String, String), live: Set) -> List (String, String) =
+fn ux_live_incomings(inc: List (String, String), live: Set String) -> List (String, String) =
   match inc with
   | [] -> []
   | [(v, p) | rest] ->
@@ -6012,7 +6012,7 @@ fn mutual_untag(tagged: List (String, (String, List String, String, String))) ->
 # Rewrite a hit-predecessor block: drop the IRCall + its terminator, append the
 # IRTailCall (musttail; ret).  sp_save is the self-TCO loop's stack save ("" when
 # the fn has no loop): the tail call frees the iteration's root allocas first.
-fn mutual_rewrite_block(b: sprout_ir.IRBlock, by_pred: Dict (String, List String, String), sp: String) ->
+fn mutual_rewrite_block(b: sprout_ir.IRBlock, by_pred: Dict String (String, List String, String), sp: String) ->
     sprout_ir.IRBlock =
   match dict_get(tco_block_label(b), by_pred) with
   | Nothing -> b
@@ -6032,7 +6032,7 @@ fn tco_entry_sp(op: sprout_ir.IROp) -> Maybe String =
 
 # pred label -> (callee, args, call_result) of its first hit.
 fn mutual_hits_by_pred(tagged: List (String, (String, List String, String, String)),
-                       acc: Dict (String, List String, String)) -> Dict (String, List String, String) =
+                       acc: Dict String (String, List String, String)) -> Dict String (String, List String, String) =
   match tagged with
   | Nil -> acc
   | Cons (g, (pred, args, call_result, _phi)) rest ->
@@ -6081,7 +6081,7 @@ fn mutual_finish_rewrite(name: String, params: List (String, sprout_ir.IRType), 
 # arity)] consumed by mutual_tco_rewrite_fn.
 
 # Per-fn LLVM return kind (i64 vs not) from the typed decls.
-export fn build_ret_i64(decls: List typed_ast.TypedDecl) -> Dict Bool =
+export fn build_ret_i64(decls: List typed_ast.TypedDecl) -> Dict String Bool =
   match decls with
   | Nil -> dict_empty()
   | Cons d rest ->
@@ -6091,64 +6091,64 @@ export fn build_ret_i64(decls: List typed_ast.TypedDecl) -> Dict Bool =
       | _ -> build_ret_i64(rest)
 
 # fn name -> index of its strongly connected component.
-fn mutual_scc_ids(raw: List (String, (Bool, Set))) -> Dict Int =
+fn mutual_scc_ids(raw: List (String, (Bool, Set String))) -> Dict String Int =
   scc.sccs_in_dependency_order(set_to_list(nodes), mutual_scc_graph(raw, nodes, dict_empty()))
   |> mutual_index_sccs(_, 0, dict_empty())
 where
   nodes = set_from_list(list_map(mutual_raw_name, raw))
 
-fn mutual_raw_name(entry: (String, (Bool, Set))) -> String =
+fn mutual_raw_name(entry: (String, (Bool, Set String))) -> String =
   match entry with | (name, _) -> name
 
 # The call graph restricted to the fns in `raw`: scc takes no edges to outside names.
 # A name listed twice keeps its first entry.
-fn mutual_scc_graph(raw: List (String, (Bool, Set)), nodes: Set, acc: Dict Set) -> Dict Set =
+fn mutual_scc_graph(raw: List (String, (Bool, Set String)), nodes: Set String, acc: Dict String (Set String)) -> Dict String (Set String) =
   match raw with
   | Nil -> acc
   | Cons (name, (_gc, callees)) rest ->
       mutual_scc_graph(rest, nodes,
         dict_set_absent(name, set_from_list(list_filter(set_member(_, nodes), set_to_list(callees))), acc))
 
-fn mutual_index_sccs(sccs: List (List String), i: Int, acc: Dict Int) -> Dict Int =
+fn mutual_index_sccs(sccs: List (List String), i: Int, acc: Dict String Int) -> Dict String Int =
   match sccs with
   | Nil -> acc
   | Cons members rest -> mutual_index_sccs(rest, i + 1, mutual_index_members(members, i, acc))
 
-fn mutual_index_members(members: List String, i: Int, acc: Dict Int) -> Dict Int =
+fn mutual_index_members(members: List String, i: Int, acc: Dict String Int) -> Dict String Int =
   match members with
   | Nil -> acc
   | Cons m rest -> mutual_index_members(rest, i, dict_set(m, i, acc))
 
-fn mutual_scc_of(name: String, ids: Dict Int) -> Int =
+fn mutual_scc_of(name: String, ids: Dict String Int) -> Int =
   match dict_get(name, ids) with | Just i -> i | Nothing -> -1
 
-fn mutual_arity_of(name: String, arities: Dict FnInfo) -> Int =
+fn mutual_arity_of(name: String, arities: Dict String FnInfo) -> Int =
   match dict_get(name, arities) with | Just info -> info.arity | Nothing -> -1
 
-fn mutual_ret_i64_of(name: String, ret_i64: Dict Bool) -> Bool =
+fn mutual_ret_i64_of(name: String, ret_i64: Dict String Bool) -> Bool =
   match dict_get(name, ret_i64) with | Just b -> b | Nothing -> false
 
-export fn mutual_build_eligible(raw: List (String, (Bool, Set)), arities: Dict FnInfo, ret_i64: Dict Bool) ->
-    Dict(List (String, Int)) =
+export fn mutual_build_eligible(raw: List (String, (Bool, Set String)), arities: Dict String FnInfo, ret_i64: Dict String Bool) ->
+    Dict String (List (String, Int)) =
   mutual_eligible_loop(raw, mutual_scc_ids(raw), arities, ret_i64, dict_empty())
 
-fn mutual_eligible_loop(raw: List (String, (Bool, Set)), ids: Dict Int, arities: Dict FnInfo,
-                        ret_i64: Dict Bool, acc: Dict (List (String, Int))) -> Dict (List (String, Int)) =
+fn mutual_eligible_loop(raw: List (String, (Bool, Set String)), ids: Dict String Int, arities: Dict String FnInfo,
+                        ret_i64: Dict String Bool, acc: Dict String (List (String, Int))) -> Dict String (List (String, Int)) =
   match raw with
   | Nil -> acc
   | Cons (name, (_gc, callees)) rest ->
       mutual_eligible_loop(rest, ids, arities, ret_i64,
         dict_set(name, mutual_targets_for(name, set_to_list(callees), ids, arities, ret_i64), acc))
 
-fn mutual_targets_for(f: String, callees: List String, ids: Dict Int, arities: Dict FnInfo,
-                      ret_i64: Dict Bool) -> List (String, Int) =
+fn mutual_targets_for(f: String, callees: List String, ids: Dict String Int, arities: Dict String FnInfo,
+                      ret_i64: Dict String Bool) -> List (String, Int) =
   if mutual_ret_i64_of(f, ret_i64) && mutual_arity_of(f, arities) >= 0
   then mutual_filter_targets(callees, f, mutual_arity_of(f, arities), ids, arities, ret_i64)
   else Nil
 
 # An edge f->g lies on a cycle exactly when g is in f's component.
-fn mutual_filter_targets(callees: List String, f: String, f_arity: Int, ids: Dict Int,
-                         arities: Dict FnInfo, ret_i64: Dict Bool) -> List (String, Int) =
+fn mutual_filter_targets(callees: List String, f: String, f_arity: Int, ids: Dict String Int,
+                         arities: Dict String FnInfo, ret_i64: Dict String Bool) -> List (String, Int) =
   match callees with
   | Nil -> Nil
   | Cons g rest ->
@@ -6158,7 +6158,7 @@ fn mutual_filter_targets(callees: List String, f: String, f_arity: Int, ids: Dic
       else mutual_filter_targets(rest, f, f_arity, ids, arities, ret_i64)
 
 # Look up a fn's eligible targets (empty if absent, e.g. lifted lambdas/workers).
-export fn mutual_eligible_for(name: String, eligible: Dict (List (String, Int))) -> List (String, Int) =
+export fn mutual_eligible_for(name: String, eligible: Dict String (List (String, Int))) -> List (String, Int) =
   match dict_get(name, eligible) with
   | Just ts -> ts
   | Nothing -> Nil
@@ -6176,7 +6176,7 @@ export fn mutual_eligible_for(name: String, eligible: Dict (List (String, Int)))
 # and all non-tail sub-exprs are excluded — this is the discriminator that keeps
 # Phase B off the non-tail recursive-descent superset.  Returns names verbatim (as
 # they appear on the TVar callee), for matching against the decl fn names.
-export fn pb_tail_callees(body: typed_ast.TypedExpr) -> Set =
+export fn pb_tail_callees(body: typed_ast.TypedExpr) -> Set String =
   pb_tail_callees_sc(body, set_empty())
 
 # Scope-aware tail-callee collection.  `bound` holds names bound MORE LOCALLY than
@@ -6186,7 +6186,7 @@ export fn pb_tail_callees(body: typed_ast.TypedExpr) -> Set =
 # same-named top-level fn; recording it would fabricate a spurious SCC and later
 # route the `$u` rewrite to a global (finding #1: silent miscompile).  Mirrors
 # translate_call's capture→param→let precedence; see callee_name_shadowed.
-fn pb_tail_callees_sc(body: typed_ast.TypedExpr, bound: Set) -> Set =
+fn pb_tail_callees_sc(body: typed_ast.TypedExpr, bound: Set String) -> Set String =
   match body with
   | typed_ast.TCall callee args _ _ ->
       match callee with
@@ -6204,7 +6204,7 @@ fn pb_tail_callees_sc(body: typed_ast.TypedExpr, bound: Set) -> Set =
   | typed_ast.TDo steps _ _ -> pb_tail_callees_do_last(steps, bound)
   | _ -> set_empty()
 
-fn pb_tail_callees_arms(arms: List typed_ast.TypedMatchBranch, bound: Set) -> Set =
+fn pb_tail_callees_arms(arms: List typed_ast.TypedMatchBranch, bound: Set String) -> Set String =
   match arms with
   | Nil -> set_empty()
   | Cons b rest ->
@@ -6214,7 +6214,7 @@ fn pb_tail_callees_arms(arms: List typed_ast.TypedMatchBranch, bound: Set) -> Se
                     pb_tail_callees_arms(rest, bound))
 
 # Names a do-step binds into scope for the steps that follow it.
-fn pb_do_step_extend_bound(step: typed_ast.TypedDoStep, bound: Set) -> Set =
+fn pb_do_step_extend_bound(step: typed_ast.TypedDoStep, bound: Set String) -> Set String =
   match step with
   | typed_ast.TDoLetStep name _ -> set_insert(name, bound)
   | typed_ast.TDoBindStep pat _ _ -> set_union(bound, set_from_list(ast.pattern_names(pat)))
@@ -6223,7 +6223,7 @@ fn pb_do_step_extend_bound(step: typed_ast.TypedDoStep, bound: Set) -> Set =
 # Only the LAST do-step is in tail position, and only if it is a plain expression
 # step (a trailing `let`/`<-` bind is not a direct named tail call).  Earlier steps'
 # binders are threaded into `bound` so a last-step call to a shadowed name is skipped.
-fn pb_tail_callees_do_last(steps: List typed_ast.TypedDoStep, bound: Set) -> Set =
+fn pb_tail_callees_do_last(steps: List typed_ast.TypedDoStep, bound: Set String) -> Set String =
   match steps with
   | Nil -> set_empty()
   | Cons step rest ->
@@ -6241,7 +6241,7 @@ fn pb_tail_callees_do_last(steps: List typed_ast.TypedDoStep, bound: Set) -> Set
 # arity — same-arity cycles are Phase A's job). Deterministic: fns iterated in decl
 # order, members in decl order.
 
-fn pb_fn_arity(decls: List typed_ast.TypedDecl) -> Dict Int =
+fn pb_fn_arity(decls: List typed_ast.TypedDecl) -> Dict String Int =
   match decls with
   | Nil -> dict_empty()
   | Cons d rest ->
@@ -6249,17 +6249,17 @@ fn pb_fn_arity(decls: List typed_ast.TypedDecl) -> Dict Int =
       | typed_ast.TFnDecl name params _ _ _ _ -> dict_set(name, list_length(params), pb_fn_arity(rest))
       | _ -> pb_fn_arity(rest)
 
-fn pb_set_keep_in(s: Set, fnset: Set) -> Set =
+fn pb_set_keep_in(s: Set String, fnset: Set String) -> Set String =
   pb_keep_go(set_to_list(s), fnset, set_empty())
 
-fn pb_keep_go(xs: List String, fnset: Set, acc: Set) -> Set =
+fn pb_keep_go(xs: List String, fnset: Set String, acc: Set String) -> Set String =
   match xs with
   | Nil -> acc
   | Cons x rest ->
       if set_member(x, fnset) then pb_keep_go(rest, fnset, set_insert(x, acc)) else pb_keep_go(rest, fnset, acc)
 
 # name -> (tail callees restricted to fns in this program).
-fn pb_tail_graph(decls: List typed_ast.TypedDecl, fnset: Set) -> Dict Set =
+fn pb_tail_graph(decls: List typed_ast.TypedDecl, fnset: Set String) -> Dict String (Set String) =
   match decls with
   | Nil -> dict_empty()
   | Cons d rest ->
@@ -6271,7 +6271,7 @@ fn pb_tail_graph(decls: List typed_ast.TypedDecl, fnset: Set) -> Dict Set =
       | _ -> pb_tail_graph(rest, fnset)
 
 # All members pass the return gate (v0: scalar return — see pb_scalar_ret_map).
-fn pb_all_ret_ok(members: List String, ok: Dict Bool) -> Bool =
+fn pb_all_ret_ok(members: List String, ok: Dict String Bool) -> Bool =
   match members with
   | Nil -> true
   | Cons m rest -> mutual_ret_i64_of(m, ok) && pb_all_ret_ok(rest, ok)
@@ -6279,22 +6279,22 @@ fn pb_all_ret_ok(members: List String, ok: Dict Bool) -> Bool =
 # The mutual-TCO pre-pass builds its OWN name→arity map (pb_fn_arity); it carries
 # no CPR facts, so it stays a plain `Dict Int` and reads through this accessor
 # rather than FnInfo's.
-fn pb_arity_of(name: String, arity: Dict Int) -> Int =
+fn pb_arity_of(name: String, arity: Dict String Int) -> Int =
   match dict_get(name, arity) with | Just a -> a | Nothing -> -1
 
 # True iff the members do NOT all share one arity.
-fn pb_heterogeneous(members: List String, arity: Dict Int) -> Bool =
+fn pb_heterogeneous(members: List String, arity: Dict String Int) -> Bool =
   match members with
   | Nil -> false
   | Cons m rest -> pb_any_differs(pb_arity_of(m, arity), rest, arity)
 
-fn pb_any_differs(a0: Int, members: List String, arity: Dict Int) -> Bool =
+fn pb_any_differs(a0: Int, members: List String, arity: Dict String Int) -> Bool =
   match members with
   | Nil -> false
   | Cons m rest ->
       if !(pb_arity_of(m, arity) == a0) then true else pb_any_differs(a0, rest, arity)
 
-fn pb_members_with_arity(members: List String, arity: Dict Int) -> List (String, Int) =
+fn pb_members_with_arity(members: List String, arity: Dict String Int) -> List (String, Int) =
   match members with
   | Nil -> Nil
   | Cons m rest -> Cons((m, pb_arity_of(m, arity)), pb_members_with_arity(rest, arity))
@@ -6326,7 +6326,7 @@ fn pb_ret_unifiable(t: types.Type) -> Bool =
    | types.TApp _ _ -> true
    | _ -> false)
 
-fn pb_unifiable_ret_map(decls: List typed_ast.TypedDecl) -> Dict Bool =
+fn pb_unifiable_ret_map(decls: List typed_ast.TypedDecl) -> Dict String Bool =
   match decls with
   | Nil -> dict_empty()
   | Cons d rest ->
@@ -6347,28 +6347,28 @@ where
   arity = pb_fn_arity(decls)
   ret = pb_unifiable_ret_map(decls)
 
-fn pb_is_hetero_scc(members: List String, arity: Dict Int, ret: Dict Bool) -> Bool =
+fn pb_is_hetero_scc(members: List String, arity: Dict String Int, ret: Dict String Bool) -> Bool =
   list_length(members) >= 2 && pb_all_ret_ok(members, ret) && pb_heterogeneous(members, arity)
 
 # name -> position in declaration order.
-fn pb_decl_index(order: List String, i: Int, acc: Dict Int) -> Dict Int =
+fn pb_decl_index(order: List String, i: Int, acc: Dict String Int) -> Dict String Int =
   match order with
   | [] -> acc
   | [name | rest] -> pb_decl_index(rest, i + 1, dict_set(name, i, acc))
 
-fn pb_index_of(name: String, index: Dict Int) -> Int =
+fn pb_index_of(name: String, index: Dict String Int) -> Int =
   match dict_get(name, index) with | Just i -> i | Nothing -> -1
 
 # Members by declaration position, then SCCs by their first member's.
-fn pb_in_decl_order(index: Dict Int, sccs: List (List String)) -> List (List String) =
+fn pb_in_decl_order(index: Dict String Int, sccs: List (List String)) -> List (List String) =
   sccs
   |> list_map(pb_by_index(index, _))
   |> sort_by(pb_first_index(index, _))
 
-fn pb_by_index(index: Dict Int, members: List String) -> List String =
+fn pb_by_index(index: Dict String Int, members: List String) -> List String =
   sort_by(pb_index_of(_, index), members)
 
-fn pb_first_index(index: Dict Int, members: List String) -> Int =
+fn pb_first_index(index: Dict String Int, members: List String) -> Int =
   match members with
   | [] -> -1
   | [m | _] -> pb_index_of(m, index)
@@ -6388,18 +6388,18 @@ fn pb_max_arity(members: List (String, Int)) -> Int =
   | Nil -> 0
   | Cons (_n, a) rest -> pb_max_int(a, pb_max_arity(rest))
 
-fn pb_member_names(members: List (String, Int)) -> Set =
+fn pb_member_names(members: List (String, Int)) -> Set String =
   match members with
   | Nil -> set_empty()
   | Cons (n, _a) rest -> set_insert(n, pb_member_names(rest))
 
 # member-name -> (maxArity, memberSet).
-fn pb_build_index(sccs: List (List (String, Int))) -> Dict (Int, Set) =
+fn pb_build_index(sccs: List (List (String, Int))) -> Dict String (Int, Set String) =
   match sccs with
   | Nil -> dict_empty()
   | Cons members rest -> pb_index_scc(members, pb_max_arity(members), pb_member_names(members), pb_build_index(rest))
 
-fn pb_index_scc(members: List (String, Int), m: Int, mset: Set, acc: Dict (Int, Set)) -> Dict (Int, Set) =
+fn pb_index_scc(members: List (String, Int), m: Int, mset: Set String, acc: Dict String (Int, Set String)) -> Dict String (Int, Set String) =
   match members with
   | Nil -> acc
   | Cons (n, _a) rest -> dict_set(n, (m, mset), pb_index_scc(rest, m, mset, acc))
@@ -6436,7 +6436,7 @@ fn pb_pad_to(args: List typed_ast.TypedExpr, m: Int, pos: source.SourcePos) -> L
 # Only a call at the member's own arity is retargeted: padding an under-applied one
 # (a dictionary inference could not supply) would pass a null in its place, where
 # the plain call is rejected by translate_general_call.
-fn pb_retarget_tail(body: typed_ast.TypedExpr, mset: Set, arities: Dict Int, m: Int, bound: Set) -> typed_ast.TypedExpr =
+fn pb_retarget_tail(body: typed_ast.TypedExpr, mset: Set String, arities: Dict String Int, m: Int, bound: Set String) -> typed_ast.TypedExpr =
   match body with
   | typed_ast.TCall callee args ty pos ->
       match callee with
@@ -6460,7 +6460,7 @@ fn pb_retarget_tail(body: typed_ast.TypedExpr, mset: Set, arities: Dict Int, m: 
       typed_ast.TDo(pb_retarget_do(steps, mset, arities, m, bound), ty, pos)
   | _ -> body
 
-fn pb_retarget_arms(arms: List typed_ast.TypedMatchBranch, mset: Set, arities: Dict Int, m: Int, bound: Set) -> List typed_ast.TypedMatchBranch =
+fn pb_retarget_arms(arms: List typed_ast.TypedMatchBranch, mset: Set String, arities: Dict String Int, m: Int, bound: Set String) -> List typed_ast.TypedMatchBranch =
   match arms with
   | Nil -> Nil
   | Cons b rest ->
@@ -6470,7 +6470,7 @@ fn pb_retarget_arms(arms: List typed_ast.TypedMatchBranch, mset: Set, arities: D
                  pb_retarget_tail(body, mset, arities, m, set_union(bound, set_from_list(ast.pattern_names(pat))))),
                pb_retarget_arms(rest, mset, arities, m, bound))
 
-fn pb_retarget_do(steps: List typed_ast.TypedDoStep, mset: Set, arities: Dict Int, m: Int, bound: Set) -> List typed_ast.TypedDoStep =
+fn pb_retarget_do(steps: List typed_ast.TypedDoStep, mset: Set String, arities: Dict String Int, m: Int, bound: Set String) -> List typed_ast.TypedDoStep =
   match steps with
   | Nil -> Nil
   | Cons step rest ->
@@ -6484,7 +6484,7 @@ fn pb_retarget_do(steps: List typed_ast.TypedDoStep, mset: Set, arities: Dict In
 # For an SCC member, emit [trampoline (original name/arity), `<name>$u` (arity m)].
 fn pb_gen_pair(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr,
                eff: Maybe (List String), constraints: List ast.TypeConstraint,
-               body: typed_ast.TypedExpr, m: Int, mset: Set, arities: Dict Int) -> List typed_ast.TypedDecl =
+               body: typed_ast.TypedExpr, m: Int, mset: Set String, arities: Dict String Int) -> List typed_ast.TypedDecl =
   Cons(typed_ast.TFnDecl(name, params, ret, eff, constraints, tramp_body),
     Cons(typed_ast.TFnDecl(name ++ "$u", list_append(params, pb_pad_params(list_length(params), m - list_length(params))),
                            ret, eff, constraints, pb_retarget_tail(body, mset, arities, m, set_from_list(ast.param_names(params)))),
@@ -6506,10 +6506,10 @@ where
 export fn phase_b_unify(decls: List typed_ast.TypedDecl) -> List typed_ast.TypedDecl =
   pb_unify_with(decls, pb_build_index(pb_hetero_sccs(decls)), pb_fn_arities(decls))
 
-fn pb_fn_arities(decls: List typed_ast.TypedDecl) -> Dict Int =
+fn pb_fn_arities(decls: List typed_ast.TypedDecl) -> Dict String Int =
   list_fold(\ (acc, d) -> pb_add_arity(d, acc), dict_empty(), decls)
 
-fn pb_add_arity(d: typed_ast.TypedDecl, acc: Dict Int) -> Dict Int =
+fn pb_add_arity(d: typed_ast.TypedDecl, acc: Dict String Int) -> Dict String Int =
   match d with
   | typed_ast.TFnDecl name params _ _ _ _ -> dict_set(name, list_length(params), acc)
   | typed_ast.TLetDecl _ _ -> acc
@@ -6522,8 +6522,8 @@ export fn phase_b_program(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgra
   match prog with
   | typed_ast.TypedProgram decls -> typed_ast.TypedProgram(phase_b_unify(decls))
 
-fn pb_unify_with(decls: List typed_ast.TypedDecl, index: Dict (Int, Set),
-                 arities: Dict Int) -> List typed_ast.TypedDecl =
+fn pb_unify_with(decls: List typed_ast.TypedDecl, index: Dict String (Int, Set String),
+                 arities: Dict String Int) -> List typed_ast.TypedDecl =
   match decls with
   | Nil -> Nil
   | Cons d rest ->
@@ -6633,8 +6633,8 @@ export fn translate_decl_with_idx(d: typed_ast.TypedDecl, penv: ProgEnv) ->
   | typed_ast.TPassThrough _ -> Ok(Nothing)
 
 fn translate_decls(decls: List typed_ast.TypedDecl, penv: ProgEnv,
-                   acc_fns: List sprout_ir.IRFunction, acc_idx: Dict Int) ->
-    Result String (List sprout_ir.IRFunction, Dict Int) !{IO} =
+                   acc_fns: List sprout_ir.IRFunction, acc_idx: Dict String Int) ->
+    Result String (List sprout_ir.IRFunction, Dict String Int) !{IO} =
   match decls with
   | Nil -> Ok((list_reverse(acc_fns), acc_idx))
   | Cons d rest ->
@@ -6667,11 +6667,11 @@ fn cons_list(xs: List sprout_ir.IRFunction,
 # Merge two fn-name → idx dicts, with d2 entries taking precedence.
 # Used to fold lifted-lambda idx entries into the main idx_map.
 # O(n * log(n)) where n = |d2|.
-export fn merge_idx_dicts(d1: Dict Int, d2: Dict Int) -> Result String (Dict Int) =
+export fn merge_idx_dicts(d1: Dict String Int, d2: Dict String Int) -> Result String (Dict String Int) =
   merge_idx_dicts_keys(d1, vec_to_list(dict_keys(d2)), d2)
 
 # O(n * log(n)).
-fn merge_idx_dicts_keys(acc: Dict Int, keys: List String, src: Dict Int) -> Result String (Dict Int) =
+fn merge_idx_dicts_keys(acc: Dict String Int, keys: List String, src: Dict String Int) -> Result String (Dict String Int) =
   match keys with
   | Nil -> Ok(acc)
   | Cons k rest ->
@@ -6723,20 +6723,20 @@ export fn fn_info(arity: Int, cpr_result: Bool) -> FnInfo =
 # True iff a worker returning `t` can be lowered: `t` is a known ADT (its tag
 # chain drives emit_repack_arms) or a scalar tuple (all-fields convention).
 # The SAME oracle the emitter uses, so router and emitter cannot disagree.
-fn cpr_result_lowerable(t: types.Type, adt_index: Dict (List (Int, Int)),
+fn cpr_result_lowerable(t: types.Type, adt_index: Dict String (List (Int, Int)),
                         table: type_kind.TransparentTable) -> Bool =
   (match adt_ctors_of_type(t, adt_index) with | Nil -> false | _ -> true)
   || (match scalar_tuple_width(table, t) with | Just _ -> true | Nothing -> false)
 
 fn cpr_result_lowerable_typeexpr(mte: Maybe ast.TypeExpr,
-                                 adt_index: Dict (List (Int, Int))) -> Bool =
+                                 adt_index: Dict String (List (Int, Int))) -> Bool =
   match adt_ctors_of_typeexpr(mte, adt_index) with | Nil -> false | _ -> true
 
 # True iff `name` is a callee whose result the CPR worker path can lower.
 # Unknown names answer false: a top-level `let` or ctor is never workerized
 # (worker_source_for returns Nothing for it), so routing one would call a
 # symbol that is never emitted.
-fn cpr_result_known(name: String, fn_arities: Dict FnInfo) -> Bool =
+fn cpr_result_known(name: String, fn_arities: Dict String FnInfo) -> Bool =
   match dict_get(name, fn_arities) with
   | Just info -> info.cpr_result
   | Nothing -> false
@@ -6749,8 +6749,8 @@ fn cpr_result_known(name: String, fn_arities: Dict FnInfo) -> Bool =
 # code-ptr fn to take `i64 %env` as its first argument — the original
 # fn has no such param.
 export fn build_fn_arities(decls: List typed_ast.TypedDecl,
-                           adt_index: Dict (List (Int, Int)),
-                           table: type_kind.TransparentTable) -> Dict FnInfo =
+                           adt_index: Dict String (List (Int, Int)),
+                           table: type_kind.TransparentTable) -> Dict String FnInfo =
   match decls with
   | Nil -> dict_empty()
   | Cons d rest ->
@@ -6946,7 +6946,7 @@ fn build_wrapper_arg_ssas(idx: Int, arity: Int) -> List String =
   if idx >= arity then Nil
   else Cons(sprout_ir.param_ssa("a" ++ int_to_string(idx)), build_wrapper_arg_ssas(idx + 1, arity))
 
-export fn build_top_level_let_names(decls: List typed_ast.TypedDecl) -> Set =
+export fn build_top_level_let_names(decls: List typed_ast.TypedDecl) -> Set String =
   match decls with
   | Nil -> set_empty()
   | Cons d rest ->
@@ -7064,7 +7064,7 @@ fn synthesize_init_body_loop(runtime_lets: List (source.GlobalName, typed_ast.Ty
 # pick fresh slot/discard names without colliding with translator-allocated
 # ones.
 export fn translate_program(prog: typed_ast.TypedProgram) ->
-    Result String (sprout_ir.IRProgram, Dict Int) !{IO} =
+    Result String (sprout_ir.IRProgram, Dict String Int) !{IO} =
   match prog with
   | typed_ast.TypedProgram decls ->
       match build_ctor_table(decls) with
@@ -7081,7 +7081,7 @@ fn translate_program_after_classify(decls: List typed_ast.TypedDecl,
                                     ctor_regs: List sprout_ir.CtorReg,
                                     classified: (List sprout_ir.IRGlobalDecl, List(source.GlobalName, typed_ast.TypedExpr)),
                                     penv: ProgEnv) ->
-    Result String (sprout_ir.IRProgram, Dict Int) !{IO} =
+    Result String (sprout_ir.IRProgram, Dict String Int) !{IO} =
   match classified with
   | (let_globals, runtime_lets) ->
       do
@@ -7139,12 +7139,12 @@ fn typeexpr_head_name(te: ast.TypeExpr) -> Maybe String =
 # adt_name -> [(tag, arity)] over its ctors, from the program's TypeDecls.  The
 # repack fallback consults this to know which tags carry a payload.
 export fn build_adt_ctor_index(decls: List typed_ast.TypedDecl,
-                               ctors: Dict sprout_ir.CtorInfo) -> Dict (List (Int, Int)) =
+                               ctors: Dict String sprout_ir.CtorInfo) -> Dict String (List (Int, Int)) =
   build_adt_ctor_index_go(decls, ctors, dict_empty())
 
 fn build_adt_ctor_index_go(decls: List typed_ast.TypedDecl,
-                           ctors: Dict sprout_ir.CtorInfo,
-                           acc: Dict (List (Int, Int))) -> Dict (List (Int, Int)) =
+                           ctors: Dict String sprout_ir.CtorInfo,
+                           acc: Dict String (List (Int, Int))) -> Dict String (List (Int, Int)) =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -7161,7 +7161,7 @@ fn build_adt_ctor_index_go(decls: List typed_ast.TypedDecl,
       | _ -> build_adt_ctor_index_go(rest, ctors, acc)
 
 fn adt_ctor_entries(cs: List ast.TypeConstructor,
-                    ctors: Dict sprout_ir.CtorInfo) -> List (Int, Int) =
+                    ctors: Dict String sprout_ir.CtorInfo) -> List (Int, Int) =
   match cs with
   | Nil -> Nil
   | Cons c rest ->
@@ -7172,14 +7172,14 @@ fn adt_ctor_entries(cs: List ast.TypeConstructor,
               Cons((entry.tag, list_length(args)), adt_ctor_entries(rest, ctors))
           | Nothing -> adt_ctor_entries(rest, ctors)
 
-fn adt_ctors_of_type(t: types.Type, adt_index: Dict (List (Int, Int))) -> List (Int, Int) =
+fn adt_ctors_of_type(t: types.Type, adt_index: Dict String (List (Int, Int))) -> List (Int, Int) =
   match type_head_name(t) with
   | Just name ->
       (match dict_get(name, adt_index) with | Just cs -> cs | Nothing -> Nil)
   | Nothing -> Nil
 
 fn adt_ctors_of_typeexpr(mte: Maybe ast.TypeExpr,
-                         adt_index: Dict (List (Int, Int))) -> List (Int, Int) =
+                         adt_index: Dict String (List (Int, Int))) -> List (Int, Int) =
   let Just te = mte else Nil
       Just name = typeexpr_head_name(te) else Nil
       Just cs = dict_get(name, adt_index) else Nil
@@ -7189,8 +7189,8 @@ fn adt_ctors_of_typeexpr(mte: Maybe ast.TypeExpr,
 # Emission scan node checks (`scan_node`): shadow-free supersets of what the routers route.
 
 fn collect_wc_scrutinee(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMatchBranch,
-                        top_level: Set, ctors: Dict sprout_ir.CtorInfo,
-                        table: type_kind.TransparentTable, acc: Set) -> Set =
+                        top_level: Set String, ctors: Dict String sprout_ir.CtorInfo,
+                        table: type_kind.TransparentTable, acc: Set String) -> Set String =
   match scrut with
   | typed_ast.TCall callee _ call_ty _ ->
       match callee with
@@ -7207,13 +7207,13 @@ fn collect_wc_scrutinee(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMa
 # A split match's elements, each with its own column (translate_split_elems): a direct call
 # whose column has the Tier-2 shape needs a worker.
 fn collect_wc_split(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMatchBranch,
-                    top_level: Set, ctors: Dict sprout_ir.CtorInfo, acc: Set) -> Set =
+                    top_level: Set String, ctors: Dict String sprout_ir.CtorInfo, acc: Set String) -> Set String =
   let Just items = split_tuple_items(scrut, arms) else acc
   in collect_wc_split_elems(items, 0, arms, top_level, ctors, acc)
 
 fn collect_wc_split_elems(items: List typed_ast.TypedExpr, col: Int,
-                          arms: List typed_ast.TypedMatchBranch, top_level: Set,
-                          ctors: Dict sprout_ir.CtorInfo, acc: Set) -> Set =
+                          arms: List typed_ast.TypedMatchBranch, top_level: Set String,
+                          ctors: Dict String sprout_ir.CtorInfo, acc: Set String) -> Set String =
   match items with
   | Nil -> acc
   | Cons item rest ->
@@ -7222,21 +7222,21 @@ fn collect_wc_split_elems(items: List typed_ast.TypedExpr, col: Int,
                                                    ctors, acc))
 
 fn collect_wc_split_elem(item: typed_ast.TypedExpr, column: List typed_ast.TypedMatchBranch,
-                         top_level: Set, ctors: Dict sprout_ir.CtorInfo, acc: Set) -> Set =
+                         top_level: Set String, ctors: Dict String sprout_ir.CtorInfo, acc: Set String) -> Set String =
   let typed_ast.TCall(typed_ast.TVar name _ _) _ _ _ = item else acc
   in if set_member(name, top_level) && tier2_worker_shape(name, column, ctors)
      then set_insert(name, acc) else acc
 
 # Add the SRA producer callees of an eligible `let name = e` to the worker set (shadow-free).
 fn collect_wc_sra_producers(name: String, e: typed_ast.TypedExpr, rest: List typed_ast.TypedDoStep,
-                            top_level: Set, table: type_kind.TransparentTable, acc: Set) -> Set =
+                            top_level: Set String, table: type_kind.TransparentTable, acc: Set String) -> Set String =
   match sra_core_eligible(name, e, rest, top_level, table) with
   | Just info -> (match info with | (_w, producers, _b, _body) -> set_union(acc, set_from_list(producers)))
   | Nothing -> acc
 
 # The raw top-level Sprout fn `f` a `x <- f(..)` (Maybe/Result) do-bind unboxes
 # to @f_worker; shadow-free superset (Nothing for externs / non-direct calls).
-fn do_bind_worker_callee(e: typed_ast.TypedExpr, mode: typed_ast.BindMode, top_level: Set) -> Maybe String =
+fn do_bind_worker_callee(e: typed_ast.TypedExpr, mode: typed_ast.BindMode, top_level: Set String) -> Maybe String =
   match e with
   | typed_ast.TCall callee _ _ _ ->
       match callee with
@@ -7249,7 +7249,7 @@ fn do_bind_worker_callee(e: typed_ast.TypedExpr, mode: typed_ast.BindMode, top_l
       | _ -> Nothing
   | _ -> Nothing
 
-fn collect_wc_do_bind_callee(e: typed_ast.TypedExpr, mode: typed_ast.BindMode, top_level: Set, acc: Set) -> Set =
+fn collect_wc_do_bind_callee(e: typed_ast.TypedExpr, mode: typed_ast.BindMode, top_level: Set String, acc: Set String) -> Set String =
   match do_bind_worker_callee(e, mode, top_level) with
   | Just name -> set_insert(name, acc)
   | Nothing -> acc
@@ -7259,12 +7259,12 @@ fn collect_wc_do_bind_callee(e: typed_ast.TypedExpr, mode: typed_ast.BindMode, t
 
 # A ctor name usable as a value here iff it is in `ctors` and NOT shadowed by a
 # param or capture (which would make the TVar/TCall a local reference).
-fn name_is_local(name: String, params: List String, captures: Dict String) -> Bool =
+fn name_is_local(name: String, params: List String, captures: Dict String String) -> Bool =
   param_known(name, params) || dict_member(name, captures)
 
 # The tag of ctor `name` when it has exactly `want_arity` fields and is not shadowed.
-fn ctor_tag_if(name: String, want_arity: Int, params: List String, captures: Dict String,
-               ctors: Dict sprout_ir.CtorInfo) -> Maybe Int =
+fn ctor_tag_if(name: String, want_arity: Int, params: List String, captures: Dict String String,
+               ctors: Dict String sprout_ir.CtorInfo) -> Maybe Int =
   if name_is_local(name, params, captures) then Nothing
   else match dict_get(name, ctors) with
        | Just entry -> if entry.arity == want_arity then Just(entry.tag) else Nothing
@@ -7278,9 +7278,9 @@ fn ctor_tag_if(name: String, want_arity: Int, params: List String, captures: Dic
 fn translate_tail_unboxed(body: typed_ast.TypedExpr, params: List String,
                           env: TxEnv, idx: Int,
                           cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                          captures: Dict String,
+                          captures: Dict String String,
                           result_adt_ctors: List (Int, Int),
-                          worker_set: Set, self_name: String) ->
+                          worker_set: Set String, self_name: String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   match body with
   | typed_ast.TIf cond t e _ _ ->
@@ -7343,9 +7343,9 @@ fn translate_tail_unboxed(body: typed_ast.TypedExpr, params: List String,
 fn translate_tail_match(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMatchBranch,
                         whole: typed_ast.TypedExpr, params: List String,
                         env: TxEnv, idx: Int,
-                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String,
+                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String,
                         result_adt_ctors: List (Int, Int),
-                        worker_set: Set, self_name: String) ->
+                        worker_set: Set String, self_name: String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   match arms with
   | [typed_ast.TypedMatchBranch(ast.ConstructorPattern cname cargs _) arm_body] ->
@@ -7370,14 +7370,14 @@ fn all_var_or_wild(pats: List ast.Pattern) -> Bool =
       && all_var_or_wild(rest)
 
 fn bind_sole_arm_fields(cname: String, pats: List ast.Pattern, scrut_ssa: String, idx: Int,
-                        ops: ListBuilder sprout_ir.IROp, captures: Dict String,
-                        ctors: Dict sprout_ir.CtorInfo) ->
-    Result String (ListBuilder sprout_ir.IROp, Int, Dict String) =
+                        ops: ListBuilder sprout_ir.IROp, captures: Dict String String,
+                        ctors: Dict String sprout_ir.CtorInfo) ->
+    Result String (ListBuilder sprout_ir.IROp, Int, Dict String String) =
   if is_wrap_ctor(cname, ctors)
   then result_map(\caps -> (ops, idx, caps), bind_wrap_inner_arg(pats, scrut_ssa, captures))
   else Ok(bind_ctor_fields(pats, scrut_ssa, 0, idx, ops, captures))
 
-fn is_wrap_ctor(name: String, ctors: Dict sprout_ir.CtorInfo) -> Bool =
+fn is_wrap_ctor(name: String, ctors: Dict String sprout_ir.CtorInfo) -> Bool =
   match dict_get(name, ctors) with
   | Just entry -> entry.tag == -1
   | Nothing -> false
@@ -7385,8 +7385,8 @@ fn is_wrap_ctor(name: String, ctors: Dict sprout_ir.CtorInfo) -> Bool =
 # Emit IRGetField for each ConstructorPattern field, binding VarPattern names into
 # `captures` (WildcardPattern binds nothing).  Field i lives at box offset i.
 fn bind_ctor_fields(pats: List ast.Pattern, box_ssa: String, field_i: Int, idx: Int,
-                    ops: ListBuilder sprout_ir.IROp, captures: Dict String) ->
-    (ListBuilder sprout_ir.IROp, Int, Dict String) =
+                    ops: ListBuilder sprout_ir.IROp, captures: Dict String String) ->
+    (ListBuilder sprout_ir.IROp, Int, Dict String String) =
   match pats with
   | Nil -> (ops, idx, captures)
   | Cons p rest ->
@@ -7401,7 +7401,7 @@ fn bind_ctor_fields(pats: List ast.Pattern, box_ssa: String, field_i: Int, idx: 
 fn translate_tail_unary_ctor(tag: Int, args: List typed_ast.TypedExpr, params: List String,
                              env: TxEnv, idx: Int,
                              cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                             captures: Dict String) ->
+                             captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   match args with
   | [arg] ->
@@ -7418,7 +7418,7 @@ fn translate_tail_unary_ctor(tag: Int, args: List typed_ast.TypedExpr, params: L
 fn translate_tail_tuple(items: List typed_ast.TypedExpr, params: List String,
                         env: TxEnv, idx: Int,
                         cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                        captures: Dict String) ->
+                        captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   do
     (ablocks, albl, aops, anames, idx1) <-
@@ -7465,7 +7465,7 @@ fn tuple_field_fetches(box_ssa: String, slots: List String, i: Int) -> List spro
 fn translate_tail_tuple_repack(body: typed_ast.TypedExpr, params: List String,
                                env: TxEnv, idx: Int,
                                cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                               captures: Dict String) ->
+                               captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   do
     (blocks, lbl, ops, box_ssa, idx1) <-
@@ -7486,7 +7486,7 @@ fn translate_tail_tuple_repack(body: typed_ast.TypedExpr, params: List String,
 fn translate_tail_chain(target_fn: String, args: List typed_ast.TypedExpr, params: List String,
                         env: TxEnv, idx: Int,
                         cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                        captures: Dict String,
+                        captures: Dict String String,
                         width: Int) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   do
@@ -7511,9 +7511,9 @@ fn translate_tail_chain(target_fn: String, args: List typed_ast.TypedExpr, param
 # tail `if`: both arms return, so no join/phi — each branch recurses tail-unboxed.
 fn translate_tail_if(cond: typed_ast.TypedExpr, t: typed_ast.TypedExpr, e: typed_ast.TypedExpr,
                      params: List String, env: TxEnv, idx: Int,
-                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String,
+                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String,
                      result_adt_ctors: List (Int, Int),
-                     worker_set: Set, self_name: String) ->
+                     worker_set: Set String, self_name: String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   do
     (cblocks, ccur_lbl, ccur_ops, c_name, idx1) <-
@@ -7530,9 +7530,9 @@ fn translate_tail_if(cond: typed_ast.TypedExpr, t: typed_ast.TypedExpr, e: typed
               branch_blocks)), idx2))
 
 fn translate_tail_if_branches(t: typed_ast.TypedExpr, e: typed_ast.TypedExpr, params: List String,
-                              env: TxEnv, idx: Int, captures: Dict String,
+                              env: TxEnv, idx: Int, captures: Dict String String,
                               result_adt_ctors: List (Int, Int),
-                              worker_set: Set, self_name: String,
+                              worker_set: Set String, self_name: String,
                               then_lbl: String, else_lbl: String) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   do
@@ -7551,7 +7551,7 @@ fn translate_tail_if_branches(t: typed_ast.TypedExpr, e: typed_ast.TypedExpr, pa
 fn translate_tail_catchall(body: typed_ast.TypedExpr, params: List String,
                            env: TxEnv, idx: Int,
                            cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
-                           captures: Dict String,
+                           captures: Dict String String,
                            result_adt_ctors: List (Int, Int)) ->
     Result String (List sprout_ir.IRBlock, Int) !{IO} =
   # An empty ctor list means the result type's head was not found in adt_index,
@@ -7635,7 +7635,7 @@ fn emit_repack_one(box_ssa: String, tag_ssa: String, ctor_tag: Int, arity: Int,
 # extern, a synthesized self-call that the catch-all repacks).
 fn emit_worker_fn(worker_name: String, self_name: String, params: List ast.Param,
                   body: typed_ast.TypedExpr, result_adt_ctors: List (Int, Int),
-                  penv: ProgEnv, worker_set: Set) ->
+                  penv: ProgEnv, worker_set: Set String) ->
     Result String (sprout_ir.IRFunction, Int, List sprout_ir.IRFunction) !{IO} =
   do
     lifted_ref <- ref_new(Nil)
@@ -7658,8 +7658,8 @@ fn emit_worker_fn(worker_name: String, self_name: String, params: List ast.Param
 # matched callees plus the producers of argument sites, closed over tail calls
 # (`close_over_tail_calls`); `argw` the consumers that get an `@<fn>_argw`, `decls` the fn/extern
 # decls by name, `adt_index` the ADT ctor index.
-export type WorkerPlan (..) = (callees: Set, argw: Set, decls: Dict typed_ast.TypedDecl,
-                               adt_index: Dict (List (Int, Int)))
+export type WorkerPlan (..) = (callees: Set String, argw: Set String, decls: Dict String typed_ast.TypedDecl,
+                               adt_index: Dict String (List (Int, Int)))
 
 export fn worker_plan(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerPlan =
   let scan = scan_workers(decls, penv)
@@ -7672,11 +7672,11 @@ export fn worker_plan(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerP
 # call stays boxed (a `Just` built per hit, then repacked). Adds every such `g` to a fixpoint, so
 # a chain f -> g -> h gets all three. Collection stays shadow-free, a superset of what
 # `translate_tail_unboxed` chains to (translation ⊆ collection).
-fn close_over_tail_calls(seed: Set, worker_decls: Dict typed_ast.TypedDecl, penv: ProgEnv) -> Set =
+fn close_over_tail_calls(seed: Set String, worker_decls: Dict String typed_ast.TypedDecl, penv: ProgEnv) -> Set String =
   close_tail_work(set_to_list(seed), seed, worker_decls, penv)
 
-fn close_tail_work(work: List String, acc: Set, worker_decls: Dict typed_ast.TypedDecl,
-                   penv: ProgEnv) -> Set =
+fn close_tail_work(work: List String, acc: Set String, worker_decls: Dict String typed_ast.TypedDecl,
+                   penv: ProgEnv) -> Set String =
   match work with
   | [] -> acc
   | [f | rest] ->
@@ -7684,7 +7684,7 @@ fn close_tail_work(work: List String, acc: Set, worker_decls: Dict typed_ast.Typ
                       tail_callees(f, worker_decls, penv)) with
       | (work2, acc2) -> close_tail_work(work2, acc2, worker_decls, penv)
 
-fn add_tail_callee(g: String, st: (List String, Set)) -> (List String, Set) =
+fn add_tail_callee(g: String, st: (List String, Set String)) -> (List String, Set String) =
   match st with
   | (work, acc) -> if set_member(g, acc) then st else (Cons(g, work), set_insert(g, acc))
 
@@ -7692,13 +7692,13 @@ fn add_tail_callee(g: String, st: (List String, Set)) -> (List String, Set) =
 # arms and the sole constructor arm of a match (not a tuple result, which repacks). A callee needs
 # a Sprout body, a known result representation, a free `@g_worker` name and a group other than
 # `f`'s.
-fn tail_callees(f: String, worker_decls: Dict typed_ast.TypedDecl, penv: ProgEnv) -> List String =
+fn tail_callees(f: String, worker_decls: Dict String typed_ast.TypedDecl, penv: ProgEnv) -> List String =
   match dict_get(f, worker_decls) with
   | Just (typed_ast.TFnDecl _ _ _ _ _ body) ->
       list_filter(\g -> tail_callee_ok(f, g, worker_decls, penv), tail_calls(body, penv, Nil))
   | _ -> Nil
 
-fn tail_callee_ok(f: String, g: String, worker_decls: Dict typed_ast.TypedDecl, penv: ProgEnv) -> Bool =
+fn tail_callee_ok(f: String, g: String, worker_decls: Dict String typed_ast.TypedDecl, penv: ProgEnv) -> Bool =
   g != f
   && set_member(g, penv.top_level)
   && cpr_result_known(g, penv.fn_arities)
@@ -7723,7 +7723,7 @@ fn tail_calls(body: typed_ast.TypedExpr, penv: ProgEnv, acc: List String) -> Lis
 # What one pass over every body finds, all shadow-free supersets of what the routers route
 # (translation ⊆ collection): `matched` callees whose result is taken apart in place, `producers`
 # needing `@g_worker` and `consumers` needing `@f_argw` at argument sites.
-type WorkerScan = (matched: Set, producers: Set, consumers: Set)
+type WorkerScan = (matched: Set String, producers: Set String, consumers: Set String)
 
 # `matched` is filtered by the representation gate once, at the end. The scan itself stays
 # shape-only; the predicate depends only on the callee name, so the two are equivalent. It must
@@ -7736,7 +7736,7 @@ fn scan_workers(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerScan =
                        list_flat_map(typed_ast.decl_bodies, decls))
   in scan with (matched = keep_cpr_eligible(set_to_list(scan.matched), penv.fn_arities, set_empty()))
 
-fn keep_cpr_eligible(names: List String, fn_arities: Dict FnInfo, acc: Set) -> Set =
+fn keep_cpr_eligible(names: List String, fn_arities: Dict String FnInfo, acc: Set String) -> Set String =
   match names with
   | Nil -> acc
   | Cons n rest ->
@@ -7790,11 +7790,11 @@ fn scan_argw_call(e: typed_ast.TypedExpr, penv: ProgEnv, acc: WorkerScan) -> Wor
 
 # Fn and extern decls by name, first declaration wins. Entry `main` is left out:
 # it is never routed to a worker. Built once; worker_source_for reads it per name.
-export fn build_worker_decls(decls: List typed_ast.TypedDecl) -> Dict typed_ast.TypedDecl =
+export fn build_worker_decls(decls: List typed_ast.TypedDecl) -> Dict String typed_ast.TypedDecl =
   build_worker_decls_go(decls, dict_empty())
 
-fn build_worker_decls_go(decls: List typed_ast.TypedDecl, acc: Dict typed_ast.TypedDecl) ->
-    Dict typed_ast.TypedDecl =
+fn build_worker_decls_go(decls: List typed_ast.TypedDecl, acc: Dict String typed_ast.TypedDecl) ->
+    Dict String typed_ast.TypedDecl =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -7807,8 +7807,8 @@ fn build_worker_decls_go(decls: List typed_ast.TypedDecl, acc: Dict typed_ast.Ty
 
 # Look up the (params, body, result-ADT-ctors) for a matched worker callee.
 # Skips entry `main`, lets, and ctors (they are never routed to a worker).
-fn worker_source_for(name: String, worker_decls: Dict typed_ast.TypedDecl,
-                     adt_index: Dict (List (Int, Int))) ->
+fn worker_source_for(name: String, worker_decls: Dict String typed_ast.TypedDecl,
+                     adt_index: Dict String (List (Int, Int))) ->
     Maybe(List ast.Param, typed_ast.TypedExpr, List (Int, Int)) =
   match dict_get(name, worker_decls) with
   | Nothing -> Nothing
@@ -7926,14 +7926,14 @@ export fn emit_worker_job(job: WorkerJob, plan: WorkerPlan, penv: ProgEnv) ->
 # Batch worker emission for translate_program (the non-streaming path used by the
 # IR-shape tests): append every worker to `fns0`, merge next-idx into `idx_map0`.
 fn tier2_augment_fns(decls: List typed_ast.TypedDecl, penv: ProgEnv,
-                     fns0: List sprout_ir.IRFunction, idx_map0: Dict Int) ->
-    Result String (List sprout_ir.IRFunction, Dict Int) !{IO} =
+                     fns0: List sprout_ir.IRFunction, idx_map0: Dict String Int) ->
+    Result String (List sprout_ir.IRFunction, Dict String Int) !{IO} =
   emit_all_workers(worker_jobs(plan), plan, penv, fns0, idx_map0)
   where plan = worker_plan(decls, penv)
 
 fn emit_all_workers(jobs: List WorkerJob, plan: WorkerPlan, penv: ProgEnv,
-                    acc_fns: List sprout_ir.IRFunction, acc_idx: Dict Int) ->
-    Result String (List sprout_ir.IRFunction, Dict Int) !{IO} =
+                    acc_fns: List sprout_ir.IRFunction, acc_idx: Dict String Int) ->
+    Result String (List sprout_ir.IRFunction, Dict String Int) !{IO} =
   match jobs with
   | Nil -> Ok((acc_fns, acc_idx))
   | Cons job rest ->

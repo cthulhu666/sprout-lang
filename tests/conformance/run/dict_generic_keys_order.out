@@ -1,0 +1,11 @@
+[-3, 2, 9, 10, 100]
+[minus, two, nine, ten, hundred]
+Just(nine)
+Nothing
+[(1, 9), (1, 10), (2, 0), (2, 1)]
+[Low, Mid(9), Mid(10), High]
+[-3, 2, 9, 10, 100]
+true
+5
+{-3: minus, 2: two, 9: nine, 10: ten, 100: hundred}
+{-3, 2, 9, 10, 100}

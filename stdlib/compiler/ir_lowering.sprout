@@ -143,7 +143,7 @@ fn lower_memset(ptr: String, bytes: Int) -> String =
 fn frame_slot_ptr(frame: String, i: Int) -> String =
   frame ++ "$" ++ int_to_string(i)
 
-fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict (String, Int), call_attr: String) -> String =
+fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
   match op with
   | sprout_ir.IRConst name n -> "  " ++ name ++ " = add i64 0, " ++ int_to_string(n)
   | sprout_ir.IRRet name -> "  ret " ++ ret_ty ++ " " ++ name
@@ -468,7 +468,7 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict (String, Int), c
 # string as long as the whole remaining text at every step, so emitting one block
 # cost O(ops * text) bytes: a 13k-op function (one long list literal) reached 2 GB
 # of transient string churn, which the allocator never returns to the OS.
-fn lower_ops_parts(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict (String, Int),
+fn lower_ops_parts(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int),
                    call_attr: String, acc: List String) -> List String =
   match ops with
   | Nil -> acc
@@ -476,14 +476,14 @@ fn lower_ops_parts(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict (St
       lower_ops_parts(rest, ret_ty, str_table, call_attr,
                       Cons("\n", Cons(lower_op(op, ret_ty, str_table, call_attr), acc)))
 
-fn lower_ops(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict (String, Int), call_attr: String) -> String =
+fn lower_ops(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
   string_concat_many(list_reverse(lower_ops_parts(ops, ret_ty, str_table, call_attr, Nil)))
 
-fn lower_block(b: sprout_ir.IRBlock, ret_ty: String, str_table: Dict (String, Int), call_attr: String) -> String =
+fn lower_block(b: sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
   match b with
   | sprout_ir.IRBlock label ops -> label ++ ":\n" ++ lower_ops(ops, ret_ty, str_table, call_attr)
 
-fn lower_blocks_parts(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dict (String, Int),
+fn lower_blocks_parts(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int),
                       call_attr: String, acc: List String) -> List String =
   match bs with
   | Nil -> acc
@@ -491,7 +491,7 @@ fn lower_blocks_parts(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dic
       lower_blocks_parts(rest, ret_ty, str_table, call_attr,
                          Cons(lower_block(b, ret_ty, str_table, call_attr), acc))
 
-fn lower_blocks(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dict (String, Int), call_attr: String) -> String =
+fn lower_blocks(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
   string_concat_many(list_reverse(lower_blocks_parts(bs, ret_ty, str_table, call_attr, Nil)))
 
 # Emit `alloca` + `store` for each TCO param slot, with no trailing newline.
@@ -556,7 +556,7 @@ fn lower_params(params: List (String, sprout_ir.IRType)) -> String =
   | [(p, _)] -> "i64 " ++ sprout_ir.param_ssa(p)
   | Cons (p, _) rest -> "i64 " ++ sprout_ir.param_ssa(p) ++ ", " ++ lower_params(rest)
 
-export fn lower_fn_with_table(f: sprout_ir.IRFunction, fn_table: Dict (String, Int)) -> String =
+export fn lower_fn_with_table(f: sprout_ir.IRFunction, fn_table: Dict String (String, Int)) -> String =
   match f with
   | sprout_ir.IRFunction name params ret_ty blocks ->
       "define " ++ ret_ty ++ " @" ++ name ++ "(" ++ lower_params(params) ++ ") {\n"
@@ -575,24 +575,24 @@ fn is_tail_call_op(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRTailCall _ _ _ _ -> true
   | _ -> false
 
-fn lower_fn(f: sprout_ir.IRFunction, fn_tables: Dict (Dict (String, Int))) -> String =
+fn lower_fn(f: sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int))) -> String =
   match f with
   | sprout_ir.IRFunction name _ _ _ ->
       lower_fn_with_table(f, fn_table_for(name, fn_tables))
 
-fn fn_table_for(name: String, fn_tables: Dict (Dict (String, Int))) -> Dict (String, Int) =
+fn fn_table_for(name: String, fn_tables: Dict String (Dict String (String, Int))) -> Dict String (String, Int) =
   match dict_get(name, fn_tables) with
   | Just t -> t
   | Nothing -> dict_empty()
 
-fn lower_fns_parts(fns: List sprout_ir.IRFunction, fn_tables: Dict (Dict (String, Int)),
+fn lower_fns_parts(fns: List sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int)),
                    acc: List String) -> List String =
   match fns with
   | Nil -> acc
   | Cons f rest ->
       lower_fns_parts(rest, fn_tables, Cons("\n", Cons(lower_fn(f, fn_tables), acc)))
 
-fn lower_fns(fns: List sprout_ir.IRFunction, fn_tables: Dict (Dict (String, Int))) -> String =
+fn lower_fns(fns: List sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int))) -> String =
   string_concat_many(list_reverse(lower_fns_parts(fns, fn_tables, Nil)))
 
 # One runtime symbol the header declares, and its `declare` line.
@@ -683,17 +683,17 @@ export fn ir_header() -> String =
 # The header's names (LLVM rejects a duplicate declare), and `append`: a
 # Semigroup method a program may DEFINE, so a blanket declare would be a
 # redefinition.
-let extern_skip_names: Set =
+let extern_skip_names: Set String =
   set_from_list(list_append(["append"], list_map(\d -> d.name, runtime_declares)))
 
 # Emit `declare i64 @<name>(i64, …)` for each user `extern fn` once, skipping a
 # name in `defined` (a real define of an `extern fn` name is a typeclass-instance
 # pattern; the define wins) or in extern_skip_names. Sprout's i64-uniform
 # encoding means every parameter is i64 regardless of source type.
-export fn lower_extern_decls(externs: List (String, Int), defined: Set) -> String =
+export fn lower_extern_decls(externs: List (String, Int), defined: Set String) -> String =
   string_concat_many(list_reverse(lower_extern_decls_loop(externs, set_union(defined, extern_skip_names), Nil)))
 
-fn lower_extern_decls_loop(externs: List (String, Int), skip: Set, acc: List String) -> List String =
+fn lower_extern_decls_loop(externs: List (String, Int), skip: Set String, acc: List String) -> List String =
   match externs with
   | Nil -> acc
   | Cons (name, arity) rest ->
@@ -868,14 +868,14 @@ fn is_runtime_global(g: sprout_ir.IRGlobalDecl) -> Bool =
 # Text is collected as reversed parts and joined once, at each level, for
 # lower_ops_parts' reason: appending to a growing string copies all of it per
 # literal, quadratic in literals per function here and per program above.
-fn collect_module_consts(fns: List sprout_ir.IRFunction) -> (String, Dict (Dict (String, Int)), Int) =
+fn collect_module_consts(fns: List sprout_ir.IRFunction) -> (String, Dict String (Dict String (String, Int)), Int) =
   match collect_module_consts_loop(fns, 0, Nil, dict_empty(), set_empty()) with
   | (parts, tables, next_idx) -> (string_concat_many(list_reverse(parts)), tables, next_idx)
 
 fn collect_module_consts_loop(fns: List sprout_ir.IRFunction, next_idx: Int,
-                           parts: List String, tables_acc: Dict (Dict (String, Int)),
-                           statics: Set) ->
-    (List String, Dict (Dict (String, Int)), Int) =
+                           parts: List String, tables_acc: Dict String (Dict String (String, Int)),
+                           statics: Set String) ->
+    (List String, Dict String (Dict String (String, Int)), Int) =
   match fns with
   | Nil -> (parts, tables_acc, next_idx)
   | Cons f rest ->
@@ -890,14 +890,14 @@ fn collect_module_consts_loop(fns: List sprout_ir.IRFunction, next_idx: Int,
 # string table, and `statics`: the code functions whose static closure is already emitted,
 # program-wide. A static closure global is not per function, so it is emitted once.
 export fn walk_blocks_for_globals(blocks: List sprout_ir.IRBlock, next_idx: Int,
-                               fn_table: Dict (String, Int), statics: Set) ->
-    (String, Int, Dict (String, Int), Set) =
+                               fn_table: Dict String (String, Int), statics: Set String) ->
+    (String, Int, Dict String (String, Int), Set String) =
   match walk_blocks_parts(blocks, next_idx, Nil, fn_table, statics) with
   | (parts, idx2, ft2, statics2) -> (string_concat_many(list_reverse(parts)), idx2, ft2, statics2)
 
 fn walk_blocks_parts(blocks: List sprout_ir.IRBlock, next_idx: Int,
-                     parts: List String, fn_table: Dict (String, Int), statics: Set) ->
-    (List String, Int, Dict (String, Int), Set) =
+                     parts: List String, fn_table: Dict String (String, Int), statics: Set String) ->
+    (List String, Int, Dict String (String, Int), Set String) =
   match blocks with
   | Nil -> (parts, next_idx, fn_table, statics)
   | Cons b rest ->
@@ -907,8 +907,8 @@ fn walk_blocks_parts(blocks: List sprout_ir.IRBlock, next_idx: Int,
           | (parts2, idx2, ft2, statics2) -> walk_blocks_parts(rest, idx2, parts2, ft2, statics2)
 
 fn walk_ops_for_globals(ops: List sprout_ir.IROp, next_idx: Int,
-                     parts: List String, fn_table: Dict (String, Int), statics: Set) ->
-    (List String, Int, Dict (String, Int), Set) =
+                     parts: List String, fn_table: Dict String (String, Int), statics: Set String) ->
+    (List String, Int, Dict String (String, Int), Set String) =
   match ops with
   | Nil -> (parts, next_idx, fn_table, statics)
   | Cons op rest ->
@@ -976,7 +976,7 @@ fn lower_program_body(fns: List sprout_ir.IRFunction,
                       ctor_regs: List sprout_ir.CtorReg,
                       externs: List (String, Int),
                       str_globals_text: String,
-                      fn_tables: Dict (Dict (String, Int))) -> String =
+                      fn_tables: Dict String (Dict String (String, Int))) -> String =
   ir_header() ++ extern_decls_text ++ str_globals_text ++ ctor_globals ++ let_globals_text ++
     (if str_globals_text == "" && ctor_globals == "" && let_globals_text == "" && extern_decls_text == "" then "" else "\n") ++
     lower_fns(fns, fn_tables) ++ main_shim(ctor_regs, any_runtime_global(let_globals),

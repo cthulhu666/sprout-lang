@@ -324,13 +324,13 @@ let scan_limit = 64
 # slicing a new string. Records in an array usually repeat their keys in order: the #942 input has
 # 4.3M keys with 25 distinct values, and sharing them cut the parse's instructions by 8.6% and its
 # peak RSS by 19%. The hint is a sibling that is already in the tree, so it keeps nothing alive.
-fn p_object_members(s: String, depth: Int, i: Int, acc: JsonObject, count: Int, seen: Set,
+fn p_object_members(s: String, depth: Int, i: Int, acc: JsonObject, count: Int, seen: Set String,
                     hint: JsonObject) -> Step =
   match hint with
   | JsonObjectCons hkey hvalue hrest -> p_member(s, depth, i, acc, count, seen, hkey, hvalue, hrest)
   | JsonObjectNil -> p_member(s, depth, i, acc, count, seen, "", JsonNull, JsonObjectNil)
 
-fn p_member(s: String, depth: Int, i: Int, acc: JsonObject, count: Int, seen: Set,
+fn p_member(s: String, depth: Int, i: Int, acc: JsonObject, count: Int, seen: Set String,
             hkey: String, hvalue: Json, hrest: JsonObject) -> Step =
   let Just 34 = str_byte_at(s, i) else Fail  # '"'
       StrStep key j = p_string(s, i, hkey) else Fail
@@ -347,13 +347,13 @@ fn p_member(s: String, depth: Int, i: Int, acc: JsonObject, count: Int, seen: Se
      | _ -> Fail
 
 # `seen` after `key`, the member at index `count`.
-fn note_member(key: String, acc: JsonObject, count: Int, seen: Set) -> Set =
+fn note_member(key: String, acc: JsonObject, count: Int, seen: Set String) -> Set String =
   if count < scan_limit then seen
   else if count == scan_limit then set_insert(key, set_of_keys(acc, seen))
   else set_insert(key, seen)
 
 # Past the scan, a repeat leaves the Set's size unchanged, as in `note_key`.
-fn is_repeat(key: String, acc: JsonObject, count: Int, seen: Set, seen2: Set) -> Bool =
+fn is_repeat(key: String, acc: JsonObject, count: Int, seen: Set String, seen2: Set String) -> Bool =
   if count <= scan_limit then object_has_key(acc, key) else set_size(seen2) == set_size(seen)
 
 fn object_has_key(obj: JsonObject, key: String) -> Bool =
@@ -361,7 +361,7 @@ fn object_has_key(obj: JsonObject, key: String) -> Bool =
   | JsonObjectNil -> false
   | JsonObjectCons k _ rest -> if k == key then true else object_has_key(rest, key)
 
-fn set_of_keys(obj: JsonObject, seen: Set) -> Set =
+fn set_of_keys(obj: JsonObject, seen: Set String) -> Set String =
   match obj with
   | JsonObjectNil -> seen
   | JsonObjectCons k _ rest -> set_of_keys(rest, set_insert(k, seen))
@@ -374,7 +374,7 @@ fn json_object_reverse(obj: JsonObject, out: JsonObject) -> JsonObject =
 # `seen` with `key` added, or Nothing when `key` was already in it. A repeat leaves the size
 # unchanged, so there is no separate `set_member` walk (`set_size` is O(1)). The parser's Set
 # regime tests a repeat the same way, so the two agree on what a repeat is.
-fn note_key(key: String, seen: Set) -> Maybe Set =
+fn note_key(key: String, seen: Set String) -> Maybe (Set String) =
   let seen2 = set_insert(key, seen)
   in if set_size(seen2) == set_size(seen) then Nothing else Just(seen2)
 
@@ -462,7 +462,7 @@ fn first_unwritable_array(arr: JsonArray) -> Maybe JsonError =
       | Just err -> Just(err)
       | Nothing -> first_unwritable_array(tail)
 
-fn first_unwritable_object(obj: JsonObject, seen: Set) -> Maybe JsonError =
+fn first_unwritable_object(obj: JsonObject, seen: Set String) -> Maybe JsonError =
   match obj with
   | JsonObjectNil -> Nothing
   | JsonObjectCons key v rest ->
@@ -539,7 +539,7 @@ fn json_object_from_dict_entries(entries: Vec (String, a), index: Int, total: In
         json_object_from_dict_entries(entries, index + 1, total, JsonObjectCons(key, encode(value), obj))
 
 # O(n), the cost of `dict_entries`. Members come out in reverse key order.
-export fn object_from_dict(items: Dict a) -> Json where JsonEncode a =
+export fn object_from_dict(items: Dict String a) -> Json where JsonEncode a =
   JsonObject(json_object_from_dict_entries(entries, 0, vec_length(entries), JsonObjectNil))
 where
   entries = dict_entries(items)

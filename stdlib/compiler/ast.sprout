@@ -915,7 +915,7 @@ export fn expand_alias_constraints(modules: List (List Decl)) -> List (List Decl
 
 # A declaration that is not an alias contributes no alias, which stays the right
 # answer for a variant that does not exist yet — so the catch-all belongs here.
-fn alias_head_table(decls: List Decl, acc: Dict AliasHead) -> Dict AliasHead =
+fn alias_head_table(decls: List Decl, acc: Dict String AliasHead) -> Dict String AliasHead =
   match decls with
   | [] -> acc
   | [AliasDecl name params rhs _ | rest] ->
@@ -923,7 +923,7 @@ fn alias_head_table(decls: List Decl, acc: Dict AliasHead) -> Dict AliasHead =
   | [_ | rest] -> alias_head_table(rest, acc)
 
 # Only the variants that carry a `where` change.
-fn expand_decl(table: Dict AliasHead, d: Decl) -> Decl =
+fn expand_decl(table: Dict String AliasHead, d: Decl) -> Decl =
   match d with
   | FnDecl name params ret effs cs bounds body pos ->
       FnDecl(name, params, ret, effs, expand_constraints(table, cs), bounds, body, pos)
@@ -939,18 +939,18 @@ fn expand_decl(table: Dict AliasHead, d: Decl) -> Decl =
   | AliasDecl _ _ _ _ -> d
   | WrapDecl _ _ _ _ _ _ _ -> d
 
-fn expand_sig(table: Dict AliasHead, s: ClassMethodSig) -> ClassMethodSig =
+fn expand_sig(table: Dict String AliasHead, s: ClassMethodSig) -> ClassMethodSig =
   let ClassMethodSig name params ret effs cs bounds = s
   in ClassMethodSig(name, params, ret, effs, expand_constraints(table, cs), bounds)
 
-fn expand_impl(table: Dict AliasHead, m: InstanceMethodImpl) -> InstanceMethodImpl =
+fn expand_impl(table: Dict String AliasHead, m: InstanceMethodImpl) -> InstanceMethodImpl =
   let InstanceMethodImpl name params ret effs cs bounds body = m
   in InstanceMethodImpl(name, params, ret, effs, expand_constraints(table, cs), bounds, body)
 
-fn expand_constraints(table: Dict AliasHead, cs: List TypeConstraint) -> List TypeConstraint =
+fn expand_constraints(table: Dict String AliasHead, cs: List TypeConstraint) -> List TypeConstraint =
   list_map(\c -> expand_constraint(table, c), cs)
 
-fn expand_constraint(table: Dict AliasHead, c: TypeConstraint) -> TypeConstraint =
+fn expand_constraint(table: Dict String AliasHead, c: TypeConstraint) -> TypeConstraint =
   let TypeConstraint name args = c
   in TypeConstraint(name, list_map(\te -> expand_within_budget(table, te), args))
 
@@ -959,12 +959,12 @@ fn expand_constraint(table: Dict AliasHead, c: TypeConstraint) -> TypeConstraint
 # unexpanded and infer reports the cycle.
 let alias_expand_budget: Int = 1000
 
-fn expand_within_budget(table: Dict AliasHead, te: TypeExpr) -> TypeExpr =
+fn expand_within_budget(table: Dict String AliasHead, te: TypeExpr) -> TypeExpr =
   let (done, _) = expand_deep(table, te, alias_expand_budget)
   in done
 
 # The head, then everything under it, spending one unit of `budget` per node.
-fn expand_deep(table: Dict AliasHead, te: TypeExpr, budget: Int) -> (TypeExpr, Int) =
+fn expand_deep(table: Dict String AliasHead, te: TypeExpr, budget: Int) -> (TypeExpr, Int) =
   if budget <= 0 then (te, 0)
   else
     match expand_head(table, te, alias_expand_fuel) with
@@ -987,7 +987,7 @@ fn expand_deep(table: Dict AliasHead, te: TypeExpr, budget: Int) -> (TypeExpr, I
         let (i2, b) = expand_deep(table, inner, budget - 1)
         in (TypeEffect(i2, es), b)
 
-fn expand_deep_list(table: Dict AliasHead, tes: List TypeExpr, budget: Int) -> (List TypeExpr, Int) =
+fn expand_deep_list(table: Dict String AliasHead, tes: List TypeExpr, budget: Int) -> (List TypeExpr, Int) =
   match tes with
   | [] -> (Nil, budget)
   | [te | rest] ->
@@ -995,7 +995,7 @@ fn expand_deep_list(table: Dict AliasHead, tes: List TypeExpr, budget: Int) -> (
           (more, b2) = expand_deep_list(table, rest, b1)
       in (Cons(t2, more), b2)
 
-fn expand_head(table: Dict AliasHead, te: TypeExpr, fuel: Int) -> TypeExpr =
+fn expand_head(table: Dict String AliasHead, te: TypeExpr, fuel: Int) -> TypeExpr =
   if fuel <= 0 then te
   else
     match alias_expansion(table, te) with
@@ -1007,7 +1007,7 @@ fn expand_head(table: Dict AliasHead, te: TypeExpr, fuel: Int) -> TypeExpr =
 # `type alias Half a = Tagged a`, the head `Half k` becomes `Tagged k`. An
 # UNDER-applied alias yields Nothing — there is nothing to substitute, so the head
 # stays as written and a later check rejects it.
-fn alias_expansion(table: Dict AliasHead, te: TypeExpr) -> Maybe TypeExpr =
+fn alias_expansion(table: Dict String AliasHead, te: TypeExpr) -> Maybe TypeExpr =
   match type_expr_spine(te, []) with
   | (TypeName name, args) ->
       match dict_get(name, table) with
@@ -1020,8 +1020,8 @@ fn alias_expansion(table: Dict AliasHead, te: TypeExpr) -> Maybe TypeExpr =
   | _ -> Nothing
 
 # Nothing when the alias is applied to fewer arguments than it declares.
-fn bind_alias_params(params: List String, args: List TypeExpr, acc: Dict TypeExpr)
-    -> Maybe (Dict TypeExpr, List TypeExpr) =
+fn bind_alias_params(params: List String, args: List TypeExpr, acc: Dict String TypeExpr)
+    -> Maybe (Dict String TypeExpr, List TypeExpr) =
   match params with
   | [] -> Just((acc, args))
   | [p | prest] ->
@@ -1037,7 +1037,7 @@ fn apply_type_exprs(base: TypeExpr, args: List TypeExpr) -> TypeExpr =
 # Every variant spelled out: a future TypeExpr carrying a nested type must not
 # default to "no substitution", which would leave an alias parameter unbound
 # inside it.
-export fn subst_type_expr(sub: Dict TypeExpr, te: TypeExpr) -> TypeExpr =
+export fn subst_type_expr(sub: Dict String TypeExpr, te: TypeExpr) -> TypeExpr =
   match te with
   | TypeName n ->
       match dict_get(n, sub) with
@@ -1050,7 +1050,7 @@ export fn subst_type_expr(sub: Dict TypeExpr, te: TypeExpr) -> TypeExpr =
   | TypeEffect inner es -> TypeEffect(subst_type_expr(sub, inner), es)
   | TupleType items -> TupleType(subst_type_exprs(sub, items))
 
-fn subst_type_exprs(sub: Dict TypeExpr, tes: List TypeExpr) -> List TypeExpr =
+fn subst_type_exprs(sub: Dict String TypeExpr, tes: List TypeExpr) -> List TypeExpr =
   match tes with
   | [] -> []
   | [te | rest] -> Cons(subst_type_expr(sub, te), subst_type_exprs(sub, rest))

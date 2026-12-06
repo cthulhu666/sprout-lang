@@ -96,14 +96,14 @@ fn starts_lower(s: String) -> Bool =
 # signature, which cannot see the packing, so it skips rather than guesses.
 fn is_reserved_head(s: String) -> Bool = string.starts_with("$", short(s))
 
-fn bind_var(name: String, concrete: types.Type, theta: Dict types.Type) -> Maybe (Dict types.Type) =
+fn bind_var(name: String, concrete: types.Type, theta: Dict String types.Type) -> Maybe (Dict String types.Type) =
   match dict_get(name, theta) with
   | Nothing -> Just(dict_set(name, concrete, theta))
   | Just prev ->
       # Already bound — consistent binding required (same source var, same type).
       if type_head_str_eq(prev, concrete) then Just(theta) else Nothing
 
-export fn match_te(pattern: ast.TypeExpr, concrete: types.Type, theta: Dict types.Type) -> Maybe (Dict types.Type) =
+export fn match_te(pattern: ast.TypeExpr, concrete: types.Type, theta: Dict String types.Type) -> Maybe (Dict String types.Type) =
   match pattern with
   | ast.TypeName n ->
       if starts_lower(n) then bind_var(n, concrete, theta)
@@ -137,7 +137,7 @@ export fn match_te(pattern: ast.TypeExpr, concrete: types.Type, theta: Dict type
       | types.TTuple citems -> match_te_list(items, citems, theta)
       | _ -> Nothing
 
-fn match_te_list(patterns: List ast.TypeExpr, concretes: List types.Type, theta: Dict types.Type) -> Maybe (Dict types.Type) =
+fn match_te_list(patterns: List ast.TypeExpr, concretes: List types.Type, theta: Dict String types.Type) -> Maybe (Dict String types.Type) =
   match patterns with
   | Nil -> Just(theta)
   | Cons p prest ->
@@ -239,7 +239,7 @@ fn verify_call_with_policy(
 # stays total and degrades to skip rather than a false alarm. A still-polymorphic
 # concrete return (TVar) binds the source ret-var to a TVar -> type_head_str Nothing
 # -> the constraint skips, never fires.
-fn build_theta_ret(ret_te: Maybe ast.TypeExpr, ret_ty: types.Type, theta: Dict types.Type) -> Dict types.Type =
+fn build_theta_ret(ret_te: Maybe ast.TypeExpr, ret_ty: types.Type, theta: Dict String types.Type) -> Dict String types.Type =
   let Just te = ret_te else theta
       Just theta1 = match_te(te, ret_ty, theta) else theta
   in theta1
@@ -247,7 +247,7 @@ fn build_theta_ret(ret_te: Maybe ast.TypeExpr, ret_ty: types.Type, theta: Dict t
 # Fold declared params over concrete args, accumulating source-var bindings. A
 # per-param match failure is swallowed (the binding for that param is simply
 # absent -> its constraints become underdetermined -> skip), keeping the pass total.
-fn build_theta(param_tes: List ast.TypeExpr, arg_types: List types.Type, theta: Dict types.Type) -> Dict types.Type =
+fn build_theta(param_tes: List ast.TypeExpr, arg_types: List types.Type, theta: Dict String types.Type) -> Dict String types.Type =
   match param_tes with
   | Nil -> theta
   | Cons pt prest ->
@@ -274,7 +274,7 @@ fn constraint_class(c: ast.TypeConstraint) -> String =
 # (infer.hole_tdict). One still here was never filled.
 let hole_head: String = "_"
 
-fn check_constraints(constraints: List ast.TypeConstraint, dict_heads: List (String, Maybe String), theta: Dict types.Type, pos: source.SourcePos, policy: MissingPolicy) -> List VerifyOutcome =
+fn check_constraints(constraints: List ast.TypeConstraint, dict_heads: List (String, Maybe String), theta: Dict String types.Type, pos: source.SourcePos, policy: MissingPolicy) -> List VerifyOutcome =
   match constraints with
   | Nil -> Nil
   | Cons c crest ->
@@ -287,7 +287,7 @@ fn check_constraints(constraints: List ast.TypeConstraint, dict_heads: List (Str
 # An unfilled hole holds its constraint's slot, so it is taken — dropping it would
 # shift the next same-class dict onto this constraint — but it supplies nothing, so it
 # is checked as missing.
-fn check_taken(c: ast.TypeConstraint, dh: (String, Maybe String), theta: Dict types.Type,
+fn check_taken(c: ast.TypeConstraint, dh: (String, Maybe String), theta: Dict String types.Type,
                pos: source.SourcePos, policy: MissingPolicy) -> VerifyOutcome =
   match dh with
   | (_, Just head) -> if head == hole_head then check_missing(c, theta, pos, policy) else check_one(c, dh, theta, pos)
@@ -322,7 +322,7 @@ fn take_by_class(class_name: String, dict_heads: List (String, Maybe String)) ->
 # instead of rejecting the program (return-position constraints resolved only
 # after the call's return type is concrete, e.g. `concat_map`'s `Monoid t`
 # when `t` resolves to `Vec Int` and `Vec` has no Monoid instance).
-fn check_missing(c: ast.TypeConstraint, theta: Dict types.Type, pos: source.SourcePos, policy: MissingPolicy) -> VerifyOutcome =
+fn check_missing(c: ast.TypeConstraint, theta: Dict String types.Type, pos: source.SourcePos, policy: MissingPolicy) -> VerifyOutcome =
   let Just v = constraint_var(c) else VerifySkip(constraint_class(c) ++ ": non-var constraint head")
   in
     match dict_get(v, theta) with
@@ -351,7 +351,7 @@ fn underdetermined_missing(c: ast.TypeConstraint, v: String, pos: source.SourceP
   | MissingFinal method_name ->
       VerifyMismatch(pos, typed_ast.ambiguous_method_message(method_name, constraint_class(c)))
 
-fn check_one(c: ast.TypeConstraint, dict_head: (String, Maybe String), theta: Dict types.Type, pos: source.SourcePos) -> VerifyOutcome =
+fn check_one(c: ast.TypeConstraint, dict_head: (String, Maybe String), theta: Dict String types.Type, pos: source.SourcePos) -> VerifyOutcome =
   match dict_head with
   | (dict_class, mhead) ->
       let Just head = mhead else VerifySkip(constraint_class(c) ++ ": forwarded/polymorphic dict")
@@ -399,7 +399,7 @@ export fn verify_added(prog: typed_ast.TypedProgram, added: List typed_ast.Typed
   match prog with
   | typed_ast.TypedProgram decls -> first_decl_mismatch(added, build_sig_table(decls, dict_empty()))
 
-fn first_decl_mismatch(decls: List typed_ast.TypedDecl, sigs: Dict CalleeSig) -> Maybe (String, source.SourcePos, String) =
+fn first_decl_mismatch(decls: List typed_ast.TypedDecl, sigs: Dict String CalleeSig) -> Maybe (String, source.SourcePos, String) =
   match decls with
   | Nil -> Nothing
   | Cons d rest ->
@@ -433,10 +433,10 @@ fn tally(os: List VerifyOutcome, ok: Int, sk: Int, mm: Int) -> (Int, Int, Int) =
 
 # A function and a class method never share a name: both are canonical, and one
 # module may not declare both (docs/qualified-class-methods-v0.md, rule 2).
-fn build_sig_table(decls: List typed_ast.TypedDecl, acc: Dict CalleeSig) -> Dict CalleeSig =
+fn build_sig_table(decls: List typed_ast.TypedDecl, acc: Dict String CalleeSig) -> Dict String CalleeSig =
   build_fn_sigs(decls, build_class_sigs(decls, acc))
 
-fn build_fn_sigs(decls: List typed_ast.TypedDecl, acc: Dict CalleeSig) -> Dict CalleeSig =
+fn build_fn_sigs(decls: List typed_ast.TypedDecl, acc: Dict String CalleeSig) -> Dict String CalleeSig =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -455,7 +455,7 @@ fn build_fn_sigs(decls: List typed_ast.TypedDecl, acc: Dict CalleeSig) -> Dict C
 # the callee appears as `TVar {method}`.
 #
 # A class takes one parameter, so `constraint_var` reads its one var-headed constraint.
-fn build_class_sigs(decls: List typed_ast.TypedDecl, acc: Dict CalleeSig) -> Dict CalleeSig =
+fn build_class_sigs(decls: List typed_ast.TypedDecl, acc: Dict String CalleeSig) -> Dict String CalleeSig =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -464,7 +464,7 @@ fn build_class_sigs(decls: List typed_ast.TypedDecl, acc: Dict CalleeSig) -> Dic
           [tv] = type_params else build_class_sigs(rest, acc)
       in build_class_sigs(rest, add_class_methods(class_name, tv, methods, acc))
 
-fn add_class_methods(class_name: String, tv: String, methods: List ast.ClassMethodSig, acc: Dict CalleeSig) -> Dict CalleeSig =
+fn add_class_methods(class_name: String, tv: String, methods: List ast.ClassMethodSig, acc: Dict String CalleeSig) -> Dict String CalleeSig =
   match methods with
   | Nil -> acc
   | Cons m rest ->
@@ -520,12 +520,12 @@ export fn all_annotated(params: List ast.Param) -> Maybe (List ast.TypeExpr) =
 #
 #   fn use_it(append: Int -> Int -> Int, x: Int) -> Int = append(x, x)
 #   ERROR: dispatch-verify: No instance of Semigroup for Int
-fn bind_names(names: List String, locals: Dict Bool) -> Dict Bool =
+fn bind_names(names: List String, locals: Dict String Bool) -> Dict String Bool =
   match names with
   | Nil -> locals
   | Cons n rest -> bind_names(rest, dict_set(n, true, locals))
 
-fn bind_params(params: List ast.Param, locals: Dict Bool) -> Dict Bool =
+fn bind_params(params: List ast.Param, locals: Dict String Bool) -> Dict String Bool =
   match params with
   | Nil -> locals
   | Cons p rest ->
@@ -536,10 +536,10 @@ fn bind_params(params: List ast.Param, locals: Dict Bool) -> Dict Bool =
 # node's own list with `list_append` instead copied every outcome once per
 # enclosing node: quadratic in nesting depth, and a desugared list literal
 # `Cons(e1, Cons(e2, ...))` nests one level per element.
-fn collect_decls(decls: List typed_ast.TypedDecl, sigs: Dict CalleeSig, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_decls(decls: List typed_ast.TypedDecl, sigs: Dict String CalleeSig, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   list_fold(\ (b, d) -> collect_decl(d, sigs, b), out, decls)
 
-fn collect_decl(d: typed_ast.TypedDecl, sigs: Dict CalleeSig, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_decl(d: typed_ast.TypedDecl, sigs: Dict String CalleeSig, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   match d with
   | typed_ast.TFnDecl _ params _ _ _ body -> collect_expr(body, sigs, bind_params(params, dict_empty()), out)
   | typed_ast.TInstanceDecl _ _ methods -> list_fold(\ (b, m) -> collect_method(m, sigs, b), out, methods)
@@ -553,7 +553,7 @@ fn collect_decl(d: typed_ast.TypedDecl, sigs: Dict CalleeSig, out: ListBuilder V
   | typed_ast.TExternFnDecl _ _ _ _ -> out
   | typed_ast.TPassThrough _ -> out
 
-fn collect_method(m: typed_ast.TypedInstanceMethod, sigs: Dict CalleeSig, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_method(m: typed_ast.TypedInstanceMethod, sigs: Dict String CalleeSig, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   match m with
   | typed_ast.TypedInstanceMethod _ params _ _ _ body ->
       collect_expr(body, sigs, bind_params(params, dict_empty()), out)
@@ -561,7 +561,7 @@ fn collect_method(m: typed_ast.TypedInstanceMethod, sigs: Dict CalleeSig, out: L
 # Walk an expression, checking every TCall and recursing into all subexpressions.
 # `locals` grows at each binding form and is discarded on the way out, so a shadow
 # suppresses verification only within its own scope.
-fn collect_expr(e: typed_ast.TypedExpr, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_expr(e: typed_ast.TypedExpr, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   match e with
   | typed_ast.TCall callee args ret_ty pos ->
       collect_exprs(Cons(callee, args), sigs, locals,
@@ -591,39 +591,39 @@ fn collect_expr(e: typed_ast.TypedExpr, sigs: Dict CalleeSig, locals: Dict Bool,
   | typed_ast.TDict _ _ _ _ -> out
   | typed_ast.TMethodRef _ _ _ _ _ -> out
 
-fn collect_exprs(es: List typed_ast.TypedExpr, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_exprs(es: List typed_ast.TypedExpr, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   list_fold(\ (b, e) -> collect_expr(e, sigs, locals, b), out, es)
 
-fn collect_branches(branches: List typed_ast.TypedMatchBranch, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_branches(branches: List typed_ast.TypedMatchBranch, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   list_fold(\ (b, br) -> collect_branch(br, sigs, locals, b), out, branches)
 
-fn collect_branch(br: typed_ast.TypedMatchBranch, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_branch(br: typed_ast.TypedMatchBranch, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   match br with
   | typed_ast.TypedMatchBranch pat body -> collect_expr(body, sigs, bind_names(ast.pattern_names(pat), locals), out)
 
 # Do steps bind SEQUENTIALLY: a name bound by one step is in scope for the steps
 # below it, but not for its own right-hand side.
-fn collect_do_steps(steps: List typed_ast.TypedDoStep, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_do_steps(steps: List typed_ast.TypedDoStep, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   match steps with
   | Nil -> out
   | Cons s rest -> collect_do_steps(rest, sigs, step_binds(s, locals), collect_step(s, sigs, locals, out))
 
-fn step_binds(s: typed_ast.TypedDoStep, locals: Dict Bool) -> Dict Bool =
+fn step_binds(s: typed_ast.TypedDoStep, locals: Dict String Bool) -> Dict String Bool =
   match s with
   | typed_ast.TDoBindStep pat _ _ -> bind_names(ast.pattern_names(pat), locals)
   | typed_ast.TDoLetStep name _ -> dict_set(name, true, locals)
   | typed_ast.TDoExprStep _ -> locals
 
-fn collect_step(s: typed_ast.TypedDoStep, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_step(s: typed_ast.TypedDoStep, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   match s with
   | typed_ast.TDoBindStep _ expr _ -> collect_expr(expr, sigs, locals, out)
   | typed_ast.TDoLetStep _ expr -> collect_expr(expr, sigs, locals, out)
   | typed_ast.TDoExprStep expr -> collect_expr(expr, sigs, locals, out)
 
-fn collect_record_fields(fields: List typed_ast.TypedRecordField, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_record_fields(fields: List typed_ast.TypedRecordField, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   list_fold(\ (b, f) -> collect_record_field(f, sigs, locals, b), out, fields)
 
-fn collect_record_field(f: typed_ast.TypedRecordField, sigs: Dict CalleeSig, locals: Dict Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+fn collect_record_field(f: typed_ast.TypedRecordField, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   match f with
   | typed_ast.TypedRecordField _ expr -> collect_expr(expr, sigs, locals, out)
 
@@ -635,7 +635,7 @@ fn collect_record_field(f: typed_ast.TypedRecordField, sigs: Dict CalleeSig, loc
 # A callee bound in `locals` is not the class method or top-level fn of that name
 # — it is a parameter, lambda parameter, `let` or pattern binding that shadows it
 # — so it carries no signature to verify against and is skipped like any unknown.
-fn check_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, ret_ty: types.Type, pos: source.SourcePos, sigs: Dict CalleeSig, locals: Dict Bool) -> List VerifyOutcome =
+fn check_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, ret_ty: types.Type, pos: source.SourcePos, sigs: Dict String CalleeSig, locals: Dict String Bool) -> List VerifyOutcome =
   let Just name = callee_name(callee) else Nil
       Nothing = dict_get(name, locals) else Nil
       Just sig = dict_get(name, sigs) else Nil

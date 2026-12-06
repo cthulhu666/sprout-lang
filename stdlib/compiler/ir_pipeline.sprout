@@ -53,7 +53,7 @@ import stdlib.compiler.switches as switches
 # All accumulator lists are in reverse emission order; reversed at assembly.
 # O(1) prepend per fn; single list_reverse + string_concat_many at the end.
 type StreamState (..) =
-  StreamState Int (Ref (List String)) (Ref (List String)) Set Bool Bool (Dict Bool) (Dict (List (String, Int))) Set (Ref Bool)
+  StreamState Int (Ref (List String)) (Ref (List String)) (Set String) Bool Bool (Dict String Bool) (Dict String (List (String, Int))) (Set String) (Ref Bool)
 
 fn pair_first(p: (a, b)) -> a = match p with | (x, _) -> x
 fn pair_second(p: (a, b)) -> b = match p with | (_, y) -> y
@@ -61,7 +61,7 @@ fn pair_second(p: (a, b)) -> b = match p with | (_, y) -> y
 # Emit one IRFunction: root it, collect string and static-closure globals, lower to text.
 # Prepends one chunk to each accumulator; threads next_str_idx.
 # Returns Ok(new_state) always (rooting and lowering are infallible).
-fn emit_one_fn(f: sprout_ir.IRFunction, idx_map: Dict Int,
+fn emit_one_fn(f: sprout_ir.IRFunction, idx_map: Dict String Int,
                state: StreamState) -> Result String StreamState !{IO} =
   match state with
   | StreamState next_idx str_acc bodies_acc defined has_user_main main_returns_int summary eligible static_closures roots_failed ->
@@ -77,7 +77,7 @@ fn emit_one_fn(f: sprout_ir.IRFunction, idx_map: Dict Int,
 
 # SPROUT_VERIFY_ROOTS=1: check the rooted function (ir_verify), print each violation
 # to stderr and mark the compile failed.  Unset: one env lookup, nothing else.
-fn verify_roots_if_enabled(rooted: sprout_ir.IRFunction, summary: Dict Bool,
+fn verify_roots_if_enabled(rooted: sprout_ir.IRFunction, summary: Dict String Bool,
                            failed: Ref Bool) -> Unit !{IO} =
   match switches.env_switch_quiet(switches.verify_roots) with
   | Just "1" ->
@@ -100,8 +100,8 @@ fn fail_if_roots_unverified(failed: Ref Bool, built: Result String String) ->
 # once and pass it to both walk_blocks_for_globals and lower_fn_with_table.
 fn emit_one_fn_rooted(rooted: sprout_ir.IRFunction, next_idx: Int,
                       str_acc: Ref (List String), bodies_acc: Ref (List String),
-                      defined: Set, has_user_main: Bool, main_returns_int: Bool, summary: Dict Bool,
-                      eligible: Dict (List (String, Int)), static_closures: Set,
+                      defined: Set String, has_user_main: Bool, main_returns_int: Bool, summary: Dict String Bool,
+                      eligible: Dict String (List (String, Int)), static_closures: Set String,
                       roots_failed: Ref Bool) ->
     Result String StreamState !{IO} =
   match rooted with
@@ -124,7 +124,7 @@ fn emit_one_fn_rooted(rooted: sprout_ir.IRFunction, next_idx: Int,
 # lifted list is [lambda0, lambda1, ..., lambdaN]; emit in that order then f.
 fn emit_lifted_then_fn(lifted: List sprout_ir.IRFunction,
                        f: sprout_ir.IRFunction,
-                       idx_map: Dict Int,
+                       idx_map: Dict String Int,
                        state: StreamState) -> Result String StreamState !{IO} =
   match lifted with
   | Nil ->
@@ -247,18 +247,18 @@ fn summarize_workers(jobs: List ast_to_ir.WorkerJob, plan: ast_to_ir.WorkerPlan,
 
 # Combine the raw per-fn summary list into BOTH the may-trigger-GC summary and the
 # mutual-TCO eligible-edge map (same call graph, two consumers).
-fn finalize_summaries(raw: List (String, ir_rooting.RawSummary), arities: Dict ast_to_ir.FnInfo,
-                      ret_i64: Dict Bool) ->
-    (Dict Bool, Dict (List (String, Int))) =
+fn finalize_summaries(raw: List (String, ir_rooting.RawSummary), arities: Dict String ast_to_ir.FnInfo,
+                      ret_i64: Dict String Bool) ->
+    (Dict String Bool, Dict String (List (String, Int))) =
   (ir_rooting.summary_from_raw(raw),
    ast_to_ir.mutual_build_eligible(ir_rooting.raw_call_graph(raw), arities, ret_i64))
 
 # Build the may-trigger-GC summary via the pre-pass.  Uses its own fresh Refs so it
 # does not perturb the emit pass's lambda/index state.
 fn build_alloc_summary(decls: List typed_ast.TypedDecl, emit_penv: ast_to_ir.ProgEnv,
-                       plan: ast_to_ir.WorkerPlan, ret_i64: Dict Bool,
+                       plan: ast_to_ir.WorkerPlan, ret_i64: Dict String Bool,
                        runtime_lets: List (source.GlobalName, typed_ast.TypedExpr)) ->
-    Result String (Dict Bool, Dict (List (String, Int))) !{IO} =
+    Result String (Dict String Bool, Dict String (List (String, Int))) !{IO} =
   do
     penv <- ast_to_ir.with_fresh_refs(emit_penv)
     match summarize_decls(decls, penv, Nil) with
@@ -273,8 +273,8 @@ fn build_alloc_summary(decls: List typed_ast.TypedDecl, emit_penv: ast_to_ir.Pro
 # there are runtime lets.
 fn summarize_init_tail(runtime_lets: List (source.GlobalName, typed_ast.TypedExpr),
                        penv: ast_to_ir.ProgEnv, after_workers: List (String, ir_rooting.RawSummary),
-                       ret_i64: Dict Bool) ->
-    Result String (Dict Bool, Dict (List (String, Int))) !{IO} =
+                       ret_i64: Dict String Bool) ->
+    Result String (Dict String Bool, Dict String (List (String, Int))) !{IO} =
   match runtime_lets with
   | Nil -> Ok(finalize_summaries(after_workers, penv.fn_arities, ret_i64))
   | _ ->
@@ -291,9 +291,9 @@ fn summarize_init_tail(runtime_lets: List (source.GlobalName, typed_ast.TypedExp
 # still reported by the real stream_decls pass that runs afterward, so this
 # swallows no real diagnostics.
 fn alloc_summary_or_empty(decls: List typed_ast.TypedDecl, penv: ast_to_ir.ProgEnv,
-                          plan: ast_to_ir.WorkerPlan, ret_i64: Dict Bool,
+                          plan: ast_to_ir.WorkerPlan, ret_i64: Dict String Bool,
                           runtime_lets: List (source.GlobalName, typed_ast.TypedExpr)) ->
-    (Dict Bool, Dict (List (String, Int))) !{IO} =
+    (Dict String Bool, Dict String (List (String, Int))) !{IO} =
   do
     match build_alloc_summary(decls, penv, plan, ret_i64, runtime_lets) with
     | Ok pair -> pair
@@ -438,7 +438,7 @@ fn compile_reachable(prog: typed_ast.TypedProgram) ->
 # Mirrors lower_program_body exactly; `defined_names` is the batch path's set of
 # defined fn names.
 fn assemble_result(str_acc: Ref (List String), bodies_acc: Ref (List String),
-                   defined_names: Set, has_user_main: Bool, main_returns_int: Bool,
+                   defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,
                    let_globals: List sprout_ir.IRGlobalDecl,
                    ctor_regs: List sprout_ir.CtorReg,
                    externs: List (String, Int)) ->

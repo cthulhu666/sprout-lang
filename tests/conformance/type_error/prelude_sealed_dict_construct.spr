@@ -4,7 +4,7 @@ module main
 # prelude, so an entry file cannot build a node by hand, with sizes or an order of its own
 # (docs/prelude-sealing-v0.md).
 
-fn forge(v: Int) -> Dict Int = DictBin(1, "k", v, DictTip, DictTip)
+fn forge(v: Int) -> Dict String Int = DictBin(1, "k", v, DictTip, DictTip)
 #~^ ERROR
 
 fn main() -> Unit !{IO} = print("unreachable")

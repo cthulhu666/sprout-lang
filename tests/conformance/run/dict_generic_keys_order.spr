@@ -1,0 +1,28 @@
+module main
+
+# `Dict k v` and `Set a` take any `Ord` key and walk it ascending by `compare`: `Int` 9 before
+# 10, a tuple field by field, a `deriving (Ord)` type by constructor then field. Insertion
+# order does not show.
+
+type Level deriving (Eq, Ord, ToString) =
+  | Low
+  | Mid Int
+  | High
+
+fn main() -> Unit !{IO} =
+  let ints = dict_from_list([(10, "ten"), (9, "nine"), (-3, "minus"), (100, "hundred"), (2, "two")])
+      pairs = dict_from_list([((2, 1), "c"), ((1, 9), "b"), ((1, 10), "a"), ((2, 0), "d")])
+      levels = dict_from_list([(High, 3), (Mid(10), 2), (Low, 0), (Mid(9), 1)])
+      set_ints = set_from_list([10, 9, -3, 100, 2, 9])
+  in do
+    print(dict_keys(ints))
+    print(dict_values(ints))
+    print(dict_get(9, ints))
+    print(dict_get(11, ints))
+    print(dict_keys(pairs))
+    print(dict_keys(levels))
+    print(set_to_list(set_ints))
+    print(set_member(100, set_ints))
+    print(set_size(set_ints))
+    print(ints)
+    print(set_ints)

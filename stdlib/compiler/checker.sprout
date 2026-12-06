@@ -19,7 +19,7 @@ import stdlib.compiler.desugar_ctx as desugar_ctx
 # CheckErr carries a human-readable error message.
 
 export type CheckResult (..) =
-  | CheckOk (Dict types.Scheme)
+  | CheckOk (Dict String types.Scheme)
   | CheckErr source.SourcePos String
 
 # ---------------------------------------------------------------------------
@@ -83,7 +83,7 @@ fn typecheck_enforced(state: unifier.InferState, modules: List (List ast.Decl),
 # inference state, so its fresh variables cannot collide with the env's, and is typed
 # only when the bundle checks.
 export type BundleQuestion (..) =
-  | BundleQuestionOk typed_ast.TypedProgram (Dict types.Scheme) infer.QuestionResult
+  | BundleQuestionOk typed_ast.TypedProgram (Dict String types.Scheme) infer.QuestionResult
   | BundleQuestionErr source.SourcePos String
 
 export fn typecheck_bundle_question(modules: List (List ast.Decl), question: ast.Expr,
@@ -311,7 +311,7 @@ fn more_in_program(name_of: unifier.EffectReport -> String, rest: List unifier.E
 #
 # It reads the declaration, not an inferred type: the position is exactly where the
 # author wrote it. Only an alias's body comes from the env.
-fn stored_effect_var_error(decls: List ast.Decl, env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
+fn stored_effect_var_error(decls: List ast.Decl, env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =
   match decls with
   | Nil -> Nothing
   | Cons d rest ->
@@ -338,7 +338,7 @@ fn stored_effect_var_error(decls: List ast.Decl, env: Dict types.Scheme) -> Mayb
 #   AliasDecl — transparent, so its body is judged where the alias is USED.
 #     A field naming an alias arrives as a bare `TypeName`, so each stored type goes
 #     through `resolve.expand_aliases` before the walk reads it.
-fn stored_effect_var_in_decl(d: ast.Decl, env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
+fn stored_effect_var_in_decl(d: ast.Decl, env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =
   match d with
   | ast.RecordDecl name _ fields _ _ _ pos -> stored_in_fields(name, fields, pos, env)
   | ast.TypeDecl name _ ctors _ _ _ pos -> stored_in_ctors(name, ctors, pos, env)
@@ -351,13 +351,13 @@ fn stored_effect_var_in_decl(d: ast.Decl, env: Dict types.Scheme) -> Maybe(sourc
   | ast.AliasDecl _ _ _ _ -> Nothing
 
 fn stored_in_wrap(tname: String, inner: ast.TypeExpr, pos: source.SourcePos,
-                  env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
+                  env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =
   match effect_var_in_type(resolve.expand_aliases(inner, env)) with
   | Just v -> Just((pos, stored_effect_var_message(tname, "its wrapped type", v)))
   | Nothing -> Nothing
 
 fn stored_in_fields(tname: String, fields: List ast.RecordFieldDecl, pos: source.SourcePos,
-                    env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
+                    env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =
   match fields with
   | Nil -> Nothing
   | Cons (ast.RecordFieldDecl fname ftype) rest ->
@@ -366,7 +366,7 @@ fn stored_in_fields(tname: String, fields: List ast.RecordFieldDecl, pos: source
       | Nothing -> stored_in_fields(tname, rest, pos, env)
 
 fn stored_in_ctors(tname: String, ctors: List ast.TypeConstructor, pos: source.SourcePos,
-                   env: Dict types.Scheme) -> Maybe(source.SourcePos, String) =
+                   env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =
   match ctors with
   | Nil -> Nothing
   | Cons (ast.TypeConstructor cname payloads _ _ _) rest ->
@@ -493,7 +493,7 @@ fn desugar_modules(modules: List (List ast.Decl)) -> List (List ast.Decl) =
 # This matches what tools/dump_types.py emits from the Python typechecker,
 # enabling line-by-line diffing in tests/test_checker_parity.py.
 
-export fn dump_typed_names(decls: List ast.Decl, env: Dict types.Scheme) -> Unit !{IO} =
+export fn dump_typed_names(decls: List ast.Decl, env: Dict String types.Scheme) -> Unit !{IO} =
   match decls with
   | Nil -> ()
   | Cons d rest ->
@@ -501,14 +501,14 @@ export fn dump_typed_names(decls: List ast.Decl, env: Dict types.Scheme) -> Unit
         dump_decl_name(d, env)
         dump_typed_names(rest, env)
 
-fn dump_decl_name(d: ast.Decl, env: Dict types.Scheme) -> Unit !{IO} =
+fn dump_decl_name(d: ast.Decl, env: Dict String types.Scheme) -> Unit !{IO} =
   match d with
   | ast.FnDecl name _ _ _ _ _ _ _ -> print_name_scheme(name, env)
   | ast.LetDecl name _ _ _ -> print_name_scheme(name, env)
   | ast.TypeDecl _ _ ctors _ _ _ _ -> dump_ctor_names(ctors, env)
   | _ -> ()
 
-fn dump_ctor_names(ctors: List ast.TypeConstructor, env: Dict types.Scheme) -> Unit !{IO} =
+fn dump_ctor_names(ctors: List ast.TypeConstructor, env: Dict String types.Scheme) -> Unit !{IO} =
   match ctors with
   | Nil -> ()
   | Cons ctor rest ->
@@ -517,7 +517,7 @@ fn dump_ctor_names(ctors: List ast.TypeConstructor, env: Dict types.Scheme) -> U
         | ast.TypeConstructor ctor_name _ _ _ _ -> print_name_scheme(ctor_name, env)
         dump_ctor_names(rest, env)
 
-fn print_name_scheme(name: String, env: Dict types.Scheme) -> Unit !{IO} =
+fn print_name_scheme(name: String, env: Dict String types.Scheme) -> Unit !{IO} =
   match dict_get(name, env) with
   | Nothing -> print(name ++ " : <not found>")
   | Just scheme -> print(name ++ " : " ++ types.scheme_to_string(scheme))
@@ -536,11 +536,11 @@ fn print_name_scheme(name: String, env: Dict types.Scheme) -> Unit !{IO} =
 # Source-level TypeDecl/FnDecl/LetDecl declarations are added on top of this
 # env by typecheck_decls, so source definitions always take precedence.
 
-export fn dump_typed_program_names(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> Unit !{IO} =
+export fn dump_typed_program_names(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Unit !{IO} =
   match prog with
   | typed_ast.TypedProgram decls -> dump_typed_decl_names(decls, env)
 
-fn dump_typed_decl_names(decls: List typed_ast.TypedDecl, env: Dict types.Scheme) -> Unit !{IO} =
+fn dump_typed_decl_names(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Unit !{IO} =
   match decls with
   | Nil -> ()
   | Cons d rest ->

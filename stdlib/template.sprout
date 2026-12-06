@@ -212,7 +212,7 @@ export fn render_string(source: String, context: Json) -> Result TemplateError S
     tmpl <- compile(source)
     render(tmpl, context)
 
-fn render_nodes(nodes: Vec Node, root: Json, scope: Dict Json) -> Result TemplateError String =
+fn render_nodes(nodes: Vec Node, root: Json, scope: Dict String Json) -> Result TemplateError String =
   map(join_reversed, render_nodes_from(nodes, 0, vec_length(nodes), root, scope, Nil))
 
 # Output pieces are collected newest-first and joined once: appending each to the output so far
@@ -220,7 +220,7 @@ fn render_nodes(nodes: Vec Node, root: Json, scope: Dict Json) -> Result Templat
 fn join_reversed(parts: List String) -> String =
   string_concat_many(list_reverse(parts))
 
-fn render_nodes_from(nodes: Vec Node, index: Int, total: Int, root: Json, scope: Dict Json,
+fn render_nodes_from(nodes: Vec Node, index: Int, total: Int, root: Json, scope: Dict String Json,
                      parts: List String) -> Result TemplateError (List String) =
   if index >= total then Ok(parts)
   else
@@ -231,7 +231,7 @@ fn render_nodes_from(nodes: Vec Node, index: Int, total: Int, root: Json, scope:
           out <- render_node(node, root, scope)
           render_nodes_from(nodes, index + 1, total, root, scope, Cons(out, parts))
 
-fn render_node(node: Node, root: Json, scope: Dict Json) -> Result TemplateError String =
+fn render_node(node: Node, root: Json, scope: Dict String Json) -> Result TemplateError String =
   match node with
   | NodeText text -> Ok(text)
   | NodeInterp path safe -> Ok(render_interp(path, safe, root, scope))
@@ -240,14 +240,14 @@ fn render_node(node: Node, root: Json, scope: Dict Json) -> Result TemplateError
       else render_nodes(else_nodes, root, scope)
   | NodeFor var path body -> render_for(var, path, body, root, scope)
 
-fn render_interp(path: Vec String, safe: Bool, root: Json, scope: Dict Json) -> String =
+fn render_interp(path: Vec String, safe: Bool, root: Json, scope: Dict String Json) -> String =
   if safe then raw else escape_html(raw)
 where
   raw = scalar_to_string(resolve(path, root, scope))
 
 # Look up the first path segment in the loop-variable scope, falling back to the root
 # object; then walk the remaining segments through nested objects.
-fn resolve(path: Vec String, root: Json, scope: Dict Json) -> Maybe Json =
+fn resolve(path: Vec String, root: Json, scope: Dict String Json) -> Maybe Json =
   match vec_get(0, path) with
   | Nothing -> Nothing
   | Just head ->
@@ -255,7 +255,7 @@ fn resolve(path: Vec String, root: Json, scope: Dict Json) -> Maybe Json =
       | Nothing -> Nothing
       | Just value -> resolve_rest(path, 1, vec_length(path), value)
 
-fn resolve_head(seg: String, root: Json, scope: Dict Json) -> Maybe Json =
+fn resolve_head(seg: String, root: Json, scope: Dict String Json) -> Maybe Json =
   match dict_get(seg, scope) with
   | Just value -> Just(value)
   | Nothing -> json_get_field(root, seg)
@@ -297,7 +297,7 @@ fn scalar_to_string(value: Maybe Json) -> String =
       | JsonNull -> ""
       | _ -> ""
 
-fn render_for(var: String, path: Vec String, body: Vec Node, root: Json, scope: Dict Json) -> Result TemplateError String =
+fn render_for(var: String, path: Vec String, body: Vec Node, root: Json, scope: Dict String Json) -> Result TemplateError String =
   match resolve(path, root, scope) with
   | Nothing -> Ok("")
   | Just v ->
@@ -306,7 +306,7 @@ fn render_for(var: String, path: Vec String, body: Vec Node, root: Json, scope: 
       | JsonArray arr -> map(join_reversed, render_for_arr(var, arr, body, root, scope, Nil))
       | _ -> Err(TemplateRenderError("cannot iterate a non-array value"))
 
-fn render_for_arr(var: String, arr: JsonArray, body: Vec Node, root: Json, scope: Dict Json,
+fn render_for_arr(var: String, arr: JsonArray, body: Vec Node, root: Json, scope: Dict String Json,
                   parts: List String) -> Result TemplateError (List String) =
   match json_array_next(arr) with
   | Nothing -> Ok(parts)

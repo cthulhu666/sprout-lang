@@ -55,13 +55,13 @@ export fn duplicate_keys(prog: typed_ast.TypedProgram) -> List (String, Int) =
   excess_entries(list_map(body_keys, body_list(prog)))
 
 # One entry per key repeated within some body, from each body's key counts.
-fn excess_entries(keyed: List (Dict Int)) -> List (String, Int) =
+fn excess_entries(keyed: List (Dict String Int)) -> List (String, Int) =
   dict_entries_list(list_fold(\ (acc, keys) -> add_keys_excess(keys, acc), dict_empty(), keyed))
 
-fn add_keys_excess(keys: Dict Int, acc: Dict Int) -> Dict Int =
+fn add_keys_excess(keys: Dict String Int, acc: Dict String Int) -> Dict String Int =
   list_fold(\ (a, e) -> add_excess(e, a), acc, dict_entries_list(keys))
 
-fn add_excess(entry: (String, Int), acc: Dict Int) -> Dict Int =
+fn add_excess(entry: (String, Int), acc: Dict String Int) -> Dict String Int =
   match entry with
   | (k, n) -> if n > 1 then dict_set(k, count_of(k, acc) + n - 1, acc) else acc
 
@@ -72,10 +72,10 @@ export fn region_duplicate_keys(prog: typed_ast.TypedProgram) -> List (String, I
   dict_entries_list(list_fold(\ (acc, b) -> merge_excess(body_region_excess(b), acc), dict_empty(),
                               body_list(prog)))
 
-fn merge_excess(from: Dict Int, acc: Dict Int) -> Dict Int =
+fn merge_excess(from: Dict String Int, acc: Dict String Int) -> Dict String Int =
   list_fold(\ (a, e) -> add_entry_count(e, a), acc, dict_entries_list(from))
 
-fn add_entry_count(entry: (String, Int), acc: Dict Int) -> Dict Int =
+fn add_entry_count(entry: (String, Int), acc: Dict String Int) -> Dict String Int =
   match entry with
   | (k, n) -> dict_set(k, count_of(k, acc) + n, acc)
 
@@ -87,17 +87,17 @@ fn body_list(prog: typed_ast.TypedProgram) -> List typed_ast.TypedExpr =
   match prog with
   | typed_ast.TypedProgram decls -> list_flat_map(typed_ast.decl_bodies, decls)
 
-fn body_keys(body: typed_ast.TypedExpr) -> Dict Int =
+fn body_keys(body: typed_ast.TypedExpr) -> Dict String Int =
   collect(body, dict_empty())
 
 # Occurrences beyond the first, per key: what sharing would remove.
-fn redundancy(counts: Dict Int) -> Int =
+fn redundancy(counts: Dict String Int) -> Int =
   vec_sum_by(\n -> n - 1, dict_values(counts))
 
-fn dict_entries_list(counts: Dict Int) -> List (String, Int) =
+fn dict_entries_list(counts: Dict String Int) -> List (String, Int) =
   vec_to_list(dict_entries(counts))
 
-fn count_of(key: String, counts: Dict Int) -> Int =
+fn count_of(key: String, counts: Dict String Int) -> Int =
   maybe_with_default(0, dict_get(key, counts))
 
 fn sum_int(xs: List Int) -> Int =
@@ -107,10 +107,10 @@ fn sum_int(xs: List Int) -> Int =
 # Whole-body collection (the upper bound)
 # ---------------------------------------------------------------------------
 
-fn collect(e: typed_ast.TypedExpr, acc: Dict Int) -> Dict Int =
+fn collect(e: typed_ast.TypedExpr, acc: Dict String Int) -> Dict String Int =
   collect_children(e, record_call(e, acc))
 
-fn record_call(e: typed_ast.TypedExpr, acc: Dict Int) -> Dict Int =
+fn record_call(e: typed_ast.TypedExpr, acc: Dict String Int) -> Dict String Int =
   match call_key(e) with
   | Nothing -> acc
   | Just k -> dict_set(k, count_of(k, acc) + 1, acc)
@@ -121,7 +121,7 @@ fn call_key(e: typed_ast.TypedExpr) -> Maybe String =
   | typed_ast.TCall _ _ _ _ -> expr_key(e)
   | _ -> Nothing
 
-fn collect_children(e: typed_ast.TypedExpr, acc: Dict Int) -> Dict Int =
+fn collect_children(e: typed_ast.TypedExpr, acc: Dict String Int) -> Dict String Int =
   list_fold(\ (a, c) -> collect(c, a), acc, typed_ast.children(e))
 
 # ---------------------------------------------------------------------------
@@ -139,26 +139,26 @@ fn collect_children(e: typed_ast.TypedExpr, acc: Dict Int) -> Dict Int =
 # sharing into a closure means computing outside and capturing, which is M2's
 # hoisting question, not CSE's.
 
-fn body_region_excess(body: typed_ast.TypedExpr) -> Dict Int =
+fn body_region_excess(body: typed_ast.TypedExpr) -> Dict String Int =
   match scan(body, dict_empty(), dict_empty()) with
   | (_, excess) -> excess
 
 fn body_region_dups(body: typed_ast.TypedExpr) -> Int =
   vec_sum(dict_values(body_region_excess(body)))
 
-fn scan(e: typed_ast.TypedExpr, seen: Dict Int, excess: Dict Int) -> (Dict Int, Dict Int) =
+fn scan(e: typed_ast.TypedExpr, seen: Dict String Int, excess: Dict String Int) -> (Dict String Int, Dict String Int) =
   match record_region_call(e, seen, excess) with
   | (s, x) -> scan_children(e, s, x)
 
-fn record_region_call(e: typed_ast.TypedExpr, seen: Dict Int, excess: Dict Int) -> (Dict Int, Dict Int) =
+fn record_region_call(e: typed_ast.TypedExpr, seen: Dict String Int, excess: Dict String Int) -> (Dict String Int, Dict String Int) =
   match call_key(e) with
   | Nothing -> (seen, excess)
   | Just k -> (dict_set(k, count_of(k, seen) + 1, seen), bump_excess(k, count_of(k, seen), excess))
 
-fn bump_excess(key: String, already_seen: Int, excess: Dict Int) -> Dict Int =
+fn bump_excess(key: String, already_seen: Int, excess: Dict String Int) -> Dict String Int =
   if already_seen > 0 then dict_set(key, count_of(key, excess) + 1, excess) else excess
 
-fn scan_children(e: typed_ast.TypedExpr, seen: Dict Int, excess: Dict Int) -> (Dict Int, Dict Int) =
+fn scan_children(e: typed_ast.TypedExpr, seen: Dict String Int, excess: Dict String Int) -> (Dict String Int, Dict String Int) =
   match e with
   | typed_ast.TIf cond then_e else_e _ _ ->
       match scan(cond, seen, excess) with
@@ -172,17 +172,17 @@ fn scan_children(e: typed_ast.TypedExpr, seen: Dict Int, excess: Dict Int) -> (D
   | _ -> scan_list(typed_ast.children(e), seen, excess)
 
 # Every arm starts from the same dominating `seen`; only the tally carries over.
-fn scan_arms(arms: List typed_ast.TypedExpr, dominating: Dict Int, excess: Dict Int) -> Dict Int =
+fn scan_arms(arms: List typed_ast.TypedExpr, dominating: Dict String Int, excess: Dict String Int) -> Dict String Int =
   list_fold(\ (x, arm) -> arm_excess(arm, dominating, x), excess, arms)
 
-fn arm_excess(arm: typed_ast.TypedExpr, dominating: Dict Int, excess: Dict Int) -> Dict Int =
+fn arm_excess(arm: typed_ast.TypedExpr, dominating: Dict String Int, excess: Dict String Int) -> Dict String Int =
   match scan(arm, dominating, excess) with
   | (_, x) -> x
 
-fn scan_list(es: List typed_ast.TypedExpr, seen: Dict Int, excess: Dict Int) -> (Dict Int, Dict Int) =
+fn scan_list(es: List typed_ast.TypedExpr, seen: Dict String Int, excess: Dict String Int) -> (Dict String Int, Dict String Int) =
   list_fold(\ (state, c) -> scan_step(c, state), (seen, excess), es)
 
-fn scan_step(e: typed_ast.TypedExpr, state: (Dict Int, Dict Int)) -> (Dict Int, Dict Int) =
+fn scan_step(e: typed_ast.TypedExpr, state: (Dict String Int, Dict String Int)) -> (Dict String Int, Dict String Int) =
   match state with
   | (seen, excess) -> scan(e, seen, excess)
 

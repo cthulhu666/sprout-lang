@@ -8,12 +8,12 @@ import testsupport.cost (assert_scales)
 
 let removed = 50
 
-fn names(n: Int) -> Set = set_from_list([`k${int_to_string(i)}` for i in 0..n - 1])
+fn names(n: Int) -> Set String = set_from_list([`k${int_to_string(i)}` for i in 0..n - 1])
 
-fn removes_one(s: Set, i: Int) -> Bool =
+fn removes_one(s: Set String, i: Int) -> Bool =
   set_size(set_remove(`k${int_to_string(i)}`, s)) == set_size(s) - 1
 
-fn remove_each(s: Set) -> Bool = all(removes_one(s, _), range_to_list(0..removed - 1))
+fn remove_each(s: Set String) -> Bool = all(removes_one(s, _), range_to_list(0..removed - 1))
 
 fn main() -> Unit !{IO} =
   do

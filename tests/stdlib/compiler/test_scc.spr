@@ -6,13 +6,13 @@ import stdlib.sort (sort)
 
 # Strongly connected components (stdlib/compiler/scc.sprout).
 
-fn graph_of(edges: List (String, List String)) -> Dict Set = list_fold(add_node, dict_empty(), edges)
+fn graph_of(edges: List (String, List String)) -> Dict String (Set String) = list_fold(add_node, dict_empty(), edges)
 
-fn add_node(graph: Dict Set, edge: (String, List String)) -> Dict Set =
+fn add_node(graph: Dict String (Set String), edge: (String, List String)) -> Dict String (Set String) =
   match edge with
   | (from, tos) -> dict_set(from, list_fold(add_member, set_empty(), tos), graph)
 
-fn add_member(s: Set, name: String) -> Set = set_insert(name, s)
+fn add_member(s: Set String, name: String) -> Set String = set_insert(name, s)
 
 # A component's members come back in no promised order, so each is sorted here;
 # the ORDER OF COMPONENTS is the contract under test.

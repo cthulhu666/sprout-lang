@@ -45,10 +45,10 @@ export fn desugar_question(modules: List (List ast.Decl), question: ast.Expr) ->
 # Phase 4B.5 — FnSig index: maps fn name → List (Maybe String) of param types
 # ---------------------------------------------------------------------------
 
-fn build_fn_sig_index(decls: List ast.Decl) -> Dict (List (Maybe String)) =
+fn build_fn_sig_index(decls: List ast.Decl) -> Dict String (List (Maybe String)) =
   build_fn_sig_index_loop(decls, dict_empty())
 
-fn build_fn_sig_index_loop(decls: List ast.Decl, acc: Dict (List (Maybe String))) -> Dict (List (Maybe String)) =
+fn build_fn_sig_index_loop(decls: List ast.Decl, acc: Dict String (List (Maybe String))) -> Dict String (List (Maybe String)) =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -68,7 +68,7 @@ fn extract_param_type_names(params: List ast.Param) -> List (Maybe String) =
 # Dispatch desugar for a list of call args against the callee's param type list.
 # Both lists are walked in parallel — when param_types runs out, remaining args
 # are desugared with Nothing (no expected type).
-fn desugar_args_with_types(args: List ast.Expr, param_types: List (Maybe String), fn_idx: Dict (List (Maybe String))) -> List ast.Expr =
+fn desugar_args_with_types(args: List ast.Expr, param_types: List (Maybe String), fn_idx: Dict String (List (Maybe String))) -> List ast.Expr =
   match args with
   | Nil -> Nil
   | Cons a rest_args ->
@@ -88,12 +88,12 @@ fn callee_var_name(callee: ast.Expr) -> Maybe String =
 # Indexed desugar walk — threads fn_idx through for call-site param lookup
 # ---------------------------------------------------------------------------
 
-fn desugar_decls_i(decls: List ast.Decl, fn_idx: Dict (List (Maybe String))) -> List ast.Decl =
+fn desugar_decls_i(decls: List ast.Decl, fn_idx: Dict String (List (Maybe String))) -> List ast.Decl =
   match decls with
   | Nil -> Nil
   | Cons d rest -> Cons(desugar_decl_i(d, fn_idx), desugar_decls_i(rest, fn_idx))
 
-fn desugar_decl_i(d: ast.Decl, fn_idx: Dict (List (Maybe String))) -> ast.Decl =
+fn desugar_decl_i(d: ast.Decl, fn_idx: Dict String (List (Maybe String))) -> ast.Decl =
   match d with
   | ast.FnDecl name params ret effs constraints bounds body pos ->
       ast.FnDecl(name, params, ret, effs, constraints, bounds, desugar_expr_i(body, type_expr_bare_name(ret), fn_idx), pos)
@@ -106,12 +106,12 @@ fn desugar_decl_i(d: ast.Decl, fn_idx: Dict (List (Maybe String))) -> ast.Decl =
       ast.InstanceDecl(constraint, inst_constraints, bounds, desugar_instance_methods_i(methods, fn_idx), pos)
   | _ -> d
 
-fn desugar_instance_methods_i(methods: List ast.InstanceMethodImpl, fn_idx: Dict (List (Maybe String))) -> List ast.InstanceMethodImpl =
+fn desugar_instance_methods_i(methods: List ast.InstanceMethodImpl, fn_idx: Dict String (List (Maybe String))) -> List ast.InstanceMethodImpl =
   match methods with
   | Nil -> Nil
   | Cons m rest -> Cons(desugar_instance_method_i(m, fn_idx), desugar_instance_methods_i(rest, fn_idx))
 
-fn desugar_instance_method_i(m: ast.InstanceMethodImpl, fn_idx: Dict (List (Maybe String))) -> ast.InstanceMethodImpl =
+fn desugar_instance_method_i(m: ast.InstanceMethodImpl, fn_idx: Dict String (List (Maybe String))) -> ast.InstanceMethodImpl =
   match m with
   | ast.InstanceMethodImpl name params ret effs cs bounds body ->
       ast.InstanceMethodImpl(name, params, ret, effs, cs, bounds, desugar_expr_i(body, type_expr_bare_name(ret), fn_idx))
@@ -124,7 +124,7 @@ fn desugar_instance_method_i(m: ast.InstanceMethodImpl, fn_idx: Dict (List (Mayb
 # provably a List without type info: a syntactic list literal, and a
 # comprehension (spec 5.10, its value is always a List). A real Vec argument
 # falls through unwrapped, which is what the boundary is for.
-fn desugar_expr_i(expr: ast.Expr, expected: Maybe String, fn_idx: Dict (List (Maybe String))) -> ast.Expr =
+fn desugar_expr_i(expr: ast.Expr, expected: Maybe String, fn_idx: Dict String (List (Maybe String))) -> ast.Expr =
   match expected with
   | Nothing -> desugar_expr_no_ctx_i(expr, fn_idx)
   | Just exp_name ->
@@ -151,7 +151,7 @@ fn ctx_is_active(exp_name: String) -> Bool =
   (exp_name == "StringTemplate") || (exp_name == "Vec")
 
 # Leaf lowering for an active context on a non-if/match expression.
-fn desugar_ctx_leaf_i(expr: ast.Expr, exp_name: String, fn_idx: Dict (List (Maybe String))) -> ast.Expr =
+fn desugar_ctx_leaf_i(expr: ast.Expr, exp_name: String, fn_idx: Dict String (List (Maybe String))) -> ast.Expr =
   if exp_name == "Vec" then
     match expr with
     | ast.VarExpr name pos ->
@@ -181,12 +181,12 @@ fn wrap_vec_from_list(inner: ast.Expr, pos: source.SourcePos) -> ast.Expr =
   ast.CallExpr(ast.VarExpr("vec_from_list", pos), Cons(inner, Nil), pos)
 
 # The handler's value is the binding's, so it takes the same expected type.
-fn desugar_let_else_i(els: Maybe ast.LetElse, expected: Maybe String, fn_idx: Dict (List (Maybe String))) -> Maybe ast.LetElse =
+fn desugar_let_else_i(els: Maybe ast.LetElse, expected: Maybe String, fn_idx: Dict String (List (Maybe String))) -> Maybe ast.LetElse =
   match els with
   | Nothing -> Nothing
   | Just (ast.LetElse residual handler) -> Just(ast.LetElse(residual, desugar_expr_i(handler, expected, fn_idx)))
 
-fn desugar_branches_i(branches: List ast.MatchBranch, expected: Maybe String, fn_idx: Dict (List (Maybe String))) -> List ast.MatchBranch =
+fn desugar_branches_i(branches: List ast.MatchBranch, expected: Maybe String, fn_idx: Dict String (List (Maybe String))) -> List ast.MatchBranch =
   match branches with
   | Nil -> Nil
   | Cons b rest ->
@@ -196,7 +196,7 @@ fn desugar_branches_i(branches: List ast.MatchBranch, expected: Maybe String, fn
 
 # Desugar expression without a StringTemplate expected-type context, but
 # WITH the fn_idx for call-site lookup.
-fn desugar_expr_no_ctx_i(expr: ast.Expr, fn_idx: Dict (List (Maybe String))) -> ast.Expr =
+fn desugar_expr_no_ctx_i(expr: ast.Expr, fn_idx: Dict String (List (Maybe String))) -> ast.Expr =
   match expr with
   | ast.StringTemplateExpr parts pos ->
       desugar_template_i(parts, pos, fn_idx)
@@ -232,7 +232,7 @@ fn desugar_expr_no_ctx_i(expr: ast.Expr, fn_idx: Dict (List (Maybe String))) -> 
   | ast.TryExpr operand pos -> ast.TryExpr(desugar_expr_no_ctx_i(operand, fn_idx), pos)
   | _ -> expr
 
-fn desugar_comprehension_gens_i(gens: List ast.ComprehensionGen, fn_idx: Dict (List (Maybe String))) -> List ast.ComprehensionGen =
+fn desugar_comprehension_gens_i(gens: List ast.ComprehensionGen, fn_idx: Dict String (List (Maybe String))) -> List ast.ComprehensionGen =
   match gens with
   | Nil -> Nil
   | Cons g rest ->
@@ -241,14 +241,14 @@ fn desugar_comprehension_gens_i(gens: List ast.ComprehensionGen, fn_idx: Dict (L
           Cons(ast.ComprehensionGen(pat, desugar_expr_no_ctx_i(src, fn_idx), desugar_exprs_no_ctx_i(guards, fn_idx)),
                desugar_comprehension_gens_i(rest, fn_idx))
 
-fn desugar_call_expr_i(callee: ast.Expr, args: List ast.Expr, pos: source.SourcePos, fn_idx: Dict (List (Maybe String))) -> ast.Expr =
+fn desugar_call_expr_i(callee: ast.Expr, args: List ast.Expr, pos: source.SourcePos, fn_idx: Dict String (List (Maybe String))) -> ast.Expr =
   ast.CallExpr(
     desugar_expr_no_ctx_i(callee, fn_idx),
     desugar_args_with_callee(callee, args, fn_idx),
     pos
   )
 
-fn desugar_args_with_callee(callee: ast.Expr, args: List ast.Expr, fn_idx: Dict (List (Maybe String))) -> List ast.Expr =
+fn desugar_args_with_callee(callee: ast.Expr, args: List ast.Expr, fn_idx: Dict String (List (Maybe String))) -> List ast.Expr =
   match callee_var_name(callee) with
   | Nothing -> desugar_exprs_no_ctx_i(args, fn_idx)
   | Just name ->
@@ -256,12 +256,12 @@ fn desugar_args_with_callee(callee: ast.Expr, args: List ast.Expr, fn_idx: Dict 
       | Nothing -> desugar_exprs_no_ctx_i(args, fn_idx)
       | Just param_types -> desugar_args_with_types(args, param_types, fn_idx)
 
-fn desugar_exprs_no_ctx_i(exprs: List ast.Expr, fn_idx: Dict (List (Maybe String))) -> List ast.Expr =
+fn desugar_exprs_no_ctx_i(exprs: List ast.Expr, fn_idx: Dict String (List (Maybe String))) -> List ast.Expr =
   match exprs with
   | Nil -> Nil
   | Cons e rest -> Cons(desugar_expr_no_ctx_i(e, fn_idx), desugar_exprs_no_ctx_i(rest, fn_idx))
 
-fn desugar_branches_no_ctx_i(branches: List ast.MatchBranch, fn_idx: Dict (List (Maybe String))) -> List ast.MatchBranch =
+fn desugar_branches_no_ctx_i(branches: List ast.MatchBranch, fn_idx: Dict String (List (Maybe String))) -> List ast.MatchBranch =
   match branches with
   | Nil -> Nil
   | Cons b rest ->
@@ -269,12 +269,12 @@ fn desugar_branches_no_ctx_i(branches: List ast.MatchBranch, fn_idx: Dict (List 
       | ast.MatchBranch pat body ->
           Cons(ast.MatchBranch(pat, desugar_expr_no_ctx_i(body, fn_idx)), desugar_branches_no_ctx_i(rest, fn_idx))
 
-fn desugar_do_steps_i(steps: List ast.DoStep, fn_idx: Dict (List (Maybe String))) -> List ast.DoStep =
+fn desugar_do_steps_i(steps: List ast.DoStep, fn_idx: Dict String (List (Maybe String))) -> List ast.DoStep =
   match steps with
   | Nil -> Nil
   | Cons s rest -> Cons(desugar_do_step_i(s, fn_idx), desugar_do_steps_i(rest, fn_idx))
 
-fn desugar_do_step_i(s: ast.DoStep, fn_idx: Dict (List (Maybe String))) -> ast.DoStep =
+fn desugar_do_step_i(s: ast.DoStep, fn_idx: Dict String (List (Maybe String))) -> ast.DoStep =
   match s with
   | ast.DoBindStep pat value -> ast.DoBindStep(pat, desugar_expr_no_ctx_i(value, fn_idx))
   | ast.DoLetStep name value -> ast.DoLetStep(name, desugar_expr_no_ctx_i(value, fn_idx))
@@ -282,7 +282,7 @@ fn desugar_do_step_i(s: ast.DoStep, fn_idx: Dict (List (Maybe String))) -> ast.D
   | ast.DoPatStep kind pat value els pos ->
       ast.DoPatStep(kind, pat, desugar_expr_no_ctx_i(value, fn_idx), desugar_let_else_i(els, Nothing, fn_idx), pos)
 
-fn desugar_record_fields_i(fields: List ast.RecordField, fn_idx: Dict (List (Maybe String))) -> List ast.RecordField =
+fn desugar_record_fields_i(fields: List ast.RecordField, fn_idx: Dict String (List (Maybe String))) -> List ast.RecordField =
   match fields with
   | Nil -> Nil
   | Cons f rest ->
@@ -291,7 +291,7 @@ fn desugar_record_fields_i(fields: List ast.RecordField, fn_idx: Dict (List (May
           Cons(ast.RecordField(name, desugar_expr_no_ctx_i(value, fn_idx)), desugar_record_fields_i(rest, fn_idx))
 
 # Indexed StringTemplate lowering — passes fn_idx to collect_effective_parts_i.
-fn desugar_template_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict (List (Maybe String))) -> ast.Expr =
+fn desugar_template_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict String (List (Maybe String))) -> ast.Expr =
   if list_length(parts) == 0 then
     ast.StringExpr("", pos)
   else if all_lit_parts(parts) then
@@ -299,7 +299,7 @@ fn desugar_template_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, f
   else
     desugar_template_general(collect_effective_parts_i(parts, pos, fn_idx), pos)
 
-fn collect_effective_parts_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict (List (Maybe String))) -> List ast.Expr =
+fn collect_effective_parts_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict String (List (Maybe String))) -> List ast.Expr =
   match parts with
   | Nil -> Nil
   | Cons p rest ->
@@ -314,7 +314,7 @@ fn collect_effective_parts_i(parts: List ast.TemplateExprPart, pos: source.Sourc
           )
 
 # Indexed StringTemplate ADT lowering — used when expected type is StringTemplate.
-fn desugar_template_as_string_template_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict (List (Maybe String))) -> ast.Expr =
+fn desugar_template_as_string_template_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict String (List (Maybe String))) -> ast.Expr =
   if list_length(parts) == 0 then
     wrap_string_template(ast.VarExpr(ast.list_ctor_nil, pos), pos)
   else if all_lit_parts(parts) then
@@ -335,7 +335,7 @@ fn desugar_template_as_string_template_i(parts: List ast.TemplateExprPart, pos: 
       pos
     )
 
-fn collect_template_part_nodes_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict (List (Maybe String))) -> List ast.Expr =
+fn collect_template_part_nodes_i(parts: List ast.TemplateExprPart, pos: source.SourcePos, fn_idx: Dict String (List (Maybe String))) -> List ast.Expr =
   match parts with
   | Nil -> Nil
   | Cons p rest ->
@@ -462,28 +462,28 @@ export fn find_redundant_vec_wraps(prog: ast.Program) -> List source.SourcePos =
   match prog with
   | ast.Program decls _ -> find_redundant_decls(decls, build_fn_sig_index(decls))
 
-fn find_redundant_decls(decls: List ast.Decl, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_decls(decls: List ast.Decl, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match decls with
   | Nil -> Nil
   | Cons d rest -> list_append(find_redundant_decl(d, fn_idx), find_redundant_decls(rest, fn_idx))
 
-fn find_redundant_decl(d: ast.Decl, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_decl(d: ast.Decl, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match d with
   | ast.FnDecl _ _ ret _ _ _ body _ -> find_redundant_expr(body, type_expr_bare_name(ret), fn_idx)
   | ast.LetDecl _ body _ _ -> find_redundant_expr(body, Nothing, fn_idx)
   | ast.InstanceDecl _ _ _ methods _ -> find_redundant_instance_methods(methods, fn_idx)
   | _ -> Nil
 
-fn find_redundant_instance_methods(methods: List ast.InstanceMethodImpl, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_instance_methods(methods: List ast.InstanceMethodImpl, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match methods with
   | Nil -> Nil
   | Cons m rest -> list_append(find_redundant_instance_method(m, fn_idx), find_redundant_instance_methods(rest, fn_idx))
 
-fn find_redundant_instance_method(m: ast.InstanceMethodImpl, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_instance_method(m: ast.InstanceMethodImpl, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match m with
   | ast.InstanceMethodImpl _ _ ret _ _ _ body -> find_redundant_expr(body, type_expr_bare_name(ret), fn_idx)
 
-fn find_redundant_expr(expr: ast.Expr, expected: Maybe String, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_expr(expr: ast.Expr, expected: Maybe String, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match expected with
   | Nothing -> find_redundant_no_ctx(expr, fn_idx)
   | Just exp_name ->
@@ -502,7 +502,7 @@ fn find_redundant_expr(expr: ast.Expr, expected: Maybe String, fn_idx: Dict (Lis
       else
         find_redundant_no_ctx(expr, fn_idx)
 
-fn find_redundant_branches(branches: List ast.MatchBranch, expected: Maybe String, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_branches(branches: List ast.MatchBranch, expected: Maybe String, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match branches with
   | Nil -> Nil
   | Cons b rest ->
@@ -514,7 +514,7 @@ fn find_redundant_branches(branches: List ast.MatchBranch, expected: Maybe Strin
 # here (redundant — the checker would wrap the literal the same way on its
 # own); a wrap around anything else, or the StringTemplate context (out of
 # scope for this rule), just recurses generically for nested opportunities.
-fn find_redundant_ctx_leaf(expr: ast.Expr, exp_name: String, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_ctx_leaf(expr: ast.Expr, exp_name: String, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   if exp_name == "Vec" then
     match expr with
     | ast.CallExpr callee args pos ->
@@ -527,7 +527,7 @@ fn find_redundant_ctx_leaf(expr: ast.Expr, exp_name: String, fn_idx: Dict (List 
   else
     find_redundant_no_ctx(expr, fn_idx)
 
-fn find_redundant_vec_from_list_call(args: List ast.Expr, pos: source.SourcePos, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_vec_from_list_call(args: List ast.Expr, pos: source.SourcePos, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match args with
   | [inner] ->
       if is_bare_list_literal(inner)
@@ -547,7 +547,7 @@ fn is_bare_list_literal(e: ast.Expr) -> Bool =
 # Generic recursive walk with no active context — re-enters context only at
 # call-argument positions whose callee has a known local signature (fn_idx),
 # exactly like desugar_expr_no_ctx_i above.
-fn find_redundant_no_ctx(expr: ast.Expr, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_no_ctx(expr: ast.Expr, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match expr with
   | ast.StringTemplateExpr parts _ -> find_redundant_template_parts(parts, fn_idx)
   | ast.IfExpr cond then_ else_ _ ->
@@ -578,7 +578,7 @@ fn find_redundant_no_ctx(expr: ast.Expr, fn_idx: Dict (List (Maybe String))) -> 
   | ast.TryExpr operand _ -> find_redundant_no_ctx(operand, fn_idx)
   | _ -> Nil
 
-fn find_redundant_comprehension_gens(gens: List ast.ComprehensionGen, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_comprehension_gens(gens: List ast.ComprehensionGen, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match gens with
   | Nil -> Nil
   | Cons g rest ->
@@ -589,7 +589,7 @@ fn find_redundant_comprehension_gens(gens: List ast.ComprehensionGen, fn_idx: Di
             find_redundant_comprehension_gens(rest, fn_idx)
           )
 
-fn find_redundant_args_with_callee(callee: ast.Expr, args: List ast.Expr, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_args_with_callee(callee: ast.Expr, args: List ast.Expr, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match callee_var_name(callee) with
   | Nothing -> find_redundant_exprs_no_ctx(args, fn_idx)
   | Just name ->
@@ -597,7 +597,7 @@ fn find_redundant_args_with_callee(callee: ast.Expr, args: List ast.Expr, fn_idx
       | Nothing -> find_redundant_exprs_no_ctx(args, fn_idx)
       | Just param_types -> find_redundant_args_with_types(args, param_types, fn_idx)
 
-fn find_redundant_args_with_types(args: List ast.Expr, param_types: List (Maybe String), fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_args_with_types(args: List ast.Expr, param_types: List (Maybe String), fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match args with
   | Nil -> Nil
   | Cons a rest_args ->
@@ -607,12 +607,12 @@ fn find_redundant_args_with_types(args: List ast.Expr, param_types: List (Maybe 
       | Cons pt rest_pts ->
           list_append(find_redundant_expr(a, pt, fn_idx), find_redundant_args_with_types(rest_args, rest_pts, fn_idx))
 
-fn find_redundant_exprs_no_ctx(exprs: List ast.Expr, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_exprs_no_ctx(exprs: List ast.Expr, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match exprs with
   | Nil -> Nil
   | Cons e rest -> list_append(find_redundant_no_ctx(e, fn_idx), find_redundant_exprs_no_ctx(rest, fn_idx))
 
-fn find_redundant_branches_no_ctx(branches: List ast.MatchBranch, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_branches_no_ctx(branches: List ast.MatchBranch, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match branches with
   | Nil -> Nil
   | Cons b rest ->
@@ -620,7 +620,7 @@ fn find_redundant_branches_no_ctx(branches: List ast.MatchBranch, fn_idx: Dict (
       | ast.MatchBranch _ body ->
           list_append(find_redundant_no_ctx(body, fn_idx), find_redundant_branches_no_ctx(rest, fn_idx))
 
-fn find_redundant_do_steps(steps: List ast.DoStep, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_do_steps(steps: List ast.DoStep, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match steps with
   | Nil -> Nil
   | [ast.DoPatStep kind pat value els pos | rest] ->
@@ -629,10 +629,10 @@ fn find_redundant_do_steps(steps: List ast.DoStep, fn_idx: Dict (List (Maybe Str
   | [ast.DoLetStep _ value | rest] -> find_redundant_do_step(value, rest, fn_idx)
   | [ast.DoExprStep value | rest] -> find_redundant_do_step(value, rest, fn_idx)
 
-fn find_redundant_do_step(value: ast.Expr, rest: List ast.DoStep, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_do_step(value: ast.Expr, rest: List ast.DoStep, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   list_append(find_redundant_no_ctx(value, fn_idx), find_redundant_do_steps(rest, fn_idx))
 
-fn find_redundant_record_fields(fields: List ast.RecordField, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_record_fields(fields: List ast.RecordField, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match fields with
   | Nil -> Nil
   | Cons f rest ->
@@ -640,7 +640,7 @@ fn find_redundant_record_fields(fields: List ast.RecordField, fn_idx: Dict (List
       | ast.RecordField _ value ->
           list_append(find_redundant_no_ctx(value, fn_idx), find_redundant_record_fields(rest, fn_idx))
 
-fn find_redundant_template_parts(parts: List ast.TemplateExprPart, fn_idx: Dict (List (Maybe String))) -> List source.SourcePos =
+fn find_redundant_template_parts(parts: List ast.TemplateExprPart, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match parts with
   | Nil -> Nil
   | Cons p rest ->

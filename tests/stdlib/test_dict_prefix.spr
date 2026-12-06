@@ -7,10 +7,10 @@ fn has_prefix(prefix: String, entry: (String, Int)) -> Bool =
   match entry with
   | (key, _) -> string.starts_with(prefix, key)
 
-fn filtered(prefix: String, d: Dict Int) -> Vec (String, Int) =
+fn filtered(prefix: String, d: Dict String Int) -> Vec (String, Int) =
   vec_filter(has_prefix(prefix, _), dict_entries(d))
 
-fn agrees(prefix: String, d: Dict Int) -> TestCase =
+fn agrees(prefix: String, d: Dict String Int) -> TestCase =
   check_eq("agrees with filter: \"" ++ prefix ++ "\"", dict_entries_with_prefix(prefix, d), filtered(prefix, d))
 
 fn main() -> Unit !{IO} =

@@ -14,7 +14,7 @@ fn top_k_frequent(nums: List Int, k: Int) -> List Int =
 
 # Dict keys are Strings, so the table maps int_to_string(x) -> (x, count). Keeping
 # x in the value avoids parsing the key back.
-fn bump(d: Dict (Int, Int), x: Int) -> Dict (Int, Int) =
+fn bump(d: Dict String (Int, Int), x: Int) -> Dict String (Int, Int) =
   let key = int_to_string(x)
       (_, n) = maybe_with_default((x, 0), dict_get(key, d))
   in dict_set(key, (x, n + 1), d)

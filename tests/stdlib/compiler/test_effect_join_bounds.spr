@@ -77,7 +77,7 @@ fn callback_with(eff: types.Effect) -> types.Type =
 
 fn rigid_callback_effect() -> types.Effect = types.effect_var("$rigid")
 
-fn rigid_marked() -> Dict types.Effect =
+fn rigid_marked() -> Dict String types.Effect =
   dict_set("@rigid:$rigid", types.effect_var("e"), dict_empty())
 
 fn callback_after_join(first: types.Type, second: types.Type, eff: types.Effect) -> String =

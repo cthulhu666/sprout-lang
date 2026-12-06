@@ -3,7 +3,7 @@ module main
 # `Dict` is declared in the prelude without `(..)`: its constructors are private to the
 # prelude, so an entry file cannot take a node apart (docs/prelude-sealing-v0.md).
 
-fn steal(x: Dict Int) -> Int =
+fn steal(x: Dict String Int) -> Int =
   match x with
   | DictBin size _ _ _ _ -> size
 #~^ ERROR

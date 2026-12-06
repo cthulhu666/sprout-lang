@@ -23,7 +23,7 @@ import stdlib.string as string
 # a forwarded dictionary no slot fills for a constraint that has become closed or names no type.
 
 # What a copy substitutes for the constrained variables, as written types and as inferred ones.
-export type Subst (..) = (te: Dict ast.TypeExpr, ty: Dict types.Type)
+export type Subst (..) = (te: Dict String ast.TypeExpr, ty: Dict String types.Type)
 
 export fn subst_empty() -> Subst = Subst(te = dict_empty(), ty = dict_empty())
 
@@ -45,7 +45,7 @@ export type Sites (..) = (keys: List Key, found: Int, multi: Int, context: Int, 
 # What a walk needs: the constrained functions by name, the class methods by name, the
 # concrete evidence to put in each forwarded slot, and the substitution of the copy being
 # walked (both empty for the original program).
-export type Walk (..) = (callees: Dict Callee, methods: Dict Bool,
+export type Walk (..) = (callees: Dict String Callee, methods: Dict String Bool,
                          slots: typed_ast.SlotTable typed_ast.Evidence, subst: Subst)
 
 export fn no_sites() -> Sites = Sites(keys = Nil, found = 0, multi = 0, context = 0, stuck = 0)
@@ -88,7 +88,7 @@ fn te_text(te: ast.TypeExpr) -> String = lowering.mangle_type_args([te])
 # `conc` instantiates `pat`: bind each variable of `pat` (a lowercase name) to the closed
 # type at its place. Nothing when the shapes differ, a variable meets two different types,
 # or a variable would take one that is not closed.
-fn bind_te(pat: ast.TypeExpr, conc: ast.TypeExpr, acc: Dict ast.TypeExpr) -> Maybe (Dict ast.TypeExpr) =
+fn bind_te(pat: ast.TypeExpr, conc: ast.TypeExpr, acc: Dict String ast.TypeExpr) -> Maybe (Dict String ast.TypeExpr) =
   match pat with
   | ast.TypeName n ->
       if !source.is_lowercase_name(n) then Just(acc)
@@ -110,8 +110,8 @@ fn bind_te(pat: ast.TypeExpr, conc: ast.TypeExpr, acc: Dict ast.TypeExpr) -> May
   | ast.TypeThunk _ _ -> Nothing
   | ast.TypeEffect _ _ -> Nothing
 
-fn bind_list(pats: List ast.TypeExpr, concs: List ast.TypeExpr, acc: Dict ast.TypeExpr)
-    -> Maybe (Dict ast.TypeExpr) =
+fn bind_list(pats: List ast.TypeExpr, concs: List ast.TypeExpr, acc: Dict String ast.TypeExpr)
+    -> Maybe (Dict String ast.TypeExpr) =
   match (pats, concs) with
   | ([], []) -> Just(acc)
   | ([p | ps], [c | cs]) ->
@@ -124,7 +124,7 @@ fn bind_list(pats: List ast.TypeExpr, concs: List ast.TypeExpr, acc: Dict ast.Ty
 # Constraints and dictionaries pair by position, as `slots_for` pairs them, and must name
 # the same class. Nothing if any constrained variable stays unbound or is not closed.
 fn bind_constraints(constraints: List ast.TypeConstraint, dicts: List ast.TypeConstraint,
-                    outer: Dict ast.TypeExpr, acc: Dict ast.TypeExpr) -> Maybe (Dict ast.TypeExpr) =
+                    outer: Dict String ast.TypeExpr, acc: Dict String ast.TypeExpr) -> Maybe (Dict String ast.TypeExpr) =
   match (constraints, dicts) with
   | ([], []) -> Just(acc)
   | ([ast.TypeConstraint cls pats | cs], [ast.TypeConstraint dcls concs | ds]) ->
@@ -143,18 +143,18 @@ fn dict_constraint(a: typed_ast.TypedExpr) -> Maybe ast.TypeConstraint =
   | typed_ast.TDict c _ _ _ -> Just(c)
   | _ -> Nothing
 
-export fn sub_constraint(c: ast.TypeConstraint, subs: Dict ast.TypeExpr) -> ast.TypeConstraint =
+export fn sub_constraint(c: ast.TypeConstraint, subs: Dict String ast.TypeExpr) -> ast.TypeConstraint =
   match c with
   | ast.TypeConstraint cls args -> ast.TypeConstraint(cls, list_map(ast.subst_type_expr(subs, _), args))
 
-export fn sub_param(p: ast.Param, subs: Dict ast.TypeExpr) -> ast.Param =
+export fn sub_param(p: ast.Param, subs: Dict String ast.TypeExpr) -> ast.Param =
   match p with
   | ast.Param name ann mode -> ast.Param(name, fmap(ast.subst_type_expr(subs, _), ann), mode)
 
 # `t` with each variable the copy substitutes replaced. The body's node types name a signature
 # variable by an inference variable (`$t12`), which the `@eta_fwdvar` markers in `env` map back
 # to the name the signature wrote; `s.ty` is keyed by that name.
-export fn sub_type(t: types.Type, s: Subst, env: Dict types.Scheme) -> types.Type =
+export fn sub_type(t: types.Type, s: Subst, env: Dict String types.Scheme) -> types.Type =
   match t with
   | types.TVar v -> written_binding(t, v, s, env)
   | types.TConst _ -> t
@@ -163,26 +163,26 @@ export fn sub_type(t: types.Type, s: Subst, env: Dict types.Scheme) -> types.Typ
   | types.TThunk ret eff -> types.TThunk(sub_type(ret, s, env), eff)
   | types.TTuple items -> types.TTuple(list_map(sub_type(_, s, env), items))
 
-fn written_binding(t: types.Type, v: types.TyVarId, s: Subst, env: Dict types.Scheme) -> types.Type =
+fn written_binding(t: types.Type, v: types.TyVarId, s: Subst, env: Dict String types.Scheme) -> types.Type =
   let Just marker = dict_get(types.eta_fwdvar_marker_key(types.tyvar_identity(v)), env) else t
       types.TConst written = types.scheme_type(marker) else t
       Just bound = dict_get(types.type_id_name(written), s.ty) else t
   in bound
 
-fn types_of(te: Dict ast.TypeExpr) -> Dict types.Type =
+fn types_of(te: Dict String ast.TypeExpr) -> Dict String types.Type =
   list_fold(\ (d, kv) -> add_type(kv, d), dict_empty(), vec_to_list(dict_entries(te)))
 
-fn add_type(kv: (String, ast.TypeExpr), d: Dict types.Type) -> Dict types.Type =
+fn add_type(kv: (String, ast.TypeExpr), d: Dict String types.Type) -> Dict String types.Type =
   let (name, t) = kv
   in dict_set(name, te_to_type(t), d)
 
 # `<generic name>$spec_<constraint type arguments in written order, after substitution>`.
 # No dot may follow the `$`: `string.after_last_dot` and its kin would cut the name there.
-export fn copy_name(fn_name: String, constraints: List ast.TypeConstraint, subs: Dict ast.TypeExpr) -> String =
+export fn copy_name(fn_name: String, constraints: List ast.TypeConstraint, subs: Dict String ast.TypeExpr) -> String =
   fn_name ++ "$spec_"
     ++ string.replace_all(".", "_", lowering.mangle_type_args(list_flat_map(constraint_args(_, subs), constraints)))
 
-fn constraint_args(c: ast.TypeConstraint, subs: Dict ast.TypeExpr) -> List ast.TypeExpr =
+fn constraint_args(c: ast.TypeConstraint, subs: Dict String ast.TypeExpr) -> List ast.TypeExpr =
   match c with
   | ast.TypeConstraint _ args -> list_map(ast.subst_type_expr(subs, _), args)
 
@@ -199,11 +199,11 @@ export fn copy_note(fn_name: String, site: source.SourcePos, holder: String) -> 
 export type KeyId (..) = (text: String, name: String)
 
 fn key_id(fn_name: String, evs: List typed_ast.Evidence, constraints: List ast.TypeConstraint,
-          te: Dict ast.TypeExpr) -> KeyId =
+          te: Dict String ast.TypeExpr) -> KeyId =
   KeyId(text = string.join(" ", Cons(fn_name, list_map(ev_text, evs))), name = copy_name(fn_name, constraints, te))
 
 fn make_key(fn_name: String, evs: List typed_ast.Evidence, constraints: List ast.TypeConstraint,
-            te: Dict ast.TypeExpr, site: source.SourcePos) -> Key =
+            te: Dict String ast.TypeExpr, site: source.SourcePos) -> Key =
   let id = key_id(fn_name, evs, constraints, te)
   in Key(fn_name = fn_name, evs = evs, text = id.text, name = id.name,
          subst = Subst(te = te, ty = types_of(te)), site = site)
@@ -321,7 +321,7 @@ fn block_class(ev: typed_ast.Evidence) -> String =
 # Every call in `e`, with the names bound locally at that point tracked: a local can
 # share a top-level function's or a method's name, and then the call is not to it.
 # Every variant is listed, so a new binding form cannot fall through unbound.
-fn scan(e: typed_ast.TypedExpr, locals: Dict Bool, w: Walk, acc: Sites) -> Sites =
+fn scan(e: typed_ast.TypedExpr, locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
   match e with
   | typed_ast.TCall callee args _ pos ->
       scan_all(typed_ast.children(e), locals, w, note_call(callee, args, pos, locals, w, acc))
@@ -347,29 +347,29 @@ fn scan(e: typed_ast.TypedExpr, locals: Dict Bool, w: Walk, acc: Sites) -> Sites
   | typed_ast.TGetField _ _ _ _ -> scan_all(typed_ast.children(e), locals, w, acc)
   | typed_ast.TRecordUpdate _ _ _ _ -> scan_all(typed_ast.children(e), locals, w, acc)
 
-fn scan_all(es: List typed_ast.TypedExpr, locals: Dict Bool, w: Walk, acc: Sites) -> Sites =
+fn scan_all(es: List typed_ast.TypedExpr, locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
   list_fold(\ (a, e) -> scan(e, locals, w, a), acc, es)
 
-fn scan_branch(b: typed_ast.TypedMatchBranch, locals: Dict Bool, w: Walk, acc: Sites) -> Sites =
+fn scan_branch(b: typed_ast.TypedMatchBranch, locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
   match b with
   | typed_ast.TypedMatchBranch pat body -> scan(body, bind_names(ast.pattern_names(pat), locals), w, acc)
 
 # A step binds for the steps below it, not for its own value.
-fn scan_steps(steps: List typed_ast.TypedDoStep, locals: Dict Bool, w: Walk, acc: Sites) -> Sites =
+fn scan_steps(steps: List typed_ast.TypedDoStep, locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
   match steps with
   | Nil -> acc
   | Cons s rest -> scan_steps(rest, step_binds(s, locals), w, scan(typed_ast.step_value(s), locals, w, acc))
 
-export fn step_binds(s: typed_ast.TypedDoStep, locals: Dict Bool) -> Dict Bool =
+export fn step_binds(s: typed_ast.TypedDoStep, locals: Dict String Bool) -> Dict String Bool =
   match s with
   | typed_ast.TDoBindStep pat _ _ -> bind_names(ast.pattern_names(pat), locals)
   | typed_ast.TDoLetStep name _ -> dict_set(name, true, locals)
   | typed_ast.TDoExprStep _ -> locals
 
-export fn bind_names(names: List String, locals: Dict Bool) -> Dict Bool =
+export fn bind_names(names: List String, locals: Dict String Bool) -> Dict String Bool =
   list_fold(\ (l, n) -> dict_set(n, true, l), locals, names)
 
-export fn bind_params(params: List ast.Param, locals: Dict Bool) -> Dict Bool =
+export fn bind_params(params: List ast.Param, locals: Dict String Bool) -> Dict String Bool =
   bind_names(ast.param_names(params), locals)
 
 # The dictionaries a call carries, with `w`'s slots filled in, in argument order.
@@ -383,9 +383,9 @@ fn dict_evidence(a: typed_ast.TypedExpr, w: Walk) -> Maybe typed_ast.Evidence =
 
 # What a call to a constrained function (not a local) fixes, when it carries one dictionary
 # per constraint, all concrete, and its constrained variables are all fixed.
-type Fixed = (info: Callee, evs: List typed_ast.Evidence, te: Dict ast.TypeExpr)
+type Fixed = (info: Callee, evs: List typed_ast.Evidence, te: Dict String ast.TypeExpr)
 
-fn fixed_call(name: String, args: List typed_ast.TypedExpr, locals: Dict Bool, w: Walk) -> Maybe Fixed =
+fn fixed_call(name: String, args: List typed_ast.TypedExpr, locals: Dict String Bool, w: Walk) -> Maybe Fixed =
   let Nothing = dict_get(name, locals) else Nothing
       Just info = dict_get(name, w.callees) else Nothing
       evs = call_evidence(args, w)
@@ -395,18 +395,18 @@ fn fixed_call(name: String, args: List typed_ast.TypedExpr, locals: Dict Bool, w
       let Just te = bind_constraints(info.constraints, dict_constraints(args), w.subst.te, dict_empty()) else Nothing
       in Just(Fixed(info = info, evs = evs, te = te))
 
-export fn call_key(name: String, args: List typed_ast.TypedExpr, pos: source.SourcePos, locals: Dict Bool,
+export fn call_key(name: String, args: List typed_ast.TypedExpr, pos: source.SourcePos, locals: Dict String Bool,
                    w: Walk) -> Maybe Key =
   let Just f = fixed_call(name, args, locals, w) else Nothing
   in Just(make_key(name, f.evs, f.info.constraints, f.te, pos))
 
 # `call_key`'s text and name alone: no inferred types, no position.
-export fn call_key_id(name: String, args: List typed_ast.TypedExpr, locals: Dict Bool, w: Walk) -> Maybe KeyId =
+export fn call_key_id(name: String, args: List typed_ast.TypedExpr, locals: Dict String Bool, w: Walk) -> Maybe KeyId =
   let Just f = fixed_call(name, args, locals, w) else Nothing
   in Just(key_id(name, f.evs, f.info.constraints, f.te))
 
 fn note_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, pos: source.SourcePos,
-             locals: Dict Bool, w: Walk, acc: Sites) -> Sites =
+             locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
   let typed_ast.TVar name _ _ = callee else acc
   in
     match call_key(name, args, pos, locals, w) with
@@ -415,7 +415,7 @@ fn note_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, pos: s
 
 # A call to a class method: finished by the devirtualiser unless it takes a second
 # dictionary of its own.
-fn note_method(name: String, args: List typed_ast.TypedExpr, locals: Dict Bool, w: Walk, acc: Sites) -> Sites =
+fn note_method(name: String, args: List typed_ast.TypedExpr, locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
   let Nothing = dict_get(name, locals) else acc
       Nothing = dict_get(name, w.callees) else acc
       evs = call_evidence(args, w)
@@ -439,17 +439,17 @@ fn note_dict(c: ast.TypeConstraint, ev: typed_ast.Evidence, w: Walk, acc: Sites)
 # The program
 # ---------------------------------------------------------------------------
 
-fn callee_table(decls: List typed_ast.TypedDecl) -> Dict Callee =
+fn callee_table(decls: List typed_ast.TypedDecl) -> Dict String Callee =
   list_fold(\ (t, d) -> add_callee(d, t), dict_empty(), decls)
 
-fn add_callee(d: typed_ast.TypedDecl, table: Dict Callee) -> Dict Callee =
+fn add_callee(d: typed_ast.TypedDecl, table: Dict String Callee) -> Dict String Callee =
   match d with
   | typed_ast.TFnDecl name params ret effects (Cons c cs) body ->
       dict_set(name, Callee(constraints = Cons(c, cs), params = params, ret = ret, effects = effects,
                             body = body, nodes = typed_ast.decl_node_count(d)), table)
   | _ -> table
 
-fn method_table(decls: List typed_ast.TypedDecl) -> Dict Bool =
+fn method_table(decls: List typed_ast.TypedDecl) -> Dict String Bool =
   list_fold(\ (t, names) -> list_fold(\ (u, n) -> dict_set(n, true, u), t, names), dict_empty(),
             vec_to_list(dict_values(typed_ast.class_tables(decls).order)))
 
@@ -490,8 +490,8 @@ export type Declined (..) = (key: Key, why: String)
 # `closed_keys` counts `seen`, `declined_keys` counts `declined`. `order` holds the seen
 # keys, last admitted first; `declined_list` the declined ones, last declined first. `names`
 # maps the copy name of each seen key to its text.
-export type Closure (..) = (seen: Dict Seen, order: List Key, pending: List Key, declined: Dict Bool,
-                            declined_list: List Declined, names: Dict String, closed_keys: Int,
+export type Closure (..) = (seen: Dict String Seen, order: List Key, pending: List Key, declined: Dict String Bool,
+                            declined_list: List Declined, names: Dict String String, closed_keys: Int,
                             declined_keys: Int, nodes: Int, multi: Int, context: Int)
 
 fn closure_empty() -> Closure =
@@ -550,7 +550,7 @@ fn retract(k: Key, why: String, cl: Closure) -> Closure =
            closed_keys = cl.closed_keys - 1, declined_keys = cl.declined_keys + 1)
 
 # The same function earlier on the path, at instances `found` strictly contains.
-fn grows_on_path(found: Key, at: String, seen: Dict Seen) -> Bool =
+fn grows_on_path(found: Key, at: String, seen: Dict String Seen) -> Bool =
   match dict_get(at, seen) with
   | Nothing -> false
   | Just s ->

@@ -20,12 +20,12 @@ import stdlib.string as string
 # `--` end-of-options terminator (a lone `--`, or an empty key, is ignored).
 
 export type Args (..) =
-  | Args (Dict String) (List String)
+  | Args (Dict String String) (List String)
 
 export fn parse(tokens: List String) -> Args =
   parse_go(tokens, dict_empty(), Nil)
 
-fn parse_go(tokens: List String, opts: Dict String, pos_rev: List String) -> Args =
+fn parse_go(tokens: List String, opts: Dict String String, pos_rev: List String) -> Args =
   match tokens with
   | Nil -> Args(opts, list_reverse(pos_rev))
   | [tok | rest] ->

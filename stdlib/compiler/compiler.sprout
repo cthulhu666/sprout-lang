@@ -53,7 +53,7 @@ fn diag_error(pos: source.SourcePos, msg: String) -> Diagnostic =
 
 # The result of a compile/check request
 export type CompileResult (..) =
-  | CompileOk (Dict types.Scheme)
+  | CompileOk (Dict String types.Scheme)
   | CompileFail (List Diagnostic)
 
 # Header stripping is shared: source.strip_headers (line-preserving) is the
@@ -213,18 +213,18 @@ fn check_bundle_result(bundled: bundler.BundleResult, extra: List (String, types
 # the analysis service's ops, `dump_typed_names`. Re-expose the entry module's own names bare
 # so the API's contract is unchanged by how it is now implemented. Qualified keys are
 # kept as well, since imported names are only reachable that way.
-fn unqualify_entry_names(module_name: String, env: Dict types.Scheme) -> Dict types.Scheme =
+fn unqualify_entry_names(module_name: String, env: Dict String types.Scheme) -> Dict String types.Scheme =
   if module_name == "" then env
   else alias_entry_main(env, add_bare_aliases(vec_to_list(dict_entries(env)), module_name ++ ".", env))
 
 # The entry's `main` is `$entry.main` whatever the module is called, so no prefix strip
 # finds it.
-fn alias_entry_main(env: Dict types.Scheme, acc: Dict types.Scheme) -> Dict types.Scheme =
+fn alias_entry_main(env: Dict String types.Scheme, acc: Dict String types.Scheme) -> Dict String types.Scheme =
   match dict_get(source.entry_main_name, env) with
   | Nothing -> acc
   | Just scheme -> dict_set("main", scheme, acc)
 
-fn add_bare_aliases(entries: List (String, types.Scheme), prefix: String, acc: Dict types.Scheme) -> Dict types.Scheme =
+fn add_bare_aliases(entries: List (String, types.Scheme), prefix: String, acc: Dict String types.Scheme) -> Dict String types.Scheme =
   match entries with
   | Nil -> acc
   | Cons (key, scheme) rest ->
@@ -322,7 +322,7 @@ fn answer_in_buffer(src: String, expr: String, question: ast.Expr,
 # What a bare name was declared as. The name the bundler resolved it to is looked up first:
 # the text alone finds the prelude's `min` when an opened module declares its own, and the
 # question then answers with the wrong type.
-fn declared_scheme(question: ast.Expr, text: String, env: Dict types.Scheme) -> Maybe types.Scheme =
+fn declared_scheme(question: ast.Expr, text: String, env: Dict String types.Scheme) -> Maybe types.Scheme =
   match question with
   | ast.VarExpr resolved _ ->
       match env_scheme(resolved, env) with
@@ -338,7 +338,7 @@ fn is_prelude_private(question: ast.Expr) -> Bool =
 # The question passes the dictionary passes a declaration would. Only the dispatch
 # verifier sees a class method left at a type the expression does not fix
 # (`\x -> to_string(x)`): no dictionary argument marks it.
-fn scheme_of_answer(prog: typed_ast.TypedProgram, env: Dict types.Scheme,
+fn scheme_of_answer(prog: typed_ast.TypedProgram, env: Dict String types.Scheme,
                     answer: infer.QuestionResult) -> ExprSchemeResult !{IO} =
   do
     let infer.QuestionOk typed scheme = answer
@@ -358,7 +358,7 @@ fn scheme_of_answer(prog: typed_ast.TypedProgram, env: Dict types.Scheme,
 # Bare form FIRST: a named module's reference to a prelude name is unqualified and
 # must keep hitting the prelude's scheme rather than being re-sought under a
 # prefix it does not have.
-fn env_scheme(name: String, env: Dict types.Scheme) -> Maybe types.Scheme =
+fn env_scheme(name: String, env: Dict String types.Scheme) -> Maybe types.Scheme =
   match dict_get(name, env) with
   | Just scheme -> Just(with_class_constraint(name, scheme, env))
   | Nothing ->
@@ -375,7 +375,7 @@ fn env_scheme(name: String, env: Dict types.Scheme) -> Maybe types.Scheme =
 # Keyed by the name the scheme was found under: a user method's marker is canonical
 # (`@class:$entry.myshow`), and `unqualify_entry_names` aliases it with the method.
 # `infer.register_fn_decl_scheme` drops the marker for a function that takes the name.
-fn with_class_constraint(name: String, s: types.Scheme, env: Dict types.Scheme) -> types.Scheme =
+fn with_class_constraint(name: String, s: types.Scheme, env: Dict String types.Scheme) -> types.Scheme =
   match dict_get(types.class_marker_key(name), env) with
   | Nothing -> s
   | Just marker ->
@@ -432,7 +432,7 @@ export fn compile_file(path: source.FilePath) -> CompileResult !{IO} =
 # diagnostic list on the first failing stage.
 
 export type FullResult (..) =
-  | FullOk typed_ast.TypedProgram (Dict types.Scheme)
+  | FullOk typed_ast.TypedProgram (Dict String types.Scheme)
   | FullFail (List Diagnostic)
 
 export fn compile_full(path: source.FilePath, stdlib_root: source.StdlibRoot) -> FullResult !{IO} =
@@ -583,7 +583,7 @@ fn check_bundled(modules: List (List ast.Decl), extra: List (String, types.Schem
     | typed_ast.TypedOk typed_prog env -> resolve_checked(typed_prog, env)
 
 # The dictionary passes over a program that type-checked.
-fn resolve_checked(typed_prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> typed_ast.TypedResult !{IO} =
+fn resolve_checked(typed_prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =
   match resolve.resolve_program(typed_prog, env) with
   | resolve.ResolveErr pos msg -> typed_ast.TypedErr(pos, "check: " ++ msg)
   | resolve.ResolveOk resolved ->
@@ -601,7 +601,7 @@ fn resolve_checked(typed_prog: typed_ast.TypedProgram, env: Dict types.Scheme) -
 
 # The `let`s run in dependency order, which needs the resolved dictionaries to see the
 # methods a call reaches (docs/binding-group-inference-v0.md §7.5).
-fn ordered_checked(resolved: typed_ast.TypedProgram, env: Dict types.Scheme) -> typed_ast.TypedResult =
+fn ordered_checked(resolved: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedResult =
   match init_order.order_lets(resolved) with
   | Err (pos, msg) -> typed_ast.TypedErr(pos, "check: " ++ msg)
   | Ok ordered -> typed_ast.TypedOk(ordered, env)
@@ -630,19 +630,19 @@ fn lower_checked(check_result: typed_ast.TypedResult) -> typed_ast.TypedResult !
   typed_then(check_result, lower_passes(_, _))
 
 # The pipeline after the check: each stage runs only on the program the one before it kept.
-fn lower_passes(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> typed_ast.TypedResult !{IO} =
+fn lower_passes(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =
   do
     cfg <- opt_config.from_env()
     specialised <- specialise_checked(cfg, prog, env)
     scalared <- typed_then(specialised, scalar_checked(cfg, _, _))
     typed_then(scalared, lower_resolved(_, _))
 
-fn lower_resolved(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> typed_ast.TypedResult =
+fn lower_resolved(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedResult =
   typed_ast.TypedOk(lowering.lower_program(prog, env), env)
 
 # An error passes through; a program goes to `f` with its environment.
 fn typed_then(r: typed_ast.TypedResult,
-              f: typed_ast.TypedProgram -> Dict types.Scheme -> typed_ast.TypedResult !{IO})
+              f: typed_ast.TypedProgram -> Dict String types.Scheme -> typed_ast.TypedResult !{IO})
     -> typed_ast.TypedResult !{IO} =
   match r with
   | typed_ast.TypedErr pos msg -> typed_ast.TypedErr(pos, msg)
@@ -658,7 +658,7 @@ type PassRun = (program: typed_ast.TypedProgram, added: List typed_ast.TypedDecl
 # names the function and the call that produced the copy.
 fn copying_checked(cfg: opt_config.OptConfig, pass: opt_config.Pass, trace_var: String,
                    run: typed_ast.TypedProgram -> PassRun, prog: typed_ast.TypedProgram,
-                   env: Dict types.Scheme) -> typed_ast.TypedResult !{IO} =
+                   env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =
   if !opt_config.enabled(cfg, pass) then
     do
       _ <- report_opt_stats(cfg, pass, false, prog, prog)
@@ -686,10 +686,10 @@ fn noted_finding(found: Maybe (String, source.SourcePos, String), note_of: Strin
 # Scalar copies (docs/pointer-free-vectors-v0.md §4.3), after `specialise` so its copies are
 # candidates too.
 fn scalar_checked(cfg: opt_config.OptConfig, prog: typed_ast.TypedProgram,
-                  env: Dict types.Scheme) -> typed_ast.TypedResult !{IO} =
+                  env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =
   copying_checked(cfg, opt_config.Scalar, "SPROUT_TRACE_SCALAR", scalar_run(env, _), prog, env)
 
-fn scalar_run(env: Dict types.Scheme, prog: typed_ast.TypedProgram) -> PassRun =
+fn scalar_run(env: Dict String types.Scheme, prog: typed_ast.TypedProgram) -> PassRun =
   let out = scalar_copies.run(prog, env)
   in PassRun(program = out.program, added = out.added, trace = out.trace,
              note_of = scalar_copies.origin_note(out.analysis, _))
@@ -703,16 +703,16 @@ fn trace_switch(var: String, lines: List String) -> Unit !{IO} =
 # Specialisation (docs/specialisation-v0.md §4) on the resolved program, before dictionary
 # lowering.
 fn specialise_checked(cfg: opt_config.OptConfig, prog: typed_ast.TypedProgram,
-                      env: Dict types.Scheme) -> typed_ast.TypedResult !{IO} =
+                      env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =
   copying_checked(cfg, opt_config.Spec, "SPROUT_TRACE_SPEC", spec_run(env, _), prog, env)
 
-fn spec_run(env: Dict types.Scheme, prog: typed_ast.TypedProgram) -> PassRun =
+fn spec_run(env: Dict String types.Scheme, prog: typed_ast.TypedProgram) -> PassRun =
   let out = specialise.run(prog, env)
   in PassRun(program = out.program, added = out.added, trace = out.trace, note_of = spec_note(out.origins, _))
 
 # A finding is reported against the generic function and the call that made the copy, not the
 # mangled name. A direct call is held by "the program".
-fn spec_note(origins: Dict specialise.Origin, fn_name: String) -> Maybe String =
+fn spec_note(origins: Dict String specialise.Origin, fn_name: String) -> Maybe String =
   let Just o = dict_get(fn_name, origins) else Nothing
   in Just(spec_keys.copy_note(o.fn_name, o.site, maybe_with_default("the program", o.holder)))
 

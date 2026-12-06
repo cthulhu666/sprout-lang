@@ -1,0 +1,50 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.string as string
+
+# `Dict k v` and `Set a` over `Int`, `Double`, tuple and `deriving (Ord)` keys: ascending
+# order by `compare`, and the key first stored is the one kept (`-0.0` and `0.0` are equal
+# by `Eq` and `Ord`, and print differently).
+
+type Level (..) deriving (Eq, Ord, ToString) =
+  | Low
+  | Mid Int
+  | High
+
+fn neg_zero() -> Double = -1.0 * 0.0
+
+fn ints() -> Dict Int String = dict_from_list([(10, "ten"), (9, "nine"), (2, "two"), (-3, "minus")])
+
+fn keys_of(d: Dict k v) -> List k = vec_to_list(dict_keys(d))
+
+fn main() -> Unit !{IO} =
+  let d = ints()
+      by_double = dict_set(0.0, "second", dict_set(neg_zero(), "first", dict_empty()))
+      by_level = dict_from_list([(High, 3), (Mid(10), 2), (Low, 0), (Mid(9), 1)])
+      s = set_from_list([10, 9, 2, 9, -3])
+      zeros = set_insert(0.0, set_insert(neg_zero(), set_empty()))
+  in run_suite("dict_generic_keys", [
+    check_eq("Int keys ascend", dict_keys(d), foldable_to_vec([-3, 2, 9, 10])),
+    check_eq("9 before 10", keys_of(d), [-3, 2, 9, 10]),
+    check_eq("get by Int", dict_get(9, d), Just("nine")),
+    check_eq("get absent", dict_get(11, d), Nothing),
+    check_eq("remove", dict_keys(dict_remove(9, d)), foldable_to_vec([-3, 2, 10])),
+    check_eq("remove absent keeps the tree", dict_keys(dict_remove(5, d)), dict_keys(d)),
+    check_eq("fmap keeps Int keys", dict_keys(fmap(string.length, d)), dict_keys(d)),
+    check_eq("union right wins", dict_get(9, d ++ dict_set(9, "NINE", dict_empty())), Just("NINE")),
+    check_eq("filter", keys_of(filter(\v -> string.length(v) == 3, d)), [2, 10]),
+    check_eq("tuple keys",
+      keys_of(dict_from_list([((2, 1), 0), ((1, 9), 0), ((1, 10), 0), ((2, 0), 0)])),
+      [(1, 9), (1, 10), (2, 0), (2, 1)]),
+    check_eq("deriving Ord keys", keys_of(by_level), [Low, Mid(9), Mid(10), High]),
+    check_eq("Double key: size", vec_length(dict_keys(by_double)), 1),
+    check_eq("Double key: the first key stays", to_string(dict_keys(by_double)), "[-0.0]"),
+    check_eq("Double key: the value is replaced", dict_get(0.0, by_double), Just("second")),
+    check_eq("Set Int order", set_to_list(s), [-3, 2, 9, 10]),
+    check_eq("Set Int size", set_size(s), 4),
+    check_eq("Set Int member", set_member(2, s), true),
+    check_eq("Set Int remove", set_to_list(set_remove(9, s)), [-3, 2, 10]),
+    check_eq("Set Int union", set_to_list(set_union(s, set_from_list([5, 100]))), [-3, 2, 5, 9, 10, 100]),
+    check_eq("Set Int diff", set_to_list(set_diff(s, set_from_list([9, 2]))), [-3, 10]),
+    check_eq("Set Double: the first element stays", to_string(set_to_list(zeros)), "[-0.0]"),
+    check_eq("Set to_string", to_string(s), "{-3, 2, 9, 10}")
+  ])

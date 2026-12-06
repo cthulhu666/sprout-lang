@@ -29,7 +29,7 @@ export type HttpRequest =
 # buffer against). Filed in BACKLOG; a streaming API would yield `Bytes` chunks, so this type is on
 # the path to it rather than in its way.
 type HttpRequestMeta =
-  | HttpRequestMeta String (Dict String) Bytes
+  | HttpRequestMeta String (Dict String String) Bytes
 
 # Headers in the order the handler set them, a name possibly repeated (`add_header`). Cookies are
 # kept apart and typed, so `with_cookie` replaces one by name and only `render` turns one into text.
@@ -223,7 +223,7 @@ fn parse_header_pair(pair: (String, String)) -> Maybe (String, String) =
 fn parse_header_line(raw: String) -> Maybe (String, String) =
   and_then(parse_header_pair, string.split_once(":", raw))
 
-fn parse_header_lines(lines: Vec String, index: Int, total: Int, headers: Dict String) -> ServerResult (Dict String) =
+fn parse_header_lines(lines: Vec String, index: Int, total: Int, headers: Dict String String) -> ServerResult (Dict String String) =
   if index >= total then Ok(headers)
   else
     match vec_get(index, lines) with
@@ -262,14 +262,14 @@ fn parse_header_lines(lines: Vec String, index: Int, total: Int, headers: Dict S
 #
 # Every other field keeps the last-wins fold, and that IS lossy for a comma-list header sent as
 # repeats. Not a framing hazard; fixing it needs a list-valued header API (BACKLOG §2).
-fn fold_header(pair: (String, String), headers: Dict String) -> ServerResult (Dict String) =
+fn fold_header(pair: (String, String), headers: Dict String String) -> ServerResult (Dict String String) =
   match pair with
   | (name, value) ->
       match dict_get(name, headers) with
       | Nothing -> Ok(dict_set(name, value, headers))
       | Just prior -> fold_repeat(name, value, prior, headers)
 
-fn fold_repeat(name: String, value: String, prior: String, headers: Dict String) -> ServerResult (Dict String) =
+fn fold_repeat(name: String, value: String, prior: String, headers: Dict String String) -> ServerResult (Dict String String) =
   if name == "host" then Err(HttpInvalidRequest("duplicate Host header"))
   else if name == "content-length" && prior != value then
     Err(HttpInvalidRequest("conflicting Content-Length"))
@@ -277,7 +277,7 @@ fn fold_repeat(name: String, value: String, prior: String, headers: Dict String)
   else if name == "cookie" then Ok(dict_set(name, prior ++ "; " ++ value, headers))
   else Ok(dict_set(name, value, headers))
 
-fn parse_headers(raw: String) -> ServerResult (Dict String) =
+fn parse_headers(raw: String) -> ServerResult (Dict String String) =
   do
     lines <- split_header_lines(raw)
     parse_header_lines(lines, 0, vec_length(lines), dict_empty())
@@ -298,7 +298,7 @@ fn parse_headers(raw: String) -> ServerResult (Dict String) =
 # client that cannot know its length up front (a generator body, `curl -T -`, a streamed upload) uses
 # it. Decoding needs an incremental read path rather than the size-bounded buffer this file frames
 # against, so it is filed as its own change (BACKLOG §2) instead of being approximated here.
-fn parse_body_framing(headers: Dict String) -> ServerResult Int =
+fn parse_body_framing(headers: Dict String String) -> ServerResult Int =
   match dict_get("transfer-encoding", headers) with
   | Just _ -> Err(HttpUnsupportedTransferCoding)
   | Nothing -> parse_content_length(headers)
@@ -308,7 +308,7 @@ fn digit_byte(byte: Int) -> Bool =
 
 # RFC 9110 §8.6: Content-Length is 1*DIGIT. `parse_int` also takes a leading `-`, so `-0` would
 # pass as 0 where a stricter proxy refuses it. It answers Nothing on overflow.
-fn parse_content_length(headers: Dict String) -> ServerResult Int =
+fn parse_content_length(headers: Dict String String) -> ServerResult Int =
   match dict_get("content-length", headers) with
   | Nothing -> Ok(0)
   | Just raw ->
@@ -320,7 +320,7 @@ fn parse_content_length(headers: Dict String) -> ServerResult Int =
 # terminator ends at byte `body_start`. Both are cut at ASCII CRLFs, so decoding the two pieces
 # accepts exactly the blocks that decoding the whole would. A header-less request has an inverted
 # header window, which slices to empty.
-fn request_head(raw: Bytes, start: Int, body_start: Int) -> ServerResult (RequestLine, Dict String, Int) =
+fn request_head(raw: Bytes, start: Int, body_start: Int) -> ServerResult (RequestLine, Dict String String, Int) =
   match bytes.find_from(crlf(), start, raw) with
   | Nothing -> Err(HttpInvalidRequest("missing request line terminator"))
   | Just line_end ->
@@ -332,7 +332,7 @@ fn request_head(raw: Bytes, start: Int, body_start: Int) -> ServerResult (Reques
         content_length <- parse_body_framing(headers)
         Ok((req, headers, content_length))
 
-fn build_request(req: RequestLine, headers: Dict String, body: Bytes) -> HttpRequest =
+fn build_request(req: RequestLine, headers: Dict String String, body: Bytes) -> HttpRequest =
   match req with
   | RequestLine method pv ->
       match pv with
@@ -341,7 +341,7 @@ fn build_request(req: RequestLine, headers: Dict String, body: Bytes) -> HttpReq
 # The request, once `raw` holds its whole body; Nothing while it does not. `Content-Length` counts
 # bytes, and bytes past it belong to the next request. The body stays Bytes, so a count that splits
 # a codepoint parses here and fails in `request_body`.
-fn complete_request(raw: Bytes, body_start: Int, head: (RequestLine, Dict String, Int)) -> Maybe HttpRequest =
+fn complete_request(raw: Bytes, body_start: Int, head: (RequestLine, Dict String String, Int)) -> Maybe HttpRequest =
   if bytes.length(raw) - body_start >= content_length then
     Just(build_request(req, headers, bytes.slice(body_start, content_length, raw)))
   else Nothing
@@ -560,7 +560,7 @@ fn read_remaining_body(conn: borrowing TcpConnection, parts: List Builder, remai
 # charged for however long the headers took, and a client that stalls after its headers must still
 # be cut off.
 fn continue_read_request(conn: borrowing TcpConnection, raw: Bytes, body_start: Int,
-                         prefix: (RequestLine, Dict String, Int), config: ServerConfig) -> ServerResult (HttpRequest, (Bytes, Int)) !{IO} =
+                         prefix: (RequestLine, Dict String String, Int), config: ServerConfig) -> ServerResult (HttpRequest, (Bytes, Int)) !{IO} =
   if content_length > config.max_body_bytes then Err(HttpBodyTooLarge)
   else
     match complete_request(raw, body_start, prefix) with

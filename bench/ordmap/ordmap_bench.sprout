@@ -37,20 +37,20 @@ fn dkey(mode: Int, ks: Vec String, idx: Int, m: Int) -> String =
   else if mode == 1 then int_to_string(2 * idx + m)
   else int_to_string(idx / 64) ++ "," ++ int_to_string(2 * rem(idx, 64) + m)
 
-fn d_build(mode: Int, ks: Vec String, n: Int, j: Int, d: Dict Int) -> Dict Int =
+fn d_build(mode: Int, ks: Vec String, n: Int, j: Int, d: Dict String Int) -> Dict String Int =
   if j >= n then d
   else
     let idx = rem(j * 7919, n)
     in d_build(mode, ks, n, j + 1, dict_set(dkey(mode, ks, idx, 0), idx, d))
 
-fn d_rounds(mode: Int, ks: Vec String, n: Int, r: Int, last: Dict Int) -> Dict Int =
+fn d_rounds(mode: Int, ks: Vec String, n: Int, r: Int, last: Dict String Int) -> Dict String Int =
   if r <= 0 then last
   else d_rounds(mode, ks, n, r - 1, d_build(mode, ks, n, 0, dict_empty()))
 
-fn d_size(d: Dict Int) -> Int =
+fn d_size(d: Dict String Int) -> Int =
   vec_length(dict_keys(d))
 
-fn d_look(mode: Int, ks: Vec String, n: Int, m: Int, j: Int, iters: Int, d: Dict Int, acc: Int) -> Int =
+fn d_look(mode: Int, ks: Vec String, n: Int, m: Int, j: Int, iters: Int, d: Dict String Int, acc: Int) -> Int =
   if j >= iters then acc
   else
     let idx = rem(j * 6151, n)
@@ -58,7 +58,7 @@ fn d_look(mode: Int, ks: Vec String, n: Int, m: Int, j: Int, iters: Int, d: Dict
        | Just v -> d_look(mode, ks, n, m, j + 1, iters, d, acc + v)
        | Nothing -> d_look(mode, ks, n, m, j + 1, iters, d, acc + 1)
 
-fn d_prefix(ks: Vec String, n: Int, j: Int, iters: Int, d: Dict Int, acc: Int) -> Int =
+fn d_prefix(ks: Vec String, n: Int, j: Int, iters: Int, d: Dict String Int, acc: Int) -> Int =
   if j >= iters then acc
   else
     let idx = rem(j * 6151, n)

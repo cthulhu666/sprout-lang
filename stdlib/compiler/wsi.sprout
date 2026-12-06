@@ -20,7 +20,7 @@ export fn expand_program(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram
 
 # The store wrappers by name, and the program's `wrap`s and aliases read as the types they
 # stand for (a `wrap` over Int is a scalar store).
-type Stores (..) = (wrappers: Dict vec_wrappers.Wrapper, transparent: type_kind.TransparentTable)
+type Stores (..) = (wrappers: Dict String vec_wrappers.Wrapper, transparent: type_kind.TransparentTable)
 
 fn expand_decls(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl,
                 stores: Stores) -> typed_ast.TypedProgram =

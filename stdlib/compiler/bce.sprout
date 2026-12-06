@@ -224,7 +224,7 @@ fn merge_obs_lists(xs: List Obs, ys: List Obs) -> List Obs =
 fn unseen_list(n: Int) -> List Obs =
   if n <= 0 then Nil else Cons(obs_unseen(), unseen_list(n - 1))
 
-fn classify(pnames: List String, calls: List Call) -> Dict Cls =
+fn classify(pnames: List String, calls: List Call) -> Dict String Cls =
   let observed = list_fold(\ (acc, c) -> merge_obs_lists(acc, observe_call(pnames, c.args)),
                            unseen_list(list_length(pnames)), calls)
   in dict_from_list(zip_cls(pnames, observed))
@@ -248,7 +248,7 @@ fn calls_match_arity(n: Int, calls: List Call) -> Bool =
 
 # `allow_step` admits stepping parameters (an index); bounds may use only
 # invariant ones.
-fn to_lin(e: typed_ast.TypedExpr, cls: Dict Cls, allow_step: Bool) -> Maybe Lin =
+fn to_lin(e: typed_ast.TypedExpr, cls: Dict String Cls, allow_step: Bool) -> Maybe Lin =
   match e with
   | typed_ast.TInt n _ _ -> if abs_int(n) <= max_konst then Just(lin_const(n)) else Nothing
   | typed_ast.TVar p t _ -> if is_int(t) then atom_lin(p, dict_get(p, cls), allow_step) else Nothing
@@ -303,7 +303,7 @@ fn negate_op(op: String) -> String =
 
 fn is_order_op(op: String) -> Bool = op == "<" || op == "<=" || op == ">" || op == ">="
 
-fn is_step_param(p: String, cls: Dict Cls) -> Bool =
+fn is_step_param(p: String, cls: Dict String Cls) -> Bool =
   match dict_get(p, cls) with
   | Just (Step _) -> true
   | _ -> false
@@ -319,7 +319,7 @@ fn fact_of(d: String, op: String, bound: Maybe Lin) -> List Fact =
       else if op == ">=" then [Fact(param = d, upper = false, bound = b)]
       else Nil
 
-fn cmp_facts(op: String, l: typed_ast.TypedExpr, r: typed_ast.TypedExpr, cls: Dict Cls) -> List Fact =
+fn cmp_facts(op: String, l: typed_ast.TypedExpr, r: typed_ast.TypedExpr, cls: Dict String Cls) -> List Fact =
   if !is_order_op(op) then Nil
   else
     match l with
@@ -328,13 +328,13 @@ fn cmp_facts(op: String, l: typed_ast.TypedExpr, r: typed_ast.TypedExpr, cls: Di
         else mirrored_facts(op, l, r, cls)
     | _ -> mirrored_facts(op, l, r, cls)
 
-fn mirrored_facts(op: String, l: typed_ast.TypedExpr, r: typed_ast.TypedExpr, cls: Dict Cls) -> List Fact =
+fn mirrored_facts(op: String, l: typed_ast.TypedExpr, r: typed_ast.TypedExpr, cls: Dict String Cls) -> List Fact =
   match r with
   | typed_ast.TVar d t _ ->
       if is_int(t) && is_step_param(d, cls) then fact_of(d, flip_op(op), to_lin(l, cls, false)) else Nil
   | _ -> Nil
 
-fn facts_true(c: typed_ast.TypedExpr, cls: Dict Cls) -> List Fact =
+fn facts_true(c: typed_ast.TypedExpr, cls: Dict String Cls) -> List Fact =
   match c with
   | typed_ast.TBinary op l r _ _ ->
       if op == "&&" then list_append(facts_true(l, cls), facts_true(r, cls))
@@ -342,7 +342,7 @@ fn facts_true(c: typed_ast.TypedExpr, cls: Dict Cls) -> List Fact =
   | typed_ast.TUnary op x _ _ -> if op == "!" then facts_false(x, cls) else Nil
   | _ -> Nil
 
-fn facts_false(c: typed_ast.TypedExpr, cls: Dict Cls) -> List Fact =
+fn facts_false(c: typed_ast.TypedExpr, cls: Dict String Cls) -> List Fact =
   match c with
   | typed_ast.TBinary op l r _ _ ->
       if op == "||" then list_append(facts_false(l, cls), facts_false(r, cls))
@@ -354,7 +354,7 @@ fn facts_false(c: typed_ast.TypedExpr, cls: Dict Cls) -> List Fact =
 # The tables the scan and the rewrite read, and the access a call performs.
 # ---------------------------------------------------------------------------
 
-type Tables (..) = (wrappers: Dict vec_wrappers.Wrapper, projs: Set, fn_names: Set, ext_pure: Dict Bool,
+type Tables (..) = (wrappers: Dict String vec_wrappers.Wrapper, projs: Set String, fn_names: Set String, ext_pure: Dict String Bool,
                     transparent: type_kind.TransparentTable)
 
 fn shape_of(n: String, args: List typed_ast.TypedExpr, tables: Tables) -> Maybe vec_wrappers.Shape =
@@ -375,7 +375,7 @@ type Call (..) = (args: List typed_ast.TypedExpr, facts: List Fact)
 
 type Scan (..) = (ok: Bool, accs: List Acc, calls: List Call)
 
-type Ctx (..) = (self: String, cls: Dict Cls, tables: Tables, locals: Set)
+type Ctx (..) = (self: String, cls: Dict String Cls, tables: Tables, locals: Set String)
 
 fn scan_fail(sc: Scan) -> Scan = Scan(ok = false, accs = sc.accs, calls = sc.calls)
 
@@ -457,9 +457,9 @@ fn scan_access(n: String, args: List typed_ast.TypedExpr, ctx: Ctx, facts: List 
 # One condition of the entry test: lin >= 0 (kind 0) or lin < len(vec) (kind 1).
 type Req (..) = (kind: Int, lin: Lin, vec: Maybe typed_ast.TypedExpr)
 
-type Reqs (..) = (reqs: Dict Req, vecs: Dict typed_ast.TypedExpr)
+type Reqs (..) = (reqs: Dict String Req, vecs: Dict String typed_ast.TypedExpr)
 
-type Loop (..) = (cls: Dict Cls, cont: List Fact)
+type Loop (..) = (cls: Dict String Cls, cont: List Fact)
 
 fn req_nonneg(l: Lin) -> Req = Req(kind = 0, lin = l, vec = Nothing)
 
@@ -480,7 +480,7 @@ fn vec_key(e: typed_ast.TypedExpr) -> String =
   | _ -> "?"
 
 # An invariant vector: an invariant parameter, or a projection of one.
-fn vec_invariant(e: typed_ast.TypedExpr, cls: Dict Cls, projs: Set) -> Bool =
+fn vec_invariant(e: typed_ast.TypedExpr, cls: Dict String Cls, projs: Set String) -> Bool =
   match e with
   | typed_ast.TVar n _ _ ->
       match dict_get(n, cls) with
@@ -489,16 +489,16 @@ fn vec_invariant(e: typed_ast.TypedExpr, cls: Dict Cls, projs: Set) -> Bool =
   | typed_ast.TCall (typed_ast.TVar g _ _) [x] _ _ -> set_member(g, projs) && vec_invariant(x, cls, projs)
   | _ -> false
 
-fn step_of_param(p: String, cls: Dict Cls) -> Int =
+fn step_of_param(p: String, cls: Dict String Cls) -> Int =
   match dict_get(p, cls) with
   | Just (Step c) -> c
   | _ -> 0
 
 # Movement of a linear form per iteration.
-fn movement(l: Lin, cls: Dict Cls) -> Int =
+fn movement(l: Lin, cls: Dict String Cls) -> Int =
   list_fold(\ (acc, t) -> acc + term_movement(t, cls), 0, l.terms)
 
-fn term_movement(t: (String, Int), cls: Dict Cls) -> Int =
+fn term_movement(t: (String, Int), cls: Dict String Cls) -> Int =
   match t with
   | (n, c) -> c * step_of_param(n, cls)
 
@@ -507,10 +507,10 @@ type Driver (..) = (w: Lin, step: Int, needs_nonneg: Bool)
 
 # `cont` facts hold at every self-call, so they bound the previous iteration; the
 # current one is one step further, and iteration 0 needs W >= 0 from the entry test.
-fn drivers_from(facts: List Fact, cls: Dict Cls, cont: Bool) -> List Driver =
+fn drivers_from(facts: List Fact, cls: Dict String Cls, cont: Bool) -> List Driver =
   list_filter_map(driver_of(_, cls, cont), facts)
 
-fn driver_of(f: Fact, cls: Dict Cls, cont: Bool) -> Maybe Driver =
+fn driver_of(f: Fact, cls: Dict String Cls, cont: Bool) -> Maybe Driver =
   let s = step_of_param(f.param, cls)
   in if s == 0 || (s > 0) != f.upper then Nothing
      else
@@ -542,7 +542,7 @@ fn range_with(l: Lin, m: Int, dr: Driver) -> Maybe (Lin, Lin, List Req) =
          else Just((moved, l, extra))
 
 # The conditions that put one access in range, or the reason none can be derived.
-fn derive_access(a: Acc, lp: Loop, projs: Set, table: type_kind.TransparentTable) -> Result String (List Req) =
+fn derive_access(a: Acc, lp: Loop, projs: Set String, table: type_kind.TransparentTable) -> Result String (List Req) =
   if !vec_wrappers.shape_converts(table, a.shape) then Ok(Nil)
   else if !vec_invariant(a.shape.vec, lp.cls, projs) then
     Err("a vector operand is not an invariant parameter or a projection of one")
@@ -558,7 +558,7 @@ fn derive_range(vec: typed_ast.TypedExpr, l: Lin, mv: Int, facts: List Fact, lp:
     | Nothing -> Err("no exit test bounds an index that moves")
     | Just (lo, hi, extra) -> Ok(Cons(req_nonneg(lo), Cons(req_below(vec, hi), extra)))
 
-fn derive_all(accs: List Acc, lp: Loop, projs: Set, table: type_kind.TransparentTable,
+fn derive_all(accs: List Acc, lp: Loop, projs: Set String, table: type_kind.TransparentTable,
               acc: Reqs) -> Result String Reqs =
   match accs with
   | Nil -> Ok(acc)
@@ -591,24 +591,24 @@ fn cmp_expr(op: String, l: typed_ast.TypedExpr, r: typed_ast.TypedExpr, pos: sou
 
 fn int_expr(n: Int, pos: source.SourcePos) -> typed_ast.TypedExpr = typed_ast.TInt(n, types.type_int(), pos)
 
-fn atom_expr(p: String, ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn atom_expr(p: String, ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   typed_ast.TVar(p, type_of_param(p, ptypes), pos)
 
-fn type_of_param(p: String, ptypes: Dict types.Type) -> types.Type =
+fn type_of_param(p: String, ptypes: Dict String types.Type) -> types.Type =
   match dict_get(p, ptypes) with
   | Just t -> t
   | Nothing -> types.type_int()
 
-fn term_expr(t: (String, Int), ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn term_expr(t: (String, Int), ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   match t with
   | (n, c) ->
       if c == 1 then atom_expr(n, ptypes, pos)
       else typed_ast.TBinary("*", int_expr(c, pos), atom_expr(n, ptypes, pos), types.type_int(), pos)
 
-fn sum_expr(acc: typed_ast.TypedExpr, t: (String, Int), ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn sum_expr(acc: typed_ast.TypedExpr, t: (String, Int), ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   typed_ast.TBinary("+", acc, term_expr(t, ptypes, pos), types.type_int(), pos)
 
-fn lin_expr(l: Lin, ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn lin_expr(l: Lin, ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   match l.terms with
   | Nil -> int_expr(l.konst, pos)
   | [t | rest] ->
@@ -622,13 +622,13 @@ fn len_expr(vec: typed_ast.TypedExpr, pos: source.SourcePos) -> typed_ast.TypedE
 fn live_expr(vec: typed_ast.TypedExpr, pos: source.SourcePos) -> typed_ast.TypedExpr =
   typed_ast.TCall(typed_ast.TVar(live_callee, types.type_bool(), pos), [vec], types.type_bool(), pos)
 
-fn req_expr(r: Req, ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn req_expr(r: Req, ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   match r.vec with
   | Nothing -> cmp_expr("<=", int_expr(0, pos), lin_expr(r.lin, ptypes, pos), pos)
   | Just vec -> cmp_expr("<", lin_expr(r.lin, ptypes, pos), len_expr(vec, pos), pos)
 
 # `-B <= p && p <= B` for one atom.
-fn box_expr(p: String, ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn box_expr(p: String, ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   typed_ast.TBinary("&&",
     cmp_expr("<=", int_expr(0 - box_limit, pos), atom_expr(p, ptypes, pos), pos),
     cmp_expr("<=", atom_expr(p, ptypes, pos), int_expr(box_limit, pos), pos),
@@ -645,12 +645,12 @@ fn req_atoms(r: Req) -> List String = lin_atoms(r.lin)
 fn all_atoms(rs: List Req) -> List String =
   list_dedup(list_flat_map(req_atoms, rs))
 
-fn atoms_are_int(atoms: List String, ptypes: Dict types.Type) -> Bool =
+fn atoms_are_int(atoms: List String, ptypes: Dict String types.Type) -> Bool =
   match atoms with
   | Nil -> true
   | [a | rest] -> is_int(type_of_param(a, ptypes)) && atoms_are_int(rest, ptypes)
 
-fn entry_test(rs: Reqs, ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn entry_test(rs: Reqs, ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   let reqs = list_map(snd_req, vec_to_list(dict_entries(rs.reqs)))
       vecs = list_map(snd_expr, vec_to_list(dict_entries(rs.vecs)))
       atoms = all_atoms(reqs)
@@ -687,20 +687,20 @@ fn step_names(s: typed_ast.TypedDoStep) -> List String =
   | typed_ast.TDoLetStep n _ -> [n]
   | typed_ast.TDoExprStep _ -> Nil
 
-fn collect_binders(e: typed_ast.TypedExpr, acc: Set) -> Set =
+fn collect_binders(e: typed_ast.TypedExpr, acc: Set String) -> Set String =
   list_fold(\ (a, c) -> collect_binders(c, a),
             list_fold(\ (s, n) -> set_insert(n, s), acc, own_binders(e)),
             typed_ast.children(e))
 
-fn collect_ptypes(e: typed_ast.TypedExpr, pset: Set, acc: Dict types.Type) -> Dict types.Type =
+fn collect_ptypes(e: typed_ast.TypedExpr, pset: Set String, acc: Dict String types.Type) -> Dict String types.Type =
   list_fold(\ (a, c) -> collect_ptypes(c, pset, a), note_ptype(e, pset, acc), typed_ast.children(e))
 
-fn note_ptype(e: typed_ast.TypedExpr, pset: Set, acc: Dict types.Type) -> Dict types.Type =
+fn note_ptype(e: typed_ast.TypedExpr, pset: Set String, acc: Dict String types.Type) -> Dict String types.Type =
   match e with
   | typed_ast.TVar n t _ -> if set_member(n, pset) && !dict_member(n, acc) then dict_set(n, t, acc) else acc
   | _ -> acc
 
-fn any_member(names: List String, s: Set) -> Bool =
+fn any_member(names: List String, s: Set String) -> Bool =
   match names with
   | Nil -> false
   | [n | rest] -> set_member(n, s) || any_member(rest, s)
@@ -719,7 +719,7 @@ fn any_member(names: List String, s: Set) -> Bool =
 # this summary to see `unsafe_pure`.
 # ---------------------------------------------------------------------------
 
-fn safe_io_externs() -> Set =
+fn safe_io_externs() -> Set String =
   set_from_list(["vector_get_direct", "vector_mutset", "vec_make_filled", "ref_new", "ref_read",
                  "ref_write", "eprint", "print_str"])
 
@@ -730,15 +730,15 @@ fn note_unsafe(c: Calls) -> Calls = Calls(unsafe = true, callees = c.callees)
 
 fn note_callee(n: String, c: Calls) -> Calls = Calls(unsafe = c.unsafe, callees = Cons(n, c.callees))
 
-fn calls_in(e: typed_ast.TypedExpr, locals: Set, tables: Tables, acc: Calls) -> Calls =
+fn calls_in(e: typed_ast.TypedExpr, locals: Set String, tables: Tables, acc: Calls) -> Calls =
   list_fold(\ (a, c) -> calls_in(c, locals, tables, a), note_call(e, locals, tables, acc), typed_ast.children(e))
 
-fn note_call(e: typed_ast.TypedExpr, locals: Set, tables: Tables, acc: Calls) -> Calls =
+fn note_call(e: typed_ast.TypedExpr, locals: Set String, tables: Tables, acc: Calls) -> Calls =
   match e with
   | typed_ast.TCall callee args _ _ -> note_callee_kind(callee, list_length(args), locals, tables, acc)
   | _ -> acc
 
-fn note_callee_kind(callee: typed_ast.TypedExpr, argc: Int, locals: Set, tables: Tables, acc: Calls) -> Calls =
+fn note_callee_kind(callee: typed_ast.TypedExpr, argc: Int, locals: Set String, tables: Tables, acc: Calls) -> Calls =
   match callee with
   | typed_ast.TVar n _ _ ->
       if set_member(n, locals) then by_effect(callee, argc, acc)
@@ -766,21 +766,21 @@ fn decl_node(d: typed_ast.TypedDecl, tables: Tables) -> Maybe Node =
   | _ -> Nothing
 
 # name -> the functions that call it.
-fn reverse_edges(nodes: List Node) -> Dict (List String) =
+fn reverse_edges(nodes: List Node) -> Dict String (List String) =
   list_fold(\ (acc, n) -> list_fold(\ (a, callee) -> add_caller(callee, n.name, a), acc, n.calls.callees),
             dict_empty(), nodes)
 
-fn add_caller(callee: String, caller: String, acc: Dict (List String)) -> Dict (List String) =
+fn add_caller(callee: String, caller: String, acc: Dict String (List String)) -> Dict String (List String) =
   match dict_get(callee, acc) with
   | Just cs -> dict_set(callee, Cons(caller, cs), acc)
   | Nothing -> dict_set(callee, [caller], acc)
 
-fn callers_of(n: String, rev: Dict (List String)) -> List String =
+fn callers_of(n: String, rev: Dict String (List String)) -> List String =
   match dict_get(n, rev) with
   | Just cs -> cs
   | Nothing -> Nil
 
-fn mark_unsafe(queue: List String, rev: Dict (List String), marked: Set) -> Set =
+fn mark_unsafe(queue: List String, rev: Dict String (List String), marked: Set String) -> Set String =
   match queue with
   | Nil -> marked
   | [n | rest] ->
@@ -788,7 +788,7 @@ fn mark_unsafe(queue: List String, rev: Dict (List String), marked: Set) -> Set 
       else mark_unsafe(list_append(callers_of(n, rev), rest), rev, set_insert(n, marked))
 
 # The functions that can reach an unsafe call. A pure function cannot, so it has no node.
-fn may_change_length(decls: List typed_ast.TypedDecl, tables: Tables) -> Set =
+fn may_change_length(decls: List typed_ast.TypedDecl, tables: Tables) -> Set String =
   let nodes = list_filter_map(decl_node(_, tables), decls)
   in mark_unsafe(list_map(node_name, list_filter(node_is_unsafe, nodes)), reverse_edges(nodes), set_empty())
 
@@ -802,7 +802,7 @@ fn node_is_unsafe(n: Node) -> Bool = n.calls.unsafe
 
 type Cand (..) = (name: String, params: List ast.Param, ret: Maybe ast.TypeExpr,
                   eff: Maybe (List String), body: typed_ast.TypedExpr, test: typed_ast.TypedExpr,
-                  callee_ty: types.Type, ptypes: Dict types.Type, locals: Set, calls: Calls)
+                  callee_ty: types.Type, ptypes: Dict String types.Type, locals: Set String, calls: Calls)
 
 # What the analysis made of a loop worth reporting: a candidate, or why it was left alone.
 type Verdict (..) =
@@ -832,7 +832,7 @@ fn analyze_fn(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr, eff
      else analyze_loop(name, params, ret, eff, body, tables, locals, classify(pnames, first.calls))
 
 fn analyze_loop(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr, eff: Maybe (List String),
-                body: typed_ast.TypedExpr, tables: Tables, locals: Set, cls: Dict Cls) -> Maybe Verdict =
+                body: typed_ast.TypedExpr, tables: Tables, locals: Set String, cls: Dict String Cls) -> Maybe Verdict =
   let sc = scan(body, Ctx(self = name, cls = cls, tables = tables, locals = locals), true, Nil,
                 Scan(ok = true, accs = Nil, calls = Nil))
       lp = Loop(cls = cls, cont = continuation_facts(sc.calls))
@@ -850,7 +850,7 @@ fn list_any_converts(table: type_kind.TransparentTable, accs: List Acc) -> Bool 
   | [a | rest] -> vec_wrappers.shape_converts(table, a.shape) || list_any_converts(table, rest)
 
 fn finish_cand(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr, eff: Maybe (List String),
-               body: typed_ast.TypedExpr, locals: Set, rs: Reqs, tables: Tables) -> Maybe Verdict =
+               body: typed_ast.TypedExpr, locals: Set String, rs: Reqs, tables: Tables) -> Maybe Verdict =
   let ptypes = collect_ptypes(body, set_from_list(ast.param_names(params)), dict_empty())
       pos = typed_ast.typed_expr_pos(body)
       reqs = list_map(snd_req, vec_to_list(dict_entries(rs.reqs)))
@@ -873,7 +873,7 @@ fn prefer_found(a: types.Type, b: types.Type) -> types.Type = if is_int(a) then 
 # Rewriting: the clones, bottom-up.
 # ---------------------------------------------------------------------------
 
-type Rw (..) = (self: String, to: String, fast: Bool, tables: Tables, locals: Set)
+type Rw (..) = (self: String, to: String, fast: Bool, tables: Tables, locals: Set String)
 
 fn rewrite(e: typed_ast.TypedExpr, rw: Rw) -> typed_ast.TypedExpr =
   rewrite_node(typed_ast.map_children(rewrite(_, rw), e), rw)
@@ -906,7 +906,7 @@ fn unchecked_call(table: type_kind.TransparentTable, s: vec_wrappers.Shape, vt: 
 # The program.
 # ---------------------------------------------------------------------------
 
-fn param_var(p: ast.Param, ptypes: Dict types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
+fn param_var(p: ast.Param, ptypes: Dict String types.Type, pos: source.SourcePos) -> typed_ast.TypedExpr =
   match p with
   | ast.Param n _ _ -> typed_ast.TVar(n, type_of_param(n, ptypes), pos)
 
@@ -945,12 +945,12 @@ fn extern_purity(d: typed_ast.TypedDecl) -> Maybe (String, Bool) =
   | typed_ast.TExternFnDecl name _ _ eff -> Just((name, vec_wrappers.is_pure_decl(eff)))
   | _ -> Nothing
 
-fn cand_safe(c: Cand, unsafe_fns: Set) -> Bool =
+fn cand_safe(c: Cand, unsafe_fns: Set String) -> Bool =
   !c.calls.unsafe && !any_member(list_filter(is_other(c.name, _), c.calls.callees), unsafe_fns)
 
 fn is_other(self: String, n: String) -> Bool = n != self
 
-fn expand_decl(d: typed_ast.TypedDecl, accepted: Dict Cand, tables: Tables) -> List typed_ast.TypedDecl =
+fn expand_decl(d: typed_ast.TypedDecl, accepted: Dict String Cand, tables: Tables) -> List typed_ast.TypedDecl =
   match d with
   | typed_ast.TFnDecl name _ _ _ _ _ ->
       match dict_get(name, accepted) with
@@ -966,21 +966,21 @@ fn candidate_of(v: Verdict) -> Maybe Cand =
   | Skip _ _ -> Nothing
 
 # One line per reported loop, for SPROUT_TRACE_BCE.
-fn verdict_line(v: Verdict, unsafe_fns: Set) -> String =
+fn verdict_line(v: Verdict, unsafe_fns: Set String) -> String =
   match v with
   | Skip name reason -> "[bce] kept " ++ name ++ ": " ++ reason
   | Accept c ->
       if cand_safe(c, unsafe_fns) then "[bce] versioned " ++ c.name
       else "[bce] kept " ++ c.name ++ ": " ++ unsafe_reason(c, unsafe_fns)
 
-fn unsafe_reason(c: Cand, unsafe_fns: Set) -> String =
+fn unsafe_reason(c: Cand, unsafe_fns: Set String) -> String =
   if c.calls.unsafe then "its body can change a vector's length"
   else
     match list_filter(in_set(unsafe_fns, _), list_filter(is_other(c.name, _), c.calls.callees)) with
     | [callee | _] -> "it calls " ++ callee ++ ", which can change a vector's length"
     | Nil -> "its body can change a vector's length"
 
-fn in_set(s: Set, n: String) -> Bool = set_member(n, s)
+fn in_set(s: Set String, n: String) -> Bool = set_member(n, s)
 
 # Version every qualifying loop of the program, and report on each loop it looked at. A
 # program with none comes back as it was.

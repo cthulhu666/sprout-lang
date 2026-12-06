@@ -44,7 +44,7 @@ export fn bundle_program(modules: List (List ast.Decl)) -> ast.Program =
 # would skip it but has whole-second resolution and would miss a save-then-eval.
 # Overlay paths are never memoised: they are dirty by definition.
 export type LoadEnv (..) =
-  | LoadEnv (Dict String) (Ref (Dict (String, ParsedModule))) (Maybe module_loader.OpenTarget)
+  | LoadEnv (Dict String String) (Ref (Dict String (String, ParsedModule))) (Maybe module_loader.OpenTarget)
 
 export fn new_load_env() -> LoadEnv !{IO} =
   do
@@ -52,7 +52,7 @@ export fn new_load_env() -> LoadEnv !{IO} =
     LoadEnv(dict_empty(), parsed, Nothing)
 
 # A LoadEnv sharing this one's memos but reading the given in-memory sources first.
-export fn load_env_with_overlay(overlay: Dict String, base: LoadEnv) -> LoadEnv =
+export fn load_env_with_overlay(overlay: Dict String String, base: LoadEnv) -> LoadEnv =
   match base with
   | LoadEnv _ parsed opens -> LoadEnv(overlay, parsed, opens)
 
@@ -61,10 +61,10 @@ export fn load_env_with_open(target: module_loader.OpenTarget, base: LoadEnv) ->
   match base with
   | LoadEnv overlay parsed _ -> LoadEnv(overlay, parsed, Just(target))
 
-fn load_env_overlay(e: LoadEnv) -> Dict String =
+fn load_env_overlay(e: LoadEnv) -> Dict String String =
   match e with | LoadEnv o _ _ -> o
 
-fn load_env_parsed(e: LoadEnv) -> Ref (Dict (String, ParsedModule)) =
+fn load_env_parsed(e: LoadEnv) -> Ref (Dict String (String, ParsedModule)) =
   match e with | LoadEnv _ p _ -> p
 
 fn load_env_opens(e: LoadEnv) -> Maybe module_loader.OpenTarget =
@@ -100,9 +100,9 @@ type ParsedModule =
 # checks have to know the name exists.
 type ModuleSymbols =
   | ModuleSymbols
-      (Dict String) (Dict String) (Dict String)
-      (Dict String) (Dict String) (Dict String)
-      (Dict (Dict String)) (Dict (Dict String)) (List String)
+      (Dict String String) (Dict String String) (Dict String String)
+      (Dict String String) (Dict String String) (Dict String String)
+      (Dict String (Dict String String)) (Dict String (Dict String String)) (List String)
 
 # What one import binds, in one namespace.
 #
@@ -134,14 +134,14 @@ type ImportBinding =
 #
 # `foreign` is the private externs declared by OTHER modules, by name; see
 # `foreign_externs`.
-type ResolveCtx = (value_locals: Dict String, type_locals: Dict String,
-                   class_locals: Dict String,
-                   unqual_values: Dict String, unqual_types: Dict String,
-                   unqual_classes: Dict String,
-                   alias_val_exports: Dict (Dict String),
-                   alias_type_exports: Dict (Dict String),
-                   canonical_names: Dict String, prelude: PreludeNames,
-                   foreign: Dict PrivateExtern, extern_names: Set)
+type ResolveCtx = (value_locals: Dict String String, type_locals: Dict String String,
+                   class_locals: Dict String String,
+                   unqual_values: Dict String String, unqual_types: Dict String String,
+                   unqual_classes: Dict String String,
+                   alias_val_exports: Dict String (Dict String String),
+                   alias_type_exports: Dict String (Dict String String),
+                   canonical_names: Dict String String, prelude: PreludeNames,
+                   foreign: Dict String PrivateExtern, extern_names: Set String)
 
 # An extern a module may NOT reach unless it declares it too: the module that declares
 # it, and whether its signature writes `local` (which only changes the diagnostic).
@@ -150,7 +150,7 @@ type PrivateExtern = (declarer: String, name: String, writes_local: Bool)
 # What the bundle's extern declarations give each module's context: the externs it may
 # not reach, every extern's name (private or not) for the local rename, and the prelude externs
 # written without `export` that a module under the stdlib root may still reach.
-type BundleExterns = (private: List PrivateExtern, names: Set, stdlib_internal: Set)
+type BundleExterns = (private: List PrivateExtern, names: Set String, stdlib_internal: Set String)
 
 # The prelude's own symbol tables, held as they are, built once per bundle beside
 # `canonical`. `bare` is built from the externs, which are in no value table.
@@ -163,35 +163,35 @@ type BundleExterns = (private: List PrivateExtern, names: Set, stdlib_internal: 
 # A constructor is private to the prelude exactly then (docs/prelude-sealing-v0.md). Empty in
 # the prelude's own context and when the bundle has no prelude. A module on
 # `source.sealed_ctor_users` sees it without the constructors of the listed type.
-type PreludeNames = (values: Dict String, bare: Dict String, types: Dict String,
-                     classes: Dict String, unexported: Set, sealed_ctors: Dict String)
+type PreludeNames = (values: Dict String String, bare: Dict String String, types: Dict String String,
+                     classes: Dict String String, unexported: Set String, sealed_ctors: Dict String String)
 
 # ---------------------------------------------------------------------------
 # ModuleSymbols accessors
 # ---------------------------------------------------------------------------
 
-fn sym_value_locals(s: ModuleSymbols) -> Dict String =
+fn sym_value_locals(s: ModuleSymbols) -> Dict String String =
   match s with | ModuleSymbols v _ _ _ _ _ _ _ _ -> v
 
-fn sym_type_locals(s: ModuleSymbols) -> Dict String =
+fn sym_type_locals(s: ModuleSymbols) -> Dict String String =
   match s with | ModuleSymbols _ t _ _ _ _ _ _ _ -> t
 
-fn sym_class_locals(s: ModuleSymbols) -> Dict String =
+fn sym_class_locals(s: ModuleSymbols) -> Dict String String =
   match s with | ModuleSymbols _ _ c _ _ _ _ _ _ -> c
 
-fn sym_exported_vals(s: ModuleSymbols) -> Dict String =
+fn sym_exported_vals(s: ModuleSymbols) -> Dict String String =
   match s with | ModuleSymbols _ _ _ ev _ _ _ _ _ -> ev
 
-fn sym_exported_types(s: ModuleSymbols) -> Dict String =
+fn sym_exported_types(s: ModuleSymbols) -> Dict String String =
   match s with | ModuleSymbols _ _ _ _ et _ _ _ _ -> et
 
-fn sym_exported_cls(s: ModuleSymbols) -> Dict String =
+fn sym_exported_cls(s: ModuleSymbols) -> Dict String String =
   match s with | ModuleSymbols _ _ _ _ _ ec _ _ _ -> ec
 
-fn sym_class_methods(s: ModuleSymbols) -> Dict (Dict String) =
+fn sym_class_methods(s: ModuleSymbols) -> Dict String (Dict String String) =
   match s with | ModuleSymbols _ _ _ _ _ _ cm _ _ -> cm
 
-fn sym_ctor_exports(s: ModuleSymbols) -> Dict (Dict String) =
+fn sym_ctor_exports(s: ModuleSymbols) -> Dict String (Dict String String) =
   match s with | ModuleSymbols _ _ _ _ _ _ _ ce _ -> ce
 
 fn sym_extern_names(s: ModuleSymbols) -> List String =
@@ -201,10 +201,10 @@ fn sym_extern_names(s: ModuleSymbols) -> List String =
 # ResolveCtx updates
 # ---------------------------------------------------------------------------
 
-fn ctx_with_alias_val(c: ResolveCtx, alias: String, exports: Dict String) -> ResolveCtx =
+fn ctx_with_alias_val(c: ResolveCtx, alias: String, exports: Dict String String) -> ResolveCtx =
   c with (alias_val_exports = dict_set(alias, exports, c.alias_val_exports))
 
-fn ctx_with_alias_type(c: ResolveCtx, alias: String, exports: Dict String) -> ResolveCtx =
+fn ctx_with_alias_type(c: ResolveCtx, alias: String, exports: Dict String String) -> ResolveCtx =
   c with (alias_type_exports = dict_set(alias, exports, c.alias_type_exports))
 
 fn ctx_with_unqual_value(c: ResolveCtx, name: String, canonical: String) -> ResolveCtx =
@@ -244,7 +244,7 @@ fn str_list_member(name: String, lst: List String) -> Bool =
   | Cons h t -> if h == name then true else str_list_member(name, t)
 
 # `maybe_with_default` would box the `dict_get` result; matching it in place does not.
-fn dict_get_or(key: String, d: Dict String, default: String) -> String =
+fn dict_get_or(key: String, d: Dict String String, default: String) -> String =
   match dict_get(key, d) with
   | Nothing -> default
   | Just v -> v
@@ -934,10 +934,10 @@ fn parse_prelude(path: String, src: String, load_env: LoadEnv) -> (Maybe LoadIss
 # Symbol table building
 # ---------------------------------------------------------------------------
 
-fn build_all_symbols(modules: List ParsedModule, entry_path: String) -> Dict ModuleSymbols =
+fn build_all_symbols(modules: List ParsedModule, entry_path: String) -> Dict String ModuleSymbols =
   build_symbols_acc(modules, entry_path, dict_empty())
 
-fn build_symbols_acc(modules: List ParsedModule, entry_path: String, acc: Dict ModuleSymbols) -> Dict ModuleSymbols =
+fn build_symbols_acc(modules: List ParsedModule, entry_path: String, acc: Dict String ModuleSymbols) -> Dict String ModuleSymbols =
   match modules with
   | Nil -> acc
   | Cons mod rest ->
@@ -1078,7 +1078,7 @@ fn add_class_to_symbols(mod_name: String, name: String, methods: List ast.ClassM
   where canonical = canonical_of(mod_name, name)
         method_map = fold(add_method_canonical(mod_name, _, _), dict_empty(), methods)
 
-fn add_method_canonical(mod_name: String, acc: Dict String, method: ast.ClassMethodSig) -> Dict String =
+fn add_method_canonical(mod_name: String, acc: Dict String String, method: ast.ClassMethodSig) -> Dict String String =
   dict_set(name, canonical_of(mod_name, name), acc)
   where name = method_sig_name(method)
 
@@ -1105,7 +1105,7 @@ fn add_type_to_symbols(mod_name: String, type_name: String, ctors: List ast.Type
         is_type_exported = str_list_member(type_name, exported)
         export_ctors = str_list_member(type_name, ctor_types)
 
-fn add_ctors(mod_name: String, ctors: List ast.TypeConstructor, export_ctors: Bool, vl: Dict String, ev: Dict String, ctor_map: Dict String) -> (Dict String, Dict String, Dict String) =
+fn add_ctors(mod_name: String, ctors: List ast.TypeConstructor, export_ctors: Bool, vl: Dict String String, ev: Dict String String, ctor_map: Dict String String) -> (Dict String String, Dict String String, Dict String String) =
   match ctors with
   | Nil -> (vl, ev, ctor_map)
   | Cons ctor rest ->
@@ -1121,7 +1121,7 @@ fn add_ctors(mod_name: String, ctors: List ast.TypeConstructor, export_ctors: Bo
 # Resolution context from imports
 # ---------------------------------------------------------------------------
 
-fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String,
+fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict String ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String String,
                      prelude: PreludeNames, externs: BundleExterns) -> ResolveCtx =
   match mod with
   | ParsedModule mod_name path specs _ _ _ ->
@@ -1142,11 +1142,11 @@ fn build_resolve_ctx(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: 
               extern_names = externs.names))
 
 # The externs of the module an open import opens, which the opening module reaches as its own.
-fn opened_extern_names(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn opened_extern_names(specs: List module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                        roots: module_loader.ModuleRoots) -> List String =
   list_flat_map(opened_externs_of(_, all_symbols, roots), specs)
 
-fn opened_externs_of(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn opened_externs_of(spec: module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                      roots: module_loader.ModuleRoots) -> List String =
   match spec with
   | module_loader.ImportOpen _ _ _ ->
@@ -1166,8 +1166,8 @@ type ExternFact = (declarer: String, path: String, name: String, in_prelude: Boo
 
 # Every extern declaration in the bundle. The contexts are built without private
 # externs: those only rename value names, never type names.
-fn extern_facts_of(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
-                   roots: module_loader.ModuleRoots, canonical: Dict String,
+fn extern_facts_of(modules: List ParsedModule, all_symbols: Dict String ModuleSymbols,
+                   roots: module_loader.ModuleRoots, canonical: Dict String String,
                    prelude: PreludeNames) -> List ExternFact =
   list_flat_map(extern_facts_in_module(prelude_path(roots.stdlib_root), _, defs, ctx_of), modules)
   where ctx_of = build_resolve_ctx(_, all_symbols, roots, canonical, prelude, no_externs())
@@ -1201,7 +1201,7 @@ fn local_name_of(f: ExternFact) -> Maybe String =
 fn exported_name_of(f: ExternFact) -> Maybe String =
   if f.written_export then Just(f.name) else Nothing
 
-fn private_extern_of(locals: Set, exported: Set, f: ExternFact) -> Maybe PrivateExtern =
+fn private_extern_of(locals: Set String, exported: Set String, f: ExternFact) -> Maybe PrivateExtern =
   if set_member(f.name, locals) then Just(PrivateExtern(declarer = f.declarer, name = f.name, writes_local = true))
   else if set_member(f.name, exported) then Nothing
   else Just(PrivateExtern(declarer = f.declarer, name = f.name, writes_local = false))
@@ -1240,11 +1240,11 @@ fn export_local_error_of(f: ExternFact) -> Maybe (String, source.SourcePos, Stri
 # Canonical type name -> the qualified type expressions of its definition: an
 # alias's right-hand side, every constructor field, every record field, or the
 # wrapped type.
-fn type_bodies(modules: List ParsedModule, ctx_of: ParsedModule -> ResolveCtx) -> Dict (List ast.TypeExpr) =
+fn type_bodies(modules: List ParsedModule, ctx_of: ParsedModule -> ResolveCtx) -> Dict String (List ast.TypeExpr) =
   fold(add_module_defs(ctx_of, _, _), dict_empty(), modules)
 
-fn add_module_defs(ctx_of: ParsedModule -> ResolveCtx, acc: Dict (List ast.TypeExpr),
-                   mod: ParsedModule) -> Dict (List ast.TypeExpr) =
+fn add_module_defs(ctx_of: ParsedModule -> ResolveCtx, acc: Dict String (List ast.TypeExpr),
+                   mod: ParsedModule) -> Dict String (List ast.TypeExpr) =
   match mod with
   | ParsedModule _ _ _ _ _ decls ->
       if any(defines_type, decls) then fold(add_type_bodies(ctx_of(mod), _, _), acc, decls) else acc
@@ -1261,7 +1261,7 @@ fn defines_type(d: ast.Decl) -> Bool =
   | ast.ClassDecl _ _ _ _ _ -> false
   | ast.InstanceDecl _ _ _ _ _ -> false
 
-fn add_type_bodies(ctx: ResolveCtx, acc: Dict (List ast.TypeExpr), d: ast.Decl) -> Dict (List ast.TypeExpr) =
+fn add_type_bodies(ctx: ResolveCtx, acc: Dict String (List ast.TypeExpr), d: ast.Decl) -> Dict String (List ast.TypeExpr) =
   match d with
   | ast.AliasDecl name _ rhs _ -> add_type_body(ctx, name, [rhs], acc)
   | ast.TypeDecl name _ ctors _ _ _ _ -> add_type_body(ctx, name, list_flat_map(ctor_field_types, ctors), acc)
@@ -1274,7 +1274,7 @@ fn add_type_bodies(ctx: ResolveCtx, acc: Dict (List ast.TypeExpr), d: ast.Decl) 
   | ast.InstanceDecl _ _ _ _ _ -> acc
 
 fn add_type_body(ctx: ResolveCtx, name: String, bodies: List ast.TypeExpr,
-                 acc: Dict (List ast.TypeExpr)) -> Dict (List ast.TypeExpr) =
+                 acc: Dict String (List ast.TypeExpr)) -> Dict String (List ast.TypeExpr) =
   dict_set(dict_get_or(name, ctx.type_locals, name), list_map(qualify_type_expr(ctx, _), bodies), acc)
 
 fn ctor_field_types(c: ast.TypeConstructor) -> List ast.TypeExpr =
@@ -1285,7 +1285,7 @@ fn record_field_type(f: ast.RecordFieldDecl) -> ast.TypeExpr =
   match f with
   | ast.RecordFieldDecl _ te -> te
 
-fn extern_facts_in_module(prelude_file: String, mod: ParsedModule, defs: Dict (List ast.TypeExpr),
+fn extern_facts_in_module(prelude_file: String, mod: ParsedModule, defs: Dict String (List ast.TypeExpr),
                          ctx_of: ParsedModule -> ResolveCtx) -> List ExternFact =
   match mod with
   | ParsedModule mod_name path _ _ _ decls ->
@@ -1299,7 +1299,7 @@ fn is_extern_decl(d: ast.Decl) -> Bool =
   | _ -> false
 
 fn extern_fact_in(mod_name: String, path: String, in_prelude: Bool, ctx: ResolveCtx,
-                  defs: Dict (List ast.TypeExpr), d: ast.Decl) -> Maybe ExternFact =
+                  defs: Dict String (List ast.TypeExpr), d: ast.Decl) -> Maybe ExternFact =
   match d with
   | ast.ExternFnDecl name params ret _ _ visibility pos ->
       Just(ExternFact(declarer = mod_name, path = path, name = name, in_prelude = in_prelude,
@@ -1313,18 +1313,18 @@ fn is_exported_extern(v: ast.Visibility) -> Bool =
   | ast.Exported -> true
   | ast.Private -> false
 
-fn param_writes_local(ctx: ResolveCtx, defs: Dict (List ast.TypeExpr), p: ast.Param) -> Bool =
+fn param_writes_local(ctx: ResolveCtx, defs: Dict String (List ast.TypeExpr), p: ast.Param) -> Bool =
   match p with
   | ast.Param _ te mode -> ast.mode_is_local(mode) || type_writes_local(ctx, defs, te)
 
-fn type_writes_local(ctx: ResolveCtx, defs: Dict (List ast.TypeExpr), te: Maybe ast.TypeExpr) -> Bool =
+fn type_writes_local(ctx: ResolveCtx, defs: Dict String (List ast.TypeExpr), te: Maybe ast.TypeExpr) -> Bool =
   match te with
   | Nothing -> false
   | Just written -> reaches_local(defs, [qualify_type_expr(ctx, written)], set_empty())
 
 # A worklist over every type expression the signature reaches. Each definition is
 # expanded once, so a shared type costs one visit and a recursive one ends.
-fn reaches_local(defs: Dict (List ast.TypeExpr), pending: List ast.TypeExpr, seen: Set) -> Bool =
+fn reaches_local(defs: Dict String (List ast.TypeExpr), pending: List ast.TypeExpr, seen: Set String) -> Bool =
   match pending with
   | Nil -> false
   | Cons te rest ->
@@ -1340,7 +1340,7 @@ fn reaches_local(defs: Dict (List ast.TypeExpr), pending: List ast.TypeExpr, see
       | ast.TypeThunk r _ -> reaches_local(defs, Cons(r, rest), seen)
 
 # A type parameter or a builtin type has no definition to expand.
-fn def_bodies(name: String, defs: Dict (List ast.TypeExpr)) -> List ast.TypeExpr =
+fn def_bodies(name: String, defs: Dict String (List ast.TypeExpr)) -> List ast.TypeExpr =
   match dict_get(name, defs) with
   | Just bodies -> bodies
   | Nothing -> Nil
@@ -1356,16 +1356,16 @@ fn own_externs_of(mod_name: String, declared: List String) -> List String =
 # declaring it is the module's own claim about it. `internal` is what the module reaches
 # without declaring it: the prelude's unexported externs, for a stdlib module. When several
 # modules declare a name, the first declarer is the one an error names.
-fn foreign_externs(own: List String, internal: Set, externs: List PrivateExtern) -> Dict PrivateExtern =
+fn foreign_externs(own: List String, internal: Set String, externs: List PrivateExtern) -> Dict String PrivateExtern =
   fold(add_foreign_extern(own, internal, _, _), dict_empty(), externs)
 
-fn add_foreign_extern(own: List String, internal: Set, acc: Dict PrivateExtern, entry: PrivateExtern) -> Dict PrivateExtern =
+fn add_foreign_extern(own: List String, internal: Set String, acc: Dict String PrivateExtern, entry: PrivateExtern) -> Dict String PrivateExtern =
   if str_list_member(entry.name, own) || set_member(entry.name, internal) || dict_member(entry.name, acc) then acc
   else dict_set(entry.name, entry, acc)
 
 # Found by path, as `prelude_type_names` does. Empty when the bundle has no
 # prelude, as under `no_prelude`.
-fn prelude_names(modules: List ParsedModule, all_symbols: Dict ModuleSymbols, stdlib_root: String) -> PreludeNames =
+fn prelude_names(modules: List ParsedModule, all_symbols: Dict String ModuleSymbols, stdlib_root: String) -> PreludeNames =
   match dict_get(prelude_path(stdlib_root), all_symbols) with
   | Nothing -> no_prelude_names()
   | Just syms ->
@@ -1388,10 +1388,10 @@ fn prelude_seen_from(path: String, mod_name: String, stdlib_root: String, names:
   else names with (sealed_ctors = sealed_for(mod_name, names.sealed_ctors))
 
 # `sealed` without the constructors of the types `mod_name` may write.
-fn sealed_for(mod_name: String, sealed: Dict String) -> Dict String =
+fn sealed_for(mod_name: String, sealed: Dict String String) -> Dict String String =
   fold(\ (acc, entry) -> keep_sealed(mod_name, acc, entry), dict_empty(), vec_to_list(dict_entries(sealed)))
 
-fn keep_sealed(mod_name: String, acc: Dict String, entry: (String, String)) -> Dict String =
+fn keep_sealed(mod_name: String, acc: Dict String String, entry: (String, String)) -> Dict String String =
   match entry with
   | (ctor, type_name) ->
       if source.may_write_sealed_ctor(mod_name, type_name) then acc else dict_set(ctor, type_name, acc)
@@ -1399,7 +1399,7 @@ fn keep_sealed(mod_name: String, acc: Dict String, entry: (String, String)) -> D
 # Types, constructors, classes and externs are not in the set: the prelude has no
 # unexported type or class, a constructor has its own table (`sealed_ctors_of`), and an
 # extern is outside the module system (spec-v0 §3.1).
-fn unexported_fns_and_lets(prelude: Maybe ParsedModule, public: Dict String) -> Set =
+fn unexported_fns_and_lets(prelude: Maybe ParsedModule, public: Dict String String) -> Set String =
   match prelude with
   | Nothing -> set_empty()
   | Just (ParsedModule _ _ _ _ _ decls) ->
@@ -1424,12 +1424,12 @@ fn fn_or_let_name(d: ast.Decl) -> List String =
 # The constructors of every prelude type whose declaration has no `(..)`, keyed to the type.
 # Like `unexported_fns_and_lets`, every variant is listed, so a new declaration kind has to
 # decide whether its constructor can be sealed.
-fn sealed_ctors_of(prelude: Maybe ParsedModule) -> Dict String =
+fn sealed_ctors_of(prelude: Maybe ParsedModule) -> Dict String String =
   match prelude with
   | Nothing -> dict_empty()
   | Just (ParsedModule _ _ _ _ ctor_types decls) -> fold(add_sealed_ctors(ctor_types, _, _), dict_empty(), decls)
 
-fn add_sealed_ctors(open_types: List String, acc: Dict String, d: ast.Decl) -> Dict String =
+fn add_sealed_ctors(open_types: List String, acc: Dict String String, d: ast.Decl) -> Dict String String =
   match d with
   | ast.TypeDecl name _ ctors _ _ _ _ ->
       if str_list_member(name, open_types) then acc
@@ -1444,7 +1444,7 @@ fn add_sealed_ctors(open_types: List String, acc: Dict String, d: ast.Decl) -> D
   | ast.AliasDecl _ _ _ _ -> acc
 
 # A record or a wrap has one constructor, named after its type.
-fn seal_own_name(open_types: List String, name: String, acc: Dict String) -> Dict String =
+fn seal_own_name(open_types: List String, name: String, acc: Dict String String) -> Dict String String =
   if str_list_member(name, open_types) then acc else dict_set(name, name, acc)
 
 fn ctor_decl_name(c: ast.TypeConstructor) -> String =
@@ -1464,10 +1464,10 @@ fn prelude_type(names: PreludeNames, name: String) -> Maybe String =
 #
 # Deliberately drawn from the `*_locals` tables, not the `exported_*` ones. A
 # PRIVATE name is exactly the one this rule has to catch.
-fn all_canonical_names(all_symbols: Dict ModuleSymbols) -> Dict String =
+fn all_canonical_names(all_symbols: Dict String ModuleSymbols) -> Dict String String =
   vec_fold(add_module_canonical, dict_empty(), dict_values(all_symbols))
 
-fn add_module_canonical(acc: Dict String, syms: ModuleSymbols) -> Dict String =
+fn add_module_canonical(acc: Dict String String, syms: ModuleSymbols) -> Dict String String =
   add_canonical(sym_class_locals(syms),
     add_canonical(sym_type_locals(syms),
       add_canonical(sym_value_locals(syms), acc)))
@@ -1475,13 +1475,13 @@ fn add_module_canonical(acc: Dict String, syms: ModuleSymbols) -> Dict String =
 # The VALUES of a locals table are the canonical names; the keys are the bare
 # ones. Undotted values are skipped — a headerless module's names are canonical
 # AND bare, and marking those would take every ordinary reference with them.
-fn add_canonical(src: Dict String, acc: Dict String) -> Dict String =
+fn add_canonical(src: Dict String String, acc: Dict String String) -> Dict String String =
   vec_fold(add_canonical_name, acc, dict_values(src))
 
 # The value of a short-form entry in the canonical table; a full name has "".
 let short_form_tag: String = "short"
 
-fn add_canonical_name(acc: Dict String, canonical: String) -> Dict String =
+fn add_canonical_name(acc: Dict String String, canonical: String) -> Dict String String =
   if str_find(canonical, ".") == -1 then acc
   else dict_set(canonical, "", add_short_canonical(acc, canonical))
 
@@ -1493,19 +1493,19 @@ fn add_canonical_name(acc: Dict String, canonical: String) -> Dict String =
 # full canonical name. `guard_canonical` marks a short form only when its head is not an
 # import alias, because after `import stdlib.string as string` the name `string.helper`
 # is read through the alias, not as a canonical name.
-fn add_short_canonical(acc: Dict String, canonical: String) -> Dict String =
+fn add_short_canonical(acc: Dict String String, canonical: String) -> Dict String String =
   if string.starts_with("stdlib.", canonical) then dict_set(str_slice(canonical, 7, str_len(canonical)), short_form_tag, acc)
   else acc
 
 
-fn apply_imports_to_ctx(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, ctx: ResolveCtx) -> ResolveCtx =
+fn apply_imports_to_ctx(specs: List module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols, roots: module_loader.ModuleRoots, ctx: ResolveCtx) -> ResolveCtx =
   match specs with
   | Nil -> ctx
   | Cons spec rest ->
       apply_imports_to_ctx(rest, all_symbols, roots,
         apply_one_import(spec, all_symbols, roots, ctx))
 
-fn apply_one_import(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, ctx: ResolveCtx) -> ResolveCtx =
+fn apply_one_import(spec: module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols, roots: module_loader.ModuleRoots, ctx: ResolveCtx) -> ResolveCtx =
   let Just symbols = spec_symbols(spec, all_symbols, roots) else ctx
   in match spec with
      | module_loader.ImportAlias _ alias _ ->
@@ -1526,7 +1526,7 @@ fn ctx_with_open(symbols: ModuleSymbols, c: ResolveCtx) -> ResolveCtx =
           unqual_types = c.unqual_types ++ sym_type_locals(symbols),
           unqual_classes = c.unqual_classes ++ sym_class_locals(symbols))
 
-fn merge_type_exports(symbols: ModuleSymbols) -> Dict String =
+fn merge_type_exports(symbols: ModuleSymbols) -> Dict String String =
   sym_exported_types(symbols) ++ sym_exported_cls(symbols)
 
 fn apply_selective_names(names: List String, symbols: ModuleSymbols, ctx: ResolveCtx) -> ResolveCtx =
@@ -1607,13 +1607,13 @@ fn apply_import_binding(b: ImportBinding, ctx: ResolveCtx) -> ResolveCtx =
 # Both are checked here instead, over the bindings resolution actually makes, so
 # a name that arrives through `(..)` on a type import is covered like any other.
 
-fn spec_symbols(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn spec_symbols(spec: module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                 roots: module_loader.ModuleRoots) -> Maybe ModuleSymbols =
   match spec_to_path(spec, roots) with
   | Nothing -> Nothing
   | Just mod_path -> dict_get(mod_path, all_symbols)
 
-fn spec_bindings(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn spec_bindings(spec: module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                  roots: module_loader.ModuleRoots) -> List ImportBinding =
   # An unresolvable module contributes nothing: collect_modules has already
   # reported it, and a second message about the same line would only distract.
@@ -1631,11 +1631,11 @@ fn selective_names_bindings(names: List String, symbols: ModuleSymbols) -> List 
       list_append(selective_name_bindings(name, symbols), selective_names_bindings(rest, symbols))
 
 # Each binding with the position of the import that makes it.
-fn all_import_bindings(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn all_import_bindings(specs: List module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                        roots: module_loader.ModuleRoots) -> List(source.SourcePos, ImportBinding) =
   list_flat_map(\spec -> placed_bindings(spec, all_symbols, roots), specs)
 
-fn placed_bindings(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn placed_bindings(spec: module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                    roots: module_loader.ModuleRoots) -> List(source.SourcePos, ImportBinding) =
   [(module_loader.import_pos(spec), b) for b in spec_bindings(spec, all_symbols, roots)]
 
@@ -1643,7 +1643,7 @@ fn placed_bindings(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbo
 # was already bound to. The same symbol twice is legal — importing one name by
 # two routes leaves nothing ambiguous. A module prefix is compared by the module's
 # path, so `import stdlib.math.int as m` and `import math.int as m` agree.
-fn first_import_conflict(bindings: List (source.SourcePos, ImportBinding), seen: Dict ImportBinding) -> Maybe(source.SourcePos, ImportBinding, ImportBinding) =
+fn first_import_conflict(bindings: List (source.SourcePos, ImportBinding), seen: Dict String ImportBinding) -> Maybe(source.SourcePos, ImportBinding, ImportBinding) =
   match bindings with
   | Nil -> Nothing
   | Cons (pos, b) rest ->
@@ -1722,7 +1722,7 @@ fn method_class(name: String, symbols: ModuleSymbols) -> Maybe String =
   let Just(class_name, _) = find(declares_method(name, _), vec_to_list(dict_entries(sym_class_methods(symbols)))) else Nothing
   in Just(class_name)
 
-fn declares_method(name: String, entry: (String, Dict String)) -> Bool =
+fn declares_method(name: String, entry: (String, Dict String String)) -> Bool =
   match entry with | (_, methods) -> dict_member(name, methods)
 
 fn unexported_name_message(path: String, mod_name: String, name: String, symbols: ModuleSymbols) -> String =
@@ -1747,18 +1747,18 @@ fn conflict_message(path: String, b: ImportBinding, previous: ImportBinding) -> 
 
 # Nothing for a whole-module import (it lists no names) and for a module that did
 # not resolve, so the three guards read as one "or this spec has nothing to say".
-fn unknown_name_in_spec(spec: module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn unknown_name_in_spec(spec: module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                         roots: module_loader.ModuleRoots, path: String) -> Maybe LoadIssue =
   let module_loader.ImportSelective mod_name names pos = spec else Nothing
       Just symbols = spec_symbols(spec, all_symbols, roots) else Nothing
       Just name = first_unbound_name(names, symbols) else Nothing
   in Just(LoadIssue(path, pos, unknown_import_message(path, mod_name, name, symbols)))
 
-fn first_unknown_import(specs: List module_loader.ImportSpec, all_symbols: Dict ModuleSymbols,
+fn first_unknown_import(specs: List module_loader.ImportSpec, all_symbols: Dict String ModuleSymbols,
                         roots: module_loader.ModuleRoots, path: String) -> Maybe LoadIssue =
   find_map(\spec -> unknown_name_in_spec(spec, all_symbols, roots, path), specs)
 
-fn module_import_error(mod: ParsedModule, all_symbols: Dict ModuleSymbols,
+fn module_import_error(mod: ParsedModule, all_symbols: Dict String ModuleSymbols,
                        roots: module_loader.ModuleRoots) -> Maybe LoadIssue =
   match mod with
   | ParsedModule _ path specs _ _ _ ->
@@ -1771,7 +1771,7 @@ fn module_import_error(mod: ParsedModule, all_symbols: Dict ModuleSymbols,
           | Nothing -> Nothing
           | Just (pos, b, previous) -> Just(LoadIssue(path, pos, conflict_message(path, b, previous)))
 
-fn validate_imports(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
+fn validate_imports(modules: List ParsedModule, all_symbols: Dict String ModuleSymbols,
                     roots: module_loader.ModuleRoots) -> Maybe LoadIssue =
   find_map(\mod -> module_import_error(mod, all_symbols, roots), modules)
 
@@ -1844,7 +1844,7 @@ fn bare_type_name(ctx: ResolveCtx, name: String) -> String =
 # module makes `demo.sealed` resolve to itself, and "unchanged" then reads as
 # "declined". guard_canonical turns that confusion into a rejected program, so the
 # two must stay distinguishable.
-fn alias_export(alias: String, symbol: String, aliases: Dict (Dict String)) -> Maybe String =
+fn alias_export(alias: String, symbol: String, aliases: Dict String (Dict String String)) -> Maybe String =
   match dict_get(alias, aliases) with
   | Nothing -> Nothing
   | Just exports -> dict_get(symbol, exports)
@@ -2328,7 +2328,7 @@ type QualifiedModule = (path: String, decls: List ast.Decl)
 
 # What every check of one bundle reads. Bundle-wide, so built once rather than
 # per module in build_resolve_ctx, which would make it quadratic in modules.
-type BundleNames = (all_symbols: Dict ModuleSymbols, canonical: Dict String, prelude: PreludeNames,
+type BundleNames = (all_symbols: Dict String ModuleSymbols, canonical: Dict String String, prelude: PreludeNames,
                     externs: BundleExterns, extern_decl_error: Maybe (String, source.SourcePos, String),
                     qualified: List QualifiedModule)
 
@@ -2344,7 +2344,7 @@ fn bundle_names(modules: List ParsedModule, entry_path: String, roots: module_lo
                    |> maybe_or_else(export_local_extern_error(facts)),
                  qualified = list_map(qualify_one(_, all_symbols, roots, canonical, prelude, externs), modules))
 
-fn qualify_one(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String, prelude: PreludeNames,
+fn qualify_one(mod: ParsedModule, all_symbols: Dict String ModuleSymbols, roots: module_loader.ModuleRoots, canonical: Dict String String, prelude: PreludeNames,
                externs: BundleExterns) -> QualifiedModule =
   let ParsedModule _ path _ _ ctor_types decls = mod
       published = PublishedTypes(in_prelude = path == prelude_path(roots.stdlib_root), ctor_types = ctor_types)
@@ -2433,7 +2433,7 @@ fn type_name_starts_lower(name: String) -> Bool =
   | Nothing -> false
   | Just c -> c >= 'a' && c <= 'z'
 
-fn add_declared_type_name(decl: ast.Decl, acc: Dict String) -> Dict String =
+fn add_declared_type_name(decl: ast.Decl, acc: Dict String String) -> Dict String String =
   match decl with
   | ast.TypeDecl name _ _ _ _ _ _ -> dict_set(name, name, acc)
   | ast.RecordDecl name _ _ _ _ _ _ -> dict_set(name, name, acc)
@@ -2444,18 +2444,18 @@ fn add_declared_type_name(decl: ast.Decl, acc: Dict String) -> Dict String =
   | ast.ClassDecl name _ _ _ _ -> dict_set(name, name, acc)
   | _ -> acc
 
-fn declared_type_names(decls: List ast.Decl, acc: Dict String) -> Dict String =
+fn declared_type_names(decls: List ast.Decl, acc: Dict String String) -> Dict String String =
   match decls with
   | Nil -> acc
   | Cons d rest -> declared_type_names(rest, add_declared_type_name(d, acc))
 
-fn type_name_in_scope(name: String, declared: Dict String) -> Bool =
+fn type_name_in_scope(name: String, declared: Dict String String) -> Bool =
   if type_name_starts_lower(name) then true
   else if str_list_member(name, undeclared_type_names) then true
   else
     dict_member(name, declared)
 
-fn unresolved_in_type(t: ast.TypeExpr, declared: Dict String) -> Maybe String =
+fn unresolved_in_type(t: ast.TypeExpr, declared: Dict String String) -> Maybe String =
   match t with
   | ast.TypeName name -> if type_name_in_scope(name, declared) then Nothing else Just(name)
   | ast.TypeApply base arg -> or_unresolved(unresolved_in_type(base, declared), arg, declared)
@@ -2464,25 +2464,25 @@ fn unresolved_in_type(t: ast.TypeExpr, declared: Dict String) -> Maybe String =
   | ast.TypeEffect base _ -> unresolved_in_type(base, declared)
   | ast.TupleType items -> unresolved_in_types(items, declared)
 
-fn or_unresolved(found: Maybe String, t: ast.TypeExpr, declared: Dict String) -> Maybe String =
+fn or_unresolved(found: Maybe String, t: ast.TypeExpr, declared: Dict String String) -> Maybe String =
   match found with
   | Just n -> Just(n)
   | Nothing -> unresolved_in_type(t, declared)
 
-fn unresolved_in_types(ts: List ast.TypeExpr, declared: Dict String) -> Maybe String =
+fn unresolved_in_types(ts: List ast.TypeExpr, declared: Dict String String) -> Maybe String =
   match ts with
   | Nil -> Nothing
   | Cons t rest -> or_unresolved(unresolved_in_types(rest, declared), t, declared)
 
-fn unresolved_in_maybe_type(mt: Maybe ast.TypeExpr, declared: Dict String) -> Maybe String =
+fn unresolved_in_maybe_type(mt: Maybe ast.TypeExpr, declared: Dict String String) -> Maybe String =
   match mt with
   | Nothing -> Nothing
   | Just t -> unresolved_in_type(t, declared)
 
-fn unresolved_in_params(params: List ast.Param, declared: Dict String) -> Maybe String =
+fn unresolved_in_params(params: List ast.Param, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_param(_, declared), params)
 
-fn unresolved_in_param(p: ast.Param, declared: Dict String) -> Maybe String =
+fn unresolved_in_param(p: ast.Param, declared: Dict String String) -> Maybe String =
   match p with
   | ast.Param _ anno _ -> unresolved_in_maybe_type(anno, declared)
 
@@ -2491,7 +2491,7 @@ fn unresolved_in_param(p: ast.Param, declared: Dict String) -> Maybe String =
 # body has to be walked too, or `\ (x: Nope) -> x` stays a phantom while the
 # identical annotation on a named function is rejected — a hole exactly where a
 # reader would assume the rule is uniform.
-fn unresolved_in_expr(e: ast.Expr, declared: Dict String) -> Maybe String =
+fn unresolved_in_expr(e: ast.Expr, declared: Dict String String) -> Maybe String =
   match e with
   | ast.LambdaExpr params body _ ->
       match unresolved_in_params(params, declared) with
@@ -2524,27 +2524,27 @@ fn unresolved_in_expr(e: ast.Expr, declared: Dict String) -> Maybe String =
   | ast.TryExpr operand _ -> unresolved_in_expr(operand, declared)
   | _ -> Nothing
 
-fn unresolved_in_comprehension_gens(gens: List ast.ComprehensionGen, declared: Dict String) -> Maybe String =
+fn unresolved_in_comprehension_gens(gens: List ast.ComprehensionGen, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_comprehension_gen(_, declared), gens)
 
-fn unresolved_in_comprehension_gen(g: ast.ComprehensionGen, declared: Dict String) -> Maybe String =
+fn unresolved_in_comprehension_gen(g: ast.ComprehensionGen, declared: Dict String String) -> Maybe String =
   match g with
   | ast.ComprehensionGen _ src guards ->
       match unresolved_in_expr(src, declared) with
       | Just n -> Just(n)
       | Nothing -> unresolved_in_exprs(guards, declared)
 
-fn unresolved_in_exprs(es: List ast.Expr, declared: Dict String) -> Maybe String =
+fn unresolved_in_exprs(es: List ast.Expr, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_expr(_, declared), es)
 
-fn unresolved_in_branches(bs: List ast.MatchBranch, declared: Dict String) -> Maybe String =
+fn unresolved_in_branches(bs: List ast.MatchBranch, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_branch(_, declared), bs)
 
-fn unresolved_in_branch(b: ast.MatchBranch, declared: Dict String) -> Maybe String =
+fn unresolved_in_branch(b: ast.MatchBranch, declared: Dict String String) -> Maybe String =
   match b with
   | ast.MatchBranch _ body -> unresolved_in_expr(body, declared)
 
-fn unresolved_in_do_steps(steps: List ast.DoStep, declared: Dict String) -> Maybe String =
+fn unresolved_in_do_steps(steps: List ast.DoStep, declared: Dict String String) -> Maybe String =
   match steps with
   | Nil -> Nothing
   | [ast.DoPatStep kind pat value els pos | rest] ->
@@ -2553,35 +2553,35 @@ fn unresolved_in_do_steps(steps: List ast.DoStep, declared: Dict String) -> Mayb
   | [ast.DoLetStep _ e | rest] -> unresolved_in_step(e, rest, declared)
   | [ast.DoExprStep e | rest] -> unresolved_in_step(e, rest, declared)
 
-fn unresolved_in_step(e: ast.Expr, rest: List ast.DoStep, declared: Dict String) -> Maybe String =
+fn unresolved_in_step(e: ast.Expr, rest: List ast.DoStep, declared: Dict String String) -> Maybe String =
   match unresolved_in_expr(e, declared) with
   | Just n -> Just(n)
   | Nothing -> unresolved_in_do_steps(rest, declared)
 
-fn unresolved_in_record_exprs(fields: List ast.RecordField, declared: Dict String) -> Maybe String =
+fn unresolved_in_record_exprs(fields: List ast.RecordField, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_record_expr(_, declared), fields)
 
-fn unresolved_in_record_expr(f: ast.RecordField, declared: Dict String) -> Maybe String =
+fn unresolved_in_record_expr(f: ast.RecordField, declared: Dict String String) -> Maybe String =
   match f with
   | ast.RecordField _ e -> unresolved_in_expr(e, declared)
 
-fn unresolved_in_template_parts(parts: List ast.TemplateExprPart, declared: Dict String) -> Maybe String =
+fn unresolved_in_template_parts(parts: List ast.TemplateExprPart, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_template_part(_, declared), parts)
 
-fn unresolved_in_template_part(p: ast.TemplateExprPart, declared: Dict String) -> Maybe String =
+fn unresolved_in_template_part(p: ast.TemplateExprPart, declared: Dict String String) -> Maybe String =
   match p with
   | ast.LitPart _ -> Nothing
   | ast.InterpPart e -> unresolved_in_expr(e, declared)
 
-fn unresolved_in_constraints(cs: List ast.TypeConstraint, declared: Dict String) -> Maybe String =
+fn unresolved_in_constraints(cs: List ast.TypeConstraint, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_constraint(_, declared), cs)
 
-fn unresolved_in_constraint(c: ast.TypeConstraint, declared: Dict String) -> Maybe String =
+fn unresolved_in_constraint(c: ast.TypeConstraint, declared: Dict String String) -> Maybe String =
   match c with
   | ast.TypeConstraint class_name args ->
       unresolved_in_types(Cons(ast.TypeName(class_name), args), declared)
 
-fn unresolved_in_signature(params: List ast.Param, ret: Maybe ast.TypeExpr, cs: List ast.TypeConstraint, declared: Dict String) -> Maybe String =
+fn unresolved_in_signature(params: List ast.Param, ret: Maybe ast.TypeExpr, cs: List ast.TypeConstraint, declared: Dict String String) -> Maybe String =
   match unresolved_in_params(params, declared) with
   | Just n -> Just(n)
   | Nothing ->
@@ -2589,35 +2589,35 @@ fn unresolved_in_signature(params: List ast.Param, ret: Maybe ast.TypeExpr, cs: 
       | Just n -> Just(n)
       | Nothing -> unresolved_in_constraints(cs, declared)
 
-fn unresolved_in_class_methods(ms: List ast.ClassMethodSig, declared: Dict String) -> Maybe String =
+fn unresolved_in_class_methods(ms: List ast.ClassMethodSig, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_class_method(_, declared), ms)
 
-fn unresolved_in_class_method(m: ast.ClassMethodSig, declared: Dict String) -> Maybe String =
+fn unresolved_in_class_method(m: ast.ClassMethodSig, declared: Dict String String) -> Maybe String =
   match m with
   | ast.ClassMethodSig _ params ret _ cs _ ->
       unresolved_in_signature(params, Just(ret), cs, declared)
 
-fn unresolved_in_instance_methods(ms: List ast.InstanceMethodImpl, declared: Dict String) -> Maybe String =
+fn unresolved_in_instance_methods(ms: List ast.InstanceMethodImpl, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_instance_method(_, declared), ms)
 
-fn unresolved_in_instance_method(m: ast.InstanceMethodImpl, declared: Dict String) -> Maybe String =
+fn unresolved_in_instance_method(m: ast.InstanceMethodImpl, declared: Dict String String) -> Maybe String =
   match m with
   | ast.InstanceMethodImpl _ params ret _ cs _ body ->
       match unresolved_in_signature(params, ret, cs, declared) with
       | Just n -> Just(n)
       | Nothing -> unresolved_in_expr(body, declared)
 
-fn unresolved_in_ctors(ctors: List ast.TypeConstructor, declared: Dict String) -> Maybe String =
+fn unresolved_in_ctors(ctors: List ast.TypeConstructor, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_ctor(_, declared), ctors)
 
-fn unresolved_in_ctor(c: ast.TypeConstructor, declared: Dict String) -> Maybe String =
+fn unresolved_in_ctor(c: ast.TypeConstructor, declared: Dict String String) -> Maybe String =
   match c with
   | ast.TypeConstructor _ args _ exist_constraints _ ->
       match unresolved_in_types(args, declared) with
       | Just n -> Just(n)
       | Nothing -> unresolved_in_constraints(exist_constraints, declared)
 
-fn unresolved_in_record_fields(fields: List ast.RecordFieldDecl, declared: Dict String) -> Maybe String =
+fn unresolved_in_record_fields(fields: List ast.RecordFieldDecl, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_type(_, declared), ast.record_field_type_exprs(fields))
 
 # The name of the declaration an unresolved type was written in, for the message.
@@ -2637,7 +2637,7 @@ fn decl_display_name(decl: ast.Decl) -> String =
       match constraint with
       | ast.TypeConstraint class_name _ -> "instance " ++ class_name
 
-fn unresolved_in_decl(decl: ast.Decl, declared: Dict String) -> Maybe String =
+fn unresolved_in_decl(decl: ast.Decl, declared: Dict String String) -> Maybe String =
   match decl with
   | ast.FnDecl _ params ret _ cs _ body _ ->
       match unresolved_in_signature(params, ret, cs, declared) with
@@ -2674,7 +2674,7 @@ fn exporting_module(name: String, declared_names: List String) -> Maybe String =
       else exporting_module(name, rest)
 
 # `place` is where the name was written: a declaration, in backticks, or the expression.
-fn unresolved_type_message(name: String, place: String, declared: Dict String) -> String =
+fn unresolved_type_message(name: String, place: String, declared: Dict String String) -> String =
   if string.starts_with(source.canonical_marker, name)
   then source.canonical_name_message(name)
   else
@@ -2684,10 +2684,10 @@ fn unresolved_type_message(name: String, place: String, declared: Dict String) -
         base ++ ". `" ++ mod_name ++ "` exports it — add it to that module's import list"
   where base = "unknown type `" ++ name ++ "` in " ++ place ++ ": nothing in scope declares that name"
 
-fn find_unresolved_type(decls: List ast.Decl, declared: Dict String) -> Maybe(source.SourcePos, String) =
+fn find_unresolved_type(decls: List ast.Decl, declared: Dict String String) -> Maybe(source.SourcePos, String) =
   ast.first_decl_error(unresolved_type_error(declared, _), decls)
 
-fn unresolved_type_error(declared: Dict String, d: ast.Decl) -> Maybe String =
+fn unresolved_type_error(declared: Dict String String, d: ast.Decl) -> Maybe String =
   map(unresolved_type_message(_, "`" ++ decl_display_name(d) ++ "`", declared), unresolved_in_decl(d, declared))
 
 # The declared set is now the whole story. It used to be widened with an
@@ -2715,17 +2715,17 @@ fn validate_type_names(decls: List ast.Decl) -> Maybe(source.SourcePos, String) 
 # the empty module name, which a `no_prelude` entry has too: its types are in scope
 # only in itself. The canonical type names keep an alias lookup to types: its table
 # holds the alias's classes too.
-type TypeVocab = (prelude_types: Dict String, type_canonicals: Dict String)
+type TypeVocab = (prelude_types: Dict String String, type_canonicals: Dict String String)
 
-fn prelude_type_names(all_symbols: Dict ModuleSymbols, stdlib_root: String) -> Dict String =
+fn prelude_type_names(all_symbols: Dict String ModuleSymbols, stdlib_root: String) -> Dict String String =
   match dict_get(prelude_path(stdlib_root), all_symbols) with
   | Nothing -> dict_empty()
   | Just syms -> sym_type_locals(syms)
 
-fn add_type_canonicals(acc: Dict String, syms: ModuleSymbols) -> Dict String =
+fn add_type_canonicals(acc: Dict String String, syms: ModuleSymbols) -> Dict String String =
   vec_fold(\ (a, canonical) -> dict_set(canonical, canonical, a), acc, dict_values(sym_type_locals(syms)))
 
-fn type_vocab(all_symbols: Dict ModuleSymbols, stdlib_root: String) -> TypeVocab =
+fn type_vocab(all_symbols: Dict String ModuleSymbols, stdlib_root: String) -> TypeVocab =
   TypeVocab(prelude_types = prelude_type_names(all_symbols, stdlib_root),
             type_canonicals = vec_fold(add_type_canonicals, dict_empty(), dict_values(all_symbols)))
 
@@ -2777,8 +2777,8 @@ fn first_one_ctor_clash(ctx: ResolveCtx, vocab: TypeVocab,
 # Runs on the modules as written, before qualification renames their constructors.
 # A module's ResolveCtx is built only when it has a candidate, which most do not.
 # Returns the module's path with the clash, since its position is in THAT file.
-fn find_one_ctor_clash(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
-                       roots: module_loader.ModuleRoots, canonical: Dict String,
+fn find_one_ctor_clash(modules: List ParsedModule, all_symbols: Dict String ModuleSymbols,
+                       roots: module_loader.ModuleRoots, canonical: Dict String String,
                        prelude: PreludeNames, externs: BundleExterns,
                        vocab: TypeVocab) -> Maybe (String, source.SourcePos, String) =
   match modules with
@@ -3045,7 +3045,7 @@ fn decl_orig_name(decl: ast.Decl) -> String =
   | ast.WrapDecl name _ _ _ _ _ _ -> name
   | ast.ExternFnDecl name _ _ _ _ _ _ -> name
 
-fn ctx_status_line(path: String, all_symbols: Dict ModuleSymbols) -> String =
+fn ctx_status_line(path: String, all_symbols: Dict String ModuleSymbols) -> String =
   match dict_get(path, all_symbols) with
   | Nothing -> "ctx: EMPTY (path not in all_symbols)"
   | Just _ -> "ctx: populated"
@@ -3062,8 +3062,8 @@ fn qualify_debug_lines_acc(ctx: ResolveCtx, decls: List ast.Decl, acc: List Stri
   | Cons d rest ->
       qualify_debug_lines_acc(ctx, rest, Cons(qualify_debug_line(ctx, d), acc))
 
-fn dump_qualify_module(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots,
-                       canonical: Dict String, prelude: PreludeNames,
+fn dump_qualify_module(mod: ParsedModule, all_symbols: Dict String ModuleSymbols, roots: module_loader.ModuleRoots,
+                       canonical: Dict String String, prelude: PreludeNames,
                        externs: BundleExterns) -> List String =
   match mod with
   | ParsedModule mod_name path _ _ _ decls ->
@@ -3075,14 +3075,14 @@ fn dump_qualify_module(mod: ParsedModule, all_symbols: Dict ModuleSymbols, roots
 
 # Same once-per-bundle rule as `make_bundle_or_err`: build the canonical table
 # here, not inside the per-module function, or the debug dump is quadratic.
-fn dump_qualify_modules_acc(modules: List ParsedModule, all_symbols: Dict ModuleSymbols, roots: module_loader.ModuleRoots) -> List String =
+fn dump_qualify_modules_acc(modules: List ParsedModule, all_symbols: Dict String ModuleSymbols, roots: module_loader.ModuleRoots) -> List String =
   dump_qualify_modules_with(modules, all_symbols, roots, canonical, prelude,
                             bundle_externs_of(extern_facts_of(modules, all_symbols, roots, canonical, prelude)))
   where canonical = all_canonical_names(all_symbols)
         prelude = prelude_names(modules, all_symbols, roots.stdlib_root)
 
-fn dump_qualify_modules_with(modules: List ParsedModule, all_symbols: Dict ModuleSymbols,
-                             roots: module_loader.ModuleRoots, canonical: Dict String,
+fn dump_qualify_modules_with(modules: List ParsedModule, all_symbols: Dict String ModuleSymbols,
+                             roots: module_loader.ModuleRoots, canonical: Dict String String,
                              prelude: PreludeNames, externs: BundleExterns) -> List String =
   match modules with
   | Nil -> Nil

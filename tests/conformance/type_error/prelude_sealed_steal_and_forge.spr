@@ -3,12 +3,12 @@ module main
 # The program from docs/prelude-sealing-v0.md §1: take a `Dict` node apart, build one by hand.
 # Both are refused; the first one reported is the pattern.
 
-fn steal_size(d: Dict Int) -> Int =
+fn steal_size(d: Dict String Int) -> Int =
   match d with
   | DictBin size _ _ _ _ -> size
 #~^ ERROR
   | DictTip -> 0
 
-fn forge(v: Int) -> Dict Int = DictBin(9, "k", v, DictTip, DictTip)
+fn forge(v: Int) -> Dict String Int = DictBin(9, "k", v, DictTip, DictTip)
 
 fn main() -> Unit !{IO} = print("unreachable")

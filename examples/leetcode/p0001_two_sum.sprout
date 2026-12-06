@@ -5,7 +5,7 @@ module examples.leetcode.p0001_two_sum
 fn two_sum(nums: List Int, target: Int) -> List Int =
   scan(nums, 0, target, dict_empty())
 
-fn scan(nums: List Int, i: Int, target: Int, seen: Dict Int) -> List Int =
+fn scan(nums: List Int, i: Int, target: Int, seen: Dict String Int) -> List Int =
   match nums with
   | [] -> []
   | [x | rest] ->

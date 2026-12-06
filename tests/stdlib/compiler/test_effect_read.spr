@@ -22,21 +22,21 @@ fn both_ways() -> types.Type =
 # `Int -> Int !{v}`: only positively.
 fn positive_only() -> types.Type = arrow(v)
 
-fn with_floor(e: types.Effect) -> Dict types.Effect = dict_set("@lo:v", e, dict_empty())
+fn with_floor(e: types.Effect) -> Dict String types.Effect = dict_set("@lo:v", e, dict_empty())
 
-fn with_ceiling(e: types.Effect) -> Dict types.Effect = dict_set("@hi:v", e, dict_empty())
+fn with_ceiling(e: types.Effect) -> Dict String types.Effect = dict_set("@hi:v", e, dict_empty())
 
-fn read(es: Dict types.Effect, t: types.Type) -> String =
+fn read(es: Dict String types.Effect, t: types.Type) -> String =
   read_in(dict_empty(), es, t)
 
 # The same with a variance table that makes `Box` covariant and `Cell` invariant.
 fn table() -> variance.VarianceTable =
   dict_set("Box", [variance.Co], dict_set("Cell", [variance.Inv], dict_empty()))
 
-fn read_in(vt: variance.VarianceTable, es: Dict types.Effect, t: types.Type) -> String =
+fn read_in(vt: variance.VarianceTable, es: Dict String types.Effect, t: types.Type) -> String =
   types.type_to_string(types.scheme_type(unifier.generalize(vt, Nil, dict_empty(), es, t, types.effect_pure)))
 
-fn quantified(es: Dict types.Effect, t: types.Type) -> List String =
+fn quantified(es: Dict String types.Effect, t: types.Type) -> List String =
   types.scheme_effect_vars(unifier.generalize(dict_empty(), Nil, dict_empty(), es, t, types.effect_pure))
 
 fn held(name: String, arg: types.Type) -> types.Type =

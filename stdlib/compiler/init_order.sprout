@@ -38,7 +38,7 @@ type NodeKind deriving (Eq) =
 
 # What the walk reads: the names that are nodes, each class method's class, and each
 # instance's method nodes (by instance key) with every method node's name.
-type Cx = (index: Set, methods: Dict String, insts: Dict (List String), method_ids: Set)
+type Cx = (index: Set String, methods: Dict String String, insts: Dict String (List String), method_ids: Set String)
 
 export fn order_lets(prog: typed_ast.TypedProgram) -> Result(source.SourcePos, String) typed_ast.TypedProgram =
   let typed_ast.TypedProgram decls = prog
@@ -84,14 +84,14 @@ fn unique_nodes(nodes: List Node) -> List Node =
   let (_, kept) = list_fold(keep_first, (set_empty(), Nil), nodes)
   in list_reverse(kept)
 
-fn keep_first(acc: (Set, List Node), n: Node) -> (Set, List Node) =
+fn keep_first(acc: (Set String, List Node), n: Node) -> (Set String, List Node) =
   let (seen, kept) = acc
   in if set_member(n.id, seen) then acc else (set_insert(n.id, seen), Cons(n, kept))
 
-fn nodes_by_id(nodes: List Node) -> Dict Node =
+fn nodes_by_id(nodes: List Node) -> Dict String Node =
   dict_from_list(list_map(\n -> (n.id, n), nodes))
 
-fn positions(nodes: List Node) -> Dict Int =
+fn positions(nodes: List Node) -> Dict String Int =
   dict_from_list(list_zip_index(list_map(\n -> n.id, nodes), 0))
 
 fn list_zip_index(ids: List String, i: Int) -> List (String, Int) =
@@ -99,7 +99,7 @@ fn list_zip_index(ids: List String, i: Int) -> List (String, Int) =
   | [] -> []
   | [id | rest] -> Cons((id, i), list_zip_index(rest, i + 1))
 
-fn position_of(id: String, position: Dict Int) -> Int =
+fn position_of(id: String, position: Dict String Int) -> Int =
   maybe_with_default(0, dict_get(id, position))
 
 # ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ fn evidence_unresolved(ev: typed_ast.Evidence) -> Bool =
 # Edges
 # ---------------------------------------------------------------------------
 
-fn build_graph(nodes: List Node, decls: List typed_ast.TypedDecl) -> Dict Set =
+fn build_graph(nodes: List Node, decls: List typed_ast.TypedDecl) -> Dict String (Set String) =
   let cx = context(nodes, decls)
   in list_fold(\ (g, n) -> dict_set(n.id, reach(n.body, bind_params(n.params, set_empty()), cx, set_empty()), g), dict_empty(), nodes)
 
@@ -147,14 +147,14 @@ fn context(nodes: List Node, decls: List typed_ast.TypedDecl) -> Cx =
      method_ids = set_from_list([n.id for n in nodes if n.kind == MethodNode]))
 
 # Each method's class: a method belongs to one class, so the inversion loses nothing.
-fn method_classes(order: Dict (List String)) -> Dict String =
+fn method_classes(order: Dict String (List String)) -> Dict String String =
   vec_fold(\ (acc, entry) -> add_methods_of(entry, acc), dict_empty(), dict_entries(order))
 
-fn add_methods_of(entry: (String, List String), acc: Dict String) -> Dict String =
+fn add_methods_of(entry: (String, List String), acc: Dict String String) -> Dict String String =
   let (cls, methods) = entry
   in list_fold(\ (a, m) -> dict_set(m, cls, a), acc, methods)
 
-fn add_instance(acc: Dict (List String), d: typed_ast.TypedDecl) -> Dict (List String) =
+fn add_instance(acc: Dict String (List String), d: typed_ast.TypedDecl) -> Dict String (List String) =
   match d with
   | typed_ast.TInstanceDecl constraint _ methods ->
       let key = typed_ast.constraint_key_from_tc(constraint)
@@ -170,7 +170,7 @@ fn method_name(m: typed_ast.TypedInstanceMethod) -> String =
 # The nodes `e` reaches, added to `acc`. Every constructor is listed, with no wildcard: a
 # false edge is a false rejection, and a missing one an uninitialised read. `bound` holds
 # the names a lambda parameter or a pattern binds, which are not top-level names.
-fn reach(e: typed_ast.TypedExpr, bound: Set, cx: Cx, acc: Set) -> Set =
+fn reach(e: typed_ast.TypedExpr, bound: Set String, cx: Cx, acc: Set String) -> Set String =
   match e with
   | typed_ast.TVar name _ _ ->
       if set_member(name, bound) == false && set_member(name, cx.index) then set_insert(name, acc) else acc
@@ -197,15 +197,15 @@ fn reach(e: typed_ast.TypedExpr, bound: Set, cx: Cx, acc: Set) -> Set =
   | typed_ast.TRecordUpdate base fields _ _ ->
       reach_all(Cons(base, list_map(typed_ast.field_value, fields)), bound, cx, acc)
 
-fn reach_all(es: List typed_ast.TypedExpr, bound: Set, cx: Cx, acc: Set) -> Set =
+fn reach_all(es: List typed_ast.TypedExpr, bound: Set String, cx: Cx, acc: Set String) -> Set String =
   list_fold(\ (a, e) -> reach(e, bound, cx, a), acc, es)
 
-fn reach_branch(b: typed_ast.TypedMatchBranch, bound: Set, cx: Cx, acc: Set) -> Set =
+fn reach_branch(b: typed_ast.TypedMatchBranch, bound: Set String, cx: Cx, acc: Set String) -> Set String =
   let typed_ast.TypedMatchBranch pat body = b
   in reach(body, bind_names(ast.pattern_names(pat), bound), cx, acc)
 
 # A step's binder scopes over the steps after it; its own right-hand side sees the old `bound`.
-fn reach_steps(steps: List typed_ast.TypedDoStep, bound: Set, cx: Cx, acc: Set) -> Set =
+fn reach_steps(steps: List typed_ast.TypedDoStep, bound: Set String, cx: Cx, acc: Set String) -> Set String =
   match steps with
   | [] -> acc
   | [step | rest] ->
@@ -216,10 +216,10 @@ fn reach_steps(steps: List typed_ast.TypedDoStep, bound: Set, cx: Cx, acc: Set) 
           reach_steps(rest, set_insert(name, bound), cx, reach(value, bound, cx, acc))
       | typed_ast.TDoExprStep value -> reach_steps(rest, bound, cx, reach(value, bound, cx, acc))
 
-fn bind_names(names: List String, bound: Set) -> Set =
+fn bind_names(names: List String, bound: Set String) -> Set String =
   list_fold(\ (b, n) -> set_insert(n, b), bound, names)
 
-fn bind_params(params: List ast.Param, bound: Set) -> Set =
+fn bind_params(params: List ast.Param, bound: Set String) -> Set String =
   list_fold(\ (b, p) -> set_insert(param_name(p), b), bound, params)
 
 fn param_name(p: ast.Param) -> String =
@@ -228,7 +228,7 @@ fn param_name(p: ast.Param) -> String =
 
 # A call of a class method carries the dictionary that picks its instance among its
 # arguments: that dictionary reaches the one method, and the rest reach as values.
-fn reach_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, bound: Set, cx: Cx, acc: Set) -> Set =
+fn reach_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, bound: Set String, cx: Cx, acc: Set String) -> Set String =
   match callee with
   | typed_ast.TVar name _ _ ->
       match dispatch_dict(name, args, bound, cx) with
@@ -237,7 +237,7 @@ fn reach_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, bound
   | _ -> reach_all(args, bound, cx, reach(callee, bound, cx, acc))
 
 # The first dictionary argument of the method's own class, and the other arguments in order.
-fn dispatch_dict(method: String, args: List typed_ast.TypedExpr, bound: Set, cx: Cx)
+fn dispatch_dict(method: String, args: List typed_ast.TypedExpr, bound: Set String, cx: Cx)
     -> Maybe(typed_ast.Evidence, List typed_ast.TypedExpr) =
   let false = set_member(method, bound) else Nothing
       Just cls = dict_get(method, cx.methods) else Nothing
@@ -266,7 +266,7 @@ fn block_class(ev: typed_ast.Evidence) -> Maybe String =
 
 # The method of the instance the dictionary's first block names, and every method of the
 # instances in that block's context.
-fn add_method_call(method: String, ev: typed_ast.Evidence, cx: Cx, acc: Set) -> Set =
+fn add_method_call(method: String, ev: typed_ast.Evidence, cx: Cx, acc: Set String) -> Set String =
   match ev with
   | typed_ast.EvClasses [b | _] -> add_method_call(method, b, cx, acc)
   | typed_ast.EvClasses [] -> acc
@@ -279,7 +279,7 @@ fn add_method_call(method: String, ev: typed_ast.Evidence, cx: Cx, acc: Set) -> 
   | typed_ast.EvMissing _ -> acc
 
 # A dictionary passed on as a value: every method of every instance it names.
-fn add_dict(ev: typed_ast.Evidence, cx: Cx, acc: Set) -> Set =
+fn add_dict(ev: typed_ast.Evidence, cx: Cx, acc: Set String) -> Set String =
   match ev with
   | typed_ast.EvClasses blocks -> list_fold(\ (a, b) -> add_dict(b, cx, a), acc, blocks)
   | typed_ast.EvInstance _ key children ->
@@ -288,7 +288,7 @@ fn add_dict(ev: typed_ast.Evidence, cx: Cx, acc: Set) -> Set =
   | typed_ast.EvUnresolved -> acc
   | typed_ast.EvMissing _ -> acc
 
-fn add_instance_methods(key: typed_ast.InstanceKey, cx: Cx, acc: Set) -> Set =
+fn add_instance_methods(key: typed_ast.InstanceKey, cx: Cx, acc: Set String) -> Set String =
   match dict_get(typed_ast.instance_key_text(key), cx.insts) with
   | Just ids -> list_fold(\ (a, i) -> set_insert(i, a), acc, ids)
   | Nothing -> acc
@@ -300,7 +300,7 @@ fn add_instance_methods(key: typed_ast.InstanceKey, cx: Cx, acc: Set) -> Set =
 # A component with another member, or a node with an edge to itself, holds a cycle. It is
 # an error when a `let` is on it, reported against the one whose name sorts first, so moving
 # a declaration cannot change which one.
-fn component_cycle(by_id: Dict Node, graph: Dict Set, comp: List String)
+fn component_cycle(by_id: Dict String Node, graph: Dict String (Set String), comp: List String)
     -> Maybe(source.SourcePos, String) =
   let members = list_filter_map(\id -> dict_get(id, by_id), comp)
       lets = sort_by(\n -> n.id, list_filter(\n -> n.kind == LetNode, members))
@@ -309,12 +309,12 @@ fn component_cycle(by_id: Dict Node, graph: Dict Set, comp: List String)
      then Just(cycle_error(start, members, by_id, graph))
      else Nothing
 
-fn reaches(from: String, to: String, graph: Dict Set) -> Bool =
+fn reaches(from: String, to: String, graph: Dict String (Set String)) -> Bool =
   match dict_get(from, graph) with
   | Just succs -> set_member(to, succs)
   | Nothing -> false
 
-fn cycle_error(start: Node, members: List Node, by_id: Dict Node, graph: Dict Set)
+fn cycle_error(start: Node, members: List Node, by_id: Dict String Node, graph: Dict String (Set String))
     -> (source.SourcePos, String) =
   let path = list_map(\id -> maybe_with_default(id, fmap(\n -> n.shown, dict_get(id, by_id))),
                       shortest_cycle(start.id, graph))
@@ -325,10 +325,10 @@ fn cycle_error(start: Node, members: List Node, by_id: Dict Node, graph: Dict Se
 # The shortest path from `start` back to itself, as `[start, ..., start]`, or Nil when
 # there is none. Breadth first: `parents` maps each node reached to the node it was reached
 # from, so `start` has a parent once the walk closes the loop.
-export fn shortest_cycle(start: String, edges: Dict Set) -> List String =
+export fn shortest_cycle(start: String, edges: Dict String (Set String)) -> List String =
   cycle_search(start, edges, [start], dict_empty())
 
-fn cycle_search(start: String, edges: Dict Set, frontier: List String, parents: Dict String) -> List String =
+fn cycle_search(start: String, edges: Dict String (Set String), frontier: List String, parents: Dict String String) -> List String =
   match dict_get(start, parents) with
   | Just reader -> cycle_unwind(start, reader, [start], parents)
   | Nothing ->
@@ -337,16 +337,16 @@ fn cycle_search(start: String, edges: Dict Set, frontier: List String, parents: 
         let (next, reached) = list_fold(cycle_expand(edges, _, _), (Nil, parents), frontier)
         in cycle_search(start, edges, list_reverse(next), reached)
 
-fn cycle_expand(edges: Dict Set, acc: (List String, Dict String), n: String) -> (List String, Dict String) =
+fn cycle_expand(edges: Dict String (Set String), acc: (List String, Dict String String), n: String) -> (List String, Dict String String) =
   match dict_get(n, edges) with
   | Just succs -> list_fold(\ (a, s) -> cycle_reach(n, a, s), acc, set_to_list(succs))
   | Nothing -> acc
 
-fn cycle_reach(from: String, acc: (List String, Dict String), s: String) -> (List String, Dict String) =
+fn cycle_reach(from: String, acc: (List String, Dict String String), s: String) -> (List String, Dict String String) =
   let (next, parents) = acc
   in if dict_member(s, parents) then acc else (Cons(s, next), dict_set(s, from, parents))
 
-fn cycle_unwind(start: String, cur: String, path: List String, parents: Dict String) -> List String =
+fn cycle_unwind(start: String, cur: String, path: List String, parents: Dict String String) -> List String =
   if cur == start then Cons(start, path)
   else
     match dict_get(cur, parents) with
@@ -355,14 +355,14 @@ fn cycle_unwind(start: String, cur: String, path: List String, parents: Dict Str
 
 # Names print without their module qualifier. `lets` and `methods` name what a reader in the
 # path may be, for the hint.
-export fn let_cycle_msg(l: String, path: List String, lets: Set, methods: Set) -> String =
+export fn let_cycle_msg(l: String, path: List String, lets: Set String, methods: Set String) -> String =
   "`" ++ string.after_last_dot(l) ++ "` is read while it is being initialised: "
     ++ string.join(" → ", list_map(string.after_last_dot, path)) ++ ". " ++ cycle_hint(l, path, lets, methods)
 
 # The hint names what reads the `let` back: a function takes the value as a parameter, a
 # method cannot. A `fn` helps only where the read back never runs while the `let` is
 # computed; in a real cycle it would recurse forever, so the hint says so.
-fn cycle_hint(l: String, path: List String, lets: Set, methods: Set) -> String =
+fn cycle_hint(l: String, path: List String, lets: Set String, methods: Set String) -> String =
   let name = "`" ++ string.after_last_dot(l) ++ "`"
   in match list_reverse(path) with
      | [_, reader | _] ->
@@ -381,11 +381,11 @@ fn cycle_hint(l: String, path: List String, lets: Set, methods: Set) -> String =
 # Order
 # ---------------------------------------------------------------------------
 
-type Search = (graph: Dict Set, position: Dict Int, lets: Set)
+type Search = (graph: Dict String (Set String), position: Dict String Int, lets: Set String)
 
 # `visited` is one set for the whole search, and `emitted` holds the `let`s finished so far,
 # newest first.
-type Dfs = (visited: Set, emitted: List String)
+type Dfs = (visited: Set String, emitted: List String)
 
 fn reorder(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl, roots: List String,
            ordered: List String) -> typed_ast.TypedProgram =
@@ -438,7 +438,7 @@ fn is_let_decl(d: typed_ast.TypedDecl) -> Bool =
   | typed_ast.TLetDecl _ _ -> true
   | _ -> false
 
-fn lets_by_name(decls: List typed_ast.TypedDecl) -> Dict typed_ast.TypedDecl =
+fn lets_by_name(decls: List typed_ast.TypedDecl) -> Dict String typed_ast.TypedDecl =
   dict_from_list(list_filter_map(let_entry, decls))
 
 fn let_entry(d: typed_ast.TypedDecl) -> Maybe (String, typed_ast.TypedDecl) =
@@ -447,7 +447,7 @@ fn let_entry(d: typed_ast.TypedDecl) -> Maybe (String, typed_ast.TypedDecl) =
   | _ -> Nothing
 
 # The k-th `let` slot takes the k-th name of `ordered`; every other declaration stays.
-fn permute_lets(decls: List typed_ast.TypedDecl, ordered: List String, lets: Dict typed_ast.TypedDecl,
+fn permute_lets(decls: List typed_ast.TypedDecl, ordered: List String, lets: Dict String typed_ast.TypedDecl,
                 acc: List typed_ast.TypedDecl) -> List typed_ast.TypedDecl =
   match decls with
   | [] -> list_reverse(acc)

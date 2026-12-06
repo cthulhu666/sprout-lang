@@ -9,7 +9,7 @@ import stdlib.compiler.types as types
 export type Variance (..) deriving (Eq) = Co | Contra | Inv
 
 # Type name -> its parameters' variances. A name the table lacks is invariant.
-export type alias VarianceTable = Dict(List Variance)
+export type alias VarianceTable = Dict String (List Variance)
 
 # What a parameter's fields show so far: no use, only a positive one, only a negative
 # one, both.
@@ -23,7 +23,7 @@ type Stored (..) = (name: String, params: List String, fields: List types.Type)
 # The marks so far, and what a type the marks lack passes on: nothing in round one, and
 # both ways in round two, where a declaration with no fields is an unmarked parameter's
 # type like any other.
-type Round (..) = (marks: Dict (List Marks), absent: Marks)
+type Round (..) = (marks: Dict String (List Marks), absent: Marks)
 
 # The runtime types have no fields, so their marks are given: `ref_write` and
 # `vector_mutset` write in place.
@@ -68,14 +68,14 @@ fn nth_variance(vs: List Variance, i: Int) -> Variance =
 
 # `env` is a program's checked environment: it holds a `@stores:` marker for every
 # declaration with fields, imported or not, since the bundle inlines every module.
-export fn build_table(env: Dict types.Scheme) -> VarianceTable =
+export fn build_table(env: Dict String types.Scheme) -> VarianceTable =
   let decls = stored_decls(env)
       fuel = 2 * total_params(decls, 0) + 1
       round_one = solve(decls, initial_marks(decls), NoMark, fuel)
       round_two = solve(decls, fill_unmarked(decls, round_one), BothWays, fuel)
   in to_table(round_two)
 
-fn stored_decls(env: Dict types.Scheme) -> List Stored =
+fn stored_decls(env: Dict String types.Scheme) -> List Stored =
   vec_fold(\ (acc, e) -> Cons(stored_of(e), acc), Nil, dict_entries_with_prefix(types.stores_marker_prefix, env))
 
 fn stored_of(e: (String, types.Scheme)) -> Stored =
@@ -99,13 +99,13 @@ fn total_params(decls: List Stored, n: Int) -> Int =
   | Nil -> n
   | Cons d rest -> total_params(rest, n + list_length(d.params))
 
-fn initial_marks(decls: List Stored) -> Dict (List Marks) =
+fn initial_marks(decls: List Stored) -> Dict String (List Marks) =
   list_fold(\ (acc, d) -> dict_set(d.name, list_map(\_ -> NoMark, d.params), acc),
             dict_from_list(runtime_marks), decls)
 
 # Round two starts from round one's marks with every parameter still unmarked set both
 # ways.
-fn fill_unmarked(decls: List Stored, marks: Dict (List Marks)) -> Dict (List Marks) =
+fn fill_unmarked(decls: List Stored, marks: Dict String (List Marks)) -> Dict String (List Marks) =
   list_fold(\ (acc, d) -> dict_set(d.name, list_map(fill_mark, maybe_with_default(Nil, dict_get(d.name, acc))), acc),
             marks, decls)
 
@@ -118,7 +118,7 @@ fn fill_mark(m: Marks) -> Marks =
 
 # Repeat the pass until no mark changes. A pass that changes anything sets one of the
 # `2 x parameters` marks, so `fuel` passes of `2 x parameters + 1` always get there.
-fn solve(decls: List Stored, marks: Dict (List Marks), absent: Marks, fuel: Int) -> Dict (List Marks) =
+fn solve(decls: List Stored, marks: Dict String (List Marks), absent: Marks, fuel: Int) -> Dict String (List Marks) =
   if fuel <= 0 then marks
   else
     let round = Round(marks = marks, absent = absent)
@@ -129,7 +129,7 @@ fn solve(decls: List Stored, marks: Dict (List Marks), absent: Marks, fuel: Int)
 # fields give, the types they name read at the marks so far in this pass, so a chain of
 # declarations settles in fewer passes. A mark once set stays, so the least fixed point is
 # the same in any order.
-fn step_decl(round: Round, acc: (Dict (List Marks), Bool), d: Stored) -> (Dict (List Marks), Bool) =
+fn step_decl(round: Round, acc: (Dict String (List Marks), Bool), d: Stored) -> (Dict String (List Marks), Bool) =
   let (next, changed) = acc
       olds = maybe_with_default(Nil, dict_get(d.name, next))
       news = step_params(Round(marks = next, absent = round.absent), d, d.params, 0, olds)
@@ -147,7 +147,7 @@ fn nth_marks(ms: List Marks, i: Int) -> Marks =
   | Nil -> NoMark
   | Cons m rest -> if i == 0 then m else nth_marks(rest, i - 1)
 
-fn to_table(marks: Dict (List Marks)) -> VarianceTable =
+fn to_table(marks: Dict String (List Marks)) -> VarianceTable =
   vec_fold(\ (acc, e) -> let (name, ms) = e in dict_set(name, list_map(variance_of, ms), acc), dict_empty(),
            dict_entries(marks))
 

@@ -223,11 +223,11 @@ fn gap_between(declared: types.EffectShape, io: Bool, performed: List String) ->
 fn performs_io(e: types.Effect) -> Bool = list_member("IO", types.effect_names(e))
 
 # The rigid variables in `e`, which the body performs, under their source spelling.
-export fn performed_rigid_vars(eff_subst: Dict types.Effect, e: types.Effect) -> List String =
+export fn performed_rigid_vars(eff_subst: Dict String types.Effect, e: types.Effect) -> List String =
   list_dedup(list_map(rigid_written(eff_subst, _), list_filter(is_rigid(eff_subst, _), types.ftv_effect(e))))
 
 # `e` with each rigid variable under its source spelling, for a report to print.
-export fn effect_in_source_names(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
+export fn effect_in_source_names(eff_subst: Dict String types.Effect, e: types.Effect) -> types.Effect =
   types.effect_of_names(list_dedup(list_map(rigid_written(eff_subst, _), types.effect_names(e))))
 
 # "This signature is not a singleton effect variable." The second rejection, for
@@ -297,7 +297,7 @@ export fn effect_report_row_labels(r: EffectReport) -> List String =
 # unification discards both halves or neither, with no per-call-site discipline
 # required.
 export type Unified (..) =
-  | UnifyOk (Dict types.Type) (Dict types.Effect)
+  | UnifyOk (Dict String types.Type) (Dict String types.Effect)
   | UnifyErr String
 
 # Which side of a unification carries the EXPECTED type. Argument order cannot
@@ -330,17 +330,17 @@ fn flip_polarity(p: Polarity) -> Polarity =
   | NoExpectation -> NoExpectation
   | Exact -> Exact
 
-export fn unified_subst(u: Unified, fallback: Dict types.Type) -> Dict types.Type =
+export fn unified_subst(u: Unified, fallback: Dict String types.Type) -> Dict String types.Type =
   match u with
   | UnifyOk s _ -> s
   | UnifyErr _ -> fallback
 
-export fn unified_eff_subst(u: Unified, fallback: Dict types.Effect) -> Dict types.Effect =
+export fn unified_eff_subst(u: Unified, fallback: Dict String types.Effect) -> Dict String types.Effect =
   match u with
   | UnifyOk _ es -> es
   | UnifyErr _ -> fallback
 
-fn unified_of_bind(r: Result String (Dict types.Type), eff_subst: Dict types.Effect) -> Unified =
+fn unified_of_bind(r: Result String (Dict String types.Type), eff_subst: Dict String types.Effect) -> Unified =
   match r with
   | Ok s -> UnifyOk(s, eff_subst)
   | Err e -> UnifyErr(e)
@@ -365,20 +365,20 @@ fn bound_role(polarity: Polarity, bound_is_left: Bool) -> BoundRole =
 # asks exhaustiveness only for a constructor's field types; `do_block_carries` meets a
 # block type against `Maybe a` or `Result e a`, and the block's type then reaches the
 # signature through `check_fn_body`'s unification, which keeps effects.
-export fn no_effect_subst() -> Dict types.Effect = dict_empty()
+export fn no_effect_subst() -> Dict String types.Effect = dict_empty()
 
 # The `Propagate` instances a `try` can be fused with, by head type; the
 # declarations not yet typed; and the declaration being checked. A head fuses
 # only once what its failure arms call is typed and in scope, and they are
 # inferred in that scope (infer.try_fusions).
-export type TryFusions (..) = (by_head: Dict Fusion, pending: Set, decl: Maybe TryDecl)
+export type TryFusions (..) = (by_head: Dict String Fusion, pending: Set String, decl: Maybe TryDecl)
 
 # A declaration's scope without its locals, and its return type.
-export type TryDecl (..) = (scope: Dict types.Scheme, returns: types.Type)
+export type TryDecl (..) = (scope: Dict String types.Scheme, returns: types.Type)
 
 # A fusable `branch`: its arms, where the success arm is, the names the failure
 # arms call, and its instance's key in `pending`.
-export type Fusion (..) = (arms: List FusionArm, success: Int, calls: Set, pending_key: String)
+export type Fusion (..) = (arms: List FusionArm, success: Int, calls: Set String, pending_key: String)
 
 # The success arm's pattern and the binder it passes on, or a failure arm's
 # pattern and failure value.
@@ -389,11 +389,11 @@ export type FusionArm (..) =
 export type InferState (..) = (
   next_type_id: Ref Int,
   next_effect_id: Ref Int,
-  ctor_map: Ref (Dict (List String)),
+  ctor_map: Ref (Dict String (List String)),
   field_obligations: Ref (List FieldObligation),
   # The result variable of each pending read whose receiver is a bare variable, by field
   # and receiver: a later read of the same pair shares it (§6.12).
-  field_reads: Ref (Dict types.Type),
+  field_reads: Ref (Dict String types.Type),
   bound_obligations: Ref (List BoundObligation),
   effect_reports: Ref (List EffectReport),
   parked_binds: Ref (List ParkedBind),
@@ -500,7 +500,7 @@ export fn field_read_result(state: InferState, receiver: types.Type, field_name:
 fn read_key(receiver: types.Type, field_name: String) -> Maybe String =
   map(\name -> field_name ++ "." ++ name, types.type_var_name(receiver))
 
-fn find_read(reads: Dict types.Type, receiver: types.Type, field_name: String) -> Maybe types.Type =
+fn find_read(reads: Dict String types.Type, receiver: types.Type, field_name: String) -> Maybe types.Type =
   let Just key = read_key(receiver, field_name) else Nothing
   in dict_get(key, reads)
 
@@ -595,10 +595,10 @@ export fn fresh_effect(state: InferState) -> String !{IO} =
     ref_write(state.next_effect_id, n + 1)
     "$e" ++ int_to_string(n)
 
-export fn set_ctor_map(state: InferState, ctor_map: Dict (List String)) -> Unit !{IO} =
+export fn set_ctor_map(state: InferState, ctor_map: Dict String (List String)) -> Unit !{IO} =
   ref_write(state.ctor_map, ctor_map)
 
-export fn get_ctor_map(state: InferState) -> Dict (List String) !{IO} =
+export fn get_ctor_map(state: InferState) -> Dict String (List String) !{IO} =
   ref_read(state.ctor_map)
 
 # The program's linear containment tables, built once from the pre-scanned env
@@ -633,7 +633,7 @@ export fn take_try_positions(state: InferState) -> List source.SourcePos !{IO} =
 # substitution is final; types once more by census_finish, since a later
 # declaration can still fix a type this one used (an unannotated callee's return).
 
-export fn census_start(state: InferState, keys: Set) -> Unit !{IO} =
+export fn census_start(state: InferState, keys: Set String) -> Unit !{IO} =
   ref_write(state.census, bind_census.CensusOn(bind_census.Recording(keys = keys, on = false, pending = Nil, done = Nil)))
 
 # Every census write: a no-op while the census is off.
@@ -662,7 +662,7 @@ export fn census_enter(state: InferState, key: Maybe String) -> Unit !{IO} =
   census_update(state, \r -> r with (on = is_entry(key, r.keys), pending = Nil))
 
 # A declaration without a key (infer.census_key) is never the entry's.
-fn is_entry(key: Maybe String, keys: Set) -> Bool =
+fn is_entry(key: Maybe String, keys: Set String) -> Bool =
   match key with
   | Just k -> set_member(k, keys)
   | Nothing -> false
@@ -670,7 +670,7 @@ fn is_entry(key: Maybe String, keys: Set) -> Bool =
 export fn census_record(state: InferState, p: bind_census.Piece) -> Unit !{IO} =
   census_update(state, \r -> if r.on then r with (pending = Cons(p, r.pending)) else r)
 
-export fn census_flush(state: InferState, subst: Dict types.Type, eff_subst: Dict types.Effect) -> Unit !{IO} =
+export fn census_flush(state: InferState, subst: Dict String types.Type, eff_subst: Dict String types.Effect) -> Unit !{IO} =
   census_update(state, \r -> r with (pending = Nil, done = list_append(list_map(resolve, r.pending), r.done)))
 where
   resolve = bind_census.map_piece(apply_subst(subst, _), effect_at_floor(eff_subst, _), _)
@@ -686,14 +686,14 @@ export fn census_take(state: InferState) -> List bind_census.Piece !{IO} =
     | bind_census.CensusOn r -> r.pending
     | bind_census.CensusOff -> Nil
 
-export fn census_commit(state: InferState, pieces: List bind_census.Piece, subst: Dict types.Type,
-                        eff_subst: Dict types.Effect) -> Unit !{IO} =
+export fn census_commit(state: InferState, pieces: List bind_census.Piece, subst: Dict String types.Type,
+                        eff_subst: Dict String types.Effect) -> Unit !{IO} =
   census_update(state, \r -> r with (done = list_append(list_map(resolve, pieces), r.done)))
 where
   resolve = bind_census.map_piece(apply_subst(subst, _), effect_at_floor(eff_subst, _), _)
 
 # After the last declaration, with the program's substitution.
-export fn census_finish(state: InferState, subst: Dict types.Type) -> Unit !{IO} =
+export fn census_finish(state: InferState, subst: Dict String types.Type) -> Unit !{IO} =
   census_update(state, \r -> r with (done = list_map(bind_census.map_piece(apply_subst(subst, _), identity, _), r.done)))
 
 export fn census_pieces(state: InferState) -> List bind_census.Piece !{IO} =
@@ -707,12 +707,12 @@ export fn census_pieces(state: InferState) -> List bind_census.Piece !{IO} =
 # apply_subst — walk a Type, replacing bound TVars
 # ---------------------------------------------------------------------------
 
-fn apply_subst_lookup(subst: Dict types.Type, t: types.Type, name: String) -> types.Type =
+fn apply_subst_lookup(subst: Dict String types.Type, t: types.Type, name: String) -> types.Type =
   match dict_get(name, subst) with
   | Nothing -> t
   | Just bound -> apply_subst(subst, bound)
 
-export fn apply_subst(subst: Dict types.Type, t: types.Type) -> types.Type =
+export fn apply_subst(subst: Dict String types.Type, t: types.Type) -> types.Type =
   match t with
   | types.TVar name -> apply_subst_lookup(subst, t, types.tyvar_identity(name))
   | types.TConst _ -> t
@@ -724,7 +724,7 @@ export fn apply_subst(subst: Dict types.Type, t: types.Type) -> types.Type =
   | types.TTuple items ->
       types.TTuple(apply_subst_list(subst, items))
 
-export fn apply_subst_list(subst: Dict types.Type, items: List types.Type) -> List types.Type =
+export fn apply_subst_list(subst: Dict String types.Type, items: List types.Type) -> List types.Type =
   match items with
   | Nil -> Nil
   | Cons h t -> Cons(apply_subst(subst, h), apply_subst_list(subst, t))
@@ -736,12 +736,12 @@ export fn apply_subst_list(subst: Dict types.Type, items: List types.Type) -> Li
 # An entry maps a flexible variable to the one it is aliased to (`alias_to`); a floor
 # or a ceiling is a separate `@`-keyed entry that this walk does not read.
 
-fn apply_effect_subst_lookup(eff_subst: Dict types.Effect, e: types.Effect, name: String) -> types.Effect =
+fn apply_effect_subst_lookup(eff_subst: Dict String types.Effect, e: types.Effect, name: String) -> types.Effect =
   match dict_get(name, eff_subst) with
   | Nothing -> e
   | Just bound -> apply_effect_subst(eff_subst, bound)
 
-export fn apply_effect_subst(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
+export fn apply_effect_subst(eff_subst: Dict String types.Effect, e: types.Effect) -> types.Effect =
   match types.effect_shape(e) with
   | types.ShapeVar name -> apply_effect_subst_lookup(eff_subst, e, name)
   | types.ShapeRow labels vars -> apply_effect_row(eff_subst, e, labels, vars)
@@ -750,19 +750,19 @@ export fn apply_effect_subst(eff_subst: Dict types.Effect, e: types.Effect) -> t
 # A row is resolved member by member and the results joined. Unchanged members
 # keep `e` itself. A label a member resolves to is added and the row's other variables
 # stay, as `infer.merge_effects` does: IO does not absorb a variable.
-fn apply_effect_row(eff_subst: Dict types.Effect, e: types.Effect, labels: List String,
+fn apply_effect_row(eff_subst: Dict String types.Effect, e: types.Effect, labels: List String,
                     vars: List String) -> types.Effect =
   let resolved = list_map(\v -> apply_effect_subst(eff_subst, types.effect_var(v)), vars)
   in if resolved == list_map(types.effect_var, vars) then e
      else types.effect_of_names(list_dedup(list_append(labels, list_flat_map(types.effect_names, resolved))))
 
 # Resolve both type and effect substitutions together
-fn apply_full_subst_lookup(subst: Dict types.Type, eff_subst: Dict types.Effect, t: types.Type, name: String) -> types.Type =
+fn apply_full_subst_lookup(subst: Dict String types.Type, eff_subst: Dict String types.Effect, t: types.Type, name: String) -> types.Type =
   match dict_get(name, subst) with
   | Nothing -> t
   | Just bound -> apply_full_subst(subst, eff_subst, bound)
 
-export fn apply_full_subst(subst: Dict types.Type, eff_subst: Dict types.Effect, t: types.Type) -> types.Type =
+export fn apply_full_subst(subst: Dict String types.Type, eff_subst: Dict String types.Effect, t: types.Type) -> types.Type =
   match t with
   | types.TVar name -> apply_full_subst_lookup(subst, eff_subst, t, types.tyvar_identity(name))
   | types.TConst _ -> t
@@ -780,7 +780,7 @@ export fn apply_full_subst(subst: Dict types.Type, eff_subst: Dict types.Effect,
   | types.TTuple items ->
       types.TTuple(apply_full_subst_list(subst, eff_subst, items))
 
-fn apply_full_subst_list(subst: Dict types.Type, eff_subst: Dict types.Effect, items: List types.Type) -> List types.Type =
+fn apply_full_subst_list(subst: Dict String types.Type, eff_subst: Dict String types.Effect, items: List types.Type) -> List types.Type =
   match items with
   | Nil -> Nil
   | Cons h t -> Cons(apply_full_subst(subst, eff_subst, h), apply_full_subst_list(subst, eff_subst, t))
@@ -789,7 +789,7 @@ fn apply_full_subst_list(subst: Dict types.Type, eff_subst: Dict types.Effect, i
 # occurs — prevent infinite types
 # ---------------------------------------------------------------------------
 
-fn occurs(name: String, subst: Dict types.Type, t: types.Type) -> Bool =
+fn occurs(name: String, subst: Dict String types.Type, t: types.Type) -> Bool =
   occurs_in(name, apply_subst(subst, t))
 
 # `t` is already substituted, so a walk without lookups finds every occurrence.
@@ -832,13 +832,13 @@ fn upper_bound_key(v: String) -> String = "@hi:" ++ v
 # `types.ftv_effect` never sees a mark, so the fresh name is still quantified at commit.
 fn rigid_key(v: String) -> String = "@rigid:" ++ v
 
-fn mark_rigid(eff_subst: Dict types.Effect, fresh_name: String, written: String) -> Dict types.Effect =
+fn mark_rigid(eff_subst: Dict String types.Effect, fresh_name: String, written: String) -> Dict String types.Effect =
   dict_set(rigid_key(fresh_name), types.effect_var(written), eff_subst)
 
-fn is_rigid(eff_subst: Dict types.Effect, v: String) -> Bool = dict_member(rigid_key(v), eff_subst)
+fn is_rigid(eff_subst: Dict String types.Effect, v: String) -> Bool = dict_member(rigid_key(v), eff_subst)
 
 # The source spelling of a rigid name; any other name as it is.
-fn rigid_written(eff_subst: Dict types.Effect, v: String) -> String =
+fn rigid_written(eff_subst: Dict String types.Effect, v: String) -> String =
   match dict_get(rigid_key(v), eff_subst) with
   | Just w -> list_head_or(types.effect_names(w), v)
   | Nothing -> v
@@ -851,8 +851,8 @@ fn list_head_or(xs: List String, fallback: String) -> String =
 # A declaration's quantified effect variables get fresh names, as for any
 # instantiation, and the names are marked rigid in `eff_subst` for its body.
 export fn instantiate_declared(state: InferState, scheme: types.Scheme,
-                               eff_subst: Dict types.Effect)
-    -> (types.Type, Dict types.Type, Dict types.Effect, List String) !{IO} =
+                               eff_subst: Dict String types.Effect)
+    -> (types.Type, Dict String types.Type, Dict String types.Effect, List String) !{IO} =
   do
     type_repl <- build_type_repl(state, scheme, dict_empty())
     effect_repl <- build_effect_repl(state, scheme, dict_empty())
@@ -860,13 +860,13 @@ export fn instantiate_declared(state: InferState, scheme: types.Scheme,
     (t, type_repl, list_fold(mark_declared(effect_repl, _, _), eff_subst, types.scheme_effect_vars(scheme)),
      list_filter_map(declared_fresh_name(effect_repl, _), types.scheme_effect_vars(scheme)))
 
-fn mark_declared(effect_repl: Dict types.Effect, acc: Dict types.Effect, written: String) -> Dict types.Effect =
+fn mark_declared(effect_repl: Dict String types.Effect, acc: Dict String types.Effect, written: String) -> Dict String types.Effect =
   match declared_fresh_name(effect_repl, written) with
   | Just fresh_name -> mark_rigid(acc, fresh_name, written)
   | Nothing -> acc
 
 # The fresh name a declaration's written effect variable was instantiated to.
-fn declared_fresh_name(effect_repl: Dict types.Effect, written: String) -> Maybe String =
+fn declared_fresh_name(effect_repl: Dict String types.Effect, written: String) -> Maybe String =
   match map(types.effect_names, dict_get(written, effect_repl)) with
   | Just [fresh_name] -> Just(fresh_name)
   | _ -> Nothing
@@ -875,8 +875,8 @@ fn declared_fresh_name(effect_repl: Dict types.Effect, written: String) -> Maybe
 # floor joins what `v` holds and must fit its ceiling (§6.2 rule 3); nothing is bound. A
 # pure arrival records `{}`, which a later arrival may still raise. A rigid `v` is a slot
 # that must already cover `e`: IO is not covered. `e` is ground, with no flexible member.
-fn record_lower(eff_subst: Dict types.Effect, v: String,
-                e: types.Effect) -> Result String (Dict types.Effect) =
+fn record_lower(eff_subst: Dict String types.Effect, v: String,
+                e: types.Effect) -> Result String (Dict String types.Effect) =
   if is_rigid(eff_subst, v) then
     (if types.effect_has_io(e) then Err(io_into_rigid_error(rigid_written(eff_subst, v))) else Ok(eff_subst))
   else floor_fits(dict_set(lower_bound_key(v), join_floor(floor_of(eff_subst, v), e), eff_subst), v)
@@ -886,8 +886,8 @@ fn record_lower(eff_subst: Dict types.Effect, v: String,
 #
 # A rigid `v` is a value that may perform anything its caller passes, IO included:
 # neither pure nor IO covers it.
-fn record_upper(eff_subst: Dict types.Effect, v: String,
-                e: types.Effect) -> Result String (Dict types.Effect) =
+fn record_upper(eff_subst: Dict String types.Effect, v: String,
+                e: types.Effect) -> Result String (Dict String types.Effect) =
   if is_rigid(eff_subst, v) then
     (if types.effect_is_pure(e) then Err(rigid_into_pure_error(rigid_written(eff_subst, v)))
      else if types.effect_is_io(e) then Err(rigid_into_io_error(rigid_written(eff_subst, v)))
@@ -899,11 +899,11 @@ fn record_upper(eff_subst: Dict types.Effect, v: String,
     in floor_fits(dict_set(upper_bound_key(v), held, eff_subst), v)
 
 # A ceiling is the effect substitution's `@hi:v` entry: absent means any.
-fn ceiling_of(eff_subst: Dict types.Effect, v: String) -> Maybe types.Effect =
+fn ceiling_of(eff_subst: Dict String types.Effect, v: String) -> Maybe types.Effect =
   dict_get(upper_bound_key(v), eff_subst)
 
 # A floor is the `@lo:v` entry: absent means nothing arrived, `{}` only pure arrivals.
-fn floor_of(eff_subst: Dict types.Effect, v: String) -> Maybe types.Effect =
+fn floor_of(eff_subst: Dict String types.Effect, v: String) -> Maybe types.Effect =
   dict_get(lower_bound_key(v), eff_subst)
 
 # Floors join and never overwrite: a pure arrival leaves what is held.
@@ -920,12 +920,12 @@ fn intersect_effects(a: types.Effect, b: types.Effect) -> types.Effect =
   in types.effect_of_names(list_filter(\n -> list_member(n, keep), types.effect_names(a)))
 
 # IO above a ceiling without it: a pure ceiling, or one of rigid variables only.
-fn io_over_ceiling_error(eff_subst: Dict types.Effect, c: types.Effect) -> String =
+fn io_over_ceiling_error(eff_subst: Dict String types.Effect, c: types.Effect) -> String =
   if types.effect_is_pure(c) then io_into_pure_error()
   else io_into_rigid_error(rigid_written(eff_subst, list_head_or(types.ftv_effect(c), "")))
 
 # A rigid variable above a ceiling that does not name it. A ceiling holding IO wins.
-fn rigid_over_ceiling_error(eff_subst: Dict types.Effect, c: types.Effect, w: String) -> String =
+fn rigid_over_ceiling_error(eff_subst: Dict String types.Effect, c: types.Effect, w: String) -> String =
   if types.effect_is_pure(c) then rigid_into_pure_error(rigid_written(eff_subst, w))
   else if types.effect_has_io(c) then rigid_into_io_error(rigid_written(eff_subst, w))
   else rigid_apart_error(rigid_written(eff_subst, w),
@@ -933,14 +933,14 @@ fn rigid_over_ceiling_error(eff_subst: Dict types.Effect, c: types.Effect, w: St
 
 # Rule 3 (§6.2): the flexible `v`'s floor must be inside its ceiling. IO is judged before a
 # rigid variable, in the floor's own order.
-fn floor_fits(eff_subst: Dict types.Effect, v: String) -> Result String (Dict types.Effect) =
+fn floor_fits(eff_subst: Dict String types.Effect, v: String) -> Result String (Dict String types.Effect) =
   match (floor_of(eff_subst, v), ceiling_of(eff_subst, v)) with
   | (Just f, Just c) -> names_fit(eff_subst, c, types.effect_names(f))
   | (Nothing, _) -> Ok(eff_subst)
   | (_, Nothing) -> Ok(eff_subst)
 
-fn names_fit(eff_subst: Dict types.Effect, c: types.Effect,
-             names: List String) -> Result String (Dict types.Effect) =
+fn names_fit(eff_subst: Dict String types.Effect, c: types.Effect,
+             names: List String) -> Result String (Dict String types.Effect) =
   match names with
   | [] -> Ok(eff_subst)
   | [n | rest] ->
@@ -961,7 +961,7 @@ type Freshened (..) =
 # Replace each with a variable derived from the owner and a positional index —
 # single assignment makes that collision-free without a name supply — and hand back
 # the concrete as a bound for the caller to record with the right role.
-fn freshen_arrow_effects(vt: variance.VarianceTable, eff_subst: Dict types.Effect, owner: String,
+fn freshen_arrow_effects(vt: variance.VarianceTable, eff_subst: Dict String types.Effect, owner: String,
                          t: types.Type, idx: Int, flipped: Bool) -> Freshened =
   match t with
   | types.TFunc p r e o ->
@@ -993,7 +993,7 @@ fn freshen_arrow_effects(vt: variance.VarianceTable, eff_subst: Dict types.Effec
 # it is, with no bound, because an exact slot has no floor or ceiling to remember; a
 # later comparison meets the concrete effect in `Exact` and rejects a mismatch in either
 # direction, a peer meet included.
-fn freshen_arg_effects(vt: variance.VarianceTable, eff_subst: Dict types.Effect, owner: String,
+fn freshen_arg_effects(vt: variance.VarianceTable, eff_subst: Dict String types.Effect, owner: String,
                        v: variance.Variance, a: types.Type, idx: Int, flipped: Bool) -> Freshened =
   match v with
   | variance.Co -> freshen_arrow_effects(vt, eff_subst, owner, a, idx, flipped)
@@ -1003,7 +1003,7 @@ fn freshen_arg_effects(vt: variance.VarianceTable, eff_subst: Dict types.Effect,
 # A concrete effect, a rigid variable and a closed row become a bound on a derived variable.
 # A flexible variable, or a row holding one, is left exactly as written: its own bounds
 # travel with it.
-fn freshen_one(eff_subst: Dict types.Effect, owner: String, rebuilt: types.Type, e: types.Effect,
+fn freshen_one(eff_subst: Dict String types.Effect, owner: String, rebuilt: types.Type, e: types.Effect,
                idx: Int, acc: List (String, types.Effect, Bool), flipped: Bool) -> Freshened =
   match types.effect_shape(e) with
   | types.ShapeVar v ->
@@ -1034,7 +1034,7 @@ fn restore_effect(t: types.Type, e: types.Effect) -> types.Type =
 fn derived_var(owner: String, idx: Int) -> String =
   "$b" ++ owner ++ "/" ++ int_to_string(idx)
 
-fn freshen_list(vt: variance.VarianceTable, eff_subst: Dict types.Effect, owner: String,
+fn freshen_list(vt: variance.VarianceTable, eff_subst: Dict String types.Effect, owner: String,
                 xs: List types.Type, idx: Int, acc: List types.Type,
                 bs: List (String, types.Effect, Bool), flipped: Bool) -> Freshened =
   match xs with
@@ -1046,23 +1046,23 @@ fn freshen_list(vt: variance.VarianceTable, eff_subst: Dict types.Effect, owner:
 
 # Bind, but leave the variable's effects flexible and remember what was seen.
 # At a join nothing is remembered, so the pre-change behaviour stands there.
-fn bind_bounded(vt: variance.VarianceTable, name: String, t: types.Type, subst: Dict types.Type,
-                eff_subst: Dict types.Effect, role: BoundRole) -> Unified =
+fn bind_bounded(vt: variance.VarianceTable, name: String, t: types.Type, subst: Dict String types.Type,
+                eff_subst: Dict String types.Effect, role: BoundRole) -> Unified =
   match role with
   | NoBound -> unified_of_bind(bind_var(name, t, subst), eff_subst)
   | AsCeiling -> bind_bounded_with(vt, name, t, subst, eff_subst, role)
   | AsFloor -> bind_bounded_with(vt, name, t, subst, eff_subst, role)
 
-fn bind_bounded_with(vt: variance.VarianceTable, name: String, t: types.Type, subst: Dict types.Type,
-                     eff_subst: Dict types.Effect, role: BoundRole) -> Unified =
+fn bind_bounded_with(vt: variance.VarianceTable, name: String, t: types.Type, subst: Dict String types.Type,
+                     eff_subst: Dict String types.Effect, role: BoundRole) -> Unified =
   match freshen_arrow_effects(vt, eff_subst, name, t, 0, false) with
   | Freshened rewritten _ bounds ->
       match record_bounds(eff_subst, bounds, role) with
       | Err e -> UnifyErr(e)
       | Ok es1 -> unified_of_bind(bind_var(name, rewritten, subst), es1)
 
-fn record_bounds(eff_subst: Dict types.Effect, bounds: List (String, types.Effect, Bool),
-                 role: BoundRole) -> Result String (Dict types.Effect) =
+fn record_bounds(eff_subst: Dict String types.Effect, bounds: List (String, types.Effect, Bool),
+                 role: BoundRole) -> Result String (Dict String types.Effect) =
   match bounds with
   | Nil -> Ok(eff_subst)
   | Cons b rest ->
@@ -1082,21 +1082,21 @@ fn at_parity(role: BoundRole, flipped: Bool) -> BoundRole =
     | AsFloor -> AsCeiling
     | NoBound -> NoBound
 
-fn record_one_bound(eff_subst: Dict types.Effect, v: String, e: types.Effect,
-                    role: BoundRole) -> Result String (Dict types.Effect) =
+fn record_one_bound(eff_subst: Dict String types.Effect, v: String, e: types.Effect,
+                    role: BoundRole) -> Result String (Dict String types.Effect) =
   match role with
   | AsCeiling -> record_upper(eff_subst, v, e)
   | AsFloor -> record_lower(eff_subst, v, e)
   | NoBound -> Ok(eff_subst)
 
-fn upper_is_pure(eff_subst: Dict types.Effect, v: String) -> Bool =
+fn upper_is_pure(eff_subst: Dict String types.Effect, v: String) -> Bool =
   match dict_get(upper_bound_key(v), eff_subst) with
   | Just e -> types.effect_is_pure(e)
   | Nothing -> false
 
 # `e` can only be pure: it is, or it is a flexible variable capped at pure, whose floor must
 # fit the cap (§6.2 rule 3).
-export fn effect_is_closed_pure(eff_subst: Dict types.Effect, e: types.Effect) -> Bool =
+export fn effect_is_closed_pure(eff_subst: Dict String types.Effect, e: types.Effect) -> Bool =
   match types.effect_shape(apply_effect_subst(eff_subst, e)) with
   | types.ShapePure -> true
   | types.ShapeVar v -> !is_rigid(eff_subst, v) && upper_is_pure(eff_subst, v)
@@ -1106,7 +1106,7 @@ export fn effect_is_closed_pure(eff_subst: Dict types.Effect, e: types.Effect) -
 # `e` resolved, with a flexible variable read as its floor, a row of `IO` and rigid
 # variables (`{}` when only pure values arrived), or as pure when a slot capped it at
 # pure. A rigid variable, and one nothing met, stay as they are.
-export fn effect_at_floor(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
+export fn effect_at_floor(eff_subst: Dict String types.Effect, e: types.Effect) -> types.Effect =
   let resolved = apply_effect_subst(eff_subst, e)
   in match types.effect_shape(resolved) with
      | types.ShapeVar v -> var_at_floor(eff_subst, v, resolved)
@@ -1117,7 +1117,7 @@ export fn effect_at_floor(eff_subst: Dict types.Effect, e: types.Effect) -> type
 # `effect_at_floor` for a call's row, but a variable that occurs in one of `roots` (the
 # parameter and group types) stays: a later arrival can still raise it. The roots are
 # walked only for a variable with a floor or a pure cap, the one kind the read changes.
-export fn effect_at_floor_unreached(subst: Dict types.Type, eff_subst: Dict types.Effect,
+export fn effect_at_floor_unreached(subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                                     roots: List types.Type, e: types.Effect) -> types.Effect =
   let resolved = apply_effect_subst(eff_subst, e)
   in match types.effect_shape(resolved) with
@@ -1133,23 +1133,23 @@ export fn effect_at_floor_unreached(subst: Dict types.Type, eff_subst: Dict type
      | types.ShapePure -> resolved
      | types.ShapeIO -> resolved
 
-fn unreached_names(subst: Dict types.Type, eff_subst: Dict types.Effect, roots: List types.Type,
+fn unreached_names(subst: Dict String types.Type, eff_subst: Dict String types.Effect, roots: List types.Type,
                    v: String) -> List String =
   if reads_at_floor(eff_subst, v) && !root_reaches(subst, eff_subst, roots, v)
   then types.effect_names(var_at_floor(eff_subst, v, types.effect_var(v)))
   else [v]
 
 # A flexible variable that `var_at_floor` would change.
-fn reads_at_floor(eff_subst: Dict types.Effect, v: String) -> Bool =
+fn reads_at_floor(eff_subst: Dict String types.Effect, v: String) -> Bool =
   !is_rigid(eff_subst, v) && (dict_member(lower_bound_key(v), eff_subst) || upper_is_pure(eff_subst, v))
 
-fn root_reaches(subst: Dict types.Type, eff_subst: Dict types.Effect, roots: List types.Type,
+fn root_reaches(subst: Dict String types.Type, eff_subst: Dict String types.Effect, roots: List types.Type,
                 v: String) -> Bool =
   any(effect_var_in(subst, eff_subst, v, _), roots)
 
 # Whether the effect variable `v` occurs in `t` under both substitutions, without
 # rebuilding `t`.
-fn effect_var_in(subst: Dict types.Type, eff_subst: Dict types.Effect, v: String,
+fn effect_var_in(subst: Dict String types.Type, eff_subst: Dict String types.Effect, v: String,
                  t: types.Type) -> Bool =
   match t with
   | types.TVar name ->
@@ -1167,7 +1167,7 @@ fn effect_var_in(subst: Dict types.Type, eff_subst: Dict types.Effect, v: String
         || effect_var_in(subst, eff_subst, v, ret)
   | types.TTuple items -> any(effect_var_in(subst, eff_subst, v, _), items)
 
-fn var_at_floor(eff_subst: Dict types.Effect, v: String, as_is: types.Effect) -> types.Effect =
+fn var_at_floor(eff_subst: Dict String types.Effect, v: String, as_is: types.Effect) -> types.Effect =
   if is_rigid(eff_subst, v) then as_is
   else
     match dict_get(lower_bound_key(v), eff_subst) with
@@ -1178,7 +1178,7 @@ fn var_at_floor(eff_subst: Dict types.Effect, v: String, as_is: types.Effect) ->
 # slot capped at `!{IO}` prints as `!{IO}` and not as a derived name), else the variable.
 # Inside unification a variable stays a variable, so `apply_full_subst` is the walk to use
 # there. Type variables are left as they are.
-export fn type_at_floor(eff_subst: Dict types.Effect, t: types.Type) -> types.Type =
+export fn type_at_floor(eff_subst: Dict String types.Effect, t: types.Type) -> types.Type =
   match t with
   | types.TVar _ -> t
   | types.TConst _ -> t
@@ -1190,11 +1190,11 @@ export fn type_at_floor(eff_subst: Dict types.Effect, t: types.Type) -> types.Ty
       types.TThunk(type_at_floor(eff_subst, ret), effect_for_message(eff_subst, eff))
   | types.TTuple items -> types.TTuple(list_map(\x -> type_at_floor(eff_subst, x), items))
 
-fn effect_for_message(eff_subst: Dict types.Effect, e: types.Effect) -> types.Effect =
+fn effect_for_message(eff_subst: Dict String types.Effect, e: types.Effect) -> types.Effect =
   types.effect_of_names(list_dedup(list_flat_map(message_name(eff_subst, _),
                                                  types.effect_names(apply_effect_subst(eff_subst, e)))))
 
-fn message_name(eff_subst: Dict types.Effect, name: String) -> List String =
+fn message_name(eff_subst: Dict String types.Effect, name: String) -> List String =
   if types.effect_label_is_known(name) || is_rigid(eff_subst, name) then [name]
   else
     match floor_of(eff_subst, name) with
@@ -1206,7 +1206,7 @@ fn message_name(eff_subst: Dict types.Effect, name: String) -> List String =
 
 # Each flexible member is read at its floor: a pure floor drops out, an IO floor adds the
 # label, and a member left as a variable stays beside any IO (`apply_effect_row`).
-fn row_at_floor(eff_subst: Dict types.Effect, labels: List String, vars: List String) -> types.Effect =
+fn row_at_floor(eff_subst: Dict String types.Effect, labels: List String, vars: List String) -> types.Effect =
   types.effect_of_names(list_dedup(list_append(labels,
     list_flat_map(\v -> types.effect_names(effect_at_floor(eff_subst, types.effect_var(v))), vars))))
 
@@ -1215,16 +1215,16 @@ fn row_at_floor(eff_subst: Dict types.Effect, labels: List String, vars: List St
 # `apply_effect_subst` resolves past it, and the ceiling is the only thing holding a joined
 # pure slot. Floors join and ceilings intersect, so `w` never weakens, and rule 3 is
 # checked on the result. Both are representatives.
-fn alias_to(eff_subst: Dict types.Effect, v: String, w: String) -> Result String (Dict types.Effect) =
+fn alias_to(eff_subst: Dict String types.Effect, v: String, w: String) -> Result String (Dict String types.Effect) =
   if v == w then Ok(eff_subst)
   else floor_fits(carry_ceiling(carry_floor(dict_set(v, types.effect_var(w), eff_subst), v, w), v, w), w)
 
-fn carry_floor(eff_subst: Dict types.Effect, from: String, to: String) -> Dict types.Effect =
+fn carry_floor(eff_subst: Dict String types.Effect, from: String, to: String) -> Dict String types.Effect =
   match floor_of(eff_subst, from) with
   | Nothing -> eff_subst
   | Just e -> dict_set(lower_bound_key(to), join_floor(floor_of(eff_subst, to), e), eff_subst)
 
-fn carry_ceiling(eff_subst: Dict types.Effect, from: String, to: String) -> Dict types.Effect =
+fn carry_ceiling(eff_subst: Dict String types.Effect, from: String, to: String) -> Dict String types.Effect =
   match ceiling_of(eff_subst, from) with
   | Nothing -> eff_subst
   | Just c ->
@@ -1233,7 +1233,7 @@ fn carry_ceiling(eff_subst: Dict types.Effect, from: String, to: String) -> Dict
                 | Nothing -> c
       in dict_set(upper_bound_key(to), met, eff_subst)
 
-fn bind_var(name: String, t: types.Type, subst: Dict types.Type) -> Result String (Dict types.Type) =
+fn bind_var(name: String, t: types.Type, subst: Dict String types.Type) -> Result String (Dict String types.Type) =
   match t with
   | types.TVar n ->
       if types.tyvar_identity(n) == name then Ok(subst)
@@ -1265,8 +1265,8 @@ export fn no_variances() -> variance.VarianceTable = dict_empty()
 # left operand is the one that stays canonical in a variable-to-variable bind.
 export fn unify_actual_expected(
   vt: variance.VarianceTable,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   actual: types.Type,
   expected: types.Type
 ) -> Unified =
@@ -1278,8 +1278,8 @@ export fn unify_actual_expected(
 # has already fixed the slot the second one enters (`++`).
 export fn unify_expected_actual(
   vt: variance.VarianceTable,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   expected: types.Type,
   actual: types.Type
 ) -> Unified =
@@ -1301,8 +1301,8 @@ export fn unify_expected_actual(
 # and rejects nothing (docs/effect-subsumption-v0.md §6.5b).
 export fn unify_join(
   vt: variance.VarianceTable,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   left: types.Type,
   right: types.Type
 ) -> Unified =
@@ -1317,8 +1317,8 @@ export fn unify_join(
 # never meet here and the total arrow meet is not taken. The scrutinee is left.
 export fn unify_scrutinee(
   vt: variance.VarianceTable,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   scrutinee: types.Type,
   pattern_type: types.Type
 ) -> Unified =
@@ -1326,8 +1326,8 @@ export fn unify_scrutinee(
 
 fn unify_directed(
   vt: variance.VarianceTable,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   polarity: Polarity,
   left: types.Type,
   right: types.Type
@@ -1343,7 +1343,7 @@ fn unify_directed(
 #
 # `unify_applied(bl, br)` unifies the earlier arguments of a curried application
 # first, each by its own position, so the variance lookup needs only the base.
-fn unify_tapp(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_tapp(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
               polarity: Polarity,
               bl: types.Type, al: types.Type, br: types.Type, ar: types.Type) -> Unified =
   match unify_applied(vt, subst, eff_subst, polarity, bl, br) with
@@ -1361,7 +1361,7 @@ fn unify_tapp(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dic
 # An effect mismatch that the exact pass reports is reworded to name `head`, the
 # invariant type: the directed message ("a pure function is accepted wherever an
 # `!{IO}` one is expected") would point the wrong way for the one case it covers.
-fn unify_tapp_arg(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_tapp_arg(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                   polarity: Polarity, v: variance.Variance, head: String,
                   al: types.Type, ar: types.Type) -> Unified =
   match v with
@@ -1399,7 +1399,7 @@ fn invariant_arg_error(head: String, e: String) -> String =
 # return, so a later failure discards the bounds along with the substitution — the two
 # travel together in `Unified` precisely so a speculative unification that is
 # thrown away cannot leave an effect bound behind.
-fn unify_tfunc(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_tfunc(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                polarity: Polarity,
                p1: types.Type, r1: types.Type, e1: types.Effect,
                p2: types.Type, r2: types.Type, e2: types.Effect) -> Unified =
@@ -1407,7 +1407,7 @@ fn unify_tfunc(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Di
   | Err msg -> UnifyErr(msg)
   | Ok es1 -> unify_tfunc_parts(vt, subst, es1, polarity, p1, r1, p2, r2)
 
-fn unify_tfunc_parts(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_tfunc_parts(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                      polarity: Polarity,
                      p1: types.Type, r1: types.Type,
                      p2: types.Type, r2: types.Type) -> Unified =
@@ -1418,7 +1418,7 @@ fn unify_tfunc_parts(vt: variance.VarianceTable, subst: Dict types.Type, eff_sub
 
 # A thunk has no parameter and no ownership, so this is unify_tfunc without
 # either: meet the effects by the same rules, then the results.
-fn unify_tthunk(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_tthunk(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                 polarity: Polarity,
                 r1: types.Type, e1: types.Effect,
                 r2: types.Type, e2: types.Effect) -> Unified =
@@ -1438,8 +1438,8 @@ fn unify_tthunk(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: D
 #
 # A peer join writes no effect: every `NoExpectation` caller is followed by a directed
 # meet, ends at a first-order type, or discards its effect substitution.
-fn arrow_effect_meet(eff_subst: Dict types.Effect, polarity: Polarity,
-                     e1: types.Effect, e2: types.Effect) -> Result String (Dict types.Effect) =
+fn arrow_effect_meet(eff_subst: Dict String types.Effect, polarity: Polarity,
+                     e1: types.Effect, e2: types.Effect) -> Result String (Dict String types.Effect) =
   match polarity with
   | NoExpectation -> Ok(eff_subst)
   | Exact -> exact_effect_meet(eff_subst, apply_effect_subst(eff_subst, e1), apply_effect_subst(eff_subst, e2))
@@ -1455,8 +1455,8 @@ fn arrow_effect_meet(eff_subst: Dict types.Effect, polarity: Polarity,
 # a flexible variable is pinned by a floor and a ceiling, and a rigid variable equals only
 # itself. A row is judged by its parts: its IO label is not pure, and a rigid member is
 # neither pure nor IO nor another variable.
-fn exact_effect_meet(eff_subst: Dict types.Effect, e1: types.Effect,
-                     e2: types.Effect) -> Result String (Dict types.Effect) =
+fn exact_effect_meet(eff_subst: Dict String types.Effect, e1: types.Effect,
+                     e2: types.Effect) -> Result String (Dict String types.Effect) =
   match (types.effect_shape(e1), types.effect_shape(e2)) with
   | (types.ShapePure, types.ShapePure) -> Ok(eff_subst)
   | (types.ShapeIO, types.ShapeIO) -> Ok(eff_subst)
@@ -1469,8 +1469,8 @@ fn exact_effect_meet(eff_subst: Dict types.Effect, e1: types.Effect,
 
 # Exact is both directions (§6.2): `e1` into `e2`, then `e2` into `e1`. A failure is
 # worded for the invariant type.
-fn exact_both_ways(eff_subst: Dict types.Effect, e1: types.Effect,
-                   e2: types.Effect) -> Result String (Dict types.Effect) =
+fn exact_both_ways(eff_subst: Dict String types.Effect, e1: types.Effect,
+                   e2: types.Effect) -> Result String (Dict String types.Effect) =
   match effect_slot_meet(eff_subst, e2, e1) with
   | Err _ -> Err(exact_failure(eff_subst, e1, e2))
   | Ok es1 ->
@@ -1481,7 +1481,7 @@ fn exact_both_ways(eff_subst: Dict types.Effect, e1: types.Effect,
 # A failure that involves a rigid variable names it: one in either side, or in the floor or
 # ceiling of a flexible variable of either, the bound that failed rule 3. Any other is the
 # pure/IO wording.
-fn exact_failure(eff_subst: Dict types.Effect, e1: types.Effect, e2: types.Effect) -> String =
+fn exact_failure(eff_subst: Dict String types.Effect, e1: types.Effect, e2: types.Effect) -> String =
   let sides = list_append(types.ftv_effect(apply_effect_subst(eff_subst, e1)),
                           types.ftv_effect(apply_effect_subst(eff_subst, e2)))
       names = list_append(sides, list_flat_map(bound_names(eff_subst, _), sides))
@@ -1490,7 +1490,7 @@ fn exact_failure(eff_subst: Dict types.Effect, e1: types.Effect, e2: types.Effec
      | Nothing -> exact_effects_error
 
 # What a flexible variable's floor and ceiling name.
-fn bound_names(eff_subst: Dict types.Effect, v: String) -> List String =
+fn bound_names(eff_subst: Dict String types.Effect, v: String) -> List String =
   if is_rigid(eff_subst, v) then Nil
   else
     list_append(maybe_names(floor_of(eff_subst, v)), maybe_names(ceiling_of(eff_subst, v)))
@@ -1503,21 +1503,21 @@ fn maybe_names(e: Maybe types.Effect) -> List String =
 # Rule 0: when something must enter a flexible variable of `slot`, its flexible variables
 # become one, the first, with the union of their floors and the intersection of their
 # ceilings. A slot of one flexible variable is left as it is.
-fn merge_flexible(eff_subst: Dict types.Effect, slot: types.Effect) -> Result String (Dict types.Effect) =
+fn merge_flexible(eff_subst: Dict String types.Effect, slot: types.Effect) -> Result String (Dict String types.Effect) =
   match list_filter(\m -> !is_rigid(eff_subst, m), types.ftv_effect(slot)) with
   | [first | rest] -> merge_into(eff_subst, first, rest)
   | [] -> Ok(eff_subst)
 
-fn merge_into(eff_subst: Dict types.Effect, first: String,
-              rest: List String) -> Result String (Dict types.Effect) =
+fn merge_into(eff_subst: Dict String types.Effect, first: String,
+              rest: List String) -> Result String (Dict String types.Effect) =
   match rest with
   | [] -> Ok(eff_subst)
   | [m | more] ->
       let es1 = try alias_to(eff_subst, m, first)
       in merge_into(es1, first, more)
 
-fn effect_slot_meet(eff_subst: Dict types.Effect, expected: types.Effect,
-                    actual: types.Effect) -> Result String (Dict types.Effect) =
+fn effect_slot_meet(eff_subst: Dict String types.Effect, expected: types.Effect,
+                    actual: types.Effect) -> Result String (Dict String types.Effect) =
   match (types.effect_shape(expected), types.effect_shape(actual)) with
   | (types.ShapeVar v, types.ShapeVar w) -> var_slot_meet(eff_subst, v, w)
   | (types.ShapeVar _, types.ShapeRow labels vars) -> row_slot_meet(eff_subst, expected, labels, vars)
@@ -1541,15 +1541,15 @@ fn effect_slot_meet(eff_subst: Dict types.Effect, expected: types.Effect,
 # A row enters a slot part by part. Its IO label is judged against the slot, then each
 # member as a variable of its own (`row_members_meet`): a rigid member is what a pure or
 # `!{IO}` slot must refuse.
-fn row_slot_meet(eff_subst: Dict types.Effect, expected: types.Effect, labels: List String,
-                 vars: List String) -> Result String (Dict types.Effect) =
+fn row_slot_meet(eff_subst: Dict String types.Effect, expected: types.Effect, labels: List String,
+                 vars: List String) -> Result String (Dict String types.Effect) =
   match (if list_member("IO", labels) then io_into_slot(eff_subst, expected) else Ok(eff_subst)) with
   | Err msg -> Err(msg)
   | Ok es1 -> row_members_meet(es1, expected, vars)
 
 # `IO` enters a slot. Pure rejects it, a rigid variable does not cover it, and an open
 # variable takes it as a floor. A row covers it by its own label or by a flexible member.
-fn io_into_slot(eff_subst: Dict types.Effect, expected: types.Effect) -> Result String (Dict types.Effect) =
+fn io_into_slot(eff_subst: Dict String types.Effect, expected: types.Effect) -> Result String (Dict String types.Effect) =
   match types.effect_shape(expected) with
   | types.ShapePure -> Err(io_into_pure_error())
   | types.ShapeIO -> Ok(eff_subst)
@@ -1559,8 +1559,8 @@ fn io_into_slot(eff_subst: Dict types.Effect, expected: types.Effect) -> Result 
 # `IO` into a row slot: its own IO label covers it, else a flexible member takes it as a
 # floor, the slot's flexible variables having become one first (rule 0); a row of rigid
 # variables does not cover it.
-fn io_into_row_slot(eff_subst: Dict types.Effect, expected: types.Effect,
-                    vars: List String) -> Result String (Dict types.Effect) =
+fn io_into_row_slot(eff_subst: Dict String types.Effect, expected: types.Effect,
+                    vars: List String) -> Result String (Dict String types.Effect) =
   if types.effect_has_io(expected) then Ok(eff_subst)
   else
     match find(\m -> !is_rigid(eff_subst, m), vars) with
@@ -1573,8 +1573,8 @@ fn io_into_row_slot(eff_subst: Dict types.Effect, expected: types.Effect,
 # nothing. With a flexible member in the slot, the slot's flexible variables become one
 # (rule 0) and `w` enters it. With none, an open `w` takes the row as its ceiling, and a
 # rigid one is refused: a slot of other rigid variables does not cover it.
-fn var_into_row_slot(eff_subst: Dict types.Effect, expected: types.Effect, labels: List String,
-                     vars: List String, w: String) -> Result String (Dict types.Effect) =
+fn var_into_row_slot(eff_subst: Dict String types.Effect, expected: types.Effect, labels: List String,
+                     vars: List String, w: String) -> Result String (Dict String types.Effect) =
   if list_member(w, vars) then Ok(eff_subst)
   else
     match find(\m -> !is_rigid(eff_subst, m), vars) with
@@ -1587,8 +1587,8 @@ fn var_into_row_slot(eff_subst: Dict types.Effect, expected: types.Effect, label
         else Err(rigid_apart_error(rigid_written(eff_subst, w),
                                    rigid_written(eff_subst, list_head_or(vars, ""))))
 
-fn row_members_meet(eff_subst: Dict types.Effect, expected: types.Effect,
-                    vars: List String) -> Result String (Dict types.Effect) =
+fn row_members_meet(eff_subst: Dict String types.Effect, expected: types.Effect,
+                    vars: List String) -> Result String (Dict String types.Effect) =
   match vars with
   | [] -> Ok(eff_subst)
   | [w | rest] ->
@@ -1600,7 +1600,7 @@ fn row_members_meet(eff_subst: Dict types.Effect, expected: types.Effect,
 # Variable `w` enters a slot holding variable `v`. A flexible slot points to a flexible
 # value (§6.2 rule 2), and a rigid value joins its floor. A rigid slot caps a flexible value
 # at itself. Two rigid variables do not enter each other.
-fn var_slot_meet(eff_subst: Dict types.Effect, v: String, w: String) -> Result String (Dict types.Effect) =
+fn var_slot_meet(eff_subst: Dict String types.Effect, v: String, w: String) -> Result String (Dict String types.Effect) =
   if v == w then Ok(eff_subst)
   else if is_rigid(eff_subst, v) && is_rigid(eff_subst, w) then
     Err(rigid_apart_error(rigid_written(eff_subst, w), rigid_written(eff_subst, v)))
@@ -1679,7 +1679,7 @@ fn rigid_apart_error(from: String, to: String) -> String =
 # On a type holding no linear value `borrowing` and consuming coincide, and the
 # parameter's type may not be known yet, so a pair that differs on that axis alone
 # unifies and waits in the substitution (defer_modes). `once` and `local` stay exact.
-fn unify_tfunc_owned(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_tfunc_owned(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                      polarity: Polarity,
                      l: types.Type, r: types.Type,
                      p1: types.Type, r1: types.Type, e1: types.Effect, o1: types.Ownership,
@@ -1699,16 +1699,16 @@ fn unify_tfunc_owned(vt: variance.VarianceTable, subst: Dict types.Type, eff_sub
 # `(l, r)` tuples, written and read only by the functions below.
 let deferred_modes_key: String = "@modes"
 
-fn defer_modes(subst: Dict types.Type, l: types.Type, r: types.Type) -> Dict types.Type =
+fn defer_modes(subst: Dict String types.Type, l: types.Type, r: types.Type) -> Dict String types.Type =
   dict_set(deferred_modes_key, types.TTuple(Cons(types.TTuple([l, r]), deferred_mode_items(subst))), subst)
 
-fn deferred_mode_items(subst: Dict types.Type) -> List types.Type =
+fn deferred_mode_items(subst: Dict String types.Type) -> List types.Type =
   match dict_get(deferred_modes_key, subst) with
   | Just (types.TTuple items) -> items
   | _ -> Nil
 
 # Each pair as unified, before `subst` is applied.
-export fn deferred_modes(subst: Dict types.Type) -> List(types.Type, types.Type) =
+export fn deferred_modes(subst: Dict String types.Type) -> List(types.Type, types.Type) =
   list_filter_map(mode_pair, deferred_mode_items(subst))
 
 fn mode_pair(item: types.Type) -> Maybe(types.Type, types.Type) =
@@ -1716,10 +1716,10 @@ fn mode_pair(item: types.Type) -> Maybe(types.Type, types.Type) =
   | types.TTuple [l, r] -> Just((l, r))
   | _ -> Nothing
 
-export fn has_deferred_modes(subst: Dict types.Type) -> Bool = dict_member(deferred_modes_key, subst)
+export fn has_deferred_modes(subst: Dict String types.Type) -> Bool = dict_member(deferred_modes_key, subst)
 
 # A declaration checks its own pairs; the next one starts without them.
-export fn without_deferred_modes(subst: Dict types.Type) -> Dict types.Type =
+export fn without_deferred_modes(subst: Dict String types.Type) -> Dict String types.Type =
   dict_remove(deferred_modes_key, subst)
 
 # The explanation branches on WHICH pair actually mismatched. It used to be a
@@ -1762,7 +1762,7 @@ fn ownership_mismatch_reason(o1: types.Ownership, o2: types.Ownership) -> String
 # A unification mismatch. If either side is (or mentions) a skolem, the real
 # fault is an existential type leaking out of its match branch — rephrase rather
 # than surface the internal "$sk3_a_12" name. See docs/gadts-v0.md §7/§8.
-fn type_mismatch_error(eff_subst: Dict types.Effect, l: types.Type, r: types.Type) -> String =
+fn type_mismatch_error(eff_subst: Dict String types.Effect, l: types.Type, r: types.Type) -> String =
   if types.type_mentions_skolem(l) || types.type_mentions_skolem(r)
   then "existential type escapes its scope: a hidden `exists`-bound type cannot be used at a concrete or a different hidden type"
   else "Type mismatch: " ++ types.type_to_string(type_at_floor(eff_subst, l)) ++ " vs "
@@ -1796,8 +1796,8 @@ fn type_head_name(t: types.Type) -> String =
 
 fn unify_applied(
   vt: variance.VarianceTable,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   polarity: Polarity,
   l: types.Type,
   r: types.Type
@@ -1833,7 +1833,7 @@ fn unify_applied(
   | _ ->
       UnifyErr(type_mismatch_error(eff_subst, l, r))
 
-fn unify_list_step(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+fn unify_list_step(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                    polarity: Polarity,
                    x: types.Type, y: types.Type,
                    xr: List types.Type, yr: List types.Type) -> Unified =
@@ -1844,8 +1844,8 @@ fn unify_list_step(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst
 
 fn unify_list(
   vt: variance.VarianceTable,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   polarity: Polarity,
   xs: List types.Type,
   ys: List types.Type
@@ -1868,7 +1868,7 @@ export fn instantiate(state: InferState, scheme: types.Scheme) -> types.Type !{I
 
 # Like instantiate but also returns the prog-var → fresh-TVar substitution.
 # Used by infer.check_fn_body to build constraint-forwarding markers.
-export fn instantiate_with_vars(state: InferState, scheme: types.Scheme) -> (types.Type, Dict types.Type) !{IO} =
+export fn instantiate_with_vars(state: InferState, scheme: types.Scheme) -> (types.Type, Dict String types.Type) !{IO} =
   do
     type_repl <- build_type_repl(state, scheme, dict_empty())
     effect_repl <- build_effect_repl(state, scheme, dict_empty())
@@ -1909,11 +1909,11 @@ fn effect_repl_domain(scheme: types.Scheme) -> List String =
     types.scheme_effect_vars_of(types.scheme_type(scheme), types.scheme_effects(scheme)))
 
 fn build_ctor_pattern_repl(state: InferState, scheme: types.Scheme, result_ftv: List String, index: Int,
-                           acc: Dict types.Type) -> Dict types.Type !{IO} =
+                           acc: Dict String types.Type) -> Dict String types.Type !{IO} =
   build_ctor_pattern_repl_in(state, types.scheme_vars(scheme), type_repl_domain(scheme), result_ftv, index, acc)
 
 fn build_ctor_pattern_repl_in(state: InferState, vars: List String, domain: List String,
-                              result_ftv: List String, index: Int, acc: Dict types.Type) -> Dict types.Type !{IO} =
+                              result_ftv: List String, index: Int, acc: Dict String types.Type) -> Dict String types.Type !{IO} =
   match vars with
   | Nil -> acc
   | Cons v rest ->
@@ -1963,10 +1963,10 @@ fn fresh_effect_outside(state: InferState, domain: List String) -> String !{IO} 
     name <- fresh_effect(state)
     if list_member(name, domain) then fresh_effect_outside(state, domain) else name
 
-fn build_type_repl(state: InferState, scheme: types.Scheme, acc: Dict types.Type) -> Dict types.Type !{IO} =
+fn build_type_repl(state: InferState, scheme: types.Scheme, acc: Dict String types.Type) -> Dict String types.Type !{IO} =
   build_type_repl_in(state, types.scheme_vars(scheme), type_repl_domain(scheme), acc)
 
-fn build_type_repl_in(state: InferState, vars: List String, domain: List String, acc: Dict types.Type) -> Dict types.Type !{IO} =
+fn build_type_repl_in(state: InferState, vars: List String, domain: List String, acc: Dict String types.Type) -> Dict String types.Type !{IO} =
   match vars with
   | Nil -> acc
   | Cons v rest ->
@@ -1974,10 +1974,10 @@ fn build_type_repl_in(state: InferState, vars: List String, domain: List String,
         name <- fresh_outside(state, domain)
         build_type_repl_in(state, rest, domain, dict_set(v, types.TVar(types.tyvar_id(name)), acc))
 
-fn build_effect_repl(state: InferState, scheme: types.Scheme, acc: Dict types.Effect) -> Dict types.Effect !{IO} =
+fn build_effect_repl(state: InferState, scheme: types.Scheme, acc: Dict String types.Effect) -> Dict String types.Effect !{IO} =
   build_effect_repl_in(state, types.scheme_effect_vars(scheme), effect_repl_domain(scheme), acc)
 
-fn build_effect_repl_in(state: InferState, vars: List String, domain: List String, acc: Dict types.Effect) -> Dict types.Effect !{IO} =
+fn build_effect_repl_in(state: InferState, vars: List String, domain: List String, acc: Dict String types.Effect) -> Dict String types.Effect !{IO} =
   match vars with
   | Nil -> acc
   | Cons v rest ->
@@ -2025,7 +2025,7 @@ fn note_effect(e: types.Effect, positive: Bool,
 # where the variable only occurs negatively and pure where it also occurs positively; with no
 # ceiling, a negative occurrence quantifies the variable and a positive-only one is pure. A
 # value that cannot be generalised (`quantify` false) never quantifies.
-fn read_var(eff_subst: Dict types.Effect, pos: List String, neg: List String, quantify: Bool,
+fn read_var(eff_subst: Dict String types.Effect, pos: List String, neg: List String, quantify: Bool,
             v: String) -> List String =
   if is_rigid(eff_subst, v) then [v]
   else
@@ -2035,7 +2035,7 @@ fn read_var(eff_subst: Dict types.Effect, pos: List String, neg: List String, qu
         else types.effect_names(f)
     | Nothing -> read_unfloored(eff_subst, pos, neg, quantify, v)
 
-fn read_unfloored(eff_subst: Dict types.Effect, pos: List String, neg: List String, quantify: Bool,
+fn read_unfloored(eff_subst: Dict String types.Effect, pos: List String, neg: List String, quantify: Bool,
                   v: String) -> List String =
   match ceiling_of(eff_subst, v) with
   | Just c ->
@@ -2044,17 +2044,17 @@ fn read_unfloored(eff_subst: Dict types.Effect, pos: List String, neg: List Stri
       if quantify && list_member(v, neg) then [v] else Nil
 
 # `e`, already resolved, with each flexible variable read by `read_var`.
-fn read_effect(eff_subst: Dict types.Effect, pos: List String, neg: List String, quantify: Bool,
+fn read_effect(eff_subst: Dict String types.Effect, pos: List String, neg: List String, quantify: Bool,
                e: types.Effect) -> types.Effect =
   types.effect_of_names(list_dedup(list_flat_map(read_name(eff_subst, pos, neg, quantify, _),
                                                  types.effect_names(e))))
 
-fn read_name(eff_subst: Dict types.Effect, pos: List String, neg: List String, quantify: Bool,
+fn read_name(eff_subst: Dict String types.Effect, pos: List String, neg: List String, quantify: Bool,
              name: String) -> List String =
   if types.effect_label_is_known(name) then [name] else read_var(eff_subst, pos, neg, quantify, name)
 
 # `t`, already resolved under both substitutions, with every arrow read.
-fn read_type(eff_subst: Dict types.Effect, pos: List String, neg: List String, quantify: Bool,
+fn read_type(eff_subst: Dict String types.Effect, pos: List String, neg: List String, quantify: Bool,
              t: types.Type) -> types.Type =
   match t with
   | types.TVar _ -> t
@@ -2073,8 +2073,8 @@ fn read_type(eff_subst: Dict types.Effect, pos: List String, neg: List String, q
 export fn generalize(
   vt: variance.VarianceTable,
   env_ftv: List String,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   t: types.Type,
   e: types.Effect
 ) -> types.Scheme =
@@ -2085,13 +2085,13 @@ export fn generalize(
 export fn generalize_let(
   vt: variance.VarianceTable,
   env_ftv: List String,
-  subst: Dict types.Type,
-  eff_subst: Dict types.Effect,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
   t: types.Type
 ) -> types.Scheme =
   generalize_read(vt, env_ftv, eff_subst, true, apply_full_subst(subst, eff_subst, t), types.effect_pure)
 
-fn generalize_read(vt: variance.VarianceTable, env_ftv: List String, eff_subst: Dict types.Effect,
+fn generalize_read(vt: variance.VarianceTable, env_ftv: List String, eff_subst: Dict String types.Effect,
                    quantify: Bool, t: types.Type, e: types.Effect) -> types.Scheme =
   let (pos, neg) = note_effect(e, true, type_polarities(vt, t, true, (Nil, Nil)))
   in generalize_resolved(
@@ -2101,8 +2101,8 @@ fn generalize_read(vt: variance.VarianceTable, env_ftv: List String, eff_subst: 
 
 # A top-level `let`'s type when its value cannot be generalised: nothing is quantified, so a
 # variable with no bounds reads as pure.
-export fn settled_let_type(vt: variance.VarianceTable, subst: Dict types.Type,
-                           eff_subst: Dict types.Effect, t: types.Type) -> types.Type =
+export fn settled_let_type(vt: variance.VarianceTable, subst: Dict String types.Type,
+                           eff_subst: Dict String types.Effect, t: types.Type) -> types.Type =
   let full = apply_full_subst(subst, eff_subst, t)
       (pos, neg) = type_polarities(vt, full, true, (Nil, Nil))
   in collapse_io_rows(read_type(eff_subst, pos, neg, false, full))
@@ -2135,7 +2135,7 @@ export type BoundaryMember (..) = (
 # The settled effect substitution, one report per member and the committed scheme of each,
 # in member order.
 export type Boundary (..) = (
-  eff_subst: Dict types.Effect,
+  eff_subst: Dict String types.Effect,
   reports: List EffectReport,
   schemes: List types.Scheme
 )
@@ -2149,7 +2149,7 @@ type Judged (..) = (
   own: types.Effect
 )
 
-export fn settle_group(vt: variance.VarianceTable, subst: Dict types.Type, eff_subst: Dict types.Effect,
+export fn settle_group(vt: variance.VarianceTable, subst: Dict String types.Type, eff_subst: Dict String types.Effect,
                        env_ftv: List String, members: List BoundaryMember) -> Boundary =
   let judged0 = list_map(\m -> Judged(m = m, contribution = contribution(eff_subst, m), cap = Nothing,
                                       performed = types.effect_pure, read = m.ty, own = types.effect_pure),
@@ -2175,7 +2175,7 @@ fn with_resolved(p: (Judged, types.Type)) -> Judged =
 # rigid variables of its row, the floors of its flexible members, and the floor its
 # placeholder already holds from the group's uses. Every floor a class holds after the
 # aliasing is one of these, so the member to blame is always one whose contribution is.
-fn contribution(eff_subst: Dict types.Effect, m: BoundaryMember) -> types.Effect =
+fn contribution(eff_subst: Dict String types.Effect, m: BoundaryMember) -> types.Effect =
   match m.placeholder with
   | Nothing -> types.effect_pure
   | Just p ->
@@ -2186,7 +2186,7 @@ fn contribution(eff_subst: Dict types.Effect, m: BoundaryMember) -> types.Effect
                        list_flat_map(\v -> maybe_names(floor_of(eff_subst, v)), flexible_members(eff_subst, m.row))))))
 
 # The representative of `v`'s alias class.
-fn rep(eff_subst: Dict types.Effect, v: String) -> String =
+fn rep(eff_subst: Dict String types.Effect, v: String) -> String =
   match types.effect_names(apply_effect_subst(eff_subst, types.effect_var(v))) with
   | [r | _] -> r
   | [] -> v
@@ -2194,20 +2194,20 @@ fn rep(eff_subst: Dict types.Effect, v: String) -> String =
 # The placeholder joins its row's flexible members in one class. Nothing is checked: a floor
 # against a ceiling is judged per contribution, so the member that holds the label is the one
 # named.
-fn alias_row(eff_subst: Dict types.Effect, j: Judged) -> Dict types.Effect =
+fn alias_row(eff_subst: Dict String types.Effect, j: Judged) -> Dict String types.Effect =
   match j.m.placeholder with
   | Nothing -> eff_subst
   | Just p ->
       list_fold(\ (es, v) -> union_classes(es, p, v), eff_subst,
                 flexible_members(eff_subst, j.m.row))
 
-fn flexible_members(eff_subst: Dict types.Effect, row: types.Effect) -> List String =
+fn flexible_members(eff_subst: Dict String types.Effect, row: types.Effect) -> List String =
   list_filter(\n -> !types.effect_label_is_known(n) && !is_rigid(eff_subst, n),
               types.effect_names(apply_effect_subst(eff_subst, row)))
 
 # A placeholder never stays the representative of a class that holds another variable, so a
 # scheme names the variable the body made.
-fn union_classes(eff_subst: Dict types.Effect, a: String, b: String) -> Dict types.Effect =
+fn union_classes(eff_subst: Dict String types.Effect, a: String, b: String) -> Dict String types.Effect =
   let ra = rep(eff_subst, a)
       rb = rep(eff_subst, b)
   in if ra == rb then eff_subst
@@ -2215,12 +2215,12 @@ fn union_classes(eff_subst: Dict types.Effect, a: String, b: String) -> Dict typ
      else join_class(eff_subst, ra, rb)
 
 # `v` points to `w`: floors join and ceilings meet, as `alias_to` does, unchecked.
-fn join_class(eff_subst: Dict types.Effect, v: String, w: String) -> Dict types.Effect =
+fn join_class(eff_subst: Dict String types.Effect, v: String, w: String) -> Dict String types.Effect =
   carry_ceiling(carry_floor(dict_set(v, types.effect_var(w), eff_subst), v, w), v, w)
 
 # Each contribution joins its class's floor, in member order; one that the class's ceiling
 # does not admit marks its member.
-fn join_contributions(eff_subst: Dict types.Effect, js: List Judged) -> (Dict types.Effect, List Judged) =
+fn join_contributions(eff_subst: Dict String types.Effect, js: List Judged) -> (Dict String types.Effect, List Judged) =
   match js with
   | [] -> (eff_subst, Nil)
   | [j | rest] ->
@@ -2228,7 +2228,7 @@ fn join_contributions(eff_subst: Dict types.Effect, js: List Judged) -> (Dict ty
           (es2, rest1) = join_contributions(es1, rest)
       in (es2, Cons(j1, rest1))
 
-fn join_one(eff_subst: Dict types.Effect, j: Judged) -> (Dict types.Effect, Judged) =
+fn join_one(eff_subst: Dict String types.Effect, j: Judged) -> (Dict String types.Effect, Judged) =
   match j.m.placeholder with
   | Nothing -> (eff_subst, j)
   | Just p ->
@@ -2239,7 +2239,7 @@ fn join_one(eff_subst: Dict types.Effect, j: Judged) -> (Dict types.Effect, Judg
       in (es1, j with (cap = over))
 
 # The first name of `c` outside the class's ceiling, with the ceiling.
-fn contribution_exceeds(eff_subst: Dict types.Effect, r: String,
+fn contribution_exceeds(eff_subst: Dict String types.Effect, r: String,
                         c: types.Effect) -> Maybe (String, types.Effect) =
   match ceiling_of(eff_subst, r) with
   | Just cap ->
@@ -2250,14 +2250,14 @@ fn contribution_exceeds(eff_subst: Dict types.Effect, r: String,
 
 # Phase 2 for a member with a written row: a flexible variable of its body takes the row as a
 # ceiling, unless the body performs something outside it (rule 8, or a sibling's variable).
-fn cap_written(eff_subst: Dict types.Effect, j: Judged) -> Dict types.Effect =
+fn cap_written(eff_subst: Dict String types.Effect, j: Judged) -> Dict String types.Effect =
   match j.m.placeholder with
   | Just _ -> eff_subst
   | Nothing ->
       if written_blocked(eff_subst, j.m.written, j.m.rigid, j.performed) then eff_subst
       else cap_flexible(eff_subst, j.m.declared, j.m.row)
 
-fn written_blocked(eff_subst: Dict types.Effect, written: types.Effect, own: List String,
+fn written_blocked(eff_subst: Dict String types.Effect, written: types.Effect, own: List String,
                    performed: types.Effect) -> Bool =
   gap_is_rejected(gap_between(types.effect_shape(written), performs_io(performed),
                               performed_rigid_vars(eff_subst, performed)))
@@ -2275,27 +2275,27 @@ fn gap_is_rejected(g: EffectGap) -> Bool =
   | GapSiblingRigid _ _ -> true
   | GapSiblingRow _ _ -> true
 
-fn cap_flexible(eff_subst: Dict types.Effect, declared: types.Effect, row: types.Effect) -> Dict types.Effect =
+fn cap_flexible(eff_subst: Dict String types.Effect, declared: types.Effect, row: types.Effect) -> Dict String types.Effect =
   list_fold(\ (es, v) -> cap_var(es, v, declared), eff_subst, flexible_members(eff_subst, row))
 
-fn cap_var(eff_subst: Dict types.Effect, v: String, declared: types.Effect) -> Dict types.Effect =
+fn cap_var(eff_subst: Dict String types.Effect, v: String, declared: types.Effect) -> Dict String types.Effect =
   match record_upper(eff_subst, v, declared) with
   | Ok es1 -> es1
   | Err _ -> eff_subst
 
-fn rigid_names(eff_subst: Dict types.Effect, e: types.Effect) -> List String =
+fn rigid_names(eff_subst: Dict String types.Effect, e: types.Effect) -> List String =
   list_filter(is_rigid(eff_subst, _), types.ftv_effect(e))
 
 # The first rigid variable among `names` that is not one of the member's own.
-fn foreign_rigid(eff_subst: Dict types.Effect, own: List String, names: List String) -> Maybe String =
+fn foreign_rigid(eff_subst: Dict String types.Effect, own: List String, names: List String) -> Maybe String =
   find(\n -> is_rigid(eff_subst, n) && !list_member(n, own), names)
 
 # The member's own row and its type, read as the table of §6.13 item 8 says.
-fn read_member(eff_subst: Dict types.Effect, pos: List String, neg: List String, j: Judged) -> Judged =
+fn read_member(eff_subst: Dict String types.Effect, pos: List String, neg: List String, j: Judged) -> Judged =
   j with (read = read_type(eff_subst, pos, neg, true, j.read),
           own = read_placeholder(eff_subst, pos, neg, j.m.placeholder))
 
-fn read_placeholder(eff_subst: Dict types.Effect, pos: List String, neg: List String,
+fn read_placeholder(eff_subst: Dict String types.Effect, pos: List String, neg: List String,
                     placeholder: Maybe String) -> types.Effect =
   match placeholder with
   | Nothing -> types.effect_pure
@@ -2315,21 +2315,21 @@ fn type_effects(t: types.Type, acc: List types.Effect) -> List types.Effect =
 # member's own belongs to a sibling's signature (item 10): in the committed type first, then
 # in a written member's body row. An inferred type that holds IO beside a rigid variable has
 # no signature to be written in (item 7).
-fn member_fault(eff_subst: Dict types.Effect, members: List BoundaryMember, j: Judged) -> BoundaryFault =
+fn member_fault(eff_subst: Dict String types.Effect, members: List BoundaryMember, j: Judged) -> BoundaryFault =
   match j.cap with
   | Just (n, ceiling) -> group_cap_fault(eff_subst, j, n, ceiling)
   | Nothing -> sibling_fault(eff_subst, members, j)
 
 # A rigid variable over the cap, in a member that also performs IO, has no signature to be
 # written in; any other overflow is reported as the cap.
-fn group_cap_fault(eff_subst: Dict types.Effect, j: Judged, n: String,
+fn group_cap_fault(eff_subst: Dict String types.Effect, j: Judged, n: String,
                    ceiling: types.Effect) -> BoundaryFault =
   if is_rigid(eff_subst, n) && performs_io(j.contribution) then FaultUnwritable(rigid_written(eff_subst, n))
   else FaultGroupCap(rigid_written(eff_subst, n),
                      list_map(rigid_written(eff_subst, _), types.effect_names(ceiling)),
                      list_member(n, j.m.rigid))
 
-fn sibling_fault(eff_subst: Dict types.Effect, members: List BoundaryMember, j: Judged) -> BoundaryFault =
+fn sibling_fault(eff_subst: Dict String types.Effect, members: List BoundaryMember, j: Judged) -> BoundaryFault =
   let effects = type_effects(j.read, Nil)
       in_type = list_flat_map(rigid_names(eff_subst, _), effects)
       in_body = match j.m.placeholder with
@@ -2349,19 +2349,19 @@ fn sibling_of(members: List BoundaryMember, n: String) -> String =
   | Just o -> string.after_last_dot(o.name)
   | Nothing -> n
 
-fn unwritable_fault(eff_subst: Dict types.Effect, effects: List types.Effect) -> BoundaryFault =
+fn unwritable_fault(eff_subst: Dict String types.Effect, effects: List types.Effect) -> BoundaryFault =
   match find_map(io_beside_rigid(eff_subst, _), effects) with
   | Just v -> FaultUnwritable(rigid_written(eff_subst, v))
   | Nothing -> NoFault
 
-fn io_beside_rigid(eff_subst: Dict types.Effect, e: types.Effect) -> Maybe String =
+fn io_beside_rigid(eff_subst: Dict String types.Effect, e: types.Effect) -> Maybe String =
   if types.effect_has_io(e) then find(is_rigid(eff_subst, _), types.ftv_effect(e)) else Nothing
 
-fn member_report(eff_subst: Dict types.Effect, p: (Judged, BoundaryFault)) -> EffectReport =
+fn member_report(eff_subst: Dict String types.Effect, p: (Judged, BoundaryFault)) -> EffectReport =
   let (j, fault) = p
   in member_report_of(eff_subst, j, fault)
 
-fn member_report_of(eff_subst: Dict types.Effect, j: Judged, fault: BoundaryFault) -> EffectReport =
+fn member_report_of(eff_subst: Dict String types.Effect, j: Judged, fault: BoundaryFault) -> EffectReport =
   match j.m.placeholder with
   | Nothing ->
       let post = effect_at_floor(eff_subst, j.m.row)
@@ -2385,8 +2385,8 @@ fn committed_row(j: Judged) -> types.Effect =
 # A body outside a binding group, judged against one row: an instance method against its
 # class's, a top-level `let` against pure. Phase 2 alone. Returns the substitution with the
 # body's flexible variables capped, and the effect the body performs under it.
-export fn judge_written(eff_subst: Dict types.Effect, written: types.Effect, declared: types.Effect,
-                        own: List String, row: types.Effect) -> (Dict types.Effect, types.Effect) =
+export fn judge_written(eff_subst: Dict String types.Effect, written: types.Effect, declared: types.Effect,
+                        own: List String, row: types.Effect) -> (Dict String types.Effect, types.Effect) =
   let pre = effect_at_floor(eff_subst, row)
       es1 = if written_blocked(eff_subst, written, own, pre) then eff_subst
             else cap_flexible(eff_subst, declared, row)
@@ -2425,5 +2425,5 @@ fn generalize_resolved(env_ftv: List String, resolved: types.Type, resolved_eff:
 # ftv_env — union of free type variables across all schemes in an environment
 # ---------------------------------------------------------------------------
 
-export fn ftv_env(env: Dict types.Scheme) -> List String =
+export fn ftv_env(env: Dict String types.Scheme) -> List String =
   vec_fold(\ (acc, s) -> list_union(types.ftv_scheme(s), acc), Nil, dict_values(env))

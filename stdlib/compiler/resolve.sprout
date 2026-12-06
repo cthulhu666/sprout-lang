@@ -42,7 +42,7 @@ export type ResolveResult (..) =
 # (class_name → direct superclass names, for transitive-super expansion — the same
 # source lowering's collect_super_map reads), and the `where linear` variables of the
 # declaration being resolved (with_bounded).
-type Tables = Tables(typed_ast.InstanceTable(List ast.TypeExpr))(typed_ast.InstanceTable(List ast.TypeExpr, List ast.TypeConstraint)) linear_check.LinEnv(Dict (List String)) (Dict String) (List BoundVar)
+type Tables = Tables(typed_ast.InstanceTable(List ast.TypeExpr))(typed_ast.InstanceTable(List ast.TypeExpr, List ast.TypeConstraint)) linear_check.LinEnv(Dict String (List String)) (Dict String String) (List BoundVar)
 
 fn tables_exists(t: Tables) -> typed_ast.InstanceTable(List ast.TypeExpr) =
   match t with | Tables e _ _ _ _ _ -> e
@@ -50,7 +50,7 @@ fn tables_exists(t: Tables) -> typed_ast.InstanceTable(List ast.TypeExpr) =
 fn tables_ctx(t: Tables) -> typed_ast.InstanceTable(List ast.TypeExpr, List ast.TypeConstraint) =
   match t with | Tables _ c _ _ _ _ -> c
 
-fn tables_env(t: Tables) -> Dict types.Scheme =
+fn tables_env(t: Tables) -> Dict String types.Scheme =
   tables_lin_env(t).env
 
 # The env with the declaration's bounded variables marked, and what containment reads:
@@ -58,10 +58,10 @@ fn tables_env(t: Tables) -> Dict types.Scheme =
 fn tables_lin_env(t: Tables) -> linear_check.LinEnv =
   match t with | Tables _ _ v _ _ _ -> v
 
-fn tables_super(t: Tables) -> Dict (List String) =
+fn tables_super(t: Tables) -> Dict String (List String) =
   match t with | Tables _ _ _ s _ _ -> s
 
-fn tables_class_params(t: Tables) -> Dict String =
+fn tables_class_params(t: Tables) -> Dict String String =
   match t with | Tables _ _ _ _ p _ -> p
 
 fn tables_bounded(t: Tables) -> List BoundVar =
@@ -76,7 +76,7 @@ type BoundVar = (written: String, owner: String)
 fn bound_ident(written: String) -> String = "$bound:" ++ written
 
 # Each bounded identity back to its written name, so a diagnostic prints `a`.
-fn written_names(bounded: List BoundVar) -> Dict String =
+fn written_names(bounded: List BoundVar) -> Dict String String =
   dict_from_list(list_map(\bv -> (bound_ident(bv.written), bv.written), bounded))
 
 # The tables for one declaration's body: its bounded variables, each marked linear
@@ -163,12 +163,12 @@ fn te_conflicts(use: ast.TypeExpr, written: ast.TypeExpr) -> Bool =
 # markers: a parameterized one under `@aliasfn:<name>:<arity>`, its parameters the
 # variables `__aliasparam__<name>:<i>` (infer.register_alias). Aliases are acyclic
 # (infer rejects a cycle), so the expansion ends.
-export fn expand_aliases(te: ast.TypeExpr, env: Dict types.Scheme) -> ast.TypeExpr =
+export fn expand_aliases(te: ast.TypeExpr, env: Dict String types.Scheme) -> ast.TypeExpr =
   match te_spine(te, []) with
   | Just (name, args) -> expand_spine(name, list_map(\a -> expand_aliases(a, env), args), env)
   | Nothing -> expand_parts(te, env)
 
-fn expand_parts(te: ast.TypeExpr, env: Dict types.Scheme) -> ast.TypeExpr =
+fn expand_parts(te: ast.TypeExpr, env: Dict String types.Scheme) -> ast.TypeExpr =
   match te with
   | ast.TupleType items -> ast.TupleType(list_map(\i -> expand_aliases(i, env), items))
   | ast.TypeArrow p r eff mode -> ast.TypeArrow(expand_aliases(p, env), expand_aliases(r, env), eff, mode)
@@ -184,25 +184,25 @@ fn te_spine(te: ast.TypeExpr, args: List ast.TypeExpr) -> Maybe (String, List as
   | ast.TypeApply base arg -> te_spine(base, Cons(arg, args))
   | _ -> Nothing
 
-fn expand_spine(name: String, args: List ast.TypeExpr, env: Dict types.Scheme) -> ast.TypeExpr =
+fn expand_spine(name: String, args: List ast.TypeExpr, env: Dict String types.Scheme) -> ast.TypeExpr =
   match alias_body(name, list_length(args), env) with
   | Just (body, applied) -> expand_aliases(apply_te_args(fill_alias_params(body, args), te_drop(args, applied)), env)
   | Nothing -> apply_te_args(ast.TypeName(name), args)
 
 # The body and how many arguments it takes: a parameterized alias of this arity, else a
 # plain one applied to the arguments (`type alias E = Result String`, then `E Int`).
-fn alias_body(name: String, arity: Int, env: Dict types.Scheme) -> Maybe(ast.TypeExpr, Int) =
+fn alias_body(name: String, arity: Int, env: Dict String types.Scheme) -> Maybe(ast.TypeExpr, Int) =
   match alias_marker(types.alias_fn_prefix ++ name ++ ":" ++ int_to_string(arity), env) with
   | Just body -> Just((body, arity))
   | Nothing -> plain_alias(name, env)
 
-fn plain_alias(name: String, env: Dict types.Scheme) -> Maybe(ast.TypeExpr, Int) =
+fn plain_alias(name: String, env: Dict String types.Scheme) -> Maybe(ast.TypeExpr, Int) =
   match alias_marker(name, env) with
   | Just body -> Just((body, 0))
   | Nothing -> Nothing
 
 # The env path keys an imported alias by its short name; try both spellings.
-fn alias_marker(key: String, env: Dict types.Scheme) -> Maybe ast.TypeExpr =
+fn alias_marker(key: String, env: Dict String types.Scheme) -> Maybe ast.TypeExpr =
   match dict_get(types.alias_marker_prefix ++ key, env) with
   | Just sch -> Just(typed_ast.type_to_type_expr(types.scheme_type(sch)))
   | Nothing ->
@@ -248,13 +248,13 @@ fn te_drop(xs: List ast.TypeExpr, n: Int) -> List ast.TypeExpr =
 # Entry point
 # ---------------------------------------------------------------------------
 
-export fn resolve_program(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> ResolveResult =
+export fn resolve_program(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> ResolveResult =
   match prog with
   | typed_ast.TypedProgram decls -> resolve_with_tables(decls, build_tables(decls, env))
 
 # A question's dictionaries, resolved as a top-level `let` body's are: the program's
 # instances, and no `where` clause to forward from.
-export fn resolve_question(prog: typed_ast.TypedProgram, env: Dict types.Scheme,
+export fn resolve_question(prog: typed_ast.TypedProgram, env: Dict String types.Scheme,
                            question: typed_ast.TypedExpr) -> Result(source.SourcePos, String) typed_ast.TypedExpr =
   match prog with
   | typed_ast.TypedProgram decls ->
@@ -275,7 +275,7 @@ fn resolve_with_tables(decls: List typed_ast.TypedDecl, tables: Tables) -> Resol
 
 # The containment tables are built from `env` before any `$bound:` mark, which
 # `with_bounded` adds to the `LinEnv` per declaration.
-fn build_tables(decls: List typed_ast.TypedDecl, env: Dict types.Scheme) -> Tables =
+fn build_tables(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Tables =
   collect_tables(decls, Tables(typed_ast.instance_table_empty(), typed_ast.instance_table_empty(),
                                linear_check.make_lin_env(env, linear_check.build_lin_tables(env)),
                                classes.supers, classes.params, Nil))
@@ -379,7 +379,7 @@ fn class_linearity_error(cls: String, head_arg: ast.TypeExpr, type_args: List as
      | Just err -> Just(err)
      | Nothing -> context_linearity_error(key, subs, pos, fwd_keys, tables)
 
-fn context_linearity_error(key: typed_ast.InstanceKey, subs: Dict ast.TypeExpr, pos: source.SourcePos,
+fn context_linearity_error(key: typed_ast.InstanceKey, subs: Dict String ast.TypeExpr, pos: source.SourcePos,
                            fwd_keys: Forwarded, tables: Tables) -> Maybe(source.SourcePos, String) =
   let Just(_, inst_constraints) = typed_ast.instance_get(key, tables_ctx(tables)) else Nothing
   in find_map(\ic -> dictionary_linearity_error(substitute_constraint(ic, subs), pos, fwd_keys, tables),
@@ -390,7 +390,7 @@ fn instance_bounds(cls: String, head_arg: ast.TypeExpr, tables: Tables) -> List 
   | Just marker -> types.scheme_vars(marker)
   | Nothing -> Nil
 
-fn head_var_fault(cls: String, patterns: List ast.TypeExpr, subs: Dict ast.TypeExpr, pos: source.SourcePos,
+fn head_var_fault(cls: String, patterns: List ast.TypeExpr, subs: Dict String ast.TypeExpr, pos: source.SourcePos,
                   tables: Tables, v: String) -> Maybe(source.SourcePos, String) =
   let Just arg = dict_get(v, subs) else Nothing
       t = te_type(tables_bounded(tables), arg)
@@ -512,7 +512,7 @@ fn check_context_subs(
   outer_class: String,
   outer_head: ast.TypeExpr,
   inst_constraints: List ast.TypeConstraint,
-  subs: Dict ast.TypeExpr,
+  subs: Dict String ast.TypeExpr,
   pos: source.SourcePos,
   cover: VarCover,
   tables: Tables
@@ -531,7 +531,7 @@ fn check_context_constraint(
   outer_class: String,
   outer_head: ast.TypeExpr,
   ic: ast.TypeConstraint,
-  subs: Dict ast.TypeExpr,
+  subs: Dict String ast.TypeExpr,
   pos: source.SourcePos,
   cover: VarCover,
   tables: Tables
@@ -828,7 +828,7 @@ fn class_slots(class_name: String, fwd: Forwarded) -> List typed_ast.SlotKey =
 # `@eta_fwdvar` markers, so a slot key built from it (typed_ast.dict_slot_key) is the one the
 # enclosing function's slot is under. Any other variable keeps its identity; an unpack's
 # skolem is named by its `$ex_` slot head.
-fn named_type_expr(t: types.Type, env: Dict types.Scheme) -> ast.TypeExpr =
+fn named_type_expr(t: types.Type, env: Dict String types.Scheme) -> ast.TypeExpr =
   match t with
   | types.TVar v ->
       match types.eta_written_var(v, env) with
@@ -1006,8 +1006,8 @@ fn head_is_concrete(te: ast.TypeExpr) -> Bool =
 fn unify_type_expr(
   pattern: ast.TypeExpr,
   concrete: ast.TypeExpr,
-  acc: Dict ast.TypeExpr
-) -> Dict ast.TypeExpr =
+  acc: Dict String ast.TypeExpr
+) -> Dict String ast.TypeExpr =
   match pattern with
   | ast.TypeName name ->
       if source.is_lowercase_name(name) then dict_set(name, concrete, acc)
@@ -1026,15 +1026,15 @@ fn unify_type_expr(
 fn unify_type_args_list(
   patterns: List ast.TypeExpr,
   concretes: List ast.TypeExpr,
-  acc: Dict ast.TypeExpr
-) -> Dict ast.TypeExpr =
+  acc: Dict String ast.TypeExpr
+) -> Dict String ast.TypeExpr =
   match (patterns, concretes) with
   | (Nil, _) -> acc
   | (_, Nil) -> acc
   | (Cons p rest_p, Cons c rest_c) ->
       unify_type_args_list(rest_p, rest_c, unify_type_expr(p, c, acc))
 
-fn substitute_type_expr(te: ast.TypeExpr, subs: Dict ast.TypeExpr) -> ast.TypeExpr =
+fn substitute_type_expr(te: ast.TypeExpr, subs: Dict String ast.TypeExpr) -> ast.TypeExpr =
   match te with
   | ast.TypeName name ->
       match dict_get(name, subs) with
@@ -1050,7 +1050,7 @@ fn substitute_type_expr(te: ast.TypeExpr, subs: Dict ast.TypeExpr) -> ast.TypeEx
       ast.TupleType(list_map(\item -> substitute_type_expr(item, subs), items))
   | _ -> te
 
-fn substitute_constraint(tc: ast.TypeConstraint, subs: Dict ast.TypeExpr) -> ast.TypeConstraint =
+fn substitute_constraint(tc: ast.TypeConstraint, subs: Dict String ast.TypeExpr) -> ast.TypeConstraint =
   match tc with
   | ast.TypeConstraint class_name type_args ->
       ast.TypeConstraint(class_name, list_map(\te -> substitute_type_expr(te, subs), type_args))

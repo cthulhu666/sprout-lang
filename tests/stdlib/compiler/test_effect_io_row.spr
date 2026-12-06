@@ -14,10 +14,10 @@ fn io_with_var() -> types.Effect = types.effect_row(["IO"], ["e"])
 fn arrow(e: types.Effect) -> types.Type =
   types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
 
-fn alias(v: String, w: String) -> Dict types.Effect = dict_set(v, types.effect_var(w), dict_empty())
+fn alias(v: String, w: String) -> Dict String types.Effect = dict_set(v, types.effect_var(w), dict_empty())
 
 # A floor is a row of `IO` and rigid variables, keyed `@lo:`.
-fn floor(v: String, e: types.Effect) -> Dict types.Effect = dict_set("@lo:" ++ v, e, dict_empty())
+fn floor(v: String, e: types.Effect) -> Dict String types.Effect = dict_set("@lo:" ++ v, e, dict_empty())
 
 # `actual` against a slot, as a call argument is judged.
 fn into_slot(slot: types.Effect, actual: types.Effect) -> String =

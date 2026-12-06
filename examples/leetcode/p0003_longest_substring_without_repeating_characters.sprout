@@ -10,7 +10,7 @@ fn length_of_longest_substring(s: String) -> Int =
 
 # State: (window start, best length, last index per char). Dict keys are Strings,
 # so each Char is rendered with to_string.
-fn step(st: (Int, Int, Dict Int), i: Int, c: Char) -> (Int, Int, Dict Int) =
+fn step(st: (Int, Int, Dict String Int), i: Int, c: Char) -> (Int, Int, Dict String Int) =
   let (start, best, last) = st
       key = to_string(c)
       start2 = match dict_get(key, last) with

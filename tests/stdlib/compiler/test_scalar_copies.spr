@@ -133,7 +133,7 @@ fn suite(l: Loaded) -> Unit !{IO} =
     # A new creating function must also get a behaviour run in tests/stdlib/test_vec_noscan_copies.spr:
     # its copy at Int and Double is the first place a NOSCAN flag reaches it.
     check_eq("creating: the stdlib's set", stdlib_creating(l),
-             ["dict_values", "stdlib.linvec.empty", "stdlib.linvec.from_list", "stdlib.linvec.from_vec",
+             ["dict_keys", "dict_values", "stdlib.linvec.empty", "stdlib.linvec.from_list", "stdlib.linvec.from_vec",
               "stdlib.linvec.new", "stdlib.mutable.mutmatrix_new", "stdlib.mutable.mutvec_empty",
               "stdlib.mutable.mutvec_new", "stdlib.mutable.mutvec_sort_with", "stdlib.mutable.sort_merge_all",
               "vec_empty", "vec_filter", "vec_filter_indexed", "vec_filter_map", "vec_filter_map_indexed",

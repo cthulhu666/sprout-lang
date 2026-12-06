@@ -3,12 +3,12 @@
 # Never part of the shipped prelude: nothing exports it there.
 
 # Whether `key` is above the exclusive lower bound.
-fn dtree_above(lo: Maybe String, key: String) -> Bool =
+fn dtree_above(lo: Maybe k, key: k) -> Bool where Ord k =
   match lo with
   | Nothing -> true
   | Just bound -> compare(bound, key) < 0
 
-fn dtree_below(hi: Maybe String, key: String) -> Bool =
+fn dtree_below(hi: Maybe k, key: k) -> Bool where Ord k =
   match hi with
   | Nothing -> true
   | Just bound -> compare(key, bound) < 0
@@ -16,7 +16,7 @@ fn dtree_below(hi: Maybe String, key: String) -> Bool =
 # The subtree's entry count, or -1 when it breaks an invariant: a key outside the bounds its
 # ancestors set, a stored size that is not the entry count, or two subtrees more than 3 times
 # apart once they hold more than one entry between them.
-fn dtree_check(m: Dict v, lo: Maybe String, hi: Maybe String) -> Int =
+fn dtree_check(m: Dict k v, lo: Maybe k, hi: Maybe k) -> Int where Ord k =
   match m with
   | DictTip -> 0
   | DictBin stored key _ l r ->
@@ -29,8 +29,8 @@ fn dtree_check(m: Dict v, lo: Maybe String, hi: Maybe String) -> Int =
            else if sl + sr > 1 && (sl > 3 * sr || sr > 3 * sl) then -1
            else stored
 
-export fn dict_valid(d: Dict v) -> Bool = dtree_check(d, Nothing, Nothing) >= 0
+export fn dict_valid(d: Dict k v) -> Bool where Ord k = dtree_check(d, Nothing, Nothing) >= 0
 
-export fn set_valid(s: Set) -> Bool =
+export fn set_valid(s: Set a) -> Bool where Ord a =
   match s with
   | Set t -> dict_valid(t)

@@ -309,7 +309,7 @@ export fn eta_fwd_marker_key(tyvar: String, class_name: String) -> String = "@et
 export fn eta_fwdvar_marker_key(tyvar: String) -> String = "@eta_fwdvar:" ++ tyvar
 
 # The signature variable an `@eta_fwdvar` marker names for inference variable `v`.
-export fn eta_written_var(v: TyVarId, scheme_env: Dict Scheme) -> Maybe String =
+export fn eta_written_var(v: TyVarId, scheme_env: Dict String Scheme) -> Maybe String =
   let Just scheme = dict_get(eta_fwdvar_marker_key(tyvar_identity(v)), scheme_env) else Nothing
       TConst prog_var = scheme_type(scheme) else Nothing
   in Just(type_id_name(prog_var))
@@ -422,10 +422,10 @@ export fn type_mentions_skolem(t: Type) -> Bool =
 
 # The class itself followed by all transitive superclasses in DFS order, deduped.
 # Keyed by the class name as declared, matching class_order and super_map.
-export fn class_with_transitive_supers(class_name: String, super_map: Dict (List String)) -> List String =
+export fn class_with_transitive_supers(class_name: String, super_map: Dict String (List String)) -> List String =
   list_reverse(collect_supers_dfs(Cons(class_name, Nil), super_map, Nil))
 
-fn collect_supers_dfs(stack: List String, super_map: Dict (List String), visited: List String) -> List String =
+fn collect_supers_dfs(stack: List String, super_map: Dict String (List String), visited: List String) -> List String =
   match stack with
   | Nil -> visited
   | Cons name rest ->
@@ -433,12 +433,12 @@ fn collect_supers_dfs(stack: List String, super_map: Dict (List String), visited
       then collect_supers_dfs(rest, super_map, visited)
       else collect_supers_dfs(prepend_supers(name, super_map, rest), super_map, Cons(name, visited))
 
-fn prepend_supers(name: String, super_map: Dict (List String), rest: List String) -> List String =
+fn prepend_supers(name: String, super_map: Dict String (List String), rest: List String) -> List String =
   match dict_get(name, super_map) with
   | Nothing -> rest
   | Just supers -> list_append(supers, rest)
 
-export fn class_methods_for(class_name: String, class_order: Dict (List String)) -> List String =
+export fn class_methods_for(class_name: String, class_order: Dict String (List String)) -> List String =
   match dict_get(class_name, class_order) with
   | Nothing -> Nil
   | Just ms -> ms
@@ -446,7 +446,7 @@ export fn class_methods_for(class_name: String, class_order: Dict (List String))
 # Aligns `pattern` with `actual` and binds each pattern variable to the subtree it
 # lines up with. A shape mismatch binds nothing below it; no unifier is needed
 # because `actual` is already the concrete side.
-export fn match_type_vars(pattern: Type, actual: Type, acc: Dict Type) -> Dict Type =
+export fn match_type_vars(pattern: Type, actual: Type, acc: Dict String Type) -> Dict String Type =
   match pattern with
   | TVar name -> dict_set(tyvar_identity(name), actual, acc)
   | TConst _ -> acc
@@ -467,7 +467,7 @@ export fn match_type_vars(pattern: Type, actual: Type, acc: Dict Type) -> Dict T
       | TTuple aitems -> match_type_var_lists(pitems, aitems, acc)
       | _ -> acc
 
-fn match_type_var_lists(patterns: List Type, actuals: List Type, acc: Dict Type) -> Dict Type =
+fn match_type_var_lists(patterns: List Type, actuals: List Type, acc: Dict String Type) -> Dict String Type =
   match (patterns, actuals) with
   | (Nil, _) -> acc
   | (_, Nil) -> acc
@@ -477,13 +477,13 @@ fn match_type_var_lists(patterns: List Type, actuals: List Type, acc: Dict Type)
 # with `actual`, read at the class parameter. Nothing when the class, the method or
 # the binding is missing, as for a method whose type does not mention the class
 # variable. Resolve reads it with the class's full name.
-export fn eta_class_type_of(class_params: Dict String, scheme_env: Dict Scheme, class_name: String,
+export fn eta_class_type_of(class_params: Dict String String, scheme_env: Dict String Scheme, class_name: String,
                             method_name: String, actual: Type) -> Maybe Type =
   let Just class_param = dict_get(class_name, class_params) else Nothing
       Just scheme = dict_get_or_short(method_name, scheme_env) else Nothing
   in dict_get(class_param, match_type_vars(scheme_type(scheme), actual, dict_empty()))
 
-fn dict_get_or_short(name: String, d: Dict v) -> Maybe v =
+fn dict_get_or_short(name: String, d: Dict String v) -> Maybe v =
   match dict_get(name, d) with
   | Just v -> Just(v)
   | Nothing -> dict_get(string.after_last_dot(name), d)
@@ -523,10 +523,10 @@ export fn head_is_var(t: Type) -> Bool =
 # keys, and their transitive-super values) share the same qualified form, so no
 # after_last_dot normalization is applied here (that would strip to a bare key the
 # maps don't hold for a user class in a module).
-export fn witness_slots_for_class(class_name: String, class_order: Dict (List String), super_map: Dict (List String)) -> List (String, String) =
+export fn witness_slots_for_class(class_name: String, class_order: Dict String (List String), super_map: Dict String (List String)) -> List (String, String) =
   witness_slots_flatten(class_with_transitive_supers(class_name, super_map), class_order)
 
-fn witness_slots_flatten(classes: List String, class_order: Dict (List String)) -> List (String, String) =
+fn witness_slots_flatten(classes: List String, class_order: Dict String (List String)) -> List (String, String) =
   match classes with
   | Nil -> Nil
   | Cons eff rest ->
@@ -1090,7 +1090,7 @@ export fn is_exist_var(name: String) -> Bool = string.starts_with("any$", name)
 # list its own way — a class method prepends its class parameter (infer.register_class_method),
 # a constructor takes the type declaration's (infer.register_one_ctor) — so the same position
 # means something different in each, and only the name itself is common to them.
-fn build_var_rename(vars: List String, n: Int, acc: Dict String) -> Dict String =
+fn build_var_rename(vars: List String, n: Int, acc: Dict String String) -> Dict String String =
   rename_generated(vars, n, vars, acc)
 
 # A scheme variable as scheme_to_string prints it, so a diagnostic and `:type` agree.
@@ -1099,7 +1099,7 @@ export fn scheme_var_display(s: Scheme, v: String) -> String =
 
 # `taken` is every binder, source-written ones included: a generated var must not claim a
 # letter one of them already spells, or two distinct variables print as one name.
-fn rename_generated(vars: List String, n: Int, taken: List String, acc: Dict String) -> Dict String =
+fn rename_generated(vars: List String, n: Int, taken: List String, acc: Dict String String) -> Dict String String =
   match vars with
   | Nil -> acc
   | Cons v rest ->
@@ -1108,13 +1108,13 @@ fn rename_generated(vars: List String, n: Int, taken: List String, acc: Dict Str
       else rename_generated(rest, n, taken, acc)
 
 fn rename_generated_at(k: Int, v: String, rest: List String, taken: List String,
-                       acc: Dict String) -> Dict String =
+                       acc: Dict String String) -> Dict String String =
   rename_generated(rest, k + 1, taken, dict_set(v, nth_var_name(k), acc))
 
 fn next_free_letter(n: Int, taken: List String) -> Int =
   if list_member(nth_var_name(n), taken) then next_free_letter(n + 1, taken) else n
 
-export fn apply_rename_type(rename: Dict String, t: Type) -> Type =
+export fn apply_rename_type(rename: Dict String String, t: Type) -> Type =
   match t with
   | TVar name ->
       match dict_get(tyvar_identity(name), rename) with
@@ -1127,12 +1127,12 @@ export fn apply_rename_type(rename: Dict String, t: Type) -> Type =
   | TThunk ret eff -> TThunk(apply_rename_type(rename, ret), eff)
   | TTuple items -> TTuple(apply_rename_type_list(rename, items))
 
-fn apply_rename_type_list(rename: Dict String, ts: List Type) -> List Type =
+fn apply_rename_type_list(rename: Dict String String, ts: List Type) -> List Type =
   match ts with
   | Nil -> Nil
   | Cons h t -> Cons(apply_rename_type(rename, h), apply_rename_type_list(rename, t))
 
-fn rename_vars_list(vars: List String, rename: Dict String) -> List String =
+fn rename_vars_list(vars: List String, rename: Dict String String) -> List String =
   match vars with
   | Nil -> Nil
   | Cons v rest ->
@@ -1160,13 +1160,13 @@ fn scheme_to_string_renamed(vars: List String, t: Type, eff: Effect,
 # read — `analysis_service_driver.make_eval_source` tests it for a trailing effect to
 # decide how to run an expression — and a constraint on a concrete head is already
 # discharged, so there is nothing there for a reader either.
-fn where_suffix(renamed_vars: List String, rename: Dict String,
+fn where_suffix(renamed_vars: List String, rename: Dict String String,
                 constraints: List (String, String)) -> String =
   match constraint_terms(renamed_vars, rename, constraints) with
   | Nil -> ""
   | terms -> " where " ++ join_list(", ", terms)
 
-fn constraint_terms(renamed_vars: List String, rename: Dict String,
+fn constraint_terms(renamed_vars: List String, rename: Dict String String,
                     constraints: List (String, String)) -> List String =
   match constraints with
   | Nil -> Nil
@@ -1187,7 +1187,7 @@ fn constraint_terms(renamed_vars: List String, rename: Dict String,
 # A bare head names a VARIABLE and so must follow the rename, or the clause names something
 # the type body does not show: an existential's head is the generated `any$0`
 # (infer.exist_constraint_pairs). A concrete head is in no rename and passes through.
-fn constraint_head_name(renamed_vars: List String, rename: Dict String,
+fn constraint_head_name(renamed_vars: List String, rename: Dict String String,
                         head: String) -> Maybe String =
   if head == "" || head == "#none" then Nothing
   else if string.starts_with("#pos:", head) then
@@ -1202,14 +1202,14 @@ fn constraint_head_name(renamed_vars: List String, rename: Dict String,
 
 # A tuple renders as one, `(a, b)`, since its head name is internal; any other head
 # renders as its constructor alone.
-fn app_token_text(renamed_vars: List String, rename: Dict String, body: String) -> String =
+fn app_token_text(renamed_vars: List String, rename: Dict String String, body: String) -> String =
   let ctor = app_token_ctor(body)
       Just _ = tuple_head_arity(ctor) else ctor
       Just(_, toks) = string.split_once(":", body) else ctor
   in "(" ++ join_list(", ", list_map(\t -> arg_token_text(renamed_vars, rename, t),
                                       string.split(",", toks))) ++ ")"
 
-fn arg_token_text(renamed_vars: List String, rename: Dict String, t: String) -> String =
+fn arg_token_text(renamed_vars: List String, rename: Dict String String, t: String) -> String =
   if t == "#any" then "_"
   else
     match nested_arg_parts(t) with
@@ -1221,7 +1221,7 @@ fn arg_token_text(renamed_vars: List String, rename: Dict String, t: String) -> 
 
 # `(a, b)` for a tuple, `List a` for an application — parenthesized where it is itself
 # an application's argument (app_arg_text).
-fn nested_text(renamed_vars: List String, rename: Dict String, head: String,
+fn nested_text(renamed_vars: List String, rename: Dict String String, head: String,
                args: List String) -> String =
   match tuple_head_arity(head) with
   | Just _ -> "(" ++ join_list(", ", list_map(\a -> arg_token_text(renamed_vars, rename, a), args)) ++ ")"
@@ -1230,11 +1230,11 @@ fn nested_text(renamed_vars: List String, rename: Dict String, head: String,
                           list_map(\a -> app_arg_text(renamed_vars, rename, a), args)))
 
 # A variable head is a token (`#pos:1`); a constructor is its own name.
-fn nested_head_text(renamed_vars: List String, rename: Dict String, head: String) -> String =
+fn nested_head_text(renamed_vars: List String, rename: Dict String String, head: String) -> String =
   if string.starts_with("#", head) then arg_token_text(renamed_vars, rename, head)
   else string.after_last_dot(head)
 
-fn app_arg_text(renamed_vars: List String, rename: Dict String, t: String) -> String =
+fn app_arg_text(renamed_vars: List String, rename: Dict String String, t: String) -> String =
   match nested_arg_parts(t) with
   | Just (head, _) ->
       match tuple_head_arity(head) with
@@ -1305,7 +1305,7 @@ export fn type_to_string_renamed(vars: List String, t: Type) -> String =
 # A type as the reader writes it, for retyping in a `where` clause: `rename` maps each
 # internal variable to its source name, and constructors drop their module, since a
 # canonical `main.Tagged` is rejected there.
-export fn type_to_string_named(rename: Dict String, t: Type) -> String =
+export fn type_to_string_named(rename: Dict String String, t: Type) -> String =
   type_to_string(display_consts(apply_rename_type(rename, t)))
 
 export fn display_consts(t: Type) -> Type =
@@ -1350,13 +1350,13 @@ fn alpha_names(prefix: String, vars: List String, n: Int) -> List String =
   | Nil -> Nil
   | Cons _ rest -> Cons(prefix ++ int_to_string(n), alpha_names(prefix, rest, n + 1))
 
-fn alpha_rename(prefix: String, vars: List String, n: Int, acc: Dict String) -> Dict String =
+fn alpha_rename(prefix: String, vars: List String, n: Int, acc: Dict String String) -> Dict String String =
   match vars with
   | Nil -> acc
   | Cons v rest -> alpha_rename(prefix, rest, n + 1, dict_set(v, prefix ++ int_to_string(n), acc))
 
 # Only variables are renamed: `IO` is never a rename key.
-fn rename_effect(rename: Dict String, e: Effect) -> Effect =
+fn rename_effect(rename: Dict String String, e: Effect) -> Effect =
   match effect_shape(e) with
   | ShapeVar name -> effect_var(maybe_with_default(name, dict_get(name, rename)))
   | ShapeRow labels vars ->
@@ -1364,7 +1364,7 @@ fn rename_effect(rename: Dict String, e: Effect) -> Effect =
   | ShapePure -> e
   | ShapeIO -> e
 
-fn rename_type_effects(rename: Dict String, t: Type) -> Type =
+fn rename_type_effects(rename: Dict String String, t: Type) -> Type =
   match t with
   | TVar _ -> t
   | TConst _ -> t
