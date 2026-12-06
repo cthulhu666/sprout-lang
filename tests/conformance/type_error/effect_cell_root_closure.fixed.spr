@@ -1,0 +1,14 @@
+module main
+
+# effect_cell_root_closure.spr with the hint applied.
+
+fn mk_cell(init: a) -> (Unit -> a !{IO}, a -> Unit !{IO}) !{IO} =
+  let r = ref_new(init) in (\_ -> ref_read(r), \x -> ref_write(r, x))
+
+fn arm2(f: Unit -> Unit !{IO}) -> (Unit -> Unit !{IO}) !{IO} =
+  let (get, set) = mk_cell(\_ -> ())
+      fire = \_ -> get(())(())
+      _ = set(f)
+  in fire
+
+fn main() -> Unit !{IO} = arm2(\_ -> print("x"))(())

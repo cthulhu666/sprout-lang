@@ -1,0 +1,55 @@
+# Cost fixture for `just rooting-cost-gate` -- see scripts/rooting_cost_gate.sh.
+#
+# One `do` block of stateful locals (docs/effect-handlers-v0.md §6.15 item 7). Each local is
+# a cell made by an `!{IO}` call, so each is a call-closing root, and each is read through a
+# call inside a lambda, which walks every root bound so far. Without the roots this block
+# costs the same per local at every size; the growth arm sees the walk.
+#
+# Three sizes that MUST differ only in local count, this header included: the gate reads
+# the differences between them, so anything else that differs is measured as per-local
+# cost.  Change one, change all three.
+
+fn cells(i: Int) -> Int !{IO} = do
+  r_0 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_0)(()))(())
+  r_1 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_1)(()))(())
+  r_2 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_2)(()))(())
+  r_3 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_3)(()))(())
+  r_4 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_4)(()))(())
+  r_5 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_5)(()))(())
+  r_6 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_6)(()))(())
+  r_7 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_7)(()))(())
+  r_8 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_8)(()))(())
+  r_9 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_9)(()))(())
+  r_10 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_10)(()))(())
+  r_11 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_11)(()))(())
+  r_12 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_12)(()))(())
+  r_13 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_13)(()))(())
+  r_14 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_14)(()))(())
+  r_15 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_15)(()))(())
+  r_16 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_16)(()))(())
+  r_17 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_17)(()))(())
+  r_18 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_18)(()))(())
+  r_19 <- ref_new(\_ -> ())
+  (\_ -> ref_read(r_19)(()))(())
+  i
+
+fn main() -> Unit !{IO} = print(int_to_string(cells(1)))

@@ -1,0 +1,1 @@
+class method `main.Run.run` names the effect variable `!{e}` on a parameter's arrow, which neither the method's row (!{IO}) nor its result names, so a call through the class would perform `e` behind it, as `io_apply` does (spec-v0.md §7 rule 8) — write `!{IO}` on the parameter's arrow in place of `!{e}`

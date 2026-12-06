@@ -1,0 +1,13 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7, a comprehension generator: `r` is bound from a list
+# of cells that an `!{IO}` call made. The write sits after the read in the element. A
+# generator binds a fold lambda's parameter, which is already a root.
+
+fn cells(init: a) -> List (Ref a) !{IO} = [ref_new(init)]
+
+fn arm(f: Unit -> Unit !{e}) -> List (Unit -> Unit !{IO}, Unit) !{IO} =
+  [(\_ -> ref_read(r)(()), ref_write(r, f)) for r in cells(\_ -> ())]
+#~^ ERROR
+
+fn main() -> Unit !{IO} = list_each(\p -> match p with | (g, _) -> g(()), arm(\_ -> print("x")))

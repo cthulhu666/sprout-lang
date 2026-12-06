@@ -1,0 +1,15 @@
+module main
+
+# effect_class_param_var_alias.spr with the hint applied.
+
+type alias Callback = Int -> Unit
+
+type T = T
+
+class Run t
+  fn run(x: t, f: Callback !{IO}) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, f: Callback !{IO}) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} = run(T, \n -> print(int_to_string(n)))

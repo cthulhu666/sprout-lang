@@ -1095,7 +1095,7 @@ It reads the emitted IR of a stage-2 compile, like the arms above, so it needs n
 
 ### Effect-row arms
 
-Four more fixture families price a call's row ([effect-handlers-v0.md §6.10](effect-handlers-v0.md)):
+Five more fixture families price a call's row ([effect-handlers-v0.md §6.10](effect-handlers-v0.md)):
 the roots walk in `unifier.effect_at_floor_unreached`, and variables kept in rows. All read objects
 and arena bytes per counted line, with a growth ratio.
 
@@ -1115,6 +1115,12 @@ and arena bytes per counted line, with a growth ratio.
 - `effect_rows_fields_*`: three fields read through two untyped parameters, four pending pairs, 15,
   30 and 60 groups of three reads. 2925 / 2924 objects and 186,436 / 190,060 bytes per group, growth
   99/100 and 101/100 (budget 106). It sees a cost per call that grows with the pending pairs.
+- `effect_rows_cells_*`: a `do` block of 20, 40 and 80 stateful locals, each `r <- ref_new(\_ -> ())`
+  read through a call inside a lambda ([§6.15 item 7](effect-handlers-v0.md)). Each local is a root,
+  so a call walks every root bound before it. 2812 / 3353 objects and 172,409 / 222,639 bytes per
+  local, growth 119/100 and 129/100 (budget 150). The same block without the roots is flat, 100/100
+  and 102/100, so the arm sees the walk. A chain of `let`s in place of the `do` would add the
+  superlinear baseline below.
 
 The `let` and `if` shapes live in the many-functions gate below: one block holding many of either
 is already superlinear in the rooting pass (BACKLOG, "Chained `let`" and "A long `match`").

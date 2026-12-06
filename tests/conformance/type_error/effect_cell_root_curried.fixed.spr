@@ -1,0 +1,14 @@
+module main
+
+# effect_cell_root_curried.spr with the hint applied.
+
+fn mk_cell(init: a) -> (Unit -> a !{IO}, a -> Unit -> Unit !{IO}) !{IO} =
+  let r = ref_new(init) in (\_ -> ref_read(r), \x -> \_ -> ref_write(r, x))
+
+fn arm(f: Unit -> Unit !{IO}) -> (Unit -> Unit !{IO}) !{IO} =
+  let (get, set) = mk_cell(\_ -> ())
+      fire = \_ -> get(())(())
+      _ = set(f)(())
+  in fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

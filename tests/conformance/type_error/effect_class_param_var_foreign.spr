@@ -1,0 +1,11 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 8: the method has its own row variable `e`, and the
+# parameter arrow names another, `d`. Only the method's own variable is allowed there,
+# and the class is reported with no instance.
+
+class Run t
+#~^ ERROR
+  fn run(x: t, f: Int -> Unit !{d}) -> Unit !{e}
+
+fn main() -> Unit !{IO} = print("x")

@@ -1,1 +1,1 @@
-may quantify only one
+class method `main.Runner.run_both` names the effect variable `!{d}` on a parameter's arrow, which neither the method's row (!{e}) nor its result names, so a call through the class would perform `d` behind it, as `io_apply` does (spec-v0.md §7 rule 8) — write `!{IO}` on the parameter's arrow in place of `!{d}`

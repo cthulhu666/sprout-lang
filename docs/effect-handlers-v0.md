@@ -785,7 +785,8 @@ labels.
 
    Parameters and `let` locals enter the environment the same way (`extend_env_with_params`), so
    the roots travel under a reserved environment key, pushed where a declaration or a lambda binds
-   its parameters. A `let`-bound local is not a root. Its value is fixed where it is bound, so a
+   its parameters. A pure `let`-bound local is not a root (§6.15 item 7 adds the stateful ones).
+   Its value is fixed where it is bound, so a
    later arrival in its variable comes from another call's argument. Such an arrival changes what
    that other call performs, not this one.
 2. **A call closes what no root reaches.** `infer_call_resolve` and `resolve_zero_arg_call` resolve
@@ -899,7 +900,8 @@ S2c-4.
    `!{IO}` (`ref_new`, `ref_read`, `ref_write`), so the row is already `IO`. `IO` does not cover a
    rigid variable written into a cell, which stays open beyond S2c-4 (§6.11, non-goals), and with
    labels §6.7 records the entry condition. Test: a monomorphic local helper used inside a lambda at
-   a pure slot with `inc`, and then with `shout_inc` under `!{IO}`, is accepted.
+   a pure slot with `inc`, and then with `shout_inc` under `!{IO}`, is accepted. A local bound
+   from an `!{IO}` expression whose type holds a variable is a root (§6.15 item 7).
 2. The roots are complete: declaration parameters, lambda parameters, unannotated group members.
    Tests:
    - the derived-variable and nullary shapes above;
@@ -2129,11 +2131,13 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
 
    Premises, each with a test:
    1. *Creating state is not pure.* `ref_new`, `mutvec_new`, `mutmatrix_new` and the channel
-      constructors are `!{IO}`. `vec_make_filled` and `vector_empty` are pure, but every writer of
-      a bare `Vector` is private to `stdlib/mutable.sprout` and `stdlib/linvec.sprout`, and the
-      `MutVec` constructor is not exported, so user code cannot write what a pure call made.
-      `unsafe_pure` is confined to `stdlib.linvec` (`source.unsafe_pure_users`), whose values are
-      linear: a write returns the new value, and a closure cannot share one.
+      constructors are `!{IO}`. `vec_make_filled` and `vector_empty` are pure, but the standard
+      library's writers of a bare `Vector` are private to `stdlib/mutable.sprout` and
+      `stdlib/linvec.sprout`, and the `MutVec` constructor is not exported, so no library call
+      writes what a pure call made. `unsafe_pure` is confined to `stdlib.linvec`
+      (`source.unsafe_pure_users`), whose values are linear: a write returns the new value, and a
+      closure cannot share one. A program that declares its own `extern fn vector_mutset` writes
+      a `Vector` behind the type system, outside the guarantee as an extern cast is (§6.5).
    2. *State reached through a pure binding is reached through a root.* A pure expression creates
       no state, so any it hands on came from a binding in scope: a parameter, a stateful local, or
       another pure local built the same way. Its variables are that binding's, since rule 2's meet
@@ -2147,9 +2151,11 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
    a walk of the whole block at each call; levels (§6.10). The binding-effect test is Koka's and
    Unison's condition on generalisation (prior art above), applied to closing.
 8. *Class method signatures.* Two rules on bodiless class methods:
-   - A class method's parameter arrow names an effect variable only if it is the method's own row
-     variable, at any depth, in a thunk, through aliases: the rule that rejects `io_apply` (§6.5).
-     `go`'s class is rejected at the class method.
+   - A class method's parameter arrow names an effect variable only if the method's own row or
+     its result type names it too, at any depth, in a thunk, through aliases: the rule that rejects
+     `io_apply` (§6.5). `go`'s class is rejected at the class method. A variable the result names
+     is handed back, not performed behind the row: `fn ap(k: t, g: Int -> Int !{e}) ->
+     (Int -> Int !{e})` stays legal.
    - A class-side effect variable is rigid when an instance's signature is compared with it, and an
      instance's variable is one variable across its signature. Landed before S3b as a fix
      (#996): `infer.arrows_flow` renamed both sides apart, so a class `!{e}` accepted an

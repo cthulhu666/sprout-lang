@@ -3246,6 +3246,15 @@ Effect note for v0:
 > >
 > > A **class dispatch** is not a channel of its own: an instance may not declare more
 > > effect than its class, and a class method's arrow parameter is an arrow like any other.
+> >
+> > Two checks keep the variable channel closed where state or a bodiless signature hides it
+> > (`docs/effect-handlers-v0.md` §6.15). A local bound from an expression that is not pure,
+> > whose type holds a free type or effect variable, is a call-closing root as a parameter is,
+> > so a closure's call no longer reads at its floor a variable that a later write into a
+> > `Ref` or `MutVec` can raise. And a class method's parameter arrow, at any depth and through
+> > aliases, may name only a variable the method's own row or result type also names:
+> > `fn run(x: t, f: Int -> Unit !{e}) -> Unit !{IO}` is rejected at the class, as `io_apply`
+> > is rejected at its body.
 >
 > Which check covers which rule:
 >
@@ -3270,8 +3279,9 @@ Effect note for v0:
 >   never from what the body infers. The *singleton* clause — a signature may name at most
 >   one effect variable, and may not write a multi-label row. Its row half also runs over
 >   **class method signatures**, from rule 8's scan above, since those record no effect
->   report; its two-variable half does not, and a class method naming two variables with no
->   instance is still accepted. The *stored-position* clause —
+>   report; its two-variable half does not, but the same scan rejects a variable on a
+>   parameter's arrow that neither the method's row nor its result names (rule 8's note above). The
+>   *stored-position* clause —
 >   an effect variable may not sit in a record field, constructor payload or `wrap` body.
 >   And the *well-formed-label* clause — a label that is not a concrete effect this version
 >   defines is ill-formed rather than a variable. Unlike the other two it is decided where

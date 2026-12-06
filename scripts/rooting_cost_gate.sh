@@ -487,6 +487,14 @@ price_effect_rows "effect rows block" effect_rows "both(f, inc, i)" block 10100 
 price_effect_rows "effect rows nested lambdas" effect_rows_nest "both(f, inc, a_" nest 4400 350000 1100 86000 180 \
   "Suspect the root walk, whose cost per call grows with the number of enclosing lambdas."
 
+# Stateful locals (§6.15 item 7): a `do` block of cells, each a root and each read through a call
+# inside a lambda, so a call walks every root bound before it. Per local, 20 -> 40 -> 80: 2812
+# objects and 172409 arena bytes, growth 119/100 and 129/100 (2026-12-06, stage-2). The same
+# block without the roots is flat (100/100 and 102/100), so the growth budget sits over what the
+# walk adds and the arm catches a jump above it. Ceilings at twice, floors at half.
+price_effect_rows "effect rows stateful locals" effect_rows_cells 'ref_new(\_ -> ())' cells 5600 345000 1400 86000 150 \
+  "Suspect infer.with_stateful_roots / with_call_roots, or the root walk in unifier.effect_at_floor_unreached."
+
 # Deferred field reads (§6.12): reads of one field of one receiver share a variable, so the
 # pending list and each call's row stay the same size however many reads there are. One field,
 # per group of two reads, 15 -> 30 -> 60: 1874 / 1875 objects and 117872 / 119297 arena bytes,

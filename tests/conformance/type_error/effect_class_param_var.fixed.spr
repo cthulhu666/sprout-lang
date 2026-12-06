@@ -1,0 +1,15 @@
+module main
+
+# effect_class_param_var.spr with the hint applied.
+
+type T = T
+
+class Run t
+  fn run(x: t, f: Int -> Unit !{IO}) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, f: Int -> Unit !{IO}) -> Unit !{IO} = ()
+
+fn go(g: Int -> Unit !{IO}) -> Unit !{IO} = run(T, g)
+
+fn main() -> Unit !{IO} = go(\n -> print(int_to_string(n)))

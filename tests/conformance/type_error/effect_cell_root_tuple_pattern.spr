@@ -1,0 +1,13 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7, a `let` pattern: `r` is one name of a tuple pattern
+# bound from an expression that performs `IO`.
+
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let (r, n) = (ref_new(\_ -> ()), 1)
+#~^ ERROR
+      fire = \_ -> ref_read(r)(())
+      _ = ref_write(r, f)
+  in fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

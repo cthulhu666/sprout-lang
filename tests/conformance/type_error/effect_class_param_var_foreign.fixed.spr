@@ -1,0 +1,8 @@
+module main
+
+# effect_class_param_var_foreign.spr with the hint applied.
+
+class Run t
+  fn run(x: t, f: Int -> Unit !{IO}) -> Unit !{e}
+
+fn main() -> Unit !{IO} = print("x")

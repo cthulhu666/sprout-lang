@@ -1,0 +1,9 @@
+module main
+import stdlib.mutable (MutVec, vec_make_filled)
+
+# effect-handlers-v0.md §6.15 item 7, premise 1, through a selective import.
+
+fn forge() -> MutVec Int = MutVec(vec_make_filled(1, 0))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")

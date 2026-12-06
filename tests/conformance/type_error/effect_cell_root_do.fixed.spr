@@ -1,0 +1,11 @@
+module main
+
+# effect_cell_root_do.spr with the hint applied.
+
+fn arm(f: Unit -> Unit !{IO}) -> (Unit -> Unit !{IO}) !{IO} = do
+  r <- ref_new(\_ -> ())
+  let fire = \_ -> ref_read(r)(())
+  ref_write(r, f)
+  fire
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())

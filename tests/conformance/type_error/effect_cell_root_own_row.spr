@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7. The setter's row is its own variable `q`, not `IO`:
+# `set(f)` binds `q` to `e` and performs it. `arm_q` has no return type, so the arrow it
+# returns for `fire` must keep `e`; `call_q` pins what a caller sees.
+
+fn mk_cell4(init: Unit -> Unit !{q}, run: (Unit -> Unit !{IO}) -> Unit !{q}) -> (Unit -> (Unit -> Unit !{q}) !{IO}, (Unit -> Unit !{q}) -> Unit !{q}) !{IO} =
+  let r = ref_new(init) in (\_ -> ref_read(r), \x -> run(\_ -> ref_write(r, x)))
+
+fn arm_q(f: Unit -> Unit !{e}) =
+  let (get, set) = mk_cell4(\_ -> (), \_ -> ())
+  in (\_ -> get(())(()), \_ -> set(f))
+
+fn call_q(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  match arm_q(f) with
+#~^ ERROR
+  | (fire, _) -> fire
+
+fn main() -> Unit !{IO} = call_q(\_ -> print("x"))(())

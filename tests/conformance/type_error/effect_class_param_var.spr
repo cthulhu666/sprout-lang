@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 8, `go`'s class: §6.5's `io_apply` through a class.
+# A class method has no body, so the check that rejects `io_apply` never runs on it.
+# `f`'s arrow names `e`, which is not the method's row (`!{IO}`), so a caller that passes
+# any effect reaches a slot that performs at most `IO`. Reported at the class.
+
+type T = T
+
+class Run t
+#~^ ERROR
+  fn run(x: t, f: Int -> Unit !{e}) -> Unit !{IO}
+
+instance Run T
+  fn run(x: T, f: Int -> Unit !{e}) -> Unit !{IO} = ()
+
+fn go(g: Int -> Unit !{e}) -> Unit !{IO} = run(T, g)
+
+fn main() -> Unit !{IO} = go(\n -> print(int_to_string(n)))

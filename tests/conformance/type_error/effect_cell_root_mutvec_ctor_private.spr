@@ -1,0 +1,11 @@
+module main
+import stdlib.mutable as mutable
+
+# effect-handlers-v0.md §6.15 item 7, premise 1: `vec_make_filled` is pure, so a `MutVec`
+# built from it would be state with no `!{IO}` call to mark it. The constructor is not
+# exported, so user code cannot build one.
+
+fn forge() -> mutable.MutVec Int = mutable.MutVec(vec_make_filled(1, 0))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")

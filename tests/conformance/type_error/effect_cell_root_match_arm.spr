@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 7, a match arm: `r` is bound from a scrutinee that
+# performs `IO`.
+
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  match Just(ref_new(\_ -> ())) with
+#~^ ERROR
+  | Just r ->
+      let fire = \_ -> ref_read(r)(())
+          _ = ref_write(r, f)
+      in fire
+  | Nothing -> \_ -> ()
+
+fn main() -> Unit !{IO} = arm(\_ -> print("x"))(())
