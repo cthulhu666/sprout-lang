@@ -35,7 +35,7 @@ case "$*" in
   "compute instances delete "*) kind=delete ;;
   "compute instances list "*) kind=list ;;
   "compute ssh "*) case "$*" in *bench_vm_remote.sh*) kind=run ;; *) kind=ssh ;; esac ;;
-  "compute scp "*) case "$*" in *:results.txt*|*:gc_out.tgz*) kind=scp_back ;; *) kind=scp ;; esac ;;
+  "compute scp "*) case "$*" in *:results.txt*|*:gc_out.tgz*|*:diffs.tgz*) kind=scp_back ;; *) kind=scp ;; esac ;;
 esac
 [ "${STUB_FAIL_AT:-}" = "$kind" ] && exit 1
 if [ "$kind" = create ] && [ "${STUB_SLEEP_AT:-}" = create ]; then
@@ -68,11 +68,15 @@ if [ "$kind" = scp_back ]; then
           mkdir -p "$STUB_DIR/pack" && printf '%b' "$STUB_TSV" > "$STUB_DIR/pack/results.tsv"
           echo "fake env" > "$STUB_DIR/pack/env.txt"
           tar -C "$STUB_DIR/pack" -czf "$a" . ;;
+        *:diffs.tgz*)
+          # The remote pack of the output and IR diffs.
+          mkdir -p "$STUB_DIR/dpack" && echo "fake diff" > "$STUB_DIR/dpack/nqueens_sep.diff"
+          tar -C "$STUB_DIR/dpack" -czf "$a" . ;;
         *) echo "fake results" > "$a" ;;
       esac
       break
     fi
-    case "$a" in *:results.txt|*:gc_out.tgz) take=1 ;; esac
+    case "$a" in *:results.txt|*:gc_out.tgz|*:diffs.tgz) take=1 ;; esac
   done
 fi
 exit 0
@@ -501,6 +505,158 @@ signal_case TERM 143
 signal_case INT 130 create
 CASE_TAG=
 
+# ── --workloads mode ─────────────────────────────────────────────────────────
+CASE_REFS=(--workloads HEAD HEAD)
+run_case wl_happy
+NAME="$(created_name)"
+create_line="$(grep '^compute instances create ' "$CASE_LOG" | head -1)"
+OUT="$T/out/$NAME"
+{ [ "$CASE_RC" -eq 0 ] && has --max-run-duration=75m && has --instance-termination-action=DELETE \
+  && has --labels=purpose=sprout-bench && has --metadata=block-project-ssh-keys=true \
+  && has --no-service-account && has --no-scopes && has --machine-type=c4a-standard-2; } \
+  && ok "workloads happy: exit 0, safety flags, default ttl 75m (30 + 5 x 9 rounds)" \
+  || fail "workloads happy: exit 0, safety flags, default ttl 75m (rc=$CASE_RC)"
+check "workloads happy: exactly one delete, of the created name" deleted_own_name
+check "workloads happy: delete names nothing else, no label filter" deletes_only_own_name
+check "workloads happy: every call carries --project and --account" every_call_scoped
+check "workloads happy: name shape" bash -c '[[ "$1" =~ ^sprout-bench-wl-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$ ]] && [ ${#1} -le 63 ]' _ "$NAME"
+check "workloads happy: run call has rounds, the flag, both tarballs and SHAs" \
+  grep -qF "BENCH_ROUNDS=9 bash bench_vm_remote.sh --workloads base.tar head.tar $HEAD_SHA $HEAD_SHA" "$CASE_LOG"
+check "workloads happy: results.txt copied back and printed" bash -c 'test -s "$1/results.txt" && grep -q "fake results" "$2"' _ "$OUT" "$CASE_OUT"
+check "workloads happy: diffs unpacked next to results.txt" test -s "$OUT/diffs/nqueens_sep.diff"
+check "workloads happy: leftover check ran" grep -q '^compute instances list .*--filter=name='"$NAME" "$CASE_LOG"
+tarlist="$CASE_LOG.tar"
+wl_paths="bootstrap/compile_driver.ll runtime/ stdlib/ scripts/check_clang_cpr.sh scripts/link_whole_program.sh examples/nqueens.sprout bench/gc_roots/ bench/http_log_middleware/"
+check "workloads happy: tarball holds the seed, runtime, stdlib, scripts and workloads" \
+  bash -c 'for p in $2; do grep -qx "$p" "$1" || { echo "tarball lacks $p"; exit 1; }; done' _ "$tarlist" "$wl_paths"
+check "workloads happy: tarball has no docs/ or testsupport/ entry" \
+  bash -c '[ -s "$1" ] && ! grep -q "^docs/" "$1" && ! grep -q "^testsupport/" "$1"' _ "$tarlist"
+check "workloads happy: every shipped path exists at HEAD" \
+  bash -c 'for p in $2; do git -C "$3" cat-file -e "HEAD:${p%/}" || exit 1; done' _ "$tarlist" "$wl_paths" "$ROOT"
+wl_sources_shipped() {
+  local w src
+  for w in $(lib bash -c 'echo $WL_NAMES'); do
+    src="$(lib wl_src "$w")" || { echo "no source for $w" >&2; return 1; }
+    [ -f "$ROOT/$src" ] || { echo "$w: $src not in the repo" >&2; return 1; }
+    grep -qx "$src" "$tarlist" || { echo "$w: $src not shipped" >&2; return 1; }
+  done
+}
+check "workloads happy: every workload source of the remote script is shipped" wl_sources_shipped
+
+run_case wl_rounds BENCH_ROUNDS=3
+create_line="$(grep '^compute instances create ' "$CASE_LOG" | head -1)"
+{ [ "$CASE_RC" -eq 0 ] && has --max-run-duration=45m && grep -q 'BENCH_ROUNDS=3 bash bench_vm_remote.sh --workloads' "$CASE_LOG"; } \
+  && ok "workloads: 3 rounds gives 45m" || fail "workloads: 3 rounds gives 45m (rc=$CASE_RC)"
+run_case wl_ttl BENCH_ROUNDS=3 BENCH_TTL=200m
+create_line="$(grep '^compute instances create ' "$CASE_LOG" | head -1)"
+{ [ "$CASE_RC" -eq 0 ] && has --max-run-duration=200m; } \
+  && ok "workloads: explicit BENCH_TTL wins" || fail "workloads: explicit BENCH_TTL wins (rc=$CASE_RC)"
+run_case wl_rounds_bad BENCH_ROUNDS=0
+{ [ "$CASE_RC" -eq 2 ] && [ "$(calls)" -eq 0 ] && grep -q 'BENCH_ROUNDS' "$CASE_ERR"; } \
+  && ok "workloads: BENCH_ROUNDS=0: exit 2, no gcloud call" \
+  || fail "workloads: BENCH_ROUNDS=0: exit 2, no gcloud call (rc=$CASE_RC)"
+run_case wl_missing -BENCH_PROJECT -BENCH_ACCOUNT -BENCH_ZONE
+{ [ "$CASE_RC" -eq 2 ] && [ "$(calls)" -eq 0 ] && grep -q 'BENCH_PROJECT' "$CASE_ERR"; } \
+  && ok "workloads: missing config: exit 2, no gcloud call" \
+  || fail "workloads: missing config: exit 2, no gcloud call (rc=$CASE_RC)"
+
+wl_refused() { # wl_refused <case-name> <stderr-fragment> <args...>
+  local n="$1" frag="$2"
+  shift 2
+  CASE_REFS=("$@")
+  run_case "wl_bad_$n"
+  { [ "$CASE_RC" -eq 2 ] && [ "$(calls)" -eq 0 ] && grep -qF -e "$frag" "$CASE_ERR"; } \
+    && ok "workloads refuses $n: exit 2, no gcloud call" \
+    || fail "workloads refuses $n: exit 2, no gcloud call (rc=$CASE_RC)"
+}
+wl_refused noargs usage --workloads
+wl_refused onearg usage --workloads HEAD
+wl_refused extraarg usage --workloads HEAD HEAD HEAD
+wl_refused badref "no-such-ref-xyz" --workloads HEAD no-such-ref-xyz
+wl_refused badbase "no-such-ref-xyz" --workloads no-such-ref-xyz HEAD
+
+CASE_REFS=(--workloads HEAD HEAD)
+for at in create ssh scp run scp_back; do
+  run_case "wl_fail_$at" "STUB_FAIL_AT=$at"
+  { [ "$CASE_RC" -ne 0 ] && deleted_own_name && deletes_only_own_name; } \
+    && ok "workloads fail at $at: nonzero exit, VM deleted by its own name" \
+    || fail "workloads fail at $at: nonzero exit, VM deleted by its own name (rc=$CASE_RC)"
+done
+run_case wl_fail_list STUB_FAIL_AT=list
+{ [ "$CASE_RC" -eq 1 ] && deleted_own_name && grep -q 'could not confirm' "$CASE_ERR"; } \
+  && ok "workloads: list fails after a good run: exit 1, warning on stderr" \
+  || fail "workloads: list fails after a good run: exit 1, warning on stderr (rc=$CASE_RC)"
+run_case wl_leftover STUB_LEFTOVER=1
+NAME="$(created_name)"
+{ [ "$CASE_RC" -eq 1 ] && grep -q "$NAME" "$CASE_ERR" && deleted_own_name; } \
+  && ok "workloads leftover VM: exit 1, stderr names it" \
+  || fail "workloads leftover VM: exit 1, stderr names it (rc=$CASE_RC)"
+CASE_TAG=_wl
+signal_case INT 130
+signal_case TERM 143
+signal_case INT 130 create
+CASE_TAG=
+CASE_REFS=(HEAD HEAD)
+
+# ── --workloads: the remote script's helpers ─────────────────────────────────
+[ "$(lib time_cpu_secs "$T/time1.txt")" = "12.00" ] && ok "parse: cpu user + sys" || fail "parse: cpu user + sys"
+[ "$(lib elapsed_secs 1000000000 1537000000)" = "0.537" ] && ok "parse: elapsed ns to seconds" || fail "parse: elapsed ns to seconds"
+[ "$(printf '0.5\n0.25\n' | lib stat_median 3)" = "0.375" ] && ok "parse: median with 3 decimals" || fail "parse: median with 3 decimals"
+[ "$(printf '0.5\n0.25\n' | lib stat_min 3)" = "0.250" ] && [ "$(printf '0.5\n0.25\n' | lib stat_max 3)" = "0.500" ] \
+  && ok "parse: min and max with 3 decimals" || fail "parse: min and max with 3 decimals"
+[ "$(lib delta_pct 10.00 10.20)" = "+2.00%" ] && ok "delta_pct: +2%" || fail "delta_pct: +2%"
+[ "$(lib delta_pct 0.540 0.5346)" = "-1.00%" ] && ok "delta_pct: negative" || fail "delta_pct: negative"
+[ "$(lib delta_pct 0 1)" = "n/a" ] && [ "$(lib delta_pct "" 1)" = "n/a" ] && [ "$(lib delta_pct 1 x)" = "n/a" ] \
+  && ok "delta_pct: n/a for zero or a non-number" || fail "delta_pct: n/a for zero or a non-number"
+
+# Real output of the three workloads (bench/http_log_middleware's stderr log line included).
+cat > "$T/wl_nq1.txt" <<'EOF'
+N=1: 1  (0.1 ms)
+N=8: 92  (0.5 ms)
+N=13: 73712  (1084.8 ms)
+exit=0
+EOF
+sed 's/(0.1 ms)/(0.2 ms)/; s/(1084.8 ms)/(990.1 ms)/' "$T/wl_nq1.txt" > "$T/wl_nq2.txt"
+cat > "$T/wl_gc1.txt" <<'EOF'
+checksum=-870000 time_us=540365
+
+exit=0
+EOF
+sed 's/540365/611002/' "$T/wl_gc1.txt" > "$T/wl_gc2.txt"
+cat > "$T/wl_http1.txt" <<'EOF'
+-- middleware overhead (per request) --
+plain (no middleware)   :  55 ns/op
+with_logging noop-sink  :  2457 ns/op
+2026-12-06T14:01:29Z INFO request method=GET path=/health status=200 dur_us=1
+-- cost breakdown (per op) --
+format_iso8601 (pure)      :  412 ns/op
+exit=0
+EOF
+sed 's/ 55 ns/ 61 ns/; s/2457/2600/; s/14:01:29Z/14:01:31Z/; s/dur_us=1/dur_us=0/; s/ 412 / 398 /' "$T/wl_http1.txt" > "$T/wl_http2.txt"
+for w in nq gc http; do
+  if cmp -s <(lib mask_timings < "$T/wl_${w}1.txt") <(lib mask_timings < "$T/wl_${w}2.txt"); then ok "mask_timings: $w runs with different timings compare equal"
+  else fail "mask_timings: $w runs with different timings compare equal"; fi
+done
+# A changed answer, or a changed exit status, must survive the mask.
+sed 's/N=8: 92/N=8: 93/' "$T/wl_nq1.txt" > "$T/wl_nq3.txt"
+sed 's/exit=0/exit=1/' "$T/wl_gc1.txt" > "$T/wl_gc3.txt"
+sed 's/status=200/status=500/' "$T/wl_http1.txt" > "$T/wl_http3.txt"
+for w in nq gc http; do
+  if cmp -s <(lib mask_timings < "$T/wl_${w}1.txt") <(lib mask_timings < "$T/wl_${w}3.txt"); then fail "mask_timings: $w real difference survives"
+  else ok "mask_timings: $w real difference survives"; fi
+done
+[ "$(echo 'x 2026-12-06T14:01:29Z y' | lib mask_timings)" = "x <TS> y" ] && ok "mask_timings: ISO-8601 timestamp" || fail "mask_timings: ISO-8601 timestamp"
+
+# The per-row table: medians, delta from the unrounded medians, spread, and the nospec note.
+mkdir -p "$T/wl/samples"
+printf '1.000\n1.030\n' > "$T/wl/samples/A_nqueens.sep.wall"; printf '1.020\n1.040\n' > "$T/wl/samples/B_nqueens.sep.wall"
+printf '2.000\n' > "$T/wl/samples/A_nqueens.nospec.wall"; printf '2.100\n' > "$T/wl/samples/B_nqueens.nospec.wall"
+tbl="$(WL="$T/wl" WL_ROWS="nqueens.sep nqueens.nospec" BENCH_REMOTE_LIB_ONLY=1 bash -c '. "$1"; wl_table "wall" wall 3' _ "$REMOTE")"
+{ echo "$tbl" | grep -E '^nqueens\.sep +1\.015 +1\.030 +\+1\.48% +1\.000 +1\.030 +1\.020 +1\.040$' > /dev/null \
+  && echo "$tbl" | grep -E '^nqueens\.nospec +2\.000 +2\.100 +\+5\.00% .*recorded, not gated$' > /dev/null; } \
+  && ok "wl_table: medians, delta, spread; nospec marked not gated" \
+  || { fail "wl_table: medians, delta, spread; nospec marked not gated"; echo "$tbl" | sed 's/^/    /'; }
+
 # A throwaway repo stands in for a ref that predates ab.sh's Linux support or lacks a shipped path.
 FX="$T/fx"
 mkdir -p "$FX/scripts"
@@ -518,13 +674,16 @@ fx_write bench/gc_minor/ab.sh 'echo "ERROR: macOS only" >&2'
 git -C "$FX" init -q 2>/dev/null
 git -C "$FX" add -A
 git -C "$FX" -c user.name=t -c user.email=t@example.invalid commit -q -m old
-fx_case() { # fx_case <case-name> <sha-ref>: run the copied script in the throwaway repo
-  CASE_LOG="$T/$1.log"; CASE_ERR="$T/$1.err"; CASE_OUT="$T/$1.out"; : > "$CASE_LOG"
+fx_case() { # fx_case <case-name> [script args]: run the copied script in the throwaway repo
+  local n="$1"
+  shift
+  [ "$#" -gt 0 ] || set -- --gc HEAD "K1:X=1"
+  CASE_LOG="$T/$n.log"; CASE_ERR="$T/$n.err"; CASE_OUT="$T/$n.out"; : > "$CASE_LOG"
   (
     export PATH="$T/bin:$PATH" STUB_LOG="$CASE_LOG" STUB_DIR="$T" STUB_TSV="$GC_TSV"
     export BENCH_PROJECT=test-project BENCH_ACCOUNT=tester@example.invalid BENCH_ZONE=test-zone-a
     export BENCH_SSH_RETRY_SLEEP=0 BENCH_OUT_DIR="$T/out" BENCH_VM_CONFIG="$T/no-such-config.env"
-    bash "$FX/scripts/bench_vm.sh" --gc HEAD "K1:X=1" > "$CASE_OUT" 2> "$CASE_ERR"
+    bash "$FX/scripts/bench_vm.sh" "$@" > "$CASE_OUT" 2> "$CASE_ERR"
   )
   CASE_RC=$?
 }
@@ -545,6 +704,16 @@ fx_case gc_fx_missing
 { [ "$CASE_RC" -eq 2 ] && [ "$(calls)" -eq 0 ] && grep -q 'testsupport' "$CASE_ERR"; } \
   && ok "gc: a ref lacking a shipped path is refused, names it, zero gcloud calls" \
   || fail "gc: a ref lacking a shipped path is refused, names it, zero gcloud calls (rc=$CASE_RC)"
+fx_case wl_fx_ok --workloads HEAD HEAD
+{ [ "$CASE_RC" -eq 0 ] && [ "$(calls_of 'instances create')" -eq 1 ]; } \
+  && ok "workloads: the throwaway repo's tree is accepted (no testsupport needed)" \
+  || fail "workloads: the throwaway repo's tree is accepted (rc=$CASE_RC)"
+git -C "$FX" rm -q -r bench/http_log_middleware
+git -C "$FX" -c user.name=t -c user.email=t@example.invalid commit -q -m drop2
+fx_case wl_fx_missing --workloads HEAD HEAD
+{ [ "$CASE_RC" -eq 2 ] && [ "$(calls)" -eq 0 ] && grep -q 'bench/http_log_middleware' "$CASE_ERR"; } \
+  && ok "workloads: a ref lacking a shipped path is refused, names it, zero gcloud calls" \
+  || fail "workloads: a ref lacking a shipped path is refused, names it, zero gcloud calls (rc=$CASE_RC)"
 CASE_REFS=(HEAD HEAD)
 
 # ── ab.sh: the /usr/bin/time report parser reads both the BSD and the GNU form ──
@@ -566,7 +735,7 @@ check "bash -n bench_vm.sh" bash -n "$SCRIPT"
 check "bash -n bench_vm_remote.sh" bash -n "$REMOTE"
 check "bash -n ab.sh" bash -n "$ROOT/bench/gc_minor/ab.sh"
 check "remote script defines the shared build steps and the gc entry" \
-  bash -c 'for f in install_packages check_clang build_seed_compiler wait_load_settle gc_main; do grep -q "^$f()" "$1" || exit 1; done' _ "$REMOTE"
+  bash -c 'for f in install_packages check_clang build_seed_compiler link_ir link_wp wait_load_settle gc_main workloads_main; do grep -q "^$f()" "$1" || exit 1; done' _ "$REMOTE"
 
 echo
 if [ "$FAILS" -ne 0 ]; then echo "$FAILS check(s) failed"; exit 1; fi
