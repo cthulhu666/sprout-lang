@@ -12,7 +12,8 @@
    function type from parameters to body result. In argument position the
    parameter types come from the callee's parameter slot (rule 3).
 5. `match` branches must have a unified result type.
-6. Pattern-bound variables are scoped to their branch.
+6. Pattern-bound variables are scoped to their branch. A pattern binds each name at most
+   once, and a repeat is a compile error (§5.5).
 7. ADT constructors produce values of their declared type.
 8. Effect annotations are checked on function types. An omitted annotation means purity when
    the declaration writes a return type; a declaration that writes none has its row inferred
@@ -222,7 +223,8 @@
 14. Function-local `where` bindings may destructure tuples, but constructor, literal,
     and general pattern bindings are not part of v0. A tuple pattern binds the
     right-hand side's element types positionally; the elements are not unified with
-    one another, so `(a, n) = (x * 1.5, 4)` binds `a : Double` and `n : Int`.
+    one another, so `(a, n) = (x * 1.5, 4)` binds `a : Double` and `n : Int`. The tuple
+    pattern names each variable at most once (§5.5).
 15. **Signature rigidity.** A type variable *written* in a function's or an instance
     method's signature is
     universally quantified: the caller, not the body, chooses what it stands for.

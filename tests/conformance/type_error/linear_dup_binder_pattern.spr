@@ -1,0 +1,11 @@
+# One name bound twice would have dropped a linear value: `a` named only the second
+# Tok, and the first was never consumed.
+
+type linear Tok (..) = | Tok Int
+
+fn spend(t: Tok) -> Int = match t with | Tok n -> n
+
+fn main() -> Unit !{IO} =
+  match (Tok(1), Tok(2)) with
+  | (a, a) -> print(spend(a))
+#~^ ERROR

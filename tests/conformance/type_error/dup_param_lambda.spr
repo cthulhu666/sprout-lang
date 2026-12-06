@@ -1,0 +1,6 @@
+# A lambda's parameter list, too.
+
+fn apply(f: Int -> Int -> Int) -> Int = f(1, 2)
+
+fn main() -> Unit !{IO} = print(apply(\ (a, a) -> a))
+#~^ ERROR

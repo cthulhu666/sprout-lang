@@ -1,0 +1,5 @@
+# A parameter list names each parameter at most once (spec §5.1). Before this was an
+# error the fn checked, then emitted invalid LLVM (`redefinition of argument`).
+
+fn f(a: Int, a: Int) -> Int = a
+#~^ ERROR

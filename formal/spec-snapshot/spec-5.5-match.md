@@ -60,6 +60,16 @@ match pair with
 
 `()` is the unit pattern and matches only the `Unit` value.
 
+**A pattern binds each name at most once.** `(a, a)` and `Pair(a, (b, a))` are
+compile errors, reported at the second occurrence: "`a` is bound more than once in
+this pattern; rename one, or use `_` for the one you do not read". `_` binds nothing
+and may repeat. The rule holds in every pattern position: a `match` branch, a `let`
+or `where` binding (§5.1, §5.2.1), a `let … else` pattern (§5.2.2), a `<-` bind
+(§5.9) and a comprehension generator (§5.10). Binding one name in two scopes is not
+a repeat: an inner pattern shadows an outer one (`| (a, b) -> match b with | a -> …`),
+and a `do` `let` group that binds `a` in two of its bindings is sequential
+(§5.2.1a).
+
 Composition operators desugar to `rcompose` and `lcompose` from the prelude:
 
 - `f >> g` desugars to `rcompose(f, g)`, meaning `\x -> g(f(x))` — apply `f` first, then `g`

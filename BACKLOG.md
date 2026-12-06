@@ -148,9 +148,6 @@ Legend:
   unresolved is not covered) repeats `coverage_gap`'s cases (lenient: unresolved is covered), so a
   new literal domain must be added twice. The Lean model uses one `covers` for both. Fold them
   into one function with a strictness flag.
-- [ ] `P3` **The spec does not say whether a pattern may bind one name twice.** `| (a, a) -> a` is
-  accepted, and the body sees one of the two. §5.5 and §7 rule 6 are silent. Decide (reject, or
-  say which binding wins). The Lean model accepts, as the compiler does.
 
 **Bindings, patterns and surface syntax**
 

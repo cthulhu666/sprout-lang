@@ -12,6 +12,13 @@ Multiple parameters in a declaration are surface syntax for a function whose
 type is written with nested arrows. For example, `fn add(x: Int, y: Int) ->
 Int` has type `Int -> Int -> Int`.
 
+**A parameter list names each parameter at most once.** `fn f(a: Int, a: Int)` is a
+compile error: "parameter `a` is declared more than once; rename one, or use `_` for
+the one you do not read". `_` names nothing and may repeat, as in `fn first(a: Int,
+_: Int, _: Int)`. The rule covers a `fn`, a class method signature, an instance
+method and a lambda (§5.3); an error on a `fn` or a class is reported at the
+declaration, on an instance method at its body, on a lambda at the lambda.
+
 A declaration that writes a return type and no effect annotation is pure. A declaration that
 writes no return type has its effect row inferred from its body (§7 rule 8). An instance
 method's omitted row is pure, and an `extern fn` writes its row. In v0, the only built-in
@@ -66,6 +73,7 @@ Local `where` bindings in v0 follow these rules:
 - They are allowed only on `fn` declarations.
 - They are value bindings only; local type annotations are not part of v0.
 - Binding patterns may be either a single name or a tuple pattern built from names, `_`, and nested tuples.
+  A name appears at most once in a pattern (§5.5): `where (a, a) = e` is an error.
 - Multiple bindings are allowed and are evaluated in source order, one per line
   (§2.1): `where a = 1 b = 2` is a parse error.
 - Each binding may use function parameters and earlier local bindings.
@@ -395,7 +403,8 @@ Lambda expressions are anonymous functions.
 - Single-parameter shorthand: `\x -> expression`. An annotation requires the
   parenthesized form, `\(x: T) -> expression`, because the annotation's own type
   may contain `->` and `\x: A -> B -> e` has no readable parse without them.
-- The parenthesized parameter list must contain at least one parameter.
+- The parenthesized parameter list must contain at least one parameter, and names
+  each parameter at most once (`\(a, a) -> a` is an error; `_` may repeat, §5.1).
 - **A parameter annotation is unified with the type the parameter already has** —
   the callee's parameter slot in argument position, an unconstrained variable
   anywhere else. A disagreement is a **compile error** (`type annotation mismatch

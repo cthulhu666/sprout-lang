@@ -1,0 +1,3 @@
+fn pick(t: (Int, Int)) -> Int =
+  match t with
+  | (_, a) -> a

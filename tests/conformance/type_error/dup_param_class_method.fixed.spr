@@ -1,0 +1,2 @@
+class Pick a
+  fn pick(x: a, y: a) -> a

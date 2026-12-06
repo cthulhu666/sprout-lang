@@ -28,7 +28,8 @@ binder that can hold a linear value — **function parameters**, **do-block `let
 **match-arm pattern variables** (a variable pattern aliases the whole linear
 scrutinee; a constructor/tuple sub-pattern binds a linear field), and **`<-`
 do-bind** variables — in `fn`, top-level `let`, and instance-method bodies, and is
-checked on every control-flow path.
+checked on every control-flow path. A pattern binds each name at most once (§5.5), so
+`(a, a)` cannot name one of two linear values and drop the other.
 
 *Non-normative:* an owned linear value has no other reference, so an implementation may reuse
 the memory of a consumed linear cell for a value of the same type it builds next. Reuse is not
