@@ -1,0 +1,1 @@
+instance method `ap` of instance Ap Box has type `(Box, Int -> Int !{d}) -> Int -> Int !{d}`, but class Ap declares `(Box, Int -> Int !{IO}) -> Int -> Int` for this head

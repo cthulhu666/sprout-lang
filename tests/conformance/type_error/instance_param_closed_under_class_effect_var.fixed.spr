@@ -1,0 +1,14 @@
+module main
+
+# instance_param_closed_under_class_effect_var.spr with the instance taking the
+# class's callback row.
+
+type Box = Box
+
+class Run t
+  fn run(k: t, f: Int -> Unit !{e}) -> Unit !{e}
+
+instance Run Box
+  fn run(k: Box, f: Int -> Unit !{d}) -> Unit !{d} = f(1)
+
+fn main() -> Unit !{IO} = run(Box, \n -> ())

@@ -3654,9 +3654,11 @@ class's does.  An arrow inside a parameter or the return type is judged by
 the class's parameter into the method's, so a method may not declare pure a
 callback the class passes as `!{IO}`; the method's result flows out to the
 class's, so it may not return an `!{IO}` function where the class promises a
-pure one.  An arrow whose effect is a variable, on either side, passes this
-check however the variable is spelled and wherever else it appears, as rule 8's
-declaration comparison does, one arrow at a time.  An unannotated parameter or
+pure one.  An effect variable of the class stands for whatever a caller
+instantiates, so it is rigid: a method must take and return it at a variable of
+its own, not as pure or `!{IO}`.  A method's effect variable is one variable
+wherever it appears, so a method that returns its callback under one name
+returns that callback's effect.  An unannotated parameter or
 return type takes the class's type at the head, and the body is checked against
 it.  A class variable takes what the written slots put in its place, aliases
 expanded: with the class's `g: a -> b, x: a`, a method writing `g: q -> r` and

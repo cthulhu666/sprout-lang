@@ -1,0 +1,15 @@
+module main
+
+# instance_class_result_effect_var.spr with the instance polymorphic like the class.
+
+type T = T
+
+class Mk t
+  fn mk(x: t) -> (Unit -> Unit !{e})
+
+instance Mk T
+  fn mk(x: T) -> (Unit -> Unit !{e}) = \_ -> ()
+
+fn h() -> Unit = mk(T)(())
+
+fn main() -> Unit !{IO} = h()

@@ -1,0 +1,14 @@
+module main
+
+# The class's callback is `!{e}`, whatever the caller passes: a pure one, or one that
+# draws. The instance takes only `!{IO}` callbacks, so it may not stand for the class.
+
+type Box = Box
+
+class Run t
+  fn run(k: t, f: Int -> Unit !{e}) -> Unit !{IO}
+
+instance Run Box
+  fn run(k: Box, f: Int -> Unit !{IO}) -> Unit !{IO} = f(1)
+
+fn main() -> Unit !{IO} = run(Box, \n -> ())
