@@ -139,8 +139,9 @@ Notes:
   move together if a Sprout engine passes the rule: [regex-engine-v0.md](regex-engine-v0.md).
 - `double_to_string`: the first of `%.15g` to `%.17g` that reads back, over libc `snprintf` and
   `strtod`.
-- `map_*`: the AVL tree behind `Dict` and `Set` (`dict_get` has 332 compiler call sites). A Sprout
-  port "keeps its cost and adds Sprout's" (`docs/native-sprout-runtime-v0.md` §3.4).
+- `map_*`: the AVL tree behind `Dict` and `Set` was here (`dict_get` has 332 compiler call sites).
+  It is Sprout now (the prelude's weight-balanced tree, ordmap-v0 stage 3); the C is unreferenced
+  until it is deleted (BACKLOG **Delete the C map**).
 - The representation primitives and the compiler-emitted builtins listed above.
 
 Steps:

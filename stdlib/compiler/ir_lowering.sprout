@@ -654,9 +654,6 @@ let runtime_declares: List RuntimeDeclare =
    # test_ir_codegen_cpr_maybe_externs.spr pins both, and `just cpr-declare-check`
    # pins each line to the C definition as clang compiles it.
    decl("i128", "vector_get_unboxed", "i64, i64"),
-   decl("i128", "map_get_unboxed", "i64, i64"),
-   decl("i128", "map_nth_key_unboxed", "i64, i64"),
-   decl("i128", "map_nth_value_unboxed", "i64, i64"),
    decl("i128", "bytes_get_unboxed", "i64, i64"),
    decl("i128", "str_char_at_unboxed", "i64, i64"),
    decl("i128", "str_byte_at_unboxed", "i64, i64"),

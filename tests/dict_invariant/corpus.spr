@@ -1,0 +1,360 @@
+module main
+
+import stdlib.string as string
+
+# The model corpus of `just dict-invariant-gate` (scripts/dict_invariant_gate.sh).
+#
+# It runs against a stand-in prelude that carries two extra exports, `dict_valid` and `set_valid`
+# (tests/dict_invariant/valid.fragment), so it does not compile against the shipped one. Every
+# `Dict` and `Set` in the language is the prelude's weight-balanced tree, the compiler's own
+# included; a wrong stored size feeds `dtree_balance`'s panic arms and a degenerate tree recurses
+# to its height, so the invariants are checked on the shipped code, after every step.
+#
+# The model is a sorted association list. After each step the corpus checks, on the result:
+#   - `dict_valid`: key order, every stored size, the balance bound (delta 3, ratio 2);
+#   - `dict_entries`, `dict_keys` and `dict_values` equal the model's, in order;
+#   - `dict_get` and `dict_member` on every model key, and a miss on a key the model lacks.
+# The same for `Set`. A step is one `dict_set`, `dict_remove`, `set_insert` or `set_remove`, or one
+# bulk result: `++`, `dict_from_list`, `fmap`, `filter_values`, `filter_map_values`,
+# `partition_values`, `set_from_list`, `set_union`, `set_diff`. `link` and `split` bugs live in
+# the bulk operations, so those run over every pairing of empty, small and large operands.
+#
+# Exit status 0 and a final line `dict corpus: <steps> steps, 0 failures`.
+
+type Tally (..) = (steps: Int, bad: List String)
+
+fn tally_none() -> Tally = Tally(steps = 0, bad = Nil)
+
+fn tally_merge(a: Tally, b: Tally) -> Tally =
+  Tally(steps = a.steps + b.steps, bad = list_append(a.bad, b.bad))
+
+fn tally_step(label: String, ok: Bool) -> Tally =
+  Tally(steps = 1, bad = if ok then Nil else [label])
+
+fn modulo(a: Int, b: Int) -> Int = a - (a / b) * b
+
+fn lcg(seed: Int) -> Int = modulo(seed * 1103515245 + 12345, 2147483648)
+
+fn key_of(n: Int) -> String = "k" ++ int_to_string(n)
+
+fn draw(seed: Int, space: Int) -> Int = modulo(seed / 16, space)
+
+# ---------------------------------------------------------------- the dict model
+
+type alias Model = List(String, Int)
+
+fn model_insert(k: String, v: Int, m: Model) -> Model =
+  match m with
+  | Nil -> [(k, v)]
+  | Cons head rest ->
+      match head with
+      | (k2, v2) ->
+          let c = compare(k, k2)
+          in if c < 0 then Cons((k, v), m)
+             else if c == 0 then Cons((k2, v), rest)
+             else Cons((k2, v2), model_insert(k, v, rest))
+
+fn model_remove(k: String, m: Model) -> Model =
+  match m with
+  | Nil -> Nil
+  | Cons head rest ->
+      match head with
+      | (k2, v2) ->
+          let c = compare(k, k2)
+          in if c < 0 then m
+             else if c == 0 then rest
+             else Cons((k2, v2), model_remove(k, rest))
+
+fn model_insert_pair(m: Model, e: (String, Int)) -> Model =
+  match e with
+  | (k, v) -> model_insert(k, v, m)
+
+fn model_from_pairs(pairs: List (String, Int)) -> Model =
+  list_fold(model_insert_pair, Nil, pairs)
+
+# The right operand's values win a shared key, as `++` does.
+fn model_union(left: Model, right: Model) -> Model = list_fold(model_insert_pair, left, right)
+
+fn model_keep(pred: Int -> Bool, m: Model) -> Model =
+  list_filter(\e -> match e with | (_, v) -> pred(v), m)
+
+fn model_map_values(f: Int -> Int, m: Model) -> Model =
+  list_map(\e -> match e with | (k, v) -> (k, f(v)), m)
+
+fn model_filter_map(f: Int -> Maybe Int, m: Model) -> Model =
+  list_filter_map(\e -> match e with | (k, v) -> (match f(v) with | Just w -> Just((k, w)) | Nothing -> Nothing), m)
+
+fn gets_all(d: Dict Int, m: Model) -> Bool =
+  match m with
+  | Nil -> true
+  | Cons head rest ->
+      match head with
+      | (k, v) -> dict_get(k, d) == Just(v) && dict_member(k, d) && gets_all(d, rest)
+
+fn check_dict(label: String, d: Dict Int, m: Model) -> Tally =
+  tally_step(label,
+    dict_valid(d)
+    && dict_entries(d) == vec_from_list(m)
+    && vec_length(dict_keys(d)) == list_length(m)
+    && vec_length(dict_values(d)) == list_length(m)
+    && gets_all(d, m)
+    && dict_get("absent", d) == Nothing
+    && !dict_member("absent", d))
+
+# ---------------------------------------------------------------- random operands
+
+fn random_pairs(i: Int, n: Int, seed: Int, space: Int, acc: List (String, Int)) -> List (String, Int) =
+  if i >= n then acc
+  else
+    let s1 = lcg(seed)
+        s2 = lcg(s1)
+    in random_pairs(i + 1, n, s2, space, Cons((key_of(draw(s1, space)), modulo(s2, 1000)), acc))
+
+fn random_keys(i: Int, n: Int, seed: Int, space: Int, acc: List String) -> List String =
+  if i >= n then acc
+  else
+    let s1 = lcg(seed)
+    in random_keys(i + 1, n, s1, space, Cons(key_of(draw(s1, space)), acc))
+
+# ---------------------------------------------------------------- dict scenarios
+
+# A random walk of sets, replacements and removes over a small key space, so every path
+# (a fresh leaf, a replaced value, an absent remove, a root remove) recurs.
+fn walk(i: Int, n: Int, seed: Int, space: Int, d: Dict Int, m: Model, t: Tally) -> Tally =
+  if i >= n then t
+  else
+    let s1 = lcg(seed)
+        s2 = lcg(s1)
+        k = key_of(draw(s1, space))
+        v = modulo(s2, 1000)
+        remove_it = modulo(s1 / 4096, 3) == 2
+        d2 = if remove_it then dict_remove(k, d) else dict_set(k, v, d)
+        m2 = if remove_it then model_remove(k, m) else model_insert(k, v, m)
+    in walk(i + 1, n, s2, space, d2, m2,
+         tally_merge(t, check_dict("walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), d2, m2)))
+
+fn build_with(order: List Int, d: Dict Int, m: Model, t: Tally, label: String) -> Tally =
+  match order with
+  | Nil -> t
+  | Cons n rest ->
+      let d2 = dict_set(key_of(n), n, d)
+          m2 = model_insert(key_of(n), n, m)
+      in build_with(rest, d2, m2, tally_merge(t, check_dict(label ++ " insert " ++ int_to_string(n), d2, m2)), label)
+
+fn drain_with(order: List Int, d: Dict Int, m: Model, t: Tally, label: String) -> Tally =
+  match order with
+  | Nil -> t
+  | Cons n rest ->
+      let d2 = dict_remove(key_of(n), d)
+          m2 = model_remove(key_of(n), m)
+      in drain_with(rest, d2, m2, tally_merge(t, check_dict(label ++ " remove " ++ int_to_string(n), d2, m2)), label)
+
+fn ascending(i: Int, n: Int) -> List Int = if i >= n then Nil else Cons(i, ascending(i + 1, n))
+
+fn reversed(xs: List Int) -> List Int = list_reverse(xs)
+
+fn zigzag(lo: Int, hi: Int) -> List Int =
+  if lo > hi then Nil
+  else if lo == hi then [lo]
+  else Cons(lo, Cons(hi, zigzag(lo + 1, hi - 1)))
+
+fn dict_of(order: List Int) -> Dict Int =
+  list_fold(\ (d, n) -> dict_set(key_of(n), n, d), dict_empty(), order)
+
+fn model_of(order: List Int) -> Model =
+  list_fold(\ (m, n) -> model_insert(key_of(n), n, m), Nil, order)
+
+fn build_and_drain(label: String, order: List Int, drain: List Int) -> Tally =
+  let built = build_with(order, dict_empty(), Nil, tally_none(), label)
+      full = dict_of(order)
+  in tally_merge(built, drain_with(drain, full, model_of(order), tally_none(), label ++ " drain"))
+
+# Pairs of operands for the bulk operations: empty, one entry, small, large, with overlap.
+let operand_sizes: List Int = [0, 1, 2, 5, 17, 40, 90]
+
+fn union_case(sa: Int, sb: Int, seed: Int, space: Int) -> Tally =
+  let lp = random_pairs(0, sa, seed, space, Nil)
+      rp = random_pairs(0, sb, seed + 7, space, Nil)
+      left = dict_from_list(lp)
+      right = dict_from_list(rp)
+      lm = model_from_pairs(lp)
+      rm = model_from_pairs(rp)
+      label = "union " ++ int_to_string(sa) ++ "+" ++ int_to_string(sb) ++ " space " ++ int_to_string(space)
+  in tally_merge(
+       tally_merge(check_dict(label ++ " left", left, lm), check_dict(label ++ " right", right, rm)),
+       tally_merge(check_dict(label, left ++ right, model_union(lm, rm)),
+                   check_dict(label ++ " flipped", right ++ left, model_union(rm, lm))))
+
+fn union_row(sa: Int, sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
+  match sizes with
+  | Nil -> t
+  | Cons sb rest -> union_row(sa, rest, seed + 1, space, tally_merge(t, union_case(sa, sb, seed, space)))
+
+fn union_grid(sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
+  match sizes with
+  | Nil -> t
+  | Cons sa rest ->
+      union_grid(rest, seed + 100, space, union_row(sa, operand_sizes, seed, space, t))
+
+fn from_list_case(n: Int, seed: Int, space: Int) -> Tally =
+  let ps = random_pairs(0, n, seed, space, Nil)
+  in check_dict("from_list " ++ int_to_string(n) ++ " space " ++ int_to_string(space),
+       dict_from_list(ps), model_from_pairs(ps))
+
+fn from_list_row(sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
+  match sizes with
+  | Nil -> t
+  | Cons n rest -> from_list_row(rest, seed + 1, space, tally_merge(t, from_list_case(n, seed, space)))
+
+fn is_even(v: Int) -> Bool = modulo(v, 2) == 0
+
+fn halve_evens(v: Int) -> Maybe Int = if is_even(v) then Just(v / 2) else Nothing
+
+fn bulk_case(n: Int, seed: Int) -> Tally =
+  let ps = random_pairs(0, n, seed, 400, Nil)
+      d = dict_from_list(ps)
+      m = model_from_pairs(ps)
+      label = "bulk " ++ int_to_string(n)
+      parts = partition_values(is_even, d)
+      yes = match parts with | (y, _) -> y
+      no = match parts with | (_, x) -> x
+  in tally_merge(
+       tally_merge(check_dict(label ++ " fmap", fmap(\v -> v + 1, d), model_map_values(\v -> v + 1, m)),
+                   check_dict(label ++ " filter evens", filter_values(is_even, d), model_keep(is_even, m))),
+       tally_merge(
+         tally_merge(check_dict(label ++ " filter none", filter_values(\_ -> false, d), Nil),
+                     check_dict(label ++ " filter all", filter_values(\_ -> true, d), m)),
+         tally_merge(
+           tally_merge(check_dict(label ++ " filter_map", filter_map_values(halve_evens, d), model_filter_map(halve_evens, m)),
+                       check_dict(label ++ " partition yes", yes, model_keep(is_even, m))),
+           check_dict(label ++ " partition no", no, model_keep(\v -> !is_even(v), m)))))
+
+fn bulk_row(sizes: List Int, seed: Int, t: Tally) -> Tally =
+  match sizes with
+  | Nil -> t
+  | Cons n rest -> bulk_row(rest, seed + 1, tally_merge(t, bulk_case(n, seed)))
+
+fn prefix_matches(prefix: String, m: Model) -> Model =
+  list_filter(\e -> match e with | (k, _) -> string.starts_with(prefix, k), m)
+
+fn prefix_case(prefix: String, d: Dict Int, m: Model) -> Tally =
+  tally_step("prefix \"" ++ prefix ++ "\"",
+    dict_entries_with_prefix(prefix, d) == vec_from_list(prefix_matches(prefix, m)))
+
+fn prefix_scenarios() -> Tally =
+  let ps = random_pairs(0, 120, 31, 300, Nil)
+      d = dict_from_list(ps)
+      m = model_from_pairs(ps)
+  in list_fold(\ (t, p) -> tally_merge(t, prefix_case(p, d, m)), tally_none(),
+       ["", "k", "k1", "k12", "k2", "k29", "k3", "k9", "k99", "kk", "j", "l", "k1x"])
+
+# ---------------------------------------------------------------- the set model
+
+type alias SetModel = List String
+
+fn set_model_insert(k: String, m: SetModel) -> SetModel =
+  match m with
+  | Nil -> [k]
+  | Cons k2 rest ->
+      let c = compare(k, k2)
+      in if c < 0 then Cons(k, m)
+         else if c == 0 then m
+         else Cons(k2, set_model_insert(k, rest))
+
+fn set_model_from(xs: List String) -> SetModel =
+  list_fold(\ (m, x) -> set_model_insert(x, m), Nil, xs)
+
+fn set_model_remove(k: String, m: SetModel) -> SetModel = list_filter(\x -> x != k, m)
+
+fn set_model_diff(xs: SetModel, ys: SetModel) -> SetModel = list_filter(\x -> !list_member(x, ys), xs)
+
+fn members_all(s: Set, m: SetModel) -> Bool =
+  match m with
+  | Nil -> true
+  | Cons k rest -> set_member(k, s) && members_all(s, rest)
+
+fn check_set(label: String, s: Set, m: SetModel) -> Tally =
+  tally_step(label,
+    set_valid(s)
+    && set_to_list(s) == m
+    && set_size(s) == list_length(m)
+    && members_all(s, m)
+    && !set_member("absent", s))
+
+fn set_walk(i: Int, n: Int, seed: Int, space: Int, s: Set, m: SetModel, t: Tally) -> Tally =
+  if i >= n then t
+  else
+    let s1 = lcg(seed)
+        k = key_of(draw(s1, space))
+        remove_it = modulo(s1 / 4096, 3) == 2
+        s2 = if remove_it then set_remove(k, s) else set_insert(k, s)
+        m2 = if remove_it then set_model_remove(k, m) else set_model_insert(k, m)
+    in set_walk(i + 1, n, s1, space, s2, m2,
+         tally_merge(t, check_set("set walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), s2, m2)))
+
+fn set_case(sa: Int, sb: Int, seed: Int, space: Int) -> Tally =
+  let xk = random_keys(0, sa, seed, space, Nil)
+      yk = random_keys(0, sb, seed + 7, space, Nil)
+      xs = set_from_list(xk)
+      ys = set_from_list(yk)
+      xm = set_model_from(xk)
+      ym = set_model_from(yk)
+      label = "set " ++ int_to_string(sa) ++ "+" ++ int_to_string(sb) ++ " space " ++ int_to_string(space)
+  in tally_merge(
+       tally_merge(check_set(label ++ " from_list x", xs, xm), check_set(label ++ " from_list y", ys, ym)),
+       tally_merge(
+         tally_merge(check_set(label ++ " union", set_union(xs, ys), set_model_from(list_append(xk, yk))),
+                     check_set(label ++ " union flipped", set_union(ys, xs), set_model_from(list_append(yk, xk)))),
+         tally_merge(check_set(label ++ " diff", set_diff(xs, ys), set_model_diff(xm, ym)),
+                     check_set(label ++ " diff flipped", set_diff(ys, xs), set_model_diff(ym, xm)))))
+
+fn set_row(sa: Int, sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
+  match sizes with
+  | Nil -> t
+  | Cons sb rest -> set_row(sa, rest, seed + 1, space, tally_merge(t, set_case(sa, sb, seed, space)))
+
+fn set_grid(sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
+  match sizes with
+  | Nil -> t
+  | Cons sa rest -> set_grid(rest, seed + 100, space, set_row(sa, operand_sizes, seed, space, t))
+
+# ---------------------------------------------------------------- the run
+
+fn scenarios() -> Tally =
+  let n = 120
+  in list_fold(tally_merge, tally_none(), [
+       build_and_drain("ascending", ascending(0, n), ascending(0, n)),
+       build_and_drain("ascending, drained backwards", ascending(0, n), reversed(ascending(0, n))),
+       build_and_drain("descending", reversed(ascending(0, n)), ascending(0, n)),
+       build_and_drain("zigzag", zigzag(0, n - 1), zigzag(0, n - 1)),
+       build_and_drain("zigzag, drained from the ends in", zigzag(0, n - 1), reversed(zigzag(0, n - 1))),
+       walk(0, 700, 7, 30, dict_empty(), Nil, tally_none()),
+       walk(0, 900, 21, 250, dict_empty(), Nil, tally_none()),
+       union_grid(operand_sizes, 1000, 60, tally_none()),
+       union_grid(operand_sizes, 5000, 400, tally_none()),
+       from_list_row(operand_sizes, 200, 50, tally_none()),
+       from_list_row(operand_sizes, 300, 500, tally_none()),
+       bulk_row(operand_sizes, 400, tally_none()),
+       prefix_scenarios(),
+       set_walk(0, 700, 3, 40, set_empty(), Nil, tally_none()),
+       set_walk(0, 700, 13, 250, set_empty(), Nil, tally_none()),
+       set_grid(operand_sizes, 2000, 70, tally_none()),
+       set_grid(operand_sizes, 6000, 400, tally_none())
+     ])
+
+fn print_failures(bad: List String, shown: Int) -> Unit !{IO} =
+  match bad with
+  | Nil -> ()
+  | Cons label rest ->
+      if shown >= 20 then print("  ... and " ++ int_to_string(list_length(bad)) ++ " more")
+      else
+        do
+          print("  FAIL: " ++ label)
+          print_failures(rest, shown + 1)
+
+fn main() -> Int !{IO} =
+  let t = scenarios()
+  in do
+    print_failures(t.bad, 0)
+    print("dict corpus: " ++ int_to_string(t.steps) ++ " steps, " ++ int_to_string(list_length(t.bad)) ++ " failures")
+    if list_length(t.bad) == 0 && t.steps > 0 then 0 else 1

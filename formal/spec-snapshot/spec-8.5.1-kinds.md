@@ -44,7 +44,7 @@ kind(`H`) = kind(`C`).  The signature is read first, and a clash among its param
 return type is reported as the signature's own; then the `where`, which may fix the kind of
 a variable the signature leaves open, is checked.  The built-in
 kinds are `Type` for `Int`, `Double`, `Bool`, `String`, `Char`, `Unit`, `Bytes` and
-`Builder`, `Type -> Type` for `Vector`, `Map` and `Ref`, and `Type` for the function,
+`Builder`, `Type -> Type` for `Vector` and `Ref`, and `Type` for the function,
 thunk and tuple types and their arguments.
 
 A `deriving` clause forwards the derived class over each type parameter a field stores

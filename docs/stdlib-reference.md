@@ -903,7 +903,7 @@ without its constructors, so no other module can forge a node. `size` is O(1).
   `Nothing`, and `Just` binds the key while `Nothing` removes it or leaves it unbound
 - `from_list(pairs: List (k, v))` — O(n log n); the last of a repeated key wins
 - `keys(m) -> Vec k`, `values(m) -> Vec v`, `entries(m) -> Vec (k, v)` — O(n), ascending by key
-  (`dict_values` and `dict_entries` are O(n log n))
+  (`dict_keys`, `dict_values` and `dict_entries` are O(n) as well)
 - `fold(step, init, m)` — O(n); `step(acc, key, value)` in ascending key order. The `Foldable`
   instance folds the values alone
 - `union(left, right)`, `difference(left, right)`, `intersection(left, right)` —
@@ -1120,7 +1120,7 @@ Quick reference for the main collection types in the prelude and `stdlib`, with 
 | `Vec a` | `++` (Semigroup instance) | O(\|left\| + \|right\|) | Lowers to the `vector_concat` builtin: one fresh `n+m` backing array, both element blocks copied in a single pass (no intermediate cons cells). |
 | `Bytes` | `bytes.append` (`bytes_append`) | O(\|left\| + \|right\|) | Allocates a fresh contiguous buffer and copies both inputs. |
 | `bytes.Builder` | `bytes.builder_append` | O(chunks\_left + chunks\_right) | Concatenates chunk tables without flattening the bytes themselves; the final `bytes.builder_build` is O(total\_bytes). The right tool for protocol packet assembly and other "many small fragments, one final blob" patterns. A loop that appends one builder per step is O(k²) in the chunk count; collect the parts in a list and join them with `bytes.builder_concat` (O(k log k)). |
-| `Dict v` | `++` (Semigroup instance) | O(m · log(n + m)) | Persistent: each of `right`'s m entries is folded into `left` via `dict_set`, which is O(log n) copy-on-write on the balanced AVL map (path copy, not a full-array copy). For very large merges, folding into a freshly built dict avoids re-walking the growing left. |
+| `Dict v` | `++` (Semigroup instance) | O(m · log(n/m + 1)) for m ≤ n | Persistent: the weight-balanced tree is split at each root of `right` and the pieces are joined, so shared structure is reused (no full copy); the right dict's value wins a shared key and the left's key stays. |
 | `MutVec a` (`stdlib.mutable`) | `mutvec_push` (one element) | amortised O(1) | **Mutable and in place**, unlike every other row here. Start from `mutvec_empty()` when the size is discovered at runtime; capacity doubles from 8 as it fills. See below. |
 | `LinVec a` (`stdlib.linvec`) | `linvec.set` (one element, by index) | O(1) | **Linear and in place, with a pure signature.** A set consumes the vector and returns it, so there is no old version to read and nothing is copied or allocated. Reads borrow; each path returns the vector or ends it with `linvec.freeze` (O(1), gives a `Vec`) or `linvec.drop`. A set out of range traps. A set inside a lambda is rejected: thread the vector through recursion, or use `linvec.scatter` / `linvec.accum`. |
 

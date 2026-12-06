@@ -5,7 +5,7 @@ import stdlib.compiler.typed_ast as typed_ast
 #
 # `graph` maps a node to the nodes it calls; a node with no entry has no
 # out-edges. Edges to names outside `nodes` must not occur. O((V+E) log V):
-# each node and edge is visited once per pass, and Dict/Set are AVL trees.
+# each node and edge is visited once per pass, and Dict/Set are balanced trees.
 #
 # Callers. infer (`group_plan`, and kind inference) needs the dependency order, stable in source
 # order (sccs_in_source_order), so an instance is checked where it is written. ast_to_ir's

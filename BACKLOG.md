@@ -946,11 +946,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `deriving (Hash)`, wrapping arithmetic (every common hash multiplies mod 2^64; `*` traps), a
   `popcount`, and a fixed-or-seeded choice. Same function names in its own module, not a shared
   class (`docs/ordmap-v0.md` §11). Design after wrapping arithmetic lands.
-- [ ] `P2` **`Dict` order is relied on but never promised; split out `SortedDict`.** Every
-  `dict_keys`/`dict_entries`/`set_to_list` returns ascending keys only because the runtime is a
-  tree; 62 compiler calls read it, unmarked. Proposal: `SortedDict`/`SortedSet` promise the order,
-  `Dict`/`Set` do not (`docs/sorted-dict-v0.md`). Superseded if `docs/ordmap-v0.md` stage 3
-  lands: `Dict` becomes an ordered tree and the spec promises its order, which closes this.
 - [ ] `P3` **No immutable `Matrix a`.** Only `MutMatrix` exists (`stdlib.mutable`), and it is
   `!{IO}` throughout, so pure code holds a grid as `List (List a)`, which can be ragged:
   `list.transpose` must skip missing cells and so does not round-trip. Wanted: a module
@@ -967,11 +962,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `template.parse_seq` (via `dispatch_step`), `compiler.map_diagnostics` and
   `repl.qualify_names`. The last two are an index loop doing `vec_map`; the first wants a list or
   `ListBuilder` accumulator. Inputs are small today (template nodes, diagnostics, module names).
-- [ ] `P3` **`Dict` and `Set` box their map, so every update allocates a wrapper.** Both are
-  one-constructor `type`s over the runtime `Map` (`prelude.sprout`), so `dict_set`, `set_insert`
-  and `set_remove` each allocate a 12-byte box (`sprout_alloc_obj(12, 1)`) around the new tree,
-  and every read unwraps one. `wrap Dict v = Map v` and `wrap Set = Map Unit` would make them the
-  tree itself (`ListBuilder` is already a `wrap`). Measure on a self-compile before and after.
 
 - [ ] `P2` **`unicode.lookup` allocates a closure per table search.** `find_tag(count, chunk, cp)`
   takes its chunk accessor as a `Int -> String` parameter, and passing `gcb_chunk` allocates a
@@ -2843,6 +2833,14 @@ acting.
   `long long` definitions; the Sprout-side gate no longer does. Delete the C, then
   `just c-runtime-test`. Not dead: `read_int_lines`, `string_join_newlines`,
   `sprout_gc_push_ptr_root`, `sprout_chan_make_*` (C tests or the scheduler call them).
+- [ ] `P3` **Delete the C map.** `Dict` and `Set` are the prelude's tree (ordmap-v0 stage 3, A1), so
+  nothing calls `map_empty`, `map_get`, `map_set`, `map_remove`, `map_size`, `map_keys`,
+  `map_nth_key`, `map_nth_value` or the 3 `_unboxed` twins. Delete them and `bst_*` from
+  `runtime/sprout_runtime.c`, `SPROUT_HEAP_MAP` (`sprout_word.h`), the `map=` fields of the census
+  and `SPROUT_DEBUG_ALLOC` and their readers (`rooting_cost_gate.sh`, `test_bench_vm.sh`,
+  `gc_free_trace.py`, debugging.md, compiler-internals.md, runtime-facts-v0), and the map cases of
+  the C tests (`map_key_survival.c` goes). C only, no reseed. Only after A2a passes ordmap-v0
+  §6.1; then `just ci-fast-gates`, `c-runtime-test-asan`, `just linux-smoke`.
 - [ ] `P3` **46 compiler comments cite `codegen.sprout`, deleted 2026-07-12 in `5f29b9da`.** Spread
   over `ast_to_ir` (31), `ir_lowering` (7), `sprout_ir` (6), `type_kind` and `field_kinds` (1 each),
   mostly as "mirrors codegen.sprout:<fn>" provenance notes whose target cannot be opened. They read

@@ -538,7 +538,7 @@ fn json_object_from_dict_entries(entries: Vec (String, a), index: Int, total: In
     | Just (key, value) ->
         json_object_from_dict_entries(entries, index + 1, total, JsonObjectCons(key, encode(value), obj))
 
-# O(n log n), the cost of `dict_entries`. Members come out in reverse key order.
+# O(n), the cost of `dict_entries`. Members come out in reverse key order.
 export fn object_from_dict(items: Dict a) -> Json where JsonEncode a =
   JsonObject(json_object_from_dict_entries(entries, 0, vec_length(entries), JsonObjectNil))
 where

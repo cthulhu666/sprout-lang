@@ -871,6 +871,34 @@ bytes and 1616 swept per KiB, so both ceilings fail it. The delta repeats exactl
 pure parse-only count: the parse run sweeps some of the build's garbage at different points than
 the build-only run does.
 
+## Dict and Set tree — `just dict-invariant-gate`
+
+Every `Dict` and `Set`, the compiler's own included, is the prelude's weight-balanced tree
+(`dtree_*` in `stdlib/prelude.sprout`; ordmap-v0 stage 3). `stdlib.ordmap` had an exported `valid`;
+the prelude exports nothing for it, and a wrong stored size feeds `dtree_balance`'s panic arms while a
+degenerate tree only recurses to its height, so a test that compares entries sees neither.
+`scripts/dict_invariant_gate.sh`, in `just test` (so `just dod`), `just gate` and `just ci-fast-gates`:
+
+- **corpus.** A stand-in stdlib root, a copy of the real one whose prelude gets `dict_valid` and
+  `set_valid` appended (`tests/dict_invariant/valid.fragment`; same device as the stand-in roots in
+  `scripts/package_resolution_gate.sh`). `tests/dict_invariant/corpus.spr` runs a seeded model corpus
+  against a sorted association list and checks, after every step, the order, every stored size and the
+  balance bound (delta 3, ratio 2), `entries`, `keys`, `values`, `get` on every model key and the size. The
+  steps are random set/remove walks, ascending, descending and zigzag builds, each drained in two orders,
+  `++` and `set_union` and `set_diff` over every pairing of empty, 1, 2, 5, 17, 40 and 90 entries,
+  `from_list`, `fmap` and the `Filterable` functions, and the prefix scan. It tests the shipped code, not
+  a copy of it.
+- **alloc.** `dict_remove` and `set_remove` of an absent key return their input: the runtime's
+  `SPROUT_DEBUG_ALLOC` counters (`sprout_obj`, `closure`, `vector`, `arena_bytes`) match across two runs of
+  `tests/dict_invariant/absent_remove.spr` that differ only in 0 and 1000 removes. On the C-map prelude the
+  same arm reads 2000 more objects (a box per call).
+
+Red-verified 2026-12-06 with `SPROUT_DICT_GATE_PLANT`, which breaks the stand-in prelude on purpose:
+`size` (`dtree_bin` stores `+ 2`) aborts the corpus in `dtree_balance`'s panic arm ("double_left without a
+middle subtree"), `balance` (`6 * sl` for `3 * sl`) fails 2980 of 5256 steps, `rotation` (`9 * dtree_size(rr)`
+for `2 *`) fails 564. A plant that matches nothing exits non-zero, so a prelude edit that moves the text it
+breaks cannot turn the check vacuous silently. Never set in CI.
+
 ## Compiling one long block — `just rooting-cost-gate`
 
 Prices the **compiler**, not a compiled program. Compiles three fixtures that differ only in the length
@@ -900,10 +928,22 @@ after the fix. It surfaced only as the OOM backstop SIGKILLing a parallel test w
 `COMPILE FAILED` with empty stderr: indistinguishable from a real compile error, and nearly filed as
 a regression in an unrelated PR.
 
-**Four arms and a growth check.** `map` covers the rooting pass and is sharp and stable: 4076 per
+**Three arms and a growth check.** The rooting pass had its own arm, `map`, sharp and stable: 4076 per
 element before the rooting fix against 300–301 after, reproducing to ±0.3% across builds, and it *rose
-with every element added*, so a return of that quadratic overshoots by 6.3× here and more at any
-larger fixture.
+with every element added*. It counted allocations in the C map, which is what `Dict` and `Set` were, so
+it went when they became the prelude's tree (ordmap-v0 stage 3, PR A1): `map` reads 0 there. The
+pass's allocations are `sprout_obj` now, and the objects arm and its growth bound price them.
+
+*Premise test for dropping `map`* (2026-12-06, stage-2 on top of A1). The pass's old shape, a live
+set materialised per trigger (`live_set_after`: every name of the block's last-use index with a last
+use past op `i`, inserted into a `Set`, then `roots_across`, `push_pop_trigger` and `pop_dead_top` read that set in
+place of `live_after_at`'s query on the index), put back in `ir_rooting.process_op`. Clean A1: objects
+1124 per element, growth 101/100, arena bytes 66610, closure applications 100/100. With the live set
+back: **23565** objects against the ceiling of 3000, growth **213/100** against 105, **1049866**
+arena bytes against 250000 (growth 214/100), closure applications 191/100 against 125. The objects arm
+fails on its ceiling *and* on its growth bound, so `map` was not the only arm that saw the quadratic;
+the change was reverted, not committed. What the objects arm cannot tell apart is this from an op
+accumulator copying itself: both move objects and bytes, and its failure message names both.
 
 `arena_bytes` is the only arm that can **separate** `ir_lowering`'s two concatenation forms — though not
 the only pass it sees, which §A third quadratic below corrects. The two concatenation forms
@@ -939,7 +979,7 @@ block's ops as a `List IROp` and appended one op at a time — `list_append(cur_
 so every op copied the block emitted so far. Per-element `sprout_obj` measured **10454 / 19643 / 38002**
 at block sizes 120 / 240 / 480: doubling as the block doubles, which is the signature of a quadratic
 whatever the absolute figure is. `map` never moved (303 → 343, flat), because the rooting pass was
-innocent. `arena_bytes` *did* move, and was inside a ceiling of 550,000 the whole time at 397,637.
+innocent (`map` is gone now; the objects arm prices the rooting pass too). `arena_bytes` *did* move, and was inside a ceiling of 550,000 the whole time at 397,637.
 
 Two lessons, and the second is the one that cost the time.
 

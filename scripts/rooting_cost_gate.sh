@@ -65,7 +65,7 @@ fi
 
 # Per element added to the literal. Observed 300 map / 7650 swept on 2026-09-28
 # against a stage-2 build, with per-op live sets replaced by one per-block
-# last-use index. Stage-1 scored 6752 swept on the same source — ~13%
+# last-use index (`map` was the C map's allocation count; see below). Stage-1 scored 6752 swept on the same source — ~13%
 # build-to-build spread, which is why nothing tight is budgeted on it.
 #
 # SWEPT has since fallen to 3259 (2026-09-29, stage-2), and by this gate's own
@@ -76,10 +76,13 @@ fi
 # 1913 on 2026-10-04, after the rooting scan stopped building a closure per
 # comparison; the floor moved 1500 -> 1000 so the ~13% build spread fits under it.
 #
-# MAP is the sharp one: it was 4076 per element and rising with every element
-# added, so a return of that quadratic overshoots this ceiling by ~6x at this
-# fixture size and by more at any larger one.
-MAX_MAP_PER_ELEM=650
+# THERE WAS A `map` ARM HERE, and it was the sharp one for the rooting pass: 4076 per element
+# and rising before the fix, 300 after. It counted allocations in the C map, which `Dict` and
+# `Set` were. They are the prelude's tree now, so the rooting pass allocates the same nodes as
+# `sprout_obj`, and the objects arm below prices them: a return of the per-op live set overshoots
+# its ceiling and its growth bound (premise test: docs/gates.md §Compiling one long block).
+# `map` itself reads 0, so no floor or ceiling is left to hold; `require_unique map` below
+# stays until the runtime stops reporting the field.
 
 # SWEPT IS FLOORED, NOT CAPPED, and the floor is a fixture check — NOT a churn
 # detector. Measured by reintroducing right-nested `++` in ir_lowering.lower_ops
@@ -102,7 +105,6 @@ MAX_MAP_PER_ELEM=650
 # nothing" are the same number to a budget. If an edit leaves the two fixtures
 # the same size, or the literal stops being one block, the delta collapses and
 # the ceilings above guard nothing while staying green.
-MIN_MAP_PER_ELEM=60
 MIN_SWEPT_PER_ELEM=1000
 
 # ARENA BYTES, the only arm here that sees ir_lowering. Named for the
@@ -121,8 +123,9 @@ MIN_SWEPT_PER_ELEM=1000
 MAX_ARENA_BYTES_PER_ELEM=250000
 MIN_ARENA_BYTES_PER_ELEM=50000
 
-# OBJECT COUNT. `map` prices the rooting pass and never moved for ast_to_ir's op
-# accumulator (303 -> 343, flat); `arena_bytes` did move, so the accumulator was
+# OBJECT COUNT. It prices the rooting pass too, since the C map went: that pass was `map`'s
+# subject, and `map` never moved for ast_to_ir's op accumulator (303 -> 343, flat) while
+# `arena_bytes` did move, so the accumulator was
 # never invisible to this gate -- it was invisible to every CEILING, sitting at
 # 397637 inside a budget of 550000. This arm is the one that measures it directly.
 # It was quadratic in block length the whole time the gate was green: per-element
@@ -133,8 +136,7 @@ MIN_ARENA_BYTES_PER_ELEM=50000
 # ListBuilder, less verify_dispatch's walk no longer copying its outcome list. The
 # back half is FLAT at 245 per element across those three sizes, and so is the
 # front end now. A return of the quadratic overshoots this ceiling by 3.5x at THIS
-# fixture size (10454 against 3000) and by more at any larger one -- ceiling-
-# relative, the same convention as the map arm above.
+# fixture size (10454 against 3000) and by more at any larger one.
 MAX_SPROUT_OBJ_PER_ELEM=3000
 MIN_SPROUT_OBJ_PER_ELEM=400
 
@@ -202,7 +204,6 @@ for f in "$err_small" "$err_large" "$err_huge"; do
   require_unique "$f" closure_apply
 done
 
-map_s=$(counter "$err_small" map);        map_l=$(counter "$err_large" map)
 swept_s=$(counter "$err_small" gc_swept); swept_l=$(counter "$err_large" gc_swept)
 sb_s=$(counter "$err_small" arena_bytes);  sb_l=$(counter "$err_large" arena_bytes)
 obj_s=$(counter "$err_small" sprout_obj); obj_l=$(counter "$err_large" sprout_obj)
@@ -212,11 +213,11 @@ clo_h=$(counter "$err_huge" closure_apply)
 
 # A missing counter means the report did not appear — the runtime lost
 # SPROUT_DEBUG_ALLOC, or its format changed. A blind gate must fail, not pass.
-if [ -z "$map_s" ] || [ -z "$map_l" ] || [ -z "$swept_s" ] || [ -z "$swept_l" ] \
+if [ -z "$swept_s" ] || [ -z "$swept_l" ] \
    || [ -z "$sb_s" ] || [ -z "$sb_l" ] || [ -z "$obj_s" ] || [ -z "$obj_l" ] \
    || [ -z "$obj_h" ] || [ -z "$sb_h" ] || [ -z "$clo_s" ] || [ -z "$clo_l" ] \
    || [ -z "$clo_h" ]; then
-  echo "FAIL: could not read the counters (map='$map_s'/'$map_l' swept='$swept_s'/'$swept_l'" >&2
+  echo "FAIL: could not read the counters (swept='$swept_s'/'$swept_l'" >&2
   echo "      arena_bytes='$sb_s'/'$sb_l' sprout_obj='$obj_s'/'$obj_l'" >&2
   echo "      closure_apply='$clo_s'/'$clo_l'/'$clo_h')" >&2
   echo "--- small ---" >&2; cat "$err_small" >&2
@@ -226,27 +227,22 @@ fi
 
 # Signed, because a NEGATIVE delta is as broken as a tiny one: it means the
 # larger fixture compiled less, so the pair is no longer a clean difference.
-map_per=$(( (map_l - map_s) / DELTA_N ))
 swept_per=$(( (swept_l - swept_s) / DELTA_N ))
 sb_per=$(( (sb_l - sb_s) / DELTA_N ))
 obj_per=$(( (obj_l - obj_s) / DELTA_N ))
-echo "==> rooting cost: ${map_per} map, ${swept_per} swept, ${sb_per} arena bytes and ${obj_per} objects per element" \
-     "($((map_l - map_s)) / $((swept_l - swept_s)) / $((sb_l - sb_s)) / $((obj_l - obj_s)) over $DELTA_N added elements)"
+echo "==> rooting cost: ${swept_per} swept, ${sb_per} arena bytes and ${obj_per} objects per element" \
+     "($((swept_l - swept_s)) / $((sb_l - sb_s)) / $((obj_l - obj_s)) over $DELTA_N added elements)"
 
-if [ "$map_per" -lt "$MIN_MAP_PER_ELEM" ] || [ "$swept_per" -lt "$MIN_SWEPT_PER_ELEM" ] \
+if [ "$swept_per" -lt "$MIN_SWEPT_PER_ELEM" ] \
    || [ "$sb_per" -lt "$MIN_ARENA_BYTES_PER_ELEM" ] || [ "$obj_per" -lt "$MIN_SPROUT_OBJ_PER_ELEM" ]; then
-  echo "FAIL: $map_per map / $swept_per swept / $sb_per arena bytes / $obj_per objects per element is below the floor of" >&2
-  echo "      $MIN_MAP_PER_ELEM / $MIN_SWEPT_PER_ELEM / $MIN_ARENA_BYTES_PER_ELEM / $MIN_SPROUT_OBJ_PER_ELEM. The two fixtures have stopped differing by" >&2
+  echo "FAIL: $swept_per swept / $sb_per arena bytes / $obj_per objects per element is below the floor of" >&2
+  echo "      $MIN_SWEPT_PER_ELEM / $MIN_ARENA_BYTES_PER_ELEM / $MIN_SPROUT_OBJ_PER_ELEM. The two fixtures have stopped differing by" >&2
   echo "      $DELTA_N elements of one list literal, so the ceiling is guarding nothing." >&2
   echo "      Check what they contain before lowering the floor." >&2
   exit 1
 fi
 
 over=0
-if [ "$map_per" -gt "$MAX_MAP_PER_ELEM" ]; then
-  echo "FAIL: $map_per map allocations per element exceeds the budget of $MAX_MAP_PER_ELEM" >&2
-  over=1
-fi
 if [ "$sb_per" -gt "$MAX_ARENA_BYTES_PER_ELEM" ]; then
   echo "FAIL: $sb_per arena bytes per element exceeds the budget of $MAX_ARENA_BYTES_PER_ELEM" >&2
   echo "      Two causes reach this arm, and the objects arm below tells them apart:" >&2
@@ -258,10 +254,11 @@ if [ "$sb_per" -gt "$MAX_ARENA_BYTES_PER_ELEM" ]; then
 fi
 if [ "$obj_per" -gt "$MAX_SPROUT_OBJ_PER_ELEM" ]; then
   echo "FAIL: $obj_per objects per element exceeds the budget of $MAX_SPROUT_OBJ_PER_ELEM" >&2
-  echo "      Counts, not bytes, and not the rooting pass: suspect an op accumulator" >&2
-  echo "      appending to itself. \`list_append(ops, [op])\` per op copies the whole" >&2
-  echo "      block; accumulate into a ListBuilder and build once where the block is" >&2
-  echo "      sealed (see ast_to_ir's cur_ops)." >&2
+  echo "      Counts, not bytes. Two suspects: an op accumulator appending to itself" >&2
+  echo "      (\`list_append(ops, [op])\` per op copies the whole block; accumulate into" >&2
+  echo "      a ListBuilder and build once where the block is sealed, see ast_to_ir's" >&2
+  echo "      cur_ops), or the rooting pass building a live set per op instead of" >&2
+  echo "      asking ir_rooting.live_after_at on the per-block index." >&2
   over=1
 fi
 # SHAPE, not level: the same per-element figure measured again over a block twice

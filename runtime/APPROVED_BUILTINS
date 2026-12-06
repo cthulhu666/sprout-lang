@@ -88,17 +88,6 @@ fs_write_bytes  # open/write/close for arbitrary bytes. A String is ALWAYS valid
 http_request
 int_to_string
 json_stringify
-map_empty
-map_get
-map_get_unboxed  # unboxed-return twin of map_get; predates the policy
-map_keys  # In-order key list, O(n). Replaces native_set_to_list when Set became a Map Unit, so set_remove can use map_remove (O(log n)) instead of rebuilding the set: that rebuild was ~60% of a self-compile (#599). From Sprout the keys are reachable only through map_nth_key, one O(log n) descent and one Just per key. Approved 2026-10-12; the five native_set_* go, so 4 fewer builtins net.
-map_nth_key
-map_nth_key_unboxed  # unboxed-return twin of map_nth_key; predates the policy
-map_nth_value
-map_nth_value_unboxed  # unboxed-return twin of map_nth_value; predates the policy
-map_remove
-map_set
-map_size
 panic  # Declared PURE (`panic : String -> a`), despite writing to stderr and calling exit(1) via sprout_fail. Not an oversight, and not a carve-out: ~187 sprout_fail sites already sit behind builtins declared pure (vector_length aborts on a null vector), so aborting-is-not-an-effect was the de facto rule and panic — the only builtin whose sole purpose is to abort — was the lone inconsistency. An abort has no continuation, so nothing downstream can observe the write, and the bottom-shaped return type already says it does not come back. Decided 2026-08-16; normative in spec §6, survey in docs/effect-enforcement-v0.md §6, pinned by tests/effects/canaries.spr `unreachable_arm`.
 print_str
 proc_run_raw  # Replaces proc_run_vec and proc_run_stdin_vec (net -1 builtin). fork/exec/pipe/poll/waitid have no Sprout equivalent, and the call has to park only the calling task while a helper OS thread drains the child's output and reaps it, which needs a pthread and the scheduler's park API. Takes a timeout, a per-stream output cap and a process-group flag, so the kill protocol (pid-reuse safe) stays in one place. Returns a flat record; stdlib/process.sprout builds ProcResult and ProcError from it. Design: docs/process-run-v0.md.

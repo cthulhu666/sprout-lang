@@ -68,7 +68,7 @@ and is not one. So it is a compile error when a type has **exactly one**
 constructor, that constructor's name differs from the type's own, and the name
 resolves to a type in that module:
 
-- written bare: a primitive type, a runtime type (`Vector`, `Map`,
+- written bare: a primitive type, a runtime type (`Vector`,
   `Ref`, `Builder`), a prelude type, a type of the same module, or one imported
   by name — unless a class the module declares or imports has that name, which
   hides the primitive, runtime or prelude type;

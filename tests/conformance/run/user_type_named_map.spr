@@ -1,0 +1,26 @@
+module main
+
+# `Map` was a built-in type name (the C runtime's tree handle) until `Dict` and `Set` became
+# prelude code. A program's own type of that name now stands alone: it is the user's, at any
+# arity, and nothing built in competes with it.
+
+type Map a =
+  | Empty
+  | Entry String a (Map a)
+
+fn lookup(key: String, m: Map a) -> Maybe a =
+  match m with
+  | Empty -> Nothing
+  | Entry k v rest -> if k == key then Just(v) else lookup(key, rest)
+
+fn size(m: Map a) -> Int =
+  match m with
+  | Empty -> 0
+  | Entry _ _ rest -> 1 + size(rest)
+
+fn main() -> Unit !{IO} =
+  let m = Entry("a", 1, Entry("b", 2, Empty))
+  in do
+    print(lookup("b", m))
+    print(lookup("z", m))
+    print(size(m))

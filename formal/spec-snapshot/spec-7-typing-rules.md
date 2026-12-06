@@ -129,7 +129,7 @@
    The runtime types have no fields, so their variance is given, and a given variance
    stands for its marks (covariant: positive; contravariant: negative; invariant: both).
    `Ref` and `Vector` are invariant, since `ref_write` and `vector_mutset` write into them
-   in place, and `Map` is covariant. So `type S a = | S (a -> Unit)` is contravariant in
+   in place. So `type S a = | S (a -> Unit)` is contravariant in
    `a`, and an `S (Int -> Unit)` does not pass as an `S (Int -> Unit !{IO})`; `List` and
    `Maybe` are covariant, and `Vec` and `MutVec`, which hold a `Vector`, are invariant.
 9. Function types may quantify a singleton effect variable `!{e}`; use sites

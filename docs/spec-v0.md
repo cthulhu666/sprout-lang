@@ -309,7 +309,9 @@ usual. The rule binds source text only: every name the compiler writes after bun
 
 A **constructor of a prelude type declared without `(..)`** is private to the prelude in
 the same way. Naming it from any other module, to construct or in a pattern, bare or as
-`prelude.<Name>`, is an error: `` the constructor `Dict` is private to the prelude: `Dict` is declared without `(..)` ``.
+`prelude.<Name>`, is an error: `` the constructor `DictBin` is private to the prelude: `Dict` is declared without `(..)` ``.
+The message names the type the constructor belongs to, which for `Dict` (constructors `DictTip` and `DictBin`)
+and `Set` (a `wrap`, constructor `Set`) is not always the constructor's own name.
 The type's name stays in scope, in a type position and as `prelude.<Name>`. A top-level
 declaration, an import or a local binder that declares the same name shadows it as usual.
 The rule binds source text only: the constructors the compiler writes (`Just` and
@@ -1312,7 +1314,7 @@ and is not one. So it is a compile error when a type has **exactly one**
 constructor, that constructor's name differs from the type's own, and the name
 resolves to a type in that module:
 
-- written bare: a primitive type, a runtime type (`Vector`, `Map`,
+- written bare: a primitive type, a runtime type (`Vector`,
   `Ref`, `Builder`), a prelude type, a type of the same module, or one imported
   by name — unless a class the module declares or imports has that name, which
   hides the primitive, runtime or prelude type;
@@ -2976,7 +2978,7 @@ Effect note for v0:
    The runtime types have no fields, so their variance is given, and a given variance
    stands for its marks (covariant: positive; contravariant: negative; invariant: both).
    `Ref` and `Vector` are invariant, since `ref_write` and `vector_mutset` write into them
-   in place, and `Map` is covariant. So `type S a = | S (a -> Unit)` is contravariant in
+   in place. So `type S a = | S (a -> Unit)` is contravariant in
    `a`, and an `S (Int -> Unit)` does not pass as an `S (Int -> Unit !{IO})`; `List` and
    `Maybe` are covariant, and `Vec` and `MutVec`, which hold a `Vector`, are invariant.
 9. Function types may quantify a singleton effect variable `!{e}`; use sites
@@ -4181,7 +4183,7 @@ kind(`H`) = kind(`C`).  The signature is read first, and a clash among its param
 return type is reported as the signature's own; then the `where`, which may fix the kind of
 a variable the signature leaves open, is checked.  The built-in
 kinds are `Type` for `Int`, `Double`, `Bool`, `String`, `Char`, `Unit`, `Bytes` and
-`Builder`, `Type -> Type` for `Vector`, `Map` and `Ref`, and `Type` for the function,
+`Builder`, `Type -> Type` for `Vector` and `Ref`, and `Type` for the function,
 thunk and tuple types and their arguments.
 
 A `deriving` clause forwards the derived class over each type parameter a field stores
@@ -4624,13 +4626,35 @@ element, breaking the once-per-element guarantee `min_by`/`max_by` document.
 The concrete per-container forms are `list_filter_map`/`vec_filter_map` and
 `list_partition`/`vec_partition`.
 
+### `Dict` and `Set`: order and keys
+
+`Dict v` and `Set` are String-keyed, persistent and ordered. Lookup, insert and remove are
+O(log n); `set_size` is O(1), and the entry count of a `Dict` is `vec_length(dict_keys(d))`, O(n).
+
+**Order is promised.** `dict_keys`, `dict_values`, `dict_entries`, `dict_entries_with_prefix`,
+`set_to_list` and `to_string` walk the keys ascending in `String` order, which is the byte
+order of their UTF-8 (`"10"` before `"9"`, `"B"` before `"a"`). The entries sharing a prefix are
+one run of that order.
+
+**A key is kept as first stored.** `dict_set` of a key that is present replaces the value and
+keeps the stored key; `set_insert` of a present element returns the set unchanged;
+`dict_from_list` and `set_from_list` keep the first key and the last value; `++` and
+`set_union` keep the left operand's key, and `++` takes the right operand's value.
+`dict_remove` and `set_remove` of an absent key return their input unchanged. Two `String`s that
+compare equal are the same bytes, so only the values, the sizes and the order show this today.
+
+**Every `Int` value is storable.** A value equal to the smallest `Int` reads back as present.
+(The C map this replaced used that value as its "absent" marker and read it as missing.)
+
 ### `Dict` instances
 
-`Dict` has `Functor`, `Filterable` and `Monoid` instances, none of which depends on key
-order.  `fmap` maps the values and leaves the keys alone.  `Filterable` is described
-above.  `empty()` is `dict_empty()`, and `concat_all` folds the list with `++`, so a
-later dict wins on a shared key (the `Semigroup` is right-biased).  Each walks the entries
-by index: O(n log n).  `Foldable`, `Traversable`, `Zip` and `Sort` have no `Dict` instance.
+`Dict` has `Functor`, `Filterable` and `Monoid` instances, none of which looks at a key.
+`fmap` maps the values and leaves the keys alone.  `Filterable` is described above.
+`empty()` is `dict_empty()`, and `concat_all` folds the list with `++`, so a later dict
+wins on a shared key (the `Semigroup` is right-biased).  `fmap` and `Filterable` call
+their function once per entry, in ascending key order, and are O(n).  `++` is
+O(m log(n/m + 1)) for a right operand of m entries and a left of n >= m.
+`Foldable`, `Traversable`, `Zip` and `Sort` have no `Dict` instance.
 
 ### `Zip` class, `zip_with` and `zip`
 

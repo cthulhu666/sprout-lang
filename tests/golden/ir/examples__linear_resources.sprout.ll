@@ -27,9 +27,6 @@ declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 declare i64 @sprout_alloc_obj(i64, i64)
 declare i128 @vector_get_unboxed(i64, i64)
-declare i128 @map_get_unboxed(i64, i64)
-declare i128 @map_nth_key_unboxed(i64, i64)
-declare i128 @map_nth_value_unboxed(i64, i64)
 declare i128 @bytes_get_unboxed(i64, i64)
 declare i128 @str_char_at_unboxed(i64, i64)
 declare i128 @str_byte_at_unboxed(i64, i64)
@@ -66,14 +63,6 @@ declare i64 @vector_set(i64, i64, i64)
 declare i64 @vector_append(i64, i64)
 declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
-declare i64 @map_empty()
-declare i64 @map_get(i64, i64)
-declare i64 @map_set(i64, i64, i64)
-declare i64 @map_remove(i64, i64)
-declare i64 @map_size(i64)
-declare i64 @map_keys(i64)
-declare i64 @map_nth_key(i64, i64)
-declare i64 @map_nth_value(i64, i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
 declare i64 @ref_write(i64, i64)
@@ -99,7 +88,7 @@ declare i64 @__task_sleep(i64)
 declare i64 @__await_deadline(i64, i64, i64)
 declare i64 @__task_stop_reason()
 declare i64 @task_yield()
-@.str.0 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 647, column 45)\00" }
+@.str.0 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 649, column 45)\00" }
 @.str.1 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"--- 1. release once ---\00" }
 @.str.2 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"one\00" }
 @.str.3 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c" | \00" }
@@ -164,10 +153,10 @@ declare i64 @task_yield()
 @.cfkinds.9 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.10 = private unnamed_addr constant [4 x i8] c"Vec\00"
 @.cfkinds.10 = private unnamed_addr constant [2 x i8] c"p\00"
-@.cname.11 = private unnamed_addr constant [5 x i8] c"Dict\00"
-@.cfkinds.11 = private unnamed_addr constant [2 x i8] c"p\00"
-@.cname.12 = private unnamed_addr constant [4 x i8] c"Set\00"
-@.cfkinds.12 = private unnamed_addr constant [2 x i8] c"p\00"
+@.cname.11 = private unnamed_addr constant [8 x i8] c"DictTip\00"
+@.cfkinds.11 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.12 = private unnamed_addr constant [8 x i8] c"DictBin\00"
+@.cfkinds.12 = private unnamed_addr constant [6 x i8] c"is_pp\00"
 @.cname.13 = private unnamed_addr constant [9 x i8] c"IntRange\00"
 @.cfkinds.13 = private unnamed_addr constant [4 x i8] c"iii\00"
 @.cname.14 = private unnamed_addr constant [9 x i8] c"Continue\00"
@@ -209,8 +198,8 @@ declare i64 @task_yield()
 @"sprout_tag$Err" = constant i64 8
 @"sprout_tag$DivByZero" = constant i64 9
 @"sprout_tag$Vec" = constant i64 10
-@"sprout_tag$Dict" = constant i64 11
-@"sprout_tag$Set" = constant i64 12
+@"sprout_tag$DictTip" = constant i64 11
+@"sprout_tag$DictBin" = constant i64 12
 @"sprout_tag$IntRange" = constant i64 13
 @"sprout_tag$Continue" = constant i64 14
 @"sprout_tag$Break" = constant i64 15
@@ -2142,12 +2131,12 @@ entry:
   %cname_ptr_10 = getelementptr inbounds [4 x i8], ptr @.cname.10, i64 0, i64 0
   %cfkinds_ptr_10 = getelementptr inbounds [2 x i8], ptr @.cfkinds.10, i64 0, i64 0
   %creg_10 = call i64 @sprout_register_ctor(i64 10, ptr %cname_ptr_10, i64 1, ptr %cfkinds_ptr_10)
-  %cname_ptr_11 = getelementptr inbounds [5 x i8], ptr @.cname.11, i64 0, i64 0
-  %cfkinds_ptr_11 = getelementptr inbounds [2 x i8], ptr @.cfkinds.11, i64 0, i64 0
-  %creg_11 = call i64 @sprout_register_ctor(i64 11, ptr %cname_ptr_11, i64 1, ptr %cfkinds_ptr_11)
-  %cname_ptr_12 = getelementptr inbounds [4 x i8], ptr @.cname.12, i64 0, i64 0
-  %cfkinds_ptr_12 = getelementptr inbounds [2 x i8], ptr @.cfkinds.12, i64 0, i64 0
-  %creg_12 = call i64 @sprout_register_ctor(i64 12, ptr %cname_ptr_12, i64 1, ptr %cfkinds_ptr_12)
+  %cname_ptr_11 = getelementptr inbounds [8 x i8], ptr @.cname.11, i64 0, i64 0
+  %cfkinds_ptr_11 = getelementptr inbounds [1 x i8], ptr @.cfkinds.11, i64 0, i64 0
+  %creg_11 = call i64 @sprout_register_ctor(i64 11, ptr %cname_ptr_11, i64 0, ptr %cfkinds_ptr_11)
+  %cname_ptr_12 = getelementptr inbounds [8 x i8], ptr @.cname.12, i64 0, i64 0
+  %cfkinds_ptr_12 = getelementptr inbounds [6 x i8], ptr @.cfkinds.12, i64 0, i64 0
+  %creg_12 = call i64 @sprout_register_ctor(i64 12, ptr %cname_ptr_12, i64 5, ptr %cfkinds_ptr_12)
   %cname_ptr_13 = getelementptr inbounds [9 x i8], ptr @.cname.13, i64 0, i64 0
   %cfkinds_ptr_13 = getelementptr inbounds [4 x i8], ptr @.cfkinds.13, i64 0, i64 0
   %creg_13 = call i64 @sprout_register_ctor(i64 13, ptr %cname_ptr_13, i64 3, ptr %cfkinds_ptr_13)

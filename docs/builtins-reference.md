@@ -245,11 +245,6 @@ the value last.
 - `crypto_base64_encode(value: Bytes) -> String`
 - `crypto_base64_decode(raw: String) -> Result stdlib.crypto.Base64Error Bytes`
 - `crypto_bytes_xor(left: Bytes, right: Bytes) -> Result stdlib.crypto.BytesOpError Bytes`
-- `map_empty() -> Map a`
-- `map_get(m: Map a, key: String) -> Maybe a`
-- `map_set(m: Map a, key: String, value: a) -> Map a`
-- `map_remove(m: Map a, key: String) -> Map a`
-- `map_size(m: Map a) -> Int`
 - public JSON entrypoints live in `stdlib.json` as `parse(raw)` and `stringify(value)`; both return
   a `Result JsonError _`
 - `vector_empty() -> Vector a`
@@ -258,8 +253,6 @@ the value last.
 - `vector_set(v: Vector a, index: Int, value: a) -> Vector a`
 - `vector_append(v: Vector a, value: a) -> Vector a`
 - `vector_concat(a: Vector x, b: Vector x) -> Vector x`
-- `map_nth_key(m: Map a, index: Int) -> Maybe String`
-- `map_nth_value(m: Map a, index: Int) -> Maybe a`
 
 **`unsafe_pure`.** `stdlib.unsafe` declares a compiler intrinsic with no runtime symbol and no
 `APPROVED_BUILTINS` entry (see [unsafe-primitives-v0.md](./unsafe-primitives-v0.md)):
@@ -295,7 +288,9 @@ Low-level runtime notes:
 
 - `Vector` and `vector_*` builtins exist as backend/runtime primitives.
 - For module code, `stdlib.collections` remains the stable compatibility import path for collection helpers.
-- CLI/module checks reject raw `Vector`/`Map` and `vector_*`/`map_*` usage outside `stdlib.*` modules.
+- CLI/module checks reject raw `Vector` and `vector_*` usage outside `stdlib.*` modules.
+- `Dict` and `Set` are prelude code (a weight-balanced tree), so there are no `map_*` builtins; the
+  C map is still in the runtime, unreferenced, until it is deleted (BACKLOG **Delete the C map**).
 - Runtime failures follow one convention: `runtime error: <message>`, printed verbatim.
   A builtin's own message conventionally leads with its name (`vector_get: null vector`),
   but the runtime adds no label of its own — so a message must not embed the prefix itself.

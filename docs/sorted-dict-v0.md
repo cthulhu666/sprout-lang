@@ -1,7 +1,8 @@
 # `SortedDict`: key order as a type (v0, 2026-10-18)
 
-**Status:** proposal, not approved. No code change. Not normative until it lands in
-[spec-v0.md](spec-v0.md). Related: [dict-representation-v0.md](dict-representation-v0.md) (why
+**Status:** withdrawn 2026-12-06. `Dict` and `Set` promise ascending key order themselves
+([spec-v0.md](spec-v0.md) §`Dict` and `Set`: order and keys; ordmap-v0 stage 3, PR A1), so there is
+nothing to split out. Kept for its analysis. Related: [dict-representation-v0.md](dict-representation-v0.md) (why
 `Dict` is slow) and [ordmap-v0.md](ordmap-v0.md) (generic keys on an ordered tree; its stage 3
 withdraws this proposal).
 

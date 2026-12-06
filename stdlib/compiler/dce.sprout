@@ -250,7 +250,7 @@ fn has_entry(decls: List typed_ast.TypedDecl) -> Bool =
 # one where reachability is not defined, so nothing is claimed and nothing is cut.
 #
 # O(total expression nodes × log n): each reachable declaration's body is walked
-# once, and every set operation is an AVL insert or lookup.
+# once, and every set operation is a balanced-tree insert or lookup.
 export fn elim_unreachable(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
   match prog with
   | typed_ast.TypedProgram decls ->

@@ -117,7 +117,7 @@ for signatures and type declarations). A lambda annotation is the exception: the
 its arity, just before its kind, so a body is walked once. A constructor `where` names only an
 `exists` variable, so it holds no alias.
 
-**Built-ins.** `Int Double Bool String Char Unit Bytes Builder` are `Type`. `Vector Map Ref` are
+**Built-ins.** `Int Double Bool String Char Unit Bytes Builder` are `Type`. `Vector Ref` are
 `Type -> Type`. Function, thunk and tuple types take and give `Type`. Kinds are read from
 `types.Type` as `type_from_ast` builds it from the written type, with aliases left unexpanded.
 

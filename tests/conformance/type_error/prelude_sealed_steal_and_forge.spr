@@ -1,13 +1,14 @@
 module main
 
-# The program from docs/prelude-sealing-v0.md §1: take a `Dict` apart, build one around a
-# raw `Map`. Both are refused; the first one reported is the pattern.
+# The program from docs/prelude-sealing-v0.md §1: take a `Dict` node apart, build one by hand.
+# Both are refused; the first one reported is the pattern.
 
-fn steal_raw(d: Dict Int) -> Map Int =
+fn steal_size(d: Dict Int) -> Int =
   match d with
-  | Dict raw -> raw
+  | DictBin size _ _ _ _ -> size
 #~^ ERROR
+  | DictTip -> 0
 
-fn forge() -> Dict Int = Dict(map_set(map_empty(), "k", 1))
+fn forge(v: Int) -> Dict Int = DictBin(9, "k", v, DictTip, DictTip)
 
 fn main() -> Unit !{IO} = print("unreachable")

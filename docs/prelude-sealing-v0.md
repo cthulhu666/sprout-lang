@@ -15,6 +15,10 @@ fn steal_raw(d: Dict Int) -> Map Int = match d with | Dict raw -> raw
 fn forge() -> Dict Int = Dict(map_set(map_empty(), "k", 1))
 ```
 
+(As written at approval. Since ordmap stage 3 A1 `Dict` is a tree and `Map` is gone, so the program
+is `match d with | DictBin size _ _ _ _ -> size` and `DictBin(9, "k", 1, DictTip, DictTip)`; the
+fixtures and `scripts/package_resolution_gate.sh` use that form.)
+
 (docs/archive/collections-facade-soundness-analysis-2026-07-12.md §3B; BACKLOG P2 "`(..)` is
 unenforced for everything the prelude declares"). Harmless today only because `Map` is opaque C.
 Stage 3 of ordmap-v0 makes `Dict` a Sprout tree: a forged `DictBin 9 "z" v …` breaks order and
@@ -158,8 +162,15 @@ this changes normative §3.1 text.
 - Hover on a sealed type name in a type position answers null, as it does for `Maybe`, whose
   name is no constructor's. Hover reads the word as an expression, and before the seal `Dict`
   answered its constructor's scheme. `:type Dict` is refused with the §4.6 message.
-- A sealed constructor has the same name as its type for all four types, so completion cannot
-  tell a sealed constructor from its type name: both are offered. The completion test pins the
-  gate on a stand-in module with a multi-constructor type instead.
+- Three of the four sealed types name a constructor after the type (`Vec`, `ListBuilder`, and
+  `Set`, now a `wrap`), so completion cannot tell those from the type name: both are offered. `Dict`
+  has `DictTip` and `DictBin` since ordmap stage 3 A1, which the gate does hide. The completion
+  test pins the gate on a stand-in module with a multi-constructor type.
+- After ordmap stage 3 A1 the message for `Dict` reads `` the constructor `DictBin` is private to
+  the prelude: `Dict` is declared without `(..)` ``: the constructor is named, and the type is the
+  one that lacks `(..)`. `Set` is a `wrap` over `Dict Unit`, constructor `Set`, so its message
+  is unchanged. The `type_error` fixtures `prelude_sealed_{dict,set}_{construct,match}` and
+  `prelude_sealed_steal_and_forge` forge and match those constructors, as does `seal_case` in the
+  package-resolution gate.
 - `for`/`break` in §6 is `try`, a `ControlFlow` match and `Break`/`Continue` in the package-module
   fixture (`demo.open_prelude_types`): the language has no loop statement.

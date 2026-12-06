@@ -270,7 +270,7 @@ why a two-parameter ADT always worked. Guarded by
 
 ## 7. Records vs `Dict` (why they stay distinct)
 
-Sprout's `Dict v` (`stdlib/prelude.sprout`) is `Dict (Map v)`: **String-keyed**,
+Sprout's `Dict v` (`stdlib/prelude.sprout`) is a weight-balanced tree (`DictTip`/`DictBin`): **String-keyed**,
 **homogeneous-valued**, open/dynamic key set, partial lookup (`dict_get ->
 Maybe v`). A record is the opposite on every axis:
 

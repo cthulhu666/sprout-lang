@@ -106,13 +106,13 @@ fn main() -> Unit !{IO} =
     check(state, vt, "CD", 1, "contra")
     check(state, vt, "YE", 1, "contra")
     check(state, vt, "YB", 1, "contra")
-    # The runtime types are given: `Ref` and `Vector` invariant, `Map` covariant. `Map v` has
-    # one parameter, so a second argument is past the table.
+    # The runtime types are given: `Ref` and `Vector` invariant. `Map` was a third, covariant, until
+    # `Dict` and `Set` stopped being C maps; it is now a name the table lacks, so invariant.
     check(state, vt, "Mut", 1, "inv")
     check(state, vt, "Vc", 1, "inv")
     check(state, vt, "Ref", 1, "inv")
     check(state, vt, "Vector", 1, "inv")
-    check(state, vt, "Map", 2, "co inv")
+    check(state, vt, "Map", 1, "inv")
     # A name the table lacks is invariant, as is an argument whose head is a variable.
     check(state, vt, "NoSuchType", 2, "inv inv")
     assert_eq(state, "variable head",
