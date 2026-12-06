@@ -634,11 +634,13 @@ type is written with nested arrows. For example, `fn add(x: Int, y: Int) ->
 Int` has type `Int -> Int -> Int`.
 
 **A parameter list names each parameter at most once.** `fn f(a: Int, a: Int)` is a
-compile error: "parameter `a` is declared more than once; rename one, or use `_` for
-the one you do not read". `_` names nothing and may repeat, as in `fn first(a: Int,
-_: Int, _: Int)`. The rule covers a `fn`, a class method signature, an instance
-method and a lambda (§5.3); an error on a `fn` or a class is reported at the
-declaration, on an instance method at its body, on a lambda at the lambda.
+compile error: "parameter `a` of `f` is declared more than once; rename one, or use `_`
+for the one you do not read". `_` names nothing and may repeat, as in `fn first(a: Int,
+_: Int, _: Int)`. The rule covers a `fn`, an `extern fn`, a class method signature, an
+instance method and a lambda (§5.3). An error on a declaration names the function, and a
+class method or instance method reports at its class or instance; on a lambda, which has
+no name, the message reads "parameter `a` is declared more than once" and reports at the
+lambda.
 
 A declaration that writes a return type and no effect annotation is pure. A declaration that
 writes no return type has its effect row inferred from its body (§7 rule 8). An instance

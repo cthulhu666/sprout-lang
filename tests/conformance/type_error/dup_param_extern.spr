@@ -1,0 +1,4 @@
+# An `extern fn` signature names its parameters too (spec §5.1).
+
+extern fn sprout_zz_probe(a: Int, a: Int) -> Int !{IO}
+#~^ ERROR

@@ -270,6 +270,14 @@ def fnParamsTwice : Program :=
 
 #guard rejectKey fnParamsTwice == "dup-param"
 
+/-- `fn f(a: Int, _: Int, _: Int) -> Int = a`: `_` names nothing, so it may repeat (spec §5.1).
+Compiler: accepts (`run/dup_binder_legal`). -/
+def fnWildParamsTwice : Program :=
+  ⟨[.fn "f" [("a", some .int), ("_", some .int), ("_", some .int)] (some (.int, .pure))
+    (.var "a")]⟩
+
+#guard accepts fnWildParamsTwice
+
 /-- A reachable `_` after a per-column-covered constructor is not flagged:
 `type P = | P (Maybe Int) (Maybe Int)`, `| P Nothing _ | P _ Nothing | _` (`P (Just 1) (Just 2)`
 reaches the `_`). Compiler: accepts. -/

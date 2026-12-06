@@ -353,7 +353,7 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
     (hwf : ∀ x, Ty.WF s.sz g (m x)) (hnf : ∀ x, (m x).NF) (hok : ∀ x, (m x).ok g = true)
     (hsp : ∀ p ∈ f.params, ∀ t, p.2 = some t → t.surf = true)
     (hsr : ∀ r e, f.sig = some (r, e) → r.surf = true)
-    (h : (f.params.map (·.1)).Nodup → ∀ ps r e t s', Ext s s' → s'.WF → s'.nextSk = s.nextSk →
+    (h : (paramNames f.params).Nodup → ∀ ps r e t s', Ext s s' → s'.WF → s'.nextSk = s.nextSk →
       (∀ x ∈ ps, Ty.WF s'.sz g x ∧ x.NF) →
       (Ty.WF s'.sz g r ∧ r.NF) → t = mkArr ps r e → ps.length = f.params.length →
       (∀ θ, Solves θ s' → ParamsTy m f.params (ps.map (Ty.app θ))) →
@@ -681,7 +681,7 @@ structure MemInv (s : CState) (b : BuiltT) (sks : List (String × Ty)) : Prop wh
   len : b.ps.length = b.f.params.length
   t_eq : b.t = mkArr b.ps b.r b.e
   par : ∀ θ, Solves θ s → ParamsTy (skMap sks) b.f.params (b.ps.map (Ty.app θ))
-  nodup : (b.f.params.map (·.1)).Nodup
+  nodup : (paramNames b.f.params).Nodup
   ret : RetB (skMap sks) b.f.sig b.r b.e
   rok : b.f.sig.isSome = true → b.r.ok 0 = true
   comp : b.f.complete = true →

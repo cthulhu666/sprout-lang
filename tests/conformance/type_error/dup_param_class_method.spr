@@ -1,5 +1,5 @@
 # A class method signature names its parameters too. It carries no position of its own,
-# so the error is reported at the class.
+# so the error is reported at the class, naming the method.
 
 class Pick a
 #~^ ERROR
