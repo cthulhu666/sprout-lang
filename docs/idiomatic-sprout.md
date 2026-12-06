@@ -165,6 +165,13 @@ A `Dict k v` and a `Set a` take any key with an `Ord` instance: `String`, `Int`,
 `dict_keys` and `dict_entries` come out in key order, `9` before `10`. A dict literal
 `{foo: 1}` has `String` keys.
 
+Say what the lookup means. A value or a default is `dict_get_or(key, 0, d)`, not a `match` on
+`dict_get`. Change a value in place of reading and setting it: `dict_update(key, bump, d)` with
+`bump: Maybe Int -> Maybe Int` is one walk, and `list.frequencies(xs)` counts a list that way. The
+size of a collection is `dict_size(d)` and `set_size(s)`, O(1), not `vec_length(dict_keys(d))`.
+Ordered queries have their own names, so do not scan `dict_entries` for them: `dict_range(lo, hi,
+d)`, `dict_lookup_ge(key, d)`, `dict_lookup_le(key, d)`, `dict_min_entry(d)`, `set_min(s)`.
+
 `map` and `and_then` work over any `Functor`/`Monad` — `Maybe`, `Result`, and
 `List` — so the same two names cover every container; `Result` adds
 `result_map_error`/`result_with_default`. Still `match` directly when you branch

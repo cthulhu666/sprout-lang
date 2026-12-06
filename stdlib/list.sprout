@@ -88,3 +88,13 @@ fn transpose_split(rows: List (List a), heads: List a,
   | [] -> (heads, tails)
   | [[x | rest] | more] -> transpose_split(more, Cons(x, heads), Cons(rest, tails))
   | [[] | more] -> transpose_split(more, heads, tails)
+
+# O(n log k) for k distinct elements: each element of `xs`, and how many times it occurs. The
+# result iterates in ascending element order; the first copy of an element is the key kept.
+export fn frequencies(xs: List k) -> Dict k Int where Ord k =
+  list_fold(\ (acc, x) -> dict_update(x, count_one, acc), dict_empty(), xs)
+
+fn count_one(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Just n -> Just(n + 1)
+  | Nothing -> Just(1)

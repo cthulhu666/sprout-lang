@@ -1063,10 +1063,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   Frequent gaps in the survey (`docs/leetcode-survey-2026-10-27.md` §2). Design:
   `docs/list-toolkit-v0.md` §9 steps 3–4; `scanl` waits on `NonEmpty`. `enumerate` deferred to
   laziness.
-- [ ] `P2` **`Dict` counting helpers.** `Dict`/`Set` take any `Ord` key now; what is left is the
-  survey's counting idiom (5 of 31 problems hand-write get-default-set): `dict_update`,
-  `dict_get_or` and `list.frequencies`, with `dict_size` and the bulk and ordered queries. Design:
-  `docs/ordmap-v0.md` §5, stage 3 A2b. A keyed `group_by` waits on **No `NonEmpty a`**.
 - [ ] `P3` **No trapping `Vec` index read.** Index-heavy code writes `vec_get_or(i, 0, v)` with a
   meaningless fallback (7 of 31 survey problems). `mutvec_at` traps on a bad index; a `vec_at`
   would mirror it. Needs a ruling against guideline §2: is an out-of-range index our bug or caller
@@ -1083,17 +1079,20 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **collections-surface-v0 stages 2–5 are not started.** Stage 1 (specialisation) landed
   2026-11-02. Open: the re-measure (`bench/generic_vs_concrete/`), the renames (`vec_push`,
   `range_length`, `mutvec_length`), the additions (`vec_each`, `vec_flat_map`, `list_is_empty`,
-  `vec_is_empty`, `dict_size`, `dict_get_or`, `list.get`/`last`), the moves to
+  `vec_is_empty`, `list.get`/`last`), the moves to
   `stdlib.list` and a new `stdlib.vector`, and the removals. The proposal counted 71 sites testing
   emptiness with `list_length(…) == 0`. Not approved. `docs/collections-surface-v0.md` §6, §8.
 - [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with a
   type mismatch, `Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any
   generic consumer. `docs/stdlib-review-2026-12-02.md` §6.
+- [ ] `P3` **The compiler keeps a private `dict_get_or_default`.** `bundler.sprout` renamed its
+  `(key, dict, default)` helper when the prelude gained `dict_get_or(key, fallback, dict)`; its 11
+  call sites can use the prelude function once the arguments are reordered.
 - [ ] `P3` **Collection gaps no other entry names.** Deque/FIFO queue, `chunks`/`windows`,
-  `unzip`, `intersperse`, `fold1`, a right fold, binary search, `zip_longest`; `Set` intersection
-  and `Eq Set`; `Monoid (Vec a)` (only `Semigroup` exists); `MutVec` to and from `Vec`/`List`;
-  `LinVec` `to_list`/`fold`/`each`; `LinHeap` `is_empty`. `take`/`drop`/`take_while` exist for
-  `List` only. `list_dedup` is Haskell `nub` (every repeat, O(n²)), not Rust `dedup`.
+  `unzip`, `intersperse`, `fold1`, a right fold, binary search, `zip_longest`;
+  `Monoid (Vec a)` (only `Semigroup` exists); `MutVec` to and from `Vec`/`List`; `LinVec`
+  `to_list`/`fold`/`each`; `LinHeap` `is_empty`. `take`/`drop`/`take_while` exist for `List`
+  only. `list_dedup` is Haskell `nub` (every repeat, O(n²)), not Rust `dedup`.
   `docs/stdlib-review-2026-12-02.md` §7.
 
 ### 6) Modules and Packaging

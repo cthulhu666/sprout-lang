@@ -1,0 +1,451 @@
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.rng (rng_next, rng_below)
+import stdlib.string as string
+import stdlib.list as list
+
+# `Dict k v` beyond get/set/remove: every `dict_*` function, four key kinds, the empty and
+# duplicate cases, the ordered-only queries at their boundaries, the instances, and a seeded
+# model test of every operation against a sorted association list. The tree invariants
+# (`dict_valid` is test-only) are checked after every step by `just dict-invariant-gate`.
+
+type Color (..) deriving (Eq, Ord, ToString) =
+  | Red
+  | Green
+  | Blue
+
+# Ordered by the number alone, so two keys can compare equal and still differ by the label.
+type Keyed = Keyed Int String
+
+instance Eq Keyed
+  fn eq(left: Keyed, right: Keyed) -> Bool =
+    let Keyed l _ = left
+        Keyed r _ = right
+    in l == r
+
+instance Ord Keyed
+  fn compare(left: Keyed, right: Keyed) -> Int =
+    let Keyed l _ = left
+        Keyed r _ = right
+    in compare(l, r)
+
+fn label(k: Keyed) -> String =
+  let Keyed _ s = k
+  in s
+
+fn key_labels(m: Dict Keyed Int) -> List String =
+  list_map(label, vec_to_list(dict_keys(m)))
+
+# Key 1 is in both, labelled "left" and "right"; the maps' values tell which map a value came from.
+fn keyed_left() -> Dict Keyed Int =
+  dict_from_list([(Keyed(1, "left"), 10), (Keyed(3, "left-only"), 30)])
+
+fn keyed_right() -> Dict Keyed Int =
+  dict_from_list([(Keyed(1, "right"), 20), (Keyed(4, "right-only"), 40)])
+
+fn neg_zero() -> Double = -1.0 * 0.0
+
+fn ents(m: Dict k v) -> List(k, v) =
+  vec_to_list(dict_entries(m))
+
+fn int_map(pairs: List (Int, String)) -> Dict Int String =
+  dict_from_list(pairs)
+
+fn sample() -> Dict Int String =
+  int_map([(3, "c"), (1, "a"), (2, "b")])
+
+fn nothing_int() -> Dict Int Int =
+  dict_empty()
+
+let no_ints: List Int = []
+
+fn no_words() -> Dict String Int =
+  dict_empty()
+
+fn monoid_empty() -> Dict Int Int =
+  empty()
+
+fn add_one(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Just n -> Just(n + 1)
+  | Nothing -> Just(1)
+
+fn drop_it(old: Maybe Int) -> Maybe Int =
+  Nothing
+
+fn keep_it(old: Maybe Int) -> Maybe Int =
+  old
+
+fn sum_entry(acc: Int, key: Int, value: Int) -> Int =
+  acc + key * value
+
+fn cons_key(acc: List Int, key: Int, value: String) -> List Int =
+  Cons(key, acc)
+
+fn is_even(n: Int) -> Bool =
+  n - (n / 2) * 2 == 0
+
+fn half_if_even(n: Int) -> Maybe Int =
+  if is_even(n) then Just(n / 2) else Nothing
+
+fn double(n: Int) -> Int =
+  n * 2
+
+fn ascending(n: Int) -> Dict Int Int =
+  list_fold(\ (m, i) -> dict_set(i, i * 10, m), dict_empty(), range_to_list(range_up(1, n)))
+
+fn descending(n: Int) -> Dict Int Int =
+  list_fold(\ (m, i) -> dict_set(i, i * 10, m), dict_empty(), range_to_list(range_down(n, 1)))
+
+fn remove_all(keys: List Int, m: Dict Int Int) -> Dict Int Int =
+  list_fold(\ (acc, k) -> dict_remove(k, acc), m, keys)
+
+fn zigzag(n: Int) -> Dict Int Int =
+  list_fold(\ (m, i) -> dict_set(if is_even(i) then i else 0 - i, i, m),
+            dict_empty(), range_to_list(range_up(1, n)))
+
+fn names() -> Dict String Int =
+  dict_from_list([("ab", 1), ("abc", 2), ("abd", 3), ("b", 4), ("a", 5), ("", 6), ("ac", 7)])
+
+fn pair_map() -> Dict (Int, Int) String =
+  dict_from_list([((2, 1), "c"), ((1, 9), "b"), ((1, 2), "a"), ((2, 0), "d")])
+
+fn color_map() -> Dict Color Int =
+  dict_from_list([(Blue, 3), (Red, 1), (Green, 2)])
+
+fn values_of(m: Dict Int Int) -> List Int =
+  vec_to_list(dict_values(m))
+
+# --- model: a sorted association list with unique keys ---
+
+fn model_set(key: Int, value: Int, xs: List (Int, Int)) -> List (Int, Int) =
+  match xs with
+  | [] -> [(key, value)]
+  | [(k, v) | rest] ->
+      if key < k then Cons((key, value), xs)
+      else if key == k then Cons((key, value), rest)
+      else Cons((k, v), model_set(key, value, rest))
+
+fn model_has(key: Int, xs: List (Int, Int)) -> Bool =
+  any(\p -> first_of(p) == key, xs)
+
+fn first_of(p: (Int, Int)) -> Int =
+  match p with
+  | (k, _) -> k
+
+fn second_of(p: (Int, Int)) -> Int =
+  match p with
+  | (_, v) -> v
+
+fn model_remove(key: Int, xs: List (Int, Int)) -> List (Int, Int) =
+  list_filter(\p -> first_of(p) != key, xs)
+
+# The right map wins a shared key.
+fn model_union(left: List (Int, Int), right: List (Int, Int)) -> List (Int, Int) =
+  list_fold(\ (acc, p) -> model_set(first_of(p), second_of(p), acc), left, right)
+
+fn model_difference(left: List (Int, Int), right: List (Int, Int)) -> List (Int, Int) =
+  list_filter(\p -> !model_has(first_of(p), right), left)
+
+# The keys in both, with the right map's values.
+fn model_intersection(left: List (Int, Int), right: List (Int, Int)) -> List (Int, Int) =
+  list_filter(\p -> model_has(first_of(p), left), right)
+
+fn model_filter(xs: List (Int, Int)) -> List (Int, Int) =
+  list_filter(\p -> is_even(second_of(p)), xs)
+
+fn model_from_list(pairs: List (Int, Int)) -> List (Int, Int) =
+  list_fold(\ (acc, p) -> model_set(first_of(p), second_of(p), acc), [], pairs)
+
+# `count` random pairs: keys in [0, 256), values in [0, 1000).
+fn random_pairs(count: Int, state: Int) -> List (Int, Int) =
+  if count <= 0 then []
+  else
+    let s1 = rng_next(state)
+        s2 = rng_next(s1)
+    in Cons((rng_below(s1, 256), rng_below(s2, 1000)), random_pairs(count - 1, s2))
+
+# The ordered queries, as a scan of the sorted list.
+fn model_range(lo: Int, hi: Int, xs: List (Int, Int)) -> List (Int, Int) =
+  list_filter(\p -> first_of(p) >= lo && first_of(p) <= hi, xs)
+
+fn model_ge(key: Int, xs: List (Int, Int)) -> Maybe (Int, Int) =
+  match model_range(key, 1000000, xs) with
+  | [] -> Nothing
+  | [p | _] -> Just(p)
+
+fn model_le(key: Int, xs: List (Int, Int)) -> Maybe (Int, Int) =
+  match list_reverse(model_range(-1000000, key, xs)) with
+  | [] -> Nothing
+  | [p | _] -> Just(p)
+
+fn model_min(xs: List (Int, Int)) -> Maybe (Int, Int) =
+  model_ge(-1000000, xs)
+
+fn model_max(xs: List (Int, Int)) -> Maybe (Int, Int) =
+  model_le(1000000, xs)
+
+# `probe` seeds the arguments of the queries: a range around it, and ge/le at it.
+fn agrees(m: Dict Int Int, model: List (Int, Int), probe: Int) -> Bool =
+  ents(m) == model
+  && dict_size(m) == list_length(model)
+  && dict_is_empty(m) == (list_length(model) == 0)
+  && dict_min_entry(m) == model_min(model)
+  && dict_max_entry(m) == model_max(model)
+  && dict_lookup_ge(probe, m) == model_ge(probe, model)
+  && dict_lookup_le(probe, m) == model_le(probe, model)
+  && vec_to_list(dict_range(probe - 20, probe + 20, m)) == model_range(probe - 20, probe + 20, model)
+  && dict_get(probe, m) == lookup_model(probe, model)
+  && dict_get_or(probe, -1, m) == maybe_with_default(-1, lookup_model(probe, model))
+
+fn lookup_model(key: Int, xs: List (Int, Int)) -> Maybe Int =
+  match list_filter(\p -> first_of(p) == key, xs) with
+  | [] -> Nothing
+  | [p | _] -> Just(second_of(p))
+
+fn mismatch(m: Dict Int Int, model: List (Int, Int), probe: Int) -> Int =
+  if agrees(m, model, probe) then 0 else 1
+
+# `old` bumped by one when odd, dropped when even; an absent key gets 1.
+fn bump_or_drop(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Just v -> if is_even(v) then Nothing else Just(v + 1)
+  | Nothing -> Just(1)
+
+fn model_update(key: Int, xs: List (Int, Int)) -> List (Int, Int) =
+  match bump_or_drop(lookup_model(key, xs)) with
+  | Just v -> model_set(key, v, xs)
+  | Nothing -> model_remove(key, xs)
+
+# One corpus step: `kind` picks the operation, `st` seeds its arguments. Returns the
+# number of steps (so far) after which the map and the model disagreed.
+fn model_run(left: Int, state: Int, m: Dict Int Int, model: List (Int, Int), bad: Int) -> Int =
+  if left == 0 then bad
+  else
+    let s1 = rng_next(state)
+        s2 = rng_next(s1)
+        s3 = rng_next(s2)
+        s4 = rng_next(s3)
+        kind = rng_below(s1, 11)
+        key = rng_below(s2, 256)
+        value = rng_below(s3, 1000)
+        other = random_pairs(rng_below(s4, 120), s4)
+        other_map = dict_from_list(other)
+        other_model = model_from_list(other)
+    in if kind <= 3 then model_next(left, s4, dict_set(key, value, m), model_set(key, value, model), bad)
+       else if kind <= 5 then model_next(left, s4, dict_remove(key, m), model_remove(key, model), bad)
+       else if kind == 6 then model_next(left, s4, dict_union(m, other_map), model_union(model, other_model), bad)
+       else if kind == 7 then model_next(left, s4, dict_diff(m, other_map), model_difference(model, other_model), bad)
+       else if kind == 8 then model_next(left, s4, dict_intersection(m, other_map), model_intersection(model, other_model), bad)
+       else if kind == 9 then model_next(left, s4, dict_update(key, bump_or_drop, m), model_update(key, model), bad)
+       else model_next(left, s4, filter(is_even, m), model_filter(model), bad)
+
+fn model_next(left: Int, state: Int, m: Dict Int Int, model: List (Int, Int), bad: Int) -> Int =
+  model_run(left - 1, state, m, model, bad + mismatch(m, model, rng_below(state, 256)))
+
+fn model_corpus(steps: Int, seed: Int) -> Int =
+  model_run(steps, seed, dict_empty(), [], 0)
+
+fn main() -> Unit !{IO} =
+  let m = sample()
+      single = dict_set(7, "seven", dict_empty())
+      dup = dict_set(2, "B", m)
+      empty_ints = nothing_int()
+      big = ascending(500)
+      words = names()
+      pairs = pair_map()
+      colors = color_map()
+      left = dict_from_list([(1, 10), (2, 20), (3, 30)])
+      right = dict_from_list([(3, 300), (4, 400)])
+      doubled = map(double, left)
+  in run_suite("dict_ops", [
+    # --- empty ---
+    check_eq("empty size", dict_size(empty_ints), 0),
+    check_true("empty is_empty", dict_is_empty(empty_ints)),
+    check_eq("empty get", dict_get(1, empty_ints), Nothing),
+    check_eq("empty get_or", dict_get_or(1, 9, empty_ints), 9),
+    check_true("empty member", !dict_member(1, empty_ints)),
+    check_eq("empty entries", ents(empty_ints), []),
+    check_eq("empty min_entry", dict_min_entry(empty_ints), Nothing),
+    check_eq("empty max_entry", dict_max_entry(empty_ints), Nothing),
+    check_eq("empty lookup_ge", dict_lookup_ge(1, empty_ints), Nothing),
+    check_eq("empty lookup_le", dict_lookup_le(1, empty_ints), Nothing),
+    check_eq("empty range", vec_to_list(dict_range(0, 9, empty_ints)), []),
+    check_eq("empty remove", ents(dict_remove(1, empty_ints)), []),
+    check_eq("empty union empty", ents(dict_union(empty_ints, empty_ints)), []),
+    check_eq("empty frequencies", ents(list.frequencies(no_ints)), []),
+
+    # --- a single entry and basic lookup ---
+    check_eq("single entry", ents(single), [(7, "seven")]),
+    check_eq("single entry size", dict_size(single), 1),
+    check_true("not is_empty", !dict_is_empty(single)),
+    check_eq("get present", dict_get(2, m), Just("b")),
+    check_eq("get missing", dict_get(5, m), Nothing),
+    check_eq("get_or present", dict_get_or(2, "z", m), "b"),
+    check_eq("get_or missing", dict_get_or(5, "z", m), "z"),
+    check_true("member present", dict_member(3, m)),
+    check_true("member missing", !dict_member(0, m)),
+
+    # --- set, duplicates, remove ---
+    check_eq("from_list sorts", ents(m), [(1, "a"), (2, "b"), (3, "c")]),
+    check_eq("duplicate set replaces", ents(dup), [(1, "a"), (2, "B"), (3, "c")]),
+    check_eq("duplicate set keeps size", dict_size(dup), 3),
+    check_eq("set keeps the stored key and replaces the value",
+             key_labels(dict_set(Keyed(1, "new"), 2, dict_set(Keyed(1, "old"), 1, dict_empty()))), ["old"]),
+    check_eq("set replaces the value of an equal key",
+             dict_get(Keyed(1, "x"), dict_set(Keyed(1, "new"), 2, dict_set(Keyed(1, "old"), 1, dict_empty()))), Just(2)),
+    check_eq("original untouched by set", ents(m), [(1, "a"), (2, "b"), (3, "c")]),
+    check_eq("from_list duplicate key: last wins",
+             ents(int_map([(1, "x"), (2, "y"), (1, "z")])), [(1, "z"), (2, "y")]),
+    check_eq("remove present", ents(dict_remove(2, m)), [(1, "a"), (3, "c")]),
+    check_eq("remove missing", ents(dict_remove(9, m)), [(1, "a"), (2, "b"), (3, "c")]),
+    check_eq("remove the only entry", ents(dict_remove(7, single)), []),
+    check_eq("remove twice", ents(dict_remove(2, dict_remove(2, m))), [(1, "a"), (3, "c")]),
+    check_eq("remove keeps size", dict_size(dict_remove(9, m)), 3),
+    check_eq("original untouched by remove", dict_size(m), 3),
+
+    # --- Int keys sort numerically ---
+    check_eq("keys 10 and 9", vec_to_list(dict_keys(int_map([(10, "t"), (9, "n"), (100, "h")]))), [9, 10, 100]),
+
+    # --- update ---
+    check_eq("update inserts", ents(dict_update(4, add_one, left)), [(1, 10), (2, 20), (3, 30), (4, 1)]),
+    check_eq("update modifies", ents(dict_update(2, add_one, left)), [(1, 10), (2, 21), (3, 30)]),
+    check_eq("update deletes", ents(dict_update(2, drop_it, left)), [(1, 10), (3, 30)]),
+    check_eq("update drop on a missing key", ents(dict_update(9, drop_it, left)), [(1, 10), (2, 20), (3, 30)]),
+    check_eq("update keep", ents(dict_update(2, keep_it, left)), [(1, 10), (2, 20), (3, 30)]),
+    check_eq("update on a larger map", dict_size(dict_update(2, drop_it, ascending(50))), 49),
+
+    # --- keys, values, entries, fold ---
+    check_eq("keys", vec_to_list(dict_keys(m)), [1, 2, 3]),
+    check_eq("values", vec_to_list(dict_values(m)), ["a", "b", "c"]),
+    check_eq("entries", vec_to_list(dict_entries(m)), [(1, "a"), (2, "b"), (3, "c")]),
+    check_eq("fold", dict_fold(sum_entry, 0, left), 1 * 10 + 2 * 20 + 3 * 30),
+    check_eq("fold visits ascending keys", dict_fold(cons_key, [], m), [3, 2, 1]),
+    check_eq("fold on empty", dict_fold(sum_entry, 5, empty_ints), 5),
+
+    # --- bulk operations ---
+    check_eq("union: the right map wins", ents(dict_union(left, right)), [(1, 10), (2, 20), (3, 300), (4, 400)]),
+    check_eq("union with empty, left", ents(dict_union(left, empty_ints)), ents(left)),
+    check_eq("union with empty, right", ents(dict_union(empty_ints, left)), ents(left)),
+    check_eq("difference", ents(dict_diff(left, right)), [(1, 10), (2, 20)]),
+    check_eq("difference of the same", ents(dict_diff(left, left)), []),
+    check_eq("difference with empty", ents(dict_diff(left, empty_ints)), ents(left)),
+    check_eq("difference of empty", ents(dict_diff(empty_ints, left)), []),
+    check_eq("intersection takes the right values", ents(dict_intersection(left, right)), [(3, 300)]),
+    check_eq("intersection with empty", ents(dict_intersection(left, empty_ints)), []),
+    check_eq("intersection disjoint", ents(dict_intersection(left, dict_set(9, 9, dict_empty()))), []),
+    check_eq("union size", dict_size(dict_union(big, zigzag(300))), 500 + 150),
+    check_eq("union is ++", ents(dict_union(left, right)), ents(left ++ right)),
+    check_eq("union keeps the left key, takes the right value",
+             key_labels(dict_union(keyed_left(), keyed_right())), ["left", "left-only", "right-only"]),
+    check_eq("union takes the right value", dict_get(Keyed(1, "x"), dict_union(keyed_left(), keyed_right())), Just(20)),
+    check_eq("intersection keeps the left key", key_labels(dict_intersection(keyed_left(), keyed_right())), ["left"]),
+    check_eq("intersection takes the right value",
+             dict_get(Keyed(1, "x"), dict_intersection(keyed_left(), keyed_right())), Just(20)),
+    check_eq("diff keeps the left keys", key_labels(dict_diff(keyed_left(), keyed_right())), ["left-only"]),
+    check_eq("update keeps the stored key",
+             key_labels(dict_update(Keyed(1, "new"), add_one, dict_set(Keyed(1, "old"), 1, dict_empty()))), ["old"]),
+    check_eq("update inserts the given key",
+             key_labels(dict_update(Keyed(2, "new"), add_one, dict_set(Keyed(1, "old"), 1, dict_empty()))), ["old", "new"]),
+    check_eq("update with a Double key: the first key stays",
+             to_string(dict_keys(dict_update(0.0, add_one, dict_set(neg_zero(), 5, dict_empty())))), "[-0.0]"),
+
+    # --- counting (`list.frequencies`) ---
+    check_eq("frequencies", ents(list.frequencies([3, 1, 3, 2, 3, 1])), [(1, 2), (2, 1), (3, 3)]),
+    check_eq("frequencies of strings", ents(list.frequencies(["b", "a", "b"])), [("a", 1), ("b", 2)]),
+
+    # --- ordered queries ---
+    check_eq("min_entry", dict_min_entry(m), Just((1, "a"))),
+    check_eq("max_entry", dict_max_entry(m), Just((3, "c"))),
+    check_eq("min_entry of one", dict_min_entry(single), Just((7, "seven"))),
+    check_eq("lookup_ge below all", dict_lookup_ge(0, m), Just((1, "a"))),
+    check_eq("lookup_ge exact", dict_lookup_ge(2, m), Just((2, "b"))),
+    check_eq("lookup_ge in a gap", dict_lookup_ge(5, dict_from_list([(1, 1), (9, 9)])), Just((9, 9))),
+    check_eq("lookup_ge above all", dict_lookup_ge(4, m), Nothing),
+    check_eq("lookup_ge at the max", dict_lookup_ge(3, m), Just((3, "c"))),
+    check_eq("lookup_le above all", dict_lookup_le(4, m), Just((3, "c"))),
+    check_eq("lookup_le exact", dict_lookup_le(2, m), Just((2, "b"))),
+    check_eq("lookup_le in a gap", dict_lookup_le(5, dict_from_list([(1, 1), (9, 9)])), Just((1, 1))),
+    check_eq("lookup_le below all", dict_lookup_le(0, m), Nothing),
+    check_eq("lookup_le at the min", dict_lookup_le(1, m), Just((1, "a"))),
+    check_eq("range is inclusive", vec_to_list(dict_range(1, 3, m)), [(1, "a"), (2, "b"), (3, "c")]),
+    check_eq("range inner", vec_to_list(dict_range(2, 2, m)), [(2, "b")]),
+    check_eq("range between keys", vec_to_list(dict_range(4, 8, m)), []),
+    check_eq("range below all", vec_to_list(dict_range(-9, 0, m)), []),
+    check_eq("range covering all", vec_to_list(dict_range(-9, 9, m)), ents(m)),
+    check_eq("range with lo above hi", vec_to_list(dict_range(3, 1, m)), []),
+    check_eq("range, big", list_length(vec_to_list(dict_range(101, 200, big))), 100),
+
+    # --- entries_with_prefix ---
+    check_eq("prefix empty gives all", list_length(vec_to_list(dict_entries_with_prefix("", words))), 7),
+    check_eq("prefix ab", vec_to_list(dict_entries_with_prefix("ab", words)), [("ab", 1), ("abc", 2), ("abd", 3)]),
+    check_eq("prefix that is a whole key", vec_to_list(dict_entries_with_prefix("b", words)), [("b", 4)]),
+    check_eq("prefix a", vec_to_list(dict_entries_with_prefix("a", words)),
+             [("a", 5), ("ab", 1), ("abc", 2), ("abd", 3), ("ac", 7)]),
+    check_eq("prefix with no match", vec_to_list(dict_entries_with_prefix("z", words)), []),
+    check_eq("prefix between keys", vec_to_list(dict_entries_with_prefix("abe", words)), []),
+    check_eq("prefix longer than any key", vec_to_list(dict_entries_with_prefix("abcd", words)), []),
+    check_eq("prefix on empty", vec_to_list(dict_entries_with_prefix("a", no_words())), []),
+    check_eq("prefix agrees with Dict", vec_to_list(dict_entries_with_prefix("ab", words)),
+             vec_to_list(dict_entries_with_prefix("ab", dict_from_list(vec_to_list(dict_entries(words)))))),
+
+    # --- other key types ---
+    check_eq("String keys sort bytewise", vec_to_list(dict_keys(words)), ["", "a", "ab", "abc", "abd", "ac", "b"]),
+    check_eq("tuple keys sort lexicographically", vec_to_list(dict_values(pairs)), ["a", "b", "d", "c"]),
+    check_eq("tuple key get", dict_get((2, 0), pairs), Just("d")),
+    check_eq("tuple key missing", dict_get((0, 0), pairs), Nothing),
+    check_eq("deriving Ord keys sort by declaration", vec_to_list(dict_keys(colors)), [Red, Green, Blue]),
+    check_eq("deriving Ord key get", dict_get(Green, colors), Just(2)),
+    check_eq("deriving Ord key lookup_ge", dict_lookup_ge(Green, colors), Just((Green, 2))),
+    check_eq("deriving Ord key remove", vec_to_list(dict_keys(dict_remove(Green, colors))), [Red, Blue]),
+
+    # --- balance ---
+    check_eq("ascending entries", ents(big), list_map(\i -> (i, i * 10), range_to_list(range_up(1, 500)))),
+    check_eq("descending size", dict_size(descending(500)), 500),
+    check_eq("zigzag size", dict_size(zigzag(500)), 500),
+    check_eq("ascending size", dict_size(big), 500),
+    check_eq("descending entries match ascending", ents(descending(200)), ents(ascending(200))),
+    check_eq("removing half leaves half", dict_size(remove_all(range_to_list(range_up(1, 250)), big)), 250),
+    check_true("removing everything is empty", dict_is_empty(remove_all(range_to_list(range_up(1, 500)), big))),
+    check_eq("removing in descending order", dict_size(remove_all(range_to_list(range_down(500, 300)), big)), 299),
+
+    # --- instances ---
+    check_true("Eq ignores insertion order",
+               dict_from_list([(1, "a"), (2, "b")]) == dict_from_list([(2, "b"), (1, "a")])),
+    check_true("Eq on values", !(dict_from_list([(1, "a")]) == dict_from_list([(1, "b")]))),
+    check_true("Eq on keys", !(dict_from_list([(1, "a")]) == dict_from_list([(2, "a")]))),
+    check_true("Eq on sizes", !(dict_from_list([(1, "a")]) == dict_from_list([(1, "a"), (2, "b")]))),
+    check_true("Eq on empties", empty_ints == nothing_int()),
+    check_eq("ToString", to_string(m), "{1: a, 2: b, 3: c}"),
+    check_eq("ToString empty", to_string(empty_ints), "{}"),
+    check_eq("Semigroup: the right map wins", ents(left ++ right), [(1, 10), (2, 20), (3, 300), (4, 400)]),
+    check_eq("Semigroup with the sides swapped", ents(right ++ left), [(1, 10), (2, 20), (3, 30), (4, 400)]),
+    check_eq("Monoid empty", ents(monoid_empty()), []),
+    check_eq("Monoid concat_all", ents(mconcat([left, right, dict_set(1, 1, dict_empty())])), [(1, 1), (2, 20), (3, 300), (4, 400)]),
+    check_eq("Functor map", ents(doubled), [(1, 20), (2, 40), (3, 60)]),
+    check_eq("Functor map changes the value type", ents(map(string.length, m)), [(1, 1), (2, 1), (3, 1)]),
+    check_eq("fold sums the values", dict_fold(\ (acc, _, v) -> acc + v, 0, left), 60),
+    check_eq("fold order", dict_fold(\ (acc, _, v) -> acc ++ v, "", m), "abc"),
+    check_eq("fold sum, big", sum_values(big), 10 * (500 * 501 / 2)),
+    check_eq("Filterable filter", ents(filter(is_even, dict_from_list([(1, 1), (2, 2), (3, 4)]))), [(2, 2), (3, 4)]),
+    check_eq("Filterable filter on empty", ents(filter(is_even, empty_ints)), []),
+    check_eq("Filterable filter_map", ents(filter_map(half_if_even, dict_from_list([(1, 4), (2, 3), (3, 8)]))), [(1, 2), (3, 4)]),
+    check_eq("Filterable partition", partition_entries(partition(is_even, dict_from_list([(1, 1), (2, 2), (3, 4), (4, 5)]))),
+             ([(2, 2), (3, 4)], [(1, 1), (4, 5)])),
+    check_true("Filterable partition parts add up", partition_total(partition(is_even, big))),
+
+    # --- model: bulk operations against a sorted association list ---
+    check_eq("model corpus, seed 1", model_corpus(300, 1), 0),
+    check_eq("model corpus, seed 20261204", model_corpus(300, 20261204), 0),
+    check_eq("model corpus, seed 7", model_corpus(300, 7), 0)
+  ])
+
+fn sum_values(m: Dict Int Int) -> Int =
+  dict_fold(\ (acc, _, v) -> acc + v, 0, m)
+
+fn partition_entries(parts: (Dict Int Int, Dict Int Int)) -> (List (Int, Int), List (Int, Int)) =
+  match parts with
+  | (yes, no) -> (ents(yes), ents(no))
+
+fn partition_total(parts: (Dict Int Int, Dict Int Int)) -> Bool =
+  match parts with
+  | (yes, no) -> dict_size(yes) + dict_size(no) == 500

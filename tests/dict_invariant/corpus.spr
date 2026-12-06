@@ -13,11 +13,19 @@ import stdlib.string as string
 # The model is a sorted association list. After each step the corpus checks, on the result:
 #   - `dict_valid`: key order, every stored size, the balance bound (delta 3, ratio 2);
 #   - `dict_entries`, `dict_keys` and `dict_values` equal the model's, in order;
-#   - `dict_get` and `dict_member` on every model key, and a miss on a key the model lacks.
-# The same for `Set`. A step is one `dict_set`, `dict_remove`, `set_insert` or `set_remove`, or one
-# bulk result: `++`, `dict_from_list`, `fmap`, `filter_values`, `filter_map_values`,
-# `partition_values`, `set_from_list`, `set_union`, `set_diff`. `link` and `split` bugs live in
-# the bulk operations, so those run over every pairing of empty, small and large operands.
+#   - `dict_size`, `dict_is_empty`, `dict_min_entry` and `dict_max_entry`;
+#   - `dict_get`, `dict_get_or` and `dict_member` on every model key, and a miss on keys below and
+#     above the model's;
+#   - `dict_lookup_ge`, `dict_lookup_le` and `dict_range` at probe keys: both absent bounds, five
+#     keys sampled from the model (first, a third, middle, two thirds, last), and the key a walk
+#     step just touched (present, replaced or removed, so a key in a gap); `dict_range` between
+#     each neighbouring pair of probes and with the bounds swapped.
+# The same for `Set` (`set_size`, `set_is_empty`, `set_min`, `set_max`). A step is one `dict_set`,
+# `dict_remove`, `dict_update`, `set_insert` or `set_remove`, or one bulk result: `++`,
+# `dict_union`, `dict_diff`, `dict_intersection`, `dict_from_list`, `fmap`, `filter_values`,
+# `filter_map_values`, `partition_values`, `set_from_list`, `set_union`, `set_diff`,
+# `set_intersection`. `link` and `split` bugs live in the bulk operations, so those run over
+# every pairing of empty, small and large operands.
 #
 # Everything runs on `String` keys and again on `Int` keys, the latter over a key range that
 # includes negatives, so an order that compared keys as text would disagree with the model.
@@ -92,20 +100,109 @@ fn gets_all(d: Dict k Int, m: List (k, Int)) -> Bool where Ord k =
   | Nil -> true
   | Cons head rest ->
       match head with
-      | (k, v) -> dict_get(k, d) == Just(v) && dict_member(k, d) && gets_all(d, rest)
+      | (k, v) -> dict_get(k, d) == Just(v) && dict_get_or(k, -1, d) == v && dict_member(k, d) && gets_all(d, rest)
 
-fn check_dict(label: String, d: Dict String Int, m: Model) -> Tally = check_dict_at("absent", label, d, m)
+# The ordered queries, as a scan of the model.
+fn entry_key(e: (k, v)) -> k =
+  match e with
+  | (key, _) -> key
 
-# `absent` is a key the model lacks.
-fn check_dict_at(absent: k, label: String, d: Dict k Int, m: List (k, Int)) -> Tally where Ord k =
-  tally_step(label,
-    dict_valid(d)
-    && dict_entries(d) == vec_from_list(m)
-    && vec_length(dict_keys(d)) == list_length(m)
-    && vec_length(dict_values(d)) == list_length(m)
-    && gets_all(d, m)
-    && dict_get(absent, d) == Nothing
-    && !dict_member(absent, d))
+fn model_ge(key: k, m: List (k, Int)) -> Maybe(k, Int) where Ord k =
+  match list_filter(\e -> compare(entry_key(e), key) >= 0, m) with
+  | [] -> Nothing
+  | [e | _] -> Just(e)
+
+fn model_le(key: k, m: List (k, Int)) -> Maybe(k, Int) where Ord k =
+  match list_reverse(list_filter(\e -> compare(entry_key(e), key) <= 0, m)) with
+  | [] -> Nothing
+  | [e | _] -> Just(e)
+
+fn model_range(lo: k, hi: k, m: List (k, Int)) -> List(k, Int) where Ord k =
+  list_filter(\e -> compare(entry_key(e), lo) >= 0 && compare(entry_key(e), hi) <= 0, m)
+
+fn model_first(m: List (k, Int)) -> Maybe(k, Int) =
+  match m with
+  | [] -> Nothing
+  | [e | _] -> Just(e)
+
+fn model_last(m: List (k, Int)) -> Maybe(k, Int) = model_first(list_reverse(m))
+
+# Keys sampled from the model: first, a third, middle, two thirds, last.
+fn sample_keys(m: List (k, Int)) -> List k =
+  let keys = vec_from_list(list_map(entry_key, m))
+      n = vec_length(keys)
+  in list_filter_map(\i -> vec_get(i, keys), [0, n / 3, n / 2, 2 * n / 3, n - 1])
+
+fn queries_ok(probes: List k, d: Dict k Int, m: List (k, Int)) -> Bool where Ord k =
+  all(\p -> dict_lookup_ge(p, d) == model_ge(p, m) && dict_lookup_le(p, d) == model_le(p, m), probes)
+
+# `dict_range` over each neighbouring pair of probes, and with the bounds swapped.
+fn ranges_ok(probes: List k, d: Dict k Int, m: List (k, Int)) -> Bool where Ord k =
+  match probes with
+  | Cons lo (Cons hi rest) ->
+      vec_to_list(dict_range(lo, hi, d)) == model_range(lo, hi, m)
+      && vec_to_list(dict_range(hi, lo, d)) == model_range(hi, lo, m)
+      && ranges_ok(Cons(hi, rest), d, m)
+  | _ -> true
+
+# `below` and `above` are keys under and over every key the model can hold; `extra` is any probe
+# key the caller wants checked as well.
+fn check_dict_full(below: k, above: k, extra: List k, label: String, d: Dict k Int,
+                   m: List (k, Int)) -> Tally where Ord k =
+  let probes = list_append(extra, Cons(below, Cons(above, sample_keys(m))))
+  in tally_step(label,
+       dict_valid(d)
+       && dict_entries(d) == vec_from_list(m)
+       && vec_length(dict_keys(d)) == list_length(m)
+       && vec_length(dict_values(d)) == list_length(m)
+       && dict_size(d) == list_length(m)
+       && dict_is_empty(d) == (list_length(m) == 0)
+       && dict_min_entry(d) == model_first(m)
+       && dict_max_entry(d) == model_last(m)
+       && gets_all(d, m)
+       && dict_get(below, d) == Nothing
+       && dict_get(above, d) == Nothing
+       && dict_get_or(above, -1, d) == -1
+       && !dict_member(below, d)
+       && !dict_member(above, d)
+       && queries_ok(probes, d, m)
+       && ranges_ok(probes, d, m)
+       && vec_to_list(dict_range(below, above, d)) == m)
+
+fn check_dict(label: String, d: Dict String Int, m: Model) -> Tally =
+  check_dict_full("a", "z", Nil, label, d, m)
+
+# `extra` is a key a step just touched.
+fn check_dict_touched(extra: String, label: String, d: Dict String Int, m: Model) -> Tally =
+  check_dict_full("a", "z", [extra], label, d, m)
+
+fn tally_all(ts: List Tally) -> Tally = list_fold(tally_merge, tally_none(), ts)
+
+# The keys bound in both, with the right operand's values (the left's key is kept; the corpus's
+# keys are equal only when identical, so the model need not tell the two apart).
+fn model_intersection(left: List (k, v), right: List (k, v)) -> List(k, v) where Ord k =
+  list_filter(\e -> model_has(entry_key(e), left), right)
+
+fn model_has(key: k, m: List (k, v)) -> Bool where Ord k = any(\e -> compare(entry_key(e), key) == 0, m)
+
+fn model_difference(left: List (k, v), right: List (k, w)) -> List(k, v) where Ord k =
+  list_filter(\e -> !model_has(entry_key(e), right), left)
+
+# `dict_update` with: an absent key gets 1, an odd value is bumped, an even value is dropped.
+fn bump_or_drop(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Just v -> if modulo(v, 2) == 0 then Nothing else Just(v + 1)
+  | Nothing -> Just(1)
+
+fn model_update(k: k, m: List (k, Int)) -> List(k, Int) where Ord k =
+  match bump_or_drop(model_lookup(k, m)) with
+  | Just v -> model_insert(k, v, m)
+  | Nothing -> model_remove(k, m)
+
+fn model_lookup(key: k, m: List (k, Int)) -> Maybe Int where Ord k =
+  match list_filter(\e -> compare(entry_key(e), key) == 0, m) with
+  | [] -> Nothing
+  | [(_, v) | _] -> Just(v)
 
 # ---------------------------------------------------------------- random operands
 
@@ -133,11 +230,11 @@ fn walk(i: Int, n: Int, seed: Int, space: Int, d: Dict String Int, m: Model, t: 
         s2 = lcg(s1)
         k = key_of(draw(s1, space))
         v = modulo(s2, 1000)
-        remove_it = modulo(s1 / 4096, 3) == 2
-        d2 = if remove_it then dict_remove(k, d) else dict_set(k, v, d)
-        m2 = if remove_it then model_remove(k, m) else model_insert(k, v, m)
+        what = modulo(s1 / 4096, 4)
+        d2 = if what == 2 then dict_remove(k, d) else if what == 3 then dict_update(k, bump_or_drop, d) else dict_set(k, v, d)
+        m2 = if what == 2 then model_remove(k, m) else if what == 3 then model_update(k, m) else model_insert(k, v, m)
     in walk(i + 1, n, s2, space, d2, m2,
-         tally_merge(t, check_dict("walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), d2, m2)))
+         tally_merge(t, check_dict_touched(k, "walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), d2, m2)))
 
 fn build_with(order: List Int, d: Dict String Int, m: Model, t: Tally, label: String) -> Tally =
   match order with
@@ -186,10 +283,17 @@ fn union_case(sa: Int, sb: Int, seed: Int, space: Int) -> Tally =
       lm = model_from_pairs(lp)
       rm = model_from_pairs(rp)
       label = "union " ++ int_to_string(sa) ++ "+" ++ int_to_string(sb) ++ " space " ++ int_to_string(space)
-  in tally_merge(
-       tally_merge(check_dict(label ++ " left", left, lm), check_dict(label ++ " right", right, rm)),
-       tally_merge(check_dict(label, left ++ right, model_union(lm, rm)),
-                   check_dict(label ++ " flipped", right ++ left, model_union(rm, lm))))
+  in tally_all([
+       check_dict(label ++ " left", left, lm),
+       check_dict(label ++ " right", right, rm),
+       check_dict(label, left ++ right, model_union(lm, rm)),
+       check_dict(label ++ " flipped", right ++ left, model_union(rm, lm)),
+       check_dict(label ++ " dict_union", dict_union(left, right), model_union(lm, rm)),
+       check_dict(label ++ " dict_diff", dict_diff(left, right), model_difference(lm, rm)),
+       check_dict(label ++ " dict_diff flipped", dict_diff(right, left), model_difference(rm, lm)),
+       check_dict(label ++ " dict_intersection", dict_intersection(left, right), model_intersection(lm, rm)),
+       check_dict(label ++ " dict_intersection flipped", dict_intersection(right, left), model_intersection(rm, lm))
+     ])
 
 fn union_row(sa: Int, sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
   match sizes with
@@ -274,20 +378,33 @@ fn set_model_remove(k: k, m: List k) -> List k where Ord k = list_filter(\x -> x
 
 fn set_model_diff(xs: List k, ys: List k) -> List k where Ord k = list_filter(\x -> !list_member(x, ys), xs)
 
+fn set_model_intersection(xs: List k, ys: List k) -> List k where Ord k = list_filter(\x -> list_member(x, ys), xs)
+
 fn members_all(s: Set k, m: List k) -> Bool where Ord k =
   match m with
   | Nil -> true
   | Cons k rest -> set_member(k, s) && members_all(s, rest)
 
-fn check_set(label: String, s: Set String, m: SetModel) -> Tally = check_set_at("absent", label, s, m)
+fn set_model_min(m: List k) -> Maybe k =
+  match m with
+  | [] -> Nothing
+  | [x | _] -> Just(x)
 
-fn check_set_at(absent: k, label: String, s: Set k, m: List k) -> Tally where Ord k =
+fn set_model_max(m: List k) -> Maybe k = set_model_min(list_reverse(m))
+
+fn check_set(label: String, s: Set String, m: SetModel) -> Tally = check_set_at("a", "z", label, s, m)
+
+fn check_set_at(below: k, above: k, label: String, s: Set k, m: List k) -> Tally where Ord k =
   tally_step(label,
     set_valid(s)
     && set_to_list(s) == m
     && set_size(s) == list_length(m)
+    && set_is_empty(s) == (list_length(m) == 0)
+    && set_min(s) == set_model_min(m)
+    && set_max(s) == set_model_max(m)
     && members_all(s, m)
-    && !set_member(absent, s))
+    && !set_member(below, s)
+    && !set_member(above, s))
 
 fn set_walk(i: Int, n: Int, seed: Int, space: Int, s: Set String, m: SetModel, t: Tally) -> Tally =
   if i >= n then t
@@ -308,13 +425,16 @@ fn set_case(sa: Int, sb: Int, seed: Int, space: Int) -> Tally =
       xm = set_model_from(xk)
       ym = set_model_from(yk)
       label = "set " ++ int_to_string(sa) ++ "+" ++ int_to_string(sb) ++ " space " ++ int_to_string(space)
-  in tally_merge(
-       tally_merge(check_set(label ++ " from_list x", xs, xm), check_set(label ++ " from_list y", ys, ym)),
-       tally_merge(
-         tally_merge(check_set(label ++ " union", set_union(xs, ys), set_model_from(list_append(xk, yk))),
-                     check_set(label ++ " union flipped", set_union(ys, xs), set_model_from(list_append(yk, xk)))),
-         tally_merge(check_set(label ++ " diff", set_diff(xs, ys), set_model_diff(xm, ym)),
-                     check_set(label ++ " diff flipped", set_diff(ys, xs), set_model_diff(ym, xm)))))
+  in tally_all([
+       check_set(label ++ " from_list x", xs, xm),
+       check_set(label ++ " from_list y", ys, ym),
+       check_set(label ++ " union", set_union(xs, ys), set_model_from(list_append(xk, yk))),
+       check_set(label ++ " union flipped", set_union(ys, xs), set_model_from(list_append(yk, xk))),
+       check_set(label ++ " diff", set_diff(xs, ys), set_model_diff(xm, ym)),
+       check_set(label ++ " diff flipped", set_diff(ys, xs), set_model_diff(ym, xm)),
+       check_set(label ++ " intersection", set_intersection(xs, ys), set_model_intersection(xm, ym)),
+       check_set(label ++ " intersection flipped", set_intersection(ys, xs), set_model_intersection(ym, xm))
+     ])
 
 fn set_row(sa: Int, sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
   match sizes with
@@ -345,7 +465,10 @@ fn random_int_keys(i: Int, n: Int, seed: Int, space: Int, acc: List Int) -> List
     in random_int_keys(i + 1, n, s1, space, Cons(int_key(s1, space), acc))
 
 fn check_int_dict(label: String, d: Dict Int Int, m: List (Int, Int)) -> Tally =
-  check_dict_at(1000000, label, d, m)
+  check_dict_full(-1000000, 1000000, Nil, label, d, m)
+
+fn check_int_dict_touched(extra: Int, label: String, d: Dict Int Int, m: List (Int, Int)) -> Tally =
+  check_dict_full(-1000000, 1000000, [extra], label, d, m)
 
 fn int_walk(i: Int, n: Int, seed: Int, space: Int, d: Dict Int Int, m: List (Int, Int), t: Tally) -> Tally =
   if i >= n then t
@@ -354,11 +477,11 @@ fn int_walk(i: Int, n: Int, seed: Int, space: Int, d: Dict Int Int, m: List (Int
         s2 = lcg(s1)
         k = int_key(s1, space)
         v = modulo(s2, 1000)
-        remove_it = modulo(s1 / 4096, 3) == 2
-        d2 = if remove_it then dict_remove(k, d) else dict_set(k, v, d)
-        m2 = if remove_it then model_remove(k, m) else model_insert(k, v, m)
+        what = modulo(s1 / 4096, 4)
+        d2 = if what == 2 then dict_remove(k, d) else if what == 3 then dict_update(k, bump_or_drop, d) else dict_set(k, v, d)
+        m2 = if what == 2 then model_remove(k, m) else if what == 3 then model_update(k, m) else model_insert(k, v, m)
     in int_walk(i + 1, n, s2, space, d2, m2,
-         tally_merge(t, check_int_dict("int walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), d2, m2)))
+         tally_merge(t, check_int_dict_touched(k, "int walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), d2, m2)))
 
 fn int_union_case(sa: Int, sb: Int, seed: Int, space: Int) -> Tally =
   let lp = random_int_pairs(0, sa, seed, space, Nil)
@@ -368,10 +491,17 @@ fn int_union_case(sa: Int, sb: Int, seed: Int, space: Int) -> Tally =
       lm = model_from_pairs(lp)
       rm = model_from_pairs(rp)
       label = "int union " ++ int_to_string(sa) ++ "+" ++ int_to_string(sb) ++ " space " ++ int_to_string(space)
-  in tally_merge(
-       tally_merge(check_int_dict(label ++ " left", left, lm), check_int_dict(label ++ " right", right, rm)),
-       tally_merge(check_int_dict(label, left ++ right, model_union(lm, rm)),
-                   check_int_dict(label ++ " flipped", right ++ left, model_union(rm, lm))))
+  in tally_all([
+       check_int_dict(label ++ " left", left, lm),
+       check_int_dict(label ++ " right", right, rm),
+       check_int_dict(label, left ++ right, model_union(lm, rm)),
+       check_int_dict(label ++ " flipped", right ++ left, model_union(rm, lm)),
+       check_int_dict(label ++ " dict_union", dict_union(left, right), model_union(lm, rm)),
+       check_int_dict(label ++ " dict_diff", dict_diff(left, right), model_difference(lm, rm)),
+       check_int_dict(label ++ " dict_diff flipped", dict_diff(right, left), model_difference(rm, lm)),
+       check_int_dict(label ++ " dict_intersection", dict_intersection(left, right), model_intersection(lm, rm)),
+       check_int_dict(label ++ " dict_intersection flipped", dict_intersection(right, left), model_intersection(rm, lm))
+     ])
 
 fn int_union_row(sa: Int, sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
   match sizes with
@@ -383,7 +513,7 @@ fn int_union_grid(sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
   | Nil -> t
   | Cons sa rest -> int_union_grid(rest, seed + 100, space, int_union_row(sa, operand_sizes, seed, space, t))
 
-fn check_int_set(label: String, s: Set Int, m: List Int) -> Tally = check_set_at(1000000, label, s, m)
+fn check_int_set(label: String, s: Set Int, m: List Int) -> Tally = check_set_at(-1000000, 1000000, label, s, m)
 
 fn int_set_walk(i: Int, n: Int, seed: Int, space: Int, s: Set Int, m: List Int, t: Tally) -> Tally =
   if i >= n then t
@@ -404,11 +534,14 @@ fn int_set_case(sa: Int, sb: Int, seed: Int, space: Int) -> Tally =
       xm = set_model_from(xk)
       ym = set_model_from(yk)
       label = "int set " ++ int_to_string(sa) ++ "+" ++ int_to_string(sb) ++ " space " ++ int_to_string(space)
-  in tally_merge(
-       tally_merge(check_int_set(label ++ " union", set_union(xs, ys), set_model_from(list_append(xk, yk))),
-                   check_int_set(label ++ " union flipped", set_union(ys, xs), set_model_from(list_append(yk, xk)))),
-       tally_merge(check_int_set(label ++ " diff", set_diff(xs, ys), set_model_diff(xm, ym)),
-                   check_int_set(label ++ " diff flipped", set_diff(ys, xs), set_model_diff(ym, xm))))
+  in tally_all([
+       check_int_set(label ++ " union", set_union(xs, ys), set_model_from(list_append(xk, yk))),
+       check_int_set(label ++ " union flipped", set_union(ys, xs), set_model_from(list_append(yk, xk))),
+       check_int_set(label ++ " diff", set_diff(xs, ys), set_model_diff(xm, ym)),
+       check_int_set(label ++ " diff flipped", set_diff(ys, xs), set_model_diff(ym, xm)),
+       check_int_set(label ++ " intersection", set_intersection(xs, ys), set_model_intersection(xm, ym)),
+       check_int_set(label ++ " intersection flipped", set_intersection(ys, xs), set_model_intersection(ym, xm))
+     ])
 
 fn int_set_row(sa: Int, sizes: List Int, seed: Int, space: Int, t: Tally) -> Tally =
   match sizes with

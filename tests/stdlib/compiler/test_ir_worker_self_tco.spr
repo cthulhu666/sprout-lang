@@ -63,7 +63,7 @@ let list_src: String =
   "  | Just v -> v\n" ++
   "  | Nothing -> -1\n"
 
-# The shape of ordmap `get`: a two-arm match whose second arm is a `let` and an if-chain.
+# The shape of `dict_get`: a two-arm match whose second arm is a `let` and an if-chain.
 let tree_src: String =
   maybe_decl ++
   "type Tree = Leaf | Bin Tree Int Int Tree\n" ++
