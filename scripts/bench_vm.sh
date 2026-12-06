@@ -376,21 +376,40 @@ gc compute scp "$TMP/base.tar" "$TMP/head.tar" "$ROOT/scripts/bench_vm_remote.sh
 REMOTE_ARGS="base.tar head.tar $BASE_SHA $HEAD_SHA"
 if [ "$MODE" = workloads ]; then REMOTE_ARGS="--workloads $REMOTE_ARGS"; fi
 echo "==> running ($BENCH_ROUNDS rounds; base ${BASE_SHA:0:12} head ${HEAD_SHA:0:12})"
-gc compute ssh "$NAME" --quiet --strict-host-key-checking=no \
-  --command="BENCH_ROUNDS=$BENCH_ROUNDS bash bench_vm_remote.sh $REMOTE_ARGS" \
-  "${GFLAGS[@]}" "${ZFLAG[@]}"
+# --workloads fetches whatever the remote wrote even when it exited nonzero, then exits with its status.
+run_rc=0
+if gc compute ssh "$NAME" --quiet --strict-host-key-checking=no \
+    --command="BENCH_ROUNDS=$BENCH_ROUNDS bash bench_vm_remote.sh $REMOTE_ARGS" \
+    "${GFLAGS[@]}" "${ZFLAG[@]}"; then :; else run_rc=$?; fi
+if [ "$run_rc" -ne 0 ] && [ "$MODE" != workloads ]; then exit "$run_rc"; fi
+
+fetch_wl_results() { # prints what it saved; the caller decides what a miss means
+  local got=0
+  gc compute scp "$NAME:results.txt" "$OUT_DIR/results.txt" \
+    --quiet --strict-host-key-checking=no "${GFLAGS[@]}" "${ZFLAG[@]}" \
+    && { echo "==> saved $OUT_DIR/results.txt"; got=$((got + 1)); }
+  gc compute scp "$NAME:diffs.tgz" "$TMP/diffs.tgz" \
+    --quiet --strict-host-key-checking=no "${GFLAGS[@]}" "${ZFLAG[@]}" \
+    && mkdir -p "$OUT_DIR/diffs" && tar -xzf "$TMP/diffs.tgz" -C "$OUT_DIR/diffs" \
+    && { echo "==> saved $OUT_DIR/diffs/"; got=$((got + 1)); }
+  [ "$got" -eq 2 ]
+}
 
 echo "==> fetching results"
 mkdir -p "$OUT_DIR"
-gc compute scp "$NAME:results.txt" "$OUT_DIR/results.txt" \
-  --quiet --strict-host-key-checking=no "${GFLAGS[@]}" "${ZFLAG[@]}"
-echo "==> saved $OUT_DIR/results.txt"
 if [ "$MODE" = workloads ]; then
-  gc compute scp "$NAME:diffs.tgz" "$TMP/diffs.tgz" \
+  fetched=1
+  fetch_wl_results || fetched=0
+  if [ "$run_rc" -ne 0 ]; then
+    echo "bench_vm: remote run failed (exit $run_rc); fetched what exists in $OUT_DIR" >&2
+    if [ -s "$OUT_DIR/results.txt" ]; then cat "$OUT_DIR/results.txt"; fi
+    exit "$run_rc"
+  fi
+  if [ "$fetched" -ne 1 ]; then echo "bench_vm: could not fetch the results" >&2; exit 1; fi
+else
+  gc compute scp "$NAME:results.txt" "$OUT_DIR/results.txt" \
     --quiet --strict-host-key-checking=no "${GFLAGS[@]}" "${ZFLAG[@]}"
-  mkdir -p "$OUT_DIR/diffs"
-  tar -xzf "$TMP/diffs.tgz" -C "$OUT_DIR/diffs"
-  echo "==> saved $OUT_DIR/diffs/"
+  echo "==> saved $OUT_DIR/results.txt"
 fi
 echo
 cat "$OUT_DIR/results.txt"

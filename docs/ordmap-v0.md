@@ -181,16 +181,18 @@ C, and this doc records the numbers and the lever.
 
 ## 6. Pass criteria, fixed before any run
 
-Machine: the usual macOS arm64. `uptime` load below 4 before each series: at load 9.6 the
-native-runtime spread went from 1.8–6.8% to 14–19% (`docs/native-sprout-runtime-v0.md` Phase 0).
-Both binaries compile the **same** source tree (master's), and their outputs must be
-byte-identical, or the runs measure different work.
+Machine: the stage-3 comparison runs `just bench-vm-workloads <master> <head>` on the GCE VM
+(`docs/bench-vm.md`). The earlier screens ran on macOS arm64, with `uptime` load below 4 before
+each series: at load 9.6 the native-runtime spread went from 1.8–6.8% to 14–19%
+(`docs/native-sprout-runtime-v0.md` Phase 0). Both compilers compile **head's** tree, not master's:
+a later stage removes prelude names, so head's compiler rejects master's tree. Outputs must be equal
+with timings masked, or the runs measure different work.
 
 1. **Self-compile and the Phase 0 workloads** (`nqueens`, `http_log_middleware`, `gc_roots`).
-   Cycles and wall time (`time -l`), 9 interleaved runs per binary, both link modes. **Pass:**
-   each workload's median cycles at most **+2%** over the C `Dict` build. A fixed bound, not the
-   noise floor: a floor of up to 6.8% would let through a regression larger than the 4–5% gain
-   dict-representation-v0 §6 judged not worth chasing.
+   Wall time, 9 interleaved runs per binary, both link modes (`sep`, `wp`); CPU time is recorded.
+   **Pass:** each row's median wall time at most **+2%** over the C `Dict` build. A fixed bound,
+   not the noise floor: a floor of up to 6.8% would let through a regression larger than the 4–5%
+   gain dict-representation-v0 §6 judged not worth chasing.
 2. **The same with `SPROUT_OPT_OFF=spec`.** Recorded, not gated: what an unspecialised caller pays.
 3. **Allocation.** `SPROUT_DEBUG_ALLOC`, summing the `map=` and `sprout_obj=` counts
    (`docs/debugging.md`), and the GC cycle count. Recorded.

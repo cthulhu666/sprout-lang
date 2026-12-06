@@ -534,8 +534,10 @@ check "workloads happy: tarball has no docs/ or testsupport/ entry" \
 check "workloads happy: every shipped path exists at HEAD" \
   bash -c 'for p in $2; do git -C "$3" cat-file -e "HEAD:${p%/}" || exit 1; done' _ "$tarlist" "$wl_paths" "$ROOT"
 wl_sources_shipped() {
-  local w src
-  for w in $(lib bash -c 'echo $WL_NAMES'); do
+  local w src names
+  names="$(lib eval 'echo "$WL_NAMES"')"
+  [ -n "$names" ] || { echo "the remote script names no workloads" >&2; return 1; }
+  for w in $names; do
     src="$(lib wl_src "$w")" || { echo "no source for $w" >&2; return 1; }
     [ -f "$ROOT/$src" ] || { echo "$w: $src not in the repo" >&2; return 1; }
     grep -qx "$src" "$tarlist" || { echo "$w: $src not shipped" >&2; return 1; }
@@ -582,6 +584,12 @@ for at in create ssh scp run scp_back; do
     && ok "workloads fail at $at: nonzero exit, VM deleted by its own name" \
     || fail "workloads fail at $at: nonzero exit, VM deleted by its own name (rc=$CASE_RC)"
 done
+run_case wl_fail_run_fetches STUB_FAIL_AT=run
+NAME="$(created_name)"
+{ [ "$CASE_RC" -eq 1 ] && deleted_own_name && test -s "$T/out/$NAME/results.txt" && test -s "$T/out/$NAME/diffs/nqueens_sep.diff" \
+  && grep -q 'remote run failed (exit 1)' "$CASE_ERR"; } \
+  && ok "workloads: a failed remote run still fetches results.txt and diffs, exits with the remote status" \
+  || fail "workloads: a failed remote run still fetches results.txt and diffs, exits with the remote status (rc=$CASE_RC)"
 run_case wl_fail_list STUB_FAIL_AT=list
 { [ "$CASE_RC" -eq 1 ] && deleted_own_name && grep -q 'could not confirm' "$CASE_ERR"; } \
   && ok "workloads: list fails after a good run: exit 1, warning on stderr" \
@@ -656,6 +664,57 @@ tbl="$(WL="$T/wl" WL_ROWS="nqueens.sep nqueens.nospec" BENCH_REMOTE_LIB_ONLY=1 b
   && echo "$tbl" | grep -E '^nqueens\.nospec +2\.000 +2\.100 +\+5\.00% .*recorded, not gated$' > /dev/null; } \
   && ok "wl_table: medians, delta, spread; nospec marked not gated" \
   || { fail "wl_table: medians, delta, spread; nospec marked not gated"; echo "$tbl" | sed 's/^/    /'; }
+
+# A failed timed run: counted, not fatal; the table shows the runs that succeeded and the failures.
+WLF="$T/wlf"
+mkdir -p "$WLF/bin" "$WLF/samples" "$WLF/out" "$WLF/ll" "$WLF/diffs" "$WLF/head"
+printf '#!/bin/sh\nexit 7\n' > "$WLF/bin/A_nqueens_sep"
+chmod +x "$WLF/bin/A_nqueens_sep"
+# Not `lib`: it needs WL in the sourced shell, and `time -v` exists only with GNU time (the failure is what counts).
+wlf() { WL="$WLF" WL_HEAD="$WLF/head" WL_ROUNDS=3 BENCH_REMOTE_LIB_ONLY=1 bash -c '. "$1"; shift; "$@"' _ "$REMOTE" "$@"; }
+wlf wl_time_row A nqueens.sep 2> "$T/wlf.err"; rc=$?
+{ [ "$rc" -eq 0 ] && [ "$(wc -l < "$WLF/samples/A_nqueens.sep.fail" | tr -d ' ')" = 1 ] \
+  && [ ! -s "$WLF/samples/A_nqueens.sep.wall" ] && grep -q 'A nqueens.sep failed' "$T/wlf.err"; } \
+  && ok "failed timed run: returns 0, counted in the row's .fail file, no sample" \
+  || fail "failed timed run: returns 0, counted in the row's .fail file, no sample (rc=$rc)"
+echo 7 >> "$WLF/samples/A_nqueens.sep.fail"
+: > "$WLF/samples/A_nqueens.sep.wall"; : > "$WLF/samples/A_nqueens.sep.cpu"
+printf '1.000\n' > "$WLF/samples/B_nqueens.sep.wall"
+printf '2.000\n3.000\n' > "$WLF/samples/A_gc_roots.sep.wall"; printf '2.000\n' > "$WLF/samples/B_gc_roots.sep.wall"
+echo 7 >> "$WLF/samples/B_gc_roots.sep.fail"
+tbl="$(WL_ROWS="nqueens.sep gc_roots.sep" wlf wl_table wall wall 3)"
+{ echo "$tbl" | grep -E '^nqueens\.sep +- +1\.000 +n/a +- +- +1\.000 +1\.000 +FAILED A \(2/3 runs\)$' > /dev/null \
+  && echo "$tbl" | grep -E '^gc_roots\.sep +2\.500 +2\.000 +-20\.00% +2\.000 +3\.000 +2\.000 +2\.000 +FAILED B \(1/3 runs\)$' > /dev/null; } \
+  && ok "wl_table: no samples shows -, partial failures show FAILED side (k/n runs)" \
+  || { fail "wl_table: no samples shows -, partial failures show FAILED side (k/n runs)"; echo "$tbl" | sed 's/^/    /'; }
+
+# Self rows: a compiler that cannot compile head's tree is reported, not fatal.
+printf '#!/bin/sh\necho "error: unexpected token" >&2\nexit 3\n' > "$WLF/bin/A_self_sep"
+printf '#!/bin/sh\necho "define void @f()"\n' > "$WLF/bin/B_self_sep"
+chmod +x "$WLF/bin/A_self_sep" "$WLF/bin/B_self_sep"
+out="$(wlf wl_self_check sep 2>&1)"; rc=$?
+{ [ "$rc" -eq 1 ] && echo "$out" | grep -qF "self rows skipped: A failed to compile head's tree, sep mode (exit 3); see diffs/self_sep_A.err" \
+  && ! echo "$out" | grep -q 'B failed' && grep -q 'unexpected token' "$WLF/diffs/self_sep_A.err" \
+  && [ ! -e "$WLF/diffs/self_sep_B.err" ]; } \
+  && ok "self check: a failing side is reported with its exit status, stderr kept, status 1" \
+  || fail "self check: a failing side is reported with its exit status, stderr kept, status 1 (rc=$rc: $out)"
+printf '#!/bin/sh\necho "define void @f()"\n' > "$WLF/bin/A_self_sep"
+out="$(wlf wl_self_check sep 2>&1)"; rc=$?
+{ [ "$rc" -eq 0 ] && echo "$out" | grep -q 'identical IR'; } \
+  && ok "self check: equal IR is reported identical" || fail "self check: equal IR is reported identical (rc=$rc: $out)"
+printf '#!/bin/sh\necho "declare i64 @map_get(i64)"\necho "define void @f()"\n' > "$WLF/bin/A_self_sep"
+out="$(wlf wl_self_check sep 2>&1)"; rc=$?
+{ [ "$rc" -eq 0 ] && echo "$out" | grep -q 'IR DIFFERS (1 lines)' && grep -q 'map_get' "$WLF/diffs/self_sep.diff"; } \
+  && ok "self check: differing IR counts the changed lines and saves the diff" \
+  || fail "self check: differing IR counts the changed lines and saves the diff (rc=$rc: $out)"
+# A diff with no < or > line (what plain diff prints for a file it takes as binary) must not abort.
+mkdir -p "$T/fakediff"
+printf '#!/bin/sh\necho "Binary files $2 and $3 differ"\nexit 1\n' > "$T/fakediff/diff"
+chmod +x "$T/fakediff/diff"
+out="$(PATH="$T/fakediff:$PATH" wlf wl_self_check sep 2>&1)"; rc=$?
+{ [ "$rc" -eq 0 ] && echo "$out" | grep -q 'IR DIFFERS (0 lines)'; } \
+  && ok "self check: a diff without < or > lines counts 0 and does not abort" \
+  || fail "self check: a diff without < or > lines counts 0 and does not abort (rc=$rc: $out)"
 
 # A throwaway repo stands in for a ref that predates ab.sh's Linux support or lacks a shipped path.
 FX="$T/fx"
