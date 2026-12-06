@@ -874,8 +874,8 @@ the build-only run does.
 ## Dict and Set tree — `just dict-invariant-gate`
 
 Every `Dict` and `Set`, the compiler's own included, is the prelude's weight-balanced tree
-(`dtree_*` in `stdlib/prelude.sprout`; ordmap-v0 stage 3). `stdlib.ordmap` had an exported `valid`;
-the prelude exports nothing for it, and a wrong stored size feeds `dtree_balance`'s panic arms while a
+(`dtree_*` in `stdlib/prelude.sprout`; ordmap-v0 stage 3). The deleted `stdlib.ordmap` had an
+exported `valid`; the prelude exports nothing for it, and a wrong stored size feeds `dtree_balance`'s panic arms while a
 degenerate tree only recurses to its height, so a test that compares entries sees neither.
 `scripts/dict_invariant_gate.sh`, in `just test` (so `just dod`), `just gate` and `just ci-fast-gates`:
 
@@ -883,9 +883,13 @@ degenerate tree only recurses to its height, so a test that compares entries see
   `set_valid` appended (`tests/dict_invariant/valid.fragment`; same device as the stand-in roots in
   `scripts/package_resolution_gate.sh`). `tests/dict_invariant/corpus.spr` runs a seeded model corpus
   against a sorted association list and checks, after every step, the order, every stored size and the
-  balance bound (delta 3, ratio 2), `entries`, `keys`, `values`, `get` on every model key and the size. The
-  steps are random set/remove walks, ascending, descending and zigzag builds, each drained in two orders,
-  `++` and `set_union` and `set_diff` over every pairing of empty, 1, 2, 5, 17, 40 and 90 entries,
+  balance bound (delta 3, ratio 2), `entries`, `keys`, `values`, `get`/`get_or` on every model key,
+  `dict_size`, `dict_is_empty`, `dict_min_entry`/`max_entry`, and `dict_lookup_ge`, `dict_lookup_le` and
+  `dict_range` (against a scan of the model) at probe keys: keys below and above the model, five sampled
+  from it, and the key the step touched. A `Set` has the same checks with `set_min`/`max`/`is_empty`. The
+  steps are random set/remove/update walks, ascending, descending and zigzag builds, each drained in two
+  orders, `++`, `dict_union`, `dict_diff`, `dict_intersection` and `set_union`, `set_diff` and
+  `set_intersection` over every pairing of empty, 1, 2, 5, 17, 40 and 90 entries,
   `from_list`, `fmap` and the `Filterable` functions, and the prefix scan. The model code is generic in the
   key: the walks, the `++` grid and the `Set` walks and grid run again on `Int` keys from `-space/2` up, so
   an order that compared keys as text would disagree with the model. It tests the shipped code, not a copy
@@ -901,7 +905,9 @@ middle subtree"), `balance` (`6 * sl` for `3 * sl`) fails 2980 of 5256 steps, `r
 for `2 *`) fails 564. A plant that matches nothing exits non-zero, so a prelude edit that moves the text it
 breaks cannot turn the check vacuous silently. Never set in CI. Re-run on the generic tree (A2a, 8340
 steps with the `Int` half): `size` aborts the corpus the same way, `balance` fails 4343 steps, `rotation`
-fails 669.
+fails 669. The A2b operations were red-verified by breaking a copy of the prelude: `dict_range`'s upper
+bound (`>= 0` for `> 0`), `dict_lookup_ge`'s exact-match arm, `dict_intersection` dropping its key, and
+`dict_max_entry` answering `Nothing` fail 5808, 5808, 284 and 8930 of its 9712 steps.
 
 ## Compiling one long block — `just rooting-cost-gate`
 

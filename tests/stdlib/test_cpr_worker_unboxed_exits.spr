@@ -1,11 +1,9 @@
 import stdlib.test (check_eq, run_suite)
-import stdlib.ordmap (OrdMap)
-import stdlib.ordmap as ordmap
 import stdlib.string as string
 
 # A CPR worker returns a constructor exit unboxed (`ux_rewrite_worker`). These run the rewritten
 # workers, hit and miss: a list search, a payload that is a fresh heap string held across the
-# exit, an exit whose value has another use (it stays boxed), and `ordmap.get` on Int, String
+# exit, an exit whose value has another use (it stays boxed), and `dict_get` on Int, String
 # and pair keys. Small sizes, so the file also runs under SPROUT_GC_STRESS=1.
 
 fn find_first(xs: List Int, k: Int) -> Maybe Int =
@@ -58,38 +56,38 @@ fn probe_dflt(xs: List Int, k: Int, d: Maybe Int) -> Int =
   | Just v -> v
   | Nothing -> -1
 
-fn int_map(n: Int) -> OrdMap Int Int =
-  list_fold(\ (m, i) -> ordmap.set(i, i * 3, m), ordmap.empty(), range_to_list(range_up(1, n)))
+fn int_map(n: Int) -> Dict Int Int =
+  list_fold(\ (m, i) -> dict_set(i, i * 3, m), dict_empty(), range_to_list(range_up(1, n)))
 
 fn word(i: Int) -> String =
   string.concat("key", int_to_string(i))
 
-fn word_map(n: Int) -> OrdMap String String =
-  list_fold(\ (m, i) -> ordmap.set(word(i), string.concat("v", int_to_string(i)), m),
-            ordmap.empty(), range_to_list(range_up(1, n)))
+fn word_map(n: Int) -> Dict String String =
+  list_fold(\ (m, i) -> dict_set(word(i), string.concat("v", int_to_string(i)), m),
+            dict_empty(), range_to_list(range_up(1, n)))
 
-fn pair_map(n: Int) -> OrdMap (Int, Int) Int =
-  list_fold(\ (m, i) -> ordmap.set((i, i + 1), i * 5, m), ordmap.empty(), range_to_list(range_up(1, n)))
+fn pair_map(n: Int) -> Dict (Int, Int) Int =
+  list_fold(\ (m, i) -> dict_set((i, i + 1), i * 5, m), dict_empty(), range_to_list(range_up(1, n)))
 
-fn int_get(m: OrdMap Int Int, k: Int) -> Int =
-  match ordmap.get(k, m) with
+fn int_get(m: Dict Int Int, k: Int) -> Int =
+  match dict_get(k, m) with
   | Just v -> v
   | Nothing -> -1
 
-fn word_get(m: OrdMap String String, k: String) -> String =
-  match ordmap.get(k, m) with
+fn word_get(m: Dict String String, k: String) -> String =
+  match dict_get(k, m) with
   | Just v -> string.concat(v, "!")
   | Nothing -> "none"
 
-fn pair_get(m: OrdMap (Int, Int) Int, k: (Int, Int)) -> Int =
-  match ordmap.get(k, m) with
+fn pair_get(m: Dict (Int, Int) Int, k: (Int, Int)) -> Int =
+  match dict_get(k, m) with
   | Just v -> v
   | Nothing -> -1
 
-fn int_sum(m: OrdMap Int Int, lo: Int, hi: Int) -> Int =
+fn int_sum(m: Dict Int Int, lo: Int, hi: Int) -> Int =
   list_fold(\ (acc, k) -> acc + int_get(m, k), 0, range_to_list(range_up(lo, hi)))
 
-fn word_len_sum(m: OrdMap String String, lo: Int, hi: Int) -> Int =
+fn word_len_sum(m: Dict String String, lo: Int, hi: Int) -> Int =
   list_fold(\ (acc, k) -> acc + string.length(word_get(m, word(k))), 0, range_to_list(range_up(lo, hi)))
 
 fn main() -> Unit !{IO} =
@@ -112,14 +110,14 @@ fn main() -> Unit !{IO} =
     check_eq("mixed: parameter exit holds Nothing", probe_dflt([-1], 7, Nothing), -1),
     check_eq("mixed: miss", probe_dflt([1, 2, 3], 7, Just(99)), -1),
     check_eq("mixed: loops to the end of a long list", probe_dflt(big_list, 3000, Just(99)), 6000),
-    check_eq("ordmap Int: hit", int_get(im, 234), 702),
-    check_eq("ordmap Int: miss below", int_get(im, 0), -1),
-    check_eq("ordmap Int: miss above", int_get(im, 501), -1),
-    check_eq("ordmap Int: empty", int_get(ordmap.empty(), 1), -1),
-    check_eq("ordmap Int: sum", int_sum(im, 1, 600), 3 * (500 * 501 / 2) - 100),
-    check_eq("ordmap String: hit", word_get(wm, "key234"), "v234!"),
-    check_eq("ordmap String: miss", word_get(wm, "key501"), "none"),
-    check_eq("ordmap String: sum", word_len_sum(wm, 1, 600), 2792),
-    check_eq("ordmap pair: hit", pair_get(pm, (234, 235)), 1170),
-    check_eq("ordmap pair: miss", pair_get(pm, (234, 236)), -1)
+    check_eq("dict Int: hit", int_get(im, 234), 702),
+    check_eq("dict Int: miss below", int_get(im, 0), -1),
+    check_eq("dict Int: miss above", int_get(im, 501), -1),
+    check_eq("dict Int: empty", int_get(dict_empty(), 1), -1),
+    check_eq("dict Int: sum", int_sum(im, 1, 600), 3 * (500 * 501 / 2) - 100),
+    check_eq("dict String: hit", word_get(wm, "key234"), "v234!"),
+    check_eq("dict String: miss", word_get(wm, "key501"), "none"),
+    check_eq("dict String: sum", word_len_sum(wm, 1, 600), 2792),
+    check_eq("dict pair: hit", pair_get(pm, (234, 235)), 1170),
+    check_eq("dict pair: miss", pair_get(pm, (234, 236)), -1)
   ])

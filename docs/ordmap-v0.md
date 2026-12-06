@@ -1,9 +1,12 @@
 # `OrdMap`: an ordered map with any `Ord` key (v0, 2026-12-04)
 
 **Status:** approved 2026-12-04 for stages 1a, 1b and 2; stage 3 approved 2026-12-06 and landing as PRs
-A1, A2a, A2b and B (§5). A1 and A2a have landed and are in [spec-v0.md](spec-v0.md) (order, key
-retention, `Ord` keys); the rest is not normative until A2b. The design for the `BACKLOG.md` P2 **`Dict` counting helpers** (before A2a: **`Dict`/`Set` take only `String`
-keys**); if stage 3 lands, it withdraws [sorted-dict-v0.md](sorted-dict-v0.md).
+A1, A2a, A2b and B (§5). A1, A2a and A2b have landed and are in [spec-v0.md](spec-v0.md) (order,
+key retention, `Ord` keys, the `dict_*`/`set_*` API); B (deleting the C map) is not normative. It
+closed the `BACKLOG.md` P2 **`Dict` counting helpers** (before A2a: **`Dict`/`Set` take only `String`
+keys**) and withdrew [sorted-dict-v0.md](sorted-dict-v0.md). §§2 to 4 and 7 describe the stage 1
+modules `stdlib.ordmap` and `stdlib.ordset` as designed; A2b deleted them and moved their API and
+tests onto `Dict` and `Set`.
 A hash map is a later, separate design (§11).
 
 ## 1. Problem
@@ -183,20 +186,31 @@ Bridge, step 1).
   (type errors), and the invariant corpus again on `Int` keys. Golden IR: a `String` caller runs the
   code it ran on A1 (the `$spec_String` copy is A1's function); the unspecialised callers are the
   instance methods, which call `compare` through a dictionary. §6.1 passed (A2a results below).
-- **A2b: the API.** `dict_size`, `dict_union`, `dict_diff`, `dict_intersection`, `dict_update`,
+- ~~**A2b: the API.**~~ Landed. `dict_size`, `dict_union`, `dict_diff`, `dict_intersection`, `dict_update`,
   `dict_fold`, `dict_min_entry`, `dict_max_entry`, `dict_lookup_ge`, `dict_lookup_le`, `dict_range`,
   `dict_get_or`, `dict_is_empty`, `set_intersection`, `set_min`, `set_max`, `set_is_empty` and `Eq`,
   `Semigroup`, `Monoid` on `Set a`; `list.frequencies`; `stdlib.ordmap` and `ordset` are deleted and their
   tests move onto `Dict` and `Set`. No `Foldable (Dict k)`: it would make `member` and `any` type-check over
   the values (`member("k", d)` silently tests values), and collections-surface-v0 lists it as a non-goal.
-  `group_by` waits for list-toolkit-v0's `NonEmpty` groups.
+  `group_by` waits for list-toolkit-v0's `NonEmpty` groups. `singleton` is dropped
+  (`dict_set(k, v, dict_empty())`) and `valid` is not exported (the invariant gate covers it).
+  Argument order follows the prelude, collection last (`dict_update(key, f, dict)`,
+  `dict_get_or(key, fallback, dict)`), and `dict_union`, `dict_diff` and `dict_intersection` take
+  both operands in operand order, as `set_union`. A union or an intersection keeps the left key and
+  takes the right value, as `++` does (`dict_union` is `++`). `bundler`'s private `dict_get_or` is now
+  `dict_get_or_default`. `bench/ordmap` compared the module with the C `Dict`, which are now the
+  same tree, so it is deleted; the `ordmap_key_without_ord` fixture is covered by
+  `dict_key_without_ord`. Tests: `test_dict_ops.spr` and `test_set_ops.spr` (the old
+  `test_ordmap`/`test_ordset`, with the differential half replaced by a model of every operation),
+  and the invariant corpus now checks `dict_range`, `dict_lookup_ge`/`le`, `dict_min_entry`/
+  `max_entry`, `dict_size`, `dict_update` and the three bulk operations after every step.
 - ~~**B: delete the C map**~~ landed: `bst_*`, the 11 functions, `SPROUT_HEAP_MAP`, the `map=` census
   fields and their readers, and the C tests that used them. C only, no reseed.
 - **If A2a fails §6.1**, A1 stays (the `String`-keyed tree), B still lands, and generic keys wait on the
   lever, recorded here.
 - **Closes.** A1: the P3 **`Dict` and `Set` box their map** and the P2 **`Dict` order is relied on but
   never promised** (the spec promises it), and withdraws `sorted-dict-v0.md`. A2a: the keys half of the
-  P2 **`Dict`/`Set` take only `String` keys**, which A2b closes as **`Dict` counting helpers**.
+  P2 **`Dict`/`Set` take only `String` keys**; A2b closes the other half, **`Dict` counting helpers**.
 
 *A1 results, 2026-12-06* (`just bench-vm-workloads`, §6.1; GCE VM c4a-standard-2, Neoverse-V2, 2
 CPUs, base d03c1e7b against head ba6804c7, 9 interleaved rounds, load 0.47 to 1.00). Outputs equal
@@ -276,7 +290,8 @@ with timings masked, or the runs measure different work.
 
 ## 7. Tests
 
-- `tests/stdlib/test_ordmap.spr` and `test_ordset.spr`: every function; `Int`, `String`, tuple and
+- `tests/stdlib/test_dict_ops.spr` and `test_set_ops.spr` (stage 1: `test_ordmap.spr` and
+  `test_ordset.spr`): every function; `Int`, `String`, tuple and
   `deriving (Ord)` keys; empty maps, duplicate inserts, removing a missing key; the ordered-only
   queries at their boundaries (empty prefix, no match, a prefix that is a whole key).
 - A model test: a seeded corpus of inserts, removes, `union`, `difference`, `intersection` and

@@ -1,11 +1,9 @@
 import stdlib.test (check_eq, run_suite)
-import stdlib.ordmap (OrdMap)
-import stdlib.ordmap as ordmap
 import stdlib.string as string
 
 # A CPR worker loops on its own tail self-calls (`tco_rewrite_worker`). These run the rewritten
 # workers: a search over a million cells that must not grow the stack, a heap payload carried
-# out of the loop, and `ordmap.get` on Int and String keys, whose `Bin` arm is a `let` and an
+# out of the loop, and `dict_get` on Int and String keys, whose `DictBin` arm is a `let` and an
 # if-chain. The IR shape is pinned in tests/stdlib/compiler/test_ir_worker_self_tco.spr.
 
 # Two arms, the second an if-chain: the worker takes the multi-arm path, not the unboxed one.
@@ -31,30 +29,30 @@ fn probe_label(xs: List Int, k: Int) -> String =
   | Just s -> s
   | Nothing -> "none"
 
-fn int_map(n: Int) -> OrdMap Int Int =
-  list_fold(\ (m, i) -> ordmap.set(i, i * 3, m), ordmap.empty(), range_to_list(range_up(1, n)))
+fn int_map(n: Int) -> Dict Int Int =
+  list_fold(\ (m, i) -> dict_set(i, i * 3, m), dict_empty(), range_to_list(range_up(1, n)))
 
 fn word(i: Int) -> String =
   string.concat("key", int_to_string(i))
 
-fn word_map(n: Int) -> OrdMap String Int =
-  list_fold(\ (m, i) -> ordmap.set(word(i), i * 7, m), ordmap.empty(), range_to_list(range_up(1, n)))
+fn word_map(n: Int) -> Dict String Int =
+  list_fold(\ (m, i) -> dict_set(word(i), i * 7, m), dict_empty(), range_to_list(range_up(1, n)))
 
-fn int_get(m: OrdMap Int Int, k: Int) -> Int =
-  match ordmap.get(k, m) with
+fn int_get(m: Dict Int Int, k: Int) -> Int =
+  match dict_get(k, m) with
   | Just v -> v
   | Nothing -> -1
 
-fn word_get(m: OrdMap String Int, k: String) -> Int =
-  match ordmap.get(k, m) with
+fn word_get(m: Dict String Int, k: String) -> Int =
+  match dict_get(k, m) with
   | Just v -> v
   | Nothing -> -1
 
 # The sum of `get` over every key in `lo..hi`, hits and misses alike.
-fn int_sum(m: OrdMap Int Int, lo: Int, hi: Int) -> Int =
+fn int_sum(m: Dict Int Int, lo: Int, hi: Int) -> Int =
   list_fold(\ (acc, k) -> acc + int_get(m, k), 0, range_to_list(range_up(lo, hi)))
 
-fn word_sum(m: OrdMap String Int, lo: Int, hi: Int) -> Int =
+fn word_sum(m: Dict String Int, lo: Int, hi: Int) -> Int =
   list_fold(\ (acc, k) -> acc + word_get(m, word(k)), 0, range_to_list(range_up(lo, hi)))
 
 fn main() -> Unit !{IO} =
@@ -68,16 +66,16 @@ fn main() -> Unit !{IO} =
     check_eq("list: empty", probe([], 5), -1),
     check_eq("label: found at the end", probe_label(big, 1000000), "n1000000"),
     check_eq("label: not found", probe_label(big, 0), "none"),
-    check_eq("ordmap Int: hit", int_get(im, 1234), 3702),
-    check_eq("ordmap Int: first", int_get(im, 1), 3),
-    check_eq("ordmap Int: last", int_get(im, 3000), 9000),
-    check_eq("ordmap Int: miss below", int_get(im, 0), -1),
-    check_eq("ordmap Int: miss above", int_get(im, 3001), -1),
-    check_eq("ordmap Int: empty", int_get(ordmap.empty(), 1), -1),
-    check_eq("ordmap Int: sum over hits and misses", int_sum(im, 1, 3500), 3 * (3000 * 3001 / 2) - 500),
-    check_eq("ordmap String: hit", word_get(wm, "key1234"), 8638),
-    check_eq("ordmap String: first", word_get(wm, "key1"), 7),
-    check_eq("ordmap String: miss", word_get(wm, "key3001"), -1),
-    check_eq("ordmap String: miss, no prefix", word_get(wm, "zzz"), -1),
-    check_eq("ordmap String: sum over hits and misses", word_sum(wm, 1, 3500), 7 * (3000 * 3001 / 2) - 500)
+    check_eq("dict Int: hit", int_get(im, 1234), 3702),
+    check_eq("dict Int: first", int_get(im, 1), 3),
+    check_eq("dict Int: last", int_get(im, 3000), 9000),
+    check_eq("dict Int: miss below", int_get(im, 0), -1),
+    check_eq("dict Int: miss above", int_get(im, 3001), -1),
+    check_eq("dict Int: empty", int_get(dict_empty(), 1), -1),
+    check_eq("dict Int: sum over hits and misses", int_sum(im, 1, 3500), 3 * (3000 * 3001 / 2) - 500),
+    check_eq("dict String: hit", word_get(wm, "key1234"), 8638),
+    check_eq("dict String: first", word_get(wm, "key1"), 7),
+    check_eq("dict String: miss", word_get(wm, "key3001"), -1),
+    check_eq("dict String: miss, no prefix", word_get(wm, "zzz"), -1),
+    check_eq("dict String: sum over hits and misses", word_sum(wm, 1, 3500), 7 * (3000 * 3001 / 2) - 500)
   ])

@@ -4682,11 +4682,42 @@ The concrete per-container forms are `list_filter_map`/`vec_filter_map` and
 
 `Dict k v` and `Set a` are persistent and ordered. A key is any type with an `Ord` instance:
 `String`, `Int`, `Double`, a tuple of such types, or a type with `deriving (Ord)`. `dict_get`,
-`dict_member`, `dict_set`, `dict_remove`, `dict_from_list`, `set_insert`, `set_member`,
-`set_remove`, `set_union`, `set_diff` and `set_from_list` require `Ord` of the key type, and a
-call with a key type that has none is a type error naming the missing instance. A dict literal
-`{foo: 1}` has `String` keys. Lookup, insert and remove are O(log n); `set_size` is O(1), and the
-entry count of a `Dict` is `vec_length(dict_keys(d))`, O(n).
+`dict_member`, `dict_set`, `dict_remove`, `dict_update`, `dict_get_or`, `dict_union`,
+`dict_diff`, `dict_intersection`, `dict_lookup_ge`, `dict_lookup_le`, `dict_range`,
+`dict_from_list`, `set_insert`, `set_member`, `set_remove`, `set_union`, `set_diff`,
+`set_intersection` and `set_from_list` require `Ord` of the key type, and a call with a key type
+that has none is a type error naming the missing instance. A dict literal `{foo: 1}` has
+`String` keys. Lookup, insert, update and remove are O(log n); `dict_size`, `set_size`,
+`dict_is_empty` and `set_is_empty` are O(1).
+
+The `dict_*` and `set_*` functions take the collection last (`dict_get(key, dict)`,
+`dict_update(key, f, dict)`, `dict_get_or(key, fallback, dict)`, `dict_range(lo, hi, dict)`), as
+`vec_get_or`. The ones with two collections take both in operand order, as `set_union`:
+`dict_union(left, right)`, `dict_diff(left, right)`, `dict_intersection(left, right)`,
+`set_intersection(xs, ys)`. `dict_diff` and `set_diff` put the minuend first, against the
+data-last rule, as `list_diff`.
+
+| function | result |
+|---|---|
+| `dict_size(d)`, `dict_is_empty(d)` | the entry count; whether it is 0 |
+| `dict_get_or(k, fallback, d)` | the value bound to `k`, else `fallback` |
+| `dict_update(k, f, d)` | `f` sees the value bound to `k` (`Just v`) or `Nothing`, and answers the new one: `Just w` binds `k` to `w`, `Nothing` removes `k` (or leaves it unbound) |
+| `dict_fold(step, init, d)` | `step(acc, key, value)` over the entries in ascending key order |
+| `dict_union(l, r)` | the entries of both; a shared key keeps `l`'s key and takes `r`'s value; the same as `l ++ r` |
+| `dict_diff(l, r)` | the entries of `l` whose key is not bound in `r` |
+| `dict_intersection(l, r)` | the keys bound in both: `l`'s key, `r`'s value |
+| `dict_min_entry(d)`, `dict_max_entry(d)` | `Just((key, value))` of the smallest or largest key; `Nothing` when empty |
+| `dict_lookup_ge(k, d)` | the entry with the smallest key `>= k` (`k` itself if bound); `Nothing` when every key is below `k` |
+| `dict_lookup_le(k, d)` | the entry with the largest key `<= k` (`k` itself if bound); `Nothing` when every key is above `k` |
+| `dict_range(lo, hi, d)` | a `Vec` of the entries with `lo <= key <= hi`, both bounds inclusive, in ascending key order; empty when `lo > hi` |
+| `set_intersection(xs, ys)` | the elements in both; `xs`'s copy is kept |
+| `set_min(s)`, `set_max(s)` | `Just` the smallest or largest element; `Nothing` when empty |
+| `list.frequencies(xs)` | a `Dict k Int` (`stdlib.list`): each element of `xs` and its count, ascending |
+
+`dict_lookup_ge`, `dict_lookup_le` and `dict_range` return the stored key. `dict_min_entry`,
+`dict_max_entry`, `dict_lookup_ge`, `dict_lookup_le` and `dict_range` cost O(log n)
+(`dict_range` O(log n + k) for k results), `dict_union`, `dict_diff` and `dict_intersection`
+O(m log(n/m + 1)) for operands of m <= n entries, and `dict_update` one O(log n) walk.
 
 **Order is promised.** `dict_keys`, `dict_values`, `dict_entries`, `dict_entries_with_prefix`,
 `set_to_list` and `to_string` walk the keys ascending by `compare`: `Int` keys in numeric order
@@ -4697,8 +4728,10 @@ order.
 
 **A key is kept as first stored.** `dict_set` of a key that is present replaces the value and
 keeps the stored key; `set_insert` of a present element returns the set unchanged;
-`dict_from_list` and `set_from_list` keep the first key and the last value; `++` and
-`set_union` keep the left operand's key, and `++` takes the right operand's value.
+`dict_update` of a key that is present keeps the stored key too; `dict_from_list` and
+`set_from_list` keep the first key and the last value; `++`, `dict_union` and `dict_intersection`
+keep the left operand's key and take the right operand's value, and `set_union` and
+`set_intersection` keep the left operand's element.
 `dict_remove` and `set_remove` of an absent key return their input unchanged. Keys that compare
 equal but print differently show it: `-0.0` and `0.0` are `Eq` and `Ord`-equal, so a `Dict` set at
 both has the one key that was stored first. At `String`, only the values, the sizes and the order
@@ -4708,6 +4741,9 @@ show it.
 (The C map this replaced used that value as its "absent" marker and read it as missing.)
 
 ### `Dict` instances
+
+`Set a` has `Eq` (needs `Eq a`), `ToString`, `Semigroup` and `Monoid` (`Ord a`; `++` is
+`set_union`, `empty()` is `set_empty()`).
 
 `Dict k` has `Functor` and `Filterable` instances, and `Dict k v` has `Eq`, `ToString`,
 `Semigroup` and `Monoid` (`Eq` needs `Eq k` and `Eq v`, `ToString` needs `ToString k` and

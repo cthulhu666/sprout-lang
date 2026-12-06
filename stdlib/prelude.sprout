@@ -658,16 +658,18 @@ export fn vec_from_list(xs: List a) -> Vec a =
 
 # --- Dict and Set: a weight-balanced tree keyed by any Ord type ---
 #
-# `stdlib.ordmap`'s tree (Adams 1993). Every node stores its subtree's size; `delta = 3`,
+# A weight-balanced tree (Adams 1993). Every node stores its subtree's size; `delta = 3`,
 # `ratio = 2` (Hirai and Yamamoto 2011). INVARIANTS: every key of the left subtree is below the
 # node's key and every key of the right is above it; the stored size is the entry count; where
 # the subtrees hold more than one entry between them, neither is more than 3 times the other.
 # `dtree_balance` restores the last after one insert or remove, `dtree_link` and `dtree_link2`
 # after a join. `just dict-invariant-gate` checks all three after every step of a model corpus.
 #
-# KEYS: an entry's key is the one first stored. Replacing a value keeps it, `dict_set` and
-# `++` included, as the C map did. `Eq`-equal keys that print differently (`-0.0` and `0.0`)
-# show it; at `String` only the values, sizes and order do. Keys are compared with `compare`.
+# KEYS: an entry's key is the one first stored. Replacing a value keeps it: `dict_set`,
+# `dict_update`, and `dict_union`/`dict_intersection` (`++`), which keep the left tree's key and
+# take the right tree's value, as the C map did. `Eq`-equal keys that print differently (`-0.0`
+# and `0.0`) show it; at `String` only the values, sizes and order do. Keys are compared with
+# `compare`.
 
 fn dtree_size(m: Dict k v) -> Int =
   match m with
@@ -850,6 +852,87 @@ fn dtree_difference(left: Dict k v, right: Dict k w) -> Dict k v where Ord k =
           let (ll, _, lr) = dtree_split_lookup(key, left)
           in dtree_link2(dtree_difference(ll, rl), dtree_difference(lr, rr))
 
+# The keys bound in both trees: the left tree's key, the right tree's value, as `dtree_union`.
+fn dtree_intersection(left: Dict k v, right: Dict k v) -> Dict k v where Ord k =
+  match right with
+  | DictTip -> DictTip
+  | DictBin _ key value rl rr ->
+      match left with
+      | DictTip -> DictTip
+      | DictBin _ _ _ _ _ ->
+          let (ll, found, lr) = dtree_split_lookup(key, left)
+              kept_l = dtree_intersection(ll, rl)
+              kept_r = dtree_intersection(lr, rr)
+          in match found with
+             | Just stored -> dtree_link(stored, value, kept_l, kept_r)
+             | Nothing -> dtree_link2(kept_l, kept_r)
+
+# `f` sees the current value, or `Nothing`, and answers the new one: `Just` binds the key (a
+# present key keeps its stored key, as `dtree_set`), `Nothing` removes it or leaves it unbound.
+fn dtree_update(key: k, f: Maybe v -> Maybe v, m: Dict k v) -> Dict k v where Ord k =
+  match m with
+  | DictTip ->
+      match f(Nothing) with
+      | Just v -> DictBin(1, key, v, DictTip, DictTip)
+      | Nothing -> DictTip
+  | DictBin sz k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then dtree_balance(k2, v2, dtree_update(key, f, l), r)
+         else if c > 0 then dtree_balance(k2, v2, l, dtree_update(key, f, r))
+         else
+           match f(Just(v2)) with
+           | Just v -> DictBin(sz, k2, v, l, r)
+           | Nothing -> dtree_glue(l, r)
+
+fn dtree_fold(step: local b -> k -> v -> b, init: b, m: Dict k v) -> b =
+  match m with
+  | DictTip -> init
+  | DictBin _ key value l r -> dtree_fold(step, step(dtree_fold(step, init, l), key, value), r)
+
+fn dtree_min_entry(m: Dict k v) -> Maybe(k, v) =
+  match m with
+  | DictTip -> Nothing
+  | DictBin _ key value l _ ->
+      match l with
+      | DictTip -> Just((key, value))
+      | DictBin _ _ _ _ _ -> dtree_min_entry(l)
+
+fn dtree_max_entry(m: Dict k v) -> Maybe(k, v) =
+  match m with
+  | DictTip -> Nothing
+  | DictBin _ key value _ r ->
+      match r with
+      | DictTip -> Just((key, value))
+      | DictBin _ _ _ _ _ -> dtree_max_entry(r)
+
+# `best` is the smallest entry at or above `key` seen so far on the way down.
+fn dtree_lookup_ge(key: k, m: Dict k v, best: Maybe (k, v)) -> Maybe(k, v) where Ord k =
+  match m with
+  | DictTip -> best
+  | DictBin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then dtree_lookup_ge(key, l, Just((k2, v2)))
+         else if c > 0 then dtree_lookup_ge(key, r, best)
+         else Just((k2, v2))
+
+fn dtree_lookup_le(key: k, m: Dict k v, best: Maybe (k, v)) -> Maybe(k, v) where Ord k =
+  match m with
+  | DictTip -> best
+  | DictBin _ k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then dtree_lookup_le(key, l, best)
+         else if c > 0 then dtree_lookup_le(key, r, Just((k2, v2)))
+         else Just((k2, v2))
+
+# Walks right to left, so consing builds the ascending list.
+fn dtree_range_onto(lo: k, hi: k, m: Dict k v, acc: List (k, v)) -> List(k, v) where Ord k =
+  match m with
+  | DictTip -> acc
+  | DictBin _ key value l r ->
+      if compare(key, lo) < 0 then dtree_range_onto(lo, hi, r, acc)
+      else if compare(key, hi) > 0 then dtree_range_onto(lo, hi, l, acc)
+      else dtree_range_onto(lo, hi, l, Cons((key, value), dtree_range_onto(lo, hi, r, acc)))
+
 fn dtree_keys_onto(m: Dict k v, acc: List k) -> List k =
   match m with
   | DictTip -> acc
@@ -955,6 +1038,68 @@ export fn dict_entries(dict: Dict k v) -> Vec(k, v) =
 export fn dict_entries_with_prefix(prefix: String, dict: Dict String v) -> Vec (String, v) =
   vec_from_list(dtree_prefix_onto(prefix, dict, Nil))
 
+# O(1): the size is stored.
+export fn dict_size(dict: Dict k v) -> Int =
+  dtree_size(dict)
+
+# O(1).
+export fn dict_is_empty(dict: Dict k v) -> Bool =
+  match dict with
+  | DictTip -> true
+  | DictBin _ _ _ _ _ -> false
+
+# O(log n): `fallback` when `key` is unbound.
+export fn dict_get_or(key: k, fallback: v, dict: Dict k v) -> v where Ord k =
+  match dtree_get(key, dict) with
+  | Just v -> v
+  | Nothing -> fallback
+
+# O(log n): `f` sees the value bound to `key`, or `Nothing`, and answers the new one: `Just` binds
+# the key (a bound key keeps its stored key), `Nothing` removes it or leaves it unbound.
+export fn dict_update(key: k, f: Maybe v -> Maybe v, dict: Dict k v) -> Dict k v where Ord k =
+  dtree_update(key, f, dict)
+
+# O(n): `step` sees each entry in ascending key order, accumulator first.
+export fn dict_fold(step: local b -> k -> v -> b, init: b, dict: Dict k v) -> b =
+  dtree_fold(step, init, dict)
+
+# O(m log(n/m + 1)) for m <= n: the same as `left ++ right`, a shared key keeping `left`'s key and
+# taking `right`'s value. Both operands, not data-last, as `set_union`.
+export fn dict_union(left: Dict k v, right: Dict k v) -> Dict k v where Ord k =
+  dtree_union(left, right)
+
+# O(m log(n/m + 1)) for m <= n: the entries of `left` whose key is not bound in `right`. Minuend
+# first, against the data-last rule, as `set_diff` and `list_diff`: `d |> dict_diff(e)` is `e`
+# minus `d`.
+export fn dict_diff(left: Dict k v, right: Dict k w) -> Dict k v where Ord k =
+  dtree_difference(left, right)
+
+# O(m log(n/m + 1)) for m <= n: the keys bound in both, each with `left`'s key and `right`'s
+# value, as `dict_union`.
+export fn dict_intersection(left: Dict k v, right: Dict k v) -> Dict k v where Ord k =
+  dtree_intersection(left, right)
+
+# O(log n): the entry with the smallest key.
+export fn dict_min_entry(dict: Dict k v) -> Maybe(k, v) =
+  dtree_min_entry(dict)
+
+# O(log n): the entry with the largest key.
+export fn dict_max_entry(dict: Dict k v) -> Maybe(k, v) =
+  dtree_max_entry(dict)
+
+# O(log n): the entry with the smallest key at or above `key` (`>=`), the stored key.
+export fn dict_lookup_ge(key: k, dict: Dict k v) -> Maybe(k, v) where Ord k =
+  dtree_lookup_ge(key, dict, Nothing)
+
+# O(log n): the entry with the largest key at or below `key` (`<=`), the stored key.
+export fn dict_lookup_le(key: k, dict: Dict k v) -> Maybe(k, v) where Ord k =
+  dtree_lookup_le(key, dict, Nothing)
+
+# O(log n + k) for k entries: the entries with `lo <= key <= hi`, both bounds inclusive, in
+# ascending key order. Empty when `lo` is above `hi`.
+export fn dict_range(lo: k, hi: k, dict: Dict k v) -> Vec(k, v) where Ord k =
+  vec_from_list(dtree_range_onto(lo, hi, dict, Nil))
+
 # A `Set` is a `Dict` with no values.
 
 # O(1).
@@ -998,6 +1143,34 @@ export fn set_diff(xs: Set a, ys: Set a) -> Set a where Ord a =
   | Set xt ->
       match ys with
       | Set yt -> Set(dtree_difference(xt, yt))
+
+# O(m log(n/m + 1)) for m <= n, where n = |xs|, m = |ys|. A shared element keeps xs's copy.
+export fn set_intersection(xs: Set a, ys: Set a) -> Set a where Ord a =
+  match xs with
+  | Set xt ->
+      match ys with
+      | Set yt -> Set(dtree_intersection(xt, yt))
+
+# O(log n): the smallest element.
+export fn set_min(s: Set a) -> Maybe a =
+  match s with
+  | Set t ->
+      match dtree_min_entry(t) with
+      | Just (x, _) -> Just(x)
+      | Nothing -> Nothing
+
+# O(log n): the largest element.
+export fn set_max(s: Set a) -> Maybe a =
+  match s with
+  | Set t ->
+      match dtree_max_entry(t) with
+      | Just (x, _) -> Just(x)
+      | Nothing -> Nothing
+
+# O(1).
+export fn set_is_empty(s: Set a) -> Bool =
+  match s with
+  | Set t -> dict_is_empty(t)
 
 # O(log n): path-copies the search path and rebalances. An absent element returns `xs` itself.
 export fn set_remove(target: a, xs: Set a) -> Set a where Ord a =
@@ -1442,6 +1615,11 @@ instance Eq (Dict k v) where Eq k, Eq v
   fn eq(left: Dict k v, right: Dict k v) -> Bool =
     dict_eq(dict_entries(left), dict_entries(right))
 
+# Equal sizes and equal elements in order. O(n).
+instance Eq (Set a) where Eq a
+  fn eq(left: Set a, right: Set a) -> Bool =
+    set_size(left) == set_size(right) && set_to_list(left) == set_to_list(right)
+
 instance ToString Double
   fn to_string(value: Double) -> String =
     double_to_string(value)
@@ -1812,6 +1990,16 @@ instance Monoid (Dict k v) where Ord k
   fn empty() -> Dict k v = dict_empty()
   fn concat_all(xs: List (Dict k v)) -> Dict k v =
     list_fold(\ (acc, d) -> acc ++ d, dict_empty(), xs)
+
+# O(m log(n/m + 1)): `set_union`; a shared element keeps the left set's copy.
+instance Semigroup (Set a) where Ord a
+  fn append(left: Set a, right: Set a) -> Set a =
+    set_union(left, right)
+
+instance Monoid (Set a) where Ord a
+  fn empty() -> Set a = set_empty()
+  fn concat_all(xs: List (Set a)) -> Set a =
+    list_fold(\ (acc, s) -> set_union(acc, s), set_empty(), xs)
 
 # O(n): the elements in fold order.
 fn foldable_to_list(xs: f a) -> List a where Foldable f =

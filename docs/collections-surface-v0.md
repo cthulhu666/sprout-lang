@@ -40,14 +40,16 @@ verb; `List`/`Vec` parity wherever the reason for a function applies to both; no
 down, per element or per call.
 
 Non-goals:
-- **Changing `dict_*` or `set_*` beyond `dict_size` and `dict_get_or`.** Both sit on one runtime
-  map and face a pending change: generic keys on an ordered tree
-  ([ordmap-v0.md](ordmap-v0.md), which replaces the sorted split of
-  [sorted-dict-v0.md](sorted-dict-v0.md) if its stage 3 lands). No renames, moves or
-  other additions until those land, so their surface moves once. `dict_entries_with_prefix`
-  stays in the prelude on the same ground.
+- **Changing `dict_*` or `set_*` beyond `dict_size` and `dict_get_or`.** *Landed:* the surface
+  moved once, in [ordmap-v0.md](ordmap-v0.md) stage 3 (A2b), which added `dict_size`,
+  `dict_get_or` and the rest of that API (spec §"`Dict` and `Set`: order and keys"). It made
+  `Dict` and `Set` one Sprout tree over any `Ord` key, and withdrew
+  [sorted-dict-v0.md](sorted-dict-v0.md). No renames or moves of the existing names.
+  `dict_entries_with_prefix` stays in the prelude.
 - **`range_*`**, beyond the `range_count` rename.
-- `Foldable Dict`/`Set`, whose fold order is sorted-dict-v0's open question.
+- `Foldable Dict`/`Set`. A `Dict` is ordered now, but a `Foldable (Dict k)` would make `member`,
+  `any` and `count` type-check over the values (`member("k", d)` would test values, not keys);
+  `dict_fold` folds the entries instead.
 - Generic `length`/`is_empty` (BACKLOG P3 **Deferred non-goals**: O(n) on `Vec` without
   per-instance methods).
 - Builders (`list_builder_*`, `bytes.builder_*`), whose verbs name what they append.
@@ -144,7 +146,8 @@ function (spec §3.1), so a function the prelude uses internally keeps a private
 sequence is `push` (as `linvec.push` and `mutvec_push` already are) or `prepend`. Size is
 `length` on a sequence (`List`, `Vec`, `IntRange`, `LinVec`, `MutVec`) and `size` on a keyed or
 unordered collection (`Dict`, `Set`, `LinHeap`), as in all three languages of §3. `Vec` and `Set`
-convert both ways with `List`; `Dict` waits with the rest of its surface (§2).
+convert both ways with `List`; `Dict` has `dict_from_list` and `dict_entries`, and `dict_size`
+since ordmap-v0 stage 3 A2b.
 
 **R4. Parity follows the reason.** When R1 gives `List` a concrete function and the same reason
 holds for `Vec`, `Vec` gets it too, and the other way round.
@@ -163,7 +166,7 @@ after specialisation (§8 stage 2). The rest do not depend on speed.
 | `vec_each` | new | add | R4 (`list_each`: no generic) |
 | `vec_flat_map` | new | add | R4 (`list_flat_map`: `local`) |
 | `list_is_empty`, `vec_is_empty` | new | add | R2 core (size and emptiness) |
-| `dict_size`, `dict_get_or` | new | add | R2 core, R3; gaps in §1 |
+| `dict_size`, `dict_get_or` | new | added (ordmap-v0 stage 3 A2b), data-last | R2 core, R3; gaps in §1 |
 | `sum`, `sum_by` | new | added per type, Foldable-generic: [sum-product-v0.md](sum-product-v0.md) | replaces `vec_sum*` once D5 lands |
 | `list_union`, `list_diff`, `list_dedup`, `list_add_unique` | 96 | move → `list.union`, … | R2 |
 | `vec_slice` | 17 | move → `vector.slice`; add `vector.take`, `drop`, `last` | R2 |
@@ -179,9 +182,11 @@ after specialisation (§8 stage 2). The rest do not depend on speed.
 included.
 
 Hand-written copies that the new names replace are deleted in the stage that adds the name:
-`list_is_empty` (`lint_rules`) and `dict_get_or` (`bundler`, whose `(key, dict, default)` order
-flips to data-last `(key, default, dict)`) in stage 3, and `list_nth_or` (`infer`, which
-returns a default where `list.get` returns `Maybe`) in stage 4.
+`list_is_empty` (`lint_rules`) in stage 3, and `list_nth_or` (`infer`, which
+returns a default where `list.get` returns `Maybe`) in stage 4. `bundler`'s `dict_get_or`
+(`(key, dict, default)` order) collided with the new prelude name, so A2b renamed it
+`dict_get_or_default`; its 11 call sites still use the old order, and moving them to the
+prelude's `(key, default, dict)` is open.
 
 Beyond the `mutvec_len` rename, `stdlib.mutable`'s style (prefixed, receiver-first) is a
 migration of its own and not part of this design.
