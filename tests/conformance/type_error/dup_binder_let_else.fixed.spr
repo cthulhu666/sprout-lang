@@ -1,0 +1,3 @@
+fn pick(m: Maybe (Int, Int)) -> Int =
+  let Just(_, a) = m else 0
+  in a

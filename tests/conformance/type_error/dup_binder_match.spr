@@ -1,0 +1,7 @@
+# A pattern binds each name at most once (spec §5.5). Before this was an error the last
+# binding won: this printed 2.
+
+fn pick(t: (Int, Int)) -> Int =
+  match t with
+  | (a, a) -> a
+#~^ ERROR

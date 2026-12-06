@@ -2189,6 +2189,10 @@ theorem build_wp {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CStat
     Wp (f.build tab m) Q s := by
   unfold FnInfo.build
   dsimp only
+  -- the duplicate-parameter check: a repeat rejects, so only the other branch carries the proof
+  split
+  rotate_left
+  · exact Wp.bind (Wp.reject' _ _)
   refine Wp.bind (Wp.forIn_list (Q := fun ps s1 => Wp (do
       let (r, e) ← match f.sig with
         | some (t, e) =>

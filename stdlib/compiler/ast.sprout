@@ -89,6 +89,40 @@ fn pattern_names_list_go(pats: List Pattern, acc: List String) -> List String =
   | Nil -> acc
   | Cons p rest -> pattern_names_list_go(rest, pattern_names_go(p, acc))
 
+# The first name a pattern binds a second time, with the position of that second
+# occurrence, in source order; `Nothing` when each name is bound once (spec §5.5).
+# O(n log n) in pattern node count.
+export fn pattern_dup_binder(pat: Pattern) -> Maybe (String, source.SourcePos) =
+  match dup_scan(pat, set_empty()) with
+  | DupFound name pos -> Just((name, pos))
+  | DupClear _ -> Nothing
+
+# DupClear carries the names bound so far.
+type DupScan =
+  | DupFound String source.SourcePos
+  | DupClear Set
+
+fn dup_scan(pat: Pattern, seen: Set) -> DupScan =
+  match pat with
+  | VarPattern name pos ->
+      if set_member(name, seen) then DupFound(name, pos) else DupClear(set_insert(name, seen))
+  | WildcardPattern _ -> DupClear(seen)
+  | IntPattern _ _ -> DupClear(seen)
+  | BoolPattern _ _ -> DupClear(seen)
+  | StringPattern _ _ -> DupClear(seen)
+  | CharPattern _ _ -> DupClear(seen)
+  | UnitPattern _ -> DupClear(seen)
+  | TuplePattern pats _ -> dup_scan_list(pats, seen)
+  | ConstructorPattern _ pats _ -> dup_scan_list(pats, seen)
+
+fn dup_scan_list(pats: List Pattern, seen: Set) -> DupScan =
+  match pats with
+  | Nil -> DupClear(seen)
+  | Cons p rest ->
+      match dup_scan(p, seen) with
+      | DupFound name pos -> DupFound(name, pos)
+      | DupClear seen2 -> dup_scan_list(rest, seen2)
+
 # Refutable means "can fail to match a value of its type". Conservative without
 # type information: a constructor is refutable even for a single-constructor type,
 # and a literal always is. `()` is the sole value of `Unit`, so it is not.

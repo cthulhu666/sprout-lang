@@ -1,0 +1,5 @@
+# A `where` binding's pattern.
+
+fn pick() -> Int = a
+  where (a, a) = (1, 2)
+#~^ ERROR

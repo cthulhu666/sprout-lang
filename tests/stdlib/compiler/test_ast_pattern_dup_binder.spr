@@ -1,0 +1,40 @@
+import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.compiler.ast as ast
+import stdlib.compiler.source as source
+
+fn at(column: Int) -> source.SourcePos = source.SourcePos(index = column, line = 1, column = column)
+
+fn v(name: String, column: Int) -> ast.Pattern = ast.VarPattern(name, at(column))
+
+# The repeated name and the column of its SECOND occurrence, or "none".
+fn dup(pat: ast.Pattern) -> String =
+  match ast.pattern_dup_binder(pat) with
+  | Just (name, pos) -> name ++ "@" ++ int_to_string(pos.column)
+  | Nothing -> "none"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    assert_eq(state, "one name is not a repeat", dup(v("a", 1)), "none")
+    assert_eq(state, "a wildcard binds nothing, so it may repeat",
+      dup(ast.TuplePattern([ast.WildcardPattern(at(1)), ast.WildcardPattern(at(4))], at(0))), "none")
+    assert_eq(state, "literals bind nothing",
+      dup(ast.TuplePattern([ast.IntPattern(1, at(1)), ast.IntPattern(1, at(4))], at(0))), "none")
+    assert_eq(state, "distinct names in a tuple",
+      dup(ast.TuplePattern([v("a", 1), v("b", 4)], at(0))), "none")
+
+    assert_eq(state, "a repeat in a tuple is reported at the second occurrence",
+      dup(ast.TuplePattern([v("a", 1), v("a", 4)], at(0))), "a@4")
+    assert_eq(state, "a repeat through a nested tuple",
+      dup(ast.TuplePattern([v("a", 1), ast.TuplePattern([v("b", 5), v("a", 8)], at(4))], at(0))), "a@8")
+    assert_eq(state, "a repeat through constructor fields",
+      dup(ast.ConstructorPattern("Pair", [v("x", 6), v("x", 9)], at(0))), "x@9")
+    assert_eq(state, "a constructor's own name is not a binder",
+      dup(ast.ConstructorPattern("x", [v("x", 6)], at(0))), "none")
+
+    # Source order: the first name to repeat, at its second occurrence.
+    assert_eq(state, "of two repeats, the first to close is reported",
+      dup(ast.TuplePattern([v("a", 1), v("b", 4), v("b", 7), v("a", 10)], at(0))), "b@7")
+
+    summary(state)

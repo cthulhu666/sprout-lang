@@ -1,0 +1,6 @@
+# The repeat may sit at any depth, and the error points at the second occurrence.
+
+fn pick(t: (Int, (Int, Int))) -> Int =
+  match t with
+  | (a, (b, a)) -> a + b
+#~^ ERROR

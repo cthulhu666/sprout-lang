@@ -1,0 +1,3 @@
+fn pick(t: (Int, Int)) -> Int =
+  let (_, a) = t
+  in a

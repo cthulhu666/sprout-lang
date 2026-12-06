@@ -1,0 +1,5 @@
+fn pair() -> (Int, Int) !{IO} = (1, 2)
+
+fn main() -> Unit !{IO} = do
+  (_, a) <- pair()
+  print(a)

@@ -1,0 +1,8 @@
+# An instance method's parameter list.
+
+class Pick a
+  fn pick(x: a, y: a) -> a
+
+instance Pick Int
+  fn pick(x: Int, x: Int) -> Int = x
+#~^ ERROR
