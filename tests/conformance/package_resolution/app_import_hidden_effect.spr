@@ -1,0 +1,6 @@
+module main
+import demo.effect_hidden (Hidden)
+
+# An effect declared without `export` is not importable.
+
+fn f(x: Int) -> Int = x

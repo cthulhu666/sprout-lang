@@ -1,0 +1,6 @@
+module main
+
+# effect_op_linear_result.spr with a result that is not linear.
+
+effect Gfx
+  fn open() -> Int

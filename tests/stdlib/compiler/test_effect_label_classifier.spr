@@ -28,6 +28,13 @@ fn main() -> Unit !{IO} =
     check_false("a generated variable is not a label", types.effect_label_is_known("$e3")),
     check_false("a generated skolem is not a label", types.effect_label_is_known("$sk1")),
 
+    # A headerless file's module is `$entry`, a REPL-loaded one `$loaded`: a label declared
+    # there is still a label, not a `$`-generated variable.
+    check_true("a headerless file's label is a label", types.effect_label_is_known("$entry.Gfx")),
+    check_true("a loaded file's label is a label", types.effect_label_is_known("$loaded.Gfx")),
+    check_false("a headerless label is not a well-formed variable", types.effect_var_name_is_wellformed("$entry.Gfx")),
+    check_true("a generated variable is still well-formed", types.effect_var_name_is_wellformed("$e3")),
+
     # The classifier the rule above is built on. `is_ascii_alpha` accepts both
     # cases, so it cannot answer this question.
     check_true("'a' is lowercase", string.is_ascii_lower('a')),

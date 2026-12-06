@@ -1,0 +1,8 @@
+module main
+
+# effect_used_as_type.spr with a type in the parameter.
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+
+fn show(g: Int) -> Unit = ()

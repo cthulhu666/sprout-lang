@@ -736,7 +736,16 @@ export fn effect_label_is_var(name: String) -> Bool = source.is_lowercase_name(n
 # verbatim. `$` is not an identifier start (tests/stdlib/test_lexer_dollar_
 # reserved.spr), so admitting it cannot readmit a source-writable label.
 export fn effect_var_name_is_wellformed(name: String) -> Bool =
-  effect_label_is_var(name) || string.starts_with("$", name)
+  effect_label_is_var(unnamed_module_stripped(name)) || string.starts_with("$", unnamed_module_stripped(name))
+
+# A headerless file's module is `$entry` and a loaded one's `$loaded`, so a label it declares is
+# `$entry.Gfx`: past the prefix it is a label, not a `$`-generated variable.
+fn unnamed_module_stripped(name: String) -> String =
+  if string.starts_with(source.entry_module_prefix, name)
+  then str_slice(name, str_len(source.entry_module_prefix), str_len(name))
+  else if string.starts_with(source.opened_module_prefix, name)
+  then str_slice(name, str_len(source.opened_module_prefix), str_len(name))
+  else name
 
 # `inner` may promise at most what `outer` declares — for one DECLARED effect
 # standing behind another where only the outer is visible to callers, today an

@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 3: an effect and a type of one name in one module. A
+# selective import `(Gfx)` must name one thing, so the second declaration is rejected.
+
+type Gfx = MkGfx Int
+
+effect Gfx
+#~^ ERROR
+  fn draw(x: Int) -> Unit

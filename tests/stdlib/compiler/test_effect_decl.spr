@@ -1,0 +1,117 @@
+import stdlib.test (new_state, assert_eq, assert_true, assert_false, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.layout as layout
+import stdlib.compiler.token as token
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.ast as ast
+import stdlib.string as string
+
+# `effect` declarations (docs/effect-handlers-v0.md §4.1, §6.15 items 1 and 2): the keyword,
+# the layout-form body of `fn` operations, `export effect`, and the layout pass's two errors.
+# Like a class body, the members are the run of lines indented past the keyword, so the
+# termination cases are what these tests are for.
+
+fn decls_of(src: String) -> List ast.Decl =
+  match lexer.tokenize(src) with
+  | Err _ -> Nil
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Nil
+      | Ok prog ->
+          match prog with
+          | ast.Program decls _ -> decls
+
+# The message of the first error, from the layout pass or the parser; "" when it parses.
+fn error_of(src: String) -> String =
+  match lexer.tokenize(src) with
+  | Err e -> token.error_message(e)
+  | Ok toks ->
+      match layout.layout(toks, layout.ProgramLayout) with
+      | Err (layout.LayoutError msg _) -> msg
+      | Ok _ ->
+          match parser.parse_program(toks) with
+          | Err (parser.ParseError msg _) -> msg
+          | Ok _ -> ""
+
+fn first_effect(src: String) -> Maybe (String, List ast.EffectOp) =
+  match decls_of(src) with
+  | [ast.EffectDecl name ops _ | _] -> Just((name, ops))
+  | _ -> Nothing
+
+fn op_count(src: String) -> Int =
+  match first_effect(src) with
+  | Just (_, ops) -> list_length(ops)
+  | Nothing -> -1
+
+fn op_names(src: String) -> List String =
+  match first_effect(src) with
+  | Just (_, ops) -> list_map(ast.effect_op_name, ops)
+  | Nothing -> Nil
+
+fn effect_name(src: String) -> String =
+  match first_effect(src) with
+  | Just (name, _) -> name
+  | Nothing -> ""
+
+fn first_op_param_count(src: String) -> Int =
+  match first_effect(src) with
+  | Just (_, [ast.EffectOp _ params _ _ | _]) -> list_length(params)
+  | _ -> -1
+
+fn second_is_fn(src: String) -> Bool =
+  match decls_of(src) with
+  | [_, ast.FnDecl _ _ _ _ _ _ _ _ | _] -> true
+  | _ -> false
+
+fn exports_of(src: String) -> List String =
+  match bundler.scan_source_info(src) with
+  | (_, exports, _) -> exports
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    let two = "effect Gfx\n  fn draw_cube(x: Double, size: Double) -> Unit\n  fn frames() -> Int"
+
+    assert_eq(state, "an effect collects its operations", op_count(two), 2)
+    assert_eq(state, "an effect is one declaration", list_length(decls_of(two)), 1)
+    assert_eq(state, "the operations keep their order", op_names(two), ["draw_cube", "frames"])
+    assert_eq(state, "an operation keeps its parameters", first_op_param_count(two), 2)
+    assert_eq(state, "an effect keeps its name", effect_name(two), "Gfx")
+
+    # Termination: only the dedent ends the body.
+    assert_eq(state, "an effect stops at a dedented fn",
+      list_length(decls_of(two ++ "\n\nfn top() = 1")), 2)
+    assert_true(state, "the declaration after an effect is a fn", second_is_fn(two ++ "\nfn top() = 1"))
+    assert_eq(state, "an effect does not absorb the fn after it", op_count(two ++ "\nfn top() = 1"), 2)
+
+    # `export` prefix.
+    assert_eq(state, "export effect collects its operations", op_count("export " ++ two), 2)
+    assert_eq(state, "export effect is one declaration", list_length(decls_of("export " ++ two)), 1)
+    assert_eq(state, "export effect is exported", exports_of("module m\nexport " ++ two ++ "\nexport fn top() = 1"),
+      ["Gfx", "top"])
+    assert_eq(state, "an unexported effect is not exported", exports_of("module m\n" ++ two ++ "\nexport fn top() = 1"),
+      ["top"])
+
+    # An operation's result may itself be an arrow; the named parameters fix its arity.
+    assert_eq(state, "an operation may return an arrow",
+      first_op_param_count("effect E\n  fn mk(x: Int) -> Int -> Int"), 1)
+
+    # Layout errors name the effect body.
+    assert_eq(state, "a misaligned member names the effect body",
+      error_of("effect E\n    fn a() -> Unit\n  fn b() -> Unit"), "Unexpected indentation in effect body")
+    assert_eq(state, "a member on the head line names the effect body",
+      error_of("effect E fn a() -> Unit"), "An effect body starts on the line after its head")
+
+    # Parse errors.
+    assert_true(state, "an effect with no operations is rejected",
+      string.starts_with("An effect declaration needs at least one operation", error_of("effect E\n\nfn top() = 1")))
+    assert_true(state, "an effect with no body at the end of input is rejected",
+      string.starts_with("An effect declaration needs at least one operation", error_of("effect E")))
+    assert_true(state, "an operation takes no effect annotation",
+      string.starts_with("An effect operation carries no effect annotation", error_of("effect E\n  fn a() -> Unit !{IO}")))
+    assert_true(state, "the brace form is not an effect declaration",
+      string.starts_with("An effect declaration needs at least one operation", error_of("effect E {\n  fn a() -> Unit\n}")))
+    assert_false(state, "an effect parses", error_of(two) != "")
+
+    summary(state)

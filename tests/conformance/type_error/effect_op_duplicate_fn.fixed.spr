@@ -1,0 +1,8 @@
+module main
+
+# effect_op_duplicate_fn.spr with the operation renamed.
+
+fn draw(x: Int) -> Unit = ()
+
+effect Gfx
+  fn draw_cube(x: Int) -> Unit

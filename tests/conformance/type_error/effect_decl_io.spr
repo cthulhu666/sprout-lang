@@ -1,0 +1,7 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5: `IO` is the built-in effect; a program cannot declare it.
+
+effect IO
+#~^ ERROR
+  fn show(s: String) -> Unit

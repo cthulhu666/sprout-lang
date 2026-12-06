@@ -1,0 +1,6 @@
+module main
+
+# effect_decl_io.spr under another name.
+
+effect Console
+  fn show(s: String) -> Unit

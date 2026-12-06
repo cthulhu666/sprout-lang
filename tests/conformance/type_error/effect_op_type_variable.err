@@ -1,0 +1,1 @@
+effect operation `put` of `Box` names the type variable `a`, but an operation has no type parameters (docs/effect-handlers-v0.md §2) — write a concrete type in its place

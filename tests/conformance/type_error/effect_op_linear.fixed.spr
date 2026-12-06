@@ -1,0 +1,6 @@
+module main
+
+# effect_op_linear.spr with a type that is not linear.
+
+effect Gfx
+  fn close(h: Int) -> Unit

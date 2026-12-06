@@ -45,7 +45,7 @@ of the next real token, so AST positions do not move.
 
 It keeps a stack of:
 
-- **blocks** — `Do c`, `Match c`, `Let c f`, `Where c f`, `Body c f` (class/instance members),
+- **blocks** — `Do c`, `Match c`, `Let c f`, `Where c f`, `Body c f` (class, instance and effect members),
   `Root`. `c` is the item column; `f` is the floor: for `Let` and `Where` the threshold the
   block opened over (0 inside a bracket), for `Body` the declaration's column. `Root`'s column is 1, and a line in it that
   starts with a declaration keyword starts an item at any column, so declarations may be
@@ -54,7 +54,7 @@ It keeps a stack of:
 - **markers** — `if`, `then`, `match`, waiting for their `then`, `else`, `with`.
 
 Opening. `do`, `with` (after a `match`), `let` (not a top-level declaration) and `where` (after a
-function body's `=`) open a block at the next token. A class or instance body opens at the first
+function body's `=`) open a block at the next token. A class, instance or effect body opens at the first
 line that starts with `fn` right of the declaration's column; a `fn` on the head line is an
 error. A block whose first token sits at or left of the enclosing block's threshold is empty:
 the item column of a `Do`, `Match` or `Root`, or the floor of a `Let`, `Where` or `Body`. Match

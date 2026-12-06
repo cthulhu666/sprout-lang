@@ -2178,8 +2178,9 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     compiled yet (docs/effect-handlers-v0.md §10, S5)". The gate sits at the one seam those paths
     share, below `compile_full_ir`, `compile_question_ir` and `run_file_use_ir_codegen`
     (`ir_pipeline.compile_program_streaming`), and in `compile_phase_lower_with_roots` for
-    `--phase lower`, `recheck` and the census phases. `--phase check` and the default check path
-    accept the program. The gate keys on the declaration, not on a perform: an operation has no
+    `--phase lower`, `recheck` and `cse-census`. `--phase check`, `--phase bundle`, the default
+    check path and the census phases that stop at the check (`effects`, `spec-census`,
+    `bind-census`) accept the program. The gate keys on the declaration, not on a perform: an operation has no
     code until S5, and one used as a value needs code as much as a call does.
 11. *Tooling.* The formatter is token-based and needs a test, not a rule. tree-sitter-sprout gains
     `effect_declaration`, its exported form, `effect_operation`, highlights and tags.
@@ -2192,7 +2193,8 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
 
 13. *Rule 9 lifted, labels resolved.* The parser admits any name whose spelling makes it a label
     (`types.effect_label_is_known`), dotted or not, keeps rejecting a repeated name, and still reads
-    every `!{…}` in one place. The bundler qualifies each label through the effect namespace in
+    every `!{…}` in one place. This also makes rule 8's hint writable: a declared-pure body that
+    performs an operation is told to add `!{main.Gfx}`, which S3b-1 cannot parse. The bundler qualifies each label through the effect namespace in
     `qualify_type_expr`'s arrow, thunk and `TypeEffect` arms and the effect slots of `FnDecl`,
     `ExternFnDecl`, class methods and instance methods; `IO` and variables pass unchanged. A label
     that resolves to no effect is reported by `unresolved_in_type`, which both `unresolved_in_decl`
@@ -2247,7 +2249,7 @@ repository and the downstream ones and lists every changed verdict. Interface fi
 
 **Spec**, by stage:
 
-- S3b-1: §2.1's declaration-keyword list gains `effect`; a new §8.6 "Effect declarations" gives
+- S3b-1: §2.1's declaration-keyword list gains `effect`; a new §8.7 "Effect declarations" gives
   §4.1's grammar, the operation rules (item 5), the namespace (item 3), export and import, and
   the private-label rule (item 6); the module section's import and export text names effects; §7
   rule 8's enforcement note gains cell roots and the class-method rule; rule 9's text on class

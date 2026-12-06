@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5, through a type alias: `Callback !{e}` is an arrow once
+# the alias expands, so the parameter names `e` as in effect_op_effect_variable.spr.
+
+type alias Callback = Int -> Unit
+
+effect Gfx
+  fn run(f: Callback !{e}) -> Unit
+#~^ ERROR

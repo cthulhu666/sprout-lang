@@ -311,6 +311,11 @@ fn alloc_summary_or_empty(decls: List typed_ast.TypedDecl, penv: ast_to_ir.ProgE
 
 export fn compile_program_streaming(prog: typed_ast.TypedProgram) ->
     Result String String !{IO} =
+  match typed_ast.first_declared_effect(prog) with
+  | Just (label, _) -> Err(typed_ast.effect_not_compiled_message(label))
+  | Nothing -> compile_effect_free(prog)
+
+fn compile_effect_free(prog: typed_ast.TypedProgram) -> Result String String !{IO} =
   # Wrapper store inline, then reachability elimination, then record let splitting and inlining
   # (`rec_inline`) and bounds-check elimination, run before everything else. They live
   # here rather than at either caller. Two entry points stream IR — `compiler.compile_full_ir` for the

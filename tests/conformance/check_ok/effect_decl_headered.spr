@@ -1,0 +1,11 @@
+module main
+
+# effect_decl_headerless.spr with a `module` header and a private effect.
+
+effect Gfx
+  fn draw_cube(x: Double, y: Double) -> Unit
+  fn frame_count() -> Int
+
+fn spin() = draw_cube(1.0, 2.0)
+
+fn frames() = frame_count()

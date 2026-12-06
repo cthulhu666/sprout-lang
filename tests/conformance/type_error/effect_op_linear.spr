@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5: an operation takes no linear value (§2 non-goal 6),
+# since a handler may resume it zero or many times.
+
+type linear Handle = Handle Int
+
+effect Gfx
+  fn close(h: Handle) -> Unit
+#~^ ERROR

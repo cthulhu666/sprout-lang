@@ -1,0 +1,8 @@
+module main
+
+# An effect declares at least one operation; unlike a class, an empty body is an error.
+
+effect Gfx
+#~^ ERROR
+
+fn top() = 1

@@ -1,0 +1,1 @@
+effect operation `close` of `Gfx` takes the linear parameter `h: main.Handle`, but an operation may not take or return a linear value (docs/effect-handlers-v0.md §2) — use a type that is not linear

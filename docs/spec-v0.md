@@ -81,7 +81,7 @@ constructs below refer to it. Rationale and prior art: `docs/layout-v0.md`.
 `match`, and a function body's `where` each open a block at the next token; its
 column is the block's **item column**. The top level is a block with item column
 1, and a line in it that begins with a declaration keyword starts a declaration
-at any column. A class or instance body opens at
+at any column. A class, instance or effect body opens at
 the first line that begins with `fn` right of the declaration's first token; a
 `fn` on the head line is rejected. A block whose first token is at or left of the
 enclosing block's limit is empty, and a `do` needs its first step on a later line
@@ -100,7 +100,7 @@ the innermost open block:
 | match arms | left of it, or at it with anything but `\|`, `then`, `else` | — (`\|` separates arms) |
 | `let` | left of its floor, or at it with an item start | right of the floor, reading `<pattern> =` |
 | `where` | left of its floor, or with a declaration keyword at any column | at or right of the floor, reading `<pattern> =` |
-| class / instance body | at or left of the declaration's column, unless it is a member's `where`; or with a declaration keyword other than `fn` | a `fn` at its column |
+| class / instance / effect body | at or left of the declaration's column, unless it is a member's `where`; or with a declaration keyword other than `fn` | a `fn` at its column |
 
 In its floor column, a `let` group ends only on a line that starts an
 item there (a step, a `|`, a declaration); a line starting with `else` or an
@@ -108,7 +108,7 @@ operator continues it. A `where` group ends at a line starting with a
 declaration keyword, at any column, and at no other line in that column, so its
 bindings may sit in the declaration's own column. A `where` followed by a
 declaration keyword is empty. A declaration keyword (`fn`, `type`, `class`,
-`instance`, `extern`, `export`) ends every `do`, match, `let` and `where` block
+`instance`, `effect`, `extern`, `export`) ends every `do`, match, `let` and `where` block
 opened on its line or before it, and begins a declaration or member wherever it
 sits on its line. So does a `let` right after an operand on the same line.
 
@@ -119,9 +119,9 @@ open `if` or `match` still waits for continues it at any column. So a step conti
 block column that starts with `else`, `then`, `|`, an operator or a closing
 bracket; a binding's right-hand side may start on the next line left of the
 binding; and match arms may sit in the column of the block around the `match`.
-A `fn` in a class or instance body that is neither at the member column nor at or
+A `fn` in a class, instance or effect body that is neither at the member column nor at or
 left of the declaration is rejected (`Unexpected indentation in class body`,
-resp. `… instance body`). A line starting with `in` never ends a `let` group; the
+resp. `… instance body`, `… effect body`). A line starting with `in` never ends a `let` group; the
 `in` does. A `match` is no operand, so a binary operator right after its last
 arm (`|> g` in the arm column) is rejected; put the `match` in parentheses.
 
@@ -229,13 +229,15 @@ that module does not export — including one it declares without `export` — i
 rejected, naming both. The two cases are worded differently because the fix
 differs: a declared-but-unexported name says so, and points at the declaration.
 A method of an unexported class points at the class instead, since a method is
-exported with its class (§8.5).
+exported with its class (§8.5); an operation of an unexported effect points at the
+effect, since an operation is exported with its effect (§8.7).
 
 **A listed name is a bare name.** A parenthesised group after one — `T(..)`,
 `T(C1)`, and the same spellings with a space before the group — is rejected. `(..)` is declaration-side (§5.6.1), and naming a type
 already imports its constructors, so the group is both invalid and redundant.
 Naming a class likewise imports its methods; a method may also be named alone, and
-a whole-module import reaches one as `alias.method`.
+a whole-module import reaches one as `alias.method`. Naming an effect likewise imports
+its operations (§8.7).
 The rejection is stated because the alternative was silence: the list scan ended
 at the group's closing parenthesis, so every name after it was dropped, and a
 bare use of a dropped name resolved to whatever else was in scope.
@@ -5014,6 +5016,73 @@ are tracked in `BACKLOG.md`.
   (improves deriving's phantom-type diagnostics), `HashMap k v`
   (unblocks `deriving (Hash)`), field-bearing Ord, format-agnostic
   serialization design.
+
+## 8.7 Effect declarations
+
+*Specified by `docs/effect-handlers-v0.md` (stage S3b-1). The `handle` expression and the code
+that runs an operation come later: a program that declares an effect type-checks, and is not
+compiled yet.*
+
+### Syntax
+
+```sprout
+export effect Gfx
+  fn shader_load(vs: String, fs: String) -> Shader
+  fn draw_cube(x: Double, y: Double, z: Double, size: Double, c: Color) -> Unit
+```
+
+```
+EffectDecl ::= ["export"] "effect" UName NEWLINE INDENT EffectOp+ DEDENT
+EffectOp   ::= "fn" LName "(" Params ")" "->" TypeExpr
+```
+
+`effect` is a declaration keyword (§2.1). The body is in layout form only: it starts on the line
+after the head, as a class body does, and holds at least one operation; there is no brace form.
+A member indented differently from the first is rejected (`Unexpected indentation in effect
+body`), as is one on the head line (`An effect body starts on the line after its head`). An
+operation takes no `!{...}` annotation: its effect is the declaring label.
+
+### Operations
+
+Each operation is a top-level function of its module with the effect `!{m.Gfx}`, where `m.Gfx` is
+the declaring module's label. Its named parameters fix its arity, even when its result is an
+arrow. An operation name that repeats a function's, a class method's or another operation's name
+in the module is the duplicate-declaration error of §5.
+
+An operation has no body, so its signature is judged as an `extern fn`'s is, with stricter limits:
+
+- no effect variable on any arrow, through aliases (as §7 rule 9 for an extern);
+- no type variable, and no parameter left without a written type;
+- no parameter mode (`borrowing`, `consuming`, `once`, `local`);
+- no linear type among the parameters or the result.
+
+`effect IO` is rejected: `IO` is the built-in effect.
+
+### Namespace, export and import
+
+An effect label lives in a namespace of its own beside types and classes. Naming a label where a
+type is expected is an error (`` `Gfx` is an effect, not a type ``). A module may not declare an
+effect and a type or class of one name, since a selective import `(Gfx)` must name one thing.
+
+`export effect` exports the label and all its operations together; there is no way to export one
+without the other. `import m as g` reaches them as `g.Gfx` and `g.draw_cube`. A selective import
+`(Gfx)` binds the label and its operations, as naming a class binds its methods; an operation may
+also be named alone.
+
+An effect declared in a file with no `module` header belongs to the file's synthetic module, and is
+a label like any other.
+
+### Private labels
+
+*The rule for a declaration whose type names a label its module does not export is written with
+its implementation (`docs/effect-handlers-v0.md` §6.15 item 6).*
+
+### Compilation
+
+A program that declares an effect passes `--phase check` and every check-only path. Any path that
+goes further, `--emit-ir`, `--phase lower` and an eval in the REPL, rejects it with ``effect `m.Gfx`
+is declared, but effect handlers are not compiled yet``. The rejection keys on the declaration, not
+on a call of an operation.
 
 ## 9. Errors
 

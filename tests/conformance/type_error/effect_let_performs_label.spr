@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.8: a top-level `let` that calls an operation performs its label
+# when the module loads, and the message names the label.
+
+effect Gfx
+  fn frame_count() -> Int
+
+let frames = frame_count()
+#~^ ERROR

@@ -16,6 +16,7 @@ export type LayoutMode (..) =
 type BodyKind =
   | ClassBody
   | InstanceBody
+  | EffectBody
 
 # Where a root or member item is in its declaration. Decides whether `let` is a
 # declaration, whether `where` opens bindings, and when a class body may open.
@@ -107,6 +108,7 @@ fn member_on_head(kind: BodyKind) -> String =
   match kind with
   | ClassBody -> "A class body starts on the line after its head"
   | InstanceBody -> "An instance body starts on the line after its head"
+  | EffectBody -> "An effect body starts on the line after its head"
 
 fn finish(st: LState, pos: source.SourcePos) -> LState =
   close_all(close_pending(st, pos), pos)
@@ -242,6 +244,7 @@ fn misaligned_member(kind: BodyKind) -> String =
   match kind with
   | ClassBody -> "Unexpected indentation in class body"
   | InstanceBody -> "Unexpected indentation in instance body"
+  | EffectBody -> "Unexpected indentation in effect body"
 
 # A `let` group closes left of its floor, or on it at a token that starts an
 # item of the block below. Any other binding-shaped line starts a binding, at
@@ -269,7 +272,7 @@ fn binding_line(tokens: Vec token.Token, i: Int, st: LState, pos: source.SourceP
 fn starts_item(t: token.Token) -> Bool =
   starts_step(t) || starts_decl(t) || is_symbol(t, "|")
 
-# A class or instance body opens at its first `fn` line right of the head.
+# A class, instance or effect body opens at its first `fn` line right of the head.
 # Otherwise a line starting with a declaration keyword starts an item, at any
 # column; any other line (a body's `where`, a constructor's `|`) continues one.
 fn root_line(t: token.Token, st: LState, d: Decl) -> LState =
@@ -449,6 +452,7 @@ fn start_decl(t: token.Token, col: Int) -> Decl =
   else if token.is_keyword_token(t, "fn") then DeclFnHead
   else if token.is_keyword_token(t, "class") then DeclClassHead(ClassBody, col)
   else if token.is_keyword_token(t, "instance") then DeclClassHead(InstanceBody, col)
+  else if token.is_keyword_token(t, "effect") then DeclClassHead(EffectBody, col)
   else DeclOther
 
 fn item_starting(stack: List Frame) -> Bool =

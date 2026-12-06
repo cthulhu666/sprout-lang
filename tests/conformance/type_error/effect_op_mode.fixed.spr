@@ -1,0 +1,6 @@
+module main
+
+# effect_op_mode.spr without the mode, and with a parameter that is not linear.
+
+effect Gfx
+  fn peek(h: Int) -> Int

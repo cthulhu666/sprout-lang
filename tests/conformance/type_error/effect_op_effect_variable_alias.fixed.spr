@@ -1,0 +1,8 @@
+module main
+
+# effect_op_effect_variable_alias.spr with `!{IO}` on the alias use.
+
+type alias Callback = Int -> Unit
+
+effect Gfx
+  fn run(f: Callback !{IO}) -> Unit

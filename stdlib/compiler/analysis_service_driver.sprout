@@ -182,6 +182,7 @@ fn decl_category(d: ast.Decl) -> Maybe (String, String) =
   | ast.RecordDecl name _ _ _ _ _ _ -> Just(("type", name))
   | ast.LetDecl name _ _ _ -> Just(("let", name))
   | ast.ClassDecl name _ _ _ _ -> Just(("class", name))
+  | ast.EffectDecl name _ _ -> Just(("effect", name))
   | ast.InstanceDecl _ _ _ _ _ -> Nothing
   | ast.AliasDecl name _ _ _ -> Just(("alias", name))
   | ast.WrapDecl name _ _ _ _ _ _ -> Just(("type", name))

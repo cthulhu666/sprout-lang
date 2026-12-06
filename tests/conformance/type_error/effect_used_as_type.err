@@ -1,0 +1,1 @@
+`Gfx` is an effect, not a type, in `main.show` — an effect names operations, not values, so write a type here

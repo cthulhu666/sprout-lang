@@ -1,0 +1,1 @@
+effect operation `open` of `Gfx` returns the linear `main.Handle`, but an operation may not take or return a linear value (docs/effect-handlers-v0.md §2) — return a type that is not linear

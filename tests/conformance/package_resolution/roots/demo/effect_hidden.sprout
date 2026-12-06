@@ -1,0 +1,6 @@
+module demo.effect_hidden
+
+# An effect that is not exported, so neither are its operations
+# (app_import_hidden_effect_op.spr).
+effect Hidden
+  fn poke(x: Int) -> Unit

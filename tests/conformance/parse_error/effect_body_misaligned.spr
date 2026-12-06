@@ -1,0 +1,9 @@
+module main
+
+# An operation indented differently from the first is rejected by the layout pass, which
+# names the effect body (as it names a class or instance body).
+
+effect Gfx
+    fn draw(x: Int) -> Unit
+  fn paint(x: Int) -> Unit
+#~^ ERROR

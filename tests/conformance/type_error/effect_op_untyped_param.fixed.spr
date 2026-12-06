@@ -1,0 +1,6 @@
+module main
+
+# effect_op_untyped_param.spr with the parameter's type written.
+
+effect Gfx
+  fn draw(x: Int) -> Unit

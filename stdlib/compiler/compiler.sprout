@@ -624,7 +624,16 @@ export fn compile_phase_lower(path: source.FilePath, stdlib_root: source.StdlibR
 export fn compile_phase_lower_with_roots(path: source.FilePath, stdlib_root: source.StdlibRoot, extra_roots: List String) -> typed_ast.TypedResult !{IO} =
   do
     check_result <- compile_phase_check_with_roots(path, stdlib_root, extra_roots)
-    lower_checked(check_result)
+    lower_checked(effects_refused(check_result))
+
+# Past the check, a declared effect is refused: its handlers are not compiled yet.
+fn effects_refused(r: typed_ast.TypedResult) -> typed_ast.TypedResult =
+  match r with
+  | typed_ast.TypedOk prog _ ->
+      match typed_ast.first_declared_effect(prog) with
+      | Just (label, pos) -> typed_ast.TypedErr(pos, typed_ast.effect_not_compiled_message(label))
+      | Nothing -> r
+  | typed_ast.TypedErr _ _ -> r
 
 fn lower_checked(check_result: typed_ast.TypedResult) -> typed_ast.TypedResult !{IO} =
   typed_then(check_result, lower_passes(_, _))

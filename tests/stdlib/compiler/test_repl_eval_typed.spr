@@ -122,4 +122,13 @@ fn main() -> Unit !{IO} =
           assert_true(state, "an unchanged import gives identical IR on a memo hit", ir_text(m1) == ir_text(m1_again))
           assert_true(state, "an import edited on disk changes the IR", ir_text(m1) != ir_text(m2))
           assert_true(state, "the cached result equals a cold compile of the edited import", ir_text(m2) == ir_text(m2_fresh) && ir_text(m2) != "")
+
+          # A buffer that declares an effect type-checks and does not compile until handlers do
+          # (docs/effect-handlers-v0.md §6.15 item 10); the eval path reaches the same gate.
+          let effect_src = "effect Gfx\n  fn draw(x: Int) -> Unit\n"
+          eff <- compiler.compile_question_ir(effect_src, "/tmp/sprout_eval_effect.sprout", "1", compiler.PrintValue, root, Nil, cache)
+          assert_true(state, "an eval buffer that declares an effect is rejected", is_ir_fail(eff))
+          assert_true(state, "the rejection names the declared effect",
+            string.contains("is declared, but effect handlers are not compiled yet", first_diag_msg(eff))
+              && string.contains("Gfx", first_diag_msg(eff)))
     summary(state)

@@ -2231,6 +2231,55 @@ fn parse_class_decl(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.D
     (methods, i6) <- parse_class_body(tokens, i5)
     Ok((ast.ClassDecl(token.token_text(name_tok), params, methods, superclasses, cur_pos(tokens, i)), i6))
 
+# An effect operation is a signature with no effect annotation of its own: its effect is the
+# declaring label (docs/effect-handlers-v0.md §4.1).
+fn parse_effect_op(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.EffectOp, Int) =
+  do
+    (_, i2) <- expected_keyword("fn", tokens, i)
+    (name_tok, i3) <- expected_ident("operation name", tokens, i2)
+    (_, i4) <- expected_symbol("(", tokens, i3)
+    (params, i5) <- collect_params(tokens, i4, Nil)
+    (_, i6) <- expected_symbol(")", tokens, i5)
+    (_, i7) <- expected_symbol("->", tokens, i6)
+    (result, i8) <- parse_type_expr(tokens, i7)
+    i9 <- no_operation_annotation(result, tokens, i, i8)
+    Ok((ast.EffectOp(token.token_text(name_tok), list_reverse(params), result, cur_pos(tokens, i)), i9))
+
+# Reported at the operation's `fn`: the annotation is already inside the result type.
+fn no_operation_annotation(result: ast.TypeExpr, tokens: Vec token.Token, op: Int, i: Int) -> Result ParseError Int =
+  match result with
+  | ast.TypeEffect _ _ -> Err(operation_annotation_error(tokens, op))
+  | _ ->
+      do
+        (annotation, i2) <- parse_effect_annotation(tokens, i)
+        match annotation with
+        | Nothing -> Ok(i2)
+        | Just _ -> Err(operation_annotation_error(tokens, op))
+
+fn operation_annotation_error(tokens: Vec token.Token, op: Int) -> ParseError =
+  make_error("An effect operation carries no effect annotation — its effect is the declaring label, so remove the `!{...}`", tokens, op)
+
+fn collect_effect_ops(tokens: Vec token.Token, i: Int, acc: List ast.EffectOp) -> Result ParseError (List ast.EffectOp, Int) =
+  if tok_is_layout_close(tok_at(tokens, i)) then Ok((list_reverse(acc), i + 1))
+  else
+    do
+      (op, j) <- parse_effect_op(tokens, i)
+      k <- next_item(tokens, j, "an effect operation", "an effect body takes one operation per line")
+      collect_effect_ops(tokens, k, Cons(op, acc))
+
+# Layout form only, and never empty: an effect with no operation has nothing to perform.
+fn parse_effect_body(tokens: Vec token.Token, head: Int, i: Int) -> Result ParseError (List ast.EffectOp, Int) =
+  if tok_is_layout_open(tok_at(tokens, i)) then collect_effect_ops(tokens, i + 1, Nil)
+  else
+    Err(make_error("An effect declaration needs at least one operation — write `fn name(params) -> Type` lines indented below its head", tokens, head))
+
+fn parse_effect_decl(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =
+  do
+    (_, i2) <- expected_keyword("effect", tokens, i)
+    (name_tok, i3) <- expected_ident("effect name", tokens, i2)
+    (ops, i4) <- parse_effect_body(tokens, i, i3)
+    Ok((ast.EffectDecl(token.token_text(name_tok), ops, cur_pos(tokens, i)), i4))
+
 fn parse_instance_method(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.InstanceMethodImpl, Int) =
   do
     (_, i2) <- expected_keyword("fn", tokens, i)
@@ -2349,6 +2398,7 @@ fn parse_decl_dispatch(tokens: Vec token.Token, i: Int) -> Result ParseError (as
   else if token.is_keyword_token(tok_at(tokens, i), "instance") then parse_instance_decl(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "type") then parse_type_decl_or_record(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "wrap") then parse_wrap_decl(tokens, i)
+  else if token.is_keyword_token(tok_at(tokens, i), "effect") then parse_effect_decl(tokens, i)
   else
     Err(ParseError(
       string.concat("internal: is_decl_keyword accepted a keyword with no parser arm at ", pos_str(cur_pos(tokens, i))),
@@ -2518,7 +2568,8 @@ fn scan_exported_decl(
                       extern_name_at(tokens, j, exported_globals))
   else if token.is_keyword_token(tok_at(tokens, j), "fn")
     || token.is_keyword_token(tok_at(tokens, j), "let")
-    || token.is_keyword_token(tok_at(tokens, j), "class") then
+    || token.is_keyword_token(tok_at(tokens, j), "class")
+    || token.is_keyword_token(tok_at(tokens, j), "effect") then
     scan_surface_from(tokens, j + 1, name_at(tokens, j + 1, exported), ctor_types, globals, exported_globals)
   # A wrap's synthetic constructor shares the type's name, so `(..)` is the only
   # way to say which of the two is published — without it the type is exported
