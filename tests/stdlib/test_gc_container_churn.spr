@@ -5,7 +5,7 @@ import stdlib.test (check_eq, run_suite)
 # catches a collector freeing the buffer while its owner is live (or the
 # reverse). Dict nodes are GC-managed BST nodes reached through the root.
 
-fn dget(k: String, d: Dict Int) -> Int =
+fn dget(k: String, d: Dict String Int) -> Int =
   match dict_get(k, d) with
   | Just v -> v
   | Nothing -> 0 - 1

@@ -67,7 +67,7 @@ fn s_list() -> List Int =
     pre
     [1, 2, 3]
 
-fn s_dict() -> Dict Int =
+fn s_dict() -> Dict String Int =
   do
     pre
     {alpha: 1, beta: 2}

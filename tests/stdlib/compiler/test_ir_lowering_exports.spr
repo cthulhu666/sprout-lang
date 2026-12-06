@@ -69,7 +69,7 @@ let let_globals =
   Cons(sprout_ir.IRGlobalDecl("a", "i64", sprout_ir.GlobalConst("5")),
   Cons(sprout_ir.IRGlobalDecl("b", "i64", sprout_ir.GlobalZeroInit), Nil))
 
-fn table_names(raw: String, table: Dict (String, Int), gname: String, len: Int) -> Bool =
+fn table_names(raw: String, table: Dict String (String, Int), gname: String, len: Int) -> Bool =
   match dict_get(raw, table) with
   | Just (g, l) -> g == gname && l == len
   | Nothing -> false

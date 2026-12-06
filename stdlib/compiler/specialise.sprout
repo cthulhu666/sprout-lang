@@ -23,17 +23,17 @@ export type Origin (..) = (fn_name: String, site: source.SourcePos, holder: Mayb
 
 # `origins` is keyed by the copy's name; `added` holds the copies, which `program` ends with.
 export type Output (..) = (program: typed_ast.TypedProgram, added: List typed_ast.TypedDecl,
-                           origins: Dict Origin, copies: Int, trace: List String)
+                           origins: Dict String Origin, copies: Int, trace: List String)
 
 # `typed` is false for the original program, which needs no substitution, only retargeted calls.
 # `env` holds the `@eta_fwdvar` markers that name a node type's variables (`spec_keys.sub_type`).
-type Rw = (w: spec_keys.Walk, seen: Dict spec_keys.Seen, typed: Bool, env: Dict types.Scheme)
+type Rw = (w: spec_keys.Walk, seen: Dict String spec_keys.Seen, typed: Bool, env: Dict String types.Scheme)
 
-export fn run(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> Output =
+export fn run(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Output =
   match prog with
   | typed_ast.TypedProgram decls -> run_decls(decls, env)
 
-fn run_decls(decls: List typed_ast.TypedDecl, env: Dict types.Scheme) -> Output =
+fn run_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Output =
   let closed = spec_keys.close(decls)
       cl = closed.closure
       keys = list_reverse(cl.order)
@@ -46,11 +46,11 @@ fn run_decls(decls: List typed_ast.TypedDecl, env: Dict types.Scheme) -> Output 
        copies = list_length(keys),
        trace = list_map(copy_line, keys) ++ list_map(declined_line, list_reverse(cl.declined_list)))
 
-fn origin_of(k: spec_keys.Key, seen: Dict spec_keys.Seen) -> Origin =
+fn origin_of(k: spec_keys.Key, seen: Dict String spec_keys.Seen) -> Origin =
   Origin(fn_name = k.fn_name, site = k.site, holder = holder_of(k, seen))
 
 # The generic function of the key that produced `k`.
-fn holder_of(k: spec_keys.Key, seen: Dict spec_keys.Seen) -> Maybe String =
+fn holder_of(k: spec_keys.Key, seen: Dict String spec_keys.Seen) -> Maybe String =
   let Just s = dict_get(k.text, seen) else Nothing
       Just producer = dict_get(s.parent, seen) else Nothing
   in Just(producer.key.fn_name)
@@ -120,7 +120,7 @@ fn params_in(params: List ast.Param, rw: Rw) -> List ast.Param =
 
 # Rewrites `e`, tracking the names bound locally as `spec_keys.scan` does, so a local that
 # shares a constrained function's name is never retargeted. Every variant is listed.
-fn rewrite(e: typed_ast.TypedExpr, locals: Dict Bool, rw: Rw) -> typed_ast.TypedExpr =
+fn rewrite(e: typed_ast.TypedExpr, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedExpr =
   match e with
   | typed_ast.TCall callee args t pos -> rewrite_call(callee, args, t, pos, locals, rw)
   | typed_ast.TLambda params body t pos ->
@@ -153,22 +153,22 @@ fn rewrite(e: typed_ast.TypedExpr, locals: Dict Bool, rw: Rw) -> typed_ast.Typed
   | typed_ast.TRecordUpdate base fields t pos ->
       typed_ast.TRecordUpdate(rewrite(base, locals, rw), list_map(rewrite_field(_, locals, rw), fields), ty(t, rw), pos)
 
-fn rewrite_field(f: typed_ast.TypedRecordField, locals: Dict Bool, rw: Rw) -> typed_ast.TypedRecordField =
+fn rewrite_field(f: typed_ast.TypedRecordField, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedRecordField =
   match f with
   | typed_ast.TypedRecordField name value -> typed_ast.TypedRecordField(name, rewrite(value, locals, rw))
 
-fn rewrite_branch(b: typed_ast.TypedMatchBranch, locals: Dict Bool, rw: Rw) -> typed_ast.TypedMatchBranch =
+fn rewrite_branch(b: typed_ast.TypedMatchBranch, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedMatchBranch =
   match b with
   | typed_ast.TypedMatchBranch pat body ->
       typed_ast.TypedMatchBranch(pat, rewrite(body, spec_keys.bind_names(ast.pattern_names(pat), locals), rw))
 
 # A step binds for the steps below it, not for its own value.
-fn rewrite_steps(steps: List typed_ast.TypedDoStep, locals: Dict Bool, rw: Rw) -> List typed_ast.TypedDoStep =
+fn rewrite_steps(steps: List typed_ast.TypedDoStep, locals: Dict String Bool, rw: Rw) -> List typed_ast.TypedDoStep =
   match steps with
   | Nil -> Nil
   | Cons s rest -> Cons(rewrite_step(s, locals, rw), rewrite_steps(rest, spec_keys.step_binds(s, locals), rw))
 
-fn rewrite_step(s: typed_ast.TypedDoStep, locals: Dict Bool, rw: Rw) -> typed_ast.TypedDoStep =
+fn rewrite_step(s: typed_ast.TypedDoStep, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedDoStep =
   match s with
   | typed_ast.TDoBindStep pat value mode -> typed_ast.TDoBindStep(pat, rewrite(value, locals, rw), mode)
   | typed_ast.TDoLetStep name value -> typed_ast.TDoLetStep(name, rewrite(value, locals, rw))
@@ -177,7 +177,7 @@ fn rewrite_step(s: typed_ast.TypedDoStep, locals: Dict Bool, rw: Rw) -> typed_as
 # A call whose key was admitted names the copy and passes no dictionaries. Any other call
 # keeps its callee and arguments, rewritten.
 fn rewrite_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, t: types.Type,
-                pos: source.SourcePos, locals: Dict Bool, rw: Rw) -> typed_ast.TypedExpr =
+                pos: source.SourcePos, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedExpr =
   match retarget(callee, args, locals, rw) with
   | Just copy ->
       typed_ast.TCall(copy, list_map(rewrite(_, locals, rw), list_filter(is_value_arg, args)), ty(t, rw), pos)
@@ -187,7 +187,7 @@ fn rewrite_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, t: 
 # The callee naming the copy. Asks `spec_keys` for the key of `args` as written: the closure
 # saw the same arguments, so the key and its name are the ones it admitted. A key admitted
 # under another name (the same evidence at a different type) is left on dictionary passing.
-fn retarget(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, locals: Dict Bool,
+fn retarget(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, locals: Dict String Bool,
             rw: Rw) -> Maybe typed_ast.TypedExpr =
   let typed_ast.TVar name callee_t callee_pos = callee else Nothing
       Just id = spec_keys.call_key_id(name, args, locals, rw.w) else Nothing

@@ -38,7 +38,7 @@ fn to_double_as_value(t: types.Type) -> typed_ast.TypedDecl =
 fn double_sqrt_as_value() -> typed_ast.TypedDecl =
   intrinsic_as_value("double_sqrt", pure_arrow(double_t(), double_t()))
 
-fn intrinsic_arities() -> Dict ast_to_ir.FnInfo =
+fn intrinsic_arities() -> Dict String ast_to_ir.FnInfo =
   dict_set("double_sqrt", ast_to_ir.fn_info(1, false),
     dict_set("to_double", ast_to_ir.fn_info(1, false), dict_empty()))
 

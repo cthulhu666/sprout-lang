@@ -79,7 +79,7 @@ under a plain deriving clause.
 **Trailing**, after the right-hand side, as on records — `wrap Name = T` is a
 self-contained RHS, unlike an ADT's `=` which opens a multi-line constructor
 list. `deriving` is a hard keyword, so it cannot be mistaken for a further type
-argument in `wrap Env = Dict Int deriving (Eq)`.
+argument in `wrap Env = Dict String Int deriving (Eq)`.
 
 ```sprout
 wrap Line = Int deriving (Eq, Ord, ToString)
@@ -180,6 +180,6 @@ stale.
   ergonomics.
 - `tests/stdlib/compiler/test_parser.spr` — clause placement, multi-class,
   backward compatibility, empty/unparenthesised rejection, and the
-  applied-inner-type case (`= Dict Int deriving (Eq)`).
+  applied-inner-type case (`= Dict String Int deriving (Eq)`).
 - `tests/stdlib/compiler/test_iface_ast_codec.spr` — `WrapDecl` round-trip with a
   non-empty `deriving_classes`.

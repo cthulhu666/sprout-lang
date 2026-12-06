@@ -195,13 +195,13 @@ fn model_corpus(steps: Int, seed: Int) -> Int =
 
 # --- differential: the same corpus on OrdMap String Int and the C-backed Dict Int ---
 
-fn dict_agrees(m: OrdMap String Int, d: Dict Int) -> Bool =
+fn dict_agrees(m: OrdMap String Int, d: Dict String Int) -> Bool =
   ents(m) == vec_to_list(dict_entries(d)) && ordmap.valid(m)
 
-fn dict_mismatch(m: OrdMap String Int, d: Dict Int) -> Int =
+fn dict_mismatch(m: OrdMap String Int, d: Dict String Int) -> Int =
   if dict_agrees(m, d) then 0 else 1
 
-fn dict_pairs(count: Int, state: Int, m: OrdMap String Int, d: Dict Int) -> (OrdMap String Int, Dict Int) =
+fn dict_pairs(count: Int, state: Int, m: OrdMap String Int, d: Dict String Int) -> (OrdMap String Int, Dict String Int) =
   if count <= 0 then (m, d)
   else
     let s1 = rng_next(state)
@@ -210,7 +210,7 @@ fn dict_pairs(count: Int, state: Int, m: OrdMap String Int, d: Dict Int) -> (Ord
         value = rng_below(s2, 1000)
     in dict_pairs(count - 1, s2, ordmap.set(key, value, m), dict_set(key, value, d))
 
-fn dict_run(left: Int, state: Int, m: OrdMap String Int, d: Dict Int, bad: Int) -> Int =
+fn dict_run(left: Int, state: Int, m: OrdMap String Int, d: Dict String Int, bad: Int) -> Int =
   if left == 0 then bad
   else
     let s1 = rng_next(state)
@@ -226,7 +226,7 @@ fn dict_run(left: Int, state: Int, m: OrdMap String Int, d: Dict Int, bad: Int) 
        else if kind == 6 then dict_next(left, s4, m ++ other_m, d ++ other_d, bad)
        else dict_next(left, s4, filter(is_even, m), filter(is_even, d), bad)
 
-fn dict_next(left: Int, state: Int, m: OrdMap String Int, d: Dict Int, bad: Int) -> Int =
+fn dict_next(left: Int, state: Int, m: OrdMap String Int, d: Dict String Int, bad: Int) -> Int =
   dict_run(left - 1, state, m, d, bad + dict_mismatch(m, d))
 
 fn dict_corpus(steps: Int, seed: Int) -> Int =

@@ -22,11 +22,11 @@ import stdlib.string as string
 # generated declarations carry types derived from the scheme environment.
 # This is the Sprout-native equivalent of Python's lower_typeclasses pass.
 # Lowering is total — it cannot fail — so it returns a TypedProgram directly.
-export fn lower_program(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> typed_ast.TypedProgram =
+export fn lower_program(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedProgram =
   match prog with
   | typed_ast.TypedProgram decls -> lower_program_decls(decls, env)
 
-fn lower_program_decls(decls: List typed_ast.TypedDecl, scheme_env: Dict types.Scheme) -> typed_ast.TypedProgram =
+fn lower_program_decls(decls: List typed_ast.TypedDecl, scheme_env: Dict String types.Scheme) -> typed_ast.TypedProgram =
   let tables = typed_ast.class_tables(decls)
       class_order = tables.order
       super_map = tables.supers
@@ -61,26 +61,26 @@ fn lower_program_decls(decls: List typed_ast.TypedDecl, scheme_env: Dict types.S
 #                  assign types to generated nodes so types survive lowering.
 #   method_class – canonical method name → the one class that declares it
 type LowerEnv = (
-  class_order: Dict (List String),
-  inst_table: typed_ast.InstanceTable (Dict String),
-  super_map: Dict (List String),
-  inst_meta: typed_ast.InstanceTable (List ast.TypeExpr, List ast.TypeConstraint, Dict (Int, Int)),
-  scheme_env: Dict types.Scheme,
-  method_class: Dict String)
+  class_order: Dict String (List String),
+  inst_table: typed_ast.InstanceTable (Dict String String),
+  super_map: Dict String (List String),
+  inst_meta: typed_ast.InstanceTable (List ast.TypeExpr, List ast.TypeConstraint, Dict String (Int, Int)),
+  scheme_env: Dict String types.Scheme,
+  method_class: Dict String String)
 
 # LowerCtx: per-function context passed during expression lowering.
 #   env   – the program-wide LowerEnv
 #   fwd   – slot key (typed_ast.dict_slot_key) → { method_name → hidden_param_name }
 #   bound – locally bound names (fn params, lambda params, pattern and do binders)
 #           that must NOT be eta-expanded; a Set so each binder is O(log n)
-type LowerCtx = (env: LowerEnv, fwd: typed_ast.SlotTable (Dict String), bound: Set)
+type LowerCtx = (env: LowerEnv, fwd: typed_ast.SlotTable (Dict String String), bound: Set String)
 
 fn ctx_is_bound(name: String, ctx: LowerCtx) -> Bool = set_member(name, ctx.bound)
 
 fn ctx_with_bound(vars: List String, ctx: LowerCtx) -> LowerCtx =
   LowerCtx(env = ctx.env, fwd = ctx.fwd, bound = list_fold(\ (s, v) -> set_insert(v, s), ctx.bound, vars))
 
-fn new_ctx(env: LowerEnv, fwd: typed_ast.SlotTable (Dict String), bound: List String) -> LowerCtx =
+fn new_ctx(env: LowerEnv, fwd: typed_ast.SlotTable (Dict String String), bound: List String) -> LowerCtx =
   LowerCtx(env = env, fwd = fwd, bound = set_from_list(bound))
 
 fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
@@ -91,7 +91,7 @@ fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column =
 #
 # lookup_scheme_type: get the body type of a named scheme from the env, or a
 # sentinel TVar if the name is not found (generated names not yet in env).
-fn lookup_scheme_type(name: String, env: Dict types.Scheme) -> types.Type =
+fn lookup_scheme_type(name: String, env: Dict String types.Scheme) -> types.Type =
   match dict_get(name, env) with
   | Nothing -> types.TVar(types.tyvar_id("?gen"))
   | Just s -> types.scheme_type(s)
@@ -147,7 +147,7 @@ fn generate_typed_param_vars(params: List ast.Param, method_type: types.Type, po
 # The constraint_key uses the HEAD type of the first constraint arg (same as the
 # @inst: markers in the typechecker) so it matches keys produced from TDict nodes.
 
-fn collect_instance_table(decls: List typed_ast.TypedDecl, acc: typed_ast.InstanceTable (Dict String)) -> typed_ast.InstanceTable(Dict String) =
+fn collect_instance_table(decls: List typed_ast.TypedDecl, acc: typed_ast.InstanceTable (Dict String String)) -> typed_ast.InstanceTable(Dict String String) =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -162,8 +162,8 @@ fn collect_instance_table(decls: List typed_ast.TypedDecl, acc: typed_ast.Instan
 fn build_inst_method_map(
   constraint: ast.TypeConstraint,
   methods: List typed_ast.TypedInstanceMethod,
-  acc: Dict String
-) -> Dict String =
+  acc: Dict String String
+) -> Dict String String =
   match methods with
   | Nil -> acc
   | Cons m rest ->
@@ -183,10 +183,10 @@ fn build_inst_method_map(
 
 fn collect_inst_meta(
   decls: List typed_ast.TypedDecl,
-  class_order: Dict (List String),
-  super_map: Dict (List String),
-  acc: typed_ast.InstanceTable (List ast.TypeExpr, List ast.TypeConstraint, Dict (Int, Int))
-) -> typed_ast.InstanceTable(List ast.TypeExpr, List ast.TypeConstraint, Dict (Int, Int)) =
+  class_order: Dict String (List String),
+  super_map: Dict String (List String),
+  acc: typed_ast.InstanceTable (List ast.TypeExpr, List ast.TypeConstraint, Dict String (Int, Int))
+) -> typed_ast.InstanceTable(List ast.TypeExpr, List ast.TypeConstraint, Dict String (Int, Int)) =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -211,10 +211,10 @@ fn collect_inst_meta(
 # that lays out site B — so the two cannot drift apart.
 fn collect_method_arities(
   methods: List typed_ast.TypedInstanceMethod,
-  class_order: Dict (List String),
-  super_map: Dict (List String),
-  acc: Dict (Int, Int)
-) -> Dict (Int, Int) =
+  class_order: Dict String (List String),
+  super_map: Dict String (List String),
+  acc: Dict String (Int, Int)
+) -> Dict String (Int, Int) =
   match methods with
   | Nil -> acc
   | Cons m rest ->
@@ -302,9 +302,9 @@ fn prepend_decls(new_decls: List typed_ast.TypedDecl, acc: List typed_ast.TypedD
 fn generate_class_wrappers(
   class_name: String,
   methods: List ast.ClassMethodSig,
-  class_order: Dict (List String),
-  super_map: Dict (List String),
-  scheme_env: Dict types.Scheme
+  class_order: Dict String (List String),
+  super_map: Dict String (List String),
+  scheme_env: Dict String types.Scheme
 ) -> List typed_ast.TypedDecl =
   generate_class_wrappers_acc(class_name, methods, hidden_params_for_classes(
                                                      types.class_with_transitive_supers(class_name, super_map),
@@ -314,9 +314,9 @@ fn generate_class_wrappers_acc(
   class_name: String,
   methods: List ast.ClassMethodSig,
   hidden_params: List ast.Param,
-  class_order: Dict (List String),
-  super_map: Dict (List String),
-  scheme_env: Dict types.Scheme,
+  class_order: Dict String (List String),
+  super_map: Dict String (List String),
+  scheme_env: Dict String types.Scheme,
   acc: List typed_ast.TypedDecl
 ) -> List typed_ast.TypedDecl =
   match methods with
@@ -330,7 +330,7 @@ fn generate_class_wrappers_acc(
 fn hidden_params_for_classes(
   classes: List String,
   idx: Int,
-  class_order: Dict (List String),
+  class_order: Dict String (List String),
   acc: List ast.Param
 ) -> List ast.Param =
   match classes with
@@ -373,9 +373,9 @@ fn generate_one_class_wrapper(
   class_name: String,
   sig: ast.ClassMethodSig,
   hidden_params: List ast.Param,
-  class_order: Dict (List String),
-  super_map: Dict (List String),
-  scheme_env: Dict types.Scheme
+  class_order: Dict String (List String),
+  super_map: Dict String (List String),
+  scheme_env: Dict String types.Scheme
 ) -> typed_ast.TypedDecl =
   match sig with
   | ast.ClassMethodSig method_name params ret_ty effects_maybe method_constraints _ ->
@@ -389,8 +389,8 @@ fn generate_one_class_wrapper(
 # than one method: `where Applicative f` is three slots (pure, map2, fmap), not
 # one. Index from 1 so these never collide with the class's own slots at 0.
 fn method_wrapper_slots(constraints: List ast.TypeConstraint, idx: Int,
-                        class_order: Dict (List String),
-                        super_map: Dict (List String),
+                        class_order: Dict String (List String),
+                        super_map: Dict String (List String),
                         acc: List ast.Param) -> List ast.Param =
   match constraints with
   | Nil -> acc
@@ -408,7 +408,7 @@ fn generate_class_wrapper_with(
   effects_maybe: Maybe (List String),
   hidden_params: List ast.Param,
   method_slots: List ast.Param,
-  scheme_env: Dict types.Scheme
+  scheme_env: Dict String types.Scheme
 ) -> typed_ast.TypedDecl =
       typed_ast.TFnDecl(
         classmethod_dispatch_name(class_name, method_name),
@@ -527,19 +527,19 @@ fn lower_fn_decl(
 
 fn build_hidden_for_constraints(
   constraints: List ast.TypeConstraint,
-  class_order: Dict (List String),
-  super_map: Dict (List String)
-) -> (List ast.Param, typed_ast.SlotTable(Dict String)) =
+  class_order: Dict String (List String),
+  super_map: Dict String (List String)
+) -> (List ast.Param, typed_ast.SlotTable(Dict String String)) =
   build_hidden_acc(constraints, class_order, super_map, 0, Nil, typed_ast.slot_table_empty())
 
 fn build_hidden_acc(
   constraints: List ast.TypeConstraint,
-  class_order: Dict (List String),
-  super_map: Dict (List String),
+  class_order: Dict String (List String),
+  super_map: Dict String (List String),
   idx: Int,
   param_rev: List ast.Param,
-  map_acc: typed_ast.SlotTable (Dict String)
-) -> (List ast.Param, typed_ast.SlotTable(Dict String)) =
+  map_acc: typed_ast.SlotTable (Dict String String)
+) -> (List ast.Param, typed_ast.SlotTable(Dict String String)) =
   match constraints with
   | Nil -> (list_reverse(param_rev), map_acc)
   | Cons c rest ->
@@ -562,10 +562,10 @@ fn build_hidden_for_constraint_with_supers(
   type_args: List ast.TypeExpr,
   idx: Int,
   classes: List String,
-  class_order: Dict (List String),
+  class_order: Dict String (List String),
   param_rev: List ast.Param,
-  map_acc: typed_ast.SlotTable (Dict String)
-) -> (List ast.Param, typed_ast.SlotTable(Dict String)) =
+  map_acc: typed_ast.SlotTable (Dict String String)
+) -> (List ast.Param, typed_ast.SlotTable(Dict String String)) =
   match classes with
   | Nil -> (param_rev, map_acc)
   | Cons eff_class rest ->
@@ -579,7 +579,7 @@ fn build_hidden_for_one(
   class_name: String,
   idx: Int,
   methods: List String
-) -> (List ast.Param, Dict String) =
+) -> (List ast.Param, Dict String String) =
   build_hidden_one_acc(class_name, idx, methods, Nil, dict_empty())
 
 fn build_hidden_one_acc(
@@ -587,8 +587,8 @@ fn build_hidden_one_acc(
   idx: Int,
   methods: List String,
   param_rev: List ast.Param,
-  map_acc: Dict String
-) -> (List ast.Param, Dict String) =
+  map_acc: Dict String String
+) -> (List ast.Param, Dict String String) =
   match methods with
   | Nil -> (list_reverse(param_rev), map_acc)
   | Cons method_name rest ->
@@ -688,10 +688,10 @@ fn find_class_of_method(method_name: String, ctx: LowerCtx) -> Maybe String =
   dict_get(method_name, ctx.env.method_class)
 
 # Built once per program.
-fn method_class_table(class_order: Dict (List String)) -> Dict String =
+fn method_class_table(class_order: Dict String (List String)) -> Dict String String =
   list_fold(add_class_methods, dict_empty(), vec_to_list(dict_entries(class_order)))
 
-fn add_class_methods(table: Dict String, entry: (String, List String)) -> Dict String =
+fn add_class_methods(table: Dict String String, entry: (String, List String)) -> Dict String String =
   match entry with
   | (class_name, methods) -> list_fold(\ (t, m) -> dict_set(m, class_name, t), table, methods)
 
@@ -714,7 +714,7 @@ fn eta_param_name(i: Int) -> String =
 # A method's declared parameter count, which the curried type cannot give: `adder(xs) ->
 # Int -> Int` has two arrows and one parameter. Read from the `@arity:` marker
 # register_class_method writes.
-fn method_declared_arity(method: String, scheme_env: Dict types.Scheme) -> Maybe Int =
+fn method_declared_arity(method: String, scheme_env: Dict String types.Scheme) -> Maybe Int =
   let Just marker = dict_get(types.arity_marker_key(method), scheme_env) else Nothing
   in types.arity_marker_count(marker)
 
@@ -784,7 +784,7 @@ fn prepend_func_params(params: List types.Type, ret: types.Type) -> types.Type =
   | Cons param rest ->
       types.TFunc(param, prepend_func_params(rest, ret), types.effect_pure, types.OwnConsume)
 
-fn collect_slots_from_method_map(methods: List String, method_map: Dict String, pos: source.SourcePos) -> List typed_ast.TypedExpr =
+fn collect_slots_from_method_map(methods: List String, method_map: Dict String String, pos: source.SourcePos) -> List typed_ast.TypedExpr =
   match methods with
   | Nil -> Nil
   | Cons m rest ->
@@ -809,7 +809,7 @@ fn lookup_class_marker(method_name: String, ctx: LowerCtx) -> Maybe String =
       | types.TConst class_name -> Just(types.type_id_name(class_name))
       | _ -> Nothing
 
-fn lookup_class_marker_scheme(method_name: String, scheme_env: Dict types.Scheme) -> Maybe types.Scheme =
+fn lookup_class_marker_scheme(method_name: String, scheme_env: Dict String types.Scheme) -> Maybe types.Scheme =
   match dict_get(types.class_marker_key(method_name), scheme_env) with
   | Just scheme -> Just(scheme)
   | Nothing -> dict_get(types.class_marker_key(string.after_last_dot(method_name)), scheme_env)
@@ -1003,11 +1003,11 @@ fn expand_dict_witness_args(args: List typed_ast.TypedExpr, ctx: LowerCtx) -> Li
 fn resolve_tdict_apply_inner_dicts(
   key: typed_ast.InstanceKey,
   pos: source.SourcePos,
-  method_map: Dict String,
+  method_map: Dict String String,
   methods: List String,
-  method_arities: Dict (Int, Int),
+  method_arities: Dict String (Int, Int),
   inner_dicts: List typed_ast.TypedExpr,
-  scheme_env: Dict types.Scheme
+  scheme_env: Dict String types.Scheme
 ) -> List typed_ast.TypedExpr =
   match inner_dicts with
   | Nil -> list_map(\m -> resolve_method_var(m, method_map, unresolved_name(key), pos, scheme_env), methods)
@@ -1016,8 +1016,8 @@ fn resolve_tdict_apply_inner_dicts(
 fn resolve_method_with_lambda(
   method_name: String,
   key: typed_ast.InstanceKey,
-  method_map: Dict String,
-  method_arities: Dict (Int, Int),
+  method_map: Dict String String,
+  method_arities: Dict String (Int, Int),
   inner_dicts: List typed_ast.TypedExpr,
   pos: source.SourcePos
 ) -> typed_ast.TypedExpr =
@@ -1028,17 +1028,17 @@ fn resolve_method_with_lambda(
       | (n_params, n_method_dicts) ->
           build_lambda_with_inner_dicts(fn_name, n_params, n_method_dicts, inner_dicts, pos)
 
-fn get_method_arity(method_name: String, method_arities: Dict (Int, Int)) -> (Int, Int) =
+fn get_method_arity(method_name: String, method_arities: Dict String (Int, Int)) -> (Int, Int) =
   match dict_get(method_name, method_arities) with
   | Just n -> n
   | Nothing -> (0, 0)
 
 fn resolve_method_var(
   method_name: String,
-  method_map: Dict String,
+  method_map: Dict String String,
   poison: String,
   pos: source.SourcePos,
-  scheme_env: Dict types.Scheme
+  scheme_env: Dict String types.Scheme
 ) -> typed_ast.TypedExpr =
   match dict_get(method_name, method_map) with
   | Just fn_name -> typed_ast.TVar(fn_name, lookup_scheme_type(fn_name, scheme_env), pos)
@@ -1172,7 +1172,7 @@ fn or_existential_panic(key: typed_ast.SlotKey, pos: source.SourcePos, fallback:
                 " has no slot — resolve and lowering disagree on the arm's slots (internal error)")
      else fallback
 
-fn evidence_inst_arities(key: typed_ast.InstanceKey, ctx: LowerCtx) -> Dict (Int, Int) =
+fn evidence_inst_arities(key: typed_ast.InstanceKey, ctx: LowerCtx) -> Dict String (Int, Int) =
   match typed_ast.instance_get(key, ctx.env.inst_meta) with
   | Just (_, _, method_arities) -> method_arities
   | Nothing -> dict_empty()
@@ -1375,7 +1375,7 @@ fn existential_ctor_build(name: String, fields: List ast.Pattern, ppos: source.S
 # and its transitive superclasses, in types.witness_slots_for_class order, which
 # equals the physical field order construction packs and register_ctor_one counts.
 # Each gets a `$wtns_<binder>_<class>_<method>` binder, whatever the field sub-patterns.
-fn witness_patterns_for(cons: List (String, String), ppos: source.SourcePos, class_order: Dict (List String), super_map: Dict (List String)) -> List ast.Pattern =
+fn witness_patterns_for(cons: List (String, String), ppos: source.SourcePos, class_order: Dict String (List String), super_map: Dict String (List String)) -> List ast.Pattern =
   match cons with
   | Nil -> Nil
   | Cons entry rest ->
@@ -1403,7 +1403,7 @@ fn witness_slot_var(vname: String, eff: String, method: String) -> String =
 # a superclass method call on the unpacked value — which resolve emits as EvForward under the
 # SUPER's key — finds its packed witness. Each block maps that class's methods to their per-slot
 # binders, keyed as resolve's EvForward key and consume_block's lookup are.
-fn seed_fwd_for_cons(slots: List (String, String), fwd: typed_ast.SlotTable (Dict String), class_order: Dict (List String)) -> typed_ast.SlotTable(Dict String) =
+fn seed_fwd_for_cons(slots: List (String, String), fwd: typed_ast.SlotTable (Dict String String), class_order: Dict String (List String)) -> typed_ast.SlotTable(Dict String String) =
   match slots with
   | Nil -> fwd
   | Cons (binder, eff) rest ->
@@ -1413,12 +1413,12 @@ fn seed_fwd_for_cons(slots: List (String, String), fwd: typed_ast.SlotTable (Dic
                  fwd),
         class_order)
 
-fn eff_method_witness_map(eff: String, methods: List String, vname: String, acc: Dict String) -> Dict String =
+fn eff_method_witness_map(eff: String, methods: List String, vname: String, acc: Dict String String) -> Dict String String =
   match methods with
   | Nil -> acc
   | Cons m rest -> eff_method_witness_map(eff, rest, vname, dict_set(m, witness_slot_var(vname, eff, m), acc))
 
-fn ctx_with_fwd(fwd: typed_ast.SlotTable (Dict String), ctx: LowerCtx) -> LowerCtx =
+fn ctx_with_fwd(fwd: typed_ast.SlotTable (Dict String String), ctx: LowerCtx) -> LowerCtx =
   LowerCtx(env = ctx.env, fwd = fwd, bound = ctx.bound)
 
 fn lower_do_steps(steps: List typed_ast.TypedDoStep, ctx: LowerCtx) -> List typed_ast.TypedDoStep =

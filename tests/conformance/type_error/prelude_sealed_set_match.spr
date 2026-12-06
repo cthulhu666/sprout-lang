@@ -3,7 +3,7 @@ module main
 # `Set` is a `wrap` declared in the prelude without `(..)`: its constructor is private to the
 # prelude, so an entry file cannot take one apart (docs/prelude-sealing-v0.md).
 
-fn steal(x: Set) -> Dict Unit =
+fn steal(x: Set String) -> Dict String Unit =
   match x with
   | Set tree -> tree
 #~^ ERROR

@@ -44,7 +44,7 @@ fn probe(method: String, show_class: Bool) -> Probe !{IO} =
                   | infer.InferErr _ msg -> ProbeErr(msg)
                   | infer.InferOk typed _ _ _ -> ProbeOk(typed)
 
-fn with_class_listed(method: String, show_class: Bool, env: Dict types.Scheme) -> Dict types.Scheme =
+fn with_class_listed(method: String, show_class: Bool, env: Dict String types.Scheme) -> Dict String types.Scheme =
   if !show_class then env
   else
     let Just scheme = dict_get(method, env) else env

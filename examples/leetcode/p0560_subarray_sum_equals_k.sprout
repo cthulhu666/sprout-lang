@@ -8,15 +8,15 @@ fn subarray_sum(nums: Vec Int, k: Int) -> Int =
   in total
 
 # State: (running prefix sum, count of each prefix sum so far, answer).
-fn step(k: Int, state: (Int, Dict Int, Int), x: Int) -> (Int, Dict Int, Int) =
+fn step(k: Int, state: (Int, Dict String Int, Int), x: Int) -> (Int, Dict String Int, Int) =
   let (sum, counts, total) = state
       sum2 = sum + x
   in (sum2, bump(sum2, counts), total + seen(sum2 - k, counts))
 
-fn seen(sum: Int, counts: Dict Int) -> Int =
+fn seen(sum: Int, counts: Dict String Int) -> Int =
   maybe_with_default(0, dict_get(int_to_string(sum), counts))
 
-fn bump(sum: Int, counts: Dict Int) -> Dict Int =
+fn bump(sum: Int, counts: Dict String Int) -> Dict String Int =
   dict_set(int_to_string(sum), seen(sum, counts) + 1, counts)
 
 fn check(name: String, got: Int, want: Int) -> Unit !{IO} =

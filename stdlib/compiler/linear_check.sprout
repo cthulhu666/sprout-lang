@@ -118,12 +118,12 @@ fn head_type_name(t: types.Type) -> String =
 fn type_is_linear(t: types.Type, env: LinEnv) -> Bool =
   head_is_marked(t, env.env)
 
-fn head_is_marked(t: types.Type, env: Dict types.Scheme) -> Bool =
+fn head_is_marked(t: types.Type, env: Dict String types.Scheme) -> Bool =
   dict_member(types.linear_marker_key(head_type_name(t)), env)
 
 # True when the program declares any linear type (a cheap gate that lets a
 # linear-free compilation skip the whole pass — set alongside @linear:<name>).
-export fn program_has_linear(env: Dict types.Scheme) -> Bool =
+export fn program_has_linear(env: Dict String types.Scheme) -> Bool =
   dict_member(types.any_linear_key, env)
 
 # --- resolving the types of pattern-bound variables (for linear tracking) ---
@@ -144,7 +144,7 @@ fn ctor_param_tys(t: types.Type) -> List types.Type =
   | types.TFunc p rest _ _ -> Cons(p, ctor_param_tys(rest))
   | _ -> Nil
 
-fn apply_tvar_subst(sub: Dict types.Type, t: types.Type) -> types.Type =
+fn apply_tvar_subst(sub: Dict String types.Type, t: types.Type) -> types.Type =
   match t with
   | types.TVar name ->
       match dict_get(types.tyvar_identity(name), sub) with
@@ -306,13 +306,13 @@ export fn bounded_reason(owner: String, v: String) -> String =
   "`" ++ owner ++ "`'s `" ++ v ++ "` is linear under its `where linear " ++ v ++ "`"
 
 # `t` with each `where linear` variable under its written name.
-export fn type_text(t: types.Type, env: Dict types.Scheme) -> String =
+export fn type_text(t: types.Type, env: Dict String types.Scheme) -> String =
   types.type_to_string(types.apply_rename_type(bound_names(t, env), t))
 
-fn bound_names(t: types.Type, env: Dict types.Scheme) -> Dict String =
+fn bound_names(t: types.Type, env: Dict String types.Scheme) -> Dict String String =
   list_fold(bound_name_entry(env, _, _), dict_empty(), types.ftv(t))
 
-fn bound_name_entry(env: Dict types.Scheme, acc: Dict String, id: String) -> Dict String =
+fn bound_name_entry(env: Dict String types.Scheme, acc: Dict String String, id: String) -> Dict String String =
   match dict_get(types.bound_name_key(id), env) with
   | Just written -> dict_set(id, types.bound_name_of(written), acc)
   | Nothing -> acc
@@ -734,7 +734,7 @@ fn field_holds_linear(rec_ty: types.Type, field: String, env: LinEnv) -> Bool =
                          types.scheme_type(scheme)),
         env)
 
-fn zip_tvars(vars: List String, args: List types.Type) -> Dict types.Type =
+fn zip_tvars(vars: List String, args: List types.Type) -> Dict String types.Type =
   match (vars, args) with
   | (Cons v vrest, Cons a arest) -> dict_set(v, a, zip_tvars(vrest, arest))
   | _ -> dict_empty()
@@ -1509,7 +1509,7 @@ export fn first_linear_in(t: types.Type, env: LinEnv) -> Maybe types.Type =
   if lin_holds(t, env.lin, env.marked) then first_linear_witness(t, env.env) else Nothing
 
 # Today's walk, read from the env alone: the witness for a diagnostic.
-export fn first_linear_witness(t: types.Type, env: Dict types.Scheme) -> Maybe types.Type =
+export fn first_linear_witness(t: types.Type, env: Dict String types.Scheme) -> Maybe types.Type =
   match first_linear_seen(t, env, dict_empty()) with
   | (found, _) -> found
 
@@ -1527,8 +1527,8 @@ export fn first_linear_witness(t: types.Type, env: Dict types.Scheme) -> Maybe t
 # early `Nothing` could be wrong — the declaration does hold a linear type — is
 # the case where the expansion already in progress returns `Just` and
 # short-circuits the whole walk anyway.
-fn first_linear_seen(t: types.Type, env: Dict types.Scheme,
-                     seen: Dict Bool) -> (Maybe types.Type, Dict Bool) =
+fn first_linear_seen(t: types.Type, env: Dict String types.Scheme,
+                     seen: Dict String Bool) -> (Maybe types.Type, Dict String Bool) =
   if head_is_marked(t, env) then (Just(t), seen)
   else
     match t with
@@ -1552,8 +1552,8 @@ fn first_linear_seen(t: types.Type, env: Dict types.Scheme,
 # The concrete half of containment: what the DECLARATION stores, which a type
 # application never mentions. `type Box = | Box Res` has no argument to walk, so
 # before this a wrapper around a linear resource was not a container at all.
-fn first_linear_in_stored(tname: String, env: Dict types.Scheme,
-                          seen: Dict Bool) -> (Maybe types.Type, Dict Bool) =
+fn first_linear_in_stored(tname: String, env: Dict String types.Scheme,
+                          seen: Dict String Bool) -> (Maybe types.Type, Dict String Bool) =
   match dict_get(tname, seen) with
   | Just _ -> (Nothing, seen)
   | Nothing ->
@@ -1561,7 +1561,7 @@ fn first_linear_in_stored(tname: String, env: Dict types.Scheme,
 
 # A type with no marker stores nothing this walk can see — an extern or C-runtime
 # type, or a declaration with no fields.
-fn stored_field_types(tname: String, env: Dict types.Scheme) -> List types.Type =
+fn stored_field_types(tname: String, env: Dict String types.Scheme) -> List types.Type =
   match dict_get(types.stores_marker_key(tname), env) with
   | Nothing -> Nil
   | Just scheme -> stores_items(scheme)
@@ -1589,8 +1589,8 @@ fn app_spine_args(t: types.Type) -> List types.Type =
 # that does. Before this, every phantom position was descended blindly and the
 # leak diagnostic named a linear type the value provably does not hold.
 fn first_linear_in_args(tname: String, idx: Int, args: List types.Type,
-                        env: Dict types.Scheme,
-                        seen: Dict Bool) -> (Maybe types.Type, Dict Bool) =
+                        env: Dict String types.Scheme,
+                        seen: Dict String Bool) -> (Maybe types.Type, Dict String Bool) =
   match args with
   | Nil -> (Nothing, seen)
   | Cons a rest ->
@@ -1601,11 +1601,11 @@ fn first_linear_in_args(tname: String, idx: Int, args: List types.Type,
         | (Just found, seen2) -> (Just(found), seen2)
         | (Nothing, seen2) -> first_linear_in_args(tname, idx + 1, rest, env, seen2)
 
-fn param_is_phantom(tname: String, idx: Int, env: Dict types.Scheme) -> Bool =
+fn param_is_phantom(tname: String, idx: Int, env: Dict String types.Scheme) -> Bool =
   dict_member(types.phantom_marker_key(tname, idx), env)
 
-fn first_linear_in_list(ts: List types.Type, env: Dict types.Scheme,
-                        seen: Dict Bool) -> (Maybe types.Type, Dict Bool) =
+fn first_linear_in_list(ts: List types.Type, env: Dict String types.Scheme,
+                        seen: Dict String Bool) -> (Maybe types.Type, Dict String Bool) =
   match ts with
   | Nil -> (Nothing, seen)
   | Cons t rest ->
@@ -1625,15 +1625,15 @@ export fn holds_linear(t: types.Type, env: LinEnv) -> Bool = lin_holds(t, env.li
 # declaration does not store. Keys are the bare names `head_type_name` yields, so a
 # query builds no key string for a declared name. Scoped `@linear:` marks (skolems,
 # bounded variables) stay on the env.
-export type LinTables (..) = (holds: Set, phantom: Dict (List Int))
+export type LinTables (..) = (holds: Set String, phantom: Dict String (List Int))
 
 # What a gate's containment queries read: its env, the program's tables, and the
 # `@linear:` suffixes of that env. `lin_holds` takes the last two; the walk that finds
 # a diagnostic's witness takes `env`.
-export type LinEnv (..) = (env: Dict types.Scheme, lin: LinTables, marked: Set)
+export type LinEnv (..) = (env: Dict String types.Scheme, lin: LinTables, marked: Set String)
 
 # `marked` is read from `env` once, so build one `LinEnv` per gate.
-export fn make_lin_env(env: Dict types.Scheme, lin: LinTables) -> LinEnv =
+export fn make_lin_env(env: Dict String types.Scheme, lin: LinTables) -> LinEnv =
   LinEnv(env = env, lin = lin, marked = lin_marked(env))
 
 # Marks `name` linear. The env entry and the `marked` name go in together, so the
@@ -1645,7 +1645,7 @@ export fn mark_linear(name: String, env: LinEnv) -> LinEnv =
 # Build it from an env with no scoped marks: a mark would put its name in `holds`.
 # `phantom` comes from the `@phantom:` markers, which exist in every program, and a
 # `where linear` bound runs the checks even where no linear type is declared.
-export fn build_lin_tables(env: Dict types.Scheme) -> LinTables =
+export fn build_lin_tables(env: Dict String types.Scheme) -> LinTables =
   let phantom = phantom_table(env)
   in LinTables(holds = holds_table(env, phantom), phantom = phantom)
 
@@ -1653,18 +1653,18 @@ export fn build_lin_tables(env: Dict types.Scheme) -> LinTables =
 # edges `type_names` lists: a DFS with a `seen` set finds a leaf iff one is reachable.
 # So `holds` is every name that reaches a marked name, by one search over reversed
 # edges. It is empty while no name is marked.
-fn holds_table(env: Dict types.Scheme, phantom: Dict (List Int)) -> Set =
+fn holds_table(env: Dict String types.Scheme, phantom: Dict String (List Int)) -> Set String =
   let marked = lin_marked(env)
   in if set_size(marked) == 0 then set_empty()
      else reach_back(set_to_list(marked), marked, reverse_edges(env, phantom))
 
 # `rev[U]` lists the declared names whose stored fields read `U`.
-fn reverse_edges(env: Dict types.Scheme, phantom: Dict (List Int)) -> Dict (List String) =
+fn reverse_edges(env: Dict String types.Scheme, phantom: Dict String (List Int)) -> Dict String (List String) =
   vec_fold(\ (acc, e) -> add_reverse(entry_suffix(types.stores_marker_prefix, e), e, phantom, acc),
            dict_empty(), dict_entries_with_prefix(types.stores_marker_prefix, env))
 
-fn add_reverse(owner: String, e: (String, types.Scheme), phantom: Dict (List Int),
-               acc: Dict (List String)) -> Dict (List String) =
+fn add_reverse(owner: String, e: (String, types.Scheme), phantom: Dict String (List Int),
+               acc: Dict String (List String)) -> Dict String (List String) =
   let (_, scheme) = e
   in list_fold(\ (rev, u) -> dict_set(u, Cons(owner, maybe_with_default([], dict_get(u, rev))), rev),
                acc, type_names_list(stores_items(scheme), phantom, Nil))
@@ -1672,7 +1672,7 @@ fn add_reverse(owner: String, e: (String, types.Scheme), phantom: Dict (List Int
 # The names `first_linear_seen` reads a mark for or opens, as it descends `t`: a
 # constant, an application's head and its stored arguments, a tuple's `Tuple<n>` and
 # its items. Variables, functions and thunks read nothing.
-fn type_names(t: types.Type, phantom: Dict (List Int), acc: List String) -> List String =
+fn type_names(t: types.Type, phantom: Dict String (List Int), acc: List String) -> List String =
   match t with
   | types.TConst id -> Cons(types.type_id_name(id), acc)
   | types.TApp _ _ ->
@@ -1685,11 +1685,11 @@ fn type_names(t: types.Type, phantom: Dict (List Int), acc: List String) -> List
   | types.TFunc _ _ _ _ -> acc
   | types.TThunk _ _ -> acc
 
-fn type_names_list(ts: List types.Type, phantom: Dict (List Int), acc: List String) -> List String =
+fn type_names_list(ts: List types.Type, phantom: Dict String (List Int), acc: List String) -> List String =
   list_fold(\ (names, t) -> type_names(t, phantom, names), acc, ts)
 
 # Back from the marked names: every owner of a reached name is reached.
-fn reach_back(work: List String, seen: Set, rev: Dict (List String)) -> Set =
+fn reach_back(work: List String, seen: Set String, rev: Dict String (List String)) -> Set String =
   match work with
   | Nil -> seen
   | Cons n rest ->
@@ -1697,14 +1697,14 @@ fn reach_back(work: List String, seen: Set, rev: Dict (List String)) -> Set =
           (work2, seen2) = list_fold(visit_owner, (rest, seen), owners)
       in reach_back(work2, seen2, rev)
 
-fn visit_owner(acc: (List String, Set), owner: String) -> (List String, Set) =
+fn visit_owner(acc: (List String, Set String), owner: String) -> (List String, Set String) =
   let (work, seen) = acc
   in if set_member(owner, seen) then acc else (Cons(owner, work), set_insert(owner, seen))
 
 # The linear marker's prefix, as `types.linear_marker_key` spells it.
 let linear_prefix: String = types.linear_marker_key("")
 
-fn marker_suffixes(prefix: String, env: Dict types.Scheme, acc: Set) -> Set =
+fn marker_suffixes(prefix: String, env: Dict String types.Scheme, acc: Set String) -> Set String =
   vec_fold(\ (names, e) -> set_insert(entry_suffix(prefix, e), names), acc,
            dict_entries_with_prefix(prefix, env))
 
@@ -1712,28 +1712,28 @@ fn entry_suffix(prefix: String, e: (String, types.Scheme)) -> String =
   let (key, _) = e
   in str_slice(key, str_len(prefix), str_len(key))
 
-fn phantom_table(env: Dict types.Scheme) -> Dict (List Int) =
+fn phantom_table(env: Dict String types.Scheme) -> Dict String (List Int) =
   vec_fold(\ (acc, e) -> phantom_add(entry_suffix(types.phantom_marker_prefix, e), acc), dict_empty(),
            dict_entries_with_prefix(types.phantom_marker_prefix, env))
 
 # A key is `<TypeName>:<index>`, spelled by types.phantom_marker_key.
-fn phantom_add(tail: String, acc: Dict (List Int)) -> Dict (List Int) =
+fn phantom_add(tail: String, acc: Dict String (List Int)) -> Dict String (List Int) =
   let Just(name, index_text) = string.rsplit_once(":", tail) else malformed_phantom(tail)
       Just index = parse_int(index_text) else malformed_phantom(tail)
   in dict_set(name, Cons(index, maybe_with_default([], dict_get(name, acc))), acc)
 
-fn malformed_phantom(tail: String) -> Dict (List Int) =
+fn malformed_phantom(tail: String) -> Dict String (List Int) =
   panic("linear_check: malformed @phantom marker `" ++ tail ++ "` (internal error)")
 
 # The bare names of every `@linear:` mark in `env`, one scan. `linear_check` adds no
 # such mark to its env, so one set per gate answers every query in it.
-export fn lin_marked(env: Dict types.Scheme) -> Set =
+export fn lin_marked(env: Dict String types.Scheme) -> Set String =
   marker_suffixes(linear_prefix, env, set_empty())
 
 # Same answer as `first_linear_in` returning `Just`, read from the tables and the
 # `marked` set. The constructor is matched first, so a declared name costs one set
 # lookup. The query never reads the env.
-export fn lin_holds(t: types.Type, lin: LinTables, marked: Set) -> Bool =
+export fn lin_holds(t: types.Type, lin: LinTables, marked: Set String) -> Bool =
   match t with
   | types.TConst id -> lin_name_holds(types.type_id_name(id), lin, marked)
   | types.TVar v -> set_member(types.tyvar_identity(v), marked)
@@ -1742,12 +1742,12 @@ export fn lin_holds(t: types.Type, lin: LinTables, marked: Set) -> Bool =
   | types.TFunc _ _ _ _ -> false  # a recipe for a resource, not a resource
   | types.TThunk _ _ -> false  # nothing is held until it is forced
 
-fn lin_name_holds(name: String, lin: LinTables, marked: Set) -> Bool =
+fn lin_name_holds(name: String, lin: LinTables, marked: Set String) -> Bool =
   set_member(name, lin.holds) || set_member(name, marked)
 
 # The head, then the arguments the declaration stores. The head's own stored
 # fields are already part of its `holds` answer.
-fn lin_app_holds(t: types.Type, lin: LinTables, marked: Set) -> Bool =
+fn lin_app_holds(t: types.Type, lin: LinTables, marked: Set String) -> Bool =
   let (head, args) = app_spine_parts(t, Nil)
   in lin_holds(head, lin, marked)
        || any(lin_holds(_, lin, marked), stored_args(head_type_name(head), args, lin.phantom))
@@ -1760,7 +1760,7 @@ fn app_spine_parts(t: types.Type, args: List types.Type) -> (types.Type, List ty
   | _ -> (t, args)
 
 # The arguments the declaration of `name` stores, in order: phantom positions drop out.
-fn stored_args(name: String, args: List types.Type, phantom: Dict (List Int)) -> List types.Type =
+fn stored_args(name: String, args: List types.Type, phantom: Dict String (List Int)) -> List types.Type =
   stored_args_from(maybe_with_default([], dict_get(name, phantom)), 0, args)
 
 fn stored_args_from(skip: List Int, idx: Int, args: List types.Type) -> List types.Type =
@@ -1772,7 +1772,7 @@ fn stored_args_from(skip: List Int, idx: Int, args: List types.Type) -> List typ
 
 # A tuple is linear only through a `@linear:Tuple<n>` mark, never its `@stores:`,
 # which is what the walk reads.
-fn lin_tuple_holds(items: List types.Type, lin: LinTables, marked: Set) -> Bool =
+fn lin_tuple_holds(items: List types.Type, lin: LinTables, marked: Set String) -> Bool =
   set_member(types.tuple_head(list_length(items)), marked)
     || any(lin_holds(_, lin, marked), items)
 

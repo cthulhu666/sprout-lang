@@ -1,0 +1,8 @@
+module main
+
+type Opaque deriving (Eq, Ord) = Opaque Int
+
+fn size_of() -> Int =
+  set_size(set_insert(Opaque(1), set_empty()))
+
+fn main() -> Unit !{IO} = print(int_to_string(size_of()))

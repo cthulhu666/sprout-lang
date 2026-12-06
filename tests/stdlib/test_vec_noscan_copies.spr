@@ -49,6 +49,8 @@ fn int_zip(v: Vec Int) -> Vec Int = zip_with(\ (x, y) -> x + y, v, v)
 
 fn int_dict() -> Vec Int = dict_values(dict_set("b", 20, dict_set("a", 30, dict_set("c", 10, dict_empty()))))
 
+fn int_dict_keys() -> Vec Int = dict_keys(dict_set(3, "c", dict_set(1, "a", dict_set(2, "b", dict_empty()))))
+
 fn int_lin_from_list() -> Vec Int = linvec.freeze(linvec.from_list(ints(5)))
 
 fn int_lin_new() -> Vec Int = linvec.freeze(linvec.set(1, 9, linvec.new(3, 7)))
@@ -107,6 +109,9 @@ fn dbl_zip(v: Vec Double) -> Vec Double = zip_with(\ (x, y) -> x + y, v, v)
 
 fn dbl_dict() -> Vec Double =
   dict_values(dict_set("b", 20.5, dict_set("a", 30.5, dict_set("c", 10.5, dict_empty()))))
+
+fn dbl_dict_keys() -> Vec Double =
+  dict_keys(dict_set(3.5, "c", dict_set(1.5, "a", dict_set(2.5, "b", dict_empty()))))
 
 fn dbl_lin_from_list() -> Vec Double = linvec.freeze(linvec.from_list(doubles(5)))
 
@@ -194,6 +199,7 @@ fn main() -> Unit !{IO} =
     let i_appended = int_appended()
     let i_zip = int_zip(i_src)
     let i_dict = int_dict()
+    let i_dict_keys = int_dict_keys()
     let i_lin = int_lin_from_list()
     let i_lin_new = int_lin_new()
     let i_lin_empty = int_lin_empty()
@@ -218,6 +224,7 @@ fn main() -> Unit !{IO} =
     let d_appended = dbl_appended()
     let d_zip = dbl_zip(d_src)
     let d_dict = dbl_dict()
+    let d_dict_keys = dbl_dict_keys()
     let d_lin = dbl_lin_from_list()
     let d_lin_new = dbl_lin_new()
     let d_lin_empty = dbl_lin_empty()
@@ -258,6 +265,7 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "int vec_empty then append", vec_to_list(i_appended), [9])
     assert_eq(state, "int zip_with", vec_to_list(i_zip), [20, 40, 60, 80, 100])
     assert_eq(state, "int dict_values", vec_to_list(i_dict), [30, 20, 10])
+    assert_eq(state, "int dict_keys", vec_to_list(i_dict_keys), [1, 2, 3])
     assert_eq(state, "int linvec.from_list", vec_to_list(i_lin), [10, 20, 30, 40, 50])
     assert_eq(state, "int linvec.new", vec_to_list(i_lin_new), [7, 9, 7])
     assert_eq(state, "int linvec.empty then push", vec_to_list(i_lin_empty), [1, 2])
@@ -295,6 +303,7 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "double vec_empty then append", vec_to_list(d_appended), [9.5])
     assert_eq(state, "double zip_with", vec_to_list(d_zip), [21.0, 41.0, 61.0, 81.0, 101.0])
     assert_eq(state, "double dict_values", vec_to_list(d_dict), [30.5, 20.5, 10.5])
+    assert_eq(state, "double dict_keys", vec_to_list(d_dict_keys), [1.5, 2.5, 3.5])
     assert_eq(state, "double linvec.from_list", vec_to_list(d_lin), [10.5, 20.5, 30.5, 40.5, 50.5])
     assert_eq(state, "double linvec.new", vec_to_list(d_lin_new), [7.5, 9.5, 7.5])
     assert_eq(state, "double linvec.empty then push", vec_to_list(d_lin_empty), [1.5, 2.5])

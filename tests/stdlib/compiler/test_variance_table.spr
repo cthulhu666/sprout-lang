@@ -10,7 +10,7 @@ import stdlib.compiler.variance as variance
 # two rounds. Each group below is one shape the rule names; the `variance_*` fixtures under
 # tests/conformance show the same shapes through the whole checker.
 
-fn env_of(src: String) -> Dict types.Scheme !{IO} =
+fn env_of(src: String) -> Dict String types.Scheme !{IO} =
   let Ok toks = lexer.tokenize(src) else panic("test_variance_table: snippet does not lex")
       Ok prog = parser.parse_program(toks) else panic("test_variance_table: snippet does not parse")
   in do

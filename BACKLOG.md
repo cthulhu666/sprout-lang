@@ -1044,7 +1044,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   "each a non-empty list of codepoints". uncharted-suns pays two more panics (`game.sim.slot0` and
   `game.sim.zone0`, the slot and zone rosters) plus `grimward.gear.slot_of`, pinned by
   `test_gear.spr` rather than by the type. Design: `docs/non-empty-v0.md` (proposal); the list
-  toolkit's `scanl`/`group_by` signatures wait on it.
+  toolkit's `scanl`/`group_by` signatures wait on it, as does a keyed `group_by` into a `Dict`
+  (survey `p0049`; its groups are `NonEmpty`).
 - [ ] `P3` **Primitive sort builtins for `Int`/`Double` vectors — needs approval first.** A C radix
   sort runs at ~2 ns/element against `mutvec_sort`'s ~190 (n=440). Safe for the collector, and
   `stdlib.sort` could call it on its copy. Open: how generic code
@@ -1058,11 +1059,10 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   Frequent gaps in the survey (`docs/leetcode-survey-2026-10-27.md` §2). Design:
   `docs/list-toolkit-v0.md` §9 steps 3–4; `scanl` waits on `NonEmpty`. `enumerate` deferred to
   laziness.
-- [ ] `P2` **`Dict`/`Set` take only `String` keys.** They sit on runtime externs
-  (`map_get(m, key: String)`), so Int keys cost an `int_to_string` per access and `dict_entries`
-  orders `"10"` before `"9"`; 6 of 31 survey problems paid for it. Design: `docs/ordmap-v0.md`
-  (a pure-Sprout `OrdMap k v where Ord k`, then a benchmarked swap under `Dict`). The counting
-  helpers (`dict_update`, `dict_get_or`, `frequencies`, `group_by`) belong with it.
+- [ ] `P2` **`Dict` counting helpers.** `Dict`/`Set` take any `Ord` key now; what is left is the
+  survey's counting idiom (5 of 31 problems hand-write get-default-set): `dict_update`,
+  `dict_get_or` and `list.frequencies`, with `dict_size` and the bulk and ordered queries. Design:
+  `docs/ordmap-v0.md` §5, stage 3 A2b. A keyed `group_by` waits on `NonEmpty` (below).
 - [ ] `P3` **No trapping `Vec` index read.** Index-heavy code writes `vec_get_or(i, 0, v)` with a
   meaningless fallback (7 of 31 survey problems). `mutvec_at` traps on a bad index; a `vec_at`
   would mirror it. Needs a ruling against guideline §2: is an out-of-range index our bug or caller
@@ -2730,9 +2730,9 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   scrutinee is an owned parameter's own cell (`TxEnv.owned` holds parameter SSA names). A
   `let`-bound or pattern-bound owned linear value, or a call result, is as dead after its match
   and could be reused, but needs its own ownership fact in `TxEnv`. Doc §2.
-- [ ] `P3` **A linear ordered map in Sprout, `LinMap k v`.** `Dict`/`Set` are the runtime's
-  persistent AVL tree: `String` keys only, a traced key per node, O(log n) new nodes per insert.
-  A balanced linear tree in plain Sprout would take any `Ord` key, free its keys, and
+- [ ] `P3` **A linear ordered map in Sprout, `LinMap k v`.** `Dict`/`Set` are a persistent
+  weight-balanced tree (any `Ord` key): a traced key per node, O(log n) new nodes per insert.
+  A balanced linear tree in plain Sprout would free its keys, and
   insert in place (`docs/linear-reuse-v0.md` §1.1: 25M → 632k objects for 1M inserts, unbalanced).
   Blocked on the entry above: a rotation matches a child taken from a field, which mints no token
   today, so every rebalance would allocate. One owner only, so it adds to `Dict`, never replaces it.

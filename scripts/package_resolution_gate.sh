@@ -445,8 +445,8 @@ seal_case() {
 }
 
 seal_case Vec Vec "Vec Int" "Vec(vector_empty())" "Vector Int" "Vec inner"
-seal_case DictBin Dict "Dict Int" 'DictBin(1, "k", 1, dict_empty(), dict_empty())' "Int" "DictBin inner _ _ _ _"
-seal_case Set Set "Set" "Set(dict_empty())" "Dict Unit" "Set inner"
+seal_case DictBin Dict "Dict String Int" 'DictBin(1, "k", 1, dict_empty(), dict_empty())' "Int" "DictBin inner _ _ _ _"
+seal_case Set Set "Set String" "Set(dict_empty())" "Dict String Unit" "Set inner"
 seal_case ListBuilder ListBuilder "ListBuilder Int" "ListBuilder(Nil)" "List Int" "ListBuilder inner"
 
 # The prelude's open types, written in source and by `try` and a template literal, stay open to

@@ -809,7 +809,7 @@ fn raw_entry(f: sprout_ir.IRFunction) -> (String, ir_rooting.RawSummary) =
   match f with
   | sprout_ir.IRFunction name _ _ _ -> (name, ir_rooting.fn_raw_summary(f))
 
-fn mutual_raw(fns: List sprout_ir.IRFunction) -> List (String, (Bool, Set)) =
+fn mutual_raw(fns: List sprout_ir.IRFunction) -> List (String, (Bool, Set String)) =
   ir_rooting.raw_call_graph(list_map(raw_entry, fns))
 
 fn test30_targets(name: String) -> List (String, Int) =

@@ -1,0 +1,14 @@
+module main
+
+# `dict_set` orders its keys with `compare`. `Opaque` is declared without `deriving`, so it has
+# no `Ord` instance, and `dict_set` keyed by it must be rejected at the call.
+
+type Opaque = Opaque Int
+
+fn size_of() -> Int =
+  dict_size_via_keys(dict_set(Opaque(1), 1, dict_empty()))
+#~^ ERROR
+
+fn dict_size_via_keys(d: Dict Opaque Int) -> Int = vec_length(dict_keys(d))
+
+fn main() -> Unit !{IO} = print(int_to_string(size_of()))

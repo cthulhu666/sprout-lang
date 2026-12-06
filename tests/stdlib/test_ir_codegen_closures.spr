@@ -26,7 +26,7 @@ fn contains(haystack: String, needle: String) -> Bool =
 # Drive a Sprout source string through lex -> parse -> typecheck -> lower ->
 # ast_to_ir.translate_program.  Returns the translator's Result.
 # Mirrors translate_source in test_ir_codegen_ctors.spr.
-fn translate_ir(src: String) -> Result String (sprout_ir.IRProgram, Dict Int) !{IO} =
+fn translate_ir(src: String) -> Result String (sprout_ir.IRProgram, Dict String Int) !{IO} =
   match lexer.tokenize(src) with
   | Err _ -> Err("lex error")
   | Ok toks ->

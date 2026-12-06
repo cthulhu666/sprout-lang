@@ -13,11 +13,11 @@ fn half_if_even(n: Int) -> Maybe Int =
   if n - (n / 2) * 2 == 0 then Just(n / 2) else Nothing
 
 # Type anchors: an empty dict leaves the value type free.
-fn no_ints() -> Dict Int = dict_empty()
-let no_dicts: List (Dict Int) = Nil
+fn no_ints() -> Dict String Int = dict_empty()
+let no_dicts: List (Dict String Int) = Nil
 
-fn mixed() -> Dict Int = {a: 1, b: 2, c: 3, d: 4}
-fn maybes() -> Dict (Maybe Int) = {a: Just (1), b: Nothing, c: Just (3)}
+fn mixed() -> Dict String Int = {a: 1, b: 2, c: 3, d: 4}
+fn maybes() -> Dict String (Maybe Int) = {a: Just (1), b: Nothing, c: Just (3)}
 
 # Passes the Monoid dictionary rather than devirtualizing it.
 fn join_dicts(xs: List t) -> t where Monoid t = concat_all(xs)

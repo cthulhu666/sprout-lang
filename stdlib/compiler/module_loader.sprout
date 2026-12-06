@@ -253,7 +253,7 @@ export fn collect_imports(src: String) -> List ImportSpec =
 
 # Where modules come from: the stdlib root, the names the stdlib owns, and the package
 # roots. Built once per bundle by `load_module_roots`, and handed to every resolution.
-export type ModuleRoots (..) = (stdlib_root: String, stdlib_names: Set, package_roots: List String)
+export type ModuleRoots (..) = (stdlib_root: String, stdlib_names: Set String, package_roots: List String)
 
 export fn module_roots(stdlib_root: String, stdlib_names: List String, package_roots: List String) -> ModuleRoots =
   ModuleRoots(stdlib_root = stdlib_root, stdlib_names = set_from_list(stdlib_names), package_roots = package_roots)

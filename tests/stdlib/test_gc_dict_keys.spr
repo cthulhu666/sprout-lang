@@ -8,15 +8,15 @@ import stdlib.string as string
 fn key_of(i: Int) -> String =
   "key-" ++ int_to_string(i)
 
-fn build(i: Int, n: Int, d: Dict Int) -> Dict Int =
+fn build(i: Int, n: Int, d: Dict String Int) -> Dict String Int =
   if i >= n then d
   else build(i + 1, n, dict_set(key_of(i), i, d))
 
-fn build_set(i: Int, n: Int, s: Set) -> Set =
+fn build_set(i: Int, n: Int, s: Set String) -> Set String =
   if i >= n then s
   else build_set(i + 1, n, set_insert(key_of(i), s))
 
-fn remove_evens(i: Int, n: Int, d: Dict Int) -> Dict Int =
+fn remove_evens(i: Int, n: Int, d: Dict String Int) -> Dict String Int =
   if i >= n then d
   else remove_evens(i + 2, n, dict_remove(key_of(i), d))
 
@@ -25,17 +25,17 @@ fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc
   else churn(n - 1, acc + string.length("ab" ++ int_to_string(n)))
 
-fn all_present(i: Int, n: Int, d: Dict Int) -> Bool =
+fn all_present(i: Int, n: Int, d: Dict String Int) -> Bool =
   if i >= n then true
   else
     match dict_get(key_of(i), d) with
     | Just v -> v == i && all_present(i + 1, n, d)
     | Nothing -> false
 
-fn all_set_members(i: Int, n: Int, s: Set) -> Bool =
+fn all_set_members(i: Int, n: Int, s: Set String) -> Bool =
   if i >= n then true else set_member(key_of(i), s) && all_set_members(i + 1, n, s)
 
-fn odd_present_even_absent(i: Int, n: Int, d: Dict Int) -> Bool =
+fn odd_present_even_absent(i: Int, n: Int, d: Dict String Int) -> Bool =
   if i >= n then true
   else
     let want = i - (i / 2) * 2 == 1

@@ -65,10 +65,10 @@ fn analyse_decls(decls: List typed_ast.TypedDecl) -> Analysis =
        keys = sort(list_map(seen_line(cl.seen, _), vec_to_list(dict_values(cl.seen)))))
 
 # The producer is named by its function; the key text would repeat its evidence.
-fn seen_line(seen: Dict spec_keys.Seen, s: spec_keys.Seen) -> String =
+fn seen_line(seen: Dict String spec_keys.Seen, s: spec_keys.Seen) -> String =
   s.key.text ++ " <- " ++ (if s.parent == "" then "direct" else producer_fn(s.parent, seen))
 
-fn producer_fn(text: String, seen: Dict spec_keys.Seen) -> String =
+fn producer_fn(text: String, seen: Dict String spec_keys.Seen) -> String =
   match dict_get(text, seen) with
   | Just p -> p.key.fn_name
   | Nothing -> text

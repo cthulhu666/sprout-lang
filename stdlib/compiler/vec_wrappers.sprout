@@ -49,7 +49,7 @@ fn decl_projection_name(d: typed_ast.TypedDecl) -> Maybe String =
 
 # Operands a wrapper may pass on: its parameters, small literals, sums and
 # products of those, and projections of them.
-fn operand_ok(e: typed_ast.TypedExpr, projs: Set) -> Bool =
+fn operand_ok(e: typed_ast.TypedExpr, projs: Set String) -> Bool =
   match e with
   | typed_ast.TVar _ _ _ -> true
   | typed_ast.TInt _ _ _ -> true
@@ -69,14 +69,14 @@ fn mentions(e: typed_ast.TypedExpr, acc: List String) -> List String =
 fn names_in_order(es: List typed_ast.TypedExpr) -> List String =
   list_reverse(list_fold(\ (a, x) -> mentions(x, a), Nil, es))
 
-fn wrapper_of(d: typed_ast.TypedDecl, projs: Set) -> Maybe (String, Wrapper) =
+fn wrapper_of(d: typed_ast.TypedDecl, projs: Set String) -> Maybe (String, Wrapper) =
   match d with
   | typed_ast.TFnDecl name params _ _ Nil (typed_ast.TCall(typed_ast.TVar callee _ _) cargs _ _) ->
       wrapper_from(name, ast.param_names(params), callee, cargs, projs)
   | _ -> Nothing
 
 fn wrapper_from(name: String, pnames: List String, callee: String,
-                cargs: List typed_ast.TypedExpr, projs: Set) -> Maybe (String, Wrapper) =
+                cargs: List typed_ast.TypedExpr, projs: Set String) -> Maybe (String, Wrapper) =
   if !all(operand_ok(_, projs), cargs) || names_in_order(cargs) != pnames then Nothing
   else
     match direct_shape(callee, cargs) with
@@ -100,14 +100,14 @@ fn set_shape(args: List typed_ast.TypedExpr) -> Maybe Shape =
   | [v, i, x] -> Just (Shape(is_set = true, vec = v, idx = i, val = Just(x)))
   | _ -> Nothing
 
-fn subst(e: typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+fn subst(e: typed_ast.TypedExpr, env: Dict String typed_ast.TypedExpr) -> typed_ast.TypedExpr =
   match e with
   | typed_ast.TVar n _ _ -> subst_var(n, e, env)
   | typed_ast.TBinary op l r t p -> typed_ast.TBinary(op, subst(l, env), subst(r, env), t, p)
   | typed_ast.TCall callee args t p -> typed_ast.TCall(callee, list_map(subst(_, env), args), t, p)
   | _ -> e
 
-fn subst_var(n: String, e: typed_ast.TypedExpr, env: Dict typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+fn subst_var(n: String, e: typed_ast.TypedExpr, env: Dict String typed_ast.TypedExpr) -> typed_ast.TypedExpr =
   match dict_get(n, env) with
   | Just arg -> arg
   | Nothing -> e
@@ -120,7 +120,7 @@ export fn apply_wrapper(w: Wrapper, args: List typed_ast.TypedExpr) -> Maybe Sha
                   val = fmap(subst(_, env), w.shape.val)))
 
 # The access a call to wrapper `n` performs, if `n` is in `wrappers`.
-export fn shape_at(n: String, args: List typed_ast.TypedExpr, wrappers: Dict Wrapper) -> Maybe Shape =
+export fn shape_at(n: String, args: List typed_ast.TypedExpr, wrappers: Dict String Wrapper) -> Maybe Shape =
   let Just w = dict_get(n, wrappers) else Nothing
   in apply_wrapper(w, args)
 
@@ -162,17 +162,17 @@ export fn shape_converts(table: type_kind.TransparentTable, s: Shape) -> Bool =
 
 # The projections and wrappers a program declares. `projs` is the set `wrapper_table` reads
 # operands against, so it is built first.
-export fn projection_set(decls: List typed_ast.TypedDecl) -> Set =
+export fn projection_set(decls: List typed_ast.TypedDecl) -> Set String =
   set_from_list(list_filter_map(decl_projection_name, decls))
 
-fn wrapper_entries(decls: List typed_ast.TypedDecl, projs: Set) -> List (String, Wrapper) =
+fn wrapper_entries(decls: List typed_ast.TypedDecl, projs: Set String) -> List (String, Wrapper) =
   list_filter_map(wrapper_of(_, projs), decls)
 
-export fn wrapper_table(decls: List typed_ast.TypedDecl, projs: Set) -> Dict Wrapper =
+export fn wrapper_table(decls: List typed_ast.TypedDecl, projs: Set String) -> Dict String Wrapper =
   dict_from_list(wrapper_entries(decls, projs))
 
 # The wrappers that store, as entries, so a caller can tell none from some.
-export fn store_wrappers(decls: List typed_ast.TypedDecl, projs: Set) -> List (String, Wrapper) =
+export fn store_wrappers(decls: List typed_ast.TypedDecl, projs: Set String) -> List (String, Wrapper) =
   list_filter(is_store_entry, wrapper_entries(decls, projs))
 
 fn is_store_entry(entry: (String, Wrapper)) -> Bool =

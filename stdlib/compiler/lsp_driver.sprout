@@ -15,7 +15,7 @@ extern fn stdin_read_bytes(n: Int) -> Maybe Bytes !{IO}
 # ---------------------------------------------------------------------------
 # LspState
 
-type LspState = LspState String (List String) (Ref (Dict String)) (Ref Bool) bundler.LoadEnv(Maybe module_loader.ModuleRoots)
+type LspState = LspState String (List String) (Ref (Dict String String)) (Ref Bool) bundler.LoadEnv(Maybe module_loader.ModuleRoots)
   # stdlib_root, package_roots, open_documents (uri -> source), shutdown_requested,
   # load_env (parsed-module + prelude-scheme memo, held for the whole session),
   # module_roots (listed once at startup; Nothing when the stdlib root cannot be listed)
@@ -28,7 +28,7 @@ fn lsp_stdlib_root(state: LspState) -> String =
 fn lsp_package_roots(state: LspState) -> List String =
   match state with | LspState _ p _ _ _ _ -> p
 
-fn lsp_documents(state: LspState) -> Ref (Dict String) =
+fn lsp_documents(state: LspState) -> Ref (Dict String String) =
   match state with | LspState _ _ d _ _ _ -> d
 
 fn lsp_shutdown_flag(state: LspState) -> Ref Bool =

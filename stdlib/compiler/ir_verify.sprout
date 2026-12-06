@@ -19,7 +19,7 @@ import stdlib.string as string
 
 # One block, indexed once for the dataflow: upward-exposed uses, defs, successors
 # and the (value, predecessor) pairs of its phis.
-type BlockInfo = (label: String, ops: List sprout_ir.IROp, uses: Set, defs: Set,
+type BlockInfo = (label: String, ops: List sprout_ir.IROp, uses: Set String, defs: Set String,
                   succs: List String, phi_pairs: List (String, String))
 
 # A trigger and the heap values that must be rooted across it.
@@ -28,13 +28,13 @@ type Need = (index: Int, op: sprout_ir.IROp, values: List String)
 # Forward walk of one block: root stack (head = top), push count per value, the
 # triggers still ahead, the slot owners defined here whose store has not run yet,
 # and the violations found (newest first).
-type Walk = (stack: List String, held: Dict Int, needs: List Need, unstored: Set,
+type Walk = (stack: List String, held: Dict String Int, needs: List Need, unstored: Set String,
              found: List String)
 
 # What a function's ops say about its frame: its name ("" when there is none), its
 # slot owners (value -> index), the covered loads of frame-backed TCO slots, the
 # parameters among the owners, and the violations that need no walk.
-type FrameFacts = (name: String, owners: Dict Int, covered: Set, param_owners: Set,
+type FrameFacts = (name: String, owners: Dict String Int, covered: Set String, param_owners: Set String,
                    found: List String)
 
 # Where a violation is reported.
@@ -70,13 +70,13 @@ fn maybe_to_list(m: Maybe String) -> List String =
   | Just x -> [x]
   | Nothing -> Nil
 
-fn add_use_unless_defined(defs: Set, uses: Set, name: String) -> Set =
+fn add_use_unless_defined(defs: Set String, uses: Set String, name: String) -> Set String =
   if set_member(name, defs) then uses else set_insert(name, uses)
 
-fn add_defs(op: sprout_ir.IROp, defs: Set) -> Set =
+fn add_defs(op: sprout_ir.IROp, defs: Set String) -> Set String =
   list_fold(\ (acc, d) -> set_insert(d, acc), defs, defs_of(op))
 
-fn upward_exposed(ops: List sprout_ir.IROp, uses: Set, defs: Set) -> (Set, Set) =
+fn upward_exposed(ops: List sprout_ir.IROp, uses: Set String, defs: Set String) -> (Set String, Set String) =
   match ops with
   | Nil -> (uses, defs)
   | Cons op rest ->
@@ -109,34 +109,34 @@ fn block_info(b: sprout_ir.IRBlock) -> BlockInfo =
           BlockInfo(label = label, ops = ops, uses = uses, defs = defs,
                     succs = terminator_successors(ops), phi_pairs = phi_pairs_of(ops, Nil))
 
-fn live_in_of(label: String, live_in: Dict Set) -> Set =
+fn live_in_of(label: String, live_in: Dict String (Set String)) -> Set String =
   match dict_get(label, live_in) with
   | Just s -> s
   | Nothing -> set_empty()
 
 # What is live at the end of `pred` along its edge into `s`: s's live-in plus the
 # operands s's phis take from `pred`.
-fn edge_live(pred: String, s: BlockInfo, live_in: Dict Set) -> Set =
+fn edge_live(pred: String, s: BlockInfo, live_in: Dict String (Set String)) -> Set String =
   list_fold(\ (acc, p) -> phi_operand_from(pred, p, acc),
             live_in_of(s.label, live_in), s.phi_pairs)
 
-fn phi_operand_from(pred: String, pair: (String, String), acc: Set) -> Set =
+fn phi_operand_from(pred: String, pair: (String, String), acc: Set String) -> Set String =
   match pair with
   | (v, from) -> if from == pred then set_insert(v, acc) else acc
 
-fn live_out_of(b: BlockInfo, infos: Dict BlockInfo, live_in: Dict Set) -> Set =
+fn live_out_of(b: BlockInfo, infos: Dict String BlockInfo, live_in: Dict String (Set String)) -> Set String =
   list_fold(\ (acc, succ) -> add_edge_live(b.label, succ, infos, live_in, acc),
             set_empty(), b.succs)
 
-fn add_edge_live(pred: String, succ: String, infos: Dict BlockInfo,
-                 live_in: Dict Set, acc: Set) -> Set =
+fn add_edge_live(pred: String, succ: String, infos: Dict String BlockInfo,
+                 live_in: Dict String (Set String), acc: Set String) -> Set String =
   match dict_get(succ, infos) with
   | Just s -> set_union(acc, edge_live(pred, s, live_in))
   | Nothing -> acc
 
 # Live-in only grows from the empty start, so a size change is the change test.
-fn live_in_round(rev: List BlockInfo, infos: Dict BlockInfo, live_in: Dict Set,
-                 changed: Bool) -> (Dict Set, Bool) =
+fn live_in_round(rev: List BlockInfo, infos: Dict String BlockInfo, live_in: Dict String (Set String),
+                 changed: Bool) -> (Dict String (Set String), Bool) =
   match rev with
   | Nil -> (live_in, changed)
   | Cons b rest ->
@@ -144,7 +144,7 @@ fn live_in_round(rev: List BlockInfo, infos: Dict BlockInfo, live_in: Dict Set,
       in live_in_round(rest, infos, dict_set(b.label, grown, live_in),
                        changed || set_size(grown) != set_size(live_in_of(b.label, live_in)))
 
-fn live_in_fixpoint(rev: List BlockInfo, infos: Dict BlockInfo, live_in: Dict Set) -> Dict Set =
+fn live_in_fixpoint(rev: List BlockInfo, infos: Dict String BlockInfo, live_in: Dict String (Set String)) -> Dict String (Set String) =
   match live_in_round(rev, infos, live_in, false) with
   | (next, changed) -> if changed then live_in_fixpoint(rev, infos, next) else next
 
@@ -152,19 +152,19 @@ fn live_in_fixpoint(rev: List BlockInfo, infos: Dict BlockInfo, live_in: Dict Se
 # Needs: walk a block backwards from its live-out; at each trigger the heap values
 # live after it, minus its own result, plus its operands when it exposes them.
 
-fn without_def(op: sprout_ir.IROp, live: Set) -> Set =
+fn without_def(op: sprout_ir.IROp, live: Set String) -> Set String =
   list_fold(\ (acc, d) -> set_remove(d, acc), live, defs_of(op))
 
-fn live_before(op: sprout_ir.IROp, live: Set) -> Set =
+fn live_before(op: sprout_ir.IROp, live: Set String) -> Set String =
   list_fold(\ (acc, u) -> set_insert(u, acc), without_def(op, live), ssa_uses(op))
 
-fn required_at(op: sprout_ir.IROp, live: Set, heap: Set) -> List String =
+fn required_at(op: sprout_ir.IROp, live: Set String, heap: Set String) -> List String =
   let exposed = if ir_rooting.op_exposes_operands(op) then ssa_uses(op) else Nil
   in list_filter(\v -> set_member(v, heap),
                  set_to_list(set_union(without_def(op, live), set_from_list(exposed))))
 
-fn block_needs(rev_ops: List sprout_ir.IROp, index: Int, live: Set, heap: Set,
-               summary: Dict Bool, acc: List Need) -> List Need =
+fn block_needs(rev_ops: List sprout_ir.IROp, index: Int, live: Set String, heap: Set String,
+               summary: Dict String Bool, acc: List Need) -> List Need =
   match rev_ops with
   | Nil -> acc
   | Cons op rest ->
@@ -177,13 +177,13 @@ fn block_needs(rev_ops: List sprout_ir.IROp, index: Int, live: Set, heap: Set,
 # Root stack: walk the block forward from its entry stack: empty for the entry block,
 # the frame alone for any other block of a function with a frame.
 
-fn walk_with(w: Walk, stack: List String, held: Dict Int) -> Walk =
+fn walk_with(w: Walk, stack: List String, held: Dict String Int) -> Walk =
   w with (stack = stack, held = held)
 
 fn walk_flag(w: Walk, message: String) -> Walk =
   w with (found = Cons(message, w.found))
 
-fn walk_unstored(w: Walk, unstored: Set) -> Walk =
+fn walk_unstored(w: Walk, unstored: Set String) -> Walk =
   w with (unstored = unstored)
 
 fn frame_registered(facts: FrameFacts, w: Walk) -> Bool =
@@ -198,7 +198,7 @@ fn start_walk(facts: FrameFacts, entry: Bool, needs: List Need) -> Walk =
   else Walk(stack = [facts.name], held = dict_set(facts.name, 1, dict_empty()), needs = needs,
             unstored = set_empty(), found = Nil)
 
-fn bump(name: String, delta: Int, held: Dict Int) -> Dict Int =
+fn bump(name: String, delta: Int, held: Dict String Int) -> Dict String Int =
   let count = maybe_with_default(0, dict_get(name, held)) + delta
   in if count <= 0 then dict_remove(name, held) else dict_set(name, count, held)
 
@@ -262,7 +262,7 @@ fn track_stores(op: sprout_ir.IROp, facts: FrameFacts, w: Walk) -> Walk =
   | sprout_ir.IRFrameStore _ _ v -> walk_unstored(w, set_remove(v, w.unstored))
   | _ -> walk_unstored(w, list_fold(mark_unstored(facts, _, _), w.unstored, defs_of(op)))
 
-fn mark_unstored(facts: FrameFacts, unstored: Set, defined: String) -> Set =
+fn mark_unstored(facts: FrameFacts, unstored: Set String, defined: String) -> Set String =
   if dict_member(defined, facts.owners) then set_insert(defined, unstored) else unstored
 
 fn flag_never_stored(site: Site, index: Int, w: Walk, v: String) -> Walk =
@@ -306,8 +306,8 @@ fn check_end_if_last(op: sprout_ir.IROp, rest: List sprout_ir.IROp, site: Site, 
   | Nil -> check_block_end(site, index, noreturn, ir_rooting.op_successors(op) == Nil, facts, w)
   | _ -> w
 
-fn check_block(fn_name: String, b: BlockInfo, entry: Bool, infos: Dict BlockInfo,
-               live_in: Dict Set, heap: Set, summary: Dict Bool, facts: FrameFacts) -> List String =
+fn check_block(fn_name: String, b: BlockInfo, entry: Bool, infos: Dict String BlockInfo,
+               live_in: Dict String (Set String), heap: Set String, summary: Dict String Bool, facts: FrameFacts) -> List String =
   let needs = block_needs(list_reverse(b.ops), list_length(b.ops) - 1,
                           live_out_of(b, infos, live_in), heap, summary, Nil)
       walked = walk_ops(b.ops, 0, Site(fn_name = fn_name, block = b.label),
@@ -318,7 +318,7 @@ fn check_block(fn_name: String, b: BlockInfo, entry: Bool, infos: Dict BlockInfo
 # ---------------------------------------------------------------------------
 # Frame facts: the parts of the frame rules that need no walk.
 
-type OwnerScan = (by_index: Dict String, by_value: Dict Int, found: List String)
+type OwnerScan = (by_index: Dict String String, by_value: Dict String Int, found: List String)
 
 fn frame_enters(b: sprout_ir.IRBlock) -> List (String, String, Int) =
   match b with
@@ -349,12 +349,12 @@ fn tco_load_of(op: sprout_ir.IROp) -> Maybe (String, String) =
   | sprout_ir.IRTcoLoad loaded _ slot _ -> Just((loaded, slot))
   | _ -> Nothing
 
-fn owner_clash(by_index: Dict String, i: Int, who: String) -> Maybe String =
+fn owner_clash(by_index: Dict String String, i: Int, who: String) -> Maybe String =
   match dict_get(int_to_string(i), by_index) with
   | Just other -> if other != who then Just(other) else Nothing
   | Nothing -> Nothing
 
-fn value_clash(by_value: Dict Int, who: String, i: Int) -> Bool =
+fn value_clash(by_value: Dict String Int, who: String, i: Int) -> Bool =
   match dict_get(who, by_value) with
   | Just j -> j != i
   | Nothing -> false
@@ -447,7 +447,7 @@ fn second_of_pair(p: (Int, String)) -> String =
   match p with
   | (_, b) -> b
 
-fn covered_load(slot_names: Set, load: (String, String)) -> Maybe String =
+fn covered_load(slot_names: Set String, load: (String, String)) -> Maybe String =
   match load with
   | (loaded, slot) -> if set_member(slot, slot_names) then Just(loaded) else Nothing
 
@@ -482,11 +482,11 @@ fn tco_header(op: sprout_ir.IROp) -> List String =
 fn all_ops(blocks: List sprout_ir.IRBlock) -> List sprout_ir.IROp =
   list_flat_map(\b -> match b with | sprout_ir.IRBlock _ ops -> ops, blocks)
 
-fn header_violations(fn_name: String, slots: Set, live_in: Dict Set, header: String) -> List String =
+fn header_violations(fn_name: String, slots: Set String, live_in: Dict String (Set String), header: String) -> List String =
   list_map(\v -> `fn ${fn_name}: ${v} is live into TCO loop header ${header}`,
            set_to_list(set_diff(live_in_of(header, live_in), slots)))
 
-fn tco_violations(fn_name: String, blocks: List sprout_ir.IRBlock, live_in: Dict Set) -> List String =
+fn tco_violations(fn_name: String, blocks: List sprout_ir.IRBlock, live_in: Dict String (Set String)) -> List String =
   let ops = all_ops(blocks)
       slots = set_from_list(list_flat_map(tco_slot_names, ops))
   in list_flat_map(\h -> header_violations(fn_name, slots, live_in, h),
@@ -496,7 +496,7 @@ fn tco_violations(fn_name: String, blocks: List sprout_ir.IRBlock, live_in: Dict
 
 # Violations in one rooted function, one line each; Nil when it is clean.
 # `summary` is the may-trigger-GC map the rooting pass ran with.
-export fn verify_rooting(f: sprout_ir.IRFunction, summary: Dict Bool) -> List String =
+export fn verify_rooting(f: sprout_ir.IRFunction, summary: Dict String Bool) -> List String =
   match f with
   | sprout_ir.IRFunction name params _ blocks ->
       let infos_list = list_map(block_info, blocks)

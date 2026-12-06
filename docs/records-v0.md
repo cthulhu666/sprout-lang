@@ -270,11 +270,11 @@ why a two-parameter ADT always worked. Guarded by
 
 ## 7. Records vs `Dict` (why they stay distinct)
 
-Sprout's `Dict v` (`stdlib/prelude.sprout`) is a weight-balanced tree (`DictTip`/`DictBin`): **String-keyed**,
+Sprout's `Dict k v` (`stdlib/prelude.sprout`) is a weight-balanced tree (`DictTip`/`DictBin`): **one key type (`Ord`)**,
 **homogeneous-valued**, open/dynamic key set, partial lookup (`dict_get ->
 Maybe v`). A record is the opposite on every axis:
 
-| Axis | Record | `Dict v` |
+| Axis | Record | `Dict k v` |
 |---|---|---|
 | Field/key set | fixed, closed, compile-time | open, dynamic, runtime |
 | Value types | heterogeneous (per field) | homogeneous (single `v`) |
@@ -291,9 +291,8 @@ statically-typed language in §3 keeps them distinct; Sprout does the same.
 The two *do* touch at one point — literal syntax — and moving records to the
 paren family resolves it: records read as `Point(x = v)`, dicts stay `{k: v}`.
 
-**Generalising `Dict v` → `Dict k v`** (arbitrary key types, gated on an `Ord k`
-or `Hashable k` constraint) is a worthwhile but **orthogonal** piece of work that
-does not interact with records. It is out of scope here; see §12.
+`Dict v` has since become `Dict k v` (any `Ord` key; `docs/ordmap-v0.md`). That is orthogonal to
+records, which stay distinct.
 
 ## 8. Error-message impact
 

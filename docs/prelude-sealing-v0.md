@@ -109,7 +109,7 @@ the prelude (decided, ordmap-v0 §10). Trusted access goes by **name**, never by
   `` `min_int` is private to the prelude``, and still gets the sealed message for `Dict`, `Set`
   and `ListBuilder` (the exemption is per type); a stdlib module *not* on the list is rejected.
 - Shadowing: a user module declaring or importing its own `Vec`/`Bin` constructor resolves to it.
-- Type position: `prelude.Vec Int` and `Dict Int` as types still check.
+- Type position: `prelude.Vec Int` and `Dict String Int` as types still check.
 - Open types from a named non-stdlib module: `try`, `for`/`break`, a typed template, `Just`, `Ok`,
   `IntRange(1, 6, 4)`.
 - REPL completion surface (test_repl_completion_surface.spr) and an `lsp_smoke.sh` hover on a

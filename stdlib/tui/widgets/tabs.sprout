@@ -267,7 +267,7 @@ fn firsts(ts: List (Tab m)) -> List (Tab m) =
   let (_, kept) = list_fold(keep_first, (set_empty(), Nil), ts)
   in list_reverse(kept)
 
-fn keep_first(acc: (Set, List (Tab m)), tb: Tab m) -> (Set, List (Tab m)) =
+fn keep_first(acc: (Set String, List (Tab m)), tb: Tab m) -> (Set String, List (Tab m)) =
   let (seen, kept) = acc
       k = widget.id_text(tb.key)
   in if set_member(k, seen) then acc else (set_insert(k, seen), Cons(tb, kept))

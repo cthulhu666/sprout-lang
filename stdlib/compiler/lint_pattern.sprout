@@ -26,7 +26,7 @@ export fn capture_of(name: String, caps: List Capture) -> Maybe ast.Expr =
 # name bound on one side and free on the other never agrees, and neither do two
 # distinct binders that happen to share a spelling with each other's partner.
 type Ren (..) =
-  (left: Dict Int, right: Dict Int, next: Int)
+  (left: Dict String Int, right: Dict String Int, next: Int)
 
 fn ren_empty() -> Ren = Ren(left = dict_empty(), right = dict_empty(), next = 0)
 
@@ -83,7 +83,7 @@ fn name_path(name: String) -> String =
 # Free variables
 # ---------------------------------------------------------------------------
 
-fn names_to_set(names: List String) -> Set =
+fn names_to_set(names: List String) -> Set String =
   list_fold(\ (s, n) -> set_insert(n, s), set_empty(), names)
 
 # Every name used in `e` and not bound inside it. The closedness check in §5.2a
@@ -93,11 +93,11 @@ fn names_to_set(names: List String) -> Set =
 # is the reference and `message` is a field label. A module-qualified call yields
 # the alias for the same reason, which over-reports nothing that matters — an alias
 # is never a branch binder, so it never collides with the set this is tested against.
-export fn expr_free_vars(e: ast.Expr) -> Set = free_vars(e, set_empty(), set_empty())
+export fn expr_free_vars(e: ast.Expr) -> Set String = free_vars(e, set_empty(), set_empty())
 
 # `bound` is the names a binder has brought into scope at this point; `acc` is the
 # free names found so far, threaded through so each name is inserted once.
-fn free_vars(e: ast.Expr, bound: Set, acc: Set) -> Set =
+fn free_vars(e: ast.Expr, bound: Set String, acc: Set String) -> Set String =
   match e with
   # The HEAD is the reference — `e.message` mentions `e`, and nothing else in it is
   # a name. Inserting the whole dotted string here is what made a capture
@@ -202,35 +202,35 @@ fn effects_equal(a: Maybe (List String), b: Maybe (List String)) -> Bool =
 fn labels_equal(a: List String, b: List String) -> Bool =
   same_members(names_to_set(a), names_to_set(b))
 
-fn same_members(a: Set, b: Set) -> Bool =
+fn same_members(a: Set String, b: Set String) -> Bool =
   set_size(a) == set_size(b) && set_size(set_diff(a, b)) == 0
 
-fn free_vars_list(es: List ast.Expr, bound: Set, acc: Set) -> Set =
+fn free_vars_list(es: List ast.Expr, bound: Set String, acc: Set String) -> Set String =
   match es with
   | [] -> acc
   | [e | rest] -> free_vars_list(rest, bound, free_vars(e, bound, acc))
 
-fn free_vars_parts(parts: List ast.TemplateExprPart, bound: Set, acc: Set) -> Set =
+fn free_vars_parts(parts: List ast.TemplateExprPart, bound: Set String, acc: Set String) -> Set String =
   match parts with
   | [] -> acc
   | [ast.LitPart _ | rest] -> free_vars_parts(rest, bound, acc)
   | [ast.InterpPart e | rest] -> free_vars_parts(rest, bound, free_vars(e, bound, acc))
 
-fn free_vars_branches(branches: List ast.MatchBranch, bound: Set, acc: Set) -> Set =
+fn free_vars_branches(branches: List ast.MatchBranch, bound: Set String, acc: Set String) -> Set String =
   match branches with
   | [] -> acc
   | [ast.MatchBranch pat body | rest] ->
       free_vars_branches(rest, bound,
         free_vars(body, set_union(bound, names_to_set(ast.pattern_names(pat))), acc))
 
-fn free_vars_fields(fields: List ast.RecordField, bound: Set, acc: Set) -> Set =
+fn free_vars_fields(fields: List ast.RecordField, bound: Set String, acc: Set String) -> Set String =
   match fields with
   | [] -> acc
   | [ast.RecordField _ v | rest] -> free_vars_fields(rest, bound, free_vars(v, bound, acc))
 
 # Do steps bind sequentially: a step's binder is in scope for the steps below it
 # but not for its own right-hand side.
-fn free_vars_steps(steps: List ast.DoStep, bound: Set, acc: Set) -> Set =
+fn free_vars_steps(steps: List ast.DoStep, bound: Set String, acc: Set String) -> Set String =
   match steps with
   | [] -> acc
   | [step | rest] ->
@@ -246,7 +246,7 @@ fn free_vars_steps(steps: List ast.DoStep, bound: Set, acc: Set) -> Set =
 
 # Generators scope left to right, and a guard belongs to the generator it
 # follows, so it sees that generator's binders.
-fn free_vars_gens(gens: List ast.ComprehensionGen, elem: ast.Expr, bound: Set, acc: Set) -> Set =
+fn free_vars_gens(gens: List ast.ComprehensionGen, elem: ast.Expr, bound: Set String, acc: Set String) -> Set String =
   match gens with
   | [] -> free_vars(elem, bound, acc)
   | [ast.ComprehensionGen pat src guards | rest] ->
@@ -478,7 +478,7 @@ fn pattern_shapes_equal(as_: List ast.Pattern, bs: List ast.Pattern) -> Bool =
 # `caps` accumulates across the whole match; `ren` and `bound` are scoped to the
 # construct being matched and are restored by whoever extended them.
 type MState (..) =
-  (caps: List Capture, ren: Ren, bound: Set)
+  (caps: List Capture, ren: Ren, bound: Set String)
 
 # Match `pattern` against `subject`, treating each name in `holes` as a hole that
 # captures whatever subterm sits in its place. `Nothing` means no match, which
@@ -512,11 +512,11 @@ fn is_hole(name: String, holes: List String, r: Ren) -> Bool =
 # every backtrack — but NOT because it short-circuits: `set_to_list` materialises
 # the smaller side first, so the walk is entered in full either way.
 # O(n + k log m), n = smaller side, k = probes before the first hit, m = larger.
-fn sets_intersect(a: Set, b: Set) -> Bool =
+fn sets_intersect(a: Set String, b: Set String) -> Bool =
   if set_size(a) <= set_size(b) then any_member(set_to_list(a), b)
   else any_member(set_to_list(b), a)
 
-fn any_member(names: List String, s: Set) -> Bool =
+fn any_member(names: List String, s: Set String) -> Bool =
   match names with
   | [] -> false
   | [n | rest] -> if set_member(n, s) then true else any_member(rest, s)
@@ -683,7 +683,7 @@ fn go_fields(ps: List ast.RecordField, ss: List ast.RecordField,
 # Run a sub-match under an extended renaming and binder set, then restore both.
 # Only `caps` survives a scope, because only `caps` is about the whole match.
 fn scoped(p: ast.Expr, s: ast.Expr, holes: List String, st: MState,
-          r: Ren, bound: Set) -> Maybe MState =
+          r: Ren, bound: Set String) -> Maybe MState =
   match go(p, s, holes, MState(caps = st.caps, ren = r, bound = bound)) with
   | Nothing -> Nothing
   | Just inner -> Just (MState(caps = inner.caps, ren = st.ren, bound = st.bound))
