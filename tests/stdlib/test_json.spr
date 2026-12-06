@@ -258,6 +258,24 @@ fn ws_ok(w: String) -> Bool =
     && parsed("[" ++ w ++ "]") == "[]" && parsed("{" ++ w ++ "}") == "{}"
     && parsed(w ++ "5" ++ w) == "i5"
 
+# The items of the parsed array text, in a list; a non-array or a parse error gives one JsonNull.
+fn array_items(input: String) -> List json.Json =
+  let Ok v = json.parse(input) else [json.JsonNull]
+      Just arr = json.json_get_array(v) else [json.JsonNull]
+  in json.array_to_list(arr)
+
+fn int_items_are(items: List json.Json, want: List Int) -> Bool =
+  list_map(json.json_get_int, items) == list_map(Just, want)
+
+# Rebuilds an array from the list and writes it, so mixed element kinds are compared by text.
+fn items_text(items: List json.Json) -> String =
+  stringified(json.array_from_list(items))
+
+fn array_to_list_round_trip(xs: List json.Json) -> Bool =
+  match json.array_from_list(xs) with
+  | json.JsonArray arr -> items_text(json.array_to_list(arr)) == items_text(xs)
+  | _ -> false
+
 fn main() -> Unit !{IO} =
   let obj_result = json.parse("{\"name\": \"Alice\", \"age\": 30}")
 
@@ -331,6 +349,17 @@ fn main() -> Unit !{IO} =
     check_true("json_get_int on non-int returns Nothing", is_nothing(int_on_nonint)),
 
     check_true("json_get_array on non-array returns Nothing", is_nothing(arr_on_nonarr)),
+
+    # --- array_to_list ---
+
+    check_true("array_to_list of an empty array is Nil", list_length(array_items("[]")) == 0),
+    check_true("array_to_list keeps order", int_items_are(array_items("[1,2,3]"), [1, 2, 3])),
+    check_true("array_to_list keeps mixed kinds unchanged and in order",
+      items_text(array_items("[null,true,\"s\",[1,2],7]")) == "[null,true,\"s\",[1,2],7]"),
+    check_true("array_to_list inverts array_from_list",
+      array_to_list_round_trip([json.int(1), json.JsonNull, json.string("x"), json.bool(false)])),
+    check_true("array_to_list inverts array_from_list on an empty list",
+      array_to_list_round_trip([])),
 
     # --- json_stringify round-trip ---
 

@@ -512,6 +512,15 @@ fn json_array_from_reversed(items: List Json, arr: JsonArray) -> JsonArray =
 export fn array_from_list(items: List Json) -> Json =
   JsonArray(json_array_from_reversed(list_reverse(items), JsonArrayNil))
 
+# O(n): the array's items in order. Tail-recursive, so a 1 MiB array cannot overflow the stack.
+export fn array_to_list(arr: JsonArray) -> List Json =
+  list_reverse(json_array_to_reversed(arr, Nil))
+
+fn json_array_to_reversed(arr: JsonArray, acc: List Json) -> List Json =
+  match arr with
+  | JsonArrayNil -> acc
+  | JsonArrayCons item rest -> json_array_to_reversed(rest, Cons(item, acc))
+
 fn json_object_encoded(pairs: List (String, a), obj: JsonObject) -> JsonObject where JsonEncode a =
   match pairs with
   | Nil -> obj

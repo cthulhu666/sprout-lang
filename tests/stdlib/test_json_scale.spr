@@ -53,6 +53,17 @@ fn array_count(raw: String) -> Int =
   | Ok (json.JsonArray arr) -> array_in_order(arr, 0)
   | _ -> -1
 
+fn items_in_order(items: List json.Json, i: Int) -> Int =
+  match items with
+  | [] -> i
+  | [json.JsonInt v | rest] -> if v == i then items_in_order(rest, i + 1) else -1
+  | [_ | _] -> -1
+
+fn array_to_list_count(raw: String) -> Int =
+  match json.parse(raw) with
+  | Ok (json.JsonArray arr) -> items_in_order(json.array_to_list(arr), 0)
+  | _ -> -1
+
 fn object_count(raw: String) -> Int =
   match json.parse(raw) with
   | Ok (json.JsonObject obj) -> object_in_order(obj, 0)
@@ -98,6 +109,8 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a 2^19-member object parses in order", object_count(object_text(many)) == many)
     assert_true(state, "array_from_list keeps 2^19 elements in order",
                 array_in_order(built_array(many), 0) == many)
+    assert_true(state, "array_to_list keeps 2^19 elements in order",
+                array_to_list_count(array_text(many)) == many)
     assert_true(state, "object_from_pairs keeps 2^19 members in order",
                 object_in_order(built_object(many), 0) == many)
     summary(state)
