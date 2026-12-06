@@ -10,10 +10,10 @@ module main
 
 let rounds = 1000
 
-fn remove_dict(i: Int, n: Int, d: Dict Int) -> Dict Int =
+fn remove_dict(i: Int, n: Int, d: Dict String Int) -> Dict String Int =
   if i >= n then d else remove_dict(i + 1, n, dict_remove("absent", d))
 
-fn remove_set(i: Int, n: Int, s: Set) -> Set =
+fn remove_set(i: Int, n: Int, s: Set String) -> Set String =
   if i >= n then s else remove_set(i + 1, n, set_remove("absent", s))
 
 fn main() -> Unit !{IO} =

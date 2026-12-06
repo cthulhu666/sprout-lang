@@ -21,10 +21,10 @@ fn tvar(name: String) -> types.Type = types.TVar(types.tyvar_id(name))
 
 fn tcon(name: String) -> types.Type = types.TConst(types.type_id(name))
 
-fn binds(pairs: List (String, ast.TypeExpr)) -> Dict ast.TypeExpr =
+fn binds(pairs: List (String, ast.TypeExpr)) -> Dict String ast.TypeExpr =
   list_fold(\ (d, kv) -> bind_one(kv, d), dict_empty(), pairs)
 
-fn bind_one(kv: (String, ast.TypeExpr), d: Dict ast.TypeExpr) -> Dict ast.TypeExpr =
+fn bind_one(kv: (String, ast.TypeExpr), d: Dict String ast.TypeExpr) -> Dict String ast.TypeExpr =
   let (name, te) = kv
   in dict_set(name, te, d)
 
@@ -90,7 +90,7 @@ fn both_decl() -> typed_ast.TypedDecl =
 fn class_decl() -> typed_ast.TypedDecl =
   typed_ast.TPassThrough(ast.ClassDecl("ToString", ["t"], [], [], pos()))
 
-fn method_env() -> Dict types.Scheme =
+fn method_env() -> Dict String types.Scheme =
   dict_set("to_string", types.mono(types.TFunc(tvar("t"), string_t(), types.effect_pure, types.OwnConsume)), test_env())
 
 # fn show_it(x: a) -> String where ToString a = <to_string used as a value>, evidence the
@@ -181,7 +181,7 @@ fn bigger_forwarded() -> typed_ast.TypedExpr =
 
 # The checker names a body's variables `$tN` and records which signature variable each is
 # (`@eta_fwdvar`); the hand-built nodes above use the written names, so each names itself.
-fn test_env() -> Dict types.Scheme =
+fn test_env() -> Dict String types.Scheme =
   list_fold(\ (d, v) -> dict_set(types.eta_fwdvar_marker_key(v), types.mono(tcon(v)), d), dict_empty(), ["a", "b", "m"])
 
 # fn bump(xs: f) -> f where Functor f = xs

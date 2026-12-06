@@ -305,13 +305,13 @@ fn te_var_names_list(parts: List ast.TypeExpr, acc: List String) -> List String 
 # Bind each free type-var name to a fresh TVar over the alias env.  The name is
 # unique enough: each unify starts from an empty substitution, so cross-instance
 # names never collide.
-fn bind_fresh_vars(names: List String, env: Dict types.Type) -> Dict types.Type =
+fn bind_fresh_vars(names: List String, env: Dict String types.Type) -> Dict String types.Type =
   match names with
   | Nil -> env
   | Cons name rest ->
       bind_fresh_vars(rest, dict_set(name, types.TVar(types.tyvar_id(name)), env))
 
-fn te_to_type(te: ast.TypeExpr, alias_env: Dict types.Type) -> types.Type =
+fn te_to_type(te: ast.TypeExpr, alias_env: Dict String types.Type) -> types.Type =
   infer.type_from_ast(te, bind_fresh_vars(te_var_names(te, Nil), alias_env))
 
 # --- Type-expression rendering (mirrors the reference: compound args parenthesized) ---
@@ -398,7 +398,7 @@ fn unify_ok(vt: variance.VarianceTable, a: types.Type, b: types.Type) -> Bool =
   | unifier.UnifyErr _ -> false
 
 fn te_matches_query(vt: variance.VarianceTable, pattern: ast.TypeExpr, query_te: ast.TypeExpr,
-                    alias_env: Dict types.Type) -> Bool =
+                    alias_env: Dict String types.Type) -> Bool =
   if unify_ok(vt, te_to_type(pattern, alias_env), te_to_type(query_te, alias_env)) then true
   else if te_is_apply(query_te)
   then unify_ok(vt, te_to_type(pattern, alias_env), te_to_type(te_outermost_base(query_te), alias_env))
@@ -409,7 +409,7 @@ fn render_match(class_name: String, arg: ast.TypeExpr) -> String =
 
 # Single-parameter instances only (mirrors the reference), matched head-vs-query.
 fn collect_matches(vt: variance.VarianceTable, decls: List ast.Decl, query_te: ast.TypeExpr,
-                   alias_env: Dict types.Type, acc: List String) -> List String =
+                   alias_env: Dict String types.Type, acc: List String) -> List String =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -667,7 +667,7 @@ type Scratch = (dir: String, token: String, objects: Ref (Maybe RuntimeObjects))
 # (newest first), and turn `back` into `front` when `front` runs out.
 type Intake = (channel: Maybe (chan.Chan Event), stopped: Bool, front: List Request, back: List Request)
 
-export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake)
+export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict String SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake)
   # stdlib_root, cache, sessions, next_session_id, scratch dir (`Nothing` = not yet made), intake
 
 fn state_stdlib_root(state: StartupState) -> String =
@@ -678,7 +678,7 @@ fn state_cache(state: StartupState) -> bundler.LoadEnv =
   match state with
   | StartupState _ cache _ _ _ _ -> cache
 
-fn state_sessions(state: StartupState) -> Ref (Dict SessionState) =
+fn state_sessions(state: StartupState) -> Ref (Dict String SessionState) =
   match state with
   | StartupState _ _ sessions _ _ _ -> sessions
 
@@ -1191,7 +1191,7 @@ fn op_session_update(req: json.Json, state: StartupState) -> json.Json !{IO} =
           | CandidateErr resp -> resp
           | CandidateOk new_sess -> commit_if_checks(session_id, sessions, new_sess, state)
 
-fn commit_if_checks(session_id: Int, sessions: Dict SessionState, new_sess: SessionState,
+fn commit_if_checks(session_id: Int, sessions: Dict String SessionState, new_sess: SessionState,
                     state: StartupState) -> json.Json !{IO} =
   do
     check_result <- check_in_env(rebuild_session_source(new_sess), state, session_env(new_sess, state))
@@ -1240,7 +1240,7 @@ fn file_location(path: String, pos: source.SourcePos, msg: String) -> String =
   if pos.line == 0 then path ++ ": " ++ msg
   else path ++ ":" ++ int_to_string(pos.line) ++ ":" ++ int_to_string(pos.column) ++ ": " ++ msg
 
-fn session_or_error(session_id: Int, sessions: Dict SessionState) -> Result json.Json SessionState =
+fn session_or_error(session_id: Int, sessions: Dict String SessionState) -> Result json.Json SessionState =
   match dict_get(int_to_string(session_id), sessions) with
   | Nothing -> Err(error_response("unknown session: " ++ int_to_string(session_id)))
   | Just sess -> Ok(sess)

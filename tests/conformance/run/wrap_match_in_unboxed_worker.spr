@@ -8,7 +8,7 @@ import stdlib.string as string
 
 wrap Name = String
 
-wrap Table v = Dict v
+wrap Table v = Dict String v
 
 fn initial_length(name: Name) -> Maybe Int =
   match name with

@@ -9,7 +9,7 @@ import stdlib.compiler.types as types
 # `_` arm can still match (docs/linear-wildcard-v0.md §6). It sits beside
 # `@stores:`, which flattens every constructor's fields into one tuple.
 
-fn env_of(src: String) -> Dict types.Scheme !{IO} =
+fn env_of(src: String) -> Dict String types.Scheme !{IO} =
   match lexer.tokenize(src) with
   | Err _ -> dict_empty()
   | Ok toks ->
@@ -22,11 +22,11 @@ fn env_of(src: String) -> Dict types.Scheme !{IO} =
             | checker.CheckOk env -> env
             | checker.CheckErr _ _ -> dict_empty()
 
-fn ctor_names(env: Dict types.Scheme, tname: String) -> Maybe (List String) =
+fn ctor_names(env: Dict String types.Scheme, tname: String) -> Maybe (List String) =
   let Just(scheme) = dict_get(types.ctors_marker_key(tname), env) else Nothing
   in Just(types.ctors_of(scheme))
 
-fn marker_free_vars(env: Dict types.Scheme, tname: String) -> List String =
+fn marker_free_vars(env: Dict String types.Scheme, tname: String) -> List String =
   match dict_get(types.ctors_marker_key(tname), env) with
   | Just scheme -> types.ftv_scheme(scheme)
   | Nothing -> Nil

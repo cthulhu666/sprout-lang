@@ -61,7 +61,7 @@ export fn tree_opts() -> TreeOpts m =
 # keyboard is mine", set by the ring (docs/tui-focus-v0.md §4.1).
 type Tr m = (id: widget.WidgetId, roots: List Node,
              on_select: List String -> m, opts: TreeOpts m, sel: List String,
-             open: Dict Bool, has_focus: Bool)
+             open: Dict String Bool, has_focus: Bool)
 
 type alias Reply m = Maybe(widget.Handled(Tr m) m)
 

@@ -8,7 +8,7 @@ fn half(value: Int) -> Int = value / 10
 fn sample_vec() -> Vec Int =
   foldable_to_vec([10, 20, 30, 40])
 
-fn sample_dict() -> Dict Int =
+fn sample_dict() -> Dict String Int =
   {first: 7, second: 11}
 
 fn main() -> Unit !{IO} =

@@ -21,9 +21,9 @@ fn decls() -> List typed_ast.TypedDecl =
    typed_ast.TPassThrough(ast.AliasDecl("Unrelated", [], ast.TypeName("Int"), p())),
    class_decl("Marker", [], [], [])]
 
-fn get_list(k: String, d: Dict (List String)) -> List String = maybe_with_default(["-"], dict_get(k, d))
+fn get_list(k: String, d: Dict String (List String)) -> List String = maybe_with_default(["-"], dict_get(k, d))
 
-fn get(k: String, d: Dict String) -> String = maybe_with_default("-", dict_get(k, d))
+fn get(k: String, d: Dict String String) -> String = maybe_with_default("-", dict_get(k, d))
 
 fn main() -> Unit !{IO} =
   do

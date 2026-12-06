@@ -11,7 +11,7 @@ import stdlib.string as string
 # the shape of a `tests/conformance/*/linear_contains_*` fixture.
 
 # A snippet that fails to check is a broken test, not an empty env.
-fn env_of(src: String) -> Dict types.Scheme !{IO} =
+fn env_of(src: String) -> Dict String types.Scheme !{IO} =
   let Ok toks = lexer.tokenize(src) else panic("test_lin_tables: snippet does not lex")
       Ok prog = parser.parse_program(toks) else panic("test_lin_tables: snippet does not parse")
   in do
@@ -26,11 +26,11 @@ fn tv(name: String) -> types.Type = types.TVar(types.tyvar_id(name))
 
 fn app(f: types.Type, x: types.Type) -> types.Type = types.TApp(f, x)
 
-fn walk(t: types.Type, env: Dict types.Scheme) -> Bool = is_just(lc.first_linear_witness(t, env))
+fn walk(t: types.Type, env: Dict String types.Scheme) -> Bool = is_just(lc.first_linear_witness(t, env))
 
 # Asserts the query against the walk and against the answer the fixture froze.
 fn agree(state: TestState, label: String, t: types.Type, expected: Bool,
-         lin: lc.LinTables, env: Dict types.Scheme) -> Unit !{IO} =
+         lin: lc.LinTables, env: Dict String types.Scheme) -> Unit !{IO} =
   do
     assert_eq(state, label ++ ": walk", walk(t, env), expected)
     assert_eq(state, label ++ ": query", lc.lin_holds(t, lin, lc.lin_marked(env)), expected)
@@ -41,12 +41,12 @@ fn key_name(prefix: String, e: (String, types.Scheme)) -> String =
   let (key, _) = e
   in string.slice(string.length(prefix), string.length(key), key)
 
-fn key_names(prefix: String, env: Dict types.Scheme) -> List String =
+fn key_names(prefix: String, env: Dict String types.Scheme) -> List String =
   list_map(key_name(prefix, _), vec_to_list(dict_entries_with_prefix(prefix, env)))
 
 # For every declared name (and `extra`), membership in `holds` is the walk's answer.
 fn agree_all(state: TestState, label: String, extra: List String, lin: lc.LinTables,
-             env: Dict types.Scheme) -> Unit !{IO} =
+             env: Dict String types.Scheme) -> Unit !{IO} =
   list_each(\n -> assert_eq(state, label ++ ": holds " ++ n, set_member(n, lin.holds), walk(tc(n), env)),
             extra ++ key_names("@stores:", env) ++ key_names("@linear:", env))
 

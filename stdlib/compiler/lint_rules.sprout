@@ -165,7 +165,7 @@ fn terminal_needs_own_payload(pat: ast.Pattern, body: ast.Expr) -> Bool =
 # desugar_expr_no_ctx_i so no shape is silently skipped (a missed variant here
 # is a silent false negative, the worst failure mode for a coverage tool).
 
-fn walk_expr(written: Set, free_fns: Set, bound: List String, e: ast.Expr) -> List LintFinding =
+fn walk_expr(written: Set String, free_fns: Set String, bound: List String, e: ast.Expr) -> List LintFinding =
   match e with
   | ast.MatchExpr scrut branches pos ->
       list_append(combinator_findings(free_fns, bound, e, pos), walk_match(written, free_fns, bound, scrut, branches, pos))
@@ -196,7 +196,7 @@ fn walk_expr(written: Set, free_fns: Set, bound: List String, e: ast.Expr) -> Li
 
 # A generator's pattern scopes over its own guards, the generators after it and
 # the element expression, so the environment grows left to right.
-fn walk_comprehension(written: Set, free_fns: Set, bound: List String, elem: ast.Expr,
+fn walk_comprehension(written: Set String, free_fns: Set String, bound: List String, elem: ast.Expr,
                       gens: List ast.ComprehensionGen) -> List LintFinding =
   match gens with
   | Nil -> walk_expr(written, free_fns, bound, elem)
@@ -207,13 +207,13 @@ fn walk_comprehension(written: Set, free_fns: Set, bound: List String, elem: ast
           in list_append(walk_expr(written, free_fns, bound, src),
                list_append(walk_exprs(written, free_fns, inner, guards), walk_comprehension(written, free_fns, inner, elem, rest)))
 
-fn walk_exprs(written: Set, free_fns: Set, bound: List String, exprs: List ast.Expr) -> List LintFinding =
+fn walk_exprs(written: Set String, free_fns: Set String, bound: List String, exprs: List ast.Expr) -> List LintFinding =
   match exprs with
   | Nil -> Nil
   | Cons e rest -> list_append(walk_expr(written, free_fns, bound, e), walk_exprs(written, free_fns, bound, rest))
 
 # A step's binder scopes over the steps after it, never over its own value.
-fn walk_do_steps(written: Set, free_fns: Set, bound: List String, steps: List ast.DoStep) -> List LintFinding =
+fn walk_do_steps(written: Set String, free_fns: Set String, bound: List String, steps: List ast.DoStep) -> List LintFinding =
   match steps with
   | Nil -> Nil
   | Cons s rest ->
@@ -228,7 +228,7 @@ fn walk_do_steps(written: Set, free_fns: Set, bound: List String, steps: List as
       | ast.DoPatStep kind pat value els pos ->
           walk_do_steps(written, free_fns, bound, ast.do_pat_steps(kind, pat, value, els, rest, pos))
 
-fn walk_record_fields(written: Set, free_fns: Set, bound: List String, fields: List ast.RecordField) -> List LintFinding =
+fn walk_record_fields(written: Set String, free_fns: Set String, bound: List String, fields: List ast.RecordField) -> List LintFinding =
   match fields with
   | Nil -> Nil
   | Cons f rest ->
@@ -236,7 +236,7 @@ fn walk_record_fields(written: Set, free_fns: Set, bound: List String, fields: L
       | ast.RecordField _ value ->
           list_append(walk_expr(written, free_fns, bound, value), walk_record_fields(written, free_fns, bound, rest))
 
-fn walk_template_parts(written: Set, free_fns: Set, bound: List String,
+fn walk_template_parts(written: Set String, free_fns: Set String, bound: List String,
                        parts: List ast.TemplateExprPart) -> List LintFinding =
   match parts with
   | Nil -> Nil
@@ -246,11 +246,11 @@ fn walk_template_parts(written: Set, free_fns: Set, bound: List String,
       | ast.InterpPart e ->
           list_append(walk_expr(written, free_fns, bound, e), walk_template_parts(written, free_fns, bound, rest))
 
-fn walk_branch(written: Set, free_fns: Set, bound: List String, b: ast.MatchBranch) -> List LintFinding =
+fn walk_branch(written: Set String, free_fns: Set String, bound: List String, b: ast.MatchBranch) -> List LintFinding =
   match b with
   | ast.MatchBranch pat body -> walk_expr(written, free_fns, list_append(ast.pattern_names(pat), bound), body)
 
-fn walk_branches(written: Set, free_fns: Set, bound: List String, branches: List ast.MatchBranch) -> List LintFinding =
+fn walk_branches(written: Set String, free_fns: Set String, bound: List String, branches: List ast.MatchBranch) -> List LintFinding =
   match branches with
   | Nil -> Nil
   | Cons b rest -> list_append(walk_branch(written, free_fns, bound, b), walk_branches(written, free_fns, bound, rest))
@@ -264,15 +264,15 @@ let min_staircase_depth = 3
 # The `match` keywords in the source, by index. The rules read bindings
 # elaborated (ast.elaborate_bindings), so a `let..else` or `try` line is a
 # MatchExpr too; only one at a `match` keyword was written as a match.
-fn written_matches(toks: Vec token.Token) -> Set = vec_fold(add_if_match, set_empty(), toks)
+fn written_matches(toks: Vec token.Token) -> Set String = vec_fold(add_if_match, set_empty(), toks)
 
-fn add_if_match(acc: Set, t: token.Token) -> Set =
+fn add_if_match(acc: Set String, t: token.Token) -> Set String =
   if token.is_keyword_token(t, "match") then set_insert(pos_key(token.token_position(t)), acc)
   else acc
 
 fn pos_key(pos: source.SourcePos) -> String = int_to_string(pos.index)
 
-fn is_written(written: Set, pos: source.SourcePos) -> Bool = set_member(pos_key(pos), written)
+fn is_written(written: Set String, pos: source.SourcePos) -> Bool = set_member(pos_key(pos), written)
 
 # walk_chain: the chain starting at this 2-branch match. Returns (depth,
 # blocked, findings) — depth counts the written matches in the chain; an
@@ -283,7 +283,7 @@ fn is_written(written: Set, pos: source.SourcePos) -> Bool = set_member(pos_key(
 # non-chain subexpression along the way (the scrutinee at each link, each
 # link's terminal body) but never a finding for THIS node — the caller
 # decides that once it knows the total depth and blocked status.
-fn walk_chain(written: Set, free_fns: Set, bound: List String, branches: List ast.MatchBranch,
+fn walk_chain(written: Set String, free_fns: Set String, bound: List String, branches: List ast.MatchBranch,
               scrut: ast.Expr, pos: source.SourcePos) -> (Int, Bool, List LintFinding) =
   match branches with
   | [b1, b2] ->
@@ -316,7 +316,7 @@ where
 # collected: `walk_chain` recurses through here rather than `walk_expr`, so until
 # this arm offered the node to the rule, no combinator nested in a 2-branch chain
 # was ever checked.
-fn walk_chain_expr(written: Set, free_fns: Set, bound: List String, e: ast.Expr) -> (Int, Bool, List LintFinding) =
+fn walk_chain_expr(written: Set String, free_fns: Set String, bound: List String, e: ast.Expr) -> (Int, Bool, List LintFinding) =
   match e with
   | ast.MatchExpr scrut branches pos ->
       (match walk_chain(written, free_fns, bound, branches, scrut, pos) with
@@ -335,7 +335,7 @@ fn staircase_message(blocked: Bool) -> String =
 
 # A chain is reported at its first written match: under an elaborated binding,
 # the arms are walked as ordinary code, so a written chain below starts its own.
-fn walk_match(written: Set, free_fns: Set, bound: List String, scrut: ast.Expr, branches: List ast.MatchBranch,
+fn walk_match(written: Set String, free_fns: Set String, bound: List String, scrut: ast.Expr, branches: List ast.MatchBranch,
               pos: source.SourcePos) -> List LintFinding =
   if !is_written(written, pos)
   then list_append(walk_expr(written, free_fns, bound, scrut), walk_branches(written, free_fns, bound, branches))
@@ -888,7 +888,7 @@ fn list_is_empty(xs: List a) -> Bool =
 # ---------------------------------------------------------------------------
 # Program-level entry points
 
-fn walk_instance_methods(written: Set, free_fns: Set, methods: List ast.InstanceMethodImpl) -> List LintFinding =
+fn walk_instance_methods(written: Set String, free_fns: Set String, methods: List ast.InstanceMethodImpl) -> List LintFinding =
   match methods with
   | Nil -> Nil
   | Cons m rest ->
@@ -896,14 +896,14 @@ fn walk_instance_methods(written: Set, free_fns: Set, methods: List ast.Instance
       | ast.InstanceMethodImpl _ params _ _ _ _ body ->
           list_append(walk_expr(written, free_fns, ast.param_names(params), body), walk_instance_methods(written, free_fns, rest))
 
-fn walk_decl(written: Set, free_fns: Set, d: ast.Decl) -> List LintFinding =
+fn walk_decl(written: Set String, free_fns: Set String, d: ast.Decl) -> List LintFinding =
   match d with
   | ast.FnDecl _ params _ _ _ _ body _ -> walk_expr(written, free_fns, ast.param_names(params), body)
   | ast.LetDecl _ body _ _ -> walk_expr(written, free_fns, Nil, body)
   | ast.InstanceDecl _ _ _ methods _ -> walk_instance_methods(written, free_fns, methods)
   | _ -> Nil  # ExternFnDecl/TypeDecl/RecordDecl/ClassDecl/AliasDecl/WrapDecl: no expr body
 
-fn walk_decls(written: Set, free_fns: Set, decls: List ast.Decl) -> List LintFinding =
+fn walk_decls(written: Set String, free_fns: Set String, decls: List ast.Decl) -> List LintFinding =
   match decls with
   | Nil -> Nil
   | Cons d rest -> list_append(walk_decl(written, free_fns, d), walk_decls(written, free_fns, rest))
@@ -911,7 +911,7 @@ fn walk_decls(written: Set, free_fns: Set, decls: List ast.Decl) -> List LintFin
 # A bare function name with no `where` constraint is a static closure, so reading
 # it as a value costs nothing. A constrained one captures its dictionary at a
 # polymorphic type, and this AST-level walk cannot tell the two uses apart.
-fn free_fn_names(decls: List ast.Decl) -> Set =
+fn free_fn_names(decls: List ast.Decl) -> Set String =
   set_from_list(list_filter_map(free_fn_name, decls))
 
 fn free_fn_name(d: ast.Decl) -> Maybe String =
@@ -920,7 +920,7 @@ fn free_fn_name(d: ast.Decl) -> Maybe String =
       if list_is_empty(constraints) then Just(name) else Nothing
   | _ -> Nothing
 
-fn lint_program(written: Set, prog: ast.Program) -> List LintFinding =
+fn lint_program(written: Set String, prog: ast.Program) -> List LintFinding =
   match prog with
   | ast.Program decls _ ->
       list_append(walk_decls(written, free_fn_names(decls), decls),
@@ -1164,7 +1164,7 @@ fn holes_used_in(e: ast.Expr, holes: List String) -> List String =
 # it takes; and a wrapper handed to a call is boxed, while a match on the call
 # that produced it takes an unboxed worker. A rewrite failing either is not a
 # tidier equivalent, so it is not advice.
-fn rewrite_is_free(free_fns: Set, bound: List String, c: Combinator, subject: ast.Expr,
+fn rewrite_is_free(free_fns: Set String, bound: List String, c: Combinator, subject: ast.Expr,
                    caps: List lint_pattern.Capture) -> Bool =
   all(\ (e: ast.Expr) -> free_to_hoist(free_fns, bound, e),
       captured_exprs(conditional_holes(combinator_pattern(c), combinator_holes(c)), caps))
@@ -1176,7 +1176,7 @@ fn rewrite_is_free(free_fns: Set, bound: List String, c: Combinator, subject: as
 # name hides its constraints; a nullary constructor is an interned-ctor call; a
 # qualified name is none of the above. All are spelled like a variable and stay
 # not free. Every variant is named so a new one cannot silently join the list.
-fn free_to_hoist(free_fns: Set, bound: List String, e: ast.Expr) -> Bool =
+fn free_to_hoist(free_fns: Set String, bound: List String, e: ast.Expr) -> Bool =
   match e with
   | ast.VarExpr n _ -> list_member(root_segment(n), bound) || set_member(n, free_fns)
   | ast.IntExpr _ _ -> true
@@ -1206,7 +1206,7 @@ fn free_to_hoist(free_fns: Set, bound: List String, e: ast.Expr) -> Bool =
 # the call boxes nothing, so a computed condition is free (checked in IR). Only a
 # `match` consumes a wrapper, and there the subject's scrutinee must already hold
 # one: a call scrutinee would lose the callee's worker.
-fn scrutinee_is_in_hand(free_fns: Set, bound: List String, pattern: ast.Expr, subject: ast.Expr) -> Bool =
+fn scrutinee_is_in_hand(free_fns: Set String, bound: List String, pattern: ast.Expr, subject: ast.Expr) -> Bool =
   match pattern with
   | ast.IfExpr _ _ _ _ -> true
   | ast.MatchExpr _ _ _ ->
@@ -1224,7 +1224,7 @@ fn root_segment(name: String) -> String =
 # A combinator name bound locally — a parameter, a `let`, a lambda argument —
 # resolves to the shadow rather than the prelude, so the rewrite would not
 # typecheck. The file-level guards cannot see this; only the walk's scope can.
-fn combinator_finding(free_fns: Set, bound: List String, c: Combinator, e: ast.Expr,
+fn combinator_finding(free_fns: Set String, bound: List String, c: Combinator, e: ast.Expr,
                       pos: source.SourcePos) -> Maybe LintFinding =
   if list_member(combinator_name(c), bound) then Nothing
   else
@@ -1237,7 +1237,7 @@ fn combinator_finding(free_fns: Set, bound: List String, c: Combinator, e: ast.E
 
 # At most one combinator can match a given node — they are structurally
 # distinct — but nothing depends on that, so two would simply both report.
-fn combinator_findings(free_fns: Set, bound: List String, e: ast.Expr,
+fn combinator_findings(free_fns: Set String, bound: List String, e: ast.Expr,
                        pos: source.SourcePos) -> List LintFinding =
   list_filter_map(\ (c: Combinator) -> combinator_finding(free_fns, bound, c, e, pos),
                   combinator_patterns)
@@ -1695,7 +1695,7 @@ fn program_patterns(prog: ast.Program) -> List ast.Pattern =
 # The combinator rule is collected during the walk and dropped here, because its
 # §7 guards are facts about the FILE that the walk cannot see. Filtering by rule
 # id keeps that decision out of the shared walkers, which three other rules use.
-fn guarded_program_findings(src: String, written: Set, prog: ast.Program) -> List LintFinding =
+fn guarded_program_findings(src: String, written: Set String, prog: ast.Program) -> List LintFinding =
   match prog with
   | ast.Program decls _ ->
       let found = lint_program(written, prog)

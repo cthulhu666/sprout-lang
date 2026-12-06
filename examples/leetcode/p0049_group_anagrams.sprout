@@ -11,7 +11,7 @@ fn group_anagrams(strs: List String) -> List (List String) =
 fn anagram_key(s: String) -> String =
   from_codepoints(sort(codepoints(s)))
 
-fn add_word(groups: Dict (List String), w: String) -> Dict (List String) =
+fn add_word(groups: Dict String (List String), w: String) -> Dict String (List String) =
   let k = anagram_key(w)
   in dict_set(k, Cons(w, maybe_with_default([], dict_get(k, groups))), groups)
 

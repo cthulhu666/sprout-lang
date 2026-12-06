@@ -6,13 +6,13 @@ import stdlib.test (check_eq, check_true, check_false, run_suite)
 # Dict roundtrip, List roundtrip, list_fold accumulation, and lambda capture.
 # The tests below pin that behaviour so future Set changes don't regress.
 
-fn build_set() -> Set =
+fn build_set() -> Set String =
   set_insert("c", set_insert("b", set_insert("a", set_empty())))
 
-fn put_in_dict(s: Set) -> Dict Set =
+fn put_in_dict(s: Set String) -> Dict String (Set String) =
   dict_set("k", s, dict_empty())
 
-fn get_from_dict(d: Dict Set) -> Set =
+fn get_from_dict(d: Dict String (Set String)) -> Set String =
   match dict_get("k", d) with
   | Nothing -> set_empty()
   | Just s -> s

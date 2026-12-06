@@ -42,7 +42,7 @@ export type Key (..) = (fn_name: String, scalars: List String, name: String, sit
 
 # `creating` maps a function (candidates and the creating externs) to its creating variables in
 # signature order. `nodes` is what the copies would add: the callee node count of every key.
-export type Analysis (..) = (creating: Dict (List String), keys: List Key, nodes: Int)
+export type Analysis (..) = (creating: Dict String (List String), keys: List Key, nodes: Int)
 
 # `added` holds the copies, one per key in `analysis.keys` order, which `program` ends with.
 export type Output (..) = (program: typed_ast.TypedProgram, added: List typed_ast.TypedDecl,
@@ -53,11 +53,11 @@ export type Output (..) = (program: typed_ast.TypedProgram, added: List typed_as
 export fn copy_name(fn_name: String, scalars: List String) -> String =
   fn_name ++ "$" ++ string.join("_", scalars)
 
-export fn run(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> Output =
+export fn run(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Output =
   match prog with
   | typed_ast.TypedProgram decls -> run_decls(decls, env)
 
-fn run_decls(decls: List typed_ast.TypedDecl, env: Dict types.Scheme) -> Output =
+fn run_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Output =
   let s = solve_decls(decls, env)
       a = s.analysis
       rw = Rw(ctx = s.ctx, creating = s.creating, seen = s.seen, sub = spec_keys.subst_empty(), typed = false)
@@ -93,33 +93,33 @@ type Sig = (params: List ast.TypeExpr, ret: ast.TypeExpr, vars: List String)
 # `decl` is kept for its node count, taken only for a key.
 type Cand = (sig: Sig, decl: typed_ast.TypedDecl)
 
-type Ctx = (cands: Dict Cand, creators: Dict Sig, env: Dict types.Scheme)
+type Ctx = (cands: Dict String Cand, creators: Dict String Sig, env: Dict String types.Scheme)
 
 fn make_sig(params: List ast.TypeExpr, ret: ast.TypeExpr) -> Sig =
   Sig(params = params, ret = ret,
       vars = infer.collect_te_vars(ret, list_fold(\ (acc, te) -> infer.collect_te_vars(te, acc), [], params)))
 
-fn cand_table(decls: List typed_ast.TypedDecl) -> Dict Cand =
+fn cand_table(decls: List typed_ast.TypedDecl) -> Dict String Cand =
   list_fold(\ (table, d) -> add_cand(d, table), dict_empty(), decls)
 
-fn add_cand(d: typed_ast.TypedDecl, table: Dict Cand) -> Dict Cand =
+fn add_cand(d: typed_ast.TypedDecl, table: Dict String Cand) -> Dict String Cand =
   let typed_ast.TFnDecl name params (Just ret) _ [] _ = d else table
       Just tes = verify_dispatch.all_annotated(params) else table
   in dict_set(name, Cand(sig = make_sig(tes, ret), decl = d), table)
 
-fn creator_table(decls: List typed_ast.TypedDecl) -> Dict Sig =
+fn creator_table(decls: List typed_ast.TypedDecl) -> Dict String Sig =
   list_fold(\ (table, d) -> add_creator(d, table), dict_empty(), decls)
 
-fn add_creator(d: typed_ast.TypedDecl, table: Dict Sig) -> Dict Sig =
+fn add_creator(d: typed_ast.TypedDecl, table: Dict String Sig) -> Dict String Sig =
   let typed_ast.TExternFnDecl name params (Just ret) _ = d else table
       Just tes = verify_dispatch.all_annotated(params) else table
   in if type_kind.is_vector_creator(name) then dict_set(name, make_sig(tes, ret), table) else table
 
 # A creating extern's creating variable is its result's element: `Vector a`.
-fn creator_seed(ctx: Ctx) -> Dict (List String) =
+fn creator_seed(ctx: Ctx) -> Dict String (List String) =
   list_fold(\ (d, kv) -> seed_creator(kv, d), dict_empty(), vec_to_list(dict_entries(ctx.creators)))
 
-fn seed_creator(kv: (String, Sig), d: Dict (List String)) -> Dict (List String) =
+fn seed_creator(kv: (String, Sig), d: Dict String (List String)) -> Dict String (List String) =
   let (name, sig) = kv
       ast.TypeApply(ast.TypeName "Vector")(ast.TypeName elem) = sig.ret else d
   in if source.is_lowercase_name(elem) then dict_set(name, [elem], d) else d
@@ -135,7 +135,7 @@ fn callee_sig(name: String, ctx: Ctx) -> Maybe Sig =
 
 # `te` against the type `t` at its place: each written variable of `te` takes the type there.
 # Nothing when the shapes differ or a variable meets two different types.
-fn bind_te(te: ast.TypeExpr, t: types.Type, acc: Dict types.Type) -> Maybe (Dict types.Type) =
+fn bind_te(te: ast.TypeExpr, t: types.Type, acc: Dict String types.Type) -> Maybe (Dict String types.Type) =
   match te with
   | ast.TypeName n ->
       if source.is_lowercase_name(n) then bind_var(n, t, acc)
@@ -158,7 +158,7 @@ fn bind_te(te: ast.TypeExpr, t: types.Type, acc: Dict types.Type) -> Maybe (Dict
       let types.TTuple titems = t else Nothing
       in bind_list(items, titems, acc)
 
-fn bind_list(tes: List ast.TypeExpr, ts: List types.Type, acc: Dict types.Type) -> Maybe (Dict types.Type) =
+fn bind_list(tes: List ast.TypeExpr, ts: List types.Type, acc: Dict String types.Type) -> Maybe (Dict String types.Type) =
   match (tes, ts) with
   | ([], []) -> Just(acc)
   | ([te | tes_rest], [t | ts_rest]) ->
@@ -166,20 +166,20 @@ fn bind_list(tes: List ast.TypeExpr, ts: List types.Type, acc: Dict types.Type) 
       in bind_list(tes_rest, ts_rest, acc1)
   | _ -> Nothing
 
-fn bind_var(n: String, t: types.Type, acc: Dict types.Type) -> Maybe (Dict types.Type) =
+fn bind_var(n: String, t: types.Type, acc: Dict String types.Type) -> Maybe (Dict String types.Type) =
   match dict_get(n, acc) with
   | Nothing -> Just(dict_set(n, t, acc))
   | Just prev -> if prev == t then Just(acc) else Nothing
 
 # One position at a time: a position that fails to match binds nothing, and the rest still do.
-fn bind_all(tes: List ast.TypeExpr, ts: List types.Type, acc: Dict types.Type) -> Dict types.Type =
+fn bind_all(tes: List ast.TypeExpr, ts: List types.Type, acc: Dict String types.Type) -> Dict String types.Type =
   match (tes, ts) with
   | ([te | tes_rest], [t | ts_rest]) -> bind_all(tes_rest, ts_rest, maybe_with_default(acc, bind_te(te, t, acc)))
   | _ -> acc
 
 # What a call or reference fixes: each variable of the callee's signature, by written name, against
 # the parameter types and the result. The result counts: `mutvec_empty() -> MutVec a` binds `a` there only.
-fn instantiate(sig: Sig, params: List types.Type, ret: types.Type) -> Dict types.Type =
+fn instantiate(sig: Sig, params: List types.Type, ret: types.Type) -> Dict String types.Type =
   bind_all([sig.ret], [ret], bind_all(sig.params, params, dict_empty()))
 
 # ---------------------------------------------------------------------------
@@ -188,10 +188,10 @@ fn instantiate(sig: Sig, params: List types.Type, ret: types.Type) -> Dict types
 
 # A call to, or a reference to, a candidate or a creating extern: the callee's signature
 # variables instantiated at the node (`instantiate`, computed once when the site is built).
-type Site = (callee: String, theta: Dict types.Type, pos: source.SourcePos)
+type Site = (callee: String, theta: Dict String types.Type, pos: source.SourcePos)
 
 # A body to sweep. `owner` is the function whose body it is.
-type Body = (holder: String, owner: Maybe String, locals: Dict Bool, expr: typed_ast.TypedExpr)
+type Body = (holder: String, owner: Maybe String, locals: Dict String Bool, expr: typed_ast.TypedExpr)
 
 type Swept = (owner: Maybe String, holder: String, sites: List Site)
 
@@ -215,7 +215,7 @@ fn sweep(b: Body, ctx: Ctx) -> Swept =
 
 # Tracks the names bound locally as `spec_keys.scan` does, so a local that shares a candidate's
 # name is never a site. Every variant is listed, so a new binding form cannot fall through unbound.
-fn gather(e: typed_ast.TypedExpr, locals: Dict Bool, ctx: Ctx, acc: List Site) -> List Site =
+fn gather(e: typed_ast.TypedExpr, locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
   match e with
   | typed_ast.TCall callee args t pos -> gather_call(callee, args, t, pos, locals, ctx, acc)
   | typed_ast.TVar name t pos -> note_ref(name, t, pos, locals, ctx, acc)
@@ -240,15 +240,15 @@ fn gather(e: typed_ast.TypedExpr, locals: Dict Bool, ctx: Ctx, acc: List Site) -
   | typed_ast.TGetField _ _ _ _ -> gather_all(typed_ast.children(e), locals, ctx, acc)
   | typed_ast.TRecordUpdate _ _ _ _ -> gather_all(typed_ast.children(e), locals, ctx, acc)
 
-fn gather_all(es: List typed_ast.TypedExpr, locals: Dict Bool, ctx: Ctx, acc: List Site) -> List Site =
+fn gather_all(es: List typed_ast.TypedExpr, locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
   list_fold(\ (a, e) -> gather(e, locals, ctx, a), acc, es)
 
-fn gather_branch(b: typed_ast.TypedMatchBranch, locals: Dict Bool, ctx: Ctx, acc: List Site) -> List Site =
+fn gather_branch(b: typed_ast.TypedMatchBranch, locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
   match b with
   | typed_ast.TypedMatchBranch pat body -> gather(body, spec_keys.bind_names(ast.pattern_names(pat), locals), ctx, acc)
 
 # A step binds for the steps below it, not for its own value.
-fn gather_steps(steps: List typed_ast.TypedDoStep, locals: Dict Bool, ctx: Ctx, acc: List Site) -> List Site =
+fn gather_steps(steps: List typed_ast.TypedDoStep, locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
   match steps with
   | Nil -> acc
   | Cons s rest ->
@@ -256,13 +256,13 @@ fn gather_steps(steps: List typed_ast.TypedDoStep, locals: Dict Bool, ctx: Ctx, 
 
 # A call to a named callee is a site and its arguments are walked; any other callee is walked.
 fn gather_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, t: types.Type,
-               pos: source.SourcePos, locals: Dict Bool, ctx: Ctx, acc: List Site) -> List Site =
+               pos: source.SourcePos, locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
   match callee with
   | typed_ast.TVar name _ _ -> gather_all(args, locals, ctx, note_call(name, args, t, pos, locals, ctx, acc))
   | _ -> gather_all(Cons(callee, args), locals, ctx, acc)
 
 fn note_call(name: String, args: List typed_ast.TypedExpr, t: types.Type, pos: source.SourcePos,
-             locals: Dict Bool, ctx: Ctx, acc: List Site) -> List Site =
+             locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
   let Nothing = dict_get(name, locals) else acc
       Just sig = callee_sig(name, ctx) else acc
       theta = instantiate(sig, list_filter_map(value_arg_type, args), t)
@@ -275,7 +275,7 @@ fn value_arg_type(a: typed_ast.TypedExpr) -> Maybe types.Type =
 
 # A candidate named outside a call head. A creating extern named so goes through an eta wrapper
 # that carries no element type, so only candidates count.
-fn note_ref(name: String, t: types.Type, pos: source.SourcePos, locals: Dict Bool, ctx: Ctx,
+fn note_ref(name: String, t: types.Type, pos: source.SourcePos, locals: Dict String Bool, ctx: Ctx,
             acc: List Site) -> List Site =
   let Just cand = dict_get(name, ctx.cands) else acc
       Nothing = dict_get(name, locals) else acc
@@ -303,15 +303,15 @@ fn peel_params(n: Int, t: types.Type) -> Maybe (List types.Type, types.Type) =
 
 # A fixpoint over the sites of the candidates' bodies. The sets only grow, so it stops when no
 # set does.
-fn solve(sweeps: List Swept, ctx: Ctx, creating: Dict (List String)) -> Dict (List String) =
+fn solve(sweeps: List Swept, ctx: Ctx, creating: Dict String (List String)) -> Dict String (List String) =
   let next = list_fold(\ (c, s) -> grow(s, ctx, c), creating, sweeps)
   in if total_vars(next) == total_vars(creating) then creating else solve(sweeps, ctx, next)
 
-fn total_vars(creating: Dict (List String)) -> Int =
+fn total_vars(creating: Dict String (List String)) -> Int =
   list_fold(\ (n, vs) -> n + list_length(vs), 0, vec_to_list(dict_values(creating)))
 
 # `s.owner`'s creating variables, with those its sites add.
-fn grow(s: Swept, ctx: Ctx, creating: Dict (List String)) -> Dict (List String) =
+fn grow(s: Swept, ctx: Ctx, creating: Dict String (List String)) -> Dict String (List String) =
   let Just name = s.owner else creating
       Just cand = dict_get(name, ctx.cands) else creating
       found = list_flat_map(site_vars(_, cand.sig, ctx, creating), s.sites)
@@ -321,12 +321,12 @@ fn grow(s: Swept, ctx: Ctx, creating: Dict (List String)) -> Dict (List String) 
 
 # The variables of `own` that this site's callee creates at: its creating variables whose
 # instantiation is a variable of `own`.
-fn site_vars(site: Site, own: Sig, ctx: Ctx, creating: Dict (List String)) -> List String =
+fn site_vars(site: Site, own: Sig, ctx: Ctx, creating: Dict String (List String)) -> List String =
   let Just vars = dict_get(site.callee, creating) else []
   in list_filter_map(\v -> own_var(dict_get(v, site.theta), own, ctx.env), vars)
 
 # The written name, in `own`, of the type variable `bound` is, through its `@eta_fwdvar` marker.
-fn own_var(bound: Maybe types.Type, own: Sig, env: Dict types.Scheme) -> Maybe String =
+fn own_var(bound: Maybe types.Type, own: Sig, env: Dict String types.Scheme) -> Maybe String =
   let Just(types.TVar v) = bound else Nothing
       Just name = types.eta_written_var(v, env) else Nothing
   in if list_member(name, own.vars) then Just(name) else Nothing
@@ -336,24 +336,24 @@ fn own_var(bound: Maybe types.Type, own: Sig, env: Dict types.Scheme) -> Maybe S
 # ---------------------------------------------------------------------------
 
 # A candidate's sites, for the walk of a copy's body.
-fn sites_by_fn(sweeps: List Swept, ctx: Ctx) -> Dict (List Site) =
+fn sites_by_fn(sweeps: List Swept, ctx: Ctx) -> Dict String (List Site) =
   list_fold(\ (d, s) -> add_sites(s, ctx, d), dict_empty(), sweeps)
 
-fn add_sites(s: Swept, ctx: Ctx, d: Dict (List Site)) -> Dict (List Site) =
+fn add_sites(s: Swept, ctx: Ctx, d: Dict String (List Site)) -> Dict String (List Site) =
   let Just name = s.owner else d
       Just _ = dict_get(name, ctx.cands) else d
   in dict_set(name, s.sites, d)
 
 # The keys found so far, last admitted first, and those whose callee body is yet to be walked.
-type Walk = (seen: Dict Key, order: List Key, pending: List Key)
+type Walk = (seen: Dict String Key, order: List Key, pending: List Key)
 
 # The scalar each creating variable of the site's callee takes under `sub`, in signature order;
 # Nothing unless every one is a non-heap scalar.
-fn site_scalars(e: Site, vars: List String, sub: spec_keys.Subst, env: Dict types.Scheme) -> Maybe (List String) =
+fn site_scalars(e: Site, vars: List String, sub: spec_keys.Subst, env: Dict String types.Scheme) -> Maybe (List String) =
   let scalars = list_filter_map(scalar_of(_, e.theta, sub, env), vars)
   in if list_length(scalars) == list_length(vars) then Just(scalars) else Nothing
 
-fn scalar_of(v: String, theta: Dict types.Type, sub: spec_keys.Subst, env: Dict types.Scheme) -> Maybe String =
+fn scalar_of(v: String, theta: Dict String types.Type, sub: spec_keys.Subst, env: Dict String types.Scheme) -> Maybe String =
   let Just t = dict_get(v, theta) else Nothing
       resolved = spec_keys.sub_type(t, sub, env)
       types.TConst id = resolved else Nothing
@@ -362,13 +362,13 @@ fn scalar_of(v: String, theta: Dict types.Type, sub: spec_keys.Subst, env: Dict 
 # Admits the key of each site, walked under `sub`: the program's own sites under none, a copy's
 # under the scalars it substitutes.
 fn admit_sites(sites: List Site, holder: String, sub: spec_keys.Subst, ctx: Ctx,
-               creating: Dict (List String), w: Walk) -> Walk =
+               creating: Dict String (List String), w: Walk) -> Walk =
   list_fold(\ (acc, e) -> admit(e, holder, site_key(e, sub, ctx, creating), ctx, acc), w, sites)
 
 # The copy a site calls under `sub`: its name and scalars. Nothing unless the callee is a
 # candidate (an extern is the emitter's) with creating variables, all at scalars. `admit` and the
 # rewrite both ask this, so they cannot disagree.
-fn site_key(e: Site, sub: spec_keys.Subst, ctx: Ctx, creating: Dict (List String)) -> Maybe (String, List String) =
+fn site_key(e: Site, sub: spec_keys.Subst, ctx: Ctx, creating: Dict String (List String)) -> Maybe (String, List String) =
   let Just _ = dict_get(e.callee, ctx.cands) else Nothing
       Just vars = dict_get(e.callee, creating) else Nothing
       [_ | _] = vars else Nothing
@@ -388,31 +388,31 @@ fn admit(e: Site, holder: String, key: Maybe (String, List String), ctx: Ctx, w:
 type Seeded = (walk: Walk, hits: List Bool)
 
 # The program's own sites seed the walk, under no substitution; they are visited in order.
-fn seed(per_decl: List (List Swept), ctx: Ctx, creating: Dict (List String)) -> Seeded =
+fn seed(per_decl: List (List Swept), ctx: Ctx, creating: Dict String (List String)) -> Seeded =
   let s = list_fold(\ (acc, ss) -> seed_decl(ss, ctx, creating, acc),
                     Seeded(walk = Walk(seen = dict_empty(), order = [], pending = []), hits = []), per_decl)
   in Seeded(walk = s.walk with (pending = list_reverse(s.walk.pending)), hits = list_reverse(s.hits))
 
-fn seed_decl(ss: List Swept, ctx: Ctx, creating: Dict (List String), acc: Seeded) -> Seeded =
+fn seed_decl(ss: List Swept, ctx: Ctx, creating: Dict String (List String), acc: Seeded) -> Seeded =
   let (w, hit) = list_fold(\ (a, s) -> seed_sites(s.sites, s.holder, ctx, creating, a), (acc.walk, false), ss)
   in Seeded(walk = w, hits = Cons(hit, acc.hits))
 
-fn seed_sites(sites: List Site, holder: String, ctx: Ctx, creating: Dict (List String),
+fn seed_sites(sites: List Site, holder: String, ctx: Ctx, creating: Dict String (List String),
               acc: (Walk, Bool)) -> (Walk, Bool) =
   list_fold(\ (a, e) -> seed_site(e, holder, ctx, creating, a), acc, sites)
 
-fn seed_site(e: Site, holder: String, ctx: Ctx, creating: Dict (List String), acc: (Walk, Bool)) -> (Walk, Bool) =
+fn seed_site(e: Site, holder: String, ctx: Ctx, creating: Dict String (List String), acc: (Walk, Bool)) -> (Walk, Bool) =
   let (w, hit) = acc
       key = site_key(e, spec_keys.subst_empty(), ctx, creating)
   in (admit(e, holder, key, ctx, w), hit || is_just(key))
 
 # Each key is visited once: its callee's body, walked under the key's scalars, gives the keys it calls.
-fn drain(w: Walk, ctx: Ctx, creating: Dict (List String), by_fn: Dict (List Site)) -> Walk =
+fn drain(w: Walk, ctx: Ctx, creating: Dict String (List String), by_fn: Dict String (List Site)) -> Walk =
   match w.pending with
   | [] -> w
   | [k | rest] -> drain(visit(k, w with (pending = rest), ctx, creating, by_fn), ctx, creating, by_fn)
 
-fn visit(k: Key, w: Walk, ctx: Ctx, creating: Dict (List String), by_fn: Dict (List Site)) -> Walk =
+fn visit(k: Key, w: Walk, ctx: Ctx, creating: Dict String (List String), by_fn: Dict String (List Site)) -> Walk =
   let sites = maybe_with_default([], dict_get(k.fn_name, by_fn))
       vars = maybe_with_default([], dict_get(k.fn_name, creating))
   in admit_sites(sites, k.name, key_subst(vars, k.scalars), ctx, creating, w)
@@ -427,15 +427,15 @@ fn key_subst(vars: List String, scalars: List String) -> spec_keys.Subst =
 # The analysis
 # ---------------------------------------------------------------------------
 
-export fn analyse(prog: typed_ast.TypedProgram, env: Dict types.Scheme) -> Analysis =
+export fn analyse(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Analysis =
   match prog with
   | typed_ast.TypedProgram decls -> solve_decls(decls, env).analysis
 
 # What the rewrite needs besides the analysis. `hits` has one entry per declaration: whether it
 # holds a site that a key stands for, which is the only reason to rebuild it.
-type Solved = (analysis: Analysis, ctx: Ctx, creating: Dict (List String), seen: Dict Key, hits: List Bool)
+type Solved = (analysis: Analysis, ctx: Ctx, creating: Dict String (List String), seen: Dict String Key, hits: List Bool)
 
-fn solve_decls(decls: List typed_ast.TypedDecl, env: Dict types.Scheme) -> Solved =
+fn solve_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Solved =
   let ctx = Ctx(cands = cand_table(decls), creators = creator_table(decls), env = env)
       per_decl = list_map(\d -> list_map(sweep(_, ctx), decl_bodies(d)), decls)
       sweeps = list_flat_map(\ss -> ss, per_decl)
@@ -458,7 +458,7 @@ fn is_candidate_body(s: Swept, ctx: Ctx) -> Bool =
 
 # `sub` is empty and `typed` false for the program, which needs only retargeted sites; for a copy
 # `sub` is the key's and every node type goes through it. `seen` holds every admitted key.
-type Rw = (ctx: Ctx, creating: Dict (List String), seen: Dict Key, sub: spec_keys.Subst, typed: Bool)
+type Rw = (ctx: Ctx, creating: Dict String (List String), seen: Dict String Key, sub: spec_keys.Subst, typed: Bool)
 
 # Only a declaration that holds a key is rebuilt. Tail recursive: the program is a long list.
 fn rewrite_decls(decls: List typed_ast.TypedDecl, hits: List Bool, rw: Rw,
@@ -509,7 +509,7 @@ fn params_in(params: List ast.Param, rw: Rw) -> List ast.Param =
 
 # Rewrites `e`, tracking the names bound locally as `gather` does, so a local that shares a
 # candidate's name is never retargeted. Every variant is listed.
-fn rewrite(e: typed_ast.TypedExpr, locals: Dict Bool, rw: Rw) -> typed_ast.TypedExpr =
+fn rewrite(e: typed_ast.TypedExpr, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedExpr =
   match e with
   | typed_ast.TCall callee args t pos -> rewrite_call(callee, args, t, pos, locals, rw)
   | typed_ast.TVar name t pos -> rewrite_ref(e, name, t, pos, locals, rw)
@@ -542,22 +542,22 @@ fn rewrite(e: typed_ast.TypedExpr, locals: Dict Bool, rw: Rw) -> typed_ast.Typed
   | typed_ast.TRecordUpdate base fields t pos ->
       typed_ast.TRecordUpdate(rewrite(base, locals, rw), list_map(rewrite_field(_, locals, rw), fields), ty(t, rw), pos)
 
-fn rewrite_field(f: typed_ast.TypedRecordField, locals: Dict Bool, rw: Rw) -> typed_ast.TypedRecordField =
+fn rewrite_field(f: typed_ast.TypedRecordField, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedRecordField =
   match f with
   | typed_ast.TypedRecordField name value -> typed_ast.TypedRecordField(name, rewrite(value, locals, rw))
 
-fn rewrite_branch(b: typed_ast.TypedMatchBranch, locals: Dict Bool, rw: Rw) -> typed_ast.TypedMatchBranch =
+fn rewrite_branch(b: typed_ast.TypedMatchBranch, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedMatchBranch =
   match b with
   | typed_ast.TypedMatchBranch pat body ->
       typed_ast.TypedMatchBranch(pat, rewrite(body, spec_keys.bind_names(ast.pattern_names(pat), locals), rw))
 
 # A step binds for the steps below it, not for its own value.
-fn rewrite_steps(steps: List typed_ast.TypedDoStep, locals: Dict Bool, rw: Rw) -> List typed_ast.TypedDoStep =
+fn rewrite_steps(steps: List typed_ast.TypedDoStep, locals: Dict String Bool, rw: Rw) -> List typed_ast.TypedDoStep =
   match steps with
   | Nil -> Nil
   | Cons s rest -> Cons(rewrite_step(s, locals, rw), rewrite_steps(rest, spec_keys.step_binds(s, locals), rw))
 
-fn rewrite_step(s: typed_ast.TypedDoStep, locals: Dict Bool, rw: Rw) -> typed_ast.TypedDoStep =
+fn rewrite_step(s: typed_ast.TypedDoStep, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedDoStep =
   match s with
   | typed_ast.TDoBindStep pat value mode -> typed_ast.TDoBindStep(pat, rewrite(value, locals, rw), mode)
   | typed_ast.TDoLetStep name value -> typed_ast.TDoLetStep(name, rewrite(value, locals, rw))
@@ -567,7 +567,7 @@ fn rewrite_step(s: typed_ast.TypedDoStep, locals: Dict Bool, rw: Rw) -> typed_as
 # Its callee is never rewritten as a reference. Candidates have no constraints, so the
 # arguments keep their positions.
 fn rewrite_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, t: types.Type,
-                pos: source.SourcePos, locals: Dict Bool, rw: Rw) -> typed_ast.TypedExpr =
+                pos: source.SourcePos, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedExpr =
   let new_args = list_map(rewrite(_, locals, rw), args)
   in match callee with
      | typed_ast.TVar name callee_t callee_pos ->
@@ -579,7 +579,7 @@ fn rewrite_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, t: 
 
 # A variable outside a call head: the copy if it is a candidate with a key, else itself.
 fn rewrite_ref(e: typed_ast.TypedExpr, name: String, t: types.Type, pos: source.SourcePos,
-               locals: Dict Bool, rw: Rw) -> typed_ast.TypedExpr =
+               locals: Dict String Bool, rw: Rw) -> typed_ast.TypedExpr =
   match retarget(note_ref(name, t, pos, locals, rw.ctx, []), t, pos, rw) with
   | Just c -> c
   | Nothing -> keep_var(e, name, t, pos, rw)

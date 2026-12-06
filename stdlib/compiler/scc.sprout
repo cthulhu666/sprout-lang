@@ -24,22 +24,22 @@ import stdlib.compiler.typed_ast as typed_ast
 #
 # Pass 1 walks G recording nodes by DECREASING finish time; pass 2 walks Gᵀ in that
 # order and each tree it reaches is one component.
-fn neighbors_of(n: String, graph: Dict Set) -> List String =
+fn neighbors_of(n: String, graph: Dict String (Set String)) -> List String =
   match dict_get(n, graph) with
   | Just s -> set_to_list(s)
   | Nothing -> Nil
 
-fn set_or_empty(k: String, d: Dict Set) -> Set =
+fn set_or_empty(k: String, d: Dict String (Set String)) -> Set String =
   match dict_get(k, d) with
   | Just s -> s
   | Nothing -> set_empty()
 
-fn reverse_graph(nodes: List String, graph: Dict Set, acc: Dict Set) -> Dict Set =
+fn reverse_graph(nodes: List String, graph: Dict String (Set String), acc: Dict String (Set String)) -> Dict String (Set String) =
   match nodes with
   | Nil -> acc
   | Cons n rest -> reverse_graph(rest, graph, add_reverse_edges(n, neighbors_of(n, graph), acc))
 
-fn add_reverse_edges(from: String, tos: List String, acc: Dict Set) -> Dict Set =
+fn add_reverse_edges(from: String, tos: List String, acc: Dict String (Set String)) -> Dict String (Set String) =
   match tos with
   | Nil -> acc
   | Cons t rest -> add_reverse_edges(from, rest, dict_set(t, set_insert(from, set_or_empty(t, acc)), acc))
@@ -48,10 +48,10 @@ fn add_reverse_edges(from: String, tos: List String, acc: Dict Set) -> Dict Set 
 # descendant of that node has been finished, so this is where post-order is
 # recorded. `order` is built by consing on finish, which leaves the LAST-finished
 # node at the head — decreasing finish time, exactly what pass 2 consumes.
-fn scc_finish_order(nodes: List String, graph: Dict Set) -> List String =
+fn scc_finish_order(nodes: List String, graph: Dict String (Set String)) -> List String =
   scc_finish_order_go(nodes, graph, set_empty(), Nil)
 
-fn scc_finish_order_go(nodes: List String, graph: Dict Set, visited: Set, order: List String) -> List String =
+fn scc_finish_order_go(nodes: List String, graph: Dict String (Set String), visited: Set String, order: List String) -> List String =
   match nodes with
   | Nil -> order
   | Cons n rest ->
@@ -60,7 +60,7 @@ fn scc_finish_order_go(nodes: List String, graph: Dict Set, visited: Set, order:
         let (v2, o2) = scc_dfs1(Cons((n, false), Nil), graph, visited, order)
         in scc_finish_order_go(rest, graph, v2, o2)
 
-fn scc_dfs1(work: List (String, Bool), graph: Dict Set, visited: Set, order: List String) -> (Set, List String) =
+fn scc_dfs1(work: List (String, Bool), graph: Dict String (Set String), visited: Set String, order: List String) -> (Set String, List String) =
   match work with
   | Nil -> (visited, order)
   | Cons item rest ->
@@ -86,7 +86,7 @@ fn push_enters(ns: List String, work: List (String, Bool)) -> List (String, Bool
 # edges point caller -> callee, so it finds CALLERS first. `acc` is built by
 # consing, which reverses that — leaving callees first, which is the order a
 # dependency-ordered check needs. The reversal is load-bearing, not incidental.
-fn scc_components(order: List String, rgraph: Dict Set, visited: Set, acc: List (List String)) -> List (List String) =
+fn scc_components(order: List String, rgraph: Dict String (Set String), visited: Set String, acc: List (List String)) -> List (List String) =
   match order with
   | Nil -> acc
   | Cons n rest ->
@@ -95,7 +95,7 @@ fn scc_components(order: List String, rgraph: Dict Set, visited: Set, acc: List 
         let (v2, members) = scc_dfs2(Cons(n, Nil), rgraph, visited, Nil)
         in scc_components(rest, rgraph, v2, Cons(members, acc))
 
-fn scc_dfs2(work: List String, rgraph: Dict Set, visited: Set, members: List String) -> (Set, List String) =
+fn scc_dfs2(work: List String, rgraph: Dict String (Set String), visited: Set String, members: List String) -> (Set String, List String) =
   match work with
   | Nil -> (visited, members)
   | Cons n rest ->
@@ -106,7 +106,7 @@ fn scc_dfs2(work: List String, rgraph: Dict Set, visited: Set, members: List Str
 # component calls a member of another, the callee's component comes earlier.
 # Members within a component are in no promised order. Every node is in exactly
 # one component, given unique names in `nodes`.
-export fn sccs_in_dependency_order(nodes: List String, graph: Dict Set) -> List (List String) =
+export fn sccs_in_dependency_order(nodes: List String, graph: Dict String (Set String)) -> List (List String) =
   scc_components(scc_finish_order(nodes, graph), reverse_graph(nodes, graph, dict_empty()),
                  set_empty(), Nil)
 
@@ -116,7 +116,7 @@ export fn sccs_in_dependency_order(nodes: List String, graph: Dict Set) -> List 
 # by finish time, which can put a node after unrelated ones listed later.
 #
 # A component is named by one of its members, its representative.
-export fn sccs_in_source_order(nodes: List String, graph: Dict Set) -> List (List String) =
+export fn sccs_in_source_order(nodes: List String, graph: Dict String (Set String)) -> List (List String) =
   let comps = sccs_in_dependency_order(nodes, graph)
       rep_of = list_fold(add_representative, dict_empty(), comps)
       first = first_positions(nodes, rep_of, 0, dict_empty())
@@ -128,14 +128,14 @@ export fn sccs_in_source_order(nodes: List String, graph: Dict Set) -> List (Lis
 
 # Keyed by representative: `waiting` counts the components each still waits for.
 # `placed` is built reversed.
-type Placing = (members: Dict (List String), waiting: Dict Int, dependents: Dict Set, placed: List (List String))
+type Placing = (members: Dict String (List String), waiting: Dict String Int, dependents: Dict String (Set String), placed: List (List String))
 
-fn add_representative(acc: Dict String, members: List String) -> Dict String =
+fn add_representative(acc: Dict String String, members: List String) -> Dict String String =
   match members with
   | [] -> acc
   | [rep | _] -> list_fold(\ (a, m) -> dict_set(m, rep, a), acc, members)
 
-fn add_component(graph: Dict Set, rep_of: Dict String, st: Placing, members: List String) -> Placing =
+fn add_component(graph: Dict String (Set String), rep_of: Dict String String, st: Placing, members: List String) -> Placing =
   match members with
   | [] -> st
   | [rep | _] ->
@@ -147,7 +147,7 @@ fn add_component(graph: Dict Set, rep_of: Dict String, st: Placing, members: Lis
                                          st.dependents, deps))
 
 # Each representative's earliest position in `nodes`.
-fn first_positions(nodes: List String, rep_of: Dict String, i: Int, first: Dict Int) -> Dict Int =
+fn first_positions(nodes: List String, rep_of: Dict String String, i: Int, first: Dict String Int) -> Dict String Int =
   match nodes with
   | [] -> first
   | [n | rest] ->
@@ -159,7 +159,7 @@ fn first_positions(nodes: List String, rep_of: Dict String, i: Int, first: Dict 
 
 # Every representative has a position, a count and members: add_component and
 # first_positions record one for each component.
-fn position_of(rep: String, first: Dict Int) -> Int =
+fn position_of(rep: String, first: Dict String Int) -> Int =
   match dict_get(rep, first) with
   | Just i -> i
   | Nothing -> panic("scc.position_of: no position for " ++ rep ++ " (internal error)")
@@ -169,10 +169,10 @@ fn waiting_on(rep: String, st: Placing) -> Int =
   | Just n -> n
   | Nothing -> panic("scc.waiting_on: no count for " ++ rep ++ " (internal error)")
 
-fn add_if_ready(st: Placing, first: Dict Int, ready: Heap, rep: String) -> Heap =
+fn add_if_ready(st: Placing, first: Dict String Int, ready: Heap, rep: String) -> Heap =
   if waiting_on(rep, st) == 0 then heap_insert(position_of(rep, first), rep, ready) else ready
 
-fn drain(ready: Heap, first: Dict Int, st: Placing) -> Placing =
+fn drain(ready: Heap, first: Dict String Int, st: Placing) -> Placing =
   match heap_pop(ready) with
   | Nothing -> st
   | Just (rep, rest) ->
@@ -182,7 +182,7 @@ fn drain(ready: Heap, first: Dict Int, st: Placing) -> Placing =
       in drain(ready2, first, freed)
 
 # One dependency of `d` is placed; once none are left, `d` is ready.
-fn release(first: Dict Int, acc: (Placing, Heap), d: String) -> (Placing, Heap) =
+fn release(first: Dict String Int, acc: (Placing, Heap), d: String) -> (Placing, Heap) =
   let (st, ready) = acc
       left = waiting_on(d, st) - 1
       st2 = st with (waiting = dict_set(d, left, st.waiting))
@@ -239,24 +239,24 @@ export fn fn_order(decls: List typed_ast.TypedDecl) -> List String =
 
 # fn name -> the top-level functions its body mentions, in any position: a tail-only edge would
 # miss `1 + f(..)`. The first declaration of a name wins.
-export fn call_graph(decls: List typed_ast.TypedDecl) -> Dict Set =
+export fn call_graph(decls: List typed_ast.TypedDecl) -> Dict String (Set String) =
   let fnset = set_from_list(fn_order(decls))
   in list_fold(\ (acc, d) -> add_call_edges(d, fnset, acc), dict_empty(), decls)
 
-fn add_call_edges(d: typed_ast.TypedDecl, fnset: Set, acc: Dict Set) -> Dict Set =
+fn add_call_edges(d: typed_ast.TypedDecl, fnset: Set String, acc: Dict String (Set String)) -> Dict String (Set String) =
   let typed_ast.TFnDecl name _ _ _ _ body = d else acc
   in if dict_member(name, acc) then acc else dict_set(name, mentioned_fns(body, fnset, set_empty()), acc)
 
 # The members of `fnset` that `e` mentions, added to `acc`.
-export fn mentioned_fns(e: typed_ast.TypedExpr, fnset: Set, acc: Set) -> Set =
+export fn mentioned_fns(e: typed_ast.TypedExpr, fnset: Set String, acc: Set String) -> Set String =
   match e with
   | typed_ast.TVar name _ _ -> if set_member(name, fnset) then set_insert(name, acc) else acc
   | _ -> list_fold(\ (a, c) -> mentioned_fns(c, fnset, a), acc, typed_ast.children(e))
 
 # fn name -> its recursive group: the strongly connected component of the call graph.
-export fn recursive_groups(decls: List typed_ast.TypedDecl) -> Dict Set =
+export fn recursive_groups(decls: List typed_ast.TypedDecl) -> Dict String (Set String) =
   sccs_in_dependency_order(fn_order(decls), call_graph(decls))
   |> list_fold(\ (acc, members) -> index_group(members, set_from_list(members), acc), dict_empty())
 
-fn index_group(members: List String, group: Set, acc: Dict Set) -> Dict Set =
+fn index_group(members: List String, group: Set String, acc: Dict String (Set String)) -> Dict String (Set String) =
   list_fold(\ (a, m) -> dict_set(m, group, a), acc, members)

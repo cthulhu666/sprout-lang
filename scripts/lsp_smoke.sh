@@ -294,7 +294,7 @@ check "hover on a file outside the stdlib root that claims module stdlib.* answe
 # constructor's. Before the seal it answered the constructor's scheme, a value type for a type
 # name. Control: with `wrap Set (..)` in the prelude of SPROUT_LSP_SMOKE_STDLIB, case 39 answers
 # the scheme (checked by hand when the case was changed from `Dict` to `Set`).
-SEAL_SRC='module main\n\nfn first(d: Set, v: Vec Int) -> Int = 0\n'
+SEAL_SRC='module main\n\nfn first(d: Set String, v: Vec Int) -> Int = 0\n'
 resp="$(drive "$INIT" "$(open_doc "$URI" "$SEAL_SRC")" "$(hov_req 39 "$URI" 2 13)")"
 has "$resp" '"id":39,"result":null'
 check "hover on a sealed prelude type name in a type position answers null" $?

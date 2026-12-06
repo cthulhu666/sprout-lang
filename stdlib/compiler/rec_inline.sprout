@@ -153,7 +153,7 @@ type Build = BuildLit String | BuildBranch String | BuildNone
 # above the current point binds: a copy of a callee that reads a top-level of such a name would
 # read the local instead, so that call stays (`captures`). `pure` is the top-level functions
 # with no effect row.
-type Ctx = (recs: Dict (List String), callees: Dict Callee, flat: List String, locals: Set, pure: Set)
+type Ctx = (recs: Dict String (List String), callees: Dict String Callee, flat: List String, locals: Set String, pure: Set String)
 
 # What the context does with a value: `OnlyFields` reads it by field, `AsValue` takes it whole.
 type Demand = OnlyFields | AsValue
@@ -199,13 +199,13 @@ fn callee_at(f: String, cx: Ctx) -> Maybe Callee =
 # Eligible callees (docs/record-sra-v0.md §4.1, §4.5).
 # ---------------------------------------------------------------------------
 
-type PrepEnv = (recs: Dict (List String), pure: Set, fns: Dict typed_ast.TypedDecl, graph: Dict Set, top: Set)
+type PrepEnv = (recs: Dict String (List String), pure: Set String, fns: Dict String typed_ast.TypedDecl, graph: Dict String (Set String), top: Set String)
 
 # Callees by name, and the next free suffix. Callee-first over the call graph, so a callee's body
 # is prepared with the calls to eligible callees below it already inlined, and its field-only
 # parameters read the callee's own flags.
-fn prepare_callees(decls: List typed_ast.TypedDecl, recs: Dict (List String), pure: Set) ->
-    (Dict Callee, Int) =
+fn prepare_callees(decls: List typed_ast.TypedDecl, recs: Dict String (List String), pure: Set String) ->
+    (Dict String Callee, Int) =
   let graph = scc.call_graph(decls)
       pe = PrepEnv(recs = recs, pure = pure, fns = dict_from_list(list_filter_map(fn_entry, decls)),
                    graph = graph, top = set_from_list(list_filter_map(typed_ast.decl_name, decls)))
@@ -219,14 +219,14 @@ fn fn_entry(d: typed_ast.TypedDecl) -> Maybe (String, typed_ast.TypedDecl) =
 
 # One strongly connected component of `scc.call_graph`. Only a lone function that does not call
 # itself can be a callee.
-fn prepare_comp(pe: PrepEnv, st: (Dict Callee, Int), members: List String) -> (Dict Callee, Int) =
+fn prepare_comp(pe: PrepEnv, st: (Dict String Callee, Int), members: List String) -> (Dict String Callee, Int) =
   match members with
   | [name] ->
       let Just d = dict_get(name, pe.fns) else st
       in if calls_itself(name, pe.graph) then st else prepare_fn(d, pe, st)
   | _ -> st
 
-fn calls_itself(name: String, graph: Dict Set) -> Bool =
+fn calls_itself(name: String, graph: Dict String (Set String)) -> Bool =
   match dict_get(name, graph) with
   | Just callees -> set_member(name, callees)
   | Nothing -> false
@@ -234,7 +234,7 @@ fn calls_itself(name: String, graph: Dict Set) -> Bool =
 # A body over `2 * inline_limit` nodes is not walked: the walk only shrinks a body a little (a
 # split drops a record literal and its field reads), so such a body stays over `inline_limit` and
 # `callee_of` would refuse it. The factor 2 is slack for that shrink, not a measured bound.
-fn prepare_fn(d: typed_ast.TypedDecl, pe: PrepEnv, st: (Dict Callee, Int)) -> (Dict Callee, Int) =
+fn prepare_fn(d: typed_ast.TypedDecl, pe: PrepEnv, st: (Dict String Callee, Int)) -> (Dict String Callee, Int) =
   let (callees, n) = st
       typed_ast.TFnDecl name params ret eff cs body = d else st
   in
@@ -252,14 +252,14 @@ fn prepare_fn(d: typed_ast.TypedDecl, pe: PrepEnv, st: (Dict Callee, Int)) -> (D
              | Nothing -> (callees, g1.n)
 
 # A callee that returns a record is read by field, so its tail builder calls inline.
-fn tail_demand(ret: Maybe ast.TypeExpr, recs: Dict (List String)) -> Demand =
+fn tail_demand(ret: Maybe ast.TypeExpr, recs: Dict String (List String)) -> Demand =
   match ret with
   | Just (ast.TypeName n) -> if dict_member(n, recs) then OnlyFields else AsValue
   | _ -> AsValue
 
 # A parameter is field-only when `splittable`: every use is a field read or an argument at a
 # field-only parameter.
-fn callee_of(params: List ast.Param, body: typed_ast.TypedExpr, cx: Ctx, top: Set) -> Maybe Callee =
+fn callee_of(params: List ast.Param, body: typed_ast.TypedExpr, cx: Ctx, top: Set String) -> Maybe Callee =
   let Just size = body_size(body, top) else Nothing
       names = ast.param_names(params)
       build = tail_build(body, cx)
@@ -289,14 +289,14 @@ fn tail_expr(e: typed_ast.TypedExpr) -> typed_ast.TypedExpr =
 # The variables `e` reads that `bound` and the binders inside `e` do not bind, added to `acc`. The
 # only binder in a callee body is the match arm, a let being a one-arm match on a variable: its
 # pattern variables are bound in its own body alone.
-fn free_names(e: typed_ast.TypedExpr, bound: Set, acc: Set) -> Set =
+fn free_names(e: typed_ast.TypedExpr, bound: Set String, acc: Set String) -> Set String =
   match e with
   | typed_ast.TVar v _ _ -> if set_member(v, bound) then acc else set_insert(v, acc)
   | typed_ast.TMatch scrut branches _ _ ->
       list_fold(\ (a, b) -> free_in_branch(b, bound, a), free_names(scrut, bound, acc), branches)
   | _ -> list_fold(\ (a, c) -> free_names(c, bound, a), acc, typed_ast.children(e))
 
-fn free_in_branch(b: typed_ast.TypedMatchBranch, bound: Set, acc: Set) -> Set =
+fn free_in_branch(b: typed_ast.TypedMatchBranch, bound: Set String, acc: Set String) -> Set String =
   match b with
   | typed_ast.TypedMatchBranch pat body ->
       free_names(body, list_fold(\ (s, y) -> set_insert(y, s), bound, ast.pattern_names(pat)), acc)
@@ -330,7 +330,7 @@ fn build_record(b: Build) -> Maybe String =
 # the body's own binders, and a call where a local has the name of a top-level the body reads
 # stays a call (`captures`), whether or not the bundler renamed that local.
 fn header_eligible(name: String, params: List ast.Param, ret: Maybe ast.TypeExpr, eff: Maybe (List String),
-                   cs: List ast.TypeConstraint, recs: Dict (List String)) -> Bool =
+                   cs: List ast.TypeConstraint, recs: Dict String (List String)) -> Bool =
   vec_wrappers.is_pure_decl(eff) && list_length(cs) == 0
   && all(param_eligible, params) && result_eligible(ret, recs)
 
@@ -350,7 +350,7 @@ fn mode_plain(m: ast.ParamMode) -> Bool =
 
 let primitive_results: List String = ["Int", "Double", "Bool", "Char"]
 
-fn result_eligible(ret: Maybe ast.TypeExpr, recs: Dict (List String)) -> Bool =
+fn result_eligible(ret: Maybe ast.TypeExpr, recs: Dict String (List String)) -> Bool =
   match ret with
   | Just (ast.TypeName n) -> dict_member(n, recs) || list_member(n, primitive_results)
   | _ -> false
@@ -369,7 +369,7 @@ fn closed_type(te: ast.TypeExpr) -> Bool =
 # only variables, literals, arithmetic, field reads, record literals, calls of a top-level name,
 # `if` and `match` (any arms, any patterns; a let is a one-arm match on a variable). A lambda,
 # `do`, tuple, range, record update or dictionary reference makes the callee ineligible.
-fn body_size(e: typed_ast.TypedExpr, top: Set) -> Maybe Int =
+fn body_size(e: typed_ast.TypedExpr, top: Set String) -> Maybe Int =
   match e with
   | typed_ast.TVar _ _ _ -> Just(1)
   | typed_ast.TInt _ _ _ -> Just(1)
@@ -397,7 +397,7 @@ fn body_size(e: typed_ast.TypedExpr, top: Set) -> Maybe Int =
   | typed_ast.TDo _ _ _ -> Nothing
   | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
 
-fn sum_sizes(es: List typed_ast.TypedExpr, top: Set, acc: Int) -> Maybe Int =
+fn sum_sizes(es: List typed_ast.TypedExpr, top: Set String, acc: Int) -> Maybe Int =
   match es with
   | [] -> Just(acc)
   | [x | rest] ->
@@ -549,9 +549,9 @@ fn is_field_read(e: typed_ast.TypedExpr) -> Bool =
   | typed_ast.TGetField inner _ _ _ -> is_field_read(inner)
   | _ -> false
 
-fn bind_args(params: List String, args: List typed_ast.TypedExpr, env: Dict Sub,
+fn bind_args(params: List String, args: List typed_ast.TypedExpr, env: Dict String Sub,
              lets: List (String, typed_ast.TypedExpr), n: Int) ->
-    (Dict Sub, List (String, typed_ast.TypedExpr), Int) =
+    (Dict String Sub, List (String, typed_ast.TypedExpr), Int) =
   match params with
   | [] -> (env, list_reverse(lets), n)
   | [pn | prest] ->
@@ -582,7 +582,7 @@ type Sub = Subst typed_ast.TypedExpr | Rename String
 
 # `e` with each variable `env` maps replaced, and every binder (let or match arm) renamed to a
 # fresh name. A callee body holds only the forms `body_size` admits, so the rest cannot arrive.
-fn inst(e: typed_ast.TypedExpr, env: Dict Sub, n: Int) -> (typed_ast.TypedExpr, Int) =
+fn inst(e: typed_ast.TypedExpr, env: Dict String Sub, n: Int) -> (typed_ast.TypedExpr, Int) =
   match e with
   | typed_ast.TVar v t p ->
       match dict_get(v, env) with
@@ -629,7 +629,7 @@ fn inst(e: typed_ast.TypedExpr, env: Dict Sub, n: Int) -> (typed_ast.TypedExpr, 
 fn inst_unreachable() -> (typed_ast.TypedExpr, Int) =
   panic("rec_inline.inst: a callee body holds a form body_size rejects (internal error)")
 
-fn inst_list(es: List typed_ast.TypedExpr, env: Dict Sub, n: Int) ->
+fn inst_list(es: List typed_ast.TypedExpr, env: Dict String Sub, n: Int) ->
     (List typed_ast.TypedExpr, Int) =
   match es with
   | [] -> ([], n)
@@ -638,7 +638,7 @@ fn inst_list(es: List typed_ast.TypedExpr, env: Dict Sub, n: Int) ->
           (ys, n2) = inst_list(rest, env, n1)
       in (Cons(y, ys), n2)
 
-fn inst_fields(fields: List typed_ast.TypedRecordField, env: Dict Sub, n: Int) ->
+fn inst_fields(fields: List typed_ast.TypedRecordField, env: Dict String Sub, n: Int) ->
     (List typed_ast.TypedRecordField, Int) =
   match fields with
   | [] -> ([], n)
@@ -650,7 +650,7 @@ fn inst_fields(fields: List typed_ast.TypedRecordField, env: Dict Sub, n: Int) -
 # A match: the scrutinee sees the outer scope. A one-arm variable let renames its binder, and its
 # body sees the fresh one. Any other arm renames every variable its pattern binds (`inst_branch`).
 fn inst_match(scrut: typed_ast.TypedExpr, branches: List typed_ast.TypedMatchBranch, t: types.Type,
-              p: source.SourcePos, env: Dict Sub, n: Int) -> (typed_ast.TypedExpr, Int) =
+              p: source.SourcePos, env: Dict String Sub, n: Int) -> (typed_ast.TypedExpr, Int) =
   match branches with
   | [typed_ast.TypedMatchBranch(ast.VarPattern x vp) body] ->
       let (s, n1) = inst(scrut, env, n)
@@ -663,7 +663,7 @@ fn inst_match(scrut: typed_ast.TypedExpr, branches: List typed_ast.TypedMatchBra
           (bs, n2) = inst_branches(branches, env, n1)
       in (typed_ast.TMatch(s, bs, t, p), n2)
 
-fn inst_branches(branches: List typed_ast.TypedMatchBranch, env: Dict Sub, n: Int) ->
+fn inst_branches(branches: List typed_ast.TypedMatchBranch, env: Dict String Sub, n: Int) ->
     (List typed_ast.TypedMatchBranch, Int) =
   match branches with
   | [] -> ([], n)
@@ -675,7 +675,7 @@ fn inst_branches(branches: List typed_ast.TypedMatchBranch, env: Dict Sub, n: In
 # An arm: each variable the pattern binds becomes a fresh name, for the arm's body only. It
 # replaces whatever `env` held for that name, so a parameter the arm rebinds is the arm's own there
 # and an argument naming the same variable is not captured.
-fn inst_branch(b: typed_ast.TypedMatchBranch, env: Dict Sub, n: Int) -> (typed_ast.TypedMatchBranch, Int) =
+fn inst_branch(b: typed_ast.TypedMatchBranch, env: Dict String Sub, n: Int) -> (typed_ast.TypedMatchBranch, Int) =
   match b with
   | typed_ast.TypedMatchBranch pat body ->
       let (pat1, env1, n1) = rename_pattern(pat, env, n)
@@ -684,7 +684,7 @@ fn inst_branch(b: typed_ast.TypedMatchBranch, env: Dict Sub, n: Int) -> (typed_a
 
 # `pat` with every variable renamed to a fresh name, and `env` extended with each rename. Exhaustive
 # with no wildcard: a new pattern form may bind names.
-fn rename_pattern(pat: ast.Pattern, env: Dict Sub, n: Int) -> (ast.Pattern, Dict Sub, Int) =
+fn rename_pattern(pat: ast.Pattern, env: Dict String Sub, n: Int) -> (ast.Pattern, Dict String Sub, Int) =
   match pat with
   | ast.VarPattern y vp ->
       let fresh = pass_name(y, n)
@@ -702,7 +702,7 @@ fn rename_pattern(pat: ast.Pattern, env: Dict Sub, n: Int) -> (ast.Pattern, Dict
       let (ps, env1, n1) = rename_patterns(pats, env, n)
       in (ast.ConstructorPattern(c, ps, p), env1, n1)
 
-fn rename_patterns(pats: List ast.Pattern, env: Dict Sub, n: Int) -> (List ast.Pattern, Dict Sub, Int) =
+fn rename_patterns(pats: List ast.Pattern, env: Dict String Sub, n: Int) -> (List ast.Pattern, Dict String Sub, Int) =
   match pats with
   | [] -> ([], env, n)
   | [pat | rest] ->
@@ -916,7 +916,7 @@ fn branch_size(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool) -> Maybe Int =
 # The node count of a branch tail: a literal (its field expressions), an atom, a builder call that
 # `soft` counts as a literal, or branches below it with a call-free condition or scrutinee. `bound`
 # is the names the copy binds.
-fn tail_size(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool, bound: Set) -> Maybe Int =
+fn tail_size(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool, bound: Set String) -> Maybe Int =
   match e with
   | typed_ast.TRecord _ fields _ _ -> copy_sizes(list_map(typed_ast.field_value, fields), cx, bound, 1)
   | typed_ast.TVar _ _ _ -> Just(1)
@@ -938,14 +938,14 @@ fn tail_size(e: typed_ast.TypedExpr, cx: Ctx, soft: Bool, bound: Set) -> Maybe I
       in arm_sizes(branches, cx, soft, bound, k + 1)
   | _ -> Nothing
 
-fn tail_sizes(es: List typed_ast.TypedExpr, cx: Ctx, soft: Bool, bound: Set, acc: Int) -> Maybe Int =
+fn tail_sizes(es: List typed_ast.TypedExpr, cx: Ctx, soft: Bool, bound: Set String, acc: Int) -> Maybe Int =
   match es with
   | [] -> Just(acc)
   | [x | rest] ->
       let Just k = tail_size(x, cx, soft, bound) else Nothing
       in tail_sizes(rest, cx, soft, bound, acc + k)
 
-fn arm_sizes(branches: List typed_ast.TypedMatchBranch, cx: Ctx, soft: Bool, bound: Set, acc: Int) ->
+fn arm_sizes(branches: List typed_ast.TypedMatchBranch, cx: Ctx, soft: Bool, bound: Set String, acc: Int) ->
     Maybe Int =
   match branches with
   | [] -> Just(acc)
@@ -982,7 +982,7 @@ fn flat_sizes(es: List typed_ast.TypedExpr, acc: Int) -> Maybe Int =
 # that no binder here or above shadows. It runs once in the copy it is moved to. A call that may
 # have an effect, a lambda, `do` or constructor call stays as written. `bound` is the names the
 # copy binds.
-fn copy_size(e: typed_ast.TypedExpr, cx: Ctx, bound: Set) -> Maybe Int =
+fn copy_size(e: typed_ast.TypedExpr, cx: Ctx, bound: Set String) -> Maybe Int =
   match e with
   | typed_ast.TVar _ _ _ -> Just(1)
   | typed_ast.TInt _ _ _ -> Just(1)
@@ -1014,14 +1014,14 @@ fn copy_size(e: typed_ast.TypedExpr, cx: Ctx, bound: Set) -> Maybe Int =
   | typed_ast.TDo _ _ _ -> Nothing
   | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
 
-fn copy_sizes(es: List typed_ast.TypedExpr, cx: Ctx, bound: Set, acc: Int) -> Maybe Int =
+fn copy_sizes(es: List typed_ast.TypedExpr, cx: Ctx, bound: Set String, acc: Int) -> Maybe Int =
   match es with
   | [] -> Just(acc)
   | [x | rest] ->
       let Just k = copy_size(x, cx, bound) else Nothing
       in copy_sizes(rest, cx, bound, acc + k)
 
-fn copy_branches(branches: List typed_ast.TypedMatchBranch, cx: Ctx, bound: Set, acc: Int) -> Maybe Int =
+fn copy_branches(branches: List typed_ast.TypedMatchBranch, cx: Ctx, bound: Set String, acc: Int) -> Maybe Int =
   match branches with
   | [] -> Just(acc)
   | [typed_ast.TypedMatchBranch pat body | rest] ->
@@ -1272,7 +1272,7 @@ fn branch_fields(names: List String, ftypes: List types.Type, e: typed_ast.Typed
 # does, and every use in the copy with it. A literal's field expression is used once, in its own
 # copy. `Nothing` for a form `branch_size` does not admit, so a split built on a tail this cannot
 # copy is refused. Exhaustive: a new expression form stops the build here.
-fn branch_field(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict Sub, n: Int) ->
+fn branch_field(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict String Sub, n: Int) ->
     Maybe(typed_ast.TypedExpr, Int) =
   match e with
   | typed_ast.TRecord _ fields _ _ ->
@@ -1313,13 +1313,13 @@ fn branch_field(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict S
   | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
 
 # A tail that reads an existing value of the record: its field.
-fn branch_read(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict Sub, n: Int) ->
+fn branch_read(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict String Sub, n: Int) ->
     (typed_ast.TypedExpr, Int) =
   let (a, n1) = inst(e, env, n)
   in (typed_ast.TGetField(a, fld, ft, typed_ast.typed_expr_pos(e)), n1)
 
 fn branch_field_arms(branches: List typed_ast.TypedMatchBranch, fld: String, ft: types.Type,
-                     env: Dict Sub, n: Int) -> Maybe (List typed_ast.TypedMatchBranch, Int) =
+                     env: Dict String Sub, n: Int) -> Maybe (List typed_ast.TypedMatchBranch, Int) =
   match branches with
   | [] -> Just(([], n))
   | [typed_ast.TypedMatchBranch pat inner | rest] ->
@@ -1439,7 +1439,7 @@ fn steps_splittable(x: String, cx: Ctx, steps: List typed_ast.TypedDoStep) -> Bo
 # `e` with each `x.f` read replaced by the variable `names` binds for `f`. `Err` when `x` occurs any
 # other way, which `splittable` rules out first. Below a binder that rebinds `x`, `x` is a
 # different variable: left alone.
-fn subst(x: String, names: Dict String, e: typed_ast.TypedExpr) -> Result Unit typed_ast.TypedExpr =
+fn subst(x: String, names: Dict String String, e: typed_ast.TypedExpr) -> Result Unit typed_ast.TypedExpr =
   match e with
   | typed_ast.TVar v _ _ -> if v == x then Err(()) else Ok(e)
   | typed_ast.TInt _ _ _ -> Ok(e)
@@ -1474,7 +1474,7 @@ fn subst(x: String, names: Dict String, e: typed_ast.TypedExpr) -> Result Unit t
       in Ok(typed_ast.TDo(ss, t, p))
 
 # `x.f` becomes the variable bound for `f`; a read of anything else recurses into its base.
-fn subst_field(x: String, names: Dict String, base: typed_ast.TypedExpr, fld: String, t: types.Type,
+fn subst_field(x: String, names: Dict String String, base: typed_ast.TypedExpr, fld: String, t: types.Type,
                p: source.SourcePos, e: typed_ast.TypedExpr) -> Result Unit typed_ast.TypedExpr =
   match base with
   | typed_ast.TVar v _ _ ->
@@ -1485,7 +1485,7 @@ fn subst_field(x: String, names: Dict String, base: typed_ast.TypedExpr, fld: St
         | Nothing -> Err(())
   | _ -> typed_ast.traverse_children(subst(x, names, _), e)
 
-fn subst_branch(x: String, names: Dict String, b: typed_ast.TypedMatchBranch) ->
+fn subst_branch(x: String, names: Dict String String, b: typed_ast.TypedMatchBranch) ->
     Result Unit typed_ast.TypedMatchBranch =
   match b with
   | typed_ast.TypedMatchBranch pat body ->
@@ -1496,7 +1496,7 @@ fn subst_branch(x: String, names: Dict String, b: typed_ast.TypedMatchBranch) ->
         in Ok(typed_ast.TypedMatchBranch(pat, body1))
 
 # A step's value sees the `x` of the steps before it; its binder covers only the steps after it.
-fn subst_steps(x: String, names: Dict String, steps: List typed_ast.TypedDoStep) ->
+fn subst_steps(x: String, names: Dict String String, steps: List typed_ast.TypedDoStep) ->
     Result Unit (List typed_ast.TypedDoStep) =
   match steps with
   | [] -> Ok([])
@@ -1513,7 +1513,7 @@ fn subst_steps(x: String, names: Dict String, steps: List typed_ast.TypedDoStep)
           let v = try subst(x, names, value)
           in subst_rest(typed_ast.TDoExprStep(v), false, x, names, rest)
 
-fn subst_rest(done: typed_ast.TypedDoStep, rebinds: Bool, x: String, names: Dict String,
+fn subst_rest(done: typed_ast.TypedDoStep, rebinds: Bool, x: String, names: Dict String String,
               rest: List typed_ast.TypedDoStep) -> Result Unit (List typed_ast.TypedDoStep) =
   if rebinds
   then Ok(Cons(done, rest))

@@ -545,7 +545,7 @@ fn main() -> Unit !{IO} =
     # A parameterized inner type must not swallow the clause: `Dict a deriving`
     # would misparse if the clause were read as another type argument.
     assert_eq(state, "wrap over applied type keeps its deriving clause",
-      list_length(first_wrapdecl_deriving("wrap Env = Dict Int deriving (Eq)")), 1)
+      list_length(first_wrapdecl_deriving("wrap Env = Dict String Int deriving (Eq)")), 1)
     assert_true(state, "deriving as let-binding identifier rejected (hard keyword)",
       parse_fails("let deriving = 1"))
     assert_true(state, "deriving as fn name rejected (hard keyword)",

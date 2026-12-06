@@ -13,17 +13,17 @@ let v: types.Effect = types.effect_var("v")
 
 let w: types.Effect = types.effect_var("w")
 
-let floor_pure: Dict types.Effect = dict_set("@lo:v", types.effect_pure, dict_empty())
+let floor_pure: Dict String types.Effect = dict_set("@lo:v", types.effect_pure, dict_empty())
 
-let floor_io: Dict types.Effect = dict_set("@lo:v", types.effect_io, dict_empty())
+let floor_io: Dict String types.Effect = dict_set("@lo:v", types.effect_io, dict_empty())
 
-let cap_pure: Dict types.Effect = dict_set("@hi:v", types.effect_pure, dict_empty())
+let cap_pure: Dict String types.Effect = dict_set("@hi:v", types.effect_pure, dict_empty())
 
-fn read(subst: Dict types.Type, es: Dict types.Effect, roots: List types.Type,
+fn read(subst: Dict String types.Type, es: Dict String types.Effect, roots: List types.Type,
         e: types.Effect) -> types.Effect =
   unifier.effect_at_floor_unreached(subst, es, roots, e)
 
-fn bound_type(name: String, t: types.Type) -> Dict types.Type =
+fn bound_type(name: String, t: types.Type) -> Dict String types.Type =
   dict_set(name, t, dict_empty())
 
 fn main() -> Unit !{IO} =

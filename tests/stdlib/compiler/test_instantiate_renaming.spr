@@ -102,7 +102,7 @@ fn captured_ctor_scheme() -> types.Scheme =
         types.effect_pure),
       types.effect_pure))
 
-fn instantiated_type(r: (types.Type, Dict types.Type)) -> types.Type =
+fn instantiated_type(r: (types.Type, Dict String types.Type)) -> types.Type =
   match r with
   | (t, _) -> t
 

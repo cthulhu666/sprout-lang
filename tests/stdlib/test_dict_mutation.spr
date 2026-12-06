@@ -59,14 +59,14 @@ fn model_insert_pair(m: List (String, Int), e: (String, Int)) -> List (String, I
 fn model_union(left: List (String, Int), right: List (String, Int)) -> List (String, Int) =
   list_fold(model_insert_pair, left, right)
 
-fn agrees(d: Dict Int, m: List (String, Int), probe: String) -> Bool =
+fn agrees(d: Dict String Int, m: List (String, Int), probe: String) -> Bool =
   dict_entries(d) == vec_from_list(m)
   && dict_get(probe, d) == model_get(probe, m)
   && dict_member(probe, d) == (model_get(probe, m) != Nothing)
   && vec_length(dict_keys(d)) == list_length(m)
 
 # Random sets, removes and replacements; every step compares the whole dict.
-fn walk(i: Int, n: Int, seed: Int, d: Dict Int, m: List (String, Int), bad: Int) -> Int =
+fn walk(i: Int, n: Int, seed: Int, d: Dict String Int, m: List (String, Int), bad: Int) -> Int =
   if i >= n then bad
   else
     let s1 = lcg(seed)
@@ -78,14 +78,14 @@ fn walk(i: Int, n: Int, seed: Int, d: Dict Int, m: List (String, Int), bad: Int)
         m2 = if remove_it then model_remove(k, m) else model_insert(k, v, m)
     in walk(i + 1, n, s2, d2, m2, if agrees(d2, m2, k) then bad else bad + 1)
 
-fn build_up(i: Int, n: Int, d: Dict Int) -> Dict Int =
+fn build_up(i: Int, n: Int, d: Dict String Int) -> Dict String Int =
   if i >= n then d else build_up(i + 1, n, dict_set("k" ++ pad3(i), i, d))
 
-fn build_down(i: Int, d: Dict Int) -> Dict Int =
+fn build_down(i: Int, d: Dict String Int) -> Dict String Int =
   if i < 0 then d else build_down(i - 1, dict_set("k" ++ pad3(i), i, d))
 
 # Alternates the two ends, so the tree is built from outside in.
-fn build_zigzag(lo: Int, hi: Int, d: Dict Int) -> Dict Int =
+fn build_zigzag(lo: Int, hi: Int, d: Dict String Int) -> Dict String Int =
   if lo > hi then d
   else build_zigzag(lo + 1, hi - 1,
     dict_set("k" ++ pad3(hi), hi, dict_set("k" ++ pad3(lo), lo, d)))
@@ -93,10 +93,10 @@ fn build_zigzag(lo: Int, hi: Int, d: Dict Int) -> Dict Int =
 fn expected_up(i: Int, n: Int) -> List (String, Int) =
   if i >= n then Nil else Cons(("k" ++ pad3(i), i), expected_up(i + 1, n))
 
-fn remove_up(i: Int, n: Int, d: Dict Int) -> Dict Int =
+fn remove_up(i: Int, n: Int, d: Dict String Int) -> Dict String Int =
   if i >= n then d else remove_up(i + 1, n, dict_remove("k" ++ pad3(i), d))
 
-fn remove_down(i: Int, d: Dict Int) -> Dict Int =
+fn remove_down(i: Int, d: Dict String Int) -> Dict String Int =
   if i < 0 then d else remove_down(i - 1, dict_remove("k" ++ pad3(i), d))
 
 fn random_pairs(i: Int, n: Int, seed: Int, acc: List (String, Int)) -> List (String, Int) =
@@ -131,7 +131,7 @@ fn random_keys(i: Int, n: Int, seed: Int, acc: List String) -> List String =
     let s1 = lcg(seed)
     in random_keys(i + 1, n, s1, Cons(key_of(s1), acc))
 
-fn set_walk(i: Int, n: Int, seed: Int, s: Set, m: List String, bad: Int) -> Int =
+fn set_walk(i: Int, n: Int, seed: Int, s: Set String, m: List String, bad: Int) -> Int =
   if i >= n then bad
   else
     let s1 = lcg(seed)

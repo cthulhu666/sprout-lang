@@ -1,0 +1,11 @@
+module main
+
+# `set_insert` orders its elements with `compare`; `Opaque` has no `Ord` instance.
+
+type Opaque = Opaque Int
+
+fn size_of() -> Int =
+  set_size(set_insert(Opaque(1), set_empty()))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(size_of()))

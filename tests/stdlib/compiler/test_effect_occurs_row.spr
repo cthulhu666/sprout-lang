@@ -12,14 +12,14 @@ fn arrow(e: types.Effect) -> types.Type =
 fn v_row_w() -> types.Effect = types.effect_row(Nil, ["v", "w"])
 
 # `actual` entering `slot`, as a call argument is judged, from `es`.
-fn enter(es: Dict types.Effect, slot: types.Effect, actual: types.Effect) -> Dict types.Effect =
+fn enter(es: Dict String types.Effect, slot: types.Effect, actual: types.Effect) -> Dict String types.Effect =
   match unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), es, arrow(actual), arrow(slot)) with
   | unifier.UnifyOk _ es2 -> es2
   | unifier.UnifyErr _ -> panic("unexpected effect mismatch")
 
-fn v_in_row() -> Dict types.Effect = enter(dict_empty(), v_row_w(), types.effect_var("v"))
+fn v_in_row() -> Dict String types.Effect = enter(dict_empty(), v_row_w(), types.effect_var("v"))
 
-fn w_io() -> Dict types.Effect = dict_set("@lo:w", types.effect_io, v_in_row())
+fn w_io() -> Dict String types.Effect = dict_set("@lo:w", types.effect_io, v_in_row())
 
 fn main() -> Unit !{IO} =
   run_suite("effect_occurs_row", [

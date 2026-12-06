@@ -17,16 +17,16 @@ import stdlib.compiler.source as source
 # ---------------------------------------------------------------------------
 
 # The names a construct binds, for reachability below.
-fn bind_param(p: ast.Param, bound: Set) -> Set =
+fn bind_param(p: ast.Param, bound: Set String) -> Set String =
   match p with
   | ast.Param n _ _ -> set_insert(n, bound)
 
-fn bind_params(ps: List ast.Param, bound: Set) -> Set =
+fn bind_params(ps: List ast.Param, bound: Set String) -> Set String =
   match ps with
   | Nil -> bound
   | Cons p rest -> bind_params(rest, bind_param(p, bound))
 
-fn bind_pat(pat: ast.Pattern, bound: Set) -> Set =
+fn bind_pat(pat: ast.Pattern, bound: Set String) -> Set String =
   list_fold(\ (s, n) -> set_insert(n, s), bound, ast.pattern_names(pat))
 
 # ---------------------------------------------------------------------------
@@ -50,7 +50,7 @@ fn bind_pat(pat: ast.Pattern, bound: Set) -> Set =
 # Names an expression references. `bound` holds the names a lambda parameter,
 # match binder or do-binding has taken: a TVar naming one of those is a local, and
 # an edge from it to a top-level declaration of that name would be invented.
-fn refs_expr(e: typed_ast.TypedExpr, bound: Set, acc: Set) -> Set =
+fn refs_expr(e: typed_ast.TypedExpr, bound: Set String, acc: Set String) -> Set String =
   match e with
   | typed_ast.TVar n _ _ -> if set_member(n, bound) then acc else set_insert(n, acc)
   | typed_ast.TInt _ _ _ -> acc
@@ -92,7 +92,7 @@ fn refs_expr(e: typed_ast.TypedExpr, bound: Set, acc: Set) -> Set =
   | typed_ast.TRecordUpdate base fields _ _ ->
       refs_fields(fields, bound, refs_expr(base, bound, acc))
 
-fn refs_list(es: List typed_ast.TypedExpr, bound: Set, acc: Set) -> Set =
+fn refs_list(es: List typed_ast.TypedExpr, bound: Set String, acc: Set String) -> Set String =
   match es with
   | Nil -> acc
   | Cons e rest -> refs_list(rest, bound, refs_expr(e, bound, acc))
@@ -100,7 +100,7 @@ fn refs_list(es: List typed_ast.TypedExpr, bound: Set, acc: Set) -> Set =
 # A pattern's own names are binders, not references: a constructor lowers to an
 # inline allocation rather than to a callable symbol, so nothing in a pattern
 # could be pruned by name.
-fn refs_arms(arms: List typed_ast.TypedMatchBranch, bound: Set, acc: Set) -> Set =
+fn refs_arms(arms: List typed_ast.TypedMatchBranch, bound: Set String, acc: Set String) -> Set String =
   match arms with
   | Nil -> acc
   | Cons arm rest ->
@@ -108,7 +108,7 @@ fn refs_arms(arms: List typed_ast.TypedMatchBranch, bound: Set, acc: Set) -> Set
       | typed_ast.TypedMatchBranch pat body ->
           refs_arms(rest, bound, refs_expr(body, bind_pat(pat, bound), acc))
 
-fn refs_fields(fields: List typed_ast.TypedRecordField, bound: Set, acc: Set) -> Set =
+fn refs_fields(fields: List typed_ast.TypedRecordField, bound: Set String, acc: Set String) -> Set String =
   match fields with
   | Nil -> acc
   | Cons f rest ->
@@ -117,7 +117,7 @@ fn refs_fields(fields: List typed_ast.TypedRecordField, bound: Set, acc: Set) ->
 
 # A do-binding scopes over the steps that FOLLOW it, never over its own
 # right-hand side.
-fn refs_steps(steps: List typed_ast.TypedDoStep, bound: Set, acc: Set) -> Set =
+fn refs_steps(steps: List typed_ast.TypedDoStep, bound: Set String, acc: Set String) -> Set String =
   match steps with
   | Nil -> acc
   | Cons step rest ->
@@ -128,7 +128,7 @@ fn refs_steps(steps: List typed_ast.TypedDoStep, bound: Set, acc: Set) -> Set =
           refs_steps(rest, set_insert(n, bound), refs_expr(e, bound, acc))
       | typed_ast.TDoExprStep e -> refs_steps(rest, bound, refs_expr(e, bound, acc))
 
-fn refs_instance_methods(ms: List typed_ast.TypedInstanceMethod, acc: Set) -> Set =
+fn refs_instance_methods(ms: List typed_ast.TypedInstanceMethod, acc: Set String) -> Set String =
   match ms with
   | Nil -> acc
   | Cons m rest ->
@@ -141,7 +141,7 @@ fn refs_instance_methods(ms: List typed_ast.TypedInstanceMethod, acc: Set) -> Se
 # which reference a value. A VALUE declaration arriving here would carry a body
 # this walker cannot see, and pruning around it could delete a live callee — so
 # it is a hard error rather than an assumption.
-fn refs_passthrough(d: ast.Decl, acc: Set) -> Set =
+fn refs_passthrough(d: ast.Decl, acc: Set String) -> Set String =
   match d with
   | ast.TypeDecl _ _ _ _ _ _ _ -> acc
   | ast.RecordDecl _ _ _ _ _ _ _ -> acc
@@ -156,7 +156,7 @@ fn refs_passthrough(d: ast.Decl, acc: Set) -> Set =
   | ast.InstanceDecl _ _ _ _ _ ->
       panic("dce.refs_passthrough: untyped InstanceDecl reached codegen (internal error)")
 
-fn refs_decl(d: typed_ast.TypedDecl, acc: Set) -> Set =
+fn refs_decl(d: typed_ast.TypedDecl, acc: Set String) -> Set String =
   match d with
   | typed_ast.TFnDecl _ params _ _ _ body -> refs_expr(body, bind_params(params, set_empty()), acc)
   | typed_ast.TExternFnDecl _ _ _ _ -> acc
@@ -182,7 +182,7 @@ fn is_rooted_decl(d: typed_ast.TypedDecl) -> Bool =
   | typed_ast.TPassThrough _ -> true
 
 # name -> declaration, so the worklist resolves an edge in O(log n).
-fn decl_index(decls: List typed_ast.TypedDecl, acc: Dict typed_ast.TypedDecl) -> Dict typed_ast.TypedDecl =
+fn decl_index(decls: List typed_ast.TypedDecl, acc: Dict String typed_ast.TypedDecl) -> Dict String typed_ast.TypedDecl =
   match decls with
   | Nil -> acc
   | Cons d rest ->
@@ -196,7 +196,7 @@ fn decl_index(decls: List typed_ast.TypedDecl, acc: Dict typed_ast.TypedDecl) ->
 # is skipped before its body is walked again — which is what lets a self- or
 # mutually-recursive DEAD cluster terminate without rooting itself. A pass built
 # on "is this name referenced anywhere?" keeps both of those clusters forever.
-fn close_over(queue: List String, index: Dict typed_ast.TypedDecl, live: Set) -> Set =
+fn close_over(queue: List String, index: Dict String typed_ast.TypedDecl, live: Set String) -> Set String =
   match queue with
   | Nil -> live
   | Cons name rest ->
@@ -218,7 +218,7 @@ fn seed_queue(decls: List typed_ast.TypedDecl, acc: List String) -> List String 
         | Nothing -> seed_queue(rest, list_append(set_to_list(refs_decl(d, set_empty())), acc))
         | Just name -> seed_queue(rest, Cons(name, acc))
 
-fn keep_live(decls: List typed_ast.TypedDecl, live: Set) -> List typed_ast.TypedDecl =
+fn keep_live(decls: List typed_ast.TypedDecl, live: Set String) -> List typed_ast.TypedDecl =
   match decls with
   | Nil -> Nil
   | Cons d rest ->

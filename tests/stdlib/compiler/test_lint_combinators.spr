@@ -150,7 +150,7 @@ let fallback_is_a_call: String =
 # match evaluates it too, so hoisting it changes nothing and the note must stay
 # off. Only a hole in a branch body can make the rewrite eager.
 let scrutinee_is_a_call: String =
-  "fn f(k: String, d: Dict (List String)) -> List String =\n"
+  "fn f(k: String, d: Dict String (List String)) -> List String =\n"
   ++ "  match dict_get(k, d) with\n"
   ++ "  | Nothing -> Nil\n"
   ++ "  | Just ms -> ms\n"

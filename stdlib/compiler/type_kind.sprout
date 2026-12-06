@@ -72,7 +72,7 @@ let heap_other: Repr = ReprHeap("")
 
 # Declared name -> Repr, built once per program by `transparent_table`.  A name the
 # table lacks is not transparent.
-export type alias TransparentTable = Dict Repr
+export type alias TransparentTable = Dict String Repr
 
 # A declaration's type parameters and right-hand side.
 type Def = (params: List String, rhs: ast.TypeExpr)
@@ -83,7 +83,7 @@ export fn transparent_table(decls: List typed_ast.TypedDecl) -> TransparentTable
       defs = dict_from_list(entries)
   in dict_from_list(list_map(entry_repr(defs, _), entries))
 
-fn entry_repr(defs: Dict Def, entry: (String, Def)) -> (String, Repr) =
+fn entry_repr(defs: Dict String Def, entry: (String, Def)) -> (String, Repr) =
   match entry with
   | (name, _) -> (name, def_repr(defs, name, Nil))
 
@@ -96,7 +96,7 @@ fn def_entry(d: typed_ast.TypedDecl) -> Maybe (String, Def) =
   | _ -> Nothing
 
 # What `name` stands for.  `visited` holds the declarations being resolved: a cycle is heap.
-fn def_repr(defs: Dict Def, name: String, visited: List String) -> Repr =
+fn def_repr(defs: Dict String Def, name: String, visited: List String) -> Repr =
   match dict_get(name, defs) with
   | Nothing -> heap_other
   | Just d ->
@@ -104,7 +104,7 @@ fn def_repr(defs: Dict Def, name: String, visited: List String) -> Repr =
       else expr_repr(defs, d.params, d.rhs, Cons(name, visited))
 
 # `te` read in the scope of `params`.  An unresolved or ill-formed head is heap.
-fn expr_repr(defs: Dict Def, params: List String, te: ast.TypeExpr, visited: List String) -> Repr =
+fn expr_repr(defs: Dict String Def, params: List String, te: ast.TypeExpr, visited: List String) -> Repr =
   match expr_spine(te, Nil) with
   | Nothing -> heap_other
   | Just (head, args) ->

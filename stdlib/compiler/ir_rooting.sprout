@@ -637,16 +637,16 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
 # ---------------------------------------------------------------------------
 # Liveness — backward dataflow per function.
 
-fn add_uses(used: List String, uses: Set, defs: Set) -> Set =
+fn add_uses(used: List String, uses: Set String, defs: Set String) -> Set String =
   list_fold(\ (acc, u) -> if set_member(u, defs) then acc else set_insert(u, acc),
             uses, used)
 
-fn add_def_maybe(d: Maybe String, defs: Set) -> Set =
+fn add_def_maybe(d: Maybe String, defs: Set String) -> Set String =
   match d with
   | Nothing -> defs
   | Just name -> set_insert(name, defs)
 
-fn block_use_def_loop(ops: List sprout_ir.IROp, uses: Set, defs: Set) -> (Set, Set) =
+fn block_use_def_loop(ops: List sprout_ir.IROp, uses: Set String, defs: Set String) -> (Set String, Set String) =
   match ops with
   | Nil -> (uses, defs)
   | Cons op rest ->
@@ -654,14 +654,14 @@ fn block_use_def_loop(ops: List sprout_ir.IROp, uses: Set, defs: Set) -> (Set, S
                          add_uses(op_uses(op), uses, defs),
                          add_def_maybe(op_def(op), defs))
 
-fn block_use_def(b: sprout_ir.IRBlock) -> (Set, Set) =
+fn block_use_def(b: sprout_ir.IRBlock) -> (Set String, Set String) =
   block_use_def_loop(block_ops(b), set_empty(), set_empty())
 
 # For each IRPhi in S, drop its def-name from the successor's live_in and add
 # the operand chosen on the B→S edge.  Names that are not phi-defs pass through.
 fn add_phi_operand_for_pred(pred_label: String,
                             pairs: List (String, String),
-                            acc: Set) -> Set =
+                            acc: Set String) -> Set String =
   match pairs with
   | Nil -> acc
   | Cons p rest ->
@@ -680,12 +680,12 @@ fn add_phi_operand_for_pred(pred_label: String,
 # phi def is still correct: a phi result is never itself live-out of a pred.
 fn rewrite_phi_in_set(pred_label: String, r: String,
                       pairs: List (String, String),
-                      acc: Set) -> Set =
+                      acc: Set String) -> Set String =
   add_phi_operand_for_pred(pred_label, pairs, set_remove(r, acc))
 
 fn s_live_in_phi_rewrite(pred_label: String,
                          ops: List sprout_ir.IROp,
-                         acc: Set) -> Set =
+                         acc: Set String) -> Set String =
   match ops with
   | Nil -> acc
   | Cons op rest ->
@@ -697,18 +697,18 @@ fn s_live_in_phi_rewrite(pred_label: String,
 
 fn successor_live_in_for_pred(pred_label: String,
                               s: sprout_ir.IRBlock,
-                              s_live_in: Set) -> Set =
+                              s_live_in: Set String) -> Set String =
   s_live_in_phi_rewrite(pred_label, block_ops(s), s_live_in)
 
-fn lookup_live(lbl: String, dict: Dict Set) -> Set =
+fn lookup_live(lbl: String, dict: Dict String (Set String)) -> Set String =
   match dict_get(lbl, dict) with
   | Just xs -> xs
   | Nothing -> set_empty()
 
 fn compute_live_out_loop(pred_label: String, succs: List String,
                          blocks: List sprout_ir.IRBlock,
-                         live_in_map: Dict Set,
-                         acc: Set) -> Set =
+                         live_in_map: Dict String (Set String),
+                         acc: Set String) -> Set String =
   match succs with
   | Nil -> acc
   | Cons s_lbl rest ->
@@ -720,26 +720,26 @@ fn compute_live_out_loop(pred_label: String, succs: List String,
 
 fn compute_live_out(b: sprout_ir.IRBlock,
                     blocks: List sprout_ir.IRBlock,
-                    live_in_map: Dict Set) -> Set =
+                    live_in_map: Dict String (Set String)) -> Set String =
   compute_live_out_loop(block_label(b), block_successors(b), blocks, live_in_map, set_empty())
 
 fn block_live_in(b: sprout_ir.IRBlock,
                  all_blocks: List sprout_ir.IRBlock,
-                 live_in_map: Dict Set) -> Set =
+                 live_in_map: Dict String (Set String)) -> Set String =
   match block_use_def(b) with
   | (uses, defs) ->
       set_union(uses, set_diff(compute_live_out(b, all_blocks, live_in_map), defs))
 
 fn compute_liveness_loop(rev_blocks: List sprout_ir.IRBlock,
                          all_blocks: List sprout_ir.IRBlock,
-                         acc: Dict Set) -> Dict Set =
+                         acc: Dict String (Set String)) -> Dict String (Set String) =
   match rev_blocks with
   | Nil -> acc
   | Cons b rest ->
       compute_liveness_loop(rest, all_blocks,
         dict_set(block_label(b), block_live_in(b, all_blocks, acc), acc))
 
-fn compute_liveness(blocks: List sprout_ir.IRBlock) -> Dict Set =
+fn compute_liveness(blocks: List sprout_ir.IRBlock) -> Dict String (Set String) =
   compute_liveness_loop(list_reverse(blocks), blocks, dict_empty())
 
 # ---------------------------------------------------------------------------
@@ -749,9 +749,9 @@ fn compute_liveness(blocks: List sprout_ir.IRBlock) -> Dict Set =
 # differs from the live_after recurrence is a name whose def is still ahead.
 # Every caller asks about pending or rooted, which hold nothing else.
 # Under that precondition "in live_out, or used later" is exact.
-type BlockLive = (last_use: Dict Int, out: Set)
+type BlockLive = (last_use: Dict String Int, out: Set String)
 
-fn last_use_of(name: String, last_use: Dict Int) -> Int =
+fn last_use_of(name: String, last_use: Dict String Int) -> Int =
   match dict_get(name, last_use) with
   | Just i -> i
   | Nothing -> -1
@@ -762,14 +762,14 @@ fn live_after_at(name: String, i: Int, bl: BlockLive) -> Bool =
 
 # One forward pass; dict_set overwrites, so the surviving index is the greatest.
 # `i` counts positions in the same op list rewrite_ops walks, so the two agree.
-fn block_last_uses_loop(ops: List sprout_ir.IROp, i: Int, acc: Dict Int) -> Dict Int =
+fn block_last_uses_loop(ops: List sprout_ir.IROp, i: Int, acc: Dict String Int) -> Dict String Int =
   match ops with
   | Nil -> acc
   | Cons op rest ->
       block_last_uses_loop(rest, i + 1,
         list_fold(\ (d, u) -> dict_set(u, i, d), acc, op_uses(op)))
 
-fn block_live_of(ops: List sprout_ir.IROp, block_live_out: Set) -> BlockLive =
+fn block_live_of(ops: List sprout_ir.IROp, block_live_out: Set String) -> BlockLive =
   BlockLive(last_use = block_last_uses_loop(ops, 0, dict_empty()), out = block_live_out)
 
 # ---------------------------------------------------------------------------
@@ -780,7 +780,7 @@ fn block_live_of(ops: List sprout_ir.IROp, block_live_out: Set) -> BlockLive =
 # phi whose operands include a marked value.  The parameters must be in the
 # starting set: a phi of parameters is marked only if the scan can see them.
 
-fn any_pair_in_heap(pairs: List (String, String), heap: Set) -> Bool =
+fn any_pair_in_heap(pairs: List (String, String), heap: Set String) -> Bool =
   match pairs with
   | Nil -> false
   | Cons p rest ->
@@ -789,7 +789,7 @@ fn any_pair_in_heap(pairs: List (String, String), heap: Set) -> Bool =
           if set_member(v, heap) then true
           else any_pair_in_heap(rest, heap)
 
-fn mark_if_heap(op: sprout_ir.IROp, acc: Set) -> Set =
+fn mark_if_heap(op: sprout_ir.IROp, acc: Set String) -> Set String =
   match op_produces_simple_heap(op) with
   | Just r -> set_insert(r, acc)
   | Nothing ->
@@ -798,19 +798,19 @@ fn mark_if_heap(op: sprout_ir.IROp, acc: Set) -> Set =
           if any_pair_in_heap(pairs, acc) then set_insert(r, acc) else acc
       | _ -> acc
 
-fn scan_block_for_heap(ops: List sprout_ir.IROp, acc: Set) -> Set =
+fn scan_block_for_heap(ops: List sprout_ir.IROp, acc: Set String) -> Set String =
   match ops with
   | Nil -> acc
   | Cons op rest -> scan_block_for_heap(rest, mark_if_heap(op, acc))
 
-fn compute_heap_origin_loop(blocks: List sprout_ir.IRBlock, acc: Set) -> Set =
+fn compute_heap_origin_loop(blocks: List sprout_ir.IRBlock, acc: Set String) -> Set String =
   match blocks with
   | Nil -> acc
   | Cons b rest ->
       compute_heap_origin_loop(rest, scan_block_for_heap(block_ops(b), acc))
 
 export fn compute_heap_origin(params: List (String, sprout_ir.IRType),
-                              blocks: List sprout_ir.IRBlock) -> Set =
+                              blocks: List sprout_ir.IRBlock) -> Set String =
   compute_heap_origin_loop(blocks, params_heap_origin(params))
 
 # ---------------------------------------------------------------------------
@@ -831,7 +831,7 @@ export fn compute_heap_origin(params: List (String, sprout_ir.IRType),
 #   tco_slots      TCO slot name -> index (0 .. tco_n)
 #   in_frame       the frame values and the covered loads: never pushed block-locally
 type Frame = (name: String, discard: String, size: Int, tco_n: Int,
-              slots: Dict Int, tco_slots: Dict Int, in_frame: Set)
+              slots: Dict String Int, tco_slots: Dict String Int, in_frame: Set String)
 
 fn no_frame() -> Frame =
   Frame(name = "", discard = "", size = 0, tco_n = 0, slots = dict_empty(),
@@ -856,13 +856,13 @@ fn tco_loaded_of(pair: (String, String)) -> String =
   match pair with
   | (_, loaded) -> loaded
 
-fn add_heap_members(live: Set, heap_origin: Set, acc: Set) -> Set =
+fn add_heap_members(live: Set String, heap_origin: Set String, acc: Set String) -> Set String =
   list_fold(\ (s, x) -> if set_member(x, heap_origin) then set_insert(x, s) else s,
             acc, set_to_list(live))
 
 # Heap values live into some block other than the entry.
-fn cross_block_values(non_entry: List sprout_ir.IRBlock, live_in_map: Dict Set,
-                      heap_origin: Set) -> Set =
+fn cross_block_values(non_entry: List sprout_ir.IRBlock, live_in_map: Dict String (Set String),
+                      heap_origin: Set String) -> Set String =
   list_fold(\ (acc, b) -> add_heap_members(lookup_live(block_label(b), live_in_map),
                                            heap_origin, acc),
             set_empty(), non_entry)
@@ -871,12 +871,12 @@ fn param_value(p: (String, sprout_ir.IRType)) -> String =
   match p with
   | (name, _) -> sprout_ir.param_ssa(name)
 
-fn frame_def(op: sprout_ir.IROp, wanted: Set) -> Maybe String =
+fn frame_def(op: sprout_ir.IROp, wanted: Set String) -> Maybe String =
   match op_def(op) with
   | Just r -> if set_member(r, wanted) then Just(r) else Nothing
   | Nothing -> Nothing
 
-fn index_values(vs: List String, i: Int, acc: Dict Int) -> Dict Int =
+fn index_values(vs: List String, i: Int, acc: Dict String Int) -> Dict String Int =
   match vs with
   | Nil -> acc
   | Cons v rest -> index_values(rest, i + 1, dict_set(v, i, acc))
@@ -884,8 +884,8 @@ fn index_values(vs: List String, i: Int, acc: Dict Int) -> Dict Int =
 # Candidates that exist at a trigger and are live after it.  `pend` holds the candidates seen
 # since the last trigger (live-in ones first); each is tested at the first trigger after it
 # exists, since liveness only shrinks along a block.  The trigger's own result is added after.
-fn trigger_scan(ops: List sprout_ir.IROp, i: Int, bl: BlockLive, candidates: Set,
-                summary: Dict Bool, pend: List String, acc: Set) -> Set =
+fn trigger_scan(ops: List sprout_ir.IROp, i: Int, bl: BlockLive, candidates: Set String,
+                summary: Dict String Bool, pend: List String, acc: Set String) -> Set String =
   match ops with
   | Nil -> acc
   | Cons op rest ->
@@ -898,13 +898,13 @@ fn trigger_scan(ops: List sprout_ir.IROp, i: Int, bl: BlockLive, candidates: Set
       in trigger_scan(rest, i + 1, bl, candidates, summary, add_candidate_def(op, candidates, seen),
                       acc1)
 
-fn add_candidate_def(op: sprout_ir.IROp, candidates: Set, pend: List String) -> List String =
+fn add_candidate_def(op: sprout_ir.IROp, candidates: Set String, pend: List String) -> List String =
   match op_def(op) with
   | Just r -> if set_member(r, candidates) then Cons(r, pend) else pend
   | Nothing -> pend
 
-fn block_across_trigger(b: sprout_ir.IRBlock, bl: BlockLive, live_in_map: Dict Set,
-                        candidates: Set, summary: Dict Bool, acc: Set) -> Set =
+fn block_across_trigger(b: sprout_ir.IRBlock, bl: BlockLive, live_in_map: Dict String (Set String),
+                        candidates: Set String, summary: Dict String Bool, acc: Set String) -> Set String =
   match b with
   | sprout_ir.IRBlock lbl ops ->
       if !any(\op -> op_triggers_gc_summary(op, summary), ops) then acc
@@ -914,8 +914,8 @@ fn block_across_trigger(b: sprout_ir.IRBlock, bl: BlockLive, live_in_map: Dict S
 
 # The candidates live across some trigger of the function.  `lives` is each block's index,
 # in block order.
-fn across_trigger(blocks: List sprout_ir.IRBlock, lives: List BlockLive, live_in_map: Dict Set,
-                  candidates: Set, summary: Dict Bool, acc: Set) -> Set =
+fn across_trigger(blocks: List sprout_ir.IRBlock, lives: List BlockLive, live_in_map: Dict String (Set String),
+                  candidates: Set String, summary: Dict String Bool, acc: Set String) -> Set String =
   match blocks with
   | Nil -> acc
   | Cons b bs ->
@@ -929,8 +929,8 @@ fn across_trigger(blocks: List sprout_ir.IRBlock, lives: List BlockLive, live_in
 # entry block), or when no heap value that lives into a later block, and no loaded TCO
 # parameter, is live across a trigger.  Else one slot per such value.
 fn plan_frame(params: List (String, sprout_ir.IRType), blocks: List sprout_ir.IRBlock,
-              lives: List BlockLive, live_in_map: Dict Set, heap_origin: Set,
-              summary: Dict Bool, start_idx: Int) -> Frame =
+              lives: List BlockLive, live_in_map: Dict String (Set String), heap_origin: Set String,
+              summary: Dict String Bool, start_idx: Int) -> Frame =
   match blocks with
   | Cons _ (Cons b rest) ->
       let ops = list_flat_map(block_ops, blocks)
@@ -949,7 +949,7 @@ fn plan_frame(params: List (String, sprout_ir.IRType), blocks: List sprout_ir.IR
 # definition order.  Only a value a definition was found for is excluded from block-local
 # rooting, so one this misses is still rooted there rather than lost.
 fn build_frame(params: List (String, sprout_ir.IRType), ops: List sprout_ir.IROp,
-               tco: List (String, String), covered: Set, crossing: Set,
+               tco: List (String, String), covered: Set String, crossing: Set String,
                start_idx: Int) -> Frame =
   let wanted = set_diff(crossing, covered)
       values = list_append(list_filter(\v -> set_member(v, wanted), list_map(param_value, params)),
@@ -1181,13 +1181,13 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRFrameClear _ _ _ _ -> false
 
 # Set of an op's operand names.  O(uses).
-fn op_operand_set(op: sprout_ir.IROp) -> Set =
+fn op_operand_set(op: sprout_ir.IROp) -> Set String =
   list_fold(\ (acc, u) -> set_insert(u, acc), set_empty(), op_uses(op))
 
 # Like live_across, but also keeps any pending value that is an operand of
 # this op (def order preserved, deduped by the single traversal).
 fn roots_across_loop(pending_rev: List String, i: Int, bl: BlockLive,
-                     operands: Set, acc: List String) -> List String =
+                     operands: Set String, acc: List String) -> List String =
   match pending_rev with
   | Nil -> acc
   | Cons v rest ->
@@ -1281,7 +1281,7 @@ fn push_pop_trigger(op: sprout_ir.IROp, to_push: List String, i: Int, bl: BlockL
 # a non-trigger is emitted unchanged with the stack untouched.  Also returns the
 # pending list to carry on: empty after a trigger, since it has seen them all.
 fn process_op(op: sprout_ir.IROp, i: Int, bl: BlockLive, pending: List String,
-              rooted: List String, idx: Int, summary: Dict Bool,
+              rooted: List String, idx: Int, summary: Dict String Bool,
               acc: List sprout_ir.IROp)
     -> (List sprout_ir.IROp, List String, Int, List String) =
   if op_triggers_gc_summary(op, summary)
@@ -1325,7 +1325,7 @@ fn finish_block(term_op: sprout_ir.IROp, rooted: List String, idx: Int,
 # rejects a second def; nor can a seeded (live-in) name be defined in its own
 # block, which would be a use before its def.  A value of the frame is never
 # pending: its slot roots it.
-fn update_scope(op: sprout_ir.IROp, heap_origin: Set, in_frame: Set,
+fn update_scope(op: sprout_ir.IROp, heap_origin: Set String, in_frame: Set String,
                 ord: List String) -> List String =
   match op_produces_simple_heap(op) with
   | Just r -> if set_member(r, in_frame) then ord else Cons(r, ord)
@@ -1346,11 +1346,11 @@ fn update_scope(op: sprout_ir.IROp, heap_origin: Set, in_frame: Set,
 fn rewrite_ops(ops: List sprout_ir.IROp,
                i: Int,
                bl: BlockLive,
-               heap_origin: Set,
+               heap_origin: Set String,
                pending: List String,
                rooted: List String,
                idx: Int,
-               summary: Dict Bool,
+               summary: Dict String Bool,
                fr: Frame,
                exit_pop: Int,
                acc: List sprout_ir.IROp) -> (List sprout_ir.IROp, Int) =
@@ -1373,7 +1373,7 @@ fn seed_pending(names: List String) -> List String =
 
 # Filter a Set down to those names present in `keep` and absent from `skip`, returning a
 # List.  Used to seed pending from (live_in ∩ heap_origin) minus the frame's values.
-fn intersect_to_list(s: Set, keep: Set, skip: Set) -> List String =
+fn intersect_to_list(s: Set String, keep: Set String, skip: Set String) -> List String =
   list_fold(\ (acc, x) -> if set_member(x, keep) && !set_member(x, skip) then Cons(x, acc) else acc,
             Nil, set_to_list(s))
 
@@ -1389,10 +1389,10 @@ fn exit_pop_of(ops: List sprout_ir.IROp, fr: Frame) -> Int =
 
 fn rewrite_block_full(b: sprout_ir.IRBlock,
                       bl: BlockLive,
-                      live_in_map: Dict Set,
-                      heap_origin: Set,
+                      live_in_map: Dict String (Set String),
+                      heap_origin: Set String,
                       idx: Int,
-                      summary: Dict Bool,
+                      summary: Dict String Bool,
                       fr: Frame) -> (sprout_ir.IRBlock, Int) =
   match b with
   | sprout_ir.IRBlock lbl ops ->
@@ -1408,10 +1408,10 @@ fn rewrite_block_full(b: sprout_ir.IRBlock,
 
 fn rewrite_fn_blocks(blocks: List sprout_ir.IRBlock,
                      lives: List BlockLive,
-                     live_in_map: Dict Set,
-                     heap_origin: Set,
+                     live_in_map: Dict String (Set String),
+                     heap_origin: Set String,
                      idx: Int,
-                     summary: Dict Bool,
+                     summary: Dict String Bool,
                      fr: Frame,
                      acc: List sprout_ir.IRBlock) -> List sprout_ir.IRBlock =
   match blocks with
@@ -1428,7 +1428,7 @@ fn rewrite_fn_blocks(blocks: List sprout_ir.IRBlock,
 # Plan the frame, rewrite every block's block-local roots around it, then add the frame's
 # own ops.  The frame's two temps come first, so the blocks' start after them.  Each block's
 # BlockLive is built once here and read by both the frame plan and the rewrite.
-fn rewrite_fn(f: sprout_ir.IRFunction, start_idx: Int, summary: Dict Bool) -> sprout_ir.IRFunction =
+fn rewrite_fn(f: sprout_ir.IRFunction, start_idx: Int, summary: Dict String Bool) -> sprout_ir.IRFunction =
   match f with
   | sprout_ir.IRFunction name params ret_ty blocks ->
       let live_in_map = compute_liveness(blocks)
@@ -1477,7 +1477,7 @@ fn op_without_stack_reset(op: sprout_ir.IROp) -> sprout_ir.IROp =
 # The IRFunction param list holds bare source names, so the SSA name is built
 # here with sprout_ir.param_ssa — the same helper the lowering pass renders the
 # `define` line with.  The two must agree or a heap param is never seeded.
-fn params_heap_origin_loop(params: List (String, sprout_ir.IRType), acc: Set) -> Set =
+fn params_heap_origin_loop(params: List (String, sprout_ir.IRType), acc: Set String) -> Set String =
   match params with
   | Nil -> acc
   | Cons (p, kind) rest ->
@@ -1485,7 +1485,7 @@ fn params_heap_origin_loop(params: List (String, sprout_ir.IRType), acc: Set) ->
       | sprout_ir.IRTScalar _ -> params_heap_origin_loop(rest, acc)
       | _ -> params_heap_origin_loop(rest, set_insert(sprout_ir.param_ssa(p), acc))
 
-fn params_heap_origin(params: List (String, sprout_ir.IRType)) -> Set =
+fn params_heap_origin(params: List (String, sprout_ir.IRType)) -> Set String =
   params_heap_origin_loop(params, set_empty())
 
 # ---------------------------------------------------------------------------
@@ -1566,7 +1566,7 @@ export fn ops_never_return(ops: List sprout_ir.IROp) -> Bool =
 # `edges`: every callee, noreturn blocks included; mutual TCO reads it through
 # raw_call_graph.  `gc_callees`: callees in blocks that return; the GC summary
 # reads it.  Abstract outside this module.
-export type RawSummary = (local: Bool, edges: Set, gc_callees: Set)
+export type RawSummary = (local: Bool, edges: Set String, gc_callees: Set String)
 
 # `returns` is false in a noreturn block: its callees go into `edges` only.
 fn scan_op_raw(op: sprout_ir.IROp, returns: Bool, acc: RawSummary) -> RawSummary =
@@ -1598,10 +1598,10 @@ export fn fn_raw_summary(f: sprout_ir.IRFunction) -> RawSummary =
       scan_blocks_raw(blocks, RawSummary(local = false, edges = set_empty(), gc_callees = set_empty()))
 
 # The call graph mutual TCO reads: every call edge, noreturn blocks included.
-export fn raw_call_graph(raw: List (String, RawSummary)) -> List (String, (Bool, Set)) =
+export fn raw_call_graph(raw: List (String, RawSummary)) -> List (String, (Bool, Set String)) =
   list_map(raw_entry_edges, raw)
 
-fn raw_entry_edges(entry: (String, RawSummary)) -> (String, (Bool, Set)) =
+fn raw_entry_edges(entry: (String, RawSummary)) -> (String, (Bool, Set String)) =
   match entry with
   | (name, rs) -> (name, (rs.local, rs.edges))
 
@@ -1609,7 +1609,7 @@ fn raw_entry_edges(entry: (String, RawSummary)) -> (String, (Bool, Set)) =
 
 # Split raw targets into (any-unknown-extern?, Sprout-callee-list).  A target not
 # in `names` is an unknown/external callee → conservatively a local trigger.
-fn resolve_targets(targets: List String, names: Set,
+fn resolve_targets(targets: List String, names: Set String,
                    acc_callees: List String) -> (Bool, List String) =
   match targets with
   | Nil -> (false, acc_callees)
@@ -1620,18 +1620,18 @@ fn resolve_targets(targets: List String, names: Set,
            | (_, cs) -> (true, cs)
 
 # Resolve one raw entry to (name, (local_trigger, sprout_callees)).
-fn resolve_entry(name: String, nc: Bool, targets: Set, names: Set) -> (String, (Bool, List String)) =
+fn resolve_entry(name: String, nc: Bool, targets: Set String, names: Set String) -> (String, (Bool, List String)) =
   match resolve_targets(set_to_list(targets), names, Nil) with
   | (has_unknown, callees) -> (name, (nc || has_unknown, callees))
 
-fn resolve_all(raw: List (String, RawSummary), names: Set,
+fn resolve_all(raw: List (String, RawSummary), names: Set String,
                acc: List (String, (Bool, List String))) -> List (String, (Bool, List String)) =
   match raw with
   | Nil -> list_reverse(acc)
   | Cons (name, rs) rest ->
       resolve_all(rest, names, Cons(resolve_entry(name, rs.local, rs.gc_callees, names), acc))
 
-fn raw_names_loop(raw: List (String, RawSummary), acc: Set) -> Set =
+fn raw_names_loop(raw: List (String, RawSummary), acc: Set String) -> Set String =
   match raw with
   | Nil -> acc
   | Cons (name, _) rest -> raw_names_loop(rest, set_insert(name, acc))
@@ -1645,13 +1645,13 @@ fn extract_raw_summaries(fns: List sprout_ir.IRFunction,
       | sprout_ir.IRFunction name _ _ _ ->
           extract_raw_summaries(rest, Cons((name, fn_raw_summary(f)), acc))
 
-fn lookup_may(name: String, cur: Dict Bool) -> Bool =
+fn lookup_may(name: String, cur: Dict String Bool) -> Bool =
   match dict_get(name, cur) with
   | Just b -> b
   | Nothing -> false
 
 # True if any callee currently may-trigger.
-fn any_callee_may(callees: List String, cur: Dict Bool) -> Bool =
+fn any_callee_may(callees: List String, cur: Dict String Bool) -> Bool =
   match callees with
   | Nil -> false
   | Cons g rest -> if lookup_may(g, cur) then true else any_callee_may(rest, cur)
@@ -1659,8 +1659,8 @@ fn any_callee_may(callees: List String, cur: Dict Bool) -> Bool =
 # One fixpoint round: recompute may[F] = local_trigger[F] OR any callee may.
 # Returns (new map, its true-count) so convergence is a single Int compare — no
 # separate O(N) walk per round.
-fn fixpoint_round(entries: List (String, (Bool, List String)), cur: Dict Bool,
-                  acc: Dict Bool, tcount: Int) -> (Dict Bool, Int) =
+fn fixpoint_round(entries: List (String, (Bool, List String)), cur: Dict String Bool,
+                  acc: Dict String Bool, tcount: Int) -> (Dict String Bool, Int) =
   match entries with
   | Nil -> (acc, tcount)
   | Cons (name, (lt, callees)) rest ->
@@ -1672,7 +1672,7 @@ fn fixpoint_round(entries: List (String, (Bool, List String)), cur: Dict Bool,
 # is absorbing, start all-false), so a round that flips nothing new is the exact
 # fixed point.  prev_count is the true-count of `cur` (0 for the empty seed).
 fn fixpoint_iterate(entries: List (String, (Bool, List String)),
-                    prev_count: Int, cur: Dict Bool) -> Dict Bool =
+                    prev_count: Int, cur: Dict String Bool) -> Dict String Bool =
   match fixpoint_round(entries, cur, dict_empty(), 0) with
   | (next, next_count) ->
       if next_count == prev_count
@@ -1682,19 +1682,19 @@ fn fixpoint_iterate(entries: List (String, (Bool, List String)),
 # Public (streaming path): build the summary from raw per-function entries the
 # pre-pass collected one function at a time.  Names for callee resolution are the
 # raw entries' own names.
-export fn summary_from_raw(raw: List (String, RawSummary)) -> Dict Bool =
+export fn summary_from_raw(raw: List (String, RawSummary)) -> Dict String Bool =
   match resolve_all(raw, raw_names_loop(raw, set_empty()), Nil) with
   | resolved -> fixpoint_iterate(resolved, 0, dict_empty())
 
 # Public (batch path): build the summary directly from the whole function list.
-export fn compute_alloc_summary(fns: List sprout_ir.IRFunction) -> Dict Bool =
+export fn compute_alloc_summary(fns: List sprout_ir.IRFunction) -> Dict String Bool =
   summary_from_raw(extract_raw_summaries(fns, Nil))
 
 # Summary-aware trigger test: a call to a Sprout function proven non-triggering
 # (summary lookup false) is a non-trigger; an unknown callee (absent from the
 # summary) is conservatively a trigger.  An allow-listed extern read and every
 # non-call op go to op_triggers_gc.
-export fn op_triggers_gc_summary(op: sprout_ir.IROp, summary: Dict Bool) -> Bool =
+export fn op_triggers_gc_summary(op: sprout_ir.IROp, summary: Dict String Bool) -> Bool =
   match op_raw_callee(op) with
   | Just g -> match dict_get(g, summary) with | Just b -> b | Nothing -> true
   | Nothing -> op_triggers_gc(op)
@@ -1705,8 +1705,8 @@ export fn op_triggers_gc_summary(op: sprout_ir.IROp, summary: Dict Bool) -> Bool
 # `summary` is the may-trigger-GC map (compute_alloc_summary).  Pass dict_empty()
 # to disable the interprocedural elision (every Sprout-fn call then defaults to a
 # trigger — the pre-fixpoint behaviour, conservative and safe).
-export fn rewrite_one_fn_with_summary(f: sprout_ir.IRFunction, idx_map: Dict Int,
-                                      summary: Dict Bool) -> sprout_ir.IRFunction =
+export fn rewrite_one_fn_with_summary(f: sprout_ir.IRFunction, idx_map: Dict String Int,
+                                      summary: Dict String Bool) -> sprout_ir.IRFunction =
   match f with
   | sprout_ir.IRFunction name _ _ _ ->
       # Rooting temps come from sprout_ir.temp_ssa, as the translator's do, so
@@ -1716,7 +1716,7 @@ export fn rewrite_one_fn_with_summary(f: sprout_ir.IRFunction, idx_map: Dict Int
       | Just i -> rewrite_fn(f, i, summary)
       | Nothing -> rewrite_fn(f, 0, summary)
 
-fn rewrite_fns(fns: List sprout_ir.IRFunction, idx_map: Dict Int, summary: Dict Bool,
+fn rewrite_fns(fns: List sprout_ir.IRFunction, idx_map: Dict String Int, summary: Dict String Bool,
                acc: List sprout_ir.IRFunction) -> List sprout_ir.IRFunction =
   match fns with
   | Nil -> list_reverse(acc)
@@ -1727,7 +1727,7 @@ fn rewrite_fns(fns: List sprout_ir.IRFunction, idx_map: Dict Int, summary: Dict 
 # has the whole function list, so it computes the alloc summary directly; the
 # streaming path (ir_pipeline) computes it in a pre-pass and calls
 # rewrite_one_fn_with_summary per function.
-export fn insert_roots(prog: sprout_ir.IRProgram, idx_map: Dict Int) -> sprout_ir.IRProgram =
+export fn insert_roots(prog: sprout_ir.IRProgram, idx_map: Dict String Int) -> sprout_ir.IRProgram =
   match prog with
   | sprout_ir.IRProgram fns globals ctors externs ->
       sprout_ir.IRProgram(rewrite_fns(fns, idx_map, compute_alloc_summary(fns), Nil), globals, ctors, externs)

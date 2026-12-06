@@ -564,7 +564,7 @@ fn decode_named_scheme_body(s: String, i: Int) -> Maybe (NamedScheme, Int) =
 #
 # O(n) over env entries (single linear scan via dict_entries).
 
-export fn extract_named_schemes(env: Dict types.Scheme, module_name: String) -> List NamedScheme =
+export fn extract_named_schemes(env: Dict String types.Scheme, module_name: String) -> List NamedScheme =
   filter_dict_entries(entries, 0, vec_length(entries), module_name ++ ".", Nil)
   where entries = dict_entries(env)
 
@@ -603,7 +603,7 @@ fn filter_dict_entries(entries: Vec (String, types.Scheme), i: Int, total: Int, 
 # Convert a surface ast.TypeExpr to types.Type. TypeName looks up local_vars
 # (type parameters listed in the enclosing decl) and falls back to TConst.
 # O(n) in size of the type expression.
-fn typeexpr_to_type_with_vars(te: ast.TypeExpr, local_vars: Dict types.Type) -> types.Type =
+fn typeexpr_to_type_with_vars(te: ast.TypeExpr, local_vars: Dict String types.Type) -> types.Type =
   match te with
   | ast.TypeName name ->
       match dict_get(name, local_vars) with
@@ -638,7 +638,7 @@ fn typeexpr_to_type_with_vars(te: ast.TypeExpr, local_vars: Dict types.Type) -> 
   | ast.TupleType parts ->
       types.TTuple(typeexpr_list_to_types(parts, local_vars))
 
-fn typeexpr_list_to_types(parts: List ast.TypeExpr, local_vars: Dict types.Type) -> List types.Type =
+fn typeexpr_list_to_types(parts: List ast.TypeExpr, local_vars: Dict String types.Type) -> List types.Type =
   match parts with
   | Nil -> Nil
   | Cons h t -> Cons(typeexpr_to_type_with_vars(h, local_vars),
@@ -646,7 +646,7 @@ fn typeexpr_list_to_types(parts: List ast.TypeExpr, local_vars: Dict types.Type)
 
 # Build a Dict mapping each type-param name to TVar(name).
 # O(n) where n = number of type params.
-fn make_local_vars(type_params: List String) -> Dict types.Type =
+fn make_local_vars(type_params: List String) -> Dict String types.Type =
   match type_params with
   | Nil -> dict_empty()
   | Cons p rest -> dict_set(p, types.TVar(types.tyvar_id(p)), make_local_vars(rest))
@@ -743,13 +743,13 @@ fn arg_names_done(acc: List String) -> Maybe (List String) =
 # No params at all is `() -> ret`; the same `Nil` inside the recursion is only the
 # end of the chain. Splitting them apart is what keeps a nullary declaration from
 # decoding as its bare return type.
-fn params_to_func_type(params: List ast.Param, ret: types.Type, local_vars: Dict types.Type,
+fn params_to_func_type(params: List ast.Param, ret: types.Type, local_vars: Dict String types.Type,
                        eff: types.Effect) -> types.Type =
   match params with
   | Nil -> types.TThunk(ret, eff)
   | _ -> params_arrow_chain(params, ret, local_vars, eff)
 
-fn params_arrow_chain(params: List ast.Param, ret: types.Type, local_vars: Dict types.Type,
+fn params_arrow_chain(params: List ast.Param, ret: types.Type, local_vars: Dict String types.Type,
                       eff: types.Effect) -> types.Type =
   match params with
   | Nil -> ret
@@ -764,7 +764,7 @@ fn params_arrow_effect(rest: List ast.Param, eff: types.Effect) -> types.Effect 
   | Nil -> eff
   | _ -> types.effect_pure
 
-fn param_type_from_maybe(maybe_te: Maybe ast.TypeExpr, local_vars: Dict types.Type) -> types.Type =
+fn param_type_from_maybe(maybe_te: Maybe ast.TypeExpr, local_vars: Dict String types.Type) -> types.Type =
   match maybe_te with
   | Nothing -> types.TVar(types.tyvar_id("_"))
   | Just te -> typeexpr_to_type_with_vars(te, local_vars)
@@ -803,12 +803,12 @@ fn collect_ctor_infos_from_decls(decls: List typed_ast.TypedDecl, prefix: String
 # Extend a type's local-var dict with its constructor's existential vars so their
 # field types resolve. Mirrors infer.build_local_params (kept local to avoid a
 # cross-module dependency for one small helper).
-fn add_exist_iface_locals(vars: List String, acc: Dict types.Type) -> Dict types.Type =
+fn add_exist_iface_locals(vars: List String, acc: Dict String types.Type) -> Dict String types.Type =
   match vars with
   | Nil -> acc
   | Cons v rest -> add_exist_iface_locals(rest, dict_set(v, types.TVar(types.tyvar_id(v)), acc))
 
-fn collect_ctors_for_type(ctors: List ast.TypeConstructor, adt_name: String, local_vars: Dict types.Type, acc: List CtorInfo) -> List CtorInfo =
+fn collect_ctors_for_type(ctors: List ast.TypeConstructor, adt_name: String, local_vars: Dict String types.Type, acc: List CtorInfo) -> List CtorInfo =
   match ctors with
   | Nil -> acc
   # exist_vars must be in scope to resolve existential field types (`a` in

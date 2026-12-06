@@ -59,14 +59,14 @@ fn value_shape(i: Int) -> Shape = shape(i, "v", "w", "r", "e")
 
 fn slot_shape(i: Int) -> Shape = shape(i, "s", "t", "q", "f")
 
-fn state_of(entries: List (String, types.Effect)) -> Dict types.Effect =
+fn state_of(entries: List (String, types.Effect)) -> Dict String types.Effect =
   list_fold(set_entry, dict_empty(), entries)
 
-fn set_entry(acc: Dict types.Effect, kv: (String, types.Effect)) -> Dict types.Effect =
+fn set_entry(acc: Dict String types.Effect, kv: (String, types.Effect)) -> Dict String types.Effect =
   let (k, e) = kv
   in dict_set(k, e, acc)
 
-fn start(value: Shape, slot: Shape) -> Dict types.Effect =
+fn start(value: Shape, slot: Shape) -> Dict String types.Effect =
   state_of(list_append(shape_state(value), shape_state(slot)))
 
 fn arrow(e: types.Effect) -> types.Type =
@@ -196,12 +196,12 @@ fn exact_cases() -> List TestCase =
   list_flat_map(\vi -> list_map(\si -> exact_case(vi, si), indices), indices)
 
 # What a successful meet leaves behind.
-fn bounds_after(value: Shape, slot: Shape) -> Dict types.Effect =
+fn bounds_after(value: Shape, slot: Shape) -> Dict String types.Effect =
   match directional(value, slot) with
   | unifier.UnifyOk _ es -> es
   | unifier.UnifyErr _ -> dict_empty()
 
-fn bound_of(es: Dict types.Effect, key: String) -> Maybe types.Effect = dict_get(key, es)
+fn bound_of(es: Dict String types.Effect, key: String) -> Maybe types.Effect = dict_get(key, es)
 
 # A rigid variable entering a slot of two flexible variables: they are one afterwards
 # (rule 0), so the two read alike.

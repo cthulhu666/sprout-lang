@@ -58,7 +58,7 @@ fn ir_fn(text: String, name: String) -> String =
 fn ll_fn(text: String, name: String) -> String =
   slice_fn(text, "\ndefine i64 @" ++ name ++ "(", "\ndefine ")
 
-fn translate_pair(src: String) -> Result String (sprout_ir.IRProgram, Dict Int) !{IO} =
+fn translate_pair(src: String) -> Result String (sprout_ir.IRProgram, Dict String Int) !{IO} =
   match lexer.tokenize(src) with
   | Err _ -> Err("lex error")
   | Ok toks ->
@@ -69,7 +69,7 @@ fn translate_pair(src: String) -> Result String (sprout_ir.IRProgram, Dict Int) 
             tc <- checker.typecheck_typed(prog, Nil)
             finish_translate(tc)
 
-fn finish_translate(tc: typed_ast.TypedResult) -> Result String (sprout_ir.IRProgram, Dict Int) !{IO} =
+fn finish_translate(tc: typed_ast.TypedResult) -> Result String (sprout_ir.IRProgram, Dict String Int) !{IO} =
   match tc with
   | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
   | typed_ast.TypedOk typed_prog env ->

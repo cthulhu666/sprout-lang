@@ -123,7 +123,7 @@ declare i64 @crypto_random_bytes(i64)
 @.cname.11 = private unnamed_addr constant [8 x i8] c"DictTip\00"
 @.cfkinds.11 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.12 = private unnamed_addr constant [8 x i8] c"DictBin\00"
-@.cfkinds.12 = private unnamed_addr constant [6 x i8] c"is_pp\00"
+@.cfkinds.12 = private unnamed_addr constant [6 x i8] c"i__pp\00"
 @.cname.13 = private unnamed_addr constant [9 x i8] c"IntRange\00"
 @.cfkinds.13 = private unnamed_addr constant [4 x i8] c"iii\00"
 @.cname.14 = private unnamed_addr constant [9 x i8] c"Continue\00"

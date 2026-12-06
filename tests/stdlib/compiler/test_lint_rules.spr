@@ -148,7 +148,7 @@ let list_recursion =
   "      | _ -> h ++ sep ++ join_list(sep, t)\n"
 
 let list_recursion_wrapping_maybe =
-  "fn keys_to_pairs(d: Dict Int, keys: List String) -> List (String, Int) =\n" ++
+  "fn keys_to_pairs(d: Dict String Int, keys: List String) -> List (String, Int) =\n" ++
   "  match keys with\n" ++
   "  | Nil -> Nil\n" ++
   "  | Cons k rest ->\n" ++
