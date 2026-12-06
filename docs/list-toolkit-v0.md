@@ -36,7 +36,7 @@ Goals:
 
 Non-goals (v0):
 - `group_by`. The survey's callers want keyed grouping into a map (`p0049`), which belongs with the
-  "`Dict`/`Set` take only `String` keys" entry. Its groups will be `NonEmpty a`
+  `NonEmpty` entry in `BACKLOG.md`. Its groups will be `NonEmpty a`
   (`docs/non-empty-v0.md` §9). Adjacent-run grouping has no caller.
 - `unzip`, `zip3`, a strict zip that fails on unequal lengths, `scanl1`, `scanr`.
   No survey caller; each is additive later.

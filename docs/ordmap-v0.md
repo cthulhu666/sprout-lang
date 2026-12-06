@@ -1,8 +1,8 @@
 # `OrdMap`: an ordered map with any `Ord` key (v0, 2026-12-04)
 
 **Status:** approved 2026-12-04 for stages 1a, 1b and 2; stage 3 approved 2026-12-06 and landing as PRs
-A1, A2a, A2b and B (§5). A1 is in [spec-v0.md](spec-v0.md) (order, key retention); the rest is not
-normative until A2b. The design for the `BACKLOG.md` P2 **`Dict`/`Set` take only `String`
+A1, A2a, A2b and B (§5). A1 and A2a have landed and are in [spec-v0.md](spec-v0.md) (order, key
+retention, `Ord` keys); the rest is not normative until A2b. The design for the `BACKLOG.md` P2 **`Dict`/`Set` take only `String`
 keys**; if stage 3 lands, it withdraws [sorted-dict-v0.md](sorted-dict-v0.md).
 A hash map is a later, separate design (§11).
 
@@ -174,13 +174,15 @@ Bridge, step 1).
     prices the rooting pass now (premise test in docs/gates.md).
   - Golden IR: all 75 snapshots change. Outside the `dict_*`/`set_*`/`dtree_*` definitions and the
     removed `declare`s nothing moves, and every corpus program's output is unchanged (checked by script).
-- **A2a: generic keys, mechanical.** `Dict k v` and `Set a` with `where Ord k`, by a token-aware rewrite
-  of every `Dict X` to `Dict String X`, `Set` to `Set String`, and `Functor`/`Filterable (Dict k)`, plus the
-  hand cases (AST-built types, Sprout inside string literals, `lsp_smoke.sh`). No new names. Tests first:
-  `Dict Int` order, a key without `Ord` at `dict_set`, `Double` keys. Its golden IR equals A1's after
-  stripping `$spec_String` and adding the generic definitions. §6.1 runs again on it: unspecialised
-  callers (`Semigroup` union, which specialisation does not reach, and generic `dict_*` callers) call
-  `compare` through a dictionary.
+- ~~**A2a: generic keys, mechanical.**~~ Landed.
+  `Dict k v` and `Set a`; every function that compares keys is `where Ord k` (or `Ord a`), and
+  `Functor`/`Filterable` are on `Dict k`; `Eq`, `ToString`, `Semigroup` and `Monoid` take `Eq`, `ToString`
+  and `Ord` of the key. The caller rewrite was token-aware (`Dict X` to `Dict String X`, `Set` to
+  `Set String`). `dict_entries_with_prefix` stays on `Dict String v`. Tests: `Dict Int` order, `Double`
+  key retention, tuple and `deriving (Ord)` keys, a key without `Ord` at `dict_set` and `set_insert`
+  (type errors), and the invariant corpus again on `Int` keys. Golden IR: a `String` caller runs the
+  code it ran on A1 (the `$spec_String` copy is A1's function); the unspecialised callers are the
+  instance methods, which call `compare` through a dictionary. §6.1 still has to run on it.
 - **A2b: the API.** `dict_size`, `dict_union`, `dict_diff`, `dict_intersection`, `dict_update`,
   `dict_fold`, `dict_min_entry`, `dict_max_entry`, `dict_lookup_ge`, `dict_lookup_le`, `dict_range`,
   `dict_get_or`, `dict_is_empty`, `set_intersection`, `set_min`, `set_max`, `set_is_empty` and `Eq`,
@@ -194,8 +196,32 @@ Bridge, step 1).
 - **If A2a fails §6.1**, A1 stays (the `String`-keyed tree), B still lands, and generic keys wait on the
   lever, recorded here.
 - **Closes.** A1: the P3 **`Dict` and `Set` box their map** and the P2 **`Dict` order is relied on but
-  never promised** (the spec promises it), and withdraws `sorted-dict-v0.md`. A2a and A2b: the P2
-  **`Dict`/`Set` take only `String` keys**.
+  never promised** (the spec promises it), and withdraws `sorted-dict-v0.md`. A2a: the keys half of the
+  P2 **`Dict`/`Set` take only `String` keys**, which A2b closes as **`Dict` counting helpers**.
+
+*A1 results, 2026-12-06* (`just bench-vm-workloads`, §6.1; GCE VM c4a-standard-2, Neoverse-V2, 2
+CPUs, base d03c1e7b against head ba6804c7, 9 interleaved rounds, load 0.47 to 1.00). Outputs equal
+with timings masked in every link mode. Median wall time in seconds, head against base:
+
+| row | base | head | delta |
+|---|---|---|---|
+| self.sep | 5.746 | 5.752 | +0.10% |
+| self.wp | 5.499 | 5.331 | -3.06% |
+| self.nospec | 5.526 | 5.353 | -3.13% |
+| nqueens.sep | 1.683 | 1.685 | +0.12% |
+| nqueens.wp | 1.377 | 1.387 | +0.73% |
+| nqueens.nospec | 1.378 | 1.376 | -0.15% |
+| gc_roots.sep | 0.761 | 0.764 | +0.39% |
+| gc_roots.wp | 0.615 | 0.615 | +0.00% |
+| gc_roots.nospec | 0.692 | 0.691 | -0.14% |
+| http_log_middleware.sep | 7.489 | 7.540 | +0.68% |
+| http_log_middleware.wp | 6.889 | 6.879 | -0.15% |
+| http_log_middleware.nospec | 6.954 | 6.952 | -0.03% |
+
+Every gated row (`sep`, `wp`) is within +2%. Allocation, `self.sep`, base then head: `sprout_obj`
+48078784 then 61344001, `map` 20745718 then 0, `arena_bytes` 3165437360 then 2958911968, `gc_cycles`
+131 then 139, `gc_swept` 81846231 then 74322951, `closure` 3673539 then 3630760. The other workloads
+allocate the same (`http_log_middleware.sep`: `sprout_obj` 58044883 then 58045527).
 
 **If stage 1b or 2 fails**, stage 1a stands as the generic map, `Dict` stays the `String` map on
 C, and this doc records the numbers and the lever.
@@ -241,6 +267,10 @@ with timings masked, or the runs measure different work.
   allocation check behind `just dict-invariant-gate`, `tests/conformance/run/dict_set_order_promise.spr`,
   the sealing fixtures rewritten to forge `DictBin`, and `Map` as an unknown type in a type position
   against a user type named `Map` that compiles. The existing `Dict`/`Set` suites run unchanged.
+- Stage 3, A2a: `tests/stdlib/test_dict_generic_keys.spr` and
+  `tests/conformance/run/dict_generic_keys_order.spr` (`Int`, tuple, `deriving (Ord)` and `Double` keys, `Set`
+  likewise), the type-error fixtures `dict_key_without_ord` and `set_element_without_ord`, and an `Int`-keyed
+  half of the invariant corpus.
 
 ## 8. Impact
 

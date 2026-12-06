@@ -63,17 +63,19 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   - `vec_reverse(vec)`
   - `vec_sum(vec)`
   - `vec_sum_by(f, vec)`
-- `Dict v` plus foundational helpers:
+- `Dict k v` (any `Ord` key) plus foundational helpers:
   - `dict_empty()`
-  - `dict_get(key, dict) -> Maybe v`
+  - `dict_get(key, dict) -> Maybe v` (`where Ord k`, as `dict_member`, `dict_set`, `dict_remove`)
   - `dict_member(key, dict) -> Bool`
   - `dict_set(key, value, dict)`
   - `dict_remove(key, dict)`
-  - `dict_keys(dict) -> Vec String`
+  - `dict_keys(dict) -> Vec k`, ascending by `compare`
   - `dict_values(dict) -> Vec v`
-  - `dict_entries(dict) -> Vec (String, v)`
-  - `dict_entries_with_prefix(prefix, dict) -> Vec (String, v)` — the entries whose key starts
-    with `prefix`, in key order; O((log n + k) log n) for k matches
+  - `dict_entries(dict) -> Vec (k, v)`
+  - `dict_entries_with_prefix(prefix, dict) -> Vec (String, v)` — on a `Dict String v`: the entries
+    whose key starts with `prefix`, in key order; O(log n + k) for k matches
+- `Set a` (any `Ord` element): `set_empty`, `set_insert`, `set_member`, `set_remove`,
+  `set_to_list`, `set_size`, `set_union`, `set_diff`, `set_from_list`
   - dict literals: `{foo: 1, "bar": 2}`, `{}`
 - `Show t`, `Ord t`, `Semigroup t`, `Monoid t`, `Functor f`, `Filterable f` and `Foldable f`
 - `to_string(x)` is the default `Show` operation
@@ -81,7 +83,7 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
 - `fold(step, init, xs)` is the default `Foldable` operation
 - `fmap(f, xs)` remains available as an alias for the underlying `Functor` method
 - `foldable_to_vec(xs: f a) -> Vec a` where `Foldable f`
-- prelude instances are currently provided for `String`, `List a`, `Vec a`, and `Dict v` (`Dict` has `Functor`, `Filterable`, `Monoid` and `Semigroup`, not `Foldable`)
+- prelude instances are currently provided for `String`, `List a`, `Vec a`, and `Dict k v` (`Dict k` has `Functor` and `Filterable`; `Dict k v` has `Eq`, `ToString`, `Monoid` and `Semigroup`, not `Foldable`)
 - `left ++ right` works in the default REPL for strings and lists
 - `Result e a` with helpers:
   - `after(effect, value)` sequences `effect` and returns `value` as a small
@@ -887,9 +889,7 @@ one silently restarts on every call.
 ## stdlib.ordmap
 
 A persistent map from any `Ord` key to a value, iterated in ascending key order (in
-`stdlib/ordmap.sprout`; `import stdlib.ordmap as ordmap`). The prelude's `Dict` takes `String`
-keys only; this takes `Int`, tuples, `deriving (Ord)` types and anything else with an `Ord`
-instance. Data-last, as `dict_get`: `m |> ordmap.get(key)` is `ordmap.get(key, m)`.
+`stdlib/ordmap.sprout`; `import stdlib.ordmap as ordmap`). The prelude's `Dict` takes any `Ord` key as well; this module is the same tree with its own API (`range`, `lookup_ge`, `min_entry`, `union`, `update`). Data-last, as `dict_get`: `m |> ordmap.get(key)` is `ordmap.get(key, m)`.
 
 `OrdMap k v` is a weight-balanced tree as Haskell's `Data.Map` (`delta = 3`, `ratio = 2`), exported
 without its constructors, so no other module can forge a node. `size` is O(1).
@@ -1120,7 +1120,7 @@ Quick reference for the main collection types in the prelude and `stdlib`, with 
 | `Vec a` | `++` (Semigroup instance) | O(\|left\| + \|right\|) | Lowers to the `vector_concat` builtin: one fresh `n+m` backing array, both element blocks copied in a single pass (no intermediate cons cells). |
 | `Bytes` | `bytes.append` (`bytes_append`) | O(\|left\| + \|right\|) | Allocates a fresh contiguous buffer and copies both inputs. |
 | `bytes.Builder` | `bytes.builder_append` | O(chunks\_left + chunks\_right) | Concatenates chunk tables without flattening the bytes themselves; the final `bytes.builder_build` is O(total\_bytes). The right tool for protocol packet assembly and other "many small fragments, one final blob" patterns. A loop that appends one builder per step is O(k²) in the chunk count; collect the parts in a list and join them with `bytes.builder_concat` (O(k log k)). |
-| `Dict v` | `++` (Semigroup instance) | O(m · log(n/m + 1)) for m ≤ n | Persistent: the weight-balanced tree is split at each root of `right` and the pieces are joined, so shared structure is reused (no full copy); the right dict's value wins a shared key and the left's key stays. |
+| `Dict k v` | `++` (Semigroup instance, `where Ord k`) | O(m · log(n/m + 1)) for m ≤ n | Persistent: the weight-balanced tree is split at each root of `right` and the pieces are joined, so shared structure is reused (no full copy); the right dict's value wins a shared key and the left's key stays. |
 | `MutVec a` (`stdlib.mutable`) | `mutvec_push` (one element) | amortised O(1) | **Mutable and in place**, unlike every other row here. Start from `mutvec_empty()` when the size is discovered at runtime; capacity doubles from 8 as it fills. See below. |
 | `LinVec a` (`stdlib.linvec`) | `linvec.set` (one element, by index) | O(1) | **Linear and in place, with a pure signature.** A set consumes the vector and returns it, so there is no old version to read and nothing is copied or allocated. Reads borrow; each path returns the vector or ends it with `linvec.freeze` (O(1), gives a `Vec`) or `linvec.drop`. A set out of range traps. A set inside a lambda is rejected: thread the vector through recursion, or use `linvec.scatter` / `linvec.accum`. |
 

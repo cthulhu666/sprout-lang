@@ -1497,7 +1497,7 @@ are out of scope. Design and staging: `docs/gadts-v0.md`.
 ```sprout
 wrap Age = Int
 wrap UserId = Int
-wrap BodyEnv = Dict types.Scheme
+wrap BodyEnv = Dict String types.Scheme
 wrap Boxed a = List a
 wrap Tagged u = Int
 ```
@@ -1826,7 +1826,7 @@ evaluated eagerly at construction). Field scoping is per-record: a field `x` of
 boxed single-constructor product laid out at fixed field offsets, sharing the ADT
 object model (and therefore ordinary garbage-collection behavior).
 
-Records are distinct from `Dict v` (String-keyed, homogeneous-valued, open,
+Records are distinct from `Dict k v` (one key type, homogeneous-valued, open,
 partial `dict_get -> Maybe v`) on every axis and are not interchangeable with it.
 
 **Functional update.** `base with (field = value, ...)` produces a **new** record
@@ -4037,8 +4037,8 @@ instead.  As above, a variable the declaration does not generalize is unaffected
 | `Char` | the character as a one-character `String` |
 | `Result e a` | `"Ok(s)"` or `"Err(s)"` — requires `ToString e`, `ToString a` |
 | `Vec a` | `"[s_0, s_1, …]"` — requires `ToString a` |
-| `Dict v` | `"{k_0: s_0, k_1: s_1, …}"` — requires `ToString v` |
-| `Set` | `"{e_0, e_1, …}"` over the set's `String` elements, unquoted |
+| `Dict k v` | `"{k_0: s_0, k_1: s_1, …}"` — requires `ToString k`, `ToString v` |
+| `Set a` | `"{e_0, e_1, …}"` — requires `ToString a` |
 | `IntRange` | `"IntRange(start, end, step)"` |
 
 Tuple instances format nested tuples recursively.  A 6-tuple or larger has no
@@ -4431,7 +4431,7 @@ The two orderings are reached by different syntax and never by each other:
   do **not** dispatch through `Eq` or `Ord`.
 - The **class methods** `eq` and `compare` define a **total** order, which is
   what `deriving`, `member`, `minimum`, `maximum`, `min_by`, `max_by`,
-  `sort` (`stdlib.sort`) and `Dict` keys use.
+  `sort` (`stdlib.sort`), and `Dict` and `Set` keys use.
 
 The class agrees with the operator on every pair the operator orders, and fills
 in only the case IEEE leaves open:
@@ -4628,27 +4628,38 @@ The concrete per-container forms are `list_filter_map`/`vec_filter_map` and
 
 ### `Dict` and `Set`: order and keys
 
-`Dict v` and `Set` are String-keyed, persistent and ordered. Lookup, insert and remove are
-O(log n); `set_size` is O(1), and the entry count of a `Dict` is `vec_length(dict_keys(d))`, O(n).
+`Dict k v` and `Set a` are persistent and ordered. A key is any type with an `Ord` instance:
+`String`, `Int`, `Double`, a tuple of such types, or a type with `deriving (Ord)`. `dict_get`,
+`dict_member`, `dict_set`, `dict_remove`, `dict_from_list`, `set_insert`, `set_member`,
+`set_remove`, `set_union`, `set_diff` and `set_from_list` require `Ord` of the key type, and a
+call with a key type that has none is a type error naming the missing instance. A dict literal
+`{foo: 1}` has `String` keys. Lookup, insert and remove are O(log n); `set_size` is O(1), and the
+entry count of a `Dict` is `vec_length(dict_keys(d))`, O(n).
 
 **Order is promised.** `dict_keys`, `dict_values`, `dict_entries`, `dict_entries_with_prefix`,
-`set_to_list` and `to_string` walk the keys ascending in `String` order, which is the byte
-order of their UTF-8 (`"10"` before `"9"`, `"B"` before `"a"`). The entries sharing a prefix are
-one run of that order.
+`set_to_list` and `to_string` walk the keys ascending by `compare`: `Int` keys in numeric order
+(`9` before `10`), tuples field by field, a `deriving (Ord)` type by constructor and then field,
+`String` keys in the byte order of their UTF-8 (`"10"` before `"9"`, `"B"` before `"a"`).
+`dict_entries_with_prefix` takes `String` keys: the entries sharing a prefix are one run of that
+order.
 
 **A key is kept as first stored.** `dict_set` of a key that is present replaces the value and
 keeps the stored key; `set_insert` of a present element returns the set unchanged;
 `dict_from_list` and `set_from_list` keep the first key and the last value; `++` and
 `set_union` keep the left operand's key, and `++` takes the right operand's value.
-`dict_remove` and `set_remove` of an absent key return their input unchanged. Two `String`s that
-compare equal are the same bytes, so only the values, the sizes and the order show this today.
+`dict_remove` and `set_remove` of an absent key return their input unchanged. Keys that compare
+equal but print differently show it: `-0.0` and `0.0` are `Eq` and `Ord`-equal, so a `Dict` set at
+both has the one key that was stored first. At `String`, only the values, the sizes and the order
+show it.
 
 **Every `Int` value is storable.** A value equal to the smallest `Int` reads back as present.
 (The C map this replaced used that value as its "absent" marker and read it as missing.)
 
 ### `Dict` instances
 
-`Dict` has `Functor`, `Filterable` and `Monoid` instances, none of which looks at a key.
+`Dict k` has `Functor` and `Filterable` instances, and `Dict k v` has `Eq`, `ToString`,
+`Semigroup` and `Monoid` (`Eq` needs `Eq k` and `Eq v`, `ToString` needs `ToString k` and
+`ToString v`, `Semigroup` and `Monoid` need `Ord k`). `fmap` and `Filterable` do not look at a key.
 `fmap` maps the values and leaves the keys alone.  `Filterable` is described above.
 `empty()` is `dict_empty()`, and `concat_all` folds the list with `++`, so a later dict
 wins on a shared key (the `Semigroup` is right-biased).  `fmap` and `Filterable` call
