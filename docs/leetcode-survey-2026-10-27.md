@@ -34,9 +34,9 @@ that already covers it.
 | 1 | Two-argument `max`/`min` in the prelude (plus `abs_diff`) | 9 | Only `stdlib.math.int.max`/`min` exist; 5 of 8 DP solutions import them. | "Deferred non-goals from `docs/min-max-combinators-v0.md` §2" (b) |
 | 2 | `zip`, `zip_with`, `map_adjacent`, `enumerate` | 8 | `zip_with` + `drop(1)` measured equal to a hand-written loop for `map_adjacent`. | "Deferred non-goals from `docs/collection-combinators-v0.md` §7" (c) |
 | 3 | `vec_at(i, v) -> a` that traps out of range | 7 | Today `vec_get_or(i, 0, v)` with a meaningless fallback. `mutvec_at` is the precedent; guideline §2 is the tension. | "No trapping `Vec` index read" |
-| 4 | Map/Set keyed by anything but `String` | 6 | `Dict` sits on runtime externs (`map_get(m, key: String)`). Int keys cost an `int_to_string` per access, and `dict_entries` orders `"10"` before `"9"`. | "`Dict`/`Set` take only `String` keys" |
+| 4 | Map/Set keyed by anything but `String` | 6 | `Dict` sits on runtime externs (`map_get(m, key: String)`). Int keys cost an `int_to_string` per access, and `dict_entries` orders `"10"` before `"9"`. | closed by `docs/ordmap-v0.md` stage 3 A2a |
 | 5 | `scanl` | 6 | Absent. | "List toolkit" |
-| 6 | `dict_update`, `dict_get_or`, `group_by`, `frequencies` | 5 | Every counting solution hand-writes get-default-set. | "`Dict`/`Set` take only `String` keys" |
+| 6 | `dict_update`, `dict_get_or`, `group_by`, `frequencies` | 5 | Every counting solution hand-writes get-default-set. | "`Dict` counting helpers" |
 | 7 | `list_sort` / `list_sort_by` | 5 | Today a round trip through `Vec`. | "List toolkit" |
 | 8 | `instance Ord Char`, and `Char -> Int` | 4 | `<` accepts `Char` (spec), but there is no `Ord Char`, so `vec_sort` on chars does not compile. | "No `instance Ord Char`, though `<` accepts `Char`"; "There is no `Char -> Int`" |
 | 9 | A total Int remainder | 3, plus test-data generators | There is no `%`; `stdlib.math.int.mod` returns `Maybe`. | "No total Int remainder" |

@@ -8,8 +8,8 @@ fn length_of_longest_substring(s: String) -> Int =
   let (_, best, _) = fold_indexed(step, (0, 0, dict_empty()), string_chars(s))
   in best
 
-# State: (window start, best length, last index per char). Dict keys are Strings,
-# so each Char is rendered with to_string.
+# State: (window start, best length, last index per char). There is no `Ord Char` yet
+# (BACKLOG), so a Char cannot key a Dict and each one is rendered with to_string.
 fn step(st: (Int, Int, Dict String Int), i: Int, c: Char) -> (Int, Int, Dict String Int) =
   let (start, best, last) = st
       key = to_string(c)

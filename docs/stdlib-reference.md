@@ -74,9 +74,9 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   - `dict_entries(dict) -> Vec (k, v)`
   - `dict_entries_with_prefix(prefix, dict) -> Vec (String, v)` — on a `Dict String v`: the entries
     whose key starts with `prefix`, in key order; O(log n + k) for k matches
+  - dict literals: `{foo: 1, "bar": 2}`, `{}`
 - `Set a` (any `Ord` element): `set_empty`, `set_insert`, `set_member`, `set_remove`,
   `set_to_list`, `set_size`, `set_union`, `set_diff`, `set_from_list`
-  - dict literals: `{foo: 1, "bar": 2}`, `{}`
 - `Show t`, `Ord t`, `Semigroup t`, `Monoid t`, `Functor f`, `Filterable f` and `Foldable f`
 - `to_string(x)` is the default `Show` operation
 - `map(f, xs)` is the default `Functor` operation

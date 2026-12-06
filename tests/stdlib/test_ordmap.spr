@@ -7,7 +7,7 @@ import stdlib.string as string
 # `stdlib.ordmap`: a persistent weight-balanced tree keyed by any `Ord` type. Every function,
 # four key kinds, the empty and duplicate cases, the ordered-only queries at their
 # boundaries, the instances, a seeded model test of the bulk operations against a sorted
-# association list, and a differential test against the prelude's C-backed `Dict`.
+# association list, and a differential test against the prelude's `Dict` (both are Sprout trees now).
 
 type Color (..) deriving (Eq, Ord, ToString) =
   | Red
@@ -193,7 +193,7 @@ fn model_next(left: Int, state: Int, m: OrdMap Int Int, model: List (Int, Int), 
 fn model_corpus(steps: Int, seed: Int) -> Int =
   model_run(steps, seed, ordmap.empty(), [], 0)
 
-# --- differential: the same corpus on OrdMap String Int and the C-backed Dict Int ---
+# --- differential: the same corpus on OrdMap String Int and the prelude's Dict String Int (a second Sprout tree) ---
 
 fn dict_agrees(m: OrdMap String Int, d: Dict String Int) -> Bool =
   ents(m) == vec_to_list(dict_entries(d)) && ordmap.valid(m)
@@ -427,7 +427,7 @@ fn main() -> Unit !{IO} =
     check_eq("model corpus, seed 20261204", model_corpus(300, 20261204), 0),
     check_eq("model corpus, seed 7", model_corpus(300, 7), 0),
 
-    # --- differential: OrdMap String Int against the C-backed Dict Int ---
+    # --- differential: OrdMap String Int against the prelude's Dict (a second Sprout tree) ---
     check_eq("differential corpus, seed 1", dict_corpus(300, 1), 0),
     check_eq("differential corpus, seed 20261204", dict_corpus(300, 20261204), 0)
   ])
