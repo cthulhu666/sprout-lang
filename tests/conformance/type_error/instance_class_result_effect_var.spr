@@ -1,0 +1,16 @@
+module main
+
+# The class's `e` is whatever each caller instantiates, so an instance may not pin it
+# to `!{IO}`: a pure caller picks `e = {}` and applies a function that prints.
+
+type T = T
+
+class Mk t
+  fn mk(x: t) -> (Unit -> Unit !{e})
+
+instance Mk T
+  fn mk(x: T) -> (Unit -> Unit !{IO}) = \_ -> print("hi")
+
+fn h() -> Unit = mk(T)(())
+
+fn main() -> Unit !{IO} = h()

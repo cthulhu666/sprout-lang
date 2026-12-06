@@ -1,0 +1,1 @@
+instance method `mk` of instance Mk T has type `(T) -> Unit -> Unit !{IO}`, but class Mk declares `(T) -> Unit -> Unit !{e}` for this head

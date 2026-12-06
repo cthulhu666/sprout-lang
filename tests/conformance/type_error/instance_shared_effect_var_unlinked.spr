@@ -1,0 +1,22 @@
+module main
+
+# The instance's `d` is one variable: the callback's row is the result's. The class
+# passes an `!{IO}` callback and promises a pure result, so a pure caller would run
+# the callback's print.
+
+type Box = Box
+
+class Ap t
+  fn ap(k: t, g: Int -> Int !{IO}) -> (Int -> Int)
+
+instance Ap Box
+  fn ap(k: Box, g: Int -> Int !{d}) -> (Int -> Int !{d}) = g
+
+fn shout(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n
+
+fn h(f: Int -> Int) -> Int = f(1)
+
+fn quiet() -> Int = h(ap(Box, shout))
+
+fn main() -> Unit !{IO} = print(int_to_string(quiet()))
