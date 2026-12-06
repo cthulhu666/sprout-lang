@@ -61,8 +61,8 @@ fn base64url_pad_count(raw: String) -> Int =
   else if string.ends_with("=", raw) then 1
   else 0
 
-# RFC 4648 table 2 index of a url-alphabet byte. `_` (95) sits between `Z` and `a`, so `-` and
-# `_` are tested first.
+# RFC 4648 table 2 index of a url-alphabet byte; any other byte is garbage, so call it only after
+# `all_base64url`. `_` (95) sits between `Z` and `a`, so `-` and `_` are tested first.
 fn base64url_index(b: Int) -> Int =
   if b == 45 then 62
   else if b == 95 then 63
