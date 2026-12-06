@@ -137,7 +137,7 @@ fn refs_instance_methods(ms: List typed_ast.TypedInstanceMethod, acc: Set String
           refs_instance_methods(rest, refs_expr(body, bind_params(params, set_empty()), acc))
 
 # A pass-through carries a declaration the typed pipeline had no typed form for.
-# Today that is only type-level: a type, record, class, alias or wrap, none of
+# Today that is only type-level: a type, record, class, effect, alias or wrap, none of
 # which reference a value. A VALUE declaration arriving here would carry a body
 # this walker cannot see, and pruning around it could delete a live callee — so
 # it is a hard error rather than an assumption.
@@ -146,6 +146,7 @@ fn refs_passthrough(d: ast.Decl, acc: Set String) -> Set String =
   | ast.TypeDecl _ _ _ _ _ _ _ -> acc
   | ast.RecordDecl _ _ _ _ _ _ _ -> acc
   | ast.ClassDecl _ _ _ _ _ -> acc
+  | ast.EffectDecl _ _ _ -> acc
   | ast.AliasDecl _ _ _ _ -> acc
   | ast.WrapDecl _ _ _ _ _ _ _ -> acc
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> acc

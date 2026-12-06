@@ -1,0 +1,8 @@
+# effect_let_performs_label.spr in a headerless file: the label is `$entry.Gfx`, which the
+# message shows as `Gfx`.
+
+effect Gfx
+  fn frame_count() -> Int
+
+let frames = frame_count()
+#~^ ERROR

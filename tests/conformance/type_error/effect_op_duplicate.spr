@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §4.1: two effects of one module declaring the same operation. An
+# operation is a top-level name of its module, so the second is a duplicate declaration,
+# reported at the operation.
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+
+effect Canvas
+  fn draw(x: Int) -> Unit
+#~^ ERROR

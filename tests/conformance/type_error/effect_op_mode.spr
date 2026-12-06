@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5: an operation has no parameter modes (§2 non-goal 6),
+# even on a linear type, where an extern would take `borrowing`.
+
+type linear Handle = Handle Int
+
+effect Gfx
+  fn peek(h: borrowing Handle) -> Int
+#~^ ERROR

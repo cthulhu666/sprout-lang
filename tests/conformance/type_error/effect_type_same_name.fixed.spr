@@ -1,0 +1,8 @@
+module main
+
+# effect_type_same_name.spr with the type renamed.
+
+type Canvas = MkCanvas Int
+
+effect Gfx
+  fn draw(x: Int) -> Unit

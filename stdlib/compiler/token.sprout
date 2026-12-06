@@ -52,6 +52,7 @@ export fn is_decl_keyword(text: String) -> Bool =
   || text == "instance"
   || text == "type"
   || text == "wrap"
+  || text == "effect"
 
 export fn eof_token(position: source.SourcePos) -> Token =
   Token(TokenEofKind, "", position)

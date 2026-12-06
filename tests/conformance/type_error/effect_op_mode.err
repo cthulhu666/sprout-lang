@@ -1,0 +1,1 @@
+effect operation `peek` of `Gfx` takes `h` as `borrowing`, but an operation has no parameter modes (docs/effect-handlers-v0.md §2) — remove `borrowing`

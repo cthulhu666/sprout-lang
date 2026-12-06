@@ -1,0 +1,7 @@
+module main
+
+# An operation's effect is its declaring label, so it takes no annotation of its own.
+
+effect Gfx
+  fn draw(x: Int) -> Unit !{IO}
+#~^ ERROR

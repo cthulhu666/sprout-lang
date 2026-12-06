@@ -1,0 +1,8 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5: an operation has no body to infer a parameter's type
+# from, so each is written.
+
+effect Gfx
+  fn draw(x) -> Unit
+#~^ ERROR

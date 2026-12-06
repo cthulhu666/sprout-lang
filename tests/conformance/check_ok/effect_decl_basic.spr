@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.15 items 3 and 5: an exported effect in another module, called
+# through an alias and through a selective import from unannotated functions. The
+# operation's label reaches the caller's inferred row, so no `!{...}` is written.
+
+import effectfix.gfx as gfx
+import effectfix.gfx (Gfx, frame_count)
+
+fn spin() = gfx.draw_cube(1.0, 2.0, 3.0, 0.5)
+
+fn frames() = frame_count()

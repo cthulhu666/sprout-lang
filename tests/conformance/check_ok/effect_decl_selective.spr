@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 3: a selective import naming the effect binds its label and
+# every operation, as naming a class binds its methods. Neither operation is listed.
+
+import effectfix.gfx (Gfx)
+
+fn spin() = draw_cube(1.0, 2.0, 3.0, 0.5)
+
+fn frames() = frame_count()

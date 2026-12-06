@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §4.1: an operation and a function of one name. The operation is
+# the second, so it is reported.
+
+fn draw(x: Int) -> Unit = ()
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+#~^ ERROR

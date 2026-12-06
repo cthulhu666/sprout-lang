@@ -1,0 +1,1 @@
+effect operation `run` of `Gfx` names the effect variable `!{e}` in its signature, but an operation's arrows may only be pure or `!{IO}` (docs/effect-handlers-v0.md §6.15) — write `!{IO}`

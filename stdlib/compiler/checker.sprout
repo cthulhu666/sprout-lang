@@ -347,6 +347,7 @@ fn stored_effect_var_error(decls: List ast.Decl, env: Dict String types.Scheme) 
 # The rest are exempt because they declare FUNCTION TYPES, which is where an
 # effect variable belongs:
 #   FnDecl, ClassDecl, InstanceDecl — signatures.
+#   EffectDecl — operation signatures; `infer.effect_op_fault` rejects an effect variable there.
 #   ExternFnDecl — a signature; its own rule lives in `infer.extern_decl_ok`.
 #   LetDecl — a value annotation; a top-level `let` must be pure (spec §5.2) and
 #     its effect annotation is discarded today, which is a separate open item.
@@ -364,6 +365,9 @@ fn stored_effect_var_in_decl(d: ast.Decl, env: Dict String types.Scheme) -> Mayb
   | ast.ClassDecl _ _ _ _ _ -> Nothing
   | ast.InstanceDecl _ _ _ _ _ -> Nothing
   | ast.AliasDecl _ _ _ _ -> Nothing
+  # An operation's signature is the declaration's own rule (`infer.effect_op_fault`), which
+  # rejects every effect variable it could carry; nothing is stored.
+  | ast.EffectDecl _ _ _ -> Nothing
 
 fn stored_in_wrap(tname: String, inner: ast.TypeExpr, pos: source.SourcePos,
                   env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =

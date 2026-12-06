@@ -1,0 +1,9 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5: the result of an operation is not linear either.
+
+type linear Handle = Handle Int
+
+effect Gfx
+  fn open() -> Handle
+#~^ ERROR

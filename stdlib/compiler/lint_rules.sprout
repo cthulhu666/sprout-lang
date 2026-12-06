@@ -1333,6 +1333,7 @@ fn decl_declared_type_name(d: ast.Decl) -> String =
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> ""
   | ast.LetDecl _ _ _ _ -> ""
   | ast.ClassDecl _ _ _ _ _ -> ""
+  | ast.EffectDecl _ _ _ -> ""
   | ast.InstanceDecl _ _ _ _ _ -> ""
 
 fn header_line_text(numbered: (Int, String)) -> String =

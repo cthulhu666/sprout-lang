@@ -1,0 +1,8 @@
+module main
+
+# effect_let_performs_label.spr with the call moved into a function.
+
+effect Gfx
+  fn frame_count() -> Int
+
+fn frames() = frame_count()

@@ -1,0 +1,1 @@
+`Gfx` is declared as an effect and as a type in this module, but a name in an import list must mean one thing — rename one of them

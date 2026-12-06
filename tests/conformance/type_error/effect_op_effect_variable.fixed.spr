@@ -1,0 +1,6 @@
+module main
+
+# effect_op_effect_variable.spr with `!{IO}` on the parameter's arrow.
+
+effect Gfx
+  fn run(f: Int -> Unit !{IO}) -> Unit

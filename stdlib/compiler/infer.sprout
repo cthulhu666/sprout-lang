@@ -5550,6 +5550,7 @@ export fn census_key(d: ast.Decl) -> Maybe String =
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
   | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
+  | ast.EffectDecl _ _ _ -> Nothing
   | ast.AliasDecl _ _ _ _ -> Nothing
   | ast.WrapDecl _ _ _ _ _ _ _ -> Nothing
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nothing
@@ -5721,6 +5722,7 @@ fn add_value_name(d: ast.Decl, acc: Set String) -> Set String =
 fn add_class_methods(d: ast.Decl, acc: Set String) -> Set String =
   match d with
   | ast.ClassDecl _ _ methods _ _ -> list_fold(\ (a, m) -> set_insert(class_method_name(m), a), acc, methods)
+  | ast.EffectDecl _ ops _ -> list_fold(\ (a, op) -> set_insert(ast.effect_op_name(op), a), acc, ops)
   | _ -> acc
 
 # The value a declaration defines whose type is known only once it is checked.
@@ -5733,6 +5735,7 @@ fn checked_value_name(d: ast.Decl) -> Maybe String =
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
   | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
+  | ast.EffectDecl _ _ _ -> Nothing
   | ast.InstanceDecl _ _ _ _ _ -> Nothing
   | ast.AliasDecl _ _ _ _ -> Nothing
   | ast.WrapDecl _ _ _ _ _ _ _ -> Nothing
@@ -8174,6 +8177,7 @@ fn typecheck_decls_resolved(
     let Nothing = validate_constraints_all(decls, marker_names(types.class_marker_tag, env, set_from_list(collect_declared_class_names(decls, Nil)))) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_duplicate_params(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_duplicate_module_values(decls, dict_empty()) else Just(p, m) -> typed_ast.TypedErr(p, m)
+    let Nothing = check_effect_label_clashes(decls, dict_empty()) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_tyvar_instance_heads(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_instance_head_kinds(decls, alias_arity_map) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_instance_context_sizes(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
@@ -8259,6 +8263,7 @@ fn published_linear_type(decl: ast.Decl, env: Dict String types.Scheme,
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nothing
   | ast.LetDecl _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
+  | ast.EffectDecl _ _ _ -> Nothing
   | ast.InstanceDecl _ _ _ _ _ -> Nothing
   | ast.AliasDecl _ _ _ _ -> Nothing
 
@@ -8463,10 +8468,15 @@ fn alias_uses_in_decl(decl: ast.Decl, arities: Dict String Int) -> Maybe String 
   | ast.ClassDecl _ _ methods supers _ ->
       let Nothing = alias_uses_in_class_methods(methods, arities) else Just(e) -> Just(e)
       in alias_uses_in_constraints(supers, arities)
+  | ast.EffectDecl _ ops _ -> find_map(alias_uses_in_effect_op(arities, _), ops)
   | ast.InstanceDecl head ctx _ methods _ ->
       let Nothing = alias_uses_in_constraints(Cons(head, ctx), arities) else Just(e) -> Just(e)
       in alias_uses_in_instance_methods(methods, arities)
   | ast.LetDecl _ _ anno _ -> alias_uses_in_maybe_te(anno, arities)
+
+fn alias_uses_in_effect_op(arities: Dict String Int, op: ast.EffectOp) -> Maybe String =
+  match op with
+  | ast.EffectOp _ params result _ -> alias_uses_in_sig(params, Just(result), arities)
 
 fn alias_uses_in_class_methods(methods: List ast.ClassMethodSig,
                                arities: Dict String Int) -> Maybe String =
@@ -8701,6 +8711,7 @@ fn decl_constraint_error(classes: Set String, decl: ast.Decl) -> Maybe String =
       in maybe_or_else(validate_fn_constraints(constraints, name, classes, tvs), bound_sig_error(bounds, name, tvs))
   | ast.ExternFnDecl name params ret _ bounds _ _ -> bound_sig_error(bounds, name, fn_sig_tyvars(params, ret))
   | ast.ClassDecl name class_vars sigs supers _ -> class_decl_error(name, class_vars, sigs, supers, classes)
+  | ast.EffectDecl _ _ _ -> Nothing
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
   | ast.InstanceDecl constraint ctx bounds methods _ -> instance_decl_error(constraint, ctx, bounds, methods)
   | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
@@ -8973,6 +8984,7 @@ type NameOwner =
   | OwnedByCtor String
   | OwnedByWrap
   | OwnedByRecord
+  | OwnedByOp
 
 fn check_duplicate_module_values(decls: List ast.Decl, seen: Dict String NameOwner) -> Maybe(source.SourcePos, String) =
   match decls with
@@ -8987,6 +8999,7 @@ fn check_duplicate_module_values(decls: List ast.Decl, seen: Dict String NameOwn
           check_type_ctor_names(type_name, ctors, pos, rest, seen)
       | ast.WrapDecl name _ _ _ _ _ pos -> check_value_name(name, OwnedByWrap, pos, rest, seen)
       | ast.RecordDecl name _ _ _ _ _ pos -> check_value_name(name, OwnedByRecord, pos, rest, seen)
+      | ast.EffectDecl _ ops _ -> check_effect_op_names(ops, rest, seen)
       | _ -> check_duplicate_module_values(rest, seen)
 
 fn check_value_name(name: String, owner: NameOwner, pos: source.SourcePos, rest: List ast.Decl,
@@ -9028,6 +9041,16 @@ fn check_type_ctor_names(type_name: String, ctors: List ast.TypeConstructor, pos
       | Nothing -> check_type_ctor_names(type_name, more, pos, rest, dict_set(name, owner, seen))
   where owner = OwnedByCtor(type_name)
 
+# An operation is a top-level value of its module, reported at the operation.
+fn check_effect_op_names(ops: List ast.EffectOp, rest: List ast.Decl,
+                         seen: Dict String NameOwner) -> Maybe(source.SourcePos, String) =
+  match ops with
+  | Nil -> check_duplicate_module_values(rest, seen)
+  | Cons (ast.EffectOp name _ _ pos) more ->
+      match name_clash(name, OwnedByOp, pos, seen) with
+      | Just err -> Just(err)
+      | Nothing -> check_effect_op_names(more, rest, dict_set(name, OwnedByOp, seen))
+
 fn check_class_method_names(class_name: String, methods: List ast.ClassMethodSig, pos: source.SourcePos,
                             rest: List ast.Decl, seen: Dict String NameOwner) -> Maybe(source.SourcePos, String) =
   match methods with
@@ -9049,12 +9072,48 @@ fn value_label(owner: NameOwner) -> String =
   | OwnedByCtor type_name -> "a constructor of `" ++ string.after_last_dot(type_name) ++ "`"
   | OwnedByWrap -> "a wrap constructor"
   | OwnedByRecord -> "a record constructor"
+  | OwnedByOp -> "an effect operation"
 
 fn shared_method_message(method: String, class_name: String, other: String) -> String =
   `\`${method_display(method)}\` is declared by class ${class_name} and by ${other} in this module`
 
 # A method's name is canonical (`m.method`); every message shows it short.
 fn method_display(name: String) -> String = string.after_last_dot(name)
+
+# An effect label has a namespace of its own, but a selective import `(Gfx)` names one thing,
+# so a module may not declare a label and a type or class of one name
+# (docs/effect-handlers-v0.md §6.15 item 3). `seen` maps a name to the kind that declared it.
+fn check_effect_label_clashes(decls: List ast.Decl, seen: Dict String String) -> Maybe(source.SourcePos, String) =
+  match decls with
+  | Nil -> Nothing
+  | Cons decl rest ->
+      match namespace_entry(decl) with
+      | Nothing -> check_effect_label_clashes(rest, seen)
+      | Just (name, kind, pos) ->
+          match dict_get(name, seen) with
+          | Nothing -> check_effect_label_clashes(rest, dict_set(name, kind, seen))
+          | Just earlier ->
+              if earlier == "effect" || kind == "effect"
+              then Just((pos, effect_name_clash_message(name, if earlier == "effect" then kind else earlier)))
+              else check_effect_label_clashes(rest, seen)
+
+fn namespace_entry(decl: ast.Decl) -> Maybe (String, String, source.SourcePos) =
+  match decl with
+  | ast.TypeDecl name _ _ _ _ _ pos -> Just((name, "type", pos))
+  | ast.RecordDecl name _ _ _ _ _ pos -> Just((name, "type", pos))
+  | ast.AliasDecl name _ _ pos -> Just((name, "type", pos))
+  | ast.WrapDecl name _ _ _ _ _ pos -> Just((name, "type", pos))
+  | ast.ClassDecl name _ _ _ pos -> Just((name, "class", pos))
+  | ast.EffectDecl name _ pos -> Just((name, "effect", pos))
+  | ast.FnDecl _ _ _ _ _ _ _ _ -> Nothing
+  | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nothing
+  | ast.LetDecl _ _ _ _ -> Nothing
+  | ast.InstanceDecl _ _ _ _ _ -> Nothing
+
+fn effect_name_clash_message(name: String, other: String) -> String =
+  if other == "effect"
+  then `\`${string.after_last_dot(name)}\` is declared as an effect more than once in this module — rename one of them`
+  else `\`${string.after_last_dot(name)}\` is declared as an effect and as a ${other} in this module, but a name in an import list must mean one thing — rename one of them`
 
 # The short name as its own type, so it cannot stand in for the canonical name that
 # keys the schemes, or the reverse.
@@ -9596,6 +9655,7 @@ fn kind_node_key(d: ast.Decl) -> Maybe String =
   | ast.RecordDecl name _ _ _ _ _ _ -> Just("t:" ++ name)
   | ast.WrapDecl name _ _ _ _ _ _ -> Just("t:" ++ name)
   | ast.ClassDecl name _ _ _ _ -> Just("c:" ++ name)
+  | ast.EffectDecl _ _ _ -> Nothing
   | ast.FnDecl _ _ _ _ _ _ _ _ -> Nothing
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nothing
   | ast.LetDecl _ _ _ _ -> Nothing
@@ -9670,6 +9730,7 @@ fn kind_decl_deps(d: ast.Decl) -> List String =
   | ast.WrapDecl _ _ inner _ _ _ _ -> kind_te_deps(inner, Nil)
   | ast.ClassDecl _ _ methods supers _ ->
       kind_constraints_deps(supers, kind_methods_deps(methods, Nil))
+  | ast.EffectDecl _ _ _ -> Nil
   | ast.FnDecl _ _ _ _ _ _ _ _ -> Nil
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nil
   | ast.LetDecl _ _ _ _ -> Nil
@@ -9727,6 +9788,7 @@ fn kind_seed_one(d: ast.Decl, env: KindEnv, st: KindSt) -> (KindEnv, KindSt) =
   | ast.RecordDecl name params _ _ _ _ _ -> kind_seed_tycon(name, params, KType, env, st)
   | ast.WrapDecl name params _ _ _ _ _ -> kind_seed_tycon(name, params, KType, env, st)
   | ast.ClassDecl name vars _ _ _ -> kind_seed_class(name, vars, env, st)
+  | ast.EffectDecl _ _ _ -> (env, st)
   | ast.FnDecl _ _ _ _ _ _ _ _ -> (env, st)
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> (env, st)
   | ast.LetDecl _ _ _ _ -> (env, st)
@@ -9799,6 +9861,7 @@ fn kind_member(d: ast.Decl, env: KindEnv, st: KindSt) -> KindRead =
       kind_read_pure(kind_wrap_member(name, params, inner, env, st))
   | ast.ClassDecl name vars methods supers _ ->
       kind_class_member(name, vars, methods, supers, env, st)
+  | ast.EffectDecl _ _ _ -> KindReadOk(st, Nil)
   | ast.FnDecl _ _ _ _ _ _ _ _ -> KindReadOk(st, Nil)
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> KindReadOk(st, Nil)
   | ast.LetDecl _ _ _ _ -> KindReadOk(st, Nil)
@@ -9970,6 +10033,7 @@ fn kind_close_one(d: ast.Decl, env_g: KindEnv, st: KindSt, acc: KindEnv) -> Kind
   | ast.RecordDecl name _ _ _ _ _ _ -> kind_close_tycon(name, env_g, st, acc)
   | ast.WrapDecl name _ _ _ _ _ _ -> kind_close_tycon(name, env_g, st, acc)
   | ast.ClassDecl name _ _ _ _ -> kind_close_class(name, env_g, st, acc)
+  | ast.EffectDecl _ _ _ -> acc
   | ast.FnDecl _ _ _ _ _ _ _ _ -> acc
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> acc
   | ast.LetDecl _ _ _ _ -> acc
@@ -9997,6 +10061,7 @@ fn kind_derive_error(d: ast.Decl, env: KindEnv) -> Maybe String =
       kind_derive_params(name, params, ast.record_field_type_exprs(fields), derives, env)
   | ast.WrapDecl name params inner derives _ _ _ -> kind_derive_params(name, params, [inner], derives, env)
   | ast.ClassDecl _ _ _ _ _ -> Nothing
+  | ast.EffectDecl _ _ _ -> Nothing
   | ast.FnDecl _ _ _ _ _ _ _ _ -> Nothing
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nothing
   | ast.LetDecl _ _ _ _ -> Nothing
@@ -10047,8 +10112,13 @@ fn kind_decl_error(d: ast.Decl, env: KindEnv, arities: Dict String Int) -> Maybe
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
   | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
+  | ast.EffectDecl _ ops _ -> find_map(kind_effect_op_error(env, _), ops)
   | ast.AliasDecl _ _ _ _ -> Nothing
   | ast.WrapDecl _ _ _ _ _ _ _ -> Nothing
+
+fn kind_effect_op_error(env: KindEnv, op: ast.EffectOp) -> Maybe String =
+  match op with
+  | ast.EffectOp name params result _ -> kind_error_of(kind_check_fn(name, params, Just(result), Nil, env))
 
 fn kind_sig_scope(name: String) -> String =
   "in the signature of `" ++ string.after_last_dot(name) ++ "`"
@@ -11272,6 +11342,7 @@ fn pre_scan_fn_decls(decls: List ast.Decl, env: Dict String types.Scheme, alias_
       # Not here: both are registered at their module's start (group_plan,
       # typecheck_modules), or an instance would reach the modules checked before it.
       | ast.ClassDecl _ _ _ _ _ -> pre_scan_fn_decls(rest, env, alias_env)
+      | ast.EffectDecl _ _ _ -> pre_scan_fn_decls(rest, env, alias_env)
       | ast.InstanceDecl _ _ _ _ _ -> pre_scan_fn_decls(rest, env, alias_env)
       | ast.LetDecl name _ _ _ ->
           pre_scan_fn_decls(rest, dict_set(types.top_let_key(name), types.presence_marker, env),
@@ -11530,6 +11601,7 @@ fn placement(item: (Int, ast.Decl)) -> Placement =
   | (_, ast.FnDecl _ _ _ _ _ _ _ _) -> InSegment
   | (_, ast.InstanceDecl _ _ _ _ _) -> InSegment
   | (_, ast.ClassDecl _ _ _ _ _) -> AtModuleStart
+  | (_, ast.EffectDecl _ _ _) -> AtModuleStart
   | (_, ast.ExternFnDecl _ _ _ _ _ _ _) -> AtModuleStart
   | (_, ast.TypeDecl _ _ _ _ _ _ _) -> AtModuleStart
   | (_, ast.RecordDecl _ _ _ _ _ _ _) -> AtModuleStart
@@ -12319,6 +12391,16 @@ fn typecheck_decl(
         | Nothing ->
             TypedDeclOk(typed_ast.TPassThrough(decl),
               GlobalEnv(register_class(class_name, type_params, methods, superclasses, alias_env, global_env_dict(env))),
+              env_ftv, subst)
+  # Checked at its module's start, as a class is: its operations are in scope throughout.
+  | ast.EffectDecl label ops pos ->
+      do
+        lin <- unifier.get_lin_tables(state)
+        match effect_decl_error(label, ops, pos, alias_env, global_env_dict(env), lin) with
+        | Just (p, m) -> TypedDeclErr(p, m)
+        | Nothing ->
+            TypedDeclOk(typed_ast.TPassThrough(decl),
+              GlobalEnv(register_effect_ops(label, ops, alias_env, global_env_dict(env))),
               env_ftv, subst)
   | ast.InstanceDecl constraint inst_constraints head_bounds methods _ ->
       do
@@ -14382,6 +14464,107 @@ fn register_class(class_name: String, type_params: List String, methods: List as
   register_class_methods(type_params, methods, alias_env,
     register_class_method_markers(class_name, type_params, methods,
       register_superclass_markers(class_name, superclasses, env)))
+
+# ---------------------------------------------------------------------------
+# EffectDecl: operations as functions that perform the declaring label
+# ---------------------------------------------------------------------------
+
+# Each operation is bound as a class method is, with its arity: a scheme whose effect is the
+# label (docs/effect-handlers-v0.md §6.15 item 5).
+fn register_effect_ops(label: String, ops: List ast.EffectOp, alias_env: Dict String types.Type,
+                       env: Dict String types.Scheme) -> Dict String types.Scheme =
+  list_fold(\ (acc, op) -> register_effect_op(label, op, alias_env, acc), env, ops)
+
+fn register_effect_op(label: String, op: ast.EffectOp, alias_env: Dict String types.Type,
+                      env: Dict String types.Scheme) -> Dict String types.Scheme =
+  match op with
+  | ast.EffectOp name params result _ ->
+      with_method_arity(name, list_length(params),
+        bind_local_scheme(name, scheme_from_fn_parts(name, params, Just(result), Just([label]), alias_env), env))
+
+# `effect IO` redeclares the built-in label; an operation is checked as an extern is, since
+# neither has a body, with stricter limits: no type variable, parameter mode or linear type.
+fn effect_decl_error(label: String, ops: List ast.EffectOp, pos: source.SourcePos, alias_env: Dict String types.Type,
+                     env: Dict String types.Scheme, lin: linear_check.LinTables) -> Maybe(source.SourcePos, String) =
+  if string.after_last_dot(label) == "IO"
+  then Just((pos, "`effect IO` redeclares the built-in `IO` effect (docs/effect-handlers-v0.md §6.15) — choose another name"))
+  else find_map(effect_op_error(label, alias_env, linear_check.make_lin_env(env, lin), _), ops)
+
+fn effect_op_error(label: String, alias_env: Dict String types.Type, lin_env: linear_check.LinEnv,
+                   op: ast.EffectOp) -> Maybe(source.SourcePos, String) =
+  match op with
+  | ast.EffectOp name params result pos ->
+      map(\m -> (pos, m), effect_op_fault(effect_op_head(name, label), params, result,
+                                          scheme_from_fn_parts(name, params, Just(result), Just([label]), alias_env), lin_env))
+
+fn effect_op_head(name: String, label: String) -> String =
+  `effect operation \`${string.after_last_dot(name)}\` of \`${string.after_last_dot(label)}\``
+
+fn effect_op_fault(head: String, params: List ast.Param, result: ast.TypeExpr, scheme: types.Scheme,
+                   lin_env: linear_check.LinEnv) -> Maybe String =
+  let (param_types, result_type) = split_signature(types.scheme_type(scheme), list_length(params))
+  in find_map(identity,
+       [unwritten_param_fault(head, params),
+        map(effect_op_type_var_message(head, _), head_of(types.scheme_vars(scheme))),
+        map(effect_op_effect_var_message(head, _), head_of(types.scheme_effect_vars(scheme))),
+        find_map(effect_op_mode_fault(head, _), params),
+        linear_param_fault(head, params, param_types, lin_env),
+        linear_result_fault(head, result_type, lin_env)])
+
+fn head_of(xs: List a) -> Maybe a =
+  match xs with
+  | [x | _] -> Just(x)
+  | Nil -> Nothing
+
+# The parameters' types and the result, past `n` arrows; a zero-parameter operation is a thunk.
+fn split_signature(t: types.Type, n: Int) -> (List types.Type, types.Type) =
+  match (n, t) with
+  | (0, types.TThunk r _) -> (Nil, r)
+  | (0, _) -> (Nil, t)
+  | (_, types.TFunc p r _ _) ->
+      let (rest, result) = split_signature(r, n - 1)
+      in (Cons(p, rest), result)
+  | (_, _) -> (Nil, t)
+
+fn unwritten_param_fault(head: String, params: List ast.Param) -> Maybe String =
+  match params with
+  | Nil -> Nothing
+  | [ast.Param name Nothing _ | _] ->
+      Just(`${head} leaves the type of parameter \`${name}\` unwritten, but an operation's signature is written in full (docs/effect-handlers-v0.md §4.1) — write its type`)
+  | [_ | rest] -> unwritten_param_fault(head, rest)
+
+fn effect_op_type_var_message(head: String, v: String) -> String =
+  `${head} names the type variable \`${v}\`, but an operation has no type parameters (docs/effect-handlers-v0.md §2) — write a concrete type in its place`
+
+fn effect_op_effect_var_message(head: String, v: String) -> String =
+  `${head} names the effect variable \`!{${v}}\` in its signature, but an operation's arrows may only be pure or \`!{IO}\` (docs/effect-handlers-v0.md §6.15) — write \`!{IO}\``
+
+fn effect_op_mode_fault(head: String, p: ast.Param) -> Maybe String =
+  map(\word -> `${head} takes \`${ast.param_name(p)}\` as \`${word}\`, but an operation has no parameter modes (docs/effect-handlers-v0.md §2) — remove \`${word}\``,
+      mode_word(ast.param_mode_of(p)))
+
+fn mode_word(m: ast.ParamMode) -> Maybe String =
+  match m with
+  | ast.ModeDefault -> Nothing
+  | ast.ModeBorrowing -> Just("borrowing")
+  | ast.ModeConsuming -> Just("consuming")
+  | ast.ModeOnce -> Just("once")
+  | ast.ModeLocal -> Just("local")
+  | ast.ModeOnceLocal -> Just("once local")
+
+fn linear_param_fault(head: String, params: List ast.Param, tys: List types.Type,
+                      env: linear_check.LinEnv) -> Maybe String =
+  match (params, tys) with
+  | ([p | ps], [t | ts]) ->
+      if linear_check.holds_linear(t, env)
+      then Just(`${head} takes the linear parameter \`${ast.param_name(p)}: ${linear_check.type_text(t, env.env)}\`, but an operation may not take or return a linear value (docs/effect-handlers-v0.md §2) — use a type that is not linear`)
+      else linear_param_fault(head, ps, ts, env)
+  | _ -> Nothing
+
+fn linear_result_fault(head: String, t: types.Type, env: linear_check.LinEnv) -> Maybe String =
+  if linear_check.holds_linear(t, env)
+  then Just(`${head} returns the linear \`${linear_check.type_text(t, env.env)}\`, but an operation may not take or return a linear value (docs/effect-handlers-v0.md §2) — return a type that is not linear`)
+  else Nothing
 
 fn register_class_methods(type_params: List String, methods: List ast.ClassMethodSig,
                           alias_env: Dict String types.Type, env: Dict String types.Scheme) -> Dict String types.Scheme =

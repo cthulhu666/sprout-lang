@@ -1,0 +1,9 @@
+module main
+
+# effect_op_duplicate.spr with the second operation renamed.
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+
+effect Canvas
+  fn paint(x: Int) -> Unit

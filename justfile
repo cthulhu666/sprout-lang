@@ -431,7 +431,7 @@ debug-run file: bootstrap-from-seed
 
 # Run all stdlib + compiler-stage tests (stage-1).
 [group('test')]
-test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-executable-errors test-emit-errors test-conformance-run test-package-resolution dict-invariant-gate test-front-end-agreement test-renaming-termination
+test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-check-ok test-executable-errors test-emit-errors test-conformance-run test-package-resolution dict-invariant-gate test-front-end-agreement test-renaming-termination
 
 # MANUAL, not a gate: runs the whole suite under an instrumented compiler plus every test binary (long).
 # Compiler, stdlib and C runtime coverage from `just test`'s inputs, in build/coverage/results.
@@ -1471,6 +1471,50 @@ linear-grid-drift:
   done
   diff -r "$TMPD/want/tests/conformance" "$have"
   echo "linear-grid-drift ✓"
+
+# Positive check gate: each tests/conformance/check_ok/<n>.spr must pass `--phase check` with no
+# `ERROR` and exit 0. For a program that type-checks but cannot run, which `run/` cannot hold
+# and `type_error/` holds only as a `.fixed.spr`. A module a fixture imports lives under
+# check_ok/roots, a package root.
+[group('test')]
+test-check-ok: bootstrap-from-seed (_test-accept "build/compile_driver_bin_stage1" "check_ok" "check-ok")
+
+[private]
+_test-accept stage dir noun:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  STAGE="{{stage}}"
+  source scripts/test_lib.sh
+  TEST_TO="$(test_timeout)" || exit 1
+  if [[ ! -x "./$STAGE" ]]; then
+    echo "ERROR: $STAGE not found" >&2; exit 1
+  fi
+  failed=0
+  total=0
+  for spr in tests/conformance/{{dir}}/*.spr; do
+    [ -f "$spr" ] || continue
+    total=$((total + 1))
+    name="$(basename "${spr%.spr}")"
+    echo "==> $name"
+    rc=0
+    out="$(limited "$TEST_TO" "./$STAGE" --phase check "{{stdlib_root}}" --package-root tests/conformance/{{dir}}/roots "$spr" 2>&1)" || rc=$?
+    if [[ $rc -eq 142 ]]; then
+      echo "  TIMEOUT after ${TEST_TO}s"; failed=$((failed + 1))
+    elif [[ $rc -ne 0 ]] || has "$out" 'ERROR'; then
+      echo "  FAILED: $(grep -m1 'ERROR' <<<"$out" || echo "exit $rc")"; failed=$((failed + 1))
+    else
+      echo "  OK (accepted)"
+    fi
+  done
+  echo ""
+  if [ "$total" -eq 0 ]; then
+    echo "==> no {{noun}} fixtures found" >&2; exit 1
+  fi
+  if [ "$failed" -gt 0 ]; then
+    echo "==> $failed {{noun}} fixture(s) FAILED"
+    exit 1
+  fi
+  echo "==> All {{noun}} fixtures accepted as expected"
 
 # Stage-1 negative parse gate: tests/conformance/parse_error/<n>.spr must be
 # rejected at parse time with the diagnostic substring in <n>.err.
@@ -4957,6 +5001,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "linear-grid|test-linear-grid"
     "linear-grid-drift|linear-grid-drift"
     "parse-errors|test-parse-errors"
+    "check-ok|test-check-ok"
     "executable-errors|test-executable-errors"
     "emit-errors|test-emit-errors"
     "example-canary|run-example-canary"

@@ -1,0 +1,7 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5: an operation has no type parameters (§2 non-goal 5).
+
+effect Box
+  fn put(x: a) -> Unit
+#~^ ERROR

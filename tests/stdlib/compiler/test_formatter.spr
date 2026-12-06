@@ -177,5 +177,16 @@ fn main() -> Unit !{IO} =
     check_eq("lint_tokens: unformatted and missing newline",
       shared_issue_count("let x=1"), 2),
     check_eq("lint_tokens: bad tokenization still lints lines",
-      shared_issue_count("let s = \"abc  \n"), 2)
+      shared_issue_count("let s = \"abc  \n"), 2),
+
+    # An effect declaration (docs/effect-handlers-v0.md §4.1) is formatted as a class is: a
+    # formatted one is unchanged, and the operations take the usual spacing.
+    check_eq("effect declaration round-trips",
+      formatter.format_source("export effect Gfx\n  fn draw(x: Int, y: Int) -> Unit\n  fn frames() -> Int\n"),
+      "export effect Gfx\n  fn draw(x: Int, y: Int) -> Unit\n  fn frames() -> Int\n"),
+    check_eq("effect operations are spaced",
+      formatter.format_source("effect Gfx\n  fn draw(x:Int,y:Int)->Unit\n"),
+      "effect Gfx\n  fn draw(x: Int, y: Int) -> Unit\n"),
+    check_eq("a formatted effect declaration lints clean",
+      issue_count("effect Gfx\n  fn draw(x: Int) -> Unit\n"), 0)
   ])

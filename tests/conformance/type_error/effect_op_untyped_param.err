@@ -1,0 +1,1 @@
+effect operation `draw` of `Gfx` leaves the type of parameter `x` unwritten, but an operation's signature is written in full (docs/effect-handlers-v0.md §4.1) — write its type

@@ -509,6 +509,21 @@ fn first_param_at(key: String, type_params: List String, d: Dict String String) 
   | Nil -> d
   | [p | _] -> dict_set(key, p, d)
 
+# The first effect a program declares, with its position. Effect handlers are not compiled yet
+# (docs/effect-handlers-v0.md §10, S5), so every path past the check refuses such a program; the
+# gate keys on the declaration, since an operation has no code until then.
+export fn first_declared_effect(prog: TypedProgram) -> Maybe (String, source.SourcePos) =
+  match prog with
+  | TypedProgram decls -> find_map(declared_effect_of, decls)
+
+fn declared_effect_of(d: TypedDecl) -> Maybe (String, source.SourcePos) =
+  match d with
+  | TPassThrough (ast.EffectDecl name _ pos) -> Just((name, pos))
+  | _ -> Nothing
+
+export fn effect_not_compiled_message(label: String) -> String =
+  `effect \`${label}\` is declared, but effect handlers are not compiled yet (docs/effect-handlers-v0.md §10, S5)`
+
 # ---------------------------------------------------------------------------
 # Result types for the typed pipeline
 # ---------------------------------------------------------------------------

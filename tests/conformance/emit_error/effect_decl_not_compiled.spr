@@ -1,0 +1,11 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 10: a program that declares an effect type-checks and does
+# not compile until S5. The gate keys on the declaration, not on a perform: nothing here
+# calls an operation.
+
+effect Gfx
+#~^ ERROR
+  fn draw(x: Int) -> Unit
+
+fn main() -> Unit !{IO} = print("hi")

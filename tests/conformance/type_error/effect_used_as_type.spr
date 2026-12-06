@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 3: a label has a namespace of its own beside types, so a
+# type position that names one is rejected rather than read as an unknown type.
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+
+fn show(g: Gfx) -> Unit = ()
+#~^ ERROR

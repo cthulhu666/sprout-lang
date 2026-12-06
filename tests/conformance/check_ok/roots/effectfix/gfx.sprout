@@ -1,0 +1,7 @@
+module effectfix.gfx
+
+# An exported effect: the label and its operations reach an importer together.
+
+export effect Gfx
+  fn draw_cube(x: Double, y: Double, z: Double, size: Double) -> Unit
+  fn frame_count() -> Int

@@ -492,6 +492,14 @@ let layout_class_effect_sig =
   "class Runner a\n" ++
   "  fn run(v: a) -> Unit !{IO}\n"
 
+# An effect body is layout-only; its `!{IO}` is an annotation, never a body brace, and the
+# declaration scan ends at `effect` as at any declaration keyword.
+let effect_decl_source =
+  "class Marker a\n" ++
+  "\n" ++
+  "effect Gfx\n" ++
+  "  fn each(f: Int -> Unit !{IO}) -> Unit\n"
+
 let brace_in_string =
   "fn snippet() -> String = \"class Foo { fn f(x: Int) -> Int }\"\n"
 
@@ -1049,6 +1057,9 @@ fn main() -> Unit !{IO} =
       count_by_rule(lint_rules.lint_ast(instance_head_effect), "deprecated-brace-body"), 0)
     assert_eq(state, "effect annotation in a class method sig: no finding",
       count_by_rule(lint_rules.lint_ast(layout_class_effect_sig), "deprecated-brace-body"), 0)
+
+    assert_eq(state, "an effect declaration after a class: no findings",
+      list_length(lint_rules.lint_ast(effect_decl_source)), 0)
 
     # A string literal is a single token, so the scan cannot see into one — but
     # this file itself is full of brace snippets inside strings and is staged

@@ -1,0 +1,8 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 5: an operation has no body, so an effect variable on a
+# parameter's arrow would let a caller's effect run behind the operation (§6.5's `io_apply`).
+
+effect Gfx
+  fn run(f: Int -> Unit !{e}) -> Unit
+#~^ ERROR

@@ -397,6 +397,18 @@ expect_has "method scope: importing a hidden class's method names the class" \
   '`peek` is a method of class `Hidden`, which is not exported' \
   -- --package-root "$PKG_ROOT" "$FIX/app_import_hidden_method.spr"
 
+# An operation is exported with its effect (spec-v0 §8.7), so importing one of an
+# unexported effect points at the effect, and the effect's own name is not importable.
+expect_has "effect scope: importing a hidden effect's operation names the effect" \
+  "effect scope: expected the diagnostic to name effect \`Hidden\`" \
+  '`poke` is an operation of effect `Hidden`, which is not exported' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_import_hidden_effect_op.spr"
+
+expect_has "effect scope: an unexported effect cannot be imported" \
+  "effect scope: expected the unexported effect to be rejected" \
+  '`Hidden` is declared in module `demo.effect_hidden` but not exported' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_import_hidden_effect.spr"
+
 # A record's constructor is named after its type, so an abstract record and a sum
 # constructor of the same name are one constructor declared twice. Rejected in the
 # declaring module; without the rule the sum's exported `Token` bound to the same

@@ -1,0 +1,10 @@
+# effect-handlers-v0.md §6.15 item 4: a headerless file's module is `$entry`, so the label
+# is `$entry.Gfx`, which is still a label.
+
+effect Gfx
+  fn draw_cube(x: Double, y: Double) -> Unit
+  fn frame_count() -> Int
+
+fn spin() = draw_cube(1.0, 2.0)
+
+fn frames() = frame_count()

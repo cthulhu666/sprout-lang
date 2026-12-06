@@ -1,0 +1,6 @@
+module main
+
+# An effect body starts on the line after its head, as a class body does.
+
+effect Gfx fn draw(x: Int) -> Unit
+#~^ ERROR

@@ -1,0 +1,1 @@
+`effect IO` redeclares the built-in `IO` effect (docs/effect-handlers-v0.md §6.15) — choose another name

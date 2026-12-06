@@ -1,0 +1,1 @@
+An effect declaration needs at least one operation — write `fn name(params) -> Type` lines indented below its head
