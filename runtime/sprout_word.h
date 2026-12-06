@@ -18,7 +18,6 @@ typedef enum {
   SPROUT_HEAP_OBJ = 1,
   SPROUT_HEAP_CLOSURE = 2,
   SPROUT_HEAP_VECTOR = 3,
-  SPROUT_HEAP_MAP = 4,
   SPROUT_HEAP_BYTES = 5,
   SPROUT_HEAP_BUILDER = 6,
   SPROUT_HEAP_TUPLE = 7,
@@ -91,7 +90,7 @@ static inline SproutStr sprout_str_of_word_in(long long w, const char* caller) {
 }
 #define sprout_str_of_word(w) sprout_str_of_word_in((w), __func__)
 
-/* A non-String pointer (object, vector, closure, map, task, channel) becoming a Sprout word. The
+/* A non-String pointer (object, vector, closure, task, channel) becoming a Sprout word. The
  * gate rejects a char pointer here: a String leaves through sprout_str_word. */
 static inline long long sprout_ptr_word(const void* p) {
   return (long long)(uintptr_t)p;

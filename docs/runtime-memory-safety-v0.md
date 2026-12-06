@@ -140,8 +140,7 @@ Notes:
 - `double_to_string`: the first of `%.15g` to `%.17g` that reads back, over libc `snprintf` and
   `strtod`.
 - `map_*`: the AVL tree behind `Dict` and `Set` was here (`dict_get` has 332 compiler call sites).
-  It is Sprout now (the prelude's weight-balanced tree, ordmap-v0 stage 3); the C is unreferenced
-  until it is deleted (BACKLOG **Delete the C map**).
+  It is Sprout now (the prelude's weight-balanced tree, ordmap-v0 stage 3), and the C is deleted.
 - The representation primitives and the compiler-emitted builtins listed above.
 
 Steps:

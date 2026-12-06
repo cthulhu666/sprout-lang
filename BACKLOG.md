@@ -2836,14 +2836,6 @@ acting.
   `long long` definitions; the Sprout-side gate no longer does. Delete the C, then
   `just c-runtime-test`. Not dead: `read_int_lines`, `string_join_newlines`,
   `sprout_gc_push_ptr_root`, `sprout_chan_make_*` (C tests or the scheduler call them).
-- [ ] `P3` **Delete the C map.** `Dict` and `Set` are the prelude's tree (ordmap-v0 stage 3, A1), so
-  nothing calls `map_empty`, `map_get`, `map_set`, `map_remove`, `map_size`, `map_keys`,
-  `map_nth_key`, `map_nth_value` or the 3 `_unboxed` twins. Delete them and `bst_*` from
-  `runtime/sprout_runtime.c`, `SPROUT_HEAP_MAP` (`sprout_word.h`), the `map=` fields of the census
-  and `SPROUT_DEBUG_ALLOC` and their readers (`rooting_cost_gate.sh`, `test_bench_vm.sh`,
-  `gc_free_trace.py`, debugging.md, compiler-internals.md, runtime-facts-v0), and the map cases of
-  the C tests (`map_key_survival.c` goes). C only, no reseed. Only after A2a passes ordmap-v0
-  §6.1; then `just ci-fast-gates`, `c-runtime-test-asan`, `just linux-smoke`.
 - [ ] `P3` **46 compiler comments cite `codegen.sprout`, deleted 2026-07-12 in `5f29b9da`.** Spread
   over `ast_to_ir` (31), `ir_lowering` (7), `sprout_ir` (6), `type_kind` and `field_kinds` (1 each),
   mostly as "mirrors codegen.sprout:<fn>" provenance notes whose target cannot be opened. They read

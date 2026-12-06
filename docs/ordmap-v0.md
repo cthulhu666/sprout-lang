@@ -190,9 +190,8 @@ Bridge, step 1).
   tests move onto `Dict` and `Set`. No `Foldable (Dict k)`: it would make `member` and `any` type-check over
   the values (`member("k", d)` silently tests values), and collections-surface-v0 lists it as a non-goal.
   `group_by` waits for list-toolkit-v0's `NonEmpty` groups.
-- **B: delete the C map**, only after A2a passes §6.1 (BACKLOG **Delete the C map**): `bst_*`, the 11
-  functions, `SPROUT_HEAP_MAP`, the `map=` census fields and their readers, and the C tests that use them.
-  C only, no reseed.
+- ~~**B: delete the C map**~~ landed: `bst_*`, the 11 functions, `SPROUT_HEAP_MAP`, the `map=` census
+  fields and their readers, and the C tests that used them. C only, no reseed.
 - **If A2a fails §6.1**, A1 stays (the `String`-keyed tree), B still lands, and generic keys wait on the
   lever, recorded here.
 - **Closes.** A1: the P3 **`Dict` and `Set` box their map** and the P2 **`Dict` order is relied on but

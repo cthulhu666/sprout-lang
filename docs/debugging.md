@@ -217,9 +217,9 @@ but the first is verbatim — the cycle line is elided at each `...`, since its 
 
 ```
 [sprout gc] cycle=140 reason=threshold threshold=136698 ... live=38413 ... swept=98285 elapsed_us=4347 arena_regions=8 overflow_regions=0 walked=253364
-[sprout gc]   types: obj=31029 closure=0 vec=0 map=697 ref=5 cstr=6640(34.5KB) bytes=0 builder=0 tuple=42
+[sprout gc]   types: obj=31029 closure=0 vec=0 ref=5 cstr=6640(34.5KB) bytes=0 builder=0 tuple=42
 [sprout gc]   offheap: intern=5770(190.4KB)
-[sprout alloc] sprout_obj=5149588 closure=59263 vector=1983 map=168070 bytes=40 builder=0 arena_bytes=175114064 offarena_bytes=3834302 intern=5830 intern_bytes=196822 gc_swept=5914965 gc_cycles=141 gc_walked=15776682
+[sprout alloc] sprout_obj=5149588 closure=59263 vector=1983 bytes=40 builder=0 arena_bytes=175114064 offarena_bytes=3834302 intern=5830 intern_bytes=196822 gc_swept=5914965 gc_cycles=141 gc_walked=15776682
 ```
 
 The line also ends in `closure_apply=<n>` (older output lacks it): closure values applied. `closure=`
@@ -240,7 +240,7 @@ counted in `free`.
 **Read the two byte totals before concluding anything from the counts.** Every other field on that
 line is a COUNT, and a count cannot see a shape bug: right-nested `++` and `string_concat_many`
 allocate the same number of objects and differ only in bytes copied. That is not hypothetical — it
-cost 1.8 GB of compile memory while `sprout_obj`, `map` and `gc_swept` all stayed flat
+cost 1.8 GB of compile memory while `sprout_obj` and `gc_swept` both stayed flat
 ([compiler-internals.md](compiler-internals.md) §Render IR text).
 
 **The two are different allocators, and each sees only its own.** `arena_bytes` is the GC arena:
@@ -252,10 +252,11 @@ and not the other reproduces the same blind spot one allocation class over. On a
 `offarena_bytes` adds the requested size, so a buffer regrown n times scores the sum of its sizes:
 doubling stays near 2n, a quadratic regrowth does not.
 
-**`map=N` in the census is N Dict/Set ENTRIES, one `BSTNode` each** — there is no branching factor,
-so a resident dictionary's mark cost is its entry count at ~100 ns apiece. A census dominated by
-`map` that is *flat cycle to cycle* is resident data, not churn; one that climbs and resets is a
-shape bug. Same field, opposite diagnosis.
+**A `Dict`/`Set` entry is one `obj=` in the census** (a `DictBin` node of the prelude's
+tree), so a resident dictionary's mark cost is its entry count at ~100 ns apiece. A census
+dominated by `obj` that is *flat cycle to cycle* is resident data, not churn; one that climbs and
+resets is a shape bug. Same field, opposite diagnosis. (The C map had a `map=` field of its own;
+it went with the map.)
 
 **`intern` is not in the census's universe, which is why it has its own line.** Interned strings
 (env, argv, terminal key tokens) live in a permanent malloc'd table outside the arena, so they are

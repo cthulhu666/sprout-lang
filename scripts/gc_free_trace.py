@@ -29,7 +29,7 @@ import lldb
 _hist = {}        # payload_ptr -> [(event, order, kind, [frames])]
 _order = [0]
 # Maps SproutHeapKind enum values to human-readable names.
-_KINDS = {0: "FREE", 1: "OBJ", 2: "CLOSURE", 3: "VECTOR", 4: "MAP",
+_KINDS = {0: "FREE", 1: "OBJ", 2: "CLOSURE", 3: "VECTOR",
           5: "BYTES", 6: "BUILDER", 7: "TUPLE", 8: "RANGE", 9: "REF",
           10: "CSTR", 0xFF: "POISON"}
 

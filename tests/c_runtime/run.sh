@@ -360,7 +360,7 @@ for sel in intern distinct arity weak; do
   done
 done
 
-echo "==> c runtime: the intern table is reported, and map keys do not grow it"
+echo "==> c runtime: the intern table is reported, and computed strings do not grow it"
 # The only account of a permanent, off-arena allocation. See the file header for
 # why the assertion is a DIFFERENCE between two runs rather than an absolute.
 compile intern_table_report.c "$TMP_DIR/intern_table_report" -O0 -g
@@ -387,19 +387,12 @@ r=$(intern_of repeated)
   cat "$TMP_DIR/intern_distinct.err" >&2
   exit 1
 }
-# 2000 computed keys against one reused key: the table must not grow with the
-# keys, so the gap stays near 0, not near 1999.
+# 2000 computed strings against one reused string: the table must not grow with
+# them, so the gap stays near 0, not near 1999.
 gap=$(( d - r ))
 if [ "$gap" -gt 50 ]; then
-  echo "  intern= grew by $gap between 2000 distinct keys and one repeated key" >&2
-  echo "  (distinct=$d repeated=$r); expected ~0. map_set is still interning its keys." >&2
-  exit 1
-fi
-# Removing 2000 keys the map does not hold must not grow it either.
-x=$(intern_of remove)
-if [ -z "$x" ] || [ $(( x - r )) -gt 50 ]; then
-  echo "  removing 2000 absent keys grew intern= to $x (repeated=$r); expected ~$r." >&2
-  echo "  map_remove is still interning its keys." >&2
+  echo "  intern= grew by $gap between 2000 distinct strings and one repeated string" >&2
+  echo "  (distinct=$d repeated=$r); expected ~0. int_to_string is interning its result." >&2
   exit 1
 fi
 # The census reports the table too, on its own line and labelled off-heap, so a
@@ -489,27 +482,8 @@ run_hdrcheck_case json_regex_strings json-regex
 echo "==> c runtime: analysis result builders leave well-formed (HDRCHECK), also under GC stress"
 run_hdrcheck_case analysis_strings analysis
 
-echo "==> c runtime: vectors, map nodes, closures and tuples leave well-formed (HDRCHECK), also under GC stress"
+echo "==> c runtime: vectors, closures and tuples leave well-formed (HDRCHECK), also under GC stress"
 run_hdrcheck_case container_words containers
-
-echo "==> c runtime: a map key held only by the map survives collection"
-# Every allocation collects (SPROUT_GC_STRESS=1, set by the case itself). A freed
-# key is caught by the case's own byte and lookup round-trip, not by the sanitizer:
-# GC slots sit in unpoisoned arena chunks, and the sweep only overwrites word 0.
-MKS="$TMP_DIR/map_key_survival"
-compile_sanitized map_key_survival.c "$MKS"
-for lineage in 0 1; do
-  SPROUT_GC_LINEAGE="$lineage" ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" \
-    "$MKS" > "$TMP_DIR/mks.out" 2> "$TMP_DIR/mks.err" || {
-    echo "  map key survival failed (SPROUT_GC_LINEAGE=$lineage):" >&2
-    cat "$TMP_DIR/mks.out" "$TMP_DIR/mks.err" >&2
-    exit 1
-  }
-  grep -q "^map-key-survival$" "$TMP_DIR/mks.out" || {
-    echo "  map key survival did not run to completion (SPROUT_GC_LINEAGE=$lineage)" >&2
-    exit 1
-  }
-done
 
 echo "==> c runtime: the generational write barrier records an old object once; age saturates at 15"
 # gen_barrier.c includes sprout_runtime.c to reach the static remembered set, so only the other TUs link.
