@@ -121,7 +121,7 @@ A spanless error in stdlib or the compiler is a bug. Locations are the differenc
 Public-facing functions place the collection / receiver / "thing being acted on" in the **last** parameter position.
 
 - `fn vec_get(index: Int, vec: Vec a) -> Maybe a` ✓
-- `fn dict_get(key: String, dict: Dict v) -> Maybe v` ✓
+- `fn dict_get(key: k, dict: Dict k v) -> Maybe v where Ord k` ✓
 - `fn add_format_issue(issues: List LintIssue, src: String) -> List LintIssue` ✗ — `issues` should be last.
 
 The convention prevents nested expressions like the current `lint_source` five-call chain from becoming illegible, and it keeps `|>` available to callers who want it.

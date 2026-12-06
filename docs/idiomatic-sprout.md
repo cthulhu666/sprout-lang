@@ -13,7 +13,7 @@ whole block to its `else`; the happy path lands unindented at the bottom.
 
 ```sprout
 # Nested — the shape to avoid:
-fn build(ret_te: Maybe TypeExpr, ret_ty: Type, theta: Dict Type) -> Dict Type =
+fn build(ret_te: Maybe TypeExpr, ret_ty: Type, theta: Dict String Type) -> Dict String Type =
   match ret_te with
   | Nothing -> theta
   | Just te ->
@@ -22,7 +22,7 @@ fn build(ret_te: Maybe TypeExpr, ret_ty: Type, theta: Dict Type) -> Dict Type =
       | Just theta1 -> theta1
 
 # Idiomatic — two guard lines, flat:
-fn build(ret_te: Maybe TypeExpr, ret_ty: Type, theta: Dict Type) -> Dict Type =
+fn build(ret_te: Maybe TypeExpr, ret_ty: Type, theta: Dict String Type) -> Dict String Type =
   let Just te     = ret_te                      else theta
       Just theta1 = match_te(te, ret_ty, theta) else theta
   in theta1
@@ -160,9 +160,10 @@ count(is_err, results)                       # vs. a match whose arms are true/f
 `is_just(m)` and then unwrapping `m` asks twice; `match` once. A key's presence
 in a `Dict` is `dict_member`, which says what you mean.
 
-A `Dict` takes `String` keys only. For a map keyed by an `Int`, a tuple or a `deriving (Ord)`
-type, use `stdlib.ordmap` (`ordmap.get(key, m)`, `ordmap.set(key, value, m)`), and
-`stdlib.ordset` for a set: no `int_to_string` per access, and `ordmap.keys` is in key order.
+A `Dict k v` and a `Set a` take any key with an `Ord` instance: `String`, `Int`, a tuple, a
+`deriving (Ord)` type. Key an `Int` map by the `Int` (`dict_set(10, v, d)`), not by `int_to_string`;
+`dict_keys` and `dict_entries` come out in key order, `9` before `10`. A dict literal
+`{foo: 1}` has `String` keys.
 
 `map` and `and_then` work over any `Functor`/`Monad` — `Maybe`, `Result`, and
 `List` — so the same two names cover every container; `Result` adds

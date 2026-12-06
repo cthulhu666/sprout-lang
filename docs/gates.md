@@ -886,8 +886,10 @@ degenerate tree only recurses to its height, so a test that compares entries see
   balance bound (delta 3, ratio 2), `entries`, `keys`, `values`, `get` on every model key and the size. The
   steps are random set/remove walks, ascending, descending and zigzag builds, each drained in two orders,
   `++` and `set_union` and `set_diff` over every pairing of empty, 1, 2, 5, 17, 40 and 90 entries,
-  `from_list`, `fmap` and the `Filterable` functions, and the prefix scan. It tests the shipped code, not
-  a copy of it.
+  `from_list`, `fmap` and the `Filterable` functions, and the prefix scan. The model code is generic in the
+  key: the walks, the `++` grid and the `Set` walks and grid run again on `Int` keys from `-space/2` up, so
+  an order that compared keys as text would disagree with the model. It tests the shipped code, not a copy
+  of it.
 - **alloc.** `dict_remove` and `set_remove` of an absent key return their input: the runtime's
   `SPROUT_DEBUG_ALLOC` counters (`sprout_obj`, `closure`, `vector`, `arena_bytes`) match across two runs of
   `tests/dict_invariant/absent_remove.spr` that differ only in 0 and 1000 removes. On the C-map prelude the
@@ -897,7 +899,9 @@ Red-verified 2026-12-06 with `SPROUT_DICT_GATE_PLANT`, which breaks the stand-in
 `size` (`dtree_bin` stores `+ 2`) aborts the corpus in `dtree_balance`'s panic arm ("double_left without a
 middle subtree"), `balance` (`6 * sl` for `3 * sl`) fails 2980 of 5256 steps, `rotation` (`9 * dtree_size(rr)`
 for `2 *`) fails 564. A plant that matches nothing exits non-zero, so a prelude edit that moves the text it
-breaks cannot turn the check vacuous silently. Never set in CI.
+breaks cannot turn the check vacuous silently. Never set in CI. Re-run on the generic tree (A2a, 8340
+steps with the `Int` half): `size` aborts the corpus the same way, `balance` fails 4343 steps, `rotation`
+fails 669.
 
 ## Compiling one long block — `just rooting-cost-gate`
 
