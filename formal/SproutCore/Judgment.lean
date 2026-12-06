@@ -455,8 +455,9 @@ def FnWit.entryOut (w : FnWit) : String × Binding := (w.f.name, .fn w.f.params.
 /-- A member's body, in the group's context `Δ`. spec §7 rule 15: the written variables are
 skolems, so the body leaves them abstract; rule 11 and rule 8: the body's effect is at most the
 declared one, and its type flows into the declared return type; rule 16: `τ` is the arrow the
-parameters and the return type make. -/
+parameters and the return type make; spec §5.1: the parameters are named at most once. -/
 def MemberOk (V : VTab) (Δ : Ctx) (w : FnWit) : Prop :=
+  (w.f.params.map (·.1)).Nodup ∧
   ∃ (ps : List Ty) (r : Ty) (e : Eff) (tb : Ty) (eb : Eff),
     ParamsTy w.σ w.f.params ps ∧ RetTy w.σ w.f.sig r e ∧ w.τ = mkArr ps r e ∧
     HasType V (bindParams Δ ((w.f.params.map (·.1)).zip ps)) w.f.body tb eb ∧

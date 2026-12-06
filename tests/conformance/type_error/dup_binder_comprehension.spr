@@ -1,0 +1,5 @@
+# A comprehension generator's pattern.
+
+fn pick(xs: List (Int, Int)) -> List Int =
+  [a for (a, a) in xs]
+#~^ ERROR

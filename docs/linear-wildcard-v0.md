@@ -22,6 +22,10 @@ Use is syntactic (§5.8): the scrutinee is referenced once, so the binder rules 
 With `Wrap TcpConnection`, shape `c` leaks a file descriptor and looks deliberate. Shape `d` is
 also inconsistent: the same `let _ = open(1)` in a `do` block is rejected.
 
+A repeated binder drops a value the same way: `match (open(1), open(2)) with | (a, a) -> ...`
+named only the second one, because the checker keys binders by name. Spec §5.5 now rejects a
+pattern that binds a name twice, so this is not a case for the `_` rule.
+
 ## 2. Goals and non-goals
 
 Goals:

@@ -1,0 +1,6 @@
+# The pattern of a `let p = try e`.
+
+fn pick(r: Result String (Int, Int)) -> Result String Int =
+  let (a, a) = try r
+#~^ ERROR
+  in Ok(a)
