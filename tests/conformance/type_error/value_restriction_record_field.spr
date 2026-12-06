@@ -1,0 +1,8 @@
+# A record literal is a value only when every field is; a call in a field makes it a non-value.
+
+type Box a = (items: List a)
+
+let b = Box(items = list_reverse(Nil))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

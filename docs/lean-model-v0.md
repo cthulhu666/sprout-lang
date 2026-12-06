@@ -141,9 +141,10 @@ everywhere (spec §3). `print` is out: it needs `ToString`.
   recursive group, or one that reads itself, is rejected (§7 rule 16). The printer still writes
   `let`s first.
 - A top-level `let` generalises only when its initialiser is a syntactic value (§5.2, the value
-  restriction; `Expr.isValue` in `Syntax.lean`, `is_syntactic_value` in `infer.sprout`). Any other
+  restriction; `Expr.isValue` in `Syntax.lean`, `is_syntactic_value` in `ast.sprout`). Any other
   initialiser whose type keeps a free variable is rejected (`value-restriction`), and
-  `GroupTy.letG` carries the same premise.
+  `GroupTy.letG` carries the same premise. The model has no records, so `Expr.isValue` has no
+  record-literal or field-read case; the compiler's predicate does.
 - Exhaustiveness is per column (§5.5). Top-level unreachable branches are an error (§5.5,
   "Unreachable top-level branches").
 - Linearity: a declared `linear` ADT; a type that contains one structurally, not through an arrow

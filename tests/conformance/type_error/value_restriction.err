@@ -1,1 +1,1 @@
-value restriction: non-value binding 'main.cell' has an ambiguous polymorphic type
+value restriction: non-value binding 'main.cell' has an ambiguous polymorphic type stdlib.mutable.MutVec List a; bind a value or add a concrete type annotation

@@ -1212,6 +1212,13 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `sentinel_name`), 35 fixtures testing the nullary-`fn` shape itself. Blocked on the pragma
   above. Then narrow it, rewrite the real site, and mark the fixtures
   `# lint: allow(nullary-const-fn)`.
+- [ ] `P3` **`nullary-const-fn` does not yet suggest `let` for a record literal or field read.**
+  The checker generalizes both (spec §5.2); `lint_rules.is_const_body` excludes them locally
+  (`has_record_form`) so lint output stays as it was. Dropping that clause flags 86 sites: 18 in
+  `stdlib/`, `ide/` and `testsupport/` (`no_pos` in `lowering`, `infer`, `bundler`, `compiler`,
+  `init_order`; `bce:153`; `spec_keys:51`; `http_client`, `process`, `http_server`, `tui/buffer`,
+  `tui/line_zipper`, `tui/widgets/scroll_view`; `ide/app`, `ide/document`), 5 in `examples/` and
+  63 in `tests/`. Rewrite the real sites, mark the fixtures, then drop the clause.
 - [ ] `P3` **Lint a redundant to-string conversion inside a template slot.** A `${…}` slot already
   calls `ToString`, so `${int_to_string(n)}` and `${to_string(x)}` convert twice; `${n}` prints the
   same text. 102 sites today across `examples/`, `stdlib/`, `ide/` and `tests/` (47

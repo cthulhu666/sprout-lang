@@ -718,6 +718,8 @@ fn multi_line_lambda_finding(arg: ast.Expr) -> List LintFinding =
 #   below). Outside that set a `let` is monomorphic and can narrow a
 #   polymorphic helper, and a computed body would move its cost — and its
 #   trap — into startup, even when nothing reads the binding.
+#   NOT A RECORD LITERAL OR FIELD READ — the checker generalizes both, but the
+#   rule does not suggest them yet (`has_record_form`; BACKLOG.md).
 #
 # The message names the ANNOTATION because dropping it changes the type:
 # `fn lengths() -> Vec Int = [1, 2, 3]` is a `Vec` only because the return type
@@ -817,6 +819,8 @@ fn mentions_linear_ctor(names: List String, e: ast.Expr) -> Bool =
   | ast.CallExpr callee args _ ->
       mentions_linear_ctor(names, callee) || any_mentions_linear_ctor(names, args)
   | ast.LambdaExpr _ body _ -> mentions_linear_ctor(names, body)
+  | ast.RecordExpr name fields _ ->
+      list_member(string.after_last_dot(name), names) || any_field_mentions_linear_ctor(names, fields)
   | _ -> false
 
 fn any_mentions_linear_ctor(names: List String, exprs: List ast.Expr) -> Bool =
@@ -824,8 +828,32 @@ fn any_mentions_linear_ctor(names: List String, exprs: List ast.Expr) -> Bool =
   | [] -> false
   | [h | t] -> mentions_linear_ctor(names, h) || any_mentions_linear_ctor(names, t)
 
+fn any_field_mentions_linear_ctor(names: List String, fields: List ast.RecordField) -> Bool =
+  match fields with
+  | [] -> false
+  | [ast.RecordField _ v | t] ->
+      mentions_linear_ctor(names, v) || any_field_mentions_linear_ctor(names, t)
+
+# A record literal or a field read, at the top or under a constructor or tuple. The
+# checker generalizes these (`ast.is_syntactic_value`), but a constant-`fn` returning
+# one is not yet suggested as a `let` (BACKLOG.md, Formatter and linter), so the rule
+# widens by nothing here: it excludes them locally, as `is_negated_literal` widens.
+fn has_record_form(e: ast.Expr) -> Bool =
+  match e with
+  | ast.RecordExpr _ _ _ -> true
+  | ast.GetFieldExpr _ _ _ -> true
+  | ast.TupleExpr items _ -> any_has_record_form(items)
+  | ast.CallExpr callee args _ -> has_record_form(callee) || any_has_record_form(args)
+  | _ -> false
+
+fn any_has_record_form(exprs: List ast.Expr) -> Bool =
+  match exprs with
+  | [] -> false
+  | [h | t] -> has_record_form(h) || any_has_record_form(t)
+
 fn is_const_body(e: ast.Expr) -> Bool =
-  (ast.is_syntactic_value(e) || is_negated_literal(e)) && !takes_type_from_context(e)
+  (ast.is_syntactic_value(e) || is_negated_literal(e))
+    && !takes_type_from_context(e) && !has_record_form(e)
 
 # `Nothing` is an absent effect row, which the checker proves means pure.
 fn declared_pure(effects: Maybe (List String)) -> Bool =

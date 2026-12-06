@@ -545,7 +545,7 @@ Revision 1 claimed three of the first seven could become patterns. Reading them,
 | `list-prefix-pattern` | same family, same three reasons (`find_chain_roots` with `chain_terminates_in_wildcard`). |
 | `staircase-of-doom` | counts written matches in a chain (a binding adds none) and checks whether a terminal branch uses its own payload. |
 | `multi-line-lambda-arg` | layout, not shape. |
-| `nullary-const-fn` | a predicate over the body, not a shape. |
+| `nullary-const-fn` | a predicate over the body, not a shape. It excludes record literals and field reads, which the checker generalizes (`has_record_form`). |
 | `deprecated-brace-body` | token-level: the AST discards which delimiter produced the body. |
 
 Two consequences. The engine is **additive only** — no migration, and this table exists so nobody

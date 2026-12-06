@@ -1,0 +1,7 @@
+# Fixed by a concrete annotation: the type has no free variable.
+
+type Box a = (items: List a)
+
+let b: Box Int = Box(items = list_reverse(Nil))
+
+fn main() -> Unit !{IO} = print("ok")

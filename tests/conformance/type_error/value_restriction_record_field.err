@@ -1,0 +1,1 @@
+value restriction: non-value binding 'b' has an ambiguous polymorphic type Box a; bind a value or add a concrete type annotation

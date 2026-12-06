@@ -1079,19 +1079,24 @@ export type Program (..) =
 # that disagreed with the type checker about what a value is would recommend
 # rewrites the checker then refuses.
 
-# A call whose callee is a data constructor (uppercase head), not a function.
+# A call whose callee is a data constructor (ASCII uppercase head), not a function.
 # Constructor applications of values are syntactic values; function calls are not.
+# `_mk` is a function: only `A`-`Z` starts a constructor.
 export fn is_constructor_ref(name: String) -> Bool =
-  source.is_lowercase_name(string.after_last_dot(name)) == false
+  match str_char_at(string.after_last_dot(name), 0) with
+  | Nothing -> false
+  | Just c -> string.is_ascii_upper(c)
 
 # Syntactic value restriction (W3/F-VALRESTR): only generalize a top-level `let`
 # whose initializer is a syntactic value — a literal, variable, lambda, tuple of
-# values, or constructor applied to values. A function/if/match/do/... initializer
-# is monomorphic. Without this, `let cell = mutvec_new(1, Nil)` generalized to
+# values, constructor applied to values, record literal of values, or field read of a
+# value. A function/if/match/do/record update/... initializer is monomorphic.
+# Without this, `let cell = mutvec_new(1, Nil)` generalized to
 # `forall a. MutVec (List a)` and could be written at Int and read at String.
 #
 # A list literal needs no arm: `[a, b]` is already `Cons(a, Cons(b, Nil))` by the
-# time it arrives (parser.desugar_list_literal).
+# time it arrives (parser.desugar_list_literal). A dotted `cfg.items` is one
+# VarExpr, so the GetFieldExpr arm makes `(cfg).items` agree with it (spec §5.6).
 export fn is_syntactic_value(expr: Expr) -> Bool =
   match expr with
   | IntExpr _ _ -> true
@@ -1103,6 +1108,8 @@ export fn is_syntactic_value(expr: Expr) -> Bool =
   | VarExpr _ _ -> true
   | LambdaExpr _ _ _ -> true
   | TupleExpr items _ -> all_syntactic_values(items)
+  | RecordExpr _ fields _ -> all_syntactic_fields(fields)
+  | GetFieldExpr base _ _ -> is_syntactic_value(base)
   | CallExpr callee args _ ->
       match callee with
       | VarExpr name _ -> is_constructor_ref(name) && all_syntactic_values(args)
@@ -1113,6 +1120,11 @@ export fn all_syntactic_values(exprs: List Expr) -> Bool =
   match exprs with
   | Nil -> true
   | Cons h t -> if is_syntactic_value(h) then all_syntactic_values(t) else false
+
+fn all_syntactic_fields(fields: List RecordField) -> Bool =
+  match fields with
+  | Nil -> true
+  | Cons (RecordField _ v) t -> if is_syntactic_value(v) then all_syntactic_fields(t) else false
 
 # --- Synthesized identifier names ---
 # Source-level names of the List constructors, used when the parser/checker

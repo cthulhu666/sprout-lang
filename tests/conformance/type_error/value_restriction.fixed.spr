@@ -1,0 +1,9 @@
+module main
+import stdlib.mutable (mutvec_new, mutvec_get, mutvec_set)
+
+# Fixed by making the cell local: a top-level `let` must be pure, so an annotation cannot help.
+fn main() -> Unit !{IO} =
+  do
+    cell <- mutvec_new(1, Nil)
+    mutvec_set(cell, 0, Cons(42, Nil))
+    print(mutvec_get(cell, 0))

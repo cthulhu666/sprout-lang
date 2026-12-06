@@ -1,0 +1,7 @@
+# Fixed by a concrete annotation: the type has no free variable.
+
+fn _mk(x: Int) -> List a = list_reverse(Nil)
+
+let c: List Int = _mk(1)
+
+fn main() -> Unit !{IO} = print("ok")

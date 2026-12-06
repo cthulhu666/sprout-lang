@@ -720,7 +720,8 @@ to `f` as a parameter. Writing `l` as a `fn` helps only when `f` does not read `
 other than `main` whose body is a syntactic value: a top-level `let` initializer must
 be pure (spec §5.2), and outside that set a `let` is monomorphic.
 So it does **not** flag the costly case above — a body that is a call. Spot that one
-yourself.
+yourself. It also skips a record literal and a field read, though the checker
+generalizes both; that is a gap in the rule, not a ruling that they must stay functions.
 
 **Carry the return type across** — `fn lengths() -> Vec Int = [1, 2, 3]` is a `Vec`
 *because* the return type says so (§5.5.1), and a bare `let lengths = [1, 2, 3]` is a
