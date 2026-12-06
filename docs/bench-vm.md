@@ -4,6 +4,8 @@
 where nothing else runs. It is for wall-clock questions a laptop cannot answer. It is not a gate:
 the numbers are timings, and the run costs money. `just bench-vm-gc` runs the GC A/B harness on
 the same kind of VM for one ref: see [GC A/B mode](#gc-ab-mode-just-bench-vm-gc).
+`just bench-vm-workloads` times three workloads and the compiler of two refs, in three link modes:
+see [Workload A/B mode](#workload-ab-mode-just-bench-vm-workloads).
 
 ## What it measures
 
@@ -120,3 +122,46 @@ after, the arms and args), and `summary.md`, which the script makes by running t
 `bench/gc_minor/summarize.py` on `results.tsv` locally. It prints the path of `summary.md`. The
 workload binaries are not copied back. If ab.sh fails on the VM, what it wrote is still fetched
 (no `summary.md`) and the script exits with ab.sh's status.
+
+## Workload A/B mode (`just bench-vm-workloads`)
+
+```
+just bench-vm-workloads <base-ref> <head-ref>
+scripts/bench_vm.sh --workloads <base-ref> <head-ref>
+```
+
+The check [ordmap-v0](ordmap-v0.md) §6.1 gates a PR on: each workload's median at most +2% against
+master in both link modes, outputs byte-identical. A laptop is too noisy for it. Config, VM flags,
+trap and leftover check are the compiler mode's. `BENCH_ROUNDS` applies.
+
+- **Shipped from each ref's commit:** the seed, `runtime/`, `stdlib/`,
+  `scripts/check_clang_cpr.sh`, `scripts/link_whole_program.sh`, `examples/nqueens.sprout`,
+  `bench/gc_roots`, `bench/http_log_middleware`. No `testsupport/`: no workload imports it.
+- **Builds, per side** (A is base, B is head), each side's compiler built from its own seed and
+  compiling its own `stdlib/` and workload source:
+  - `sep`: the emitted IR linked with `clang -O2` against the tree's `runtime/*.c`.
+  - `wp`: the tree's `scripts/link_whole_program.sh`.
+  - `nospec`: IR emitted under `SPROUT_OPT_OFF=spec`, linked like `wp`. Recorded, not gated.
+  - The rows are `nqueens`, `gc_roots`, `http_log_middleware` and `self` (the compiler compiling a
+    tree), each in the three modes. `self` `sep` and `wp` are the seed linked each way; `self`
+    `nospec` is the tree's compiler emitted under `SPROUT_OPT_OFF=spec`, linked like `sep`.
+- **The self-compile input is head's tree for both sides.** Base's compiler can compile head's
+  tree. The reverse fails when head removes something base's prelude uses (a head that moves the C
+  `Map` into Sprout rejects master's prelude), which is the case this mode exists for.
+- **Output checks**, before any timing: each workload's stdout and exit status, A against B, per
+  mode, with timings masked (`mask_timings` in `scripts/bench_vm_remote.sh`: `(N ms)`,
+  `time_us=`, `dur_us=`, `N ns/op`, ISO-8601 `...Z` timestamps). `same` or `DIFFER`. For `self`,
+  A's and B's IR of head's tree: `identical IR` or `IR DIFFERS (<n> lines)`, with `n` the changed
+  lines. Informational: base may emit runtime `declare`s head no longer has.
+- **Timing:** `BENCH_ROUNDS` interleaved rounds over every row (odd rounds A then B, even rounds B
+  then A), each run under `/usr/bin/time -v`. Wall is measured around `time` with millisecond
+  resolution, since `time -v` reports centiseconds, 2% of a half-second run. CPU is user + sys from
+  `time -v` (10 ms). Load average is recorded at the start and end of each round.
+- **Allocation:** one `SPROUT_DEBUG_ALLOC=1` run per side of `self sep` and each workload `sep`.
+- **TTL:** `30 + 5 * BENCH_ROUNDS` minutes (`75m` for 9 rounds); `BENCH_TTL` overrides it.
+
+Results land in `build/bench-vm/<vm-name>/` (`BENCH_OUT_DIR`): `results.txt` (printed), and
+`diffs/` with one `.diff` per workload and mode (empty when the outputs match) and per `self` mode
+that differs. `results.txt` has the header of the compiler mode, the output-check lines, per-round
+load, a wall table and a CPU table (per row: A median, B median, delta of the medians, A and B min
+and max; `nospec` rows end with `recorded, not gated`), and the allocation tables.

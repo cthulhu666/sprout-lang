@@ -3,6 +3,7 @@
 #
 #   scripts/bench_vm.sh <base-ref> <head-ref>
 #   scripts/bench_vm.sh --gc <ref> "<arms>" [<ab.sh args>...]
+#   scripts/bench_vm.sh --workloads <base-ref> <head-ref>
 #
 # Creates one VM, ships the parts of both trees the VM needs (each ref's committed seed, runtime
 # and stdlib), runs scripts/bench_vm_remote.sh there, copies the results back, and ALWAYS deletes
@@ -11,6 +12,9 @@
 # --gc runs the ref's bench/gc_minor/ab.sh there with `-a "<arms>"` (e.g.
 # "s50:SPROUT_GC_NURSERY_SHARE=0.5,SPROUT_GC_MAJOR_EVERY=5;m0:SPROUT_GC_MINOR=0") and the extra
 # args, then copies the results directory back and summarizes results.tsv locally.
+# --workloads builds and times three workloads and the compiler from each ref, in two link modes
+# plus a no-specialisation build (ordmap-v0 §6.1), checks the outputs match, and copies results.txt
+# and the diffs back.
 # Config: BENCH_PROJECT, BENCH_ACCOUNT, BENCH_ZONE (env, or the file named by BENCH_VM_CONFIG,
 # default ~/.config/sprout/bench-vm.env). The active gcloud config is never read. See docs/bench-vm.md.
 set -euo pipefail
@@ -27,10 +31,15 @@ GC_ARCHIVE_PATHS=("${ARCHIVE_PATHS[@]}" scripts/link_whole_program.sh scripts/co
   tests/stdlib/test_ir_codegen_match.spr examples/nqueens.sprout examples/astar.sprout
   examples/digit_recognizer bench/gc_minor bench/gc_roots bench/http_log_middleware
   bench/math_transcendental bench/gc_trigger bench/gc_place)
+# --workloads: the base set, the whole-program link script and the three workload sources. None of
+# them imports testsupport, so it is not shipped.
+WL_ARCHIVE_PATHS=("${ARCHIVE_PATHS[@]}" scripts/link_whole_program.sh examples/nqueens.sprout
+  bench/gc_roots bench/http_log_middleware)
 
 usage() {
   echo "usage: scripts/bench_vm.sh <base-ref> <head-ref>" >&2
   echo "       scripts/bench_vm.sh --gc <ref> \"<arms>\" [<ab.sh args>...]" >&2
+  echo "       scripts/bench_vm.sh --workloads <base-ref> <head-ref>" >&2
 }
 
 # Rejects, before any gcloud call, what ab.sh would reject (or mishandle) only after the VM is
@@ -97,6 +106,11 @@ if [ "${1:-}" = "--gc" ]; then
   shift 3
   AB_ARGS=("$@")
   check_gc_args "$GC_ARMS" ${AB_ARGS[@]+"${AB_ARGS[@]}"}
+elif [ "${1:-}" = "--workloads" ]; then
+  MODE=workloads
+  if [ "$#" -ne 3 ]; then usage; exit 2; fi
+  BASE_REF="$2"
+  HEAD_REF="$3"
 elif [ "$#" -ne 2 ]; then
   usage
   exit 2
@@ -145,8 +159,11 @@ if [ "$BENCH_ROUNDS" -lt 1 ]; then
 fi
 # The TTL must outlast the run: package install and builds (~20 min) plus the timed rounds. The
 # --gc run is arms x workloads x -n runs, which this script cannot price: a fixed 2 hours.
+# --workloads: 30 min for installs and the builds (about 8 on a 2-CPU container), plus 5 per round (a round of 24 runs took about 75 s there).
 if [ "$MODE" = gc ]; then
   BENCH_TTL="${BENCH_TTL:-120m}"
+elif [ "$MODE" = workloads ]; then
+  BENCH_TTL="${BENCH_TTL:-$((30 + 5 * BENCH_ROUNDS))m}"
 else
   BENCH_TTL="${BENCH_TTL:-$((20 + 2 * BENCH_ROUNDS))m}"
 fi
@@ -242,6 +259,9 @@ check_paths() { # check_paths <ref> <sha> <path>...: every shipped path exists a
 }
 if [ "$MODE" = gc ]; then
   check_paths "$GC_REF" "$GC_SHA" "${GC_ARCHIVE_PATHS[@]}"
+elif [ "$MODE" = workloads ]; then
+  check_paths "$BASE_REF" "$BASE_SHA" "${WL_ARCHIVE_PATHS[@]}"
+  check_paths "$HEAD_REF" "$HEAD_SHA" "${WL_ARCHIVE_PATHS[@]}"
 else
   check_paths "$BASE_REF" "$BASE_SHA" "${ARCHIVE_PATHS[@]}"
   check_paths "$HEAD_REF" "$HEAD_SHA" "${ARCHIVE_PATHS[@]}"
@@ -265,6 +285,10 @@ if [ "$MODE" = gc ]; then
     esac
   done
   NAME_PREFIX=sprout-bench-gc
+elif [ "$MODE" = workloads ]; then
+  git -C "$ROOT" archive --format=tar -o "$TMP/base.tar" "$BASE_SHA" "${WL_ARCHIVE_PATHS[@]}"
+  git -C "$ROOT" archive --format=tar -o "$TMP/head.tar" "$HEAD_SHA" "${WL_ARCHIVE_PATHS[@]}"
+  NAME_PREFIX=sprout-bench-wl
 else
   git -C "$ROOT" archive --format=tar -o "$TMP/base.tar" "$BASE_SHA" "${ARCHIVE_PATHS[@]}"
   git -C "$ROOT" archive --format=tar -o "$TMP/head.tar" "$HEAD_SHA" "${ARCHIVE_PATHS[@]}"
@@ -349,9 +373,11 @@ echo "==> copying trees and the remote script"
 gc compute scp "$TMP/base.tar" "$TMP/head.tar" "$ROOT/scripts/bench_vm_remote.sh" "$NAME:~" \
   --quiet --strict-host-key-checking=no "${GFLAGS[@]}" "${ZFLAG[@]}"
 
+REMOTE_ARGS="base.tar head.tar $BASE_SHA $HEAD_SHA"
+if [ "$MODE" = workloads ]; then REMOTE_ARGS="--workloads $REMOTE_ARGS"; fi
 echo "==> running ($BENCH_ROUNDS rounds; base ${BASE_SHA:0:12} head ${HEAD_SHA:0:12})"
 gc compute ssh "$NAME" --quiet --strict-host-key-checking=no \
-  --command="BENCH_ROUNDS=$BENCH_ROUNDS bash bench_vm_remote.sh base.tar head.tar $BASE_SHA $HEAD_SHA" \
+  --command="BENCH_ROUNDS=$BENCH_ROUNDS bash bench_vm_remote.sh $REMOTE_ARGS" \
   "${GFLAGS[@]}" "${ZFLAG[@]}"
 
 echo "==> fetching results"
@@ -359,5 +385,12 @@ mkdir -p "$OUT_DIR"
 gc compute scp "$NAME:results.txt" "$OUT_DIR/results.txt" \
   --quiet --strict-host-key-checking=no "${GFLAGS[@]}" "${ZFLAG[@]}"
 echo "==> saved $OUT_DIR/results.txt"
+if [ "$MODE" = workloads ]; then
+  gc compute scp "$NAME:diffs.tgz" "$TMP/diffs.tgz" \
+    --quiet --strict-host-key-checking=no "${GFLAGS[@]}" "${ZFLAG[@]}"
+  mkdir -p "$OUT_DIR/diffs"
+  tar -xzf "$TMP/diffs.tgz" -C "$OUT_DIR/diffs"
+  echo "==> saved $OUT_DIR/diffs/"
+fi
 echo
 cat "$OUT_DIR/results.txt"
