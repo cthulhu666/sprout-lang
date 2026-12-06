@@ -1422,7 +1422,7 @@ fn rename_effect(rename: Dict String, e: Effect) -> Effect =
   | ShapePure -> e
   | ShapeClosed _ -> e
 
-fn rename_type_effects(rename: Dict String, t: Type) -> Type =
+export fn rename_type_effects(rename: Dict String, t: Type) -> Type =
   match t with
   | TVar _ -> t
   | TConst _ -> t

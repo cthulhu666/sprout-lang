@@ -1,0 +1,19 @@
+module main
+
+# instance_param_pure_under_class_effect_var.spr with the instance taking the class's
+# callback at a variable of its own, and performing it in its row.
+
+type Box = Box
+
+class Named t
+  fn named(k: t, g: Int -> Int !{e}) -> Int !{e}
+
+instance Named Box
+  fn named(k: Box, g: Int -> Int !{d}) -> Int !{d} = g(1)
+
+fn shout(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n
+
+fn loud() -> Int !{IO} = named(Box, shout)
+
+fn main() -> Unit !{IO} = print(int_to_string(loud()))

@@ -1,0 +1,20 @@
+module main
+
+# The class passes an `!{e}` callback, whatever the caller supplies. The instance
+# takes it as pure and calls it, so a pure caller passing `shout` would print.
+
+type Box = Box
+
+class Named t
+  fn named(k: t, g: Int -> Int !{e}) -> Int
+
+instance Named Box
+#~^ ERROR
+  fn named(k: Box, g: Int -> Int) -> Int = g(1)
+
+fn shout(n: Int) -> Int !{IO} =
+  let _ = print("shout") in n
+
+fn quiet() -> Int = named(Box, shout)
+
+fn main() -> Unit !{IO} = print(int_to_string(quiet()))
