@@ -1,0 +1,8 @@
+# The pattern of a `<-` bind.
+
+fn pair() -> (Int, Int) !{IO} = (1, 2)
+
+fn main() -> Unit !{IO} = do
+  (a, a) <- pair()
+#~^ ERROR
+  print(a)

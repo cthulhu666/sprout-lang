@@ -1,0 +1,2 @@
+fn pick(xs: List (Int, Int)) -> List Int =
+  [a for (_, a) in xs]

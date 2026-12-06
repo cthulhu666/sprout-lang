@@ -353,7 +353,7 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
     (hwf : ∀ x, Ty.WF s.sz g (m x)) (hnf : ∀ x, (m x).NF) (hok : ∀ x, (m x).ok g = true)
     (hsp : ∀ p ∈ f.params, ∀ t, p.2 = some t → t.surf = true)
     (hsr : ∀ r e, f.sig = some (r, e) → r.surf = true)
-    (h : ∀ ps r e t s', Ext s s' → s'.WF → s'.nextSk = s.nextSk →
+    (h : (f.params.map (·.1)).Nodup → ∀ ps r e t s', Ext s s' → s'.WF → s'.nextSk = s.nextSk →
       (∀ x ∈ ps, Ty.WF s'.sz g x ∧ x.NF) →
       (Ty.WF s'.sz g r ∧ r.NF) → t = mkArr ps r e → ps.length = f.params.length →
       (∀ θ, Solves θ s' → ParamsTy m f.params (ps.map (Ty.app θ))) →
@@ -364,6 +364,12 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
     Wp (f.build tab m) Q s := by
   unfold FnInfo.build
   dsimp only
+  -- the duplicate-parameter check: a repeat rejects, so only the other branch carries the proof
+  split
+  rotate_left
+  · exact Wp.bind (Wp.reject' _ _)
+  rename_i hnodup
+  replace h := h hnodup
   refine Wp.bind (Wp.forIn_prefix
     (fun (pre : List (String × Option Ty)) (ps : List Ty) s1 =>
       Ext s s1 ∧ s1.WF ∧ s1.nextSk = s.nextSk ∧ ps.length = pre.length ∧
@@ -498,7 +504,7 @@ theorem scheme_sound {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInf
   dsimp only
   obtain ⟨hW, hN, hO, hS⟩ := gmap_props f s.sz
   refine Wp.bind (build_sound (g := f.writtenVars.length) (m := f.gmap) hs hW hN hO hsp hsr ?_)
-  intro ps r e t s' e1 w1 hnk hps hr ht hlen hP1 hRB hcomp
+  intro _ ps r e t s' e1 w1 hnk hps hr ht hlen hP1 hRB hcomp
   obtain ⟨rfl, hP, hokps, hokr⟩ := hcomp hc
   have hw : AllWritten f.params := by
     simp only [FnInfo.complete, Bool.and_eq_true, List.all_eq_true] at hc
@@ -675,6 +681,7 @@ structure MemInv (s : CState) (b : BuiltT) (sks : List (String × Ty)) : Prop wh
   len : b.ps.length = b.f.params.length
   t_eq : b.t = mkArr b.ps b.r b.e
   par : ∀ θ, Solves θ s → ParamsTy (skMap sks) b.f.params (b.ps.map (Ty.app θ))
+  nodup : (b.f.params.map (·.1)).Nodup
   ret : RetB (skMap sks) b.f.sig b.r b.e
   rok : b.f.sig.isSome = true → b.r.ok 0 = true
   comp : b.f.complete = true →
@@ -887,7 +894,7 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
     rw [hvars, ← mem.keys]
     exact skMap_keys sks (by rw [mem.keys]; exact eraseDups_nodup _)
   · obtain ⟨tb, eb, h1, h2, h3⟩ := hbody
-    refine ⟨b.ps.map (Ty.app θ), Ty.app θ b.r, b.e, tb, eb, mem.par θ hθ, ?_, ?_, h1, h2, h3⟩
+    refine ⟨mem.nodup, b.ps.map (Ty.app θ), Ty.app θ b.r, b.e, tb, eb, mem.par θ hθ, ?_, ?_, h1, h2, h3⟩
     · have hr := mem.ret
       cases hsg : b.f.sig with
       | none =>
@@ -1042,7 +1049,7 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
       obtain ⟨k, hk, _⟩ := hrng2 q hq; exact ⟨k, hk⟩
     obtain ⟨hW, hN, hO⟩ := skMap_props hsks s2.sz 0
     refine Wp.bind (build_sound (m := skMap sks) (g := 0) h2 hW hN hO hfs.1 hfs.2.1 ?_)
-    intro ps r e t s3 e3 h3 hnk3 hps hr ht hlen hP1 hRB hcomp
+    intro hnodup ps r e t s3 e3 h3 hnk3 hps hr ht hlen hP1 hRB hcomp
     have fin : ∀ sch : Option (Nat × Ty), sch.isSome = f.complete →
         (∀ n sc, sch = some (n, sc) → n = sks.length ∧ sc.ok n = true ∧ sc.noSk = true ∧
           Ty.inst (sks.map Prod.snd) sc = t) →
@@ -1052,7 +1059,7 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
       have e23 : Ext s2 s3 := e3
       have hmem : MemInv s3 (f, ps, r, e, t, sch) sks :=
         { keys := hkeys, sk := hsks, ps_wf := hps, r_wf := hr, len := hlen, t_eq := ht,
-          par := hP1, ret := hRB
+          par := hP1, ret := hRB, nodup := hnodup
           rok := fun hsome => by
             cases hsg : f.sig with
             | none =>

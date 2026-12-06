@@ -1,0 +1,27 @@
+# What the one-name-per-pattern rule (spec §5.5, §5.1) leaves legal. Shadowing across
+# scopes, a `do` `let` group that binds one name in two bindings (sequential, §5.2.1a),
+# and `_` repeated in a parameter list.
+
+# An inner pattern shadows an outer one: two scopes, one binding each.
+fn shadow(t: (Int, Int)) -> Int =
+  match t with
+  | (a, b) ->
+      match b with
+      | a -> a * 10 + b
+
+# A `do` `let` group: the second `a` sees the first.
+fn group() -> Unit !{IO} = do
+  let a = 1
+      a = a + 1
+  print(a)
+
+fn ignore2(_: Int, _: Int) -> Int = 7
+
+fn apply(f: Int -> Int -> Int) -> Int = f(1, 2)
+
+fn main() -> Unit !{IO} = do
+  print(shadow((1, 2)))
+  group()
+  print(ignore2(3, 4))
+  print(apply(\ (_, _) -> 5))
+  print(apply(\ (a, _) -> a))

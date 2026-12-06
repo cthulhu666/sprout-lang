@@ -50,7 +50,7 @@ def r15a : Program := ⟨[.fn "f" [("x", some (.named "a"))] (some (.int, .pure)
 
 theorem r15a_rejected : ¬ r15a.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -79,7 +79,7 @@ def r15b : Program :=
 
 theorem r15b_rejected : ¬ r15b.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   have hvars : (FnD.mk "f" [("x", some (.named "a")),
       ("g", some (.arr [.named "b"] (.named "c") .pure))]
@@ -116,7 +116,7 @@ def r15c : Program :=
 
 theorem r15c_rejected : ¬ r15c.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   have hvars : (FnD.mk "f" [("x", some (.named "a")), ("y", some (.named "b"))]
     (some (.named "a", .pure)) (.var "y")).vars = ["a", "b"] := by decide
@@ -154,7 +154,7 @@ def r9a : Program :=
 
 theorem r9a_rejected : ¬ r9a.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -184,7 +184,7 @@ def r9b : Program :=
 
 theorem r9b_rejected : ¬ r9b.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -213,7 +213,7 @@ def r9c : Program :=
 
 theorem r9c_rejected : ¬ r9c.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -242,7 +242,7 @@ def r8arg : Program :=
 
 theorem r8arg_rejected : ¬ r8arg.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -294,7 +294,7 @@ def r8ret : Program :=
 
 theorem r8ret_rejected : ¬ r8ret.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -328,7 +328,7 @@ def r8contra : Program :=
 
 theorem r8contra_rejected : ¬ r8contra.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -387,7 +387,7 @@ theorem io_arrow_not_below_pure {A B C D r : Ty}
 
 theorem joinPure_rejected (io? : Bool) : ¬ (joinPure io?).Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -435,7 +435,7 @@ def r11param : Program :=
 
 theorem r11param_rejected : ¬ r11param.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -464,7 +464,7 @@ def r11print : Program :=
 
 theorem r11print_rejected : ¬ r11print.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps
   cases hret
@@ -510,7 +510,7 @@ def r56 : Program :=
 
 theorem r56_rejected : ¬ r56.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps
   simp [bindParams] at hbody
@@ -623,7 +623,7 @@ theorem okFnGen_typed : okFnGen.Typed := by
           ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?f)
         (Groups.nil _)))
   case id =>
-    exact ⟨[.skolem 0], .skolem 0, .pure, .skolem 0, .pure,
+    exact ⟨by decide, [.skolem 0], .skolem 0, .pure, .skolem 0, .pure,
       ParamsTy.omitted "x" _ _ _ rfl ParamsTy.nil, RetTy.omitted _ _ rfl, rfl,
       HasType.var _ _ (.local (.skolem 0)) _ rfl rfl, Flows.skolem 0, rfl⟩
   case f =>
@@ -631,7 +631,7 @@ theorem okFnGen_typed : okFnGen.Typed := by
         (Binding.fn 1 ⟨1, .arr [.gen 0] (.gen 0) .pure⟩).Inst (.arr [t] t .pure) :=
       fun t h1 h2 =>
         ⟨[t], rfl, by simpa using h1, by simpa [Ty.inst, Ty.instList] using h2.symm⟩
-    refine ⟨[], .tup [.int, .bool], .pure, .tup [.int, .bool], .pure, ParamsTy.nil,
+    refine ⟨by decide, [], .tup [.int, .bool], .pure, .tup [.int, .bool], .pure, ParamsTy.nil,
       RetTy.written _ _ _ rfl (by simp), rfl, ?_, ?_, rfl⟩
     · exact HasType.tup _ _ [.int, .bool] .pure
         (HasExprs.cons _ _ _ _ _ _ _
@@ -685,7 +685,7 @@ theorem okJoin_typed : okJoin.Typed := by
     rw [hn]
     refine Groups.cons1 (GroupTy.fn1_novars (Γ := Ctx.prelude) pickWit (by decide)
       ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_) (Groups.nil _)
-    refine ⟨[.bool, .arr [.str] .unit .pure, .arr [.str] .unit .io], .arr [.str] .unit .io, .pure,
+    refine ⟨by decide, [.bool, .arr [.str] .unit .pure, .arr [.str] .unit .io], .arr [.str] .unit .io, .pure,
       .arr [.str] .unit .io, .pure,
       ParamsTy.written _ _ _ _ _ rfl (ParamsTy.written _ _ _ _ _ rfl
         (ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil)),
@@ -724,7 +724,7 @@ theorem okContra_typed : okContra.Typed := by
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   have flowFG : Flows okContra.variance (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
     Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit
-  refine ⟨[.arr [.arr [.str] .unit .io] .unit .pure], .arr [.arr [.str] .unit .pure] .unit .pure,
+  refine ⟨by decide, [.arr [.arr [.str] .unit .io] .unit .pure], .arr [.arr [.str] .unit .pure] .unit .pure,
     .pure, .arr [.arr [.str] .unit .io] .unit .pure, .pure,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl,
     HasType.var _ _ (.local _) _ rfl rfl,
@@ -775,7 +775,7 @@ theorem okFnGenW_typed : okFnGenW.Typed := by
           (by decide) ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?f)
         (Groups.nil _)))
   case id =>
-    exact ⟨[.skolem 0], .skolem 0, .pure, .skolem 0, .pure,
+    exact ⟨by decide, [.skolem 0], .skolem 0, .pure, .skolem 0, .pure,
       ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl,
       HasType.var _ _ (.local (.skolem 0)) _ rfl rfl, Flows.skolem 0, rfl⟩
   case f =>
@@ -783,7 +783,7 @@ theorem okFnGenW_typed : okFnGenW.Typed := by
         (Binding.fn 1 ⟨1, .arr [.gen 0] (.gen 0) .pure⟩).Inst (.arr [t] t .pure) :=
       fun t h1 h2 =>
         ⟨[t], rfl, by simpa using h1, by simpa [Ty.inst, Ty.instList] using h2.symm⟩
-    refine ⟨[], .tup [.int, .bool], .pure, .tup [.int, .bool], .pure, ParamsTy.nil,
+    refine ⟨by decide, [], .tup [.int, .bool], .pure, .tup [.int, .bool], .pure, ParamsTy.nil,
       RetTy.written _ _ _ rfl (by simp), rfl, ?_, ?_, rfl⟩
     · exact HasType.tup _ _ [.int, .bool] .pure
         (HasExprs.cons _ _ _ _ _ _ _
@@ -827,7 +827,7 @@ def r5zero : Program :=
 
 theorem r5zero_rejected : ¬ r5zero.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps with
   | written x a p prs ps' hel hrest =>
@@ -858,7 +858,7 @@ def r9ret : Program :=
 
 theorem r9ret_rejected : ¬ r9ret.Typed := by
   intro h
-  obtain ⟨σ, τ, sc, hsk, hnd, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
     single_fn_inv h
   cases hps
   cases hret with
@@ -898,7 +898,7 @@ def retIOWit : FnWit :=
 theorem okRetIO_typed : okRetIO.Typed := by
   refine Program.typed_single_fn retIOWit rfl (by simp [okRetIO]) (by decide)
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
-  refine ⟨[.int], .arr [.int] .int .io, .pure, mkArr [.int] .int .pure, .pure,
+  refine ⟨by decide, [.int], .arr [.int] .int .io, .pure, mkArr [.int] .int .pure, .pure,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil,
     RetTy.writtenInner _ (.arr [.int] .int .io) _ rfl rfl rfl, rfl,
     HasType.lam _ "y" none _ .int .int .pure rfl (HasType.var _ _ (.local .int) _ rfl rfl),
@@ -932,7 +932,7 @@ def c9Wit : FnWit :=
 theorem c9_typed : c9.Typed := by
   refine Program.typed_single_fn c9Wit rfl (by simp [c9]) (by decide)
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
-  exact ⟨[.arr [] .int .pure], .int, .pure, .int, .pure,
+  exact ⟨by decide, [.arr [] .int .pure], .int, .pure, .int, .pure,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl,
     localCall (x := "k") rfl rfl (Peel.exact [] .int .pure) (HasExprs.nil _) FlowsAll.nil,
     Flows.int, rfl⟩
@@ -951,7 +951,7 @@ def c11Wit : FnWit :=
 theorem c11_typed : c11.Typed := by
   refine Program.typed_single_fn c11Wit rfl (by simp [c11]) (by decide)
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
-  exact ⟨[.arr [.str] .unit .io], .unit, .io, .unit, .io,
+  exact ⟨by decide, [.arr [.str] .unit .io], .unit, .io, .unit, .io,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil,
     RetTy.written _ _ _ rfl (fun h => by simp [Ty.isArr] at h), rfl,
     localCall (x := "g") rfl rfl (Peel.exact [.str] .unit .io)
@@ -970,7 +970,7 @@ def c15Wit : FnWit :=
 theorem c15_typed : c15.Typed := by
   refine Program.typed_single_fn c15Wit rfl (by simp [c15]) (by decide)
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
-  exact ⟨[.int], .int, .pure, .int, .pure, ParamsTy.omitted _ _ _ _ rfl ParamsTy.nil,
+  exact ⟨by decide, [.int], .int, .pure, .int, .pure, ParamsTy.omitted _ _ _ _ rfl ParamsTy.nil,
     RetTy.written _ _ _ rfl (by simp), rfl, HasType.var _ _ (.local .int) _ rfl rfl, Flows.int,
     rfl⟩
 
@@ -990,7 +990,7 @@ def c8Wit : FnWit :=
 theorem c8_typed : c8.Typed := by
   refine Program.typed_single_fn c8Wit rfl (by simp [c8]) (by decide)
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
-  exact ⟨[.arr [.arr [.str] .unit .pure] .unit .pure, .arr [.str] .unit .pure], .unit, .pure,
+  exact ⟨by decide, [.arr [.arr [.str] .unit .pure] .unit .pure, .arr [.str] .unit .pure], .unit, .pure,
     .unit,
     .pure, ParamsTy.written _ _ _ _ _ rfl (ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil),
     RetTy.written _ _ _ rfl (by simp), rfl,
@@ -1022,7 +1022,7 @@ theorem c56_typed : c56.Typed := by
     localCall (x := "id") rfl rfl (Peel.exact [.int] .int .pure)
       (HasExprs.cons _ _ _ _ _ _ _ (HasType.int _ n) (HasExprs.nil _))
       (FlowsAll.cons _ _ _ _ Flows.int FlowsAll.nil)
-  refine ⟨[], .tup [.int, .int], .pure, .tup [.int, .int], .pure, ParamsTy.nil,
+  refine ⟨by decide, [], .tup [.int, .int], .pure, .tup [.int, .int], .pure, ParamsTy.nil,
     RetTy.written _ _ _ rfl (by simp), rfl, ?_, ?_, rfl⟩
   · exact HasType.letIn _ _ _ _ (.arr [.int] .int .pure) _ _
       (HasType.lam _ "x" none _ .int .int .pure rfl (HasType.var _ _ (.local .int) _ rfl rfl))

@@ -1,0 +1,7 @@
+type linear Tok (..) = | Tok Int
+
+fn spend(t: Tok) -> Int = match t with | Tok n -> n
+
+fn main() -> Unit !{IO} =
+  match (Tok(1), Tok(2)) with
+  | (a, b) -> print(spend(a) + spend(b))

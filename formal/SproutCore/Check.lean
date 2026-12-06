@@ -504,7 +504,12 @@ def checkPat (tab : Table) : Pat → Ty → M (List (String × Ty))
 def checkPats (tab : Table) : List Pat → List Ty → M (List (String × Ty))
   | p :: ps, t :: ts => do
     let b ← checkPat tab p t
-    return b ++ (← checkPats tab ps ts)
+    let rest ← checkPats tab ps ts
+    -- spec §5.5: "A pattern binds each name at most once"; the repeat is reported where the
+    -- two halves meet, and every composite pattern reaches here through its element list
+    if let some (x, _) := b.find? fun (x, _) => rest.any fun (y, _) => y == x then
+      reject "dup-binder" s!"{x} is bound more than once in this pattern"
+    return b ++ rest
   | _, _ => pure []
 end
 
@@ -945,6 +950,9 @@ def Ty.retSig (t : Ty) (e : Eff) : Option (Ty × Eff) :=
 /-- The member's type under `f`: written variables map through `m`; omitted types are fresh. -/
 def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
     M (List Ty × Ty × Eff × Ty) := do
+  -- spec §5.1: "A parameter list names each parameter at most once"
+  unless (f.params.map (·.1)).Nodup do
+    reject "dup-param" "a parameter is declared more than once"
   let mut ps := []
   for (_, t) in f.params do
     match t with

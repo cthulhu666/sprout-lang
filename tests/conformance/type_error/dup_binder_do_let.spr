@@ -1,0 +1,7 @@
+# A single `let` in a `do` block binds a pattern. (A group that binds one name in two
+# separate bindings is sequential, not a repeat: run/dup_binder_legal.spr.)
+
+fn main() -> Unit !{IO} = do
+  let (a, a) = (1, 2)
+#~^ ERROR
+  print(a)

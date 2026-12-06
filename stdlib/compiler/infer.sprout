@@ -5926,6 +5926,9 @@ fn infer_branch(
         match pr with
         | InferErr pos e -> InferErr(pos, e)
         | InferOk _ s1 es1 _ ->
+          match ast.pattern_dup_binder(pat) with
+          | Just (name, dpos) -> InferErr(dpos, dup_binder_msg(name))
+          | Nothing ->
             do
               # extend_env_with_existential_givens seeds @fwd markers for any packed
               # existential dict the pattern unpacks (Stage 0b), keyed by the skolem so
@@ -6670,6 +6673,9 @@ fn infer_do_steps(
         match sr with
         | InferErr pos e -> InferErr(pos, e)
         | InferOk typed_step_expr s1 es1 step_eff ->
+          match step_dup_binder(step) with
+          | Just (name, dpos) -> InferErr(dpos, dup_binder_msg(name))
+          | Nothing ->
             match do_family_update(step, is_nil_steps(rest), typed_ast.typed_expr_type(typed_step_expr),
                                    typed_ast.typed_expr_pos(typed_step_expr), s1, family) with
             | Err msg -> InferErr(pos, msg)
@@ -6681,6 +6687,15 @@ fn infer_do_steps(
                     state, extend_env_from_do_step(typed_step, s1, env),
                     s1, es1, rest, typed_step_expr, Cons(typed_step, acc_steps),
                     merge_effects(acc_eff, step_eff), new_family, pos)
+
+# An irrefutable `<-` pattern is a step of its own, not a match branch, so it is checked
+# here. The other steps bind one name or none.
+fn step_dup_binder(step: ast.DoStep) -> Maybe (String, source.SourcePos) =
+  match step with
+  | ast.DoBindStep pat _ -> ast.pattern_dup_binder(pat)
+  | ast.DoExprStep _ -> Nothing
+  | ast.DoLetStep _ _ -> Nothing
+  | ast.DoPatStep _ _ _ _ _ -> Nothing
 
 # A block's value is its last step, so that step must be an expression: a trailing `<-` or
 # `let` leaves the block with no value (spec-v0.md §5.2.1a). `steps` is reversed, last first.
@@ -6853,7 +6868,10 @@ fn infer_lambda_expected(
 ) -> InferResult !{IO} =
   match first_local_param(params) with
   | Just name -> InferErr(pos, lambda_local_msg(name))
-  | Nothing -> infer_lambda_seeded(state, env, subst, eff_subst, params, body, expected, pos)
+  | Nothing ->
+      match first_dup_param(params) with
+      | Just name -> InferErr(pos, dup_param_msg(name))
+      | Nothing -> infer_lambda_seeded(state, env, subst, eff_subst, params, body, expected, pos)
 
 # `local` is checked only on declared functions (linear_check.check_fn_linear),
 # so on a lambda's own parameter nobody would check the callee's promise.
@@ -6863,6 +6881,23 @@ fn first_local_param(params: List ast.Param) -> Maybe String =
   | Cons prm rest ->
       if ast.mode_is_local(ast.param_mode_of(prm)) then Just(ast.param_name(prm))
       else first_local_param(rest)
+
+# The first parameter name a list declares twice (spec §5.1). `_` binds nothing, so it may repeat.
+fn first_dup_param(params: List ast.Param) -> Maybe String =
+  first_repeat(list_filter(\n -> n != "_", ast.param_names(params)), set_empty())
+
+fn first_repeat(names: List String, seen: Set) -> Maybe String =
+  match names with
+  | Nil -> Nothing
+  | Cons n rest -> if set_member(n, seen) then Just(n) else first_repeat(rest, set_insert(n, seen))
+
+fn dup_param_msg(name: String) -> String =
+  "parameter `" ++ name ++ "` is declared more than once; rename one, or use `_` for the one you do not read"
+
+# Spec §5.5. Every pattern form reaches a match branch (`let` and `where` desugar to
+# one), a comprehension generator or an irrefutable `<-` step, and each reports it.
+fn dup_binder_msg(name: String) -> String =
+  "`" ++ name ++ "` is bound more than once in this pattern; rename one, or use `_` for the one you do not read"
 
 fn lambda_local_msg(name: String) -> String =
   "`local` cannot be written on a lambda parameter ('" ++ name ++ "'): the promise is checked only on a declared function's parameters, so on a lambda nobody would hold the body to it"
@@ -7809,6 +7844,9 @@ fn check_comprehension_gen_body(
               match pr with
               | InferErr ppos e -> CompErr(ppos, e)
               | InferOk _ s2 es2 _ ->
+                match ast.pattern_dup_binder(pat) with
+                | Just (name, dpos) -> CompErr(dpos, dup_binder_msg(name))
+                | Nothing ->
                   do
                     let env2 = extend_env_with_existential_givens(pat, s2, extend_env_from_pattern(pat, s2, env))
                     gr <- check_comprehension_guards(state, env2, s2, es2, guards)
@@ -8098,6 +8136,7 @@ fn typecheck_decls_resolved(
     let alias_arity_map = alias_arities(decls, dict_empty())
     let Nothing = validate_alias_uses(decls, alias_arity_map) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = validate_constraints_all(decls, marker_names(types.class_marker_tag, env, set_from_list(collect_declared_class_names(decls, Nil)))) else Just(p, m) -> typed_ast.TypedErr(p, m)
+    let Nothing = check_duplicate_params(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_duplicate_module_values(decls, dict_empty()) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_tyvar_instance_heads(decls) else Just(p, m) -> typed_ast.TypedErr(p, m)
     let Nothing = check_instance_head_kinds(decls, alias_arity_map) else Just(p, m) -> typed_ast.TypedErr(p, m)
@@ -10296,6 +10335,31 @@ fn impl_method_indistinct(m: ast.InstanceMethodImpl) -> Maybe String =
 
 fn check_indistinct_constraints(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
   ast.first_decl_error(decl_indistinct_error, decls)
+
+# A parameter list names each parameter at most once (spec §5.1), on a `fn`, a class method
+# signature and an instance method. A lambda's list is checked where the lambda is inferred.
+# Run before inference: a repeated name would otherwise reach codegen as a repeated LLVM
+# argument. An instance method has no position of its own, so it is reported at its body.
+fn check_duplicate_params(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
+  find_map(decl_dup_param_error, decls)
+
+fn decl_dup_param_error(decl: ast.Decl) -> Maybe(source.SourcePos, String) =
+  match decl with
+  | ast.FnDecl _ params _ _ _ _ _ pos -> dup_param_error(pos, params)
+  | ast.ClassDecl _ _ sigs _ pos -> find_map(\s -> dup_param_error(pos, class_sig_params(s)), sigs)
+  | ast.InstanceDecl _ _ _ methods _ -> find_map(impl_dup_param_error, methods)
+  | _ -> Nothing
+
+fn dup_param_error(pos: source.SourcePos, params: List ast.Param) -> Maybe(source.SourcePos, String) =
+  map(\name -> (pos, dup_param_msg(name)), first_dup_param(params))
+
+fn class_sig_params(m: ast.ClassMethodSig) -> List ast.Param =
+  match m with
+  | ast.ClassMethodSig _ params _ _ _ _ -> params
+
+fn impl_dup_param_error(m: ast.InstanceMethodImpl) -> Maybe(source.SourcePos, String) =
+  match m with
+  | ast.InstanceMethodImpl _ params _ _ _ _ body -> dup_param_error(ast.expr_pos(body), params)
 
 
 fn check_overlapping_instances(decls: List ast.Decl, seen: Dict Bool) -> Maybe(source.SourcePos, String) =

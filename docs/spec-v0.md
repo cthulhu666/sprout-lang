@@ -631,6 +631,13 @@ Multiple parameters in a declaration are surface syntax for a function whose
 type is written with nested arrows. For example, `fn add(x: Int, y: Int) ->
 Int` has type `Int -> Int -> Int`.
 
+**A parameter list names each parameter at most once.** `fn f(a: Int, a: Int)` is a
+compile error: "parameter `a` is declared more than once; rename one, or use `_` for
+the one you do not read". `_` names nothing and may repeat, as in `fn first(a: Int,
+_: Int, _: Int)`. The rule covers a `fn`, a class method signature, an instance
+method and a lambda (§5.3); an error on a `fn` or a class is reported at the
+declaration, on an instance method at its body, on a lambda at the lambda.
+
 A declaration that writes a return type and no effect annotation is pure. A declaration that
 writes no return type has its effect row inferred from its body (§7 rule 8). An instance
 method's omitted row is pure, and an `extern fn` writes its row. In v0, the only built-in
@@ -685,6 +692,7 @@ Local `where` bindings in v0 follow these rules:
 - They are allowed only on `fn` declarations.
 - They are value bindings only; local type annotations are not part of v0.
 - Binding patterns may be either a single name or a tuple pattern built from names, `_`, and nested tuples.
+  A name appears at most once in a pattern (§5.5): `where (a, a) = e` is an error.
 - Multiple bindings are allowed and are evaluated in source order, one per line
   (§2.1): `where a = 1 b = 2` is a parse error.
 - Each binding may use function parameters and earlier local bindings.
@@ -1014,7 +1022,8 @@ Lambda expressions are anonymous functions.
 - Single-parameter shorthand: `\x -> expression`. An annotation requires the
   parenthesized form, `\(x: T) -> expression`, because the annotation's own type
   may contain `->` and `\x: A -> B -> e` has no readable parse without them.
-- The parenthesized parameter list must contain at least one parameter.
+- The parenthesized parameter list must contain at least one parameter, and names
+  each parameter at most once (`\(a, a) -> a` is an error; `_` may repeat, §5.1).
 - **A parameter annotation is unified with the type the parameter already has** —
   the callee's parameter slot in argument position, an unconstrained variable
   anywhere else. A disagreement is a **compile error** (`type annotation mismatch
@@ -1217,6 +1226,16 @@ match pair with
 ```
 
 `()` is the unit pattern and matches only the `Unit` value.
+
+**A pattern binds each name at most once.** `(a, a)` and `Pair(a, (b, a))` are
+compile errors, reported at the second occurrence: "`a` is bound more than once in
+this pattern; rename one, or use `_` for the one you do not read". `_` binds nothing
+and may repeat. The rule holds in every pattern position: a `match` branch, a `let`
+or `where` binding (§5.1, §5.2.1), a `let … else` pattern (§5.2.2), a `<-` bind
+(§5.9) and a comprehension generator (§5.10). Binding one name in two scopes is not
+a repeat: an inner pattern shadows an outer one (`| (a, b) -> match b with | a -> …`),
+and a `do` `let` group that binds `a` in two of its bindings is sequential
+(§5.2.1a).
 
 Composition operators desugar to `rcompose` and `lcompose` from the prelude:
 
@@ -1953,7 +1972,8 @@ binder that can hold a linear value — **function parameters**, **do-block `let
 **match-arm pattern variables** (a variable pattern aliases the whole linear
 scrutinee; a constructor/tuple sub-pattern binds a linear field), and **`<-`
 do-bind** variables — in `fn`, top-level `let`, and instance-method bodies, and is
-checked on every control-flow path.
+checked on every control-flow path. A pattern binds each name at most once (§5.5), so
+`(a, a)` cannot name one of two linear values and drop the other.
 
 *Non-normative:* an owned linear value has no other reference, so an implementation may reuse
 the memory of a consumed linear cell for a value of the same type it builds next. Reuse is not
@@ -2706,7 +2726,8 @@ constraint, so `fn f(xs) = [x for x in xs]` is rejected until `xs` is annotated.
 rejected; it is *not* a filter that silently drops non-matching elements. This is
 the same judgement `match` exhaustiveness uses (§5.5), so a single-constructor
 pattern — tuple, `wrap`, record, one-variant ADT — is accepted and `Just x` is
-not. To drop elements, say so with `list_filter_map`.
+not. To drop elements, say so with `list_filter_map`. The pattern binds each name at
+most once (§5.5): `for (a, a) in xs` is an error, reported at the second `a`.
 
 **Guards** must have type `Bool`. A guard is evaluated only when every guard to
 its left, on the same generator, has passed. A comprehension guard is this `if`
@@ -2859,7 +2880,8 @@ Effect note for v0:
    function type from parameters to body result. In argument position the
    parameter types come from the callee's parameter slot (rule 3).
 5. `match` branches must have a unified result type.
-6. Pattern-bound variables are scoped to their branch.
+6. Pattern-bound variables are scoped to their branch. A pattern binds each name at most
+   once, and a repeat is a compile error (§5.5).
 7. ADT constructors produce values of their declared type.
 8. Effect annotations are checked on function types. An omitted annotation means purity when
    the declaration writes a return type; a declaration that writes none has its row inferred
@@ -3069,7 +3091,8 @@ Effect note for v0:
 14. Function-local `where` bindings may destructure tuples, but constructor, literal,
     and general pattern bindings are not part of v0. A tuple pattern binds the
     right-hand side's element types positionally; the elements are not unified with
-    one another, so `(a, n) = (x * 1.5, 4)` binds `a : Double` and `n : Int`.
+    one another, so `(a, n) = (x * 1.5, 4)` binds `a : Double` and `n : Int`. The tuple
+    pattern names each variable at most once (§5.5).
 15. **Signature rigidity.** A type variable *written* in a function's or an instance
     method's signature is
     universally quantified: the caller, not the body, chooses what it stands for.

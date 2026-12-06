@@ -1,0 +1,3 @@
+fn pick(r: Result String (Int, Int)) -> Result String Int =
+  let (_, a) = try r
+  in Ok(a)

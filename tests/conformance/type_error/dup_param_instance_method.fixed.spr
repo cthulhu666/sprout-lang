@@ -1,0 +1,5 @@
+class Pick a
+  fn pick(x: a, y: a) -> a
+
+instance Pick Int
+  fn pick(_: Int, x: Int) -> Int = x

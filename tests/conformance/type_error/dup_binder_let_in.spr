@@ -1,0 +1,6 @@
+# `let … in` binds a pattern; a repeated name in it is the same error.
+
+fn pick(t: (Int, Int)) -> Int =
+  let (a, a) = t
+#~^ ERROR
+  in a

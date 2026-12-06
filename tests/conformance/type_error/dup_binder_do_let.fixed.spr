@@ -1,0 +1,3 @@
+fn main() -> Unit !{IO} = do
+  let (_, a) = (1, 2)
+  print(a)

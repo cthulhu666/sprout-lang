@@ -1,0 +1,2 @@
+fn pick() -> Int = a
+  where (_, a) = (1, 2)

@@ -1,0 +1,6 @@
+# A class method signature names its parameters too. It carries no position of its own,
+# so the error is reported at the class.
+
+class Pick a
+#~^ ERROR
+  fn pick(x: a, x: a) -> a

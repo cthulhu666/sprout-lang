@@ -1,0 +1,6 @@
+# A refutable `let … else` pattern, too.
+
+fn pick(m: Maybe (Int, Int)) -> Int =
+  let Just(a, a) = m else 0
+#~^ ERROR
+  in a

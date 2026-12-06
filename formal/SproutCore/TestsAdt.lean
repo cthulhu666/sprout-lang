@@ -256,12 +256,19 @@ def ctorRepeatUnit : Program := ⟨[.typeD "U" [] [("C", [.unit]), ("D", [])],
 
 #guard rejectKey ctorRepeatUnit == "unreachable"
 
-/-- `(a, a)` binds `a` twice; the spec says nothing about it, so the model reads it as two
-bindings, the later one in scope. Compiler: accepts. -/
+/-- `(a, a)` binds `a` twice: spec §5.5 allows a name once per pattern.
+Compiler: rejects (`type_error/dup_binder_match`). -/
 def patBindsTwice : Program :=
   ⟨[matchFn (.tup [.int, .int]) [(.tup [.var "a", .var "a"], .var "a")]]⟩
 
-#guard accepts patBindsTwice
+#guard rejectKey patBindsTwice == "dup-binder"
+
+/-- `fn f(a: Int, a: Int) -> Int = a`: spec §5.1 names a parameter once per list.
+Compiler: rejects (`type_error/dup_param_fn`). -/
+def fnParamsTwice : Program :=
+  ⟨[.fn "f" [("a", some .int), ("a", some .int)] (some (.int, .pure)) (.var "a")]⟩
+
+#guard rejectKey fnParamsTwice == "dup-param"
 
 /-- A reachable `_` after a per-column-covered constructor is not flagged:
 `type P = | P (Maybe Int) (Maybe Int)`, `| P Nothing _ | P _ Nothing | _` (`P (Just 1) (Just 2)`
