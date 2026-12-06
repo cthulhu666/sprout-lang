@@ -481,8 +481,8 @@ both accepted (`both(f: Int -> Int !{e}, g: Int -> Int !{e}, n: Int) -> Int !{e}
 property 2 says. A row is judged member by member, so `apply_effect_subst` resolves inside a
 row. `IO` does not absorb a variable: a body or lambda that performs `IO` and the rigid `e` has
 the row `{IO, e}`, and its label and each variable are judged on their own (`record_lower`,
-`effect_slot_meet`, `exact_effect_meet`, the gap report). `unifier.generalize` collapses a row
-bearing `IO` to `IO`, so a scheme never holds one.
+`effect_slot_meet`, `exact_effect_meet`, the gap report). A scheme keeps such a row
+(`unifier.generalize` reads each variable and nothing else, §6.14).
 
 **Diagnostics.** Rule 8's post-pass message gains three cells beside "performs IO but is
 declared pure". Each names the variable as the signature spells it and gives its fix:
@@ -565,8 +565,8 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | Site | Assumes |
 |---|---|
 | `types.effect_label_is_known`, `effect_of_names`, `effect_row`, `effect_var` | Only `IO` is a label: `effect_of_names` files any other name as a variable, so `!{Gfx}` would bind anything, and the strict builders reject a label among the variables |
-| `iface_codec.decode_effect_row_at` | A row the compiler writes holds variables only; a label in one is refused |
-| `types.effect_shape` and its callers | Four cases, with `IO` the top effect; `ShapeIO` is `IO` by name |
+| `iface_codec.decode_effect_row_at` | A row is two lists, labels then variables (interface v16); the label list admits `IO` alone until S3b, and the variable list holds well-formed variable names |
+| `types.effect_shape` and its callers | Four cases, with `IO` the top effect; `ShapeClosed` holds any closed row of labels and judges each as a set (S3a) |
 | `types` free effect variables and instantiation | Row labels other than `IO` are variables, renamed at instantiation |
 | `types.effect_declared_rank`, `effect_is_io`, `effect_is_pure` | pure < variable < `IO` |
 | `types` effect rendering | Labels, then variables, each in written order |
@@ -581,7 +581,7 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `infer` call closing (§6.10) | A `let` local's value is fixed once bound, so only parameters are roots. `Ref` breaks that, but every `Ref` operation is `!{IO}`, which the row already holds. With labels, a local whose type holds a variable under an invariant constructor becomes a root |
 | `unifier` meet (§6.11) | Floors and ceilings are rows, but the only label in them is `IO`; a variable is only aliased, never bound to a row (S2c-4) |
 | `unifier` gap report (`effect_report_is_gap`) | Under `!{IO}`, a performed rigid variable is a gap with or without `IO` also performed; under pure, `IO` is reported first (S2b) |
-| `infer.merge_effects` | `IO` absorbs pure and `IO`, not a variable: `IO` beside a variable is a row, so a rigid `e` is not covered by `IO` (S2b). Until S3a, `unifier.generalize` collapses a row bearing `IO` to `IO`, which drops a variable beside it (§6.14) |
+| `infer.merge_effects` | `IO` absorbs pure and `IO`, not a variable: `IO` beside a variable is a row, so a rigid `e` is not covered by `IO` (S2b). `unifier.generalize` keeps the variable beside `IO` in a scheme, so a row that mixes them is what a caller instantiates (§6.14) |
 | `infer.any_effect_var`, `effect_apart`, `effect_label_list`, `label_as` | No labels besides `IO` |
 | `infer` instance-vs-class effect check | Skips any row |
 | `infer.first_class_method_row` | Rejects any row in a class signature; a class method may now declare `!{Gfx}` |
@@ -1957,8 +1957,8 @@ it; the builder adds a sort on every construction. `just rooting-cost-gate` and
 - `type_error/mixed_row_alias_cap`: `logged` and `both`, the rule 2 class, pinned;
 - `run/mixed_row_pure_callback` (passes on master): `mk` called with a pure and with a printing
   callback; `apply_noisy` likewise;
-- `type_error/effect_annotation_repeated` (passes on master): `!{IO, IO}` and `!{e, e}` stay
-  rejected;
+- `parse_error/effect_annotation_repeated{,_var}`: `!{IO, IO}` and `!{e, e}` stay rejected, by
+  the parser now (the checker rejected them on master);
 - the `effect_var_via_alias_*` and `unknown effect` fixtures (pass on master), unchanged;
 - `--emit-iface` then `--check-iface` for `mk`, whose scheme holds `{IO, v}`;
 - existing tests whose premise S3a removes, each rewritten to the new rule:

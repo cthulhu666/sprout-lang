@@ -25,12 +25,11 @@ import stdlib.string as string
 #   <own>     := borrow | consume        # M4.6 parameter ownership
 #   <effect>  := ( EffectPure )
 #              | ( EffectIO )
-#              | ( EffectRow <strs> )
+#              | ( EffectRow <strs> <strs> )     # labels, then variables
 #              | ( EffectVar <atom> )
-#     Encode picks the tag by effect shape, writing a row's labels then its vars.
-#     A row the compiler writes holds variables only: rule 9 rejects a written row
-#     and IO absorbs in a merge. So decode admits only names that pass the
-#     `( EffectVar <atom> )` check.
+#     Encode picks the tag by effect shape. `{IO}` alone is `( EffectIO )`. Decode admits
+#     `IO` alone in the label list until an effect table says which labels exist, and
+#     only names that pass the `( EffectVar <atom> )` check in the variable list.
 #   <strs>    := ( atom* )
 #   <types>   := ( <type>* )
 #   <atom>    := ASCII identifier — no whitespace, no parens, no quotes
@@ -77,10 +76,13 @@ export fn encode_type(t: types.Type) -> String =
 export fn encode_effect(e: types.Effect) -> String =
   match types.effect_shape(e) with
   | types.ShapePure -> "(EffectPure)"
-  | types.ShapeIO -> "(EffectIO)"
-  | types.ShapeRow _ _ ->
-      string_concat_many(["(EffectRow ", encode_str_list(types.effect_names(e)), ")"])
+  | types.ShapeClosed labels ->
+      if labels == ["IO"] then "(EffectIO)" else encode_effect_row(labels, Nil)
+  | types.ShapeRow labels vars -> encode_effect_row(labels, vars)
   | types.ShapeVar n -> string_concat_many(["(EffectVar ", n, ")"])
+
+fn encode_effect_row(labels: List String, vars: List String) -> String =
+  string_concat_many(["(EffectRow ", encode_str_list(labels), " ", encode_str_list(vars), ")"])
 
 fn encode_str_list(xs: List String) -> String =
   string_concat_many(["(", string.join(" ", xs), ")"])
@@ -312,11 +314,14 @@ fn decode_close(value: a, s: String, i: Int) -> Maybe(a, Int) =
   let Just end = expect_close(s, skip_ws(s, i)) else Nothing
   in Just((value, end))
 
+# The label list admits `IO` alone until an effect table says which labels exist; the
+# variable list holds well-formed variable names.
 fn decode_effect_row_at(s: String, i: Int) -> Maybe(types.Effect, Int) =
-  let Just(xs, j) = decode_str_list_at(s, skip_ws(s, i)) else Nothing
-      Just end = expect_close(s, skip_ws(s, j)) else Nothing
-  in if all(types.effect_var_name_is_wellformed, xs)
-     then Just((types.effect_row(Nil, xs), end))
+  let Just(labels, j) = decode_str_list_at(s, skip_ws(s, i)) else Nothing
+      Just(vars, k) = decode_str_list_at(s, skip_ws(s, j)) else Nothing
+      Just end = expect_close(s, skip_ws(s, k)) else Nothing
+  in if all(\l -> l == "IO", labels) && all(types.effect_var_name_is_wellformed, vars)
+     then Just((types.effect_row(labels, vars), end))
      else Nothing
 
 # An interface is a file on disk, so the source-side rule-9 check is not enough:
@@ -370,7 +375,7 @@ fn decode_type_list_at(s: String, i: Int) -> Maybe (List types.Type, Int) =
 # `iface_version`, which the driver also writes; see decode_iface_version for the
 # change log.
 
-export let iface_version: Int = 15
+export let iface_version: Int = 16
 
 export type NamedScheme (..) =
   | NamedScheme String types.Scheme
@@ -537,6 +542,8 @@ fn decode_iface_v2_tail(s: String, i: Int, version: Int) -> Maybe (IfaceFile, In
 # file names it short.
 # v15: an `EffectRow` holds effect variables only, each checked as `EffectVar`'s
 # name is; a v14 file could hold `IO` or any atom in one.
+# v16: an `EffectRow` is two lists, labels then variables, as a scheme can now hold `IO`
+# beside a variable; a v15 file has one list.
 fn decode_iface_version(s: String) -> Maybe Int =
   if s == int_to_string(iface_version) then Just(iface_version) else Nothing
 

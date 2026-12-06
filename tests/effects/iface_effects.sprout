@@ -44,6 +44,10 @@ export class Wrapped a
 # !{e}`, and the encoded name must be one the decoder accepts.
 export fn pass(f, xs) = list_each(f, xs)
 
+# A scheme that holds `IO` beside a quantified variable (effect-handlers-v0.md §6.14):
+# `(a -> b !{v}) -> a -> b !{IO, v}`. It must encode as a two-list row and decode again.
+export fn mk(g) = \x -> let _ = print("x") in g(x)
+
 export type Stderr = Stderr
 
 instance Sink Stderr

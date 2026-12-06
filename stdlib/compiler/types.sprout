@@ -1,16 +1,18 @@
 module stdlib.compiler.types
 import stdlib.compiler.source as source
 import stdlib.string as string
+import stdlib.sort (sort_by)
 
 # ---------------------------------------------------------------------------
 # Effect rows
 # ---------------------------------------------------------------------------
 #
-# An effect is a list of labels (today only `IO`) and a list of effect variables
-# (`!{e}`, or a generated `$eN`). The constructors are private: build one with
-# `effect_pure`, `effect_io`, `effect_var`, `effect_row` or `effect_of_names`,
-# read one with `effect_shape`. Pure is its own case, so asking for it is a tag
-# check; the builders fold an empty row into it, so derived equality stays exact.
+# An effect is a list of labels (`IO`, or any name that is not a variable) and a
+# list of effect variables (`!{e}`, or a generated `$eN`). The constructors are
+# private: build one with `effect_pure`, `effect_io`, `effect_var`, `effect_row` or
+# `effect_of_names`, read one with `effect_shape`. Pure is its own case, so asking
+# for it is a tag check; the builders fold an empty row into it, sort and drop
+# repeats, so derived equality is set equality.
 
 export type Effect deriving (Eq) =
   | EffectPure
@@ -24,17 +26,17 @@ export let effect_io: Effect = EffectRow(["IO"], Nil)
 export fn effect_var(name: String) -> Effect =
   if effect_label_is_known(name) then misfiled_effect_name(name) else EffectRow(Nil, [name])
 
-# Each list keeps its order; no dedup, no sort. A name in the wrong list is a
-# caller's bug, so it stops here; `effect_of_names` is for names not yet sorted.
+# Each list is sorted and deduplicated. A name in the wrong list is a caller's
+# bug, so it stops here; `effect_of_names` is for names not yet told apart.
 export fn effect_row(labels: List String, vars: List String) -> Effect =
   match (labels, vars) with
   | ([], []) -> EffectPure
   | _ ->
       match filter(\l -> !effect_label_is_known(l), labels) ++ filter(effect_label_is_known, vars) with
-      | [] -> EffectRow(labels, vars)
+      | [] -> EffectRow(canonical_names(label_key, labels), canonical_names(var_key, vars))
       | [bad | _] -> misfiled_effect_name(bad)
 
-# Names in written or merged order, filed by `effect_label_is_known`.
+# Names in any order, filed by `effect_label_is_known`.
 export fn effect_of_names(names: List String) -> Effect =
   let (labels, vars) = list_partition(effect_label_is_known, names)
   in effect_row(labels, vars)
@@ -42,17 +44,48 @@ export fn effect_of_names(names: List String) -> Effect =
 fn misfiled_effect_name(name: String) -> Effect =
   panic(`types: effect name \`${name}\` filed in the wrong list (internal error)`)
 
+# `IO` first, then by name.
+fn label_key(name: String) -> (Int, String) =
+  let rank = if name == "IO" then 0 else 1
+  in (rank, name)
+
+# Source variables by name, then generated (`$`-prefixed) ones by length and name, so
+# `$e9` precedes `$e10`.
+fn var_key(name: String) -> ((Int, Int), String) =
+  if string.starts_with("$", name) then ((1, str_len(name)), name) else ((0, 0), name)
+
+# Already sorted and unique is the common case: one pass, no allocation.
+fn canonical_names(key: local String -> k, names: List String) -> List String where Ord k =
+  if is_ascending(key, names) then names
+  else drop_adjacent_repeats(sort_by(key, names))
+
+fn is_ascending(key: local String -> k, names: List String) -> Bool where Ord k =
+  match names with
+  | [a | rest] ->
+      match rest with
+      | [b | _] -> compare(key(a), key(b)) < 0 && is_ascending(key, rest)
+      | [] -> true
+  | [] -> true
+
+fn drop_adjacent_repeats(names: List String) -> List String =
+  match names with
+  | [a | rest] ->
+      match rest with
+      | [b | _] -> if a == b then drop_adjacent_repeats(rest) else Cons(a, drop_adjacent_repeats(rest))
+      | [] -> names
+  | [] -> names
+
 # Labels, then variables. Pure has none.
 export fn effect_names(e: Effect) -> List String =
   match e with
   | EffectPure -> Nil
   | EffectRow labels vars -> labels ++ vars
 
-# The four cases today's effect rules tell apart. A site that matches on it
-# applies those rules, where IO is the top effect.
+# The four cases an effect falls into: pure, a closed row of labels, one variable,
+# and a row mixing labels with variables or holding several variables.
 export type EffectShape (..) =
   | ShapePure
-  | ShapeIO
+  | ShapeClosed (List String)
   | ShapeVar String
   | ShapeRow (List String) (List String)
 
@@ -61,8 +94,7 @@ export fn effect_shape(e: Effect) -> EffectShape =
   | EffectPure -> ShapePure
   | EffectRow labels vars ->
       match (labels, vars) with
-      # IO by name: every reader of `ShapeIO` means IO, not any known label.
-      | ([l], []) -> if l == "IO" then ShapeIO else ShapeRow(labels, vars)
+      | (_, []) -> ShapeClosed(labels)
       | ([], [v]) -> ShapeVar(v)
       | _ -> ShapeRow(labels, vars)
 
@@ -673,10 +705,11 @@ export fn effect_from_labels(labels: Maybe (List String)) -> Effect =
   | Nothing -> effect_pure
   | Just ls -> effect_of_names(ls)
 
-# The concrete effect labels v0 defines. Every place that only asks
-# "is this a label or a variable?" shares this one answer.
+# A label is told by its spelling: every name that is not a well-formed variable
+# name. Every place that only asks "is this a label or a variable?" shares this
+# one answer; whether a label is declared is a separate question.
 export fn effect_label_is_known(name: String) -> Bool =
-  name == "IO"
+  !effect_var_name_is_wellformed(name)
 
 # Lowercase-initial is what makes a name an effect VARIABLE rather than a label.
 # Here rather than in its callers for the reason `effect_from_labels` is: `infer`,
@@ -700,15 +733,14 @@ export fn effect_var_name_is_wellformed(name: String) -> Bool =
 # so a row reaches the passes that run before rule 9. Each must recognise one rather
 # than rank it: either to leave it to rule 9, or, where rule 9 cannot see it, to
 # reject it in rule 9's own words.
-# A row is what `effect_shape` calls one: neither pure, IO, nor one variable.
+# A row is what `effect_shape` calls one: labels beside a variable, or several
+# variables. A closed row of labels is an annotation (§6.6), not a row.
 export fn effect_is_row(e: Effect) -> Bool =
-  match e with
-  | EffectPure -> false
-  | EffectRow labels vars ->
-      match (labels, vars) with
-      | ([], [_]) -> false
-      | ([l], []) -> l != "IO"
-      | _ -> true
+  match effect_shape(e) with
+  | ShapeRow _ _ -> true
+  | ShapePure -> false
+  | ShapeVar _ -> false
+  | ShapeClosed _ -> false
 
 # Beside `effect_is_row` for its reason: `unifier` and the callee-purity check each
 # asked these and each kept its own answer. They match the stored effect, both
@@ -726,6 +758,22 @@ export fn effect_has_io(e: Effect) -> Bool =
   | EffectPure -> false
   | EffectRow labels _ -> list_member("IO", labels)
 
+# Any label is among the names, alone or beside variables: the reader that asks "does
+# this perform something a handler could see" asks this, not `effect_has_io`.
+export fn effect_has_label(e: Effect) -> Bool =
+  match e with
+  | EffectPure -> false
+  | EffectRow labels _ -> labels != Nil
+
+# The labels of `e`, in canonical order.
+export fn effect_labels(e: Effect) -> List String =
+  match e with
+  | EffectPure -> Nil
+  | EffectRow labels _ -> labels
+
+# Labels as a message prints them, in prose and inside `!{..}`: `IO`, `IO, m.Gfx`.
+export fn effect_labels_text(labels: List String) -> String = string.join(", ", labels)
+
 export fn effect_is_pure(e: Effect) -> Bool =
   match e with
   | EffectPure -> true
@@ -742,25 +790,36 @@ export fn effect_row_undefined_message(subject: String, row: String) -> String =
     ++ " purity"
 
 export fn effect_declared_at_most(inner: Effect, outer: Effect) -> Bool =
-  let Just inner_rank = effect_declared_rank(inner) else false
-      Just outer_rank = effect_declared_rank(outer) else false
-  in inner_rank <= outer_rank
+  match (effect_shape(inner), effect_shape(outer)) with
+  | (ShapeRow _ _, _) -> false
+  | (_, ShapeRow _ _) -> false
+  | (ShapePure, _) -> true
+  | (_, ShapePure) -> false
+  | (ShapeVar _, ShapeVar _) -> true
+  | (ShapeVar _, ShapeClosed labels) -> labels == ["IO"]
+  | (ShapeClosed _, ShapeVar _) -> false
+  | (ShapeClosed held, ShapeClosed allowed) -> all(\l -> list_member(l, allowed), held)
 
-# pure ⊑ e ⊑ IO. A variable ranks between the two because it means a different
-# thing on each side and both readings land here: on the OUTER side it is
-# instantiated per call site, so it cannot cover a concrete `!{IO}` inner; on the
-# INNER side it absorbs whatever the body performs, so pure cannot cover it.
+# pure ⊑ e ⊑ {IO}, and closed rows by inclusion. A variable means a different thing on
+# each side and both readings land here: on the OUTER side it is instantiated per call
+# site, so it cannot cover a concrete `!{IO}` inner; on the INNER side it absorbs whatever
+# the body performs, so pure cannot cover it. A variable stays below `{IO}` alone: below
+# every closed row would be the `IO`-is-top rule §6.1 removes, since a class method
+# `!{Gfx}` would admit an instance `!{e}` that prints (§6.14 item 7).
 #
-# A row has no rank: it is outside the order, so it is neither within
-# another effect nor a thing another effect is within. Callers must ask
-# `effect_is_row` first — rule 9 owns a row, and reports it with a message that
-# says so.
-fn effect_declared_rank(e: Effect) -> Maybe Int =
-  match effect_shape(e) with
-  | ShapePure -> Just(0)
-  | ShapeVar _ -> Just(1)
-  | ShapeIO -> Just(2)
-  | ShapeRow _ _ -> Nothing
+# A row, and a variable against a closed row other than `{IO}`, have no order: neither is
+# within the other. Callers ask `effect_declared_comparable` first and decline otherwise —
+# rule 9 owns a row, and S3b decides the label case.
+export fn effect_declared_comparable(a: Effect, b: Effect) -> Bool =
+  match (effect_shape(a), effect_shape(b)) with
+  | (ShapeRow _ _, _) -> false
+  | (_, ShapeRow _ _) -> false
+  | (ShapeVar _, ShapeClosed labels) -> labels == ["IO"]
+  | (ShapeClosed labels, ShapeVar _) -> labels == ["IO"]
+  | (ShapePure, _) -> true
+  | (_, ShapePure) -> true
+  | (ShapeVar _, ShapeVar _) -> true
+  | (ShapeClosed _, ShapeClosed _) -> true
 
 # ---------------------------------------------------------------------------
 # Scheme accessors / constructors
@@ -832,8 +891,7 @@ export fn ftv(t: Type) -> List String =
   list_dedup(ftv_acc(t, Nil))
 
 # The effect VARIABLES a bare effect names. A lone variable is the ordinary case; a
-# row contributes its vars, mirroring `effect_label_is_known`'s rule that `IO` is
-# the one concrete label in v0 and any other identifier is a variable.
+# row contributes its vars; a label is never one (`effect_label_is_known`).
 #
 # `IO` must never be counted here. This feeds `scheme_quantified`, which freshens
 # what it returns, and freshening `IO` would turn the one concrete effect into a
@@ -1362,7 +1420,7 @@ fn rename_effect(rename: Dict String String, e: Effect) -> Effect =
   | ShapeRow labels vars ->
       effect_row(labels, list_map(\v -> maybe_with_default(v, dict_get(v, rename)), vars))
   | ShapePure -> e
-  | ShapeIO -> e
+  | ShapeClosed _ -> e
 
 fn rename_type_effects(rename: Dict String String, t: Type) -> Type =
   match t with

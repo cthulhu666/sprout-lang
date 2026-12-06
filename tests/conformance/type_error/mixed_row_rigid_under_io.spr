@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.14 item 6: `mk` commits `(a -> b !{v}) -> a -> b !{IO, v}`, so the
+# row its result carries still names the callback's variable. `h` calls `k`, which performs
+# `e`, under a declared `!{IO}`; rule 8 rejects it as it does `k(1)` written directly.
+
+fn mk(g) = \x -> let _ = print("x") in g(x)
+
+fn h(k: Int -> Int !{e}) -> Int !{IO} = mk(k)(1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(h(\x -> x)))

@@ -1,0 +1,7 @@
+module main
+
+# mixed_row_written_param.spr with `!{IO}` written on `k`'s arrow.
+
+fn f(g, k: Int -> Int !{IO}) -> Int !{IO} = g(\x -> let _ = print("x") in k(x))
+
+fn main() -> Unit !{IO} = print(int_to_string(f(\h -> h(1), \x -> x)))

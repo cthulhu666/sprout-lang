@@ -1,0 +1,13 @@
+module main
+
+# effect-handlers-v0.md §6.14 item 6: `logged(f)` calls `f` beside a print, so its row holds
+# `IO` and `f`'s variable. Passing it to `list_each` aliases `f`'s variable to `list_each`'s,
+# whose pure cap from `list_map` (pure by policy) then rejects the use. A one-way variable edge
+# (§11) would accept it; the alias is conservative.
+
+fn logged(f) = \x -> let _ = print("c") in f(x)
+
+fn both(f, xs) -> Unit !{IO} = let _ = list_map(f, xs) in list_each(logged(f), xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = both(\_ -> (), [1, 2])

@@ -1,0 +1,180 @@
+import stdlib.test (TestCase, check_eq, check_true, run_suite)
+import stdlib.string as string
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+
+# §6.2's rules judged on a second label (docs/effect-handlers-v0.md §6.14). No program
+# can write `m.Gfx` yet, so it is built with the types builders and read off the unifier
+# directly. Bounds sit in the effect substitution under `@lo:`, `@hi:` and `@rigid:` keys.
+
+fn gfx() -> types.Effect = types.effect_row(["m.Gfx"], Nil)
+
+fn io_gfx() -> types.Effect = types.effect_row(["IO", "m.Gfx"], Nil)
+
+fn arrow(e: types.Effect) -> types.Type =
+  types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
+
+fn ref_of(e: types.Effect) -> types.Type =
+  types.TApp(types.TConst(types.type_id("Ref")), arrow(e))
+
+fn rigid(name: String, written: String) -> Dict String types.Effect =
+  dict_set("@rigid:" ++ name, types.effect_var(written), dict_empty())
+
+fn directional(state: Dict String types.Effect, slot: types.Effect, actual: types.Effect) -> unifier.Unified =
+  unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), state, arrow(actual), arrow(slot))
+
+fn exact(state: Dict String types.Effect, a: types.Effect, b: types.Effect) -> unifier.Unified =
+  unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), state, ref_of(a), ref_of(b))
+
+fn verdict(u: unifier.Unified) -> String =
+  match u with
+  | unifier.UnifyOk _ _ -> "ACCEPT"
+  | unifier.UnifyErr _ -> "REJECT"
+
+fn message(u: unifier.Unified) -> String =
+  match u with
+  | unifier.UnifyOk _ _ -> "ACCEPT"
+  | unifier.UnifyErr msg -> msg
+
+fn into_slot(slot: types.Effect, actual: types.Effect) -> String =
+  verdict(directional(dict_empty(), slot, actual))
+
+# The floor a flexible slot variable `s` holds after `actual` entered it.
+fn floor_after(actual: types.Effect) -> types.Effect =
+  match directional(dict_empty(), types.effect_var("s"), actual) with
+  | unifier.UnifyOk _ es -> unifier.effect_at_floor(es, types.effect_var("s"))
+  | unifier.UnifyErr _ -> types.effect_pure
+
+fn names(msg: String, label: String) -> Bool = string.contains(label, msg)
+
+let old_io_pure: String =
+  "a function that performs IO cannot be used where a pure one is required"
+    ++ " — spec-v0.md §7. A pure function is accepted wherever an `!{IO}` one is"
+    ++ " expected; the reverse would let the IO run behind a pure signature."
+
+let old_rigid_pure: String =
+  "a function that performs the effect variable `!{e}` cannot be used where a pure one"
+    ++ " is required — `!{e}` stands for whatever its caller passes, IO included"
+    ++ " (spec-v0.md §7)"
+
+let old_rigid_io: String =
+  "a function that performs the effect variable `!{e}` cannot be used where an `!{IO}`"
+    ++ " one is required — a slot takes an effect variable only if it names that variable"
+    ++ " (spec-v0.md §7)"
+
+let old_io_rigid: String =
+  "a function that performs IO cannot be used where one performing the effect variable `!{"
+    ++ "f}` is required — `!{f}` stands for whatever its caller passes,"
+    ++ " which may be pure (spec-v0.md §7)"
+
+let old_exact_io_pure: String =
+  "`Ref`'s type argument must match exactly (its parameter is invariant, spec-v0.md §7 rule 8):"
+    ++ " a pure function and an `!{IO}` one cannot stand for each other here"
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_labels", [
+    # Rule 1 for any label.
+    check_eq("a label does not enter a pure slot", into_slot(types.effect_pure, gfx()), "REJECT"),
+    check_eq("a label does not enter a slot holding IO", into_slot(types.effect_io, gfx()), "REJECT"),
+    check_eq("IO does not enter a slot holding another label", into_slot(gfx(), types.effect_io), "REJECT"),
+    check_eq("a label enters a slot holding it", into_slot(gfx(), gfx()), "ACCEPT"),
+    check_eq("a label enters a slot holding IO and it", into_slot(io_gfx(), gfx()), "ACCEPT"),
+    check_eq("IO and a label do not enter a slot holding IO", into_slot(types.effect_io, io_gfx()), "REJECT"),
+    check_eq("a pure value enters a slot holding a label", into_slot(gfx(), types.effect_pure), "ACCEPT"),
+    check_eq("a label enters a flexible slot", into_slot(types.effect_var("s"), gfx()), "ACCEPT"),
+    check_eq("a label lands in the flexible slot's floor", floor_after(gfx()), gfx()),
+    check_eq("a label beside IO lands in the floor", floor_after(io_gfx()), io_gfx()),
+    check_eq("a label enters a slot holding a flexible variable beside IO",
+      into_slot(types.effect_row(["IO"], ["s"]), gfx()), "ACCEPT"),
+    check_eq("a label does not enter a slot of IO beside a rigid variable",
+      verdict(directional(rigid("q", "f"), types.effect_row(["IO"], ["q"]), gfx())), "REJECT"),
+
+    # A rigid variable against a label, both ways.
+    check_eq("a rigid variable does not enter a slot holding a label",
+      verdict(directional(rigid("r", "e"), gfx(), types.effect_var("r"))), "REJECT"),
+    check_eq("the rejection names the label",
+      names(message(directional(rigid("r", "e"), gfx(), types.effect_var("r"))), "m.Gfx"), true),
+    check_eq("a label does not enter a rigid slot",
+      verdict(directional(rigid("q", "f"), types.effect_var("q"), gfx())), "REJECT"),
+    check_eq("that rejection names the label",
+      names(message(directional(rigid("q", "f"), types.effect_var("q"), gfx())), "m.Gfx"), true),
+    check_eq("a rigid variable enters a slot holding a label beside a flexible variable",
+      verdict(directional(rigid("r", "e"), types.effect_row(["m.Gfx"], ["t"]), types.effect_var("r"))),
+      "ACCEPT"),
+    check_eq("a rigid variable does not enter a slot holding a label beside IO",
+      verdict(directional(rigid("r", "e"), io_gfx(), types.effect_var("r"))), "REJECT"),
+
+    # Exact meet.
+    check_eq("IO and another label are not equal in an invariant position",
+      verdict(exact(dict_empty(), types.effect_io, gfx())), "REJECT"),
+    check_eq("a label equals itself in an invariant position",
+      verdict(exact(dict_empty(), gfx(), gfx())), "ACCEPT"),
+    check_eq("pure is not a label in an invariant position",
+      verdict(exact(dict_empty(), types.effect_pure, gfx())), "REJECT"),
+    check_eq("a label is not pure, the other way round",
+      verdict(exact(dict_empty(), gfx(), types.effect_pure)), "REJECT"),
+    check_eq("the exact rejection names the label",
+      names(message(exact(dict_empty(), types.effect_io, gfx())), "m.Gfx"), true),
+
+    # Rule 9's helpers on closed rows.
+    check_eq("IO is at most IO and a label",
+      types.effect_declared_at_most(types.effect_io, io_gfx()), true),
+    check_eq("IO and a label is not at most IO",
+      types.effect_declared_at_most(io_gfx(), types.effect_io), false),
+    check_eq("a label is not at most IO",
+      types.effect_declared_at_most(gfx(), types.effect_io), false),
+    check_eq("pure is at most a label",
+      types.effect_declared_at_most(types.effect_pure, gfx()), true),
+    check_eq("a label is not at most pure",
+      types.effect_declared_at_most(gfx(), types.effect_pure), false),
+    check_eq("a label is not at most a variable",
+      types.effect_declared_at_most(gfx(), types.effect_var("e")), false),
+    check_eq("a variable is not at most a label",
+      types.effect_declared_at_most(types.effect_var("e"), gfx()), false),
+    check_eq("a variable is at most IO still",
+      types.effect_declared_at_most(types.effect_var("e"), types.effect_io), true),
+    check_eq("a label and a variable are not comparable",
+      types.effect_declared_comparable(gfx(), types.effect_var("e")), false),
+    check_eq("a variable and a label are not comparable",
+      types.effect_declared_comparable(types.effect_var("e"), gfx()), false),
+    check_eq("IO and a variable are comparable",
+      types.effect_declared_comparable(types.effect_io, types.effect_var("e")), true),
+    check_eq("two closed rows are comparable",
+      types.effect_declared_comparable(gfx(), io_gfx()), true),
+    check_eq("a row of IO and a variable is not comparable",
+      types.effect_declared_comparable(types.effect_row(["IO"], ["e"]), types.effect_io), false),
+    check_eq("a closed row of labels is not a row", types.effect_is_row(gfx()), false),
+    check_eq("two labels are not a row", types.effect_is_row(io_gfx()), false),
+    check_eq("IO beside a variable is a row", types.effect_is_row(types.effect_row(["IO"], ["e"])), true),
+    check_eq("a label beside a variable is a row",
+      types.effect_is_row(types.effect_row(["m.Gfx"], ["e"])), true),
+    check_eq("two variables are a row", types.effect_is_row(types.effect_row(Nil, ["e", "d"])), true),
+
+    check_eq("a label is a label", types.effect_has_label(gfx()), true),
+    check_eq("IO beside a variable has a label", types.effect_has_label(types.effect_row(["IO"], ["e"])), true),
+    check_eq("a variable has no label", types.effect_has_label(types.effect_var("e")), false),
+    check_eq("pure has no label", types.effect_has_label(types.effect_pure), false),
+
+    # Messages for {IO} are the text of before.
+    check_eq("IO into pure",
+      message(directional(dict_empty(), types.effect_pure, types.effect_io)), old_io_pure),
+    check_eq("a rigid variable into pure",
+      message(directional(rigid("r", "e"), types.effect_pure, types.effect_var("r"))), old_rigid_pure),
+    check_eq("a rigid variable into IO",
+      message(directional(rigid("r", "e"), types.effect_io, types.effect_var("r"))), old_rigid_io),
+    check_eq("IO into a rigid slot",
+      message(directional(rigid("q", "f"), types.effect_var("q"), types.effect_io)), old_io_rigid),
+    check_eq("pure and IO in an invariant position",
+      message(exact(dict_empty(), types.effect_pure, types.effect_io)), old_exact_io_pure),
+
+    # Messages for a label name it.
+    check_eq("a label into pure",
+      message(directional(dict_empty(), types.effect_pure, gfx())),
+      string.replace_all("IO", "m.Gfx", old_io_pure)),
+    check_eq("a rigid variable into a label",
+      message(directional(rigid("r", "e"), gfx(), types.effect_var("r"))),
+      string.replace_all("`!{IO}`", "`!{m.Gfx}`", old_rigid_io)),
+    check_eq("a label into a rigid slot",
+      message(directional(rigid("q", "f"), types.effect_var("q"), gfx())),
+      string.replace_all("performs IO", "performs m.Gfx", old_io_rigid))
+  ])

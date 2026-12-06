@@ -51,9 +51,9 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "scheme one each", iface_codec.encode_scheme(s1),
               "(Scheme (a) (e) (TTuple ((TConst Int))) (EffectPure) ((#pos:0 Eq)))")
     let s3 = types.Scheme(["a", "b", "c"], ["e", "f"], types.TTuple([tc("Int"), tc("Bool"), tv("a")]),
-                          types.effect_row(["IO"], ["Net"]), [("#pos:0", "Eq"), ("Foo", "Ord")])
+                          types.effect_row(["IO"], ["net"]), [("#pos:0", "Eq"), ("Foo", "Ord")])
     assert_eq(state, "scheme many each", iface_codec.encode_scheme(s3),
-              "(Scheme (a b c) (e f) (TTuple ((TConst Int) (TConst Bool) (TVar a))) (EffectRow (IO Net)) ((#pos:0 Eq) (Foo Ord)))")
+              "(Scheme (a b c) (e f) (TTuple ((TConst Int) (TConst Bool) (TVar a))) (EffectRow (IO) (net)) ((#pos:0 Eq) (Foo Ord)))")
 
     # --- occurs: direct, through a chain, inside each node kind, and absent ---
     let list_a = types.TApp(tc("List"), tv("a"))
