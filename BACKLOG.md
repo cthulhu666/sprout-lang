@@ -87,6 +87,11 @@ Legend:
 
 **Types and inference**
 
+- [ ] `P3` **Diagnostics print a nested type application without parentheses.** `let x: Int =
+  Just([1])` reports `Maybe List Int vs Int`, and the value-restriction fixture pins
+  `stdlib.mutable.MutVec List a`. `types.type_to_string_aux`'s `TApp` arm prints its argument
+  with no parentheses when it is itself an application; only arrows get them. Fix there, then
+  update the `.err` fixtures that pin the old text.
 - [ ] `P1` **An earlier group member's dispatch is never re-resolved; a dictionary goes missing.**
   `fn p(n: Int) -> Unit !{IO} = if n == 0 then () else go(\s -> print(s), "hi", n)` above
   `fn go(f, x, n: Int) -> Unit !{IO} = do f(x); p(n - 1)` is rejected, "No instance of ToString
