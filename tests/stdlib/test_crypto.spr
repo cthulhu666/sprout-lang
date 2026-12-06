@@ -61,6 +61,11 @@ fn url_decode_rejects(raw: String) -> Bool =
   | Ok _ -> false
   | Err _ -> true
 
+fn url_decode_error(raw: String) -> String =
+  match crypto.base64url_decode(raw) with
+  | Ok _ -> "decoded"
+  | Err (crypto.Base64DecodeError msg) -> msg
+
 fn url_roundtrips(value: Bytes) -> Bool =
   url_decodes_to(crypto.base64url_encode(value), value)
 
@@ -188,6 +193,9 @@ fn main() -> Unit !{IO} =
     check_true("base64url_decode rejects _ (63) as a last char at rem 2", url_decode_rejects("Z_")),
     check_true("base64url_decode accepts a digit last char (0 = 52) at rem 3", url_decode_accepts("Zm0")),
     check_true("base64url_decode rejects a digit last char (1 = 53) at rem 3", url_decode_rejects("Zm1")),
+    # `+` would index as 47 (spare bits set): the alphabet check must run before the spare-bit one.
+    check_eq("base64url_decode reports a non-alphabet last char as a character error",
+      url_decode_error("Z+"), "invalid base64url character"),
 
     # --- bytes_xor ---
     # Self-XOR is all zeros, which needs no external vector to be obviously right.
