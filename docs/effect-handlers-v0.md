@@ -2021,8 +2021,9 @@ inside `fire` closes the cell's variable to its floor `{}`, and the later write 
 `fire` is typed `!{IO}` and calls `f`. `arm` also passes written as a `do` block with
 `r <- ref_new(…)`. `go` is §6.5's `io_apply` through a class: a class method has no body, so the
 check that rejects `io_apply` never runs on one, and an instance taking `f: Int -> Unit !{IO}`
-satisfies it. A fourth program is unsound on master with `IO` alone (item 8): an instance of
-`fn mk(x: t) -> (Unit -> Unit !{e})` returning a printing arrow makes a pure caller print.
+satisfies it. A fourth, unsound with `IO` alone, was fixed before S3b (#996, item 8): an
+instance of `fn mk(x: t) -> (Unit -> Unit !{e})` returning a printing arrow made a pure caller
+print.
 
 **Two ways a label reaches a type.** An operation's scheme carries its label, so a body that calls
 `draw_cube` infers `{m.Gfx}`, and a declaration with no return type keeps it (§6.13); an
@@ -2033,7 +2034,7 @@ with it:
 | Check | Reached by | Today |
 |---|---|---|
 | A local bound from an impure expression is a call-closing root (item 7) | an inferred label | not a root (`infer.call_roots_key`) |
-| A class method's parameter arrow names no variable but its own row, and a class-side variable stays open in an instance (item 8) | an inferred label | not checked; `arrows_flow` renames both sides apart |
+| A class method's parameter arrow names no variable but its own row (item 8) | an inferred label | not checked |
 | An operation's signature names no effect variable, mode or linear type (item 5) | a declaration | n/a |
 | A label in a headerless file is a label (item 4) | a declaration | `$entry.Gfx` is filed as a variable |
 | A program declaring an effect does not compile (item 10) | a declaration | n/a |
@@ -2145,22 +2146,20 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
    a setter whose row is its variable each passed; every local as a root, which §6.10 rejected for
    a walk of the whole block at each call; levels (§6.10). The binding-effect test is Koka's and
    Unison's condition on generalisation (prior art above), applied to closing.
-8. *Class method signatures.* Two rules, both on master's bodiless class methods:
+8. *Class method signatures.* Two rules on bodiless class methods:
    - A class method's parameter arrow names an effect variable only if it is the method's own row
      variable, at any depth, in a thunk, through aliases: the rule that rejects `io_apply` (§6.5).
      `go`'s class is rejected at the class method.
-   - In `infer.arrows_flow`, a class-side effect variable is rigid, not renamed apart as a fresh
-     flexible one (`effect_apart`): a class that writes `!{e}` promises whatever the caller
-     instantiates, so an instance must leave it open. This is a bug on master: `class Mk t` with
-     `fn mk(x: t) -> (Unit -> Unit !{e})` accepts an instance returning an `!{IO}` arrow, and a
-     pure `fn h() -> Unit = mk(T)(())` prints, checked 2026-12-06. It also rejects an instance
-     taking `f: Int -> Unit !{IO}` where the class passes `!{e}`.
+   - A class-side effect variable is rigid when an instance's signature is compared with it, and an
+     instance's variable is one variable across its signature. Landed before S3b as a fix
+     (#996): `infer.arrows_flow` renamed both sides apart, so a class `!{e}` accepted an
+     instance returning an `!{IO}` arrow, and a pure `fn h() -> Unit = mk(T)(())` printed.
 
    With both and the instance body checks, an instance's `!{e}` under a class method's `!{IO}`
    performs at most `IO`, so "a variable is below `{IO}`" stays sound until S3b-2 makes a label
    writable in a class signature. Two in-tree fixtures change:
-   `run/instance_method_sig_effect_vars_ok` (`Named`, `Ordered` and `Mirrored` pass `!{e}` arrows
-   under a pure row) moves to `type_error/` or writes `!{e}` as the row, and
+   `run/instance_method_sig_effect_vars_ok` (its classes pass `!{e}` arrows under a pure row)
+   writes `!{e}` as each class method's row, and
    `type_error/effect_two_variables_instance` is rejected at the class before its pinned instance
    message, so its `.err` is re-pinned.
 9. *Interface v17.* `IfaceFile` gains an effect table: each of the module's own effects, its label
@@ -2229,11 +2228,10 @@ variable; the codegen gate; an unknown effect, moved from the parser to resoluti
 `main`; a label in an extern; an instance `!{e}` under a class row its parameters exceed. An
 operation repeating a name reuses the existing message.
 
-**Compatibility.** Programs written today change verdict in three classes, each rejected as
-intended: a rigid variable written into state that an earlier closure reads (`arm`, `arm2`, and
-the same over a `MutVec` or a channel), and a class method like `run`, both fixed by writing
-`!{IO}` on the parameter's arrow; and an instance returning a concrete arrow where its class
-writes a variable (`Mk`), fixed by writing the class method's row. Stateful roots also reject a
+**Compatibility.** Programs written today change verdict in two classes, each rejected as
+intended and fixed by writing `!{IO}` on the parameter's arrow: a rigid variable written into
+state that an earlier closure reads (`arm`, `arm2`, and the same over a `MutVec` or a channel),
+and a class method like `run`. Stateful roots also reject a
 sound class: a local bound from an impure call that returns a stateless function, used at a pure
 slot and then with a printing argument, as §6.10's `p` is rejected; binding it from a pure
 expression avoids it. The two fixtures item 8 names change. No program declares an effect, and
@@ -2276,10 +2274,8 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
     variable), `…_late_type` (`ref_new(Nothing)`), `…_mutvec`, `…_two_cells` (premise 2);
     `run/effect_rows_local_helper` and a persistent `Vec` of functions stay accepted (pass on
     master); a test that the `MutVec` constructor is not importable (premise 1);
-  - `type_error/effect_class_param_var` (`go`'s class, also through an alias and a thunk),
-    `…_instance_row` (an instance taking `!{IO}` where the class passes `!{e}`) and
-    `type_error/effect_class_result_var` (`Mk`, accepted and printing on master); the two
-    fixtures item 8 names, changed;
+  - `type_error/effect_class_param_var` (`go`'s class, also through an alias and a thunk); the
+    two fixtures item 8 names, changed;
   - `type_error/effect_let_performs_label`;
   - parser and layout tests for the declaration; `--emit-iface`/`--check-iface` on a module with
     an effect; a decoder round-trip per label form; a formatter round-trip; tree-sitter corpus
