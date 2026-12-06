@@ -1986,6 +1986,313 @@ it; the builder adds a sort on every construction. `just rooting-cost-gate` and
   label), `test_declared_effect_subsumption.spr` ("outer `!{IO}`: the top");
 - the census, with the classes above and no other change.
 
+### 6.15 Effect declarations (S3b)
+
+**Problem.** §4.1's `effect` declaration does not parse: `effect` is a keyword (S0) but not a
+declaration keyword, so `export effect Gfx` reports "Expected declaration". A label cannot be
+written either: `parser.first_unknown_effect_label` admits `IO` alone. After S3a a label is told
+by its spelling and every typing site judges it, so what is missing is the declaration, its
+operations, and the checks whose premise is "the only label is `IO`".
+
+Three programs are accepted on master, checked 2026-12-06. Each is sound while `IO` is the only
+label, since an effect variable is then pure or `IO`, and each performs `Gfx` under `!{IO}` once a
+second label exists:
+
+```sprout
+fn arm(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let r = ref_new(\_ -> ())
+      fire = \_ -> ref_read(r)(())
+      _ = ref_write(r, f)
+  in fire
+
+fn arm2(f: Unit -> Unit !{e}) -> (Unit -> Unit !{IO}) !{IO} =
+  let (get, set) = mk_cell(\_ -> ())    # mk_cell(init: a) -> (Unit -> a !{IO}, a -> Unit !{IO}) !{IO}
+      fire = \_ -> get(())(())
+      _ = set(f)
+  in fire
+
+class Run t
+  fn run(x: t, f: Int -> Unit !{e}) -> Unit !{IO}
+fn go(g: Int -> Unit !{e}) -> Unit !{IO} = run(T, g)
+```
+
+`arm` and `arm2` break §6.10's premise 1, "a `let` local's value is fixed once bound": the call
+inside `fire` closes the cell's variable to its floor `{}`, and the later write puts `e` in it, so
+`fire` is typed `!{IO}` and calls `f`. `arm` also passes written as a `do` block with
+`r <- ref_new(…)`. `go` is §6.5's `io_apply` through a class: a class method has no body, so the
+check that rejects `io_apply` never runs on one, and an instance taking `f: Int -> Unit !{IO}`
+satisfies it. A fourth program is unsound on master with `IO` alone (item 8): an instance of
+`fn mk(x: t) -> (Unit -> Unit !{e})` returning a printing arrow makes a pure caller print.
+
+**Two ways a label reaches a type.** An operation's scheme carries its label, so a body that calls
+`draw_cube` infers `{m.Gfx}`, and a declaration with no return type keeps it (§6.13); an
+effect-polymorphic function such as `arm` or `run` then receives it. That needs no written label.
+A written `!{gfx.Gfx}` needs rule 9 lifted. Each check is a premise of one of the two and lands
+with it:
+
+| Check | Reached by | Today |
+|---|---|---|
+| A local bound from an impure expression is a call-closing root (item 7) | an inferred label | not a root (`infer.call_roots_key`) |
+| A class method's parameter arrow names no variable but its own row, and a class-side variable stays open in an instance (item 8) | an inferred label | not checked; `arrows_flow` renames both sides apart |
+| An operation's signature names no effect variable, mode or linear type (item 5) | a declaration | n/a |
+| A label in a headerless file is a label (item 4) | a declaration | `$entry.Gfx` is filed as a variable |
+| A program declaring an effect does not compile (item 10) | a declaration | n/a |
+| A top-level `let` performing a label (§6.8) | an inferred label | message names the label (S3a) |
+| An exported declaration's type names only exported labels (item 6) | an inferred label | n/a |
+| `main`'s row holds only `IO` (§6.4) | a written label | `infer.main_effect_error` checks only that `IO` is present |
+| An extern names no label but `IO` (§6.5) | a written label | the parser rejects every label |
+| An instance's `!{e}` under a class method's closed row (§6.14 item 7) | a written label | a variable is below `{IO}` |
+
+**Goal.** Declare effects and their operations, import them, and write labels in annotations, with
+every check above in place before the path that reaches it opens. A program that declares an
+effect type-checks and does not compile until S5.
+
+**Non-goals.** `handle` (S4). Running a perform (S5). Operations with type or effect variables,
+constraints, linear types or parameter modes (§2 non-goals 5 and 6). An effect in the prelude.
+Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
+
+**Prior art**, checked 2026-12-06 against each language's documentation and compiler source.
+
+- *Operation names.* Koka's operations are top-level functions of the module ("The effect
+  declaration defines a new type together with operations", Koka book §3.4.1). Unison's are terms
+  `Store.get`, Flix's are called `DivByZero.divByZero()`, and Effekt binds each both as
+  `Interface::op` and unqualified (`Namer.scala`). Koka, Unison, Effekt and OCaml keep types and
+  values in separate namespaces; Flix resolves an effect name through its type lookup
+  (`Resolver.scala`, `lookupType`). Sprout follows Koka for operations (§4.1) and gives labels a
+  namespace of their own beside types (item 3).
+- *Effect variables and cells.* Koka generalises only a total expression: "When combining our
+  calculus with polymorphic mutable reference cells, this is required to ensure a sound semantics.
+  This is the semantic equivalent to the syntactic value restriction in ML" (Leijen,
+  MSR-TR-2016-29 §3.1); its closing rule drops a row variable only when it is free neither in the
+  environment nor in the type (`Type/InferMonad.hs`). Unison generalises a local binding only when
+  it "has no wanted abilities", citing a polymorphic reference (`Typechecker/Context.hs`). Flix
+  binds `let` monomorphically and confines mutation to regions; OCaml tracks no effects. Each
+  conditions on the whole environment or on the binding's effect. §6.10 narrowed Koka's
+  environment test to parameters for cost; item 7 adds back the locals that can hold state.
+- *An instance's effect against its class.* Flix requires an instance's declared scheme to equal
+  the trait's after instantiation (`Instances.scala`, "Mismatched signature"); an instance that
+  needs another effect uses an associated effect the trait declares. Koka has no classes. Effekt's
+  `new I { … }` may perform effects the interface does not name, which become effects of the
+  `new` expression, handled where the object is made. Sprout lets an instance declare less than
+  its class (spec §7 rule 8); item 17 says when an instance's variable is less.
+
+**Design: S3b-1, declarations.**
+
+1. *Syntax.* `effect` joins `token.is_decl_keyword`, so the parser, `layout.starts_decl` and
+   lint's declaration scan see it. `parser.parse_decl_dispatch` gains an `effect` arm; the body is
+   one or more `fn name(params) -> T` lines, in layout form only (§4.1). `scan_exported_decl`
+   records `export effect` as it records `export class`. `layout.BodyKind` gains `EffectBody`: the
+   body starts on the line after the head, as a class body does (spec §8.5), and the indentation
+   error names the effect body.
+2. *AST.* `ast.EffectDecl String (List EffectOp) source.SourcePos`, with `EffectOp` holding a
+   name, parameters, a result type and a position, and no effect or constraint field. The 32
+   exhaustive matches on `ast.Decl` and the eight with a wildcard that name `ClassDecl` gain an arm
+   each; `checker.stored_effect_var_in_decl` reads the operations' types.
+3. *Bundler.* `add_decl_to_symbols` records the label as `canonical_of(module, name)` and each
+   operation as a value, as `add_class_to_symbols` records a class and its methods. Labels have a
+   namespace of their own (`effect_locals`, exported and imported beside types): a type position
+   that names a label is "`Gfx` is an effect, not a type", and a label position that names a type
+   is "unknown effect" (item 13). An effect and a type or class of one name in one module are a
+   duplicate declaration, since a selective import `(Gfx)` must name one thing. `export effect`
+   exports the label and its operations together. `import m as g` reaches them as `g.Gfx` and
+   `g.draw_cube`; a selective import `(Gfx)` binds the label and its operations, as `class_binding`
+   binds a class. `qualify_decl` qualifies the label and the operations' types.
+4. *Labels in an unnamed module.* A headerless entry file's module is `$entry` and a REPL-loaded
+   one `$loaded` (`source.entry_module_prefix`), so `canonical_of` gives `$entry.Gfx`, which
+   `effect_var_name_is_wellformed` files as a variable by its `$`. The classifier tests the name
+   after those prefixes, as `typed_ast.is_unnamed` does for type names; every S3b fixture runs
+   both headerless and with a `module` header.
+5. *Typing.* Each operation enters the environment as `qualify(op) : params -> result !{m.Gfx}`,
+   bound as `register_class_method` binds a method, with its arity. Its signature is checked as an
+   extern's is (`extern_decl_ok`), since neither has a body: no effect variable on any arrow,
+   through aliases; no label but `IO` and its own (S3b-2 makes others writable); no type variable
+   (non-goal 5); no parameter mode or linear type (non-goal 6). Operation names go through
+   `check_duplicate_module_values`, so an operation repeating a function's or another operation's
+   name gets the existing "defined more than once in this module" error (§4.1). `effect IO` is
+   rejected.
+6. *A private label in an exported type.* An exported declaration whose committed type names a
+   label its module does not export is rejected: an importer could neither write nor handle it.
+   The message names the label and asks for `export effect`.
+7. *Stateful locals are roots.* §6.10's premise 1 fails for a local that holds state, which a
+   later write changes after a call read it. Every local binder — `let`, a `let` pattern, `do`'s
+   `<-` and `let`, a match arm, a comprehension generator — makes its binding a call-closing root,
+   as a parameter is, when the expression it binds from has a row that is not pure and the
+   binding's type holds a free type or effect variable. "Not pure" is read once, at the binding:
+   the expression's row after its own calls closed is anything but `{}`. A type variable counts
+   because it may resolve later to a cell of arrows (`ref_new(Nothing)`, then a `Just` of one).
+   `arm`, the `do` form of `arm`, `arm2`, and the variants that hide the setter behind a
+   contravariant type, a curried setter or a setter whose row is its own variable are each bound
+   from an `!{IO}` call, so each is rejected. A local bound to a lambda, a constructor or a pure
+   call is not a root, so `run/effect_rows_local_helper` stays accepted, and so does a persistent
+   `Vec` of functions read at a pure slot and then extended.
+
+   Premises, each with a test:
+   1. *Creating state is not pure.* `ref_new`, `mutvec_new`, `mutmatrix_new` and the channel
+      constructors are `!{IO}`. `vec_make_filled` and `vector_empty` are pure, but every writer of
+      a bare `Vector` is private to `stdlib/mutable.sprout` and `stdlib/linvec.sprout`, and the
+      `MutVec` constructor is not exported, so user code cannot write what a pure call made.
+      `unsafe_pure` is confined to `stdlib.linvec` (`source.unsafe_pure_users`), whose values are
+      linear: a write returns the new value, and a closure cannot share one.
+   2. *State reached through a pure binding is reached through a root.* A pure expression creates
+      no state, so any it hands on came from a binding in scope: a parameter, a stateful local, or
+      another pure local built the same way. Its variables are that binding's, since rule 2's meet
+      aliases variables rather than ordering them (§6.2); §11's one-way edges would break this and
+      must revisit the rule.
+   3. *Each binder is covered.* One fixture per binder above.
+
+   Rejected: roots by type shape (a variable under an invariant constructor, or in a parameter of
+   an impure arrow), this item's first draft, which a contravariant wrapper, a curried setter and
+   a setter whose row is its variable each passed; every local as a root, which §6.10 rejected for
+   a walk of the whole block at each call; levels (§6.10). The binding-effect test is Koka's and
+   Unison's condition on generalisation (prior art above), applied to closing.
+8. *Class method signatures.* Two rules, both on master's bodiless class methods:
+   - A class method's parameter arrow names an effect variable only if it is the method's own row
+     variable, at any depth, in a thunk, through aliases: the rule that rejects `io_apply` (§6.5).
+     `go`'s class is rejected at the class method.
+   - In `infer.arrows_flow`, a class-side effect variable is rigid, not renamed apart as a fresh
+     flexible one (`effect_apart`): a class that writes `!{e}` promises whatever the caller
+     instantiates, so an instance must leave it open. This is a bug on master: `class Mk t` with
+     `fn mk(x: t) -> (Unit -> Unit !{e})` accepts an instance returning an `!{IO}` arrow, and a
+     pure `fn h() -> Unit = mk(T)(())` prints, checked 2026-12-06. It also rejects an instance
+     taking `f: Int -> Unit !{IO}` where the class passes `!{e}`.
+
+   With both and the instance body checks, an instance's `!{e}` under a class method's `!{IO}`
+   performs at most `IO`, so "a variable is below `{IO}`" stays sound until S3b-2 makes a label
+   writable in a class signature. Two in-tree fixtures change:
+   `run/instance_method_sig_effect_vars_ok` (`Named`, `Ordered` and `Mirrored` pass `!{e}` arrows
+   under a pure row) moves to `type_error/` or writes `!{e}` as the row, and
+   `type_error/effect_two_variables_instance` is rejected at the class before its pinned instance
+   message, so its `.err` is re-pinned.
+9. *Interface v17.* `IfaceFile` gains an effect table: each of the module's own effects, its label
+   and its operations' schemes, as `ClassInfo` records a class. The row decoder admits a label only
+   if `types.effect_label_is_known` holds and it is `IO` or a qualified name (a dotted name whose
+   last part starts uppercase): a scheme may name another module's label, which this file's table
+   cannot list. A test round-trips each label form the bundler writes, `$entry.` included.
+10. *Codegen gate.* After type checking, every path that goes further than `--phase check` rejects
+    a program holding an `EffectDecl`, with "effect `m.Gfx` is declared, but effect handlers are not
+    compiled yet (docs/effect-handlers-v0.md §10, S5)". The gate sits at the one seam those paths
+    share, below `compile_full_ir`, `compile_question_ir` and `run_file_use_ir_codegen`
+    (`ir_pipeline.compile_program_streaming`), and in `compile_phase_lower_with_roots` for
+    `--phase lower`, `recheck` and the census phases. `--phase check` and the default check path
+    accept the program. The gate keys on the declaration, not on a perform: an operation has no
+    code until S5, and one used as a value needs code as much as a call does.
+11. *Tooling.* The formatter is token-based and needs a test, not a rule. tree-sitter-sprout gains
+    `effect_declaration`, its exported form, `effect_operation`, highlights and tags.
+12. *A `check_ok/` corpus.* A program that type-checks but cannot run has no corpus today: `run/`
+    links, and `type_error/` checks success only through a `.fixed.spr`. `check_ok/<name>.spr` must
+    give `--phase check` output with no `ERROR`, wired into `ci-fast-gates` with the other corpora
+    (tests/conformance/README.md).
+
+**Design: S3b-2, written labels.**
+
+13. *Rule 9 lifted, labels resolved.* The parser admits any name whose spelling makes it a label
+    (`types.effect_label_is_known`), dotted or not, keeps rejecting a repeated name, and still reads
+    every `!{…}` in one place. The bundler qualifies each label through the effect namespace in
+    `qualify_type_expr`'s arrow, thunk and `TypeEffect` arms and the effect slots of `FnDecl`,
+    `ExternFnDecl`, class methods and instance methods; `IO` and variables pass unchanged. A label
+    that resolves to no effect is reported by `unresolved_in_type`, which both `unresolved_in_decl`
+    and the REPL question walk reach, as "unknown effect `Gfx` in …: nothing in scope declares that
+    name", keeping the phrase the `effect_unknown_label*` fixtures pin. After qualification every
+    label must be `IO` or a name the resolver produced, as `guard_canonical` checks values: a label
+    a missed position leaves as written (`g.Gfx`, `Gfx`) is reported there rather than meaning
+    whatever a module named `g` declares. A row mixing a label with a variable stays rejected by the
+    checker's "declares the effect row" message (non-goal 3).
+
+    `docs/effect-subsumption-v0.md` §6.0 put rule 9 in the parser because a missed position then
+    let `IO` through as a variable. Since S3a a label that escapes resolution is a closed row no
+    operation performs and no handler names, and the canonical-name check reports it, so the walk
+    over declarations costs at worst a message, not soundness.
+14. *`main`.* `main_effect_error` rejects a label other than `IO`: "Executable entrypoint `main`
+    performs `m.Gfx`, which nothing handles — handle it inside `main`".
+15. *Externs and operations.* `extern_decl_ok` rejects a label other than `IO` anywhere in the
+    signature, through aliases, in the words of `extern_effect_var_message`; an operation's
+    signature may also name its own label and other declared labels.
+16. *Class methods.* `first_class_method_row` rejects a mixed row only: `!{Gfx}` is a closed row
+    and allowed.
+17. *Instance under class.* §6.14 item 7's premise, made a check: an instance method's `!{e}` is
+    within a class method's closed row `R` exactly when every label on an arrow in the class
+    method's parameter types, at any depth and through aliases, is in `R` (item 8 already keeps
+    variables out of those arrows). At a call through the class, `e` is bound only through those
+    parameters, so the call performs at most their labels. It replaces "a variable is below
+    `{IO}`" in `types.effect_declared_at_most`, which becomes `effect_declared_at_most(inner,
+    outer, outer_param_labels)`; the two tests asserting the old cell
+    (`test_declared_effect_subsumption.spr`, `test_effect_labels.spr`) are rewritten as §6.14 rewrote
+    its premise-removed tests. It closes `fn run(f: Unit -> Unit !{Gfx}) -> Unit !{IO}` with an
+    instance `!{e}` that calls `f`, and the same behind `type alias Cb = Unit -> Unit !{Gfx}`.
+    `effect_declared_comparable` then declines only a mixed row.
+
+**Syntax, semantics and errors.** New syntax: §4.1's declaration. New errors, each with a
+conformance `.err`: an effect variable, mode, linear type or type variable in an operation;
+`effect IO`; an effect and a type of one name; an effect used as a type, and a type as an effect;
+a private label in an exported type; a class method whose parameter arrow names a foreign
+variable; the codegen gate; an unknown effect, moved from the parser to resolution; a label in
+`main`; a label in an extern; an instance `!{e}` under a class row its parameters exceed. An
+operation repeating a name reuses the existing message.
+
+**Compatibility.** Programs written today change verdict in three classes, each rejected as
+intended: a rigid variable written into state that an earlier closure reads (`arm`, `arm2`, and
+the same over a `MutVec` or a channel), and a class method like `run`, both fixed by writing
+`!{IO}` on the parameter's arrow; and an instance returning a concrete arrow where its class
+writes a variable (`Mk`), fixed by writing the class method's row. Stateful roots also reject a
+sound class: a local bound from an impure call that returns a stateless function, used at a pure
+slot and then with a printing argument, as §6.10's `p` is rejected; binding it from a pure
+expression avoids it. The two fixtures item 8 names change. No program declares an effect, and
+every written label is rejected today. The
+`effect_unknown_label*` parse fixtures move to `type_error/`. The census re-runs over this
+repository and the downstream ones and lists every changed verdict. Interface files move to v17.
+
+**Spec**, by stage:
+
+- S3b-1: §2.1's declaration-keyword list gains `effect`; a new §8.6 "Effect declarations" gives
+  §4.1's grammar, the operation rules (item 5), the namespace (item 3), export and import, and
+  the private-label rule (item 6); the module section's import and export text names effects; §7
+  rule 8's enforcement note gains cell roots and the class-method rule; rule 9's text on class
+  methods (`spec-v0.md` 3196–3204) names item 8.
+- S3b-2: rule 9 admits declared labels and drops "an unrecognised label would parse as a variable"
+  (2978–2987, 3212–3216, 3256–3259); its extern sentence (3024–3027) names labels; rule 10 says
+  `main`'s row holds only `IO`; the instance-vs-class text (3196–3204) states item 17.
+
+`formal/spec-snapshot/` is refreshed in each commit that edits §7.
+
+**Cost.** One more root per local bound from an impure expression whose type holds a free
+variable; a `String` read from a file holds none, so ordinary `IO` blocks add few. Each call walks
+the roots as it walks parameters, and `with_call_roots` copies the root list per root added, so a
+block of N such locals costs N² in the worst case. A cost fixture of N stateful locals in one
+block, at three doubling sizes, joins `just rooting-cost-gate` with the growth check, budgeted as
+the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect name in the bundler.
+
+**Tests**, each failing before its stage unless marked:
+
+- S3b-1:
+  - `check_ok/effect_decl_basic` (an exported effect, an importing module calling an operation
+    from an unannotated function) and `check_ok/effect_decl_headerless`;
+  - `type_error/effect_decl_not_compiled`, through the emit harness, and the question path;
+  - `type_error/effect_op_duplicate`, `effect_op_type_variable`, `effect_op_effect_variable`
+    (also through an alias), `effect_op_mode`, `effect_op_linear`, `effect_decl_io`,
+    `effect_type_same_name`, `effect_used_as_type`, `effect_private_label_exported`;
+  - stateful roots: `type_error/effect_cell_root_let` (`arm`), `…_do` (`<-`), `…_do_let`,
+    `…_match_arm`, `…_tuple_pattern`, `…_comprehension`, `…_closure` (`arm2`), `…_contra` (a
+    setter in a contravariant wrapper), `…_curried`, `…_own_row` (a setter whose row is its
+    variable), `…_late_type` (`ref_new(Nothing)`), `…_mutvec`, `…_two_cells` (premise 2);
+    `run/effect_rows_local_helper` and a persistent `Vec` of functions stay accepted (pass on
+    master); a test that the `MutVec` constructor is not importable (premise 1);
+  - `type_error/effect_class_param_var` (`go`'s class, also through an alias and a thunk),
+    `…_instance_row` (an instance taking `!{IO}` where the class passes `!{e}`) and
+    `type_error/effect_class_result_var` (`Mk`, accepted and printing on master); the two
+    fixtures item 8 names, changed;
+  - `type_error/effect_let_performs_label`;
+  - parser and layout tests for the declaration; `--emit-iface`/`--check-iface` on a module with
+    an effect; a decoder round-trip per label form; a formatter round-trip; tree-sitter corpus
+    cases; the cell cost fixture.
+- S3b-2:
+  - `check_ok/effect_written_label` (`!{gfx.Gfx}` on a declaration, an arrow, a lambda parameter,
+    a `where` constraint and a class method);
+  - `type_error/effect_unknown_label*`, moved; `effect_label_unresolved_alias` (a missed
+    qualification caught by the canonical check); `effect_label_in_main`,
+    `effect_label_in_extern`, `effect_instance_var_over_class` (also through an alias),
+    `effect_mixed_row_written` (`!{IO, Gfx, e}`);
+  - §6.5's nine shapes again with a label in place of `IO`.
+
 ## 7. Codegen
 
 - **The frame.** A `handle` allocates one GC object, the frame: the label (a static per effect
@@ -2162,7 +2469,8 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S2c-3b deferred field reads~~ | **Landed** (#975). §6.12: the discharge meets the field as a value and keeps its effect substitution in all four `finish_field_obligations` callers, the report after it; a call through a pending read gets a fresh effect variable; pending reads are roots; reads of one receiver share a variable | §6.12's tests |
 | ~~S2c-4 group boundary and removals~~ | **Landed** (#989). §6.13: floors as rows and aliases only, `freshen_one`, the unknown callee's fresh variable (§6.9, §6.11); threading within a group, the row placeholder, the boundary judgment, the commit read, the inferred row in `TFnDecl`, a sibling's rigid variable; spec and the Lean model's inferred case | §6.13's tests; census re-run |
 | ~~S3a labels in the typing~~ | **Landed** (#992). §6.14: a label told by its spelling, canonical order, `ShapeClosed`, §6.2's rules for every label, gaps carrying labels, mixed rows kept in schemes, rule 9's helpers on closed rows, keys and mangling, interface v16. No syntax; verdicts change only in §6.14's Compatibility classes | §6.14's tests; census |
-| S3b `effect` declarations | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), labels qualified as type names are, rule 9 (§6.6) lifted, the interface's effect table, §6.4's `main` and §6.5's extern rule for labels, §6.7's call-closing row, §6.8's declaration errors. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5. Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
+| S3b-1 `effect` declarations | §6.15 items 1–12: the declaration (token, layout, parser, AST, formatter, lint, tree-sitter), the label namespace and operations in the bundler, labels in an unnamed module, operations checked as externs are, private labels, cell roots, class-method rows, interface v17's effect table, the codegen gate, the `check_ok/` corpus. Labels reach types only through inferred rows | §6.15's S3b-1 tests; census |
+| S3b-2 written labels | §6.15 items 13–17: rule 9 lifted, labels resolved and checked canonical, the unknown-effect error in resolution, `main`, externs, class methods, the instance-under-class rule. Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | §6.15's S3b-2 tests; §6.5's shapes with a label |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
