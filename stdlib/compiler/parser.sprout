@@ -434,21 +434,36 @@ fn parse_effect_annotation(tokens: Vec token.Token,
                   | Just (_, i5) -> checked_effect_names(names, tokens, i3, i5)
                   | Nothing -> Ok((Nothing, i))
 
-# `IO` or a lowercase variable; anything else is ill-formed rather than an
-# effect variable that would bind against everything (spec-v0.md §7 rule 9).
+# `IO` or a lowercase variable, each name once; anything else is ill-formed rather
+# than an effect variable that would bind against everything (spec-v0.md §7 rule 9).
 fn checked_effect_names(names: List String, tokens: Vec token.Token, at: Int,
                         end: Int) -> Result ParseError (Maybe (List String), Int) =
   match first_unknown_effect_label(names) with
-  | Nothing -> Ok((Just(names), end))
   | Just bad -> Err(make_error(unknown_effect_label_message(bad), tokens, at))
+  | Nothing ->
+      match first_repeated_effect_name(names) with
+      | Just dup -> Err(make_error(repeated_effect_name_message(dup), tokens, at))
+      | Nothing -> Ok((Just(names), end))
 
+# Named by spelling: `IO` is the one label a program can write.
 fn first_unknown_effect_label(names: List String) -> Maybe String =
   match names with
-  | Nil -> Nothing
-  | Cons l rest ->
-      if types.effect_label_is_known(l) || types.effect_label_is_var(l)
+  | [] -> Nothing
+  | [l | rest] ->
+      if l == "IO" || types.effect_label_is_var(l)
       then first_unknown_effect_label(rest)
       else Just(l)
+
+# The built row is a set, so a repeat would vanish unseen.
+fn first_repeated_effect_name(names: List String) -> Maybe String =
+  match names with
+  | [] -> Nothing
+  | [n | rest] ->
+      if list_member(n, rest) then Just(n) else first_repeated_effect_name(rest)
+
+fn repeated_effect_name_message(name: String) -> String =
+  `repeated effect \`${name}\` in an effect annotation — spec-v0.md §7 rule 9 admits`
+    ++ " each effect name once"
 
 # The phrase the conformance fixtures pin is "unknown effect".
 fn unknown_effect_label_message(label: String) -> String =

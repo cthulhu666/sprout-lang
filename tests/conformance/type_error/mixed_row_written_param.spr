@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.14 item 6: `f` has a written row, but its read type holds `IO`
+# beside `e`, the rigid variable of `k`, in the arrow it passes to `g`. No signature writes
+# that row, so the declaration is reported as inferred-unwritable.
+
+fn f(g, k: Int -> Int !{e}) -> Int !{IO} = g(\x -> let _ = print("x") in k(x))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(f(\h -> h(1), \x -> x)))

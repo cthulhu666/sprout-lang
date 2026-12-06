@@ -1,0 +1,22 @@
+module main
+
+# effect-handlers-v0.md §6.14 item 6: a row holding `IO` beside a callback's variable stays in
+# the scheme, so `mk` takes a pure and a printing callback alike. `apply_noisy` reads its own
+# row's class floor and commits `!{IO}`.
+
+fn mk(g) = \x -> let _ = print("mk") in g(x)
+
+fn apply_noisy(g) = let _ = print("noisy") in g(1)
+
+fn quiet(n: Int) -> Int = n + 1
+
+fn loud(n: Int) -> Int !{IO} =
+  let _ = print("loud")
+  in n + 2
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(mk(quiet)(10)))
+    print(int_to_string(mk(loud)(10)))
+    print(int_to_string(apply_noisy(quiet)))
+    print(int_to_string(apply_noisy(loud)))

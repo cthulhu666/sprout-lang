@@ -3,12 +3,18 @@ import stdlib.compiler.types as types
 import stdlib.compiler.iface_codec as iface_codec
 
 # `effect_row` and `effect_shape` are the only way to build and read an Effect.
-# The builder folds an empty row into pure, the reader names today's four cases,
-# and `effect_from_labels` must agree with the builder.
+# The builder folds an empty row into pure, sorts and deduplicates (so derived
+# equality is set equality), the reader names four cases, and `effect_from_labels`
+# must agree with the builder. A name is a label unless it spells a variable.
 
 fn row_parts(e: types.Effect) -> Maybe (List String, List String) =
   match types.effect_shape(e) with
   | types.ShapeRow labels vars -> Just((labels, vars))
+  | _ -> Nothing
+
+fn closed_labels(e: types.Effect) -> Maybe (List String) =
+  match types.effect_shape(e) with
+  | types.ShapeClosed labels -> Just(labels)
   | _ -> Nothing
 
 fn is_row_of(e: types.Effect, labels: List String, vars: List String) -> Bool =
@@ -42,23 +48,54 @@ fn main() -> Unit !{IO} =
     check_true("a lone IO label is IO", types.effect_row(["IO"], Nil) == types.effect_io),
     check_true("a lone var is a var", types.effect_row(Nil, ["e"]) == types.effect_var("e")),
     check_true("IO and a var is a row", is_row_of(types.effect_row(["IO"], ["e"]), ["IO"], ["e"])),
-    check_true("two vars are a row", is_row_of(types.effect_row(Nil, ["e", "d"]), Nil, ["e", "d"])),
-    check_true("a repeated IO is a row, not deduplicated",
-      is_row_of(types.effect_row(["IO", "IO"], Nil), ["IO", "IO"], Nil)),
+    check_true("two vars are a row, sorted by name",
+      is_row_of(types.effect_row(Nil, ["e", "d"]), Nil, ["d", "e"])),
+    check_true("a repeated IO collapses to IO", types.effect_row(["IO", "IO"], Nil) == types.effect_io),
+    check_true("a repeated var collapses to the var",
+      types.effect_row(Nil, ["e", "e"]) == types.effect_var("e")),
     check_true("unsorted names are filed by the IO rule",
       types.effect_of_names(["e", "IO"]) == types.effect_row(["IO"], ["e"])),
     check_true("IO among unsorted names is not a free variable",
       types.ftv_effect(types.effect_of_names(["IO", "e"])) == ["e"]),
     check_true("a lone unsorted IO is IO", types.effect_of_names(["IO"]) == types.effect_io),
 
+    # Labels and variables are told by spelling, with no table of declared labels.
+    check_true("an uppercase name is a label",
+      is_row_of(types.effect_of_names(["Gfx", "e"]), ["Gfx"], ["e"])),
+    check_true("a dotted name is a label",
+      is_row_of(types.effect_of_names(["m.Gfx", "e"]), ["m.Gfx"], ["e"])),
+    check_true("a generated name is a variable", types.effect_of_names(["$e3"]) == types.effect_var("$e3")),
+    check_true("a lowercase name is a variable", types.effect_of_names(["e"]) == types.effect_var("e")),
+    check_true("a label is not a free variable",
+      types.ftv_effect(types.effect_of_names(["IO", "m.Gfx", "e"])) == ["e"]),
+
+    # One canonical order: set equality under derived Eq.
+    check_true("label order does not matter",
+      types.effect_of_names(["m.Gfx", "IO"]) == types.effect_of_names(["IO", "m.Gfx"])),
+    check_true("IO comes first, the rest by name",
+      closed_labels(types.effect_of_names(["m.Net", "m.Gfx", "IO"])) == Just(["IO", "m.Gfx", "m.Net"])),
+    check_true("duplicate labels collapse",
+      types.effect_of_names(["m.Gfx", "IO", "m.Gfx", "IO"]) == types.effect_of_names(["IO", "m.Gfx"])),
+    check_true("duplicate variables collapse",
+      types.effect_of_names(["e", "d", "e"]) == types.effect_of_names(["d", "e"])),
+    check_true("effect_row sorts both lists",
+      is_row_of(types.effect_row(["m.Gfx", "IO"], ["e", "d"]), ["IO", "m.Gfx"], ["d", "e"])),
+    check_true("a generated variable counts by length, so $e9 precedes $e10",
+      is_row_of(types.effect_of_names(["$e10", "$e9"]), Nil, ["$e9", "$e10"])),
+    check_true("a source variable precedes a generated one",
+      is_row_of(types.effect_of_names(["$e1", "e"]), Nil, ["e", "$e1"])),
+
     check_true("pure has the pure shape",
       match types.effect_shape(types.effect_pure) with
       | types.ShapePure -> true
       | _ -> false),
-    check_true("IO has the IO shape",
-      match types.effect_shape(types.effect_io) with
-      | types.ShapeIO -> true
-      | _ -> false),
+    check_true("IO has the closed shape", closed_labels(types.effect_io) == Just(["IO"])),
+    check_true("a lone non-IO label has the closed shape",
+      closed_labels(types.effect_of_names(["m.Gfx"])) == Just(["m.Gfx"])),
+    check_true("a closed row of two labels has the closed shape",
+      closed_labels(types.effect_of_names(["m.Gfx", "IO"])) == Just(["IO", "m.Gfx"])),
+    check_true("a closed row is not a variable row",
+      is_row_of(types.effect_of_names(["m.Gfx", "IO"]), Nil, Nil) == false),
     check_true("a var has the var shape",
       match types.effect_shape(types.effect_var("e")) with
       | types.ShapeVar n -> n == "e"
@@ -68,10 +105,10 @@ fn main() -> Unit !{IO} =
       types.effect_from_labels(Just(["IO", "e"])) == types.effect_row(["IO"], ["e"])),
     check_true("a written !{e, IO} keeps IO first in the shape",
       is_row_of(types.effect_from_labels(Just(["e", "IO"])), ["IO"], ["e"])),
-    check_true("a written !{e, e} is a row of two vars",
-      is_row_of(types.effect_from_labels(Just(["e", "e"])), Nil, ["e", "e"])),
-    check_true("a written !{IO, IO} is a row of two labels",
-      is_row_of(types.effect_from_labels(Just(["IO", "IO"])), ["IO", "IO"], Nil)),
+    check_true("a written !{e, e} is the variable",
+      types.effect_from_labels(Just(["e", "e"])) == types.effect_var("e")),
+    check_true("a written !{IO, IO} is IO",
+      types.effect_from_labels(Just(["IO", "IO"])) == types.effect_io),
     check_true("no annotation is pure", types.effect_from_labels(Nothing) == types.effect_pure),
     check_true("an empty annotation is pure", types.effect_from_labels(Just (Nil)) == types.effect_pure),
     check_true("has_io: pure has none", !types.effect_has_io(types.effect_pure)),
@@ -86,8 +123,10 @@ fn main() -> Unit !{IO} =
 
     check_true("a row of vars survives the interface codec",
       roundtrips(types.effect_row(Nil, ["e", "d"]))),
-    check_true("a row holding IO is refused by the interface codec",
-      !roundtrips(types.effect_row(["IO"], ["e"]))),
+    check_true("a row holding IO beside a variable survives the interface codec",
+      roundtrips(types.effect_row(["IO"], ["e"]))),
+    check_true("a row holding a label other than IO is refused by the interface codec",
+      !roundtrips(types.effect_row(["m.Gfx"], ["e"]))),
     check_true("pure survives the interface codec", roundtrips(types.effect_pure)),
     check_true("IO survives the interface codec", roundtrips(types.effect_io)),
     check_true("a var survives the interface codec", roundtrips(types.effect_var("e"))),

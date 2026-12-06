@@ -439,6 +439,11 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
 4. **Effect variables.** Rule 9's singleton limit, bounds on variables, rigid declared variables
    (spec §7 rule 8), T3 over the variable channel, which the spec closes for unannotated
    declarations (`docs/effect-handlers-v0.md` §6.13).
+4b. **Effect labels**, after stage 4. Core gains `effect` declarations and a perform, `Eff`
+   becomes a sorted label list without duplicates (a `Row` module, since there is no Mathlib),
+   and join, meet and `le` become union, intersection and inclusion. T3 generalises to "a term
+   typed with row `E` performs only labels in `E`". The compiler has labels from S3 of
+   `docs/effect-handlers-v0.md`; the model follows after variables, so it models labels once.
 5. **Later, each its own decision:** single-parameter classes (the retro's instance-head bug lives
    here), externs, `<-`, records, borrowing, existentials.
 
