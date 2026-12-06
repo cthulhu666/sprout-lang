@@ -55,7 +55,7 @@ fn bundled(src: String, path: String, stdlib_root: String) -> List ast.Decl !{IO
     r <- bundler.bundle_file(source.FilePath(path), source.StdlibRoot(stdlib_root))
     match r with
     | bundler.BundleErr _ _ -> Nil
-    | bundler.BundleOk modules -> ast.flatten_modules(modules)
+    | bundler.BundleOk modules _ -> ast.flatten_modules(modules)
 
 let source_text: String = string.join("\n", [
   "module demo",

@@ -1,0 +1,8 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 6: an exported function performing an exported label
+# stays accepted, and so does an importer calling it from an unannotated function.
+
+import effectfix.scene as scene
+
+fn when() = scene.stamp()

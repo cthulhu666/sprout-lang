@@ -30,7 +30,7 @@ fn bundle_message(unsafe_module: String) -> String !{IO} =
     r <- bundler.bundle_file(source.FilePath(entry_path), source.StdlibRoot(root))
     match r with
     | bundler.BundleErr _ msg -> msg
-    | bundler.BundleOk _ -> ""
+    | bundler.BundleOk _ _ -> ""
 
 fn main() -> Unit !{IO} =
   do

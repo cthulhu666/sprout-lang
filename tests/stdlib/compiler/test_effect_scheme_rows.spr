@@ -5,6 +5,7 @@ import stdlib.compiler.unifier as unifier
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.iface_codec as iface_codec
+import stdlib.sort (sort_by)
 
 # A scheme keeps a row that holds a label beside a variable, and every reader of that row
 # reads all of it (docs/effect-handlers-v0.md §6.14 items 6, 8 and 10). No program can write
@@ -29,6 +30,10 @@ fn arrow_names(te: ast.TypeExpr) -> Maybe (List String) =
   match te with
   | ast.TypeArrow _ _ names _ -> names
   | _ -> Nothing
+
+# The labels in a fixed order, so a test does not pin the walk's.
+fn labels_of(s: types.Scheme) -> List String =
+  sort_by(identity, types.scheme_labels(s))
 
 fn suffix(names: Maybe (List String)) -> String =
   lowering.mangle_type_args([ast.TypeArrow(ast.TypeName("Int"), ast.TypeName("Int"), names, ast.ModeDefault)])
@@ -79,6 +84,25 @@ fn main() -> Unit !{IO} =
 
     check_eq("a row of two labels encodes as two lists",
       iface_codec.encode_effect(types.effect_row(["IO", "m.Gfx"], Nil)), "(EffectRow (IO m.Gfx) ())"),
-    check_eq("and the decoder refuses a label other than IO",
-      iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO m.Gfx) ()) ())"), Nothing)
+    check_eq("and the decoder reads it back",
+      iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO m.Gfx) ()) ())"),
+      Just(types.Scheme(Nil, Nil, types.type_int(), types.effect_row(["IO", "m.Gfx"], Nil), Nil))),
+    check_eq("but refuses a label no module qualifies",
+      iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO Gfx) ()) ())"), Nothing),
+
+    check_eq("a scheme names the labels of its own row and of every arrow",
+      labels_of(types.Scheme(Nil, Nil, mk_like(types.effect_row(["IO", "m.Gfx"], ["v"])),
+                                       types.effect_row(["n.Net"], Nil), Nil)),
+      ["IO", "m.Gfx", "n.Net"]),
+    check_eq("a pure scheme names no label",
+      labels_of(types.Scheme(Nil, Nil, arrow(types.effect_pure), types.effect_pure, Nil)), Nil),
+    check_eq("a label under a type constructor and in a tuple is named",
+      labels_of(types.Scheme(Nil, Nil,
+        types.TApp(types.type_int(), types.TTuple([arrow(types.effect_row(["m.Gfx"], Nil)), types.type_int()])),
+        types.effect_pure, Nil)),
+      ["m.Gfx"]),
+    check_eq("a label repeated across arrows is named once",
+      labels_of(types.Scheme(Nil, Nil, mk_like(types.effect_row(["m.Gfx"], Nil)),
+                                       types.effect_row(["m.Gfx"], Nil), Nil)),
+      ["m.Gfx"])
   ])

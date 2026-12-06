@@ -1,0 +1,13 @@
+module tests.effects.iface_declared_effect
+
+# A module that declares an effect, for `--emit-iface` / `--check-iface` in `just
+# effect-report-smoke`: the interface lists the label and its operations in its effect
+# table, and a scheme performing the label reads back.
+
+export effect Gfx
+  fn draw(x: Int) -> Unit
+  fn frames() -> Int
+
+export fn spin(x: Int) = draw(x)
+
+export fn count() = frames()

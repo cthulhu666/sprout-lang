@@ -16,7 +16,7 @@ fn bundled_modules(src: String, path: String, stdlib_root: String) -> Maybe (Lis
     r <- bundler.bundle_file(source.FilePath(path), source.StdlibRoot(stdlib_root))
     match r with
     | bundler.BundleErr _ _ -> Nothing
-    | bundler.BundleOk modules -> Just(modules)
+    | bundler.BundleOk modules _ -> Just(modules)
 
 fn last_size(modules: List (List ast.Decl)) -> Maybe Int =
   match list_reverse(modules) with

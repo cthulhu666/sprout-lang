@@ -18,6 +18,8 @@ fn cls(n: String) -> iface_codec.ClassInfo = iface_codec.ClassInfo(n, Cons("a", 
 
 fn inst(n: String) -> iface_codec.InstanceInfo = iface_codec.InstanceInfo(n, tc("Int"), "d")
 
+fn eff(n: String) -> iface_codec.EffectInfo = iface_codec.EffectInfo(n, Cons(ns("m"), Nil))
+
 fn is_err(u: unifier.Unified) -> Bool =
   match u with
   | unifier.UnifyErr _ -> true
@@ -29,19 +31,22 @@ fn main() -> Unit !{IO} =
 
     # --- iface lists: 0, 1, many ---
     assert_eq(state, "empty iface",
-              iface_codec.encode_iface_file(iface_codec.IfaceFile(2, "m", Nil, Nil, Nil, Nil)),
-              "(IfaceFile 2 m () () () ())")
+              iface_codec.encode_iface_file(iface_codec.IfaceFile(2, "m", Nil, Nil, Nil, Nil, Nil)),
+              "(IfaceFile 2 m () () () () ())")
     assert_eq(state, "one of each",
-              iface_codec.encode_iface_file(iface_codec.IfaceFile(2, "m", [ns("x")], [ctor("C")], [cls("K")], [inst("I")])),
+              iface_codec.encode_iface_file(iface_codec.IfaceFile(2, "m", [ns("x")], [ctor("C")], [cls("K")], [inst("I")], [eff("E")])),
               "(IfaceFile 2 m ((NamedScheme x (Scheme () () (TConst Int) (EffectPure) ()))) ((CtorInfo C T ((TConst Int) (TConst Bool)))) ((ClassInfo K (a b) () ((NamedScheme m (Scheme () () (TConst Int) (EffectPure) ())))))"
-                ++ " ((InstanceInfo I (TConst Int) d)))")
+                ++ " ((InstanceInfo I (TConst Int) d))"
+                ++ " ((EffectInfo E ((NamedScheme m (Scheme () () (TConst Int) (EffectPure) ()))))))")
     assert_eq(state, "many of each",
-              iface_codec.encode_iface_file(iface_codec.IfaceFile(2, "m", [ns("x"), ns("y")], [ctor("C"), ctor("D")], [cls("K"), cls("L")], [inst("I"), inst("J")])),
+              iface_codec.encode_iface_file(iface_codec.IfaceFile(2, "m", [ns("x"), ns("y")], [ctor("C"), ctor("D")], [cls("K"), cls("L")], [inst("I"), inst("J")], [eff("E"), eff("F")])),
               "(IfaceFile 2 m ((NamedScheme x (Scheme () () (TConst Int) (EffectPure) ())) (NamedScheme y (Scheme () () (TConst Int) (EffectPure) ())))"
                 ++ " ((CtorInfo C T ((TConst Int) (TConst Bool))) (CtorInfo D T ((TConst Int) (TConst Bool))))"
                 ++ " ((ClassInfo K (a b) () ((NamedScheme m (Scheme () () (TConst Int) (EffectPure) ()))))"
                 ++ " (ClassInfo L (a b) () ((NamedScheme m (Scheme () () (TConst Int) (EffectPure) ())))))"
-                ++ " ((InstanceInfo I (TConst Int) d) (InstanceInfo J (TConst Int) d)))")
+                ++ " ((InstanceInfo I (TConst Int) d) (InstanceInfo J (TConst Int) d))"
+                ++ " ((EffectInfo E ((NamedScheme m (Scheme () () (TConst Int) (EffectPure) ()))))"
+                ++ " (EffectInfo F ((NamedScheme m (Scheme () () (TConst Int) (EffectPure) ()))))))")
 
     # --- scheme lists: tvars, evars, constraints, tuple items ---
     let s0 = types.Scheme(Nil, Nil, tc("Int"), types.effect_pure, Nil)

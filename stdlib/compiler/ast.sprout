@@ -1120,6 +1120,13 @@ fn type_expr_spine(te: TypeExpr, acc: List TypeExpr) -> (TypeExpr, List TypeExpr
 export type Program (..) =
   | Program (List Decl) source.SourcePos
 
+# What the checker needs, once a type is final, to reject an exported declaration whose type
+# names a label its module does not export (docs/effect-handlers-v0.md §6.15 item 6). The
+# bundler knows the export surface and the checker the types, so it hands over, for each module
+# declaring an effect it does not export, those labels and the module's exported values, all
+# canonical. A module whose effects are all exported has no entry.
+export type PrivateEffects (..) = (private_labels: List String, exported_values: List String)
+
 # --- Name case, and the syntactic value restriction ---
 #
 # Both answer questions about the AST alone, and both have two readers: `infer`

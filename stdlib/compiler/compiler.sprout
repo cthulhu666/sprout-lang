@@ -206,7 +206,7 @@ fn session_markers(src: String, cache: bundler.LoadEnv) -> List (String, types.S
 fn check_bundle_result(bundled: bundler.BundleResult, extra: List (String, types.Scheme)) -> typed_ast.TypedResult !{IO} =
   match bundled with
   | bundler.BundleErr pos msg -> typed_ast.TypedErr(pos, "bundle: " ++ msg)
-  | bundler.BundleOk modules -> check_bundled(modules, extra)
+  | bundler.BundleOk modules privates -> check_bundled(modules, privates, extra)
 
 # Bundling qualifies a named module's own top-level names (`examples.foo.bar`), but every
 # consumer of this env looks them up as written in the file — a bare-name `:type` or hover,
@@ -440,9 +440,9 @@ export fn compile_full(path: source.FilePath, stdlib_root: source.StdlibRoot) ->
     bundle_result <- bundler.bundle_file(path, stdlib_root)
     match bundle_result with
     | bundler.BundleErr pos msg -> FullFail(Cons(diag_error(pos, "bundle: " ++ msg), Nil))
-    | bundler.BundleOk modules ->
+    | bundler.BundleOk modules privates ->
         do
-          checked <- check_bundled(modules, Nil)
+          checked <- check_bundled(modules, privates, Nil)
           match checked with
           | typed_ast.TypedErr pos msg -> FullFail(Cons(diag_error(pos, msg), Nil))
           | typed_ast.TypedOk prog renv -> FullOk(lowering.lower_program(prog, renv), renv)
@@ -528,7 +528,7 @@ export fn compile_phase_effects_with_roots(path: source.FilePath, stdlib_root: s
     bundle_result <- bundler.bundle_file_with_roots(path, stdlib_root, extra_roots)
     match bundle_result with
     | bundler.BundleErr pos msg -> (typed_ast.TypedErr(pos, "bundle: " ++ msg), Nil)
-    | bundler.BundleOk modules ->
+    | bundler.BundleOk modules _ ->
         do
           checker.typecheck_typed_with_effects(modules, Nil)
 
@@ -539,7 +539,7 @@ export fn compile_phase_census_with_roots(path: source.FilePath, stdlib_root: so
     (bundle_result, entry) <- bundler.bundle_with_entry_decls(path, stdlib_root, extra_roots)
     match bundle_result with
     | bundler.BundleErr pos msg -> (typed_ast.TypedErr(pos, "bundle: " ++ msg), Nil)
-    | bundler.BundleOk modules ->
+    | bundler.BundleOk modules _ ->
         checker.typecheck_typed_with_census(modules, Nil, entry)
 
 export fn compile_phase_check_with_roots(path: source.FilePath, stdlib_root: source.StdlibRoot, extra_roots: List String) -> typed_ast.TypedResult !{IO} =
@@ -549,8 +549,8 @@ export fn compile_phase_check_with_roots(path: source.FilePath, stdlib_root: sou
     bundle_result <- bundler.bundle_file_with_roots(path, stdlib_root, extra_roots)
     match bundle_result with
     | bundler.BundleErr pos msg -> typed_ast.TypedErr(pos, "bundle: " ++ msg)
-    | bundler.BundleOk modules ->
-        check_bundled(modules, Nil)
+    | bundler.BundleOk modules privates ->
+        check_bundled(modules, privates, Nil)
 
 # Everything after the bundle: typecheck, resolve, verify dispatch. Shared so that
 # checking a FILE and checking a BUFFER cannot diverge — the whole point of retiring the
@@ -575,12 +575,16 @@ export fn compile_phase_check_with_roots(path: source.FilePath, stdlib_root: sou
 # the bundle and the compensation had outlived its cause.
 #
 # `extra` is checker-env markers a session adds; see `bundler.open_markers`.
-fn check_bundled(modules: List (List ast.Decl), extra: List (String, types.Scheme)) -> typed_ast.TypedResult !{IO} =
+fn check_bundled(modules: List (List ast.Decl), privates: List ast.PrivateEffects,
+                 extra: List (String, types.Scheme)) -> typed_ast.TypedResult !{IO} =
   do
     result <- checker.typecheck_bundle(modules, extra)
     match result with
     | typed_ast.TypedErr pos msg -> typed_ast.TypedErr(pos, "check: " ++ msg)
-    | typed_ast.TypedOk typed_prog env -> resolve_checked(typed_prog, env)
+    | typed_ast.TypedOk typed_prog env ->
+        match checker.private_label_error(modules, privates, env) with
+        | Just (pos, msg) -> typed_ast.TypedErr(pos, "check: " ++ msg)
+        | Nothing -> resolve_checked(typed_prog, env)
 
 # The dictionary passes over a program that type-checked.
 fn resolve_checked(typed_prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =

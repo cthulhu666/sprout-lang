@@ -1,0 +1,136 @@
+================================================================================
+effect declaration with one operation
+================================================================================
+effect Gfx
+  fn draw(x: Int) -> Unit
+--------------------------------------------------------------------------------
+
+(source_file
+  (declaration
+    (effect_declaration
+      name: (identifier)
+      (newline)
+      (effect_body
+        (indent)
+        (effect_operation
+          name: (identifier)
+          (param
+            name: (identifier)
+            (type_expression
+              (type_atom
+                (identifier))))
+          (type_expression
+            (type_atom
+              (identifier))))
+        (dedent)))))
+
+================================================================================
+effect declaration with parameters and a nullary operation
+================================================================================
+effect Gfx
+  fn draw_cube(x: Double, y: Double) -> Unit
+  fn frame_count() -> Int
+fn spin() = frame_count()
+--------------------------------------------------------------------------------
+
+(source_file
+  (declaration
+    (effect_declaration
+      name: (identifier)
+      (newline)
+      (effect_body
+        (indent)
+        (effect_operation
+          name: (identifier)
+          (param
+            name: (identifier)
+            (type_expression
+              (type_atom
+                (identifier))))
+          (param
+            name: (identifier)
+            (type_expression
+              (type_atom
+                (identifier))))
+          (type_expression
+            (type_atom
+              (identifier))))
+        (effect_operation
+          name: (identifier)
+          (type_expression
+            (type_atom
+              (identifier))))
+        (dedent))))
+  (declaration
+    (function_declaration
+      name: (identifier)
+      (expression
+        (call_expression
+          (expression_atom
+            (identifier)))))))
+
+================================================================================
+exported effect declaration
+================================================================================
+export effect Gfx
+  fn draw(x: Int) -> Unit
+--------------------------------------------------------------------------------
+
+(source_file
+  (declaration
+    (export_declaration
+      (exported_effect_declaration
+        name: (identifier)
+        (newline)
+        (effect_body
+          (indent)
+          (effect_operation
+            name: (identifier)
+            (param
+              name: (identifier)
+              (type_expression
+                (type_atom
+                  (identifier))))
+            (type_expression
+              (type_atom
+                (identifier))))
+          (dedent))))))
+
+================================================================================
+exported effect followed by an exported function
+================================================================================
+export effect Gfx
+  fn draw(x: Int) -> Unit
+export fn spin() = draw(1)
+--------------------------------------------------------------------------------
+
+(source_file
+  (declaration
+    (export_declaration
+      (exported_effect_declaration
+        name: (identifier)
+        (newline)
+        (effect_body
+          (indent)
+          (effect_operation
+            name: (identifier)
+            (param
+              name: (identifier)
+              (type_expression
+                (type_atom
+                  (identifier))))
+            (type_expression
+              (type_atom
+                (identifier))))
+          (dedent)))))
+  (declaration
+    (export_declaration
+      (exported_function_declaration
+        name: (identifier)
+        (expression
+          (call_expression
+            (expression_atom
+              (identifier))
+            (expression
+              (literal
+                (int_literal)))))))))

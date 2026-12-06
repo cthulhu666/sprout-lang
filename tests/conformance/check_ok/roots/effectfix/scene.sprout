@@ -1,0 +1,14 @@
+module effectfix.scene
+
+# An exported function whose row names an exported label is accepted, and a private effect
+# used only by a private function does not reach an exported type.
+
+export effect Clock
+  fn now() -> Int
+
+effect Hidden
+  fn secret() -> Int
+
+export fn stamp() = now()
+
+fn peek() = secret()

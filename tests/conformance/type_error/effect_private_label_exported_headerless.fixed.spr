@@ -1,0 +1,6 @@
+# effect_private_label_exported_headerless.spr with the effect exported.
+
+export effect Tick
+  fn tick() -> Int
+
+export fn ticks() = tick()

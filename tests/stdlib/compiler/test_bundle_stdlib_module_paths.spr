@@ -42,7 +42,7 @@ fn outcome(src: String, entry_path: String) -> (Bool, String) !{IO} =
     r <- bundler.bundle_source_with_roots(src, entry_path, source.StdlibRoot(root), Nil, load_env)
     match r with
     | bundler.BundleErr _ msg -> (false, msg)
-    | bundler.BundleOk modules ->
+    | bundler.BundleOk modules _ ->
         match bundler.bundle_program(modules) with
         | ast.Program decls _ -> (true, first_called(decls))
 

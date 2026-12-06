@@ -11,6 +11,9 @@
 (type_declaration "alias" @keyword)
 (class_declaration "class" @keyword)
 (instance_declaration "instance" @keyword)
+(effect_declaration "effect" @keyword)
+(exported_effect_declaration "effect" @keyword)
+(effect_operation "fn" @keyword)
 (function_declaration "fn" @keyword)
 (let_declaration "let" @keyword)
 (if_expression "if" @keyword)
@@ -36,6 +39,12 @@
   name: (identifier) @type)
 (constraint
   class: (identifier) @type)
+(effect_declaration
+  name: (identifier) @type)
+(exported_effect_declaration
+  name: (identifier) @type)
+(effect_operation
+  name: (identifier) @function)
 
 ; Operators and punctuation
 (binary_expression ["||" "&&" "==" "!=" "<" "<=" ">" ">=" "+" "-" "++" "*" "/"] @operator)

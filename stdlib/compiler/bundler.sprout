@@ -18,7 +18,7 @@ import stdlib.fs.path as fs_path
 # Each module's declarations, in the program's order: the prelude first and each
 # module after its imports. bundle_program is them as one program.
 export type BundleResult (..) =
-  | BundleOk (List (List ast.Decl))
+  | BundleOk (List (List ast.Decl)) (List ast.PrivateEffects)
   | BundleErr source.SourcePos String
 
 export fn bundle_program(modules: List (List ast.Decl)) -> ast.Program =
@@ -2955,8 +2955,24 @@ fn make_bundle_or_err(modules: List ParsedModule, entry_path: String, roots: mod
             | Nothing ->
             match deriving.validate_deriving_decls(qualified) with
             | Just (pos, err_msg) -> BundleErr(pos, "deriving: " ++ err_msg)
-            | Nothing -> BundleOk(list_map(\m -> deriving.expand_deriving_decls(m.decls), names.qualified))
+            | Nothing -> BundleOk(list_map(\m -> deriving.expand_deriving_decls(m.decls), names.qualified),
+                                  private_effects(names.all_symbols))
   where qualified = list_flat_map(\m -> m.decls, names.qualified)
+
+fn private_effects(all_symbols: Dict String ModuleSymbols) -> List ast.PrivateEffects =
+  list_filter_map(module_private_effects, vec_to_list(dict_values(all_symbols)))
+
+fn module_private_effects(symbols: ModuleSymbols) -> Maybe ast.PrivateEffects =
+  match list_filter_map(private_label(effects.exported, _), vec_to_list(dict_entries(effects.locals))) with
+  | Nil -> Nothing
+  | labels -> Just(ast.PrivateEffects(private_labels = labels,
+                                      exported_values = vec_to_list(dict_values(sym_exported_vals(symbols)))))
+  where effects = sym_effects(symbols)
+
+# A declared label (bare, canonical) that the module does not export.
+fn private_label(exported: Dict String String, entry: (String, String)) -> Maybe String =
+  match entry with
+  | (bare, canonical) -> if dict_member(bare, exported) then Nothing else Just(canonical)
 
 export fn bundle_file(path: source.FilePath, stdlib_root: source.StdlibRoot) -> BundleResult !{IO} =
   bundle_file_with_roots(path, stdlib_root, Nil)
@@ -3011,11 +3027,11 @@ export fn bundle_source_with_main(src: String, entry_path: String, question: ast
 
 fn add_eval_main(question: ast.Expr, print_value: Bool, entry_path: String, roots: module_loader.ModuleRoots,
                  modules: List ParsedModule, names: BundleNames) -> BundleResult =
-  let BundleOk bundled = make_bundle_or_err(modules, entry_path, roots, names)
+  let BundleOk bundled privates = make_bundle_or_err(modules, entry_path, roots, names)
         else BundleErr pos msg -> BundleErr(pos, msg)
       QuestionBundleOk _ qualified = qualify_question(question, entry_path, roots, modules, names, bundled)
         else QuestionBundleErr pos msg -> BundleErr(pos, msg)
-  in BundleOk(append_to_entry_group(entry_path, [eval_main_decl(qualified, print_value)], modules, bundled))
+  in BundleOk(append_to_entry_group(entry_path, [eval_main_decl(qualified, print_value)], modules, bundled), privates)
 
 # `main` in the entry's own name, around an already resolved question.
 fn eval_main_decl(question: ast.Expr, print_value: Bool) -> ast.Decl =
@@ -3119,7 +3135,7 @@ export fn bundle_source_with_question(src: String, entry_path: String, question:
     | LoadedBundle modules names roots ->
         match make_bundle_or_err(modules, entry_path, roots, names) with
         | BundleErr pos msg -> QuestionBundleErr(pos, msg)
-        | BundleOk bundled -> qualify_question(question, entry_path, roots, modules, names, bundled)
+        | BundleOk bundled _ -> qualify_question(question, entry_path, roots, modules, names, bundled)
 
 # Type names are checked here, as validate_type_names checks a declaration's: an unknown
 # one would otherwise reach the checker as a fresh opaque type.

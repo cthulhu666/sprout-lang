@@ -565,7 +565,7 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | Site | Assumes |
 |---|---|
 | `types.effect_label_is_known`, `effect_of_names`, `effect_row`, `effect_var` | A label is told by its spelling (S3a): a well-formed variable name is a variable and every other name is a label, so `!{Gfx}` is a closed row and binds nothing; the strict builders still reject a label among the variables |
-| `iface_codec.decode_effect_row_at` | A row is two lists, labels then variables (interface v16); the label list admits `IO` alone until S3b, and the variable list holds well-formed variable names |
+| `iface_codec.decode_effect_row_at` | A row is two lists, labels then variables (interface v16, v17 since S3b-1); the label list admits `IO` or a qualified label (`m.Gfx`, `$entry.Gfx`) without consulting the file's effect table, and the variable list holds well-formed variable names |
 | `types.effect_shape` and its callers | Four cases, with `IO` the top effect; `ShapeClosed` holds any closed row of labels and judges each as a set (S3a) |
 | `types` free effect variables and instantiation | Row labels other than `IO` are variables, renamed at instantiation |
 | `types.effect_declared_at_most`, `effect_declared_comparable`, `effect_is_io`, `effect_is_pure` | pure < variable < `{IO}`, replacing `effect_declared_rank` (S3a): closed rows by inclusion, a variable below `{IO}` alone, so a variable against any other closed row is unordered and left to `arrows_flow` (§6.14 item 7) |
@@ -2115,7 +2115,12 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
    rejected.
 6. *A private label in an exported type.* An exported declaration whose committed type names a
    label its module does not export is rejected: an importer could neither write nor handle it.
-   The message names the label and asks for `export effect`.
+   The message names the label and asks for `export effect`. Exports are known to the bundler and
+   final types to the checker, so the bundler hands each module's private labels and exported
+   values to a pass after type checking, on every path that runs the full check; the REPL question
+   path and the report phases skip it. In S3b-1 a label reaches an exported type only through
+   inference, so the check reads values; once S3b-2 makes labels writable, an exported type, alias
+   or constructor field that names a private label must be checked too.
 7. *Stateful locals are roots.* §6.10's premise 1 fails for a local that holds state, which a
    later write changes after a call read it. Every local binder — `let`, a `let` pattern, `do`'s
    `<-` and `let`, a match arm, a comprehension generator — makes its binding a call-closing root,
@@ -2203,7 +2208,8 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     label must be `IO` or a name the resolver produced, as `guard_canonical` checks values: a label
     a missed position leaves as written (`g.Gfx`, `Gfx`) is reported there rather than meaning
     whatever a module named `g` declares. A row mixing a label with a variable stays rejected by the
-    checker's "declares the effect row" message (non-goal 3).
+    checker's "declares the effect row" message (non-goal 3). Item 6's private-label check extends
+    to exported types, aliases and constructor fields, which a written label can now reach.
 
     `docs/effect-subsumption-v0.md` §6.0 put rule 9 in the parser because a missed position then
     let `IO` through as a variable. Since S3a a label that escapes resolution is a closed row no

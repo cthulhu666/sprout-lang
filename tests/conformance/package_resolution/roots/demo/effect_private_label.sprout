@@ -1,0 +1,11 @@
+module demo.effect_private_label
+
+# An exported function whose inferred row names a label this module does not export. The
+# check runs in the declaring module, not in the importer (app_import_private_label.spr).
+effect Hidden
+  fn poke(x: Int) -> Unit
+
+export fn poke_twice(x: Int) =
+  do
+    poke(x)
+    poke(x)

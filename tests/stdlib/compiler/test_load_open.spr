@@ -76,7 +76,7 @@ fn bundled_decls(src: String, cache: bundler.LoadEnv) -> Result String (List ast
       source.StdlibRoot(root), [package_root], cache)
     match result with
     | bundler.BundleErr _ msg -> Err(msg)
-    | bundler.BundleOk modules -> Ok(ast.flatten_modules(modules))
+    | bundler.BundleOk modules _ -> Ok(ast.flatten_modules(modules))
 
 fn count_fns_named(name: String, decls: List ast.Decl) -> Int =
   list_length(list_filter(is_fn_named(name, _), decls))

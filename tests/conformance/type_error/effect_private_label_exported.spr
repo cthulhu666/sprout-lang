@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 6: an exported function whose inferred row names a label
+# its module does not export. An importer could neither write that label nor handle it.
+
+effect Tick
+  fn tick() -> Int
+
+export fn ticks() = tick()
+#~^ ERROR
