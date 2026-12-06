@@ -42,7 +42,7 @@ fn gap(declared: types.Effect, inferred: types.Effect, performed: List String) -
   | unifier.GapIOUnderVar v -> "IO under " ++ v
   | unifier.GapVarUnderPure v -> v ++ " under pure"
   | unifier.GapVarUnderIO v -> v ++ " under IO"
-  | unifier.GapGroupCap -> "group cap"
+  | unifier.GapGroupCap _ _ _ -> "group cap"
   | unifier.GapUnwritable v -> "unwritable " ++ v
   | unifier.GapSiblingRigid v sibling -> v ++ " from " ++ sibling
   | unifier.GapSiblingRow v sibling -> v ++ " performed from " ++ sibling

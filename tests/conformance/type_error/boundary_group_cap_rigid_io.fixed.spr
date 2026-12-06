@@ -1,0 +1,11 @@
+module main
+
+# boundary_group_cap_rigid_io.spr with the hint applied.
+
+fn takes(h: (Unit -> Unit !{IO}) -> Unit !{IO}) -> Unit = ()
+
+fn a(f: Unit -> Unit !{IO}, n: Int) = let _ = b(n) in let _ = print("x") in f(())
+
+fn b(n: Int) -> Unit = if n <= 0 then () else takes(\g -> a(g, n - 1))
+
+fn main() -> Unit !{IO} = b(1)

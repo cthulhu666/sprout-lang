@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7: as boundary_group_cap_rigid.spr, but `a` also prints, so
+# its inferred row holds `IO` beside `e`. No signature can write that, so the declaration is
+# reported as inferred-unwritable rather than as a group cap.
+
+fn takes(h: (Unit -> Unit !{IO}) -> Unit !{IO}) -> Unit = ()
+
+fn a(f: Unit -> Unit !{e}, n: Int) = let _ = b(n) in let _ = print("x") in f(())
+#~^ ERROR
+
+fn b(n: Int) -> Unit = if n <= 0 then () else takes(\g -> a(g, n - 1))
+
+fn main() -> Unit !{IO} = b(1)

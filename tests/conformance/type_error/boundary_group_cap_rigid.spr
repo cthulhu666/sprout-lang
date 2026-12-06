@@ -1,0 +1,13 @@
+module main
+
+# effect-handlers-v0.md §6.13 item 7: `a` writes no return type, so its own `e` is rigid in
+# its group and `b` passes `a` to a slot that allows only `!{IO}`. The cap names `e`, not IO.
+
+fn takes(h: (Unit -> Unit !{IO}) -> Unit !{IO}) -> Unit = ()
+
+fn a(f: Unit -> Unit !{e}, n: Int) = let _ = b(n) in f(())
+#~^ ERROR
+
+fn b(n: Int) -> Unit = if n <= 0 then () else takes(\g -> a(g, n - 1))
+
+fn main() -> Unit !{IO} = b(1)

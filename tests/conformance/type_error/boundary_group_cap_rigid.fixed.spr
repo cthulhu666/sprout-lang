@@ -1,0 +1,12 @@
+module main
+
+# boundary_group_cap_rigid.spr with `a`'s return type written, so `b` instantiates `a`'s
+# signature.
+
+fn takes(h: (Unit -> Unit !{IO}) -> Unit !{IO}) -> Unit = ()
+
+fn a(f: Unit -> Unit !{e}, n: Int) -> Unit !{e} = let _ = b(n) in f(())
+
+fn b(n: Int) -> Unit = if n <= 0 then () else takes(\g -> a(g, n - 1))
+
+fn main() -> Unit !{IO} = b(1)

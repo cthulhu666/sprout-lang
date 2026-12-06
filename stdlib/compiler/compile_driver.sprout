@@ -214,7 +214,7 @@ fn effect_report_verdict(r: unifier.EffectReport) -> String =
 # (docs/effect-handlers-v0.md §6.13 item 7), where a rule-8 cell prints GAP.
 fn gap_verdict(gap: unifier.EffectGap) -> String =
   match gap with
-  | unifier.GapGroupCap -> "group-cap"
+  | unifier.GapGroupCap _ _ _ -> "group-cap"
   | unifier.GapUnwritable _ -> "inferred-unwritable"
   | unifier.GapSiblingRigid _ _ -> "sibling-rigid"
   | unifier.GapSiblingRow _ _ -> "sibling-rigid"

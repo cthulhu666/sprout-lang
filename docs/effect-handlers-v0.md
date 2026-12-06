@@ -1556,7 +1556,12 @@ the Lean model.
      flexible members, and each contribution joins the class's floor. The classes and the
      contributions do not depend on member order, so a failure against a ceiling a use set
      during the group reports at the member whose contribution holds the label: "`c` performs
-     IO, but a use in its binding group requires a pure function (spec-v0.md §7)";
+     IO, but a use in its binding group requires a pure function (spec-v0.md §7)". A group
+     cap names what the member performs and what the use allows ("allows only `!{IO}`" for a
+     ceiling that is not pure). When the name is the member's own rigid variable, the use sets
+     that variable inside a group whose members have one type; writing the member's signature
+     in full makes the use polymorphic, and the message says so. A row of IO beside a rigid
+     variable over the cap is reported as inferred-unwritable instead;
    - *phase 2*: each member with a written row has its body's row judged against it: a label or
      rigid variable outside it is a gap, as today; so is a flexible member whose floor holds one,
      reported at that member with rule 8's message; any other flexible member takes the written
@@ -1775,6 +1780,9 @@ growth check must stay flat. The Lean commit is the largest of the three.
 - `type_error/boundary_sibling_rigid`: `a1`/`b1`;
 - `type_error/boundary_merge_cap`, `…_register`: the two narrower classes, pinned;
 - `type_error/boundary_callback_class`: the shared alias-class variant, pinned;
+- `type_error/boundary_group_cap_rigid`, `…_rigid_io`: `fn a(f: Unit -> Unit !{e}, n: Int) = …`
+  passed to a `!{IO}` slot by `b`; the cap names `e` and asks for `a`'s signature in full, and
+  with a `print` in `a` the report is inferred-unwritable;
 - `type_error/instance_method_unannotated_row`: an instance method with no return type whose body
   prints keeps rule 8's message;
 - a written `!{IO}` row whose flexible variable takes it as a ceiling, accepted;
