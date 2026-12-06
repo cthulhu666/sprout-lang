@@ -1,6 +1,7 @@
 import stdlib.test (check_eq, check_true, check_false, run_suite)
 import stdlib.crypto as crypto
 import stdlib.bytes as bytes
+import stdlib.string as string
 
 # stdlib.crypto had NO test coverage anywhere in tests/ — only a passing mention in
 # examples/io_result_do_demo.sprout. This closes that gap (AGENTS.md "What tests to
@@ -62,6 +63,38 @@ fn url_decode_rejects(raw: String) -> Bool =
 
 fn url_roundtrips(value: Bytes) -> Bool =
   url_decodes_to(crypto.base64url_encode(value), value)
+
+# The pre-#712 check, kept as an oracle: re-encode the decode and compare with the input.
+fn url_canonical_by_reencoding(input: String) -> Bool =
+  match crypto.base64_decode(pad4(std)) with
+  | Ok out -> crypto.base64url_encode(out) == input
+  | Err _ -> false
+where
+  std = input |> string.replace_all("-", "+") |> string.replace_all("_", "/")
+
+fn pad4(std: String) -> String =
+  std ++ string.repeat(if rem == 0 then 0 else 4 - rem, "=")
+where
+  n = string.byte_length(std)
+  rem = n - n / 4 * 4
+
+fn url_decode_accepts(input: String) -> Bool =
+  !url_decode_rejects(input)
+
+let url_alphabet: String =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+# 1 when `url_decode_accepts` and the oracle disagree on `input`, else 0.
+fn url_mismatch(input: String) -> Int =
+  if url_decode_accepts(input) == url_canonical_by_reencoding(input) then 0 else 1
+
+# Mismatches over every alphabet character as the last byte, at rem 2 and rem 3.
+fn url_mismatches_from(i: Int) -> Int =
+  if i >= 64 then 0
+  else
+    url_mismatch("Q" ++ string.slice(i, 1, url_alphabet))
+      + url_mismatch("QQ" ++ string.slice(i, 1, url_alphabet))
+      + url_mismatches_from(i + 1)
 
 fn xor_b64(left: String, right: String) -> String =
   match crypto.bytes_xor(bytes.from_string(left), bytes.from_string(right)) with
@@ -148,6 +181,13 @@ fn main() -> Unit !{IO} =
     check_true("base64url_decode rejects non-canonical trailing bits (1 byte)", url_decode_rejects("Zh")),
     check_true("base64url_decode rejects non-canonical trailing bits (2 bytes)", url_decode_rejects("Zm9")),
     check_true("base64url_decode rejects non-canonical trailing bits (padded)", url_decode_rejects("Zh==")),
+    check_eq("base64url_decode agrees with re-encoding on every last char at rem 2 and 3",
+      url_mismatches_from(0), 0),
+    check_true("base64url_decode accepts a last char with clear spare bits (w = 48)", url_decode_accepts("Zw")),
+    check_true("base64url_decode rejects - (62) as a last char at rem 2", url_decode_rejects("Z-")),
+    check_true("base64url_decode rejects _ (63) as a last char at rem 2", url_decode_rejects("Z_")),
+    check_true("base64url_decode accepts a digit last char (0 = 52) at rem 3", url_decode_accepts("Zm0")),
+    check_true("base64url_decode rejects a digit last char (1 = 53) at rem 3", url_decode_rejects("Zm1")),
 
     # --- bytes_xor ---
     # Self-XOR is all zeros, which needs no external vector to be obviously right.

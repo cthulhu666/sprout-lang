@@ -431,6 +431,11 @@ Inputs are checked before any network I/O, and a failure is `Err(HttpDecode mess
   client sets them: `reserved header: <lowercased name>`;
 - a repeated name is sent once per pair, in the given order.
 
+`https://` works only on Apple platforms. Elsewhere the request returns
+`Err(HttpNetwork "https unsupported on this platform")` before opening a socket
+([builtins-reference.md](builtins-reference.md), `http_request`; BACKLOG `P1` **HTTPS works only
+on macOS.**).
+
 `Host` is the URL authority exactly: `host:port` when the URL spells a port, else `host`.
 
 `http_get`, `http_post` and `http_put` use the default limits. To set them, or to send another

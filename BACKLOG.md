@@ -752,6 +752,12 @@ Legend:
   changing the two trapping signatures is a breaking API change. Found while annotating complexity
   for the `Eq Bytes` instance; the traps are pre-existing and undocumented until that change.
 
+- [ ] `P3` **`base64_decode` accepts non-canonical input.** `base64_decode_bytes`
+  (`runtime/sprout_runtime.c`) ignores non-zero spare bits in the last group, so `"Zh=="` decodes
+  like `"Zg=="`. One value, two spellings: matters where base64 text is compared or used as a key.
+  `base64url_decode` already refuses this. `scram.salted_password` calls `base64_decode`, so
+  tightening it is a behaviour change that needs approval first.
+
 ### 3) JSON Support
 
 - [ ] `P2` **Reimplement `json_stringify` in Sprout** once string/escaping primitives make that

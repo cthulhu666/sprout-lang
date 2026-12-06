@@ -61,12 +61,22 @@ fn base64url_pad_count(raw: String) -> Int =
   else if string.ends_with("=", raw) then 1
   else 0
 
-fn require_canonical(body: String, decoded: Result Base64Error Bytes) -> Result Base64Error Bytes =
-  match decoded with
-  | Err e -> Err(e)
-  | Ok out ->
-    if base64url_encode(out) == body then Ok(out)
-    else Err(Base64DecodeError("invalid base64url trailing bits"))
+# RFC 4648 table 2 index of a url-alphabet byte. `_` (95) sits between `Z` and `a`, so `-` and
+# `_` are tested first.
+fn base64url_index(b: Int) -> Int =
+  if b == 45 then 62
+  else if b == 95 then 63
+  else if b >= 97 then b - 71
+  else if b >= 65 then b - 65
+  else b + 4
+
+# Unused low bits of the last body character: 4 at rem 2, 2 at rem 3.
+fn base64url_spare_mask(rem: Int) -> Int =
+  if rem == 2 then 15 else if rem == 3 then 3 else 0
+
+# The spare bits the last of `len` body bytes sets; non-zero means a non-canonical spelling.
+fn base64url_spare_bits(body: Bytes, len: Int, rem: Int) -> Int =
+  bit_and(base64url_index(bytes.get_or(len - 1, 0, body)), base64url_spare_mask(rem))
 
 # Reads only the `-`/`_` alphabet: `+`, `/` and a stray `=` are errors. Padding is optional, but
 # when present it must complete the last group of 4. Non-zero trailing bits are refused too, so
@@ -76,14 +86,18 @@ export fn base64url_decode(raw: String) -> Result Base64Error Bytes =
     Err(Base64DecodeError("invalid base64url padding"))
   else if rem == 1 then
     Err(Base64DecodeError("invalid base64url length"))
-  else if !all_base64url(bytes.from_string(body), 0, string.byte_length(body)) then
+  else if !all_base64url(body_bytes, 0, len) then
     Err(Base64DecodeError("invalid base64url character"))
+  else if rem > 0 && base64url_spare_bits(body_bytes, len, rem) != 0 then
+    Err(Base64DecodeError("invalid base64url trailing bits"))
   else
-    require_canonical(body, base64_decode(std ++ string.repeat(mod4(4 - rem), "=")))
+    base64_decode(std ++ string.repeat(mod4(4 - rem), "="))
 where
   pad = base64url_pad_count(raw)
   body = string.drop_last(pad, raw)
-  rem = mod4(string.byte_length(body))
+  body_bytes = bytes.from_string(body)
+  len = string.byte_length(body)
+  rem = mod4(len)
   std = body |> string.replace_all("-", "+") |> string.replace_all("_", "/")
 
 export fn bytes_xor(left: Bytes, right: Bytes) -> Result BytesOpError Bytes =
