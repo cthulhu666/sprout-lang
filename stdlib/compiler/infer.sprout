@@ -1111,17 +1111,18 @@ fn collect_ctor_names(ctors: List ast.TypeConstructor, acc: List String) -> List
 # Effect merging
 # ---------------------------------------------------------------------------
 
-# The effect of doing `a` and then `b`. IO absorbs pure and IO; purity is the
-# identity. Two DIFFERENT variables cannot be reduced to one — a body that calls
-# an `!{e}` callee and an `!{f}` callee performs both — so they merge into a row.
+# The effect of doing `a` and then `b`. A closed row absorbs pure and itself; two
+# different ones join into the union; purity is the identity. Two DIFFERENT variables
+# cannot be reduced to one — a body that calls an `!{e}` callee and an `!{f}` callee
+# performs both — so they merge into a row.
 # A variable beside IO stays in the row: a rigid `e` is not covered by `IO`, since
-# a label that arrives later may stand for it (spec §7 rule 8). The row's labels
-# come first, so `IO` leads.
+# a label that arrives later may stand for it (spec §7 rule 8). The builder sorts, so
+# `IO` leads.
 fn merge_effects(a: types.Effect, b: types.Effect) -> types.Effect =
   match (types.effect_shape(a), types.effect_shape(b)) with
   | (types.ShapePure, _) -> b
   | (_, types.ShapePure) -> a
-  | (types.ShapeIO, types.ShapeIO) -> a
+  | (types.ShapeClosed x, types.ShapeClosed y) -> if x == y then a else merge_effect_labels(a, b)
   | _ -> merge_effect_labels(a, b)
 
 fn merge_effect_labels(a: types.Effect, b: types.Effect) -> types.Effect =
@@ -10976,7 +10977,7 @@ fn effect_apart(e: types.Effect, path: String) -> types.Effect =
   match types.effect_shape(e) with
   | types.ShapeVar _ -> types.effect_var("$eff:" ++ path)
   | types.ShapePure -> e
-  | types.ShapeIO -> e
+  | types.ShapeClosed _ -> e
   | types.ShapeRow _ _ -> e
 
 # The variables a side writes, its `where` included: a constrained variable need
@@ -14594,11 +14595,12 @@ fn instance_method_effect_error(class_name: String, method: ast.InstanceMethodIm
       let Just class_eff = class_method_declared_effect(class_name, name, declared) else Nothing
           inst_eff = types.effect_from_labels(eff_maybe)
       in
-        # A row is outside the order `effect_declared_at_most` ranks, and ranking one
-        # makes it compare equal to itself and quietly accept. Both sides are owned
-        # elsewhere: rule 9 has the instance's, which has a body and so an
-        # EffectReport, and `first_class_row_error` has the class's.
-        if types.effect_is_row(inst_eff) || types.effect_is_row(class_eff)
+        # A row, or a variable against a label, is outside the order
+        # `effect_declared_at_most` ranks, and ranking one makes it compare equal to
+        # itself and quietly accept. A row is owned elsewhere: rule 9 has the
+        # instance's, which has a body and so an EffectReport, and
+        # `first_class_row_error` has the class's.
+        if !types.effect_declared_comparable(inst_eff, class_eff)
         then Nothing
         else if types.effect_declared_at_most(inst_eff, class_eff)
         then Nothing

@@ -664,10 +664,13 @@ fn mangle_type_expr(te: ast.TypeExpr) -> String =
   | ast.TypeEffect base _ -> mangle_type_expr(base) ++ "_eff"
   | ast.TupleType items -> "Tuple_" ++ mangle_type_args(items)
 
+# Names in canonical order, each as a qualified type head is: `{m.Gfx, IO}` and
+# `{IO, m.Gfx}` are one row and get one symbol. A row of `IO` alone gives `_eff_IO`.
 fn mangle_effects_suffix(effects_maybe: Maybe (List String)) -> String =
   match effects_maybe with
   | Nothing -> ""
-  | Just effs -> "_eff_" ++ string.join("_", effs)
+  | Just effs ->
+      "_eff_" ++ string.join("_", list_map(qualified_head, types.effect_names(types.effect_of_names(effs))))
 
 # Keyed on OWNERSHIP, not on the written mode: an unmarked arrow and a
 # `consuming` one are the same type, so giving them different symbols would

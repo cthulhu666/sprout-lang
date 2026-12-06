@@ -218,13 +218,14 @@ fn effect_gap_message(first: unifier.EffectReport, rest: List unifier.EffectRepo
 # Rule 8's four cells share one frame. The group boundary's three rejections
 # (docs/effect-handlers-v0.md §6.13) each have their own wording, with the declarations
 # named as the source spells them.
-fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
+export fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
   let bare = string.after_last_dot(unifier.effect_report_name(r))
   in match gap with
      | unifier.GapGroupCap name ceiling own -> group_cap_text(bare, name, ceiling, own)
-     | unifier.GapUnwritable v ->
-         "`" ++ bare ++ "` performs IO and the effect variable `!{" ++ v ++ "}`, which no row can name"
-           ++ " — write `!{IO}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
+     | unifier.GapUnwritable v labels ->
+         "`" ++ bare ++ "` performs " ++ types.effect_labels_text(labels) ++ " and the effect variable `!{" ++ v
+           ++ "}`, which no row can name — write `!{" ++ types.effect_labels_text(labels)
+           ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
      | unifier.GapSiblingRigid v sibling ->
          "the type of `" ++ bare ++ "` holds `!{" ++ v ++ "}` from `" ++ sibling ++ "`'s signature"
            ++ " — write `" ++ bare ++ "`'s signature"
@@ -233,15 +234,15 @@ fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
          "`" ++ bare ++ "` performs `!{" ++ v ++ "}` from `" ++ sibling ++ "`'s signature"
            ++ " — write `" ++ sibling ++ "`'s signature in full, its return type included"
      | unifier.NoGap -> gap_rule8_text(r, gap)
-     | unifier.GapIO -> gap_rule8_text(r, gap)
-     | unifier.GapIOUnderVar _ -> gap_rule8_text(r, gap)
+     | unifier.GapLabel _ -> gap_rule8_text(r, gap)
+     | unifier.GapLabelUnderVar _ _ -> gap_rule8_text(r, gap)
      | unifier.GapVarUnderPure _ -> gap_rule8_text(r, gap)
-     | unifier.GapVarUnderIO _ -> gap_rule8_text(r, gap)
+     | unifier.GapVarUnderRow _ _ -> gap_rule8_text(r, gap)
 
 # What the member performs and what a use of its binding group allows. A cap on the
 # member's own variable is lifted by writing its signature in full, so that use is polymorphic.
 fn group_cap_text(bare: String, name: String, ceiling: List String, own: Bool) -> String =
-  let performed = if name == "IO" then "IO" else "`!{" ++ name ++ "}`"
+  let performed = if types.effect_label_is_known(name) then name else "`!{" ++ name ++ "}`"
       allows = match ceiling with
                | Nil -> "requires a pure function"
                | _ -> "allows only `!{" ++ string.join(", ", ceiling) ++ "}`"
@@ -258,27 +259,37 @@ fn gap_clause(gap: unifier.EffectGap) -> String =
   match gap with
   | unifier.NoGap -> panic("checker: effect gap message for a report with no gap (internal error)")
   | unifier.GapGroupCap _ _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
-  | unifier.GapUnwritable _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
+  | unifier.GapUnwritable _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
   | unifier.GapSiblingRigid _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
   | unifier.GapSiblingRow _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
-  | unifier.GapIO -> "` performs IO but is declared pure — add `!{IO}` after its return type"
-  | unifier.GapIOUnderVar v ->
-      "` performs IO but declares only `!{" ++ v ++ "}` — write `!{IO}` in place of `!{" ++ v ++ "}`"
+  | unifier.GapLabel l ->
+      "` performs " ++ l ++ " but is declared pure — add `!{" ++ l ++ "}` after its return type"
+  | unifier.GapLabelUnderVar l v ->
+      "` performs " ++ l ++ " but declares only `!{" ++ v ++ "}` — write `!{" ++ l ++ "}` in place of `!{"
+        ++ v ++ "}`"
   | unifier.GapVarUnderPure v ->
       "` performs the effect variable `!{" ++ v ++ "}` but is declared pure — add `!{" ++ v
         ++ "}` after its return type"
-  | unifier.GapVarUnderIO v ->
-      "` performs the effect variable `!{" ++ v ++ "}` but declares only `!{IO}`, which does not name it"
-        ++ " — write `!{IO}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
+  | unifier.GapVarUnderRow v held ->
+      "` performs the effect variable `!{" ++ v ++ "}` but declares only `!{" ++ types.effect_labels_text(held)
+        ++ "}`, which does not name it — write `!{" ++ types.effect_labels_text(held)
+        ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
 
 # Spec-v0.md §5.2. The name is the one the user wrote: the report holds the
 # bundler's `main.x` / `$entry.x`. The first line carries the phrase the
 # conformance fixtures pin.
-fn let_impure_message(first: unifier.EffectReport, rest: List unifier.EffectReport) -> String =
-  "top-level `let " ++ let_source_name(first) ++ "` performs IO when its module loads,"
+export fn let_impure_message(first: unifier.EffectReport, rest: List unifier.EffectReport) -> String =
+  "top-level `let " ++ let_source_name(first) ++ "` performs " ++ let_performed(first)
+    ++ " when its module loads,"
     ++ " but top-level bindings must be pure (spec-v0.md §5.2)"
     ++ " — move the call into `main` or a function"
     ++ more_in_program(let_source_name, rest)
+
+# The labels the initializer performs; a bare variable is reported as `IO`.
+fn let_performed(r: unifier.EffectReport) -> String =
+  match types.effect_labels(unifier.effect_report_inferred(r)) with
+  | Nil -> "IO"
+  | labels -> types.effect_labels_text(labels)
 
 fn let_source_name(r: unifier.EffectReport) -> String =
   string.after_last_dot(unifier.effect_report_name(r))

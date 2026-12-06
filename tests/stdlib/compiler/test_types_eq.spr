@@ -34,8 +34,13 @@ fn main() -> Unit !{IO} =
     assert_true(state, "same tuple", types.TTuple([con("Int"), var("a")]) == types.TTuple([con("Int"), var("a")]))
     assert_false(state, "tuples differ in length", types.TTuple([con("Int")]) == types.TTuple([con("Int"), con("Int")]))
 
-    assert_true(state, "same row", types.effect_row(["IO"], ["Net"]) == types.effect_row(["IO"], ["Net"]))
-    assert_false(state, "rows differ", types.effect_row(["IO"], ["Net"]) == types.effect_row(["IO"], ["Net", "Foo"]))
+    assert_true(state, "same row", types.effect_row(["IO"], ["net"]) == types.effect_row(["IO"], ["net"]))
+    assert_false(state, "rows differ", types.effect_row(["IO"], ["net"]) == types.effect_row(["IO"], ["net", "foo"]))
+    assert_true(state, "rows are sets: variable order does not matter",
+      types.effect_row(["IO"], ["net", "foo"]) == types.effect_row(["IO"], ["foo", "net"]))
+    assert_true(state, "rows are sets: label order does not matter",
+      types.effect_row(["m.Gfx", "IO"], Nil) == types.effect_row(["IO", "m.Gfx"], Nil))
+    assert_false(state, "labels differ", types.effect_row(["IO", "m.Gfx"], Nil) == types.effect_row(["IO", "m.Net"], Nil))
     assert_false(state, "effect variables differ", types.effect_var("e") == types.effect_var("f"))
     assert_false(state, "pure is not IO", types.effect_pure == types.effect_io)
 

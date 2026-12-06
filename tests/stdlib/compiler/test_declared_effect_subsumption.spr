@@ -36,7 +36,9 @@ fn main() -> Unit !{IO} =
     check_false("!{IO} under a variable",
       types.effect_declared_at_most(types.effect_io, types.effect_var("e"))),
 
-    # --- outer !{IO}: the top, so everything fits ------------------------
+    # --- outer !{IO}: pure, a variable and itself fit ----------------------
+    # Not a top: a closed row of another label is not within it, and a variable sits
+    # below `{IO}` alone (test_effect_labels.spr has the label cells).
     check_true("pure under !{IO}",
       types.effect_declared_at_most(types.effect_pure, types.effect_io)),
     check_true("a variable under !{IO}",

@@ -2113,6 +2113,13 @@ effect-report-smoke: bootstrap-from-seed
     tr ')' ')\n' < "$TMPD/iface" | grep -A2 -E "NamedScheme ${Q}pass" >&2
     failed=$((failed + 1))
   fi
+  # `mk` commits `IO` beside its quantified variable (effect-handlers-v0.md §6.14), which an
+  # interface writes as a two-list row, labels then variables, and the round trip above reads.
+  if ! grep -qE 'NamedScheme [A-Za-z0-9_.]*mk \(Scheme \([^)]*\) \(\$e[0-9]+\).*\(EffectRow \(IO\) \(\$e[0-9]+\)\)' "$TMPD/iface"; then
+    echo "effect-report-smoke: 'mk' lost the variable beside IO in its row:" >&2
+    tr ')' ')\n' < "$TMPD/iface" | grep -A2 -E "NamedScheme ${Q}mk" >&2
+    failed=$((failed + 1))
+  fi
   # A PARENTHESISED arrow parameter reaches the walk as a TypeEffect wrapper, not
   # as labels on the TypeArrow. Dropping that wrapper typed the parameter pure
   # against its own source text.

@@ -113,10 +113,10 @@ fn main() -> Unit !{IO} =
     # label the parser rejects in source. Deliberately asymmetric — the encoder
     # writes whatever it is given, and the decoder is the boundary.
     assert_eq(state, "effect var rejects a non-variable name",
-              roundtrip(sch(Nil, Nil,
-                            types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_var("NOPE"), types.OwnConsume),
-                            types.effect_pure)),
+              iface_codec.decode_scheme("(Scheme () () (TFunc (TConst Int) (TConst Int) (EffectVar NOPE) consume) (EffectPure) ())"),
               Nothing)
+    assert_true(state, "the same text with a variable name decodes",
+                is_just(iface_codec.decode_scheme("(Scheme () () (TFunc (TConst Int) (TConst Int) (EffectVar e) consume) (EffectPure) ())")))
     assert_eq(state, "effect row multi",
               roundtrip(sch(Nil, Nil,
                             types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(Nil, ["e", "d"]), types.OwnConsume),
@@ -124,21 +124,42 @@ fn main() -> Unit !{IO} =
               Just(sch(Nil, Nil,
                        types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(Nil, ["e", "d"]), types.OwnConsume),
                        types.effect_pure)))
-    # A row's entries pass the same name check as a lone variable's.
+    # The label list admits `IO` alone and the variable list well-formed variable names.
+    assert_eq(state, "effect row rejects a non-IO label",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (Async) ()) ())"),
+              Nothing)
+    assert_eq(state, "effect row rejects an unknown label beside IO",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO Async) ()) ())"),
+              Nothing)
+    assert_eq(state, "effect row rejects a label in the variable list",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow () (IO e)) ())"),
+              Nothing)
     assert_eq(state, "effect row rejects a non-variable name",
-              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO Async)) ())"),
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow () (NOPE)) ())"),
               Nothing)
-    # The compiler writes no row holding a label: rule 9 rejects one in source and
-    # IO absorbs in a merge.
-    assert_eq(state, "effect row holding IO is refused",
-              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO e)) ())"),
+    assert_eq(state, "effect row of the v15 shape, one list, is refused",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (e)) ())"),
               Nothing)
-    assert_eq(state, "one-entry effect row rejects a non-variable name",
-              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (NOPE)) ())"),
-              Nothing)
+    assert_eq(state, "effect row holding IO beside a variable decodes",
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO) (e)) ())"),
+              Just(sch(Nil, Nil, types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["e"]))))
+    # A mixed row survives the wire.
+    assert_eq(state, "mixed IO and variable row round-trips",
+              roundtrip(sch(Nil, ["$e3"],
+                            types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["$e3"]), types.OwnConsume),
+                            types.effect_row(["IO"], ["$e3"]))),
+              Just(sch(Nil, ["$e3"],
+                       types.TFunc(types.TConst(types.type_id("Int")), types.TConst(types.type_id("Int")), types.effect_row(["IO"], ["$e3"]), types.OwnConsume),
+                       types.effect_row(["IO"], ["$e3"]))))
+    assert_eq(state, "mixed row encodes as two lists",
+              iface_codec.encode_effect(types.effect_row(["IO"], ["e", "f"])),
+              "(EffectRow (IO) (e f))")
+    # `{IO}` alone keeps its own tag.
+    assert_eq(state, "closed IO encodes as EffectIO",
+              iface_codec.encode_effect(types.effect_io), "(EffectIO)")
     # No effect value is an empty row, so the wire form reads back as pure.
     assert_eq(state, "effect row empty decodes as pure",
-              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow ()) ())"),
+              iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow () ()) ())"),
               Just(sch(Nil, Nil, types.TConst(types.type_id("Int")), types.effect_pure)))
 
     # --- Combined: realistic compiler-style schemes ---

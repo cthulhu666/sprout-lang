@@ -1,0 +1,84 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.compiler.ast as ast
+import stdlib.compiler.types as types
+import stdlib.compiler.unifier as unifier
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.iface_codec as iface_codec
+
+# A scheme keeps a row that holds a label beside a variable, and every reader of that row
+# reads all of it (docs/effect-handlers-v0.md §6.14 items 6, 8 and 10). No program can write
+# `m.Gfx` yet, so rows are built with the types builders.
+
+fn arrow(e: types.Effect) -> types.Type =
+  types.TFunc(types.type_int(), types.type_int(), e, types.OwnConsume)
+
+fn v() -> types.Effect = types.effect_var("v")
+
+# `(Int -> Int !{v}) -> Int -> Int !{<row>}`: `v` is read both ways, so it is quantified.
+fn mk_like(row: types.Effect) -> types.Type =
+  types.TFunc(arrow(v()), arrow(row), types.effect_pure, types.OwnConsume)
+
+fn generalized(t: types.Type, e: types.Effect) -> types.Scheme =
+  unifier.generalize(unifier.no_variances(), Nil, dict_empty(), dict_empty(), t, e)
+
+fn shown(t: types.Type, e: types.Effect) -> String =
+  types.type_to_string(types.scheme_type(generalized(t, e)))
+
+fn arrow_names(te: ast.TypeExpr) -> Maybe (List String) =
+  match te with
+  | ast.TypeArrow _ _ names _ -> names
+  | _ -> Nothing
+
+fn suffix(names: Maybe (List String)) -> String =
+  lowering.mangle_type_args([ast.TypeArrow(ast.TypeName("Int"), ast.TypeName("Int"), names, ast.ModeDefault)])
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_scheme_rows", [
+    check_eq("a scheme keeps IO beside a quantified variable",
+      shown(mk_like(types.effect_row(["IO"], ["v"])), types.effect_pure),
+      "(Int -> Int !{v}) -> Int -> Int !{IO, v}"),
+    check_eq("and that variable is quantified",
+      types.scheme_effect_vars(generalized(mk_like(types.effect_row(["IO"], ["v"])), types.effect_pure)),
+      ["v"]),
+    check_eq("a scheme keeps two labels beside a quantified variable",
+      shown(mk_like(types.effect_row(["IO", "m.Gfx"], ["v"])), types.effect_pure),
+      "(Int -> Int !{v}) -> Int -> Int !{IO, m.Gfx, v}"),
+    check_eq("a scheme keeps a closed row of two labels",
+      shown(arrow(types.effect_row(["m.Gfx", "IO"], Nil)), types.effect_pure),
+      "Int -> Int !{IO, m.Gfx}"),
+    check_eq("a scheme's own row keeps IO beside its variable",
+      types.scheme_effects(generalized(types.TFunc(arrow(v()), types.type_int(), types.effect_pure, types.OwnConsume),
+                                       types.effect_row(["IO"], ["v"]))),
+      types.effect_row(["IO"], ["v"])),
+
+    check_eq("an arrow's names are every label and variable, in canonical order",
+      arrow_names(typed_ast.type_to_type_expr(arrow(types.effect_row(["m.Gfx", "IO"], ["v"])))),
+      Just(["IO", "m.Gfx", "v"])),
+    check_eq("IO beside a variable is not written as IO alone",
+      arrow_names(typed_ast.type_to_type_expr(arrow(types.effect_row(["IO"], ["e"])))),
+      Just(["IO", "e"])),
+    check_eq("a variable alone is written",
+      arrow_names(typed_ast.type_to_type_expr(arrow(types.effect_var("e")))), Just(["e"])),
+    check_eq("pure writes none",
+      arrow_names(typed_ast.type_to_type_expr(arrow(types.effect_pure))), Nothing),
+    check_eq("a thunk's names are read the same way",
+      match typed_ast.type_to_type_expr(types.TThunk(types.type_int(), types.effect_row(["IO"], ["e"]))) with
+      | ast.TypeThunk _ names -> names
+      | _ -> Nothing,
+      Just(["IO", "e"])),
+
+    check_eq("a row of IO alone mangles as before", suffix(Just(["IO"])), "Fn_Int_Int_eff_IO"),
+    check_eq("a label is mangled as a qualified head",
+      suffix(Just(["IO", "m.Gfx"])), "Fn_Int_Int_eff_IO_m_Gfx"),
+    check_eq("the order written does not change the symbol",
+      suffix(Just(["m.Gfx", "IO"])), suffix(Just(["IO", "m.Gfx"]))),
+    check_eq("IO beside a variable differs from IO alone",
+      suffix(Just(["IO", "e"])), "Fn_Int_Int_eff_IO_e"),
+    check_eq("pure has no suffix", suffix(Nothing), "Fn_Int_Int"),
+
+    check_eq("a row of two labels encodes as two lists",
+      iface_codec.encode_effect(types.effect_row(["IO", "m.Gfx"], Nil)), "(EffectRow (IO m.Gfx) ())"),
+    check_eq("and the decoder refuses a label other than IO",
+      iface_codec.decode_scheme("(Scheme () () (TConst Int) (EffectRow (IO m.Gfx) ()) ())"), Nothing)
+  ])
