@@ -30,6 +30,7 @@ bench/codepoint_to_string/bin/
 bench/str_starts_with/bin/
 bench/empties/bin/
 bench/str_byte_at/bin/
+bench/ordmap/bin/
 
 # Host-side tool cache for the container-backed Linux gate (`just linux-smoke`):
 # the pinned static-musl `just` binary it runs inside the container. Fetched and

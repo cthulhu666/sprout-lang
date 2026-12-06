@@ -4,7 +4,8 @@ Stage 1b's rescreen ([ordmap-v0.md](../docs/ordmap-v0.md) §5), after the per-st
 `str_compare` off the rooting list (#974), the result worker's self-TCO (#978) and its unboxed
 constructor exits (#980). Same bench, rows and keys as
 [the first screen](results-2026-12-04-ordmap-screen.md). `bench/ordmap/bench.sh run 9` on
-`b24ca8fd`, Apple M3 Pro. Load 5.72 at the start, 4.14 at the end: above §6's bound of 4, and
+`b24ca8fd`, Apple M3 Pro (the bench was deleted in PR #1000; `git show b24ca8fd:bench/ordmap/bench.sh`
+recovers it). Load 5.72 at the start, 4.14 at the end: above §6's bound of 4, and
 the machine did not get below it that day. The 1e5 rows are noisy (spread up to 46%). The
 verdict rests on the 1e3 rows, whose spreads are 3–6%, within the 1.8–6.8% §6 quotes for a quiet
 machine. Every row's `check=` agrees across `dict`, `spec` and `nospec`.

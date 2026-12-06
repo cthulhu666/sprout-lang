@@ -75,6 +75,11 @@ fn drop_it(old: Maybe Int) -> Maybe Int =
 fn keep_it(old: Maybe Int) -> Maybe Int =
   old
 
+fn seven_if_absent(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Nothing -> Just(7)
+  | Just _ -> Nothing
+
 fn sum_entry(acc: Int, key: Int, value: Int) -> Int =
   acc + key * value
 
@@ -313,6 +318,12 @@ fn main() -> Unit !{IO} =
     check_eq("update drop on a missing key", ents(dict_update(9, drop_it, left)), [(1, 10), (2, 20), (3, 30)]),
     check_eq("update keep", ents(dict_update(2, keep_it, left)), [(1, 10), (2, 20), (3, 30)]),
     check_eq("update on a larger map", dict_size(dict_update(2, drop_it, ascending(50))), 49),
+    # An absent key that `f` leaves unbound returns the map itself. Sprout cannot observe sharing
+    # (no pointer-equality or allocation counter), so this pins the observable half: equal contents.
+    check_eq("update absent, f leaves it", dict_update(99, drop_it, ascending(50)), ascending(50)),
+    check_eq("update absent, f leaves it: size", dict_size(dict_update(99, drop_it, ascending(50))), 50),
+    check_eq("update absent, f sees Nothing", ents(dict_update(9, seven_if_absent, left)),
+             [(1, 10), (2, 20), (3, 30), (9, 7)]),
 
     # --- keys, values, entries, fold ---
     check_eq("keys", vec_to_list(dict_keys(m)), [1, 2, 3]),

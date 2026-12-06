@@ -1086,7 +1086,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   type mismatch, `Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any
   generic consumer. `docs/stdlib-review-2026-12-02.md` §6.
 - [ ] `P3` **The compiler keeps a private `dict_get_or_default`.** `bundler.sprout` renamed its
-  `(key, dict, default)` helper when the prelude gained `dict_get_or(key, fallback, dict)`; its 11
+  `(key, dict, default)` helper when the prelude gained `dict_get_or(key, fallback, dict)`; its 10
   call sites can use the prelude function once the arguments are reordered.
 - [ ] `P3` **Collection gaps no other entry names.** Deque/FIFO queue, `chunks`/`windows`,
   `unzip`, `intersperse`, `fold1`, a right fold, binary search, `zip_longest`;

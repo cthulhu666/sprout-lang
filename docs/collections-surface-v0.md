@@ -185,7 +185,7 @@ Hand-written copies that the new names replace are deleted in the stage that add
 `list_is_empty` (`lint_rules`) in stage 3, and `list_nth_or` (`infer`, which
 returns a default where `list.get` returns `Maybe`) in stage 4. `bundler`'s `dict_get_or`
 (`(key, dict, default)` order) collided with the new prelude name, so A2b renamed it
-`dict_get_or_default`; its 11 call sites still use the old order, and moving them to the
+`dict_get_or_default`; its 10 call sites still use the old order, and moving them to the
 prelude's `(key, default, dict)` is open.
 
 Beyond the `mutvec_len` rename, `stdlib.mutable`'s style (prefixed, receiver-first) is a

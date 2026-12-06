@@ -199,7 +199,7 @@ Bridge, step 1).
   both operands in operand order, as `set_union`. A union or an intersection keeps the left key and
   takes the right value, as `++` does (`dict_union` is `++`). `bundler`'s private `dict_get_or` is now
   `dict_get_or_default`. `bench/ordmap` compared the module with the C `Dict`, which are now the
-  same tree, so it is deleted; the `ordmap_key_without_ord` fixture is covered by
+  same tree, so PR #1000 deleted it; the `ordmap_key_without_ord` fixture is covered by
   `dict_key_without_ord`. Tests: `test_dict_ops.spr` and `test_set_ops.spr` (the old
   `test_ordmap`/`test_ordset`, with the differential half replaced by a model of every operation),
   and the invariant corpus now checks `dict_range`, `dict_lookup_ge`/`le`, `dict_min_entry`/
