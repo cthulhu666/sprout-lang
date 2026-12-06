@@ -224,8 +224,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   Stage 2a has no allowlist entries. `Bool`, `Unit` and tuples count for §5.5's unreachable-branch
   rule, in the spec and the model alike (a branch is unreachable after one earlier branch that
   covers the scrutinee on its own). A pattern binding a name twice (`dup-binder`) and a `fn`
-  naming a parameter twice (`dup-param`) are rejected on both sides (spec §5.5, §5.1). A pattern
-  is checked by the checker only: `match` has no judgment rule yet, and a lambda takes one
+  naming a parameter twice (`dup-param`, `_` excepted) are rejected on both sides (spec §5.5,
+  §5.1). A pattern is checked by the checker only: `match` has no judgment rule yet, and a lambda takes one
   parameter in the model. An unknown type name in a signature is refused by the bundler, though
   §5.6 calls that position unvalidated, so the generator never writes one. It is a `BACKLOG.md`
   entry. Written

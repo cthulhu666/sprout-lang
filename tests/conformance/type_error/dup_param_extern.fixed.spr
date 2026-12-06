@@ -1,0 +1,1 @@
+extern fn sprout_zz_probe(_: Int, a: Int) -> Int !{IO}

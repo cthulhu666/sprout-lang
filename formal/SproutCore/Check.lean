@@ -908,6 +908,10 @@ end
 
 /-! ### Declarations -/
 
+/-- The parameter names a list binds: `_` names nothing, so it is left out (spec §5.1). -/
+def paramNames (ps : List (String × Option Ty)) : List String :=
+  (ps.map (·.1)).filter (· != "_")
+
 structure FnInfo where
   name : String
   params : List (String × Option Ty)
@@ -950,8 +954,8 @@ def Ty.retSig (t : Ty) (e : Eff) : Option (Ty × Eff) :=
 /-- The member's type under `f`: written variables map through `m`; omitted types are fresh. -/
 def FnInfo.build (f : FnInfo) (tab : Table) (m : String → Ty) :
     M (List Ty × Ty × Eff × Ty) := do
-  -- spec §5.1: "A parameter list names each parameter at most once"
-  unless (f.params.map (·.1)).Nodup do
+  -- spec §5.1: "A parameter list names each parameter at most once", `_` excepted
+  unless (paramNames f.params).Nodup do
     reject "dup-param" "a parameter is declared more than once"
   let mut ps := []
   for (_, t) in f.params do

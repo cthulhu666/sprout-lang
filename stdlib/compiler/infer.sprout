@@ -6884,15 +6884,27 @@ fn first_local_param(params: List ast.Param) -> Maybe String =
 
 # The first parameter name a list declares twice (spec §5.1). `_` binds nothing, so it may repeat.
 fn first_dup_param(params: List ast.Param) -> Maybe String =
-  first_repeat(list_filter(\n -> n != "_", ast.param_names(params)), set_empty())
+  first_repeat(list_filter(\n -> n != "_", ast.param_names(params)))
 
-fn first_repeat(names: List String, seen: Set String) -> Maybe String =
+# The first name that occurs a second time, scanning left to right.
+fn first_repeat(names: List String) -> Maybe String =
+  first_repeat_go(names, set_empty())
+
+fn first_repeat_go(names: List String, seen: Set String) -> Maybe String =
   match names with
   | Nil -> Nothing
-  | Cons n rest -> if set_member(n, seen) then Just(n) else first_repeat(rest, set_insert(n, seen))
+  | Cons n rest -> if set_member(n, seen) then Just(n) else first_repeat_go(rest, set_insert(n, seen))
 
+# A lambda has no name to give.
 fn dup_param_msg(name: String) -> String =
-  "parameter `" ++ name ++ "` is declared more than once; rename one, or use `_` for the one you do not read"
+  "parameter `" ++ name ++ "` is declared more than once" ++ dup_param_advice
+
+# A declaration names itself, so the reader finds the list on a class or an instance, which
+# report at the declaration and not at the method.
+fn dup_param_fn_msg(fn_name: String, name: String) -> String =
+  "parameter `" ++ name ++ "` of `" ++ fn_name ++ "` is declared more than once" ++ dup_param_advice
+
+let dup_param_advice: String = "; rename one, or use `_` for the one you do not read"
 
 # Spec §5.5. Every pattern form reaches a match branch (`let` and `where` desugar to
 # one), a comprehension generator or an irrefutable `<-` step, and each reports it.
@@ -7550,16 +7562,11 @@ fn first_field_name(fields: List ast.RecordField) -> String =
 
 # First field name appearing more than once in a record literal / update list.
 fn first_dup_field(fields: List ast.RecordField) -> Maybe String =
-  first_dup_field_go(fields, Nil)
+  first_repeat(list_map(record_field_name, fields))
 
-fn first_dup_field_go(fields: List ast.RecordField, seen: List String) -> Maybe String =
-  match fields with
-  | Nil -> Nothing
-  | Cons f rest ->
-      match f with
-      | ast.RecordField fname _ ->
-          if list_member(fname, seen) then Just(fname)
-          else first_dup_field_go(rest, Cons(fname, seen))
+fn record_field_name(f: ast.RecordField) -> String =
+  match f with
+  | ast.RecordField fname _ -> fname
 
 fn infer_update_fields(
   state: unifier.InferState,
@@ -10336,30 +10343,32 @@ fn impl_method_indistinct(m: ast.InstanceMethodImpl) -> Maybe String =
 fn check_indistinct_constraints(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
   ast.first_decl_error(decl_indistinct_error, decls)
 
-# A parameter list names each parameter at most once (spec §5.1), on a `fn`, a class method
-# signature and an instance method. A lambda's list is checked where the lambda is inferred.
-# Run before inference: a repeated name would otherwise reach codegen as a repeated LLVM
-# argument. An instance method has no position of its own, so it is reported at its body.
+# A parameter list names each parameter at most once (spec §5.1), on a `fn`, an `extern fn`, a
+# class method signature and an instance method. A lambda's list is checked where the lambda is
+# inferred. Run before inference: a repeated name would otherwise reach codegen as a repeated
+# LLVM argument. A method has no position of its own, so it is reported at its class or
+# instance, and the message names the method.
 fn check_duplicate_params(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
   find_map(decl_dup_param_error, decls)
 
 fn decl_dup_param_error(decl: ast.Decl) -> Maybe(source.SourcePos, String) =
   match decl with
-  | ast.FnDecl _ params _ _ _ _ _ pos -> dup_param_error(pos, params)
-  | ast.ClassDecl _ _ sigs _ pos -> find_map(\s -> dup_param_error(pos, class_sig_params(s)), sigs)
-  | ast.InstanceDecl _ _ _ methods _ -> find_map(impl_dup_param_error, methods)
+  | ast.FnDecl name params _ _ _ _ _ pos -> dup_param_error(pos, name, params)
+  | ast.ExternFnDecl name params _ _ _ _ pos -> dup_param_error(pos, name, params)
+  | ast.ClassDecl _ _ sigs _ pos -> find_map(\s -> class_sig_dup_param_error(pos, s), sigs)
+  | ast.InstanceDecl _ _ _ methods pos -> find_map(\m -> impl_dup_param_error(pos, m), methods)
   | _ -> Nothing
 
-fn dup_param_error(pos: source.SourcePos, params: List ast.Param) -> Maybe(source.SourcePos, String) =
-  map(\name -> (pos, dup_param_msg(name)), first_dup_param(params))
+fn dup_param_error(pos: source.SourcePos, fn_name: String, params: List ast.Param) -> Maybe(source.SourcePos, String) =
+  map(\name -> (pos, dup_param_fn_msg(fn_name, name)), first_dup_param(params))
 
-fn class_sig_params(m: ast.ClassMethodSig) -> List ast.Param =
+fn class_sig_dup_param_error(pos: source.SourcePos, m: ast.ClassMethodSig) -> Maybe(source.SourcePos, String) =
   match m with
-  | ast.ClassMethodSig _ params _ _ _ _ -> params
+  | ast.ClassMethodSig name params _ _ _ _ -> dup_param_error(pos, name, params)
 
-fn impl_dup_param_error(m: ast.InstanceMethodImpl) -> Maybe(source.SourcePos, String) =
+fn impl_dup_param_error(pos: source.SourcePos, m: ast.InstanceMethodImpl) -> Maybe(source.SourcePos, String) =
   match m with
-  | ast.InstanceMethodImpl _ params _ _ _ _ body -> dup_param_error(ast.expr_pos(body), params)
+  | ast.InstanceMethodImpl name params _ _ _ _ _ -> dup_param_error(pos, name, params)
 
 
 fn check_overlapping_instances(decls: List ast.Decl, seen: Dict String Bool) -> Maybe(source.SourcePos, String) =

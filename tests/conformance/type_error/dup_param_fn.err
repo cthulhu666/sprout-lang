@@ -1,1 +1,1 @@
-parameter `a` is declared more than once; rename one, or use `_` for the one you do not read
+parameter `a` of `f` is declared more than once; rename one, or use `_` for the one you do not read

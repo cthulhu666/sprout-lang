@@ -1,8 +1,9 @@
-# An instance method's parameter list.
+# An instance method's parameter list. The error is reported at the `instance` line, naming
+# the method, not at the body below the parameter list.
 
 class Pick a
   fn pick(x: a, y: a) -> a
 
 instance Pick Int
-  fn pick(x: Int, x: Int) -> Int = x
 #~^ ERROR
+  fn pick(x: Int, x: Int) -> Int = x

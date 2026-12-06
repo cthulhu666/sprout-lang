@@ -70118,6 +70118,37 @@ entry:
   ret i64 %t$2
 }
 
+define i64 @set_insert$spec_String(i64 %p$item, i64 %p$s) {
+entry:
+  br label %arm_0_0
+arm_0_0:
+  %t$2 = call i64 @dtree_member$spec_String(i64 %p$item, i64 %p$s)
+  %t$7 = trunc i64 %t$2 to i1
+  br i1 %t$7, label %then_3, label %else_3
+then_3:
+  br label %join_3
+else_3:
+  %t$5 = add i64 0, 0
+  %t$8 = alloca i64
+  store i64 %p$s, ptr %t$8
+  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
+  %t$10 = alloca i64
+  store i64 %p$item, ptr %t$10
+  %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
+  %t$6 = call i64 @dtree_set$spec_String(i64 %p$item, i64 %t$5, i64 %p$s)
+  %t$12 = call i64 @sprout_gc_pop_roots(i64 2)
+  br label %join_3
+join_3:
+  %t$4 = phi i64 [%p$s, %then_3], [%t$6, %else_3]
+  br label %join_0
+arm_1_0:
+  call void @sprout_abort_match()
+  unreachable
+join_0:
+  %t$1 = phi i64 [%t$4, %join_3]
+  ret i64 %t$1
+}
+
 define i64 @set_member$spec_String(i64 %p$item, i64 %p$s) {
 entry:
   br label %arm_0_0
@@ -70556,37 +70587,6 @@ join_1:
   %t$2 = phi i64 [%t$8, %body_0_1], [%t$18, %join_17]
   %t$49 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
-}
-
-define i64 @set_insert$spec_String(i64 %p$item, i64 %p$s) {
-entry:
-  br label %arm_0_0
-arm_0_0:
-  %t$2 = call i64 @dtree_member$spec_String(i64 %p$item, i64 %p$s)
-  %t$7 = trunc i64 %t$2 to i1
-  br i1 %t$7, label %then_3, label %else_3
-then_3:
-  br label %join_3
-else_3:
-  %t$5 = add i64 0, 0
-  %t$8 = alloca i64
-  store i64 %p$s, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$10 = alloca i64
-  store i64 %p$item, ptr %t$10
-  %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$6 = call i64 @dtree_set$spec_String(i64 %p$item, i64 %t$5, i64 %p$s)
-  %t$12 = call i64 @sprout_gc_pop_roots(i64 2)
-  br label %join_3
-join_3:
-  %t$4 = phi i64 [%p$s, %then_3], [%t$6, %else_3]
-  br label %join_0
-arm_1_0:
-  call void @sprout_abort_match()
-  unreachable
-join_0:
-  %t$1 = phi i64 [%t$4, %join_3]
-  ret i64 %t$1
 }
 
 define i64 @dtree_member$spec_String(i64 %p$key$in, i64 %p$m$in) {
