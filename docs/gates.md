@@ -935,7 +935,8 @@ a regression in an unrelated PR.
 **Three arms and a growth check.** The rooting pass had its own arm, `map`, sharp and stable: 4076 per
 element before the rooting fix against 300–301 after, reproducing to ±0.3% across builds, and it *rose
 with every element added*. It counted allocations in the C map, which is what `Dict` and `Set` were, so
-it went when they became the prelude's tree (ordmap-v0 stage 3, PR A1): `map` reads 0 there. The
+it went when they became the prelude's tree (ordmap-v0 stage 3, PR A1): `map` read 0 there, and the
+runtime stopped reporting the field when the C map was deleted (PR B). The
 pass's allocations are `sprout_obj` now, and the objects arm and its growth bound price them.
 
 *Premise test for dropping `map`* (2026-12-06, stage-2 on top of A1). The pass's old shape, a live

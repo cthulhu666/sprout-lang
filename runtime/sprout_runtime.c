@@ -197,15 +197,6 @@ struct SproutSlot { long long w; };
 typedef struct InternBucket { char* str; struct InternBucket* next; } InternBucket;
 
 typedef struct {
-  SproutStr   key;    /* String as the caller passed it (GC child at index 3) */
-  long long   value;  /* Sprout handle (GC child at index 0) */
-  long long   left;   /* left child handle, or 0 (GC child at index 1) */
-  long long   right;  /* right child handle, or 0 (GC child at index 2) */
-  int         height; /* AVL height: 1 for leaf */
-  int         size;   /* subtree size for O(log n) nth-key/nth-value */
-} BSTNode;
-
-typedef struct {
   char* data;
   size_t len;
   size_t cap;
@@ -286,7 +277,6 @@ static long long g_debug_alloc_closure = 0;
    this counts a dictionary's comparisons (scripts/rooting_cost_gate.sh). */
 static long long g_debug_alloc_closure_apply = 0;
 static long long g_debug_alloc_vector = 0;
-static long long g_debug_alloc_map = 0;
 static long long g_debug_alloc_bytes = 0;
 static long long g_debug_alloc_builder = 0;
 /* Bytes, because a COUNT is blind to a shape bug: right-nested concatenation and
@@ -327,7 +317,7 @@ static const long long g_gc_footprint_k = 3;
 static long long g_gc_marked_count = 0;
 /* Per-type live counts and CSTR bytes after each sweep (logged with SPROUT_DEBUG_GC). */
 static long long g_gc_live_obj = 0, g_gc_live_closure = 0, g_gc_live_vec = 0;
-static long long g_gc_live_map = 0, g_gc_live_bytes = 0, g_gc_live_builder = 0;
+static long long g_gc_live_bytes = 0, g_gc_live_builder = 0;
 static long long g_gc_live_tuple = 0, g_gc_live_ref = 0;
 static long long g_gc_live_cstr = 0, g_gc_live_cstr_bytes = 0;
 /* Set for a cycle whose census is not counted (a minor): the line is left out. */
@@ -346,7 +336,7 @@ static double g_gc_adapt_ratio = 0.2;
    live set is under g_gc_threshold_base/factor are floor-pinned and unaffected —
    `just gc-adapt-check` asserts both properties. */
 static double g_gc_adapt_factor = 3.0;
-static long long g_gc_adapt_cap = 0;    /* uncapped; BST map is O(1) unmanaged payload per node */
+static long long g_gc_adapt_cap = 0;    /* uncapped */
 /* Livelock detection: track consecutive cycles that sweep almost nothing. */
 static long long g_gc_consecutive_bad_cycles = 0;
 static int       g_gc_livelock_warned = 0;
@@ -518,11 +508,10 @@ static void sprout_debug_alloc_report(void) {
   if (!g_debug_alloc_enabled) return;
   fprintf(
     stderr,
-    "[sprout alloc] sprout_obj=%lld closure=%lld vector=%lld map=%lld bytes=%lld builder=%lld arena_bytes=%lld offarena_bytes=%lld intern=%lld intern_bytes=%lld gc_swept=%lld gc_cycles=%lld gc_walked=%lld closure_apply=%lld\n",
+    "[sprout alloc] sprout_obj=%lld closure=%lld vector=%lld bytes=%lld builder=%lld arena_bytes=%lld offarena_bytes=%lld intern=%lld intern_bytes=%lld gc_swept=%lld gc_cycles=%lld gc_walked=%lld closure_apply=%lld\n",
     g_debug_alloc_sprout_obj,
     g_debug_alloc_closure,
     g_debug_alloc_vector,
-    g_debug_alloc_map,
     g_debug_alloc_bytes,
     g_debug_alloc_builder,
     g_debug_alloc_arena_bytes,
@@ -727,8 +716,8 @@ static void sprout_gc_log_cycle(
   if (!g_gc_census_off)
     fprintf(
       stderr,
-      "[sprout gc]   types: obj=%lld closure=%lld vec=%lld map=%lld ref=%lld cstr=%lld(%.1fKB) bytes=%lld builder=%lld tuple=%lld\n",
-      g_gc_live_obj, g_gc_live_closure, g_gc_live_vec, g_gc_live_map,
+      "[sprout gc]   types: obj=%lld closure=%lld vec=%lld ref=%lld cstr=%lld(%.1fKB) bytes=%lld builder=%lld tuple=%lld\n",
+      g_gc_live_obj, g_gc_live_closure, g_gc_live_vec,
       g_gc_live_ref, g_gc_live_cstr, (double)g_gc_live_cstr_bytes / 1024.0,
       g_gc_live_bytes, g_gc_live_builder, g_gc_live_tuple
     );
@@ -1546,7 +1535,6 @@ static size_t slot_bytes(SproutHeapKind kind, unsigned long long aux) {
      * is NOSCAN (SPROUT_VEC_AUX_COUNT_MASK). */
     case SPROUT_HEAP_VECTOR:
       payload = sizeof(VectorVal) + (size_t)(aux & SPROUT_VEC_AUX_COUNT_MASK) * 8; break;
-    case SPROUT_HEAP_MAP:     payload = sizeof(BSTNode);         break;
     case SPROUT_HEAP_BYTES:   payload = sizeof(BytesVal);        break;
     case SPROUT_HEAP_BUILDER: payload = sizeof(BuilderVal);      break;
     case SPROUT_HEAP_TUPLE:   payload = (size_t)aux * 8;        break;
@@ -2005,7 +1993,7 @@ static unsigned long long g_prof_cycles, g_prof_mark_slots, g_prof_gc_us; /* col
  * the field-kind codes, in SPROUT_PROF_EDGE_KINDS order. */
 #define SPROUT_PROF_EDGE_KINDS   "ibsp_"
 #define SPROUT_PROF_EDGE_UNREG   5   /* OBJ with no registered kinds */
-#define SPROUT_PROF_EDGE_NON_OBJ 6   /* closure, vector, tuple, map, ... */
+#define SPROUT_PROF_EDGE_NON_OBJ 6   /* closure, vector, tuple, ... */
 static unsigned long long g_prof_edge_kind[7][2];
 static int g_prof_enabled = -1;
 static int g_gc_tracing = 0;   /* set to 1 during drain to classify hit/miss */
@@ -2889,13 +2877,6 @@ static void sprout_vec_release_inline_tail(VectorVal* v) {
  * appending and must not re-implement the growth rule. */
 long long vector_push(long long vec, long long value);
 
-static BSTNode* sprout_alloc_bst_node(const char* ctx) {
-  sprout_gc_maybe_collect_threshold();
-  BSTNode* out = (BSTNode*)sprout_gc_alloc_block(SPROUT_HEAP_MAP, 0, sizeof(BSTNode), ctx);
-  if (g_debug_alloc_enabled) g_debug_alloc_map++;
-  return out;
-}
-
 static size_t sprout_intern_hash(const char* s) {
   size_t h = 5381;
   for (unsigned char c; (c = (unsigned char)*s) != 0; s++)
@@ -3010,7 +2991,6 @@ static size_t sprout_heap_child_count_payload(void* payload) {
     /* NOSCAN: no element is a heap pointer, so the drain and GENCHECK skip them. */
     case SPROUT_HEAP_VECTOR:
       return (h & SPROUT_VEC_NOSCAN_BIT) ? 0 : (size_t)((VectorVal*)payload)->len;
-    case SPROUT_HEAP_MAP:     return 4;  /* value, left, right, key */
     case SPROUT_HEAP_BYTES:   return 0;
     case SPROUT_HEAP_BUILDER: return ((BuilderVal*)payload)->count;
     case SPROUT_HEAP_TUPLE:   return (size_t)aux;
@@ -3034,16 +3014,6 @@ static long long sprout_heap_child_value_payload(void* payload, size_t index) {
     }
     case SPROUT_HEAP_VECTOR:
       return ((VectorVal*)payload)->data[index];
-    case SPROUT_HEAP_MAP: {
-      BSTNode* bst = (BSTNode*)payload;
-      if (index == 0) return bst->value;
-      if (index == 1) return bst->left;
-      if (index == 2) return bst->right;
-      /* A heap String, a static literal or an interned one; the marker skips the
-       * last two (sprout_heap_lookup finds no slot for them). */
-      if (index == 3) return sprout_str_word(bst->key);
-      break;
-    }
     case SPROUT_HEAP_BYTES: break;
     case SPROUT_HEAP_BUILDER:
       return sprout_ptr_word(((BuilderVal*)payload)->chunks[index]);
@@ -3082,7 +3052,6 @@ static inline void sprout_gc_census_add(SproutHeapKind kind, unsigned long long 
     case SPROUT_HEAP_OBJ:     g_gc_live_obj++;      break;
     case SPROUT_HEAP_CLOSURE: g_gc_live_closure++;  break;
     case SPROUT_HEAP_VECTOR:  g_gc_live_vec++;      break;
-    case SPROUT_HEAP_MAP:     g_gc_live_map++;      break;
     case SPROUT_HEAP_BYTES:   g_gc_live_bytes++;    break;
     case SPROUT_HEAP_BUILDER: g_gc_live_builder++;  break;
     case SPROUT_HEAP_TUPLE:   g_gc_live_tuple++;    break;
@@ -3096,7 +3065,7 @@ static inline void sprout_gc_census_add(SproutHeapKind kind, unsigned long long 
 }
 static void sprout_gc_census_reset(void) {
   g_gc_live_obj = g_gc_live_closure = g_gc_live_vec = 0;
-  g_gc_live_map = g_gc_live_bytes = g_gc_live_builder = 0;
+  g_gc_live_bytes = g_gc_live_builder = 0;
   g_gc_live_tuple = g_gc_live_ref = 0;
   g_gc_live_cstr = g_gc_live_cstr_bytes = 0;
 }
@@ -3329,7 +3298,6 @@ static const char* sprout_gc_kind_name(uint64_t kind) {
     case SPROUT_HEAP_OBJ:     return "OBJ";
     case SPROUT_HEAP_CLOSURE: return "CLOSURE";
     case SPROUT_HEAP_VECTOR:  return "VECTOR";
-    case SPROUT_HEAP_MAP:     return "MAP";
     case SPROUT_HEAP_BYTES:   return "BYTES";
     case SPROUT_HEAP_BUILDER: return "BUILDER";
     case SPROUT_HEAP_TUPLE:   return "TUPLE";
@@ -3466,7 +3434,7 @@ static size_t slotmap_next_start(const SproutRegion* r, size_t from, size_t to) 
 static inline int sprout_slot_kind_known(uint64_t kind_bits) {
   switch (kind_bits) {
     case SPROUT_HEAP_OBJ:     case SPROUT_HEAP_CLOSURE: case SPROUT_HEAP_VECTOR:
-    case SPROUT_HEAP_MAP:     case SPROUT_HEAP_BYTES:
+    case SPROUT_HEAP_BYTES:
     case SPROUT_HEAP_BUILDER: case SPROUT_HEAP_TUPLE:   case SPROUT_HEAP_REF:
     case SPROUT_HEAP_CSTR:    case SPROUT_GC_POISON:
       return 1;
@@ -7820,9 +7788,6 @@ long long str_char_at(long long s_val, long long index) {
   return sprout_make0(SPROUT_TAG(Nothing));
 }
 
-static long long bst_get(long long h, const char* key);
-static BSTNode*  bst_nth_node(long long h, long long n);
-
 /* ── CPR unboxed extern variants ─────────────────────────────────────────────
  * Each _unboxed variant mirrors its boxed counterpart but returns SproutUnboxed2
  * instead of a heap-allocated Just/Nothing.  The codegen emits calls to these
@@ -7885,26 +7850,6 @@ SproutUnboxed2 vector_get_unboxed(long long vec, long long index) {
   if (v == NULL) sprout_fail("vector_get_unboxed: null vector");
   if (index < 0 || index >= v->len) return sprout_unboxed2(SPROUT_TAG(Nothing), 0);
   return sprout_unboxed2(SPROUT_TAG(Just), v->data[index]);
-}
-
-SproutUnboxed2 map_get_unboxed(long long map_h, long long key_val) {
-  const char* key = (const char*)key_val;
-  if (key == NULL) sprout_fail("map_get_unboxed: null key");
-  long long found = bst_get(map_h, key);
-  if (found == LLONG_MIN) return sprout_unboxed2(SPROUT_TAG(Nothing), 0);
-  return sprout_unboxed2(SPROUT_TAG(Just), found);
-}
-
-SproutUnboxed2 map_nth_key_unboxed(long long map_h, long long index) {
-  BSTNode* node = bst_nth_node(map_h, index);
-  if (node == NULL) return sprout_unboxed2(SPROUT_TAG(Nothing), 0);
-  return sprout_unboxed2(SPROUT_TAG(Just), (int64_t)sprout_str_word(node->key));
-}
-
-SproutUnboxed2 map_nth_value_unboxed(long long map_h, long long index) {
-  BSTNode* node = bst_nth_node(map_h, index);
-  if (node == NULL) return sprout_unboxed2(SPROUT_TAG(Nothing), 0);
-  return sprout_unboxed2(SPROUT_TAG(Just), node->value);
 }
 
 SproutUnboxed2 bytes_get_unboxed(long long bytes_h, long long index) {
@@ -10388,367 +10333,6 @@ long long vector_from_list(long long list_handle) {
   v->len = count;
   SPROUT_GC_POP_LOCALS(1);
   return sprout_ptr_word(v);
-}
-
-/* ─── Persistent AVL BST map ────────────────────────────────────────────────
- * Each BST node is an independent SPROUT_HEAP_MAP managed object.
- * Empty map = handle 0 (no allocation needed).
- * A key is stored as the caller passed it and is a GC child of its node, so it
- * lives as long as some node holds it. map_set and map_remove root the key across
- * the node allocations below; the helpers just thread it down.
- * Subtree size enables O(log n) nth-key/nth-value.
- * Structural sharing: O(log n) new nodes per insert/remove.
- */
-
-static int bst_height(long long h) {
-  return h == 0 ? 0 : ((BSTNode*)(uintptr_t)h)->height;
-}
-static int bst_size(long long h) {
-  return h == 0 ? 0 : ((BSTNode*)(uintptr_t)h)->size;
-}
-static void bst_update(BSTNode* n) {
-  int lh = bst_height(n->left), rh = bst_height(n->right);
-  n->height = 1 + (lh > rh ? lh : rh);
-  n->size   = 1 + bst_size(n->left) + bst_size(n->right);
-}
-static int bst_bf(long long h) {
-  if (h == 0) return 0;
-  BSTNode* n = (BSTNode*)(uintptr_t)h;
-  return bst_height(n->left) - bst_height(n->right);
-}
-
-/* forward declaration — bst_balance calls both rotations */
-static long long bst_rotate_left(long long h);
-
-static long long bst_rotate_right(long long h) {
-  /* Creates 2 new nodes; caller must ensure h is GC-reachable. */
-  long long a = h, b = ((BSTNode*)(uintptr_t)a)->left;
-  long long b_right = ((BSTNode*)(uintptr_t)b)->right;
-  long long a_right = ((BSTNode*)(uintptr_t)a)->right;
-  long long b_left  = ((BSTNode*)(uintptr_t)b)->left;
-  long long new_a = 0, new_b = 0;
-  SPROUT_GC_PUSH_I64_LOCAL(a);       SPROUT_GC_PUSH_I64_LOCAL(b);
-  SPROUT_GC_PUSH_I64_LOCAL(b_right); SPROUT_GC_PUSH_I64_LOCAL(a_right);
-  SPROUT_GC_PUSH_I64_LOCAL(b_left);  SPROUT_GC_PUSH_I64_LOCAL(new_a);
-  SPROUT_GC_PUSH_I64_LOCAL(new_b);
-  { BSTNode* na = sprout_alloc_bst_node("bst_rotate_right: oom");
-    BSTNode* oa = (BSTNode*)(uintptr_t)a;
-    na->key = oa->key; na->value = oa->value;
-    na->left = b_right; na->right = a_right;
-    bst_update(na); new_a = sprout_ptr_word(na); }
-  { BSTNode* nb = sprout_alloc_bst_node("bst_rotate_right: oom");
-    BSTNode* ob = (BSTNode*)(uintptr_t)b;
-    nb->key = ob->key; nb->value = ob->value;
-    nb->left = b_left; nb->right = new_a;
-    bst_update(nb); new_b = sprout_ptr_word(nb); }
-  SPROUT_GC_POP_LOCALS(7);
-  return new_b;
-}
-
-static long long bst_rotate_left(long long h) {
-  long long a = h, b = ((BSTNode*)(uintptr_t)a)->right;
-  long long b_left  = ((BSTNode*)(uintptr_t)b)->left;
-  long long a_left  = ((BSTNode*)(uintptr_t)a)->left;
-  long long b_right = ((BSTNode*)(uintptr_t)b)->right;
-  long long new_a = 0, new_b = 0;
-  SPROUT_GC_PUSH_I64_LOCAL(a);      SPROUT_GC_PUSH_I64_LOCAL(b);
-  SPROUT_GC_PUSH_I64_LOCAL(b_left); SPROUT_GC_PUSH_I64_LOCAL(a_left);
-  SPROUT_GC_PUSH_I64_LOCAL(b_right); SPROUT_GC_PUSH_I64_LOCAL(new_a);
-  SPROUT_GC_PUSH_I64_LOCAL(new_b);
-  { BSTNode* na = sprout_alloc_bst_node("bst_rotate_left: oom");
-    BSTNode* oa = (BSTNode*)(uintptr_t)a;
-    na->key = oa->key; na->value = oa->value;
-    na->left = a_left; na->right = b_left;
-    bst_update(na); new_a = sprout_ptr_word(na); }
-  { BSTNode* nb = sprout_alloc_bst_node("bst_rotate_left: oom");
-    BSTNode* ob = (BSTNode*)(uintptr_t)b;
-    nb->key = ob->key; nb->value = ob->value;
-    nb->left = new_a; nb->right = b_right;
-    bst_update(nb); new_b = sprout_ptr_word(nb); }
-  SPROUT_GC_POP_LOCALS(7);
-  return new_b;
-}
-
-static long long bst_balance(long long h) {
-  if (h == 0) return 0;
-  long long rooted_h = h;
-  SPROUT_GC_PUSH_I64_LOCAL(rooted_h);
-  int bf = bst_bf(rooted_h);
-  long long result;
-  if (bf > 1) {
-    long long left_h = ((BSTNode*)(uintptr_t)rooted_h)->left;
-    if (bst_bf(left_h) < 0) { /* LR case */
-      long long new_left = 0, new_h = 0;
-      SPROUT_GC_PUSH_I64_LOCAL(new_left); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-      new_left = bst_rotate_left(left_h);
-      { BSTNode* na = sprout_alloc_bst_node("bst_balance: oom");
-        BSTNode* old = (BSTNode*)(uintptr_t)rooted_h;
-        na->key = old->key; na->value = old->value;
-        na->left = new_left; na->right = old->right;
-        bst_update(na); new_h = sprout_ptr_word(na); }
-      result = bst_rotate_right(new_h);
-      SPROUT_GC_POP_LOCALS(2);
-    } else { /* LL case */
-      result = bst_rotate_right(rooted_h);
-    }
-  } else if (bf < -1) {
-    long long right_h = ((BSTNode*)(uintptr_t)rooted_h)->right;
-    if (bst_bf(right_h) > 0) { /* RL case */
-      long long new_right = 0, new_h = 0;
-      SPROUT_GC_PUSH_I64_LOCAL(new_right); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-      new_right = bst_rotate_right(right_h);
-      { BSTNode* na = sprout_alloc_bst_node("bst_balance: oom");
-        BSTNode* old = (BSTNode*)(uintptr_t)rooted_h;
-        na->key = old->key; na->value = old->value;
-        na->left = old->left; na->right = new_right;
-        bst_update(na); new_h = sprout_ptr_word(na); }
-      result = bst_rotate_left(new_h);
-      SPROUT_GC_POP_LOCALS(2);
-    } else { /* RR case */
-      result = bst_rotate_left(rooted_h);
-    }
-  } else {
-    result = rooted_h;
-  }
-  SPROUT_GC_POP_LOCALS(1);
-  return result;
-}
-
-static long long bst_insert_node(long long h, SproutStr ikey, long long value) {
-  if (h == 0) { /* allocate leaf */
-    long long rv = value, new_h = 0;
-    SPROUT_GC_PUSH_I64_LOCAL(rv); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-    BSTNode* n = sprout_alloc_bst_node("bst_insert: oom");
-    n->key = ikey; n->value = rv; n->left = 0; n->right = 0;
-    n->height = 1; n->size = 1;
-    new_h = sprout_ptr_word(n);
-    SPROUT_GC_POP_LOCALS(2);
-    return new_h;
-  }
-  BSTNode* node = (BSTNode*)(uintptr_t)h;
-  int cmp = strcmp(ikey.hdr_p, node->key.hdr_p);
-  if (cmp == 0) { /* update value, same structure */
-    long long rh = h, rv = value, new_h = 0;
-    SPROUT_GC_PUSH_I64_LOCAL(rh); SPROUT_GC_PUSH_I64_LOCAL(rv); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-    BSTNode* n = sprout_alloc_bst_node("bst_insert: oom");
-    BSTNode* old = (BSTNode*)(uintptr_t)rh;
-    n->key = old->key; n->value = rv; n->left = old->left; n->right = old->right;
-    n->height = old->height; n->size = old->size;
-    new_h = sprout_ptr_word(n);
-    SPROUT_GC_POP_LOCALS(3);
-    return new_h;
-  }
-  long long rh = h, rv = value, new_child = 0, new_h = 0;
-  SPROUT_GC_PUSH_I64_LOCAL(rh); SPROUT_GC_PUSH_I64_LOCAL(rv);
-  SPROUT_GC_PUSH_I64_LOCAL(new_child); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-  if (cmp < 0) {
-    new_child = bst_insert_node(((BSTNode*)(uintptr_t)rh)->left, ikey, rv);
-    BSTNode* n = sprout_alloc_bst_node("bst_insert: oom");
-    BSTNode* old = (BSTNode*)(uintptr_t)rh;
-    n->key = old->key; n->value = old->value; n->left = new_child; n->right = old->right;
-    bst_update(n); new_h = sprout_ptr_word(n);
-  } else {
-    new_child = bst_insert_node(((BSTNode*)(uintptr_t)rh)->right, ikey, rv);
-    BSTNode* n = sprout_alloc_bst_node("bst_insert: oom");
-    BSTNode* old = (BSTNode*)(uintptr_t)rh;
-    n->key = old->key; n->value = old->value; n->left = old->left; n->right = new_child;
-    bst_update(n); new_h = sprout_ptr_word(n);
-  }
-  long long balanced = bst_balance(new_h);
-  SPROUT_GC_POP_LOCALS(4);
-  return balanced;
-}
-
-static BSTNode* bst_find_min(long long h) {
-  /* Pure read — no allocation; h must be GC-reachable at call site. */
-  BSTNode* n = (BSTNode*)(uintptr_t)h;
-  while (n && n->left) n = (BSTNode*)(uintptr_t)n->left;
-  return n;
-}
-
-static long long bst_remove_min(long long h) {
-  if (h == 0) return 0;
-  BSTNode* node = (BSTNode*)(uintptr_t)h;
-  if (node->left == 0) return node->right;
-  long long rh = h, new_left = 0, new_h = 0;
-  SPROUT_GC_PUSH_I64_LOCAL(rh); SPROUT_GC_PUSH_I64_LOCAL(new_left); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-  new_left = bst_remove_min(((BSTNode*)(uintptr_t)rh)->left);
-  BSTNode* n = sprout_alloc_bst_node("bst_remove_min: oom");
-  BSTNode* old = (BSTNode*)(uintptr_t)rh;
-  n->key = old->key; n->value = old->value; n->left = new_left; n->right = old->right;
-  bst_update(n); new_h = sprout_ptr_word(n);
-  long long balanced = bst_balance(new_h);
-  SPROUT_GC_POP_LOCALS(3);
-  return balanced;
-}
-
-static long long bst_remove_node(long long h, SproutStr ikey) {
-  if (h == 0) return 0;
-  BSTNode* node = (BSTNode*)(uintptr_t)h;
-  int cmp = strcmp(ikey.hdr_p, node->key.hdr_p);
-  if (cmp == 0) {
-    if (node->left == 0) return node->right;
-    if (node->right == 0) return node->left;
-    /* two children: replace with in-order successor */
-    long long rh = h, new_right = 0, new_h = 0;
-    SPROUT_GC_PUSH_I64_LOCAL(rh); SPROUT_GC_PUSH_I64_LOCAL(new_right); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-    BSTNode* succ = bst_find_min(((BSTNode*)(uintptr_t)rh)->right);
-    SproutStr succ_key = succ->key;     /* alive: reachable from rh */
-    long long succ_value = succ->value; /* alive: reachable from rh */
-    new_right = bst_remove_min(((BSTNode*)(uintptr_t)rh)->right);
-    BSTNode* n = sprout_alloc_bst_node("bst_remove: oom");
-    BSTNode* old = (BSTNode*)(uintptr_t)rh;
-    n->key = succ_key; n->value = succ_value; n->left = old->left; n->right = new_right;
-    bst_update(n); new_h = sprout_ptr_word(n);
-    long long balanced = bst_balance(new_h);
-    SPROUT_GC_POP_LOCALS(3);
-    return balanced;
-  }
-  long long rh = h, new_child = 0, new_h = 0;
-  SPROUT_GC_PUSH_I64_LOCAL(rh); SPROUT_GC_PUSH_I64_LOCAL(new_child); SPROUT_GC_PUSH_I64_LOCAL(new_h);
-  if (cmp < 0) {
-    new_child = bst_remove_node(((BSTNode*)(uintptr_t)rh)->left, ikey);
-    BSTNode* n = sprout_alloc_bst_node("bst_remove: oom");
-    BSTNode* old = (BSTNode*)(uintptr_t)rh;
-    n->key = old->key; n->value = old->value; n->left = new_child; n->right = old->right;
-    bst_update(n); new_h = sprout_ptr_word(n);
-  } else {
-    new_child = bst_remove_node(((BSTNode*)(uintptr_t)rh)->right, ikey);
-    BSTNode* n = sprout_alloc_bst_node("bst_remove: oom");
-    BSTNode* old = (BSTNode*)(uintptr_t)rh;
-    n->key = old->key; n->value = old->value; n->left = old->left; n->right = new_child;
-    bst_update(n); new_h = sprout_ptr_word(n);
-  }
-  long long balanced = bst_balance(new_h);
-  SPROUT_GC_POP_LOCALS(3);
-  return balanced;
-}
-
-static long long bst_get(long long h, const char* key) {
-  while (h != 0) {
-    BSTNode* node = (BSTNode*)(uintptr_t)h;
-    int cmp = strcmp(key, node->key.hdr_p);
-    if (cmp == 0) return node->value;
-    h = (cmp < 0) ? node->left : node->right;
-  }
-  return LLONG_MIN; /* sentinel: not found */
-}
-
-static BSTNode* bst_nth_node(long long h, long long n) {
-  while (h != 0) {
-    BSTNode* node = (BSTNode*)(uintptr_t)h;
-    long long ls = (long long)bst_size(node->left);
-    if (n < ls) { h = node->left; }
-    else if (n == ls) { return node; }
-    else { n -= ls + 1; h = node->right; }
-  }
-  return NULL;
-}
-
-/* In-order accumulation: appends BST keys (sorted) to tail, returning full list. */
-static long long bst_to_list_acc(long long h, long long tail) {
-  if (h == 0) return tail;
-  long long rh = h, rtail = tail, acc = 0;
-  SPROUT_GC_PUSH_I64_LOCAL(rh); SPROUT_GC_PUSH_I64_LOCAL(rtail); SPROUT_GC_PUSH_I64_LOCAL(acc);
-  acc = bst_to_list_acc(((BSTNode*)(uintptr_t)rh)->right, rtail);
-  { BSTNode* node = (BSTNode*)(uintptr_t)rh;
-    long long kv = sprout_str_word(node->key);
-    long long cons = sprout_make2(SPROUT_TAG(Cons), kv, acc);
-    acc = cons; }
-  long long result = bst_to_list_acc(((BSTNode*)(uintptr_t)rh)->left, acc);
-  SPROUT_GC_POP_LOCALS(3);
-  return result;
-}
-
-long long map_empty(void) {
-  return 0; /* empty BST = null handle */
-}
-
-long long map_get(long long map_h, long long key_val) {
-  const char* key = (const char*)key_val;
-  if (key == NULL) sprout_fail("map_get: null key");
-  long long rm = map_h;
-  SPROUT_GC_PUSH_I64_LOCAL(rm);
-  long long found = bst_get(rm, key);
-  long long out = (found == LLONG_MIN)
-    ? sprout_make0(SPROUT_TAG(Nothing))
-    : sprout_make1(SPROUT_TAG(Just), found);
-  SPROUT_GC_POP_LOCALS(1);
-  return out;
-}
-
-long long map_set(long long map_h, long long key_val, long long value) {
-  if (key_val == 0) sprout_fail("map_set: null key");
-  SproutStr key = sprout_str_of_word(key_val);
-  /* The key is stored as given, so it must stay rooted until a node holds it:
-   * the leaf allocation in bst_insert_node can collect before the key is stored. */
-  long long rm = map_h, rv = value, rk = key_val;
-  SPROUT_GC_PUSH_I64_LOCAL(rm); SPROUT_GC_PUSH_I64_LOCAL(rv); SPROUT_GC_PUSH_I64_LOCAL(rk);
-  long long result = bst_insert_node(rm, key, rv);
-  SPROUT_GC_POP_LOCALS(3);
-  return result;
-}
-
-/* Whether `key` is stored, by key alone: bst_get's LLONG_MIN "absent" is also a
-   storable Int. Allocates nothing. */
-static int bst_has_key(long long h, const char* key) {
-  while (h != 0) {
-    BSTNode* node = (BSTNode*)(uintptr_t)h;
-    int cmp = strcmp(key, node->key.hdr_p);
-    if (cmp == 0) return 1;
-    h = (cmp < 0) ? node->left : node->right;
-  }
-  return 0;
-}
-
-long long map_remove(long long map_h, long long key_val) {
-  if (key_val == 0) sprout_fail("map_remove: null key");
-  SproutStr key = sprout_str_of_word(key_val);
-  /* An absent key changes nothing: return the map itself, with no path copy.
-     The key is only compared, never stored, but root it across the allocations. */
-  if (!bst_has_key(map_h, key.hdr_p)) return map_h;
-  long long rm = map_h, rk = key_val;
-  SPROUT_GC_PUSH_I64_LOCAL(rm); SPROUT_GC_PUSH_I64_LOCAL(rk);
-  long long result = bst_remove_node(rm, key);
-  SPROUT_GC_POP_LOCALS(2);
-  return result;
-}
-
-long long map_size(long long map_h) {
-  return (long long)bst_size(map_h);
-}
-
-long long map_nth_key(long long map_h, long long index) {
-  long long rm = map_h;
-  SPROUT_GC_PUSH_I64_LOCAL(rm);
-  BSTNode* node = bst_nth_node(rm, index);
-  long long out = (node == NULL)
-    ? sprout_make0(SPROUT_TAG(Nothing))
-    : sprout_make1(SPROUT_TAG(Just), sprout_str_word(node->key));
-  SPROUT_GC_POP_LOCALS(1);
-  return out;
-}
-
-long long map_nth_value(long long map_h, long long index) {
-  long long rm = map_h;
-  SPROUT_GC_PUSH_I64_LOCAL(rm);
-  BSTNode* node = bst_nth_node(rm, index);
-  long long out = (node == NULL)
-    ? sprout_make0(SPROUT_TAG(Nothing))
-    : sprout_make1(SPROUT_TAG(Just), node->value);
-  SPROUT_GC_POP_LOCALS(1);
-  return out;
-}
-
-/* The keys in order, as a List String: one in-order walk, O(n). `Set` is a
-   `Map Unit` (prelude), so this is also its `set_to_list`. */
-long long map_keys(long long map_h) {
-  long long rm = map_h;
-  SPROUT_GC_PUSH_I64_LOCAL(rm);
-  long long list_nil = sprout_make0(SPROUT_TAG(Nil));
-  long long result = bst_to_list_acc(rm, list_nil);
-  SPROUT_GC_POP_LOCALS(1);
-  return result;
 }
 
 long long bytes_length(long long bytes_h) {

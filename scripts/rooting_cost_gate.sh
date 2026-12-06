@@ -81,8 +81,7 @@ fi
 # `Set` were. They are the prelude's tree now, so the rooting pass allocates the same nodes as
 # `sprout_obj`, and the objects arm below prices them: a return of the per-op live set overshoots
 # its ceiling and its growth bound (premise test: docs/gates.md §Compiling one long block).
-# `map` itself reads 0, so no floor or ceiling is left to hold; `require_unique map` below
-# stays until the runtime stops reporting the field.
+# The runtime has stopped reporting `map=`: the C map is gone.
 
 # SWEPT IS FLOORED, NOT CAPPED, and the floor is a fixture check — NOT a churn
 # detector. Measured by reintroducing right-nested `++` in ir_lowering.lower_ops
@@ -197,7 +196,6 @@ compile_one "$LARGE" "$err_large"
 compile_one "$HUGE" "$err_huge"
 
 for f in "$err_small" "$err_large" "$err_huge"; do
-  require_unique "$f" map
   require_unique "$f" gc_swept
   require_unique "$f" arena_bytes
   require_unique "$f" sprout_obj

@@ -3,15 +3,13 @@
  *
  * Runs under SPROUT_GC_HDRCHECK=1, so every String that enters or leaves through the header-checked
  * paths is checked, and the sweep walk verifies slot sizes. The runtime is included, not linked, so
- * main can setenv before the first HDRCHECK query and the test can reach the static bst_* helpers.
- * argv[1] = "stress" also sets SPROUT_GC_STRESS=1: every allocation collects, so an input or a
- * node a function fails to root across its own allocations is freed and fails the byte check.
- * Map keys and vector elements are unrooted Strings (F): only the map or vector holds them.
+ * main can setenv before the first HDRCHECK query and the test can reach the static helpers.
+ * argv[1] = "stress" also sets SPROUT_GC_STRESS=1: every allocation collects, so an input or an
+ * element a function fails to root across its own allocations is freed and fails the byte check.
+ * Vector elements are unrooted Strings (F): only the vector holds them.
  *
  * Covered: vector_empty, vector_append, vector_set, vector_concat, vec_make_filled,
- * vector_from_list; bst_insert_node and bst_remove_node (through map_set / map_remove, on
- * ascending, descending, zigzag and shuffled keys, checking the AVL invariants), bst_remove_min,
- * bst_rotate_left, bst_rotate_right and bst_balance (all four cases, directly);
+ * vector_from_list;
  * sprout_alloc_closure, sprout_alloc_tuple_blob, ref_new;
  * sprout_heap_child_value_payload for every heap kind; the sweep (garbage is reclaimed, and
  * a lineage sweep records the corpse's backtrace in its payload).
@@ -25,176 +23,6 @@
 #include "str_check.h"
 
 enum { ERR = 1, OK = 2, JUST = 3, NOTHING = 4, CONS = 5, NIL = 6 };
-
-#define N 127 /* prime, so i * 37 and i * 53 mod N are permutations of 0..N-1 */
-
-static void key_text(int i, char out[16]) { snprintf(out, 16, "k%04d", i); }
-
-/* A key nothing else roots. */
-static long long K(int i) {
-  char buf[16];
-  key_text(i, buf);
-  return F(buf);
-}
-
-static const BSTNode* node_of(long long h) { return (const BSTNode*)(uintptr_t)h; }
-
-/* The AVL invariants of the subtree at h: keys strictly between lo and hi, heights and sizes as
- * stored, balance factor in [-1, 1]. Returns the height, or -1 on a violation. */
-static int avl_height(long long h, const char* lo, const char* hi) {
-  if (h == 0) return 0;
-  const BSTNode* n = node_of(h);
-  const char* k = n->key.hdr_p;
-  if (sprout_str_headerless(k)) return -1;
-  if ((lo && strcmp(lo, k) >= 0) || (hi && strcmp(k, hi) >= 0)) return -1;
-  int lh = avl_height(n->left, lo, k), rh = avl_height(n->right, k, hi);
-  if (lh < 0 || rh < 0 || lh - rh > 1 || rh - lh > 1) return -1;
-  int height = 1 + (lh > rh ? lh : rh);
-  int size = 1 + (n->left ? node_of(n->left)->size : 0) + (n->right ? node_of(n->right)->size : 0);
-  return n->height == height && n->size == size ? height : -1;
-}
-
-/* The map holds exactly the keys 0..N-1 for which keep(i), in order, balanced. */
-static int map_is(long long m, int (*keep)(int), const char* what) {
-  int want = 0;
-  for (int i = 0; i < N; i++) want += keep(i) != 0;
-  if (map_size(m) != want || avl_height(m, NULL, NULL) < 0) {
-    fprintf(stderr, "FAIL: %s: size %lld (want %d) or AVL invariant\n", what, map_size(m), want);
-    return 0;
-  }
-  int at = 0;
-  for (int i = 0; i < N; i++) {
-    if (!keep(i)) continue;
-    char buf[16];
-    key_text(i, buf);
-    long long just = map_nth_key(m, at++);
-    if (sprout_tag(just) != JUST || !is_str(sprout_field(just, 0), buf)) {
-      fprintf(stderr, "FAIL: %s: key %d\n", what, i);
-      return 0;
-    }
-  }
-  return 1;
-}
-
-static int keep_all(int i) { (void)i; return 1; }
-static int keep_none(int i) { (void)i; return 0; }
-static int g_drop_to;
-static int keep_after(int i) { return i >= g_drop_to; }
-
-/* Insert the keys in the order index(0..N-1), each key an unrooted String. */
-static long long build(int (*index)(int)) {
-  SPROUT_HANDLE(h_map, map_empty());
-  for (int i = 0; i < N; i++)
-    SPROUT_HANDLE_SET(h_map, map_set(sprout_handle_get(h_map), K(index(i)), 1000 + index(i)));
-  return sprout_handle_get(h_map);
-}
-static int ascending(int i) { return i; }
-static int descending(int i) { return N - 1 - i; }
-static int zigzag(int i) { return i % 2 == 0 ? i / 2 : N - 1 - i / 2; }
-static int shuffled(int i) { return i * 37 % N; }
-static int other_shuffle(int i) { return i * 53 % N; }
-
-static void run_map(void) {
-  struct { int (*order)(int); const char* name; } cases[] = {
-    { ascending, "ascending" }, { descending, "descending" },
-    { zigzag, "zigzag" }, { shuffled, "shuffled" },
-  };
-  for (int c = 0; c < 4; c++) {
-    SPROUT_HANDLE(h_map, build(cases[c].order));
-    long long m = sprout_handle_get(h_map);
-    check(map_is(m, keep_all, cases[c].name), cases[c].name);
-    long long found = map_get(m, K(77));
-    check(sprout_tag(found) == JUST && sprout_field(found, 0) == 1077, "map_get after insert");
-
-    /* Overwrite: same keys, new values, same shape. */
-    SPROUT_HANDLE(h_over, m);
-    for (int i = 0; i < N; i += 9)
-      SPROUT_HANDLE_SET(h_over, map_set(sprout_handle_get(h_over), K(i), 5));
-    check(map_is(sprout_handle_get(h_over), keep_all, "overwrite"), "map_set overwrite");
-    check(map_is(m, keep_all, "persistent"), "map_set leaves the old map intact");
-
-    /* Remove every key in a different order; check the invariants as the map shrinks. */
-    SPROUT_HANDLE(h_rm, m);
-    int removed = 0;
-    for (int i = 0; i < N; i++) {
-      int k = other_shuffle(i);
-      SPROUT_HANDLE_SET(h_rm, map_remove(sprout_handle_get(h_rm), K(k)));
-      removed++;
-      if (avl_height(sprout_handle_get(h_rm), NULL, NULL) < 0 ||
-          map_size(sprout_handle_get(h_rm)) != N - removed) {
-        check(0, "map_remove keeps the AVL invariants");
-        break;
-      }
-      if (sprout_tag(map_get(sprout_handle_get(h_rm), K(k))) != NOTHING) {
-        check(0, "map_remove drops the key");
-        break;
-      }
-    }
-    check(map_is(sprout_handle_get(h_rm), keep_none, "emptied"), "map emptied by map_remove");
-    check(map_is(m, keep_all, "persistent"), "map_remove leaves the old map intact");
-  }
-
-  /* An absent key changes nothing. */
-  SPROUT_HANDLE(h_one, map_set(map_empty(), K(3), 1));
-  check(map_remove(sprout_handle_get(h_one), K(4)) == sprout_handle_get(h_one),
-        "map_remove of an absent key returns the map itself");
-
-  /* bst_remove_min drops the smallest key and leaves the original alone. */
-  SPROUT_HANDLE(h_full, build(shuffled));
-  long long smaller = bst_remove_min(sprout_handle_get(h_full));
-  g_drop_to = 1;
-  check(map_is(smaller, keep_after, "remove_min"), "bst_remove_min drops key 0");
-  check(map_is(sprout_handle_get(h_full), keep_all, "remove_min source"),
-        "bst_remove_min leaves the old map intact");
-  check(bst_remove_min(0) == 0, "bst_remove_min of the empty map");
-}
-
-/* A node with the given children, its key a String only the node holds. */
-static long long mk_node(int key, long long left, long long right) {
-  SPROUT_HANDLE(h_l, left);
-  SPROUT_HANDLE(h_r, right);
-  SPROUT_HANDLE(h_k, K(key));
-  BSTNode* n = sprout_alloc_bst_node("container_words: node");
-  n->key = sprout_str_of_word(sprout_handle_get(h_k));
-  n->value = key;
-  n->left = sprout_handle_get(h_l);
-  n->right = sprout_handle_get(h_r);
-  bst_update(n);
-  return sprout_ptr_word(n);
-}
-
-static int has_key(long long h, int key) {
-  char buf[16];
-  key_text(key, buf);
-  return h != 0 && strcmp(node_of(h)->key.hdr_p, buf) == 0;
-}
-
-/* The tree at h is root with leaves left and right, all keys intact and balanced. */
-static int shape_is(long long h, int root, int left, int right) {
-  return has_key(h, root) && has_key(node_of(h)->left, left) && has_key(node_of(h)->right, right) &&
-         avl_height(h, NULL, NULL) == 2 && node_of(h)->size == 3;
-}
-
-static void run_rotations(void) {
-  /* Keys 0 < 1 < 2. Right chain 0 -> 1 -> 2. */
-  SPROUT_HANDLE(h_rr, mk_node(0, 0, mk_node(1, 0, mk_node(2, 0, 0))));
-  check(shape_is(bst_rotate_left(sprout_handle_get(h_rr)), 1, 0, 2), "bst_rotate_left");
-  check(shape_is(bst_balance(sprout_handle_get(h_rr)), 1, 0, 2), "bst_balance, right-right");
-  /* Left chain 2 -> 1 -> 0. */
-  SPROUT_HANDLE(h_ll, mk_node(2, mk_node(1, mk_node(0, 0, 0), 0), 0));
-  check(shape_is(bst_rotate_right(sprout_handle_get(h_ll)), 1, 0, 2), "bst_rotate_right");
-  check(shape_is(bst_balance(sprout_handle_get(h_ll)), 1, 0, 2), "bst_balance, left-left");
-  /* Left-right: 2 with left child 0 whose right child is 1. */
-  SPROUT_HANDLE(h_lr, mk_node(2, mk_node(0, 0, mk_node(1, 0, 0)), 0));
-  check(shape_is(bst_balance(sprout_handle_get(h_lr)), 1, 0, 2), "bst_balance, left-right");
-  /* Right-left: 0 with right child 2 whose left child is 1. */
-  SPROUT_HANDLE(h_rl, mk_node(0, 0, mk_node(2, mk_node(1, 0, 0), 0)));
-  check(shape_is(bst_balance(sprout_handle_get(h_rl)), 1, 0, 2), "bst_balance, right-left");
-  /* The sources are untouched (structural sharing). */
-  check(has_key(sprout_handle_get(h_rr), 0) && node_of(sprout_handle_get(h_rr))->size == 3,
-        "rotation leaves its source intact");
-  check(bst_balance(0) == 0, "bst_balance of the empty map");
-}
 
 static int is_vec(long long v, int n) {
   return v != 0 && sprout_hdr_kind(sprout_hdr_of((void*)(uintptr_t)v)) == SPROUT_HEAP_VECTOR &&
@@ -295,16 +123,6 @@ static void run_child_values(void) {
         "ref_new returns a REF block");
   check(sprout_heap_child_value_payload((void*)(uintptr_t)ref, 0) == 44, "child value of a ref");
 
-  /* A map node: value, left, right, then the key as a headered String word. */
-  SPROUT_HANDLE(h_left, mk_node(0, 0, 0));
-  SPROUT_HANDLE(h_right, mk_node(2, 0, 0));
-  SPROUT_HANDLE(h_node, mk_node(1, sprout_handle_get(h_left), sprout_handle_get(h_right)));
-  void* node = (void*)(uintptr_t)sprout_handle_get(h_node);
-  check(sprout_heap_child_value_payload(node, 0) == 1 &&
-        sprout_heap_child_value_payload(node, 1) == sprout_handle_get(h_left) &&
-        sprout_heap_child_value_payload(node, 2) == sprout_handle_get(h_right), "child values of a map node");
-  check(is_str(sprout_heap_child_value_payload(node, 3), "k0001"), "map node key child is a String");
-
   /* A builder: its chunks are Bytes blocks. */
   SPROUT_HANDLE(h_b, bytes_builder_u32_be(0x01020304));
   void* b = (void*)(uintptr_t)sprout_handle_get(h_b);
@@ -382,8 +200,6 @@ int main(int argc, char** argv) {
   run_vectors();
   run_blocks();
   run_child_values();
-  run_rotations();
-  run_map();
   run_sweep();
   if (g_failed) return 1;
   printf("containers%s\n", argc == 2 ? "-stress" : "");

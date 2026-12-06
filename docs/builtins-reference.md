@@ -289,8 +289,7 @@ Low-level runtime notes:
 - `Vector` and `vector_*` builtins exist as backend/runtime primitives.
 - For module code, `stdlib.collections` remains the stable compatibility import path for collection helpers.
 - CLI/module checks reject raw `Vector` and `vector_*` usage outside `stdlib.*` modules.
-- `Dict` and `Set` are prelude code (a weight-balanced tree), so there are no `map_*` builtins; the
-  C map is still in the runtime, unreferenced, until it is deleted (BACKLOG **Delete the C map**).
+- `Dict` and `Set` are prelude code (a weight-balanced tree), so there are no `map_*` builtins.
 - Runtime failures follow one convention: `runtime error: <message>`, printed verbatim.
   A builtin's own message conventionally leads with its name (`vector_get: null vector`),
   but the runtime adds no label of its own — so a message must not embed the prefix itself.

@@ -221,8 +221,8 @@ hand-written entry but one:
 - Cannot trigger GC: the five vector functions and the eight `_unboxed` reads. Can: `vector_get`
   (it builds a `Just`), `ref_new`, `vec_make_filled`, and `task_yield`, `__task_await` and
   `__chan_send` (they switch tasks).
-- 32 more declared externs cannot trigger GC, among them `str_len`, `str_byte_len`,
-  `str_starts_with_at_byte`, `str_find`, `ref_read`, `ref_write` and `map_size`.
+- Further declared externs cannot trigger GC, among them `str_len`, `str_byte_len`,
+  `str_starts_with_at_byte`, `str_find`, `ref_read` and `ref_write`.
 - Of the `!{IO}` vector externs, `vector_push` and `vector_truncate` change a length;
   `vector_mutset` and `vector_get_direct` do not.
 - `vec_make_filled` writes `out->len = n` on the vector it creates, so it does not keep lengths,

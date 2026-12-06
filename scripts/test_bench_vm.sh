@@ -358,7 +358,7 @@ EOF
 sed 's/0:12.34/1:02:03.50/; s/2097152/1048576/' "$T/time1.txt" > "$T/time2.txt"
 cat > "$T/alloc.txt" <<'EOF'
 some compiler diagnostic
-[sprout alloc] sprout_obj=10 closure=2 vector=3 map=4 bytes=500 builder=0 arena_bytes=600 offarena_bytes=7 intern=8 intern_bytes=9 gc_swept=1 gc_cycles=2 gc_walked=3 closure_apply=4
+[sprout alloc] sprout_obj=10 closure=2 vector=3 bytes=500 builder=0 arena_bytes=600 offarena_bytes=7 intern=8 intern_bytes=9 gc_swept=1 gc_cycles=2 gc_walked=3 closure_apply=4
 EOF
 sed 's/sprout_obj=10/sprout_obj=12/' "$T/alloc.txt" > "$T/alloc2.txt"
 lib() { BENCH_REMOTE_LIB_ONLY=1 bash -c '. "$1"; shift; "$@"' _ "$REMOTE" "$@"; }
@@ -702,9 +702,9 @@ printf '#!/bin/sh\necho "define void @f()"\n' > "$WLF/bin/A_self_sep"
 out="$(wlf wl_self_check sep 2>&1)"; rc=$?
 { [ "$rc" -eq 0 ] && echo "$out" | grep -q 'identical IR'; } \
   && ok "self check: equal IR is reported identical" || fail "self check: equal IR is reported identical (rc=$rc: $out)"
-printf '#!/bin/sh\necho "declare i64 @map_get(i64)"\necho "define void @f()"\n' > "$WLF/bin/A_self_sep"
+printf '#!/bin/sh\necho "declare i64 @vector_get(i64)"\necho "define void @f()"\n' > "$WLF/bin/A_self_sep"
 out="$(wlf wl_self_check sep 2>&1)"; rc=$?
-{ [ "$rc" -eq 0 ] && echo "$out" | grep -q 'IR DIFFERS (1 lines)' && grep -q 'map_get' "$WLF/diffs/self_sep.diff"; } \
+{ [ "$rc" -eq 0 ] && echo "$out" | grep -q 'IR DIFFERS (1 lines)' && grep -q 'vector_get' "$WLF/diffs/self_sep.diff"; } \
   && ok "self check: differing IR counts the changed lines and saves the diff" \
   || fail "self check: differing IR counts the changed lines and saves the diff (rc=$rc: $out)"
 # A diff with no < or > line (what plain diff prints for a file it takes as binary) must not abort.
