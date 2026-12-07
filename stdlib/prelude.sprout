@@ -917,7 +917,7 @@ type DictStep k v =
   | DictResized (Dict k v)
 
 # One walk. `f` sees the current value, or `Nothing`, and answers the new one: `Just` binds the key
-# (a bound key keeps its stored key, as `dtree_set`), `Nothing` removes it or leaves it unbound.
+# (a bound key keeps its stored key, as `dtree_put`), `Nothing` removes it or leaves it unbound.
 fn dtree_update(key: k, f: Maybe v -> Maybe v, m: Dict k v) -> DictStep k v where Ord k =
   match m with
   | DictTip ->
