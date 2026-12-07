@@ -77,7 +77,9 @@ fn pos_empty_effect(a: Double) -> Double =
   let t = pure_b(a)
   in t.x + t.y
 
-# 2 * (28 * 3 + 27) + 2 = 224 nodes: over `inline_limit` (192), so it stays a call.
+# 2 * (28 * 3 + 27) + 2 = 224 nodes: over `inline_limit` (192), so it stays a call. This file
+# cannot import the constant: it must stay over `inline_limit`. The pass test
+# (tests/stdlib/compiler/test_rec_inline_pass.spr) fails if `inline_limit` reaches 224.
 fn big_b(a: Double) -> Vec3 =
   Vec3(x = (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)
            + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a) + (a * a)

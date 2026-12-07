@@ -314,6 +314,11 @@ Legend:
   (the split covers records only). A `do`-block `let` (`TDoLetStep`) bound to a record literal
   does not split; no measured consumer. When they land, re-measure the callees left dead by
   inlining (`docs/record-sra-v0.md` §3, §9).
+- [ ] `P3` **`rec_inline` size cap is a cliff.** A callee is charged its raw prepared node count
+  against a fixed `inline_limit`, so the cap is tuned to one consumer (`q_mul`, `q_rot`, `q_axis`
+  at 160-192 nodes, `docs/record-sra-v0.md` §9.7) and the next callee just over it stays a call.
+  Charging what survives a field-only split, or weighing a callee by the allocations it removes,
+  would remove the cliff instead of moving it. Needs a second measured consumer to pick a metric.
 - [ ] `P2` **A literal inside a `Maybe` pattern loses CPR, so every read allocates.**
   `ast_to_ir.is_simple_width2_arm` admits only a variable or `_` under the constructor, so
   `match mutvec_get(c, p) with | Just false -> …` builds a `Just` per call, while `| Just b -> …`

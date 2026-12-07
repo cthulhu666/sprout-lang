@@ -4,6 +4,9 @@ type V = (x: Double, y: Double)
 
 fn mk(a: Double, b: Double) -> V = V(x = a, y = b)
 
+# Nested inlining (docs/record-sra-v0.md §4.5): `run` calls an h6 that calls h5 three times, down
+# to h0. Without a bound that is 729 copies of h0's multiply. `inline_limit` already refuses
+# the upper levels; the budget case is `burn` below.
 fn h0(v: V) -> Double = v.x * v.y
 fn h1(v: V) -> Double = h0(v) + h0(v) + h0(v)
 fn h2(v: V) -> Double = h1(v) + h1(v) + h1(v)
@@ -14,4 +17,24 @@ fn h6(v: V) -> Double = h5(v) + h5(v) + h5(v)
 
 fn run(a: Double) -> Double = h6(mk(a, 2.0))
 
-fn main() -> Unit !{IO} = print(to_string(run(1.5)))
+# The per-declaration budget (`inline_budget`, 512) with a callee `inline_limit` (192) accepts:
+# `bl` is 1 + 2 * 71 = 143 nodes, so three inlines cost 429 and the fourth (143 > 83 left) and
+# fifth stay calls. If the budget stops charging, all five inline. The gate counts the calls left
+# in `burn`: two.
+fn bl(a: Double) -> V =
+  V(x = a * a + a * a + a * a + a * a + a * a + a * a
+        + a * a + a * a + a * a + a * a + a * a + a * a
+        + a * a + a * a + a * a + a * a + a * a + a * a,
+    y = a * a + a * a + a * a + a * a + a * a + a * a
+        + a * a + a * a + a * a + a * a + a * a + a * a
+        + a * a + a * a + a * a + a * a + a * a + a * a)
+
+fn burn(a: Double) -> Double =
+  let p1 = bl(a)
+      p2 = bl(a + 1.0)
+      p3 = bl(a + 2.0)
+      p4 = bl(a + 3.0)
+      p5 = bl(a + 4.0)
+  in p1.x + p2.x + p3.x + p4.x + p5.x
+
+fn main() -> Unit !{IO} = print(to_string(run(1.5) + burn(1.5)))
