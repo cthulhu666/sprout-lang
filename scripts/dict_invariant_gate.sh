@@ -18,10 +18,10 @@
 #   order   the callbacks of `fmap`, `filter_values`, `filter_map_values` and `partition_values` run
 #           in ascending key order (tests/dict_invariant/callback_order.spr, a callback that panics
 #           on the second value it sees).
-#   alloc   `dict_remove` and `set_remove` of an absent key, and `dict_update` of an absent key
-#           that `f` leaves absent, return their input: the runtime's SPROUT_DEBUG_ALLOC counters
-#           match across two runs that differ only in the number of calls (0 and 1000). A path
-#           copy or a wrapper box per call would show.
+#   alloc   `dict_remove` and `set_remove` of an absent key, `set_insert` of a present item, and
+#           `dict_update` of an absent key that `f` leaves absent, return their input: the
+#           runtime's SPROUT_DEBUG_ALLOC counters match across two runs that differ only in the
+#           number of calls (0 and 1000). A path copy or a wrapper box per call would show.
 #
 # SPROUT_DICT_GATE_PLANT=size|balance|rotation breaks the stand-in prelude on purpose, to show the
 # corpus goes red; the gate then exits nonzero, as it should. Used by hand, never by CI.
@@ -126,10 +126,10 @@ if measure 0 && measure 1000; then
     if [ -z "$a" ] || [ -z "$b" ]; then
       bad "counter '$counter' missing from the alloc report"
     elif [ "$a" != "$b" ]; then
-      bad "1000 absent-key removes and updates allocated $((b - a)) more $counter (a path copy or a box per call)"
+      bad "1000 absent-key removes and updates, and present-item inserts, allocated $((b - a)) more $counter (a path copy or a box per call)"
     fi
   done
-  echo "dict-invariant-gate: 0 and 1000 absent removes and updates both allocate $(field "$few" sprout_obj) objects, $(field "$few" arena_bytes) arena bytes"
+  echo "dict-invariant-gate: 0 and 1000 absent removes and updates and present inserts both allocate $(field "$few" sprout_obj) objects, $(field "$few" arena_bytes) arena bytes"
 else
   bad "the absent-remove fixture did not build or run"
 fi

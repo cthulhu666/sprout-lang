@@ -729,26 +729,63 @@ fn dtree_double_right(key: k, value: v, lk: k, lv: v, ll: Dict k v, lr: Dict k v
   | DictBin _ mk mv ml mr -> dtree_bin(mk, mv, dtree_bin(lk, lv, ll, ml), dtree_bin(key, value, mr, r))
   | DictTip -> panic("dict: double_right without a middle subtree (internal error)")
 
-# A key already present keeps its stored key and takes the new value.
-fn dtree_set(key: k, value: v, m: Dict k v) -> Dict k v where Ord k =
+# One walk, binds `key` to `value`. A key already present keeps its stored key and takes the new
+# value: `DictReplaced`, the shape unchanged, so no node on the way up rebalances. An absent key is
+# added: `DictResized`. Never `DictSame`; its arms keep the match total.
+fn dtree_put(key: k, value: v, m: Dict k v) -> DictStep k v where Ord k =
   match m with
-  | DictTip -> DictBin(1, key, value, DictTip, DictTip)
+  | DictTip -> DictResized(DictBin(1, key, value, DictTip, DictTip))
   | DictBin sz k2 v2 l r ->
       let c = compare(key, k2)
-      in if c < 0 then dtree_balance(k2, v2, dtree_set(key, value, l), r)
-         else if c > 0 then dtree_balance(k2, v2, l, dtree_set(key, value, r))
-         else DictBin(sz, k2, value, l, r)
+      in if c < 0 then
+           match dtree_put(key, value, l) with
+           | DictSame -> DictSame
+           | DictReplaced l2 -> DictReplaced(DictBin(sz, k2, v2, l2, r))
+           | DictResized l2 -> DictResized(dtree_balance(k2, v2, l2, r))
+         else if c > 0 then
+           match dtree_put(key, value, r) with
+           | DictSame -> DictSame
+           | DictReplaced r2 -> DictReplaced(DictBin(sz, k2, v2, l, r2))
+           | DictResized r2 -> DictResized(dtree_balance(k2, v2, l, r2))
+         else DictReplaced(DictBin(sz, k2, value, l, r))
 
-# `key` must be present: `dict_remove` and `set_remove` check first, so an absent key returns the
-# tree itself instead of a path copy.
-fn dtree_remove(key: k, m: Dict k v) -> Dict k v where Ord k =
+# One walk, adds `key` only when it is absent: `DictResized` then, and `DictSame` when it is bound
+# (no path copy). Never `DictReplaced`.
+fn dtree_add(key: k, value: v, m: Dict k v) -> DictStep k v where Ord k =
   match m with
-  | DictTip -> DictTip
-  | DictBin _ k2 v2 l r ->
+  | DictTip -> DictResized(DictBin(1, key, value, DictTip, DictTip))
+  | DictBin sz k2 v2 l r ->
       let c = compare(key, k2)
-      in if c < 0 then dtree_balance(k2, v2, dtree_remove(key, l), r)
-         else if c > 0 then dtree_balance(k2, v2, l, dtree_remove(key, r))
-         else dtree_glue(l, r)
+      in if c < 0 then
+           match dtree_add(key, value, l) with
+           | DictSame -> DictSame
+           | DictReplaced l2 -> DictReplaced(DictBin(sz, k2, v2, l2, r))
+           | DictResized l2 -> DictResized(dtree_balance(k2, v2, l2, r))
+         else if c > 0 then
+           match dtree_add(key, value, r) with
+           | DictSame -> DictSame
+           | DictReplaced r2 -> DictReplaced(DictBin(sz, k2, v2, l, r2))
+           | DictResized r2 -> DictResized(dtree_balance(k2, v2, l, r2))
+         else DictSame
+
+# One walk, removes `key`: `DictResized` when it was bound, `DictSame` when it was not (no path
+# copy). Never `DictReplaced`.
+fn dtree_delete(key: k, m: Dict k v) -> DictStep k v where Ord k =
+  match m with
+  | DictTip -> DictSame
+  | DictBin sz k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then
+           match dtree_delete(key, l) with
+           | DictSame -> DictSame
+           | DictReplaced l2 -> DictReplaced(DictBin(sz, k2, v2, l2, r))
+           | DictResized l2 -> DictResized(dtree_balance(k2, v2, l2, r))
+         else if c > 0 then
+           match dtree_delete(key, r) with
+           | DictSame -> DictSame
+           | DictReplaced r2 -> DictReplaced(DictBin(sz, k2, v2, l, r2))
+           | DictResized r2 -> DictResized(dtree_balance(k2, v2, l, r2))
+         else DictResized(dtree_glue(l, r))
 
 # Joins two balanced-against-each-other trees, every key of `l` below every key of `r`.
 fn dtree_glue(l: Dict k v, r: Dict k v) -> Dict k v =
@@ -867,10 +904,13 @@ fn dtree_intersection(left: Dict k v, right: Dict k v) -> Dict k v where Ord k =
              | Just stored -> dtree_link(stored, value, kept_l, kept_r)
              | Nothing -> dtree_link2(kept_l, kept_r)
 
-# What `dtree_update` did to a subtree. `DictSame`: nothing, so the callers return the tree they
-# were given and copy no path. `DictReplaced`: a value changed under the same shape, so the sizes
-# and balance above it hold and a caller rebuilds the node without `dtree_balance`. `DictResized`:
-# an entry was added or removed, so each caller on the way up rebalances.
+# What a write walk (`dtree_put`, `dtree_add`, `dtree_delete`, `dtree_update`) did to a subtree.
+# `DictSame`: nothing, so the callers return the tree they were given and copy no path.
+# `DictReplaced`: a value changed under the same shape, so the sizes and balance above it hold and
+# a caller rebuilds the node without `dtree_balance`. `DictResized`: an entry was added or removed,
+# so each caller on the way up rebalances. A walk matches all three arms even where one cannot
+# occur: a pass-through `other -> other` arm boxes the result at every level (one more `sprout_obj` per
+# node on the path).
 type DictStep k v =
   | DictSame
   | DictReplaced (Dict k v)
@@ -1028,13 +1068,21 @@ export fn dict_get(key: k, dict: Dict k v) -> Maybe v where Ord k =
 export fn dict_member(key: k, dict: Dict k v) -> Bool where Ord k =
   dtree_member(key, dict)
 
-# O(log n): path-copies only the nodes on the root-to-key path.
+# O(log n): one walk, path-copying only the nodes on the root-to-key path. Rebalances only when
+# `key` was unbound; a bound key's new value changes no shape.
 export fn dict_set(key: k, value: v, dict: Dict k v) -> Dict k v where Ord k =
-  dtree_set(key, value, dict)
+  match dtree_put(key, value, dict) with
+  | DictSame -> dict
+  | DictReplaced t -> t
+  | DictResized t -> t
 
-# O(log n): path-copies the search path and rebalances. An absent key returns `dict` itself.
+# O(log n): one walk, path-copying the search path and rebalancing. An absent key returns `dict`
+# itself.
 export fn dict_remove(key: k, dict: Dict k v) -> Dict k v where Ord k =
-  if dtree_member(key, dict) then dtree_remove(key, dict) else dict
+  match dtree_delete(key, dict) with
+  | DictSame -> dict
+  | DictReplaced t -> t
+  | DictResized t -> t
 
 # O(n): one in-order walk.
 export fn dict_keys(dict: Dict k v) -> Vec k =
@@ -1127,12 +1175,14 @@ export fn dict_range(lo: k, hi: k, dict: Dict k v) -> Vec(k, v) where Ord k =
 export fn set_empty() -> Set a =
   Set(DictTip)
 
-# O(log n): path-copying insert; an item already present returns `s` itself.
+# O(log n): one walk, path-copying insert; an item already present returns `s` itself.
 export fn set_insert(item: a, s: Set a) -> Set a where Ord a =
   match s with
   | Set t ->
-      if dtree_member(item, t) then s
-      else Set(dtree_set(item, (), t))
+      match dtree_add(item, (), t) with
+      | DictSame -> s
+      | DictReplaced t2 -> Set(t2)
+      | DictResized t2 -> Set(t2)
 
 # O(log n).
 export fn set_member(item: a, s: Set a) -> Bool where Ord a =
@@ -1193,10 +1243,15 @@ export fn set_is_empty(s: Set a) -> Bool =
   match s with
   | Set t -> dict_is_empty(t)
 
-# O(log n): path-copies the search path and rebalances. An absent element returns `xs` itself.
+# O(log n): one walk, path-copying the search path and rebalancing. An absent element returns `xs`
+# itself.
 export fn set_remove(target: a, xs: Set a) -> Set a where Ord a =
   match xs with
-  | Set t -> if dtree_member(target, t) then Set(dtree_remove(target, t)) else xs
+  | Set t ->
+      match dtree_delete(target, t) with
+      | DictSame -> xs
+      | DictReplaced t2 -> Set(t2)
+      | DictResized t2 -> Set(t2)
 
 # O(n log n).
 export fn set_from_list(xs: List a) -> Set a where Ord a =

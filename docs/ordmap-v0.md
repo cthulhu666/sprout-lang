@@ -207,7 +207,9 @@ Bridge, step 1).
   `dict_update` is one walk that answers `DictSame` (an unbound key `f` leaves unbound: `dict`
   itself), `DictReplaced` (a value change: same shape, no rebalance) or `DictResized` (rebalance
   up). The one-field results come back unboxed (the same `sprout_obj` count as a plain path copy);
-  the invariant gate's alloc arm covers the unbound case.
+  the invariant gate's alloc arm covers the unbound case. `dict_set`, `set_insert`, `dict_remove`
+  and `set_remove` use the same result type (`dtree_put`, `dtree_add`, `dtree_delete`): one walk
+  each, no `dtree_member` pre-check, and a value replace rebuilds its path without `dtree_balance`.
 - ~~**B: delete the C map**~~ Landed. `bst_*`, the 11 functions, `SPROUT_HEAP_MAP`, the `map=` census
   fields and their readers, and the C tests that used them. C only, no reseed.
 - ~~**If A2a fails §6.1**, A1 stays, B still lands, and generic keys wait on the lever.~~ Not needed:

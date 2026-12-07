@@ -153,15 +153,15 @@ declare i64 @unsafe_pure(i64)
 @.str.18 = private unnamed_addr constant { i64, [53 x i8] } { i64 851978, [53 x i8] c"dict: rotate_right of an empty tree (internal error)\00" }
 @.str.19 = private unnamed_addr constant { i64, [61 x i8] } { i64 983050, [61 x i8] c"dict: double_right without a middle subtree (internal error)\00" }
 @.str.20 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.21 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in / (line 2346, column 39)\00" }
+@.str.21 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in / (line 2401, column 39)\00" }
 @.str.22 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.23 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.24 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2366, column 46)\00" }
-@.str.25 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2367, column 30)\00" }
-@.str.26 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2367, column 40)\00" }
-@.str.27 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 51)\00" }
-@.str.28 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 46)\00" }
-@.str.29 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2375, column 58)\00" }
+@.str.24 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2421, column 46)\00" }
+@.str.25 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2422, column 30)\00" }
+@.str.26 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2422, column 40)\00" }
+@.str.27 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2422, column 51)\00" }
+@.str.28 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2422, column 46)\00" }
+@.str.29 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2430, column 58)\00" }
 @.str.30 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.31 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
 @.str.32 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 68, column 35)\00" }
@@ -569,14 +569,14 @@ declare i64 @unsafe_pure(i64)
 @__sprout_sclo.__sprout_ir_lambda_101 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_101 }
 @.str.371 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @__sprout_sclo.__sprout_ir_lambda_102 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_102 }
-@.str.372 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 1675, column 26)\00" }
+@.str.372 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 1730, column 26)\00" }
 @.str.373 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.374 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.375 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2366, column 46)\00" }
-@.str.376 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2367, column 30)\00" }
-@.str.377 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2367, column 40)\00" }
-@.str.378 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 51)\00" }
-@.str.379 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 46)\00" }
+@.str.375 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2421, column 46)\00" }
+@.str.376 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2422, column 30)\00" }
+@.str.377 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2422, column 40)\00" }
+@.str.378 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2422, column 51)\00" }
+@.str.379 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2422, column 46)\00" }
 @.str.380 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.381 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
 @.str.382 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 233, column 80)\00" }
@@ -594,7 +594,7 @@ declare i64 @unsafe_pure(i64)
 @.str.394 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
 @.str.395 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 75, column 25)\00" }
 @.str.396 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 70, column 38)\00" }
-@.str.397 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2375, column 58)\00" }
+@.str.397 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2430, column 58)\00" }
 @.str.398 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 261, column 58)\00" }
 @.str.399 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 261, column 64)\00" }
 @.str.400 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
@@ -34485,40 +34485,91 @@ entry:
 
 define i64 @dict_remove$spec_String(i64 %p$key, i64 %p$dict) {
 entry:
-  %t$0 = call i64 @dtree_member$spec_String(i64 %p$key, i64 %p$dict)
-  %t$4 = trunc i64 %t$0 to i1
-  br i1 %t$4, label %then_1, label %else_1
-then_1:
-  %t$5 = alloca i64
-  store i64 %p$key, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$7 = alloca i64
-  store i64 %p$dict, ptr %t$7
-  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$3 = call i64 @dtree_remove$spec_String(i64 %p$key, i64 %p$dict)
-  %t$9 = call i64 @sprout_gc_pop_roots(i64 2)
-  br label %join_1
-else_1:
-  br label %join_1
-join_1:
-  %t$2 = phi i64 [%t$3, %then_1], [%p$dict, %else_1]
-  ret i64 %t$2
+  %t$10 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$10, i8 0, i64 8, i1 false)
+  %t$11 = call i64 @sprout_gc_push_scan_root(ptr %t$10, i64 8)
+  %t$10$0 = getelementptr i64, ptr %t$10, i64 0
+  store i64 %p$dict, ptr %t$10$0
+  %t$12 = alloca i64
+  store i64 %p$key, ptr %t$12
+  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$0$st = call i128 @dtree_delete$spec_String_worker(i64 %p$key, i64 %p$dict)
+  %t$0 = trunc i128 %t$0$st to i64
+  %t$0$hi = lshr i128 %t$0$st, 64
+  %t$1 = trunc i128 %t$0$hi to i64
+  %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 14
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
+  br label %join_2
+arm_1_2:
+  %t$6 = add i64 0, 15
+  %t$7 = icmp eq i64 %t$0, %t$6
+  br i1 %t$7, label %body_1_2, label %arm_2_2
+body_1_2:
+  br label %join_2
+arm_2_2:
+  %t$8 = add i64 0, 16
+  %t$9 = icmp eq i64 %t$0, %t$8
+  br i1 %t$9, label %body_2_2, label %arm_3_2
+body_2_2:
+  br label %join_2
+arm_3_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%p$dict, %body_0_2], [%t$1, %body_1_2], [%t$1, %body_2_2]
+  %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
 }
 
 define i64 @dict_set$spec_String(i64 %p$key, i64 %p$value, i64 %p$dict) {
 entry:
-  %t$1 = alloca i64
-  store i64 %p$value, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$key, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$5 = alloca i64
-  store i64 %p$dict, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @dtree_set$spec_String(i64 %p$key, i64 %p$value, i64 %p$dict)
-  %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
-  ret i64 %t$0
+  %t$10 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$10, i8 0, i64 8, i1 false)
+  %t$11 = call i64 @sprout_gc_push_scan_root(ptr %t$10, i64 8)
+  %t$10$0 = getelementptr i64, ptr %t$10, i64 0
+  store i64 %p$dict, ptr %t$10$0
+  %t$12 = alloca i64
+  store i64 %p$value, ptr %t$12
+  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$14 = alloca i64
+  store i64 %p$key, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$0$st = call i128 @dtree_put$spec_String_worker(i64 %p$key, i64 %p$value, i64 %p$dict)
+  %t$0 = trunc i128 %t$0$st to i64
+  %t$0$hi = lshr i128 %t$0$st, 64
+  %t$1 = trunc i128 %t$0$hi to i64
+  %t$16 = call i64 @sprout_gc_pop_roots(i64 2)
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 14
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
+  br label %join_2
+arm_1_2:
+  %t$6 = add i64 0, 15
+  %t$7 = icmp eq i64 %t$0, %t$6
+  br i1 %t$7, label %body_1_2, label %arm_2_2
+body_1_2:
+  br label %join_2
+arm_2_2:
+  %t$8 = add i64 0, 16
+  %t$9 = icmp eq i64 %t$0, %t$8
+  br i1 %t$9, label %body_2_2, label %arm_3_2
+body_2_2:
+  br label %join_2
+arm_3_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%p$dict, %body_0_2], [%t$1, %body_1_2], [%t$1, %body_2_2]
+  %t$17 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
 }
 
 define i64 @fold$spec_List(i64 %p$step, i64 %p$init, i64 %p$xs) {
@@ -34934,11 +34985,11 @@ join_1:
   ret i64 %t$2
 }
 
-define i64 @dtree_remove$spec_String(i64 %p$key, i64 %p$m) {
+define i64 @dtree_delete$spec_String(i64 %p$key, i64 %p$m) {
 entry:
-  %t$32 = alloca [4 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$32, i8 0, i64 32, i1 false)
-  %t$33 = call i64 @sprout_gc_push_scan_root(ptr %t$32, i64 32)
+  %t$60 = alloca [4 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$60, i8 0, i64 32, i1 false)
+  %t$61 = call i64 @sprout_gc_push_scan_root(ptr %t$60, i64 32)
   %t$0 = call i64 @sprout_tag(i64 %p$m)
   br label %arm_0_1
 arm_0_1:
@@ -34946,7 +34997,7 @@ arm_0_1:
   %t$4 = icmp eq i64 %t$0, %t$3
   br i1 %t$4, label %body_0_1, label %arm_1_1
 body_0_1:
-  %t$5 = call i64 @sprout_alloc_obj(i64 11, i64 0)
+  %t$5 = call i64 @sprout_alloc_obj(i64 14, i64 0)
   br label %join_1
 arm_1_1:
   %t$6 = add i64 0, 12
@@ -34954,96 +35005,227 @@ arm_1_1:
   br i1 %t$7, label %body_1_1, label %arm_2_1
 body_1_1:
   %t$8$fptr = inttoptr i64 %p$m to ptr
-  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 1
+  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
   %t$8 = load i64, ptr %t$8$fgep
-  %t$32$0 = getelementptr i64, ptr %t$32, i64 0
-  store i64 %t$8, ptr %t$32$0
   %t$9$fptr = inttoptr i64 %p$m to ptr
-  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 2
+  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
   %t$9 = load i64, ptr %t$9$fgep
-  %t$32$1 = getelementptr i64, ptr %t$32, i64 1
-  store i64 %t$9, ptr %t$32$1
+  %t$60$0 = getelementptr i64, ptr %t$60, i64 0
+  store i64 %t$9, ptr %t$60$0
   %t$10$fptr = inttoptr i64 %p$m to ptr
-  %t$10$fgep = getelementptr inbounds i64, ptr %t$10$fptr, i64 3
+  %t$10$fgep = getelementptr inbounds i64, ptr %t$10$fptr, i64 2
   %t$10 = load i64, ptr %t$10$fgep
-  %t$32$2 = getelementptr i64, ptr %t$32, i64 2
-  store i64 %t$10, ptr %t$32$2
+  %t$60$1 = getelementptr i64, ptr %t$60, i64 1
+  store i64 %t$10, ptr %t$60$1
   %t$11$fptr = inttoptr i64 %p$m to ptr
-  %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 4
+  %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 3
   %t$11 = load i64, ptr %t$11$fgep
-  %t$32$3 = getelementptr i64, ptr %t$32, i64 3
-  store i64 %t$11, ptr %t$32$3
-  %t$12 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$8)
-  br label %arm_0_13
-arm_0_13:
-  %t$15 = add i64 0, 0
-  %t$16 = icmp slt i64 %t$12, %t$15
-  %t$17 = zext i1 %t$16 to i64
-  %t$31 = trunc i64 %t$17 to i1
-  br i1 %t$31, label %then_18, label %else_18
-then_18:
-  %t$34 = alloca i64
-  store i64 %p$key, ptr %t$34
-  %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
-  %t$20 = call i64 @dtree_remove$spec_String(i64 %p$key, i64 %t$10)
-  %t$36 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$37 = alloca i64
-  store i64 %t$20, ptr %t$37
-  %t$38 = call i64 @sprout_gc_push_i64_root(ptr %t$37)
-  %t$21 = call i64 @dtree_balance(i64 %t$8, i64 %t$9, i64 %t$20, i64 %t$11)
-  %t$39 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_18
-else_18:
-  %t$22 = add i64 0, 0
-  %t$23 = icmp sgt i64 %t$12, %t$22
-  %t$24 = zext i1 %t$23 to i64
-  %t$30 = trunc i64 %t$24 to i1
-  br i1 %t$30, label %then_25, label %else_25
-then_25:
-  %t$40 = alloca i64
-  store i64 %p$key, ptr %t$40
-  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
-  %t$27 = call i64 @dtree_remove$spec_String(i64 %p$key, i64 %t$11)
-  %t$42 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$43 = alloca i64
-  store i64 %t$27, ptr %t$43
-  %t$44 = call i64 @sprout_gc_push_i64_root(ptr %t$43)
-  %t$28 = call i64 @dtree_balance(i64 %t$8, i64 %t$9, i64 %t$10, i64 %t$27)
-  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_25
-else_25:
-  %t$29 = call i64 @dtree_glue(i64 %t$10, i64 %t$11)
-  br label %join_25
-join_25:
-  %t$26 = phi i64 [%t$28, %then_25], [%t$29, %else_25]
-  br label %join_18
-join_18:
-  %t$19 = phi i64 [%t$21, %then_18], [%t$26, %join_25]
-  br label %join_13
-arm_1_13:
+  %t$60$2 = getelementptr i64, ptr %t$60, i64 2
+  store i64 %t$11, ptr %t$60$2
+  %t$12$fptr = inttoptr i64 %p$m to ptr
+  %t$12$fgep = getelementptr inbounds i64, ptr %t$12$fptr, i64 4
+  %t$12 = load i64, ptr %t$12$fgep
+  %t$60$3 = getelementptr i64, ptr %t$60, i64 3
+  store i64 %t$12, ptr %t$60$3
+  %t$13 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$9)
+  br label %arm_0_14
+arm_0_14:
+  %t$16 = add i64 0, 0
+  %t$17 = icmp slt i64 %t$13, %t$16
+  %t$18 = zext i1 %t$17 to i64
+  %t$59 = trunc i64 %t$18 to i1
+  br i1 %t$59, label %then_19, label %else_19
+then_19:
+  %t$62 = alloca i64
+  store i64 %p$key, ptr %t$62
+  %t$63 = call i64 @sprout_gc_push_i64_root(ptr %t$62)
+  %t$21$st = call i128 @dtree_delete$spec_String_worker(i64 %p$key, i64 %t$11)
+  %t$21 = trunc i128 %t$21$st to i64
+  %t$21$hi = lshr i128 %t$21$st, 64
+  %t$22 = trunc i128 %t$21$hi to i64
+  %t$64 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %arm_0_23
+arm_0_23:
+  %t$25 = add i64 0, 14
+  %t$26 = icmp eq i64 %t$21, %t$25
+  br i1 %t$26, label %body_0_23, label %arm_1_23
+body_0_23:
+  %t$27 = call i64 @sprout_alloc_obj(i64 14, i64 0)
+  br label %join_23
+arm_1_23:
+  %t$28 = add i64 0, 15
+  %t$29 = icmp eq i64 %t$21, %t$28
+  br i1 %t$29, label %body_1_23, label %arm_2_23
+body_1_23:
+  %t$65 = alloca i64
+  store i64 %t$22, ptr %t$65
+  %t$66 = call i64 @sprout_gc_push_i64_root(ptr %t$65)
+  %t$30 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$30$ptr = inttoptr i64 %t$30 to ptr
+  %t$30$f0 = getelementptr i64, ptr %t$30$ptr, i64 0
+  store i64 %t$8, ptr %t$30$f0
+  %t$30$f1 = getelementptr i64, ptr %t$30$ptr, i64 1
+  store i64 %t$9, ptr %t$30$f1
+  %t$30$f2 = getelementptr i64, ptr %t$30$ptr, i64 2
+  store i64 %t$10, ptr %t$30$f2
+  %t$30$f3 = getelementptr i64, ptr %t$30$ptr, i64 3
+  store i64 %t$22, ptr %t$30$f3
+  %t$30$f4 = getelementptr i64, ptr %t$30$ptr, i64 4
+  store i64 %t$12, ptr %t$30$f4
+  %t$67 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$68 = alloca i64
+  store i64 %t$30, ptr %t$68
+  %t$69 = call i64 @sprout_gc_push_i64_root(ptr %t$68)
+  %t$31 = call i64 @sprout_alloc_obj(i64 15, i64 1)
+  %t$31$ptr = inttoptr i64 %t$31 to ptr
+  %t$31$f0 = getelementptr i64, ptr %t$31$ptr, i64 0
+  store i64 %t$30, ptr %t$31$f0
+  %t$70 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_23
+arm_2_23:
+  %t$32 = add i64 0, 16
+  %t$33 = icmp eq i64 %t$21, %t$32
+  br i1 %t$33, label %body_2_23, label %arm_3_23
+body_2_23:
+  %t$71 = alloca i64
+  store i64 %t$22, ptr %t$71
+  %t$72 = call i64 @sprout_gc_push_i64_root(ptr %t$71)
+  %t$34 = call i64 @dtree_balance(i64 %t$9, i64 %t$10, i64 %t$22, i64 %t$12)
+  %t$73 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$74 = alloca i64
+  store i64 %t$34, ptr %t$74
+  %t$75 = call i64 @sprout_gc_push_i64_root(ptr %t$74)
+  %t$35 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$35$ptr = inttoptr i64 %t$35 to ptr
+  %t$35$f0 = getelementptr i64, ptr %t$35$ptr, i64 0
+  store i64 %t$34, ptr %t$35$f0
+  %t$76 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_23
+arm_3_23:
   call void @sprout_abort_match()
   unreachable
-join_13:
-  %t$14 = phi i64 [%t$19, %join_18]
+join_23:
+  %t$24 = phi i64 [%t$27, %body_0_23], [%t$31, %body_1_23], [%t$35, %body_2_23]
+  br label %join_19
+else_19:
+  %t$36 = add i64 0, 0
+  %t$37 = icmp sgt i64 %t$13, %t$36
+  %t$38 = zext i1 %t$37 to i64
+  %t$58 = trunc i64 %t$38 to i1
+  br i1 %t$58, label %then_39, label %else_39
+then_39:
+  %t$77 = alloca i64
+  store i64 %p$key, ptr %t$77
+  %t$78 = call i64 @sprout_gc_push_i64_root(ptr %t$77)
+  %t$41$st = call i128 @dtree_delete$spec_String_worker(i64 %p$key, i64 %t$12)
+  %t$41 = trunc i128 %t$41$st to i64
+  %t$41$hi = lshr i128 %t$41$st, 64
+  %t$42 = trunc i128 %t$41$hi to i64
+  %t$79 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %arm_0_43
+arm_0_43:
+  %t$45 = add i64 0, 14
+  %t$46 = icmp eq i64 %t$41, %t$45
+  br i1 %t$46, label %body_0_43, label %arm_1_43
+body_0_43:
+  %t$47 = call i64 @sprout_alloc_obj(i64 14, i64 0)
+  br label %join_43
+arm_1_43:
+  %t$48 = add i64 0, 15
+  %t$49 = icmp eq i64 %t$41, %t$48
+  br i1 %t$49, label %body_1_43, label %arm_2_43
+body_1_43:
+  %t$80 = alloca i64
+  store i64 %t$42, ptr %t$80
+  %t$81 = call i64 @sprout_gc_push_i64_root(ptr %t$80)
+  %t$50 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$50$ptr = inttoptr i64 %t$50 to ptr
+  %t$50$f0 = getelementptr i64, ptr %t$50$ptr, i64 0
+  store i64 %t$8, ptr %t$50$f0
+  %t$50$f1 = getelementptr i64, ptr %t$50$ptr, i64 1
+  store i64 %t$9, ptr %t$50$f1
+  %t$50$f2 = getelementptr i64, ptr %t$50$ptr, i64 2
+  store i64 %t$10, ptr %t$50$f2
+  %t$50$f3 = getelementptr i64, ptr %t$50$ptr, i64 3
+  store i64 %t$11, ptr %t$50$f3
+  %t$50$f4 = getelementptr i64, ptr %t$50$ptr, i64 4
+  store i64 %t$42, ptr %t$50$f4
+  %t$82 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$83 = alloca i64
+  store i64 %t$50, ptr %t$83
+  %t$84 = call i64 @sprout_gc_push_i64_root(ptr %t$83)
+  %t$51 = call i64 @sprout_alloc_obj(i64 15, i64 1)
+  %t$51$ptr = inttoptr i64 %t$51 to ptr
+  %t$51$f0 = getelementptr i64, ptr %t$51$ptr, i64 0
+  store i64 %t$50, ptr %t$51$f0
+  %t$85 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_43
+arm_2_43:
+  %t$52 = add i64 0, 16
+  %t$53 = icmp eq i64 %t$41, %t$52
+  br i1 %t$53, label %body_2_43, label %arm_3_43
+body_2_43:
+  %t$86 = alloca i64
+  store i64 %t$42, ptr %t$86
+  %t$87 = call i64 @sprout_gc_push_i64_root(ptr %t$86)
+  %t$54 = call i64 @dtree_balance(i64 %t$9, i64 %t$10, i64 %t$11, i64 %t$42)
+  %t$88 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$89 = alloca i64
+  store i64 %t$54, ptr %t$89
+  %t$90 = call i64 @sprout_gc_push_i64_root(ptr %t$89)
+  %t$55 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$55$ptr = inttoptr i64 %t$55 to ptr
+  %t$55$f0 = getelementptr i64, ptr %t$55$ptr, i64 0
+  store i64 %t$54, ptr %t$55$f0
+  %t$91 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_43
+arm_3_43:
+  call void @sprout_abort_match()
+  unreachable
+join_43:
+  %t$44 = phi i64 [%t$47, %body_0_43], [%t$51, %body_1_43], [%t$55, %body_2_43]
+  br label %join_39
+else_39:
+  %t$56 = call i64 @dtree_glue(i64 %t$11, i64 %t$12)
+  %t$92 = alloca i64
+  store i64 %t$56, ptr %t$92
+  %t$93 = call i64 @sprout_gc_push_i64_root(ptr %t$92)
+  %t$57 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$57$ptr = inttoptr i64 %t$57 to ptr
+  %t$57$f0 = getelementptr i64, ptr %t$57$ptr, i64 0
+  store i64 %t$56, ptr %t$57$f0
+  %t$94 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_39
+join_39:
+  %t$40 = phi i64 [%t$44, %join_43], [%t$57, %else_39]
+  br label %join_19
+join_19:
+  %t$20 = phi i64 [%t$24, %join_23], [%t$40, %join_39]
+  br label %join_14
+arm_1_14:
+  call void @sprout_abort_match()
+  unreachable
+join_14:
+  %t$15 = phi i64 [%t$20, %join_19]
   br label %join_1
 arm_2_1:
   call void @sprout_abort_match()
   unreachable
 join_1:
-  %t$2 = phi i64 [%t$5, %body_0_1], [%t$14, %join_13]
-  %t$46 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$2 = phi i64 [%t$5, %body_0_1], [%t$15, %join_14]
+  %t$95 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
 
-define i64 @dtree_set$spec_String(i64 %p$key, i64 %p$value, i64 %p$m) {
+define i64 @dtree_put$spec_String(i64 %p$key, i64 %p$value, i64 %p$m) {
 entry:
-  %t$36 = alloca [6 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$36, i8 0, i64 48, i1 false)
-  %t$37 = call i64 @sprout_gc_push_scan_root(ptr %t$36, i64 48)
-  %t$36$0 = getelementptr i64, ptr %t$36, i64 0
-  store i64 %p$key, ptr %t$36$0
-  %t$36$1 = getelementptr i64, ptr %t$36, i64 1
-  store i64 %p$value, ptr %t$36$1
+  %t$64 = alloca [6 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$64, i8 0, i64 48, i1 false)
+  %t$65 = call i64 @sprout_gc_push_scan_root(ptr %t$64, i64 48)
+  %t$64$0 = getelementptr i64, ptr %t$64, i64 0
+  store i64 %p$key, ptr %t$64$0
+  %t$64$1 = getelementptr i64, ptr %t$64, i64 1
+  store i64 %p$value, ptr %t$64$1
   %t$0 = call i64 @sprout_tag(i64 %p$m)
   br label %arm_0_1
 arm_0_1:
@@ -35053,13 +35235,13 @@ arm_0_1:
 body_0_1:
   %t$5 = add i64 0, 1
   %t$6 = call i64 @sprout_alloc_obj(i64 11, i64 0)
-  %t$38 = alloca i64
-  store i64 %t$6, ptr %t$38
-  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
+  %t$66 = alloca i64
+  store i64 %t$6, ptr %t$66
+  %t$67 = call i64 @sprout_gc_push_i64_root(ptr %t$66)
   %t$7 = call i64 @sprout_alloc_obj(i64 11, i64 0)
-  %t$40 = alloca i64
-  store i64 %t$7, ptr %t$40
-  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
+  %t$68 = alloca i64
+  store i64 %t$7, ptr %t$68
+  %t$69 = call i64 @sprout_gc_push_i64_root(ptr %t$68)
   %t$8 = call i64 @sprout_alloc_obj(i64 12, i64 5)
   %t$8$ptr = inttoptr i64 %t$8 to ptr
   %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
@@ -35072,98 +35254,234 @@ body_0_1:
   store i64 %t$6, ptr %t$8$f3
   %t$8$f4 = getelementptr i64, ptr %t$8$ptr, i64 4
   store i64 %t$7, ptr %t$8$f4
-  %t$42 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$70 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$71 = alloca i64
+  store i64 %t$8, ptr %t$71
+  %t$72 = call i64 @sprout_gc_push_i64_root(ptr %t$71)
+  %t$9 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$9$ptr = inttoptr i64 %t$9 to ptr
+  %t$9$f0 = getelementptr i64, ptr %t$9$ptr, i64 0
+  store i64 %t$8, ptr %t$9$f0
+  %t$73 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_1
 arm_1_1:
-  %t$9 = add i64 0, 12
-  %t$10 = icmp eq i64 %t$0, %t$9
-  br i1 %t$10, label %body_1_1, label %arm_2_1
+  %t$10 = add i64 0, 12
+  %t$11 = icmp eq i64 %t$0, %t$10
+  br i1 %t$11, label %body_1_1, label %arm_2_1
 body_1_1:
-  %t$11$fptr = inttoptr i64 %p$m to ptr
-  %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 0
-  %t$11 = load i64, ptr %t$11$fgep
   %t$12$fptr = inttoptr i64 %p$m to ptr
-  %t$12$fgep = getelementptr inbounds i64, ptr %t$12$fptr, i64 1
+  %t$12$fgep = getelementptr inbounds i64, ptr %t$12$fptr, i64 0
   %t$12 = load i64, ptr %t$12$fgep
-  %t$36$2 = getelementptr i64, ptr %t$36, i64 2
-  store i64 %t$12, ptr %t$36$2
   %t$13$fptr = inttoptr i64 %p$m to ptr
-  %t$13$fgep = getelementptr inbounds i64, ptr %t$13$fptr, i64 2
+  %t$13$fgep = getelementptr inbounds i64, ptr %t$13$fptr, i64 1
   %t$13 = load i64, ptr %t$13$fgep
-  %t$36$3 = getelementptr i64, ptr %t$36, i64 3
-  store i64 %t$13, ptr %t$36$3
+  %t$64$2 = getelementptr i64, ptr %t$64, i64 2
+  store i64 %t$13, ptr %t$64$2
   %t$14$fptr = inttoptr i64 %p$m to ptr
-  %t$14$fgep = getelementptr inbounds i64, ptr %t$14$fptr, i64 3
+  %t$14$fgep = getelementptr inbounds i64, ptr %t$14$fptr, i64 2
   %t$14 = load i64, ptr %t$14$fgep
-  %t$36$4 = getelementptr i64, ptr %t$36, i64 4
-  store i64 %t$14, ptr %t$36$4
+  %t$64$3 = getelementptr i64, ptr %t$64, i64 3
+  store i64 %t$14, ptr %t$64$3
   %t$15$fptr = inttoptr i64 %p$m to ptr
-  %t$15$fgep = getelementptr inbounds i64, ptr %t$15$fptr, i64 4
+  %t$15$fgep = getelementptr inbounds i64, ptr %t$15$fptr, i64 3
   %t$15 = load i64, ptr %t$15$fgep
-  %t$36$5 = getelementptr i64, ptr %t$36, i64 5
-  store i64 %t$15, ptr %t$36$5
-  %t$16 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$12)
-  br label %arm_0_17
-arm_0_17:
-  %t$19 = add i64 0, 0
-  %t$20 = icmp slt i64 %t$16, %t$19
-  %t$21 = zext i1 %t$20 to i64
-  %t$35 = trunc i64 %t$21 to i1
-  br i1 %t$35, label %then_22, label %else_22
-then_22:
-  %t$24 = call i64 @dtree_set$spec_String(i64 %p$key, i64 %p$value, i64 %t$14)
-  %t$43 = alloca i64
-  store i64 %t$24, ptr %t$43
-  %t$44 = call i64 @sprout_gc_push_i64_root(ptr %t$43)
-  %t$25 = call i64 @dtree_balance(i64 %t$12, i64 %t$13, i64 %t$24, i64 %t$15)
-  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_22
-else_22:
-  %t$26 = add i64 0, 0
-  %t$27 = icmp sgt i64 %t$16, %t$26
-  %t$28 = zext i1 %t$27 to i64
-  %t$34 = trunc i64 %t$28 to i1
-  br i1 %t$34, label %then_29, label %else_29
-then_29:
-  %t$31 = call i64 @dtree_set$spec_String(i64 %p$key, i64 %p$value, i64 %t$15)
-  %t$46 = alloca i64
-  store i64 %t$31, ptr %t$46
-  %t$47 = call i64 @sprout_gc_push_i64_root(ptr %t$46)
-  %t$32 = call i64 @dtree_balance(i64 %t$12, i64 %t$13, i64 %t$14, i64 %t$31)
-  %t$48 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_29
-else_29:
-  %t$33 = call i64 @sprout_alloc_obj(i64 12, i64 5)
-  %t$33$ptr = inttoptr i64 %t$33 to ptr
-  %t$33$f0 = getelementptr i64, ptr %t$33$ptr, i64 0
-  store i64 %t$11, ptr %t$33$f0
-  %t$33$f1 = getelementptr i64, ptr %t$33$ptr, i64 1
-  store i64 %t$12, ptr %t$33$f1
-  %t$33$f2 = getelementptr i64, ptr %t$33$ptr, i64 2
-  store i64 %p$value, ptr %t$33$f2
-  %t$33$f3 = getelementptr i64, ptr %t$33$ptr, i64 3
-  store i64 %t$14, ptr %t$33$f3
-  %t$33$f4 = getelementptr i64, ptr %t$33$ptr, i64 4
-  store i64 %t$15, ptr %t$33$f4
-  br label %join_29
-join_29:
-  %t$30 = phi i64 [%t$32, %then_29], [%t$33, %else_29]
-  br label %join_22
-join_22:
-  %t$23 = phi i64 [%t$25, %then_22], [%t$30, %join_29]
-  br label %join_17
-arm_1_17:
+  %t$64$4 = getelementptr i64, ptr %t$64, i64 4
+  store i64 %t$15, ptr %t$64$4
+  %t$16$fptr = inttoptr i64 %p$m to ptr
+  %t$16$fgep = getelementptr inbounds i64, ptr %t$16$fptr, i64 4
+  %t$16 = load i64, ptr %t$16$fgep
+  %t$64$5 = getelementptr i64, ptr %t$64, i64 5
+  store i64 %t$16, ptr %t$64$5
+  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  br label %arm_0_18
+arm_0_18:
+  %t$20 = add i64 0, 0
+  %t$21 = icmp slt i64 %t$17, %t$20
+  %t$22 = zext i1 %t$21 to i64
+  %t$63 = trunc i64 %t$22 to i1
+  br i1 %t$63, label %then_23, label %else_23
+then_23:
+  %t$25$st = call i128 @dtree_put$spec_String_worker(i64 %p$key, i64 %p$value, i64 %t$15)
+  %t$25 = trunc i128 %t$25$st to i64
+  %t$25$hi = lshr i128 %t$25$st, 64
+  %t$26 = trunc i128 %t$25$hi to i64
+  br label %arm_0_27
+arm_0_27:
+  %t$29 = add i64 0, 14
+  %t$30 = icmp eq i64 %t$25, %t$29
+  br i1 %t$30, label %body_0_27, label %arm_1_27
+body_0_27:
+  %t$31 = call i64 @sprout_alloc_obj(i64 14, i64 0)
+  br label %join_27
+arm_1_27:
+  %t$32 = add i64 0, 15
+  %t$33 = icmp eq i64 %t$25, %t$32
+  br i1 %t$33, label %body_1_27, label %arm_2_27
+body_1_27:
+  %t$74 = alloca i64
+  store i64 %t$26, ptr %t$74
+  %t$75 = call i64 @sprout_gc_push_i64_root(ptr %t$74)
+  %t$34 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$34$ptr = inttoptr i64 %t$34 to ptr
+  %t$34$f0 = getelementptr i64, ptr %t$34$ptr, i64 0
+  store i64 %t$12, ptr %t$34$f0
+  %t$34$f1 = getelementptr i64, ptr %t$34$ptr, i64 1
+  store i64 %t$13, ptr %t$34$f1
+  %t$34$f2 = getelementptr i64, ptr %t$34$ptr, i64 2
+  store i64 %t$14, ptr %t$34$f2
+  %t$34$f3 = getelementptr i64, ptr %t$34$ptr, i64 3
+  store i64 %t$26, ptr %t$34$f3
+  %t$34$f4 = getelementptr i64, ptr %t$34$ptr, i64 4
+  store i64 %t$16, ptr %t$34$f4
+  %t$76 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$77 = alloca i64
+  store i64 %t$34, ptr %t$77
+  %t$78 = call i64 @sprout_gc_push_i64_root(ptr %t$77)
+  %t$35 = call i64 @sprout_alloc_obj(i64 15, i64 1)
+  %t$35$ptr = inttoptr i64 %t$35 to ptr
+  %t$35$f0 = getelementptr i64, ptr %t$35$ptr, i64 0
+  store i64 %t$34, ptr %t$35$f0
+  %t$79 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_27
+arm_2_27:
+  %t$36 = add i64 0, 16
+  %t$37 = icmp eq i64 %t$25, %t$36
+  br i1 %t$37, label %body_2_27, label %arm_3_27
+body_2_27:
+  %t$80 = alloca i64
+  store i64 %t$26, ptr %t$80
+  %t$81 = call i64 @sprout_gc_push_i64_root(ptr %t$80)
+  %t$38 = call i64 @dtree_balance(i64 %t$13, i64 %t$14, i64 %t$26, i64 %t$16)
+  %t$82 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$83 = alloca i64
+  store i64 %t$38, ptr %t$83
+  %t$84 = call i64 @sprout_gc_push_i64_root(ptr %t$83)
+  %t$39 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$39$ptr = inttoptr i64 %t$39 to ptr
+  %t$39$f0 = getelementptr i64, ptr %t$39$ptr, i64 0
+  store i64 %t$38, ptr %t$39$f0
+  %t$85 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_27
+arm_3_27:
   call void @sprout_abort_match()
   unreachable
-join_17:
-  %t$18 = phi i64 [%t$23, %join_22]
+join_27:
+  %t$28 = phi i64 [%t$31, %body_0_27], [%t$35, %body_1_27], [%t$39, %body_2_27]
+  br label %join_23
+else_23:
+  %t$40 = add i64 0, 0
+  %t$41 = icmp sgt i64 %t$17, %t$40
+  %t$42 = zext i1 %t$41 to i64
+  %t$62 = trunc i64 %t$42 to i1
+  br i1 %t$62, label %then_43, label %else_43
+then_43:
+  %t$45$st = call i128 @dtree_put$spec_String_worker(i64 %p$key, i64 %p$value, i64 %t$16)
+  %t$45 = trunc i128 %t$45$st to i64
+  %t$45$hi = lshr i128 %t$45$st, 64
+  %t$46 = trunc i128 %t$45$hi to i64
+  br label %arm_0_47
+arm_0_47:
+  %t$49 = add i64 0, 14
+  %t$50 = icmp eq i64 %t$45, %t$49
+  br i1 %t$50, label %body_0_47, label %arm_1_47
+body_0_47:
+  %t$51 = call i64 @sprout_alloc_obj(i64 14, i64 0)
+  br label %join_47
+arm_1_47:
+  %t$52 = add i64 0, 15
+  %t$53 = icmp eq i64 %t$45, %t$52
+  br i1 %t$53, label %body_1_47, label %arm_2_47
+body_1_47:
+  %t$86 = alloca i64
+  store i64 %t$46, ptr %t$86
+  %t$87 = call i64 @sprout_gc_push_i64_root(ptr %t$86)
+  %t$54 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$54$ptr = inttoptr i64 %t$54 to ptr
+  %t$54$f0 = getelementptr i64, ptr %t$54$ptr, i64 0
+  store i64 %t$12, ptr %t$54$f0
+  %t$54$f1 = getelementptr i64, ptr %t$54$ptr, i64 1
+  store i64 %t$13, ptr %t$54$f1
+  %t$54$f2 = getelementptr i64, ptr %t$54$ptr, i64 2
+  store i64 %t$14, ptr %t$54$f2
+  %t$54$f3 = getelementptr i64, ptr %t$54$ptr, i64 3
+  store i64 %t$15, ptr %t$54$f3
+  %t$54$f4 = getelementptr i64, ptr %t$54$ptr, i64 4
+  store i64 %t$46, ptr %t$54$f4
+  %t$88 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$89 = alloca i64
+  store i64 %t$54, ptr %t$89
+  %t$90 = call i64 @sprout_gc_push_i64_root(ptr %t$89)
+  %t$55 = call i64 @sprout_alloc_obj(i64 15, i64 1)
+  %t$55$ptr = inttoptr i64 %t$55 to ptr
+  %t$55$f0 = getelementptr i64, ptr %t$55$ptr, i64 0
+  store i64 %t$54, ptr %t$55$f0
+  %t$91 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_47
+arm_2_47:
+  %t$56 = add i64 0, 16
+  %t$57 = icmp eq i64 %t$45, %t$56
+  br i1 %t$57, label %body_2_47, label %arm_3_47
+body_2_47:
+  %t$92 = alloca i64
+  store i64 %t$46, ptr %t$92
+  %t$93 = call i64 @sprout_gc_push_i64_root(ptr %t$92)
+  %t$58 = call i64 @dtree_balance(i64 %t$13, i64 %t$14, i64 %t$15, i64 %t$46)
+  %t$94 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$95 = alloca i64
+  store i64 %t$58, ptr %t$95
+  %t$96 = call i64 @sprout_gc_push_i64_root(ptr %t$95)
+  %t$59 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$59$ptr = inttoptr i64 %t$59 to ptr
+  %t$59$f0 = getelementptr i64, ptr %t$59$ptr, i64 0
+  store i64 %t$58, ptr %t$59$f0
+  %t$97 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_47
+arm_3_47:
+  call void @sprout_abort_match()
+  unreachable
+join_47:
+  %t$48 = phi i64 [%t$51, %body_0_47], [%t$55, %body_1_47], [%t$59, %body_2_47]
+  br label %join_43
+else_43:
+  %t$60 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$60$ptr = inttoptr i64 %t$60 to ptr
+  %t$60$f0 = getelementptr i64, ptr %t$60$ptr, i64 0
+  store i64 %t$12, ptr %t$60$f0
+  %t$60$f1 = getelementptr i64, ptr %t$60$ptr, i64 1
+  store i64 %t$13, ptr %t$60$f1
+  %t$60$f2 = getelementptr i64, ptr %t$60$ptr, i64 2
+  store i64 %p$value, ptr %t$60$f2
+  %t$60$f3 = getelementptr i64, ptr %t$60$ptr, i64 3
+  store i64 %t$15, ptr %t$60$f3
+  %t$60$f4 = getelementptr i64, ptr %t$60$ptr, i64 4
+  store i64 %t$16, ptr %t$60$f4
+  %t$98 = alloca i64
+  store i64 %t$60, ptr %t$98
+  %t$99 = call i64 @sprout_gc_push_i64_root(ptr %t$98)
+  %t$61 = call i64 @sprout_alloc_obj(i64 15, i64 1)
+  %t$61$ptr = inttoptr i64 %t$61 to ptr
+  %t$61$f0 = getelementptr i64, ptr %t$61$ptr, i64 0
+  store i64 %t$60, ptr %t$61$f0
+  %t$100 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_43
+join_43:
+  %t$44 = phi i64 [%t$48, %join_47], [%t$61, %else_43]
+  br label %join_23
+join_23:
+  %t$24 = phi i64 [%t$28, %join_27], [%t$44, %join_43]
+  br label %join_18
+arm_1_18:
+  call void @sprout_abort_match()
+  unreachable
+join_18:
+  %t$19 = phi i64 [%t$24, %join_23]
   br label %join_1
 arm_2_1:
   call void @sprout_abort_match()
   unreachable
 join_1:
-  %t$2 = phi i64 [%t$8, %body_0_1], [%t$18, %join_17]
-  %t$49 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$2 = phi i64 [%t$9, %body_0_1], [%t$19, %join_18]
+  %t$101 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
 
@@ -36379,6 +36697,449 @@ ovfok_76:
   store i64 %t$79, ptr %t$96
   br label %tco_loop
 arm_2_17:
+  call void @sprout_abort_match()
+  unreachable
+}
+
+define i128 @dtree_delete$spec_String_worker(i64 %p$key, i64 %p$m) {
+entry:
+  %t$81 = alloca [4 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$81, i8 0, i64 32, i1 false)
+  %t$82 = call i64 @sprout_gc_push_scan_root(ptr %t$81, i64 32)
+  %t$0 = call i64 @sprout_tag(i64 %p$m)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 11
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  %t$83 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$73$lo = zext i64 14 to i128
+  %t$73$hw = zext i64 0 to i128
+  %t$73$hi = shl i128 %t$73$hw, 64
+  %t$73$r = or i128 %t$73$hi, %t$73$lo
+  ret i128 %t$73$r
+arm_1_1:
+  %t$6 = add i64 0, 12
+  %t$7 = icmp eq i64 %t$0, %t$6
+  br i1 %t$7, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$8$fptr = inttoptr i64 %p$m to ptr
+  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
+  %t$8 = load i64, ptr %t$8$fgep
+  %t$9$fptr = inttoptr i64 %p$m to ptr
+  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
+  %t$9 = load i64, ptr %t$9$fgep
+  %t$81$0 = getelementptr i64, ptr %t$81, i64 0
+  store i64 %t$9, ptr %t$81$0
+  %t$10$fptr = inttoptr i64 %p$m to ptr
+  %t$10$fgep = getelementptr inbounds i64, ptr %t$10$fptr, i64 2
+  %t$10 = load i64, ptr %t$10$fgep
+  %t$81$1 = getelementptr i64, ptr %t$81, i64 1
+  store i64 %t$10, ptr %t$81$1
+  %t$11$fptr = inttoptr i64 %p$m to ptr
+  %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 3
+  %t$11 = load i64, ptr %t$11$fgep
+  %t$81$2 = getelementptr i64, ptr %t$81, i64 2
+  store i64 %t$11, ptr %t$81$2
+  %t$12$fptr = inttoptr i64 %p$m to ptr
+  %t$12$fgep = getelementptr inbounds i64, ptr %t$12$fptr, i64 4
+  %t$12 = load i64, ptr %t$12$fgep
+  %t$81$3 = getelementptr i64, ptr %t$81, i64 3
+  store i64 %t$12, ptr %t$81$3
+  %t$13 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$9)
+  br label %arm_0_14
+arm_0_14:
+  %t$16 = add i64 0, 0
+  %t$17 = icmp slt i64 %t$13, %t$16
+  %t$18 = zext i1 %t$17 to i64
+  %t$59 = trunc i64 %t$18 to i1
+  br i1 %t$59, label %then_19, label %else_19
+then_19:
+  %t$84 = alloca i64
+  store i64 %p$key, ptr %t$84
+  %t$85 = call i64 @sprout_gc_push_i64_root(ptr %t$84)
+  %t$21$st = call i128 @dtree_delete$spec_String_worker(i64 %p$key, i64 %t$11)
+  %t$21 = trunc i128 %t$21$st to i64
+  %t$21$hi = lshr i128 %t$21$st, 64
+  %t$22 = trunc i128 %t$21$hi to i64
+  %t$86 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %arm_0_23
+arm_0_23:
+  %t$25 = add i64 0, 14
+  %t$26 = icmp eq i64 %t$21, %t$25
+  br i1 %t$26, label %body_0_23, label %arm_1_23
+body_0_23:
+  %t$87 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$74$lo = zext i64 14 to i128
+  %t$74$hw = zext i64 0 to i128
+  %t$74$hi = shl i128 %t$74$hw, 64
+  %t$74$r = or i128 %t$74$hi, %t$74$lo
+  ret i128 %t$74$r
+arm_1_23:
+  %t$28 = add i64 0, 15
+  %t$29 = icmp eq i64 %t$21, %t$28
+  br i1 %t$29, label %body_1_23, label %arm_2_23
+body_1_23:
+  %t$88 = alloca i64
+  store i64 %t$22, ptr %t$88
+  %t$89 = call i64 @sprout_gc_push_i64_root(ptr %t$88)
+  %t$30 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$30$ptr = inttoptr i64 %t$30 to ptr
+  %t$30$f0 = getelementptr i64, ptr %t$30$ptr, i64 0
+  store i64 %t$8, ptr %t$30$f0
+  %t$30$f1 = getelementptr i64, ptr %t$30$ptr, i64 1
+  store i64 %t$9, ptr %t$30$f1
+  %t$30$f2 = getelementptr i64, ptr %t$30$ptr, i64 2
+  store i64 %t$10, ptr %t$30$f2
+  %t$30$f3 = getelementptr i64, ptr %t$30$ptr, i64 3
+  store i64 %t$22, ptr %t$30$f3
+  %t$30$f4 = getelementptr i64, ptr %t$30$ptr, i64 4
+  store i64 %t$12, ptr %t$30$f4
+  %t$90 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$91 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$75$lo = zext i64 15 to i128
+  %t$75$hw = zext i64 %t$30 to i128
+  %t$75$hi = shl i128 %t$75$hw, 64
+  %t$75$r = or i128 %t$75$hi, %t$75$lo
+  ret i128 %t$75$r
+arm_2_23:
+  %t$32 = add i64 0, 16
+  %t$33 = icmp eq i64 %t$21, %t$32
+  br i1 %t$33, label %body_2_23, label %arm_3_23
+body_2_23:
+  %t$92 = alloca i64
+  store i64 %t$22, ptr %t$92
+  %t$93 = call i64 @sprout_gc_push_i64_root(ptr %t$92)
+  %t$34 = call i64 @dtree_balance(i64 %t$9, i64 %t$10, i64 %t$22, i64 %t$12)
+  %t$94 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$95 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$76$lo = zext i64 16 to i128
+  %t$76$hw = zext i64 %t$34 to i128
+  %t$76$hi = shl i128 %t$76$hw, 64
+  %t$76$r = or i128 %t$76$hi, %t$76$lo
+  ret i128 %t$76$r
+arm_3_23:
+  call void @sprout_abort_match()
+  unreachable
+else_19:
+  %t$36 = add i64 0, 0
+  %t$37 = icmp sgt i64 %t$13, %t$36
+  %t$38 = zext i1 %t$37 to i64
+  %t$58 = trunc i64 %t$38 to i1
+  br i1 %t$58, label %then_39, label %else_39
+then_39:
+  %t$96 = alloca i64
+  store i64 %p$key, ptr %t$96
+  %t$97 = call i64 @sprout_gc_push_i64_root(ptr %t$96)
+  %t$41$st = call i128 @dtree_delete$spec_String_worker(i64 %p$key, i64 %t$12)
+  %t$41 = trunc i128 %t$41$st to i64
+  %t$41$hi = lshr i128 %t$41$st, 64
+  %t$42 = trunc i128 %t$41$hi to i64
+  %t$98 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %arm_0_43
+arm_0_43:
+  %t$45 = add i64 0, 14
+  %t$46 = icmp eq i64 %t$41, %t$45
+  br i1 %t$46, label %body_0_43, label %arm_1_43
+body_0_43:
+  %t$99 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$77$lo = zext i64 14 to i128
+  %t$77$hw = zext i64 0 to i128
+  %t$77$hi = shl i128 %t$77$hw, 64
+  %t$77$r = or i128 %t$77$hi, %t$77$lo
+  ret i128 %t$77$r
+arm_1_43:
+  %t$48 = add i64 0, 15
+  %t$49 = icmp eq i64 %t$41, %t$48
+  br i1 %t$49, label %body_1_43, label %arm_2_43
+body_1_43:
+  %t$100 = alloca i64
+  store i64 %t$42, ptr %t$100
+  %t$101 = call i64 @sprout_gc_push_i64_root(ptr %t$100)
+  %t$50 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$50$ptr = inttoptr i64 %t$50 to ptr
+  %t$50$f0 = getelementptr i64, ptr %t$50$ptr, i64 0
+  store i64 %t$8, ptr %t$50$f0
+  %t$50$f1 = getelementptr i64, ptr %t$50$ptr, i64 1
+  store i64 %t$9, ptr %t$50$f1
+  %t$50$f2 = getelementptr i64, ptr %t$50$ptr, i64 2
+  store i64 %t$10, ptr %t$50$f2
+  %t$50$f3 = getelementptr i64, ptr %t$50$ptr, i64 3
+  store i64 %t$11, ptr %t$50$f3
+  %t$50$f4 = getelementptr i64, ptr %t$50$ptr, i64 4
+  store i64 %t$42, ptr %t$50$f4
+  %t$102 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$103 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$78$lo = zext i64 15 to i128
+  %t$78$hw = zext i64 %t$50 to i128
+  %t$78$hi = shl i128 %t$78$hw, 64
+  %t$78$r = or i128 %t$78$hi, %t$78$lo
+  ret i128 %t$78$r
+arm_2_43:
+  %t$52 = add i64 0, 16
+  %t$53 = icmp eq i64 %t$41, %t$52
+  br i1 %t$53, label %body_2_43, label %arm_3_43
+body_2_43:
+  %t$104 = alloca i64
+  store i64 %t$42, ptr %t$104
+  %t$105 = call i64 @sprout_gc_push_i64_root(ptr %t$104)
+  %t$54 = call i64 @dtree_balance(i64 %t$9, i64 %t$10, i64 %t$11, i64 %t$42)
+  %t$106 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$107 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$79$lo = zext i64 16 to i128
+  %t$79$hw = zext i64 %t$54 to i128
+  %t$79$hi = shl i128 %t$79$hw, 64
+  %t$79$r = or i128 %t$79$hi, %t$79$lo
+  ret i128 %t$79$r
+arm_3_43:
+  call void @sprout_abort_match()
+  unreachable
+else_39:
+  %t$56 = call i64 @dtree_glue(i64 %t$11, i64 %t$12)
+  %t$108 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$80$lo = zext i64 16 to i128
+  %t$80$hw = zext i64 %t$56 to i128
+  %t$80$hi = shl i128 %t$80$hw, 64
+  %t$80$r = or i128 %t$80$hi, %t$80$lo
+  ret i128 %t$80$r
+arm_2_1:
+  call void @sprout_abort_match()
+  unreachable
+}
+
+define i128 @dtree_put$spec_String_worker(i64 %p$key, i64 %p$value, i64 %p$m) {
+entry:
+  %t$85 = alloca [6 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$85, i8 0, i64 48, i1 false)
+  %t$86 = call i64 @sprout_gc_push_scan_root(ptr %t$85, i64 48)
+  %t$85$0 = getelementptr i64, ptr %t$85, i64 0
+  store i64 %p$key, ptr %t$85$0
+  %t$85$1 = getelementptr i64, ptr %t$85, i64 1
+  store i64 %p$value, ptr %t$85$1
+  %t$0 = call i64 @sprout_tag(i64 %p$m)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 11
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  %t$5 = add i64 0, 1
+  %t$6 = call i64 @sprout_alloc_obj(i64 11, i64 0)
+  %t$87 = alloca i64
+  store i64 %t$6, ptr %t$87
+  %t$88 = call i64 @sprout_gc_push_i64_root(ptr %t$87)
+  %t$7 = call i64 @sprout_alloc_obj(i64 11, i64 0)
+  %t$89 = alloca i64
+  store i64 %t$7, ptr %t$89
+  %t$90 = call i64 @sprout_gc_push_i64_root(ptr %t$89)
+  %t$8 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$8$ptr = inttoptr i64 %t$8 to ptr
+  %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
+  store i64 %t$5, ptr %t$8$f0
+  %t$8$f1 = getelementptr i64, ptr %t$8$ptr, i64 1
+  store i64 %p$key, ptr %t$8$f1
+  %t$8$f2 = getelementptr i64, ptr %t$8$ptr, i64 2
+  store i64 %p$value, ptr %t$8$f2
+  %t$8$f3 = getelementptr i64, ptr %t$8$ptr, i64 3
+  store i64 %t$6, ptr %t$8$f3
+  %t$8$f4 = getelementptr i64, ptr %t$8$ptr, i64 4
+  store i64 %t$7, ptr %t$8$f4
+  %t$91 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$92 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$77$lo = zext i64 16 to i128
+  %t$77$hw = zext i64 %t$8 to i128
+  %t$77$hi = shl i128 %t$77$hw, 64
+  %t$77$r = or i128 %t$77$hi, %t$77$lo
+  ret i128 %t$77$r
+arm_1_1:
+  %t$10 = add i64 0, 12
+  %t$11 = icmp eq i64 %t$0, %t$10
+  br i1 %t$11, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$12$fptr = inttoptr i64 %p$m to ptr
+  %t$12$fgep = getelementptr inbounds i64, ptr %t$12$fptr, i64 0
+  %t$12 = load i64, ptr %t$12$fgep
+  %t$13$fptr = inttoptr i64 %p$m to ptr
+  %t$13$fgep = getelementptr inbounds i64, ptr %t$13$fptr, i64 1
+  %t$13 = load i64, ptr %t$13$fgep
+  %t$85$2 = getelementptr i64, ptr %t$85, i64 2
+  store i64 %t$13, ptr %t$85$2
+  %t$14$fptr = inttoptr i64 %p$m to ptr
+  %t$14$fgep = getelementptr inbounds i64, ptr %t$14$fptr, i64 2
+  %t$14 = load i64, ptr %t$14$fgep
+  %t$85$3 = getelementptr i64, ptr %t$85, i64 3
+  store i64 %t$14, ptr %t$85$3
+  %t$15$fptr = inttoptr i64 %p$m to ptr
+  %t$15$fgep = getelementptr inbounds i64, ptr %t$15$fptr, i64 3
+  %t$15 = load i64, ptr %t$15$fgep
+  %t$85$4 = getelementptr i64, ptr %t$85, i64 4
+  store i64 %t$15, ptr %t$85$4
+  %t$16$fptr = inttoptr i64 %p$m to ptr
+  %t$16$fgep = getelementptr inbounds i64, ptr %t$16$fptr, i64 4
+  %t$16 = load i64, ptr %t$16$fgep
+  %t$85$5 = getelementptr i64, ptr %t$85, i64 5
+  store i64 %t$16, ptr %t$85$5
+  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  br label %arm_0_18
+arm_0_18:
+  %t$20 = add i64 0, 0
+  %t$21 = icmp slt i64 %t$17, %t$20
+  %t$22 = zext i1 %t$21 to i64
+  %t$63 = trunc i64 %t$22 to i1
+  br i1 %t$63, label %then_23, label %else_23
+then_23:
+  %t$25$st = call i128 @dtree_put$spec_String_worker(i64 %p$key, i64 %p$value, i64 %t$15)
+  %t$25 = trunc i128 %t$25$st to i64
+  %t$25$hi = lshr i128 %t$25$st, 64
+  %t$26 = trunc i128 %t$25$hi to i64
+  br label %arm_0_27
+arm_0_27:
+  %t$29 = add i64 0, 14
+  %t$30 = icmp eq i64 %t$25, %t$29
+  br i1 %t$30, label %body_0_27, label %arm_1_27
+body_0_27:
+  %t$93 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$78$lo = zext i64 14 to i128
+  %t$78$hw = zext i64 0 to i128
+  %t$78$hi = shl i128 %t$78$hw, 64
+  %t$78$r = or i128 %t$78$hi, %t$78$lo
+  ret i128 %t$78$r
+arm_1_27:
+  %t$32 = add i64 0, 15
+  %t$33 = icmp eq i64 %t$25, %t$32
+  br i1 %t$33, label %body_1_27, label %arm_2_27
+body_1_27:
+  %t$94 = alloca i64
+  store i64 %t$26, ptr %t$94
+  %t$95 = call i64 @sprout_gc_push_i64_root(ptr %t$94)
+  %t$34 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$34$ptr = inttoptr i64 %t$34 to ptr
+  %t$34$f0 = getelementptr i64, ptr %t$34$ptr, i64 0
+  store i64 %t$12, ptr %t$34$f0
+  %t$34$f1 = getelementptr i64, ptr %t$34$ptr, i64 1
+  store i64 %t$13, ptr %t$34$f1
+  %t$34$f2 = getelementptr i64, ptr %t$34$ptr, i64 2
+  store i64 %t$14, ptr %t$34$f2
+  %t$34$f3 = getelementptr i64, ptr %t$34$ptr, i64 3
+  store i64 %t$26, ptr %t$34$f3
+  %t$34$f4 = getelementptr i64, ptr %t$34$ptr, i64 4
+  store i64 %t$16, ptr %t$34$f4
+  %t$96 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$97 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$79$lo = zext i64 15 to i128
+  %t$79$hw = zext i64 %t$34 to i128
+  %t$79$hi = shl i128 %t$79$hw, 64
+  %t$79$r = or i128 %t$79$hi, %t$79$lo
+  ret i128 %t$79$r
+arm_2_27:
+  %t$36 = add i64 0, 16
+  %t$37 = icmp eq i64 %t$25, %t$36
+  br i1 %t$37, label %body_2_27, label %arm_3_27
+body_2_27:
+  %t$98 = alloca i64
+  store i64 %t$26, ptr %t$98
+  %t$99 = call i64 @sprout_gc_push_i64_root(ptr %t$98)
+  %t$38 = call i64 @dtree_balance(i64 %t$13, i64 %t$14, i64 %t$26, i64 %t$16)
+  %t$100 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$101 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$80$lo = zext i64 16 to i128
+  %t$80$hw = zext i64 %t$38 to i128
+  %t$80$hi = shl i128 %t$80$hw, 64
+  %t$80$r = or i128 %t$80$hi, %t$80$lo
+  ret i128 %t$80$r
+arm_3_27:
+  call void @sprout_abort_match()
+  unreachable
+else_23:
+  %t$40 = add i64 0, 0
+  %t$41 = icmp sgt i64 %t$17, %t$40
+  %t$42 = zext i1 %t$41 to i64
+  %t$62 = trunc i64 %t$42 to i1
+  br i1 %t$62, label %then_43, label %else_43
+then_43:
+  %t$45$st = call i128 @dtree_put$spec_String_worker(i64 %p$key, i64 %p$value, i64 %t$16)
+  %t$45 = trunc i128 %t$45$st to i64
+  %t$45$hi = lshr i128 %t$45$st, 64
+  %t$46 = trunc i128 %t$45$hi to i64
+  br label %arm_0_47
+arm_0_47:
+  %t$49 = add i64 0, 14
+  %t$50 = icmp eq i64 %t$45, %t$49
+  br i1 %t$50, label %body_0_47, label %arm_1_47
+body_0_47:
+  %t$102 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$81$lo = zext i64 14 to i128
+  %t$81$hw = zext i64 0 to i128
+  %t$81$hi = shl i128 %t$81$hw, 64
+  %t$81$r = or i128 %t$81$hi, %t$81$lo
+  ret i128 %t$81$r
+arm_1_47:
+  %t$52 = add i64 0, 15
+  %t$53 = icmp eq i64 %t$45, %t$52
+  br i1 %t$53, label %body_1_47, label %arm_2_47
+body_1_47:
+  %t$103 = alloca i64
+  store i64 %t$46, ptr %t$103
+  %t$104 = call i64 @sprout_gc_push_i64_root(ptr %t$103)
+  %t$54 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$54$ptr = inttoptr i64 %t$54 to ptr
+  %t$54$f0 = getelementptr i64, ptr %t$54$ptr, i64 0
+  store i64 %t$12, ptr %t$54$f0
+  %t$54$f1 = getelementptr i64, ptr %t$54$ptr, i64 1
+  store i64 %t$13, ptr %t$54$f1
+  %t$54$f2 = getelementptr i64, ptr %t$54$ptr, i64 2
+  store i64 %t$14, ptr %t$54$f2
+  %t$54$f3 = getelementptr i64, ptr %t$54$ptr, i64 3
+  store i64 %t$15, ptr %t$54$f3
+  %t$54$f4 = getelementptr i64, ptr %t$54$ptr, i64 4
+  store i64 %t$46, ptr %t$54$f4
+  %t$105 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$106 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$82$lo = zext i64 15 to i128
+  %t$82$hw = zext i64 %t$54 to i128
+  %t$82$hi = shl i128 %t$82$hw, 64
+  %t$82$r = or i128 %t$82$hi, %t$82$lo
+  ret i128 %t$82$r
+arm_2_47:
+  %t$56 = add i64 0, 16
+  %t$57 = icmp eq i64 %t$45, %t$56
+  br i1 %t$57, label %body_2_47, label %arm_3_47
+body_2_47:
+  %t$107 = alloca i64
+  store i64 %t$46, ptr %t$107
+  %t$108 = call i64 @sprout_gc_push_i64_root(ptr %t$107)
+  %t$58 = call i64 @dtree_balance(i64 %t$13, i64 %t$14, i64 %t$15, i64 %t$46)
+  %t$109 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$110 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$83$lo = zext i64 16 to i128
+  %t$83$hw = zext i64 %t$58 to i128
+  %t$83$hi = shl i128 %t$83$hw, 64
+  %t$83$r = or i128 %t$83$hi, %t$83$lo
+  ret i128 %t$83$r
+arm_3_47:
+  call void @sprout_abort_match()
+  unreachable
+else_43:
+  %t$60 = call i64 @sprout_alloc_obj(i64 12, i64 5)
+  %t$60$ptr = inttoptr i64 %t$60 to ptr
+  %t$60$f0 = getelementptr i64, ptr %t$60$ptr, i64 0
+  store i64 %t$12, ptr %t$60$f0
+  %t$60$f1 = getelementptr i64, ptr %t$60$ptr, i64 1
+  store i64 %t$13, ptr %t$60$f1
+  %t$60$f2 = getelementptr i64, ptr %t$60$ptr, i64 2
+  store i64 %p$value, ptr %t$60$f2
+  %t$60$f3 = getelementptr i64, ptr %t$60$ptr, i64 3
+  store i64 %t$15, ptr %t$60$f3
+  %t$60$f4 = getelementptr i64, ptr %t$60$ptr, i64 4
+  store i64 %t$16, ptr %t$60$f4
+  %t$111 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$84$lo = zext i64 15 to i128
+  %t$84$hw = zext i64 %t$60 to i128
+  %t$84$hi = shl i128 %t$84$hw, 64
+  %t$84$r = or i128 %t$84$hi, %t$84$lo
+  ret i128 %t$84$r
+arm_2_1:
   call void @sprout_abort_match()
   unreachable
 }
