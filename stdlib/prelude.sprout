@@ -867,6 +867,40 @@ fn dtree_intersection(left: Dict k v, right: Dict k v) -> Dict k v where Ord k =
              | Just stored -> dtree_link(stored, value, kept_l, kept_r)
              | Nothing -> dtree_link2(kept_l, kept_r)
 
+# What `dtree_update` did to a subtree. `DictSame`: nothing, so the callers return the tree they
+# were given and copy no path. `DictReplaced`: a value changed under the same shape, so the sizes
+# and balance above it hold and a caller rebuilds the node without `dtree_balance`. `DictResized`:
+# an entry was added or removed, so each caller on the way up rebalances.
+type DictStep k v =
+  | DictSame
+  | DictReplaced (Dict k v)
+  | DictResized (Dict k v)
+
+# One walk. `f` sees the current value, or `Nothing`, and answers the new one: `Just` binds the key
+# (a bound key keeps its stored key, as `dtree_set`), `Nothing` removes it or leaves it unbound.
+fn dtree_update(key: k, f: Maybe v -> Maybe v, m: Dict k v) -> DictStep k v where Ord k =
+  match m with
+  | DictTip ->
+      match f(Nothing) with
+      | Just v -> DictResized(DictBin(1, key, v, DictTip, DictTip))
+      | Nothing -> DictSame
+  | DictBin sz k2 v2 l r ->
+      let c = compare(key, k2)
+      in if c < 0 then
+           match dtree_update(key, f, l) with
+           | DictSame -> DictSame
+           | DictReplaced l2 -> DictReplaced(DictBin(sz, k2, v2, l2, r))
+           | DictResized l2 -> DictResized(dtree_balance(k2, v2, l2, r))
+         else if c > 0 then
+           match dtree_update(key, f, r) with
+           | DictSame -> DictSame
+           | DictReplaced r2 -> DictReplaced(DictBin(sz, k2, v2, l, r2))
+           | DictResized r2 -> DictResized(dtree_balance(k2, v2, l, r2))
+         else
+           match f(Just(v2)) with
+           | Just v -> DictReplaced(DictBin(sz, k2, v, l, r))
+           | Nothing -> DictResized(dtree_glue(l, r))
+
 fn dtree_fold(step: local b -> k -> v -> b, init: b, m: Dict k v) -> b =
   match m with
   | DictTip -> init
@@ -1041,15 +1075,10 @@ export fn dict_get_or(key: k, fallback: v, dict: Dict k v) -> v where Ord k =
 # the key (a bound key keeps its stored key), `Nothing` removes it or leaves it unbound. `f` is
 # called once. An unbound key that `f` leaves unbound returns `dict` itself.
 export fn dict_update(key: k, f: Maybe v -> Maybe v, dict: Dict k v) -> Dict k v where Ord k =
-  match dtree_get(key, dict) with
-  | Just old ->
-      match f(Just(old)) with
-      | Just v -> dtree_set(key, v, dict)
-      | Nothing -> dtree_remove(key, dict)
-  | Nothing ->
-      match f(Nothing) with
-      | Just v -> dtree_set(key, v, dict)
-      | Nothing -> dict
+  match dtree_update(key, f, dict) with
+  | DictSame -> dict
+  | DictReplaced t -> t
+  | DictResized t -> t
 
 # O(n): `step` sees each entry in ascending key order, accumulator first.
 export fn dict_fold(step: local b -> k -> v -> b, init: b, dict: Dict k v) -> b =

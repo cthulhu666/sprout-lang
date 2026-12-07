@@ -105,18 +105,24 @@ declare i64 @ref_write(i64, i64)
 @.cfkinds.12 = private unnamed_addr constant [6 x i8] c"i__pp\00"
 @.cname.13 = private unnamed_addr constant [9 x i8] c"IntRange\00"
 @.cfkinds.13 = private unnamed_addr constant [4 x i8] c"iii\00"
-@.cname.14 = private unnamed_addr constant [9 x i8] c"Continue\00"
-@.cfkinds.14 = private unnamed_addr constant [2 x i8] c"_\00"
-@.cname.15 = private unnamed_addr constant [6 x i8] c"Break\00"
-@.cfkinds.15 = private unnamed_addr constant [2 x i8] c"_\00"
-@.cname.16 = private unnamed_addr constant [35 x i8] c"examples.existential_shapes.Circle\00"
-@.cfkinds.16 = private unnamed_addr constant [2 x i8] c"i\00"
-@.cname.17 = private unnamed_addr constant [33 x i8] c"examples.existential_shapes.Rect\00"
-@.cfkinds.17 = private unnamed_addr constant [3 x i8] c"ii\00"
-@.cname.18 = private unnamed_addr constant [35 x i8] c"examples.existential_shapes.Square\00"
-@.cfkinds.18 = private unnamed_addr constant [2 x i8] c"i\00"
-@.cname.19 = private unnamed_addr constant [37 x i8] c"examples.existential_shapes.Drawable\00"
-@.cfkinds.19 = private unnamed_addr constant [4 x i8] c"_pp\00"
+@.cname.14 = private unnamed_addr constant [9 x i8] c"DictSame\00"
+@.cfkinds.14 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.15 = private unnamed_addr constant [13 x i8] c"DictReplaced\00"
+@.cfkinds.15 = private unnamed_addr constant [2 x i8] c"p\00"
+@.cname.16 = private unnamed_addr constant [12 x i8] c"DictResized\00"
+@.cfkinds.16 = private unnamed_addr constant [2 x i8] c"p\00"
+@.cname.17 = private unnamed_addr constant [9 x i8] c"Continue\00"
+@.cfkinds.17 = private unnamed_addr constant [2 x i8] c"_\00"
+@.cname.18 = private unnamed_addr constant [6 x i8] c"Break\00"
+@.cfkinds.18 = private unnamed_addr constant [2 x i8] c"_\00"
+@.cname.19 = private unnamed_addr constant [35 x i8] c"examples.existential_shapes.Circle\00"
+@.cfkinds.19 = private unnamed_addr constant [2 x i8] c"i\00"
+@.cname.20 = private unnamed_addr constant [33 x i8] c"examples.existential_shapes.Rect\00"
+@.cfkinds.20 = private unnamed_addr constant [3 x i8] c"ii\00"
+@.cname.21 = private unnamed_addr constant [35 x i8] c"examples.existential_shapes.Square\00"
+@.cfkinds.21 = private unnamed_addr constant [2 x i8] c"i\00"
+@.cname.22 = private unnamed_addr constant [37 x i8] c"examples.existential_shapes.Drawable\00"
+@.cfkinds.22 = private unnamed_addr constant [4 x i8] c"_pp\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -131,12 +137,15 @@ declare i64 @ref_write(i64, i64)
 @"sprout_tag$DictTip" = constant i64 11
 @"sprout_tag$DictBin" = constant i64 12
 @"sprout_tag$IntRange" = constant i64 13
-@"sprout_tag$Continue" = constant i64 14
-@"sprout_tag$Break" = constant i64 15
-@"sprout_tag$examples$existential_shapes$Circle" = constant i64 16
-@"sprout_tag$examples$existential_shapes$Rect" = constant i64 17
-@"sprout_tag$examples$existential_shapes$Square" = constant i64 18
-@"sprout_tag$examples$existential_shapes$Drawable" = constant i64 19
+@"sprout_tag$DictSame" = constant i64 14
+@"sprout_tag$DictReplaced" = constant i64 15
+@"sprout_tag$DictResized" = constant i64 16
+@"sprout_tag$Continue" = constant i64 17
+@"sprout_tag$Break" = constant i64 18
+@"sprout_tag$examples$existential_shapes$Circle" = constant i64 19
+@"sprout_tag$examples$existential_shapes$Rect" = constant i64 20
+@"sprout_tag$examples$existential_shapes$Square" = constant i64 21
+@"sprout_tag$examples$existential_shapes$Drawable" = constant i64 22
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
@@ -500,7 +509,7 @@ entry:
   %t$2 = bitcast double 3.14159265358979 to i64
   store i64 %t$2, ptr @examples.existential_shapes.pi
   %t$3 = add i64 0, 2
-  %t$4 = call i64 @sprout_alloc_obj(i64 16, i64 1)
+  %t$4 = call i64 @sprout_alloc_obj(i64 19, i64 1)
   %t$4$ptr = inttoptr i64 %t$4 to ptr
   %t$4$f0 = getelementptr i64, ptr %t$4$ptr, i64 0
   store i64 %t$3, ptr %t$4$f0
@@ -509,7 +518,7 @@ entry:
   %t$23 = alloca i64
   store i64 %t$4, ptr %t$23
   %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
-  %t$7 = call i64 @sprout_alloc_obj(i64 19, i64 3)
+  %t$7 = call i64 @sprout_alloc_obj(i64 22, i64 3)
   %t$7$ptr = inttoptr i64 %t$7 to ptr
   %t$7$f0 = getelementptr i64, ptr %t$7$ptr, i64 0
   store i64 %t$4, ptr %t$7$f0
@@ -523,7 +532,7 @@ entry:
   %t$26 = alloca i64
   store i64 %t$7, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
-  %t$10 = call i64 @sprout_alloc_obj(i64 17, i64 2)
+  %t$10 = call i64 @sprout_alloc_obj(i64 20, i64 2)
   %t$10$ptr = inttoptr i64 %t$10 to ptr
   %t$10$f0 = getelementptr i64, ptr %t$10$ptr, i64 0
   store i64 %t$8, ptr %t$10$f0
@@ -534,7 +543,7 @@ entry:
   %t$28 = alloca i64
   store i64 %t$10, ptr %t$28
   %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
-  %t$13 = call i64 @sprout_alloc_obj(i64 19, i64 3)
+  %t$13 = call i64 @sprout_alloc_obj(i64 22, i64 3)
   %t$13$ptr = inttoptr i64 %t$13 to ptr
   %t$13$f0 = getelementptr i64, ptr %t$13$ptr, i64 0
   store i64 %t$10, ptr %t$13$f0
@@ -547,7 +556,7 @@ entry:
   %t$31 = alloca i64
   store i64 %t$13, ptr %t$31
   %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$15 = call i64 @sprout_alloc_obj(i64 18, i64 1)
+  %t$15 = call i64 @sprout_alloc_obj(i64 21, i64 1)
   %t$15$ptr = inttoptr i64 %t$15 to ptr
   %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
   store i64 %t$14, ptr %t$15$f0
@@ -556,7 +565,7 @@ entry:
   %t$33 = alloca i64
   store i64 %t$15, ptr %t$33
   %t$34 = call i64 @sprout_gc_push_i64_root(ptr %t$33)
-  %t$18 = call i64 @sprout_alloc_obj(i64 19, i64 3)
+  %t$18 = call i64 @sprout_alloc_obj(i64 22, i64 3)
   %t$18$ptr = inttoptr i64 %t$18 to ptr
   %t$18$f0 = getelementptr i64, ptr %t$18$ptr, i64 0
   store i64 %t$15, ptr %t$18$f0
@@ -650,23 +659,32 @@ entry:
   %cfkinds_ptr_13 = getelementptr inbounds [4 x i8], ptr @.cfkinds.13, i64 0, i64 0
   %creg_13 = call i64 @sprout_register_ctor(i64 13, ptr %cname_ptr_13, i64 3, ptr %cfkinds_ptr_13)
   %cname_ptr_14 = getelementptr inbounds [9 x i8], ptr @.cname.14, i64 0, i64 0
-  %cfkinds_ptr_14 = getelementptr inbounds [2 x i8], ptr @.cfkinds.14, i64 0, i64 0
-  %creg_14 = call i64 @sprout_register_ctor(i64 14, ptr %cname_ptr_14, i64 1, ptr %cfkinds_ptr_14)
-  %cname_ptr_15 = getelementptr inbounds [6 x i8], ptr @.cname.15, i64 0, i64 0
+  %cfkinds_ptr_14 = getelementptr inbounds [1 x i8], ptr @.cfkinds.14, i64 0, i64 0
+  %creg_14 = call i64 @sprout_register_ctor(i64 14, ptr %cname_ptr_14, i64 0, ptr %cfkinds_ptr_14)
+  %cname_ptr_15 = getelementptr inbounds [13 x i8], ptr @.cname.15, i64 0, i64 0
   %cfkinds_ptr_15 = getelementptr inbounds [2 x i8], ptr @.cfkinds.15, i64 0, i64 0
   %creg_15 = call i64 @sprout_register_ctor(i64 15, ptr %cname_ptr_15, i64 1, ptr %cfkinds_ptr_15)
-  %cname_ptr_16 = getelementptr inbounds [35 x i8], ptr @.cname.16, i64 0, i64 0
+  %cname_ptr_16 = getelementptr inbounds [12 x i8], ptr @.cname.16, i64 0, i64 0
   %cfkinds_ptr_16 = getelementptr inbounds [2 x i8], ptr @.cfkinds.16, i64 0, i64 0
   %creg_16 = call i64 @sprout_register_ctor(i64 16, ptr %cname_ptr_16, i64 1, ptr %cfkinds_ptr_16)
-  %cname_ptr_17 = getelementptr inbounds [33 x i8], ptr @.cname.17, i64 0, i64 0
-  %cfkinds_ptr_17 = getelementptr inbounds [3 x i8], ptr @.cfkinds.17, i64 0, i64 0
-  %creg_17 = call i64 @sprout_register_ctor(i64 17, ptr %cname_ptr_17, i64 2, ptr %cfkinds_ptr_17)
-  %cname_ptr_18 = getelementptr inbounds [35 x i8], ptr @.cname.18, i64 0, i64 0
+  %cname_ptr_17 = getelementptr inbounds [9 x i8], ptr @.cname.17, i64 0, i64 0
+  %cfkinds_ptr_17 = getelementptr inbounds [2 x i8], ptr @.cfkinds.17, i64 0, i64 0
+  %creg_17 = call i64 @sprout_register_ctor(i64 17, ptr %cname_ptr_17, i64 1, ptr %cfkinds_ptr_17)
+  %cname_ptr_18 = getelementptr inbounds [6 x i8], ptr @.cname.18, i64 0, i64 0
   %cfkinds_ptr_18 = getelementptr inbounds [2 x i8], ptr @.cfkinds.18, i64 0, i64 0
   %creg_18 = call i64 @sprout_register_ctor(i64 18, ptr %cname_ptr_18, i64 1, ptr %cfkinds_ptr_18)
-  %cname_ptr_19 = getelementptr inbounds [37 x i8], ptr @.cname.19, i64 0, i64 0
-  %cfkinds_ptr_19 = getelementptr inbounds [4 x i8], ptr @.cfkinds.19, i64 0, i64 0
-  %creg_19 = call i64 @sprout_register_ctor(i64 19, ptr %cname_ptr_19, i64 3, ptr %cfkinds_ptr_19)
+  %cname_ptr_19 = getelementptr inbounds [35 x i8], ptr @.cname.19, i64 0, i64 0
+  %cfkinds_ptr_19 = getelementptr inbounds [2 x i8], ptr @.cfkinds.19, i64 0, i64 0
+  %creg_19 = call i64 @sprout_register_ctor(i64 19, ptr %cname_ptr_19, i64 1, ptr %cfkinds_ptr_19)
+  %cname_ptr_20 = getelementptr inbounds [33 x i8], ptr @.cname.20, i64 0, i64 0
+  %cfkinds_ptr_20 = getelementptr inbounds [3 x i8], ptr @.cfkinds.20, i64 0, i64 0
+  %creg_20 = call i64 @sprout_register_ctor(i64 20, ptr %cname_ptr_20, i64 2, ptr %cfkinds_ptr_20)
+  %cname_ptr_21 = getelementptr inbounds [35 x i8], ptr @.cname.21, i64 0, i64 0
+  %cfkinds_ptr_21 = getelementptr inbounds [2 x i8], ptr @.cfkinds.21, i64 0, i64 0
+  %creg_21 = call i64 @sprout_register_ctor(i64 21, ptr %cname_ptr_21, i64 1, ptr %cfkinds_ptr_21)
+  %cname_ptr_22 = getelementptr inbounds [37 x i8], ptr @.cname.22, i64 0, i64 0
+  %cfkinds_ptr_22 = getelementptr inbounds [4 x i8], ptr @.cfkinds.22, i64 0, i64 0
+  %creg_22 = call i64 @sprout_register_ctor(i64 22, ptr %cname_ptr_22, i64 3, ptr %cfkinds_ptr_22)
   call void @__sprout_init_globals()
   call i64 @__sprout_user_main()
   ret i32 0

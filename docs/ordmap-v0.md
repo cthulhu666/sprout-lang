@@ -204,6 +204,10 @@ Bridge, step 1).
   `test_ordmap`/`test_ordset`, with the differential half replaced by a model of every operation),
   and the invariant corpus now checks `dict_range`, `dict_lookup_ge`/`le`, `dict_min_entry`/
   `max_entry`, `dict_size`, `dict_update` and the three bulk operations after every step.
+  `dict_update` is one walk that answers `DictSame` (an unbound key `f` leaves unbound: `dict`
+  itself), `DictReplaced` (a value change: same shape, no rebalance) or `DictResized` (rebalance
+  up). The one-field results come back unboxed (the same `sprout_obj` count as a plain path copy);
+  the invariant gate's alloc arm covers the unbound case.
 - ~~**B: delete the C map**~~ landed: `bst_*`, the 11 functions, `SPROUT_HEAP_MAP`, the `map=` census
   fields and their readers, and the C tests that used them. C only, no reseed.
 - **If A2a fails §6.1**, A1 stays (the `String`-keyed tree), B still lands, and generic keys wait on the
@@ -260,6 +264,20 @@ Every gated row (`sep`, `wp`) is within +2%, so §6.1 passes. `self.nospec` is r
 +7.26% is what an unspecialised caller pays, `compare` through a dictionary. Allocation, `self.sep`, is
 identical in base and head: `sprout_obj` 62527829, `closure` 3716202, `arena_bytes` 3006723792,
 `gc_cycles` 128, `gc_swept` 75714706.
+
+*A2b `dict_update` results, 2026-12-07* (`just bench-vm-workloads`, same VM; base 7ad596c8, the
+single-walk `dtree_update` that path-copies on a no-op and rebalances on a value replace, against
+head f0fdf719, the three-way walk). A lookup-then-set form measured about +12% on the laptop and was
+dropped. Outputs equal, identical IR compiling the head tree, identical allocation. Median wall time:
+
+| row | base | head | delta |
+|---|---|---|---|
+| dict_update_int.sep | 1.609 | 1.313 | -18.40% |
+| dict_update_int.wp | 1.449 | 1.204 | -16.91% |
+| dict_update_string.sep | 1.479 | 1.196 | -19.13% |
+| dict_update_string.wp | 1.287 | 1.065 | -17.25% |
+
+Self-compile and the three Phase 0 workloads stay within -0.49% to +0.55% in `sep` and `wp`.
 
 **If stage 1b or 2 fails**, stage 1a stands as the generic map, `Dict` stays the `String` map on
 C, and this doc records the numbers and the lever.

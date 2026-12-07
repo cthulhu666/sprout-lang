@@ -162,13 +162,15 @@ gc_main() { # gc_main <tree.tar> <sha> <arms> [ab.sh args...]
 #   wp      linked as one module by the tree's scripts/link_whole_program.sh
 #   nospec  IR emitted under SPROUT_OPT_OFF=spec, linked like wp. Recorded, not gated.
 # Each side's compiler is built from its own seed, and compiles its own stdlib and workload source.
-WL_NAMES="nqueens gc_roots http_log_middleware"
+WL_NAMES="nqueens gc_roots http_log_middleware dict_update_int dict_update_string"
 WL_MODES="sep wp nospec"
 wl_src() { # wl_src <workload>: its source, relative to a tree
   case "$1" in
     nqueens) echo examples/nqueens.sprout ;;
     gc_roots) echo bench/gc_roots/gc_roots_bench.sprout ;;
     http_log_middleware) echo bench/http_log_middleware/http_log_middleware_bench.sprout ;;
+    dict_update_int) echo bench/dict_update/dict_update_int_bench.sprout ;;
+    dict_update_string) echo bench/dict_update/dict_update_string_bench.sprout ;;
     *) return 1 ;;
   esac
 }
@@ -305,7 +307,7 @@ wl_self_check() { # wl_self_check <mode>: prints the results line(s)
 workloads_main() { # workloads_main <base.tar> <head.tar> <base-sha> <head-sha>
   local base_tar="$1" head_tar="$2" base_sha="$3" head_sha="$4" rounds="${BENCH_ROUNDS:-9}"
   local w m row side order r verdict out_lines="" round_lines="" load_before load_after load_busy r0
-  local self_ok=1 alloc_rows="nqueens.sep gc_roots.sep http_log_middleware.sep"
+  local self_ok=1 alloc_rows="nqueens.sep gc_roots.sep http_log_middleware.sep dict_update_int.sep dict_update_string.sep"
   cd "$HOME"
   install_packages
 

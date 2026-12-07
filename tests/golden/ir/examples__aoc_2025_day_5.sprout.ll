@@ -112,15 +112,15 @@ declare i64 @unsafe_pure(i64)
 @.str.12 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 502, column 49)\00" }
 @.str.13 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 552, column 30)\00" }
 @.str.14 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.15 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in / (line 2317, column 39)\00" }
+@.str.15 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in / (line 2346, column 39)\00" }
 @.str.16 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.17 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.18 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2337, column 46)\00" }
-@.str.19 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2338, column 30)\00" }
-@.str.20 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2338, column 40)\00" }
-@.str.21 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2338, column 51)\00" }
-@.str.22 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2338, column 46)\00" }
-@.str.23 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2346, column 58)\00" }
+@.str.18 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2366, column 46)\00" }
+@.str.19 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2367, column 30)\00" }
+@.str.20 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2367, column 40)\00" }
+@.str.21 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 51)\00" }
+@.str.22 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 46)\00" }
+@.str.23 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2375, column 58)\00" }
 @.str.24 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.25 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
 @.str.26 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 75, column 23)\00" }
@@ -176,21 +176,21 @@ declare i64 @unsafe_pure(i64)
 @__sprout_sclo.__sprout_ir_eta___tc_stdlib.sort.Sort_Vec_sort_by_values_12 = private unnamed_addr constant { i64, ptr } { i64 281474976710658, ptr @__sprout_ir_eta___tc_stdlib.sort.Sort_Vec_sort_by_values_12 }
 @__sprout_sclo.__sprout_ir_eta___tc_Ord_Int_compare_13 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta___tc_Ord_Int_compare_13 }
 @__sprout_sclo.__sprout_ir_eta___tc_Eq_Int_eq_14 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta___tc_Eq_Int_eq_14 }
-@.str.70 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 1646, column 26)\00" }
+@.str.70 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 1675, column 26)\00" }
 @.str.71 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"Answers(\00" }
 @.str.72 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c", \00" }
 @.str.73 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c")\00" }
 @.str.74 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.75 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.76 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2337, column 46)\00" }
-@.str.77 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2338, column 30)\00" }
-@.str.78 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2338, column 40)\00" }
-@.str.79 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2338, column 51)\00" }
-@.str.80 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2338, column 46)\00" }
+@.str.76 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2366, column 46)\00" }
+@.str.77 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2367, column 30)\00" }
+@.str.78 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2367, column 40)\00" }
+@.str.79 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 51)\00" }
+@.str.80 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2367, column 46)\00" }
 @.str.81 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.82 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
 @.str.83 = private unnamed_addr constant { i64, [30 x i8] } { i64 475146, [30 x i8] c"bytes_get_unboxed: null bytes\00" }
-@.str.84 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2346, column 58)\00" }
+@.str.84 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2375, column 58)\00" }
 @.str.85 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
@@ -220,36 +220,42 @@ declare i64 @unsafe_pure(i64)
 @.cfkinds.12 = private unnamed_addr constant [6 x i8] c"i__pp\00"
 @.cname.13 = private unnamed_addr constant [9 x i8] c"IntRange\00"
 @.cfkinds.13 = private unnamed_addr constant [4 x i8] c"iii\00"
-@.cname.14 = private unnamed_addr constant [9 x i8] c"Continue\00"
-@.cfkinds.14 = private unnamed_addr constant [2 x i8] c"_\00"
-@.cname.15 = private unnamed_addr constant [6 x i8] c"Break\00"
-@.cfkinds.15 = private unnamed_addr constant [2 x i8] c"_\00"
-@.cname.16 = private unnamed_addr constant [29 x i8] c"stdlib.bytes.Utf8DecodeError\00"
-@.cfkinds.16 = private unnamed_addr constant [2 x i8] c"s\00"
-@.cname.17 = private unnamed_addr constant [26 x i8] c"stdlib.unicode.utf8.Valid\00"
-@.cfkinds.17 = private unnamed_addr constant [3 x i8] c"ii\00"
-@.cname.18 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Invalid\00"
-@.cfkinds.18 = private unnamed_addr constant [2 x i8] c"i\00"
-@.cname.19 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Partial\00"
-@.cfkinds.19 = private unnamed_addr constant [1 x i8] c"\00"
-@.cname.20 = private unnamed_addr constant [25 x i8] c"stdlib.terminal.TermSize\00"
+@.cname.14 = private unnamed_addr constant [9 x i8] c"DictSame\00"
+@.cfkinds.14 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.15 = private unnamed_addr constant [13 x i8] c"DictReplaced\00"
+@.cfkinds.15 = private unnamed_addr constant [2 x i8] c"p\00"
+@.cname.16 = private unnamed_addr constant [12 x i8] c"DictResized\00"
+@.cfkinds.16 = private unnamed_addr constant [2 x i8] c"p\00"
+@.cname.17 = private unnamed_addr constant [9 x i8] c"Continue\00"
+@.cfkinds.17 = private unnamed_addr constant [2 x i8] c"_\00"
+@.cname.18 = private unnamed_addr constant [6 x i8] c"Break\00"
+@.cfkinds.18 = private unnamed_addr constant [2 x i8] c"_\00"
+@.cname.19 = private unnamed_addr constant [29 x i8] c"stdlib.bytes.Utf8DecodeError\00"
+@.cfkinds.19 = private unnamed_addr constant [2 x i8] c"s\00"
+@.cname.20 = private unnamed_addr constant [26 x i8] c"stdlib.unicode.utf8.Valid\00"
 @.cfkinds.20 = private unnamed_addr constant [3 x i8] c"ii\00"
-@.cname.21 = private unnamed_addr constant [26 x i8] c"stdlib.terminal.TermBytes\00"
-@.cfkinds.21 = private unnamed_addr constant [2 x i8] c"p\00"
-@.cname.22 = private unnamed_addr constant [25 x i8] c"stdlib.terminal.TermIdle\00"
+@.cname.21 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Invalid\00"
+@.cfkinds.21 = private unnamed_addr constant [2 x i8] c"i\00"
+@.cname.22 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Partial\00"
 @.cfkinds.22 = private unnamed_addr constant [1 x i8] c"\00"
-@.cname.23 = private unnamed_addr constant [28 x i8] c"stdlib.terminal.TermResized\00"
-@.cfkinds.23 = private unnamed_addr constant [1 x i8] c"\00"
-@.cname.24 = private unnamed_addr constant [24 x i8] c"stdlib.terminal.TermEof\00"
-@.cfkinds.24 = private unnamed_addr constant [1 x i8] c"\00"
-@.cname.25 = private unnamed_addr constant [27 x i8] c"stdlib.terminal.TermFailed\00"
-@.cfkinds.25 = private unnamed_addr constant [2 x i8] c"s\00"
-@.cname.26 = private unnamed_addr constant [22 x i8] c"stdlib.mutable.MutVec\00"
-@.cfkinds.26 = private unnamed_addr constant [2 x i8] c"p\00"
-@.cname.27 = private unnamed_addr constant [25 x i8] c"stdlib.mutable.MutMatrix\00"
-@.cfkinds.27 = private unnamed_addr constant [4 x i8] c"iip\00"
-@.cname.28 = private unnamed_addr constant [32 x i8] c"examples.aoc_2025_day_5.Answers\00"
-@.cfkinds.28 = private unnamed_addr constant [3 x i8] c"ii\00"
+@.cname.23 = private unnamed_addr constant [25 x i8] c"stdlib.terminal.TermSize\00"
+@.cfkinds.23 = private unnamed_addr constant [3 x i8] c"ii\00"
+@.cname.24 = private unnamed_addr constant [26 x i8] c"stdlib.terminal.TermBytes\00"
+@.cfkinds.24 = private unnamed_addr constant [2 x i8] c"p\00"
+@.cname.25 = private unnamed_addr constant [25 x i8] c"stdlib.terminal.TermIdle\00"
+@.cfkinds.25 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.26 = private unnamed_addr constant [28 x i8] c"stdlib.terminal.TermResized\00"
+@.cfkinds.26 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.27 = private unnamed_addr constant [24 x i8] c"stdlib.terminal.TermEof\00"
+@.cfkinds.27 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.28 = private unnamed_addr constant [27 x i8] c"stdlib.terminal.TermFailed\00"
+@.cfkinds.28 = private unnamed_addr constant [2 x i8] c"s\00"
+@.cname.29 = private unnamed_addr constant [22 x i8] c"stdlib.mutable.MutVec\00"
+@.cfkinds.29 = private unnamed_addr constant [2 x i8] c"p\00"
+@.cname.30 = private unnamed_addr constant [25 x i8] c"stdlib.mutable.MutMatrix\00"
+@.cfkinds.30 = private unnamed_addr constant [4 x i8] c"iip\00"
+@.cname.31 = private unnamed_addr constant [32 x i8] c"examples.aoc_2025_day_5.Answers\00"
+@.cfkinds.31 = private unnamed_addr constant [3 x i8] c"ii\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -264,21 +270,24 @@ declare i64 @unsafe_pure(i64)
 @"sprout_tag$DictTip" = constant i64 11
 @"sprout_tag$DictBin" = constant i64 12
 @"sprout_tag$IntRange" = constant i64 13
-@"sprout_tag$Continue" = constant i64 14
-@"sprout_tag$Break" = constant i64 15
-@"sprout_tag$stdlib$bytes$Utf8DecodeError" = constant i64 16
-@"sprout_tag$stdlib$unicode$utf8$Valid" = constant i64 17
-@"sprout_tag$stdlib$unicode$utf8$Invalid" = constant i64 18
-@"sprout_tag$stdlib$unicode$utf8$Partial" = constant i64 19
-@"sprout_tag$stdlib$terminal$TermSize" = constant i64 20
-@"sprout_tag$stdlib$terminal$TermBytes" = constant i64 21
-@"sprout_tag$stdlib$terminal$TermIdle" = constant i64 22
-@"sprout_tag$stdlib$terminal$TermResized" = constant i64 23
-@"sprout_tag$stdlib$terminal$TermEof" = constant i64 24
-@"sprout_tag$stdlib$terminal$TermFailed" = constant i64 25
-@"sprout_tag$stdlib$mutable$MutVec" = constant i64 26
-@"sprout_tag$stdlib$mutable$MutMatrix" = constant i64 27
-@"sprout_tag$examples$aoc_2025_day_5$Answers" = constant i64 28
+@"sprout_tag$DictSame" = constant i64 14
+@"sprout_tag$DictReplaced" = constant i64 15
+@"sprout_tag$DictResized" = constant i64 16
+@"sprout_tag$Continue" = constant i64 17
+@"sprout_tag$Break" = constant i64 18
+@"sprout_tag$stdlib$bytes$Utf8DecodeError" = constant i64 19
+@"sprout_tag$stdlib$unicode$utf8$Valid" = constant i64 20
+@"sprout_tag$stdlib$unicode$utf8$Invalid" = constant i64 21
+@"sprout_tag$stdlib$unicode$utf8$Partial" = constant i64 22
+@"sprout_tag$stdlib$terminal$TermSize" = constant i64 23
+@"sprout_tag$stdlib$terminal$TermBytes" = constant i64 24
+@"sprout_tag$stdlib$terminal$TermIdle" = constant i64 25
+@"sprout_tag$stdlib$terminal$TermResized" = constant i64 26
+@"sprout_tag$stdlib$terminal$TermEof" = constant i64 27
+@"sprout_tag$stdlib$terminal$TermFailed" = constant i64 28
+@"sprout_tag$stdlib$mutable$MutVec" = constant i64 29
+@"sprout_tag$stdlib$mutable$MutMatrix" = constant i64 30
+@"sprout_tag$examples$aoc_2025_day_5$Answers" = constant i64 31
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
@@ -2964,7 +2973,7 @@ tco_loop:
   %t$3 = trunc i128 %t$2$hi to i64
   br label %arm_0_4
 arm_0_4:
-  %t$6 = add i64 0, 21
+  %t$6 = add i64 0, 24
   %t$7 = icmp eq i64 %t$2, %t$6
   br i1 %t$7, label %body_0_4, label %arm_1_4
 body_0_4:
@@ -2987,7 +2996,7 @@ body_0_4:
   call void @llvm.stackrestore(ptr %t$27)
   br label %tco_loop
 arm_1_4:
-  %t$11 = add i64 0, 22
+  %t$11 = add i64 0, 25
   %t$12 = icmp eq i64 %t$2, %t$11
   br i1 %t$12, label %body_1_4, label %arm_2_4
 body_1_4:
@@ -2995,7 +3004,7 @@ body_1_4:
   call void @llvm.stackrestore(ptr %t$27)
   br label %tco_loop
 arm_2_4:
-  %t$14 = add i64 0, 23
+  %t$14 = add i64 0, 26
   %t$15 = icmp eq i64 %t$2, %t$14
   br i1 %t$15, label %body_2_4, label %arm_3_4
 body_2_4:
@@ -3003,7 +3012,7 @@ body_2_4:
   call void @llvm.stackrestore(ptr %t$27)
   br label %tco_loop
 arm_3_4:
-  %t$17 = add i64 0, 24
+  %t$17 = add i64 0, 27
   %t$18 = icmp eq i64 %t$2, %t$17
   br i1 %t$18, label %body_3_4, label %arm_4_4
 body_3_4:
@@ -3028,7 +3037,7 @@ body_3_4:
   %t$44 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_4
 arm_4_4:
-  %t$23 = add i64 0, 25
+  %t$23 = add i64 0, 28
   %t$24 = icmp eq i64 %t$2, %t$23
   br i1 %t$24, label %body_4_4, label %arm_5_4
 body_4_4:
@@ -4329,7 +4338,7 @@ then_6:
   %t$36 = alloca i64
   store i64 %t$9, ptr %t$36
   %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
-  %t$11 = call i64 @sprout_alloc_obj(i64 30, i64 3)
+  %t$11 = call i64 @sprout_alloc_obj(i64 33, i64 3)
   %t$11$ptr = inttoptr i64 %t$11 to ptr
   %t$11$f0 = getelementptr i64, ptr %t$11$ptr, i64 0
   store i64 %t$8, ptr %t$11$f0
@@ -4370,7 +4379,7 @@ then_13:
   %t$46 = alloca i64
   store i64 %t$18, ptr %t$46
   %t$47 = call i64 @sprout_gc_push_i64_root(ptr %t$46)
-  %t$20 = call i64 @sprout_alloc_obj(i64 30, i64 3)
+  %t$20 = call i64 @sprout_alloc_obj(i64 33, i64 3)
   %t$20$ptr = inttoptr i64 %t$20 to ptr
   %t$20$f0 = getelementptr i64, ptr %t$20$ptr, i64 0
   store i64 %t$15, ptr %t$20$f0
@@ -4409,7 +4418,7 @@ else_13:
   %t$59 = alloca i64
   store i64 %t$24, ptr %t$59
   %t$60 = call i64 @sprout_gc_push_i64_root(ptr %t$59)
-  %t$26 = call i64 @sprout_alloc_obj(i64 30, i64 3)
+  %t$26 = call i64 @sprout_alloc_obj(i64 33, i64 3)
   %t$26$ptr = inttoptr i64 %t$26 to ptr
   %t$26$f0 = getelementptr i64, ptr %t$26$ptr, i64 0
   store i64 %t$23, ptr %t$26$f0
@@ -4463,7 +4472,7 @@ entry:
   %t$18 = alloca i64
   store i64 %t$1, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$3 = call i64 @sprout_alloc_obj(i64 30, i64 3)
+  %t$3 = call i64 @sprout_alloc_obj(i64 33, i64 3)
   %t$3$ptr = inttoptr i64 %t$3 to ptr
   %t$3$f0 = getelementptr i64, ptr %t$3$ptr, i64 0
   store i64 %t$0, ptr %t$3$f0
@@ -4497,7 +4506,7 @@ arm_0_9:
   %t$26 = alloca i64
   store i64 %t$12, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
-  %t$13 = call i64 @sprout_alloc_obj(i64 29, i64 2)
+  %t$13 = call i64 @sprout_alloc_obj(i64 32, i64 2)
   %t$13$ptr = inttoptr i64 %t$13 to ptr
   %t$13$f0 = getelementptr i64, ptr %t$13$ptr, i64 0
   store i64 %t$11, ptr %t$13$f0
@@ -4610,7 +4619,7 @@ body_0_2:
   %t$31 = alloca i64
   store i64 %t$7, ptr %t$31
   %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$8 = call i64 @sprout_alloc_obj(i64 31, i64 2)
+  %t$8 = call i64 @sprout_alloc_obj(i64 34, i64 2)
   %t$8$ptr = inttoptr i64 %t$8 to ptr
   %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
   store i64 %t$6, ptr %t$8$f0
@@ -4654,7 +4663,7 @@ then_13:
   %t$42 = alloca i64
   store i64 %t$17, ptr %t$42
   %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
-  %t$18 = call i64 @sprout_alloc_obj(i64 31, i64 2)
+  %t$18 = call i64 @sprout_alloc_obj(i64 34, i64 2)
   %t$18$ptr = inttoptr i64 %t$18 to ptr
   %t$18$f0 = getelementptr i64, ptr %t$18$ptr, i64 0
   store i64 %t$16, ptr %t$18$f0
@@ -4685,7 +4694,7 @@ else_13:
   %t$53 = alloca i64
   store i64 %t$21, ptr %t$53
   %t$54 = call i64 @sprout_gc_push_i64_root(ptr %t$53)
-  %t$22 = call i64 @sprout_alloc_obj(i64 31, i64 2)
+  %t$22 = call i64 @sprout_alloc_obj(i64 34, i64 2)
   %t$22$ptr = inttoptr i64 %t$22 to ptr
   %t$22$f0 = getelementptr i64, ptr %t$22$ptr, i64 0
   store i64 %t$19, ptr %t$22$f0
@@ -4792,7 +4801,7 @@ arm_0_2:
   %t$17 = alloca i64
   store i64 %t$6, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  %t$7 = call i64 @sprout_alloc_obj(i64 31, i64 2)
+  %t$7 = call i64 @sprout_alloc_obj(i64 34, i64 2)
   %t$7$ptr = inttoptr i64 %t$7 to ptr
   %t$7$f0 = getelementptr i64, ptr %t$7$ptr, i64 0
   store i64 %t$5, ptr %t$7$f0
@@ -4905,7 +4914,7 @@ arm_0_2:
   %t$19 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$7 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_range_count_10, i64 8) to i64
   %t$8 = call i64 @vec_sum_by(i64 %t$7, i64 %t$1)
-  %t$9 = call i64 @sprout_alloc_obj(i64 28, i64 2)
+  %t$9 = call i64 @sprout_alloc_obj(i64 31, i64 2)
   %t$9$ptr = inttoptr i64 %t$9 to ptr
   %t$9$f0 = getelementptr i64, ptr %t$9$ptr, i64 0
   store i64 %t$6, ptr %t$9$f0
@@ -5809,7 +5818,7 @@ define i128 @stdlib.terminal.read_avail_worker(i64 %p$$l_max, i64 %p$timeout_ms)
 entry:
   %t$0 = call i64 @term_read_avail(i64 %p$$l_max, i64 %p$timeout_ms)
   %t$1 = call i64 @sprout_tag(i64 %t$0)
-  %t$2 = add i64 0, 21
+  %t$2 = add i64 0, 24
   %t$3 = icmp eq i64 %t$1, %t$2
   br i1 %t$3, label %wrepack_hit_2, label %wrepack_next_2
 wrepack_hit_2:
@@ -5822,7 +5831,7 @@ wrepack_hit_2:
   %t$5$r = or i128 %t$5$hi, %t$5$lo
   ret i128 %t$5$r
 wrepack_next_2:
-  %t$6 = add i64 0, 22
+  %t$6 = add i64 0, 25
   %t$7 = icmp eq i64 %t$1, %t$6
   br i1 %t$7, label %wrepack_hit_6, label %wrepack_next_6
 wrepack_hit_6:
@@ -5832,7 +5841,7 @@ wrepack_hit_6:
   %t$9$r = or i128 %t$9$hi, %t$9$lo
   ret i128 %t$9$r
 wrepack_next_6:
-  %t$10 = add i64 0, 23
+  %t$10 = add i64 0, 26
   %t$11 = icmp eq i64 %t$1, %t$10
   br i1 %t$11, label %wrepack_hit_10, label %wrepack_next_10
 wrepack_hit_10:
@@ -5842,7 +5851,7 @@ wrepack_hit_10:
   %t$13$r = or i128 %t$13$hi, %t$13$lo
   ret i128 %t$13$r
 wrepack_next_10:
-  %t$14 = add i64 0, 24
+  %t$14 = add i64 0, 27
   %t$15 = icmp eq i64 %t$1, %t$14
   br i1 %t$15, label %wrepack_hit_14, label %wrepack_next_14
 wrepack_hit_14:
@@ -5852,7 +5861,7 @@ wrepack_hit_14:
   %t$17$r = or i128 %t$17$hi, %t$17$lo
   ret i128 %t$17$r
 wrepack_next_14:
-  %t$18 = add i64 0, 25
+  %t$18 = add i64 0, 28
   %t$19 = icmp eq i64 %t$1, %t$18
   br i1 %t$19, label %wrepack_hit_18, label %wrepack_next_18
 wrepack_hit_18:
@@ -5907,7 +5916,7 @@ tco_loop:
   %t$3 = trunc i128 %t$2$hi to i64
   br label %arm_0_4
 arm_0_4:
-  %t$6 = add i64 0, 21
+  %t$6 = add i64 0, 24
   %t$7 = icmp eq i64 %t$2, %t$6
   br i1 %t$7, label %body_0_4, label %arm_1_4
 body_0_4:
@@ -5930,7 +5939,7 @@ body_0_4:
   call void @llvm.stackrestore(ptr %t$36)
   br label %tco_loop
 arm_1_4:
-  %t$11 = add i64 0, 22
+  %t$11 = add i64 0, 25
   %t$12 = icmp eq i64 %t$2, %t$11
   br i1 %t$12, label %body_1_4, label %arm_2_4
 body_1_4:
@@ -5938,7 +5947,7 @@ body_1_4:
   call void @llvm.stackrestore(ptr %t$36)
   br label %tco_loop
 arm_2_4:
-  %t$14 = add i64 0, 23
+  %t$14 = add i64 0, 26
   %t$15 = icmp eq i64 %t$2, %t$14
   br i1 %t$15, label %body_2_4, label %arm_3_4
 body_2_4:
@@ -5946,7 +5955,7 @@ body_2_4:
   call void @llvm.stackrestore(ptr %t$36)
   br label %tco_loop
 arm_3_4:
-  %t$17 = add i64 0, 24
+  %t$17 = add i64 0, 27
   %t$18 = icmp eq i64 %t$2, %t$17
   br i1 %t$18, label %body_3_4, label %arm_4_4
 body_3_4:
@@ -5968,7 +5977,7 @@ body_3_4:
   %t$37$r = or i128 %t$37$hi, %t$37$lo
   ret i128 %t$37$r
 arm_4_4:
-  %t$23 = add i64 0, 25
+  %t$23 = add i64 0, 28
   %t$24 = icmp eq i64 %t$2, %t$23
   br i1 %t$24, label %body_4_4, label %arm_5_4
 body_4_4:
@@ -6216,50 +6225,59 @@ entry:
   %cfkinds_ptr_13 = getelementptr inbounds [4 x i8], ptr @.cfkinds.13, i64 0, i64 0
   %creg_13 = call i64 @sprout_register_ctor(i64 13, ptr %cname_ptr_13, i64 3, ptr %cfkinds_ptr_13)
   %cname_ptr_14 = getelementptr inbounds [9 x i8], ptr @.cname.14, i64 0, i64 0
-  %cfkinds_ptr_14 = getelementptr inbounds [2 x i8], ptr @.cfkinds.14, i64 0, i64 0
-  %creg_14 = call i64 @sprout_register_ctor(i64 14, ptr %cname_ptr_14, i64 1, ptr %cfkinds_ptr_14)
-  %cname_ptr_15 = getelementptr inbounds [6 x i8], ptr @.cname.15, i64 0, i64 0
+  %cfkinds_ptr_14 = getelementptr inbounds [1 x i8], ptr @.cfkinds.14, i64 0, i64 0
+  %creg_14 = call i64 @sprout_register_ctor(i64 14, ptr %cname_ptr_14, i64 0, ptr %cfkinds_ptr_14)
+  %cname_ptr_15 = getelementptr inbounds [13 x i8], ptr @.cname.15, i64 0, i64 0
   %cfkinds_ptr_15 = getelementptr inbounds [2 x i8], ptr @.cfkinds.15, i64 0, i64 0
   %creg_15 = call i64 @sprout_register_ctor(i64 15, ptr %cname_ptr_15, i64 1, ptr %cfkinds_ptr_15)
-  %cname_ptr_16 = getelementptr inbounds [29 x i8], ptr @.cname.16, i64 0, i64 0
+  %cname_ptr_16 = getelementptr inbounds [12 x i8], ptr @.cname.16, i64 0, i64 0
   %cfkinds_ptr_16 = getelementptr inbounds [2 x i8], ptr @.cfkinds.16, i64 0, i64 0
   %creg_16 = call i64 @sprout_register_ctor(i64 16, ptr %cname_ptr_16, i64 1, ptr %cfkinds_ptr_16)
-  %cname_ptr_17 = getelementptr inbounds [26 x i8], ptr @.cname.17, i64 0, i64 0
-  %cfkinds_ptr_17 = getelementptr inbounds [3 x i8], ptr @.cfkinds.17, i64 0, i64 0
-  %creg_17 = call i64 @sprout_register_ctor(i64 17, ptr %cname_ptr_17, i64 2, ptr %cfkinds_ptr_17)
-  %cname_ptr_18 = getelementptr inbounds [28 x i8], ptr @.cname.18, i64 0, i64 0
+  %cname_ptr_17 = getelementptr inbounds [9 x i8], ptr @.cname.17, i64 0, i64 0
+  %cfkinds_ptr_17 = getelementptr inbounds [2 x i8], ptr @.cfkinds.17, i64 0, i64 0
+  %creg_17 = call i64 @sprout_register_ctor(i64 17, ptr %cname_ptr_17, i64 1, ptr %cfkinds_ptr_17)
+  %cname_ptr_18 = getelementptr inbounds [6 x i8], ptr @.cname.18, i64 0, i64 0
   %cfkinds_ptr_18 = getelementptr inbounds [2 x i8], ptr @.cfkinds.18, i64 0, i64 0
   %creg_18 = call i64 @sprout_register_ctor(i64 18, ptr %cname_ptr_18, i64 1, ptr %cfkinds_ptr_18)
-  %cname_ptr_19 = getelementptr inbounds [28 x i8], ptr @.cname.19, i64 0, i64 0
-  %cfkinds_ptr_19 = getelementptr inbounds [1 x i8], ptr @.cfkinds.19, i64 0, i64 0
-  %creg_19 = call i64 @sprout_register_ctor(i64 19, ptr %cname_ptr_19, i64 0, ptr %cfkinds_ptr_19)
-  %cname_ptr_20 = getelementptr inbounds [25 x i8], ptr @.cname.20, i64 0, i64 0
+  %cname_ptr_19 = getelementptr inbounds [29 x i8], ptr @.cname.19, i64 0, i64 0
+  %cfkinds_ptr_19 = getelementptr inbounds [2 x i8], ptr @.cfkinds.19, i64 0, i64 0
+  %creg_19 = call i64 @sprout_register_ctor(i64 19, ptr %cname_ptr_19, i64 1, ptr %cfkinds_ptr_19)
+  %cname_ptr_20 = getelementptr inbounds [26 x i8], ptr @.cname.20, i64 0, i64 0
   %cfkinds_ptr_20 = getelementptr inbounds [3 x i8], ptr @.cfkinds.20, i64 0, i64 0
   %creg_20 = call i64 @sprout_register_ctor(i64 20, ptr %cname_ptr_20, i64 2, ptr %cfkinds_ptr_20)
-  %cname_ptr_21 = getelementptr inbounds [26 x i8], ptr @.cname.21, i64 0, i64 0
+  %cname_ptr_21 = getelementptr inbounds [28 x i8], ptr @.cname.21, i64 0, i64 0
   %cfkinds_ptr_21 = getelementptr inbounds [2 x i8], ptr @.cfkinds.21, i64 0, i64 0
   %creg_21 = call i64 @sprout_register_ctor(i64 21, ptr %cname_ptr_21, i64 1, ptr %cfkinds_ptr_21)
-  %cname_ptr_22 = getelementptr inbounds [25 x i8], ptr @.cname.22, i64 0, i64 0
+  %cname_ptr_22 = getelementptr inbounds [28 x i8], ptr @.cname.22, i64 0, i64 0
   %cfkinds_ptr_22 = getelementptr inbounds [1 x i8], ptr @.cfkinds.22, i64 0, i64 0
   %creg_22 = call i64 @sprout_register_ctor(i64 22, ptr %cname_ptr_22, i64 0, ptr %cfkinds_ptr_22)
-  %cname_ptr_23 = getelementptr inbounds [28 x i8], ptr @.cname.23, i64 0, i64 0
-  %cfkinds_ptr_23 = getelementptr inbounds [1 x i8], ptr @.cfkinds.23, i64 0, i64 0
-  %creg_23 = call i64 @sprout_register_ctor(i64 23, ptr %cname_ptr_23, i64 0, ptr %cfkinds_ptr_23)
-  %cname_ptr_24 = getelementptr inbounds [24 x i8], ptr @.cname.24, i64 0, i64 0
-  %cfkinds_ptr_24 = getelementptr inbounds [1 x i8], ptr @.cfkinds.24, i64 0, i64 0
-  %creg_24 = call i64 @sprout_register_ctor(i64 24, ptr %cname_ptr_24, i64 0, ptr %cfkinds_ptr_24)
-  %cname_ptr_25 = getelementptr inbounds [27 x i8], ptr @.cname.25, i64 0, i64 0
-  %cfkinds_ptr_25 = getelementptr inbounds [2 x i8], ptr @.cfkinds.25, i64 0, i64 0
-  %creg_25 = call i64 @sprout_register_ctor(i64 25, ptr %cname_ptr_25, i64 1, ptr %cfkinds_ptr_25)
-  %cname_ptr_26 = getelementptr inbounds [22 x i8], ptr @.cname.26, i64 0, i64 0
-  %cfkinds_ptr_26 = getelementptr inbounds [2 x i8], ptr @.cfkinds.26, i64 0, i64 0
-  %creg_26 = call i64 @sprout_register_ctor(i64 26, ptr %cname_ptr_26, i64 1, ptr %cfkinds_ptr_26)
-  %cname_ptr_27 = getelementptr inbounds [25 x i8], ptr @.cname.27, i64 0, i64 0
-  %cfkinds_ptr_27 = getelementptr inbounds [4 x i8], ptr @.cfkinds.27, i64 0, i64 0
-  %creg_27 = call i64 @sprout_register_ctor(i64 27, ptr %cname_ptr_27, i64 3, ptr %cfkinds_ptr_27)
-  %cname_ptr_28 = getelementptr inbounds [32 x i8], ptr @.cname.28, i64 0, i64 0
-  %cfkinds_ptr_28 = getelementptr inbounds [3 x i8], ptr @.cfkinds.28, i64 0, i64 0
-  %creg_28 = call i64 @sprout_register_ctor(i64 28, ptr %cname_ptr_28, i64 2, ptr %cfkinds_ptr_28)
+  %cname_ptr_23 = getelementptr inbounds [25 x i8], ptr @.cname.23, i64 0, i64 0
+  %cfkinds_ptr_23 = getelementptr inbounds [3 x i8], ptr @.cfkinds.23, i64 0, i64 0
+  %creg_23 = call i64 @sprout_register_ctor(i64 23, ptr %cname_ptr_23, i64 2, ptr %cfkinds_ptr_23)
+  %cname_ptr_24 = getelementptr inbounds [26 x i8], ptr @.cname.24, i64 0, i64 0
+  %cfkinds_ptr_24 = getelementptr inbounds [2 x i8], ptr @.cfkinds.24, i64 0, i64 0
+  %creg_24 = call i64 @sprout_register_ctor(i64 24, ptr %cname_ptr_24, i64 1, ptr %cfkinds_ptr_24)
+  %cname_ptr_25 = getelementptr inbounds [25 x i8], ptr @.cname.25, i64 0, i64 0
+  %cfkinds_ptr_25 = getelementptr inbounds [1 x i8], ptr @.cfkinds.25, i64 0, i64 0
+  %creg_25 = call i64 @sprout_register_ctor(i64 25, ptr %cname_ptr_25, i64 0, ptr %cfkinds_ptr_25)
+  %cname_ptr_26 = getelementptr inbounds [28 x i8], ptr @.cname.26, i64 0, i64 0
+  %cfkinds_ptr_26 = getelementptr inbounds [1 x i8], ptr @.cfkinds.26, i64 0, i64 0
+  %creg_26 = call i64 @sprout_register_ctor(i64 26, ptr %cname_ptr_26, i64 0, ptr %cfkinds_ptr_26)
+  %cname_ptr_27 = getelementptr inbounds [24 x i8], ptr @.cname.27, i64 0, i64 0
+  %cfkinds_ptr_27 = getelementptr inbounds [1 x i8], ptr @.cfkinds.27, i64 0, i64 0
+  %creg_27 = call i64 @sprout_register_ctor(i64 27, ptr %cname_ptr_27, i64 0, ptr %cfkinds_ptr_27)
+  %cname_ptr_28 = getelementptr inbounds [27 x i8], ptr @.cname.28, i64 0, i64 0
+  %cfkinds_ptr_28 = getelementptr inbounds [2 x i8], ptr @.cfkinds.28, i64 0, i64 0
+  %creg_28 = call i64 @sprout_register_ctor(i64 28, ptr %cname_ptr_28, i64 1, ptr %cfkinds_ptr_28)
+  %cname_ptr_29 = getelementptr inbounds [22 x i8], ptr @.cname.29, i64 0, i64 0
+  %cfkinds_ptr_29 = getelementptr inbounds [2 x i8], ptr @.cfkinds.29, i64 0, i64 0
+  %creg_29 = call i64 @sprout_register_ctor(i64 29, ptr %cname_ptr_29, i64 1, ptr %cfkinds_ptr_29)
+  %cname_ptr_30 = getelementptr inbounds [25 x i8], ptr @.cname.30, i64 0, i64 0
+  %cfkinds_ptr_30 = getelementptr inbounds [4 x i8], ptr @.cfkinds.30, i64 0, i64 0
+  %creg_30 = call i64 @sprout_register_ctor(i64 30, ptr %cname_ptr_30, i64 3, ptr %cfkinds_ptr_30)
+  %cname_ptr_31 = getelementptr inbounds [32 x i8], ptr @.cname.31, i64 0, i64 0
+  %cfkinds_ptr_31 = getelementptr inbounds [3 x i8], ptr @.cfkinds.31, i64 0, i64 0
+  %creg_31 = call i64 @sprout_register_ctor(i64 31, ptr %cname_ptr_31, i64 2, ptr %cfkinds_ptr_31)
   call void @__sprout_init_globals()
   call i64 @__sprout_user_main()
   ret i32 0
