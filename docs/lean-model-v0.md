@@ -415,15 +415,21 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      an ill-formed field, a type applied to the wrong number of arguments in a signature or an
      annotation. About 54% of programs are accepted. Findings and fallbacks: §6.
    - **2b: T4.** Typed values. A full usefulness check (Maranget's `U_rec` [11], no or-patterns):
-     if it accepts, every value of the column types matches a row. The per-column rule accepts
-     whatever the full check accepts; the gap between them is a decidable predicate, written up
-     with its witnesses (`(true, true) | (false, false)`, `(Nothing, _) | (_, Nothing)`). Every
-     branch the unreachable rule flags is useless. Maranget's proof assumes no type is empty
-     [11, 12]; Sprout accepts `type T = | C(T)`, which has no values. The direction T4 needs, an
-     accepted match leaves no value unmatched, does not use that assumption; its converse does.
-     The oracle then referees an unreachable disagreement with the full check: an allowlist shape
-     that matched one would hide the compiler flagging a reachable arm, so an entry would be
-     allowed only when the full check finds the flagged arm useless.
+     if it accepts, every value of the column types matches a row. Maranget's proof assumes no
+     type is empty [11, 12]; Sprout accepts `type T = | C(T)`, which has no values. The direction
+     T4 needs, an accepted match leaves no value unmatched, does not use that assumption; its
+     converse does. Three PRs:
+     - ~~**2b-1.**~~ Landed. `Value.lean` (`Val`, `ValTy`, `Pat.matches`, `PatTy`), `Useful.lean`
+       (`useful`, `full`, `gap`; `useful_false_sound`, `full_sound`) and `TestsUseful.lean` (the
+       gap witnesses `(true, true) | (false, false)`, `(Nothing, _) | (_, Nothing)`).
+     - **2b-2.** `full` implies `covers` (`covers_sublist`, `covers_one_sound`), so the per-column
+       rule accepts whatever the full check accepts; `unreachable_useless`: every branch the
+       unreachable rule flags is useless. The gap, a decidable predicate, written up in §6.
+     - **2b-3.** The oracle referees an unreachable disagreement with the full check: a
+       `Rules.fullMatch` switch, a gap count in the totals, and a referee for the shape
+       `model-accepts/compiler-rejects: Unreachable match branch`, which allows an allowlist
+       entry only when the full check finds the flagged arm useless. Self-test:
+       `--plant compiler-unreachable`.
    - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`. A
      lemma that the checker's variances (`withVariance`) equal the judgment's
      (`Program.variance`); today only the `varsAre` guards tie them, for the test types.
