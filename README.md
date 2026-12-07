@@ -94,8 +94,45 @@ All examples: [`examples/`](./examples/).
 
 ## Quick start
 
-There are no prebuilt binaries yet, so the compiler is built from source. On macOS or
-Linux, clone the repository and run the development setup:
+### Try it with Nix
+
+No clone or setup is needed. Install [Nix](https://nixos.org) with flakes on; the
+[Determinate installer](https://docs.determinate.systems) turns them on for you:
+
+```
+curl -fsSL https://install.determinate.systems/nix | sh -s -- install
+```
+
+With the official installer, flakes are off: add `experimental-features = nix-command flakes`
+to `~/.config/nix/nix.conf`. Then:
+
+```
+nix run github:cthulhu666/sprout-lang       # REPL
+nix shell github:cthulhu666/sprout-lang     # put `sprout` on PATH in this shell
+```
+
+In that shell:
+
+```
+sprout run hello.sprout [args...]     # compile and run
+sprout build hello.sprout [-o out]    # write a native binary (default name: hello)
+sprout repl                           # REPL; bare `sprout` starts it too
+sprout help
+```
+
+Nix fetches clang 22 and builds the compiler and REPL from the committed seed; the first run
+takes a few minutes, later runs reuse the build. A `sprout build` binary links against the Nix
+store, so it runs on this machine until `nix-collect-garbage` removes that build; it is not a
+binary to copy elsewhere. `sprout run` keeps its binaries in `~/.cache/sprout/run`. Imports
+resolve from the file's directory: `import util` reads `util.sprout` beside it (which starts
+with `module util`), and `import lib.util` reads `lib/util.sprout`. A module may not share its
+first name segment with a stdlib module (`log`, `json`, `test`, …); the compiler says which one
+clashes.
+
+### Build from source
+
+There are no prebuilt binaries yet. To work on Sprout, clone the repository and run the
+development setup on macOS or Linux:
 
 ```
 ./scripts/setup-dev.sh
@@ -110,25 +147,6 @@ Linux families; on Debian and Ubuntu it installs the required LLVM/Clang 22 from
 WSL follows the Linux path. Use `./scripts/setup-dev.sh --print-plan` to inspect what it would
 install. Full toolchain, tasks, driver CLI and platform support:
 [docs/development.md](./docs/development.md).
-
-### Try it with Nix
-
-With [Nix](https://nixos.org) and flakes enabled, no clone or setup is needed. Nix fetches
-clang 22 and builds the compiler and REPL from the committed seed; the first run takes a few
-minutes, later runs reuse the build.
-
-```
-nix run github:cthulhu666/sprout-lang                         # REPL
-nix run github:cthulhu666/sprout-lang -- run hello.sprout     # compile and run a file
-nix shell github:cthulhu666/sprout-lang                       # `sprout` and `sproutd` in this shell
-```
-
-`sprout build <file> [-o out]` writes the native binary. It links against the Nix store, so it
-runs on this machine until `nix-collect-garbage` removes that build; it is not a binary to copy
-elsewhere. `sprout run` keeps its binaries in `~/.cache/sprout/run`. Imports resolve from the file's
-directory: `import util` reads `util.sprout` beside it (which starts with `module util`), and
-`import lib.util` reads `lib/util.sprout`. A module may not share its first name segment with a
-stdlib module (`log`, `json`, `test`, …); the compiler says which one clashes.
 
 ## Tooling
 

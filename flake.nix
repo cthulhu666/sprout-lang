@@ -150,6 +150,12 @@
             repl_out=$(printf '1 + 2\n' | plain sprout repl 2>&1) || true
             if [ "$repl_out" != 3 ]; then echo "piped REPL printed: $repl_out" >&2; exit 1; fi
 
+            # Bare `sprout` says how to compile on stderr, then starts the REPL.
+            bare_out=$(printf '1 + 2\n' | plain sprout 2>&1 >/dev/null) || true
+            case "$bare_out" in *"sprout run <file>"*) ;; *) echo "bare sprout said: $bare_out" >&2; exit 1 ;; esac
+            bare_stdout=$(printf '1 + 2\n' | plain sprout 2>/dev/null) || true
+            if [ "$bare_stdout" != 3 ]; then echo "bare sprout REPL printed: $bare_stdout" >&2; exit 1; fi
+
             # sproutd exports the stdlib it found; REPL completion reads it (TAB crashed without).
             root_out=$(printf '%s\n' 'import stdlib.env as env' \
               'fn root() -> String !{IO} = match env.get("SPROUT_STDLIB_ROOT") with | Ok (Just r) -> r | _ -> "unset"' \

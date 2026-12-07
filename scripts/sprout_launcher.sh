@@ -62,6 +62,9 @@ run_dir() {
   if mkdir -p "$cache" 2>/dev/null && [ -w "$cache" ]; then echo "$cache"; else echo "${TMPDIR:-/tmp}"; fi
 }
 
+if [ "$#" -eq 0 ]; then
+  echo "sprout: compile with 'sprout run <file>' or 'sprout build <file>'; 'sprout help' for more" >&2
+fi
 cmd="${1:-repl}"
 [ "$#" -gt 0 ] && shift
 case "$cmd" in
