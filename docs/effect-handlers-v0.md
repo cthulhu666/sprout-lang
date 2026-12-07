@@ -1884,8 +1884,10 @@ the rule 2 class below; labels in the Lean model (`docs/lean-model-v0.md` stage 
    the actual and the class's as the expected, in the one effect substitution as the
    parameters, and an effect variable is one per side and name across all of them. The callback
    gives the instance's `e` the floor `IO`, which does not fit under `Gfx`, so the signatures
-   mismatch, and the message prints both rows. A class's variable is flexible in that check, so
-   a class row `!{e}` beside an `!{IO}` callback stays accepted until class variables are rigid.
+   mismatch, and the message prints both rows. A class's variable is rigid in that check, and
+   the rows join it unless the effect check rejects the pair first: an instance `!{d}` shared by
+   an `!{IO}` callback and the row is rejected under a class row `!{e}`, a rigid variable that
+   cannot hold `IO` (`type_error/instance_row_shared_with_callback`, `..._second_callback`).
    The same sharing rejects an instance that returns its callback's `!{e}` arrow where the class
    promises a pure one (`type_error/effect_instance_var_shared_into_return`), which each
    variable occurrence of its own accepted before.
@@ -1970,7 +1972,9 @@ it; the builder adds a sort on every construction. `just rooting-cost-gate` and
   the parser now (the checker rejected them on master);
 - `test_instance_own_row.spr`: an instance method's own row against the class's, built as
   syntax with `m.Gfx`; `type_error/effect_instance_var_shared_into_return`: the same sharing
-  through an arrow the method returns, reachable with `IO`; `test_effect_label_messages.spr`
+  through an arrow the method returns, reachable with `IO`;
+  `type_error/instance_row_shared_with_{callback,second_callback}`: the same sharing through
+  the method's own row under a class variable; `test_effect_label_messages.spr`
   and `test_effect_labels.spr` pin `GapLabelUnderRow` and the invariant-position message whose
   sides hold the same labels;
 - the `effect_var_via_alias_*` and `unknown effect` fixtures (pass on master), unchanged;

@@ -58,5 +58,14 @@ fn main() -> Unit !{IO} =
       !rejected(verdict(Just(["m.Gfx"]), Just(["e"]), Nothing))),
     check_true("a closed row under a variable is ordered by the effect check, not here",
       !rejected(verdict(Just(["e"]), Just(["IO"]), Just(["IO"])))),
-    check_true("IO under IO is accepted", !rejected(verdict(Just(["IO"]), Just(["IO"]), Just(["IO"]))))
+    check_true("IO under IO is accepted", !rejected(verdict(Just(["IO"]), Just(["IO"]), Just(["IO"])))),
+    check_true("a variable the callback pins to IO is not within a class row variable",
+      rejected(verdict(Just(["c"]), Just(["e"]), Just(["e"])))),
+    check_true("its message shows both variable rows",
+      string.contains("-> Unit !{e}", verdict(Just(["c"]), Just(["e"]), Just(["e"])))
+        && string.contains("-> Unit !{c}", verdict(Just(["c"]), Just(["e"]), Just(["e"])))),
+    check_true("a row variable apart from the callback's is accepted under a class row variable",
+      !rejected(verdict(Just(["c"]), Just(["d"]), Just(["e"])))),
+    check_true("a variable row shared with the callback is accepted under IO",
+      !rejected(verdict(Just(["IO"]), Just(["e"]), Just(["e"]))))
   ])

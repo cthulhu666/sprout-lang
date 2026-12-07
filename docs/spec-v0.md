@@ -2899,7 +2899,9 @@ Effect note for v0:
    the class side is instantiated per call site and so cannot cover a concrete `!{IO}`
    instance, and a variable on the instance side stands for whatever a caller passes and
    so is not covered by a pure class. `!{e}` under `!{e}` is accepted however the two are
-   spelled, since both name the class method's own quantified variable.
+   spelled, unless a parameter forces the instance's variable to hold `IO`: the method's
+   row is judged with its parameters and result (§8.5), and the class's variable does
+   not cover `IO`.
 
    This compares two **declarations**. It does not subsume the first sentence, which
    checks an instance method's body against its own annotation, and neither implies the
@@ -3657,8 +3659,10 @@ class's, so it may not return an `!{IO}` function where the class promises a
 pure one.  An effect variable of the class stands for whatever a caller
 instantiates, so it is rigid: a method must take and return it at a variable of
 its own, not as pure or `!{IO}`.  A method's effect variable is one variable
-wherever it appears, so a method that returns its callback under one name
-returns that callback's effect.  An unannotated parameter or
+wherever it appears, and its own row is judged with its parameters and result:
+a variable a parameter forces to hold `IO` cannot stand under a class row that
+lacks it, and a method that returns its callback under one name returns that
+callback's effect.  An unannotated parameter or
 return type takes the class's type at the head, and the body is checked against
 it.  A class variable takes what the written slots put in its place, aliases
 expanded: with the class's `g: a -> b, x: a`, a method writing `g: q -> r` and

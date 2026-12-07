@@ -1,0 +1,15 @@
+module main
+
+# instance_row_shared_with_callback.spr with the class's callback sharing the row.
+
+type Box = Box
+
+class Run t
+  fn run(k: t, g: Int -> Unit !{e}) -> Unit !{e}
+
+instance Run Box
+  fn run(k: Box, g: Int -> Unit !{d}) -> Unit !{d} = g(1)
+
+fn loud() -> Unit !{IO} = run(Box, \n -> print("leaked"))
+
+fn main() -> Unit !{IO} = loud()

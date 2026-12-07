@@ -1,0 +1,18 @@
+module main
+
+# The instance's `d` ties both callbacks to the method's row. The class passes `g` as
+# `!{IO}` and leaves the row to the caller, so a pure caller would run `g`'s print.
+
+type Box = Box
+
+class Run2 t
+  fn run2(k: t, f: Int -> Unit !{e}, g: Int -> Unit !{IO}) -> Unit !{e}
+
+instance Run2 Box
+#~^ ERROR
+  fn run2(k: Box, f: Int -> Unit !{d}, g: Int -> Unit !{d}) -> Unit !{d} =
+    let _ = f(1) in g(1)
+
+fn quiet() -> Unit = run2(Box, \n -> (), \n -> print("leaked"))
+
+fn main() -> Unit !{IO} = quiet()
