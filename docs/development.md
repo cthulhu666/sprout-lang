@@ -225,7 +225,7 @@ rest relative to itself:
 
 | Path | What |
 |---|---|
-| `bin/sprout` | `sprout` (REPL), `sprout run <file> [args]`, `sprout build <file> [-o out]` |
+| `bin/sprout` | `sprout` (REPL, after a one-line hint on stderr), `sprout repl`, `sprout run <file> [args]`, `sprout build <file> [-o out]` |
 | `bin/sproutd` | the REPL; finds `stdlib/` beside `bin/` and exports it as `SPROUT_STDLIB_ROOT` |
 | `libexec/sprout/compile_driver` | the stage-1 driver |
 | `lib/sprout/runtime/*.o` | the runtime, compiled once at install |
