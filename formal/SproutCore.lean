@@ -22,4 +22,7 @@ import SproutCore.FnSound
 import SproutCore.ProgramSound
 import SproutCore.JudgmentLemmas
 import SproutCore.JudgmentExamples
+import SproutCore.Value
+import SproutCore.Useful
+import SproutCore.TestsUseful
 import SproutCore.Witnesses
