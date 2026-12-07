@@ -44,6 +44,12 @@ fn main() -> Unit !{IO} =
          "declaration", "fn bar() -> Int = 9"),
        "declaration", "fn foo() -> Int = 2")
   in let src_mixed = svc.rebuild_session_source(s_mixed)
+  # An effect introduces its own name as well as its operations', so redefining it replaces
+  # the old one even when no operation name is shared.
+  in let s_effect = svc.session_add_line(
+       svc.session_add_line(empty_session(), "declaration", "effect Gfx\n  fn draw(x: Int) -> Unit"),
+       "declaration", "effect Gfx\n  fn shade(x: Int) -> Unit")
+  in let src_effect = svc.rebuild_session_source(s_effect)
   # A loaded file lives beside the imports and declarations, not in them.
   in let s_load = svc.session_with_load(plan("/x/demo/mathy.sprout"), s2)
   in let s_load_decl = svc.session_add_line(s_load, "declaration", "fn later() -> Int = 3")
@@ -91,6 +97,10 @@ fn main() -> Unit !{IO} =
     check_true("mixed redef: bar preserved", string.contains("fn bar()", src_mixed)),
     check_true("mixed redef: foo new body kept", string.contains("= 2", src_mixed)),
     check_true("mixed redef: foo old body dropped", string.contains("= 1", src_mixed) == false),
+
+    # Redefining an effect replaces it
+    check_true("redef effect: new operation kept", string.contains("fn shade(", src_effect)),
+    check_true("redef effect: old operation dropped", string.contains("fn draw(", src_effect) == false),
 
     # Load state
     check_eq("a new session has nothing loaded", loaded_path(s0), "<none>"),

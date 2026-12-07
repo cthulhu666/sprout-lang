@@ -1,0 +1,11 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 3: a label has a namespace of its own, so a local effect
+# named like a prelude type does not hide the type. `DivByZero` here is the prelude's.
+
+effect DivByZero
+  fn trip(x: Int) -> Unit
+
+fn code(d: DivByZero) -> Int = 1
+
+fn run(x: Int) = trip(x)

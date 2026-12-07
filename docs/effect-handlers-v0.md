@@ -2083,7 +2083,8 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
 
 1. *Syntax.* `effect` joins `token.is_decl_keyword`, so the parser, `layout.starts_decl` and
    lint's declaration scan see it. `parser.parse_decl_dispatch` gains an `effect` arm; the body is
-   one or more `fn name(params) -> T` lines, in layout form only (§4.1). `scan_exported_decl`
+   one or more `fn name(params) -> T` lines, in layout form only (§4.1). The effect name must start
+   uppercase, so a label is never read as an effect variable. `scan_exported_decl`
    records `export effect` as it records `export class`. `layout.BodyKind` gains `EffectBody`: the
    body starts on the line after the head, as a class body does (spec §8.5), and the indentation
    error names the effect body.
@@ -2094,7 +2095,8 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
 3. *Bundler.* `add_decl_to_symbols` records the label as `canonical_of(module, name)` and each
    operation as a value, as `add_class_to_symbols` records a class and its methods. Labels have a
    namespace of their own (`effect_locals`, exported and imported beside types): a type position
-   that names a label is "`Gfx` is an effect, not a type", and a label position that names a type
+   that names a label and no type or class, the prelude's included, is "`Gfx` is an effect, not a type" (the
+   label is the last fallback of `bare_type_name`, so it never hides a type), and a label position that names a type
    is "unknown effect" (item 13). An effect and a type or class of one name in one module are a
    duplicate declaration, since a selective import `(Gfx)` must name one thing. `export effect`
    exports the label and its operations together. `import m as g` reaches them as `g.Gfx` and
@@ -2180,10 +2182,12 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
    cannot list. A test round-trips each label form the bundler writes, `$entry.` included.
 10. *Codegen gate.* After type checking, every path that goes further than `--phase check` rejects
     a program holding an `EffectDecl`, with "effect `m.Gfx` is declared, but effect handlers are not
-    compiled yet (docs/effect-handlers-v0.md §10, S5)". The gate sits at the one seam those paths
-    share, below `compile_full_ir`, `compile_question_ir` and `run_file_use_ir_codegen`
-    (`ir_pipeline.compile_program_streaming`), and in `compile_phase_lower_with_roots` for
-    `--phase lower`, `recheck` and `cse-census`. `--phase check`, `--phase bundle`, the default
+    compiled yet (docs/effect-handlers-v0.md §10, S5)". `compiler.effects_refused` reports it
+    at the declaration, before any lowering pass, in `compile_phase_lower_with_roots` (so
+    `--phase lower`, `recheck`, `cse-census`, `compile_full_ir` and `run_file_use_ir_codegen`),
+    in `compile_full` and in `compile_question_ir`, the REPL's eval. `ir_pipeline.compile_program_streaming`
+    refuses the same program, unpositioned, for a caller that reaches codegen another way.
+    `--phase check`, `--phase bundle`, the default
     check path and the census phases that stop at the check (`effects`, `spec-census`,
     `bind-census`) accept the program. The gate keys on the declaration, not on a perform: an operation has no
     code until S5, and one used as a value needs code as much as a call does.

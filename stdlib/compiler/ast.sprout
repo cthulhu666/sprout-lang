@@ -779,6 +779,7 @@ export fn decl_type_names(d: Decl) -> List String =
   | TypeDecl name _ _ _ _ _ _ -> [name]
   | RecordDecl name _ _ _ _ _ _ -> [name]
   | ClassDecl name _ _ _ _ -> [name]
+  | EffectDecl name _ _ -> [name]
   | AliasDecl name _ _ _ -> [name]
   | _ -> Nil
 

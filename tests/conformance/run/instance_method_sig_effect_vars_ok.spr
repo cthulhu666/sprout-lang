@@ -15,7 +15,7 @@ class Named t
   fn named(k: t, g: Int -> Int !{e}, f: Int -> Int !{IO}) -> Int !{e}
 
 instance Named Box
-  fn named(k: Box, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int !{e} = 1
+  fn named(k: Box, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int = 1
 
 class Ordered t
   fn ordered(k: t, f: Int -> Int !{e}, g: Int -> Int !{e}) -> Int !{e}

@@ -1,0 +1,12 @@
+module main
+import demo.gfx_type (Gfx)
+
+# effect-handlers-v0.md §6.15 item 3: a label has a namespace of its own, so a local effect
+# named like an imported type does not hide it in a type position.
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+
+fn size(g: Gfx) -> Int = g.size
+
+fn run(x: Int) = draw(x)

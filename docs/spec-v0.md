@@ -5040,7 +5040,9 @@ EffectOp   ::= "fn" LName "(" Params ")" "->" TypeExpr
 after the head, as a class body does, and holds at least one operation; there is no brace form.
 A member indented differently from the first is rejected (`Unexpected indentation in effect
 body`), as is one on the head line (`An effect body starts on the line after its head`). An
-operation takes no `!{...}` annotation: its effect is the declaring label.
+operation takes no `!{...}` annotation: its effect is the declaring label. The effect name starts
+with an uppercase letter, since a lowercase `!{e}` is an effect variable: `effect gfx` is a parse
+error.
 
 ### Operations
 
@@ -5061,7 +5063,8 @@ An operation has no body, so its signature is judged as an `extern fn`'s is, wit
 ### Namespace, export and import
 
 An effect label lives in a namespace of its own beside types and classes. Naming a label where a
-type is expected is an error (`` `Gfx` is an effect, not a type ``). A module may not declare an
+type is expected is an error (`` `Gfx` is an effect, not a type ``) only when no type or class of
+that name is in scope: a local effect never hides an imported or prelude type. A module may not declare an
 effect and a type or class of one name, since a selective import `(Gfx)` must name one thing.
 
 `export effect` exports the label and all its operations together; there is no way to export one

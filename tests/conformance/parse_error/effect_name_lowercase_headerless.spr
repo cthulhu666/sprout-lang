@@ -1,0 +1,7 @@
+# effect_name_lowercase.spr in a headerless file.
+
+effect gfx
+#~^ ERROR
+  fn draw(x: Int) -> Unit
+
+fn top() = 1

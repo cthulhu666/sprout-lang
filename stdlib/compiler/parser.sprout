@@ -2273,10 +2273,18 @@ fn parse_effect_body(tokens: Vec token.Token, head: Int, i: Int) -> Result Parse
   else
     Err(make_error("An effect declaration needs at least one operation — write `fn name(params) -> Type` lines indented below its head", tokens, head))
 
+# A label is told from an effect variable by its spelling, so a lowercase name would be a
+# variable (spec §8.7: `UName`).
+fn expected_effect_name(tokens: Vec token.Token, i: Int) -> Result ParseError (token.Token, Int) =
+  do
+    (name_tok, j) <- expected_ident("effect name", tokens, i)
+    if is_constructor_name(token.token_text(name_tok)) then Ok((name_tok, j))
+    else Err(make_error(`An effect name starts with an uppercase letter — \`${token.token_text(name_tok)}\` would read as an effect variable`, tokens, i))
+
 fn parse_effect_decl(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =
   do
     (_, i2) <- expected_keyword("effect", tokens, i)
-    (name_tok, i3) <- expected_ident("effect name", tokens, i2)
+    (name_tok, i3) <- expected_effect_name(tokens, i2)
     (ops, i4) <- parse_effect_body(tokens, i, i3)
     Ok((ast.EffectDecl(token.token_text(name_tok), ops, cur_pos(tokens, i)), i4))
 
