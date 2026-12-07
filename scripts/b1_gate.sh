@@ -325,7 +325,8 @@ else
 fi
 
 # Growth is bounded per declaration (docs/record-sra-v0.md §4.5): `run` calls an h6 that calls h5
-# three times, down to h0, which would be 729 copies of h0's multiply without the budget.
+# three times, down to h0, which would be 729 copies of h0's multiply without a bound (the
+# limit refuses h4 and up; the `burn` check below is the one only the budget can explain).
 blow_ir="$(emit "$FIX/fixture_rec_inline_blow.spr")"
 body="$(fn_body 'main\.run' <<<"$blow_ir")"
 muls="$(grep -c 'fmul' <<<"$body")"
@@ -333,6 +334,15 @@ if [ -n "$body" ] && [ "$muls" -lt 100 ]; then
   echo "  ok: run stays small under nested inlining ($muls fmul)"
 else
   echo "  FAIL: run grew to $muls fmul under nested inlining (or has no body)"; fail=1
+fi
+# The budget alone stops `burn`: each `bl` is 143 nodes, under `inline_limit`, and three fit in
+# `inline_budget` (512), so exactly two of the five calls stay.
+body="$(fn_body 'main\.burn' <<<"$blow_ir")"
+left="$(grep -cF '@main.bl(' <<<"$body")"
+if [ -n "$body" ] && [ "$left" -eq 2 ]; then
+  echo "  ok: the budget leaves $left of 5 bl calls in burn"
+else
+  echo "  FAIL: burn has $left bl calls left, want 2 (budget not charged or too small; or no body)"; fail=1
 fi
 
 # A do step that rebinds `t` hides it only from the steps after it: `length(t)` before the rebind

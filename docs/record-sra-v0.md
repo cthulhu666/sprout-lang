@@ -182,8 +182,8 @@ The copy of an inlined body is walked again, so the callees it calls inline in t
 of callees that each call the next several times grows exponentially: with `h1 = h0 + h0 + h0`
 down to `h6`, one flat call to `h6` would become 3^6 copies of `h0`. Growth is therefore bounded
 by a budget per declaration (and per instance method, and per callee preparation) of
-`inline_budget = 512` nodes (§9.7). An inline spends the node count of the callee's prepared body; a
-call the remaining budget cannot cover does not inline and stays a call. A let that expected the
+`inline_budget = 512` nodes (§9.7). An inline spends the node count of the callee's prepared body;
+a call the remaining budget cannot cover does not inline and stays a call. A let that expected the
 call to inline then keeps a bare use, so its record stays boxed: always correct, and the budget
 only costs the allocation it would have removed. `q_mul`, `q_rot` and `distance` fit.
 
@@ -291,8 +291,8 @@ a field of a split `Quat`, built by a call, stayed boxed.
 `body_size` admits: variables, literals, `TBinary`, `TUnary`, `TGetField`, `TRecord`, calls of a
 top-level name, **`TIf`** and **`TMatch` with any number of arms and any patterns** (a let is a
 one-arm match on a variable). A `match` or `if` costs its scrutinee or condition, every arm, and
-one; `K` and `inline_budget` are unchanged. Still refused: lambda, `do`, tuple literal, range,
-dictionary reference, record update.
+one. Stage 3 left `K` and `inline_budget` as they were; §9.7 raised them. Still refused: lambda,
+`do`, tuple literal, range, dictionary reference, record update.
 
 An eligible callee's `Callee.builder` is a `Build`:
 - `BuildLit R`: past its leading lets the tail is a literal of `R` (§4.1);
@@ -439,8 +439,9 @@ the same cases against the arithmetic written out, and the same text with `SPROU
 ### 9.7 Choosing K and the budget
 
 `K = inline_limit` and `inline_budget` were swept on uncharted-suns
-`tests/loam/bench_body_stack.spr` (best of 8 interleaved runs, us per figure; consumer IR in lines). The prepared bodies of
-`loam.quat.q_mul`, `q_rot` and `q_axis` fall between 160 and 192 nodes.
+`tests/loam/bench_body_stack.spr` (best of 8 interleaved runs, us per figure; consumer IR in
+lines). The prepared bodies of `loam.quat.q_mul`, `q_rot` and `q_axis` fall between 160 and 192
+nodes.
 
 | K / budget | additive | full solve | +aim | +curl | IR lines |
 |---|---|---|---|---|---|
@@ -454,4 +455,3 @@ A cap is a cliff: a callee just over K gains nothing, so 160 gains almost nothin
 gains most of what unlimited inlining gives. The budget moves little past 512. The 63 `examples/`
 compile to the same IR line counts at every setting, the compiler's self-compile time does not move
 (4.2 to 4.4 s), and the consumer's `clang -O2` time goes from 0.25 to 0.30 s.
-

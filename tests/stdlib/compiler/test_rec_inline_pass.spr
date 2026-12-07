@@ -11,6 +11,7 @@ import stdlib.compiler.ast as ast
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.fs as fs
+import stdlib.math.int (sum_by)
 import stdlib.string as string
 import testsupport.envvar as envvar
 
@@ -159,7 +160,8 @@ let unbundled_src =
 # `big` is a builder sized from the budget: `big_size` nodes, so four inlines leave 20 of
 # `inline_budget` and a fifth call stays. Its body is a `Pair` literal (1 node), `x` of five
 # `a * a` terms (19 nodes) and `y` of `big_pad` copies of `a` joined by `+` (2 * big_pad - 1), so
-# `big_size = 19 + 2 * big_pad`. `big_size` must stay under `inline_limit`.
+# `big_size = 19 + 2 * big_pad`. `big_size` must stay under `inline_limit`. The divisions are
+# integer ones, so `main` asserts the invariants the `reserve_src` cases rest on.
 let big_size: Int = (rec_inline.inline_budget - 20) / 4
 let big_pad: Int = (big_size - 19) / 2
 let big_decl: String =
@@ -184,8 +186,13 @@ let budget_src =
 
 # `pick8` is a branch builder over 8 fields whose split costs 7 copies of its skeleton, more than
 # `inline_budget`: each arm's let holds `square_terms` terms of `x * x` (4 * terms - 1 nodes). Its
-# body stays under `inline_limit`, so the budget is what refuses it.
+# body is `8 * terms + 20` nodes, under `inline_limit`, so the budget is what refuses it. A copy
+# per field repeats the skeleton, `8 * terms + 4` nodes (an arm's let counts its value once), so
+# the split costs `7 * (8 * terms + 4)`. With `terms = inline_budget / 48` that is about
+# `1.17 * inline_budget`. `main` asserts both bounds.
 let square_terms: Int = rec_inline.inline_budget / 48
+let pick8_size: Int = 8 * square_terms + 20
+let pick8_split: Int = 7 * (8 * square_terms + 4)
 let squares: String = "x * x" ++ string.repeat(square_terms - 1, " + x * x")
 
 # Callee bodies with `if` and `match`, branch builders and the re-split of a record field
@@ -339,6 +346,14 @@ let reserve_src =
   "  in r.x\n" ++
   "fn main() -> Unit !{IO} = ()\n"
 
+# The nodes of `e`, as `rec_inline.body_size` counts a body with no call in it.
+fn node_count(e: typed_ast.TypedExpr) -> Int =
+  1 + sum_by(node_count, typed_ast.children(e))
+
+# The nodes of the body of `name`, when it is declared.
+fn size_of(prog: typed_ast.TypedProgram, name: String) -> Maybe Int =
+  map(node_count, body_of(prog, name))
+
 # A bundled program with the prelude, where the pass runs.
 fn typed_bundled(src: String, stdlib_root: String) -> Typed !{IO} =
   do
@@ -353,6 +368,17 @@ fn main() -> Unit !{IO} =
   do
     state <- new_state()
     let stdlib_root = maybe_with_default("stdlib", envvar.read("SPROUT_STDLIB_ROOT"))
+
+    # Invariants the cases below rest on; a failed one names itself ahead of the case it breaks.
+    assert_eq(state, "invariant: 19 + 2 * big_pad == big_size", 19 + 2 * big_pad, big_size)
+    assert_eq(state, "invariant: inline_budget - 4 * big_size == 20 (the reserve cases)",
+              rec_inline.inline_budget - 4 * big_size, 20)
+    assert_true(state, "invariant: big_size < inline_limit", big_size < rec_inline.inline_limit)
+    assert_true(state, "invariant: pick8 body < inline_limit", pick8_size < rec_inline.inline_limit)
+    assert_true(state, "invariant: pick8 split cost > inline_budget", pick8_split > rec_inline.inline_budget)
+    # `big_b` in tests/b1_fixtures/fixture_rec_inline.spr is 224 nodes, hand-sized to sit over the limit.
+    assert_true(state, "invariant: inline_limit < 224, the size of fixture_rec_inline.spr's big_b",
+                rec_inline.inline_limit < 224)
 
     # Not bundled: a callee that names a top-level a caller has as a local stays a call.
     unbundled <- typed_unbundled(unbundled_src)
@@ -384,6 +410,7 @@ fn main() -> Unit !{IO} =
     | Failed -> assert_true(state, "the budget source compiles", false)
     | Typed prog0 ->
         do
+          assert_eq(state, "invariant: the real node count of `big` is big_size", size_of(prog0, "big"), Just(big_size))
           let prog = rec_inline.expand_program(prog0)
           assert_eq(state, "before the pass: hold_split calls pick", calls_in(prog0, "hold_split", "pick"), 1)
           assert_eq(state, "pick inlines: its split fits the budget", calls_in(prog, "hold_split", "pick"), 0)
@@ -419,8 +446,7 @@ fn main() -> Unit !{IO} =
         do
           let prog = rec_inline.expand_program(prog0)
           let big_calls = calls_in(prog, "$entry.burn", "$entry.big")
-          assert_true(state, "bundled: the budget inlines some builder calls", big_calls < 5)
-          assert_true(state, "bundled: the budget leaves a builder call", big_calls >= 1)
+          assert_eq(state, "bundled: four builder calls inline and the fifth stays", big_calls, 1)
           assert_eq(state, "bundled: h stays a call while its argument stays boxed",
                     calls_in(prog, "$entry.burn", "$entry.h"), 1)
 
@@ -430,6 +456,8 @@ fn main() -> Unit !{IO} =
     | Failed -> assert_true(state, "the gaps source compiles", false)
     | Typed prog0 ->
         do
+          assert_eq(state, "invariant: the real node count of pick8 is pick8_size",
+                    size_of(prog0, "$entry.pick8"), Just(pick8_size))
           let prog = rec_inline.expand_program(prog0)
           assert_eq(state, "before the pass: blend calls unit_of", calls_in(prog0, "$entry.blend", "$entry.unit_of"), 1)
           assert_eq(state, "an `if` in a callee: blend inlines unit_of", calls_in(prog, "$entry.blend", "$entry.unit_of"), 0)
