@@ -277,7 +277,8 @@ theorem lex_of_lt {a b c d : Nat} (h1 : a < c) :
 /-- Maranget's `U_rec`: is `q` useful against the rows `P`, all of the column types `ts`? A
 head of `q` that names a constructor, a tuple, `()` or a literal specialises the matrix by it. A
 `_` is tried against every head of the first column when those heads are complete for the type,
-else against the default matrix.
+else against the default matrix. A head of `q` that `specTys` refuses, or a `q` of another
+width than `ts`, matches no value of the column types, so it is useless (`false`).
 
 It terminates on the lexicographic pair (constructor-like patterns in `P`, size of `q`).
 Specialising by a head of `q` never adds constructors to `P` and shrinks `q`. Specialising by a
@@ -290,16 +291,17 @@ def useful (tab : Table) : List Ty → List (List Pat) → List Pat → Bool
     | some h =>
       match specTys tab t h with
       | some tys => useful tab (tys ++ ts) (specRows h P) (p.args ++ qs)
-      | none => true
+      | none => false
     | none =>
-      if complete tab t (heads P) then
-        (heads P).attach.any fun ⟨h, _hh⟩ =>
+      let hs := heads P
+      if complete tab t hs then
+        hs.attach.any fun ⟨h, _hh⟩ =>
           match specTys tab t h with
           | some tys =>
             useful tab (tys ++ ts) (specRows h P) (List.replicate h.arity .wild ++ qs)
           | none => false
       else useful tab ts (defRows P) qs
-  | _, _, _ => true
+  | _, _, _ => false
 termination_by _ P q => (rowsCnt P, Pat.sizes q)
 decreasing_by
   · exact lex_of_le_lt (specRows_cnt h P).1 (Pat.sizes_args_lt _hph qs)
@@ -449,12 +451,30 @@ theorem specTys_valsTy {tab : Table} {t : Ty} {h : Head} {tys : List Ty}
       split at hs
       · cases hs
         simp only [Head.mk, ValTy] at hv
-        obtain ⟨ti', ci', e1, e2, e3, e4⟩ := hv
+        obtain ⟨ti', ci', e1, e2, e3, _, _, e4⟩ := hv
         rw [h1] at e1; rw [h2] at e3
         cases e1; cases e3
         exact e4
       · simp at hs
     · simp at hs
+
+/-- A value with head `h` of the right number of sub-values has a type `h` fits. -/
+theorem specTys_of_valTy {tab : Table} {t : Ty} {h : Head} {vs0 : List Val}
+    (hv : ValTy tab (h.mk vs0) t) (hl : vs0.length = h.arity) :
+    ∃ tys, specTys tab t h = some tys := by
+  cases h <;> cases t <;> simp only [Head.mk, ValTy, Head.arity] at hv hl <;>
+    first
+    | exact ⟨[], rfl⟩
+    | skip
+  · rename_i k ts
+    refine ⟨ts, ?_⟩
+    have := ValsTy_length tab _ _ hv
+    simp [specTys, ← this, hl]
+  · rename_i c k n args
+    obtain ⟨ti, ci, e1, e2, e3, _, _, e4⟩ := hv
+    have := ValsTy_length tab _ _ e4
+    simp only [List.length_map] at this
+    exact ⟨ci.fields.map (instTy args.toArray), by simp [specTys, e1, e3, e2, ← this, hl]⟩
 
 /-- A value of a type whose heads are complete has one of them. -/
 theorem complete_head {tab : Table} {t : Ty} {hs : List Head} (hc : complete tab t hs = true)
@@ -481,7 +501,7 @@ theorem complete_head {tab : Table} {t : Ty} {hs : List Head} (hc : complete tab
   case adt n args =>
     cases v <;> simp only [ValTy, Ty.isOpaque] at hv <;> try contradiction
     rename_i c vs0
-    obtain ⟨ti, ci, h1, h2, h3, h4⟩ := hv
+    obtain ⟨ti, ci, h1, h2, h3, _, _, h4⟩ := hv
     rw [h1] at hc
     simp only [List.all_eq_true] at hc
     have := hc c h2
@@ -564,8 +584,8 @@ theorem defRows_len {P : List (List Pat)} {n : Nat}
 /-- T4's engine. If `q` is not useful against `P`, every value vector of the column types that
 `q` matches is matched by a row of `P`. The rows need to be as wide as the columns, and nothing
 else: no pattern of `P` or `q` need fit its column's type, since a pattern of the wrong shape
-matches no value of it (a head `specTys` refuses is skipped, and `q` with such a head is
-useful). -/
+matches no value of it (a head `specTys` refuses is skipped in the complete case; a `q` with
+such a head, or of the wrong width, matches no value, so those cases are vacuous). -/
 theorem useful_false_sound (tab : Table) (ts : List Ty) (P : List (List Pat)) (q : List Pat)
     (hP : ∀ r ∈ P, r.length = ts.length) (hu : useful tab ts P q = false) :
     ∀ vs, ValsTy tab vs ts → Pat.matchesList q vs = true →
@@ -601,9 +621,20 @@ theorem useful_false_sound (tab : Table) (ts : List Ty) (P : List (List Pat)) (q
       obtain ⟨r', hr', hm'⟩ := ih hP' hu (vs0 ++ vs') (ValsTy_append tab _ _ _ _ hvs0 hv.2)
         (by rw [Pat.matchesList_append _ _ _ _ hlen]; simp [hargs, hm.2])
       exact specRows_sound hl hr' hm'
-  · simp at hu
+  · -- `q` starts with a head the column type refuses: no value of the type has it
+    rename_i t ts P p qs h hph hnone
+    intro vs hv hm
+    cases vs with
+    | nil => simp [ValsTy] at hv
+    | cons v vs' =>
+      simp only [ValsTy] at hv
+      simp only [Pat.matchesList, Bool.and_eq_true] at hm
+      obtain ⟨vs0, rfl, hl, _⟩ := Pat.matches_head hph hm.1
+      obtain ⟨tys, hs⟩ := specTys_of_valTy hv.1 hl
+      rw [hs] at hnone
+      cases hnone
   · -- `q` starts with `_`, and the heads of the column are complete
-    rename_i t ts P p qs hph hc ih
+    rename_i t ts P p qs hph hs hc ih
     intro vs hv hm
     cases vs with
     | nil => simp [ValsTy] at hv
@@ -624,7 +655,7 @@ theorem useful_false_sound (tab : Table) (ts : List Ty) (P : List (List Pat)) (q
         (by rw [Pat.matchesList_append _ _ _ _ (by simp [hl])]; simp [hwild, hm.2])
       exact specRows_sound hl hr' hm'
   · -- `q` starts with `_`, and they are not: the default matrix
-    rename_i t ts P p qs hph hc ih
+    rename_i t ts P p qs hph hs hc ih
     intro vs hv hm
     cases vs with
     | nil => simp [ValsTy] at hv
@@ -634,7 +665,20 @@ theorem useful_false_sound (tab : Table) (ts : List Ty) (P : List (List Pat)) (q
       obtain ⟨r', hr', hm'⟩ := ih (defRows_len (n := ts.length) fun r hr => by simpa using hP r hr)
         hu vs' hv.2 hm.2
       exact defRows_sound hr' hm'
-  · simp at hu
+  · -- widths differ: `q` matches no value vector of the column types
+    rename_i ts P q h1 h2
+    intro vs hv hm
+    have l1 := ValsTy_length tab _ _ hv
+    have l2 := Pat.matchesList_length _ _ hm
+    cases ts with
+    | nil =>
+      cases q with
+      | nil => exact (h1 rfl rfl).elim
+      | cons p qs => simp only [List.length_nil, List.length_cons] at l1 l2; omega
+    | cons t ts =>
+      cases q with
+      | nil => simp only [List.length_nil, List.length_cons] at l1 l2; omega
+      | cons p qs => exact (h2 t ts p qs rfl rfl).elim
 
 /-- T4 (docs/lean-model-v0.md §5): if the full check accepts the branches `ps` of a match on `t`,
 every value of `t` matches one of them. No branch needs to be well typed, and the table needs no

@@ -12,7 +12,8 @@ namespace SproutCore.TestsUseful
 
 open SproutCore.TestsAdt
 
-/-- The type table of a program's declarations. -/
+/-- The type table of a program's declarations; the `#guard` below fails the file when
+`checkTypes` rejects them, so the empty table never stands in for a real one. -/
 def tabOf (ds : List Decl) : Table :=
   match checkTypes ⟨ds⟩ with
   | .ok tab => tab
@@ -24,7 +25,11 @@ def prD : Decl := .typeD "Pr" [] [("Pr", [.adt "Maybe" [.int], .adt "Maybe" [.in
 /-- `type T = | C T`: no value. -/
 def tD : Decl := .typeD "T" [] [("C", [.adt "T" []])]
 
-def tab : Table := tabOf [maybeD, ozD, colorD, prD, tD]
+def tabDecls : List Decl := [maybeD, ozD, colorD, prD, tD]
+
+#guard (checkTypes ⟨tabDecls⟩).toBool
+
+def tab : Table := tabOf tabDecls
 
 def tup2 (a b : Pat) : Pat := .tup [a, b]
 def pb (b : Bool) : Pat := .bool b
@@ -112,6 +117,39 @@ def boolProduct : List Pat :=
 #guard useful tab [.int] [[.int 1]] [.int 2]
 #guard !useful tab [.int] [[.int 1]] [.int 1]
 
+-- A `q` the column types refuse matches no value, so it is useless: a head of the wrong type or
+-- arity, an unknown constructor, a width that is off.
+#guard !useful tab [.int] [] [pb true]
+#guard !useful tab [maybeOf .int] [] [.ctor "Just" []]
+#guard !useful tab [maybeOf .int] [] [.ctor "Nope" []]
+#guard !useful tab [.int] [] []
+#guard !useful tab [] [] [.wild]
+
+/-! ### `full` implies `covers`: no set below is accepted by `full` and refused by `covers` -/
+
+def fullCases : List (Ty × List Pat) := [
+  (.tup [.bool, .bool], boolPair),
+  (.tup [maybeOf .int, maybeOf .int], maybePair),
+  (.adt "Pr" [], prGap),
+  (.tup [.bool, .int], [tup2 (pb true) .wild, tup2 (pb false) .wild]),
+  (.tup [.bool, .bool], boolProduct),
+  (maybeOf .int, [pNothing, pJust .wild]),
+  (maybeOf .int, [pNothing, pJust (.var "x")]),
+  (maybeOf .int, [pJust .wild, pNothing]),
+  (maybeOf (maybeOf .int), [pJust (pJust .wild), pJust pNothing, pNothing]),
+  (.int, [.wild]), (.int, [.var "x"]), (.unit, [.unit]),
+  (.tup [.int, .str], [tup2 (.var "a") .wild]),
+  (.adt "Pr" [], [.ctor "Pr" [pNothing, .wild], .ctor "Pr" [pJust .wild, .wild]]),
+  (maybeOf .int, [pNothing]), (maybeOf .int, [pJust .wild]), (maybeOf .int, []),
+  (.adt "Color" [], [.ctor "Red" [], .ctor "Green" []]),
+  (.bool, [pb true]), (.unit, []),
+  (.int, [.int 0, .int 1]), (.str, [.str "a"]), (.int, [.int 0, .wild]),
+  (maybeOf .int, [pJust (.int 1), pNothing]),
+  (maybeOf .int, [pJust (.int 1), pJust .wild, pNothing]),
+  (.adt "T" [], [.ctor "C" [.var "x"]]), (.adt "T" [], [.ctor "C" [.wild]]), (.adt "T" [], [])]
+
+#guard fullCases.all fun (t, ps) => !(full tab t ps && !covers tab t ps)
+
 /-! ### Values: `matches`, `ValTy`, `PatTy` -/
 
 #guard Pat.matches (pJust (.int 1)) (.ctor "Just" [.int 1])
@@ -125,7 +163,7 @@ def boolProduct : List Pat :=
 #guard Pat.matches .unit .unit
 
 example : ValTy tab (.ctor "Just" [.int 1]) (maybeOf .int) :=
-  ⟨_, _, rfl, by decide, rfl, by simp [ValsTy, ValTy, instTy, tab, tabOf, checkTypes]⟩
+  ⟨_, _, rfl, by decide, rfl, rfl, rfl, by simp [ValsTy, ValTy, instTy, tab, tabOf, checkTypes]⟩
 
 example : ValTy tab .opq (.arr [.int] .int .pure) := rfl
 example : ¬ ValTy tab .opq .int := by simp [ValTy, Ty.isOpaque]

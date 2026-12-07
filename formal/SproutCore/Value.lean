@@ -12,8 +12,9 @@ proofs read.
 namespace SproutCore
 
 /-- A value. `opq` is a value the model does not look inside: a function, or a value at a generic
-position (a type variable, or an unresolved `.mv` at match time, as in
-`fn f(x) = match x with | Just _ -> 1 | Nothing -> 0`). -/
+position (a type variable, or an unresolved `.mv` at match time). In
+`fn f(x) = match x with | Just _ -> 1 | Nothing -> 0` the scrutinee `Maybe 'm` is made of `ctor`
+values; the payload under `Just` is the one at a generic position, and is `opq`. -/
 inductive Val where
   | int (n : Nat)
   | bool (b : Bool)
@@ -33,7 +34,8 @@ def Ty.isOpaque : Ty → Bool
 mutual
 /-- `ValTy tab v t`: `v` is a value of the resolved type `t`. A constructor value is typed by
 the lookups `covers` makes: `n` is declared, `c` is one of its constructors, and the fields have
-the field types of `c` at the arguments of `t`. The recursion is on the value, not on the type: a
+the field types of `c` at the arguments of `t`. As in `PatTy`, `c` builds `n` and `t` has the
+declared number of arguments, so a pattern that fits `t` and a value of `t` agree on the table. The recursion is on the value, not on the type: a
 field type of a recursive declared type is not smaller than the type. -/
 def ValTy (tab : Table) : Val → Ty → Prop
   | .int _, .int => True
@@ -42,8 +44,8 @@ def ValTy (tab : Table) : Val → Ty → Prop
   | .unit, .unit => True
   | .tup vs, .tup ts => ValsTy tab vs ts
   | .ctor c vs, .adt n args =>
-    ∃ ti ci, tab.type? n = some ti ∧ c ∈ ti.ctors ∧ tab.ctor? c = some ci ∧
-      ValsTy tab vs (ci.fields.map (instTy args.toArray))
+    ∃ ti ci, tab.type? n = some ti ∧ c ∈ ti.ctors ∧ tab.ctor? c = some ci ∧ ci.ty = n ∧
+      args.length = ci.nparams ∧ ValsTy tab vs (ci.fields.map (instTy args.toArray))
   | .opq, t => t.isOpaque = true
   | _, _ => False
 
