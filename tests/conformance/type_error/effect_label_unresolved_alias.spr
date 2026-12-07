@@ -1,0 +1,9 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 13: a label whose qualification finds no effect stays as
+# written, and the canonical-name check reports it rather than letting `nosuch.Gfx` mean
+# whatever a module named `nosuch` declares.
+
+fn spin() -> Unit !{nosuch.Gfx} = ()
+
+fn main() -> Unit !{IO} = print("x")

@@ -1,0 +1,8 @@
+module main
+
+# effect_label_canonical_spelling.spr with the label written bare.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn spin() -> Unit !{Gfx} = draw()

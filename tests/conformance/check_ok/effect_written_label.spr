@@ -1,0 +1,34 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 13: a declared label is written in any effect annotation,
+# qualified through an import alias (`gfx.Gfx`) or bare through a selective import (`Gfx`).
+
+import effectfix.gfx as gfx
+import effectfix.gfx (Gfx)
+
+# A declaration's row.
+fn spin() -> Unit !{gfx.Gfx} = gfx.draw_cube(1.0, 2.0, 3.0, 0.5)
+
+# An arrow parameter's row.
+fn apply(f: Int -> Unit !{gfx.Gfx}) -> Unit !{gfx.Gfx} = f(1)
+
+# A thunk's row.
+fn run_thunk(t: () -> Unit !{gfx.Gfx}) -> Unit !{gfx.Gfx} = t()
+
+# A lambda parameter's annotation.
+fn via_lambda() -> Unit !{gfx.Gfx} = (\ (g: Int -> Unit !{gfx.Gfx}) -> g(1))(\n -> spin())
+
+# A class method, an instance of it, and a function constrained by it.
+class Draw t
+  fn draw(x: t) -> Unit !{gfx.Gfx}
+
+instance Draw Int
+  fn draw(x: Int) -> Unit !{gfx.Gfx} = gfx.draw_cube(1.0, 2.0, 3.0, 0.5)
+
+fn draw_twice(x: a) -> Unit !{gfx.Gfx} where Draw a =
+  do
+    draw(x)
+    draw(x)
+
+# The same label, bare.
+fn frames() -> Int !{Gfx} = gfx.frame_count()

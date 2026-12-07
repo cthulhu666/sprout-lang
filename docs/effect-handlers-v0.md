@@ -1845,7 +1845,8 @@ the rule 2 class below; labels in the Lean model (`docs/lean-model-v0.md` stage 
    question for S3b's message, and soundness no longer rests on the check that
    `docs/effect-subsumption-v0.md` §6.0 twice failed to close. The parser's rule 9 check
    (`parser.first_unknown_effect_label`) stops reading `effect_label_is_known` and tests
-   `name == "IO"` itself until S3b, so `!{NOPE}` stays a parse error.
+   `name == "IO"` itself until S3b, so `!{NOPE}` stays a parse error. S3b-2 moves the check to
+   resolution (item 13).
 2. *One canonical order.* `effect_row` and `effect_of_names` sort and deduplicate: labels `IO`
    first, then by qualified name (§6.1); source variables by name, then generated ones by their
    numeric suffix, so `$e9` precedes `$e10` and the variable a message names does not depend on
@@ -2121,8 +2122,8 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
    final types to the checker, so the bundler hands each module's private labels and exported
    values to a pass after type checking, on every path that runs the full check; the REPL question
    path and the report phases skip it. In S3b-1 a label reaches an exported type only through
-   inference, so the check reads values; once S3b-2 makes labels writable, an exported type, alias
-   or constructor field that names a private label must be checked too.
+   inference, so the check reads values; S3b-2 adds an exported type alias, and a constructor
+   field through the constructor's value, which a written label can now reach.
 7. *Stateful locals are roots.* §6.10's premise 1 fails for a local that holds state, which a
    later write changes after a call read it. Every local binder — `let`, a `let` pattern, `do`'s
    `<-` and `let`, a match arm, a comprehension generator — makes its binding a call-closing root,
@@ -2203,7 +2204,10 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
 13. *Rule 9 lifted, labels resolved.* The parser admits any name whose spelling makes it a label
     (`types.effect_label_is_known`), dotted or not, keeps rejecting a repeated name, and still reads
     every `!{…}` in one place. This also makes rule 8's hint writable: a declared-pure body that
-    performs an operation is told to add `!{main.Gfx}`, which S3b-1 cannot parse. The bundler qualifies each label through the effect namespace in
+    performs an operation is told to add `!{Gfx}`, the label as the reported declaration's module
+    writes it. One of another module is bare too, followed by "(`Gfx` is `m`'s effect: write it
+    through `m`'s import alias, or import it by name)", once per label; `IO` prints as it always
+    did. The bundler qualifies each label through the effect namespace in
     `qualify_type_expr`'s arrow, thunk and `TypeEffect` arms and the effect slots of `FnDecl`,
     `ExternFnDecl`, class methods and instance methods; `IO` and variables pass unchanged. A label
     that resolves to no effect is reported by `unresolved_in_type`, which both `unresolved_in_decl`
@@ -2212,8 +2216,12 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     label must be `IO` or a name the resolver produced, as `guard_canonical` checks values: a label
     a missed position leaves as written (`g.Gfx`, `Gfx`) is reported there rather than meaning
     whatever a module named `g` declares. A row mixing a label with a variable stays rejected by the
-    checker's "declares the effect row" message (non-goal 3). Item 6's private-label check extends
-    to exported types, aliases and constructor fields, which a written label can now reach.
+    checker's "declares the effect row" message (non-goal 3). A canonical spelling written out
+    (`!{main.Gfx}` inside `main`, or another module's `!{other.Gfx}`) is rejected as a canonical
+    value or type name is: `canonical_names` holds every effect, and the message is
+    `source.canonical_name_message`. Item 6's
+    private-label check extends to an exported type alias, read from its declaration, and to an
+    exported constructor field, read from the constructor's value: both can now hold a written label.
 
     `docs/effect-subsumption-v0.md` §6.0 put rule 9 in the parser because a missed position then
     let `IO` through as a variable. Since S3a a label that escapes resolution is a closed row no
@@ -2302,7 +2310,10 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
   - `check_ok/effect_written_label` (`!{gfx.Gfx}` on a declaration, an arrow, a lambda parameter,
     a `where` constraint and a class method);
   - `type_error/effect_unknown_label*`, moved; `effect_label_unresolved_alias` (a missed
-    qualification caught by the canonical check); `effect_label_in_main`,
+    qualification caught by the canonical check); `effect_label_gap_hint` (the hint, applied);
+    `effect_label_canonical_spelling` (`main.Gfx` inside `main`); in `package_resolution`, a
+    foreign label's hint with its note and a foreign canonical spelling, each with a fixed form
+    (`scripts/package_resolution_gate.sh`); `effect_label_in_main`,
     `effect_label_in_extern`, `effect_instance_var_over_class` (also through an alias),
     `effect_mixed_row_written` (`!{IO, Gfx, e}`);
   - §6.5's nine shapes again with a label in place of `IO`.

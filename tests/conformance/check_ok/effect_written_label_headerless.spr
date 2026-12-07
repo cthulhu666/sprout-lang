@@ -1,0 +1,12 @@
+# effect-handlers-v0.md §6.15 item 13: a headerless file's module is `$entry`, so its bare
+# label `Gfx` is written as itself and means `$entry.Gfx`.
+
+effect Gfx
+  fn draw_cube(x: Double, y: Double) -> Unit
+  fn frame_count() -> Int
+
+fn spin() -> Unit !{Gfx} = draw_cube(1.0, 2.0)
+
+fn apply(f: Int -> Unit !{Gfx}) -> Unit !{Gfx} = f(1)
+
+fn frames() -> Int !{Gfx} = frame_count()

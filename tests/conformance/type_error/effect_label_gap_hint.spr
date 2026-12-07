@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 13: rule 8's hint names a label that now parses and resolves,
+# so the edit it suggests is one the fixed file below applies.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn spin() -> Unit = draw()
+#~^ ERROR

@@ -1,0 +1,13 @@
+module main
+
+# An effect annotation names a declared effect, `IO`, a variable, or nothing. `NOPE` is
+# a label no module declares, so resolution reports it (effect-handlers-v0.md §6.15 item 13).
+#
+# It once parsed as an effect VARIABLE, which is why this is a hole rather than a wart: every
+# rule that exempts variables exempted it. Rejecting the annotation and closing the laundering
+# are separate claims — the latter is effect_unknown_label_launders.spr.
+
+fn plain(n: Int) -> Int !{NOPE} = n + 1
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(plain(1)))

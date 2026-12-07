@@ -1,0 +1,7 @@
+module main
+import demo.effect_foreign as gfx
+
+# effect-handlers-v0.md §6.15 item 13: rule 8's hint writes a label of another module bare and
+# says how to reach it, since `demo.effect_foreign.Gfx` is not a spelling the user may write.
+
+fn spin() -> Unit = gfx.draw()

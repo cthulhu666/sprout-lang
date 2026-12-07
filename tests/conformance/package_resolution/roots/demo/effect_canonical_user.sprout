@@ -1,0 +1,6 @@
+module demo.effect_canonical_user
+
+# Writes another module's label in its canonical spelling, from a module that does not import
+# it (app_effect_canonical_foreign.spr).
+
+fn spin() -> Unit !{demo.effect_foreign.Gfx} = ()

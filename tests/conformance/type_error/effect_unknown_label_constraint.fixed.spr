@@ -1,0 +1,13 @@
+module main
+
+# effect_unknown_label_constraint.spr with the constraint written without a row.
+
+class Enumish a
+  fn ord(v: a) -> Int
+
+instance Enumish Int
+  fn ord(v: Int) -> Int = v
+
+fn tagged(x: a) -> Int where Enumish a = ord(x)
+
+fn main() -> Unit !{IO} = print(int_to_string(tagged(1)))

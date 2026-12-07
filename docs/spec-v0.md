@@ -3028,8 +3028,8 @@ Effect note for v0:
    an unused second variable violates it just as a used one does. Write the same
    variable on every effect-polymorphic parameter instead.
 
-   An annotation is a single concrete effect (`!{IO}`), a single effect variable
-   (`!{e}`), the empty row `!{}`, or omitted. The last two both mean purity:
+   An annotation is a single effect label (`!{IO}`, or a declared effect, §8.7), a single
+   effect variable (`!{e}`), the empty row `!{}`, or omitted. The last two both mean purity:
    `!{}` spells it explicitly and an omitted annotation is sugar for it where the
    declaration writes a return type. A
    multi-label row — `!{IO, e}`, `!{a, b}` — is not a form this section defines
@@ -3043,16 +3043,18 @@ Effect note for v0:
    against it, and a declaration with no return type that names two effect variables in its
    parameters is rejected although its row is inferred.
 
-   **A label that is not a concrete effect this version defines is ill-formed**,
-   not an effect variable. `IO` is the only such label in v0. A lowercase name is
-   a variable; anything else — `!{NOPE}` — is rejected **where the annotation is
-   read**, which is one place, so every position that can carry one is covered:
-   a return type, a parameter, a *lambda* parameter, a record field, a
-   constructor payload, an alias, a `where` constraint and a class method
-   signature alike. A decoded module interface is checked separately, at its own
-   boundary. Without this the rule above has a one-token opt-out: an unrecognised
-   label would parse as a variable, bind against everything, and carry IO through
-   a pure signature unchallenged.
+   **A written label is `IO` or a declared effect.** A name that does not start lowercase
+   is a label, and it names an effect declared in this module or imported (§8.7), written
+   bare (`Gfx`) or through an import alias (`gfx.Gfx`), resolved as a type name is. Its
+   canonical spelling (`main.Gfx`) is rejected as a canonical type name is (§3), and a rule 8
+   hint prints the label as the reported declaration's module can write it. A
+   lowercase name is a variable. A label no declaration supplies — `!{NOPE}` — is rejected
+   where names are resolved, with "unknown effect `NOPE` in `f`: nothing in scope declares
+   that name", in every position that can carry one: a return type, a parameter, a *lambda*
+   parameter, a record field, a constructor payload, an alias, a `where` constraint and a
+   class method signature alike. A decoded module interface is checked separately, at its
+   own boundary. An unresolved label is rejected rather than read as a variable, which
+   would bind against everything and carry IO through a pure signature unchallenged.
 
    **An annotation attaches to the innermost arrow, and parentheses do not move
    it.** In `a -> b -> C !{IO}` the effect belongs to `b -> C`, and
@@ -3227,8 +3229,8 @@ Effect note for v0:
 > >
 > > Adjacent rather than a boundary, and **closed 2026-09-09**: an unrecognised effect
 > > label used to parse as an effect *variable*, so `!{NOPE}` type-checked and laundered
-> > through an unchecked variable. Rule 9 now rejects it where the annotation is read, in
-> > every position one may be written.
+> > through an unchecked variable. Rule 9 now rejects it, in every position one may be
+> > written: a label no declaration supplies is an error where names are resolved.
 > >
 > > A further boundary escaped when this correction was first written (2026-09-07): a
 > > zero-arg call on a local callee, `let t = io_thunk in t()`. The nullary type collapse
@@ -3289,11 +3291,11 @@ Effect note for v0:
 >   parameter's arrow that neither the method's row nor its result names (rule 8's note above). The
 >   *stored-position* clause —
 >   an effect variable may not sit in a record field, constructor payload or `wrap` body.
->   And the *well-formed-label* clause — a label that is not a concrete effect this version
->   defines is ill-formed rather than a variable. Unlike the other two it is decided where
->   the annotation is READ rather than from a declared signature, so it covers positions no
->   declaration walk reaches: a lambda parameter, and a class method signature, which
->   records no effect report at all. The signature-not-body distinction is normative for the
+>   And the *well-formed-label* clause — a label no declaration supplies is an error rather
+>   than a variable. Unlike the other two it is decided where names are resolved rather than
+>   from a declared signature, so it covers positions no declaration walk reaches: a lambda
+>   parameter, and a class method signature, which records no effect report at all. The
+>   signature-not-body distinction is normative for the
 >   first two clauses, because the two questions
 >   have different answers in both directions: a signature naming two variables whose body
 >   never combines them infers no row and would pass an inference-side check, while two
@@ -3333,10 +3335,9 @@ Effect note for v0:
 >    callback's variable, so that a caller's `!{IO}` function is rejected although the body
 >    would take it.
 >
->    This licenses nothing about which labels may be *written*. An effect label that is
->    not `IO` is ill-formed (rule 9) and is rejected where the annotation is read —
->    otherwise the acceptance above is an opt-out, since an unrecognised label would
->    parse as a variable and inherit it.
+>    This licenses nothing about which labels may be *written*. A label no declaration
+>    supplies is an error (rule 9) — otherwise the acceptance above is an opt-out, since an
+>    unresolved label would be read as a variable and inherit it.
 >
 > Enforcement runs as a pass over the whole program rather than aborting at the first
 > offending declaration, so a codebase adopting it sees every gap in one compile.
@@ -5112,6 +5113,11 @@ without the other. `import m as g` reaches them as `g.Gfx` and `g.draw_cube`. A 
 `(Gfx)` binds the label and its operations, as naming a class binds its methods; an operation may
 also be named alone.
 
+A label is written in any effect annotation (§7 rule 9): bare (`!{Gfx}`) where it is declared or
+imported selectively, and through an alias as `!{g.Gfx}`. The name resolves as a type name does,
+through the module's own declarations, its imports and its aliases. A label nothing in scope
+declares is rejected (`unknown effect`).
+
 An effect declared in a file with no `module` header belongs to the file's synthetic module, and is
 a label like any other.
 
@@ -5138,8 +5144,9 @@ that is not exported may perform the label: only an exported type is judged. A l
 module reached this module through an import, so that module exported it. A file with no
 `module` header is a module like any other.
 
-Labels cannot yet be written in annotations (§7 rule 9), so today a label reaches a type only
-through inference: an exported function with no return type that calls the operation.
+A label reaches a type through inference, as in `ticks` above, or written in an annotation (§7
+rule 9). The same rule judges an exported type alias and an exported constructor field, whose
+written row names a label the module does not export.
 
 ### Compilation
 
