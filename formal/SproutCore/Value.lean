@@ -35,8 +35,9 @@ mutual
 /-- `ValTy tab v t`: `v` is a value of the resolved type `t`. A constructor value is typed by
 the lookups `covers` makes: `n` is declared, `c` is one of its constructors, and the fields have
 the field types of `c` at the arguments of `t`. As in `PatTy`, `c` builds `n` and `t` has the
-declared number of arguments, so a pattern that fits `t` and a value of `t` agree on the table. The recursion is on the value, not on the type: a
-field type of a recursive declared type is not smaller than the type. -/
+declared number of arguments, so a pattern that fits `t` and a value of `t` agree on the table.
+The recursion is on the value, not on the type: a field type of a recursive declared type is not
+smaller than the type. -/
 def ValTy (tab : Table) : Val → Ty → Prop
   | .int _, .int => True
   | .bool _, .bool => True
