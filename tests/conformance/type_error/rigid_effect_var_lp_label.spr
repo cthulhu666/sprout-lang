@@ -1,0 +1,15 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, shape `lp` over a label: the lambda calls `f`, so its
+# arrow performs the rigid `!{e}`, but the declared result arrow is pure. The error is
+# reported at the lambda (spec-v0.md §7).
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn lp(f: Unit -> Unit !{e}) -> (Unit -> Unit) = \u -> f(u)
+#~^ ERROR
+
+fn drawn() -> Unit !{Gfx} = emit("x")
+
+fn main() -> Unit !{IO} = print("ok")

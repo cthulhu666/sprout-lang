@@ -1,0 +1,15 @@
+module main
+import demo.instance_reach_class as irc
+
+# Instance form of the same rule: the body performs the effect of the class's module, which
+# `main` can write only through the import alias, so the report ends with that note.
+
+type C = C
+
+instance irc.Speaker C
+  fn speak(x: C) -> Int =
+    do
+      irc.beep()
+      1
+
+fn main() -> Unit !{IO} = print("ok")

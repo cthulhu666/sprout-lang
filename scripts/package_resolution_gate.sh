@@ -447,6 +447,18 @@ expect_clean "effect hint: the hint applied through the import alias checks clea
   "effect hint: the suggested edit, written through the alias, was rejected" \
   --package-root "$PKG_ROOT" "$FIX/app_effect_foreign_hint_fixed.spr"
 
+# An instance's report names the instance, not a module: the reach note reads the module the
+# instance is DECLARED in, not the class's. `main` writes its own `Own` bare, so no note;
+# the class module's `Beep` is reached through the alias, so it gets one.
+expect_has "effect hint: an instance performing its own module's label gets no reach note" \
+  "effect hint: expected no note for the instance module's own label" \
+  '`instance speak(main.C)` performs Own but is declared pure — add `!{Own}` after its return type (spec-v0.md §7 rule 8)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_instance_reach_own.spr"
+expect_has "effect hint: an instance performing its class module's label gets that module's note" \
+  "effect hint: expected the class module's note" \
+  '`instance speak(main.C)` performs Beep but is declared pure — add `!{Beep}` after its return type (`Beep` is `demo.instance_reach_class`'"'"'s effect: write it through `demo.instance_reach_class`'"'"'s import alias, or import it by name) (spec-v0.md §7 rule 8)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_instance_reach_class_module.spr"
+
 # A module writing another module's label canonically, one it does not import, is rejected as a
 # canonical value or type name is; the fixed form reaches the label through an import alias.
 expect_has "effect canonical: a foreign label's canonical spelling is rejected" \

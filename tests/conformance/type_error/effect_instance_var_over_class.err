@@ -1,0 +1,1 @@
+instance method `run` of instance Run Box has type `(Box, Unit -> Unit !{e}) -> Unit !{e}`, but class Run declares `(Box, Unit -> Unit !{Gfx}) -> Unit !{IO}` for this head. A call dispatches through the class signature, so the method takes and returns what the class says (spec-v0.md §8.5).

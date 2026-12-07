@@ -15,7 +15,7 @@ fn pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
 fn report_in(name: String, declared: types.Effect, inferred: types.Effect) -> unifier.EffectReport =
   unifier.EffectReport(name, declared, inferred, pos(),
                        types.scheme_quantified(Nil, types.type_int(), declared, Nil),
-                       Nil, unifier.RowWritten, unifier.NoFault)
+                       Nil, unifier.RowWritten, unifier.NoFault, types.module_of(name))
 
 fn report(declared: types.Effect, inferred: types.Effect) -> unifier.EffectReport =
   report_in("f", declared, inferred)
@@ -144,7 +144,7 @@ fn main() -> Unit !{IO} =
       "`f` performs IO, but a use in its binding group requires a pure function (spec-v0.md §7)"),
     check_eq("a label over a group cap",
       text(unifier.GapGroupCap("m.Gfx", Nil, false)),
-      "`f` performs m.Gfx, but a use in its binding group requires a pure function (spec-v0.md §7)"),
+      "`f` performs Gfx, but a use in its binding group requires a pure function (spec-v0.md §7)"),
     check_eq("a variable over a group cap",
       text(unifier.GapGroupCap("e", ["IO"], true)),
       "`f` performs `!{e}`, but a use in its binding group allows only `!{IO}`"
@@ -155,10 +155,16 @@ fn main() -> Unit !{IO} =
         ++ " (spec-v0.md §5.2) — move the call into `main` or a function"),
     check_eq("a top-level let that performs a label",
       let_text(types.effect_row(["m.Gfx"], Nil)),
-      "top-level `let x` performs m.Gfx when its module loads, but top-level bindings must be pure"
+      "top-level `let x` performs Gfx when its module loads, but top-level bindings must be pure"
         ++ " (spec-v0.md §5.2) — move the call into `main` or a function"),
     check_eq("a top-level let with only a variable is still reported as IO",
       let_text(types.effect_var("e")),
       "top-level `let x` performs IO when its module loads, but top-level bindings must be pure"
-        ++ " (spec-v0.md §5.2) — move the call into `main` or a function")
+        ++ " (spec-v0.md §5.2) — move the call into `main` or a function"),
+    # A type prints its arrows' labels bare, as it prints its type names.
+    check_eq("an arrow's label prints bare",
+      types.type_to_string(types.display_consts(
+        types.TFunc(types.type_int(), types.TThunk(types.type_int(), types.effect_row(["m.Gfx"], Nil)),
+                    types.effect_row(["IO", "m.Gfx"], Nil), types.OwnConsume))),
+      "Int -> () -> Int !{Gfx} !{IO, Gfx}")
   ])

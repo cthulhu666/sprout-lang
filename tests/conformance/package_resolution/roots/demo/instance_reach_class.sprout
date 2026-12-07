@@ -1,0 +1,10 @@
+module demo.instance_reach_class
+
+# A class and an effect of its own, for the instance reach-note fixtures
+# (app_instance_reach_own.spr, app_instance_reach_class_module.spr).
+
+export effect Beep
+  fn beep() -> Unit
+
+export class Speaker a
+  fn speak(x: a) -> Int

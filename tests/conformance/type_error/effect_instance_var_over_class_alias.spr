@@ -1,0 +1,20 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 17: `effect_instance_var_over_class.spr` with the class's
+# callback behind a type alias.
+
+effect Gfx
+  fn frame_count() -> Int
+
+type alias Cb = Unit -> Unit !{Gfx}
+
+type Box = Box
+
+class Run t
+  fn run(k: t, f: Cb) -> Unit !{IO}
+
+instance Run Box
+#~^ ERROR
+  fn run(k: Box, f: Unit -> Unit !{e}) -> Unit !{e} = f(())
+
+fn pure_caller(b: Box, f: Cb) -> Unit = run(b, f)

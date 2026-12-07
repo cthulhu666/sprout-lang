@@ -1,0 +1,38 @@
+module main
+
+# Where a class passes an `!{e}` callback, an instance that takes it at a variable of
+# its own stands for the class, whatever the variable is named and wherever it falls.
+# `Named` spells the instance's variable like the class's and takes the class's `!{Gfx}`
+# callback at it too, and is pure under the class's row; `Ordered` and `Mirrored` are one
+# program with the parameters in opposite orders, calling the callback.
+# Each class method's row is its own variable `e`, the only one its parameter arrows
+# may name (effect-handlers-v0.md §6.15 item 8).
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+type Box = Box
+
+class Named t
+  fn named(k: t, g: Int -> Int !{e}, f: Int -> Int !{Gfx}) -> Int !{e}
+
+instance Named Box
+  fn named(k: Box, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int = 1
+
+class Ordered t
+  fn ordered(k: t, f: Int -> Int !{e}, g: Int -> Int !{e}) -> Int !{e}
+
+instance Ordered Box
+  fn ordered(k: Box, f: Int -> Int !{d}, g: Int -> Int !{d}) -> Int !{d} = f(2)
+
+class Mirrored t
+  fn mirrored(k: t, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int !{e}
+
+instance Mirrored Box
+  fn mirrored(k: Box, g: Int -> Int !{d}, f: Int -> Int !{d}) -> Int !{d} = f(3)
+
+fn main() -> Unit !{IO} =
+  do
+    print(int_to_string(named(Box, \n -> n, \n -> n)))
+    print(int_to_string(ordered(Box, \n -> n, \n -> n)))
+    print(int_to_string(mirrored(Box, \n -> n, \n -> n)))

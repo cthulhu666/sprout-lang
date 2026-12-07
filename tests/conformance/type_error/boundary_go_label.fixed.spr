@@ -1,0 +1,12 @@
+module main
+
+# boundary_go_label.spr with the hint applied.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn go(f, x) = f(x)
+
+fn p() -> Unit !{Gfx} = go(\s -> emit(s), "hi")
+
+fn main() -> Unit !{IO} = print("ok")

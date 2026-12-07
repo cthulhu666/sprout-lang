@@ -1,0 +1,13 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, shape `sneak` over a label: a declared `!{e}` is rigid
+# in its body, so a body that performs `Gfx` is not covered by it. A caller instantiates `e`
+# at pure and would get a pure call that draws (spec-v0.md §7 rule 8).
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn sneak() -> Unit !{e} = emit("x")
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

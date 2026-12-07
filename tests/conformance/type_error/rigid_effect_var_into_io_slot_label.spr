@@ -1,0 +1,14 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5, `!{e}` passed into a `!{Gfx}` slot: the slot does not
+# name `e`, so it would take a function performing any label (spec-v0.md §7).
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn run_gfx(g: Unit -> Unit !{Gfx}) -> Unit !{Gfx} = g(())
+
+fn h(f: Unit -> Unit !{e}) -> Unit !{e} = run_gfx(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

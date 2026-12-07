@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 17: an instance method's `!{e}` is not within a class row
+# `!{IO}` over a `!{Gfx}` callback. Through the class, `e` is bound to `Gfx`, which no
+# handler of `pure_caller` covers.
+
+effect Gfx
+  fn frame_count() -> Int
+
+type Box = Box
+
+class Run t
+  fn run(k: t, f: Unit -> Unit !{Gfx}) -> Unit !{IO}
+
+instance Run Box
+#~^ ERROR
+  fn run(k: Box, f: Unit -> Unit !{e}) -> Unit !{e} = f(())
+
+fn pure_caller(b: Box, f: Unit -> Unit !{Gfx}) -> Unit = run(b, f)

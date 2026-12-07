@@ -1,0 +1,10 @@
+module main
+
+# `rigid_effect_var_sneak_label.spr` with its error's hint applied.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn sneak() -> Unit !{Gfx} = emit("x")
+
+fn main() -> Unit !{IO} = print("ok")
