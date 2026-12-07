@@ -1,0 +1,10 @@
+module main
+
+# effect_private_label_exported_ctor.spr for a wrap: an exported wrap whose constructor is
+# exported, over a type whose row names a label its module does not export.
+
+effect Tick
+  fn tick() -> Int
+
+export wrap Hook (..) = Unit -> Unit !{Tick}
+#~^ ERROR

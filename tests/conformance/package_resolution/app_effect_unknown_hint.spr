@@ -1,0 +1,7 @@
+module main
+import demo.effect_foreign as gfx
+
+# The module is imported but the label is not written through it: it exports `Gfx`, so the
+# unknown-effect message names it.
+
+fn spin() -> Unit !{Gfx} = gfx.draw()

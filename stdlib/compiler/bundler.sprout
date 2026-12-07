@@ -2835,53 +2835,70 @@ fn unresolved_in_decl(decl: ast.Decl, declared: Dict String String) -> Maybe Str
 # Which module exports a name spelled like this one. The unresolved name is bare
 # (`TestState`), the declared one is qualified (`stdlib.test.TestState`), so the
 # match is on the last segment and the answer is the prefix. Runs only on the
-# error path, so the linear scan costs nothing in a successful compile.
-fn exporting_module(name: String, declared_names: List String) -> Maybe String =
+# error path, so the linear scan costs nothing in a successful compile. Only a module that
+# exports the name and can be imported is an answer: not a `$`-named one (a headerless entry).
+fn exporting_module(name: String, declared_names: List String, exported: Dict String String) -> Maybe String =
   match declared_names with
   | Nil -> Nothing
   | Cons d rest ->
       if string.after_last_dot(d) == string.after_last_dot(name) && str_find(d, ".") != -1
-      then Just(str_slice(d, 0, str_len(d) - str_len(string.after_last_dot(d)) - 1))
-      else exporting_module(name, rest)
+         && dict_member(d, exported) && !string.starts_with("$", d)
+      then Just(types.module_of(d))
+      else exporting_module(name, rest, exported)
 
-fn unknown_effect_message(label: String, place: String, declared: Dict String String) -> String =
+# Every canonical name a module exports as a type, class or effect label.
+fn exported_type_names(all_symbols: Dict String ModuleSymbols) -> Dict String String =
+  fold(add_exported_type_names, dict_empty(), vec_to_list(dict_values(all_symbols)))
+
+fn add_exported_type_names(acc: Dict String String, s: ModuleSymbols) -> Dict String String =
+  fold(add_exported_name, acc, vec_to_list(dict_values(merge_type_exports(s) ++ sym_effects(s).exported)))
+
+fn add_exported_name(acc: Dict String String, canonical: String) -> Dict String String =
+  dict_set(canonical, canonical, acc)
+
+fn unknown_effect_message(label: String, place: String, declared: Dict String String,
+                          exported: Dict String String) -> String =
   if source.is_canonical_marked(label) then source.canonical_name_message(label)
   else
     match exporting_module(label, list_filter(\n -> dict_get(n, declared) == Just(effect_kind),
-                                              vec_to_list(dict_keys(declared)))) with
+                                              vec_to_list(dict_keys(declared))), exported) with
     | Nothing -> base
     | Just mod_name ->
         base ++ ". `" ++ mod_name ++ "` exports it — add it to that module's import list"
   where base = "unknown effect `" ++ label ++ "` in " ++ place ++ ": nothing in scope declares that name"
 
 # `place` is where the name was written: a declaration, in backticks, or the expression.
-fn unresolved_type_message(name: String, place: String, declared: Dict String String) -> String =
+fn unresolved_type_message(name: String, place: String, declared: Dict String String,
+                           exported: Dict String String) -> String =
   if string.starts_with(unknown_label_prefix, name)
-  then unknown_effect_message(string.drop(string.length(unknown_label_prefix), name), place, declared)
+  then unknown_effect_message(string.drop(string.length(unknown_label_prefix), name), place, declared, exported)
   else if string.starts_with(source.canonical_marker, name)
   then source.canonical_name_message(name)
   else if dict_get(name, declared) == Just(effect_kind)
   then `\`${string.after_last_dot(name)}\` is an effect, not a type, in ${place} — an effect names operations, not values, so write a type here`
   else
-    match exporting_module(name, vec_to_list(dict_keys(declared))) with
+    match exporting_module(name, vec_to_list(dict_keys(declared)), exported) with
     | Nothing -> base
     | Just mod_name ->
         base ++ ". `" ++ mod_name ++ "` exports it — add it to that module's import list"
   where base = "unknown type `" ++ name ++ "` in " ++ place ++ ": nothing in scope declares that name"
 
-fn find_unresolved_type(decls: List ast.Decl, declared: Dict String String) -> Maybe(source.SourcePos, String) =
-  ast.first_decl_error(unresolved_type_error(declared, _), decls)
+fn find_unresolved_type(decls: List ast.Decl, declared: Dict String String,
+                        exported: Dict String String) -> Maybe(source.SourcePos, String) =
+  ast.first_decl_error(unresolved_type_error(declared, exported, _), decls)
 
-fn unresolved_type_error(declared: Dict String String, d: ast.Decl) -> Maybe String =
-  map(unresolved_type_message(_, "`" ++ decl_display_name(d) ++ "`", declared), unresolved_in_decl(d, declared))
+fn unresolved_type_error(declared: Dict String String, exported: Dict String String,
+                         d: ast.Decl) -> Maybe String =
+  map(unresolved_type_message(_, "`" ++ decl_display_name(d) ++ "`", declared, exported),
+      unresolved_in_decl(d, declared))
 
 # The declared set is now the whole story. It used to be widened with an
 # "ambient" list — the prelude's exported names, re-read from source, because a
 # preludeless bundle did not declare them while the checker still knew them. With
 # the prelude unconditional (collect_modules), its types are declared in the
 # bundle like any other module's, so there is nothing left to compensate for.
-fn validate_type_names(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
-  find_unresolved_type(decls, declared_type_names(decls, dict_empty()))
+fn validate_type_names(decls: List ast.Decl, exported: Dict String String) -> Maybe(source.SourcePos, String) =
+  find_unresolved_type(decls, declared_type_names(decls, dict_empty()), exported)
 
 # ---------------------------------------------------------------------------
 # A one-constructor type whose constructor is named after a type in scope
@@ -3023,7 +3040,7 @@ fn make_bundle_or_err(modules: List ParsedModule, entry_path: String, roots: mod
       match validate_qualified_decls(qualified) with
       | Just (pos, err_msg) -> BundleErr(pos, "[assert] qualify_decl: " ++ err_msg)
       | Nothing ->
-          match validate_type_names(qualified) with
+          match validate_type_names(qualified, exported_type_names(names.all_symbols)) with
           | Just (pos, err_msg) -> BundleErr(pos, err_msg)
           | Nothing ->
             match find_one_ctor_clash(modules, names.all_symbols, roots, names.canonical, names.prelude, names.externs,
@@ -3228,7 +3245,8 @@ fn qualify_question(question: ast.Expr, entry_path: String, roots: module_loader
       qualified = qualify_expr(ctx, Nil, question)
       declared = declared_type_names(list_flat_map(\m -> m.decls, names.qualified), dict_empty())
       Nothing = unresolved_in_expr(qualified, declared)
-        else Just name -> QuestionBundleErr(pos, unresolved_type_message(name, "the expression", declared))
+        else Just name -> QuestionBundleErr(pos, unresolved_type_message(name, "the expression", declared,
+                                                                         exported_type_names(names.all_symbols)))
   in QuestionBundleOk(bundled, qualified)
 
 # ---------------------------------------------------------------------------

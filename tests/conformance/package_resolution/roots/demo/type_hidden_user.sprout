@@ -1,0 +1,5 @@
+module demo.type_hidden_user
+
+# Writes the name of `demo.type_hidden`'s private type (app_type_unknown_private.spr).
+
+fn peek(s: Secret) -> Int = 0

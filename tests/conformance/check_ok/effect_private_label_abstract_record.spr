@@ -1,0 +1,15 @@
+module main
+
+# An exported record or wrap WITHOUT `(..)` hides its fields, so a private label in one is not
+# reachable by an importer. A private alias, record or wrap using the label is accepted likewise.
+
+effect Tick
+  fn tick() -> Int
+
+export type Box = (f: Unit -> Unit !{Tick})
+export wrap Hook = Unit -> Unit !{Tick}
+
+type alias Inner = Unit -> Unit !{Tick}
+type alias Outer = List Inner
+type Pair (..) = (f: Unit -> Unit !{Tick})
+wrap Local (..) = Unit -> Unit !{Tick}

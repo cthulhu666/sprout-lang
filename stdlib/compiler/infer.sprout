@@ -238,7 +238,7 @@ fn lookup_type_var(name: String, local_vars: Dict String types.Type) -> types.Ty
 # name collides with a key. The
 # prefixes live in types (alias_fn_prefix, alias_param_prefix) because resolve reads
 # the same keys back.
-fn alias_fn_key(name: String, arity: Int) -> String =
+export fn alias_fn_key(name: String, arity: Int) -> String =
   types.alias_fn_prefix ++ name ++ ":" ++ int_to_string(arity)
 
 # Keyed by alias as well as position, so that an alias body which expands
@@ -14900,12 +14900,12 @@ fn instance_method_effect_error(class_name: String, method: ast.InstanceMethodIm
 fn class_row_message(name: String, class_name: String, class_eff: types.Effect) -> String =
   types.effect_row_undefined_message(
     "class method `" ++ class_name ++ "." ++ method_display(name) ++ "`",
-    class_row_text(class_name, class_eff))
+    class_row_text(class_eff)) ++ class_param_var_notes(class_name, class_eff)
 
-# The method's row as its class's module writes it.
-fn class_row_text(class_name: String, e: types.Effect) -> String =
+# The method's row, labels bare.
+fn class_row_text(e: types.Effect) -> String =
   if types.effect_is_pure(e) then "pure"
-  else "!{" ++ string.join(", ", list_map(types.own_bare(types.module_of(class_name), _), types.effect_names(e))) ++ "}"
+  else "!{" ++ types.written_labels(types.effect_names(e)) ++ "}"
 
 # A closed row with a label other than `IO` is written on the parameter's arrow as it stands;
 # a pure, variable or `IO` row takes `!{IO}`.
@@ -14921,15 +14921,21 @@ fn class_param_var_notes(class_name: String, class_eff: types.Effect) -> String 
   types.reach_notes(types.module_of(class_name), types.effect_labels(class_eff))
 
 fn class_param_var_message(name: String, class_name: String, class_eff: types.Effect, v: String) -> String =
-  `class method \`${class_name}.${method_display(name)}\` names the effect variable \`!{${v}}\` on a parameter's arrow, which neither the method's row (${class_row_text(class_name, class_eff)}) nor its result names, so a call through the class would perform \`${v}\` behind it, as \`io_apply\` does (spec-v0.md §7 rule 8) — write ${class_param_var_hint(class_eff)} on the parameter's arrow in place of \`!{${v}}\`${class_param_var_notes(class_name, class_eff)}`
+  `class method \`${class_name}.${method_display(name)}\` names the effect variable \`!{${v}}\` on a parameter's arrow, which neither the method's row (${class_row_text(class_eff)}) nor its result names, so a call through the class would perform \`${v}\` behind it, as \`io_apply\` does (spec-v0.md §7 rule 8) — write ${class_param_var_hint(class_eff)} on the parameter's arrow in place of \`!{${v}}\`${class_param_var_notes(class_name, class_eff)}`
 
 fn instance_effect_message(name: String, class_name: String, inst_eff: types.Effect,
                            class_eff: types.Effect) -> String =
   "effect mismatch in instance method `" ++ method_display(name) ++ "` of class `" ++ class_name
-    ++ "`: declared " ++ types.effect_to_string(types.display_effect(inst_eff)) ++ ", but the class declares "
-    ++ types.effect_to_string(types.display_effect(class_eff))
+    ++ "`: declared " ++ row_apart(inst_eff, class_eff) ++ ", but the class declares "
+    ++ row_apart(class_eff, inst_eff)
     ++ ". A call dispatches through the class signature, so an instance may promise less"
     ++ " effect than its class, never more — spec-v0.md §7 rule 8."
+
+# A row with its labels bare, then a note for each that shares a bare name with a label of `other`.
+fn row_apart(e: types.Effect, other: types.Effect) -> String =
+  if types.effect_is_pure(e) then "pure"
+  else "!{" ++ types.written_labels(types.effect_names(e)) ++ "}"
+    ++ types.labels_apart_note(types.effect_names(e), types.effect_names(e) ++ types.effect_names(other))
 
 fn register_instance_marker(constraint: ast.TypeConstraint, env: Dict String types.Scheme) -> Dict String types.Scheme =
   match constraint with

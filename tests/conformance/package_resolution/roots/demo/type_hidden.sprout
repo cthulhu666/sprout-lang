@@ -1,0 +1,5 @@
+module demo.type_hidden
+
+# A type that is not exported (app_type_unknown_private.spr).
+type Secret =
+  | MkSecret Int

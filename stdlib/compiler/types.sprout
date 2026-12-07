@@ -798,19 +798,34 @@ export fn effect_labels(e: Effect) -> List String =
 # prints (`IO`, `IO, Gfx`).
 export fn effect_labels_text(labels: List String) -> String = written_labels(labels)
 
-# A label is printed as its declaration's module can write it: bare. One of another module
-# also gets a note on how to reach it, since its canonical spelling is rejected
-# (docs/effect-handlers-v0.md §6.15 item 13). `IO` and a label with no module print as they are.
+# Labels joined by their bare names, as a type name prints. The reach note for a label of
+# another module is added by `reach_notes`.
 export fn written_labels(labels: List String) -> String =
   string.join(", ", list_map(string.after_last_dot, labels))
+
+# A label of `labels` whose bare name a different label of `context` shares is a twin.
+fn label_has_twin(context: List String, label: String) -> Bool =
+  module_of(label) != "" && any(\o -> o != label && string.after_last_dot(o) == string.after_last_dot(label), context)
+
+# `written_labels` in prose, where a twin also names its module: "Gfx (from `m`)".
+export fn written_labels_prose(labels: List String, context: List String) -> String =
+  string.join(", ", list_map(prose_label(context, _), labels))
+
+fn prose_label(context: List String, label: String) -> String =
+  if label_has_twin(context, label)
+  then string.after_last_dot(label) ++ " (from `" ++ module_of(label) ++ "`)"
+  else string.after_last_dot(label)
+
+# The note that follows a code span of bare labels: " (`Gfx` from `m`)" per twin, empty if none.
+export fn labels_apart_note(labels: List String, context: List String) -> String =
+  string.join("", list_map(twin_note, list_filter(label_has_twin(context, _), list_dedup(labels))))
+
+fn twin_note(label: String) -> String =
+  " (`" ++ string.after_last_dot(label) ++ "` from `" ++ module_of(label) ++ "`)"
 
 export fn module_of(name: String) -> String =
   if str_find(name, ".") == -1 then ""
   else str_slice(name, 0, str_len(name) - str_len(string.after_last_dot(name)) - 1)
-
-# A name of the module `own` prints bare; any other keeps its canonical spelling.
-export fn own_bare(own: String, label: String) -> String =
-  if own != "" && module_of(label) == own then string.after_last_dot(label) else label
 
 # The note after a label of a module other than `own`, which writes it.
 export fn reach_note(own: String, label: String) -> String =

@@ -1,0 +1,6 @@
+module demo.effect_unknown_user
+
+# Writes a label no module it imports declares. The entry file declares one of that name
+# (app_effect_unknown_entry.spr), which no module can import.
+
+fn spin() -> Unit !{Gfx} = ()

@@ -1,0 +1,13 @@
+module main
+import demo.effect_twin_a as a
+import demo.effect_twin_b as b
+
+# Two modules each export an effect `Gfx`. `Rw`'s parameter is invariant (read and written), so
+# a `Rw` of functions performing `a.Gfx` is not one of functions performing `b.Gfx`: the
+# exact-match message must tell the two apart.
+
+type Rw t = Rw(t -> Unit, () -> t)
+
+fn take(r: Rw (Int -> Unit !{b.Gfx})) -> Int = 1
+
+fn go(r: Rw (Int -> Unit !{a.Gfx})) -> Int = take(r)

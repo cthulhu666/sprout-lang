@@ -1,0 +1,11 @@
+module main
+
+# effect_private_label_exported_alias.spr when the row is reached through another alias: the
+# expanded type is judged, not the right-hand side as written.
+
+effect Tick
+  fn tick() -> Int
+
+type alias Inner = Unit -> Unit !{Tick}
+export type alias Hook = List Inner
+#~^ ERROR

@@ -1,0 +1,6 @@
+module main
+import demo.effect_foreign as gfx
+
+# app_effect_unknown_hint.spr with the label written through the import alias.
+
+fn spin() -> Unit !{gfx.Gfx} = gfx.draw()

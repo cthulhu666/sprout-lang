@@ -1,0 +1,10 @@
+module main
+
+# effect_private_label_exported_ctor.spr for a record: an exported record whose constructor
+# and fields are exported, and whose field row names a label its module does not export.
+
+effect Tick
+  fn tick() -> Int
+
+export type Box (..) = (f: Unit -> Unit !{Tick})
+#~^ ERROR

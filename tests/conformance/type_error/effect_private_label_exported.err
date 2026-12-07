@@ -1,1 +1,1 @@
-exported `main.ticks` performs `main.Tick`, which its module does not export, so an importer could neither name nor handle it — write `export effect Tick`
+exported `ticks` performs `Tick`, which its module does not export, so an importer could neither name nor handle it — write `export effect Tick`

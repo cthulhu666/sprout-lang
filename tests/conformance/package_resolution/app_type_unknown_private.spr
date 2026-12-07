@@ -1,0 +1,8 @@
+module main
+import demo.type_hidden
+import demo.type_hidden_user
+
+# `Secret` is declared by `demo.type_hidden` without `export`, so that module is not a fix
+# the unknown-type message may offer.
+
+fn main() -> Unit !{IO} = print("x")

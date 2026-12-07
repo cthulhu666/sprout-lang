@@ -1,0 +1,9 @@
+import demo.effect_unknown_user
+
+# A headerless entry file is `$entry`, which no module can import, so the unknown-effect
+# message must not say it exports `Gfx`.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn main() -> Unit !{IO} = print("x")

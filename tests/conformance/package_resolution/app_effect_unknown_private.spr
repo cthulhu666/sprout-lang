@@ -1,0 +1,8 @@
+module main
+import demo.effect_hidden
+import demo.effect_hidden_user
+
+# `Hidden` is declared by `demo.effect_hidden` without `export`, so that module is not a fix
+# the unknown-effect message may offer.
+
+fn main() -> Unit !{IO} = print("x")
