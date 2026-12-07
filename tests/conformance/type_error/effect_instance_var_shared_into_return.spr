@@ -1,0 +1,15 @@
+module main
+
+# An instance's `!{e}` is one variable across its signature. The callback takes the class's
+# `!{IO}`, so the returned arrow carries it, while the class promises a pure function back.
+
+class Pick a
+  fn pick(x: a, f: Int -> Int !{IO}) -> (Int -> Int)
+
+type Box = Box
+
+instance Pick Box
+#~^ ERROR
+  fn pick(x: Box, f: Int -> Int !{e}) -> (Int -> Int !{e}) = f
+
+fn main() -> Unit !{IO} = print("x")

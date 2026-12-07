@@ -375,7 +375,7 @@ a perform (§7) stays so that a missed channel fails loudly.
   pure arrow.
 - `fn mk() -> (Unit -> Unit !{e}) = …` — a variable in a returned arrow.
 - `fn io_apply(g: Unit -> Unit !{e}) -> Unit !{IO} = g(())` — a call through a variable parameter
-  under `!{IO}`. Sound today, since `e` ranks below `IO` (`types.effect_declared_rank`); after rows
+  under `!{IO}`. Sound today, since `e` ranks below `IO` (`types.effect_declared_at_most`); after rows
   it lets `main` call `io_apply(\u -> draw_cube(…))`.
 - An instance method declaring `!{e}` whose body performs `IO` or a label, under a class method
   declaring `!{e}` — the class/instance form spec §7 rule 8 and effect-subsumption §8 leave open.
@@ -564,12 +564,12 @@ either becomes row-aware with a test, or rejects a row explicitly.
 
 | Site | Assumes |
 |---|---|
-| `types.effect_label_is_known`, `effect_of_names`, `effect_row`, `effect_var` | Only `IO` is a label: `effect_of_names` files any other name as a variable, so `!{Gfx}` would bind anything, and the strict builders reject a label among the variables |
+| `types.effect_label_is_known`, `effect_of_names`, `effect_row`, `effect_var` | A label is told by its spelling (S3a): a well-formed variable name is a variable and every other name is a label, so `!{Gfx}` is a closed row and binds nothing; the strict builders still reject a label among the variables |
 | `iface_codec.decode_effect_row_at` | A row is two lists, labels then variables (interface v16); the label list admits `IO` alone until S3b, and the variable list holds well-formed variable names |
 | `types.effect_shape` and its callers | Four cases, with `IO` the top effect; `ShapeClosed` holds any closed row of labels and judges each as a set (S3a) |
 | `types` free effect variables and instantiation | Row labels other than `IO` are variables, renamed at instantiation |
-| `types.effect_declared_rank`, `effect_is_io`, `effect_is_pure` | pure < variable < `IO` |
-| `types` effect rendering | Labels, then variables, each in written order |
+| `types.effect_declared_at_most`, `effect_declared_comparable`, `effect_is_io`, `effect_is_pure` | pure < variable < `{IO}`, replacing `effect_declared_rank` (S3a): closed rows by inclusion, a variable below `{IO}` alone, so a variable against any other closed row is unordered and left to `arrows_flow` (§6.14 item 7) |
+| `types` effect rendering | Canonical order (S3a): `IO` first, then labels by name; source variables, then generated ones by length and name |
 | `unifier.exact_effect_meet`, `exact_var_meet` | A row judged by its parts (S2b): against pure its `IO` label rejects and each member must be pure; against `IO` a rigid member rejects; a rigid variable takes only itself, or a row of itself and flexible members, pinned to it; two rows reject a rigid member the other side lacks, unless that side has a flexible one |
 | `unifier.effect_slot_error`, `bounds_clash` | A row declines; `effect_slot_meet` has judged every row with something to judge, so only a pure value in a row slot arrives |
 | `unifier.apply_effect_subst` | Resolves a row member by member (S2b); `IO` keeps a variable beside it, as `infer.merge_effects` does |
@@ -583,7 +583,7 @@ either becomes row-aware with a test, or rejects a row explicitly.
 | `unifier` gap report (`effect_report_is_gap`) | Under `!{IO}`, a performed rigid variable is a gap with or without `IO` also performed; under pure, `IO` is reported first (S2b) |
 | `infer.merge_effects` | `IO` absorbs pure and `IO`, not a variable: `IO` beside a variable is a row, so a rigid `e` is not covered by `IO` (S2b). `unifier.generalize` keeps the variable beside `IO` in a scheme, so a row that mixes them is what a caller instantiates (§6.14) |
 | `infer.any_effect_var`, `effect_apart`, `effect_label_list`, `label_as` | No labels besides `IO` |
-| `infer` instance-vs-class effect check | Skips any row |
+| `infer` instance-vs-class effect check | Skips any row, and a variable against a label, which `arrows_flow` judges (S3a, §6.14 item 7) |
 | `infer.first_class_method_row` | Rejects any row in a class signature; a class method may now declare `!{Gfx}` |
 | `checker` effect annotation checks | Labels are `IO` or variables |
 | `typed_ast.callee_is_pure`, read by `bce` and `cse_census` | A call is pure or `IO`; a perform must count as impure |
@@ -1859,8 +1859,9 @@ the rule 2 class below; labels in the Lean model (`docs/lean-model-v0.md` stage 
    variable rejects any label; `record_upper` caps a rigid variable by a row that does not name
    it, labels included. Errors name the label.
 5. *Gaps carry labels.* `performs_io` becomes the set of labels performed and not declared.
-   `EffectGap`'s IO variants take the label: `GapLabel L` (under pure or a closed row without
-   it), `GapLabelUnderVar L v`, and `GapVarUnderRow v R` in place of `GapVarUnderIO`. The group
+   `EffectGap`'s IO variants take the label: `GapLabel L` (under pure), `GapLabelUnderRow L R`
+   (under a closed row without it), `GapLabelUnderVar L v`, and `GapVarUnderRow v R` in place of
+   `GapVarUnderIO`. The group
    cap and `names_fit` name the label they found.
 6. *Mixed rows stay in schemes.* `collapse_io_row` and `collapse_io_rows` are deleted; `mk`
    commits `(a -> b !{v}) -> a -> b !{IO, v}`, and `h` is rejected by rule 8's existing message.
@@ -1872,14 +1873,22 @@ the rule 2 class below; labels in the Lean model (`docs/lean-model-v0.md` stage 
    drawing `mk` unable to take a printing callback with no signature to say otherwise.
 7. *Rule 9's helpers read closed rows.* `effect_is_row` means a row that mixes labels with a
    variable or holds two variables; a closed row of labels is an annotation (§6.6).
-   `effect_declared_rank` keeps a variable below `{IO}` and nowhere else: a closed row holding
-   any other label is unranked against a variable, and the instance-vs-class check
-   (`instance_method_effect_error`) declines it as it declines a row today. A variable below
-   every closed row would be the `IO`-is-top rule §6.1 removes: with labels writable, a class
-   method `fn run(x: t, f: Int -> Unit !{IO}) -> Unit !{Gfx}` would admit an instance
-   `fn run(x: T, f: Int -> Unit !{e}) -> Unit !{e} = f(1)`, whose call through the class is typed
-   `!{Gfx}` and prints. S3b decides that comparison with its premise — every row the class's
-   parameters admit is inside the class's row — and a test.
+   `effect_declared_at_most` and `effect_declared_comparable` keep a variable below `{IO}` and
+   nowhere else: a closed row holding any other label has no order against a variable, and the
+   instance-vs-class check (`instance_method_effect_error`) declines it as it declines a row
+   today. A variable below every closed row would be the `IO`-is-top rule §6.1 removes: with
+   labels writable, a class method `fn run(x: t, f: Int -> Unit !{IO}) -> Unit !{Gfx}` would
+   admit an instance `fn run(x: T, f: Int -> Unit !{e}) -> Unit !{e} = f(1)`, whose call through
+   the class is typed `!{Gfx}` and prints. The signature check judges that pair instead:
+   `arrows_flow` takes each method's own row as a position after the result, the instance's as
+   the actual and the class's as the expected, in the one effect substitution as the
+   parameters, and an effect variable is one per side and name across all of them. The callback
+   gives the instance's `e` the floor `IO`, which does not fit under `Gfx`, so the signatures
+   mismatch, and the message prints both rows. A class's variable is flexible in that check, so
+   a class row `!{e}` beside an `!{IO}` callback stays accepted until class variables are rigid.
+   The same sharing rejects an instance that returns its callback's `!{e}` arrow where the class
+   promises a pure one (`type_error/effect_instance_var_shared_into_return`), which each
+   variable occurrence of its own accepted before.
 8. *Type expressions read back from types.* `typed_ast.effect_label_list`, the effect half of
    `type_to_type_expr`, writes every name of the row, labels and variables, and loses its `IO`
    special case. Its readers are the alias reader (`resolve.alias_marker`), which the stored
@@ -1959,6 +1968,11 @@ it; the builder adds a sort on every construction. `just rooting-cost-gate` and
   callback; `apply_noisy` likewise;
 - `parse_error/effect_annotation_repeated{,_var}`: `!{IO, IO}` and `!{e, e}` stay rejected, by
   the parser now (the checker rejected them on master);
+- `test_instance_own_row.spr`: an instance method's own row against the class's, built as
+  syntax with `m.Gfx`; `type_error/effect_instance_var_shared_into_return`: the same sharing
+  through an arrow the method returns, reachable with `IO`; `test_effect_label_messages.spr`
+  and `test_effect_labels.spr` pin `GapLabelUnderRow` and the invariant-position message whose
+  sides hold the same labels;
 - the `effect_var_via_alias_*` and `unknown effect` fixtures (pass on master), unchanged;
 - `--emit-iface` then `--check-iface` for `mk`, whose scheme holds `{IO, v}`;
 - existing tests whose premise S3a removes, each rewritten to the new rule:
@@ -2143,7 +2157,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S2c-3 rows keep variables, §6.2's checks~~ | **Landed** (#955). §6.10: a call closes what no root reaches; no floor read at `if` or a branch. §6.11: ceilings as rows, rule 3 at every write and binding, bounds carried into rows, exact both ways, rule 0, the peer join writes no effect, a negative-only top-level `let` variable reads as its ceiling; master's bindings kept | §6.10's and §6.11's tests, including one per meet cell |
 | ~~S2c-3b deferred field reads~~ | **Landed** (#975). §6.12: the discharge meets the field as a value and keeps its effect substitution in all four `finish_field_obligations` callers, the report after it; a call through a pending read gets a fresh effect variable; pending reads are roots; reads of one receiver share a variable | §6.12's tests |
 | ~~S2c-4 group boundary and removals~~ | **Landed** (#989). §6.13: floors as rows and aliases only, `freshen_one`, the unknown callee's fresh variable (§6.9, §6.11); threading within a group, the row placeholder, the boundary judgment, the commit read, the inferred row in `TFnDecl`, a sibling's rigid variable; spec and the Lean model's inferred case | §6.13's tests; census re-run |
-| S3a labels in the typing | §6.14: a label told by its spelling, canonical order, `ShapeClosed`, §6.2's rules for every label, gaps carrying labels, mixed rows kept in schemes, rule 9's helpers on closed rows, keys and mangling, interface v16. No syntax; verdicts change only in §6.14's Compatibility classes | §6.14's tests; census |
+| ~~S3a labels in the typing~~ | **Landed** (#992). §6.14: a label told by its spelling, canonical order, `ShapeClosed`, §6.2's rules for every label, gaps carrying labels, mixed rows kept in schemes, rule 9's helpers on closed rows, keys and mangling, interface v16. No syntax; verdicts change only in §6.14's Compatibility classes | §6.14's tests; census |
 | S3b `effect` declarations | `effect` declarations (parser, `token.is_decl_keyword`, layout, formatter, lint, tree-sitter), labels qualified as type names are, rule 9 (§6.6) lifted, the interface's effect table, §6.4's `main` and §6.5's extern rule for labels, §6.7's call-closing row, §6.8's declaration errors. A module performing a declared label is rejected outside `--phase check` with "effect handlers are not compiled yet" until S5. Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | conformance per rule and per premise, failing before the change; §6.5's shapes again with labels |
 | S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |

@@ -2115,7 +2115,8 @@ effect-report-smoke: bootstrap-from-seed
   fi
   # `mk` commits `IO` beside its quantified variable (effect-handlers-v0.md §6.14), which an
   # interface writes as a two-list row, labels then variables, and the round trip above reads.
-  if ! grep -qE 'NamedScheme [A-Za-z0-9_.]*mk \(Scheme \([^)]*\) \(\$e[0-9]+\).*\(EffectRow \(IO\) \(\$e[0-9]+\)\)' "$TMPD/iface"; then
+  # The row's variable is the scheme's quantified one (the backreference), not any `$eN`.
+  if ! grep -qE 'NamedScheme [A-Za-z0-9_.]*mk \(Scheme \([^)]*\) \((\$e[0-9]+)\).*\(EffectRow \(IO\) \(\1\)\)' "$TMPD/iface"; then
     echo "effect-report-smoke: 'mk' lost the variable beside IO in its row:" >&2
     tr ')' ')\n' < "$TMPD/iface" | grep -A2 -E "NamedScheme ${Q}mk" >&2
     failed=$((failed + 1))

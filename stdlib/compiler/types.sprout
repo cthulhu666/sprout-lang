@@ -33,7 +33,7 @@ export fn effect_row(labels: List String, vars: List String) -> Effect =
   | ([], []) -> EffectPure
   | _ ->
       match filter(\l -> !effect_label_is_known(l), labels) ++ filter(effect_label_is_known, vars) with
-      | [] -> EffectRow(canonical_names(label_key, labels), canonical_names(var_key, vars))
+      | [] -> EffectRow(canonical_names(label_key, label_before, labels), canonical_names(var_key, var_before, vars))
       | [bad | _] -> misfiled_effect_name(bad)
 
 # Names in any order, filed by `effect_label_is_known`.
@@ -54,16 +54,30 @@ fn label_key(name: String) -> (Int, String) =
 fn var_key(name: String) -> ((Int, Int), String) =
   if string.starts_with("$", name) then ((1, str_len(name)), name) else ((0, 0), name)
 
-# Already sorted and unique is the common case: one pass, no allocation.
-fn canonical_names(key: local String -> k, names: List String) -> List String where Ord k =
-  if is_ascending(key, names) then names
+# `label_key` order, strictly, without building the keys.
+fn label_before(a: String, b: String) -> Bool =
+  b != "IO" && (a == "IO" || compare(a, b) < 0)
+
+# `var_key` order, strictly, without building the keys.
+fn var_before(a: String, b: String) -> Bool =
+  let generated_a = string.starts_with("$", a)
+      generated_b = string.starts_with("$", b)
+  in if generated_a != generated_b then generated_b
+     else if !generated_a then compare(a, b) < 0
+     else str_len(a) < str_len(b) || (str_len(a) == str_len(b) && compare(a, b) < 0)
+
+# Already sorted and unique is the common case: one pass, no allocation. `before` is
+# `key`'s strict order.
+fn canonical_names(key: local String -> k, before: String -> String -> Bool,
+                   names: List String) -> List String where Ord k =
+  if is_ascending(before, names) then names
   else drop_adjacent_repeats(sort_by(key, names))
 
-fn is_ascending(key: local String -> k, names: List String) -> Bool where Ord k =
+fn is_ascending(before: String -> String -> Bool, names: List String) -> Bool =
   match names with
   | [a | rest] ->
       match rest with
-      | [b | _] -> compare(key(a), key(b)) < 0 && is_ascending(key, rest)
+      | [b | _] -> before(a, b) && is_ascending(before, rest)
       | [] -> true
   | [] -> true
 
@@ -809,7 +823,7 @@ export fn effect_declared_at_most(inner: Effect, outer: Effect) -> Bool =
 #
 # A row, and a variable against a closed row other than `{IO}`, have no order: neither is
 # within the other. Callers ask `effect_declared_comparable` first and decline otherwise —
-# rule 9 owns a row, and S3b decides the label case.
+# rule 9 owns a row, and `infer.arrows_flow` judges the label case.
 export fn effect_declared_comparable(a: Effect, b: Effect) -> Bool =
   match (effect_shape(a), effect_shape(b)) with
   | (ShapeRow _ _, _) -> false

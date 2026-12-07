@@ -221,6 +221,7 @@ fn gap_verdict(gap: unifier.EffectGap) -> String =
   | unifier.NoGap -> "GAP"
   | unifier.GapLabel _ -> "GAP"
   | unifier.GapLabelUnderVar _ _ -> "GAP"
+  | unifier.GapLabelUnderRow _ _ -> "GAP"
   | unifier.GapVarUnderPure _ -> "GAP"
   | unifier.GapVarUnderRow _ _ -> "GAP"
 

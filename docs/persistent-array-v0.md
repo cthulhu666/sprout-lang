@@ -520,7 +520,7 @@ buffer cannot escape. Two designs follow: A with a `Local` effect, B without one
 | Piece | Where | Size |
 |---|---|---|
 | A third effect, pure ⊑ `Local` ⊑ `IO` | `types.Effect` has `EffectPure`, `EffectIO`, rows and variables; the parser rejects any label but `IO` (`types.effect_label_is_known`) | ~35–45 functions across `types`, `unifier`, `infer`, `checker`, `parser`, `iface_codec`; ~60% new match arms |
-| … of which the risk | bounded effect variables (`unifier.record_lower`, `record_upper`) hold one value per side; `infer.merge_effects` cannot reduce `Local` with a variable; `types.effect_declared_rank` is a total order | a rework of the code whose earlier fixes [effect-subsumption-v0.md](effect-subsumption-v0.md) §6.4a–§6.5d record |
+| … of which the risk | bounded effect variables (`unifier.record_lower`, `record_upper`) hold one value per side; `infer.merge_effects` cannot reduce `Local` with a variable; `types.effect_declared_at_most` orders the pairs `effect_declared_comparable` admits and no others | a rework of the code whose earlier fixes [effect-subsumption-v0.md](effect-subsumption-v0.md) §6.4a–§6.5d record |
 | `local` on a data parameter | `linear_check.bad_modifier_here` rejects it; the escape walk is by name | ~20 lines, two fixtures, spec §5.8 |
 | `local` on a lambda's parameter, walk over lambda bodies | `infer.seed_param_modes` seeds `borrowing` only; the walk runs from `infer.fn_linear_gate`, which skips a body with no written mode | ~80–150 lines; a missed gate means the walk never runs. Shares the work with BACKLOG P1's `once` fix |
 | Reads that cannot alias the buffer | the walk fails a field read or `match` on the buffer | small with an opaque type and trusted externs |

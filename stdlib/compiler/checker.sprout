@@ -236,6 +236,7 @@ export fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
      | unifier.NoGap -> gap_rule8_text(r, gap)
      | unifier.GapLabel _ -> gap_rule8_text(r, gap)
      | unifier.GapLabelUnderVar _ _ -> gap_rule8_text(r, gap)
+     | unifier.GapLabelUnderRow _ _ -> gap_rule8_text(r, gap)
      | unifier.GapVarUnderPure _ -> gap_rule8_text(r, gap)
      | unifier.GapVarUnderRow _ _ -> gap_rule8_text(r, gap)
 
@@ -267,6 +268,9 @@ fn gap_clause(gap: unifier.EffectGap) -> String =
   | unifier.GapLabelUnderVar l v ->
       "` performs " ++ l ++ " but declares only `!{" ++ v ++ "}` — write `!{" ++ l ++ "}` in place of `!{"
         ++ v ++ "}`"
+  | unifier.GapLabelUnderRow l held ->
+      "` performs " ++ l ++ " but declares only `!{" ++ types.effect_labels_text(held) ++ "}` — add `" ++ l
+        ++ "` to it"
   | unifier.GapVarUnderPure v ->
       "` performs the effect variable `!{" ++ v ++ "}` but is declared pure — add `!{" ++ v
         ++ "}` after its return type"

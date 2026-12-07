@@ -20,6 +20,9 @@ fn ref_of(e: types.Effect) -> types.Type =
 fn rigid(name: String, written: String) -> Dict String types.Effect =
   dict_set("@rigid:" ++ name, types.effect_var(written), dict_empty())
 
+fn floored(name: String, floor: types.Effect) -> Dict String types.Effect =
+  dict_set("@lo:" ++ name, floor, dict_empty())
+
 fn directional(state: Dict String types.Effect, slot: types.Effect, actual: types.Effect) -> unifier.Unified =
   unifier.unify_actual_expected(unifier.no_variances(), dict_empty(), state, arrow(actual), arrow(slot))
 
@@ -166,6 +169,17 @@ fn main() -> Unit !{IO} =
       message(directional(rigid("q", "f"), types.effect_var("q"), types.effect_io)), old_io_rigid),
     check_eq("pure and IO in an invariant position",
       message(exact(dict_empty(), types.effect_pure, types.effect_io)), old_exact_io_pure),
+
+    # Both sides hold IO; the flexible variable's floor is what fails, so purity is not the
+    # complaint.
+    check_eq("agreeing labels with a failing bound are not blamed on purity",
+      names(message(exact(floored("f", gfx()), types.effect_row(["IO"], ["f"]), types.effect_io)), "pure"),
+      false),
+    check_eq("agreeing labels with a failing bound name the bound",
+      message(exact(floored("f", gfx()), types.effect_row(["IO"], ["f"]), types.effect_io)),
+      "`Ref`'s type argument must match exactly (its parameter is invariant, spec-v0.md §7 rule 8):"
+        ++ " a function performing `!{IO}` and one whose open effect variable is bounded by `!{m.Gfx}`"
+        ++ " cannot stand for each other here"),
 
     # Messages for a label name it.
     check_eq("a label into pure",

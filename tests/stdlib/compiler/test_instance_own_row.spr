@@ -1,0 +1,62 @@
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.string as string
+import stdlib.compiler.ast as ast
+import stdlib.compiler.infer as infer
+import stdlib.compiler.source as source
+import stdlib.compiler.unifier as unifier
+
+# An instance method's own effect row is judged against the class's in the signature check
+# (docs/effect-handlers-v0.md §6.14 item 7). No program can write `m.Gfx` yet, so the
+# declarations are built as syntax and read off `check_instance_method_signatures`.
+#
+# The class method is `run(k: t, g: Int -> Unit !{IO}) -> Unit !{<class row>}`; the
+# instance's takes its callback and row as written.
+
+fn pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn named(n: String) -> ast.TypeExpr = ast.TypeName(n)
+
+fn callback(effs: Maybe (List String)) -> ast.TypeExpr =
+  ast.TypeArrow(named("Int"), named("Unit"), effs, ast.ModeDefault)
+
+fn param(n: String, te: ast.TypeExpr) -> ast.Param = ast.Param(n, Just(te), ast.ModeDefault)
+
+fn class_decl(row: Maybe (List String)) -> ast.ClassMethodSig =
+  ast.ClassMethodSig("run", [param("k", named("t")), param("g", callback(Just(["IO"])))], named("Unit"), row,
+                     Nil, Nil)
+
+fn instance_decl(g_effs: Maybe (List String), row: Maybe (List String)) -> ast.Decl =
+  ast.InstanceDecl(ast.TypeConstraint("Run", [named("Box")]), Nil, Nil,
+                   [ast.InstanceMethodImpl("run", [param("k", named("Box")), param("g", callback(g_effs))],
+                                           Just(named("Unit")), row, Nil, Nil, ast.UnitExpr(pos()))],
+                   pos())
+
+# The signature check's message, or "ok".
+fn verdict(class_row: Maybe (List String), g_effs: Maybe (List String), row: Maybe (List String)) -> String =
+  let sigs = dict_set("Run", ("t", [class_decl(class_row)]), dict_empty())
+  in match infer.check_instance_method_signatures([instance_decl(g_effs, row)], sigs, dict_empty(),
+                                                  unifier.no_variances()) with
+     | Nothing -> "ok"
+     | Just (_, msg) -> msg
+
+fn rejected(v: String) -> Bool = v != "ok"
+
+fn main() -> Unit !{IO} =
+  run_suite("instance_own_row", [
+    check_true("a variable the callback pins to IO is not within a label's row",
+      rejected(verdict(Just(["m.Gfx"]), Just(["e"]), Just(["e"])))),
+    check_true("its message shows both rows",
+      string.contains("-> Unit !{e}", verdict(Just(["m.Gfx"]), Just(["e"]), Just(["e"])))
+        && string.contains("-> Unit !{m.Gfx}", verdict(Just(["m.Gfx"]), Just(["e"]), Just(["e"])))),
+    check_true("a row variable apart from the callback's is unconstrained",
+      !rejected(verdict(Just(["m.Gfx"]), Just(["d"]), Just(["e"])))),
+    check_true("a callback written IO leaves a row variable free",
+      !rejected(verdict(Just(["m.Gfx"]), Just(["IO"]), Just(["e"])))),
+    check_true("a callback declared pure does not take the class's IO arrow",
+      rejected(verdict(Just(["m.Gfx"]), Nothing, Just(["m.Gfx"])))),
+    check_true("a pure instance row under a label is ordered by the effect check, not here",
+      !rejected(verdict(Just(["m.Gfx"]), Just(["e"]), Nothing))),
+    check_true("a closed row under a variable is ordered by the effect check, not here",
+      !rejected(verdict(Just(["e"]), Just(["IO"]), Just(["IO"])))),
+    check_true("IO under IO is accepted", !rejected(verdict(Just(["IO"]), Just(["IO"]), Just(["IO"]))))
+  ])

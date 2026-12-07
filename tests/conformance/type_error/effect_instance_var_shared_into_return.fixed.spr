@@ -1,0 +1,11 @@
+module main
+
+class Pick a
+  fn pick(x: a, f: Int -> Int !{IO}) -> (Int -> Int !{IO})
+
+type Box = Box
+
+instance Pick Box
+  fn pick(x: Box, f: Int -> Int !{e}) -> (Int -> Int !{e}) = f
+
+fn main() -> Unit !{IO} = print("x")
