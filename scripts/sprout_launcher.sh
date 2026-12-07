@@ -53,11 +53,12 @@ compile() {
   "$clang" "$dir/prog.ll" "$prefix"/lib/sprout/runtime/*.o -O2 \
     -Wno-override-module -Wno-unused-command-line-argument \
     ${frameworks[@]+"${frameworks[@]}"} -o "$2"
+  rm -rf "$dir"
 }
 
-# Where `run` puts its binary: the user cache, since TMPDIR may be mounted noexec.
+# Where `run` keeps its binaries: the user cache, since TMPDIR may be mounted noexec.
 run_dir() {
-  local cache="${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/sprout"
+  local cache="${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/sprout/run"
   if mkdir -p "$cache" 2>/dev/null && [ -w "$cache" ]; then echo "$cache"; else echo "${TMPDIR:-/tmp}"; fi
 }
 
@@ -70,12 +71,17 @@ case "$cmd" in
   run)
     [ "$#" -ge 1 ] || { usage >&2; exit 2; }
     file="$1"; shift
-    bin="$(mktemp "$(run_dir)/run_XXXXXX")"
-    cleanup+=("$bin")
-    compile "$file" "$bin"
-    status=0
-    "$bin" "$@" || status=$?
-    exit "$status"
+    [ -f "$file" ] || { echo "sprout: no such file: $file" >&2; exit 1; }
+    # One binary per source path, replaced by rename so a copy already running is untouched.
+    # exec, not a child: the program gets Ctrl-C and SIGTERM itself, and its status is ours.
+    base="$(basename "$file")"
+    sum="$(printf '%s' "$(cd "$(dirname "$file")" && pwd)/$base" | cksum | cut -d' ' -f1)"
+    bin="$(run_dir)/${base%.*}-$sum"
+    tmp="$(mktemp "$bin.XXXXXX")"
+    cleanup+=("$tmp")
+    compile "$file" "$tmp"
+    mv -f "$tmp" "$bin"
+    exec "$bin" "$@"
     ;;
   build)
     [ "$#" -ge 1 ] || { usage >&2; exit 2; }

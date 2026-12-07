@@ -106,32 +106,55 @@
           };
         });
 
-      # `nix flake check`: the installed commands work outside the repo.
+      # `nix flake check`: the installed commands work outside the repo, from a clean
+      # environment (no stdenv variables, no SDKROOT), as after `nix shell`.
       checks = forAllSystems (pkgs:
-        let sprout = self.packages.${pkgs.stdenv.hostPlatform.system}.sprout; in {
-          smoke = pkgs.runCommand "sprout-smoke" { nativeBuildInputs = [ sprout ]; } ''
+        let
+          sprout = self.packages.${pkgs.stdenv.hostPlatform.system}.sprout;
+          path = lib.makeBinPath [ sprout pkgs.coreutils ];
+        in {
+          smoke = pkgs.runCommand "sprout-smoke" { } ''
             cd $(mktemp -d)
+            mkdir home
+            plain() { env -i PATH=${path} HOME=$PWD/home TMPDIR=$TMPDIR "$@"; }
+
             cp ${./examples/hello.sprout} hello.sprout
-            test "$(sprout run hello.sprout)" = "hello from sprout"
-            sprout build hello.sprout -o hello
+            test "$(plain sprout run hello.sprout)" = "hello from sprout"
+            plain sprout build hello.sprout -o hello
             test "$(./hello)" = "hello from sprout"
+
+            # `run` execs the program: its exit status and arguments pass through.
+            printf 'import stdlib.argv as argv\nfn main() -> Int !{IO} =\n  match argv.all() with\n  | Ok args -> list_length(args) + 40\n  | Err _ -> 1\n' > status.sprout
+            status=0; plain sprout run status.sprout a b || status=$?
+            test "$status" = 42
 
             # A sibling import resolves from the file's directory, not the current one.
             mkdir app
             printf 'module util\n\nexport fn greet() -> String = "hi from util"\n' > app/util.sprout
             printf 'import util\nfn main() -> Unit !{IO} =\n  print(util.greet())\n' > app/main.sprout
-            test "$(sprout run app/main.sprout)" = "hi from util"
-            test "$(CDPATH=/:. sprout run app/main.sprout)" = "hi from util"
+            test "$(plain sprout run app/main.sprout)" = "hi from util"
+            test "$(plain env CDPATH=/:. sprout run app/main.sprout)" = "hi from util"
+
+            # A program named like a stdlib module may import it: a file cannot import itself.
+            printf 'import json\nfn main() -> Unit !{IO} =\n  print(json.stringify(json.int(42)) |> result_with_default("?"))\n' > json.sprout
+            test "$(plain sprout run json.sprout)" = "42"
 
             # The default output drops any extension and never overwrites the source.
             cp hello.sprout greet.spr
-            sprout build greet.spr
+            plain sprout build greet.spr
             test "$(./greet)" = "hello from sprout"
             cp hello.sprout prog
-            if sprout build prog; then echo "build overwrote its source" >&2; exit 1; fi
+            if plain sprout build prog; then echo "build overwrote its source" >&2; exit 1; fi
             cmp -s prog hello.sprout
 
-            test "$(printf '1 + 2\n' | sprout repl)" = "3"
+            repl_out=$(printf '1 + 2\n' | plain sprout repl 2>&1) || true
+            if [ "$repl_out" != 3 ]; then echo "piped REPL printed: $repl_out" >&2; exit 1; fi
+
+            # sproutd exports the stdlib it found; REPL completion reads it (TAB crashed without).
+            root_out=$(printf '%s\n' 'import stdlib.env as env' \
+              'fn root() -> String !{IO} = match env.get("SPROUT_STDLIB_ROOT") with | Ok (Just r) -> r | _ -> "unset"' \
+              'print(root())' | plain sproutd 2>&1) || true
+            case "$root_out" in *${sprout}/bin/../stdlib*) ;; *) echo "REPL saw: $root_out" >&2; exit 1 ;; esac
             touch $out
           '';
         });

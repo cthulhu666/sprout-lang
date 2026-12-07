@@ -123,7 +123,9 @@ nix run github:cthulhu666/sprout-lang -- run hello.sprout     # compile and run 
 nix shell github:cthulhu666/sprout-lang                       # `sprout` and `sproutd` in this shell
 ```
 
-`sprout build <file> [-o out]` writes the native binary. Imports resolve from the file's
+`sprout build <file> [-o out]` writes the native binary. It links against the Nix store, so it
+runs on this machine until `nix-collect-garbage` removes that build; it is not a binary to copy
+elsewhere. `sprout run` keeps its binaries in `~/.cache/sprout/run`. Imports resolve from the file's
 directory: `import util` reads `util.sprout` beside it (which starts with `module util`), and
 `import lib.util` reads `lib/util.sprout`. A module may not share its first name segment with a
 stdlib module (`log`, `json`, `test`, …); the compiler says which one clashes.
