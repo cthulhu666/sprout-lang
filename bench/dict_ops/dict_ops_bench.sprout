@@ -6,7 +6,7 @@ module main
 #   a. `sets` `dict_set` calls over `keys` bound keys: nearly all replace a value (shape unchanged).
 #   b. `inserts` `set_insert` calls over a `range` of items: mostly absent, later ones present.
 #   c. `dict_remove` of every present key of a `keys`-entry dict, rebuilt `rebuilds` times, each
-#      round followed by removes of keys that are not bound.
+#      round also removing keys that are not bound from the half-emptied dict.
 #   d. `set_remove`, the same shape, over fewer keys and rounds.
 # Prints a deterministic checksum; run time is the harness's to measure.
 
@@ -42,8 +42,8 @@ fn add(i: Int, n: Int, seed: Int, names: Vec String, s: Set String) -> Set Strin
 fn fill(i: Int, n: Int, names: Vec String, d: Dict String Int) -> Dict String Int =
   if i >= n then d else fill(i + 1, n, names, dict_set(vec_get_or(i, "", names), i, d))
 
-# Removes the first `n` names in a seeded shuffle's order; the walk visits each key once because
-# `step` is coprime to `n`'s power of two.
+# Removes the first `n` names in a fixed-stride order (`i * step` mod `n`); it visits each once
+# because `step` is odd and `n` a power of two.
 fn drop(i: Int, n: Int, step: Int, names: Vec String, d: Dict String Int) -> Dict String Int =
   if i >= n then d
   else drop(i + 1, n, step, names, dict_remove(vec_get_or(cycle(i * step, n), "", names), d))
@@ -52,15 +52,16 @@ fn drop_set(i: Int, n: Int, step: Int, names: Vec String, s: Set String) -> Set 
   if i >= n then s
   else drop_set(i + 1, n, step, names, set_remove(vec_get_or(cycle(i * step, n), "", names), s))
 
-# `rounds` rounds of: fill a `n`-entry dict, remove every key, then remove the keys from `gone`
-# (never bound), which are no-ops. Returns the sum of the sizes seen mid-way, as a checksum.
+# `rounds` rounds of: fill a `n`-entry dict, remove every key, and remove the keys from `gone`
+# (never bound) from the half-emptied dict, so each no-op walks a populated tree. Returns the sum
+# of the sizes seen, as a checksum.
 fn dict_rounds(r: Int, rounds: Int, n: Int, names: Vec String, gone: Vec String, acc: Int) -> Int =
   if r >= rounds then acc
   else
     let full = fill(0, n, names, dict_empty())
         half = drop(0, n / 2, 2531, names, full)
         none = drop(0, n, 2531, names, half)
-        miss = drop(0, n, 2531, gone, none)
+        miss = drop(0, n, 2531, gone, half)
     in dict_rounds(r + 1, rounds, n, names, gone, acc + dict_size(half) + dict_size(miss))
 
 fn fill_set(i: Int, n: Int, names: Vec String, s: Set String) -> Set String =
@@ -72,7 +73,7 @@ fn set_rounds(r: Int, rounds: Int, n: Int, names: Vec String, gone: Vec String, 
     let full = fill_set(0, n, names, set_empty())
         half = drop_set(0, n / 2, 2531, names, full)
         none = drop_set(0, n, 2531, names, half)
-        miss = drop_set(0, n, 2531, gone, none)
+        miss = drop_set(0, n, 2531, gone, half)
     in set_rounds(r + 1, rounds, n, names, gone, acc + set_size(half) + set_size(miss))
 
 fn main() -> Unit !{IO} =

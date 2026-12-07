@@ -163,7 +163,8 @@ Bridge, step 1).
     returns the set; the `from_list` functions keep the first key; `++` and `set_union` keep the left key
     and `++` takes the right value. `String` keys cannot show it, so A1 tests what they can (values, sizes,
     order) and A2a adds `Double` keys, where `-0.0` and `0.0` are `Eq` and `Ord`-equal and print differently.
-  - **Absent-key remove** returns its input with no path copy: a member pre-check, as the C `map_remove` did.
+  - **Absent-key remove** returns its input with no path copy: one walk that answers `DictSame`
+    (A1 used a member pre-check, as the C `map_remove` did).
   - **Two behaviours become promises, tested:** ascending key order, and a stored `Int` equal to
     `LLONG_MIN` reads back as present (the C map's "absent" marker made `dict_get` miss it).
   - Removed: the 8 prelude `map_*` externs, `"Map"` in `bundler`, `infer` (`c_runtime_type_names`) and
@@ -286,6 +287,8 @@ same VM; base 6e67fc27 against head 7548c57c). Outputs equal, identical IR compi
 identical allocation. `dict_ops`: 1.962 to 1.730 s `sep` (-11.82%), 1.734 to 1.533 s `wp`
 (-11.59%). Every other gated row is within -1.58% to +0.99%, except `dict_update_string.sep` at
 +2.21% (ranges overlap, `wp` -0.24%): its IR is byte-identical in both trees, so that is noise.
+That run's `dict_ops` removed its never-bound keys from an empty tree; review then moved them onto
+the half-full one, so absent removes on a populated tree are not in these numbers.
 
 **If stage 1b or 2 fails**, stage 1a stands as the generic map, `Dict` stays the `String` map on
 C, and this doc records the numbers and the lever.
