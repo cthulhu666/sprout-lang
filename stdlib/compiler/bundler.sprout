@@ -477,8 +477,26 @@ fn import_spec_clash(importer: String, spec: module_loader.ImportSpec, roots: mo
          if !in_package then Nothing
          else
            do
-             in_stdlib <- module_exists(stdlib_file, load_env)
-             Just(clash_issue(importer, spec, in_stdlib, stdlib_file, package_file))
+             self_import <- is_same_file(importer, package_file)
+             if self_import then Nothing
+             else
+               do
+                 in_stdlib <- module_exists(stdlib_file, load_env)
+                 Just(clash_issue(importer, spec, in_stdlib, stdlib_file, package_file))
+
+# A file cannot import itself, so a package file that is the importer is no clash: the short
+# name means the stdlib module. Relative paths are made absolute against PWD, then normalised.
+fn is_same_file(importer: String, package_file: String) -> Bool !{IO} =
+  same_absolute(module_loader.repl_cwd(), importer, package_file)
+
+fn same_absolute(cwd: Maybe String, a: String, b: String) -> Bool =
+  match (absolute_in(cwd, a), absolute_in(cwd, b)) with
+  | (Just abs_a, Just abs_b) -> abs_a == abs_b
+  | _ -> false
+
+fn absolute_in(cwd: Maybe String, path: String) -> Maybe String =
+  if fs_path.is_absolute(path) then Just(fs_path.normalize(path))
+  else map(\dir -> fs_path.normalize(fs_path.join(dir, path)), cwd)
 
 # The first short import that the stdlib and the package root both claim. Runs on every
 # module's imports, memoised parse or not: the roots can change under a cached parse.

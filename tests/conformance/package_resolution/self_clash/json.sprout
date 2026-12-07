@@ -1,0 +1,9 @@
+import json
+
+# Named like stdlib `json` and importing `json`, under a package root that holds this file:
+# a file cannot import itself, so `json` is the stdlib module and there is no clash.
+
+fn main() -> Unit !{IO} =
+  match json.stringify(json.int(42)) with
+  | Ok text -> print(text)
+  | Err _ -> print("unreachable")

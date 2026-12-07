@@ -1,0 +1,9 @@
+import json
+
+# Another file importing `json` beside `json.sprout`: the two are still ambiguous, and the
+# import is refused. Only the importing file itself is exempt.
+
+fn main() -> Unit !{IO} =
+  match json.stringify(json.int(42)) with
+  | Ok text -> print(text)
+  | Err _ -> print("unreachable")

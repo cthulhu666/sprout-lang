@@ -7151,6 +7151,8 @@ long long sproutd_self_init(void) {
   char cmd[PATH_MAX * 2 + 36];
   snprintf(cmd, sizeof(cmd), "'%s' --analysis-service '%s'", own_exe, stdlib_root);
   setenv("SPROUT_ANALYSIS_SERVICE_CMD", cmd, 0);
+  /* The REPL's own reads (completion) use the same root; a caller's value is kept. */
+  setenv("SPROUT_STDLIB_ROOT", stdlib_root, 0);
 #ifdef __APPLE__
   setenv("SPROUT_DARWIN_FRAMEWORKS", "1", 0);
 #endif
