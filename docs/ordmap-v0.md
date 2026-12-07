@@ -208,10 +208,10 @@ Bridge, step 1).
   itself), `DictReplaced` (a value change: same shape, no rebalance) or `DictResized` (rebalance
   up). The one-field results come back unboxed (the same `sprout_obj` count as a plain path copy);
   the invariant gate's alloc arm covers the unbound case.
-- ~~**B: delete the C map**~~ landed: `bst_*`, the 11 functions, `SPROUT_HEAP_MAP`, the `map=` census
+- ~~**B: delete the C map**~~ Landed. `bst_*`, the 11 functions, `SPROUT_HEAP_MAP`, the `map=` census
   fields and their readers, and the C tests that used them. C only, no reseed.
-- **If A2a fails §6.1**, A1 stays (the `String`-keyed tree), B still lands, and generic keys wait on the
-  lever, recorded here.
+- ~~**If A2a fails §6.1**, A1 stays, B still lands, and generic keys wait on the lever.~~ Not needed:
+  A2a passed §6.1.
 - **Closes.** A1: the P3 **`Dict` and `Set` box their map** and the P2 **`Dict` order is relied on but
   never promised** (the spec promises it), and withdraws `sorted-dict-v0.md`. A2a: the keys half of the
   P2 **`Dict`/`Set` take only `String` keys**; A2b closes the other half, **`Dict` counting helpers**.
