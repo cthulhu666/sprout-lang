@@ -93,12 +93,6 @@ Legend:
   `stdlib.mutable.MutVec List a`. `types.type_to_string_aux`'s `TApp` arm prints its argument
   with no parentheses when it is itself an application; only arrows get them. Fix there, then
   update the `.err` fixtures that pin the old text.
-- [ ] `P1` **An earlier group member's dispatch is never re-resolved; a dictionary goes missing.**
-  `fn p(n: Int) -> Unit !{IO} = if n == 0 then () else go(\s -> print(s), "hi", n)` above
-  `fn go(f, x, n: Int) -> Unit !{IO} = do f(x); p(n - 1)` is rejected, "No instance of ToString
-  for String"; with `go` first it runs. `commit_fn_decl` re-applies the group's substitution to an
-  earlier member's body but not `resolve_dispatch_typed_expr`. Only a recursive group can put a
-  caller before its callee now (`docs/binding-group-inference-v0.md` §7.5), so this is the one path.
 - [ ] `P2` **Allow polymorphic recursion for a CONSTRAINED declaration.** A complete signature
   enables it only when the declaration has no constraints; `fn f(n: Nest a) -> Int where Eq a`
   reports the occurs check. This is a constraint-solver feature, not a different self-binding

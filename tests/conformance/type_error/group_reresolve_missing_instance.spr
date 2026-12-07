@@ -1,0 +1,12 @@
+# The caller comes before its callee in a recursive group, and no `ToString Blob` exists:
+# re-resolving the earlier member's dispatch under the final substitution must still reject it.
+type Blob = | Blob Int
+
+fn p(n: Int) -> Unit !{IO} = if n == 0 then () else go(\s -> print(s), Blob(1), n)
+#~^ ERROR
+
+fn go(f, x, n: Int) -> Unit !{IO} = do
+  f(x)
+  p(n - 1)
+
+fn main() -> Unit !{IO} = p(2)

@@ -144,7 +144,9 @@ type FnInferred =
 # its body performs, the effect substitution its body ended with (the next member starts
 # from it), the declaration's scheme as written, its declared row as this body instantiated
 # it, its own rigid effect variables, the census pieces its body recorded (resolved at the
-# boundary, where the substitution is final) and its position.
+# boundary, where the substitution is final), its position, and the environment its dispatch
+# post-pass ran under (the @fwd markers and signature-variable names), so the boundary can
+# run the pass again under the final substitution.
 type FnBoundary (..) = (
   row: types.Effect,
   eff_subst: Dict String types.Effect,
@@ -152,7 +154,8 @@ type FnBoundary (..) = (
   declared: types.Effect,
   rigid: List String,
   pieces: List bind_census.Piece,
-  pos: source.SourcePos
+  pos: source.SourcePos,
+  dispatch_env: Dict String types.Scheme
 )
 
 type FnInferResult =
@@ -12238,7 +12241,8 @@ fn infer_fn_decl(
 # `needs_resolve` is true for every member EXCEPT the one that produced
 # `final_subst` — the last checked. Earlier members were typed against a prefix of
 # the group's substitution, so their bodies still carry variables a later sibling
-# resolved. Re-resolving them here is cheaper and safer than re-inferring: a
+# resolved, and their dispatch slots may be open (reresolved_body). Re-resolving them
+# here is cheaper and safer than re-inferring: a
 # second inference pass would record every member's effect report twice.
 # It is skipped for the last member because apply_subst is idempotent against a
 # fixed substitution, so the walk would be pure cost — which on a 3000-declaration
@@ -12252,10 +12256,10 @@ fn commit_fn_decl(
   env_ftv: List String
 ) -> (typed_ast.TypedDecl, GlobalEnv, List String) =
   match inf with
-  | FnInferred decl typed_body0 inferred0 fwd_markers decl_constraints _ _ _ ->
+  | FnInferred decl typed_body0 inferred0 fwd_markers decl_constraints _ _ boundary ->
       match decl with
       | ast.FnDecl name params ret_type_maybe effects_maybe constraints bounds _ _ ->
-          let typed_body = if needs_resolve then apply_subst_typed_expr(final_subst, typed_body0) else typed_body0
+          let typed_body = if needs_resolve then reresolved_body(name, params, ret_type_maybe, boundary.dispatch_env, final_subst, typed_body0) else typed_body0
               inferred_fn_type = if needs_resolve then unifier.apply_subst(final_subst, inferred0) else inferred0
           in
             (typed_ast.TFnDecl(name, params, ret_type_maybe, committed_effects(ret_type_maybe, effects_maybe, scheme),
@@ -12276,6 +12280,18 @@ fn commit_fn_decl(
              # over them. Computed once per declaration → stays O(n).
              list_union(unifier.ftv_env(fwd_markers), env_ftv))
       | _ -> (typed_ast.TPassThrough(decl), env, env_ftv)
+
+# An earlier member's body under the group's final substitution. The types come first, then
+# the dispatch post-pass again: it ran in check_fn_body under the substitution as it stood
+# after this member, and a later sibling can be what makes a method's receiver concrete
+# (`p` calls `go(\s -> print(s), "hi", n)`, and `go`, checked after, fixes `s`). Applying
+# the substitution alone left that dictionary slot open for `dispatch-verify` to reject.
+fn reresolved_body(name: String, params: List ast.Param, ret_type_maybe: Maybe ast.TypeExpr,
+                   dispatch_env: Dict String types.Scheme, final_subst: Dict String types.Type,
+                   body: typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+  resolve_dispatch_typed_expr(seed_unann_inner_names(own_unann_vars(name, params, ret_type_maybe), final_subst, dispatch_env),
+                              final_subst, bind_params(params, set_empty()),
+                              apply_subst_typed_expr(final_subst, body))
 
 # The effect field a committed declaration carries: what it wrote, or for a declaration with no
 # return type the row its boundary inferred, `Nothing` when that is pure. The readers of the
@@ -14307,7 +14323,7 @@ fn check_fn_body(
                         s2, gate,
                         FnBoundary(row = body_eff, eff_subst = es2, scheme = decl_scheme,
                                    declared = declared_row_of(inst_type, list_length(params)),
-                                   rigid = own_rigid, pieces = pieces, pos = fn_pos))
+                                   rigid = own_rigid, pieces = pieces, pos = fn_pos, dispatch_env = fwd_env))
   | _ -> FnBodyErr(no_pos(), "internal: check_fn_body on a non-FnDecl")
 
 # --- Positional constraint-var identity helpers (canonical-identity Stage 3) ---
