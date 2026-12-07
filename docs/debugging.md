@@ -258,7 +258,7 @@ doubling stays near 2n, a quadratic regrowth does not.
 tree), so a resident dictionary's mark cost is its entry count at ~100 ns apiece. But `obj=` counts
 every ADT node (`List` cells, `Maybe`, user types, `DictBin`), and the census has no per-type
 split, so a climbing `obj=` does not say a `Dict` is the cause. The check that exists is in the
-program: print the entry count (`set_size`, or `vec_length(dict_keys(d))` for a `Dict`) next to
+program: print the entry count (`dict_size` or `set_size`) next to
 `obj=` and see whether they move together. A census dominated by `obj` that is *flat cycle to
 cycle* is resident data, not churn; one that climbs and resets is a shape bug. Same field,
 opposite diagnosis.

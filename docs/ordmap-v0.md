@@ -1,7 +1,7 @@
 # `OrdMap`: an ordered map with any `Ord` key (v0, 2026-12-04)
 
-**Status:** approved 2026-12-04 for stages 1a, 1b and 2; stage 3 approved 2026-12-06 and landing as PRs
-A1, A2a, A2b and B (§5). A1, A2a and A2b have landed and are in [spec-v0.md](spec-v0.md) (order,
+**Status:** approved 2026-12-04 for stages 1a, 1b and 2; stage 3 approved 2026-12-06 and landed as PRs
+A1, A2a, A2b and B (§5). A1, A2a and A2b are in [spec-v0.md](spec-v0.md) (order,
 key retention, `Ord` keys, the `dict_*`/`set_*` API); B (deleting the C map) is not normative. It
 closed the `BACKLOG.md` P2 **`Dict` counting helpers** (before A2a: **`Dict`/`Set` take only `String`
 keys**) and withdrew [sorted-dict-v0.md](sorted-dict-v0.md). §§2 to 4 and 7 describe the stage 1
@@ -153,7 +153,7 @@ because the committed seed calls the `map_*` externs and `just refresh-seed` lin
 current runtime: the C map stays until the Sprout side stops naming it (debugging.md §Builtin-Removal
 Bridge, step 1).
 
-- **A1: the tree, `String` keys; every Sprout-side `Map` name goes.**
+- ~~**A1: the tree, `String` keys; every Sprout-side `Map` name goes.**~~ Landed.
   - `export type Dict v = | DictTip | DictBin Int String v (Dict v) (Dict v)` and
     `export wrap Set = Dict Unit`, neither with `(..)`, so they are sealed. The tree is the type: the
     12-byte box per update is gone. The tree code is stage 2's, ported by hand onto master. Every `dict_*`
