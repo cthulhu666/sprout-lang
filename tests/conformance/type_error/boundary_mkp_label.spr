@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.13 over a label: `mkp` returns a function that performs `Gfx`,
+# and its row is inferred, so the committed scheme says `String -> a -> Unit !{Gfx}`.
+# Applying the result in a pure function performs `Gfx`.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn mkp(s: String) = \u -> emit(s)
+
+fn p() -> Unit = mkp("x")(())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

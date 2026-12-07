@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.13 over a label: `go` calls its parameter, which is unknown at the
+# call, and writes no return type, so its row is inferred, `(a -> b !{e}) -> a -> b !{e}`: a
+# `Gfx` callback makes the pure caller perform `Gfx`.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn go(f, x) = f(x)
+
+fn p() -> Unit = go(\s -> emit(s), "hi")
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

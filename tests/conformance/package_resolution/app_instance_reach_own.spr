@@ -1,0 +1,19 @@
+module main
+import demo.instance_reach_class as irc
+
+# effect-handlers-v0.md §6.15 item 13, instance form: an instance in `main` of a class from
+# another module performs `main`'s own effect. `Own` is written bare in `main`, so the report
+# carries no reach note, though the class lives in `demo.instance_reach_class`.
+
+effect Own
+  fn own() -> Unit
+
+type C = C
+
+instance irc.Speaker C
+  fn speak(x: C) -> Int =
+    do
+      own()
+      1
+
+fn main() -> Unit !{IO} = print("ok")

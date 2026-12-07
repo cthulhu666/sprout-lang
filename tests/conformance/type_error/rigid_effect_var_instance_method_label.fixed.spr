@@ -1,0 +1,20 @@
+module main
+
+# `rigid_effect_var_instance_method_label.spr` with its error's hint applied, in the class
+# too: an instance may not promise more effect than its class declares.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+type C = C
+
+class Speaker a
+  fn speak(x: a, k: Int -> Int !{Gfx}) -> Int !{Gfx}
+
+instance Speaker C
+  fn speak(x: C, k: Int -> Int !{Gfx}) -> Int !{Gfx} =
+    do
+      emit("io")
+      k(1)
+
+fn main() -> Unit !{IO} = print("ok")

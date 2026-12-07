@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 17's accepted mirror: the class's callback is `!{IO}`, so
+# an instance's `!{e}` is bound to `IO` and stays within the class row `!{IO}`.
+
+type Box = Box
+
+class Run t
+  fn run(k: t, f: Unit -> Unit !{IO}) -> Unit !{IO}
+
+instance Run Box
+  fn run(k: Box, f: Unit -> Unit !{e}) -> Unit !{e} = f(())

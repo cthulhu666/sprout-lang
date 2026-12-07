@@ -1,0 +1,15 @@
+module main
+
+# `rigid_effect_var_pure_apply_label.spr` with its error's hint applied.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn pure_apply(g: Int -> Int !{e}, n: Int) -> Int !{e} = g(n)
+
+fn loud(n: Int) -> Int !{Gfx} =
+  do
+    emit("x")
+    n
+
+fn main() -> Unit !{IO} = print("ok")

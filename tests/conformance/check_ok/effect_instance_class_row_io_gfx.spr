@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 17's accepted mirror: a class row `!{IO, Gfx}` holds every
+# label of the `!{Gfx}` callback.
+
+effect Gfx
+  fn frame_count() -> Int
+
+type Box = Box
+
+class Run t
+  fn run(k: t, f: Unit -> Unit !{Gfx}) -> Unit !{IO, Gfx}
+
+instance Run Box
+  fn run(k: Box, f: Unit -> Unit !{e}) -> Unit !{e} = f(())

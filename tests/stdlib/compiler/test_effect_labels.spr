@@ -96,11 +96,13 @@ fn main() -> Unit !{IO} =
     check_eq("a rigid variable does not enter a slot holding a label",
       verdict(directional(rigid("r", "e"), gfx(), types.effect_var("r"))), "REJECT"),
     check_eq("the rejection names the label",
-      names(message(directional(rigid("r", "e"), gfx(), types.effect_var("r"))), "m.Gfx"), true),
+      names(message(directional(rigid("r", "e"), gfx(), types.effect_var("r"))), "Gfx"), true),
+    check_eq("the rejection prints the label bare, as a type name prints",
+      names(message(directional(rigid("r", "e"), gfx(), types.effect_var("r"))), "m.Gfx"), false),
     check_eq("a label does not enter a rigid slot",
       verdict(directional(rigid("q", "f"), types.effect_var("q"), gfx())), "REJECT"),
     check_eq("that rejection names the label",
-      names(message(directional(rigid("q", "f"), types.effect_var("q"), gfx())), "m.Gfx"), true),
+      names(message(directional(rigid("q", "f"), types.effect_var("q"), gfx())), "Gfx"), true),
     check_eq("a rigid variable enters a slot holding a label beside a flexible variable",
       verdict(directional(rigid("r", "e"), types.effect_row(["m.Gfx"], ["t"]), types.effect_var("r"))),
       "ACCEPT"),
@@ -117,7 +119,7 @@ fn main() -> Unit !{IO} =
     check_eq("a label is not pure, the other way round",
       verdict(exact(dict_empty(), gfx(), types.effect_pure)), "REJECT"),
     check_eq("the exact rejection names the label",
-      names(message(exact(dict_empty(), types.effect_io, gfx())), "m.Gfx"), true),
+      names(message(exact(dict_empty(), types.effect_io, gfx())), "Gfx"), true),
 
     # Rule 9's helpers on closed rows.
     check_eq("IO is at most IO and a label",
@@ -178,17 +180,17 @@ fn main() -> Unit !{IO} =
     check_eq("agreeing labels with a failing bound name the bound",
       message(exact(floored("f", gfx()), types.effect_row(["IO"], ["f"]), types.effect_io)),
       "`Ref`'s type argument must match exactly (its parameter is invariant, spec-v0.md §7 rule 8):"
-        ++ " a function performing `!{IO}` and one whose open effect variable is bounded by `!{m.Gfx}`"
+        ++ " a function performing `!{IO}` and one whose open effect variable is bounded by `!{Gfx}`"
         ++ " cannot stand for each other here"),
 
     # Messages for a label name it.
     check_eq("a label into pure",
       message(directional(dict_empty(), types.effect_pure, gfx())),
-      string.replace_all("IO", "m.Gfx", old_io_pure)),
+      string.replace_all("IO", "Gfx", old_io_pure)),
     check_eq("a rigid variable into a label",
       message(directional(rigid("r", "e"), gfx(), types.effect_var("r"))),
-      string.replace_all("`!{IO}`", "`!{m.Gfx}`", old_rigid_io)),
+      string.replace_all("`!{IO}`", "`!{Gfx}`", old_rigid_io)),
     check_eq("a label into a rigid slot",
       message(directional(rigid("q", "f"), types.effect_var("q"), gfx())),
-      string.replace_all("performs IO", "performs m.Gfx", old_io_rigid))
+      string.replace_all("performs IO", "performs Gfx", old_io_rigid))
   ])

@@ -280,7 +280,7 @@ fn effect_row_message(r: unifier.EffectReport) -> String =
   types.effect_row_undefined_message(
     "`" ++ unifier.effect_report_name(r) ++ "`",
     "!{" ++ string.join(", ", list_map(types.own_bare(own, _), unifier.effect_report_row_labels(r))) ++ "}")
-  where own = types.module_of(unifier.effect_report_name(r))
+  where own = unifier.effect_report_module(r)
 
 fn quoted_var_list(vars: List String) -> String =
   string.join(", ", list_map(\ (v: String) -> "`" ++ v ++ "`", vars))
@@ -338,10 +338,10 @@ fn gap_cell_text(r: unifier.EffectReport, gap: unifier.EffectGap, entry: String)
 # What the member performs and what a use of its binding group allows. A cap on the
 # member's own variable is lifted by writing its signature in full, so that use is polymorphic.
 fn group_cap_text(bare: String, name: String, ceiling: List String, own: Bool) -> String =
-  let performed = if types.effect_label_is_known(name) then name else "`!{" ++ name ++ "}`"
+  let performed = if types.effect_label_is_known(name) then types.written_labels([name]) else "`!{" ++ name ++ "}`"
       allows = match ceiling with
                | Nil -> "requires a pure function"
-               | _ -> "allows only `!{" ++ string.join(", ", ceiling) ++ "}`"
+               | _ -> "allows only `!{" ++ types.written_labels(ceiling) ++ "}`"
       hint = if own then " — write `" ++ bare ++ "`'s signature in full, its return type included" else ""
   in "`" ++ bare ++ "` performs " ++ performed ++ ", but a use in its binding group " ++ allows
        ++ hint ++ " (spec-v0.md §7)"
@@ -365,10 +365,10 @@ fn gap_labels(gap: unifier.EffectGap) -> List String =
   | unifier.GapSiblingRow _ _ -> Nil
 
 # The module that writes the report's labels: the entry module for the entry `main`, whose
-# report name is the bare `main`.
+# report name is the bare `main`, else the module the report carries.
 fn reach_notes(r: unifier.EffectReport, entry: String, labels: List String) -> String =
   types.reach_notes(if source.is_entry_main(unifier.effect_report_name(r)) then entry
-                    else types.module_of(unifier.effect_report_name(r)), labels)
+                    else unifier.effect_report_module(r), labels)
 
 # What the declaration does, and the edit that fixes it. A variable is named as the
 # signature spells it.

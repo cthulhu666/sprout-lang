@@ -794,8 +794,9 @@ export fn effect_labels(e: Effect) -> List String =
   | EffectPure -> Nil
   | EffectRow labels _ -> labels
 
-# Labels as a message prints them, in prose and inside `!{..}`: `IO`, `IO, m.Gfx`.
-export fn effect_labels_text(labels: List String) -> String = string.join(", ", labels)
+# Labels as a message describes them, in prose and inside `!{..}`: bare, as a type name
+# prints (`IO`, `IO, Gfx`).
+export fn effect_labels_text(labels: List String) -> String = written_labels(labels)
 
 # A label is printed as its declaration's module can write it: bare. One of another module
 # also gets a note on how to reach it, since its canonical spelling is rejected
@@ -1449,9 +1450,15 @@ export fn display_consts(t: Type) -> Type =
   | TVar _ -> t
   | TConst id -> TConst(type_id(type_id_display(id)))
   | TApp base arg -> TApp(display_consts(base), display_consts(arg))
-  | TFunc param ret eff own -> TFunc(display_consts(param), display_consts(ret), eff, own)
-  | TThunk ret eff -> TThunk(display_consts(ret), eff)
+  | TFunc param ret eff own -> TFunc(display_consts(param), display_consts(ret), display_effect(eff), own)
+  | TThunk ret eff -> TThunk(display_consts(ret), display_effect(eff))
   | TTuple items -> TTuple(list_map(display_consts, items))
+
+# A label prints bare, as a type name does; a variable has no module to drop.
+export fn display_effect(e: Effect) -> Effect =
+  match e with
+  | EffectPure -> e
+  | EffectRow labels vars -> EffectRow(list_map(string.after_last_dot, labels), vars)
 
 export fn scheme_to_string(s: Scheme) -> String =
   match scheme_vars(s) with

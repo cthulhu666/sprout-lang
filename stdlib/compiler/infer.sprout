@@ -11740,8 +11740,8 @@ fn typecheck_modules(
           with_unpacked_marks(unpacks, global_env_dict(env)))
   | [items | rest] ->
       do
-        r <- typecheck_groups(state, decl_vec, group_plan(items), register_instances(items, env), subst, eff_subst,
-                              alias_env, out, env_ftv)
+        r <- typecheck_groups(state, decl_vec, group_plan(items), register_instances(items, in_instance_module(items, env)),
+                              subst, eff_subst, alias_env, out, env_ftv)
         match r with
         | GroupErr pos e -> typed_ast.TypedErr(pos, e)
         | GroupOk new_out new_env new_subst new_alias_env new_env_ftv ->
@@ -11753,6 +11753,24 @@ fn with_unpacked_marks(unpacks: List unifier.Unpack, env: Dict String types.Sche
   list_fold(\ (acc, m) -> dict_set(types.unpacked_key(m.id), types.unpacked_marker(m.owner, m.written),
                                     mark_linear(acc, m.id)),
             env, unifier.unpack_marks(unpacks))
+
+# The module an instance of this module is written in. `group_module` cannot read it off an
+# instance, so it is read off the module's other declarations; "" when there are none.
+let instance_module_marker: String = "@instance_module"
+
+fn in_instance_module(items: List (Int, ast.Decl), env: GlobalEnv) -> GlobalEnv =
+  let owner = maybe_with_default(unattributed_module,
+                find(\m -> m != unattributed_module, list_map(item_module, items)))
+  in GlobalEnv(dict_set(instance_module_marker,
+                        module_marker(if owner == unattributed_module then "" else entry_main_module(owner, global_env_dict(env))),
+                        global_env_dict(env)))
+
+fn item_module(item: (Int, ast.Decl)) -> String =
+  let (_, d) = item
+  in group_module(d)
+
+fn instance_module(env: Dict String types.Scheme) -> String =
+  maybe_with_default("", marker_module(instance_module_marker, env))
 
 fn register_instances(items: List (Int, ast.Decl), env: GlobalEnv) -> GlobalEnv =
   GlobalEnv(list_fold(register_instance_item, global_env_dict(env), items))
@@ -12414,7 +12432,8 @@ fn typecheck_decl(
   | ast.InstanceDecl constraint inst_constraints head_bounds methods _ ->
       do
         unifier.census_enter(state, census_key(decl))
-        r <- check_instance_methods(state, InstanceHead(bounds = head_bounds, owner = instance_owner(constraint)),
+        r <- check_instance_methods(state, InstanceHead(bounds = head_bounds, owner = instance_owner(constraint),
+                                                        module = instance_module(global_env_dict(env))),
                                     inst_constraints, methods, global_env_dict(env), subst, eff_subst, env_ftv)
         match r with
         | typed_ast.InstanceMethodsErr pos e -> TypedDeclErr(pos, e)
@@ -13588,9 +13607,9 @@ fn with_bound_mark(env: Dict String types.Scheme, m: unifier.BoundMark) -> Dict 
 
 # An instance's `where linear` variables, as its head spells them, and the name a
 # diagnostic gives the instance.
-type InstanceHead = (bounds: List String, owner: String)
+type InstanceHead = (bounds: List String, owner: String, module: String)
 
-let no_instance_head: InstanceHead = InstanceHead(bounds = Nil, owner = "")
+let no_instance_head: InstanceHead = InstanceHead(bounds = Nil, owner = "", module = "")
 
 # A declaration's linearity checks, deferred to its binding group's boundary: its
 # own `where linear` variables, the bound obligations its body parked, and what the
@@ -14907,8 +14926,8 @@ fn class_param_var_message(name: String, class_name: String, class_eff: types.Ef
 fn instance_effect_message(name: String, class_name: String, inst_eff: types.Effect,
                            class_eff: types.Effect) -> String =
   "effect mismatch in instance method `" ++ method_display(name) ++ "` of class `" ++ class_name
-    ++ "`: declared " ++ types.effect_to_string(inst_eff) ++ ", but the class declares "
-    ++ types.effect_to_string(class_eff)
+    ++ "`: declared " ++ types.effect_to_string(types.display_effect(inst_eff)) ++ ", but the class declares "
+    ++ types.effect_to_string(types.display_effect(class_eff))
     ++ ". A call dispatches through the class signature, so an instance may promise less"
     ++ " effect than its class, never more — spec-v0.md §7 rule 8."
 
@@ -15081,7 +15100,7 @@ fn instance_method_checked(
                        typed_ast.typed_expr_pos(typed_body0),
                        decl_scheme,
                        unifier.performed_rigid_vars(es_cap, performed),
-                       unifier.RowWritten, unifier.NoFault))
+                       unifier.RowWritten, unifier.NoFault, head.module))
               unifier.census_flush(state, s2, es_cap)
               obligations <- unifier.take_bound_obligations(state)
               unpacks <- unifier.take_decl_unpacks(state)

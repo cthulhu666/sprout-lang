@@ -71,8 +71,11 @@ export type ParkedBind (..) = ParkedBind types.Type source.SourcePos
 # performs, resolved. Rules 8 and 9 read declarations, so neither fires on it;
 # `effect_report_is_impure_let` is its own rejection.
 export type EffectReport (..) =
-  | EffectReport String types.Effect types.Effect source.SourcePos types.Scheme (List String) RowOrigin BoundaryFault
-  # EffectReport fn_name  declared  inferred  pos  declared_scheme  performed_vars  origin  fault
+  | EffectReport String types.Effect types.Effect source.SourcePos types.Scheme (List String) RowOrigin BoundaryFault String
+  # EffectReport fn_name  declared  inferred  pos  declared_scheme  performed_vars  origin  fault  module
+  # `module`: the module the declaration is written in, which writes its labels bare. A
+  # function's name carries it; an instance's display name does not, and its module can
+  # differ from its class's.
   # `performed_vars`: the declaration's own effect variables the body performs, as the
   # signature spells them. `inferred` carries the same spelling for them
   # (`effect_in_source_names`), so a name in both is the declaration's own; any other
@@ -103,34 +106,40 @@ export type BoundaryFault (..) =
 
 export fn effect_report_name(r: EffectReport) -> String =
   match r with
-  | EffectReport n _ _ _ _ _ _ _ -> n
+  | EffectReport n _ _ _ _ _ _ _ _ -> n
   | LetEffectReport n _ _ -> n
+
+# The module the report's declaration is written in; a `let`'s canonical name carries it.
+export fn effect_report_module(r: EffectReport) -> String =
+  match r with
+  | EffectReport _ _ _ _ _ _ _ _ m -> m
+  | LetEffectReport n _ _ -> types.module_of(n)
 
 # A let declares nothing, so it reads as pure.
 export fn effect_report_declared(r: EffectReport) -> types.Effect =
   match r with
-  | EffectReport _ d _ _ _ _ _ _ -> d
+  | EffectReport _ d _ _ _ _ _ _ _ -> d
   | LetEffectReport _ _ _ -> types.effect_pure
 
 export fn effect_report_inferred(r: EffectReport) -> types.Effect =
   match r with
-  | EffectReport _ _ i _ _ _ _ _ -> i
+  | EffectReport _ _ i _ _ _ _ _ _ -> i
   | LetEffectReport _ i _ -> i
 
 export fn effect_report_performed_vars(r: EffectReport) -> List String =
   match r with
-  | EffectReport _ _ _ _ _ performed _ _ -> performed
+  | EffectReport _ _ _ _ _ performed _ _ _ -> performed
   | LetEffectReport _ _ _ -> Nil
 
 export fn effect_report_pos(r: EffectReport) -> source.SourcePos =
   match r with
-  | EffectReport _ _ _ p _ _ _ _ -> p
+  | EffectReport _ _ _ p _ _ _ _ _ -> p
   | LetEffectReport _ _ p -> p
 
 # A row the boundary inferred, which `--phase effects` marks and does not count as unresolved.
 export fn effect_report_is_inferred(r: EffectReport) -> Bool =
   match r with
-  | EffectReport _ _ _ _ _ _ origin _ ->
+  | EffectReport _ _ _ _ _ _ origin _ _ ->
       match origin with
       | RowInferred -> true
       | RowWritten -> false
@@ -143,7 +152,7 @@ export fn effect_report_is_inferred(r: EffectReport) -> Bool =
 export fn effect_report_is_impure_let(r: EffectReport) -> Bool =
   match r with
   | LetEffectReport _ eff _ -> !types.effect_is_pure(eff)
-  | EffectReport _ _ _ _ _ _ _ _ -> false
+  | EffectReport _ _ _ _ _ _ _ _ _ -> false
 
 # "This declaration under-declares its effect." The SINGLE definition, used by
 # both consumers: `--phase effects` to label a line GAP, and `checker` to reject.
@@ -201,7 +210,7 @@ export type EffectGap (..) =
 export fn effect_report_gap(r: EffectReport) -> EffectGap =
   match r with
   | LetEffectReport _ _ _ -> NoGap
-  | EffectReport _ declared inferred _ _ performed _ fault ->
+  | EffectReport _ declared inferred _ _ performed _ fault _ ->
       match fault with
       | FaultGroupCap name ceiling own -> GapGroupCap(name, ceiling, own)
       | FaultUnwritable v labels -> GapUnwritable(v, labels)
@@ -283,19 +292,19 @@ export fn effect_report_is_multi_var(r: EffectReport) -> Bool =
 # A top-level `let` has no signature, so it names none and rule 9 never applies.
 export fn effect_report_effect_vars(r: EffectReport) -> List String =
   match r with
-  | EffectReport _ _ _ _ s _ _ _ -> types.scheme_effect_vars(s)
+  | EffectReport _ _ _ _ s _ _ _ _ -> types.scheme_effect_vars(s)
   | LetEffectReport _ _ _ -> Nil
 
 export fn effect_report_has_row(r: EffectReport) -> Bool =
   match r with
-  | EffectReport _ _ _ _ s _ _ _ -> types.scheme_has_multi_label_row(s)
+  | EffectReport _ _ _ _ s _ _ _ _ -> types.scheme_has_multi_label_row(s)
   | LetEffectReport _ _ _ -> false
 
 # The labels of the written row, for the diagnostic. `Nil` when the signature
 # writes none, in which case the rejection came from the variable count instead.
 export fn effect_report_row_labels(r: EffectReport) -> List String =
   match r with
-  | EffectReport _ _ _ _ s _ _ _ -> types.scheme_row_labels(s)
+  | EffectReport _ _ _ _ s _ _ _ _ -> types.scheme_row_labels(s)
   | LetEffectReport _ _ _ -> Nil
 
 # What a unification returns: BOTH substitutions, or a message.
@@ -2429,11 +2438,11 @@ fn member_report_of(eff_subst: Dict String types.Effect, j: Judged, fault: Bound
   | Nothing ->
       let post = effect_at_floor(eff_subst, j.m.row)
       in EffectReport(j.m.name, j.m.written, effect_in_source_names(eff_subst, post), j.m.pos, j.m.scheme,
-                      performed_rigid_vars(eff_subst, post), RowWritten, fault)
+                      performed_rigid_vars(eff_subst, post), RowWritten, fault, types.module_of(j.m.name))
   | Just _ ->
       let row = effect_in_source_names(eff_subst, j.own)
       in EffectReport(j.m.name, row, row, j.m.pos, j.m.scheme, performed_rigid_vars(eff_subst, j.own),
-                      RowInferred, fault)
+                      RowInferred, fault, types.module_of(j.m.name))
 
 # The scheme a member commits: its type read, and its own row, which is the one it wrote or
 # the one its placeholder resolved to.

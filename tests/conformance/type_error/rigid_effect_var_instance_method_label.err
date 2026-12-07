@@ -1,0 +1,1 @@
+`instance speak(main.C)` performs Gfx but declares only `!{e}` — write `!{Gfx}` in place of `!{e}` (spec-v0.md §7 rule 8)

@@ -1,0 +1,15 @@
+module main
+
+# effect-handlers-v0.md §6.13 over a label: `pass` writes no return type, so its row is
+# inferred and generalised, `(a -> Unit !{e}) -> List a -> Unit !{e}`. A `Gfx` callback
+# therefore makes the caller perform `Gfx`, and `p` is declared pure.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn pass(f, xs) = list_each(f, xs)
+
+fn p(xs: List String) -> Unit = pass(\s -> emit(s), xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

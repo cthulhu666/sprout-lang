@@ -37,7 +37,7 @@ fn exactly(a: types.Effect, b: types.Effect) -> String =
 fn gap(declared: types.Effect, inferred: types.Effect, performed: List String) -> String =
   match unifier.effect_report_gap(unifier.EffectReport("f", declared, inferred, pos(),
                                     types.scheme_quantified(Nil, types.type_int(), declared, Nil),
-                                    performed, unifier.RowWritten, unifier.NoFault)) with
+                                    performed, unifier.RowWritten, unifier.NoFault, "")) with
   | unifier.NoGap -> "none"
   | unifier.GapLabel l -> l
   | unifier.GapLabelUnderVar l v -> l ++ " under " ++ v

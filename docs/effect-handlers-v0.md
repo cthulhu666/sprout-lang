@@ -2171,7 +2171,7 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
 
    With both and the instance body checks, an instance's `!{e}` under a class method's `!{IO}`
    performs at most `IO`, so "a variable is below `{IO}`" stays sound until S3b-2 makes a label
-   writable in a class signature. Two in-tree fixtures change:
+   writable in a class signature (item 17). Two in-tree fixtures change:
    `run/instance_method_sig_effect_vars_ok` (its classes pass `!{e}` arrows under a pure row)
    writes `!{e}` as each class method's row, and
    `type_error/effect_two_variables_instance` is rejected at the class before its pinned instance
@@ -2206,8 +2206,13 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     every `!{…}` in one place. This also makes rule 8's hint writable: a declared-pure body that
     performs an operation is told to add `!{Gfx}`, the label as the reported declaration's module
     writes it. One of another module is bare too, followed by "(`Gfx` is `m`'s effect: write it
-    through `m`'s import alias, or import it by name)", once per label; `IO` prints as it always
-    did. The bundler qualifies each label through the effect namespace in
+    through `m`'s import alias, or import it by name)", once per label, the module being the one
+    the report's declaration is written in (`EffectReport`'s `module`, which for an instance is
+    the instance's, not its class's); `IO` prints as it always did. A message that only
+    describes a label prints it bare, as it prints a type name: `types.display_consts` maps the
+    labels on arrows, `types.effect_labels_text` those in the slot and `let` messages, and
+    `types.display_effect` the rows `instance_effect_message` prints. Interface
+    encoding, `effect_to_string` and specialisation keys keep the canonical spelling. The bundler qualifies each label through the effect namespace in
     `qualify_type_expr`'s arrow, thunk and `TypeEffect` arms and the effect slots of `FnDecl`,
     `ExternFnDecl`, class methods and instance methods; `IO` and variables pass unchanged. A label
     that resolves to no effect is reported by `unresolved_in_type`, which both `unresolved_in_decl`
@@ -2247,17 +2252,21 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     are closed rows and allowed. `class_param_var_message` writes the method's row on the
     parameter's arrow when it holds a label other than `IO`, and `!{IO}` otherwise; it and
     `class_row_message` print the row as the class's module writes it.
-17. *Instance under class.* §6.14 item 7's premise, made a check: an instance method's `!{e}` is
-    within a class method's closed row `R` exactly when every label on an arrow in the class
-    method's parameter types, at any depth and through aliases, is in `R` (item 8 already keeps
-    variables out of those arrows). At a call through the class, `e` is bound only through those
-    parameters, so the call performs at most their labels. It replaces "a variable is below
-    `{IO}`" in `types.effect_declared_at_most`, which becomes `effect_declared_at_most(inner,
-    outer, outer_param_labels)`; the two tests asserting the old cell
-    (`test_declared_effect_subsumption.spr`, `test_effect_labels.spr`) are rewritten as §6.14 rewrote
-    its premise-removed tests. It closes `fn run(f: Unit -> Unit !{Gfx}) -> Unit !{IO}` with an
-    instance `!{e}` that calls `f`, and the same behind `type alias Cb = Unit -> Unit !{Gfx}`.
-    `effect_declared_comparable` then declines only a mixed row.
+17. *Instance under class.* Delivered by the check that item 8's second bullet landed (#996), so
+    `effect_declared_at_most` stays as it is. `infer.sig_against_class` unifies the instance's
+    signature with the class's, the class's effect variables rigid and each instance variable one
+    flexible variable per name, with the method's own row carried as a thunk after the result
+    (`own_row_flow`). An instance `!{e}` is therefore bound by the arrows on its parameters, which
+    are the class's: a class `!{Gfx}` callback makes `e` be `Gfx`, and the own row `!{e}` then has
+    to be within the class row. A call through the class thus performs at most the labels on the
+    class method's parameter arrows (at any depth, through aliases), and the check rejects a class
+    row that lacks one: `fn run(f: Unit -> Unit !{Gfx}) -> Unit !{IO}` over an instance `!{e}`
+    that calls `f`, also behind `type alias Cb = Unit -> Unit !{Gfx}`, with the signature-mismatch
+    message that shows both rows. `!{IO}` over an `!{IO}` callback, `!{IO, Gfx}` and `!{Gfx}` over
+    a `!{Gfx}` callback are accepted. The two tests that assert "a variable is below `{IO}`"
+    in `effect_declared_at_most` keep that cell: it ranks two rows with no parameters, and the
+    parameters are `sig_against_class`'s. Fixtures: `type_error/effect_instance_var_over_class`
+    and `_alias`, `check_ok/effect_instance_class_row_{io_callback,io_gfx,gfx}`.
 
 **Syntax, semantics and errors.** New syntax: §4.1's declaration. New errors, each with a
 conformance `.err`: an effect variable, mode, linear type or type variable in an operation;

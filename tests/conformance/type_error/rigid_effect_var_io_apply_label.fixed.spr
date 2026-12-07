@@ -1,0 +1,10 @@
+module main
+
+# `rigid_effect_var_io_apply_label.spr` with its error's hint applied.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn io_apply(g: Unit -> Unit !{Gfx}) -> Unit !{Gfx} = g(())
+
+fn main() -> Unit !{IO} = print("ok")

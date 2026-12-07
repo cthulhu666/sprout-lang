@@ -1,0 +1,29 @@
+module main
+
+# docs/effect-handlers-v0.md §6.5 controls over a label: a rigid `!{e}` parameter may be
+# called twice and passed on to `list_each` and to another `!{e}` combinator, because a
+# callee's variables are instantiated fresh and flexible. `run` is called with a `Gfx`
+# callback from a `Gfx` caller.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn twice(f: Unit -> Unit !{e}) -> Unit !{e} =
+  do
+    f(())
+    f(())
+
+fn each_unit(f: Unit -> Unit !{e}, xs: List Int) -> Unit !{e} =
+  list_each(\_ -> f(()), xs)
+
+fn run(f: Unit -> Unit !{e}) -> Unit !{e} =
+  do
+    twice(f)
+    each_unit(f, [1, 2])
+
+fn drawing() -> Unit !{Gfx} =
+  do
+    run(\_ -> emit("loud"))
+    run(\_ -> ())
+
+fn main() -> Unit !{IO} = print("done")

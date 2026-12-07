@@ -1,0 +1,12 @@
+module main
+
+# boundary_pass_label.spr with the hint applied.
+
+effect Gfx
+  fn emit(s: String) -> Unit
+
+fn pass(f, xs) = list_each(f, xs)
+
+fn p(xs: List String) -> Unit !{Gfx} = pass(\s -> emit(s), xs)
+
+fn main() -> Unit !{IO} = print("ok")

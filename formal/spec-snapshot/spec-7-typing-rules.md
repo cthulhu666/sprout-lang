@@ -29,7 +29,13 @@
    so is not covered by a pure class. `!{e}` under `!{e}` is accepted however the two are
    spelled, unless a parameter forces the instance's variable to hold `IO`: the method's
    row is judged with its parameters and result (§8.5), and the class's variable does
-   not cover `IO`.
+   not cover `IO`. The same judgement covers an instance's `!{e}` under a class method's
+   closed row: the instance's variable is bound only through its parameters' arrows, so a
+   call through the class performs at most the labels the class writes on those arrows, at
+   any depth and through aliases. The row is accepted when it holds each of them and
+   rejected when one escapes it: a class `fn run(k: t, f: Unit -> Unit !{Gfx}) -> Unit !{IO}`
+   rejects an instance `fn run(k: Box, f: Unit -> Unit !{e}) -> Unit !{e}`, and `!{IO, Gfx}`
+   or `!{Gfx}` as the class's row accepts it.
 
    This compares two **declarations**. It does not subsume the first sentence, which
    checks an instance method's body against its own annotation, and neither implies the
