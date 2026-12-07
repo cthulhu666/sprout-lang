@@ -27,9 +27,9 @@ fn is_filled(cache: Maybe repl.CompletionMemo) -> Bool =
   | Just memo -> is_just(memo.base)
   | Nothing -> false
 
-fn roots_kept(cache: Maybe repl.CompletionMemo) -> Bool =
+fn roots_kept(cache: Maybe repl.CompletionMemo, root: String) -> Bool =
   match cache with
-  | Just memo -> memo.roots.stdlib_root == "stdlib"
+  | Just memo -> memo.roots.stdlib_root == root
   | Nothing -> false
 
 fn main() -> Unit !{IO} =
@@ -90,7 +90,8 @@ fn main() -> Unit !{IO} =
     cold <- ref_new(Nothing)
     (_, _) <- repl.completion_candidates_local("li", session, cold)
     assert_true(state, "first completion fills the base cache", is_filled(ref_read(cold)))
-    assert_true(state, "and keeps the module roots for the session", roots_kept(ref_read(cold)))
+    root <- repl.completion_stdlib_root()
+    assert_true(state, "and keeps the module roots for the session", roots_kept(ref_read(cold), root))
     seeded <- ref_new(Just(repl.CompletionMemo(roots = module_loader.module_roots("stdlib", Nil, Nil),
                                                base = Just(foldable_to_vec(["zz_stub"])))))
     offered(state, session, seeded, "zz_s", "zz_stub")

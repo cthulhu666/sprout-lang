@@ -233,6 +233,20 @@ expect_has "short form clash: a package file under a stdlib name with no stdlib 
   '`tui` is a stdlib name' 'clash_roots/tui/nothing.sprout' 'rename' \
   -- --package-root "$CLASH_ROOT" "$FIX/app_clash_missing.spr"
 
+# A file cannot import itself: when the clashing package file is the importer, the short
+# name is the stdlib's. Paths are compared absolute, so a relative entry path also matches.
+SELF_ROOT="$FIX/self_clash"
+expect_clean "short form clash: a file named like a stdlib module may import that module" \
+  "short form clash: json.sprout's \`import json\` was judged against json.sprout itself" \
+  --package-root "$SELF_ROOT" "$SELF_ROOT/json.sprout"
+expect_clean "short form clash: the self exemption holds for a relative entry path" \
+  "short form clash: a relative json.sprout was not recognised as the importer" \
+  --package-root "$SELF_ROOT" "${SELF_ROOT#"$ROOT"/}/json.sprout"
+expect_has "short form clash: another file importing the name is still refused" \
+  "short form clash: other.spr's \`import json\` beside json.sprout was not refused" \
+  '`json` is a stdlib name' 'self_clash/json.sprout' 'rename' \
+  -- --package-root "$SELF_ROOT" "$SELF_ROOT/other.spr"
+
 # The check has nothing to compare when both roots are one directory.
 expect_clean "short form clash: skipped when the package root is the stdlib root" \
   "short form clash: a package root equal to the stdlib root was judged against itself" \

@@ -1445,12 +1445,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   per-expression eval path (`analysis_service_driver.op_eval_expr_in_source`), most likely in the
   program it builds over prior session let-bindings (`compiler.compile_question_ir`). Next step:
   compile the session source with `fn main() -> Unit !{IO} = print(to_string(t2))` standalone.
-- [ ] `P3` **REPL completion reads modules relative to the cwd.** `repl.module_path` builds
-  `stdlib/<m>.sprout` or `a/b/c.sprout` from the current directory, so a REPL started outside the
-  repo root panics on the first TAB (`prelude_completion_names`: "cannot read stdlib/prelude…"),
-  while the
-  other two reads (`globals_of_module`, `dotted_completion_candidates`) silently offer nothing.
-  Fix: resolve through the same stdlib root and `--package-root` the compiler session uses.
 - [ ] `P3` **A CRLF file reports every line number doubled.** `source.starts_line` says both `\r`
   and `\n` start a line, so an error on line 3 of a CRLF file is reported at 5:11. Columns are
   right. Fix: `\r` starts a line only when no `\n` follows it, which needs one byte of lookahead.

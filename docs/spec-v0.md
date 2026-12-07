@@ -211,7 +211,11 @@ package directory to reach the package's own module:
   under the package root (`<root>/tui/nothing.sprout`): `tui` is a stdlib name, so
   the package directory has to be renamed.
 
-When the package root is the stdlib root there is no second file, so neither case
+A file cannot import itself, so when the package file is the importing file
+(`json.sprout` with `import json`, its directory the package root) neither case
+applies and the import is the stdlib module. The two paths are compared after a
+relative one is made absolute against the working directory and both are lexically
+normalised. When the package root is the stdlib root there is no second file, so neither case
 applies. The two roots are compared after lexical normalisation (`stdlib`, `./stdlib`
 and `stdlib/` match); a symlink, or an absolute path against a relative one, is not
 recognised as the same directory.

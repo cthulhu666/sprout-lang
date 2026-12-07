@@ -32,6 +32,15 @@ fn read_module(root: String, leaf: String) -> String !{IO} =
   | Err msg -> panic("cannot read " ++ msg)
   | Ok content -> content
 
+# A directory holding only a prelude that exports `zz_root_marker`.
+fn fake_stdlib() -> String !{IO} =
+  match fs.make_temp_dir("repl_root") with
+  | Err _ -> panic("cannot make a temp dir")
+  | Ok dir ->
+      match fs.write_text(dir ++ "/prelude.sprout", "export fn zz_root_marker() -> Int = 1\n") with
+      | Err _ -> panic("cannot write the fake prelude")
+      | Ok _ -> dir
+
 fn offered(name: String, names: Vec String) -> Bool =
   vec_contains_name(name, names, 0)
 
@@ -128,11 +137,22 @@ fn main() -> Unit !{IO} =
     assert_true(state, "an exported prelude extern is reachable", offered("eprint", prelude_reachable))
     assert_true(state, "a private prelude extern is not reachable", offered("str_len", prelude_reachable) == false)
     assert_true(state, "`str_byte_at` is not reachable", offered("str_byte_at", prelude_reachable) == false)
-    offered_bare <- repl.prelude_completion_names()
+    offered_bare <- repl.prelude_completion_names(root)
     assert_true(state, "completion offers an exported prelude extern", offered("int_to_string", offered_bare))
     assert_true(state, "completion offers an exported prelude fn", offered("list_map", offered_bare))
     assert_true(state, "completion does not offer a private prelude extern", offered("str_len", offered_bare) == false)
     assert_true(state, "completion does not offer `string_concat_many`",
       offered("string_concat_many", offered_bare) == false)
+
+    # --- completion reads the stdlib sproutd found, not the cwd-relative `stdlib` ---
+    # Started outside the repo, the REPL panicked on the first TAB reading `stdlib/prelude.sprout`.
+    reported_root <- repl.completion_stdlib_root()
+    assert_true(state, "completion's stdlib root is SPROUT_STDLIB_ROOT", reported_root == root)
+    fake_root <- fake_stdlib()
+    at_fake <- repl.prelude_completion_names(fake_root)
+    assert_true(state, "the prelude is read under the given root", offered("zz_root_marker", at_fake))
+    at_missing <- repl.prelude_completion_names(fake_root ++ "/absent")
+    assert_true(state, "a root with no prelude offers nothing instead of panicking", vec_length(at_missing) == 0)
+    let _ = fs.remove_dir_all(fake_root)
 
     summary(state)

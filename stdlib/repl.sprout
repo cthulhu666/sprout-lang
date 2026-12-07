@@ -11,6 +11,7 @@ import stdlib.terminal as terminal
 import stdlib.string as string
 import stdlib.fs as fs
 import stdlib.fs.path as fs_path
+import stdlib.env as env
 import stdlib.sort as sort
 
 let esc = codepoint_to_string(27)
@@ -175,9 +176,10 @@ export fn stdlib_module_completion_names() -> Vec String =
 # offered bare: `print`, `panic`, `int_to_string` and the rest. Only the externs written
 # `export` are, since the others are private to the prelude and the stdlib and an
 # application is refused them.
-export fn prelude_completion_names() -> Vec String !{IO} =
-  match fs.read_text("stdlib/prelude.sprout") with
-  | Err msg -> panic("cannot read " ++ msg)
+# Best effort, like the rest of completion: an unreadable prelude offers no names.
+export fn prelude_completion_names(stdlib_root: String) -> Vec String !{IO} =
+  match fs.read_text(fs_path.join(stdlib_root, "prelude.sprout")) with
+  | Err _ -> vec_empty()
   | Ok content ->
       match surface_names_with(parser.surface_exported_globals, content) with
       | (public, globals) -> append_names_from_vec(public, globals, 0)
@@ -269,13 +271,21 @@ fn module_path(roots: module_loader.ModuleRoots, module_name: String) -> String 
   | Just path -> path
   | Nothing -> string.replace_all(".", "/", module_name) ++ ".sprout"
 
-# The REPL's stdlib is the cwd-relative `stdlib`. Completion is best effort: when it cannot
-# be listed no module name is known to be the stdlib's, so every path falls back to the
-# relative one rather than failing the keypress.
+# The stdlib completion reads: SPROUT_STDLIB_ROOT, which sproutd sets to the root it found
+# beside its binary, else the cwd-relative `stdlib`.
+export fn completion_stdlib_root() -> String !{IO} =
+  match env.get("SPROUT_STDLIB_ROOT") with
+  | Ok (Just root) -> if root == "" then "stdlib" else root
+  | _ -> "stdlib"
+
+# Completion is best effort: when the stdlib cannot be listed no module name is known to be
+# the stdlib's, so every path falls back to the relative one rather than failing the keypress.
 fn completion_roots() -> module_loader.ModuleRoots !{IO} =
-  match module_loader.load_module_roots("stdlib", Nil) with
-  | Ok roots -> roots
-  | Err _ -> module_loader.module_roots("stdlib", Nil, Nil)
+  do
+    root <- completion_stdlib_root()
+    match module_loader.load_module_roots(root, Nil) with
+    | Ok roots -> roots
+    | Err _ -> module_loader.module_roots(root, Nil, Nil)
 
 # What completion keeps for the session: the module roots (listed once, on the first TAB)
 # and, once a bare name is completed, the prelude-derived base names.
@@ -467,7 +477,7 @@ fn cached_base_names(memo: CompletionMemo, cache: Ref (Maybe CompletionMemo)) ->
   | Just names -> names
   | Nothing ->
       do
-        prelude_names <- prelude_completion_names()
+        prelude_names <- prelude_completion_names(memo.roots.stdlib_root)
         let names =
           append_names_from_vec(
             append_names_from_vec(
