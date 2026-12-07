@@ -189,10 +189,12 @@ nodes; since §7.5 a top-level `let` is a node too, and nothing ends a run.
 post-pass (`resolve_dispatch_typed_expr`) run, under the substitution as it stands after that
 member; a later sibling can then make a method's receiver concrete (`fn p` calls
 `go(\s -> print(s), "hi", n)` and `go`, checked after, fixes `s` to `String`). So
-`commit_fn_decl` re-applies the final substitution to each member except the last and runs the
-post-pass again, under the environment the member's own pass used (`FnBoundary.dispatch_env`).
-Applying the substitution alone left the dictionary slot open and `dispatch-verify` rejected
-the program, so the order of members in a recursive group changed whether it compiled
+`commit_fn_decl` re-applies the final substitution to each member except the last and, when the
+member's own pass left a slot open (`dispatch_open`), runs the post-pass again. The rerun reuses
+the member's @fwd markers and signature-variable names (`FnBoundary.dispatch_env`) and re-names
+unannotated-parameter variables under the final substitution. Applying the substitution alone
+left the dictionary slot open and `dispatch-verify` rejected the program, so the order of members
+in a recursive group changed whether it compiled
 (`tests/conformance/run/group_reresolve_*`). Only a recursive group can put a caller before its
 callee (§7.5), so this is the one path.
 
