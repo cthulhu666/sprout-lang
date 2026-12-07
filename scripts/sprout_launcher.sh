@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# The `sprout` command of an installed Sprout. It finds everything relative to itself:
+#   <prefix>/bin/sprout                    this script
+#   <prefix>/bin/sproutd                   the REPL
+#   <prefix>/libexec/sprout/compile_driver the stage-1 compiler
+#   <prefix>/lib/sprout/runtime/*.o        the runtime, compiled once at install
+#   <prefix>/stdlib/                       the standard library
+# clang must be on PATH. The flake's wrapper puts clang 22 there.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+usage:
+  sprout                         start the REPL
+  sprout repl                    start the REPL
+  sprout run <file> [args...]    compile <file> and run it
+  sprout build <file> [-o out]   compile <file> to a native binary (default: file name without .sprout)
+EOF
+}
+
+self="${BASH_SOURCE[0]}"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
+done
+prefix="$(cd "$(dirname "$self")/.." && pwd)"
+driver="$prefix/libexec/sprout/compile_driver"
+
+case "$(uname -s)" in
+  Darwin) frameworks=(-framework Security -framework CoreFoundation) ;;
+  *) frameworks=() ;;
+esac
+
+# compile <file> <out>: emit IR, then link it against the prebuilt runtime objects.
+# The file's directory is the package root: `import util` reads util.sprout beside it.
+# The emitted IR is target-neutral and a wrapped clang adds C include flags; both warnings
+# are expected, so they are off.
+compile() {
+  local dir root status=0
+  [ -f "$1" ] || { echo "sprout: no such file: $1" >&2; return 1; }
+  root="$(cd "$(dirname "$1")" && pwd)"
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/sprout_XXXXXX")"
+  "$driver" --emit-ir "$prefix/stdlib" --package-root "$root" "$1" > "$dir/prog.ll" \
+    && clang "$dir/prog.ll" "$prefix"/lib/sprout/runtime/*.o -O2 \
+      -Wno-override-module -Wno-unused-command-line-argument \
+      ${frameworks[@]+"${frameworks[@]}"} -o "$2" \
+    || status=$?
+  rm -rf "$dir"
+  return "$status"
+}
+
+cmd="${1:-repl}"
+[ "$#" -gt 0 ] && shift
+case "$cmd" in
+  repl)
+    exec "$prefix/bin/sproutd" "$@"
+    ;;
+  run)
+    [ "$#" -ge 1 ] || { usage >&2; exit 2; }
+    file="$1"; shift
+    bin="$(mktemp "${TMPDIR:-/tmp}/sprout_run_XXXXXX")"
+    trap 'rm -f "$bin"' EXIT
+    compile "$file" "$bin"
+    status=0
+    "$bin" "$@" || status=$?
+    exit "$status"
+    ;;
+  build)
+    [ "$#" -ge 1 ] || { usage >&2; exit 2; }
+    file="$1"; shift
+    out="$(basename "$file" .sprout)"
+    if [ "$#" -gt 0 ]; then
+      [ "$1" = "-o" ] && [ "$#" -eq 2 ] || { usage >&2; exit 2; }
+      out="$2"
+    fi
+    compile "$file" "$out"
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    echo "sprout: unknown command '$cmd'" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

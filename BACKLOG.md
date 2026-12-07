@@ -2166,6 +2166,11 @@ deferral happened, not for current behaviour. Still open:
 
 - [ ] `P2` **Incremental build caching / invalidation.** No incremental compilation or module-graph
   invalidation yet. Shares a strategy with the stdlib-test-runner compile cache above.
+- [ ] `P2` **The release asset cannot build a program.** `release.yml` uploads only the stage-1
+  driver, which emits IR and needs a stdlib path; linking needs `runtime/` and clang too, so a
+  downloaded binary alone runs nothing. No release has been published yet. Fix: ship the layout
+  `flake.nix` installs (`bin/sprout` from `scripts/sprout_launcher.sh`, `bin/sproutd`,
+  `libexec/sprout/compile_driver`, `lib/sprout/runtime/*.o`, `stdlib/`, `runtime/`) as a tarball.
 - [ ] `P3` **Release-trust policy for self-built artifacts.** No release process defined for
   trusting binaries produced by the self-hosted compiler.
 - [ ] `P3` **Stage-3 fixed point in CI.** Verified locally; CI does not cache or produce the stage-2

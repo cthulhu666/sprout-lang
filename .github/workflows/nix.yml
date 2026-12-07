@@ -1,0 +1,40 @@
+name: Nix
+
+# Builds the flake from the committed seed and runs its smoke check (`sprout run`,
+# `sprout build`) on Linux and macOS, so `nix run github:cthulhu666/sprout-lang` keeps
+# working. Not a required check, so the path filter cannot leave a PR pending.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - flake.nix
+      - flake.lock
+      - bootstrap/compile_driver.ll
+      - runtime/**
+      - stdlib/**
+      - scripts/check_clang_cpr.sh
+      - scripts/link_whole_program.sh
+      - scripts/sprout_launcher.sh
+      - examples/hello.sprout
+      - .github/workflows/nix.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flake:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v32
+      - name: nix flake check
+        run: nix flake check -L
