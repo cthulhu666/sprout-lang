@@ -1,0 +1,43 @@
+module main
+
+# `dict_update` workload, `Int` keys (ordmap-v0 A2b). Phase 1: 2M updates with a counting `f` over
+# 4096 keys, drawn in a seeded pseudo-random order, so almost every call finds a bound key and
+# replaces its value (no node is added or removed). Phase 2: 200k updates on distinct keys, so
+# every call inserts. Prints a deterministic checksum; run time is the harness's to measure.
+
+let keys = 4096
+let updates = 2000000
+let inserts = 200000
+
+# Sprout has no `%`: truncating division gives the remainder of a non-negative `i`.
+fn cycle(i: Int, n: Int) -> Int =
+  i - (i / n) * n
+
+# A 31-bit linear congruential step. The low bits of an LCG repeat with a short period, so callers
+# read the middle ones.
+fn next(seed: Int) -> Int =
+  cycle(seed * 1103515245 + 12345, 2147483648)
+
+fn count(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Nothing -> Just(1)
+  | Just n -> Just(n + 1)
+
+fn bump(i: Int, n: Int, seed: Int, d: Dict Int Int) -> Dict Int Int =
+  if i >= n then d
+  else
+    let s = next(seed)
+    in bump(i + 1, n, s, dict_update(cycle(s / 1024, keys), count, d))
+
+# 7919 is prime and below 1000003 (also prime), so `i * 7919` mod 1000003 never repeats for
+# `i` < 1000003. The offset keeps these keys apart from phase 1's.
+fn insert(i: Int, n: Int, d: Dict Int Int) -> Dict Int Int =
+  if i >= n then d
+  else insert(i + 1, n, dict_update(10000000 + cycle(i * 7919, 1000003), count, d))
+
+fn main() -> Unit !{IO} =
+  let d = bump(0, updates, 42, dict_empty())
+      total = dict_fold(\ (acc, _, v) -> acc + v, 0, d)
+      most = dict_fold(\ (acc, _, v) -> if v > acc then v else acc, 0, d)
+      d2 = insert(0, inserts, dict_empty())
+  in print(`size=${dict_size(d)} total=${total} most=${most} k0=${dict_get_or(0, 0, d)} k1=${dict_get_or(1, 0, d)} inserted=${dict_size(d2)}\n`)

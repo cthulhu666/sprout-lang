@@ -4,7 +4,7 @@
 where nothing else runs. It is for wall-clock questions a laptop cannot answer. It is not a gate:
 the numbers are timings, and the run costs money. `just bench-vm-gc` runs the GC A/B harness on
 the same kind of VM for one ref: see [GC A/B mode](#gc-ab-mode-just-bench-vm-gc).
-`just bench-vm-workloads` times three workloads and the compiler of two refs, in three link modes:
+`just bench-vm-workloads` times five workloads and the compiler of two refs, in three link modes:
 see [Workload A/B mode](#workload-ab-mode-just-bench-vm-workloads).
 
 ## What it measures
@@ -137,13 +137,16 @@ applies.
 
 - **Shipped from each ref's commit:** the seed, `runtime/`, `stdlib/`,
   `scripts/check_clang_cpr.sh`, `scripts/link_whole_program.sh`, `examples/nqueens.sprout`,
-  `bench/gc_roots`, `bench/http_log_middleware`. No `testsupport/`: no workload imports it.
+  `bench/gc_roots`, `bench/http_log_middleware`, `bench/dict_update`. No `testsupport/`: no workload
+  imports it.
 - **Builds, per side** (A is base, B is head), each side's compiler built from its own seed and
   compiling its own `stdlib/` and workload source:
   - `sep`: the emitted IR linked with `clang -O2` against the tree's `runtime/*.c`.
   - `wp`: the tree's `scripts/link_whole_program.sh`.
   - `nospec`: IR emitted under `SPROUT_OPT_OFF=spec`, linked like `wp`. Recorded, not gated.
-  - The rows are `nqueens`, `gc_roots`, `http_log_middleware` and `self` (the compiler compiling a
+  - The rows are `nqueens`, `gc_roots`, `http_log_middleware`, `dict_update_int`,
+    `dict_update_string` (`dict_update` over 4096 keys in a seeded random order, then over 200k
+    distinct keys; they print a checksum, no timing) and `self` (the compiler compiling a
     tree), each in the three modes. `self` `sep` and `wp` are the seed linked each way; `self`
     `nospec` is the tree's compiler emitted under `SPROUT_OPT_OFF=spec`, linked like `wp`.
 - **The self-compile input is head's tree for both sides.** Head's compiler can reject base's

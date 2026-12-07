@@ -194,8 +194,15 @@ fn bump_or_drop(old: Maybe Int) -> Maybe Int =
   | Just v -> if modulo(v, 2) == 0 then Nothing else Just(v + 1)
   | Nothing -> Just(1)
 
-fn model_update(k: k, m: List (k, Int)) -> List(k, Int) where Ord k =
-  match bump_or_drop(model_lookup(k, m)) with
+# `dict_update` with: an absent key stays unbound, a value that is a multiple of 3 is dropped, any
+# other is bumped. The absent case is the unchanged-tree path.
+fn bump_or_skip(old: Maybe Int) -> Maybe Int =
+  match old with
+  | Just v -> if modulo(v, 3) == 0 then Nothing else Just(v + 1)
+  | Nothing -> Nothing
+
+fn model_update(f: Maybe Int -> Maybe Int, k: k, m: List (k, Int)) -> List(k, Int) where Ord k =
+  match f(model_lookup(k, m)) with
   | Just v -> model_insert(k, v, m)
   | Nothing -> model_remove(k, m)
 
@@ -221,7 +228,7 @@ fn random_keys(i: Int, n: Int, seed: Int, space: Int, acc: List String) -> List 
 
 # ---------------------------------------------------------------- dict scenarios
 
-# A random walk of sets, replacements and removes over a small key space, so every path
+# A random walk of sets, replacements, updates and removes over a small key space, so every path
 # (a fresh leaf, a replaced value, an absent remove, a root remove) recurs.
 fn walk(i: Int, n: Int, seed: Int, space: Int, d: Dict String Int, m: Model, t: Tally) -> Tally =
   if i >= n then t
@@ -230,9 +237,9 @@ fn walk(i: Int, n: Int, seed: Int, space: Int, d: Dict String Int, m: Model, t: 
         s2 = lcg(s1)
         k = key_of(draw(s1, space))
         v = modulo(s2, 1000)
-        what = modulo(s1 / 4096, 4)
-        d2 = if what == 2 then dict_remove(k, d) else if what == 3 then dict_update(k, bump_or_drop, d) else dict_set(k, v, d)
-        m2 = if what == 2 then model_remove(k, m) else if what == 3 then model_update(k, m) else model_insert(k, v, m)
+        what = modulo(s1 / 4096, 5)
+        d2 = if what == 2 then dict_remove(k, d) else if what == 3 then dict_update(k, bump_or_drop, d) else if what == 4 then dict_update(k, bump_or_skip, d) else dict_set(k, v, d)
+        m2 = if what == 2 then model_remove(k, m) else if what == 3 then model_update(bump_or_drop, k, m) else if what == 4 then model_update(bump_or_skip, k, m) else model_insert(k, v, m)
     in walk(i + 1, n, s2, space, d2, m2,
          tally_merge(t, check_dict_touched(k, "walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), d2, m2)))
 
@@ -477,9 +484,9 @@ fn int_walk(i: Int, n: Int, seed: Int, space: Int, d: Dict Int Int, m: List (Int
         s2 = lcg(s1)
         k = int_key(s1, space)
         v = modulo(s2, 1000)
-        what = modulo(s1 / 4096, 4)
-        d2 = if what == 2 then dict_remove(k, d) else if what == 3 then dict_update(k, bump_or_drop, d) else dict_set(k, v, d)
-        m2 = if what == 2 then model_remove(k, m) else if what == 3 then model_update(k, m) else model_insert(k, v, m)
+        what = modulo(s1 / 4096, 5)
+        d2 = if what == 2 then dict_remove(k, d) else if what == 3 then dict_update(k, bump_or_drop, d) else if what == 4 then dict_update(k, bump_or_skip, d) else dict_set(k, v, d)
+        m2 = if what == 2 then model_remove(k, m) else if what == 3 then model_update(bump_or_drop, k, m) else if what == 4 then model_update(bump_or_skip, k, m) else model_insert(k, v, m)
     in int_walk(i + 1, n, s2, space, d2, m2,
          tally_merge(t, check_int_dict_touched(k, "int walk space " ++ int_to_string(space) ++ " step " ++ int_to_string(i), d2, m2)))
 

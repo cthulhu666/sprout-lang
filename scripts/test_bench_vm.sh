@@ -526,7 +526,7 @@ check "workloads happy: results.txt copied back and printed" bash -c 'test -s "$
 check "workloads happy: diffs unpacked next to results.txt" test -s "$OUT/diffs/nqueens_sep.diff"
 check "workloads happy: leftover check ran" grep -q '^compute instances list .*--filter=name='"$NAME" "$CASE_LOG"
 tarlist="$CASE_LOG.tar"
-wl_paths="bootstrap/compile_driver.ll runtime/ stdlib/ scripts/check_clang_cpr.sh scripts/link_whole_program.sh examples/nqueens.sprout bench/gc_roots/ bench/http_log_middleware/"
+wl_paths="bootstrap/compile_driver.ll runtime/ stdlib/ scripts/check_clang_cpr.sh scripts/link_whole_program.sh examples/nqueens.sprout bench/gc_roots/ bench/http_log_middleware/ bench/dict_update/"
 check "workloads happy: tarball holds the seed, runtime, stdlib, scripts and workloads" \
   bash -c 'for p in $2; do grep -qx "$p" "$1" || { echo "tarball lacks $p"; exit 1; }; done' _ "$tarlist" "$wl_paths"
 check "workloads happy: tarball has no docs/ or testsupport/ entry" \
@@ -724,7 +724,7 @@ fx_write() { mkdir -p "$FX/$(dirname "$1")"; echo "$2" > "$FX/$1"; }
 for p in bootstrap/compile_driver.ll runtime/a.c stdlib/a.sprout scripts/check_clang_cpr.sh \
     scripts/link_whole_program.sh scripts/compile_native.sh testsupport/a.sprout tests/stdlib/test_ir_codegen_match.spr \
     examples/nqueens.sprout examples/astar.sprout examples/digit_recognizer/a.txt \
-    bench/gc_roots/a bench/http_log_middleware/a bench/math_transcendental/a \
+    bench/gc_roots/a bench/http_log_middleware/a bench/dict_update/a bench/math_transcendental/a \
     bench/gc_trigger/a bench/gc_place/a; do
   fx_write "$p" x
 done

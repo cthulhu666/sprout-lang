@@ -99,8 +99,8 @@ bench-vm-gc ref arms *args:
   bash scripts/bench_vm.sh --gc {{quote(ref)}} {{quote(arms)}} {{args}}
 
 # Workload A/B of two refs on the same kind of VM: `just bench-vm-workloads <base-ref> <head-ref>`.
-# Times nqueens, gc_roots, http_log_middleware and the compiler, each linked three ways (ordmap-v0
-# §6.1). Same config and cleanup as bench-vm; docs/bench-vm.md.
+# Times nqueens, gc_roots, http_log_middleware, dict_update_{int,string} and the compiler, each
+# linked three ways (ordmap-v0 §6.1). Same config and cleanup as bench-vm; docs/bench-vm.md.
 [group('dev')]
 bench-vm-workloads base head:
   bash scripts/bench_vm.sh --workloads {{quote(base)}} {{quote(head)}}
@@ -492,8 +492,8 @@ test-package-resolution: bootstrap-from-seed
 
 # `Dict` and `Set` are the prelude's weight-balanced tree: a stand-in prelude with a test-only
 # validator runs a model corpus and checks order, stored sizes and balance after every step, and
-# an absent-key remove must allocate nothing. See scripts/dict_invariant_gate.sh,
-# docs/gates.md §Dict and Set tree.
+# an absent-key remove, or an update that leaves an absent key absent, must allocate nothing.
+# See scripts/dict_invariant_gate.sh, docs/gates.md §Dict and Set tree.
 [group('test')]
 dict-invariant-gate: bootstrap-from-seed
   SPROUT_DICT_GATE_BIN="{{build_dir}}/compile_driver_bin_stage1" SPROUT_DICT_GATE_STDLIB="{{stdlib_root}}" SPROUT_DICT_GATE_CC_EXTRA="{{clang_extra}}" bash scripts/dict_invariant_gate.sh

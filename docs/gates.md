@@ -894,10 +894,13 @@ degenerate tree only recurses to its height, so a test that compares entries see
   key: the walks, the `++` grid and the `Set` walks and grid run again on `Int` keys from `-space/2` up, so
   an order that compared keys as text would disagree with the model. It tests the shipped code, not a copy
   of it.
-- **alloc.** `dict_remove` and `set_remove` of an absent key return their input: the runtime's
-  `SPROUT_DEBUG_ALLOC` counters (`sprout_obj`, `closure`, `vector`, `arena_bytes`) match across two runs of
-  `tests/dict_invariant/absent_remove.spr` that differ only in 0 and 1000 removes. On the C-map prelude the
-  same arm reads 2000 more objects (a box per call).
+- **alloc.** `dict_remove` and `set_remove` of an absent key, and `dict_update` of an absent key that `f`
+  leaves absent, return their input: the runtime's `SPROUT_DEBUG_ALLOC` counters (`sprout_obj`, `closure`,
+  `vector`, `arena_bytes`) match across two runs of `tests/dict_invariant/absent_remove.spr` that differ
+  only in 0 and 1000 calls. On the C-map prelude the same arm reads 2000 more objects (a box per call); a
+  `dict_update` that path-copies on an unbound key reads 2000 more objects and 96000 more arena bytes.
+  The fixture runs one update first: the runtime allocates a nullary constructor once, on first use, and
+  that one object would show as a difference between 0 and 1000.
 
 Red-verified 2026-12-06 with `SPROUT_DICT_GATE_PLANT`, which breaks the stand-in prelude on purpose:
 `size` (`dtree_bin` stores `+ 2`) aborts the corpus in `dtree_balance`'s panic arm ("double_left without a

@@ -12,7 +12,7 @@
 # --gc runs the ref's bench/gc_minor/ab.sh there with `-a "<arms>"` (e.g.
 # "s50:SPROUT_GC_NURSERY_SHARE=0.5,SPROUT_GC_MAJOR_EVERY=5;m0:SPROUT_GC_MINOR=0") and the extra
 # args, then copies the results directory back and summarizes results.tsv locally.
-# --workloads builds and times three workloads and the compiler from each ref, in two link modes
+# --workloads builds and times five workloads and the compiler from each ref, in two link modes
 # plus a no-specialisation build (ordmap-v0 §6.1), checks the outputs match, and copies results.txt
 # and the diffs back.
 # Config: BENCH_PROJECT, BENCH_ACCOUNT, BENCH_ZONE (env, or the file named by BENCH_VM_CONFIG,
@@ -31,10 +31,10 @@ GC_ARCHIVE_PATHS=("${ARCHIVE_PATHS[@]}" scripts/link_whole_program.sh scripts/co
   tests/stdlib/test_ir_codegen_match.spr examples/nqueens.sprout examples/astar.sprout
   examples/digit_recognizer bench/gc_minor bench/gc_roots bench/http_log_middleware
   bench/math_transcendental bench/gc_trigger bench/gc_place)
-# --workloads: the base set, the whole-program link script and the three workload sources. None of
+# --workloads: the base set, the whole-program link script and the workload sources. None of
 # them imports testsupport, so it is not shipped.
 WL_ARCHIVE_PATHS=("${ARCHIVE_PATHS[@]}" scripts/link_whole_program.sh examples/nqueens.sprout
-  bench/gc_roots bench/http_log_middleware)
+  bench/gc_roots bench/http_log_middleware bench/dict_update)
 
 usage() {
   echo "usage: scripts/bench_vm.sh <base-ref> <head-ref>" >&2
