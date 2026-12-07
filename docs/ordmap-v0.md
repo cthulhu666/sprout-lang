@@ -281,6 +281,12 @@ dropped. Outputs equal, identical IR compiling the head tree, identical allocati
 
 Self-compile and the three Phase 0 workloads stay within -0.49% to +0.55% in `sep` and `wp`.
 
+*Write walks, 2026-12-07* (`dict_set`, `set_insert`, `dict_remove`, `set_remove` on `DictStep`;
+same VM; base 6e67fc27 against head 7548c57c). Outputs equal, identical IR compiling the head tree,
+identical allocation. `dict_ops`: 1.962 to 1.730 s `sep` (-11.82%), 1.734 to 1.533 s `wp`
+(-11.59%). Every other gated row is within -1.58% to +0.99%, except `dict_update_string.sep` at
++2.21% (ranges overlap, `wp` -0.24%): its IR is byte-identical in both trees, so that is noise.
+
 **If stage 1b or 2 fails**, stage 1a stands as the generic map, `Dict` stays the `String` map on
 C, and this doc records the numbers and the lever.
 
