@@ -1,1 +1,1 @@
-instance method `run` of instance Run Box has type `(Box, Int -> Unit !{IO}) -> Unit !{IO}`, but class Run declares `(Box, Int -> Unit !{e}) -> Unit !{IO}` for this head
+instance method `run` of instance Run Box has type `(Box, Int -> Unit !{IO}) -> Unit !{IO}`, but class Run declares `(Box, Int -> Unit !{e}) -> Unit !{e}` for this head

@@ -1,0 +1,5 @@
+module demo.gfx_type
+
+# A type named `Gfx`, for app_effect_same_name_as_imported_type.spr, whose importer also
+# declares an effect `Gfx`.
+export type Gfx (..) = (size: Int)

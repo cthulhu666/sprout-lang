@@ -51,6 +51,17 @@ fn first_diag_msg(r: compiler.IrFullResult) -> String =
           | compiler.DiagError _ msg -> msg
           | compiler.DiagWarning _ msg -> msg
 
+fn first_diag_line(r: compiler.IrFullResult) -> Int =
+  match r with
+  | compiler.IrFullOk _ -> -1
+  | compiler.IrFullFail diags ->
+      match diags with
+      | Nil -> -1
+      | [d | _] ->
+          match d with
+          | compiler.DiagError pos _ -> pos.line
+          | compiler.DiagWarning pos _ -> pos.line
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -131,4 +142,7 @@ fn main() -> Unit !{IO} =
           assert_true(state, "the rejection names the declared effect",
             string.contains("is declared, but effect handlers are not compiled yet", first_diag_msg(eff))
               && string.contains("Gfx", first_diag_msg(eff)))
+          # The refusal comes before lowering, positioned at the declaration, not from codegen.
+          assert_true(state, "the refusal is positioned at the effect declaration", first_diag_line(eff) == 1)
+          assert_true(state, "the refusal is not a codegen error", !string.starts_with("codegen:", first_diag_msg(eff)))
     summary(state)

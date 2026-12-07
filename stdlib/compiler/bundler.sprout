@@ -1899,8 +1899,9 @@ fn qualify_type_name(ctx: ResolveCtx, name: String) -> String =
               | Just canonical -> canonical
               | Nothing -> guard_canonical(ctx, name)
 
-# An effect label is looked up last in each tier, so a type position that names one resolves to
-# the label and `unresolved_type_message` can say it is no type.
+# A label is a fallback after every tier that resolves a type or class, the prelude's included, so
+# one never hides a type. A type position that names only a label resolves to it, and
+# `unresolved_type_message` says it is no type.
 fn bare_type_name(ctx: ResolveCtx, name: String) -> String =
   match dict_get(name, ctx.type_locals) with
   | Just canonical -> canonical
@@ -1908,18 +1909,17 @@ fn bare_type_name(ctx: ResolveCtx, name: String) -> String =
       match dict_get(name, ctx.class_locals) with
       | Just canonical -> canonical
       | Nothing ->
-          match dict_get(name, ctx.effect_locals) with
+          match dict_get(name, ctx.unqual_types) with
           | Just canonical -> canonical
           | Nothing ->
-              match dict_get(name, ctx.unqual_types) with
+              match dict_get(name, ctx.unqual_classes) with
               | Just canonical -> canonical
-              | Nothing ->
-                  match dict_get(name, ctx.unqual_classes) with
-                  | Just canonical -> canonical
-                  | Nothing ->
-                      match dict_get(name, ctx.unqual_effects) with
-                      | Just canonical -> canonical
-                      | Nothing -> name
+              | Nothing -> if is_just(prelude_type(ctx.prelude, name)) then name else bare_effect_name(ctx, name)
+
+fn bare_effect_name(ctx: ResolveCtx, name: String) -> String =
+  match dict_get(name, ctx.effect_locals) with
+  | Just canonical -> canonical
+  | Nothing -> dict_get_or(name, ctx.unqual_effects, name)
 
 # `alias.symbol` through an import alias's export table. `Nothing` means module-alias
 # resolution DECLINED, which a String return could not express: a single-segment

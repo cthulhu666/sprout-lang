@@ -112,7 +112,7 @@ export fn compile_source(src: String) -> CompileResult !{IO} =
 #
 # A declaration "introduces" a name when it appears in either axis of the shared
 # authority: ast.decl_value_scopes (values, including constructors and class methods)
-# or ast.decl_type_names (types, classes, aliases). Every Decl carries a SourcePos, so
+# or ast.decl_type_names (types, classes, aliases, effects). Every Decl carries a SourcePos, so
 # the position is ast.decl_pos — no per-constructor match here, which is the point.
 #
 # Positions are ORIGINAL line numbers: source.strip_headers blanks header lines rather
@@ -443,7 +443,7 @@ export fn compile_full(path: source.FilePath, stdlib_root: source.StdlibRoot) ->
     | bundler.BundleOk modules privates ->
         do
           checked <- check_bundled(modules, privates, Nil)
-          match checked with
+          match effects_refused(checked) with
           | typed_ast.TypedErr pos msg -> FullFail(Cons(diag_error(pos, msg), Nil))
           | typed_ast.TypedOk prog renv -> FullOk(lowering.lower_program(prog, renv), renv)
 
@@ -761,7 +761,7 @@ export fn compile_question_ir(src: String, entry_path: String, expr: String, how
         bundled <- bundler.bundle_source_with_main(src, entry_path, question, prints_value(how), stdlib_root,
                                                    extra_roots, cache)
         checked <- check_bundle_result(bundled, session_markers(src, cache))
-        lowered <- lower_checked(checked)
+        lowered <- lower_checked(effects_refused(checked))
         emit_ir(lowered)
 
 fn prints_value(how: EvalMain) -> Bool =

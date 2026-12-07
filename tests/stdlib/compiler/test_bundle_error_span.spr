@@ -53,4 +53,16 @@ fn main() -> Unit !{IO} =
             match first_full_diag(r) with
             | Nothing -> false
             | Just d -> diag_line(d) == 1)
+
+          # compile_full goes past the check, so a declared effect is refused there, at its
+          # declaration (docs/effect-handlers-v0.md §6.15 item 10).
+          let effect_path = "/tmp/sprout_effect_refusal_fixture.spr"
+          fs.write_text(effect_path, "effect Gfx\n  fn draw(x: Int) -> Unit\n")
+          e <- compiler.compile_full(source.FilePath(effect_path), source.StdlibRoot(stdlib_root))
+          assert_true(state, "a declared effect produces FullFail",
+            match e with | compiler.FullFail _ -> true | _ -> false)
+          assert_true(state, "the refusal names the effect and sits on its declaration",
+            match first_full_diag(e) with
+            | Nothing -> false
+            | Just d -> string.contains("effect handlers are not compiled yet", diag_msg(d)) && diag_line(d) == 1)
     summary(state)

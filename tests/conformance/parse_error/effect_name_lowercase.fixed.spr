@@ -1,0 +1,8 @@
+module main
+
+# An effect name is a `UName` (spec §8.7): a lowercase one would read as an effect variable.
+
+export effect Gfx
+  fn draw(x: Int) -> Unit
+
+fn top() = 1

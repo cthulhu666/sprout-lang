@@ -43,6 +43,9 @@ fn fixture() -> String =
     ++ "export wrap Wrapped = Int\n"  # 18
     ++ "\n"  # 19
     ++ "extern fn ext_thing(a: Int) -> Int\n"  # 20
+    ++ "\n"  # 21
+    ++ "export effect Gfx\n"  # 22
+    ++ "  fn draw(x: Int) -> Unit\n"  # 23
 
 fn line_of(name: String) -> Int =
   match compiler.declaration_position(fixture(), name) with
@@ -83,6 +86,9 @@ fn main() -> Unit !{IO} =
     check_line(state, "constructor (with payload)", "Green", 7)
     # Likewise a class method resolves to its class.
     check_line(state, "class method", "shout", 13)
+    # An effect's label and its operations resolve to the effect.
+    check_line(state, "effect", "Gfx", 22)
+    check_line(state, "effect operation", "draw", 22)
 
     # --- the negative, and the header-stripping property ---
     assert_true(state, "an undeclared name has no position", found("nope") == false)

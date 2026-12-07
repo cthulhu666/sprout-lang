@@ -6,7 +6,7 @@ module main
 type Box = Box
 
 class Run t
-  fn run(k: t, f: Int -> Unit !{e}) -> Unit !{IO}
+  fn run(k: t, f: Int -> Unit !{e}) -> Unit !{e}
 
 instance Run Box
   fn run(k: Box, f: Int -> Unit !{IO}) -> Unit !{IO} = f(1)

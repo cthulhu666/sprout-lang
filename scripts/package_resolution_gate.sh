@@ -409,6 +409,11 @@ expect_has "effect scope: an unexported effect cannot be imported" \
   '`Hidden` is declared in module `demo.effect_hidden` but not exported' \
   -- --package-root "$PKG_ROOT" "$FIX/app_import_hidden_effect.spr"
 
+# A label has a namespace of its own: a local effect does not hide an imported type of its name.
+expect_clean "effect scope: a local effect named like an imported type leaves the type usable" \
+  "effect scope: the local effect hid the imported type in a type position" \
+  --package-root "$PKG_ROOT" "$FIX/app_effect_same_name_as_imported_type.spr"
+
 # An exported declaration whose type names a label its module keeps private is rejected in
 # the declaring module (docs/effect-handlers-v0.md §6.15 item 6), even when only an importer
 # is checked.
