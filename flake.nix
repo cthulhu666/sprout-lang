@@ -32,7 +32,8 @@
         in
         llvm.stdenv.mkDerivation {
           pname = "sprout";
-          version = "0-unstable-${self.shortRev or self.dirtyShortRev or "unknown"}";
+          # Not the commit hash: that would rebuild on every commit, docs-only ones included.
+          version = "0-unstable";
           inherit src;
 
           nativeBuildInputs = [ llvm.llvm pkgs.makeWrapper ];
@@ -70,11 +71,10 @@
             cp scripts/sprout_launcher.sh $out/bin/sprout
             chmod +x $out/bin/sprout
 
-            # The REPL compiles each input with clang, and finds stdlib/ and runtime/ next to bin/.
-            wrapProgram $out/bin/sproutd \
-              --prefix PATH : ${llvm.clang}/bin \
-              --set SPROUT_STDLIB_ROOT $out/stdlib
-            wrapProgram $out/bin/sprout --prefix PATH : ${llvm.clang}/bin
+            # The REPL finds stdlib/ and runtime/ next to bin/ and runs `clang` from PATH.
+            # The launcher takes clang from SPROUT_CLANG, so programs it runs see the user's PATH.
+            wrapProgram $out/bin/sproutd --prefix PATH : ${llvm.clang}/bin
+            wrapProgram $out/bin/sprout --set-default SPROUT_CLANG ${llvm.clang}/bin/clang
             runHook postInstall
           '';
 
@@ -121,6 +121,15 @@
             printf 'module util\n\nexport fn greet() -> String = "hi from util"\n' > app/util.sprout
             printf 'import util\nfn main() -> Unit !{IO} =\n  print(util.greet())\n' > app/main.sprout
             test "$(sprout run app/main.sprout)" = "hi from util"
+            test "$(CDPATH=/:. sprout run app/main.sprout)" = "hi from util"
+
+            # The default output drops any extension and never overwrites the source.
+            cp hello.sprout greet.spr
+            sprout build greet.spr
+            test "$(./greet)" = "hello from sprout"
+            cp hello.sprout prog
+            if sprout build prog; then echo "build overwrote its source" >&2; exit 1; fi
+            cmp -s prog hello.sprout
 
             test "$(printf '1 + 2\n' | sprout repl)" = "3"
             touch $out
