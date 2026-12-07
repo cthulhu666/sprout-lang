@@ -177,6 +177,13 @@ fn main() -> Unit !{IO} =
              to_string(set_to_list(set_union(set_insert(neg_zero(), set_empty()), set_insert(0.0, set_empty())))),
              "[-0.0]"),
     check_eq("union size", set_size(set_union(big, ints([499, 500, 501, 502]))), 502),
+    check_eq("insert of a present element keeps the stored one",
+             to_string(set_to_list(set_insert(0.0, set_insert(neg_zero(), set_empty())))),
+             "[-0.0]"),
+    check_eq("insert of a present element keeps the set",
+             set_size(set_insert(0.0, set_insert(neg_zero(), set_empty()))),
+             1),
+    check_eq("remove of an equal element", set_size(set_remove(0.0, set_insert(neg_zero(), set_empty()))), 0),
 
     # --- other element kinds ---
     check_eq("String elements", elems(words), ["apple", "fig", "pear"]),
