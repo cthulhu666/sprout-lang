@@ -1,0 +1,11 @@
+# Three members: the first's dispatch depends on the last, with a member between that
+# only passes the arguments on.
+fn first(n: Int) -> Unit !{IO} = if n == 0 then () else middle(\s -> print(s), "hi", n)
+
+fn middle(f, x, n: Int) -> Unit !{IO} = last(f, x, n)
+
+fn last(f, x, n: Int) -> Unit !{IO} = do
+  f(x)
+  first(n - 1)
+
+fn main() -> Unit !{IO} = first(2)

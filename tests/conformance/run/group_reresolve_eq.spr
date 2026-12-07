@@ -1,0 +1,19 @@
+# As group_reresolve_to_string, through `==` (class Eq) on a type only `go` fixes, and with a
+# user-defined class whose instance is chosen by that type.
+class Shout a
+  fn shout(x: a) -> String
+
+instance Shout Int
+  fn shout(x: Int) -> String = int_to_string(x) ++ "!"
+
+fn same(n: Int) -> Bool = if n == 0 then true else same_go(\v -> v == v, 3, n)
+
+fn same_go(f, x, n: Int) -> Bool = f(x) && same(n - 1)
+
+fn loud(n: Int) -> String = if n == 0 then "" else loud_go(\v -> shout(v), 7, n)
+
+fn loud_go(f, x, n: Int) -> String = f(x) ++ loud(n - 1)
+
+fn main() -> Unit !{IO} = do
+  print(same(2))
+  print(loud(2))

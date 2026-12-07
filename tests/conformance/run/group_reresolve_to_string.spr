@@ -1,0 +1,10 @@
+# `p` is checked before `go`, in the same recursive group. The lambda's parameter is only
+# known to be a String once `go` has been checked, so the `ToString` dictionary for
+# `print(s)` has to be resolved after the group's substitution is final.
+fn p(n: Int) -> Unit !{IO} = if n == 0 then () else go(\s -> print(s), "hi", n)
+
+fn go(f, x, n: Int) -> Unit !{IO} = do
+  f(x)
+  p(n - 1)
+
+fn main() -> Unit !{IO} = p(2)

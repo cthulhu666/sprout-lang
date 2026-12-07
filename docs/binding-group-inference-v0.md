@@ -185,6 +185,17 @@ nodes; since §7.5 a top-level `let` is a node too, and nothing ends a run.
 | Placeholder deletion | **Landed.** With the placeholders out of the binder list, `rigidity_violation`'s `_unann` skip had nothing to skip and was removed |
 | Group walk | **Landed.** `typecheck_groups` / `typecheck_fn_group` / `commit_group_members` hold the env fixed across a group, thread the substitution, and generalize at the boundary; `typed_decls_in_source_order` re-keys the output so no plan can move emitted code |
 
+**An earlier member is finished at the boundary.** A member's body is checked, and its dispatch
+post-pass (`resolve_dispatch_typed_expr`) run, under the substitution as it stands after that
+member; a later sibling can then make a method's receiver concrete (`fn p` calls
+`go(\s -> print(s), "hi", n)` and `go`, checked after, fixes `s` to `String`). So
+`commit_fn_decl` re-applies the final substitution to each member except the last and runs the
+post-pass again, under the environment the member's own pass used (`FnBoundary.dispatch_env`).
+Applying the substitution alone left the dictionary slot open and `dispatch-verify` rejected
+the program, so the order of members in a recursive group changed whether it compiled
+(`tests/conformance/run/group_reresolve_*`). Only a recursive group can put a caller before its
+callee (§7.5), so this is the one path.
+
 Instance methods are deliberately excluded from the thread: two instances of one
 class implement the same method *name*, so a shared placeholder would force their
 types equal. `scheme_from_fn_parts` gives them a `"#inst/"` owner prefix and the
