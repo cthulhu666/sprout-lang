@@ -1,0 +1,8 @@
+module main
+import demo.effect_foreign as gfx
+
+# effect-handlers-v0.md §6.15 item 14: `main` is declared `!{IO}` and its body performs an
+# operation of another module's effect. Rule 8 would tell it to widen its row, which item 14
+# rejects, so the message is item 14's, with the way to reach the label.
+
+fn main() -> Unit !{IO} = gfx.draw()

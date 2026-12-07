@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 15: an operation is checked as an extern is, but its
+# signature may name its own label and other declared labels on a parameter's arrow.
+
+effect Audio
+  fn beep() -> Unit
+
+effect Gfx
+  fn each_frame(f: Int -> Unit !{Gfx}) -> Unit
+  fn with_sound(f: Unit -> Unit !{Audio}) -> Unit
+  fn both(f: Unit -> Unit !{Gfx, Audio}) -> Unit

@@ -1,0 +1,18 @@
+module main
+
+# effect-handlers-v0.md §6.15 items 8 and 16: `effect_class_param_var.spr` over a method whose
+# row is a label. The hint writes that row on the parameter's arrow, not `!{IO}`.
+
+effect Gfx
+  fn frame_count() -> Int
+
+type T = T
+
+class Run t
+#~^ ERROR
+  fn run(x: t, f: Int -> Unit !{e}) -> Unit !{Gfx}
+
+instance Run T
+  fn run(x: T, f: Int -> Unit !{e}) -> Unit !{Gfx} = ()
+
+fn main() -> Unit !{IO} = print("unreachable")

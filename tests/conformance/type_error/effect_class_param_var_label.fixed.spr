@@ -1,0 +1,16 @@
+module main
+
+# effect_class_param_var_label.spr with the hint applied.
+
+effect Gfx
+  fn frame_count() -> Int
+
+type T = T
+
+class Run t
+  fn run(x: t, f: Int -> Unit !{Gfx}) -> Unit !{Gfx}
+
+instance Run T
+  fn run(x: T, f: Int -> Unit !{Gfx}) -> Unit !{Gfx} = ()
+
+fn main() -> Unit !{IO} = print("ok")

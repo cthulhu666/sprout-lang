@@ -457,6 +457,26 @@ expect_clean "effect canonical: the label reached through an import alias checks
   "effect canonical: the alias spelling was rejected" \
   --package-root "$PKG_ROOT" "$FIX/app_effect_canonical_foreign_fixed.spr"
 
+# `main`'s row may hold no label (§6.15 item 14). One of another module is written bare, with the
+# way to reach it, as rule 8's hint writes it; the fixed form no longer performs the label.
+expect_has "effect main: a foreign label in main's row is written bare, with the way to reach it" \
+  "effect main: expected the bare label and its note" \
+  'Executable entrypoint `main` performs `Gfx`, which nothing handles — handle it inside `main` (`Gfx` is `demo.effect_foreign`'"'"'s effect: write it through `demo.effect_foreign`'"'"'s import alias, or import it by name)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_main_foreign.spr"
+expect_clean "effect main: main without the label checks clean" \
+  "effect main: the fixed form was rejected" \
+  --package-root "$PKG_ROOT" "$FIX/app_effect_main_foreign_fixed.spr"
+
+# The same label performed in the body of a `!{IO}` main: item 14's message, not rule 8's hint to
+# widen the row (which item 14 would reject).
+expect_has "effect main body: a foreign label performed by main gets item 14's message and the note" \
+  "effect main body: expected item 14's message with the reach note" \
+  'Executable entrypoint `main` performs `Gfx`, which nothing handles — handle it inside `main` (`Gfx` is `demo.effect_foreign`'"'"'s effect: write it through `demo.effect_foreign`'"'"'s import alias, or import it by name)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_main_body_foreign.spr"
+expect_clean "effect main body: main without the operation checks clean" \
+  "effect main body: the fixed form was rejected" \
+  --package-root "$PKG_ROOT" "$FIX/app_effect_main_body_foreign_fixed.spr"
+
 # A record's constructor is named after its type, so an abstract record and a sum
 # constructor of the same name are one constructor declared twice. Rejected in the
 # declaring module; without the rule the sum's exported `Token` bound to the same

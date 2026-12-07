@@ -1,0 +1,9 @@
+module main
+
+# effect_label_main_body.spr with `main` not performing the operation. There is no `handle`
+# before S4, so the program cannot yet keep the operation call.
+
+effect Gfx
+  fn flush() -> Unit
+
+fn main() -> Unit !{IO} = ()

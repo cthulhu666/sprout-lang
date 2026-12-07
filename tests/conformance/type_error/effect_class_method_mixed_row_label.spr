@@ -1,0 +1,13 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 16: a closed row of labels is allowed on a class method, but
+# a label beside a variable is a row spec-v0.md §7 does not define, so it stays rejected.
+
+effect Gfx
+  fn frame_count() -> Int
+
+class Draw t
+#~^ ERROR
+  fn draw(x: t) -> Unit !{Gfx, e}
+
+fn main() -> Unit !{IO} = print("unreachable")

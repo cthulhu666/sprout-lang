@@ -1,0 +1,9 @@
+module main
+
+# effect_label_in_main.spr with `main` not performing the label. There is no `handle` before
+# S4, so the program cannot yet keep the operation call.
+
+effect Gfx
+  fn frame_count() -> Int
+
+fn main() -> Int !{IO} = 0

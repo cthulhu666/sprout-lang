@@ -1,0 +1,11 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 14: `main` is declared `!{IO}` and its body performs an
+# operation of a local effect. The label is the entry module's own, so there is no reach
+# note, and the message is item 14's rather than rule 8's hint to widen the row.
+
+effect Gfx
+  fn flush() -> Unit
+
+fn main() -> Unit !{IO} = flush()
+#~^ ERROR

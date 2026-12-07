@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 15: a label on a parameter's arrow counts, and an alias
+# that carries one counts. The parameter type is a bare `Cb`.
+
+effect Gfx
+  fn frame_count() -> Int
+
+type alias Cb = Unit -> Unit !{Gfx}
+
+extern fn call_cb(cb: Cb) -> Unit !{IO}
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

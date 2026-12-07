@@ -797,6 +797,47 @@ export fn effect_labels(e: Effect) -> List String =
 # Labels as a message prints them, in prose and inside `!{..}`: `IO`, `IO, m.Gfx`.
 export fn effect_labels_text(labels: List String) -> String = string.join(", ", labels)
 
+# A label is printed as its declaration's module can write it: bare. One of another module
+# also gets a note on how to reach it, since its canonical spelling is rejected
+# (docs/effect-handlers-v0.md §6.15 item 13). `IO` and a label with no module print as they are.
+export fn written_labels(labels: List String) -> String =
+  string.join(", ", list_map(string.after_last_dot, labels))
+
+export fn module_of(name: String) -> String =
+  if str_find(name, ".") == -1 then ""
+  else str_slice(name, 0, str_len(name) - str_len(string.after_last_dot(name)) - 1)
+
+# A name of the module `own` prints bare; any other keeps its canonical spelling.
+export fn own_bare(own: String, label: String) -> String =
+  if own != "" && module_of(label) == own then string.after_last_dot(label) else label
+
+# The note after a label of a module other than `own`, which writes it.
+export fn reach_note(own: String, label: String) -> String =
+  let module = module_of(label)
+  in if module == "" || module == own then ""
+     else " (`" ++ string.after_last_dot(label) ++ "` is `" ++ module ++ "`'s effect: write it through `"
+            ++ module ++ "`'s import alias, or import it by name)"
+
+# One note per label, in order.
+export fn reach_notes(own: String, labels: List String) -> String =
+  string.join("", list_map(reach_note(own, _), list_dedup(labels)))
+
+# Every entrypoint diagnostic ends with the full accepted signature, so the
+# author writes one correct annotation rather than fixing the return type only
+# to be told about the effect next.
+let main_signature_hint: String =
+  "; write `fn main() -> Unit !{IO}`, or `fn main() -> Int !{IO}` to set the process exit code"
+
+export fn entry_main_error(what: String) -> String =
+  "Executable entrypoint `main` " ++ what ++ main_signature_hint
+
+# Nothing sits above `main` to handle a label (docs/effect-handlers-v0.md §6.15 item 14). Each
+# label is written as `main`'s module (`own`) writes it, with a note when it is another module's.
+# The one wording for the entrypoint gate and for rule 8, which defers to it for the entry `main`.
+export fn entry_main_label_error(own: String, labels: List String) -> String =
+  entry_main_error("performs " ++ string.join(", ", list_map(\l -> "`" ++ string.after_last_dot(l) ++ "`", labels))
+    ++ ", which nothing handles — handle it inside `main`" ++ reach_notes(own, labels))
+
 export fn effect_is_pure(e: Effect) -> Bool =
   match e with
   | EffectPure -> true

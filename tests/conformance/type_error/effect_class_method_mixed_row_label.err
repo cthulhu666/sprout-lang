@@ -1,0 +1,1 @@
+class method `main.Draw.draw` declares the effect row `!{Gfx, e}`, which spec-v0.md §7 does not define — an effect annotation is labels (`!{IO}`, `!{IO, Gfx}`), one effect variable (`!{e}`), or omitted for purity

@@ -2227,13 +2227,26 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     let `IO` through as a variable. Since S3a a label that escapes resolution is a closed row no
     operation performs and no handler names, and the canonical-name check reports it, so the walk
     over declarations costs at worst a message, not soundness.
-14. *`main`.* `main_effect_error` rejects a label other than `IO`: "Executable entrypoint `main`
-    performs `m.Gfx`, which nothing handles — handle it inside `main`".
-15. *Externs and operations.* `extern_decl_ok` rejects a label other than `IO` anywhere in the
-    signature, through aliases, in the words of `extern_effect_var_message`; an operation's
-    signature may also name its own label and other declared labels.
-16. *Class methods.* `first_class_method_row` rejects a mixed row only: `!{Gfx}` is a closed row
-    and allowed.
+14. *`main`.* `main_effect_error` rejects a label other than `IO`, alone or beside `IO` (`!{Gfx}`
+    used to read "must declare the {IO} effect" and `!{IO, Gfx}` was accepted): "Executable
+    entrypoint `main` performs `Gfx`, which nothing handles — handle it inside `main`" and
+    `main`'s signature hint. Each label is written as the entry file's module writes it, bare, and
+    another module's label is followed by `types.reach_note`'s note (the helpers moved from the
+    checker to `types`). An unannotated `main` never reaches it: it is "must declare its return
+    type and effect". A `!{IO}` `main` that performs an operation is rule 8's, which defers to
+    this message for the entry `main` (`types.entry_main_label_error`, one wording for both
+    passes) rather than hint "add `Gfx` to it", which leads here; a `main` missing only `IO`
+    keeps rule 8's text. Rule 8 reads the entry `main`'s labels relative to the entry module,
+    which `infer.entry_module_in` gives the checker, since its report name is the bare `main`.
+15. *Externs.* `extern_decl_ok` rejects a label other than `IO` anywhere in the signature, through
+    aliases, in the words of `extern_effect_var_message`; the label prints bare, since an extern's
+    name is not module-qualified and its module cannot be read. *Operations.* An operation is
+    registered and checked by `register_effect_ops` and `effect_decl_error`, never by
+    `extern_decl_ok`, so its signature may already name its own label and other declared labels.
+16. *Class methods.* `first_class_method_row` rejects a mixed row only: `!{Gfx}` and `!{IO, Gfx}`
+    are closed rows and allowed. `class_param_var_message` writes the method's row on the
+    parameter's arrow when it holds a label other than `IO`, and `!{IO}` otherwise; it and
+    `class_row_message` print the row as the class's module writes it.
 17. *Instance under class.* §6.14 item 7's premise, made a check: an instance method's `!{e}` is
     within a class method's closed row `R` exactly when every label on an arrow in the class
     method's parameter types, at any depth and through aliases, is in `R` (item 8 already keeps
