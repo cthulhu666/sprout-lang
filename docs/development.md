@@ -279,11 +279,11 @@ Resolution:
 
 - `import stdlib.http` resolves to `stdlib/http.sprout`
 - neither the importing file's directory nor the current working directory is searched
-- a **dotted non-stdlib** import (`import myapp.util`) resolves only under an extra
-  package root registered with `--package-root <dir>`, passed right after
-  `<stdlib-root>`. Without it the import resolves to nothing *silently* — there is no
-  error at import time; the symbols never bind and surface later as `Unknown variable`
-  at the use site. One root, fixed position — the walking-skeleton surface
+- a **non-stdlib** import, dotted (`import myapp.util`) or not (`import util`), resolves
+  only under an extra package root registered with `--package-root <dir>`, passed right
+  after `<stdlib-root>`. Without one it is an error: "unknown module — … no package root
+  is configured". A name whose first segment the stdlib owns (`log`, `json`) is the stdlib's;
+  a package file of that name is a clash error. One root, fixed position — the walking-skeleton surface
   (`docs/packaging-v0.md` §10 phase 2). Gated by `just test-package-resolution`, which
   pins both directions: registered root resolves, unregistered root does not.
 - import cycles are rejected
