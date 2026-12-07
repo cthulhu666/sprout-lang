@@ -1,0 +1,10 @@
+module main
+
+# effect_private_label_exported_alias_two_levels.spr with the effect exported.
+
+export effect Tick
+  fn tick() -> Int
+
+type alias Inner = Unit -> Unit !{Tick}
+type alias Mid = List Inner
+export type alias Hook = Maybe Mid

@@ -5166,8 +5166,10 @@ module reached this module through an import, so that module exported it. A file
 `module` header is a module like any other.
 
 A label reaches a type through inference, as in `ticks` above, or written in an annotation (§7
-rule 9). The same rule judges an exported type alias and an exported constructor field, whose
-written row names a label the module does not export.
+rule 9). The same rule judges an exported type alias and the fields of an exported record or
+`wrap` whose constructor is exported (`(..)`), as every constructor of a sum type is judged. The
+expanded type is judged, not the one as written: an alias that names another alias holds that
+alias's labels. A type exported without `(..)` hides its fields, so they are not judged.
 
 ### Compilation
 

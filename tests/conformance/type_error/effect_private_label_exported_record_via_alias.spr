@@ -1,0 +1,11 @@
+module main
+
+# effect_private_label_exported_record.spr when the field type is a private alias for the row:
+# the field's expanded type is judged.
+
+effect Tick
+  fn tick() -> Int
+
+type alias Inner = Unit -> Unit !{Tick}
+export type Box (..) = (f: Inner)
+#~^ ERROR

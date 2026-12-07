@@ -469,6 +469,57 @@ expect_clean "effect canonical: the label reached through an import alias checks
   "effect canonical: the alias spelling was rejected" \
   --package-root "$PKG_ROOT" "$FIX/app_effect_canonical_foreign_fixed.spr"
 
+# Rule 9's row message and a class method's row message write a label of another module bare,
+# with the way to reach it, rather than as its canonical (rejected) spelling.
+expect_has "effect row: a foreign label in a rejected row is written bare, with the way to reach it" \
+  "effect row: expected the bare label and its note" \
+  '`main.spin` declares the effect row `!{Gfx, e}`, which spec-v0.md §7 does not define' \
+  '(`Gfx` is `demo.effect_foreign`'"'"'s effect: write it through `demo.effect_foreign`'"'"'s import alias, or import it by name)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_row_foreign.spr"
+expect_has "effect row: a foreign label in a class method's rejected row is written bare, with its note" \
+  "effect row: expected the bare label and its note on the class method" \
+  'class method `main.Draw.draw` declares the effect row `!{Gfx, e}`, which spec-v0.md §7 does not define' \
+  '(`Gfx` is `demo.effect_foreign`'"'"'s effect: write it through `demo.effect_foreign`'"'"'s import alias, or import it by name)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_class_row_foreign.spr"
+
+# Two modules each export an effect named `Gfx`: a message naming both writes each with its
+# module, so the two differ.
+expect_has "effect twins: same-named labels of two modules are told apart" \
+  "effect twins: expected each label to name its module" \
+  'a function that performs Gfx (from `demo.effect_twin_a`) cannot be used where one performing only `!{Gfx}` (`Gfx` from `demo.effect_twin_b`) is required' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_twin_labels.spr"
+expect_has "effect twins: an instance method's mismatch tells the two apart" \
+  "effect twins: expected the instance message to name each module" \
+  'declared !{Gfx} (`Gfx` from `demo.effect_twin_b`), but the class declares !{Gfx} (`Gfx` from `demo.effect_twin_a`)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_twin_instance.spr"
+expect_has "effect twins: an exact-match mismatch tells the two apart" \
+  "effect twins: expected the exact-match message to name each module" \
+  'a function performing `!{Gfx}` (`Gfx` from `demo.effect_twin_b`) and one performing `!{Gfx}` (`Gfx` from `demo.effect_twin_a`) cannot stand for each other here' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_twin_exact.spr"
+
+# An unknown name's hint offers only a module that exports it and can be imported. The hint is
+# the last thing on the line, so `$` proves its absence: not `$entry` (a headerless entry),
+# not a module that keeps the name private; both halves for an effect, the second for a type.
+expect_has -G "unknown name: a headerless entry's own label is not offered as an import" \
+  "unknown name: expected no hint naming \$entry" \
+  'unknown effect `Gfx` in `demo.effect_unknown_user.spin`: nothing in scope declares that name$' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_unknown_entry.spr"
+expect_has -G "unknown name: a private effect's module is not offered as an import" \
+  "unknown name: expected no hint naming the module that keeps the effect private" \
+  'unknown effect `Hidden` in `demo.effect_hidden_user.spin`: nothing in scope declares that name$' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_unknown_private.spr"
+expect_has -G "unknown name: a private type's module is not offered as an import" \
+  "unknown name: expected no hint naming the module that keeps the type private" \
+  'unknown type `Secret` in `demo.type_hidden_user.peek`: nothing in scope declares that name$' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_type_unknown_private.spr"
+expect_has "unknown name: the module that exports the effect is offered" \
+  "unknown name: expected the hint naming demo.effect_foreign" \
+  '`demo.effect_foreign` exports it — add it to that module'"'"'s import list' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_unknown_hint.spr"
+expect_clean "unknown name: the label written through the import alias checks clean" \
+  "unknown name: the alias spelling was rejected" \
+  --package-root "$PKG_ROOT" "$FIX/app_effect_unknown_hint_fixed.spr"
+
 # `main`'s row may hold no label (§6.15 item 14). One of another module is written bare, with the
 # way to reach it, as rule 8's hint writes it; the fixed form no longer performs the label.
 expect_has "effect main: a foreign label in main's row is written bare, with the way to reach it" \

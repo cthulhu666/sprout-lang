@@ -3368,3 +3368,8 @@ acting.
   file into memory. Zig's `readFileAlloc` takes `max_bytes`; consider a capped variant, e.g.
   `read_bytes_max(path, limit)`, that returns an error past the limit. Where: `stdlib/fs.sprout`,
   `fs_read_bytes`.
+- [ ] `P3` **Effect diagnostics name declarations canonically.** Rule 8/9 messages say "`main.p`
+  performs ...", the spelling `source.canonical_name_message` rejects as written (about 60 `.err`
+  pins in `tests/conformance/type_error`). Labels print bare since S3b-2; declaration names should
+  too. Fix: print the bare name in `unifier.effect_report_name`, re-pin the `.err` files, and add
+  a module note only where two declarations share a bare name.

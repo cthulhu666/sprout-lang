@@ -1,0 +1,5 @@
+module demo.effect_hidden_user
+
+# Writes the name of `demo.effect_hidden`'s private effect (app_effect_unknown_private.spr).
+
+fn spin() -> Unit !{Hidden} = ()

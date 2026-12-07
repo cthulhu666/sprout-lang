@@ -1,0 +1,11 @@
+module main
+
+# effect_private_label_exported_alias_via_alias.spr through two private aliases.
+
+effect Tick
+  fn tick() -> Int
+
+type alias Inner = Unit -> Unit !{Tick}
+type alias Mid = List Inner
+export type alias Hook = Maybe Mid
+#~^ ERROR

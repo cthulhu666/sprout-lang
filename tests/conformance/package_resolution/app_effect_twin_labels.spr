@@ -1,0 +1,10 @@
+module main
+import demo.effect_twin_a as a
+import demo.effect_twin_b as b
+
+# Two modules each export an effect `Gfx`. A function performing `a.Gfx` is passed where one
+# performing only `b.Gfx` is required: the mismatch message must tell the two apart.
+
+fn use_b(f: Int -> Unit !{b.Gfx}) -> Unit !{b.Gfx} = f(1)
+
+fn go() -> Unit !{a.Gfx} = use_b(a.draw)

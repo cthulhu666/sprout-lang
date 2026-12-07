@@ -161,6 +161,25 @@ fn main() -> Unit !{IO} =
       let_text(types.effect_var("e")),
       "top-level `let x` performs IO when its module loads, but top-level bindings must be pure"
         ++ " (spec-v0.md §5.2) — move the call into `main` or a function"),
+    # Labels of one message that share a bare name name their modules; the rest stay bare.
+    check_eq("same-named labels of two modules name their modules in prose",
+      types.written_labels_prose(["a.Gfx", "IO"], ["a.Gfx", "b.Gfx", "IO"]),
+      "Gfx (from `a`), IO"),
+    check_eq("same-named labels get a note after the code span",
+      types.labels_apart_note(["a.Gfx", "IO"], ["a.Gfx", "b.Gfx", "IO"]),
+      " (`Gfx` from `a`)"),
+    check_eq("distinct bare names stay bare in prose",
+      types.written_labels_prose(["a.Gfx", "b.Snd"], ["a.Gfx", "b.Snd"]),
+      "Gfx, Snd"),
+    check_eq("distinct bare names get no note",
+      types.labels_apart_note(["a.Gfx", "b.Snd"], ["a.Gfx", "b.Snd"]),
+      ""),
+    check_eq("the same label on both sides stays bare",
+      types.written_labels_prose(["a.Gfx"], ["a.Gfx", "a.Gfx"]),
+      "Gfx"),
+    check_eq("the same label on both sides gets no note",
+      types.labels_apart_note(["a.Gfx"], ["a.Gfx", "a.Gfx"]),
+      ""),
     # A type prints its arrows' labels bare, as it prints its type names.
     check_eq("an arrow's label prints bare",
       types.type_to_string(types.display_consts(

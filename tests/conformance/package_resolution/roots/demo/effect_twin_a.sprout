@@ -1,0 +1,6 @@
+module demo.effect_twin_a
+
+# One of two modules that each export an effect named `Gfx` (app_effect_twin_labels.spr).
+
+export effect Gfx
+  fn draw(x: Int) -> Unit

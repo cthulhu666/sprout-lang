@@ -1,1 +1,1 @@
-exported `main.Holder` performs `main.Tick`, which its module does not export, so an importer could neither name nor handle it — write `export effect Tick`
+exported `Holder` performs `Tick`, which its module does not export, so an importer could neither name nor handle it — write `export effect Tick`

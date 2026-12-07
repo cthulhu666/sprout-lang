@@ -1404,21 +1404,25 @@ fn unify_tapp_arg(vt: variance.VarianceTable, subst: Dict String types.Type, eff
 let exact_effects_prefix: String = "a pure function and an `!{"
 
 fn exact_effects_error(labels: List String) -> String =
-  exact_effects_prefix ++ types.effect_labels_text(labels) ++ "}` one cannot stand for each other here"
+  exact_effects_prefix ++ types.effect_labels_text(labels) ++ "}`" ++ types.labels_apart_note(labels, labels)
+    ++ " one cannot stand for each other here"
 
 let exact_labels_prefix: String = "a function performing `!{"
 
 fn exact_labels_error(a: List String, b: List String) -> String =
-  exact_labels_prefix ++ types.effect_labels_text(a) ++ "}` and one performing `!{" ++ types.effect_labels_text(b)
-    ++ "}` cannot stand for each other here"
+  exact_labels_prefix ++ types.written_labels(a) ++ "}`" ++ types.labels_apart_note(a, a ++ b)
+    ++ " and one performing `!{" ++ types.written_labels(b) ++ "}`" ++ types.labels_apart_note(b, a ++ b)
+    ++ " cannot stand for each other here"
 
 # A rigid variable and any other effect: the same reworded-for-the-invariant-type path.
 let exact_rigid_prefix: String = "a function performing the effect variable `!{"
 
 # Both sides perform `shared`; an open effect variable of one is bounded by `beyond`.
 fn exact_bound_error(shared: List String, beyond: List String) -> String =
-  exact_labels_prefix ++ types.effect_labels_text(shared) ++ "}` and one whose open effect variable is bounded by `!{"
-    ++ types.effect_labels_text(if beyond == Nil then shared else beyond) ++ "}` cannot stand for each other here"
+  exact_labels_prefix ++ types.written_labels(shared) ++ "}`" ++ types.labels_apart_note(shared, shared ++ beyond)
+    ++ " and one whose open effect variable is bounded by `!{" ++ types.written_labels(bound) ++ "}`"
+    ++ types.labels_apart_note(bound, shared ++ beyond) ++ " cannot stand for each other here"
+  where bound = if beyond == Nil then shared else beyond
 
 fn exact_rigid_error(name: String) -> String =
   exact_rigid_prefix ++ name ++ "}` and one performing any other effect cannot stand for each"
@@ -1699,15 +1703,16 @@ fn effect_slot_error(expected: types.Effect, actual: types.Effect) -> Maybe Stri
   | (types.ShapeVar _, types.ShapeVar _) -> Nothing
 
 fn labels_into_pure_error(labels: List String) -> String =
-  "a function that performs " ++ types.effect_labels_text(labels) ++ " cannot be used where a pure one is required"
+  "a function that performs " ++ types.written_labels_prose(labels, labels) ++ " cannot be used where a pure one is required"
     ++ " — spec-v0.md §7. A pure function is accepted wherever an `!{" ++ types.effect_labels_text(labels)
-    ++ "}` one is expected; the reverse would let the " ++ types.effect_labels_text(labels)
+    ++ "}`" ++ types.labels_apart_note(labels, labels) ++ " one is expected; the reverse would let the " ++ types.effect_labels_text(labels)
     ++ " run behind a pure signature."
 
 # Labels the slot's closed row does not hold.
 fn label_over_closed_error(labels: List String, held: List String) -> String =
-  "a function that performs " ++ types.effect_labels_text(labels) ++ " cannot be used where one performing only `!{"
-    ++ types.effect_labels_text(held) ++ "}` is required — a slot takes the effects it names (spec-v0.md §7)"
+  "a function that performs " ++ types.written_labels_prose(labels, labels ++ held)
+    ++ " cannot be used where one performing only `!{" ++ types.written_labels(held) ++ "}`"
+    ++ types.labels_apart_note(held, labels ++ held) ++ " is required — a slot takes the effects it names (spec-v0.md §7)"
 
 # The three cells a rigid variable adds to the slot rules. The variable is printed as
 # the declaration spells it.

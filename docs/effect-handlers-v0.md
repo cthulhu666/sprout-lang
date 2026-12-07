@@ -2122,8 +2122,8 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
    final types to the checker, so the bundler hands each module's private labels and exported
    values to a pass after type checking, on every path that runs the full check; the REPL question
    path and the report phases skip it. In S3b-1 a label reaches an exported type only through
-   inference, so the check reads values; S3b-2 adds an exported type alias, and a constructor
-   field through the constructor's value, which a written label can now reach.
+   inference, so the check reads values; S3b-2 adds an exported type alias and a constructor or
+   record field, which a written label can now reach (item 13).
 7. *Stateful locals are roots.* §6.10's premise 1 fails for a local that holds state, which a
    later write changes after a call read it. Every local binder — `let`, a `let` pattern, `do`'s
    `<-` and `let`, a match arm, a comprehension generator — makes its binding a call-closing root,
@@ -2211,7 +2211,9 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     the instance's, not its class's); `IO` prints as it always did. A message that only
     describes a label prints it bare, as it prints a type name: `types.display_consts` maps the
     labels on arrows, `types.effect_labels_text` those in the slot and `let` messages, and
-    `types.display_effect` the rows `instance_effect_message` prints. Interface
+    `types.display_effect` the rows `instance_effect_message` prints. Two different labels with one
+    bare name in one message print their modules: in prose as "Gfx (from `m`)", after a code span
+    as " (`Gfx` from `m`)" (`types.written_labels_prose`, `types.labels_apart_note`). Interface
     encoding, `effect_to_string` and specialisation keys keep the canonical spelling. The bundler qualifies each label through the effect namespace in
     `qualify_type_expr`'s arrow, thunk and `TypeEffect` arms and the effect slots of `FnDecl`,
     `ExternFnDecl`, class methods and instance methods; `IO` and variables pass unchanged. A label
@@ -2225,8 +2227,11 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     (`!{main.Gfx}` inside `main`, or another module's `!{other.Gfx}`) is rejected as a canonical
     value or type name is: `canonical_names` holds every effect, and the message is
     `source.canonical_name_message`. Item 6's
-    private-label check extends to an exported type alias, read from its declaration, and to an
-    exported constructor field, read from the constructor's value: both can now hold a written label.
+    private-label check extends to an exported type alias and to an exported constructor field:
+    both can now hold a written label. It judges the expanded type: an alias is read from its body
+    in the checked env, so one reached through another alias counts; a sum constructor or `wrap`
+    constructor is read from its value; a record has no constructor value, so its field schemes
+    are read. An exported type without `(..)` hides its fields and is not judged.
 
     `docs/effect-subsumption-v0.md` §6.0 put rule 9 in the parser because a missed position then
     let `IO` through as a variable. Since S3a a label that escapes resolution is a closed row no

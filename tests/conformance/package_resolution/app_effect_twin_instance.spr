@@ -1,0 +1,16 @@
+module main
+import demo.effect_twin_a as a
+import demo.effect_twin_b as b
+
+# Two modules each export an effect `Gfx`. A class method declares `!{a.Gfx}` and an instance
+# declares `!{b.Gfx}`: the instance mismatch message must tell the two apart.
+
+type C = C
+
+class Painter t
+  fn paint(x: t) -> Unit !{a.Gfx}
+
+instance Painter C
+  fn paint(x: C) -> Unit !{b.Gfx} = b.draw(1)
+
+fn main() -> Unit !{IO} = print("ok")

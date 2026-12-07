@@ -130,29 +130,59 @@ export fn private_label_error(modules: List (List ast.Decl), privates: List ast.
 fn module_private_label_errors(decls: List ast.Decl, env: Dict String types.Scheme,
                                p: ast.PrivateEffects) -> List(source.SourcePos, String) =
   list_filter_map(exported_private_label(decls, env, p.private_labels, _), p.exported_values)
-    ++ list_filter_map(exported_alias_private_label(decls, p.private_labels, _), p.exported_types)
+    ++ list_filter_map(exported_alias_private_label(decls, env, p.private_labels, _), p.exported_types)
 
-# An alias has no value, so the label is read from its right-hand side.
-fn exported_alias_private_label(decls: List ast.Decl, private_labels: List String,
+# An alias has no value, so its labels are read from its expanded body, which the checked env
+# mirrors: a label reached through another alias counts.
+fn exported_alias_private_label(decls: List ast.Decl, env: Dict String types.Scheme,
+                                private_labels: List String,
                                 name: String) -> Maybe(source.SourcePos, String) =
-  let Just(pos, label) = find_map(alias_private_label(name, private_labels, _), decls) else Nothing
+  let Just(pos, label) = find_map(alias_private_label(name, env, private_labels, _), decls) else Nothing
   in Just((pos, private_label_message(name, label)))
 
-fn alias_private_label(name: String, private_labels: List String,
+fn alias_private_label(name: String, env: Dict String types.Scheme, private_labels: List String,
                        d: ast.Decl) -> Maybe(source.SourcePos, String) =
   match d with
-  | ast.AliasDecl n _ rhs pos ->
+  | ast.AliasDecl n params rhs pos ->
       if n == name
-      then map(\l -> (pos, l), find(\l -> list_member(l, private_labels), ast.te_labels(rhs, Nil)))
+      then map(\l -> (pos, l), find(\l -> list_member(l, private_labels), alias_labels(env, n, params, rhs)))
       else Nothing
   | _ -> Nothing
 
+# The mirror is keyed by the bare name, or by name and arity when the alias has parameters.
+fn alias_labels(env: Dict String types.Scheme, name: String, params: List String,
+                rhs: ast.TypeExpr) -> List String =
+  maybe_with_default(ast.te_labels(rhs, Nil),
+    map(types.scheme_labels, dict_get(types.alias_marker_prefix ++ alias_key(name, params), env)))
+
+fn alias_key(name: String, params: List String) -> String =
+  match params with
+  | Nil -> name
+  | _ -> infer.alias_fn_key(name, list_length(params))
+
 fn exported_private_label(decls: List ast.Decl, env: Dict String types.Scheme, private_labels: List String,
                           name: String) -> Maybe(source.SourcePos, String) =
-  let Just scheme = dict_get(name, env) else Nothing
-      Just label = find(\l -> list_member(l, private_labels), types.scheme_labels(scheme)) else Nothing
+  let Just label = find(\l -> list_member(l, private_labels), value_labels(decls, env, name)) else Nothing
       Just pos = find_map(value_decl_pos(name, _), decls) else Nothing
   in Just((pos, private_label_message(name, label)))
+
+# A record's constructor has no scheme of its own; its fields' schemes are the type it publishes.
+fn value_labels(decls: List ast.Decl, env: Dict String types.Scheme, name: String) -> List String =
+  match dict_get(name, env) with
+  | Just scheme -> types.scheme_labels(scheme)
+  | Nothing -> list_flat_map(record_field_labels(env, name, _), decls)
+
+fn record_field_labels(env: Dict String types.Scheme, name: String, d: ast.Decl) -> List String =
+  match d with
+  | ast.RecordDecl n _ fields _ _ _ _ ->
+      if n == name
+      then list_flat_map(\f -> field_labels(env, n, f), fields)
+      else Nil
+  | _ -> Nil
+
+fn field_labels(env: Dict String types.Scheme, rec_name: String, field: ast.RecordFieldDecl) -> List String =
+  let ast.RecordFieldDecl fname _ = field
+  in maybe_with_default(Nil, map(types.scheme_labels, dict_get(types.rec_field_key(rec_name, fname), env)))
 
 fn earlier_error(best: Maybe (source.SourcePos, String),
                  e: (source.SourcePos, String)) -> Maybe(source.SourcePos, String) =
@@ -184,7 +214,8 @@ fn method_sig_name(m: ast.ClassMethodSig) -> String =
   | ast.ClassMethodSig n _ _ _ _ _ -> n
 
 fn private_label_message(name: String, label: String) -> String =
-  `exported \`${name}\` performs \`${label}\`, which its module does not export, so an importer could neither name nor handle it — write \`export effect ${string.after_last_dot(label)}\``
+  `exported \`${string.after_last_dot(name)}\` performs \`${bare}\`, which its module does not export, so an importer could neither name nor handle it — write \`export effect ${bare}\``
+  where bare = string.after_last_dot(label)
 
 # spec-v0.md §7 rule 8, enforced. A declaration whose body performs IO under a
 # pure signature is rejected here.
@@ -279,8 +310,8 @@ fn effect_too_many_vars_message(r: unifier.EffectReport, vars: List String) -> S
 fn effect_row_message(r: unifier.EffectReport) -> String =
   types.effect_row_undefined_message(
     "`" ++ unifier.effect_report_name(r) ++ "`",
-    "!{" ++ string.join(", ", list_map(types.own_bare(own, _), unifier.effect_report_row_labels(r))) ++ "}")
-  where own = unifier.effect_report_module(r)
+    "!{" ++ types.written_labels(labels) ++ "}") ++ types.reach_notes(unifier.effect_report_module(r), labels)
+  where labels = unifier.effect_report_row_labels(r)
 
 fn quoted_var_list(vars: List String) -> String =
   string.join(", ", list_map(\ (v: String) -> "`" ++ v ++ "`", vars))
