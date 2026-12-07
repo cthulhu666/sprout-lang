@@ -1,0 +1,7 @@
+module main
+import demo.effect_foreign as gfx
+
+# effect-handlers-v0.md §6.15 item 14: a label of another module in `main`'s row is written
+# bare, with the way to reach it, as rule 8's hint writes it.
+
+fn main() -> Unit !{gfx.Gfx} = gfx.draw()

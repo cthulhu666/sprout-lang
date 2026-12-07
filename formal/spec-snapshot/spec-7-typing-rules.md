@@ -215,16 +215,30 @@
    same position is unaffected and remains the way to store an effectful
    function.
 
-   **An `extern fn` signature names no effect variable**, in its own row or on any
-   arrow in a parameter or result type, at any depth. C can call a callback or return
-   a closure whenever it likes and there is no body to check, so an extern's arrows are
-   pure or `!{IO}`.
+   **An `extern fn` signature names no effect variable and no label other than `IO`**, in
+   its own row or on any arrow in a parameter or result type, at any depth. C can call a
+   callback or return a closure whenever it likes and there is no body to check, so an
+   extern's arrows are pure or `!{IO}`: a variable would let the caller's effect go unseen,
+   and a label would be performed with no handler in reach. An effect operation's signature
+   (§8.7) is the exception for labels: its arrows may name its own label and other declared
+   labels.
 
    Both rules see through type aliases. A stored position or an `extern fn` signature
    that names an alias whose body carries an effect variable is rejected as if it wrote
-   the variable. The same alias in an ordinary function signature is unaffected.
+   the variable, and an `extern fn` signature that names an alias whose body carries a
+   label other than `IO` is rejected as if it wrote the label. The same alias in an
+   ordinary function signature is unaffected.
+
+   **A class method's row** is pure, a variable, or a closed row of labels: `!{Gfx}` and
+   `!{IO, Gfx}` are allowed. A label beside a variable (`!{Gfx, e}`) is the row rejected
+   above. A variable on a parameter's arrow that neither the method's row nor its result
+   names is rejected at the class (rule 8's note below); the message writes the method's
+   row, as its module writes it, in place of the variable when that row holds a label other
+   than `IO`, and `!{IO}` otherwise.
 10. `main` must use a concrete effect annotation when effectful; it may not be
-    effect-polymorphic.
+    effect-polymorphic. Its row holds only `IO`: a label, alone or beside `IO`, has no
+    handler above `main` and is rejected, as is a body that performs one under a row of
+    only `IO`; the message is the same.
 11. A pure function body may not call `!{IO}` functions unless it is allowed by
     the surrounding singleton effect variable instantiation.
 12. Tuple expressions and tuple patterns use structural, exact-arity typing.

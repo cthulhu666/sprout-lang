@@ -1,0 +1,7 @@
+module main
+import demo.effect_foreign as gfx
+
+# app_effect_main_body_foreign.spr with `main` not performing the operation. There is no
+# `handle` before S4, so the program cannot yet keep the operation call.
+
+fn main() -> Unit !{IO} = print("ok")

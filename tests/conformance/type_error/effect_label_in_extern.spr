@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 15: an extern's own row may not hold a label, since C
+# cannot perform an effect nothing handles.
+
+effect Gfx
+  fn frame_count() -> Int
+
+extern fn poke(n: Int) -> Unit !{Gfx}
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("unreachable")

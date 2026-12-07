@@ -1,0 +1,8 @@
+# The same with no `module` line: the entry module is the synthetic one, and the message
+# still names the label bare and carries no reach note.
+
+effect Gfx
+  fn flush() -> Unit
+
+fn main() -> Unit !{IO} = flush()
+#~^ ERROR

@@ -1,0 +1,10 @@
+module app
+
+# The same under a module that is not called `main`: the entry `main` is still the bare
+# `main` in a report, and the entry module is `app`.
+
+effect Gfx
+  fn flush() -> Unit
+
+fn main() -> Unit !{IO} = flush()
+#~^ ERROR

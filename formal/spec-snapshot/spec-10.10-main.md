@@ -23,7 +23,8 @@ itself typechecks — so a broken `main` body reports its own error first. The d
 `Executable entrypoint \`main\` must take zero arguments`,
 `… must declare its return type and effect` (an unannotated `main`),
 `… must return Unit or Int`, `… must declare the {IO} effect` (a pure `main`),
-and `… must not be effect-polymorphic`. Each carries the accepted signature as
+`… must not be effect-polymorphic`, and `… performs \`Gfx\`, which nothing handles` (a row
+holding a declared effect, §8.7, written as `main`'s module writes it). Each carries the accepted signature as
 a trailing hint — `; write \`fn main() -> Unit !{IO}\`, or \`fn main() -> Int
 !{IO}\` to set the process exit code` — so one edit resolves the diagnostic
 rather than each rejected field revealing the next. A **missing** `main` is not yet

@@ -1703,8 +1703,19 @@ fn module_marker(module: String) -> types.Scheme =
 
 fn marker_module(marker: String, env: Dict String types.Scheme) -> Maybe String =
   let Just scheme = dict_get(marker, env) else Nothing
-      types.TConst id = types.scheme_type(scheme) else Nothing
+  in scheme_module(scheme)
+
+fn scheme_module(scheme: types.Scheme) -> Maybe String =
+  let types.TConst id = types.scheme_type(scheme) else Nothing
   in Just(types.type_id_name(id))
+
+# `entry_module` for a caller that has no env yet: the checker's `extra` supplies the marker.
+export fn entry_module_in(modules: List (List ast.Decl), extra: List (String, types.Scheme)) -> String =
+  maybe_with_default(entry_module_of(modules), find_map(marked_entry_module, extra))
+
+fn marked_entry_module(entry: (String, types.Scheme)) -> Maybe String =
+  let (key, scheme) = entry
+  in if key == entry_module_marker then scheme_module(scheme) else Nothing
 
 # The entry file's own module, whatever it is called. Set once per program: the
 # entry `main` is `source.entry_main_name`, which names no module, so the module
@@ -8204,7 +8215,7 @@ fn typecheck_decls_resolved(
         # Final gate: a DEFINED `main` must be a well-formed entrypoint.
         # Runs only on an otherwise-valid program, so a broken main body
         # reports its own error first (this never masks it).
-        match validate_entrypoint(decls) with
+        match validate_entrypoint(entry_module, decls) with
         | Just (pos, msg) -> typed_ast.TypedErr(pos, msg)
         | Nothing -> typed_ast.TypedOk(prog, schemes)
 
@@ -8695,12 +8706,6 @@ fn validate_fn_constraints(cs: List ast.TypeConstraint, decl_name: String, class
       | Just e -> Just(e)
       | Nothing -> validate_fn_constraints(rest, decl_name, classes, sig_tyvars)
 
-# Every entrypoint diagnostic ends with the full accepted signature, so the
-# author writes one correct annotation rather than fixing the return type only
-# to be told about the effect next.
-let main_signature_hint: String =
-  "; write `fn main() -> Unit !{IO}`, or `fn main() -> Int !{IO}` to set the process exit code"
-
 fn validate_constraints_all(decls: List ast.Decl, classes: Set String) -> Maybe(source.SourcePos, String) =
   ast.first_decl_error(decl_constraint_error(classes, _), decls)
 
@@ -8884,17 +8889,20 @@ fn any_effect_var(effs: List String) -> Bool =
 
 
 fn main_error(what: String) -> Maybe String =
-  Just("Executable entrypoint `main` " ++ what ++ main_signature_hint)
+  Just(types.entry_main_error(what))
 
-fn main_effect_error(effects: Maybe (List String)) -> Maybe String =
+fn main_effect_error(own: String, effects: Maybe (List String)) -> Maybe String =
   match effects with
   | Nothing -> main_error("must declare the {IO} effect")
   | Just effs ->
       if any_effect_var(effs) then main_error("must not be effect-polymorphic")
-      else if list_member("IO", effs) == false then main_error("must declare the {IO} effect")
-      else Nothing
+      else
+        match list_filter(\l -> l != "IO", effs) with
+        | Nil -> if list_member("IO", effs) then Nothing else main_error("must declare the {IO} effect")
+        | labels -> Just(types.entry_main_label_error(own, labels))
 
-fn check_main_signature(params: List ast.Param, ret: Maybe ast.TypeExpr, effects: Maybe (List String)) -> Maybe String =
+fn check_main_signature(own: String, params: List ast.Param, ret: Maybe ast.TypeExpr,
+                        effects: Maybe (List String)) -> Maybe String =
   match params with
   | [] ->
       # A return type is syntactically required before an effect row, so an
@@ -8903,17 +8911,18 @@ fn check_main_signature(params: List ast.Param, ret: Maybe ast.TypeExpr, effects
       | Nothing -> main_error("must declare its return type and effect")
       | Just _ ->
           if main_return_ok(ret) == false then main_error("must return Unit or Int")
-          else main_effect_error(effects)
+          else main_effect_error(own, effects)
   | _ -> main_error("must take zero arguments")
 
-# Returns the first entrypoint diagnostic among the decls, or Nothing.
-fn validate_entrypoint(decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
-  ast.first_decl_error(entrypoint_error, decls)
+# Returns the first entrypoint diagnostic among the decls, or Nothing. `own` is the entry
+# file's module, which writes `main`'s labels.
+fn validate_entrypoint(own: String, decls: List ast.Decl) -> Maybe(source.SourcePos, String) =
+  ast.first_decl_error(entrypoint_error(own, _), decls)
 
-fn entrypoint_error(decl: ast.Decl) -> Maybe String =
+fn entrypoint_error(own: String, decl: ast.Decl) -> Maybe String =
   match decl with
   | ast.FnDecl name params ret effects _ _ _ _ ->
-      if source.is_entry_main(name) then check_main_signature(params, ret, effects)
+      if source.is_entry_main(name) then check_main_signature(own, params, ret, effects)
       else Nothing
   | _ -> Nothing
 
@@ -13478,9 +13487,9 @@ fn extern_decl_ok(name: String, params: List ast.Param, ret_type_maybe: Maybe as
                   effects_maybe: Maybe (List String), bounds: List String,
                   ext_pos: source.SourcePos, alias_env: Dict String types.Type, env: GlobalEnv,
                   env_ftv: List String, subst: Dict String types.Type) -> TypedDeclResult =
-  match types.scheme_effect_vars(declared) with
-  | [v | _] -> TypedDeclErr(ext_pos, extern_effect_var_message(name, v))
-  | Nil ->
+  match extern_effect_fault(name, declared) with
+  | Just msg -> TypedDeclErr(ext_pos, msg)
+  | Nothing ->
       match dict_get(name, global_env_dict(env)) with
       | Just kept ->
           if !types.scheme_alpha_eq(kept, declared)
@@ -13497,11 +13506,24 @@ fn extern_decl_ok(name: String, params: List ast.Param, ret_type_maybe: Maybe as
     declared = scheme_from_fn_parts(name, params, ret_type_maybe, effects_maybe, alias_env)
     kept_bounds = linear_bounds_of(name, global_env_dict(env))
 
+# The first variable or label in an extern's signature, in its row, any parameter arrow or the
+# result, at any depth and through aliases (`declared` is built from the expanded types).
+fn extern_effect_fault(name: String, declared: types.Scheme) -> Maybe String =
+  match (types.scheme_effect_vars(declared), list_filter(\l -> l != "IO", types.scheme_labels(declared))) with
+  | ([v | _], _) -> Just(extern_effect_var_message(name, v))
+  | (Nil, [l | _]) -> Just(extern_effect_label_message(name, l))
+  | (Nil, Nil) -> Nothing
+
 # An extern has no body to check, and C can call a callback or return a closure at any
 # time, so a variable in its signature would let the caller's IO go unseen (spec-v0.md
 # §7 rule 9). The variable is the scheme's own, which keeps its source spelling.
 fn extern_effect_var_message(name: String, v: String) -> String =
   `\`extern fn ${name}\` names the effect variable \`!{${v}}\` in its signature, but C can call a callback or return a closure at any time, so an extern's arrows may only be pure or \`!{IO}\` (spec-v0.md §7 rule 9) — write \`!{IO}\``
+
+# A label is the same hole: C would perform it with no handler in reach. An extern's names
+# are not module-qualified, so the label prints bare, as a signature in its module writes it.
+fn extern_effect_label_message(name: String, label: String) -> String =
+  `\`extern fn ${name}\` names the effect \`${string.after_last_dot(label)}\` in its signature, but C can call a callback or return a closure at any time, so an extern's arrows may only be pure or \`!{IO}\` (spec-v0.md §7 rule 9) — write \`!{IO}\``
 
 # The first declaration's scheme is the one kept, so a second that differs would be
 # typed with a signature it did not write.
@@ -14859,10 +14881,28 @@ fn instance_method_effect_error(class_name: String, method: ast.InstanceMethodIm
 fn class_row_message(name: String, class_name: String, class_eff: types.Effect) -> String =
   types.effect_row_undefined_message(
     "class method `" ++ class_name ++ "." ++ method_display(name) ++ "`",
-    types.effect_to_string(class_eff))
+    class_row_text(class_name, class_eff))
+
+# The method's row as its class's module writes it.
+fn class_row_text(class_name: String, e: types.Effect) -> String =
+  if types.effect_is_pure(e) then "pure"
+  else "!{" ++ string.join(", ", list_map(types.own_bare(types.module_of(class_name), _), types.effect_names(e))) ++ "}"
+
+# A closed row with a label other than `IO` is written on the parameter's arrow as it stands;
+# a pure, variable or `IO` row takes `!{IO}`.
+fn class_param_var_hint(class_eff: types.Effect) -> String =
+  if has_non_io_label(class_eff) then "`!{" ++ types.written_labels(types.effect_labels(class_eff)) ++ "}`"
+  else "`!{IO}`"
+
+fn has_non_io_label(e: types.Effect) -> Bool =
+  list_filter(\l -> l != "IO", types.effect_labels(e)) != Nil
+
+# Each label of another module is followed by how to reach it.
+fn class_param_var_notes(class_name: String, class_eff: types.Effect) -> String =
+  types.reach_notes(types.module_of(class_name), types.effect_labels(class_eff))
 
 fn class_param_var_message(name: String, class_name: String, class_eff: types.Effect, v: String) -> String =
-  `class method \`${class_name}.${method_display(name)}\` names the effect variable \`!{${v}}\` on a parameter's arrow, which neither the method's row (${types.effect_to_string(class_eff)}) nor its result names, so a call through the class would perform \`${v}\` behind it, as \`io_apply\` does (spec-v0.md §7 rule 8) — write \`!{IO}\` on the parameter's arrow in place of \`!{${v}}\``
+  `class method \`${class_name}.${method_display(name)}\` names the effect variable \`!{${v}}\` on a parameter's arrow, which neither the method's row (${class_row_text(class_name, class_eff)}) nor its result names, so a call through the class would perform \`${v}\` behind it, as \`io_apply\` does (spec-v0.md §7 rule 8) — write ${class_param_var_hint(class_eff)} on the parameter's arrow in place of \`!{${v}}\`${class_param_var_notes(class_name, class_eff)}`
 
 fn instance_effect_message(name: String, class_name: String, inst_eff: types.Effect,
                            class_eff: types.Effect) -> String =

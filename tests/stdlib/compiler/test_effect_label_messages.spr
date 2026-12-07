@@ -21,11 +21,11 @@ fn report(declared: types.Effect, inferred: types.Effect) -> unifier.EffectRepor
   report_in("f", declared, inferred)
 
 fn text(gap: unifier.EffectGap) -> String =
-  checker.gap_text(report(types.effect_pure, types.effect_pure), gap)
+  checker.gap_text(report(types.effect_pure, types.effect_pure), gap, "main")
 
 # The same, reported for `main.f`, so a label of module `main` is the declaration's own.
 fn own_text(gap: unifier.EffectGap) -> String =
-  checker.gap_text(report_in("main.f", types.effect_pure, types.effect_pure), gap)
+  checker.gap_text(report_in("main.f", types.effect_pure, types.effect_pure), gap, "main")
 
 fn note(label: String, module: String) -> String =
   " (`" ++ label ++ "` is `" ++ module ++ "`'s effect: write it through `" ++ module
@@ -34,7 +34,14 @@ fn note(label: String, module: String) -> String =
 # The gap a body performing `inferred` has under `declared`, worded.
 fn gap_of(declared: types.Effect, inferred: types.Effect) -> String =
   let r = report(declared, inferred)
-  in checker.gap_text(r, unifier.effect_report_gap(r))
+  in checker.gap_text(r, unifier.effect_report_gap(r), "main")
+
+# The entry `main`, whose report name is the bare `main`, in entry module `entry`.
+fn main_text(entry: String, gap: unifier.EffectGap) -> String =
+  checker.gap_text(report_in("main", types.effect_io, types.effect_io), gap, entry)
+
+let main_hint: String =
+  "; write `fn main() -> Unit !{IO}`, or `fn main() -> Int !{IO}` to set the process exit code"
 
 fn let_text(inferred: types.Effect) -> String =
   checker.let_impure_message(unifier.LetEffectReport("x", inferred, pos()), Nil)
@@ -62,6 +69,29 @@ fn main() -> Unit !{IO} =
       own_text(unifier.GapLabel("stdlib.gfx.Gfx")),
       "`main.f` performs Gfx but is declared pure — add `!{Gfx}` after its return type"
         ++ note("Gfx", "stdlib.gfx") ++ " (spec-v0.md §7 rule 8)"),
+    check_eq("the entry main performing its own module's label: item 14's text, no note",
+      main_text("main", unifier.GapLabelUnderRow("main.Gfx", ["IO"])),
+      "Executable entrypoint `main` performs `Gfx`, which nothing handles — handle it inside `main`"
+        ++ main_hint),
+    check_eq("the entry main under another entry module name",
+      main_text("app", unifier.GapLabelUnderRow("app.Gfx", ["IO"])),
+      "Executable entrypoint `main` performs `Gfx`, which nothing handles — handle it inside `main`"
+        ++ main_hint),
+    check_eq("the entry main performing a foreign label: item 14's text with the note",
+      main_text("app", unifier.GapLabelUnderRow("m.Gfx", ["IO"])),
+      "Executable entrypoint `main` performs `Gfx`, which nothing handles — handle it inside `main`"
+        ++ note("Gfx", "m") ++ main_hint),
+    check_eq("the entry main names only the labels other than IO",
+      main_text("app", unifier.GapLabelUnderVar("app.Gfx", "e")),
+      "Executable entrypoint `main` performs `Gfx`, which nothing handles — handle it inside `main`"
+        ++ main_hint),
+    check_eq("the entry main missing only IO keeps rule 8's text",
+      main_text("app", unifier.GapLabelUnderRow("IO", ["app.Gfx"])),
+      "`main` performs IO but declares only `!{Gfx}` — add `IO` to it (spec-v0.md §7 rule 8)"),
+    check_eq("the entry main's note for a label it only holds is relative to the entry module",
+      main_text("app", unifier.GapLabelUnderRow("IO", ["m.Gfx", "app.Snd"])),
+      "`main` performs IO but declares only `!{Gfx, Snd}` — add `IO` to it"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("IO under a variable",
       text(unifier.GapLabelUnderVar("IO", "e")),
       "`f` performs IO but declares only `!{e}` — write `!{IO}` in place of `!{e}` (spec-v0.md §7 rule 8)"),

@@ -77,7 +77,8 @@ fn typecheck_enforced(state: unifier.InferState, modules: List (List ast.Decl),
   do
     result <- typecheck_unenforced(state, modules, extra)
     reports <- unifier.effect_reports(state)
-    enforce_effects(enforce_stored_effect_vars(ast.flatten_modules(modules), result), reports)
+    enforce_effects(enforce_stored_effect_vars(ast.flatten_modules(modules), result), reports,
+                    infer.entry_module_in(modules, extra))
 
 # A bundle and an expression asked about in it. The question shares the bundle's
 # inference state, so its fresh variables cannot collide with the env's, and is typed
@@ -206,15 +207,15 @@ fn private_label_message(name: String, label: String) -> String =
 # A pre-existing type error wins: `result` is returned untouched when it is
 # already TypedErr, and infer records nothing for a declaration whose return type
 # failed to unify.
-fn enforce_effects(result: typed_ast.TypedResult, reports: List unifier.EffectReport)
-    -> typed_ast.TypedResult =
+fn enforce_effects(result: typed_ast.TypedResult, reports: List unifier.EffectReport,
+                   entry: String) -> typed_ast.TypedResult =
   match result with
   | typed_ast.TypedErr _ _ -> result
   | typed_ast.TypedOk _ _ ->
       match effect_gaps(reports) with
       | Cons first rest ->
           typed_ast.TypedErr(unifier.effect_report_pos(first),
-            effect_gap_message(first, rest))
+            effect_gap_message(first, rest, entry))
       | Nil ->
           # Rule 8 first, top-level `let` purity (spec §5.2) second, rule 9
           # last. A declaration that both under-declares and needs two variables
@@ -278,32 +279,48 @@ fn effect_too_many_vars_message(r: unifier.EffectReport, vars: List String) -> S
 fn effect_row_message(r: unifier.EffectReport) -> String =
   types.effect_row_undefined_message(
     "`" ++ unifier.effect_report_name(r) ++ "`",
-    "!{" ++ string.join(", ", list_map(own_bare(own, _), unifier.effect_report_row_labels(r))) ++ "}")
-  where own = module_of(unifier.effect_report_name(r))
-
-# A label of the reporting declaration's own module prints as that module writes it.
-fn own_bare(own: String, label: String) -> String =
-  if own != "" && module_of(label) == own then string.after_last_dot(label) else label
+    "!{" ++ string.join(", ", list_map(types.own_bare(own, _), unifier.effect_report_row_labels(r))) ++ "}")
+  where own = types.module_of(unifier.effect_report_name(r))
 
 fn quoted_var_list(vars: List String) -> String =
   string.join(", ", list_map(\ (v: String) -> "`" ++ v ++ "`", vars))
 
 # Names every offending declaration, and shows the fix rather than describing it.
 # The first line carries the phrase the conformance fixtures pin.
-fn effect_gap_message(first: unifier.EffectReport, rest: List unifier.EffectReport) -> String =
-  gap_text(first, unifier.effect_report_gap(first)) ++ more_in_program(unifier.effect_report_name, rest)
+fn effect_gap_message(first: unifier.EffectReport, rest: List unifier.EffectReport, entry: String) -> String =
+  gap_text(first, unifier.effect_report_gap(first), entry) ++ more_in_program(unifier.effect_report_name, rest)
 
 # Rule 8's four cells share one frame. The group boundary's three rejections
 # (docs/effect-handlers-v0.md §6.13) each have their own wording, with the declarations
-# named as the source spells them.
-export fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
+# named as the source spells them. `entry` is the entry file's module, which writes the
+# entry `main`'s labels; the report names that `main` bare.
+export fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap, entry: String) -> String =
+  match entry_main_unhandled(r, gap) with
+  | Nil -> gap_cell_text(r, gap, entry)
+  | labels -> types.entry_main_label_error(entry, labels)
+
+# Rule 8's hint would add a label to the entry `main`'s row, which §6.15 item 14 rejects, so
+# the entry `main` gets item 14's message instead. `IO` is the one label its row may hold.
+fn entry_main_unhandled(r: unifier.EffectReport, gap: unifier.EffectGap) -> List String =
+  if source.is_entry_main(unifier.effect_report_name(r)) then list_filter(\l -> l != "IO", missing_labels(gap))
+  else Nil
+
+# The labels the body performs beyond the declared row.
+fn missing_labels(gap: unifier.EffectGap) -> List String =
+  match gap with
+  | unifier.GapLabel l -> [l]
+  | unifier.GapLabelUnderVar l _ -> [l]
+  | unifier.GapLabelUnderRow l _ -> [l]
+  | _ -> Nil
+
+fn gap_cell_text(r: unifier.EffectReport, gap: unifier.EffectGap, entry: String) -> String =
   let bare = string.after_last_dot(unifier.effect_report_name(r))
   in match gap with
      | unifier.GapGroupCap name ceiling own -> group_cap_text(bare, name, ceiling, own)
      | unifier.GapUnwritable v labels ->
-         "`" ++ bare ++ "` performs " ++ written_labels(labels) ++ " and the effect variable `!{" ++ v
-           ++ "}`, which no row can name — write `!{" ++ written_labels(labels)
-           ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`" ++ reach_notes(r, labels)
+         "`" ++ bare ++ "` performs " ++ types.written_labels(labels) ++ " and the effect variable `!{" ++ v
+           ++ "}`, which no row can name — write `!{" ++ types.written_labels(labels)
+           ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`" ++ reach_notes(r, entry, labels)
      | unifier.GapSiblingRigid v sibling ->
          "the type of `" ++ bare ++ "` holds `!{" ++ v ++ "}` from `" ++ sibling ++ "`'s signature"
            ++ " — write `" ++ bare ++ "`'s signature"
@@ -311,12 +328,12 @@ export fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
      | unifier.GapSiblingRow v sibling ->
          "`" ++ bare ++ "` performs `!{" ++ v ++ "}` from `" ++ sibling ++ "`'s signature"
            ++ " — write `" ++ sibling ++ "`'s signature in full, its return type included"
-     | unifier.NoGap -> gap_rule8_text(r, gap)
-     | unifier.GapLabel _ -> gap_rule8_text(r, gap)
-     | unifier.GapLabelUnderVar _ _ -> gap_rule8_text(r, gap)
-     | unifier.GapLabelUnderRow _ _ -> gap_rule8_text(r, gap)
-     | unifier.GapVarUnderPure _ -> gap_rule8_text(r, gap)
-     | unifier.GapVarUnderRow _ _ -> gap_rule8_text(r, gap)
+     | unifier.NoGap -> gap_rule8_text(r, gap, entry)
+     | unifier.GapLabel _ -> gap_rule8_text(r, gap, entry)
+     | unifier.GapLabelUnderVar _ _ -> gap_rule8_text(r, gap, entry)
+     | unifier.GapLabelUnderRow _ _ -> gap_rule8_text(r, gap, entry)
+     | unifier.GapVarUnderPure _ -> gap_rule8_text(r, gap, entry)
+     | unifier.GapVarUnderRow _ _ -> gap_rule8_text(r, gap, entry)
 
 # What the member performs and what a use of its binding group allows. A cap on the
 # member's own variable is lifted by writing its signature in full, so that use is polymorphic.
@@ -329,8 +346,8 @@ fn group_cap_text(bare: String, name: String, ceiling: List String, own: Bool) -
   in "`" ++ bare ++ "` performs " ++ performed ++ ", but a use in its binding group " ++ allows
        ++ hint ++ " (spec-v0.md §7)"
 
-fn gap_rule8_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
-  "`" ++ unifier.effect_report_name(r) ++ gap_clause(gap) ++ reach_notes(r, gap_labels(gap))
+fn gap_rule8_text(r: unifier.EffectReport, gap: unifier.EffectGap, entry: String) -> String =
+  "`" ++ unifier.effect_report_name(r) ++ gap_clause(gap) ++ reach_notes(r, entry, gap_labels(gap))
     ++ " (spec-v0.md §7 rule 8)"
 
 # The labels a rule 8 clause prints.
@@ -347,25 +364,11 @@ fn gap_labels(gap: unifier.EffectGap) -> List String =
   | unifier.GapSiblingRigid _ _ -> Nil
   | unifier.GapSiblingRow _ _ -> Nil
 
-# A label is printed as the declaration's module can write it: bare. One of another module
-# also gets a note on how to reach it, since its canonical spelling is rejected
-# (docs/effect-handlers-v0.md §6.15 item 13). `IO` and a label with no module print as they are.
-fn written_labels(labels: List String) -> String =
-  string.join(", ", list_map(string.after_last_dot, labels))
-
-fn module_of(name: String) -> String =
-  if str_find(name, ".") == -1 then ""
-  else str_slice(name, 0, str_len(name) - str_len(string.after_last_dot(name)) - 1)
-
-fn reach_notes(r: unifier.EffectReport, labels: List String) -> String =
-  let own = module_of(unifier.effect_report_name(r))
-  in string.join("", list_map(reach_note(own, _), list_dedup(labels)))
-
-fn reach_note(own: String, label: String) -> String =
-  let module = module_of(label)
-  in if module == "" || module == own then ""
-     else " (`" ++ string.after_last_dot(label) ++ "` is `" ++ module ++ "`'s effect: write it through `"
-            ++ module ++ "`'s import alias, or import it by name)"
+# The module that writes the report's labels: the entry module for the entry `main`, whose
+# report name is the bare `main`.
+fn reach_notes(r: unifier.EffectReport, entry: String, labels: List String) -> String =
+  types.reach_notes(if source.is_entry_main(unifier.effect_report_name(r)) then entry
+                    else types.module_of(unifier.effect_report_name(r)), labels)
 
 # What the declaration does, and the edit that fixes it. A variable is named as the
 # signature spells it.
@@ -377,20 +380,20 @@ fn gap_clause(gap: unifier.EffectGap) -> String =
   | unifier.GapSiblingRigid _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
   | unifier.GapSiblingRow _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
   | unifier.GapLabel l ->
-      "` performs " ++ written_labels([l]) ++ " but is declared pure — add `!{" ++ written_labels([l])
+      "` performs " ++ types.written_labels([l]) ++ " but is declared pure — add `!{" ++ types.written_labels([l])
         ++ "}` after its return type"
   | unifier.GapLabelUnderVar l v ->
-      "` performs " ++ written_labels([l]) ++ " but declares only `!{" ++ v ++ "}` — write `!{"
-        ++ written_labels([l]) ++ "}` in place of `!{" ++ v ++ "}`"
+      "` performs " ++ types.written_labels([l]) ++ " but declares only `!{" ++ v ++ "}` — write `!{"
+        ++ types.written_labels([l]) ++ "}` in place of `!{" ++ v ++ "}`"
   | unifier.GapLabelUnderRow l held ->
-      "` performs " ++ written_labels([l]) ++ " but declares only `!{" ++ written_labels(held) ++ "}` — add `"
-        ++ written_labels([l]) ++ "` to it"
+      "` performs " ++ types.written_labels([l]) ++ " but declares only `!{" ++ types.written_labels(held) ++ "}` — add `"
+        ++ types.written_labels([l]) ++ "` to it"
   | unifier.GapVarUnderPure v ->
       "` performs the effect variable `!{" ++ v ++ "}` but is declared pure — add `!{" ++ v
         ++ "}` after its return type"
   | unifier.GapVarUnderRow v held ->
-      "` performs the effect variable `!{" ++ v ++ "}` but declares only `!{" ++ written_labels(held)
-        ++ "}`, which does not name it — write `!{" ++ written_labels(held)
+      "` performs the effect variable `!{" ++ v ++ "}` but declares only `!{" ++ types.written_labels(held)
+        ++ "}`, which does not name it — write `!{" ++ types.written_labels(held)
         ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
 
 # Spec-v0.md §5.2. The name is the one the user wrote: the report holds the

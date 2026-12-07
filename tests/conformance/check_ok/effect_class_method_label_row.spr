@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 16: a closed row of labels is allowed on a class method,
+# alone or beside `IO`, each with an instance. Only a label beside a variable is a row.
+
+effect Gfx
+  fn frame_count() -> Int
+
+class Draw t
+  fn draw(x: t) -> Unit !{Gfx}
+
+class Show2 t
+  fn show2(x: t) -> Unit !{IO, Gfx}
+
+instance Draw Int
+  fn draw(x: Int) -> Unit !{Gfx} = ()
+
+instance Show2 Int
+  fn show2(x: Int) -> Unit !{IO, Gfx} = print(int_to_string(frame_count() + x))

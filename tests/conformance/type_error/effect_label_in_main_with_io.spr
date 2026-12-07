@@ -1,0 +1,11 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 14: `IO` beside a label does not make the label allowed,
+# so this is the same rejection as `effect_label_in_main.spr`. It is also where rule 8's
+# hint leads a `!{IO}` main that performs an operation.
+
+effect Gfx
+  fn frame_count() -> Int
+
+fn main() -> Int !{IO, Gfx} = frame_count()
+#~^ ERROR

@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 14: a label in `main`'s row has no handler above it,
+# so the entrypoint is rejected, and the message writes the label as `main`'s module does.
+
+effect Gfx
+  fn frame_count() -> Int
+
+fn main() -> Int !{Gfx} = frame_count()
+#~^ ERROR
