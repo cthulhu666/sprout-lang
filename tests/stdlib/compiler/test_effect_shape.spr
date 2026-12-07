@@ -84,6 +84,16 @@ fn main() -> Unit !{IO} =
       is_row_of(types.effect_of_names(["$e10", "$e9"]), Nil, ["$e9", "$e10"])),
     check_true("a source variable precedes a generated one",
       is_row_of(types.effect_of_names(["$e1", "e"]), Nil, ["e", "$e1"])),
+    check_true("variables already in order are kept",
+      is_row_of(types.effect_of_names(["d", "e", "$e1", "$e9", "$e10"]), Nil, ["d", "e", "$e1", "$e9", "$e10"])),
+    check_true("a repeat inside an ordered run collapses",
+      is_row_of(types.effect_of_names(["d", "e", "e", "$e1"]), Nil, ["d", "e", "$e1"])),
+    check_true("a generated name before a source one is reordered",
+      is_row_of(types.effect_of_names(["$e1", "$e10", "e", "d"]), Nil, ["d", "e", "$e1", "$e10"])),
+    check_true("labels already in order are kept",
+      closed_labels(types.effect_of_names(["IO", "m.Gfx", "m.Net"])) == Just(["IO", "m.Gfx", "m.Net"])),
+    check_true("a repeated IO in an ordered run collapses",
+      closed_labels(types.effect_of_names(["IO", "IO", "m.Gfx"])) == Just(["IO", "m.Gfx"])),
 
     check_true("pure has the pure shape",
       match types.effect_shape(types.effect_pure) with

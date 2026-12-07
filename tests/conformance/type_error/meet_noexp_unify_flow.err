@@ -1,1 +1,1 @@
-instance method `go` of instance Runner Int has type `(Int, Int -> Int) -> Int`, but class Runner declares `(Int, Int -> Int !{IO}) -> Int` for this head.
+instance method `go` of instance Runner Int has type `(Int, Int -> Int) -> Int !{IO}`, but class Runner declares `(Int, Int -> Int !{IO}) -> Int !{IO}` for this head.

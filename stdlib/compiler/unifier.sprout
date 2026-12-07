@@ -163,6 +163,7 @@ export fn effect_report_is_gap(r: EffectReport) -> Bool =
   | NoGap -> false
   | GapLabel _ -> true
   | GapLabelUnderVar _ _ -> true
+  | GapLabelUnderRow _ _ -> true
   | GapVarUnderPure _ -> true
   | GapVarUnderRow _ _ -> true
   | GapGroupCap _ _ _ -> true
@@ -178,9 +179,11 @@ export fn effect_report_is_gap(r: EffectReport) -> Bool =
 export type EffectGap (..) =
   | NoGap
   | GapLabel String
-  # performs the label, declared pure or a closed row without it
+  # performs the label, declared pure
   | GapLabelUnderVar String String
   # performs the label (first), declares only the variable (second)
+  | GapLabelUnderRow String (List String)
+  # performs the label (first), declares only a closed row (its labels) without it
   | GapVarUnderPure String
   # performs the rigid variable, declared pure
   | GapVarUnderRow String (List String)
@@ -220,7 +223,7 @@ fn gap_between(declared: types.EffectShape, labels: List String, performed: List
   # A closed row does not name a rigid variable, so performing one is a gap with or without a label.
   | types.ShapeClosed held ->
       match list_filter(\l -> !list_member(l, held), labels) with
-      | [l | _] -> GapLabel(l)
+      | [l | _] -> GapLabelUnderRow(l, held)
       | [] ->
           match performed with
           | [v | _] -> GapVarUnderRow(v, held)
@@ -1403,6 +1406,11 @@ fn exact_labels_error(a: List String, b: List String) -> String =
 # A rigid variable and any other effect: the same reworded-for-the-invariant-type path.
 let exact_rigid_prefix: String = "a function performing the effect variable `!{"
 
+# Both sides perform `shared`; an open effect variable of one is bounded by `beyond`.
+fn exact_bound_error(shared: List String, beyond: List String) -> String =
+  exact_labels_prefix ++ types.effect_labels_text(shared) ++ "}` and one whose open effect variable is bounded by `!{"
+    ++ types.effect_labels_text(if beyond == Nil then shared else beyond) ++ "}` cannot stand for each other here"
+
 fn exact_rigid_error(name: String) -> String =
   exact_rigid_prefix ++ name ++ "}` and one performing any other effect cannot stand for each"
     ++ " other here — `!{" ++ name ++ "}` stands for whatever its caller passes"
@@ -1513,14 +1521,16 @@ fn exact_failure(eff_subst: Dict String types.Effect, e1: types.Effect, e2: type
      | Just m -> exact_rigid_error(rigid_written(eff_subst, m))
      | Nothing -> exact_mismatch(eff_subst, e1, e2, names)
 
-# The two sides' labels when both hold some and differ; else the labels found anywhere in
-# the sides and their bounds against a pure function (`IO` if none is named).
+# The two sides' labels when both hold some and differ. When they agree, a variable's bound
+# is what failed: the labels it holds beyond them. Else the labels found anywhere in the
+# sides and their bounds against a pure function (`IO` if none is named).
 fn exact_mismatch(eff_subst: Dict String types.Effect, e1: types.Effect, e2: types.Effect,
                   bounds: List String) -> String =
   let l1 = types.effect_labels(apply_effect_subst(eff_subst, e1))
       l2 = types.effect_labels(apply_effect_subst(eff_subst, e2))
       found = list_dedup(list_filter(types.effect_label_is_known, list_append(list_append(l1, l2), bounds)))
   in if l1 != Nil && l2 != Nil && l1 != l2 then exact_labels_error(l1, l2)
+     else if l1 != Nil && l1 == l2 then exact_bound_error(l1, list_filter(\l -> !list_member(l, l1), found))
      else exact_effects_error(if found == Nil then ["IO"] else found)
 
 # What a flexible variable's floor and ceiling name.
@@ -2317,6 +2327,7 @@ fn gap_is_rejected(g: EffectGap) -> Bool =
   | NoGap -> false
   | GapLabel _ -> true
   | GapLabelUnderVar _ _ -> true
+  | GapLabelUnderRow _ _ -> true
   | GapVarUnderPure _ -> true
   | GapVarUnderRow _ _ -> true
   | GapGroupCap _ _ _ -> true

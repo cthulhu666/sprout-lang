@@ -3027,7 +3027,9 @@ Effect note for v0:
    multi-label row — `!{IO, e}`, `!{a, b}` — is not a form this section defines
    and is rejected wherever it is written, including on a parameter's arrow.
    Note `!{IO, e}` names only one variable and so satisfies the singleton limit
-   above; it is rejected under this sentence rather than that one.
+   above; it is rejected under this sentence rather than that one. An annotation admits
+   each effect name once: a name repeated inside one `!{...}` — `!{IO, IO}`, `!{e, e}` —
+   is a parse error.
 
    **The singleton limit reads the declaration as written.** An inferred row is not counted
    against it, and a declaration with no return type that names two effect variables in its
