@@ -215,9 +215,28 @@ Tip: `SPROUT_GC_LIVELOCK_ACTION=abort SPROUT_DEBUG_GC=1` turns an infinite GC th
 `build/compile_driver_bin_stage1` **is** the compiler; the `just` recipes above wrap it.
 Released binaries are the same driver under a friendlier name
 (`sprout-linux-x86_64` / `sprout-linux-aarch64`, built by
-`.github/workflows/release.yml` on tag push). There is no separate `sprout` executable.
+`.github/workflows/release.yml` on tag push). The Nix install adds a `sprout` command on top
+(below); in the repo, use the `just` recipes.
 
-Drive it directly when you need a phase the recipes do not expose:
+### The installed `sprout` command
+
+`flake.nix` installs this layout; `bin/sprout` is `scripts/sprout_launcher.sh` and finds the
+rest relative to itself:
+
+| Path | What |
+|---|---|
+| `bin/sprout` | `sprout` (REPL), `sprout run <file> [args]`, `sprout build <file> [-o out]` |
+| `bin/sproutd` | the REPL; finds `stdlib/` beside `bin/` and exports it as `SPROUT_STDLIB_ROOT` |
+| `libexec/sprout/compile_driver` | the stage-1 driver |
+| `lib/sprout/runtime/*.o` | the runtime, compiled once at install |
+| `stdlib/`, `runtime/` | sources; the REPL compiles `runtime/` per session |
+
+`sprout` passes the file's directory as `--package-root`, links with `$SPROUT_CLANG` (the
+flake sets clang 22) or `clang` on `PATH`, and execs `run`'s binary from
+`~/.cache/sprout/run`, one per source path. Unlike `just compile-native` it links the runtime
+objects as they are, without whole-program inlining.
+
+Drive the driver directly when you need a phase the recipes do not expose:
 
 | Invocation | Result on stdout |
 |---|---|

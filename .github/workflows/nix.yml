@@ -21,9 +21,10 @@ on:
     paths: *paths
   workflow_dispatch:
 
+# A newer push to a PR cancels its older run; every master commit gets its own result.
 concurrency:
   group: nix-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   flake:
