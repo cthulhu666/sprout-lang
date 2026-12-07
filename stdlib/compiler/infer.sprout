@@ -10956,15 +10956,16 @@ fn arrows_flow(vt: variance.VarianceTable, iparams: List (Maybe types.Type), cpa
         else false
   in true
 
-# The method's own row as a position of its own: a thunk whose arrow carries it.
-# `instance_method_effect_error` orders every pair it can, with a message that names the
-# effects; only a variable against a label has no order, so the pair joins the flow.
+# The method's own row as a position of its own: a thunk whose arrow carries it, so a
+# variable it shares with a parameter is judged with it. A mixed row is not ours, and a
+# comparable pair the order rejects keeps `instance_method_effect_error`'s message.
 fn own_row_flow(ieffs: Maybe (List String),
                 ceffs: Maybe (List String)) -> (List (Maybe types.Type), List (Maybe types.Type)) =
   let inst_eff = types.effect_from_labels(ieffs)
       class_eff = types.effect_from_labels(ceffs)
-  in if types.effect_declared_comparable(inst_eff, class_eff) || types.effect_is_row(inst_eff)
-        || types.effect_is_row(class_eff)
+  in if types.effect_is_row(inst_eff) || types.effect_is_row(class_eff)
+        || (types.effect_declared_comparable(inst_eff, class_eff)
+            && !types.effect_declared_at_most(inst_eff, class_eff))
      then (Nil, Nil)
      else ([Just(row_thunk(inst_eff))], [Just(row_thunk(class_eff))])
 

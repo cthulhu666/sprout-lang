@@ -27,7 +27,9 @@
    the class side is instantiated per call site and so cannot cover a concrete `!{IO}`
    instance, and a variable on the instance side stands for whatever a caller passes and
    so is not covered by a pure class. `!{e}` under `!{e}` is accepted however the two are
-   spelled, since both name the class method's own quantified variable.
+   spelled, unless a parameter forces the instance's variable to hold `IO`: the method's
+   row is judged with its parameters and result (§8.5), and the class's variable does
+   not cover `IO`.
 
    This compares two **declarations**. It does not subsume the first sentence, which
    checks an instance method's body against its own annotation, and neither implies the

@@ -3,29 +3,29 @@ module main
 # Where a class passes an `!{e}` callback, an instance that takes it at a variable of
 # its own stands for the class, whatever the variable is named and wherever it falls.
 # `Named` spells the instance's variable like the class's and takes the class's `!{IO}`
-# callback at it too; `Ordered` and `Mirrored` are
-# one program with the parameters in opposite orders. A pure or `!{IO}` callback there
-# is rejected (type_error/instance_param_*_under_class_effect_var).
+# callback at it too, and is pure under the class's row; `Ordered` and `Mirrored` are one
+# program with the parameters in opposite orders, calling the callback. A pure or `!{IO}`
+# callback there is rejected (type_error/instance_param_*_under_class_effect_var).
 
 type Box = Box
 
 class Named t
-  fn named(k: t, g: Int -> Int !{e}, f: Int -> Int !{IO}) -> Int
+  fn named(k: t, g: Int -> Int !{e}, f: Int -> Int !{IO}) -> Int !{e}
 
 instance Named Box
   fn named(k: Box, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int = 1
 
 class Ordered t
-  fn ordered(k: t, f: Int -> Int !{e}, g: Int -> Int !{e}) -> Int
+  fn ordered(k: t, f: Int -> Int !{e}, g: Int -> Int !{e}) -> Int !{e}
 
 instance Ordered Box
-  fn ordered(k: Box, f: Int -> Int !{d}, g: Int -> Int !{d}) -> Int = 2
+  fn ordered(k: Box, f: Int -> Int !{d}, g: Int -> Int !{d}) -> Int !{d} = f(2)
 
 class Mirrored t
-  fn mirrored(k: t, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int
+  fn mirrored(k: t, g: Int -> Int !{e}, f: Int -> Int !{e}) -> Int !{e}
 
 instance Mirrored Box
-  fn mirrored(k: Box, g: Int -> Int !{d}, f: Int -> Int !{d}) -> Int = 3
+  fn mirrored(k: Box, g: Int -> Int !{d}, f: Int -> Int !{d}) -> Int !{d} = f(3)
 
 fn main() -> Unit !{IO} =
   do

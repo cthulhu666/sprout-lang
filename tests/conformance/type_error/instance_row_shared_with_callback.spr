@@ -1,0 +1,18 @@
+module main
+
+# The instance's `d` is one variable: the callback's row is the method's own. The class
+# passes an `!{IO}` callback and leaves the row to the caller, so a pure caller would run
+# the callback's print.
+
+type Box = Box
+
+class Run t
+  fn run(k: t, g: Int -> Unit !{IO}) -> Unit !{e}
+
+instance Run Box
+#~^ ERROR
+  fn run(k: Box, g: Int -> Unit !{d}) -> Unit !{d} = g(1)
+
+fn quiet() -> Unit = run(Box, \n -> print("leaked"))
+
+fn main() -> Unit !{IO} = quiet()

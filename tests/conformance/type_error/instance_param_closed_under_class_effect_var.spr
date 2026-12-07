@@ -1,7 +1,7 @@
 module main
 
 # The class's callback is `!{e}`, whatever the caller passes: a pure one, or one that
-# draws. The instance takes only `!{IO}` callbacks, so it may not stand for the class.
+# prints. The instance takes only `!{IO}` callbacks, so it may not stand for the class.
 
 type Box = Box
 
