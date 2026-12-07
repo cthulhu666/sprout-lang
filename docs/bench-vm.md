@@ -137,8 +137,8 @@ applies.
 
 - **Shipped from each ref's commit:** the seed, `runtime/`, `stdlib/`,
   `scripts/check_clang_cpr.sh`, `scripts/link_whole_program.sh`, `examples/nqueens.sprout`,
-  `bench/gc_roots`, `bench/http_log_middleware`, `bench/dict_update`. No `testsupport/`: no workload
-  imports it.
+  `bench/gc_roots`, `bench/http_log_middleware`, `bench/dict_update`, `bench/dict_ops`. No
+  `testsupport/`: no workload imports it.
 - **Builds, per side** (A is base, B is head), each side's compiler built from its own seed and
   compiling its own `stdlib/` and workload source:
   - `sep`: the emitted IR linked with `clang -O2` against the tree's `runtime/*.c`.
@@ -146,7 +146,8 @@ applies.
   - `nospec`: IR emitted under `SPROUT_OPT_OFF=spec`, linked like `wp`. Recorded, not gated.
   - The rows are `nqueens`, `gc_roots`, `http_log_middleware`, `dict_update_int`,
     `dict_update_string` (`dict_update` over 4096 keys in a seeded random order, then over 200k
-    distinct keys; they print a checksum, no timing) and `self` (the compiler compiling a
+    distinct keys), `dict_ops` (`dict_set` replaces, `set_insert`, `dict_remove` and `set_remove`
+    over `String` keys; they print a checksum, no timing) and `self` (the compiler compiling a
     tree), each in the three modes. `self` `sep` and `wp` are the seed linked each way; `self`
     `nospec` is the tree's compiler emitted under `SPROUT_OPT_OFF=spec`, linked like `wp`.
 - **The self-compile input is head's tree for both sides.** Head's compiler can reject base's
