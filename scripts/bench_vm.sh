@@ -34,7 +34,7 @@ GC_ARCHIVE_PATHS=("${ARCHIVE_PATHS[@]}" scripts/link_whole_program.sh scripts/co
 # --workloads: the base set, the whole-program link script and the workload sources. None of
 # them imports testsupport, so it is not shipped.
 WL_ARCHIVE_PATHS=("${ARCHIVE_PATHS[@]}" scripts/link_whole_program.sh examples/nqueens.sprout
-  bench/gc_roots bench/http_log_middleware bench/dict_update)
+  bench/gc_roots bench/http_log_middleware bench/dict_update bench/dict_ops)
 
 usage() {
   echo "usage: scripts/bench_vm.sh <base-ref> <head-ref>" >&2

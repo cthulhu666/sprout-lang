@@ -99,8 +99,8 @@ bench-vm-gc ref arms *args:
   bash scripts/bench_vm.sh --gc {{quote(ref)}} {{quote(arms)}} {{args}}
 
 # Workload A/B of two refs on the same kind of VM: `just bench-vm-workloads <base-ref> <head-ref>`.
-# Times nqueens, gc_roots, http_log_middleware, dict_update_{int,string} and the compiler, each
-# linked three ways (ordmap-v0 §6.1). Same config and cleanup as bench-vm; docs/bench-vm.md.
+# Times nqueens, gc_roots, http_log_middleware, dict_update_{int,string}, dict_ops and the compiler,
+# each linked three ways (ordmap-v0 §6.1). Same config and cleanup as bench-vm; docs/bench-vm.md.
 [group('dev')]
 bench-vm-workloads base head:
   bash scripts/bench_vm.sh --workloads {{quote(base)}} {{quote(head)}}

@@ -1,0 +1,86 @@
+module main
+
+# Prelude `Dict`/`Set` write workload: `dict_set`, `set_insert`, `dict_remove`, `set_remove` (the
+# one-walk-writes change). `String` keys, built once up front and indexed by a seeded
+# pseudo-random number, so the access order is not the sorted order.
+#   a. `sets` `dict_set` calls over `keys` bound keys: nearly all replace a value (shape unchanged).
+#   b. `inserts` `set_insert` calls over a `range` of items: mostly absent, later ones present.
+#   c. `dict_remove` of every present key of a `keys`-entry dict, rebuilt `rebuilds` times, each
+#      round followed by removes of keys that are not bound.
+#   d. `set_remove`, the same shape, over fewer keys and rounds.
+# Prints a deterministic checksum; run time is the harness's to measure.
+
+let keys = 4096
+let sets = 1500000
+let inserts = 300000
+let range = 524288
+let rebuilds = 48
+let set_keys = 2048
+let set_rebuilds = 16
+
+# Sprout has no `%`: truncating division gives the remainder of a non-negative `i`.
+fn cycle(i: Int, n: Int) -> Int =
+  i - (i / n) * n
+
+# A 31-bit linear congruential step. The low bits of an LCG repeat with a short period, so callers
+# read the middle ones.
+fn next(seed: Int) -> Int =
+  cycle(seed * 1103515245 + 12345, 2147483648)
+
+fn put(i: Int, n: Int, seed: Int, names: Vec String, d: Dict String Int) -> Dict String Int =
+  if i >= n then d
+  else
+    let s = next(seed)
+    in put(i + 1, n, s, names, dict_set(vec_get_or(cycle(s / 1024, keys), "", names), i, d))
+
+fn add(i: Int, n: Int, seed: Int, names: Vec String, s: Set String) -> Set String =
+  if i >= n then s
+  else
+    let r = next(seed)
+    in add(i + 1, n, r, names, set_insert(vec_get_or(cycle(r / 1024, range), "", names), s))
+
+fn fill(i: Int, n: Int, names: Vec String, d: Dict String Int) -> Dict String Int =
+  if i >= n then d else fill(i + 1, n, names, dict_set(vec_get_or(i, "", names), i, d))
+
+# Removes the first `n` names in a seeded shuffle's order; the walk visits each key once because
+# `step` is coprime to `n`'s power of two.
+fn drop(i: Int, n: Int, step: Int, names: Vec String, d: Dict String Int) -> Dict String Int =
+  if i >= n then d
+  else drop(i + 1, n, step, names, dict_remove(vec_get_or(cycle(i * step, n), "", names), d))
+
+fn drop_set(i: Int, n: Int, step: Int, names: Vec String, s: Set String) -> Set String =
+  if i >= n then s
+  else drop_set(i + 1, n, step, names, set_remove(vec_get_or(cycle(i * step, n), "", names), s))
+
+# `rounds` rounds of: fill a `n`-entry dict, remove every key, then remove the keys from `gone`
+# (never bound), which are no-ops. Returns the sum of the sizes seen mid-way, as a checksum.
+fn dict_rounds(r: Int, rounds: Int, n: Int, names: Vec String, gone: Vec String, acc: Int) -> Int =
+  if r >= rounds then acc
+  else
+    let full = fill(0, n, names, dict_empty())
+        half = drop(0, n / 2, 2531, names, full)
+        none = drop(0, n, 2531, names, half)
+        miss = drop(0, n, 2531, gone, none)
+    in dict_rounds(r + 1, rounds, n, names, gone, acc + dict_size(half) + dict_size(miss))
+
+fn fill_set(i: Int, n: Int, names: Vec String, s: Set String) -> Set String =
+  if i >= n then s else fill_set(i + 1, n, names, set_insert(vec_get_or(i, "", names), s))
+
+fn set_rounds(r: Int, rounds: Int, n: Int, names: Vec String, gone: Vec String, acc: Int) -> Int =
+  if r >= rounds then acc
+  else
+    let full = fill_set(0, n, names, set_empty())
+        half = drop_set(0, n / 2, 2531, names, full)
+        none = drop_set(0, n, 2531, names, half)
+        miss = drop_set(0, n, 2531, gone, none)
+    in set_rounds(r + 1, rounds, n, names, gone, acc + set_size(half) + set_size(miss))
+
+fn main() -> Unit !{IO} =
+  let names = vec_from_list(["k" ++ int_to_string(i) for i in 0..(range - 1)])
+      gone = vec_from_list(["g" ++ int_to_string(i) for i in 0..(keys - 1)])
+      d = put(0, sets, 42, names, dict_empty())
+      total = dict_fold(\ (acc, _, v) -> acc + v, 0, d)
+      s = add(0, inserts, 7, names, set_empty())
+      removed = dict_rounds(0, rebuilds, keys, names, gone, 0)
+      set_removed = set_rounds(0, set_rebuilds, set_keys, names, gone, 0)
+  in print(`size=${dict_size(d)} total=${total} set=${set_size(s)} removed=${removed} set_removed=${set_removed}\n`)
