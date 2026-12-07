@@ -278,7 +278,7 @@ Sprout supports:
 Resolution:
 
 - `import stdlib.http` resolves to `stdlib/http.sprout`
-- loader checks importing file directory first, then current working directory
+- neither the importing file's directory nor the current working directory is searched
 - a **dotted non-stdlib** import (`import myapp.util`) resolves only under an extra
   package root registered with `--package-root <dir>`, passed right after
   `<stdlib-root>`. Without it the import resolves to nothing *silently* — there is no

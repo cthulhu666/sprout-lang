@@ -111,6 +111,22 @@ WSL follows the Linux path. Use `./scripts/setup-dev.sh --print-plan` to inspect
 install. Full toolchain, tasks, driver CLI and platform support:
 [docs/development.md](./docs/development.md).
 
+### Try it with Nix
+
+With [Nix](https://nixos.org) and flakes enabled, no clone or setup is needed. Nix fetches
+clang 22 and builds the compiler and REPL from the committed seed; the first run takes a few
+minutes, later runs reuse the build.
+
+```
+nix run github:cthulhu666/sprout-lang                         # REPL
+nix run github:cthulhu666/sprout-lang -- run hello.sprout     # compile and run a file
+nix shell github:cthulhu666/sprout-lang                       # `sprout` and `sproutd` in this shell
+```
+
+`sprout build <file> [-o out]` writes the native binary. Imports resolve from the file's
+directory: `import util` reads `util.sprout` beside it (which starts with `module util`), and
+`import lib.util` reads `lib/util.sprout`.
+
 ## Tooling
 
 - **Formatter and linter** — `just fmt-file <file>` and `just lint-file <file>`.
