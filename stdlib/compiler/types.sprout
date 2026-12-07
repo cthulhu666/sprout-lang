@@ -808,8 +808,8 @@ export fn effect_is_pure(e: Effect) -> Bool =
 # `subject` is already quoted by its caller; `row` is already rendered.
 export fn effect_row_undefined_message(subject: String, row: String) -> String =
   subject ++ " declares the effect row `" ++ row
-    ++ "`, which spec-v0.md §7 does not define — an effect annotation is one"
-    ++ " concrete effect (`!{IO}`), one effect variable (`!{e}`), or omitted for"
+    ++ "`, which spec-v0.md §7 does not define — an effect annotation is labels"
+    ++ " (`!{IO}`, `!{IO, Gfx}`), one effect variable (`!{e}`), or omitted for"
     ++ " purity"
 
 export fn effect_declared_at_most(inner: Effect, outer: Effect) -> Bool =

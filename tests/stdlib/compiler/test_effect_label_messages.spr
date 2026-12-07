@@ -6,18 +6,30 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.source as source
 
 # Rule 8's and the boundary's messages take the labels they found (docs/effect-handlers-v0.md
-# §6.14 item 11): `{IO}` prints the text it always did, and any other label is named the way
-# `IO` is.
+# §6.14 item 11). A row a message tells the user to write holds each label as the reported
+# declaration's module can write it (§6.15 item 13): `IO` as ever, a label of its own module
+# bare, a label of another module bare with a note on how to reach it.
 
 fn pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
 
-fn report(declared: types.Effect, inferred: types.Effect) -> unifier.EffectReport =
-  unifier.EffectReport("f", declared, inferred, pos(),
+fn report_in(name: String, declared: types.Effect, inferred: types.Effect) -> unifier.EffectReport =
+  unifier.EffectReport(name, declared, inferred, pos(),
                        types.scheme_quantified(Nil, types.type_int(), declared, Nil),
                        Nil, unifier.RowWritten, unifier.NoFault)
 
+fn report(declared: types.Effect, inferred: types.Effect) -> unifier.EffectReport =
+  report_in("f", declared, inferred)
+
 fn text(gap: unifier.EffectGap) -> String =
   checker.gap_text(report(types.effect_pure, types.effect_pure), gap)
+
+# The same, reported for `main.f`, so a label of module `main` is the declaration's own.
+fn own_text(gap: unifier.EffectGap) -> String =
+  checker.gap_text(report_in("main.f", types.effect_pure, types.effect_pure), gap)
+
+fn note(label: String, module: String) -> String =
+  " (`" ++ label ++ "` is `" ++ module ++ "`'s effect: write it through `" ++ module
+    ++ "`'s import alias, or import it by name)"
 
 # The gap a body performing `inferred` has under `declared`, worded.
 fn gap_of(declared: types.Effect, inferred: types.Effect) -> String =
@@ -32,43 +44,71 @@ fn main() -> Unit !{IO} =
     check_eq("IO under pure",
       text(unifier.GapLabel("IO")),
       "`f` performs IO but is declared pure — add `!{IO}` after its return type (spec-v0.md §7 rule 8)"),
-    check_eq("a label under pure",
+    check_eq("an own-module label under pure is written bare",
+      own_text(unifier.GapLabel("main.Gfx")),
+      "`main.f` performs Gfx but is declared pure — add `!{Gfx}` after its return type (spec-v0.md §7 rule 8)"),
+    check_eq("a foreign label under pure is bare, with its note",
+      own_text(unifier.GapLabel("m.Gfx")),
+      "`main.f` performs Gfx but is declared pure — add `!{Gfx}` after its return type"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
+    check_eq("a label under pure, reported for a name with no module",
       text(unifier.GapLabel("m.Gfx")),
-      "`f` performs m.Gfx but is declared pure — add `!{m.Gfx}` after its return type (spec-v0.md §7 rule 8)"),
+      "`f` performs Gfx but is declared pure — add `!{Gfx}` after its return type"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
+    check_eq("a headerless module's label has no prefix to explain",
+      text(unifier.GapLabel("Gfx")),
+      "`f` performs Gfx but is declared pure — add `!{Gfx}` after its return type (spec-v0.md §7 rule 8)"),
+    check_eq("a stdlib module's label is explained by its full module name",
+      own_text(unifier.GapLabel("stdlib.gfx.Gfx")),
+      "`main.f` performs Gfx but is declared pure — add `!{Gfx}` after its return type"
+        ++ note("Gfx", "stdlib.gfx") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("IO under a variable",
       text(unifier.GapLabelUnderVar("IO", "e")),
       "`f` performs IO but declares only `!{e}` — write `!{IO}` in place of `!{e}` (spec-v0.md §7 rule 8)"),
     check_eq("a label under a variable",
       text(unifier.GapLabelUnderVar("m.Gfx", "e")),
-      "`f` performs m.Gfx but declares only `!{e}` — write `!{m.Gfx}` in place of `!{e}` (spec-v0.md §7 rule 8)"),
+      "`f` performs Gfx but declares only `!{e}` — write `!{Gfx}` in place of `!{e}`"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("a label under a closed row is not called pure",
       gap_of(types.effect_io, types.effect_row(["m.Gfx"], Nil)),
-      "`f` performs m.Gfx but declares only `!{IO}` — add `m.Gfx` to it (spec-v0.md §7 rule 8)"),
+      "`f` performs Gfx but declares only `!{IO}` — add `Gfx` to it"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("IO under a closed row of another label",
       gap_of(types.effect_row(["m.Gfx"], Nil), types.effect_io),
-      "`f` performs IO but declares only `!{m.Gfx}` — add `IO` to it (spec-v0.md §7 rule 8)"),
+      "`f` performs IO but declares only `!{Gfx}` — add `IO` to it"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("a label under a pure declaration still says pure",
       gap_of(types.effect_pure, types.effect_row(["m.Gfx"], Nil)),
-      "`f` performs m.Gfx but is declared pure — add `!{m.Gfx}` after its return type (spec-v0.md §7 rule 8)"),
+      "`f` performs Gfx but is declared pure — add `!{Gfx}` after its return type"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("a label under a closed row, the variant itself",
       text(unifier.GapLabelUnderRow("m.Gfx", ["IO"])),
-      "`f` performs m.Gfx but declares only `!{IO}` — add `m.Gfx` to it (spec-v0.md §7 rule 8)"),
+      "`f` performs Gfx but declares only `!{IO}` — add `Gfx` to it"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
+    check_eq("own-module labels on both sides of a closed row carry no note",
+      own_text(unifier.GapLabelUnderRow("main.Gfx", ["main.Snd", "IO"])),
+      "`main.f` performs Gfx but declares only `!{Snd, IO}` — add `Gfx` to it (spec-v0.md §7 rule 8)"),
+    check_eq("two foreign labels each get a note, once",
+      own_text(unifier.GapLabelUnderRow("a.Gfx", ["b.Snd", "a.Gfx"])),
+      "`main.f` performs Gfx but declares only `!{Snd, Gfx}` — add `Gfx` to it"
+        ++ note("Gfx", "a") ++ note("Snd", "b") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("a variable under IO",
       text(unifier.GapVarUnderRow("e", ["IO"])),
       "`f` performs the effect variable `!{e}` but declares only `!{IO}`, which does not name it"
         ++ " — write `!{IO}` on the parameter's arrow in place of `!{e}` (spec-v0.md §7 rule 8)"),
     check_eq("a variable under a label",
       text(unifier.GapVarUnderRow("e", ["m.Gfx"])),
-      "`f` performs the effect variable `!{e}` but declares only `!{m.Gfx}`, which does not name it"
-        ++ " — write `!{m.Gfx}` on the parameter's arrow in place of `!{e}` (spec-v0.md §7 rule 8)"),
+      "`f` performs the effect variable `!{e}` but declares only `!{Gfx}`, which does not name it"
+        ++ " — write `!{Gfx}` on the parameter's arrow in place of `!{e}`"
+        ++ note("Gfx", "m") ++ " (spec-v0.md §7 rule 8)"),
     check_eq("IO beside a rigid variable in an inferred type",
       text(unifier.GapUnwritable("e", ["IO"])),
       "`f` performs IO and the effect variable `!{e}`, which no row can name"
         ++ " — write `!{IO}` on the parameter's arrow in place of `!{e}`"),
     check_eq("a label beside a rigid variable in an inferred type",
       text(unifier.GapUnwritable("e", ["m.Gfx"])),
-      "`f` performs m.Gfx and the effect variable `!{e}`, which no row can name"
-        ++ " — write `!{m.Gfx}` on the parameter's arrow in place of `!{e}`"),
+      "`f` performs Gfx and the effect variable `!{e}`, which no row can name"
+        ++ " — write `!{Gfx}` on the parameter's arrow in place of `!{e}`" ++ note("Gfx", "m")),
     check_eq("IO over a group cap",
       text(unifier.GapGroupCap("IO", Nil, false)),
       "`f` performs IO, but a use in its binding group requires a pure function (spec-v0.md §7)"),

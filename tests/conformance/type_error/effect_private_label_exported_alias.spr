@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 items 6 and 13: an exported type alias whose written row names a
+# label its module does not export. An importer could write the alias but not the label.
+
+effect Tick
+  fn tick() -> Int
+
+export type alias Hook = Unit -> Unit !{Tick}
+#~^ ERROR

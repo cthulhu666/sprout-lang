@@ -1,0 +1,7 @@
+module main
+
+# effect_unknown_label.spr with a label that exists.
+
+fn plain(n: Int) -> Int !{IO} = n + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(plain(1)))

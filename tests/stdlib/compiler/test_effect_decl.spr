@@ -34,6 +34,12 @@ fn error_of(src: String) -> String =
           | Err (parser.ParseError msg _) -> msg
           | Ok _ -> ""
 
+# The written row of the first function.
+fn fn_effects(src: String) -> Maybe (List String) =
+  match decls_of(src) with
+  | [ast.FnDecl _ _ _ effs _ _ _ _ | _] -> effs
+  | _ -> Nothing
+
 fn first_effect(src: String) -> Maybe (String, List ast.EffectOp) =
   match decls_of(src) with
   | [ast.EffectDecl name ops _ | _] -> Just((name, ops))
@@ -113,5 +119,18 @@ fn main() -> Unit !{IO} =
     assert_true(state, "the brace form is not an effect declaration",
       string.starts_with("An effect declaration needs at least one operation", error_of("effect E {\n  fn a() -> Unit\n}")))
     assert_false(state, "an effect parses", error_of(two) != "")
+
+    # §6.15 item 13: the parser admits any label spelling, and the bundler decides which exist.
+    assert_eq(state, "a bare label parses", fn_effects("fn f() -> Unit !{Gfx} = ()"), Just(["Gfx"]))
+    assert_eq(state, "a qualified label parses", fn_effects("fn f() -> Unit !{gfx.Gfx} = ()"), Just(["gfx.Gfx"]))
+    assert_eq(state, "a label beside a variable parses", fn_effects("fn f() -> Unit !{IO, Gfx, e} = ()"),
+      Just(["IO", "Gfx", "e"]))
+    assert_eq(state, "a label no module declares still parses", fn_effects("fn f() -> Unit !{NOPE} = ()"), Just(["NOPE"]))
+    assert_true(state, "a repeated label is a parse error",
+      string.starts_with("repeated effect `Gfx`", error_of("fn f() -> Unit !{Gfx, Gfx} = ()")))
+    assert_eq(state, "te_labels reads every arrow and annotation",
+      ast.te_labels(ast.TypeArrow(ast.TypeArrow(ast.TypeName("Int"), ast.TypeName("Int"), Just(["A"]), ast.ModeDefault),
+                                  ast.TypeEffect(ast.TypeName("Int"), ["B", "C"]), Nothing, ast.ModeDefault), Nil),
+      ["B", "C", "A"])
 
     summary(state)

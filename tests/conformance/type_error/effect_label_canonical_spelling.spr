@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 13: a label's canonical spelling is not a way to write it.
+# Inside its own module the bare name is the spelling, as for a value or a type.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn spin() -> Unit !{main.Gfx} = draw()
+#~^ ERROR

@@ -1,0 +1,8 @@
+module main
+
+# effect_label_gap_hint.spr with the hint applied, as the message spells it.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn spin() -> Unit !{Gfx} = draw()

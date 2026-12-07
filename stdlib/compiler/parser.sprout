@@ -5,7 +5,6 @@ import stdlib.compiler.token as token
 import stdlib.compiler.layout as layout
 import stdlib.compiler.source as source
 import stdlib.compiler.ast as ast
-import stdlib.compiler.types as types
 
 # ---------------------------------------------------------------------------
 # Parse error
@@ -413,10 +412,11 @@ fn make_type_arrow(left: ast.TypeExpr, right_raw: ast.TypeExpr, tokens: Vec toke
         (effs_maybe, i2) <- parse_effect_annotation(tokens, i)
         Ok((ast.TypeArrow(left, right_raw, effs_maybe, ast.ModeDefault), i2))
 
-# THE one place a written `!{...}` is read, which is why spec-v0.md §7 rule 9's
-# label check lives here: every position that can carry an annotation — a return
-# type, a parameter, a LAMBDA parameter, a field, a constraint — reaches it, so
-# the covered set is closed by construction rather than enumerated by a walk.
+# THE one place a written `!{...}` is read, which is why the repeated-name check
+# lives here: every position that can carry an annotation — a return type, a
+# parameter, a LAMBDA parameter, a field, a constraint — reaches it, so the covered
+# set is closed by construction rather than enumerated by a walk. Whether a label is
+# declared is the bundler's question (`bundler.unresolved_in_type`).
 fn parse_effect_annotation(tokens: Vec token.Token,
                            i: Int) -> Result ParseError (Maybe (List String), Int) =
   match match_symbol(tokens, i, "!") with
@@ -434,25 +434,12 @@ fn parse_effect_annotation(tokens: Vec token.Token,
                   | Just (_, i5) -> checked_effect_names(names, tokens, i3, i5)
                   | Nothing -> Ok((Nothing, i))
 
-# `IO` or a lowercase variable, each name once; anything else is ill-formed rather
-# than an effect variable that would bind against everything (spec-v0.md §7 rule 9).
+# A label (`IO`, `Gfx`, `m.Gfx`) or a variable, each name once.
 fn checked_effect_names(names: List String, tokens: Vec token.Token, at: Int,
                         end: Int) -> Result ParseError (Maybe (List String), Int) =
-  match first_unknown_effect_label(names) with
-  | Just bad -> Err(make_error(unknown_effect_label_message(bad), tokens, at))
-  | Nothing ->
-      match first_repeated_effect_name(names) with
-      | Just dup -> Err(make_error(repeated_effect_name_message(dup), tokens, at))
-      | Nothing -> Ok((Just(names), end))
-
-# Named by spelling: `IO` is the one label a program can write.
-fn first_unknown_effect_label(names: List String) -> Maybe String =
-  match names with
-  | [] -> Nothing
-  | [l | rest] ->
-      if l == "IO" || types.effect_label_is_var(l)
-      then first_unknown_effect_label(rest)
-      else Just(l)
+  match first_repeated_effect_name(names) with
+  | Just dup -> Err(make_error(repeated_effect_name_message(dup), tokens, at))
+  | Nothing -> Ok((Just(names), end))
 
 # The built row is a set, so a repeat would vanish unseen.
 fn first_repeated_effect_name(names: List String) -> Maybe String =
@@ -464,13 +451,6 @@ fn first_repeated_effect_name(names: List String) -> Maybe String =
 fn repeated_effect_name_message(name: String) -> String =
   `repeated effect \`${name}\` in an effect annotation — spec-v0.md §7 rule 9 admits`
     ++ " each effect name once"
-
-# The phrase the conformance fixtures pin is "unknown effect".
-fn unknown_effect_label_message(label: String) -> String =
-  `unknown effect \`!{${label}}\` — spec-v0.md §7 rule 9 admits one concrete`
-    ++ " effect (`!{IO}`), one lowercase effect variable (`!{e}`), or `!{}` for"
-    ++ " purity. An unrecognised label binds like a variable, so IO would cross"
-    ++ " a pure signature unchallenged."
 
 fn collect_effect_names(tokens: Vec token.Token, i: Int) -> (List String, Int) =
   match match_ident(tokens, i) with

@@ -436,6 +436,27 @@ expect_has "effect scope: an imported module exporting a private label is reject
   'which its module does not export, so an importer could neither name nor handle it — write `export effect Hidden`' \
   -- --package-root "$PKG_ROOT" "$FIX/app_import_private_label.spr"
 
+# Rule 8's hint writes a label of another module bare and says how to reach it, because the
+# canonical spelling is rejected (docs/effect-handlers-v0.md §6.15 item 13). The second half
+# applies the hint through the import alias and must check clean.
+expect_has "effect hint: a foreign label is written bare, with the way to reach it" \
+  "effect hint: expected the bare label and its note" \
+  '`main.spin` performs Gfx but is declared pure — add `!{Gfx}` after its return type (`Gfx` is `demo.effect_foreign`'"'"'s effect: write it through `demo.effect_foreign`'"'"'s import alias, or import it by name) (spec-v0.md §7 rule 8)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_foreign_hint.spr"
+expect_clean "effect hint: the hint applied through the import alias checks clean" \
+  "effect hint: the suggested edit, written through the alias, was rejected" \
+  --package-root "$PKG_ROOT" "$FIX/app_effect_foreign_hint_fixed.spr"
+
+# A module writing another module's label canonically, one it does not import, is rejected as a
+# canonical value or type name is; the fixed form reaches the label through an import alias.
+expect_has "effect canonical: a foreign label's canonical spelling is rejected" \
+  "effect canonical: expected the canonical-name message" \
+  '`demo.effect_foreign.Gfx` is a canonical name, not a way to reach a module — reach `Gfx` through `demo.effect_foreign`'"'"'s import alias, or unqualified inside it (spec-v0 §3)' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_effect_canonical_foreign.spr"
+expect_clean "effect canonical: the label reached through an import alias checks clean" \
+  "effect canonical: the alias spelling was rejected" \
+  --package-root "$PKG_ROOT" "$FIX/app_effect_canonical_foreign_fixed.spr"
+
 # A record's constructor is named after its type, so an abstract record and a sum
 # constructor of the same name are one constructor declared twice. Rejected in the
 # declaring module; without the rule the sum's exported `Token` bound to the same

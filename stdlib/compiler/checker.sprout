@@ -129,6 +129,22 @@ export fn private_label_error(modules: List (List ast.Decl), privates: List ast.
 fn module_private_label_errors(decls: List ast.Decl, env: Dict String types.Scheme,
                                p: ast.PrivateEffects) -> List(source.SourcePos, String) =
   list_filter_map(exported_private_label(decls, env, p.private_labels, _), p.exported_values)
+    ++ list_filter_map(exported_alias_private_label(decls, p.private_labels, _), p.exported_types)
+
+# An alias has no value, so the label is read from its right-hand side.
+fn exported_alias_private_label(decls: List ast.Decl, private_labels: List String,
+                                name: String) -> Maybe(source.SourcePos, String) =
+  let Just(pos, label) = find_map(alias_private_label(name, private_labels, _), decls) else Nothing
+  in Just((pos, private_label_message(name, label)))
+
+fn alias_private_label(name: String, private_labels: List String,
+                       d: ast.Decl) -> Maybe(source.SourcePos, String) =
+  match d with
+  | ast.AliasDecl n _ rhs pos ->
+      if n == name
+      then map(\l -> (pos, l), find(\l -> list_member(l, private_labels), ast.te_labels(rhs, Nil)))
+      else Nothing
+  | _ -> Nothing
 
 fn exported_private_label(decls: List ast.Decl, env: Dict String types.Scheme, private_labels: List String,
                           name: String) -> Maybe(source.SourcePos, String) =
@@ -144,11 +160,15 @@ fn earlier_error(best: Maybe (source.SourcePos, String),
   | (Just(pos, _), (epos, _)) -> if epos.index < pos.index then Just(e) else best
 
 # The position of the declaration that defines value `name`: a function, a top-level `let`,
-# an effect's operation, or the class that declares a method.
+# a constructor's type, an effect's operation, or the class that declares a method.
 fn value_decl_pos(name: String, d: ast.Decl) -> Maybe source.SourcePos =
   match d with
   | ast.FnDecl n _ _ _ _ _ _ pos -> if n == name then Just(pos) else Nothing
   | ast.LetDecl n _ _ pos -> if n == name then Just(pos) else Nothing
+  | ast.TypeDecl _ _ ctors _ _ _ pos ->
+      if list_member(name, ast.ctor_names(ctors)) then Just(pos) else Nothing
+  | ast.RecordDecl n _ _ _ _ _ pos -> if n == name then Just(pos) else Nothing
+  | ast.WrapDecl n _ _ _ _ _ pos -> if n == name then Just(pos) else Nothing
   | ast.EffectDecl _ ops _ -> find_map(op_decl_pos(name, _), ops)
   | ast.ClassDecl _ _ methods _ pos ->
       if any(\m -> method_sig_name(m) == name, methods) then Just(pos) else Nothing
@@ -258,7 +278,12 @@ fn effect_too_many_vars_message(r: unifier.EffectReport, vars: List String) -> S
 fn effect_row_message(r: unifier.EffectReport) -> String =
   types.effect_row_undefined_message(
     "`" ++ unifier.effect_report_name(r) ++ "`",
-    "!{" ++ string.join(", ", unifier.effect_report_row_labels(r)) ++ "}")
+    "!{" ++ string.join(", ", list_map(own_bare(own, _), unifier.effect_report_row_labels(r))) ++ "}")
+  where own = module_of(unifier.effect_report_name(r))
+
+# A label of the reporting declaration's own module prints as that module writes it.
+fn own_bare(own: String, label: String) -> String =
+  if own != "" && module_of(label) == own then string.after_last_dot(label) else label
 
 fn quoted_var_list(vars: List String) -> String =
   string.join(", ", list_map(\ (v: String) -> "`" ++ v ++ "`", vars))
@@ -276,9 +301,9 @@ export fn gap_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
   in match gap with
      | unifier.GapGroupCap name ceiling own -> group_cap_text(bare, name, ceiling, own)
      | unifier.GapUnwritable v labels ->
-         "`" ++ bare ++ "` performs " ++ types.effect_labels_text(labels) ++ " and the effect variable `!{" ++ v
-           ++ "}`, which no row can name — write `!{" ++ types.effect_labels_text(labels)
-           ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
+         "`" ++ bare ++ "` performs " ++ written_labels(labels) ++ " and the effect variable `!{" ++ v
+           ++ "}`, which no row can name — write `!{" ++ written_labels(labels)
+           ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`" ++ reach_notes(r, labels)
      | unifier.GapSiblingRigid v sibling ->
          "the type of `" ++ bare ++ "` holds `!{" ++ v ++ "}` from `" ++ sibling ++ "`'s signature"
            ++ " — write `" ++ bare ++ "`'s signature"
@@ -305,7 +330,42 @@ fn group_cap_text(bare: String, name: String, ceiling: List String, own: Bool) -
        ++ hint ++ " (spec-v0.md §7)"
 
 fn gap_rule8_text(r: unifier.EffectReport, gap: unifier.EffectGap) -> String =
-  "`" ++ unifier.effect_report_name(r) ++ gap_clause(gap) ++ " (spec-v0.md §7 rule 8)"
+  "`" ++ unifier.effect_report_name(r) ++ gap_clause(gap) ++ reach_notes(r, gap_labels(gap))
+    ++ " (spec-v0.md §7 rule 8)"
+
+# The labels a rule 8 clause prints.
+fn gap_labels(gap: unifier.EffectGap) -> List String =
+  match gap with
+  | unifier.GapLabel l -> [l]
+  | unifier.GapLabelUnderVar l _ -> [l]
+  | unifier.GapLabelUnderRow l held -> Cons(l, held)
+  | unifier.GapVarUnderRow _ held -> held
+  | unifier.GapVarUnderPure _ -> Nil
+  | unifier.NoGap -> Nil
+  | unifier.GapGroupCap _ _ _ -> Nil
+  | unifier.GapUnwritable _ _ -> Nil
+  | unifier.GapSiblingRigid _ _ -> Nil
+  | unifier.GapSiblingRow _ _ -> Nil
+
+# A label is printed as the declaration's module can write it: bare. One of another module
+# also gets a note on how to reach it, since its canonical spelling is rejected
+# (docs/effect-handlers-v0.md §6.15 item 13). `IO` and a label with no module print as they are.
+fn written_labels(labels: List String) -> String =
+  string.join(", ", list_map(string.after_last_dot, labels))
+
+fn module_of(name: String) -> String =
+  if str_find(name, ".") == -1 then ""
+  else str_slice(name, 0, str_len(name) - str_len(string.after_last_dot(name)) - 1)
+
+fn reach_notes(r: unifier.EffectReport, labels: List String) -> String =
+  let own = module_of(unifier.effect_report_name(r))
+  in string.join("", list_map(reach_note(own, _), list_dedup(labels)))
+
+fn reach_note(own: String, label: String) -> String =
+  let module = module_of(label)
+  in if module == "" || module == own then ""
+     else " (`" ++ string.after_last_dot(label) ++ "` is `" ++ module ++ "`'s effect: write it through `"
+            ++ module ++ "`'s import alias, or import it by name)"
 
 # What the declaration does, and the edit that fixes it. A variable is named as the
 # signature spells it.
@@ -317,19 +377,20 @@ fn gap_clause(gap: unifier.EffectGap) -> String =
   | unifier.GapSiblingRigid _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
   | unifier.GapSiblingRow _ _ -> panic("checker: a boundary rejection has no rule 8 clause (internal error)")
   | unifier.GapLabel l ->
-      "` performs " ++ l ++ " but is declared pure — add `!{" ++ l ++ "}` after its return type"
+      "` performs " ++ written_labels([l]) ++ " but is declared pure — add `!{" ++ written_labels([l])
+        ++ "}` after its return type"
   | unifier.GapLabelUnderVar l v ->
-      "` performs " ++ l ++ " but declares only `!{" ++ v ++ "}` — write `!{" ++ l ++ "}` in place of `!{"
-        ++ v ++ "}`"
+      "` performs " ++ written_labels([l]) ++ " but declares only `!{" ++ v ++ "}` — write `!{"
+        ++ written_labels([l]) ++ "}` in place of `!{" ++ v ++ "}`"
   | unifier.GapLabelUnderRow l held ->
-      "` performs " ++ l ++ " but declares only `!{" ++ types.effect_labels_text(held) ++ "}` — add `" ++ l
-        ++ "` to it"
+      "` performs " ++ written_labels([l]) ++ " but declares only `!{" ++ written_labels(held) ++ "}` — add `"
+        ++ written_labels([l]) ++ "` to it"
   | unifier.GapVarUnderPure v ->
       "` performs the effect variable `!{" ++ v ++ "}` but is declared pure — add `!{" ++ v
         ++ "}` after its return type"
   | unifier.GapVarUnderRow v held ->
-      "` performs the effect variable `!{" ++ v ++ "}` but declares only `!{" ++ types.effect_labels_text(held)
-        ++ "}`, which does not name it — write `!{" ++ types.effect_labels_text(held)
+      "` performs the effect variable `!{" ++ v ++ "}` but declares only `!{" ++ written_labels(held)
+        ++ "}`, which does not name it — write `!{" ++ written_labels(held)
         ++ "}` on the parameter's arrow in place of `!{" ++ v ++ "}`"
 
 # Spec-v0.md §5.2. The name is the one the user wrote: the report holds the

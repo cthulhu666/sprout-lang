@@ -1,0 +1,14 @@
+module main
+
+# effect_unknown_label_lambda_param.spr with a label that exists, and the caller declaring the
+# row it then performs.
+
+fn sneak(n: Int) -> Int !{IO} =
+  do
+    print("io")
+    n + 1
+
+fn run_map(xs: List Int) -> Unit !{IO} =
+  (\ (g: Int -> Int !{IO}) -> list_each(\x -> print(int_to_string(g(x))), xs))(sneak)
+
+fn main() -> Unit !{IO} = run_map([1, 2, 3])

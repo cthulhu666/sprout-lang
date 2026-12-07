@@ -1,1 +1,1 @@
-6:1: ERROR: check: `main.calc` declares the effect row `!{IO, e}`, which spec-v0.md §7 does not define — an effect annotation is one concrete effect (`!{IO}`), one effect variable (`!{e}`), or omitted for purity
+6:1: ERROR: check: `main.calc` declares the effect row `!{IO, e}`, which spec-v0.md §7 does not define — an effect annotation is labels (`!{IO}`, `!{IO, Gfx}`), one effect variable (`!{e}`), or omitted for purity

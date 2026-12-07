@@ -1,0 +1,8 @@
+module main
+
+# effect_private_label_exported_alias.spr with the effect exported.
+
+export effect Tick
+  fn tick() -> Int
+
+export type alias Hook = Unit -> Unit !{Tick}

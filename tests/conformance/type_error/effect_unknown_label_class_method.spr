@@ -10,6 +10,7 @@ module main
 # that every dispatching caller inherits.
 
 class Quiet a
+#~^ ERROR
   fn calc(x: a) -> Int !{NOPE}
 
 instance Quiet Int

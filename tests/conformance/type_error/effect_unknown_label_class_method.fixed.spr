@@ -1,0 +1,11 @@
+module main
+
+# effect_unknown_label_class_method.spr with a label that exists.
+
+class Quiet a
+  fn calc(x: a) -> Int !{IO}
+
+instance Quiet Int
+  fn calc(x: Int) -> Int !{IO} = x + 1
+
+fn main() -> Unit !{IO} = print(int_to_string(calc(1)))

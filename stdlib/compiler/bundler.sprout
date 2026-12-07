@@ -1531,9 +1531,10 @@ fn all_canonical_names(all_symbols: Dict String ModuleSymbols) -> Dict String St
   vec_fold(add_module_canonical, dict_empty(), dict_values(all_symbols))
 
 fn add_module_canonical(acc: Dict String String, syms: ModuleSymbols) -> Dict String String =
-  add_canonical(sym_class_locals(syms),
-    add_canonical(sym_type_locals(syms),
-      add_canonical(sym_value_locals(syms), acc)))
+  add_canonical(sym_effects(syms).locals,
+    add_canonical(sym_class_locals(syms),
+      add_canonical(sym_type_locals(syms),
+        add_canonical(sym_value_locals(syms), acc))))
 
 # The VALUES of a locals table are the canonical names; the keys are the bare
 # ones. Undotted values are skipped — a headerless module's names are canonical
@@ -1898,10 +1899,31 @@ fn qualify_type_expr(ctx: ResolveCtx, t: ast.TypeExpr) -> ast.TypeExpr =
   match t with
   | ast.TypeName name -> ast.TypeName(qualify_type_name(ctx, name))
   | ast.TypeApply base arg -> ast.TypeApply(qualify_type_expr(ctx, base), qualify_type_expr(ctx, arg))
-  | ast.TypeArrow left right effects mode -> ast.TypeArrow(qualify_type_expr(ctx, left), qualify_type_expr(ctx, right), effects, mode)
-  | ast.TypeThunk right effects -> ast.TypeThunk(qualify_type_expr(ctx, right), effects)
-  | ast.TypeEffect base effects -> ast.TypeEffect(qualify_type_expr(ctx, base), effects)
+  | ast.TypeArrow left right effects mode ->
+      ast.TypeArrow(qualify_type_expr(ctx, left), qualify_type_expr(ctx, right),
+                    qualify_effects(ctx, effects), mode)
+  | ast.TypeThunk right effects -> ast.TypeThunk(qualify_type_expr(ctx, right), qualify_effects(ctx, effects))
+  | ast.TypeEffect base effects -> ast.TypeEffect(qualify_type_expr(ctx, base), qualify_effect_labels(ctx, effects))
   | ast.TupleType items -> ast.TupleType(qualify_type_list(ctx, items))
+
+fn qualify_effects(ctx: ResolveCtx, effects: Maybe (List String)) -> Maybe (List String) =
+  map(qualify_effect_labels(ctx, _), effects)
+
+fn qualify_effect_labels(ctx: ResolveCtx, labels: List String) -> List String =
+  list_map(qualify_effect_label(ctx, _), labels)
+
+# A written label resolves through the effect namespace alone, as a type name resolves through
+# the type namespace. `IO` and variables pass unchanged. A label nothing declares stays as
+# written (or marked, when it is a canonical name), and `unresolved_in_type` reports it.
+fn qualify_effect_label(ctx: ResolveCtx, label: String) -> String =
+  if label == "IO" || types.effect_label_is_var(label) then label
+  else
+    match string.split_once(".", label) with
+    | Nothing -> bare_effect_name(ctx, label)
+    | Just (head, symbol) ->
+        match alias_export(head, symbol, ctx.alias_effect_exports) with
+        | Just canonical -> canonical
+        | Nothing -> guard_canonical(ctx, label)
 
 fn qualify_type_name(ctx: ResolveCtx, name: String) -> String =
   match string.split_once(".", name) with
@@ -2289,7 +2311,7 @@ fn qualify_class_methods(ctx: ResolveCtx, methods: List ast.ClassMethodSig) -> L
       match m with
       | ast.ClassMethodSig name params ret_type effects constraints bounds ->
           Cons(ast.ClassMethodSig(dict_get_or_default(name, ctx.value_locals, name), qualify_params(ctx, params),
-                                  qualify_type_expr(ctx, ret_type), effects,
+                                  qualify_type_expr(ctx, ret_type), qualify_effects(ctx, effects),
                                   qualify_constraints(ctx, constraints), bounds),
                qualify_class_methods(ctx, rest))
 
@@ -2312,7 +2334,7 @@ fn qualify_instance_methods(ctx: ResolveCtx, class_name: String, methods: List a
           Cons(ast.InstanceMethodImpl(class_method_canonical(class_name, name),
                                       qualify_params(ctx, params),
                                       qualify_maybe_type(ctx, ret_type),
-                                      effects,
+                                      qualify_effects(ctx, effects),
                                       qualify_constraints(ctx, constraints),
                                       bounds,
                                       qualify_expr(ctx, ast.param_names(params), body)),
@@ -2362,7 +2384,7 @@ fn qualify_decl(ctx: ResolveCtx, decl: ast.Decl) -> ast.Decl =
         dict_get_or_default(name, ctx.value_locals, name),
         qualify_params(ctx, params),
         qualify_maybe_type(ctx, ret_type),
-        effects,
+        qualify_effects(ctx, effects),
         qualify_constraints(ctx, constraints),
         bounds,
         qualify_expr(ctx, ast.param_names(params), body),
@@ -2423,7 +2445,8 @@ fn qualify_decl(ctx: ResolveCtx, decl: ast.Decl) -> ast.Decl =
       ast.EffectDecl(dict_get_or_default(name, ctx.effect_locals, name), qualify_effect_ops(ctx, ops), pos)
   | ast.ExternFnDecl name params ret_type effects bounds visibility pos ->
       # The CPR worker for an extern is `name(p0, ...)` over its parameters, so they are locals.
-      ast.ExternFnDecl(name, qualify_params(ctx, params), qualify_maybe_type(ctx, ret_type), effects, bounds, visibility, pos)
+      ast.ExternFnDecl(name, qualify_params(ctx, params), qualify_maybe_type(ctx, ret_type),
+                       qualify_effects(ctx, effects), bounds, visibility, pos)
 
 fn qualify_decls(ctx: ResolveCtx, decls: List ast.Decl) -> List ast.Decl =
   match decls with
@@ -2573,14 +2596,34 @@ fn type_name_in_scope(name: String, declared: Dict String String) -> Bool =
     | Just kind -> kind != effect_kind
     | Nothing -> false
 
+# An unresolved name, or an unresolved label carrying `unknown_label_prefix`.
 fn unresolved_in_type(t: ast.TypeExpr, declared: Dict String String) -> Maybe String =
   match t with
   | ast.TypeName name -> if type_name_in_scope(name, declared) then Nothing else Just(name)
   | ast.TypeApply base arg -> or_unresolved(unresolved_in_type(base, declared), arg, declared)
-  | ast.TypeArrow left right _ _ -> or_unresolved(unresolved_in_type(left, declared), right, declared)
-  | ast.TypeThunk right _ -> unresolved_in_type(right, declared)
-  | ast.TypeEffect base _ -> unresolved_in_type(base, declared)
+  | ast.TypeArrow left right effects _ ->
+      maybe_or_else(unresolved_in_effects(effects, declared), unresolved_in_types([left, right], declared))
+  | ast.TypeThunk right effects ->
+      maybe_or_else(unresolved_in_effects(effects, declared), unresolved_in_type(right, declared))
+  | ast.TypeEffect base labels ->
+      maybe_or_else(unresolved_in_labels(labels, declared), unresolved_in_type(base, declared))
   | ast.TupleType items -> unresolved_in_types(items, declared)
+
+# After qualification a label is `IO`, a variable, or a name the resolver produced, which
+# is a declared effect. Anything else was left as written, or marked, by a position or a
+# spelling nothing resolves.
+let unknown_label_prefix: String = "$unknown_effect:"
+
+fn label_in_scope(label: String, declared: Dict String String) -> Bool =
+  label == "IO" || types.effect_label_is_var(label) || dict_get(label, declared) == Just(effect_kind)
+
+fn unresolved_in_labels(labels: List String, declared: Dict String String) -> Maybe String =
+  map(\l -> unknown_label_prefix ++ l, find(\l -> !label_in_scope(l, declared), labels))
+
+fn unresolved_in_effects(effects: Maybe (List String), declared: Dict String String) -> Maybe String =
+  match effects with
+  | Nothing -> Nothing
+  | Just labels -> unresolved_in_labels(labels, declared)
 
 fn or_unresolved(found: Maybe String, t: ast.TypeExpr, declared: Dict String String) -> Maybe String =
   match found with
@@ -2699,33 +2742,37 @@ fn unresolved_in_constraint(c: ast.TypeConstraint, declared: Dict String String)
   | ast.TypeConstraint class_name args ->
       unresolved_in_types(Cons(ast.TypeName(class_name), args), declared)
 
-fn unresolved_in_signature(params: List ast.Param, ret: Maybe ast.TypeExpr, cs: List ast.TypeConstraint, declared: Dict String String) -> Maybe String =
+fn unresolved_in_signature(params: List ast.Param, ret: Maybe ast.TypeExpr, effects: Maybe (List String),
+                           cs: List ast.TypeConstraint, declared: Dict String String) -> Maybe String =
   match unresolved_in_params(params, declared) with
   | Just n -> Just(n)
   | Nothing ->
       match unresolved_in_maybe_type(ret, declared) with
       | Just n -> Just(n)
-      | Nothing -> unresolved_in_constraints(cs, declared)
+      | Nothing ->
+          match unresolved_in_effects(effects, declared) with
+          | Just n -> Just(n)
+          | Nothing -> unresolved_in_constraints(cs, declared)
 
 fn unresolved_in_effect_op(op: ast.EffectOp, declared: Dict String String) -> Maybe String =
   match op with
-  | ast.EffectOp _ params result _ -> unresolved_in_signature(params, Just(result), Nil, declared)
+  | ast.EffectOp _ params result _ -> unresolved_in_signature(params, Just(result), Nothing, Nil, declared)
 
 fn unresolved_in_class_methods(ms: List ast.ClassMethodSig, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_class_method(_, declared), ms)
 
 fn unresolved_in_class_method(m: ast.ClassMethodSig, declared: Dict String String) -> Maybe String =
   match m with
-  | ast.ClassMethodSig _ params ret _ cs _ ->
-      unresolved_in_signature(params, Just(ret), cs, declared)
+  | ast.ClassMethodSig _ params ret effects cs _ ->
+      unresolved_in_signature(params, Just(ret), effects, cs, declared)
 
 fn unresolved_in_instance_methods(ms: List ast.InstanceMethodImpl, declared: Dict String String) -> Maybe String =
   find_map(unresolved_in_instance_method(_, declared), ms)
 
 fn unresolved_in_instance_method(m: ast.InstanceMethodImpl, declared: Dict String String) -> Maybe String =
   match m with
-  | ast.InstanceMethodImpl _ params ret _ cs _ body ->
-      match unresolved_in_signature(params, ret, cs, declared) with
+  | ast.InstanceMethodImpl _ params ret effects cs _ body ->
+      match unresolved_in_signature(params, ret, effects, cs, declared) with
       | Just n -> Just(n)
       | Nothing -> unresolved_in_expr(body, declared)
 
@@ -2762,11 +2809,11 @@ fn decl_display_name(decl: ast.Decl) -> String =
 
 fn unresolved_in_decl(decl: ast.Decl, declared: Dict String String) -> Maybe String =
   match decl with
-  | ast.FnDecl _ params ret _ cs _ body _ ->
-      match unresolved_in_signature(params, ret, cs, declared) with
+  | ast.FnDecl _ params ret effects cs _ body _ ->
+      match unresolved_in_signature(params, ret, effects, cs, declared) with
       | Just n -> Just(n)
       | Nothing -> unresolved_in_expr(body, declared)
-  | ast.ExternFnDecl _ params ret _ _ _ _ -> unresolved_in_signature(params, ret, Nil, declared)
+  | ast.ExternFnDecl _ params ret effects _ _ _ -> unresolved_in_signature(params, ret, effects, Nil, declared)
   | ast.TypeDecl _ _ ctors _ _ _ _ -> unresolved_in_ctors(ctors, declared)
   | ast.RecordDecl _ _ fields _ _ _ _ -> unresolved_in_record_fields(fields, declared)
   | ast.AliasDecl _ _ rhs _ -> unresolved_in_type(rhs, declared)
@@ -2797,9 +2844,21 @@ fn exporting_module(name: String, declared_names: List String) -> Maybe String =
       then Just(str_slice(d, 0, str_len(d) - str_len(string.after_last_dot(d)) - 1))
       else exporting_module(name, rest)
 
+fn unknown_effect_message(label: String, place: String, declared: Dict String String) -> String =
+  if source.is_canonical_marked(label) then source.canonical_name_message(label)
+  else
+    match exporting_module(label, list_filter(\n -> dict_get(n, declared) == Just(effect_kind),
+                                              vec_to_list(dict_keys(declared)))) with
+    | Nothing -> base
+    | Just mod_name ->
+        base ++ ". `" ++ mod_name ++ "` exports it — add it to that module's import list"
+  where base = "unknown effect `" ++ label ++ "` in " ++ place ++ ": nothing in scope declares that name"
+
 # `place` is where the name was written: a declaration, in backticks, or the expression.
 fn unresolved_type_message(name: String, place: String, declared: Dict String String) -> String =
-  if string.starts_with(source.canonical_marker, name)
+  if string.starts_with(unknown_label_prefix, name)
+  then unknown_effect_message(string.drop(string.length(unknown_label_prefix), name), place, declared)
+  else if string.starts_with(source.canonical_marker, name)
   then source.canonical_name_message(name)
   else if dict_get(name, declared) == Just(effect_kind)
   then `\`${string.after_last_dot(name)}\` is an effect, not a type, in ${place} — an effect names operations, not values, so write a type here`
@@ -2984,7 +3043,8 @@ fn module_private_effects(symbols: ModuleSymbols) -> Maybe ast.PrivateEffects =
   match list_filter_map(private_label(effects.exported, _), vec_to_list(dict_entries(effects.locals))) with
   | Nil -> Nothing
   | labels -> Just(ast.PrivateEffects(private_labels = labels,
-                                      exported_values = vec_to_list(dict_values(sym_exported_vals(symbols)))))
+                                      exported_values = vec_to_list(dict_values(sym_exported_vals(symbols))),
+                                      exported_types = vec_to_list(dict_values(sym_exported_types(symbols)))))
   where effects = sym_effects(symbols)
 
 # A declared label (bare, canonical) that the module does not export.

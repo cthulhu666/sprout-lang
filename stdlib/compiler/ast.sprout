@@ -37,6 +37,16 @@ export fn te_vars(te: TypeExpr, acc: List String) -> List String =
   | TypeThunk r _ -> te_vars(r, acc)
   | TypeEffect inner _ -> te_vars(inner, acc)
 
+# Every effect label written in `te`, at any depth, repeats included, consed onto `acc`.
+export fn te_labels(te: TypeExpr, acc: List String) -> List String =
+  match te with
+  | TypeName _ -> acc
+  | TypeApply base arg -> te_labels(arg, te_labels(base, acc))
+  | TupleType items -> list_fold(\ (a, t) -> te_labels(t, a), acc, items)
+  | TypeArrow p r effs _ -> te_labels(r, te_labels(p, maybe_with_default(Nil, effs) ++ acc))
+  | TypeThunk r effs -> te_labels(r, maybe_with_default(Nil, effs) ++ acc)
+  | TypeEffect inner labels -> te_labels(inner, labels ++ acc)
+
 # --- Patterns ---
 
 export type Pattern (..) =
@@ -1124,9 +1134,11 @@ export type Program (..) =
 # What the checker needs, once a type is final, to reject an exported declaration whose type
 # names a label its module does not export (docs/effect-handlers-v0.md §6.15 item 6). The
 # bundler knows the export surface and the checker the types, so it hands over, for each module
-# declaring an effect it does not export, those labels and the module's exported values, all
-# canonical. A module whose effects are all exported has no entry.
-export type PrivateEffects (..) = (private_labels: List String, exported_values: List String)
+# declaring an effect it does not export, those labels and the module's exported values and
+# types, all canonical. A type alias has no value to carry its label, so it is read from its
+# declaration. A module whose effects are all exported has no entry.
+export type PrivateEffects (..) =
+  (private_labels: List String, exported_values: List String, exported_types: List String)
 
 # --- Name case, and the syntactic value restriction ---
 #

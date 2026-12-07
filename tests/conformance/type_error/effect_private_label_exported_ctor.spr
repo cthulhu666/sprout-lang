@@ -1,0 +1,10 @@
+module main
+
+# effect_private_label_exported_alias.spr for a constructor field: an exported type whose
+# constructor field's row names a label its module does not export.
+
+effect Tick
+  fn tick() -> Int
+
+export type Holder (..) = | Holder (Unit -> Unit !{Tick})
+#~^ ERROR

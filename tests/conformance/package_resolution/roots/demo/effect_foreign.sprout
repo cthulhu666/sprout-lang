@@ -1,0 +1,7 @@
+module demo.effect_foreign
+
+# An exported effect for the hint fixtures (app_effect_foreign_hint.spr and its fixed form)
+# and the canonical-spelling fixtures (app_effect_canonical_foreign.spr).
+
+export effect Gfx
+  fn draw() -> Unit

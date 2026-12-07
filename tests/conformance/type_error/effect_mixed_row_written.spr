@@ -1,0 +1,10 @@
+module main
+
+# effect-handlers-v0.md §6.15 item 13 (non-goal 3): a declared label written beside `IO` and a
+# variable is still a mixed row. Writing the label no longer fails at parse time, so the
+# checker's "declares the effect row" message is what rejects it.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn both(f: Unit -> Unit !{e}) -> Unit !{IO, Gfx, e} = f(())

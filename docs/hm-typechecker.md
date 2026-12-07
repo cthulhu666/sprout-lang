@@ -166,8 +166,8 @@ Two consequences worth knowing:
   arm does not make its function effectful. `docs/effect-enforcement-v0.md` §6 has the
   rationale; `docs/guidelines.md` §2 has the discipline this removes the brake from.
 
-Rows and open effects are still unsupported: an annotation is one concrete effect
-(`!{IO}`), one effect variable (`!{e}`), or omitted. Omitted means pure when the declaration
+A row mixing labels with a variable is unsupported: an annotation is labels (`!{IO}`,
+`!{IO, Gfx}`), one effect variable (`!{e}`), or omitted. Omitted means pure when the declaration
 writes a return type, and inferred when it does not.
 
 ## ADTs and pattern matching

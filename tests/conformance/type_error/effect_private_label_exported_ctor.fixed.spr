@@ -1,0 +1,8 @@
+module main
+
+# effect_private_label_exported_ctor.spr with the effect exported.
+
+export effect Tick
+  fn tick() -> Int
+
+export type Holder (..) = | Holder (Unit -> Unit !{Tick})

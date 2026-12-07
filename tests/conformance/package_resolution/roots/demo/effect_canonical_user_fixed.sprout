@@ -1,0 +1,7 @@
+module demo.effect_canonical_user_fixed
+
+# effect_canonical_user.sprout with the label reached through an import alias.
+
+import demo.effect_foreign as gfx
+
+fn spin() -> Unit !{gfx.Gfx} = ()

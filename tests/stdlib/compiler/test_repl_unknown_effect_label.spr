@@ -3,6 +3,7 @@ import stdlib.test (TestState, new_state, assert_true, summary)
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.bundler as bundler
 import stdlib.compiler.source as source
+import stdlib.string as string
 import testsupport.envvar as envvar
 
 # Rule 9's unknown-label check is a decl-scan, the shape compiler-internals.md
@@ -18,6 +19,13 @@ fn is_compile_ok(r: compiler.CompileResult) -> Bool =
   | compiler.CompileFail _ -> false
 
 fn session(body: String) -> String = `module app.session\n\n${body}\n`
+
+# The first diagnostic's text of a failed question; "" when it checks.
+fn question_error(r: compiler.ExprSchemeResult) -> String =
+  match r with
+  | compiler.ExprSchemeOk _ -> ""
+  | compiler.ExprCheckFailed [compiler.DiagError _ msg | _] -> msg
+  | compiler.ExprCheckFailed _ -> "(no error diagnostic)"
 
 fn main() -> Unit !{IO} =
   do
@@ -45,4 +53,16 @@ fn main() -> Unit !{IO} =
             session("fn hof(f: Int -> Int !{e}, n: Int) -> Int !{e} = f(n)"),
             source.StdlibRoot(stdlib_root), cache)
           assert_true(state, "REPL: effect variable still accepted", is_compile_ok(r_var))
+          # The question walk reaches a lambda parameter's label, with the same message.
+          q_bad <- compiler.scheme_of_expr_in_source(
+            session("fn one() -> Int = 1"), "app/session.sprout",
+            "\\ (g: Int -> Int !{NOPE}) -> g(1)",
+            source.StdlibRoot(stdlib_root), Nil, cache)
+          assert_true(state, "REPL question: unknown label named",
+            string.contains("unknown effect `NOPE` in the expression", question_error(q_bad)))
+          q_var <- compiler.scheme_of_expr_in_source(
+            session("fn one() -> Int = 1"), "app/session.sprout",
+            "\\ (g: Int -> Int !{e}) -> g(1)",
+            source.StdlibRoot(stdlib_root), Nil, cache)
+          assert_true(state, "REPL question: variable label accepted", question_error(q_var) == "")
     summary(state)

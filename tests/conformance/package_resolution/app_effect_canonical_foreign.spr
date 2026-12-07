@@ -1,0 +1,9 @@
+module main
+import demo.effect_foreign
+import demo.effect_canonical_user
+
+# effect-handlers-v0.md §6.15 item 13: `demo.effect_canonical_user` writes a label of a module it
+# does not import. That module is in the bundle, which is all a canonical name needs to resolve,
+# so it is rejected as a canonical value or type name is.
+
+fn main() -> Unit !{IO} = print("x")
