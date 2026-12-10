@@ -927,14 +927,14 @@ fn parse_rhs(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr, In
 fn parse_try(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr, Int) =
   do
     (try_tok, j) <- expected_keyword("try", tokens, i)
-    if starts_try_operand(tok_at(tokens, j)) then
+    if starts_postfix_operand(tok_at(tokens, j)) then
       do
         (atom, k) <- parse_primary(tokens, j)
         (operand, m) <- parse_postfix(tokens, k, atom, UpdatesReserved)
         after_try_operand(tokens, m, operand, tok_pos(try_tok))
     else Err(ParseError(try_operand_msg, tok_pos(try_tok)))
 
-fn starts_try_operand(t: token.Token) -> Bool =
+fn starts_postfix_operand(t: token.Token) -> Bool =
   match token.token_kind(t) with
   | token.TokenIdentKind -> true
   | token.TokenIntKind -> true
@@ -955,6 +955,91 @@ fn after_try_operand(tokens: Vec token.Token, j: Int, operand: ast.Expr, try_pos
      else if token.is_keyword_token(t, "with") then Err(ParseError(try_with_msg, cur_pos(tokens, j)))
      else if tok_is_infix(t) || tok_is_symbol(t, "..") then Err(ParseError(try_operand_msg, try_pos))
      else Ok((ast.TryExpr(operand, try_pos), j))
+
+# ---------------------------------------------------------------------------
+# `handle` (docs/effect-handlers-v0.md §4.2, spec §5.5a)
+#
+# The operand is a postfix expression, as `try`'s is, so the first `with` after it is the
+# handler's. `with (` there is the record update's spelling, which is parenthesised.
+
+let handle_operand_msg =
+  "the operand of `handle` must be a name, a field, a call or a parenthesised expression; put this one in parentheses: `handle (…) with …`"
+let handle_with_paren_msg =
+  "`with (` after the operand of `handle` would read as a record update; parenthesise the update: `handle (e with (…)) with Label`"
+let handle_branch_msg =
+  "a branch of `handle` is `| operation(parameter, …) -> expression`, with an unqualified lower-case operation name"
+
+fn parse_handle_expr(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr, Int) =
+  do
+    (handle_tok, j) <- expected_keyword("handle", tokens, i)
+    if starts_postfix_operand(tok_at(tokens, j)) then
+      do
+        (atom, k) <- parse_primary(tokens, j)
+        (operand, m) <- parse_postfix(tokens, k, atom, UpdatesReserved)
+        parse_handle_rest(tokens, m, operand, tok_pos(handle_tok))
+    else Err(ParseError(handle_operand_msg, tok_pos(handle_tok)))
+
+fn parse_handle_rest(tokens: Vec token.Token, i: Int, operand: ast.Expr, pos: source.SourcePos) ->
+    Result ParseError (ast.Expr, Int) =
+  let t = tok_at(tokens, i)
+  in if tok_is_infix(t) || tok_is_symbol(t, "..") then Err(ParseError(handle_operand_msg, pos))
+     else if token.is_keyword_token(t, "with") && tok_is_symbol(tok_at(tokens, i + 1), "(") then
+       Err(make_error(handle_with_paren_msg, tokens, i))
+     else
+       do
+         (_, j) <- expected_keyword("with", tokens, i)
+         (label_tok, k) <- expected_effect_name(tokens, j)
+         m <- expected_block_open(tokens, k)
+         (branches, n) <- collect_handle_branches(tokens, m, Nil)
+         match branches with
+         | Nil ->
+             Err(ParseError(`Expected a branch of \`handle\` at ${pos_str(pos)}: \`| operation(parameter, …) -> expression\``, pos))
+         | _ -> Ok((ast.HandleExpr(operand, token.token_text(label_tok), list_reverse(branches), pos), n))
+
+# Branches up to the block's close, as match arms are read. No branch at all is left to the caller.
+fn collect_handle_branches(tokens: Vec token.Token, i: Int, acc: List ast.HandleBranch) ->
+    Result ParseError (List ast.HandleBranch, Int) =
+  if tok_is_layout_close(tok_at(tokens, i)) then Ok((acc, i + 1))
+  else if tok_is_symbol(tok_at(tokens, i), "|") then
+    do
+      (branch, j) <- parse_handle_branch(tokens, i + 1)
+      collect_handle_branches(tokens, j, Cons(branch, acc))
+  else
+    match acc with
+    | Nil -> Ok((acc, i))
+    | _ -> Err(make_error(`Unexpected token after a \`handle\` branch at ${pos_str(cur_pos(tokens, i))}`, tokens, i))
+
+# `op(a, b) -> body`, after the `|`.
+fn parse_handle_branch(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.HandleBranch, Int) =
+  if is_plain_lower_name(tok_at(tokens, i)) && tok_is_symbol(tok_at(tokens, i + 1), "(") then
+    do
+      let op = token.token_text(tok_at(tokens, i))
+      (params, j) <- collect_branch_params(tokens, i + 2, op, Nil)
+      (_, k) <- expected_symbol("->", tokens, j)
+      (body, m) <- parse_expression(tokens, k)
+      Ok((ast.HandleBranch(op, params, body, cur_pos(tokens, i)), m))
+  else Err(make_error(handle_branch_msg, tokens, i))
+
+# Parameter names up to and including the `)`. A name binds once; `_` binds nothing and may repeat.
+fn collect_branch_params(tokens: Vec token.Token, i: Int, op: String, acc: List String) ->
+    Result ParseError (List String, Int) =
+  let t = tok_at(tokens, i)
+      name = token.token_text(t)
+  in if tok_is_symbol(t, ")") && acc == Nil then Ok((Nil, i + 1))
+     else if !(is_plain_lower_name(t)) then Err(make_error(handle_branch_msg, tokens, i))
+     else if name != "_" && list_member(name, acc) then
+       Err(make_error(`\`${name}\` is bound more than once in the parameters of \`${op}\`; rename one, or use \`_\` for the one you do not read`, tokens, i))
+     else if tok_is_symbol(tok_at(tokens, i + 1), ",") then collect_branch_params(tokens, i + 2, op, Cons(name, acc))
+     else if tok_is_symbol(tok_at(tokens, i + 1), ")") then Ok((list_reverse(Cons(name, acc)), i + 2))
+     else Err(make_error(handle_branch_msg, tokens, i + 1))
+
+# An unqualified lower-case (or `_`-led) identifier: no pattern, no annotation, no constructor.
+fn is_plain_lower_name(t: token.Token) -> Bool =
+  match token.token_kind(t) with
+  | token.TokenIdentKind ->
+      let name = token.token_text(t)
+      in !(string.contains(".", name)) && !(is_constructor_name(name))
+  | _ -> false
 
 # ---------------------------------------------------------------------------
 # Expression parsing
@@ -985,6 +1070,7 @@ fn parse_expression(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.E
   if token.is_keyword_token(tok_at(tokens, i), "do") then parse_do_expr(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "if") then parse_if_expr(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "match") then parse_match_expr(tokens, i)
+  else if token.is_keyword_token(tok_at(tokens, i), "handle") then parse_handle_expr(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "let") then parse_let_else_expr(tokens, i)
   else parse_pipe(tokens, i)
 

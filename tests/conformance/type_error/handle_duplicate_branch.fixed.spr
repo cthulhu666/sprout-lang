@@ -1,0 +1,12 @@
+module main
+
+# One branch per operation; the second is the error (§6.8).
+
+effect Gfx
+  fn frames() -> Int
+
+fn run() -> Int !{Gfx} =
+  handle frames() with Gfx
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print("ok")

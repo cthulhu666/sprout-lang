@@ -346,6 +346,11 @@ fn scan(e: typed_ast.TypedExpr, locals: Dict String Bool, w: Walk, acc: Sites) -
   | typed_ast.TRecord _ _ _ _ -> scan_all(typed_ast.children(e), locals, w, acc)
   | typed_ast.TGetField _ _ _ _ -> scan_all(typed_ast.children(e), locals, w, acc)
   | typed_ast.TRecordUpdate _ _ _ _ -> scan_all(typed_ast.children(e), locals, w, acc)
+  | typed_ast.THandle operand _ branches _ _ ->
+      list_fold(\ (a, b) -> scan_handle_branch(b, locals, w, a), scan(operand, locals, w, acc), branches)
+
+fn scan_handle_branch(b: typed_ast.THandleBranch, locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
+  scan(typed_ast.handle_branch_body(b), bind_names(typed_ast.handle_branch_param_names(b), locals), w, acc)
 
 fn scan_all(es: List typed_ast.TypedExpr, locals: Dict String Bool, w: Walk, acc: Sites) -> Sites =
   list_fold(\ (a, e) -> scan(e, locals, w, a), acc, es)

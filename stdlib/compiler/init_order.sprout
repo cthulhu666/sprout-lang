@@ -196,6 +196,11 @@ fn reach(e: typed_ast.TypedExpr, bound: Set String, cx: Cx, acc: Set String) -> 
   | typed_ast.TGetField base _ _ _ -> reach(base, bound, cx, acc)
   | typed_ast.TRecordUpdate base fields _ _ ->
       reach_all(Cons(base, list_map(typed_ast.field_value, fields)), bound, cx, acc)
+  | typed_ast.THandle operand _ branches _ _ ->
+      list_fold(\ (a, b) -> reach_handle_branch(b, bound, cx, a), reach(operand, bound, cx, acc), branches)
+
+fn reach_handle_branch(b: typed_ast.THandleBranch, bound: Set String, cx: Cx, acc: Set String) -> Set String =
+  reach(typed_ast.handle_branch_body(b), bind_names(typed_ast.handle_branch_param_names(b), bound), cx, acc)
 
 fn reach_all(es: List typed_ast.TypedExpr, bound: Set String, cx: Cx, acc: Set String) -> Set String =
   list_fold(\ (a, e) -> reach(e, bound, cx, a), acc, es)

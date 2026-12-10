@@ -1,0 +1,61 @@
+================================================================================
+handle with two branches
+================================================================================
+fn run() = handle frame() with Gfx
+  | draw(x, y) -> 1
+  | frames() -> 2
+--------------------------------------------------------------------------------
+
+(source_file
+  (declaration
+    (function_declaration
+      name: (identifier)
+      (expression
+        (handle_expression
+          (call_expression
+            (expression_atom
+              (identifier)))
+          label: (qualified_identifier
+            (identifier))
+          (newline)
+          (indent)
+          (handle_branch
+            operation: (identifier)
+            parameter: (identifier)
+            parameter: (identifier)
+            (expression
+              (literal
+                (int_literal))))
+          (handle_branch
+            operation: (identifier)
+            (expression
+              (literal
+                (int_literal))))
+          (dedent))))))
+
+================================================================================
+handle with a qualified label and a name operand
+================================================================================
+fn run() = handle frame with gfx.Gfx
+  | frames() -> 2
+--------------------------------------------------------------------------------
+
+(source_file
+  (declaration
+    (function_declaration
+      name: (identifier)
+      (expression
+        (handle_expression
+          (expression_atom
+            (identifier))
+          label: (qualified_identifier
+            (identifier)
+            (identifier))
+          (newline)
+          (indent)
+          (handle_branch
+            operation: (identifier)
+            (expression
+              (literal
+                (int_literal))))
+          (dedent))))))

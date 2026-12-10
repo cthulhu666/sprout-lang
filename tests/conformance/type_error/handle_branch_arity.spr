@@ -1,0 +1,13 @@
+module main
+
+# A branch names as many parameters as its operation takes (§6.8).
+
+effect Gfx
+  fn draw(x: Int, y: Int) -> Unit
+
+fn run() -> Unit !{Gfx} =
+  handle draw(1, 2) with Gfx
+  | draw(x) -> ()
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

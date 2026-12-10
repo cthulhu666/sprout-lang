@@ -21,6 +21,8 @@
 (if_expression "else" @keyword)
 (match_expression "match" @keyword)
 (match_expression "with" @keyword)
+(handle_expression "handle" @keyword)
+(handle_expression "with" @keyword)
 (do_expression "do" @keyword)
 (lambda_expression "\\" @operator)
 
@@ -45,6 +47,10 @@
   name: (identifier) @type)
 (effect_operation
   name: (identifier) @function)
+(handle_expression
+  label: (qualified_identifier) @type)
+(handle_branch
+  operation: (identifier) @function)
 
 ; Operators and punctuation
 (binary_expression ["||" "&&" "==" "!=" "<" "<=" ">" ">=" "+" "-" "++" "*" "/"] @operator)

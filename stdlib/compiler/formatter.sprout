@@ -159,8 +159,15 @@ fn is_call_like_pp_kw(ppv: String) -> Bool =
   else if ppv == "wrap" then false
   else true
 
+fn is_handle_branch_head(tok: token.Token) -> Bool =
+  match token.token_kind(tok) with
+  | token.TokenIdentKind -> !(first_char_is_upper(token.token_text(tok))) && !(string.contains(".", token.token_text(tok)))
+  | _ -> false
+
 fn is_call_like_pp_other(prev: token.Token, pp: token.Token, next_tok: Maybe token.Token, has_equals_ahead: Bool) -> Bool =
-  if token.token_text(pp) == "|" then false
+  # After `|`, `Just (x)` is a pattern. A lower-case name has no pattern reading: it is a
+  # `handle` branch, `| draw(x) ->`.
+  if token.token_text(pp) == "|" then is_handle_branch_head(prev)
   else if token.token_text(pp) == "->" then
     if has_equals_ahead then
       if looks_like_type_group(prev, next_tok) then false else true

@@ -60,7 +60,10 @@ fn composites() -> List typed_ast.TypedExpr =
     typed_ast.TDo([typed_ast.TDoBindStep(ast.WildcardPattern(pos_at(1)), var_("v1"), typed_ast.ResultBind), typed_ast.TDoLetStep("n", var_("v2")), typed_ast.TDoExprStep(var_("v3"))], int_t(), pos_at(18)),
     typed_ast.TRecord("R", [field("fa", "x1"), field("fb", "x2")], int_t(), pos_at(19)),
     typed_ast.TGetField(var_("g"), "fa", int_t(), pos_at(20)),
-    typed_ast.TRecordUpdate(var_("base"), [field("fa", "u1"), field("fb", "u2")], int_t(), pos_at(21))
+    typed_ast.TRecordUpdate(var_("base"), [field("fa", "u1"), field("fb", "u2")], int_t(), pos_at(21)),
+    typed_ast.THandle(var_("h"), "m.Gfx",
+      [typed_ast.THandleBranch("m.draw", [("x", int_t())], var_("h1")), typed_ast.THandleBranch("m.frames", [], var_("h2"))],
+      int_t(), pos_at(22))
   ]
 
 fn kids(e: typed_ast.TypedExpr) -> List String = list_map(name_of, typed_ast.children(e))
@@ -115,6 +118,11 @@ fn head(e: typed_ast.TypedExpr) -> String =
   | typed_ast.TRecord name fs _ _ -> `TRecord ${name} ${string.join(",", list_map(field_name, fs))}`
   | typed_ast.TGetField _ fld _ _ -> `TGetField ${fld}`
   | typed_ast.TRecordUpdate _ fs _ _ -> `TRecordUpdate ${string.join(",", list_map(field_name, fs))}`
+  | typed_ast.THandle _ label bs _ _ -> `THandle ${label} ${string.join(",", list_map(handle_op, bs))}`
+
+fn handle_op(b: typed_ast.THandleBranch) -> String =
+  let typed_ast.THandleBranch op params _ = b
+  in `${op}/${int_to_string(list_length(params))}`
 
 fn outcome(r: Result String typed_ast.TypedExpr) -> String =
   match r with

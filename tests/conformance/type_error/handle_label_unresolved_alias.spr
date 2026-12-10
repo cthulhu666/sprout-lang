@@ -1,0 +1,11 @@
+module main
+
+# A qualified label whose alias no import provides stays as written, and the unknown-effect
+# error reports it, as for `!{nosuch.Gfx}`.
+
+fn run() -> Int =
+#~^ ERROR
+  handle 1 with nosuch.Gfx
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print(int_to_string(run()))

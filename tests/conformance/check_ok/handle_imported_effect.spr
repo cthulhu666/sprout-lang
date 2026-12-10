@@ -1,0 +1,13 @@
+module main
+
+# An imported effect is handled by its qualified label; branch names are the operations'
+# bare names (effect-handlers-v0.md §4.2).
+
+import effectfix.gfx as gfx
+
+fn run() -> Int !{gfx.Gfx} =
+  handle gfx.frame_count() with gfx.Gfx
+  | draw_cube(x, y, z, size) -> ()
+  | frame_count() -> 1
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,1 @@
+a branch of `handle` is `| operation(parameter, …) -> expression`, with an unqualified lower-case operation name

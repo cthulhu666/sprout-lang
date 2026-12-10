@@ -78,15 +78,17 @@ Indentation delimits blocks. This section is the one statement of the rule; the
 constructs below refer to it. Rationale and prior art: `docs/layout-v0.md`.
 
 **Blocks.** `do`, `let` (other than a top-level declaration), the `with` of a
-`match`, and a function body's `where` each open a block at the next token; its
-column is the block's **item column**. The top level is a block with item column
-1, and a line in it that begins with a declaration keyword starts a declaration
-at any column. A class, instance or effect body opens at
+`match`, the label after the `with` of a `handle`, and a function body's `where`
+each open a block at the next token; its column is the block's **item column**.
+The top level is a block with item column 1, and a line in it that begins with a
+declaration keyword starts a declaration at any column. A class, instance or
+effect body opens at
 the first line that begins with `fn` right of the declaration's first token; a
 `fn` on the head line is rejected. A block whose first token is at or left of the
 enclosing block's limit is empty, and a `do` needs its first step on a later line
 than the `do`. The limit is the item column of the top level, a `do` or match
-block (match arms, which start with `|`, may open on it), or the floor of a
+block (match arms and `handle` branches, which start with `|`, may open on it),
+or the floor of a
 `let` or `where` group or a class body. A group's floor is the limit it opened
 over, and 0 directly inside brackets; a class body's floor is its declaration's
 column.
@@ -97,7 +99,7 @@ the innermost open block:
 | Block | Ends when the line starts | Next item when the line starts |
 |---|---|---|
 | `do` | left of the item column | at it, with a token that can head an expression |
-| match arms | left of it, or at it with anything but `\|`, `then`, `else` | — (`\|` separates arms) |
+| match arms, `handle` branches | left of it, or at it with anything but `\|`, `then`, `else` | — (`\|` separates arms) |
 | `let` | left of its floor, or at it with an item start | right of the floor, reading `<pattern> =` |
 | `where` | left of its floor, or with a declaration keyword at any column | at or right of the floor, reading `<pattern> =` |
 | class / instance / effect body | at or left of the declaration's column, unless it is a member's `where`; or with a declaration keyword other than `fn` | a `fn` at its column |
@@ -114,8 +116,9 @@ sits on its line. So does a `let` right after an operand on the same line.
 
 Any other line continues the current item, and so does every line after a token
 that cannot end one: `->`, `=`, `<-`, a binary or prefix operator, `if`, `then`,
-`else`, `in`, `match`. A line starting with the `then`, `else` or `with` that an
-open `if` or `match` still waits for continues it at any column. So a step continues on a line at the
+`else`, `in`, `match`, `handle`. A line starting with the `then`, `else` or `with`
+that an open `if`, `match` or `handle` still waits for continues it at any column.
+So a step continues on a line at the
 block column that starts with `else`, `then`, `|`, an operator or a closing
 bracket; a binding's right-hand side may start on the next line left of the
 binding; and match arms may sit in the column of the block around the `match`.
@@ -136,7 +139,9 @@ block on its own line. None reaches past an enclosing bracket.
 - `in` closes blocks down to and including the innermost `let` group.
 - `then` and `else` close the `match` blocks opened after their `if`, so in an
   arm's column they end an `if` inside the arm or one around the `match`.
-- `with` after a `match` scrutinee opens the arms; `r with (f = …)` is a record update.
+- `with` after a `match` scrutinee opens the arms; `r with (f = …)` is a record
+  update. The `with` after a `handle` operand is always the handler's: the
+  branches open at the token after its label.
 - A function body's `where` closes every block opened in the body.
 
 Lines directly inside brackets are not compared: the lines of a bracketed
@@ -1951,6 +1956,59 @@ still builds cons cells first. A zero-intermediate lowering is deferred.
 
 Rationale and prior art: `docs/coercions-and-literals-v1-draft.md` (Case A);
 the comprehension extension is D8 of `docs/list-comprehensions-v0.md`.
+
+### 5.5a Handle expression
+
+*Specified by `docs/effect-handlers-v0.md` §4.2 and §6.3. A program with a `handle` is
+type-checked but not compiled: it declares or imports an effect, which no codegen path
+accepts (§8.7).*
+
+```sprout
+handle frame() with gfx.Gfx
+| shader_load(vs, fs) -> wgpu_shader(device, vs, fs)
+| frames() -> 0
+```
+
+```
+HandleExpr   ::= "handle" PostfixExpr "with" QUName NEWLINE HandleBranch+
+HandleBranch ::= "|" LName "(" ((LName | "_") ("," (LName | "_"))*)? ")" "->" Expr
+```
+
+A `handle` is an expression at `match`'s level (§5.5). Its branches follow the layout of match
+arms (§2.1).
+
+- **The operand is a postfix expression**, as `try`'s is (§5.9.1): a name, a field, a call or a
+  parenthesised expression. Any other operand — `match`, `if`, `do`, `try`, another `handle`, a
+  lambda, a prefix or infix expression — is a parse error that says to parenthesise it, and so
+  is an infix operator right after the operand.
+- **`with` after the operand is the handler's.** A record update is not a postfix expression, so
+  `handle p with (x = 1) with Gfx` is a parse error that says to parenthesise the update:
+  `handle (p with (x = 1)) with Gfx`.
+- **The label** after `with` is a name, qualified or not (`Gfx`, `gfx.Gfx`), whose last
+  component starts with an uppercase letter. It resolves as a label in an effect annotation does
+  (§8.7); one nothing declares is the `unknown effect` error.
+- **A branch** is `| op(a, b) -> expr`, or `op()` with no parameters. The operation name is
+  unqualified and starts with a lowercase letter. A parameter is a plain name: no pattern, no
+  annotation. It binds in its branch's body, shadowing as a lambda's parameter does. A name
+  twice in one branch is a parse error, reported at the second; `_` binds nothing and may repeat.
+- **At least one branch** is required.
+
+**Typing.**
+
+- **The type** of `handle e with …` is `e`'s type.
+- **The row** is `e`'s row joined with every branch body's row. The handled label stays in
+  it (§7 rule 8), so the enclosing function declares it. This is conservative: it can reject a
+  program and never accepts an unsound one.
+- **Each branch** names one operation of the effect, binds its parameters at the types the
+  operation declares for them, and sees the enclosing scope as a lambda body does. Its body
+  has the operation's result type.
+- **Every operation has exactly one branch.** An error is reported for a branch naming no
+  operation of the effect (listing the effect's operations), for two branches of one
+  operation (at the second), for a branch whose parameter count differs from the operation's,
+  for a body whose type is not the operation's result type, and, at the `handle`, for
+  operations with no branch (naming each). When several apply, they are reported in that order,
+  the body types in source order.
+- **`IO` has no operations**, so `handle … with IO` is an error.
 
 ### 5.8 Linear types
 
@@ -5080,9 +5138,9 @@ are tracked in `BACKLOG.md`.
 
 ## 8.7 Effect declarations
 
-*Specified by `docs/effect-handlers-v0.md` (stage S3b-1). The `handle` expression and the code
-that runs an operation come later: a program that declares an effect type-checks, and is not
-compiled yet.*
+*Specified by `docs/effect-handlers-v0.md` (stage S3b-1). The `handle` expression is §5.5a. The
+code that runs an operation comes later: a program that declares an effect type-checks, and is
+not compiled yet.*
 
 ### Syntax
 

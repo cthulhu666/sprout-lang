@@ -267,6 +267,14 @@ export fn param_names(ps: List Param) -> List String = list_map(param_name, ps)
 export type MatchBranch (..) =
   | MatchBranch Pattern Expr
 
+# One `| op(a, b) -> body` of a `handle`: the operation as written, its parameter names, the body.
+export type HandleBranch (..) =
+  | HandleBranch String (List String) Expr source.SourcePos
+
+export fn handle_branch_body(b: HandleBranch) -> Expr =
+  match b with
+  | HandleBranch _ _ body _ -> body
+
 export type DoStep (..) =
   | DoBindStep Pattern Expr
   | DoLetStep String Expr
@@ -332,6 +340,9 @@ export type Expr (..) =
   # `try e` (spec §5.9). Legal only at the head of a binding's right-hand side
   # (head_try) or as a `do` statement; inference rewrites it with the binding.
   | TryExpr Expr source.SourcePos
+  # `handle e with L` and its branches (docs/effect-handlers-v0.md §4.2): the operand, the
+  # label as written, one branch per operation.
+  | HandleExpr Expr String (List HandleBranch) source.SourcePos
 
 export fn expr_pos(e: Expr) -> source.SourcePos =
   match e with
@@ -358,6 +369,7 @@ export fn expr_pos(e: Expr) -> source.SourcePos =
   | ComprehensionExpr _ _ pos -> pos
   | LetBindExpr _ _ _ _ pos -> pos
   | TryExpr _ pos -> pos
+  | HandleExpr _ _ _ pos -> pos
 
 # Folds a dotted remainder `from.x` into nested GetFieldExpr on `base`. Parser,
 # bundler and infer all split a chain here, so they agree on where it divides.
@@ -546,6 +558,12 @@ fn elab_expr(e: Expr) -> Expr =
   | ComprehensionExpr elem gens pos ->
       ComprehensionExpr(elab_expr(elem), list_map(elab_gen, gens), pos)
   | TryExpr operand pos -> TryExpr(elab_expr(operand), pos)
+  | HandleExpr operand label branches pos ->
+      HandleExpr(elab_expr(operand), label, list_map(elab_handle_branch, branches), pos)
+
+fn elab_handle_branch(b: HandleBranch) -> HandleBranch =
+  let HandleBranch op params body pos = b
+  in HandleBranch(op, params, elab_expr(body), pos)
 
 fn elab_steps(steps: List DoStep) -> List DoStep =
   match steps with
@@ -900,6 +918,12 @@ fn lambda_annots(e: Expr, acc: List TypeExpr) -> List TypeExpr =
   | LetBindExpr _ value els body _ ->
       lambda_annots(body, let_else_annots(els, lambda_annots(value, acc)))
   | TryExpr x _ -> lambda_annots(x, acc)
+  | HandleExpr operand _ branches _ ->
+      list_fold(\ (a, b) -> handle_branch_annots(b, a), lambda_annots(operand, acc), branches)
+
+fn handle_branch_annots(b: HandleBranch, acc: List TypeExpr) -> List TypeExpr =
+  match b with
+  | HandleBranch _ _ body _ -> lambda_annots(body, acc)
 
 fn lambda_annots_all(es: List Expr, acc: List TypeExpr) -> List TypeExpr =
   list_fold(\ (a, x) -> lambda_annots(x, a), acc, es)

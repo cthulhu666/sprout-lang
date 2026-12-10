@@ -362,6 +362,22 @@ let fixed_length_inside_try =
   "           | _ -> Nothing)\n" ++
   "    Just(0)\n"
 
+# A pattern inside a `handle` operand or a branch body is still a pattern position.
+let fixed_length_inside_handle_operand =
+  "fn f(xs: List Int) -> Int =\n" ++
+  "  handle (match xs with\n" ++
+  "          | Cons a (Cons b Nil) -> a + b\n" ++
+  "          | _ -> 0) with Gfx\n" ++
+  "  | draw(x) -> x\n"
+
+let fixed_length_inside_handle_branch =
+  "fn f(xs: List Int) -> Int =\n" ++
+  "  handle g() with Gfx\n" ++
+  "  | draw(x) ->\n" ++
+  "      match xs with\n" ++
+  "      | Cons a (Cons b Nil) -> a + b\n" ++
+  "      | _ -> x\n"
+
 let nested_fixed_length_in_head =
   "fn f(xs: List (List Int)) -> Int =\n" ++
   "  match xs with\n" ++
@@ -995,6 +1011,12 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "hand-written Cons a (Cons b Nil) fixed-length pattern: reported", count_list(lint_rules.lint_ast(fixed_length_hand_written)), 1)
     assert_eq(state, "hand-written fixed-length pattern: rule id", first_rule(lint_rules.lint_ast(fixed_length_hand_written)), "list-shape-pattern")
     assert_eq(state, "fixed-length pattern inside a try operand: reported", count_by_rule(lint_rules.lint_ast(fixed_length_inside_try), "list-shape-pattern"), 1)
+    assert_eq(state, "fixed-length pattern inside a handle operand: reported",
+      count_by_rule(lint_rules.lint_ast(fixed_length_inside_handle_operand), "list-shape-pattern"), 1)
+    assert_eq(state, "fixed-length pattern inside a handle branch: reported",
+      count_by_rule(lint_rules.lint_ast(fixed_length_inside_handle_branch), "list-shape-pattern"), 1)
+    assert_eq(state, "a handle parses, so it is not reported as unparsed",
+      count_by_rule(lint_rules.lint_ast(fixed_length_inside_handle_branch), "unparsed"), 0)
 
     assert_eq(state, "fixed-length pattern nested in a head position (outer chain stays var-tailed): one finding (the inner [a, b])", count_list(lint_rules.lint_ast(nested_fixed_length_in_head)), 1)
 

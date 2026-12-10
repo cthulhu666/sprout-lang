@@ -106,6 +106,8 @@ fn expr_uses_any(names: List String, e: ast.Expr) -> Bool =
   | ast.ComprehensionExpr elem gens _ -> expr_uses_any(names, elem) || comprehension_gens_use_any(names, gens)
   | ast.LetBindExpr pat value els body pos -> expr_uses_any(names, ast.let_bind_match(pat, value, els, body, pos))
   | ast.TryExpr operand _ -> expr_uses_any(names, operand)
+  | ast.HandleExpr operand _ branches _ ->
+      expr_uses_any(names, operand) || exprs_use_any(names, list_map(ast.handle_branch_body, branches))
   | _ -> false  # leaves: Int/Float/Bool/String/Char/Unit — no sub-expressions
 
 fn comprehension_gens_use_any(names: List String, gens: List ast.ComprehensionGen) -> Bool =
@@ -192,7 +194,18 @@ fn walk_expr(written: Set String, free_fns: Set String, bound: List String, e: a
   | ast.ComprehensionExpr elem gens _ -> walk_comprehension(written, free_fns, bound, elem, gens)
   | ast.LetBindExpr pat value els body pos -> walk_expr(written, free_fns, bound, ast.let_bind_match(pat, value, els, body, pos))
   | ast.TryExpr operand _ -> walk_expr(written, free_fns, bound, operand)
+  | ast.HandleExpr operand _ branches _ ->
+      list_append(walk_expr(written, free_fns, bound, operand), walk_handle_branches(written, free_fns, bound, branches))
   | _ -> Nil  # leaves: Var/Int/Float/Bool/String/Char/Unit — no sub-expressions
+
+# A branch's parameters scope over its body.
+fn walk_handle_branches(written: Set String, free_fns: Set String, bound: List String,
+                        branches: List ast.HandleBranch) -> List LintFinding =
+  match branches with
+  | Nil -> Nil
+  | Cons (ast.HandleBranch _ params body _) rest ->
+      list_append(walk_expr(written, free_fns, list_append(params, bound), body),
+                  walk_handle_branches(written, free_fns, bound, rest))
 
 # A generator's pattern scopes over its own guards, the generators after it and
 # the element expression, so the environment grows left to right.
@@ -469,6 +482,8 @@ fn patterns_in_expr(e: ast.Expr) -> List ast.Pattern =
   | ast.ComprehensionExpr elem gens _ -> patterns_in_expr(elem) ++ concat_map(patterns_in_comprehension_gen, gens)
   | ast.LetBindExpr pat value els body pos -> patterns_in_expr(ast.let_bind_match(pat, value, els, body, pos))
   | ast.TryExpr operand _ -> patterns_in_expr(operand)
+  | ast.HandleExpr operand _ branches _ ->
+      patterns_in_expr(operand) ++ patterns_in_exprs(list_map(ast.handle_branch_body, branches))
   | _ -> Nil
 
 fn patterns_in_exprs(exprs: List ast.Expr) -> List ast.Pattern =
@@ -620,6 +635,8 @@ fn max_line(e: ast.Expr) -> Int =
       larger(pos.line, larger(max_line(elem), max_line_comprehension_gens(gens)))
   | ast.LetBindExpr pat value els body pos -> max_line(ast.let_bind_match(pat, value, els, body, pos))
   | ast.TryExpr operand pos -> larger(pos.line, max_line(operand))
+  | ast.HandleExpr operand _ branches pos ->
+      larger(pos.line, larger(max_line(operand), max_line_exprs(list_map(ast.handle_branch_body, branches))))
   | ast.VarExpr _ pos -> pos.line
   | ast.IntExpr _ pos -> pos.line
   | ast.FloatExpr _ pos -> pos.line
@@ -1201,6 +1218,7 @@ fn free_to_hoist(free_fns: Set String, bound: List String, e: ast.Expr) -> Bool 
   | ast.ComprehensionExpr _ _ _ -> false
   | ast.LetBindExpr _ _ _ _ _ -> false
   | ast.TryExpr _ _ -> false
+  | ast.HandleExpr _ _ _ _ -> false
 
 # A `guard`-shaped pattern consumes a Bool, which is an immediate — passing it to
 # the call boxes nothing, so a computed condition is free (checked in IR). Only a
@@ -1513,6 +1531,8 @@ fn calls_in_expr(e: ast.Expr) -> List ast.Expr =
   | ast.ComprehensionExpr elem gens _ -> calls_in_expr(elem) ++ concat_map(calls_in_gen, gens)
   | ast.LetBindExpr pat value els body pos -> calls_in_expr(ast.let_bind_match(pat, value, els, body, pos))
   | ast.TryExpr operand _ -> calls_in_expr(operand)
+  | ast.HandleExpr operand _ branches _ ->
+      calls_in_expr(operand) ++ calls_in_exprs(list_map(ast.handle_branch_body, branches))
   | _ -> Nil
 
 fn calls_in_exprs(exprs: List ast.Expr) -> List ast.Expr =

@@ -1,0 +1,11 @@
+module main
+
+effect Gfx
+  fn frames() -> Int
+
+fn run(c: Bool) -> Int =
+  handle if c then 1 else 2 with Gfx
+#~^ ERROR
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print(run(true))

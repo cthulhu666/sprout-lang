@@ -970,6 +970,13 @@ fn lower_expr(te: typed_ast.TypedExpr, ctx: LowerCtx) -> typed_ast.TypedExpr =
       typed_ast.TGetField(lower_expr(e, ctx), fname, t, pos)
   | typed_ast.TRecordUpdate base fields t pos ->
       typed_ast.TRecordUpdate(lower_expr(base, ctx), lower_record_fields(fields, ctx), t, pos)
+  | typed_ast.THandle operand label branches t pos ->
+      typed_ast.THandle(lower_expr(operand, ctx), label, list_map(lower_handle_branch(_, ctx), branches), t, pos)
+
+fn lower_handle_branch(b: typed_ast.THandleBranch, ctx: LowerCtx) -> typed_ast.THandleBranch =
+  let typed_ast.THandleBranch op params body = b
+  in typed_ast.THandleBranch(op, params,
+       lower_expr(body, ctx_with_bound(typed_ast.handle_branch_param_names(b), ctx)))
 
 # expand_call_args: lower user args first (in order), then append expanded TDict
 # witness args at the end.  This matches Python typeclass_lowering.py which also

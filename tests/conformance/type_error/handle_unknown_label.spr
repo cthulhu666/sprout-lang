@@ -1,0 +1,11 @@
+module main
+
+# The label after `with` resolves as one in `!{..}` does, so a label nothing declares is
+# the unknown-effect error (effect-handlers-v0.md §4.2, §6.15 item 13).
+
+fn run() -> Int =
+#~^ ERROR
+  handle 1 with NOPE
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print(int_to_string(run()))

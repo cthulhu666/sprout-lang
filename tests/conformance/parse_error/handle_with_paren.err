@@ -1,0 +1,1 @@
+`with (` after the operand of `handle` would read as a record update; parenthesise the update: `handle (e with (…)) with Label`

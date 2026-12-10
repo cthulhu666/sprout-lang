@@ -1,0 +1,13 @@
+module main
+
+# A branch sees the enclosing scope: a parameter and a `let` binding.
+
+effect Gfx
+  fn scale(x: Int) -> Int
+
+fn run(base: Int) -> Int !{Gfx} =
+  let offset = base + 1
+  in handle scale(2) with Gfx
+     | scale(x) -> x * base + offset
+
+fn main() -> Unit !{IO} = print("ok")

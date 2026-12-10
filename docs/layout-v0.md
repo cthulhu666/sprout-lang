@@ -51,12 +51,12 @@ It keeps a stack of:
   starts with a declaration keyword starts an item at any column, so declarations may be
   indented.
 - **brackets** — `(`, `[`, `{`, a template, a template interpolation.
-- **markers** — `if`, `then`, `match`, waiting for their `then`, `else`, `with`.
+- **markers** — `if`, `then`, `match`, `handle`, waiting for their `then`, `else`, `with`.
 
-Opening. `do`, `with` (after a `match`), `let` (not a top-level declaration) and `where` (after a
-function body's `=`) open a block at the next token. A class, instance or effect body opens at the first
-line that starts with `fn` right of the declaration's column; a `fn` on the head line is an
-error. A block whose first token sits at or left of the enclosing block's threshold is empty:
+Opening. `do`, `with` (after a `match`), the label after a `with` (after a `handle`), `let` (not a
+top-level declaration) and `where` (after a function body's `=`) open a block at the next token.
+A class, instance or effect body opens at the first line that starts with `fn` right of the
+declaration's column; a `fn` on the head line is an error. A block whose first token sits at or left of the enclosing block's threshold is empty:
 the item column of a `Do`, `Match` or `Root`, or the floor of a `Let`, `Where` or `Body`. Match
 arms alone may open on the threshold, since `|` cannot be read as an item. A `do` whose first
 token is on the `do` line is empty too, as before.
@@ -72,10 +72,10 @@ A new line, outside brackets, is compared with the innermost block:
 | `Body c f` | at or left of `f`, unless a member's `where`; or with a declaration keyword other than `fn` | a `fn` at `c`; a `fn` elsewhere in `(f, …)` is an error |
 
 Three exceptions skip the comparison. A line after a token that cannot end an item (`->`, `=`,
-`<-`, an operator, `if`, `then`, `else`, `in`, `match`) continues the item: `| Nothing ->`
-followed by the arm's body in the arm column is house style in `infer.sprout`. A line that
-starts with the `then`, `else` or `with` its `if` or `match` marker waits for continues the
-item at any column, since nothing else can take that token. And a line
+`<-`, an operator, `if`, `then`, `else`, `in`, `match`, `handle`) continues the item:
+`| Nothing ->` followed by the arm's body in the arm column is house style in `infer.sprout`. A
+line that starts with the `then`, `else` or `with` its `if`, `match` or `handle` marker waits for
+continues the item at any column, since nothing else can take that token. And a line
 starting with `in` never closes a `Let` by dedent; the `in` rule closes the innermost one, so
 `let total =` / `let a = 1` / `in a + 1` binds the `in` to the inner group.
 
@@ -100,7 +100,8 @@ Closers, which never reach past a bracket:
   A comprehension's `for` closes `Match` blocks too, and so does its `if` guard: an `if`
   right after an operand in a bracket's own expression can only be a guard, since `if` is a
   prefix form. In a `do` opened inside the bracket, it starts the next step.
-- `with` closes down to its `match` marker and opens the arms.
+- `with` closes down to its `match` marker and opens the arms. Down to a `handle` marker, it
+  opens the arms after the label that follows it; it is never a record update there.
 - A function-body `where` closes every block above the declaration.
 
 A `{` right after a class or instance head is a brace-form body: a bracket that still tracks

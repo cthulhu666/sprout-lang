@@ -91,6 +91,12 @@ fn refs_expr(e: typed_ast.TypedExpr, bound: Set String, acc: Set String) -> Set 
   | typed_ast.TGetField obj _ _ _ -> refs_expr(obj, bound, acc)
   | typed_ast.TRecordUpdate base fields _ _ ->
       refs_fields(fields, bound, refs_expr(base, bound, acc))
+  | typed_ast.THandle operand _ branches _ _ ->
+      list_fold(\ (a, b) -> refs_handle_branch(b, bound, a), refs_expr(operand, bound, acc), branches)
+
+fn refs_handle_branch(b: typed_ast.THandleBranch, bound: Set String, acc: Set String) -> Set String =
+  refs_expr(typed_ast.handle_branch_body(b),
+            list_fold(\ (s, n) -> set_insert(n, s), bound, typed_ast.handle_branch_param_names(b)), acc)
 
 fn refs_list(es: List typed_ast.TypedExpr, bound: Set String, acc: Set String) -> Set String =
   match es with

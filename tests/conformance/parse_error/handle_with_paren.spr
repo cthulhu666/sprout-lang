@@ -1,0 +1,13 @@
+module main
+
+effect Gfx
+  fn frames() -> Int
+
+type Point = (x: Int, y: Int)
+
+fn run(p: Point) -> Point =
+  handle p with (x = 3) with Gfx
+#~^ ERROR
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print(run(Point(x = 1, y = 2)))

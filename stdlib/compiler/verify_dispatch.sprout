@@ -579,6 +579,8 @@ fn collect_expr(e: typed_ast.TypedExpr, sigs: Dict String CalleeSig, locals: Dic
   | typed_ast.TGetField x _ _ _ -> collect_expr(x, sigs, locals, out)
   | typed_ast.TRecordUpdate base fields _ _ ->
       collect_record_fields(fields, sigs, locals, collect_expr(base, sigs, locals, out))
+  | typed_ast.THandle operand _ branches _ _ ->
+      list_fold(\ (b, br) -> collect_handle_branch(br, sigs, locals, b), collect_expr(operand, sigs, locals, out), branches)
   # Leaves, listed rather than left to a wildcard for collect_decl's reason: a new
   # variant with subexpressions must not compile until the walk descends into it.
   | typed_ast.TVar _ _ _ -> out
@@ -590,6 +592,9 @@ fn collect_expr(e: typed_ast.TypedExpr, sigs: Dict String CalleeSig, locals: Dic
   | typed_ast.TUnit _ _ -> out
   | typed_ast.TDict _ _ _ _ -> out
   | typed_ast.TMethodRef _ _ _ _ _ -> out
+
+fn collect_handle_branch(br: typed_ast.THandleBranch, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
+  collect_expr(typed_ast.handle_branch_body(br), sigs, bind_names(typed_ast.handle_branch_param_names(br), locals), out)
 
 fn collect_exprs(es: List typed_ast.TypedExpr, sigs: Dict String CalleeSig, locals: Dict String Bool, out: ListBuilder VerifyOutcome) -> ListBuilder VerifyOutcome =
   list_fold(\ (b, e) -> collect_expr(e, sigs, locals, b), out, es)

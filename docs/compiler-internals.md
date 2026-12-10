@@ -1008,6 +1008,14 @@ same `head_type_name` as `@linear:`, so the two stand or fall together.
 variables (`types.ctors_marker`), so a `_` arm can tell which constructors it can still
 match (`docs/linear-wildcard-v0.md` §4). A record has none, so it gets no refinement.
 
+`@effectops:<label>` is the exception to short names: it is keyed by the canonical label
+(`m.Gfx`) and lists the effect's operations, canonical and in declaration order, as the
+marker scheme's variables (`types.effect_ops_marker`); each operation's own scheme is bound
+under its name. `infer.register_effect_ops` writes it, `infer.handle_operations` reads it to
+check a `handle`'s branches. Every front end bundles, so an imported effect arrives as a
+declaration and is registered the same way; the interface's effect table
+(`iface_codec.EffectInfo`) holds the same label and operations for a loader that reads one.
+
 **The predicate behind it is shared, and changing it moves two consumers.**
 `ast.type_expr_stores` decides "stored", and `deriving` uses the same answer to
 pick which type parameters an instance context constrains (spec §8.6) — a

@@ -1,0 +1,1 @@
+`main.Gfx` is a canonical name, not a way to reach a module — reach `Gfx` through `main`'s import alias, or unqualified inside it (spec-v0 §3)

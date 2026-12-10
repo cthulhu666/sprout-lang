@@ -1,0 +1,13 @@
+module main
+
+# A label's canonical spelling is not a way to write it (effect-handlers-v0.md §6.15 item 13);
+# inside its own module the bare name is the spelling.
+
+effect Gfx
+  fn frames() -> Int
+
+fn run() -> Int !{Gfx} =
+  handle 1 with Gfx
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print("ok")

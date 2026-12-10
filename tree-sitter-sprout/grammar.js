@@ -300,6 +300,7 @@ module.exports = grammar({
     expression: ($) => choice(
       $.if_expression,
       $.match_expression,
+      $.handle_expression,
       $.do_expression,
       $.lambda_expression,
       $.call_expression,
@@ -336,6 +337,29 @@ module.exports = grammar({
     match_branch: ($) => seq(
       "|",
       $.pattern,
+      "->",
+      $.expression,
+    ),
+
+    // The operand is a postfix expression: a name, a field, a call or a parenthesised
+    // expression. The label after `with` is a type-style name.
+    handle_expression: ($) => seq(
+      "handle",
+      choice($.call_expression, $.expression_atom),
+      "with",
+      field("label", $.qualified_identifier),
+      $.newline,
+      $.indent,
+      repeat1($.handle_branch),
+      $.dedent,
+    ),
+
+    handle_branch: ($) => seq(
+      "|",
+      field("operation", $.identifier),
+      "(",
+      optional(commaSep(field("parameter", $.identifier))),
+      ")",
       "->",
       $.expression,
     ),

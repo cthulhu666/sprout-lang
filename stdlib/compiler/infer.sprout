@@ -1197,6 +1197,197 @@ fn infer_expr(
                       LetBinding, pos)
   # Every legal `try` is taken with its binding or statement before it gets here.
   | ast.TryExpr _ pos -> InferErr(pos, ast.try_place_msg)
+  | ast.HandleExpr operand label branches pos -> infer_handle(state, env, subst, eff_subst, operand, label, branches, pos)
+
+# ---------------------------------------------------------------------------
+# handle
+# ---------------------------------------------------------------------------
+
+# `handle e with L | op(x..) -> b ...` (docs/effect-handlers-v0.md §6.3, §6.8). It has `e`'s
+# type, and its row is `e`'s joined with every branch's: `L` stays in the row until the
+# group solve removes it.
+fn infer_handle(
+  state: unifier.InferState,
+  env: Dict String types.Scheme,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  operand: ast.Expr,
+  label: String,
+  branches: List ast.HandleBranch,
+  pos: source.SourcePos
+) -> InferResult !{IO} =
+  do
+    r <- infer_expr(state, env, subst, eff_subst, operand)
+    match r with
+    | InferErr p e -> InferErr(p, e)
+    | InferOk typed_operand s1 es1 operand_eff ->
+        infer_handle_branches(state, env, s1, es1, typed_operand, operand_eff, label, branches, pos)
+
+# The operand is inferred: check the branches' shape against the effect's operations, then
+# their bodies.
+fn infer_handle_branches(
+  state: unifier.InferState,
+  env: Dict String types.Scheme,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  typed_operand: typed_ast.TypedExpr,
+  operand_eff: types.Effect,
+  label: String,
+  branches: List ast.HandleBranch,
+  pos: source.SourcePos
+) -> InferResult !{IO} =
+  let Ok ops = handle_operations(label, env) else Err m -> InferErr(pos, m)
+      Ok arms = handle_arms(label, ops, branches, env) else Err(p, m) -> InferErr(p, m)
+  in infer_handle_arms(state, env, subst, eff_subst, HandleCx(label = label, ops = ops, pos = pos),
+                       arms, Nil, typed_operand, operand_eff)
+
+type HandleCx = (label: String, ops: List String, pos: source.SourcePos)
+
+# A branch with the operation's signature: parameter names at their declared types, the result.
+type HandleArm = (branch: ast.HandleBranch, op: String, declared: Int, params: List (String, types.Type), result: types.Type)
+
+# The operations a label declares, by canonical name. `IO` is built in and declares none.
+fn handle_operations(label: String, env: Dict String types.Scheme) -> Result String (List String) =
+  if label == "IO" then Err("`handle … with IO` has nothing to handle: the built-in `IO` effect has no operations")
+  else
+    match dict_get(types.effect_ops_marker_key(label), env) with
+    | Just marker -> Ok(types.effect_ops_of(marker))
+    | Nothing -> Err("`" ++ string.after_last_dot(label) ++ "` is not an effect, so `handle` has no operations to check its branches against")
+
+fn handle_branch_op(b: ast.HandleBranch) -> String =
+  let ast.HandleBranch op _ _ _ = b
+  in op
+
+fn handle_branch_pos(b: ast.HandleBranch) -> source.SourcePos =
+  let ast.HandleBranch _ _ _ pos = b
+  in pos
+
+# Unknown operation, then duplicate branch, then wrong parameter count, each the first in source
+# order; then the arms, which carry the operation's signature.
+fn handle_arms(label: String, ops: List String, branches: List ast.HandleBranch,
+               env: Dict String types.Scheme) -> Result(source.SourcePos, String) (List HandleArm) =
+  let bare_ops = list_map(string.after_last_dot, ops)
+      arms = list_filter_map(handle_arm(ops, env, _), branches)
+      Nothing = find_map(handle_unknown_fault(label, bare_ops, _), branches) else Just fault -> Err(fault)
+      Nothing = handle_duplicate_fault(label, branches, set_empty()) else Just fault -> Err(fault)
+      Nothing = find_map(handle_arity_fault(label, _), arms) else Just fault -> Err(fault)
+  in Ok(arms)
+
+fn handle_unknown_fault(label: String, bare_ops: List String, b: ast.HandleBranch) -> Maybe(source.SourcePos, String) =
+  let op = handle_branch_op(b)
+  in if list_member(op, bare_ops) then Nothing
+     else Just((handle_branch_pos(b),
+                "`" ++ op ++ "` is not an operation of `" ++ string.after_last_dot(label)
+                  ++ "`; its operations are " ++ handle_names_text(bare_ops)))
+
+fn handle_duplicate_fault(label: String, branches: List ast.HandleBranch, seen: Set String) -> Maybe(source.SourcePos, String) =
+  match branches with
+  | Nil -> Nothing
+  | [b | rest] ->
+      let op = handle_branch_op(b)
+      in if set_member(op, seen)
+         then Just((handle_branch_pos(b),
+                    "`handle` of `" ++ string.after_last_dot(label) ++ "` has two branches for `" ++ op ++ "` — remove one"))
+         else handle_duplicate_fault(label, rest, set_insert(op, seen))
+
+fn handle_arity_fault(label: String, arm: HandleArm) -> Maybe(source.SourcePos, String) =
+  let ast.HandleBranch op names _ pos = arm.branch
+      want = arm.declared
+  in if list_length(names) == want then Nothing
+     else Just((pos, "operation `" ++ op ++ "` of `" ++ string.after_last_dot(label) ++ "` takes "
+                       ++ handle_count_text(want, "parameter") ++ ", but this branch names " ++ int_to_string(list_length(names))))
+
+fn handle_count_text(n: Int, noun: String) -> String =
+  int_to_string(n) ++ " " ++ (if n == 1 then noun else noun ++ "s")
+
+fn handle_names_text(names: List String) -> String =
+  string.join(", ", list_map(\n -> "`" ++ n ++ "`", names))
+
+# A branch's operation resolved to its canonical name and declared signature. `Nothing` for a
+# branch naming no operation of the effect, which `handle_arms` has already rejected.
+fn handle_arm(ops: List String, env: Dict String types.Scheme, b: ast.HandleBranch) -> Maybe HandleArm =
+  let ast.HandleBranch op names _ _ = b
+      Just canonical = find(\c -> string.after_last_dot(c) == op, ops) else Nothing
+      Just scheme = dict_get(canonical, env) else Nothing
+      Just arity = fn_declared_arity(canonical, env) else Nothing
+      (param_types, result) = split_signature(types.scheme_type(scheme), arity)
+  in Just(HandleArm(branch = b, op = canonical, declared = arity, params = zip(names, param_types), result = result))
+
+# Each branch body in source order, in the enclosing scope plus its parameters, then the check
+# that every operation has a branch.
+fn infer_handle_arms(
+  state: unifier.InferState,
+  env: Dict String types.Scheme,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  cx: HandleCx,
+  arms: List HandleArm,
+  done: List typed_ast.THandleBranch,
+  typed_operand: typed_ast.TypedExpr,
+  eff: types.Effect
+) -> InferResult !{IO} =
+  match arms with
+  | Nil ->
+      let Nothing = handle_missing(cx.label, cx.ops, done) else Just m -> InferErr(cx.pos, m)
+      in InferOk(typed_ast.THandle(typed_operand, cx.label, list_reverse(done),
+                                   unifier.apply_subst(subst, typed_ast.typed_expr_type(typed_operand)), cx.pos),
+                 subst, eff_subst, eff)
+  | [arm | rest] ->
+      do
+        br <- infer_expr(state, handle_arm_env(arm, env), subst, eff_subst, ast.handle_branch_body(arm.branch))
+        match br with
+        | InferErr p e -> InferErr(p, e)
+        | InferOk typed_body s1 es1 body_eff ->
+            infer_handle_arm_done(state, env, s1, es1, cx, arm, rest, done, typed_operand, eff, typed_body, body_eff)
+
+# Parameters bound as a lambda's are, at the operation's declared types.
+fn handle_arm_env(arm: HandleArm, env: Dict String types.Scheme) -> Dict String types.Scheme =
+  extend_env_with_params(list_map(handle_param, arm.params), list_map(typed_ast.handle_param_type, arm.params), env)
+
+fn handle_param(p: (String, types.Type)) -> ast.Param =
+  ast.Param(typed_ast.handle_param_name(p), Nothing, ast.ModeDefault)
+
+fn infer_handle_arm_done(
+  state: unifier.InferState,
+  env: Dict String types.Scheme,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  cx: HandleCx,
+  arm: HandleArm,
+  rest: List HandleArm,
+  done: List typed_ast.THandleBranch,
+  typed_operand: typed_ast.TypedExpr,
+  eff: types.Effect,
+  typed_body: typed_ast.TypedExpr,
+  body_eff: types.Effect
+) -> InferResult !{IO} =
+  let op = handle_branch_op(arm.branch)
+  in match unifier.unify_actual_expected(state.variances, subst, eff_subst, typed_ast.typed_expr_type(typed_body), arm.result) with
+     | unifier.UnifyErr e ->
+         InferErr(handle_branch_pos(arm.branch),
+                  handle_branch_mismatch(op, cx.label, e, unifier.apply_subst(subst, typed_ast.typed_expr_type(typed_body)),
+                                         unifier.apply_subst(subst, arm.result)))
+     | unifier.UnifyOk s2 es2 ->
+         infer_handle_arms(state, env, s2, es2, cx, rest,
+                           Cons(typed_ast.THandleBranch(op, arm.params, typed_body), done),
+                           typed_operand, merge_effects(eff, body_eff))
+
+# A plain two-type mismatch names both types; any other unifier failure keeps its own text.
+fn handle_branch_mismatch(op: String, label: String, e: String, got: types.Type, want: types.Type) -> String =
+  let frame = "branch `" ++ op ++ "` of `" ++ string.after_last_dot(label) ++ "` "
+  in if string.starts_with("Type mismatch: ", e)
+     then frame ++ "returns `" ++ type_display(got) ++ "`, but operation `" ++ op ++ "` returns `" ++ type_display(want) ++ "`"
+     else frame ++ "does not fit operation `" ++ op ++ "`: " ++ e
+
+# The operations no branch covers, in declaration order.
+fn handle_missing(label: String, ops: List String, done: List typed_ast.THandleBranch) -> Maybe String =
+  let covered = list_map(\b -> let typed_ast.THandleBranch op _ _ = b in op, done)
+      missing = list_filter(\c -> !list_member(string.after_last_dot(c), covered), ops)
+  in match missing with
+     | Nil -> Nothing
+     | _ -> Just("`handle` of `" ++ string.after_last_dot(label) ++ "` has no branch for "
+                 ++ handle_names_text(list_map(string.after_last_dot, missing))
+                 ++ " — add one `| operation(…) -> …` for each")
 
 # Declaration-boundary wrapper: applies s1 to the result so fresh TVars
 # never escape into lowering.  Declaration-level callers should use this;
@@ -11435,6 +11626,17 @@ fn referenced_names(e: ast.Expr, bound: Set String, index: Set String, acc: Set 
   | ast.LetBindExpr pat value els body pos ->
       referenced_names(ast.let_bind_match(pat, value, els, body, pos), bound, index, acc)
   | ast.TryExpr operand _ -> referenced_names(operand, bound, index, acc)
+  | ast.HandleExpr operand _ branches _ ->
+      referenced_names_handle_branches(branches, bound, index, referenced_names(operand, bound, index, acc))
+
+# A branch's parameters scope over its body, as a lambda's do.
+fn referenced_names_handle_branches(bs: List ast.HandleBranch, bound: Set String, index: Set String,
+                                    acc: Set String) -> Set String =
+  match bs with
+  | Nil -> acc
+  | Cons (ast.HandleBranch _ params body _) rest ->
+      referenced_names_handle_branches(rest, bound, index,
+        referenced_names(body, list_fold(\ (s, n) -> set_insert(n, s), bound, params), index, acc))
 
 # A generator's pattern binders scope over its own guards, every later
 # generator's source and guards, and (once the walk reaches Nil) the element.
@@ -12587,6 +12789,17 @@ fn apply_subst_typed_expr(subst: Dict String types.Type, e: typed_ast.TypedExpr)
       typed_ast.TGetField(apply_subst_typed_expr(subst, expr), field, unifier.apply_subst(subst, t), pos)
   | typed_ast.TRecordUpdate base fields t pos ->
       typed_ast.TRecordUpdate(apply_subst_typed_expr(subst, base), apply_subst_typed_record_fields(subst, fields), unifier.apply_subst(subst, t), pos)
+  | typed_ast.THandle operand label branches t pos ->
+      typed_ast.THandle(apply_subst_typed_expr(subst, operand), label,
+                        list_map(apply_subst_typed_handle_branch(subst, _), branches), unifier.apply_subst(subst, t), pos)
+
+fn apply_subst_typed_handle_branch(subst: Dict String types.Type, b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
+  let typed_ast.THandleBranch op params body = b
+  in typed_ast.THandleBranch(op, list_map(apply_subst_handle_param(subst, _), params),
+                             apply_subst_typed_expr(subst, body))
+
+fn apply_subst_handle_param(subst: Dict String types.Type, p: (String, types.Type)) -> (String, types.Type) =
+  (typed_ast.handle_param_name(p), unifier.apply_subst(subst, typed_ast.handle_param_type(p)))
 
 # ---------------------------------------------------------------------------
 # Post-inference dispatch resolution for return-type-driven typeclass methods
@@ -13279,6 +13492,16 @@ fn resolve_dispatch_typed_expr(env: Dict String types.Scheme, subst: Dict String
       typed_ast.TGetField(resolve_dispatch_typed_expr(env, subst, bound, expr), field, t, pos)
   | typed_ast.TRecordUpdate base fields t pos ->
       typed_ast.TRecordUpdate(resolve_dispatch_typed_expr(env, subst, bound, base), resolve_dispatch_typed_record_fields_local(env, subst, bound, fields), t, pos)
+  | typed_ast.THandle operand label branches t pos ->
+      typed_ast.THandle(resolve_dispatch_typed_expr(env, subst, bound, operand), label,
+                        list_map(resolve_dispatch_typed_handle_branch(env, subst, bound, _), branches), t, pos)
+
+# A branch's parameters bind within its body only.
+fn resolve_dispatch_typed_handle_branch(env: Dict String types.Scheme, subst: Dict String types.Type, bound: Set String,
+                                        b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
+  let typed_ast.THandleBranch op params body = b
+  in typed_ast.THandleBranch(op, params,
+       resolve_dispatch_typed_expr(env, subst, bind_params(list_map(handle_param, params), bound), body))
 
 fn resolve_dispatch_typed_list(env: Dict String types.Scheme, subst: Dict String types.Type, bound: Set String, xs: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
   match xs with
@@ -13392,6 +13615,10 @@ fn assert_resolved_typed_expr(fn_name: String, expr: typed_ast.TypedExpr) -> Uni
         do
           assert_resolved_typed_expr(fn_name, base)
           assert_resolved_typed_record_fields(fn_name, fields)
+    | typed_ast.THandle operand _ branches _ _ ->
+        do
+          assert_resolved_typed_expr(fn_name, operand)
+          assert_resolved_typed_expr_list(fn_name, list_map(typed_ast.handle_branch_body, branches))
 
 fn assert_resolved_typed_expr_list(fn_name: String, exprs: List typed_ast.TypedExpr) -> Unit !{IO} =
   match exprs with
@@ -14571,7 +14798,8 @@ fn register_class(class_name: String, type_params: List String, methods: List as
 # label (docs/effect-handlers-v0.md §6.15 item 5).
 fn register_effect_ops(label: String, ops: List ast.EffectOp, alias_env: Dict String types.Type,
                        env: Dict String types.Scheme) -> Dict String types.Scheme =
-  list_fold(\ (acc, op) -> register_effect_op(label, op, alias_env, acc), env, ops)
+  dict_set(types.effect_ops_marker_key(label), types.effect_ops_marker(list_map(ast.effect_op_name, ops)),
+    list_fold(\ (acc, op) -> register_effect_op(label, op, alias_env, acc), env, ops))
 
 fn register_effect_op(label: String, op: ast.EffectOp, alias_env: Dict String types.Type,
                       env: Dict String types.Scheme) -> Dict String types.Scheme =

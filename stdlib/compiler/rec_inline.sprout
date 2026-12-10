@@ -400,6 +400,7 @@ fn body_size(e: typed_ast.TypedExpr, top: Set String) -> Maybe Int =
   | typed_ast.TRange _ _ _ _ -> Nothing
   | typed_ast.TDo _ _ _ -> Nothing
   | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
+  | typed_ast.THandle _ _ _ _ _ -> Nothing
 
 fn sum_sizes(es: List typed_ast.TypedExpr, top: Set String, acc: Int) -> Maybe Int =
   match es with
@@ -629,6 +630,7 @@ fn inst(e: typed_ast.TypedExpr, env: Dict String Sub, n: Int) -> (typed_ast.Type
   | typed_ast.TRange _ _ _ _ -> inst_unreachable()
   | typed_ast.TDo _ _ _ -> inst_unreachable()
   | typed_ast.TRecordUpdate _ _ _ _ -> inst_unreachable()
+  | typed_ast.THandle _ _ _ _ _ -> inst_unreachable()
 
 fn inst_unreachable() -> (typed_ast.TypedExpr, Int) =
   panic("rec_inline.inst: a callee body holds a form body_size rejects (internal error)")
@@ -1017,6 +1019,7 @@ fn copy_size(e: typed_ast.TypedExpr, cx: Ctx, bound: Set String) -> Maybe Int =
   | typed_ast.TRange _ _ _ _ -> Nothing
   | typed_ast.TDo _ _ _ -> Nothing
   | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
+  | typed_ast.THandle _ _ _ _ _ -> Nothing
 
 fn copy_sizes(es: List typed_ast.TypedExpr, cx: Ctx, bound: Set String, acc: Int) -> Maybe Int =
   match es with
@@ -1083,6 +1086,9 @@ fn walk_children(e: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (typed_ast.TypedExp
       let (b, ch1, g1) = walk(base, AsValue, cx, g)
           (fs, ch2, g2) = walk_seq(\ (f, k) -> walk_field(f, cx, k), fields, g1)
       in if ch1 || ch2 then (typed_ast.TRecordUpdate(b, fs, t, p), true, g2) else (e, false, g2)
+  # Left as it is: the codegen gate refuses a program with a `handle`, so no pass past the
+  # checker sees one run.
+  | typed_ast.THandle _ _ _ _ _ -> (e, false, g)
 
 fn walk_exprs(es: List typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (List typed_ast.TypedExpr, Bool, Gen) =
   walk_seq(\ (x, k) -> walk(x, AsValue, cx, k), es, g)
@@ -1315,6 +1321,7 @@ fn branch_field(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict S
   | typed_ast.TRange _ _ _ _ -> Nothing
   | typed_ast.TDo _ _ _ -> Nothing
   | typed_ast.TRecordUpdate _ _ _ _ -> Nothing
+  | typed_ast.THandle _ _ _ _ _ -> Nothing
 
 # A tail that reads an existing value of the record: its field.
 fn branch_read(e: typed_ast.TypedExpr, fld: String, ft: types.Type, env: Dict String Sub, n: Int) ->
@@ -1409,6 +1416,7 @@ fn splittable(x: String, cx: Ctx, e: typed_ast.TypedExpr) -> Bool =
   | typed_ast.TLambda params body _ _ ->
       list_member(x, ast.param_names(params)) || splittable(x, cx_bind(cx, ast.param_names, params), body)
   | typed_ast.TDo steps _ _ -> steps_splittable(x, cx, steps)
+  | typed_ast.THandle _ _ _ _ _ -> false
 
 fn children_splittable(x: String, cx: Ctx, e: typed_ast.TypedExpr) -> Bool =
   all(splittable(x, cx, _), typed_ast.children(e))
@@ -1476,6 +1484,7 @@ fn subst(x: String, names: Dict String String, e: typed_ast.TypedExpr) -> Result
   | typed_ast.TDo steps t p ->
       let ss = try subst_steps(x, names, steps)
       in Ok(typed_ast.TDo(ss, t, p))
+  | typed_ast.THandle _ _ _ _ _ -> Err(())
 
 # `x.f` becomes the variable bound for `f`; a read of anything else recurses into its base.
 fn subst_field(x: String, names: Dict String String, base: typed_ast.TypedExpr, fld: String, t: types.Type,
