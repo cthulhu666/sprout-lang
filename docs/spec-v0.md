@@ -1992,16 +1992,22 @@ arms (§2.1).
   annotation. It binds in its branch's body, shadowing as a lambda's parameter does. A name
   twice in one branch is a parse error, reported at the second; `_` binds nothing and may repeat.
 - **At least one branch** is required.
+- **A `handle` is no operand.** An infix operator after the last branch is a parse error that
+  says to parenthesise the `handle`, as it does after a `match`.
 
 **Typing.**
 
-- **The type** of `handle e with …` is `e`'s type.
+- **The type** of `handle e with …` is `e`'s type. A return type or annotation reaches `e` as
+  it reaches a branch of `if` (§5.5.1), so a list literal operand converts to a `Vec`.
 - **The row** is `e`'s row joined with every branch body's row. The handled label stays in
   it (§7 rule 8), so the enclosing function declares it. This is conservative: it can reject a
   program and never accepts an unsound one.
 - **Each branch** names one operation of the effect, binds its parameters at the types the
   operation declares for them, and sees the enclosing scope as a lambda body does. Its body
-  has the operation's result type.
+  has the operation's result type, and that type is the body's expected type as a function's
+  return type is (§5.5.1): a list literal in a branch of an operation returning `Vec Int`
+  converts to a `Vec`. A branch may not consume a linear value it did not bind; the error names
+  the branch.
 - **Every operation has exactly one branch.** An error is reported for a branch naming no
   operation of the effect (listing the effect's operations), for two branches of one
   operation (at the second), for a branch whose parameter count differs from the operation's,

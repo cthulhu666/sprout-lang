@@ -994,7 +994,12 @@ fn parse_handle_rest(tokens: Vec token.Token, i: Int, operand: ast.Expr, pos: so
          match branches with
          | Nil ->
              Err(ParseError(`Expected a branch of \`handle\` at ${pos_str(pos)}: \`| operation(parameter, …) -> expression\``, pos))
-         | _ -> Ok((ast.HandleExpr(operand, token.token_text(label_tok), list_reverse(branches), pos), n))
+         | _ ->
+             if tok_is_infix(tok_at(tokens, n)) then
+               Err(ParseError(
+                 `Unexpected \`${token.token_text(tok_at(tokens, n))}\` after the last \`handle\` branch at ${pos_str(cur_pos(tokens, n))} — a \`handle\` is no operand; put it in parentheses`,
+                 cur_pos(tokens, n)))
+             else Ok((ast.HandleExpr(operand, token.token_text(label_tok), list_reverse(branches), pos), n))
 
 # Branches up to the block's close, as match arms are read. No branch at all is left to the caller.
 fn collect_handle_branches(tokens: Vec token.Token, i: Int, acc: List ast.HandleBranch) ->

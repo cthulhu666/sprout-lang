@@ -317,6 +317,20 @@ let wrap_of_real_value_not_redundant =
 let wrap_outside_vec_context =
   "fn g() -> Int = external_call(vec_from_list([1, 2, 3]))\n"
 
+let redundant_in_handle_branch =
+  "effect Store\n" ++
+  "  fn items() -> Vec Int\n" ++
+  "fn run() -> Int !{Store} =\n" ++
+  "  handle frob() with Store\n" ++
+  "  | items() -> vec_from_list([1, 2])\n"
+
+let redundant_in_handle_operand =
+  "effect Store\n" ++
+  "  fn items() -> Vec Int\n" ++
+  "fn run() -> Vec Int !{Store} =\n" ++
+  "  handle (vec_from_list([1, 2])) with Store\n" ++
+  "  | items() -> [3]\n"
+
 let wrap_in_let_binding_no_context =
   "fn g() -> Int = 1\n" ++
   "let v = vec_from_list([1, 2, 3])\n"
@@ -990,6 +1004,12 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "redundant wrap at Vec-typed return position: reported", count_list(lint_rules.lint_ast(redundant_return_position)), 1)
 
     assert_eq(state, "redundant wrap in both if branches: two findings", count_list(lint_rules.lint_ast(redundant_in_if_branches)), 2)
+
+    assert_eq(state, "redundant wrap in a handle branch whose operation returns Vec: reported",
+      count_by_rule(lint_rules.lint_ast(redundant_in_handle_branch), "redundant-vec-from-list"), 1)
+
+    assert_eq(state, "redundant wrap in a handle operand in a Vec position: reported",
+      count_by_rule(lint_rules.lint_ast(redundant_in_handle_operand), "redundant-vec-from-list"), 1)
 
     assert_eq(state, "bare list literal (no wrapper): no finding", count_list(lint_rules.lint_ast(no_wrapper_bare_literal)), 0)
 

@@ -1,0 +1,12 @@
+module main
+
+effect Gfx
+  fn scale(x: Int) -> Int
+
+fn run() -> Int !{Gfx} =
+  (handle frob() with Gfx
+   | scale(x) -> x) + 1
+
+fn frob() -> Int = 1
+
+fn main() -> Unit !{IO} = print("ok")

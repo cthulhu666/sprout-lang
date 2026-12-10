@@ -1,0 +1,1 @@
+borrowed value 'f' is read by branch `scale` of `Gfx`, which is not yet supported (the branch may run after the owner releases it); read 'f' before the `handle` and use the result in the branch instead

@@ -1,0 +1,1 @@
+linear value 'f' is consumed by branch `scale` of `Gfx`, which may run any number of times and cannot consume a value it did not bind; consume 'f' before the `handle` and use what that yields in the branch

@@ -62,7 +62,7 @@ fn composites() -> List typed_ast.TypedExpr =
     typed_ast.TGetField(var_("g"), "fa", int_t(), pos_at(20)),
     typed_ast.TRecordUpdate(var_("base"), [field("fa", "u1"), field("fb", "u2")], int_t(), pos_at(21)),
     typed_ast.THandle(var_("h"), "m.Gfx",
-      [typed_ast.THandleBranch("m.draw", [("x", int_t())], var_("h1")), typed_ast.THandleBranch("m.frames", [], var_("h2"))],
+      [typed_ast.THandleBranch("m.draw", [("x", int_t())], var_("h1"), pos_at(23)), typed_ast.THandleBranch("m.frames", [], var_("h2"), pos_at(24))],
       int_t(), pos_at(22))
   ]
 
@@ -121,7 +121,7 @@ fn head(e: typed_ast.TypedExpr) -> String =
   | typed_ast.THandle _ label bs _ _ -> `THandle ${label} ${string.join(",", list_map(handle_op, bs))}`
 
 fn handle_op(b: typed_ast.THandleBranch) -> String =
-  let typed_ast.THandleBranch op params _ = b
+  let typed_ast.THandleBranch op params _ _ = b
   in `${op}/${int_to_string(list_length(params))}`
 
 fn outcome(r: Result String typed_ast.TypedExpr) -> String =

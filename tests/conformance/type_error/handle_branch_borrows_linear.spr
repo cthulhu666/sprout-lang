@@ -1,0 +1,17 @@
+module main
+
+# A branch cannot yet read a borrowed linear value either (effect-handlers-v0.md §6.4).
+
+type linear File = File Int
+
+effect Gfx
+  fn scale(x: Int) -> Int
+
+fn peek(f: borrowing File) -> Int = 0
+
+fn run(f: borrowing File) -> Int !{Gfx} =
+  handle scale(2) with Gfx
+  | scale(x) -> peek(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

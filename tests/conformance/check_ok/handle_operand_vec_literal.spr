@@ -1,0 +1,13 @@
+module main
+
+# A `handle` has its operand's value, so a `Vec` return type reaches an operand that is a list
+# literal (spec §5.5a).
+
+effect Store
+  fn size() -> Int
+
+fn run() -> Vec Int !{Store} =
+  handle [1, 2] with Store
+  | size() -> 3
+
+fn main() -> Unit !{IO} = print("ok")

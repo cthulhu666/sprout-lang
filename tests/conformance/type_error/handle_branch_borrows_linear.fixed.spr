@@ -1,0 +1,15 @@
+module main
+
+type linear File = File Int
+
+effect Gfx
+  fn scale(x: Int) -> Int
+
+fn peek(f: borrowing File) -> Int = 0
+
+fn run(f: borrowing File) -> Int !{Gfx} =
+  let n = peek(f)
+  in handle scale(2) with Gfx
+     | scale(x) -> n
+
+fn main() -> Unit !{IO} = print("ok")

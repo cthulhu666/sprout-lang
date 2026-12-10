@@ -1369,7 +1369,7 @@ fn infer_handle_arm_done(
                                          unifier.apply_subst(subst, arm.result)))
      | unifier.UnifyOk s2 es2 ->
          infer_handle_arms(state, env, s2, es2, cx, rest,
-                           Cons(typed_ast.THandleBranch(op, arm.params, typed_body), done),
+                           Cons(typed_ast.THandleBranch(op, arm.params, typed_body, handle_branch_pos(arm.branch)), done),
                            typed_operand, merge_effects(eff, body_eff))
 
 # A plain two-type mismatch names both types; any other unifier failure keeps its own text.
@@ -1381,7 +1381,7 @@ fn handle_branch_mismatch(op: String, label: String, e: String, got: types.Type,
 
 # The operations no branch covers, in declaration order.
 fn handle_missing(label: String, ops: List String, done: List typed_ast.THandleBranch) -> Maybe String =
-  let covered = list_map(\b -> let typed_ast.THandleBranch op _ _ = b in op, done)
+  let covered = list_map(\b -> let typed_ast.THandleBranch op _ _ _ = b in op, done)
       missing = list_filter(\c -> !list_member(string.after_last_dot(c), covered), ops)
   in match missing with
      | Nil -> Nothing
@@ -12794,9 +12794,9 @@ fn apply_subst_typed_expr(subst: Dict String types.Type, e: typed_ast.TypedExpr)
                         list_map(apply_subst_typed_handle_branch(subst, _), branches), unifier.apply_subst(subst, t), pos)
 
 fn apply_subst_typed_handle_branch(subst: Dict String types.Type, b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
-  let typed_ast.THandleBranch op params body = b
+  let typed_ast.THandleBranch op params body pos = b
   in typed_ast.THandleBranch(op, list_map(apply_subst_handle_param(subst, _), params),
-                             apply_subst_typed_expr(subst, body))
+                             apply_subst_typed_expr(subst, body), pos)
 
 fn apply_subst_handle_param(subst: Dict String types.Type, p: (String, types.Type)) -> (String, types.Type) =
   (typed_ast.handle_param_name(p), unifier.apply_subst(subst, typed_ast.handle_param_type(p)))
@@ -13499,9 +13499,9 @@ fn resolve_dispatch_typed_expr(env: Dict String types.Scheme, subst: Dict String
 # A branch's parameters bind within its body only.
 fn resolve_dispatch_typed_handle_branch(env: Dict String types.Scheme, subst: Dict String types.Type, bound: Set String,
                                         b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
-  let typed_ast.THandleBranch op params body = b
+  let typed_ast.THandleBranch op params body pos = b
   in typed_ast.THandleBranch(op, params,
-       resolve_dispatch_typed_expr(env, subst, bind_params(list_map(handle_param, params), bound), body))
+       resolve_dispatch_typed_expr(env, subst, bind_params(list_map(handle_param, params), bound), body), pos)
 
 fn resolve_dispatch_typed_list(env: Dict String types.Scheme, subst: Dict String types.Type, bound: Set String, xs: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
   match xs with

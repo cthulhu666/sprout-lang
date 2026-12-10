@@ -78,8 +78,8 @@ fn last_type_arg(t: types.Type) -> types.Type =
 export type TypedRecordField (..) = TypedRecordField String TypedExpr
 
 # One branch of a `handle`: the operation's bare name, each parameter with the type the
-# operation declares for it, and the body.
-export type THandleBranch (..) = THandleBranch String (List (String, types.Type)) TypedExpr
+# operation declares for it, the body, and the branch's position.
+export type THandleBranch (..) = THandleBranch String (List (String, types.Type)) TypedExpr source.SourcePos
 
 # Resolved typeclass-dictionary evidence attached to a TDict node.
 # EvClasses: one block per effective class — the constraint's class followed by its
@@ -334,9 +334,9 @@ fn traverse_branch(g: TypedExpr -> Result err TypedExpr, b: TypedMatchBranch) ->
   in Ok(TypedMatchBranch(pat, x))
 
 fn traverse_handle_branch(g: TypedExpr -> Result err TypedExpr, b: THandleBranch) -> Result err THandleBranch =
-  let THandleBranch op params body = b
+  let THandleBranch op params body p = b
       x = try g(body)
-  in Ok(THandleBranch(op, params, x))
+  in Ok(THandleBranch(op, params, x, p))
 
 fn traverse_step(g: TypedExpr -> Result err TypedExpr, s: TypedDoStep) -> Result err TypedDoStep =
   match s with
@@ -424,8 +424,8 @@ fn share_branch(g: TypedExpr -> Maybe TypedExpr, b: TypedMatchBranch) -> Maybe T
   in fmap(\x -> TypedMatchBranch(pat, x), g(body))
 
 fn share_handle_branch(g: TypedExpr -> Maybe TypedExpr, b: THandleBranch) -> Maybe THandleBranch =
-  let THandleBranch op params body = b
-  in fmap(\x -> THandleBranch(op, params, x), g(body))
+  let THandleBranch op params body p = b
+  in fmap(\x -> THandleBranch(op, params, x, p), g(body))
 
 fn share_step(g: TypedExpr -> Maybe TypedExpr, s: TypedDoStep) -> Maybe TypedDoStep =
   match s with
@@ -449,7 +449,7 @@ export fn branch_body(b: TypedMatchBranch) -> TypedExpr =
 
 export fn handle_branch_body(b: THandleBranch) -> TypedExpr =
   match b with
-  | THandleBranch _ _ body -> body
+  | THandleBranch _ _ body _ -> body
 
 export fn handle_param_name(p: (String, types.Type)) -> String =
   let (name, _) = p
@@ -462,7 +462,7 @@ export fn handle_param_type(p: (String, types.Type)) -> types.Type =
 # The names a branch binds, `_` included, which binds nothing.
 export fn handle_branch_param_names(b: THandleBranch) -> List String =
   match b with
-  | THandleBranch _ params _ -> list_map(handle_param_name, params)
+  | THandleBranch _ params _ _ -> list_map(handle_param_name, params)
 
 export fn step_value(s: TypedDoStep) -> TypedExpr =
   match s with

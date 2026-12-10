@@ -549,6 +549,27 @@ fn comprehension_binder_subject(name: String) -> String =
 fn comprehension_capture_msg(name: String) -> String =
   "linear value '" ++ name ++ "' cannot be used inside a comprehension (a comprehension elaborates to a fold, and higher-order linearity is deferred: the step function runs once per element, so the compiler cannot yet prove '" ++ name ++ "' is consumed exactly once); consume it before the comprehension and use the result inside"
 
+# A branch has no parameter modes and may run any number of times, so neither `once` nor
+# `local` applies. Both messages tell the author to do the work before the `handle`.
+fn handle_branch_subject(op: String, label: String) -> String =
+  "branch `" ++ op ++ "` of `" ++ label ++ "`"
+
+fn handle_branch_consume_msg(name: String, op: String, label: String) -> String =
+  "linear value '" ++ name ++ "' is consumed by " ++ handle_branch_subject(op, label)
+    ++ ", which may run any number of times and cannot consume a value it did not bind; consume '"
+    ++ name ++ "' before the `handle` and use what that yields in the branch"
+
+fn handle_branch_borrow_msg(name: String, op: String, label: String) -> String =
+  "borrowed value '" ++ name ++ "' is read by " ++ handle_branch_subject(op, label)
+    ++ ", which is not yet supported (the branch may run after the owner releases it); read '"
+    ++ name ++ "' before the `handle` and use the result in the branch instead"
+
+# An operation declares no linear type, so a branch parameter is never one; the text keeps
+# the check total.
+fn handle_branch_binder_msg(name: String, op: String, label: String) -> String =
+  "parameter '" ++ name ++ "' of " ++ handle_branch_subject(op, label)
+    ++ " is linear, but an effect operation declares no linear type"
+
 # The first use in `us` whose name also appears in `other`.
 fn first_shared(us: List LinUse, other: List LinUse) -> Maybe LinUse =
   find(\u -> luse_member(luse_name(u), other), us)
@@ -671,28 +692,29 @@ fn lin_consumed(e: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
   | typed_ast.TMatch scrut arms _ p -> lin_match(scrut, arms, p, sc, env)
   | typed_ast.TDo steps _ _ -> lin_do(steps, sc, env)
   | typed_ast.TLambda params body lam_type p -> lin_lambda(params, body, lam_type, p, sc, env)
-  | typed_ast.THandle operand _ branches _ p -> lin_handle(operand, branches, p, sc, env)
+  | typed_ast.THandle operand label branches _ _ -> lin_handle(operand, label, branches, sc, env)
 
 # The operand is walked as a consumed expression; each branch body is walked as a lambda body,
-# so a branch capturing a linear value is rejected as a closure capturing one is.
-fn lin_handle(operand: typed_ast.TypedExpr, branches: List typed_ast.THandleBranch,
-              p: source.SourcePos, sc: LinScope, env: LinEnv) -> LinRes =
+# so a branch capturing a linear value is rejected as a closure capturing one is, at the branch.
+fn lin_handle(operand: typed_ast.TypedExpr, label: String, branches: List typed_ast.THandleBranch,
+              sc: LinScope, env: LinEnv) -> LinRes =
   match lin_consumed(operand, sc, env) with
   | LinErr ep m -> LinErr(ep, m)
   | LinOk c b ->
-      match lin_handle_branches(branches, p, sc, env) with
+      match lin_handle_branches(string.after_last_dot(label), branches, sc, env) with
       | LinErr ep m -> LinErr(ep, m)
       | LinOk _ _ -> LinOk(c, b)
 
-fn lin_handle_branches(branches: List typed_ast.THandleBranch, p: source.SourcePos,
+fn lin_handle_branches(label: String, branches: List typed_ast.THandleBranch,
                        sc: LinScope, env: LinEnv) -> LinRes =
   match branches with
   | Nil -> LinOk(Nil, Nil)
   | [br | rest] ->
-      let typed_ast.THandleBranch _ params body = br
-      in match lin_lambda_body(body, p, list_map(handle_branch_param, params), Nil, sc, env, LamWritten) with
+      let typed_ast.THandleBranch op params body p = br
+      in match lin_lambda_body(body, p, list_map(handle_branch_param, params), Nil, sc, env,
+                               LamHandleBranch(op, label)) with
          | LinErr ep m -> LinErr(ep, m)
-         | LinOk _ _ -> lin_handle_branches(rest, p, sc, env)
+         | LinOk _ _ -> lin_handle_branches(label, rest, sc, env)
 
 fn handle_branch_param(prm: (String, types.Type)) -> ast.Param =
   ast.Param(typed_ast.handle_param_name(prm), Nothing, ast.ModeDefault)
@@ -1046,6 +1068,7 @@ fn local_move_msg_for(origin: LambdaOrigin, name: String) -> String =
   | LamComprehension -> comprehension_capture_msg(name)
   | LamWritten -> local_move_capture_msg(name)
   | LamPlaceholder -> local_move_capture_msg(name)
+  | LamHandleBranch op label -> handle_branch_consume_msg(name, op, label)
 
 fn luse_remove_all(names: List String, uses: List LinUse) -> List LinUse =
   list_filter(\u -> !list_member(luse_name(u), names), uses)
@@ -1925,6 +1948,7 @@ fn linear_param_msg(origin: LambdaOrigin, b: LinBinder, env: LinEnv) -> String =
   | LamComprehension -> comprehension_binder_msg(lbind_name(b))
   | LamWritten -> lambda_param_binder_msg(b, env)
   | LamPlaceholder -> lambda_param_binder_msg(b, env)
+  | LamHandleBranch op label -> handle_branch_binder_msg(lbind_name(b), op, label)
 
 fn lambda_capture_msg_for(origin: LambdaOrigin, name: String, borrowed: Bool) -> String =
   match origin with
@@ -1932,12 +1956,17 @@ fn lambda_capture_msg_for(origin: LambdaOrigin, name: String, borrowed: Bool) ->
   | LamWritten -> lambda_capture_msg(name, borrowed)
   | LamPlaceholder ->
       if borrowed then placeholder_borrow_capture_msg(name) else owned_capture_msg(name)
+  | LamHandleBranch op label ->
+      if borrowed then handle_branch_borrow_msg(name, op, label)
+      else handle_branch_consume_msg(name, op, label)
 
-# Who made a lambda: the author, the comprehension elaboration, or a `_` hole.
+# Who made a lambda: the author, the comprehension elaboration, a `_` hole, or a `handle`
+# branch, which names its operation and effect.
 type LambdaOrigin (..) =
   | LamWritten
   | LamComprehension
   | LamPlaceholder
+  | LamHandleBranch String String
 
 fn lambda_origin(params: List ast.Param) -> LambdaOrigin =
   if is_comprehension_fold(params) then LamComprehension
@@ -2539,7 +2568,7 @@ fn esc_handle_branches(p: String, k: EscKind, branches: List typed_ast.THandleBr
   match branches with
   | Nil -> LinPass
   | [br | rest] ->
-      let typed_ast.THandleBranch _ params body = br
+      let typed_ast.THandleBranch _ params body _ = br
       in if list_member(p, list_map(typed_ast.handle_param_name, params))
          then esc_handle_branches(p, k, rest)
          else

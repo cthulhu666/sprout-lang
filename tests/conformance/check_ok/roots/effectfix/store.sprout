@@ -1,0 +1,6 @@
+module effectfix.store
+
+# An exported effect whose operation shares its name with one in the importer.
+
+export effect Store
+  fn items() -> Vec Int
