@@ -173,7 +173,9 @@ Each theorem is stated over the model's typing judgment and a small-step semanti
 - **T4 Exhaustiveness.** A full usefulness check is correct: a match it accepts never gets stuck.
   The per-column rule is stated as its own function, and the model describes exactly what it
   accepts that the full check rejects. `(true, true) | (false, false)` is one case (spec §5.5);
-  `type-system-review-2026-08-13.md` F9 lists more.
+  `type-system-review-2026-08-13.md` F9 lists more. `full_sound`: a match `full` accepts leaves no
+  value unmatched. `full_covers`: the per-column rule accepts whatever `full` accepts, for every
+  table `checkTypes` builds. So `gap` (`covers && !full`) is exactly the difference.
 - **T5 Linearity.** In a semantics that tags linear values, a well-typed program **that reaches a
   value** has used each linear value exactly once: never dropped, never used twice. Covers `where
   linear` bounds and binding groups. A program stuck on a match may have consumed some linear values
@@ -246,6 +248,15 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   known gap first keeps that gap's shape. Any other
   disagreement in the same program keeps its plain shape. The covariant run happens only for a
   disagreement.
+
+- **The per-column gap.** Spec §5.5 reads a match one column at a time, so a product whose columns
+  are each covered but with some combination missing passes: `(true, true) | (false, false)` on
+  `(Bool, Bool)`, `(Nothing, _) | (_, Nothing)` on `(Maybe Int, Maybe Int)`, and
+  `Pr Nothing _ | Pr _ Nothing` on a two-field constructor
+  (`formal/SproutCore/TestsUseful.lean` pins all three as `gap`). The compiler accepts them and
+  aborts at run time with "non-exhaustive match". The model's checker follows the spec (`covers`),
+  so the oracle sees no disagreement there. `full_covers` (§5, T4) says the full check never
+  accepts what `covers` refuses.
 
 ## 7. Drift gate
 
@@ -422,9 +433,13 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      - ~~**2b-1.**~~ Landed. `Value.lean` (`Val`, `ValTy`, `Pat.matches`, `PatTy`), `Useful.lean`
        (`useful`, `full`, `gap`; `useful_false_sound`, `full_sound`) and `TestsUseful.lean` (the
        gap witnesses `(true, true) | (false, false)`, `(Nothing, _) | (_, Nothing)`).
-     - **2b-2.** `full` implies `covers` (`covers_sublist`, `covers_one_sound`), so the per-column
-       rule accepts whatever the full check accepts; `unreachable_useless`: every branch the
-       unreachable rule flags is useless. The gap, a decidable predicate, written up in §6.
+     - ~~**2b-2.**~~ Landed. `Covers.lean`: `full_covers` (`full` implies `covers`, under
+       `Table.CtorsNe`, which `checkTypes_ctorsNe` gives: on a type with no constructor `complete`
+       holds vacuously and `full` accepts what `covers` refuses), so the per-column rule accepts
+       whatever the full check accepts; `covers_one_sound` (a pattern that covers its type alone
+       matches every value of it) and `unreachable_useless` (every value a flagged branch matches
+       an earlier branch matches). The gap, a decidable predicate, is written up in §6. `Pat`
+       gets a written-out `BEq`, as `Ty` has, because the derived one is opaque to proofs.
      - **2b-3.** The oracle referees an unreachable disagreement with the full check: a
        `Rules.fullMatch` switch, a gap count in the totals, and a referee for the shape
        `model-accepts/compiler-rejects: Unreachable match branch`, which allows an allowlist

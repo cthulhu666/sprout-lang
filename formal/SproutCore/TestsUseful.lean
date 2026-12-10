@@ -49,7 +49,7 @@ def maybePair : List Pat := [tup2 pNothing .wild, tup2 .wild pNothing]
 #guard gap tab (.tup [maybeOf .int, maybeOf .int]) maybePair
 #guard !full tab (.tup [maybeOf .int, maybeOf .int]) maybePair
 
-/-- The same through one two-field constructor, no tuple: `Pr(Nothing, _) | Pr(_, Nothing)`. -/
+/-- The same through one two-field constructor, no tuple: `Pr Nothing _ | Pr _ Nothing`. -/
 def prGap : List Pat :=
   [.ctor "Pr" [pNothing, .wild], .ctor "Pr" [.wild, pNothing]]
 
@@ -82,7 +82,7 @@ def boolProduct : List Pat :=
 #guard full tab .unit [.unit]
 #guard full tab (.tup [.int, .str]) [tup2 (.var "a") .wild]
 
--- A constructor with a nested constructor column: `Pr(Nothing, _) | Pr(Just _, _)`.
+-- A constructor with a nested constructor column: `Pr Nothing _ | Pr (Just _) _`.
 #guard full tab (.adt "Pr" []) [.ctor "Pr" [pNothing, .wild], .ctor "Pr" [pJust .wild, .wild]]
 
 /-! ### Rejected: a value no branch matches -/
@@ -149,6 +149,17 @@ def fullCases : List (Ty × List Pat) := [
   (.adt "T" [], [.ctor "C" [.var "x"]]), (.adt "T" [], [.ctor "C" [.wild]]), (.adt "T" [], [])]
 
 #guard fullCases.all fun (t, ps) => !(full tab t ps && !covers tab t ps)
+
+-- A type with no constructor, which `checkTypes` rejects. `complete` holds of it vacuously, so
+-- `full` accepts what `covers` refuses: this is why `full_covers` assumes `Table.CtorsNe`.
+#guard !(checkTypes ⟨[.typeD "V" [] []]⟩).toBool
+
+def tabE : Table := { types := [{ name := "V", nparams := 0, ctors := [] }] }
+
+#guard full tabE (.tup [.adt "V" [], .bool]) [tup2 .wild (pb true)]
+#guard !covers tabE (.tup [.adt "V" [], .bool]) [tup2 .wild (pb true)]
+#guard full tabE (.adt "V" []) []
+#guard !covers tabE (.adt "V" []) []
 
 /-! ### Values: `matches`, `ValTy`, `PatTy` -/
 

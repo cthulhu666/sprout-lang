@@ -132,7 +132,7 @@ Legend:
   canonicalization time so the comparison is exact.
 - [ ] `P3` **Full Maranget usefulness matrix for product exhaustiveness.**
   `(true,true)|(false,false)` on `(Bool,Bool)` is not yet rejected; sound to over-accept per spec
-  §5.5.
+  §5.5. Reference check: `SproutCore.Useful.full` (`formal/SproutCore/Useful.lean`).
 - [ ] `P3` **The `_`-drops-linear check reads constructor coverage from the pattern alone.**
   `linear_check.pattern_takes` takes a constructor only when every sub-pattern is irrefutable by
   shape (`ast.pattern_irrefutable`), so `| Filled (Box t) -> drop_tok(t) | _ -> 0` is rejected:

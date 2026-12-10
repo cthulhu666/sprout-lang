@@ -172,7 +172,30 @@ inductive Pat where
   | unit
   | tup (ps : List Pat)
   | ctor (name : String) (args : List Pat)
-  deriving BEq, Repr, Inhabited
+  deriving Repr, Inhabited
+
+/-! `Pat` has the same problem as `Ty` (above): `covers` and `branchUnreachable` compare literal
+patterns with `==`, and `SproutCore.Covers` needs to know what that returns. -/
+
+mutual
+def Pat.beq : Pat → Pat → Bool
+  | .wild, .wild => true
+  | .var a, .var b => a == b
+  | .int a, .int b => a == b
+  | .bool a, .bool b => a == b
+  | .str a, .str b => a == b
+  | .unit, .unit => true
+  | .tup as, .tup bs => Pat.beqList as bs
+  | .ctor c as, .ctor d bs => c == d && Pat.beqList as bs
+  | _, _ => false
+
+def Pat.beqList : List Pat → List Pat → Bool
+  | [], [] => true
+  | a :: as, b :: bs => Pat.beq a b && Pat.beqList as bs
+  | _, _ => false
+end
+
+instance : BEq Pat := ⟨Pat.beq⟩
 
 mutual
 
