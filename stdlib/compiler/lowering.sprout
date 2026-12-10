@@ -974,9 +974,9 @@ fn lower_expr(te: typed_ast.TypedExpr, ctx: LowerCtx) -> typed_ast.TypedExpr =
       typed_ast.THandle(lower_expr(operand, ctx), label, list_map(lower_handle_branch(_, ctx), branches), t, pos)
 
 fn lower_handle_branch(b: typed_ast.THandleBranch, ctx: LowerCtx) -> typed_ast.THandleBranch =
-  let typed_ast.THandleBranch op params body = b
+  let typed_ast.THandleBranch op params body pos = b
   in typed_ast.THandleBranch(op, params,
-       lower_expr(body, ctx_with_bound(typed_ast.handle_branch_param_names(b), ctx)))
+       lower_expr(body, ctx_with_bound(typed_ast.handle_branch_param_names(b), ctx)), pos)
 
 # expand_call_args: lower user args first (in order), then append expanded TDict
 # witness args at the end.  This matches Python typeclass_lowering.py which also

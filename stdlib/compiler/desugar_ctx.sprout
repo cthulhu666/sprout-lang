@@ -55,7 +55,24 @@ fn build_fn_sig_index_loop(decls: List ast.Decl, acc: Dict String (List (Maybe S
       match d with
       | ast.FnDecl name params _ _ _ _ _ _ ->
           build_fn_sig_index_loop(rest, dict_set(name, extract_param_type_names(params), acc))
+      | ast.EffectDecl label ops _ ->
+          build_fn_sig_index_loop(rest, list_fold(\ (a, op) -> index_effect_op(label, op, a), acc, ops))
       | _ -> build_fn_sig_index_loop(rest, acc)
+
+# An operation's result type name, under a key no function name can equal (it holds a space),
+# so a `handle` branch finds its expected type by effect label and operation name.
+fn index_effect_op(label: String, op: ast.EffectOp, acc: Dict String (List (Maybe String))) -> Dict String (List (Maybe String)) =
+  let ast.EffectOp name _ result _ = op
+  in dict_set(effect_op_key(label, name), [type_texpr_to_maybe_name(result)], acc)
+
+fn effect_op_key(label: String, op: String) -> String =
+  "handle " ++ label ++ "." ++ string.after_last_dot(op)
+
+# The expected type name of a branch body: its operation's result type, `Nothing` if unknown.
+fn handle_branch_expected(label: String, op: String, fn_idx: Dict String (List (Maybe String))) -> Maybe String =
+  match dict_get(effect_op_key(label, op), fn_idx) with
+  | Just [result | _] -> result
+  | _ -> Nothing
 
 fn extract_param_type_names(params: List ast.Param) -> List (Maybe String) =
   match params with
@@ -142,6 +159,10 @@ fn desugar_expr_i(expr: ast.Expr, expected: Maybe String, fn_idx: Dict String (L
         | ast.LetBindExpr pat value els body pos ->
             ast.LetBindExpr(pat, desugar_expr_no_ctx_i(value, fn_idx), desugar_let_else_i(els, expected, fn_idx),
                             desugar_expr_i(body, expected, fn_idx), pos)
+        # A `handle` has its operand's value.
+        | ast.HandleExpr operand label branches pos ->
+            ast.HandleExpr(desugar_expr_i(operand, expected, fn_idx), label,
+                           list_map(desugar_handle_branch_i(label, _, fn_idx), branches), pos)
         | _ -> desugar_ctx_leaf_i(expr, exp_name, fn_idx)
       else
         desugar_expr_no_ctx_i(expr, fn_idx)
@@ -232,12 +253,13 @@ fn desugar_expr_no_ctx_i(expr: ast.Expr, fn_idx: Dict String (List (Maybe String
   | ast.TryExpr operand pos -> ast.TryExpr(desugar_expr_no_ctx_i(operand, fn_idx), pos)
   | ast.HandleExpr operand label branches pos ->
       ast.HandleExpr(desugar_expr_no_ctx_i(operand, fn_idx), label,
-                     list_map(desugar_handle_branch_i(_, fn_idx), branches), pos)
+                     list_map(desugar_handle_branch_i(label, _, fn_idx), branches), pos)
   | _ -> expr
 
-fn desugar_handle_branch_i(b: ast.HandleBranch, fn_idx: Dict String (List (Maybe String))) -> ast.HandleBranch =
+# A branch body has its operation's result type as its expected type.
+fn desugar_handle_branch_i(label: String, b: ast.HandleBranch, fn_idx: Dict String (List (Maybe String))) -> ast.HandleBranch =
   let ast.HandleBranch op params body pos = b
-  in ast.HandleBranch(op, params, desugar_expr_no_ctx_i(body, fn_idx), pos)
+  in ast.HandleBranch(op, params, desugar_expr_i(body, handle_branch_expected(label, op, fn_idx), fn_idx), pos)
 
 fn desugar_comprehension_gens_i(gens: List ast.ComprehensionGen, fn_idx: Dict String (List (Maybe String))) -> List ast.ComprehensionGen =
   match gens with
@@ -505,6 +527,7 @@ fn find_redundant_expr(expr: ast.Expr, expected: Maybe String, fn_idx: Dict Stri
             list_append(find_redundant_no_ctx(scrut, fn_idx), find_redundant_branches(branches, expected, fn_idx))
         | ast.LetBindExpr pat value els body pos ->
             find_redundant_expr(ast.let_bind_match(pat, value, els, body, pos), expected, fn_idx)
+        | ast.HandleExpr operand label branches _ -> find_redundant_handle(operand, expected, label, branches, fn_idx)
         | _ -> find_redundant_ctx_leaf(expr, exp_name, fn_idx)
       else
         find_redundant_no_ctx(expr, fn_idx)
@@ -583,10 +606,20 @@ fn find_redundant_no_ctx(expr: ast.Expr, fn_idx: Dict String (List (Maybe String
   | ast.LetBindExpr pat value els body pos ->
       find_redundant_no_ctx(ast.let_bind_match(pat, value, els, body, pos), fn_idx)
   | ast.TryExpr operand _ -> find_redundant_no_ctx(operand, fn_idx)
-  | ast.HandleExpr operand _ branches _ ->
-      list_append(find_redundant_no_ctx(operand, fn_idx),
-                  find_redundant_exprs_no_ctx(list_map(ast.handle_branch_body, branches), fn_idx))
+  | ast.HandleExpr operand label branches _ -> find_redundant_handle(operand, Nothing, label, branches, fn_idx)
   | _ -> Nil
+
+# As `desugar_expr_i` reads a `handle`: the operand in the handle's context, each branch body in
+# its operation's result.
+fn find_redundant_handle(operand: ast.Expr, expected: Maybe String, label: String, branches: List ast.HandleBranch,
+                         fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
+  find_redundant_expr(operand, expected, fn_idx)
+    ++ list_flat_map(\b -> find_redundant_handle_branch(label, b, fn_idx), branches)
+
+fn find_redundant_handle_branch(label: String, b: ast.HandleBranch,
+                                fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
+  let ast.HandleBranch op _ body _ = b
+  in find_redundant_expr(body, handle_branch_expected(label, op, fn_idx), fn_idx)
 
 fn find_redundant_comprehension_gens(gens: List ast.ComprehensionGen, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match gens with

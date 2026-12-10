@@ -1,0 +1,17 @@
+module main
+
+# A line in the branch column that is not a branch ends the `handle`, and a `handle` is no
+# operand.
+
+effect Gfx
+  fn scale(x: Int) -> Int
+
+fn run() -> Int !{Gfx} =
+  handle frob() with Gfx
+  | scale(x) -> x
+  + 1
+#~^ ERROR
+
+fn frob() -> Int = 1
+
+fn main() -> Unit !{IO} = print("ok")

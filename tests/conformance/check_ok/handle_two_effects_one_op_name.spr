@@ -1,0 +1,19 @@
+module main
+
+# Two effects declare an operation of one name, one returning `Vec` and one `List`. Each branch
+# takes its own effect's result type, so neither list literal is converted by the other's.
+
+import effectfix.store as store
+
+effect Cache
+  fn items() -> List Int
+
+fn total() -> Int !{store.Store, Cache} =
+  vec_length(store.items()) + list_length(items())
+
+fn run() -> Int !{store.Store, Cache} =
+  handle (handle total() with store.Store
+          | items() -> [1, 2]) with Cache
+  | items() -> [3]
+
+fn main() -> Unit !{IO} = print("ok")

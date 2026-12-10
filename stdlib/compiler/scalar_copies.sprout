@@ -552,9 +552,9 @@ fn rewrite(e: typed_ast.TypedExpr, locals: Dict String Bool, rw: Rw) -> typed_as
                         list_map(rewrite_handle_branch(_, locals, rw), branches), ty(t, rw), pos)
 
 fn rewrite_handle_branch(b: typed_ast.THandleBranch, locals: Dict String Bool, rw: Rw) -> typed_ast.THandleBranch =
-  let typed_ast.THandleBranch op params body = b
+  let typed_ast.THandleBranch op params body pos = b
   in typed_ast.THandleBranch(op, list_map(\p -> (typed_ast.handle_param_name(p), ty(typed_ast.handle_param_type(p), rw)), params),
-                             rewrite(body, spec_keys.bind_names(typed_ast.handle_branch_param_names(b), locals), rw))
+                             rewrite(body, spec_keys.bind_names(typed_ast.handle_branch_param_names(b), locals), rw), pos)
 
 fn rewrite_field(f: typed_ast.TypedRecordField, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedRecordField =
   match f with

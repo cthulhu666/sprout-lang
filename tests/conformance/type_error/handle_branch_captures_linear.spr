@@ -1,0 +1,20 @@
+module main
+
+# A branch may run any number of times, so it cannot consume an owned linear value it did not
+# bind (effect-handlers-v0.md §6.4).
+
+type linear File = File Int
+
+effect Gfx
+  fn scale(x: Int) -> Int
+
+fn close(f: File) -> Int =
+  match f with
+  | File n -> n
+
+fn run(f: File) -> Int !{Gfx} =
+  handle scale(2) with Gfx
+  | scale(x) -> close(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

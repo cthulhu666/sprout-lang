@@ -1,0 +1,13 @@
+module main
+
+# A branch body has the operation's result as its expected type, as a function body has its
+# return type: a list literal for a `Vec` result converts (spec §5.5a).
+
+effect Store
+  fn items() -> Vec Int
+
+fn run() -> Int !{Store} =
+  handle vec_length(items()) with Store
+  | items() -> [1, 2]
+
+fn main() -> Unit !{IO} = print("ok")
