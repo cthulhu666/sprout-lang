@@ -1,0 +1,80 @@
+module main
+import stdlib.test (new_state, assert_true, assert_eq, summary)
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.ast as ast
+import stdlib.compiler.source as source
+import stdlib.fs as fs
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# Bundling a `handle` (docs/effect-handlers-v0.md §4.2): the label resolves through the effect
+# namespace, operation names stay as written, and a branch's parameters are local binders over
+# its body, renamed as a lambda's are.
+
+# The first branch's `label | op(params) | body-name`, or why there is none.
+fn first_branch(name: String, decls: List ast.Decl) -> String =
+  match find(\d -> decl_is(name, d), decls) with
+  | Just (ast.FnDecl _ _ _ _ _ _ (ast.HandleExpr _ label [ast.HandleBranch op params body _ | _] _) _) ->
+      label ++ " | " ++ op ++ "(" ++ string.join(",", params) ++ ") | " ++ body_name(body)
+  | Just _ -> "not a handle: " ++ name
+  | Nothing -> "no such declaration: " ++ name
+
+fn decl_is(name: String, d: ast.Decl) -> Bool =
+  match d with
+  | ast.FnDecl n _ _ _ _ _ _ _ -> n == name
+  | _ -> false
+
+# The name a body that is a bare variable reads, or a call's first argument, or its callee.
+fn body_name(e: ast.Expr) -> String =
+  match e with
+  | ast.VarExpr v _ -> v
+  | ast.CallExpr _ [arg | _] _ -> body_name(arg)
+  | ast.CallExpr callee _ _ -> body_name(callee)
+  | _ -> "other"
+
+fn bundled(src: String, path: String, stdlib_root: String) -> List ast.Decl !{IO} =
+  do
+    fs.write_text(path, src)
+    r <- bundler.bundle_file(source.FilePath(path), source.StdlibRoot(stdlib_root))
+    match r with
+    | bundler.BundleErr _ _ -> Nil
+    | bundler.BundleOk modules _ -> ast.flatten_modules(modules)
+
+let source_text: String = string.join("\n", [
+  "module demo",
+  "effect Gfx",
+  "  fn draw(x: Int) -> Unit",
+  "  fn shade(x: Int) -> Unit",
+  "fn renamed() -> Unit =",
+  "  handle draw(1) with Gfx",
+  "  | draw(str_len) -> print(int_to_string(str_len))",
+  "  | shade(x) -> print(int_to_string(x))",
+  "fn shadowing() -> Unit =",
+  "  handle draw(1) with Gfx",
+  "  | draw(renamed) -> print(int_to_string(renamed))",
+  "  | shade(x) -> print(int_to_string(x))",
+  "fn unshadowed() -> Unit =",
+  "  handle draw(1) with Gfx",
+  "  | draw(x) -> renamed()",
+  "  | shade(x) -> print(int_to_string(x))",
+  "fn main() -> Unit !{IO} = print(1)",
+  ""
+])
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match envvar.read("SPROUT_STDLIB_ROOT") with
+    | Nothing ->
+        assert_true(state, "SPROUT_STDLIB_ROOT is set (the suite cannot bundle without it)", false)
+    | Just stdlib_root ->
+        do
+          decls <- bundled(source_text, "/tmp/sprout_bundle_handle.spr", stdlib_root)
+          assert_true(state, "the probe module bundles", list_length(decls) > 0)
+          assert_eq(state, "the label is the declaring module's canonical name; the operation is as written; a parameter named like a prelude value is renamed at its binder and its use",
+            first_branch("demo.renamed", decls), "demo.Gfx | draw($l_str_len) | $l_str_len")
+          assert_eq(state, "a parameter shadows a top-level function of its name",
+            first_branch("demo.shadowing", decls), "demo.Gfx | draw(renamed) | renamed")
+          assert_eq(state, "a name that is no parameter still resolves to the module's function",
+            first_branch("demo.unshadowed", decls), "demo.Gfx | draw(x) | demo.renamed")
+    summary(state)

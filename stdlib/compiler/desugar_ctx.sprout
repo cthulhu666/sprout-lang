@@ -230,7 +230,14 @@ fn desugar_expr_no_ctx_i(expr: ast.Expr, fn_idx: Dict String (List (Maybe String
       ast.LetBindExpr(pat, desugar_expr_no_ctx_i(value, fn_idx), desugar_let_else_i(els, Nothing, fn_idx),
                       desugar_expr_no_ctx_i(body, fn_idx), pos)
   | ast.TryExpr operand pos -> ast.TryExpr(desugar_expr_no_ctx_i(operand, fn_idx), pos)
+  | ast.HandleExpr operand label branches pos ->
+      ast.HandleExpr(desugar_expr_no_ctx_i(operand, fn_idx), label,
+                     list_map(desugar_handle_branch_i(_, fn_idx), branches), pos)
   | _ -> expr
+
+fn desugar_handle_branch_i(b: ast.HandleBranch, fn_idx: Dict String (List (Maybe String))) -> ast.HandleBranch =
+  let ast.HandleBranch op params body pos = b
+  in ast.HandleBranch(op, params, desugar_expr_no_ctx_i(body, fn_idx), pos)
 
 fn desugar_comprehension_gens_i(gens: List ast.ComprehensionGen, fn_idx: Dict String (List (Maybe String))) -> List ast.ComprehensionGen =
   match gens with
@@ -576,6 +583,9 @@ fn find_redundant_no_ctx(expr: ast.Expr, fn_idx: Dict String (List (Maybe String
   | ast.LetBindExpr pat value els body pos ->
       find_redundant_no_ctx(ast.let_bind_match(pat, value, els, body, pos), fn_idx)
   | ast.TryExpr operand _ -> find_redundant_no_ctx(operand, fn_idx)
+  | ast.HandleExpr operand _ branches _ ->
+      list_append(find_redundant_no_ctx(operand, fn_idx),
+                  find_redundant_exprs_no_ctx(list_map(ast.handle_branch_body, branches), fn_idx))
   | _ -> Nil
 
 fn find_redundant_comprehension_gens(gens: List ast.ComprehensionGen, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =

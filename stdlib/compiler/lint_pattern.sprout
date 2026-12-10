@@ -133,6 +133,15 @@ fn free_vars(e: ast.Expr, bound: Set String, acc: Set String) -> Set String =
   | ast.LetBindExpr pat value els body pos ->
       free_vars(ast.let_bind_match(pat, value, els, body, pos), bound, acc)
   | ast.TryExpr operand _ -> free_vars(operand, bound, acc)
+  | ast.HandleExpr operand _ branches _ ->
+      free_vars_handle_branches(branches, bound, free_vars(operand, bound, acc))
+
+# A branch's parameters scope over its body, as a lambda's do.
+fn free_vars_handle_branches(branches: List ast.HandleBranch, bound: Set String, acc: Set String) -> Set String =
+  match branches with
+  | [] -> acc
+  | [ast.HandleBranch _ params body _ | rest] ->
+      free_vars_handle_branches(rest, bound, free_vars(body, set_union(bound, names_to_set(params)), acc))
 
 # Pair two parameter lists, or refuse. A parameter's name is a binder and renames
 # freely; its ANNOTATION and its mode are shape, because substituting one lambda
@@ -342,6 +351,10 @@ fn alpha_eq_heads(a: ast.Expr, b: ast.Expr, r: Ren) -> Bool =
       (match b with
        | ast.TryExpr bo _ -> alpha_eq(ao, bo, r)
        | _ -> false)
+  | ast.HandleExpr ao al abr _ ->
+      (match b with
+       | ast.HandleExpr bo bl bbr _ -> al == bl && alpha_eq(ao, bo, r) && alpha_eq_handle_branches(abr, bbr, r)
+       | _ -> false)
 
 # Pair two binder lists positionally. Differing lengths are not alpha-equivalent.
 fn bind_names(ls: List String, rs: List String, r: Ren) -> Maybe Ren =
@@ -387,6 +400,19 @@ fn alpha_eq_branches(as_: List ast.MatchBranch, bs: List ast.MatchBranch, r: Ren
            | Nothing -> false
            | Just r2 -> alpha_eq(abody, bbody, r2)) &&
           alpha_eq_branches(arest, brest, r)
+
+fn alpha_eq_handle_branches(as_: List ast.HandleBranch, bs: List ast.HandleBranch, r: Ren) -> Bool =
+  match as_ with
+  | [] -> (match bs with | [] -> true | _ -> false)
+  | [ast.HandleBranch aop aps abody _ | arest] ->
+      match bs with
+      | [] -> false
+      | [ast.HandleBranch bop bps bbody _ | brest] ->
+          aop == bop &&
+          (match bind_names(aps, bps, r) with
+           | Nothing -> false
+           | Just r2 -> alpha_eq(abody, bbody, r2)) &&
+          alpha_eq_handle_branches(arest, brest, r)
 
 fn alpha_eq_fields(as_: List ast.RecordField, bs: List ast.RecordField, r: Ren) -> Bool =
   match as_ with
@@ -619,10 +645,11 @@ fn go_heads(p: ast.Expr, s: ast.Expr, holes: List String, st: MState) -> Maybe M
                        set_union(st.bound, names_to_set(ast.param_names(sps)))))
        | _ -> Nothing)
   # A pattern derived from a combinator is a single expression over `match` and
-  # `if` (§5.3), so these three never carry a hole and are compared literally.
+  # `if` (§5.3), so these never carry a hole and are compared literally.
   | ast.StringTemplateExpr _ _ -> keep(holeless_alpha_eq(p, s, holes, st.ren), st)
   | ast.DoExpr _ _ -> keep(holeless_alpha_eq(p, s, holes, st.ren), st)
   | ast.ComprehensionExpr _ _ _ -> keep(holeless_alpha_eq(p, s, holes, st.ren), st)
+  | ast.HandleExpr _ _ _ _ -> keep(holeless_alpha_eq(p, s, holes, st.ren), st)
   | ast.TryExpr po _ ->
       (match s with
        | ast.TryExpr so _ -> go(po, so, holes, st)

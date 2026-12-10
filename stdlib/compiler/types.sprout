@@ -320,7 +320,7 @@ export let alias_param_prefix: String = "__aliasparam__"
 #   @linbound:<fn, extern, method or constructor>  @boundname:<tyvar id>
 #   @sig:<fn>                       @sigbound:<fn>            @toplet:<let>
 #   @instbound:<class>:<head>[/<method>]  @unpack:<ctor>:<pattern offset>
-#   @ctors:<TypeName>              @opens:<module>
+#   @ctors:<TypeName>              @opens:<module>    @effectops:<label>
 export let class_marker_tag: String = "@class:"
 export let fwd_marker_tag: String = "@fwd:"
 export let super_marker_tag: String = "@super:"
@@ -449,6 +449,16 @@ export fn ctors_marker_key(tname: String) -> String = "@ctors:" ++ tname
 export fn ctors_marker(names: List String) -> Scheme = linear_bound_marker(names)
 
 export fn ctors_of(marker: Scheme) -> List String = scheme_vars(marker)
+
+# An effect's operations in declaration order, by canonical name, keyed by the canonical
+# label: what `handle` checks its branches against. The names ride as the scheme's
+# variables, as `@ctors:` does; each operation's own scheme is bound under its name. A
+# label with no operations still has the marker, so its absence means "not an effect".
+export fn effect_ops_marker_key(label: String) -> String = "@effectops:" ++ label
+
+export fn effect_ops_marker(names: List String) -> Scheme = linear_bound_marker(names)
+
+export fn effect_ops_of(marker: Scheme) -> List String = scheme_vars(marker)
 
 export fn type_mentions_skolem(t: Type) -> Bool =
   match t with

@@ -1,0 +1,17 @@
+module main
+
+# effect-handlers-v0.md §6.8: a handler names every operation of a three-operation effect.
+# The function declares the label: a `handle` does not remove it from the row yet.
+
+effect Gfx
+  fn frames() -> Int
+  fn draw(x: Int, y: Int) -> Unit
+  fn clear() -> Unit
+
+fn run() -> Int !{Gfx} =
+  handle frames() with Gfx
+  | frames() -> 3
+  | draw(x, y) -> ()
+  | clear() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,13 @@
+module main
+
+# A branch's value is the operation's result (§6.8).
+
+effect Gfx
+  fn frames() -> Int
+
+fn run() -> Int !{Gfx} =
+  handle frames() with Gfx
+  | frames() -> "none"
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

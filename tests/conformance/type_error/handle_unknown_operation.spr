@@ -1,0 +1,16 @@
+module main
+
+# A branch names an operation of the handled effect (effect-handlers-v0.md §6.8).
+
+effect Gfx
+  fn frames() -> Int
+  fn draw(x: Int) -> Unit
+
+fn run() -> Int !{Gfx} =
+  handle frames() with Gfx
+  | frames() -> 0
+  | draw(x) -> ()
+  | clear() -> ()
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

@@ -188,5 +188,19 @@ fn main() -> Unit !{IO} =
       formatter.format_source("effect Gfx\n  fn draw(x:Int,y:Int)->Unit\n"),
       "effect Gfx\n  fn draw(x: Int, y: Int) -> Unit\n"),
     check_eq("a formatted effect declaration lints clean",
-      issue_count("effect Gfx\n  fn draw(x: Int) -> Unit\n"), 0)
+      issue_count("effect Gfx\n  fn draw(x: Int) -> Unit\n"), 0),
+
+    # A `handle` branch names an operation and calls it with its parameters; a constructor pattern
+    # after `|` keeps its space (docs/effect-handlers-v0.md §4.2).
+    check_eq("handle round-trips",
+      formatter.format_source("fn f() -> Int =\n  handle g(1) with gfx.Gfx\n  | draw(x, y) -> x + y\n  | frames() -> 2\n"),
+      "fn f() -> Int =\n  handle g(1) with gfx.Gfx\n  | draw(x, y) -> x + y\n  | frames() -> 2\n"),
+    check_eq("handle branch operations are tight",
+      formatter.format_source("  handle g() with Gfx\n  | draw (x, y) -> 1\n  | frames () -> 2\n"),
+      "  handle g() with Gfx\n  | draw(x, y) -> 1\n  | frames() -> 2\n"),
+    check_eq("a constructor pattern keeps its space",
+      formatter.format_source("  match m with\n  | Just(x) -> x\n  | ast.Foo(y) -> y\n"),
+      "  match m with\n  | Just (x) -> x\n  | ast.Foo (y) -> y\n"),
+    check_eq("a formatted handle lints clean",
+      issue_count("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x) -> x\n"), 0)
   ])

@@ -1,0 +1,16 @@
+module main
+
+# Every operation of the effect has a branch; the error names each one without (§6.8).
+
+effect Gfx
+  fn frames() -> Int
+  fn draw(x: Int) -> Unit
+  fn clear() -> Unit
+
+fn run() -> Int !{Gfx} =
+  handle frames() with Gfx
+  | frames() -> 0
+  | draw(x) -> ()
+  | clear() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

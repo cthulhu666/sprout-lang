@@ -1,0 +1,1 @@
+`x` is bound more than once in the parameters of `draw`; rename one, or use `_` for the one you do not read

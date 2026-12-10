@@ -1,0 +1,14 @@
+module main
+
+effect Gfx
+  fn frames() -> Int
+
+fn run(c: Bool) -> Int =
+  handle match c with
+#~^ ERROR
+         | true -> 1
+         | false -> 2
+  with Gfx
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print(run(true))

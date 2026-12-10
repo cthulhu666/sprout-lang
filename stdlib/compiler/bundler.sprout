@@ -2279,6 +2279,16 @@ fn qualify_expr(ctx: ResolveCtx, scope: List String, expr: ast.Expr) -> ast.Expr
                       qualify_let_else(ctx, scope, els),
                       qualify_expr(ctx, list_append(ast.pattern_names(pat), scope), body), pos)
   | ast.TryExpr operand pos -> ast.TryExpr(qualify_expr(ctx, scope, operand), pos)
+  # The label resolves as one in `!{..}` does; operation names stay as written, since they are
+  # looked up in the effect's own operations.
+  | ast.HandleExpr operand label branches pos ->
+      ast.HandleExpr(qualify_expr(ctx, scope, operand), qualify_effect_label(ctx, label),
+                     list_map(qualify_handle_branch(ctx, scope, _), branches), pos)
+
+fn qualify_handle_branch(ctx: ResolveCtx, scope: List String, b: ast.HandleBranch) -> ast.HandleBranch =
+  let ast.HandleBranch op params body pos = b
+  in ast.HandleBranch(op, list_map(local_name(ctx, _), params),
+                      qualify_expr(ctx, list_append(params, scope), body), pos)
 
 # Each generator's pattern scopes over its own guards, every later generator's
 # source and guards, and (via the returned final scope) the element expr.
@@ -2683,6 +2693,9 @@ fn unresolved_in_expr(e: ast.Expr, declared: Dict String String) -> Maybe String
   | ast.LetBindExpr pat value els body pos ->
       unresolved_in_expr(ast.let_bind_match(pat, value, els, body, pos), declared)
   | ast.TryExpr operand _ -> unresolved_in_expr(operand, declared)
+  | ast.HandleExpr operand label branches _ ->
+      maybe_or_else(unresolved_in_labels([label], declared),
+                    unresolved_in_exprs(Cons(operand, list_map(ast.handle_branch_body, branches)), declared))
   | _ -> Nothing
 
 fn unresolved_in_comprehension_gens(gens: List ast.ComprehensionGen, declared: Dict String String) -> Maybe String =

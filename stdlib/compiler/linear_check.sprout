@@ -671,6 +671,31 @@ fn lin_consumed(e: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
   | typed_ast.TMatch scrut arms _ p -> lin_match(scrut, arms, p, sc, env)
   | typed_ast.TDo steps _ _ -> lin_do(steps, sc, env)
   | typed_ast.TLambda params body lam_type p -> lin_lambda(params, body, lam_type, p, sc, env)
+  | typed_ast.THandle operand _ branches _ p -> lin_handle(operand, branches, p, sc, env)
+
+# The operand is walked as a consumed expression; each branch body is walked as a lambda body,
+# so a branch capturing a linear value is rejected as a closure capturing one is.
+fn lin_handle(operand: typed_ast.TypedExpr, branches: List typed_ast.THandleBranch,
+              p: source.SourcePos, sc: LinScope, env: LinEnv) -> LinRes =
+  match lin_consumed(operand, sc, env) with
+  | LinErr ep m -> LinErr(ep, m)
+  | LinOk c b ->
+      match lin_handle_branches(branches, p, sc, env) with
+      | LinErr ep m -> LinErr(ep, m)
+      | LinOk _ _ -> LinOk(c, b)
+
+fn lin_handle_branches(branches: List typed_ast.THandleBranch, p: source.SourcePos,
+                       sc: LinScope, env: LinEnv) -> LinRes =
+  match branches with
+  | Nil -> LinOk(Nil, Nil)
+  | [br | rest] ->
+      let typed_ast.THandleBranch _ params body = br
+      in match lin_lambda_body(body, p, list_map(handle_branch_param, params), Nil, sc, env, LamWritten) with
+         | LinErr ep m -> LinErr(ep, m)
+         | LinOk _ _ -> lin_handle_branches(rest, p, sc, env)
+
+fn handle_branch_param(prm: (String, types.Type)) -> ast.Param =
+  ast.Param(typed_ast.handle_param_name(prm), Nothing, ast.ModeDefault)
 
 # A bare reference in a CONSUMING position: a `consuming`/unmodified argument, a
 # do-`let` or `<-` right-hand side, or return position. This consumes whatever
@@ -2505,6 +2530,22 @@ fn esc_value(p: String, k: EscKind, e: typed_ast.TypedExpr, sc: EscScope) -> Lin
   | typed_ast.TCall callee args _ _ -> esc_call(p, k, callee, args, sc)
   | typed_ast.TDo steps _ _ -> esc_do(p, k, steps, sc)
   | typed_ast.TLambda params body _ _ -> esc_lambda(p, k, params, body)
+  | typed_ast.THandle operand _ branches _ _ ->
+      esc_after(esc_value(p, k, operand, sc), esc_handle_branches(p, k, branches))
+
+# A branch body is kept like a closure's: a mention of `p` in it escapes, unless a parameter
+# of the branch shadows `p`.
+fn esc_handle_branches(p: String, k: EscKind, branches: List typed_ast.THandleBranch) -> LinCheck =
+  match branches with
+  | Nil -> LinPass
+  | [br | rest] ->
+      let typed_ast.THandleBranch _ params body = br
+      in if list_member(p, list_map(typed_ast.handle_param_name, params))
+         then esc_handle_branches(p, k, rest)
+         else
+           match esc_value(p, k, body, InKeptClosure) with
+           | LinFail q m -> LinFail(q, m)
+           | LinPass -> esc_handle_branches(p, k, rest)
 
 fn esc_all(p: String, k: EscKind, es: List typed_ast.TypedExpr, sc: EscScope) -> LinCheck =
   match es with

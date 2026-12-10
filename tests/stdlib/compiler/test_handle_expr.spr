@@ -1,0 +1,204 @@
+import stdlib.test (new_state, assert_eq, assert_true, assert_false, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.ast as ast
+import stdlib.string as string
+
+# `handle` expressions (docs/effect-handlers-v0.md §4.2, spec §5.5a): the keyword at `match`'s
+# level, a postfix operand, a label after `with`, and `| op(params) -> expr` branches in the
+# layout of match arms.
+
+fn first_fn_body(src: String) -> Maybe ast.Expr =
+  let Ok toks = lexer.tokenize(src) else Nothing
+      Ok prog = parser.parse_program(toks) else Nothing
+      ast.Program([ast.FnDecl _ _ _ _ _ _ body _ | _]) _ = prog else Nothing
+  in Just(body)
+
+fn error_of(src: String) -> String =
+  match lexer.tokenize(src) with
+  | Err _ -> "lex error"
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err (parser.ParseError msg _) -> msg
+      | Ok _ -> ""
+
+fn operand_shape(e: ast.Expr) -> String =
+  match e with
+  | ast.VarExpr n _ -> n
+  | ast.CallExpr callee _ _ -> "call(" ++ operand_shape(callee) ++ ")"
+  | ast.GetFieldExpr base f _ -> "field(" ++ operand_shape(base) ++ ", " ++ f ++ ")"
+  | ast.RecordUpdateExpr base _ _ -> "update(" ++ operand_shape(base) ++ ")"
+  | ast.HandleExpr inner label _ _ -> "handle(" ++ operand_shape(inner) ++ " with " ++ label ++ ")"
+  | _ -> "other"
+
+fn branch_shape(b: ast.HandleBranch) -> String =
+  let ast.HandleBranch op params _ _ = b
+  in op ++ "(" ++ string.join(",", params) ++ ")"
+
+fn handle_shape_of(e: ast.Expr) -> String =
+  match e with
+  | ast.HandleExpr operand label branches _ ->
+      operand_shape(operand) ++ " with " ++ label ++ " | " ++ string.join(" ", list_map(branch_shape, branches))
+  | _ -> "not-handle"
+
+fn handle_shape(src: String) -> String =
+  match first_fn_body(src) with
+  | Just body -> handle_shape_of(body)
+  | Nothing -> "no-fn"
+
+# The first `do` step's expression, whatever kind of step it is.
+fn first_step_shape(src: String) -> String =
+  match first_fn_body(src) with
+  | Just (ast.DoExpr [ast.DoExprStep e | _] _) -> handle_shape_of(e)
+  | Just (ast.DoExpr [ast.DoBindStep _ e | _] _) -> handle_shape_of(e)
+  | Just (ast.DoExpr [ast.DoLetStep _ e | _] _) -> handle_shape_of(e)
+  | _ -> "not-do"
+
+fn first_fn_arg_shape(src: String) -> String =
+  match first_fn_body(src) with
+  | Just (ast.CallExpr _ [arg | _] _) -> handle_shape_of(arg)
+  | _ -> "not-call"
+
+fn step_count(src: String) -> Int =
+  match first_fn_body(src) with
+  | Just (ast.DoExpr steps _) -> list_length(steps)
+  | _ -> -1
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    let operand_msg = "the operand of `handle` must be a name, a field, a call or a parenthesised expression; put this one in parentheses: `handle (…) with …`"
+        with_paren_msg = "`with (` after the operand of `handle` would read as a record update; parenthesise the update: `handle (e with (…)) with Label`"
+        branch_msg = "a branch of `handle` is `| operation(parameter, …) -> expression`, with an unqualified lower-case operation name"
+
+    # One branch and three, with and without parameters.
+    assert_eq(state, "handle: one branch",
+      handle_shape("fn f() -> Int =\n  handle g() with Gfx\n  | frames() -> 1"),
+      "call(g) with Gfx | frames()")
+    assert_eq(state, "handle: three branches, in order",
+      handle_shape("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x, y) -> 1\n  | blit(s) -> 2\n  | frames() -> 3"),
+      "call(g) with Gfx | draw(x,y) blit(s) frames()")
+    assert_eq(state, "handle: a qualified label",
+      handle_shape("fn f() -> Int =\n  handle g() with gfx.Gfx\n  | frames() -> 1"),
+      "call(g) with gfx.Gfx | frames()")
+
+    # The operand is a postfix expression.
+    assert_eq(state, "handle: a name operand",
+      handle_shape("fn f(t: Int) -> Int =\n  handle t with Gfx\n  | frames() -> 1"),
+      "t with Gfx | frames()")
+    assert_eq(state, "handle: a field operand",
+      handle_shape("fn f(cfg: Int) -> Int =\n  handle cfg.frame with Gfx\n  | frames() -> 1"),
+      "cfg.frame with Gfx | frames()")
+    assert_eq(state, "handle: a field read off a call",
+      handle_shape("fn f() -> Int =\n  handle g().frame with Gfx\n  | frames() -> 1"),
+      "field(call(g), frame) with Gfx | frames()")
+    assert_eq(state, "handle: a call with arguments",
+      handle_shape("fn f() -> Int =\n  handle g(1, h(2)) with Gfx\n  | frames() -> 1"),
+      "call(g) with Gfx | frames()")
+    assert_eq(state, "handle: a parenthesised infix operand",
+      handle_shape("fn f(a: Int) -> Int =\n  handle (a + 1) with Gfx\n  | frames() -> 1"),
+      "other with Gfx | frames()")
+    assert_eq(state, "handle: a parenthesised record update",
+      handle_shape("fn f(p: P) -> Int =\n  handle (p with (x = 1)) with Gfx\n  | frames() -> 1"),
+      "update(p) with Gfx | frames()")
+    assert_eq(state, "handle: a parenthesised handle",
+      handle_shape("fn f() -> Int =\n  handle (handle g() with Inner\n          | a() -> 1) with Outer\n  | b() -> 2"),
+      "handle(call(g) with Inner) with Outer | b()")
+    assert_eq(state, "handle: a name that begins with `with`",
+      handle_shape("fn f(with_x: Int) -> Int =\n  handle with_x with Gfx\n  | frames() -> 1"),
+      "with_x with Gfx | frames()")
+
+    # Layout: the branches follow `match`'s rules.
+    assert_eq(state, "handle: branches on one line",
+      handle_shape("fn f() -> Int =\n  handle g() with Gfx | draw(x) -> 1 | frames() -> 2"),
+      "call(g) with Gfx | draw(x) frames()")
+    assert_eq(state, "handle: branches indented past the head",
+      handle_shape("fn f() -> Int =\n  handle g() with Gfx\n    | draw(x) -> 1\n    | frames() -> 2"),
+      "call(g) with Gfx | draw(x) frames()")
+    assert_eq(state, "handle: a branch body on its own line",
+      handle_shape("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x) ->\n      x + 1\n  | frames() -> 2"),
+      "call(g) with Gfx | draw(x) frames()")
+    assert_eq(state, "handle: a branch body may be a match",
+      handle_shape("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x) ->\n      match x with\n      | 1 -> 1\n      | _ -> 2\n  | frames() -> 2"),
+      "call(g) with Gfx | draw(x) frames()")
+    assert_eq(state, "handle: a handle in a branch body",
+      handle_shape("fn f() -> Int =\n  handle g() with Outer\n  | a() ->\n      handle h() with Inner\n      | b() -> 1\n  | c() -> 2"),
+      "call(g) with Outer | a() c()")
+    assert_eq(state, "handle: as a function body at the top level",
+      handle_shape("fn f() -> Int = handle g() with Gfx | frames() -> 1"),
+      "call(g) with Gfx | frames()")
+    assert_eq(state, "handle: as an argument",
+      first_fn_arg_shape("fn f() -> Int =\n  k((handle g() with Gfx | frames() -> 1), 2)"),
+      "call(g) with Gfx | frames()")
+
+    # Inside a `do` block.
+    assert_eq(state, "handle: as a do statement",
+      first_step_shape("fn f() -> Int =\n  do\n    handle g() with Gfx\n    | frames() -> 1\n    h()"),
+      "call(g) with Gfx | frames()")
+    assert_eq(state, "handle: the step after it still parses",
+      step_count("fn f() -> Int =\n  do\n    handle g() with Gfx\n    | frames() -> 1\n    h()"), 2)
+    assert_eq(state, "handle: as a do bind",
+      first_step_shape("fn f() -> Int =\n  do\n    x <- handle g() with Gfx\n         | frames() -> 1\n    x"),
+      "call(g) with Gfx | frames()")
+    assert_eq(state, "handle: as a do let",
+      first_step_shape("fn f() -> Int =\n  do\n    let x = handle g() with Gfx\n              | frames() -> 1\n    x"),
+      "call(g) with Gfx | frames()")
+
+    # Operands that are not postfix expressions.
+    assert_eq(state, "handle: an if operand needs parentheses",
+      error_of("fn f(c: Bool) -> Int =\n  handle if c then g() else h() with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a match operand needs parentheses",
+      error_of("fn f(c: Bool) -> Int =\n  handle match c with\n  | true -> g()\n  | false -> h() with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a do operand needs parentheses",
+      error_of("fn f() -> Int =\n  handle do g() with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a try operand needs parentheses",
+      error_of("fn f() -> Int =\n  handle try g() with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a handle operand needs parentheses",
+      error_of("fn f() -> Int =\n  handle handle g() with A with B\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a lambda operand needs parentheses",
+      error_of("fn f() -> Int =\n  handle \\x -> g(x) with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a negated operand needs parentheses",
+      error_of("fn f(n: Int) -> Int =\n  handle -n with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: an infix operand needs parentheses",
+      error_of("fn f(a: Int) -> Int =\n  handle a + 1 with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a pipe operand needs parentheses",
+      error_of("fn f(a: Int) -> Int =\n  handle a |> g with Gfx\n  | frames() -> 1"), operand_msg)
+    assert_eq(state, "handle: a missing operand",
+      error_of("fn f() -> Int =\n  handle with Gfx\n  | frames() -> 1"), operand_msg)
+
+    # `with (` directly after the operand is reserved for the update, as `try`'s is.
+    assert_eq(state, "handle: with ( after the operand",
+      error_of("fn f(p: P) -> Int =\n  handle p with (x = 1) with Gfx\n  | frames() -> 1"), with_paren_msg)
+    assert_eq(state, "handle: with ( after a call",
+      error_of("fn f(p: P) -> Int =\n  handle g(p) with (a) with Gfx\n  | frames() -> 1"), with_paren_msg)
+
+    # The rest of the shape.
+    assert_true(state, "handle: the label is required",
+      string.starts_with("Expected keyword with", error_of("fn f() -> Int =\n  handle g()\n  | frames() -> 1")))
+    assert_true(state, "handle: a lower-case label is no label",
+      string.starts_with("An effect name starts with an uppercase letter", error_of("fn f() -> Int =\n  handle g() with gfx\n  | frames() -> 1")))
+    assert_true(state, "handle: at least one branch",
+      string.starts_with("Expected a branch of `handle`", error_of("fn f() -> Int =\n  handle g() with Gfx\n\nfn h() -> Int = 1")))
+    assert_eq(state, "handle: a branch needs parentheses",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | frames -> 1"), branch_msg)
+    assert_eq(state, "handle: a branch names no constructor",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | Frames() -> 1"), branch_msg)
+    assert_eq(state, "handle: a branch names its operation unqualified",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | gfx.frames() -> 1"), branch_msg)
+    assert_eq(state, "handle: a branch takes no pattern",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | draw(Just(x)) -> 1"), branch_msg)
+    assert_eq(state, "handle: a branch takes no annotation",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x: Int) -> 1"), branch_msg)
+    assert_true(state, "handle: a branch needs its arrow",
+      string.starts_with("Expected ->", error_of("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x) = 1")))
+    assert_eq(state, "handle: a repeated parameter",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x, y, x) -> 1"),
+      "`x` is bound more than once in the parameters of `draw`; rename one, or use `_` for the one you do not read")
+    assert_false(state, "handle: the same parameter in two branches is fine",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x) -> 1\n  | blit(x) -> 2") != "")
+    assert_false(state, "handle: a wildcard parameter may repeat",
+      error_of("fn f() -> Int =\n  handle g() with Gfx\n  | draw(_, _) -> 1") != "")
+    assert_true(state, "handle: is a keyword, so no name",
+      error_of("fn f() -> Int =\n  let handle = 1\n  in handle") != "")
+
+    summary(state)

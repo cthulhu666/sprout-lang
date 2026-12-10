@@ -239,6 +239,12 @@ fn gather(e: typed_ast.TypedExpr, locals: Dict String Bool, ctx: Ctx, acc: List 
   | typed_ast.TRecord _ _ _ _ -> gather_all(typed_ast.children(e), locals, ctx, acc)
   | typed_ast.TGetField _ _ _ _ -> gather_all(typed_ast.children(e), locals, ctx, acc)
   | typed_ast.TRecordUpdate _ _ _ _ -> gather_all(typed_ast.children(e), locals, ctx, acc)
+  | typed_ast.THandle operand _ branches _ _ ->
+      list_fold(\ (a, b) -> gather_handle_branch(b, locals, ctx, a), gather(operand, locals, ctx, acc), branches)
+
+fn gather_handle_branch(b: typed_ast.THandleBranch, locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
+  gather(typed_ast.handle_branch_body(b),
+         spec_keys.bind_names(typed_ast.handle_branch_param_names(b), locals), ctx, acc)
 
 fn gather_all(es: List typed_ast.TypedExpr, locals: Dict String Bool, ctx: Ctx, acc: List Site) -> List Site =
   list_fold(\ (a, e) -> gather(e, locals, ctx, a), acc, es)
@@ -541,6 +547,14 @@ fn rewrite(e: typed_ast.TypedExpr, locals: Dict String Bool, rw: Rw) -> typed_as
   | typed_ast.TGetField base field t pos -> typed_ast.TGetField(rewrite(base, locals, rw), field, ty(t, rw), pos)
   | typed_ast.TRecordUpdate base fields t pos ->
       typed_ast.TRecordUpdate(rewrite(base, locals, rw), list_map(rewrite_field(_, locals, rw), fields), ty(t, rw), pos)
+  | typed_ast.THandle operand label branches t pos ->
+      typed_ast.THandle(rewrite(operand, locals, rw), label,
+                        list_map(rewrite_handle_branch(_, locals, rw), branches), ty(t, rw), pos)
+
+fn rewrite_handle_branch(b: typed_ast.THandleBranch, locals: Dict String Bool, rw: Rw) -> typed_ast.THandleBranch =
+  let typed_ast.THandleBranch op params body = b
+  in typed_ast.THandleBranch(op, list_map(\p -> (typed_ast.handle_param_name(p), ty(typed_ast.handle_param_type(p), rw)), params),
+                             rewrite(body, spec_keys.bind_names(typed_ast.handle_branch_param_names(b), locals), rw))
 
 fn rewrite_field(f: typed_ast.TypedRecordField, locals: Dict String Bool, rw: Rw) -> typed_ast.TypedRecordField =
   match f with

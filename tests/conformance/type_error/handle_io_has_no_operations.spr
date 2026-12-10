@@ -1,0 +1,10 @@
+module main
+
+# `IO` is built in and declares no operations, so there is nothing to handle.
+
+fn run() -> Unit !{IO} =
+  handle print("x") with IO
+#~^ ERROR
+  | print(s) -> ()
+
+fn main() -> Unit !{IO} = run()

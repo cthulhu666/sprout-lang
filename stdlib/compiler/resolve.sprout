@@ -937,6 +937,7 @@ fn resolve_expr(e: typed_ast.TypedExpr, kind: DeclKind, fwd_keys: Forwarded, tab
   | typed_ast.TRecord _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
   | typed_ast.TGetField _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
   | typed_ast.TRecordUpdate _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
+  | typed_ast.THandle _ _ _ _ _ -> resolve_children(e, kind, fwd_keys, tables)
 
 # Children left to right, as typed_ast.children lists them; the first error stops
 # the walk.

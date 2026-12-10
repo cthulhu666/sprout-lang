@@ -13,9 +13,9 @@ Current status (2026-08-18):
 2. layout-sensitive tokens are external scanner hooks (`newline`, `indent`, `dedent`)
 3. `src/scanner.c` implements them, and generated artifacts are checked in:
    `src/parser.c`, `src/grammar.json`, `src/node-types.json`
-4. `queries/highlights.scm` and `queries/tags.scm` exist; `test/corpus/effects.txt` is
-   the corpus `tree-sitter test` runs. `test/corpus/basic.txt` has no test-name headers,
-   so `tree-sitter test` does not read it
+4. `queries/highlights.scm` and `queries/tags.scm` exist; `test/corpus/effects.txt` and
+   `test/corpus/handle.txt` are the corpus `tree-sitter test` runs. `test/corpus/basic.txt`
+   has no test-name headers, so `tree-sitter test` does not read it
 
 Still open: indexer tests that confirm `.sprout` files produce graph nodes, and the
 `codebase-memory-mcp` extension entry — both live outside this repo.

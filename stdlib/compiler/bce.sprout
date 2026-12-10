@@ -675,6 +675,7 @@ fn own_binders(e: typed_ast.TypedExpr) -> List String =
   | typed_ast.TLambda ps _ _ _ -> ast.param_names(ps)
   | typed_ast.TMatch _ arms _ _ -> list_flat_map(arm_names, arms)
   | typed_ast.TDo steps _ _ -> list_flat_map(step_names, steps)
+  | typed_ast.THandle _ _ branches _ _ -> list_flat_map(typed_ast.handle_branch_param_names, branches)
   | _ -> Nil
 
 fn arm_names(arm: typed_ast.TypedMatchBranch) -> List String =

@@ -1,0 +1,1 @@
+`handle` of `Gfx` has no branch for `draw`, `clear` — add one `| operation(…) -> …` for each

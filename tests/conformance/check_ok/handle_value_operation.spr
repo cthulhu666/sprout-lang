@@ -1,0 +1,15 @@
+module main
+
+# A value-returning operation: the branch returns the operation's result, and the `handle`
+# has the operand's type.
+
+import stdlib.string as string
+
+effect Gfx
+  fn load(name: String) -> Int
+
+fn run() -> String !{Gfx} =
+  handle int_to_string(load("cube")) with Gfx
+  | load(name) -> string.length(name)
+
+fn main() -> Unit !{IO} = print("ok")

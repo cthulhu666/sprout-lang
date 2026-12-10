@@ -1,0 +1,11 @@
+module main
+
+effect Gfx
+  fn frames() -> Int
+
+fn run(n: Int) -> Int =
+  handle n + 1 with Gfx
+#~^ ERROR
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print(run(1))

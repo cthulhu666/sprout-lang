@@ -169,6 +169,11 @@ fn scan_children(e: typed_ast.TypedExpr, seen: Dict String Int, excess: Dict Str
   | typed_ast.TLambda _ body _ _ ->
       match scan(body, dict_empty(), excess) with
       | (_, x) -> (seen, x)
+  # A branch body may run any number of times, so it starts fresh as a lambda body does.
+  | typed_ast.THandle operand _ branches _ _ ->
+      match scan(operand, seen, excess) with
+      | (s, x) ->
+          (s, list_fold(\ (acc, b) -> arm_excess(typed_ast.handle_branch_body(b), dict_empty(), acc), x, branches))
   | _ -> scan_list(typed_ast.children(e), seen, excess)
 
 # Every arm starts from the same dominating `seen`; only the tally carries over.

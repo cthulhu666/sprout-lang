@@ -1,0 +1,12 @@
+module main
+
+# A `handle` does not yet remove its label from the row, so the function must still declare it.
+
+effect Gfx
+  fn frames() -> Int
+
+fn run() -> Int =
+  handle frames() with Gfx
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print("ok")

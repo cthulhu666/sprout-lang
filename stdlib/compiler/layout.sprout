@@ -43,12 +43,15 @@ type Frame =
   | FIf
   | FThen
   | FScrut
+  | FHandle
 
-# A block keyword seen, waiting for the token that opens its block.
+# A block keyword seen, waiting for the token that opens its block. A `handle` branch block
+# opens after the label that follows its `with`.
 type Opener =
   | OpenNone
   | OpenDo Int
   | OpenMatch
+  | OpenHandleLabel
   | OpenLet
   | OpenWhere
 
@@ -95,6 +98,7 @@ fn awaited(t: token.Token, stack: List Frame) -> Bool =
   | [FIf | _] -> token.is_keyword_token(t, "then")
   | [FThen | _] -> token.is_keyword_token(t, "else")
   | [FScrut | _] -> token.is_keyword_token(t, "with")
+  | [FHandle | _] -> token.is_keyword_token(t, "with")
   | _ -> false
 
 # A class or instance body opens at a line start, so a `fn` on the head line
@@ -143,6 +147,7 @@ fn open_pending(st: LState, t: token.Token) -> Opening =
       fresh = st with (pending = OpenNone)
   in match st.pending with
      | OpenNone -> NotOpened(st)
+     | OpenHandleLabel -> NotOpened(fresh with (pending = OpenMatch))
      | OpenDo do_line ->
          if pos.line == do_line || k <= open_threshold(st.stack) then NotOpened(empty_block(fresh, pos))
          else Opened(push_block(fresh, FDo(k), pos))
@@ -310,7 +315,7 @@ fn starts_step(t: token.Token) -> Bool =
   | token.TokenKeywordKind ->
       let w = token.token_text(t)
       in w == "let" || w == "if" || w == "match" || w == "do" || w == "true" || w == "false"
-         || w == "try"
+         || w == "try" || w == "handle"
   | token.TokenSymbolKind ->
       let s = token.token_text(t)
       in s == "\\" || s == "[" || s == "{" || s == "(" || s == "-" || s == "!"
@@ -323,7 +328,7 @@ fn expects_more(t: token.Token) -> Bool =
   match token.token_kind(t) with
   | token.TokenKeywordKind ->
       let w = token.token_text(t)
-      in w == "if" || w == "then" || w == "else" || w == "in" || w == "match" || w == "try"
+      in w == "if" || w == "then" || w == "else" || w == "in" || w == "match" || w == "try" || w == "handle"
   | token.TokenSymbolKind ->
       let s = token.token_text(t)
       in s == "->" || s == "=" || s == "<-" || s == "\\" || s == "+" || s == "-" || s == "*"
@@ -413,6 +418,7 @@ fn keyword_rule(tokens: Vec token.Token, i: Int, t: token.Token, w: String, befo
        if follows_operand(tokens, i) && guard_position(st.stack) then emit(close_matches(st, pos), t)
        else emit(st with (stack = Cons(FIf, st.stack)), t)
      else if w == "match" then emit(st with (stack = Cons(FScrut, st.stack)), t)
+     else if w == "handle" then emit(st with (stack = Cons(FHandle, st.stack)), t)
      else if w == "then" then emit(then_rule(st, pos), t)
      else if w == "else" then emit(else_rule(st, pos), t)
      else if w == "for" then emit(close_matches(st, pos), t)
@@ -560,6 +566,7 @@ fn let_open(stack: List Frame) -> Bool =
       | FIf -> let_open(rest)
       | FThen -> let_open(rest)
       | FScrut -> let_open(rest)
+      | FHandle -> let_open(rest)
       | _ -> false
 
 fn pop_through_let(st: LState, pos: source.SourcePos) -> LState =
@@ -601,6 +608,7 @@ fn guard_position(stack: List Frame) -> Bool =
       | FIf -> guard_position(rest)
       | FThen -> guard_position(rest)
       | FScrut -> guard_position(rest)
+      | FHandle -> guard_position(rest)
 
 fn follows_operand(tokens: Vec token.Token, i: Int) -> Bool =
   match vec_get(i - 1, tokens) with
@@ -624,25 +632,33 @@ fn close_matches(st: LState, pos: source.SourcePos) -> LState =
   | _ -> st
 
 # `with` after a `match` scrutinee opens the arms; `r with (f = …)` is a record
-# update and has no block.
+# update and has no block. After a `handle` operand it is always the handler's: the
+# branches open after the label that follows it.
 fn with_rule(tokens: Vec token.Token, i: Int, t: token.Token, st: LState) -> LState =
-  if record_update_at(tokens, i) || !(scrutinee_open(st.stack)) then emit(st, t)
-  else emit(drop_top(pop_to_scrutinee(st, pos_of(t))), t) with (pending = OpenMatch)
+  match waiting_marker(st.stack) with
+  | Nothing -> emit(st, t)
+  | Just FHandle -> emit(drop_top(pop_to_scrutinee(st, pos_of(t))), t) with (pending = OpenHandleLabel)
+  | Just _ ->
+      if record_update_at(tokens, i) then emit(st, t)
+      else emit(drop_top(pop_to_scrutinee(st, pos_of(t))), t) with (pending = OpenMatch)
 
 fn record_update_at(tokens: Vec token.Token, i: Int) -> Bool =
   match (vec_get(i + 1, tokens), vec_get(i + 2, tokens), vec_get(i + 3, tokens)) with
   | (Just a, Just b, Just c) -> is_symbol(a, "(") && is_ident(b) && is_symbol(c, "=")
   | _ -> false
 
-fn scrutinee_open(stack: List Frame) -> Bool =
+# The `match` or `handle` marker whose `with` has not come yet.
+fn waiting_marker(stack: List Frame) -> Maybe Frame =
   match stack with
-  | [FScrut | _] -> true
-  | [FMatch _ | rest] -> scrutinee_open(rest)
-  | _ -> false
+  | [FScrut | _] -> Just(FScrut)
+  | [FHandle | _] -> Just(FHandle)
+  | [FMatch _ | rest] -> waiting_marker(rest)
+  | _ -> Nothing
 
 fn pop_to_scrutinee(st: LState, pos: source.SourcePos) -> LState =
   match st.stack with
   | [FScrut | _] -> st
+  | [FHandle | _] -> st
   | Nil -> st
   | _ -> pop_to_scrutinee(pop_frame(st, pos), pos)
 
@@ -664,6 +680,7 @@ fn is_marker(f: Frame) -> Bool =
   | FIf -> true
   | FThen -> true
   | FScrut -> true
+  | FHandle -> true
   | _ -> false
 
 fn drop_markers(stack: List Frame) -> List Frame =

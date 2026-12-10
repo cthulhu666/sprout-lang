@@ -77,6 +77,10 @@ fn last_type_arg(t: types.Type) -> types.Type =
 
 export type TypedRecordField (..) = TypedRecordField String TypedExpr
 
+# One branch of a `handle`: the operation's bare name, each parameter with the type the
+# operation declares for it, and the body.
+export type THandleBranch (..) = THandleBranch String (List (String, types.Type)) TypedExpr
+
 # Resolved typeclass-dictionary evidence attached to a TDict node.
 # EvClasses: one block per effective class — the constraint's class followed by its
 #   transitive superclasses (the order lowering emits witnesses in).
@@ -118,6 +122,9 @@ export type TypedExpr (..) =
   # Functional record update: base value, updated fields (source order), result
   # record type (= base type).  docs/records-v0.md §4.4.
   | TRecordUpdate TypedExpr (List TypedRecordField) types.Type source.SourcePos
+  # `handle operand with label branches`: operand, canonical label, branches, the operand's
+  # type, position. docs/effect-handlers-v0.md §4.2.
+  | THandle TypedExpr String (List THandleBranch) types.Type source.SourcePos
 
 export fn typed_expr_type(e: TypedExpr) -> types.Type =
   match e with
@@ -142,6 +149,7 @@ export fn typed_expr_type(e: TypedExpr) -> types.Type =
   | TRecord _ _ t _ -> t
   | TGetField _ _ t _ -> t
   | TRecordUpdate _ _ t _ -> t
+  | THandle _ _ _ t _ -> t
 
 # Whether a call can do IO, read off the callee's type. A call performs the effect of every arrow
 # it CONSUMES, and `infer` records a declared effect on the innermost one — so a two-parameter
@@ -197,6 +205,7 @@ export fn typed_expr_pos(e: TypedExpr) -> source.SourcePos =
   | TRecord _ _ _ p -> p
   | TGetField _ _ _ p -> p
   | TRecordUpdate _ _ _ p -> p
+  | THandle _ _ _ _ p -> p
 
 # ---------------------------------------------------------------------------
 # Typed declarations
@@ -244,6 +253,7 @@ export fn children(e: TypedExpr) -> List TypedExpr =
   | TRecord _ fields _ _ -> list_map(field_value, fields)
   | TGetField base _ _ _ -> [base]
   | TRecordUpdate base fields _ _ -> [base] ++ list_map(field_value, fields)
+  | THandle operand _ branches _ _ -> [operand] ++ list_map(handle_branch_body, branches)
 
 # `e` rebuilt with `g` applied to each of children(e), in that order; the first
 # Err stops the walk. Exhaustive like children, and beside it so the two change
@@ -302,6 +312,10 @@ export fn traverse_children(g: TypedExpr -> Result err TypedExpr, e: TypedExpr) 
       let b = try g(base)
           fs = try traverse_list(traverse_field(g, _), fields)
       in Ok(TRecordUpdate(b, fs, t, p))
+  | THandle operand label branches t p ->
+      let o = try g(operand)
+          bs = try traverse_list(traverse_handle_branch(g, _), branches)
+      in Ok(THandle(o, label, bs, t, p))
 
 # Left to right, stopping at the first Err; tail recursive.
 fn traverse_list(g: a -> Result err b, xs: List a) -> Result err (List b) =
@@ -318,6 +332,11 @@ fn traverse_branch(g: TypedExpr -> Result err TypedExpr, b: TypedMatchBranch) ->
   let TypedMatchBranch pat body = b
       x = try g(body)
   in Ok(TypedMatchBranch(pat, x))
+
+fn traverse_handle_branch(g: TypedExpr -> Result err TypedExpr, b: THandleBranch) -> Result err THandleBranch =
+  let THandleBranch op params body = b
+      x = try g(body)
+  in Ok(THandleBranch(op, params, x))
 
 fn traverse_step(g: TypedExpr -> Result err TypedExpr, s: TypedDoStep) -> Result err TypedDoStep =
   match s with
@@ -373,6 +392,9 @@ export fn map_children_shared(g: TypedExpr -> Maybe TypedExpr, e: TypedExpr) -> 
   | TRecordUpdate base fields t p ->
       share2(base, g(base), fields, share_list(share_field(g, _), fields),
              \ (b, fs) -> TRecordUpdate(b, fs, t, p))
+  | THandle operand label branches t p ->
+      share2(operand, g(operand), branches, share_list(share_handle_branch(g, _), branches),
+             \ (o, bs) -> THandle(o, label, bs, t, p))
 
 # `build` applied to each part, or its changed replacement; `Nothing` when no part changed.
 fn share2(a: a, ma: Maybe a, b: b, mb: Maybe b, build: a -> b -> r) -> Maybe r =
@@ -401,6 +423,10 @@ fn share_branch(g: TypedExpr -> Maybe TypedExpr, b: TypedMatchBranch) -> Maybe T
   let TypedMatchBranch pat body = b
   in fmap(\x -> TypedMatchBranch(pat, x), g(body))
 
+fn share_handle_branch(g: TypedExpr -> Maybe TypedExpr, b: THandleBranch) -> Maybe THandleBranch =
+  let THandleBranch op params body = b
+  in fmap(\x -> THandleBranch(op, params, x), g(body))
+
 fn share_step(g: TypedExpr -> Maybe TypedExpr, s: TypedDoStep) -> Maybe TypedDoStep =
   match s with
   | TDoBindStep pat value mode -> fmap(\x -> TDoBindStep(pat, x, mode), g(value))
@@ -420,6 +446,23 @@ export fn is_var(name: String, e: TypedExpr) -> Bool =
 export fn branch_body(b: TypedMatchBranch) -> TypedExpr =
   match b with
   | TypedMatchBranch _ body -> body
+
+export fn handle_branch_body(b: THandleBranch) -> TypedExpr =
+  match b with
+  | THandleBranch _ _ body -> body
+
+export fn handle_param_name(p: (String, types.Type)) -> String =
+  let (name, _) = p
+  in name
+
+export fn handle_param_type(p: (String, types.Type)) -> types.Type =
+  let (_, t) = p
+  in t
+
+# The names a branch binds, `_` included, which binds nothing.
+export fn handle_branch_param_names(b: THandleBranch) -> List String =
+  match b with
+  | THandleBranch _ params _ -> list_map(handle_param_name, params)
 
 export fn step_value(s: TypedDoStep) -> TypedExpr =
   match s with
@@ -634,6 +677,10 @@ fn count_children(e: TypedExpr) -> Int =
   | TRecord _ fields _ _ -> count_fields(fields)
   | TGetField base _ _ _ -> count_expr(base)
   | TRecordUpdate base fields _ _ -> count_expr(base) + count_fields(fields)
+  | THandle operand _ branches _ _ -> count_expr(operand) + count_handle_branches(branches)
+
+fn count_handle_branches(branches: List THandleBranch) -> Int =
+  list_fold(\ (acc, b) -> acc + 1 + count_expr(handle_branch_body(b)), 0, branches)
 
 fn count_branches(branches: List TypedMatchBranch) -> Int =
   list_fold(\ (acc, b) -> acc + count_branch(b), 0, branches)

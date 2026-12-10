@@ -96,6 +96,8 @@ fn compute_free_vars(expr: typed_ast.TypedExpr, bound: Set String) -> Set String
   | typed_ast.TRecordUpdate base fields _ _ ->
       set_union(compute_free_vars(base, bound),
                 compute_free_vars_record_fields(fields, bound))
+  # A program with a `handle` declares or imports an effect, which the codegen gate refuses.
+  | typed_ast.THandle _ _ _ _ _ -> panic("ast_to_ir.compute_free_vars: THandle reached codegen (internal error)")
 
 # O(n * k * log(k)) where n = list length, k = expr size.
 fn compute_free_vars_list(exprs: List typed_ast.TypedExpr, bound: Set String) -> Set String =
@@ -1194,6 +1196,7 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
             else Err("ast_to_ir: unknown record type '" ++ rname ++ "'")
         build_update_args(entry.field_names, 0, fields, base_ssa, entry.tag, rname, entry.field_kinds,
                           params, env, idx1, base_lbl, base_ops, base_blocks, Nil, captures)
+  | typed_ast.THandle _ _ _ _ _ -> Err("ast_to_ir: `handle` is not compiled yet")
 
 # Emit a single IRMakeCtor op for a 0-arity boxed constructor reference (Nil,
 # custom enum constants, etc.).  Used by translate_expr's TVar case when the
@@ -1629,6 +1632,7 @@ fn find_capture_type(expr: typed_ast.TypedExpr, name: String) -> Maybe types.Typ
       match find_capture_type(base, name) with
       | Just t -> Just(t)
       | Nothing -> find_capture_type_fields(fields, name)
+  | typed_ast.THandle _ _ _ _ _ -> panic("ast_to_ir.find_capture_type: THandle reached codegen (internal error)")
 
 # O(n * k) where n = list length, k = expr size.
 fn find_capture_type_list(exprs: List typed_ast.TypedExpr, name: String) -> Maybe types.Type =
