@@ -24,5 +24,6 @@ import SproutCore.JudgmentLemmas
 import SproutCore.JudgmentExamples
 import SproutCore.Value
 import SproutCore.Useful
+import SproutCore.Covers
 import SproutCore.TestsUseful
 import SproutCore.Witnesses
