@@ -6,11 +6,14 @@ import SproutCore.Useful
 `covers` (spec §5.5) reads a match one column at a time; `full` (`SproutCore.Useful`) asks
 Maranget's question of the whole matrix. Here they meet.
 
-- `full_covers`: what `full` accepts, `covers` accepts, on every table `checkTypes` builds. So
-  `gap` is exactly `covers && !full`.
-- `covers_one_sound`, `unreachable_useless`: a pattern that covers its type on its own matches
-  every value of it, and so a branch `branchUnreachable` flags is useless: every value it matches
-  an earlier branch matches.
+- `full_covers`: what `full` accepts, `covers` accepts, on every table `checkTypes` builds (and
+  its covariant variant, `covariant_ctorsNe`). So `gap` is exactly `covers && !full`.
+- `covers_one_sound`: a pattern that covers its type on its own matches every value of it.
+- `unreachable_useless`: for a branch `p` that `branchUnreachable` flags after the branches
+  `prev`, every value of the type that `p` matches is matched by some branch of `prev`. It is a
+  statement about values, not about `useful`. Some of the rule's cases rest on `covers_one_sound`,
+  the others on the earlier branches themselves (a repeated literal, both `Bool` literals) or on
+  `ctorComplete`.
 -/
 
 namespace SproutCore
@@ -76,55 +79,50 @@ theorem checkTypes_ctorsNe {p : Program} {tab : Table} (h : checkTypes p = .ok t
         | (simp [pure, Except.pure] at hr; exact ⟨_, hr.symm⟩)
         | (simp at hr; done)
 
+/-- The table `Rules.variance = false` reads only changes variances. -/
+theorem covariant_ctorsNe {tab : Table} (h : tab.CtorsNe) : tab.covariant.CtorsNe := by
+  intro n ti hti
+  simp only [Table.type?, Table.covariant, List.find?_map] at hti
+  obtain ⟨ti', hti', rfl⟩ := Option.map_eq_some_iff.mp hti
+  exact h n ti' hti'
+
 /-! ### `covers` is monotone in the branches -/
 
-/-- The literal patterns are compared by `Pat.beq`, which unfolds. -/
-theorem Pat.eq_of_beq {p q : Pat} (hp : p.isLit = true) (h : (p == q) = true) : p = q := by
-  cases p <;> cases q <;> simp_all [Pat.isLit, BEq.beq, Pat.beq]
+/-- The sub-patterns of the patterns of head `h`. -/
+def headArgs (h : Head) (ps : List Pat) : List (List Pat) :=
+  ps.filterMap fun p => if p.head? = some h then some p.args else none
 
-theorem Pat.mem_of_contains {p : Pat} (hp : p.isLit = true) :
-    ∀ {ps : List Pat}, ps.contains p = true → p ∈ ps
-  | [], h => by simp at h
-  | q :: ps, h => by
-    simp only [List.contains, List.elem] at h
-    split at h
-    · rename_i hb
-      rw [← Pat.eq_of_beq hp hb]; exact List.mem_cons_self ..
-    · exact List.mem_cons_of_mem _ (Pat.mem_of_contains hp h)
+theorem headArgs_cons (h : Head) (p : Pat) (ps : List Pat) :
+    headArgs h (p :: ps) =
+      if p.head? = some h then p.args :: headArgs h ps else headArgs h ps := by
+  unfold headArgs
+  rw [List.filterMap_cons]
+  split <;> simp_all
 
-theorem Pat.contains_of_mem {p : Pat} (hp : p.isLit = true) :
-    ∀ {ps : List Pat}, p ∈ ps → ps.contains p = true
-  | [], h => by simp at h
-  | q :: ps, h => by
-    simp only [List.contains, List.elem]
-    split
-    · rfl
-    · rename_i hb
-      rcases List.mem_cons.mp h with rfl | h
-      · cases p <;> simp_all [Pat.isLit, BEq.beq, Pat.beq]
-      · exact Pat.contains_of_mem hp h
+theorem tupArgs_eq (k : Nat) : ∀ ps : List Pat, tupArgs k ps = headArgs (.tup k) ps
+  | [] => rfl
+  | p :: ps => by
+    rw [headArgs_cons, ← tupArgs_eq k ps]
+    cases p <;> simp [tupArgs, Pat.head?, Pat.args]
 
-theorem tupArgs_sublist {k : Nat} {xs ys : List Pat} (h : xs.Sublist ys) :
+theorem ctorArgs_eq (c : String) (k : Nat) : ∀ ps : List Pat,
+    ctorArgs c k ps = headArgs (.ctor c k) ps
+  | [] => rfl
+  | p :: ps => by
+    rw [headArgs_cons, ← ctorArgs_eq c k ps]
+    cases p <;> simp [ctorArgs, Pat.head?, Pat.args]
+
+theorem headArgs_sublist {h : Head} {xs ys : List Pat} (hs : xs.Sublist ys) :
+    (headArgs h xs).Sublist (headArgs h ys) :=
+  hs.filterMap _
+
+theorem tupArgs_sublist {k : Nat} {xs ys : List Pat} (hs : xs.Sublist ys) :
     (tupArgs k xs).Sublist (tupArgs k ys) := by
-  induction h with
-  | slnil => exact .slnil
-  | cons a h ih =>
-    cases a <;> simp only [tupArgs] <;> (try split) <;>
-      first | exact ih | exact ih.cons _
-  | cons_cons a h ih =>
-    cases a <;> simp only [tupArgs] <;> (try split) <;>
-      first | exact ih | exact ih.cons _ | exact ih.cons_cons _
+  rw [tupArgs_eq, tupArgs_eq]; exact headArgs_sublist hs
 
-theorem ctorArgs_sublist {c : String} {k : Nat} {xs ys : List Pat} (h : xs.Sublist ys) :
+theorem ctorArgs_sublist {c : String} {k : Nat} {xs ys : List Pat} (hs : xs.Sublist ys) :
     (ctorArgs c k xs).Sublist (ctorArgs c k ys) := by
-  induction h with
-  | slnil => exact .slnil
-  | cons a h ih =>
-    cases a <;> simp only [ctorArgs] <;> (try split) <;>
-      first | exact ih | exact ih.cons _
-  | cons_cons a h ih =>
-    cases a <;> simp only [ctorArgs] <;> (try split) <;>
-      first | exact ih | exact ih.cons _ | exact ih.cons_cons _
+  rw [ctorArgs_eq, ctorArgs_eq]; exact headArgs_sublist hs
 
 theorem column_sublist {i : Nat} {xs ys : List (List Pat)} (h : xs.Sublist ys) :
     (column i xs).Sublist (column i ys) :=
@@ -134,9 +132,6 @@ theorem covers_of_catchAll (tab : Table) (t : Ty) {ps : List Pat}
     (h : ps.any Pat.isCatchAll = true) : covers tab t ps = true := by
   have : ps ≠ [] := by rintro rfl; simp at h
   rw [covers.eq_def]; simp only [this, h, ↓reduceDIte, ↓reduceIte]
-
-theorem Pat.ne_nil_of_mem {ps : List Pat} {p : Pat} (h : p ∈ ps) : ps ≠ [] := by
-  rintro rfl; simp at h
 
 /-- More branches cover no less. -/
 theorem covers_sublist (tab : Table) (t : Ty) (xs : List Pat) (hx : covers tab t xs = true) :
@@ -150,18 +145,21 @@ theorem covers_sublist (tab : Table) (t : Ty) (xs : List Pat) (hx : covers tab t
     exact covers_of_catchAll tab _ (List.any_eq_true.mpr ⟨p, hs.subset hp, hc⟩)
   · intro hx ys hs
     simp only [Bool.and_eq_true] at hx
-    have h1 := hs.subset (Pat.mem_of_contains rfl hx.1)
-    have h2 := hs.subset (Pat.mem_of_contains rfl hx.2)
+    have h1 := hs.subset (List.contains_iff_mem.mp hx.1)
+    have h2 := hs.subset (List.contains_iff_mem.mp hx.2)
     by_cases hc : ys.any Pat.isCatchAll = true
     · exact covers_of_catchAll tab _ hc
-    · rw [covers]; simp only [Pat.ne_nil_of_mem h1, hc, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
-      simp [Pat.contains_of_mem rfl h1, Pat.contains_of_mem rfl h2]
+    · rw [covers]
+      simp only [List.ne_nil_of_mem h1, hc, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
+      simp only [Bool.and_eq_true, List.contains_iff_mem]
+      exact ⟨h1, h2⟩
   · intro hx ys hs
-    have h1 := hs.subset (Pat.mem_of_contains rfl hx)
+    have h1 := hs.subset (List.contains_iff_mem.mp hx)
     by_cases hc : ys.any Pat.isCatchAll = true
     · exact covers_of_catchAll tab _ hc
-    · rw [covers]; simp only [Pat.ne_nil_of_mem h1, hc, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
-      simpa using Pat.contains_of_mem rfl h1
+    · rw [covers]
+      simp only [List.ne_nil_of_mem h1, hc, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
+      simpa using List.contains_iff_mem.mpr h1
   · rename_i ps hne hnc ts rows ih1
     intro hx ys hs
     by_cases hc : ys.any Pat.isCatchAll = true
@@ -224,7 +222,7 @@ theorem matchesList_of_get : ∀ (qs : List Pat) (vs : List Val), qs.length = vs
     exact matchesList_of_get qs vs (by simpa using h)
       fun i h1 h2 => hg (i + 1) (by simpa using h1) (by simpa using h2)
 
-theorem Pat.size_lt_of_getElem {qs : List Pat} {i : Nat} (h : i < qs.length) :
+theorem Pat.size_le_of_getElem {qs : List Pat} {i : Nat} (h : i < qs.length) :
     qs[i].size ≤ Pat.sizes qs :=
   Pat.size_le_of_getElem? qs i qs[i] (by simp)
 
@@ -263,15 +261,15 @@ theorem covers_one_sound_aux (tab : Table) : ∀ (n : Nat) (p : Pat) (t : Ty), p
       | bool =>
         rw [covers.eq_def] at hc
         simp only [hne, hnc, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte, Bool.and_eq_true] at hc
-        have h1 := Pat.mem_of_contains (p := .bool true) rfl hc.1
-        have h2 := Pat.mem_of_contains (p := .bool false) rfl hc.2
+        have h1 := List.contains_iff_mem.mp hc.1
+        have h2 := List.contains_iff_mem.mp hc.2
         simp at h1 h2
         subst h1
         simp at h2
       | unit =>
         rw [covers.eq_def] at hc
         simp only [hne, hnc, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte] at hc
-        have h1 := Pat.mem_of_contains (p := .unit) rfl hc
+        have h1 := List.contains_iff_mem.mp hc
         simp at h1
         subst h1
         cases v <;> simp_all [ValTy, Ty.isOpaque, Pat.matches]
@@ -295,7 +293,7 @@ theorem covers_one_sound_aux (tab : Table) : ∀ (n : Nat) (p : Pat) (t : Ty), p
             have hi := all_zipIdx_get (g := fun f i => covers tab f (column i [qs])) hall i
               (by omega)
             rw [column_single h1] at hi
-            have hsz := Pat.size_lt_of_getElem h1
+            have hsz := Pat.size_le_of_getElem h1
             simp only [Pat.size] at hs
             exact ih qs[i] ts[i] (by omega) hi vs[i] (ValsTy_get tab vs ts hvs i h2 (by omega))
           | _ => simp [ValTy, Ty.isOpaque] at hv
@@ -325,7 +323,7 @@ theorem covers_one_sound_aux (tab : Table) : ∀ (n : Nat) (p : Pat) (t : Ty), p
             have hi := all_zipIdx_get (g := fun f i => covers tab f (column i [qs])) hall i
               (by simp; omega)
             rw [column_single h1] at hi
-            have hsz := Pat.size_lt_of_getElem h1
+            have hsz := Pat.size_le_of_getElem h1
             simp only [Pat.size] at hs
             simp only [List.getElem_map] at hi
             have hv' := ValsTy_get tab vs _ h6 i h2 (by simp; omega)
@@ -389,7 +387,7 @@ theorem unreachable_useless {tab : Table} {t : Ty} {prev : List Pat} {p : Pat}
   rcases h with ((hA | hB) | hC) | hD
   · obtain ⟨q, hq, hc⟩ := List.any_eq_true.mp hA
     exact ⟨q, hq, covers_one_sound hc v hv⟩
-  · exact ⟨p, Pat.mem_of_contains hB.1 hB.2, hpm⟩
+  · exact ⟨p, List.contains_iff_mem.mp hB.2, hpm⟩
   · cases p with
     | ctor c qs =>
       cases v with
@@ -405,8 +403,8 @@ theorem unreachable_useless {tab : Table} {t : Ty} {prev : List Pat} {p : Pat}
       cases v with
       | bool b =>
         cases b
-        · exact ⟨.bool false, Pat.mem_of_contains rfl hD.2, rfl⟩
-        · exact ⟨.bool true, Pat.mem_of_contains rfl hD.1, rfl⟩
+        · exact ⟨.bool false, List.contains_iff_mem.mp hD.2, rfl⟩
+        · exact ⟨.bool true, List.contains_iff_mem.mp hD.1, rfl⟩
       | _ => simp [ValTy, Ty.isOpaque] at hv
     | adt n args =>
       cases v with
@@ -472,30 +470,6 @@ theorem column_specRows_sub (h : Head) (j : Nat) : ∀ P : List (List Pat),
         cases rest[j]? with
         | none => exact ih
         | some x => exact ih.cons_cons x
-
-/-- The sub-patterns of the patterns of head `h`. -/
-def headArgs (h : Head) (ps : List Pat) : List (List Pat) :=
-  ps.filterMap fun p => if p.head? = some h then some p.args else none
-
-theorem headArgs_cons (h : Head) (p : Pat) (ps : List Pat) :
-    headArgs h (p :: ps) =
-      if p.head? = some h then p.args :: headArgs h ps else headArgs h ps := by
-  unfold headArgs
-  rw [List.filterMap_cons]
-  split <;> simp_all
-
-theorem tupArgs_eq (k : Nat) : ∀ ps : List Pat, tupArgs k ps = headArgs (.tup k) ps
-  | [] => rfl
-  | p :: ps => by
-    rw [headArgs_cons, ← tupArgs_eq k ps]
-    cases p <;> simp [tupArgs, Pat.head?, Pat.args]
-
-theorem ctorArgs_eq (c : String) (k : Nat) : ∀ ps : List Pat,
-    ctorArgs c k ps = headArgs (.ctor c k) ps
-  | [] => rfl
-  | p :: ps => by
-    rw [headArgs_cons, ← ctorArgs_eq c k ps]
-    cases p <;> simp [ctorArgs, Pat.head?, Pat.args]
 
 theorem headArgs_ne_nil {h : Head} {ps : List Pat} {p : Pat} (hp : p ∈ ps)
     (hh : p.head? = some h) : headArgs h ps ≠ [] := by
@@ -623,20 +597,20 @@ theorem covers_col0 {tab : Table} (hne : tab.CtorsNe) (t : Ty) (P : List (List P
       rw [Pat.eq_of_head_bool hh1] at hp1
       rw [Pat.eq_of_head_bool hh2] at hp2
       rw [covers]
-      simp only [Pat.ne_nil_of_mem hp1, hany, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte,
+      simp only [List.ne_nil_of_mem hp1, hany, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte,
         Bool.and_eq_true]
-      exact ⟨Pat.contains_of_mem rfl hp1, Pat.contains_of_mem rfl hp2⟩
+      exact ⟨List.contains_iff_mem.mpr hp1, List.contains_iff_mem.mpr hp2⟩
     case unit =>
       obtain ⟨p1, hp1, hh1⟩ := hmem _ (List.contains_iff_mem.mp hc)
       rw [Pat.eq_of_head_unit hh1] at hp1
       rw [covers]
-      simp only [Pat.ne_nil_of_mem hp1, hany, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
-      exact Pat.contains_of_mem rfl hp1
+      simp only [List.ne_nil_of_mem hp1, hany, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
+      exact List.contains_iff_mem.mpr hp1
     case tup ts =>
       have hh := List.contains_iff_mem.mp hc
       obtain ⟨p1, hp1, hh1⟩ := hmem _ hh
       rw [covers]
-      simp only [Pat.ne_nil_of_mem hp1, hany, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte,
+      simp only [List.ne_nil_of_mem hp1, hany, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte,
         Bool.and_eq_true, Bool.not_eq_true']
       refine ⟨?_, all_zipIdx_of_get (g := fun f i => covers tab f
         (column i (tupArgs ts.length (column 0 P)))) fun i hi => ?_⟩
@@ -658,7 +632,7 @@ theorem covers_col0 {tab : Table} (hne : tab.CtorsNe) (t : Ty) (P : List (List P
           | some ci =>
             rw [hci] at this
             obtain ⟨p, hp, _⟩ := hmem _ (List.contains_iff_mem.mp this)
-            exact Pat.ne_nil_of_mem hp
+            exact List.ne_nil_of_mem hp
         rw [covers]
         simp only [hp0, hany, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
         simp only [hti]
@@ -780,8 +754,9 @@ every declared type has a constructor, which `checkTypes` rejects otherwise
 accepts what `covers` refuses. -/
 theorem full_covers {tab : Table} (hne : tab.CtorsNe) {t : Ty} {ps : List Pat}
     (hf : full tab t ps = true) : covers tab t ps = true := by
-  have hu : useful tab [t] (ps.map ([·])) [.wild] = false := by simpa [full] using hf
-  have := useful_wilds_aux tab hne [t] (ps.map ([·])) [.wild] rfl
+  have hu : useful tab [t] (ps.map ([·])) (List.replicate [t].length .wild) = false := by
+    simpa [full] using hf
+  have := useful_wilds_covers hne
     (by intro r hr; obtain ⟨p, _, rfl⟩ := List.mem_map.mp hr; rfl) hu 0 (by simp)
   simpa [column_zero_singletons] using this
 

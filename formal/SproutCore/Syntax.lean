@@ -175,7 +175,8 @@ inductive Pat where
   deriving Repr, Inhabited
 
 /-! `Pat` has the same problem as `Ty` (above): `covers` and `branchUnreachable` compare literal
-patterns with `==`, and `SproutCore.Covers` needs to know what that returns. -/
+patterns with `==`, and `SproutCore.Covers` needs to know what that returns. This one is written
+out and proved lawful too. -/
 
 mutual
 def Pat.beq : Pat → Pat → Bool
@@ -196,6 +197,51 @@ def Pat.beqList : List Pat → List Pat → Bool
 end
 
 instance : BEq Pat := ⟨Pat.beq⟩
+
+mutual
+theorem Pat.eq_of_beq (a b : Pat) (h : Pat.beq a b = true) : a = b := by
+  cases a <;> cases b <;> first
+    | (exfalso; revert h; simp [Pat.beq]; done)
+    | (simp [Pat.beq] at h; simp [h]; done)
+    | skip
+  · rename_i as bs
+    simp only [Pat.beq] at h
+    rw [Pat.eq_of_beqList as bs h]
+  · rename_i c as d bs
+    simp only [Pat.beq, Bool.and_eq_true] at h
+    obtain ⟨h1, h2⟩ := h
+    rw [beq_iff_eq.mp h1, Pat.eq_of_beqList as bs h2]
+
+theorem Pat.eq_of_beqList (as bs : List Pat) (h : Pat.beqList as bs = true) : as = bs := by
+  cases as <;> cases bs <;> first
+    | (exfalso; revert h; simp [Pat.beqList]; done)
+    | rfl
+    | skip
+  · rename_i a as b bs
+    simp only [Pat.beqList, Bool.and_eq_true] at h
+    rw [Pat.eq_of_beq a b h.1, Pat.eq_of_beqList as bs h.2]
+end
+
+mutual
+theorem Pat.beq_refl (a : Pat) : Pat.beq a a = true := by
+  cases a <;> first | (simp [Pat.beq]; done) | skip
+  · rename_i as
+    simp only [Pat.beq]
+    exact Pat.beqList_refl as
+  · rename_i c as
+    simp only [Pat.beq, Bool.and_eq_true]
+    exact ⟨beq_self_eq_true c, Pat.beqList_refl as⟩
+
+theorem Pat.beqList_refl (as : List Pat) : Pat.beqList as as = true := by
+  cases as <;> first | (simp [Pat.beqList]; done) | skip
+  · rename_i a as
+    simp only [Pat.beqList, Bool.and_eq_true]
+    exact ⟨Pat.beq_refl a, Pat.beqList_refl as⟩
+end
+
+instance : LawfulBEq Pat where
+  eq_of_beq h := Pat.eq_of_beq _ _ h
+  rfl := Pat.beq_refl _
 
 mutual
 

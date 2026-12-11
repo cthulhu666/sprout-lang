@@ -175,7 +175,8 @@ Each theorem is stated over the model's typing judgment and a small-step semanti
   accepts that the full check rejects. `(true, true) | (false, false)` is one case (spec §5.5);
   `type-system-review-2026-08-13.md` F9 lists more. `full_sound`: a match `full` accepts leaves no
   value unmatched. `full_covers`: the per-column rule accepts whatever `full` accepts, for every
-  table `checkTypes` builds. So `gap` (`covers && !full`) is exactly the difference.
+  table `checkTypes` builds, and for its covariant variant (`Rules.variance` off). So `gap`
+  (`covers && !full`) is exactly the difference.
 - **T5 Linearity.** In a semantics that tags linear values, a well-typed program **that reaches a
   value** has used each linear value exactly once: never dropped, never used twice. Covers `where
   linear` bounds and binding groups. A program stuck on a match may have consumed some linear values
@@ -437,9 +438,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `Table.CtorsNe`, which `checkTypes_ctorsNe` gives: on a type with no constructor `complete`
        holds vacuously and `full` accepts what `covers` refuses), so the per-column rule accepts
        whatever the full check accepts; `covers_one_sound` (a pattern that covers its type alone
-       matches every value of it) and `unreachable_useless` (every value a flagged branch matches
-       an earlier branch matches). The gap, a decidable predicate, is written up in §6. `Pat`
-       gets a written-out `BEq`, as `Ty` has, because the derived one is opaque to proofs.
+       matches every value of it) and `unreachable_useless` (every value of the type that a
+       flagged branch matches, some earlier branch matches; a claim about values, not `useful`).
+       The gap, a decidable predicate, is written up in §6. `Pat` gets a written-out, lawful
+       `BEq`, as `Ty` has, because the derived one is opaque to proofs.
      - **2b-3.** The oracle referees an unreachable disagreement with the full check: a
        `Rules.fullMatch` switch, a gap count in the totals, and a referee for the shape
        `model-accepts/compiler-rejects: Unreachable match branch`, which allows an allowlist
