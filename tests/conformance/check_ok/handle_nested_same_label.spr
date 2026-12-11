@@ -1,0 +1,14 @@
+module main
+
+# The inner `handle`'s branch performs `Gfx` again, and the outer `handle` removes it. The
+# outer operand's row is the inner `handle`'s, so the solve reaches it through a fixed point.
+
+effect Gfx
+  fn frames() -> Int
+
+fn run() -> Int =
+  handle (handle frames() with Gfx
+          | frames() -> frames()) with Gfx
+  | frames() -> 3
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,13 @@
+module main
+
+# A top-level `let`'s `handle` over an operand that performs nothing.
+
+effect Gfx
+  fn frames() -> Int
+
+fn plain(n: Int) -> Int = n
+
+let n: Int = handle frames() with Gfx
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,6 +1,6 @@
 module main
 
-# A `handle` does not yet remove its label from the row, so the function must still declare it.
+# A `handle` removes its label from the row: `run` declares no `Gfx`.
 
 effect Gfx
   fn frames() -> Int

@@ -1,0 +1,20 @@
+module main
+
+# The `handle` removes `Gfx`; the operand also performs `Log`, which stays in `run`'s row.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn both_ops() -> Unit !{Gfx, Log} =
+  do
+    tick()
+    note("x")
+
+fn run() -> Unit !{Log} =
+  handle both_ops() with Gfx
+  | tick() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

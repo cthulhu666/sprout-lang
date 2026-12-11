@@ -1,0 +1,1 @@
+`handle … with Gfx` is over an expression that also performs an effect variable the source does not write: a caller can pass a function that performs Gfx for it, and this handler would catch that while the type says the Gfx reaches the caller — handle Gfx in the caller of this function, or make the operand's row closed (spec-v0.md §5.5a)

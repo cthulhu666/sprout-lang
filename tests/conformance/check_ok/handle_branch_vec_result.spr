@@ -6,7 +6,7 @@ module main
 effect Store
   fn items() -> Vec Int
 
-fn run() -> Int !{Store} =
+fn run() -> Int =
   handle vec_length(items()) with Store
   | items() -> [1, 2]
 

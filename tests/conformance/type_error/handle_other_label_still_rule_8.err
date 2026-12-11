@@ -1,0 +1,1 @@
+`main.run` performs Log but is declared pure — add `!{Log}` after its return type (spec-v0.md §7 rule 8)

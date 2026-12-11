@@ -1,6 +1,7 @@
 module main
 
-# A branch may perform another effect; the function declares both labels.
+# A branch may perform another effect: the function's row has that label, and not the
+# handled one.
 
 effect Gfx
   fn draw(x: Int) -> Unit
@@ -8,7 +9,7 @@ effect Gfx
 effect Log
   fn note(s: String) -> Unit
 
-fn run() -> Unit !{Gfx, Log} =
+fn run() -> Unit !{Log} =
   handle draw(1) with Gfx
   | draw(x) -> note("drew")
 

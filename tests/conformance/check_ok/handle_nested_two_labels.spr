@@ -1,6 +1,6 @@
 module main
 
-# Two effects are handled by nesting two `handle`s.
+# Two effects are handled by nesting two `handle`s; the function is pure.
 
 effect Gfx
   fn frames() -> Int
@@ -8,7 +8,7 @@ effect Gfx
 effect Log
   fn note(s: String) -> Unit
 
-fn run() -> Int !{Gfx, Log} =
+fn run() -> Int =
   handle (handle (let _ = note("start") in frames()) with Gfx
           | frames() -> 7) with Log
   | note(s) -> ()
