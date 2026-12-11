@@ -1,0 +1,25 @@
+module main
+
+# An instance method's `handle` over an operand whose row holds the method's rigid `e`.
+
+effect Gfx
+  fn draw() -> Unit
+
+type Box = Box
+
+class Run t
+  fn run(k: t, f: Unit -> Unit !{e}) -> Unit !{e}
+
+fn both(g: Unit -> Unit !{e}, h: Unit -> Unit !{e}) -> Unit !{e} =
+  do
+    g(())
+    h(())
+
+instance Run Box
+  fn run(k: Box, f: Unit -> Unit !{e}) -> Unit !{e} =
+    do
+      f(())
+      handle (both(\u -> draw(), \u -> ())) with Gfx
+      | draw() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

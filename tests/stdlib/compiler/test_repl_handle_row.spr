@@ -1,0 +1,50 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.compiler.bundler as bundler
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# effect-handlers-v0.md §6.3: a question's `handle`s are solved before its row is read, so
+# `:type` shows the row without the handled label.
+
+fn stdlib_root() -> String !{IO} =
+  match envvar.read("SPROUT_STDLIB_ROOT") with
+  | Just root -> root
+  | Nothing -> "stdlib"
+
+fn effect_source() -> String =
+  "effect Gfx\n"
+    ++ "  fn frames() -> Int\n"
+    ++ "\n"
+    ++ "fn plain(n: Int) -> Int = n\n"
+
+let handled_question: String = "handle frames() with Gfx\n  | frames() -> 3"
+let performed_question: String = "frames()"
+let pure_operand_question: String = "handle plain(3) with Gfx\n  | frames() -> 3"
+
+# The question's type as `:type` shows it, or `ERR` when the question does not check.
+fn asked(expr: String, sr: source.StdlibRoot, cache: bundler.LoadEnv) -> String !{IO} =
+  match compiler.type_of_expr_in_source(effect_source(), compiler.source_entry_path, expr, sr, Nil, cache) with
+  | Just text -> text
+  | Nothing -> "ERR"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    root <- stdlib_root()
+    let sr = source.StdlibRoot(root)
+    cache <- bundler.new_load_env()
+
+    handled <- asked(handled_question, sr, cache)
+    assert_true(state, "a handled label is not in the question's row",
+      string.contains("Int", handled) && !string.contains("Gfx", handled))
+
+    performed <- asked(performed_question, sr, cache)
+    assert_true(state, "an unhandled operation is", string.contains("!{", performed) && string.contains("Gfx", performed))
+
+    pure_operand <- asked(pure_operand_question, sr, cache)
+    assert_true(state, "a handle over a pure operand has no type", pure_operand == "ERR")
+    summary(state)

@@ -1,0 +1,1 @@
+`handle … with Gfx` is over an expression that performs no `Gfx`: it is pure — put the operation inside the operand, or remove the `handle` (spec-v0.md §5.5a) in instance method run

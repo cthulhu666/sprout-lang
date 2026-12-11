@@ -1,0 +1,15 @@
+module main
+
+# A top-level `let` holds a function, so generalisation quantifies the effect variable of `g`
+# and the handler would catch whatever a caller passes in it.
+
+effect Gfx
+  fn draw() -> Unit
+
+let count = \g -> handle (do
+    g(())
+    draw()) with Gfx
+#~^^^ ERROR
+  | draw() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

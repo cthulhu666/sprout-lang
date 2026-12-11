@@ -1,0 +1,15 @@
+module main
+
+# The operand performs `Log`, not `Gfx`: the handler would catch nothing.
+
+effect Gfx
+  fn frames() -> Int
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn run() -> Int !{Log} =
+  handle (let _ = note("x") in frames()) with Gfx
+  | frames() -> 0
+
+fn main() -> Unit !{IO} = print("ok")

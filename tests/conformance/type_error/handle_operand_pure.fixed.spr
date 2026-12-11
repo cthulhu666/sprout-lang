@@ -1,0 +1,12 @@
+module main
+
+# The operand performs nothing, so the handler has nothing to catch.
+
+effect Gfx
+  fn frames() -> Int
+
+fn plain(n: Int) -> Int = n
+
+fn run() -> Int = plain(3)
+
+fn main() -> Unit !{IO} = print("ok")

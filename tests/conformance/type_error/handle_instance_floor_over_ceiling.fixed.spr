@@ -1,0 +1,24 @@
+module main
+
+# An instance method's `handle` whose branch performs `Log` inside a lambda that goes to a
+# slot allowing no effect.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+type Box = Box
+
+class Run t
+  fn run(k: t) -> Unit !{Log}
+
+fn apply(f: Unit -> Unit !{Log}) -> Unit !{Log} = f(())
+
+instance Run Box
+  fn run(k: Box) -> Unit !{Log} =
+    apply(\_ -> handle tick() with Gfx
+                | tick() -> note("tick"))
+
+fn main() -> Unit !{IO} = print("ok")
