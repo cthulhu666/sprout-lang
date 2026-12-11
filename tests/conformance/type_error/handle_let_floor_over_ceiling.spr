@@ -1,0 +1,18 @@
+module main
+
+# A top-level `let`'s `handle` whose branch performs `Log` inside a lambda that goes to a
+# slot allowing no effect.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn apply(f: Unit -> Unit) -> Unit = f(())
+
+let go: Unit = apply(\_ -> handle tick() with Gfx
+#~^ ERROR
+                     | tick() -> note("tick"))
+
+fn main() -> Unit !{IO} = print("ok")

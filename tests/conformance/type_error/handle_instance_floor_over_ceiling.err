@@ -1,0 +1,1 @@
+`handle … with Gfx` still performs `!{Log}` (from its operand or a branch), but it is used where only a pure function is allowed (spec-v0.md §7) in instance method run

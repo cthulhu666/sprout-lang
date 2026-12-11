@@ -1,0 +1,27 @@
+module main
+
+# `run`'s operand is the closure `store` put in the `Ref`. Its `handle` has no branch that
+# performs `Log`, so the operand performs no `Log` and the solve says so across the two
+# functions.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn store(r, n: Int) =
+  if n <= 0
+  then ref_write(r, \_ -> handle tick() with Gfx
+                          | tick() -> note("tick"))
+  else run(r, n - 1)
+
+fn run(r, n: Int) =
+  if n <= 0
+  then do
+    f <- ref_read(r)
+    handle (f(())) with Log
+    | note(s) -> ()
+  else store(r, n - 1)
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,18 @@
+module main
+
+# The `handle`'s branch performs `Log`, and the lambda holding it goes to a slot that
+# allows no effect: the `handle`'s row has a floor of `Log` and a ceiling of nothing.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn apply(f: Unit -> Unit !{Log}) -> Unit !{Log} = f(())
+
+fn run() -> Unit !{Log} =
+  apply(\_ -> handle tick() with Gfx
+              | tick() -> note("tick"))
+
+fn main() -> Unit !{IO} = print("ok")

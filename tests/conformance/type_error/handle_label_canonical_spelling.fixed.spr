@@ -6,8 +6,8 @@ module main
 effect Gfx
   fn frames() -> Int
 
-fn run() -> Int !{Gfx} =
-  handle 1 with Gfx
+fn run() -> Int =
+  handle frames() with Gfx
   | frames() -> 0
 
 fn main() -> Unit !{IO} = print("ok")

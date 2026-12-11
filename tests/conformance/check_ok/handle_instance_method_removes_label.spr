@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.3: an instance method is solved on its own, and its `handle`
+# removes `Gfx` from the row. The class method's row has no `Gfx`.
+
+effect Gfx
+  fn frames() -> Int
+
+type Box = Box
+
+class Run t
+  fn run(k: t) -> Int
+
+instance Run Box
+  fn run(k: Box) -> Int =
+    handle frames() with Gfx
+    | frames() -> 3
+
+fn main() -> Unit !{IO} = print("ok")

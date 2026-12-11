@@ -1,0 +1,22 @@
+module main
+
+# A group where `ping`'s `handle` operand calls `pong` and `pong`'s calls `ping`, each
+# with its row written. `ping` is declared first.
+
+effect Gfx
+  fn tick() -> Int
+
+effect Log
+  fn note() -> Int
+
+fn ping(n: Int) -> Int !{Log} =
+  if n <= 0 then note()
+  else handle (pong(n - 1)) with Gfx
+       | tick() -> note()
+
+fn pong(n: Int) -> Int !{Gfx} =
+  if n <= 0 then tick()
+  else handle (ping(n - 1)) with Log
+       | note() -> tick()
+
+fn main() -> Unit !{IO} = print("ok")

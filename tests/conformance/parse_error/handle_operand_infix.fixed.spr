@@ -4,7 +4,7 @@ effect Gfx
   fn frames() -> Int
 
 fn run(n: Int) -> Int !{Gfx} =
-  handle (n + 1) with Gfx
+  handle (n + frames()) with Gfx
   | frames() -> 0
 
 fn main() -> Unit !{IO} = print("ok")

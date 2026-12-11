@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.3: a top-level `let` is solved inline, and its `handle` removes
+# `Gfx`, so the initializer is pure (spec-v0.md §5.2).
+
+effect Gfx
+  fn frames() -> Int
+
+let n: Int = handle frames() with Gfx
+  | frames() -> 3
+
+fn main() -> Unit !{IO} = print("ok")

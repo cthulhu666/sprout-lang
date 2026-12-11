@@ -1,0 +1,26 @@
+module main
+
+# The outer `handle` is written before the inner one: `run` and `inner` call each other, so
+# one group infers `run` first and its obligation is parked first. `inner`'s branch performs
+# `Log`, and the outer `handle` removes it. `inner` writes its row: left inferred, it would be
+# one class with `run`'s, which it calls.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn run() =
+  handle (inner(1)) with Log
+  | note(s) -> ()
+
+fn inner(n: Int) -> Unit !{Log} =
+  if n <= 0 then handle tick() with Gfx
+                 | tick() -> note("tick")
+  else run()
+
+# `run` is pure once the `Log` its operand performs is handled.
+fn use_run() -> Unit = run()
+
+fn main() -> Unit !{IO} = print("ok")

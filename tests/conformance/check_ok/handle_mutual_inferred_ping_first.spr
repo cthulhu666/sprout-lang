@@ -1,0 +1,27 @@
+module main
+
+# The group of `handle_mutual_declared_ping_first` with no return types: each row is
+# inferred, and `ping`'s operand reads `pong`'s row as the group's solve leaves it.
+
+effect Gfx
+  fn tick() -> Int
+
+effect Log
+  fn note() -> Int
+
+fn ping(n: Int) =
+  if n <= 0 then note()
+  else handle (pong(n - 1)) with Gfx
+       | tick() -> note()
+
+fn pong(n: Int) =
+  if n <= 0 then tick()
+  else handle (ping(n - 1)) with Log
+       | note() -> tick()
+
+# The rows the callers declare are exactly what the group's solve leaves.
+fn use_ping() -> Int !{Log} = ping(1)
+
+fn use_pong() -> Int !{Gfx} = pong(1)
+
+fn main() -> Unit !{IO} = print("ok")

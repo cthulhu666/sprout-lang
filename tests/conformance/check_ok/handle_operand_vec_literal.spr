@@ -6,8 +6,8 @@ module main
 effect Store
   fn size() -> Int
 
-fn run() -> Vec Int !{Store} =
-  handle [1, 2] with Store
+fn run() -> Vec Int =
+  handle [size(), 2] with Store
   | size() -> 3
 
 fn main() -> Unit !{IO} = print("ok")
