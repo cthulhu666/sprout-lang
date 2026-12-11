@@ -2747,6 +2747,12 @@ cloexec-gate:
 test-cloexec-gate:
   bash scripts/test_cloexec_gate.sh
 
+# The check-B rule of spec-corpus-check against small hand-written IR: what it accepts and what it
+# rejects (docs/gates.md §Specialisation).
+[group('test')]
+test-spec-corpus-rule:
+  bash scripts/test_spec_corpus_rule.sh
+
 # runtime/*.c under -Wall -Wextra; -Werror only on the clang major CI pins (docs/gates.md
 # §Runtime warnings).
 [group('smoke')]
@@ -5085,6 +5091,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "test-runtime-word-casts|test-runtime-word-casts"
     "cloexec-gate|cloexec-gate"
     "test-cloexec-gate|test-cloexec-gate"
+    "test-spec-corpus-rule|test-spec-corpus-rule"
   )
   declare -a pids=() labels=()
   idx=0; active=0
@@ -5366,7 +5373,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

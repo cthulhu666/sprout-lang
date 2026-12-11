@@ -6,8 +6,9 @@
 # using the invocation the golden scripts use. Checks:
 #   A (--off-golden-ref <ref> only): the pass-off output equals the golden at <ref>, byte for byte.
 #   B: every define the pass adds is a `$spec_` clone of a pass-off define, a lambda/eta
-#      wrapper, or the CPR worker `X_worker` of a pass-off define `X`; every define it removes
-#      has no reference left in the pass-on IR.
+#      wrapper, or a CPR worker `X_worker` (X defined off and on) called from a `$spec_` define
+#      or from another such worker; every define it removes has no reference left in the
+#      pass-on IR. The rule is in spec_corpus_lib.sh, tested by `just test-spec-corpus-rule`.
 #   C: each program in tests/spec_corpus_run.txt prints the same text and exit status on and off.
 # Each compile is bounded at 60 s, each run at 30 s.
 #
@@ -36,6 +37,7 @@ else
 fi
 
 source "$(dirname "${BASH_SOURCE[0]}")/golden_ir_lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/spec_corpus_lib.sh"
 
 gold_exists() { # <src>
   if [ -n "$ref" ]; then git cat-file -e "$ref:$GOLD/$(flatten_name "$1")" 2>/dev/null
@@ -66,28 +68,10 @@ compile() {
   return 0
 }
 
-defs() { # <ll> -> sorted defined function names
-  grep '^define ' "$1" | sed -n 's/^[^@]*@\([^(]*\)(.*/\1/p' | sed 's/^"\(.*\)"$/\1/' | LC_ALL=C sort -u
-}
-
 refs() { # <ll> -> sorted unique global names referenced (@name and @"quoted name", without @ or quotes)
   { grep -o '@[-A-Za-z$._0-9]*' "$1" | sed 's/^@//'
     grep -o '@"[^"]*"' "$1" | sed 's/^@"//; s/"$//'
   } | LC_ALL=C sort -u
-}
-
-# <name> -> 0 when the added name is allowed
-added_ok() {
-  local n="$1"
-  case "$n" in
-    __sprout_ir_lambda_*|__sprout_ir_eta_*) return 0 ;;
-    *'$spec_'*) grep -qxF -- "${n%%\$spec_*}" "$TMP/off.defs" && return 0 ;;
-  esac
-  # A CPR worker of a pass-off define: a clone's worker tail-calls it, so it gets one too.
-  case "$n" in
-    *_worker) grep -qxF -- "${n%_worker}" "$TMP/off.defs" && return 0 ;;
-  esac
-  return 1
 }
 
 run_one() { # <binary> -> combined output plus an exit line
@@ -138,8 +122,8 @@ for src in examples/*.sprout tests/smoke_shapes/*.spr; do
   bad=0
   while IFS= read -r n; do
     [ -n "$n" ] || continue
-    if ! added_ok "$n"; then echo "FAIL: $src: unexpected added define: $n"; bad=1; fi
-  done < <(comm -13 "$TMP/off.defs" "$TMP/on.defs")
+    echo "FAIL: $src: unexpected added define: $n"; bad=1
+  done < <(spec_added_rejects "$TMP/off.defs" "$TMP/on.defs" "$TMP/$name.on.ll")
   refs "$TMP/$name.on.ll" > "$TMP/on.refs"
   while IFS= read -r n; do
     [ -n "$n" ] || continue
