@@ -543,7 +543,9 @@ the pass-off build; read the diff before staging it. Wired into `just ci-fast-ga
 `just spec-corpus-check` runs the pass over the golden IR corpus (`examples/`, `tests/smoke_shapes/`),
 on and off. Check A: the off output equals the golden at `--off-golden-ref <ref>`, so the change
 that turns the pass on can show it left the off path alone. Check B: every added define is a
-`$spec_` clone of an off define or a lambda/eta wrapper, and no removed define is still referenced.
+`$spec_` clone of an off define, a lambda/eta wrapper, or the CPR worker `X_worker` of an off
+define `X` (a clone's worker tail-calls `X`, and CPR follows tail calls), and no removed define
+is still referenced.
 Check C: each program in `tests/spec_corpus_run.txt` prints the same and exits the same on and off.
 That list leaves out timing benchmarks, servers and network clients, whose output differs run to
 run. It fails when no file gets a copy: on and off were then the same compiler. In `just gate`;

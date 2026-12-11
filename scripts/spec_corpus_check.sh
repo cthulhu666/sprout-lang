@@ -5,8 +5,9 @@
 # pass off (SPROUT_OPT_OFF=spec) and with the default (pass on),
 # using the invocation the golden scripts use. Checks:
 #   A (--off-golden-ref <ref> only): the pass-off output equals the golden at <ref>, byte for byte.
-#   B: every define the pass adds is a `$spec_` clone of a pass-off define, or a lambda/eta
-#      wrapper; every define it removes has no reference left in the pass-on IR.
+#   B: every define the pass adds is a `$spec_` clone of a pass-off define, a lambda/eta
+#      wrapper, or the CPR worker `X_worker` of a pass-off define `X`; every define it removes
+#      has no reference left in the pass-on IR.
 #   C: each program in tests/spec_corpus_run.txt prints the same text and exit status on and off.
 # Each compile is bounded at 60 s, each run at 30 s.
 #
@@ -81,6 +82,10 @@ added_ok() {
   case "$n" in
     __sprout_ir_lambda_*|__sprout_ir_eta_*) return 0 ;;
     *'$spec_'*) grep -qxF -- "${n%%\$spec_*}" "$TMP/off.defs" && return 0 ;;
+  esac
+  # A CPR worker of a pass-off define: a clone's worker tail-calls it, so it gets one too.
+  case "$n" in
+    *_worker) grep -qxF -- "${n%_worker}" "$TMP/off.defs" && return 0 ;;
   esac
   return 1
 }
