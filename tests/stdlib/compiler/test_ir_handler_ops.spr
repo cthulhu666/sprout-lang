@@ -55,7 +55,7 @@ fn one_block(name: String, params: List (String, sprout_ir.IRType), ops: List sp
 fn frame_live_program() -> sprout_ir.IRProgram =
   program_of([
     one_block("across", [], [
-      sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], []),
+      sprout_ir.IRMkFrame("%f", "m.E", ["br0"], []),
       sc("%s1"), sc("%s2"),
       sprout_ir.IRStrConcat("%c", "%s1", "%s2"),
       sprout_ir.IRLoadWord("%w", "%f", 8),
@@ -65,7 +65,7 @@ fn frame_live_program() -> sprout_ir.IRProgram =
 fn frame_ret_program(caps: List String) -> sprout_ir.IRProgram =
   program_of([
     one_block("mk", [("c", sprout_ir.IRTHeap)], [
-      sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], caps),
+      sprout_ir.IRMkFrame("%f", "m.E", ["br0"], caps),
       sprout_ir.IRRet("%f")])])
 
 # A heap value held across a call to a runtime function named `callee`.
@@ -99,7 +99,7 @@ fn frame_program() -> sprout_ir.IRProgram =
   program_of([
     branch_fn("br0"), branch_fn("br1"),
     one_block("mk", [("c", sprout_ir.IRTHeap)], [
-      sprout_ir.IRMkFrame("%f", "m.E", 2, ["br0", "br1"], [sprout_ir.param_ssa("c")]),
+      sprout_ir.IRMkFrame("%f", "m.E", ["br0", "br1"], [sprout_ir.param_ssa("c")]),
       sprout_ir.IRRet("%f")])])
 
 # Two functions build a frame of one label; a third builds another label's.
@@ -107,42 +107,59 @@ fn label_program(second: String) -> sprout_ir.IRProgram =
   program_of([
     branch_fn("br0"),
     one_block("mk1", [], [
-      sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], []), sprout_ir.IRRet("%f")]),
+      sprout_ir.IRMkFrame("%f", "m.E", ["br0"], []), sprout_ir.IRRet("%f")]),
     one_block("mk2", [], [
-      sprout_ir.IRMkFrame("%f", second, 1, ["br0"], []), sprout_ir.IRRet("%f")])])
+      sprout_ir.IRMkFrame("%f", second, ["br0"], []), sprout_ir.IRRet("%f")])])
 
 fn label_defs(ir: String, label: String) -> Int =
   count(ir, "@\"__sprout_effect." ++ label ++ "\" = ")
+
+# A frame and a perform of one label in one function.
+fn frame_and_perform_program() -> sprout_ir.IRProgram =
+  program_of([
+    branch_fn("br0"),
+    one_block("both", [], [
+      sprout_ir.IRMkFrame("%f", "m.E", ["br0"], []),
+      sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, []),
+      sprout_ir.IRRet("%r")])])
+
+# Two performs of one label in different functions.
+fn two_performs_program() -> sprout_ir.IRProgram =
+  program_of([
+    one_block("p1", [], [sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, []), sprout_ir.IRRet("%r")]),
+    one_block("p2", [], [sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 5, []), sprout_ir.IRRet("%r")])])
 
 fn main() -> Unit !{IO} =
   do
     frame_ok <- clang_verifies_ir(lower_plain(frame_program()))
     perform_ok <- clang_verifies_ir(lower_plain(perform_program()))
     labels_ok <- clang_verifies_ir(lower_plain(label_program("m.F")))
+    both_ok <- clang_verifies_ir(lower_plain(frame_and_perform_program()))
+    performs_ok <- clang_verifies_ir(lower_plain(two_performs_program()))
     run_suite("ir_handler_ops", [
       # op_direct_callee / print_op / op_def / op_uses
       check_eq("op_direct_callee IRMkFrame",
-               sprout_ir.op_direct_callee(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], ["%c"])), Nothing),
+               sprout_ir.op_direct_callee(sprout_ir.IRMkFrame("%f", "m.E", ["br0"], ["%c"])), Nothing),
       check_eq("op_direct_callee IRPerform",
                sprout_ir.op_direct_callee(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, ["%a"])),
                Nothing),
       check_eq("print_op IRMkFrame",
-               sprout_ir.print_op(sprout_ir.IRMkFrame("%f", "m.E", 2, ["br0", "br1"], ["%c"])),
+               sprout_ir.print_op(sprout_ir.IRMkFrame("%f", "m.E", ["br0", "br1"], ["%c"])),
                "    %f = mk_frame m.E/2(br0, br1)(%c)"),
       check_eq("print_op IRPerform",
                sprout_ir.print_op(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 5, ["%a", "%b"])),
                "    %r = perform m.E[5](%a, %b)"),
       check_eq("op_def IRMkFrame is its result",
-               ir_rooting.op_def(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], [])), Just("%f")),
+               ir_rooting.op_def(sprout_ir.IRMkFrame("%f", "m.E", ["br0"], [])), Just("%f")),
       check_eq("op_def IRPerform is its result",
                ir_rooting.op_def(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, [])), Just("%r")),
       check_eq("op_uses IRMkFrame is its captures, not its code functions",
-               ir_rooting.op_uses(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], ["%c", "%d"])), ["%c", "%d"]),
+               ir_rooting.op_uses(sprout_ir.IRMkFrame("%f", "m.E", ["br0"], ["%c", "%d"])), ["%c", "%d"]),
       check_eq("op_uses IRPerform is its args",
                ir_rooting.op_uses(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, ["%a", "%b"])),
                ["%a", "%b"]),
       check_true("op_exposes_operands IRMkFrame (stores follow the allocation)",
-                 ir_rooting.op_exposes_operands(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], ["%c"]))),
+                 ir_rooting.op_exposes_operands(sprout_ir.IRMkFrame("%f", "m.E", ["br0"], ["%c"]))),
       check_false("op_exposes_operands IRPerform (as IRApplyClosure)",
                   ir_rooting.op_exposes_operands(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, ["%a"]))),
 
@@ -218,8 +235,14 @@ fn main() -> Unit !{IO} =
                  + label_defs(lower_plain(label_program("m.F")), "m.F"), 2),
       check_true("the global holds the label's text and a NUL",
                  contains(lower_plain(label_program("m.F")),
-                          "@\"__sprout_effect.m.E\" = private constant [4 x i8] c\"m.E\\00\"")),
-      check_false("a label global is not unnamed_addr: equal text must not merge",
-                  contains(lower_plain(label_program("m.F")), "__sprout_effect.m.E\" = private unnamed_addr")),
-      check_true("two-label module is accepted by clang", labels_ok)
+                          "@\"__sprout_effect.m.E\" = linkonce_odr constant [4 x i8] c\"m.E\\00\"")),
+      check_false("a label global is not unnamed_addr: its address is its identity",
+                  contains(lower_plain(label_program("m.F")), "__sprout_effect.m.E\" = linkonce_odr unnamed_addr")),
+      check_true("two-label module is accepted by clang", labels_ok),
+      check_eq("a frame and a perform of one label in one function: one definition",
+               label_defs(lower_plain(frame_and_perform_program()), "m.E"), 1),
+      check_true("frame-and-perform module is accepted by clang", both_ok),
+      check_eq("two performs of one label in two functions: one definition",
+               label_defs(lower_plain(two_performs_program()), "m.E"), 1),
+      check_true("two-perform module is accepted by clang", performs_ok)
     ])
