@@ -1042,8 +1042,9 @@ static inline void sprout_gc_barrier(void* payload) {
     sprout_gc_remember_slow(payload, h);
 }
 
-/* The extern entry, for emitted IR.  Its one emitter, IRReuseCtor, passes a reused
- * constructor cell, which is always a managed payload; there is no NULL check. */
+/* The extern entry, for emitted IR and the handler frames in sprout_scheduler.c.  IRReuseCtor
+ * passes a reused constructor cell and handler_frame_set a frame; both are always managed
+ * payloads, so the argument is never 0 and there is no NULL check. */
 void sprout_gc_write_barrier(void* payload) { sprout_gc_barrier(payload); }
 
 /* ── SPROUT_GC_AGEPROF=1 — how much of a collection is re-work? ───────────────

@@ -2465,11 +2465,13 @@ Stdlib" 4–6. Each function is listed in `runtime/APPROVED_BUILTINS` with this 
   write goes through the GC write barrier (`sprout_gc_write_barrier`).
 - **Functions**, each reading `g_current_task`:
   - `sprout_handler_push(frame)`: set the frame's `next` to the head; make the frame the head.
-  - `sprout_handler_pop(frame)`: make the frame's `next` the head.
+  - `sprout_handler_pop(frame)`: make the frame's `next` the head; trap if the frame is not the
+    head.
   - `sprout_handler_lookup(label)`: the first frame with `label`; trap if none.
   - `sprout_handler_mask(frame)`: store the head in `saved_head` and `masked` in `saved_masked`;
     make the frame `masked` and its `next` the head.
-  - `sprout_handler_unmask()`: restore the head and `masked` from the frame in `masked`.
+  - `sprout_handler_unmask()`: restore the head and `masked` from the frame in `masked`, then
+    zero that frame's two save slots (a store of 0 needs no barrier); trap if none is masked.
 
 Why it cannot be Sprout: the state is per task, and only the scheduler knows which task is
 running. Sprout has no module-level mutable state; a `Ref` would have to be passed to every call,

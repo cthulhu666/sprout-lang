@@ -771,12 +771,17 @@ long long sprout_handler_mask(long long frame) {
   return 0;
 }
 
-/* Undo the latest mask: restore the head and the masked frame from the masked frame. */
+/* Undo the latest mask: restore the head and the masked frame from the masked frame, then clear
+ * its save slots so a long-lived frame does not keep the frames above it alive. Storing 0 makes no
+ * old-to-young edge, so it needs no write barrier. Traps if nothing is masked. */
 long long sprout_handler_unmask(void) {
   Task* t = g_current_task;
+  if (t->masked == 0) sprout_fail("handler unmask: no handler is masked");
   long long* w = handler_frame_words(t->masked);
   t->handlers = w[SPROUT_HANDLER_FRAME_SAVED_HEAD];
   t->masked = w[SPROUT_HANDLER_FRAME_SAVED_MASKED];
+  w[SPROUT_HANDLER_FRAME_SAVED_HEAD] = 0;
+  w[SPROUT_HANDLER_FRAME_SAVED_MASKED] = 0;
   return 0;
 }
 
