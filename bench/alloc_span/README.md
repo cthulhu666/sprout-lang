@@ -34,3 +34,6 @@ Results:
 - `results-2026-12-12-vm-<A>-vs-<B>.txt`: `just bench-vm-workloads A B`, where each non-stock side
   was a local probe commit of the runtime its patch produces (not pushed). Stock is the commit
   this directory landed on.
+- `results-2026-12-12-vm-master-vs-stage1.txt`: stage 1 against the master it was rebased onto.
+  The claimed rows' ranges are disjoint except `dict_update_int.sep`, where one slow B run
+  reaches A's max (1.418 s); its median is 4.4% faster and its `wp` row is disjoint.

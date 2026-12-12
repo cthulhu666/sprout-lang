@@ -505,7 +505,8 @@ names win by more than their min–max range.
 1. ~~**Stage 1** (§5.1): the inline split and header fusion, with premises
    8.1. The claim is §1's nospan column: nqueens, `gc_roots`, `http_log_middleware` and
    `dict_update_int` faster.~~ Landed; the VM gate is in
-   `bench/alloc_span/results-2026-12-12-vm-design-vs-stage1.txt`.
+   `bench/alloc_span/results-2026-12-12-vm-design-vs-stage1.txt`, re-run on the landing base in
+   `results-2026-12-12-vm-master-vs-stage1.txt`.
 2. **Inlining A/B.** `sprout_alloc_obj` and `sprout_alloc_closure` with and without
    `always_inline`, with binary sizes. Keep it only if `wp` wins by more than the range and the
    self-compile binary grows by less than 25%. If kept, add an inline gate modelled on
