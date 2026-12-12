@@ -853,7 +853,18 @@ static inline void sprout_hdr_write(void* payload, SproutHeapKind kind, unsigned
  *
  * SYNC WITH stdlib/compiler/ir_lowering.sprout lower_reuse_header: an in-place
  * constructor change rewrites this header from emitted IR, so the bit 14 shift and
- * the (tag << 8) | arity packing are reproduced there. */
+ * the (tag << 8) | arity packing are reproduced there.
+ *
+ * sprout_alloc_obj does not come through here outside lineage mode: it range-checks the arity
+ * unconditionally and passes sprout_obj_aux to sprout_gc_alloc_block, which writes the header
+ * once.  The other callers (sprout_make_registered_obj, proc_make_raw, get_or_make_singleton and
+ * the lineage branch of sprout_alloc_obj) allocate with the bare arity and overwrite the header
+ * here. */
+static inline unsigned long long sprout_obj_aux(long long tag, int arity) {
+  return ((unsigned long long)tag << SPROUT_OBJ_ARITY_BITS) |
+         ((unsigned long long)(unsigned int)arity & SPROUT_OBJ_ARITY_MASK);
+}
+
 static inline void sprout_obj_write_tag(void* payload, long long tag, int arity) {
   /* Debug arity-range check: the 8-bit field physically holds 0..255. */
   if (sprout_gc_hdrcheck_on() && (arity < 0 || arity > SPROUT_MAX_OBJ_ARITY)) {
@@ -861,9 +872,7 @@ static inline void sprout_obj_write_tag(void* payload, long long tag, int arity)
             arity, SPROUT_MAX_OBJ_ARITY);
     abort();
   }
-  sprout_hdr_write(payload, SPROUT_HEAP_OBJ,
-                   ((unsigned long long)tag << SPROUT_OBJ_ARITY_BITS) |
-                   ((unsigned long long)(unsigned int)arity & SPROUT_OBJ_ARITY_MASK));
+  sprout_hdr_write(payload, SPROUT_HEAP_OBJ, sprout_obj_aux(tag, arity));
 }
 
 /* ── Region-based arena allocator ─────────────────────────────────────────
@@ -1950,7 +1959,10 @@ static char* sprout_holes_take(SproutHoleCursor* c, size_t n, SproutRegion** out
 
 /* One slot of `slot` bytes (class cls): a freed inline tail of exactly that
  * class, else the main cursor's current hole, else the overflow cursor for a request over 256 B,
- * else the main cursor's next hole.  Sets `occ` over the extent and raises `bump` to cover it. */
+ * else the main cursor's next hole.  Sets `occ` over the extent and raises `bump` to cover it.
+ * Reached from sprout_gc_alloc_block_slow only: the inline fast path in sprout_gc_alloc_block
+ * serves the in-word case at the main cursor itself, with these same writes, and must place every
+ * request where this function would.  Keep the two in step. */
 static char* sprout_holes_slot(size_t slot, size_t cls, SproutRegion** out) {
   char* s;
   SproutRegion* r;
@@ -2169,9 +2181,75 @@ static void sprout_at_gc_end(long long cycle, int kind, long long walked) {
  * open region (sprout_holes_slot), or opens a new region. Large objects
  * (slot_bytes > SPROUT_LARGE_THRESHOLD) get a dedicated malloc block.
  * Writes the header, sets slotmap bit, increments counters, returns payload ptr.
- * With minor collections on, also records the new slot as young (youngmap, young_count). */
-static void* sprout_gc_alloc_block(SproutHeapKind kind, unsigned long long aux,
-                                   size_t payload_bytes, const char* ctx) {
+ * With minor collections on, also records the new slot as young (youngmap, young_count).
+ *
+ * Split in two (docs/alloc-span-v0.md §5.1).  sprout_gc_alloc_block is an always_inline fast path
+ * for the common case; sprout_gc_alloc_block_slow is the whole allocator, as it was before the
+ * split.  The fast path takes a request only when the slow path would place it at the main cursor
+ * without searching: it is small, its exact-class tail list is empty, and its granules at the
+ * cursor are clear within one `occ` word (the case hole_find answers first).  It then makes the
+ * writes the slow path makes, in the same order, so placement, the maps, the counts and the GC
+ * logs are identical.  It never runs under a per-object hook (stress, lineage, ALLOCTRACE,
+ * SPROUT_DEBUG_ALLOC): those reach the slow path for every allocation.  It never collects, like
+ * the slow path. */
+#if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
+/* Test builds only (tests/c_runtime): allocations the fast path served. */
+static unsigned long long g_test_alloc_fast;
+#endif
+
+/* Is a per-object hook on?  Called only when the OR of the three switches is non-zero: one is on,
+ * or a lazy -1 is still unresolved.  Resolves them as the rest of the runtime does. */
+__attribute__((noinline)) static int sprout_alloc_hooks_on(void) {
+  if (g_gc_stress < 0) {
+    const char* e = getenv("SPROUT_GC_STRESS");
+    g_gc_stress = (e && e[0] == '1') ? 1 : 0;
+  }
+  return g_gc_stress == 1 || sprout_gc_lineage_on() || g_debug_alloc_enabled;
+}
+
+__attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
+    SproutHeapKind kind, unsigned long long aux, size_t payload_bytes, const char* ctx);
+
+static inline __attribute__((always_inline)) void* sprout_gc_alloc_block(
+    SproutHeapKind kind, unsigned long long aux, size_t payload_bytes, const char* ctx) {
+#if !defined(SPROUT_GC_ALLOCTRACE)  /* the trace records every allocation: slow path only */
+  const size_t needed = round16(8 + payload_bytes);
+  if (__builtin_expect(!SPROUT_SLOT_IS_LARGE(needed), 1) &&
+      __builtin_expect(g_hole_tails[needed / SPROUT_SLOT_GRAN] == NULL, 1) &&
+      __builtin_expect(g_hole_cur.ri < g_region_count, 1)) {
+    SproutRegion* const r = &g_regions[g_hole_cur.ri];
+    const size_t g = g_hole_cur.gran, n = needed / SPROUT_SLOT_GRAN;
+    if (__builtin_expect(!r->is_large, 1) && __builtin_expect(occ_clear_in_word(r->occ, g, n), 1) &&
+        !(__builtin_expect((g_gc_stress | g_gc_lineage | g_debug_alloc_enabled) != 0, 0) &&
+          sprout_alloc_hooks_on())) {
+      if (__builtin_expect(g_holes_verify, 0)) {
+        sprout_holes_verify_cursor(&g_hole_cur);
+        sprout_holes_verify_alloc(&g_hole_cur, r, g, n);
+      }
+      char* const slot = r->base + g * SPROUT_SLOT_GRAN;
+      g_hole_cur.gran = g + n;
+      bitmap_set_range(r->occ, g, n);
+      if (g * SPROUT_SLOT_GRAN + needed > r->bump) r->bump = g * SPROUT_SLOT_GRAN + needed;
+      sprout_hdr_write(slot + 8, kind, aux);
+      slotmap_set(r, g);
+      if (g_gen.on) {
+        youngmap_set(r, g);
+        r->young_count++;
+      }
+      g_managed_heap_count++;
+      g_managed_alloc_since_gc++;
+#if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
+      g_test_alloc_fast++;
+#endif
+      return slot + 8;
+    }
+  }
+#endif
+  return sprout_gc_alloc_block_slow(kind, aux, payload_bytes, ctx);
+}
+
+__attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
+    SproutHeapKind kind, unsigned long long aux, size_t payload_bytes, const char* ctx) {
   size_t needed_slot = round16(8 + payload_bytes);
   if (g_debug_alloc_enabled) g_debug_alloc_arena_bytes += (long long)needed_slot;
 #if defined(SPROUT_GC_ALLOCTRACE)
@@ -2411,15 +2489,25 @@ static void* sprout_alloc_obj_raw(int arity, const char* ctx) {
  * nfields == 0 delegates to sprout_make0, which interns every nullary ctor by
  * tag; allocating a fresh object per nullary construction would regress the
  * allocation rate of anything that builds lists or Maybes in a loop. */
-long long sprout_alloc_obj(long long tag, long long nfields) {
+__attribute__((always_inline)) long long sprout_alloc_obj(long long tag, long long nfields) {
+  /* Unconditional, so the header write below needs no arity check of its own. */
   if (nfields < 0 || nfields > SPROUT_MAX_OBJ_ARITY) {
     fprintf(stderr, "[sprout] sprout_alloc_obj: arity %lld out of 0..%d range\n",
             nfields, SPROUT_MAX_OBJ_ARITY);
     abort();
   }
   if (nfields == 0) return sprout_make0(tag);
-  void* payload = sprout_alloc_obj_raw((int)nfields, "sprout_alloc_obj: out of memory");
-  sprout_obj_write_tag(payload, tag, (int)nfields);
+  if (__builtin_expect(sprout_gc_lineage_on(), 0)) {
+    /* Lineage pads small objects (sprout_obj_alloc_arity): keep the padded path. */
+    void* payload = sprout_alloc_obj_raw((int)nfields, "sprout_alloc_obj: out of memory");
+    sprout_obj_write_tag(payload, tag, (int)nfields);
+    return sprout_ptr_word(payload);
+  }
+  sprout_gc_maybe_collect_threshold();
+  /* The header is written once, packed as sprout_obj_write_tag packs it. */
+  void* payload = sprout_gc_alloc_block(SPROUT_HEAP_OBJ, sprout_obj_aux(tag, (int)nfields),
+                                        (size_t)nfields * 8, "sprout_alloc_obj: out of memory");
+  if (g_debug_alloc_enabled) g_debug_alloc_sprout_obj++;
   return sprout_ptr_word(payload);
 }
 
@@ -2432,7 +2520,7 @@ static long long sprout_make_registered_obj(int arity, long long tag, long long 
   return sprout_ptr_word(payload);
 }
 
-long long sprout_alloc_closure(long long size, long long arity) {
+__attribute__((always_inline)) long long sprout_alloc_closure(long long size, long long arity) {
   if (size < 0) sprout_fail("sprout_alloc_closure: size must be >= 0");
   if (arity < 0) sprout_fail("sprout_alloc_closure: arity must be >= 0");
   if ((unsigned long long)arity > SPROUT_CLOSURE_ARITY_MASK)
