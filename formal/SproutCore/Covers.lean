@@ -58,6 +58,8 @@ theorem checkTypes_ctorsNe {p : Program} {tab : Table} (h : checkTypes p = .ok t
   · simp at h
   split at h
   · simp at h
+  split at h
+  · simp at h
   rename_i hl
   have key := forIn_ok_forall _
     (fun x : String × List String × List (String × List Ty) => x.2.2 ≠ []) _ _ _ ?_ hl

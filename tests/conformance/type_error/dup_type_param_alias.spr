@@ -1,0 +1,6 @@
+# A `type alias` names each parameter at most once (spec §5.6).
+
+type alias Pair m m = (m, Int)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")

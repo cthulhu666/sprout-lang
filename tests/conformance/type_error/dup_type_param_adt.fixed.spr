@@ -1,0 +1,7 @@
+type T a b = | C (a)
+
+fn f(x: T Int String) -> Int =
+  match x with
+  | C (n) -> n
+
+fn main() -> Unit !{IO} = print(to_string(f(C(1))))

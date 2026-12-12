@@ -8625,7 +8625,25 @@ fn unbound_ctor_type_var(ctor: ast.TypeConstructor, params: List String, decl_na
   | ast.TypeConstructor _ fields exist_vars _ _ ->
       unbound_type_var(fields, list_append(params, exist_vars), decl_name, "a field")
 
+# A type declaration names each parameter at most once (spec §5.6). Checked first: a field
+# naming a repeated parameter is otherwise bound to the last one.
+fn dup_type_param_error(decl: ast.Decl) -> Maybe String =
+  match decl with
+  | ast.TypeDecl name params _ _ _ _ _ -> dup_type_param_msg(name, params)
+  | ast.RecordDecl name params _ _ _ _ _ -> dup_type_param_msg(name, params)
+  | ast.AliasDecl name params _ _ -> dup_type_param_msg(name, params)
+  | ast.WrapDecl name params _ _ _ _ _ -> dup_type_param_msg(name, params)
+  | _ -> Nothing
+
+fn dup_type_param_msg(name: String, params: List String) -> Maybe String =
+  map(\v -> "type parameter `" ++ v ++ "` of `" ++ string.after_last_dot(name)
+            ++ "` is declared more than once; rename one", first_repeat(params))
+
 fn validate_decl(decl: ast.Decl, declared: Set String) -> Maybe String =
+  let Nothing = dup_type_param_error(decl) else Just(e) -> Just(e)
+  in validate_decl_types(decl, declared)
+
+fn validate_decl_types(decl: ast.Decl, declared: Set String) -> Maybe String =
   match decl with
   | ast.TypeDecl name params ctors _ _ _ _ ->
       let Nothing = validate_ctors(ctors, name, declared) else Just(e) -> Just(e)
