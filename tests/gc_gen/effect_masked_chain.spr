@@ -1,0 +1,60 @@
+module main
+
+# Barrier site: handler frame save slots (`sprout_handler_mask` writes `saved_head` and
+# `saved_masked` into a frame). `just gc-gen-check` runs this under SPROUT_GC_MINOR=1
+# SPROUT_GC_GENCHECK=1 SPROUT_GC_STRESS=1, so every allocation collects and the `Mid` frame is old
+# after the first iterations. Each iteration installs a young `Top` frame inside `Mid`'s extent,
+# holding a list nothing else keeps, and performs `Mid`: its masked branch stores the young `Top`
+# frame into the old `Mid` frame's `saved_head`, allocates between the mask and the unmask, and
+# the `Top` branch reads its capture back afterwards. Without the barrier the edge is missing from
+# the remembered set: GENCHECK aborts.
+
+effect Base
+  fn base(n: Int) -> Int
+
+effect Mid
+  fn mid(n: Int) -> Int
+
+effect Top
+  fn top(n: Int) -> Int
+
+fn build(n: Int, acc: List Int) -> List Int =
+  if n == 0 then acc else build(n - 1, Cons(n, acc))
+
+fn total(xs: List Int) -> Int =
+  list_fold(\ (a, x) -> a + x, 0, xs)
+
+fn churn(rounds: Int, n: Int, acc: Int) -> Int =
+  if rounds == 0 then acc else churn(rounds - 1, n, acc + total(build(n, Nil)))
+
+# Masked: it performs `Base`, handled outside `Mid`'s `handle`.
+fn mid_branch(n: Int) -> Int !{Base} =
+  let ys = build(20, Nil)
+      b = base(total(ys))
+  in churn(2, 20, b + n) + total(ys)
+
+fn top_operand(k: Int) -> Int !{Top, Mid} =
+  let a = top(k)
+      m = mid(k)
+      b = top(k + 1)
+  in a + m + b
+
+# `zs` is held only by the `Top` frame once this call has built it.
+fn top_frame(k: Int, zs: List Int) -> Int !{Mid} =
+  handle top_operand(k) with Top
+  | top(n) -> n + total(zs)
+
+fn rounds(k: Int, i: Int, n: Int, acc: Int) -> Int !{Mid} =
+  if i >= n then acc
+  else rounds(k, i + 1, n, acc + top_frame(k + i, build(10 + i, Nil)))
+
+fn mid_loop(k: Int, n: Int) -> Int !{Base} =
+  handle rounds(k, 0, n, 0) with Mid
+  | mid(m) -> mid_branch(m)
+
+fn run(k: Int, n: Int) -> Int =
+  handle mid_loop(k, n) with Base
+  | base(m) -> m + churn(1, 10, 0)
+
+fn main() -> Unit !{IO} =
+  print(`gc-gen effect_masked_chain ${int_to_string(run(1, 30))}`)

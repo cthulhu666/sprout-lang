@@ -1,0 +1,373 @@
+import stdlib.test (new_state, assert_eq, summary)
+import stdlib.task as task
+import stdlib.task (task_yield)
+
+# Effect handlers across green tasks and collections (docs/effect-handlers-v0.md §5, §8, §10 S5).
+# Each task has its own handler list and masked chain (`Task.handlers`, `Task.masked`), and a task
+# starts with none. A task body is `!{IO}`, so each task installs its own `handle`.
+
+effect Who
+  fn who() -> Int
+
+effect Mark
+  fn mark() -> Int
+
+effect Out
+  fn out(n: Int) -> Int
+
+effect In
+  fn step(n: Int) -> Int
+
+effect La
+  fn opa(n: Int) -> Int
+
+effect Lb
+  fn opb(n: Int) -> Int
+
+effect Lc
+  fn opc(n: Int) -> Int
+
+effect Ld
+  fn opd(n: Int) -> Int
+
+fn note(log: Ref String, s: String) -> Unit !{IO} =
+  ref_write(log, ref_read(log) ++ s)
+
+# ---------------------------------------------------------------------------
+# 1. Two tasks, different handlers of one label, interleaving through task_yield
+# ---------------------------------------------------------------------------
+
+fn steps_a(log: Ref String) -> Unit !{Who, Mark, IO} =
+  do
+    note(log, "a" ++ int_to_string(who()))
+    task_yield()
+    note(log, "a" ++ int_to_string(who() + mark()))
+    task_yield()
+    note(log, "a" ++ int_to_string(who()))
+
+fn with_mark(log: Ref String) -> Unit !{Who, IO} =
+  handle steps_a(log) with Mark
+  | mark() -> 10
+
+fn task_a(log: Ref String) -> Unit !{IO} =
+  handle with_mark(log) with Who
+  | who() -> 1
+
+fn steps_inner_b(log: Ref String) -> Unit !{Who, IO} =
+  do
+    note(log, "b" ++ int_to_string(who()))
+    task_yield()
+    note(log, "b" ++ int_to_string(who()))
+
+fn inner_b(log: Ref String) -> Unit !{IO} =
+  handle steps_inner_b(log) with Who
+  | who() -> 3
+
+fn steps_b(log: Ref String) -> Unit !{Who, IO} =
+  do
+    note(log, "b" ++ int_to_string(who()))
+    task_yield()
+    inner_b(log)
+    task_yield()
+    note(log, "b" ++ int_to_string(who()))
+
+fn task_b(log: Ref String) -> Unit !{IO} =
+  handle steps_b(log) with Who
+  | who() -> 2
+
+fn spawn_ab(s: task.Scope, log: Ref String) -> Unit !{IO} =
+  do
+    task.task_spawn(s, \_ -> task_a(log))
+    task.task_spawn(s, \_ -> task_b(log))
+
+# The main task holds its own `Who` frame while it is parked in the join.
+fn interleave_main(log: Ref String) -> Int !{Who, IO} =
+  do
+    let before = who()
+    task.with_scope(\s -> spawn_ab(s, log))
+    let after = who()
+    before * 1000 + after
+
+fn run_interleave(log: Ref String) -> Int !{IO} =
+  handle interleave_main(log) with Who
+  | who() -> 7
+
+# ---------------------------------------------------------------------------
+# 2. A masked branch parked across a yield, while another task masks too
+# ---------------------------------------------------------------------------
+
+fn masked_drive(base: Int) -> Int !{In, IO} =
+  do
+    let a = step(base)
+    task_yield()
+    let b = step(base + 10)
+    a + b
+
+# Performs `Out`, handled outside `In`'s `handle`, so the branch is masked; it yields between
+# the two performs.
+fn masked_branch_body(tag: String, log: Ref String, n: Int) -> Int !{Out, IO} =
+  do
+    note(log, tag ++ "<")
+    let a = out(n)
+    task_yield()
+    let b = out(n + 1)
+    note(log, tag ++ ">")
+    a + b
+
+fn masked_inner(tag: String, log: Ref String, base: Int) -> Int !{Out, IO} =
+  handle masked_drive(base) with In
+  | step(n) -> masked_branch_body(tag, log, n)
+
+fn masked_outer_body(tag: String, log: Ref String, base: Int) -> Int !{Out, IO} =
+  do
+    let x = masked_inner(tag, log, base)
+    task_yield()
+    x + out(7)
+
+fn masked_value(tag: String, k: Int, base: Int, log: Ref String) -> Int !{IO} =
+  handle masked_outer_body(tag, log, base) with Out
+  | out(n) -> n * 100 + k
+
+fn masked_task(tag: String, k: Int, base: Int, log: Ref String, results: Ref String) -> Unit !{IO} =
+  do
+    let v = masked_value(tag, k, base, log)
+    note(results, tag ++ "=" ++ int_to_string(v) ++ ";")
+
+fn spawn_masked(s: task.Scope, log: Ref String, results: Ref String) -> Unit !{IO} =
+  do
+    task.task_spawn(s, \_ -> masked_task("P", 1, 1, log, results))
+    task.task_spawn(s, \_ -> masked_task("Q", 2, 5, log, results))
+
+fn masked_main(log: Ref String, results: Ref String) -> Int !{Out, IO} =
+  do
+    task.with_scope(\s -> spawn_masked(s, log, results))
+    out(9)
+
+fn run_masked(log: Ref String, results: Ref String) -> Int !{IO} =
+  handle masked_main(log, results) with Out
+  | out(n) -> n * 100 + 9
+
+# ---------------------------------------------------------------------------
+# 3. scope_cancel while a child is parked inside a branch
+# ---------------------------------------------------------------------------
+
+# A masked branch (it performs `Out`) parked in a sleep.
+fn masked_parking(log: Ref String) -> Int !{Out, IO} =
+  handle step(1) with In
+  | step(n) ->
+      do
+        let a = out(n)
+        task.task_sleep(5000)
+        note(log, "!")
+        a
+
+fn masked_parking_value(log: Ref String) -> Int !{IO} =
+  handle masked_parking(log) with Out
+  | out(n) -> n + 5
+
+fn child_masked(log: Ref String) -> Unit !{IO} =
+  do
+    let v = masked_parking_value(log)
+    note(log, "!" ++ int_to_string(v))
+
+# An unmasked branch (row `{IO}`) parked in a sleep.
+fn unmasked_parking(log: Ref String) -> Int !{IO} =
+  handle step(1) with In
+  | step(n) ->
+      do
+        task.task_sleep(5000)
+        note(log, "!")
+        n
+
+fn child_unmasked(log: Ref String) -> Unit !{IO} =
+  do
+    let v = unmasked_parking(log)
+    note(log, "!" ++ int_to_string(v))
+
+# A fresh frame installed on the parent after the cancel, under the parent's own `Out` frame.
+fn handle_after(n: Int) -> Int =
+  handle (out(n) + out(n + 1)) with Out
+  | out(m) -> m * 3
+
+fn cancel_masked_body(s: task.Scope, log: Ref String, seen: Ref Int) -> Unit !{IO} =
+  do
+    task.task_spawn(s, \_ -> child_masked(log))
+    task_yield()
+    task.scope_cancel(s)
+    ref_write(seen, handle_after(2))
+
+fn cancel_unmasked_body(s: task.Scope, log: Ref String, seen: Ref Int) -> Unit !{IO} =
+  do
+    task.task_spawn(s, \_ -> child_unmasked(log))
+    task_yield()
+    task.scope_cancel(s)
+    ref_write(seen, handle_after(3))
+
+fn cancel_masked_scope(log: Ref String, seen: Ref Int) -> Int !{Out, IO} =
+  do
+    task.with_scope(\s -> cancel_masked_body(s, log, seen))
+    out(3)
+
+fn cancel_unmasked_scope(log: Ref String, seen: Ref Int) -> Int !{Out, IO} =
+  do
+    task.with_scope(\s -> cancel_unmasked_body(s, log, seen))
+    out(4)
+
+fn run_cancel_masked(log: Ref String, seen: Ref Int) -> Int !{IO} =
+  handle cancel_masked_scope(log, seen) with Out
+  | out(n) -> n + 1000
+
+fn run_cancel_unmasked(log: Ref String, seen: Ref Int) -> Int !{IO} =
+  handle cancel_unmasked_scope(log, seen) with Out
+  | out(n) -> n + 2000
+
+# ---------------------------------------------------------------------------
+# 4. `handle` inside a with_timeout body
+# ---------------------------------------------------------------------------
+
+fn handled_fast() -> Int !{IO} =
+  handle (who() + who()) with Who
+  | who() -> 21
+
+fn slow_operand(log: Ref String) -> Int !{Who, IO} =
+  do
+    task.task_sleep(2000)
+    note(log, "!")
+    who()
+
+fn handled_slow_operand(log: Ref String) -> Int !{IO} =
+  handle slow_operand(log) with Who
+  | who() -> 1
+
+fn handled_slow_branch(log: Ref String) -> Int !{IO} =
+  handle who() with Who
+  | who() ->
+      do
+        task.task_sleep(2000)
+        note(log, "!")
+        5
+
+fn code(r: task.TimeoutResult Int) -> Int =
+  match r with
+  | task.Completed (v) -> v
+  | task.Expired -> -1
+
+fn timeouts(log: Ref String) -> String !{Out, IO} =
+  do
+    let a = code(task.with_timeout(10000, \_ -> handled_fast()))
+    let b = code(task.with_timeout(30, \_ -> handled_slow_operand(log)))
+    let c = code(task.with_timeout(30, \_ -> handled_slow_branch(log)))
+    let d = code(task.with_timeout(30, \_ -> masked_parking_value(log)))
+    let e = out(5)
+    int_to_string(a) ++ "," ++ int_to_string(b) ++ "," ++ int_to_string(c) ++ "," ++ int_to_string(d) ++ "," ++ int_to_string(e)
+
+fn run_timeouts(log: Ref String) -> String !{IO} =
+  handle timeouts(log) with Out
+  | out(n) -> n + 500
+
+# ---------------------------------------------------------------------------
+# 5. Nested masked branches with collections between mask and unmask
+# ---------------------------------------------------------------------------
+
+fn build(n: Int, acc: List Int) -> List Int =
+  if n == 0 then acc else build(n - 1, Cons(n, acc))
+
+fn total(xs: List Int) -> Int =
+  list_fold(\ (a, x) -> a + x, 0, xs)
+
+fn churn(rounds: Int, n: Int, acc: Int) -> Int =
+  if rounds == 0 then acc else churn(rounds - 1, n, acc + total(build(n, Nil)))
+
+# `Lb`'s branch performs `La`; `Ld`'s branch, installed inside `Lc`'s masked branch, performs
+# `Lb`. Each allocates before and after the perform, and holds lists only its frame or its own
+# values reference.
+fn lb_branch(n: Int) -> Int !{La, IO} =
+  do
+    let xs = build(n, Nil)
+    task_yield()
+    let a = opa(total(xs))
+    let c = churn(5, 40, 0)
+    a + c + total(xs)
+
+fn ld_branch(xs: List Int, m: Int) -> Int !{Lb, IO} =
+  do
+    let ys = build(m, Nil)
+    let b = opb(total(ys))
+    task_yield()
+    let c = churn(3, 30, 0)
+    b + c + total(ys) + total(xs)
+
+fn opd_operand() -> Int !{Ld} = opd(7)
+
+fn d_scope(xs: List Int) -> Int !{Lb, IO} =
+  handle opd_operand() with Ld
+  | opd(m) -> ld_branch(xs, m)
+
+fn lc_branch(n: Int) -> Int !{Lb, IO} =
+  do
+    let xs = build(n * 10, Nil)
+    let d = d_scope(xs)
+    task_yield()
+    d + total(xs)
+
+fn opc_operand(k: Int) -> Int !{Lc} = opc(k)
+
+fn deep_c(k: Int) -> Int !{Lb, IO} =
+  handle opc_operand(k) with Lc
+  | opc(n) -> lc_branch(n)
+
+fn with_lb(k: Int) -> Int !{La, IO} =
+  handle deep_c(k) with Lb
+  | opb(n) -> lb_branch(n)
+
+fn deep_run(k: Int) -> Int !{IO} =
+  handle with_lb(k) with La
+  | opa(n) -> churn(200, 40, n)
+
+fn deep_task(k: Int, results: Ref String) -> Unit !{IO} =
+  do
+    let v = deep_run(k)
+    note(results, int_to_string(k) ++ "=" ++ int_to_string(v) ++ ";")
+
+fn spawn_deep(s: task.Scope, results: Ref String) -> Unit !{IO} =
+  do
+    task.task_spawn(s, \_ -> deep_task(3, results))
+    task.task_spawn(s, \_ -> deep_task(2, results))
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    ilog <- ref_new("")
+    iv <- run_interleave(ilog)
+    assert_eq(state, "two tasks: each perform reaches its own task's handler at every step", ref_read(ilog), "a1b2a11b3a1b3b2")
+    assert_eq(state, "main task's frame survives two tasks running while it is parked", iv, 7007)
+    mlog <- ref_new("")
+    mres <- ref_new("")
+    mv <- run_masked(mlog, mres)
+    assert_eq(state, "masked branches of two tasks interleave through yields", ref_read(mlog), "P<Q<P>Q>P<Q<P>Q>")
+    assert_eq(state, "each task's masked branch reaches its own outer handler", ref_read(mres), "P=3305;Q=4910;")
+    assert_eq(state, "main task still reaches its handler after both tasks finish", mv, 909)
+    clog <- ref_new("")
+    cseen <- ref_new(0)
+    cv <- run_cancel_masked(clog, cseen)
+    cs <- ref_read(cseen)
+    assert_eq(state, "scope_cancel drops a child parked in a masked branch", ref_read(clog), "")
+    assert_eq(state, "parent installs a fresh handle after the cancel", cs, 15)
+    assert_eq(state, "parent's own handler answers after the cancel (masked child)", cv, 1003)
+    ulog <- ref_new("")
+    useen <- ref_new(0)
+    uv <- run_cancel_unmasked(ulog, useen)
+    us <- ref_read(useen)
+    assert_eq(state, "scope_cancel drops a child parked in an unmasked branch", ref_read(ulog), "")
+    assert_eq(state, "parent installs a fresh handle after the cancel (unmasked child)", us, 21)
+    assert_eq(state, "parent's own handler answers after the cancel (unmasked child)", uv, 2004)
+    tlog <- ref_new("")
+    tv <- run_timeouts(tlog)
+    assert_eq(state, "handle inside with_timeout: completes, times out in operand, branch and masked branch", tv, "42,-1,-1,-1,505")
+    assert_eq(state, "timed-out bodies were dropped before their side effects", ref_read(tlog), "")
+    dv <- deep_run(3)
+    assert_eq(state, "nested masked branches with collections between, on the main task", dv, 171265)
+    dres <- ref_new("")
+    task.with_scope(\s -> spawn_deep(s, dres))
+    assert_eq(state, "nested masked chains of two tasks interleaving", ref_read(dres), "3=171265;2=170755;")
+    summary(state)
