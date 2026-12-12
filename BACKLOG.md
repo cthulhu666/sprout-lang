@@ -2135,7 +2135,8 @@ deferral happened, not for current behaviour. Still open:
   and immediate-match optimization for direct constructor-producing scrutinees landed; planned:
   broader constructor forwarding, whole-scrutinee binding, and specialized representations for tiny
   ADTs. A nullary literal such as `[]` still lowers to `sprout_alloc_obj(tag, 0)`, a `find_ctor`
-  lookup per use: it kept `vector_empty` in C (`bench/results-2026-11-01-empties.md`).
+  lookup per use: it kept `vector_empty` in C (`bench/results-2026-11-01-empties.md`). The
+  uncharted-suns bench makes 134M such calls (`docs/alloc-span-v0.md` §2).
 - [ ] `P3` **`wrap` ergonomics follow-ups.** Parameter-level destructuring (`fn f(Foo x) -> …`
   desugaring to a match, useful for all single-constructor types); an auto-generated zero-cost
   accessor; a named-field variant `wrap Foo { inner: T }`; and `opaque type` for Scala 3-style
@@ -2691,16 +2692,14 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   lowers to a native `i1` (`br i1` in the emitted IR, no ctor), and tag 10 arity 1 is `Vec`. The
   cost is the persistent vector's copy-on-write wrapper, so the lever is the pure-array entry
   below or unboxing, not interning.
-- [ ] `P2` **Bump-allocated nursery with no per-object metadata** — the canonical generational GC,
-  and distinct from the older split-the-node-list draft, which keeps per-object `ManagedNode` and so
-  cannot reduce per-allocation cost. Objects are identified by address-range membership and
-  allocation is `arena_top += size` (~5 cycles vs ~50 for malloc + register). Survivors are copied
-  to the old gen and gain full metadata on minor GC. **Its gate is met and its payoff understated:**
-  whole-program linking landed, so push/pop no longer dominates, and the malloc/free family plus
-  `madvise` was 23% of nqueens CPU, not ~10% (2026-09-25). Inlining small vectors' elements took
-  the largest single contributor out of that share — nqueens now allocates 33.4M objects, not 50.1M
-  — so re-measure before pricing this. Scope against the landed non-moving generational
-  collector: `docs/gc-generational-v0.md` §8.
+- [ ] `P2` **Allocation re-searches the hole and writes three bitmaps per object.** Each small
+  allocation searches `occ` (`sprout_holes_slot`), sets `occ`, `slotmap` and `youngmap`, bumps
+  three counters and writes the header twice: about 150 instructions and 15–20 cycles more than a
+  bump. A pure-bump oracle, GC off, bounds the win at 22% of the uncharted-suns bench, 7–16% of
+  nqueens and 8–16% of a self-compile (2026-12-12). Design: bump through a whole hole with one
+  `slotmap` bit per object, derive the rest per span, inline via whole-program linking
+  (`docs/alloc-span-v0.md`).
+  A copying nursery is out: roots are never reloaded (`docs/gc-generational-v0.md` §12.2).
 - [ ] `P2` **Branded indices for `LinVec`, so a write cannot be out of range.** Today
   `linvec.set`, `linvec.scatter` and `linvec.accum` trap on a bad index. An existential brand
   `s` on `Len s`, `Idx s` and `BVec s a`, with `Idx s` made only by a check against `Len s`,
