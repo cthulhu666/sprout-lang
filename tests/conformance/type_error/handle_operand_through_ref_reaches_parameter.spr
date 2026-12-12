@@ -1,8 +1,8 @@
 module main
 
-# `run`'s operand is the closure `store` put in the `Ref`. Its `handle` has no branch that
-# performs `Log`, so the operand performs no `Log` and the solve says so across the two
-# functions.
+# `run`'s operand is the closure `store` put in the `Ref`. Its row is the variable of `r`'s
+# type, which a caller can fill, and `run` performs no `Log` of its own, so the operand
+# performs only that variable.
 
 effect Gfx
   fn tick() -> Unit

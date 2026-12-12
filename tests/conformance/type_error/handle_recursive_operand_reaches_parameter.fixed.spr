@@ -1,0 +1,13 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: the operand's recursive call performs `run`'s own row,
+# which holds `g`'s variable, so a caller can fill it with `Gfx`.
+
+effect Gfx
+  fn tick() -> Unit
+
+fn run(n: Int, g) =
+  if n <= 0 then g(())
+  else run(n - 1, g)
+
+fn main() -> Unit !{IO} = print("ok")

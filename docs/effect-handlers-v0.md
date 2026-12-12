@@ -286,23 +286,41 @@ For `handle e with L` and its branches:
   one); `finish_instance_method_checked`, for an instance method, which stays outside the threaded
   group (same doc §7); and `typecheck_decl`, inline, for a top-level `let`. The solve below runs on
   each path over that path's obligations.
-- **A group's obligations are solved together.** A flexible variable free in a member's type after
-  the group's substitution is quantified at generalisation, so it counts as rigid; a `u` never does.
-  When rule 2 has merged a `u` with such a variable, the merged variable is a `u`: the solve fills
-  it and binds it, so it is no longer free. A merged class with a pure floor is bound with that
-  floor as its ceiling too (`{}`), so generalisation reads it as the solve did. That is
-  conservative: in `fn go(c, f) = let k = if c then f else \_ -> handle (draw()) with Gfx | … in …`,
-  `go` takes only an `f` whose row fits the `handle`'s floor, here a pure one. A class whose floor
-  holds a label reads as that floor already and gets no ceiling. Every other flexible variable,
-  each `u` included, stands for its floor. The solve repeats one step until no floor grows: for
-  each obligation, resolve `e`'s row with the current floors, and add it without `L`, joined with
-  every branch's row, to `u`'s floor. Floors only grow,
-  and only by labels and rigid variables already in the group, so the solve ends, and its answer is
-  the least one whatever order the obligations were parked in: an inner `handle` before or after the
-  outer one, or a sibling whose `u` reaches another's operand through a shared variable (a closure
-  in a `Ref`). Each `u` is then bound to its floor, as `record_lower` binds today. So
-  `handle (list_each(\s -> shader_bind(s), shaders)) with Gfx` checks, and the verdict does not
-  depend on order.
+- **A group's obligations are solved together.** Each name is read as generalisation will read it
+  at the end (`unifier.read_var`). A label and a rigid variable are themselves. A flexible variable
+  free in a member's type after the group's substitution, with no ceiling and a pure floor, is
+  quantified, so it reads as itself and counts as rigid. Any other reads as its floor, or as its
+  ceiling where it occurs only negatively. A `u` is read the same way, and floors hold only labels
+  and rigid variables.
+  - A `u` that rule 2 or the boundary has merged with a variable generalisation quantifies stays
+    quantified, so a `handle` whose operand reaches it is the rigid-variable error below. In
+    `fn go(f) = do { f(()); handle (do { go(f); draw() }) with Gfx | … }` the operand's row is
+    `go`'s own, which holds `f`'s variable. And if `k` is `g` or a lambda whose `handle` row is
+    `u`, an outer `handle` over `k(())` would catch what a caller's `g` performs while the type
+    says it reaches the caller. A callback merely sequenced before a `handle` is not an operand,
+    so `go(f)` with `f(())` before `handle (draw()) with Gfx` stays polymorphic in `f`.
+  - A flexible variable a branch adds that reads as itself joins `u`'s class, as the boundary
+    joins a member row's variables into one class (`settle_group` phase 1). It is not written
+    into the floor, so a ceiling on `u` reaches it: in
+    `apply_pure(\_ -> handle draw() with Gfx | draw() -> g(()))`, `apply_pure` takes a pure
+    function, so `g` reads pure. A class that later reads as labels stays joined. An operand
+    variable adds nothing: if it still reads as itself at the end, the `handle` is the
+    rigid-variable error (the missing-label error, when the operand has nothing else), and if it
+    reads as labels, the floors already hold them.
+  - The solve works in rounds. A round first raises every floor to its fixed point: for each
+    obligation, resolve `e`'s row, and add its labels and rigid variables without `L`, joined
+    with every branch's, to `u`'s floor. Then it applies at once every join the floors left
+    pending, each flexible variable a branch adds that is outside its row's class, and starts
+    the next round, since a join can change floors. It stops when no join is pending. Raising
+    floors only grows them, and a variable joins only if it still reads as itself once every floor
+    that could turn it into labels is in, so a join does not depend on which obligation came
+    first. Unions commute, and each shrinks the number of classes, so the solve ends. Its
+    answer is the same whatever order the obligations were parked in: an inner `handle` before or
+    after the outer one, or a sibling whose `u` reaches another's operand through a shared
+    variable (a closure in a `Ref`). Each `u` is then bound to its floor, as `record_lower` binds
+    today. So
+    `handle (list_each(\s -> shader_bind(s), shaders)) with Gfx` checks, and the verdict does not
+    depend on order.
 - **The effect report waits for the solve.** The declared-row check (`checker.enforce_effects`)
   reads the report, so a label left in a `u` must not reach it unsolved. On every path the report
   is recorded after the solve: a function's at the group boundary (`unifier.settle_group`),
