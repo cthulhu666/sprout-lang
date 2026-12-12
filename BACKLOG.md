@@ -312,7 +312,9 @@ Legend:
   literal rewrite needs the type of each unchanged field, which a typed AST read off the
   declaration gets wrong for an alias. A tuple built in branches then destructured allocates too
   (the split covers records only). A `do`-block `let` (`TDoLetStep`) bound to a record literal
-  does not split; no measured consumer. When they land, re-measure the callees left dead by
+  does not split; no measured consumer. `walk` leaves a `THandle` subtree untouched, so code
+  under a `handle` is skipped: walk the operand, and each branch with its parameters in
+  `Ctx.locals`. When they land, re-measure the callees left dead by
   inlining (`docs/record-sra-v0.md` §3, §9).
 - [ ] `P3` **`rec_inline` size cap is a cliff.** A callee is charged its raw prepared node count
   against a fixed `inline_limit`, so the cap is tuned to one consumer (`q_mul`, `q_rot`, `q_axis`

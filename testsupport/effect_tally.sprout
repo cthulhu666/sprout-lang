@@ -1,0 +1,9 @@
+module testsupport.effect_tally
+
+# An exported effect and a function that performs it, for cross-module effect tests.
+
+export effect Tally
+  fn bump(acc: Int, n: Int) -> Int
+  fn total() -> Int
+
+export fn bump_then_total(n: Int) -> Int !{Tally} = bump(0, n) + total()

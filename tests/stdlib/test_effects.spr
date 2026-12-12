@@ -1,5 +1,6 @@
 import stdlib.string as string
 import stdlib.test (new_state, assert_eq, summary)
+import testsupport.effect_tally (Tally, bump, total, bump_then_total)
 
 # Effect handlers compiled and run (docs/effect-handlers-v0.md §5, §7, §10 S5-2b): every branch
 # is masked, so each `handle` here runs its branches with the handlers outside it.
@@ -162,6 +163,23 @@ fn each_op_value(r: Ref Int, xs: List Int) -> Unit !{IO} =
         v <- ref_read(r)
         ref_write(r, v * 10 + n)
 
+# An effect declared in another module: handled around an imported function, performed
+# directly, and passed as a value.
+fn imported_fn() -> Int =
+  handle bump_then_total(4) with Tally
+  | bump(a, n) -> a + n * 10
+  | total() -> 2
+
+fn imported_direct() -> Int =
+  handle (bump(1, 2) + total()) with Tally
+  | bump(a, n) -> a + n + 100
+  | total() -> 7
+
+fn imported_value(xs: List Int) -> Int =
+  handle list_fold(bump, 0, xs) with Tally
+  | bump(a, n) -> a + n * 3
+  | total() -> 0
+
 fn log_all(xs: List Int) -> Unit !{Log} =
   list_each(\x -> log(int_to_string(x)), xs)
 
@@ -282,6 +300,9 @@ fn main() -> Unit !{IO} =
     each_op_value(r, [1, 2, 3])
     ev <- ref_read(r)
     assert_eq(state, "operation as a value in list_each", ev, 123)
+    assert_eq(state, "imported effect around an imported function", imported_fn(), 42)
+    assert_eq(state, "imported operation performed directly", imported_direct(), 110)
+    assert_eq(state, "imported operation as a value", imported_value([1, 2]), 9)
     logged <- run_with_log(\_ -> log_all([1, 2, 3]))
     assert_eq(state, "run_with_log collects the messages", logged, ["1", "2", "3"])
     dyn <- dynamic_binding()

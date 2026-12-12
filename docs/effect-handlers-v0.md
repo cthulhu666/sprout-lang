@@ -2232,7 +2232,7 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
     `run/effect_decl_compiles*`).
 11. *Tooling.* The formatter is token-based and needs a test, not a rule. tree-sitter-sprout gains
     `effect_declaration`, its exported form, `effect_operation`, highlights and tags.
-12. *A `check_ok/` corpus.* A program that type-checks but cannot run has no corpus today: `run/`
+12. *A `check_ok/` corpus.* A program that is only type-checked has no corpus today: `run/`
     links, and `type_error/` checks success only through a `.fixed.spr`. `check_ok/<name>.spr` must
     give `--phase check` output with no `ERROR`, wired into `ci-fast-gates` with the other corpora
     (tests/conformance/README.md).
