@@ -2665,10 +2665,14 @@ fn handle_fault(solved: HandleState, handed: Dict String types.Effect,
      | Err _ -> Just((o.pos, handle_over_ceiling_message(handed, o)))
      | Ok _ -> Nothing
 
+# A variable first: the missing label is reported only when the operand holds nothing else.
 fn operand_fault(eff_subst: Dict String types.Effect, o: HandleObligation,
                  performed: List String) -> Maybe String =
-  if !list_member(o.label, performed) then Just(handle_without_label_message(eff_subst, o, performed))
-  else map(handle_over_variable_message(eff_subst, o, _), find(\n -> !types.effect_label_is_known(n), performed))
+  match find(\n -> !types.effect_label_is_known(n), performed) with
+  | Just v -> Just(handle_over_variable_message(eff_subst, o, v, list_member(o.label, performed)))
+  | Nothing ->
+      if list_member(o.label, performed) then Nothing
+      else Just(handle_without_label_message(eff_subst, o, performed))
 
 fn handle_head(o: HandleObligation) -> String =
   "`handle … with " ++ string.after_last_dot(o.label) ++ "`"
@@ -2698,9 +2702,11 @@ fn variable_text(eff_subst: Dict String types.Effect, v: String) -> String =
   if is_rigid(eff_subst, v) then "the effect variable `!{" ++ rigid_written(eff_subst, v) ++ "}`"
   else "an effect variable the source does not write"
 
-fn handle_over_variable_message(eff_subst: Dict String types.Effect, o: HandleObligation, v: String) -> String =
+fn handle_over_variable_message(eff_subst: Dict String types.Effect, o: HandleObligation, v: String,
+                                has_label: Bool) -> String =
   let label = string.after_last_dot(o.label)
-  in handle_head(o) ++ " is over an expression that also performs " ++ variable_text(eff_subst, v)
+      also = if has_label then "also " else ""
+  in handle_head(o) ++ " is over an expression that " ++ also ++ "performs " ++ variable_text(eff_subst, v)
        ++ ": a caller can pass a function that performs " ++ label ++ " for it, and this handler would catch that"
        ++ " while the type says the " ++ label ++ " reaches the caller — handle " ++ label
        ++ " where this is called instead, or make the operand's row closed (spec-v0.md §5.5a)"

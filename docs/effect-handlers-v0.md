@@ -278,14 +278,14 @@ For `handle e with L` and its branches:
 
 - **The check waits for the binding group's end.** The `handle`'s own row is a fresh flexible
   variable `u`, and the rest of this list is parked as an obligation, the way
-  `unifier.park_bound_obligation` parks a bound. A declaration's obligations are taken where
-  `take_bound_obligations` is read, and checked where bound obligations are, in
-  `bound_obligation_error`. Three paths reach it: `group_linear_error`, once every member of a
-  function group is inferred, under the group's final substitution, before it generalises
-  (`docs/binding-group-inference-v0.md` §6; a function that is not mutually recursive is a group of
-  one); `finish_instance_method_checked`, for an instance method, which stays outside the threaded
-  group (same doc §7); and `typecheck_decl`, inline, for a top-level `let`. The solve below runs on
-  each path over that path's obligations.
+  `unifier.park_bound_obligation` parks a bound. A declaration's obligations are taken with
+  `take_handle_obligations` and solved in `unifier.solve_handles`. Four call sites reach it:
+  `settle_group_effects`, once every member of a function group is inferred, under the group's
+  final substitution, before it generalises (`docs/binding-group-inference-v0.md` §6; a function
+  that is not mutually recursive is a group of one); `instance_method_checked`, for an instance
+  method, which stays outside the threaded group (same doc §7); `typecheck_decl`, inline, for a
+  top-level `let`; and `typecheck_question`, for a question. The solve below runs on each path
+  over that path's obligations.
 - **A group's obligations are solved together.** Each name is read as generalisation will read it
   at the end (`unifier.read_var`). A label and a rigid variable are themselves. A flexible variable
   free in a member's type after the group's substitution, with no ceiling and a pure floor, is
@@ -294,7 +294,8 @@ For `handle e with L` and its branches:
   and rigid variables. The reading follows the path: a top-level `let` whose initializer is not a
   value quantifies nothing, so an unbounded variable reads as pure; a function that writes its
   return row has its body's flexible variables capped by that row first, as the boundary's phase 2
-  caps them; and a question's own row counts as a positive occurrence.
+  caps them; an instance method is not capped, since its type is its class's and every effect
+  variable in it is rigid; and a question's own row counts as a positive occurrence.
   - A `u` that rule 2 or the boundary has merged with a variable generalisation quantifies stays
     quantified, so a `handle` whose operand reaches it is the rigid-variable error below. In
     `fn go(f) = do { f(()); handle (do { go(f); draw() }) with Gfx | … }` the operand's row is
@@ -380,6 +381,10 @@ handle (draw_close_draw(conn)) with Gfx
 ```
 
 where `draw_close_draw` draws, closes `conn`, then draws again.
+
+A branch never outlives the call, so the callee-side check for a `local` parameter treats it as a
+call: the parameter may be called in a branch. A `once` parameter may not be, since the branch may
+run many times (`docs/local-closures-v0.md` §6.3).
 
 `main`'s row may contain only `IO` (spec §7 rule 10 extends). Every function declares its row, so
 an unhandled label is reported as an ordinary rule 8 gap at the nearest function that does not
@@ -639,8 +644,9 @@ body types in source order, then missing), the `handle`'s type, a row that is th
 joined with every branch's, with the label kept, and the branch capture check (a branch may not
 consume a linear value it did not bind). S4-2 delivers §6.3's solve on every path: the
 `u` variable, the label left out of the row, the missing-label, rigid-variable and ceiling
-errors, and the report after the solve. S4-3 delivers §6.4's borrowed captures, which are rejected
-until then. An effect's operations are read from the `@effectops:<label>` env marker.
+errors, and the report after the solve. S4-3 delivers §6.4's borrowed captures and the error for
+an operand that consumes a value a branch reads; the rigid-variable error comes before the
+missing-label error; and a `local` parameter may be called in a branch. An effect's operations are read from the `@effectops:<label>` env marker.
 
 ### 6.9 Call rows (S2c-2)
 
@@ -2560,7 +2566,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S3a labels in the typing~~ | **Landed** (#992). §6.14: a label told by its spelling, canonical order, `ShapeClosed`, §6.2's rules for every label, gaps carrying labels, mixed rows kept in schemes, rule 9's helpers on closed rows, keys and mangling, interface v16. No syntax; verdicts change only in §6.14's Compatibility classes | §6.14's tests; census |
 | ~~S3b-1 `effect` declarations~~ | **Landed** (#1001). §6.15 items 1–12: the declaration (token, layout, parser, AST, formatter, lint, tree-sitter), the label namespace and operations in the bundler, labels in an unnamed module, operations checked as externs are, private labels, cell roots, class-method rows, interface v17's effect table, the codegen gate, the `check_ok/` corpus. Labels reach types only through inferred rows | §6.15's S3b-1 tests; census |
 | ~~S3b-2 written labels~~ | **Landed** (#1006). §6.15 items 13–17: rule 9 lifted, labels resolved and checked canonical, the unknown-effect error in resolution, `main`, externs, class methods, the instance-under-class rule (delivered by #996's check). Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | §6.15's S3b-2 tests; §6.5's shapes with a label |
-| S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. Lands over three PRs: S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3: §6.4's borrowed captures | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
+| S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. Lands over three PRs: S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3 (done): §6.4's borrowed captures, the operand-consumes-a-lent-value error, the `local` parameter in a branch | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |

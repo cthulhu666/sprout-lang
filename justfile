@@ -1478,13 +1478,14 @@ linear-grid-drift:
   set -euo pipefail
   TMPD=$(mktemp -d /tmp/sprout_linear_grid_XXXXXX); trap 'rm -rf "$TMPD"' EXIT
   bash scripts/gen_linear_grid.sh "$TMPD/want"
-  # The accept cells (run/) and the parse-time rejections (parse_error/) sit among
-  # hand-written fixtures, so copy only the grid's files before one `diff -r`.
+  # The accept cells (run/, and check_ok/ for a cell that declares an effect) and the parse-time
+  # rejections (parse_error/) sit among hand-written fixtures, so copy only the grid's files
+  # before one `diff -r`.
   have="$TMPD/have/tests/conformance"
-  mkdir -p "$have/run" "$have/parse_error"
+  mkdir -p "$have/run" "$have/parse_error" "$have/check_ok"
   cp -R tests/conformance/linear_grid "$have/"
   shopt -s nullglob
-  for d in run parse_error; do
+  for d in run parse_error check_ok; do
     for f in tests/conformance/$d/linear_grid_*; do cp "$f" "$have/$d/"; done
   done
   diff -r "$TMPD/want/tests/conformance" "$have"

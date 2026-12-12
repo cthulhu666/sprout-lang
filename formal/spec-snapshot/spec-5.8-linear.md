@@ -518,6 +518,8 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
   borrow lasts for the whole call, so the value may not be consumed by another
   argument of that call. Moves into the closure are accepted only at
   `once local`, as at `once`; at plain `local` the closure may run many times.
+  A `handle` branch (§5.5a) is such a closure, and what it reads is borrowed for the whole
+  `handle`.
 - **Restrictions.** `local` is rejected on a non-function parameter and on a
   type-variable parameter, for the reason given for `once`. It is never accepted
   on a lambda's own parameter and never inferred onto one, because the callee

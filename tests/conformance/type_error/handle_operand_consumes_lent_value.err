@@ -1,0 +1,1 @@
+'conn' is lent to branch `draw` of `Gfx` for the whole `handle` and cannot be consumed in its operand: the branch may run after the operand consumed 'conn'; consume 'conn' after the `handle`, or pass the branch what it needs before it

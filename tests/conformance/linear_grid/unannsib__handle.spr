@@ -1,0 +1,25 @@
+module main
+
+type linear L = L Int
+
+fn close(l: L) -> Int = match l with | L n -> n
+
+fn dup(z: b) -> (b, b) = (z, z)
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn give_draw(z: a) -> a !{Gfx} where linear a = if draw(1) > 0 then z else z
+
+fn ping(x: a, n: Int) -> a where linear a = pong(x, n)
+
+fn pong(y, n: Int) =
+  if n > 0 then ping(y, n - 1)
+  else
+    handle give_draw(y) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek_a(y)
+
+fn main() -> Unit !{IO} = print("x")

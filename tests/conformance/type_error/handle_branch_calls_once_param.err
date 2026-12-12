@@ -1,0 +1,1 @@
+`once` parameter 'f' may run more than once: captured by a closure that may run more than once. Declaring it `once` promises callers it runs at most once, and that promise is what lets them move linear values into it

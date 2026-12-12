@@ -1,5 +1,7 @@
 module main
 
+# effect-handlers-v0.md §6.4: a branch may read a `borrowing` parameter, which the caller keeps.
+
 type linear File = File Int
 
 effect Gfx
@@ -8,8 +10,7 @@ effect Gfx
 fn peek(f: borrowing File) -> Int = 0
 
 fn run(f: borrowing File) -> Int !{Gfx} =
-  let n = peek(f)
-  in handle scale(2) with Gfx
-     | scale(x) -> n
+  handle scale(2) with Gfx
+  | scale(x) -> peek(f)
 
 fn main() -> Unit !{IO} = print("ok")

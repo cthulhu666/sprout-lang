@@ -1,0 +1,24 @@
+module main
+
+# effect-handlers-v0.md §6.4: a branch may read an owned linear binding. The `handle` borrows it
+# for its whole extent, and the function releases it after the `handle`.
+
+type linear Conn = Conn Int
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn write(c: borrowing Conn, n: Int) -> Int =
+  match c with
+  | Conn k -> k + n
+
+fn close(c: Conn) -> Int =
+  match c with
+  | Conn k -> k
+
+fn run(conn: Conn) -> Int !{Gfx} =
+  let n = handle draw(1) with Gfx
+          | draw(x) -> write(conn, x)
+  in n + close(conn)
+
+fn main() -> Unit !{IO} = print("ok")
