@@ -176,14 +176,22 @@ slot order; a branch's capture dict holds only its own names, so a name free in 
 parameter of another stays the parameter. Operations are matched to branches through a `Dict`,
 which `tests/cost/handle_ops_*` prices (`just rooting-cost-gate`).
 
-**Why a `handle` keeps tail-call rewrites off.** Every IR-level rewrite (self TCO, mutual TCO, the
-worker's and the unboxed exits') refuses a call followed by anything but terminators. The pop is an
+**Why a `handle` keeps tail-call rewrites off.** The rewrites that turn a call into a jump (self
+TCO, mutual TCO, the worker's) refuse a call followed by anything but terminators. The pop is an
 `IRCall` after the operand's last op in the same block, and the unmask one before `ret`, so a call
-in the operand or in a branch body stays a call and the frame is popped. No pass has `handle`
-code: a change that moves either call into its own block, or makes it another kind of op, would
-re-enable the rewrite across it. `tests/stdlib/compiler/test_ir_handle_tail.spr` pins the self call,
-the call through a phi, a mutual SCC member, a CPR worker and a branch body, each beside a control
-without a `handle` that does loop.
+in the operand stays a call and the frame is popped. No pass has `handle` code: a change that moves
+the pop into its own block, or makes it another kind of op, would re-enable the rewrite across it.
+`tests/stdlib/compiler/test_ir_handle_tail.spr` pins the self call, the call through a phi, a
+mutual SCC member and a CPR worker, each beside a control without a `handle` that does loop.
+
+The unboxed exits (`ux_rewrite_worker`) rewrite a constructor, not a call. A `Just` built as a
+`handle` operand is returned unboxed with the pop kept ahead of the `ret` in its block; the test
+pins that against a control with no `handle`. A pop moved to a later block would be skipped by
+that early return, and the test sees the label between the pop and the `ret`.
+
+A lifted branch's last call is never a self call, so no current pass can rewrite it, and the
+branch-body pin has no control: it pins that the unmask sits between that call and the `ret`, the
+order a future rewrite of non-self tail calls would depend on.
 
 **Why the collector tolerates it.** A `CLOSURE`'s child walk visits words `1..n_caps` and skips word
 0 (`sprout_heap_child_count_payload`, `sprout_heap_child_value_payload`), so the label is never

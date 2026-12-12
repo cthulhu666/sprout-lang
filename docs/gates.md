@@ -1145,10 +1145,12 @@ and arena bytes per counted line, with a growth ratio.
 ### Handle arm
 
 `handle_ops_{small,large,huge}.sprout` (`price_handle_ops`): one `handle` over an effect of 25, 50
-and 100 operations, each branch capturing one or two outer variables
-([compiler-internals.md §Handler frames](compiler-internals.md)). Translation sorts the branches
-into declaration order, builds capture slots over the union of all of them and lifts a function per
-branch, so work that scans the operations or the captures per branch is quadratic in their number.
+and 100 operations. The entry function takes one parameter per five operations and each branch
+captures `x` and its group's parameter, so the union of captures grows with the operations (6, 11
+and 21 slots; [compiler-internals.md §Handler frames](compiler-internals.md)). Translation sorts
+the branches into declaration order, builds capture slots over the union of all of them and lifts
+a function per branch, so work that scans the operations or the captures per branch is quadratic
+in their number.
 
 It prices the **back half only**: the full compile less `--phase lower`, which stops where
 translation starts. The front end is superlinear in the operation count by itself (closure
@@ -1157,14 +1159,14 @@ back half, about 40% of the objects and of the closure applications. Three count
 shows in different ones: a lambda search applies a closure per element and allocates nothing, a list
 rebuilt per branch allocates, a string built per branch is bytes.
 
-Stage-2, 2026-12-12, per operation over 25 -> 50 and 50 -> 100: 741 / 752 objects, 56,458 / 56,960
-arena bytes, 222 / 220 closure applications; growth 101/100, 100/100 and 99/100, budgets 106 each.
-`ir_lowering.mk_slot_stores` joins the frame's code-pointer stores once, so bytes are flat.
-**Red-verified** with
-a pass in `translate_handle` that filters the branch list once per branch with a lambda: objects
-129/100, bytes 120/100, closure applications 139/100, all three over budget. **Blind spot:** a
-scan that is hand-recursive, allocates nothing and applies no closure moves none of them
-(`list_member` over the operation names per branch left 746 / 61,251 / 226).
+Stage-2, 2026-12-12, per operation over 25 -> 50 and 50 -> 100: 910 / 956 objects, 70,337 / 72,614
+arena bytes, 284 / 284 closure applications; growth 105/100, 103/100 and 100/100, budgets 106 each.
+The points above flat come from the entry function's own parameters: branches that capture only
+`x` give 104/100 for objects. `ir_lowering.mk_slot_stores` joins the frame's code-pointer stores
+once, so bytes are near flat. **Red-verified** with a pass in `translate_handle` that filters the
+union of captures once per branch with a lambda: closure applications 109/100, over budget, while
+objects and bytes stay at 105/100 and 103/100, so only the closure arm sees it. **Blind spot:** a
+scan that is hand-recursive, allocates nothing and applies no closure moves none of the counters.
 
 The `let` and `if` shapes live in the many-functions gate below: one block holding many of either
 is already superlinear in the rooting pass (BACKLOG, "Chained `let`" and "A long `match`").

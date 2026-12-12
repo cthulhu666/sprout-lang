@@ -1,67 +1,68 @@
 # Cost fixture for `just rooting-cost-gate` -- see scripts/rooting_cost_gate.sh.
 #
-# One `handle` over an effect of many operations (docs/effect-handlers-v0.md §7). Each branch
-# captures one or two of the outer variables, so translating the handle sorts the branches into
-# declaration order, builds each branch's capture slots over the union of all of them, and lifts
-# one function per branch. Anything in that work that scans the operations or the captures per
-# branch makes the cost per operation rise with their number.
+# One `handle` over an effect of many operations (docs/effect-handlers-v0.md §7). The entry
+# function takes `x` and one more parameter per five operations, and each branch captures `x` and
+# its group's parameter. The captures of the whole frame therefore grow with the operations, so
+# translating the handle -- sorting the branches into declaration order, building each branch's
+# capture slots over the union of all of them, lifting one function per branch -- is quadratic if
+# it scans the operations or the captures per branch.
 #
 # Three sizes that MUST differ only in operation count, this header included: the gate reads
 # the differences between them, so anything else that differs is measured as per-operation
 # cost.  Change one, change all three.
 
-fn handled(x: Int, y: Int) -> Int =
+fn handled(x: Int, p_0: Int, p_1: Int, p_2: Int, p_3: Int, p_4: Int, p_5: Int, p_6: Int, p_7: Int, p_8: Int, p_9: Int) -> Int =
   handle op_0(x) with Wide
-  | op_0(a) -> a + x
-  | op_1(a) -> a + x * y
-  | op_2(a) -> a + x
-  | op_3(a) -> a + x * y
-  | op_4(a) -> a + x
-  | op_5(a) -> a + x * y
-  | op_6(a) -> a + x
-  | op_7(a) -> a + x * y
-  | op_8(a) -> a + x
-  | op_9(a) -> a + x * y
-  | op_10(a) -> a + x
-  | op_11(a) -> a + x * y
-  | op_12(a) -> a + x
-  | op_13(a) -> a + x * y
-  | op_14(a) -> a + x
-  | op_15(a) -> a + x * y
-  | op_16(a) -> a + x
-  | op_17(a) -> a + x * y
-  | op_18(a) -> a + x
-  | op_19(a) -> a + x * y
-  | op_20(a) -> a + x
-  | op_21(a) -> a + x * y
-  | op_22(a) -> a + x
-  | op_23(a) -> a + x * y
-  | op_24(a) -> a + x
-  | op_25(a) -> a + x * y
-  | op_26(a) -> a + x
-  | op_27(a) -> a + x * y
-  | op_28(a) -> a + x
-  | op_29(a) -> a + x * y
-  | op_30(a) -> a + x
-  | op_31(a) -> a + x * y
-  | op_32(a) -> a + x
-  | op_33(a) -> a + x * y
-  | op_34(a) -> a + x
-  | op_35(a) -> a + x * y
-  | op_36(a) -> a + x
-  | op_37(a) -> a + x * y
-  | op_38(a) -> a + x
-  | op_39(a) -> a + x * y
-  | op_40(a) -> a + x
-  | op_41(a) -> a + x * y
-  | op_42(a) -> a + x
-  | op_43(a) -> a + x * y
-  | op_44(a) -> a + x
-  | op_45(a) -> a + x * y
-  | op_46(a) -> a + x
-  | op_47(a) -> a + x * y
-  | op_48(a) -> a + x
-  | op_49(a) -> a + x * y
+  | op_0(a) -> a + x + p_0
+  | op_1(a) -> a + x + p_0
+  | op_2(a) -> a + x + p_0
+  | op_3(a) -> a + x + p_0
+  | op_4(a) -> a + x + p_0
+  | op_5(a) -> a + x + p_1
+  | op_6(a) -> a + x + p_1
+  | op_7(a) -> a + x + p_1
+  | op_8(a) -> a + x + p_1
+  | op_9(a) -> a + x + p_1
+  | op_10(a) -> a + x + p_2
+  | op_11(a) -> a + x + p_2
+  | op_12(a) -> a + x + p_2
+  | op_13(a) -> a + x + p_2
+  | op_14(a) -> a + x + p_2
+  | op_15(a) -> a + x + p_3
+  | op_16(a) -> a + x + p_3
+  | op_17(a) -> a + x + p_3
+  | op_18(a) -> a + x + p_3
+  | op_19(a) -> a + x + p_3
+  | op_20(a) -> a + x + p_4
+  | op_21(a) -> a + x + p_4
+  | op_22(a) -> a + x + p_4
+  | op_23(a) -> a + x + p_4
+  | op_24(a) -> a + x + p_4
+  | op_25(a) -> a + x + p_5
+  | op_26(a) -> a + x + p_5
+  | op_27(a) -> a + x + p_5
+  | op_28(a) -> a + x + p_5
+  | op_29(a) -> a + x + p_5
+  | op_30(a) -> a + x + p_6
+  | op_31(a) -> a + x + p_6
+  | op_32(a) -> a + x + p_6
+  | op_33(a) -> a + x + p_6
+  | op_34(a) -> a + x + p_6
+  | op_35(a) -> a + x + p_7
+  | op_36(a) -> a + x + p_7
+  | op_37(a) -> a + x + p_7
+  | op_38(a) -> a + x + p_7
+  | op_39(a) -> a + x + p_7
+  | op_40(a) -> a + x + p_8
+  | op_41(a) -> a + x + p_8
+  | op_42(a) -> a + x + p_8
+  | op_43(a) -> a + x + p_8
+  | op_44(a) -> a + x + p_8
+  | op_45(a) -> a + x + p_9
+  | op_46(a) -> a + x + p_9
+  | op_47(a) -> a + x + p_9
+  | op_48(a) -> a + x + p_9
+  | op_49(a) -> a + x + p_9
 
 effect Wide
   fn op_0(a: Int) -> Int
@@ -115,4 +116,4 @@ effect Wide
   fn op_48(a: Int) -> Int
   fn op_49(a: Int) -> Int
 
-fn main() -> Unit !{IO} = print(int_to_string(handled(1, 2)))
+fn main() -> Unit !{IO} = print(int_to_string(handled(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))

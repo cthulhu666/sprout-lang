@@ -380,7 +380,10 @@ MIN_FRAME_CHAIN_APPENDS=24
 
 chain_ll=$(mktemp /tmp/sprout_rooting_cost_chain_XXXXXX)
 chain_fn=$(mktemp /tmp/sprout_rooting_cost_chainfn_XXXXXX)
-trap 'rm -f "$err_small" "$err_large" "$err_huge" "$chain_ll" "$chain_fn"' EXIT
+front_small=$(mktemp /tmp/sprout_rooting_cost_front_XXXXXX)
+front_large=$(mktemp /tmp/sprout_rooting_cost_front_XXXXXX)
+front_huge=$(mktemp /tmp/sprout_rooting_cost_front_XXXXXX)
+trap 'rm -f "$err_small" "$err_large" "$err_huge" "$chain_ll" "$chain_fn" "$front_small" "$front_large" "$front_huge"' EXIT
 if ! "$BIN" --emit-ir "$STDLIB" "$FRAME_CHAIN" > "$chain_ll" 2> "$err_small"; then
   echo "FAIL: compiling $FRAME_CHAIN exited non-zero" >&2
   cat "$err_small" >&2
@@ -508,10 +511,11 @@ price_effect_rows "effect rows deferred reads, several fields" effect_rows_field
   "Suspect the pending list (infer.call_roots_with_pending, infer.pending_read_demand), which is walked once per pair."
 
 # HANDLE OVER MANY OPERATIONS (docs/effect-handlers-v0.md §7; docs/compiler-internals.md
-# §Handler frames). One `handle` over an effect of 25, 50 and 100 operations, each branch
-# capturing one or two outer variables. Translating it sorts the branches into declaration order,
-# builds capture slots over the union of all branches and lifts one function per branch: work that
-# scans the operations or the captures per branch is quadratic in the operation count.
+# §Handler frames). One `handle` over an effect of 25, 50 and 100 operations; the entry function
+# takes one parameter per five operations and each branch captures `x` and its group's parameter,
+# so the union of captures grows with the operations (6, 11 and 21 slots). Translating it sorts the
+# branches into declaration order, builds capture slots over that union and lifts one function per
+# branch: work that scans the operations or the captures per branch is quadratic in the count.
 #
 # The arm prices the BACK HALF only: the full compile less `--phase lower`, which stops where
 # translation starts. The front end is superlinear in the operation count on its own (closure
@@ -547,16 +551,14 @@ price_handle_ops() {
   local f e
   local -a errs=("$err_small" "$err_large" "$err_huge")
   local -a files=("$small" "$large" "$huge")
-  local -a front=()
+  local -a front=("$front_small" "$front_large" "$front_huge")
   local i
   for i in 0 1 2; do
     compile_one "${files[$i]}" "${errs[$i]}"
-    e=$(mktemp /tmp/sprout_rooting_cost_front_XXXXXX)
-    front+=("$e")
+    e="${front[$i]}"
     if ! SPROUT_DEBUG_ALLOC=1 "$BIN" --phase lower "$STDLIB" "${files[$i]}" > /dev/null 2> "$e"; then
       echo "FAIL: --phase lower on ${files[$i]} exited non-zero" >&2
       cat "$e" >&2
-      rm -f "${front[@]}"
       exit 1
     fi
     for f in "${errs[$i]}" "$e"; do
@@ -571,7 +573,6 @@ price_handle_ops() {
   o_s=$(back 0 sprout_obj); o_l=$(back 1 sprout_obj); o_h=$(back 2 sprout_obj)
   b_s=$(back 0 arena_bytes); b_l=$(back 1 arena_bytes); b_h=$(back 2 arena_bytes)
   c_s=$(back 0 closure_apply); c_l=$(back 1 closure_apply); c_h=$(back 2 closure_apply)
-  rm -f "${front[@]}"
   local obj_per obj_per2 sb_per sb_per2 clo_per clo_per2
   obj_per=$(( (o_l - o_s) / delta_n )); obj_per2=$(( (o_h - o_l) / delta2_n ))
   sb_per=$(( (b_l - b_s) / delta_n )); sb_per2=$(( (b_h - b_l) / delta2_n ))
@@ -604,15 +605,17 @@ price_handle_ops() {
   fi
 }
 
-# Per operation, 25 -> 50 -> 100 (2026-12-12, stage-2): 741 / 752 objects, 56458 / 56960 arena
-# bytes, 222 / 220 closure applications; growth 101/100, 100/100 and 99/100. Ceilings at twice the
-# observed, floors at half.
+# Per operation, 25 -> 50 -> 100 (2026-12-12, stage-2): 910 / 956 objects, 70337 / 72614 arena
+# bytes, 284 / 284 closure applications; growth 105/100, 103/100 and 100/100. The 3-5 points above
+# flat come from the entry function's own parameters (branches that capture only `x` give 104/100
+# for objects), not from the capture slots. Ceilings at twice the observed, floors at half.
 #
-# Red-verified by a pass in `translate_handle` that filters the branch list once per branch with a
-# lambda: objects 129/100, bytes 120/100, closure applications 139/100, so all three arms fail.
+# Red-verified by a pass in `translate_handle` that filters the union of captures once per branch
+# with a lambda (a lambda search per capture): closure applications 109/100, over budget; objects
+# and bytes stay at 105/100 and 103/100, so only the closure arm sees it.
 # BLIND SPOT: a scan that is hand-recursive, allocates nothing and applies no closure moves none of
-# the three. `list_member` over the operation names, once per branch, left them at 746 / 61251 / 226.
-price_handle_ops handle_ops "| op_" handled 1500 370 115000 28000 450 110 106 106 106
+# the three counters.
+price_handle_ops handle_ops "| op_" handled 1850 450 145000 35000 570 140 106 106 106
 
 if [ "$over" -ne 0 ]; then
   echo "      Compile cost per counted line grew (each FAIL above names its suspect). If it" >&2
