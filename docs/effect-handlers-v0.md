@@ -324,6 +324,10 @@ For `handle e with L` and its branches:
     today. So
     `handle (list_each(\s -> shader_bind(s), shaders)) with Gfx` checks, and the verdict does not
     depend on order.
+- **A parked `u` is a root.** Until the solve fills it, call closing (§6.10) must not read `u` at
+  its floor so far: in `list_each(\x -> do { print("a"); handle … | draw(n) -> send(n) }, xs)`
+  the call's row would close at `{IO}` and lose the `Net` the solve adds later. Each parked
+  `handle` row is a root while it is parked, as a pending field read is (§6.12 item 4).
 - **The effect report waits for the solve.** The declared-row check (`checker.enforce_effects`)
   reads the report, so a label left in a `u` must not reach it unsolved. On every path the report
   is recorded after the solve: a function's at the group boundary (`unifier.settle_group`),
@@ -1949,7 +1953,8 @@ the rule 2 class below; labels in the Lean model (`docs/lean-model-v0.md` stage 
 Left to S3b, where a label can be written and so tested end to end: §6.4's `main` row and §6.5's
 extern rule for a label other than `IO`; §6.7's call-closing row (a `let` local whose type holds a
 variable under an invariant constructor becomes a root), which no `IO`-only program can observe
-since every `Ref` operation is `!{IO}`. Left to S4: §6.7's report order (§6.3).
+since every `Ref` operation is `!{IO}`. ~~Left to S4: §6.7's report order (§6.3).~~ Landed in S4-2
+(§6.3).
 
 **Alternatives.** *Reject `mk` at its definition*, as S2c-4 rejects a rigid variable beside
 `IO`: no unwritable row reaches a scheme, but `mk` has no annotation that fixes it, so the user

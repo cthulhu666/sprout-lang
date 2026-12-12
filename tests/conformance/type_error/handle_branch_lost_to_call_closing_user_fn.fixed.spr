@@ -1,0 +1,20 @@
+module main
+
+# As handle_branch_lost_to_call_closing, through a user function whose row is inferred.
+
+effect Gfx
+  fn draw(n: Int) -> Unit
+
+effect Net
+  fn send(n: Int) -> Unit
+
+fn each(xs: List Int, f) = list_each(f, xs)
+
+fn run(xs: List Int) -> Unit !{IO, Net} =
+  let step = \x -> do
+        print("a")
+        handle draw(x) with Gfx
+        | draw(n) -> send(n)
+  in each(xs, step)
+
+fn main() -> Unit !{IO} = print("ok")

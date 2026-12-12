@@ -1,0 +1,21 @@
+module main
+
+# As handle_branch_lost_to_call_closing, through `list_fold`.
+
+effect Gfx
+  fn draw(n: Int) -> Unit
+
+effect Net
+  fn send(n: Int) -> Unit
+
+fn run(xs: List Int) -> Int !{IO} =
+#~^ ERROR
+  let step = \ (acc, x) -> do
+        print("a")
+        handle (do
+          draw(x)
+          acc + x) with Gfx
+        | draw(n) -> send(n)
+  in list_fold(step, 0, xs)
+
+fn main() -> Unit !{IO} = print("ok")

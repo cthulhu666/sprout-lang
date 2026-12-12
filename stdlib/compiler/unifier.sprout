@@ -603,6 +603,10 @@ export fn park_handle_obligation(state: InferState, o: HandleObligation) -> Unit
     parked <- ref_read(state.handle_obligations)
     ref_write(state.handle_obligations, Cons(o, parked))
 
+# The obligations not yet taken, newest first, left in place.
+export fn read_handle_obligations(state: InferState) -> List HandleObligation !{IO} =
+  ref_read(state.handle_obligations)
+
 # Read AND clear, at the same boundary and for the same reason as take_bound_obligations.
 export fn take_handle_obligations(state: InferState) -> List HandleObligation !{IO} =
   do
@@ -2699,7 +2703,7 @@ fn handle_over_variable_message(eff_subst: Dict String types.Effect, o: HandleOb
   in handle_head(o) ++ " is over an expression that also performs " ++ variable_text(eff_subst, v)
        ++ ": a caller can pass a function that performs " ++ label ++ " for it, and this handler would catch that"
        ++ " while the type says the " ++ label ++ " reaches the caller — handle " ++ label
-       ++ " in the caller of this function, or make the operand's row closed (spec-v0.md §5.5a)"
+       ++ " where this is called instead, or make the operand's row closed (spec-v0.md §5.5a)"
 
 # Names what is left over in the handle's row and the ceiling it is used under.
 fn handle_over_ceiling_message(eff_subst: Dict String types.Effect, o: HandleObligation) -> String =
@@ -2709,7 +2713,7 @@ fn handle_over_ceiling_message(eff_subst: Dict String types.Effect, o: HandleObl
       allowed = if ceiling == Nil then "a pure function"
                 else "`!{" ++ types.effect_labels_text(list_map(rigid_written(eff_subst, _), ceiling)) ++ "}`"
   in handle_head(o) ++ " still performs " ++ names_text(eff_subst, left)
-       ++ " (from its operand or a branch), but it is used where only " ++ allowed ++ " is allowed (spec-v0.md §7)"
+       ++ " (from its operand or a branch), but it is used where only " ++ allowed ++ " is allowed (spec-v0.md §5.5a)"
 
 fn generalize_resolved(env_ftv: List String, resolved: types.Type, resolved_eff: types.Effect) -> types.Scheme =
   types.Scheme(
