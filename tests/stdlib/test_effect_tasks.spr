@@ -1,6 +1,5 @@
 import stdlib.test (new_state, assert_eq, summary)
 import stdlib.task as task
-import stdlib.task (task_yield)
 
 # Effect handlers across green tasks and collections (docs/effect-handlers-v0.md §5, §8, §10 S5).
 # Each task has its own handler list and masked chain (`Task.handlers`, `Task.masked`), and a task

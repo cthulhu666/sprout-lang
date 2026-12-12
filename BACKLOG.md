@@ -1121,11 +1121,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   path defends with a `seen: Set` in `lower_extern_decls_loop`; the fix belongs in `bundler.sprout`
   — collapse same-name `ExternFnDecl` nodes into one canonical decl, checking signatures match
   across importers.
-- [ ] `P2` **An exported `extern fn` cannot be reached through a module alias.** With
-  `import stdlib.bits as bits`, `bits.bit_and(6, 3)` fails `Unknown variable: bits.bit_and`, and
-  `task.task_yield()` likewise, while a `fn` from the same module works qualified. Loud, and a
-  selective import (`import stdlib.task (task_yield)`) works around it, but the alias form is the
-  one the style guide recommends. Likely the qualified-name table skips `ExternFnDecl` exports.
 - [ ] `P2` **The stage-1 module loader does not resolve `examples.*` imports** (only `stdlib.*`), so
   a multi-file example that imports a sibling fails to link, and library-style example modules with
   no `fn main` fail at the entry point. Both are in `XFAIL_EXAMPLES`; the fix needs a design
