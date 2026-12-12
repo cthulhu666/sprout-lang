@@ -291,7 +291,10 @@ For `handle e with L` and its branches:
   free in a member's type after the group's substitution, with no ceiling and a pure floor, is
   quantified, so it reads as itself and counts as rigid. Any other reads as its floor, or as its
   ceiling where it occurs only negatively. A `u` is read the same way, and floors hold only labels
-  and rigid variables.
+  and rigid variables. The reading follows the path: a top-level `let` whose initializer is not a
+  value quantifies nothing, so an unbounded variable reads as pure; a function that writes its
+  return row has its body's flexible variables capped by that row first, as the boundary's phase 2
+  caps them; and a question's own row counts as a positive occurrence.
   - A `u` that rule 2 or the boundary has merged with a variable generalisation quantifies stays
     quantified, so a `handle` whose operand reaches it is the rigid-variable error below. In
     `fn go(f) = do { f(()); handle (do { go(f); draw() }) with Gfx | … }` the operand's row is
