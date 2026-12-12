@@ -1,0 +1,17 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: the branch calls `g`, so `g`'s row joins the `handle`'s row.
+# The lambda is passed where a pure function is required, which caps that row, so `g` reads
+# pure.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn apply_pure(f: Unit -> Unit) -> Unit = f(())
+
+fn wrapp(g) = apply_pure(\_ -> handle draw() with Gfx
+  | draw() -> g(()))
+
+fn user() -> Unit = wrapp(\_ -> ())
+
+fn main() -> Unit !{IO} = print("ok")

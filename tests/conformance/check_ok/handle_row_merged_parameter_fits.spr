@@ -1,7 +1,7 @@
 module main
 
-# docs/effect-handlers-v0.md §6.3: `k` is `f` or a lambda whose `handle` row is `u`, so `go`
-# takes only an `f` that fits `u`'s floor: here, a pure one.
+# docs/effect-handlers-v0.md §6.3: `k` is `f` or a lambda whose `handle` row is `u`, so `f`'s
+# row and `u` are one class. A pure `f` fits it.
 
 effect Gfx
   fn draw() -> Unit

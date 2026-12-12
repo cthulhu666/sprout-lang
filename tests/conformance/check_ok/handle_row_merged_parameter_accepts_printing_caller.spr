@@ -1,7 +1,8 @@
 module main
 
-# docs/effect-handlers-v0.md §6.3: `go` takes only an `f` whose row fits the `handle`'s row,
-# which is pure, so a printing `f` is rejected although `user` declares `IO`.
+# docs/effect-handlers-v0.md §6.3: `g`'s row and the `handle`'s row are one class, but `go`
+# only binds `k` and never handles over it, so the class stays quantified and a printing `g`
+# is accepted.
 
 effect Gfx
   fn draw() -> Unit
@@ -12,6 +13,5 @@ fn go(c: Bool, f) =
   in ()
 
 fn user() -> Unit !{IO} = go(true, \_ -> print("x"))
-#~^ ERROR
 
 fn main() -> Unit !{IO} = print("ok")

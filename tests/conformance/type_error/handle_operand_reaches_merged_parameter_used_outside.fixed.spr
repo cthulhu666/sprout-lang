@@ -1,0 +1,21 @@
+module main
+
+# As handle_operand_reaches_merged_parameter, and `f` also calls `k` outside the outer
+# `handle`, so the merged variable is in `f`'s own row too. The outer `handle`'s operand still
+# reaches it.
+
+effect Gfx
+  fn tick() -> Unit
+
+fn f(c: Bool, g) =
+  let k = if c then g else\_ -> handle tick() with Gfx
+    | tick() -> ()
+  in do
+       k(())
+       k(())
+       tick()
+
+fn user() -> Unit = handle (f(true, \_ -> tick())) with Gfx
+  | tick() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

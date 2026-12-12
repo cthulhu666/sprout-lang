@@ -1,0 +1,16 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: `f`'s row and the `handle`'s row are one class, but `go`
+# never handles over `f`, so `f` stays polymorphic and a printing caller is accepted.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn go(f) = do
+  f(())
+  handle (draw()) with Gfx
+  | draw() -> ()
+
+fn user() -> Unit !{IO} = go(\_ -> print("x"))
+
+fn main() -> Unit !{IO} = print("ok")

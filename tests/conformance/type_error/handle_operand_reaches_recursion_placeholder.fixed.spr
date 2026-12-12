@@ -1,0 +1,17 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: `go`'s own row holds `f`'s variable, which generalisation
+# quantifies, so the operand's recursive call reaches a rigid variable.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn go(f) = do
+  f(())
+  go(f)
+  draw()
+
+fn user() -> Unit = handle (go(\_ -> ())) with Gfx
+  | draw() -> ()
+
+fn main() -> Unit !{IO} = print("ok")
