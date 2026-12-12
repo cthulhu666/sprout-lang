@@ -1,0 +1,20 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: the `handle`'s row is not filled until the group ends, but
+# `list_each`'s call row is read before then. The lambda's row `{IO, u}` must not lose `u`, or the
+# branch's `Net` escapes `run`'s declared row.
+
+effect Gfx
+  fn draw(n: Int) -> Unit
+
+effect Net
+  fn send(n: Int) -> Unit
+
+fn run(xs: List Int) -> Unit !{IO, Net} =
+  let step = \x -> do
+        print("a")
+        handle draw(x) with Gfx
+        | draw(n) -> send(n)
+  in list_each(step, xs)
+
+fn main() -> Unit !{IO} = print("ok")

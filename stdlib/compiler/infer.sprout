@@ -7333,7 +7333,14 @@ fn call_roots(env: Dict String types.Scheme) -> List types.Type =
 fn call_roots_with_pending(state: unifier.InferState, env: Dict String types.Scheme) -> List types.Type !{IO} =
   do
     pending <- unifier.read_field_obligations(state)
-    list_append(list_flat_map(obligation_types, pending), call_roots(env))
+    handles <- unifier.read_handle_obligations(state)
+    list_append(list_flat_map(obligation_types, pending),
+                list_append(list_map(handle_row_root, handles), call_roots(env)))
+
+# A parked `handle`'s row is filled only when its group ends, so a call must not close it at
+# its floor so far.
+fn handle_row_root(o: unifier.HandleObligation) -> types.Type =
+  types.TThunk(types.type_int(), types.effect_var(o.row))
 
 fn obligation_types(o: unifier.FieldObligation) -> List types.Type =
   [unifier.field_obligation_receiver(o), unifier.field_obligation_result(o)]

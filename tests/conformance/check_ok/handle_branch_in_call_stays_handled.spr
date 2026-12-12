@@ -1,0 +1,16 @@
+module main
+
+# The `Gfx`-only shape of type_error/handle_branch_lost_to_call_closing: the branch performs
+# nothing the handler does not remove, so `run` declares only `IO`.
+
+effect Gfx
+  fn draw(n: Int) -> Unit
+
+fn run(xs: List Int) -> Unit !{IO} =
+  let step = \x -> do
+        print("a")
+        handle draw(x) with Gfx
+        | draw(n) -> ()
+  in list_each(step, xs)
+
+fn main() -> Unit !{IO} = print("ok")
