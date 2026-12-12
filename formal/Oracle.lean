@@ -8,6 +8,12 @@ For N programs from a seed: print each to a `.spr`, run the compiler's check pha
 the model's verdict. Three compiler verdicts (docs/lean-model-v0.md §6): accept, reject, and a
 harness error (`bundle: …` — the printer wrote something the parser refused). A disagreement is
 shrunk, written to the output directory, and fails the run unless its shape is in the allowlist.
+
+Two more checks on the model's own side (docs/lean-model-v0.md §6, §9 2b-3). The totals line
+counts the accepted programs with a `match` in the per-column gap (`inGap`): informational, never
+a failure. And an allowlist entry for `unreachableShape` is refereed: it applies only when the full
+check finds some arm of the shrunk program useless (`hasUselessArm`). The referee runs on that one
+program, so with several matches it can allow an arm in another match than the flagged one.
 -/
 
 open SproutCore
@@ -19,11 +25,15 @@ structure Cfg where
   allowlist : String := "formal/oracle/ALLOWLIST"
   count : Nat := 500
   seed : Nat := 20261117
-  /-- `no-local-let-mono`, `printer-bug` or `low-fuel`: the self-test's planted defects. -/
+  /-- `no-local-let-mono`, `printer-bug`, `low-fuel` or `compiler-unreachable`: the self-test's
+  planted defects. The last makes the compiler flag every accepted program with a `match` as
+  `Unreachable match branch`. -/
   plant : String := ""
   /-- The model's fuel budget per `shallow`/`zonk`/`flow`/`joinTy`/`peel` call. -/
   fuel : Nat := defaultFuel
-  /-- `disagreement`, `harness-error` or `fuel-error`: succeed only if the planted defect shows. -/
+  /-- `disagreement`, `harness-error`, `fuel-error` or `referee`: succeed only if the planted
+  defect shows. `referee`: the referee refused an allowlisted flag on an arm the full check finds
+  useful. -/
   expect : String := ""
   /-- With `--expect disagreement`: some new disagreement shape must contain this text. -/
   expectShape : String := ""
@@ -97,6 +107,9 @@ def shapeOf (m : Except CErr Unit) (co : Thunk (Except CErr Unit)) (c : CV) : Op
     some s!"model-rejects/compiler-accepts: {tag}{key}"
   | _, _ => none
 
+/-- The disagreement the referee checks: the compiler flags an arm the model's rule accepts. -/
+def unreachableShape : String := "model-accepts/compiler-rejects: Unreachable match branch"
+
 def isFuel (m : Except CErr Unit) : Bool :=
   match m with
   | .error .fuel => true
@@ -132,10 +145,21 @@ structure Setup where
   popts : PrintOpts
   work : String
 
+def hasMatch (p : Program) : Bool :=
+  (p.decls.filterMap Decl.body?).any (countMatches · > 0)
+
+/-- The compiler's verdict. Planted `compiler-unreachable`: it also refuses every program it
+accepts that has a `match`, with the message `Unreachable match branch`. -/
 def compileProg (s : Setup) (p : Program) : IO CV := do
   let file := s.work ++ "/p.spr"
   IO.FS.writeFile file (printProgram s.popts p)
-  runCompiler s.cfg file
+  let v ← runCompiler s.cfg file
+  match v with
+  | .accept =>
+    if s.cfg.plant == "compiler-unreachable" && hasMatch p then
+      return .reject "1:1: ERROR: check: Unreachable match branch in function planted"
+    else return v
+  | _ => return v
 
 /-- The model's verdict with every type argument covariant, run only when `shapeOf` asks. -/
 def covVerdict (s : Setup) (p : Program) : Thunk (Except CErr Unit) :=
@@ -222,6 +246,7 @@ def main (args : List String) : IO UInt32 := do
   let mut nAccept := 0
   let mut nReject := 0
   let mut nFuel := 0
+  let mut nGap := 0
   let mut harness : List String := []
   let mut bad : List String := []
   let mut allowed : List String := []
@@ -233,7 +258,9 @@ def main (args : List String) : IO UInt32 := do
     let (m, c) ← evalProg s p
     if cfg.dump != "" then dump := dump ++ [s!"{seed} {modelDump m} {cvDump c}"]
     match m with
-    | .ok _ => nAccept := nAccept + 1
+    | .ok _ =>
+      nAccept := nAccept + 1
+      if inGap s.rules p s.fuel then nGap := nGap + 1
     | .error (.reject ..) => nReject := nReject + 1
     | .error .fuel => nFuel := nFuel + 1
     -- running out of fuel is never a verdict: a harness error, whatever the compiler said
@@ -256,13 +283,22 @@ def main (args : List String) : IO UInt32 := do
         IO.FS.writeFile (cfg.out ++ s!"/disagree-{seed}.txt")
           s!"seed: {seed}\nshape: {shape}\nmodel: {verdictStr m'}\ncompiler: {cvStr c'}\n"
         if allow.any (·.2.1 == shape) then
-          allowed := allowed ++ [shape]
+          -- the referee: the compiler's flag is allowed only if the full check finds an arm
+          -- useless, so an entry cannot hide a flag on an arm that matters
+          if shape == unreachableShape && !hasUselessArm s.rules small s.fuel then
+            bad := bad ++
+              [s!"seed {seed}: {shape} (referee: every arm is useful under the full check)"]
+            IO.println (s!"REFEREE REFUSED seed {seed}: {shape}\n  model:    {verdictStr m'}\n" ++
+              s!"  compiler: {cvStr c'}\n{src}")
+          else
+            allowed := allowed ++ [shape]
         else
           bad := bad ++ [s!"seed {seed}: {shape}"]
           IO.println s!"DISAGREEMENT seed {seed}: {shape}\n  model:    {verdictStr m'}\n  compiler: {cvStr c'}\n{src}"
   -- An entry is stale when its fixed witness no longer disagrees with the entry's shape, whatever
   -- the random sample held.
   let mut stale : List String := []
+  let mut refused : List String := []
   unless planted do
     for (id, shape, _) in allow do
       match witnesses.lookup id with
@@ -274,9 +310,13 @@ def main (args : List String) : IO UInt32 := do
           harness := harness ++ [s!"witness {id}: (fuel: the model's run was cut off at {fuel})"]
         else if shapeOf m (covVerdict s w) c != some shape then
           stale := stale ++ [s!"{id}: {shape} (witness: model {verdictStr m}, compiler {cvStr c})"]
+        else if shape == unreachableShape && !hasUselessArm s.rules w s.fuel then
+          refused := refused ++ [s!"REFEREE REFUSED witness {id}: {shape} \
+            (the full check finds every arm of the witness useful)"]
   IO.FS.removeDirAll work
   if cfg.dump != "" then IO.FS.writeFile cfg.dump ("\n".intercalate dump ++ "\n")
-  IO.println s!"programs {cfg.count} (model accept {nAccept}, reject {nReject}, fuel {nFuel}); \
+  IO.println s!"programs {cfg.count} (model accept {nAccept}, reject {nReject}, fuel {nFuel}; \
+    per-column gap {nGap}); \
     disagreements {disagreements} (allowlisted {allowed.length}); harness errors {harness.length}"
   for h in harness.take 5 do IO.println s!"HARNESS ERROR {h}"
   match cfg.expect with
@@ -299,10 +339,18 @@ def main (args : List String) : IO UInt32 := do
       return 0
     IO.println "self-test FAILED: expected fuel harness errors, no verdict from a fuel-out"
     return 1
+  | "referee" =>
+    -- an allowlisted flag on an arm the full check finds useful was refused, and nothing else broke
+    if harness.isEmpty && (bad.any fun b => b.contains "referee:") then
+      IO.println "self-test ok: the referee refused a flagged arm the full check finds useful"
+      return 0
+    IO.println "self-test FAILED: expected the referee to refuse a flag, and no harness error"
+    return 1
   | _ =>
+    for r in refused do IO.println r
     for st in stale do
       IO.println s!"STALE ALLOWLIST ENTRY (its witness no longer disagrees): {st}"
-    if bad.isEmpty && harness.isEmpty && stale.isEmpty then
+    if bad.isEmpty && harness.isEmpty && stale.isEmpty && refused.isEmpty then
       IO.println "oracle ok"
       return 0
     return 1

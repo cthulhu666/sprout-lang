@@ -66,7 +66,10 @@ structure Rules where
   variance alone causes. -/
   variance : Bool := true
   tab : Table := {}
-  deriving Repr
+  /-- An extra match check the oracle switches on: given the table, the scrutinee type and the
+  arms' patterns, a key and a detail to reject with. Off by default (never rejects), and every
+  theorem is about the default (docs/lean-model-v0.md §6). `FullMatch` fills it. -/
+  fullMatch : Table → Ty → List Pat → Option (String × String) := fun _ _ _ => none
 
 structure CState where
   subst : Array (Option Ty) := #[]
@@ -842,6 +845,8 @@ def infer (rules : Rules) (env : Env) : Expr → M (Ty × Eff)
       reject "unreachable" s!"branch {i + 1} is unreachable"
     -- spec §5.5: "A `match` must be exhaustive"
     unless covers rules.tab st pats do reject "non-exhaustive" "the branches do not cover the type"
+    -- not a spec rule: the oracle's switch, off by default (docs/lean-model-v0.md §6)
+    if let some (k, d) := rules.fullMatch rules.tab st pats then reject k d
     let rt ← match rt with
       | some t => pure t
       | none => fresh
