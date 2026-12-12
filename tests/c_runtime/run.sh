@@ -632,7 +632,7 @@ for sel in positive positive_verify scribble scribble_verify scribble_hdrcheck t
   test "$(cat "$TMP_DIR/hc_$sel.out")" = "holes-check-$sel"
 done
 
-echo "==> c runtime: the inline allocation fast path is taken and verified, every hook mode still sees each allocation, and sprout_alloc_obj aborts on a bad arity"
+echo "==> c runtime: the inline allocation fast path is taken and verified, places exactly as the slow path does, every hook mode still sees each allocation, and sprout_alloc_obj aborts on a bad arity"
 # alloc_fast_path.c includes sprout_runtime.c (like holes_check.c), built with
 # SPROUT_C_TEST_ALLOC_COUNTERS so it can count fast-path allocations.
 AF="$TMP_DIR/alloc_fast_path"
@@ -640,7 +640,7 @@ clang "$ROOT/tests/c_runtime/alloc_fast_path.c" "$ROOT/runtime/sprout_scheduler.
   "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$AF"
 abort_check "$AF" bad_obj_arity_256 "sprout_alloc_obj: arity 256 out of 0..255 range"
 abort_check "$AF" bad_obj_arity_neg "sprout_alloc_obj: arity -1 out of 0..255 range"
-for sel in fast_taken hooks_lineage hooks_stress hooks_debug_alloc; do
+for sel in fast_taken placement_minor placement_major hooks_lineage hooks_stress hooks_debug_alloc; do
   ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$AF" "$sel" > "$TMP_DIR/af_$sel.out" 2> "$TMP_DIR/af_$sel.err" || {
     echo "  alloc_fast_path '$sel' failed:" >&2
     cat "$TMP_DIR/af_$sel.out" "$TMP_DIR/af_$sel.err" >&2

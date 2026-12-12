@@ -841,6 +841,13 @@ static inline void sprout_hdr_write(void* payload, SproutHeapKind kind, unsigned
   memcpy((char*)payload - 8, &h, 8);
 }
 
+/* An OBJ header's aux: tag above the 8-bit arity.  The arity is masked, not checked; see
+ * sprout_obj_write_tag below. */
+static inline unsigned long long sprout_obj_aux(long long tag, int arity) {
+  return ((unsigned long long)tag << SPROUT_OBJ_ARITY_BITS) |
+         ((unsigned long long)(unsigned int)arity & SPROUT_OBJ_ARITY_MASK);
+}
+
 /* Write tag into OBJ header keeping the arity byte intact.
  * Must be called before first use of sprout_tag on this payload.
  * Arity must fit in 8 bits (0..255); checked in debug mode.
@@ -860,11 +867,6 @@ static inline void sprout_hdr_write(void* payload, SproutHeapKind kind, unsigned
  * once.  The other callers (sprout_make_registered_obj, proc_make_raw, get_or_make_singleton and
  * the lineage branch of sprout_alloc_obj) allocate with the bare arity and overwrite the header
  * here. */
-static inline unsigned long long sprout_obj_aux(long long tag, int arity) {
-  return ((unsigned long long)tag << SPROUT_OBJ_ARITY_BITS) |
-         ((unsigned long long)(unsigned int)arity & SPROUT_OBJ_ARITY_MASK);
-}
-
 static inline void sprout_obj_write_tag(void* payload, long long tag, int arity) {
   /* Debug arity-range check: the 8-bit field physically holds 0..255. */
   if (sprout_gc_hdrcheck_on() && (arity < 0 || arity > SPROUT_MAX_OBJ_ARITY)) {
@@ -2187,34 +2189,62 @@ static void sprout_at_gc_end(long long cycle, int kind, long long walked) {
  * for the common case; sprout_gc_alloc_block_slow is the whole allocator, as it was before the
  * split.  The fast path takes a request only when the slow path would place it at the main cursor
  * without searching: it is small, its exact-class tail list is empty, and its granules at the
- * cursor are clear within one `occ` word (the case hole_find answers first).  It then makes the
- * writes the slow path makes, in the same order, so placement, the maps, the counts and the GC
- * logs are identical.  It never runs under a per-object hook (stress, lineage, ALLOCTRACE,
- * SPROUT_DEBUG_ALLOC): those reach the slow path for every allocation.  It never collects, like
- * the slow path. */
+ * cursor are clear within one `occ` word (the case hole_find answers first).  It then does what
+ * sprout_holes_slot does to `occ`, `bump` and the cursor, and the per-object writes the slow path
+ * makes, which `sprout_alloc_commit` holds for both, so placement, the maps, the counts and the GC
+ * logs are identical (placement_* in tests/c_runtime/alloc_fast_path.c checks it).  It never runs
+ * under a per-object hook (stress, lineage, ALLOCTRACE, SPROUT_DEBUG_ALLOC): those reach the slow
+ * path for every allocation.  It never collects, like the slow path. */
 #if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
 /* Test builds only (tests/c_runtime): allocations the fast path served. */
 static unsigned long long g_test_alloc_fast;
+/* Test builds only: make the fast path decline every request, so the slow path places it. */
+static int g_test_force_slow;
+#  define SPROUT_TEST_FORCE_SLOW() __builtin_expect(g_test_force_slow != 0, 0)
+#else
+#  define SPROUT_TEST_FORCE_SLOW() 0
 #endif
 
+/* SPROUT_GC_STRESS, read once on first use.  The hot check is the compare; the getenv is cold. */
+__attribute__((noinline)) static int sprout_gc_stress_resolve(void) {
+  const char* e = getenv("SPROUT_GC_STRESS");
+  g_gc_stress = (e && e[0] == '1') ? 1 : 0;
+  return g_gc_stress;
+}
+static inline int sprout_gc_stress_on(void) {
+  return g_gc_stress >= 0 ? g_gc_stress : sprout_gc_stress_resolve();
+}
+
+#if !defined(SPROUT_GC_ALLOCTRACE)  /* used only by the fast path, which ALLOCTRACE compiles out */
 /* Is a per-object hook on?  Called only when the OR of the three switches is non-zero: one is on,
  * or a lazy -1 is still unresolved.  Resolves them as the rest of the runtime does. */
 __attribute__((noinline)) static int sprout_alloc_hooks_on(void) {
-  if (g_gc_stress < 0) {
-    const char* e = getenv("SPROUT_GC_STRESS");
-    g_gc_stress = (e && e[0] == '1') ? 1 : 0;
-  }
-  return g_gc_stress == 1 || sprout_gc_lineage_on() || g_debug_alloc_enabled;
+  return sprout_gc_stress_on() == 1 || sprout_gc_lineage_on() || g_debug_alloc_enabled;
 }
+#endif
 
 __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
     SproutHeapKind kind, unsigned long long aux, size_t payload_bytes, const char* ctx);
+
+/* The per-object writes of a small allocation, in one place for the fast and slow paths: header,
+ * slotmap, youngmap and its count, then the two heap counts.  `g` is the slot's granule in `r`. */
+static inline __attribute__((always_inline)) void sprout_alloc_commit(
+    SproutRegion* r, size_t g, SproutHeapKind kind, unsigned long long aux) {
+  sprout_hdr_write(r->base + g * SPROUT_SLOT_GRAN + 8, kind, aux);
+  slotmap_set(r, g);
+  if (g_gen.on) {
+    youngmap_set(r, g);
+    r->young_count++;
+  }
+  g_managed_heap_count++;
+  g_managed_alloc_since_gc++;
+}
 
 static inline __attribute__((always_inline)) void* sprout_gc_alloc_block(
     SproutHeapKind kind, unsigned long long aux, size_t payload_bytes, const char* ctx) {
 #if !defined(SPROUT_GC_ALLOCTRACE)  /* the trace records every allocation: slow path only */
   const size_t needed = round16(8 + payload_bytes);
-  if (__builtin_expect(!SPROUT_SLOT_IS_LARGE(needed), 1) &&
+  if (__builtin_expect(!SPROUT_SLOT_IS_LARGE(needed), 1) && !SPROUT_TEST_FORCE_SLOW() &&
       __builtin_expect(g_hole_tails[needed / SPROUT_SLOT_GRAN] == NULL, 1) &&
       __builtin_expect(g_hole_cur.ri < g_region_count, 1)) {
     SproutRegion* const r = &g_regions[g_hole_cur.ri];
@@ -2230,14 +2260,7 @@ static inline __attribute__((always_inline)) void* sprout_gc_alloc_block(
       g_hole_cur.gran = g + n;
       bitmap_set_range(r->occ, g, n);
       if (g * SPROUT_SLOT_GRAN + needed > r->bump) r->bump = g * SPROUT_SLOT_GRAN + needed;
-      sprout_hdr_write(slot + 8, kind, aux);
-      slotmap_set(r, g);
-      if (g_gen.on) {
-        youngmap_set(r, g);
-        r->young_count++;
-      }
-      g_managed_heap_count++;
-      g_managed_alloc_since_gc++;
+      sprout_alloc_commit(r, g, kind, aux);
 #if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
       g_test_alloc_fast++;
 #endif
@@ -2298,17 +2321,10 @@ __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
   char* hs = sprout_holes_slot(needed_slot, cls, &r);
   const size_t off = (size_t)(hs - r->base);
   char* slot_base = r->base + off;
-  sprout_hdr_write(slot_base + 8, kind, aux);
-  slotmap_set(r, off / SPROUT_SLOT_GRAN);
-  if (g_gen.on) {
-    youngmap_set(r, off / SPROUT_SLOT_GRAN);
-    r->young_count++;
-  }
+  sprout_alloc_commit(r, off / SPROUT_SLOT_GRAN, kind, aux);
 #if defined(SPROUT_GC_ALLOCTRACE)
   if (tr_on) r->tr_ids[off / SPROUT_SLOT_GRAN] = tr_id;
 #endif
-  g_managed_heap_count++;
-  g_managed_alloc_since_gc++;
   if (g_gc_stress == 1 || sprout_gc_lineage_on()) sprout_gc_trace_alloc(slot_base + 8);
   return slot_base + 8;   /* payload pointer */
 }
@@ -2368,8 +2384,7 @@ __attribute__((noinline, used)) void sprout_gc_trace_free(void* payload) { (void
 
 static int g_gc_stress = -1;
 static void sprout_gc_maybe_collect_threshold(void) {
-  if (g_gc_stress < 0) { const char* e = getenv("SPROUT_GC_STRESS"); g_gc_stress = (e && e[0]=='1') ? 1 : 0; }
-  if (g_gc_stress || (g_gc_threshold > 0 && !g_gc_active && g_managed_heap_count >= g_gc_threshold)) {
+  if (sprout_gc_stress_on() || (g_gc_threshold > 0 && !g_gc_active && g_managed_heap_count >= g_gc_threshold)) {
     sprout_gc_collect_with_reason("threshold");
   }
 }

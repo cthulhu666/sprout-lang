@@ -2690,12 +2690,11 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   lowers to a native `i1` (`br i1` in the emitted IR, no ctor), and tag 10 arity 1 is `Vec`. The
   cost is the persistent vector's copy-on-write wrapper, so the lever is the pure-array entry
   below or unboxing, not interning.
-- [ ] `P2` **Allocation re-searches the hole and writes three bitmaps per object.** Each small
-  allocation goes through a call, searches `occ` (`sprout_holes_slot`) and writes the header twice.
-  On a quiet VM (2026-12-12), an inline fast path with one header write won 2–8% on five of seven
-  workloads, placement unchanged (stage 1, landed). Open: keeping the hole as `hp`/`limit` added
-  1–5% (stage 1b), then deferred maps (stage 2) in `docs/alloc-span-v0.md`, each landing only if
-  it beats the one before on the VM.
+- [ ] `P2` **Allocation tests `occ` and writes three bitmaps per object.** Even the inline fast
+  path in `sprout_gc_alloc_block` checks `occ` at the cursor and sets `occ`, `slotmap` and
+  `youngmap` for each small object. Keeping the hole as `hp`/`limit` won 1–5% more on a quiet VM
+  (stage 1b); deferring the maps is stage 2. Both are in `docs/alloc-span-v0.md` §9, each landing
+  only if it beats the one before on the VM.
   A copying nursery is out: roots are never reloaded (`docs/gc-generational-v0.md` §12.2).
 - [ ] `P2` **Branded indices for `LinVec`, so a write cannot be out of range.** Today
   `linvec.set`, `linvec.scatter` and `linvec.accum` trap on a bad index. An existential brand
