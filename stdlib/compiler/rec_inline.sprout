@@ -1086,8 +1086,8 @@ fn walk_children(e: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (typed_ast.TypedExp
       let (b, ch1, g1) = walk(base, AsValue, cx, g)
           (fs, ch2, g2) = walk_seq(\ (f, k) -> walk_field(f, cx, k), fields, g1)
       in if ch1 || ch2 then (typed_ast.TRecordUpdate(b, fs, t, p), true, g2) else (e, false, g2)
-  # Left as it is: the codegen gate refuses a program with a `handle`, so no pass past the
-  # checker sees one run.
+  # Left as it is: a `handle` is not walked, so a record let inside one keeps its shape. A branch
+  # binds its parameters, so recursing would have to bind them in `cx` first.
   | typed_ast.THandle _ _ _ _ _ -> (e, false, g)
 
 fn walk_exprs(es: List typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (List typed_ast.TypedExpr, Bool, Gen) =

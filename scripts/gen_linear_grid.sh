@@ -3,7 +3,6 @@
 # Usage: scripts/gen_linear_grid.sh <out-root>
 #   reject cells: <out-root>/tests/conformance/linear_grid/<path>__<misuse>.{spr,err}
 #   accept cells: <out-root>/tests/conformance/run/linear_grid_<path>__<case>.{spr,out}
-#   accept cells that declare an effect: <out-root>/tests/conformance/check_ok/linear_grid_<path>__<case>.spr
 #   parse-time rejections: <out-root>/tests/conformance/parse_error/linear_grid_decl__<name>.{spr,err}
 # A .err is a substring the `--phase check` output must contain.
 #
@@ -20,8 +19,6 @@
 # rows declare no linear type anywhere in the program. `mode`, `comp`, `wildarm`,
 # `wildfield` and `handle` cells mark the line their error is reported on with `#~^ ERROR`
 # (scripts/error_line_marker.sh).
-# A `handle` accept cell declares an effect and a `handle` has no codegen before S5, so it
-# cannot run: it is a `check_ok/` cell, with no expected output.
 # `inst` also holds one cell per way a dictionary reaches an instance: nested context,
 # superclass, tuple head, method value, an enclosing bound, an instance method's bound.
 # Every cell on the linear ADT header repeats as `w_<name>` on a linear wrap (HDR_W).
@@ -57,9 +54,8 @@ OUT="${1:?usage: gen_linear_grid.sh <out-root>}"
 R="$OUT/tests/conformance/linear_grid"
 A="$OUT/tests/conformance/run"
 P="$OUT/tests/conformance/parse_error"
-C="$OUT/tests/conformance/check_ok"
-rm -rf "$R"; rm -f "$A"/linear_grid_* "$P"/linear_grid_* "$C"/linear_grid_*
-mkdir -p "$R" "$A" "$P" "$C"
+rm -rf "$R"; rm -f "$A"/linear_grid_* "$P"/linear_grid_*
+mkdir -p "$R" "$A" "$P"
 
 HDR_L='module main
 
@@ -104,16 +100,6 @@ rej() { emit "$R" "" err "$@"; }
 rejp() { emit "$P" linear_grid_ err "$@"; }
 # acc <hdr> <name> <stdout>: an accept cell.
 acc() { emit "$A" linear_grid_ out "$@"; }
-# chk <hdr> <name>: an accept cell that checks but cannot run (it declares an effect, and a
-# `handle` has no codegen until S5), so it lives in check_ok/ and has no expected output.
-chk() {
-  local body
-  body="$(cat; printf x)"; body="${body%x}"
-  { printf '%s\n' "$1"; printf '%s' "$body"; } > "$C/linear_grid_$2.spr"
-  if [ "$1" = "$HDR_L" ]; then
-    { printf '%s\n' "$HDR_W"; printf '%s' "$body"; } > "$C/linear_grid_w_$2.spr"
-  fi
-}
 # bound_msg <callee var> <bounded fn>: the obligation error's key phrase.
 bound_msg() {
   printf 'takes `%s` as a value it may copy or drop, and `%s`'"'"'s `a` is linear under its `where linear a`' "$1" "$2"
@@ -1505,7 +1491,7 @@ fn g(l: L) -> Int =
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" direct__handle <<'EOF'
+acc "$HDR_L" direct__handle "20" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1534,7 +1520,7 @@ fn g(x: a) -> a where linear a =
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" body__handle <<'EOF'
+acc "$HDR_L" body__handle "11" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1567,7 +1553,7 @@ fn pong(y: a, n: Int) -> a where linear a =
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" annsib__handle <<'EOF'
+acc "$HDR_L" annsib__handle "11" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1604,7 +1590,7 @@ fn pong(y, n: Int) =
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" unannsib__handle <<'EOF'
+acc "$HDR_L" unannsib__handle "11" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1641,7 +1627,7 @@ instance Use L
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" inst__handle <<'EOF'
+acc "$HDR_L" inst__handle "20" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1678,7 +1664,7 @@ instance Use (Maybe a) where linear a
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" instb__handle <<'EOF'
+acc "$HDR_L" instb__handle "11" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1720,7 +1706,7 @@ instance K Int
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" mbound__handle <<'EOF'
+acc "$HDR_L" mbound__handle "11" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1757,7 +1743,7 @@ fn g(b: Box L) -> Int =
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" ctor__handle <<'EOF'
+acc "$HDR_L" ctor__handle "20" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 
@@ -1791,7 +1777,7 @@ fn g(b: Boxed) -> Int =
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" exist__handle <<EOF
+acc "$HDR_L" exist__handle "11" <<EOF
 $EXB
 effect Gfx
   fn draw(x: Int) -> Int
@@ -1823,7 +1809,7 @@ let k: Int =
 
 fn main() -> Unit !{IO} = print("x")
 EOF
-chk "$HDR_L" tlet__handle <<'EOF'
+acc "$HDR_L" tlet__handle "20" <<'EOF'
 effect Gfx
   fn draw(x: Int) -> Int
 

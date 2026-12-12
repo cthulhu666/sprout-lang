@@ -10,4 +10,4 @@ fn run() -> Int =
   handle vec_length(items()) with Store
   | items() -> [1, 2]
 
-fn main() -> Unit !{IO} = print("ok")
+fn main() -> Unit !{IO} = print(int_to_string(run()))

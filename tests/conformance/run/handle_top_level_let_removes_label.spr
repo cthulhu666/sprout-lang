@@ -9,4 +9,4 @@ effect Gfx
 let n: Int = handle frames() with Gfx
   | frames() -> 3
 
-fn main() -> Unit !{IO} = print("ok")
+fn main() -> Unit !{IO} = print(int_to_string(n))

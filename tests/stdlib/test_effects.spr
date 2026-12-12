@@ -1,0 +1,296 @@
+import stdlib.string as string
+import stdlib.test (new_state, assert_eq, summary)
+
+# Effect handlers compiled and run (docs/effect-handlers-v0.md §5, §7, §10 S5-2b): every branch
+# is masked, so each `handle` here runs its branches with the handlers outside it.
+
+effect Num
+  fn twice(n: Int) -> Int
+
+effect Cfg
+  fn size() -> Int
+
+effect Lvl
+  fn level() -> Int
+
+effect Pair
+  fn first(a: Int) -> Int
+  fn second(b: Int) -> Int
+
+effect Wide
+  fn pick(a: Int, b: Int, c: Int) -> Int
+
+effect Greet
+  fn greet(name: String) -> String
+
+effect Tick
+  fn tick(n: Int) -> Unit
+
+effect Acc
+  fn add(acc: Int, x: Int) -> Int
+
+effect Log
+  fn log(s: String) -> Unit
+
+# ---------------------------------------------------------------------------
+# Operations: value-returning, zero-arity, heap arguments and results
+# ---------------------------------------------------------------------------
+
+fn value_op() -> Int =
+  handle (twice(5) + 1) with Num
+  | twice(n) -> n * 2
+
+fn zero_arity() -> Int =
+  handle (size() + size()) with Cfg
+  | size() -> 21
+
+fn heap_op() -> String =
+  handle (greet("a") ++ greet("b")) with Greet
+  | greet(name) -> "hello " ++ name ++ "!"
+
+fn pure_branch() -> Int =
+  handle (twice(1) + twice(2)) with Num
+  | twice(_) -> 7
+
+fn repeated_wildcards() -> Int =
+  handle pick(1, 2, 3) with Wide
+  | pick(_, x, _) -> x
+
+fn repeated_wildcards_all() -> Int =
+  handle (pick(1, 2, 3) + 1) with Wide
+  | pick(_, _, _) -> 40
+
+# ---------------------------------------------------------------------------
+# Nesting and masking
+# ---------------------------------------------------------------------------
+
+# The inner handler wins while it is active; the outer one is found again after it returns.
+fn inner_level() -> Int =
+  handle level() with Lvl
+  | level() -> 2
+
+fn nested_inner_wins() -> Int =
+  handle (inner_level() * 100 + level()) with Lvl
+  | level() -> 1
+
+# A branch that performs its own label reaches the outer handler.
+fn masked_own_label() -> Int =
+  handle (handle level() with Lvl
+          | level() -> level() + 10) with Lvl
+  | level() -> 5
+
+# The same, two deep: each branch reaches the handler outside its own `handle`.
+fn masked_two_deep() -> Int =
+  handle (handle (handle level() with Lvl
+                  | level() -> level() * 2) with Lvl
+          | level() -> level() + 1) with Lvl
+  | level() -> 10
+
+# After a masked branch returns, the handlers are back: the second perform finds the inner one.
+fn restored_after_branch() -> Int =
+  handle (handle (level() + level()) with Lvl
+          | level() -> level() * 10) with Lvl
+  | level() -> 3
+
+# ---------------------------------------------------------------------------
+# Branch state and captures
+# ---------------------------------------------------------------------------
+
+fn sum_ticks(xs: List Int) -> Int !{IO} =
+  do
+    r <- ref_new(0)
+    run_ticks(r, xs)
+    ref_read(r)
+
+fn run_ticks(r: Ref Int, xs: List Int) -> Unit !{IO} =
+  handle list_each(\n -> tick(n), xs) with Tick
+  | tick(n) ->
+      do
+        v <- ref_read(r)
+        ref_write(r, v + n)
+
+fn two_captures(x: Int, y: Int) -> Int =
+  handle (first(1) + second(2)) with Pair
+  | first(a) -> a + x
+  | second(b) -> b * y
+
+# `n` is free in the first branch and a parameter of the second.
+fn capture_vs_param(n: Int) -> Int =
+  handle (first(1) + second(2)) with Pair
+  | first(a) -> a + n
+  | second(n) -> n * 10
+
+# Both branches capture the same name, plus a String no branch uses as an argument.
+fn shared_capture(n: Int, s: String) -> Int =
+  handle (first(1) + second(2)) with Pair
+  | first(a) -> a + n + string.length(s)
+  | second(b) -> b + n
+
+# A capture that is itself a capture of the enclosing lambda.
+fn capture_in_lambda(n: Int) -> Int =
+  let f = \m -> handle (first(m) + second(m)) with Pair
+                | first(a) -> a + n
+                | second(b) -> b * n
+  in f(3) + f(4)
+
+# ---------------------------------------------------------------------------
+# Lambdas, higher-order use, operations as values
+# ---------------------------------------------------------------------------
+
+fn fold_bumps(xs: List Int) -> Int =
+  handle list_fold(\ (acc, x) -> add(acc, x), 0, xs) with Acc
+  | add(acc, x) -> acc + x * 10
+
+# `fold_shown` is constrained, so the specialiser copies it at `Int` (`SPROUT_TRACE_SPEC=1`
+# prints `copy fold_shown$spec_Int`); the lambda performs through the copy's `list_fold`.
+fn fold_shown(step: local b -> a -> b !{e}, init: b, xs: List a) -> b !{e} where ToString a =
+  list_fold(step, init, xs)
+
+fn fold_specialised(xs: List Int) -> Int =
+  handle fold_shown(\ (acc, x) -> add(acc, x), 0, xs) with Acc
+  | add(acc, x) -> acc + x * 10
+
+# An operation passed as a value: a closure that performs when called.
+fn fold_op_value(xs: List Int) -> Int =
+  handle list_fold(add, 0, xs) with Acc
+  | add(acc, x) -> acc + x * 2
+
+fn each_op_value(r: Ref Int, xs: List Int) -> Unit !{IO} =
+  handle list_each(tick, xs) with Tick
+  | tick(n) ->
+      do
+        v <- ref_read(r)
+        ref_write(r, v * 10 + n)
+
+fn log_all(xs: List Int) -> Unit !{Log} =
+  list_each(\x -> log(int_to_string(x)), xs)
+
+fn run_with_log(f: Unit -> Unit !{Log}) -> List String !{IO} =
+  do
+    r <- ref_new(Nil)
+    collect_log(r, f)
+    msgs <- ref_read(r)
+    list_reverse(msgs)
+
+fn collect_log(r: Ref (List String), f: Unit -> Unit !{Log}) -> Unit !{IO} =
+  handle f(()) with Log
+  | log(s) ->
+      do
+        msgs <- ref_read(r)
+        ref_write(r, Cons(s, msgs))
+
+# A closure stored in a `Ref` runs under the handler around its call, not the one around its
+# creation.
+fn call_stored(f: Unit -> Int !{Lvl}, answer: Int) -> Int =
+  handle f(()) with Lvl
+  | level() -> answer
+
+fn dynamic_binding() -> Int !{IO} =
+  do
+    cell <- ref_new(\_ -> level())
+    f <- ref_read(cell)
+    let a = call_stored(f, 1)
+    let b = call_stored(f, 2)
+    a * 10 + b
+
+# ---------------------------------------------------------------------------
+# Tail calls
+# ---------------------------------------------------------------------------
+
+# A self tail call in a function that runs under a handler.
+fn spin(n: Int, acc: Int) -> Int !{Cfg} =
+  if n == 0 then acc else spin(n - 1, acc + size())
+
+fn run_spin() -> Int =
+  handle spin(100000, 0) with Cfg
+  | size() -> 1
+
+# A mutual tail call.
+fn ping(n: Int, acc: Int) -> Int !{Cfg} =
+  if n == 0 then acc else pong(n - 1, acc + size())
+
+fn pong(n: Int, acc: Int) -> Int !{Cfg} =
+  if n == 0 then acc else ping(n - 1, acc + 2 * size())
+
+fn run_ping_pong() -> Int =
+  handle ping(100000, 0) with Cfg
+  | size() -> 1
+
+# A `handle` per level: the recursive call is followed by the pop, so it is not a tail call.
+fn nest(n: Int, acc: Int) -> Int !{Cfg} =
+  if n == 0 then acc + size()
+  else handle nest(n - 1, acc + 1) with Cfg
+       | size() -> n
+
+fn run_nest() -> Int =
+  handle (nest(10000, 0) + size()) with Cfg
+  | size() -> 7
+
+# The same with the recursion under an `if`, so the call's value reaches the pop through a phi.
+fn nest_if(n: Int) -> Int !{Cfg} =
+  if n == 0 then size()
+  else handle (if n > 0 then nest_if(n - 1) else 0) with Cfg
+       | size() -> n
+
+fn run_nest_if() -> Int =
+  handle (nest_if(10000) + size()) with Cfg
+  | size() -> 7
+
+# A tail call in a branch body.
+fn count_up(n: Int, acc: Int) -> Int =
+  if n == 0 then acc else count_up(n - 1, acc + 1)
+
+fn branch_tail_call() -> Int =
+  handle twice(100000) with Num
+  | twice(n) -> count_up(n, 0)
+
+# A branch that recurses through the operation's own label: the outer handler answers.
+fn branch_recurses(n: Int) -> Int =
+  handle (handle twice(n) with Num
+          | twice(m) -> if m == 0 then 0 else twice(m - 1) + 1) with Num
+  | twice(m) -> m
+
+# ---------------------------------------------------------------------------
+# A top-level `let` whose initializer holds a `handle`
+# ---------------------------------------------------------------------------
+
+let boot_size: Int = handle size() with Cfg
+  | size() -> 99
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_eq(state, "value-returning operation", value_op(), 11)
+    assert_eq(state, "zero-arity operation", zero_arity(), 42)
+    assert_eq(state, "heap argument and result", heap_op(), "hello a!hello b!")
+    assert_eq(state, "branch ignoring its argument", pure_branch(), 14)
+    assert_eq(state, "repeated _ parameters", repeated_wildcards(), 2)
+    assert_eq(state, "all-wildcard parameters", repeated_wildcards_all(), 41)
+    assert_eq(state, "nested handlers: inner wins, outer found again", nested_inner_wins(), 201)
+    assert_eq(state, "branch performing its own label reaches the outer handler", masked_own_label(), 15)
+    assert_eq(state, "masked two deep", masked_two_deep(), 22)
+    assert_eq(state, "handlers restored after a masked branch", restored_after_branch(), 60)
+    assert_eq(state, "branch writing a Ref", sum_ticks([1, 2, 3, 4]), 10)
+    assert_eq(state, "two branches, different captures", two_captures(10, 100), 11 + 200)
+    assert_eq(state, "capture in one branch, parameter in another", capture_vs_param(5), 6 + 20)
+    assert_eq(state, "shared capture", shared_capture(5, "abc"), 9 + 7)
+    assert_eq(state, "capture of an enclosing lambda capture", capture_in_lambda(2), (3 + 2) + (3 * 2) + (4 + 2) + (4 * 2))
+    assert_eq(state, "lambda performing inside list_fold", fold_bumps([1, 2, 3]), 60)
+    assert_eq(state, "lambda performing through a specialised fold", fold_specialised([1, 2, 3]), 60)
+    assert_eq(state, "operation as a value in list_fold", fold_op_value([1, 2, 3]), 12)
+    r <- ref_new(0)
+    each_op_value(r, [1, 2, 3])
+    ev <- ref_read(r)
+    assert_eq(state, "operation as a value in list_each", ev, 123)
+    logged <- run_with_log(\_ -> log_all([1, 2, 3]))
+    assert_eq(state, "run_with_log collects the messages", logged, ["1", "2", "3"])
+    dyn <- dynamic_binding()
+    assert_eq(state, "closure stored in a Ref runs under the caller's handler", dyn, 12)
+    assert_eq(state, "self tail call under a handler", run_spin(), 100000)
+    assert_eq(state, "mutual tail call under a handler", run_ping_pong(), 150000)
+    assert_eq(state, "handle per level, 10000 deep", run_nest(), 10008)
+    assert_eq(state, "handle per level through a phi", run_nest_if(), 8)
+    assert_eq(state, "tail call in a branch body", branch_tail_call(), 100000)
+    assert_eq(state, "branch recursing through its own label", branch_recurses(3), 3)
+    assert_eq(state, "top-level let with a handle", boot_size, 99)
+    summary(state)

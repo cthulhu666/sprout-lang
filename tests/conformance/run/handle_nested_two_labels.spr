@@ -13,4 +13,4 @@ fn run() -> Int =
           | frames() -> 7) with Log
   | note(s) -> ()
 
-fn main() -> Unit !{IO} = print("ok")
+fn main() -> Unit !{IO} = print(int_to_string(run()))
