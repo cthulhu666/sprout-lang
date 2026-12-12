@@ -10,7 +10,8 @@ import stdlib.string as string
 # The tail rewrites that turn a call into a jump (self TCO, mutual TCO, worker TCO) refuse a call
 # that is followed by more ops than terminators. A `handle` relies on that: `sprout_handler_pop`
 # is an `IRCall` in the block that produces the operand's value, and `sprout_handler_unmask`
-# sits before a branch's `ret`. The unboxed exits rewrite a constructor, not a call, and keep the
+# sits before a masked branch's `ret`; an unmasked branch's last call has no restore after it, so
+# rewriting that call would be safe. The unboxed exits rewrite a constructor, not a call, and keep the
 # pop ahead of the unboxed `ret`. These tests pin the shape, so a change that moves either call
 # into its own block, or turns it into another kind of op, fails here and not in a program that
 # loses its handler frame. docs/compiler-internals.md §Handler frames.

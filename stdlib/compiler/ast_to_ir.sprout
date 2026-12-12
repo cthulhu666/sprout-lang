@@ -1996,8 +1996,8 @@ fn lift_handle_branch(b: typed_ast.THandleBranch, own: List String, cap_index: D
         ref_write(env.prog.lifted_idx_ref, dict_set(fn_name, next_idx + 1, lifted_idx))
         Ok(fn_name)
 
-# Masking is always correct, so it is the answer for any row but pure or exactly `{IO}`: a label,
-# an effect variable, or a variable the checker never resolved. docs/effect-handlers-v0.md §7.
+# Masking is always correct, so it is the answer for any row but pure or exactly `{IO}`: one
+# with a label or an effect variable, resolved or raw. docs/effect-handlers-v0.md §7.
 fn branch_is_masked(row: types.Effect) -> Bool = !types.effect_is_io_or_pure(row)
 
 # A branch's parameters with their IR kinds. `_` may repeat, so each is renamed to a name no

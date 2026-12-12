@@ -172,16 +172,19 @@ operation in declaration order, the captures), `sprout_handler_push`, the operan
 `sprout_handler_pop` appended to the block that produces the operand's value. Each branch is a
 lifted function whose environment is the frame (`lift_handle_branch`). A branch masks, with
 `sprout_handler_mask` first and `sprout_handler_unmask` just before `ret`, unless the row the checker
-recorded on its `THandleBranch` is pure or exactly `{IO}`; a label, a variable or an unresolved row
-masks. The captures of all branches share one sorted slot order; a branch's capture dict holds
-only its own names, so a name free in one branch and a parameter of another stays the parameter. Operations are matched to branches through a `Dict`,
+recorded on its `THandleBranch` is pure or exactly `{IO}`; a label or a variable masks, and so
+does an unresolved raw row that holds either. The captures of all branches share one sorted slot
+order; a branch's capture dict holds only its own names, so a name free in one branch and a
+parameter of another stays the parameter. Operations are matched to branches through a `Dict`,
 which `tests/cost/handle_ops_*` prices (`just rooting-cost-gate`).
 
 **Why a `handle` keeps tail-call rewrites off.** The rewrites that turn a call into a jump (self
 TCO, mutual TCO, the worker's) refuse a call followed by anything but terminators. The pop is an
-`IRCall` after the operand's last op in the same block, and the unmask one before `ret`, so a call
-in the operand stays a call and the frame is popped. No pass has `handle` code: a change that moves
-the pop into its own block, or makes it another kind of op, would re-enable the rewrite across it.
+`IRCall` after the operand's last op in the same block, and a masked branch's unmask one before
+`ret`, so a call in the operand stays a call and the frame is popped. An unmasked branch's last
+call has no restore after it, so a rewrite of it would be safe. No pass has `handle` code: a
+change that moves the pop into its own block, or makes it another kind of op, would re-enable the
+rewrite across it.
 `tests/stdlib/compiler/test_ir_handle_tail.spr` pins the self call, the call through a phi, a
 mutual SCC member and a CPR worker, each beside a control without a `handle` that does loop.
 

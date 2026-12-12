@@ -2414,10 +2414,13 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
   The decision is made from the branch's resolved row, recorded on `THandleBranch` (a row field
   beside the body). `infer.resolve_handle_rows` writes it once the declaration's `handle`s are
   solved, reading each name as the solve reads it (`unifier.solve_handles`, `resolve_row`): a
-  flexible variable is read as its floor, a quantified or rigid variable stays a variable. This is
-  done for a function group, an instance method, a top-level `let` and a question. Codegen
+  flexible variable is read as its floor, else by position (the reading rule of §6.3's group
+  bullet: `unifier.read_var`), and a rigid variable stays a variable. This is done for a function
+  group, an instance method, a top-level `let` and a question. Codegen
   (`ast_to_ir.lift_handle_branch`) masks unless the row is pure or exactly `{IO}`
-  (`types.effect_is_io_or_pure`), so a row that was never resolved masks.
+  (`types.effect_is_io_or_pure`). A row never resolved is the raw inferred `body_eff`: it masks
+  when it holds a label or a variable, and a raw pure or `{IO}` row runs unmasked. That is still
+  safe, since a later substitution adds labels to a row only through its variables.
 - **Not tail position.** `e` is followed by the pop, and a masked branch's body by the unmask, so a
   call in either one's tail position is an ordinary call. TCO, mutual TCO and contification must
   treat both so; a jump would skip the restore and leave a stale head.
