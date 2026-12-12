@@ -1,0 +1,22 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: `both` calls `g` and `h`, so the operand's row is
+# `{Gfx} ∪ e`. Called with a drawing `f`, the handler would catch `f`'s draws while the type
+# says they reach the caller.
+
+effect Gfx
+  fn draw_cube(x: Int, y: Int, z: Int, size: Int, c: Int) -> Unit
+
+fn both(g: Unit -> Unit !{e}, h: Unit -> Unit !{e}) -> Unit !{e} =
+  do
+    g(())
+    h(())
+
+fn tally(n: Int) -> Unit = ()
+
+fn count(f: Unit -> Unit !{e}) -> Unit !{e} =
+  handle (both(\u -> draw_cube(0, 0, 0, 1, 0), f)) with Gfx
+#~^ ERROR
+  | draw_cube(x, y, z, size, c) -> tally(x)
+
+fn main() -> Unit !{IO} = print("ok")

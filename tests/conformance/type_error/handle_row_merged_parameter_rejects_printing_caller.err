@@ -1,0 +1,1 @@
+Call type mismatch: a function that performs IO cannot be used where a pure one is required — spec-v0.md §7. A pure function is accepted wherever an `!{IO}` one is expected; the reverse would let the IO run behind a pure signature. in function main.user

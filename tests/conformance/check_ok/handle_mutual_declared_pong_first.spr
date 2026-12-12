@@ -1,0 +1,21 @@
+module main
+
+# The group of `handle_mutual_declared_ping_first`, with `pong` declared first.
+
+effect Gfx
+  fn tick() -> Int
+
+effect Log
+  fn note() -> Int
+
+fn pong(n: Int) -> Int !{Gfx} =
+  if n <= 0 then tick()
+  else handle (ping(n - 1)) with Log
+       | note() -> tick()
+
+fn ping(n: Int) -> Int !{Log} =
+  if n <= 0 then note()
+  else handle (pong(n - 1)) with Gfx
+       | tick() -> note()
+
+fn main() -> Unit !{IO} = print("ok")

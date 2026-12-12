@@ -1,0 +1,28 @@
+module main
+
+# The group of `handle_through_ref_store_first`, with `run` declared first.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn run(r, n: Int) =
+  if n <= 0
+  then do
+    f <- ref_read(r)
+    handle (f(())) with Log
+    | note(s) -> ()
+  else store(r, n - 1)
+
+fn store(r, n: Int) =
+  if n <= 0
+  then ref_write(r, \_ -> handle tick() with Gfx
+                          | tick() -> note("tick"))
+  else run(r, n - 1)
+
+# `run` handles the `Log` the stored closure performs, so it declares only `IO`.
+fn use_run(r) -> Unit !{IO} = run(r, 3)
+
+fn main() -> Unit !{IO} = print("ok")

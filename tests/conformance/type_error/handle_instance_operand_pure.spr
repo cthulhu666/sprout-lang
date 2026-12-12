@@ -1,0 +1,21 @@
+module main
+
+# An instance method's `handle` over an operand that performs nothing.
+
+effect Gfx
+  fn frames() -> Int
+
+type Box = Box
+
+class Run t
+  fn run(k: t) -> Int
+
+fn plain(n: Int) -> Int = n
+
+instance Run Box
+  fn run(k: Box) -> Int =
+    handle plain(3) with Gfx
+#~^ ERROR
+    | frames() -> 0
+
+fn main() -> Unit !{IO} = print("ok")

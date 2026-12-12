@@ -1,0 +1,16 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: `k` is `f` or a lambda whose `handle` row is `u`, so `go`
+# takes only an `f` that fits `u`'s floor: here, a pure one.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn go(c: Bool, f) =
+  let k = if c then f else\_ -> handle (draw()) with Gfx
+    | draw() -> ()
+  in ()
+
+fn user() -> Unit = go(true, \_ -> ())
+
+fn main() -> Unit !{IO} = print("ok")

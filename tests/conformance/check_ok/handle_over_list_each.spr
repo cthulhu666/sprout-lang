@@ -1,0 +1,13 @@
+module main
+
+# `list_each`'s row is a variable of the call, filled by the lambda's `Gfx`; the `handle`
+# removes it, so `bind_all` is pure.
+
+effect Gfx
+  fn shader_bind(s: Int) -> Unit
+
+fn bind_all(shaders: List Int) -> Unit =
+  handle (list_each(\s -> shader_bind(s), shaders)) with Gfx
+  | shader_bind(s) -> ()
+
+fn main() -> Unit !{IO} = print("ok")

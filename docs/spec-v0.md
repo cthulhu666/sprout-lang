@@ -1999,9 +1999,20 @@ arms (§2.1).
 
 - **The type** of `handle e with …` is `e`'s type. A return type or annotation reaches `e` as
   it reaches a branch of `if` (§5.5.1), so a list literal operand converts to a `Vec`.
-- **The row** is `e`'s row joined with every branch body's row. The handled label stays in
-  it (§7 rule 8), so the enclosing function declares it. This is conservative: it can reject a
-  program and never accepts an unsound one.
+- **The row** is `e`'s row without the handled label, joined with every branch body's row. It
+  is settled at the end of the binding group, once every row in it is known, so the order of
+  the `handle`s and of the functions does not change the answer. An instance method and a
+  top-level `let` are each a group of one. A function that handles `Gfx` does not declare it; a
+  label the `handle` does not cover stays, and the enclosing function declares it (§7 rule 8).
+  When inference joins a `handle`'s row with a parameter's row, that parameter's row is fixed to
+  the `handle`'s row.
+- **Three errors**, each at the `handle`. The operand's row does not contain the label: the
+  message names what the operand performs, or says it is pure. The operand's row contains an
+  effect variable that counts as rigid, one the enclosing signature names or that generalisation
+  would quantify: a caller could pass a function that performs the
+  label for it, and the handler would catch it while the type says it reaches the caller; handle
+  in the caller, or close the operand's row. The `handle`'s row holds more than the place that
+  uses it allows (§7 rule 8, as for a function that is passed where a narrower one is required).
 - **Each branch** names one operation of the effect, binds its parameters at the types the
   operation declares for them, and sees the enclosing scope as a lambda body does. Its body
   has the operation's result type, and that type is the body's expected type as a function's

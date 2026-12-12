@@ -1,0 +1,193 @@
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.compiler.types as types
+import stdlib.compiler.source as source
+import stdlib.compiler.unifier as unifier
+import stdlib.string as string
+
+# The solve for `handle` (effect-handlers-v0.md §6.3), called on its own: obligations over a
+# hand-built effect substitution. `@lo:v` is a floor, `@hi:v` a ceiling and `@rigid:r` a mark,
+# as test_effect_read writes them.
+
+fn pos_at(index: Int) -> source.SourcePos = source.SourcePos(index = index, line = index, column = 1)
+
+fn row(names: List String) -> types.Effect = types.effect_of_names(names)
+
+# `handle <operand> with <label>`, whose own row is the variable `u`, with one branch row each.
+fn obligation(u: String, operand: List String, branches: List (List String), label: String,
+              at: Int) -> unifier.HandleObligation =
+  unifier.HandleObligation(row = u, operand = row(operand), branches = list_map(row, branches),
+                           label = label, pos = pos_at(at))
+
+fn solve(es: Dict String types.Effect, members: List unifier.BoundaryMember,
+         obligations: List unifier.HandleObligation) -> unifier.HandleSolved =
+  unifier.solve_handles(unifier.no_variances(), dict_empty(), es, members, obligations)
+
+fn floor_set(es: Dict String types.Effect, name: String, labels: List String) -> Dict String types.Effect =
+  dict_set("@lo:" ++ name, row(labels), es)
+
+fn ceiling_set(es: Dict String types.Effect, name: String, labels: List String) -> Dict String types.Effect =
+  dict_set("@hi:" ++ name, row(labels), es)
+
+fn rigid_e() -> Dict String types.Effect = dict_set("@rigid:$e9", types.effect_var("e"), dict_empty())
+
+# What the solve leaves `u` reading as, or the error.
+fn read(r: unifier.HandleSolved, u: String) -> String =
+  match r with
+  | unifier.HandlesSolved es ->
+      string.join(",", types.effect_names(unifier.effect_at_floor(es, types.effect_var(u))))
+  | unifier.HandleFault _ m -> "FAULT: " ++ m
+
+fn fault(r: unifier.HandleSolved) -> String =
+  match r with
+  | unifier.HandlesSolved _ -> "no fault"
+  | unifier.HandleFault _ m -> m
+
+fn fault_line(r: unifier.HandleSolved) -> Int =
+  match r with
+  | unifier.HandlesSolved _ -> -1
+  | unifier.HandleFault p _ -> p.index
+
+fn is_fault(r: unifier.HandleSolved) -> Bool =
+  match r with
+  | unifier.HandlesSolved _ -> false
+  | unifier.HandleFault _ _ -> true
+
+fn removes(os: List unifier.HandleObligation) -> unifier.HandleSolved =
+  solve(dict_empty(), Nil, os)
+
+# The inner `handle`'s branch performs `Gfx` again; the outer's operand is the inner's row.
+let inner: unifier.HandleObligation = obligation("$u1", ["Gfx"], [["Gfx"]], "Gfx", 3)
+let outer: unifier.HandleObligation = obligation("$u2", ["$u1"], Nil, "Gfx", 1)
+
+fn member(name: String, placeholder: String, body: types.Effect) -> unifier.BoundaryMember =
+  unifier.BoundaryMember(
+    name = name, pos = pos_at(0), scheme = types.mono(types.type_int()), written = types.effect_pure,
+    declared = types.effect_var(placeholder), placeholder = Just(placeholder), row = body, rigid = Nil,
+    ty = types.TFunc(types.type_int(), types.type_int(), types.effect_var(placeholder), types.OwnConsume))
+
+# A body solved alone: no placeholder, and `v` is the row of a parameter, so generalisation
+# would quantify it.
+fn lone_taking_v() -> unifier.BoundaryMember = lone_taking("v", types.effect_pure)
+
+# As `lone_taking_v`, for the row `v` of the parameter and `own` as the member's own row.
+fn lone_taking(v: String, own: types.Effect) -> unifier.BoundaryMember =
+  let param = types.TFunc(types.type_int(), types.type_int(), types.effect_var(v), types.OwnConsume)
+  in unifier.BoundaryMember(
+       name = "lone", pos = pos_at(0), scheme = types.mono(types.type_int()), written = types.effect_pure,
+       declared = types.effect_pure, placeholder = Nothing, row = types.effect_pure, rigid = Nil,
+       ty = types.TFunc(param, types.type_int(), own, types.OwnConsume))
+
+# The ceiling the solve hands back for `u`: its labels, or `none` when it holds no ceiling.
+fn ceiling_text(r: unifier.HandleSolved, u: String) -> String =
+  match r with
+  | unifier.HandlesSolved es ->
+      match dict_get("@hi:" ++ u, es) with
+      | Just c -> "{" ++ string.join(",", types.effect_names(c)) ++ "}"
+      | Nothing -> "none"
+  | unifier.HandleFault _ m -> "FAULT: " ++ m
+
+let ping_row: String = types.unann_row_prefix ++ "ping"
+let pong_row: String = types.unann_row_prefix ++ "pong"
+
+fn main() -> Unit !{IO} =
+  run_suite("effect_handle_solve", [
+    check_eq("the label leaves the row",
+      read(removes([obligation("$u1", ["Gfx"], Nil, "Gfx", 1)]), "$u1"), ""),
+    check_eq("another label stays",
+      read(removes([obligation("$u1", ["Gfx", "Log"], Nil, "Gfx", 1)]), "$u1"), "Log"),
+    check_eq("a branch's row joins it",
+      read(removes([obligation("$u1", ["Gfx"], [["Log"], ["IO"]], "Gfx", 1)]), "$u1"), "IO,Log"),
+
+    # A flexible variable is read as its floor.
+    check_eq("an operand variable stands for its floor",
+      read(solve(floor_set(dict_empty(), "v", ["Gfx", "Log"]), Nil,
+                 [obligation("$u1", ["v"], Nil, "Gfx", 1)]), "$u1"),
+      "Log"),
+
+    # The answer does not depend on the order obligations were parked in.
+    check_eq("an inner handle parked first",
+      read(removes([inner, outer]), "$u2") ++ "|" ++ read(removes([inner, outer]), "$u1"), "|Gfx"),
+    check_eq("an inner handle parked last",
+      read(removes([outer, inner]), "$u2") ++ "|" ++ read(removes([outer, inner]), "$u1"), "|Gfx"),
+
+    # `u1` and `w` are one class, so the second `handle` reads what the first one's branch adds.
+    check_eq("a row shared through an alias reaches another operand",
+      read(solve(dict_set("$u1", types.effect_var("w"), dict_empty()), Nil,
+                 [obligation("$u1", ["Gfx"], [["Log"]], "Gfx", 1), obligation("$u2", ["w"], Nil, "Log", 2)]),
+           "$u2"),
+      ""),
+    check_eq("and in the other order",
+      read(solve(dict_set("$u1", types.effect_var("w"), dict_empty()), Nil,
+                 [obligation("$u2", ["w"], Nil, "Log", 2), obligation("$u1", ["Gfx"], [["Log"]], "Gfx", 1)]),
+           "$u2"),
+      ""),
+
+    # A group member that writes no return type: its row is a placeholder whose floor is what
+    # the member performs, so a sibling's operand reads it.
+    check_eq("an operand reads a sibling's placeholder",
+      read(solve(dict_empty(),
+                 [member("ping", ping_row, types.effect_var("$u1")), member("pong", pong_row, row(["Gfx"]))],
+                 [obligation("$u1", [pong_row], Nil, "Gfx", 1)]), "$u1"),
+      ""),
+
+    # The three faults, each at the `handle`'s position.
+    check_eq("a pure operand",
+      fault(removes([obligation("$u1", Nil, Nil, "Gfx", 4)])),
+      "`handle … with Gfx` is over an expression that performs no `Gfx`: it is pure"
+        ++ " — put the operation inside the operand, or remove the `handle` (spec-v0.md §5.5a)"),
+    check_eq("it is reported where the handle is", fault_line(removes([obligation("$u1", Nil, Nil, "Gfx", 4)])), 4),
+    check_eq("an operand with another label",
+      fault(removes([obligation("$u1", ["Log"], Nil, "Gfx", 1)])),
+      "`handle … with Gfx` is over an expression that performs no `Gfx`: it performs only `!{Log}`"
+        ++ " — put the operation inside the operand, or remove the `handle` (spec-v0.md §5.5a)"),
+    check_true("an operand with a rigid variable",
+      string.contains("also performs the effect variable `!{e}`",
+        fault(solve(rigid_e(), Nil, [obligation("$u1", ["Gfx", "$e9"], Nil, "Gfx", 1)])))),
+    check_true("a rigid variable alone is not the label",
+      string.contains("performs only the effect variable `!{e}`",
+        fault(solve(rigid_e(), Nil, [obligation("$u1", ["$e9"], Nil, "Gfx", 1)])))),
+    check_true("a variable the member's type would quantify counts as rigid",
+      string.contains("also performs an effect variable the source does not write",
+        fault(solve(dict_empty(), [lone_taking_v()], [obligation("$u1", ["Gfx", "v"], Nil, "Gfx", 1)])))),
+    check_true("without that member the same variable is read as its floor",
+      !is_fault(solve(dict_empty(), Nil, [obligation("$u1", ["Gfx", "v"], Nil, "Gfx", 1)]))),
+    check_true("a floor over its ceiling",
+      string.starts_with("`handle … with Gfx` still performs `!{Log}` (from its operand or a branch), but it is used where only a pure",
+        fault(solve(ceiling_set(dict_empty(), "$u1", Nil), Nil,
+                    [obligation("$u1", ["Gfx"], [["Log"]], "Gfx", 1)])))),
+
+    # The first fault in source order is the one reported.
+    check_eq("the earlier handle's fault wins whatever the parking order",
+      fault_line(removes([obligation("$u2", ["Log"], Nil, "Gfx", 9), obligation("$u1", Nil, Nil, "Gfx", 2)])), 2),
+
+    # An operand that fails check (a) is reported before a floor over a ceiling.
+    check_true("the operand is judged before the ceiling",
+      string.contains("performs no `Gfx`",
+        fault(solve(ceiling_set(dict_empty(), "$u1", Nil), Nil,
+                    [obligation("$u1", ["Log"], [["Log"]], "Gfx", 1)])))),
+
+    # A filled class that a member's type leaves in a negative position would be quantified by
+    # generalisation, which reads a pure floor as free; its ceiling is its floor, so the scheme
+    # reads what the solve did.
+    check_eq("a filled class in a negative position gets a pure ceiling",
+      ceiling_text(solve(dict_empty(), [lone_taking("$u1", types.effect_pure)],
+                         [obligation("$u1", ["Gfx"], Nil, "Gfx", 1)]), "$u1"),
+      "{}"),
+    check_eq("a filled class in both positions gets one",
+      ceiling_text(solve(dict_empty(), [lone_taking("$u1", types.effect_var("$u1"))],
+                         [obligation("$u1", ["Gfx"], Nil, "Gfx", 1)]), "$u1"),
+      "{}"),
+    check_eq("a held ceiling is met with it",
+      ceiling_text(solve(ceiling_set(dict_empty(), "$u1", ["IO"]), [lone_taking("$u1", types.effect_pure)],
+                         [obligation("$u1", ["Gfx"], Nil, "Gfx", 1)]), "$u1"),
+      "{}"),
+    check_eq("a filled class no member's type names gets no ceiling",
+      ceiling_text(solve(dict_empty(), Nil, [obligation("$u1", ["Gfx"], Nil, "Gfx", 1)]), "$u1"), "none"),
+    check_eq("nor does one a member's type does not name",
+      ceiling_text(solve(dict_empty(), [lone_taking_v()], [obligation("$u1", ["Gfx"], Nil, "Gfx", 1)]), "$u1"),
+      "none"),
+    check_eq("a floor that holds a label is its own reading and gets no ceiling",
+      ceiling_text(solve(dict_empty(), [lone_taking("$u1", types.effect_pure)],
+                         [obligation("$u1", ["Gfx", "Log"], Nil, "Gfx", 1)]), "$u1"),
+      "none")
+  ])

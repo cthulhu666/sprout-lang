@@ -32,6 +32,17 @@ export type BoundObligation (..) =
   | BoundObligation types.Type String String types.Scheme source.SourcePos
   # BoundObligation instantiated_as  callee  variable  callee_scheme  pos
 
+# A `handle e with L` waiting for its binding group's end (docs/effect-handlers-v0.md §6.3):
+# `row` is the flexible variable that is the `handle`'s own row, `operand` the row of `e` and
+# `branches` the row of each branch body, all as inferred and resolved only by `solve_handles`.
+export type HandleObligation (..) = (
+  row: String,
+  operand: types.Effect,
+  branches: List types.Effect,
+  label: String,
+  pos: source.SourcePos
+)
+
 export fn field_obligation_receiver(o: FieldObligation) -> types.Type =
   match o with
   | FieldObligation r _ _ _ -> r
@@ -416,6 +427,7 @@ export type InferState (..) = (
   # and receiver: a later read of the same pair shares it (§6.12).
   field_reads: Ref (Dict String types.Type),
   bound_obligations: Ref (List BoundObligation),
+  handle_obligations: Ref (List HandleObligation),
   effect_reports: Ref (List EffectReport),
   parked_binds: Ref (List ParkedBind),
   try_fusions: Ref TryFusions,
@@ -438,6 +450,7 @@ export fn new_state() -> InferState !{IO} =
     field_ref <- ref_new(Nil)
     field_reads_ref <- ref_new(dict_empty())
     bound_ref <- ref_new(Nil)
+    handle_ref <- ref_new(Nil)
     effect_ref <- ref_new(Nil)
     bind_ref <- ref_new(Nil)
     fusion_ref <- ref_new(TryFusions(by_head = dict_empty(), pending = set_empty(), decl = Nothing))
@@ -449,7 +462,7 @@ export fn new_state() -> InferState !{IO} =
     lin_ref <- ref_new(linear_check.build_lin_tables(dict_empty()))
     InferState(next_type_id = t_id, next_effect_id = e_id, ctor_map = ctor_ref, field_obligations = field_ref,
                field_reads = field_reads_ref, bound_obligations = bound_ref,
-               effect_reports = effect_ref, parked_binds = bind_ref, try_fusions = fusion_ref,
+               handle_obligations = handle_ref, effect_reports = effect_ref, parked_binds = bind_ref, try_fusions = fusion_ref,
                try_positions = try_ref, census = census_ref, unpacks = unpack_ref,
                decl_unpacks = decl_unpack_ref, arm_escapes = arm_ref, lin_tables = lin_ref,
                variances = dict_empty())
@@ -583,6 +596,18 @@ export fn take_bound_obligations(state: InferState) -> List BoundObligation !{IO
   do
     parked <- ref_read(state.bound_obligations)
     ref_write(state.bound_obligations, Nil)
+    list_reverse(parked)
+
+export fn park_handle_obligation(state: InferState, o: HandleObligation) -> Unit !{IO} =
+  do
+    parked <- ref_read(state.handle_obligations)
+    ref_write(state.handle_obligations, Cons(o, parked))
+
+# Read AND clear, at the same boundary and for the same reason as take_bound_obligations.
+export fn take_handle_obligations(state: InferState) -> List HandleObligation !{IO} =
+  do
+    parked <- ref_read(state.handle_obligations)
+    ref_write(state.handle_obligations, Nil)
     list_reverse(parked)
 
 export fn park_bind(state: InferState, b: ParkedBind) -> Unit !{IO} =
@@ -2268,11 +2293,7 @@ fn rep(eff_subst: Dict String types.Effect, v: String) -> String =
 # against a ceiling is judged per contribution, so the member that holds the label is the one
 # named.
 fn alias_row(eff_subst: Dict String types.Effect, j: Judged) -> Dict String types.Effect =
-  match j.m.placeholder with
-  | Nothing -> eff_subst
-  | Just p ->
-      list_fold(\ (es, v) -> union_classes(es, p, v), eff_subst,
-                flexible_members(eff_subst, j.m.row))
+  alias_member(eff_subst, j.m)
 
 fn flexible_members(eff_subst: Dict String types.Effect, row: types.Effect) -> List String =
   list_filter(\n -> !types.effect_label_is_known(n) && !is_rigid(eff_subst, n),
@@ -2468,6 +2489,175 @@ export fn judge_written(eff_subst: Dict String types.Effect, written: types.Effe
       es1 = if written_blocked(eff_subst, written, own, pre) then eff_subst
             else cap_flexible(eff_subst, declared, row)
   in (es1, effect_at_floor(es1, row))
+
+# ---------------------------------------------------------------------------
+# The solve for `handle` (docs/effect-handlers-v0.md §6.3)
+# ---------------------------------------------------------------------------
+#
+# A `handle`'s row is a flexible variable `u` whose floor is the solve's answer: its operand's
+# row without the label, joined with every branch's. Rows are read under the floors as they
+# stand, and a floor can raise another obligation's operand, so the step repeats until none
+# grows. Floors only gain labels and rigid variables already in the group, so it ends, and the
+# least answer does not depend on the order obligations were parked in.
+
+export type HandleSolved (..) =
+  | HandlesSolved (Dict String types.Effect)
+  | HandleFault source.SourcePos String
+
+# What the solve reads a name by: the effect variables a type leaves free in a polarity that
+# quantifies them, and the classes of the `handle` rows, which are filled by the solve and so
+# never quantified. A filled class that is also in `neg` is pinned (`pin_merged_rows`), or
+# generalisation would read it as free.
+type HandleScope (..) = (pos: List String, neg: List String, filled: List String)
+
+# `eff_subst` with each obligation's row bound to its floor. The members are the group's, for
+# the rows of those that write no return type, which the boundary joins into one class
+# (`settle_group` phase 1); they are read as it will leave them, and only the floors of the
+# `handle` rows and their pins are handed back, so the boundary's own attribution is untouched.
+export fn solve_handles(vt: variance.VarianceTable, subst: Dict String types.Type,
+                        eff_subst: Dict String types.Effect, members: List BoundaryMember,
+                        obligations: List HandleObligation) -> HandleSolved =
+  match obligations with
+  | [] -> HandlesSolved(eff_subst)
+  | _ ->
+      let seen = list_fold(seed_member, list_fold(alias_member, eff_subst, members), members)
+          tys = list_map(\m -> apply_full_subst(subst, seen, m.ty), members)
+          (pos, neg) = list_fold(\ (acc, t) -> type_polarities(vt, t, true, acc), (Nil, Nil), tys)
+          scope = HandleScope(pos = pos, neg = neg,
+                              filled = list_dedup(list_map(\o -> rep(seen, o.row), obligations)))
+          solved = raise_handle_floors(seen, scope, obligations)
+          floors = list_fold(\ (es, o) -> bind_handle_row(es, o, handle_addition(solved, scope, o)),
+                             eff_subst, obligations)
+          handed = pin_merged_rows(seen, solved, scope, obligations, floors)
+      in match min_by(fault_index, list_filter_map(handle_fault(solved, handed, scope, _), obligations)) with
+         | Just (p, m) -> HandleFault(p, m)
+         | Nothing -> HandlesSolved(handed)
+
+# A pure floor in a class that a member's type leaves in a negative position is quantified by
+# generalisation unless the class has a ceiling. Its ceiling is its floor, `{}`, so the scheme
+# reads the class as the solve did. A floor with a label reads as itself and needs none.
+fn pin_merged_rows(seen: Dict String types.Effect, solved: Dict String types.Effect, scope: HandleScope,
+                   obligations: List HandleObligation,
+                   eff_subst: Dict String types.Effect) -> Dict String types.Effect =
+  list_fold(\ (es, o) -> pin_merged_row(seen, solved, scope, o, es), eff_subst, obligations)
+
+fn pin_merged_row(seen: Dict String types.Effect, solved: Dict String types.Effect, scope: HandleScope,
+                  o: HandleObligation, eff_subst: Dict String types.Effect) -> Dict String types.Effect =
+  let c = rep(seen, o.row)
+  in if !list_member(c, scope.neg) || is_rigid(seen, c) || maybe_names(floor_of(solved, c)) != Nil then eff_subst
+     else match record_upper(eff_subst, rep(eff_subst, o.row), types.effect_pure) with
+          | Ok es1 -> es1
+          | Err _ -> eff_subst
+
+fn fault_index(f: (source.SourcePos, String)) -> Int =
+  let (p, _) = f
+  in p.index
+
+fn alias_member(eff_subst: Dict String types.Effect, m: BoundaryMember) -> Dict String types.Effect =
+  match m.placeholder with
+  | Nothing -> eff_subst
+  | Just p -> list_fold(\ (es, v) -> union_classes(es, p, v), eff_subst, flexible_members(eff_subst, m.row))
+
+# A member's row joins its placeholder's floor, unchecked: what `join_one` does for it.
+fn seed_member(eff_subst: Dict String types.Effect, m: BoundaryMember) -> Dict String types.Effect =
+  match m.placeholder with
+  | Nothing -> eff_subst
+  | Just p ->
+      let c = contribution(eff_subst, m)
+      in if types.effect_is_pure(c) then eff_subst
+         else bind_floor(eff_subst, rep(eff_subst, p), c)
+
+fn bind_floor(eff_subst: Dict String types.Effect, r: String, floor: types.Effect) -> Dict String types.Effect =
+  dict_set(lower_bound_key(r), join_floor(floor_of(eff_subst, r), floor), eff_subst)
+
+fn bind_handle_row(eff_subst: Dict String types.Effect, o: HandleObligation,
+                   floor: types.Effect) -> Dict String types.Effect =
+  bind_floor(eff_subst, rep(eff_subst, o.row), floor)
+
+fn raise_handle_floors(eff_subst: Dict String types.Effect, scope: HandleScope,
+                       obligations: List HandleObligation) -> Dict String types.Effect =
+  let next = list_fold(\ (es, o) -> bind_handle_row(es, o, handle_addition(es, scope, o)),
+                       eff_subst, obligations)
+  in if filled_floors(next, scope) == filled_floors(eff_subst, scope) then next
+     else raise_handle_floors(next, scope, obligations)
+
+fn filled_floors(eff_subst: Dict String types.Effect, scope: HandleScope) -> List (Maybe types.Effect) =
+  list_map(\r -> floor_of(eff_subst, r), scope.filled)
+
+# What one `handle` adds to its row's floor.
+fn handle_addition(eff_subst: Dict String types.Effect, scope: HandleScope, o: HandleObligation) -> types.Effect =
+  let performed = resolve_row(eff_subst, scope, o.operand)
+      kept = list_filter(\n -> n != o.label, performed)
+  in types.effect_of_names(list_dedup(list_append(kept, list_flat_map(resolve_row(eff_subst, scope, _), o.branches))))
+
+# `e` as the floors stand: labels, and the rigid or still-quantified variables it names, with
+# every other flexible variable read as the labels it holds.
+fn resolve_row(eff_subst: Dict String types.Effect, scope: HandleScope, e: types.Effect) -> List String =
+  list_flat_map(resolve_name(eff_subst, scope, _), types.effect_names(apply_effect_subst(eff_subst, e)))
+
+fn resolve_name(eff_subst: Dict String types.Effect, scope: HandleScope, name: String) -> List String =
+  if types.effect_label_is_known(name) || is_rigid(eff_subst, name) then [name]
+  else if list_member(name, scope.filled) then maybe_names(floor_of(eff_subst, name))
+  else read_var(eff_subst, scope.pos, scope.neg, true, name)
+
+# The first fault of one `handle`, once the floors are final: the operand lacks the label, the
+# operand holds an effect variable, then a floor over its ceiling. `handed` is what the
+# boundary will see, without the group's own floors, so a cap the group puts on a member stays
+# the boundary's to report.
+fn handle_fault(solved: Dict String types.Effect, handed: Dict String types.Effect, scope: HandleScope,
+                o: HandleObligation) -> Maybe(source.SourcePos, String) =
+  let performed = resolve_row(solved, scope, o.operand)
+      Nothing = operand_fault(solved, o, performed) else Just m -> Just((o.pos, m))
+  in match floor_fits(handed, rep(handed, o.row)) with
+     | Err _ -> Just((o.pos, handle_over_ceiling_message(handed, o)))
+     | Ok _ -> Nothing
+
+fn operand_fault(eff_subst: Dict String types.Effect, o: HandleObligation,
+                 performed: List String) -> Maybe String =
+  if !list_member(o.label, performed) then Just(handle_without_label_message(eff_subst, o, performed))
+  else map(handle_over_variable_message(eff_subst, o, _), find(\n -> !types.effect_label_is_known(n), performed))
+
+fn handle_head(o: HandleObligation) -> String =
+  "`handle … with " ++ string.after_last_dot(o.label) ++ "`"
+
+# Names what the operand does perform, so the author sees whether the label is misspelt, the
+# operand too narrow, or the `handle` unneeded.
+fn handle_without_label_message(eff_subst: Dict String types.Effect, o: HandleObligation,
+                                performed: List String) -> String =
+  handle_head(o) ++ " is over an expression that performs no `" ++ string.after_last_dot(o.label) ++ "`: it "
+    ++ performed_text(eff_subst, performed)
+    ++ " — put the operation inside the operand, or remove the `handle` (spec-v0.md §5.5a)"
+
+# A variable the source writes is named; one it does not write has only a generated name, so it
+# is described instead.
+fn performed_text(eff_subst: Dict String types.Effect, names: List String) -> String =
+  let labels = list_filter(types.effect_label_is_known, names)
+      vars = list_filter(\n -> !types.effect_label_is_known(n), names)
+      parts = list_append(
+                if labels == Nil then Nil else ["`!{" ++ types.effect_labels_text(labels) ++ "}`"],
+                list_map(variable_text(eff_subst, _), vars))
+  in if parts == Nil then "is pure" else "performs only " ++ string.join(" and ", parts)
+
+fn variable_text(eff_subst: Dict String types.Effect, v: String) -> String =
+  if is_rigid(eff_subst, v) then "the effect variable `!{" ++ rigid_written(eff_subst, v) ++ "}`"
+  else "an effect variable the source does not write"
+
+fn handle_over_variable_message(eff_subst: Dict String types.Effect, o: HandleObligation, v: String) -> String =
+  let label = string.after_last_dot(o.label)
+  in handle_head(o) ++ " is over an expression that also performs " ++ variable_text(eff_subst, v)
+       ++ ": a caller can pass a function that performs " ++ label ++ " for it, and this handler would catch that"
+       ++ " while the type says the " ++ label ++ " reaches the caller — handle " ++ label
+       ++ " in the caller of this function, or make the operand's row closed (spec-v0.md §5.5a)"
+
+# Names what is left over in the handle's row and the ceiling it is used under.
+fn handle_over_ceiling_message(eff_subst: Dict String types.Effect, o: HandleObligation) -> String =
+  let v = rep(eff_subst, o.row)
+      ceiling = maybe_names(ceiling_of(eff_subst, v))
+      left = list_filter(\n -> !list_member(n, ceiling), maybe_names(floor_of(eff_subst, v)))
+      allowed = if ceiling == Nil then "a pure function"
+                else "`!{" ++ types.effect_labels_text(list_map(rigid_written(eff_subst, _), ceiling)) ++ "}`"
+  in handle_head(o) ++ " still performs `!{" ++ types.effect_labels_text(list_map(rigid_written(eff_subst, _), left))
+       ++ "}` (from its operand or a branch), but it is used where only " ++ allowed ++ " is allowed (spec-v0.md §7)"
 
 fn generalize_resolved(env_ftv: List String, resolved: types.Type, resolved_eff: types.Effect) -> types.Scheme =
   types.Scheme(

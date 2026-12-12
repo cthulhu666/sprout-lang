@@ -1,0 +1,18 @@
+module main
+
+# The inner `handle` is written before the outer one and is the outer operand's row through
+# a local closure. Its branch performs `Log`, and the outer `handle` removes it.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+fn run() -> Unit =
+  let inner = \_ -> handle tick() with Gfx
+                    | tick() -> note("tick")
+  in handle (inner(())) with Log
+     | note(s) -> ()
+
+fn main() -> Unit !{IO} = print("ok")
