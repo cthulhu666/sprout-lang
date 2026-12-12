@@ -3,8 +3,9 @@
 # `spin` tail-calls itself and performs in its tail arguments: it runs under a frame it did not
 # install. `nest` installs a frame per level around its own recursive call, so the call is followed
 # by `sprout_handler_pop` and must stay a call. `fold_op` passes an operation as a value, which
-# becomes a static closure whose body performs through a loaded code pointer. Each branch captures
-# an outer variable from the frame.
+# becomes a static closure whose body performs through a loaded code pointer. The branches of
+# `nest` and `fold_op` capture an outer variable (`n`, `base`) into the frame; `run`'s frame has
+# no captures.
 #
 # Only -O2 inlines and reorders across those calls, and `just test` links test IR at -O0, so this
 # file is the gate that sees it.

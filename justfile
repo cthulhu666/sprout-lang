@@ -1830,8 +1830,9 @@ o2-codegen-smoke: bootstrap-from-seed
     || { echo "o2-codegen-smoke: emit-IR failed for $EFFECTS" >&2; cat "$TMPD/err" >&2; exit 1; }
   clang "$TMPD/effects.ll" {{runtime_src}} -O2 {{clang_extra}} -o "$TMPD/effects" 2>"$TMPD/err" \
     || { echo "o2-codegen-smoke: clang -O2 failed for $EFFECTS" >&2; cat "$TMPD/err" >&2; exit 1; }
+  TEST_TO="$(test_timeout)" || exit 1
   eff_rc=0
-  eff_out=$(limited "$(test_timeout)" "$TMPD/effects" 2>&1) || eff_rc=$?
+  eff_out=$(limited "$TEST_TO" "$TMPD/effects" 2>&1) || eff_rc=$?
   if [[ $eff_rc -ne 0 ]]; then
     echo "$eff_out" >&2; echo "o2-codegen-smoke: $EFFECTS at -O2 exited $eff_rc" >&2; exit 1
   fi
