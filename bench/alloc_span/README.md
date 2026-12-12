@@ -4,7 +4,9 @@ Step 0 measurements for the allocation-span design: `docs/alloc-span-v0.md` §1.
 
 Arms (runtime variants, each linked whole-program from a copy of `scripts/link_whole_program.sh`):
 - stock:  the repo runtime as is.
-- eager:  `eager_patch.py` — prototype of stage 1 (§5): the hole kept as hp/limit, maps written eagerly.
+- eager:  `eager_patch.py` — stage 1 prototype (§5): the hole kept as hp/limit, eager maps.
+- nospan: `nospan_patch.py` — today's in-word fast case as an always_inline fast path, header
+  fusion, inline entries; no span. Isolates the span's share of the eager win.
 - oracle: `oracle_patch.py` — pure bump allocator, GC unusable. A floor, not a candidate.
 Each is timed with GC on (`_on`) and GC off (`_off`: `SPROUT_GC_DISABLE=1`, huge threshold/arena).
 Workloads: bench (uncharted-suns `bench_body_stack`), nq (`examples/nqueens.sprout`),
@@ -12,7 +14,7 @@ cd (self-compile), json (the #942 probe).
 
 Run order (needs `build/compile_driver_bin_stage1`, an LLVM toolchain, macOS):
 1. `python3 gen_json.py 343533 $ALLOC_SPAN_WORK/data/synth.json` (the json input, 74 MB)
-2. `UNSUNS=<checkout> ./emit.sh`, then `./build.sh [stock eager oracle]`
+2. `UNSUNS=<checkout> ./emit.sh`, then `./build.sh [stock eager nospan oracle]`
 3. `./check.sh`, `./debugcheck.sh`, `./mutants.sh`: output equality, GC-debug runs, mutants abort
 4. `ROUNDS=7 ./time.sh > $ALLOC_SPAN_WORK/logs/time.log`, then `python3 sum.py <time.log>`
 5. `./slowcount.sh`, `./inline_count.sh`: fast-path exits, allocator call sites
@@ -21,10 +23,12 @@ Env vars:
 - `UNSUNS`: uncharted-suns checkout (required by `emit.sh`).
 - `ALLOC_SPAN_WORK`: scratch dir for arms, bin, ir, logs, data.
   Default `${TMPDIR:-/tmp}/alloc_span`. Nothing is written into the repo.
+- `WORKLOADS`: workloads `build.sh` builds (default `bench nq cd json`).
 - `ROUNDS`: timing rounds (`time.sh`, default 7).
 
 Results:
 - `results-2026-12-12-laptop/`: taken at load 7-10, so noisy. Read the cycle and instruction
   columns, not wall time.
-- `results-2026-12-12-vm.txt`: from `just bench-vm-workloads`, against a local probe commit of
-  `eager_patch.py` (not committed).
+- `results-2026-12-12-vm-<A>-vs-<B>.txt`: `just bench-vm-workloads A B`, where each non-stock side
+  was a local probe commit of the runtime its patch produces (not pushed). Stock is the commit
+  this directory landed on.

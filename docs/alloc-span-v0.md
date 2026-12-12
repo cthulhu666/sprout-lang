@@ -1,8 +1,8 @@
 # Allocation spans — bump through a whole hole, defer what slotmap implies (v0, 2026-12-12)
 
-Status: stage 1 (eager span, §5) approved 2026-12-12, not started. Stage 2 (deferred maps, §6)
-lands only if a quiet-VM A/B beats stage 1. BACKLOG: "Allocation re-searches the hole and
-writes three bitmaps per object."
+Status: stage 1 (inline split, §5.1) approved 2026-12-12, not started. Stage 1b (the span, §5.2)
+and stage 2 (deferred maps, §6) each land only if a quiet-VM A/B beats the stage before.
+BACKLOG: "Allocation re-searches the hole and writes three bitmaps per object."
 
 ## 1. Problem
 
@@ -51,52 +51,63 @@ Against the oracle, the stock allocator costs more per allocation:
 Limits of the bound:
 - With GC off, the stock allocator never sees a fragmented hole. Its search runs in its cheapest
   case, so the bound understates the prize.
-- GC off is not what users run. nqueens is 41% slower with GC off than with GC on, so the
-  percentages are taken over a larger total than a real run.
+- GC off is not what users run. In step 0's cycles, nqueens is 27% slower with GC off than with GC
+  on, so the percentages are taken over a larger total than a real run.
 - Load was 7–10.5, and best and median differ by up to 7.5 points.
 - The oracle also drops work this design keeps: the `slotmap` bit, the lookup test and the cap.
 
 **Step 0 (2026-12-12).** Harness and data: `bench/alloc_span/`. Every arm was linked through
-`scripts/link_whole_program.sh`. The eager arm keeps the current hole as `hp`/`limit`, so a
-request that fits skips the `occ` search, but it still writes every map and count per object (§5).
+`scripts/link_whole_program.sh`. Three arms besides stock:
+- **eager:** keeps the current hole as `hp`/`limit`, so a request that fits skips the `occ` search,
+  and still writes every map and count per object (§5.2);
+- **nospan:** no span; today's in-word fast case moved into an inline fast path (§5.1);
+- **oracle:** a pure bump with no metadata, GC off only.
 
-On the laptop (M3 Pro, load 7.8–10.2, 9 rounds, cycles), the stock arm's spread was 10–17%:
+Eager and nospan also write the OBJ header once and make `sprout_alloc_obj` and
+`sprout_alloc_closure` `always_inline`.
 
-| workload | ceiling, GC off (oracle) | eager, GC on | allocations per hole, GC on |
+On the laptop (M3 Pro, load 7.8–10.2, 9 rounds, cycles), stock's GC-on spread was 10–17%, and the
+GC-off arms' up to 22% (stock) and 36% (oracle):
+
+| workload | ceiling, GC off (oracle) | eager, GC on | allocations per slow call, GC on |
 |---|---|---|---|
 | bench | 27.4% (29.1) | 5.9% (4.5) | 4.7 |
 | nqueens | 18.3% (17.3) | 10.9% (10.1) | 324 |
 | self-compile | 22.0% (17.2) | −2.5% (−1.6) | 4.6 |
 | `json.parse`, #942 synthetic | 31.8% (30.4) | −1.3% (2.2) | 3.8 |
 
-Best (median). Every GC-on difference except nqueens was inside the spread.
+Best (median). Every GC-on difference was inside its arm's spread.
 
-On a quiet VM (`just bench-vm-workloads`, c4a Neoverse-V2, load ≤ 1.0, 9 rounds, median wall),
-min–max ranges were within about 1.5%:
+On a quiet VM (`just bench-vm-workloads`, c4a Neoverse-V2, load ≤ 1.0, 9 rounds, median wall time;
+min–max ranges up to 3.9%, most under 1.5%), negative is faster:
 
-| workload | eager vs stock, `sep` (per-TU) | eager vs stock, `wp` (whole-program) |
-|---|---|---|
-| self-compile | −3.2% | −3.3% |
-| nqueens | −8.1% | −11.0% |
-| `gc_roots` | −9.8% | −12.3% |
-| `http_log_middleware` | −8.8% | −10.2% |
-| `dict_update_int` | −6.8% | −8.8% |
-| `dict_update_string` | −0.6% | −2.5% |
-| `dict_ops` | −0.3% | −1.6% |
+| workload | nospan vs stock, `sep` / `wp` | eager vs nospan, `sep` / `wp` | eager vs stock, `sep` / `wp` |
+|---|---|---|---|
+| self-compile | −2.1 / −2.0 | −1.3 / −1.1 | −3.2 / −3.3 |
+| nqueens | −4.9 / −7.8 | −3.3 / −3.7 | −8.1 / −11.0 |
+| `gc_roots` | −8.2 / −7.9 | −2.0 / −4.8 | −9.8 / −12.3 |
+| `http_log_middleware` | −6.5 / −7.7 | −2.8 / −3.0 | −8.8 / −10.2 |
+| `dict_update_int` | −4.4 / −7.4 | −2.7 / −2.5 | −6.8 / −8.8 |
+| `dict_update_string` | −0.8 / −1.4 | +0.6 / +1.4 | −0.6 / −2.5 |
+| `dict_ops` | −0.7 / −0.5 | −0.4 / −0.1 | −0.3 / −1.6 |
 
-The outputs were the same, the IR identical, and the allocation and GC counters matched. Per-TU
-builds keep most of the win, so the gain is the skipped search and the single header write, not
-inlining into emitted code. With GC on, a hole holds about 4–5 allocations on every workload but
-nqueens. That bounds what a per-span scheme can amortise, so deferral (§6) must earn its place over
-stage 1.
+Each column is its own VM run. Nospan, measured in two of them, agrees within about 1%.
+Outputs were the same and the IR identical in every run.
+
+The VM's allocation tables run under `SPROUT_DEBUG_ALLOC=1`, where neither arm takes its fast path,
+so they say nothing about it. On the laptop, `SPROUT_DEBUG_GC=1` logs with timing fields masked
+are identical to stock, line for line, for both nospan and eager on nqueens and the self-compile.
+Per-TU builds keep most of the win, so it is not inlining into emitted code. With GC on, a hole
+serves about 4–6 allocations on every workload but nqueens, which bounds what a per-span scheme can
+amortise.
 
 ## 2. Goals and non-goals
 
-- **Goal:** a small-object fast path that does not search `occ` and writes the header once
-  (stage 1). Then, if it pays, one that writes only the header and one `slotmap` bit (stage 2). The
-  compiler does not change.
-- **Goal:** the collector sees the same state as today. A collection reads exactly the `occ`,
-  `slotmap`, `youngmap` and counts that per-object writes would have left.
+- **Goal:** a small-object fast path that is inline and writes the header once (stage 1), then
+  one that does not search `occ` (stage 1b), then, if it pays, one that writes only the header and
+  one `slotmap` bit (stage 2). The compiler does not change.
+- **Goal:** the collector sees the same counts as today. Stage 1 also keeps placement identical;
+  from stage 1b, placement differs where freed tails exist.
 - **Goal:** no allocation becomes a collection point that is not one today.
 - **Non-goal:** moving objects. A copying nursery needs every root reloaded after each allocation
   point (`gc-generational-v0.md` §12.2).
@@ -145,50 +156,70 @@ from headers (`slot_bytes`, in `gc_mark_enqueue_holes`), as it does today.
   - it blinds HDRCHECK. `slot_bytes` returns 16 for an unknown kind, and every slot is a multiple
     of 16, so a walk that misreads one header can still land on `hp`;
   - it needs a flush in each mutator-time lookup and in `sprout_vec_release_inline_tail`.
-- **Eager span (stage 1, §5).** Keep the current hole as `hp`/`limit` and write every map per
-  object. No new premise about the maps; it won 3–12% on the quiet VM (§1).
+- **Inline split (stage 1, §5.1).** Move today's in-word fast case into an inline fast path and
+  write the header once. Placement and GC logs identical to stock; 2–8% on the VM on five of seven
+  workloads (§1).
+- **Eager span (stage 1b, §5.2).** Keep the current hole as `hp`/`limit` and write every map per
+  object. A further 1–5% over stage 1 on five of seven workloads (§1), for premises about who
+  writes `occ` and a changed tail order. `gc-stage2-v0.md` §5.7 measured this idea alone, without
+  the inline split, at about −1.5% on `json.parse`.
 - **Bump span with an eager `slotmap` bit (stage 2, §6).** Lookups and HDRCHECK check against
   `slotmap`, so it is written for every object. Everything derived from it is written a word at a
   time when the span closes.
 
-## 5. Stage 1: eager span
+## 5. Stage 1: inline the fast path, then a span
 
-The allocator keeps the main cursor's current hole as `hp`/`limit` and the hole's region. A small
-request that fits takes the fast path in `sprout_gc_alloc_block` (`always_inline`). It does every
-write today's path does:
-- `occ` over the extent;
-- `r->bump`;
-- the header, once;
-- the `slotmap` bit;
-- the `youngmap` bit and `young_count` when minors are on;
-- both counts;
-- `g_hole_cur.gran`.
+### 5.1 Stage 1: inline split
 
-It skips only the `occ` search. The maps and counts are exact after every allocation, so nothing
-that reads them changes. The threshold test stays in the same callers.
+`sprout_gc_alloc_block` splits into an `always_inline` fast path and a `noinline` slow path, which
+is today's body unchanged. The fast path takes a request only when all of these hold:
+- it is small (not `SPROUT_SLOT_IS_LARGE`);
+- the exact-class tail list `g_hole_tails[cls]` is empty, so tails are still taken first;
+- the main cursor `g_hole_cur` is in an ordinary region and the request's granules at the cursor are
+  clear within one `occ` word (`occ_clear_in_word`), the case where `hole_find` returns the cursor;
+- no hook mode is on: stress, lineage, ALLOCTRACE (compile time) or `g_debug_alloc_enabled`. One
+  test of the three flags guards a cold helper that resolves their lazy -1 states.
 
-Everything else is the slow path (`noinline`): today's `sprout_gc_alloc_block` body. It closes the
-span first, serves the request as today, and after a small request reopens a span over the rest of
-the main cursor's hole (`occ_next_set` from the cursor).
+It then does today's per-object writes in today's order: the cursor granule, `occ`, `r->bump`, the
+header, `slotmap`, `youngmap` and `young_count` when minors are on, and both counts. Under
+`SPROUT_FL_VERIFY` it calls `sprout_holes_verify_cursor` and `sprout_holes_verify_alloc` first, as
+`sprout_holes_take` does. `r` comes from `g_hole_cur.ri` on every request; nothing is cached.
+
+Every request lands where stock puts it, so the maps, the counts, the GC logs and the tail order
+are unchanged. The slow path serves 10% of nqueens' allocations and 24% of the self-compile's.
+
+**Header fusion.** `sprout_alloc_obj` writes kind, arity and tag in one header store. Its arity
+range check runs unconditionally before the store, which is why the HDRCHECK arity check in
+`sprout_obj_write_tag` is not needed on this path. `sprout_obj_write_tag` keeps that check for its
+other callers: `sprout_make_registered_obj`, `proc_make_raw`, `get_or_make_singleton` and the
+lineage branch.
+
+**Inlining.** `sprout_alloc_obj` and `sprout_alloc_closure` are `always_inline`, as measured. That
+grew the self-compile's whole-program binary from 7.0 to 10.4 MB. Per-TU builds keep most of the
+win, so step 2 (§9) measures them without it.
+
+### 5.2 Stage 1b: the eager span
+
+The allocator keeps the main cursor's hole as `hp`/`limit` and the hole's region. A small request
+that fits takes the fast path. It does every write stage 1 does and skips only the `occ` search.
+
+The slow path closes the span first, serves the request as today, and after a small request
+reopens a span over the rest of the main cursor's hole (`occ_next_set` from the cursor).
 
 - **Who closes:** the slow path, `region_table_insert` and `region_table_remove` (they move
   `g_regions` and the cursor's index), collection start, and the post-sweep cursor reset. A close
-  only clears `hp` and `limit`, since nothing is deferred.
-- **No span opens** under `SPROUT_GC_STRESS`, lineage, `SPROUT_GC_ALLOCTRACE` or
-  `g_debug_alloc_enabled`, so their per-object hooks keep running. `SPROUT_FL_VERIFY` keeps spans:
-  the fast path calls `sprout_holes_verify_cursor` and `sprout_holes_verify_alloc` per object.
-- **Header fusion.** `sprout_alloc_obj` writes kind, arity and tag in one header store. The
-  HDRCHECK arity check of `sprout_obj_write_tag` moves into that store, still under HDRCHECK.
-- **Freed tails** are taken only when a request misses the span; today they are taken first.
-- **`SPROUT_GC_SPANS=0`** keeps every span closed, for A/B and for one release.
-
-Whether `sprout_alloc_obj` and `sprout_alloc_closure` stay `always_inline` is measured separately.
-Inlining them grew the self-compile binary from 7.0 to 10.4 MB, and per-TU builds already keep most
-of the win.
+  only clears `hp` and `limit`, since nothing is deferred. Today every caller of the two table
+  functions has already closed the span, so those two closes are defence against a future caller.
+- **The region pointer** is derived from `g_hole_cur.ri` on each request, as in stage 1, not
+  cached. That drops the stale-pointer premise.
+- **No span opens** under the hook modes of §5.1. `SPROUT_FL_VERIFY` keeps spans and checks every
+  object.
+- **Freed tails** are taken only when a request misses the span. Today they are taken first.
+- **`SPROUT_GC_SPANS=0`** keeps every span closed, read only at open, at no fast-path cost.
 
 ## 6. Stage 2: deferred maps
 
-Lands only if a quiet-VM A/B beats stage 1 by more than its spread.
+Lands only if a quiet-VM A/B beats stage 1b by more than its range.
 
 ### 6.1 The fast path
 
@@ -361,9 +392,17 @@ path.
   `sprout_alloc_obj`, with the fast path inlined inside it.
 - **Stage 1 changes:**
   - `gc-stage2-v0.md` §5.7: point here;
-  - `debugging.md` and `gates.md`: `SPROUT_GC_SPANS`;
-  - the comments above `SproutHoleCursor` ("each request reads `occ` afresh") and on
-    `sprout_gc_alloc_block`, `sprout_holes_slot` and `sprout_obj_write_tag`.
+  - the comments on `sprout_gc_alloc_block`, `sprout_holes_slot` and `sprout_obj_write_tag`.
+- **Stage 1b changes:**
+  - `gc-stage2-v0.md` §5.7 ("Not landed") and §6 premise 12;
+  - `compiler-internals.md`: "Allocation takes a freed inline tail of the exact class, else bumps
+    ...", and the FL_VERIFY coverage paragraph;
+  - `debugging.md`: `SPROUT_GC_SPANS`;
+  - `gates.md`: the `*_nostress` paragraph, and a note that the `SPROUT_DEBUG_ALLOC` gates
+    (`rooting_cost_gate.sh`, `scc_cost_gate.sh`, `json_cost_gate.sh`, `linear_reuse_smoke.sh`) run
+    with no span;
+  - `bench-vm.md` §Allocation: the same note;
+  - the comment above `SproutHoleCursor` ("each request reads `occ` afresh").
 - **Stage 2 adds:**
   - `compiler-internals.md`: a span is open between collections, and `youngmap` and the counts lag
     behind until it closes;
@@ -383,16 +422,39 @@ Each has a check that fails when it breaks.
 
 ### 8.1 Stage 1
 
+1. **Placement is unchanged.** Check: `SPROUT_DEBUG_GC=1` logs with timing fields masked equal
+   stock's, line for line, on nqueens and the self-compile. This is a script in
+   `bench/alloc_span/`, run before the VM A/B.
+2. **The fast path is taken and verified.** Check: a C test in `tests/c_runtime/` allocates under
+   `SPROUT_FL_VERIFY=1` and asserts that fast-path allocations happened (a test-only counter).
+3. **The hook modes still see every allocation.** Check: under lineage, the hook count equals the
+   allocation count on a C test. Under `SPROUT_DEBUG_ALLOC=1`, `arena_bytes` equals stock's.
+4. **The arity range check in `sprout_alloc_obj` is unconditional.** Check: an abort test with
+   arity 256.
+
+### 8.1b Stage 1b
+
 1. **Only the fast path hands out `[hp, limit)`.** Every other writer of `occ`, the region table or
-   the cursors closes the span first. Check: FL_VERIFY runs per object on the fast path. Step 0's
-   mutants that skip `slotmap`, skip `youngmap` or leave the cursor behind each abort under
-   `HDRCHECK + MINOR + GENCHECK + FL_VERIFY`; they become C tests.
-2. **The span's region pointer is never stale.** `region_table_insert` reallocs `g_regions` and
-   closes the span. Check: a C test opens a span, forces a region insert, then allocates.
-3. **The debug modes still see every allocation.** Check: an assertion that no span opens under
-   them, run over the suite under `SPROUT_GC_STRESS=1`.
-4. **Freed tails are no longer the first choice.** Check: peak RSS on `tests/linear_reuse_smoke/`
-   and the bench, `SPROUT_GC_SPANS` on against off, within 5%. Step 0 measured GC on within 3%.
+   the cursors closes the span first. Checks:
+   - FL_VERIFY on the fast path, which asserts the cursor granule and `g_hole_cur.ri` name the span;
+   - under GENCHECK at collection start, every `slotmap` start's extent is in `occ` (this catches a
+     dropped fast-path `occ` write, which today no check sees);
+   - a C test that fills a span, then makes a request over 256 B that misses it;
+   - mutants that skip `occ`, skip `slotmap`, skip `youngmap`, leave the cursor behind, or remove
+     each close, each required to abort.
+2. **Mode flags do not change while a span is open.** Check: the open records the flags, and the
+   fast path asserts under FL_VERIFY that they still hold.
+3. **Tests that need the tail path still reach it.** `tests/gc_gen/cursor_lower_nostress.spr` and
+   `tests/stdlib/test_gc_vec_buffer_heap_elems.spr` would fit the span and skip the tail silently.
+   Check: they force a span miss of the tail's class and assert a test-only tail-take counter is
+   above zero. The mutation table in `compiler-internals.md` is re-measured.
+4. **Freed tails are no longer the first choice.** Step 0 measured peak RSS with GC off at +44%
+   (nqueens) and +63% (bench), and with GC on within 3%. Check: peak RSS on
+   `examples/nqueens.sprout` and `tests/gc_gen/inline_tail_reuse.spr`, GC on within 5% and GC off
+   within the bound this step records.
+5. **Coverage.** `just test-stress` and the STRESS arms of `gc-gen-check` open no span. Check: a CI
+   shard runs the suite with spans on under `SPROUT_GC_MINOR=1 SPROUT_GC_GENCHECK=1
+   SPROUT_FL_VERIFY=1`.
 
 ### 8.2 Stage 2
 
@@ -429,24 +491,28 @@ Each has a check that fails when it breaks.
 
 ## 9. Steps
 
-Each step lands with its tests and gates, and is judged on `just bench-vm-workloads` against the
-step before: every row's median within +2% (the `ordmap-v0.md` §6.1 gate), outputs equal.
+Each step lands with its tests and gates. Each is judged by `just bench-vm-workloads <the step
+before> <this step>`, with every switch at its landing default. A step lands only if every row's
+median stays within +2% (the `ordmap-v0.md` §6.1 bound), outputs are equal, and the rows its claim
+names win by more than their min–max range.
 
 0. **Re-measure the bound** (done, §1; `bench/alloc_span/`).
-1. **Stage 1** (§5), behind `SPROUT_GC_SPANS`, on by default once the VM A/B reproduces §1.
-   Premises 8.1 with their tests. It rewrites two cases in `tests/c_runtime/holes_check.c`,
-   `bad_fl_cursor_backward` and `bad_fl_tail_take_unlisted`, which assume per-object cursor reads
-   and tail-first reuse.
+1. **Stage 1** (§5.1): the inline split and header fusion, with premises 8.1. The claim is §1's
+   nospan column: nqueens, `gc_roots`, `http_log_middleware` and `dict_update_int` faster.
 2. **Inlining A/B.** `sprout_alloc_obj` and `sprout_alloc_closure` with and without
-   `always_inline`, on the VM, with binary sizes. Keep it only if `wp` wins by more than the spread.
-   If kept, add an inline gate modelled on `scripts/ctor_tag_fold_check.sh`: link through the script
-   with `-S -emit-llvm`, require that no `@main.*` function calls `@sprout_alloc_obj` or
-   `@sprout_alloc_closure`, and that at least one calls the slow path (the positive witness, as that
-   script's `VACUOUS` check).
-3. **Stage 2** (§6), as a probe first: a VM A/B against stage 1 on the workloads above plus the
-   #942 `json.parse`. It lands, with premises 8.2, only if it wins by more than the spread.
+   `always_inline`, with binary sizes. Keep it only if `wp` wins by more than the range and the
+   self-compile binary grows by less than 25%. If kept, add an inline gate modelled on
+   `scripts/ctor_tag_fold_check.sh`: link through the script with `-S -emit-llvm`, require that no
+   `@main.*` function calls `@sprout_alloc_obj` or `@sprout_alloc_closure`, and that at least one
+   calls the slow path (the positive witness, as that script's `VACUOUS` check).
+3. **Stage 1b** (§5.2), behind `SPROUT_GC_SPANS`, with premises 8.1b. It rewrites
+   `bad_fl_tail_take_unlisted` in `tests/c_runtime/holes_check.c`, which assumes tail-first reuse,
+   and the two tests of premise 3. The claim is §1's eager-vs-nospan column. RSS is reported with
+   the A/B.
+4. **Stage 2** (§6), as a probe first: a VM A/B against stage 1b on the workloads above plus the
+   #942 `json.parse`. It lands, with premises 8.2, only if it wins by more than the range.
    Otherwise record the byte map (§4) in the BACKLOG.
-4. **Remove the switch** once stage 1 has held for one release.
+5. **Remove `SPROUT_GC_SPANS`** once stage 1b has held for one release.
 
 ## 10. Open questions
 
