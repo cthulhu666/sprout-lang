@@ -12259,9 +12259,7 @@ type GroupSettled =
 # A member whose body holds a `handle` with its branch rows read; any other member as it is.
 fn member_with_rows(read_row: unifier.RowReader, m: (Int, FnInferred)) -> (Int, FnInferred) =
   let (i, FnInferred decl body ty fwd constraints ftv gate boundary) = m
-  in match boundary.handles with
-     | Nil -> m
-     | _ -> (i, FnInferred(decl, resolve_handle_rows(read_row, body), ty, fwd, constraints, ftv, gate, boundary))
+  in (i, FnInferred(decl, rows_read(boundary.handles, read_row, body), ty, fwd, constraints, ftv, gate, boundary))
 
 # Each `handle` branch's row, read as the solve read it (`unifier.solve_handles`), so codegen can
 # tell a branch that cannot perform a label from one that can. Called once per body, after its
@@ -15533,7 +15531,7 @@ fn instance_method_checked(
                 typed_read, env, inst_constraints, method_constraints,
                 LinearGate(owner = label_text(label), bounds = bounds, head = head, prog_to_fresh = prog_to_fresh,
                            obligations = obligations, unpacks = unpacks, modes = unifier.deferred_modes(s2),
-                           params = params, ret_te = ret_maybe, inst_type = inst_type, typed_body = typed_read,
+                           params = params, ret_te = ret_maybe, inst_type = inst_type, typed_body = typed_body,
                            fn_pos = typed_ast.typed_expr_pos(typed_body), env = with_try_markers(tries, env),
                            lin = lin),
                 prog_to_fresh, types.scheme_vars(decl_scheme), env_ftv)

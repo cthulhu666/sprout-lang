@@ -79,8 +79,8 @@ export type TypedRecordField (..) = TypedRecordField String TypedExpr
 
 # One branch of a `handle`: the operation's bare name, each parameter with the type the
 # operation declares for it, the body, the body's effect row, and the branch's position. The row
-# is what the checker's solve left (`infer.resolve_handle_rows`); a row it never reached is
-# still a variable. Codegen masks the branch unless the row is pure or `{IO}`.
+# is what the checker's solve left (`infer.resolve_handle_rows`); a row it never reached is the
+# raw inferred row. Codegen masks the branch unless the row is pure or `{IO}`.
 export type THandleBranch (..) = THandleBranch String (List (String, types.Type)) TypedExpr types.Effect source.SourcePos
 
 # Resolved typeclass-dictionary evidence attached to a TDict node.

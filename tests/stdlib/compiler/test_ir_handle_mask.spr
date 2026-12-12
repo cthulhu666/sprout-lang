@@ -14,9 +14,9 @@ import stdlib.string as string
 import testsupport.envvar as envvar
 
 # A branch runs masked (`sprout_handler_mask` first, `sprout_handler_unmask` before `ret`) unless
-# its resolved row is pure or exactly `{IO}`. Any other row, a label or an effect variable, masks;
-# so does a row the checker could not resolve. docs/effect-handlers-v0.md §7.
-# Each branch below has a distinct operation name, so `branch_of` finds it.
+# its resolved row is pure or exactly `{IO}`. Any other row, a label or an effect variable, masks.
+# docs/effect-handlers-v0.md §7.
+# Each handled operation has exactly one branch in the program, so `branch_of` finds it.
 
 fn translate_source(src: String) -> Result String String !{IO} =
   match lexer.tokenize(src) with
@@ -57,6 +57,14 @@ fn function_at(ir: String, marker: String) -> String =
 fn branch_of(ir: String, op: String) -> String =
   function_at(ir, "_" ++ op ++ "(i64 %p$env$")
 
+# Every branch named `op`, in emission order: two `handle`s of one label have a branch each.
+fn branches_named(ir: String, op: String) -> List String =
+  match string.find("_" ++ op ++ "(i64 %p$env$", ir) with
+  | Nothing -> Nil
+  | Just start ->
+      let rest = string.slice(start, string.length(ir) - start, ir)
+      in Cons(cut_at_next_define(rest), branches_named(string.slice(1, string.length(rest) - 1, rest), op))
+
 fn is_masked(fn_text: String) -> Bool = has(fn_text, "@sprout_handler_mask(")
 
 fn is_unmasked(fn_text: String) -> Bool =
@@ -70,6 +78,8 @@ let decls: String =
   "effect Say\n  fn say(n: Int) -> Unit\n" ++
   "effect Plain\n  fn plain_op(n: Int) -> Int\n" ++
   "effect Own\n  fn own_op(n: Int) -> Int\n" ++
+  "effect Outer\n  fn outer_op(n: Int) -> Int\n" ++
+  "effect Cfg2\n  fn size2() -> Int\n" ++
   "effect Num\n  fn twice(n: Int) -> Int\n" ++
   "effect Cfg\n  fn size() -> Int\n" ++
   "effect Gfx\n  fn draw(x: Int) -> Unit\n" ++
@@ -92,9 +102,9 @@ let src: String =
   "fn pure_branch() -> Int =\n" ++
   "  handle plain_op(1) with Plain\n" ++
   "  | plain_op(n) -> n * 2\n" ++
-  "fn own_branch() -> Int !{Own} =\n" ++
+  "fn own_branch() -> Int !{Outer} =\n" ++
   "  handle own_op(3) with Own\n" ++
-  "  | own_op(n) -> own_op(n - 1)\n" ++
+  "  | own_op(n) -> outer_op(n - 1)\n" ++
   "fn other_branch() -> Int =\n" ++
   "  handle (handle twice(3) with Num\n" ++
   "          | twice(n) -> n + size()) with Cfg\n" ++
@@ -110,7 +120,7 @@ let src: String =
   "let boot: Int = handle boot_op() with Boot\n" ++
   "  | boot_op() -> 99\n" ++
   # A group with no written rows: the branch calls a sibling through the group's row variable,
-  # which the solve reads as pure in `grp_*` and as `{Cfg}` in `gl_*`.
+  # which the solve reads as pure in `grp_*` and as `{Cfg2}` in `gl_*`.
   "fn grp_a(n: Int) =\n" ++
   "  if n <= 0 then 0\n" ++
   "  else handle grp_op(n) with Grp\n" ++
@@ -120,13 +130,13 @@ let src: String =
   "  if n <= 0 then 0\n" ++
   "  else handle gl_op(n) with Gl\n" ++
   "       | gl_op(k) -> gl_b(k - 1)\n" ++
-  "fn gl_b(n: Int) = if n <= 0 then size() else gl_a(n - 1)\n" ++
+  "fn gl_b(n: Int) = if n <= 0 then size2() else gl_a(n - 1)\n" ++
   "fn gl_run() -> Int =\n" ++
-  "  handle gl_a(3) with Cfg\n" ++
-  "  | size() -> 1\n" ++
+  "  handle gl_a(3) with Cfg2\n" ++
+  "  | size2() -> 1\n" ++
   "fn outer_own() -> Int =\n" ++
-  "  handle own_branch() with Own\n" ++
-  "  | own_op(m) -> m\n" ++
+  "  handle own_branch() with Outer\n" ++
+  "  | outer_op(m) -> m\n" ++
   "fn main() -> Int !{IO} =\n" ++
   "  do\n" ++
   "    r <- ref_new(0)\n" ++
@@ -134,6 +144,18 @@ let src: String =
   "    extern_branch()\n" ++
   "    shield(\\_ -> ())\n" ++
   "    pure_branch() + other_branch() + outer_own() + nested_branch() + boot + grp_a(3) + gl_run()\n"
+
+# A branch that performs its own label reaches the handler outside its `handle`. Both handlers
+# have an `echo_op` branch, so the test counts them instead of taking the first.
+let echo_src: String =
+  "effect Echo\n  fn echo_op(n: Int) -> Int\n" ++
+  "fn echo_inner() -> Int !{Echo} =\n" ++
+  "  handle echo_op(3) with Echo\n" ++
+  "  | echo_op(n) -> echo_op(n - 1)\n" ++
+  "fn echo_outer() -> Int =\n" ++
+  "  handle echo_inner() with Echo\n" ++
+  "  | echo_op(m) -> m\n" ++
+  "fn main() -> Int !{IO} = echo_outer()\n"
 
 let instance_src: String =
   "effect Quiet\n  fn quiet_op() -> Int\n" ++
@@ -209,12 +231,18 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a pure branch is unmasked", is_unmasked(branch_of(ir, "plain_op")))
 
     let own = branch_of(ir, "own_op")
-    assert_true(state, "a branch performing its own label is masked", is_masked(own))
+    assert_true(state, "a branch performing another effect's label is masked", is_masked(own))
     assert_true(state, "a masked branch unmasks too", has(own, "@sprout_handler_unmask("))
     let other = branch_of(ir, "twice")
     assert_true(state, "a branch performing a label handled further out is masked", is_masked(other))
     assert_true(state, "a masked branch unmasks before it returns", has(other, "@sprout_handler_unmask("))
-    assert_true(state, "the outer handler's own branch is pure and unmasked", is_unmasked(branch_of(ir, "size")))
+    assert_true(state, "the outer handler's branch is pure and unmasked", is_unmasked(branch_of(ir, "size")))
+
+    echo_ir <- get_ir_or_msg(echo_src)
+    let echoes = branches_named(echo_ir, "echo_op")
+    assert_true(state, "both echo handlers have a branch", list_length(echoes) == 2)
+    assert_true(state, "the branch performing its own label is masked", list_length(list_filter(is_masked, echoes)) == 1)
+    assert_true(state, "the outer echo branch is unmasked", list_length(list_filter(is_unmasked, echoes)) == 1)
 
     let wrapped = branch_of(ir, "draw")
     assert_true(state, "a branch calling a parameter with a variable row is masked", is_masked(wrapped))
