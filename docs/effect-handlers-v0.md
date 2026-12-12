@@ -2225,17 +2225,11 @@ Labels in the Lean model (`docs/lean-model-v0.md` stage 4b).
    if `types.effect_label_is_known` holds and it is `IO` or a qualified name (a dotted name whose
    last part starts uppercase): a scheme may name another module's label, which this file's table
    cannot list. A test round-trips each label form the bundler writes, `$entry.` included.
-10. *Codegen gate.* After type checking, every path that goes further than `--phase check` rejects
-    a program holding an `EffectDecl`, with "effect `m.Gfx` is declared, but effect handlers are not
-    compiled yet (docs/effect-handlers-v0.md §10, S5)". `compiler.effects_refused` reports it
-    at the declaration, before any lowering pass, in `compile_phase_lower_with_roots` (so
-    `--phase lower`, `recheck`, `cse-census`, `compile_full_ir` and `run_file_use_ir_codegen`),
-    in `compile_full` and in `compile_question_ir`, the REPL's eval. `ir_pipeline.compile_program_streaming`
-    refuses the same program, unpositioned, for a caller that reaches codegen another way.
-    `--phase check`, `--phase bundle`, the default
-    check path and the census phases that stop at the check (`effects`, `spec-census`,
-    `bind-census`) accept the program. The gate keys on the declaration, not on a perform: an operation has no
-    code until S5, and one used as a value needs code as much as a call does.
+10. *Codegen gate.* Until S5-2b, every path that goes further than `--phase check` rejected a
+    program holding an `EffectDecl`, because an operation had no code. `compiler.effects_refused`
+    and the `ir_pipeline.compile_program_streaming` check did it; S5-2b removed both, with the
+    tests that pinned them (`emit_error/effect_decl_not_compiled*`, which became
+    `run/effect_decl_compiles*`).
 11. *Tooling.* The formatter is token-based and needs a test, not a rule. tree-sitter-sprout gains
     `effect_declaration`, its exported form, `effect_operation`, highlights and tags.
 12. *A `check_ok/` corpus.* A program that type-checks but cannot run has no corpus today: `run/`
@@ -2570,7 +2564,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S3b-1 `effect` declarations~~ | **Landed** (#1001). §6.15 items 1–12: the declaration (token, layout, parser, AST, formatter, lint, tree-sitter), the label namespace and operations in the bundler, labels in an unnamed module, operations checked as externs are, private labels, cell roots, class-method rows, interface v17's effect table, the codegen gate, the `check_ok/` corpus. Labels reach types only through inferred rows | §6.15's S3b-1 tests; census |
 | ~~S3b-2 written labels~~ | **Landed** (#1006). §6.15 items 13–17: rule 9 lifted, labels resolved and checked canonical, the unknown-effect error in resolution, `main`, externs, class methods, the instance-under-class rule (delivered by #996's check). Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | §6.15's S3b-2 tests; §6.5's shapes with a label |
 | ~~S4 `handle`~~ | **Landed** (#1010, #1013, #1020). Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3: §6.4's borrowed captures, the operand-consumes-a-lent-value error, the `local` parameter in a branch | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
-| S5 runtime and codegen | §7, §8; `just linux-smoke`. Lands over several PRs: S5-1 (done) has §8's runtime, the five declares and the frame layout; S5-2a (done) the IR ops; S5-2b translation, with the gate open and every branch masked; S5-3 the unmasked branch; S5-4 tasks, GC and the cost probe | below |
+| S5 runtime and codegen | §7, §8; `just linux-smoke`. Lands over several PRs: S5-1 (done) has §8's runtime, the five declares and the frame layout; S5-2a (done) the IR ops; S5-2b (in progress) translation, with the gate open and every branch masked; S5-3 the unmasked branch; S5-4 tasks, GC and the cost probe | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
 

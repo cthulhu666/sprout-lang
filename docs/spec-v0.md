@@ -1959,9 +1959,8 @@ the comprehension extension is D8 of `docs/list-comprehensions-v0.md`.
 
 ### 5.5a Handle expression
 
-*Specified by `docs/effect-handlers-v0.md` §4.2 and §6.3. A program with a `handle` is
-type-checked but not compiled: it declares or imports an effect, which no codegen path
-accepts (§8.7).*
+*Specified by `docs/effect-handlers-v0.md` §4.2, §5 and §6.3. A program with a `handle`
+compiles and runs (§8.7).*
 
 ```sprout
 handle frame() with gfx.Gfx
@@ -2033,6 +2032,21 @@ arms (§2.1).
   operations with no branch (naming each). When several apply, they are reported in that order,
   the body types in source order.
 - **`IO` has no operations**, so `handle … with IO` is an error.
+
+**Evaluation.**
+
+- **Which handler runs.** A call of an operation of `L` (a perform) evaluates its arguments left
+  to right, then runs the branch of the innermost `handle … with L` that is active on the running
+  task when the call executes. Where the call is written does not matter: a function value
+  performs through the handler around the call that runs it, not the one around the place that
+  made it.
+- **Active.** A `handle` is active from the start of its operand until the operand returns.
+  Branches run inside that extent, interleaved with the operand. A task starts with no active
+  `handle`.
+- **The branch's value** is the perform's value. The value of `handle e with …` is `e`'s.
+- **A branch runs with the handlers that were active outside its `handle`**, so a branch that
+  performs `L` reaches the next `handle` for `L` outward. When the branch returns, the handlers
+  that were active at the perform are active again.
 
 ### 5.8 Linear types
 
@@ -5164,9 +5178,8 @@ are tracked in `BACKLOG.md`.
 
 ## 8.7 Effect declarations
 
-*Specified by `docs/effect-handlers-v0.md` (stage S3b-1). The `handle` expression is §5.5a. The
-code that runs an operation comes later: a program that declares an effect type-checks, and is
-not compiled yet.*
+*Specified by `docs/effect-handlers-v0.md` (stage S3b-1). The `handle` expression is §5.5a. A
+program that declares an effect compiles and runs.*
 
 ### Syntax
 
@@ -5257,10 +5270,11 @@ alias's labels. A type exported without `(..)` hides its fields, so they are not
 
 ### Compilation
 
-A program that declares an effect passes `--phase check` and every check-only path. Any path that
-goes further, `--emit-ir`, `--phase lower` and an eval in the REPL, rejects it with ``effect `m.Gfx`
-is declared, but effect handlers are not compiled yet``. The rejection keys on the declaration, not
-on a call of an operation.
+A program that declares an effect compiles and runs on every path: `--emit-ir`, `--phase lower`
+and an eval in the REPL. A call of an operation is a perform (§5.5a). An operation used as a
+value, as in `list_each(gfx.shader_bind, shaders)`, is a closure that performs when called. A
+perform that finds no active `handle` for its label stops the program with an internal error. The
+rows (§7 rule 8) are what keep a program from it; the stop is a guard.
 
 ## 9. Errors
 

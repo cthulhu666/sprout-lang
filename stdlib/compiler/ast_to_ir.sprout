@@ -96,8 +96,20 @@ fn compute_free_vars(expr: typed_ast.TypedExpr, bound: Set String) -> Set String
   | typed_ast.TRecordUpdate base fields _ _ ->
       set_union(compute_free_vars(base, bound),
                 compute_free_vars_record_fields(fields, bound))
-  # A program with a `handle` declares or imports an effect, which the codegen gate refuses.
-  | typed_ast.THandle _ _ _ _ _ -> panic("ast_to_ir.compute_free_vars: THandle reached codegen (internal error)")
+  | typed_ast.THandle operand _ branches _ _ ->
+      set_union(compute_free_vars(operand, bound),
+                compute_free_vars_handle_branches(branches, bound))
+
+# A branch's own parameters bind in its body only; `_` binds nothing.
+# O(n * k * log(k)) where n = branches, k = branch body size.
+fn compute_free_vars_handle_branches(branches: List typed_ast.THandleBranch,
+                                     bound: Set String) -> Set String =
+  match branches with
+  | [] -> set_empty()
+  | [b | rest] ->
+      set_union(compute_free_vars(typed_ast.handle_branch_body(b),
+                                  set_union(bound, set_from_list(typed_ast.handle_branch_param_names(b)))),
+                compute_free_vars_handle_branches(rest, bound))
 
 # O(n * k * log(k)) where n = list length, k = expr size.
 fn compute_free_vars_list(exprs: List typed_ast.TypedExpr, bound: Set String) -> Set String =
@@ -659,11 +671,22 @@ fn witness_slot_count(exist_constraints: List ast.TypeConstraint,
 # first reference and reused by the rest (eta_wrapper_for).
 # `transparent` is every `wrap` and `type alias` read as the type it stands for, so a
 # `wrap` over a scalar classifies as that scalar (type_kind.transparent_table).
+#
+# `ops` maps each effect operation's canonical name to its OpInfo, and `effects` maps each effect
+# label to its operations' bare names in declaration order (docs/effect-handlers-v0.md §7): a
+# perform needs an operation's slot, a `handle` the order of its frame's code pointers. Both are
+# Dicts, so a lookup per operation is O(log n) however many operations an effect has.
+# An operation used as a value shares `eta_wrappers_ref` with the fn wrappers, under its own name.
 export type ProgEnv (..) = (ctors: Dict String sprout_ir.CtorInfo, top_level: Set String, let_names: Set String,
                             fn_arities: Dict String FnInfo, lambda_ctr_ref: Ref Int,
                             lifted_idx_ref: Ref (Dict String Int), adt_index: Dict String (List (Int, Int)),
                             argw: Dict String Int, groups: Dict String (Set String), eta_wrappers_ref: Ref (Dict String String),
-                            transparent: type_kind.TransparentTable)
+                            transparent: type_kind.TransparentTable, ops: Dict String OpInfo,
+                            effects: Dict String (List String))
+
+# One effect operation: its effect label, its position in the declaration, its arity and its
+# written parameters. The frame holds its code pointer at word handler_frame_first_op + index.
+export type OpInfo (..) = (label: String, index: Int, arity: Int, params: List ast.Param)
 
 export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict String sprout_ir.CtorInfo) -> ProgEnv !{IO} =
   do
@@ -672,13 +695,36 @@ export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict String sprou
     eta_wrappers_ref <- ref_new(dict_empty())
     let adt_index = build_adt_ctor_index(decls, ctors)
     let transparent = type_kind.transparent_table(decls)
+    let (ops, effects) = build_effect_tables(decls)
     ProgEnv(ctors = ctors, top_level = build_top_level_set(decls, ctors),
             let_names = build_top_level_let_names(decls),
             fn_arities = build_fn_arities(decls, adt_index, transparent),
             lambda_ctr_ref = lambda_ctr_ref, lifted_idx_ref = lifted_idx_ref,
             adt_index = adt_index, argw = build_argw_index(decls, ctors),
             groups = scc.recursive_groups(decls), eta_wrappers_ref = eta_wrappers_ref,
-            transparent = transparent)
+            transparent = transparent, ops = ops, effects = effects)
+
+# The operation table and the per-label operation lists, from the effect declarations. The
+# bundler has qualified each operation's name, as it has a function's.
+fn build_effect_tables(decls: List typed_ast.TypedDecl) -> (Dict String OpInfo, Dict String (List String)) =
+  list_fold(\ (acc, d) -> add_effect_decl(d, acc), (dict_empty(), dict_empty()), decls)
+
+fn add_effect_decl(d: typed_ast.TypedDecl,
+                   acc: (Dict String OpInfo, Dict String (List String))) -> (Dict String OpInfo, Dict String (List String)) =
+  match d with
+  | typed_ast.TPassThrough (ast.EffectDecl label eops _) ->
+      let (ops, effects) = acc
+      in (add_effect_ops(label, eops, 0, ops),
+          dict_set(label, list_map(\op -> string.after_last_dot(ast.effect_op_name(op)), eops), effects))
+  | _ -> acc
+
+fn add_effect_ops(label: String, eops: List ast.EffectOp, i: Int, acc: Dict String OpInfo) -> Dict String OpInfo =
+  match eops with
+  | [] -> acc
+  | [eop | rest] ->
+      let ast.EffectOp name eparams _ _ = eop
+      in add_effect_ops(label, rest, i + 1,
+           dict_set(name, OpInfo(label = label, index = i, arity = list_length(eparams), params = eparams), acc))
 
 # The same tables with fresh refs, for a pass that re-runs translation without
 # disturbing another pass's lambda names, indices and eta wrappers (a shared memo
@@ -987,6 +1033,10 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                 then Ok((Nil, cur_label,
                           list_builder_add(sprout_ir.IRLoadGlobal(fresh_name(idx), name), cur_ops),
                           fresh_name(idx), idx + 1))
+                # An effect operation used as a value: a static closure over a wrapper that
+                # performs it.
+                else if dict_member(name, env.prog.ops)
+                then translate_op_value(name, env, idx, cur_label, cur_ops)
                 else
                   # M3 PR 6: top-level fn reference (eta-expansion).
                   # Synthesize a wrapper IRFunction that takes Sprout's closure ABI signature
@@ -1196,7 +1246,8 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
             else Err("ast_to_ir: unknown record type '" ++ rname ++ "'")
         build_update_args(entry.field_names, 0, fields, base_ssa, entry.tag, rname, entry.field_kinds,
                           params, env, idx1, base_lbl, base_ops, base_blocks, Nil, captures)
-  | typed_ast.THandle _ _ _ _ _ -> Err("ast_to_ir: `handle` is not compiled yet")
+  | typed_ast.THandle operand label branches _ _ ->
+      translate_handle(operand, label, branches, params, env, idx, cur_label, cur_ops, captures)
 
 # Emit a single IRMakeCtor op for a 0-arity boxed constructor reference (Nil,
 # custom enum constants, etc.).  Used by translate_expr's TVar case when the
@@ -1632,7 +1683,16 @@ fn find_capture_type(expr: typed_ast.TypedExpr, name: String) -> Maybe types.Typ
       match find_capture_type(base, name) with
       | Just t -> Just(t)
       | Nothing -> find_capture_type_fields(fields, name)
-  | typed_ast.THandle _ _ _ _ _ -> panic("ast_to_ir.find_capture_type: THandle reached codegen (internal error)")
+  | typed_ast.THandle operand _ branches _ _ ->
+      match find_capture_type(operand, name) with
+      | Just t -> Just(t)
+      | Nothing -> find_map(find_capture_type_handle_branch(_, name), branches)
+
+# A branch whose parameters bind `name` refers to its own parameter, not the outer capture.
+fn find_capture_type_handle_branch(b: typed_ast.THandleBranch, name: String) -> Maybe types.Type =
+  if param_known(name, typed_ast.handle_branch_param_names(b))
+  then Nothing
+  else find_capture_type(typed_ast.handle_branch_body(b), name)
 
 # O(n * k) where n = list length, k = expr size.
 fn find_capture_type_list(exprs: List typed_ast.TypedExpr, name: String) -> Maybe types.Type =
@@ -1736,6 +1796,229 @@ fn translate_lambda(lparams: List ast.Param, body: typed_ast.TypedExpr,
         list_builder_add(sprout_ir.IRMkClosure(fresh_name(idx), lam_fn_name,
                                                list_length(lam_param_names), cap_ssas), cur_ops),
         fresh_name(idx), idx + 1))
+
+# ---------------------------------------------------------------------------
+# Effect handlers (docs/effect-handlers-v0.md §7)
+# ---------------------------------------------------------------------------
+
+# A perform: the arguments left to right, then a call through the innermost frame of the
+# operation's label. The declaration fixes the arity, so no arity check is emitted.
+fn translate_perform(fname: String, op: OpInfo, args: List typed_ast.TypedExpr, call_ty: types.Type,
+                     params: List String, env: TxEnv, idx: Int,
+                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+                     captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
+  if list_length(args) != op.arity
+  then Err("ast_to_ir: internal: effect operation '" ++ fname ++ "' declared with " ++ int_to_string(op.arity)
+           ++ " parameters, applied to " ++ int_to_string(list_length(args)))
+  else
+    do
+      (arg_blocks, arg_lbl, arg_ops, arg_names, idx1) <-
+        translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
+      Ok((arg_blocks, arg_lbl,
+          list_builder_add(sprout_ir.IRPerform(fresh_name(idx1), ret_irtype(env.prog.transparent, call_ty), op.label,
+                                               sprout_ir.handler_frame_first_op + op.index, arg_names),
+                           arg_ops),
+          fresh_name(idx1), idx1 + 1))
+
+# An operation used as a value: a static closure over a wrapper that performs it.
+fn translate_op_value(name: String, env: TxEnv, idx: Int, cur_label: String,
+                      cur_ops: ListBuilder sprout_ir.IROp) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
+  match dict_get(name, env.prog.ops) with
+  | Nothing -> Err("ast_to_ir: internal: unknown effect operation '" ++ name ++ "'")
+  | Just op ->
+      do
+        wrapper_name <- op_wrapper_for(name, op, env)
+        Ok((Nil, cur_label,
+             list_builder_add(sprout_ir.IRMkClosure(fresh_name(idx), wrapper_name, op.arity, Nil), cur_ops),
+             fresh_name(idx), idx + 1))
+
+# The wrapper's name for an operation used as a value. Its body depends on the operation alone,
+# so the first reference mints it and later ones reuse it (as eta_wrapper_for does for a fn).
+fn op_wrapper_for(op_name: String, op: OpInfo, env: TxEnv) -> String !{IO} =
+  do
+    known <- ref_read(env.prog.eta_wrappers_ref)
+    match dict_get(op_name, known) with
+    | Just wrapper_name -> wrapper_name
+    | Nothing ->
+        do
+          ctr <- ref_read(env.prog.lambda_ctr_ref)
+          ref_write(env.prog.lambda_ctr_ref, ctr + 1)
+          let wrapper_name = "__sprout_ir_op_" ++ op_name ++ "_" ++ int_to_string(ctr)
+          existing_lifted <- ref_read(env.lifted_ref)
+          ref_write(env.lifted_ref,
+                    Cons(synthesize_op_wrapper(op, wrapper_name, env.prog.transparent), existing_lifted))
+          ref_write(env.prog.eta_wrappers_ref, dict_set(op_name, wrapper_name, known))
+          wrapper_name
+
+# The closure-ABI wrapper `(env$, a0 … aN) -> perform`. Parameter kinds come from the
+# operation's written annotations, which the effect check requires.
+fn synthesize_op_wrapper(op: OpInfo, wrapper_name: String,
+                         table: type_kind.TransparentTable) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction(wrapper_name,
+                       Cons(("env$", sprout_ir.IRTHeap), op_wrapper_params(table, 0, op.params)),
+                       "i64",
+                       Cons(sprout_ir.IRBlock("entry",
+                              Cons(sprout_ir.IRPerform("%ret", sprout_ir.IRTUnknown, op.label,
+                                                       sprout_ir.handler_frame_first_op + op.index,
+                                                       build_wrapper_arg_ssas(0, op.arity)),
+                              Cons(sprout_ir.IRRet("%ret"), Nil))),
+                            Nil))
+
+fn op_wrapper_params(table: type_kind.TransparentTable, i: Int,
+                     ps: List ast.Param) -> List (String, sprout_ir.IRType) =
+  match ps with
+  | [] -> Nil
+  | [prm | rest] ->
+      let ast.Param _ ann _ = prm
+      in Cons(("a" ++ int_to_string(i), ann_to_irtype(table, ann)), op_wrapper_params(table, i + 1, rest))
+
+# `handle e with L | op(p…) -> body …`: build the frame, install it, evaluate `e`, remove it.
+# `sprout_handler_pop` sits in the block that produces `e`'s value, after it, so a call in the
+# operand's tail position is not a tail call (the TCO passes read the ops after a call).
+# A branch is a lifted function over the frame, masked (lift_handle_branch). Its captures are
+# the union over all branches, sorted, in the frame after the code pointers.
+fn translate_handle(operand: typed_ast.TypedExpr, label: String, branches: List typed_ast.THandleBranch,
+                    params: List String, env: TxEnv, idx: Int,
+                    cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+                    captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
+  do
+    let Just op_names = dict_get(label, env.prog.effects)
+        else Err("ast_to_ir: internal: `handle` over undeclared effect '" ++ label ++ "'")
+    ordered <- branches_in_decl_order(label, op_names, handle_branch_table(branches))
+    let owns = list_map(branch_free_vars(_, params, captures), ordered)
+    let capturable = set_to_list(list_fold(\ (s, l) -> set_union(s, set_from_list(l)), set_empty(), owns))
+    cap_ssas <- build_captures_list_ir(capturable, params, captures)
+    fn_names <- lift_handle_branches(ordered, owns, name_index(capturable, 0, dict_empty()),
+                                     sprout_ir.handler_frame_first_op + list_length(op_names), env)
+    let frame = fresh_name(idx)
+    let installed = list_builder_add(sprout_ir.IRCall(fresh_name(idx + 1), sprout_ir.IRTUnknown,
+                                                      "sprout_handler_push", [frame]),
+                      list_builder_add(sprout_ir.IRMkFrame(frame, label, fn_names, cap_ssas), cur_ops))
+    (op_blocks, op_lbl, op_ops, op_result, idx1) <-
+      translate_expr(operand, params, env, idx + 2, cur_label, installed, captures)
+    Ok((op_blocks, op_lbl,
+        list_builder_add(sprout_ir.IRCall(fresh_name(idx1), sprout_ir.IRTUnknown, "sprout_handler_pop", [frame]),
+                         op_ops),
+        op_result, idx1 + 1))
+
+# The branches by operation name.
+fn handle_branch_table(branches: List typed_ast.THandleBranch) -> Dict String typed_ast.THandleBranch =
+  list_fold(\ (t, b) -> dict_set(handle_branch_op(b), b, t), dict_empty(), branches)
+
+fn handle_branch_op(b: typed_ast.THandleBranch) -> String =
+  match b with
+  | typed_ast.THandleBranch op _ _ _ -> op
+
+# One branch per operation, in declaration order: the order of the frame's code pointers. The
+# checker requires a branch for every operation, so a missing one is a compiler bug.
+fn branches_in_decl_order(label: String, op_names: List String,
+                          table: Dict String typed_ast.THandleBranch) ->
+    Result String (List typed_ast.THandleBranch) =
+  match op_names with
+  | [] -> Ok(Nil)
+  | [n | rest] ->
+      match dict_get(n, table) with
+      | Nothing -> Err("ast_to_ir: internal: `handle` over '" ++ label ++ "' has no branch for operation '" ++ n ++ "'")
+      | Just b ->
+          do
+            more <- branches_in_decl_order(label, rest, table)
+            Ok(Cons(b, more))
+
+# The names of the enclosing scope a branch uses, sorted: its free variables less its own
+# parameters, kept when they are parameters or captures here.
+fn branch_free_vars(b: typed_ast.THandleBranch, params: List String, captures: Dict String String) -> List String =
+  filter_capturable(set_to_list(compute_free_vars(typed_ast.handle_branch_body(b),
+                                                  set_from_list(typed_ast.handle_branch_param_names(b)))),
+                    params, captures)
+
+# Each name's position in the list.
+fn name_index(names: List String, i: Int, acc: Dict String Int) -> Dict String Int =
+  match names with
+  | [] -> acc
+  | [n | rest] -> name_index(rest, i + 1, dict_set(n, i, acc))
+
+# Lifts each branch with its own captures; returns the function names in order.
+fn lift_handle_branches(bs: List typed_ast.THandleBranch, owns: List (List String), cap_index: Dict String Int,
+                        slot_base: Int, env: TxEnv) -> Result String (List String) !{IO} =
+  match (bs, owns) with
+  | ([b | brest], [own | orest]) ->
+      do
+        fn_name <- lift_handle_branch(b, own, cap_index, slot_base, env)
+        more <- lift_handle_branches(brest, orest, cap_index, slot_base, env)
+        Ok(Cons(fn_name, more))
+  | _ -> Ok(Nil)
+
+# One branch as a function `(env$ = the frame, params…)`. It runs with the handlers outside its
+# `handle`: `sprout_handler_mask` first, `sprout_handler_unmask` just before the return. Masking
+# is always correct, so every branch does it. `own` are the captures this branch uses; each is
+# loaded from its slot in the frame's union, and only they resolve as captures in the body, so a
+# name another branch captures but this one binds as a parameter stays the parameter.
+fn lift_handle_branch(b: typed_ast.THandleBranch, own: List String, cap_index: Dict String Int,
+                      slot_base: Int, env: TxEnv) -> Result String String !{IO} =
+  match b with
+  | typed_ast.THandleBranch op bparams body _ ->
+      do
+        ctr <- ref_read(env.prog.lambda_ctr_ref)
+        ref_write(env.prog.lambda_ctr_ref, ctr + 1)
+        let fn_name = "__sprout_ir_branch_" ++ int_to_string(ctr) ++ "_" ++ op
+        let fn_params = branch_fn_params(env.prog.transparent, bparams, 0)
+        (load_ops, branch_caps) <-
+          branch_capture_loads(own, body, env.prog.transparent, cap_index, slot_base, 0, Nil, dict_empty())
+        let n_own = list_length(own)
+        let entry_ops = list_builder_extend(load_ops,
+                          list_builder_add(sprout_ir.IRCall(fresh_name(n_own), sprout_ir.IRTUnknown,
+                                                            "sprout_handler_mask", [sprout_ir.param_ssa("env$")]),
+                                           list_builder_empty))
+        branch_env <- closure_tx_env(env)
+        (body_blocks, body_lbl, body_ops, body_result, next_idx) <-
+          translate_expr(body, list_map(fn_param_name, fn_params), branch_env, n_own + 1, "entry", entry_ops,
+                         branch_caps)
+        let unmasked = list_builder_add(sprout_ir.IRCall(fresh_name(next_idx), sprout_ir.IRTUnknown,
+                                                         "sprout_handler_unmask", Nil),
+                                        body_ops)
+        let ret_block = sprout_ir.IRBlock(body_lbl,
+                          list_builder_build(list_builder_add(sprout_ir.IRRet(body_result), unmasked)))
+        let lifted_fn = sprout_ir.IRFunction(fn_name, Cons(("env$", sprout_ir.IRTHeap), fn_params), "i64",
+                                             list_append(body_blocks, [ret_block]))
+        lifted <- ref_read(env.lifted_ref)
+        ref_write(env.lifted_ref, Cons(lifted_fn, lifted))
+        lifted_idx <- ref_read(env.prog.lifted_idx_ref)
+        ref_write(env.prog.lifted_idx_ref, dict_set(fn_name, next_idx + 1, lifted_idx))
+        Ok(fn_name)
+
+# A branch's parameters with their IR kinds. `_` may repeat, so each is renamed to a name no
+# source can spell.
+fn branch_fn_params(table: type_kind.TransparentTable, ps: List (String, types.Type),
+                    i: Int) -> List (String, sprout_ir.IRType) =
+  match ps with
+  | [] -> Nil
+  | [(name, t) | rest] ->
+      Cons((if name == "_" then "_$" ++ int_to_string(i) else name,
+            scalar_or(type_kind.scalar_of_type(table, t), sprout_ir.IRTHeap)),
+           branch_fn_params(table, rest, i + 1))
+
+fn fn_param_name(p: (String, sprout_ir.IRType)) -> String =
+  let (name, _) = p
+  in name
+
+# The loads of a branch's own captures, as temps %t$0.., and the name -> temp dict. A capture's
+# slot is its position in the union of all the branches' captures.
+fn branch_capture_loads(own: List String, body: typed_ast.TypedExpr, table: type_kind.TransparentTable,
+                        cap_index: Dict String Int, slot_base: Int, i: Int, acc: List sprout_ir.IROp,
+                        names: Dict String String) ->
+    Result String (List sprout_ir.IROp, Dict String String) =
+  match own with
+  | [] -> Ok((list_reverse(acc), names))
+  | [v | rest] ->
+      let Just j = dict_get(v, cap_index)
+          else Err("ast_to_ir: internal: branch capture '" ++ v ++ "' is not in the frame's captures")
+      in branch_capture_loads(rest, body, table, cap_index, slot_base, i + 1,
+           Cons(sprout_ir.IRLoadEnvSlot(sprout_ir.temp_ssa(i), sprout_ir.param_ssa("env$"), slot_base + j,
+                                        capture_kind(table, v, body)), acc),
+           dict_set(v, sprout_ir.temp_ssa(i), names))
 
 # Translate `left <op> right` into IR ops.  Op must be one of
 # +, -, *, ==, !=, <, <=, >, >=.  Both operands must be Int-typed
@@ -4332,8 +4615,14 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
                                           env, idx, cur_label, cur_ops,
                                           captures)
             | Nothing ->
-                translate_direct_call(fname, args, call_ty, params, env, idx,
+                # An effect operation: a perform through the innermost frame of its label.
+                match dict_get(fname, env.prog.ops) with
+                | Just op ->
+                    translate_perform(fname, op, args, call_ty, params, env, idx,
                                       cur_label, cur_ops, captures)
+                | Nothing ->
+                    translate_direct_call(fname, args, call_ty, params, env, idx,
+                                          cur_label, cur_ops, captures)
   | typed_ast.TLambda lparams lbody _lam_ty _ ->
       # Directly-applied lambda (IIFE): (\x -> body)(arg) — the desugaring of
       # `let x = arg in body` and `where x = arg`.

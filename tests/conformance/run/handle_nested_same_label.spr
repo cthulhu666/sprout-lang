@@ -11,4 +11,5 @@ fn run() -> Int =
           | frames() -> frames()) with Gfx
   | frames() -> 3
 
-fn main() -> Unit !{IO} = print("ok")
+# The inner branch performs `frames` with its own handler masked, so the outer one answers: 3.
+fn main() -> Unit !{IO} = print(int_to_string(run()))

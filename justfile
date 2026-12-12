@@ -1478,21 +1478,20 @@ linear-grid-drift:
   set -euo pipefail
   TMPD=$(mktemp -d /tmp/sprout_linear_grid_XXXXXX); trap 'rm -rf "$TMPD"' EXIT
   bash scripts/gen_linear_grid.sh "$TMPD/want"
-  # The accept cells (run/, and check_ok/ for a cell that declares an effect) and the parse-time
-  # rejections (parse_error/) sit among hand-written fixtures, so copy only the grid's files
-  # before one `diff -r`.
+  # The accept cells (run/) and the parse-time rejections (parse_error/) sit among hand-written
+  # fixtures, so copy only the grid's files before one `diff -r`.
   have="$TMPD/have/tests/conformance"
-  mkdir -p "$have/run" "$have/parse_error" "$have/check_ok"
+  mkdir -p "$have/run" "$have/parse_error"
   cp -R tests/conformance/linear_grid "$have/"
   shopt -s nullglob
-  for d in run parse_error check_ok; do
+  for d in run parse_error; do
     for f in tests/conformance/$d/linear_grid_*; do cp "$f" "$have/$d/"; done
   done
   diff -r "$TMPD/want/tests/conformance" "$have"
   echo "linear-grid-drift ✓"
 
 # Positive check gate: each tests/conformance/check_ok/<n>.spr must pass `--phase check` with no
-# `ERROR` and exit 0. For a program that type-checks but cannot run, which `run/` cannot hold
+# `ERROR` and exit 0. For a program that is only type-checked, which `run/` cannot hold
 # and `type_error/` holds only as a `.fixed.spr`. A module a fixture imports lives under
 # check_ok/roots, a package root.
 [group('test')]

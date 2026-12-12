@@ -51,17 +51,6 @@ fn first_diag_msg(r: compiler.IrFullResult) -> String =
           | compiler.DiagError _ msg -> msg
           | compiler.DiagWarning _ msg -> msg
 
-fn first_diag_line(r: compiler.IrFullResult) -> Int =
-  match r with
-  | compiler.IrFullOk _ -> -1
-  | compiler.IrFullFail diags ->
-      match diags with
-      | Nil -> -1
-      | [d | _] ->
-          match d with
-          | compiler.DiagError pos _ -> pos.line
-          | compiler.DiagWarning pos _ -> pos.line
-
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -134,15 +123,10 @@ fn main() -> Unit !{IO} =
           assert_true(state, "an import edited on disk changes the IR", ir_text(m1) != ir_text(m2))
           assert_true(state, "the cached result equals a cold compile of the edited import", ir_text(m2) == ir_text(m2_fresh) && ir_text(m2) != "")
 
-          # A buffer that declares an effect type-checks and does not compile until handlers do
-          # (docs/effect-handlers-v0.md §6.15 item 10); the eval path reaches the same gate.
-          let effect_src = "effect Gfx\n  fn draw(x: Int) -> Unit\n"
-          eff <- compiler.compile_question_ir(effect_src, "/tmp/sprout_eval_effect.sprout", "1", compiler.PrintValue, root, Nil, cache)
-          assert_true(state, "an eval buffer that declares an effect is rejected", is_ir_fail(eff))
-          assert_true(state, "the rejection names the declared effect",
-            string.contains("is declared, but effect handlers are not compiled yet", first_diag_msg(eff))
-              && string.contains("Gfx", first_diag_msg(eff)))
-          # The refusal comes before lowering, positioned at the declaration, not from codegen.
-          assert_true(state, "the refusal is positioned at the effect declaration", first_diag_line(eff) == 1)
-          assert_true(state, "the refusal is not a codegen error", !string.starts_with("codegen:", first_diag_msg(eff)))
+          # A buffer that declares an effect and handles it compiles on the eval path.
+          let effect_src = "effect Gfx\n  fn draw(x: Int) -> Int\n\nfn run() -> Int =\n  handle draw(2) with Gfx\n  | draw(x) -> x * 21\n"
+          eff <- compiler.compile_question_ir(effect_src, "/tmp/sprout_eval_effect.sprout", "run()", compiler.PrintValue, root, Nil, cache)
+          assert_true(state, "an eval buffer that declares and handles an effect compiles", ir_has_define(eff))
+          assert_true(state, "the handle installs and removes its frame",
+            string.contains("@sprout_handler_push", ir_text(eff)) && string.contains("@sprout_handler_pop", ir_text(eff)))
     summary(state)

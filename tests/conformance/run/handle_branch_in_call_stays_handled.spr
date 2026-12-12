@@ -13,4 +13,4 @@ fn run(xs: List Int) -> Unit !{IO} =
         | draw(n) -> ()
   in list_each(step, xs)
 
-fn main() -> Unit !{IO} = print("ok")
+fn main() -> Unit !{IO} = run([1, 2, 3])

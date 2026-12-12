@@ -1,0 +1,9 @@
+module main
+
+# effect-handlers-v0.md §10, S5-2b: a program that declares an effect and never performs or
+# handles it compiles and runs.
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+
+fn main() -> Unit !{IO} = print("hi")

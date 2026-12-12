@@ -174,9 +174,11 @@ write `range_down(5, 1)`
   prefixed (`stdlib.math.int`). Any other name, dotted or bare, needs one
   `--package-root <dir>`; without it the import is an "unknown module" error at its line
   (spec §Imports; [packaging-v0.md](./docs/packaging-v0.md) §10).
-- **Effects** — `IO` is the only label, and a row holds one effect variable or one
-  label, not both: `!{IO, e}` is rejected, and so is an inferred type that needs it
-  (spec §7 rule 8). Open effect rows are not supported.
+- **Effects** — `effect` declarations and `handle` work (spec §5.5a, §8.7), but a row
+  holds labels or one effect variable, not both: `!{IO, e}` is rejected, and so is an
+  inferred type that needs it (spec §7 rule 8). Open effect rows are not supported, so a
+  handler function cannot pass other effects through
+  ([effect-handlers-v0.md](./docs/effect-handlers-v0.md) §11).
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
 - **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`), and a
   lambda body cannot be a multi-statement `do` block.

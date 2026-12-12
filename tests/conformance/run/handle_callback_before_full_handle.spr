@@ -13,4 +13,4 @@ fn go(f) = do
 
 fn user() -> Unit !{IO} = go(\_ -> print("x"))
 
-fn main() -> Unit !{IO} = print("ok")
+fn main() -> Unit !{IO} = user()

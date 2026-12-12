@@ -1,0 +1,6 @@
+# effect_decl_compiles.spr in a headerless file: the label is `$entry.Gfx` inside the compiler.
+
+effect Gfx
+  fn draw(x: Int) -> Unit
+
+fn main() -> Unit !{IO} = print("hi")
