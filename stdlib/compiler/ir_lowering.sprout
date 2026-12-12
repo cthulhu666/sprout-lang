@@ -629,6 +629,12 @@ let runtime_declares: List RuntimeDeclare =
    decl("void", "sprout_closure_arity_check", "i64, i64"),
    # Generational write barrier after a linear reuse stores into an old cell (docs/gc-generational-v0.md §14.4).
    decl("void", "sprout_gc_write_barrier", "ptr"),
+   # Effect-handler list of the running task (docs/effect-handlers-v0.md §8); each returns i64.
+   decl("i64", "sprout_handler_push", "i64"),
+   decl("i64", "sprout_handler_pop", "i64"),
+   decl("i64", "sprout_handler_lookup", "i64"),
+   decl("i64", "sprout_handler_mask", "i64"),
+   decl("i64", "sprout_handler_unmask", ""),
    # A raw N * 8-byte blob for tuple storage; one declare covers all arities.
    decl("i64", "sprout_alloc_tuple_blob", "i64"),
    # Fills g_ctor_meta[] so find_ctor(tag) returns metadata and the GC traces

@@ -133,6 +133,11 @@ typedef struct Task {
    * chan_closed_wake (reused) plus `sel_fired_index` = which channel fired. */
   SelectWaiter* sel_regs;
   long long     sel_fired_index;
+  /* Effect handlers (docs/effect-handlers-v0.md §8). `handlers` is the head of this task's list of
+   * installed handler frames and `masked` the most recently masked frame; both are rooted slots
+   * holding a frame word (0 = none). Frames are never shared between tasks. */
+  long long     handlers;
+  long long     masked;
 } Task;
 
 /* How a task is suspended, so force-drop tears down the right registration (poller fd/timer, a
@@ -673,8 +678,12 @@ static void sprout_scheduler_init(void) {
   g_task0.chan_closed_wake = 0;
   g_task0.sel_regs = NULL;
   g_task0.sel_fired_index = 0;
+  g_task0.handlers = 0;
+  g_task0.masked = 0;
   /* task-0 runs with_scope bodies that send/recv on channels; root its delivery slot. */
   sprout_roots_push_ptr(g_task0.roots, &g_task0.chan_pending);
+  sprout_roots_push_ptr(g_task0.roots, &g_task0.handlers);
+  sprout_roots_push_ptr(g_task0.roots, &g_task0.masked);
   g_current_task = &g_task0;
 
   ctx_create_or_fail("sprout_scheduler_init", "pump stack",
@@ -691,6 +700,84 @@ long long __scope_open(void) {
   s->owner     = g_current_task;   /* only this task may __scope_cancel it */
   s->handle    = handle_alloc(HANDLE_SCOPE, s);
   return s->handle;
+}
+
+/* ── Effect handlers (docs/effect-handlers-v0.md §7, §8) ─────────────────────────────────────
+ * A handler frame is a CLOSURE-kind GC object; these are its payload word indices.
+ * SYNC WITH docs/compiler-internals.md §Handler frames. Word 0 is the label, a static address
+ * the collector never scans; the operation code pointers from FIRST_OP on are not heap words. */
+#define SPROUT_HANDLER_FRAME_LABEL        0
+#define SPROUT_HANDLER_FRAME_NEXT         1
+#define SPROUT_HANDLER_FRAME_SAVED_HEAD   2
+#define SPROUT_HANDLER_FRAME_SAVED_MASKED 3
+#define SPROUT_HANDLER_FRAME_FIRST_OP     4
+
+/* A word of frame `f`. */
+static inline long long* handler_frame_words(long long f) { return (long long*)(uintptr_t)f; }
+
+/* Store into a frame, which may be old: the barrier records it (task fields are roots, not heap
+ * words, and need none). */
+static void handler_frame_set(long long f, int word, long long v) {
+  handler_frame_words(f)[word] = v;
+  sprout_gc_write_barrier((void*)(uintptr_t)f);
+}
+
+static const char* handler_frame_label_name(long long f) {
+  return (const char*)(uintptr_t)handler_frame_words(f)[SPROUT_HANDLER_FRAME_LABEL];
+}
+
+/* Install `frame` as the innermost handler of the running task. */
+long long sprout_handler_push(long long frame) {
+  Task* t = g_current_task;
+  handler_frame_set(frame, SPROUT_HANDLER_FRAME_NEXT, t->handlers);
+  t->handlers = frame;
+  return 0;
+}
+
+/* Remove `frame`, which must be the head: anything else is a skipped restore. */
+long long sprout_handler_pop(long long frame) {
+  Task* t = g_current_task;
+  if (t->handlers != frame) {
+    char msg[256];
+    snprintf(msg, sizeof msg, "handler pop: %s is not the innermost handler",
+             handler_frame_label_name(frame));
+    sprout_fail(msg);
+  }
+  t->handlers = handler_frame_words(frame)[SPROUT_HANDLER_FRAME_NEXT];
+  return 0;
+}
+
+/* The first frame of `label` from the head, compared by address. The list is left alone. */
+long long sprout_handler_lookup(long long label) {
+  long long f = g_current_task->handlers;
+  while (f != 0) {
+    long long* w = handler_frame_words(f);
+    if (w[SPROUT_HANDLER_FRAME_LABEL] == label) return f;
+    f = w[SPROUT_HANDLER_FRAME_NEXT];
+  }
+  char msg[256];
+  snprintf(msg, sizeof msg, "unhandled effect %s", (const char*)(uintptr_t)label);
+  sprout_fail(msg);
+}
+
+/* Run `frame`'s branch outside its own handle: save the head and the masked frame in it, make it
+ * the masked frame, and make its `next` the head. Allocates nothing. */
+long long sprout_handler_mask(long long frame) {
+  Task* t = g_current_task;
+  handler_frame_set(frame, SPROUT_HANDLER_FRAME_SAVED_HEAD, t->handlers);
+  handler_frame_set(frame, SPROUT_HANDLER_FRAME_SAVED_MASKED, t->masked);
+  t->masked = frame;
+  t->handlers = handler_frame_words(frame)[SPROUT_HANDLER_FRAME_NEXT];
+  return 0;
+}
+
+/* Undo the latest mask: restore the head and the masked frame from the masked frame. */
+long long sprout_handler_unmask(void) {
+  Task* t = g_current_task;
+  long long* w = handler_frame_words(t->masked);
+  t->handlers = w[SPROUT_HANDLER_FRAME_SAVED_HEAD];
+  t->masked = w[SPROUT_HANDLER_FRAME_SAVED_MASKED];
+  return 0;
 }
 
 /* Shared task construction: allocate the record + GC root context, root the
@@ -732,6 +819,8 @@ static Task* task_create(Scope* s, long long work, int awaitable) {
   t->chan_closed_wake = 0;
   t->sel_regs     = NULL;
   t->sel_fired_index = 0;
+  t->handlers     = 0;
+  t->masked       = 0;
 
   /* Keep the work-closure reachable from spawn until the task first runs: root
    * &work in the task's own context (scanned by the collector via the registry).
@@ -740,6 +829,8 @@ static Task* task_create(Scope* s, long long work, int awaitable) {
    * handed to a recv-parked task) — always rooted, holds 0 when idle. */
   sprout_roots_push_ptr(t->roots, &t->work);
   sprout_roots_push_ptr(t->roots, &t->chan_pending);
+  sprout_roots_push_ptr(t->roots, &t->handlers);
+  sprout_roots_push_ptr(t->roots, &t->masked);
 
   /* Allocates the green stack and primes the context to enter the trampoline on it. */
   ctx_create_or_fail("task scheduler", "green task stack",

@@ -69,6 +69,19 @@ int sprout_list_next(long long cur, long long* out_head, long long* out_tail);
  * stack + this pool (a green main would exhaust it and break the bootstrap). */
 SproutRoots* sprout_roots_main(void);
 
+/* The generational write barrier (sprout_runtime.c): record `payload`, an object about to be
+ * stored into, if it is old. */
+void sprout_gc_write_barrier(void* payload);
+
+/* Effect handlers (docs/effect-handlers-v0.md §8): the running task's list of handler frames.
+ * Frames are GC objects laid out as in docs/compiler-internals.md §Handler frames. Each returns
+ * long long, as emitted IR calls it (`call i64`); the value is 0 except for lookup. */
+long long sprout_handler_push(long long frame);
+long long sprout_handler_pop(long long frame);
+long long sprout_handler_lookup(long long label);
+long long sprout_handler_mask(long long frame);
+long long sprout_handler_unmask(void);
+
 /* ── I/O parking (L0.3) ───────────────────────────────────────────────────
  * Readiness poller (kqueue/epoll) in sprout_poll.c, driven by the scheduler.
  * The `tcp_*` builtins call scheduler_park_on_fd on EAGAIN to suspend the current

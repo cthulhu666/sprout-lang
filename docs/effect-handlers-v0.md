@@ -2397,8 +2397,8 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
   its branches together. Each branch compiles to a function that takes the frame as its
   environment. One allocation per `handle`, whatever the number of operations. The label and code
   pointers are not heap words; the collector ignores them because `sprout_heap_lookup` answers
-  NULL outside the heap regions, the rule static closures rely on
-  (`docs/compiler-internals.md` §Closure layout). S5 confirms the frame's child walk follows it.
+  NULL outside the heap regions, the rule static closures rely on (`docs/compiler-internals.md`
+  §Closure layout, §Handler frames; `tests/c_runtime/effect_frames.c`).
 - **`handle`** builds the frame, installs it (`sprout_handler_push`), evaluates `e`, and removes it
   (`sprout_handler_pop`).
 - **A perform** calls `sprout_handler_lookup(label)`, which returns the first frame with that
@@ -2568,7 +2568,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S3b-1 `effect` declarations~~ | **Landed** (#1001). §6.15 items 1–12: the declaration (token, layout, parser, AST, formatter, lint, tree-sitter), the label namespace and operations in the bundler, labels in an unnamed module, operations checked as externs are, private labels, cell roots, class-method rows, interface v17's effect table, the codegen gate, the `check_ok/` corpus. Labels reach types only through inferred rows | §6.15's S3b-1 tests; census |
 | ~~S3b-2 written labels~~ | **Landed** (#1006). §6.15 items 13–17: rule 9 lifted, labels resolved and checked canonical, the unknown-effect error in resolution, `main`, externs, class methods, the instance-under-class rule (delivered by #996's check). Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | §6.15's S3b-2 tests; §6.5's shapes with a label |
 | ~~S4 `handle`~~ | **Landed** (#1010, #1013, #1020). Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3: §6.4's borrowed captures, the operand-consumes-a-lent-value error, the `local` parameter in a branch | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
-| S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
+| S5 runtime and codegen | §7, §8; `just linux-smoke`. Lands over several PRs: S5-1 (done) has §8's runtime, the five declares and the frame layout; S5-2a the IR ops; S5-2b translation, with the gate open and every branch masked; S5-3 the unmasked branch; S5-4 tasks, GC and the cost probe | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
 
