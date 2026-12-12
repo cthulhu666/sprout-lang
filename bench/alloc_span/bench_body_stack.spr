@@ -1,0 +1,121 @@
+# ci: -O2
+import stdlib.time (now_micros)
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.math (pi)
+import stdlib.linalg.vec3 (Vec3)
+import stdlib.linalg.vec3
+import loam.quat (Quat, q_id, q_axis, q_rot)
+import loam.angle (of_deg)
+import loam.grip (Frame)
+import loam.fingers as fingers
+import loam.model_pose (Pose, Track, Body, skeleton, pose_of, frame_at, touched)
+import loam.additive (Delta, Grid, delta_between, apply, grid_at)
+import loam.body_stack (Modifier, Limb, Pointer, Digit, Reach, Aim, Curl, OnBone, OnTrack, run)
+
+# What the body layer costs one figure, per frame: the additive grid laid on a 65-bone pose, then
+# an `Aim`, two `Reach` and a `Curl` a hand, and the write-back's `touched` (`docs/body-layer-v0.md`
+# §4.7, §4.8). The synthetic body has the Kubold rig's parents; the assert is a loose ceiling, the
+# number is printed, the best of several passes since the host's load only adds time. The suite
+# links at -O2, as the game does.
+
+let parents = [0 - 1, 0, 1, 2, 3, 4, 5, 4, 7, 8, 9, 10, 11, 12, 13, 10, 15, 16, 17, 10, 19, 20, 21, 10, 23, 24, 25, 10, 27, 28, 29, 4, 31, 32, 33, 34, 35, 36, 37, 34, 39, 40, 41, 34, 43, 44, 45, 34, 47, 48, 49, 34, 51, 52, 53, 1, 55, 56, 57, 58, 1, 60, 61, 62, 63]
+
+let skel = skeleton(parents)
+
+let bones = 65
+
+let figures = 1500
+
+let passes = 5
+
+# The most one figure may cost here, microseconds, before the suite says so: well over the unoptimised figure, far under a frame.
+let ceiling_us = 20000
+
+fn md(i: Int, n: Int) -> Int = i - n * (i / n)
+
+fn local_of(i: Int) -> Vec3 = vec3.new(0.1 * to_double(1 + md(i, 3)), 0.05 * (to_double(md(i, 4)) - 1.5), 0.04 * (to_double(md(i, 5)) - 2.0))
+
+fn place(done: Vec Frame, turn: Quat, i: Int) -> Frame =
+  let up = vec_get_or(vec_get_or(i, 0 - 1, skel.parents), Frame(at = vec3.zero, turn = q_id), done)
+  in if vec_get_or(i, 0 - 1, skel.parents) < 0 then Frame(at = vec3.zero, turn = turn)
+     else Frame(at = vec3.add(up.at, q_rot(up.turn, local_of(i))), turn = turn)
+
+fn fk(turn_of: Int -> Quat) -> List Frame =
+  vec_to_list(range_fold(\ (acc, i) -> vec_append(place(acc, turn_of(i), i), acc), vec_empty(), range_up(0, bones - 1)))
+
+fn spun(deg: Double, i: Int) -> Quat = if i >= 2 && i <= 54 then q_axis(vec3.new(0.3, 1.0, 0.2), deg * pi / 180.0 * (1.0 + 0.01 * to_double(i))) else q_id
+
+let rest = fk(\i -> q_id)
+
+fn cell(deg: Double) -> Delta = delta_between(fk(spun(deg, _)), rest, [], [])
+
+let grid = Grid(yaws = vec_from_list([0.0 - 90.0, 0.0, 90.0]), pitches = vec_from_list([0.0 - 90.0, 0.0, 90.0]),
+                cells = vec_from_list(list_map(cell, [10.0, 20.0, 30.0, 40.0, 0.0, 50.0, 60.0, 70.0, 80.0])))
+
+let sampled = Body(pose = pose_of(skel, fk(\i -> q_axis(vec3.new(1.0, 0.0, 0.0), 0.01 * to_double(i)))),
+                   tracks = vec_from_list([Track(anchor = 32, carrier = 4, frame = Frame(at = vec3.new(0.4, 1.4, 0.3), turn = q_id), base = Frame(at = vec3.zero, turn = q_id))]))
+
+fn arm(root: Int) -> Limb =
+  Limb(root = root, mid = root + 1, tip = root + 2, hint = vec3.new(0.0, 0.0, 0.0 - 1.0), bind_mid = q_id, bind_tip = q_id, axis = vec3.new(1.0, 0.0, 0.0),
+       hinge = vec3.new(0.0, 0.0 - 1.0, 0.0), lo = of_deg(0.0 - 70.0), hi = of_deg(85.0))
+
+let weapon = Frame(at = vec3.new(0.5, 1.2, 0.4), turn = q_id)
+
+# A hand's five digits as `ufo/view/battle/stack.sprout` builds them: each digit's first three bones are its joints, the fourth its tip.
+fn digit(base: Int) -> Digit =
+  Digit(joints = [base, base + 1, base + 2], rests = [q_id, q_id, q_id],
+        curl = fingers.Curl(axis = vec3.new(0.0, 0.0, 1.0), angles = [of_deg(40.0), of_deg(55.0), of_deg(30.0)], splay_axis = vec3.new(0.0, 1.0, 0.0), splay = of_deg(4.0)))
+
+fn hand_curl(hand: Int, first: Int) -> Modifier = Curl(hand, list_map(\k -> digit(first + 4 * k), [0, 1, 2, 3, 4]), 1.0)
+
+let curls = [hand_curl(34, 35), hand_curl(10, 11)]
+
+let aims = [Aim([2, 3, 4], [0.3, 0.5, 1.0], Pointer(from = OnTrack(0, Frame(at = vec3.zero, turn = q_id)), axis = vec3.new(0.0, 0.0, 1.0)), vec3.new(3.0, 1.0, 2.0), 1.0)]
+
+let stack = aims ++ [Reach(arm(32), OnTrack(0, weapon), 1.0), Reach(arm(8), OnTrack(0, weapon), 1.0)] ++ curls
+
+let aim_only = aims
+
+fn laid(i: Int) -> Body = apply(sampled, grid_at(grid, to_double(md(i, 160)) - 80.0, to_double(md(i, 100)) - 50.0), 1.0)
+
+# The full solve on a laid body, then the write-back's `touched` against the sampled pose.
+fn solved(i: Int) -> Double =
+  let after = (run(laid(i), stack)).pose
+      t = touched(sampled.pose, after)
+  in (frame_at(after, 34)).at.x + (if vec_get_or(34, false, t) then 1.0 else 0.0)
+
+# One pass over `figures` figures, microseconds per figure.
+fn pass(f: Int -> Double) -> Double !{IO} =
+  do
+    t0 <- now_micros()
+    let sink = range_fold(\ (acc, i) -> acc + f(i), 0.0, range_up(0, figures - 1))
+    t1 <- now_micros()
+    if sink < 0.0 - 1.0 then print("") else ()
+    to_double(t1 - t0) / to_double(figures)
+
+# The best of `n` passes: the machine's other work only ever adds time.
+fn best_of(f: Int -> Double, n: Int, best: Double) -> Double !{IO} =
+  if n <= 0 then best
+  else
+    do
+      t <- pass(f)
+      best_of(f, n - 1, min(best, t))
+
+fn spent(label: String, f: Int -> Double) -> Double !{IO} =
+  do
+    best <- best_of(f, passes, 1000000000.0)
+    print(`${label}: ${to_string(best)} us per figure`)
+    best
+
+fn main() -> Unit !{IO} =
+  do
+    let state = new_state()
+    add <- spent("additive", \i -> (frame_at((laid(i)).pose, 34)).at.x)
+    both <- spent("full solve: additive, aim, two reach, two curl, touched", \i -> solved(i))
+    aimed <- spent("additive + aim", \i -> (frame_at((run(laid(i), aim_only)).pose, 34)).at.x)
+    curled <- spent("additive + curl", \i -> (frame_at((run(laid(i), curls)).pose, 34)).at.x)
+    print(`aim alone: ${to_string(aimed - add)} us per figure`)
+    print(`curl alone: ${to_string(curled - add)} us per figure`)
+    print(`stack alone: ${to_string(both - add)} us per figure`)
+    assert_true(state, "bench: a figure's body layer fits well inside one frame", both < to_double(ceiling_us))
+    summary(state)

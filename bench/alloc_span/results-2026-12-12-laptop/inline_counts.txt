@@ -1,0 +1,12 @@
+bench.stock  bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=70    bl_alloc_block_slow=0     bl_alloc_obj_raw=381   sym_alloc_obj=1
+bench.eager  bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=0     bl_alloc_block_slow=308   bl_alloc_obj_raw=339   sym_alloc_obj=1
+bench.oracle bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=0     bl_alloc_block_slow=367   bl_alloc_obj_raw=0     sym_alloc_obj=1
+nq.stock     bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=38    bl_alloc_block_slow=0     bl_alloc_obj_raw=75    sym_alloc_obj=1
+nq.eager     bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=0     bl_alloc_block_slow=23    bl_alloc_obj_raw=75    sym_alloc_obj=1
+nq.oracle    bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=0     bl_alloc_block_slow=65    bl_alloc_obj_raw=0     sym_alloc_obj=1
+cd.stock     bl_alloc_obj=308   bl_alloc_closure=5     bl_gc_alloc_block=1832  bl_alloc_block_slow=0     bl_alloc_obj_raw=6569  sym_alloc_obj=1
+cd.eager     bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=0     bl_alloc_block_slow=7364  bl_alloc_obj_raw=6716  sym_alloc_obj=1
+cd.oracle    bl_alloc_obj=0     bl_alloc_closure=5     bl_gc_alloc_block=0     bl_alloc_block_slow=8368  bl_alloc_obj_raw=344   sym_alloc_obj=1
+json.stock   bl_alloc_obj=5     bl_alloc_closure=0     bl_gc_alloc_block=46    bl_alloc_block_slow=0     bl_alloc_obj_raw=123   sym_alloc_obj=1
+json.eager   bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=0     bl_alloc_block_slow=82    bl_alloc_obj_raw=130   sym_alloc_obj=1
+json.oracle  bl_alloc_obj=0     bl_alloc_closure=0     bl_gc_alloc_block=0     bl_alloc_block_slow=121   bl_alloc_obj_raw=6     sym_alloc_obj=1

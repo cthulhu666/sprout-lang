@@ -1,0 +1,3 @@
+m_young rc=134 first_error: [sprout] GENCHECK: young bit clear on a young object (region=0x200000000000 off=8624 kind=VECTOR header=0x8000000000020203)
+m_slot rc=134 first_error: [sprout] GENCHECK: heap count (region=0x0 recorded=4096 walked=1)
+m_cur rc=134 first_error: [sprout] FL_VERIFY cycle=0 holes: cursor moved backward (region=0x200000000000 granule=1 n=0)

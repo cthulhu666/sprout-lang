@@ -2689,12 +2689,10 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   cost is the persistent vector's copy-on-write wrapper, so the lever is the pure-array entry
   below or unboxing, not interning.
 - [ ] `P2` **Allocation re-searches the hole and writes three bitmaps per object.** Each small
-  allocation searches `occ` (`sprout_holes_slot`), sets `occ`, `slotmap` and `youngmap`, bumps
-  three counters and writes the header twice: about 150 instructions and 15–20 cycles more than a
-  bump. A pure-bump oracle, GC off, bounds the win at 22% of the uncharted-suns bench, 7–16% of
-  nqueens and 8–16% of a self-compile (2026-12-12). Design: bump through a whole hole with one
-  `slotmap` bit per object, derive the rest per span, inline via whole-program linking
-  (`docs/alloc-span-v0.md`).
+  allocation searches `occ` (`sprout_holes_slot`) and writes the header twice. Keeping the current
+  hole as `hp`/`limit`, with every map still written per object, won 3–12% on a quiet VM
+  (nqueens −11%, self-compile −3%, `wp` link; 2026-12-12). Land that as stage 1 of
+  `docs/alloc-span-v0.md`; deferring the maps (stage 2) lands only if it beats stage 1 on the VM.
   A copying nursery is out: roots are never reloaded (`docs/gc-generational-v0.md` §12.2).
 - [ ] `P2` **Branded indices for `LinVec`, so a write cannot be out of range.** Today
   `linvec.set`, `linvec.scatter` and `linvec.accum` trap on a bad index. An existential brand
