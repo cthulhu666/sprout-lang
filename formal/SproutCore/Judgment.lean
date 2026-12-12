@@ -1,7 +1,7 @@
 import SproutCore.Check
 
 /-!
-# A declarative typing judgment for Sprout Core, stage 1 (docs/lean-model-v0.md §9 1b)
+# A declarative typing judgment for Sprout Core (docs/lean-model-v0.md §9 1b, 2c-1)
 
 Written from the spec text, not from `Check.lean`. `Check.lean` is the algorithm; this file says
 what a program must satisfy for the spec to call it well-typed, so that T2 (soundness: whatever
@@ -9,9 +9,17 @@ the checker accepts is derivable here) and the rejection proofs at the end mean 
 rule carries a `-- spec §…` tag, or `-- structural` when it only builds a list or a derivation's
 empty case and no spec clause says more; `formal/spec-snapshot/` pins the text the tags cite.
 
-Nothing here changes `Check.lean`, and the checker is not an input to the judgment: the only
-definition taken from it is `mkArr`, the one arrow constructor. `JudgmentExamples.lean` runs the
-checker on every program it proves about, to show the two agree.
+Nothing here changes `Check.lean`. The judgment takes these definitions from it, and no others:
+`mkArr`, the one arrow constructor; `Table`, `TypeInfo` and `CtorInfo`, the declared types, read
+once before any expression (`Program.table` builds the judgment's own, from the declarations);
+`CtorInfo.scheme`, the type of a constructor named in value position; `Pat.vars`, the names a
+pattern binds; and `covers` and `unreachableAt`, the per-column rules of spec §5.5 for a `match`.
+Those two are premises, not copies (a copy drifts), so the `match` rule is spec §5.5 by way of
+stage 2b's lemmas (`covers_one_sound`, `unreachable_useless`, `full_covers`), not by independence:
+what an accepted `match` leaves unmatched is `Covers.lean`'s, and what the rule says about the
+branches' types and bindings is this file's, from the spec text. Everything else here is
+independent of the checker. `JudgmentExamples.lean` runs the checker on every program it proves
+about, to show the two agree.
 
 ## Design
 
@@ -38,10 +46,30 @@ checker on every program it proves about, to show the two agree.
   whatever their stored parameter counts. `() -> T` is not a curried level: it flows only into
   `() -> U` (spec §7 rule 9). Because levels, not stored arrows, are compared, the three arity
   cases of the checker's `flow` are one rule here.
-* **Variance.** `Flows`, and every relation built on it, takes `V`, the variance of each declared
-  type's parameters (spec §7 rule 8). `Program.variance` reads it from the type declarations'
-  written fields, as the rule says; `argPairs` (`Syntax.lean`) turns it into the pairs a type's
-  arguments compare. A type the program does not declare reads as invariant.
+* **Variance.** `Flows` takes `V`, the variance of each declared type's parameters (spec §7 rule
+  8). `Program.variance` reads it from the type declarations' written fields, as the rule says;
+  `argPairs` (`Syntax.lean`) turns it into the pairs a type's arguments compare. A type the
+  program does not declare reads as invariant. Every other relation takes the program's `Table`
+  and calls `Flows` at `Table.variance`; `Program.table_variance` says `Program.table` reads the
+  same variances.
+* **The table.** `Program.table` is the judgment's reading of the `type` declarations, in source
+  order: each type's parameter count, constructors and variances, each constructor's fields read
+  through `Ty.elab` with the `i`-th parameter as `.gen i`. A field `Ty.elab` refuses, or one that
+  names a variable the parameter list does not bind, leaves its constructor with no fields in the
+  table, and `Program.FieldsOk` says none does; `Program.Typed` requires it (spec §5.6).
+* **Kinds.** `Ty.elab` reads a declared type only when the table declares it and the written
+  arguments are its parameter count (spec §5.6, §8.5.1; Core has no higher kinds), so every written
+  type, in a signature, an annotation or a field, is judged. A program without `type` declarations
+  has the empty table, and `Table.variance_empty` is its all-invariant `VTab`.
+* **Constructors and patterns.** A constructor is typed at its scheme `ci.scheme`, instantiated at
+  chosen solved types (`HasType.ctor`); a call is saturated by the declared fields (`ArityOk`).
+  `PatOk` is directional like `Check.checkPat`: the scrutinee's type flows INTO the pattern's, and
+  the types a pattern splits it into (tuple elements, constructor arguments) are chosen, solved
+  ones. A name is bound at most once in a pattern, a condition of the branch (`ArmsTy`).
+* **`match`.** `HasType.matchE` has the branches as a fold, `ArmsTy`, in the order of
+  `Check.inferArms`: the first branch's type seeds the result and each later one is joined to it
+  (spec §7 rule 8), so no transitivity lemma for `Flows` is needed. A branch's body sees its
+  pattern's names as locals, in `Check.bindPat`'s order (`bindParams`).
 * **`Join a b r`** holds when `r` is an upper bound of both branch types: both flow into `r`
   ("judged against a fresh result type that neither branch owns, so both are compared as values").
   `r` is chosen, not computed; the checker's `joinTy` computes the least one. Every use of `r` is
@@ -77,8 +105,10 @@ checker on every program it proves about, to show the two agree.
   the innermost arrow, and the call itself is pure (spec §7 rule 9): `RetTy.writtenInner`, as in
   `Check.FnInfo.build`. The annotation goes on the written type before it is read.
 * **Outside the judgment**, as in the checker, and only removing accepts: the plan's rejects (a
-  duplicate name, a second `main`, a `let` in a recursive group, a `let` using itself).
-  A judgment without them accepts a superset; T2 only needs the checker's accepts inside it.
+  duplicate name, a second `main`, a `let` in a recursive group, a `let` using itself) and the
+  declaration checks (a type declared twice, a type with no constructor, a constructor name shared
+  with another name, more than 255 fields, a one-constructor type named like another type). A
+  judgment without them accepts a superset; T2 only needs the checker's accepts inside it.
 -/
 
 namespace SproutCore
@@ -144,9 +174,12 @@ end
 mutual
 /-- Read a written type with its variables mapped through `σ`. An arrow goes through `mkArr`; an
 `!{IO}` arrow whose WRITTEN result is an arrow has no spelling and is not read (spec §7 rule 9,
-as in `Check.elabTy`); the test is on the written `r`, not on `σ`'s reading of it. A type a
-programmer cannot write (`.mv`, `.skolem`, `.gen`) is not read. -/
-def Ty.elab (σ : String → Ty) : Ty → Option Ty
+as in `Check.elabTy`); the test is on the written `r`, not on `σ`'s reading of it. A declared type
+is read only when `T` declares it and the written arguments are its parameter count (spec §5.6:
+"Referencing an undeclared uppercase type name is a compile error"; spec §8.5.1: a kind is a
+parameter count in Core, as in `Check.adtArity`). A type a programmer cannot write (`.mv`,
+`.skolem`, `.gen`) is not read. -/
+def Ty.elab (T : Table) (σ : String → Ty) : Ty → Option Ty
   | .named s => some (σ s)
   | .int => some .int
   | .bool => some .bool
@@ -155,16 +188,19 @@ def Ty.elab (σ : String → Ty) : Ty → Option Ty
   | .mv _ => none
   | .skolem _ => none
   | .gen _ => none
-  | .tup ts => (Ty.elabList σ ts).map .tup
+  | .tup ts => (Ty.elabList T σ ts).map .tup
   | .arr ps r e =>
-    match Ty.elabList σ ps, r.elab σ with
+    match Ty.elabList T σ ps, r.elab T σ with
     | some ps', some r' => if r.isArr && e == .io then none else some (mkArr ps' r' e)
     | _, _ => none
-  | .adt n ts => (Ty.elabList σ ts).map (.adt n)
-def Ty.elabList (σ : String → Ty) : List Ty → Option (List Ty)
+  | .adt n ts =>
+    match T.type? n with
+    | some ti => if ts.length == ti.nparams then (Ty.elabList T σ ts).map (.adt n) else none
+    | none => none
+def Ty.elabList (T : Table) (σ : String → Ty) : List Ty → Option (List Ty)
   | [] => some []
   | t :: ts =>
-    match t.elab σ, Ty.elabList σ ts with
+    match t.elab T σ, Ty.elabList T σ ts with
     | some t', some ts' => some (t' :: ts')
     | _, _ => none
 end
@@ -230,6 +266,11 @@ context at a top-level group holds only closed schemes, so nothing stays free. -
 def Generalises (t : Ty) (s : Scheme) : Prop :=
   s.t.ok s.n = true ∧ s.t.noSk = true ∧
     ∃ ids : List Nat, ids.length = s.n ∧ ids.Nodup ∧ s.t.inst (ids.map Ty.skolem) = t
+
+/-- Names bound at once, as locals: the later over the earlier, as `Check.bindPat` binds a
+pattern's variables and `Check.checkBody` a function's parameters. -/
+def bindParams (Γ : Ctx) (ps : List (String × Ty)) : Ctx :=
+  ps.foldl (fun Γ (x, t) => (x, Binding.local t) :: Γ) Γ
 
 /-! ### Effect-aware comparison of types (spec §7 rule 8) -/
 
@@ -300,91 +341,173 @@ inductive Peel : Ty → Nat → List Ty → Ty → Eff → Prop
       Peel (.arr ps r e) n (ps ++ s2) r2 (e.join e2)
 
 /-- spec §5.3: a named `fn` must be called with exactly its declared number of arguments
-("Under-application of a known function … is a compile error"); a value has no declared arity. -/
-def ArityOk (Γ : Ctx) (f : Expr) (n : Nat) : Prop :=
-  ∀ x k s, f = .var x → Γ.lookup x = some (.fn k s) → k = n
+("Under-application of a known function … is a compile error"), and a declared constructor with
+exactly its field count (`Check.ctorArity`); a value has no declared arity. -/
+def ArityOk (T : Table) (Γ : Ctx) (f : Expr) (n : Nat) : Prop :=
+  (∀ x k s, f = .var x → Γ.lookup x = some (.fn k s) → k = n) ∧
+  -- spec §5.3: "under-applying one is the same compile error as under-applying a function"
+  (∀ c ci, f = .ctor c → T.ctor? c = some ci → ci.fields.length = n)
 
 /-- spec §5.3: the type of a lambda parameter. Unannotated: any solved type. Annotated: the
 annotation, with no type variable in it ("A type variable in a lambda parameter annotation is
 rejected in v0"). Spec §5.3 / §7 rule 4 also fix an argument lambda's parameter to the callee's
 slot; the judgment does not (see the header). -/
-def LamParam (ann : Option Ty) (pt : Ty) : Prop :=
+def LamParam (T : Table) (ann : Option Ty) (pt : Ty) : Prop :=
   match ann with
   | none => pt.Solved
-  | some a => a.vars = [] ∧ a.elab (fun _ => .unit) = some pt
+  | some a => a.vars = [] ∧ a.elab T (fun _ => .unit) = some pt
+
+/-! ### Patterns (spec §5.5) -/
+
+mutual
+/-- spec §5.5: `PatOk T p t bs`: the pattern `p` matches a value of type `t` and binds `bs`, left
+to right. Directional, as `Check.checkPat`: the scrutinee's type flows INTO the pattern's, so the
+two are compared with `Flows` and an `!{IO}` function type is refused where the pattern wants a
+pure one. The types a pattern splits `t` into (tuple elements, constructor type arguments) are
+chosen, solved ones. That a name is bound at most once is a condition of the arm (`ArmsTy`). -/
+inductive PatOk (T : Table) : Pat → Ty → List (String × Ty) → Prop
+  -- spec §5.5: `_` "binds nothing and may repeat"
+  | wild (t : Ty) : PatOk T .wild t []
+  -- spec §7 rule 6: a pattern-bound variable has the scrutinee's type
+  | var (x : String) (t : Ty) : PatOk T (.var x) t [(x, t)]
+  -- spec §5.5: a literal pattern matches a value of its own type; `()` "matches only the `Unit`
+  -- value"
+  | int (n : Nat) (t : Ty) : Flows T.variance t .int → PatOk T (.int n) t []
+  | bool (b : Bool) (t : Ty) : Flows T.variance t .bool → PatOk T (.bool b) t []
+  | str (s : String) (t : Ty) : Flows T.variance t .str → PatOk T (.str s) t []
+  | unit (t : Ty) : Flows T.variance t .unit → PatOk T .unit t []
+  /-- spec §5.5: "Tuple patterns are positional and arity-sensitive". -/
+  | tup (ps : List Pat) (t : Ty) (ms : List Ty) (bs : List (String × Ty)) :
+      (∀ m ∈ ms, m.Solved) → Flows T.variance t (.tup ms) → PatsOk T ps ms bs →
+      PatOk T (.tup ps) t bs
+  /-- spec §7 rule 7: a constructor pattern matches values of its declared type, at some type
+  arguments; spec §5.3: it is saturated by the declared fields. Its sub-patterns match the
+  fields at those arguments. -/
+  | ctor (c : String) (ps : List Pat) (t : Ty) (ci : CtorInfo) (ms : List Ty)
+      (bs : List (String × Ty)) :
+      T.ctor? c = some ci → ps.length = ci.fields.length → ms.length = ci.nparams →
+      (∀ m ∈ ms, m.Solved) → Flows T.variance t (.adt ci.ty ms) →
+      PatsOk T ps (ci.fields.map (·.inst ms)) bs → PatOk T (.ctor c ps) t bs
+
+/-- Patterns against types, pairwise; the bindings concatenate left to right. -/
+inductive PatsOk (T : Table) : List Pat → List Ty → List (String × Ty) → Prop
+  -- structural: no patterns, no bindings
+  | nil : PatsOk T [] [] []
+  -- structural: bindings of the first pattern, then the rest's
+  | cons (p : Pat) (ps : List Pat) (t : Ty) (ts : List Ty) (b bs : List (String × Ty)) :
+      PatOk T p t b → PatsOk T ps ts bs → PatsOk T (p :: ps) (t :: ts) (b ++ bs)
+end
 
 /-! ### Expressions -/
 
 mutual
-/-- `HasType V Γ e t ε`: under `Γ`, with the variances `V`, `e` has type `t` and evaluating it
+/-- `HasType T Γ e t ε`: under `Γ`, with the variances `V`, `e` has type `t` and evaluating it
 performs effect `ε`. -/
-inductive HasType (V : VTab) : Ctx → Expr → Ty → Eff → Prop
+inductive HasType (T : Table) : Ctx → Expr → Ty → Eff → Prop
   /-- spec §7 rule 16: a generalised declaration "is usable at any type thereafter"; a local is
   used at its one type. Naming a function performs nothing. -/
   | var (Γ : Ctx) (x : String) (b : Binding) (t : Ty) :
-      Γ.lookup x = some b → b.Inst t → HasType V Γ (.var x) t .pure
+      Γ.lookup x = some b → b.Inst t → HasType T Γ (.var x) t .pure
   -- spec §7 rule 1: each literal has one type
-  | int (Γ : Ctx) (n : Nat) : HasType V Γ (.int n) .int .pure
-  | bool (Γ : Ctx) (b : Bool) : HasType V Γ (.bool b) .bool .pure
-  | str (Γ : Ctx) (s : String) : HasType V Γ (.str s) .str .pure
-  | unit (Γ : Ctx) : HasType V Γ .unit .unit .pure
+  | int (Γ : Ctx) (n : Nat) : HasType T Γ (.int n) .int .pure
+  | bool (Γ : Ctx) (b : Bool) : HasType T Γ (.bool b) .bool .pure
+  | str (Γ : Ctx) (s : String) : HasType T Γ (.str s) .str .pure
+  | unit (Γ : Ctx) : HasType T Γ .unit .unit .pure
   /-- spec §7 rule 4 and §5.3: a lambda has an arrow from its parameter to its body; it is a
   value, so evaluating it is pure and its arrow carries the body's effect. -/
   | lam (Γ : Ctx) (x : String) (ann : Option Ty) (body : Expr) (pt tb : Ty) (eb : Eff) :
-      LamParam ann pt → HasType V ((x, .local pt) :: Γ) body tb eb →
-      HasType V Γ (.lam x ann body) (mkArr [pt] tb eb) .pure
+      LamParam T ann pt → HasType T ((x, .local pt) :: Γ) body tb eb →
+      HasType T Γ (.lam x ann body) (mkArr [pt] tb eb) .pure
   /-- spec §5.3: a call saturates a known function; spec §7 rule 3: each argument flows into its
   slot (the checker's two passes only choose the order of the search). The call performs the
   callee's evaluation, the arrow's effect and the arguments' effects. -/
   | app (Γ : Ctx) (f : Expr) (args : List Expr) (tf : Ty) (ef : Eff) (ts ss : List Ty)
       (res : Ty) (ce εa : Eff) :
-      HasType V Γ f tf ef → ArityOk Γ f args.length → Peel tf args.length ss res ce →
-      HasExprs V Γ args ts εa → FlowsAll V ts ss →
-      HasType V Γ (.app f args) res (ef.join (ce.join εa))
+      HasType T Γ f tf ef → ArityOk T Γ f args.length → Peel tf args.length ss res ce →
+      HasExprs T Γ args ts εa → FlowsAll T.variance ts ss →
+      HasType T Γ (.app f args) res (ef.join (ce.join εa))
   /-- spec §5.2.1: the right-hand side of `let … in` is pure; spec §5.6: "a local `let` is
   monomorphic", so the body sees `x` at the one type `t`. -/
   | letIn (Γ : Ctx) (x : String) (rhs body : Expr) (t tb : Ty) (eb : Eff) :
-      HasType V Γ rhs t .pure → HasType V ((x, .local t) :: Γ) body tb eb →
-      HasType V Γ (.letIn x rhs body) tb eb
+      HasType T Γ rhs t .pure → HasType T ((x, .local t) :: Γ) body tb eb →
+      HasType T Γ (.letIn x rhs body) tb eb
   /-- spec §7 rule 2: the condition is `Bool`; spec §5.4: the branches have a common type neither
   owns; spec §7 rule 8: that join compares effects. -/
   | ite (Γ : Ctx) (c a b : Expr) (ec ea eb : Eff) (ta tb r : Ty) :
-      HasType V Γ c .bool ec → HasType V Γ a ta ea → HasType V Γ b tb eb →
-      r.Solved → Join V ta tb r → HasType V Γ (.ite c a b) r (ec.join (ea.join eb))
+      HasType T Γ c .bool ec → HasType T Γ a ta ea → HasType T Γ b tb eb →
+      r.Solved → Join T.variance ta tb r → HasType T Γ (.ite c a b) r (ec.join (ea.join eb))
   /-- spec §7 rule 12: tuples are structural, exact arity. -/
   | tup (Γ : Ctx) (es : List Expr) (ts : List Ty) (ε : Eff) :
-      HasExprs V Γ es ts ε → HasType V Γ (.tup es) (.tup ts) ε
+      HasExprs T Γ es ts ε → HasType T Γ (.tup es) (.tup ts) ε
   /-- spec §5.3b: the operand of `!` is `Bool`, and so is the result. -/
-  | notE (Γ : Ctx) (e : Expr) (ε : Eff) : HasType V Γ e .bool ε → HasType V Γ (.notE e) .bool ε
+  | notE (Γ : Ctx) (e : Expr) (ε : Eff) : HasType T Γ e .bool ε → HasType T Γ (.notE e) .bool ε
   /-- spec §5.2.1a: the steps run in order, each `let` scopes over the rest. -/
   | doB (Γ Γ' : Ctx) (steps : List Step) (final : Expr) (t : Ty) (ε₁ ε₂ : Eff) :
-      HasSteps V Γ steps Γ' ε₁ → HasType V Γ' final t ε₂ →
-      HasType V Γ (.doB steps final) t (ε₁.join ε₂)
+      HasSteps T Γ steps Γ' ε₁ → HasType T Γ' final t ε₂ →
+      HasType T Γ (.doB steps final) t (ε₁.join ε₂)
+  /-- spec §7 rule 7: "ADT constructors produce values of their declared type", at some type
+  arguments. Spec §5.3: a nullary constructor is a value of its type, any other one named bare is
+  a pure function of its fields (`CtorInfo.scheme`). -/
+  | ctor (Γ : Ctx) (c : String) (ci : CtorInfo) (ts : List Ty) :
+      T.ctor? c = some ci → ts.length = ci.nparams → (∀ u ∈ ts, u.Solved) →
+      HasType T Γ (.ctor c) (ci.scheme.inst ts) .pure
+  /-- spec §5.5: a `match` must be exhaustive and have no unreachable top-level branch (the
+  per-column rules of `covers` and `unreachableAt`, `Check.lean`); spec §7 rule 5: the branches
+  have a unified result type; spec §7 rule 8: the effect is the scrutinee's and the branches'. -/
+  | matchE (Γ : Ctx) (scrut : Expr) (arms : List (Pat × Expr)) (ts : Ty) (es : Eff) (r : Ty)
+      (ea : Eff) :
+      HasType T Γ scrut ts es → arms ≠ [] → covers T ts (arms.map (·.1)) = true →
+      unreachableAt T ts [] (arms.map (·.1)) 0 = none → r.Solved →
+      ArmsTy T Γ ts arms none .pure r ea →
+      HasType T Γ (.matchE scrut arms) r (es.join ea)
+
+/-- The branches of a `match` on a value of type `ts`, as the fold of `Check.inferArms`:
+`ArmsTy T Γ ts arms acc eff r ε`: the branches `arms`, after the branches before them gave the
+type `acc` (none before the first) and the effect `eff`, end at the result type `r` and the effect
+`ε`. The first branch's type seeds `acc`; each later one is joined to it as a peer (spec §7 rule 8:
+"A peer join is covered too"). Folding keeps the rule free of a transitivity lemma for `Flows`. -/
+inductive ArmsTy (T : Table) : Ctx → Ty → List (Pat × Expr) → Option Ty → Eff → Ty → Eff → Prop
+  -- structural: no branches left, the fold's result
+  | nil (Γ : Ctx) (ts : Ty) (r : Ty) (ε : Eff) : ArmsTy T Γ ts [] (some r) ε r ε
+  /-- The first branch: spec §7 rule 6: its variables are scoped to it, and bound at most once
+  (spec §5.5, "A pattern binds each name at most once"). -/
+  | first (Γ : Ctx) (ts : Ty) (p : Pat) (e : Expr) (arms : List (Pat × Expr)) (eff : Eff)
+      (r : Ty) (ε : Eff) (bs : List (String × Ty)) (t : Ty) (ef : Eff) :
+      PatOk T p ts bs → (Pat.vars p).Nodup → HasType T (bindParams Γ bs) e t ef →
+      ArmsTy T Γ ts arms (some t) (eff.join ef) r ε →
+      ArmsTy T Γ ts ((p, e) :: arms) none eff r ε
+  /-- A later branch: as the first, and spec §7 rule 5: its type is joined to the type so far. -/
+  | next (Γ : Ctx) (ts : Ty) (p : Pat) (e : Expr) (arms : List (Pat × Expr)) (a : Ty)
+      (eff : Eff) (r : Ty) (ε : Eff) (bs : List (String × Ty)) (t a' : Ty) (ef : Eff) :
+      PatOk T p ts bs → (Pat.vars p).Nodup → HasType T (bindParams Γ bs) e t ef →
+      a'.Solved → Join T.variance a t a' →
+      ArmsTy T Γ ts arms (some a') (eff.join ef) r ε →
+      ArmsTy T Γ ts ((p, e) :: arms) (some a) eff r ε
 
 /-- Each expression of a list has the type at its position; the effect is the join. -/
-inductive HasExprs (V : VTab) : Ctx → List Expr → List Ty → Eff → Prop
+inductive HasExprs (T : Table) : Ctx → List Expr → List Ty → Eff → Prop
   -- structural: no expressions, no effect
-  | nil (Γ : Ctx) : HasExprs V Γ [] [] .pure
+  | nil (Γ : Ctx) : HasExprs T Γ [] [] .pure
   -- structural: one typing per expression; the effect is the join
   | cons (Γ : Ctx) (e : Expr) (es : List Expr) (t : Ty) (ts : List Ty) (ε₁ ε₂ : Eff) :
-      HasType V Γ e t ε₁ → HasExprs V Γ es ts ε₂ →
-      HasExprs V Γ (e :: es) (t :: ts) (ε₁.join ε₂)
+      HasType T Γ e t ε₁ → HasExprs T Γ es ts ε₂ →
+      HasExprs T Γ (e :: es) (t :: ts) (ε₁.join ε₂)
 
 /-- The non-final steps of a `do` block, the context after them and their effect. -/
-inductive HasSteps (V : VTab) : Ctx → List Step → Ctx → Eff → Prop
+inductive HasSteps (T : Table) : Ctx → List Step → Ctx → Eff → Prop
   -- structural: no steps, no effect
-  | nil (Γ : Ctx) : HasSteps V Γ [] Γ .pure
+  | nil (Γ : Ctx) : HasSteps T Γ [] Γ .pure
   /-- spec §5.2.1a: a `do` `let` binds like `let … in`: pure right-hand side, monomorphic. -/
   | letS (Γ Γ' : Ctx) (x : String) (rhs : Expr) (rest : List Step) (t : Ty) (ε : Eff) :
-      HasType V Γ rhs t .pure → HasSteps V ((x, .local t) :: Γ) rest Γ' ε →
-      HasSteps V Γ (.letS x rhs :: rest) Γ' ε
+      HasType T Γ rhs t .pure → HasSteps T ((x, .local t) :: Γ) rest Γ' ε →
+      HasSteps T Γ (.letS x rhs :: rest) Γ' ε
   /-- spec §5.8: a non-final `do` statement's value is dropped; only a linear one is refused, and
   stage 1 has none. It need not be `Unit`: the discard form of §5.9 drops a whole `Maybe` or
   `Result` and continues, and §6 rule 11 takes the block's value from its last statement. Its
   effect is not dropped. The checker accepts any type here. -/
   | exprS (Γ Γ' : Ctx) (e : Expr) (rest : List Step) (t : Ty) (ε₁ ε₂ : Eff) :
-      HasType V Γ e t ε₁ → HasSteps V Γ rest Γ' ε₂ →
-      HasSteps V Γ (.exprS e :: rest) Γ' (ε₁.join ε₂)
+      HasType T Γ e t ε₁ → HasSteps T Γ rest Γ' ε₂ →
+      HasSteps T Γ (.exprS e :: rest) Γ' (ε₁.join ε₂)
 end
 
 /-! ### Declarations -/
@@ -409,33 +532,30 @@ def FnD.complete (f : FnD) : Bool := f.sig.isSome && f.params.all (·.2.isSome)
 
 /-- spec §7 rule 16: parameter types. A written one is read through `σ`; an omitted one is "one
 type", here any solved type. -/
-inductive ParamsTy (σ : String → Ty) : List (String × Option Ty) → List Ty → Prop
-  | nil : ParamsTy σ [] []
+inductive ParamsTy (T : Table) (σ : String → Ty) : List (String × Option Ty) → List Ty → Prop
+  | nil : ParamsTy T σ [] []
   | written (x : String) (a p : Ty) (prs : List (String × Option Ty)) (ps : List Ty) :
-      a.elab σ = some p → ParamsTy σ prs ps → ParamsTy σ ((x, some a) :: prs) (p :: ps)
+      a.elab T σ = some p → ParamsTy T σ prs ps → ParamsTy T σ ((x, some a) :: prs) (p :: ps)
   | omitted (x : String) (p : Ty) (prs : List (String × Option Ty)) (ps : List Ty) :
-      p.Solved → ParamsTy σ prs ps → ParamsTy σ ((x, none) :: prs) (p :: ps)
+      p.Solved → ParamsTy T σ prs ps → ParamsTy T σ ((x, none) :: prs) (p :: ps)
 
 /-- spec §5.1, §7 rule 9: the declared return type `r` and the effect `e` the function itself
 performs when called with its declared parameters. Omitted: the return type is "one type" (rule
 16) and the effect is any one the body stays within (rule 8: a declaration with no return type has
-the row its body performs; the checker finds the least one, `inferFnGroupFix`). Written `-> T !{IO}`: `!{IO}` is the function's own effect, unless
-`T` is a function type; then spec §7 rule 9 puts it on `T`'s innermost arrow (`-> A -> B !{IO}` is
-`A -> B !{IO}` returned by a pure call), and the call itself is pure. The two rules split on the
-WRITTEN `T` (`a.isArr`), as `Ty.elab` and `Check.elabTy` do, not on `σ`'s reading of it. The
-annotation goes on `T` BEFORE it is read (`Ty.attachIO`, as `Check.FnInfo.build` does), so a type
-variable the innermost arrow returns is that arrow's result and is never merged into it. -/
-inductive RetTy (σ : String → Ty) : Option (Ty × Eff) → Ty → Eff → Prop
+the row its body performs; the checker finds the least one, `inferFnGroupFix`). Written
+`-> R !{IO}`: `!{IO}` is the function's own effect, unless `R` is a function type; then spec §7
+rule 9 puts it on `R`'s innermost arrow (`-> A -> B !{IO}` is `A -> B !{IO}` returned by a pure
+call), and the call itself is pure. The two rules split on the WRITTEN `R` (`a.isArr`), as
+`Ty.elab` and `Check.elabTy` do, not on `σ`'s reading of it. The annotation goes on `R` BEFORE it
+is read (`Ty.attachIO`, as `Check.FnInfo.build` does), so a type variable the innermost arrow
+returns is that arrow's result and is never merged into it. -/
+inductive RetTy (T : Table) (σ : String → Ty) : Option (Ty × Eff) → Ty → Eff → Prop
   | written (a r : Ty) (e : Eff) :
-      a.elab σ = some r → ¬ (a.isArr = true ∧ e = .io) → RetTy σ (some (a, e)) r e
+      a.elab T σ = some r → ¬ (a.isArr = true ∧ e = .io) → RetTy T σ (some (a, e)) r e
   | writtenInner (a a' r : Ty) :
-      a.isArr = true → a.attachIO = some a' → a'.elab σ = some r →
-      RetTy σ (some (a, .io)) r .pure
-  | omitted (r : Ty) (e : Eff) : r.Solved → RetTy σ none r e
-
-/-- Parameters in scope in a body. Later parameters shadow earlier ones, as in `Check.checkBody`. -/
-def bindParams (Γ : Ctx) (ps : List (String × Ty)) : Ctx :=
-  ps.foldl (fun Γ (x, t) => (x, Binding.local t) :: Γ) Γ
+      a.isArr = true → a.attachIO = some a' → a'.elab T σ = some r →
+      RetTy T σ (some (a, .io)) r .pure
+  | omitted (r : Ty) (e : Eff) : r.Solved → RetTy T σ none r e
 
 /-- What is chosen for one member of a `fn` group. -/
 structure FnWit where
@@ -456,33 +576,33 @@ def FnWit.entryOut (w : FnWit) : String × Binding := (w.f.name, .fn w.f.params.
 skolems, so the body leaves them abstract; rule 11 and rule 8: the body's effect is at most the
 declared one, and its type flows into the declared return type; rule 16: `τ` is the arrow the
 parameters and the return type make; spec §5.1: the parameters are named at most once. -/
-def MemberOk (V : VTab) (Δ : Ctx) (w : FnWit) : Prop :=
+def MemberOk (T : Table) (Δ : Ctx) (w : FnWit) : Prop :=
   (paramNames w.f.params).Nodup ∧
   ∃ (ps : List Ty) (r : Ty) (e : Eff) (tb : Ty) (eb : Eff),
-    ParamsTy w.σ w.f.params ps ∧ RetTy w.σ w.f.sig r e ∧ w.τ = mkArr ps r e ∧
-    HasType V (bindParams Δ ((w.f.params.map (·.1)).zip ps)) w.f.body tb eb ∧
-    Flows V tb r ∧ eb.le e = true
+    ParamsTy T w.σ w.f.params ps ∧ RetTy T w.σ w.f.sig r e ∧ w.τ = mkArr ps r e ∧
+    HasType T (bindParams Δ ((w.f.params.map (·.1)).zip ps)) w.f.body tb eb ∧
+    Flows T.variance tb r ∧ eb.le e = true
 
 /-- spec §5.2: the annotation of a top-level `let`. Free lowercase names are ordinary type
 variables, so they are chosen; the initialiser's type must flow into the written type. The binding
 keeps the initialiser's type (the compiler agrees: `let f : Int -> Int !{IO} = \x -> x` stays
 pure). -/
-def LetAnn (V : VTab) (ann : Option Ty) (t : Ty) : Prop :=
+def LetAnn (T : Table) (ann : Option Ty) (t : Ty) : Prop :=
   match ann with
   | none => True
   | some a =>
     ∃ (σ : String → Ty) (a' : Ty),
-      (∀ s, (σ s).Solved) ∧ a.elab σ = some a' ∧ Flows V t a'
+      (∀ s, (σ s).Solved) ∧ a.elab T σ = some a' ∧ Flows T.variance t a'
 
 /-- One binding group. A top-level `let` is a group of its own. -/
-inductive GroupTy (V : VTab) : Ctx → List Decl → Ctx → Prop
+inductive GroupTy (T : Table) : Ctx → List Decl → Ctx → Prop
   /-- spec §5.2: a top-level `let` initialiser is pure; spec §7 rule 16: the binding generalises.
   Spec §5.2 (the value restriction): it quantifies a variable only when the initialiser is a
   syntactic value, so any other initialiser has a type with no free variable (`s.n = 0`). -/
   | letG (Γ : Ctx) (name : String) (ann : Option Ty) (init : Expr) (t : Ty) (s : Scheme) :
-      HasType V Γ init t .pure → LetAnn V ann t → Generalises t s →
+      HasType T Γ init t .pure → LetAnn T ann t → Generalises t s →
       (init.isValue = true ∨ s.n = 0) →
-      GroupTy V Γ [.letD name ann init] ((name, .val s) :: Γ)
+      GroupTy T Γ [.letD name ann init] ((name, .val s) :: Γ)
   /-- spec §7 rule 16: a group is typed monomorphically (a complete signature is visible to its
   group already quantified), then each member is generalised. Spec §7 rule 15: distinct written
   variables, in one member or across members, are distinct skolems. -/
@@ -491,21 +611,21 @@ inductive GroupTy (V : VTab) : Ctx → List Decl → Ctx → Prop
       (∀ w ∈ ws, ∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) →
       (ws.flatMap fun w => w.f.vars.map w.σ).Nodup →
       (∀ w ∈ ws, Generalises w.τ w.s) →
-      (∀ w ∈ ws, MemberOk V (ws.map FnWit.entryIn ++ Γ) w) →
-      GroupTy V Γ (ws.map fun w => w.f.toDecl) (ws.map FnWit.entryOut ++ Γ)
+      (∀ w ∈ ws, MemberOk T (ws.map FnWit.entryIn ++ Γ) w) →
+      GroupTy T Γ (ws.map fun w => w.f.toDecl) (ws.map FnWit.entryOut ++ Γ)
 
 /-- spec §7 rule 16: some order of some groups covering the declarations. -/
-inductive Groups (V : VTab) : Ctx → List Decl → Ctx → Prop
+inductive Groups (T : Table) : Ctx → List Decl → Ctx → Prop
   -- structural: no declarations left
-  | nil (Γ : Ctx) : Groups V Γ [] Γ
+  | nil (Γ : Ctx) : Groups T Γ [] Γ
   | step (Γ Γ₁ Γ₂ : Ctx) (ds g rest : List Decl) :
-      ds.Perm (g ++ rest) → GroupTy V Γ g Γ₁ → Groups V Γ₁ rest Γ₂ → Groups V Γ ds Γ₂
+      ds.Perm (g ++ rest) → GroupTy T Γ g Γ₁ → Groups T Γ₁ rest Γ₂ → Groups T Γ ds Γ₂
 
 /-- spec §10.10: `main` is `fn main() -> Unit !{IO}` or `-> Int !{IO}`, written out, never
 effect-polymorphic; its body is typed against that. -/
-def MainOk (V : VTab) (Γ : Ctx) (sg : Option (Ty × Eff)) (body : Expr) : Prop :=
+def MainOk (T : Table) (Γ : Ctx) (sg : Option (Ty × Eff)) (body : Expr) : Prop :=
   ∃ r, sg = some (r, .io) ∧ (r = .unit ∨ r = .int) ∧
-    ∃ (tb : Ty) (eb : Eff), HasType V Γ body tb eb ∧ Flows V tb r
+    ∃ (tb : Ty) (eb : Eff), HasType T Γ body tb eb ∧ Flows T.variance tb r
 
 end Judgment
 
@@ -587,9 +707,49 @@ def Program.variance (p : Program) : VTab :=
     | some m => m.variance
     | none => .inv
 
-/-- The program is well-typed. -/
+/-- spec §7 rule 8, as `VTab.inv`: a table that declares no type reads every type as invariant. -/
+theorem Table.variance_empty : ({} : Table).variance = VTab.inv := by
+  funext n i
+  simp [Table.variance, Table.type?, VTab.inv]
+
+/-! ### The program's table (spec §5.6) -/
+
+/-- The declared types with their parameter counts and constructor names and no variances: the
+kinds, which is all `Ty.elab` reads (`checkTypes` reads the fields at the same table, so a field
+may name a type declared after it). -/
+def Program.kinds (p : Program) : Table :=
+  { types := p.typeDecls.map fun (n, ps, cs) =>
+      ({ name := n, nparams := ps.length, ctors := cs.map (·.1) } : TypeInfo) }
+
+/-- spec §5.6: the field types of a constructor of the type with parameters `ps`, as the declaration
+writes them, read at the kinds `p.kinds` with the `i`-th parameter as `.gen i`. A type variable the
+parameter list does not bind is no field ("A lowercase type variable the parameter list does not
+bind … is a compile error"), nor is a type `Ty.elab` refuses. -/
+def Program.ctorFields (p : Program) (ps : List String) (fs : List Ty) : Option (List Ty) :=
+  if (Ty.varsList fs).all (ps.contains ·) then
+    Ty.elabList p.kinds (fun v => .gen (ps.idxOf v)) fs
+  else none
+
+/-- The judgment's own reading of the type declarations, in source order: each type with its
+parameter count, its constructors and its parameters' variances (`Program.variance`), each
+constructor with its fields (`Program.ctorFields`). A field that is not read leaves the constructor
+with no fields here; `Program.FieldsOk` is what says none is left out, and `Program.Typed` asks
+for it. The checker builds the same table in the same order (`checkTypes`). -/
+def Program.table (p : Program) : Table :=
+  { types := p.typeDecls.map fun (n, ps, cs) =>
+      { name := n, nparams := ps.length, ctors := cs.map (·.1),
+        vars := (List.range ps.length).map (p.variance n) },
+    ctors := p.typeDecls.flatMap fun (n, ps, cs) => cs.map fun (c, fs) =>
+      { name := c, ty := n, nparams := ps.length, fields := (p.ctorFields ps fs).getD [] } }
+
+/-- spec §5.6: every constructor's fields are read (`Program.ctorFields`). -/
+def Program.FieldsOk (p : Program) : Prop :=
+  ∀ n ps cs, (n, ps, cs) ∈ p.typeDecls → ∀ c fs, (c, fs) ∈ cs → (p.ctorFields ps fs).isSome
+
+/-- The program is well-typed: its declarations are read, and some grouping of its `fn`s and
+`let`s and each `main` type against the table they make. -/
 def Program.Typed (p : Program) : Prop :=
-  ∃ Γ, Groups p.variance Ctx.prelude p.nodes Γ ∧
-    ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk p.variance Γ sg body
+  p.FieldsOk ∧ ∃ Γ, Groups p.table Ctx.prelude p.nodes Γ ∧
+    ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk p.table Γ sg body
 
 end SproutCore

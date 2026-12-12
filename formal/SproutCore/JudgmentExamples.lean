@@ -26,6 +26,12 @@ cannot come from the judgment being empty.
 | `r5arity_rejected` | `print_str()`: a named `fn` is called with exactly its arity | §5.3 |
 | `r5zero_rejected` | `h()` for `h: Int -> Int`: no arguments to an arrow that takes some | §5.3 |
 | `r9ret_rejected` | `fn f(x: Int) -> Int -> Int !{IO} = do print_str("a"); \y -> y` | §7 rule 9 |
+| `rNonExh_rejected` | `match o with \| Some(x) -> x` on `Opt Int` | §5.5 |
+| `rUnreach_rejected` | `match o with \| _ -> 0 \| Some(x) -> x` | §5.5 |
+| `rCtorArity_rejected` | the pattern `Some(x, y)` for a one-field constructor | §5.3 |
+| `rDupBinder_rejected` | `match p with \| (a, a) -> a` | §5.5 |
+| `rUnknownType_rejected` | `fn f(x: Opt Int)` with no `type Opt` | §5.6 |
+| `rKind_rejected` | `fn f(x: Opt Int Int)` | §8.5.1 |
 
 Rule 15's first example, `fn f(x: a) -> Int = x + 1`, needs `+`, which Core does not have. `x`
 returned at `Int` forces `a = Int` in the same way, and is the nearest expressible program.
@@ -37,13 +43,18 @@ at two types (omitted and written annotations), `okJoin_typed` a peer join of a 
 signature's `!{IO}`, `okLetAnnIO_typed` `let f : a -> a !{IO} = \(h: Int -> Int) -> h`, where
 `a` is solved to an arrow: the `!{IO}` stays on the written arrow, because rule 9's move to
 the innermost arrow applies to a written arrow result, not to one `a` is solved to. `okRetIO`
-is accepted: `-> Int -> Int !{IO}` puts the `!{IO}` on the innermost arrow. The `#guard`s at the
-end record that the checker gives the same verdict on every program here.
+is accepted: `-> Int -> Int !{IO}` puts the `!{IO}` on the innermost arrow. The ADT examples
+(2c-1) accept `okCtorCall_typed` (a constructor call), `okCtorBare_typed` (a bare constructor, as a
+value and as a function), `okNested_typed` (a nested constructor pattern), `okKeep_typed` (a
+polymorphic `Opt a`: constructors and patterns at a rigid variable), and the controls `okGet_typed`
+(for `rNonExh`, `rUnreach`, `rCtorArity`), `okTup_typed` (for `rDupBinder`) and `okDecl_typed` (for
+`rUnknownType`, `rKind`). The `#guard`s at the end record that the checker gives the same verdict
+on every program here.
 -/
 
 namespace SproutCore.Judgment
 
-variable {V : VTab}
+variable {V : VTab} {T : Table}
 
 /-- `fn f(x: a) -> Int = x`. -/
 def r15a : Program := ⟨[.fn "f" [("x", some (.named "a"))] (some (.int, .pure)) (.var "x")]⟩
@@ -161,8 +172,10 @@ theorem r9a_rejected : ¬ r9a.Typed := by
     cases hrest
     cases hret with
     | written a' r' e' hel' hn =>
-      have e1 : (Ty.arr [] .int .pure).elab σ = some (.arr [] .int .pure) := rfl
-      have e2 : (Ty.arr [.unit] .int .pure).elab σ = some (.arr [.unit] .int .pure) := rfl
+      have e1 : (Ty.arr [] .int .pure).elab ({} : Table) σ =
+          some (.arr [] .int .pure) := rfl
+      have e2 : (Ty.arr [.unit] .int .pure).elab ({} : Table) σ =
+          some (.arr [.unit] .int .pure) := rfl
       rw [e1] at hel
       rw [e2] at hel'
       obtain rfl := Option.some.inj hel
@@ -191,8 +204,10 @@ theorem r9b_rejected : ¬ r9b.Typed := by
     cases hrest
     cases hret with
     | written a' r' e' hel' hn =>
-      have e1 : (Ty.arr [.unit] .int .pure).elab σ = some (.arr [.unit] .int .pure) := rfl
-      have e2 : (Ty.arr [] .int .pure).elab σ = some (.arr [] .int .pure) := rfl
+      have e1 : (Ty.arr [.unit] .int .pure).elab ({} : Table) σ =
+          some (.arr [.unit] .int .pure) := rfl
+      have e2 : (Ty.arr [] .int .pure).elab ({} : Table) σ =
+          some (.arr [] .int .pure) := rfl
       rw [e1] at hel
       rw [e2] at hel'
       obtain rfl := Option.some.inj hel
@@ -218,7 +233,8 @@ theorem r9c_rejected : ¬ r9c.Typed := by
   cases hps with
   | written x a p prs ps' hel hrest =>
     cases hrest
-    have e1 : (Ty.arr [] .int .pure).elab σ = some (.arr [] .int .pure) := rfl
+    have e1 : (Ty.arr [] .int .pure).elab ({} : Table) σ =
+        some (.arr [] .int .pure) := rfl
     rw [e1] at hel
     obtain rfl := Option.some.inj hel
     simp [bindParams] at hbody
@@ -249,9 +265,10 @@ theorem r8arg_rejected : ¬ r8arg.Typed := by
     cases hrest with
     | written x2 a2 p2 prs2 ps2 hel2 hrest2 =>
       cases hrest2
-      have e1 : (Ty.arr [.arr [.str] .unit .pure] .unit .pure).elab σ =
+      have e1 : (Ty.arr [.arr [.str] .unit .pure] .unit .pure).elab ({} : Table) σ =
           some (.arr [.arr [.str] .unit .pure] .unit .pure) := rfl
-      have e2 : (Ty.arr [.str] .unit .io).elab σ = some (.arr [.str] .unit .io) := rfl
+      have e2 : (Ty.arr [.str] .unit .io).elab ({} : Table) σ =
+          some (.arr [.str] .unit .io) := rfl
       rw [e1] at hel
       rw [e2] at hel2
       obtain rfl := Option.some.inj hel
@@ -301,8 +318,10 @@ theorem r8ret_rejected : ¬ r8ret.Typed := by
     cases hrest
     cases hret with
     | written a' r' e' hel' hn =>
-      have e1 : (Ty.arr [.str] .unit .io).elab σ = some (.arr [.str] .unit .io) := rfl
-      have e2 : (Ty.arr [.str] .unit .pure).elab σ = some (.arr [.str] .unit .pure) := rfl
+      have e1 : (Ty.arr [.str] .unit .io).elab ({} : Table) σ =
+          some (.arr [.str] .unit .io) := rfl
+      have e2 : (Ty.arr [.str] .unit .pure).elab ({} : Table) σ =
+          some (.arr [.str] .unit .pure) := rfl
       rw [e1] at hel
       rw [e2] at hel'
       obtain rfl := Option.some.inj hel
@@ -335,9 +354,9 @@ theorem r8contra_rejected : ¬ r8contra.Typed := by
     cases hrest
     cases hret with
     | written a' r' e' hel' hn =>
-      have e1 : (Ty.arr [.arr [.str] .unit .pure] .unit .pure).elab σ =
+      have e1 : (Ty.arr [.arr [.str] .unit .pure] .unit .pure).elab ({} : Table) σ =
           some (.arr [.arr [.str] .unit .pure] .unit .pure) := rfl
-      have e2 : (Ty.arr [.arr [.str] .unit .io] .unit .pure).elab σ =
+      have e2 : (Ty.arr [.arr [.str] .unit .io] .unit .pure).elab ({} : Table) σ =
           some (.arr [.arr [.str] .unit .io] .unit .pure) := rfl
       rw [e1] at hel
       rw [e2] at hel'
@@ -398,8 +417,10 @@ theorem joinPure_rejected (io? : Bool) : ¬ (joinPure io?).Typed := by
         cases hrest3
         cases hret with
         | written a' r' e' hel' hn =>
-          have e2 : (Ty.arr [.str] .unit .pure).elab σ = some (.arr [.str] .unit .pure) := rfl
-          have e3 : (Ty.arr [.str] .unit .io).elab σ = some (.arr [.str] .unit .io) := rfl
+          have e2 : (Ty.arr [.str] .unit .pure).elab ({} : Table) σ =
+              some (.arr [.str] .unit .pure) := rfl
+          have e3 : (Ty.arr [.str] .unit .io).elab ({} : Table) σ =
+              some (.arr [.str] .unit .io) := rfl
           rw [e2] at hel2 hel'
           rw [e3] at hel3
           obtain rfl := Option.some.inj hel2
@@ -442,7 +463,8 @@ theorem r11param_rejected : ¬ r11param.Typed := by
     cases hrest
     cases hret with
     | written a' r' e' hel' hn =>
-      have e1 : (Ty.arr [.str] .unit .io).elab σ = some (.arr [.str] .unit .io) := rfl
+      have e1 : (Ty.arr [.str] .unit .io).elab ({} : Table) σ =
+          some (.arr [.str] .unit .io) := rfl
       rw [e1] at hel
       obtain rfl := Option.some.inj hel
       simp [bindParams] at hbody
@@ -551,9 +573,11 @@ theorem r56_rejected : ¬ r56.Typed := by
 /-- A call `id(a)` of a one-argument identity binding, at type `t`. -/
 theorem idCall {Γ : Ctx} {b : Binding} {a : Expr} {t : Ty} (hb : Γ.lookup "id" = some b)
     (har : ∀ k s, b = .fn k s → k = 1) (hs : b.Inst (.arr [t] t .pure))
-    (ha : HasType V Γ a t .pure) (hf : Flows V t t) : HasType V Γ (.app (.var "id") [a]) t .pure :=
+    (ha : HasType T Γ a t .pure) (hf : Flows T.variance t t) :
+    HasType T Γ (.app (.var "id") [a]) t .pure :=
   HasType.app _ _ _ (.arr [t] t .pure) .pure [t] [t] t .pure .pure (HasType.var _ _ b _ hb hs)
     (by
+      refine ⟨?_, fun c ci hc _ => by cases hc⟩
       intro x k s hx hl
       injection hx with hx
       subst hx
@@ -570,7 +594,7 @@ def okLetGen : Program :=
     .letD "p" none (.tup [.app (.var "id") [.int 1], .app (.var "id") [.bool true]])]⟩
 
 theorem okLetGen_typed : okLetGen.Typed := by
-  refine Program.typed_nomain (hm := by simp [okLetGen])
+  refine Program.typed_nomain (ht := rfl) (hm := by simp [okLetGen])
     (Groups.cons1
       (GroupTy.letG _ "id" none _ (mkArr [.skolem 0] (.skolem 0) .pure)
         ⟨1, .arr [.gen 0] (.gen 0) .pure⟩ ?lam trivial ⟨rfl, rfl, [0], rfl, by decide, rfl⟩
@@ -609,7 +633,7 @@ def idWit : FnWit :=
     ⟨1, .arr [.gen 0] (.gen 0) .pure⟩⟩
 
 theorem okFnGen_typed : okFnGen.Typed := by
-  refine Program.typed_nomain (hm := by simp [okFnGen])
+  refine Program.typed_nomain (ht := rfl) (hm := by simp [okFnGen])
     (Groups.cons1
       (GroupTy.fn1_novars (Γ := Ctx.prelude) idWit (by decide)
         ⟨rfl, rfl, [0], rfl, by decide, rfl⟩ ?id)
@@ -648,10 +672,11 @@ theorem okFnGen_typed : okFnGen.Typed := by
 /-- A call `print_str(a)`. -/
 theorem printCall {Γ : Ctx} {a : Expr}
     (hb : Γ.lookup "print_str" = some (.fn 1 ⟨0, .arr [.str] .unit .io⟩))
-    (ha : HasType V Γ a .str .pure) : HasType V Γ (.app (.var "print_str") [a]) .unit .io :=
+    (ha : HasType T Γ a .str .pure) : HasType T Γ (.app (.var "print_str") [a]) .unit .io :=
   HasType.app Γ _ [a] (.arr [.str] .unit .io) .pure [.str] [.str] .unit .io .pure
     (HasType.var _ _ _ _ hb ⟨[], rfl, fun u hu => by simp at hu, rfl⟩)
     (by
+      refine ⟨?_, fun c ci hc _ => by cases hc⟩
       intro x k s hx hl
       injection hx with hx
       subst hx
@@ -680,9 +705,9 @@ def pickWit : FnWit :=
       .pure⟩⟩
 
 theorem okJoin_typed : okJoin.Typed := by
-  refine ⟨[pickWit.entryOut] ++ Ctx.prelude, ?_, ?_⟩
+  refine ⟨Program.fieldsOk_of_noTypes rfl, [pickWit.entryOut] ++ Ctx.prelude, ?_, ?_⟩
   · have hn : okJoin.nodes = [pickWit.f.toDecl] := rfl
-    rw [hn]
+    rw [Program.table_of_noTypes (p := okJoin) rfl, hn]
     refine Groups.cons1 (GroupTy.fn1_novars (Γ := Ctx.prelude) pickWit (by decide)
       ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_) (Groups.nil _)
     refine ⟨by decide, [.bool, .arr [.str] .unit .pure, .arr [.str] .unit .io], .arr [.str] .unit .io, .pure,
@@ -691,14 +716,15 @@ theorem okJoin_typed : okJoin.Typed := by
         (ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil)),
       RetTy.written _ _ _ rfl (by simp), rfl, ?_,
       Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit, rfl⟩
-    have flowFG : Flows okJoin.variance (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
+    have flowFG : Flows ({} : Table).variance (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
       Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit
-    have flowGG : Flows okJoin.variance (.arr [.str] .unit .io) (.arr [.str] .unit .io) :=
+    have flowGG : Flows ({} : Table).variance (.arr [.str] .unit .io) (.arr [.str] .unit .io) :=
       Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit
     exact HasType.ite _ _ _ _ _ _ _ _ _ _
       (HasType.var _ _ (.local .bool) _ rfl rfl) (HasType.var _ _ (.local _) _ rfl rfl)
       (HasType.var _ _ (.local _) _ rfl rfl) rfl (Join.mk _ _ _ flowFG flowGG)
-  · intro sg body hm
+  · rw [Program.table_of_noTypes (p := okJoin) rfl]
+    intro sg body hm
     simp [okJoin] at hm
     obtain ⟨rfl, rfl⟩ := hm
     refine ⟨.unit, rfl, Or.inl rfl, .unit, .io, ?_, Flows.unit⟩
@@ -720,9 +746,9 @@ def contraWit : FnWit :=
       (.arr [.arr [.str] .unit .pure] .unit .pure) .pure⟩⟩
 
 theorem okContra_typed : okContra.Typed := by
-  refine Program.typed_single_fn contraWit rfl (by simp [okContra]) (by decide)
+  refine Program.typed_single_fn contraWit rfl (by simp [okContra]) (by decide) rfl
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
-  have flowFG : Flows okContra.variance (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
+  have flowFG : Flows ({} : Table).variance (.arr [.str] .unit .pure) (.arr [.str] .unit .io) :=
     Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.str rfl Flows.unit
   refine ⟨by decide, [.arr [.arr [.str] .unit .io] .unit .pure], .arr [.arr [.str] .unit .pure] .unit .pure,
     .pure, .arr [.arr [.str] .unit .io] .unit .pure, .pure,
@@ -737,7 +763,12 @@ def okMain : Program :=
       (.app (.var "print_str") [.str "bye"]))]⟩
 
 theorem okMain_typed : okMain.Typed := by
-  refine ⟨Ctx.prelude, Groups.nil _, ?_⟩
+  refine ⟨Program.fieldsOk_of_noTypes rfl, Ctx.prelude, ?_, ?_⟩
+  · rw [Program.table_of_noTypes (p := okMain) rfl]
+    have hn : okMain.nodes = [] := rfl
+    rw [hn]
+    exact Groups.nil _
+  rw [Program.table_of_noTypes (p := okMain) rfl]
   intro sg body hm
   simp [okMain] at hm
   obtain ⟨rfl, rfl⟩ := hm
@@ -760,7 +791,7 @@ def idWitW : FnWit :=
     .arr [.skolem 0] (.skolem 0) .pure, ⟨1, .arr [.gen 0] (.gen 0) .pure⟩⟩
 
 theorem okFnGenW_typed : okFnGenW.Typed := by
-  refine Program.typed_nomain (hm := by simp [okFnGenW])
+  refine Program.typed_nomain (ht := rfl) (hm := by simp [okFnGenW])
     (Groups.cons1
       (GroupTy.fn1 (Γ := Ctx.prelude) idWitW (fun v _ => ⟨0, rfl⟩)
         (by have hv : idWitW.f.vars = ["a"] := by decide
@@ -807,7 +838,8 @@ def r5arity : Program :=
 
 theorem r5arity_rejected : ¬ r5arity.Typed := by
   intro h
-  obtain ⟨Γ, hg, hm⟩ := h
+  obtain ⟨_, Γ, hg, hm⟩ := h
+  rw [Program.table_of_noTypes (p := r5arity) rfl] at hg hm
   have hΓ : Γ = Ctx.prelude := Groups.nil_inv hg
   subst hΓ
   obtain ⟨r, -, -, tb, eb, hb, -⟩ :=
@@ -816,7 +848,7 @@ theorem r5arity_rejected : ¬ r5arity.Typed := by
   cases hs with
   | exprS _ _ _ _ t' _ _ h1 h2 =>
     obtain ⟨tf, ef, ts, ss, ce, εa, hf, har, hpeel, hargs, -, hε1⟩ := h1.app_inv
-    have := har "print_str" 1 ⟨0, .arr [.str] .unit .io⟩ rfl rfl
+    have := har.1 "print_str" 1 ⟨0, .arr [.str] .unit .io⟩ rfl rfl
     simp at this
 
 /-- `fn g(h: Int -> Int) -> Int = h()`: a value call with no arguments. Spec §7 rule 9 makes
@@ -832,7 +864,8 @@ theorem r5zero_rejected : ¬ r5zero.Typed := by
   cases hps with
   | written x a p prs ps' hel hrest =>
     cases hrest
-    have e1 : (Ty.arr [.int] .int .pure).elab σ = some (.arr [.int] .int .pure) := rfl
+    have e1 : (Ty.arr [.int] .int .pure).elab ({} : Table) σ =
+        some (.arr [.int] .int .pure) := rfl
     rw [e1] at hel
     obtain rfl := Option.some.inj hel
     simp [bindParams] at hbody
@@ -896,7 +929,7 @@ def retIOWit : FnWit :=
     ⟨0, mkArr [.int] (.arr [.int] .int .io) .pure⟩⟩
 
 theorem okRetIO_typed : okRetIO.Typed := by
-  refine Program.typed_single_fn retIOWit rfl (by simp [okRetIO]) (by decide)
+  refine Program.typed_single_fn retIOWit rfl (by simp [okRetIO]) (by decide) rfl
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   refine ⟨by decide, [.int], .arr [.int] .int .io, .pure, mkArr [.int] .int .pure, .pure,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil,
@@ -909,11 +942,13 @@ theorem okRetIO_typed : okRetIO.Typed := by
 /-- A call of a local at one type: the callee is a `local`, so no arity is declared. -/
 theorem localCall {Γ : Ctx} {f : Expr} {x : String} {args : List Expr} {ts ss : List Ty}
     {tf res : Ty} {ce εa : Eff} (hx : f = .var x) (hl : Γ.lookup x = some (.local tf))
-    (hp : Peel tf args.length ss res ce) (ha : HasExprs V Γ args ts εa) (hf : FlowsAll V ts ss) :
-    HasType V Γ (.app f args) res (Eff.pure.join (ce.join εa)) := by
+    (hp : Peel tf args.length ss res ce) (ha : HasExprs T Γ args ts εa)
+    (hf : FlowsAll T.variance ts ss) :
+    HasType T Γ (.app f args) res (Eff.pure.join (ce.join εa)) := by
   subst hx
   refine HasType.app Γ _ args tf .pure ts ss res ce εa (HasType.var _ _ (.local tf) _ hl rfl) ?_
     hp ha hf
+  refine ⟨?_, fun c ci hc _ => by cases hc⟩
   intro y k s hy hk
   injection hy with hy
   subst hy
@@ -930,7 +965,7 @@ def c9Wit : FnWit :=
     mkArr [.arr [] .int .pure] .int .pure, ⟨0, mkArr [.arr [] .int .pure] .int .pure⟩⟩
 
 theorem c9_typed : c9.Typed := by
-  refine Program.typed_single_fn c9Wit rfl (by simp [c9]) (by decide)
+  refine Program.typed_single_fn c9Wit rfl (by simp [c9]) (by decide) rfl
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   exact ⟨by decide, [.arr [] .int .pure], .int, .pure, .int, .pure,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl,
@@ -949,7 +984,7 @@ def c11Wit : FnWit :=
     ⟨0, mkArr [.arr [.str] .unit .io] .unit .io⟩⟩
 
 theorem c11_typed : c11.Typed := by
-  refine Program.typed_single_fn c11Wit rfl (by simp [c11]) (by decide)
+  refine Program.typed_single_fn c11Wit rfl (by simp [c11]) (by decide) rfl
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   exact ⟨by decide, [.arr [.str] .unit .io], .unit, .io, .unit, .io,
     ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil,
@@ -968,7 +1003,7 @@ def c15Wit : FnWit :=
     mkArr [.int] .int .pure, ⟨0, mkArr [.int] .int .pure⟩⟩
 
 theorem c15_typed : c15.Typed := by
-  refine Program.typed_single_fn c15Wit rfl (by simp [c15]) (by decide)
+  refine Program.typed_single_fn c15Wit rfl (by simp [c15]) (by decide) rfl
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   exact ⟨by decide, [.int], .int, .pure, .int, .pure, ParamsTy.omitted _ _ _ _ rfl ParamsTy.nil,
     RetTy.written _ _ _ rfl (by simp), rfl, HasType.var _ _ (.local .int) _ rfl rfl, Flows.int,
@@ -988,7 +1023,7 @@ def c8Wit : FnWit :=
       .pure⟩⟩
 
 theorem c8_typed : c8.Typed := by
-  refine Program.typed_single_fn c8Wit rfl (by simp [c8]) (by decide)
+  refine Program.typed_single_fn c8Wit rfl (by simp [c8]) (by decide) rfl
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   exact ⟨by decide, [.arr [.arr [.str] .unit .pure] .unit .pure, .arr [.str] .unit .pure], .unit, .pure,
     .unit,
@@ -1013,10 +1048,10 @@ def c56Wit : FnWit :=
     .arr [] (.tup [.int, .int]) .pure, ⟨0, .arr [] (.tup [.int, .int]) .pure⟩⟩
 
 theorem c56_typed : c56.Typed := by
-  refine Program.typed_single_fn c56Wit rfl (by simp [c56]) (by decide)
+  refine Program.typed_single_fn c56Wit rfl (by simp [c56]) (by decide) rfl
     ⟨by decide, by decide, [], rfl, by decide, rfl⟩ ?_
   have call : ∀ n : Nat,
-      HasType c56.variance
+      HasType ({} : Table)
         (("id", Binding.local (.arr [.int] .int .pure)) :: [c56Wit.entryIn] ++ Ctx.prelude)
       (.app (.var "id") [.int n]) .int .pure := fun n =>
     localCall (x := "id") rfl rfl (Peel.exact [.int] .int .pure)
@@ -1038,7 +1073,7 @@ def c5 : Program :=
   ⟨[.letD "shout" none (.lam "s" none (.app (.var "print_str") [.var "s"]))]⟩
 
 theorem c5_typed : c5.Typed := by
-  refine Program.typed_nomain (hm := by simp [c5])
+  refine Program.typed_nomain (ht := rfl) (hm := by simp [c5])
     (Groups.cons1
       (GroupTy.letG _ "shout" none _ (mkArr [.str] .unit .io) ⟨0, mkArr [.str] .unit .io⟩ ?lam
         trivial
@@ -1058,10 +1093,12 @@ def okLetAnnIO : Program :=
     .mainFn (some (.unit, .io)) .unit]⟩
 
 theorem okLetAnnIO_typed : okLetAnnIO.Typed := by
-  have hA : Flows okLetAnnIO.variance (.arr [.int] .int .pure) (.arr [.int] .int .pure) :=
+  have hA : Flows ({} : Table).variance (.arr [.int] .int .pure) (.arr [.int] .int .pure) :=
     Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.int rfl Flows.int
-  refine ⟨("f", .val ⟨0, .arr [.arr [.int] .int .pure, .int] .int .pure⟩) :: Ctx.prelude, ?_, ?_⟩
-  · refine Groups.cons1
+  refine ⟨Program.fieldsOk_of_noTypes rfl,
+    ("f", .val ⟨0, .arr [.arr [.int] .int .pure, .int] .int .pure⟩) :: Ctx.prelude, ?_, ?_⟩
+  · rw [Program.table_of_noTypes (p := okLetAnnIO) rfl]
+    refine Groups.cons1
       (GroupTy.letG _ "f" _ _ (.arr [.arr [.int] .int .pure, .int] .int .pure)
         ⟨0, .arr [.arr [.int] .int .pure, .int] .int .pure⟩ ?lam ?ann
         ⟨rfl, rfl, [], rfl, by decide, rfl⟩ (Or.inl rfl))
@@ -1073,10 +1110,419 @@ theorem okLetAnnIO_typed : okLetAnnIO.Typed := by
       refine ⟨fun _ => .arr [.int] .int .pure,
         .arr [.arr [.int] .int .pure] (.arr [.int] .int .pure) .io, fun _ => rfl, rfl, ?_⟩
       exact Flows.arr _ _ _ _ _ _ _ _ rfl rfl hA rfl hA
-  · intro sg body hm
+  · rw [Program.table_of_noTypes (p := okLetAnnIO) rfl]
+    intro sg body hm
     simp [okLetAnnIO] at hm
     obtain ⟨rfl, rfl⟩ := hm
     exact ⟨.unit, rfl, Or.inl rfl, .unit, .pure, HasType.unit _, Flows.unit⟩
+
+/-! ### Constructors and `match` (spec §5.3, §5.5, §7 rules 5 to 7)
+
+`type Shape = | Circle(Int) | Dot` and `type Pair = | Pair(Shape, Shape)`, with one `fn` each.
+`shapeTable` is the judgment's reading of the two declarations (`Program.table`, by `rfl`). The
+coverage and reachability premises of `match` are decided by the kernel (`decide +kernel`: `covers`
+recurses on the patterns' size, which the elaborator's reducer does not unfold). -/
+
+def shapeDecls : List Decl :=
+  [.typeD "Shape" [] [("Circle", [.int]), ("Dot", [])],
+   .typeD "Pair" [] [("Pair", [.adt "Shape" [], .adt "Shape" []])]]
+
+def ciCircle : CtorInfo := { name := "Circle", ty := "Shape", nparams := 0, fields := [.int] }
+def ciDot : CtorInfo := { name := "Dot", ty := "Shape", nparams := 0, fields := [] }
+def ciPair : CtorInfo :=
+  { name := "Pair", ty := "Pair", nparams := 0, fields := [.adt "Shape" [], .adt "Shape" []] }
+
+def shapeTable : Table :=
+  { types := [{ name := "Shape", nparams := 0, ctors := ["Circle", "Dot"], vars := [] },
+              { name := "Pair", nparams := 0, ctors := ["Pair"], vars := [] }],
+    ctors := [ciCircle, ciDot, ciPair] }
+
+/-- `fn f() -> Shape = Circle(1)`: a constructor call (spec §5.3, §7 rule 7). -/
+def okCtorCall : Program :=
+  ⟨shapeDecls ++ [.fn "f" [] (some (.adt "Shape" [], .pure)) (.app (.ctor "Circle") [.int 1])]⟩
+
+theorem okCtorCall_table : okCtorCall.table = shapeTable := rfl
+
+def ctorCallWit : FnWit :=
+  ⟨⟨"f", [], some (.adt "Shape" [], .pure), .app (.ctor "Circle") [.int 1]⟩, fun _ => .unit,
+    .arr [] (.adt "Shape" []) .pure, ⟨0, .arr [] (.adt "Shape" []) .pure⟩⟩
+
+theorem okCtorCall_typed : okCtorCall.Typed := by
+  have hv : ctorCallWit.f.vars = [] := by decide
+  refine Program.typed_single_fn_in okCtorCall_table (Program.fieldsOk_of_check (by rfl))
+    ctorCallWit rfl (by simp [okCtorCall, shapeDecls]) (by simp [hv]) (by simp [hv])
+    ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?_
+  refine ⟨by decide, [], .adt "Shape" [], .pure, .adt "Shape" [], .pure, ParamsTy.nil,
+    RetTy.written _ _ _ rfl (by simp), rfl, ?_, Flows.adt_nil _, rfl⟩
+  exact HasType.app _ (.ctor "Circle") [.int 1] (.arr [.int] (.adt "Shape" []) .pure) .pure
+    [.int] [.int] (.adt "Shape" []) .pure .pure
+    (HasType.ctor _ "Circle" ciCircle [] rfl rfl (by simp))
+    (ArityOk.ctor (ci := ciCircle) rfl rfl)
+    (Peel.exact [.int] (.adt "Shape" []) .pure)
+    (HasExprs.cons _ _ _ _ _ _ _ (HasType.int _ 1) (HasExprs.nil _))
+    (FlowsAll.cons _ _ _ _ Flows.int FlowsAll.nil)
+
+/-- `fn f() -> (Shape, Int -> Shape) = (Dot, Circle)`: a nullary constructor is a value, any other
+one named bare is a function value (spec §5.3). -/
+def okCtorBare : Program :=
+  ⟨shapeDecls ++ [.fn "f" []
+    (some (.tup [.adt "Shape" [], .arr [.int] (.adt "Shape" []) .pure], .pure))
+    (.tup [.ctor "Dot", .ctor "Circle"])]⟩
+
+theorem okCtorBare_table : okCtorBare.table = shapeTable := rfl
+
+def ctorBareWit : FnWit :=
+  ⟨⟨"f", [], some (.tup [.adt "Shape" [], .arr [.int] (.adt "Shape" []) .pure], .pure),
+      .tup [.ctor "Dot", .ctor "Circle"]⟩, fun _ => .unit,
+    .arr [] (.tup [.adt "Shape" [], .arr [.int] (.adt "Shape" []) .pure]) .pure,
+    ⟨0, .arr [] (.tup [.adt "Shape" [], .arr [.int] (.adt "Shape" []) .pure]) .pure⟩⟩
+
+theorem okCtorBare_typed : okCtorBare.Typed := by
+  have hv : ctorBareWit.f.vars = [] := by decide
+  refine Program.typed_single_fn_in okCtorBare_table (Program.fieldsOk_of_check (by rfl))
+    ctorBareWit rfl (by simp [okCtorBare, shapeDecls]) (by simp [hv]) (by simp [hv])
+    ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?_
+  refine ⟨by decide, [], .tup [.adt "Shape" [], .arr [.int] (.adt "Shape" []) .pure], .pure,
+    .tup [.adt "Shape" [], .arr [.int] (.adt "Shape" []) .pure], .pure, ParamsTy.nil,
+    RetTy.written _ _ _ rfl (by simp), rfl, ?_, ?_, rfl⟩
+  · exact HasType.tup _ _ [.adt "Shape" [], .arr [.int] (.adt "Shape" []) .pure] .pure
+      (HasExprs.cons _ _ _ _ _ _ _ (HasType.ctor _ "Dot" ciDot [] rfl rfl (by simp))
+        (HasExprs.cons _ _ _ _ _ _ _ (HasType.ctor _ "Circle" ciCircle [] rfl rfl (by simp))
+          (HasExprs.nil _)))
+  · exact Flows.tup _ _ (FlowsAll.cons _ _ _ _ (Flows.adt_nil _)
+      (FlowsAll.cons _ _ _ _
+        (Flows.arr _ _ _ _ _ _ _ _ rfl rfl Flows.int rfl (Flows.adt_nil _)) FlowsAll.nil))
+
+/-- `fn first(p: Pair) -> Int = match p with | Pair(Circle(n), _) -> n | Pair(Dot, _) -> 0`: a
+nested constructor pattern; the sub-patterns at each field cover the field's type (spec §5.5). -/
+def okNested : Program :=
+  ⟨shapeDecls ++ [.fn "first" [("p", some (.adt "Pair" []))] (some (.int, .pure))
+    (.matchE (.var "p")
+      [(.ctor "Pair" [.ctor "Circle" [.var "n"], .wild], .var "n"),
+       (.ctor "Pair" [.ctor "Dot" [], .wild], .int 0)])]⟩
+
+theorem okNested_table : okNested.table = shapeTable := rfl
+
+def nestedWit : FnWit :=
+  ⟨⟨"first", [("p", some (.adt "Pair" []))], some (.int, .pure),
+      .matchE (.var "p")
+        [(.ctor "Pair" [.ctor "Circle" [.var "n"], .wild], .var "n"),
+         (.ctor "Pair" [.ctor "Dot" [], .wild], .int 0)]⟩, fun _ => .unit,
+    .arr [.adt "Pair" []] .int .pure, ⟨0, .arr [.adt "Pair" []] .int .pure⟩⟩
+
+theorem okNested_typed : okNested.Typed := by
+  have hv : nestedWit.f.vars = [] := by decide
+  refine Program.typed_single_fn_in okNested_table (Program.fieldsOk_of_check (by rfl))
+    nestedWit rfl (by simp [okNested, shapeDecls]) (by simp [hv]) (by simp [hv])
+    ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?_
+  refine ⟨by decide, [.adt "Pair" []], .int, .pure, .int, .pure,
+    ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl, ?_,
+    Flows.int, rfl⟩
+  refine HasType.matchE _ (.var "p") _ (.adt "Pair" []) .pure .int .pure
+    (HasType.var _ _ (.local _) _ rfl rfl) (by simp) (by decide +kernel) (by decide +kernel) rfl ?_
+  refine ArmsTy.first _ _ _ _ _ _ _ _ [("n", .int)] .int .pure ?_
+    (by simp [Pat.vars, Pat.varsList]) (HasType.var _ _ (.local .int) _ rfl rfl) ?_
+  · exact PatOk.ctor "Pair" _ _ ciPair [] [("n", .int)] rfl rfl rfl (by simp) (Flows.adt_nil _)
+      (PatsOk.cons _ _ (.adt "Shape" []) _ [("n", .int)] []
+        (PatOk.ctor "Circle" _ _ ciCircle [] [("n", .int)] rfl rfl rfl (by simp)
+          (Flows.adt_nil _)
+          (PatsOk.cons _ _ .int _ [("n", .int)] [] (PatOk.var _ _) PatsOk.nil))
+        (PatsOk.cons _ _ (.adt "Shape" []) _ [] [] (PatOk.wild _) PatsOk.nil))
+  · refine ArmsTy.next _ _ _ _ _ .int _ _ _ [] .int .int .pure ?_
+      (by simp [Pat.vars, Pat.varsList]) (HasType.int _ 0) rfl
+      (Join.mk _ _ _ Flows.int Flows.int) (ArmsTy.nil _ _ _ _)
+    exact PatOk.ctor "Pair" _ _ ciPair [] [] rfl rfl rfl (by simp) (Flows.adt_nil _)
+      (PatsOk.cons _ _ (.adt "Shape" []) _ [] []
+        (PatOk.ctor "Dot" _ _ ciDot [] [] rfl rfl rfl (by simp) (Flows.adt_nil _) PatsOk.nil)
+        (PatsOk.cons _ _ (.adt "Shape" []) _ [] [] (PatOk.wild _) PatsOk.nil))
+
+/-! ### A type with a parameter
+
+`type Opt a = | Some(a) | None`. Its parameter is read as covariant from the fields (spec §7
+rule 8), so `optTable.variance "Opt" 0` is `.co`. -/
+
+def optDecls : List Decl := [.typeD "Opt" ["a"] [("Some", [.named "a"]), ("None", [])]]
+
+def ciSome : CtorInfo := { name := "Some", ty := "Opt", nparams := 1, fields := [.gen 0] }
+def ciNone : CtorInfo := { name := "None", ty := "Opt", nparams := 1, fields := [] }
+
+def optTable : Table :=
+  { types := [{ name := "Opt", nparams := 1, ctors := ["Some", "None"], vars := [.co] }],
+    ctors := [ciSome, ciNone] }
+
+/-- `fn keep(o: Opt a) -> Opt a = match o with | Some(x) -> Some(x) | None -> None`: the
+constructors and the patterns are used at the rigid `a` (spec §7 rules 7 and 15), and the two
+branches join at `Opt a`. -/
+def okKeep : Program :=
+  ⟨optDecls ++ [.fn "keep" [("o", some (.adt "Opt" [.named "a"]))]
+    (some (.adt "Opt" [.named "a"], .pure))
+    (.matchE (.var "o")
+      [(.ctor "Some" [.var "x"], .app (.ctor "Some") [.var "x"]),
+       (.ctor "None" [], .ctor "None")])]⟩
+
+theorem okKeep_table : okKeep.table = optTable := rfl
+
+def keepWit : FnWit :=
+  ⟨⟨"keep", [("o", some (.adt "Opt" [.named "a"]))], some (.adt "Opt" [.named "a"], .pure),
+      .matchE (.var "o")
+        [(.ctor "Some" [.var "x"], .app (.ctor "Some") [.var "x"]),
+         (.ctor "None" [], .ctor "None")]⟩, fun _ => .skolem 0,
+    .arr [.adt "Opt" [.skolem 0]] (.adt "Opt" [.skolem 0]) .pure,
+    ⟨1, .arr [.adt "Opt" [.gen 0]] (.adt "Opt" [.gen 0]) .pure⟩⟩
+
+theorem okKeep_typed : okKeep.Typed := by
+  have hv : keepWit.f.vars = ["a"] := by decide
+  refine Program.typed_single_fn_in okKeep_table (Program.fieldsOk_of_check (by rfl))
+    keepWit rfl (by simp [okKeep, optDecls]) (fun v _ => ⟨0, rfl⟩) (by rw [hv]; simp)
+    ⟨rfl, rfl, [0], rfl, by decide, rfl⟩ ?_
+  have hF : Flows optTable.variance (.adt "Opt" [.skolem 0]) (.adt "Opt" [.skolem 0]) :=
+    Flows.adt_one_co rfl (Flows.skolem 0)
+  refine ⟨by decide, [.adt "Opt" [.skolem 0]], .adt "Opt" [.skolem 0], .pure,
+    .adt "Opt" [.skolem 0], .pure, ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil,
+    RetTy.written _ _ _ rfl (by simp), rfl, ?_, hF, rfl⟩
+  refine HasType.matchE _ (.var "o") _ (.adt "Opt" [.skolem 0]) .pure (.adt "Opt" [.skolem 0]) .pure
+    (HasType.var _ _ (.local _) _ rfl rfl) (by simp) (by decide +kernel) (by decide +kernel) rfl ?_
+  refine ArmsTy.first _ _ _ _ _ _ _ _ [("x", .skolem 0)] (.adt "Opt" [.skolem 0]) .pure ?_
+    (by simp [Pat.vars, Pat.varsList]) ?_ ?_
+  · exact PatOk.ctor "Some" _ _ ciSome [.skolem 0] [("x", .skolem 0)] rfl rfl rfl
+      (by simp [Ty.Solved, Ty.ok]) hF
+      (PatsOk.cons _ _ (.skolem 0) _ [("x", .skolem 0)] [] (PatOk.var _ _) PatsOk.nil)
+  · exact HasType.app _ (.ctor "Some") [.var "x"] (.arr [.skolem 0] (.adt "Opt" [.skolem 0]) .pure)
+      .pure [.skolem 0] [.skolem 0] (.adt "Opt" [.skolem 0]) .pure .pure
+      (HasType.ctor _ "Some" ciSome [.skolem 0] rfl rfl (by simp [Ty.Solved, Ty.ok]))
+      (ArityOk.ctor (ci := ciSome) rfl rfl)
+      (Peel.exact [.skolem 0] (.adt "Opt" [.skolem 0]) .pure)
+      (HasExprs.cons _ _ _ _ _ _ _ (HasType.var _ _ (.local (.skolem 0)) _ rfl rfl)
+        (HasExprs.nil _))
+      (FlowsAll.cons _ _ _ _ (Flows.skolem 0) FlowsAll.nil)
+  · refine ArmsTy.next _ _ _ _ _ (.adt "Opt" [.skolem 0]) _ _ _ [] (.adt "Opt" [.skolem 0])
+      (.adt "Opt" [.skolem 0]) .pure ?_ (by simp [Pat.vars, Pat.varsList])
+      (HasType.ctor _ "None" ciNone [.skolem 0] rfl rfl (by simp [Ty.Solved, Ty.ok])) rfl
+      (Join.mk _ _ _ hF hF) (ArmsTy.nil _ _ _ _)
+    exact PatOk.ctor "None" _ _ ciNone [.skolem 0] [] rfl rfl rfl
+      (by simp [Ty.Solved, Ty.ok]) hF PatsOk.nil
+
+/-- `fn get(o: Opt Int) -> Int = match o with | Some(x) -> x | None -> 0`: the control for
+`rNonExh`, `rUnreach` and `rCtorArity`, which each change one thing in it. -/
+def okGet : Program :=
+  ⟨optDecls ++ [.fn "get" [("o", some (.adt "Opt" [.int]))] (some (.int, .pure))
+    (.matchE (.var "o")
+      [(.ctor "Some" [.var "x"], .var "x"), (.ctor "None" [], .int 0)])]⟩
+
+theorem okGet_table : okGet.table = optTable := rfl
+
+def getWit : FnWit :=
+  ⟨⟨"get", [("o", some (.adt "Opt" [.int]))], some (.int, .pure),
+      .matchE (.var "o")
+        [(.ctor "Some" [.var "x"], .var "x"), (.ctor "None" [], .int 0)]⟩, fun _ => .unit,
+    .arr [.adt "Opt" [.int]] .int .pure, ⟨0, .arr [.adt "Opt" [.int]] .int .pure⟩⟩
+
+theorem okGet_typed : okGet.Typed := by
+  have hv : getWit.f.vars = [] := by decide
+  refine Program.typed_single_fn_in okGet_table (Program.fieldsOk_of_check (by rfl))
+    getWit rfl (by simp [okGet, optDecls]) (by simp [hv]) (by simp [hv])
+    ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?_
+  have hF : Flows optTable.variance (.adt "Opt" [.int]) (.adt "Opt" [.int]) :=
+    Flows.adt_one_co rfl Flows.int
+  refine ⟨by decide, [.adt "Opt" [.int]], .int, .pure, .int, .pure,
+    ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl, ?_,
+    Flows.int, rfl⟩
+  refine HasType.matchE _ (.var "o") _ (.adt "Opt" [.int]) .pure .int .pure
+    (HasType.var _ _ (.local _) _ rfl rfl) (by simp) (by decide +kernel) (by decide +kernel) rfl ?_
+  refine ArmsTy.first _ _ _ _ _ _ _ _ [("x", .int)] .int .pure ?_
+    (by simp [Pat.vars, Pat.varsList]) (HasType.var _ _ (.local .int) _ rfl rfl) ?_
+  · exact PatOk.ctor "Some" _ _ ciSome [.int] [("x", .int)] rfl rfl rfl
+      (by simp [Ty.Solved, Ty.ok]) hF
+      (PatsOk.cons _ _ .int _ [("x", .int)] [] (PatOk.var _ _) PatsOk.nil)
+  · refine ArmsTy.next _ _ _ _ _ .int _ _ _ [] .int .int .pure ?_
+      (by simp [Pat.vars, Pat.varsList]) (HasType.int _ 0) rfl
+      (Join.mk _ _ _ Flows.int Flows.int) (ArmsTy.nil _ _ _ _)
+    exact PatOk.ctor "None" _ _ ciNone [.int] [] rfl rfl rfl
+      (by simp [Ty.Solved, Ty.ok]) hF PatsOk.nil
+
+/-! ### Rejected: `match` and constructors (spec §5.5, §5.3) -/
+
+/-- `fn get(o: Opt Int) -> Int = match o with | Some(x) -> x`: no branch for `None`. Twin:
+`okGet`. -/
+def rNonExh : Program :=
+  ⟨optDecls ++ [.fn "get" [("o", some (.adt "Opt" [.int]))] (some (.int, .pure))
+    (.matchE (.var "o") [(.ctor "Some" [.var "x"], .var "x")])]⟩
+
+theorem rNonExh_table : rNonExh.table = optTable := rfl
+
+theorem rNonExh_rejected : ¬ rNonExh.Typed := by
+  intro h
+  obtain ⟨σ, τ, sc, hsk, hnd, hmem⟩ := single_fn_inv_in rNonExh_table rfl h
+  obtain ⟨_, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ := hmem
+  cases hps with
+  | written x a p prs ps' hel hrest =>
+    cases hrest
+    have e1 : Ty.elab optTable σ (.adt "Opt" [.int]) = some (.adt "Opt" [.int]) := rfl
+    rw [e1] at hel
+    obtain rfl := Option.some.inj hel
+    simp [bindParams] at hbody
+    obtain ⟨ts, es, ea, hs, hne, hcov, hunr, hsol, harms, hε⟩ := hbody.matchE_inv
+    obtain ⟨b', hl, hi, -⟩ := hs.var_inv
+    simp [List.lookup] at hl
+    subst hl
+    simp [Binding.Inst] at hi
+    subst hi
+    exact absurd hcov (by decide +kernel)
+
+/-- `fn get(o: Opt Int) -> Int = match o with | _ -> 0 | Some(x) -> x`: the second branch is
+shadowed by the catch-all. Twin: `okGet`. -/
+def rUnreach : Program :=
+  ⟨optDecls ++ [.fn "get" [("o", some (.adt "Opt" [.int]))] (some (.int, .pure))
+    (.matchE (.var "o") [(.wild, .int 0), (.ctor "Some" [.var "x"], .var "x")])]⟩
+
+theorem rUnreach_table : rUnreach.table = optTable := rfl
+
+theorem rUnreach_rejected : ¬ rUnreach.Typed := by
+  intro h
+  obtain ⟨σ, τ, sc, hsk, hnd, hmem⟩ := single_fn_inv_in rUnreach_table rfl h
+  obtain ⟨_, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ := hmem
+  cases hps with
+  | written x a p prs ps' hel hrest =>
+    cases hrest
+    have e1 : Ty.elab optTable σ (.adt "Opt" [.int]) = some (.adt "Opt" [.int]) := rfl
+    rw [e1] at hel
+    obtain rfl := Option.some.inj hel
+    simp [bindParams] at hbody
+    obtain ⟨ts, es, ea, hs, hne, hcov, hunr, hsol, harms, hε⟩ := hbody.matchE_inv
+    obtain ⟨b', hl, hi, -⟩ := hs.var_inv
+    simp [List.lookup] at hl
+    subst hl
+    simp [Binding.Inst] at hi
+    subst hi
+    exact absurd hunr (by decide +kernel)
+
+/-- `fn get(o: Opt Int) -> Int = match o with | Some(x, y) -> x | None -> 0`: `Some` has one
+field (spec §5.3). Twin: `okGet`. -/
+def rCtorArity : Program :=
+  ⟨optDecls ++ [.fn "get" [("o", some (.adt "Opt" [.int]))] (some (.int, .pure))
+    (.matchE (.var "o")
+      [(.ctor "Some" [.var "x", .var "y"], .var "x"), (.ctor "None" [], .int 0)])]⟩
+
+theorem rCtorArity_table : rCtorArity.table = optTable := rfl
+
+theorem rCtorArity_rejected : ¬ rCtorArity.Typed := by
+  intro h
+  obtain ⟨σ, τ, sc, hsk, hnd, hmem⟩ := single_fn_inv_in rCtorArity_table rfl h
+  obtain ⟨_, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ := hmem
+  cases hps with
+  | written x a p prs ps' hel hrest =>
+    cases hrest
+    simp [bindParams] at hbody
+    obtain ⟨ts, es, ea, hs, hne, hcov, hunr, hsol, harms, hε⟩ := hbody.matchE_inv
+    cases harms with
+    | first _ _ p0 e0 arms0 _ _ _ bs t ef hp hnd' hb' hrest' =>
+      cases hp with
+      | ctor _ _ _ ci ms bs' hc hlen hms hmsol hfl hsub =>
+        have e2 : optTable.ctor? "Some" = some ciSome := rfl
+        rw [e2] at hc
+        obtain rfl := Option.some.inj hc
+        simp [ciSome] at hlen
+
+/-- `fn f(p: (Int, Int)) -> Int = match p with | (a, a) -> a`: `a` is bound twice in one pattern
+(spec §5.5). Twin: `okTup`. -/
+def rDupBinder : Program :=
+  ⟨[.fn "f" [("p", some (.tup [.int, .int]))] (some (.int, .pure))
+    (.matchE (.var "p") [(.tup [.var "a", .var "a"], .var "a")])]⟩
+
+theorem rDupBinder_rejected : ¬ rDupBinder.Typed := by
+  intro h
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+    single_fn_inv h
+  cases hps with
+  | written x a p prs ps' hel hrest =>
+    cases hrest
+    have e1 : Ty.elab ({} : Table) σ (.tup [.int, .int]) = some (.tup [.int, .int]) := rfl
+    rw [e1] at hel
+    obtain rfl := Option.some.inj hel
+    simp [bindParams] at hbody
+    obtain ⟨ts, es, ea, hs, hne, hcov, hunr, hsol, harms, hε⟩ := hbody.matchE_inv
+    cases harms with
+    | first _ _ p0 e0 arms0 _ _ _ bs t ef hp hnd' hb' hrest' =>
+      simp [Pat.vars, Pat.varsList] at hnd'
+
+/-- `fn f(p: (Int, Int)) -> Int = match p with | (a, b) -> a`: the twin of `rDupBinder`. -/
+def okTup : Program :=
+  ⟨[.fn "f" [("p", some (.tup [.int, .int]))] (some (.int, .pure))
+    (.matchE (.var "p") [(.tup [.var "a", .var "b"], .var "a")])]⟩
+
+def tupWit : FnWit :=
+  ⟨⟨"f", [("p", some (.tup [.int, .int]))], some (.int, .pure),
+      .matchE (.var "p") [(.tup [.var "a", .var "b"], .var "a")]⟩, fun _ => .unit,
+    .arr [.tup [.int, .int]] .int .pure, ⟨0, .arr [.tup [.int, .int]] .int .pure⟩⟩
+
+theorem okTup_typed : okTup.Typed := by
+  refine Program.typed_single_fn tupWit rfl (by simp [okTup]) (by decide) rfl
+    ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?_
+  have hF : Flows ({} : Table).variance (.tup [.int, .int]) (.tup [.int, .int]) :=
+    Flows.tup _ _ (FlowsAll.cons _ _ _ _ Flows.int (FlowsAll.cons _ _ _ _ Flows.int FlowsAll.nil))
+  refine ⟨by decide, [.tup [.int, .int]], .int, .pure, .int, .pure,
+    ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl, ?_,
+    Flows.int, rfl⟩
+  refine HasType.matchE _ (.var "p") _ (.tup [.int, .int]) .pure .int .pure
+    (HasType.var _ _ (.local _) _ rfl rfl) (by simp) (by decide +kernel) (by decide +kernel) rfl ?_
+  refine ArmsTy.first _ _ _ _ _ _ _ _ [("a", .int), ("b", .int)] .int .pure ?_
+    (by simp [Pat.vars, Pat.varsList])
+    (HasType.var _ _ (.local .int) _ (by simp [bindParams, List.lookup]) rfl) ?_
+  · exact PatOk.tup _ _ [.int, .int] [("a", .int), ("b", .int)] (by simp [Ty.Solved, Ty.ok]) hF
+      (PatsOk.cons _ _ .int _ [("a", .int)] [("b", .int)] (PatOk.var _ _)
+        (PatsOk.cons _ _ .int _ [("b", .int)] [] (PatOk.var _ _) PatsOk.nil))
+  · exact ArmsTy.nil _ _ _ _
+
+/-- `fn f(x: Opt Int) -> Int = 0` with `Opt` declared: the control for `rUnknownType` and
+`rKind`. -/
+def okDecl : Program :=
+  ⟨optDecls ++ [.fn "f" [("x", some (.adt "Opt" [.int]))] (some (.int, .pure)) (.int 0)]⟩
+
+theorem okDecl_table : okDecl.table = optTable := rfl
+
+def declWit : FnWit :=
+  ⟨⟨"f", [("x", some (.adt "Opt" [.int]))], some (.int, .pure), .int 0⟩, fun _ => .unit,
+    .arr [.adt "Opt" [.int]] .int .pure, ⟨0, .arr [.adt "Opt" [.int]] .int .pure⟩⟩
+
+theorem okDecl_typed : okDecl.Typed := by
+  have hv : declWit.f.vars = [] := by decide
+  refine Program.typed_single_fn_in okDecl_table (Program.fieldsOk_of_check (by rfl))
+    declWit rfl (by simp [okDecl, optDecls]) (by simp [hv]) (by simp [hv])
+    ⟨rfl, rfl, [], rfl, by decide, rfl⟩ ?_
+  exact ⟨by decide, [.adt "Opt" [.int]], .int, .pure, .int, .pure,
+    ParamsTy.written _ _ _ _ _ rfl ParamsTy.nil, RetTy.written _ _ _ rfl (by simp), rfl,
+    HasType.int _ 0, Flows.int, rfl⟩
+
+/-- `fn f(x: Opt Int) -> Int = 0` with no `type Opt`: an undeclared type name (spec §5.6). Twin:
+`okDecl`. -/
+def rUnknownType : Program :=
+  ⟨[.fn "f" [("x", some (.adt "Opt" [.int]))] (some (.int, .pure)) (.int 0)]⟩
+
+theorem rUnknownType_rejected : ¬ rUnknownType.Typed := by
+  intro h
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+    single_fn_inv h
+  cases hps with
+  | written x a p prs ps' hel hrest =>
+    have e1 : Ty.elab ({} : Table) σ (.adt "Opt" [.int]) = none := rfl
+    rw [e1] at hel
+    cases hel
+
+/-- `fn f(x: Opt Int Int) -> Int = 0`: `Opt` takes one argument (spec §8.5.1). Twin: `okDecl`. -/
+def rKind : Program :=
+  ⟨optDecls ++ [.fn "f" [("x", some (.adt "Opt" [.int, .int]))] (some (.int, .pure)) (.int 0)]⟩
+
+theorem rKind_table : rKind.table = optTable := rfl
+
+theorem rKind_rejected : ¬ rKind.Typed := by
+  intro h
+  obtain ⟨σ, τ, sc, hsk, hnd, hmem⟩ := single_fn_inv_in rKind_table rfl h
+  obtain ⟨_, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ := hmem
+  cases hps with
+  | written x a p prs ps' hel hrest =>
+    have e1 : Ty.elab optTable σ (.adt "Opt" [.int, .int]) = none := rfl
+    rw [e1] at hel
+    cases hel
 
 /-! ### The checker agrees on every program above, except one -/
 
@@ -1119,6 +1565,20 @@ open SproutCore.Tests
 #guard rejects r5zero
 
 #guard accepts okRetIO
+
+#guard accepts okCtorCall
+#guard accepts okCtorBare
+#guard accepts okNested
+#guard accepts okKeep
+#guard accepts okGet
+#guard accepts okTup
+#guard accepts okDecl
+#guard rejects rNonExh
+#guard rejects rUnreach
+#guard rejects rCtorArity
+#guard rejects rDupBinder
+#guard rejects rUnknownType
+#guard rejects rKind
 
 end agree
 

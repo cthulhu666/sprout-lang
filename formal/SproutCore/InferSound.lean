@@ -8,7 +8,7 @@ import SproutCore.SolvesExists
 theorem infer_sound_run : s.WF → s.NF → Env.WF s.sz env → Env.NF env → e.Src → e.Surf →
     (infer {} env e).go n s = .ok ((t, ε), s') →
     Ext s s' ∧ s'.WF ∧ s'.NF ∧ Ty.WF s'.sz 0 t ∧ t.NF ∧
-      ∀ θ, Solves θ s' → HasType VTab.inv (Env.app θ env) e (Ty.app θ t) ε
+      ∀ θ, Solves θ s' → HasType ({} : Table) (Env.app θ env) e (Ty.app θ t) ε
 ```
 Every grounding that solves the final state types the expression: Naraschewski and Nipkow's
 Algorithm W soundness shape. The state also only grew and stayed well formed, the type is in range,
@@ -36,34 +36,34 @@ open Judgment
 
 set_option linter.unusedVariables false
 
-variable {V : VTab}
+variable {T : Table}
 
 /-! ### The two passes over a call's arguments, as relations -/
 
 /-- What the first pass guarantees. A lambda is skipped (`none`); a plain argument has a type that
 flows into its slot, and the effects of the plain arguments are joined. -/
-inductive PlainRel (V : VTab) (Γ : Ctx) : List Expr → List Ty → List (Option Ty) → Eff → Prop
-  | nil : PlainRel V Γ [] [] [] .pure
+inductive PlainRel (T : Table) (Γ : Ctx) : List Expr → List Ty → List (Option Ty) → Eff → Prop
+  | nil : PlainRel T Γ [] [] [] .pure
   | lam (a : Expr) (as : List Expr) (s : Ty) (ss : List Ty) (os : List (Option Ty)) (εp : Eff) :
-      isLam a = true → PlainRel V Γ as ss os εp → PlainRel V Γ (a :: as) (s :: ss) (none :: os) εp
+      isLam a = true → PlainRel T Γ as ss os εp → PlainRel T Γ (a :: as) (s :: ss) (none :: os) εp
   | plain (a : Expr) (as : List Expr) (s : Ty) (ss : List Ty) (t : Ty) (ε : Eff)
       (os : List (Option Ty)) (εp : Eff) :
-      isLam a = false → HasType V Γ a t ε → Flows V t s → PlainRel V Γ as ss os εp →
-      PlainRel V Γ (a :: as) (s :: ss) (some t :: os) (ε.join εp)
+      isLam a = false → HasType T Γ a t ε → Flows T.variance t s → PlainRel T Γ as ss os εp →
+      PlainRel T Γ (a :: as) (s :: ss) (some t :: os) (ε.join εp)
 
 /-- What the second pass guarantees: each lambda has a type that flows into its slot. -/
-inductive LamRel (V : VTab) (Γ : Ctx) : List Expr → List Ty → List (Option Ty) → Prop
-  | nil : LamRel V Γ [] [] []
+inductive LamRel (T : Table) (Γ : Ctx) : List Expr → List Ty → List (Option Ty) → Prop
+  | nil : LamRel T Γ [] [] []
   | plain (a : Expr) (as : List Expr) (s : Ty) (ss : List Ty) (os : List (Option Ty)) :
-      isLam a = false → LamRel V Γ as ss os → LamRel V Γ (a :: as) (s :: ss) (none :: os)
+      isLam a = false → LamRel T Γ as ss os → LamRel T Γ (a :: as) (s :: ss) (none :: os)
   | lam (a : Expr) (as : List Expr) (s : Ty) (ss : List Ty) (t : Ty) (os : List (Option Ty)) :
-      isLam a = true → HasType V Γ a t .pure → Flows V t s → LamRel V Γ as ss os →
-      LamRel V Γ (a :: as) (s :: ss) (some t :: os)
+      isLam a = true → HasType T Γ a t .pure → Flows T.variance t s → LamRel T Γ as ss os →
+      LamRel T Γ (a :: as) (s :: ss) (some t :: os)
 
 theorem args_assemble {Γ : Ctx} {args : List Expr} {ss : List Ty} {os : List (Option Ty)}
-    {εp : Eff} (h : PlainRel V Γ args ss os εp) :
-    ∀ {os' : List (Option Ty)}, LamRel V Γ args ss os' →
-      ∃ ts, HasExprs V Γ args ts εp ∧ FlowsAll V ts ss := by
+    {εp : Eff} (h : PlainRel T Γ args ss os εp) :
+    ∀ {os' : List (Option Ty)}, LamRel T Γ args ss os' →
+      ∃ ts, HasExprs T Γ args ts εp ∧ FlowsAll T.variance ts ss := by
   induction h with
   | nil =>
     intro os' hl
@@ -85,9 +85,12 @@ theorem args_assemble {Γ : Ctx} {args : List Expr} {ss : List Ty} {os : List (O
       obtain ⟨ts', h1, h2⟩ := ih hrest'
       exact ⟨t :: ts', HasExprs.cons Γ a as t ts' ε εp ha h1, FlowsAll.cons _ _ _ _ hfl h2⟩
 
-/-- The checker's arity test gives the judgment's `ArityOk` under any grounding. -/
-theorem arityOk_of_good (θ : Nat → Ty) {env : Env} {f : Expr} {n : Nat}
-    (h : ArityGood env f n) : ArityOk (Env.app θ env) f n := by
+/-- The checker's arity test gives the judgment's `ArityOk` under any grounding. A surface
+callee is no constructor (`Expr.Surf` is `False` on one until 2c-4), so the constructor half is
+vacuous. -/
+theorem arityOk_of_good (T : Table) (θ : Nat → Ty) {env : Env} {f : Expr} {n : Nat}
+    (h : ArityGood env f n) (hf : f.Surf) : ArityOk T (Env.app θ env) f n := by
+  refine ⟨?_, fun c ci hfc _ => by subst hfc; exact hf.elim⟩
   intro x k sc hfx hl
   rw [Env.app_lookup] at hl
   cases hb : env.lookup x with
@@ -125,7 +128,7 @@ abbrev InferSoundAt (rules : Rules) (e : Expr) : Prop :=
   ∀ {env : Env} {Q : Ty × Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
     (he : Env.WF s.sz env) (hen : Env.NF env) (hb : e.Src) (hsb : e.Surf)
     (h : ∀ t ε s', Ext s s' → s'.WF → Ty.WF s'.sz 0 t → t.NF →
-      (∀ θ, Solves θ s' → HasType rules.tab.variance (Env.app θ env) e (Ty.app θ t) ε) →
+      (∀ θ, Solves θ s' → HasType rules.tab (Env.app θ env) e (Ty.app θ t) ε) →
         Q (t, ε) s'),
     Wp (infer rules env e) Q s
 
@@ -134,7 +137,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) :
     ∀ (e : Expr) (env : Env) (Q : Ty × Eff → CState → Prop) (s : CState), s.WF → s.NF →
     Env.WF s.sz env → Env.NF env → e.Src → e.Surf →
     (∀ t ε s', Ext s s' → s'.WF → Ty.WF s'.sz 0 t → t.NF →
-      (∀ θ, Solves θ s' → HasType rules.tab.variance (Env.app θ env) e (Ty.app θ t) ε) →
+      (∀ θ, Solves θ s' → HasType rules.tab (Env.app θ env) e (Ty.app θ t) ε) →
         Q (t, ε) s') →
     Wp (infer rules env e) Q s
   | .var x, env, Q, s, hs, hnf, he, hen, _, _, h => by
@@ -218,7 +221,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) :
         (hsl : ∀ t ∈ slots, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ slots, t.NF)
         (h : ∀ eff' s', Ext s s' → s'.WF →
           (∀ θ, Solves θ s' → args.length = slots.length →
-            ∃ os εp, PlainRel rules.tab.variance (Env.app θ env) args (slots.map (Ty.app θ)) os εp ∧
+            ∃ os εp, PlainRel rules.tab (Env.app θ env) args (slots.map (Ty.app θ)) os εp ∧
               eff' = eff.join εp) → Q eff' s'),
         Wp (inferPlainArgs rules env args slots eff) Q s :=
       fun hs hnf he hen ha hsa hsl hsln h =>
@@ -229,7 +232,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) :
         (hsl : ∀ t ∈ slots, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ slots, t.NF)
         (h : ∀ eff' s', Ext s s' → s'.WF → eff' = eff →
           (∀ θ, Solves θ s' → args.length = slots.length →
-            ∃ os, LamRel rules.tab.variance (Env.app θ env) args (slots.map (Ty.app θ)) os) →
+            ∃ os, LamRel rules.tab (Env.app θ env) args (slots.map (Ty.app θ)) os) →
               Q eff' s'),
         Wp (inferLamArgs rules env args slots eff) Q s :=
       fun hs hnf he hen ha hsa hsl hsln h =>
@@ -251,7 +254,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) :
     have hf' := hf θ (hθ.back (e2.trans (e3.trans e4)))
     rw [heq, Eff.join_assoc]
     exact HasType.app _ f args (Ty.app θ τ) ε ts (ps.map (Ty.app θ)) (Ty.app θ r) ce εp hf'
-      (arityOk_of_good θ hag) hpl hts hfl
+      (arityOk_of_good rules.tab θ hag hsf) hpl hts hfl
   | .letIn x rhs body, env, Q, s, hs, hnf, he, hen, hsrc, hsurf, h => by
     obtain ⟨hr1, hb1⟩ := hsrc
     obtain ⟨hs1, hsb1⟩ := hsurf
@@ -284,7 +287,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) :
       w5 wr (by nf_close) ?_
     intro θ hθ
     have hb : Ty.app θ tc = .bool := hbool θ (hθ.back (e3.trans (e4.trans e5)))
-    have hc : HasType rules.tab.variance (Env.app θ env) c .bool ec := by
+    have hc : HasType rules.tab (Env.app θ env) c .bool ec := by
       have := htc θ (hθ.back (e2.trans (e3.trans (e4.trans e5))))
       rwa [hb] at this
     have hj' := hj θ hθ
@@ -298,7 +301,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) :
         (hses : Expr.SurfList es)
         (h : ∀ ts eff s', Ext s s' → s'.WF → (∀ t ∈ ts, Ty.WF s'.sz 0 t) → (∀ t ∈ ts, t.NF) →
           (∀ θ, Solves θ s' →
-            HasExprs rules.tab.variance (Env.app θ env) es (ts.map (Ty.app θ)) eff) →
+            HasExprs rules.tab (Env.app θ env) es (ts.map (Ty.app θ)) eff) →
           Q (ts, eff) s'),
         Wp (inferTuple rules env es) Q s :=
       fun hs hnf he hen hes hses h => inferTuple_sound rules hr env es _ _ hs hnf he hen hes hses h
@@ -328,7 +331,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) :
         (hsst : Step.SurfList steps)
         (h : ∀ env' eff s', Ext s s' → s'.WF → Env.WF s'.sz env' → Env.NF env' →
           (∀ θ, Solves θ s' →
-            HasSteps rules.tab.variance (Env.app θ env) steps (Env.app θ env') eff) →
+            HasSteps rules.tab (Env.app θ env) steps (Env.app θ env') eff) →
           Q (env', eff) s'),
         Wp (inferSteps rules env steps) Q s :=
       fun hs hnf he hen hst hsst h => inferSteps_sound rules hr env steps _ _ hs hnf he hen hst hsst h
@@ -347,7 +350,7 @@ theorem inferPlainArgs_sound (rules : Rules) (hr : rules.localLetMono = true) (e
     (∀ t ∈ slots, Ty.WF s.sz 0 t) → (∀ t ∈ slots, t.NF) →
     (∀ eff' s', Ext s s' → s'.WF →
       (∀ θ, Solves θ s' → args.length = slots.length →
-        ∃ os εp, PlainRel rules.tab.variance (Env.app θ env) args (slots.map (Ty.app θ)) os εp ∧
+        ∃ os εp, PlainRel rules.tab (Env.app θ env) args (slots.map (Ty.app θ)) os εp ∧
           eff' = eff.join εp) → Q eff' s') →
     Wp (inferPlainArgs rules env args slots eff) Q s
   | a :: as, s0 :: ss, eff, Q, s, hs, hnf, he, hen, hsrc, hsurf, hsl, hsln, h => by
@@ -360,7 +363,7 @@ theorem inferPlainArgs_sound (rules : Rules) (hr : rules.localLetMono = true) (e
         (hsas : Expr.SurfList as) (hsl : ∀ t ∈ ss, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ ss, t.NF)
         (h : ∀ eff' s', Ext s s' → s'.WF →
           (∀ θ, Solves θ s' → as.length = ss.length →
-            ∃ os εp, PlainRel rules.tab.variance (Env.app θ env) as (ss.map (Ty.app θ)) os εp ∧
+            ∃ os εp, PlainRel rules.tab (Env.app θ env) as (ss.map (Ty.app θ)) os εp ∧
               eff' = eff.join εp) → Q eff' s'),
         Wp (inferPlainArgs rules env as ss eff) Q s :=
       fun hs hnf he hen has hsas hsl hsln h =>
@@ -407,7 +410,7 @@ theorem inferLamArgs_sound (rules : Rules) (hr : rules.localLetMono = true) (env
     (∀ t ∈ slots, Ty.WF s.sz 0 t) → (∀ t ∈ slots, t.NF) →
     (∀ eff' s', Ext s s' → s'.WF → eff' = eff →
       (∀ θ, Solves θ s' → args.length = slots.length →
-        ∃ os, LamRel rules.tab.variance (Env.app θ env) args (slots.map (Ty.app θ)) os) →
+        ∃ os, LamRel rules.tab (Env.app θ env) args (slots.map (Ty.app θ)) os) →
           Q eff' s') →
     Wp (inferLamArgs rules env args slots eff) Q s
   | a :: as, s0 :: ss, eff, Q, s, hs, hnf, he, hen, hsrc, hsurf, hsl, hsln, h => by
@@ -418,7 +421,7 @@ theorem inferLamArgs_sound (rules : Rules) (hr : rules.localLetMono = true) (env
         (hsas : Expr.SurfList as) (hsl : ∀ t ∈ ss, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ ss, t.NF)
         (h : ∀ eff' s', Ext s s' → s'.WF → eff' = eff →
           (∀ θ, Solves θ s' → as.length = ss.length →
-            ∃ os, LamRel rules.tab.variance (Env.app θ env) as (ss.map (Ty.app θ)) os) → Q eff' s'),
+            ∃ os, LamRel rules.tab (Env.app θ env) as (ss.map (Ty.app θ)) os) → Q eff' s'),
         Wp (inferLamArgs rules env as ss eff) Q s :=
       fun hs hnf he hen has hsas hsl hsln h =>
         inferLamArgs_sound rules hr env as ss _ _ _ hs hnf he hen has hsas hsl hsln h
@@ -472,7 +475,7 @@ theorem inferTuple_sound (rules : Rules) (hr : rules.localLetMono = true) (env :
     ∀ (es : List Expr) (Q : List Ty × Eff → CState → Prop) (s : CState), s.WF → s.NF →
     Env.WF s.sz env → Env.NF env → Expr.SrcList es → Expr.SurfList es →
     (∀ ts eff s', Ext s s' → s'.WF → (∀ t ∈ ts, Ty.WF s'.sz 0 t) → (∀ t ∈ ts, t.NF) →
-      (∀ θ, Solves θ s' → HasExprs rules.tab.variance (Env.app θ env) es (ts.map (Ty.app θ)) eff) →
+      (∀ θ, Solves θ s' → HasExprs rules.tab (Env.app θ env) es (ts.map (Ty.app θ)) eff) →
       Q (ts, eff) s') →
     Wp (inferTuple rules env es) Q s
   | [], Q, s, hs, hnf, he, hen, hsrc, hsurf, h => by
@@ -489,7 +492,7 @@ theorem inferTuple_sound (rules : Rules) (hr : rules.localLetMono = true) (env :
         (hses : Expr.SurfList es)
         (h : ∀ ts eff s', Ext s s' → s'.WF → (∀ t ∈ ts, Ty.WF s'.sz 0 t) → (∀ t ∈ ts, t.NF) →
           (∀ θ, Solves θ s' →
-            HasExprs rules.tab.variance (Env.app θ env) es (ts.map (Ty.app θ)) eff) →
+            HasExprs rules.tab (Env.app θ env) es (ts.map (Ty.app θ)) eff) →
           Q (ts, eff) s'),
         Wp (inferTuple rules env es) Q s :=
       fun hs hnf he hen hes hses h => inferTuple_sound rules hr env es _ _ hs hnf he hen hes hses h
@@ -507,7 +510,7 @@ theorem inferSteps_sound (rules : Rules) (hr : rules.localLetMono = true) (env :
     ∀ (steps : List Step) (Q : Env × Eff → CState → Prop) (s : CState), s.WF → s.NF →
     Env.WF s.sz env → Env.NF env → Step.SrcList steps → Step.SurfList steps →
     (∀ env' eff s', Ext s s' → s'.WF → Env.WF s'.sz env' → Env.NF env' →
-      (∀ θ, Solves θ s' → HasSteps rules.tab.variance (Env.app θ env) steps (Env.app θ env') eff) →
+      (∀ θ, Solves θ s' → HasSteps rules.tab (Env.app θ env) steps (Env.app θ env') eff) →
       Q (env', eff) s') →
     Wp (inferSteps rules env steps) Q s
   | [], Q, s, hs, hnf, he, hen, hsrc, hsurf, h => by
@@ -523,7 +526,7 @@ theorem inferSteps_sound (rules : Rules) (hr : rules.localLetMono = true) (env :
         (hsrest : Step.SurfList rest)
         (h : ∀ env' eff s', Ext s s' → s'.WF → Env.WF s'.sz env' → Env.NF env' →
           (∀ θ, Solves θ s' →
-            HasSteps rules.tab.variance (Env.app θ env) rest (Env.app θ env') eff) →
+            HasSteps rules.tab (Env.app θ env) rest (Env.app θ env') eff) →
           Q (env', eff) s'),
         Wp (inferSteps rules env rest) Q s :=
       fun hs hnf he hen hrest hsrest h => inferSteps_sound rules hr _ rest _ _ hs hnf he hen hrest hsrest h
@@ -545,7 +548,7 @@ theorem inferSteps_sound (rules : Rules) (hr : rules.localLetMono = true) (env :
         (hsrest : Step.SurfList rest)
         (h : ∀ env' eff s', Ext s s' → s'.WF → Env.WF s'.sz env' → Env.NF env' →
           (∀ θ, Solves θ s' →
-            HasSteps rules.tab.variance (Env.app θ env) rest (Env.app θ env') eff) →
+            HasSteps rules.tab (Env.app θ env) rest (Env.app θ env') eff) →
           Q (env', eff) s'),
         Wp (inferSteps rules env rest) Q s :=
       fun hs hnf he hen hrest hsrest h => inferSteps_sound rules hr _ rest _ _ hs hnf he hen hrest hsrest h
@@ -566,10 +569,10 @@ theorem infer_sound_run {s : CState} {env : Env} {e : Expr} {n : Nat} {t : Ty} {
     (hsrc : e.Src) (hsurf : e.Surf)
     (hrun : (infer {} env e).go n s = .ok ((t, ε), s')) :
     Ext s s' ∧ s'.WF ∧ s'.NF ∧ Ty.WF s'.sz 0 t ∧ t.NF ∧
-      ∀ θ, Solves θ s' → HasType VTab.inv (Env.app θ env) e (Ty.app θ t) ε :=
+      ∀ θ, Solves θ s' → HasType ({} : Table) (Env.app θ env) e (Ty.app θ t) ε :=
   infer_sound {} rfl e env
     (fun r s2 => Ext s s2 ∧ s2.WF ∧ s2.NF ∧ Ty.WF s2.sz 0 r.1 ∧ r.1.NF ∧
-      ∀ θ, Solves θ s2 → HasType VTab.inv (Env.app θ env) e (Ty.app θ r.1) r.2)
+      ∀ θ, Solves θ s2 → HasType ({} : Table) (Env.app θ env) e (Ty.app θ r.1) r.2)
     s hs hnf he hen hsrc hsurf
     (fun t ε s' ex hw ht nt hty => ⟨ex, hw, ex.nf hnf, ht, nt, hty⟩) n (t, ε) s' hrun
 
@@ -579,7 +582,7 @@ theorem infer_sound_exists {s : CState} {env : Env} {e : Expr} {n : Nat} {t : Ty
     {s' : CState} (hs : s.WF) (hnf : s.NF) (he : Env.WF s.sz env) (hen : Env.NF env)
     (hsrc : e.Src) (hsurf : e.Surf)
     (hrun : (infer {} env e).go n s = .ok ((t, ε), s')) :
-    ∃ θ, HasType VTab.inv (Env.app θ env) e (Ty.app θ t) ε := by
+    ∃ θ, HasType ({} : Table) (Env.app θ env) e (Ty.app θ t) ε := by
   obtain ⟨_, hw, hn, _, _, hty⟩ := infer_sound_run hs hnf he hen hsrc hsurf hrun
   obtain ⟨θ, hθ⟩ := exists_solves hw hn
   exact ⟨θ, hty θ hθ⟩
