@@ -909,6 +909,7 @@ field, and does not inspect the stored value — C cannot type it without a heap
 | `vector_push` | C, extern and internal callers; records the `VectorVal` before any growth |
 | `sprout_analysis_diagnostics_vec_or_fail` | C, static |
 | `sprout_analysis_ok_symbol_locations_from_response` | C, static |
+| `handler_frame_set` | C, static in `sprout_scheduler.c`; the stores of `sprout_handler_push` and `sprout_handler_mask`, through the extern `sprout_gc_write_barrier` |
 | `IRReuseCtor` | emitted IR: a plain `call void @sprout_gc_write_barrier(ptr)` after the stores (an op that opened a basic block would break downstream phis, so no inline test) |
 
 `IRReuseCtor` carries no field types, so lowering cannot tell a scalar cell from a pointer
@@ -919,8 +920,10 @@ and passes a `Bool` on the op. A type-variable field or a witness slot counts as
 polymorphic linear cell loses its barrier.
 
 The AGEPROF store hook (`sprout_ap_on_store`) is added at the two analysis helpers, so
-`old_to_young` counts every C site. `IRReuseCtor` gets no hook: its stores are emitted IR,
-and a hook call per field would price the instrument, not the store.
+`old_to_young` counts every C site in `sprout_runtime.c`. `handler_frame_set` lives in
+`sprout_scheduler.c`, a separate translation unit that cannot reach the static hook, so its
+stores are not counted. `IRReuseCtor` gets no hook: its stores are emitted IR, and a hook call
+per field would price the instrument, not the store.
 
 **`sprout_gc_write_barrier` is a new compiler-emitted runtime `declare`**, approved
 2026-10-31. Justification for `runtime/APPROVED_BUILTINS`: the remembered set is collector

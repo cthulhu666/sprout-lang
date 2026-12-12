@@ -18,7 +18,9 @@
  *   pop_not_head   pop of a frame that is not the head: traps naming its label
  *   pop_empty      pop on an empty list: traps naming the label
  *   mask           mask and unmask restore head and masked exactly, two deep
- *   gc             frames, saved heads, the masked chain and a capture survive collections
+ *   unmask_none    unmask with nothing masked: traps
+ *   unmask_clears  unmask zeroes the frame's two save slots
+ *   gc           frames, saved heads, the masked chain and a capture survive collections
  *   old_mask       mask writes into an old frame: remembered, and the young saved head survives
  *   old_push       push writes into an old frame: remembered, and the young next survives */
 #include <stdio.h>
@@ -40,14 +42,35 @@ static long long word(long long f, int i) { return words(f)[i]; }
 
 static long long op_code(long long x) { return x; }
 
+/* Objects the test holds in C locals across later allocations. g_keep is a scan root, so under
+ * SPROUT_GC_STRESS an allocation does not free them. A case that tests reachability from the
+ * handler list calls unkeep_all after its setup, so only the list holds them. */
+enum { KEEP_MAX = 32 };
+static long long g_keep[KEEP_MAX];
+static int g_nkeep = 0;
+
+static long long keep(long long x) {
+  if (g_nkeep == KEEP_MAX) { fprintf(stderr, "g_keep is full\n"); exit(2); }
+  g_keep[g_nkeep++] = x;
+  return x;
+}
+
+static void unkeep_all(void) {
+  for (int i = 0; i < g_nkeep; i++) g_keep[i] = 0;
+  g_nkeep = 0;
+}
+
 /* A frame for `l` with n_ops operation slots, each holding a code pointer, and n_caps capture
- * slots. The payload starts zeroed. */
+ * slots. The payload starts zeroed. The frame is kept. */
 static long long frame(const char* l, int n_ops, int n_caps) {
   long long f = sprout_alloc_closure((FIRST_OP + n_ops + n_caps) * 8, 0);
   words(f)[LABEL] = label(l);
   for (int i = 0; i < n_ops; i++) words(f)[FIRST_OP + i] = (long long)(uintptr_t)&op_code;
-  return f;
+  return keep(f);
 }
+
+/* A Ref holding v. The Ref is kept. */
+static long long kept_ref(long long v) { return keep(ref_new(v)); }
 
 /* The list head and the masked frame: mask a scratch frame, read what it saved, unmask. */
 static void state(long long* head, long long* masked) {
@@ -56,6 +79,8 @@ static void state(long long* head, long long* masked) {
   *head = word(p, SAVED_HEAD);
   *masked = word(p, SAVED_MASKED);
   sprout_handler_unmask();
+  g_nkeep--;  /* the probe */
+  g_keep[g_nkeep] = 0;
 }
 
 static int is(long long head, long long masked) {
@@ -169,12 +194,36 @@ static int mask(void) {
   return g_failed;
 }
 
+static int unmask_none(void) {
+  sprout_handler_unmask();
+  fprintf(stderr, "unmask_none: no trap\n");
+  return 1;
+}
+
+static int unmask_clears(void) {
+  long long f = frame(L_A, 1, 0), g = frame(L_B, 1, 0);
+  sprout_handler_push(f);
+  sprout_handler_push(g);
+  sprout_handler_mask(g);  /* g saves head g, masked 0; head is f */
+  sprout_handler_mask(f);  /* f saves head f, masked g; head is 0 */
+  check(word(f, SAVED_HEAD) == f && word(f, SAVED_MASKED) == g, "mask fills the save slots");
+  sprout_handler_unmask();
+  check(word(f, SAVED_HEAD) == 0 && word(f, SAVED_MASKED) == 0, "unmask zeroes the frame's save slots");
+  check(word(g, SAVED_HEAD) == g, "unmask leaves the other masked frame's slots alone");
+  sprout_handler_unmask();
+  check(word(g, SAVED_HEAD) == 0 && word(g, SAVED_MASKED) == 0, "the outer unmask zeroes its slots too");
+  check(is(g, 0), "the list is restored");
+  sprout_handler_pop(g);
+  sprout_handler_pop(f);
+  return g_failed;
+}
+
 static int gc(void) {
   /* a has a capture; the Ref it holds is reachable from nothing else. */
   long long a = frame(L_A, 2, 1), b = frame(L_B, 1, 0), d = frame(L_C, 1, 0);
-  long long cap = ref_new(42);
+  long long cap = kept_ref(42);
   long long junk = frame(L_A, 1, 0);  /* a control: unreachable, so a major frees it */
-  long long e = frame(L_B, 1, 1), cap_e = ref_new(7);
+  long long e = frame(L_B, 1, 1), cap_e = kept_ref(7);
   words(a)[FIRST_OP + 2] = cap;
   words(e)[FIRST_OP + 1] = cap_e;
   /* a is masked alone, so b hangs from a.saved_head; d is masked next, so a hangs from d.saved_masked
@@ -185,6 +234,7 @@ static int gc(void) {
   sprout_handler_push(d);
   sprout_handler_mask(d);
   sprout_handler_push(e);
+  unkeep_all();  /* from here the handler list is the only root */
   check(is(e, d), "the setup leaves e as the head and d masked");
 
   sprout_gc_collect_with_reason("atexit");  /* a major */
@@ -217,6 +267,7 @@ static int gc(void) {
 static long long old_frame(void) {
   long long f = frame(L_A, 1, 0);
   sprout_handler_push(f);
+  unkeep_all();
   age_to_old(f, collect);
   check(is_old(f), "a frame rooted by the handler list becomes old");
   check(g_gen.remembered.len == 0, "nothing is remembered yet");
@@ -229,6 +280,7 @@ static int old_mask(void) {
   sprout_handler_push(g);  /* g.next = f: a young frame pointing at an old one */
   check(!is_remembered(f), "pushing a frame above f does not write into f");
   sprout_handler_mask(f);  /* f.saved_head = g */
+  unkeep_all();
   check(is_remembered(f) && g_gen.remembered.len == 1, "mask remembers the old frame it writes into");
   long long minors = g_gen.n_minor;
   collect();
@@ -245,10 +297,12 @@ static int old_mask(void) {
 static int old_push(void) {
   long long f = old_frame();
   sprout_handler_pop(f);   /* f is off the list; it keeps its age */
+  keep(f);
   long long g = frame(L_B, 1, 0);
   sprout_handler_push(g);
   check(!is_remembered(f), "nothing has written into f since it was popped");
   sprout_handler_push(f);  /* f.next = g: a store into an old frame */
+  unkeep_all();
   check(is_remembered(f) && g_gen.remembered.len == 1, "push remembers the old frame it writes into");
   long long minors = g_gen.n_minor;
   collect();
@@ -270,6 +324,8 @@ static const Case k_cases[] = {
   { "pop_not_head", pop_not_head },
   { "pop_empty", pop_empty },
   { "mask", mask },
+  { "unmask_none", unmask_none },
+  { "unmask_clears", unmask_clears },
   { "gc", gc },
   { "old_mask", old_mask },
   { "old_push", old_push },
@@ -283,6 +339,7 @@ int main(int argc, char** argv) {
   if (!c) return 2;
   setenv("SPROUT_GC_LINEAGE", "0", 1);
   sprout_set_argv(argc, argv);  /* reads the GC switches, as a compiled program's main does */
+  sprout_gc_register_scan_root(g_keep, sizeof g_keep);
   if (c->fn() || g_failed) return 1;
   printf("effect-frames-%s\n", c->name);
   return 0;

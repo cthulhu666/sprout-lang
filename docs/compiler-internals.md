@@ -172,10 +172,12 @@ regions, which drops it: the rule static closures rely on (§Closure layout). `n
 each a rooted slot (`task_create`, and `sprout_scheduler_init` for task-0). `mask` saves the head
 and the old `masked` in the frame and links the frame in as `masked`, so the masked frames form a
 chain through `saved_masked`, and every saved head hangs from it. Masking allocates nothing.
+`unmask` restores both fields and zeroes the frame's save slots, so a long-lived frame does not
+keep the frames above it alive.
 
 **Barrier rule.** A frame may be old when `push` writes its `next` or `mask` writes its save slots,
 so each of those stores calls `sprout_gc_write_barrier`. The `Task` fields are roots, not heap
-words, and take none.
+words, and take none, nor do `unmask`'s stores of 0.
 
 **Invariants.**
 - A frame is never shared between tasks. The list lives in `Task`, and a frame is reachable only
@@ -183,8 +185,8 @@ words, and take none.
 - A frame is never masked twice at once, so the `saved_masked` chain does not cycle.
 - A force-dropped task's fields are never read after the drop: `force_drop_task` frees the roots
   and the stack, and its frames become garbage.
-- `pop` traps when the frame is not the head, and `lookup` traps when no frame has the label. Both
-  mean a skipped restore or a missing handler, never a user error.
+- `pop` traps when the frame is not the head, `unmask` when no frame is masked, and `lookup` when
+  no frame has the label. Each means a skipped restore or a missing handler, never a user error.
 
 ### Type-aware GC rooting — the `ir_rooting` pass
 

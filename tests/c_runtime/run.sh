@@ -572,7 +572,8 @@ abort_check "$EF" lookup_empty "unhandled effect Test.C"
 abort_check "$EF" lookup_address "unhandled effect Test.A"
 abort_check "$EF" pop_not_head "Test.A"
 abort_check "$EF" pop_empty "Test.C"
-for sel in order lookup mask gc old_mask old_push; do
+abort_check "$EF" unmask_none "handler unmask: no handler is masked"
+for sel in order lookup mask unmask_clears gc old_mask old_push; do
   for checks in "" "SPROUT_GC_HDRCHECK=1" "SPROUT_GC_GENCHECK=1" "SPROUT_GC_HDRCHECK=1 SPROUT_GC_GENCHECK=1"; do
     # shellcheck disable=SC2086
     env $checks ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$EF" "$sel" > "$TMP_DIR/ef_$sel.out" 2> "$TMP_DIR/ef_$sel.err" || {
