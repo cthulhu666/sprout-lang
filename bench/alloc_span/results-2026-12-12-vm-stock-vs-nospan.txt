@@ -1,0 +1,196 @@
+base  e345cc775799bd83b7f512cf7e6e3a9635011cd6
+head  4a931de461a1ca16c2edf13b376d307d8636d54b
+A = base, B = head. delta = B median against A median; a gate allows +2% on sep and wp.
+cpus  2
+model Neoverse-V2
+uname 7.0.0-1021-gcp
+clang Ubuntu clang version 21.1.8 (6ubuntu1)
+load before  0.47 0.79 0.49
+load after   1.00 1.00 0.86
+
+output nqueens              sep    same (timings masked)
+output nqueens              wp     same (timings masked)
+output nqueens              nospec same (timings masked)
+output gc_roots             sep    same (timings masked)
+output gc_roots             wp     same (timings masked)
+output gc_roots             nospec same (timings masked)
+output http_log_middleware  sep    same (timings masked)
+output http_log_middleware  wp     same (timings masked)
+output http_log_middleware  nospec same (timings masked)
+output dict_update_int      sep    same (timings masked)
+output dict_update_int      wp     same (timings masked)
+output dict_update_int      nospec same (timings masked)
+output dict_update_string   sep    same (timings masked)
+output dict_update_string   wp     same (timings masked)
+output dict_update_string   nospec same (timings masked)
+output dict_ops             sep    same (timings masked)
+output dict_ops             wp     same (timings masked)
+output dict_ops             nospec same (timings masked)
+A vs B compiling head tree sep    identical IR
+A vs B compiling head tree wp     identical IR
+A vs B compiling head tree nospec identical IR
+
+9 rounds, odd rounds A then B, even rounds B then A; self = compiling head's tree
+round  1  order AB  load 0.47 0.79 0.49 -> 0.96 0.87 0.56
+round  2  order BA  load 0.96 0.87 0.56 -> 1.00 0.92 0.62
+round  3  order AB  load 1.00 0.92 0.62 -> 1.00 0.95 0.66
+round  4  order BA  load 1.00 0.95 0.66 -> 1.00 0.97 0.71
+round  5  order AB  load 1.00 0.97 0.71 -> 1.00 0.98 0.75
+round  6  order BA  load 1.00 0.98 0.75 -> 1.00 0.99 0.78
+round  7  order AB  load 1.00 0.99 0.78 -> 1.00 1.00 0.81
+round  8  order BA  load 1.00 1.00 0.81 -> 1.00 1.00 0.84
+round  9  order AB  load 1.00 1.00 0.84 -> 1.00 1.00 0.86
+
+wall (s), measured around /usr/bin/time -v
+row                              A med     B med     delta       A min     A max       B min     B max
+self.sep                         6.212     6.082    -2.09%       6.176     6.233       6.013     6.151
+self.wp                          5.762     5.646    -2.01%       5.688     5.817       5.531     5.692
+self.nospec                      6.191     6.086    -1.70%       6.133     6.296       6.022     6.174  recorded, not gated
+nqueens.sep                      1.680     1.597    -4.94%       1.679     1.684       1.594     1.604
+nqueens.wp                       1.389     1.281    -7.78%       1.380     1.402       1.276     1.295
+nqueens.nospec                   1.371     1.276    -6.93%       1.363     1.398       1.270     1.281  recorded, not gated
+gc_roots.sep                     0.759     0.697    -8.17%       0.753     0.761       0.692     0.700
+gc_roots.wp                      0.611     0.563    -7.86%       0.608     0.612       0.561     0.567
+gc_roots.nospec                  0.690     0.635    -7.97%       0.686     0.695       0.632     0.637  recorded, not gated
+http_log_middleware.sep          7.568     7.075    -6.51%       7.497     7.621       7.006     7.351
+http_log_middleware.wp           6.865     6.339    -7.66%       6.764     6.928       6.254     6.462
+http_log_middleware.nospec       6.915     6.340    -8.32%       6.810     6.999       6.286     6.354  recorded, not gated
+dict_update_int.sep              1.365     1.305    -4.40%       1.336     1.382       1.279     1.323
+dict_update_int.wp               1.236     1.144    -7.44%       1.227     1.252       1.140     1.157
+dict_update_int.nospec           1.269     1.207    -4.89%       1.249     1.279       1.194     1.224  recorded, not gated
+dict_update_string.sep           1.264     1.254    -0.79%       1.225     1.276       1.234     1.278
+dict_update_string.wp            1.120     1.104    -1.43%       1.104     1.151       1.076     1.120
+dict_update_string.nospec        1.166     1.123    -3.69%       1.121     1.185       1.102     1.159  recorded, not gated
+dict_ops.sep                     1.632     1.620    -0.74%       1.590     1.673       1.593     1.656
+dict_ops.wp                      1.411     1.404    -0.50%       1.396     1.441       1.381     1.432
+dict_ops.nospec                  1.500     1.455    -3.00%       1.439     1.531       1.430     1.496  recorded, not gated
+
+cpu (s), user + sys from /usr/bin/time -v (10 ms resolution)
+row                              A med     B med     delta       A min     A max       B min     B max
+self.sep                          6.19      6.07    -1.94%        6.16      6.21        6.00      6.14
+self.wp                           5.75      5.63    -2.09%        5.67      5.80        5.51      5.68
+self.nospec                       6.17      6.07    -1.62%        6.11      6.28        6.01      6.16  recorded, not gated
+nqueens.sep                       1.67      1.59    -4.79%        1.67      1.67        1.58      1.59
+nqueens.wp                        1.38      1.27    -7.97%        1.37      1.39        1.27      1.29
+nqueens.nospec                    1.36      1.27    -6.62%        1.35      1.39        1.26      1.27  recorded, not gated
+gc_roots.sep                      0.75      0.69    -8.00%        0.74      0.75        0.68      0.69
+gc_roots.wp                       0.60      0.55    -8.33%        0.60      0.60        0.55      0.56
+gc_roots.nospec                   0.68      0.62    -8.82%        0.67      0.69        0.62      0.63  recorded, not gated
+http_log_middleware.sep           7.55      7.06    -6.49%        7.49      7.61        6.99      7.34
+http_log_middleware.wp            6.85      6.32    -7.74%        6.75      6.92        6.24      6.45
+http_log_middleware.nospec        6.90      6.33    -8.26%        6.79      6.98        6.27      6.34  recorded, not gated
+dict_update_int.sep               1.35      1.29    -4.44%        1.32      1.36        1.26      1.31
+dict_update_int.wp                1.22      1.13    -7.38%        1.21      1.24        1.12      1.14
+dict_update_int.nospec            1.25      1.19    -4.80%        1.23      1.27        1.18      1.21  recorded, not gated
+dict_update_string.sep            1.25      1.24    -0.80%        1.21      1.26        1.22      1.26
+dict_update_string.wp             1.11      1.09    -1.80%        1.10      1.14        1.06      1.11
+dict_update_string.nospec         1.15      1.11    -3.48%        1.11      1.17        1.09      1.15  recorded, not gated
+dict_ops.sep                      1.62      1.60    -1.23%        1.58      1.66        1.57      1.64
+dict_ops.wp                       1.40      1.39    -0.71%        1.38      1.42        1.36      1.42
+dict_ops.nospec                   1.49      1.44    -3.36%        1.42      1.52        1.41      1.48  recorded, not gated
+
+alloc counter                 A              B   (self.sep)
+sprout_obj             66398244       66398244
+closure                 4005077        4005077
+vector                    59823          59823
+bytes                     17330          17330
+builder                       1              1
+arena_bytes          3199434512     3199434512
+offarena_bytes         10865884       10865884
+intern                        0              0
+intern_bytes                  0              0
+gc_swept               80399087       80399087
+gc_cycles                   135            135
+gc_walked               6215836        6215836
+closure_apply          14834970       14834970
+
+alloc counter                 A              B   (nqueens.sep)
+sprout_obj             16706377       16706377
+closure                       0              0
+vector                 16706310       16706310
+bytes                         0              0
+builder                       0              0
+arena_bytes          3696111328     3696111328
+offarena_bytes                0              0
+intern                        0              0
+intern_bytes                  0              0
+gc_swept               33412722       33412722
+gc_cycles                  8298           8298
+gc_walked               3680094        3680094
+closure_apply                 0              0
+
+alloc counter                 A              B   (gc_roots.sep)
+sprout_obj             15724076       15724076
+closure                 3630000        3630000
+vector                        0              0
+bytes                         0              0
+builder                       0              0
+arena_bytes           587587312      587587312
+offarena_bytes                0              0
+intern                        0              0
+intern_bytes                  0              0
+gc_swept               19354078       19354078
+gc_cycles                  4807           4807
+gc_walked                591261         591261
+closure_apply          64080030       64080030
+
+alloc counter                 A              B   (http_log_middleware.sep)
+sprout_obj             58044878       58044596
+closure                20000005       20000005
+vector                 12000003       12000003
+bytes                  36000017       36000017
+builder                       1              1
+arena_bytes          6176749024     6148281248
+offarena_bytes         86000256       86000096
+intern                        0              0
+intern_bytes                  0              0
+gc_swept              204045680      202266444
+gc_cycles                 50164          49882
+gc_walked               6308399        6272867
+closure_apply         187000656      187000336
+
+alloc counter                 A              B   (dict_update_int.sep)
+sprout_obj             30595904       30595904
+closure                       0              0
+vector                        0              0
+bytes                         0              0
+builder                       0              0
+arena_bytes          1334330560     1334330560
+offarena_bytes                0              0
+intern                        0              0
+intern_bytes                  0              0
+gc_swept               30595910       30595910
+gc_cycles                  4312           4312
+gc_walked               3862983        3862983
+closure_apply           2208192        2208192
+
+alloc counter                 A              B   (dict_update_string.sep)
+sprout_obj             31121313       31121313
+closure                       0              0
+vector                        4              4
+bytes                         0              0
+builder                       0              0
+arena_bytes          1359553504     1359553504
+offarena_bytes          1632768        1632768
+intern                        0              0
+intern_bytes                  0              0
+gc_swept               31529513       31529513
+gc_cycles                   140            140
+gc_walked               2045805        2045805
+closure_apply           2412288        2412288
+
+alloc counter                 A              B   (dict_ops.sep)
+sprout_obj             28619211       28619211
+closure                       0              0
+vector                        4              4
+bytes                         0              0
+builder                       0              0
+arena_bytes          1369981872     1369981872
+offarena_bytes          4227072        4227072
+intern                        0              0
+intern_bytes                  0              0
+gc_swept               29675986       29675986
+gc_cycles                    54             54
+gc_walked               1926860        1926860
+closure_apply            532480         532480
+
