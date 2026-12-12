@@ -145,6 +145,47 @@ Two constraints if you touch this:
 
 `SPROUT_CLOSURE_ARITY_ANY` (all arity bits set) marks a closure the check waves through. Only the unresolved-dict poison thunk uses it: that thunk declares no user parameters yet is applied with the method's arguments, so a truthful arity would make the guard fire first and replace its located message with a generic mismatch.
 
+### Handler frames
+
+A `handle` installs one frame (`docs/effect-handlers-v0.md` §7, §8). The frame is a `CLOSURE`-kind
+object from `sprout_alloc_closure(size, 0)`, so its payload starts zeroed. The runtime side is
+`sprout_handler_{push,pop,lookup,mask,unmask}` in `runtime/sprout_scheduler.c`, whose
+`SPROUT_HANDLER_FRAME_*` defines mirror this table.
+
+| Word | Content |
+|---|---|
+| 0 | label: the address of a static C string, one per effect declaration, compared by address |
+| 1 | `next`: the next frame of the task's list |
+| 2 | `saved_head`: the list head when the frame was masked |
+| 3 | `saved_masked`: the masked frame when the frame was masked |
+| 4 … 4+n_ops-1 | one code pointer per operation, in declaration order |
+| 4+n_ops … | the captures of all the frame's branches |
+
+**Why the collector tolerates it.** A `CLOSURE`'s child walk visits words `1..n_caps` and skips word
+0 (`sprout_heap_child_count_payload`, `sprout_heap_child_value_payload`), so the label is never
+scanned. A code pointer is scanned but `sprout_heap_lookup_region` answers NULL outside the heap
+regions, which drops it: the rule static closures rely on (§Closure layout). `next`, `saved_head`,
+`saved_masked` and the captures are real children. `HDRCHECK` and `GENCHECK` pass on such frames
+(`tests/c_runtime/effect_frames.c`).
+
+**The roots.** `Task.handlers` is the list head and `Task.masked` the most recently masked frame,
+each a rooted slot (`task_create`, and `sprout_scheduler_init` for task-0). `mask` saves the head
+and the old `masked` in the frame and links the frame in as `masked`, so the masked frames form a
+chain through `saved_masked`, and every saved head hangs from it. Masking allocates nothing.
+
+**Barrier rule.** A frame may be old when `push` writes its `next` or `mask` writes its save slots,
+so each of those stores calls `sprout_gc_write_barrier`. The `Task` fields are roots, not heap
+words, and take none.
+
+**Invariants.**
+- A frame is never shared between tasks. The list lives in `Task`, and a frame is reachable only
+  from its own task's fields.
+- A frame is never masked twice at once, so the `saved_masked` chain does not cycle.
+- A force-dropped task's fields are never read after the drop: `force_drop_task` frees the roots
+  and the stack, and its frames become garbage.
+- `pop` traps when the frame is not the head, and `lookup` traps when no frame has the label. Both
+  mean a skipped restore or a missing handler, never a user error.
+
 ### Type-aware GC rooting — the `ir_rooting` pass
 
 **Intentional design — do not root non-heap scalars.**

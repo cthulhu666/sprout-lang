@@ -560,6 +560,30 @@ for sel in barrier minor_keeps_old major_every doubling no_check bad_every_off d
   test "$(cat "$TMP_DIR/gc_$sel.out")" = "gen-check-$sel"
 done
 
+echo "==> c runtime: effect-handler frames and the per-task handler list (docs/effect-handlers-v0.md §8)"
+# effect_frames.c includes sprout_runtime.c (like gen_check.c). The trap cases are checked by exit
+# status and message; the GC cases also run with HDRCHECK and GENCHECK on, which show the label and
+# code-pointer words of a frame are tolerated and the write barrier is called.
+EF="$TMP_DIR/effect_frames"
+clang "$ROOT/tests/c_runtime/effect_frames.c" "$ROOT/runtime/sprout_scheduler.c" "$ROOT/runtime/sprout_poll.c" \
+  "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$EF"
+abort_check "$EF" lookup_none "unhandled effect Test.B"
+abort_check "$EF" lookup_empty "unhandled effect Test.C"
+abort_check "$EF" lookup_address "unhandled effect Test.A"
+abort_check "$EF" pop_not_head "Test.A"
+abort_check "$EF" pop_empty "Test.C"
+for sel in order lookup mask gc old_mask old_push; do
+  for checks in "" "SPROUT_GC_HDRCHECK=1" "SPROUT_GC_GENCHECK=1" "SPROUT_GC_HDRCHECK=1 SPROUT_GC_GENCHECK=1"; do
+    # shellcheck disable=SC2086
+    env $checks ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$EF" "$sel" > "$TMP_DIR/ef_$sel.out" 2> "$TMP_DIR/ef_$sel.err" || {
+      echo "  effect_frames '$sel' ($checks) failed:" >&2
+      cat "$TMP_DIR/ef_$sel.out" "$TMP_DIR/ef_$sel.err" >&2
+      exit 1
+    }
+    test "$(cat "$TMP_DIR/ef_$sel.out")" = "effect-frames-$sel"
+  done
+done
+
 echo "==> c runtime: GENCHECK, SPROUT_FL_VERIFY, HDRCHECK and SPROUT_GC_LINEAGE pass on a real heap, walk holes by slotmap, keep lineage corpses, and abort on each corrupted map, count, buffer list, cursor, tail list, header and corpse"
 # holes_check.c includes sprout_runtime.c (like gen_check.c). Each corrupting case must abort
 # with its own message: a check that tests nothing fails here.

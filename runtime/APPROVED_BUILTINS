@@ -109,6 +109,11 @@ sprout_gc_pop_roots
 sprout_gc_push_i64_root
 sprout_gc_push_scan_root
 sprout_gc_register_i64_root
+sprout_handler_push  # installs an effect-handler frame as the running task's innermost handler. The list head is per-task state only the scheduler knows (which task is running), and Sprout has no module-level mutable state; a Ref would have to be passed to every call, the context argument the design exists to avoid. docs/effect-handlers-v0.md §8.
+sprout_handler_pop  # removes the head frame; traps when it is not the head, which catches a skipped restore. Per-task scheduler state, as sprout_handler_push. docs/effect-handlers-v0.md §8.
+sprout_handler_lookup  # the first installed frame carrying a label, for a perform; traps when none does. Reads the per-task list head, as sprout_handler_push. docs/effect-handlers-v0.md §8.
+sprout_handler_mask  # runs a branch outside its own handle: saves the head and masked frame in the frame, which may be old, so each store takes the write barrier. Per-task scheduler state, as sprout_handler_push. docs/effect-handlers-v0.md §8.
+sprout_handler_unmask  # restores the head and masked frame saved by the latest mask. Per-task scheduler state, as sprout_handler_push. docs/effect-handlers-v0.md §8.
 sprout_register_ctor
 sprout_set_argv
 sprout_tag
