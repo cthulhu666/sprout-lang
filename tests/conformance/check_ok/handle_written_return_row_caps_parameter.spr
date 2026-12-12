@@ -1,0 +1,16 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: `go` writes its return row, which is pure, so `g`'s row is
+# capped by it and reads as pure, as it does without the `handle`.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn go(g) -> Unit = do
+  g(())
+  handle (do
+    g(())
+    draw()) with Gfx
+  | draw() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

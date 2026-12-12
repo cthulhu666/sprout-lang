@@ -2345,11 +2345,19 @@ fn contribution_exceeds(eff_subst: Dict String types.Effect, r: String,
 # Phase 2 for a member with a written row: a flexible variable of its body takes the row as a
 # ceiling, unless the body performs something outside it (rule 8, or a sibling's variable).
 fn cap_written(eff_subst: Dict String types.Effect, j: Judged) -> Dict String types.Effect =
-  match j.m.placeholder with
+  cap_written_row(eff_subst, j.m, j.performed)
+
+# The `handle` solve caps before its floors exist, so it judges what the body performs so far.
+fn cap_written_member(eff_subst: Dict String types.Effect, m: BoundaryMember) -> Dict String types.Effect =
+  cap_written_row(eff_subst, m, effect_at_floor(eff_subst, m.row))
+
+fn cap_written_row(eff_subst: Dict String types.Effect, m: BoundaryMember,
+                   performed: types.Effect) -> Dict String types.Effect =
+  match m.placeholder with
   | Just _ -> eff_subst
   | Nothing ->
-      if written_blocked(eff_subst, j.m.written, j.m.rigid, j.performed) then eff_subst
-      else cap_flexible(eff_subst, j.m.declared, j.m.row)
+      if written_blocked(eff_subst, m.written, m.rigid, performed) then eff_subst
+      else cap_flexible(eff_subst, m.declared, m.row)
 
 fn written_blocked(eff_subst: Dict String types.Effect, written: types.Effect, own: List String,
                    performed: types.Effect) -> Bool =
@@ -2506,10 +2514,16 @@ export type HandleSolved (..) =
   | HandlesSolved (Dict String types.Effect)
   | HandleFault source.SourcePos String
 
+# How the caller reads the members once the solve is done. `quantify` is false for a value that
+# cannot be generalised. `cap_written` caps the flexible variables of each member that writes
+# its row, as the boundary's phase 2 will. `own` is an effect the caller's scheme counts as a
+# positive occurrence, beside the members' types.
+export type HandleReading (..) = (quantify: Bool, cap_written: Bool, own: types.Effect)
+
 # What the solve reads a name by: the effect variables a type leaves free in a polarity that
 # generalisation quantifies, as `read_var` reads them. Names are representatives of the
 # working copy, and follow it when classes join.
-type HandleScope (..) = (pos: List String, neg: List String)
+type HandleScope (..) = (pos: List String, neg: List String, quantify: Bool)
 
 # The working copy, the `(row, variable)` joins made in it, and the scope under it.
 type HandleState (..) = (es: Dict String types.Effect, joins: List (String, String), scope: HandleScope)
@@ -2518,18 +2532,21 @@ type HandleState (..) = (es: Dict String types.Effect, joins: List (String, Stri
 # variables its branches add. The members are the group's, for the rows of those that write no
 # return type, which the boundary joins into one class (`settle_group` phase 1); they are read
 # as it will leave them, and only the floors and joins of the `handle` rows are handed back, so
-# the boundary's own attribution is untouched.
+# the boundary's own attribution is untouched, caps included.
 export fn solve_handles(vt: variance.VarianceTable, subst: Dict String types.Type,
                         eff_subst: Dict String types.Effect, members: List BoundaryMember,
-                        obligations: List HandleObligation) -> HandleSolved =
+                        obligations: List HandleObligation, reading: HandleReading) -> HandleSolved =
   match obligations with
   | [] -> HandlesSolved(eff_subst)
   | _ ->
-      let seen = list_fold(seed_member, list_fold(alias_member, eff_subst, members), members)
+      let joined = list_fold(seed_member, list_fold(alias_member, eff_subst, members), members)
+          seen = if reading.cap_written then list_fold(cap_written_member, joined, members) else joined
           tys = list_map(\m -> apply_full_subst(subst, seen, m.ty), members)
-          (pos, neg) = list_fold(\ (acc, t) -> type_polarities(vt, t, true, acc), (Nil, Nil), tys)
+          (pos0, neg) = list_fold(\ (acc, t) -> type_polarities(vt, t, true, acc), (Nil, Nil), tys)
+          (pos, _) = note_effect(apply_effect_subst(seen, reading.own), true, (pos0, neg))
           solved = raise_handle_floors(obligations, HandleState(es = seen, joins = Nil,
-                                                                scope = HandleScope(pos = pos, neg = neg)))
+                                                                scope = HandleScope(pos = pos, neg = neg,
+                                                                                    quantify = reading.quantify)))
           handed = hand_back(solved, obligations, eff_subst)
       in match min_by(fault_index, list_filter_map(handle_fault(solved, handed, _), obligations)) with
          | Just (p, m) -> HandleFault(p, m)
@@ -2609,7 +2626,7 @@ fn join_all(st: HandleState, js: List (String, String)) -> HandleState =
 # The scope's names, as the representatives they are now.
 fn rescope(eff_subst: Dict String types.Effect, scope: HandleScope) -> HandleScope =
   HandleScope(pos = list_dedup(list_map(rep(eff_subst, _), scope.pos)),
-              neg = list_dedup(list_map(rep(eff_subst, _), scope.neg)))
+              neg = list_dedup(list_map(rep(eff_subst, _), scope.neg)), quantify = scope.quantify)
 
 fn handle_floor(st: HandleState, o: HandleObligation) -> types.Effect =
   let (stable, _) = handle_names(st, o)
@@ -2629,7 +2646,7 @@ fn fixed_name(eff_subst: Dict String types.Effect, n: String) -> Bool =
 # `e` as generalisation will read it: labels, rigid variables, the variables it would
 # quantify, and the labels any other flexible variable holds.
 fn resolve_row(st: HandleState, e: types.Effect) -> List String =
-  list_flat_map(\n -> read_name(st.es, st.scope.pos, st.scope.neg, true, n),
+  list_flat_map(\n -> read_name(st.es, st.scope.pos, st.scope.neg, st.scope.quantify, n),
                 types.effect_names(apply_effect_subst(st.es, e)))
 
 # The first fault of one `handle`, once the floors are final: the operand lacks the label, the

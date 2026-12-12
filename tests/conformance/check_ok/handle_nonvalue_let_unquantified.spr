@@ -1,0 +1,16 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: a `let` whose initializer is a call is not generalised, so
+# `g`'s row is not quantified and reads as pure, as it does without the `handle`.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn id(x) = x
+
+let count = id(\g -> handle (do
+                       draw()
+                       g(1) + 0) with Gfx
+                    | draw() -> ())
+
+fn main() -> Unit !{IO} = print("ok")

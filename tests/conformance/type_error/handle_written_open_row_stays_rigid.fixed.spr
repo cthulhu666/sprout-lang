@@ -1,0 +1,16 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: the declared row is open, so `g`'s row is the rigid `e`
+# and the `handle` still reaches it.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn go(g: Unit -> Unit) -> Unit = do
+  g(())
+  handle (do
+    g(())
+    draw()) with Gfx
+  | draw() -> ()
+
+fn main() -> Unit !{IO} = print("ok")

@@ -20,7 +20,22 @@ fn obligation(u: String, operand: List String, branches: List (List String), lab
 
 fn solve(es: Dict String types.Effect, members: List unifier.BoundaryMember,
          obligations: List unifier.HandleObligation) -> unifier.HandleSolved =
-  unifier.solve_handles(unifier.no_variances(), dict_empty(), es, members, obligations)
+  solve_reading(es, members, obligations, unifier.HandleReading(quantify = true, cap_written = false, own = types.effect_pure))
+
+fn solve_reading(es: Dict String types.Effect, members: List unifier.BoundaryMember,
+                 obligations: List unifier.HandleObligation, reading: unifier.HandleReading) -> unifier.HandleSolved =
+  unifier.solve_handles(unifier.no_variances(), dict_empty(), es, members, obligations, reading)
+
+fn reading(quantify: Bool, cap_written: Bool, own: types.Effect) -> unifier.HandleReading =
+  unifier.HandleReading(quantify = quantify, cap_written = cap_written, own = own)
+
+# A member that writes its row (pure), whose body row is the flexible `v` and whose type takes `v`.
+fn writing_taking_v() -> unifier.BoundaryMember =
+  let param = types.TFunc(types.type_int(), types.type_int(), types.effect_var("v"), types.OwnConsume)
+  in unifier.BoundaryMember(
+       name = "writing", pos = pos_at(0), scheme = types.mono(types.type_int()), written = types.effect_pure,
+       declared = types.effect_pure, placeholder = Nothing, row = types.effect_var("v"), rigid = Nil,
+       ty = types.TFunc(param, types.type_int(), types.effect_pure, types.OwnConsume))
 
 fn floor_set(es: Dict String types.Effect, name: String, labels: List String) -> Dict String types.Effect =
   dict_set("@lo:" ++ name, row(labels), es)
@@ -250,6 +265,33 @@ fn main() -> Unit !{IO} =
     check_true("a class no member's type names is read as its floor",
       !is_fault(solve(dict_empty(), Nil,
                       [obligation("$u1", ["Gfx"], Nil, "Gfx", 1), obligation("$u2", ["$u1", "Gfx"], Nil, "Gfx", 2)]))),
+
+    # The solve reads as the caller's generalisation will.
+    check_true("a value that is not generalised quantifies nothing, so the operand variable is pure",
+      !is_fault(solve_reading(dict_empty(), [lone_taking_v()], [obligation("$u1", ["Gfx", "v"], Nil, "Gfx", 1)],
+                              reading(false, false, types.effect_pure)))),
+    check_true("a value that is generalised quantifies it",
+      is_fault(solve_reading(dict_empty(), [lone_taking_v()], [obligation("$u1", ["Gfx", "v"], Nil, "Gfx", 1)],
+                             reading(true, false, types.effect_pure)))),
+    check_true("a written row caps the body's flexible variables, so the operand variable is pure",
+      !is_fault(solve_reading(dict_empty(), [writing_taking_v()], [obligation("$u1", ["Gfx", "v"], Nil, "Gfx", 1)],
+                              reading(true, true, types.effect_pure)))),
+    check_true("without the cap the variable is quantified",
+      is_fault(solve_reading(dict_empty(), [writing_taking_v()], [obligation("$u1", ["Gfx", "v"], Nil, "Gfx", 1)],
+                             reading(true, false, types.effect_pure)))),
+    check_eq("the cap is the boundary's to apply, and is not handed back",
+      ceiling_text(solve_reading(dict_empty(), [writing_taking_v()], [obligation("$u1", ["Gfx"], [["v"]], "Gfx", 1)],
+                                 reading(true, true, types.effect_pure)), "v"),
+      "none"),
+    check_true("a scheme's own row counts as a positive occurrence",
+      string.contains("performs no `Gfx`",
+        fault(solve_reading(ceiling_set(dict_empty(), "v", ["Gfx"]), [lone_taking_v()],
+                            [obligation("$u1", ["v"], Nil, "Gfx", 1)],
+                            reading(true, false, types.effect_var("v")))))),
+    check_true("which a negative occurrence alone does not: its ceiling is read",
+      !is_fault(solve_reading(ceiling_set(dict_empty(), "v", ["Gfx"]), [lone_taking_v()],
+                              [obligation("$u1", ["v"], Nil, "Gfx", 1)],
+                              reading(true, false, types.effect_pure)))),
 
     # The floor over the ceiling names a rigid variable as one, and a flexible name the source
     # does not write by description.

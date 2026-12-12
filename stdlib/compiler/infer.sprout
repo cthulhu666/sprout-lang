@@ -12260,8 +12260,9 @@ fn settle_group_effects(
   group_env_ftv: List String
 ) -> GroupSettled !{IO} =
   match unifier.solve_handles(state.variances, final_subst, final_eff, list_map(boundary_member, inferred),
-                              list_flat_map(member_handles, inferred)) with
-  | unifier.HandleFault pos msg -> GroupSettledErr(pos, msg)
+                              list_flat_map(member_handles, inferred),
+                              unifier.HandleReading(quantify = true, cap_written = true, own = types.effect_pure)) with
+  | unifier.HandleFault pos msg -> GroupSettledErr(pos, handle_fault_msg(inferred, pos, msg))
   | unifier.HandlesSolved solved_eff ->
       do
         let settled = unifier.settle_group(state.variances, final_subst, solved_eff, group_env_ftv,
@@ -12269,6 +12270,16 @@ fn settle_group_effects(
         list_each(unifier.record_effect_report(state, _), settled.reports)
         list_each(\m -> census_member(state, final_subst, settled.eff_subst, m), inferred)
         GroupSettledOk(settled)
+
+# A `handle`'s error is attributed to the function whose body parked it, as `fn_body_err` does.
+fn handle_fault_msg(inferred: List (Int, FnInferred), pos: source.SourcePos, msg: String) -> String =
+  match find_map(\m -> map(\_ -> decl_name(member_decl(m)), find(\o -> o.pos.index == pos.index, member_handles(m))), inferred) with
+  | Just name -> fn_body_msg(name, msg)
+  | Nothing -> msg
+
+fn member_decl(m: (Int, FnInferred)) -> ast.Decl =
+  let (_, FnInferred decl _ _ _ _ _ _ _) = m
+  in decl
 
 fn member_handles(m: (Int, FnInferred)) -> List unifier.HandleObligation =
   let (_, FnInferred _ _ _ _ _ _ _ boundary) = m
@@ -12699,7 +12710,9 @@ fn typecheck_decl(
                         handles <- unifier.take_handle_obligations(state)
                         let unifier.HandlesSolved es_h = unifier.solve_handles(state.variances, s1, es1,
                                                              [lone_member(name, let_pos, typed_ast.typed_expr_type(typed_expr0), rhs_eff, Nil)],
-                                                             handles)
+                                                             handles,
+                                                             unifier.HandleReading(quantify = ast.is_syntactic_value(expr),
+                                                                                   cap_written = false, own = types.effect_pure))
                               else unifier.HandleFault hpos hmsg -> TypedDeclErr(hpos, hmsg)
                         let (es_cap, performed) = unifier.judge_written(es_h, types.effect_pure, types.effect_pure, Nil, rhs_eff)
                         unifier.record_effect_report(state,
@@ -14537,7 +14550,8 @@ export fn typecheck_question(state0: unifier.InferState, env0: Dict String types
               let unifier.HandlesSolved es_h = unifier.solve_handles(state.variances, s1, es1,
                                                    [lone_member("question", ast.expr_pos(question),
                                                                 typed_ast.typed_expr_type(typed1), eff, Nil)],
-                                                   handles)
+                                                   handles,
+                                                   unifier.HandleReading(quantify = true, cap_written = false, own = eff))
                     else unifier.HandleFault hpos hmsg -> QuestionErr(hpos, hmsg)
               in question_scheme(state.variances, resolve_dispatch_typed_expr(env, s1, set_empty(), typed1), s1, es_h, eff,
                                  unifier.ftv_env(env), ast.expr_pos(question))
@@ -14828,9 +14842,12 @@ fn fn_body_err(name: String, pos: source.SourcePos, msg: String) -> FnBody =
   # Every Unknown-variable / Unknown-constructor error is a hard error: accepting one
   # and substituting a dummy body masked real bugs, such as unresolved class-method
   # references like `__unresolved_Semigroup_a`.
+  FnBodyErr(pos, fn_body_msg(name, msg))
+
+fn fn_body_msg(name: String, msg: String) -> String =
   if string.starts_with("stdlib.compiler.", name)
-  then FnBodyErr(pos, attribute_to_function("[DIAG] " ++ msg, name))
-  else FnBodyErr(pos, attribute_to_function(msg, name))
+  then attribute_to_function("[DIAG] " ++ msg, name)
+  else attribute_to_function(msg, name)
 
 # The attribution belongs on the headline. A diagnostic that elaborates on later
 # lines (see `unresolved_name_hint`) would otherwise get " in function f" stranded
@@ -15449,7 +15466,8 @@ fn instance_method_checked(
               let unifier.HandlesSolved es_h = unifier.solve_handles(state.variances, s2, es2,
                                                    [lone_member(instance_report_name(label, inst_type),
                                                                 typed_ast.typed_expr_pos(typed_body0), inst_type, body_eff, own_rigid)],
-                                                   handles)
+                                                   handles,
+                                                   unifier.HandleReading(quantify = true, cap_written = false, own = types.effect_pure))
                     else unifier.HandleFault hpos hmsg -> InstanceMethodErr(hpos, hmsg ++ " in instance method " ++ label_text(label))
               let (es_cap, performed) = unifier.judge_written(es_h, types.effect_from_labels(eff_maybe),
                                           declared_row_of(inst_type, list_length(params)), own_rigid, body_eff)
