@@ -202,5 +202,22 @@ fn main() -> Unit !{IO} =
       formatter.format_source("  match m with\n  | Just(x) -> x\n  | ast.Foo(y) -> y\n"),
       "  match m with\n  | Just (x) -> x\n  | ast.Foo (y) -> y\n"),
     check_eq("a formatted handle lints clean",
-      issue_count("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x) -> x\n"), 0)
+      issue_count("fn f() -> Int =\n  handle g() with Gfx\n  | draw(x) -> x\n"), 0),
+
+    # A keyword before a lambda `\` keeps its space; `\` is neither word-like nor an op, so the
+    # fallback in needs_space_word_or_op used to drop it.
+    check_eq("space kept between then/else and a lambda",
+      formatter.format_source("  if b then \\x -> x + 1 else \\x -> x + 2\n"),
+      "  if b then \\x -> x + 1 else \\x -> x + 2\n"),
+    check_eq("space kept between in and a lambda",
+      formatter.format_source("  in \\y -> f(y)\n"), "  in \\y -> f(y)\n"),
+    check_eq("space kept between return and a lambda",
+      formatter.format_source("    return \\x -> x\n"), "    return \\x -> x\n"),
+    check_eq("space kept between do and a lambda",
+      formatter.format_source("fn o() = do \\x -> x\n"), "fn o() = do \\x -> x\n"),
+    check_eq("space kept between with and a lambda",
+      formatter.format_source("fn p() = a with \\x -> x\n"), "fn p() = a with \\x -> x\n"),
+    check_eq("lambdas after -> = <- |> and ( are unchanged",
+      formatter.format_source("  | Nothing -> \\x -> x\nlet f = \\x -> x\nf <- pure(\\x -> x)\ny |> \\x -> x\n"),
+      "  | Nothing -> \\x -> x\nlet f = \\x -> x\nf <- pure(\\x -> x)\ny |> \\x -> x\n")
   ])

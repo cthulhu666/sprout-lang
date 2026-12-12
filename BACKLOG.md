@@ -1167,10 +1167,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   for `)` followed by `(`, so the `is_word_like` fallback returns false. Confirm no legitimate
   no-space case exists in a *type* position, then add a formatter regression. A word before one
   loses it too: `type alias Forwarded = Dict (List T)` becomes `Dict(List T)` (resolve.sprout).
-- [ ] `P3` **`fmt` drops the space between a keyword and a lambda.** `if b then \x -> x + 1 else
-  \x -> x + 2` becomes `if b then\x -> x + 1 else\x -> x + 2`. It still parses and compiles, so it
-  is cosmetic, but no one writes it, and `tests/closure_arity_smoke/over_apply_static.spr` moved its
-  lambdas into separate functions to avoid it. Acceptance: a keyword before `\` keeps its space.
 - [ ] `P3` **`fmt` inserts a space into chained application when the argument starts with an
   uppercase identifier.** `pick_color()(Red)` becomes `pick_color() (Red)` while `pick_int()(4)` and
   `labeller_for(1)(2)` are untouched — discriminated by probe, so the trigger is the leading
