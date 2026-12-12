@@ -4,11 +4,11 @@ module main
 # floor, so calling it is pure, and passing it to an `!{IO}` slot does not make its other uses
 # IO. Found by the Lean oracle.
 
-let f = let v = 0 in\ (x: Bool) -> x
+let f = let v = 0 in \ (x: Bool) -> x
 
 let g = f(false)
 
-let l = let v = false in\ (x: Int) -> v
+let l = let v = false in \ (x: Int) -> v
 
 fn use(p: Int -> Bool !{IO}) -> Bool = true
 

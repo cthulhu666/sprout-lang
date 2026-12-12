@@ -243,6 +243,8 @@ fn needs_space_word_or_op(p: token.Token, curr: token.Token, prev_prev: Maybe to
   else if is_inline_op(token.token_text(curr)) then true
   else if tok_is_punct(curr, "|") then true
   else if tok_is_punct(p, "|") then true
+  # A lambda `\` is not word-like, but a word before it (`then \x -> ..`) keeps its space.
+  else if tok_is_punct(curr, "\\") && is_word_like(p) then true
   else if is_word_like(p) && is_word_like(curr) then true
   else false
 

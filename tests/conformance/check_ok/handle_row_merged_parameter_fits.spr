@@ -7,7 +7,7 @@ effect Gfx
   fn draw() -> Unit
 
 fn go(c: Bool, f) =
-  let k = if c then f else\_ -> handle (draw()) with Gfx
+  let k = if c then f else \_ -> handle (draw()) with Gfx
     | draw() -> ()
   in ()
 

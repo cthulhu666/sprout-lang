@@ -7,7 +7,7 @@ effect Gfx
   fn tick() -> Unit
 
 fn f(c: Bool, g) =
-  let k = if c then g else\_ -> handle (do
+  let k = if c then g else \_ -> handle (do
             tick()
             print("x")) with Gfx
           | tick() -> ()
