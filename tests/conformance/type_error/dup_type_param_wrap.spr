@@ -1,0 +1,6 @@
+# A `wrap` declaration names each parameter at most once (spec §5.6).
+
+wrap Tagged u u = Int
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")

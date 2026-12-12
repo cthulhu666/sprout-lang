@@ -405,6 +405,18 @@ def dupCtor : Program := ⟨[.typeD "A" [] [("C", []), ("D", [])], .typeD "B" []
 -- compiler: rejects
 #guard rejectKey dupCtor == "dup-ctor"
 
+/-- `type T a a = | C(a)`: spec §5.6 names a type parameter once per declaration.
+Compiler: rejects (`type_error/dup_type_param_adt`). -/
+def typeParamsTwice : Program := ⟨[.typeD "T" ["a", "a"] [("C", [.named "a"])]]⟩
+
+#guard rejectKey typeParamsTwice == "dup-param"
+
+/-- `type T a b = | C(a)`: distinct parameters are fine.
+Compiler: accepts (`type_error/dup_type_param_adt.fixed`). -/
+def typeParamsDistinct : Program := ⟨[.typeD "T" ["a", "b"] [("C", [.named "a"])]]⟩
+
+#guard accepts typeParamsDistinct
+
 /-- A function named like a constructor: `type A = | C | D`, `fn C() -> Int = 1`. -/
 def fnNamedCtor : Program := ⟨[.typeD "A" [] [("C", []), ("D", [])],
   .fn "C" [] (some (.int, .pure)) (.int 1)]⟩
@@ -713,6 +725,7 @@ def all : List (String × Program) := [
   ("nullaryValue", nullaryValue), ("ctorArgMismatch", ctorArgMismatch),
   ("patMismatch", patMismatch), ("armMismatch", armMismatch), ("patScope", patScope),
   ("armIO", armIO), ("inferredScrut", inferredScrut), ("listLen", listLen), ("dupCtor", dupCtor),
+  ("typeParamsTwice", typeParamsTwice), ("typeParamsDistinct", typeParamsDistinct),
   ("fnNamedCtor", fnNamedCtor), ("unknownField", unknownField), ("freeVarField", freeVarField),
   ("fieldArity", fieldArity), ("sigMany", sigWith (.adt "Maybe" [.int, .int])),
   ("sigFew", sigWith (.adt "Maybe" [])), ("sigOk", sigWith (maybeOf .int)),

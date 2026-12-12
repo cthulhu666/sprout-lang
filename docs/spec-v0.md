@@ -1284,6 +1284,11 @@ type Maybe a =
   | Just a
 ```
 
+**A type declaration names each parameter at most once.** `type T a a = | C(a)` is a
+compile error: "type parameter `a` of `T` is declared more than once; rename one". The rule
+covers an ADT, a record (§5.6.4), a `wrap` (§5.6.1) and a `type alias` (§5.6.2), and reports
+at the declaration.
+
 A constructor carries at most **255 fields**; exceeding it is a compile error
 naming the constructor. Records share the ceiling (§5.6.3). The limit is the
 width of the runtime object header's field-count byte, not a design rule; it is
