@@ -1,0 +1,13 @@
+import stdlib.fs as fs
+import stdlib.json as json
+import stdlib.time (now_micros)
+
+fn main() -> Unit !{IO} =
+  match fs.read_text("@SYNTH_JSON@") with
+  | Err e -> print(e)
+  | Ok text ->
+      do
+        let t0 = now_micros()
+        match json.parse(text) with
+        | Err e -> print(json.json_error_message(e))
+        | Ok _ -> print("parse " ++ to_string((now_micros() - t0) / 1000) ++ " ms")

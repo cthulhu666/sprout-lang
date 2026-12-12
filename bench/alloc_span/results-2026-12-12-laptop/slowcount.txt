@@ -1,0 +1,4 @@
+nq [ec] slow=103098 spans_opened=101858
+bench [ec] slow=13221171 spans_opened=11399240
+json [ec] slow=10288545 spans_opened=6458099
+cd [ec] slow=17373195 spans_opened=13632316
