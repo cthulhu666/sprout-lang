@@ -422,9 +422,14 @@ Each has a check that fails when it breaks.
 
 ### 8.1 Stage 1
 
-1. **Placement is unchanged.** Check: `SPROUT_DEBUG_GC=1` logs with timing fields masked equal
-   stock's, line for line, on nqueens and the self-compile. This is a script in
-   `bench/alloc_span/`, run before the VM A/B.
+1. **Placement is unchanged.** CI check: `placement_minor` and `placement_major` in
+   `tests/c_runtime/alloc_fast_path.c` run one workload twice in forked children, once with the
+   test-only `g_test_force_slow` (every request through `sprout_gc_alloc_block_slow`) and once
+   without, and compare the (region, granule) of every object. The workload reaches non-empty
+   exact-class tail lists, the overflow cursor, large objects and holes after collections, with
+   minor collections on and off, and the test asserts it did. Manual whole-program check:
+   `SPROUT_DEBUG_GC=1` logs with timing fields masked equal stock's, line for line, on nqueens
+   and the self-compile (`bench/alloc_span/gc_log_check.sh`), run before the VM A/B.
 2. **The fast path is taken and verified.** Check: a C test in `tests/c_runtime/` allocates under
    `SPROUT_FL_VERIFY=1` and asserts that fast-path allocations happened (a test-only counter).
 3. **The hook modes still see every allocation.** Check: under lineage, the hook count equals the
@@ -497,9 +502,10 @@ median stays within +2% (the `ordmap-v0.md` §6.1 bound), outputs are equal, and
 names win by more than their min–max range.
 
 0. **Re-measure the bound** (done, §1; `bench/alloc_span/`).
-1. **Stage 1** (§5.1) (landed in this change): the inline split and header fusion, with premises
+1. ~~**Stage 1** (§5.1): the inline split and header fusion, with premises
    8.1. The claim is §1's nospan column: nqueens, `gc_roots`, `http_log_middleware` and
-   `dict_update_int` faster.
+   `dict_update_int` faster.~~ Landed; the VM gate is in
+   `bench/alloc_span/results-2026-12-12-vm-design-vs-stage1.txt`.
 2. **Inlining A/B.** `sprout_alloc_obj` and `sprout_alloc_closure` with and without
    `always_inline`, with binary sizes. Keep it only if `wp` wins by more than the range and the
    self-compile binary grows by less than 25%. If kept, add an inline gate modelled on

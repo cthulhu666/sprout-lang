@@ -3,13 +3,13 @@
 # does.  Builds nqueens and the self-compile against stock's runtime and the working tree's, runs
 # both with SPROUT_DEBUG_GC=1, masks the timing fields, and requires the `[sprout` lines (and the
 # programs' own output) to be identical.  Needs build/compile_driver_bin_stage1 and clang.
-# usage: gc_log_check.sh [STOCK_REF]   (default: the merge base of HEAD and master)
+# usage: gc_log_check.sh [STOCK_REF]   (default: the merge base of HEAD and origin/master)
 # env: ALLOC_SPAN_WORK  scratch dir (default ${TMPDIR:-/tmp}/alloc_span); nothing is written into the repo.
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 R="$(cd "$D/../.." && pwd)"
 W="${ALLOC_SPAN_WORK:-${TMPDIR:-/tmp}/alloc_span}/gclog"
-REF="${1:-$(git -C "$R" merge-base HEAD master)}"
+REF="${1:-$(git -C "$R" merge-base HEAD origin/master)}"
 C="$R/build/compile_driver_bin_stage1"
 FW=""
 [ "$(uname)" = Darwin ] && FW="-framework Security -framework CoreFoundation"
