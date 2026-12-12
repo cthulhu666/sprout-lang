@@ -48,23 +48,23 @@ fn rigid_e() -> Dict String types.Effect = dict_set("@rigid:$e9", types.effect_v
 # What the solve leaves `u` reading as, or the error.
 fn read(r: unifier.HandleSolved, u: String) -> String =
   match r with
-  | unifier.HandlesSolved es ->
+  | unifier.HandlesSolved es _ ->
       string.join(",", types.effect_names(unifier.effect_at_floor(es, types.effect_var(u))))
   | unifier.HandleFault _ m -> "FAULT: " ++ m
 
 fn fault(r: unifier.HandleSolved) -> String =
   match r with
-  | unifier.HandlesSolved _ -> "no fault"
+  | unifier.HandlesSolved _ _ -> "no fault"
   | unifier.HandleFault _ m -> m
 
 fn fault_line(r: unifier.HandleSolved) -> Int =
   match r with
-  | unifier.HandlesSolved _ -> -1
+  | unifier.HandlesSolved _ _ -> -1
   | unifier.HandleFault p _ -> p.index
 
 fn is_fault(r: unifier.HandleSolved) -> Bool =
   match r with
-  | unifier.HandlesSolved _ -> false
+  | unifier.HandlesSolved _ _ -> false
   | unifier.HandleFault _ _ -> true
 
 fn removes(os: List unifier.HandleObligation) -> unifier.HandleSolved =
@@ -95,7 +95,7 @@ fn lone_taking(v: String, own: types.Effect) -> unifier.BoundaryMember =
 # The class `u` ends in, after the solve: its representative.
 fn class_name(r: unifier.HandleSolved, u: String) -> String =
   match r with
-  | unifier.HandlesSolved es ->
+  | unifier.HandlesSolved es _ ->
       match types.effect_names(unifier.apply_effect_subst(es, types.effect_var(u))) with
       | [c | _] -> c
       | [] -> u
@@ -106,7 +106,7 @@ fn same_class(r: unifier.HandleSolved, a: String, b: String) -> Bool = class_nam
 # The ceiling the solve hands back for `u`'s class: its labels, or `none` when it holds no ceiling.
 fn ceiling_text(r: unifier.HandleSolved, u: String) -> String =
   match r with
-  | unifier.HandlesSolved es ->
+  | unifier.HandlesSolved es _ ->
       match dict_get("@hi:" ++ class_name(r, u), es) with
       | Just c -> "{" ++ string.join(",", types.effect_names(c)) ++ "}"
       | Nothing -> "none"
@@ -115,7 +115,7 @@ fn ceiling_text(r: unifier.HandleSolved, u: String) -> String =
 # The names in the floor the solve hands back for `u`'s class.
 fn floor_text(r: unifier.HandleSolved, u: String) -> String =
   match r with
-  | unifier.HandlesSolved es ->
+  | unifier.HandlesSolved es _ ->
       match dict_get("@lo:" ++ class_name(r, u), es) with
       | Just f -> string.join(",", types.effect_names(f))
       | Nothing -> "none"

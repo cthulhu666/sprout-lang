@@ -1391,7 +1391,7 @@ fn infer_handle_arm_done(
                                          unifier.apply_subst(subst, arm.result)))
      | unifier.UnifyOk s2 es2 ->
          infer_handle_arms(state, env, s2, es2, cx, rest,
-                           Cons(typed_ast.THandleBranch(op, arm.params, typed_body, handle_branch_pos(arm.branch)), done),
+                           Cons(typed_ast.THandleBranch(op, arm.params, typed_body, body_eff, handle_branch_pos(arm.branch)), done),
                            typed_operand, Cons(body_eff, branch_effs))
 
 # A plain two-type mismatch names both types; any other unifier failure keeps its own text.
@@ -1403,7 +1403,7 @@ fn handle_branch_mismatch(op: String, label: String, e: String, got: types.Type,
 
 # The operations no branch covers, in declaration order.
 fn handle_missing(label: String, ops: List String, done: List typed_ast.THandleBranch) -> Maybe String =
-  let covered = list_map(\b -> let typed_ast.THandleBranch op _ _ _ = b in op, done)
+  let covered = list_map(\b -> let typed_ast.THandleBranch op _ _ _ _ = b in op, done)
       missing = list_filter(\c -> !list_member(string.after_last_dot(c), covered), ops)
   in match missing with
      | Nil -> Nothing
@@ -12246,13 +12246,46 @@ fn typecheck_fn_group(
               r <- settle_group_effects(state, inferred, final_subst, final_eff, group_env_ftv)
               match r with
               | GroupSettledErr pos msg -> GroupErr(pos, msg)
-              | GroupSettledOk settled ->
-                  let (new_out, new_env, new_env_ftv) = commit_group_members(inferred, settled.schemes, final_subst, env, env_ftv, out)
+              | GroupSettledOk settled read_row ->
+                  let (new_out, new_env, new_env_ftv) = commit_group_members(list_map(member_with_rows(read_row, _), inferred),
+                                                                             settled.schemes, final_subst, env, env_ftv, out)
                   in GroupOk(new_out, new_env, final_subst, alias_env, new_env_ftv)
 
+# `GroupSettledOk boundary read_row`: `read_row` is how the group's solve reads a branch row.
 type GroupSettled =
-  | GroupSettledOk unifier.Boundary
+  | GroupSettledOk unifier.Boundary unifier.RowReader
   | GroupSettledErr source.SourcePos String
+
+# A member whose body holds a `handle` with its branch rows read; any other member as it is.
+fn member_with_rows(read_row: unifier.RowReader, m: (Int, FnInferred)) -> (Int, FnInferred) =
+  let (i, FnInferred decl body ty fwd constraints ftv gate boundary) = m
+  in match boundary.handles with
+     | Nil -> m
+     | _ -> (i, FnInferred(decl, resolve_handle_rows(read_row, body), ty, fwd, constraints, ftv, gate, boundary))
+
+# Each `handle` branch's row, read as the solve read it (`unifier.solve_handles`), so codegen can
+# tell a branch that cannot perform a label from one that can. Called once per body, after its
+# declaration's solve; a body with no `handle` is not walked.
+fn resolve_handle_rows(read_row: unifier.RowReader, e: typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+  maybe_with_default(e, handle_rows_shared(read_row, e))
+
+fn handle_rows_shared(read_row: unifier.RowReader, e: typed_ast.TypedExpr) -> Maybe typed_ast.TypedExpr =
+  let inner = typed_ast.map_children_shared(handle_rows_shared(read_row, _), e)
+  in match maybe_with_default(e, inner) with
+     | typed_ast.THandle operand label branches t pos ->
+         Just(typed_ast.THandle(operand, label, list_map(handle_branch_with_row(read_row, _), branches), t, pos))
+     | _ -> inner
+
+# `resolve_handle_rows` for a body that parked `handles`; with none, `e` untouched.
+fn rows_read(handles: List unifier.HandleObligation, read_row: unifier.RowReader,
+             e: typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+  match handles with
+  | Nil -> e
+  | _ -> resolve_handle_rows(read_row, e)
+
+fn handle_branch_with_row(read_row: unifier.RowReader, b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
+  let typed_ast.THandleBranch op params body row pos = b
+  in typed_ast.THandleBranch(op, params, body, unifier.read_branch_effect(read_row, row), pos)
 
 # The group's effect judgment, once every member is inferred and the linear gates have
 # passed. The `handle`s of every member are solved together first (`unifier.solve_handles`), so
@@ -12270,13 +12303,13 @@ fn settle_group_effects(
                               list_flat_map(member_handles, inferred),
                               unifier.HandleReading(quantify = true, cap_written = true, own = types.effect_pure)) with
   | unifier.HandleFault pos msg -> GroupSettledErr(pos, handle_fault_msg(inferred, pos, msg))
-  | unifier.HandlesSolved solved_eff ->
+  | unifier.HandlesSolved solved_eff read_row ->
       do
         let settled = unifier.settle_group(state.variances, final_subst, solved_eff, group_env_ftv,
                                            list_map(boundary_member, inferred))
         list_each(unifier.record_effect_report(state, _), settled.reports)
         list_each(\m -> census_member(state, final_subst, settled.eff_subst, m), inferred)
-        GroupSettledOk(settled)
+        GroupSettledOk(settled, read_row)
 
 # A `handle`'s error is attributed to the function whose body parked it, as `fn_body_err` does.
 fn handle_fault_msg(inferred: List (Int, FnInferred), pos: source.SourcePos, msg: String) -> String =
@@ -12715,7 +12748,7 @@ fn typecheck_decl(
                         # `let`'s scheme is read under. Its `handle`s are solved first, so the
                         # report sees their rows without the label.
                         handles <- unifier.take_handle_obligations(state)
-                        let unifier.HandlesSolved es_h = unifier.solve_handles(state.variances, s1, es1,
+                        let unifier.HandlesSolved es_h read_row = unifier.solve_handles(state.variances, s1, es1,
                                                              [lone_member(name, let_pos, typed_ast.typed_expr_type(typed_expr0), rhs_eff, Nil)],
                                                              handles,
                                                              unifier.HandleReading(quantify = ast.is_syntactic_value(expr),
@@ -12736,7 +12769,8 @@ fn typecheck_decl(
                         | Just (bp, bm) -> TypedDeclErr(bp, bm)
                         | Nothing ->
                             finish_let_decl(name, expr,
-                              resolve_dispatch_typed_expr(global_env_dict(env), s1, set_empty(), typed_expr),
+                              rows_read(handles, read_row,
+                                        resolve_dispatch_typed_expr(global_env_dict(env), s1, set_empty(), typed_expr)),
                               s1, let_pos, env, bound_env, env_ftv, es_cap, state.variances)
   | ast.AliasDecl _ _ _ _ ->
       TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
@@ -12868,9 +12902,9 @@ fn apply_subst_typed_expr(subst: Dict String types.Type, e: typed_ast.TypedExpr)
                         list_map(apply_subst_typed_handle_branch(subst, _), branches), unifier.apply_subst(subst, t), pos)
 
 fn apply_subst_typed_handle_branch(subst: Dict String types.Type, b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
-  let typed_ast.THandleBranch op params body pos = b
+  let typed_ast.THandleBranch op params body row pos = b
   in typed_ast.THandleBranch(op, list_map(apply_subst_handle_param(subst, _), params),
-                             apply_subst_typed_expr(subst, body), pos)
+                             apply_subst_typed_expr(subst, body), row, pos)
 
 fn apply_subst_handle_param(subst: Dict String types.Type, p: (String, types.Type)) -> (String, types.Type) =
   (typed_ast.handle_param_name(p), unifier.apply_subst(subst, typed_ast.handle_param_type(p)))
@@ -13573,9 +13607,9 @@ fn resolve_dispatch_typed_expr(env: Dict String types.Scheme, subst: Dict String
 # A branch's parameters bind within its body only.
 fn resolve_dispatch_typed_handle_branch(env: Dict String types.Scheme, subst: Dict String types.Type, bound: Set String,
                                         b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
-  let typed_ast.THandleBranch op params body pos = b
+  let typed_ast.THandleBranch op params body row pos = b
   in typed_ast.THandleBranch(op, params,
-       resolve_dispatch_typed_expr(env, subst, bind_params(list_map(handle_param, params), bound), body), pos)
+       resolve_dispatch_typed_expr(env, subst, bind_params(list_map(handle_param, params), bound), body), row, pos)
 
 fn resolve_dispatch_typed_list(env: Dict String types.Scheme, subst: Dict String types.Type, bound: Set String, xs: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
   match xs with
@@ -14554,14 +14588,15 @@ export fn typecheck_question(state0: unifier.InferState, env0: Dict String types
           | FinishErr fpos fmsg -> QuestionErr(fpos, fmsg)
           | FinishOk typed1 s1 es1 ->
               # Its `handle`s are solved before the row is read, so a handled label is not shown.
-              let unifier.HandlesSolved es_h = unifier.solve_handles(state.variances, s1, es1,
+              let unifier.HandlesSolved es_h read_row = unifier.solve_handles(state.variances, s1, es1,
                                                    [lone_member("question", ast.expr_pos(question),
                                                                 typed_ast.typed_expr_type(typed1), eff, Nil)],
                                                    handles,
                                                    unifier.HandleReading(quantify = true, cap_written = false, own = eff))
                     else unifier.HandleFault hpos hmsg -> QuestionErr(hpos, hmsg)
-              in question_scheme(state.variances, resolve_dispatch_typed_expr(env, s1, set_empty(), typed1), s1, es_h, eff,
-                                 unifier.ftv_env(env), ast.expr_pos(question))
+              in question_scheme(state.variances,
+                                 rows_read(handles, read_row, resolve_dispatch_typed_expr(env, s1, set_empty(), typed1)),
+                                 s1, es_h, eff, unifier.ftv_env(env), ast.expr_pos(question))
 
 fn in_entry_module(env: Dict String types.Scheme) -> Dict String types.Scheme =
   match marker_module(entry_module_marker, env) with
@@ -15473,7 +15508,7 @@ fn instance_method_checked(
               # No cap: a cap changes only how the solve reads a variable free in the member's
               # type, and this type is the class's, whose effect variables are all rigid. The
               # body row is capped by `judge_written` below.
-              let unifier.HandlesSolved es_h = unifier.solve_handles(state.variances, s2, es2,
+              let unifier.HandlesSolved es_h read_row = unifier.solve_handles(state.variances, s2, es2,
                                                    [lone_member(instance_report_name(label, inst_type),
                                                                 typed_ast.typed_expr_pos(typed_body0), inst_type, body_eff, own_rigid)],
                                                    handles,
@@ -15493,11 +15528,12 @@ fn instance_method_checked(
               obligations <- unifier.take_bound_obligations(state)
               unpacks <- unifier.take_decl_unpacks(state)
               lin <- unifier.get_lin_tables(state)
+              let typed_read = rows_read(handles, read_row, typed_body)
               finish_instance_method(name, label, params, ret_maybe, eff_maybe, body_env, s2, inst_type,
-                typed_body, env, inst_constraints, method_constraints,
+                typed_read, env, inst_constraints, method_constraints,
                 LinearGate(owner = label_text(label), bounds = bounds, head = head, prog_to_fresh = prog_to_fresh,
                            obligations = obligations, unpacks = unpacks, modes = unifier.deferred_modes(s2),
-                           params = params, ret_te = ret_maybe, inst_type = inst_type, typed_body = typed_body,
+                           params = params, ret_te = ret_maybe, inst_type = inst_type, typed_body = typed_read,
                            fn_pos = typed_ast.typed_expr_pos(typed_body), env = with_try_markers(tries, env),
                            lin = lin),
                 prog_to_fresh, types.scheme_vars(decl_scheme), env_ftv)

@@ -1877,8 +1877,9 @@ fn op_wrapper_params(table: type_kind.TransparentTable, i: Int,
 # `handle e with L | op(p…) -> body …`: build the frame, install it, evaluate `e`, remove it.
 # `sprout_handler_pop` sits in the block that produces `e`'s value, after it, so a call in the
 # operand's tail position is not a tail call (the TCO passes read the ops after a call).
-# A branch is a lifted function over the frame, masked (lift_handle_branch). Its captures are
-# the union over all branches, sorted, in the frame after the code pointers.
+# A branch is a lifted function over the frame, masked unless its row says it cannot perform a
+# label (lift_handle_branch). Its captures are the union over all branches, sorted, in the frame
+# after the code pointers.
 fn translate_handle(operand: typed_ast.TypedExpr, label: String, branches: List typed_ast.THandleBranch,
                     params: List String, env: TxEnv, idx: Int,
                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
@@ -1910,7 +1911,7 @@ fn handle_branch_table(branches: List typed_ast.THandleBranch) -> Dict String ty
 
 fn handle_branch_op(b: typed_ast.THandleBranch) -> String =
   match b with
-  | typed_ast.THandleBranch op _ _ _ -> op
+  | typed_ast.THandleBranch op _ _ _ _ -> op
 
 # One branch per operation, in declaration order: the order of the frame's code pointers. The
 # checker requires a branch for every operation, so a missing one is a compiler bug.
@@ -1952,15 +1953,17 @@ fn lift_handle_branches(bs: List typed_ast.THandleBranch, owns: List (List Strin
   | _ -> Ok(Nil)
 
 # One branch as a function `(env$ = the frame, params…)`. It runs with the handlers outside its
-# `handle`: `sprout_handler_mask` first, `sprout_handler_unmask` just before the return. Masking
-# is always correct, so every branch does it. `own` are the captures this branch uses; each is
-# loaded from its slot in the frame's union, and only they resolve as captures in the body, so a
-# name another branch captures but this one binds as a parameter stays the parameter.
+# `handle`: `sprout_handler_mask` first, `sprout_handler_unmask` just before the return. Only a
+# branch whose row is pure or `{IO}` skips both (`branch_is_masked`). `own` are the captures this
+# branch uses; each is loaded from its slot in the frame's union, and only they resolve as
+# captures in the body, so a name another branch captures but this one binds as a parameter
+# stays the parameter.
 fn lift_handle_branch(b: typed_ast.THandleBranch, own: List String, cap_index: Dict String Int,
                       slot_base: Int, env: TxEnv) -> Result String String !{IO} =
   match b with
-  | typed_ast.THandleBranch op bparams body _ ->
+  | typed_ast.THandleBranch op bparams body row _ ->
       do
+        let masked = branch_is_masked(row)
         ctr <- ref_read(env.prog.lambda_ctr_ref)
         ref_write(env.prog.lambda_ctr_ref, ctr + 1)
         let fn_name = "__sprout_ir_branch_" ++ int_to_string(ctr) ++ "_" ++ op
@@ -1969,18 +1972,22 @@ fn lift_handle_branch(b: typed_ast.THandleBranch, own: List String, cap_index: D
           branch_capture_loads(own, body, env.prog.transparent, cap_index, slot_base, 0, Nil, dict_empty())
         let n_own = list_length(own)
         let entry_ops = list_builder_extend(load_ops,
-                          list_builder_add(sprout_ir.IRCall(fresh_name(n_own), sprout_ir.IRTUnknown,
-                                                            "sprout_handler_mask", [sprout_ir.param_ssa("env$")]),
-                                           list_builder_empty))
+                          if masked
+                          then list_builder_add(sprout_ir.IRCall(fresh_name(n_own), sprout_ir.IRTUnknown,
+                                                                 "sprout_handler_mask", [sprout_ir.param_ssa("env$")]),
+                                                list_builder_empty)
+                          else list_builder_empty)
         branch_env <- closure_tx_env(env)
         (body_blocks, body_lbl, body_ops, body_result, next_idx) <-
           translate_expr(body, list_map(fn_param_name, fn_params), branch_env, n_own + 1, "entry", entry_ops,
                          branch_caps)
-        let unmasked = list_builder_add(sprout_ir.IRCall(fresh_name(next_idx), sprout_ir.IRTUnknown,
-                                                         "sprout_handler_unmask", Nil),
-                                        body_ops)
+        let restored = if masked
+                       then list_builder_add(sprout_ir.IRCall(fresh_name(next_idx), sprout_ir.IRTUnknown,
+                                                              "sprout_handler_unmask", Nil),
+                                             body_ops)
+                       else body_ops
         let ret_block = sprout_ir.IRBlock(body_lbl,
-                          list_builder_build(list_builder_add(sprout_ir.IRRet(body_result), unmasked)))
+                          list_builder_build(list_builder_add(sprout_ir.IRRet(body_result), restored)))
         let lifted_fn = sprout_ir.IRFunction(fn_name, Cons(("env$", sprout_ir.IRTHeap), fn_params), "i64",
                                              list_append(body_blocks, [ret_block]))
         lifted <- ref_read(env.lifted_ref)
@@ -1988,6 +1995,10 @@ fn lift_handle_branch(b: typed_ast.THandleBranch, own: List String, cap_index: D
         lifted_idx <- ref_read(env.prog.lifted_idx_ref)
         ref_write(env.prog.lifted_idx_ref, dict_set(fn_name, next_idx + 1, lifted_idx))
         Ok(fn_name)
+
+# Masking is always correct, so it is the answer for any row but pure or exactly `{IO}`: a label,
+# an effect variable, or a variable the checker never resolved. docs/effect-handlers-v0.md §7.
+fn branch_is_masked(row: types.Effect) -> Bool = !types.effect_is_io_or_pure(row)
 
 # A branch's parameters with their IR kinds. `_` may repeat, so each is renamed to a name no
 # source can spell.

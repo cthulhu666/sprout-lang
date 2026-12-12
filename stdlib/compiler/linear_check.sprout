@@ -703,7 +703,7 @@ fn lin_handle_branches(operand: typed_ast.TypedExpr, label: String,
   # `lent` is built last branch first; reversed, a loan names the first branch that reads it.
   | Nil -> lin_handle_operand(operand, list_reverse(lent), bb, sc, env)
   | [br | rest] ->
-      let typed_ast.THandleBranch op params body p = br
+      let typed_ast.THandleBranch op params body _ p = br
       in match lin_local_captures(
                  lin_slot_lambda_body(Nil, list_map(handle_branch_param, params), body, sc, env),
                  false, LamHandleBranch(op, label), p) with
@@ -2584,7 +2584,7 @@ fn esc_handle_branches(p: String, k: EscKind, branches: List typed_ast.THandleBr
   match branches with
   | Nil -> LinPass
   | [br | rest] ->
-      let typed_ast.THandleBranch _ params body _ = br
+      let typed_ast.THandleBranch _ params body _ _ = br
       in if list_member(p, list_map(typed_ast.handle_param_name, params))
          then esc_handle_branches(p, k, rest, sc)
          else

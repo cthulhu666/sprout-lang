@@ -48,12 +48,12 @@ declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
 declare i64 @print_str(i64)
-@.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 22, column 24)\00" }
-@.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 22, column 20)\00" }
-@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 22, column 28)\00" }
+@.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 23, column 24)\00" }
+@.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 23, column 20)\00" }
+@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 23, column 28)\00" }
 @"__sprout_effect.Acc" = linkonce_odr constant [4 x i8] c"Acc\00"
 @__sprout_sclo.__sprout_ir_op_add_1 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_op_add_1 }
-@.str.3 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 21, column 29)\00" }
+@.str.3 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 22, column 29)\00" }
 
 define i64 @apply2(i64 %p$f, i64 %p$a, i64 %p$b) {
 entry:
@@ -66,7 +66,6 @@ entry:
 
 define i64 @__sprout_ir_branch_0_add(i64 %p$env$, i64 %p$a, i64 %p$b) {
 entry:
-  %t$2 = call i64 @sprout_handler_mask(i64 %p$env$)
   %t$0$env_ptr = inttoptr i64 %p$env$ to ptr
   %t$0$slot_ptr = getelementptr i64, ptr %t$0$env_ptr, i64 5
   %t$0 = load i64, ptr %t$0$slot_ptr
@@ -103,7 +102,6 @@ ovfpanic_9:
   call i64 @panic(i64 %t$11)
   unreachable
 ovfok_9:
-  %t$12 = call i64 @sprout_handler_unmask()
   ret i64 %t$9
 }
 
