@@ -262,9 +262,9 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   the accepted programs whose match is in the per-column gap (`per-column gap g`); it is
   informational. An allowlist entry for `Unreachable match branch` applies only when the full
   check finds some arm of the shrunk program (or of the entry's witness) useless. The compiler's
-  message names no arm, so
-  the check runs on one program, and with several matches it can allow an arm in another match
-  than the flagged one.
+  message gives the flagged arm's `line:col`, which the oracle does not map back to an arm, so
+  the referee accepts a flag only on a program with exactly one match, and refuses otherwise. A
+  fuel cut-off in either check is a harness error, never a count, an allow or a refusal.
 
 ## 7. Drift gate
 
@@ -453,8 +453,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        case, filled from `FullMatch.lean` (`gapCheck`, `uselessCheck`; `inGap`, `hasUselessArm`).
        The oracle's totals count the accepted programs in the per-column gap, and a referee
        allows an allowlist entry for `model-accepts/compiler-rejects: Unreachable match branch`
-       only when the full check finds some arm of the shrunk program useless (witness
-       `useless-arm`). Self-test: `--plant compiler-unreachable`. Stage 2b is complete.
+       only on a shrunk program with exactly one match, where the full check finds some arm
+       useless (the flag's `line:col` is not mapped to an arm). Self-test:
+       `--plant compiler-unreachable`, with witnesses `useless-arm`, `all-useful-arms` and
+       `two-matches`. Stage 2b is complete.
    - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`. A
      lemma that the checker's variances (`withVariance`) equal the judgment's
      (`Program.variance`); today only the `varsAre` guards tie them, for the test types.

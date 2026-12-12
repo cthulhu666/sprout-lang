@@ -13,9 +13,12 @@ check that needs it is a hook field, `Rules.fullMatch`, filled from here.
   model's does not, and the full check says whether the arm really is redundant.
 
 Both hooks only add rejects, so a run with a hook off is the model. They run on one program: the
-shrunk disagreement or the allowlist witness. The compiler's message names no arm (its `line:col`
-is not mapped back to an arm), so on a program with several matches `hasUselessArm` can allow an
-arm in another match than the flagged one.
+shrunk disagreement or the allowlist witness. The compiler's message gives the flagged arm's
+`line:col`, which the oracle does not map back to an arm, so the referee accepts a flag only on a
+program with exactly one match (`Oracle.lean`) and refuses otherwise.
+
+A fuel cut-off is no verdict: `rejectsWith`, `inGap` and `hasUselessArm` give `none`, and the
+oracle reports it as a harness error.
 -/
 
 namespace SproutCore
@@ -33,19 +36,20 @@ def uselessCheck (tab : Table) (t : Ty) (ps : List Pat) : Option (String × Stri
       else some ("useless", s!"branch {i + 1} is useless")
   go [] ps 0
 
-/-- Whether `checkProgram` with `hook` on rejects with `key`. A fuel cut-off is no reject. -/
+/-- Whether `checkProgram` with `hook` on rejects with `key`; `none` on a fuel cut-off. -/
 def rejectsWith (rules : Rules) (hook : Table → Ty → List Pat → Option (String × String))
-    (key : String) (p : Program) (fuel : Nat) : Bool :=
+    (key : String) (p : Program) (fuel : Nat) : Option Bool :=
   match checkProgram { rules with fullMatch := hook } p fuel with
-  | .error (.reject k _) => k == key
-  | _ => false
+  | .error (.reject k _) => some (k == key)
+  | .error .fuel => none
+  | .ok _ => some false
 
 /-- The model accepts `p`, and with `gapCheck` on it rejects: some match is in the gap. -/
-def inGap (rules : Rules) (p : Program) (fuel : Nat) : Bool :=
+def inGap (rules : Rules) (p : Program) (fuel : Nat) : Option Bool :=
   rejectsWith rules gapCheck "gap" p fuel
 
 /-- With `uselessCheck` on, the model rejects `p` for a useless arm. -/
-def hasUselessArm (rules : Rules) (p : Program) (fuel : Nat) : Bool :=
+def hasUselessArm (rules : Rules) (p : Program) (fuel : Nat) : Option Bool :=
   rejectsWith rules uselessCheck "useless" p fuel
 
 end SproutCore

@@ -1604,9 +1604,11 @@ PATH. It installs on first use, so nothing changes for a contributor who never t
   (`formal/SproutCore/Witnesses.lean`, keyed by the entry's id) no longer disagrees with its shape;
   an entry with no witness is an error, and an entry the random sample did not reach is not stale.
   The totals line also counts the accepted programs in the per-column gap (informational). An
-  entry for `model-accepts/compiler-rejects: Unreachable match branch` is refereed: it applies
-  only when the full check finds some arm of the shrunk program (or of its witness) useless, else
-  the run fails with `REFEREE REFUSED`. A
+  entry for `model-accepts/compiler-rejects: Unreachable match branch` is refereed: the compiler's
+  message gives the flagged arm's `line:col`, which the oracle does not map back to an arm, so the
+  entry applies only on a shrunk program (or witness) with exactly one match whose arm the full
+  check finds useless, else the run fails with `REFEREE REFUSED`. A fuel cut-off there is a
+  harness error. A
   disagreement is shrunk and written to `build/lean-oracle/`. Decide which side is wrong from the
   spec text and the compiler source: a compiler bug becomes a `type_error/` or `run/` fixture, a
   model bug is fixed in `formal/SproutCore`, a spec gap goes to `BACKLOG.md`. Do not bend the model
@@ -1616,8 +1618,9 @@ PATH. It installs on first use, so nothing changes for a contributor who never t
   runs with other seeds must pass, an allowlist entry whose witness does not disagree must fail
   the run, a model with a fuel budget of 1 (`--plant low-fuel`) must give fuel harness errors and
   no verdict or disagreement from one, a compiler that flags every `match` as unreachable
-  (`--plant compiler-unreachable`) must have its allowlisted flag refused by the referee, the
-  axiom check must fail on a planted `sorry`,
+  (`--plant compiler-unreachable`) must have its allowlisted flag refused by the referee, and its
+  witnesses must go the right way under the plant (`useless-arm` allowed, `all-useful-arms` and
+  `two-matches` refused), the axiom check must fail on a planted `sorry`,
   `native_decide`, declared axiom and unimported source file, exit 2 on a missing `--src`, and
   pass a clean theorem, and the
   snapshot check must fail on a doctored section and on a rule tag citing a section it does not
