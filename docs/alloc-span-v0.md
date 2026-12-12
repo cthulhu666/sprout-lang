@@ -1,0 +1,380 @@
+# Allocation spans — bump through a whole hole, defer what slotmap implies (v0, 2026-12-12)
+
+Status: design approved 2026-12-12; step 0 next. BACKLOG: "Allocation re-searches the hole and
+writes three bitmaps per object."
+
+## 1. Problem
+
+Each small allocation does all of this:
+- searches `occ` for the next free granules (`sprout_holes_slot`);
+- sets bits in `occ`, `slotmap` and `youngmap`;
+- bumps three counters;
+- tests the GC threshold;
+- writes the header twice.
+
+Most of that work runs in parallel with the program, so the instruction count overstates the cost.
+The ablation in `gc-stage2-v0.md` §5.7 removed only the search and bought about 1.5% of cycles.
+
+**The bound.** An oracle runtime copy measures the most any allocator change could win. In it,
+small objects are pure bumps from fresh regions. It drops the search, the bitmaps, the counters and
+the threshold test, and writes the header once. It also drops the `slotmap` test in heap lookups
+and makes inline-tail release a no-op.
+
+GC is off in both arms; outputs match the GC-on run. Measured 2026-12-12 on an M3 Pro: 7
+interleaved rounds, load 7–10.5, best wall time (median in parentheses).
+
+| workload | allocations | ceiling, per-TU link | ceiling, LTO link |
+|---|---|---|---|
+| uncharted-suns `bench_body_stack` (figures = 1500) | 62.4M | 21.7% (22.1) | 22.0% (27.3) |
+| `examples/nqueens.sprout` (N = 1..13) | 33.4M | 14.2% (6.7) | 15.8% (8.7) |
+| self-compile (`compile_driver.sprout`) | 79.2M | 7.6% (8.0) | 15.7% (11.1) |
+
+Which link a binary gets:
+- **Whole-program** (`scripts/link_whole_program.sh`): `just compile-native`, `sproutd`, and
+  uncharted-suns, which calls the script directly.
+- **Per-TU:** `sprout run` and `sprout build` (`development.md`), `just test` and the bootstrap
+  (`cross-tu-inlining-v0.md` §5.2). Which link consumers should get is the open BACKLOG decision
+  "what consumers should depend on for whole-program linking".
+
+The LTO arms stand in for the whole-program link but are not the same build. They use `clang -O2
+-flto` and copy the runtime's target attributes onto the program's functions. The script does the
+reverse: it strips those attributes from the runtime.
+
+The oracle also marked `sprout_alloc_obj` `always_inline`. Without that, its inline cost (320) is
+over the threshold (225).
+
+Against the oracle, the stock allocator costs more per allocation:
+- per-TU: 4.4–7.5 ns, 15–20 cycles and about 150 instructions;
+- LTO: 164–186 instructions.
+
+Limits of the bound:
+- With GC off, the stock allocator never sees a fragmented hole. Its search runs in its cheapest
+  case, so the bound understates the prize.
+- GC off is not what users run. nqueens is 41% slower with GC off than with GC on, so the
+  percentages are taken over a larger total than a real run.
+- Load was 7–10.5, and best and median differ by up to 7.5 points.
+- The oracle also drops work this design keeps: the `slotmap` bit, the lookup test and the cap.
+  Step 0 adds an eager-maps arm that separates deferral from inlining (§8).
+
+The bench clears 10% on every arm and every statistic. Step 0 (§8) re-measures before any code
+lands.
+
+## 2. Goals and non-goals
+
+- **Goal:** a small-object fast path of a bump, a limit compare, a header store and one `slotmap`
+  bit. Under the whole-program link it inlines into emitted code, and the compiler does not change.
+- **Goal:** the collector sees the same state as today. A collection reads exactly the `occ`,
+  `slotmap`, `youngmap` and counts that per-object writes would have left.
+- **Goal:** no allocation becomes a collection point that is not one today.
+- **Non-goal:** moving objects. A copying nursery needs every root reloaded after each allocation
+  point (`gc-generational-v0.md` §12.2).
+- **Non-goal:** changing the sweep, the mark, the trigger policy or the metadata layout.
+- **Non-goal:** whole-program linking for `sprout build`. That is the BACKLOG decision named in §1.
+- **Non-goal:** nullary constructors. Loading the interned singleton in codegen is the BACKLOG entry
+  "Expand native ADT lowering". The bench makes 134M such calls.
+
+## 3. Prior art
+
+Primary sources, read 2026-12-11/12: Immix (Blackburn & McKinley, PLDI 2008), Whippet `0a8c9125`,
+mmtk-core v0.33.0, Mono SGen `0f53e9e1`, Go 1.27.5, OCaml 5.5.2, GHC 9.14.2, bdwgc v8.2.12 and CRuby
+v3_4_13.
+
+| collector | moves | fast path | written per object | object start for an interior word |
+|---|---|---|---|---|
+| Immix | opportunistically | cursor/limit bump through a hole of free lines (§3.1) | header | not needed (precise) |
+| Whippet nofl (mmc) | not when conservative | `gc_allocate_small_fast_bump_pointer`, inlined | start byte and end byte (`gc_update_alloc_table`; mmc's end pattern is 32, `api/mmc-attrs.h`) | the start byte |
+| MMTk Immix | opportunistically | `ImmixAllocator::alloc` bump | VO bit when enabled (`initialize_object_metadata`) | VO bit |
+| Mono SGen | nursery | bump in a thread-local buffer | header (vtable) | walk headers from a per-chunk scan start (`pin_objects_from_nursery_pin_queue`) |
+| Go | no | `nextFreeFast`: `ctz` over a cached alloc bitmap | heap bits for scan objects | `base + idx * size` |
+| OCaml 5 | minor heap | `sub`, `cmp young_limit`, `jb` | header | not needed (precise) |
+| GHC | nursery | one `Hp`/`HpLim` check per code block | info pointer | not needed (precise) |
+| bdwgc | no | thread-local free-list pop | link word cleared | block map, size per block |
+| CRuby 3.4 | on `GC.compact` | per-ractor free-list pop | header words | size-class arithmetic |
+
+The collectors that bump through holes and must find object starts write the start at allocation:
+Whippet writes a byte, MMTk a VO bit. This design does the same with the `slotmap` bit, and defers
+only what that bit implies.
+
+Whippet's mmc also writes an end byte, so object extents live in its metadata. Sprout takes extents
+from headers (`slot_bytes`, in `gc_mark_enqueue_holes`), as it does today.
+
+## 4. Options, by layer
+
+- **Codegen only.** Emit today's path inline. Rejected: the search and the bitmap writes are too
+  large to inline at every site.
+- **Compiler-emitted fast path.** Rejected, for three reasons:
+  - it would add entries to `APPROVED_BUILTINS`;
+  - it puts a branch inside `IRMakeCtor`, which breaks phi predecessors;
+  - a runtime `always_inline` function gets the same inlining from the whole-program link. Step 2
+    adds a gate that proves this for the script itself (§8).
+- **Byte map per granule (Whippet).** One byte store replaces three bit read-modify-writes.
+  Rejected for now: it rewrites the word-wise sweep and the marker (`gc-stage2-v0.md` §5.7).
+- **Defer every map behind a header walk at span close** (the first revision). Rejected:
+  - it blinds HDRCHECK. `slot_bytes` returns 16 for an unknown kind, and every slot is a multiple
+    of 16, so a walk that misreads one header can still land on `hp`;
+  - it needs a flush in each mutator-time lookup and in `sprout_vec_release_inline_tail`.
+- **Bump span with an eager `slotmap` bit (this design).** Lookups and HDRCHECK check against
+  `slotmap`, so it is written for every object. Everything derived from it is written a word at a
+  time when the span closes.
+
+## 5. Design
+
+### 5.1 The fast path
+
+The allocator keeps one open span: `hp`, `limit`, `span_start`, the region's base, and a cached
+pointer to that region's `slotmap`. It caches the base, not a `SproutRegion*`, because
+`region_table_insert` reallocs and memmoves `g_regions`. `slotmap` is a separate `calloc` that only
+the sweep frees, and the sweep runs after the span closes.
+
+Every small kind takes the fast path inside `sprout_gc_alloc_block`: objects, closures, tuples,
+vectors, bytes, builders, refs and strings. If `hp + slot <= limit`:
+1. write the full header once (kind, aux and tag);
+2. set the `slotmap` bit for `hp`;
+3. advance `hp`;
+4. return.
+
+Otherwise it calls `sprout_alloc_slow(kind, aux, size, may_collect)`, which is `noinline`. A large
+request goes to the slow path. The `SPROUT_SLOT_IS_LARGE` test folds away when the size is a
+constant: a constructor, or a closure of known arity.
+
+`always_inline` goes on `sprout_gc_alloc_block`'s fast path and on the extern entries
+`sprout_alloc_obj` and `sprout_alloc_closure`. The other wrappers inline it by size or keep a call.
+`sprout_alloc_closure` keeps its zero-fill of the environment (`tests/c_runtime/container_words.c`
+pins it).
+
+Per-object work that only a debug mode needs moves to the slow path:
+- lineage padding (`sprout_obj_alloc_arity`);
+- the per-kind `g_debug_alloc_*` counters.
+
+Those modes keep `limit == hp` (§5.5), so the work still runs for every allocation.
+
+The HDRCHECK arity check in `sprout_obj_write_tag` moves into the fused header writer, still
+under HDRCHECK. That writer serves `sprout_alloc_obj`, `sprout_make_registered_obj`, `proc_run`
+and `get_or_make_singleton`, so none of them loses the check.
+
+`sprout_alloc_slow` also takes the caller's `ctx`, so the out-of-memory messages do not change.
+
+The header is written with colour 0, which means young. The write barrier (`sprout_gc_barrier`)
+and the mark read the colour in the header, not `youngmap`. Only the sweep and GENCHECK read
+`youngmap` and `young_count`. So an object counts as young from its first store.
+
+### 5.2 Opening and closing
+
+The slow path first closes the open span. Then it serves the request as today, trying in order:
+1. a freed exact-class tail;
+2. the main cursor;
+3. the overflow cursor;
+4. a new region.
+
+**Open.** A main-cursor hole of `n` granules at `p`, for a request of `k` granules:
+- `cap = min(n, remaining)`, with `remaining` from §5.4.
+- If `cap < k`, serve the request alone and open no span.
+- If `cap == k`, the hole holds one object: serve it alone too. An open and a close cost more than
+  one per-object allocation.
+- Otherwise:
+  - set `span_start = p`;
+  - set `limit = p + cap * 16`, with the scan for the hole's end bounded by `cap`;
+  - set `occ` over `[p, limit)` in one range write, so the overflow cursor and every other reader
+    see the space as taken;
+  - move `g_hole_cur.gran` to `limit`;
+  - bump the request from the span as its first object.
+
+  The close's popcount then counts that first object exactly once.
+
+Two checks run at open:
+- under GENCHECK, assert that `slotmap` and `youngmap` are zero over `[p, limit)`, a word at a
+  time. That premise is what lets the close derive from `slotmap` (premise 2).
+- under `SPROUT_FL_VERIFY`, assert that `occ` was clear over `[p, limit)`. This is the check
+  `sprout_holes_verify_alloc` does per object today. The close then sets the verifier's bound
+  (`g_hv_last[0]`) to `{base, hp}`, so a cursor moved back to `hp` is not read as moving backward.
+
+Both asserts are gated on their env vars, not on `g_gen.check`: `sprout_gc_gen_init` stops before
+reading `SPROUT_GC_GENCHECK` when minors are off, and premise 2 matters with minors off too.
+
+A tail, an overflow hit or a large request is served alone and opens no span.
+
+**Close.** When `span_start < hp`, the close:
+- sets `youngmap |= slotmap` over `[span_start, hp)`, when minors are on;
+- adds the popcount of `slotmap` over that range to `g_managed_heap_count` and
+  `g_managed_alloc_since_gc`, and to `young_count` when minors are on;
+- raises `r->bump`. The sweep covers only `region_bump_words(r)`, so this is required.
+
+Then, in every case, the close:
+- clears `occ` over `[hp, limit)`;
+- moves `g_hole_cur.gran` back to `hp` if the cursor is still in that region;
+- sets `limit = span_start = hp`.
+
+A close of an empty span (`hp == limit == span_start`) does nothing and never calls `region_find`.
+
+**Who closes:**
+- the slow path, first;
+- a large allocation, before it counts its object;
+- `sprout_gc_maybe_collect_threshold`, when the span is full (§5.3);
+- `sprout_gc_collect_with_reason`, first thing after the `g_gc_active` guard.
+
+Lookups need only `slotmap` and the header (`sprout_heap_lookup_region`), and both are always
+current. `sprout_vec_release_inline_tail` edits a header and leaves the tail's granules in `occ`
+with no `slotmap` bit. That is right whether or not a span is open.
+
+### 5.3 Collection points
+
+`sprout_gc_maybe_collect_threshold()` has 20 call sites:
+- 7 in the typed wrappers: `sprout_alloc_obj_raw`, `sprout_alloc_closure`,
+  `sprout_alloc_tuple_blob`, `sprout_alloc_vector_sized`, `sprout_alloc_bytes_val`,
+  `sprout_alloc_builder_val` and `ref_new`;
+- 13 standalone, each followed by a string allocation that does not collect: `int_to_string`,
+  `str_concat`, `str_slice` and the rest.
+
+`sprout_gc_alloc_block` and `sprout_str_alloc` never collect. Runtime callers rely on that:
+- `sprout_analysis_ok_string_vec_pair_result` holds an unrooted vector across
+  `sprout_str_register`;
+- the comment in `http_ok_response` says so.
+
+The rules that keep that true:
+- **`may_collect`.** `sprout_alloc_slow` takes it. Wrappers that test the threshold today pass 1,
+  and their test moves into the slow path, after the close. Every other caller passes 0 and never
+  collects. The fast path never collects.
+- **The test closes a full span.** The 13 standalone tests stay where they are. Each first closes
+  the span if `hp == limit`, then compares. While the span has room, the cap keeps the true count
+  below the threshold (§5.4), so a test that leaves an unfull span open fires exactly when today's
+  would.
+
+### 5.4 The trigger
+
+The test is `g_managed_heap_count >= g_gc_threshold`. Objects in an open span are not in the count
+yet, so a span's size is capped at open, in granules:
+
+    remaining = (g_gc_threshold <= 0 || gc disabled) ? n
+              : max(g_gc_threshold - g_managed_heap_count, 0)
+
+Each object takes at least one granule, so a span holds at most `remaining` objects. The true count
+stays below the threshold until a span of one-granule objects fills exactly. That full span is the
+case the threshold test closes (§5.3).
+
+`cap` is a minimum taken before the multiply by 16, so a huge `SPROUT_GC_THRESHOLD` cannot
+overflow.
+
+`SPROUT_GC_DISABLE=1` gets the uncapped span. Under it the count never drops, so a capped span
+would end spans for good after 4096 objects. `g_gc_disabled` is -1 until first read, so the open
+reads it through a getter, as for `g_gc_stress`. Capped, spans would vanish in exactly the mode
+that tells a rooting bug from an allocator bug (`debugging.md`).
+
+When `cap < k` (§5.2), including `remaining == 0`, the request is served alone. A collecting caller
+collects first.
+
+A large allocation closes the span before it counts its object. Its count is then exact, and the
+next open caps from it.
+
+### 5.5 Debug and trace modes
+
+These modes hook every allocation. They keep `limit == hp`, so every allocation takes the slow
+path:
+- `SPROUT_GC_STRESS`, read through its getter, because `g_gc_stress` is -1 until the first read;
+- lineage;
+- `SPROUT_GC_ALLOCTRACE`;
+- `g_debug_alloc_enabled`.
+
+Other modes keep spans:
+- `SPROUT_FL_VERIFY` and GENCHECK check spans at open (§5.2).
+- HDRCHECK still compares headers against a `slotmap` written from the requested size.
+- `SPROUT_GC_DISABLE` keeps them uncapped (§5.4).
+
+`SPROUT_GC_SPANS=0` also keeps `limit == hp`. The per-object path therefore lives on in the slow
+path.
+
+## 6. Compatibility, docs and spec
+
+- **No language change.** Allocation order and object addresses are not specified (`spec-v0.md`).
+  Emitted IR, the seed and `APPROVED_BUILTINS` do not change.
+- **Per-TU binaries** (`sprout run`, `sprout build`, `just test`, the bootstrap) keep a call into
+  `sprout_alloc_obj`, with the fast path inlined inside it.
+- **Docs that change:**
+  - `gc-stage2-v0.md` §5.7: point here;
+  - `compiler-internals.md`: a span is open between collections, and `youngmap` and the counts lag
+    behind until it closes;
+  - `debugging.md` and `gates.md`: `SPROUT_GC_SPANS`, the inline gate and the new CI shard;
+  - `cross-tu-inlining-v0.md` §2: the alloc entries are `always_inline` and gated.
+- **Comments that change:**
+  - above `slotmap_set`, on `SproutRegion.youngmap` ("set at allocation"), above
+    `SproutHoleCursor` ("each request reads `occ` afresh"), and on `sprout_gc_alloc_block` and
+    `sprout_holes_slot`;
+  - on `sprout_alloc_obj` ("collections are triggered only from an allocation");
+  - the no-collect notes in `http_ok_response`, `sprout_err1_text` and `vector_push`;
+  - the HDRCHECK comment in `ci.yml`.
+- **`gc-stage2-v0.md` §6 premise 12** ("the cursors only move forward"): a close moves the main
+  cursor back to `hp`, over granules no one else was handed.
+- **Test plumbing:** the new shard goes in `tests/c_runtime/run.sh` and a justfile recipe.
+
+## 7. Premises
+
+Each has a check that fails when it breaks.
+
+1. **Between collections, only collection code and the threshold test read `youngmap`,
+   `young_count`, `r->bump`, `g_managed_heap_count`, `g_managed_alloc_since_gc`, or `occ` inside
+   `[hp, limit)`.** The threshold test closes a full span first (§5.3). `g_gc_threshold` is written
+   only with no span open (startup and the end of a collection). Check: these fields go behind
+   accessors that assert, under GENCHECK, that no span is open. The `occ` accessor is
+   range-aware: it asserts that the range misses `[hp, limit)`, so `sprout_holes_verify_listing`
+   (a mutator-time `occ` read on tail release) passes. Step 1 moves the existing raw reads behind
+   them, the ones in `tests/c_runtime/` included, so a new raw read stands out in review.
+2. **A hole has no `slotmap` or `youngmap` bits.** Check: GENCHECK at open (§5.2).
+3. **No collection starts with a span open.** Check: GENCHECK asserts it.
+4. **The trigger fires at the threshold count, never later.** Check: C tests in `tests/c_runtime/`
+   with:
+   - 16 B and 256 B objects;
+   - 48 B objects, so `cap < k` comes up before each collection;
+   - a large allocation mid-span, one that grows and reallocs `g_regions`;
+   - a string-only loop through `int_to_string`;
+   - `SPROUT_GC_THRESHOLD=4000000000000000000`;
+   - an unfull close followed by a main-cursor take, under FL_VERIFY.
+5. **No allocation collects that does not collect today.** Check: a C test fills a span, calls
+   `sprout_str_alloc` at the threshold, and asserts that `g_gc_cycle_count` did not change.
+6. **Freed tails are no longer the first choice.** A request that fits the open span never reaches
+   the exact-class tail list, so mutvec workloads may hold more memory. Check: peak RSS on
+   `tests/linear_reuse_smoke/` and on the bench, with spans on against spans off, within 5%. Also
+   a C test that releases an inline tail inside an open span, then runs a GENCHECK collection.
+7. **The new asserts fire.** Check: three abort cases in `holes_check.c`, wired through
+   `abort_check` in `run.sh`. They are a `slotmap` bit planted in a hole and then allocated over, a
+   collection entered with a span forced open, and an accessor read with a span open.
+8. **The production path stays covered.** CI already sets HDRCHECK on every shard, and FL_VERIFY
+   now keeps spans. Check: a new shard runs the suite with spans on, `SPROUT_GC_MINOR=1
+   SPROUT_GC_GENCHECK=1 SPROUT_FL_VERIFY=1` and a low `SPROUT_GC_THRESHOLD`.
+
+## 8. Steps
+
+Each step lands with its tests and gates.
+
+0. **Re-measure the bound** through `scripts/link_whole_program.sh`, with GC on, judged on cycles
+   from `time -l`. Measure the bench, nqueens, the self-compile and `json.parse` of the #942
+   document (the fragmented workload of `gc-stage2-v0.md` §5.7, about 3.6 requests a hole), each
+   built the way it is used. Two arms: the oracle, and a span with maps and counts written eagerly
+   (inlined, cap kept). The second prices inlining alone. Record the spread here as a number. The
+   script and the data go in `bench/`.
+1. **Audit, accessors and header fusion.** Do premise 1's accessors. Write the OBJ header once.
+2. **Spans** (§5), behind `SPROUT_GC_SPANS`, off by default. This step:
+   - adds an inline gate modelled on `scripts/ctor_tag_fold_check.sh`: link through the script
+     with `-S -emit-llvm`, then require that no `@main.*` function calls `@sprout_alloc_obj` or
+     `@sprout_alloc_closure`, and that at least one calls `@sprout_alloc_slow` (the positive
+     witness, as that script's `VACUOUS` check);
+   - rewrites two cases in `tests/c_runtime/holes_check.c`, `bad_fl_cursor_backward` and
+     `bad_fl_tail_take_unlisted`, which assume per-object cursor reads and tail-first reuse;
+   - measures against step 1, the same way as step 0.
+
+   The default turns on only if:
+   - bench cycles drop by at least 8%, and step 0's spread is below that bar;
+   - deferral beats step 0's eager-maps arm by more than the spread; if not, land the eager arm;
+   - no workload regresses beyond its spread;
+   - premise 6 holds.
+
+   Otherwise revert the step and record the byte map (§4) in the BACKLOG instead.
+3. **Remove the switch** once step 2 has held for one release. The slow path keeps the per-object
+   path (§5.5).
+
+## 9. Open questions
+
+- The fast path does one `slotmap` read-modify-write per object. If step 2 misses its bar, the
+  byte map is the next candidate. The other is a per-span start list, written at bump and ORed into
+  `slotmap` at close.
+- Per-TU binaries keep a call per allocation. Whether `sprout build` should link whole-program is
+  the BACKLOG decision named in §1. For the bootstrap, `cross-tu-inlining-v0.md` §5.2 measured
+  whole-program linking a wash, but that was before this change.
