@@ -2578,14 +2578,15 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
 
-S5's tests, in `tests/stdlib/test_effects.spr` and the task suites: a value-returning operation;
-nested handlers of one label; a branch performing its own label; nested masked branches with a GC
-between them; a tail call in a masked branch's body; a lambda through a specialised
-`list_fold`; an operation used as a value; a `run_tests`-style handler function; a closure stored
-in a `Ref` and called inside a second handler; a self and a mutual tail call inside a `handle`
-body; GC during a nested branch; two tasks with different handlers interleaving through
-`task_yield`; a `scope_cancel` drop while parked inside a branch; a `handle` inside a
-`with_timeout` body; an `-O2` run (`just o2-codegen-smoke`); the cost probe.
+S5's tests landed: ~~a value-returning operation; nested handlers of one label; a branch performing
+its own label; a tail call in a masked branch's body; a lambda through a specialised `list_fold`;
+an operation used as a value; a `run_tests`-style handler function; a closure stored in a `Ref`
+and called inside a second handler; a self and a mutual tail call inside a `handle` body~~
+(`tests/stdlib/test_effects.spr`); ~~nested masked branches with a GC between them; GC during a
+nested branch; two tasks with different handlers interleaving through `task_yield`; a
+`scope_cancel` drop while parked inside a branch; a `handle` inside a `with_timeout` body~~
+(`tests/stdlib/test_effect_tasks.spr`, in `just test-stress`); ~~an `-O2` run~~
+(`just o2-codegen-smoke`). Open: the cost probe (S5-4b).
 
 A library that moves its state into an effect adds the label to the row of every function on a path
 to a perform; call sites do not change.

@@ -4,10 +4,16 @@ module main
 # `saved_masked` into a frame). `just gc-gen-check` runs this under SPROUT_GC_MINOR=1
 # SPROUT_GC_GENCHECK=1 SPROUT_GC_STRESS=1, so every allocation collects and the `Mid` frame is old
 # after the first iterations. Each iteration installs a young `Top` frame inside `Mid`'s extent,
-# holding a list nothing else keeps, and performs `Mid`: its masked branch stores the young `Top`
-# frame into the old `Mid` frame's `saved_head`, allocates between the mask and the unmask, and
-# the `Top` branch reads its capture back afterwards. Without the barrier the edge is missing from
-# the remembered set: GENCHECK aborts.
+# holding a list nothing else keeps. Two performs of `Mid` each make one old-to-young edge:
+# - `saved_head`: `top_operand` performs `Mid` with nothing masked. The mask stores the young
+#   `Top` frame (the head) into the old `Mid` frame's `saved_head`; `saved_masked` gets 0.
+# - `saved_masked`: the `Top` branch, running masked, performs `Mid`. The mask stores the young
+#   `Top` frame (the masked frame) into the old `Mid` frame's `saved_masked`; `saved_head` gets
+#   `Mid` itself, old to old.
+# The barrier records the frame, not the slot, so the two stores in `sprout_handler_mask` cover
+# each other: dropping one barrier alone stays green, dropping both aborts with GENCHECK.
+# Allocation happens between each mask and its unmask, and the `Top` branch reads its capture back
+# afterwards.
 
 effect Base
   fn base(n: Int) -> Int
@@ -42,7 +48,7 @@ fn top_operand(k: Int) -> Int !{Top, Mid} =
 # `zs` is held only by the `Top` frame once this call has built it.
 fn top_frame(k: Int, zs: List Int) -> Int !{Mid} =
   handle top_operand(k) with Top
-  | top(n) -> n + total(zs)
+  | top(n) -> n + mid(n) + total(zs)
 
 fn rounds(k: Int, i: Int, n: Int, acc: Int) -> Int !{Mid} =
   if i >= n then acc
