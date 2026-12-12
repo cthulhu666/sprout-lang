@@ -2515,8 +2515,16 @@ export fn judge_written(eff_subst: Dict String types.Effect, written: types.Effe
 # the order obligations were parked in.
 
 export type HandleSolved (..) =
-  | HandlesSolved (Dict String types.Effect)
+  | HandlesSolved (Dict String types.Effect) RowReader
   | HandleFault source.SourcePos String
+
+# How a branch body's row reads under the solve, which is how the branch's row is recorded on the
+# typed AST (`infer.resolve_handle_rows`).
+export type RowReader (..) = (read: types.Effect -> types.Effect)
+
+export fn read_branch_effect(r: RowReader, e: types.Effect) -> types.Effect =
+  let read = r.read
+  in read(e)
 
 # How the caller reads the members once the solve is done. `quantify` is false for a value that
 # cannot be generalised. `cap_written` caps the flexible variables of each member that writes
@@ -2541,7 +2549,7 @@ export fn solve_handles(vt: variance.VarianceTable, subst: Dict String types.Typ
                         eff_subst: Dict String types.Effect, members: List BoundaryMember,
                         obligations: List HandleObligation, reading: HandleReading) -> HandleSolved =
   match obligations with
-  | [] -> HandlesSolved(eff_subst)
+  | [] -> HandlesSolved(eff_subst, RowReader(read = identity))
   | _ ->
       let joined = list_fold(seed_member, list_fold(alias_member, eff_subst, members), members)
           seen = if reading.cap_written then list_fold(cap_written_member, joined, members) else joined
@@ -2554,7 +2562,12 @@ export fn solve_handles(vt: variance.VarianceTable, subst: Dict String types.Typ
           handed = hand_back(solved, obligations, eff_subst)
       in match min_by(fault_index, list_filter_map(handle_fault(solved, handed, _), obligations)) with
          | Just (p, m) -> HandleFault(p, m)
-         | Nothing -> HandlesSolved(handed)
+         | Nothing -> HandlesSolved(handed, RowReader(read = read_branch_row(solved, _)))
+
+# A branch body's row as the solve reads a name: labels, rigid variables, the variables
+# generalisation would quantify, and the labels any other flexible variable holds.
+fn read_branch_row(st: HandleState, e: types.Effect) -> types.Effect =
+  types.effect_of_names(resolve_row(st, e))
 
 # The joins, then each row's floor as the solve ended with it.
 fn hand_back(solved: HandleState, obligations: List HandleObligation,

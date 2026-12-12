@@ -5,8 +5,9 @@ no_prelude
 # Pins the IR for a `handle`: the frame (`sprout_alloc_closure`, the label global, the branch's code
 # pointer, the capture of `x` and `y`), the push before the operand and the pop after it, a perform
 # (`sprout_handler_lookup` then an indirect call, no arity check), an operation used as a value (a
-# static wrapper closure whose body performs) and a masked branch (`sprout_handler_mask` first,
-# `sprout_handler_unmask` before the return). The behavioural counterpart is
+# static wrapper closure whose body performs) and an unmasked branch (the `add` branch is pure, so
+# it has no `sprout_handler_mask` or `sprout_handler_unmask`). The masked branch is pinned in
+# `tests/stdlib/compiler/test_ir_handle_mask.spr`. The behavioural counterpart is
 # `tests/stdlib/test_effects.spr`; this shape is the IR tripwire.
 
 extern fn print_str(s: String) -> Unit !{IO}

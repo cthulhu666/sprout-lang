@@ -783,6 +783,13 @@ export fn effect_is_io(e: Effect) -> Bool =
   | EffectPure -> false
   | EffectRow _ _ -> e == effect_io
 
+# Pure, or exactly `!{IO}`: no other label and no variable. A variable may be bound to any label
+# at run time, so it is neither.
+export fn effect_is_io_or_pure(e: Effect) -> Bool =
+  match e with
+  | EffectPure -> true
+  | EffectRow _ _ -> e == effect_io
+
 # `IO` is among the labels, alone or beside variables. Inference keeps a variable
 # beside `IO`, so a reader that asks "does this perform IO" asks this, not
 # `effect_is_io`, which means exactly `!{IO}`.

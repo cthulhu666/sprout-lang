@@ -170,10 +170,11 @@ significant.
 **Translation.** `ast_to_ir.translate_handle` emits `IRMkFrame` (the label, one code function per
 operation in declaration order, the captures), `sprout_handler_push`, the operand's blocks, and
 `sprout_handler_pop` appended to the block that produces the operand's value. Each branch is a
-lifted function whose environment is the frame (`lift_handle_branch`), masked: `sprout_handler_mask`
-first, `sprout_handler_unmask` just before `ret`. The captures of all branches share one sorted
-slot order; a branch's capture dict holds only its own names, so a name free in one branch and a
-parameter of another stays the parameter. Operations are matched to branches through a `Dict`,
+lifted function whose environment is the frame (`lift_handle_branch`). A branch masks, with
+`sprout_handler_mask` first and `sprout_handler_unmask` just before `ret`, unless the row the checker
+recorded on its `THandleBranch` is pure or exactly `{IO}`; a label, a variable or an unresolved row
+masks. The captures of all branches share one sorted slot order; a branch's capture dict holds
+only its own names, so a name free in one branch and a parameter of another stays the parameter. Operations are matched to branches through a `Dict`,
 which `tests/cost/handle_ops_*` prices (`just rooting-cost-gate`).
 
 **Why a `handle` keeps tail-call rewrites off.** The rewrites that turn a call into a jump (self
@@ -190,8 +191,10 @@ pins that against a control with no `handle`. A pop moved to a later block would
 that early return, and the test sees the label between the pop and the `ret`.
 
 A lifted branch's last call is never a self call, so no current pass can rewrite it, and the
-branch-body pin has no control: it pins that the unmask sits between that call and the `ret`, the
-order a future rewrite of non-self tail calls would depend on.
+branch-body pin has no control: it pins that a masked branch's unmask sits between that call and the
+`ret`, the order a future rewrite of non-self tail calls would depend on. A sibling case pins that an
+unmasked branch has neither call. `tests/stdlib/compiler/test_ir_handle_mask.spr` pins which
+branches mask.
 
 **Why the collector tolerates it.** A `CLOSURE`'s child walk visits words `1..n_caps` and skips word
 0 (`sprout_heap_child_count_payload`, `sprout_heap_child_value_payload`), so the label is never

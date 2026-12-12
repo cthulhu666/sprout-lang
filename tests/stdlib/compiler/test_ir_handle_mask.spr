@@ -1,0 +1,253 @@
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ir_pipeline as ir_pipeline
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
+import stdlib.compiler.infer as infer
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# A branch runs masked (`sprout_handler_mask` first, `sprout_handler_unmask` before `ret`) unless
+# its resolved row is pure or exactly `{IO}`. Any other row, a label or an effect variable, masks;
+# so does a row the checker could not resolve. docs/effect-handlers-v0.md §7.
+# Each branch below has a distinct operation name, so `branch_of` finds it.
+
+fn translate_source(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                ir_pipeline.compile_program_streaming(lowering.lower_program(typed_prog, env))
+
+fn get_ir_or_msg(src: String) -> String !{IO} =
+  do
+    match translate_source(src) with
+    | Ok ir -> ir
+    | Err msg -> "ERROR: " ++ msg
+
+fn has(hay: String, needle: String) -> Bool = string.contains(needle, hay)
+
+fn from_marker(text: String, marker: String) -> String =
+  match string.find(marker, text) with
+  | Nothing -> "MARKER MISSING"
+  | Just start -> string.slice(start, string.length(text) - start, text)
+
+fn cut_at_next_define(rest: String) -> String =
+  match string.find("\ndefine ", string.slice(1, string.length(rest) - 1, rest)) with
+  | Nothing -> rest
+  | Just stop -> string.slice(0, stop + 1, rest)
+
+fn function_at(ir: String, marker: String) -> String =
+  cut_at_next_define(from_marker(ir, marker))
+
+# The branch `op` as a function, from the `_op(` of its name to the next `define`.
+fn branch_of(ir: String, op: String) -> String =
+  function_at(ir, "_" ++ op ++ "(i64 %p$env$")
+
+fn is_masked(fn_text: String) -> Bool = has(fn_text, "@sprout_handler_mask(")
+
+fn is_unmasked(fn_text: String) -> Bool =
+  fn_text != "MARKER MISSING" && !has(fn_text, "@sprout_handler_mask(") && !has(fn_text, "@sprout_handler_unmask(")
+
+let decls: String =
+  "extern fn print_str(s: String) -> Unit !{IO}\n" ++
+  "extern fn ref_new(v: Int) -> Ref Int !{IO}\n" ++
+  "extern fn ref_write(r: Ref Int, v: Int) -> Unit !{IO}\n" ++
+  "effect Tick\n  fn tick_ref(n: Int) -> Unit\n" ++
+  "effect Say\n  fn say(n: Int) -> Unit\n" ++
+  "effect Plain\n  fn plain_op(n: Int) -> Int\n" ++
+  "effect Own\n  fn own_op(n: Int) -> Int\n" ++
+  "effect Num\n  fn twice(n: Int) -> Int\n" ++
+  "effect Cfg\n  fn size() -> Int\n" ++
+  "effect Gfx\n  fn draw(x: Int) -> Unit\n" ++
+  "effect Alpha\n  fn alpha_op() -> Int\n" ++
+  "effect Beta\n  fn beta_op() -> Int\n" ++
+  "effect Gamma\n  fn gamma_op() -> Int\n" ++
+  "effect Boot\n  fn boot_op() -> Int\n" ++
+  "effect Grp\n  fn grp_op(n: Int) -> Int\n" ++
+  "effect Gl\n  fn gl_op(n: Int) -> Int\n"
+
+# One program, so each case is an `fn` with its own operation. The unmasked cases come first.
+let src: String =
+  decls ++
+  "fn ref_branch(r: Ref Int) -> Unit !{IO} =\n" ++
+  "  handle tick_ref(1) with Tick\n" ++
+  "  | tick_ref(n) -> ref_write(r, n)\n" ++
+  "fn extern_branch() -> Unit !{IO} =\n" ++
+  "  handle say(1) with Say\n" ++
+  "  | say(n) -> print_str(\"x\")\n" ++
+  "fn pure_branch() -> Int =\n" ++
+  "  handle plain_op(1) with Plain\n" ++
+  "  | plain_op(n) -> n * 2\n" ++
+  "fn own_branch() -> Int !{Own} =\n" ++
+  "  handle own_op(3) with Own\n" ++
+  "  | own_op(n) -> own_op(n - 1)\n" ++
+  "fn other_branch() -> Int =\n" ++
+  "  handle (handle twice(3) with Num\n" ++
+  "          | twice(n) -> n + size()) with Cfg\n" ++
+  "  | size() -> 1\n" ++
+  "fn shield(f: Unit -> Unit !{e}) -> Unit !{e} =\n" ++
+  "  handle draw(1) with Gfx\n" ++
+  "  | draw(x) -> f(())\n" ++
+  "fn nested_branch() -> Int =\n" ++
+  "  handle (handle alpha_op() with Alpha\n" ++
+  "          | alpha_op() -> handle beta_op() with Beta\n" ++
+  "                          | beta_op() -> gamma_op()) with Gamma\n" ++
+  "  | gamma_op() -> 4\n" ++
+  "let boot: Int = handle boot_op() with Boot\n" ++
+  "  | boot_op() -> 99\n" ++
+  # A group with no written rows: the branch calls a sibling through the group's row variable,
+  # which the solve reads as pure in `grp_*` and as `{Cfg}` in `gl_*`.
+  "fn grp_a(n: Int) =\n" ++
+  "  if n <= 0 then 0\n" ++
+  "  else handle grp_op(n) with Grp\n" ++
+  "       | grp_op(k) -> grp_b(k - 1)\n" ++
+  "fn grp_b(n: Int) = if n <= 0 then 0 else grp_a(n - 1)\n" ++
+  "fn gl_a(n: Int) =\n" ++
+  "  if n <= 0 then 0\n" ++
+  "  else handle gl_op(n) with Gl\n" ++
+  "       | gl_op(k) -> gl_b(k - 1)\n" ++
+  "fn gl_b(n: Int) = if n <= 0 then size() else gl_a(n - 1)\n" ++
+  "fn gl_run() -> Int =\n" ++
+  "  handle gl_a(3) with Cfg\n" ++
+  "  | size() -> 1\n" ++
+  "fn outer_own() -> Int =\n" ++
+  "  handle own_branch() with Own\n" ++
+  "  | own_op(m) -> m\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    r <- ref_new(0)\n" ++
+  "    ref_branch(r)\n" ++
+  "    extern_branch()\n" ++
+  "    shield(\\_ -> ())\n" ++
+  "    pure_branch() + other_branch() + outer_own() + nested_branch() + boot + grp_a(3) + gl_run()\n"
+
+let instance_src: String =
+  "effect Quiet\n  fn quiet_op() -> Int\n" ++
+  "effect Inst\n  fn inst_op() -> Int\n" ++
+  "effect Aux\n  fn aux() -> Int\n" ++
+  "type Box = Box\n" ++
+  "class Run t\n  fn run(k: t) -> Int\n" ++
+  "instance Run Box\n" ++
+  "  fn run(k: Box) -> Int =\n" ++
+  "    (handle quiet_op() with Quiet\n" ++
+  "     | quiet_op() -> 3) +\n" ++
+  "    (handle (handle inst_op() with Inst\n" ++
+  "             | inst_op() -> aux()) with Aux\n" ++
+  "     | aux() -> 1)\n"
+
+let question_src: String =
+  "effect Gfx\n  fn frames() -> Unit\n" ++
+  "effect Aux\n  fn aux() -> Unit\n"
+
+fn stdlib_root() -> String !{IO} =
+  match envvar.read("SPROUT_STDLIB_ROOT") with
+  | Just root -> root
+  | Nothing -> "stdlib"
+
+fn ir_of(r: compiler.IrFullResult) -> String =
+  match r with
+  | compiler.IrFullOk ir -> ir
+  | compiler.IrFullFail _ -> ""
+
+# 1 when the first `handle` branch of the typed question reads pure or `{IO}`, 0 when it does
+# not, -1 when the question does not check or holds no `handle`.
+fn question_row(expr: String) -> Int !{IO} =
+  do
+    root <- stdlib_root()
+    cache <- bundler.new_load_env()
+    match lexer.tokenize(expr) with
+    | Err _ -> -1
+    | Ok toks ->
+        match parser.parse_whole_expr(toks) with
+        | Err _ -> -1
+        | Ok question ->
+            do
+              bundled <- bundler.bundle_source_with_question(question_src, compiler.source_entry_path, question,
+                                                             source.StdlibRoot(root), Nil, cache)
+              match bundled with
+              | bundler.QuestionBundleErr _ _ -> -1
+              | bundler.QuestionBundleOk modules qualified ->
+                  do
+                    checked <- checker.typecheck_bundle_question(modules, qualified, bundler.open_markers(cache) ++ bundler.entry_module_markers(question_src))
+                    match checked with
+                    | checker.BundleQuestionOk _ _ (infer.QuestionOk typed _) -> branch_code(first_branch_io_or_pure(typed))
+                    | _ -> -1
+
+fn branch_code(r: Maybe Bool) -> Int =
+  match r with
+  | Just true -> 1
+  | Just false -> 0
+  | Nothing -> -1
+
+fn first_branch_io_or_pure(e: typed_ast.TypedExpr) -> Maybe Bool =
+  match e with
+  | typed_ast.THandle _ _ [b | _] _ _ -> Just(types.effect_is_io_or_pure(typed_ast.handle_branch_row(b)))
+  | _ -> find_map(first_branch_io_or_pure, typed_ast.children(e))
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    ir <- get_ir_or_msg(src)
+    assert_true(state, "program compiles", !string.starts_with("ERROR", ir))
+
+    assert_true(state, "a branch writing a Ref is unmasked", is_unmasked(branch_of(ir, "tick_ref")))
+    assert_true(state, "a branch calling an IO extern is unmasked", is_unmasked(branch_of(ir, "say")))
+    assert_true(state, "a pure branch is unmasked", is_unmasked(branch_of(ir, "plain_op")))
+
+    let own = branch_of(ir, "own_op")
+    assert_true(state, "a branch performing its own label is masked", is_masked(own))
+    assert_true(state, "a masked branch unmasks too", has(own, "@sprout_handler_unmask("))
+    let other = branch_of(ir, "twice")
+    assert_true(state, "a branch performing a label handled further out is masked", is_masked(other))
+    assert_true(state, "a masked branch unmasks before it returns", has(other, "@sprout_handler_unmask("))
+    assert_true(state, "the outer handler's own branch is pure and unmasked", is_unmasked(branch_of(ir, "size")))
+
+    let wrapped = branch_of(ir, "draw")
+    assert_true(state, "a branch calling a parameter with a variable row is masked", is_masked(wrapped))
+    assert_true(state, "the variable-row branch unmasks too", has(wrapped, "@sprout_handler_unmask("))
+
+    assert_true(state, "an outer branch holding a nested handle that performs a label is masked",
+                is_masked(branch_of(ir, "alpha_op")))
+    assert_true(state, "the nested handle's own branch is masked", is_masked(branch_of(ir, "beta_op")))
+    assert_true(state, "the label's own handler branch is pure and unmasked", is_unmasked(branch_of(ir, "gamma_op")))
+
+    assert_true(state, "a top-level let's pure branch is unmasked", is_unmasked(branch_of(ir, "boot_op")))
+    assert_true(state, "a group member's branch calling a pure sibling is unmasked", is_unmasked(branch_of(ir, "grp_op")))
+    assert_true(state, "a group member's branch calling a sibling that performs a label is masked",
+                is_masked(branch_of(ir, "gl_op")))
+
+    # An instance method is lowered with the prelude's instances, so it is compiled as a buffer.
+    root <- stdlib_root()
+    cache <- bundler.new_load_env()
+    inst <- compiler.compile_question_ir(instance_src, compiler.source_entry_path, "run(Box)", compiler.PrintValue,
+                                         source.StdlibRoot(root), Nil, cache)
+    let inst_ir = ir_of(inst)
+    assert_true(state, "instance buffer compiles", inst_ir != "")
+    assert_true(state, "an instance method's pure branch is unmasked", is_unmasked(branch_of(inst_ir, "quiet_op")))
+    assert_true(state, "an instance method's branch that performs a label is masked",
+                is_masked(branch_of(inst_ir, "inst_op")))
+    assert_true(state, "an instance method's handler of that label is unmasked", is_unmasked(branch_of(inst_ir, "aux")))
+
+    # A question is not lowered, but its typed `handle` carries the rows `:type` is read from.
+    pure_row <- question_row("handle frames() with Gfx\n  | frames() -> ()")
+    assert_true(state, "a question's pure branch reads pure", pure_row == 1)
+    io_row <- question_row("handle frames() with Gfx\n  | frames() -> print(\"x\")")
+    assert_true(state, "a question's IO branch reads {IO}", io_row == 1)
+    label_row <- question_row("handle frames() with Gfx\n  | frames() -> aux()")
+    assert_true(state, "a question's branch performing another label does not", label_row == 0)
+
+    summary(state)

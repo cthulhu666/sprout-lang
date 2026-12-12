@@ -198,8 +198,22 @@ let exit_src: String =
   "  | size() -> 1\n" ++
   "fn main() -> Int !{IO} = run()\n"
 
-# A branch body that ends in a call: the call is followed by the unmask, then `ret`.
+# A masked branch body that ends in a call: the call is followed by the unmask, then `ret`. The
+# branch performs `Cfg`, handled further out, so its row is not `{IO}` and it is masked.
 let branch_src: String =
+  decls ++
+  "fn count_up(n: Int, acc: Int) -> Int =\n" ++
+  "  if n == 0 then acc else count_up(n - 1, acc + 1)\n" ++
+  "fn inner() -> Int !{Cfg} =\n" ++
+  "  handle twice(100000) with Num\n" ++
+  "  | twice(n) -> count_up(n, size())\n" ++
+  "fn run() -> Int =\n" ++
+  "  handle inner() with Cfg\n" ++
+  "  | size() -> 0\n" ++
+  "fn main() -> Int !{IO} = run()\n"
+
+# The same branch with a pure row: no mask, no unmask, and the call is followed by `ret`.
+let unmasked_branch_src: String =
   decls ++
   "fn count_up(n: Int, acc: Int) -> Int =\n" ++
   "  if n == 0 then acc else count_up(n - 1, acc + 1)\n" ++
@@ -273,5 +287,15 @@ fn main() -> Unit !{IO} =
                 has(line_after(twice_fn, "call i64 @count_up("), "@sprout_handler_unmask("))
     assert_true(state, "branch: the return follows the unmask",
                 has(line_after(twice_fn, "@sprout_handler_unmask("), "ret i64"))
+    assert_true(state, "branch: masked first", has(twice_fn, "@sprout_handler_mask("))
+
+    unmasked_ir <- get_ir_or_msg(unmasked_branch_src)
+    let plain_twice = branch_of(unmasked_ir, "twice")
+    assert_true(state, "unmasked branch: function emitted", plain_twice != "MARKER MISSING")
+    assert_true(state, "unmasked branch: the call is a plain call", has(plain_twice, "= call i64 @count_up("))
+    assert_true(state, "unmasked branch: no mask", !has(plain_twice, "@sprout_handler_mask("))
+    assert_true(state, "unmasked branch: no unmask", !has(plain_twice, "@sprout_handler_unmask("))
+    assert_true(state, "unmasked branch: the return follows the call",
+                has(line_after(plain_twice, "call i64 @count_up("), "ret i64"))
 
     summary(state)

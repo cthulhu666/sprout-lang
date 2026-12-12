@@ -2,8 +2,9 @@ import stdlib.string as string
 import stdlib.test (new_state, assert_eq, summary)
 import testsupport.effect_tally (Tally, bump, total, bump_then_total)
 
-# Effect handlers compiled and run (docs/effect-handlers-v0.md §5, §7, §10 S5-2b): every branch
-# is masked, so each `handle` here runs its branches with the handlers outside it.
+# Effect handlers compiled and run (docs/effect-handlers-v0.md §5, §7, §10 S5): a branch runs with
+# the handlers outside its `handle`. It is masked unless its row is pure or `{IO}`; the unmasked
+# cases are under "Unmasked branches" below.
 
 effect Num
   fn twice(n: Int) -> Int
@@ -269,6 +270,46 @@ fn branch_recurses(n: Int) -> Int =
   | twice(m) -> m
 
 # ---------------------------------------------------------------------------
+# Unmasked branches: the row is pure or `{IO}`, so no mask and no unmask
+# ---------------------------------------------------------------------------
+
+fn loop_ticks(n: Int) -> Unit !{Tick} =
+  if n == 0 then ()
+  else
+    do
+      tick(n)
+      loop_ticks(n - 1)
+
+# The branch reads and writes a `Ref` on every perform.
+fn many_writes(n: Int) -> Int !{IO} =
+  do
+    r <- ref_new(0)
+    handle loop_ticks(n) with Tick
+    | tick(k) ->
+        do
+          v <- ref_read(r)
+          ref_write(r, v + k)
+    ref_read(r)
+
+# An `{IO}` branch that installs its own frame and performs inside it: the frame sits above the
+# outer one, and the handler list is whole again when the branch returns.
+fn frames_inside(r: Ref Int) -> Unit !{IO} =
+  handle tick(3) with Tick
+  | tick(n) ->
+      ref_write(r, handle (level() + level()) with Lvl
+                   | level() -> n * 10)
+
+# `f`'s row is a variable. A caller can pass a drawing `f`, so the branch is masked: `f`'s
+# `level()` reaches the handler around `shield`, and not this frame.
+fn shield(f: Unit -> Int !{e}) -> Int !{e} =
+  handle level() with Lvl
+  | level() -> f(())
+
+fn run_shield() -> Int =
+  handle shield(\_ -> level() + 1) with Lvl
+  | level() -> 100
+
+# ---------------------------------------------------------------------------
 # A top-level `let` whose initializer holds a `handle`
 # ---------------------------------------------------------------------------
 
@@ -314,4 +355,11 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "tail call in a branch body", branch_tail_call(), 100000)
     assert_eq(state, "branch recursing through its own label", branch_recurses(3), 3)
     assert_eq(state, "top-level let with a handle", boot_size, 99)
+    writes <- many_writes(100000)
+    assert_eq(state, "unmasked branch writing a Ref 100000 times", writes, 5000050000)
+    fr <- ref_new(0)
+    frames_inside(fr)
+    inside <- ref_read(fr)
+    assert_eq(state, "unmasked branch with a handle of its own inside", inside, 60)
+    assert_eq(state, "masked branch calling a variable-row parameter reaches the outer handler", run_shield(), 101)
     summary(state)
