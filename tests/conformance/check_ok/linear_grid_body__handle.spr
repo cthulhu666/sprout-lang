@@ -1,0 +1,19 @@
+module main
+
+type linear L = L Int
+
+fn close(l: L) -> Int = match l with | L n -> n
+
+fn dup(z: b) -> (b, b) = (z, z)
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn g(x: a) -> (a, Int) where linear a =
+  let n = handle draw(1) with Gfx
+          | draw(k) -> peek_a(x)
+  in (x, n)
+
+fn main() -> Unit !{IO} = match g(L(10)) with | (l, n) -> print(int_to_string(n + close(l)))

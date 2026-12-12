@@ -1,0 +1,12 @@
+module main
+
+# effect-handlers-v0.md §6.4: a branch is a local closure, so it may call a `local` parameter.
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn run(f: local Int -> Int) -> Int !{Gfx} =
+  handle draw(1) with Gfx
+  | draw(x) -> f(x)
+
+fn main() -> Unit !{IO} = print("ok")

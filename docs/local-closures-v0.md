@@ -204,6 +204,10 @@ Anything else is an error: returned, put in a constructor, record, tuple, `Ref` 
 an ordinary position, captured by an ordinary lambda, or bound with `let` (conservative — aliasing
 is not tracked, and no stdlib use needs it).
 
+A `handle` branch (`docs/effect-handlers-v0.md` §6.4) is checked as a lambda at a plain `local`
+position at the caller. In the callee it is walked as a call for `local` and as a kept closure for
+`once`.
+
 Rule 3's last clause is load-bearing. Without it `p` escapes through the lambda's result:
 
 ```

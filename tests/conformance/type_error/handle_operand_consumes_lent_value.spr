@@ -1,0 +1,29 @@
+module main
+
+# effect-handlers-v0.md §6.4: a branch reads `conn`, so the `handle` borrows it, and the operand
+# may not consume it. `draw_close_draw` closes `conn` between its two draws.
+
+type linear Conn = Conn Int
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn write(c: borrowing Conn, n: Int) -> Int =
+  match c with
+  | Conn k -> k + n
+
+fn close(c: Conn) -> Int =
+  match c with
+  | Conn k -> k
+
+fn draw_close_draw(c: Conn) -> Int !{Gfx} =
+  let a = draw(1)
+  in let b = close(c)
+     in a + b + draw(2)
+
+fn run(conn: Conn) -> Int !{Gfx} =
+  handle draw_close_draw(conn) with Gfx
+#~^ ERROR
+  | draw(x) -> write(conn, x)
+
+fn main() -> Unit !{IO} = print("ok")

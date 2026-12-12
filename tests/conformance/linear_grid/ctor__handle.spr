@@ -1,0 +1,25 @@
+module main
+
+type linear L = L Int
+
+fn close(l: L) -> Int = match l with | L n -> n
+
+fn dup(z: b) -> (b, b) = (z, z)
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+type Box a = Box a
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+fn eat_draw(l: L) -> Int !{Gfx} = draw(1) + close(l)
+
+fn g(b: Box L) -> Int =
+  match b with
+  | Box l ->
+    handle eat_draw(l) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek(l)
+
+fn main() -> Unit !{IO} = print("x")

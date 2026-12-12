@@ -3,6 +3,7 @@
 # Usage: scripts/gen_linear_grid.sh <out-root>
 #   reject cells: <out-root>/tests/conformance/linear_grid/<path>__<misuse>.{spr,err}
 #   accept cells: <out-root>/tests/conformance/run/linear_grid_<path>__<case>.{spr,out}
+#   accept cells that declare an effect: <out-root>/tests/conformance/check_ok/linear_grid_<path>__<case>.spr
 #   parse-time rejections: <out-root>/tests/conformance/parse_error/linear_grid_decl__<name>.{spr,err}
 # A .err is a substring the `--phase check` output must contain.
 #
@@ -13,10 +14,14 @@
 # owner releases it after the call), comp (a list comprehension, which elaborates to
 # `list_fold`, consumes a captured linear value), wildarm (a whole-arm `_` over the owned
 # linear value), wildfield (a tuple component `_` over it), wildok (ACCEPT: a tuple component
-# `_` over an `Int`, the linear component consumed; docs/linear-wildcard-v0.md). `_nolin`
-# rows declare no linear type anywhere in the program. `mode`, `comp`, `wildarm` and
-# `wildfield` cells mark the line their error is reported on with `#~^ ERROR`
+# `_` over an `Int`, the linear component consumed; docs/linear-wildcard-v0.md), handle (a
+# `handle` whose branch reads a linear value, effect-handlers-v0.md §6.4: REJECT when the
+# operand consumes it, ACCEPT when the owner releases it after the `handle`). `_nolin`
+# rows declare no linear type anywhere in the program. `mode`, `comp`, `wildarm`,
+# `wildfield` and `handle` cells mark the line their error is reported on with `#~^ ERROR`
 # (scripts/error_line_marker.sh).
+# A `handle` accept cell declares an effect and a `handle` has no codegen before S5, so it
+# cannot run: it is a `check_ok/` cell, with no expected output.
 # `inst` also holds one cell per way a dictionary reaches an instance: nested context,
 # superclass, tuple head, method value, an enclosing bound, an instance method's bound.
 # Every cell on the linear ADT header repeats as `w_<name>` on a linear wrap (HDR_W).
@@ -38,6 +43,10 @@
 #     wildarm/wildfield/wildok, where `wild` pins the call-site error instead.
 #   - method wildarm/wildfield/wildok: the method's own variable is unbounded, so never
 #     linear; a linear value reaching its body is the `inst` row's.
+#   - ext/method handle: an extern has no body to hold a `handle`, and the method's own
+#     variable is unbounded, so never linear; `mbound` is the bounded form.
+#   - any _nolin handle: no linear value for a branch to read.
+#   - inst, ctor, exist, tlet, direct handle: hosted on a concrete `L` (or a holder of one).
 #   - ext wildok: an accept cell must link, and no runtime extern is generic over a linear
 #     value; ext wildarm/wildfield declare the extern with `where linear a`.
 #   - annsib wild*: both members carry `where linear a`, so the `_` in the second one is
@@ -48,8 +57,9 @@ OUT="${1:?usage: gen_linear_grid.sh <out-root>}"
 R="$OUT/tests/conformance/linear_grid"
 A="$OUT/tests/conformance/run"
 P="$OUT/tests/conformance/parse_error"
-rm -rf "$R"; rm -f "$A"/linear_grid_* "$P"/linear_grid_*
-mkdir -p "$R" "$A" "$P"
+C="$OUT/tests/conformance/check_ok"
+rm -rf "$R"; rm -f "$A"/linear_grid_* "$P"/linear_grid_* "$C"/linear_grid_*
+mkdir -p "$R" "$A" "$P" "$C"
 
 HDR_L='module main
 
@@ -94,6 +104,16 @@ rej() { emit "$R" "" err "$@"; }
 rejp() { emit "$P" linear_grid_ err "$@"; }
 # acc <hdr> <name> <stdout>: an accept cell.
 acc() { emit "$A" linear_grid_ out "$@"; }
+# chk <hdr> <name>: an accept cell that checks but cannot run (it declares an effect, and a
+# `handle` has no codegen until S5), so it lives in check_ok/ and has no expected output.
+chk() {
+  local body
+  body="$(cat; printf x)"; body="${body%x}"
+  { printf '%s\n' "$1"; printf '%s' "$body"; } > "$C/linear_grid_$2.spr"
+  if [ "$1" = "$HDR_L" ]; then
+    { printf '%s\n' "$HDR_W"; printf '%s' "$body"; } > "$C/linear_grid_w_$2.spr"
+  fi
+}
 # bound_msg <callee var> <bounded fn>: the obligation error's key phrase.
 bound_msg() {
   printf 'takes `%s` as a value it may copy or drop, and `%s`'"'"'s `a` is linear under its `where linear a`' "$1" "$2"
@@ -1459,6 +1479,364 @@ let k: List Int = match L(10) with | l -> [i + close(l) for i in [1, 2]]
 #~^ ERROR
 
 fn main() -> Unit !{IO} = print("x")
+EOF
+
+# ── handle: a branch reads a linear value (effect-handlers-v0.md §6.4) ─────────
+# A branch is a closure at a plain `local` slot: what it reads is lent for the whole `handle`.
+# `handle` (reject): the operand consumes the value a branch reads. `handle` (accept): the
+# owner releases it after the `handle`. Each row hosts them in its own declaration form.
+# handle_msg <var>: the operand-consumes-a-lent-value error, whole.
+handle_msg() {
+  printf "'%s' is lent to branch \`draw\` of \`Gfx\` for the whole \`handle\` and cannot be consumed in its operand: the branch may run after the operand consumed '%s'; consume '%s' after the \`handle\`, or pass the branch what it needs before it" "$1" "$1" "$1"
+}
+# direct
+rej "$HDR_L" direct__handle "$(handle_msg l)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+fn eat_draw(l: L) -> Int !{Gfx} = draw(1) + close(l)
+
+fn g(l: L) -> Int =
+  handle eat_draw(l) with Gfx
+  #~^ ERROR
+  | draw(x) -> peek(l)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" direct__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+fn g(l: L) -> Int =
+  let n = handle draw(1) with Gfx
+          | draw(x) -> peek(l)
+  in n + close(l)
+
+fn main() -> Unit !{IO} = print(int_to_string(g(L(10))))
+EOF
+# body
+rej "$HDR_L" body__handle "$(handle_msg x)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn give_draw(z: a) -> a !{Gfx} where linear a = if draw(1) > 0 then z else z
+
+fn g(x: a) -> a where linear a =
+  handle give_draw(x) with Gfx
+  #~^ ERROR
+  | draw(k) -> peek_a(x)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" body__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn g(x: a) -> (a, Int) where linear a =
+  let n = handle draw(1) with Gfx
+          | draw(k) -> peek_a(x)
+  in (x, n)
+
+fn main() -> Unit !{IO} = match g(L(10)) with | (l, n) -> print(int_to_string(n + close(l)))
+EOF
+# annsib: the `handle` sits in the sibling that loops back.
+rej "$HDR_L" annsib__handle "$(handle_msg y)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn give_draw(z: a) -> a !{Gfx} where linear a = if draw(1) > 0 then z else z
+
+fn ping(x: a, n: Int) -> a where linear a = pong(x, n)
+
+fn pong(y: a, n: Int) -> a where linear a =
+  if n > 0 then ping(y, n - 1)
+  else
+    handle give_draw(y) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek_a(y)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" annsib__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn ping(x: a, n: Int) -> (a, Int) where linear a = pong(x, n)
+
+fn pong(y: a, n: Int) -> (a, Int) where linear a =
+  if n > 0 then ping(y, n - 1)
+  else
+    let s = handle draw(1) with Gfx
+            | draw(k) -> peek_a(y)
+    in (y, s)
+
+fn main() -> Unit !{IO} = match ping(L(10), 2) with | (l, n) -> print(int_to_string(n + close(l)))
+EOF
+# unannsib
+rej "$HDR_L" unannsib__handle "$(handle_msg y)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn give_draw(z: a) -> a !{Gfx} where linear a = if draw(1) > 0 then z else z
+
+fn ping(x: a, n: Int) -> a where linear a = pong(x, n)
+
+fn pong(y, n: Int) =
+  if n > 0 then ping(y, n - 1)
+  else
+    handle give_draw(y) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek_a(y)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" unannsib__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn ping(x: a, n: Int) -> (a, Int) where linear a = pong(x, n)
+
+fn pong(y, n: Int) =
+  if n > 0 then ping(y, n - 1)
+  else
+    let s = handle draw(1) with Gfx
+            | draw(k) -> peek_a(y)
+    in (y, s)
+
+fn main() -> Unit !{IO} = match ping(L(10), 2) with | (l, n) -> print(int_to_string(n + close(l)))
+EOF
+# inst: an instance head's variable is unbounded, so the instance is on `L` itself.
+rej "$HDR_L" inst__handle "$(handle_msg x)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+fn eat_draw(l: L) -> Int !{Gfx} = draw(1) + close(l)
+
+class Use t
+  fn use(x: t) -> Int
+
+instance Use L
+  fn use(x: L) -> Int =
+    handle eat_draw(x) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek(x)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" inst__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+class Use t
+  fn use(x: t) -> Int
+
+instance Use L
+  fn use(x: L) -> Int =
+    let n = handle draw(1) with Gfx
+            | draw(k) -> peek(x)
+    in n + close(x)
+
+fn main() -> Unit !{IO} = print(int_to_string(use(L(10))))
+EOF
+# instb
+rej "$HDR_L" instb__handle "$(handle_msg x)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn give_m(z: Maybe a) -> Maybe a !{Gfx} where linear a = if draw(1) > 0 then z else z
+
+class Use t
+  fn use(x: t) -> t
+
+instance Use (Maybe a) where linear a
+  fn use(x: Maybe a) -> Maybe a =
+    handle give_m(x) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek_a(x)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" instb__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+class Use t
+  fn use(x: t) -> (t, Int)
+
+instance Use (Maybe a) where linear a
+  fn use(x: Maybe a) -> (Maybe a, Int) =
+    match x with
+    | Just y ->
+      let n = handle draw(1) with Gfx
+              | draw(k) -> peek_a(y)
+      in (Just(y), n)
+    | Nothing -> (Nothing, 0)
+
+fn eat(m: Maybe L) -> Int = match m with | Just l -> close(l) | Nothing -> 0
+
+fn main() -> Unit !{IO} = match use(Just (L(10))) with | (m, n) -> print(int_to_string(n + eat(m)))
+EOF
+# mbound
+rej "$HDR_L" mbound__handle "$(handle_msg x)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+fn give_draw(z: a) -> a !{Gfx} where linear a = if draw(1) > 0 then z else z
+
+class K t
+  fn m(s: t, x: a) -> a where linear a
+
+instance K Int
+  fn m(s: Int, x: a) -> a where linear a =
+    handle give_draw(x) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek_a(x)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" mbound__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_a(r: borrowing a) -> Int where linear a = 1
+
+class K t
+  fn m(s: t, x: a) -> (a, Int) where linear a
+
+instance K Int
+  fn m(s: Int, x: a) -> (a, Int) where linear a =
+    let n = handle draw(1) with Gfx
+            | draw(k) -> peek_a(x)
+    in (x, n)
+
+fn main() -> Unit !{IO} = match m(0, L(10)) with | (l, n) -> print(int_to_string(n + close(l)))
+EOF
+# ctor: the value is unpacked from a holder.
+rej "$HDR_L" ctor__handle "$(handle_msg l)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+type Box a = Box a
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+fn eat_draw(l: L) -> Int !{Gfx} = draw(1) + close(l)
+
+fn g(b: Box L) -> Int =
+  match b with
+  | Box l ->
+    handle eat_draw(l) with Gfx
+    #~^ ERROR
+    | draw(k) -> peek(l)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" ctor__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+type Box a = Box a
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+fn g(b: Box L) -> Int =
+  match b with
+  | Box l ->
+    let n = handle draw(1) with Gfx
+            | draw(k) -> peek(l)
+    in n + close(l)
+
+fn main() -> Unit !{IO} = print(int_to_string(g(Box (L(10)))))
+EOF
+# exist
+rej "$HDR_L" exist__handle "$(handle_msg b)" <<EOF
+$EXB
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_boxed(b: borrowing Boxed) -> Int = 1
+
+fn unbox_draw(b: Boxed) -> Int !{Gfx} = draw(1) + unbox(b)
+
+fn g(b: Boxed) -> Int =
+  handle unbox_draw(b) with Gfx
+  #~^ ERROR
+  | draw(k) -> peek_boxed(b)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" exist__handle <<EOF
+$EXB
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek_boxed(b: borrowing Boxed) -> Int = 1
+
+fn g(b: Boxed) -> Int =
+  let n = handle draw(1) with Gfx
+          | draw(k) -> peek_boxed(b)
+  in n + unbox(b)
+
+fn main() -> Unit !{IO} = print(int_to_string(g(Boxed (L(10)))))
+EOF
+# tlet: the body of a top-level `let` holds the value.
+rej "$HDR_L" tlet__handle "$(handle_msg l)" <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+fn eat_draw(l: L) -> Int !{Gfx} = draw(1) + close(l)
+
+let k: Int =
+  match L(10) with
+  | l ->
+    handle eat_draw(l) with Gfx
+    #~^ ERROR
+    | draw(x) -> peek(l)
+
+fn main() -> Unit !{IO} = print("x")
+EOF
+chk "$HDR_L" tlet__handle <<'EOF'
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn peek(l: borrowing L) -> Int = match l with | L n -> n
+
+let k: Int =
+  match L(10) with
+  | l ->
+    let n = handle draw(1) with Gfx
+            | draw(x) -> peek(l)
+    in n + close(l)
+
+fn main() -> Unit !{IO} = print(int_to_string(k))
 EOF
 
 # ── decl: misuses in declarations ─────────────────────────────────────────────

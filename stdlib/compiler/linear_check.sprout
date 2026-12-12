@@ -549,8 +549,8 @@ fn comprehension_binder_subject(name: String) -> String =
 fn comprehension_capture_msg(name: String) -> String =
   "linear value '" ++ name ++ "' cannot be used inside a comprehension (a comprehension elaborates to a fold, and higher-order linearity is deferred: the step function runs once per element, so the compiler cannot yet prove '" ++ name ++ "' is consumed exactly once); consume it before the comprehension and use the result inside"
 
-# A branch has no parameter modes and may run any number of times, so neither `once` nor
-# `local` applies. Both messages tell the author to do the work before the `handle`.
+# A branch has no parameter modes and may run any number of times, so it is a `local` closure
+# that is not `once`: it may borrow what it captures, and the operand may not consume that.
 fn handle_branch_subject(op: String, label: String) -> String =
   "branch `" ++ op ++ "` of `" ++ label ++ "`"
 
@@ -559,10 +559,11 @@ fn handle_branch_consume_msg(name: String, op: String, label: String) -> String 
     ++ ", which may run any number of times and cannot consume a value it did not bind; consume '"
     ++ name ++ "' before the `handle` and use what that yields in the branch"
 
-fn handle_branch_borrow_msg(name: String, op: String, label: String) -> String =
-  "borrowed value '" ++ name ++ "' is read by " ++ handle_branch_subject(op, label)
-    ++ ", which is not yet supported (the branch may run after the owner releases it); read '"
-    ++ name ++ "' before the `handle` and use the result in the branch instead"
+fn handle_lent_consumed_msg(name: String, op: String, label: String) -> String =
+  "'" ++ name ++ "' is lent to " ++ handle_branch_subject(op, label)
+    ++ " for the whole `handle` and cannot be consumed in its operand: the branch may run after "
+    ++ "the operand consumed '" ++ name ++ "'; consume '" ++ name
+    ++ "' after the `handle`, or pass the branch what it needs before it"
 
 # An operation declares no linear type, so a branch parameter is never one; the text keeps
 # the check total.
@@ -694,27 +695,37 @@ fn lin_consumed(e: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
   | typed_ast.TLambda params body lam_type p -> lin_lambda(params, body, lam_type, p, sc, env)
   | typed_ast.THandle operand label branches _ _ -> lin_handle(operand, label, branches, sc, env)
 
-# The operand is walked as a consumed expression; each branch body is walked as a lambda body,
-# so a branch capturing a linear value is rejected as a closure capturing one is, at the branch.
+# Each branch is a literal lambda at a plain `local` slot (effect-handlers-v0.md §6.4): it may
+# borrow what it captures and may not consume it. The branches exist before the operand runs,
+# so what they borrow is lent for the whole `handle`, and the operand may not consume it.
 fn lin_handle(operand: typed_ast.TypedExpr, label: String, branches: List typed_ast.THandleBranch,
               sc: LinScope, env: LinEnv) -> LinRes =
+  lin_handle_branches(operand, string.after_last_dot(label), branches, Nil, Nil, sc, env)
+
+fn lin_handle_branches(operand: typed_ast.TypedExpr, label: String,
+                       branches: List typed_ast.THandleBranch, lent: List Loan,
+                       bb: List LinUse, sc: LinScope, env: LinEnv) -> LinRes =
+  match branches with
+  | Nil -> lin_handle_operand(operand, lent, bb, sc, env)
+  | [br | rest] ->
+      let typed_ast.THandleBranch op params body p = br
+      in match lin_local_captures(
+                 lin_slot_lambda_body(Nil, list_map(handle_branch_param, params), body, sc, env),
+                 false, LamHandleBranch(op, label), p) with
+         | LinErr ep m -> LinErr(ep, m)
+         | LinOk _ b ->
+             lin_handle_branches(operand, label, rest,
+                                 list_append(list_map(LentToBranch(op, label, _), b), lent),
+                                 list_append(b, bb), sc, env)
+
+fn lin_handle_operand(operand: typed_ast.TypedExpr, lent: List Loan, bb: List LinUse,
+                      sc: LinScope, env: LinEnv) -> LinRes =
   match lin_consumed(operand, sc, env) with
   | LinErr ep m -> LinErr(ep, m)
   | LinOk c b ->
-      match lin_handle_branches(string.after_last_dot(label), branches, sc, env) with
-      | LinErr ep m -> LinErr(ep, m)
-      | LinOk _ _ -> LinOk(c, b)
-
-fn lin_handle_branches(label: String, branches: List typed_ast.THandleBranch,
-                       sc: LinScope, env: LinEnv) -> LinRes =
-  match branches with
-  | Nil -> LinOk(Nil, Nil)
-  | [br | rest] ->
-      let typed_ast.THandleBranch op params body p = br
-      in match lin_lambda_body(body, p, list_map(handle_branch_param, params), Nil, sc, env,
-                               LamHandleBranch(op, label)) with
-         | LinErr ep m -> LinErr(ep, m)
-         | LinOk _ _ -> lin_handle_branches(label, rest, sc, env)
+      match first_loaned(c, lent) with
+      | Just (u, l) -> LinErr(luse_pos(u), loan_consumed_msg(l))
+      | Nothing -> LinOk(c, list_append(b, bb))
 
 fn handle_branch_param(prm: (String, types.Type)) -> ast.Param =
   ast.Param(typed_ast.handle_param_name(prm), Nothing, ast.ModeDefault)
@@ -864,22 +875,25 @@ fn lin_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
   | LinOk cc cb ->
       lin_call_args(drop_leading_dicts(args), typed_ast.typed_expr_type(callee), cc, cb, Nil, sc, env)
 
-# A borrow the callee holds for the whole call: one a literal lambda at a `local`
-# slot captures, or a variable passed at a `borrowing` slot. The kind picks the
-# wording only.
+# A borrow held for the whole call: one a literal lambda at a `local` slot captures, or a
+# variable passed at a `borrowing` slot. A `handle` holds what its branches capture for its
+# whole extent. The kind picks the wording only.
 type Loan (..) =
   | LentToClosure LinUse
   | LentToParam LinUse
+  | LentToBranch String String LinUse
 
 fn loan_name(l: Loan) -> String =
   match l with
   | LentToClosure u -> luse_name(u)
   | LentToParam u -> luse_name(u)
+  | LentToBranch _ _ u -> luse_name(u)
 
 fn loan_consumed_msg(l: Loan) -> String =
   match l with
   | LentToClosure u -> lent_consumed_msg(luse_name(u))
   | LentToParam u -> borrow_arg_consumed_msg(luse_name(u))
+  | LentToBranch op label u -> handle_lent_consumed_msg(luse_name(u), op, label)
 
 # The first use in `us` that consumes a loaned name, with its loan.
 fn first_loaned(us: List LinUse, loans: List Loan) -> Maybe (LinUse, Loan) =
@@ -1956,9 +1970,7 @@ fn lambda_capture_msg_for(origin: LambdaOrigin, name: String, borrowed: Bool) ->
   | LamWritten -> lambda_capture_msg(name, borrowed)
   | LamPlaceholder ->
       if borrowed then placeholder_borrow_capture_msg(name) else owned_capture_msg(name)
-  | LamHandleBranch op label ->
-      if borrowed then handle_branch_borrow_msg(name, op, label)
-      else handle_branch_consume_msg(name, op, label)
+  | LamHandleBranch op label -> handle_branch_consume_msg(name, op, label)
 
 # Who made a lambda: the author, the comprehension elaboration, a `_` hole, or a `handle`
 # branch, which names its operation and effect.
@@ -2562,8 +2574,14 @@ fn esc_value(p: String, k: EscKind, e: typed_ast.TypedExpr, sc: EscScope) -> Lin
   | typed_ast.THandle operand _ branches _ _ ->
       esc_after(esc_value(p, k, operand, sc), esc_handle_branches(p, k, branches))
 
-# A branch body is kept like a closure's: a mention of `p` in it escapes, unless a parameter
-# of the branch shadows `p`.
+# A branch is a closure that never outlives the call, so a `local` parameter is walked as in a
+# call. It may run any number of times, so a mention of a `once` one escapes, unless a parameter
+# of the branch shadows it.
+fn esc_branch_scope(k: EscKind) -> EscScope =
+  match k with
+  | EscLocal -> InCall
+  | EscOnce -> InKeptClosure
+
 fn esc_handle_branches(p: String, k: EscKind, branches: List typed_ast.THandleBranch) -> LinCheck =
   match branches with
   | Nil -> LinPass
@@ -2572,7 +2590,7 @@ fn esc_handle_branches(p: String, k: EscKind, branches: List typed_ast.THandleBr
       in if list_member(p, list_map(typed_ast.handle_param_name, params))
          then esc_handle_branches(p, k, rest)
          else
-           match esc_value(p, k, body, InKeptClosure) with
+           match esc_value(p, k, body, esc_branch_scope(k)) with
            | LinFail q m -> LinFail(q, m)
            | LinPass -> esc_handle_branches(p, k, rest)
 

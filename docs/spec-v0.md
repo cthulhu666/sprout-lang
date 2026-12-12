@@ -2013,14 +2013,19 @@ arms (§2.1).
   effect variable that counts as rigid, one the enclosing signature names or that generalisation
   would quantify: a caller could pass a function that performs the
   label for it, and the handler would catch it while the type says it reaches the caller; handle
-  in the caller, or close the operand's row. The `handle`'s row holds more than the place that
+  in the caller, or close the operand's row. An operand that lacks the label but holds such a
+  variable gets this error, not the first. The `handle`'s row holds more than the place that
   uses it allows (§7 rule 8, as for a function that is passed where a narrower one is required).
 - **Each branch** names one operation of the effect, binds its parameters at the types the
   operation declares for them, and sees the enclosing scope as a lambda body does. Its body
   has the operation's result type, and that type is the body's expected type as a function's
   return type is (§5.5.1): a list literal in a branch of an operation returning `Vec Int`
-  converts to a `Vec`. A branch may not consume a linear value it did not bind; the error names
-  the branch.
+  converts to a `Vec`. A branch may run any number of times, interleaved with the operand. It is
+  checked as a lambda at a `local` parameter that is not `once` (§5.8): it may borrow a value
+  it captures, and may not consume one it did not bind; the error names the branch. A value a
+  branch reads is lent for the whole `handle`, so the operand may not consume it; that error
+  names the value, the branch and the `handle`. In a function that declares a `local`
+  parameter, a branch may call it; a `once` parameter may not be called in a branch.
 - **Every operation has exactly one branch.** An error is reported for a branch naming no
   operation of the effect (listing the effect's operations), for two branches of one
   operation (at the second), for a branch whose parameter count differs from the operation's,
@@ -2549,6 +2554,8 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
   borrow lasts for the whole call, so the value may not be consumed by another
   argument of that call. Moves into the closure are accepted only at
   `once local`, as at `once`; at plain `local` the closure may run many times.
+  A `handle` branch (§5.5a) is such a closure, and what it reads is borrowed for the whole
+  `handle`.
 - **Restrictions.** `local` is rejected on a non-function parameter and on a
   type-variable parameter, for the reason given for `once`. It is never accepted
   on a lambda's own parameter and never inferred onto one, because the callee

@@ -1,0 +1,19 @@
+module main
+
+# effect-handlers-v0.md §6.4: a branch only borrows `conn`, so the function still owes its release.
+
+type linear Conn = Conn Int
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn write(c: borrowing Conn, n: Int) -> Int =
+  match c with
+  | Conn k -> k + n
+
+fn run(conn: Conn) -> Int !{Gfx} =
+#~^ ERROR
+  handle draw(1) with Gfx
+  | draw(x) -> write(conn, x)
+
+fn main() -> Unit !{IO} = print("ok")

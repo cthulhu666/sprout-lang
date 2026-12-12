@@ -1,0 +1,14 @@
+module main
+
+# effect-handlers-v0.md §6.4: a branch may run any number of times, so a `once` parameter
+# may not be called in one.
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn run(f: once Int -> Int) -> Int !{Gfx} =
+  handle draw(1) with Gfx
+  | draw(x) -> f(x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

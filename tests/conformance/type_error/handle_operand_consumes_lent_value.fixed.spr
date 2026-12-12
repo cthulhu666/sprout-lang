@@ -1,0 +1,26 @@
+module main
+
+type linear Conn = Conn Int
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn write(c: borrowing Conn, n: Int) -> Int =
+  match c with
+  | Conn k -> k + n
+
+fn close(c: Conn) -> Int =
+  match c with
+  | Conn k -> k
+
+fn draw_close_draw(c: Conn) -> Int !{Gfx} =
+  let a = draw(1)
+  in let b = close(c)
+     in a + b + draw(2)
+
+fn run(conn: Conn) -> Int !{Gfx} =
+  let n = write(conn, 1)
+  in handle draw_close_draw(conn) with Gfx
+     | draw(x) -> n
+
+fn main() -> Unit !{IO} = print("ok")

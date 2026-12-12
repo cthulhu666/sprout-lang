@@ -1487,7 +1487,8 @@ gone. Two things to keep if you touch this again:
 `scripts/gen_linear_grid.sh <out-root>` writes one program per reach path × misuse
 (docs/linearity-bound-retro-2026-10-20.md §5 T2): reject cells in `tests/conformance/linear_grid/`
 (`<path>__<misuse>.spr` + `.err` substring), accept cells in `tests/conformance/run/linear_grid_*`
-(golden stdout, run by `test-conformance-run`); declarations that fail to parse go to
+(golden stdout, run by `test-conformance-run`), or in `check_ok/linear_grid_*` when the program
+declares an effect and so cannot run (the `handle` column); declarations that fail to parse go to
 `parse_error/linear_grid_*` so the pre-commit lint skips them. The generator's header lists the
 N/A cells.
 
