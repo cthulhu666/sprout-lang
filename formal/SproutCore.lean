@@ -25,5 +25,7 @@ import SproutCore.JudgmentExamples
 import SproutCore.Value
 import SproutCore.Useful
 import SproutCore.Covers
+import SproutCore.FullMatch
 import SproutCore.TestsUseful
+import SproutCore.TestsFullMatch
 import SproutCore.Witnesses

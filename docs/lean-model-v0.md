@@ -258,6 +258,13 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   aborts at run time with "non-exhaustive match". The model's checker follows the spec (`covers`),
   so the oracle sees no disagreement there. `full_covers` (§5, T4) says the full check never
   accepts what `covers` refuses.
+- **The gap count and the referee** (`formal/SproutCore/FullMatch.lean`). The totals line counts
+  the accepted programs whose match is in the per-column gap (`per-column gap g`); it is
+  informational. An allowlist entry for `Unreachable match branch` applies only when the full
+  check finds some arm of the shrunk program (or of the entry's witness) useless. The compiler's
+  message names no arm, so
+  the check runs on one program, and with several matches it can allow an arm in another match
+  than the flagged one.
 
 ## 7. Drift gate
 
@@ -442,11 +449,12 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        flagged branch matches, some earlier branch matches; a claim about values, not `useful`).
        The gap, a decidable predicate, is written up in §6. `Pat` gets a written-out, lawful
        `BEq`, as `Ty` has, because the derived one is opaque to proofs.
-     - **2b-3.** The oracle referees an unreachable disagreement with the full check: a
-       `Rules.fullMatch` switch, a gap count in the totals, and a referee for the shape
-       `model-accepts/compiler-rejects: Unreachable match branch`, which allows an allowlist
-       entry only when the full check finds the flagged arm useless. Self-test:
-       `--plant compiler-unreachable`.
+     - ~~**2b-3.**~~ Landed. `Rules.fullMatch`, an off-by-default hook in the checker's `match`
+       case, filled from `FullMatch.lean` (`gapCheck`, `uselessCheck`; `inGap`, `hasUselessArm`).
+       The oracle's totals count the accepted programs in the per-column gap, and a referee
+       allows an allowlist entry for `model-accepts/compiler-rejects: Unreachable match branch`
+       only when the full check finds some arm of the shrunk program useless (witness
+       `useless-arm`). Self-test: `--plant compiler-unreachable`. Stage 2b is complete.
    - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`. A
      lemma that the checker's variances (`withVariance`) equal the judgment's
      (`Program.variance`); today only the `varsAre` guards tie them, for the test types.

@@ -946,9 +946,10 @@ lean-oracle n="500": bootstrap-from-seed
 # A model with one rule removed must disagree with the compiler, a printer with a planted bug must
 # give a harness error and not a disagreement, a small run must pass, an allowlist entry whose
 # witness does not disagree (or that has none) must fail the run, a model run cut off by low fuel
-# must be a harness error and never a verdict, the axiom check must fail on a `sorry`, a
-# `native_decide` and a declared axiom (and pass a clean theorem), and the snapshot check must
-# notice a changed section and an uncovered rule tag.
+# must be a harness error and never a verdict, an allowlisted `Unreachable match branch` flag on an
+# arm the full check finds useful must be refused by the referee, the axiom check must fail on a
+# `sorry`, a `native_decide` and a declared axiom (and pass a clean theorem), and the snapshot
+# check must notice a changed section and an uncovered rule tag.
 # Self-test of the Lean oracle, as `test-review-gate` tests its hook.
 [group('test')]
 test-lean-oracle: bootstrap-from-seed
@@ -968,6 +969,9 @@ test-lean-oracle: bootstrap-from-seed
   $O "${COMMON[@]}" --count 40 --plant printer-bug --expect harness-error 2>&1 | tail -n 2
   echo "== planted low fuel: every cut-off is a harness error, none a verdict =="
   $O "${COMMON[@]}" --count 100 --plant low-fuel --expect fuel-error 2>&1 | tail -n 2
+  echo "== planted compiler: an allowlisted unreachable flag on a useful arm is refused =="
+  printf 'useless-arm | model-accepts/compiler-rejects: Unreachable match branch | planted\n' > "$D/allow"
+  $O "${COMMON[@]}" --allowlist "$D/allow" --count 200 --plant compiler-unreachable --expect referee 2>&1 | tail -n 2
   echo "== small runs pass: an allowlist entry the run did not sample is not stale =="
   $O "${COMMON[@]}" --count 15 --seed 7 2>&1 | tail -n 2
   $O "${COMMON[@]}" --count 8 --seed 3 2>&1 | tail -n 2
