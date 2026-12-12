@@ -946,10 +946,11 @@ lean-oracle n="500": bootstrap-from-seed
 # A model with one rule removed must disagree with the compiler, a printer with a planted bug must
 # give a harness error and not a disagreement, a small run must pass, an allowlist entry whose
 # witness does not disagree (or that has none) must fail the run, a model run cut off by low fuel
-# must be a harness error and never a verdict, an allowlisted `Unreachable match branch` flag on an
-# arm the full check finds useful must be refused by the referee, the axiom check must fail on a
-# `sorry`, a `native_decide` and a declared axiom (and pass a clean theorem), and the snapshot
-# check must notice a changed section and an uncovered rule tag.
+# must be a harness error and never a verdict, the referee must refuse an allowlisted `Unreachable
+# match branch` flag on a program with several matches or with no useless arm, in a sample and in
+# its witnesses (`--plant compiler-unreachable`), and allow it on one useless arm, the axiom check
+# must fail on a `sorry`, a `native_decide` and a declared axiom (and pass a clean theorem), and the
+# snapshot check must notice a changed section and an uncovered rule tag.
 # Self-test of the Lean oracle, as `test-review-gate` tests its hook.
 [group('test')]
 test-lean-oracle: bootstrap-from-seed
@@ -971,7 +972,20 @@ test-lean-oracle: bootstrap-from-seed
   $O "${COMMON[@]}" --count 100 --plant low-fuel --expect fuel-error 2>&1 | tail -n 2
   echo "== planted compiler: an allowlisted unreachable flag on a useful arm is refused =="
   printf 'useless-arm | model-accepts/compiler-rejects: Unreachable match branch | planted\n' > "$D/allow"
-  $O "${COMMON[@]}" --allowlist "$D/allow" --count 200 --plant compiler-unreachable --expect referee 2>&1 | tail -n 2
+  $O "${COMMON[@]}" --allowlist "$D/allow" --count 10 --plant compiler-unreachable --expect referee 2>&1 | tail -n 2
+  echo "== referee witness: a flag on the one useless arm is allowed =="
+  if ! out=$($O "${COMMON[@]}" --allowlist "$D/allow" --count 0 --plant compiler-unreachable 2>&1); then
+    echo "$out" >&2; echo "test-lean-oracle: the referee refused a flag on a useless arm" >&2; exit 1
+  fi
+  grep -q 'oracle ok' <<<"$out" || { echo "$out" >&2; echo "test-lean-oracle: no oracle ok" >&2; exit 1; }
+  for w in all-useful-arms two-matches; do
+    echo "== referee witness: $w is refused =="
+    printf '%s | model-accepts/compiler-rejects: Unreachable match branch | planted\n' "$w" > "$D/allow"
+    if out=$($O "${COMMON[@]}" --allowlist "$D/allow" --count 0 --plant compiler-unreachable 2>&1); then
+      echo "test-lean-oracle: the referee allowed a flag on $w" >&2; exit 1
+    fi
+    grep -q 'REFEREE REFUSED witness' <<<"$out" || { echo "$out" >&2; echo "test-lean-oracle: no referee refusal for $w" >&2; exit 1; }
+  done
   echo "== small runs pass: an allowlist entry the run did not sample is not stale =="
   $O "${COMMON[@]}" --count 15 --seed 7 2>&1 | tail -n 2
   $O "${COMMON[@]}" --count 8 --seed 3 2>&1 | tail -n 2

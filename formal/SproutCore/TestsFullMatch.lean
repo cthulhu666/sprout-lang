@@ -21,24 +21,27 @@ def pairFn (arms : List (Pat × Expr)) : Program :=
 /-! ### An arm the full check finds useless -/
 
 #guard accepts witnessUselessArm
-#guard hasUselessArm {} witnessUselessArm defaultFuel
-#guard !inGap {} witnessUselessArm defaultFuel
+#guard hasUselessArm {} witnessUselessArm defaultFuel == some true
+#guard inGap {} witnessUselessArm defaultFuel == some false
 
-/-- The witness without arm 3. -/
-def uselessTwin : Program :=
-  pairFn [(tup2 (pb true) .wild, .int 1), (tup2 .wild (pb true), .int 2),
-    (tup2 (pb false) (pb false), .int 4)]
+#guard accepts witnessAllUsefulArms
+#guard hasUselessArm {} witnessAllUsefulArms defaultFuel == some false
 
-#guard accepts uselessTwin
-#guard !hasUselessArm {} uselessTwin defaultFuel
+#guard accepts witnessTwoMatches
+#guard hasUselessArm {} witnessTwoMatches defaultFuel == some true
+
+/-! ### A fuel cut-off is no verdict -/
+
+#guard hasUselessArm {} witnessUselessArm 0 == none
+#guard inGap {} witnessUselessArm 0 == none
 
 /-! ### The per-column gap -/
 
 #guard accepts (pairFn [(tup2 (pb true) (pb true), .int 1), (tup2 (pb false) (pb false), .int 2)])
 #guard inGap {} (pairFn [(tup2 (pb true) (pb true), .int 1), (tup2 (pb false) (pb false), .int 2)])
-  defaultFuel
-#guard !inGap {} (pairFn [(tup2 (pb true) .wild, .int 1), (tup2 (pb false) .wild, .int 2)])
-  defaultFuel
+  defaultFuel == some true
+#guard inGap {} (pairFn [(tup2 (pb true) .wild, .int 1), (tup2 (pb false) .wild, .int 2)])
+  defaultFuel == some false
 
 /-! ### The hooks on a full match -/
 
