@@ -1,0 +1,24 @@
+module main
+
+# As handle_row_pins_merged_parameter, and `f` also calls `k` outside the outer `handle`, so
+# the merged variable is in `f`'s own row. It is still the `handle`'s row, so a `g` that
+# performs `Gfx` is rejected rather than caught by the outer `handle` while the type says it
+# reaches `f`'s caller.
+
+effect Gfx
+  fn tick() -> Unit
+
+fn f(c: Bool, g) =
+  let k = if c then g else\_ -> handle tick() with Gfx
+    | tick() -> ()
+  in do
+       k(())
+       handle (do
+         k(())
+         tick()) with Gfx
+       | tick() -> ()
+
+fn user() -> Unit !{Gfx} = f(true, \_ -> tick())
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

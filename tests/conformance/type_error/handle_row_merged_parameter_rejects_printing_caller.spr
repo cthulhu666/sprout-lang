@@ -1,0 +1,17 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: `go` takes only an `f` whose row fits the `handle`'s row,
+# which is pure, so a printing `f` is rejected although `user` declares `IO`.
+
+effect Gfx
+  fn draw() -> Unit
+
+fn go(c: Bool, f) =
+  let k = if c then f else\_ -> handle (draw()) with Gfx
+    | draw() -> ()
+  in ()
+
+fn user() -> Unit !{IO} = go(true, \_ -> print("x"))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

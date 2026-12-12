@@ -1,0 +1,22 @@
+module main
+
+# docs/effect-handlers-v0.md §6.3: `k` is `g` or a lambda whose `handle` row is `u`, so `g`'s
+# row and `u` are one variable. The solve fills it, so `f` takes only a `g` that fits the
+# `handle`'s row (pure here). Read as a free variable instead, `f(true, ...)` would take a
+# printing `g`, and the outer `handle` would run it as if it were pure.
+
+effect Gfx
+  fn tick() -> Unit
+
+fn f(c: Bool, g) =
+  let k = if c then g else\_ -> handle tick() with Gfx
+    | tick() -> ()
+  in handle (do
+       k(())
+       tick()) with Gfx
+     | tick() -> ()
+
+fn user() -> Unit = f(true, \_ -> print("leaked IO"))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

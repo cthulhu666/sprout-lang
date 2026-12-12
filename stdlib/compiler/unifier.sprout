@@ -2506,13 +2506,14 @@ export type HandleSolved (..) =
 
 # What the solve reads a name by: the effect variables a type leaves free in a polarity that
 # quantifies them, and the classes of the `handle` rows, which are filled by the solve and so
-# never quantified.
+# never quantified. A filled class that is also in `neg` is pinned (`pin_merged_rows`), or
+# generalisation would read it as free.
 type HandleScope (..) = (pos: List String, neg: List String, filled: List String)
 
 # `eff_subst` with each obligation's row bound to its floor. The members are the group's, for
 # the rows of those that write no return type, which the boundary joins into one class
 # (`settle_group` phase 1); they are read as it will leave them, and only the floors of the
-# `handle` rows are handed back, so the boundary's own attribution is untouched.
+# `handle` rows and their pins are handed back, so the boundary's own attribution is untouched.
 export fn solve_handles(vt: variance.VarianceTable, subst: Dict String types.Type,
                         eff_subst: Dict String types.Effect, members: List BoundaryMember,
                         obligations: List HandleObligation) -> HandleSolved =
@@ -2525,11 +2526,28 @@ export fn solve_handles(vt: variance.VarianceTable, subst: Dict String types.Typ
           scope = HandleScope(pos = pos, neg = neg,
                               filled = list_dedup(list_map(\o -> rep(seen, o.row), obligations)))
           solved = raise_handle_floors(seen, scope, obligations)
-          handed = list_fold(\ (es, o) -> bind_handle_row(es, o, handle_addition(solved, scope, o)),
+          floors = list_fold(\ (es, o) -> bind_handle_row(es, o, handle_addition(solved, scope, o)),
                              eff_subst, obligations)
+          handed = pin_merged_rows(seen, solved, scope, obligations, floors)
       in match min_by(fault_index, list_filter_map(handle_fault(solved, handed, scope, _), obligations)) with
          | Just (p, m) -> HandleFault(p, m)
          | Nothing -> HandlesSolved(handed)
+
+# A pure floor in a class that a member's type leaves in a negative position is quantified by
+# generalisation unless the class has a ceiling. Its ceiling is its floor, `{}`, so the scheme
+# reads the class as the solve did. A floor with a label reads as itself and needs none.
+fn pin_merged_rows(seen: Dict String types.Effect, solved: Dict String types.Effect, scope: HandleScope,
+                   obligations: List HandleObligation,
+                   eff_subst: Dict String types.Effect) -> Dict String types.Effect =
+  list_fold(\ (es, o) -> pin_merged_row(seen, solved, scope, o, es), eff_subst, obligations)
+
+fn pin_merged_row(seen: Dict String types.Effect, solved: Dict String types.Effect, scope: HandleScope,
+                  o: HandleObligation, eff_subst: Dict String types.Effect) -> Dict String types.Effect =
+  let c = rep(seen, o.row)
+  in if !list_member(c, scope.neg) || is_rigid(seen, c) || maybe_names(floor_of(solved, c)) != Nil then eff_subst
+     else match record_upper(eff_subst, rep(eff_subst, o.row), types.effect_pure) with
+          | Ok es1 -> es1
+          | Err _ -> eff_subst
 
 fn fault_index(f: (source.SourcePos, String)) -> Int =
   let (p, _) = f

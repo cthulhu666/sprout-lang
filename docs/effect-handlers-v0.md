@@ -289,11 +289,14 @@ For `handle e with L` and its branches:
 - **A group's obligations are solved together.** A flexible variable free in a member's type after
   the group's substitution is quantified at generalisation, so it counts as rigid; a `u` never does.
   When rule 2 has merged a `u` with such a variable, the merged variable is a `u`: the solve fills
-  it and binds it, so it is no longer free. That is conservative: in
-  `fn go(f) = twice(f, \_ -> handle (draw()) with Gfx | …)`, `go` then takes only an `f` whose row
-  fits that floor. Every other flexible variable, each `u` included, stands for its floor. The solve
-  repeats one step until no floor grows: for each obligation, resolve `e`'s row with the current
-  floors, and add it without `L`, joined with every branch's row, to `u`'s floor. Floors only grow,
+  it and binds it, so it is no longer free. A merged class with a pure floor is bound with that
+  floor as its ceiling too (`{}`), so generalisation reads it as the solve did. That is
+  conservative: in `fn go(c, f) = let k = if c then f else \_ -> handle (draw()) with Gfx | … in …`,
+  `go` takes only an `f` whose row fits the `handle`'s floor, here a pure one. A class whose floor
+  holds a label reads as that floor already and gets no ceiling. Every other flexible variable,
+  each `u` included, stands for its floor. The solve repeats one step until no floor grows: for
+  each obligation, resolve `e`'s row with the current floors, and add it without `L`, joined with
+  every branch's row, to `u`'s floor. Floors only grow,
   and only by labels and rigid variables already in the group, so the solve ends, and its answer is
   the least one whatever order the obligations were parked in: an inner `handle` before or after the
   outer one, or a sibling whose `u` reaches another's operand through a shared variable (a closure
@@ -607,11 +610,12 @@ variable or a label other than `IO` anywhere in its signature (§6.5); `with (` 
 duplicate-declaration error (§4.1), with a conformance test of their own.
 
 S4-1 delivers the five branch errors and `handle … with IO` (checked unknown, duplicate, arity,
-body types in source order, then missing), the `handle`'s type, and a row that is the operand's
-joined with every branch's, with the label kept. S4-2 delivers §6.3's solve on every path: the
+body types in source order, then missing), the `handle`'s type, a row that is the operand's
+joined with every branch's, with the label kept, and the branch capture check (a branch may not
+consume a linear value it did not bind). S4-2 delivers §6.3's solve on every path: the
 `u` variable, the label left out of the row, the missing-label, rigid-variable and ceiling
-errors, the report after the solve, and linear captures (§6.4). An effect's operations are read
-from the `@effectops:<label>` env marker.
+errors, and the report after the solve. S4-3 delivers §6.4's borrowed captures, which are rejected
+until then. An effect's operations are read from the `@effectops:<label>` env marker.
 
 ### 6.9 Call rows (S2c-2)
 
@@ -2530,7 +2534,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S3a labels in the typing~~ | **Landed** (#992). §6.14: a label told by its spelling, canonical order, `ShapeClosed`, §6.2's rules for every label, gaps carrying labels, mixed rows kept in schemes, rule 9's helpers on closed rows, keys and mangling, interface v16. No syntax; verdicts change only in §6.14's Compatibility classes | §6.14's tests; census |
 | ~~S3b-1 `effect` declarations~~ | **Landed** (#1001). §6.15 items 1–12: the declaration (token, layout, parser, AST, formatter, lint, tree-sitter), the label namespace and operations in the bundler, labels in an unnamed module, operations checked as externs are, private labels, cell roots, class-method rows, interface v17's effect table, the codegen gate, the `check_ok/` corpus. Labels reach types only through inferred rows | §6.15's S3b-1 tests; census |
 | ~~S3b-2 written labels~~ | **Landed** (#1006). §6.15 items 13–17: rule 9 lifted, labels resolved and checked canonical, the unknown-effect error in resolution, `main`, externs, class methods, the instance-under-class rule (delivered by #996's check). Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | §6.15's S3b-2 tests; §6.5's shapes with a label |
-| S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. Lands over three PRs: S4-1 has the syntax end to end, the typed node and §6.8's branch errors, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
+| S4 `handle` | Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. Lands over three PRs: S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3: §6.4's borrowed captures | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke` | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
