@@ -1,0 +1,218 @@
+# Cost fixture for `just rooting-cost-gate` -- see scripts/rooting_cost_gate.sh.
+#
+# One `handle` over an effect of many operations (docs/effect-handlers-v0.md §7). Each branch
+# captures one or two of the outer variables, so translating the handle sorts the branches into
+# declaration order, builds each branch's capture slots over the union of all of them, and lifts
+# one function per branch. Anything in that work that scans the operations or the captures per
+# branch makes the cost per operation rise with their number.
+#
+# Three sizes that MUST differ only in operation count, this header included: the gate reads
+# the differences between them, so anything else that differs is measured as per-operation
+# cost.  Change one, change all three.
+
+fn handled(x: Int, y: Int) -> Int =
+  handle op_0(x) with Wide
+  | op_0(a) -> a + x
+  | op_1(a) -> a + x * y
+  | op_2(a) -> a + x
+  | op_3(a) -> a + x * y
+  | op_4(a) -> a + x
+  | op_5(a) -> a + x * y
+  | op_6(a) -> a + x
+  | op_7(a) -> a + x * y
+  | op_8(a) -> a + x
+  | op_9(a) -> a + x * y
+  | op_10(a) -> a + x
+  | op_11(a) -> a + x * y
+  | op_12(a) -> a + x
+  | op_13(a) -> a + x * y
+  | op_14(a) -> a + x
+  | op_15(a) -> a + x * y
+  | op_16(a) -> a + x
+  | op_17(a) -> a + x * y
+  | op_18(a) -> a + x
+  | op_19(a) -> a + x * y
+  | op_20(a) -> a + x
+  | op_21(a) -> a + x * y
+  | op_22(a) -> a + x
+  | op_23(a) -> a + x * y
+  | op_24(a) -> a + x
+  | op_25(a) -> a + x * y
+  | op_26(a) -> a + x
+  | op_27(a) -> a + x * y
+  | op_28(a) -> a + x
+  | op_29(a) -> a + x * y
+  | op_30(a) -> a + x
+  | op_31(a) -> a + x * y
+  | op_32(a) -> a + x
+  | op_33(a) -> a + x * y
+  | op_34(a) -> a + x
+  | op_35(a) -> a + x * y
+  | op_36(a) -> a + x
+  | op_37(a) -> a + x * y
+  | op_38(a) -> a + x
+  | op_39(a) -> a + x * y
+  | op_40(a) -> a + x
+  | op_41(a) -> a + x * y
+  | op_42(a) -> a + x
+  | op_43(a) -> a + x * y
+  | op_44(a) -> a + x
+  | op_45(a) -> a + x * y
+  | op_46(a) -> a + x
+  | op_47(a) -> a + x * y
+  | op_48(a) -> a + x
+  | op_49(a) -> a + x * y
+  | op_50(a) -> a + x
+  | op_51(a) -> a + x * y
+  | op_52(a) -> a + x
+  | op_53(a) -> a + x * y
+  | op_54(a) -> a + x
+  | op_55(a) -> a + x * y
+  | op_56(a) -> a + x
+  | op_57(a) -> a + x * y
+  | op_58(a) -> a + x
+  | op_59(a) -> a + x * y
+  | op_60(a) -> a + x
+  | op_61(a) -> a + x * y
+  | op_62(a) -> a + x
+  | op_63(a) -> a + x * y
+  | op_64(a) -> a + x
+  | op_65(a) -> a + x * y
+  | op_66(a) -> a + x
+  | op_67(a) -> a + x * y
+  | op_68(a) -> a + x
+  | op_69(a) -> a + x * y
+  | op_70(a) -> a + x
+  | op_71(a) -> a + x * y
+  | op_72(a) -> a + x
+  | op_73(a) -> a + x * y
+  | op_74(a) -> a + x
+  | op_75(a) -> a + x * y
+  | op_76(a) -> a + x
+  | op_77(a) -> a + x * y
+  | op_78(a) -> a + x
+  | op_79(a) -> a + x * y
+  | op_80(a) -> a + x
+  | op_81(a) -> a + x * y
+  | op_82(a) -> a + x
+  | op_83(a) -> a + x * y
+  | op_84(a) -> a + x
+  | op_85(a) -> a + x * y
+  | op_86(a) -> a + x
+  | op_87(a) -> a + x * y
+  | op_88(a) -> a + x
+  | op_89(a) -> a + x * y
+  | op_90(a) -> a + x
+  | op_91(a) -> a + x * y
+  | op_92(a) -> a + x
+  | op_93(a) -> a + x * y
+  | op_94(a) -> a + x
+  | op_95(a) -> a + x * y
+  | op_96(a) -> a + x
+  | op_97(a) -> a + x * y
+  | op_98(a) -> a + x
+  | op_99(a) -> a + x * y
+
+effect Wide
+  fn op_0(a: Int) -> Int
+  fn op_1(a: Int) -> Int
+  fn op_2(a: Int) -> Int
+  fn op_3(a: Int) -> Int
+  fn op_4(a: Int) -> Int
+  fn op_5(a: Int) -> Int
+  fn op_6(a: Int) -> Int
+  fn op_7(a: Int) -> Int
+  fn op_8(a: Int) -> Int
+  fn op_9(a: Int) -> Int
+  fn op_10(a: Int) -> Int
+  fn op_11(a: Int) -> Int
+  fn op_12(a: Int) -> Int
+  fn op_13(a: Int) -> Int
+  fn op_14(a: Int) -> Int
+  fn op_15(a: Int) -> Int
+  fn op_16(a: Int) -> Int
+  fn op_17(a: Int) -> Int
+  fn op_18(a: Int) -> Int
+  fn op_19(a: Int) -> Int
+  fn op_20(a: Int) -> Int
+  fn op_21(a: Int) -> Int
+  fn op_22(a: Int) -> Int
+  fn op_23(a: Int) -> Int
+  fn op_24(a: Int) -> Int
+  fn op_25(a: Int) -> Int
+  fn op_26(a: Int) -> Int
+  fn op_27(a: Int) -> Int
+  fn op_28(a: Int) -> Int
+  fn op_29(a: Int) -> Int
+  fn op_30(a: Int) -> Int
+  fn op_31(a: Int) -> Int
+  fn op_32(a: Int) -> Int
+  fn op_33(a: Int) -> Int
+  fn op_34(a: Int) -> Int
+  fn op_35(a: Int) -> Int
+  fn op_36(a: Int) -> Int
+  fn op_37(a: Int) -> Int
+  fn op_38(a: Int) -> Int
+  fn op_39(a: Int) -> Int
+  fn op_40(a: Int) -> Int
+  fn op_41(a: Int) -> Int
+  fn op_42(a: Int) -> Int
+  fn op_43(a: Int) -> Int
+  fn op_44(a: Int) -> Int
+  fn op_45(a: Int) -> Int
+  fn op_46(a: Int) -> Int
+  fn op_47(a: Int) -> Int
+  fn op_48(a: Int) -> Int
+  fn op_49(a: Int) -> Int
+  fn op_50(a: Int) -> Int
+  fn op_51(a: Int) -> Int
+  fn op_52(a: Int) -> Int
+  fn op_53(a: Int) -> Int
+  fn op_54(a: Int) -> Int
+  fn op_55(a: Int) -> Int
+  fn op_56(a: Int) -> Int
+  fn op_57(a: Int) -> Int
+  fn op_58(a: Int) -> Int
+  fn op_59(a: Int) -> Int
+  fn op_60(a: Int) -> Int
+  fn op_61(a: Int) -> Int
+  fn op_62(a: Int) -> Int
+  fn op_63(a: Int) -> Int
+  fn op_64(a: Int) -> Int
+  fn op_65(a: Int) -> Int
+  fn op_66(a: Int) -> Int
+  fn op_67(a: Int) -> Int
+  fn op_68(a: Int) -> Int
+  fn op_69(a: Int) -> Int
+  fn op_70(a: Int) -> Int
+  fn op_71(a: Int) -> Int
+  fn op_72(a: Int) -> Int
+  fn op_73(a: Int) -> Int
+  fn op_74(a: Int) -> Int
+  fn op_75(a: Int) -> Int
+  fn op_76(a: Int) -> Int
+  fn op_77(a: Int) -> Int
+  fn op_78(a: Int) -> Int
+  fn op_79(a: Int) -> Int
+  fn op_80(a: Int) -> Int
+  fn op_81(a: Int) -> Int
+  fn op_82(a: Int) -> Int
+  fn op_83(a: Int) -> Int
+  fn op_84(a: Int) -> Int
+  fn op_85(a: Int) -> Int
+  fn op_86(a: Int) -> Int
+  fn op_87(a: Int) -> Int
+  fn op_88(a: Int) -> Int
+  fn op_89(a: Int) -> Int
+  fn op_90(a: Int) -> Int
+  fn op_91(a: Int) -> Int
+  fn op_92(a: Int) -> Int
+  fn op_93(a: Int) -> Int
+  fn op_94(a: Int) -> Int
+  fn op_95(a: Int) -> Int
+  fn op_96(a: Int) -> Int
+  fn op_97(a: Int) -> Int
+  fn op_98(a: Int) -> Int
+  fn op_99(a: Int) -> Int
+
+fn main() -> Unit !{IO} = print(int_to_string(handled(1, 2)))

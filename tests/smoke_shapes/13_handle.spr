@@ -1,0 +1,24 @@
+no_prelude
+
+# `no_prelude` is here for GOLDEN SIZE, not semantics. See `01_noparam.spr`.
+#
+# Pins the IR for a `handle`: the frame (`sprout_alloc_closure`, the label global, the branch's code
+# pointer, the capture of `x` and `y`), the push before the operand and the pop after it, a perform
+# (`sprout_handler_lookup` then an indirect call, no arity check), an operation used as a value (a
+# static wrapper closure whose body performs) and a masked branch (`sprout_handler_mask` first,
+# `sprout_handler_unmask` before the return). The behavioural counterpart is
+# `tests/stdlib/test_effects.spr`; this shape is the IR tripwire.
+
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn int_to_string(n: Int) -> String
+
+effect Acc
+  fn add(acc: Int, x: Int) -> Int
+
+fn apply2(f: Int -> Int -> Int !{Acc}, a: Int, b: Int) -> Int !{Acc} = f(a, b)
+
+fn run(x: Int, y: Int) -> Int =
+  handle (apply2(add, 3, 4) + add(1, 2)) with Acc
+  | add(a, b) -> a + b * x + y
+
+fn main() -> Unit !{IO} = print_str(int_to_string(run(10, 5)))

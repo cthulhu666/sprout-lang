@@ -1,0 +1,35 @@
+# A handler frame under the -O2 pipeline.
+#
+# `spin` tail-calls itself and performs in its tail arguments: it runs under a frame it did not
+# install. `nest` installs a frame per level around its own recursive call, so the call is followed
+# by `sprout_handler_pop` and must stay a call. `fold_op` passes an operation as a value, which
+# becomes a static closure whose body performs through a loaded code pointer. Each branch captures
+# an outer variable from the frame.
+#
+# Only -O2 inlines and reorders across those calls, and `just test` links test IR at -O0, so this
+# file is the gate that sees it.
+
+effect Cfg
+  fn size() -> Int
+
+effect Acc
+  fn add(acc: Int, x: Int) -> Int
+
+fn spin(n: Int, acc: Int) -> Int !{Cfg} =
+  if n == 0 then acc else spin(n - 1, acc + size())
+
+fn nest(n: Int, acc: Int) -> Int !{Cfg} =
+  if n == 0 then acc + size()
+  else handle nest(n - 1, acc + 1) with Cfg
+       | size() -> n
+
+fn fold_op(base: Int, xs: List Int) -> Int =
+  handle list_fold(add, 0, xs) with Acc
+  | add(acc, x) -> acc + x * base
+
+fn run() -> Int =
+  handle (spin(1000, 0) + nest(100, 0)) with Cfg
+  | size() -> 1
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(run() + fold_op(2, [1, 2, 3])))

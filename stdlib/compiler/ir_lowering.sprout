@@ -109,13 +109,19 @@ fn mk_closure_cap_stores(caps: List String, raw_name: String, idx: Int) -> Strin
 # One GEP+store pair per value. `store_ty` is the stored type and operand prefix: "i64 " for a
 # capture, "ptr @" for a function's address (an IRMkFrame code pointer).
 fn mk_slot_stores(vals: List String, store_ty: String, raw_name: String, idx: Int) -> String =
+  string_concat_many(list_reverse(mk_slot_store_parts(vals, store_ty, raw_name, idx, Nil)))
+
+# Accumulates one string per slot, newest first; the caller reverses and joins once.
+fn mk_slot_store_parts(vals: List String, store_ty: String, raw_name: String, idx: Int,
+    acc: List String) -> List String =
   match vals with
-  | [] -> ""
+  | [] -> acc
   | [val | rest] ->
-      "\n  " ++ raw_name ++ "$slot$" ++ int_to_string(idx) ++
-        " = getelementptr i64, ptr " ++ raw_name ++ ", i64 " ++ int_to_string(idx) ++ "\n" ++
-      "  store " ++ store_ty ++ val ++ ", ptr " ++ raw_name ++ "$slot$" ++ int_to_string(idx) ++
-      mk_slot_stores(rest, store_ty, raw_name, idx + 1)
+      mk_slot_store_parts(rest, store_ty, raw_name, idx + 1,
+        Cons("\n  " ++ raw_name ++ "$slot$" ++ int_to_string(idx) ++
+               " = getelementptr i64, ptr " ++ raw_name ++ ", i64 " ++ int_to_string(idx) ++ "\n" ++
+             "  store " ++ store_ty ++ val ++ ", ptr " ++ raw_name ++ "$slot$" ++ int_to_string(idx),
+             acc))
 
 # The label global of an effect: a NUL-terminated string whose ADDRESS is the label, compared by
 # the runtime's lookup. linkonce_odr gives a label one address across linked modules. Never

@@ -1,0 +1,68 @@
+# Cost fixture for `just rooting-cost-gate` -- see scripts/rooting_cost_gate.sh.
+#
+# One `handle` over an effect of many operations (docs/effect-handlers-v0.md §7). Each branch
+# captures one or two of the outer variables, so translating the handle sorts the branches into
+# declaration order, builds each branch's capture slots over the union of all of them, and lifts
+# one function per branch. Anything in that work that scans the operations or the captures per
+# branch makes the cost per operation rise with their number.
+#
+# Three sizes that MUST differ only in operation count, this header included: the gate reads
+# the differences between them, so anything else that differs is measured as per-operation
+# cost.  Change one, change all three.
+
+fn handled(x: Int, y: Int) -> Int =
+  handle op_0(x) with Wide
+  | op_0(a) -> a + x
+  | op_1(a) -> a + x * y
+  | op_2(a) -> a + x
+  | op_3(a) -> a + x * y
+  | op_4(a) -> a + x
+  | op_5(a) -> a + x * y
+  | op_6(a) -> a + x
+  | op_7(a) -> a + x * y
+  | op_8(a) -> a + x
+  | op_9(a) -> a + x * y
+  | op_10(a) -> a + x
+  | op_11(a) -> a + x * y
+  | op_12(a) -> a + x
+  | op_13(a) -> a + x * y
+  | op_14(a) -> a + x
+  | op_15(a) -> a + x * y
+  | op_16(a) -> a + x
+  | op_17(a) -> a + x * y
+  | op_18(a) -> a + x
+  | op_19(a) -> a + x * y
+  | op_20(a) -> a + x
+  | op_21(a) -> a + x * y
+  | op_22(a) -> a + x
+  | op_23(a) -> a + x * y
+  | op_24(a) -> a + x
+
+effect Wide
+  fn op_0(a: Int) -> Int
+  fn op_1(a: Int) -> Int
+  fn op_2(a: Int) -> Int
+  fn op_3(a: Int) -> Int
+  fn op_4(a: Int) -> Int
+  fn op_5(a: Int) -> Int
+  fn op_6(a: Int) -> Int
+  fn op_7(a: Int) -> Int
+  fn op_8(a: Int) -> Int
+  fn op_9(a: Int) -> Int
+  fn op_10(a: Int) -> Int
+  fn op_11(a: Int) -> Int
+  fn op_12(a: Int) -> Int
+  fn op_13(a: Int) -> Int
+  fn op_14(a: Int) -> Int
+  fn op_15(a: Int) -> Int
+  fn op_16(a: Int) -> Int
+  fn op_17(a: Int) -> Int
+  fn op_18(a: Int) -> Int
+  fn op_19(a: Int) -> Int
+  fn op_20(a: Int) -> Int
+  fn op_21(a: Int) -> Int
+  fn op_22(a: Int) -> Int
+  fn op_23(a: Int) -> Int
+  fn op_24(a: Int) -> Int
+
+fn main() -> Unit !{IO} = print(int_to_string(handled(1, 2)))

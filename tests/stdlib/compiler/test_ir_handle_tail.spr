@@ -1,0 +1,219 @@
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ir_pipeline as ir_pipeline
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# Every IR-level tail rewrite (self TCO, mutual TCO, worker TCO, unboxed exits) refuses a call
+# that is followed by more ops than terminators. A `handle` relies on that: `sprout_handler_pop`
+# is an `IRCall` in the block that produces the operand's value, and `sprout_handler_unmask`
+# sits before a branch's `ret`. These tests pin the shape, so a change that moves either call
+# into its own block, or turns it into another kind of op, fails here and not in a program that
+# loses its handler frame. docs/compiler-internals.md §Handler frames.
+
+fn translate_source(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                ir_pipeline.compile_program_streaming(lowering.lower_program(typed_prog, env))
+
+fn get_ir_or_msg(src: String) -> String !{IO} =
+  do
+    match translate_source(src) with
+    | Ok ir -> ir
+    | Err msg -> "ERROR: " ++ msg
+
+fn has(hay: String, needle: String) -> Bool = string.contains(needle, hay)
+
+# Names are unqualified: this path has no module header. A missing marker answers a sentinel, so
+# no check passes on a compile error or an absent function.
+fn from_marker(text: String, marker: String) -> String =
+  match string.find(marker, text) with
+  | Nothing -> "MARKER MISSING"
+  | Just start -> string.slice(start, string.length(text) - start, text)
+
+fn cut_at_next_define(rest: String) -> String =
+  match string.find("\ndefine ", string.slice(1, string.length(rest) - 1, rest)) with
+  | Nothing -> rest
+  | Just stop -> string.slice(0, stop + 1, rest)
+
+# The function whose text starts at `marker`, up to the next `define`.
+fn function_at(ir: String, marker: String) -> String =
+  cut_at_next_define(from_marker(ir, marker))
+
+fn first_line(s: String) -> String =
+  match string.find("\n", s) with
+  | Nothing -> s
+  | Just i -> string.slice(0, i, s)
+
+# The line after the first line that holds `marker`.
+fn line_after(text: String, marker: String) -> String =
+  let rest = from_marker(text, marker)
+  in match string.find("\n", rest) with
+     | Nothing -> "NO LINE"
+     | Just nl -> first_line(string.slice(nl + 1, string.length(rest) - nl - 1, rest))
+
+# The branch `op` as a function, from the `_op(` of its name to the next `define`.
+fn branch_of(ir: String, op: String) -> String =
+  function_at(ir, "_" ++ op ++ "(i64 %p$env$")
+
+fn pop_follows_call(fn_text: String, callee: String) -> Bool =
+  has(line_after(fn_text, "call i64 @" ++ callee ++ "("), "@sprout_handler_pop(")
+
+let decls: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "type Chain = End | Link Int Chain\n" ++
+  "effect Cfg\n" ++
+  "  fn size() -> Int\n" ++
+  "effect Num\n" ++
+  "  fn twice(n: Int) -> Int\n"
+
+# The self call is the operand's value, so it is followed by the pop and the branch is not a
+# loop. `plain` is the same call with no `handle`: the control, which the pass does rewrite.
+let self_src: String =
+  decls ++
+  "fn go(n: Int, acc: Int) -> Int !{Cfg} =\n" ++
+  "  if n == 0 then acc\n" ++
+  "  else handle go(n - 1, acc + 1) with Cfg\n" ++
+  "       | size() -> n\n" ++
+  "fn plain(n: Int, acc: Int) -> Int =\n" ++
+  "  if n == 0 then acc else plain(n - 1, acc + 1)\n" ++
+  "fn run() -> Int =\n" ++
+  "  handle (go(3, 0) + plain(3, 0)) with Cfg\n" ++
+  "  | size() -> 1\n" ++
+  "fn main() -> Int !{IO} = run()\n"
+
+# The call's value reaches the pop through a phi.
+let phi_src: String =
+  decls ++
+  "fn goif(n: Int) -> Int !{Cfg} =\n" ++
+  "  if n == 0 then size()\n" ++
+  "  else handle (if n > 0 then goif(n - 1) else 0) with Cfg\n" ++
+  "       | size() -> n\n" ++
+  "fn run() -> Int =\n" ++
+  "  handle goif(3) with Cfg\n" ++
+  "  | size() -> 1\n" ++
+  "fn main() -> Int !{IO} = run()\n"
+
+# `ping` and `pong` are one SCC. `ping`'s call to `pong` is the operand of a `handle`; `pong`'s
+# call to `ping` is a plain tail call. `mp` and `mq` are the control.
+let mutual_src: String =
+  decls ++
+  "fn ping(n: Int, acc: Int) -> Int !{Cfg} =\n" ++
+  "  if n == 0 then acc\n" ++
+  "  else handle pong(n - 1, acc + 1) with Cfg\n" ++
+  "       | size() -> n\n" ++
+  "fn pong(n: Int, acc: Int) -> Int !{Cfg} =\n" ++
+  "  if n == 0 then acc else ping(n - 1, acc + 2)\n" ++
+  "fn mp(n: Int, acc: Int) -> Int =\n" ++
+  "  if n == 0 then acc else mq(n - 1, acc + 1)\n" ++
+  "fn mq(n: Int, acc: Int) -> Int =\n" ++
+  "  if n == 0 then acc else mp(n - 1, acc + 2)\n" ++
+  "fn run() -> Int =\n" ++
+  "  handle (ping(3, 0) + mp(3, 0)) with Cfg\n" ++
+  "  | size() -> 1\n" ++
+  "fn main() -> Int !{IO} = run()\n"
+
+# `find_h` returns a `Maybe` that `matched` takes apart, so it gets a CPR worker. Its recursive
+# call is the operand of a `handle`. `find` is the control: the same search with no `handle`,
+# whose worker loops.
+let worker_src: String =
+  decls ++
+  "fn find_h(xs: Chain, k: Int) -> Maybe Int !{Cfg} =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> if x == k then Just(x) else handle find_h(rest, k) with Cfg\n" ++
+  "                                               | size() -> x\n" ++
+  "fn find(xs: Chain, k: Int) -> Maybe Int =\n" ++
+  "  match xs with\n" ++
+  "  | End -> Nothing\n" ++
+  "  | Link x rest -> if x == k then Just(x) else find(rest, k)\n" ++
+  "fn matched(xs: Chain) -> Int !{Cfg} =\n" ++
+  "  match find_h(xs, 2) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n" ++
+  "fn matched_plain(xs: Chain) -> Int =\n" ++
+  "  match find(xs, 2) with\n" ++
+  "  | Just v -> v\n" ++
+  "  | Nothing -> -1\n" ++
+  "fn run() -> Int =\n" ++
+  "  handle (matched(Link(1, Link(2, End))) + matched_plain(Link(1, Link(2, End)))) with Cfg\n" ++
+  "  | size() -> 1\n" ++
+  "fn main() -> Int !{IO} = run()\n"
+
+# A branch body that ends in a call: the call is followed by the unmask, then `ret`.
+let branch_src: String =
+  decls ++
+  "fn count_up(n: Int, acc: Int) -> Int =\n" ++
+  "  if n == 0 then acc else count_up(n - 1, acc + 1)\n" ++
+  "fn run() -> Int =\n" ++
+  "  handle twice(100000) with Num\n" ++
+  "  | twice(n) -> count_up(n, 0)\n" ++
+  "fn main() -> Int !{IO} = run()\n"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    self_ir <- get_ir_or_msg(self_src)
+    let go_fn = function_at(self_ir, "define i64 @go(")
+    assert_true(state, "self call: function emitted", go_fn != "MARKER MISSING")
+    assert_true(state, "self call: kept as a call", has(go_fn, "call i64 @go("))
+    assert_true(state, "self call: the pop follows it", pop_follows_call(go_fn, "go"))
+    assert_true(state, "self call: no back-edge", !has(go_fn, "tco_loop"))
+    let plain_fn = function_at(self_ir, "define i64 @plain(")
+    assert_true(state, "control: function emitted", plain_fn != "MARKER MISSING")
+    assert_true(state, "control: self call outside a handle loops", has(plain_fn, "tco_loop"))
+    assert_true(state, "control: no recursive call left", !has(plain_fn, "call i64 @plain("))
+
+    phi_ir <- get_ir_or_msg(phi_src)
+    let goif_fn = function_at(phi_ir, "define i64 @goif(")
+    assert_true(state, "phi: function emitted", goif_fn != "MARKER MISSING")
+    assert_true(state, "phi: kept as a call", has(goif_fn, "call i64 @goif("))
+    assert_true(state, "phi: the pop follows the phi",
+                has(line_after(from_marker(goif_fn, "call i64 @goif("), "phi i64"), "@sprout_handler_pop("))
+    assert_true(state, "phi: no back-edge", !has(goif_fn, "tco_loop"))
+
+    mutual_ir <- get_ir_or_msg(mutual_src)
+    let ping_fn = function_at(mutual_ir, "define i64 @ping(")
+    assert_true(state, "mutual: function emitted", ping_fn != "MARKER MISSING")
+    assert_true(state, "mutual: call to the sibling kept", has(ping_fn, "call i64 @pong("))
+    assert_true(state, "mutual: the pop follows it", pop_follows_call(ping_fn, "pong"))
+    assert_true(state, "mutual: no jump to the sibling", !has(ping_fn, "musttail"))
+    let mp_fn = function_at(mutual_ir, "define i64 @mp(")
+    assert_true(state, "mutual control: function emitted", mp_fn != "MARKER MISSING")
+    assert_true(state, "mutual control: the sibling call is a musttail", has(mp_fn, "musttail call i64 @mq("))
+
+    worker_ir <- get_ir_or_msg(worker_src)
+    let h_worker = function_at(worker_ir, "define i128 @find_h_worker(")
+    assert_true(state, "worker: emitted", h_worker != "MARKER MISSING")
+    assert_true(state, "worker: call to the boxed function kept", has(h_worker, "call i64 @find_h("))
+    assert_true(state, "worker: the pop follows it", pop_follows_call(h_worker, "find_h"))
+    assert_true(state, "worker: no back-edge", !has(h_worker, "tco_loop"))
+    let plain_worker = function_at(worker_ir, "define i128 @find_worker(")
+    assert_true(state, "worker control: emitted", plain_worker != "MARKER MISSING")
+    assert_true(state, "worker control: loops", has(plain_worker, "tco_loop"))
+    assert_true(state, "worker control: no boxed self call left", !has(plain_worker, "call i64 @find("))
+
+    branch_ir <- get_ir_or_msg(branch_src)
+    let twice_fn = branch_of(branch_ir, "twice")
+    assert_true(state, "branch: function emitted", twice_fn != "MARKER MISSING")
+    assert_true(state, "branch: the call is a plain call", has(twice_fn, " call i64 @count_up("))
+    assert_true(state, "branch: no tail marker", !has(twice_fn, "musttail"))
+    assert_true(state, "branch: the unmask follows the call",
+                has(line_after(twice_fn, "call i64 @count_up("), "@sprout_handler_unmask("))
+    assert_true(state, "branch: the return follows the unmask",
+                has(line_after(twice_fn, "@sprout_handler_unmask("), "ret i64"))
+
+    summary(state)
