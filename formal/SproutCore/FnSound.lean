@@ -74,15 +74,9 @@ theorem Ty.elab_noSk {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).noSk 
         exact noSk_mkArr (noSkList_iff.mpr (Ty.elabList_noSk hσ ps ps' hps)) (Ty.elab_noSk hσ r0 r' hr')
     · cases h
   | .adt _ ts, r, h => by
-    simp only [Ty.elab] at h
-    split at h
-    · split at h
-      · simp only [Option.map_eq_some_iff] at h
-        obtain ⟨rs, hrs, rfl⟩ := h
-        simp only [Ty.noSk]
-        exact noSkList_iff.mpr (Ty.elabList_noSk hσ ts rs hrs)
-      · cases h
-    · cases h
+    obtain ⟨_, rs, _, _, hrs, rfl⟩ := Ty.elab_adt_inv h
+    simp only [Ty.noSk]
+    exact noSkList_iff.mpr (Ty.elabList_noSk hσ ts rs hrs)
 
 theorem Ty.elabList_noSk {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true) :
     ∀ (ts rs : List Ty), Ty.elabList T σ ts = some rs → ∀ r ∈ rs, r.noSk = true
@@ -136,17 +130,10 @@ theorem Ty.elab_inst (ts : List Ty) {T : Table} {σ : String → Ty} :
         simp
     · cases h
   | .adt n ts', r, h => by
-    simp only [Ty.elab] at h
-    split at h
-    · rename_i ti hti
-      split at h
-      · rename_i hlen
-        simp only [Option.map_eq_some_iff] at h
-        obtain ⟨rs, hrs, rfl⟩ := h
-        have := Ty.elabList_inst ts ts' rs hrs
-        simp only [Ty.elab, hti, hlen, this, Option.map_some, Ty.inst, Ty.instList_eq_map, ite_true]
-      · cases h
-    · cases h
+    obtain ⟨ti, rs, hti, hlen, hrs, rfl⟩ := Ty.elab_adt_inv h
+    have := Ty.elabList_inst ts ts' rs hrs
+    simp only [Ty.elab, hti, hlen, this, Option.map_some, Ty.inst, Ty.instList_eq_map,
+      beq_self_eq_true, ite_true]
 
 theorem Ty.elabList_inst (ts : List Ty) {T : Table} {σ : String → Ty} :
     ∀ (tl rs : List Ty), Ty.elabList T σ tl = some rs →

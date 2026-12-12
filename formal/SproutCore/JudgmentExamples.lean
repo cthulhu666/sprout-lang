@@ -2,7 +2,7 @@ import SproutCore.JudgmentLemmas
 import SproutCore.Tests
 
 /-!
-# What the typing judgment accepts and rejects (docs/lean-model-v0.md §9 1b)
+# What the typing judgment accepts and rejects (docs/lean-model-v0.md §9 1b, 2c-1)
 
 A permissive judgment makes T2 empty, so the judgment has to refuse what the spec refuses. Each
 `*_rejected` theorem is `¬ p.Typed` for a concrete program `p`: no partition into groups, no order

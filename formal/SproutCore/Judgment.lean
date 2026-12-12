@@ -13,8 +13,12 @@ Nothing here changes `Check.lean`. The judgment takes these definitions from it,
 `mkArr`, the one arrow constructor; `Table`, `TypeInfo` and `CtorInfo`, the declared types, read
 once before any expression (`Program.table` builds the judgment's own, from the declarations);
 `CtorInfo.scheme`, the type of a constructor named in value position; `Pat.vars`, the names a
-pattern binds; and `covers` and `unreachableAt`, the per-column rules of spec §5.5 for a `match`.
-Those two are premises, not copies (a copy drifts), so the `match` rule is spec §5.5 by way of
+pattern binds; `Table.type?` and `Table.ctor?`, the lookups of a declared type and constructor;
+`Table.variance`, the table's variances as a `VTab` for `Flows` and `Join`; `Ty.attachIO`, the
+`!{IO}` an arrow signature's innermost arrow carries; `Program.typeDecls`, the declarations a
+program makes; `paramNames`, a function's parameter names; and `covers` and `unreachableAt`, the
+per-column rules of spec §5.5 for a `match`.
+The last two are premises, not copies (a copy drifts), so the `match` rule is spec §5.5 by way of
 stage 2b's lemmas (`covers_one_sound`, `unreachable_useless`, `full_covers`), not by independence:
 what an accepted `match` leaves unmatched is `Covers.lean`'s, and what the rule says about the
 branches' types and bindings is this file's, from the spec text. Everything else here is
@@ -204,6 +208,23 @@ def Ty.elabList (T : Table) (σ : String → Ty) : List Ty → Option (List Ty)
     | some t', some ts' => some (t' :: ts')
     | _, _ => none
 end
+
+/-- Inversion for a declared type: it is read only when `T` declares it, at its parameter count,
+and its arguments are read. -/
+theorem Ty.elab_adt_inv {T : Table} {σ : String → Ty} {n : String} {ts : List Ty} {r : Ty}
+    (h : (Ty.adt n ts).elab T σ = some r) :
+    ∃ ti rs, T.type? n = some ti ∧ ts.length = ti.nparams ∧ Ty.elabList T σ ts = some rs ∧
+      r = .adt n rs := by
+  simp only [Ty.elab] at h
+  split at h
+  · rename_i ti hti
+    split at h
+    · rename_i hlen
+      simp only [Option.map_eq_some_iff] at h
+      obtain ⟨rs, hrs, rfl⟩ := h
+      exact ⟨ti, rs, hti, by simpa using hlen, hrs, rfl⟩
+    · cases h
+  · cases h
 
 mutual
 /-- Instantiate `gen i` with `ts[i]`, re-forming every arrow through `mkArr`, so instantiating a
@@ -401,8 +422,8 @@ end
 /-! ### Expressions -/
 
 mutual
-/-- `HasType T Γ e t ε`: under `Γ`, with the variances `V`, `e` has type `t` and evaluating it
-performs effect `ε`. -/
+/-- `HasType T Γ e t ε`: under `Γ`, with the table `T` (variances read through `T.variance`), `e`
+has type `t` and evaluating it performs effect `ε`. -/
 inductive HasType (T : Table) : Ctx → Expr → Ty → Eff → Prop
   /-- spec §7 rule 16: a generalised declaration "is usable at any type thereafter"; a local is
   used at its one type. Naming a function performs nothing. -/
@@ -745,6 +766,10 @@ def Program.table (p : Program) : Table :=
 /-- spec §5.6: every constructor's fields are read (`Program.ctorFields`). -/
 def Program.FieldsOk (p : Program) : Prop :=
   ∀ n ps cs, (n, ps, cs) ∈ p.typeDecls → ∀ c fs, (c, fs) ∈ cs → (p.ctorFields ps fs).isSome
+
+/-- The check `Program.FieldsOk` states, as a function: every constructor's fields are read. -/
+def Program.fieldsOkB (p : Program) : Bool :=
+  p.typeDecls.all fun (_, ps, cs) => cs.all fun (_, fs) => (p.ctorFields ps fs).isSome
 
 /-- The program is well-typed: its declarations are read, and some grouping of its `fn`s and
 `let`s and each `main` type against the table they make. -/

@@ -466,7 +466,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `HasType.ctor`, `PatOk` (directional, as `checkPat`), `HasType.matchE` over the fold
        `ArmsTy` (as `inferArms`; `covers` and `unreachableAt` are premises, so the rule rests on
        2b's lemmas, not on independence), and the constructor half of `ArityOk`.
-       `Program.table_variance` is `p.table.variance = p.variance`. Examples: seven accepts (two
+       `Program.table_variance` is `p.table.variance = p.variance`. Examples: seven accepts (three
        of them controls) and six proved rejects in `JudgmentExamples.lean`. `Expr.Surf` and
        `Decl.Surf` still exclude ADTs, so T2 is unchanged.
      - **2c-2.** `checkTypes p = .ok tab → tab = p.table`: the checker's table is the judgment's.

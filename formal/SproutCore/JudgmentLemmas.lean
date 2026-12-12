@@ -297,10 +297,6 @@ theorem Program.typed_single_fn {p : Program} (w : FnWit) (hn : p.nodes = [w.f.t
   Program.typed_single_fn_in (Program.table_of_noTypes ht) (Program.fieldsOk_of_noTypes ht) w hn hm
     (by simp [hv]) (by simp [hv]) hgen hmem
 
-/-- The check `Program.FieldsOk` states, as a function: every constructor's fields are read. -/
-def _root_.SproutCore.Program.fieldsOkB (p : Program) : Bool :=
-  p.typeDecls.all fun (_, ps, cs) => cs.all fun (_, fs) => (p.ctorFields ps fs).isSome
-
 theorem Program.fieldsOk_of_check {p : Program} (h : p.fieldsOkB = true) : p.FieldsOk := by
   intro n ps cs hmem c fs hc
   simp only [Program.fieldsOkB, List.all_eq_true] at h
