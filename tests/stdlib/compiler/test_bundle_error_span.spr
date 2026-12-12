@@ -56,7 +56,7 @@ fn main() -> Unit !{IO} =
 
           # compile_full goes past the check, and a declared effect passes it
           # (docs/effect-handlers-v0.md §10, S5-2b).
-          let effect_path = "/tmp/sprout_effect_refusal_fixture.spr"
+          let effect_path = "/tmp/sprout_effect_decl_fixture.spr"
           fs.write_text(effect_path, "effect Gfx\n  fn draw(x: Int) -> Unit\n")
           e <- compiler.compile_full(source.FilePath(effect_path), source.StdlibRoot(stdlib_root))
           assert_true(state, "a declared effect compiles past the check",
