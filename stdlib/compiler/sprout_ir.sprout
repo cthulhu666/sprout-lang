@@ -361,6 +361,16 @@ export type IROp (..) =
   #   Lowering: load code-ptr from env slot 0 + indirect LLVM call(env, args...).
   #   Result type is i64 in M2 (everything is i64).
   | IRApplyClosure String String (List String)
+  # IRMkFrame <result> <label> <n_ops> <code-fns> <captures> — a handler frame for effect
+  # <label> (its canonical name): word 0 is the label's address, words 1..3 stay zero, then one
+  # code pointer per <code-fns> entry (declaration order, <n_ops> of them) from word
+  # handler_frame_first_op, then <captures>. Allocates (a GC trigger); the payload starts zeroed.
+  | IRMkFrame String String Int (List String) (List String)
+  # IRPerform <result> <kind> <label> <slot> <args> — call the code pointer in word <slot>
+  # (handler_frame_first_op + op index) of the innermost frame of <label>, the frame first and
+  # then <args>. <kind> is the IRType of the result, as for IRCall. An indirect call to arbitrary
+  # code, so a GC trigger; no arity check, since the op table fixes the arity.
+  | IRPerform String IRType String Int (List String)
   # IRLoadEnvSlot <result> <env-val> <slot-idx> <kind>
   #   - result: '%t<N>' for the loaded i64 value.
   #   - env-val: '%'-prefixed env handle (typically a parameter of a lifted lambda).
@@ -642,6 +652,8 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRReuseCtor _ _ _ _ _ _ _ -> Nothing
   | IRMkClosure _ _ _ _ -> Nothing
   | IRApplyClosure _ _ _ -> Nothing
+  | IRMkFrame _ _ _ _ _ -> Nothing
+  | IRPerform _ _ _ _ _ -> Nothing
   | IRLoadEnvSlot _ _ _ _ -> Nothing
   | IRRoot _ _ _ -> Nothing
   | IRUnroot _ _ -> Nothing
@@ -842,6 +854,11 @@ export fn print_op(op: IROp) -> String =
         ++ "(" ++ print_call_args(caps) ++ ")"
   | IRApplyClosure r callee args ->
       "    " ++ r ++ " = apply_closure " ++ callee ++ "(" ++ print_call_args(args) ++ ")"
+  | IRMkFrame r label n_ops code_fns caps ->
+      "    " ++ r ++ " = mk_frame " ++ label ++ "/" ++ int_to_string(n_ops)
+        ++ "(" ++ print_call_args(code_fns) ++ ")(" ++ print_call_args(caps) ++ ")"
+  | IRPerform r _kind label slot args ->
+      "    " ++ r ++ " = perform " ++ label ++ "[" ++ int_to_string(slot) ++ "](" ++ print_call_args(args) ++ ")"
   | IRLoadEnvSlot r env slot kind ->
       "    " ++ r ++ " = load_env_slot " ++ env ++ "[" ++ int_to_string(slot) ++ "](" ++ print_ir_type(kind) ++ ")"
   | IRRoot slot v discard ->
@@ -932,6 +949,13 @@ export fn print_ir_program(prog: IRProgram) -> String =
       match fns with
       | Nil -> "; sprout-ir: empty"
       | _ -> "; sprout-ir\n" ++ print_fns(fns)
+
+# Handler-frame payload words (docs/effect-handlers-v0.md §7, §8). Word 0 is the label's address,
+# 1 `next`, 2 `saved_head`, 3 `saved_masked`; the operation code pointers follow, then the captures.
+# SYNC WITH docs/compiler-internals.md §Handler frames and the SPROUT_HANDLER_FRAME_* defines in
+# runtime/sprout_scheduler.c.
+export let handler_frame_label: Int = 0
+export let handler_frame_first_op: Int = 4
 
 # A heap object's header word sits at payload - 8: the kind in the low 8 bits, the aux field
 # (a String's byte length) above the low 14. The inline String byte read decodes it with these.

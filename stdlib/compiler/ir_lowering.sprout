@@ -112,6 +112,21 @@ fn mk_closure_cap_stores(caps: List String, raw_name: String, idx: Int) -> Strin
       "  store i64 " ++ cap ++ ", ptr " ++ raw_name ++ "$slot$" ++ int_to_string(idx) ++
       mk_closure_cap_stores(rest, raw_name, idx + 1)
 
+# The code-pointer stores of an IRMkFrame, from payload word `idx`: the same shape as
+# mk_closure_cap_stores, but each word holds the address of a function.
+fn mk_frame_code_stores(code_fns: List String, raw_name: String, idx: Int) -> String =
+  match code_fns with
+  | Nil -> ""
+  | Cons code rest ->
+      "\n  " ++ raw_name ++ "$slot$" ++ int_to_string(idx) ++
+        " = getelementptr i64, ptr " ++ raw_name ++ ", i64 " ++ int_to_string(idx) ++ "\n" ++
+      "  store ptr @" ++ code ++ ", ptr " ++ raw_name ++ "$slot$" ++ int_to_string(idx) ++
+      mk_frame_code_stores(rest, raw_name, idx + 1)
+
+# The label global of an effect: a NUL-terminated string whose ADDRESS is the label, compared by
+# the runtime's lookup. One per label per module; never unnamed_addr, or equal text could merge.
+fn effect_label_global(label: String) -> String = "@\"__sprout_effect." ++ label ++ "\""
+
 # Render a single IROp as one LLVM IR line (without trailing newline).
 # str_table maps raw-ptr names (e.g. "%t0") introduced by IRStrConst to
 # (global_name, byte_length) — populated by collect_module_consts before lowering.
@@ -363,6 +378,27 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       "  " ++ r ++ "$code = load ptr, ptr " ++ r ++ "$env_ptr\n" ++
       "  " ++ r ++ " = call i64 (" ++ i64_params(1 + list_length(args)) ++ ") " ++
         r ++ "$code(i64 " ++ callee ++ make_ctor_args_tail(args) ++ ")"
+  | sprout_ir.IRMkFrame r label n_ops code_fns caps ->
+      # (4 + n_ops + n_caps) payload words; the payload starts zeroed, so words 1..3 (next and
+      # the two save slots) are not stored. A frame is young here, so no write barrier.
+      # SYNC WITH sprout_ir.handler_frame_first_op and docs/compiler-internals.md §Handler frames.
+      "  " ++ r ++ " = call i64 @sprout_alloc_closure(i64 " ++
+        int_to_string((sprout_ir.handler_frame_first_op + n_ops + list_length(caps)) * 8) ++
+        ", i64 0)\n" ++
+      "  " ++ r ++ "$raw = inttoptr i64 " ++ r ++ " to ptr\n" ++
+      "  store ptr " ++ effect_label_global(label) ++ ", ptr " ++ r ++ "$raw" ++
+      mk_frame_code_stores(code_fns, r ++ "$raw", sprout_ir.handler_frame_first_op) ++
+      mk_closure_cap_stores(caps, r ++ "$raw", sprout_ir.handler_frame_first_op + n_ops)
+  | sprout_ir.IRPerform r _kind label slot args ->
+      # The frame is the first argument, as a closure's env is. The op table fixes the arity, so
+      # there is no arity check. The lookup and the load open no basic block (see IRApplyClosure).
+      "  " ++ r ++ "$fr = call i64 @sprout_handler_lookup(i64 ptrtoint (ptr " ++
+        effect_label_global(label) ++ " to i64))\n" ++
+      "  " ++ r ++ "$fp = inttoptr i64 " ++ r ++ "$fr to ptr\n" ++
+      "  " ++ r ++ "$cp = getelementptr i64, ptr " ++ r ++ "$fp, i64 " ++ int_to_string(slot) ++ "\n" ++
+      "  " ++ r ++ "$code = load ptr, ptr " ++ r ++ "$cp\n" ++
+      "  " ++ r ++ " = call i64 (" ++ i64_params(1 + list_length(args)) ++ ") " ++
+        r ++ "$code(i64 " ++ r ++ "$fr" ++ make_ctor_args_tail(args) ++ ")"
   | sprout_ir.IRLoadEnvSlot r env slot _ ->
       # kind field (FIX R4#7) is ignored at lowering — always emit load i64.
       # FIX R4#2: derived names use '$' separator.
@@ -930,7 +966,25 @@ fn walk_ops_for_globals(ops: List sprout_ir.IROp, next_idx: Int,
                                  Cons(emit_static_closure_global(code_fn, arity), parts),
                                  fn_table, set_insert(code_fn, statics))
           else walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
+      | sprout_ir.IRMkFrame _ label _ _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
+      | sprout_ir.IRPerform _ _ label _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
       | _ -> walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
+
+# An op that names an effect label: emit its global the first time the module meets the label.
+# `statics` is keyed by the global's name, which starts with `@`, so it cannot equal a code
+# function's name.
+fn walk_label_global(label: String, rest: List sprout_ir.IROp, next_idx: Int,
+                     parts: List String, fn_table: Dict String (String, Int), statics: Set String) ->
+    (List String, Int, Dict String (String, Int), Set String) =
+  if set_member(key, statics)
+  then walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
+  else walk_ops_for_globals(rest, next_idx, Cons(emit_effect_label_global(label), parts),
+                         fn_table, set_insert(key, statics))
+  where key = effect_label_global(label)
+
+fn emit_effect_label_global(label: String) -> String =
+  effect_label_global(label) ++ " = private constant [" ++ int_to_string(str_byte_len(label) + 1) ++
+    " x i8] c\"" ++ encode_str_for_ir(label) ++ "\\00\"\n"
 
 # The static constant behind an IRMkClosure with no captures. One code function is
 # one closure, so the constant is keyed by its name.

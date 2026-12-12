@@ -59,6 +59,10 @@ import stdlib.compiler.sprout_ir as sprout_ir
 #                       null input exits via sprout_fail (noreturn).
 #   str_compare       — strcmp of the two Strings, returns -1/0/1; null input exits via
 #                       sprout_fail (noreturn). The call form of what IRStrCompare lowers to.
+#   sprout_handler_{push,pop,lookup,mask,unmask} (runtime/sprout_scheduler.c) — word loads and
+#                       stores on a frame and the running task's two root fields, plus
+#                       sprout_gc_write_barrier (a remembered-set push, no collection). `pop`,
+#                       `lookup` and `unmask` can trap via sprout_fail (noreturn), never resume.
 # Keyed by exact runtime symbol: user functions never reuse a builtin name, and
 # polymorphic wrappers (mutvec_get, mutmatrix_get) route through vector_get and
 # are absent here, so they correctly stay triggers.
@@ -72,6 +76,11 @@ fn is_nonallocating_read(fname: String) -> Bool =
   || fname == "eprint"
   || fname == "str_starts_with_at_byte"
   || fname == "str_compare"
+  || fname == "sprout_handler_push"
+  || fname == "sprout_handler_pop"
+  || fname == "sprout_handler_lookup"
+  || fname == "sprout_handler_mask"
+  || fname == "sprout_handler_unmask"
 
 # B2 reach extension.  The Tier-1 CPR peephole rewrites a matched/do-bound
 # Maybe-returning read into an `_unboxed` i128 extern (IRCallUnboxed2),
@@ -137,6 +146,9 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRMakeTuple _ _ -> true
   # IRApplyClosure does an indirect call to a user-provided code-ptr; conservative trigger.
   | sprout_ir.IRApplyClosure _ _ _ -> true
+  # IRMkFrame allocates the frame via @sprout_alloc_closure; IRPerform calls arbitrary code.
+  | sprout_ir.IRMkFrame _ _ _ _ _ -> true
+  | sprout_ir.IRPerform _ _ _ _ _ -> true
   # IRLoadEnvSlot is a pure i64 load — does NOT trigger GC.
   | sprout_ir.IRLoadEnvSlot _ _ _ _ -> false
   # PR 2.5: pattern-matching ops — all three are non-trigger by design.
@@ -241,6 +253,13 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
       if sprout_ir.closure_is_static(caps) then Nothing else Just(r)
   # Closure-application result is conservatively heap-typed (M2: all results are i64).
   | sprout_ir.IRApplyClosure r _ _ -> Just(r)
+  # A frame is always a heap block, even with no captures (its words are never shared).
+  | sprout_ir.IRMkFrame r _ _ _ _ -> Just(r)
+  # A perform's result is heap iff its kind is, as for IRCall.
+  | sprout_ir.IRPerform r kind _ _ _ ->
+      match kind with
+      | sprout_ir.IRTScalar _ -> Nothing
+      | _ -> Just(r)
   # A direct call's result is heap iff its return-type kind is heap/unknown.
   # IRTScalar returns (Int/Bool/Char) are not heap and are not rooted, so a
   # call result held live across a later GC trigger gets a root only when it can
@@ -514,6 +533,9 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRReuseCtor _ token _ _ _ args _ -> Cons(token, args)
   | sprout_ir.IRMkClosure _ _ _ caps -> caps
   | sprout_ir.IRApplyClosure _ callee args -> Cons(callee, args)
+  # The code functions are symbols, not values; the frame found by IRPerform is not an SSA name.
+  | sprout_ir.IRMkFrame _ _ _ _ caps -> caps
+  | sprout_ir.IRPerform _ _ _ _ args -> args
   | sprout_ir.IRLoadEnvSlot _ env _ _ -> Cons(env, Nil)
   | sprout_ir.IRRoot _ v _ -> Cons(v, Nil)
   | sprout_ir.IRUnroot _ _ -> Nil
@@ -608,6 +630,8 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRReuseCtor r _ _ _ _ _ _ -> Just(r)
   | sprout_ir.IRMkClosure r _ _ _ -> Just(r)
   | sprout_ir.IRApplyClosure r _ _ -> Just(r)
+  | sprout_ir.IRMkFrame r _ _ _ _ -> Just(r)
+  | sprout_ir.IRPerform r _ _ _ _ -> Just(r)
   | sprout_ir.IRLoadEnvSlot r _ _ _ -> Just(r)
   | sprout_ir.IRRoot _ _ discard -> Just(discard)
   | sprout_ir.IRUnroot _ discard -> Just(discard)
@@ -1059,6 +1083,7 @@ fn live_across(pending_rev: List String, i: Int, bl: BlockLive) -> List String =
 # therefore be rooted across the op even when they are dead afterward:
 #   IRMakeCtor    -> @sprout_makeN: allocate, then store fields.
 #   IRMkClosure   -> @sprout_alloc_closure: allocate env, then store caps.
+#   IRMkFrame     -> @sprout_alloc_closure: allocate the frame, then store label, code, caps.
 # IRCall is in the SAME class: a runtime builtin may collect BEFORE consuming
 # its operands.  @ref_new calls sprout_gc_maybe_collect_threshold() and
 # allocates the RefVal before `r->value = value`, so an unrooted heap operand is
@@ -1071,6 +1096,7 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   match op with
   | sprout_ir.IRMakeCtor _ _ _ _ -> true
   | sprout_ir.IRMkClosure _ _ _ _ -> true
+  | sprout_ir.IRMkFrame _ _ _ _ _ -> true
   # @sprout_alloc_tuple_blob allocates, then the lowering stores the element
   # operands — same store-after-alloc exposure as @sprout_makeN.
   | sprout_ir.IRMakeTuple _ _ -> true
@@ -1148,6 +1174,8 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   # Never reached (not a trigger); nothing allocates between its operands and the stores.
   | sprout_ir.IRReuseCtor _ _ _ _ _ _ _ -> false
   | sprout_ir.IRApplyClosure _ _ _ -> false
+  # The args are stored into the callee's registers, not the heap, after the lookup that cannot collect.
+  | sprout_ir.IRPerform _ _ _ _ _ -> false
   | sprout_ir.IRLoadEnvSlot _ _ _ _ -> false
   | sprout_ir.IRRoot _ _ _ -> false
   | sprout_ir.IRUnroot _ _ -> false
