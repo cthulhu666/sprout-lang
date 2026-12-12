@@ -355,6 +355,14 @@ Added 2026-09-11 for a specific class: LLVM passes that break the `musttail` inv
 A fixture belongs here when its *shape* is what provokes the optimizer, not its output; assert
 nothing about what it prints, and keep it small enough that the IR is readable when it fires.
 
+**An `-O2` run of the effect tests.** The recipe also builds `tests/stdlib/test_effects.spr` with
+`clang -O2` and **runs** it, judging the output as `just test` does (a `SUITE PASSED` line, no
+`SUITE FAILED`). A handler frame is read through a loaded code pointer and the task's runtime
+list, which the optimizer cannot see through, so a miscompile there is a wrong answer, not a
+backend error, and compiling alone says nothing. It rides on this recipe, so `just dod` and
+`just ci-fast-gates` reach it with no new entry. `tests/codegen_o2/handle_frames.spr` is the
+compile-only fixture for the same shapes.
+
 ## LinVec — `just linvec-smoke`
 
 `linvec_set`, `linvec_push` and `linvec_truncate` are pure to the checker and a C write underneath,
@@ -1133,6 +1141,30 @@ and arena bytes per counted line, with a growth ratio.
   local, growth 119/100 and 129/100 (budget 150). The same block without the roots is flat, 100/100
   and 102/100, so the arm sees the walk. A chain of `let`s in place of the `do` would add the
   superlinear baseline below.
+
+### Handle arm
+
+`handle_ops_{small,large,huge}.sprout` (`price_handle_ops`): one `handle` over an effect of 25, 50
+and 100 operations, each branch capturing one or two outer variables
+([compiler-internals.md §Handler frames](compiler-internals.md)). Translation sorts the branches
+into declaration order, builds capture slots over the union of all of them and lifts a function per
+branch, so work that scans the operations or the captures per branch is quadratic in their number.
+
+It prices the **back half only**: the full compile less `--phase lower`, which stops where
+translation starts. The front end is superlinear in the operation count by itself (closure
+applications 305 -> 417 per operation over the same doubling), and priced whole it would bury the
+back half, about 40% of the objects and of the closure applications. Three counters, because a scan
+shows in different ones: a lambda search applies a closure per element and allocates nothing, a list
+rebuilt per branch allocates, a string built per branch is bytes.
+
+Stage-2, 2026-12-12, per operation over 25 -> 50 and 50 -> 100: 741 / 752 objects, 56,458 / 56,960
+arena bytes, 222 / 220 closure applications; growth 101/100, 100/100 and 99/100, budgets 106 each.
+`ir_lowering.mk_slot_stores` joins the frame's code-pointer stores once, so bytes are flat.
+**Red-verified** with
+a pass in `translate_handle` that filters the branch list once per branch with a lambda: objects
+129/100, bytes 120/100, closure applications 139/100, all three over budget. **Blind spot:** a
+scan that is hand-recursive, allocates nothing and applies no closure moves none of them
+(`list_member` over the operation names per branch left 746 / 61,251 / 226).
 
 The `let` and `if` shapes live in the many-functions gate below: one block holding many of either
 is already superlinear in the rooting pass (BACKLOG, "Chained `let`" and "A long `match`").

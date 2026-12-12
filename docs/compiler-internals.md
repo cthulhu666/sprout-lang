@@ -167,6 +167,24 @@ significant.
 | 4 … 4+n_ops-1 | one code pointer per operation, in declaration order |
 | 4+n_ops … | the captures of all the frame's branches |
 
+**Translation.** `ast_to_ir.translate_handle` emits `IRMkFrame` (the label, one code function per
+operation in declaration order, the captures), `sprout_handler_push`, the operand's blocks, and
+`sprout_handler_pop` appended to the block that produces the operand's value. Each branch is a
+lifted function whose environment is the frame (`lift_handle_branch`), masked: `sprout_handler_mask`
+first, `sprout_handler_unmask` just before `ret`. The captures of all branches share one sorted
+slot order; a branch's capture dict holds only its own names, so a name free in one branch and a
+parameter of another stays the parameter. Operations are matched to branches through a `Dict`,
+which `tests/cost/handle_ops_*` prices (`just rooting-cost-gate`).
+
+**Why a `handle` keeps tail-call rewrites off.** Every IR-level rewrite (self TCO, mutual TCO, the
+worker's and the unboxed exits') refuses a call followed by anything but terminators. The pop is an
+`IRCall` after the operand's last op in the same block, and the unmask one before `ret`, so a call
+in the operand or in a branch body stays a call and the frame is popped. No pass has `handle`
+code: a change that moves either call into its own block, or makes it another kind of op, would
+re-enable the rewrite across it. `tests/stdlib/compiler/test_ir_handle_tail.spr` pins the self call,
+the call through a phi, a mutual SCC member, a CPR worker and a branch body, each beside a control
+without a `handle` that does loop.
+
 **Why the collector tolerates it.** A `CLOSURE`'s child walk visits words `1..n_caps` and skips word
 0 (`sprout_heap_child_count_payload`, `sprout_heap_child_value_payload`), so the label is never
 scanned. A code pointer is scanned but `sprout_heap_lookup_region` answers NULL outside the heap

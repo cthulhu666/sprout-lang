@@ -507,6 +507,113 @@ price_effect_rows "effect rows deferred reads" effect_rows_field "      both(r.s
 price_effect_rows "effect rows deferred reads, several fields" effect_rows_fields "      both(r.hop, q.hop, i)" block 5850 373000 1460 93000 106 \
   "Suspect the pending list (infer.call_roots_with_pending, infer.pending_read_demand), which is walked once per pair."
 
+# HANDLE OVER MANY OPERATIONS (docs/effect-handlers-v0.md §7; docs/compiler-internals.md
+# §Handler frames). One `handle` over an effect of 25, 50 and 100 operations, each branch
+# capturing one or two outer variables. Translating it sorts the branches into declaration order,
+# builds capture slots over the union of all branches and lifts one function per branch: work that
+# scans the operations or the captures per branch is quadratic in the operation count.
+#
+# The arm prices the BACK HALF only: the full compile less `--phase lower`, which stops where
+# translation starts. The front end is superlinear in the operation count on its own (closure
+# applications 305 -> 417 per operation over the same doubling, 2026-12-12), and priced whole it
+# would bury the back half, which is about 40% of the objects and of the closure applications.
+#
+# Three counters, since a scan shows in different ones. A list search with a lambda applies a
+# closure per element and allocates nothing, so only `closure_apply` sees it; a list rebuilt per
+# branch allocates, so `sprout_obj` does; a string built per branch shows in `arena_bytes`.
+#
+# price_handle_ops <fixture prefix> <counted line, fixed string> <entry fn>
+#                  <max obj> <min obj> <max bytes> <min bytes> <max closures> <min closures>
+#                  <max obj growth pct> <max bytes growth pct> <max closure growth pct>
+price_handle_ops() {
+  local prefix="$1" pat="$2" entry="$3" max_obj="$4" min_obj="$5" max_bytes="$6" min_bytes="$7"
+  local max_clo="$8" min_clo="$9" g_obj="${10}" g_bytes="${11}" g_clo="${12}"
+  local small="$ROOT/tests/cost/${prefix}_small.sprout"
+  local large="$ROOT/tests/cost/${prefix}_large.sprout"
+  local huge="$ROOT/tests/cost/${prefix}_huge.sprout"
+  local small_n large_n huge_n
+  small_n=$(grep -cF -- "$pat" "$small"); large_n=$(grep -cF -- "$pat" "$large")
+  huge_n=$(grep -cF -- "$pat" "$huge")
+  local delta_n=$((large_n - small_n)) delta2_n=$((huge_n - large_n))
+  if [ "$small_n" -eq 0 ] || [ "$large_n" -ne $((2 * small_n)) ] || [ "$huge_n" -ne $((2 * large_n)) ]; then
+    echo "FAIL: the handle fixtures must double: got $small_n / $large_n / $huge_n lines of '$pat'." >&2
+    exit 1
+  fi
+  head_of() { sed "/^fn ${entry}(/,\$d" "$1"; }
+  if [ "$(head_of "$small")" != "$(head_of "$large")" ] || [ "$(head_of "$small")" != "$(head_of "$huge")" ]; then
+    echo "FAIL: the handle fixtures' headers differ (everything above \`fn $entry\`)." >&2
+    exit 1
+  fi
+  local f e
+  local -a errs=("$err_small" "$err_large" "$err_huge")
+  local -a files=("$small" "$large" "$huge")
+  local -a front=()
+  local i
+  for i in 0 1 2; do
+    compile_one "${files[$i]}" "${errs[$i]}"
+    e=$(mktemp /tmp/sprout_rooting_cost_front_XXXXXX)
+    front+=("$e")
+    if ! SPROUT_DEBUG_ALLOC=1 "$BIN" --phase lower "$STDLIB" "${files[$i]}" > /dev/null 2> "$e"; then
+      echo "FAIL: --phase lower on ${files[$i]} exited non-zero" >&2
+      cat "$e" >&2
+      rm -f "${front[@]}"
+      exit 1
+    fi
+    for f in "${errs[$i]}" "$e"; do
+      require_unique "$f" sprout_obj
+      require_unique "$f" arena_bytes
+      require_unique "$f" closure_apply
+    done
+  done
+  # The back half of one fixture's compile: the full report less the front end's.
+  back() { echo $(( $(counter "${errs[$1]}" "$2") - $(counter "${front[$1]}" "$2") )); }
+  local o_s o_l o_h b_s b_l b_h c_s c_l c_h
+  o_s=$(back 0 sprout_obj); o_l=$(back 1 sprout_obj); o_h=$(back 2 sprout_obj)
+  b_s=$(back 0 arena_bytes); b_l=$(back 1 arena_bytes); b_h=$(back 2 arena_bytes)
+  c_s=$(back 0 closure_apply); c_l=$(back 1 closure_apply); c_h=$(back 2 closure_apply)
+  rm -f "${front[@]}"
+  local obj_per obj_per2 sb_per sb_per2 clo_per clo_per2
+  obj_per=$(( (o_l - o_s) / delta_n )); obj_per2=$(( (o_h - o_l) / delta2_n ))
+  sb_per=$(( (b_l - b_s) / delta_n )); sb_per2=$(( (b_h - b_l) / delta2_n ))
+  clo_per=$(( (c_l - c_s) / delta_n )); clo_per2=$(( (c_h - c_l) / delta2_n ))
+  echo "==> handle operations cost: ${obj_per} objects, ${sb_per} arena bytes and ${clo_per} closure applications" \
+       "per operation ($small_n -> $large_n); ${obj_per2} / ${sb_per2} / ${clo_per2} ($large_n -> $huge_n)"
+  if [ "$obj_per" -lt "$min_obj" ] || [ "$obj_per2" -lt "$min_obj" ] \
+     || [ "$sb_per" -lt "$min_bytes" ] || [ "$sb_per2" -lt "$min_bytes" ] \
+     || [ "$clo_per" -lt "$min_clo" ] || [ "$clo_per2" -lt "$min_clo" ]; then
+    echo "FAIL: handle operations cost below the floor of $min_obj objects / $min_bytes bytes /" >&2
+    echo "      $min_clo closure applications per operation; the fixtures have stopped differing," >&2
+    echo "      or --phase lower no longer stops before translation. The bounds guard nothing." >&2
+    exit 1
+  fi
+  if [ "$obj_per" -gt "$max_obj" ] || [ "$sb_per" -gt "$max_bytes" ] || [ "$clo_per" -gt "$max_clo" ]; then
+    echo "FAIL: handle operations: $obj_per objects / $sb_per arena bytes / $clo_per closure applications" >&2
+    echo "      per operation exceeds $max_obj / $max_bytes / $max_clo. Suspect ast_to_ir.translate_handle." >&2
+    over=1
+  fi
+  local obj_growth sb_growth clo_growth
+  obj_growth=$(( (100 * obj_per2) / obj_per )); sb_growth=$(( (100 * sb_per2) / sb_per ))
+  clo_growth=$(( (100 * clo_per2) / clo_per ))
+  echo "==> handle operations growth at 2x: objects ${obj_growth}/100 (budget ${g_obj}), arena bytes" \
+       "${sb_growth}/100 (budget ${g_bytes}), closure applications ${clo_growth}/100 (budget ${g_clo})"
+  if [ "$obj_growth" -gt "$g_obj" ] || [ "$sb_growth" -gt "$g_bytes" ] || [ "$clo_growth" -gt "$g_clo" ]; then
+    echo "FAIL: handle operations: per-operation cost GREW with their number. Objects: a list rebuilt per" >&2
+    echo "      branch. Closure applications: a list searched per branch (use a Dict, as" >&2
+    echo "      name_index does). Bytes: a string built per branch." >&2
+    over=1
+  fi
+}
+
+# Per operation, 25 -> 50 -> 100 (2026-12-12, stage-2): 741 / 752 objects, 56458 / 56960 arena
+# bytes, 222 / 220 closure applications; growth 101/100, 100/100 and 99/100. Ceilings at twice the
+# observed, floors at half.
+#
+# Red-verified by a pass in `translate_handle` that filters the branch list once per branch with a
+# lambda: objects 129/100, bytes 120/100, closure applications 139/100, so all three arms fail.
+# BLIND SPOT: a scan that is hand-recursive, allocates nothing and applies no closure moves none of
+# the three. `list_member` over the operation names, once per branch, left them at 746 / 61251 / 226.
+price_handle_ops handle_ops "| op_" handled 1500 370 115000 28000 450 110 106 106 106
+
 if [ "$over" -ne 0 ]; then
   echo "      Compile cost per counted line grew (each FAIL above names its suspect). If it" >&2
   echo "      now rises with input size, a large program will OOM rather than fail visibly." >&2

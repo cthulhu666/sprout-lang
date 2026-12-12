@@ -1820,7 +1820,26 @@ o2-codegen-smoke: bootstrap-from-seed
   if (( checked == 0 )); then
     echo "o2-codegen-smoke: no fixtures matched — the glob is stale, not the tree empty" >&2; exit 1
   fi
-  echo "==> o2-codegen-smoke ✓ ($checked shapes)"
+  # Effect handlers run, not only compile, at -O2: a handler frame is read through a loaded code
+  # pointer and a runtime list, which the optimizer sees as opaque, and nothing else runs one
+  # through it. The verdict is read as `just test` reads it.
+  source scripts/test_lib.sh
+  EFFECTS="tests/stdlib/test_effects.spr"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" --package-root "{{justfile_directory()}}" \
+    "$EFFECTS" > "$TMPD/effects.ll" 2>"$TMPD/err" \
+    || { echo "o2-codegen-smoke: emit-IR failed for $EFFECTS" >&2; cat "$TMPD/err" >&2; exit 1; }
+  clang "$TMPD/effects.ll" {{runtime_src}} -O2 {{clang_extra}} -o "$TMPD/effects" 2>"$TMPD/err" \
+    || { echo "o2-codegen-smoke: clang -O2 failed for $EFFECTS" >&2; cat "$TMPD/err" >&2; exit 1; }
+  eff_rc=0
+  eff_out=$(limited "$(test_timeout)" "$TMPD/effects" 2>&1) || eff_rc=$?
+  if [[ $eff_rc -ne 0 ]]; then
+    echo "$eff_out" >&2; echo "o2-codegen-smoke: $EFFECTS at -O2 exited $eff_rc" >&2; exit 1
+  fi
+  eff_v=0; suite_verdict <<<"$eff_out" || eff_v=$?
+  if [[ $eff_v -ne 0 ]]; then
+    echo "$eff_out" >&2; echo "o2-codegen-smoke: $EFFECTS at -O2: no passing verdict ($eff_v)" >&2; exit 1
+  fi
+  echo "==> o2-codegen-smoke ✓ ($checked shapes, $EFFECTS run)"
 
 # What `just test` cannot see of `LinVec` (stdlib/linvec.sprout): its test at -O2, the same
 # test against copying writes, the out-of-range traps, that a set allocates nothing and builds
