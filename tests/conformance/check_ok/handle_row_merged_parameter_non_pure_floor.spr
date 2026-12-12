@@ -1,0 +1,18 @@
+module main
+
+# A merged class whose floor is not pure reads as that floor: the `handle`'s branch performs
+# `IO`, so `f` takes a `g` that performs `IO`, and a caller passes one.
+
+effect Gfx
+  fn tick() -> Unit
+
+fn f(c: Bool, g) =
+  let k = if c then g else\_ -> handle (do
+            tick()
+            print("x")) with Gfx
+          | tick() -> ()
+  in k(())
+
+fn user() -> Unit !{IO} = f(true, \_ -> print("io"))
+
+fn main() -> Unit !{IO} = print("ok")

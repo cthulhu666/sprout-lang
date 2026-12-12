@@ -2004,6 +2004,8 @@ arms (§2.1).
   the `handle`s and of the functions does not change the answer. An instance method and a
   top-level `let` are each a group of one. A function that handles `Gfx` does not declare it; a
   label the `handle` does not cover stays, and the enclosing function declares it (§7 rule 8).
+  When inference joins a `handle`'s row with a parameter's row, that parameter's row is fixed to
+  the `handle`'s row.
 - **Three errors**, each at the `handle`. The operand's row does not contain the label: the
   message names what the operand performs, or says it is pure. The operand's row contains an
   effect variable that counts as rigid, one the enclosing signature names or that generalisation
