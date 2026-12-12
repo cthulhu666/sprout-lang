@@ -205,15 +205,9 @@ theorem Ty.elab_ok {T : Table} {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ 
         exact Ty.ok_mkArr (Ty.elabList_ok hσ ps ps' hps) (Ty.elab_ok hσ r0 r' hr')
     · cases h
   | .adt _ ts, r, h => by
-    simp only [Ty.elab] at h
-    split at h
-    · split at h
-      · simp only [Option.map_eq_some_iff] at h
-        obtain ⟨rs, hrs, rfl⟩ := h
-        simp only [Ty.ok]
-        exact Ty.elabList_ok hσ ts rs hrs
-      · cases h
-    · cases h
+    obtain ⟨_, rs, _, _, hrs, rfl⟩ := Ty.elab_adt_inv h
+    simp only [Ty.ok]
+    exact Ty.elabList_ok hσ ts rs hrs
 
 theorem Ty.elabList_ok {T : Table} {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n = true) :
     ∀ (ts rs : List Ty), Ty.elabList T σ ts = some rs → Ty.okList n rs = true
