@@ -424,8 +424,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      variance, spec §7 rule 8), so the soundness of `flow` and `joinTy` stays a lemma over all
      types. The variances are read from the fields (`Program.variance` in the judgment,
      `withVariance` in the checker, each from the spec text) and reach `Flows` as a table `V`. A
-     type neither table holds reads as invariant, so T2 over ADT-free programs takes the all-`inv`
-     table, which no derivation of such a program reads. Landed. Half the programs declare 1-3 types (recursive, mutual, now and then uninhabited);
+     type neither table holds reads as invariant, so T2 over ADT-free programs takes the empty
+     `Table` (all-`inv`, `Table.variance_empty`), which no derivation of such a program reads. Landed. Half the programs declare 1-3 types (recursive, mutual, now and then uninhabited);
      values come from constructor calls, nullary constructors and bare constructors in slots; a
      `match` on any non-arrow type takes full, partial-plus-catch-all, split and diagonal pattern
      sets. Every written type, in a field, a signature or an annotation, names a declared type
@@ -457,9 +457,29 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        useless (the flag's `line:col` is not mapped to an arm). Self-test:
        `--plant compiler-unreachable`, with witnesses `useless-arm`, `all-useful-arms` and
        `two-matches`. Stage 2b is complete.
-   - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`. A
-     lemma that the checker's variances (`withVariance`) equal the judgment's
-     (`Program.variance`); today only the `varsAre` guards tie them, for the test types.
+   - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`, then
+     the proof that a program the checker accepts has a derivation. Four PRs:
+     - ~~**2c-1.**~~ Landed. The judgment takes the program's `Table` (`Program.table`) where it
+       took the variances; `Flows` still takes a `VTab`, read at `Table.variance`, and
+       `Table.variance_empty` ties the old all-`inv` table to `{}`, at which every T2 theorem is
+       now stated. `Ty.elab` checks kinds against the table (spec §5.6, §8.5.1). New rules:
+       `HasType.ctor`, `PatOk` (directional, as `checkPat`), `HasType.matchE` over the fold
+       `ArmsTy` (as `inferArms`; `covers` and `unreachableAt` are premises, so the rule rests on
+       2b's lemmas, not on independence), and the constructor half of `ArityOk`.
+       `Program.table_variance` is `p.table.variance = p.variance`. Examples: seven accepts (two
+       of them controls) and six proved rejects in `JudgmentExamples.lean`. `Expr.Surf` and
+       `Decl.Surf` still exclude ADTs, so T2 is unchanged.
+     - **2c-2.** `checkTypes p = .ok tab → tab = p.table`: the checker's table is the judgment's.
+       The variances are the largest part (both are monotone joins over the same marks). It
+       needs distinct type parameters: `type T a a = | C(a)` is accepted, the compiler binds `a`
+       to the last parameter, and `fieldTy` and `Program.ctorFields` bind it to the first. Today
+       only the `varsAre` guards tie the two tables, for the test types.
+     - **2c-3.** Invariants: `Table.WF` and its preservation by `checkPat`, `inferArms`,
+       `.matchE`, `.ctor` and `elabTy` on `.adt`, proved without widening `Expr.Src` or
+       `Expr.Surf`.
+     - **2c-4.** Soundness: widen `Expr.Src`, `Expr.Surf`, `Ty.surf` and `Decl.Surf`; the new
+       cases of `infer_sound` (`.ctor`, a constructor callee, `.matchE`), with grounding stability
+       of `covers` and `unreachableAt`; `checkProgram_sound` at the real table.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
      type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads

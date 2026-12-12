@@ -46,8 +46,8 @@ theorem noSk_mkArr {ps : List Ty} {r : Ty} {e : Eff} (hps : Ty.noSkList ps = tru
   · simp [Ty.noSk, hps, hr]
 
 mutual
-theorem Ty.elab_noSk {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true) :
-    ∀ (t r : Ty), t.elab σ = some r → r.noSk = true
+theorem Ty.elab_noSk {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true) :
+    ∀ (t r : Ty), t.elab T σ = some r → r.noSk = true
   | .named s, r, h => by
     simp only [Ty.elab, Option.some.injEq] at h
     subst h; exact hσ s
@@ -74,13 +74,18 @@ theorem Ty.elab_noSk {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true) :
         exact noSk_mkArr (noSkList_iff.mpr (Ty.elabList_noSk hσ ps ps' hps)) (Ty.elab_noSk hσ r0 r' hr')
     · cases h
   | .adt _ ts, r, h => by
-    simp only [Ty.elab, Option.map_eq_some_iff] at h
-    obtain ⟨rs, hrs, rfl⟩ := h
-    simp only [Ty.noSk]
-    exact noSkList_iff.mpr (Ty.elabList_noSk hσ ts rs hrs)
+    simp only [Ty.elab] at h
+    split at h
+    · split at h
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨rs, hrs, rfl⟩ := h
+        simp only [Ty.noSk]
+        exact noSkList_iff.mpr (Ty.elabList_noSk hσ ts rs hrs)
+      · cases h
+    · cases h
 
-theorem Ty.elabList_noSk {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true) :
-    ∀ (ts rs : List Ty), Ty.elabList σ ts = some rs → ∀ r ∈ rs, r.noSk = true
+theorem Ty.elabList_noSk {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true) :
+    ∀ (ts rs : List Ty), Ty.elabList T σ ts = some rs → ∀ r ∈ rs, r.noSk = true
   | [], rs, h => by simp only [Ty.elabList, Option.some.injEq] at h; subst h; simp
   | t :: ts, rs, h => by
     simp only [Ty.elabList] at h
@@ -97,8 +102,8 @@ end
 
 mutual
 /-- Reading a written type commutes with instantiating the map's values. -/
-theorem Ty.elab_inst (ts : List Ty) {σ : String → Ty} :
-    ∀ (t r : Ty), t.elab σ = some r → t.elab (fun v => Ty.inst ts (σ v)) = some (Ty.inst ts r)
+theorem Ty.elab_inst (ts : List Ty) {T : Table} {σ : String → Ty} :
+    ∀ (t r : Ty), t.elab T σ = some r → t.elab T (fun v => Ty.inst ts (σ v)) = some (Ty.inst ts r)
   | .named s, r, h => by
     simp only [Ty.elab, Option.some.injEq] at h
     subst h; rfl
@@ -131,14 +136,21 @@ theorem Ty.elab_inst (ts : List Ty) {σ : String → Ty} :
         simp
     · cases h
   | .adt n ts', r, h => by
-    simp only [Ty.elab, Option.map_eq_some_iff] at h
-    obtain ⟨rs, hrs, rfl⟩ := h
-    have := Ty.elabList_inst ts ts' rs hrs
-    simp only [Ty.elab, this, Option.map_some, Ty.inst, Ty.instList_eq_map]
+    simp only [Ty.elab] at h
+    split at h
+    · rename_i ti hti
+      split at h
+      · rename_i hlen
+        simp only [Option.map_eq_some_iff] at h
+        obtain ⟨rs, hrs, rfl⟩ := h
+        have := Ty.elabList_inst ts ts' rs hrs
+        simp only [Ty.elab, hti, hlen, this, Option.map_some, Ty.inst, Ty.instList_eq_map, ite_true]
+      · cases h
+    · cases h
 
-theorem Ty.elabList_inst (ts : List Ty) {σ : String → Ty} :
-    ∀ (tl rs : List Ty), Ty.elabList σ tl = some rs →
-      Ty.elabList (fun v => Ty.inst ts (σ v)) tl = some (rs.map (Ty.inst ts))
+theorem Ty.elabList_inst (ts : List Ty) {T : Table} {σ : String → Ty} :
+    ∀ (tl rs : List Ty), Ty.elabList T σ tl = some rs →
+      Ty.elabList T (fun v => Ty.inst ts (σ v)) tl = some (rs.map (Ty.inst ts))
   | [], rs, h => by simp only [Ty.elabList, Option.some.injEq] at h; subst h; rfl
   | t :: tl, rs, h => by
     simp only [Ty.elabList] at h
@@ -151,8 +163,8 @@ theorem Ty.elabList_inst (ts : List Ty) {σ : String → Ty} :
 end
 
 /-- `Ty.elab` depends only on the map at the written variables; two maps equal there agree. -/
-theorem Ty.elab_congr {σ σ' : String → Ty} (h : ∀ v, σ v = σ' v) :
-    ∀ t : Ty, t.elab σ = t.elab σ' := by
+theorem Ty.elab_congr {T : Table} {σ σ' : String → Ty} (h : ∀ v, σ v = σ' v) :
+    ∀ t : Ty, t.elab T σ = t.elab T σ' := by
   have : σ = σ' := funext h
   subst this
   intro t; rfl
@@ -162,10 +174,10 @@ theorem Ty.elab_congr {σ σ' : String → Ty} (h : ∀ v, σ v = σ' v) :
 /-- No omitted parameter. -/
 def AllWritten (prs : List (String × Option Ty)) : Prop := ∀ p ∈ prs, p.2.isSome = true
 
-theorem ParamsTy.snoc {σ : String → Ty} {prs : List (String × Option Ty)} {ps : List Ty}
-    (h : ParamsTy σ prs ps) (x : String) (o : Option Ty) (p : Ty)
-    (hp : match o with | some a => a.elab σ = some p | none => p.Solved) :
-    ParamsTy σ (prs ++ [(x, o)]) (ps ++ [p]) := by
+theorem ParamsTy.snoc {T : Table} {σ : String → Ty} {prs : List (String × Option Ty)} {ps : List Ty}
+    (h : ParamsTy T σ prs ps) (x : String) (o : Option Ty) (p : Ty)
+    (hp : match o with | some a => a.elab T σ = some p | none => p.Solved) :
+    ParamsTy T σ (prs ++ [(x, o)]) (ps ++ [p]) := by
   induction h with
   | nil =>
     cases o with
@@ -176,16 +188,18 @@ theorem ParamsTy.snoc {σ : String → Ty} {prs : List (String × Option Ty)} {p
   | omitted x' p' prs' ps' hs hrest ih =>
     exact ParamsTy.omitted x' p' _ _ hs ih
 
-theorem ParamsTy.length_eq {σ : String → Ty} {prs : List (String × Option Ty)} {ps : List Ty}
-    (h : ParamsTy σ prs ps) : ps.length = prs.length := by
+theorem ParamsTy.length_eq {T : Table} {σ : String → Ty} {prs : List (String × Option Ty)}
+    {ps : List Ty}
+    (h : ParamsTy T σ prs ps) : ps.length = prs.length := by
   induction h with
   | nil => rfl
   | written _ _ _ _ _ _ _ ih => simp [ih]
   | omitted _ _ _ _ _ _ ih => simp [ih]
 
 /-- For written parameters, the types are what the written types read as. -/
-theorem ParamsTy.det {σ : String → Ty} {prs : List (String × Option Ty)} {ps qs : List Ty}
-    (hw : AllWritten prs) (h1 : ParamsTy σ prs ps) (h2 : ParamsTy σ prs qs) : ps = qs := by
+theorem ParamsTy.det {T : Table} {σ : String → Ty} {prs : List (String × Option Ty)}
+    {ps qs : List Ty}
+    (hw : AllWritten prs) (h1 : ParamsTy T σ prs ps) (h2 : ParamsTy T σ prs qs) : ps = qs := by
   induction h1 generalizing qs with
   | nil => cases h2; rfl
   | written x a p prs' ps' hel hrest ih =>
@@ -198,9 +212,9 @@ theorem ParamsTy.det {σ : String → Ty} {prs : List (String × Option Ty)} {ps
     have := hw (x, none) (List.mem_cons_self ..)
     simp at this
 
-theorem ParamsTy.inst {σ σ' : String → Ty} (ts : List Ty)
+theorem ParamsTy.inst {T : Table} {σ σ' : String → Ty} (ts : List Ty)
     (hσ : ∀ v, Ty.inst ts (σ v) = σ' v) {prs : List (String × Option Ty)} {ps : List Ty}
-    (hw : AllWritten prs) (h : ParamsTy σ prs ps) : ParamsTy σ' prs (ps.map (Ty.inst ts)) := by
+    (hw : AllWritten prs) (h : ParamsTy T σ prs ps) : ParamsTy T σ' prs (ps.map (Ty.inst ts)) := by
   induction h with
   | nil => exact ParamsTy.nil
   | written x a p prs' ps' hel hrest ih =>
@@ -282,7 +296,7 @@ theorem fresh_leaf_sk {Q : Ty → CState → Prop} {s : CState} (hs : s.WF)
 theorem elabTy_leaf_gen {Q : Ty → CState → Prop} {s : CState} {tab : Table} {a : Ty}
     {f : String → Ty} {g : Nat}
     (hwf : ∀ x, Ty.WF s.sz g (f x)) (hnf : ∀ x, (f x).NF) (hok : ∀ x, (f x).ok g = true) (hsf : Ty.surf a = true)
-    (h : ∀ r, a.elab f = some r → Ty.WF s.sz g r → r.NF → r.ok g = true → Q r s) :
+    (h : ∀ r, a.elab tab f = some r → Ty.WF s.sz g r → r.NF → r.ok g = true → Q r s) :
     Wp (elabTy tab f a) Q s := by
   refine elabTy_elab tab f a Q s hsf fun r s' e he => ?_
   subst e
@@ -343,9 +357,9 @@ theorem Ty.retSig_cases {t t' : Ty} {e e' : Eff} (h : t.retSig e = some (t', e')
 
 /-- The facts `build` keeps. `RetB` is the return type's relation to the signature: the written
 type `a'` that `retSig` makes of it is what `r` reads. -/
-def RetB (m : String → Ty) (sig : Option (Ty × Eff)) (r : Ty) (e : Eff) : Prop :=
+def RetB (tab : Table) (m : String → Ty) (sig : Option (Ty × Eff)) (r : Ty) (e : Eff) : Prop :=
   match sig with
-  | some (a, e0) => ∃ a', a.retSig e0 = some (a', e) ∧ a'.elab m = some r
+  | some (a, e0) => ∃ a', a.retSig e0 = some (a', e) ∧ a'.elab tab m = some r
   | none => ∃ j, r = .mv j
 
 theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CState} {f : FnInfo}
@@ -356,9 +370,9 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
     (h : (paramNames f.params).Nodup → ∀ ps r e t s', Ext s s' → s'.WF → s'.nextSk = s.nextSk →
       (∀ x ∈ ps, Ty.WF s'.sz g x ∧ x.NF) →
       (Ty.WF s'.sz g r ∧ r.NF) → t = mkArr ps r e → ps.length = f.params.length →
-      (∀ θ, Solves θ s' → ParamsTy m f.params (ps.map (Ty.app θ))) →
-      RetB m f.sig r e →
-      (f.complete = true → s' = s ∧ ParamsTy m f.params ps ∧ (∀ x ∈ ps, x.ok g = true) ∧
+      (∀ θ, Solves θ s' → ParamsTy tab m f.params (ps.map (Ty.app θ))) →
+      RetB tab m f.sig r e →
+      (f.complete = true → s' = s ∧ ParamsTy tab m f.params ps ∧ (∀ x ∈ ps, x.ok g = true) ∧
         r.ok g = true) →
       Q (ps, r, e, t) s') :
     Wp (f.build tab m) Q s := by
@@ -374,8 +388,8 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
     (fun (pre : List (String × Option Ty)) (ps : List Ty) s1 =>
       Ext s s1 ∧ s1.WF ∧ s1.nextSk = s.nextSk ∧ ps.length = pre.length ∧
         (∀ x ∈ ps, Ty.WF s1.sz g x ∧ x.NF) ∧
-        (∀ θ, Solves θ s1 → ParamsTy m pre (ps.map (Ty.app θ))) ∧
-        (AllWritten pre → s1 = s ∧ ParamsTy m pre ps ∧ ∀ x ∈ ps, x.ok g = true))
+        (∀ θ, Solves θ s1 → ParamsTy tab m pre (ps.map (Ty.app θ))) ∧
+        (AllWritten pre → s1 = s ∧ ParamsTy tab m pre ps ∧ ∀ x ∈ ps, x.ok g = true))
     f.params [] ⟨Ext.refl _, hs, rfl, rfl, by simp, fun θ _ => ParamsTy.nil,
       fun _ => ⟨rfl, ParamsTy.nil, by simp⟩⟩ ?_ ?_)
   · intro pre a post ps s1 hpre ⟨e1, h1, hnk, hlen, hr, hP1, hP2⟩
@@ -461,7 +475,7 @@ theorem build_sound {Q : List Ty × Ty × Eff × Ty → CState → Prop} {s : CS
 
 theorem ParamsTy.noSk {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true)
     {prs : List (String × Option Ty)} {ps : List Ty} (hw : AllWritten prs)
-    (h : ParamsTy σ prs ps) : ∀ p ∈ ps, p.noSk = true := by
+    (h : ParamsTy tab σ prs ps) : ∀ p ∈ ps, p.noSk = true := by
   induction h with
   | nil => simp
   | written x a p prs' ps' hel hrest ih =>
@@ -497,7 +511,8 @@ theorem scheme_sound {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInf
     (hsr : ∀ r e, f.sig = some (r, e) → r.surf = true) (hc : f.complete = true)
     (h : ∀ n sc, n = f.writtenVars.length → sc.ok n = true → sc.noSk = true →
       (∀ (m : String → Ty) (ts : List Ty), (∀ v, Ty.inst ts (f.gmap v) = m v) →
-        ∀ ps r e, ParamsTy m f.params ps → RetB m f.sig r e → Ty.inst ts sc = mkArr ps r e) →
+        ∀ ps r e, ParamsTy tab m f.params ps → RetB tab m f.sig r e →
+          Ty.inst ts sc = mkArr ps r e) →
       Q (n, sc) s) :
     Wp (f.scheme tab) Q s := by
   unfold FnInfo.scheme
@@ -563,8 +578,9 @@ theorem checkBody_sound {Q : PUnit → CState → Prop} {s : CState} {env : Env}
     (hpn : ∀ p ∈ params, p.2.NF) (hr : Ty.WF s.sz 0 ret) (hrn : ret.NF) (hsrc : body.Src)
     (hsurf : body.Surf)
     (h : ∀ s', Ext s s' → s'.WF →
-      (∀ θ, Solves θ s' → ∃ tb eb, HasType VTab.inv (bindParams (Env.app θ env)
-          (params.map fun p => (p.1, Ty.app θ p.2))) body tb eb ∧ Flows VTab.inv tb (Ty.app θ ret) ∧
+      (∀ θ, Solves θ s' → ∃ tb eb, HasType ({} : Table) (bindParams (Env.app θ env)
+          (params.map fun p => (p.1, Ty.app θ p.2))) body tb eb ∧
+          Flows ({} : Table).variance tb (Ty.app θ ret) ∧
         eb.le eff = true) → Q ⟨⟩ s') :
     Wp (checkBody {} env params ret eff body) Q s := by
   unfold checkBody bindPat
@@ -680,12 +696,12 @@ structure MemInv (s : CState) (b : BuiltT) (sks : List (String × Ty)) : Prop wh
   r_wf : Ty.WF s.sz 0 b.r ∧ b.r.NF
   len : b.ps.length = b.f.params.length
   t_eq : b.t = mkArr b.ps b.r b.e
-  par : ∀ θ, Solves θ s → ParamsTy (skMap sks) b.f.params (b.ps.map (Ty.app θ))
+  par : ∀ θ, Solves θ s → ParamsTy ({} : Table) (skMap sks) b.f.params (b.ps.map (Ty.app θ))
   nodup : (paramNames b.f.params).Nodup
-  ret : RetB (skMap sks) b.f.sig b.r b.e
+  ret : RetB ({} : Table) (skMap sks) b.f.sig b.r b.e
   rok : b.f.sig.isSome = true → b.r.ok 0 = true
   comp : b.f.complete = true →
-    ParamsTy (skMap sks) b.f.params b.ps ∧ ∀ x ∈ b.ps, x.ok 0 = true
+    ParamsTy ({} : Table) (skMap sks) b.f.params b.ps ∧ ∀ x ∈ b.ps, x.ok 0 = true
   sch_some : b.sch.isSome = b.f.complete
   sch : ∀ n sc, b.sch = some (n, sc) → n = sks.length ∧ sc.ok n = true ∧ sc.noSk = true ∧
     Ty.inst (sks.map Prod.snd) sc = b.t
@@ -744,9 +760,9 @@ theorem All2.exists_right {α β : Type} {R : α → β → Prop} :
 
 /-- A member's body, typed in the group's context under a grounding. -/
 def BodyOK (θ : Nat → Ty) (env : Env) (b : BuiltT) : Prop :=
-  ∃ tb eb, HasType VTab.inv (bindParams (Env.app θ env)
+  ∃ tb eb, HasType ({} : Table) (bindParams (Env.app θ env)
       ((b.f.params.map fun x => x.1).zip (b.ps.map (Ty.app θ)))) b.f.body tb eb ∧
-    Flows VTab.inv tb (Ty.app θ b.r) ∧ eb.le b.e = true
+    Flows ({} : Table).variance tb (Ty.app θ b.r) ∧ eb.le b.e = true
 
 /-- What the third loop records for a member: its scheme, and for a member without a complete
 signature the zonked type it generalised. -/
@@ -854,7 +870,7 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
       w.entryIn = (b.f.name, Bind.app θ b.entry.2) ∧
       w.entryOut = (b.f.name, Bind.app θ (outEntry b o).2) ∧ Generalises w.τ w.s ∧
       (∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) ∧ w.f.vars.map w.σ = sks.map Prod.snd ∧
-      MemberOk VTab.inv (Env.app θ E) w := by
+      MemberOk ({} : Table) (Env.app θ E) w := by
   have hoksc : o.2.1.ok o.1 = true := by
     rcases rel with ⟨hb, _⟩ | ⟨_, zt, _, hok, _⟩
     · exact (mem.sch o.1 o.2.1 hb).2.1
@@ -901,7 +917,7 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
         rw [hsg] at hr
         obtain ⟨j, hj⟩ := hr
         have : (FnInfo.toFnD b.f).sig = none := hsg
-        show RetTy (skMap sks) (FnInfo.toFnD b.f).sig _ _
+        show RetTy ({} : Table) (skMap sks) (FnInfo.toFnD b.f).sig _ _
         rw [this]
         refine RetTy.omitted _ _ ?_
         rw [hj]
@@ -912,7 +928,7 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
         obtain ⟨a', hret, hel⟩ := hr
         have hok := mem.rok (by simp [hsg])
         have : (FnInfo.toFnD b.f).sig = some (p1, p2) := hsg
-        show RetTy (skMap sks) (FnInfo.toFnD b.f).sig _ _
+        show RetTy ({} : Table) (skMap sks) (FnInfo.toFnD b.f).sig _ _
         rw [this, Ty.app_of_ok_gen θ _ hok]
         rcases Ty.retSig_cases hret with ⟨h1, he, hno⟩ | ⟨harr, hio, hatt, he⟩
         · subst h1
@@ -934,7 +950,7 @@ theorem fnWitnesses {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : So
       ws.map FnWit.entryOut = Env.app θ ((bs.zip outS).map fun p => outEntry p.1 p.2) ∧
       (∀ w ∈ ws, Generalises w.τ w.s) ∧ (∀ w ∈ ws, ∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) ∧
       (ws.flatMap fun w => w.f.vars.map w.σ) = sksL.flatMap (fun l => l.map Prod.snd) ∧
-      (∀ w ∈ ws, MemberOk VTab.inv (Env.app θ E) w) := by
+      (∀ w ∈ ws, MemberOk ({} : Table) (Env.app θ E) w) := by
   intro bs
   induction bs with
   | nil =>
@@ -990,7 +1006,7 @@ theorem group_assemble {s : CState} {base : Env} {bs : List BuiltT}
     (hbody : ∀ b ∈ bs, ∀ θ, Solves θ s → BodyOK θ (genv ++ base) b) :
     ∀ B, (∀ zt ∈ outS.filterMap (fun o => o.2.2), zt.SkLt B) → ∀ θ, Solves θ s →
       (∀ zt ∈ outS.filterMap (fun o => o.2.2), ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-      GroupTy VTab.inv (Env.app θ base) ((bs.map BuiltT.f).reverse.map FnInfo.toDecl)
+      GroupTy ({} : Table) (Env.app θ base) ((bs.map BuiltT.f).reverse.map FnInfo.toDecl)
         (Env.app θ (((bs.zip outS).map fun p => outEntry p.1 p.2).reverse ++ base)) := by
   intro B hB θ hθ hm
   obtain ⟨ws, e1, e2, e3, g1, g2, g3, g4⟩ := fnWitnesses (B := B) (E := genv ++ base) hθ bs sksL outS
@@ -1008,7 +1024,8 @@ theorem group_assemble {s : CState} {base : Env} {bs : List BuiltT}
   have hΔ : ws.reverse.map FnWit.entryIn ++ Env.app θ base = Env.app θ (genv ++ base) := by
     rw [Env.app_append, hgenv, Env.app_reverse, ← e2, ← List.map_reverse]
   have hmem :
-      ∀ w ∈ ws.reverse, MemberOk VTab.inv (ws.reverse.map FnWit.entryIn ++ Env.app θ base) w := by
+      ∀ w ∈ ws.reverse,
+        MemberOk ({} : Table) (ws.reverse.map FnWit.entryIn ++ Env.app θ base) w := by
     intro w hw
     rw [hΔ]
     exact g4 w (List.mem_reverse.mp hw)
@@ -1035,7 +1052,7 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
       (∃ zts : List Ty, (∀ zt ∈ zts, ∀ m ∈ metasOf zt, s'.Unbound m) ∧
         ∀ B, (∀ zt ∈ zts, zt.SkLt B) → ∀ θ, Solves θ s' →
           (∀ zt ∈ zts, ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          GroupTy VTab.inv (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
+          GroupTy ({} : Table) (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
         Q env' s') :
     Wp (inferFnGroup {} base fns) Q s := by
   unfold inferFnGroup
@@ -1273,7 +1290,7 @@ theorem inferFnGroupFix_sound {Q : Env → CState → Prop} {s : CState} {base :
       (∃ zts : List Ty, (∀ zt ∈ zts, ∀ m ∈ metasOf zt, s'.Unbound m) ∧
         ∀ B, (∀ zt ∈ zts, zt.SkLt B) → ∀ θ, Solves θ s' →
           (∀ zt ∈ zts, ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          GroupTy VTab.inv (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
+          GroupTy ({} : Table) (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
         Q env' s') :
     Wp (inferFnGroupFix {} base fns) Q s := by
   unfold inferFnGroupFix

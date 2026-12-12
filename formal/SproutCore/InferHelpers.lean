@@ -177,8 +177,8 @@ end
 
 mutual
 /-- A written type read with an `ok n` map is `ok n`. -/
-theorem Ty.elab_ok {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n = true) :
-    ∀ (t r : Ty), t.elab σ = some r → r.ok n = true
+theorem Ty.elab_ok {T : Table} {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n = true) :
+    ∀ (t r : Ty), t.elab T σ = some r → r.ok n = true
   | .named s, r, h => by
     simp only [Ty.elab, Option.some.injEq] at h
     subst h; exact hσ s
@@ -205,13 +205,18 @@ theorem Ty.elab_ok {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n = tr
         exact Ty.ok_mkArr (Ty.elabList_ok hσ ps ps' hps) (Ty.elab_ok hσ r0 r' hr')
     · cases h
   | .adt _ ts, r, h => by
-    simp only [Ty.elab, Option.map_eq_some_iff] at h
-    obtain ⟨rs, hrs, rfl⟩ := h
-    simp only [Ty.ok]
-    exact Ty.elabList_ok hσ ts rs hrs
+    simp only [Ty.elab] at h
+    split at h
+    · split at h
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨rs, hrs, rfl⟩ := h
+        simp only [Ty.ok]
+        exact Ty.elabList_ok hσ ts rs hrs
+      · cases h
+    · cases h
 
-theorem Ty.elabList_ok {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n = true) :
-    ∀ (ts rs : List Ty), Ty.elabList σ ts = some rs → Ty.okList n rs = true
+theorem Ty.elabList_ok {T : Table} {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n = true) :
+    ∀ (ts rs : List Ty), Ty.elabList T σ ts = some rs → Ty.okList n rs = true
   | [], rs, h => by simp only [Ty.elabList, Option.some.injEq] at h; subst h; rfl
   | t :: ts, rs, h => by
     simp only [Ty.elabList] at h
@@ -227,7 +232,7 @@ end
 mutual
 theorem elabTy_elab (tab : Table) (f : String → Ty) : ∀ (t : Ty) (Q : Ty → CState → Prop) (s : CState),
     t.surf = true →
-    (∀ r s', s' = s → t.elab f = some r → Q r s') → Wp (elabTy tab f t) Q s
+    (∀ r s', s' = s → t.elab tab f = some r → Q r s') → Wp (elabTy tab f t) Q s
   | .named x, Q, s, _, h => by
     unfold elabTy; exact Wp.pure' (h _ _ rfl (by simp [Ty.elab]))
   | .tup ts, Q, s, hsf, h => by
@@ -264,7 +269,7 @@ theorem elabTy_elab (tab : Table) (f : String → Ty) : ∀ (t : Ty) (Q : Ty →
 
 theorem elabTyList_elab (tab : Table) (f : String → Ty) :
     ∀ (ts : List Ty) (Q : List Ty → CState → Prop) (s : CState), Ty.surfList ts = true →
-    (∀ rs s', s' = s → Ty.elabList f ts = some rs → Q rs s') → Wp (elabTyList tab f ts) Q s
+    (∀ rs s', s' = s → Ty.elabList tab f ts = some rs → Q rs s') → Wp (elabTyList tab f ts) Q s
   | [], Q, s, _, h => by
     unfold elabTyList; exact Wp.pure' (h _ _ rfl (by simp [Ty.elabList]))
   | t :: ts, Q, s, hsf, h => by
@@ -349,7 +354,7 @@ theorem Ty.wf_of_ok {t : Ty} (h : t.ok 0 = true) (sz g : Nat) : Ty.WF sz g t := 
 /-! ### Lambda parameters, arity, local bindings -/
 
 theorem elabTy_unit_leaf {Q : Ty → CState → Prop} {s : CState} {tab : Table} {a : Ty} (hsf : Ty.surf a = true)
-    (h : ∀ r s', s' = s → Ty.elab (fun _ => Ty.unit) a = some r → r.ok 0 = true →
+    (h : ∀ r s', s' = s → Ty.elab tab (fun _ => Ty.unit) a = some r → r.ok 0 = true →
       Ty.WF s.sz 0 r → r.NF → Q r s') :
     Wp (elabTy tab (fun _ => .unit) a) Q s :=
   elabTy_elab tab _ a Q s hsf fun r s' e he =>
@@ -370,7 +375,7 @@ theorem lamParam_sound {Q : Ty → CState → Prop} {s : CState} {tab : Table} {
     (hs : s.WF) (hnf : s.NF) (hslot : ∀ t, slot = some t → Ty.WF s.sz 0 t)
     (hslotn : ∀ t, slot = some t → t.NF) (hann : ∀ t, ann = some t → Ty.surf t = true)
     (h : ∀ r s', Ext s s' → s'.WF → Ty.WF s'.sz 0 r → r.NF →
-      (∀ θ, Solves θ s' → LamParam ann (Ty.app θ r)) → Q r s') :
+      (∀ θ, Solves θ s' → LamParam tab ann (Ty.app θ r)) → Q r s') :
     Wp (lamParam tab slot ann) Q s := by
   rcases ann with _ | a0 <;> rcases slot with _ | s0 <;> unfold lamParam <;> dsimp only
   all_goals (try have := hann a0 rfl)
@@ -385,7 +390,7 @@ theorem lamParam_sound {Q : Ty → CState → Prop} {s : CState} {tab : Table} {
   all_goals (
     simp only [LamParam]
     rw [Ty.app_of_ok θ _ ‹Ty.ok 0 _ = true›]
-    refine ⟨?_, ‹Ty.elab _ _ = some _›⟩
+    refine ⟨?_, ‹Ty.elab _ _ _ = some _›⟩
     rw [Ty.vars_eq_namedIn]
     simpa [hasNamed] using ‹¬hasNamed _ = true›)
 

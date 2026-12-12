@@ -21,8 +21,8 @@ set_option linter.unusedVariables false
 /-! ### `Ty.elab` -/
 
 mutual
-theorem Ty.elab_nf {σ : String → Ty} (hσ : ∀ s, (σ s).NF) :
-    ∀ (t r : Ty), t.elab σ = some r → r.NF
+theorem Ty.elab_nf {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).NF) :
+    ∀ (t r : Ty), t.elab T σ = some r → r.NF
   | .named s, r, h => by
     simp only [Ty.elab, Option.some.injEq] at h
     subst h; exact hσ s
@@ -48,12 +48,17 @@ theorem Ty.elab_nf {σ : String → Ty} (hσ : ∀ s, (σ s).NF) :
         exact Ty.NF_mkArr.mpr ⟨Ty.elabList_nf hσ ps ps' hps, Ty.elab_nf hσ r0 r' hr'⟩
     · cases h
   | .adt _ ts, r, h => by
-    simp only [Ty.elab, Option.map_eq_some_iff] at h
-    obtain ⟨rs, hrs, rfl⟩ := h
-    exact Ty.NF_adt.mpr (Ty.elabList_nf hσ ts rs hrs)
+    simp only [Ty.elab] at h
+    split at h
+    · split at h
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨rs, hrs, rfl⟩ := h
+        exact Ty.NF_adt.mpr (Ty.elabList_nf hσ ts rs hrs)
+      · cases h
+    · cases h
 
-theorem Ty.elabList_nf {σ : String → Ty} (hσ : ∀ s, (σ s).NF) :
-    ∀ (ts rs : List Ty), Ty.elabList σ ts = some rs → ∀ r ∈ rs, r.NF
+theorem Ty.elabList_nf {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).NF) :
+    ∀ (ts rs : List Ty), Ty.elabList T σ ts = some rs → ∀ r ∈ rs, r.NF
   | [], rs, h => by simp only [Ty.elabList, Option.some.injEq] at h; subst h; simp
   | t :: ts, rs, h => by
     simp only [Ty.elabList] at h
@@ -69,8 +74,8 @@ theorem Ty.elabList_nf {σ : String → Ty} (hσ : ∀ s, (σ s).NF) :
 end
 
 mutual
-theorem Ty.elab_wf {σ : String → Ty} {sz g : Nat} (hσ : ∀ s, Ty.WF sz g (σ s)) :
-    ∀ (t r : Ty), t.elab σ = some r → Ty.WF sz g r
+theorem Ty.elab_wf {T : Table} {σ : String → Ty} {sz g : Nat} (hσ : ∀ s, Ty.WF sz g (σ s)) :
+    ∀ (t r : Ty), t.elab T σ = some r → Ty.WF sz g r
   | .named s, r, h => by
     simp only [Ty.elab, Option.some.injEq] at h
     subst h; exact hσ s
@@ -97,12 +102,17 @@ theorem Ty.elab_wf {σ : String → Ty} {sz g : Nat} (hσ : ∀ s, Ty.WF sz g (�
         exact Ty.WF_arr.mpr ⟨Ty.elabList_wf hσ ps ps' hps, Ty.elab_wf hσ r0 r' hr'⟩
     · cases h
   | .adt _ ts, r, h => by
-    simp only [Ty.elab, Option.map_eq_some_iff] at h
-    obtain ⟨rs, hrs, rfl⟩ := h
-    exact Ty.WF_adt.mpr (Ty.elabList_wf hσ ts rs hrs)
+    simp only [Ty.elab] at h
+    split at h
+    · split at h
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨rs, hrs, rfl⟩ := h
+        exact Ty.WF_adt.mpr (Ty.elabList_wf hσ ts rs hrs)
+      · cases h
+    · cases h
 
-theorem Ty.elabList_wf {σ : String → Ty} {sz g : Nat} (hσ : ∀ s, Ty.WF sz g (σ s)) :
-    ∀ (ts rs : List Ty), Ty.elabList σ ts = some rs → ∀ r ∈ rs, Ty.WF sz g r
+theorem Ty.elabList_wf {T : Table} {σ : String → Ty} {sz g : Nat} (hσ : ∀ s, Ty.WF sz g (σ s)) :
+    ∀ (ts rs : List Ty), Ty.elabList T σ ts = some rs → ∀ r ∈ rs, Ty.WF sz g r
   | [], rs, h => by simp only [Ty.elabList, Option.some.injEq] at h; subst h; simp
   | t :: ts, rs, h => by
     simp only [Ty.elabList] at h
@@ -119,8 +129,8 @@ end
 
 mutual
 /-- Reading a written type commutes with grounding the map. -/
-theorem Ty.elab_app (θ : Nat → Ty) {σ : String → Ty} :
-    ∀ (t r : Ty), t.elab σ = some r → t.elab (fun v => Ty.app θ (σ v)) = some (Ty.app θ r)
+theorem Ty.elab_app (θ : Nat → Ty) {T : Table} {σ : String → Ty} :
+    ∀ (t r : Ty), t.elab T σ = some r → t.elab T (fun v => Ty.app θ (σ v)) = some (Ty.app θ r)
   | .named s, r, h => by
     simp only [Ty.elab, Option.some.injEq] at h
     subst h; rfl
@@ -153,14 +163,21 @@ theorem Ty.elab_app (θ : Nat → Ty) {σ : String → Ty} :
         simp
     · cases h
   | .adt n ts, r, h => by
-    simp only [Ty.elab, Option.map_eq_some_iff] at h
-    obtain ⟨rs, hrs, rfl⟩ := h
-    have := Ty.elabList_app θ ts rs hrs
-    simp only [Ty.elab, this, Option.map_some, Ty.app_adt]
+    simp only [Ty.elab] at h
+    split at h
+    · rename_i ti hti
+      split at h
+      · rename_i hlen
+        simp only [Option.map_eq_some_iff] at h
+        obtain ⟨rs, hrs, rfl⟩ := h
+        have := Ty.elabList_app θ ts rs hrs
+        simp only [Ty.elab, hti, hlen, this, Option.map_some, Ty.app_adt, ite_true]
+      · cases h
+    · cases h
 
-theorem Ty.elabList_app (θ : Nat → Ty) {σ : String → Ty} :
-    ∀ (ts rs : List Ty), Ty.elabList σ ts = some rs →
-      Ty.elabList (fun v => Ty.app θ (σ v)) ts = some (rs.map (Ty.app θ))
+theorem Ty.elabList_app (θ : Nat → Ty) {T : Table} {σ : String → Ty} :
+    ∀ (ts rs : List Ty), Ty.elabList T σ ts = some rs →
+      Ty.elabList T (fun v => Ty.app θ (σ v)) ts = some (rs.map (Ty.app θ))
   | [], rs, h => by simp only [Ty.elabList, Option.some.injEq] at h; subst h; rfl
   | t :: ts, rs, h => by
     simp only [Ty.elabList] at h
@@ -213,7 +230,7 @@ range and named-free. -/
 theorem elabTy_map_leaf {Q : Ty → CState → Prop} {s : CState} {tab : Table} {a : Ty}
     {f : String → Ty}
     (hf : ∀ x, (f x = .unit) ∨ ∃ j, f x = .mv j ∧ j < s.sz) (hsf : Ty.surf a = true)
-    (h : ∀ r, a.elab f = some r → Ty.WF s.sz 0 r → r.NF → Q r s) : Wp (elabTy tab f a) Q s := by
+    (h : ∀ r, a.elab tab f = some r → Ty.WF s.sz 0 r → r.NF → Q r s) : Wp (elabTy tab f a) Q s := by
   refine elabTy_elab tab f a Q s hsf fun r s' e he => ?_
   subst e
   refine h r he (Ty.elab_wf (fun x => ?_) a r he) (Ty.elab_nf (fun x => ?_) a r he)
@@ -234,7 +251,7 @@ theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {
     (h : ∀ env' s', Ext s s' → s'.WF → Env.Closed env' →
       (∃ zt, (∀ m ∈ metasOf zt, s'.Unbound m) ∧ ∀ B, zt.SkLt B → ∀ θ, Solves θ s' →
         (∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-        GroupTy VTab.inv (Env.app θ base) [.letD name ann init] (Env.app θ env')) → Q env' s') :
+        GroupTy ({} : Table) (Env.app θ base) [.letD name ann init] (Env.app θ env')) → Q env' s') :
     Wp (inferLet {} base name ann init) Q s := by
   unfold inferLet
   dsimp only
@@ -251,7 +268,7 @@ theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {
         (init.isValue = true ∨ n = 0) →
         (∃ zt, (∀ m ∈ metasOf zt, s'.Unbound m) ∧ ∀ B, zt.SkLt B → ∀ θ, Solves θ s' →
           (∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          (∃ t0, HasType VTab.inv (Env.app θ base) init t0 .pure ∧ LetAnn VTab.inv ann t0 ∧
+          (∃ t0, HasType ({} : Table) (Env.app θ base) init t0 .pure ∧ LetAnn ({} : Table) ann t0 ∧
             Generalises t0 ⟨n, t'⟩)) →
         Q ((name, Bind.poly n t') :: base) s' := by
       intro n t' s' ex hw hok hv ⟨zt, hu, hz⟩
