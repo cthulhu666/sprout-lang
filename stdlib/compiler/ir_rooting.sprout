@@ -147,7 +147,7 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   # IRApplyClosure does an indirect call to a user-provided code-ptr; conservative trigger.
   | sprout_ir.IRApplyClosure _ _ _ -> true
   # IRMkFrame allocates the frame via @sprout_alloc_closure; IRPerform calls arbitrary code.
-  | sprout_ir.IRMkFrame _ _ _ _ _ -> true
+  | sprout_ir.IRMkFrame _ _ _ _ -> true
   | sprout_ir.IRPerform _ _ _ _ _ -> true
   # IRLoadEnvSlot is a pure i64 load — does NOT trigger GC.
   | sprout_ir.IRLoadEnvSlot _ _ _ _ -> false
@@ -254,7 +254,7 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   # Closure-application result is conservatively heap-typed (M2: all results are i64).
   | sprout_ir.IRApplyClosure r _ _ -> Just(r)
   # A frame is always a heap block, even with no captures (its words are never shared).
-  | sprout_ir.IRMkFrame r _ _ _ _ -> Just(r)
+  | sprout_ir.IRMkFrame r _ _ _ -> Just(r)
   # A perform's result is heap iff its kind is, as for IRCall.
   | sprout_ir.IRPerform r kind _ _ _ ->
       match kind with
@@ -534,7 +534,7 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRMkClosure _ _ _ caps -> caps
   | sprout_ir.IRApplyClosure _ callee args -> Cons(callee, args)
   # The code functions are symbols, not values; the frame found by IRPerform is not an SSA name.
-  | sprout_ir.IRMkFrame _ _ _ _ caps -> caps
+  | sprout_ir.IRMkFrame _ _ _ caps -> caps
   | sprout_ir.IRPerform _ _ _ _ args -> args
   | sprout_ir.IRLoadEnvSlot _ env _ _ -> Cons(env, Nil)
   | sprout_ir.IRRoot _ v _ -> Cons(v, Nil)
@@ -630,7 +630,7 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRReuseCtor r _ _ _ _ _ _ -> Just(r)
   | sprout_ir.IRMkClosure r _ _ _ -> Just(r)
   | sprout_ir.IRApplyClosure r _ _ -> Just(r)
-  | sprout_ir.IRMkFrame r _ _ _ _ -> Just(r)
+  | sprout_ir.IRMkFrame r _ _ _ -> Just(r)
   | sprout_ir.IRPerform r _ _ _ _ -> Just(r)
   | sprout_ir.IRLoadEnvSlot r _ _ _ -> Just(r)
   | sprout_ir.IRRoot _ _ discard -> Just(discard)
@@ -1096,7 +1096,7 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   match op with
   | sprout_ir.IRMakeCtor _ _ _ _ -> true
   | sprout_ir.IRMkClosure _ _ _ _ -> true
-  | sprout_ir.IRMkFrame _ _ _ _ _ -> true
+  | sprout_ir.IRMkFrame _ _ _ _ -> true
   # @sprout_alloc_tuple_blob allocates, then the lowering stores the element
   # operands — same store-after-alloc exposure as @sprout_makeN.
   | sprout_ir.IRMakeTuple _ _ -> true

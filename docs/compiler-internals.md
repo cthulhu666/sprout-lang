@@ -151,10 +151,12 @@ A `handle` installs one frame (`docs/effect-handlers-v0.md` §7, §8). The frame
 object from `sprout_alloc_closure(size, 0)`, so its payload starts zeroed. The runtime side is
 `sprout_handler_{push,pop,lookup,mask,unmask}` in `runtime/sprout_scheduler.c`, whose
 `SPROUT_HANDLER_FRAME_*` defines mirror this table. Compiled code builds a frame with `IRMkFrame`
-and calls a branch with `IRPerform`, whose constants (`sprout_ir.handler_frame_*`) mirror it too. A
-perform skips `sprout_closure_arity_check` (§Closure layout): the effect declaration fixes each
-operation's arity, so the call site always matches the branch. Each label is a `private constant`
-string global emitted once per module; a program is one LLVM module, so a label has one address.
+and calls a branch with `IRPerform`, whose constant `sprout_ir.handler_frame_first_op` mirrors it
+too. A perform skips `sprout_closure_arity_check` (§Closure layout): the effect declaration fixes
+each operation's arity, so the call site always matches the branch. Each label is a `linkonce_odr
+constant` string global emitted once per module, so a label has one address even across linked
+modules. It is never `unnamed_addr`: the runtime compares the address, so it must stay unique and
+significant.
 
 | Word | Content |
 |---|---|
