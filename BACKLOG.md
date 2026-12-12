@@ -2693,8 +2693,9 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
 - [ ] `P2` **Allocation re-searches the hole and writes three bitmaps per object.** Each small
   allocation goes through a call, searches `occ` (`sprout_holes_slot`) and writes the header twice.
   On a quiet VM (2026-12-12), an inline fast path with one header write won 2–8% on five of seven
-  workloads, placement unchanged; keeping the hole as `hp`/`limit` added 1–5%. Stages 1, 1b and 2
-  of `docs/alloc-span-v0.md`, each landing only if it beats the one before on the VM.
+  workloads, placement unchanged (stage 1, landed). Open: keeping the hole as `hp`/`limit` added
+  1–5% (stage 1b), then deferred maps (stage 2) in `docs/alloc-span-v0.md`, each landing only if
+  it beats the one before on the VM.
   A copying nursery is out: roots are never reloaded (`docs/gc-generational-v0.md` §12.2).
 - [ ] `P2` **Branded indices for `LinVec`, so a write cannot be out of range.** Today
   `linvec.set`, `linvec.scatter` and `linvec.accum` trap on a bad index. An existential brand

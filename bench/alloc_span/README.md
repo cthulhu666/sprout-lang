@@ -16,6 +16,8 @@ Run order (needs `build/compile_driver_bin_stage1`, an LLVM toolchain, macOS):
 1. `python3 gen_json.py 343533 $ALLOC_SPAN_WORK/data/synth.json` (the json input, 74 MB)
 2. `UNSUNS=<checkout> ./emit.sh`, then `./build.sh [stock eager nospan oracle]`
 3. `./check.sh`, `./debugcheck.sh`, `./mutants.sh`: output equality, GC-debug runs, mutants abort
+   `./gc_log_check.sh [ref]`: the landed runtime's `SPROUT_DEBUG_GC=1` logs, timing masked, equal
+   stock's (the merge base, or `ref`) on nqueens and the self-compile (needs no emit or build step)
 4. `ROUNDS=7 ./time.sh > $ALLOC_SPAN_WORK/logs/time.log`, then `python3 sum.py <time.log>`
 5. `./slowcount.sh`, `./inline_count.sh`: fast-path exits, allocator call sites
 

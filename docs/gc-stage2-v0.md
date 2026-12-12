@@ -708,6 +708,8 @@ instead of removing it; A keeps three of five steps per dead slot.
   The second leaves the self-compile's IR byte-identical, at −1.2% instructions and cycles within
   spread. Not landed: a cached run the other cursor, a table change and each collection must clip
   or drop, for ~1%. Page faults are ruled out too (47K reclaims, about RSS / 16 KB).
+  A later bound on all of this, and the inline split of `sprout_gc_alloc_block` it led to:
+  [alloc-span-v0.md](alloc-span-v0.md).
 - *Fewer objects for the same tree (2026-12-03).* Same parse, medians of 5 (3 for LinVec):
 
   | change | instructions | peak RSS |
