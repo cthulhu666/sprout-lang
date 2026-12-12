@@ -1,0 +1,225 @@
+import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.ir_rooting as ir_rooting
+import testsupport.ir_verify (clang_verifies_ir)
+import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
+
+# ---------------------------------------------------------------------------
+# IRMkFrame / IRPerform: the handler-frame ops (docs/effect-handlers-v0.md §7, §8;
+# docs/compiler-internals.md §Handler frames). Nothing translates to them yet, so
+# these hand-built functions are their only users.
+
+fn contains(haystack: String, needle: String) -> Bool =
+  string.contains(needle, haystack)
+
+fn count_substrs(haystack: String, needle: String, acc: Int) -> Int =
+  match string.find(needle, haystack) with
+  | Nothing -> acc
+  | Just pos ->
+      count_substrs(string.slice(pos + string.length(needle), string.length(haystack), haystack),
+                    needle, acc + 1)
+
+fn count(haystack: String, needle: String) -> Int =
+  count_substrs(haystack, needle, 0)
+
+fn sc(r: String) -> sprout_ir.IROp =
+  sprout_ir.IRStrConst(r, r ++ "_raw", "s")
+
+fn program_of(fns: List sprout_ir.IRFunction) -> sprout_ir.IRProgram =
+  sprout_ir.IRProgram(fns, Nil, Nil, Nil)
+
+fn lower_plain(prog: sprout_ir.IRProgram) -> String =
+  ir_lowering.lower_program(prog)
+
+fn lower_rooted(prog: sprout_ir.IRProgram) -> String =
+  ir_lowering.lower_program(ir_rooting.insert_roots(prog, dict_empty()))
+
+fn pushes(ir: String) -> Int =
+  count(ir, "call i64 @sprout_gc_push_i64_root") + count(ir, "call i64 @sprout_gc_push_scan_root")
+
+# A branch code function: the frame is its environment.
+fn branch_fn(name: String) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction(name, [("env", sprout_ir.IRTHeap)], "i64", [
+    sprout_ir.IRBlock("entry", [sprout_ir.IRConst("%z", 0), sprout_ir.IRRet("%z")])])
+
+fn one_block(name: String, params: List (String, sprout_ir.IRType), ops: List sprout_ir.IROp)
+    -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction(name, params, "i64", [sprout_ir.IRBlock("entry", ops)])
+
+# ---------------------------------------------------------------------------
+# Rooting.
+
+# The frame is live across the concat, so it needs a root.
+fn frame_live_program() -> sprout_ir.IRProgram =
+  program_of([
+    one_block("across", [], [
+      sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], []),
+      sc("%s1"), sc("%s2"),
+      sprout_ir.IRStrConcat("%c", "%s1", "%s2"),
+      sprout_ir.IRLoadWord("%w", "%f", 8),
+      sprout_ir.IRRet("%w")])])
+
+# The frame is returned straight away: nothing is live across a trigger but its captures.
+fn frame_ret_program(caps: List String) -> sprout_ir.IRProgram =
+  program_of([
+    one_block("mk", [("c", sprout_ir.IRTHeap)], [
+      sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], caps),
+      sprout_ir.IRRet("%f")])])
+
+# A heap value held across a call to a runtime function named `callee`.
+fn call_across_program(callee: String, args: List String) -> sprout_ir.IRProgram =
+  program_of([
+    one_block("across", [("p", sprout_ir.IRTHeap)], [
+      sprout_ir.IRCall("%d", sprout_ir.IRTUnknown, callee, args),
+      sprout_ir.IRLoadWord("%w", sprout_ir.param_ssa("p"), 8),
+      sprout_ir.IRRet("%w")])])
+
+# A perform result of `kind`, live across a concat.
+fn perform_live_program(kind: sprout_ir.IRType) -> sprout_ir.IRProgram =
+  program_of([
+    one_block("across", [], [
+      sprout_ir.IRPerform("%r", kind, "m.E", 4, []),
+      sc("%s1"), sc("%s2"),
+      sprout_ir.IRStrConcat("%c", "%s1", "%s2"),
+      sprout_ir.IRIAdd("%x", "%r", "%r"),
+      sprout_ir.IRRet("%x")])])
+
+# ---------------------------------------------------------------------------
+# Lowering.
+
+fn perform_program() -> sprout_ir.IRProgram =
+  program_of([
+    one_block("go", [("x", scalar())], [
+      sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 5, [sprout_ir.param_ssa("x")]),
+      sprout_ir.IRRet("%r")])])
+
+fn frame_program() -> sprout_ir.IRProgram =
+  program_of([
+    branch_fn("br0"), branch_fn("br1"),
+    one_block("mk", [("c", sprout_ir.IRTHeap)], [
+      sprout_ir.IRMkFrame("%f", "m.E", 2, ["br0", "br1"], [sprout_ir.param_ssa("c")]),
+      sprout_ir.IRRet("%f")])])
+
+# Two functions build a frame of one label; a third builds another label's.
+fn label_program(second: String) -> sprout_ir.IRProgram =
+  program_of([
+    branch_fn("br0"),
+    one_block("mk1", [], [
+      sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], []), sprout_ir.IRRet("%f")]),
+    one_block("mk2", [], [
+      sprout_ir.IRMkFrame("%f", second, 1, ["br0"], []), sprout_ir.IRRet("%f")])])
+
+fn label_defs(ir: String, label: String) -> Int =
+  count(ir, "@\"__sprout_effect." ++ label ++ "\" = ")
+
+fn main() -> Unit !{IO} =
+  do
+    frame_ok <- clang_verifies_ir(lower_plain(frame_program()))
+    perform_ok <- clang_verifies_ir(lower_plain(perform_program()))
+    labels_ok <- clang_verifies_ir(lower_plain(label_program("m.F")))
+    run_suite("ir_handler_ops", [
+      # op_direct_callee / print_op / op_def / op_uses
+      check_eq("op_direct_callee IRMkFrame",
+               sprout_ir.op_direct_callee(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], ["%c"])), Nothing),
+      check_eq("op_direct_callee IRPerform",
+               sprout_ir.op_direct_callee(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, ["%a"])),
+               Nothing),
+      check_eq("print_op IRMkFrame",
+               sprout_ir.print_op(sprout_ir.IRMkFrame("%f", "m.E", 2, ["br0", "br1"], ["%c"])),
+               "    %f = mk_frame m.E/2(br0, br1)(%c)"),
+      check_eq("print_op IRPerform",
+               sprout_ir.print_op(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 5, ["%a", "%b"])),
+               "    %r = perform m.E[5](%a, %b)"),
+      check_eq("op_def IRMkFrame is its result",
+               ir_rooting.op_def(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], [])), Just("%f")),
+      check_eq("op_def IRPerform is its result",
+               ir_rooting.op_def(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, [])), Just("%r")),
+      check_eq("op_uses IRMkFrame is its captures, not its code functions",
+               ir_rooting.op_uses(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], ["%c", "%d"])), ["%c", "%d"]),
+      check_eq("op_uses IRPerform is its args",
+               ir_rooting.op_uses(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, ["%a", "%b"])),
+               ["%a", "%b"]),
+      check_true("op_exposes_operands IRMkFrame (stores follow the allocation)",
+                 ir_rooting.op_exposes_operands(sprout_ir.IRMkFrame("%f", "m.E", 1, ["br0"], ["%c"]))),
+      check_false("op_exposes_operands IRPerform (as IRApplyClosure)",
+                  ir_rooting.op_exposes_operands(sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 4, ["%a"]))),
+
+      # Rooting: a frame live across a trigger, and a capture live across the frame's allocation.
+      check_eq("frame live across a trigger: one root push",
+               pushes(lower_rooted(frame_live_program())), 1),
+      check_eq("returned frame without captures: no root push",
+               pushes(lower_rooted(frame_ret_program([]))), 0),
+      check_eq("a capture is rooted across the frame's own allocation",
+               pushes(lower_rooted(frame_ret_program([sprout_ir.param_ssa("c")]))), 1),
+
+      # The five runtime functions are not GC triggers; any other callee is.
+      check_eq("control: an unknown callee roots the heap value held across it",
+               pushes(lower_rooted(call_across_program("other_fn", []))), 1),
+      check_eq("sprout_handler_push is not a trigger",
+               pushes(lower_rooted(call_across_program("sprout_handler_push", [sprout_ir.param_ssa("p")]))), 0),
+      check_eq("sprout_handler_pop is not a trigger",
+               pushes(lower_rooted(call_across_program("sprout_handler_pop", [sprout_ir.param_ssa("p")]))), 0),
+      check_eq("sprout_handler_lookup is not a trigger",
+               pushes(lower_rooted(call_across_program("sprout_handler_lookup", [sprout_ir.param_ssa("p")]))), 0),
+      check_eq("sprout_handler_mask is not a trigger",
+               pushes(lower_rooted(call_across_program("sprout_handler_mask", [sprout_ir.param_ssa("p")]))), 0),
+      check_eq("sprout_handler_unmask is not a trigger",
+               pushes(lower_rooted(call_across_program("sprout_handler_unmask", []))), 0),
+
+      # A perform result is rooted by its kind.
+      check_eq("scalar perform result held across a trigger: no root push",
+               pushes(lower_rooted(perform_live_program(scalar()))), 0),
+      check_eq("heap perform result held across a trigger: one root push",
+               pushes(lower_rooted(perform_live_program(sprout_ir.IRTHeap))), 1),
+      check_eq("unknown perform result is treated as heap",
+               pushes(lower_rooted(perform_live_program(sprout_ir.IRTUnknown))), 1),
+
+      # Lowering IRPerform
+      check_true("perform: looks the frame up by the label's address",
+                 contains(lower_plain(perform_program()),
+                          "%r$fr = call i64 @sprout_handler_lookup(i64 ptrtoint (ptr @\"__sprout_effect.m.E\" to i64))")),
+      check_true("perform: slot 5 of the frame is read",
+                 contains(lower_plain(perform_program()),
+                          "%r$cp = getelementptr i64, ptr %r$fp, i64 5\n  %r$code = load ptr, ptr %r$cp")),
+      check_true("perform: indirect call, frame first, then the args",
+                 contains(lower_plain(perform_program()),
+                          "%r = call i64 (i64, i64) %r$code(i64 %r$fr, i64 %p$x)")),
+      check_false("perform: no closure arity check",
+                  contains(lower_plain(perform_program()), "call void @sprout_closure_arity_check")),
+      check_true("perform module is accepted by clang", perform_ok),
+
+      # Lowering IRMkFrame: 4 + 2 ops + 1 capture = 7 words.
+      check_true("frame: allocation of (4 + n_ops + n_caps) words",
+                 contains(lower_plain(frame_program()), "%f = call i64 @sprout_alloc_closure(i64 56, i64 0)")),
+      check_true("frame: the label address is word 0",
+                 contains(lower_plain(frame_program()), "store ptr @\"__sprout_effect.m.E\", ptr %f$raw")),
+      check_true("frame: the first code pointer is word 4",
+                 contains(lower_plain(frame_program()),
+                          "%f$raw$slot$4 = getelementptr i64, ptr %f$raw, i64 4\n  store ptr @br0, ptr %f$raw$slot$4")),
+      check_true("frame: the second code pointer is word 5",
+                 contains(lower_plain(frame_program()),
+                          "%f$raw$slot$5 = getelementptr i64, ptr %f$raw, i64 5\n  store ptr @br1, ptr %f$raw$slot$5")),
+      check_true("frame: the capture is word 4 + n_ops",
+                 contains(lower_plain(frame_program()),
+                          "%f$raw$slot$6 = getelementptr i64, ptr %f$raw, i64 6\n  store i64 %p$c, ptr %f$raw$slot$6")),
+      check_false("frame: words 1 to 3 are not stored",
+                  contains(lower_plain(frame_program()), "%f$raw$slot$1 =")
+                  || contains(lower_plain(frame_program()), "%f$raw$slot$2 =")
+                  || contains(lower_plain(frame_program()), "%f$raw$slot$3 =")),
+      check_true("frame module is accepted by clang", frame_ok),
+
+      # Label globals
+      check_eq("one label in two functions: one definition",
+               label_defs(lower_plain(label_program("m.E")), "m.E"), 1),
+      check_eq("two labels: one definition each",
+               label_defs(lower_plain(label_program("m.F")), "m.E")
+                 + label_defs(lower_plain(label_program("m.F")), "m.F"), 2),
+      check_true("the global holds the label's text and a NUL",
+                 contains(lower_plain(label_program("m.F")),
+                          "@\"__sprout_effect.m.E\" = private constant [4 x i8] c\"m.E\\00\"")),
+      check_false("a label global is not unnamed_addr: equal text must not merge",
+                  contains(lower_plain(label_program("m.F")), "__sprout_effect.m.E\" = private unnamed_addr")),
+      check_true("two-label module is accepted by clang", labels_ok)
+    ])
