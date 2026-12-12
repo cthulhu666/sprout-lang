@@ -294,8 +294,9 @@ For `handle e with L` and its branches:
   and rigid variables. The reading follows the path: a top-level `let` whose initializer is not a
   value quantifies nothing, so an unbounded variable reads as pure; a function that writes its
   return row has its body's flexible variables capped by that row first, as the boundary's phase 2
-  caps them; an instance method is not capped, since its type is its class's and every effect
-  variable in it is rigid; and a question's own row counts as a positive occurrence.
+  caps them; an instance method is not capped, since a cap changes only how a variable free in
+  the member's type is read, and its type is its class's, whose effect variables are all rigid;
+  and a question's own row counts as a positive occurrence.
   - A `u` that rule 2 or the boundary has merged with a variable generalisation quantifies stays
     quantified, so a `handle` whose operand reaches it is the rigid-variable error below. In
     `fn go(f) = do { f(()); handle (do { go(f); draw() }) with Gfx | … }` the operand's row is

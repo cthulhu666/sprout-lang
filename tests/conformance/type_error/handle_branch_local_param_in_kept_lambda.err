@@ -1,0 +1,1 @@
+`local` parameter 'f' may outlive the call: captured by a closure that may outlive the call. Declaring it `local` promises callers it does not, and that promise is what lets them lend it borrowed values

@@ -1,0 +1,14 @@
+module main
+
+# A branch never outlives its `handle`, but this `handle` sits in a returned lambda, which may
+# outlive the call: calling the `local` parameter in the branch lets it escape with the lambda.
+
+effect Gfx
+  fn draw(x: Int) -> Int
+
+fn run(f: local Int -> Int) -> Unit -> Int !{Gfx} =
+  \_ -> handle draw(1) with Gfx
+        | draw(x) -> f(x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

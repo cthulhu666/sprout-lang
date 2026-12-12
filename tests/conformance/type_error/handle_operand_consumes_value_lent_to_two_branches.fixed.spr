@@ -1,0 +1,23 @@
+module main
+
+type linear Conn = Conn Int
+
+effect Gfx
+  fn draw(x: Int) -> Int
+  fn flush(x: Int) -> Int
+
+fn peek(c: borrowing Conn, n: Int) -> Int =
+  match c with
+  | Conn k -> k + n
+
+fn close(c: Conn) -> Int =
+  match c with
+  | Conn k -> k
+
+fn run(conn: Conn) -> Int !{Gfx} =
+  let n = handle draw(1) with Gfx
+          | draw(x) -> peek(conn, x)
+          | flush(x) -> peek(conn, x)
+  in n + close(conn)
+
+fn main() -> Unit !{IO} = print("ok")

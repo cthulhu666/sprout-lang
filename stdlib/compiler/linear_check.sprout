@@ -565,12 +565,6 @@ fn handle_lent_consumed_msg(name: String, op: String, label: String) -> String =
     ++ "the operand consumed '" ++ name ++ "'; consume '" ++ name
     ++ "' after the `handle`, or pass the branch what it needs before it"
 
-# An operation declares no linear type, so a branch parameter is never one; the text keeps
-# the check total.
-fn handle_branch_binder_msg(name: String, op: String, label: String) -> String =
-  "parameter '" ++ name ++ "' of " ++ handle_branch_subject(op, label)
-    ++ " is linear, but an effect operation declares no linear type"
-
 # The first use in `us` whose name also appears in `other`.
 fn first_shared(us: List LinUse, other: List LinUse) -> Maybe LinUse =
   find(\u -> luse_member(luse_name(u), other), us)
@@ -706,7 +700,8 @@ fn lin_handle_branches(operand: typed_ast.TypedExpr, label: String,
                        branches: List typed_ast.THandleBranch, lent: List Loan,
                        bb: List LinUse, sc: LinScope, env: LinEnv) -> LinRes =
   match branches with
-  | Nil -> lin_handle_operand(operand, lent, bb, sc, env)
+  # `lent` is built last branch first; reversed, a loan names the first branch that reads it.
+  | Nil -> lin_handle_operand(operand, list_reverse(lent), bb, sc, env)
   | [br | rest] ->
       let typed_ast.THandleBranch op params body p = br
       in match lin_local_captures(
@@ -1962,7 +1957,8 @@ fn linear_param_msg(origin: LambdaOrigin, b: LinBinder, env: LinEnv) -> String =
   | LamComprehension -> comprehension_binder_msg(lbind_name(b))
   | LamWritten -> lambda_param_binder_msg(b, env)
   | LamPlaceholder -> lambda_param_binder_msg(b, env)
-  | LamHandleBranch op label -> handle_branch_binder_msg(lbind_name(b), op, label)
+  # A branch goes through lin_local_captures, never lin_lambda_params.
+  | LamHandleBranch _ _ -> lambda_param_binder_msg(b, env)
 
 fn lambda_capture_msg_for(origin: LambdaOrigin, name: String, borrowed: Bool) -> String =
   match origin with
@@ -1970,7 +1966,8 @@ fn lambda_capture_msg_for(origin: LambdaOrigin, name: String, borrowed: Bool) ->
   | LamWritten -> lambda_capture_msg(name, borrowed)
   | LamPlaceholder ->
       if borrowed then placeholder_borrow_capture_msg(name) else owned_capture_msg(name)
-  | LamHandleBranch op label -> handle_branch_consume_msg(name, op, label)
+  # A branch goes through lin_local_captures, never lin_lambda_close.
+  | LamHandleBranch _ _ -> lambda_capture_msg(name, borrowed)
 
 # Who made a lambda: the author, the comprehension elaboration, a `_` hole, or a `handle`
 # branch, which names its operation and effect.
@@ -2572,27 +2569,28 @@ fn esc_value(p: String, k: EscKind, e: typed_ast.TypedExpr, sc: EscScope) -> Lin
   | typed_ast.TDo steps _ _ -> esc_do(p, k, steps, sc)
   | typed_ast.TLambda params body _ _ -> esc_lambda(p, k, params, body)
   | typed_ast.THandle operand _ branches _ _ ->
-      esc_after(esc_value(p, k, operand, sc), esc_handle_branches(p, k, branches))
+      esc_after(esc_value(p, k, operand, sc), esc_handle_branches(p, k, branches, sc))
 
-# A branch is a closure that never outlives the call, so a `local` parameter is walked as in a
-# call. It may run any number of times, so a mention of a `once` one escapes, unless a parameter
-# of the branch shadows it.
-fn esc_branch_scope(k: EscKind) -> EscScope =
+# A branch never outlives its `handle`, so a `local` parameter is walked in the `handle`'s own
+# scope: inside the call, or inside a kept closure that holds the `handle`. A branch may run any
+# number of times, so a mention of a `once` one escapes, unless a parameter of the branch shadows it.
+fn esc_branch_scope(k: EscKind, sc: EscScope) -> EscScope =
   match k with
-  | EscLocal -> InCall
+  | EscLocal -> sc
   | EscOnce -> InKeptClosure
 
-fn esc_handle_branches(p: String, k: EscKind, branches: List typed_ast.THandleBranch) -> LinCheck =
+fn esc_handle_branches(p: String, k: EscKind, branches: List typed_ast.THandleBranch,
+                       sc: EscScope) -> LinCheck =
   match branches with
   | Nil -> LinPass
   | [br | rest] ->
       let typed_ast.THandleBranch _ params body _ = br
       in if list_member(p, list_map(typed_ast.handle_param_name, params))
-         then esc_handle_branches(p, k, rest)
+         then esc_handle_branches(p, k, rest, sc)
          else
-           match esc_value(p, k, body, esc_branch_scope(k)) with
+           match esc_value(p, k, body, esc_branch_scope(k, sc)) with
            | LinFail q m -> LinFail(q, m)
-           | LinPass -> esc_handle_branches(p, k, rest)
+           | LinPass -> esc_handle_branches(p, k, rest, sc)
 
 fn esc_all(p: String, k: EscKind, es: List typed_ast.TypedExpr, sc: EscScope) -> LinCheck =
   match es with

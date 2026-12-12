@@ -15470,8 +15470,9 @@ fn instance_method_checked(
               # row it writes, which is its class's. Its `handle`s are solved first, as a group
               # of one, so the report sees their rows without the label.
               handles <- unifier.take_handle_obligations(state)
-              # No cap: the method's type is its class's, so every effect variable in it is
-              # rigid, and `judge_written`'s cap below has no flexible variable of the type to reach.
+              # No cap: a cap changes only how the solve reads a variable free in the member's
+              # type, and this type is the class's, whose effect variables are all rigid. The
+              # body row is capped by `judge_written` below.
               let unifier.HandlesSolved es_h = unifier.solve_handles(state.variances, s2, es2,
                                                    [lone_member(instance_report_name(label, inst_type),
                                                                 typed_ast.typed_expr_pos(typed_body0), inst_type, body_eff, own_rigid)],

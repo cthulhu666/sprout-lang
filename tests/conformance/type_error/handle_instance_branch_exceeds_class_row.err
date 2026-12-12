@@ -1,0 +1,1 @@
+`instance run(main.Box)` performs Net but declares only `!{Log}` — add `Net` to it (spec-v0.md §7 rule 8)

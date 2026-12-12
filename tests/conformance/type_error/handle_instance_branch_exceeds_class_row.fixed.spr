@@ -1,0 +1,21 @@
+module main
+
+# The branch performs a label the class row lists.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+type Box = Box
+
+class Run t
+  fn run(k: t) -> Unit !{Log}
+
+instance Run Box
+  fn run(k: Box) -> Unit !{Log} =
+    handle tick() with Gfx
+      | tick() -> note("tick")
+
+fn main() -> Unit !{IO} = print("ok")

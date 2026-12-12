@@ -1,0 +1,26 @@
+module main
+
+# An instance method's `handle` whose branch performs a label the class row does not list: the
+# method's row check reports it, with the wording a function gets.
+
+effect Gfx
+  fn tick() -> Unit
+
+effect Log
+  fn note(s: String) -> Unit
+
+effect Net
+  fn ping() -> Unit
+
+type Box = Box
+
+class Run t
+  fn run(k: t) -> Unit !{Log}
+
+instance Run Box
+  fn run(k: Box) -> Unit !{Log} =
+    handle tick() with Gfx
+#~^ ERROR
+      | tick() -> ping()
+
+fn main() -> Unit !{IO} = print("ok")

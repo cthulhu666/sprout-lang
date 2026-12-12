@@ -2672,24 +2672,24 @@ fn operand_fault(eff_subst: Dict String types.Effect, o: HandleObligation,
   | Just v -> Just(handle_over_variable_message(eff_subst, o, v, list_member(o.label, performed)))
   | Nothing ->
       if list_member(o.label, performed) then Nothing
-      else Just(handle_without_label_message(eff_subst, o, performed))
+      else Just(handle_without_label_message(o, performed))
 
 fn handle_head(o: HandleObligation) -> String =
   "`handle … with " ++ string.after_last_dot(o.label) ++ "`"
 
 # Names what the operand does perform, so the author sees whether the label is misspelt, the
 # operand too narrow, or the `handle` unneeded.
-fn handle_without_label_message(eff_subst: Dict String types.Effect, o: HandleObligation,
-                                performed: List String) -> String =
+fn handle_without_label_message(o: HandleObligation, performed: List String) -> String =
   handle_head(o) ++ " is over an expression that performs no `" ++ string.after_last_dot(o.label) ++ "`: it "
-    ++ performed_text(eff_subst, performed)
+    ++ performed_text(performed)
     ++ " — put the operation inside the operand, or remove the `handle` (spec-v0.md §5.5a)"
+
+# Labels only: operand_fault reports a variable before it gets here.
+fn performed_text(labels: List String) -> String =
+  if labels == Nil then "is pure" else "performs only `!{" ++ types.effect_labels_text(labels) ++ "}`"
 
 # A variable the source writes is named; one it does not write has only a generated name, so it
 # is described instead.
-fn performed_text(eff_subst: Dict String types.Effect, names: List String) -> String =
-  if names == Nil then "is pure" else "performs only " ++ names_text(eff_subst, names)
-
 fn names_text(eff_subst: Dict String types.Effect, names: List String) -> String =
   let labels = list_filter(types.effect_label_is_known, names)
       vars = list_filter(\n -> !types.effect_label_is_known(n), names)
