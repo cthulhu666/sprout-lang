@@ -40,7 +40,7 @@ editor and IDE support.
 > - ~~definition~~ **done**: `compiler.declaration_position` over the shared
 >   `ast.decl_value_scopes` + `ast.decl_type_names` authorities; resolves same-file,
 >   qualified cross-file, and selectively-imported names, including an effect operation or
->   class method named through its imported label or class (`declaration_position_owned`).
+>   class method named through its imported label or class (`bundler.selective_import_binds`).
 >   Locals and parameters are out of scope — no position is recorded for them
 > - ~~hover~~ **done**: `compiler.type_of_expr_in_source`, and note the API — **not**
 >   `compiler.type_of_in_source`, despite the name. That one is a `declare` into the C

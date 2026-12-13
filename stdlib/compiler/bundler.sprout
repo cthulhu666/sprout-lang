@@ -305,6 +305,22 @@ fn surface_info(mod_name: String, surface: parser.ModuleSurface) -> (String, Lis
 export fn scan_module_name(src: String) -> String =
   module_loader.scan_module_name(src)
 
+# Whether `import m (listed)` binds `name` as a value in `module_src`, by the same rule the
+# resolver applies: exported names only, and a listed label, class or `(..)` type brings its
+# operations, methods or constructors along. False when the module does not parse.
+export fn selective_import_binds(module_src: String, listed: List String, name: String) -> Bool =
+  let Ok tokens = lexer.tokenize_source(module_src) else false
+      Ok(ast.Program decls _) = parser.parse_program(tokens) else false
+      surface = parser.scan_module_surface(tokens)
+      symbols = build_module_symbols(scan_module_name(module_src), parser.surface_exported(surface),
+        parser.surface_ctor_types(surface), decls)
+  in any(\l -> any(binds_value_named(name, _), selective_name_bindings(l, symbols)), listed)
+
+fn binds_value_named(name: String, b: ImportBinding) -> Bool =
+  match b with
+  | ImportBinding NsValue bound _ -> bound == name
+  | ImportBinding _ _ _ -> false
+
 # ---------------------------------------------------------------------------
 # Header stripping (strips module + import lines before parsing)
 # ---------------------------------------------------------------------------

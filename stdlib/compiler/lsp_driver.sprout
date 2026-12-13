@@ -479,20 +479,28 @@ fn definition_owned_in_module(module_name: String, name: String, owners: List St
   let Just roots = lsp_module_roots(state) else Nothing
       Just path = module_loader.resolve_module_path(source.ModuleName(module_name), roots) else Nothing
       Ok module_src = fs.read_text(path) else Nothing
-      Just pos = compiler.declaration_position_owned(module_src, name, owners) else Nothing
+      Just pos = declaration_if_bound(module_src, name, owners) else Nothing
   in Just(location_json(uri_for_path(path),
        pos.line, pos.column))
 
-# The first selective import whose listed label or class declares `name` as a member.
+fn declaration_if_bound(module_src: String, name: String, owners: List String) -> Maybe source.SourcePos =
+  if bundler.selective_import_binds(module_src, owners, name) then compiler.declaration_position(module_src, name)
+  else Nothing
+
+# The first selective import that binds `name` through a label, class or type it lists.
+# Only an uppercase listed name binds more than itself, so an import listing values alone
+# is skipped without reading its module.
 fn definition_through_owner(specs: List module_loader.ImportSpec, name: String, state: LspState) -> Maybe json.Json !{IO} =
   match specs with
   | Nil -> Nothing
   | Cons spec rest ->
       match spec with
       | module_loader.ImportSelective module_name names _ ->
-          match definition_owned_in_module(module_name, name, names, state) with
-          | Just location -> Just(location)
-          | Nothing -> definition_through_owner(rest, name, state)
+          if all(source.is_lowercase_name, names) then definition_through_owner(rest, name, state)
+          else
+            match definition_owned_in_module(module_name, name, names, state) with
+            | Just location -> Just(location)
+            | Nothing -> definition_through_owner(rest, name, state)
       | module_loader.ImportAlias _ _ _ -> definition_through_owner(rest, name, state)
       | module_loader.ImportOpen _ _ _ -> definition_through_owner(rest, name, state)
 
@@ -512,7 +520,12 @@ fn definition_bare(word: String, src: String, uri: String, state: LspState) -> M
   | Nothing ->
       match module_for_selected_name(module_loader.collect_imports(src), word) with
       | Nothing -> definition_through_owner(module_loader.collect_imports(src), word, state)
-      | Just module_name -> definition_in_module(module_name, word, state)
+      | Just module_name ->
+          # The module that lists `word` may not declare it; another import's label or
+          # class can be the one that brings it.
+          match definition_in_module(module_name, word, state) with
+          | Just location -> Just(location)
+          | Nothing -> definition_through_owner(module_loader.collect_imports(src), word, state)
 
 export fn definition_for_word(word: String, src: String, uri: String, state: LspState) -> Maybe json.Json !{IO} =
   if string.contains(".", word) then definition_qualified(word, src, state)
