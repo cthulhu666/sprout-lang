@@ -43,6 +43,11 @@ normalising the counter (`06_tuple_param` kept the same two `ToString` wrappers,
 `_0`/`_1`, while seven others vanished with their pruned targets). Classify by the *target* name
 with the trailing `_<digits>` stripped, never by the full symbol.
 
+Every `__sprout_ir_*` function takes its number from one counter in `ast_to_ir`: lambdas, eta and
+operation wrappers, handler branches, unresolved-dictionary thunks. A check that must recognise them
+matches the prefix, not a list of kinds. A list goes stale with the next construct the compiler
+lifts: handler branches renumbered and failed `spec-corpus-check` before the rule took the prefix.
+
 ### When the diff is too large to read, say so and check a property instead
 
 That DCE diff was 970k lines across 56 files; "I read it" would have been a lie, and regenerating
@@ -551,8 +556,8 @@ the pass-off build; read the diff before staging it. Wired into `just ci-fast-ga
 `just spec-corpus-check` runs the pass over the golden IR corpus (`examples/`, `tests/smoke_shapes/`),
 on and off. Check A: the off output equals the golden at `--off-golden-ref <ref>`, so the change
 that turns the pass on can show it left the off path alone. Check B: every added define is a
-`$spec_` clone of an off define, a lambda/eta wrapper or handler branch (one counter numbers
-all three), or a CPR worker `X_worker` (a clone's worker tail-calls `X`, and CPR follows tail calls) where `X` is defined off and on and
+`$spec_` clone of an off define, a lifted `__sprout_ir_*` function (one counter numbers them
+all), or a CPR worker `X_worker` (a clone's worker tail-calls `X`, and CPR follows tail calls) where `X` is defined off and on and
 `X_worker` is called from a `$spec_` define or from another accepted worker; and no removed
 define is still referenced. `just test-spec-corpus-rule` runs that rule on hand-written IR.
 Check C: each program in `tests/spec_corpus_run.txt` prints the same and exits the same on and off.
