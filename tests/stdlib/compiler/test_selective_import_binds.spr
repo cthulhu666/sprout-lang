@@ -1,0 +1,39 @@
+module main
+import stdlib.test (TestCase, check_eq, run_suite)
+import stdlib.compiler.bundler as bundler
+
+# `selective_import_binds` answers "does `import m (listed)` bind `name` as a value" by the
+# bundler's own rule. Only exported names bind, and a listed label, class or `(..)` type
+# brings its operations, methods or constructors along.
+fn module_src() -> String =
+  "module lib.sample\n"
+    ++ "export effect Log\n"
+    ++ "  fn log(msg: String) -> Unit\n"
+    ++ "effect Quiet\n"
+    ++ "  fn hush(msg: String) -> Unit\n"
+    ++ "export class Shout a\n"
+    ++ "  fn shout(x: a) -> String\n"
+    ++ "export type Open (..) =\n"
+    ++ "  | OpenA\n"
+    ++ "export type Shut =\n"
+    ++ "  | ShutA\n"
+    ++ "export fn plain() -> Int = 1\n"
+
+fn binds(listed: String, name: String) -> Bool =
+  bundler.selective_import_binds(module_src(), Cons(listed, Nil), name)
+
+fn main() -> Unit !{IO} =
+  run_suite("selective_import_binds", [
+    check_eq("an exported label binds its operation", binds("Log", "log"), true),
+    check_eq("an unexported label binds nothing", binds("Quiet", "hush"), false),
+    check_eq("an exported class binds its method", binds("Shout", "shout"), true),
+    check_eq("a (..) type binds its constructor", binds("Open", "OpenA"), true),
+    check_eq("a type exported without (..) binds no constructor", binds("Shut", "ShutA"), false),
+    check_eq("an exported fn binds itself", binds("plain", "plain"), true),
+    check_eq("a label does not bind an unrelated fn", binds("Log", "plain"), false),
+    check_eq("a class does not bind an effect operation", binds("Shout", "log"), false),
+    check_eq("an empty import list binds nothing",
+      bundler.selective_import_binds(module_src(), Nil, "log"), false),
+    check_eq("a source that does not parse binds nothing",
+      bundler.selective_import_binds("export fn (", Cons("f", Nil), "f"), false)
+  ])
