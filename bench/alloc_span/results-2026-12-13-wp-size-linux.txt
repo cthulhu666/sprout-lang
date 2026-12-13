@@ -1,0 +1,11 @@
+
+warning: overriding the module target triple with aarch64-unknown-linux-gnu [-Woverride-module]
+1 warning generated.
+
+warning: overriding the module target triple with aarch64-unknown-linux-gnu [-Woverride-module]
+1 warning generated.
+always_inline:    10945464 bytes
+not always_inline: 5964728 bytes
+ratio with/without: 1.835
+platform: Linux aarch64
+clang: Ubuntu clang version 22.1.8 (++20260714015917+ca7933e47d3a-1~exp1~20260714135927.17)

@@ -1,0 +1,7 @@
+
+
+always_inline:    11068944 bytes
+not always_inline: 5981072 bytes
+ratio with/without: 1.851
+platform: Darwin arm64
+clang: Homebrew clang version 23.1.1

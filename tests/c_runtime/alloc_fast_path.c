@@ -321,17 +321,38 @@ static int placement_major(void) {
   return placement(0);
 }
 
-/* Warm the heap so the main cursor has room, then set the threshold to the current count. */
+/* The heap count is the threshold, so the next allocation is due.  The 100 warm-up allocations
+ * give g_managed_heap_count a nonzero value to arm at (zero would mean "no threshold") and leave
+ * room in the main cursor so the triggering call does not also open a region. */
 static void arm_threshold(void) {
   alloc_small_mix(100);
   g_gc_threshold = g_managed_heap_count;
 }
 
+static size_t granule_of(void* payload) {
+  SproutRegion* r = region_find(payload);
+  return (size_t)((char*)payload - 8 - r->base) / SPROUT_SLOT_GRAN;
+}
+
+/* `payload` was returned by the call that collected.  It is unrooted, so a collection after its
+ * allocation would have swept it: the slot must still be live and the header intact. */
+static void check_survivor(void* payload, unsigned kind, unsigned long long aux, const char* what) {
+  SproutRegion* r = region_find(payload);
+  check(r != NULL && !r->is_large, what);
+  if (r == NULL || r->is_large) return;
+  check(slotmap_test(r, granule_of(payload)), "the new object's slot is still allocated");
+  const uint64_t h = sprout_hdr_of(payload);
+  check(sprout_hdr_kind(h) == kind, "the new object's header kind is intact");
+  check(sprout_hdr_aux(h) == aux, "the new object's header aux is intact");
+}
+
 static int collect_due_obj(void) {
   arm_threshold();
   const long long cycles0 = g_gc_cycle_count;
-  sprout_alloc_obj(TAG, FIELDS);
+  long long o = sprout_alloc_obj(TAG, FIELDS);
   check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_obj collects when the threshold is reached");
+  check_survivor((void*)(uintptr_t)o, SPROUT_HEAP_OBJ, sprout_obj_aux(TAG, FIELDS),
+                 "the new object is in a small region");
   g_gc_threshold = g_managed_heap_count + 1000000;
   sprout_alloc_obj(TAG, FIELDS);
   check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the threshold");
@@ -341,8 +362,10 @@ static int collect_due_obj(void) {
 static int collect_due_closure(void) {
   arm_threshold();
   const long long cycles0 = g_gc_cycle_count;
-  sprout_alloc_closure(16, 0);
+  long long c = sprout_alloc_closure(16, 0);
   check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_closure collects when the threshold is reached");
+  check_survivor((void*)(uintptr_t)c, SPROUT_HEAP_CLOSURE, sprout_closure_aux(1, 0),
+                 "the new closure is in a small region");
   g_gc_threshold = g_managed_heap_count + 1000000;
   sprout_alloc_closure(16, 0);
   check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the threshold");
