@@ -7127,7 +7127,12 @@ fn first_local_param(params: List ast.Param) -> Maybe String =
 
 # The first parameter name a list declares twice (spec §5.1). `_` binds nothing, so it may repeat.
 fn first_dup_param(params: List ast.Param) -> Maybe String =
-  first_repeat(list_filter(\n -> n != "_", ast.param_names(params)))
+  first_repeat_binder(ast.param_names(params))
+
+# The one binder rule: a name binds once, and `_` binds nothing. Shared by `fn` parameters
+# (§5.1) and a type declaration's parameters and `exists` variables (§5.6).
+fn first_repeat_binder(names: List String) -> Maybe String =
+  first_repeat(list_filter(\n -> n != "_", names))
 
 # The first name that occurs a second time, scanning left to right.
 fn first_repeat(names: List String) -> Maybe String =
@@ -8625,19 +8630,41 @@ fn unbound_ctor_type_var(ctor: ast.TypeConstructor, params: List String, decl_na
   | ast.TypeConstructor _ fields exist_vars _ _ ->
       unbound_type_var(fields, list_append(params, exist_vars), decl_name, "a field")
 
-# A type declaration names each parameter at most once (spec §5.6). Checked first: a field
-# naming a repeated parameter is otherwise bound to the last one.
-fn dup_type_param_error(decl: ast.Decl) -> Maybe String =
+# The name and parameters of a declaration that introduces a nominal type. An alias does not:
+# it expands away, so its parameter count is not a type's arity (`type_arities`).
+fn nominal_type_head(decl: ast.Decl) -> Maybe (String, List String) =
   match decl with
-  | ast.TypeDecl name params _ _ _ _ _ -> dup_type_param_msg(name, params)
-  | ast.RecordDecl name params _ _ _ _ _ -> dup_type_param_msg(name, params)
-  | ast.AliasDecl name params _ _ -> dup_type_param_msg(name, params)
-  | ast.WrapDecl name params _ _ _ _ _ -> dup_type_param_msg(name, params)
+  | ast.TypeDecl name params _ _ _ _ _ -> Just((name, params))
+  | ast.RecordDecl name params _ _ _ _ _ -> Just((name, params))
+  | ast.WrapDecl name params _ _ _ _ _ -> Just((name, params))
   | _ -> Nothing
 
+# A type declaration's binders are distinct names (spec §5.6): its parameters, and each
+# constructor's `exists` variables together with those parameters; `_` binds nothing. Checked
+# first: a field naming a repeated binder is otherwise bound to the last one.
+fn dup_type_param_error(decl: ast.Decl) -> Maybe String =
+  match decl with
+  | ast.AliasDecl name params _ _ -> dup_type_param_msg(name, params)
+  | _ ->
+      let Just((name, params)) = nominal_type_head(decl) else Nothing -> Nothing
+      in let Nothing = dup_type_param_msg(name, params) else Just(e) -> Just(e)
+         in dup_exists_error(decl, name, params)
+
 fn dup_type_param_msg(name: String, params: List String) -> Maybe String =
-  map(\v -> "type parameter `" ++ v ++ "` of `" ++ string.after_last_dot(name)
-            ++ "` is declared more than once; rename one", first_repeat(params))
+  map(\v -> "type-validation: type parameter `" ++ v ++ "` of `" ++ string.after_last_dot(name)
+            ++ "` is declared more than once" ++ dup_param_advice, first_repeat_binder(params))
+
+fn dup_exists_error(decl: ast.Decl, name: String, params: List String) -> Maybe String =
+  match decl with
+  | ast.TypeDecl _ _ ctors _ _ _ _ -> find_map(dup_ctor_exists_msg(name, params, _), ctors)
+  | _ -> Nothing
+
+fn dup_ctor_exists_msg(name: String, params: List String, ctor: ast.TypeConstructor) -> Maybe String =
+  match ctor with
+  | ast.TypeConstructor _ _ exist_vars _ _ ->
+      map(\v -> "type-validation: existential `" ++ v ++ "` of `" ++ string.after_last_dot(name)
+                ++ "` repeats a name already bound by the type head or an earlier `exists`; rename one",
+          first_repeat_binder(list_append(params, exist_vars)))
 
 fn validate_decl(decl: ast.Decl, declared: Set String) -> Maybe String =
   let Nothing = dup_type_param_error(decl) else Just(e) -> Just(e)
@@ -10449,13 +10476,9 @@ fn type_arities(decls: List ast.Decl, acc: Dict String Int) -> Dict String Int =
   match decls with
   | [] -> acc
   | [decl | rest] ->
-      match decl with
-      | ast.TypeDecl name params _ _ _ _ _ ->
-          type_arities(rest, dict_set(name, list_length(params), acc))
-      | ast.RecordDecl name params _ _ _ _ _ ->
-          type_arities(rest, dict_set(name, list_length(params), acc))
-      | ast.WrapDecl name params _ _ _ _ _ -> type_arities(rest, dict_set(name, list_length(params), acc))
-      | _ -> type_arities(rest, acc)
+      match nominal_type_head(decl) with
+      | Just (name, params) -> type_arities(rest, dict_set(name, list_length(params), acc))
+      | Nothing -> type_arities(rest, acc)
 
 # "@tyarity:<ShortName>" for the env path, where imported modules arrive as schemes
 # and no decl carries the count. Short-keyed like every other marker family

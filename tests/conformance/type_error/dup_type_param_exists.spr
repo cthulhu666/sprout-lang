@@ -1,0 +1,7 @@
+# An existential variable repeating another of the same constructor is a repeated binder
+# (spec §5.6).
+
+type B = | exists a a. B (a)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")

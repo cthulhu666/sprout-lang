@@ -1,0 +1,6 @@
+# An existential variable repeating a type parameter is a repeated binder (spec §5.6).
+
+type B a = | exists a. B (a)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("x")
