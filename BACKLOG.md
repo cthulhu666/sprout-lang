@@ -2108,10 +2108,6 @@ deferral happened, not for current behaviour. Still open:
   entry file does not have. **Recommendation: strip.** Seed-gated.
 - [ ] `P3` **Records PR3 — parser tests** for record-vs-tuple, record-vs-call and shadowing, plus
   the §8 error-message fixtures.
-- [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
-  library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. S0 to S6 landed (§10). Stage left: S7, the IDE,
-  `docs/idiomatic-sprout.md` and the README.
 - [ ] `P3` **`main`'s unhandled-label error repeats a signature `main` already has.**
   `types.entry_main_label_error` always appends `main_signature_hint` ("write
   `fn main() -> Unit !{IO}`"). That is the fix when `main` writes the label (`!{Gfx}`), but noise

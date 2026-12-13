@@ -931,6 +931,67 @@ Leave the functional core pure; carry `!{IO}` only where a function actually doe
 IO, and push that to the drivers at the edge of the call graph. A pure transform
 returns a value; its already-in-IO caller does the printing.
 
+## Keep per-call-tree state in an effect
+
+When many functions down a call tree need one capability — logging, a test recorder, a
+drawing layer — declare an `effect` rather than thread an argument through every
+signature. The label in a row marks the functions that use it; call sites do not change.
+
+```sprout
+effect Log
+  fn log(msg: String) -> Unit
+
+# Avoid — a logger argument in every signature on the path:
+fn load_one(logger: String -> Unit !{IO}, id: Int) -> Unit !{IO} =
+  logger(`loading ${id}`)
+
+fn load(logger: String -> Unit !{IO}, ids: List Int) -> Unit !{IO} =
+  list_each(\id -> load_one(logger, id), ids)
+
+# Idiomatic — the row says the same, and nothing is passed down:
+fn load_one(id: Int) -> Unit !{Log} =
+  log(`loading ${id}`)
+
+fn load(ids: List Int) -> Unit !{Log} =
+  list_each(load_one, ids)
+```
+
+The handler decides what `log` does. A branch returns the operation's value, and each
+operation has one branch. One handler prints; another records into a `Ref`:
+
+```sprout
+fn run_printing(ids: List Int) -> Unit !{IO} =
+  handle load(ids) with Log
+  | log(msg) -> print(msg)
+
+fn run_recording(ids: List Int, seen: Ref (List String)) -> Unit !{IO} =
+  handle load(ids) with Log
+  | log(msg) ->
+      do
+        so_far <- ref_read(seen)
+        ref_write(seen, Cons(msg, so_far))
+```
+
+`stdlib.test` uses this for tests. A helper typed `!{Test}` can be called from a lambda, and
+`run_tests` handles it and prints the report. A bare `check_*` line in a `!{Test}` block is a
+discarded value, so write `expect_*`.
+
+```sprout
+fn check_double(x: Int) -> Unit !{Test} =
+  expect_eq("double " ++ int_to_string(x), x * 2, x + x)
+
+fn main() -> Unit !{IO} =
+  run_tests("math", \_ -> list_each(check_double, [1, 2, 3]))
+```
+
+Limits (spec §5.5a, §8.7; `docs/effect-handlers-v0.md` §4.2, §5, §11):
+
+- A branch is the operation's value: there is no `resume`, so a handler cannot run the rest
+  of the handled code later or twice.
+- A task starts with no handlers and a task body is `!{IO}`, so a label does not cross
+  `task_spawn` or `with_scope`. Use `TestState` there.
+- A row holds labels or one effect variable, not both: `!{IO, e}` is rejected.
+
 ## Let the compiler enforce "release it exactly once"
 
 A resource with an explicit release — a socket, a file handle — is
