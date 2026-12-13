@@ -61,7 +61,7 @@ dis = []
 for f, d in funcs.items():
     c = cov.get(f, [0, 0, False])
     mod, kind = module_of(f, MAIN_MOD)
-    if kind in ("lambda", "eta"):
+    if is_generated(f):
         o = owner.get(f)
         if o:
             mod = module_of(o, MAIN_MOD)[0]

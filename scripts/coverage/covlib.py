@@ -41,7 +41,7 @@ def parse_ll(path):
 
 
 def lambda_owner(funcs, globs):
-    """lambda/eta name -> first non-generated referencing function (through globals and other lambdas)."""
+    """generated name -> first non-generated referencing function (through globals and other lambdas)."""
     referrers = collections.defaultdict(set)
     for f, d in funcs.items():
         for r in d["refs"]:
@@ -78,7 +78,8 @@ def lambda_owner(funcs, globs):
 
 
 def is_generated(n):
-    return n.startswith("__sprout_ir_lambda_") or n.startswith("__sprout_ir_eta_")
+    # ast_to_ir names every function it lifts `__sprout_ir_*`.
+    return n.startswith("__sprout_ir_")
 
 
 def or_into(acc, b):
@@ -142,11 +143,13 @@ def _source_modules():
 
 
 def module_of(name, main_module):
-    """Returns (module, kind). kind in fn|instance|lambda|eta|gen. main_module names the `main.` module."""
+    """Returns (module, kind). kind in fn|instance|lambda|eta|lifted|gen. main_module names the `main.` module."""
     if name.startswith("__sprout_ir_lambda_"):
         return (None, "lambda")
     if name.startswith("__sprout_ir_eta_"):
         return (None, "eta")
+    if is_generated(name):
+        return (None, "lifted")
     if name.startswith("__tc_"):
         rest = name[5:]
         m = re.match(r"((?:[a-z_][a-z0-9_]*\.)+)", rest)
