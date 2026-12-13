@@ -2,7 +2,7 @@ module main
 
 # Cost of a perform on compiled Sprout (docs/effect-handlers-v0.md §7, S5-4b).
 #
-# usage: effects_perform_bench <path> <n>
+# usage: effects_perform_bench <path> <n>   (n > 0; a bad argument prints the usage to stderr, exit 1)
 # Each path is a tight self-recursive loop of n calls. The argument varies per iteration and
 # every result feeds an accumulator that is printed, so no call can be hoisted or deleted.
 #
@@ -435,10 +435,13 @@ fn run_path(name: String, n: Int) -> Int =
 
 let usage = "usage: effects_perform_bench <path> <n>"
 
-fn main() -> Unit !{IO} =
+fn usage_error() -> Int !{IO} =
   do
-    let Ok([name, n_text]) = argv.all() else print(usage)
-    let Just(n) = parse_int(n_text) else print(usage)
+    eprint(usage)
+    1
+
+fn time_path(name: String, n: Int) -> Int !{IO} =
+  do
     t0 <- time.now_micros()
     let sum = run_path(name, n)
     t1 <- time.now_micros()
@@ -446,6 +449,13 @@ fn main() -> Unit !{IO} =
     let frac = rem(ns_x100, 100)
     let pad = if frac < 10 then "0" else ""
     print(`${name} n=${n} ns_per_call=${ns_x100 / 100}.${pad}${frac} checksum=${sum}`)
+    0
+
+fn main() -> Int !{IO} =
+  do
+    let Ok([name, n_text]) = argv.all() else usage_error()
+    let Just(n) = parse_int(n_text) else usage_error()
+    if n <= 0 then usage_error() else time_path(name, n)
 
 effect Wide
   fn o1(x: Int) -> Int

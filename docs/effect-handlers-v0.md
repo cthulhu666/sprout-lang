@@ -2450,27 +2450,33 @@ not to a call through a code pointer.
 
 S5-4b re-measured on compiled Sprout (`bench/effects_perform/`, `just bench-effects-perform`;
 2026-12-13, Apple M3 Pro, `-O2`, runtime as a separate translation unit, best of 5; Linux is an
-aarch64 container on the same machine; per call, loop included — the empty loop is 0.32 ns on
-macOS and 0.41 on Linux). Full table, IR check and reading:
+aarch64 container on the same machine, with every `SPROUT_*` variable cleared; per call, loop
+included — the empty loop is 0.27 ns on both). Full table, IR check and reading:
 `bench/results-2026-12-13-effects-perform.md`.
 
 | Path | macOS ns | Linux ns |
 |---|---:|---:|
-| Direct call to a C extern | 0.98 | 1.18 |
-| Closure call, arity-checked | 2.55 | 2.54 |
-| Perform, unmasked branch | 2.40 | 2.59 |
-| Perform, masked branch (its label perform not taken) | 5.61 | 6.08 |
-| Perform, masked branch that performs an outer label | 7.41 | 7.79 |
-| `Maybe`-returning operation, unmasked branch | 10.93 | 11.58 |
-| Perform into a 200-operation handler | 2.60 | 2.51 |
-| Perform past 4 / 16 frames of other labels | 4.86 / 10.22 | 5.43 / 12.41 |
+| Direct call to a C extern | 0.83 | 0.82 |
+| Closure call, arity-checked | 1.90 | 1.64 |
+| Perform, unmasked branch | 1.63 | 1.64 |
+| Perform, masked branch (its label perform not taken) | 4.15 | 4.18 |
+| Perform, masked branch that performs an outer label | 5.27 | 5.30 |
+| `Maybe`-returning operation, unmasked branch | 8.24 | 7.65 |
+| Perform into a 200-operation handler | 1.66 | 1.66 |
+| Perform past 4 / 16 frames of other labels | 3.67 / 8.43 | 3.79 / 7.81 |
 
-A perform costs the same as a closure call: the arity check it skips is under the noise. Masking
-adds 3.2 ns on macOS, more than the 0.8–2.3 ns the C microbenchmark implied, so the unmasked
-branch (S5-3) saves 3.2 ns per perform. The C rows put its gain over a save at every perform at
-about 2 ns; that alternative is not re-measured. The frame's size does not matter (200 operations
-cost the same as one), the lookup costs 0.5–0.7 ns per frame it walks past, and a boxed result
-adds 8.5 ns.
+A perform costs 0.27 ns less than a closure call on macOS and the same on Linux: the arity check it
+skips is at most a few tenths of a ns. Masking adds 2.5 ns on both platforms (`masked_idle` minus
+`perform`), above the 0.8–2.3 ns the C microbenchmark implied, so the unmasked branch (S5-3) saves
+2.5 ns per perform. The C row's source is not in the repository and its branch body is not
+recorded: `masked_idle` is 0.5–2.0 ns above that row's 2.2–3.7 ns and `masked_perform` 1.6–3.1 ns
+above. That row kept the save slots in an array with no write barrier, and
+`sprout_handler_mask` writes through one (§8); whether that explains the gap is not measured. The C
+rows put the gain over a save at every perform at about 2 ns; that alternative is not re-measured.
+The frame's size does not matter (200 operations cost the same as one), the lookup costs 0.4–0.5 ns
+per frame it walks past, and a boxed result adds 6.6 ns on macOS and 6.0 on Linux. Linux is within
+14% of macOS on every path and ranks the paths the same, except that perform, wide and closure
+(1.6–1.9 ns) swap places.
 
 ## 8. Runtime addition
 
