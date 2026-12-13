@@ -1,0 +1,650 @@
+module main
+
+# Cost of a perform on compiled Sprout (docs/effect-handlers-v0.md §7, S5-4b).
+#
+# usage: effects_perform_bench <path> <n>
+# Each path is a tight self-recursive loop of n calls. The argument varies per iteration and
+# every result feeds an accumulator that is printed, so no call can be hoisted or deleted.
+#
+#   base            the loop with no call
+#   c_call          a C extern that is not inlined (`char_from_codepoint`, one compare on its result)
+#   closure         a lambda through a parameter
+#   perform         a perform into a pure branch (unmasked)
+#   masked_idle     a perform into a masked branch whose label perform never runs
+#   masked_perform  a perform into a masked branch that performs an outer label
+#   maybe           a `Maybe`-returning operation, unmasked branch
+#   maybe_closure   the same function body called through a closure
+#   wide            a perform into a handler of a 200-operation effect
+#   walk4, walk16   a perform that walks past 4 or 16 frames of other labels
+
+import stdlib.argv as argv
+import stdlib.string as string
+import stdlib.time as time
+
+effect Tgt
+  fn tgt(x: Int) -> Int
+
+effect Msk
+  fn msk(x: Int) -> Int
+
+effect Bas
+  fn bas(x: Int) -> Int
+
+effect Mby
+  fn mby(x: Int) -> Maybe Int
+
+effect Pad1
+  fn pad1(x: Int) -> Int
+
+effect Pad2
+  fn pad2(x: Int) -> Int
+
+effect Pad3
+  fn pad3(x: Int) -> Int
+
+effect Pad4
+  fn pad4(x: Int) -> Int
+
+effect Pad5
+  fn pad5(x: Int) -> Int
+
+effect Pad6
+  fn pad6(x: Int) -> Int
+
+effect Pad7
+  fn pad7(x: Int) -> Int
+
+effect Pad8
+  fn pad8(x: Int) -> Int
+
+effect Pad9
+  fn pad9(x: Int) -> Int
+
+effect Pad10
+  fn pad10(x: Int) -> Int
+
+effect Pad11
+  fn pad11(x: Int) -> Int
+
+effect Pad12
+  fn pad12(x: Int) -> Int
+
+effect Pad13
+  fn pad13(x: Int) -> Int
+
+effect Pad14
+  fn pad14(x: Int) -> Int
+
+effect Pad15
+  fn pad15(x: Int) -> Int
+
+effect Pad16
+  fn pad16(x: Int) -> Int
+
+# i modulo 1024, non-negative for i >= 0.
+fn rem1024(i: Int) -> Int = i - (i / 1024) * 1024
+
+fn rem(a: Int, m: Int) -> Int = a - (a / m) * m
+
+# ---------------------------------------------------------------------------
+# Loops
+# ---------------------------------------------------------------------------
+
+fn loop_base(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc
+  else loop_base(i + 1, n, acc + rem1024(i))
+
+fn loop_c(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc
+  else loop_c(i + 1, n, acc + (if char_from_codepoint(65 + rem1024(i)) == 'A' then 1 else 2))
+
+fn loop_closure(f: Int -> Int, i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc
+  else loop_closure(f, i + 1, n, acc + f(rem1024(i)))
+
+fn loop_perform(i: Int, n: Int, acc: Int) -> Int !{Tgt} =
+  if i >= n then acc
+  else loop_perform(i + 1, n, acc + tgt(rem1024(i)))
+
+fn loop_masked(i: Int, n: Int, acc: Int) -> Int !{Msk} =
+  if i >= n then acc
+  else loop_masked(i + 1, n, acc + msk(rem1024(i)))
+
+fn loop_maybe(i: Int, n: Int, acc: Int) -> Int !{Mby} =
+  if i >= n then acc
+  else
+    match mby(rem1024(i)) with
+    | Just (v) -> loop_maybe(i + 1, n, acc + v)
+    | Nothing -> loop_maybe(i + 1, n, acc)
+
+fn maybe_of(x: Int) -> Maybe Int = if x < 0 then Nothing else Just(x + 1)
+
+fn loop_maybe_closure(f: Int -> Maybe Int, i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc
+  else
+    match f(rem1024(i)) with
+    | Just (v) -> loop_maybe_closure(f, i + 1, n, acc + v)
+    | Nothing -> loop_maybe_closure(f, i + 1, n, acc)
+
+fn loop_wide(i: Int, n: Int, acc: Int) -> Int !{Wide} =
+  if i >= n then acc
+  else loop_wide(i + 1, n, acc + o100(rem1024(i)))
+
+# The `Pad` performs never run: they put the labels in the loop's row so the `handle`s around it
+# are well typed.
+fn pad_a(x: Int) -> Int !{Pad1, Pad2, Pad3, Pad4} = pad1(x) + pad2(x) + pad3(x) + pad4(x)
+
+fn pad_b(x: Int) -> Int !{Pad5, Pad6, Pad7, Pad8} = pad5(x) + pad6(x) + pad7(x) + pad8(x)
+
+fn pad_c(x: Int) -> Int !{Pad9, Pad10, Pad11, Pad12} = pad9(x) + pad10(x) + pad11(x) + pad12(x)
+
+fn pad_d(x: Int) -> Int !{Pad13, Pad14, Pad15, Pad16} = pad13(x) + pad14(x) + pad15(x) + pad16(x)
+
+fn loop_walk4(i: Int, n: Int, acc: Int) -> Int !{Tgt, Pad1, Pad2, Pad3, Pad4} =
+  if i >= n then acc
+  else
+    let x = rem1024(i)
+    in loop_walk4(i + 1, n, acc + (if x < 0 then pad_a(x) else tgt(x)))
+
+fn loop_walk16(i: Int, n: Int, acc: Int) -> Int
+    !{Tgt, Pad1, Pad2, Pad3, Pad4, Pad5, Pad6, Pad7, Pad8, Pad9, Pad10, Pad11, Pad12, Pad13, Pad14, Pad15, Pad16} =
+  if i >= n then acc
+  else
+    let x = rem1024(i)
+    in loop_walk16(i + 1, n, acc + (if x < 0 then pad_a(x) + pad_b(x) + pad_c(x) + pad_d(x) else tgt(x)))
+
+# ---------------------------------------------------------------------------
+# Handlers
+# ---------------------------------------------------------------------------
+
+fn run_perform(n: Int) -> Int =
+  handle loop_perform(0, n, 0) with Tgt
+  | tgt(x) -> x + 1
+
+# The branch's row holds `Bas`, so it is masked; the `Bas` perform is never taken.
+fn run_masked_idle(n: Int) -> Int =
+  handle (handle loop_masked(0, n, 0) with Msk
+          | msk(x) -> if x < 0 then bas(x) else x + 1) with Bas
+  | bas(x) -> x
+
+fn run_masked_perform(n: Int) -> Int =
+  handle (handle loop_masked(0, n, 0) with Msk
+          | msk(x) -> bas(x) + 1) with Bas
+  | bas(x) -> x + 1
+
+fn run_maybe(n: Int) -> Int =
+  handle loop_maybe(0, n, 0) with Mby
+  | mby(x) -> if x < 0 then Nothing else Just(x + 1)
+
+fn run_wide(n: Int) -> Int = handle loop_wide(0, n, 0) with Wide
+  | o1(x) -> x + 1
+  | o2(x) -> x + 2
+  | o3(x) -> x + 3
+  | o4(x) -> x + 4
+  | o5(x) -> x + 5
+  | o6(x) -> x + 6
+  | o7(x) -> x + 7
+  | o8(x) -> x + 8
+  | o9(x) -> x + 9
+  | o10(x) -> x + 10
+  | o11(x) -> x + 11
+  | o12(x) -> x + 12
+  | o13(x) -> x + 13
+  | o14(x) -> x + 14
+  | o15(x) -> x + 15
+  | o16(x) -> x + 16
+  | o17(x) -> x + 17
+  | o18(x) -> x + 18
+  | o19(x) -> x + 19
+  | o20(x) -> x + 20
+  | o21(x) -> x + 21
+  | o22(x) -> x + 22
+  | o23(x) -> x + 23
+  | o24(x) -> x + 24
+  | o25(x) -> x + 25
+  | o26(x) -> x + 26
+  | o27(x) -> x + 27
+  | o28(x) -> x + 28
+  | o29(x) -> x + 29
+  | o30(x) -> x + 30
+  | o31(x) -> x + 31
+  | o32(x) -> x + 32
+  | o33(x) -> x + 33
+  | o34(x) -> x + 34
+  | o35(x) -> x + 35
+  | o36(x) -> x + 36
+  | o37(x) -> x + 37
+  | o38(x) -> x + 38
+  | o39(x) -> x + 39
+  | o40(x) -> x + 40
+  | o41(x) -> x + 41
+  | o42(x) -> x + 42
+  | o43(x) -> x + 43
+  | o44(x) -> x + 44
+  | o45(x) -> x + 45
+  | o46(x) -> x + 46
+  | o47(x) -> x + 47
+  | o48(x) -> x + 48
+  | o49(x) -> x + 49
+  | o50(x) -> x + 50
+  | o51(x) -> x + 51
+  | o52(x) -> x + 52
+  | o53(x) -> x + 53
+  | o54(x) -> x + 54
+  | o55(x) -> x + 55
+  | o56(x) -> x + 56
+  | o57(x) -> x + 57
+  | o58(x) -> x + 58
+  | o59(x) -> x + 59
+  | o60(x) -> x + 60
+  | o61(x) -> x + 61
+  | o62(x) -> x + 62
+  | o63(x) -> x + 63
+  | o64(x) -> x + 64
+  | o65(x) -> x + 65
+  | o66(x) -> x + 66
+  | o67(x) -> x + 67
+  | o68(x) -> x + 68
+  | o69(x) -> x + 69
+  | o70(x) -> x + 70
+  | o71(x) -> x + 71
+  | o72(x) -> x + 72
+  | o73(x) -> x + 73
+  | o74(x) -> x + 74
+  | o75(x) -> x + 75
+  | o76(x) -> x + 76
+  | o77(x) -> x + 77
+  | o78(x) -> x + 78
+  | o79(x) -> x + 79
+  | o80(x) -> x + 80
+  | o81(x) -> x + 81
+  | o82(x) -> x + 82
+  | o83(x) -> x + 83
+  | o84(x) -> x + 84
+  | o85(x) -> x + 85
+  | o86(x) -> x + 86
+  | o87(x) -> x + 87
+  | o88(x) -> x + 88
+  | o89(x) -> x + 89
+  | o90(x) -> x + 90
+  | o91(x) -> x + 91
+  | o92(x) -> x + 92
+  | o93(x) -> x + 93
+  | o94(x) -> x + 94
+  | o95(x) -> x + 95
+  | o96(x) -> x + 96
+  | o97(x) -> x + 97
+  | o98(x) -> x + 98
+  | o99(x) -> x + 99
+  | o100(x) -> x + 100
+  | o101(x) -> x + 101
+  | o102(x) -> x + 102
+  | o103(x) -> x + 103
+  | o104(x) -> x + 104
+  | o105(x) -> x + 105
+  | o106(x) -> x + 106
+  | o107(x) -> x + 107
+  | o108(x) -> x + 108
+  | o109(x) -> x + 109
+  | o110(x) -> x + 110
+  | o111(x) -> x + 111
+  | o112(x) -> x + 112
+  | o113(x) -> x + 113
+  | o114(x) -> x + 114
+  | o115(x) -> x + 115
+  | o116(x) -> x + 116
+  | o117(x) -> x + 117
+  | o118(x) -> x + 118
+  | o119(x) -> x + 119
+  | o120(x) -> x + 120
+  | o121(x) -> x + 121
+  | o122(x) -> x + 122
+  | o123(x) -> x + 123
+  | o124(x) -> x + 124
+  | o125(x) -> x + 125
+  | o126(x) -> x + 126
+  | o127(x) -> x + 127
+  | o128(x) -> x + 128
+  | o129(x) -> x + 129
+  | o130(x) -> x + 130
+  | o131(x) -> x + 131
+  | o132(x) -> x + 132
+  | o133(x) -> x + 133
+  | o134(x) -> x + 134
+  | o135(x) -> x + 135
+  | o136(x) -> x + 136
+  | o137(x) -> x + 137
+  | o138(x) -> x + 138
+  | o139(x) -> x + 139
+  | o140(x) -> x + 140
+  | o141(x) -> x + 141
+  | o142(x) -> x + 142
+  | o143(x) -> x + 143
+  | o144(x) -> x + 144
+  | o145(x) -> x + 145
+  | o146(x) -> x + 146
+  | o147(x) -> x + 147
+  | o148(x) -> x + 148
+  | o149(x) -> x + 149
+  | o150(x) -> x + 150
+  | o151(x) -> x + 151
+  | o152(x) -> x + 152
+  | o153(x) -> x + 153
+  | o154(x) -> x + 154
+  | o155(x) -> x + 155
+  | o156(x) -> x + 156
+  | o157(x) -> x + 157
+  | o158(x) -> x + 158
+  | o159(x) -> x + 159
+  | o160(x) -> x + 160
+  | o161(x) -> x + 161
+  | o162(x) -> x + 162
+  | o163(x) -> x + 163
+  | o164(x) -> x + 164
+  | o165(x) -> x + 165
+  | o166(x) -> x + 166
+  | o167(x) -> x + 167
+  | o168(x) -> x + 168
+  | o169(x) -> x + 169
+  | o170(x) -> x + 170
+  | o171(x) -> x + 171
+  | o172(x) -> x + 172
+  | o173(x) -> x + 173
+  | o174(x) -> x + 174
+  | o175(x) -> x + 175
+  | o176(x) -> x + 176
+  | o177(x) -> x + 177
+  | o178(x) -> x + 178
+  | o179(x) -> x + 179
+  | o180(x) -> x + 180
+  | o181(x) -> x + 181
+  | o182(x) -> x + 182
+  | o183(x) -> x + 183
+  | o184(x) -> x + 184
+  | o185(x) -> x + 185
+  | o186(x) -> x + 186
+  | o187(x) -> x + 187
+  | o188(x) -> x + 188
+  | o189(x) -> x + 189
+  | o190(x) -> x + 190
+  | o191(x) -> x + 191
+  | o192(x) -> x + 192
+  | o193(x) -> x + 193
+  | o194(x) -> x + 194
+  | o195(x) -> x + 195
+  | o196(x) -> x + 196
+  | o197(x) -> x + 197
+  | o198(x) -> x + 198
+  | o199(x) -> x + 199
+  | o200(x) -> x + 200
+
+# The `Pad` frames sit above the `Tgt` frame, so a `tgt` walks past all of them.
+fn walk4_frames(n: Int) -> Int !{Tgt} =
+  handle (handle (handle (handle loop_walk4(0, n, 0) with Pad4
+          | pad4(x) -> x) with Pad3
+          | pad3(x) -> x) with Pad2
+          | pad2(x) -> x) with Pad1
+  | pad1(x) -> x
+
+fn walk4_run(n: Int) -> Int =
+  handle walk4_frames(n) with Tgt
+  | tgt(x) -> x + 1
+
+fn walk16_frames(n: Int) -> Int !{Tgt} =
+  handle (handle (handle (handle (handle (handle (handle (handle (handle (handle (handle (handle (handle (handle (handle (handle loop_walk16(0, n, 0) with Pad16
+          | pad16(x) -> x) with Pad15
+          | pad15(x) -> x) with Pad14
+          | pad14(x) -> x) with Pad13
+          | pad13(x) -> x) with Pad12
+          | pad12(x) -> x) with Pad11
+          | pad11(x) -> x) with Pad10
+          | pad10(x) -> x) with Pad9
+          | pad9(x) -> x) with Pad8
+          | pad8(x) -> x) with Pad7
+          | pad7(x) -> x) with Pad6
+          | pad6(x) -> x) with Pad5
+          | pad5(x) -> x) with Pad4
+          | pad4(x) -> x) with Pad3
+          | pad3(x) -> x) with Pad2
+          | pad2(x) -> x) with Pad1
+  | pad1(x) -> x
+
+fn walk16_run(n: Int) -> Int =
+  handle walk16_frames(n) with Tgt
+  | tgt(x) -> x + 1
+
+# ---------------------------------------------------------------------------
+# Driver
+# ---------------------------------------------------------------------------
+
+fn run_path(name: String, n: Int) -> Int =
+  if name == "base" then loop_base(0, n, 0)
+  else if name == "c_call" then loop_c(0, n, 0)
+  else if name == "closure" then
+    let k = string.byte_length(name)
+    in loop_closure(\x -> x + k, 0, n, 0)
+  else if name == "perform" then run_perform(n)
+  else if name == "masked_idle" then run_masked_idle(n)
+  else if name == "masked_perform" then run_masked_perform(n)
+  else if name == "maybe" then run_maybe(n)
+  else if name == "maybe_closure" then loop_maybe_closure(maybe_of, 0, n, 0)
+  else if name == "wide" then run_wide(n)
+  else if name == "walk4" then walk4_run(n)
+  else if name == "walk16" then walk16_run(n)
+  else panic(`unknown path ${name}`)
+
+let usage = "usage: effects_perform_bench <path> <n>"
+
+fn main() -> Unit !{IO} =
+  do
+    let Ok([name, n_text]) = argv.all() else print(usage)
+    let Just(n) = parse_int(n_text) else print(usage)
+    t0 <- time.now_micros()
+    let sum = run_path(name, n)
+    t1 <- time.now_micros()
+    let ns_x100 = (t1 - t0) * 100000 / n
+    let frac = rem(ns_x100, 100)
+    let pad = if frac < 10 then "0" else ""
+    print(`${name} n=${n} ns_per_call=${ns_x100 / 100}.${pad}${frac} checksum=${sum}`)
+
+effect Wide
+  fn o1(x: Int) -> Int
+  fn o2(x: Int) -> Int
+  fn o3(x: Int) -> Int
+  fn o4(x: Int) -> Int
+  fn o5(x: Int) -> Int
+  fn o6(x: Int) -> Int
+  fn o7(x: Int) -> Int
+  fn o8(x: Int) -> Int
+  fn o9(x: Int) -> Int
+  fn o10(x: Int) -> Int
+  fn o11(x: Int) -> Int
+  fn o12(x: Int) -> Int
+  fn o13(x: Int) -> Int
+  fn o14(x: Int) -> Int
+  fn o15(x: Int) -> Int
+  fn o16(x: Int) -> Int
+  fn o17(x: Int) -> Int
+  fn o18(x: Int) -> Int
+  fn o19(x: Int) -> Int
+  fn o20(x: Int) -> Int
+  fn o21(x: Int) -> Int
+  fn o22(x: Int) -> Int
+  fn o23(x: Int) -> Int
+  fn o24(x: Int) -> Int
+  fn o25(x: Int) -> Int
+  fn o26(x: Int) -> Int
+  fn o27(x: Int) -> Int
+  fn o28(x: Int) -> Int
+  fn o29(x: Int) -> Int
+  fn o30(x: Int) -> Int
+  fn o31(x: Int) -> Int
+  fn o32(x: Int) -> Int
+  fn o33(x: Int) -> Int
+  fn o34(x: Int) -> Int
+  fn o35(x: Int) -> Int
+  fn o36(x: Int) -> Int
+  fn o37(x: Int) -> Int
+  fn o38(x: Int) -> Int
+  fn o39(x: Int) -> Int
+  fn o40(x: Int) -> Int
+  fn o41(x: Int) -> Int
+  fn o42(x: Int) -> Int
+  fn o43(x: Int) -> Int
+  fn o44(x: Int) -> Int
+  fn o45(x: Int) -> Int
+  fn o46(x: Int) -> Int
+  fn o47(x: Int) -> Int
+  fn o48(x: Int) -> Int
+  fn o49(x: Int) -> Int
+  fn o50(x: Int) -> Int
+  fn o51(x: Int) -> Int
+  fn o52(x: Int) -> Int
+  fn o53(x: Int) -> Int
+  fn o54(x: Int) -> Int
+  fn o55(x: Int) -> Int
+  fn o56(x: Int) -> Int
+  fn o57(x: Int) -> Int
+  fn o58(x: Int) -> Int
+  fn o59(x: Int) -> Int
+  fn o60(x: Int) -> Int
+  fn o61(x: Int) -> Int
+  fn o62(x: Int) -> Int
+  fn o63(x: Int) -> Int
+  fn o64(x: Int) -> Int
+  fn o65(x: Int) -> Int
+  fn o66(x: Int) -> Int
+  fn o67(x: Int) -> Int
+  fn o68(x: Int) -> Int
+  fn o69(x: Int) -> Int
+  fn o70(x: Int) -> Int
+  fn o71(x: Int) -> Int
+  fn o72(x: Int) -> Int
+  fn o73(x: Int) -> Int
+  fn o74(x: Int) -> Int
+  fn o75(x: Int) -> Int
+  fn o76(x: Int) -> Int
+  fn o77(x: Int) -> Int
+  fn o78(x: Int) -> Int
+  fn o79(x: Int) -> Int
+  fn o80(x: Int) -> Int
+  fn o81(x: Int) -> Int
+  fn o82(x: Int) -> Int
+  fn o83(x: Int) -> Int
+  fn o84(x: Int) -> Int
+  fn o85(x: Int) -> Int
+  fn o86(x: Int) -> Int
+  fn o87(x: Int) -> Int
+  fn o88(x: Int) -> Int
+  fn o89(x: Int) -> Int
+  fn o90(x: Int) -> Int
+  fn o91(x: Int) -> Int
+  fn o92(x: Int) -> Int
+  fn o93(x: Int) -> Int
+  fn o94(x: Int) -> Int
+  fn o95(x: Int) -> Int
+  fn o96(x: Int) -> Int
+  fn o97(x: Int) -> Int
+  fn o98(x: Int) -> Int
+  fn o99(x: Int) -> Int
+  fn o100(x: Int) -> Int
+  fn o101(x: Int) -> Int
+  fn o102(x: Int) -> Int
+  fn o103(x: Int) -> Int
+  fn o104(x: Int) -> Int
+  fn o105(x: Int) -> Int
+  fn o106(x: Int) -> Int
+  fn o107(x: Int) -> Int
+  fn o108(x: Int) -> Int
+  fn o109(x: Int) -> Int
+  fn o110(x: Int) -> Int
+  fn o111(x: Int) -> Int
+  fn o112(x: Int) -> Int
+  fn o113(x: Int) -> Int
+  fn o114(x: Int) -> Int
+  fn o115(x: Int) -> Int
+  fn o116(x: Int) -> Int
+  fn o117(x: Int) -> Int
+  fn o118(x: Int) -> Int
+  fn o119(x: Int) -> Int
+  fn o120(x: Int) -> Int
+  fn o121(x: Int) -> Int
+  fn o122(x: Int) -> Int
+  fn o123(x: Int) -> Int
+  fn o124(x: Int) -> Int
+  fn o125(x: Int) -> Int
+  fn o126(x: Int) -> Int
+  fn o127(x: Int) -> Int
+  fn o128(x: Int) -> Int
+  fn o129(x: Int) -> Int
+  fn o130(x: Int) -> Int
+  fn o131(x: Int) -> Int
+  fn o132(x: Int) -> Int
+  fn o133(x: Int) -> Int
+  fn o134(x: Int) -> Int
+  fn o135(x: Int) -> Int
+  fn o136(x: Int) -> Int
+  fn o137(x: Int) -> Int
+  fn o138(x: Int) -> Int
+  fn o139(x: Int) -> Int
+  fn o140(x: Int) -> Int
+  fn o141(x: Int) -> Int
+  fn o142(x: Int) -> Int
+  fn o143(x: Int) -> Int
+  fn o144(x: Int) -> Int
+  fn o145(x: Int) -> Int
+  fn o146(x: Int) -> Int
+  fn o147(x: Int) -> Int
+  fn o148(x: Int) -> Int
+  fn o149(x: Int) -> Int
+  fn o150(x: Int) -> Int
+  fn o151(x: Int) -> Int
+  fn o152(x: Int) -> Int
+  fn o153(x: Int) -> Int
+  fn o154(x: Int) -> Int
+  fn o155(x: Int) -> Int
+  fn o156(x: Int) -> Int
+  fn o157(x: Int) -> Int
+  fn o158(x: Int) -> Int
+  fn o159(x: Int) -> Int
+  fn o160(x: Int) -> Int
+  fn o161(x: Int) -> Int
+  fn o162(x: Int) -> Int
+  fn o163(x: Int) -> Int
+  fn o164(x: Int) -> Int
+  fn o165(x: Int) -> Int
+  fn o166(x: Int) -> Int
+  fn o167(x: Int) -> Int
+  fn o168(x: Int) -> Int
+  fn o169(x: Int) -> Int
+  fn o170(x: Int) -> Int
+  fn o171(x: Int) -> Int
+  fn o172(x: Int) -> Int
+  fn o173(x: Int) -> Int
+  fn o174(x: Int) -> Int
+  fn o175(x: Int) -> Int
+  fn o176(x: Int) -> Int
+  fn o177(x: Int) -> Int
+  fn o178(x: Int) -> Int
+  fn o179(x: Int) -> Int
+  fn o180(x: Int) -> Int
+  fn o181(x: Int) -> Int
+  fn o182(x: Int) -> Int
+  fn o183(x: Int) -> Int
+  fn o184(x: Int) -> Int
+  fn o185(x: Int) -> Int
+  fn o186(x: Int) -> Int
+  fn o187(x: Int) -> Int
+  fn o188(x: Int) -> Int
+  fn o189(x: Int) -> Int
+  fn o190(x: Int) -> Int
+  fn o191(x: Int) -> Int
+  fn o192(x: Int) -> Int
+  fn o193(x: Int) -> Int
+  fn o194(x: Int) -> Int
+  fn o195(x: Int) -> Int
+  fn o196(x: Int) -> Int
+  fn o197(x: Int) -> Int
+  fn o198(x: Int) -> Int
+  fn o199(x: Int) -> Int
+  fn o200(x: Int) -> Int
