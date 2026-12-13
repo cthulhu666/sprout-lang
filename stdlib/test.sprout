@@ -104,6 +104,19 @@ export fn summary(state: TestState) -> Unit !{IO} =
 # Use the effectful TestState API above only when producing the actual value
 # needs IO (e.g. a Ref-backed capture sink, channels) — those cases can't be a
 # pure `TestCase`.
+#
+# Which to pick: `run_suite` for a flat list of pure checks; `run_tests` (below)
+# when assertions sit inside effectful code or lambdas; `TestState` is legacy.
+#
+#   import stdlib.test (Test, check_eq, expect, run_tests)
+#
+#   fn check_all(xs: List Int) -> Unit !{Test} =
+#     list_each(\x -> expect(check_eq("double " ++ int_to_string(x), x * 2, x + x)), xs)
+#
+#   fn main() -> Unit !{IO} =
+#     run_tests("math", \_ -> check_all([1, 2, 3]))
+#
+# `run_tests` prints the same report and verdict as `run_suite`.
 # ---------------------------------------------------------------------------
 
 export type TestCase (..) =
@@ -146,24 +159,50 @@ export fn check_approx2(label: String, actual: (Double, Double), ex: Double, ez:
         "expected (" ++ to_string(ex) ++ ", " ++ to_string(ez) ++ ") +/- " ++ to_string(eps)
           ++ ", got (" ++ to_string(ax) ++ ", " ++ to_string(az) ++ ")")
 
-# Fold helpers (private): build the per-case report and count failures.
-fn case_report(acc: String, c: TestCase) -> String =
+# Report helpers (private): one line per case, and the failure count.
+fn case_line(c: TestCase) -> String =
   match c with
   | TestCase label passed detail ->
-      if passed then acc ++ "PASS: " ++ label ++ "\n"
-      else acc ++ "FAIL: " ++ label ++ " (" ++ detail ++ ")\n"
+      if passed then `PASS: ${label}\n` else `FAIL: ${label} (${detail})\n`
 
 fn case_fail_count(acc: Int, c: TestCase) -> Int =
   match c with
   | TestCase _ passed _ -> if passed then acc else acc + 1
 
-# Print one PASS/FAIL line per case, then "N passed, M failed" and the
-# SUITE PASSED/FAILED verdict the justfile runner checks for. Emits a single
-# print (the whole report is a pure fold) so output survives buffered capture.
+# The whole report as one string: a PASS/FAIL line per case in order, then
+# "name: N passed, M failed" and the SUITE PASSED/FAILED verdict the justfile
+# runner checks for. Pure, so a test can check the FAILED text itself. The case lines are
+# joined once, so the report is linear in the number of cases.
+export fn suite_report(name: String, cases: List TestCase) -> String =
+  let fails = list_fold(case_fail_count, 0, cases)
+      passed = list_length(cases) - fails
+      verdict = if fails > 0 then "SUITE FAILED" else "SUITE PASSED"
+  in mconcat(list_map(case_line, cases)) ++ `${name}: ${int_to_string(passed)} passed, ${int_to_string(fails)} failed\n${verdict}`
+
+# Print `suite_report` in a single print, so output survives buffered capture.
 export fn run_suite(name: String, cases: Vec TestCase) -> Unit !{IO} =
+  print(suite_report(name, vec_to_list(cases)))
+
+# ---------------------------------------------------------------------------
+# Effect API. A suite performs `expect` wherever it checks — inside a lambda
+# passed to `list_each`, in a helper whose row is `!{Test}` — and `run_tests`
+# collects the cases and prints the same report as `run_suite`.
+# ---------------------------------------------------------------------------
+
+export effect Test
+  fn expect(c: TestCase) -> Unit
+
+# Cases are consed onto a list and reversed once, so collecting is O(n).
+fn collect_cases(seen: Ref (List TestCase), suite: Unit -> Unit !{IO, Test}) -> Unit !{IO} =
+  handle suite(()) with Test
+  | expect(c) ->
+      do
+        cases <- ref_read(seen)
+        ref_write(seen, Cons(c, cases))
+
+export fn run_tests(name: String, suite: Unit -> Unit !{IO, Test}) -> Unit !{IO} =
   do
-    let report = vec_fold(case_report, "", cases)
-    let fails = vec_fold(case_fail_count, 0, cases)
-    let total = vec_length(cases)
-    let verdict = if fails > 0 then "SUITE FAILED" else "SUITE PASSED"
-    print(report ++ name ++ ": " ++ int_to_string(total - fails) ++ " passed, " ++ int_to_string(fails) ++ " failed\n" ++ verdict)
+    seen <- ref_new(Nil)
+    collect_cases(seen, suite)
+    cases <- ref_read(seen)
+    print(suite_report(name, list_reverse(cases)))

@@ -1,0 +1,9 @@
+module main
+
+import stdlib.test (check_true, expect)
+
+# stdlib.test's `Test` is handled by `run_tests`. `expect` in `main` with no `run_tests` around
+# it is an unhandled label.
+
+fn main() -> Unit !{IO} = expect(check_true("one", true))
+#~^ ERROR
