@@ -2110,9 +2110,14 @@ deferral happened, not for current behaviour. Still open:
   the §8 error-message fixtures.
 - [ ] `P2` **Algebraic effect handlers.** `docs/effect-handlers-v0.md` (sprout-lang#927). Lets a
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
-  argument, and a `Test` effect. S0 to S2c-4 landed. Stages left: S3 rows, `effect`
-  declarations, `!{e}` bound to a row; S4 `handle`; S5 per-task handler list (runtime) and
-  codegen; S6 `Test`; S7 IDE.
+  argument, and a `Test` effect. S0 to S6 landed (§10). Stage left: S7, the IDE,
+  `docs/idiomatic-sprout.md` and the README.
+- [ ] `P3` **`main`'s unhandled-label error gives hints that cannot fix it.**
+  `types.entry_main_label_error` appends `main_signature_hint` (write `fn main() -> Unit !{IO}`,
+  which `main` may already declare) and `reach_notes` (name the label through an import alias),
+  but a label other than `IO` can never be in `main`'s row: the only fix is a `handle` inside
+  `main` (for `stdlib.test`, `run_tests`). Drop both hints for that message and update the `.err`
+  files that pin it (`tests/conformance/type_error/test_effect_unhandled.err` among them).
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit
   LLVM DWARF from codegen behind `--debug`, then use `lldb`/`gdb` as the UI — every `TypedExpr`
   already carries a `SourcePos`. M1: DWARF emission + a 4th IR section + the flag wired through,

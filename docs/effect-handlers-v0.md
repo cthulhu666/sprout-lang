@@ -183,8 +183,8 @@ as a value (`list_each(gfx.shader_bind, shaders)`) is a closure that performs wh
 **Which handler runs.** A perform runs the innermost `handle` for its label that is active on the
 running task when the perform executes. This is dynamic binding: it does not matter where a
 lambda was created, only where it runs. So `list_each(\x -> draw_cube(…), xs)` draws through the
-handler around the `list_each` call, and `run_tests(suite)` handles `suite` when `run_tests` does
-`handle suite() with Test`.
+handler around the `list_each` call, and `run_tests(name, suite)` handles `suite` when `run_tests` does
+`handle suite(()) with Test`.
 
 **Evaluation.** A perform evaluates its arguments left to right, runs the branch, and continues
 with the branch's value. A branch runs with the handlers that were active outside its `handle`: a
@@ -2538,7 +2538,7 @@ is the whole of its meaning, so the binder adds syntax and an error class and no
 - *Lexical capture*: a function value keeps the handler where it was created. The type
   `Rect -> Unit !{Gfx}` then means two things. With `let f = draw_one` bound outside, a `handle`
   whose operand calls both `draw_one(r)` and `f(r)` type-checks as handling both, but `f(r)` runs
-  the outer handler, so a recording test passes while missing draws. And `run_tests(suite)` cannot
+  the outer handler, so a recording test passes while missing draws. And `run_tests(name, suite)` cannot
   handle `suite`, which bound its handler before `run_tests` ran.
 - *Lexical capture with capture sets in types*, Effekt's boxed functions: honest, but every
   function value's type gains a capture set — a type-system feature larger than this design.
@@ -2604,7 +2604,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S3b-2 written labels~~ | **Landed** (#1006). §6.15 items 13–17: rule 9 lifted, labels resolved and checked canonical, the unknown-effect error in resolution, `main`, externs, class methods, the instance-under-class rule (delivered by #996's check). Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | §6.15's S3b-2 tests; §6.5's shapes with a label |
 | ~~S4 `handle`~~ | **Landed** (#1010, #1013, #1020). Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3: §6.4's borrowed captures, the operand-consumes-a-lent-value error, the `local` parameter in a branch | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke`. Lands over several PRs: S5-1 (done) has §8's runtime, the five declares and the frame layout; S5-2a (done) the IR ops; S5-2b (done) translation, with the gate open and every branch masked; S5-2c (done) the tail-call pins, cost arm, `-O2` run and smoke shape; S5-3 (done) the unmasked branch; S5-4a (done) the task and GC tests (`tests/stdlib/test_effect_tasks.spr`, `tests/gc_gen/effect_masked_chain.spr`); S5-4b (done) the cost probe (`bench/effects_perform/`, §7) | below |
-| S6 `Test` | **Done.** `effect Test` (one operation, `expect(c: TestCase)`) and `run_tests` in `stdlib/test.sprout`, beside the old API; `suite_report` is the pure report `run_suite` shares | `tests/stdlib/test_test_effect.spr`; `tests/conformance/type_error/test_effect_unhandled.spr` |
+| ~~S6 `Test`~~ | **Landed** (#1028). `effect Test` (one operation, `expect(c: TestCase)`), the `expect_eq`/`expect_true`/`expect_false`/`expect_approx` wrappers, `run_tests` and `run_tests_cases` in `stdlib/test.sprout`, beside the old API; `suite_report` is the pure report `run_suite` shares | `tests/stdlib/test_test_effect.spr`; `tests/conformance/type_error/test_effect_unhandled.spr` |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
 
 S5's tests landed: ~~a value-returning operation; nested handlers of one label; a branch performing
