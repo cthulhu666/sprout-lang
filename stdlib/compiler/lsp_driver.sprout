@@ -410,7 +410,7 @@ fn handle_hover(id: json.Json, params: json.Json, state: LspState) -> Unit !{IO}
 #                     module name imported without one); the rest is the member.
 #   greeting        — bare, declared in another module by a selective import.
 #   top_fn          — bare, declared in this document.
-#   expect          — bare, an operation or method of a label or class a selective import named.
+#   expect          — bare, brought by a label, class or `(..)` type a selective import named.
 #
 # Locals, parameters and pattern bindings are OUT OF SCOPE: nothing records their
 # positions, and inventing an answer would send the cursor somewhere wrong, which is
@@ -473,8 +473,8 @@ fn definition_in_module(module_name: String, member: String, state: LspState) ->
   in Just(location_json(uri_for_path(path),
        pos.line, pos.column))
 
-# `name` as a member of one of `owners` in `module_name`: the operation of an imported label,
-# the method of an imported class.
+# `name` as a member of one of `owners` in `module_name`: an operation of an imported label,
+# a method of an imported class, a constructor of an imported `(..)` type.
 fn definition_owned_in_module(module_name: String, name: String, owners: List String, state: LspState) -> Maybe json.Json !{IO} =
   let Just roots = lsp_module_roots(state) else Nothing
       Just path = module_loader.resolve_module_path(source.ModuleName(module_name), roots) else Nothing
@@ -483,8 +483,11 @@ fn definition_owned_in_module(module_name: String, name: String, owners: List St
   in Just(location_json(uri_for_path(path),
        pos.line, pos.column))
 
+# The text check skips the parse for a word the module never mentions, the usual case for
+# a local or a parameter.
 fn declaration_if_bound(module_src: String, name: String, owners: List String) -> Maybe source.SourcePos =
-  if bundler.selective_import_binds(module_src, owners, name) then compiler.declaration_position(module_src, name)
+  if string.contains(name, module_src) && bundler.selective_import_binds(module_src, owners, name) then
+    compiler.declaration_position(module_src, name)
   else Nothing
 
 # The first selective import that binds `name` through a label, class or type it lists.
@@ -518,14 +521,15 @@ fn definition_bare(word: String, src: String, uri: String, state: LspState) -> M
   | Just pos ->
       Just(location_json(uri, pos.line, pos.column))
   | Nothing ->
-      match module_for_selected_name(module_loader.collect_imports(src), word) with
-      | Nothing -> definition_through_owner(module_loader.collect_imports(src), word, state)
-      | Just module_name ->
-          # The module that lists `word` may not declare it; another import's label or
-          # class can be the one that brings it.
-          match definition_in_module(module_name, word, state) with
-          | Just location -> Just(location)
-          | Nothing -> definition_through_owner(module_loader.collect_imports(src), word, state)
+      let specs = module_loader.collect_imports(src)
+      in match module_for_selected_name(specs, word) with
+         | Nothing -> definition_through_owner(specs, word, state)
+         | Just module_name ->
+             # The module that lists `word` may not declare it; another import's label or
+             # class can be the one that brings it.
+             match definition_in_module(module_name, word, state) with
+             | Just location -> Just(location)
+             | Nothing -> definition_through_owner(specs, word, state)
 
 export fn definition_for_word(word: String, src: String, uri: String, state: LspState) -> Maybe json.Json !{IO} =
   if string.contains(".", word) then definition_qualified(word, src, state)

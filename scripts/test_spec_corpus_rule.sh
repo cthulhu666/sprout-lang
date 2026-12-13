@@ -42,6 +42,7 @@ check() {
 
 # accepted
 check lambda-eta "" "f" f __sprout_ir_lambda_1 __sprout_ir_eta_2
+check handler-branch "" "f" f __sprout_ir_branch_2_log
 check spec-clone "" "f" 'f' 'f$spec_Int'
 check worker-from-spec "" "X g" X 'g$spec_1:X_worker' X_worker
 check chain "" "A B g" A B 'g$spec_1:A_worker' A_worker:B_worker B_worker
