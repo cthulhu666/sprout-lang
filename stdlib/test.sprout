@@ -108,15 +108,17 @@ export fn summary(state: TestState) -> Unit !{IO} =
 # Which to pick: `run_suite` for a flat list of pure checks; `run_tests` (below)
 # when assertions sit inside effectful code or lambdas; `TestState` is legacy.
 #
-#   import stdlib.test (Test, check_eq, expect, run_tests)
+#   import stdlib.test (Test, expect_eq, run_tests)
 #
 #   fn check_all(xs: List Int) -> Unit !{Test} =
-#     list_each(\x -> expect(check_eq("double " ++ int_to_string(x), x * 2, x + x)), xs)
+#     list_each(\x -> expect_eq("double " ++ int_to_string(x), x * 2, x + x), xs)
 #
 #   fn main() -> Unit !{IO} =
 #     run_tests("math", \_ -> check_all([1, 2, 3]))
 #
-# `run_tests` prints the same report and verdict as `run_suite`.
+# `run_tests` prints the same report and verdict as `run_suite`. A bare `check_*` line in a
+# `!{Test}` block is a discarded value and the check is lost, so write `expect_*` (or
+# `expect(check_…)` for a custom `TestCase`, e.g. `check_approx2`).
 # ---------------------------------------------------------------------------
 
 export type TestCase (..) =
@@ -173,24 +175,40 @@ fn case_fail_count(acc: Int, c: TestCase) -> Int =
 # "name: N passed, M failed" and the SUITE PASSED/FAILED verdict the justfile
 # runner checks for. Pure, so a test can check the FAILED text itself. The case lines are
 # joined once, so the report is linear in the number of cases.
-export fn suite_report(name: String, cases: List TestCase) -> String =
-  let fails = list_fold(case_fail_count, 0, cases)
-      passed = list_length(cases) - fails
+export fn suite_report(name: String, cases: f TestCase) -> String where Foldable f =
+  let fails = fold(case_fail_count, 0, cases)
+      passed = count(\_ -> true, cases) - fails
+      lines = list_reverse(fold(\ (acc, c) -> Cons(case_line(c), acc), Nil, cases))
       verdict = if fails > 0 then "SUITE FAILED" else "SUITE PASSED"
-  in mconcat(list_map(case_line, cases)) ++ `${name}: ${int_to_string(passed)} passed, ${int_to_string(fails)} failed\n${verdict}`
+  in mconcat(lines) ++ `${name}: ${int_to_string(passed)} passed, ${int_to_string(fails)} failed\n${verdict}`
 
 # Print `suite_report` in a single print, so output survives buffered capture.
 export fn run_suite(name: String, cases: Vec TestCase) -> Unit !{IO} =
-  print(suite_report(name, vec_to_list(cases)))
+  print(suite_report(name, cases))
 
 # ---------------------------------------------------------------------------
-# Effect API. A suite performs `expect` wherever it checks — inside a lambda
+# Effect API. A suite performs `expect_*` wherever it checks — inside a lambda
 # passed to `list_each`, in a helper whose row is `!{Test}` — and `run_tests`
 # collects the cases and prints the same report as `run_suite`.
 # ---------------------------------------------------------------------------
 
 export effect Test
   fn expect(c: TestCase) -> Unit
+
+# One wrapper per `check_*`. A bare `check_*` line in a `!{Test}` block is a discarded value,
+# so the check is lost and a failing one can still print SUITE PASSED. `expect(check_…)` is
+# the form for a custom `TestCase`.
+export fn expect_eq(label: String, actual: a, expected: a) -> Unit !{Test} where Eq a, ToString a =
+  expect(check_eq(label, actual, expected))
+
+export fn expect_true(label: String, condition: Bool) -> Unit !{Test} =
+  expect(check_true(label, condition))
+
+export fn expect_false(label: String, condition: Bool) -> Unit !{Test} =
+  expect(check_false(label, condition))
+
+export fn expect_approx(label: String, actual: Double, expected: Double, eps: Double) -> Unit !{Test} =
+  expect(check_approx(label, actual, expected, eps))
 
 # Cases are consed onto a list and reversed once, so collecting is O(n).
 fn collect_cases(seen: Ref (List TestCase), suite: Unit -> Unit !{IO, Test}) -> Unit !{IO} =
@@ -200,9 +218,16 @@ fn collect_cases(seen: Ref (List TestCase), suite: Unit -> Unit !{IO, Test}) -> 
         cases <- ref_read(seen)
         ref_write(seen, Cons(c, cases))
 
-export fn run_tests(name: String, suite: Unit -> Unit !{IO, Test}) -> Unit !{IO} =
+# The cases `suite` expects, in order. `run_tests` prints `suite_report` of exactly this list;
+# it is exported so a test can check the order and the report text without printing.
+export fn run_tests_cases(suite: Unit -> Unit !{IO, Test}) -> List TestCase !{IO} =
   do
     seen <- ref_new(Nil)
     collect_cases(seen, suite)
     cases <- ref_read(seen)
-    print(suite_report(name, list_reverse(cases)))
+    list_reverse(cases)
+
+export fn run_tests(name: String, suite: Unit -> Unit !{IO, Test}) -> Unit !{IO} =
+  do
+    cases <- run_tests_cases(suite)
+    print(suite_report(name, cases))

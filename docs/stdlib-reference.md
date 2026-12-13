@@ -1045,20 +1045,30 @@ multi-step `IO` and mixed `IO` plus `Maybe`/`Result` flows, and keep
 ## stdlib.test
 
 Unit-test framework (in `stdlib/test.sprout`). The justfile runner passes a suite only if it exits
-0 and prints a `SUITE PASSED` line; both entry points below print the same report.
+0, prints a `SUITE PASSED` line and prints no `SUITE FAILED` line; both entry points below print
+the same report.
 
 - `TestCase` — one check's label, verdict and failure detail. Built by
   `check_eq(label, actual, expected)` (`where Eq a, ToString a`), `check_true(label, c)`,
   `check_false(label, c)`, `check_approx(label, actual, expected, eps)` and
   `check_approx2(label, (x, z), ex, ez, eps)`
 - `run_suite(name, cases: Vec TestCase) -> Unit !{IO}` — for a flat list of pure checks
-- `suite_report(name, cases: List TestCase) -> String` — the pure report `run_suite` prints: a
-  `PASS:`/`FAIL:` line per case, `name: N passed, M failed`, then `SUITE PASSED` or `SUITE FAILED`
+- `suite_report(name, cases: f TestCase) -> String where Foldable f` — the pure report `run_suite`
+  prints: a `PASS:`/`FAIL:` line per case, `name: N passed, M failed`, then `SUITE PASSED` or
+  `SUITE FAILED`
 - `effect Test` with one operation, `expect(c: TestCase) -> Unit` — records a check from any code
   whose row holds `Test`, including a lambda passed to `list_each`, `list_fold` or `range_each`
+- `expect_eq(label, actual, expected)` (`where Eq a, ToString a`), `expect_true(label, c)`,
+  `expect_false(label, c)` and `expect_approx(label, actual, expected, eps)`, all `-> Unit !{Test}`
+  — each is `expect(check_…(…))`. Use these in a `!{Test}` block: a bare `check_*` line there is a
+  discarded value, so the check is dropped and a failing one can still print `SUITE PASSED`.
+  `expect(check_…)` is the form for a custom `TestCase`, e.g. `check_approx2`
 - `run_tests(name, suite: Unit -> Unit !{IO, Test}) -> Unit !{IO}` — handles `suite(())` with
   `Test`, then prints `suite_report` of the cases in the order they were expected. A suite that
   also performs another effect needs a handler function of its own (effect-handlers-v0.md §6.3)
+- `run_tests_cases(suite: Unit -> Unit !{IO, Test}) -> List TestCase !{IO}` — the collected cases
+  in order, without printing; `run_tests` prints `suite_report` of this list. For testing a suite's
+  own cases or report text
 - `TestState`, `new_state`, `assert_eq`, `assert_true`, `assert_false`, `summary` — the older
   effectful form; prefer the above
 
