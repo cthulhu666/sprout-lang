@@ -28,7 +28,8 @@ call_pairs() {
 }
 
 # <off.defs> <on.defs> <on.ll> -> prints each added define the rules reject, one per line.
-#   - `__sprout_ir_lambda_*` / `__sprout_ir_eta_*`: allowed.
+#   - `__sprout_ir_lambda_*` / `__sprout_ir_eta_*` / `__sprout_ir_branch_*` (handler branches): allowed;
+#     they share one counter, so a wrapper the pass removes renumbers the rest.
 #   - a name with `$spec_`: allowed when its base (text before `$spec_`) is a pass-off define.
 #     Decided by this arm only.
 #   - `X_worker` (CPR follows tail calls, so a clone's worker gives the plain fn X one): allowed
@@ -64,7 +65,7 @@ spec_added_rejects() {
   while IFS= read -r n; do
     [ -n "$n" ] || continue
     case "$n" in
-      __sprout_ir_lambda_*|__sprout_ir_eta_*) continue ;;
+      __sprout_ir_lambda_*|__sprout_ir_eta_*|__sprout_ir_branch_*) continue ;;
       *'$spec_'*) grep -qxF -- "${n%%\$spec_*}" "$off" && continue ;;
       *_worker) grep -qxF -- "$n" "$w/ok" && continue ;;
     esac

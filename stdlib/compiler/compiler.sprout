@@ -113,7 +113,7 @@ export fn compile_source(src: String) -> CompileResult !{IO} =
 # A declaration "introduces" a name when it appears in either axis of the shared
 # authority: ast.decl_value_scopes (values, including constructors and class methods)
 # or ast.decl_type_names (types, classes, aliases, effects). Every Decl carries a SourcePos, so
-# the position is ast.decl_pos — no per-constructor match here, which is the point.
+# the position is ast.decl_pos, except an effect operation, which records its own.
 #
 # Positions are ORIGINAL line numbers: source.strip_headers blanks header lines rather
 # than deleting them, precisely so this holds.

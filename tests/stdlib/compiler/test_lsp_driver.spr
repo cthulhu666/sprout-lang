@@ -1,5 +1,6 @@
 module main
-import stdlib.test (TestCase, check_eq, run_suite)
+import stdlib.test (TestCase, check_eq, check_true, run_suite)
+import stdlib.fs as fs
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.lsp_driver as lsp
 import stdlib.compiler.source as source
@@ -79,8 +80,27 @@ fn main() -> Unit !{IO} =
     through_label <- definition_text("expect", "import stdlib.test (Test)\n")
     through_class <- definition_text("encode_json", "import stdlib.json (JsonEncode)\n")
     label_not_imported <- definition_text("expect", "import stdlib.test (expect_eq)\n")
+    root <- stdlib_root()
+    op_line <- lsp_line_of(root ++ "/test.sprout", "expect")
+    label_line <- lsp_line_of(root ++ "/test.sprout", "Test")
     run_suite("lsp_driver", cases(short_qualified, short_selective, long_qualified, unlistable,
-      through_label, through_class, label_not_imported))
+      through_label, through_class, label_not_imported) ++ landing_cases(through_label, op_line, label_line))
+
+# The 0-based line an editor gets for `name` declared in the file at `path`, or -1.
+fn lsp_line_of(path: String, name: String) -> Int !{IO} =
+  match fs.read_text(path) with
+  | Err _ -> -1
+  | Ok text ->
+      match compiler.declaration_position(text, name) with
+      | Nothing -> -1
+      | Just pos -> pos.line - 1
+
+# An operation reached through its label lands on its own line, not the label's.
+fn landing_cases(through_label: String, op_line: Int, label_line: Int) -> Vec TestCase = [
+    check_true("an operation reached through its label lands on its own line",
+      string.contains(`"start":{"line":${int_to_string(op_line)},`, through_label)),
+    check_true("an operation's line is not its label's line", op_line >= 0 && op_line != label_line)
+  ]
 
 fn cases(short_qualified: String, short_selective: String, long_qualified: String,
          unlistable: String, through_label: String, through_class: String,

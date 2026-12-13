@@ -10,6 +10,7 @@ examples/comprehension_demo.sprout
 examples/concurrent_fetch.sprout
 examples/cooperative_tasks.sprout
 examples/do_notation_demo.sprout
+examples/effect_handlers.sprout
 examples/existential_render.sprout
 examples/existential_shapes.sprout
 examples/existential_widget.sprout
