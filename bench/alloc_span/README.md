@@ -20,6 +20,8 @@ Run order (needs `build/compile_driver_bin_stage1`, an LLVM toolchain, macOS):
    stock's (the merge base, or `ref`) on nqueens and the self-compile (needs no emit or build step)
 4. `ROUNDS=7 ./time.sh > $ALLOC_SPAN_WORK/logs/time.log`, then `python3 sum.py <time.log>`
 5. `./slowcount.sh`, `./inline_count.sh`: fast-path exits, allocator call sites
+6. `./wp_size.sh [emitted.ll]`: whole-program self-compile size with and without `always_inline`
+   on the alloc entries (step 2); runs on Linux too
 
 Env vars:
 - `UNSUNS`: uncharted-suns checkout (required by `emit.sh`).
@@ -39,6 +41,8 @@ Results:
   reaches A's max (1.418 s); its median is 4.4% faster and its `wp` row is disjoint.
 - `results-2026-12-13-vm-inline-vs-noinline.txt`: step 2. A is master with `always_inline` on
   `sprout_alloc_obj` and `sprout_alloc_closure`, B a local probe without it. `sep` is flat; `wp`
-  is 1–6% slower without it. The whole-program self-compile (macOS arm64,
-  `scripts/link_whole_program.sh`) is 11,068,952 bytes with it and 5,981,080 without (+85%). A
-  slim wrapper that inlined only the fast path measured 9,450,328 (+58%). Both fail the 25% bar.
+  is 1–6% slower without it.
+- `results-2026-12-13-wp-size-{linux,macos}.txt`: `wp_size.sh`, the whole-program self-compile
+  with and without the attribute, same IR: 10,945,464 against 5,964,728 bytes on Linux aarch64
+  (+84%), 11,068,944 against 5,981,072 on macOS arm64 (+85%). A slim wrapper that inlined only the
+  fast path (a probe, not committed) measured 9,450,328 on macOS (+58%). The bar is 25%.

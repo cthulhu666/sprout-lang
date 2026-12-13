@@ -149,8 +149,9 @@ from headers (`slot_bytes`, in `gc_mark_enqueue_holes`), as it does today.
 - **Compiler-emitted fast path.** Rejected, for three reasons:
   - it would add entries to `APPROVED_BUILTINS`;
   - it puts a branch inside `IRMakeCtor`, which breaks phi predecessors;
-  - a runtime `always_inline` function gets the same inlining from the whole-program link, and
-    step 2 measured what that costs in binary size (§5.1).
+  - emitting the fast path at every site costs what `always_inline` on the runtime entries did,
+    which step 2 measured and rejected (§5.1). Inlining only at hot sites is a separate idea
+    (BACKLOG: "Inline allocation only at hot call sites").
 - **Byte map per granule (Whippet).** One byte store replaces three bit read-modify-writes.
   Rejected for now: it rewrites the word-wise sweep and the marker (`gc-stage2-v0.md` §5.7).
 - **Defer every map behind a header walk at span close** (the first revision). Rejected:
@@ -197,9 +198,11 @@ lineage branch.
 
 **Inlining.** `sprout_alloc_obj` and `sprout_alloc_closure` are plain calls. Stage 1 landed them
 `always_inline`; step 2 (§9) measured that at 1–6% faster on `wp`, flat on `sep`, and the
-self-compile's whole-program binary 85% larger (5.98 to 11.07 MB). A wrapper that inlined only the
-fast path was still 58% larger: the fast path copied into every call site is most of the size.
-Both fail the 25% bar, so step 2 removed the attribute (`bench/alloc_span/README.md`).
+self-compile's whole-program binary 84% larger on Linux aarch64 (5.96 to 10.95 MB; 85% on macOS),
+from the same IR with only the attribute changed (`bench/alloc_span/wp_size.sh`). Step 0's 7.0 to
+10.4 MB compared stock with the eager arm, a different runtime on an older tree. A wrapper that
+inlined only the fast path was still 58% larger on macOS: the fast path copied into every call site
+is most of the size. Both fail the 25% bar, so step 2 removed the attribute.
 
 ### 5.2 Stage 1b: the eager span
 
@@ -512,8 +515,12 @@ names win by more than their min–max range.
    `results-2026-12-12-vm-master-vs-stage1.txt`.
 2. ~~**Inlining A/B.** `sprout_alloc_obj` and `sprout_alloc_closure` with and without
    `always_inline`, with binary sizes. Keep it only if `wp` wins by more than the range and the
-   self-compile binary grows by less than 25%.~~ Done: removed; it won on `wp` but grew the binary
-   85% (§5.1, `bench/alloc_span/results-2026-12-13-vm-inline-vs-noinline.txt`), so no inline gate.
+   self-compile binary grows by less than 25%.~~ Done: removed. This step's own rule replaces the
+   +2% row bound above, since dropping the attribute can only cost speed: the question was whether
+   the speed is worth the size. `wp` rows got 1–6% slower, `sep` rows did not move, and the binary
+   shrank by the amount §5.1 gives
+   (`bench/alloc_span/results-2026-12-13-vm-inline-vs-noinline.txt`). With the attribute gone,
+   the planned inline gate has nothing to check.
 3. **Stage 1b** (§5.2), behind `SPROUT_GC_SPANS`, with premises 8.1b. It rewrites
    `bad_fl_tail_take_unlisted` in `tests/c_runtime/holes_check.c`, which assumes tail-first reuse,
    and the two tests of premise 3. The claim is §1's eager-vs-nospan column. RSS is reported with

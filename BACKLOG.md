@@ -2697,6 +2697,11 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   (stage 1b); deferring the maps is stage 2. Both are in `docs/alloc-span-v0.md` §9, each landing
   only if it beats the one before on the VM.
   A copying nursery is out: roots are never reloaded (`docs/gc-generational-v0.md` §12.2).
+- [ ] `P3` **Inline allocation only at hot call sites.** `always_inline` on `sprout_alloc_obj` and
+  `sprout_alloc_closure` made whole-program builds 1–6% faster but the binary 85% larger, so it
+  was dropped (`docs/alloc-span-v0.md` §5.1). LLVM honours `alwaysinline` on a single call
+  instruction, so `ir_lowering` could mark only the allocation calls in loops and self-recursive
+  functions. Measure size and speed against the bar in §9 step 2.
 - [ ] `P2` **Branded indices for `LinVec`, so a write cannot be out of range.** Today
   `linvec.set`, `linvec.scatter` and `linvec.accum` trap on a bad index. An existential brand
   `s` on `Len s`, `Idx s` and `BVec s a`, with `Idx s` made only by a check against `Len s`,
