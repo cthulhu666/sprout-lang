@@ -1,0 +1,18 @@
+# `_` binds nothing, so a type declaration's parameter list may repeat it (spec §5.6), as a
+# `fn` parameter list may (§5.1). The uses give both `_` parameters one type: the compiler
+# still reads repeated `_` parameters as a single variable (BACKLOG.md, "Repeated `_` type
+# parameters").
+
+type T _ _ = | C (Int)
+
+type alias Pair _ _ = (Int, Int)
+
+fn unwrap(t: T Int Int) -> Int =
+  match t with
+  | C (n) -> n
+
+fn sum(p: Pair Bool Bool) -> Int =
+  match p with
+  | (a, b) -> a + b
+
+fn main() -> Unit !{IO} = print(to_string(unwrap(C(41)) + sum((1, 2))))

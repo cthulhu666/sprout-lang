@@ -3378,3 +3378,10 @@ acting.
   pins in `tests/conformance/type_error`). Labels print bare since S3b-2; declaration names should
   too. Fix: print the bare name in `unifier.effect_report_name`, re-pin the `.err` files, and add
   a module note only where two declarations share a bare name.
+- [ ] `P3` **Repeated `_` type parameters share one variable.** Spec §5.6 lets a type declaration
+  repeat `_` (`type T _ _ = | C (Int)`), and the Lean model reads them as two parameters. The
+  compiler binds type variables by name (`build_local_params`, `build_result_type`,
+  `mark_phantom_params`, the kind seeds), so both collapse to one: `fn f(t: T Int String)` is
+  rejected with "String vs Int". Give each `_` a distinct variable where a declaration's
+  parameters are read, or rename them once after parsing (`just fmt` must still print `_`).
+  Fixture: `tests/conformance/run/type_param_underscore_repeats.spr` uses `T Int Int` for now.

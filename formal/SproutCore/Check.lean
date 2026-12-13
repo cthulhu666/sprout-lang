@@ -1379,8 +1379,9 @@ def checkTypes (p : Program) : Except CErr Table := do
     if cnames.zipIdx.any (fun (d, j) => d == c && j != i) || values.contains c then
       throw (.reject "dup-ctor" s!"{c} is defined more than once")
   for (n, ps, _) in decls do
-    -- spec §5.6: "A type declaration names each parameter at most once"
-    unless ps.Nodup do
+    -- spec §5.6: "A type declaration's binders are distinct names", `_` excepted. Core has no
+    -- `exists`, so the parameters are all a declaration binds here.
+    unless (ps.filter (· != "_")).Nodup do
       throw (.reject "dup-param" s!"type {n} declares a parameter more than once")
   let mut ctors : List CtorInfo := []
   for (n, ps, cs) in decls do

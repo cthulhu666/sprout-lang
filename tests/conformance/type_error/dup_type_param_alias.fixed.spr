@@ -1,0 +1,3 @@
+type alias Pair m n = (m, Int)
+
+fn main() -> Unit !{IO} = print("x")

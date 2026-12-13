@@ -1,0 +1,1 @@
+type-validation: existential `a` of `B` repeats a name already bound by the type head or an earlier `exists`; rename one

@@ -1,1 +1,1 @@
-type parameter `m` of `Pair` is declared more than once; rename one
+type-validation: type parameter `m` of `Pair` is declared more than once; rename one, or use `_` for the one you do not read

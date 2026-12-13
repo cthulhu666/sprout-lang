@@ -6,10 +6,15 @@ type Maybe a =
   | Just a
 ```
 
-**A type declaration names each parameter at most once.** `type T a a = | C(a)` is a
-compile error: "type parameter `a` of `T` is declared more than once; rename one". The rule
-covers an ADT, a record (§5.6.4), a `wrap` (§5.6.1) and a `type alias` (§5.6.2), and reports
-at the declaration.
+**A type declaration's binders are distinct names.** Its binders are its parameters and, for
+each constructor, that constructor's `exists` variables (below) together with those
+parameters. `type T a a = | C(a)` is a compile error: "type parameter `a` of `T` is declared
+more than once; rename one, or use `_` for the one you do not read". So are
+`type B = | exists a a. B (a)` and `type B a = | exists a. B (a)`: "existential `a` of `B`
+repeats a name already bound by the type head or an earlier `exists`; rename one". `_` binds
+nothing and may repeat, as in a `fn` parameter list (§5.1): `type T _ _ = | C (Int)` is
+accepted. The rule covers an ADT, a record (§5.6.4), a `wrap` (§5.6.1) and a `type alias`
+(§5.6.2), and reports at the declaration.
 
 A constructor carries at most **255 fields**; exceeding it is a compile error
 naming the constructor. Records share the ceiling (§5.6.3). The limit is the

@@ -228,7 +228,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   rule, in the spec and the model alike (a branch is unreachable after one earlier branch that
   covers the scrutinee on its own). A pattern binding a name twice (`dup-binder`) and a `fn`
   naming a parameter twice (`dup-param`, `_` excepted) are rejected on both sides (spec §5.5,
-  §5.1), as is a `type` declaring a type parameter twice (`dup-param`, spec §5.6). A pattern is
+  §5.1), as is a `type` declaring a type parameter twice (`dup-param`, `_` excepted, spec §5.6;
+  the model has no `exists`, so the rule's existential half is the compiler's alone). A pattern is
   checked by the checker only: `match` has no judgment rule yet, and a lambda takes one
   parameter in the model. An unknown type name in a signature is refused by the bundler, though
   §5.6 calls that position unvalidated, so the generator never writes one. It is a `BACKLOG.md`

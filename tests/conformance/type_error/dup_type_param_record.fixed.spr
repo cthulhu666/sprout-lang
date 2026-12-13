@@ -1,0 +1,3 @@
+type Boxed a b = (value: a, tag: String)
+
+fn main() -> Unit !{IO} = print("x")
