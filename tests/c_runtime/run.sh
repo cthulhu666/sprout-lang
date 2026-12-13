@@ -640,7 +640,10 @@ clang "$ROOT/tests/c_runtime/alloc_fast_path.c" "$ROOT/runtime/sprout_scheduler.
   "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$AF"
 abort_check "$AF" bad_obj_arity_256 "sprout_alloc_obj: arity 256 out of 0..255 range"
 abort_check "$AF" bad_obj_arity_neg "sprout_alloc_obj: arity -1 out of 0..255 range"
-for sel in fast_taken placement_minor placement_major hooks_lineage hooks_stress hooks_debug_alloc; do
+abort_check "$AF" bad_closure_size_neg "sprout_alloc_closure: size must be >= 0"
+abort_check "$AF" bad_closure_arity_neg "sprout_alloc_closure: arity must be >= 0"
+abort_check "$AF" bad_closure_arity_big "sprout_alloc_closure: arity exceeds the header's arity field"
+for sel in fast_taken placement_minor placement_major hooks_lineage hooks_stress hooks_debug_alloc collect_due_obj collect_due_closure; do
   ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$AF" "$sel" > "$TMP_DIR/af_$sel.out" 2> "$TMP_DIR/af_$sel.err" || {
     echo "  alloc_fast_path '$sel' failed:" >&2
     cat "$TMP_DIR/af_$sel.out" "$TMP_DIR/af_$sel.err" >&2

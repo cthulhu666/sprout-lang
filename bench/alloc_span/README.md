@@ -37,3 +37,8 @@ Results:
 - `results-2026-12-12-vm-master-vs-stage1.txt`: stage 1 against the master it was rebased onto.
   The claimed rows' ranges are disjoint except `dict_update_int.sep`, where one slow B run
   reaches A's max (1.418 s); its median is 4.4% faster and its `wp` row is disjoint.
+- `results-2026-12-13-vm-inline-vs-noinline.txt`: step 2. A is master with `always_inline` on
+  `sprout_alloc_obj` and `sprout_alloc_closure`, B a local probe without it. `sep` is flat; `wp`
+  is 1–6% slower without it. The whole-program self-compile (macOS arm64,
+  `scripts/link_whole_program.sh`) is 11,068,952 bytes with it and 5,981,080 without (+85%). A
+  slim wrapper that inlined only the fast path measured 9,450,328 (+58%). Both fail the 25% bar.

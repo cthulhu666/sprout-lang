@@ -1,8 +1,9 @@
 # Allocation spans — bump through a whole hole, defer what slotmap implies (v0, 2026-12-12)
 
-Status: stage 1 (inline split, §5.1) approved 2026-12-12, not started. Stage 1b (the span, §5.2)
-and stage 2 (deferred maps, §6) each land only if a quiet-VM A/B beats the stage before.
-BACKLOG: "Allocation re-searches the hole and writes three bitmaps per object."
+Status: stage 1 (inline split, §5.1) landed 2026-12-12; step 2 dropped `always_inline` from the
+alloc entries 2026-12-13. Stage 1b (the span, §5.2) and stage 2 (deferred maps, §6) each land only
+if a quiet-VM A/B beats the stage before.
+BACKLOG: "Allocation tests `occ` and writes three bitmaps per object."
 
 ## 1. Problem
 
@@ -148,8 +149,8 @@ from headers (`slot_bytes`, in `gc_mark_enqueue_holes`), as it does today.
 - **Compiler-emitted fast path.** Rejected, for three reasons:
   - it would add entries to `APPROVED_BUILTINS`;
   - it puts a branch inside `IRMakeCtor`, which breaks phi predecessors;
-  - a runtime `always_inline` function gets the same inlining from the whole-program link. Step 2
-    adds a gate that proves this for the script itself (§9).
+  - a runtime `always_inline` function gets the same inlining from the whole-program link, and
+    step 2 measured what that costs in binary size (§5.1).
 - **Byte map per granule (Whippet).** One byte store replaces three bit read-modify-writes.
   Rejected for now: it rewrites the word-wise sweep and the marker (`gc-stage2-v0.md` §5.7).
 - **Defer every map behind a header walk at span close** (the first revision). Rejected:
@@ -194,9 +195,11 @@ range check runs unconditionally before the store, which is why the HDRCHECK ari
 other callers: `sprout_make_registered_obj`, `proc_make_raw`, `get_or_make_singleton` and the
 lineage branch.
 
-**Inlining.** `sprout_alloc_obj` and `sprout_alloc_closure` are `always_inline`, as measured. That
-grew the self-compile's whole-program binary from 7.0 to 10.4 MB. Per-TU builds keep most of the
-win, so step 2 (§9) measures them without it.
+**Inlining.** `sprout_alloc_obj` and `sprout_alloc_closure` are plain calls. Stage 1 landed them
+`always_inline`; step 2 (§9) measured that at 1–6% faster on `wp`, flat on `sep`, and the
+self-compile's whole-program binary 85% larger (5.98 to 11.07 MB). A wrapper that inlined only the
+fast path was still 58% larger: the fast path copied into every call site is most of the size.
+Both fail the 25% bar, so step 2 removed the attribute (`bench/alloc_span/README.md`).
 
 ### 5.2 Stage 1b: the eager span
 
@@ -239,8 +242,9 @@ Otherwise it calls `sprout_alloc_slow(kind, aux, size, may_collect)`, which is `
 request goes to the slow path. The `SPROUT_SLOT_IS_LARGE` test folds away when the size is a
 constant: a constructor, or a closure of known arity.
 
-`always_inline` goes on `sprout_gc_alloc_block`'s fast path and on the extern entries
-`sprout_alloc_obj` and `sprout_alloc_closure`. The other wrappers inline it by size or keep a call.
+`always_inline` goes on `sprout_gc_alloc_block`'s fast path. The extern entries `sprout_alloc_obj`
+and `sprout_alloc_closure` stay plain calls (step 2). The other wrappers inline it by size or keep
+a call.
 `sprout_alloc_closure` keeps its zero-fill of the environment (`tests/c_runtime/container_words.c`
 pins it).
 
@@ -407,7 +411,6 @@ path.
   - `compiler-internals.md`: a span is open between collections, and `youngmap` and the counts lag
     behind until it closes;
   - `gates.md`: the new CI shard;
-  - `cross-tu-inlining-v0.md` §2, if step 2 keeps `always_inline`: the alloc entries are gated;
   - `gc-stage2-v0.md` §6 premise 12 ("the cursors only move forward"): a close moves the main cursor
     back to `hp`, over granules no one else was handed;
   - comments above `slotmap_set`, on `SproutRegion.youngmap` ("set at allocation"), on
@@ -507,12 +510,10 @@ names win by more than their min–max range.
    `dict_update_int` faster.~~ Landed; the VM gate is in
    `bench/alloc_span/results-2026-12-12-vm-design-vs-stage1.txt`, re-run on the landing base in
    `results-2026-12-12-vm-master-vs-stage1.txt`.
-2. **Inlining A/B.** `sprout_alloc_obj` and `sprout_alloc_closure` with and without
+2. ~~**Inlining A/B.** `sprout_alloc_obj` and `sprout_alloc_closure` with and without
    `always_inline`, with binary sizes. Keep it only if `wp` wins by more than the range and the
-   self-compile binary grows by less than 25%. If kept, add an inline gate modelled on
-   `scripts/ctor_tag_fold_check.sh`: link through the script with `-S -emit-llvm`, require that no
-   `@main.*` function calls `@sprout_alloc_obj` or `@sprout_alloc_closure`, and that at least one
-   calls the slow path (the positive witness, as that script's `VACUOUS` check).
+   self-compile binary grows by less than 25%.~~ Done: removed; it won on `wp` but grew the binary
+   85% (§5.1, `bench/alloc_span/results-2026-12-13-vm-inline-vs-noinline.txt`), so no inline gate.
 3. **Stage 1b** (§5.2), behind `SPROUT_GC_SPANS`, with premises 8.1b. It rewrites
    `bad_fl_tail_take_unlisted` in `tests/c_runtime/holes_check.c`, which assumes tail-first reuse,
    and the two tests of premise 3. The claim is §1's eager-vs-nospan column. RSS is reported with
