@@ -2504,7 +2504,7 @@ static void* sprout_alloc_obj_raw(int arity, const char* ctx) {
  * nfields == 0 delegates to sprout_make0, which interns every nullary ctor by
  * tag; allocating a fresh object per nullary construction would regress the
  * allocation rate of anything that builds lists or Maybes in a loop. */
-__attribute__((always_inline)) long long sprout_alloc_obj(long long tag, long long nfields) {
+long long sprout_alloc_obj(long long tag, long long nfields) {
   /* Unconditional, so the header write below needs no arity check of its own. */
   if (nfields < 0 || nfields > SPROUT_MAX_OBJ_ARITY) {
     fprintf(stderr, "[sprout] sprout_alloc_obj: arity %lld out of 0..%d range\n",
@@ -2535,7 +2535,7 @@ static long long sprout_make_registered_obj(int arity, long long tag, long long 
   return sprout_ptr_word(payload);
 }
 
-__attribute__((always_inline)) long long sprout_alloc_closure(long long size, long long arity) {
+long long sprout_alloc_closure(long long size, long long arity) {
   if (size < 0) sprout_fail("sprout_alloc_closure: size must be >= 0");
   if (arity < 0) sprout_fail("sprout_alloc_closure: arity must be >= 0");
   if ((unsigned long long)arity > SPROUT_CLOSURE_ARITY_MASK)

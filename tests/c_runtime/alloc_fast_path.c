@@ -19,9 +19,14 @@
  *                      The workload reaches the exact-class tail lists, the overflow cursor, large
  *                      objects and holes after collections; _minor runs with minor collections and
  *                      GENCHECK on, _major with them off.
+ *   collect_due_obj, collect_due_closure — with the heap count at the threshold, the next
+ *                      sprout_alloc_obj / sprout_alloc_closure collects before it allocates.  A
+ *                      second call, with the threshold out of reach, collects nothing.
  *   bad_obj_arity_256, bad_obj_arity_neg — sprout_alloc_obj aborts with the range message with
  *                      HDRCHECK off: its check is unconditional, since the fused header write has
  *                      none of its own.
+ *   bad_closure_size_neg, bad_closure_arity_neg, bad_closure_arity_big — sprout_alloc_closure
+ *                      fails with its message.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -316,6 +321,34 @@ static int placement_major(void) {
   return placement(0);
 }
 
+/* Warm the heap so the main cursor has room, then set the threshold to the current count. */
+static void arm_threshold(void) {
+  alloc_small_mix(100);
+  g_gc_threshold = g_managed_heap_count;
+}
+
+static int collect_due_obj(void) {
+  arm_threshold();
+  const long long cycles0 = g_gc_cycle_count;
+  sprout_alloc_obj(TAG, FIELDS);
+  check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_obj collects when the threshold is reached");
+  g_gc_threshold = g_managed_heap_count + 1000000;
+  sprout_alloc_obj(TAG, FIELDS);
+  check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the threshold");
+  return g_failed;
+}
+
+static int collect_due_closure(void) {
+  arm_threshold();
+  const long long cycles0 = g_gc_cycle_count;
+  sprout_alloc_closure(16, 0);
+  check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_closure collects when the threshold is reached");
+  g_gc_threshold = g_managed_heap_count + 1000000;
+  sprout_alloc_closure(16, 0);
+  check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the threshold");
+  return g_failed;
+}
+
 static int bad_obj_arity_256(void) {
   sprout_alloc_obj(TAG, 256);
   return 0;
@@ -323,6 +356,21 @@ static int bad_obj_arity_256(void) {
 
 static int bad_obj_arity_neg(void) {
   sprout_alloc_obj(TAG, -1);
+  return 0;
+}
+
+static int bad_closure_size_neg(void) {
+  sprout_alloc_closure(-8, 0);
+  return 0;
+}
+
+static int bad_closure_arity_neg(void) {
+  sprout_alloc_closure(16, -1);
+  return 0;
+}
+
+static int bad_closure_arity_big(void) {
+  sprout_alloc_closure(16, (long long)SPROUT_CLOSURE_ARITY_MASK + 1);
   return 0;
 }
 
@@ -335,8 +383,13 @@ static const AllocCase k_cases[] = {
   { "hooks_debug_alloc",  hooks_debug_alloc,  "SPROUT_DEBUG_ALLOC" },
   { "placement_minor",    placement_minor,    NULL },
   { "placement_major",    placement_major,    NULL },
+  { "collect_due_obj",    collect_due_obj,    NULL },
+  { "collect_due_closure", collect_due_closure, NULL },
   { "bad_obj_arity_256",  bad_obj_arity_256,  NULL },
   { "bad_obj_arity_neg",  bad_obj_arity_neg,  NULL },
+  { "bad_closure_size_neg", bad_closure_size_neg, NULL },
+  { "bad_closure_arity_neg", bad_closure_arity_neg, NULL },
+  { "bad_closure_arity_big", bad_closure_arity_big, NULL },
 };
 
 int main(int argc, char** argv) {
