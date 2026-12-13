@@ -75,10 +75,16 @@ fn main() -> Unit !{IO} =
     short_selective <- definition_text("product", "import math.int (product)\n")
     long_qualified <- definition_text("mi.product", "import stdlib.math.int as mi\n")
     unlistable <- definition_text_unlistable("mi.product", "import math.int as mi\n")
-    run_suite("lsp_driver", cases(short_qualified, short_selective, long_qualified, unlistable))
+    # A selective import of a label or class binds its operations or methods too.
+    through_label <- definition_text("expect", "import stdlib.test (Test)\n")
+    through_class <- definition_text("encode_json", "import stdlib.json (JsonEncode)\n")
+    label_not_imported <- definition_text("expect", "import stdlib.test (expect_eq)\n")
+    run_suite("lsp_driver", cases(short_qualified, short_selective, long_qualified, unlistable,
+      through_label, through_class, label_not_imported))
 
 fn cases(short_qualified: String, short_selective: String, long_qualified: String,
-         unlistable: String) -> Vec TestCase = [
+         unlistable: String, through_label: String, through_class: String,
+         label_not_imported: String) -> Vec TestCase = [
     # parse_content_length
     check_eq("parse_content_length: valid header",
       lsp.parse_content_length("Content-Length: 42"), Just(42)),
@@ -245,5 +251,11 @@ fn cases(short_qualified: String, short_selective: String, long_qualified: Strin
     check_eq("a short and a `stdlib.` spelling find the same file",
       short_qualified, long_qualified),
     check_eq("go-to-definition finds nothing when the stdlib root cannot be listed",
-      unlistable, "")
+      unlistable, ""),
+    check_eq("go-to-definition finds an operation through its imported label",
+      string.contains("/test.sprout", through_label), true),
+    check_eq("go-to-definition finds a method through its imported class",
+      string.contains("/json.sprout", through_class), true),
+    check_eq("go-to-definition finds no operation when only another name was imported",
+      label_not_imported, "")
   ]

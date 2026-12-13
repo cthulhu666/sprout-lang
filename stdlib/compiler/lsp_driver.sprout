@@ -404,12 +404,13 @@ fn handle_hover(id: json.Json, params: json.Json, state: LspState) -> Unit !{IO}
 # Go to definition
 #
 # The word under the cursor is resolved to a declaring module, that module's source is
-# read, and `compiler.declaration_position` finds the declaration. Three cases:
+# read, and `compiler.declaration_position` finds the declaration. Four cases:
 #
 #   gfx.draw_frame  — qualified. The part before the last dot is an import alias (or a
 #                     module name imported without one); the rest is the member.
 #   greeting        — bare, declared in another module by a selective import.
 #   top_fn          — bare, declared in this document.
+#   expect          — bare, an operation or method of a label or class a selective import named.
 #
 # Locals, parameters and pattern bindings are OUT OF SCOPE: nothing records their
 # positions, and inventing an answer would send the cursor somewhere wrong, which is
@@ -472,6 +473,29 @@ fn definition_in_module(module_name: String, member: String, state: LspState) ->
   in Just(location_json(uri_for_path(path),
        pos.line, pos.column))
 
+# `name` as a member of one of `owners` in `module_name`: the operation of an imported label,
+# the method of an imported class.
+fn definition_owned_in_module(module_name: String, name: String, owners: List String, state: LspState) -> Maybe json.Json !{IO} =
+  let Just roots = lsp_module_roots(state) else Nothing
+      Just path = module_loader.resolve_module_path(source.ModuleName(module_name), roots) else Nothing
+      Ok module_src = fs.read_text(path) else Nothing
+      Just pos = compiler.declaration_position_owned(module_src, name, owners) else Nothing
+  in Just(location_json(uri_for_path(path),
+       pos.line, pos.column))
+
+# The first selective import whose listed label or class declares `name` as a member.
+fn definition_through_owner(specs: List module_loader.ImportSpec, name: String, state: LspState) -> Maybe json.Json !{IO} =
+  match specs with
+  | Nil -> Nothing
+  | Cons spec rest ->
+      match spec with
+      | module_loader.ImportSelective module_name names _ ->
+          match definition_owned_in_module(module_name, name, names, state) with
+          | Just location -> Just(location)
+          | Nothing -> definition_through_owner(rest, name, state)
+      | module_loader.ImportAlias _ _ _ -> definition_through_owner(rest, name, state)
+      | module_loader.ImportOpen _ _ _ -> definition_through_owner(rest, name, state)
+
 # A qualified name, resolved through the importing document's own import list.
 # Split at the LAST dot: the qualifier is normally an alias, which is never dotted. It is
 # dotted only when the word spells a module's full name (`stdlib.string.trim`), which the
@@ -487,7 +511,7 @@ fn definition_bare(word: String, src: String, uri: String, state: LspState) -> M
       Just(location_json(uri, pos.line, pos.column))
   | Nothing ->
       match module_for_selected_name(module_loader.collect_imports(src), word) with
-      | Nothing -> Nothing
+      | Nothing -> definition_through_owner(module_loader.collect_imports(src), word, state)
       | Just module_name -> definition_in_module(module_name, word, state)
 
 export fn definition_for_word(word: String, src: String, uri: String, state: LspState) -> Maybe json.Json !{IO} =

@@ -139,6 +139,28 @@ export fn declaration_position(src: String, name: String) -> Maybe source.Source
       match prog with
       | ast.Program decls _ -> find_decl_pos(decls, name)
 
+# A selective import of a label or class binds its operations or methods too, so `name`
+# counts only when its declaration also introduces one of `owners` (the names the import
+# listed). A plain fn that shares the name does not introduce an owner and does not match.
+fn decl_introduces_owned(d: ast.Decl, name: String, owners: List String) -> Bool =
+  list_member(name, ast.scope_names_all(ast.decl_value_scopes(d)))
+    && any(\o -> list_member(o, ast.decl_type_names(d)), owners)
+
+fn find_decl_pos_owned(decls: List ast.Decl, name: String, owners: List String) -> Maybe source.SourcePos =
+  match decls with
+  | Nil -> Nothing
+  | Cons d rest ->
+      if decl_introduces_owned(d, name, owners) then Just(ast.decl_pos(d))
+      else find_decl_pos_owned(rest, name, owners)
+
+# Where `name` is declared in `src` as a member of one of `owners`, or Nothing.
+export fn declaration_position_owned(src: String, name: String, owners: List String) -> Maybe source.SourcePos =
+  match lex_parse(source.strip_headers(src)) with
+  | LexParseFail _ -> Nothing
+  | LexParseOk prog ->
+      match prog with
+      | ast.Program decls _ -> find_decl_pos_owned(decls, name, owners)
+
 # compile_source_with_roots: like compile_source but also resolves imports.
 # Accepts raw source (with module/import header).
 # stdlib_root is the filesystem root for stdlib.* module resolution; extra_roots are

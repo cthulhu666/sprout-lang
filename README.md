@@ -83,6 +83,7 @@ Implemented but not yet in the spec: green-task concurrency with channels and
 | [`http_web_server`](./examples/http_web_server.sprout) | Routes and logging middleware on `stdlib.http_server` |
 | [`concurrent_fetch`](./examples/concurrent_fetch.sprout) | Three tasks in one scope finish in the time of the slowest |
 | [`linear_resources`](./examples/linear_resources.sprout) | A handle the compiler makes you release exactly once |
+| [`effect_handlers`](./examples/effect_handlers.sprout) | One `Log` effect, handled once to print and once to record |
 | [`wrap_typed_money`](./examples/wrap_typed_money.sprout) | Zero-cost distinct types for account ids and cents |
 | [`existential_shapes`](./examples/existential_shapes.sprout) | A user-defined interface used as a trait object |
 | [`json_demo`](./examples/json_demo.sprout) | Parsing and printing JSON |
@@ -178,7 +179,8 @@ write `range_down(5, 1)`
   holds labels or one effect variable, not both: `!{IO, e}` is rejected, and so is an
   inferred type that needs it (spec §7 rule 8). Open effect rows are not supported, so a
   handler function cannot pass other effects through
-  ([effect-handlers-v0.md](./docs/effect-handlers-v0.md) §11).
+  ([effect-handlers-v0.md](./docs/effect-handlers-v0.md) §11). A task body is `!{IO}`, so a
+  label does not cross `task_spawn` or `with_scope`.
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
 - **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`), and a
   lambda body cannot be a multi-statement `do` block.

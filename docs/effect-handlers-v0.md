@@ -1,8 +1,9 @@
 # Effect handlers (v0)
 
-Status: **design, not implemented.** Drafted 2026-11-29 from sprout-lang#927. Supersedes §1–10 of
+Status: **landed** (§10, S0 to S7). Drafted 2026-11-29 from sprout-lang#927. Supersedes §1–10 of
 `docs/effect-system-handlers-draft.md`; that draft's §11 (the abortive `exn` effect) stays where it
-is and is out of scope here. Nothing below is normative until the spec changes of §10 land.
+is and is out of scope here. The spec (§5.5a, §8.7) is normative; this doc is the rationale, and
+§11 lists what is still open.
 
 **Runtime addition** (§8): five runtime functions over a per-task handler list (AGENTS.md
 "Builtin vs Stdlib" 4–6).
@@ -2605,7 +2606,9 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S4 `handle`~~ | **Landed** (#1010, #1013, #1020). Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3: §6.4's borrowed captures, the operand-consumes-a-lent-value error, the `local` parameter in a branch | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
 | S5 runtime and codegen | §7, §8; `just linux-smoke`. Lands over several PRs: S5-1 (done) has §8's runtime, the five declares and the frame layout; S5-2a (done) the IR ops; S5-2b (done) translation, with the gate open and every branch masked; S5-2c (done) the tail-call pins, cost arm, `-O2` run and smoke shape; S5-3 (done) the unmasked branch; S5-4a (done) the task and GC tests (`tests/stdlib/test_effect_tasks.spr`, `tests/gc_gen/effect_masked_chain.spr`); S5-4b (done) the cost probe (`bench/effects_perform/`, §7) | below |
 | ~~S6 `Test`~~ | **Landed** (#1028). `effect Test` (one operation, `expect(c: TestCase)`), the `expect_eq`/`expect_true`/`expect_false`/`expect_approx` wrappers, `run_tests` and `run_tests_cases` in `stdlib/test.sprout`, beside the old API; `suite_report` is the pure report `run_suite` shares | `tests/stdlib/test_test_effect.spr`; `tests/conformance/type_error/test_effect_unhandled.spr` |
-| S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
+| ~~S7 tooling and docs~~ | **Landed** (#PR). Go-to-definition on a bare operation or method imported through its label or class (`compiler.declaration_position_owned`); hover on an operation pinned by test; `examples/effect_handlers.sprout`; `docs/idiomatic-sprout.md` §"Keep per-call-tree state in an effect"; README limits | `tests/stdlib/compiler/test_lsp_driver.spr`, `test_definition_lookup.spr`, `test_repl_handle_row.spr` |
+
+`ide/` has no syntax highlighting by design (`docs/ide-v0.md` non-goals), so it needs no change for `effect` and `handle`. The IntelliJ lexer already lexes them (`editors/intellij/.../SproutLexer.kt`, `KEYWORDS`).
 
 S5's tests landed: ~~a value-returning operation; nested handlers of one label; a branch performing
 its own label; a tail call in a masked branch's body; a lambda through a specialised `list_fold`;

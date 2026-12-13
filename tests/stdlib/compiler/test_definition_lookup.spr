@@ -57,6 +57,11 @@ fn found(name: String) -> Bool =
   | Nothing -> false
   | Just _ -> true
 
+fn owned_line(name: String, owners: List String) -> Int =
+  match compiler.declaration_position_owned(fixture(), name, owners) with
+  | Nothing -> 0
+  | Just pos -> pos.line
+
 fn check_line(state: TestState, label: String, name: String, expected: Int) -> Unit !{IO} =
   assert_true(state, label ++ " (line " ++ int_to_string(line_of(name)) ++ ")",
     line_of(name) == expected)
@@ -89,6 +94,14 @@ fn main() -> Unit !{IO} =
     # An effect's label and its operations resolve to the effect.
     check_line(state, "effect", "Gfx", 22)
     check_line(state, "effect operation", "draw", 22)
+
+    # --- a member found through the label or class an import named ---
+    assert_true(state, "an operation is found through its label", owned_line("draw", vec_to_list(["Gfx"])) == 22)
+    assert_true(state, "a class method is found through its class", owned_line("shout", vec_to_list(["Shout"])) == 13)
+    assert_true(state, "an unrelated owner list finds nothing", owned_line("draw", vec_to_list(["Shout", "Colour"])) == 0)
+    assert_true(state, "an empty owner list finds nothing", owned_line("draw", Nil) == 0)
+    assert_true(state, "a plain fn is not a member of any owner",
+      owned_line("top_fn", vec_to_list(["Gfx", "Shout", "top_fn"])) == 0)
 
     # --- the negative, and the header-stripping property ---
     assert_true(state, "an undeclared name has no position", found("nope") == false)

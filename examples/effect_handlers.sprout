@@ -1,0 +1,46 @@
+module examples.effect_handlers
+
+# An effect gives a whole call tree one capability without threading it through every
+# signature. `review` and what it calls log with `log(...)`; the type says `!{Log}`;
+# `main` decides what a log does by choosing a handler. Nothing is passed down.
+#
+# Run:
+#   mise exec -- just run examples/effect_handlers.sprout
+
+effect Log
+  fn log(msg: String) -> Unit
+
+type Order = (id: Int, qty: Int, price: Int)
+
+let approval_limit: Int = 100
+
+fn check_order(o: Order) -> Unit !{Log} =
+  if o.qty * o.price > approval_limit then log(`order ${o.id} needs approval`)
+  else log(`order ${o.id} is approved`)
+
+# `list_each` takes an effect-polymorphic step, so the `Log` of `check_order` becomes
+# the `Log` of `review`. No logger argument passes through `list_each`.
+fn review(orders: List Order) -> Unit !{Log} =
+  list_each(check_order, orders)
+
+fn print_log(orders: List Order) -> Unit !{IO} =
+  handle review(orders) with Log
+  | log(msg) -> print("log: " ++ msg)
+
+fn record_log(orders: List Order, seen: Ref (List String)) -> Unit !{IO} =
+  handle review(orders) with Log
+  | log(msg) ->
+      do
+        so_far <- ref_read(seen)
+        ref_write(seen, Cons(msg, so_far))
+
+fn main() -> Unit !{IO} =
+  do
+    let orders = [Order(id = 1, qty = 2, price = 10), Order(id = 2, qty = 30, price = 5)]
+    print_log(orders)
+
+    seen <- ref_new(Nil)
+    record_log(orders, seen)
+    messages <- ref_read(seen)
+    print(`recorded ${list_length(messages)} messages`)
+    list_each(\m -> print("  " ++ m), list_reverse(messages))

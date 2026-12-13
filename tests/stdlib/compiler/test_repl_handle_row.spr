@@ -21,15 +21,24 @@ fn effect_source() -> String =
     ++ "\n"
     ++ "fn plain(n: Int) -> Int = n\n"
 
+# A label with a nullary and a one-argument operation, for the hover checks.
+fn hover_source() -> String =
+  "effect Gfx\n"
+    ++ "  fn frames() -> Int\n"
+    ++ "  fn draw(x: Int) -> Unit\n"
+
 let handled_question: String = "handle frames() with Gfx\n  | frames() -> 3"
 let performed_question: String = "frames()"
 let pure_operand_question: String = "handle plain(3) with Gfx\n  | frames() -> 3"
 
 # The question's type as `:type` shows it, or `ERR` when the question does not check.
-fn asked(expr: String, sr: source.StdlibRoot, cache: bundler.LoadEnv) -> String !{IO} =
-  match compiler.type_of_expr_in_source(effect_source(), compiler.source_entry_path, expr, sr, Nil, cache) with
+fn asked_in(src: String, expr: String, sr: source.StdlibRoot, cache: bundler.LoadEnv) -> String !{IO} =
+  match compiler.type_of_expr_in_source(src, compiler.source_entry_path, expr, sr, Nil, cache) with
   | Just text -> text
   | Nothing -> "ERR"
+
+fn asked(expr: String, sr: source.StdlibRoot, cache: bundler.LoadEnv) -> String !{IO} =
+  asked_in(effect_source(), expr, sr, cache)
 
 fn main() -> Unit !{IO} =
   do
@@ -47,4 +56,18 @@ fn main() -> Unit !{IO} =
 
     pure_operand <- asked(pure_operand_question, sr, cache)
     assert_true(state, "a handle over a pure operand has no type", pure_operand == "ERR")
+
+    # Hovering an operation shows its type and the label it performs. `contains` keeps these
+    # independent of how the label is qualified.
+    bare_op <- asked_in(hover_source(), "frames", sr, cache)
+    assert_true(state, "a nullary operation shows its result and label",
+      string.contains("Int", bare_op) && string.contains("Gfx", bare_op))
+
+    one_arg_op <- asked_in(hover_source(), "draw", sr, cache)
+    assert_true(state, "an operation with an argument shows an arrow and its label",
+      string.contains("->", one_arg_op) && string.contains("Gfx", one_arg_op))
+
+    imported_op <- asked_in("import stdlib.test (Test)\n", "expect", sr, cache)
+    assert_true(state, "an operation imported through its label shows its types",
+      string.contains("TestCase", imported_op) && string.contains("Test}", imported_op))
     summary(state)
