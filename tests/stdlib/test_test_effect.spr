@@ -1,0 +1,60 @@
+import stdlib.test (Test, check_eq, check_true, check_false, check_approx, expect, run_tests, suite_report)
+
+# `stdlib.test`'s `Test` effect (docs/effect-handlers-v0.md §1, §10 S6): a suite performs
+# `expect` wherever it checks, and `run_tests` handles the suite and prints one report.
+
+# A helper whose row is only `Test`.
+fn check_pair(a: Int, b: Int) -> Unit !{Test} =
+  do
+    expect(check_eq("pair sum", a + b, 7))
+    expect(check_eq("pair product", a * b, 12))
+
+fn each_expect(xs: List Int) -> Unit !{Test} =
+  list_each(\x -> expect(check_true("positive " ++ int_to_string(x), x > 0)), xs)
+
+fn fold_step(acc: Int, x: Int) -> Int !{Test} =
+  do
+    expect(check_true("running total " ++ int_to_string(x), acc + x >= x))
+    acc + x
+
+fn fold_expect(xs: List Int) -> Int !{Test} =
+  list_fold(\ (acc, x) -> fold_step(acc, x), 0, xs)
+
+fn range_expect(n: Int) -> Unit !{Test} =
+  range_each(\i -> expect(check_true("index " ++ int_to_string(i), i <= n)), 0..n)
+
+# Assertions next to a `Ref`: the row is `{IO, Test}`.
+fn with_state() -> Unit !{IO, Test} =
+  do
+    r <- ref_new(0)
+    ref_write(r, 41)
+    v <- ref_read(r)
+    expect(check_eq("ref value", v + 1, 42))
+
+fn failing_report() -> String =
+  suite_report("sample", [check_eq("ok", 1, 1), check_eq("bad", 2, 3), check_true("also ok", true)])
+
+fn passing_report() -> String =
+  suite_report("sample", [check_eq("ok", 1, 1)])
+
+fn suite() -> Unit !{IO, Test} =
+  do
+    expect(check_eq("plain eq", 1 + 2, 3))
+    expect(check_eq("string eq", "a" ++ "b", "ab"))
+    expect(check_true("plain true", 2 > 1))
+    expect(check_false("plain false", 1 > 2))
+    expect(check_approx("plain approx", 0.1 + 0.2, 0.3, 0.0001))
+    check_pair(3, 4)
+    each_expect([1, 2, 3])
+    let total = fold_expect([1, 2, 3, 4])
+    expect(check_eq("fold result", total, 10))
+    range_expect(3)
+    with_state()
+    expect(check_eq("passing report",
+      passing_report(),
+      "PASS: ok\nsample: 1 passed, 0 failed\nSUITE PASSED"))
+    expect(check_eq("failing report",
+      failing_report(),
+      "PASS: ok\nFAIL: bad (expected 3, got 2)\nPASS: also ok\nsample: 2 passed, 1 failed\nSUITE FAILED"))
+
+fn main() -> Unit !{IO} = run_tests("test effect", \_ -> suite())

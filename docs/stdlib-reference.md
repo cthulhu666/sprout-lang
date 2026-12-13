@@ -1042,6 +1042,26 @@ These helpers follow the current sequencing style rule: use `do` for
 multi-step `IO` and mixed `IO` plus `Maybe`/`Result` flows, and keep
 `after(...)` only for trivial single-step convenience.
 
+## stdlib.test
+
+Unit-test framework (in `stdlib/test.sprout`). The justfile runner passes a suite only if it exits
+0 and prints a `SUITE PASSED` line; both entry points below print the same report.
+
+- `TestCase` — one check's label, verdict and failure detail. Built by
+  `check_eq(label, actual, expected)` (`where Eq a, ToString a`), `check_true(label, c)`,
+  `check_false(label, c)`, `check_approx(label, actual, expected, eps)` and
+  `check_approx2(label, (x, z), ex, ez, eps)`
+- `run_suite(name, cases: Vec TestCase) -> Unit !{IO}` — for a flat list of pure checks
+- `suite_report(name, cases: List TestCase) -> String` — the pure report `run_suite` prints: a
+  `PASS:`/`FAIL:` line per case, `name: N passed, M failed`, then `SUITE PASSED` or `SUITE FAILED`
+- `effect Test` with one operation, `expect(c: TestCase) -> Unit` — records a check from any code
+  whose row holds `Test`, including a lambda passed to `list_each`, `list_fold` or `range_each`
+- `run_tests(name, suite: Unit -> Unit !{IO, Test}) -> Unit !{IO}` — handles `suite(())` with
+  `Test`, then prints `suite_report` of the cases in the order they were expected. A suite that
+  also performs another effect needs a handler function of its own (effect-handlers-v0.md §6.3)
+- `TestState`, `new_state`, `assert_eq`, `assert_true`, `assert_false`, `summary` — the older
+  effectful form; prefer the above
+
 ## stdlib.time
 
 Time module (in `stdlib/time.sprout`) — two clocks that are **not**

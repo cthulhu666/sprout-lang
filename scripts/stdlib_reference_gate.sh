@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 DOC=docs/stdlib-reference.md
-UNDOCUMENTED=" args bits http_middleware mutable process repl rng stamped task template test version "
+UNDOCUMENTED=" args bits http_middleware mutable process repl rng stamped task template version "
 
 fail=0
 for file in stdlib/*.sprout; do

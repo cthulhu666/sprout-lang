@@ -1,0 +1,1 @@
+Executable entrypoint `main` performs `Test`, which nothing handles — handle it inside `main` (`Test` is `stdlib.test`'s effect: write it through `stdlib.test`'s import alias, or import it by name); write `fn main() -> Unit !{IO}`, or `fn main() -> Int !{IO}` to set the process exit code

@@ -1,0 +1,7 @@
+module main
+
+import stdlib.test (check_true, expect, run_tests)
+
+# test_effect_unhandled.spr with `run_tests` handling the suite.
+
+fn main() -> Unit !{IO} = run_tests("one", \_ -> expect(check_true("one", true)))
