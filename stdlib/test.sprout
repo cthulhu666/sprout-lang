@@ -8,7 +8,11 @@ import stdlib.math (abs)
 # Design mirrors HUnit (Haskell) and hspec: Eq a for the equality check,
 # ToString a for failure messages — two orthogonal constraints at the call site.
 #
-# Usage pattern:
+# Three runners: `run_suite` over pure `check_*` values, `run_tests` over the
+# `Test` effect (both further down), and the `TestState` API here. The section
+# above `TestCase` says which to pick.
+#
+# TestState usage:
 #
 #   import stdlib.test (TestState, new_state, assert_eq, assert_true,
 #                       assert_false, summary)
@@ -101,12 +105,10 @@ export fn summary(state: TestState) -> Unit !{IO} =
 # TOTAL, while the `==` operator is IEEE. So `check_eq("", nan, nan)` PASSES where
 # `nan == nan` is false. That is the intended split, not a leak.
 #
-# Use the effectful TestState API above only when producing the actual value
-# needs IO (e.g. a Ref-backed capture sink, channels) — those cases can't be a
-# pure `TestCase`.
-#
 # Which to pick: `run_suite` for a flat list of pure checks; `run_tests` (below)
-# when assertions sit inside effectful code or lambdas; `TestState` is legacy.
+# when assertions sit inside effectful code or lambdas, a `Ref` or a channel
+# included. `TestState` is for checks inside a task body (`task_spawn`,
+# `with_scope`), whose `!{IO}` row cannot hold `Test`.
 #
 #   import stdlib.test (Test, expect_eq, run_tests)
 #
@@ -171,16 +173,20 @@ fn case_fail_count(acc: Int, c: TestCase) -> Int =
   match c with
   | TestCase _ passed _ -> if passed then acc else acc + 1
 
+# One pass over the cases: failures, total, and the lines in reverse.
+fn report_step(acc: (Int, Int, List String), c: TestCase) -> (Int, Int, List String) =
+  let (fails, total, lines) = acc
+  in (case_fail_count(fails, c), total + 1, Cons(case_line(c), lines))
+
 # The whole report as one string: a PASS/FAIL line per case in order, then
 # "name: N passed, M failed" and the SUITE PASSED/FAILED verdict the justfile
-# runner checks for. Pure, so a test can check the FAILED text itself. The case lines are
-# joined once, so the report is linear in the number of cases.
+# runner checks for. Pure, so a test can check the FAILED text itself. One fold, one
+# reverse and one join, so the report is linear in the number of cases.
 export fn suite_report(name: String, cases: f TestCase) -> String where Foldable f =
-  let fails = fold(case_fail_count, 0, cases)
-      passed = count(\_ -> true, cases) - fails
-      lines = list_reverse(fold(\ (acc, c) -> Cons(case_line(c), acc), Nil, cases))
+  let (fails, total, rev_lines) = fold(report_step, (0, 0, Nil), cases)
       verdict = if fails > 0 then "SUITE FAILED" else "SUITE PASSED"
-  in mconcat(lines) ++ `${name}: ${int_to_string(passed)} passed, ${int_to_string(fails)} failed\n${verdict}`
+      summary_line = `${name}: ${int_to_string(total - fails)} passed, ${int_to_string(fails)} failed\n${verdict}`
+  in concat_all(list_reverse(rev_lines)) ++ summary_line
 
 # Print `suite_report` in a single print, so output survives buffered capture.
 export fn run_suite(name: String, cases: Vec TestCase) -> Unit !{IO} =
@@ -219,7 +225,8 @@ fn collect_cases(seen: Ref (List TestCase), suite: Unit -> Unit !{IO, Test}) -> 
         ref_write(seen, Cons(c, cases))
 
 # The cases `suite` expects, in order. `run_tests` prints `suite_report` of exactly this list;
-# it is exported so a test can check the order and the report text without printing.
+# it is exported so a test can check the order and the report text without printing. The
+# report prints once the suite returns, so a suite that traps prints no case lines.
 export fn run_tests_cases(suite: Unit -> Unit !{IO, Test}) -> List TestCase !{IO} =
   do
     seen <- ref_new(Nil)
