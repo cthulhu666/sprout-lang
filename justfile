@@ -84,6 +84,13 @@ bench-opt pass="spec": bootstrap-from-seed
 bench-keep-alive: bootstrap-from-seed
   bash bench/http_keep_alive/bench.sh
 
+# Cost of a perform on compiled Sprout, one row per path (docs/effect-handlers-v0.md §7):
+# `just bench-effects-perform [rounds]`; in the Linux container, `just linux-run bench-effects-perform`.
+# Checks the emitted IR of each path first. NOT a gate — wall-clock numbers.
+[group('dev')]
+bench-effects-perform rounds="5": bootstrap-from-seed
+  SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash bench/effects_perform/bench.sh {{rounds}}
+
 # Quiet-machine compiler A/B on a throwaway GCE VM: `just bench-vm <base-ref> <head-ref>`.
 # Creates a VM, runs scripts/bench_vm_remote.sh on it, always deletes it. NOT a gate (wall-clock
 # numbers, bills the cloud). Needs BENCH_PROJECT, BENCH_ACCOUNT, BENCH_ZONE: docs/bench-vm.md.

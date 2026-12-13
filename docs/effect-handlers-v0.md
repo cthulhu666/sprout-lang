@@ -2442,12 +2442,35 @@ design emits; an ordinary closure call would add one.
 | Rejected in D4: generic get/set of the head, save at every perform with a GC root | 4.3–4.9 |
 
 For a branch that performs a label the two ways to save cost about the same; the mask row was
-measured with a C array standing in for the frame's save slots. The design's gain is in the first
-perform row: an `IO`-only branch saves nothing, about 2 ns less than saving at every perform. An
-operation whose result is boxed (`Maybe`, a record) boxes on every perform: the unboxed worker
-return applies only to a call matched directly (`docs/try-propagate-v0.md` §5), not to a call
-through a code pointer. S5's probe re-measures on compiled Sprout, a `Maybe`-returning operation
-and a large handler included, on macOS and Linux.
+measured with a C array standing in for the frame's save slots. In those C figures the design's
+gain is in the first perform row: an `IO`-only branch saves nothing, about 2 ns less than saving
+at every perform. An operation whose result is boxed (`Maybe`, a record) boxes on every perform:
+the unboxed worker return applies only to a call matched directly (`docs/try-propagate-v0.md` §5),
+not to a call through a code pointer.
+
+S5-4b re-measured on compiled Sprout (`bench/effects_perform/`, `just bench-effects-perform`;
+2026-12-13, Apple M3 Pro, `-O2`, runtime as a separate translation unit, best of 5; Linux is an
+aarch64 container on the same machine; per call, loop included — the empty loop is 0.32 ns on
+macOS and 0.41 on Linux). Full table, IR check and reading:
+`bench/results-2026-12-13-effects-perform.md`.
+
+| Path | macOS ns | Linux ns |
+|---|---:|---:|
+| Direct call to a C extern | 0.98 | 1.18 |
+| Closure call, arity-checked | 2.55 | 2.54 |
+| Perform, unmasked branch | 2.40 | 2.59 |
+| Perform, masked branch (its label perform not taken) | 5.61 | 6.08 |
+| Perform, masked branch that performs an outer label | 7.41 | 7.79 |
+| `Maybe`-returning operation, unmasked branch | 10.93 | 11.58 |
+| Perform into a 200-operation handler | 2.60 | 2.51 |
+| Perform past 4 / 16 frames of other labels | 4.86 / 10.22 | 5.43 / 12.41 |
+
+A perform costs the same as a closure call: the arity check it skips is under the noise. Masking
+adds 3.2 ns on macOS, more than the 0.8–2.3 ns the C microbenchmark implied, so the unmasked
+branch (S5-3) saves 3.2 ns per perform. The C rows put its gain over a save at every perform at
+about 2 ns; that alternative is not re-measured. The frame's size does not matter (200 operations
+cost the same as one), the lookup costs 0.5–0.7 ns per frame it walks past, and a boxed result
+adds 8.5 ns.
 
 ## 8. Runtime addition
 
@@ -2574,7 +2597,7 @@ refreshes `formal/spec-snapshot/` in the same commit, with the model change
 | ~~S3b-1 `effect` declarations~~ | **Landed** (#1001). §6.15 items 1–12: the declaration (token, layout, parser, AST, formatter, lint, tree-sitter), the label namespace and operations in the bundler, labels in an unnamed module, operations checked as externs are, private labels, cell roots, class-method rows, interface v17's effect table, the codegen gate, the `check_ok/` corpus. Labels reach types only through inferred rows | §6.15's S3b-1 tests; census |
 | ~~S3b-2 written labels~~ | **Landed** (#1006). §6.15 items 13–17: rule 9 lifted, labels resolved and checked canonical, the unknown-effect error in resolution, `main`, externs, class methods, the instance-under-class rule (delivered by #996's check). Labels in the Lean model are its stage 4b (`docs/lean-model-v0.md`) | §6.15's S3b-2 tests; §6.5's shapes with a label |
 | ~~S4 `handle`~~ | **Landed** (#1010, #1013, #1020). Parser, layout (`with` followed by a label), formatter, tree-sitter, typed AST, typing (§6.3–6.4) with the group solve and the report after it, §6.8's handler errors. S4-1 has the syntax end to end, the typed node, §6.8's branch errors and the branch capture check, with the label left in the row (§6.8 note). S4-2 stage 2a: §6.3's solve (`unifier.solve_handles`) and its three errors on function groups; stage 2b: the same solve over an instance method, a top-level `let` and a question, each a group of one, with the report after it. S4-3: §6.4's borrowed captures, the operand-consumes-a-lent-value error, the `local` parameter in a branch | parser tests; conformance success and failure, including a sibling `handle` reached through a `Ref` and a mutually recursive group, each in both orders |
-| S5 runtime and codegen | §7, §8; `just linux-smoke`. Lands over several PRs: S5-1 (done) has §8's runtime, the five declares and the frame layout; S5-2a (done) the IR ops; S5-2b (done) translation, with the gate open and every branch masked; S5-2c (done) the tail-call pins, cost arm, `-O2` run and smoke shape; S5-3 (done) the unmasked branch; S5-4a (done) the task and GC tests (`tests/stdlib/test_effect_tasks.spr`, `tests/gc_gen/effect_masked_chain.spr`); S5-4b the cost probe | below |
+| S5 runtime and codegen | §7, §8; `just linux-smoke`. Lands over several PRs: S5-1 (done) has §8's runtime, the five declares and the frame layout; S5-2a (done) the IR ops; S5-2b (done) translation, with the gate open and every branch masked; S5-2c (done) the tail-call pins, cost arm, `-O2` run and smoke shape; S5-3 (done) the unmasked branch; S5-4a (done) the task and GC tests (`tests/stdlib/test_effect_tasks.spr`, `tests/gc_gen/effect_masked_chain.spr`); S5-4b (done) the cost probe (`bench/effects_perform/`, §7) | below |
 | S6 `Test` | `effect Test` and `run_tests` in `stdlib/test.sprout`, beside the old API | a test file using it |
 | S7 tooling and docs | IDE (`analysis_service_driver`, `ide/`), `docs/idiomatic-sprout.md`, README limits | IDE suite |
 
@@ -2586,7 +2609,7 @@ and called inside a second handler; a self and a mutual tail call inside a `hand
 nested branch; two tasks with different handlers interleaving through `task_yield`; a
 `scope_cancel` drop while parked inside a branch; a `handle` inside a `with_timeout` body~~
 (`tests/stdlib/test_effect_tasks.spr`, in `just test-stress`); ~~an `-O2` run~~
-(`just o2-codegen-smoke`). Open: the cost probe (S5-4b).
+(`just o2-codegen-smoke`); ~~the cost probe~~ (`bench/effects_perform/`, §7).
 
 A library that moves its state into an effect adds the label to the row of every function on a path
 to a perform; call sites do not change.
