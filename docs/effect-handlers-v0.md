@@ -33,7 +33,7 @@ What this case needs that the draft does not give:
    here: its goal 4 and §4.4 put rows in phase 1, its §9 puts them in phase 3.
 3. **An effect variable bound to a row.** Draw code calls `list_fold`, `list_each` and
    `range_each` with lambdas that draw. If `!{e}` cannot bind `{IO, Gfx}`, every such call is
-   rejected. `Test` needs the same: `list_each(\x -> assert_eq(...), xs)`.
+   rejected. `Test` needs the same: `list_each(\x -> expect_eq(...), xs)`.
 4. **A cheap perform.** A frame makes a few thousand draws.
 
 The draft also has a soundness gap. Its codegen (§6) treats `k()` as "return from the branch",

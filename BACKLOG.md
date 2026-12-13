@@ -2112,12 +2112,12 @@ deferral happened, not for current behaviour. Still open:
   library keep per-call-tree state (e.g. an immediate-mode graphics layer) without a context
   argument, and a `Test` effect. S0 to S6 landed (§10). Stage left: S7, the IDE,
   `docs/idiomatic-sprout.md` and the README.
-- [ ] `P3` **`main`'s unhandled-label error gives hints that cannot fix it.**
-  `types.entry_main_label_error` appends `main_signature_hint` (write `fn main() -> Unit !{IO}`,
-  which `main` may already declare) and `reach_notes` (name the label through an import alias),
-  but a label other than `IO` can never be in `main`'s row: the only fix is a `handle` inside
-  `main` (for `stdlib.test`, `run_tests`). Drop both hints for that message and update the `.err`
-  files that pin it (`tests/conformance/type_error/test_effect_unhandled.err` among them).
+- [ ] `P3` **`main`'s unhandled-label error repeats a signature `main` already has.**
+  `types.entry_main_label_error` always appends `main_signature_hint` ("write
+  `fn main() -> Unit !{IO}`"). That is the fix when `main` writes the label (`!{Gfx}`), but noise
+  when `main` already declares `!{IO}` and only its body performs the label
+  (`tests/conformance/type_error/test_effect_unhandled.spr`). Append it only when the written
+  signature is wrong; keep `reach_notes`, which a `handle … with L` inside `main` needs.
 - [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit
   LLVM DWARF from codegen behind `--debug`, then use `lldb`/`gdb` as the UI — every `TypedExpr`
   already carries a `SourcePos`. M1: DWARF emission + a 4th IR section + the flag wired through,
