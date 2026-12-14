@@ -1292,7 +1292,9 @@ more than once; rename one, or use `_` for the one you do not read". So are
 repeats a name already bound by the type head or an earlier `exists`; rename one". `_` binds
 nothing and may repeat, as in a `fn` parameter list (§5.1): `type T _ _ = | C (Int)` is
 accepted. The rule covers an ADT, a record (§5.6.4), a `wrap` (§5.6.1) and a `type alias`
-(§5.6.2), and reports at the declaration.
+(§5.6.2), and reports at the declaration. `_` is not a type: writing it where a type goes (a
+field, a signature, an alias) is a compile error, "unknown type `_` in `<decl>`: nothing in scope
+declares that name".
 
 A constructor carries at most **255 fields**; exceeding it is a compile error
 naming the constructor. Records share the ceiling (§5.6.3). The limit is the

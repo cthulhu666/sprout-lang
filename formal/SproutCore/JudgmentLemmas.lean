@@ -301,7 +301,7 @@ theorem Program.fieldsOk_of_check {p : Program} (h : p.fieldsOkB = true) : p.Fie
   intro n ps cs hmem c fs hc
   simp only [Program.fieldsOkB, List.all_eq_true] at h
   have h1 := h _ hmem
-  simp only [List.all_eq_true] at h1
+  simp only at h1
   exact h1 _ hc
 
 /-- No type declaration, no `main`, and every declaration in the groups: the program is typed. -/

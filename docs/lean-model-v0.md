@@ -229,15 +229,18 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   covers the scrutinee on its own). A pattern binding a name twice (`dup-binder`) and a `fn`
   naming a parameter twice (`dup-param`, `_` excepted) are rejected on both sides (spec §5.5,
   §5.1), as is a `type` declaring a type parameter twice (`dup-param`, `_` excepted, spec §5.6;
-  the model has no `exists`, so the rule's existential half is the compiler's alone). A field
-  naming `_` (`type T _ = | C (_)`) is rejected on both sides (`unbound-tyvar`; spec §5.6: "`_`
-  binds nothing"; the compiler: "unknown type `_`"), in `fieldTy` and in `Program.ctorFields`. A
-  pattern is checked by the checker only: `match` has no judgment rule yet, and a lambda takes one
-  parameter in the model. An unknown type name in a signature is refused by the bundler, though
-  §5.6 calls that position unvalidated, so the generator never writes one. It is a `BACKLOG.md`
-  entry. Written
-  types are kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation
-  that applies a type to the wrong number of arguments is rejected.
+  the model has no `exists`, so the rule's existential half is the compiler's alone). `_` is not a
+  type: a field (`type T _ = | C (_)`) or a signature (`fn f(x: _) -> Int`) that writes it is
+  rejected on both sides (spec §5.6; the compiler: "unknown type `_`"; the checker: `unbound-tyvar`
+  in a field, `unknown-type` in a signature or annotation), by `fieldTy` and `elabTy` and by
+  `Ty.elab`, which `Program.ctorFields` and every signature and annotation rule read through.
+  Patterns, constructors and `match` have judgment rules (`PatOk`, `HasType.ctor`,
+  `HasType.matchE` over `ArmsTy`; 2c-1), but the soundness proof T2 still excludes ADTs
+  (`Expr.Surf`, `Decl.Surf`; 2c-4), and a lambda takes one parameter in the model. An unknown
+  type name in a signature is refused by the bundler, though §5.6 calls that position
+  unvalidated, so the generator never writes one. It is a `BACKLOG.md` entry. Written types are
+  kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation that
+  applies a type to the wrong number of arguments is rejected.
 
   Variance shapes: spec §7 rule 8 reads each parameter's variance from the fields, and the compiler
   does the same (`stdlib/compiler/variance.sprout`), so the allowlist holds no `variance-*` entry
@@ -478,7 +481,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        under `Marks.toPair` (`genMarks_fieldTy`), so a checker pass is a judgment pass
        (`Program.step_conv`); `MarkTab.fix` with its fuel and early exit is `2 × parameters`
        passes (`fixG_eq_iterN`), as `Program.marksFrom` is. It rests on distinct type parameters
-       (`type T a a` is rejected, spec §5.6) and on no field naming `_`.
+       (`type T a a` is rejected, spec §5.6); that `_` is not a type is in `Ty.elab` and
+       `fieldTy`, not a premise.
      - **2c-3.** Invariants: `Table.WF` and its preservation by `checkPat`, `inferArms`,
        `.matchE`, `.ctor` and `elabTy` on `.adt`, proved without widening `Expr.Src` or
        `Expr.Surf`.

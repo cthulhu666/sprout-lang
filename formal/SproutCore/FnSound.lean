@@ -49,8 +49,11 @@ mutual
 theorem Ty.elab_noSk {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).noSk = true) :
     ∀ (t r : Ty), t.elab T σ = some r → r.noSk = true
   | .named s, r, h => by
-    simp only [Ty.elab, Option.some.injEq] at h
-    subst h; exact hσ s
+    simp only [Ty.elab] at h
+    split at h
+    · cases h
+    · simp only [Option.some.injEq] at h
+      subst h; exact hσ s
   | .int, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .bool, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .str, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
@@ -99,8 +102,13 @@ mutual
 theorem Ty.elab_inst (ts : List Ty) {T : Table} {σ : String → Ty} :
     ∀ (t r : Ty), t.elab T σ = some r → t.elab T (fun v => Ty.inst ts (σ v)) = some (Ty.inst ts r)
   | .named s, r, h => by
-    simp only [Ty.elab, Option.some.injEq] at h
-    subst h; rfl
+    simp only [Ty.elab] at h
+    split at h
+    · cases h
+    · rename_i hs
+      simp only [Option.some.injEq] at h
+      subst h
+      simp [Ty.elab, hs]
   | .int, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .bool, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .str, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl

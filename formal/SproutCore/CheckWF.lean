@@ -1461,7 +1461,10 @@ theorem elabTy_wp (tab : Table) (f : String → Ty) (g : Nat) : ∀ (t : Ty) (Q 
     (∀ x, Ty.WF s.sz g (f x)) → Ty.WF s.sz g t →
     (∀ r s', s' = s → Ty.WF s.sz g r → Q r s') → Wp (elabTy tab f t) Q s
   | .named x, Q, s, hf, _, h => by
-    unfold elabTy; exact Wp.pure' (h _ _ rfl (hf x))
+    unfold elabTy
+    split
+    · exact Wp.reject' _ _
+    · exact Wp.pure' (h _ _ rfl (hf x))
   | .tup ts, Q, s, hf, ht, h => by
     unfold elabTy
     refine Wp.bind (elabTyList_wp tab f g ts _ s hf (Ty.WF_tup.mp ht) ?_)
