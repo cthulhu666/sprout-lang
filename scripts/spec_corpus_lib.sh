@@ -28,10 +28,11 @@ call_pairs() {
 }
 
 # <off.defs> <on.defs> <on.ll> -> prints each added define the rules reject, one per line.
+#   - a name with `$spec_`: allowed when its base (text before `$spec_`) is a pass-off define.
+#     Decided by this arm only, so it runs first: a clone of a lifted function is checked too.
 #   - `__sprout_ir_*` (lambdas, eta and op wrappers, handler branches, unresolved-dict thunks): allowed;
 #     ast_to_ir names all of them from one counter, so a wrapper the pass removes renumbers the rest.
-#   - a name with `$spec_`: allowed when its base (text before `$spec_`) is a pass-off define.
-#     Decided by this arm only.
+#     It runs before the worker arm: a branch for an operation named `…worker` ends in `_worker`.
 #   - `X_worker` (CPR follows tail calls, so a clone's worker gives the plain fn X one): allowed
 #     when X is in both the off and the on IR, and `X_worker` is called from a `$spec_` define
 #     or from an `_worker` already allowed (fixpoint, so chains work).
@@ -65,8 +66,8 @@ spec_added_rejects() {
   while IFS= read -r n; do
     [ -n "$n" ] || continue
     case "$n" in
-      __sprout_ir_*) continue ;;
       *'$spec_'*) grep -qxF -- "${n%%\$spec_*}" "$off" && continue ;;
+      __sprout_ir_*) continue ;;
       *_worker) grep -qxF -- "$n" "$w/ok" && continue ;;
     esac
     printf '%s\n' "$n"

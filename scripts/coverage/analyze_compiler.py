@@ -122,7 +122,7 @@ lines = []
 lines.append(f"COMPILER (instrumented compiler process, all `just test` invocations)")
 lines.append(f"  function-level (emitted named fns+instance methods, variants collapsed): {T['cov']}/{T['fns']} = {pct(T['cov'],T['fns'])}")
 lines.append(f"  IR-instruction-weighted: {T['cov_instrs']}/{T['instrs']} = {pct(T['cov_instrs'],T['instrs'])}")
-lines.append(f"  block-level (all IR blocks incl. lambdas, eta thunks): {T['bcov']}/{T['blocks']} = {pct(T['bcov'],T['blocks'])}")
+lines.append(f"  block-level (all IR blocks incl. lifted __sprout_ir_* fns): {T['bcov']}/{T['blocks']} = {pct(T['bcov'],T['blocks'])}")
 lines.append(f"  lambdas entered: {T['lam_cov']}/{T['lam']}")
 lines.append(f"  source fns never emitted into the compiler binary (dead from main): {T['not_emitted']} (of which executed in test binaries: {T['ne_test_exec']})")
 if test_exec is not None:

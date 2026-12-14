@@ -31,6 +31,8 @@ Denominator rules (compiler and stdlib):
 
 Reports also give instruction-weighted and block figures. Block % runs low: sancov counts every IR
 block, including the failure and unreachable blocks the compiler emits for exhaustive matches.
+Block figures include each lifted `__sprout_ir_*` function (lambda, wrapper, handler branch, thunk)
+under the module of the nearest source function that refers to it.
 
 ## Run
 

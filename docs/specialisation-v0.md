@@ -355,7 +355,7 @@ code compares through `Ord`/`Eq`.
   - `print` is `ToString`-constrained, so most goldens move and the diff is too large to read
     (`docs/gates.md` §Golden IR). `just spec-corpus-check --off-golden-ref <pre-flip>` checks
     instead: pass-off IR equals all 75 old goldens; every added define is a `$spec_` copy of an
-    existing function or a renumbered lifted `__sprout_ir_*` function; no removed define is still referenced;
+    existing function or a renumbered lambda/eta wrapper; no removed define is still referenced;
     the 64 programs of `tests/spec_corpus_run.txt` print and exit the same on and off. The 64
     goldens that changed are exactly the files with a copy.
   - `just gate` and `just asan-self-compile` pass.
