@@ -1,0 +1,128 @@
+module main
+
+import stdlib.string as string
+
+# A branch with a `handle` in it gets an adapter twin: it calls the boxed branch and repacks the
+# result as a CPR worker does. Values, Nothing and Err included, must agree with the same
+# computation done directly, also under SPROUT_GC_STRESS=1.
+
+effect E1
+  fn m1(x: Int) -> Maybe Int
+
+effect E2
+  fn m2(x: Int) -> Maybe Int
+
+effect E3
+  fn m3(x: Int) -> Maybe Int
+
+effect R1
+  fn r1(x: Int) -> Result String Int
+
+effect R2
+  fn r2(x: Int) -> Result String Int
+
+effect Lg
+  fn lg(x: Int) -> Int
+
+effect E4
+  fn m4(x: Int) -> Maybe Int
+
+effect E5
+  fn m5(x: Int) -> Maybe String
+
+fn pack(v: Int) -> Maybe Int = if v <= 0 then Nothing else Just(v)
+
+fn u1(x: Int) -> Int !{E1} =
+  match m1(x) with
+  | Just (v) -> v
+  | Nothing -> 0
+
+fn u2(x: Int) -> Int !{E2} =
+  match m2(x) with
+  | Just (v) -> v
+  | Nothing -> 0
+
+fn u3(x: Int) -> Int !{E3} =
+  match m3(x) with
+  | Just (v) -> v
+  | Nothing -> 0
+
+# Three levels: each handle sits in the branch of the one before.
+fn nest(n: Int) -> Int =
+  handle u1(n) with E1
+  | m1(x) ->
+      pack((handle u2(x) with E2
+            | m2(y) ->
+                pack((handle u3(y) with E3
+                      | m3(z) -> if z < 0 then Nothing else Just(z * 2)) - 5)) - 1)
+
+fn direct(n: Int) -> Int = if n >= 4 then 2 * n - 6 else 0
+
+fn nest_sum(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else nest_sum(i + 1, n, acc + nest(i))
+
+fn direct_sum(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else direct_sum(i + 1, n, acc + direct(i))
+
+fn ur1(x: Int) -> String !{R1} =
+  match r1(x) with
+  | Ok (v) -> `ok ${to_string(v)}`
+  | Err (e) -> `err ${e}`
+
+fn ur2(x: Int) -> Int !{R2} =
+  match r2(x) with
+  | Ok (v) -> v
+  | Err (_) -> -1
+
+# An Err flows out of the inner handler and the outer branch builds another.
+fn rnest(n: Int) -> String =
+  handle ur1(n) with R1
+  | r1(x) ->
+      let v = (handle ur2(x) with R2
+               | r2(y) -> if y < 0 then Err("neg") else Ok(y * 3))
+      in if v < 0 then Err("inner-failed " ++ int_to_string(x)) else Ok(v + 1)
+
+fn u4(x: Int) -> Int !{E4} =
+  match m4(x) with
+  | Just (v) -> v
+  | Nothing -> 0
+
+fn both(n: Int) -> Int !{E4, Lg} = u4(n) + lg(1)
+
+# The branch performs `lg`, so it is masked; the adapter relies on the boxed branch to unmask.
+fn mnest(n: Int) -> Int =
+  handle (handle both(n) with E4
+          | m4(x) ->
+              let w = lg(x)
+              in pack((handle u2(w) with E2
+                       | m2(y) -> pack(y * 2 - 1)) + w)) with Lg
+  | lg(x) -> x + 100
+
+fn u5(x: Int) -> Int !{E5} =
+  match m5(x) with
+  | Just (s) -> string.length(s)
+  | Nothing -> -1
+
+# A heap payload through the adapter.
+fn snest(n: Int) -> Int =
+  handle u5(n) with E5
+  | m5(x) ->
+      let s = (handle u2(x) with E2
+               | m2(y) -> pack(y))
+      in if s <= 0 then Nothing else Just("val-" ++ int_to_string(s))
+
+fn direct_s(n: Int) -> Int = if n <= 0 then -1 else string.length("val-" ++ int_to_string(n))
+
+fn snest_sum(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else snest_sum(i + 1, n, acc + snest(i))
+
+fn direct_s_sum(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else direct_s_sum(i + 1, n, acc + direct_s(i))
+
+fn main() -> Unit !{IO} = do
+  print(`nest ${to_string(nest(-1))} ${to_string(nest(0))} ${to_string(nest(2))} ${to_string(nest(3))} ${to_string(nest(4))} ${to_string(nest(10))}`)
+  print(`nest sum ${to_string(nest_sum(0, 20000, 0) == direct_sum(0, 20000, 0))}`)
+  print(`result ${rnest(-2)} | ${rnest(0)} | ${rnest(3)}`)
+  print(`masked ${to_string(mnest(5))} ${to_string(mnest(-200))} ${to_string(mnest(0))}`)
+  print(`string ${to_string(snest(7))} ${to_string(snest(0))} ${to_string(snest(123))}`)
+  print(`string sum ${to_string(snest_sum(0, 20000, 0) == direct_s_sum(0, 20000, 0))}`)
