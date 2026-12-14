@@ -1,0 +1,6 @@
+nest 0 0 0 0 2 14
+nest sum true
+result err inner-failed -2 | ok 1 | ok 10
+masked 415 101 400
+string 5 -1 7
+string sum true

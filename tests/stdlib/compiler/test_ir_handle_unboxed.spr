@@ -52,6 +52,10 @@ fn count_of(hay: String, needle: String) -> Int =
   | Nothing -> 0
   | Just i -> 1 + count_of(string.drop(i + string.length(needle), hay), needle)
 
+# The `define` lines that name `needle`; a call to the same function does not count.
+fn defines_of(ir: String, needle: String) -> Int =
+  list_length(list_filter(\l -> string.starts_with("define ", l) && has(l, needle), string.split("\n", ir)))
+
 # The boxed branch of `op`, and its twin.
 fn branch_of(ir: String, op: String) -> String = function_at(ir, "_" ++ op ++ "(i64 %p$env$")
 fn twin_of(ir: String, op: String) -> String = function_at(ir, "_" ++ op ++ "_worker(i64 %p$env$")
@@ -121,6 +125,46 @@ let src: String =
   "  let m = Just(Rec(n, base)) in\n" ++
   "  handle use_k(n) with Ek\n  | mk(x) -> if x < 0 then Nothing else m\n" ++
   "fn main() -> Int !{IO} = run_a(1) + run_b(2) + (match run_c(3) with | Just(v) -> v | Nothing -> 0) + run_m(4) + run_n(5) + run_w(1) + run_em(6) + run_r(7) + run_k(8, 9)\n"
+
+# Three handles, each inside the branch of the one before, every operation performed under `match`.
+# A branch with a `handle` in it is lifted once boxed and once as an adapter twin that calls the
+# boxed one; re-translating the body for the twin would lift the inner branches again, doubling
+# the code per level.
+let nest_src: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "effect E1\n  fn m1(x: Int) -> Maybe Int\n" ++
+  "effect E2\n  fn m2(x: Int) -> Maybe Int\n" ++
+  "effect E3\n  fn m3(x: Int) -> Maybe Int\n" ++
+  "fn pack(v: Int) -> Maybe Int = if v <= 0 then Nothing else Just(v)\n" ++
+  "fn u1(x: Int) -> Int !{E1} = match m1(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn u2(x: Int) -> Int !{E2} = match m2(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn u3(x: Int) -> Int !{E3} = match m3(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn nest(n: Int) -> Int =\n" ++
+  "  handle u1(n) with E1\n" ++
+  "  | m1(x) -> pack(handle u2(x) with E2\n" ++
+  "                  | m2(y) -> pack(handle u3(y) with E3\n" ++
+  "                                  | m3(z) -> if z < 0 then Nothing else Just(z * 2)))\n" ++
+  "fn main() -> Int !{IO} = nest(4)\n"
+
+# An eligible operation no `match` performs gets no twin and no frame word for one; the same
+# effect's operation that a `match` performs does. A perform bound by `let` and then matched is
+# not a `match` over a perform.
+let dead_src: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "effect Eu\n  fn mu(x: Int) -> Maybe Int\n" ++
+  "fn whole_u(x: Int) -> Maybe Int !{Eu} = mu(x)\n" ++
+  "fn bound_u(x: Int) -> Int !{Eu} = let r = mu(x) in match r with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_u(n: Int) -> Int = match (handle whole_u(n) with Eu\n  | mu(x) -> Just(x)) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_bu(n: Int) -> Int = handle bound_u(n) with Eu\n  | mu(x) -> Just(x)\n" ++
+  "effect Ep\n  fn pa(x: Int) -> Maybe Int\n  fn pb(x: Int) -> Maybe Int\n" ++
+  "fn use_pa(x: Int) -> Int !{Ep} = match pa(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn whole_pa(x: Int) -> Maybe Int !{Ep} = pa(x)\n" ++
+  "fn whole_pb(x: Int) -> Maybe Int !{Ep} = pb(x)\n" ++
+  "fn use_both(n: Int) -> Int !{Ep} =\n" ++
+  "  use_pa(n) + (match whole_pb(n) with | Just(v) -> v | Nothing -> 0) + (match whole_pa(n) with | Just(v) -> v | Nothing -> 0)\n" ++
+  "fn run_p(n: Int) -> Int = handle use_both(n) with Ep\n" ++
+  "  | pa(x) -> Just(x)\n  | pb(x) -> Nothing\n" ++
+  "fn main() -> Int !{IO} = run_u(1) + run_bu(2) + run_p(3)\n"
 
 fn main() -> Unit !{IO} =
   do
@@ -194,5 +238,42 @@ fn main() -> Unit !{IO} =
     assert_true(state, "the frame holds two code pointers and the capture",
                 has(fn_of(ir, "run_k"), "@sprout_alloc_closure(i64 56, i64 0)"))
     assert_true(state, "a match perform over a Maybe of a record is unboxed", performs_unboxed(fn_of(ir, "use_k")))
+
+    # Nested handles: each branch is lifted once boxed and once as a twin, however deep.
+    nest <- get_ir_or_msg(nest_src)
+    assert_true(state, "nested program compiles", !string.starts_with("ERROR", nest))
+    assert_true(state, "the outer branch is lifted once", defines_of(nest, "_m1(i64 %p$env$") == 1)
+    assert_true(state, "the middle branch is lifted once", defines_of(nest, "_m2(i64 %p$env$") == 1)
+    assert_true(state, "the inner branch is lifted once", defines_of(nest, "_m3(i64 %p$env$") == 1)
+    assert_true(state, "each branch has one twin",
+                defines_of(nest, "_m1_worker(i64 %p$env$") == 1 && defines_of(nest, "_m2_worker(i64 %p$env$") == 1
+                && defines_of(nest, "_m3_worker(i64 %p$env$") == 1)
+    let adapter = twin_of(nest, "m1")
+    assert_true(state, "a branch with a handle has a twin returning i128", has(adapter, "ret i128"))
+    assert_true(state, "the adapter calls the boxed branch", has(adapter, "call i64 @__sprout_ir_branch_") && has(adapter, "_m1("))
+    assert_true(state, "the adapter holds no copy of the inner handle's frame",
+                !has(adapter, "@sprout_alloc_closure(") && !has(adapter, "@sprout_handler_push("))
+    assert_true(state, "the adapter repacks the boxed result", has(adapter, "@sprout_tag(") && has(adapter, "wrepack_hit_"))
+    assert_true(state, "the boxed branch keeps the inner frame", has(branch_of(nest, "m1"), "@sprout_handler_push("))
+    assert_true(state, "a branch without a handle keeps its full twin",
+                has(twin_of(nest, "m3"), "ret i128") && !has(twin_of(nest, "m3"), "call i64 @__sprout_ir_branch_")
+                && !has(twin_of(nest, "m3"), "@sprout_alloc_obj"))
+
+    # A twin exists only for an operation some `match` performs.
+    dead <- get_ir_or_msg(dead_src)
+    assert_true(state, "dead-twin program compiles", !string.starts_with("ERROR", dead))
+    assert_true(state, "an eligible op no match performs has no twin", !has(dead, "_mu_worker(i64 %p$env$"))
+    assert_true(state, "its frame has no twin word (4 + 1 words)",
+                has(fn_of(dead, "run_u"), "@sprout_alloc_closure(i64 40, i64 0)")
+                && has(fn_of(dead, "run_bu"), "@sprout_alloc_closure(i64 40, i64 0)"))
+    assert_true(state, "its performs stay boxed", !performs_unboxed(fn_of(dead, "whole_u")) && performs_boxed(fn_of(dead, "whole_u")))
+    assert_true(state, "an op performed under match has a twin", has(dead, "_pa_worker(i64 %p$env$"))
+    assert_true(state, "the unmatched op of the same effect has none", !has(dead, "_pb_worker(i64 %p$env$"))
+    assert_true(state, "only the matched op takes a twin word (4 + 2 + 1 words)",
+                has(fn_of(dead, "run_p"), "@sprout_alloc_closure(i64 56, i64 0)"))
+    assert_true(state, "the matched op performs at the twin word after every boxed one",
+                performs_unboxed(fn_of(dead, "use_pa")) && has(fn_of(dead, "use_pa"), "i64 6\n"))
+    assert_true(state, "a whole-result perform of the matched op stays boxed",
+                performs_boxed(fn_of(dead, "whole_pa")) && !performs_unboxed(fn_of(dead, "whole_pa")))
 
     summary(state)

@@ -209,8 +209,13 @@ branches mask.
 
 **Unboxed twins.** An operation whose declared result is a known ADT whose constructors each hold
 at most one field (`fits_two_words` over `adt_ctors_of_typeexpr`: `Maybe`, `Result`, an enum; not a
-tuple, not a wider record) has `OpInfo.unboxed`, set once in `build_effect_tables` and read by every
-later site, so the frame, the perform and the branch cannot disagree on the ABI. Its branch is lifted twice: `__sprout_ir_branch_N_op` returning the boxed `i64`,
+tuple, not a wider record) and that some `match` performs has `OpInfo.unboxed`, set once in
+`effect_op_infos_from` and read by every later site, so the frame, the perform and the branch
+cannot disagree on the ABI. `new_prog_env` builds the tables twice: first with every eligible
+operation, then `matched_perform_ops` (a shape-only scan for `match op(..)` with arms
+`all_arms_simple_width2` and `arms_have_ctor_anchor` accept; it ignores shadowing, so it can only
+over-collect) names the operations to keep. An operation no `match` performs has no twin and no
+frame word. Its branch is lifted twice: `__sprout_ir_branch_N_op` returning the boxed `i64`,
 and `__sprout_ir_branch_N_op_worker` returning the `i128` of a CPR worker (tag low, payload high),
 translated by `translate_tail_unboxed` as a top-level fn's `_worker` is. A tail `Just`/`Nothing`
 packs in place, a tail call to a top-level fn with a worker chains to `@g_worker`, anything else is
@@ -218,6 +223,12 @@ built boxed and repacked. `build_worker_plan` adds the tail callees of every suc
 worker set, which is what the twin chains against (translation ⊆ collection). A masked twin unmasks
 before every `IRRetUnboxed2`, after `ux_rewrite_worker` has made them all; the chained call then has
 the unmask between it and the return, so it is not a tail call.
+
+A branch with a `handle` anywhere in its body (`contains_handle`) is not translated again: lifting
+the body a second time lifts the inner branches a second time, and the code doubles per nesting
+level. Its twin is an adapter with the same name and signature that calls `@<branch>` and repacks
+the boxed result with `emit_repack_arms`, as a worker's catch-all does. It neither masks nor
+unmasks, since the boxed branch does, and it chains to no worker, so `scan_handle_branch` skips it.
 
 A `match op(..)` whose arms `all_arms_simple_width2` and `arms_have_ctor_anchor` accept lowers to
 `IRPerformUnboxed2` (`perform_match_target`): the frame lookup of `IRPerform`, a `call i128` through
