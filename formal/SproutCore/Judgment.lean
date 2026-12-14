@@ -58,9 +58,11 @@ about, to show the two agree.
   same variances.
 * **The table.** `Program.table` is the judgment's reading of the `type` declarations, in source
   order: each type's parameter count, constructors and variances, each constructor's fields read
-  through `Ty.elab` with the `i`-th parameter as `.gen i`. A field `Ty.elab` refuses, or one that
-  names a variable the parameter list does not bind, leaves its constructor with no fields in the
-  table, and `Program.FieldsOk` says none does; `Program.Typed` requires it (spec §5.6).
+  through `Ty.elab` with the `i`-th parameter as `.gen i`. A field `Ty.elab` refuses, one that
+  names a variable the parameter list does not bind, or one that names `_` (which binds nothing)
+  leaves its constructor with no fields in the table, and `Program.FieldsOk` says none does;
+  `Program.Typed` requires it (spec §5.6). `TableBridge.lean` proves the checker's table is this
+  one (`checkTypes_table`).
 * **Kinds.** `Ty.elab` reads a declared type only when the table declares it and the written
   arguments are its parameter count (spec §5.6, §8.5.1; Core has no higher kinds), so every written
   type, in a signature, an annotation or a field, is judged. A program without `type` declarations
@@ -745,9 +747,10 @@ def Program.kinds (p : Program) : Table :=
 /-- spec §5.6: the field types of a constructor of the type with parameters `ps`, as the declaration
 writes them, read at the kinds `p.kinds` with the `i`-th parameter as `.gen i`. A type variable the
 parameter list does not bind is no field ("A lowercase type variable the parameter list does not
-bind … is a compile error"), nor is a type `Ty.elab` refuses. -/
+bind … is a compile error", and "`_` binds nothing"), nor is a type `Ty.elab` refuses. -/
 def Program.ctorFields (p : Program) (ps : List String) (fs : List Ty) : Option (List Ty) :=
-  if (Ty.varsList fs).all (ps.contains ·) then
+  -- spec §5.6: "`_` binds nothing", so a field naming `_` is not read either
+  if (Ty.varsList fs).all (fun v => v != "_" && ps.contains v) then
     Ty.elabList p.kinds (fun v => .gen (ps.idxOf v)) fs
   else none
 

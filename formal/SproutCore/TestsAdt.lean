@@ -417,6 +417,19 @@ def typeWildParamsTwice : Program := ⟨[.typeD "T" ["_", "_"] [("C", [.int])]]�
 
 #guard accepts typeWildParamsTwice
 
+/-- `type T _ = | C (_)`: `_` binds nothing, so a field cannot name it (spec §5.6). Compiler:
+rejects in the bundler (`bundle:`, "unknown type `_`"), which the oracle counts a harness
+error. -/
+def wildField : Program := ⟨[.typeD "T" ["_"] [("C", [.named "_"])]]⟩
+
+#guard rejectKey wildField == "unbound-tyvar"
+
+/-- `type T a = | C (_)`: no parameter is `_` to bind. Compiler: rejects in the bundler, as
+`wildField`. -/
+def wildFieldNoParam : Program := ⟨[.typeD "T" ["a"] [("C", [.named "_"])]]⟩
+
+#guard rejectKey wildFieldNoParam == "unbound-tyvar"
+
 /-- `type T a b = | C(a)`: distinct parameters are fine.
 Compiler: accepts (`type_error/dup_type_param_adt.fixed`). -/
 def typeParamsDistinct : Program := ⟨[.typeD "T" ["a", "b"] [("C", [.named "a"])]]⟩
@@ -732,6 +745,7 @@ def all : List (String × Program) := [
   ("patMismatch", patMismatch), ("armMismatch", armMismatch), ("patScope", patScope),
   ("armIO", armIO), ("inferredScrut", inferredScrut), ("listLen", listLen), ("dupCtor", dupCtor),
   ("typeParamsTwice", typeParamsTwice), ("typeWildParamsTwice", typeWildParamsTwice),
+  ("wildField", wildField), ("wildFieldNoParam", wildFieldNoParam),
   ("typeParamsDistinct", typeParamsDistinct),
   ("fnNamedCtor", fnNamedCtor), ("unknownField", unknownField), ("freeVarField", freeVarField),
   ("fieldArity", fieldArity), ("sigMany", sigWith (.adt "Maybe" [.int, .int])),
