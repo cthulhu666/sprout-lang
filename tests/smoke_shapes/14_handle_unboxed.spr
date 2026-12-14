@@ -1,0 +1,30 @@
+no_prelude
+
+# `no_prelude` is here for GOLDEN SIZE, not semantics. See `01_noparam.spr`.
+#
+# Pins the IR for a perform whose result fits a CPR worker's two words: the frame holds the boxed
+# branch, then its unboxed twin (`__sprout_ir_branch_N_find_worker`, returning i128), then the
+# captures. `match find(..)` calls the twin through the frame (`call i128`) and splits the tag and
+# payload, so no `Some` is built at the perform. The twin chains to `@lookup_worker`. The
+# behavioural counterpart is `tests/conformance/run/handle_unboxed_*.spr`.
+
+extern fn print_str(s: String) -> Unit !{IO}
+extern fn int_to_string(n: Int) -> String
+
+type Opt = | None | Some (Int)
+
+effect Table
+  fn find(k: Int) -> Opt
+
+fn lookup(k: Int, base: Int) -> Opt = if k < 0 then None else Some(k + base)
+
+fn total(k: Int) -> Int !{Table} =
+  match find(k) with
+  | Some v -> v
+  | None -> 0
+
+fn run(base: Int) -> Int =
+  handle (total(2) + total(-1)) with Table
+  | find(k) -> lookup(k, base)
+
+fn main() -> Unit !{IO} = print_str(int_to_string(run(40)))

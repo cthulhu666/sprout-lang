@@ -1,0 +1,85 @@
+module main
+
+import stdlib.string as string
+
+# A branch that hands back a Maybe it did not build in place: a call to a top-level fn, a
+# parameter, a let-bound value. Payloads that live on the heap (a record of Doubles, a String) must
+# survive the collections the branch and the loop trigger, and agree with the same loop calling
+# the producers directly.
+
+type Pose = Pose Double Double Double Double Double Double Double
+
+effect Draw
+  fn bone(i: Int) -> Maybe Pose
+  fn label(i: Int) -> Maybe String
+  fn echo(m: Maybe Int) -> Maybe Int
+  fn bound(i: Int) -> Maybe Int
+
+fn mk_i(x: Int) -> Maybe Int = if x < 0 then Nothing else Just(x + 1)
+
+fn mk_pose(i: Int) -> Maybe Pose =
+  if i < 0 then Nothing else Just(Pose(to_double(i), 1.0, 2.0, 3.0, 4.0, 5.0, 6.0))
+
+fn mk_label(i: Int) -> Maybe String =
+  if i < 0 then Nothing else Just("bone-" ++ int_to_string(i))
+
+fn pose_sum(p: Pose) -> Double =
+  match p with
+  | Pose a b c d e f g -> a + b + c + d + e + f + g
+
+fn walk_pose(i: Int, n: Int, acc: Double) -> Double !{Draw} =
+  if i >= n then acc
+  else
+    match bone(i - 2) with
+    | Just (p) -> walk_pose(i + 1, n, acc + pose_sum(p))
+    | Nothing -> walk_pose(i + 1, n, acc)
+
+fn direct_pose(i: Int, n: Int, acc: Double) -> Double =
+  if i >= n then acc
+  else
+    match mk_pose(i - 2) with
+    | Just (p) -> direct_pose(i + 1, n, acc + pose_sum(p))
+    | Nothing -> direct_pose(i + 1, n, acc)
+
+fn walk_label(i: Int, n: Int, acc: Int) -> Int !{Draw} =
+  if i >= n then acc
+  else
+    match label(i - 1) with
+    | Just (t) -> walk_label(i + 1, n, acc + string.length(t))
+    | Nothing -> walk_label(i + 1, n, acc)
+
+fn direct_label(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc
+  else
+    match mk_label(i - 1) with
+    | Just (t) -> direct_label(i + 1, n, acc + string.length(t))
+    | Nothing -> direct_label(i + 1, n, acc)
+
+fn use_echo(m: Maybe Int) -> Int !{Draw} =
+  match echo(m) with
+  | Just (v) -> v
+  | Nothing -> -1
+
+fn use_bound(i: Int) -> Int !{Draw} =
+  match bound(i) with
+  | Just (v) -> v
+  | Nothing -> -1
+
+fn small() -> String !{Draw} =
+  `pose ${to_string(walk_pose(0, 6, 0.0))} label ${to_string(walk_label(0, 12, 0))} echo ${to_string(use_echo(Just(5)))} ${to_string(use_echo(Nothing))} bound ${to_string(use_bound(3))} ${to_string(use_bound(200))} ${to_string(use_bound(-5))}`
+
+fn stress() -> Bool !{Draw} =
+  walk_pose(0, 200000, 0.0) == direct_pose(0, 200000, 0.0)
+  && walk_label(0, 200000, 0) == direct_label(0, 200000, 0)
+
+fn main() -> Unit !{IO} = do
+  print(handle small() with Draw
+        | bone(i) -> mk_pose(i)
+        | label(i) -> mk_label(i)
+        | echo(m) -> m
+        | bound(i) -> let m = mk_i(i) in if i > 100 then Nothing else m)
+  print(to_string(handle stress() with Draw
+                  | bone(i) -> mk_pose(i)
+                  | label(i) -> mk_label(i)
+                  | echo(m) -> m
+                  | bound(i) -> mk_i(i)))

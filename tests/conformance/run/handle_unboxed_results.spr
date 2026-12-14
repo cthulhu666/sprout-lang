@@ -1,0 +1,52 @@
+module main
+
+# A `match` over a perform of an operation whose result is a known ADT reads the tag and payload
+# from the branch's unboxed twin. Every other use of such an operation stays boxed, and an
+# ineligible operation beside it keeps its slot. Each result below has to come out as it does
+# when the operation returns the value boxed.
+
+effect Q
+  fn find(x: Int) -> Maybe Int
+  fn check(x: Int) -> Result String Int
+  fn twice(x: Int) -> Int
+
+fn mk(x: Int) -> Maybe Int = if x < 0 then Nothing else Just(x + 1)
+
+fn probe(x: Int) -> Int !{Q} =
+  match find(x) with
+  | Just (v) -> v
+  | Nothing -> -1
+
+fn verify(x: Int) -> String !{Q} =
+  match check(x) with
+  | Ok (v) -> "ok " ++ int_to_string(v)
+  | Err (e) -> "err " ++ e
+
+fn mixed(x: Int) -> Int !{Q} = twice(x) + probe(x)
+
+# Not a match scrutinee: the whole Maybe is returned.
+fn raw(x: Int) -> Maybe Int !{Q} = find(x)
+
+# The operation as a value.
+fn apply_find(f: Int -> Maybe Int !{e}, x: Int) -> Maybe Int !{e} = f(x)
+
+fn via_value(x: Int) -> Int !{Q} =
+  match apply_find(find, x) with
+  | Just (v) -> v
+  | Nothing -> -2
+
+fn show(m: Maybe Int) -> String =
+  match m with
+  | Just (v) -> "Just " ++ int_to_string(v)
+  | Nothing -> "Nothing"
+
+fn scenario() -> String !{Q} =
+  int_to_string(probe(3)) ++ " " ++ int_to_string(probe(-4)) ++ " " ++ verify(5) ++ " " ++ verify(-5) ++ " "
+    ++ int_to_string(mixed(2)) ++ " " ++ show(raw(7)) ++ " " ++ show(raw(-7)) ++ " "
+    ++ int_to_string(via_value(1)) ++ " " ++ int_to_string(via_value(-1))
+
+fn main() -> Unit !{IO} =
+  print(handle scenario() with Q
+        | find(x) -> mk(x)
+        | check(x) -> if x < 0 then Err("neg") else Ok(x * 2)
+        | twice(x) -> x * 2)
