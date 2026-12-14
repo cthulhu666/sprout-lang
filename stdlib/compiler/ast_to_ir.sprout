@@ -8191,8 +8191,7 @@ export fn empty_worker_plan() -> WorkerPlan =
 fn build_worker_plan(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerPlan =
   let scan = scan_workers(decls, penv)
       worker_decls = build_worker_decls(decls)
-      branch_seed = set_from_list(list_filter(\g -> tail_callee_ok("", g, worker_decls, penv),
-                                              set_to_list(scan.branch_tails)))
+      branch_seed = list_fold(\ (acc, d) -> branch_tails_of_decl(d, worker_decls, penv, acc), set_empty(), decls)
   in WorkerPlan(callees = close_over_tail_calls(set_union(branch_seed, set_union(scan.matched, scan.producers)),
                                                 worker_decls, penv),
                 argw = scan.consumers, decls = worker_decls, adt_index = penv.adt_index)
@@ -8252,8 +8251,7 @@ fn tail_calls(body: typed_ast.TypedExpr, penv: ProgEnv, acc: List String) -> Lis
 # What one pass over every body finds, all shadow-free supersets of what the routers route
 # (translation ⊆ collection): `matched` callees whose result is taken apart in place, `producers`
 # needing `@g_worker` and `consumers` needing `@f_argw` at argument sites.
-type WorkerScan = (matched: Set String, producers: Set String, consumers: Set String,
-                   branch_tails: Set String)
+type WorkerScan = (matched: Set String, producers: Set String, consumers: Set String)
 
 # `matched` is filtered by the representation gate once, at the end. The scan itself stays
 # shape-only; the predicate depends only on the callee name, so the two are equivalent. It must
@@ -8262,7 +8260,7 @@ type WorkerScan = (matched: Set String, producers: Set String, consumers: Set St
 fn scan_workers(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerScan =
   let scan = list_fold(\ (acc, e) -> scan_expr(e, penv, acc),
                        WorkerScan(matched = set_empty(), producers = set_empty(),
-                                  consumers = set_empty(), branch_tails = set_empty()),
+                                  consumers = set_empty()),
                        list_flat_map(typed_ast.decl_bodies, decls))
   in scan with (matched = keep_cpr_eligible(set_to_list(scan.matched), penv.fn_arities, set_empty()))
 
@@ -8285,11 +8283,25 @@ fn scan_node(e: typed_ast.TypedExpr, penv: ProgEnv, acc: WorkerScan) -> WorkerSc
                                                  penv.transparent, acc.matched)))
   | typed_ast.TDo steps _ _ -> scan_do_steps(steps, penv, acc)
   | typed_ast.TCall _ _ _ _ -> scan_argw_call(e, penv, acc)
-  | typed_ast.THandle _ label branches _ _ ->
-      let twins = unboxed_op_names(label, penv)
-      in acc with (branch_tails = list_fold(\ (s, b) -> scan_handle_branch(twins, b, penv, s),
-                                            acc.branch_tails, branches))
   | _ -> acc
+
+# The tail callees of every branch that gets a translated twin, each kept when `tail_callee_ok`
+# accepts it for the fn the `handle` sits in: the twin runs in that fn's group and does not chain
+# into it. A twin chains only to `plan.callees`, so a callee left out here is repacked, never
+# called as a missing worker. A decl with no name (an instance) is checked as `""`.
+fn branch_tails_of_decl(d: typed_ast.TypedDecl, worker_decls: Dict String typed_ast.TypedDecl, penv: ProgEnv,
+                        acc: Set String) -> Set String =
+  let owner = maybe_with_default("", typed_ast.decl_name(d))
+  in list_fold(\ (a, body) -> branch_tails_in(owner, body, worker_decls, penv, a), acc, typed_ast.decl_bodies(d))
+
+fn branch_tails_in(owner: String, e: typed_ast.TypedExpr, worker_decls: Dict String typed_ast.TypedDecl,
+                   penv: ProgEnv, acc: Set String) -> Set String =
+  let here = (match e with
+              | typed_ast.THandle _ label branches _ _ ->
+                  let twins = unboxed_op_names(label, penv)
+                  in list_fold(\ (s, b) -> scan_handle_branch(owner, twins, b, worker_decls, penv, s), acc, branches)
+              | _ -> acc)
+  in list_fold(\ (a, c) -> branch_tails_in(owner, c, worker_decls, penv, a), here, typed_ast.children(e))
 
 # The bare names of the operations of `label` that have an unboxed twin.
 fn unboxed_op_names(label: String, penv: ProgEnv) -> Set String =
@@ -8300,11 +8312,13 @@ fn unboxed_op_names(label: String, penv: ProgEnv) -> Set String =
 # The top-level fns the body of an unboxed branch tail-calls, where `translate_tail_unboxed` would
 # chain: each needs `@g_worker`. Shadow-free, like the rest of the scan. A branch with a `handle`
 # in it gets an adapter twin, which chains to nothing.
-fn scan_handle_branch(twins: Set String, b: typed_ast.THandleBranch, penv: ProgEnv, acc: Set String) -> Set String =
+fn scan_handle_branch(owner: String, twins: Set String, b: typed_ast.THandleBranch,
+                      worker_decls: Dict String typed_ast.TypedDecl, penv: ProgEnv, acc: Set String) -> Set String =
   let body = typed_ast.handle_branch_body(b)
   in
     if set_member(handle_branch_op(b), twins) && !contains_handle(body)
-    then list_fold(\ (s, g) -> set_insert(g, s), acc, tail_calls(body, penv, Nil))
+    then list_fold(\ (s, g) -> if tail_callee_ok(owner, g, worker_decls, penv) then set_insert(g, s) else s,
+                   acc, tail_calls(body, penv, Nil))
     else acc
 
 fn scan_do_steps(steps: List typed_ast.TypedDoStep, penv: ProgEnv, acc: WorkerScan) -> WorkerScan =

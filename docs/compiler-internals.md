@@ -165,7 +165,7 @@ significant.
 | 2 | `saved_head`: the list head when the frame was masked |
 | 3 | `saved_masked`: the masked frame when the frame was masked |
 | 4 … 4+n_ops-1 | one boxed code pointer per operation, in declaration order |
-| 4+n_ops … 4+n_ops+n_twins-1 | one unboxed code pointer per operation whose result is a known ADT, in declaration order |
+| 4+n_ops … 4+n_ops+n_twins-1 | one unboxed code pointer per operation whose result fits two words and that some `match` performs, in declaration order |
 | 4+n_ops+n_twins … | the captures of all the frame's branches |
 
 The unboxed pointer is the branch's twin (below). An effect with no such operation has no twin

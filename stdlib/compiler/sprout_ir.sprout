@@ -969,9 +969,9 @@ export fn print_ir_program(prog: IRProgram) -> String =
 export let handler_frame_first_op: Int = 4
 
 # The frame's code pointers: one boxed branch per operation in declaration order, then one
-# unboxed twin per operation whose result fits a CPR worker's two words, in declaration order.
-# The captures follow. An effect with no such operation has no twin, so its frame is the boxed pointers and
-# the captures alone. Every site that reads or writes a frame word takes it from these.
+# unboxed twin per operation whose result fits a CPR worker's two words and that some `match`
+# performs, in declaration order. The captures follow. An effect with no such operation has no
+# twin, so its frame is the boxed pointers and the captures alone. Every site that reads or writes a frame word takes it from these.
 export fn handler_op_slot(index: Int) -> Int = handler_frame_first_op + index
 
 # The word of the `rank`th twin (from 0) of an effect with `n_ops` operations.

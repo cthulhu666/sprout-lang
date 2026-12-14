@@ -2497,8 +2497,11 @@ per frame it walks past, and a boxed result adds 6.6 ns on macOS and 6.0 on Linu
 
 The `Maybe`-returning row was measured before the unboxed twin. With it, a `match` over a
 `Maybe Int` perform whose branch calls a fn with a worker costs 2.4–2.6 ns per call in a 30M-call
-loop on macOS (M3 Pro, `-O2`, three runs), against 8.5–9.5 ns before; a `Maybe` of a 7-`Double`
-record costs 10.2–12.2 ns against 17.4–20.9, its direct call 8.9–10.2. Not re-measured on Linux.
+loop on macOS (M3 Pro, `-O2`, three runs), against 8.2–9.5 ns before; a `Maybe` of a 7-`Double`
+record costs 10.2–12.2 ns against 17.4–20.9, its direct call 8.5–10.3. Not re-measured on Linux.
+A branch with a `handle` in it gets an adapter twin, which saves nothing: a `match` over its
+operation pays the boxed branch's allocation and one more direct call. A twin slot belongs to the
+operation, not to one handler, so the perform site cannot skip the adapter.
 
 ## 8. Runtime addition
 
