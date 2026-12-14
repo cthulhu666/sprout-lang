@@ -24,8 +24,11 @@ mutual
 theorem Ty.elab_nf {T : Table} {σ : String → Ty} (hσ : ∀ s, (σ s).NF) :
     ∀ (t r : Ty), t.elab T σ = some r → r.NF
   | .named s, r, h => by
-    simp only [Ty.elab, Option.some.injEq] at h
-    subst h; exact hσ s
+    simp only [Ty.elab] at h
+    split at h
+    · cases h
+    · simp only [Option.some.injEq] at h
+      subst h; exact hσ s
   | .int, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; exact Ty.NF_int
   | .bool, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; exact Ty.NF_bool
   | .str, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; exact Ty.NF_str
@@ -71,8 +74,11 @@ mutual
 theorem Ty.elab_wf {T : Table} {σ : String → Ty} {sz g : Nat} (hσ : ∀ s, Ty.WF sz g (σ s)) :
     ∀ (t r : Ty), t.elab T σ = some r → Ty.WF sz g r
   | .named s, r, h => by
-    simp only [Ty.elab, Option.some.injEq] at h
-    subst h; exact hσ s
+    simp only [Ty.elab] at h
+    split at h
+    · cases h
+    · simp only [Option.some.injEq] at h
+      subst h; exact hσ s
   | .int, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; exact Ty.WF_int
   | .bool, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; exact Ty.WF_bool
   | .str, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; exact Ty.WF_str
@@ -120,8 +126,13 @@ mutual
 theorem Ty.elab_app (θ : Nat → Ty) {T : Table} {σ : String → Ty} :
     ∀ (t r : Ty), t.elab T σ = some r → t.elab T (fun v => Ty.app θ (σ v)) = some (Ty.app θ r)
   | .named s, r, h => by
-    simp only [Ty.elab, Option.some.injEq] at h
-    subst h; rfl
+    simp only [Ty.elab] at h
+    split at h
+    · cases h
+    · rename_i hs
+      simp only [Option.some.injEq] at h
+      subst h
+      simp [Ty.elab, hs]
   | .int, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .bool, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .str, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl

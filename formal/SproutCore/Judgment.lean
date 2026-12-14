@@ -58,9 +58,9 @@ about, to show the two agree.
   same variances.
 * **The table.** `Program.table` is the judgment's reading of the `type` declarations, in source
   order: each type's parameter count, constructors and variances, each constructor's fields read
-  through `Ty.elab` with the `i`-th parameter as `.gen i`. A field `Ty.elab` refuses, one that
-  names a variable the parameter list does not bind, or one that names `_` (which binds nothing)
-  leaves its constructor with no fields in the table, and `Program.FieldsOk` says none does;
+  through `Ty.elab` with the `i`-th parameter as `.gen i`. A field `Ty.elab` refuses (`_` among
+  them: it is not a type), or one that names a variable the parameter list does not bind, leaves
+  its constructor with no fields in the table, and `Program.FieldsOk` says none does;
   `Program.Typed` requires it (spec §5.6). `TableBridge.lean` proves the checker's table is this
   one (`checkTypes_table`).
 * **Kinds.** `Ty.elab` reads a declared type only when the table declares it and the written
@@ -184,9 +184,10 @@ as in `Check.elabTy`); the test is on the written `r`, not on `σ`'s reading of 
 is read only when `T` declares it and the written arguments are its parameter count (spec §5.6:
 "Referencing an undeclared uppercase type name is a compile error"; spec §8.5.1: a kind is a
 parameter count in Core, as in `Check.adtArity`). A type a programmer cannot write (`.mv`,
-`.skolem`, `.gen`) is not read. -/
+`.skolem`, `.gen`) is not read, nor is `_`: it is not a type in any position (spec §5.6; compiler:
+"unknown type `_`"). -/
 def Ty.elab (T : Table) (σ : String → Ty) : Ty → Option Ty
-  | .named s => some (σ s)
+  | .named s => if s == "_" then none else some (σ s)
   | .int => some .int
   | .bool => some .bool
   | .str => some .str
@@ -747,10 +748,9 @@ def Program.kinds (p : Program) : Table :=
 /-- spec §5.6: the field types of a constructor of the type with parameters `ps`, as the declaration
 writes them, read at the kinds `p.kinds` with the `i`-th parameter as `.gen i`. A type variable the
 parameter list does not bind is no field ("A lowercase type variable the parameter list does not
-bind … is a compile error", and "`_` binds nothing"), nor is a type `Ty.elab` refuses. -/
+bind … is a compile error"), nor is a type `Ty.elab` refuses (`_` is not a type). -/
 def Program.ctorFields (p : Program) (ps : List String) (fs : List Ty) : Option (List Ty) :=
-  -- spec §5.6: "`_` binds nothing", so a field naming `_` is not read either
-  if (Ty.varsList fs).all (fun v => v != "_" && ps.contains v) then
+  if (Ty.varsList fs).all (ps.contains ·) then
     Ty.elabList p.kinds (fun v => .gen (ps.idxOf v)) fs
   else none
 

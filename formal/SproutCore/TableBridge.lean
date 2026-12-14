@@ -171,7 +171,7 @@ theorem fieldTy_elab (tab : Table) (ps : List String) :
       simp only [Ty.vars, List.mem_singleton] at hw
       subst hw
       exact ⟨hv, mem_of_findIdx? hi⟩
-    · simp [Ty.elab, idxOf_of_findIdx? hi]
+    · simp [Ty.elab, hv, idxOf_of_findIdx? hi]
   | .int, r, h => by
     have := fieldTy_prim_ok h (by simp)
     subst this
@@ -246,11 +246,11 @@ theorem Program.ctorFields_of_fieldTys (p : Program) (ps : List String) (fs fs' 
     (h : fieldTys p.kinds ps fs = .ok fs') : p.ctorFields ps fs = some fs' := by
   obtain ⟨h1, h2⟩ := fieldTys_elab p.kinds ps fs fs' h
   unfold Program.ctorFields
-  have hall : (Ty.varsList fs).all (fun v => v != "_" && ps.contains v) = true := by
-    simp only [List.all_eq_true, Bool.and_eq_true]
+  have hall : (Ty.varsList fs).all (ps.contains ·) = true := by
+    simp only [List.all_eq_true]
     intro v hv
-    obtain ⟨a, b⟩ := h1 v hv
-    simp [a, b]
+    obtain ⟨_, b⟩ := h1 v hv
+    simp [b]
   rw [hall, h2]
   simp
 

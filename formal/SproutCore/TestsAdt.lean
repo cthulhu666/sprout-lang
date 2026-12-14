@@ -430,6 +430,18 @@ def wildFieldNoParam : Program := ⟨[.typeD "T" ["a"] [("C", [.named "_"])]]⟩
 
 #guard rejectKey wildFieldNoParam == "unbound-tyvar"
 
+/-- `fn f(x: _) -> Int = 1`: `_` is not a type in a signature either. Compiler: rejects in the
+bundler, as `wildField`. -/
+def wildParamTy : Program :=
+  ⟨[.fn "f" [("x", some (.named "_"))] (some (.int, .pure)) (.int 1)]⟩
+
+#guard rejectKey wildParamTy == "unknown-type"
+
+/-- `fn f() -> _ = 1`: the same, in the return type. Compiler: rejects in the bundler. -/
+def wildRetTy : Program := ⟨[.fn "f" [] (some (.named "_", .pure)) (.int 1)]⟩
+
+#guard rejectKey wildRetTy == "unknown-type"
+
 /-- `type T a b = | C(a)`: distinct parameters are fine.
 Compiler: accepts (`type_error/dup_type_param_adt.fixed`). -/
 def typeParamsDistinct : Program := ⟨[.typeD "T" ["a", "b"] [("C", [.named "a"])]]⟩
@@ -746,6 +758,7 @@ def all : List (String × Program) := [
   ("armIO", armIO), ("inferredScrut", inferredScrut), ("listLen", listLen), ("dupCtor", dupCtor),
   ("typeParamsTwice", typeParamsTwice), ("typeWildParamsTwice", typeWildParamsTwice),
   ("wildField", wildField), ("wildFieldNoParam", wildFieldNoParam),
+  ("wildParamTy", wildParamTy), ("wildRetTy", wildRetTy),
   ("typeParamsDistinct", typeParamsDistinct),
   ("fnNamedCtor", fnNamedCtor), ("unknownField", unknownField), ("freeVarField", freeVarField),
   ("fieldArity", fieldArity), ("sigMany", sigWith (.adt "Maybe" [.int, .int])),

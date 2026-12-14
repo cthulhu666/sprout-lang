@@ -180,8 +180,11 @@ mutual
 theorem Ty.elab_ok {T : Table} {n : Nat} {σ : String → Ty} (hσ : ∀ s, (σ s).ok n = true) :
     ∀ (t r : Ty), t.elab T σ = some r → r.ok n = true
   | .named s, r, h => by
-    simp only [Ty.elab, Option.some.injEq] at h
-    subst h; exact hσ s
+    simp only [Ty.elab] at h
+    split at h
+    · cases h
+    · simp only [Option.some.injEq] at h
+      subst h; exact hσ s
   | .int, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .bool, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
   | .str, r, h => by simp only [Ty.elab, Option.some.injEq] at h; subst h; rfl
@@ -228,7 +231,11 @@ theorem elabTy_elab (tab : Table) (f : String → Ty) : ∀ (t : Ty) (Q : Ty →
     t.surf = true →
     (∀ r s', s' = s → t.elab tab f = some r → Q r s') → Wp (elabTy tab f t) Q s
   | .named x, Q, s, _, h => by
-    unfold elabTy; exact Wp.pure' (h _ _ rfl (by simp [Ty.elab]))
+    unfold elabTy
+    split
+    · exact Wp.reject' _ _
+    · rename_i hx
+      exact Wp.pure' (h _ _ rfl (by simp [Ty.elab, hx]))
   | .tup ts, Q, s, hsf, h => by
     unfold elabTy
     refine Wp.bind (elabTyList_elab tab f ts _ s (by simpa [Ty.surf] using hsf) ?_)

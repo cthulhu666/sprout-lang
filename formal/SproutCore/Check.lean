@@ -391,7 +391,9 @@ mutual
 /-- Read a written type, mapping each type variable through `f`, and normalise arrows. Every
 written type outside a field goes through here, so each is kind-checked against `tab`. -/
 def elabTy (tab : Table) (f : String → Ty) : Ty → M Ty
-  | .named s => pure (f s)
+  | .named s =>
+    -- `_` is not a type in any position (spec §5.6; compiler: "unknown type `_`")
+    if s == "_" then reject "unknown-type" "`_` is not a type" else pure (f s)
   | .tup ts => return .tup (← elabTyList tab f ts)
   | .arr ps r e => do
     let r' ← elabTy tab f r
@@ -1254,8 +1256,8 @@ mutual
 the program declares, so references may go forward and be mutual. -/
 def fieldTy (tab : Table) (params : List String) : Ty → Except CErr Ty
   | .named v =>
-    -- spec §5.6: "`_` binds nothing", so a field cannot name a `_` parameter
-    if v == "_" then throw (.reject "unbound-tyvar" "`_` binds nothing and names no type")
+    -- `_` is not a type in any position (spec §5.6; compiler: "unknown type `_`")
+    if v == "_" then throw (.reject "unbound-tyvar" "`_` is not a type")
     else
     match params.findIdx? (· == v) with
     | some i => pure (.gen i)

@@ -33,6 +33,7 @@ cannot come from the judgment being empty.
 | `rUnknownType_rejected` | `fn f(x: Opt Int)` with no `type Opt` | §5.6 |
 | `rKind_rejected` | `fn f(x: Opt Int Int)` | §8.5.1 |
 | `rWildField_rejected` | `type T _ = \| C (_)` | §5.6 |
+| `rWildSig_rejected` | `fn f(x: _) -> Int` | §5.6 |
 
 Rule 15's first example, `fn f(x: a) -> Int = x + 1`, needs `+`, which Core does not have. `x`
 returned at `Int` forces `a = Int` in the same way, and is the nearest expressible program.
@@ -49,8 +50,8 @@ is accepted: `-> Int -> Int !{IO}` puts the `!{IO}` on the innermost arrow. The 
 value and as a function), `okNested_typed` (a nested constructor pattern), `okKeep_typed` (a
 polymorphic `Opt a`: constructors and patterns at a rigid variable), and the controls `okGet_typed`
 (for `rNonExh`, `rUnreach`, `rCtorArity`), `okTup_typed` (for `rDupBinder`), `okDecl_typed` (for
-`rUnknownType`, `rKind`) and `okWild_typed` (for `rWildField`). The `#guard`s at the end record
-that the checker gives the same verdict on every program here.
+`rUnknownType`, `rKind`, `rWildSig`) and `okWild_typed` (for `rWildField`). The `#guard`s at the
+end record that the checker gives the same verdict on every program here.
 -/
 
 namespace SproutCore.Judgment
@@ -1543,7 +1544,22 @@ theorem rWildField_rejected : ¬ rWildField.Typed := by
   intro h
   have := h.1 "T" ["_"] [("C", [.named "_"])] (by simp [rWildField, Program.typeDecls]) "C"
     [.named "_"] (by simp)
-  simp [Program.ctorFields, Ty.varsList, Ty.vars] at this
+  simp [Program.ctorFields, Ty.varsList, Ty.vars, Ty.elabList, Ty.elab] at this
+
+/-- `fn f(x: _) -> Int = 0`: `_` is not a type in any position (spec §5.6); a signature is read
+by `Ty.elab`, as a field is. The compiler rejects it ("unknown type `_`"). Twin: `okDecl`. -/
+def rWildSig : Program :=
+  ⟨[.fn "f" [("x", some (.named "_"))] (some (.int, .pure)) (.int 0)]⟩
+
+theorem rWildSig_rejected : ¬ rWildSig.Typed := by
+  intro h
+  obtain ⟨σ, τ, sc, hsk, hnd, _, ps, r, e, tb, eb, hps, hret, hτ, hbody, hflow, heff⟩ :=
+    single_fn_inv h
+  cases hps with
+  | written x a p prs ps' hel hrest =>
+    have e1 : Ty.elab ({} : Table) σ (.named "_") = none := by simp [Ty.elab]
+    rw [e1] at hel
+    cases hel
 
 /-! ### The checker agrees on every program above, except one -/
 
@@ -1596,6 +1612,7 @@ open SproutCore.Tests
 #guard accepts okDecl
 #guard accepts okWild
 #guard rejects rWildField
+#guard rejects rWildSig
 #guard rejects rNonExh
 #guard rejects rUnreach
 #guard rejects rCtorArity
