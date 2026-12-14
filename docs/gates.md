@@ -41,12 +41,14 @@ code renumbers them: the 2026-08-27 DCE landing shed 874,281 lines and still sho
 insertions**, and a subset check first flagged 24 goldens as having "added" defines before
 normalising the counter (`06_tuple_param` kept the same two `ToString` wrappers, moved `_25`/`_26` →
 `_0`/`_1`, while seven others vanished with their pruned targets). Classify by the *target* name
-with the trailing `_<digits>` stripped, never by the full symbol.
+with the counter stripped, never by the full symbol. The counter is the trailing `_<N>` everywhere
+but a handler branch, `__sprout_ir_branch_<N>_<op>`.
 
 Every `__sprout_ir_*` function takes its number from one counter in `ast_to_ir`: lambdas, eta and
-operation wrappers, handler branches, unresolved-dictionary thunks. A check that must recognise them
-matches the prefix, not a list of kinds. A list goes stale with the next construct the compiler
-lifts: handler branches renumbered and failed `spec-corpus-check` before the rule took the prefix.
+operation wrappers, handler branches, unresolved-dictionary thunks. A `$spec_` clone or `_worker` of
+one takes none of its own. A check that must recognise them matches the prefix, not a list of
+kinds. A list goes stale with the next construct the compiler lifts: handler branches renumbered
+and failed `spec-corpus-check` before the rule took the prefix.
 
 ### When the diff is too large to read, say so and check a property instead
 

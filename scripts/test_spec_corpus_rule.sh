@@ -57,5 +57,7 @@ check worker-base-not-on X_worker "X g" 'g$spec_1:X_worker' X_worker
 check worker-base-not-off "X X_worker" "g" 'g$spec_1:X_worker' X X_worker
 check unrelated zzz "f" f zzz
 check spec-name-ends-worker 'q$spec_1_worker' "f" f 'q$spec_1_worker'
+check spec-of-lifted-base-not-off '__sprout_ir_op_log_2$spec_Int' "f" f '__sprout_ir_op_log_2$spec_Int'
+check near-prefix "__sprout_irx_1 __sprout_lambda_1" "f" f __sprout_irx_1 __sprout_lambda_1
 
 echo "==> test-spec-corpus-rule ✓"
