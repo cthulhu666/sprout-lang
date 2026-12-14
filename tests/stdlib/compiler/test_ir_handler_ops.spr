@@ -95,6 +95,22 @@ fn perform_program() -> sprout_ir.IRProgram =
       sprout_ir.IRPerform("%r", sprout_ir.IRTHeap, "m.E", 5, [sprout_ir.param_ssa("x")]),
       sprout_ir.IRRet("%r")])])
 
+fn perform2_program() -> sprout_ir.IRProgram =
+  program_of([
+    one_block("go", [("x", scalar())], [
+      sprout_ir.IRPerformUnboxed2("%tag", "%val", sprout_ir.IRTHeap, "m.E", 6, [sprout_ir.param_ssa("x")]),
+      sprout_ir.IRRet("%val")])])
+
+# The two results of an unboxed perform, `val` of `kind`, live across a concat.
+fn perform2_live_program(kind: sprout_ir.IRType) -> sprout_ir.IRProgram =
+  program_of([
+    one_block("across", [], [
+      sprout_ir.IRPerformUnboxed2("%tag", "%val", kind, "m.E", 6, []),
+      sc("%s1"), sc("%s2"),
+      sprout_ir.IRStrConcat("%c", "%s1", "%s2"),
+      sprout_ir.IRIAdd("%x", "%val", "%tag"),
+      sprout_ir.IRRet("%x")])])
+
 fn frame_program() -> sprout_ir.IRProgram =
   program_of([
     branch_fn("br0"), branch_fn("br1"),
@@ -136,7 +152,51 @@ fn main() -> Unit !{IO} =
     labels_ok <- clang_verifies_ir(lower_plain(label_program("m.F")))
     both_ok <- clang_verifies_ir(lower_plain(frame_and_perform_program()))
     performs_ok <- clang_verifies_ir(lower_plain(two_performs_program()))
+    perform2_ok <- clang_verifies_ir(lower_plain(perform2_program()))
     run_suite("ir_handler_ops", [
+      # The frame's word arithmetic: boxed pointers, then twins, then captures.
+      check_eq("handler_op_slot", sprout_ir.handler_op_slot(2), 6),
+      check_eq("handler_unboxed_slot follows every boxed pointer", sprout_ir.handler_unboxed_slot(3, 1), 8),
+      check_eq("handler_caps_slot follows every code pointer", sprout_ir.handler_caps_slot(5), 9),
+      check_eq("handler_frame_words", sprout_ir.handler_frame_words(5, 2), 11),
+
+      # IRPerformUnboxed2
+      check_eq("op_direct_callee IRPerformUnboxed2",
+               sprout_ir.op_direct_callee(sprout_ir.IRPerformUnboxed2("%t", "%v", sprout_ir.IRTHeap, "m.E", 6, ["%a"])),
+               Nothing),
+      check_eq("print_op IRPerformUnboxed2",
+               sprout_ir.print_op(sprout_ir.IRPerformUnboxed2("%t", "%v", sprout_ir.IRTHeap, "m.E", 6, ["%a", "%b"])),
+               "    (%t, %v) = perform_unboxed2 m.E[6](%a, %b)"),
+      check_eq("op_def IRPerformUnboxed2 is its payload",
+               ir_rooting.op_def(sprout_ir.IRPerformUnboxed2("%t", "%v", sprout_ir.IRTHeap, "m.E", 6, [])), Just("%v")),
+      check_eq("op_uses IRPerformUnboxed2 is its args",
+               ir_rooting.op_uses(sprout_ir.IRPerformUnboxed2("%t", "%v", sprout_ir.IRTHeap, "m.E", 6, ["%a", "%b"])),
+               ["%a", "%b"]),
+      check_false("op_exposes_operands IRPerformUnboxed2 (as IRPerform)",
+                  ir_rooting.op_exposes_operands(
+                    sprout_ir.IRPerformUnboxed2("%t", "%v", sprout_ir.IRTHeap, "m.E", 6, ["%a"]))),
+      check_eq("scalar unboxed perform payload held across a trigger: no root push",
+               pushes(lower_rooted(perform2_live_program(scalar()))), 0),
+      check_eq("heap unboxed perform payload held across a trigger: one root push",
+               pushes(lower_rooted(perform2_live_program(sprout_ir.IRTHeap))), 1),
+      check_eq("unknown unboxed perform payload is treated as heap",
+               pushes(lower_rooted(perform2_live_program(sprout_ir.IRTUnknown))), 1),
+      check_true("unboxed perform: looks the frame up by the label's address",
+                 contains(lower_plain(perform2_program()),
+                          "%tag$fr = call i64 @sprout_handler_lookup(i64 ptrtoint (ptr @\"__sprout_effect.m.E\" to i64))")),
+      check_true("unboxed perform: the twin's slot is read",
+                 contains(lower_plain(perform2_program()),
+                          "%tag$cp = getelementptr i64, ptr %tag$fp, i64 6\n  %tag$code = load ptr, ptr %tag$cp")),
+      check_true("unboxed perform: an i128 call, frame first, then the args",
+                 contains(lower_plain(perform2_program()),
+                          "%tag$st = call i128 (i64, i64) %tag$code(i64 %tag$fr, i64 %p$x)")),
+      check_true("unboxed perform: the tag is the low word, the payload the high word",
+                 contains(lower_plain(perform2_program()),
+                          "%tag = trunc i128 %tag$st to i64\n  %tag$hi = lshr i128 %tag$st, 64\n  %val = trunc i128 %tag$hi to i64")),
+      check_eq("unboxed perform: the label's global is defined once",
+               label_defs(lower_plain(perform2_program()), "m.E"), 1),
+      check_true("unboxed perform module is accepted by clang", perform2_ok),
+
       # op_direct_callee / print_op / op_def / op_uses
       check_eq("op_direct_callee IRMkFrame",
                sprout_ir.op_direct_callee(sprout_ir.IRMkFrame("%f", "m.E", ["br0"], ["%c"])), Nothing),

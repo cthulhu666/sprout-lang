@@ -2388,8 +2388,10 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
 
 - **The frame.** A `handle` allocates one GC object, the frame: the label (a static per effect
   declaration, compared by address), `next`, two save slots used by masking (`saved_head`,
-  `saved_masked`), one code pointer per operation in declaration order, and the captures of all
-  its branches together. Each branch compiles to a function that takes the frame as its
+  `saved_masked`), one code pointer per operation in declaration order, one more per operation
+  whose result is a known ADT with at most one field per constructor (`Maybe`, `Result`, an
+  enum; the unboxed twin, below), and the captures
+  of all its branches together. Each branch compiles to a function that takes the frame as its
   environment. One allocation per `handle`, whatever the number of operations. The label and code
   pointers are not heap words; the collector ignores them because `sprout_heap_lookup` answers
   NULL outside the heap regions, the rule static closures rely on (`docs/compiler-internals.md`
@@ -2401,6 +2403,16 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
   It leaves the list alone. The operation's declaration fixes the arity, so the call skips the
   `sprout_closure_arity_check` an ordinary closure application pays. If no frame matches, the
   runtime traps — an internal guard once S2 lands.
+- **A result that is a known ADT with at most one field per constructor.** Such an operation's
+  branch is lifted a second time as an
+  unboxed twin, returning the tag and payload in an `i128` as a CPR worker does
+  (`docs/try-propagate-v0.md` §5), and the frame holds its code pointer after the boxed ones. A
+  `match op(..)` whose arms a CPR worker's match accepts calls the twin and splits the result, so
+  no `Just` is built and, for a record payload, no root is pushed for it. A tail call in the
+  branch to a top-level fn with a worker chains to `@f_worker`. A masked twin unmasks before every
+  return. Every other perform of the operation (its whole result kept, the operation used as a
+  value, other arms) calls the boxed pointer. Tuples are not covered: their worker convention
+  differs.
 - **A branch whose row holds anything but `IO`** — a handled label or an effect variable — must
   run with the handlers outside its `handle` (§5). Its body is bracketed by
   `sprout_handler_mask(frame)` and `sprout_handler_unmask()`. A variable counts because it may be
@@ -2445,9 +2457,9 @@ design emits; an ordinary closure call would add one.
 For a branch that performs a label the two ways to save cost about the same; the mask row was
 measured with a C array standing in for the frame's save slots. In those C figures the design's
 gain is in the first perform row: an `IO`-only branch saves nothing, about 2 ns less than saving
-at every perform. An operation whose result is boxed (`Maybe`, a record) boxes on every perform:
-the unboxed worker return applies only to a call matched directly (`docs/try-propagate-v0.md` §5),
-not to a call through a code pointer.
+at every perform. A `match` over a perform of an operation whose result is a known ADT (`Maybe`,
+`Result`) takes the unboxed twin and builds no result object. A perform that keeps the whole
+result, or an operation used as a value, still boxes it.
 
 S5-4b re-measured on compiled Sprout (`bench/effects_perform/`, `just bench-effects-perform`;
 2026-12-13, Apple M3 Pro, `-O2`, runtime as a separate translation unit, best of 5; Linux is an
@@ -2478,6 +2490,11 @@ The frame's size does not matter (200 operations cost the same as one), the look
 per frame it walks past, and a boxed result adds 6.6 ns on macOS and 6.0 on Linux. Linux is within
 14% of macOS on every path and ranks the paths the same, except that perform, wide and closure
 (1.6–1.9 ns) swap places.
+
+The `Maybe`-returning row was measured before the unboxed twin. With it, a `match` over a
+`Maybe Int` perform whose branch calls a fn with a worker costs 2.4–2.6 ns per call in a 30M-call
+loop on macOS (M3 Pro, `-O2`, three runs), against 8.5–9.5 ns before; a `Maybe` of a 7-`Double`
+record costs 10.2–12.2 ns against 17.4–20.9, its direct call 8.9–10.2. Not re-measured on Linux.
 
 ## 8. Runtime addition
 

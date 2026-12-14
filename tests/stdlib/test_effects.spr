@@ -310,6 +310,50 @@ fn run_shield() -> Int =
   | level() -> 100
 
 # ---------------------------------------------------------------------------
+# Operations returning a known ADT: a `match` over the perform calls the branch's unboxed twin
+# ---------------------------------------------------------------------------
+
+effect Look
+  fn look(n: Int) -> Maybe Int
+  fn probe(n: Int) -> Result String Int
+
+fn mk_look(n: Int) -> Maybe Int = if n < 0 then Nothing else Just(n * 3)
+
+fn found(n: Int) -> Int !{Look} =
+  match look(n) with
+  | Just (v) -> v
+  | Nothing -> -1
+
+fn probed(n: Int) -> String !{Look} =
+  match probe(n) with
+  | Ok (v) -> int_to_string(v)
+  | Err (e) -> e
+
+fn look_all(n: Int) -> String !{Look} = int_to_string(found(n)) ++ " " ++ probed(n)
+
+fn run_look(n: Int) -> String =
+  handle look_all(n) with Look
+  | look(k) -> mk_look(k)
+  | probe(k) -> if k < 0 then Err("negative") else Ok(k + 1)
+
+# A masked branch returns through the twin: it performs `Cfg`, handled outside.
+fn run_look_masked(n: Int) -> Int =
+  handle (handle found(n) with Look
+          | look(k) -> if size() > k then mk_look(k) else Nothing
+          | probe(k) -> Ok(k)) with Cfg
+  | size() -> 10
+
+# The whole result of a perform is not a match scrutinee: it stays boxed.
+fn look_boxed(n: Int) -> Maybe Int !{Look} = look(n)
+
+fn run_look_boxed(n: Int) -> Int =
+  match (handle look_boxed(n) with Look
+         | look(k) -> mk_look(k)
+         | probe(k) -> Ok(k)) with
+  | Just (v) -> v
+  | Nothing -> -1
+
+# ---------------------------------------------------------------------------
 # A top-level `let` whose initializer holds a `handle`
 # ---------------------------------------------------------------------------
 
@@ -362,4 +406,9 @@ fn main() -> Unit !{IO} =
     inside <- ref_read(fr)
     assert_eq(state, "unmasked branch with a handle of its own inside", inside, 60)
     assert_eq(state, "masked branch calling a variable-row parameter reaches the outer handler", run_shield(), 101)
+    assert_eq(state, "Maybe and Result operations, hit", run_look(4), "12 5")
+    assert_eq(state, "Maybe and Result operations, miss", run_look(-4), "-1 negative")
+    assert_eq(state, "masked branch through the unboxed twin, taken", run_look_masked(3), 9)
+    assert_eq(state, "masked branch through the unboxed twin, not taken", run_look_masked(30), -1)
+    assert_eq(state, "perform kept whole stays boxed", run_look_boxed(5), 15)
     summary(state)

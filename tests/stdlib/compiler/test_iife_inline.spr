@@ -65,7 +65,7 @@ fn check_inlined(state: TestState, label: String, d: typed_ast.TypedDecl) -> Uni
             fn_arities = dict_empty(), lambda_ctr_ref = ctr, lifted_idx_ref = lidx,
             adt_index = dict_empty(), argw = dict_empty(), groups = dict_empty(),
             eta_wrappers_ref = etas, transparent = dict_empty(), ops = dict_empty(),
-            effects = dict_empty())) with
+            effects = dict_empty(), plan = ast_to_ir.empty_worker_plan())) with
     | Err msg -> assert_true(state, label ++ ": translate ok (got Err: " ++ msg ++ ")", false)
     | Ok maybe ->
         match maybe with

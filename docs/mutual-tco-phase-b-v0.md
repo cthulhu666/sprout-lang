@@ -225,7 +225,7 @@ framing stands; only its *attribution* to `$u` was wrong.
 to a name some `match <name>(args) with …` takes apart (`collect_wc_scrutinee`). `phase_b_unify` never
 rewrites external call sites, so the trampoline keeps the original name and is match-routed; `f$u`
 appears only as a forwarding call from the trampoline or a retargeted tail call from a sibling
-`$u`, so scanning never added it. That is no longer the whole story: `worker_plan` closes the set
+`$u`, so scanning never added it. That is no longer the whole story: `build_worker_plan` closes the set
 over tail calls (`close_over_tail_calls`, [compiler-internals.md](compiler-internals.md)), and the
 trampoline's worker tail-calls `f$u`, in another group, so `f$u` gets a worker too
 (`ping$u_worker`, `find_go$u_worker`). It is sound because:

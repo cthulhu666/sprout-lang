@@ -1,0 +1,47 @@
+module main
+
+# A branch whose row names a label runs masked: the handlers outside its `handle` answer, and the
+# frame list is restored when it returns, through the boxed branch or its unboxed twin alike.
+# Captures sit after both code pointers, and two handlers of one label answer inner first.
+
+effect Log
+  fn log(x: Int) -> Int
+
+effect E
+  fn mi(x: Int) -> Maybe Int
+
+fn mk(x: Int) -> Maybe Int = if x < 0 then Nothing else Just(x + 1)
+
+fn use_e(x: Int) -> Int !{E} =
+  match mi(x) with
+  | Just (v) -> v
+  | Nothing -> 0
+
+# Both tails of the branch return with the handler list restored.
+fn masked(n: Int) -> Int =
+  handle (handle use_e(n) with E
+          | mi(x) -> if log(x) > 0 then mk(x) else Nothing) with Log
+  | log(x) -> x
+
+# Two performs in a row: the second finds the handlers the first left.
+fn both(n: Int) -> Int =
+  handle (handle (use_e(n) + use_e(n + 1)) with E
+          | mi(x) -> if log(x) > 0 then mk(x) else Nothing) with Log
+  | log(x) -> x * 2
+
+fn captured(n: Int, base: Int) -> Int =
+  handle use_e(n) with E
+  | mi(x) -> if x < base then Nothing else Just(x + base)
+
+# The inner handler answers its operand, the outer one the rest, before and after the inner returns.
+fn nested(n: Int) -> Int =
+  handle (use_e(n) + (handle use_e(n + 10) with E | mi(x) -> Just(x * 100)) + use_e(n)) with E
+  | mi(x) -> Just(x + 1000)
+
+fn main() -> Unit !{IO} = do
+  print(int_to_string(masked(3)))
+  print(int_to_string(masked(-3)))
+  print(int_to_string(both(1)))
+  print(int_to_string(captured(5, 3)))
+  print(int_to_string(captured(2, 3)))
+  print(int_to_string(nested(1)))

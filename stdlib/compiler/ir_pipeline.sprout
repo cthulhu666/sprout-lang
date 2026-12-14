@@ -386,7 +386,7 @@ fn compile_reachable(prog: typed_ast.TypedProgram) ->
                       # the mutual-TCO eligible-edge map (fresh Refs, IR discarded).  Never
                       # fails the compile — a pre-pass error falls back to conservative
                       # rooting + no mutual-TCO.
-                      let plan = ast_to_ir.worker_plan(decls, penv)
+                      let plan = penv.plan
                       summaries <- alloc_summary_or_empty(decls, penv, plan, ret_i64, runtime_lets)
                       str_acc_ref <- ref_new(Nil)
                       bodies_acc_ref <- ref_new(Nil)

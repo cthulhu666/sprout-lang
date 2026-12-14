@@ -673,20 +673,31 @@ fn witness_slot_count(exist_constraints: List ast.TypeConstraint,
 # `wrap` over a scalar classifies as that scalar (type_kind.transparent_table).
 #
 # `ops` maps each effect operation's canonical name to its OpInfo, and `effects` maps each effect
-# label to its operations' bare names in declaration order (docs/effect-handlers-v0.md §7): a
+# label to its operations' OpInfos in declaration order (docs/effect-handlers-v0.md §7): a
 # perform needs an operation's slot, a `handle` the order of its frame's code pointers. Both are
 # Dicts, so a lookup per operation is O(log n) however many operations an effect has.
 # An operation used as a value shares `eta_wrappers_ref` with the fn wrappers, under its own name.
+# `plan` is the program's worker plan, built once: an unboxed branch twin chains to a worker in it.
 export type ProgEnv (..) = (ctors: Dict String sprout_ir.CtorInfo, top_level: Set String, let_names: Set String,
                             fn_arities: Dict String FnInfo, lambda_ctr_ref: Ref Int,
                             lifted_idx_ref: Ref (Dict String Int), adt_index: Dict String (List (Int, Int)),
                             argw: Dict String Int, groups: Dict String (Set String), eta_wrappers_ref: Ref (Dict String String),
                             transparent: type_kind.TransparentTable, ops: Dict String OpInfo,
-                            effects: Dict String (List String))
+                            effects: Dict String (List OpInfo), plan: WorkerPlan)
 
-# One effect operation: its effect label, its position in the declaration, its arity and its
-# written parameters. The frame holds its code pointer at word handler_frame_first_op + index.
-export type OpInfo (..) = (label: String, index: Int, arity: Int, params: List ast.Param)
+# One effect operation: its effect label, its bare name, its position in the declaration, its
+# arity and its written parameters. The frame holds its boxed code pointer at word
+# `sprout_ir.handler_op_slot(index)`.
+#
+# `unboxed` is set when the declared result is a known ADT, the representation a CPR worker
+# returns: the frame then also holds an unboxed twin of each branch, and `match op(..)` calls it.
+# It is decided once, here; the perform site, the frame and the branch lifting all read this and
+# never re-derive it, since a disagreement calls an i128 function through an i64 slot.
+export type OpInfo (..) = (label: String, name: String, index: Int, arity: Int, params: List ast.Param,
+                           unboxed: Maybe UnboxedOp)
+
+# The twin's frame word, and the result's (tag, arity) constructors that its repack reads.
+export type UnboxedOp (..) = (slot: Int, ctors: List (Int, Int))
 
 export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict String sprout_ir.CtorInfo) -> ProgEnv !{IO} =
   do
@@ -695,36 +706,65 @@ export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict String sprou
     eta_wrappers_ref <- ref_new(dict_empty())
     let adt_index = build_adt_ctor_index(decls, ctors)
     let transparent = type_kind.transparent_table(decls)
-    let (ops, effects) = build_effect_tables(decls)
-    ProgEnv(ctors = ctors, top_level = build_top_level_set(decls, ctors),
-            let_names = build_top_level_let_names(decls),
-            fn_arities = build_fn_arities(decls, adt_index, transparent),
-            lambda_ctr_ref = lambda_ctr_ref, lifted_idx_ref = lifted_idx_ref,
-            adt_index = adt_index, argw = build_argw_index(decls, ctors),
-            groups = scc.recursive_groups(decls), eta_wrappers_ref = eta_wrappers_ref,
-            transparent = transparent, ops = ops, effects = effects)
+    let (ops, effects) = build_effect_tables(decls, adt_index)
+    let penv = ProgEnv(ctors = ctors, top_level = build_top_level_set(decls, ctors),
+                       let_names = build_top_level_let_names(decls),
+                       fn_arities = build_fn_arities(decls, adt_index, transparent),
+                       lambda_ctr_ref = lambda_ctr_ref, lifted_idx_ref = lifted_idx_ref,
+                       adt_index = adt_index, argw = build_argw_index(decls, ctors),
+                       groups = scc.recursive_groups(decls), eta_wrappers_ref = eta_wrappers_ref,
+                       transparent = transparent, ops = ops, effects = effects, plan = empty_worker_plan())
+    penv with (plan = build_worker_plan(decls, penv))
 
 # The operation table and the per-label operation lists, from the effect declarations. The
 # bundler has qualified each operation's name, as it has a function's.
-fn build_effect_tables(decls: List typed_ast.TypedDecl) -> (Dict String OpInfo, Dict String (List String)) =
-  list_fold(\ (acc, d) -> add_effect_decl(d, acc), (dict_empty(), dict_empty()), decls)
+fn build_effect_tables(decls: List typed_ast.TypedDecl, adt_index: Dict String (List (Int, Int))) ->
+    (Dict String OpInfo, Dict String (List OpInfo)) =
+  list_fold(\ (acc, d) -> add_effect_decl(d, adt_index, acc), (dict_empty(), dict_empty()), decls)
 
-fn add_effect_decl(d: typed_ast.TypedDecl,
-                   acc: (Dict String OpInfo, Dict String (List String))) -> (Dict String OpInfo, Dict String (List String)) =
+fn add_effect_decl(d: typed_ast.TypedDecl, adt_index: Dict String (List (Int, Int)),
+                   acc: (Dict String OpInfo, Dict String (List OpInfo))) ->
+    (Dict String OpInfo, Dict String (List OpInfo)) =
   match d with
   | typed_ast.TPassThrough (ast.EffectDecl label eops _) ->
       let (ops, effects) = acc
-      in (add_effect_ops(label, eops, 0, ops),
-          dict_set(label, list_map(\op -> string.after_last_dot(ast.effect_op_name(op)), eops), effects))
+          infos = effect_op_infos(label, eops, adt_index)
+      in (add_op_infos(eops, infos, ops), dict_set(label, infos, effects))
   | _ -> acc
 
-fn add_effect_ops(label: String, eops: List ast.EffectOp, i: Int, acc: Dict String OpInfo) -> Dict String OpInfo =
+fn add_op_infos(eops: List ast.EffectOp, infos: List OpInfo, acc: Dict String OpInfo) -> Dict String OpInfo =
+  match (eops, infos) with
+  | ([eop | erest], [info | irest]) -> add_op_infos(erest, irest, dict_set(ast.effect_op_name(eop), info, acc))
+  | _ -> acc
+
+# The OpInfos of one effect in declaration order. An operation whose declared result is a known
+# ADT takes the next twin slot, after all `n` boxed ones.
+fn effect_op_infos(label: String, eops: List ast.EffectOp, adt_index: Dict String (List (Int, Int))) ->
+    List OpInfo =
+  effect_op_infos_from(label, list_length(eops), eops, 0, 0, adt_index)
+
+# A known ADT whose every constructor holds at most one field: the tag and the payload fit the
+# two words a worker returns, and a `match` over it can pass `all_arms_simple_width2`. A wider
+# type never has such arms, so its twin would be dead code.
+fn fits_two_words(ctors: List (Int, Int)) -> Bool =
+  match ctors with
+  | [] -> false
+  | _ -> all(\c -> let (_, arity) = c in arity <= 1, ctors)
+
+fn effect_op_infos_from(label: String, n: Int, eops: List ast.EffectOp, i: Int, rank: Int,
+                        adt_index: Dict String (List (Int, Int))) -> List OpInfo =
   match eops with
-  | [] -> acc
+  | [] -> Nil
   | [eop | rest] ->
-      let ast.EffectOp name eparams _ _ = eop
-      in add_effect_ops(label, rest, i + 1,
-           dict_set(name, OpInfo(label = label, index = i, arity = list_length(eparams), params = eparams), acc))
+      let ast.EffectOp name eparams result _ = eop
+          result_ctors = adt_ctors_of_typeexpr(Just(result), adt_index)
+          eligible = fits_two_words(result_ctors)
+          unboxed = if eligible
+                    then Just(UnboxedOp(slot = sprout_ir.handler_unboxed_slot(n, rank), ctors = result_ctors))
+                    else Nothing
+      in Cons(OpInfo(label = label, name = string.after_last_dot(name), index = i,
+                     arity = list_length(eparams), params = eparams, unboxed = unboxed),
+              effect_op_infos_from(label, n, rest, i + 1, if eligible then rank + 1 else rank, adt_index))
 
 # The same tables with fresh refs, for a pass that re-runs translation without
 # disturbing another pass's lambda names, indices and eta wrappers (a shared memo
@@ -1817,9 +1857,47 @@ fn translate_perform(fname: String, op: OpInfo, args: List typed_ast.TypedExpr, 
         translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
       Ok((arg_blocks, arg_lbl,
           list_builder_add(sprout_ir.IRPerform(fresh_name(idx1), ret_irtype(env.prog.transparent, call_ty), op.label,
-                                               sprout_ir.handler_frame_first_op + op.index, arg_names),
+                                               sprout_ir.handler_op_slot(op.index), arg_names),
                            arg_ops),
           fresh_name(idx1), idx1 + 1))
+
+# `match op(..)` over an operation whose result is a known ADT, with arms a CPR worker's match
+# accepts: the perform calls the branch's unboxed twin, so no result object is built. The callee
+# is a perform exactly when `translate_call` would reach `translate_perform`: no capture,
+# parameter, intrinsic, top-level `let` or constructor of that name is in the way.
+fn perform_match_target(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMatchBranch,
+                        params: List String, captures: Dict String String, penv: ProgEnv) ->
+    Maybe(OpInfo, UnboxedOp, List typed_ast.TypedExpr, types.Type) =
+  let typed_ast.TCall callee args call_ty _ = scrut else Nothing
+      typed_ast.TVar name _ _ = callee else Nothing
+      Just op = dict_get(name, penv.ops) else Nothing
+      Just twin = op.unboxed else Nothing
+  in
+    if list_length(args) == op.arity
+       && !callee_name_shadowed(name, params, captures, penv)
+       && !is_call_site_intrinsic(name)
+       && all_arms_simple_width2(arms, penv.ctors)
+       && arms_have_ctor_anchor(arms)
+    then Just((op, twin, args, call_ty))
+    else Nothing
+
+# The arguments left to right, the twin call, then the arms over the returned (tag, payload).
+fn translate_unboxed_perform_match(op: OpInfo, twin: UnboxedOp, args: List typed_ast.TypedExpr,
+                                   call_ty: types.Type, arms: List typed_ast.TypedMatchBranch,
+                                   match_ty: types.Type, params: List String, env: TxEnv, idx: Int,
+                                   cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+                                   captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
+  do
+    (arg_blocks, arg_lbl, arg_ops, arg_names, idx1) <-
+      translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
+    let tag_ssa = fresh_name(idx1)
+    let val_ssa = fresh_name(idx1 + 1)
+    translate_unboxed_maybe_dispatch(tag_ssa, val_ssa, idx1 + 2, arg_blocks, arg_lbl,
+      list_builder_add(sprout_ir.IRPerformUnboxed2(tag_ssa, val_ssa, unboxed_payload_kind(call_ty, env.prog),
+                                                   op.label, twin.slot, arg_names),
+                       arg_ops),
+      arms, match_ty, params, env, captures)
 
 # An operation used as a value: a static closure over a wrapper that performs it.
 fn translate_op_value(name: String, env: TxEnv, idx: Int, cur_label: String,
@@ -1861,7 +1939,7 @@ fn synthesize_op_wrapper(op: OpInfo, wrapper_name: String,
                        "i64",
                        Cons(sprout_ir.IRBlock("entry",
                               Cons(sprout_ir.IRPerform("%ret", sprout_ir.IRTUnknown, op.label,
-                                                       sprout_ir.handler_frame_first_op + op.index,
+                                                       sprout_ir.handler_op_slot(op.index),
                                                        build_wrapper_arg_ssas(0, op.arity)),
                               Cons(sprout_ir.IRRet("%ret"), Nil))),
                             Nil))
@@ -1878,22 +1956,24 @@ fn op_wrapper_params(table: type_kind.TransparentTable, i: Int,
 # `sprout_handler_pop` sits in the block that produces `e`'s value, after it, so a call in the
 # operand's tail position is not a tail call (the TCO passes read the ops after a call).
 # A branch is a lifted function over the frame, masked unless its row says it cannot perform a
-# label (lift_handle_branch). Its captures are the union over all branches, sorted, in the frame
-# after the code pointers.
+# label (lift_handle_branch). The frame holds each branch's code pointer, then each unboxed
+# twin's, then the captures: the union over all branches, sorted (sprout_ir.handler_unboxed_slot).
 fn translate_handle(operand: typed_ast.TypedExpr, label: String, branches: List typed_ast.THandleBranch,
                     params: List String, env: TxEnv, idx: Int,
                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
                     captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
-    let Just op_names = dict_get(label, env.prog.effects)
+    let Just infos = dict_get(label, env.prog.effects)
         else Err("ast_to_ir: internal: `handle` over undeclared effect '" ++ label ++ "'")
-    ordered <- branches_in_decl_order(label, op_names, handle_branch_table(branches))
+    ordered <- branches_in_decl_order(label, list_map(\o -> o.name, infos), handle_branch_table(branches))
     let owns = list_map(branch_free_vars(_, params, captures), ordered)
     let capturable = set_to_list(list_fold(\ (s, l) -> set_union(s, set_from_list(l)), set_empty(), owns))
     cap_ssas <- build_captures_list_ir(capturable, params, captures)
-    fn_names <- lift_handle_branches(ordered, owns, name_index(capturable, 0, dict_empty()),
-                                     sprout_ir.handler_frame_first_op + list_length(op_names), env)
+    let n_code = list_length(infos) + list_length(list_filter(\o -> is_just(o.unboxed), infos))
+    (boxed_fns, twin_fns) <- lift_handle_branches(ordered, owns, infos, name_index(capturable, 0, dict_empty()),
+                                                  sprout_ir.handler_caps_slot(n_code), env)
+    let fn_names = list_append(boxed_fns, twin_fns)
     let frame = fresh_name(idx)
     let installed = list_builder_add(sprout_ir.IRCall(fresh_name(idx + 1), sprout_ir.IRTUnknown,
                                                       "sprout_handler_push", [frame]),
@@ -1941,25 +2021,31 @@ fn name_index(names: List String, i: Int, acc: Dict String Int) -> Dict String I
   | [] -> acc
   | [n | rest] -> name_index(rest, i + 1, dict_set(n, i, acc))
 
-# Lifts each branch with its own captures; returns the function names in order.
-fn lift_handle_branches(bs: List typed_ast.THandleBranch, owns: List (List String), cap_index: Dict String Int,
-                        slot_base: Int, env: TxEnv) -> Result String (List String) !{IO} =
-  match (bs, owns) with
-  | ([b | brest], [own | orest]) ->
+# Lifts each branch with its own captures; returns the branch function names in order, then the
+# names of the unboxed twins, in order, of the operations that have one.
+fn lift_handle_branches(bs: List typed_ast.THandleBranch, owns: List (List String), infos: List OpInfo,
+                        cap_index: Dict String Int, slot_base: Int, env: TxEnv) ->
+    Result String (List String, List String) !{IO} =
+  match (bs, owns, infos) with
+  | ([b | brest], [own | orest], [info | irest]) ->
       do
-        fn_name <- lift_handle_branch(b, own, cap_index, slot_base, env)
-        more <- lift_handle_branches(brest, orest, cap_index, slot_base, env)
-        Ok(Cons(fn_name, more))
-  | _ -> Ok(Nil)
+        (fn_name, twin) <- lift_handle_branch(b, own, cap_index, slot_base, info, env)
+        (more, more_twins) <- lift_handle_branches(brest, orest, irest, cap_index, slot_base, env)
+        Ok((Cons(fn_name, more),
+            (match twin with
+             | Just t -> Cons(t, more_twins)
+             | Nothing -> more_twins)))
+  | _ -> Ok((Nil, Nil))
 
 # One branch as a function `(env$ = the frame, params…)`. It runs with the handlers outside its
 # `handle`: `sprout_handler_mask` first, `sprout_handler_unmask` just before the return. Only a
 # branch whose row is pure or `{IO}` skips both (`branch_is_masked`). `own` are the captures this
 # branch uses; each is loaded from its slot in the frame's union, and only they resolve as
 # captures in the body, so a name another branch captures but this one binds as a parameter
-# stays the parameter.
+# stays the parameter. An operation with an unboxed twin also gets that twin, lifted from the
+# same body (`lift_branch_twin`).
 fn lift_handle_branch(b: typed_ast.THandleBranch, own: List String, cap_index: Dict String Int,
-                      slot_base: Int, env: TxEnv) -> Result String String !{IO} =
+                      slot_base: Int, info: OpInfo, env: TxEnv) -> Result String (String, Maybe String) !{IO} =
   match b with
   | typed_ast.THandleBranch op bparams body row _ ->
       do
@@ -1994,7 +2080,62 @@ fn lift_handle_branch(b: typed_ast.THandleBranch, own: List String, cap_index: D
         ref_write(env.lifted_ref, Cons(lifted_fn, lifted))
         lifted_idx <- ref_read(env.prog.lifted_idx_ref)
         ref_write(env.prog.lifted_idx_ref, dict_set(fn_name, next_idx + 1, lifted_idx))
-        Ok(fn_name)
+        twin <- lift_branch_twin(info.unboxed, fn_name, fn_params, entry_ops, n_own, branch_caps, masked, body, env)
+        Ok((fn_name, twin))
+
+# The unboxed twin of a branch, `<branch>_worker`: the same parameters and captures, returning the
+# i128 a CPR worker returns, from the same body translated as a worker's is. A tail `Just`/`Nothing`
+# packs directly, a tail call to a fn with a worker chains to it, anything else is built boxed and
+# repacked. A masked twin unmasks before every return, after the unboxed-exit pass has made them
+# all, so the chained call is not a tail call and the handlers are restored on each path.
+fn lift_branch_twin(unboxed: Maybe UnboxedOp, fn_name: String, fn_params: List (String, sprout_ir.IRType),
+                    entry_ops: ListBuilder sprout_ir.IROp, n_own: Int, branch_caps: Dict String String,
+                    masked: Bool, body: typed_ast.TypedExpr, env: TxEnv) -> Result String (Maybe String) !{IO} =
+  match unboxed with
+  | Nothing -> Ok(Nothing)
+  | Just twin ->
+      do
+        let twin_name = fn_name ++ "_worker"
+        twin_env <- closure_tx_env(env)
+        (blocks, next_idx) <-
+          translate_tail_unboxed(body, list_map(fn_param_name, fn_params), twin_env, n_own + 1, "entry", entry_ops,
+                                 branch_caps, twin.ctors, env.prog.plan.callees, twin_name)
+        boxes <- ref_read(twin_env.worker_boxes)
+        let (packed, packed_next) =
+              ux_rewrite_worker(sprout_ir.IRFunction(twin_name, Cons(("env$", sprout_ir.IRTHeap), fn_params),
+                                                     "i128", blocks),
+                                next_idx, boxes)
+        let (twin_fn, twin_next) = if masked then unmask_before_rets(packed, packed_next) else (packed, packed_next)
+        lifted <- ref_read(env.lifted_ref)
+        ref_write(env.lifted_ref, Cons(twin_fn, lifted))
+        lifted_idx <- ref_read(env.prog.lifted_idx_ref)
+        ref_write(env.prog.lifted_idx_ref, dict_set(twin_name, twin_next, lifted_idx))
+        Ok(Just(twin_name))
+
+# `f` with `sprout_handler_unmask` ahead of every unboxed return; the next free name after it.
+fn unmask_before_rets(f: sprout_ir.IRFunction, idx: Int) -> (sprout_ir.IRFunction, Int) =
+  let sprout_ir.IRFunction name params ret_ty blocks = f
+      (blocks2, idx2) = unmask_blocks(blocks, idx, Nil)
+  in (sprout_ir.IRFunction(name, params, ret_ty, blocks2), idx2)
+
+fn unmask_blocks(blocks: List sprout_ir.IRBlock, idx: Int, acc: List sprout_ir.IRBlock) ->
+    (List sprout_ir.IRBlock, Int) =
+  match blocks with
+  | [] -> (list_reverse(acc), idx)
+  | [sprout_ir.IRBlock lbl ops | rest] ->
+      let (ops2, idx2) = unmask_ops(ops, idx, Nil)
+      in unmask_blocks(rest, idx2, Cons(sprout_ir.IRBlock(lbl, ops2), acc))
+
+fn unmask_ops(ops: List sprout_ir.IROp, idx: Int, acc: List sprout_ir.IROp) -> (List sprout_ir.IROp, Int) =
+  match ops with
+  | [] -> (list_reverse(acc), idx)
+  | [op | rest] ->
+      match op with
+      | sprout_ir.IRRetUnboxed2 _ _ _ ->
+          unmask_ops(rest, idx + 1,
+                     Cons(op, Cons(sprout_ir.IRCall(fresh_name(idx), sprout_ir.IRTUnknown,
+                                                    "sprout_handler_unmask", Nil), acc)))
+      | _ -> unmask_ops(rest, idx, Cons(op, acc))
 
 # Masking is always correct, so it is the answer for any row but pure or exactly `{IO}`: one
 # with a label or an effect variable, resolved or raw. docs/effect-handlers-v0.md §7.
@@ -3817,6 +3958,12 @@ fn translate_match(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMatchBr
       translate_unboxed_maybe_match(ufn, call_args, kind, arms, match_ty, params, env, idx,
                                     cur_label, cur_ops, captures)
   | Nothing ->
+      # A match over a perform of an operation with an unboxed twin calls the twin.
+      match perform_match_target(scrut, arms, params, captures, env.prog) with
+      | Just (op, twin, call_args, call_ty) ->
+          translate_unboxed_perform_match(op, twin, call_args, call_ty, arms, match_ty, params, env, idx,
+                                          cur_label, cur_ops, captures)
+      | Nothing ->
       # Tuple-CPR peephole: `match f(args) with (a,b) ->` over a scalar-2-tuple-returning top-level
       # fn routes to `@f_worker` returning i128 — the tuple never touches the heap.
       match unboxed_tuple_match_target(scrut, arms, params, captures, env.prog) with
@@ -7394,7 +7541,7 @@ fn translate_program_after_classify(decls: List typed_ast.TypedDecl,
         # callee, appended after the boxed fns; their next-free idx is merged
         # into idx_map so the rooting pass can allocate fresh temps.  (The
         # active streaming path does the same in ir_pipeline.stream_workers.)
-        (fns, idx_map) <- tier2_augment_fns(decls, penv, fns0, idx_map0)
+        (fns, idx_map) <- tier2_augment_fns(penv, fns0, idx_map0)
         match runtime_lets with
         | Nil ->
             do
@@ -7965,10 +8112,18 @@ fn emit_worker_fn(worker_name: String, self_name: String, params: List ast.Param
 export type WorkerPlan (..) = (callees: Set String, argw: Set String, decls: Dict String typed_ast.TypedDecl,
                                adt_index: Dict String (List (Int, Int)))
 
-export fn worker_plan(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerPlan =
+export fn empty_worker_plan() -> WorkerPlan =
+  WorkerPlan(callees = set_empty(), argw = set_empty(), decls = dict_empty(), adt_index = dict_empty())
+
+# The plan is built once, by `new_prog_env`, so a branch twin can read it while it is translated.
+# Its starting set includes the tail callees of every unboxed branch, which
+# `translate_tail_unboxed` chains to when it lowers a twin.
+fn build_worker_plan(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerPlan =
   let scan = scan_workers(decls, penv)
       worker_decls = build_worker_decls(decls)
-  in WorkerPlan(callees = close_over_tail_calls(set_union(scan.matched, scan.producers),
+      branch_seed = set_from_list(list_filter(\g -> tail_callee_ok("", g, worker_decls, penv),
+                                              set_to_list(scan.branch_tails)))
+  in WorkerPlan(callees = close_over_tail_calls(set_union(branch_seed, set_union(scan.matched, scan.producers)),
                                                 worker_decls, penv),
                 argw = scan.consumers, decls = worker_decls, adt_index = penv.adt_index)
 
@@ -8027,7 +8182,8 @@ fn tail_calls(body: typed_ast.TypedExpr, penv: ProgEnv, acc: List String) -> Lis
 # What one pass over every body finds, all shadow-free supersets of what the routers route
 # (translation ⊆ collection): `matched` callees whose result is taken apart in place, `producers`
 # needing `@g_worker` and `consumers` needing `@f_argw` at argument sites.
-type WorkerScan = (matched: Set String, producers: Set String, consumers: Set String)
+type WorkerScan = (matched: Set String, producers: Set String, consumers: Set String,
+                   branch_tails: Set String)
 
 # `matched` is filtered by the representation gate once, at the end. The scan itself stays
 # shape-only; the predicate depends only on the callee name, so the two are equivalent. It must
@@ -8036,7 +8192,7 @@ type WorkerScan = (matched: Set String, producers: Set String, consumers: Set St
 fn scan_workers(decls: List typed_ast.TypedDecl, penv: ProgEnv) -> WorkerScan =
   let scan = list_fold(\ (acc, e) -> scan_expr(e, penv, acc),
                        WorkerScan(matched = set_empty(), producers = set_empty(),
-                                  consumers = set_empty()),
+                                  consumers = set_empty(), branch_tails = set_empty()),
                        list_flat_map(typed_ast.decl_bodies, decls))
   in scan with (matched = keep_cpr_eligible(set_to_list(scan.matched), penv.fn_arities, set_empty()))
 
@@ -8059,7 +8215,24 @@ fn scan_node(e: typed_ast.TypedExpr, penv: ProgEnv, acc: WorkerScan) -> WorkerSc
                                                  penv.transparent, acc.matched)))
   | typed_ast.TDo steps _ _ -> scan_do_steps(steps, penv, acc)
   | typed_ast.TCall _ _ _ _ -> scan_argw_call(e, penv, acc)
+  | typed_ast.THandle _ label branches _ _ ->
+      let twins = unboxed_op_names(label, penv)
+      in acc with (branch_tails = list_fold(\ (s, b) -> scan_handle_branch(twins, b, penv, s),
+                                            acc.branch_tails, branches))
   | _ -> acc
+
+# The bare names of the operations of `label` that have an unboxed twin.
+fn unboxed_op_names(label: String, penv: ProgEnv) -> Set String =
+  match dict_get(label, penv.effects) with
+  | Just infos -> set_from_list(list_map(\o -> o.name, list_filter(\o -> is_just(o.unboxed), infos)))
+  | Nothing -> set_empty()
+
+# The top-level fns the body of an unboxed branch tail-calls, where `translate_tail_unboxed` would
+# chain: each needs `@g_worker`. Shadow-free, like the rest of the scan.
+fn scan_handle_branch(twins: Set String, b: typed_ast.THandleBranch, penv: ProgEnv, acc: Set String) -> Set String =
+  if set_member(handle_branch_op(b), twins)
+  then list_fold(\ (s, g) -> set_insert(g, s), acc, tail_calls(typed_ast.handle_branch_body(b), penv, Nil))
+  else acc
 
 fn scan_do_steps(steps: List typed_ast.TypedDoStep, penv: ProgEnv, acc: WorkerScan) -> WorkerScan =
   match steps with
@@ -8229,11 +8402,9 @@ export fn emit_worker_job(job: WorkerJob, plan: WorkerPlan, penv: ProgEnv) ->
 
 # Batch worker emission for translate_program (the non-streaming path used by the
 # IR-shape tests): append every worker to `fns0`, merge next-idx into `idx_map0`.
-fn tier2_augment_fns(decls: List typed_ast.TypedDecl, penv: ProgEnv,
-                     fns0: List sprout_ir.IRFunction, idx_map0: Dict String Int) ->
+fn tier2_augment_fns(penv: ProgEnv, fns0: List sprout_ir.IRFunction, idx_map0: Dict String Int) ->
     Result String (List sprout_ir.IRFunction, Dict String Int) !{IO} =
-  emit_all_workers(worker_jobs(plan), plan, penv, fns0, idx_map0)
-  where plan = worker_plan(decls, penv)
+  emit_all_workers(worker_jobs(penv.plan), penv.plan, penv, fns0, idx_map0)
 
 fn emit_all_workers(jobs: List WorkerJob, plan: WorkerPlan, penv: ProgEnv,
                     acc_fns: List sprout_ir.IRFunction, acc_idx: Dict String Int) ->

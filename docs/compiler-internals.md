@@ -164,11 +164,19 @@ significant.
 | 1 | `next`: the next frame of the task's list |
 | 2 | `saved_head`: the list head when the frame was masked |
 | 3 | `saved_masked`: the masked frame when the frame was masked |
-| 4 … 4+n_ops-1 | one code pointer per operation, in declaration order |
-| 4+n_ops … | the captures of all the frame's branches |
+| 4 … 4+n_ops-1 | one boxed code pointer per operation, in declaration order |
+| 4+n_ops … 4+n_ops+n_twins-1 | one unboxed code pointer per operation whose result is a known ADT, in declaration order |
+| 4+n_ops+n_twins … | the captures of all the frame's branches |
 
-**Translation.** `ast_to_ir.translate_handle` emits `IRMkFrame` (the label, one code function per
-operation in declaration order, the captures), `sprout_handler_push`, the operand's blocks, and
+The unboxed pointer is the branch's twin (below). An effect with no such operation has no twin
+words, so its layout is the boxed pointers and the captures alone. The slot arithmetic lives in
+`sprout_ir.handler_op_slot`, `handler_unboxed_slot`, `handler_caps_slot` and `handler_frame_words`;
+`IRMkFrame` lowering, the perform sites and the capture loads of a lifted branch all take their
+words from them. The runtime reads none of these words but 0..3: it never looks at the frame's size
+or at a code pointer.
+
+**Translation.** `ast_to_ir.translate_handle` emits `IRMkFrame` (the label, the boxed code functions
+in declaration order then the twins in declaration order, the captures), `sprout_handler_push`, the operand's blocks, and
 `sprout_handler_pop` appended to the block that produces the operand's value. Each branch is a
 lifted function whose environment is the frame (`lift_handle_branch`). A branch masks, with
 `sprout_handler_mask` first and `sprout_handler_unmask` just before `ret`, unless the row the checker
@@ -198,6 +206,25 @@ branch-body pin has no control: it pins that a masked branch's unmask sits betwe
 `ret`, the order a future rewrite of non-self tail calls would depend on. A sibling case pins that an
 unmasked branch has neither call. `tests/stdlib/compiler/test_ir_handle_mask.spr` pins which
 branches mask.
+
+**Unboxed twins.** An operation whose declared result is a known ADT whose constructors each hold
+at most one field (`fits_two_words` over `adt_ctors_of_typeexpr`: `Maybe`, `Result`, an enum; not a
+tuple, not a wider record) has `OpInfo.unboxed`, set once in `build_effect_tables` and read by every
+later site, so the frame, the perform and the branch cannot disagree on the ABI. Its branch is lifted twice: `__sprout_ir_branch_N_op` returning the boxed `i64`,
+and `__sprout_ir_branch_N_op_worker` returning the `i128` of a CPR worker (tag low, payload high),
+translated by `translate_tail_unboxed` as a top-level fn's `_worker` is. A tail `Just`/`Nothing`
+packs in place, a tail call to a top-level fn with a worker chains to `@g_worker`, anything else is
+built boxed and repacked. `build_worker_plan` adds the tail callees of every such branch to the
+worker set, which is what the twin chains against (translation ⊆ collection). A masked twin unmasks
+before every `IRRetUnboxed2`, after `ux_rewrite_worker` has made them all; the chained call then has
+the unmask between it and the return, so it is not a tail call.
+
+A `match op(..)` whose arms `all_arms_simple_width2` and `arms_have_ctor_anchor` accept lowers to
+`IRPerformUnboxed2` (`perform_match_target`): the frame lookup of `IRPerform`, a `call i128` through
+the twin's word, and the split of `IRCallUnboxed2`. The callee is a perform on the same terms as in
+`translate_call`: no capture, parameter, intrinsic, top-level `let` or constructor of that name.
+Every other perform (not a scrutinee, an operation used as a value, other arms) stays boxed and
+calls the boxed word. Rooting treats the payload as `IRCallUnboxed2`'s is.
 
 **Why the collector tolerates it.** A `CLOSURE`'s child walk visits words `1..n_caps` and skips word
 0 (`sprout_heap_child_count_payload`, `sprout_heap_child_value_payload`), so the label is never
@@ -617,7 +644,7 @@ Pinned by `tests/stdlib/compiler/test_ir_worker_unboxed_exits.spr` and
 
 A function that is only tail-called by a worker (`dtree_get` under `dict_get`) is matched by no
 caller, so scanning alone gave it no worker, and `@dict_get_worker` called the boxed `dtree_get`,
-which built a `Just` per hit for the repack to take apart. `worker_plan` closes the collected set
+which built a `Just` per hit for the repack to take apart. `build_worker_plan` closes the collected set
 over tail calls (`close_over_tail_calls`, to a fixpoint, so f -> g -> h gets all three): a worker
 `f`'s tail position (`tail_calls`: both `if` arms, the sole constructor arm of a non-tuple match,
 the positions `translate_tail_unboxed` walks) that directly calls a top-level fn `g` adds `g`,

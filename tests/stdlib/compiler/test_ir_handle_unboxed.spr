@@ -1,0 +1,198 @@
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ir_pipeline as ir_pipeline
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# An operation whose result is a known ADT (Maybe, Result, ...) has an unboxed twin of each branch,
+# `<branch>_worker`, returning the tag and payload in an i128, and a second code pointer in the
+# frame. `match op(..)` calls the twin; every other perform stays boxed.
+# docs/effect-handlers-v0.md §7, docs/compiler-internals.md §Handler frames.
+
+fn translate_source(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                ir_pipeline.compile_program_streaming(lowering.lower_program(typed_prog, env))
+
+fn get_ir_or_msg(src: String) -> String !{IO} =
+  do
+    match translate_source(src) with
+    | Ok ir -> ir
+    | Err msg -> "ERROR: " ++ msg
+
+fn has(hay: String, needle: String) -> Bool = string.contains(needle, hay)
+
+fn from_marker(text: String, marker: String) -> String =
+  match string.find(marker, text) with
+  | Nothing -> "MARKER MISSING"
+  | Just start -> string.slice(start, string.length(text) - start, text)
+
+fn cut_at_next_define(rest: String) -> String =
+  match string.find("\ndefine ", string.slice(1, string.length(rest) - 1, rest)) with
+  | Nothing -> rest
+  | Just stop -> string.slice(0, stop + 1, rest)
+
+fn function_at(ir: String, marker: String) -> String =
+  cut_at_next_define(from_marker(ir, marker))
+
+fn count_of(hay: String, needle: String) -> Int =
+  match string.find(needle, hay) with
+  | Nothing -> 0
+  | Just i -> 1 + count_of(string.drop(i + string.length(needle), hay), needle)
+
+# The boxed branch of `op`, and its twin.
+fn branch_of(ir: String, op: String) -> String = function_at(ir, "_" ++ op ++ "(i64 %p$env$")
+fn twin_of(ir: String, op: String) -> String = function_at(ir, "_" ++ op ++ "_worker(i64 %p$env$")
+
+# A function by its source name, from its `define` line.
+fn fn_of(ir: String, name: String) -> String = function_at(ir, "define i64 @" ++ name ++ "(")
+
+# A perform lowers to a call through the loaded code pointer; the result width tells the kind.
+fn performs_unboxed(fn_text: String) -> Bool = has(fn_text, "= call i128 (") && has(fn_text, "$code(")
+fn performs_boxed(fn_text: String) -> Bool = has(fn_text, "= call i64 (") && has(fn_text, "$code(")
+
+# The first `needle` comes before the first `later` in `text`.
+fn precedes(text: String, needle: String, later: String) -> Bool =
+  match (string.find(needle, text), string.find(later, text)) with
+  | (Just a, Just b) -> a < b
+  | _ -> false
+
+let src: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "type Result e a = Err e | Ok a\n" ++
+  "type Rec = Rec Int Int\n" ++
+  "fn mk_i(x: Int) -> Maybe Int = if x < 0 then Nothing else Just(x + 1)\n" ++
+  # A match perform whose branch tail-calls a fn with a worker: the issue's shape.
+  "effect Ea\n  fn ma(x: Int) -> Maybe Int\n" ++
+  "fn use_a(x: Int) -> Int !{Ea} = match ma(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_a(n: Int) -> Int = handle use_a(n) with Ea\n  | ma(x) -> mk_i(x)\n" ++
+  # A branch that builds its result in place.
+  "effect Eb\n  fn mb(x: Int) -> Maybe Int\n" ++
+  "fn use_b(x: Int) -> Int !{Eb} = match mb(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_b(n: Int) -> Int = handle use_b(n) with Eb\n  | mb(x) -> if x < 0 then Nothing else Just(x + 1)\n" ++
+  # A perform that is not a match scrutinee, and the operation used as a value.
+  "effect Ec\n  fn mc(x: Int) -> Maybe Int\n" ++
+  "fn plain_c(x: Int) -> Maybe Int !{Ec} = if x > 0 then mc(x) else value_c(x)\n" ++
+  "fn apply_c(f: Int -> Maybe Int !{e}, x: Int) -> Maybe Int !{e} = f(x)\n" ++
+  "fn value_c(x: Int) -> Maybe Int !{Ec} = apply_c(mc, x)\n" ++
+  "fn run_c(n: Int) -> Maybe Int = handle plain_c(n) with Ec\n  | mc(x) -> Just(x)\n" ++
+  # An eligible op beside an ineligible one: the twin's slot follows every boxed slot.
+  "effect Mixed\n  fn plain(x: Int) -> Int\n  fn pm(x: Int) -> Maybe Int\n" ++
+  "fn use_m(x: Int) -> Int !{Mixed} = plain(x) + (match pm(x) with | Just(v) -> v | Nothing -> 0)\n" ++
+  "fn run_m(n: Int) -> Int = handle use_m(n) with Mixed\n  | plain(x) -> x\n  | pm(x) -> mk_i(x)\n" ++
+  # No eligible op: the frame keeps one word per operation.
+  "effect NoElig\n  fn one(x: Int) -> Int\n  fn two(x: Int) -> Unit\n" ++
+  "fn use_n(x: Int) -> Int !{NoElig} = one(x)\n" ++
+  "fn run_n(n: Int) -> Int = handle use_n(n) with NoElig\n  | one(x) -> x\n  | two(x) -> ()\n" ++
+  # A result with a two-field constructor does not fit the worker's two words: no twin.
+  "effect Wide\n  fn mkrec(x: Int) -> Rec\n" ++
+  "fn sum_rec2(r: Rec) -> Int = match r with | Rec a b -> a + b\n" ++
+  "fn use_w(x: Int) -> Int !{Wide} = sum_rec2(mkrec(x))\n" ++
+  "fn run_w(n: Int) -> Int = handle use_w(n) with Wide\n  | mkrec(x) -> Rec(x, x)\n" ++
+  # A masked branch: its row names Lg, so it masks, and every return of the twin unmasks first.
+  "effect Lg\n  fn lg(x: Int) -> Int\n" ++
+  "effect Em\n  fn mm(x: Int) -> Maybe Int\n" ++
+  "fn use_em(x: Int) -> Int !{Em} = match mm(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_em(n: Int) -> Int =\n" ++
+  "  handle (handle use_em(n) with Em\n" ++
+  "          | mm(x) -> if lg(x) > 0 then mk_i(x) else Nothing) with Lg\n" ++
+  "  | lg(x) -> x\n" ++
+  # An Ok/Err result.
+  "effect Er\n  fn rr(x: Int) -> Result String Int\n" ++
+  "fn use_r(x: Int) -> Int !{Er} = match rr(x) with | Ok(v) -> v | Err(_) -> 0\n" ++
+  "fn run_r(n: Int) -> Int = handle use_r(n) with Er\n  | rr(x) -> if x < 0 then Err(\"neg\") else Ok(x)\n" ++
+  # A branch with a capture and a non-constructor tail.
+  "effect Ek\n  fn mk(x: Int) -> Maybe Rec\n" ++
+  "fn sum_rec(r: Rec) -> Int = match r with | Rec a b -> a + b\n" ++
+  "fn use_k(x: Int) -> Int !{Ek} = match mk(x) with | Just(r) -> sum_rec(r) | Nothing -> 0\n" ++
+  "fn run_k(n: Int, base: Int) -> Int =\n" ++
+  "  let m = Just(Rec(n, base)) in\n" ++
+  "  handle use_k(n) with Ek\n  | mk(x) -> if x < 0 then Nothing else m\n" ++
+  "fn main() -> Int !{IO} = run_a(1) + run_b(2) + (match run_c(3) with | Just(v) -> v | Nothing -> 0) + run_m(4) + run_n(5) + run_w(1) + run_em(6) + run_r(7) + run_k(8, 9)\n"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    ir <- get_ir_or_msg(src)
+    assert_true(state, "program compiles", !string.starts_with("ERROR", ir))
+
+    # An eligible operation: the branch, its twin and the worker the twin chains to.
+    let twin_a = twin_of(ir, "ma")
+    assert_true(state, "the branch has an unboxed twin returning i128", has(twin_a, "ret i128"))
+    assert_true(state, "the boxed branch is still emitted", has(branch_of(ir, "ma"), "ret i64"))
+    assert_true(state, "a branch tail-calling a fn with a worker chains to @f_worker",
+                has(twin_a, "call i128 @mk_i_worker("))
+    assert_true(state, "the chained worker is emitted", has(ir, "define i128 @mk_i_worker("))
+    assert_true(state, "the chained twin builds no Just", has(twin_a, "ret i128") && !has(twin_a, "@sprout_alloc_obj"))
+    assert_true(state, "the match perform calls through an i128 code pointer", performs_unboxed(fn_of(ir, "use_a")))
+    assert_true(state, "the match perform makes no boxed perform call", !performs_boxed(fn_of(ir, "use_a")))
+    assert_true(state, "the frame holds a boxed and an unboxed code pointer",
+                has(fn_of(ir, "run_a"), "@sprout_alloc_closure(i64 48, i64 0)"))
+
+    let twin_b = twin_of(ir, "mb")
+    assert_true(state, "a branch building its result in place has a twin", has(twin_b, "ret i128"))
+    assert_true(state, "an in-place Just/Nothing packs without a heap object",
+                has(twin_b, "ret i128") && !has(twin_b, "@sprout_alloc_obj"))
+    assert_true(state, "an in-place twin returns through ret i128", has(twin_b, "ret i128"))
+    assert_true(state, "the boxed branch of that operation still boxes", has(branch_of(ir, "mb"), "@sprout_alloc_obj"))
+
+    # A perform that is not a match scrutinee stays boxed, and so does an operation used as a value.
+    assert_true(state, "a non-match perform is a boxed call", performs_boxed(fn_of(ir, "plain_c")))
+    assert_true(state, "a non-match perform makes no i128 call", !performs_unboxed(fn_of(ir, "plain_c")))
+    assert_true(state, "an operation used as a value is wrapped around a boxed perform",
+                performs_boxed(function_at(ir, "define i64 @__sprout_ir_op_"))
+                && !performs_unboxed(function_at(ir, "define i64 @__sprout_ir_op_")))
+
+    # Slots: boxed code pointers 4 and 5, the twin of `pm` at 6.
+    let use_m = fn_of(ir, "use_m")
+    assert_true(state, "the ineligible op performs at its boxed slot", has(use_m, "i64 4\n"))
+    assert_true(state, "the eligible op performs at the slot after every boxed one", has(use_m, "i64 6\n"))
+    assert_true(state, "the mixed frame is 4 + 2 + 1 words", has(fn_of(ir, "run_m"), "@sprout_alloc_closure(i64 56, i64 0)"))
+    assert_true(state, "the ineligible op has no twin", !has(ir, "_plain_worker(i64 %p$env$"))
+    assert_true(state, "the eligible op has one", has(ir, "_pm_worker(i64 %p$env$"))
+
+    # No eligible op: the layout and the emitted functions are as before.
+    assert_true(state, "an effect with no eligible op keeps one word per operation",
+                has(fn_of(ir, "run_n"), "@sprout_alloc_closure(i64 48, i64 0)"))
+    assert_true(state, "an effect with no eligible op has no twin",
+                !has(ir, "_one_worker(i64 %p$env$") && !has(ir, "_two_worker(i64 %p$env$"))
+
+    assert_true(state, "a result that does not fit two words has no twin and one word per operation",
+                !has(ir, "_mkrec_worker(i64 %p$env$") && has(fn_of(ir, "run_w"), "@sprout_alloc_closure(i64 40, i64 0)"))
+
+    # A masked branch: the twin masks, and unmasks before each of its returns.
+    let em = twin_of(ir, "mm")
+    assert_true(state, "a masked branch has a twin", has(em, "ret i128"))
+    assert_true(state, "the masked twin masks on entry", has(em, "@sprout_handler_mask("))
+    assert_true(state, "the masked twin unmasks before every return",
+                count_of(em, "@sprout_handler_unmask(") == count_of(em, "ret i128") && count_of(em, "ret i128") >= 2)
+    assert_true(state, "a chained call in a masked twin is followed by the unmask",
+                has(em, "call i128 @mk_i_worker(") && precedes(function_at(em, "call i128 @mk_i_worker("),
+                                                                    "@sprout_handler_unmask(", "ret i128"))
+
+    # A Result operation.
+    assert_true(state, "a Result-returning operation has a twin", has(twin_of(ir, "rr"), "ret i128"))
+    assert_true(state, "its match perform is unboxed", performs_unboxed(fn_of(ir, "use_r")))
+
+    # A branch with a capture and a tail that is not a constructor.
+    let twin_k = twin_of(ir, "mk")
+    assert_true(state, "a branch with a capture has a twin", has(twin_k, "ret i128"))
+    assert_true(state, "the twin loads the capture after both code pointers",
+                has(twin_k, "i64 6\n") && has(branch_of(ir, "mk"), "i64 6\n"))
+    assert_true(state, "the frame holds two code pointers and the capture",
+                has(fn_of(ir, "run_k"), "@sprout_alloc_closure(i64 56, i64 0)"))
+    assert_true(state, "a match perform over a Maybe of a record is unboxed", performs_unboxed(fn_of(ir, "use_k")))
+
+    summary(state)
