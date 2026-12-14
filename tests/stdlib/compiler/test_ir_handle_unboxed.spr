@@ -166,6 +166,16 @@ let dead_src: String =
   "  | pa(x) -> Just(x)\n  | pb(x) -> Nothing\n" ++
   "fn main() -> Int !{IO} = run_u(1) + run_bu(2) + run_p(3)\n"
 
+# A branch that tail-calls a fn in the recursive group of the fn holding the `handle`: the twin runs
+# in that group and does not chain into it, so no worker is emitted for the callee.
+let group_src: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "effect Eg\n  fn mg(x: Int) -> Maybe Int\n" ++
+  "fn use_g(x: Int) -> Int !{Eg} = match mg(x) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn helper(k: Int) -> Maybe Int = if k > 100 then Just(run_g(k - 100)) else Just(k)\n" ++
+  "fn run_g(n: Int) -> Int = handle use_g(n) with Eg\n  | mg(x) -> helper(x)\n" ++
+  "fn main() -> Int !{IO} = run_g(250)\n"
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -275,5 +285,12 @@ fn main() -> Unit !{IO} =
                 performs_unboxed(fn_of(dead, "use_pa")) && has(fn_of(dead, "use_pa"), "i64 6\n"))
     assert_true(state, "a whole-result perform of the matched op stays boxed",
                 performs_boxed(fn_of(dead, "whole_pa")) && !performs_unboxed(fn_of(dead, "whole_pa")))
+
+    # A tail callee in the handle's own recursive group gets no worker; the twin repacks instead.
+    grp <- get_ir_or_msg(group_src)
+    assert_true(state, "group program compiles", !string.starts_with("ERROR", grp))
+    assert_true(state, "the branch has a twin", has(twin_of(grp, "mg"), "ret i128"))
+    assert_true(state, "the twin does not chain into the handle's group", !has(twin_of(grp, "mg"), "@helper_worker("))
+    assert_true(state, "no worker is emitted for a same-group tail callee", !has(grp, "define i128 @helper_worker("))
 
     summary(state)
