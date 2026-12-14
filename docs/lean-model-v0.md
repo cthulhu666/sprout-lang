@@ -229,8 +229,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   covers the scrutinee on its own). A pattern binding a name twice (`dup-binder`) and a `fn`
   naming a parameter twice (`dup-param`, `_` excepted) are rejected on both sides (spec §5.5,
   §5.1), as is a `type` declaring a type parameter twice (`dup-param`, `_` excepted, spec §5.6;
-  the model has no `exists`, so the rule's existential half is the compiler's alone). A pattern is
-  checked by the checker only: `match` has no judgment rule yet, and a lambda takes one
+  the model has no `exists`, so the rule's existential half is the compiler's alone). A field
+  naming `_` (`type T _ = | C (_)`) is rejected on both sides (`unbound-tyvar`; spec §5.6: "`_`
+  binds nothing"; the compiler: "unknown type `_`"), in `fieldTy` and in `Program.ctorFields`. A
+  pattern is checked by the checker only: `match` has no judgment rule yet, and a lambda takes one
   parameter in the model. An unknown type name in a signature is refused by the bundler, though
   §5.6 calls that position unvalidated, so the generator never writes one. It is a `BACKLOG.md`
   entry. Written
@@ -471,11 +473,12 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `Program.table_variance` is `p.table.variance = p.variance`. Examples: seven accepts (three
        of them controls) and six proved rejects in `JudgmentExamples.lean`. `Expr.Surf` and
        `Decl.Surf` still exclude ADTs, so T2 is unchanged.
-     - **2c-2.** `checkTypes p = .ok tab → tab = p.table`: the checker's table is the judgment's.
-       The variances are the largest part (both are monotone joins over the same marks). It
-       needs distinct type parameters: `type T a a = | C(a)` is accepted, the compiler binds `a`
-       to the last parameter, and `fieldTy` and `Program.ctorFields` bind it to the first. Today
-       only the `varsAre` guards tie the two tables, for the test types.
+     - ~~**2c-2.**~~ Landed. `checkTypes_table` (`TableBridge.lean`): `checkTypes p = .ok tab →
+       tab = p.table`. A field is read alike on both sides (`fieldTys_elab`); the marks agree
+       under `Marks.toPair` (`genMarks_fieldTy`), so a checker pass is a judgment pass
+       (`Program.step_conv`); `MarkTab.fix` with its fuel and early exit is `2 × parameters`
+       passes (`fixG_eq_iterN`), as `Program.marksFrom` is. It rests on distinct type parameters
+       (`type T a a` is rejected, spec §5.6) and on no field naming `_`.
      - **2c-3.** Invariants: `Table.WF` and its preservation by `checkPat`, `inferArms`,
        `.matchE`, `.ctor` and `elabTy` on `.adt`, proved without widening `Expr.Src` or
        `Expr.Surf`.

@@ -32,6 +32,7 @@ cannot come from the judgment being empty.
 | `rDupBinder_rejected` | `match p with \| (a, a) -> a` | §5.5 |
 | `rUnknownType_rejected` | `fn f(x: Opt Int)` with no `type Opt` | §5.6 |
 | `rKind_rejected` | `fn f(x: Opt Int Int)` | §8.5.1 |
+| `rWildField_rejected` | `type T _ = \| C (_)` | §5.6 |
 
 Rule 15's first example, `fn f(x: a) -> Int = x + 1`, needs `+`, which Core does not have. `x`
 returned at `Int` forces `a = Int` in the same way, and is the nearest expressible program.
@@ -47,9 +48,9 @@ is accepted: `-> Int -> Int !{IO}` puts the `!{IO}` on the innermost arrow. The 
 (2c-1) accept `okCtorCall_typed` (a constructor call), `okCtorBare_typed` (a bare constructor, as a
 value and as a function), `okNested_typed` (a nested constructor pattern), `okKeep_typed` (a
 polymorphic `Opt a`: constructors and patterns at a rigid variable), and the controls `okGet_typed`
-(for `rNonExh`, `rUnreach`, `rCtorArity`), `okTup_typed` (for `rDupBinder`) and `okDecl_typed` (for
-`rUnknownType`, `rKind`). The `#guard`s at the end record that the checker gives the same verdict
-on every program here.
+(for `rNonExh`, `rUnreach`, `rCtorArity`), `okTup_typed` (for `rDupBinder`), `okDecl_typed` (for
+`rUnknownType`, `rKind`) and `okWild_typed` (for `rWildField`). The `#guard`s at the end record
+that the checker gives the same verdict on every program here.
 -/
 
 namespace SproutCore.Judgment
@@ -1524,6 +1525,26 @@ theorem rKind_rejected : ¬ rKind.Typed := by
     rw [e1] at hel
     cases hel
 
+/-- `type T _ = | C (Int)`: a `_` parameter that no field names. Control for `rWildField`. -/
+def okWild : Program := ⟨[.typeD "T" ["_"] [("C", [.int])]]⟩
+
+theorem okWild_typed : okWild.Typed := by
+  refine ⟨Program.fieldsOk_of_check (by rfl), Ctx.prelude, ?_, fun sg body h => by
+    simp [okWild] at h⟩
+  have hn : okWild.nodes = [] := rfl
+  rw [hn]
+  exact Groups.nil _
+
+/-- `type T _ = | C (_)`: `_` binds nothing, so no field names it (spec §5.6). The compiler
+rejects it ("unknown type `_`"). Twin: `okWild`. -/
+def rWildField : Program := ⟨[.typeD "T" ["_"] [("C", [.named "_"])]]⟩
+
+theorem rWildField_rejected : ¬ rWildField.Typed := by
+  intro h
+  have := h.1 "T" ["_"] [("C", [.named "_"])] (by simp [rWildField, Program.typeDecls]) "C"
+    [.named "_"] (by simp)
+  simp [Program.ctorFields, Ty.varsList, Ty.vars] at this
+
 /-! ### The checker agrees on every program above, except one -/
 
 section agree
@@ -1573,6 +1594,8 @@ open SproutCore.Tests
 #guard accepts okGet
 #guard accepts okTup
 #guard accepts okDecl
+#guard accepts okWild
+#guard rejects rWildField
 #guard rejects rNonExh
 #guard rejects rUnreach
 #guard rejects rCtorArity

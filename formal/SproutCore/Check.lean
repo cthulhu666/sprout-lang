@@ -1254,6 +1254,9 @@ mutual
 the program declares, so references may go forward and be mutual. -/
 def fieldTy (tab : Table) (params : List String) : Ty → Except CErr Ty
   | .named v =>
+    -- spec §5.6: "`_` binds nothing", so a field cannot name a `_` parameter
+    if v == "_" then throw (.reject "unbound-tyvar" "`_` binds nothing and names no type")
+    else
     match params.findIdx? (· == v) with
     | some i => pure (.gen i)
     -- spec §5.6: a type variable must be bound by the declaration's parameter list
@@ -1288,7 +1291,7 @@ def Program.typeDecls (p : Program) : List (String × List String × List (Strin
 structure Marks where
   pos : Bool := false
   neg : Bool := false
-  deriving BEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Marks.join (a b : Marks) : Marks := ⟨a.pos || b.pos, a.neg || b.neg⟩
 
