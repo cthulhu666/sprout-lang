@@ -1462,6 +1462,29 @@ The share is wired: on each steady minor the next `alloc_since_gc` equals `s ×`
 (`s=1`: 9,633 after a heap of 9,633; `s=2`: ~11,200 after ~5,600). Red-verified by fixing the share
 at 1.0 in the runtime's nursery rule: `s=2` then reads 1.00 over 19 pairs and the gate fails. `test_gc_age_retain_all`'s count does not move with the share (6 and 6).
 
+## GC setter lint — `just gc-setter-lint`
+
+[gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.3, §6. A `Bytes`, `Builder` or `Vec` payload
+pointer or size changes only through a setter (`sprout_bytes_set_data`,
+`sprout_builder_set_chunks`, `sprout_vec_set_data`, `sprout_vec_grow`), so a byte charge placed in
+the setter cannot be missed. `scripts/gc_setter_lint.sh` finds each assignment to `->data`,
+`->chunks`, `->cap`, `->len` or `->count` in `runtime/*.c`, with its enclosing function, and fails
+unless `function:field` is in the script's `ALLOW` list. The list names the setters, the
+non-owner buffers (`ProcBuf`, the HTTP client's `ByteBuf`), the `VectorVal.len` fill writes, and
+structs that share a field name (worklist, channel). A stale entry fails too. It also requires
+`sprout_realloc_vector_data` to have one caller, `sprout_vec_grow`. A new payload write elsewhere
+fails the lint; adding a pair is a reviewed change. `--self-test` plants a `->data` write in
+`bytes_slice` and a second realloc caller in a copy of the runtime, and requires each to fail.
+
+## Byte-blind trigger repros — `just gc-bytes-check`
+
+[gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §6. Compiles and runs each program in
+`tests/gc_bytes/` and bounds its peak RSS (normalised per OS: macOS `time -l` reports bytes, Linux
+`time -v` KiB). **Red until step 3 of §11**: the four churn programs and `test_gc_buffer_window`
+fail while the trigger counts objects, so it is in neither `ci-fast-gates` nor `just dod`
+(`gate-audit` lists it in `VERIFY_EXCLUDE`). The big-live-buffer and accumulate rows pass today;
+they guard the fix against over-collecting. The repros that are not gates are in `bench/gc_bytes/`.
+
 ## Optimisation-pass harness — `just opt-harness-check`
 
 Compiles `tests/opt_harness/specialise.spr` twice, once with every pass on and once with

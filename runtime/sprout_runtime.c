@@ -2866,6 +2866,13 @@ _Static_assert(SPROUT_VEC_INLINE_MAX <= SPROUT_VEC_AUX_COUNT_MASK,
 
 static long long* sprout_alloc_vector_data(size_t count, const char* ctx);
 
+/* The single write site of a vector's element pointer and capacity at creation; growth is
+ * sprout_vec_grow. The byte charge for the buffer lands here (docs/gc-byte-trigger-v0.md §4.3). */
+static void sprout_vec_set_data(VectorVal* v, long long* data, long long cap) {
+  v->data = data;
+  v->cap = cap;
+}
+
 /* One block for the value and its elements whenever they fit, so the common
  * vector costs one allocation rather than two.  It also removes the window the
  * split version had, where a VectorVal was live with ->len set and ->data still
@@ -2878,12 +2885,10 @@ static VectorVal* sprout_alloc_vector_sized(size_t count, const char* ctx) {
       SPROUT_HEAP_VECTOR, (unsigned long long)inline_count,
       sizeof(VectorVal) + inline_count * sizeof(long long), ctx);
   out->len = 0;
-  out->cap = (long long)count;
-  out->data = NULL;
-  if (count == 0) { /* nothing to point at */ }
-  else if (inline_count == count) out->data = vec_inline_data(out);
+  if (count == 0) sprout_vec_set_data(out, NULL, 0);   /* nothing to point at */
+  else if (inline_count == count) sprout_vec_set_data(out, vec_inline_data(out), (long long)count);
   else {
-    out->data = sprout_alloc_vector_data(count, ctx);
+    sprout_vec_set_data(out, sprout_alloc_vector_data(count, ctx), (long long)count);
     sprout_vec_buffer_acquired(out);
   }
   /* Counts ALLOCATIONS, not vectors: one for an inline vector, two for an
@@ -2969,6 +2974,32 @@ static void sprout_vec_release_inline_tail(VectorVal* v) {
   sprout_holes_push_tail(r, tail, rest / SPROUT_SLOT_GRAN);   /* 1..255: the slot was at most 4096 B */
 }
 
+/* The single write site of a vector's element pointer and capacity after creation, and the
+ * only caller of sprout_realloc_vector_data. Grows to `new_cap` elements: out of an inline
+ * buffer by copy, otherwise by realloc. vector_push owns the size guard and the doubling rule.
+ * The byte charge for the growth lands here (docs/gc-byte-trigger-v0.md §4.3). */
+static void sprout_vec_grow(VectorVal* v, long long new_cap) {
+  if (vec_data_is_inline(v)) {
+    long long* moved = sprout_alloc_vector_data((size_t)new_cap, "vector_push: out of memory");
+    if (v->len > 0) memcpy(moved, v->data, (size_t)v->len * sizeof(long long));
+    v->data = moved;
+    sprout_vec_buffer_acquired(v);
+    /* Not zeroed, unlike vector_truncate's vacated slots, and the difference
+     * is which object owns them.  Truncate's stay inside a LIVE vector as
+     * spare capacity, where a future scanner sizing by ->cap would read them;
+     * these leave the object entirely and become the tail's payload, which
+     * every sweep in the heap already leaves dirty: a hole is never visited.
+     * Zeroing here would buy nothing
+     * the rest of the heap does not already decline to buy. */
+    sprout_vec_release_inline_tail(v);
+  } else {
+    long long* prev = v->data;
+    v->data = sprout_realloc_vector_data(prev, (size_t)new_cap, "vector_push: out of memory");
+    if (prev == NULL) sprout_vec_buffer_acquired(v);
+  }
+  v->cap = new_cap;
+}
+
 /* Declared here for the two JSON/file readers below, which build a vector by
  * appending and must not re-implement the growth rule. */
 long long vector_push(long long vec, long long value);
@@ -3027,6 +3058,13 @@ static unsigned char* sprout_alloc_bytes_data(size_t count, const char* ctx) {
   return count == 0 ? NULL : (unsigned char*)sprout_alloc_counted(&g_debug_alloc_bytes, count, ctx);
 }
 
+/* The single write site of a Bytes payload pointer and length. The byte charge for the payload
+ * lands here (docs/gc-byte-trigger-v0.md §4.3). */
+static void sprout_bytes_set_data(BytesVal* b, unsigned char* data, size_t len) {
+  b->data = data;
+  b->len = len;
+}
+
 static BuilderVal* sprout_alloc_builder_val(const char* ctx) {
   sprout_gc_maybe_collect_threshold();
   BuilderVal* out = (BuilderVal*)sprout_gc_alloc_block(SPROUT_HEAP_BUILDER, 0, sizeof(BuilderVal), ctx);
@@ -3037,6 +3075,13 @@ static BuilderVal* sprout_alloc_builder_val(const char* ctx) {
 
 static BytesVal** sprout_alloc_builder_chunks(size_t count, const char* ctx) {
   return count == 0 ? NULL : (BytesVal**)sprout_alloc_counted(&g_debug_alloc_builder, count * sizeof(BytesVal*), ctx);
+}
+
+/* The single write site of a Builder chunk table and its count. The byte charge for the table
+ * lands here (docs/gc-byte-trigger-v0.md §4.3). */
+static void sprout_builder_set_chunks(BuilderVal* b, BytesVal** chunks, size_t count) {
+  b->chunks = chunks;
+  b->count = count;
 }
 
 long long ref_new(long long value) {
@@ -8532,8 +8577,7 @@ static long long http_err_text(long long ctor_tag, const char* payload) {
 static long long http_ok_response(long long status, char* headers, char* body, size_t body_len) {
   SPROUT_HANDLE(h_headers, sprout_str_word(sprout_str_register(headers, "http_request: out of memory")));
   BytesVal* body_val = sprout_alloc_bytes_val("http_request: out of memory");
-  body_val->len = body_len;
-  body_val->data = sprout_alloc_bytes_data(body_len, "http_request: out of memory");
+  sprout_bytes_set_data(body_val, sprout_alloc_bytes_data(body_len, "http_request: out of memory"), body_len);
   if (body_len > 0) memcpy(body_val->data, body, body_len);
   free(body);
   SPROUT_HANDLE(h_body, sprout_ptr_word(body_val));
@@ -10361,25 +10405,7 @@ long long vector_push(long long vec, long long value) {
   if (v->len >= v->cap) {
     if (v->cap > (long long)(SIZE_MAX / sizeof(long long)) / 2) sprout_fail("vector_push: vector too large");
     long long new_cap = v->cap <= 0 ? 8 : v->cap * 2;
-    if (vec_data_is_inline(v)) {
-      long long* moved = sprout_alloc_vector_data((size_t)new_cap, "vector_push: out of memory");
-      if (v->len > 0) memcpy(moved, v->data, (size_t)v->len * sizeof(long long));
-      v->data = moved;
-      sprout_vec_buffer_acquired(v);
-      /* Not zeroed, unlike vector_truncate's vacated slots, and the difference
-       * is which object owns them.  Truncate's stay inside a LIVE vector as
-       * spare capacity, where a future scanner sizing by ->cap would read them;
-       * these leave the object entirely and become the tail's payload, which
-       * every sweep in the heap already leaves dirty: a hole is never visited.
-       * Zeroing here would buy nothing
-       * the rest of the heap does not already decline to buy. */
-      sprout_vec_release_inline_tail(v);
-    } else {
-      long long* prev = v->data;
-      v->data = sprout_realloc_vector_data(prev, (size_t)new_cap, "vector_push: out of memory");
-      if (prev == NULL) sprout_vec_buffer_acquired(v);
-    }
-    v->cap = new_cap;
+    sprout_vec_grow(v, new_cap);
   }
   v->data[v->len] = value;
   v->len = v->len + 1;
@@ -10481,8 +10507,7 @@ long long bytes_slice(long long bytes_h, long long start, long long count) {
   if (s > value->len) s = value->len;
   if (s + c > value->len) c = value->len - s;
   BytesVal* out = sprout_alloc_bytes_val("bytes_slice: out of memory");
-  out->len = c;
-  out->data = sprout_alloc_bytes_data(c, "bytes_slice: out of memory");
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(c, "bytes_slice: out of memory"), c);
   if (c > 0) memcpy(out->data, value->data + s, c);
   SPROUT_GC_POP_LOCALS(1);
   return sprout_ptr_word(out);
@@ -10497,8 +10522,8 @@ long long bytes_append(long long left_h, long long right_h) {
   BytesVal* right = (BytesVal*)(uintptr_t)right_h;
   if (left == NULL || right == NULL) sprout_fail("bytes_append: null bytes");
   BytesVal* out = sprout_alloc_bytes_val("bytes_append: out of memory");
-  out->len = left->len + right->len;
-  out->data = sprout_alloc_bytes_data(out->len, "bytes_append: out of memory");
+  size_t total = left->len + right->len;
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(total, "bytes_append: out of memory"), total);
   if (left->len > 0) memcpy(out->data, left->data, left->len);
   if (right->len > 0) memcpy(out->data + left->len, right->data, right->len);
   SPROUT_GC_POP_LOCALS(2);
@@ -10508,8 +10533,7 @@ long long bytes_append(long long left_h, long long right_h) {
 long long bytes_singleton(long long value) {
   if (value < 0 || value > 255) sprout_fail("bytes_singleton: byte out of range");
   BytesVal* out = sprout_alloc_bytes_val("bytes_singleton: out of memory");
-  out->len = 1;
-  out->data = sprout_alloc_bytes_data(1, "bytes_singleton: out of memory");
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(1, "bytes_singleton: out of memory"), 1);
   out->data[0] = (unsigned char)value;
   return sprout_ptr_word(out);
 }
@@ -10542,8 +10566,7 @@ long long bytes_from_utf8(long long raw_val) {
   const char* raw = sprout_str_of_word(raw_val).hdr_p;
   size_t len = sprout_cstr_byte_len(raw);
   BytesVal* out = sprout_alloc_bytes_val("bytes_from_utf8: out of memory");
-  out->len = len;
-  out->data = sprout_alloc_bytes_data(len, "bytes_from_utf8: out of memory");
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(len, "bytes_from_utf8: out of memory"), len);
   if (len > 0) memcpy(out->data, raw, len);
   SPROUT_GC_POP_LOCALS(1);
   return sprout_ptr_word(out);
@@ -10628,8 +10651,7 @@ long long bytes_to_utf8(long long bytes_h) {
 
 static BytesVal* bytes_from_chunk_bytes(const unsigned char* data, size_t len, const char* ctx) {
   BytesVal* out = sprout_alloc_bytes_val(ctx);
-  out->len = len;
-  out->data = sprout_alloc_bytes_data(len, ctx);
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(len, ctx), len);
   if (len > 0) memcpy(out->data, data, len);
   return out;
 }
@@ -10646,8 +10668,7 @@ static long long sprout_just_bytes(const unsigned char* data, size_t len, const 
 static BuilderVal* builder_alloc(size_t len, size_t count) {
   BuilderVal* out = sprout_alloc_builder_val("bytes_builder: out of memory");
   out->len = len;
-  out->count = count;
-  out->chunks = sprout_alloc_builder_chunks(count, "bytes_builder: out of memory");
+  sprout_builder_set_chunks(out, sprout_alloc_builder_chunks(count, "bytes_builder: out of memory"), count);
   return out;
 }
 
@@ -10729,8 +10750,7 @@ long long bytes_builder_build(long long builder_h) {
   BuilderVal* value = (BuilderVal*)(uintptr_t)builder_h;
   if (value == NULL) sprout_fail("bytes_builder_build: null builder");
   BytesVal* out = sprout_alloc_bytes_val("bytes_builder_build: out of memory");
-  out->len = value->len;
-  out->data = sprout_alloc_bytes_data(out->len, "bytes_builder_build: out of memory");
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(value->len, "bytes_builder_build: out of memory"), value->len);
   size_t offset = 0;
   for (size_t i = 0; i < value->count; i++) {
     BytesVal* chunk = value->chunks[i];
@@ -11103,8 +11123,7 @@ long long crypto_base64_decode(long long raw_val) {
   }
   BytesVal* out = sprout_alloc_bytes_val("crypto_base64_decode: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
-  out->len = len;
-  out->data = len == 0 ? NULL : data;
+  sprout_bytes_set_data(out, len == 0 ? NULL : data, len);
   long long result = sprout_make1(SPROUT_TAG(Ok), sprout_ptr_word(out));
   SPROUT_GC_POP_LOCALS(1);
   return result;
@@ -11124,8 +11143,7 @@ long long crypto_bytes_xor(long long left_h, long long right_h) {
   }
   BytesVal* out = sprout_alloc_bytes_val("crypto_bytes_xor: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
-  out->len = left->len;
-  out->data = sprout_alloc_bytes_data(out->len, "crypto_bytes_xor: out of memory");
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(left->len, "crypto_bytes_xor: out of memory"), left->len);
   for (size_t i = 0; i < out->len; i++) out->data[i] = left->data[i] ^ right->data[i];
   long long result = sprout_make1(SPROUT_TAG(Ok), sprout_ptr_word(out));
   SPROUT_GC_POP_LOCALS(3);
@@ -11139,8 +11157,7 @@ long long crypto_random_bytes(long long count) {
   size_t len = (size_t)count;
   BytesVal* out = sprout_alloc_bytes_val("crypto_random_bytes: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
-  out->len = len;
-  out->data = sprout_alloc_bytes_data(len, "crypto_random_bytes: out of memory");
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(len, "crypto_random_bytes: out of memory"), len);
   if (len > 0) {
     FILE* fp = cloexec_fopen("/dev/urandom", "rb");
     if (fp == NULL) {
@@ -11604,8 +11621,7 @@ long long tcp_read_exact(long long conn, long long count) {
   }
   BytesVal* out = sprout_alloc_bytes_val("tcp_read_exact: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
-  out->len = 1;
-  out->data = sprout_alloc_bytes_data(1, "tcp_read_exact: out of memory");
+  sprout_bytes_set_data(out, sprout_alloc_bytes_data(1, "tcp_read_exact: out of memory"), 1);
   for (;;) {
     ssize_t n = recv(g_conn_fd[conn], out->data, 1, 0);
     if (n == 0) {
