@@ -29,6 +29,11 @@
  *                    outside the set when a major starts.
  *   bad_corpse_*, bad_poison_* — under SPROUT_GC_LINEAGE=1 a corpse missing from `oldocc` or a
  *                    wrong poison count; without lineage a POISON header at all.
+ *   bad_total_*    — the byte-total walk (docs/gc-byte-trigger-v0.md §6): a payload counted in the
+ *                    wrong class, a corpse counted as scanned, a large body in the wrong class and
+ *                    a drifted old carry each abort with their own message.
+ *   counter_charges — each allocation adds what it takes to g_gc_alloc_bytes, a growth only its
+ *                    delta, and a collection zeroes it; the live totals match.
  *
  * `k_cases` lists every case and the switch it sets; main sets the environment before
  * sprout_set_argv. */
@@ -458,6 +463,91 @@ static int bad_corpse_count(void) {
   return bad_end("bad_corpse_count");
 }
 
+/* ---- Byte totals (docs/gc-byte-trigger-v0.md §4.2, §6): sprout_gc_check_totals ---- */
+
+static int bad_total_end(const char* name) {
+  sprout_gc_check_totals();             /* what the collector runs after every sweep */
+  fprintf(stderr, "%s: no abort\n", name);
+  return 1;
+}
+
+/* A payload counted in the wrong class: the old vector is flagged NOSCAN after its buffer was
+ * counted as scanned, so the walk reads it unscanned. The totals are off by one class. */
+static int bad_total_class(void) {
+  scene();
+  sprout_vec_set_noscan(g_o[1]);
+  return bad_total_end("bad_total_class");
+}
+
+/* A corpse counted as scanned: the totals take the corpse bytes into `scanned`. */
+static int bad_total_corpse_as_scanned(void) {
+  corpse_scene();
+  check(g_gc_live_corpse > 0, "the scene has corpse bytes");
+  g_gc_live_scanned += g_gc_live_corpse;
+  g_gc_live_corpse = 0;
+  return bad_total_end("bad_total_corpse_as_scanned");
+}
+
+/* A large region's body counted in the wrong class (a CSTR is unscanned). */
+static int bad_total_large_class(void) {
+  scene();
+  void* big = P(make_str(10000));
+  g_o[6] = big;
+  collect();
+  check(sprout_heap_lookup(big) != NULL, "the large string is live");
+  g_gc_live_scanned += 10000;
+  g_gc_live_unscanned -= 10000;
+  return bad_total_end("bad_total_large_class");
+}
+
+/* An old owner's carry that drifted from its payload, as a growth that skipped the carry would. */
+static int bad_total_old_carry(void) {
+  scene();
+  region_find(g_o[1])->old_buf_scanned += 8;
+  return bad_total_end("bad_total_old_carry");
+}
+
+/* The byte counter: each allocation adds what it takes, each collection zeroes it, and the totals
+ * the sweep sets match the walk (GENCHECK runs inside every collect). */
+static int counter_charges(void) {
+  register_roots();
+  collect();
+  check(g_gc_alloc_bytes == 0, "a collection resets the counter");
+  long long before = g_gc_alloc_bytes;
+  ref_new(1);
+  check(g_gc_alloc_bytes - before == 16, "a Ref takes one 16-byte slot");
+  before = g_gc_alloc_bytes;
+  g_o[0] = P(make_str(10000));
+  check(g_gc_alloc_bytes - before == (long long)round16(8 + 10001), "a large string takes its whole block");
+  before = g_gc_alloc_bytes;
+  g_o[1] = P(bytes_singleton(1));
+  check(g_gc_alloc_bytes - before == 32 + 1, "a Bytes takes its slot and its data");
+  before = g_gc_alloc_bytes;
+  g_o[2] = P(vec_make_filled(600, 0));
+  check(g_gc_alloc_bytes - before == 32 + 600 * 8, "an out-of-line vector takes its slot and buffer");
+  before = g_gc_alloc_bytes;
+  g_o[3] = P(vec_make_filled(100, 0));
+  check(g_gc_alloc_bytes - before == (long long)round16(8 + sizeof(VectorVal) + 100 * 8),
+        "an inline vector takes its slot alone");
+  before = g_gc_alloc_bytes;
+  vector_push(W(g_o[3]), 1);            /* full at 100: the elements move out to a 200-element buffer */
+  check(g_gc_alloc_bytes - before == 200 * 8, "leaving the inline area charges the new buffer");
+  before = g_gc_alloc_bytes;
+  for (int i = 0; i < 100; i++) vector_push(W(g_o[3]), i);   /* the 201st element regrows to 400 */
+  check(g_gc_alloc_bytes - before == 200 * 8, "a realloc charges the growth, not the whole buffer");
+  before = g_gc_alloc_bytes;
+  g_o[4] = P(bytes_builder_append(bytes_builder_u16_be(1), bytes_builder_u16_be(2)));
+  /* Each u16 builder: a Bytes (slot 32 + 2 data) and a Builder (slot 32 + one 8-byte table entry);
+   * the append: a Builder (slot 32 + two entries). */
+  check(g_gc_alloc_bytes - before == 2 * (32 + 2 + 32 + 8) + (32 + 16), "a Builder charges its chunk table");
+  collect();
+  check(g_gc_alloc_bytes == 0, "the next collection resets the counter");
+  /* Unscanned: the 10,000-byte large string body, one byte, and the builder's two 2-byte chunks. */
+  check(g_gc_live_unscanned == 10000 + 1 + 4, "the unscanned total holds the unscanned payloads");
+  check(g_gc_live_scanned >= (600 + 400) * 8, "the scanned total holds the vector buffers");
+  return g_failed;
+}
+
 /* No lineage: a POISON header on a live object. */
 static int bad_poison_no_lineage(void) {
   scene();
@@ -745,6 +835,11 @@ static const HolesCase k_cases[] = {
   { "bad_corpse_not_in_oldocc", bad_corpse_not_in_oldocc, "SPROUT_GC_LINEAGE" },
   { "bad_corpse_count",       bad_corpse_count, "SPROUT_GC_LINEAGE" },
   { "bad_poison_no_lineage",  bad_poison_no_lineage, NULL },
+  { "bad_total_class",        bad_total_class, NULL },
+  { "bad_total_corpse_as_scanned", bad_total_corpse_as_scanned, "SPROUT_GC_LINEAGE" },
+  { "bad_total_large_class",  bad_total_large_class, NULL },
+  { "bad_total_old_carry",    bad_total_old_carry, NULL },
+  { "counter_charges",        counter_charges, NULL },
   { "bad_slotmap_outside_occ", bad_slotmap_outside_occ, NULL },
   { "bad_youngmap_outside_occ", bad_youngmap_outside_occ, NULL },
   { "bad_extent_outside_occ", bad_extent_outside_occ, NULL },

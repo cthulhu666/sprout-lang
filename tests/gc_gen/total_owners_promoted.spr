@@ -1,0 +1,29 @@
+module main
+import stdlib.bytes as bytes
+import stdlib.string as string
+
+# Byte totals: `Bytes` and `Builder` owners promoted, then a further minor. A `Bytes` payload is
+# unscanned, a `Builder` chunk table scanned. Each is added to its region's old carry when the
+# sweep promotes the owner, and a minor then keeps the carry without visiting the owner
+# (docs/gc-byte-trigger-v0.md §4.2). Run by `just gc-gen-check` under the exact-total walk.
+#
+# gc-gen-payload: unscanned>=100000 scanned>=4000
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+fn doubled(n: Int, b: Bytes) -> Bytes =
+  if bytes.length(b) >= n then b else doubled(n, bytes.append(b, b))
+
+fn copies(n: Int, x: Builder, acc: List Builder) -> List Builder =
+  if n <= 0 then acc else copies(n - 1, x, Cons(x, acc))
+
+fn rounds(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else rounds(i + 1, n, acc + churn(3, 0))
+
+fn main() -> Unit !{IO} =
+  do
+    let big = doubled(100000, bytes.singleton(7))
+    let table = bytes.builder_concat(copies(500, bytes.builder_byte(3), []))
+    let k = rounds(0, 80, 0)
+    print(`gc-gen total_owners_promoted ${int_to_string(bytes.length(big))} ${int_to_string(bytes.length(bytes.builder_build(table)))} ${int_to_string(k)}`)

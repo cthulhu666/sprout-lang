@@ -1311,6 +1311,24 @@ must run at least 20 minor collections, and it must print the same output with
 `SPROUT_GC_MINOR=0`, with and without STRESS. It also runs with `SPROUT_GC_LINEAGE=1` (same
 switches, same output): a corpse is a `slotmap` start kept in `oldocc`, so GENCHECK's map walk must
 accept it and every major must keep it.
+
+**Byte totals** ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.2, §6). After every sweep,
+`SPROUT_GC_GENCHECK=1` also runs `sprout_gc_check_totals`, which rebuilds the live scanned,
+unscanned and corpse bytes and the free bytes from the headers (every large region, every
+`slotmap` start, each owner's payload) and aborts on any difference from the totals the sweep set,
+or from a region's old carry. It is read with minors off too, so the minors-off arms run it
+(`SPROUT_GC_MINOR=0 SPROUT_GC_GENCHECK=1`). The `total_*` programs reach what it checks: an old
+vector growing (`sprout_vec_grow` adds to the old carry), an old inline vector pushed out of its
+slot, an old empty vector's first buffer, NOSCAN vectors born out of line by each creation path,
+`Bytes` and `Builder` owners promoted, large CSTR, TUPLE and CLOSURE regions, and a failing
+`crypto_base64_decode` that owns no buffer. A program names the payload it promotes in a
+`# gc-gen-payload: <field>>=<bytes>` header; the gate then requires the cycle lines to show
+`scanned=` or `unscanned=` at that size for four collections in a row (promotion takes three)
+with a minor among them, so no case passes because no minor ran. Deleting the promotion add in
+`sprout_holes_sweep_buffers`, the carry add in `sprout_vec_grow` or the large region's class makes
+`total_*` abort; the C cases `bad_total_*` and `counter_charges` in `tests/c_runtime/holes_check.c`
+pin the comparison and the charges.
+
 The default arm is the shipped default, K=3, s=1, c=2 ([gc-stage2-v0.md](gc-stage2-v0.md)
 §5), so it reaches young survivors, the remembered rule and the premise-3 check (an old,
 unremembered object points at no young one; before a major the set is empty and no header has

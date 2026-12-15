@@ -301,6 +301,15 @@ static long long g_intern_bytes = 0;
 static long long g_gc_cycle_count = 0;
 static long long g_managed_heap_count = 0;
 static long long g_managed_alloc_since_gc = 0;
+/* Byte accounting (docs/gc-byte-trigger-v0.md §4.1). `g_gc_alloc_bytes` is every byte allocated
+ * since the last collection: slots, large regions, payloads and their growth. The `live_*` totals
+ * are recomputed by each sweep: scanned (ordinary slots less corpses, a large region's header
+ * granule, scanned large bodies and payloads), unscanned (large CSTR bodies, Bytes data, NOSCAN
+ * vector data) and lineage corpses. `g_gc_free_bytes` is the granules below the bump marks that
+ * `occ` does not cover. Nothing reads them yet; the log and GENCHECK do. */
+static long long g_gc_alloc_bytes = 0;
+static long long g_gc_live_scanned = 0, g_gc_live_unscanned = 0, g_gc_live_corpse = 0;
+static long long g_gc_free_bytes = 0;
 static long long g_gc_threshold = 4096;
 /* Floor for the adaptive threshold (smallest object count at which a collection
    may be triggered).  Equals the initial g_gc_threshold, or SPROUT_GC_THRESHOLD
@@ -685,16 +694,18 @@ static void sprout_gc_log_cycle(
   long long elapsed_us,
   long long walked_delta,
   const char* kind_suffix,
-  long long sweep_us
+  long long sweep_us,
+  long long alloc_bytes
 ) {
   if (!g_debug_gc_enabled) return;
   /* Field order: swept= and elapsed_us= stay adjacent, which bench/gc_pause/pause_stats.py
      reads.  walked= and free= follow, then kind= (only with minors on; a minor adds
-     sweep=young).  sweep_us= always ends the line,
-     minors on or off: the sweep's share of elapsed_us; the rest is mostly marking. */
+     sweep=young), then sweep_us=, the sweep's share of elapsed_us (the rest is mostly marking),
+     then the byte fields (docs/gc-byte-trigger-v0.md §4.5): the live totals after the sweep,
+     alloc_bytes= allocated since the last collection, free_bytes= held and unused. */
   fprintf(
     stderr,
-    "[sprout gc] cycle=%lld reason=%s threshold=%lld heap_before=%lld heap_after=%lld live=%lld roots=%lld marked=%lld alloc_since_gc=%lld swept=%lld elapsed_us=%lld arena_regions=%lld overflow_regions=%lld walked=%lld free=%lld%s sweep_us=%lld\n",
+    "[sprout gc] cycle=%lld reason=%s threshold=%lld heap_before=%lld heap_after=%lld live=%lld roots=%lld marked=%lld alloc_since_gc=%lld swept=%lld elapsed_us=%lld arena_regions=%lld overflow_regions=%lld walked=%lld free=%lld%s sweep_us=%lld scanned=%lld unscanned=%lld corpse=%lld alloc_bytes=%lld free_bytes=%lld\n",
     g_gc_cycle_count,
     reason,
     g_gc_threshold,
@@ -711,7 +722,12 @@ static void sprout_gc_log_cycle(
     walked_delta,
     g_gc_free_slots,
     kind_suffix,
-    sweep_us
+    sweep_us,
+    g_gc_live_scanned,
+    g_gc_live_unscanned,
+    g_gc_live_corpse,
+    alloc_bytes,
+    g_gc_free_bytes
   );
   if (!g_gc_census_off)
     fprintf(
@@ -965,6 +981,7 @@ typedef struct {
   SproutWorklist remembered;     /* payload pointers */
   int       on;                  /* minor collections; SPROUT_GC_MINOR, set by sprout_gc_gen_init */
   int       check;               /* SPROUT_GC_GENCHECK=1; read only when `on` */
+  int       check_totals;        /* SPROUT_GC_GENCHECK=1, read with minors off too: the byte-total walk */
   long long major_every;         /* SPROUT_GC_MAJOR_EVERY: minors between majors */
   long long baseline;            /* heap count after the last major */
   long long last_live;           /* heap count after the previous collection */
@@ -1015,9 +1032,10 @@ static void sprout_gc_gen_init(void) {
   else sprout_fail("SPROUT_GC_MINOR: expected 0 or 1");
   const char* fv = getenv("SPROUT_FL_VERIFY");
   g_holes_verify = (fv != NULL && fv[0] == '1');
-  if (!g_gen.on) return;
   const char* c = getenv("SPROUT_GC_GENCHECK");
-  g_gen.check = (c != NULL && c[0] == '1');
+  g_gen.check_totals = (c != NULL && c[0] == '1');   /* the byte-total walk runs with minors off too */
+  if (!g_gen.on) return;
+  g_gen.check = g_gen.check_totals;
   const char* every = getenv("SPROUT_GC_MAJOR_EVERY");
   if (every != NULL && every[0] != '\0') {
     char* end = NULL;
@@ -1204,6 +1222,7 @@ typedef struct {
   size_t    bump;         /* next free byte offset from base */
   long long live_count;   /* objects marked live in last sweep */
   long long poison_count; /* lineage corpses in this region (never released while > 0) */
+  long long corpse_gran;  /* granules those corpses hold; kept like poison_count */
   uint8_t*  slotmap;    /* 8192-byte bitmap (NULL for is_large) */
   int       is_large;   /* 1 = single large-object region */
   int       emptied;    /* set by a young-only minor that left the region with no slot in use */
@@ -1224,6 +1243,12 @@ typedef struct {
   long long occ_gran;       /* set bits of occ as of the last sweep */
   SproutWorklist buf_young;
   SproutWorklist buf_old;
+  /* Payload bytes of the owners on the two lists, by class (docs/gc-byte-trigger-v0.md §4.2).
+   * The young pair is what the last sweep kept; the old pair is a carry: a major recomputes it, a
+   * minor adds each promotion and sprout_vec_grow each growth of an old vector. */
+  long long old_buf_scanned, old_buf_unscanned;
+  long long young_buf_scanned, young_buf_unscanned;
+  int       large_unscanned;  /* a large region whose body is not scanned (CSTR), fixed at allocation */
   int       large_marked;
   int       tail_released;  /* an inline tail was freed here since the last sweep of this region */
   uint64_t* tailvf;         /* SPROUT_FL_VERIFY: start granules of the listed tails */
@@ -1747,6 +1772,7 @@ static SproutRegion* open_new_region(void) {
   r.bump = 0;
   r.live_count = 0;
   r.poison_count = 0;
+  r.corpse_gran = 0;
   r.slotmap = slotmap;
   r.is_large = 0;
   r.emptied = 0;
@@ -1759,6 +1785,8 @@ static SproutRegion* open_new_region(void) {
   r.occ_gran = 0;
   memset(&r.buf_young, 0, sizeof(r.buf_young));
   memset(&r.buf_old, 0, sizeof(r.buf_old));
+  r.old_buf_scanned = r.old_buf_unscanned = r.young_buf_scanned = r.young_buf_unscanned = 0;
+  r.large_unscanned = 0;
   r.large_marked = 0;
   r.tail_released = 0;
   r.tailvf = NULL;
@@ -2219,9 +2247,11 @@ __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
     SproutHeapKind kind, unsigned long long aux, size_t payload_bytes, const char* ctx);
 
 /* The per-object writes of a small allocation, in one place for the fast and slow paths: header,
- * slotmap, youngmap and its count, then the two heap counts.  `g` is the slot's granule in `r`. */
+ * slotmap, youngmap and its count, then the heap counts and the byte counter (`needed_slot` is the
+ * slot's bytes; the one add the fast path pays for the byte trigger).  `g` is the slot's granule
+ * in `r`. */
 static inline __attribute__((always_inline)) void sprout_alloc_commit(
-    SproutRegion* r, size_t g, SproutHeapKind kind, unsigned long long aux) {
+    SproutRegion* r, size_t g, SproutHeapKind kind, unsigned long long aux, size_t needed_slot) {
   sprout_hdr_write(r->base + g * SPROUT_SLOT_GRAN + 8, kind, aux);
   slotmap_set(r, g);
   if (g_gen.on) {
@@ -2230,6 +2260,7 @@ static inline __attribute__((always_inline)) void sprout_alloc_commit(
   }
   g_managed_heap_count++;
   g_managed_alloc_since_gc++;
+  g_gc_alloc_bytes += (long long)needed_slot;
 }
 
 static inline __attribute__((always_inline)) void* sprout_gc_alloc_block(
@@ -2252,7 +2283,7 @@ static inline __attribute__((always_inline)) void* sprout_gc_alloc_block(
       g_hole_cur.gran = g + n;
       bitmap_set_range(r->occ, g, n);
       if (g * SPROUT_SLOT_GRAN + needed > r->bump) r->bump = g * SPROUT_SLOT_GRAN + needed;
-      sprout_alloc_commit(r, g, kind, aux);
+      sprout_alloc_commit(r, g, kind, aux, needed);
 #if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
       g_test_alloc_fast++;
 #endif
@@ -2282,6 +2313,7 @@ __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
     r.bump = needed_slot;
     r.live_count = 0;
     r.poison_count = 0;
+    r.corpse_gran = 0;
     r.slotmap = NULL;
     r.is_large = 1;
     r.emptied = 0;
@@ -2292,6 +2324,8 @@ __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
     r.occ_gran = 0;
     memset(&r.buf_young, 0, sizeof(r.buf_young));
     memset(&r.buf_old, 0, sizeof(r.buf_old));
+    r.old_buf_scanned = r.old_buf_unscanned = r.young_buf_scanned = r.young_buf_unscanned = 0;
+    r.large_unscanned = kind == SPROUT_HEAP_CSTR;
     r.large_marked = 0;
     r.tail_released = 0;
     r.tailvf = NULL;
@@ -2303,6 +2337,7 @@ __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
     region_table_insert(r);
     g_managed_heap_count++;
     g_managed_alloc_since_gc++;
+    g_gc_alloc_bytes += (long long)r.cap;
     if (g_gc_stress == 1 || sprout_gc_lineage_on()) sprout_gc_trace_alloc(block + 8);
     return block + 8;
   }
@@ -2313,7 +2348,7 @@ __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
   char* hs = sprout_holes_slot(needed_slot, cls, &r);
   const size_t off = (size_t)(hs - r->base);
   char* slot_base = r->base + off;
-  sprout_alloc_commit(r, off / SPROUT_SLOT_GRAN, kind, aux);
+  sprout_alloc_commit(r, off / SPROUT_SLOT_GRAN, kind, aux, needed_slot);
 #if defined(SPROUT_GC_ALLOCTRACE)
   if (tr_on) r->tr_ids[off / SPROUT_SLOT_GRAN] = tr_id;
 #endif
@@ -2867,10 +2902,12 @@ _Static_assert(SPROUT_VEC_INLINE_MAX <= SPROUT_VEC_AUX_COUNT_MASK,
 static long long* sprout_alloc_vector_data(size_t count, const char* ctx);
 
 /* The single write site of a vector's element pointer and capacity at creation; growth is
- * sprout_vec_grow. The byte charge for the buffer lands here (docs/gc-byte-trigger-v0.md §4.3). */
+ * sprout_vec_grow. A buffer outside the slot is charged here (docs/gc-byte-trigger-v0.md §4.3);
+ * an inline one is part of the slot's charge. */
 static void sprout_vec_set_data(VectorVal* v, long long* data, long long cap) {
   v->data = data;
   v->cap = cap;
+  if (data != NULL && data != vec_inline_data(v)) g_gc_alloc_bytes += cap * (long long)sizeof(long long);
 }
 
 /* One block for the value and its elements whenever they fit, so the common
@@ -2977,8 +3014,19 @@ static void sprout_vec_release_inline_tail(VectorVal* v) {
 /* The single write site of a vector's element pointer and capacity after creation, and the
  * only caller of sprout_realloc_vector_data. Grows to `new_cap` elements: out of an inline
  * buffer by copy, otherwise by realloc. vector_push owns the size guard and the doubling rule.
- * The byte charge for the growth lands here (docs/gc-byte-trigger-v0.md §4.3). */
+ * The byte charge for the growth lands here (docs/gc-byte-trigger-v0.md §4.3): the delta over the
+ * buffer it had out of line (none for an inline or empty vector). An old owner's region carries
+ * its payload between minors, so the same delta goes to that carry (§4.2). */
 static void sprout_vec_grow(VectorVal* v, long long new_cap) {
+  const long long delta = (new_cap - (v->data != NULL && !vec_data_is_inline(v) ? v->cap : 0))
+                          * (long long)sizeof(long long);
+  g_gc_alloc_bytes += delta;
+  const uint64_t hdr = sprout_hdr_of(v);
+  if (hdr & SPROUT_GC_COLOR_BIT) {
+    SproutRegion* r = region_find(v);
+    if (hdr & SPROUT_VEC_NOSCAN_BIT) r->old_buf_unscanned += delta;
+    else r->old_buf_scanned += delta;
+  }
   if (vec_data_is_inline(v)) {
     long long* moved = sprout_alloc_vector_data((size_t)new_cap, "vector_push: out of memory");
     if (v->len > 0) memcpy(moved, v->data, (size_t)v->len * sizeof(long long));
@@ -3046,9 +3094,19 @@ static long long sprout_interned_word(const char* name) {
   return sprout_str_word(sprout_str_intern(name));
 }
 
+/* The single write site of a Bytes payload pointer and length. The byte charge for the payload
+ * lands here (docs/gc-byte-trigger-v0.md §4.3). */
+static void sprout_bytes_set_data(BytesVal* b, unsigned char* data, size_t len) {
+  b->data = data;
+  b->len = len;
+  g_gc_alloc_bytes += (long long)len;
+}
+
+/* The owner starts empty, so a sweep that reads `len` before the data is attached sees no payload. */
 static BytesVal* sprout_alloc_bytes_val(const char* ctx) {
   sprout_gc_maybe_collect_threshold();
   BytesVal* out = (BytesVal*)sprout_gc_alloc_block(SPROUT_HEAP_BYTES, 0, sizeof(BytesVal), ctx);
+  sprout_bytes_set_data(out, NULL, 0);
   if (g_debug_alloc_enabled) g_debug_alloc_bytes++;
   sprout_holes_note_buffer(out);   /* its data is set later; free(NULL) is harmless */
   return out;
@@ -3056,13 +3114,6 @@ static BytesVal* sprout_alloc_bytes_val(const char* ctx) {
 
 static unsigned char* sprout_alloc_bytes_data(size_t count, const char* ctx) {
   return count == 0 ? NULL : (unsigned char*)sprout_alloc_counted(&g_debug_alloc_bytes, count, ctx);
-}
-
-/* The single write site of a Bytes payload pointer and length. The byte charge for the payload
- * lands here (docs/gc-byte-trigger-v0.md §4.3). */
-static void sprout_bytes_set_data(BytesVal* b, unsigned char* data, size_t len) {
-  b->data = data;
-  b->len = len;
 }
 
 static BuilderVal* sprout_alloc_builder_val(const char* ctx) {
@@ -3082,6 +3133,7 @@ static BytesVal** sprout_alloc_builder_chunks(size_t count, const char* ctx) {
 static void sprout_builder_set_chunks(BuilderVal* b, BytesVal** chunks, size_t count) {
   b->chunks = chunks;
   b->count = count;
+  g_gc_alloc_bytes += (long long)(count * sizeof(BytesVal*));
 }
 
 long long ref_new(long long value) {
@@ -3740,26 +3792,57 @@ static void sprout_holes_sweep_singletons(void) {
   }
 }
 
+/* Add the out-of-line payload of the kept owner `p` to `scanned` or `unscanned`, by the class its
+ * header names (docs/gc-byte-trigger-v0.md §4.2): Bytes data is unscanned, a Builder's chunk
+ * table scanned, a vector's buffer unscanned when NOSCAN. An inline vector's elements are part of
+ * its slot, and a NULL buffer is none. */
+static void sprout_owner_payload_add(void* p, long long* scanned, long long* unscanned) {
+  const uint64_t h = sprout_hdr_of(p);
+  switch (sprout_hdr_kind(h)) {
+    case SPROUT_HEAP_BYTES: *unscanned += (long long)((BytesVal*)p)->len; break;
+    case SPROUT_HEAP_BUILDER: *scanned += (long long)(((BuilderVal*)p)->count * sizeof(BytesVal*)); break;
+    case SPROUT_HEAP_VECTOR: {
+      VectorVal* v = (VectorVal*)p;
+      if (v->data == NULL || vec_data_is_inline(v)) break;
+      *((h & SPROUT_VEC_NOSCAN_BIT) ? unscanned : scanned) += v->cap * (long long)sizeof(long long);
+      break;
+    }
+    default: break;
+  }
+}
+
 /* Free the malloc'd data of each listed owner the mark did not reach, and move a promoted young
- * entry to the old list.  A minor walks the young list; a major walks the old list too. */
+ * entry to the old list.  A minor walks the young list; a major walks the old list too.  The
+ * payload of each kept owner is counted by class: the young owners at every collection into the
+ * region's young pair, the old ones at a major into a fresh carry, and a promotion at a minor
+ * into the carry it already has (the old owners a minor does not visit stay in it). */
 static void sprout_holes_sweep_buffers(SproutRegion* r, int major) {
   size_t kept = 0;
   if (major) {
+    r->old_buf_scanned = r->old_buf_unscanned = 0;
     for (size_t i = 0; i < r->buf_old.len; i++) {
       void* p = r->buf_old.items[i];
       size_t idx = region_payload_gran(r, p);
-      if (bitmap_test(r->markocc, idx)) r->buf_old.items[kept++] = p;
-      else sprout_release_payload_extras(p, sprout_hdr_kind(sprout_hdr_of(p)));
+      if (bitmap_test(r->markocc, idx)) {
+        r->buf_old.items[kept++] = p;
+        sprout_owner_payload_add(p, &r->old_buf_scanned, &r->old_buf_unscanned);
+      } else sprout_release_payload_extras(p, sprout_hdr_kind(sprout_hdr_of(p)));
     }
     r->buf_old.len = kept;
     kept = 0;
   }
+  r->young_buf_scanned = r->young_buf_unscanned = 0;
   for (size_t i = 0; i < r->buf_young.len; i++) {
     void* p = r->buf_young.items[i];
     size_t idx = region_payload_gran(r, p);
     if (!bitmap_test(r->markocc, idx)) sprout_release_payload_extras(p, sprout_hdr_kind(sprout_hdr_of(p)));
-    else if (bitmap_test(r->oldocc, idx)) sprout_wl_push(&r->buf_old, p, "GC: out of memory for the buffer list");
-    else r->buf_young.items[kept++] = p;
+    else if (bitmap_test(r->oldocc, idx)) {
+      sprout_wl_push(&r->buf_old, p, "GC: out of memory for the buffer list");
+      sprout_owner_payload_add(p, &r->old_buf_scanned, &r->old_buf_unscanned);
+    } else {
+      r->buf_young.items[kept++] = p;
+      sprout_owner_payload_add(p, &r->young_buf_scanned, &r->young_buf_unscanned);
+    }
   }
   r->buf_young.len = kept;
 }
@@ -3800,6 +3883,7 @@ static void sprout_holes_sweep_region(SproutRegion* r, int major) {
             sprout_gc_poison_obj(slot, ssize);
             bitmap_set_range(r->oldocc, gran, ssize / SPROUT_SLOT_GRAN);   /* may reach word w + 1 */
             r->poison_count++;
+            r->corpse_gran += (long long)(ssize / SPROUT_SLOT_GRAN);
           }
         }
       }
@@ -3848,16 +3932,28 @@ static long long sprout_holes_free_slots(long long bumped, long long occupied, l
  * next collection, is still counted free. */
 static void sprout_holes_recount(void) {
   long long bumped = 0, occupied = 0, live = 0, old = 0;
+  long long scanned = 0, unscanned = 0, corpse = 0;
   for (size_t ri = 0; ri < g_region_count; ri++) {
     const SproutRegion* r = &g_regions[ri];
     old += r->old_count;
-    if (r->is_large) continue;
+    if (r->is_large) {   /* one header granule is scanned; the body is by the class fixed at allocation */
+      scanned += SPROUT_SLOT_GRAN;
+      *(r->large_unscanned ? &unscanned : &scanned) += (long long)(r->cap - SPROUT_SLOT_GRAN);
+      continue;
+    }
     bumped += (long long)(r->bump / SPROUT_SLOT_GRAN);
     occupied += r->occ_gran;
     live += r->live_count;
+    scanned += (r->occ_gran - r->corpse_gran) * SPROUT_SLOT_GRAN + r->old_buf_scanned + r->young_buf_scanned;
+    unscanned += r->old_buf_unscanned + r->young_buf_unscanned;
+    corpse += r->corpse_gran * SPROUT_SLOT_GRAN;
   }
   g_gen.old_count = old;
   g_gc_free_slots = sprout_holes_free_slots(bumped, occupied, live);
+  g_gc_live_scanned = scanned;
+  g_gc_live_unscanned = unscanned;
+  g_gc_live_corpse = corpse;
+  g_gc_free_bytes = (bumped - occupied) * SPROUT_SLOT_GRAN;
 }
 
 static void sprout_holes_sweep(void) {
@@ -4209,6 +4305,67 @@ static void sprout_gc_check_sweep(void) {
   if (g_gc_free_slots != free_slots) sprout_gc_check_count_fail("free count", NULL, g_gc_free_slots, free_slots);
 }
 
+/* GENCHECK's exact-total walk (docs/gc-byte-trigger-v0.md §6), after every sweep, minors on or
+ * off. It rebuilds the live scanned, unscanned and corpse bytes and the free bytes from the
+ * headers alone: every large region, every `slotmap` start, and each owner's payload, with its
+ * class read from the header. The sweep's totals and the per-region carries must equal it. A
+ * region's old carry is the payload of its colour-set owners, its young pair the rest. */
+static void sprout_gc_check_totals(void) {
+  long long scanned = 0, unscanned = 0, corpse = 0, bumped = 0, occupied = 0;
+  for (size_t ri = 0; ri < g_region_count; ri++) {
+    const SproutRegion* r = &g_regions[ri];
+    uint64_t h;
+    if (r->is_large) {
+      memcpy(&h, r->base, 8);
+      const size_t slot = slot_bytes(sprout_hdr_kind(h), h >> 14);
+      scanned += SPROUT_SLOT_GRAN;
+      if (sprout_hdr_kind(h) == SPROUT_HEAP_CSTR) unscanned += (long long)(slot - SPROUT_SLOT_GRAN);
+      else scanned += (long long)(slot - SPROUT_SLOT_GRAN);
+      continue;
+    }
+    long long old_sc = 0, old_un = 0, young_sc = 0, young_un = 0;
+    bumped += (long long)(r->bump / SPROUT_SLOT_GRAN);
+    for (size_t w = 0; w < SPROUT_OCC_WORDS; w++) {
+      for (uint64_t bits = slotmap_word(r, w); bits != 0; bits &= bits - 1) {
+        const size_t off = (w * 64 + (size_t)__builtin_ctzll(bits)) * SPROUT_SLOT_GRAN;
+        memcpy(&h, r->base + off, 8);
+        const size_t slot = sprout_slot_step(h);
+        occupied += (long long)(slot / SPROUT_SLOT_GRAN);
+        if (sprout_hdr_kind(h) == SPROUT_GC_POISON) { corpse += (long long)slot; continue; }
+        scanned += (long long)slot;
+        long long bytes = 0;
+        int noscan = 0;
+        void* payload = r->base + off + 8;
+        switch (sprout_hdr_kind(h)) {
+          case SPROUT_HEAP_BYTES: bytes = (long long)((BytesVal*)payload)->len; noscan = 1; break;
+          case SPROUT_HEAP_BUILDER: bytes = (long long)((BuilderVal*)payload)->count * 8; break;
+          case SPROUT_HEAP_VECTOR: {
+            VectorVal* v = (VectorVal*)payload;
+            if (v->data != NULL && !vec_data_is_inline(v)) bytes = v->cap * 8;
+            noscan = (h & SPROUT_VEC_NOSCAN_BIT) != 0;
+            break;
+          }
+          default: break;
+        }
+        const int old = (h & SPROUT_GC_COLOR_BIT) != 0;
+        if (old) { if (noscan) old_un += bytes; else old_sc += bytes; }
+        else     { if (noscan) young_un += bytes; else young_sc += bytes; }
+      }
+    }
+    if (r->old_buf_scanned != old_sc) sprout_gc_check_count_fail("old buffer carry, scanned", r, r->old_buf_scanned, old_sc);
+    if (r->old_buf_unscanned != old_un) sprout_gc_check_count_fail("old buffer carry, unscanned", r, r->old_buf_unscanned, old_un);
+    if (r->young_buf_scanned != young_sc) sprout_gc_check_count_fail("young buffer bytes, scanned", r, r->young_buf_scanned, young_sc);
+    if (r->young_buf_unscanned != young_un) sprout_gc_check_count_fail("young buffer bytes, unscanned", r, r->young_buf_unscanned, young_un);
+    scanned += old_sc + young_sc;
+    unscanned += old_un + young_un;
+  }
+  if (g_gc_live_scanned != scanned) sprout_gc_check_count_fail("live scanned bytes", NULL, g_gc_live_scanned, scanned);
+  if (g_gc_live_unscanned != unscanned) sprout_gc_check_count_fail("live unscanned bytes", NULL, g_gc_live_unscanned, unscanned);
+  if (g_gc_live_corpse != corpse) sprout_gc_check_count_fail("live corpse bytes", NULL, g_gc_live_corpse, corpse);
+  const long long free_bytes = (bumped - occupied) * SPROUT_SLOT_GRAN;
+  if (g_gc_free_bytes != free_bytes) sprout_gc_check_count_fail("free bytes", NULL, g_gc_free_bytes, free_bytes);
+}
+
 static void sprout_gc_collect(void) {
   sprout_gc_collect_with_reason("atexit");
 }
@@ -4227,6 +4384,7 @@ static void sprout_gc_collect_with_reason(const char* reason) {
   long long heap_before = g_managed_heap_count;
   long long root_count = sprout_gc_root_count();
   long long alloc_since_gc = g_managed_alloc_since_gc;
+  long long alloc_bytes = g_gc_alloc_bytes;
   long long swept_before = g_debug_gc_swept;
   long long walked_before = g_debug_gc_walked;
   g_gc_cycle_count++;
@@ -4259,6 +4417,7 @@ static void sprout_gc_collect_with_reason(const char* reason) {
   g_gc_census_off = minor;   /* a minor's census would be the last major's */
   if (sprout_gc_hdrcheck_on()) sprout_holes_hdrcheck_walk();
   if (gen_on && g_gen.check) sprout_gc_check_sweep();
+  if (g_gen.check_totals) sprout_gc_check_totals();
   if (gen_on && g_gen.check && g_gen.last_live != g_managed_heap_count) {
     fprintf(stderr, "[sprout] GENCHECK: predicted %lld live objects after the sweep, found %lld\n",
             g_gen.last_live, g_managed_heap_count);
@@ -4281,7 +4440,7 @@ static void sprout_gc_collect_with_reason(const char* reason) {
     kind_suffix = holes_suffix;
   }
   sprout_gc_log_cycle(reason, heap_before, g_managed_heap_count, root_count, g_gc_marked_count, alloc_since_gc, g_debug_gc_swept - swept_before, elapsed_us, g_debug_gc_walked - walked_before,
-                    kind_suffix, sweep_us);
+                    kind_suffix, sweep_us, alloc_bytes);
   /* Adaptive threshold: re-base on the LIVE set after each collection so the heap
      (hence RSS) stays proportional to live data instead of ratcheting upward
      without bound.  The previous policy only ever GREW the threshold (x
@@ -4330,6 +4489,7 @@ static void sprout_gc_collect_with_reason(const char* reason) {
     g_gc_threshold = target;
   }
   g_managed_alloc_since_gc = 0;
+  g_gc_alloc_bytes = 0;
   /* Livelock detection: warn (or abort) when consecutive cycles sweep almost nothing. */
   if (g_gc_livelock_action > 0 && g_gc_livelock_cycles > 0) {
     double sweep_efficiency = heap_before > 0

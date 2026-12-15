@@ -4675,8 +4675,9 @@ gc-adapt-check: bootstrap-from-seed
 # print the exact stdout in its sidecar tests/gc_gen/<name>.out, and must have run minor
 # collections. The default arm is the shipped default (K=3, s=1, c=2, occupancy maps, §5.7) under
 # GENCHECK, SPROUT_FL_VERIFY=1 and HDRCHECK. Also run with SPROUT_GC_LINEAGE=1 (same flags, same
-# output) and with the mode off, where the output must be the same.
-# The nursery share is not varied here: under STRESS
+# output) and with the mode off, where the output must be the same. SPROUT_GC_GENCHECK=1 also runs
+# the exact-total walk of the byte totals after every sweep (docs/gc-byte-trigger-v0.md §6), with
+# minors off too. The nursery share is not varied here: under STRESS
 # every allocation collects, and without it these programs run no minor at either share.
 # The two analysis helpers are static and need a live analysis service to reach from Sprout, so a C case covers
 # them (tests/c_runtime/analysis_strings.c).
@@ -4726,6 +4727,21 @@ gc-gen-check: bootstrap-from-seed
     echo "  $name: ok ($minors minor, $majors major collections)"
     (( minors >= min_minors )) \
       || { echo "gc-gen-check: $name ran only $minors minor collections; the barrier was not exercised" >&2; failed=1; }
+    # A byte-total program names the payload it promotes in a `# gc-gen-payload: <field>>=<bytes>`
+    # header (field: scanned or unscanned). The cycle lines must show it for at least four
+    # collections in a row (promotion takes three) and a minor must run in that stretch, so the
+    # walk saw a minor over an old payload and the case cannot pass because none ran.
+    for cond in $(sed -n 's/^# gc-gen-payload: //p' "$f"); do
+      fld=${cond%%>=*}; need=${cond##*>=}
+      awk -v fld="$fld" -v need="$need" '
+        /^\[sprout gc\] cycle=/ {
+          v = -1; k = ""
+          for (i = 1; i <= NF; i++) { split($i, kv, "="); if (kv[1] == fld) v = kv[2] + 0; if (kv[1] == "kind") k = kv[2] }
+          if (v >= need) { held++; if (k == "minor" && held >= 4) seen = 1 } else held = 0
+        }
+        END { exit seen ? 0 : 1 }' "$TMPD/$name.gc" \
+        || { echo "gc-gen-check: $name: no minor ran while $fld stayed >= $need for four collections" >&2; failed=1; }
+    done
     # Lineage keeps a dead OBJ as a corpse: a `slotmap` start kept in `oldocc`, through majors too
     # (§5.7).
     SPROUT_GC_LINEAGE=1 SPROUT_GC_MINOR=1 SPROUT_GC_GENCHECK=1 SPROUT_GC_STRESS=1 \
@@ -4736,12 +4752,15 @@ gc-gen-check: bootstrap-from-seed
       grep -A4 'GENCHECK\|FL_VERIFY' "$TMPD/$name.mode.err" | head -8 >&2
       failed=1
     fi
-    SPROUT_GC_MINOR=0 SPROUT_GC_STRESS=1 "$TMPD/$name.bin" > "$TMPD/$name.off" 2>/dev/null
+    # Minors off: GENCHECK is read for the byte-total walk alone (docs/gc-byte-trigger-v0.md §6).
+    SPROUT_GC_MINOR=0 SPROUT_GC_GENCHECK=1 SPROUT_GC_STRESS=1 "$TMPD/$name.bin" > "$TMPD/$name.off" 2>"$TMPD/$name.off.err"
     cmp -s "$want_file" "$TMPD/$name.off" \
-      || { report_mismatch "$name" "differs with SPROUT_GC_MINOR=0 SPROUT_GC_STRESS=1" "$TMPD/$name.off"; failed=1; }
-    SPROUT_GC_MINOR=0 "$TMPD/$name.bin" > "$TMPD/$name.off" 2>/dev/null
+      || { report_mismatch "$name" "differs with SPROUT_GC_MINOR=0 GENCHECK=1 SPROUT_GC_STRESS=1" "$TMPD/$name.off"
+           grep 'GENCHECK' "$TMPD/$name.off.err" | head -4 >&2; failed=1; }
+    SPROUT_GC_MINOR=0 SPROUT_GC_GENCHECK=1 "$TMPD/$name.bin" > "$TMPD/$name.off" 2>"$TMPD/$name.off.err"
     cmp -s "$want_file" "$TMPD/$name.off" \
-      || { report_mismatch "$name" "differs with SPROUT_GC_MINOR=0" "$TMPD/$name.off"; failed=1; }
+      || { report_mismatch "$name" "differs with SPROUT_GC_MINOR=0 GENCHECK=1" "$TMPD/$name.off"
+           grep 'GENCHECK' "$TMPD/$name.off.err" | head -4 >&2; failed=1; }
   done
   # `*_nostress` programs build too large a live heap to collect on every allocation. They reach
   # what STRESS cannot: premise 12's cursors (checked by FL_VERIFY at every allocation) need a

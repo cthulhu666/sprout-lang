@@ -1,0 +1,50 @@
+module main
+import stdlib.mutable (MutVec, mutvec_empty, mutvec_push, mutvec_len)
+import stdlib.string as string
+
+# Byte totals: an old EMPTY vector's first push. `mutvec_empty` has no data pointer, so the first
+# push allocates its buffer and `sprout_holes_note_buffer` puts the owner straight on the old
+# list, because its colour is already set. That growth is an old growth: it adds to the region's
+# old carry like any other. Forty vectors are made and promoted before the push. Run by
+# `just gc-gen-check` under the exact-total walk (docs/gc-byte-trigger-v0.md §4.2, §6).
+#
+# gc-gen-payload: unscanned>=2500
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+fn make(n: Int, acc: List (MutVec Int)) -> List (MutVec Int) !{IO} =
+  if n <= 0 then acc
+  else
+    do
+      v <- mutvec_empty()
+      make(n - 1, Cons(v, acc))
+
+fn push_one(vs: List (MutVec Int), x: Int) -> Unit !{IO} =
+  match vs with
+  | Cons v rest ->
+      do
+        _ <- mutvec_push(v, x)
+        _ <- churn(1, 0)
+        push_one(rest, x)
+  | Nil -> ()
+
+fn total(vs: List (MutVec Int), acc: Int) -> Int !{IO} =
+  match vs with
+  | Cons v rest ->
+      do
+        k <- mutvec_len(v)
+        total(rest, acc + k)
+  | Nil -> acc
+
+fn rounds(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else rounds(i + 1, n, acc + churn(3, 0))
+
+fn main() -> Unit !{IO} =
+  do
+    vs <- make(40, Nil)
+    _ <- rounds(0, 40, 0)
+    _ <- push_one(vs, 5)
+    _ <- rounds(0, 40, 0)
+    t <- total(vs, 0)
+    print(`gc-gen total_old_empty_push ${int_to_string(t)}`)

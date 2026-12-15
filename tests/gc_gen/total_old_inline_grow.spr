@@ -1,0 +1,53 @@
+module main
+import stdlib.mutable (MutVec, mutvec_new, mutvec_push, mutvec_len)
+import stdlib.string as string
+
+# Byte totals: an old INLINE vector pushed past its capacity. `mutvec_new(100, x)` keeps its
+# elements in its own slot; the first push past 100 moves them to a malloc block and frees the
+# slot's tail (`sprout_vec_release_inline_tail`). The vector is old by then, so its region's old
+# carry gains the whole new buffer, and the freed tail leaves `occ` at the next sweep. Run by
+# `just gc-gen-check` under the exact-total walk (docs/gc-byte-trigger-v0.md §4.2, §6).
+#
+# gc-gen-payload: unscanned>=30000
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+fn make(n: Int, acc: List (MutVec Int)) -> List (MutVec Int) !{IO} =
+  if n <= 0 then acc
+  else
+    do
+      v <- mutvec_new(100, n)
+      make(n - 1, Cons(v, acc))
+
+fn push_all(vs: List (MutVec Int), x: Int) -> Unit !{IO} =
+  match vs with
+  | Cons v rest ->
+      do
+        _ <- mutvec_push(v, x)
+        _ <- churn(1, 0)
+        push_all(rest, x)
+  | Nil -> ()
+
+fn rounds(vs: List (MutVec Int), i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- push_all(vs, i)
+      rounds(vs, i + 1, n)
+
+fn total(vs: List (MutVec Int), acc: Int) -> Int !{IO} =
+  match vs with
+  | Cons v rest ->
+      do
+        k <- mutvec_len(v)
+        total(rest, acc + k)
+  | Nil -> acc
+
+fn main() -> Unit !{IO} =
+  do
+    vs <- make(20, Nil)
+    _ <- churn(300, 0)
+    _ <- rounds(vs, 0, 150)
+    t <- total(vs, 0)
+    print(`gc-gen total_old_inline_grow ${int_to_string(t)}`)

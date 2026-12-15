@@ -1,0 +1,31 @@
+module main
+import stdlib.crypto as crypto
+import stdlib.string as string
+
+# Byte totals: a failing `crypto_base64_decode`. It decodes into a malloc block before any
+# `Bytes` exists and frees the block on a bad character, so no owner ever holds it and the live
+# totals must not see it (docs/gc-byte-trigger-v0.md §4.1, §4.3). One decode in ten succeeds, and
+# its `Bytes` is kept: the walk then has a real owner beside the failures. Run by
+# `just gc-gen-check` under the exact-total walk.
+#
+# gc-gen-payload: unscanned>=900
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+fn attempt(good: String, bad: String, i: Int, n: Int, oks: Int, errs: Int, keep: List Bytes)
+    -> (Int, Int, List Bytes) =
+  if i >= n then (oks, errs, keep)
+  else
+    let _ = churn(2, 0)
+    in match crypto.base64_decode(if i - (i / 10) * 10 == 0 then good else bad) with
+       | Ok b -> attempt(good, bad, i + 1, n, oks + 1, errs, Cons(b, keep))
+       | Err _ -> attempt(good, bad, i + 1, n, oks, errs + 1, keep)
+
+fn main() -> Unit !{IO} =
+  do
+    let body = string.repeat(1200, "AAAA")
+    let good = body
+    let bad = body ++ "!!!!"
+    let (oks, errs, keep) = attempt(good, bad, 0, 60, 0, 0, Nil)
+    print(`gc-gen total_base64_fail ${int_to_string(oks)} ${int_to_string(errs)} ${int_to_string(list_length(keep))}`)
