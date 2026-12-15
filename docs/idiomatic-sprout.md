@@ -1144,6 +1144,24 @@ let below = -temperature                              # - negates a number
 # `not is_valid(x)` does NOT parse — use `!is_valid(x)`
 ```
 
+### Destructure a tuple inside the lambda, not in its parameters
+
+A lambda parameter is a name, never a pattern (spec §5.3). `\(a, b) -> e` takes two
+arguments; it does not take one pair. Passed where a one-argument function is expected, it
+still type-checks: its result is a function. The error appears later, at the first use of
+that result, often several lines away.
+
+```sprout
+let pairs = [("a", 1), ("b", 2)]
+    counts = list_map(\(_, n) -> n, pairs)          # a List of functions, not Ints
+    total = list_fold(\(a, n) -> a + n, 0, counts)  # error here: Int vs $t -> $t
+
+let counts = list_map(\p -> let (_, n) = p in n, pairs)  # ok — bind p, then destructure
+```
+
+`list_fold`'s step really takes two arguments, so `\(acc, p) -> …` is right there; a pair
+element still needs the `let`: `\(acc, p) -> let (_, n) = p in acc + n`.
+
 ### Give an instance head distinct type variables
 
 `instance C (List Int)` is rejected. The head must be a type constructor applied to
