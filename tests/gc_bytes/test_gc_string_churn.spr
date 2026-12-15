@@ -1,0 +1,14 @@
+module main
+
+# 300 x 1 MiB `String` built and dropped; ~2 MiB live. Each string is one large region. Run by
+# `just gc-bytes-check`: peak RSS must stay under 64 MiB (533 MiB while the trigger counts
+# objects). docs/gc-byte-trigger-v0.md §6.
+
+import stdlib.string as string
+
+fn grow(n: Int, s: String) -> String =
+  if string.byte_length(s) >= n then s else grow(n, s ++ s)
+
+fn one(i: Int) -> Int = string.byte_length(grow(1048576, to_string(i - (i / 10) * 10)))
+
+fn main() -> Unit !{IO} = print(to_string(range_fold(\ (acc, i) -> acc + one(i), 0, range_up(1, 300))))

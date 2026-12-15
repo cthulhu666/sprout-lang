@@ -1,0 +1,21 @@
+module main
+
+# 256 MiB read in 4,096 chunks of 64 KiB and kept live: every chunk is promoted and none dies. A
+# byte-aware trigger must not run a major collection per chunk that frees nothing. Run by
+# `just gc-bytes-check`: peak RSS must stay under 2 x live + 64 MiB. Step 3 of
+# docs/gc-byte-trigger-v0.md §11 adds the majors-stay-logarithmic assertion. §4.4, §6.
+
+import stdlib.bytes as bytes
+
+fn doubled(n: Int, b: Bytes) -> Bytes =
+  if bytes.length(b) >= n then b else doubled(n, bytes.append(b, b))
+
+fn read_chunks(i: Int, n: Int, chunk: Bytes, acc: List Bytes) -> List Bytes =
+  if i >= n then acc
+  else read_chunks(i + 1, n, chunk, Cons(bytes.slice(0, 65536, chunk), acc))
+
+fn main() -> Unit !{IO} =
+  do
+    let chunk = doubled(65536, bytes.singleton(7))
+    let read = read_chunks(0, 4096, chunk, [])
+    print(to_string(fold(\ (acc, b) -> acc + bytes.length(b), 0, read)))

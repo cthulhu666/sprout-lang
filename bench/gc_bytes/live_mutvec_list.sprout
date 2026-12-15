@@ -1,0 +1,17 @@
+module main
+
+# One live 1M-element `MutVec (List Int)` plus churn: ~3M live objects the collector must scan.
+# Master: 9 collections, 223 MB peak RSS. The scanned counterpart of `live_mutvec_int`.
+#
+# Run: bench/gc_bytes/run.sh live_mutvec_list
+
+import stdlib.mutable (MutVec, mutvec_new, mutvec_set, mutvec_at)
+
+fn step(v: MutVec (List Int), i: Int) -> Unit !{IO} = do
+  let xs = [i, i + 1, i + 2]
+  mutvec_set(v, i - (i / 1000000) * 1000000, xs)
+
+fn main() -> Unit !{IO} = do
+  let v = mutvec_new(1000000, Nil)
+  range_each(\i -> step(v, i), range_up(0, 2000000))
+  print(to_string(list_length(mutvec_at(v, 5))))

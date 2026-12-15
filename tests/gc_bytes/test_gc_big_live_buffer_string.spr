@@ -1,0 +1,17 @@
+module main
+
+# The `test_gc_big_live_buffer` shape with a 64 MiB `String`, which is one large region, in place
+# of the `Bytes`. Run by `just gc-bytes-check`: peak RSS must stay under live + 64 MiB.
+# docs/gc-byte-trigger-v0.md §6.
+
+import stdlib.string as string
+
+fn churn(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else churn(i + 1, n, acc + list_length([i, i + 1, i + 2]))
+
+fn main() -> Unit !{IO} =
+  do
+    let chunk = string.repeat(65536, "a")
+    let big = string.repeat(1024, chunk)
+    let noise = churn(0, 2000000, 0)
+    print(to_string(string.byte_length(big) + noise))

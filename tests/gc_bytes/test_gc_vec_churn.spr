@@ -1,0 +1,32 @@
+module main
+
+# 60 vectors grown to 1M elements by `mutvec_push` and dropped. Each ends as an 8 MiB out-of-line
+# buffer owned by one small object. Run by `just gc-bytes-check`: peak RSS must stay under 64 MiB.
+# docs/gc-byte-trigger-v0.md §4.3, §6.
+
+import stdlib.mutable (MutVec, mutvec_empty, mutvec_push, mutvec_len)
+
+fn fill(v: MutVec Int, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_push(v, i)
+      fill(v, i + 1, n)
+
+fn one_vec() -> Int !{IO} =
+  do
+    v <- mutvec_empty()
+    _ <- fill(v, 0, 1000000)
+    mutvec_len(v)
+
+fn rounds(i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i >= n then acc
+  else
+    do
+      k <- one_vec()
+      rounds(i + 1, n, acc + k)
+
+fn main() -> Unit !{IO} =
+  do
+    total <- rounds(0, 60, 0)
+    print(to_string(total))
