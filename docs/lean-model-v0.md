@@ -483,9 +483,14 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        passes (`fixG_eq_iterN`), as `Program.marksFrom` is. It rests on distinct type parameters
        (`type T a a` is rejected, spec §5.6); that `_` is not a type is in `Ty.elab` and
        `fieldTy`, not a premise.
-     - **2c-3.** Invariants: `Table.WF` and its preservation by `checkPat`, `inferArms`,
-       `.matchE`, `.ctor` and `elabTy` on `.adt`, proved without widening `Expr.Src` or
-       `Expr.Surf`.
+     - ~~**2c-3.**~~ Landed (`TableWF.lean`, below `InferSound`; `Ty.SkLt` moved there from
+       `Ground.lean`). `Table.WF`: each type has a constructor, each field is a `Ty.Field`
+       (`gen`s below the parameter count, named-free, canonical, skolem-free), constructors and
+       types point at each other with one parameter count. `checkTypes_wf`,
+       `Table.WF.covariant`. `instantiate_field_leaf` (fresh variables only: an arbitrary arrow
+       breaks canon), `infer_ctor_wf`, `checkPat_wf` (binder names are `Pat.vars p`),
+       `bindPat_wf`/`_nf`, `elabTy_nf`. `inferArms_wf`, `matchE_wf` take the scrutinee and
+       bodies as premises (`InferWfAt`), which 2c-4 discharges. `Src` and `Surf` are unchanged.
      - **2c-4.** Soundness: widen `Expr.Src`, `Expr.Surf`, `Ty.surf` and `Decl.Surf`; the new
        cases of `infer_sound` (`.ctor`, a constructor callee, `.matchE`), with grounding stability
        of `covers` and `unreachableAt`; `checkProgram_sound` at the real table.

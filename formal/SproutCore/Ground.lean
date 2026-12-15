@@ -1,4 +1,5 @@
 import SproutCore.InferSound
+import SproutCore.TableWF
 
 /-!
 # Grounding with fresh skolems (docs/lean-model-v0.md §9, 1b step 3b, part 2)
@@ -10,8 +11,9 @@ into a `.gen`. So a grounding `θ` that sends each unsolved metavariable `?m` to
 table's skolems, and they are distinct.
 
 * `exists_solves_with` (`SolvesExists.lean`): such a `θ` exists, for any `B`.
-* `Ty.SkLt B t`: every skolem of `t` is below `B`. No invariant on the state is needed: the caller
-  picks `B` after the run, above the skolems of the finitely many zonked types it generalises.
+* `Ty.SkLt B t` (`TableWF.lean`, which holds the table's invariants): every skolem of `t` is
+  below `B`. No invariant on the state is needed: the caller picks `B` after the run, above the
+  skolems of the finitely many zonked types it generalises.
 * `genGo_spec`, `generalize_sound`: the scheme `generalize` builds is `Generalises` for every
   grounding that is fresh above `B`.
 -/
@@ -21,71 +23,6 @@ namespace SproutCore
 open Judgment
 
 set_option linter.unusedVariables false
-
-/-! ### Skolems of a type -/
-
-mutual
-def Ty.skOf : Ty → List Nat
-  | .skolem k => [k]
-  | .tup ts => Ty.skOfList ts
-  | .arr ps r _ => Ty.skOfList ps ++ Ty.skOf r
-  | .adt _ ts => Ty.skOfList ts
-  | _ => []
-
-def Ty.skOfList : List Ty → List Nat
-  | [] => []
-  | t :: ts => Ty.skOf t ++ Ty.skOfList ts
-end
-
-theorem mem_skOfList {k : Nat} {ts : List Ty} : k ∈ Ty.skOfList ts ↔ ∃ t ∈ ts, k ∈ Ty.skOf t := by
-  induction ts with
-  | nil => simp [Ty.skOfList]
-  | cons t ts ih => simp [Ty.skOfList, ih]
-
-/-- Every skolem of `t` is below `B`. -/
-def Ty.SkLt (B : Nat) (t : Ty) : Prop := ∀ k ∈ t.skOf, k < B
-
-theorem Ty.exists_skLt_list (l : List Nat) : ∃ B, ∀ k ∈ l, k < B := by
-  induction l with
-  | nil => exact ⟨0, by simp⟩
-  | cons a l ih =>
-    obtain ⟨B, hB⟩ := ih
-    refine ⟨max (a + 1) B, fun k hk => ?_⟩
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_left _ _)
-    · exact Nat.lt_of_lt_of_le (hB k hk) (Nat.le_max_right _ _)
-
-theorem Ty.exists_skLt (t : Ty) : ∃ B, t.SkLt B := Ty.exists_skLt_list t.skOf
-
-theorem Ty.SkLt.mono {B B' : Nat} {t : Ty} (h : t.SkLt B) (hB : B ≤ B') : t.SkLt B' :=
-  fun k hk => Nat.lt_of_lt_of_le (h k hk) hB
-
-@[simp] theorem Ty.SkLt_skolem {B k : Nat} : (Ty.skolem k).SkLt B ↔ k < B := by
-  simp [Ty.SkLt, Ty.skOf]
-
-theorem Ty.SkLt_tup {B : Nat} {ts : List Ty} :
-    (Ty.tup ts).SkLt B ↔ ∀ t ∈ ts, t.SkLt B := by
-  simp only [Ty.SkLt, Ty.skOf, mem_skOfList]
-  constructor
-  · intro h t ht k hk; exact h k ⟨t, ht, hk⟩
-  · rintro h k ⟨t, ht, hk⟩; exact h t ht k hk
-
-theorem Ty.SkLt_adt {B : Nat} {n : String} {ts : List Ty} :
-    (Ty.adt n ts).SkLt B ↔ ∀ t ∈ ts, t.SkLt B := by
-  simp only [Ty.SkLt, Ty.skOf, mem_skOfList]
-  constructor
-  · intro h t ht k hk; exact h k ⟨t, ht, hk⟩
-  · rintro h k ⟨t, ht, hk⟩; exact h t ht k hk
-
-theorem Ty.SkLt_arr {B : Nat} {ps : List Ty} {r : Ty} {e : Eff} :
-    (Ty.arr ps r e).SkLt B ↔ (∀ t ∈ ps, t.SkLt B) ∧ r.SkLt B := by
-  simp only [Ty.SkLt, Ty.skOf, mem_skOfList, List.mem_append]
-  constructor
-  · intro h
-    exact ⟨fun t ht k hk => h k (Or.inl ⟨t, ht, hk⟩), fun k hk => h k (Or.inr hk)⟩
-  · rintro ⟨h1, h2⟩ k (⟨t, ht, hk⟩ | hk)
-    · exact h1 t ht k hk
-    · exact h2 k hk
 
 /-! ### The generalisation table -/
 

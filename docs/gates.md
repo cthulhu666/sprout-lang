@@ -1626,8 +1626,8 @@ PATH. It installs on first use, so nothing changes for a contributor who never t
 - `just lean-model`: `lake -d formal build` (which also runs the `#guard` regressions of
   `formal/SproutCore/Tests.lean` and builds the typing judgment, `Judgment.lean`, with its proofs
   in `JudgmentLemmas.lean` and `JudgmentExamples.lean`, and the checker's table equal to the
-  judgment's in `TableBridge.lean`), then fails on a `sorry` in
-  `formal/SproutCore`, then runs the axiom check, and first fails on a stale spec snapshot
+  judgment's in `TableBridge.lean`, and its invariants in `TableWF.lean`), then fails on a `sorry`
+  in `formal/SproutCore`, then runs the axiom check, and first fails on a stale spec snapshot
   (below). The axiom check, `formal/AxiomCheck.lean` (`lake exe axiom-check --src formal`), imports
   `SproutCore` (constants only, `loadExts := false`: no imported `initialize` runs, which needs
   `supportInterpreter` on Linux), takes the package's modules from the environment, and traces
