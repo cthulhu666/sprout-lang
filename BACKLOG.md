@@ -2106,6 +2106,10 @@ deferral happened, not for current behaviour. Still open:
   No way to treat Sprout code as data today. Design (parked, unapproved): `docs/quotation-v0.md`,
   three stages; stage 1 follows typed template holes, stage 3 (runtime staging) is designed for,
   not built, and stage 2 waits on the interpreter.
+- [ ] `P3` **Patterns in lambda parameters, and a diagnostic for `\(a, b)` in a pair slot.**
+  `list_map(\(_, n) -> n, pairs)` type-checks as a two-parameter lambda, then fails at a later
+  use or aborts at run time. Design (proposed, unapproved): `docs/lambda-patterns-v0.md` —
+  `\((a, b)) -> e` for patterns that always match, plus a compile-time error at the lambda.
 - [ ] `P2` **Integer ranges: range patterns, half-open forms, diagnostics.** Spec §8.3 is the
   contract for `IntRange`, `a..b` and the `range*` helpers. Open: whether range patterns or
   half-open forms should exist at all, and sharper diagnostics.
