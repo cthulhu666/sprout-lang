@@ -486,11 +486,12 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      - ~~**2c-3.**~~ Landed (`TableWF.lean`, below `InferSound`; `Ty.SkLt` moved there from
        `Ground.lean`). `Table.WF`: each type has a constructor, each field is a `Ty.Field`
        (`gen`s below the parameter count, named-free, canonical, skolem-free), constructors and
-       types point at each other with one parameter count. `checkTypes_wf`,
-       `Table.WF.covariant`. `instantiate_field_leaf` (fresh variables only: an arbitrary arrow
-       breaks canon), `infer_ctor_wf`, `checkPat_wf` (binder names are `Pat.vars p`),
-       `bindPat_wf`/`_nf`, `elabTy_nf`. `inferArms_wf`, `matchE_wf` take the scrutinee and
-       bodies as premises (`InferWfAt`), which 2c-4 discharges. `Src` and `Surf` are unchanged.
+       types point at each other with one parameter count, each type has one variance per
+       parameter. `checkTypes_wf`, `Table.WF.covariant`. `instantiate_field_leaf` (fresh
+       variables only: an arbitrary arrow breaks canon), `infer_ctor_wf`, `checkPat_wf` (binder
+       names are `Pat.vars p`), `bindPat_wf`/`_nf`, `elabTy_nf`. `inferArms_wf`, `matchE_wf`
+       take the scrutinee and bodies as premises (`InferWfAt`), which 2c-4 discharges. `Src`
+       and `Surf` are unchanged.
      - **2c-4.** Soundness: widen `Expr.Src`, `Expr.Surf`, `Ty.surf` and `Decl.Surf`; the new
        cases of `infer_sound` (`.ctor`, a constructor callee, `.matchE`), with grounding stability
        of `covers` and `unreachableAt`; `checkProgram_sound` at the real table.

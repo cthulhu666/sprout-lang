@@ -283,13 +283,15 @@ theorem nodup_of_zipIdx_any {names : List String}
   simp [heq, Nat.ne_of_gt hij] at this
 
 /-- A run of `checkTypes` that succeeds: the type names are distinct, the parameters are
-distinct apart from `_`, every field is read, and the table is built from the constructors the
-judgment lists (`Program.table_ctors`), the variances read from them by `withVariance`. -/
+distinct apart from `_`, every field is read, the constructor names are distinct, and the table is
+built from the constructors the judgment lists (`Program.table_ctors`), the variances read from
+them by `withVariance`. -/
 theorem checkTypes_inv {p : Program} {tab : Table} (h : checkTypes p = .ok tab) :
     (p.typeDecls.map (·.1)).Nodup ∧
     (∀ d ∈ p.typeDecls, (d.2.1.filter (· != "_")).Nodup) ∧
     (∀ d ∈ p.typeDecls, ∀ c ∈ d.2.2, ∃ fs', fieldTys p.kinds d.2.1 c.2 = .ok fs') ∧
-    tab = { types := withVariance p.kinds.types p.table.ctors, ctors := p.table.ctors } := by
+    tab = { types := withVariance p.kinds.types p.table.ctors, ctors := p.table.ctors } ∧
+    (p.typeDecls.flatMap fun d => d.2.2.map (·.1)).Nodup := by
   unfold checkTypes at h
   simp only [bind, Except.bind] at h
   split at h
@@ -315,6 +317,25 @@ theorem checkTypes_inv {p : Program} {tab : Table} (h : checkTypes p = .ok tab) 
   split at h
   · cases h
   rename_i u2 he2
+  have k2 := forIn_inv _ (fun pre (_ : PUnit) => ∀ x ∈ pre,
+    (((p.typeDecls.flatMap fun d => d.2.2.map (·.1))).zipIdx.any
+      fun y => y.1 == x.1 && y.2 != x.2) = false) ?_ _ []
+    PUnit.unit u2 (by simp) he2
+  rotate_left
+  · intro pre x b s hP hf
+    split at hf
+    · simp [throw, throwThe, MonadExcept.throw] at hf
+    · rename_i hc
+      simp only [pure, Except.pure, Except.ok.injEq] at hf
+      subst hf
+      refine ⟨_, rfl, ?_⟩
+      intro y hy
+      rcases List.mem_append.mp hy with hy | hy
+      · exact hP y hy
+      · simp only [List.mem_singleton] at hy
+        subst hy
+        simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
+        exact hc.1
   split at h
   · cases h
   rename_i u3 he3
@@ -343,7 +364,8 @@ theorem checkTypes_inv {p : Program} {tab : Table} (h : checkTypes p = .ok tab) 
     b = pre.flatMap p.declCtors ∧ ∀ d ∈ pre, d.2.2.isEmpty = false ∧
       ∀ c ∈ d.2.2, ∃ fs', fieldTys p.kinds d.2.1 c.2 = .ok fs') ?_
     _ [] [] ctors ⟨rfl, by simp⟩ he4
-  · refine ⟨?_, by simpa using k3, fun d hd c hc => (k4.2 d (by simpa using hd)).2 c hc, ?_⟩
+  · refine ⟨?_, by simpa using k3, fun d hd c hc => (k4.2 d (by simpa using hd)).2 c hc, ?_,
+      nodup_of_zipIdx_any (fun x hx => k2 x (by rw [List.nil_append]; exact hx))⟩
     · have := nodup_of_zipIdx_any (names := p.kinds.types.map (·.name))
         (fun x hx => k1 x (by rw [List.nil_append]; exact hx))
       rwa [Program.kinds_names] at this
@@ -1150,7 +1172,7 @@ theorem Program.table_types (p : Program) : p.table.types =
 /-- **The checker's table is the judgment's** (docs/lean-model-v0.md §9, 2c-2). -/
 theorem checkTypes_table (p : Program) (tab : Table) (h : checkTypes p = .ok tab) :
     tab = p.table := by
-  obtain ⟨hnd, hpar, hfs, htab⟩ := checkTypes_inv h
+  obtain ⟨hnd, hpar, hfs, htab, -⟩ := checkTypes_inv h
   have hty : withVariance p.kinds.types p.table.ctors = p.table.types := by
     rw [withVariance_eq, Program.table_types]
     show List.map _ (List.map _ p.typeDecls) = _

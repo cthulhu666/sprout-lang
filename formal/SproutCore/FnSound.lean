@@ -549,15 +549,6 @@ theorem scheme_sound {Q : Nat × Ty → CState → Prop} {s : CState} {f : FnInf
 
 /-! ### `checkBody` -/
 
-theorem foldl_nf : ∀ (params : List (String × Ty)) (env : Env), Env.NF env →
-    (∀ p ∈ params, p.2.NF) →
-    Env.NF (params.foldl (fun env (x, t) => (x, Bind.mono t) :: env) env)
-  | [], env, he, _ => he
-  | (x, t) :: ps, env, he, hp => by
-    simp only [List.foldl_cons]
-    exact foldl_nf ps _ (he.cons (x := x) (b := .mono t) (hp (x, t) (List.mem_cons_self ..)))
-      (fun p hp' => hp p (List.mem_cons_of_mem _ hp'))
-
 theorem Env.app_foldl (θ : Nat → Ty) : ∀ (params : List (String × Ty)) (env : Env),
     Env.app θ (params.foldl (fun env (x, t) => (x, Bind.mono t) :: env) env) =
       bindParams (Env.app θ env) (params.map fun p => (p.1, Ty.app θ p.2))

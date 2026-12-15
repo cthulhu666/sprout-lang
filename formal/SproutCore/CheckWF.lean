@@ -2283,6 +2283,15 @@ theorem foldl_wf {sz : Nat} : ∀ (params : List (String × Ty)) (env : Env), En
     exact foldl_wf ps _ (he.cons (x := x) (b := .mono t) (hp (x, t) (List.mem_cons_self ..)))
       (fun p hp' => hp p (List.mem_cons_of_mem _ hp'))
 
+theorem foldl_nf : ∀ (params : List (String × Ty)) (env : Env), Env.NF env →
+    (∀ p ∈ params, p.2.NF) →
+    Env.NF (params.foldl (fun env (x, t) => (x, Bind.mono t) :: env) env)
+  | [], env, he, _ => he
+  | (x, t) :: ps, env, he, hp => by
+    simp only [List.foldl_cons]
+    exact foldl_nf ps _ (he.cons (x := x) (b := .mono t) (hp (x, t) (List.mem_cons_self ..)))
+      (fun p hp' => hp p (List.mem_cons_of_mem _ hp'))
+
 theorem checkBody_wp {Q : PUnit → CState → Prop} {s : CState} {rules : Rules} {env : Env}
     {params : List (String × Ty)} {ret : Ty} {eff : Eff} {body : Expr} (hs : s.WF)
     (he : Env.WF s.sz env) (hp : ∀ p ∈ params, Ty.WF s.sz 0 p.2) (hr : Ty.WF s.sz 0 ret)
