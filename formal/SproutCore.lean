@@ -30,3 +30,4 @@ import SproutCore.TestsUseful
 import SproutCore.TestsFullMatch
 import SproutCore.Witnesses
 import SproutCore.TableBridge
+import SproutCore.TableWF
