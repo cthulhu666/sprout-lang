@@ -4784,6 +4784,81 @@ gc-gen-check: bootstrap-from-seed
   (( failed == 0 )) || exit 1
   echo "==> gc-gen-check ✓"
 
+# Peak RSS of the byte-blind trigger's repros (tests/gc_bytes/, docs/gc-byte-trigger-v0.md §6).
+# Each program prints the stdout of its sidecar tests/gc_bytes/<name>.out and must stay under its
+# bound in MiB. RSS is normalised per OS as time_fields in bench/gc_trigger/measure.sh does:
+# macOS `time -l` reports bytes, Linux `time -v` KiB.
+# RED until step 3 of §11 switches the trigger to bytes, so it is in neither ci-fast-gates nor
+# `just dod` yet (the churn rows fail today); step 3 wires it in. gate-audit lists it in
+# VERIFY_EXCLUDE until then.
+[group('test')]
+gc-bytes-check: bootstrap-from-seed
+  #!/usr/bin/env bash
+  set -uo pipefail
+  TMPD=$(mktemp -d /tmp/sprout_gcbytes_XXXXXX); trap 'rm -rf "$TMPD"' EXIT
+  case "$(uname -s)" in Darwin) TIME_FLAG=-l ;; *) TIME_FLAG=-v ;; esac
+  mkdir -p "$TMPD/rtobj"
+  for rtsrc in {{runtime_src}}; do
+    clang -c "$rtsrc" -O2 {{clang_extra}} -o "$TMPD/rtobj/$(basename "$rtsrc" .c).o" 2>"$TMPD/rt.err" \
+      || { echo "gc-bytes-check: runtime compile failed ($rtsrc)" >&2; cat "$TMPD/rt.err" >&2; exit 1; }
+  done
+  rss_mib() { # <time output> -> peak RSS in MiB
+    if [ "$TIME_FLAG" = -l ]; then
+      awk '/maximum resident set size/ { printf "%.1f\n", $1 / 1048576 }' "$1"
+    else
+      awk -F': ' '/Maximum resident set size/ { printf "%.1f\n", $2 / 1024 }' "$1"
+    fi
+  }
+  # <name>:<bound MiB>. live = 64 for the buffer rows and 256 for accumulate.
+  #   churn rows            < 64
+  #   big_live_buffer       < live + 64
+  #   buffer_window         < live + 64
+  #   accumulate            < 2 x live + 64 (step 3 adds the major-count assertion)
+  CASES=(
+    test_gc_bytes_churn:64
+    test_gc_string_churn:64
+    test_gc_builder_churn:64
+    test_gc_vec_churn:64
+    test_gc_big_live_buffer:128
+    test_gc_big_live_buffer_string:128
+    test_gc_buffer_window:128
+    test_gc_accumulate:576
+  )
+  failed=0
+  for c in "${CASES[@]}"; do
+    name=${c%%:*}; bound=${c##*:}
+    src="tests/gc_bytes/$name.spr"
+    "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$src" > "$TMPD/$name.ll" 2>"$TMPD/$name.err" \
+      || { echo "gc-bytes-check: compile failed: $src" >&2; cat "$TMPD/$name.err" >&2; failed=1; continue; }
+    clang "$TMPD/$name.ll" "$TMPD/rtobj"/*.o {{clang_extra}} -o "$TMPD/$name.bin" 2>"$TMPD/$name.err" \
+      || { echo "gc-bytes-check: link failed: $src" >&2; cat "$TMPD/$name.err" >&2; failed=1; continue; }
+    env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_MINOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP \
+      /usr/bin/time "$TIME_FLAG" "$TMPD/$name.bin" > "$TMPD/$name.out" 2>"$TMPD/$name.time"
+    rc=$?
+    if [ "$rc" != 0 ] || ! cmp -s "tests/gc_bytes/$name.out" "$TMPD/$name.out"; then
+      echo "gc-bytes-check: $name: rc=$rc, expected $(cat "tests/gc_bytes/$name.out"), got $(cat "$TMPD/$name.out")" >&2
+      failed=1; continue
+    fi
+    rss=$(rss_mib "$TMPD/$name.time")
+    if awk -v r="$rss" -v b="$bound" 'BEGIN { exit !(r < b) }'; then
+      echo "  $name: ok (peak RSS ${rss} MiB < ${bound})"
+    else
+      echo "gc-bytes-check: $name: peak RSS ${rss} MiB, bound ${bound} MiB" >&2
+      failed=1
+    fi
+  done
+  (( failed == 0 )) || exit 1
+  echo "==> gc-bytes-check ✓"
+
+# Setter lint (docs/gc-byte-trigger-v0.md §6, docs/gates.md §GC setter lint): payload pointers and
+# sizes of Bytes, Builder and Vector change only inside their setters, and
+# sprout_realloc_vector_data has one caller. The self-test plants a violation in a copy of the
+# runtime and demands the lint fail.
+[group('smoke')]
+gc-setter-lint:
+  bash scripts/gc_setter_lint.sh
+  bash scripts/gc_setter_lint.sh --self-test
+
 # The allocation-trace recorder (-DSPROUT_GC_ALLOCTRACE, docs/compiler-internals.md): runs a few
 # programs with the trace on and checks each trace with `bench/gc_place/replay --check` (every free
 # names a live allocation, allocs - frees equals heap_after at every collection end, vector tail
@@ -5091,6 +5166,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "gc-alloctrace|gc-alloctrace-check"
     "gc-adapt|gc-adapt-check"
     "gc-gen|gc-gen-check"
+    "gc-setter-lint|gc-setter-lint"
     "gc-arena|gc-arena-check"
     "gc-trigger|gc-trigger-check"
     "argv-smoke|argv-smoke"
@@ -5642,7 +5718,7 @@ gate-audit:
   VERIFY_EXCLUDE=$(printf '%s\n' gate gate-quick check lint test-file fmt-check-file \
                                  lint-file check-iface-all test-stdlib-stage2 linux-smoke \
                                  windows-tu-check windows-poll-selftest plugin-verify \
-                                 test-pr-tracker)
+                                 test-pr-tracker gc-bytes-check)
   #   gate, gate-quick — the batteries themselves; C already covers gate's membership, and
   #     gate-quick is the deliberately-partial local subset (its point is being faster than CI).
   #   check, lint, test-file, fmt-check-file, lint-file — single-FILE / interactive developer
@@ -5670,6 +5746,8 @@ gate-audit:
   #     gate on a subproject most changes never touch. Run it before publishing.
   #   test-pr-tracker — runs `claude plugin test`, and CI has no `claude` CLI. Run it after
   #     editing .claude/skills/pr-tracker/.
+  #   gc-bytes-check — RED by design until step 3 of docs/gc-byte-trigger-v0.md §11 switches the
+  #     trigger to bytes. Step 3 wires it into ci-fast-gates and removes this entry.
   all_recipes=$(just --summary 2>/dev/null | tr ' ' '\n' | sort -u)
   if [[ -z "$all_recipes" ]]; then
     echo "gate-audit ✗ — could not enumerate recipes; assertion D would pass vacuously." >&2
