@@ -1149,7 +1149,8 @@ let below = -temperature                              # - negates a number
 A lambda parameter is a name, never a pattern (spec §5.3). `\(a, b) -> e` takes two
 arguments; it does not take one pair. Passed where a one-argument function is expected, it
 still type-checks: its result is a function. The error appears later, at the first use of
-that result, often several lines away.
+that result, often several lines away. If nothing uses the result as a number, the program
+compiles and aborts when the lambda runs: `this function value expects 2 arguments, got 1`.
 
 ```sprout
 let pairs = [("a", 1), ("b", 2)]
