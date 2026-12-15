@@ -213,7 +213,8 @@ end
 /-- A well-formed table (`checkTypes_wf`): every declared type has a constructor; every field is
 a `Ty.Field` at its constructor's parameter count; a constructor's type is declared, with the
 same parameter count, and lists the constructor; each constructor a declared type lists resolves
-to a constructor of that type, with that parameter count. -/
+to a constructor of that type, with that parameter count; a declared type has one variance per
+parameter. -/
 structure Table.WF (tab : Table) : Prop where
   ctorsNe : tab.CtorsNe
   fields : ∀ ci ∈ tab.ctors, ∀ f ∈ ci.fields, Ty.Field ci.nparams f
@@ -221,6 +222,7 @@ structure Table.WF (tab : Table) : Prop where
     ci.name ∈ ti.ctors
   tyCtors : ∀ n ti, tab.type? n = some ti → ∀ c ∈ ti.ctors,
     ∃ ci, tab.ctor? c = some ci ∧ ci.ty = n ∧ ci.nparams = ti.nparams
+  tyVars : ∀ n ti, tab.type? n = some ti → ti.vars.length = ti.nparams
 
 /-- `find?` on a list whose keys are distinct finds the element a key names. -/
 theorem find?_key_nodup {α : Type} (f : α → String) :
@@ -243,11 +245,6 @@ theorem Table.type?_of_mem {tab : Table} (hnd : (tab.types.map (·.name)).Nodup)
 
 theorem Table.type?_name {tab : Table} {n : String} {ti : TypeInfo} (h : tab.type? n = some ti) :
     ti.name = n := by
-  have := List.find?_some h
-  simpa using this
-
-theorem Table.ctor?_name {tab : Table} {n : String} {ci : CtorInfo} (h : tab.ctor? n = some ci) :
-    ci.name = n := by
   have := List.find?_some h
   simpa using this
 
@@ -278,7 +275,7 @@ theorem Program.table_wf (p : Program) (hne : p.table.CtorsNe)
     obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hti
     obtain ⟨n, ps, cs⟩ := d
     exact ⟨(n, ps, cs), hd, rfl, rfl, rfl⟩
-  refine ⟨hne, ?_, ?_, ?_⟩
+  refine ⟨hne, ?_, ?_, ?_, ?_⟩
   · intro ci hci f hf
     obtain ⟨d, hd, c, hc, rfl⟩ := hctor ci hci
     obtain ⟨fs', hfs'⟩ := hfs d hd c hc
@@ -305,44 +302,18 @@ theorem Program.table_wf (p : Program) (hne : p.table.CtorsNe)
       obtain ⟨n', ps', cs'⟩ := d
       exact ⟨(n', ps', cs'), hd, List.mem_map.mpr ⟨e, he, rfl⟩⟩
     exact ⟨_, Table.ctor?_of_mem hC hci, by rw [← hn, hname], hnp.symm⟩
-
-/-- Distinct constructor names: `checkTypes` rejects a constructor defined twice. -/
-theorem checkTypes_cnames_nodup {p : Program} {tab : Table} (h : checkTypes p = .ok tab) :
-    (p.typeDecls.flatMap fun d => d.2.2.map (·.1)).Nodup := by
-  unfold checkTypes at h
-  simp only [bind, Except.bind] at h
-  split at h
-  · cases h
-  rename_i u1 he1
-  split at h
-  · cases h
-  rename_i u2 he2
-  have k2 := forIn_inv _ (fun pre (_ : PUnit) => ∀ x ∈ pre,
-    (((p.typeDecls.flatMap fun d => d.2.2.map (·.1))).zipIdx.any
-      fun y => y.1 == x.1 && y.2 != x.2) = false) ?_ _ []
-    PUnit.unit u2 (by simp) he2
-  · exact nodup_of_zipIdx_any (fun x hx => k2 x (by rw [List.nil_append]; exact hx))
-  · intro pre x b s hP hf
-    split at hf
-    · simp [throw, throwThe, MonadExcept.throw] at hf
-    · rename_i hc
-      simp only [pure, Except.pure, Except.ok.injEq] at hf
-      subst hf
-      refine ⟨_, rfl, ?_⟩
-      intro y hy
-      rcases List.mem_append.mp hy with hy | hy
-      · exact hP y hy
-      · simp only [List.mem_singleton] at hy
-        subst hy
-        simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
-        exact hc.1
+  · intro n ti hti
+    have hmem := List.mem_of_find?_eq_some hti
+    rw [Program.table_types] at hmem
+    obtain ⟨d, _, rfl⟩ := List.mem_map.mp hmem
+    simp
 
 /-- **The checker's table is well formed.** -/
 theorem checkTypes_wf {p : Program} {tab : Table} (h : checkTypes p = .ok tab) : tab.WF := by
-  obtain ⟨hnd, hpar, hfs, htab⟩ := checkTypes_inv h
+  obtain ⟨hnd, hpar, hfs, htab, hcn⟩ := checkTypes_inv h
   have ht := checkTypes_table p tab h
   rw [ht]
-  refine Program.table_wf p ?_ hnd (checkTypes_cnames_nodup h) hfs
+  refine Program.table_wf p ?_ hnd hcn hfs
   rw [← ht]
   exact checkTypes_ctorsNe h
 
@@ -353,7 +324,7 @@ theorem Table.covariant_type? (tab : Table) (n : String) :
 
 /-- The covariant table `checkProgram` reads when `Rules.variance` is off. -/
 theorem Table.WF.covariant {tab : Table} (h : tab.WF) : tab.covariant.WF := by
-  refine ⟨covariant_ctorsNe h.ctorsNe, h.fields, ?_, ?_⟩
+  refine ⟨covariant_ctorsNe h.ctorsNe, h.fields, ?_, ?_, ?_⟩
   · intro ci hci
     obtain ⟨ti, hti, hnp, hmem⟩ := h.ctorTy ci hci
     refine ⟨{ ti with vars := List.replicate ti.nparams .co }, ?_, hnp, hmem⟩
@@ -363,7 +334,10 @@ theorem Table.WF.covariant {tab : Table} (h : tab.WF) : tab.covariant.WF := by
     rw [Table.covariant_type?] at hti
     obtain ⟨ti', hti', rfl⟩ := Option.map_eq_some_iff.mp hti
     exact h.tyCtors n ti' hti' c hc
-
+  · intro n ti hti
+    rw [Table.covariant_type?] at hti
+    obtain ⟨ti', _, rfl⟩ := Option.map_eq_some_iff.mp hti
+    simp
 
 /-! ### Fields instantiated at fresh variables -/
 
@@ -514,17 +488,7 @@ theorem infer_ctor_wf {rules : Rules} (env : Env) (c : String) {Q : Ty × Eff �
     exact Wp.pure' (h r s' e hs' hw hn hc hk ⟨ci, ms, hci, hsz, hmv, hr⟩)
   · exact Wp.reject' _ _
 
-
 /-! ### Patterns -/
-
-theorem foldl_mono_nf : ∀ (bs : List (String × Ty)) (env : Env), Env.NF env →
-    (∀ b ∈ bs, b.2.NF) →
-    Env.NF (bs.foldl (fun env (x, t) => (x, Bind.mono t) :: env) env)
-  | [], env, he, _ => he
-  | (x, t) :: bs, env, he, hb => by
-    simp only [List.foldl_cons]
-    exact foldl_mono_nf bs _ (he.cons (x := x) (b := .mono t) (hb (x, t) (List.mem_cons_self ..)))
-      (fun p hp => hb p (List.mem_cons_of_mem _ hp))
 
 /-- `bindPat` keeps an environment in range. -/
 theorem bindPat_wf {sz : Nat} {env : Env} {bs : List (String × Ty)} (he : Env.WF sz env)
@@ -534,7 +498,7 @@ theorem bindPat_wf {sz : Nat} {env : Env} {bs : List (String × Ty)} (he : Env.W
 /-- `bindPat` keeps an environment named-free. -/
 theorem bindPat_nf {env : Env} {bs : List (String × Ty)} (he : Env.NF env)
     (hb : ∀ b ∈ bs, b.2.NF) : Env.NF (bindPat env bs) :=
-  foldl_mono_nf bs env he hb
+  foldl_nf bs env he hb
 
 mutual
 /-- A pattern checked against a type in range and named-free binds types in range and named-free,
@@ -717,18 +681,6 @@ theorem elabTyList_nf (tab : Table) (f : String → Ty) (hf : ∀ x, (f x).NF) :
     · exact hr
     · exact hrs r hr'
 end
-
-/-- `elabTy_wp` and `elabTy_nf` together: a written type, `.adt` included, reads as one in range
-and named-free. -/
-theorem elabTy_wf_nf (tab : Table) (f : String → Ty) (g : Nat) {t : Ty} {s : CState}
-    {Q : Ty → CState → Prop} (hf : ∀ x, Ty.WF s.sz g (f x)) (hfn : ∀ x, (f x).NF)
-    (ht : Ty.WF s.sz g t)
-    (h : ∀ r s', s' = s → Ty.WF s.sz g r → r.NF → Q r s') : Wp (elabTy tab f t) Q s :=
-  Wp.mono (Wp.and'
-    (elabTy_wp tab f g t (fun r s' => s' = s ∧ Ty.WF s.sz g r) s hf ht
-      (fun r s' e hr => ⟨e, hr⟩))
-    (elabTy_nf tab f hfn t (fun r _ => r.NF) s (fun r s' _ hr => hr)))
-    fun r s' ⟨⟨e, hr⟩, hn⟩ => h r s' e hr hn
 
 /-! ### `match` -/
 
