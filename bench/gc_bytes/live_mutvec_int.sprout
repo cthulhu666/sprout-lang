@@ -1,0 +1,17 @@
+module main
+
+# One live 1M-element `MutVec Int` (8 MB, NOSCAN) plus small churn. The guard against over-collecting
+# a big live buffer: master runs 1,468 collections in 1.4 ms of GC, 12 MB peak RSS.
+#
+# Run: bench/gc_bytes/run.sh live_mutvec_int
+
+import stdlib.mutable (MutVec, mutvec_new, mutvec_set, mutvec_at)
+
+fn step(v: MutVec Int, i: Int) -> Unit !{IO} = do
+  let xs = [i, i + 1, i + 2]
+  mutvec_set(v, i - (i / 1000000) * 1000000, list_length(xs))
+
+fn main() -> Unit !{IO} = do
+  let v = mutvec_new(1000000, 0)
+  range_each(\i -> step(v, i), range_up(0, 2000000))
+  print(to_string(mutvec_at(v, 5)))

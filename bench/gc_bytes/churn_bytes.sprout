@@ -1,0 +1,15 @@
+module main
+
+# 300 x 1 MB `Bytes` built and dropped; ~2 MB live. A byte-blind trigger sees 300 small objects.
+# Peak RSS 445 MB on master (2026-12-15); the fix in docs/gc-byte-trigger-v0.md targets < 64 MB.
+#
+# Run: bench/gc_bytes/run.sh churn_bytes
+
+import stdlib.bytes as bytes
+
+fn grow(n: Int, b: Bytes) -> Bytes =
+  if bytes.length(b) >= n then b else grow(n, bytes.append(b, b))
+
+fn one(i: Int) -> Int = bytes.length(grow(1048576, bytes.singleton(i - (i / 256) * 256)))
+
+fn main() -> Unit !{IO} = print(to_string(range_fold(\ (acc, i) -> acc + one(i), 0, range_up(1, 300))))

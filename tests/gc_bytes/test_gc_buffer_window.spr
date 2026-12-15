@@ -1,0 +1,33 @@
+module main
+
+# A 64 MiB live `Bytes` beside a window of four 8 MiB buffers. Each new buffer is copied from the
+# live one, outlives enough minor collections to be promoted, then drops out of the window: dead
+# old buffers that only a major collection frees. Run by `just gc-bytes-check`: peak RSS must stay
+# under live + 64 MiB. docs/gc-byte-trigger-v0.md §4.4, §6.
+
+import stdlib.bytes as bytes
+import stdlib.list as list
+
+fn doubled(n: Int, b: Bytes) -> Bytes =
+  if bytes.length(b) >= n then b else doubled(n, bytes.append(b, b))
+
+fn copies(n: Int, x: Builder, acc: List Builder) -> List Builder =
+  if n <= 0 then acc else copies(n - 1, x, Cons(x, acc))
+
+fn churn(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else churn(i + 1, n, acc + list_length([i, i + 1, i + 2]))
+
+fn step(i: Int, n: Int, base: Bytes, window: List Bytes, acc: Int) -> Int =
+  if i >= n then acc + list_length(window)
+  else
+    let fresh = bytes.slice(i - (i / 64) * 64, 8388608, base)
+        kept = list.take(4, Cons(fresh, window))
+        noise = churn(0, 5000, 0)
+    in step(i + 1, n, base, kept, acc + bytes.length(fresh) + noise)
+
+fn main() -> Unit !{IO} =
+  do
+    let chunk = doubled(65536, bytes.singleton(7))
+    let base = bytes.builder_build(bytes.builder_concat(copies(1024, bytes.builder_bytes(chunk), [])))
+    let total = step(0, 60, base, [], 0)
+    print(to_string(total + bytes.length(base)))

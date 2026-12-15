@@ -1,0 +1,23 @@
+module main
+
+# One live 64 MiB `Bytes` and two million small lists of churn. The buffer is one object that no
+# collection reads. Run by `just gc-bytes-check`: peak RSS must stay under live + 64 MiB, so a fix
+# must not let the churn pile up garbage beside it. docs/gc-byte-trigger-v0.md §6.
+
+import stdlib.bytes as bytes
+
+fn doubled(n: Int, b: Bytes) -> Bytes =
+  if bytes.length(b) >= n then b else doubled(n, bytes.append(b, b))
+
+fn copies(n: Int, x: Builder, acc: List Builder) -> List Builder =
+  if n <= 0 then acc else copies(n - 1, x, Cons(x, acc))
+
+fn churn(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else churn(i + 1, n, acc + list_length([i, i + 1, i + 2]))
+
+fn main() -> Unit !{IO} =
+  do
+    let chunk = doubled(65536, bytes.singleton(7))
+    let big = bytes.builder_build(bytes.builder_concat(copies(1024, bytes.builder_bytes(chunk), [])))
+    let noise = churn(0, 2000000, 0)
+    print(to_string(bytes.length(big) + noise))

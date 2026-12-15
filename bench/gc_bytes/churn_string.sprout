@@ -1,0 +1,15 @@
+module main
+
+# 300 x 1 MB `String` built and dropped; ~2 MB live. Each string is one large region, counted as 1.
+# Peak RSS 533 MB on master (2026-12-15); the fix in docs/gc-byte-trigger-v0.md targets < 64 MB.
+#
+# Run: bench/gc_bytes/run.sh churn_string
+
+import stdlib.string as string
+
+fn grow(n: Int, s: String) -> String =
+  if string.byte_length(s) >= n then s else grow(n, s ++ s)
+
+fn one(i: Int) -> Int = string.byte_length(grow(1048576, to_string(i - (i / 10) * 10)))
+
+fn main() -> Unit !{IO} = print(to_string(range_fold(\ (acc, i) -> acc + one(i), 0, range_up(1, 300))))

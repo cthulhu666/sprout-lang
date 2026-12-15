@@ -1,0 +1,17 @@
+module main
+
+# A left fold of `builder_append` over 10,000 one-byte builders. Each append allocates a fresh
+# chunk table of the left side's size, so the fold drops ~400 MiB of tables, each one object to an
+# object-counting trigger. Run by `just gc-bytes-check`: peak RSS must stay under 64 MiB.
+# docs/gc-byte-trigger-v0.md §4.3, §6.
+
+import stdlib.bytes as bytes
+
+fn byte_of(i: Int) -> Int = i - (i / 256) * 256
+
+fn build(i: Int, n: Int, acc: Builder) -> Builder =
+  if i >= n then acc
+  else build(i + 1, n, bytes.builder_append(acc, bytes.builder_byte(byte_of(i))))
+
+fn main() -> Unit !{IO} =
+  print(to_string(bytes.length(bytes.builder_build(build(0, 10000, bytes.builder_empty())))))
