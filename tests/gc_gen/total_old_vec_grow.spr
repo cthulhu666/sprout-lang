@@ -1,0 +1,33 @@
+module main
+import stdlib.mutable (MutVec, mutvec_new, mutvec_push, mutvec_len)
+import stdlib.string as string
+
+# Byte totals: an old vector growing under minors. Run by `just gc-gen-check`, whose GENCHECK walk
+# recomputes the live scanned and unscanned bytes after every sweep (docs/gc-byte-trigger-v0.md
+# §4.2, §6). Both vectors start inline, are promoted by the first collections, then grow by
+# `vector_push` while old: a minor carries their payload (`sprout_vec_grow` adds each growth to
+# the region's old carry) rather than recomputing it. The Int vector is flagged NOSCAN (unscanned
+# payload); the String vector is scanned.
+#
+# gc-gen-payload: unscanned>=8000 scanned>=8000
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+fn grow(ints: MutVec Int, strs: MutVec String, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_push(ints, i)
+      _ <- mutvec_push(strs, "s" ++ int_to_string(i))
+      _ <- churn(2, 0)
+      grow(ints, strs, i + 1, n)
+
+fn main() -> Unit !{IO} =
+  do
+    ints <- mutvec_new(4, 0)
+    strs <- mutvec_new(4, "start")
+    _ <- grow(ints, strs, 0, 700)
+    a <- mutvec_len(ints)
+    b <- mutvec_len(strs)
+    print(`gc-gen total_old_vec_grow ${int_to_string(a)} ${int_to_string(b)}`)

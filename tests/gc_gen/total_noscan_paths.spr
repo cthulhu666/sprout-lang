@@ -1,0 +1,52 @@
+module main
+import stdlib.mutable (MutVec, mutvec_empty, mutvec_push, mutvec_len, vec_make_filled)
+import stdlib.string as string
+
+# Byte totals: NOSCAN vectors born out of line through each creation path. The NOSCAN bit is
+# written after the buffer is allocated, so the class is decided at the sweep
+# (docs/gc-byte-trigger-v0.md §4.1). Six vectors of 600+ Int elements, each past the inline
+# ceiling of 508: `vector_empty` grown by push, `vector_from_list`, `vec_make_filled`,
+# `vector_set`, `vector_append` and `vector_concat`. All stay live through the churn, so they are
+# promoted and a further minor sees them. Run by `just gc-gen-check` under the exact-total walk.
+#
+# gc-gen-payload: unscanned>=36000
+
+type Held = Held(MutVec Int) (Vector Int) (Vector Int) (Vector Int) (Vector Int) (Vector Int)
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+fn ints(n: Int) -> List Int = [i * 10 for i in 1..n]
+
+fn int_at(v: Vector Int, i: Int) -> Int = maybe_with_default(-1, vector_get(v, i))
+
+fn fill(v: MutVec Int, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_push(v, i)
+      fill(v, i + 1, n)
+
+fn build() -> Held !{IO} =
+  do
+    pushed <- mutvec_empty()
+    _ <- fill(pushed, 0, 600)
+    let from_list = vector_from_list(ints(600))
+    let filled = vec_make_filled(600, 7)
+    let set_one = vector_set(from_list, 599, 98)
+    let appended = vector_append(from_list, 6010)
+    let joined = vector_concat(from_list, filled)
+    Held(pushed, filled, set_one, appended, joined, from_list)
+
+fn rounds(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else rounds(i + 1, n, acc + churn(3, 0))
+
+fn main() -> Unit !{IO} =
+  do
+    h <- build()
+    _ <- rounds(0, 60, 0)
+    match h with
+    | Held pushed filled set_one appended joined from_list ->
+        do
+          n <- mutvec_len(pushed)
+          print(`gc-gen total_noscan_paths ${int_to_string(n)} ${int_to_string(vector_length(filled))} ${int_to_string(int_at(set_one, 599))} ${int_to_string(int_at(appended, 600))} ${int_to_string(vector_length(joined))} ${int_to_string(int_at(from_list, 599))}`)

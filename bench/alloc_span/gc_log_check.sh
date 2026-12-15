@@ -1,7 +1,7 @@
 #!/bin/bash
 # Premise 8.1 #1 of docs/alloc-span-v0.md: the inline fast path places every request where stock
 # does.  Builds nqueens and the self-compile against stock's runtime and the working tree's, runs
-# both with SPROUT_DEBUG_GC=1, masks the timing fields, and requires the `[sprout` lines (and the
+# both with SPROUT_DEBUG_GC=1, masks the timing and byte fields, and requires the `[sprout` lines (and the
 # programs' own output) to be identical.  Needs build/compile_driver_bin_stage1 and clang.
 # usage: gc_log_check.sh [STOCK_REF]   (default: the merge base of HEAD and origin/master)
 # env: ALLOC_SPAN_WORK  scratch dir (default ${TMPDIR:-/tmp}/alloc_span); nothing is written into the repo.
@@ -43,7 +43,8 @@ for w in nq cd; do
     clang -O2 "$W/$w.ll" "$W/$v"/runtime/*.c $FW -o "$W/$w.$v"
     # shellcheck disable=SC2046
     (cd "$R" && SPROUT_DEBUG_GC=1 "$W/$w.$v" $(run_args $w)) > "$W/$w.$v.out" 2> "$W/$w.$v.err"
-    sed -E 's/elapsed_us=[^ ]*/elapsed_us=X/g; s/sweep_us=[^ ]*/sweep_us=X/g' "$W/$w.$v.err" \
+    # The byte fields (docs/gc-byte-trigger-v0.md §4.5) are dropped: a stock before them has none.
+    sed -E 's/elapsed_us=[^ ]*/elapsed_us=X/g; s/sweep_us=[^ ]*/sweep_us=X/g; s/ (scanned|unscanned|corpse|alloc_bytes|free_bytes)=[^ ]*//g' "$W/$w.$v.err" \
       | grep '^\[sprout' > "$W/$w.$v.log"
     # nqueens prints its own timings, "(12.3 ms)"
     sed -E 's/\([0-9.]+ ms\)/(X ms)/' "$W/$w.$v.out" > "$W/$w.$v.outm"

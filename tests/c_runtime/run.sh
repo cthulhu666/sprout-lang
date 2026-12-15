@@ -621,7 +621,11 @@ abort_check "$HC" bad_bit13_before_major "${GCK}remembered bit set before a majo
 abort_check "$HC" bad_corpse_not_in_oldocc "${GCK}corpse outside oldocc"
 abort_check "$HC" bad_corpse_count "${GCK}poison count"
 abort_check "$HC" bad_poison_no_lineage "${GCK}poison header"
-for sel in positive positive_verify scribble scribble_verify scribble_hdrcheck tail_retained \
+abort_check "$HC" bad_total_class "${GCK}old buffer carry, scanned"
+abort_check "$HC" bad_total_corpse_as_scanned "${GCK}live scanned bytes"
+abort_check "$HC" bad_total_large_class "${GCK}live scanned bytes"
+abort_check "$HC" bad_total_old_carry "${GCK}old buffer carry, scanned"
+for sel in positive positive_verify scribble scribble_verify scribble_hdrcheck tail_retained counter_charges \
            positive_lineage scribble_lineage lineage_corpses tail_release_trace large_free_trace \
            hole_find_ref hole_fit_edges; do
   ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$HC" "$sel" > "$TMP_DIR/hc_$sel.out" 2> "$TMP_DIR/hc_$sel.err" || {

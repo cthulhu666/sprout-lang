@@ -1,7 +1,7 @@
 # The GC trigger counts bytes (v0, 2026-12-15)
 
 Design doc for `BACKLOG.md` **"GC trigger is object-count-blind, not byte-aware"** (`P2`). Status:
-Approved 2026-12-15; step 1 of §11 landed. Companion to [gc-trigger-v0.md](gc-trigger-v0.md), which owns the policy (factor, damped
+Approved 2026-12-15; steps 1 and 2 of §11 landed. Companion to [gc-trigger-v0.md](gc-trigger-v0.md), which owns the policy (factor, damped
 footprint floor), and [gc-generational-v0.md](gc-generational-v0.md) §11, which measured the defect
 and two fixes that fail (a count cap livelocks, §11.3; moving the floor buys nothing, §11.4). This
 doc changes the policy's **unit** from objects to bytes. The rules and their ratios stay.
@@ -451,10 +451,11 @@ no per-object record.
 
 ## 11. Implementation order
 
-1. Red tests, the RSS gate, the setter lint and the setters themselves (behaviour-neutral)
-   (§6). Repros in `bench/gc_bytes/`.
-2. Counter, sweep totals and the `GENCHECK` walk (§4.1–4.3), with the old trigger still deciding.
-   The log gains the byte fields. The walk goes green.
+1. ~~Red tests, the RSS gate, the setter lint and the setters themselves (behaviour-neutral)
+   (§6). Repros in `bench/gc_bytes/`.~~ Landed.
+2. ~~Counter, sweep totals and the `GENCHECK` walk (§4.1–4.3), with the old trigger still deciding.
+   The log gains the byte fields. The walk goes green.~~ Landed. The `total_*` programs in
+   `tests/gc_gen/` and the `bad_total_*` cases in `tests/c_runtime/holes_check.c` test the walk.
 3. Switch the trigger and policy (§4.4), units and log (§4.5). Restate gates and readers.
 4. Measure (§5), set the base, add the vacuity gate and resize what it flags, update docs, land.
 

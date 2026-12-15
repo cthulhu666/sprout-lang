@@ -1,0 +1,35 @@
+module main
+import stdlib.string as string
+
+# Byte totals: a large region promoted, then a further minor. A String over 4,080 bytes is a
+# dedicated malloc block, counted as one header granule plus its body, unscanned (CSTR). A minor
+# skips an old large region, so the totals must keep counting it from the region's recorded class
+# (docs/gc-byte-trigger-v0.md §4.2). The strings are rebuilt in the loop too, so young ones
+# arrive and die beside the old. Run by `just gc-gen-check` under the exact-total walk.
+#
+# gc-gen-payload: unscanned>=40000
+
+type Held = Held String String String String
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+# 10,000 bytes in three concatenations, so building one costs few allocations (each is a collection
+# under STRESS).
+fn big(c: String) -> String =
+  let s1 = string.repeat(1250, c)
+      s2 = s1 ++ s1
+      s3 = s2 ++ s2
+  in s3 ++ s3
+
+fn rounds(base: String, i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc
+  else rounds(base, i + 1, n, acc + string.length(base ++ "x") + churn(3, 0))
+
+fn main() -> Unit !{IO} =
+  do
+    let held = Held(big("a"), big("b"), big("c"), big("d"))
+    let k = rounds(big("x"), 0, 40, 0)
+    match held with
+    | Held a b c d ->
+        print(`gc-gen total_large_promoted ${int_to_string(string.length(a) + string.length(b) + string.length(c) + string.length(d))} ${int_to_string(k)}`)
