@@ -5,7 +5,8 @@
 #   bench/gc_bytes/run.sh [program...]     # default: every program below
 #
 # Programs (bench/gc_bytes/<name>.sprout): churn_bytes churn_string live_mutvec_int
-# live_mutvec_list, plus vec_literal, whose row is the COMPILER's peak RSS emitting it.
+# live_mutvec_list, plus vec_literal, whose row is the COMPILER's peak RSS emitting it. Also
+# many_large_strings and accumulate_1g, which are named, not default.
 # Needs build/compile_driver_bin_stage1 (`just bootstrap-from-seed`). Output goes to
 # ${OUT:-${TMPDIR:-/tmp}/sprout_gc_bytes}.
 set -uo pipefail

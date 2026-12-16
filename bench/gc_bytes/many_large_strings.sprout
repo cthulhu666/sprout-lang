@@ -1,0 +1,23 @@
+module main
+
+# 4,000 live 8 KiB `String`s (32 MiB), each a large region, replaced round-robin 20,000 times:
+# 160 MiB of dead large strings. The row of docs/gc-byte-trigger-v0.md §5.2 for a heap that holds
+# many large strings, where a bytes trigger collects less often than an object count.
+#
+# Run: bench/gc_bytes/run.sh many_large_strings
+
+import stdlib.mutable (MutVec, mutvec_new, mutvec_set, mutvec_at)
+import stdlib.string as string
+
+fn grow(n: Int, s: String) -> String =
+  if string.byte_length(s) >= n then s else grow(n, s ++ s)
+
+fn fresh(i: Int) -> String = grow(8192, to_string(i - (i / 10) * 10))
+
+fn step(v: MutVec String, i: Int) -> Unit !{IO} =
+  mutvec_set(v, i - (i / 4000) * 4000, fresh(i))
+
+fn main() -> Unit !{IO} = do
+  let v = mutvec_new(4000, "")
+  range_each(\i -> step(v, i), range_up(0, 19999))
+  print(to_string(string.byte_length(mutvec_at(v, 5))))
