@@ -3,7 +3,8 @@ module main
 # A 64 MiB live `Bytes` beside a window of four 8 MiB buffers. Each new buffer is copied from the
 # live one, outlives enough minor collections to be promoted, then drops out of the window: dead
 # old buffers that only a major collection frees. Run by `just gc-bytes-check`: peak RSS must stay
-# under live + 64 MiB. docs/gc-byte-trigger-v0.md §4.4, §6.
+# under 384 MiB, and the log must show a good major after the first, bad one: that major sees the
+# live buffer promoted and frees nothing. docs/gc-byte-trigger-v0.md §4.4, §6.
 
 import stdlib.bytes as bytes
 import stdlib.list as list

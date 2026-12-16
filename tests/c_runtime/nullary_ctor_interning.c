@@ -56,13 +56,13 @@ static void root_slots(void) {
   sprout_gc_push_i64_root(&g_d);
 }
 
-/* Must actually cross the collector's threshold, which is g_gc_threshold_base
- * (4096 objects) and stays there while the live set is this small. 200 — what
- * this used to allocate — never collected at all without SPROUT_GC_STRESS, so
- * half the matrix exercised nothing. */
-#define CHURN 8000
+/* Must actually cross the collector's budget, which is g_gc_base_bytes and stays there while the
+ * live set is this small. Each int_to_string of fewer than 8 digits is one 16-byte slot, so twice
+ * the base in slots is two budgets of churn. 200 — what this used to allocate — never collected at
+ * all without SPROUT_GC_STRESS, so half the matrix exercised nothing. */
 static void churn(void) {
-  for (int i = 0; i < CHURN; i++) (void)int_to_string(i);
+  const long long n = g_gc_base_bytes / 8;
+  for (long long i = 0; i < n; i++) (void)int_to_string(i % 1000000);
 }
 
 static int case_intern(void) {

@@ -49,8 +49,8 @@ python3 "$STATS" --reps 5 "age_retain_all (150k)" "$BIN/retain_all"
 
 echo
 echo "=== 2. constant live set, growing heap (gc_roots holds ~70 live either way) ==="
-for t in 4096 40960 409600 4096000; do
-  python3 "$STATS" --reps 5 "threshold=$t" "$BIN/gc_roots" "SPROUT_GC_THRESHOLD=$t"
+for t in 128KiB 1MiB 8MiB 64MiB; do
+  python3 "$STATS" --reps 5 "budget=$t" "$BIN/gc_roots" "SPROUT_GC_THRESHOLD=$t"
 done
 
 echo

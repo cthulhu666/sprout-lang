@@ -8,7 +8,7 @@ module main
 #
 # Build as in docs/debugging.md §Running one test file, then compare the two arms:
 #   SPROUT_DEBUG_GC=1 /usr/bin/time -l ./rotate                            # floor on
-#   SPROUT_GC_THRESHOLD=4096 SPROUT_DEBUG_GC=1 /usr/bin/time -l ./rotate   # floor off
+#   SPROUT_GC_THRESHOLD=512KiB SPROUT_DEBUG_GC=1 /usr/bin/time -l ./rotate   # floor off
 # The other rows edit `main`: classes, `mixed`, phases, lists per phase, and `cap` (keep at most
 # `cap` Links, so live data stays flat; 0 keeps every one, so it grows).
 

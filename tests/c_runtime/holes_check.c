@@ -1,5 +1,5 @@
 /* GENCHECK on the occupancy-map collector (docs/gc-stage2-v0.md §5.7, §6 premises 2, 3, 5-7, 10, 11, 13-16),
- * driven directly with minor collections on.  Collection is explicit: the threshold is zeroed
+ * driven directly with minor collections on.  Collection is explicit: the budget is zeroed
  * after each one, so only `collect` runs the collector.  An object is made old the real way,
  * rooted across g_gen.promote_age collections, the first a major.
  *
@@ -30,8 +30,9 @@
  *   bad_corpse_*, bad_poison_* — under SPROUT_GC_LINEAGE=1 a corpse missing from `oldocc` or a
  *                    wrong poison count; without lineage a POISON header at all.
  *   bad_total_*    — the byte-total walk (docs/gc-byte-trigger-v0.md §6): a payload counted in the
- *                    wrong class, a corpse counted as scanned, a large body in the wrong class and
- *                    a drifted old carry each abort with their own message.
+ *                    wrong class, a corpse counted as scanned, a large body in the wrong class, a
+ *                    drifted old carry, a drifted old granule count and a drifted old part each
+ *                    abort with their own message.
  *   counter_charges — each allocation adds what it takes to g_gc_alloc_bytes, a growth only its
  *                    delta, and a collection zeroes it; the live totals match.
  *
@@ -65,12 +66,12 @@ static void* g_o[8];      /* permanent roots: the objects a case keeps alive */
 
 static void collect(void) {
   sprout_gc_collect_with_reason("threshold");
-  g_gc_threshold = 0;  /* the adaptive rule re-bases it; only `collect` collects here */
+  g_gc_budget_bytes = 0;  /* the policy re-sets it; only `collect` collects here */
 }
 
 static void collect_major(void) {
   sprout_gc_collect_with_reason("atexit");
-  g_gc_threshold = 0;
+  g_gc_budget_bytes = 0;
 }
 
 static void register_roots(void) {
@@ -507,6 +508,20 @@ static int bad_total_old_carry(void) {
   return bad_total_end("bad_total_old_carry");
 }
 
+/* A region's old granule count that drifted from its `oldocc` (a tail freed from an old vector that
+ * skipped it), and an old part that drifted from the headers: each aborts with its own message. */
+static int bad_total_old_gran(void) {
+  scene();
+  region_find(g_o[1])->old_gran += 1;
+  return bad_total_end("bad_total_old_gran");
+}
+
+static int bad_total_old_part(void) {
+  scene();
+  g_gc_old_unscanned += 16;
+  return bad_total_end("bad_total_old_part");
+}
+
 /* The byte counter: each allocation adds what it takes, each collection zeroes it, and the totals
  * the sweep sets match the walk (GENCHECK runs inside every collect). */
 static int counter_charges(void) {
@@ -839,6 +854,8 @@ static const HolesCase k_cases[] = {
   { "bad_total_corpse_as_scanned", bad_total_corpse_as_scanned, "SPROUT_GC_LINEAGE" },
   { "bad_total_large_class",  bad_total_large_class, NULL },
   { "bad_total_old_carry",    bad_total_old_carry, NULL },
+  { "bad_total_old_gran",     bad_total_old_gran, NULL },
+  { "bad_total_old_part",     bad_total_old_part, NULL },
   { "counter_charges",        counter_charges, NULL },
   { "bad_slotmap_outside_occ", bad_slotmap_outside_occ, NULL },
   { "bad_youngmap_outside_occ", bad_youngmap_outside_occ, NULL },
@@ -889,7 +906,7 @@ int main(int argc, char** argv) {
   unsetenv("SPROUT_GC_STRESS");
   unsetenv("SPROUT_GC_AGEPROF");
   sprout_set_argv(argc, argv);  /* reads the switches, as a compiled program's main does */
-  g_gc_threshold = 0;
+  g_gc_budget_bytes = 0;
   if (c->fn() || g_failed) return 1;
   printf("holes-check-%s\n", c->name);
   return 0;

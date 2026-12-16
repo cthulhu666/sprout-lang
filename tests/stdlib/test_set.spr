@@ -2,7 +2,7 @@ import stdlib.test (check_eq, check_true, check_false, run_suite)
 
 # Regression tests for stdlib `Set`.  These were added after a June 2026
 # investigation into a suspected Set-in-Dict GC anomaly — under stress GC
-# (SPROUT_GC_THRESHOLD=1), no anomaly reproduces.  Set works correctly across
+# (SPROUT_GC_THRESHOLD=1B), no anomaly reproduces.  Set works correctly across
 # Dict roundtrip, List roundtrip, list_fold accumulation, and lambda capture.
 # The tests below pin that behaviour so future Set changes don't regress.
 

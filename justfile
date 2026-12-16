@@ -4560,18 +4560,18 @@ gc-ageprof-check: bootstrap-from-seed
   (( failed == 0 )) || exit 1
   echo "==> gc-ageprof-check ✓"
 
-# Pin the adaptive-threshold policy (`threshold = max(live x adapt_factor, floor)`), which governs
+# Pin the adaptive-budget policy (`budget = max((adapt_factor - 1) x B, base - B, floor)`, in bytes), which governs
 # with SPROUT_GC_MINOR=0. With minors on the nursery rule governs and the factor only floors it.
 # Three properties: 1 and 2 pin the `adapt_factor` default (minors off), 3 pins the share (minors on).
 #   1. The DEFAULT collects as sparsely as an explicit F=3, and strictly less often
 #      than the old F=2 default.  This is what makes the default a policy and not an
 #      accident — an accidental revert to 2.0 fails here.
-#   2. On a workload whose live set is below the threshold floor, the factor is
+#   2. On a workload whose live set is below the budget floor, the factor is
 #      PROVABLY INERT: cycles/marked/freed are bit-identical at F=2 and F=4.  This is
 #      the safety argument for raising the default at all (small programs cannot pay
 #      RSS for it), so it is asserted rather than assumed.
 #   3. With minors on, the nursery after a minor is SPROUT_GC_NURSERY_SHARE x the heap it left:
-#      on the adversary, at share 1 and 2, the median ratio of the next cycle's alloc_since_gc to
+#      on test_gc_nursery_share (a 3 MB live list, garbage churn), at share 1 and 2, the median ratio of a minor's alloc_bytes to
 #      that heap is the share within 10%.
 # Reuses the age-instrument workloads: retain_all holds a 150k-node chain live (live
 # set >> floor, so the factor binds), retain_none retains nothing (floor-pinned).
@@ -4602,7 +4602,7 @@ gc-adapt-check: bootstrap-from-seed
     if [ -n "$factor" ]; then export SPROUT_GC_ADAPT_FACTOR="$factor"; else unset SPROUT_GC_ADAPT_FACTOR; fi
     # SPROUT_GC_MINOR=0 is pinned: the assertions below are exact cycle counts, and the
     # minor/major mix would move them.
-    line=$(SPROUT_GC_MINOR=0 SPROUT_GC_AGEPROF=1 "$TMPD/$name.bin" 2>"$TMPD/$name.prof" >"$TMPD/$name.out"; grep -m1 "ageprof.*cycles=" "$TMPD/$name.prof") \
+    line=$(env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT -u SPROUT_GC_ADAPT_RATIO SPROUT_GC_MINOR=0 SPROUT_GC_AGEPROF=1 "$TMPD/$name.bin" 2>"$TMPD/$name.prof" >"$TMPD/$name.out"; grep -m1 "ageprof.*cycles=" "$TMPD/$name.prof") \
       || { echo "gc-adapt-check: $name emitted no ageprof summary at factor='${factor:-default}'" >&2; return 1; }
     grep -q "SUITE PASSED" "$TMPD/$name.out" \
       || { echo "gc-adapt-check: $name did not pass at factor='${factor:-default}'" >&2; tail -5 "$TMPD/$name.out" >&2; return 1; }
@@ -4631,37 +4631,37 @@ gc-adapt-check: bootstrap-from-seed
   [ "$none_f2" = "$none_f4" ] \
     || { echo "gc-adapt-check: floor-pinned workload changed with the factor ('${none_f2}' vs '${none_f4}') — raising the default is NOT free for small-live-set programs" >&2; failed=1; }
   # --- Property 3: with minors on, the share (not the factor) sizes the nursery --
-  # After a minor, the next cycle triggers at heap + max(s x heap, c x marked, floors), so its
-  # alloc_since_gc is s x the heap the minor left. A line's threshold= is the trigger THAT cycle
-  # hit (printed before the collection sets the next), so it is the one that sized this cycle's
-  # nursery. Read the ratio off every pair of consecutive minors where the second's trigger is
-  # above the base (the first cycle's), so the base floor did not size the nursery, and take
-  # the median: it must be s within 10%. The cycle COUNT is not the check: the share also moves
+  # After a minor, the next cycle triggers after max(s x B, c x m, floors) more bytes, so its
+  # alloc_bytes is s x the B the minor left (`scanned=`, the weight being 0). A line's budget_bytes=
+  # is the trigger THAT cycle hit (printed before the collection sets the next), so it is the one
+  # that sized this cycle's nursery. Read the ratio off every pair of consecutive minors where the
+  # second's budget is above the base (the first cycle's), so the base floor did not size the
+  # nursery, and take the median: it must be s within 10%. The cycle COUNT is not the check: the share also moves
   # where the majors fall, which sets the steady heap, so the count is not monotone in s
   # (docs/gates.md).
-  build_one test_gc_trigger_adversary || exit 1
+  build_one test_gc_nursery_share || exit 1
   # A crashed run has fewer cycles, so rc and the verdict are checked. Prints "<pairs> <median>".
   # share_ratio <share>
   share_ratio() {
     local share="$1" rc tag="share$1"
-    env -u SPROUT_GC_ADAPT_FACTOR -u SPROUT_GC_THRESHOLD SPROUT_GC_MINOR=1 SPROUT_GC_NURSERY_SHARE="$share" SPROUT_DEBUG_GC=1 \
-      "$TMPD/test_gc_trigger_adversary.bin" >"$TMPD/$tag.out" 2>"$TMPD/$tag.err"
+    env -u SPROUT_GC_ADAPT_FACTOR -u SPROUT_GC_THRESHOLD -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT SPROUT_GC_MINOR=1 SPROUT_GC_NURSERY_SHARE="$share" SPROUT_DEBUG_GC=1 \
+      "$TMPD/test_gc_nursery_share.bin" >"$TMPD/$tag.out" 2>"$TMPD/$tag.err"
     rc=$?
     if [ "$rc" != 0 ] || ! grep -q "SUITE PASSED" "$TMPD/$tag.out"; then
-      echo "gc-adapt-check: adversary failed at SHARE=$share (rc=$rc)" >&2; tail -5 "$TMPD/$tag.out" "$TMPD/$tag.err" >&2
+      echo "gc-adapt-check: test_gc_nursery_share failed at SHARE=$share (rc=$rc)" >&2; tail -5 "$TMPD/$tag.out" "$TMPD/$tag.err" >&2
       return 1
     fi
     awk '/\[sprout gc\] cycle=/ {
            delete v
            for (i = 1; i <= NF; i++) { n = split($i, kv, "="); if (n == 2) v[kv[1]] = kv[2] }
-           if (!base) base = v["threshold"]
-           if (v["kind"] == "minor" && pk == "minor" && ph > 0 && v["threshold"] > base) printf "%.4f\n", v["alloc_since_gc"] / ph
-           pk = v["kind"]; ph = v["heap_after"]
+           if (!base) base = v["budget_bytes"]
+           if (v["kind"] == "minor" && pk == "minor" && ph > 0 && v["budget_bytes"] > base) printf "%.4f\n", v["alloc_bytes"] / ph
+           pk = v["kind"]; ph = v["scanned"]
          }' "$TMPD/$tag.err" | sort -g | awk '{ a[NR] = $1 } END { printf "%d %s\n", NR, a[int((NR + 1) / 2)] }'
   }
   for share in 1 2; do
     read -r pairs med < <(share_ratio "$share") || exit 1
-    echo "  adversary, minors on SHARE=${share}: alloc_since_gc / prior heap_after, median ${med} over ${pairs} pairs"
+    echo "  nursery_share, minors on SHARE=${share}: alloc_bytes / prior scanned, median ${med} over ${pairs} pairs"
     awk -v m="$med" -v s="$share" -v n="$pairs" 'BEGIN { exit !(n >= 8 && m >= 0.9 * s && m <= 1.1 * s) }' \
       || { echo "gc-adapt-check: SHARE=${share}: median ${med} over ${pairs} pairs is not within 10% of ${share} (or under 8 pairs) — the nursery is not s x heap" >&2; failed=1; }
   done
@@ -4806,10 +4806,8 @@ gc-gen-check: bootstrap-from-seed
 # Peak RSS of the byte-blind trigger's repros (tests/gc_bytes/, docs/gc-byte-trigger-v0.md §6).
 # Each program prints the stdout of its sidecar tests/gc_bytes/<name>.out and must stay under its
 # bound in MiB. RSS is normalised per OS as time_fields in bench/gc_trigger/measure.sh does:
-# macOS `time -l` reports bytes, Linux `time -v` KiB.
-# RED until step 3 of §11 switches the trigger to bytes, so it is in neither ci-fast-gates nor
-# `just dod` yet (the churn rows fail today); step 3 wires it in. gate-audit lists it in
-# VERIFY_EXCLUDE until then.
+# macOS `time -l` reports bytes, Linux `time -v` KiB. Also asserts the bad-major backoff and the
+# unit cases of the size variables (docs/gates.md §Byte trigger repros).
 [group('test')]
 gc-bytes-check: bootstrap-from-seed
   #!/usr/bin/env bash
@@ -4829,18 +4827,23 @@ gc-bytes-check: bootstrap-from-seed
     fi
   }
   # <name>:<bound MiB>. live = 64 for the buffer rows and 256 for accumulate.
-  #   churn rows            < 64
+  #   churn rows            < 64, vec_churn < 200: the allocator keeps up to two dozen freed 8 MiB blocks
+  #                         (65-150 MiB seen on macOS with one collection per vector, more under load; 378 when the
+  #                         trigger counts objects)
   #   big_live_buffer       < live + 64
-  #   buffer_window         < live + 64
-  #   accumulate            < 2 x live + 64 (step 3 adds the major-count assertion)
+  #   buffer_window         < 2 x (live + 32) + 192: the first major sees the live buffer promoted and
+  #                         frees nothing, so it is bad and the next waits for the live bytes to
+  #                         double (§4.4); 231-325 MiB seen, the top under parallel load. The RSS bound cannot tell this from the
+  #                         object trigger (267), so the log check below is what tells them apart.
+  #   accumulate            < 2 x live + 64
   CASES=(
     test_gc_bytes_churn:64
     test_gc_string_churn:64
     test_gc_builder_churn:64
-    test_gc_vec_churn:64
+    test_gc_vec_churn:200
     test_gc_big_live_buffer:128
     test_gc_big_live_buffer_string:128
-    test_gc_buffer_window:128
+    test_gc_buffer_window:384
     test_gc_accumulate:576
   )
   failed=0
@@ -4851,21 +4854,88 @@ gc-bytes-check: bootstrap-from-seed
       || { echo "gc-bytes-check: compile failed: $src" >&2; cat "$TMPD/$name.err" >&2; failed=1; continue; }
     clang "$TMPD/$name.ll" "$TMPD/rtobj"/*.o {{clang_extra}} -o "$TMPD/$name.bin" 2>"$TMPD/$name.err" \
       || { echo "gc-bytes-check: link failed: $src" >&2; cat "$TMPD/$name.err" >&2; failed=1; continue; }
-    env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_MINOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP \
-      /usr/bin/time "$TIME_FLAG" "$TMPD/$name.bin" > "$TMPD/$name.out" 2>"$TMPD/$name.time"
+    env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_MINOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT \
+      SPROUT_DEBUG_GC=1 /usr/bin/time "$TIME_FLAG" "$TMPD/$name.bin" > "$TMPD/$name.out" 2>"$TMPD/$name.time"
     rc=$?
     if [ "$rc" != 0 ] || ! cmp -s "tests/gc_bytes/$name.out" "$TMPD/$name.out"; then
       echo "gc-bytes-check: $name: rc=$rc, expected $(cat "tests/gc_bytes/$name.out"), got $(cat "$TMPD/$name.out")" >&2
       failed=1; continue
     fi
     rss=$(rss_mib "$TMPD/$name.time")
+    cycles=$(grep -c '^\[sprout gc\] cycle=' "$TMPD/$name.time")
     if awk -v r="$rss" -v b="$bound" 'BEGIN { exit !(r < b) }'; then
-      echo "  $name: ok (peak RSS ${rss} MiB < ${bound})"
+      echo "  $name: ok (peak RSS ${rss} MiB < ${bound}; $((cycles - 1)) collections before exit)"
     else
       echo "gc-bytes-check: $name: peak RSS ${rss} MiB, bound ${bound} MiB" >&2
       failed=1
     fi
   done
+  # Bad-major backoff (§4.4 "Next major"): 4,096 chunks promoted and never freed. A major that frees
+  # little marks itself bad and the next waits for the live bytes to double, so the log shows
+  # `major=bad`, the livelock warning stays quiet, and the majors stay at the 19-minor backstop's rate
+  # (one in 20 collections) plus a dozen. Without the backoff the promoted-bytes rule alone would run
+  # one per 8 chunks: about 500.
+  name=test_gc_accumulate
+  env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_MINOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT \
+    SPROUT_DEBUG_GC=1 "$TMPD/$name.bin" > /dev/null 2>"$TMPD/$name.gc"
+  cycles=$(grep -c '^\[sprout gc\] cycle=' "$TMPD/$name.gc")
+  majors=$(grep -c ' kind=major' "$TMPD/$name.gc")
+  bad=$(grep -c ' major=bad' "$TMPD/$name.gc")
+  max_majors=$(( cycles / 19 + 12 ))
+  if (( majors > max_majors )) || (( bad < 1 )) || grep -q 'livelock' "$TMPD/$name.gc"; then
+    echo "gc-bytes-check: $name backoff: $majors majors in $cycles collections (want <= $max_majors), $bad bad (want >= 1), livelock lines: $(grep -c livelock "$TMPD/$name.gc")" >&2
+    failed=1
+  else
+    echo "  $name backoff: ok ($majors majors in $cycles collections, $bad bad)"
+  fi
+  # The window's dead old buffers are freed by majors: after the first, bad one a good major restores
+  # the promoted-bytes rule (§4.4).
+  good=$(grep -c ' major=good' "$TMPD/test_gc_buffer_window.time")
+  if (( good < 3 )); then
+    echo "gc-bytes-check: test_gc_buffer_window: $good good majors (want >= 3)" >&2
+    failed=1
+  fi
+  # Units (§4.5): a size knob takes B, KiB, MiB or GiB; a bare number is refused at startup, 0/off keep
+  # their meaning, and the weight must lie in [0, 1]. units_probe allocates ~60 MB of small lists.
+  name=units_probe
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "tests/gc_bytes/$name.spr" > "$TMPD/$name.ll" 2>"$TMPD/$name.err" \
+    && clang "$TMPD/$name.ll" "$TMPD/rtobj"/*.o {{clang_extra}} -o "$TMPD/$name.bin" 2>"$TMPD/$name.err" \
+    || { echo "gc-bytes-check: units probe did not build" >&2; cat "$TMPD/$name.err" >&2; exit 1; }
+  # units_run <label> <expect: ok|fail> <ENV=V ...>: runs the probe with the GC variables it does not
+  # name unset; prints the collections that were not the exit one into $UNITS_CYCLES.
+  UNITS_CYCLES=0
+  units_run() {
+    local label=$1 expect=$2; shift 2
+    env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_MINOR \
+      "$@" SPROUT_DEBUG_GC=1 "$TMPD/$name.bin" > "$TMPD/$name.out" 2>"$TMPD/$name.gc"
+    local rc=$?
+    UNITS_CYCLES=$(grep '^\[sprout gc\] cycle=' "$TMPD/$name.gc" | grep -vc 'reason=atexit')
+    if [ "$expect" = ok ] && { [ "$rc" != 0 ] || ! cmp -s "tests/gc_bytes/$name.out" "$TMPD/$name.out"; }; then
+      echo "gc-bytes-check: units: $label: expected success, rc=$rc: $(head -c 200 "$TMPD/$name.gc")" >&2; return 1
+    fi
+    if [ "$expect" = fail ] && [ "$rc" = 0 ]; then
+      echo "gc-bytes-check: units: $label: expected a startup failure, got rc=0" >&2; return 1
+    fi
+    return 0
+  }
+  units_msg() { grep -q -- "$1" "$TMPD/$name.gc" || { echo "gc-bytes-check: units: message lacks '$1': $(head -c 300 "$TMPD/$name.gc")" >&2; return 1; }; }
+  units_fail=0
+  units_run "THRESHOLD=4096 (bare number)" fail SPROUT_GC_THRESHOLD=4096 \
+    && units_msg 'SPROUT_GC_THRESHOLD=4096: needs a unit (B, KiB, MiB, GiB), e.g. 4MiB; 0 or off collects only at exit' || units_fail=1
+  units_run "ADAPT_CAP=4096 (bare number)" fail SPROUT_GC_ADAPT_CAP=4096 \
+    && units_msg 'SPROUT_GC_ADAPT_CAP=4096: needs a unit (B, KiB, MiB, GiB), e.g. 4MiB; 0 means no cap' || units_fail=1
+  units_run "THRESHOLD=4MiB" ok SPROUT_GC_THRESHOLD=4MiB || units_fail=1
+  (( UNITS_CYCLES >= 1 )) || { echo "gc-bytes-check: units: THRESHOLD=4MiB never collected" >&2; units_fail=1; }
+  units_run "ADAPT_CAP=64MiB" ok SPROUT_GC_ADAPT_CAP=64MiB || units_fail=1
+  units_run "THRESHOLD=0" ok SPROUT_GC_THRESHOLD=0 || units_fail=1
+  (( UNITS_CYCLES == 0 )) || { echo "gc-bytes-check: units: THRESHOLD=0 collected $UNITS_CYCLES times before exit" >&2; units_fail=1; }
+  units_run "THRESHOLD=off" ok SPROUT_GC_THRESHOLD=off || units_fail=1
+  (( UNITS_CYCLES == 0 )) || { echo "gc-bytes-check: units: THRESHOLD=off collected $UNITS_CYCLES times before exit" >&2; units_fail=1; }
+  units_run "ADAPT_CAP=0" ok SPROUT_GC_ADAPT_CAP=0 || units_fail=1
+  units_run "UNSCANNED_WEIGHT=2" fail SPROUT_GC_UNSCANNED_WEIGHT=2 \
+    && units_msg 'SPROUT_GC_UNSCANNED_WEIGHT=2: must be between 0 and 1' || units_fail=1
+  units_run "UNSCANNED_WEIGHT=0.5" ok SPROUT_GC_UNSCANNED_WEIGHT=0.5 || units_fail=1
+  (( units_fail == 0 )) && echo "  units: ok" || failed=1
   (( failed == 0 )) || exit 1
   echo "==> gc-bytes-check ✓"
 
@@ -4953,16 +5023,16 @@ gc-alloctrace-check: bootstrap-from-seed
   (( failed == 0 )) || exit 1
   echo "==> gc-alloctrace-check ✓"
 
-# The trigger's footprint floor (docs/gc-trigger-v0.md §6.2): after each sweep the next threshold
-# is at least `live + (live + free) / 3`, where `free` is the free slots (`free=` on the
-# SPROUT_DEBUG_GC cycle line): the free granules below the bump marks over the mean live slot
-# size. Known answers, under the DEFAULT trigger:
+# The trigger's footprint floor (docs/gc-trigger-v0.md §6.2, in bytes by docs/gc-byte-trigger-v0.md
+# §4.4): after each sweep the next budget is at least `(slot_live + free_bytes) / 3`, where
+# `free_bytes` is the granules below the bump marks that no object holds (`free_bytes=` on the
+# SPROUT_DEBUG_GC cycle line). Known answers, under the DEFAULT trigger:
 #   1. It is ON: test_gc_walk_sparse, minors off, runs at least 4x fewer collections than with
-#      SPROUT_GC_THRESHOLD pinned (floor off): 7 against 87. That is the `pinned` mode below.
-#   2. It SETTLES: test_gc_trigger_adversary's footprint (free + heap_after) stops growing, with
-#      minor collections on and off. A floor that counts free slots by class demand grows it
-#      ~100,000 slots a cycle there instead. Free alone is not the footprint under minors: a major
-#      moves the dead old objects a minor kept from the heap count into the free pool.
+#      SPROUT_GC_THRESHOLD=512KiB pinned (floor off): 36 against 171. That is the `pinned` mode below.
+#   2. It SETTLES: test_gc_trigger_adversary's footprint (free_bytes + heap_bytes_after) stops
+#      growing, with minor collections on and off. A floor that counts free slots by class demand
+#      grows it ~100,000 slots a cycle there instead. Free alone is not the footprint under minors:
+#      a major moves the dead old objects a minor kept from the heap into the free pool.
 #   3. It settles with the nursery rule, which is the default with minors on: it sizes every
 #      collection, so the floor is its lower bound before a major and at it. The `share` mode
 #      repeats the check at SPROUT_GC_NURSERY_SHARE=0.5.
@@ -4985,7 +5055,7 @@ gc-trigger-check: bootstrap-from-seed
     case "$mode" in
       default) ;;
       share)      menv=(SPROUT_GC_MINOR=1 SPROUT_GC_NURSERY_SHARE=0.5) ;;
-      pinned)     menv=(SPROUT_GC_MINOR=0 SPROUT_GC_THRESHOLD=4096) ;;
+      pinned)     menv=(SPROUT_GC_MINOR=0 SPROUT_GC_THRESHOLD=512KiB) ;;
       *)          menv=("SPROUT_GC_MINOR=$mode") ;;
     esac
     [ -f "$f" ] || { echo "gc-trigger-check: missing $f" >&2; return 1; }
@@ -4993,7 +5063,7 @@ gc-trigger-check: bootstrap-from-seed
       || { echo "gc-trigger-check: compile failed: $f" >&2; cat "$TMPD/$name.err" >&2; return 1; }
     clang "$TMPD/$name.ll" "$TMPD/rtobj"/*.o {{clang_extra}} -o "$TMPD/$name.bin" 2>"$TMPD/$name.err" \
       || { echo "gc-trigger-check: link failed: $f" >&2; cat "$TMPD/$name.err" >&2; return 1; }
-    env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_ADAPT_FACTOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP \
+    env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_ADAPT_FACTOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT \
       -u SPROUT_GC_LINEAGE -u SPROUT_GC_STRESS -u SPROUT_GC_NURSERY_SHARE "${menv[@]}" SPROUT_DEBUG_GC=1 "$TMPD/$name.bin" > "$TMPD/$name.out" 2>"$TMPD/$name.$mode.log" \
       || { echo "gc-trigger-check: $name ($mode) failed" >&2; tail -5 "$TMPD/$name.$mode.log" >&2; return 1; }
     grep -q "SUITE PASSED" "$TMPD/$name.out" \
@@ -5006,8 +5076,8 @@ gc-trigger-check: bootstrap-from-seed
     awk -v n="$1" '/^\[sprout gc\] cycle=/ && !/reason=atexit/ {
            delete v
            for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] }
-           if (!("free" in v)) { print "gc-trigger-check: " n ": cycle " v["cycle"] " has no free= field" > "/dev/stderr"; bad = 1; exit 1 }
-           f[++c] = v["free"] + v["heap_after"]
+           if (!("free_bytes" in v)) { print "gc-trigger-check: " n ": cycle " v["cycle"] " has no free_bytes= field" > "/dev/stderr"; bad = 1; exit 1 }
+           f[++c] = v["free_bytes"] + v["heap_bytes_after"]
          }
          END {
            if (bad) exit 1
@@ -5188,6 +5258,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "gc-setter-lint|gc-setter-lint"
     "gc-arena|gc-arena-check"
     "gc-trigger|gc-trigger-check"
+    "gc-bytes|gc-bytes-check"
     "argv-smoke|argv-smoke"
     "div-by-zero-smoke|div-by-zero-smoke"
     "runtime-diag-smoke|runtime-diag-smoke"
@@ -5737,7 +5808,7 @@ gate-audit:
   VERIFY_EXCLUDE=$(printf '%s\n' gate gate-quick check lint test-file fmt-check-file \
                                  lint-file check-iface-all test-stdlib-stage2 linux-smoke \
                                  windows-tu-check windows-poll-selftest plugin-verify \
-                                 test-pr-tracker gc-bytes-check)
+                                 test-pr-tracker)
   #   gate, gate-quick — the batteries themselves; C already covers gate's membership, and
   #     gate-quick is the deliberately-partial local subset (its point is being faster than CI).
   #   check, lint, test-file, fmt-check-file, lint-file — single-FILE / interactive developer
@@ -5765,8 +5836,6 @@ gate-audit:
   #     gate on a subproject most changes never touch. Run it before publishing.
   #   test-pr-tracker — runs `claude plugin test`, and CI has no `claude` CLI. Run it after
   #     editing .claude/skills/pr-tracker/.
-  #   gc-bytes-check — RED by design until step 3 of docs/gc-byte-trigger-v0.md §11 switches the
-  #     trigger to bytes. Step 3 wires it into ci-fast-gates and removes this entry.
   all_recipes=$(just --summary 2>/dev/null | tr ' ' '\n' | sort -u)
   if [[ -z "$all_recipes" ]]; then
     echo "gate-audit ✗ — could not enumerate recipes; assertion D would pass vacuously." >&2

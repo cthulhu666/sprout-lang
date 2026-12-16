@@ -23,9 +23,9 @@
  *                     collection is old; empty_on, the same when it is empty.
  *   bad_minor       — SPROUT_GC_MINOR=yes aborts at startup, in sprout_set_argv.
  *   major_every     — SPROUT_GC_MAJOR_EVERY=3: a major follows every three minors.
- *   doubling        — the next collection is a major because the heap more than doubled over the
- *                     baseline: the prediction, the chain readable after the major, the old Ref old.
- *                     Colour persists and the Ref stays remembered.
+ *   promoted_rule   — the next collection is a major because the bytes promoted since the last
+ *                     major passed B and the base: the prediction, the chain readable after the
+ *                     major, the old Ref old. Colour persists and the Ref stays remembered.
  *
  * `k_cases` lists every case with its environment; main sets it before sprout_set_argv. */
 #include <stdio.h>
@@ -104,10 +104,13 @@ static int major_every(void) {
   return g_failed;
 }
 
-/* A minor whose survivors more than double the baseline is followed by a major. */
-static int doubling(void) {
+/* A minor after which the bytes promoted since the last major exceed B at that major and the base
+ * is followed by a major. 1,000 Refs are 16,000 bytes against a base of 4,096; they are promoted
+ * by the third collection after they are made (K = 3), and young survivors count for nothing. */
+static int promoted_rule(void) {
   long long r = make_old_ref();
-  long long n = 2 * g_gen.baseline + 2;
+  g_gc_base_bytes = 4096;
+  const long long n = 1000;
   long long head = ref_new(0);
   long long tail = head;
   for (long long i = 1; i < n; i++) {
@@ -119,13 +122,17 @@ static int doubling(void) {
   long long minors = g_gen.n_minor, majors = g_gen.n_major;
   collect();
   check(g_gen.n_minor == minors + 1 && g_gen.n_major == majors, "the next collection is a minor");
-  check(g_gen.next_major == 1, "a major is next");
+  check(g_gen.next_major == 0, "a young chain does not make a major next");
   /* No sweep clears colour: r stays old, the chain is young (age 1), and r, which points
      at it, stays remembered until the chain is promoted. */
   check(is_old(r) && !is_old(head) && !is_old(tail), "colour persists: r is old, the chain young");
   check(is_remembered(r) && g_gen.remembered.len == 1, "r stays remembered while its child is young");
   collect();
-  check(g_gen.n_major == majors + 1 && g_gen.n_minor == minors + 1, "the collection after it is a major");
+  collect();                           /* the chain reaches age 3: promoted */
+  check(g_gen.promoted_bytes >= n * sprout_slot_charge(sizeof(RefVal)), "the chain's bytes are promoted");
+  check(g_gen.next_major == 1, "a major is next");
+  collect();
+  check(g_gen.n_major == majors + 1 && g_gen.n_minor == minors + 3, "the collection after it is a major");
   long long cur = ref_read(r);
   long long len = 0;
   while (cur != 0 && sprout_heap_lookup((void*)(uintptr_t)cur) != NULL) { len++; cur = ref_read(cur); }
@@ -192,7 +199,7 @@ static const GenCase k_cases[] = {
   { "barrier",         barrier,         "1", 1, NULL },
   { "minor_keeps_old", minor_keeps_old, "1", 1, NULL },
   { "major_every",     major_every,     "1", 1, "3" },
-  { "doubling",        doubling,        "1", 1, NULL },
+  { "promoted_rule",   promoted_rule,   "1", 1, NULL },
   { "no_check",        no_check,        "1", 0, NULL },
   { "bad_every_off",   bad_every_off,   "0", 1, "abc" },
   { "bad_every_on",    bad_every_on,    "1", 1, "abc" },

@@ -8,7 +8,7 @@
 #
 # usage: ab.sh [-n runs] [-s fixed|default|both|none] [-w names] [-e every,...] [-a arms] [-o dir] [-B]
 #   -n  runs per arm (6)
-#   -s  fixed:   SPROUT_GC_ADAPT_RATIO=0 + a fixed SPROUT_GC_THRESHOLD per workload. Adaptation is
+#   -s  fixed:   SPROUT_GC_ADAPT_RATIO=0 + a fixed SPROUT_GC_THRESHOLD (bytes) per workload. Adaptation is
 #                off, but collection counts still differ after minors (the heap count then includes
 #                dead old objects): compare per-collection p50/p90, not totals
 #       default: no GC env besides the arm (CPU, GC time and RSS end to end)
@@ -120,12 +120,16 @@ TSV="$OUT/results.tsv"
 # ── Workloads ────────────────────────────────────────────────────────────────────────────────
 # wl_def <name> sets W_SRC (source built to a binary, empty if none), W_DIR (cwd of the run),
 # W_CMD (argv), W_ENV (extra env; never empty, so `set -u` is happy on bash 3.2) and W_THR
-# (SPROUT_GC_THRESHOLD for the `fixed` setting).
+# (the `fixed` setting's SPROUT_GC_THRESHOLD, as an object count).
 #
-# Thresholds: the collector fires when the heap OBJECT COUNT reaches SPROUT_GC_THRESHOLD, so a
-# fixed value must clear the peak live set or it collects on every allocation. Each is the default
-# MINOR=0 run's peak heap_after plus its mean alloc_since_gc, rounded; that gives about the default
-# run's cycle count or fewer. Comments: the default run's cycles and peak live objects.
+# Thresholds: the table was calibrated when the collector fired at an OBJECT COUNT. A fixed value
+# must clear the peak live set or it collects on every allocation: each is the default MINOR=0 run's
+# peak heap_after plus its mean alloc_since_gc, rounded, which gave about the default run's cycle
+# count or fewer. The budget is bytes now (docs/gc-byte-trigger-v0.md §4.5), so the count is
+# scaled by an average object size; re-derive the table from `heap_bytes_after` and `alloc_bytes`
+# before trusting the `fixed` arm's cycle counts. Comments: the default run's cycles and peak live
+# objects at that calibration.
+W_BYTES_PER_OBJ=32
 BIN="$OUT/bin"
 wl_def() {
   W_SRC=""; W_DIR="$REPO"; W_ENV=("SPROUT_AB=1"); W_THR=""
@@ -318,7 +322,8 @@ run_one() {
     IFS=',' read -ra xs <<< "$extra"
     envs+=("${xs[@]}")
   fi
-  [[ "$setting" == fixed ]] && envs+=("SPROUT_GC_ADAPT_RATIO=0" "SPROUT_GC_THRESHOLD=$W_THR")
+  # W_THR is an object count; the budget is bytes, so it is scaled by W_BYTES_PER_OBJ.
+  [[ "$setting" == fixed ]] && envs+=("SPROUT_GC_ADAPT_RATIO=0" "SPROUT_GC_THRESHOLD=$((W_THR * W_BYTES_PER_OBJ))B")
 
   local load; load="$(load1)"
   local rc=0

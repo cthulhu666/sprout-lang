@@ -3,7 +3,7 @@
 #
 # Arms, on one runtime build:
 #   floor — the default trigger, footprint floor on
-#   off   — SPROUT_GC_THRESHOLD=4096: today's default floor, which turns the footprint floor off
+#   off   — SPROUT_GC_THRESHOLD=512KiB: the default base, which turns the footprint floor off
 # Workloads:
 #   compiler — the seed compiler emitting stdlib/compiler/ast_to_ir.sprout (wall and peak RSS too)
 #   galaxy, system — uncharted-suns game/app.sprout, 1,200 frames, muted; `system` starts in-system
@@ -42,19 +42,21 @@ compiler_bin() {
     || { echo "ERROR: link failed" >&2; cat "$OUT/link.err" >&2; exit 1; }
 }
 
-# <log> <skip> -> "cycles allocs gc_ms us_per_1k mean_pause_us max_regions mean_threshold"
+# <log> <skip> -> "cycles allocs gc_ms us_per_1k mean_pause_us max_regions mean_budget_bytes"
 # The game's log holds the build's compiler first; the last process (after the final cycle=1) is read.
 summarise() {
   awk -v skip="$2" '
     /^\[sprout gc\] cycle=/ {
       delete v
       for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] }
+      if (!("budget_bytes" in v)) { print "ERROR: no budget_bytes= field in a cycle line" > "/dev/stderr"; bad = 1; exit 1 }
       if (v["cycle"] == 1) { c = a = us = th = reg = 0 }
       if (v["reason"] == "atexit" || v["cycle"] < skip) next
-      c++; a += v["alloc_since_gc"]; us += v["elapsed_us"]; th += v["threshold"]
+      c++; a += v["alloc_since_gc"]; us += v["elapsed_us"]; th += v["budget_bytes"]
       if (v["arena_regions"] + v["overflow_regions"] > reg) reg = v["arena_regions"] + v["overflow_regions"]
     }
     END {
+      if (bad) exit 1
       if (c == 0) { print "0 0 0 0 0 0 0"; exit }
       printf "%d %d %.1f %.1f %d %d %d\n", c, a, us / 1000, (a > 0 ? us * 1000 / a : 0), us / c, reg, th / c
     }' "$1"
@@ -72,7 +74,7 @@ time_fields() {
 
 # Bash 3.2 (macOS) rejects an empty "${a[@]}" under set -u, hence the ${a[@]+…} guards below.
 ARM_ENV=()
-set_arm() { ARM_ENV=(); [ "$1" = off ] && ARM_ENV=(SPROUT_GC_THRESHOLD=4096); return 0; }
+set_arm() { ARM_ENV=(); [ "$1" = off ] && ARM_ENV=(SPROUT_GC_THRESHOLD=512KiB); return 0; }
 
 run_compiler() { # <arm> <rep>
   local log="$OUT/compiler.$1.$2"
@@ -99,7 +101,7 @@ run_game() { # <scene> <arm> <rep>
   echo "$1 $2 $3 $(summarise "$log" "$GAME_SKIP") - -"
 }
 
-echo "workload arm rep cycles allocs gc_ms us_per_1k_alloc mean_pause_us max_regions mean_threshold wall_s rss_mb"
+echo "workload arm rep cycles allocs gc_ms us_per_1k_alloc mean_pause_us max_regions mean_budget_bytes wall_s rss_mb"
 for w in "${WORKLOADS[@]}"; do
   [ "$w" = compiler ] && compiler_bin
   for rep in $(seq 1 "$REPS"); do
