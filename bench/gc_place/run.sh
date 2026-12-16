@@ -7,7 +7,7 @@
 #   KEEP=1           keep the traces (they can be GBs); default deletes each after its replay
 #   REUSE=1          reuse binaries already in <dir>/bin
 #   RUN_TIMEOUT=s    seconds per recorded run (1800)
-#   EXTRA_ENV="A=1 B=2"  extra environment for each recorded run, e.g. SPROUT_GC_THRESHOLD=<n>
+#   EXTRA_ENV="A=1 B=2"  extra environment for each recorded run, e.g. SPROUT_GC_THRESHOLD=<n>KiB
 #   REPLAY_PERG=<path>   the replay writes each policy's ordinary regions per collection: a line
 #                        "policy cycle regions" at a start, "E policy cycle regions" at an end
 #

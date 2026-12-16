@@ -1,0 +1,40 @@
+import stdlib.test (check_eq, run_suite)
+
+# Workload for the nursery's share (`just gc-adapt-check`, property 3): a live list of 100,000
+# Links, about 3 MB, and a long run of garbage that nothing keeps.
+#
+# With minor collections on, the live list is old after three collections and a minor keeps no
+# young survivor, so the next nursery is the share of the live bytes: the garbage run allocates
+# SPROUT_GC_NURSERY_SHARE x B between collections. The live set is far over the base (512 KiB), so
+# the base does not size the nursery, which the adversary's 50 KB live set cannot show.
+#
+# KNOWN ANSWER: alloc_bytes of each minor over the scanned bytes the minor before it left is the
+# share. The assertions below only confirm the workload ran.
+
+type Chain (..) =
+  | End
+  | Link Int Chain
+
+fn build(n: Int, acc: Chain) -> Chain =
+  if n <= 0 then acc
+  else build(n - 1, Link(n, acc))
+
+fn chain_len(c: Chain, acc: Int) -> Int =
+  match c with
+  | Link _ rest -> chain_len(rest, acc + 1)
+  | End -> acc
+
+# Eight Links of garbage per round.
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc
+  else churn(n - 1, acc + chain_len(build(8, End), 0))
+
+fn main() -> Unit !{IO} =
+  let live = build(100000, End)
+      churned = churn(1500000, 0)
+      live_after = chain_len(live, 0)
+  in
+  run_suite("gc_nursery_share", [
+    check_eq("the live list survives the churn", live_after, 100000),
+    check_eq("churn walked every round", churned, 12000000)
+  ])

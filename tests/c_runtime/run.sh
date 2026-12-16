@@ -551,7 +551,7 @@ if grep -q "after-alloc" "$TMP_DIR/gen_check_bad_every_late.out"; then
 fi
 ABORT_NOTE="a bad SPROUT_GC_MINOR did not abort at startup" \
   abort_check "$GC" bad_minor "SPROUT_GC_MINOR: expected 0 or 1"
-for sel in barrier minor_keeps_old major_every doubling no_check bad_every_off default_on empty_on; do
+for sel in barrier minor_keeps_old major_every promoted_rule no_check bad_every_off default_on empty_on; do
   ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$GC" "$sel" > "$TMP_DIR/gc_$sel.out" 2> "$TMP_DIR/gc_$sel.err" || {
     echo "  gen_check '$sel' failed:" >&2
     cat "$TMP_DIR/gc_$sel.out" "$TMP_DIR/gc_$sel.err" >&2
@@ -625,6 +625,8 @@ abort_check "$HC" bad_total_class "${GCK}old buffer carry, scanned"
 abort_check "$HC" bad_total_corpse_as_scanned "${GCK}live scanned bytes"
 abort_check "$HC" bad_total_large_class "${GCK}live scanned bytes"
 abort_check "$HC" bad_total_old_carry "${GCK}old buffer carry, scanned"
+abort_check "$HC" bad_total_old_gran "${GCK}old granule count"
+abort_check "$HC" bad_total_old_part "${GCK}old part, unscanned"
 for sel in positive positive_verify scribble scribble_verify scribble_hdrcheck tail_retained counter_charges \
            positive_lineage scribble_lineage lineage_corpses tail_release_trace large_free_trace \
            hole_find_ref hole_fit_edges; do
@@ -697,7 +699,13 @@ SHARE_MSG="SPROUT_GC_NURSERY_SHARE: expected a number in (0, 4]"
 abort_check "$PA" bad_share_abc "$SHARE_MSG" bad_env SPROUT_GC_NURSERY_SHARE abc
 abort_check "$PA" bad_share_0 "$SHARE_MSG" bad_env SPROUT_GC_NURSERY_SHARE 0
 abort_check "$PA" bad_share_5 "$SHARE_MSG" bad_env SPROUT_GC_NURSERY_SHARE 5
-for sel in age2 age3 age_large remember holes_remember_old_child major_rule defaults nursery_sizing nursery_share_half nursery_small_heap nursery_min_binds nursery_pinned nursery_floor_before_major nursery_floor_binds nursery_survive nursery_survive_major nursery_survive_off minors_off share_read share_ignored_minors_off holes_census holes_census_minors_off census_large; do
+# The size variables need a unit and the weight lies in [0, 1] (docs/gc-byte-trigger-v0.md §4.5).
+abort_check "$PA" bare_threshold "SPROUT_GC_THRESHOLD=4096: needs a unit (B, KiB, MiB, GiB), e.g. 4MiB; 0 or off collects only at exit" bad_env SPROUT_GC_THRESHOLD 4096
+abort_check "$PA" bad_threshold_unit "SPROUT_GC_THRESHOLD=4MB: expected a positive size with a unit" bad_env SPROUT_GC_THRESHOLD 4MB
+abort_check "$PA" bare_cap "SPROUT_GC_ADAPT_CAP=4096: needs a unit (B, KiB, MiB, GiB), e.g. 4MiB; 0 means no cap" bad_env SPROUT_GC_ADAPT_CAP 4096
+abort_check "$PA" bad_weight_2 "SPROUT_GC_UNSCANNED_WEIGHT=2: must be between 0 and 1" bad_env SPROUT_GC_UNSCANNED_WEIGHT 2
+abort_check "$PA" bad_weight_neg "SPROUT_GC_UNSCANNED_WEIGHT=-0.5: must be between 0 and 1" bad_env SPROUT_GC_UNSCANNED_WEIGHT -0.5
+for sel in age2 age3 age_large remember holes_remember_old_child major_rule bad_major good_major defaults nursery_sizing nursery_share_half nursery_small_heap nursery_min_binds nursery_pinned nursery_floor_before_major nursery_floor_binds nursery_survive nursery_survive_major nursery_survive_off minors_off share_read share_ignored_minors_off holes_census holes_census_minors_off census_large; do
   ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$PA" "$sel" > "$TMP_DIR/pa_$sel.out" 2> "$TMP_DIR/pa_$sel.err" || {
     echo "  promote_age '$sel' failed:" >&2
     cat "$TMP_DIR/pa_$sel.out" "$TMP_DIR/pa_$sel.err" >&2

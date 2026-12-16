@@ -29,9 +29,9 @@ wrap Letter = Char
 
 type alias Dub = Double
 
-# 40000 short-lived strings: far past the collector's 4096-object floor, so a
+# 40000 short-lived strings, about 4 MB: eight times the collector's 512 KiB budget floor, so a
 # collection runs while each value below is held only by its own frame. Nothing
-# stays live, so the adaptive threshold stays at the floor for every case. Each
+# stays live, so the adaptive budget stays at the floor for every case. Each
 # string is read, so it cannot be dropped as a dead value.
 fn churn(n: Int, acc: Int) -> Int =
   if n == 0 then acc

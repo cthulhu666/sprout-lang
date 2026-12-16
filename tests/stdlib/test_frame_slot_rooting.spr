@@ -12,7 +12,8 @@ import stdlib.string as string
 fn repeat_str(s: String, n: Int) -> String =
   if n <= 0 then "" else s ++ repeat_str(s, n - 1)
 
-# Allocation COUNT has to outrun the collector's threshold (4096 objects), not bytes.
+# The collector fires on bytes allocated: churn(n) builds strings of 1..n bytes, so 10,000 of them
+# are about 50 MB against the default budget of 512 KiB.
 fn churn(n: Int, acc: String) -> String =
   if n == 0 then acc else churn(n - 1, acc ++ "x")
 
@@ -51,7 +52,7 @@ fn parker(ch: Chan Int, log: Ref String, tag: String, big: Bool) -> Unit !{IO} =
     let c = if big then a ++ b else b ++ a
     ref_write(log, ref_read(log) ++ c ++ a ++ b ++ int_to_string(got))
 
-# Runs while both parkers are blocked and drives the collector past its threshold.
+# Runs while both parkers are blocked and drives the collector past its budget.
 fn churner(burned: Ref Int) -> Unit !{IO} =
   do
     ref_write(burned, string.length(churn(5000, "")))
@@ -110,8 +111,8 @@ fn main() -> Unit !{IO} =
     log <- ref_new("")
     burned <- ref_new(0)
     with_scope(\s -> run_parkers(s, log, burned))
-    # Asserted, not assumed: the churn must really have outrun the threshold.
-    assert_eq(state, "the churner allocated past the GC threshold", ref_read(burned), 10000)
+    # Asserted, not assumed: the churn must really have outrun the budget.
+    assert_eq(state, "the churner allocated past the GC budget", ref_read(burned), 10000)
     final <- ref_read(log)
     assert_eq(state, "both parkers finished", string.length(final), 22)
     assert_true(state, "A's frame values survived the park",

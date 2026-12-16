@@ -19,9 +19,9 @@
  *                      The workload reaches the exact-class tail lists, the overflow cursor, large
  *                      objects and holes after collections; _minor runs with minor collections and
  *                      GENCHECK on, _major with them off.
- *   collect_due_obj, collect_due_closure — with the heap count at the threshold, the next
+ *   collect_due_obj, collect_due_closure — with the bytes allocated at the budget, the next
  *                      sprout_alloc_obj / sprout_alloc_closure collects before it allocates.  A
- *                      second call, with the threshold out of reach, collects nothing.
+ *                      second call, with the budget out of reach, collects nothing.
  *   bad_obj_arity_256, bad_obj_arity_neg — sprout_alloc_obj aborts with the range message with
  *                      HDRCHECK off: its check is unconditional, since the fused header write has
  *                      none of its own.
@@ -45,7 +45,7 @@ void sprout_gc_trace_free(void* payload) { (void)payload; }
 enum { N = 10000, TAG = 7, FIELDS = 2 };
 
 /* Small allocations of five kinds, n of each, left unrooted: nothing collects while the
- * threshold is zero.  Returns how many allocations it made. */
+ * budget is zero.  Returns how many allocations it made. */
 static unsigned long long alloc_small_mix(int n) {
   for (int i = 0; i < n; i++) {
     sprout_alloc_obj(TAG, FIELDS);
@@ -77,10 +77,10 @@ static int fast_taken(void) {
 
   /* The maps and counts the fast path wrote survive a collection and the next allocations. */
   sprout_gc_collect_with_reason("atexit");
-  g_gc_threshold = 0;
+  g_gc_budget_bytes = 0;
   alloc_small_mix(N / 10);
   sprout_gc_collect_with_reason("atexit");
-  g_gc_threshold = 0;
+  g_gc_budget_bytes = 0;
   return g_failed;
 }
 
@@ -215,7 +215,7 @@ static void workload(FILE* out) {
   for (int round = 0; round < ROUNDS; round++) {
     if (round > 0) {
       sprout_gc_collect_with_reason(round % 3 == 0 ? "atexit" : "threshold");
-      g_gc_threshold = 0;
+      g_gc_budget_bytes = 0;
     }
     batch(out, 1200);
     for (int k = 0; k < NVEC; k++) {
@@ -321,12 +321,12 @@ static int placement_major(void) {
   return placement(0);
 }
 
-/* The heap count is the threshold, so the next allocation is due.  The 100 warm-up allocations
- * give g_managed_heap_count a nonzero value to arm at (zero would mean "no threshold") and leave
+/* The bytes allocated are the budget, so the next allocation is due.  The 100 warm-up allocations
+ * give g_gc_alloc_bytes a nonzero value to arm at (zero would mean "no budget") and leave
  * room in the main cursor so the triggering call does not also open a region. */
 static void arm_threshold(void) {
   alloc_small_mix(100);
-  g_gc_threshold = g_managed_heap_count;
+  g_gc_budget_bytes = g_gc_alloc_bytes;
 }
 
 static size_t granule_of(void* payload) {
@@ -350,12 +350,12 @@ static int collect_due_obj(void) {
   arm_threshold();
   const long long cycles0 = g_gc_cycle_count;
   long long o = sprout_alloc_obj(TAG, FIELDS);
-  check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_obj collects when the threshold is reached");
+  check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_obj collects when the budget is reached");
   check_survivor((void*)(uintptr_t)o, SPROUT_HEAP_OBJ, sprout_obj_aux(TAG, FIELDS),
                  "the new object is in a small region");
-  g_gc_threshold = g_managed_heap_count + 1000000;
+  g_gc_budget_bytes = g_gc_alloc_bytes + 1000000;
   sprout_alloc_obj(TAG, FIELDS);
-  check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the threshold");
+  check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the budget");
   return g_failed;
 }
 
@@ -363,12 +363,12 @@ static int collect_due_closure(void) {
   arm_threshold();
   const long long cycles0 = g_gc_cycle_count;
   long long c = sprout_alloc_closure(16, 0);
-  check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_closure collects when the threshold is reached");
+  check(g_gc_cycle_count == cycles0 + 1, "sprout_alloc_closure collects when the budget is reached");
   check_survivor((void*)(uintptr_t)c, SPROUT_HEAP_CLOSURE, sprout_closure_aux(1, 0),
                  "the new closure is in a small region");
-  g_gc_threshold = g_managed_heap_count + 1000000;
+  g_gc_budget_bytes = g_gc_alloc_bytes + 1000000;
   sprout_alloc_closure(16, 0);
-  check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the threshold");
+  check(g_gc_cycle_count == cycles0 + 1, "it does not collect below the budget");
   return g_failed;
 }
 
@@ -435,7 +435,7 @@ int main(int argc, char** argv) {
   if (strcmp(c->name, "placement_major") == 0) setenv("SPROUT_GC_MINOR", "0", 1);
   if (c->env != NULL) setenv(c->env, "1", 1);
   sprout_set_argv(argc, argv);  /* reads the switches, as a compiled program's main does */
-  g_gc_threshold = 0;           /* only an explicit collection collects (stress aside) */
+  g_gc_budget_bytes = 0;           /* only an explicit collection collects (stress aside) */
   if (c->fn() || g_failed) return 1;
   printf("alloc-fast-path-%s\n", c->name);
   return 0;

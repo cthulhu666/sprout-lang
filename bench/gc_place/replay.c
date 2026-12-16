@@ -338,7 +338,9 @@ static const Handlers check_handlers = { chk_alloc, chk_free, chk_tail, chk_vec_
  *             a free bit, lowered by a free), each word read from the hint to the one with a free
  *             bit counting once.
  *
- * FLOOR INDICATOR.  sprout_gc_collect_with_reason raises the next collection's target to
+ * FLOOR INDICATOR, in objects: the model of the object-count trigger. The runtime now sizes the
+ * floor in bytes (docs/gc-byte-trigger-v0.md §4.4) and the E record does not carry them, so this
+ * indicator is not ported.  The object-count policy raised the next collection's target to
  * heap + (heap + free) / 3 when floor_on: kinds 0 and 1, and kind 3 (with region lists, a minor
  * takes the full sweep exactly when the next collection is a major, so floor_on holds), not
  * kind 2.  The target is a lower bound on the collection point, and a collection fires when the
@@ -680,7 +682,7 @@ static int sim_hint(Sim* s, uint64_t seq) {
   return 0;
 }
 
-/* The footprint floor of sprout_gc_collect_with_reason for a heap and a free measure. */
+/* The object-count policy's footprint floor, for a heap and a free measure (see FLOOR INDICATOR). */
 static uint64_t floor_of(uint64_t heap, uint64_t free_units) { return heap + (heap + free_units) / 3; }
 
 /* A policy's floor variants at an E: [0] in its own unit (free slots; granules for holes), [1] for

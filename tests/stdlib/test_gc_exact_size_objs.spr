@@ -18,8 +18,8 @@ fn spectrum_sum(s: Spectrum) -> Int =
   | A1 a -> a
   | A0 -> 0
 
-# Allocate and drop mixed-arity objects so collections run at the default
-# threshold and the sweeps open holes of each arity's size, which then get reused.
+# Allocate and drop mixed-arity objects (about 3.4 MB, six times the default budget of 512 KiB) so
+# collections run mid-run and the sweeps open holes of each arity's size, which then get reused.
 fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc
   else churn(n - 1, acc + spectrum_sum(A2(1, 1)) + spectrum_sum(A0) + spectrum_sum(A9(1, 0, 0, 0, 0, 0, 0, 0, 0)))
@@ -28,7 +28,7 @@ fn main() -> Unit !{IO} =
   # Objects allocated before the churn: fields must survive collections.
   let keep1 = A1(7)
       keep9 = A9(1, 2, 3, 4, 5, 6, 7, 8, 9)
-      churned = churn(10000, 0)
+      churned = churn(30000, 0)
       # Fresh allocations reuse holes left by the churn garbage;
       # fields must round-trip in every arity class.
       fresh0 = A0
@@ -36,7 +36,7 @@ fn main() -> Unit !{IO} =
       fresh9 = A9(9, 8, 7, 6, 5, 4, 3, 2, 1)
   in
   run_suite("gc_exact_size_objs", [
-    check_true("churn allocated and summed", churned == 30000),
+    check_true("churn allocated and summed", churned == 90000),
     check_true("arity-1 field survives churn", spectrum_sum(keep1) == 7),
     check_true("arity-9 fields survive churn", spectrum_sum(keep9) == 45),
 

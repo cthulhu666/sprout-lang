@@ -2,10 +2,14 @@
  * driven directly with minor collections on and SPROUT_GC_GENCHECK=1, which adds the map,
  * count, premise-3 and live-prediction checks after every sweep.
  *
- * Collection is explicit: the threshold is zeroed after each one (the trigger's result is kept in
- * g_thr and g_heap first), so only `collect` runs the collector.  The promotion age K is
+ * Collection is explicit: the budget is zeroed after each one (the policy's result is kept in
+ * g_budget first), so only `collect` runs the collector.  The promotion age K is
  * g_gen.promote_age (default 3); a case sets it directly.  The marker bumps each age it reads, and
  * a survivor is old once its age reaches K.  Colour persists between collections.
+ *
+ * Sizes are bytes (docs/gc-byte-trigger-v0.md §4.4).  A Ref is one 16-byte slot, so the cases that
+ * were derived with an object base of 4,096 run at a base of 65,536 bytes (`use_test_base`) and
+ * every figure is 16 times the object count it was.
  *
  *   age_seq        — a rooted Ref is young after the first K-1 collections and old after the Kth:
  *                    colour, youngmap bit, region counts.  Run at K = 2 (age2) and the default 3
@@ -18,12 +22,16 @@
  *                    fails.
  *   holes_remember_old_child — a remembered old parent whose child is old stays out of the set
  *                    (an old child's age is at least K).
- *   major_rule     — the 2x rule reads the heap count: young survivors count toward a major.
+ *   major_rule     — the next major reads the bytes promoted since the last major: young
+ *                    survivors do not count toward it, promoted ones do.
+ *   bad_major, good_major — a major that frees under half the bytes promoted before it is bad and
+ *                    the next waits for the live bytes to double; one that frees them is good.
  *   defaults       — the shipped defaults: K=3, share 1.0, survivor floor 2.0, nursery rule on.
- *   nursery_*      — with minors on the target is max(base, heap + max(s x heap, c x m, base /
- *                    factor)); a pinned threshold turns the rule off; the footprint floor is a
- *                    lower bound before a major and at the major (§5.5).  Run at K=1.
- *   minors_off     — SPROUT_GC_MINOR=0 ignores the nursery rule: heap x factor, as before.
+ *   nursery_*      — with minors on the budget is max(base - B, s x B, c x m, base / factor), B
+ *                    the live scanned bytes and m the last minor's young survivors in bytes; a
+ *                    pinned threshold turns the rule off; the footprint floor is a lower bound
+ *                    before a major and at the major (§5.5).  Run at K=1.
+ *   minors_off     — SPROUT_GC_MINOR=0 ignores the nursery rule: (factor - 1) x B, as before.
  *   share_*        — SPROUT_GC_NURSERY_SHARE is read with minors on and ignored with them off.
  *   holes_census   — the marker counts the census at a major; a minor keeps the last major's
  *                    counts and leaves the `types:` line out.  holes_census_minors_off runs
@@ -42,22 +50,29 @@ static void* g_chain;     /* permanent root: head of a chain of Refs */
 static long long g_tail;  /* last Ref of the chain */
 static void* g_keep;      /* permanent root: one rooted object */
 static void* g_keep2;
-static void* g_doom;      /* permanent root: a chain that census_age drops */
-static long long g_thr;   /* the threshold the last collection chose */
-static long long g_heap;  /* the heap count after it */
-static int g_k;           /* the case's promotion age */
+static void* g_keep3;
+static void* g_doom;     /* permanent root: a chain that census_age drops */
+static long long g_budget;  /* the budget the last collection chose, in bytes */
+static long long g_heap;    /* the heap count after it */
+static int g_k;             /* the case's promotion age */
+static long long g_ref;     /* bytes one Ref charges: its slot */
 
 static void collect(void) {
   sprout_gc_collect_with_reason("threshold");
-  g_thr = g_gc_threshold;
+  g_budget = g_gc_budget_bytes;
   g_heap = g_managed_heap_count;
-  g_gc_threshold = 0;  /* the adaptive rule re-bases it; only `collect` collects here */
+  g_gc_budget_bytes = 0;  /* the policy re-sets it; only `collect` collects here */
 }
 
+/* The 4,096-object base these cases were derived with, in bytes of 16-byte Refs. */
+static void use_test_base(void) { g_gc_base_bytes = 65536; }
+
 static void register_roots(void) {
+  g_ref = sprout_slot_charge(sizeof(RefVal));
   register_root_slot(&g_chain, SPROUT_ROOT_PTR, 0);
   register_root_slot(&g_keep, SPROUT_ROOT_PTR, 0);
   register_root_slot(&g_keep2, SPROUT_ROOT_PTR, 0);
+  register_root_slot(&g_keep3, SPROUT_ROOT_PTR, 0);
 }
 
 /* Extend the rooted chain by n Refs. */
@@ -164,41 +179,99 @@ static int remember_old_child(void) {
   return g_failed;
 }
 
-/* K=2: N=2000 survivors of the first major, then 5000 new ones.  The heap count says "major
- * next" (7000 > 2 x 2000), although only 2000 are old. */
+/* K=2: 2000 Refs survive the first major, then 5000 new ones.  Seven thousand objects are 3.5 x
+ * the live set at the major, but only the first 2000 are promoted, which is exactly B at the major:
+ * the rule asks for more than that, so no major is next.  The minor that promotes the 5000 asks. */
 static int major_rule(void) {
   register_roots();
+  g_gc_base_bytes = 4096;
   extend_chain(2000);
   collect();
+  check(g_gen.major_b == 2000 * g_ref, "B at the major is the 2000 Refs");
   extend_chain(5000);
   collect();
   check(g_gen.n_minor == 1, "the second collection is a minor");
-  check(g_gen.next_major == 1, "the heap count triggers a major");
+  check(g_gen.promoted_bytes == 2000 * g_ref, "the minor promoted the first 2000");
+  check(g_gen.next_major == 0, "young survivors, and promoted bytes equal to B, trigger no major");
   collect();
+  check(g_gen.promoted_bytes == 7000 * g_ref && g_gen.next_major == 1, "promoting the 5000 more does");
+  collect();
+  check(g_gen.n_major == 2 && g_gen.promoted_bytes == 0, "the major resets the promoted bytes");
   check(chain_length(g_chain) == 7000, "the chain is intact");
   return g_failed;
 }
 
-static long long imax(long long a, long long b) { return a > b ? a : b; }
-
-/* The floor on the nursery is base / factor; the target is floored at the base (§5.5 cause 2). */
-static long long nursery_min(void) { return (long long)((double)g_gc_threshold_base / g_gc_adapt_factor); }
-
-/* The target the nursery rule picks after a collection: the nursery is the larger of s x heap and
- * c x m, floored at nursery_min; the target is floored at the base.  Before the footprint floor
- * and the cap. */
-static long long nursery_target(void) {
-  double raw = g_gen.nursery_share * (double)g_heap;
-  double surv = g_gen.nursery_survive * (double)g_gen.last_minor_marked;
-  if (surv > raw) raw = surv;
-  return imax(g_gc_threshold_base, g_heap + imax((long long)raw, nursery_min()));
+/* A major that frees nothing of what was promoted before it is bad: the next waits for all live
+ * bytes to double, even where the promoted bytes alone would ask.  K=2, a base of 4,096 bytes; the
+ * Strings are large, so their bytes are unscanned and add nothing to B. */
+static int bad_major(void) {
+  register_roots();
+  g_gc_base_bytes = 4096;
+  extend_chain(100);
+  g_keep = (void*)(uintptr_t)make_str(100000);
+  collect();                               /* the major */
+  check(g_gen.n_major == 1 && !g_gen.last_bad, "the first major is good: nothing was promoted before it");
+  collect();                               /* minor: the Refs and the String are promoted */
+  check(g_gen.next_major == 1, "the promoted bytes exceed B and the base: a major is next");
+  collect();                               /* the major frees nothing */
+  check(g_gen.n_major == 2 && g_gen.last_bad == 1, "a major that freed none of the promoted bytes is bad");
+  check(g_gen.next_major == 0, "a bad major leaves no major next");
+  g_keep2 = (void*)(uintptr_t)make_str(90000);
+  collect();
+  collect();                               /* minors: the second String is promoted */
+  check(g_gen.promoted_bytes > g_gen.major_b && g_gen.promoted_bytes > g_gc_base_bytes,
+        "the promoted bytes would trigger a major after a good one");
+  check(g_gen.next_major == 0, "but live bytes have not doubled, so after a bad one none is next");
+  g_keep3 = (void*)(uintptr_t)make_str(60000);
+  collect();                               /* a minor: live now exceeds twice the live bytes at the major */
+  check(g_gen.next_major == 1, "the live bytes doubled: a major is next");
+  return g_failed;
 }
 
-static long long footprint_floor(void) { return g_heap + (g_heap + g_gc_free_slots) / g_gc_footprint_k; }
+/* The mirror: the promoted String dies, the major frees it, and the verdict is good. */
+static int good_major(void) {
+  register_roots();
+  g_gc_base_bytes = 4096;
+  extend_chain(100);
+  g_keep = (void*)(uintptr_t)make_str(100000);
+  collect();                               /* the major */
+  collect();                               /* minor: promoted */
+  g_keep = NULL;                           /* old, and now garbage only a major frees */
+  check(g_gen.next_major == 1, "the promoted bytes make a major next");
+  long long live_before = g_gc_live_scanned + g_gc_live_unscanned;
+  collect();                               /* the major */
+  check(g_gen.n_major == 2 && live_before - (g_gc_live_scanned + g_gc_live_unscanned) >= 100000,
+        "it freed the String");
+  check(g_gen.last_bad == 0, "a major that freed what was promoted is good");
+  check(g_gen.next_major == 0 && g_gen.promoted_bytes == 0, "and the promoted rule starts over");
+  return g_failed;
+}
+
+/* The nursery rule's pieces, all in bytes and in double as the policy computes them. */
+static double live_b(void) { return (double)g_gc_live_scanned + g_gc_unscanned_weight * (double)g_gc_live_unscanned; }
+static double nursery_min(void) { return (double)g_gc_base_bytes / g_gc_adapt_factor; }
+static long long imax(long long a, long long b) { return a > b ? a : b; }
+
+/* The budget the nursery rule picks after a collection: the nursery is the larger of s x B and
+ * c x m, floored at base / factor; the budget is floored at base - B (§5.5 cause 2).  Before the
+ * footprint floor and the cap. */
+static long long nursery_budget(void) {
+  double raw = g_gen.nursery_share * live_b();
+  double surv = g_gen.nursery_survive * (double)g_gen.last_minor_bytes;
+  if (surv > raw) raw = surv;
+  if (nursery_min() > raw) raw = nursery_min();
+  double base_room = (double)g_gc_base_bytes - live_b();
+  return (long long)(base_room > raw ? base_room : raw);
+}
+
+static long long footprint_floor(void) {
+  return (long long)((double)(g_gc_slot_live + g_gc_free_bytes) / (double)g_gc_footprint_k);
+}
 
 /* The shipped defaults, at the default K=3: minors on, s = 1.0, c = 2.0, and the rule is live. */
 static int defaults(void) {
   register_roots();
+  use_test_base();
   check(g_gen.on == 1, "minor collections are on");
   check(g_gen.promote_age == 3, "the promotion age is 3");
   check(g_gen.nursery_share == 1.0 && g_gen.nursery_survive == 2.0, "s = 1.0 and c = 2.0");
@@ -207,132 +280,138 @@ static int defaults(void) {
   extend_chain(1500);
   collect();
   check(g_gen.n_minor == 1, "the second collection is a minor");
-  check(g_thr == nursery_target(), "the threshold is the nursery rule's target");
-  check(g_thr > 2 * g_heap, "c x m (young survivors at K=3) raised the nursery above the share");
+  check(g_budget == nursery_budget(), "the budget is the nursery rule's");
+  check((double)g_budget > live_b(), "c x m (young survivors at K=3) raised the nursery above the share");
   return g_failed;
 }
 
-/* N=1, K=1.  3000 survive the major, a minor keeps 1500 more: heap 4500, nursery 4500 x share.
- * With c = 0 and s = 1 the next threshold is twice the heap; s = 0.5 gives 1.5 times. */
+/* N=1, K=1.  3000 survive the major, a minor keeps 1500 more: B is 4500 Refs, the nursery B x
+ * share.  With c = 0 and s = 1 the next budget is B; s = 0.5 gives half of it. */
 static int nursery_sizing(void) {
   register_roots();
+  use_test_base();
   extend_chain(3000);
   collect();
   extend_chain(1500);
   garbage_refs(500);
   collect();
   check(g_gen.n_minor == 1, "the second collection is a minor");
-  check(g_heap == 4500, "the heap holds the old and the young survivors");
-  check(g_gen.nursery_survive * (double)g_gen.last_minor_marked <= g_gen.nursery_share * (double)g_heap,
+  check(g_heap == 4500 && g_gc_live_scanned == 4500 * g_ref, "the heap holds the old and the young survivors");
+  check(g_gen.nursery_survive * (double)g_gen.last_minor_bytes <= g_gen.nursery_share * live_b(),
         "the share is the larger term here");
-  check(g_thr == g_heap + (long long)(g_gen.nursery_share * (double)g_heap),
-        "the nursery is the share of the heap");
-  check(g_thr == nursery_target(), "that is the rule's target");
-  check(g_gen.baseline == 3000, "the baseline does not enter");
+  check(g_budget == (long long)(g_gen.nursery_share * live_b()), "the nursery is the share of B");
+  check(g_budget == nursery_budget(), "that is the rule's budget");
+  check(g_gen.major_b == 3000 * g_ref, "B at the last major does not enter");
   return g_failed;
 }
 
-/* A small live set: the target is floored at the threshold base, not the nursery, so the next
- * collection does not run heap + base allocations on (§5.5 cause 2). */
+/* A small live set: the budget is floored at base - B, not the nursery, so the next collection
+ * does not run base more allocations on (§5.5 cause 2). */
 static int nursery_small_heap(void) {
   register_roots();
+  use_test_base();
   extend_chain(100);
   collect();                               /* the major */
-  check(g_gen.baseline == 100 && g_heap == 100, "100 objects are live");
-  check(g_thr == g_gc_threshold_base, "a small heap gets exactly the threshold base");
-  check(g_thr == nursery_target(), "that is the rule's target");
+  check(g_gen.major_b == 100 * g_ref && g_heap == 100, "100 objects are live");
+  check(g_budget + g_gc_live_scanned == g_gc_base_bytes, "a small heap gets exactly the base, B included");
+  check(g_budget == nursery_budget(), "that is the rule's budget");
   garbage_refs(10);
   collect();                               /* a minor */
   check(g_gen.n_minor == 1, "the second collection is a minor");
-  check(g_thr == g_gc_threshold_base, "and so does the minor");
+  check(g_budget + g_gc_live_scanned == g_gc_base_bytes, "and so does the minor");
   return g_failed;
 }
 
 /* The nursery is floored at base / factor: 100 live at the major, then a minor keeps 3400 more.
- * A 10% share (350) falls below 1365; c = 0 here. */
+ * A 10% share (5,600 bytes) falls below 21,845; c = 0 here. */
 static int nursery_min_binds(void) {
   register_roots();
+  use_test_base();
   extend_chain(100);
-  collect();                               /* the major: baseline 100 */
+  collect();                               /* the major */
   extend_chain(3400);
-  collect();                               /* a minor; the heap is past 2 x baseline: a major is next */
+  collect();                               /* a minor */
   check(g_gen.n_minor == 1 && g_heap == 3500, "a minor kept 3400 young survivors");
-  check(footprint_floor() < g_heap + nursery_min(), "the footprint floor is below the target here");
-  check(g_thr == g_heap + 1365, "the nursery is floored at base / factor");
-  check(g_thr > g_gc_threshold_base, "and the target is above the base");
+  check(footprint_floor() < (long long)nursery_min(), "the footprint floor is below the budget here");
+  check(g_budget == (long long)nursery_min(), "the nursery is floored at base / factor");
+  check(g_budget + g_gc_live_scanned > g_gc_base_bytes, "and the budget is above base - B");
   return g_failed;
 }
 
 /* The survivor floor (§5.5): 3000 survive the major, a minor keeps 1500 young survivors (m).
- * With s = 0.5 and c = 4, c x m beats s x heap (6000 > 2250): the next threshold is
- * heap + c x m.  With c = 0 (nursery_survive_off) the rule is the share alone. */
+ * With s = 0.5 and c = 4, c x m beats s x B (96,000 > 36,000): the next budget is c x m.  With
+ * c = 0 (nursery_survive_off) the rule is the share alone. */
 static int nursery_survive(void) {
   register_roots();
+  use_test_base();
   extend_chain(3000);
   collect();
-  check(g_gen.last_minor_marked == 0, "a major leaves m at 0");
+  check(g_gen.last_minor_bytes == 0, "a major leaves m at 0");
   extend_chain(1500);
   garbage_refs(500);
   collect();
   check(g_gen.n_minor == 1, "the second collection is a minor");
-  check(g_gen.last_minor_marked == g_gc_marked_count && g_gen.last_minor_marked > 0,
-        "m is the marked count of the minor that just finished");
+  check(g_gen.last_minor_bytes == 1500 * g_ref, "m is the young survivors of the minor that just finished");
   if (g_gen.nursery_survive > 0.0) {
-    check(g_gen.nursery_survive * (double)g_gen.last_minor_marked > g_gen.nursery_share * (double)g_heap,
-          "c x m beats s x heap here");
-    check(g_thr == imax(g_gc_threshold_base,
-                        g_heap + (long long)(g_gen.nursery_survive * (double)g_gen.last_minor_marked)),
-          "the threshold is heap + c x m");
+    check(g_gen.nursery_survive * (double)g_gen.last_minor_bytes > g_gen.nursery_share * live_b(),
+          "c x m beats s x B here");
+    check(g_budget == (long long)(g_gen.nursery_survive * (double)g_gen.last_minor_bytes),
+          "the budget is c x m");
   } else {
-    check(g_thr == g_heap + (long long)(g_gen.nursery_share * (double)g_heap), "c = 0: the share alone");
+    check(g_budget == (long long)(g_gen.nursery_share * live_b()), "c = 0: the share alone");
   }
-  check(g_thr == nursery_target(), "that is the rule's target");
+  check(g_budget == nursery_budget(), "that is the rule's budget");
   return g_failed;
 }
 
-/* A major leaves m alone: the threshold after a major uses the last minor's count, not the
+/* A major leaves m alone: the budget after a major uses the last minor's survivors, not the
  * major's (the whole live set).  EVERY=1: major, minor, major. */
 static int nursery_survive_major(void) {
   register_roots();
+  use_test_base();
   extend_chain(3000);
   collect();                               /* the major */
   extend_chain(1500);
-  collect();                               /* a minor: m = its marked count */
-  long long m = g_gen.last_minor_marked;
-  check(g_gen.n_minor == 1 && m > 0, "a minor set m");
+  collect();                               /* a minor: m = its young survivors */
+  long long m = g_gen.last_minor_bytes;
+  long long minor_marked = g_gc_marked_count;
+  check(g_gen.n_minor == 1 && m == 1500 * g_ref, "a minor set m");
   collect();                               /* the major */
   check(g_gen.n_major == 2, "the third collection is a major");
-  check(g_gc_marked_count > m, "the major marked more than the minor");
-  check(g_gen.last_minor_marked == m, "the major did not change m");
-  check(footprint_floor() < nursery_target(), "the floor is below heap + nursery here");
-  check(g_thr == nursery_target(), "the major's threshold uses the minor's m");
-  check(g_thr < g_heap + (long long)(g_gen.nursery_survive * (double)g_gc_marked_count),
-        "and not the major's marked count");
+  check(g_gc_marked_count > minor_marked, "the major marked more than the minor");
+  check(g_gen.last_minor_bytes == m, "the major did not change m");
+  check(footprint_floor() < nursery_budget(), "the floor is below the nursery here");
+  check(g_budget == nursery_budget(), "the major's budget uses the minor's m");
+  check((double)g_budget < g_gen.nursery_survive * live_b(), "and not the major's whole live set");
   return g_failed;
 }
 
-/* SPROUT_GC_MINOR=0 ignores the nursery rule: the threshold is heap x factor, then the footprint
+/* SPROUT_GC_MINOR=0 ignores the nursery rule: the budget is (factor - 1) x B, then the footprint
  * floor, as before the nursery rule existed. */
 static int minors_off(void) {
   register_roots();
+  use_test_base();
   check(g_gen.on == 0, "minor collections are off");
   extend_chain(3000);
   collect();
   check(g_gen.n_minor == 0 && g_gen.n_major == 0, "no collection is a generational one");
-  long long want = imax(imax(g_gc_threshold_base, (long long)((double)g_heap * g_gc_adapt_factor)),
-                        footprint_floor());
-  check(g_thr == want, "the threshold is heap x factor");
-  check(g_thr != nursery_target(), "and not the nursery rule's target");
+  double garbage = (g_gc_adapt_factor - 1.0) * live_b();
+  double room = (double)g_gc_base_bytes - live_b();
+  if (room > garbage) garbage = room;
+  long long want = imax((long long)garbage, footprint_floor());
+  check(g_budget == want, "the budget is (factor - 1) x B");
+  check(g_budget != nursery_budget(), "and not the nursery rule's");
   return g_failed;
 }
 
 /* SPROUT_GC_NURSERY_SHARE is read with minors on: s = 2 doubles the nursery. */
 static int share_read(void) {
   register_roots();
+  use_test_base();
   check(g_gen.nursery_share == 2.0, "the share is read");
   extend_chain(3000);
   collect();
-  check(g_thr == g_heap + 2 * g_heap, "the nursery is 2 x the heap");
+  check(g_budget == 2 * g_gc_live_scanned, "the nursery is 2 x B");
   return g_failed;
 }
 
@@ -343,51 +422,56 @@ static int share_ignored_minors_off(void) {
   return g_failed;
 }
 
-/* A pinned threshold (SPROUT_GC_THRESHOLD) turns the rule off: heap x factor, as before. */
+/* A pinned threshold (SPROUT_GC_THRESHOLD, here 80,000 bytes) turns the rule off: the budget is
+ * (factor - 1) x B, floored at the pin less B, as before. */
 static int nursery_pinned(void) {
   register_roots();
+  check(g_gc_base_bytes == 80000 && g_gc_budget_pinned, "the pin is the base");
   extend_chain(3000);
   collect();
   extend_chain(1500);
   collect();
   check(g_gen.n_minor == 1, "the second collection is a minor");
-  check(g_thr == imax(g_gc_threshold_base, (long long)((double)g_heap * g_gc_adapt_factor)),
-        "a pinned threshold keeps heap x factor");
+  check(g_budget == (long long)((g_gc_adapt_factor - 1.0) * live_b()),
+        "a pinned threshold keeps (factor - 1) x B");
+  check(g_budget != nursery_budget(), "and not the nursery rule's budget");
   return g_failed;
 }
 
-/* The collection before a major and the major size the next one by heap + nursery, not
- * heap x factor, when that exceeds the footprint floor. */
+/* The collection before a major and the major size the next one by the nursery, not
+ * (factor - 1) x B, when that exceeds the footprint floor. */
 static int nursery_floor_before_major(void) {
   register_roots();
+  use_test_base();
   extend_chain(3000);
   collect();
   extend_chain(1500);
   collect();                               /* minors_since_major reaches MAJOR_EVERY: a major is next */
   check(g_gen.next_major == 1, "a major is next");
-  check(footprint_floor() < nursery_target(), "the floor is below heap + nursery here");
-  check(g_thr == nursery_target(), "the collection before a major sizes the next one heap + nursery");
+  check(footprint_floor() < nursery_budget(), "the floor is below the nursery here");
+  check(g_budget == nursery_budget(), "the collection before a major sizes the next one by the nursery");
   collect();                               /* the major */
-  check(footprint_floor() < nursery_target(), "the floor is below heap + nursery after the major");
-  check(g_thr == nursery_target(), "and so does the major");
+  check(footprint_floor() < nursery_budget(), "the floor is below the nursery after the major");
+  check(g_budget == nursery_budget(), "and so does the major");
   return g_failed;
 }
 
-/* A large free pool makes the footprint floor exceed heap + nursery: the floor is the lower bound
+/* A large free pool makes the footprint floor exceed the nursery: the floor is the lower bound
  * before a major and at the major. */
 static int nursery_floor_binds(void) {
   register_roots();
+  use_test_base();
   garbage_refs(60000);
   extend_chain(3000);
   collect();                               /* the major: the garbage becomes the free pool */
   extend_chain(10);
   collect();                               /* the minor before a major */
   check(g_gen.next_major == 1, "a major is next");
-  check(footprint_floor() > nursery_target(), "the floor exceeds heap + nursery here");
-  check(g_thr == footprint_floor(), "before a major the floor is the threshold");
+  check(footprint_floor() > nursery_budget(), "the floor exceeds the nursery here");
+  check(g_budget == footprint_floor(), "before a major the floor is the budget");
   collect();                               /* the major */
-  check(footprint_floor() > nursery_target(), "the floor exceeds heap + nursery after the major");
-  check(g_thr == footprint_floor(), "at the major the floor is the threshold");
+  check(footprint_floor() > nursery_budget(), "the floor exceeds the nursery after the major");
+  check(g_budget == footprint_floor(), "at the major the floor is the budget");
   return g_failed;
 }
 
@@ -513,12 +597,14 @@ static const AgeCase k_cases[] = {
   { "age_large",                 age_large,                   2, 1, "1000", NULL, NULL, -1 },
   { "remember",                  remember,                    2, 1, "1000", NULL, NULL, -1 },
   { "major_rule",                major_rule,                  2, 1, "1000", NULL, NULL, -1 },
+  { "bad_major",                 bad_major,                   2, 1, "1000", NULL, NULL, -1 },
+  { "good_major",                good_major,                  2, 1, "1000", NULL, NULL, -1 },
   { "defaults",                  defaults,                    0, 1, "1000", NULL, NULL, -1 },
   { "nursery_sizing",            nursery_sizing,              1, 1, "1000", NULL, NULL, -1 },
   { "nursery_share_half",        nursery_sizing,              1, 1, "1000", NULL, "0.5", 0 },
   { "nursery_small_heap",        nursery_small_heap,          1, 1, "1000", NULL, NULL, -1 },
   { "nursery_min_binds",         nursery_min_binds,           1, 1, "1000", NULL, "0.1", 0 },
-  { "nursery_pinned",            nursery_pinned,              1, 1, "1000", "5000", NULL, -1 },
+  { "nursery_pinned",            nursery_pinned,              1, 1, "1000", "80000B", NULL, -1 },
   { "nursery_floor_before_major", nursery_floor_before_major, 1, 1, "1",   NULL, NULL, -1 },
   { "nursery_floor_binds",       nursery_floor_binds,         1, 1, "1",    NULL, NULL, -1 },
   { "nursery_survive",           nursery_survive,             1, 1, "1000", NULL, "0.5", 4 },
@@ -551,6 +637,8 @@ int main(int argc, char** argv) {
   unsetenv("SPROUT_GC_STRESS");
   unsetenv("SPROUT_GC_AGEPROF");
   unsetenv("SPROUT_GC_THRESHOLD");
+  unsetenv("SPROUT_GC_ADAPT_CAP");
+  unsetenv("SPROUT_GC_UNSCANNED_WEIGHT");
   unsetenv("SPROUT_GC_PROMOTE_AGE");
   unsetenv("SPROUT_GC_NURSERY");
   unsetenv("SPROUT_GC_NURSERY_SHARE");
@@ -569,7 +657,7 @@ int main(int argc, char** argv) {
   if (c->k) g_gen.promote_age = (unsigned)c->k;
   if (c->survive >= 0.0) g_gen.nursery_survive = c->survive;
   g_k = (int)g_gen.promote_age;
-  g_gc_threshold = 0;
+  g_gc_budget_bytes = 0;
   if (c->fn() || g_failed) return 1;
   printf("promote-age-%s\n", c->name);
   return 0;

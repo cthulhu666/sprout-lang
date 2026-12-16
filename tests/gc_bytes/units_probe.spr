@@ -1,0 +1,10 @@
+module main
+
+# Small-list churn for the unit cases of `just gc-bytes-check`: about 60 MB allocated, a few KB live,
+# so a pinned budget of a few MiB collects many times. The cases set the GC variables; this
+# program does not read them. docs/gc-byte-trigger-v0.md §6 "Units".
+
+fn churn(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else churn(i + 1, n, acc + list_length([i, i + 1, i + 2]))
+
+fn main() -> Unit !{IO} = print(to_string(churn(0, 600000, 0)))

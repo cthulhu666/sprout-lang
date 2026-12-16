@@ -301,27 +301,30 @@ static long long g_intern_bytes = 0;
 static long long g_gc_cycle_count = 0;
 static long long g_managed_heap_count = 0;
 static long long g_managed_alloc_since_gc = 0;
-/* Byte accounting (docs/gc-byte-trigger-v0.md §4.1). `g_gc_alloc_bytes` is every byte allocated
- * since the last collection: slots, large regions, payloads and their growth. The `live_*` totals
- * are recomputed by each sweep: scanned (ordinary slots less corpses, a large region's header
- * granule, scanned large bodies and payloads), unscanned (large CSTR bodies, Bytes data, NOSCAN
- * vector data) and lineage corpses. `g_gc_free_bytes` is the granules below the bump marks that
- * `occ` does not cover. Nothing reads them yet; the log and GENCHECK do. */
+/* Byte accounting (docs/gc-byte-trigger-v0.md §4.1). `g_gc_alloc_bytes` counts every byte
+ * allocated since the last collection. Each sweep recomputes the live totals: scanned, unscanned
+ * and lineage corpses; `g_gc_free_bytes` is the bumped granules `occ` does not cover, and
+ * `g_gc_slot_live` the ordinary live slot bytes. The policy and the log read them. */
 static long long g_gc_alloc_bytes = 0;
 static long long g_gc_live_scanned = 0, g_gc_live_unscanned = 0, g_gc_live_corpse = 0;
-static long long g_gc_free_bytes = 0;
-static long long g_gc_threshold = 4096;
-/* Floor for the adaptive threshold (smallest object count at which a collection
-   may be triggered).  Equals the initial g_gc_threshold, or SPROUT_GC_THRESHOLD
-   when set.  Keeps tiny programs from GC-thrashing once the threshold tracks the
-   live set. */
-static long long g_gc_threshold_base = 4096;
-/* Set by SPROUT_GC_THRESHOLD. Turns the footprint floor off, so the variable keeps
-   forcing collections at the rate it names (docs/gc-trigger-v0.md §12 Q5). */
-static int g_gc_threshold_pinned = 0;
-/* Footprint floor divisor: collect once the program has allocated 1/k of the heap held
-   (live + free slots after the last sweep). At 3 it leaves nqueens alone and binds on
-   part of the compiler's run (docs/gc-trigger-v0.md §6.2, §9). */
+static long long g_gc_free_bytes = 0, g_gc_slot_live = 0;
+/* The old generation's bytes by class, kept by sprout_holes_recount (§4.4 `m` and promotion). */
+static long long g_gc_old_scanned = 0, g_gc_old_unscanned = 0;
+/* The budget in bytes: a collection runs when alloc_bytes (+ the payload about to be taken) reaches
+ * it; 0 collects only at exit. Set after each collection by sprout_gc_set_budget. */
+#define SPROUT_GC_DEFAULT_BASE_BYTES (512 * 1024)   /* provisional; chosen by step 4 of §11 */
+static long long g_gc_budget_bytes = SPROUT_GC_DEFAULT_BASE_BYTES;
+/* Smallest budget base: the default, or SPROUT_GC_THRESHOLD when set. */
+static long long g_gc_base_bytes = SPROUT_GC_DEFAULT_BASE_BYTES;
+/* Set by SPROUT_GC_THRESHOLD: the footprint floor and the nursery rule are off, so the variable
+   keeps forcing collections at the rate it names (docs/gc-trigger-v0.md §12 Q5). */
+static int g_gc_budget_pinned = 0;
+/* SPROUT_GC_THRESHOLD=0 or off: only the exit collection runs, and the policy leaves the budget at 0. */
+static int g_gc_trigger_off = 0;
+/* SPROUT_GC_UNSCANNED_WEIGHT: how much live unscanned data licenses garbage, in [0, 1]. */
+static double g_gc_unscanned_weight = 0.0;
+/* Footprint floor divisor: collect once the program has allocated 1/k of the slot bytes held
+   (live + free after the last sweep) (docs/gc-trigger-v0.md §6.2, §9). */
 static const long long g_gc_footprint_k = 3;
 static long long g_gc_marked_count = 0;
 /* Per-type live counts and CSTR bytes after each sweep (logged with SPROUT_DEBUG_GC). */
@@ -331,21 +334,14 @@ static long long g_gc_live_tuple = 0, g_gc_live_ref = 0;
 static long long g_gc_live_cstr = 0, g_gc_live_cstr_bytes = 0;
 /* Set for a cycle whose census is not counted (a minor): the line is left out. */
 static int g_gc_census_off = 0;
-/* Adaptive-threshold enable switch.  NOT a ratio any more: since the policy became
-   `threshold = live * factor` (see sprout_gc_collect_with_reason) the swept fraction
-   is never consulted, so the only thing this value's magnitude does is compare > 0.
-   Kept as a double, and kept named _ratio, for env-var compatibility. */
+/* Adaptive-budget on/off switch; the value's magnitude is not read, only > 0. Kept as a double
+   named _ratio for env-var compatibility. */
 static double g_gc_adapt_ratio = 0.2;
-/* Garbage budget: the heap may grow to `live * factor` before the next collection,
-   i.e. (factor - 1) x live objects of garbage are tolerated.  Total collector work
-   ~ collections x cost-per-collection, so raising this trades RSS for time.  3.0 is
-   the measured knee on self-hosted compilation (-19% wall / +18% RSS vs 2.0; F=4 is
-   -29%/+38%, a worse-than-1:1 trade).  The win is sublinear because sweep pass 1
-   walks every SLOT: fewer collections, but each sweeps a larger heap.  Programs whose
-   live set is under g_gc_threshold_base/factor are floor-pinned and unaffected —
-   `just gc-adapt-check` asserts both properties. */
+/* Garbage budget factor: the heap may grow to `live * factor` before the next collection. 3.0 is
+   the measured knee on self-hosted compilation (-19% wall / +18% RSS vs 2.0). Programs whose live
+   bytes are under base/factor sit on the floor; `just gc-adapt-check` asserts both. */
 static double g_gc_adapt_factor = 3.0;
-static long long g_gc_adapt_cap = 0;    /* uncapped */
+static long long g_gc_adapt_cap = 0;    /* bytes; 0 = uncapped */
 /* Livelock detection: track consecutive cycles that sweep almost nothing. */
 static long long g_gc_consecutive_bad_cycles = 0;
 static int       g_gc_livelock_warned = 0;
@@ -550,21 +546,48 @@ static void sprout_debug_gc_maybe_enable(void) {
   g_debug_gc_enabled = 1;
 }
 
+/* Parses the size variable `name`: a positive count with a required unit (B, KiB, MiB, GiB).
+ * Returns 0 for unset or empty, or for 0/off/false, and 1 with *out set otherwise. A bare number
+ * or anything else fails at startup; `zero_means` ends the message (docs/gc-byte-trigger-v0.md §7). */
+static int sprout_gc_parse_size_env(const char* name, const char* zero_means, long long* out) {
+  const char* raw = getenv(name);
+  if (raw == NULL || raw[0] == '\0') return 0;
+  if (!sprout_debug_alloc_truthy(raw)) return 0;
+  static char msg[320];
+  char* end = NULL;
+  errno = 0;
+  const long long n = strtoll(raw, &end, 10);
+  long long unit = 0;
+  if (end != raw && n > 0 && errno == 0) {
+    if (strcmp(end, "B") == 0) unit = 1;
+    else if (strcmp(end, "KiB") == 0) unit = 1LL << 10;
+    else if (strcmp(end, "MiB") == 0) unit = 1LL << 20;
+    else if (strcmp(end, "GiB") == 0) unit = 1LL << 30;
+  }
+  if (unit > 0 && n <= LLONG_MAX / unit) {
+    *out = n * unit;
+    return 1;
+  }
+  const int bare = end != raw && *end == '\0';
+  snprintf(msg, sizeof msg, bare
+      ? "%s=%.60s: needs a unit (B, KiB, MiB, GiB), e.g. 4MiB; %s"
+      : "%s=%.60s: expected a positive size with a unit (B, KiB, MiB, GiB), e.g. 4MiB; %s",
+    name, raw, zero_means);
+  sprout_fail(msg);
+  return 0;
+}
+
 static void sprout_gc_threshold_maybe_enable(void) {
   const char* raw = getenv("SPROUT_GC_THRESHOLD");
   if (raw == NULL || raw[0] == '\0') return;
-  g_gc_threshold_pinned = 1;
-  if (!sprout_debug_alloc_truthy(raw)) {
-    g_gc_threshold = 0;
+  g_gc_budget_pinned = 1;
+  long long bytes = 0;
+  if (!sprout_gc_parse_size_env("SPROUT_GC_THRESHOLD", "0 or off collects only at exit", &bytes)) {
+    g_gc_budget_bytes = 0;
+    g_gc_trigger_off = 1;
     return;
   }
-  char* end = NULL;
-  long long parsed = strtoll(raw, &end, 10);
-  if (end == raw || *end != '\0' || parsed <= 0) {
-    sprout_fail("SPROUT_GC_THRESHOLD: expected positive integer");
-  }
-  g_gc_threshold = parsed;
-  g_gc_threshold_base = parsed;
+  g_gc_budget_bytes = g_gc_base_bytes = bytes;
 }
 
 static void sprout_gc_adapt_maybe_enable(void) {
@@ -592,15 +615,22 @@ static void sprout_gc_adapt_maybe_enable(void) {
       sprout_fail("SPROUT_GC_ADAPT_FACTOR: expected float > 1");
     g_gc_adapt_factor = parsed;
   }
-  /* SPROUT_GC_ADAPT_CAP: maximum value the threshold may grow to.
+  /* SPROUT_GC_ADAPT_CAP: the largest budget base + garbage may reach, in bytes with a unit;
      0 (the default) means no cap. */
-  const char* cap_raw = getenv("SPROUT_GC_ADAPT_CAP");
-  if (cap_raw != NULL && cap_raw[0] != '\0') {
+  long long cap = 0;
+  if (sprout_gc_parse_size_env("SPROUT_GC_ADAPT_CAP", "0 means no cap", &cap)) g_gc_adapt_cap = cap;
+  /* SPROUT_GC_UNSCANNED_WEIGHT: how much live data the collector never reads (large strings,
+     Bytes, NOSCAN vector data) licenses garbage; 0 none, 1 as much as a scanned byte. */
+  const char* weight_raw = getenv("SPROUT_GC_UNSCANNED_WEIGHT");
+  if (weight_raw != NULL && weight_raw[0] != '\0') {
     char* end = NULL;
-    long long parsed = strtoll(cap_raw, &end, 10);
-    if (end == cap_raw || *end != '\0' || parsed < 0)
-      sprout_fail("SPROUT_GC_ADAPT_CAP: expected non-negative integer");
-    g_gc_adapt_cap = parsed;
+    const double parsed = strtod(weight_raw, &end);
+    if (end == weight_raw || *end != '\0' || !(parsed >= 0.0 && parsed <= 1.0)) {
+      static char msg[160];
+      snprintf(msg, sizeof msg, "SPROUT_GC_UNSCANNED_WEIGHT=%.60s: must be between 0 and 1", weight_raw);
+      sprout_fail(msg);
+    }
+    g_gc_unscanned_weight = parsed;
   }
 }
 
@@ -685,6 +715,7 @@ static long long g_overflow_region_count = 0;  /* live regions outside it */
 
 static void sprout_gc_log_cycle(
   const char* reason,
+  long long budget_bytes,
   long long heap_before,
   long long heap_after,
   long long root_count,
@@ -695,20 +726,20 @@ static void sprout_gc_log_cycle(
   long long walked_delta,
   const char* kind_suffix,
   long long sweep_us,
-  long long alloc_bytes
+  long long alloc_bytes,
+  long long heap_bytes_before
 ) {
   if (!g_debug_gc_enabled) return;
-  /* Field order: swept= and elapsed_us= stay adjacent, which bench/gc_pause/pause_stats.py
-     reads.  walked= and free= follow, then kind= (only with minors on; a minor adds
-     sweep=young), then sweep_us=, the sweep's share of elapsed_us (the rest is mostly marking),
-     then the byte fields (docs/gc-byte-trigger-v0.md §4.5): the live totals after the sweep,
-     alloc_bytes= allocated since the last collection, free_bytes= held and unused. */
+  /* swept= and elapsed_us= stay adjacent (bench/gc_pause/pause_stats.py). budget_bytes= is the
+     budget that triggered this cycle; kind= (minors on) says major=good|bad or sweep=young. The
+     byte fields end the line (docs/gc-byte-trigger-v0.md §4.5): live totals after the sweep,
+     alloc_bytes= since the last collection, free_bytes= unused, the heap's bytes before and after. */
   fprintf(
     stderr,
-    "[sprout gc] cycle=%lld reason=%s threshold=%lld heap_before=%lld heap_after=%lld live=%lld roots=%lld marked=%lld alloc_since_gc=%lld swept=%lld elapsed_us=%lld arena_regions=%lld overflow_regions=%lld walked=%lld free=%lld%s sweep_us=%lld scanned=%lld unscanned=%lld corpse=%lld alloc_bytes=%lld free_bytes=%lld\n",
+    "[sprout gc] cycle=%lld reason=%s budget_bytes=%lld heap_before=%lld heap_after=%lld live=%lld roots=%lld marked=%lld alloc_since_gc=%lld swept=%lld elapsed_us=%lld arena_regions=%lld overflow_regions=%lld walked=%lld free=%lld%s sweep_us=%lld scanned=%lld unscanned=%lld corpse=%lld alloc_bytes=%lld free_bytes=%lld heap_bytes_before=%lld heap_bytes_after=%lld\n",
     g_gc_cycle_count,
     reason,
-    g_gc_threshold,
+    budget_bytes,
     heap_before,
     heap_after,
     heap_after,
@@ -727,7 +758,9 @@ static void sprout_gc_log_cycle(
     g_gc_live_unscanned,
     g_gc_live_corpse,
     alloc_bytes,
-    g_gc_free_bytes
+    g_gc_free_bytes,
+    heap_bytes_before,
+    g_gc_live_scanned + g_gc_live_unscanned + g_gc_live_corpse
   );
   if (!g_gc_census_off)
     fprintf(
@@ -983,8 +1016,12 @@ typedef struct {
   int       check;               /* SPROUT_GC_GENCHECK=1; read only when `on` */
   int       check_totals;        /* SPROUT_GC_GENCHECK=1, read with minors off too: the byte-total walk */
   long long major_every;         /* SPROUT_GC_MAJOR_EVERY: minors between majors */
-  long long baseline;            /* heap count after the last major */
   long long last_live;           /* heap count after the previous collection */
+  /* The next-major rule in bytes (docs/gc-byte-trigger-v0.md §4.4). */
+  long long promoted_bytes;      /* promoted since the last major, all classes at full weight */
+  long long major_b;             /* the budget base B after the last major */
+  long long major_live;          /* live bytes after the last major */
+  int       last_bad;            /* the last major freed under half the bytes promoted before it */
   long long old_count;           /* objects that kept their colour in the previous sweep */
   int       next_major;          /* the next collection is a major */
   long long minors_since_major;
@@ -994,7 +1031,7 @@ typedef struct {
   unsigned  promote_age;         /* K: 1..SPROUT_GC_AGE_MAX */
   double    nursery_share;       /* s: SPROUT_GC_NURSERY_SHARE, the nursery's share of the heap */
   double    nursery_survive;     /* c: the nursery outlasts c x the last minor's marked set */
-  long long last_minor_marked;   /* marked count of the last MINOR (m); a major leaves it alone */
+  long long last_minor_bytes;    /* m: the class-weighted young survivors of the last MINOR; a major leaves it */
 } SproutGenState;
 static SproutGenState g_gen = { .major_every = 19, .next_major = 1, .promote_age = 3,
                                 .nursery_share = 1.0, .nursery_survive = 2.0 };
@@ -1241,6 +1278,7 @@ typedef struct {
   uint64_t* markocc;
   uint64_t* oldocc;
   long long occ_gran;       /* set bits of occ as of the last sweep */
+  long long old_gran;       /* set bits of oldocc: the last sweep's, less a tail freed from an old vector since */
   SproutWorklist buf_young;
   SproutWorklist buf_old;
   /* Payload bytes of the owners on the two lists, by class (docs/gc-byte-trigger-v0.md §4.2).
@@ -1559,6 +1597,13 @@ static inline size_t round16(size_t n) {
   return (n + 15u) & ~(size_t)15u;
 }
 
+/* The bytes the allocator charges for a slot of `payload` bytes (what sprout_gc_alloc_block adds
+ * to g_gc_alloc_bytes); the `pending` argument of sprout_gc_maybe_collect_threshold. Clamped so an
+ * absurd size cannot wrap: its allocation fails before the charge matters. */
+static inline long long sprout_slot_charge(size_t payload) {
+  return payload > (size_t)LLONG_MAX / 2 ? LLONG_MAX / 2 : (long long)round16(8 + payload);
+}
+
 /* Slot size for a heap object: header (8) + payload, rounded to 16. Must match
  * round16(8 + payload_bytes) at every alloc call site exactly, or the sweep
  * slot-walk desyncs. */
@@ -1782,7 +1827,7 @@ static SproutRegion* open_new_region(void) {
   r.occ = occ;
   r.markocc = markocc;
   r.oldocc = oldocc;
-  r.occ_gran = 0;
+  r.occ_gran = r.old_gran = 0;
   memset(&r.buf_young, 0, sizeof(r.buf_young));
   memset(&r.buf_old, 0, sizeof(r.buf_old));
   r.old_buf_scanned = r.old_buf_unscanned = r.young_buf_scanned = r.young_buf_unscanned = 0;
@@ -2321,7 +2366,7 @@ __attribute__((noinline)) static void* sprout_gc_alloc_block_slow(
     r.young_count = g_gen.on ? 1 : 0;
     r.old_count = 0;
     r.occ = r.markocc = r.oldocc = NULL;
-    r.occ_gran = 0;
+    r.occ_gran = r.old_gran = 0;
     memset(&r.buf_young, 0, sizeof(r.buf_young));
     memset(&r.buf_old, 0, sizeof(r.buf_old));
     r.old_buf_scanned = r.old_buf_unscanned = r.young_buf_scanned = r.young_buf_unscanned = 0;
@@ -2410,9 +2455,16 @@ __attribute__((noinline, used)) void sprout_gc_trace_free(void* payload) { (void
 #endif
 
 static int g_gc_stress = -1;
-static void sprout_gc_maybe_collect_threshold(void) {
-  if (sprout_gc_stress_on() || (g_gc_threshold > 0 && !g_gc_active && g_managed_heap_count >= g_gc_threshold)) {
+/* The collection point of every allocator (docs/gc-byte-trigger-v0.md §4.3): due once the bytes
+ * allocated since the last collection plus the `pending` payload about to be taken reach the
+ * budget. The next budget starts after that charge, so a payload over the budget collects once.
+ * Callers pass 0 when the data exists or its size is unknown. */
+static void sprout_gc_maybe_collect_threshold(long long pending) {
+  if (sprout_gc_stress_on() ||
+      (g_gc_budget_bytes > 0 && !g_gc_active && g_gc_alloc_bytes + pending >= g_gc_budget_bytes)) {
+    const long long cycles = g_gc_cycle_count;
     sprout_gc_collect_with_reason("threshold");
+    if (g_gc_cycle_count != cycles) g_gc_alloc_bytes -= pending;
   }
 }
 
@@ -2502,7 +2554,7 @@ static int sprout_obj_alloc_arity(int arity) {
 
 
 static void* sprout_alloc_obj_raw(int arity, const char* ctx) {
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   int aa = sprout_obj_alloc_arity(arity);
   /* payload_bytes = aa (padded) fields; tag moves into the header (not payload).
    * aux uses ctor arity (not padded aa) so sprout_hdr_aux gives the real arity.
@@ -2545,7 +2597,7 @@ long long sprout_alloc_obj(long long tag, long long nfields) {
     sprout_obj_write_tag(payload, tag, (int)nfields);
     return sprout_ptr_word(payload);
   }
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   /* The header is written once, packed as sprout_obj_write_tag packs it. */
   void* payload = sprout_gc_alloc_block(SPROUT_HEAP_OBJ, sprout_obj_aux(tag, (int)nfields),
                                         (size_t)nfields * 8, "sprout_alloc_obj: out of memory");
@@ -2567,7 +2619,7 @@ long long sprout_alloc_closure(long long size, long long arity) {
   if (arity < 0) sprout_fail("sprout_alloc_closure: arity must be >= 0");
   if ((unsigned long long)arity > SPROUT_CLOSURE_ARITY_MASK)
     sprout_fail("sprout_alloc_closure: arity exceeds the header's arity field");
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(sprout_slot_charge((size_t)size));
   /* SYNC WITH stdlib/compiler/ir_lowering.sprout IRMkClosure lowering (FIX R4#8):
    *   IR computes size = (n_caps + 1) * 8.
    *   Runtime computes aux_slots = (size / 8) - 1 = n_caps.
@@ -2843,7 +2895,7 @@ static void sprout_handle_cleanup(SproutHandle* hp) {
 
 long long sprout_alloc_tuple_blob(long long size_bytes) {
   if (size_bytes < 0) sprout_fail("sprout_alloc_tuple_blob: size must be >= 0");
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(sprout_slot_charge((size_t)size_bytes));
   size_t words = ((size_t)size_bytes) / sizeof(uintptr_t);
   void* out = sprout_gc_alloc_block(SPROUT_HEAP_TUPLE, (unsigned long long)words,
                                     (size_t)size_bytes, "sprout_alloc_tuple_blob: out of memory");
@@ -2917,7 +2969,9 @@ static void sprout_vec_set_data(VectorVal* v, long long* data, long long cap) {
  * collection before the caller fills it traces nothing. */
 static VectorVal* sprout_alloc_vector_sized(size_t count, const char* ctx) {
   size_t inline_count = count <= SPROUT_VEC_INLINE_MAX ? count : 0;
-  sprout_gc_maybe_collect_threshold();
+  /* The size guard first: the pending charge below multiplies the count. */
+  if (count > (size_t)LLONG_MAX / sizeof(long long)) sprout_fail(ctx);
+  sprout_gc_maybe_collect_threshold(inline_count == count ? 0 : (long long)(count * sizeof(long long)));
   VectorVal* out = (VectorVal*)sprout_gc_alloc_block(
       SPROUT_HEAP_VECTOR, (unsigned long long)inline_count,
       sizeof(VectorVal) + inline_count * sizeof(long long), ctx);
@@ -2978,6 +3032,7 @@ static void sprout_vec_release_inline_tail(VectorVal* v) {
   char* hdr_addr = (char*)v - 8;
   uint64_t h;
   memcpy(&h, hdr_addr, 8);
+  const int hdr_old = (h & SPROUT_GC_COLOR_BIT) != 0;
   size_t old_slot = slot_bytes(SPROUT_HEAP_VECTOR, sprout_hdr_aux(h));
   size_t new_slot = slot_bytes(SPROUT_HEAP_VECTOR, 0);
   SproutRegion* r = region_find(v);
@@ -3007,16 +3062,15 @@ static void sprout_vec_release_inline_tail(VectorVal* v) {
      reached it hand it out a second time. */
   size_t tail_idx = region_gran(r, tail);
   bitmap_clear_range(r->oldocc, tail_idx, rest / SPROUT_SLOT_GRAN);
+  if (hdr_old) r->old_gran -= (long long)(rest / SPROUT_SLOT_GRAN);
   r->tail_released = 1;   /* the next minor sweeps this region even with no young object in it */
   sprout_holes_push_tail(r, tail, rest / SPROUT_SLOT_GRAN);   /* 1..255: the slot was at most 4096 B */
 }
 
-/* The single write site of a vector's element pointer and capacity after creation, and the
- * only caller of sprout_realloc_vector_data. Grows to `new_cap` elements: out of an inline
- * buffer by copy, otherwise by realloc. vector_push owns the size guard and the doubling rule.
- * The byte charge for the growth lands here (docs/gc-byte-trigger-v0.md §4.3): the delta over the
- * buffer it had out of line (none for an inline or empty vector). An old owner's region carries
- * its payload between minors, so the same delta goes to that carry (§4.2). */
+/* The single write site of a vector's element pointer and capacity after creation, and the only
+ * caller of sprout_realloc_vector_data. Grows to `new_cap` elements, by copy out of an inline
+ * buffer, else by realloc; vector_push owns the size guard. The growth is charged here, after the
+ * fact, and an old owner's region carry gets the same delta (docs/gc-byte-trigger-v0.md §4.2). */
 static void sprout_vec_grow(VectorVal* v, long long new_cap) {
   const long long delta = (new_cap - (v->data != NULL && !vec_data_is_inline(v) ? v->cap : 0))
                           * (long long)sizeof(long long);
@@ -3102,9 +3156,11 @@ static void sprout_bytes_set_data(BytesVal* b, unsigned char* data, size_t len) 
   g_gc_alloc_bytes += (long long)len;
 }
 
-/* The owner starts empty, so a sweep that reads `len` before the data is attached sees no payload. */
-static BytesVal* sprout_alloc_bytes_val(const char* ctx) {
-  sprout_gc_maybe_collect_threshold();
+/* `pending` is the data the caller will attach through sprout_bytes_set_data (0 when it already
+ * exists). The owner starts empty, so a sweep that reads `len` before the data is attached sees no
+ * payload. */
+static BytesVal* sprout_alloc_bytes_val(long long pending, const char* ctx) {
+  sprout_gc_maybe_collect_threshold(pending);
   BytesVal* out = (BytesVal*)sprout_gc_alloc_block(SPROUT_HEAP_BYTES, 0, sizeof(BytesVal), ctx);
   sprout_bytes_set_data(out, NULL, 0);
   if (g_debug_alloc_enabled) g_debug_alloc_bytes++;
@@ -3116,8 +3172,9 @@ static unsigned char* sprout_alloc_bytes_data(size_t count, const char* ctx) {
   return count == 0 ? NULL : (unsigned char*)sprout_alloc_counted(&g_debug_alloc_bytes, count, ctx);
 }
 
-static BuilderVal* sprout_alloc_builder_val(const char* ctx) {
-  sprout_gc_maybe_collect_threshold();
+/* `pending` is the chunk table the caller will attach through sprout_builder_set_chunks. */
+static BuilderVal* sprout_alloc_builder_val(long long pending, const char* ctx) {
+  sprout_gc_maybe_collect_threshold(pending);
   BuilderVal* out = (BuilderVal*)sprout_gc_alloc_block(SPROUT_HEAP_BUILDER, 0, sizeof(BuilderVal), ctx);
   if (g_debug_alloc_enabled) g_debug_alloc_builder++;
   sprout_holes_note_buffer(out);
@@ -3137,7 +3194,7 @@ static void sprout_builder_set_chunks(BuilderVal* b, BytesVal** chunks, size_t c
 }
 
 long long ref_new(long long value) {
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   RefVal* r = (RefVal*)sprout_gc_alloc_block(SPROUT_HEAP_REF, 0, sizeof(RefVal), "ref_new: out of memory");
   if (g_debug_alloc_enabled) g_debug_alloc_sprout_obj++;
   r->value = value;
@@ -3452,25 +3509,40 @@ static int sprout_gc_gen_choose_minor(const char* reason) {
   return strcmp(reason, "threshold") == 0 && !g_gen.next_major;
 }
 
-/* Called after the mark, before the sweep: records this collection in g_gen and returns
- * whether the NEXT one is a major.  The post-sweep heap count is known exactly: a minor frees
- * no old object, so it is the old objects after the previous sweep (`old_count`) plus the
- * objects just marked; a major keeps only the marked.  At g_gen.promote_age = 1 every
- * survivor is old, so `old_count` equals the previous `last_live`.  Major next when the heap
- * has more than doubled since the last major, and every SPROUT_GC_MAJOR_EVERY minors (the
- * doubling rule alone never fires when the live set shrinks). */
-static int sprout_gc_gen_record(int minor) {
+/* Called after the mark, before the sweep: records this collection in g_gen. The post-sweep
+ * object count is known exactly: a minor frees no old object, so it is the old objects after the
+ * previous sweep (`old_count`) plus the objects just marked; a major keeps only the marked. */
+static void sprout_gc_gen_record(int minor) {
   if (minor) {
     g_gen.last_live = g_gen.old_count + g_gc_marked_count;
     g_gen.minors_since_major++;
     g_gen.n_minor++;
   } else {
-    g_gen.last_live = g_gen.baseline = g_gc_marked_count;
+    g_gen.last_live = g_gc_marked_count;
     g_gen.minors_since_major = 0;
     g_gen.n_major++;
   }
-  g_gen.next_major = g_gen.last_live > 2 * g_gen.baseline || g_gen.minors_since_major >= g_gen.major_every;
-  return g_gen.next_major;
+}
+
+/* After the sweep (docs/gc-byte-trigger-v0.md §4.4 "Next major"): a minor adds what it promoted; a
+ * major is bad when it freed under half the bytes promoted since the one before, and the next then
+ * waits for the live bytes to double until a good one. SPROUT_GC_MAJOR_EVERY minors is the
+ * backstop. `old_before`, `live_before`: the old part and live bytes before this collection. */
+static void sprout_gc_gen_after_sweep(int minor, long long old_before, long long live_before) {
+  const long long live = g_gc_live_scanned + g_gc_live_unscanned;
+  if (minor) {
+    const long long old_after = g_gc_old_scanned + g_gc_old_unscanned;
+    if (old_after > old_before) g_gen.promoted_bytes += old_after - old_before;
+  } else {
+    const long long freed = live_before > live ? live_before - live : 0;
+    g_gen.last_bad = freed * 2 < g_gen.promoted_bytes;
+    g_gen.major_b = (long long)((double)g_gc_live_scanned + g_gc_unscanned_weight * (double)g_gc_live_unscanned);
+    g_gen.major_live = live;
+    g_gen.promoted_bytes = 0;
+  }
+  const long long grown = g_gen.major_b > g_gc_base_bytes ? g_gen.major_b : g_gc_base_bytes;
+  g_gen.next_major = g_gen.minors_since_major >= g_gen.major_every
+    || (g_gen.last_bad ? live > 2 * g_gen.major_live : g_gen.promoted_bytes > grown);
 }
 
 /* ── SPROUT_GC_GENCHECK=1 — does a minor collection free anything reachable? ───
@@ -3811,11 +3883,10 @@ static void sprout_owner_payload_add(void* p, long long* scanned, long long* uns
   }
 }
 
-/* Free the malloc'd data of each listed owner the mark did not reach, and move a promoted young
- * entry to the old list.  A minor walks the young list; a major walks the old list too.  The
- * payload of each kept owner is counted by class: the young owners at every collection into the
- * region's young pair, the old ones at a major into a fresh carry, and a promotion at a minor
- * into the carry it already has (the old owners a minor does not visit stay in it). */
+/* Free the malloc'd data of each listed owner the mark did not reach; move a promoted young entry
+ * to the old list. A minor walks the young list, a major the old one too. Kept payloads are summed
+ * by class: young into the young pair, old at a major into a fresh carry, a promotion into the
+ * carry it has (§4.2). */
 static void sprout_holes_sweep_buffers(SproutRegion* r, int major) {
   size_t kept = 0;
   if (major) {
@@ -3862,7 +3933,7 @@ static void sprout_holes_sweep_region(SproutRegion* r, int major) {
   const int at = 0;
 #endif
   const long long poison0 = r->poison_count;
-  long long before = 0, kept = 0, young_n = 0, occ_n = 0;
+  long long before = 0, kept = 0, young_n = 0, occ_n = 0, old_n = 0;
   for (size_t w = 0; w < nwords; w++) {
     uint64_t mk = r->markocc[w], od = r->oldocc[w];
     uint64_t live = mk | od;
@@ -3901,6 +3972,7 @@ static void sprout_holes_sweep_region(SproutRegion* r, int major) {
     kept += __builtin_popcountll(sm);
     young_n += __builtin_popcountll(ym);
     occ_n += __builtin_popcountll(live);   /* corpses count: their granules are not free */
+    old_n += __builtin_popcountll(od);
   }
   uint64_t* old_occ = r->occ;
   r->occ = r->markocc;
@@ -3911,6 +3983,7 @@ static void sprout_holes_sweep_region(SproutRegion* r, int major) {
   r->young_count = young_n;
   r->old_count = g_gen.on ? live_n - young_n : 0;
   r->occ_gran = occ_n;
+  r->old_gran = old_n;
   r->tail_released = 0;
   g_managed_heap_count -= freed;
   g_debug_gc_swept += freed;
@@ -3927,12 +4000,32 @@ static long long sprout_holes_free_slots(long long bumped, long long occupied, l
   return (long long)((double)free_granules / mean);
 }
 
+/* The bytes the old generation holds, by class: old slots less corpses, a large region's header
+ * granule and body, and the old buffer carries. A minor reads it before its sweep (the part it
+ * does not revisit) and the recount after. Both come from per-region fields, not a heap walk. */
+static void sprout_holes_old_part(long long* scanned, long long* unscanned) {
+  long long sc = 0, un = 0;
+  for (size_t ri = 0; ri < g_region_count; ri++) {
+    const SproutRegion* r = &g_regions[ri];
+    if (r->is_large) {
+      if (!r->old_count) continue;
+      sc += SPROUT_SLOT_GRAN;
+      *(r->large_unscanned ? &un : &sc) += (long long)(r->cap - SPROUT_SLOT_GRAN);
+    } else {
+      sc += (r->old_gran - r->corpse_gran) * SPROUT_SLOT_GRAN + r->old_buf_scanned;
+      un += r->old_buf_unscanned;
+    }
+  }
+  *scanned = sc;
+  *unscanned = un;
+}
+
 /* Sets the free count and the old count the next minor reads.  The free count is taken at the
  * sweep and not updated by allocation: a hole behind a cursor, which nothing reaches before the
  * next collection, is still counted free. */
 static void sprout_holes_recount(void) {
   long long bumped = 0, occupied = 0, live = 0, old = 0;
-  long long scanned = 0, unscanned = 0, corpse = 0;
+  long long scanned = 0, unscanned = 0, corpse = 0, slot_live = 0;
   for (size_t ri = 0; ri < g_region_count; ri++) {
     const SproutRegion* r = &g_regions[ri];
     old += r->old_count;
@@ -3944,6 +4037,7 @@ static void sprout_holes_recount(void) {
     bumped += (long long)(r->bump / SPROUT_SLOT_GRAN);
     occupied += r->occ_gran;
     live += r->live_count;
+    slot_live += (r->occ_gran - r->corpse_gran) * SPROUT_SLOT_GRAN;
     scanned += (r->occ_gran - r->corpse_gran) * SPROUT_SLOT_GRAN + r->old_buf_scanned + r->young_buf_scanned;
     unscanned += r->old_buf_unscanned + r->young_buf_unscanned;
     corpse += r->corpse_gran * SPROUT_SLOT_GRAN;
@@ -3953,7 +4047,9 @@ static void sprout_holes_recount(void) {
   g_gc_live_scanned = scanned;
   g_gc_live_unscanned = unscanned;
   g_gc_live_corpse = corpse;
+  g_gc_slot_live = slot_live;
   g_gc_free_bytes = (bumped - occupied) * SPROUT_SLOT_GRAN;
+  sprout_holes_old_part(&g_gc_old_scanned, &g_gc_old_unscanned);
 }
 
 static void sprout_holes_sweep(void) {
@@ -4306,24 +4402,28 @@ static void sprout_gc_check_sweep(void) {
 }
 
 /* GENCHECK's exact-total walk (docs/gc-byte-trigger-v0.md §6), after every sweep, minors on or
- * off. It rebuilds the live scanned, unscanned and corpse bytes and the free bytes from the
- * headers alone: every large region, every `slotmap` start, and each owner's payload, with its
- * class read from the header. The sweep's totals and the per-region carries must equal it. A
- * region's old carry is the payload of its colour-set owners, its young pair the rest. */
+ * off. It rebuilds the live, corpse, free and old-part bytes from the headers alone and compares
+ * them with the sweep's totals and the per-region carries. A region's old carry is the payload of
+ * its colour-set owners, its young pair the rest. */
 static void sprout_gc_check_totals(void) {
   long long scanned = 0, unscanned = 0, corpse = 0, bumped = 0, occupied = 0;
+  long long old_part_sc = 0, old_part_un = 0;
   for (size_t ri = 0; ri < g_region_count; ri++) {
     const SproutRegion* r = &g_regions[ri];
     uint64_t h;
     if (r->is_large) {
       memcpy(&h, r->base, 8);
       const size_t slot = slot_bytes(sprout_hdr_kind(h), h >> 14);
+      const int unscanned_body = sprout_hdr_kind(h) == SPROUT_HEAP_CSTR;
       scanned += SPROUT_SLOT_GRAN;
-      if (sprout_hdr_kind(h) == SPROUT_HEAP_CSTR) unscanned += (long long)(slot - SPROUT_SLOT_GRAN);
-      else scanned += (long long)(slot - SPROUT_SLOT_GRAN);
+      *(unscanned_body ? &unscanned : &scanned) += (long long)(slot - SPROUT_SLOT_GRAN);
+      if (h & SPROUT_GC_COLOR_BIT) {
+        old_part_sc += SPROUT_SLOT_GRAN;
+        *(unscanned_body ? &old_part_un : &old_part_sc) += (long long)(slot - SPROUT_SLOT_GRAN);
+      }
       continue;
     }
-    long long old_sc = 0, old_un = 0, young_sc = 0, young_un = 0;
+    long long old_sc = 0, old_un = 0, young_sc = 0, young_un = 0, old_slot = 0, region_corpse = 0;
     bumped += (long long)(r->bump / SPROUT_SLOT_GRAN);
     for (size_t w = 0; w < SPROUT_OCC_WORDS; w++) {
       for (uint64_t bits = slotmap_word(r, w); bits != 0; bits &= bits - 1) {
@@ -4331,8 +4431,9 @@ static void sprout_gc_check_totals(void) {
         memcpy(&h, r->base + off, 8);
         const size_t slot = sprout_slot_step(h);
         occupied += (long long)(slot / SPROUT_SLOT_GRAN);
-        if (sprout_hdr_kind(h) == SPROUT_GC_POISON) { corpse += (long long)slot; continue; }
+        if (sprout_hdr_kind(h) == SPROUT_GC_POISON) { region_corpse += (long long)slot; continue; }
         scanned += (long long)slot;
+        if (h & SPROUT_GC_COLOR_BIT) old_slot += (long long)slot;
         long long bytes = 0;
         int noscan = 0;
         void* payload = r->base + off + 8;
@@ -4356,14 +4457,56 @@ static void sprout_gc_check_totals(void) {
     if (r->old_buf_unscanned != old_un) sprout_gc_check_count_fail("old buffer carry, unscanned", r, r->old_buf_unscanned, old_un);
     if (r->young_buf_scanned != young_sc) sprout_gc_check_count_fail("young buffer bytes, scanned", r, r->young_buf_scanned, young_sc);
     if (r->young_buf_unscanned != young_un) sprout_gc_check_count_fail("young buffer bytes, unscanned", r, r->young_buf_unscanned, young_un);
+    /* oldocc holds the old objects' extents and the corpses'. */
+    const long long old_gran = old_slot / SPROUT_SLOT_GRAN + region_corpse / SPROUT_SLOT_GRAN;
+    if (r->old_gran != old_gran) sprout_gc_check_count_fail("old granule count", r, r->old_gran, old_gran);
     scanned += old_sc + young_sc;
     unscanned += old_un + young_un;
+    corpse += region_corpse;
+    old_part_sc += old_slot + old_sc;
+    old_part_un += old_un;
   }
   if (g_gc_live_scanned != scanned) sprout_gc_check_count_fail("live scanned bytes", NULL, g_gc_live_scanned, scanned);
   if (g_gc_live_unscanned != unscanned) sprout_gc_check_count_fail("live unscanned bytes", NULL, g_gc_live_unscanned, unscanned);
   if (g_gc_live_corpse != corpse) sprout_gc_check_count_fail("live corpse bytes", NULL, g_gc_live_corpse, corpse);
   const long long free_bytes = (bumped - occupied) * SPROUT_SLOT_GRAN;
   if (g_gc_free_bytes != free_bytes) sprout_gc_check_count_fail("free bytes", NULL, g_gc_free_bytes, free_bytes);
+  const long long slot_live = occupied * SPROUT_SLOT_GRAN - corpse;
+  if (g_gc_slot_live != slot_live) sprout_gc_check_count_fail("live slot bytes", NULL, g_gc_slot_live, slot_live);
+  if (g_gc_old_scanned != old_part_sc) sprout_gc_check_count_fail("old part, scanned", NULL, g_gc_old_scanned, old_part_sc);
+  if (g_gc_old_unscanned != old_part_un) sprout_gc_check_count_fail("old part, unscanned", NULL, g_gc_old_unscanned, old_part_un);
+}
+
+/* The next budget in bytes (docs/gc-byte-trigger-v0.md §4.4); B is the live scanned bytes plus the
+ * unscanned ones at their weight. Minors off or pinned: (factor - 1) x B. Minors on: the nursery
+ * max(share x B, survive x m, base / factor). Floored at base - B and, unpinned and before or at
+ * a major, at (slot_live + free_bytes) / k. Capped at cap - B, but not below base / factor. */
+static void sprout_gc_set_budget(int gen_on, int minor, int next_major) {
+  const double base = (double)g_gc_base_bytes;
+  const double b = (double)g_gc_live_scanned + g_gc_unscanned_weight * (double)g_gc_live_unscanned;
+  double budget;
+  int floor_on;
+  if (gen_on && !g_gc_budget_pinned) {
+    budget = g_gen.nursery_share * b;
+    const double surv = g_gen.nursery_survive * (double)g_gen.last_minor_bytes;
+    if (surv > budget) budget = surv;
+    if (base / g_gc_adapt_factor > budget) budget = base / g_gc_adapt_factor;
+    floor_on = next_major || !minor;
+  } else {
+    budget = (g_gc_adapt_factor - 1.0) * b;
+    floor_on = !g_gc_budget_pinned;
+  }
+  if (base - b > budget) budget = base - b;
+  if (floor_on) {
+    const double footprint = (double)(g_gc_slot_live + g_gc_free_bytes) / (double)g_gc_footprint_k;
+    if (footprint > budget) budget = footprint;
+  }
+  if (g_gc_adapt_cap > 0) {
+    double cap_budget = (double)g_gc_adapt_cap - b;
+    if (base / g_gc_adapt_factor > cap_budget) cap_budget = base / g_gc_adapt_factor;
+    if (budget > cap_budget) budget = cap_budget;
+  }
+  g_gc_budget_bytes = budget < 1.0 ? 1 : (long long)budget;
 }
 
 static void sprout_gc_collect(void) {
@@ -4385,6 +4528,9 @@ static void sprout_gc_collect_with_reason(const char* reason) {
   long long root_count = sprout_gc_root_count();
   long long alloc_since_gc = g_managed_alloc_since_gc;
   long long alloc_bytes = g_gc_alloc_bytes;
+  const long long budget_in_force = g_gc_budget_bytes;
+  const long long scanned_before = g_gc_live_scanned, unscanned_before = g_gc_live_unscanned;
+  const long long heap_bytes_before = scanned_before + unscanned_before + g_gc_live_corpse + alloc_bytes;
   long long swept_before = g_debug_gc_swept;
   long long walked_before = g_debug_gc_walked;
   g_gc_cycle_count++;
@@ -4402,14 +4548,14 @@ static void sprout_gc_collect_with_reason(const char* reason) {
      reaches); a major marks everything.  No sweep clears colour: a major ignores it. */
   int gen_on = g_gen.on;
   int minor = gen_on && sprout_gc_gen_choose_minor(reason);
+  long long old_before_sc = 0, old_before_un = 0;   /* the part a minor does not revisit */
+  if (minor) sprout_holes_old_part(&old_before_sc, &old_before_un);
   sprout_holes_begin(minor);
   sprout_gc_mark_roots(sprout_gc_mark_ptr);
   if (minor) sprout_gc_mark_remembered();
   sprout_gc_drain_marks();
-  /* The survivor floor's m (gc-stage2-v0 §5.5): only a minor's count is the young working set. */
-  if (minor) g_gen.last_minor_marked = g_gc_marked_count;
   if (minor && g_gen.check) sprout_gc_gen_verify();
-  int next_major = gen_on && sprout_gc_gen_record(minor);
+  if (gen_on) sprout_gc_gen_record(minor);
   long long sweep_started_us = time_now_micros();
   sprout_holes_sweep();
   if (g_holes_ap) sprout_holes_ap_end();
@@ -4424,6 +4570,16 @@ static void sprout_gc_collect_with_reason(const char* reason) {
     fflush(stderr);
     abort();
   }
+  if (gen_on) {
+    /* m, the survivor floor's input (§4.4): B after a minor less the old part of B before it. */
+    if (minor) {
+      const double m = (double)(g_gc_live_scanned - old_before_sc)
+        + g_gc_unscanned_weight * (double)(g_gc_live_unscanned - old_before_un);
+      g_gen.last_minor_bytes = m > 0.0 ? (long long)m : 0;
+    }
+    sprout_gc_gen_after_sweep(minor, old_before_sc + old_before_un, scanned_before + unscanned_before);
+  }
+  const int next_major = gen_on && g_gen.next_major;
   const int kind = !gen_on ? SPROUT_GC_KIND_OFF : !minor ? SPROUT_GC_KIND_MAJOR
                  : SPROUT_GC_KIND_MINOR_YOUNG;
 #if defined(SPROUT_GC_ALLOCTRACE)
@@ -4434,76 +4590,36 @@ static void sprout_gc_collect_with_reason(const char* reason) {
   /* O(regions); only pay for it when the line is actually printed. */
   if (g_debug_gc_enabled) arena_recount_regions();
   const char* kind_suffix = g_gc_kind_suffix[kind];
-  char holes_suffix[96];
+  char holes_suffix[128];
   if (g_debug_gc_enabled) {
-    snprintf(holes_suffix, sizeof holes_suffix, "%s start_regions=%lld", kind_suffix, start_regions);
+    snprintf(holes_suffix, sizeof holes_suffix, "%s%s%s start_regions=%lld", kind_suffix,
+             kind == SPROUT_GC_KIND_MAJOR ? " major=" : "",
+             kind != SPROUT_GC_KIND_MAJOR ? "" : g_gen.last_bad ? "bad" : "good", start_regions);
     kind_suffix = holes_suffix;
   }
-  sprout_gc_log_cycle(reason, heap_before, g_managed_heap_count, root_count, g_gc_marked_count, alloc_since_gc, g_debug_gc_swept - swept_before, elapsed_us, g_debug_gc_walked - walked_before,
-                    kind_suffix, sweep_us, alloc_bytes);
-  /* Adaptive threshold: re-base on the LIVE set after each collection so the heap
-     (hence RSS) stays proportional to live data instead of ratcheting upward
-     without bound.  The previous policy only ever GREW the threshold (x
-     adapt_factor whenever < adapt_ratio of the heap was swept), so an
-     allocation-heavy workload that kept tripping the ratio — e.g. the
-     self-hosted compiler emitting its own ~17MB of IR — drove the threshold, and
-     thus the retained garbage, up without limit (multi-GB RSS to produce a few
-     MB of output).  Targeting live*factor self-tunes: it rises for genuinely
-     live-heavy heaps (avoiding GC thrash) and falls again when the working set
-     shrinks, bounding peak RSS to ~factor x the live set.  g_gc_threshold_base
-     is the floor for small programs; the optional cap still applies.
-     NOTE: adapt_ratio survives only as the on/off switch below — the swept fraction
-     it used to name is no longer part of the decision.
-     Footprint floor: a major sweeps every held region, free slots included, and one
-     survivor keeps a region held, so `live * factor` alone can collect every few
-     thousand allocations while a large free pool stays held.
-     Damped by k, so the pool it lets the program build settles (gc-trigger-v0 §6.2). */
-  if (g_gc_adapt_ratio > 0.0) {
-    long long target;
-    int floor_on;
-    if (gen_on && !g_gc_threshold_pinned) {
-      /* With minor collections on, every collection runs the next one after a nursery of
-         allocations: a share s of the heap (gc-stage2-v0 §5.5), or c x the last minor's marked
-         set when that is larger.  The nursery is floored at base / factor and the target at the
-         base.  The footprint floor stays a lower bound before a major and at the major, whose
-         successors walk the free pool.  Minors off, or a pinned threshold, take heap x factor. */
-      double raw = g_gen.nursery_share * (double)g_managed_heap_count;
-      double surv = g_gen.nursery_survive * (double)g_gen.last_minor_marked;
-      if (surv > raw) raw = surv;
-      long long nursery = (long long)raw;
-      long long nursery_min = (long long)((double)g_gc_threshold_base / g_gc_adapt_factor);
-      if (nursery < nursery_min) nursery = nursery_min;
-      target = g_managed_heap_count + nursery;
-      floor_on = next_major || !minor;
-    } else {
-      target = (long long)((double)g_managed_heap_count * g_gc_adapt_factor);
-      floor_on = !g_gc_threshold_pinned;
-    }
-    if (target < g_gc_threshold_base) target = g_gc_threshold_base;
-    if (floor_on) {
-      long long footprint_floor = g_managed_heap_count
-        + (g_managed_heap_count + g_gc_free_slots) / g_gc_footprint_k;
-      if (target < footprint_floor) target = footprint_floor;
-    }
-    if (g_gc_adapt_cap > 0 && target > g_gc_adapt_cap) target = g_gc_adapt_cap;
-    g_gc_threshold = target;
-  }
+  sprout_gc_log_cycle(reason, budget_in_force, heap_before, g_managed_heap_count, root_count, g_gc_marked_count, alloc_since_gc, g_debug_gc_swept - swept_before, elapsed_us, g_debug_gc_walked - walked_before,
+                    kind_suffix, sweep_us, alloc_bytes, heap_bytes_before);
+  if (g_gc_adapt_ratio > 0.0 && !g_gc_trigger_off) sprout_gc_set_budget(gen_on, minor, next_major);
   g_managed_alloc_since_gc = 0;
   g_gc_alloc_bytes = 0;
-  /* Livelock detection: warn (or abort) when consecutive cycles sweep almost nothing. */
-  if (g_gc_livelock_action > 0 && g_gc_livelock_cycles > 0) {
-    double sweep_efficiency = heap_before > 0
-      ? (double)(heap_before - g_managed_heap_count) / (double)heap_before
-      : 1.0;
+  /* Livelock detection: warn (or abort) when consecutive cycles free almost nothing of what they
+     could (§4.4). A cycle where the unscanned bytes grew says nothing about the scanned ones. */
+  if (g_gc_livelock_action > 0 && g_gc_livelock_cycles > 0 && g_gc_live_unscanned <= unscanned_before) {
+    const double w = g_gc_unscanned_weight;
+    const double b_before = (double)scanned_before + w * (double)unscanned_before;
+    const double b_after = (double)g_gc_live_scanned + w * (double)g_gc_live_unscanned;
+    const double room = (double)alloc_bytes + b_before;
+    const double sweep_efficiency = room > 0.0 ? (room - b_after) / room : 1.0;
     if (sweep_efficiency < g_gc_livelock_ratio) {
       g_gc_consecutive_bad_cycles++;
       if (g_gc_consecutive_bad_cycles >= g_gc_livelock_cycles && !g_gc_livelock_warned) {
         fprintf(stderr,
-          "[sprout gc] livelock: %lld consecutive cycles sweeping %.1f%% < %.1f%%"
-          "; heap=%lld roots=%lld threshold=%lld\n",
+          "[sprout gc] livelock: %lld consecutive cycles freeing %.1f%% < %.1f%%"
+          "; heap_bytes=%lld roots=%lld budget_bytes=%lld"
+          " (live unscanned data counts toward the budget at SPROUT_GC_UNSCANNED_WEIGHT=%g)\n",
           g_gc_consecutive_bad_cycles,
           sweep_efficiency * 100.0, g_gc_livelock_ratio * 100.0,
-          g_managed_heap_count, root_count, g_gc_threshold);
+          g_gc_live_scanned + g_gc_live_unscanned + g_gc_live_corpse, root_count, g_gc_budget_bytes, w);
         g_gc_livelock_warned = 1;
         if (g_gc_livelock_action == 2) {
           fprintf(stderr, "[sprout gc] livelock: aborting (SPROUT_GC_LIVELOCK_ACTION=abort)\n");
@@ -4633,7 +4749,7 @@ long long int_to_string(long long value) {
   char buf[32];
   int written = snprintf(buf, sizeof(buf), "%lld", value);
   if (written < 0) sprout_fail("int_to_string: formatting failed");
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   return sprout_str_word(sprout_str_dup_slice(buf, (size_t)written, "int_to_string: out of memory"));
 }
 /* Append ".0" when a "%g" rendering came out as a bare integer, so a Double never reads back
@@ -4699,7 +4815,7 @@ long long double_to_string(long long bits) {
     if (end != buf && *end == '\0' && back == d) break;
   }
   written = append_dot_zero_if_bare_int(buf, written, sizeof(buf));
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   return sprout_str_word(sprout_str_dup_slice(buf, (size_t)written, "double_to_string: out of memory"));
 }
 /* env_get_bytes: the raw bytes of an environment value, as Bytes, or Nothing when the name is
@@ -5814,7 +5930,7 @@ static long long term_key_utf8(int lead, int from_tty) {
   if (!ok || !utf8_valid(buf, len)) {
     return sprout_interned_word(k_term_replacement);
   }
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   return sprout_str_word(sprout_str_dup_slice((const char*)buf, len, "term_read_key: out of memory"));
 }
 
@@ -5913,7 +6029,7 @@ long long term_read_key(void) {
   if (ch >= 0x80) return term_key_utf8(ch, 0);
   /* Heap-allocate a fresh String per keypress so a retained result never
    * mutates under the caller on the next call (the old static-buffer aliasing). */
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   char c = (char)ch;
   return sprout_str_word(sprout_str_dup_slice(&c, 1, "term_read_key: out of memory"));
 }
@@ -7814,10 +7930,10 @@ long long str_concat(long long left_i, long long right_i) {
   size_t right_len = strlen(right);
   SPROUT_HANDLE(h_left, left_i);
   SPROUT_HANDLE(h_right, right_i);
-  sprout_gc_maybe_collect_threshold();
+  size_t total_len = left_len + right_len;
+  sprout_gc_maybe_collect_threshold(sprout_slot_charge(total_len + 1));
   const char* left_now = (const char*)(uintptr_t)sprout_handle_get(h_left);
   const char* right_now = (const char*)(uintptr_t)sprout_handle_get(h_right);
-  size_t total_len = left_len + right_len;
   SproutStr out = sprout_str_alloc(total_len, "str_concat: out of memory");
   memcpy(out.hdr_p, left_now, left_len);
   memcpy(out.hdr_p + left_len, right_now, right_len);
@@ -7858,7 +7974,7 @@ static long long sprout_str_join_list(long long list_handle, char sep, const Spr
     cur = sprout_field(cur, 1);
   }
   SPROUT_HANDLE(h_list, list_handle);
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(sprout_slot_charge(total + 1));
   SproutStr out = sprout_str_alloc(total, msgs->oom);
   size_t pos = 0;
   cur = sprout_handle_get(h_list);
@@ -7999,7 +8115,7 @@ long long str_slice(long long s_i, long long start, long long count) {
     taken++;
   }
   size_t take = end_byte - start_byte;
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(sprout_slot_charge(take + 1));
   const char* slice_now = (const char*)(uintptr_t)sprout_handle_get(h_s);
   return sprout_str_word(sprout_str_dup_slice(slice_now + start_byte, take, "str_slice: out of memory"));
 }
@@ -8075,7 +8191,7 @@ long long str_slice_bytes(long long s_i, long long byte_start, long long byte_le
     sprout_fail("str_slice_bytes: byte_start splits a UTF-8 codepoint");
   if (bs + bl < total && ((unsigned char)s[bs + bl] & 0xC0) == 0x80)
     sprout_fail("str_slice_bytes: byte_start+byte_len splits a UTF-8 codepoint");
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(sprout_slot_charge(bl + 1));
   const char* slice_now = (const char*)(uintptr_t)sprout_handle_get(h_s);
   return sprout_str_word(sprout_str_dup_slice(slice_now + bs, bl, "str_slice_bytes: out of memory"));
 }
@@ -8358,7 +8474,7 @@ long long regex_replace_all_literal(long long pattern_i, long long replacement_i
   SPROUT_HANDLE(h_pattern, pattern_i);
   SPROUT_HANDLE(h_replacement, replacement_i);
   SPROUT_HANDLE(h_text, text_i);
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   const char* pattern_now = sprout_str_of_word(sprout_handle_get(h_pattern)).hdr_p;
   const char* replacement_now = sprout_str_of_word(sprout_handle_get(h_replacement)).hdr_p;
   const char* text_now = sprout_str_of_word(sprout_handle_get(h_text)).hdr_p;
@@ -8415,7 +8531,7 @@ long long regex_replace_all_literal(long long pattern_i, long long replacement_i
 long long regex_escape(long long raw_i) {
   if (raw_i == 0) sprout_fail("regex_escape: null input");
   SPROUT_HANDLE(h_raw, raw_i);
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   const char* raw_now = sprout_str_of_word(sprout_handle_get(h_raw)).hdr_p;
   ByteBuf out;
   buf_init(&out);
@@ -8466,7 +8582,7 @@ long long char_to_string(long long ch) {
     buf[2] = (char)(0x80 | ((cp >> 6) & 0x3f));
     buf[3] = (char)(0x80 | (cp & 0x3f)); len = 4;
   }
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   return sprout_str_word(sprout_str_dup_slice(buf, len, "char_to_string: out of memory"));
 }
 
@@ -8736,7 +8852,7 @@ static long long http_err_text(long long ctor_tag, const char* payload) {
  * payload) and then freed here, so callers hand it over and do not free it themselves. */
 static long long http_ok_response(long long status, char* headers, char* body, size_t body_len) {
   SPROUT_HANDLE(h_headers, sprout_str_word(sprout_str_register(headers, "http_request: out of memory")));
-  BytesVal* body_val = sprout_alloc_bytes_val("http_request: out of memory");
+  BytesVal* body_val = sprout_alloc_bytes_val((long long)body_len, "http_request: out of memory");
   sprout_bytes_set_data(body_val, sprout_alloc_bytes_data(body_len, "http_request: out of memory"), body_len);
   if (body_len > 0) memcpy(body_val->data, body, body_len);
   free(body);
@@ -8911,7 +9027,7 @@ static void json_append_value(ByteBuf* out, long long value) {
 
 long long json_stringify(long long value) {
   SPROUT_HANDLE(h_value, value);
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   ByteBuf out;
   buf_init(&out);
   json_append_value(&out, sprout_handle_get(h_value));
@@ -10666,7 +10782,7 @@ long long bytes_slice(long long bytes_h, long long start, long long count) {
   size_t c = (size_t)count;
   if (s > value->len) s = value->len;
   if (s + c > value->len) c = value->len - s;
-  BytesVal* out = sprout_alloc_bytes_val("bytes_slice: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val((long long)c, "bytes_slice: out of memory");
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(c, "bytes_slice: out of memory"), c);
   if (c > 0) memcpy(out->data, value->data + s, c);
   SPROUT_GC_POP_LOCALS(1);
@@ -10681,8 +10797,8 @@ long long bytes_append(long long left_h, long long right_h) {
   BytesVal* left = (BytesVal*)(uintptr_t)left_h;
   BytesVal* right = (BytesVal*)(uintptr_t)right_h;
   if (left == NULL || right == NULL) sprout_fail("bytes_append: null bytes");
-  BytesVal* out = sprout_alloc_bytes_val("bytes_append: out of memory");
   size_t total = left->len + right->len;
+  BytesVal* out = sprout_alloc_bytes_val((long long)total, "bytes_append: out of memory");
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(total, "bytes_append: out of memory"), total);
   if (left->len > 0) memcpy(out->data, left->data, left->len);
   if (right->len > 0) memcpy(out->data + left->len, right->data, right->len);
@@ -10692,7 +10808,7 @@ long long bytes_append(long long left_h, long long right_h) {
 
 long long bytes_singleton(long long value) {
   if (value < 0 || value > 255) sprout_fail("bytes_singleton: byte out of range");
-  BytesVal* out = sprout_alloc_bytes_val("bytes_singleton: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val(1, "bytes_singleton: out of memory");
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(1, "bytes_singleton: out of memory"), 1);
   out->data[0] = (unsigned char)value;
   return sprout_ptr_word(out);
@@ -10725,7 +10841,7 @@ long long bytes_from_utf8(long long raw_val) {
   SPROUT_GC_PUSH_I64_LOCAL(rooted_raw);
   const char* raw = sprout_str_of_word(raw_val).hdr_p;
   size_t len = sprout_cstr_byte_len(raw);
-  BytesVal* out = sprout_alloc_bytes_val("bytes_from_utf8: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val((long long)len, "bytes_from_utf8: out of memory");
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(len, "bytes_from_utf8: out of memory"), len);
   if (len > 0) memcpy(out->data, raw, len);
   SPROUT_GC_POP_LOCALS(1);
@@ -10800,6 +10916,7 @@ long long bytes_to_utf8(long long bytes_h) {
     return out;
   }
   size_t vlen = value->len;
+  sprout_gc_maybe_collect_threshold(sprout_slot_charge(vlen + 1));   /* `bytes_h` is rooted above */
   SproutStr out = sprout_str_alloc(vlen, "bytes_to_utf8: out of memory");
   if (vlen > 0) memcpy(out.hdr_p, value->data, vlen);
   out.hdr_p[vlen] = '\0';
@@ -10810,7 +10927,7 @@ long long bytes_to_utf8(long long bytes_h) {
 }
 
 static BytesVal* bytes_from_chunk_bytes(const unsigned char* data, size_t len, const char* ctx) {
-  BytesVal* out = sprout_alloc_bytes_val(ctx);
+  BytesVal* out = sprout_alloc_bytes_val((long long)len, ctx);
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(len, ctx), len);
   if (len > 0) memcpy(out->data, data, len);
   return out;
@@ -10826,7 +10943,7 @@ static long long sprout_just_bytes(const unsigned char* data, size_t len, const 
 }
 
 static BuilderVal* builder_alloc(size_t len, size_t count) {
-  BuilderVal* out = sprout_alloc_builder_val("bytes_builder: out of memory");
+  BuilderVal* out = sprout_alloc_builder_val((long long)(count * sizeof(BytesVal*)), "bytes_builder: out of memory");
   out->len = len;
   sprout_builder_set_chunks(out, sprout_alloc_builder_chunks(count, "bytes_builder: out of memory"), count);
   return out;
@@ -10909,7 +11026,7 @@ long long bytes_builder_build(long long builder_h) {
   SPROUT_GC_PUSH_I64_LOCAL(rooted_builder);
   BuilderVal* value = (BuilderVal*)(uintptr_t)builder_h;
   if (value == NULL) sprout_fail("bytes_builder_build: null builder");
-  BytesVal* out = sprout_alloc_bytes_val("bytes_builder_build: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val((long long)value->len, "bytes_builder_build: out of memory");
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(value->len, "bytes_builder_build: out of memory"), value->len);
   size_t offset = 0;
   for (size_t i = 0; i < value->count; i++) {
@@ -11262,7 +11379,7 @@ long long crypto_base64_encode(long long bytes_h) {
   SPROUT_GC_PUSH_I64_LOCAL(rooted_bytes_h);
   BytesVal* value = (BytesVal*)(uintptr_t)rooted_bytes_h;
   if (value == NULL) sprout_fail("crypto_base64_encode: null bytes");
-  sprout_gc_maybe_collect_threshold();
+  sprout_gc_maybe_collect_threshold(0);
   char* plain = base64_encode_bytes(value->data, value->len);
   if (plain == NULL) sprout_fail("crypto_base64_encode: out of memory");
   size_t plain_len = strlen(plain);
@@ -11281,7 +11398,7 @@ long long crypto_base64_decode(long long raw_val) {
   if (!base64_decode_bytes(raw, &data, &len, &err)) {
     return crypto_err1(SPROUT_TAG(stdlib$crypto$Base64DecodeError), err);
   }
-  BytesVal* out = sprout_alloc_bytes_val("crypto_base64_decode: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val(0, "crypto_base64_decode: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
   sprout_bytes_set_data(out, len == 0 ? NULL : data, len);
   long long result = sprout_make1(SPROUT_TAG(Ok), sprout_ptr_word(out));
@@ -11301,7 +11418,7 @@ long long crypto_bytes_xor(long long left_h, long long right_h) {
     SPROUT_GC_POP_LOCALS(2);
     return crypto_err2(SPROUT_TAG(stdlib$crypto$BytesXorLengthMismatch), (long long)left->len, (long long)right->len);
   }
-  BytesVal* out = sprout_alloc_bytes_val("crypto_bytes_xor: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val((long long)left->len, "crypto_bytes_xor: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(left->len, "crypto_bytes_xor: out of memory"), left->len);
   for (size_t i = 0; i < out->len; i++) out->data[i] = left->data[i] ^ right->data[i];
@@ -11315,7 +11432,7 @@ long long crypto_random_bytes(long long count) {
     return crypto_err1(SPROUT_TAG(stdlib$crypto$CryptoInvalidArgument), "count must be >= 0");
   }
   size_t len = (size_t)count;
-  BytesVal* out = sprout_alloc_bytes_val("crypto_random_bytes: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val(count, "crypto_random_bytes: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(len, "crypto_random_bytes: out of memory"), len);
   if (len > 0) {
@@ -11779,7 +11896,7 @@ long long tcp_read_exact(long long conn, long long count) {
       "count must be 1"
     );
   }
-  BytesVal* out = sprout_alloc_bytes_val("tcp_read_exact: out of memory");
+  BytesVal* out = sprout_alloc_bytes_val(1, "tcp_read_exact: out of memory");
   SPROUT_GC_PUSH_PTR_LOCAL(out);
   sprout_bytes_set_data(out, sprout_alloc_bytes_data(1, "tcp_read_exact: out of memory"), 1);
   for (;;) {

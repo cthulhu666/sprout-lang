@@ -118,7 +118,7 @@ fn main() -> Unit !{IO} =
 
     # Regression: GC rooting hole in emit_binary string comparison path.
     # lv and rv were unrooted when coerce_value triggered GC (string_concat_many
-    # in emit_template). Under SPROUT_GC_THRESHOLD=1 this crashes or gives wrong results.
+    # in emit_template). Under SPROUT_GC_THRESHOLD=1B this crashes or gives wrong results.
     check_true("str == eq", "hello" == "hello"),
     check_false("str == ne", "hello" == "world"),
     check_true("str != ne", "hello" != "world"),

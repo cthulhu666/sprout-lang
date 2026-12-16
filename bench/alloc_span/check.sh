@@ -7,7 +7,7 @@ D="$(cd "$(dirname "$0")" && pwd)"
 R="$(cd "$D/../.." && pwd)"
 W="${ALLOC_SPAN_WORK:-${TMPDIR:-/tmp}/alloc_span}"
 cd $R
-OFF="SPROUT_GC_DISABLE=1 SPROUT_GC_THRESHOLD=4000000000000000000 SPROUT_GC_ARENA_MB=65536"
+OFF="SPROUT_GC_DISABLE=1 SPROUT_GC_THRESHOLD=0 SPROUT_GC_ARENA_MB=65536"
 args() { [ $1 = cd ] && echo "--emit-ir stdlib stdlib/compiler/compile_driver.sprout"; }
 O=$W/logs/check; mkdir -p $O
 for w in ${@:-nq bench json cd}; do
