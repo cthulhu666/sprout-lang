@@ -318,8 +318,8 @@ static long long g_gc_old_scanned = 0, g_gc_old_unscanned = 0;
 static long long g_gc_budget_bytes = SPROUT_GC_DEFAULT_BASE_BYTES;
 /* Smallest budget base: the default, or SPROUT_GC_THRESHOLD when set. */
 static long long g_gc_base_bytes = SPROUT_GC_DEFAULT_BASE_BYTES;
-/* Set by SPROUT_GC_THRESHOLD: the footprint floor and the nursery rule are off, so the variable
-   keeps forcing collections at the rate it names (docs/gc-trigger-v0.md §12 Q5). */
+/* Set by SPROUT_GC_THRESHOLD: the footprint floor and the nursery rule are off. The budget still
+   grows with live data (sprout_gc_set_budget); SPROUT_GC_ADAPT_RATIO=0 freezes it at the base. */
 static int g_gc_budget_pinned = 0;
 /* SPROUT_GC_THRESHOLD=0 or off: only the exit collection runs, and the policy leaves the budget at 0. */
 static int g_gc_trigger_off = 0;
@@ -550,8 +550,9 @@ static void sprout_debug_gc_maybe_enable(void) {
 }
 
 /* Parses the size variable `name`: a positive count with a required unit (B, KiB, MiB, GiB).
- * Returns 0 for unset or empty, or for 0/off/false, and 1 with *out set otherwise. A bare number
- * or anything else fails at startup; `zero_means` ends the message (docs/gc-byte-trigger-v0.md §7). */
+ * Returns 0 for unset or empty, for 0/off/false, or for a zero with a unit (0B, 0MiB), and 1 with
+ * *out set otherwise. A bare number or anything else fails at startup; `zero_means` ends the
+ * message (docs/gc-byte-trigger-v0.md §7). */
 static int sprout_gc_parse_size_env(const char* name, const char* zero_means, long long* out) {
   const char* raw = getenv(name);
   if (raw == NULL || raw[0] == '\0') return 0;
@@ -561,12 +562,13 @@ static int sprout_gc_parse_size_env(const char* name, const char* zero_means, lo
   errno = 0;
   const long long n = strtoll(raw, &end, 10);
   long long unit = 0;
-  if (end != raw && n > 0 && errno == 0) {
+  if (end != raw && n >= 0 && errno == 0) {
     if (strcmp(end, "B") == 0) unit = 1;
     else if (strcmp(end, "KiB") == 0) unit = 1LL << 10;
     else if (strcmp(end, "MiB") == 0) unit = 1LL << 20;
     else if (strcmp(end, "GiB") == 0) unit = 1LL << 30;
   }
+  if (unit > 0 && n == 0) return 0;
   if (unit > 0 && n <= LLONG_MAX / unit) {
     *out = n * unit;
     return 1;
@@ -3175,10 +3177,20 @@ static unsigned char* sprout_alloc_bytes_data(size_t count, const char* ctx) {
   return count == 0 ? NULL : (unsigned char*)sprout_alloc_counted(&g_debug_alloc_bytes, count, ctx);
 }
 
-/* `pending` is the chunk table the caller will attach through sprout_builder_set_chunks. */
+/* The single write site of a Builder chunk table and its count. The byte charge for the table
+ * lands here (docs/gc-byte-trigger-v0.md §4.3). */
+static void sprout_builder_set_chunks(BuilderVal* b, BytesVal** chunks, size_t count) {
+  b->chunks = chunks;
+  b->count = count;
+  g_gc_alloc_bytes += (long long)(count * sizeof(BytesVal*));
+}
+
+/* `pending` is the chunk table the caller will attach through sprout_builder_set_chunks. The
+ * owner starts with no table, so a sweep before the attach does not free a dead slot's pointer. */
 static BuilderVal* sprout_alloc_builder_val(long long pending, const char* ctx) {
   sprout_gc_maybe_collect_threshold(pending);
   BuilderVal* out = (BuilderVal*)sprout_gc_alloc_block(SPROUT_HEAP_BUILDER, 0, sizeof(BuilderVal), ctx);
+  sprout_builder_set_chunks(out, NULL, 0);
   if (g_debug_alloc_enabled) g_debug_alloc_builder++;
   sprout_holes_note_buffer(out);
   return out;
@@ -3186,14 +3198,6 @@ static BuilderVal* sprout_alloc_builder_val(long long pending, const char* ctx) 
 
 static BytesVal** sprout_alloc_builder_chunks(size_t count, const char* ctx) {
   return count == 0 ? NULL : (BytesVal**)sprout_alloc_counted(&g_debug_alloc_builder, count * sizeof(BytesVal*), ctx);
-}
-
-/* The single write site of a Builder chunk table and its count. The byte charge for the table
- * lands here (docs/gc-byte-trigger-v0.md §4.3). */
-static void sprout_builder_set_chunks(BuilderVal* b, BytesVal** chunks, size_t count) {
-  b->chunks = chunks;
-  b->count = count;
-  g_gc_alloc_bytes += (long long)(count * sizeof(BytesVal*));
 }
 
 long long ref_new(long long value) {
