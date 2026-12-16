@@ -369,7 +369,7 @@ gc-trigger-v0 §6.5.
 macOS arm64, `-O2`, the shipped defaults (base 1 MiB, weight 0.1) against `origin/master`'s runtime
 (the object trigger). One IR per workload linked against both runtimes, nothing pinned, 7 runs
 interleaved, medians; collections, minors, majors and GC ms from `SPROUT_DEBUG_GC=1` runs (5 of the
-7). Neither arm carries the batched region release of #1039. `bench/gc_trigger/measure.sh`. Memory is
+7). Both arms carry the batched region release of #1039. `bench/gc_trigger/measure.sh`. Memory is
 the peak footprint (`time -l`), not max RSS, which swings with libmalloc's lazy `MADV_FREE`.
 Columns are master → branch.
 
@@ -377,10 +377,10 @@ Columns are master → branch.
 
 | Row | wall s | footprint MiB | collections | GC ms |
 |---|---|---|---|---|
-| `churn_bytes`: 300 × 1 MB `Bytes` | 0.16 → 0.03 | 391.6 → 4.6 | 1 → 600 | 19 → 2 |
-| `churn_string`: 300 × 1 MB `String` | 0.10 → 0.02 | 410.3 → 7.7 | 1 → 600 | 15 → 0 |
-| `churn_builder`: 10,000 `builder_append` | 0.07 → 0.04 | 122.5 → 5.4 | 5 → 501 | 15 → 13 |
-| `churn_vec`: out-of-line vectors grown and dropped | 0.20 → 0.14 | 428.3 → 11.1 | 0 → 60 | 0 → 5 |
+| `churn_bytes`: 300 × 1 MB `Bytes` | 0.10 → 0.03 | 391.9 → 7.3 | 1 → 600 | 25 → 2 |
+| `churn_string`: 300 × 1 MB `String` | 0.09 → 0.02 | 410.4 → 4.8 | 1 → 600 | 11 → 0 |
+| `churn_builder`: 10,000 `builder_append` | 0.11 → 0.04 | 128.8 → 7.4 | 5 → 501 | 21 → 14 |
+| `churn_vec`: out-of-line vectors grown and dropped | 0.16 → 0.12 | 415.8 → 10.6 | 0 → 60 | 0 → 4 |
 
 `just gc-bytes-check` bounds each row at 64 MiB (docs/gates.md §Byte trigger repros).
 
@@ -388,44 +388,47 @@ Columns are master → branch.
 
 | Row | wall s | footprint MiB | collections | GC ms |
 |---|---|---|---|---|
-| `big_live`: 64 MiB `Bytes` + churn | 0.07 → 0.09 | 67.1 → 81.1 | 1,467 → 26 | 1 → 7 |
-| `big_live_string` | 0.07 → 0.09 | 69.5 → 81.4 | 1,197 → 28 | 3 → 4 |
-| `accumulate_256m` | 0.04 → 0.04 | 259.4 → 259.5 | 2 → 46 | 0 → 0 |
-| `accumulate_1g` | 0.14 → 0.14 | 1,029.2 → 1,029.2 | 3 → 61 | 0 → 1 |
-| `window` | 0.09 → 0.05 | 139.1 → 124.2 | 222 → 30 | 4 → 5 |
-| `many_strings` | 0.83 → 0.84 | 109.2 → 82.1 | 25 → 119 | 314 → 444 |
-| `nqueens` | 1.21 → 1.18 | 3.2 → 3.8 | 8,297 → 3,552 | 24 → 17 |
-| `gc_roots` | 0.48 → 0.49 | 3.0 → 4.0 | 4,806 → 561 | 5 → 3 |
-| `http_log` | 6.22 → 6.60 | 3.1 → 4.3 | 49,882 → 5,948 | 202 → 343 |
-| `math` | 0.17 → 0.17 | 2.7 → 2.7 | 0 → 0 | 0 → 0 |
-| `digit` | 0.39 → 0.36 | 5.6 → 6.6 | 54 → 10 | 2 → 1 |
-| `rotate_classes` | 0.93 → 0.85 | 5.9 → 4.2 | 12,397 → 3,896 | 66 → 32 |
-| `mutvec_int`: 8 MB live `MutVec Int` | 0.06 → 0.07 | 10.5 → 12.0 | 1,467 → 236 | 1 → 1 |
-| `mutvec_list`: ~3M live objects | 0.16 → 0.14 | 201.3 → 201.0 | 8 → 4 | 88 → 52 |
-| `compiler`: `ast_to_ir` emit | 2.16 → 2.12 | 103.8 → 100.0 | 107 → 114 | 255 → 237 |
+| `big_live`: 64 MiB `Bytes` + churn | 0.06 → 0.07 | 66.9 → 80.4 | 1,467 → 26 | 1 → 2 |
+| `big_live_string` | 0.07 → 0.08 | 69.6 → 81.2 | 1,197 → 28 | 3 → 4 |
+| `accumulate_256m` | 0.04 → 0.04 | 259.4 → 259.3 | 2 → 46 | 0 → 0 |
+| `accumulate_1g` | 0.12 → 0.13 | 1,029.0 → 1,028.9 | 3 → 61 | 0 → 1 |
+| `window` | 0.04 → 0.04 | 131.1 → 124.3 | 222 → 30 | 3 → 3 |
+| `many_strings` | 0.51 → 0.64 | 104.7 → 81.2 | 25 → 119 | 22 → 45 |
+| `nqueens` | 1.23 → 1.20 | 3.3 → 4.0 | 8,297 → 3,552 | 25 → 17 |
+| `gc_roots` | 0.48 → 0.49 | 3.1 → 4.0 | 4,806 → 561 | 7 → 3 |
+| `http_log` | 6.78 → 8.19 | 3.4 → 4.3 | 49,846 → 5,961 | 241 → 354 |
+| `math` | 0.27 → 0.23 | 3.3 → 3.4 | 0 → 0 | 0 → 0 |
+| `digit` | 0.51 → 0.48 | 5.7 → 6.8 | 54 → 10 | 3 → 2 |
+| `rotate_classes` | 1.18 → 1.32 | 6.0 → 4.9 | 12,397 → 3,896 | 87 → 57 |
+| `mutvec_int`: 8 MB live `MutVec Int` | 0.07 → 0.07 | 10.8 → 12.2 | 1,467 → 236 | 1 → 1 |
+| `mutvec_list`: ~3M live objects | 0.16 → 0.13 | 201.6 → 201.0 | 8 → 4 | 80 → 49 |
+| `compiler`: `ast_to_ir` emit | 1.94 → 2.13 | 102.6 → 99.5 | 107 → 114 | 239 → 265 |
 
 The two big-`MutVec` rows over-collected on master (1,467 re-scans of an 8 MB array) and no longer
 do. Game scenes (`galaxy`, `system`), measured at a 512 KiB base and weight 0: collections −79% and
 −80%, GC ms −76% and −79%. Not re-run at the shipped defaults.
 
 **Regressions that remain.**
-- **Footprint of small programs** is +0.6 to +1.2 MiB (`nqueens` +19%, `gc_roots` +33%, `http_log`
-  +39%, `digit` +18%): the 1 MiB base lets a megabyte of garbage sit before the first collection.
-- **One large live buffer** costs +14 MiB on a 64 MiB buffer (+21%) and 20 ms of wall on a 70 ms
-  program, GC 1 → 7 ms: the weight's price (§4.4).
-- **`http_log` GC time** is +69% on macOS (202 → 343 ms) for 8× fewer collections, wall +6%. The
-  sweep's `free` of the dead buffers costs more per buffer in larger batches; Linux does not show it
-  (278 ms against 293). `BACKLOG.md` "macOS `free()` cost in `sprout_holes_sweep_buffers`".
-- **`many_strings` GC time** is +41% here (314 → 444 ms) at equal wall. The batched region release of
-  #1039 takes it to 21 → 33 ms on both arms.
-- **`test_gc_builder_churn`** runs +1% instructions against master at 1 MiB (738 M against 729 M,
-  7 runs; master's spread is 698 to 806). It is 502 collections each marking the live chunk table
+- **Footprint of small programs** is +0.7 to +1.4 MiB (`nqueens` +21%, `gc_roots` +29%, `http_log`
+  +26%, `digit` +19%, `mutvec_int` +13%): the 1 MiB base lets a megabyte of garbage sit before the
+  first collection.
+- **One large live buffer** costs +13.5 MiB on a 64 MiB buffer (+20%) and 10 ms of wall on a 60 ms
+  program, GC 1 → 2 ms: the weight's price (§4.4).
+- **`http_log` GC time** is +47% on macOS (241 → 354 ms) for 8× fewer collections, wall +21%
+  (spread 6.2 to 13.9 s on master, 6.7 to 13.0 on the branch). The sweep's `free` of the dead
+  buffers costs more per buffer in larger batches; Linux does not show it (278 ms against 293).
+  `BACKLOG.md` "macOS `free()` cost in `sprout_holes_sweep_buffers`".
+- **`many_strings` GC time** is +105% (22 → 45 ms) for 4.8× the collections, wall +25% (spread 0.42
+  to 1.19 s on master, 0.40 to 0.76 on the branch).
+- **`test_gc_builder_churn`** runs +4% instructions against master at 1 MiB (735 M against 708 M,
+  7 runs; master's spread is 655 to 779). It is 502 collections each marking the live chunk table
   (`BACKLOG.md` `bytes_builder_append`).
-- **Minors off** (`SPROUT_GC_MINOR=0`, not the default), 7 runs: `compiler` wall +20% (1.83 → 2.19 s)
-  and GC +22%; `rotate_classes` wall +6% with 36% fewer collections but GC ms +14%; `nqueens` wall
-  +7%, footprint +26%; `many_strings` wall +61% (0.84 → 1.35 s, spread 0.75 to 1.40 on the branch);
-  `window` footprint +8%. Master's own spread on `compiler` is 1.75 to 3.16 s, so the wall figures
-  carry the load of the machine; GC ms and collections do not.
+- **`compiler`** reads GC +11% (239 → 265 ms) and wall +10%, both inside run spread.
+- **Minors off** (`SPROUT_GC_MINOR=0`, not the default), 7 runs: `compiler` wall +14% (1.91 → 2.17 s)
+  and GC +30% (470 → 611 ms); `rotate_classes` wall +17% with 37% fewer collections but GC ms +41%
+  (211 → 296); `nqueens` footprint +17%; `many_strings` wall +58% (0.40 → 0.63 s, spread 0.40 to
+  0.75 on the branch) and GC +29%; `window` footprint +8%. GC ms and collections carry less of the
+  machine's load than wall does.
 
 ### 5.3 The base and the weight
 
@@ -448,7 +451,8 @@ defaults it runs 61.
 
 ### 5.6 Caveats
 
-- Other jobs shared the machine (load average 7 to 11 on 11 cores). Wall times carry it, so a
+- Other jobs shared the machine (load average 7 to 12 on 11 cores). The defect rows' footprint
+  swings with it: `churn_bytes` branch runs read 4.6 to 17.1 MiB. Wall times carry it, so a
   conclusion rests on collections, GC ms and instructions where they exist, and on medians of 7 to 11.
 - macOS footprint is not Linux RSS. The Linux numbers in this document are RSS from the
   `just linux-smoke` image; the sweeps in §4.4 were taken on macOS and the Linux base sweep (RSS)

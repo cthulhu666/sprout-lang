@@ -747,8 +747,8 @@ Legend:
   Until then, `bytes.builder_concat` (pairwise merge, O(k log k)) is the workaround every chunked
   reader uses; `bigint.builder_of_mag` and `hex` still hand-roll the same halving.
   `test_gc_builder_churn` (10,000 appends, 400 MiB of tables): ~500 collections each mark the live
-  table's ≤10,000 chunks (`sample`: `gc_mark_enqueue_holes`), +1% instructions against master at the
-  1 MiB base, +43–55% at 512 KiB, −25% at 4 MiB.
+  table's ≤10,000 chunks (`sample`: `gc_mark_enqueue_holes`), +4% instructions against master at the
+  1 MiB base (inside master's spread), +43–55% at 512 KiB, −25% at 4 MiB.
 
 - [ ] `P2` **`bytes.singleton` and `bytes.builder_byte` are partial**, trapping via `sprout_fail`
   on a value outside 0..255 (`bytes_singleton`, which `builder_byte` calls). `docs/guidelines.md`
@@ -2628,8 +2628,8 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   off-heap. Independent of the byte trigger; prerequisite for nothing. `docs/gc-byte-trigger-v0.md`
   §4.6.
 - [ ] `P3` **macOS `free()` cost in `sprout_holes_sweep_buffers` grows with the batch.** On
-  `http_log_middleware` (`bench/http_log_middleware/`, minors on) GC time is 239 ms on master and
-  376 ms at the 1 MiB base, in 49,846 and 5,948 collections. With minors off the sweep is 158 ms on
+  `http_log_middleware` (`bench/http_log_middleware/`, minors on) GC time is 241 ms on master and
+  354 ms at the 1 MiB base, in 49,846 and 5,961 collections. With minors off the sweep is 158 ms on
   master, 318 ms at 1 MiB, and 504 ms on master with a 64 Ki-object batch: freeing the same buffers
   in fewer, larger batches costs more. Linux does not show it (278 ms against 293). Wall time is
   within spread. Levers: free in size order, or recycle small payloads instead of calling `free`.
