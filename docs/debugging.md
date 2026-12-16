@@ -242,6 +242,11 @@ since the major before; the next then waits for the bytes the run of bad majors 
 a row mean a program that keeps what it promotes; `SPROUT_GC_UNSCANNED_WEIGHT` and the livelock
 warning are the knobs for it. See [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.4, §4.5.
 
+**Does a test collect at all?** Count the cycle lines whose `reason=` is not `atexit`: at the
+default 1 MiB budget a program that allocates under a megabyte collects only at exit, so a test
+about rooting or sweeping can pass without ever collecting. `just gc-vacuity-check` fails when a
+program in `tests/gc_vacuity.list` stops collecting before exit; add yours to the list.
+
 **`walked` is what the sweep cost, `swept` is what it bought.** `walked` counts the bitmap words
 the sweep reads: for each region it sweeps, the words below the region's bump mark, plus one per
 large region. No dead slot is visited, so it is not a count of slots, and live and free slots cost

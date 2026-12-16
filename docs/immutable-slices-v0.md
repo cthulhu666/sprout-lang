@@ -267,10 +267,10 @@ written in Sprout, since it is a representation, not a function.
 
 **GC note.** The backing is reachable only through the view's child slot, so the view must be
 rooted at every safepoint like any other managed value; `docs/compiler-internals.md`'s type-aware
-rooting rules apply unchanged. Worth flagging against `BACKLOG.md`'s open item on the
-object-count-blind GC trigger: a view is one *tiny* object pinning an arbitrarily large `malloc`
-block the trigger already cannot see, so views make that existing mis-accounting measurably worse.
-That item should be fixed first or the retention hazard compounds silently.
+rooting rules apply unchanged. A view is one *tiny* object pinning an arbitrarily large backing.
+The byte trigger ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md)) counts the backing's payload when
+it is allocated and in the live total while any view keeps it, so the pinned bytes are visible to
+the budget; they stay live until the last view dies.
 
 ## 10. Tests
 
