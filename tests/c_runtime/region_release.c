@@ -91,8 +91,8 @@ static int release(void) {
   const size_t t = g_region_count;
   const unsigned long long moved0 = g_test_region_moved, reidx0 = g_test_reindex_calls;
   sprout_gc_collect_with_reason("atexit");
-  g_gc_threshold = 0;
-  const unsigned long long moved = g_test_region_moved - moved0;
+  g_gc_budget_bytes = 0;
+  const unsigned long long moved =g_test_region_moved - moved0;
   const unsigned long long reidx = g_test_reindex_calls - reidx0;
   size_t ordinary_after = 0;
   for (size_t i = 0; i < g_region_count; i++) if (!g_regions[i].is_large) ordinary_after++;
@@ -122,7 +122,7 @@ static int release(void) {
   for (int i = 0; i < NLARGE; i++) g_large[i] = NULL;
   for (int i = 0; i < NKEEP; i++) g_small[i] = NULL;
   sprout_gc_collect_with_reason("atexit");
-  g_gc_threshold = 0;
+  g_gc_budget_bytes = 0;
   check_table("after the second release");
   check(g_region_count >= 1, "a region is reopened when every ordinary region was released");
   const long long r = ref_new(42);
@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
     setenv("SPROUT_GC_HDRCHECK", "1", 1);
   }
   sprout_set_argv(argc, argv);  /* reads the switches, as a compiled program's main does */
-  g_gc_threshold = 0;           /* only an explicit collection collects */
+  g_gc_budget_bytes = 0;        /* only an explicit collection collects */
   if (c->fn() || g_failed) return 1;
   printf("region-release-%s\n", c->name);
   return 0;
