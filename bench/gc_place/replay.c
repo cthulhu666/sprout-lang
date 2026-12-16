@@ -28,6 +28,8 @@
  *                          region is inserted or removed below it, a large one included; H is
  *                          written when that changes the region it names.  Optional: a trace
  *                          without H is replayed with the hint following the bump path only.
+ *                          A sweep's region release writes one H for the final table, not one
+ *                          per region dropped.
  *   G cycle                a collection starts (cycle number, counting from 1).
  *   E cycle kind heap_after free_slots ordinary_regions large_regions walked
  *                          that collection ends.  kind: 0 minors off, 1 major, 2 minor with the

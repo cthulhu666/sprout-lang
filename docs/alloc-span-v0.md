@@ -212,10 +212,12 @@ that fits takes the fast path. It does every write stage 1 does and skips only t
 The slow path closes the span first, serves the request as today, and after a small request
 reopens a span over the rest of the main cursor's hole (`occ_next_set` from the cursor).
 
-- **Who closes:** the slow path, `region_table_insert` and `sprout_sweep_release_regions` (they
-  move `g_regions` and the cursor's index), collection start, and the post-sweep cursor reset. A
-  close only clears `hp` and `limit`, since nothing is deferred. Today every caller of the two
-  table paths has already closed the span, so those two closes are defence against a future caller.
+- **Who closes:** the slow path, `region_table_insert` (it moves `g_regions` and the cursor's
+  index), collection start, and the post-sweep cursor reset. `sprout_sweep_release_regions` moves
+  `g_regions` only, between the last two closes; the reset then puts the cursor back. A close
+  only clears `hp` and `limit`, since nothing is deferred. Today every caller of
+  `region_table_insert` has already closed the span, so that close is defence against a future
+  caller.
 - **The region pointer** is derived from `g_hole_cur.ri` on each request, as in stage 1, not
   cached. That drops the stale-pointer premise.
 - **No span opens** under the hook modes of §5.1. `SPROUT_FL_VERIFY` keeps spans and checks every

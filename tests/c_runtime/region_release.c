@@ -7,7 +7,9 @@
  *
  *   release_plain, release_verified — half of 2000 large strings and every ordinary region but
  *                      the last die in one collection.  The table work is bounded by T, not k*T;
- *                      the table, the chunk map and the survivors agree afterwards; a second
+ *                      the table, the chunk map and the survivors agree afterwards; every
+ *                      ordinary region without a survivor is released, top-down, so the next
+ *                      chunk the arena hands out is the lowest one freed; a second
  *                      collection that frees everything reopens a region the allocator can use.
  *                      _verified sets GENCHECK, FL_VERIFY and HDRCHECK.
  */
@@ -68,15 +70,41 @@ static int release(void) {
   check(ordinary >= 3, "the small objects span several ordinary regions");
   check_table("before");
 
-  /* Odd large strings die; so do all ordinary regions but the last. */
+  /* Odd large strings die; so do all ordinary regions that hold no survivor.  Record the arena
+   * chunks of those, in table (address) order, for the free-order check below. */
   for (int i = 1; i < NLARGE; i += 2) g_large[i] = NULL;
+  const char* keep_base[NKEEP];
+  for (int i = 0; i < NKEEP; i++) keep_base[i] = region_find(g_small[i])->base;
+  size_t* dead_chunk = (size_t*)malloc(ordinary * sizeof(size_t));
+  size_t dead = 0, kept = 0;
+  for (size_t i = 0; i < g_region_count; i++) {
+    const SproutRegion* r = &g_regions[i];
+    if (r->is_large) continue;
+    int holds = 0;
+    for (int k = 0; k < NKEEP; k++) if (keep_base[k] == r->base) holds = 1;
+    if (holds) { kept++; continue; }
+    check(arena_contains(r->base), "every ordinary region sits in the arena");
+    dead_chunk[dead++] = (size_t)(r->base - g_arena_base) >> SPROUT_REGION_SHIFT;
+  }
+  check(dead >= 2 && kept >= 1, "some ordinary regions die and some survive");
+  const size_t free0 = g_chunk_free_len;
   const size_t t = g_region_count;
   const unsigned long long moved0 = g_test_region_moved, reidx0 = g_test_reindex_calls;
   sprout_gc_collect_with_reason("atexit");
   g_gc_threshold = 0;
   const unsigned long long moved = g_test_region_moved - moved0;
   const unsigned long long reidx = g_test_reindex_calls - reidx0;
-  check(g_region_count + NLARGE / 2 + (ordinary - 1) <= t, "the collection released its regions");
+  size_t ordinary_after = 0;
+  for (size_t i = 0; i < g_region_count; i++) if (!g_regions[i].is_large) ordinary_after++;
+  check(ordinary_after == kept, "every ordinary region without a survivor was released");
+  check(g_region_count + NLARGE / 2 + dead == t, "the collection released its regions");
+  /* Chunks go onto the free stack top-down, so the lowest freed chunk is on top and comes back first. */
+  check(g_chunk_free_len == free0 + dead, "each released chunk went onto the free stack");
+  for (size_t j = 0; j < dead && g_chunk_free_len == free0 + dead; j++) {
+    check(g_chunk_free[g_chunk_free_len - 1 - j] == dead_chunk[j],
+          "released chunks are freed top-down, lowest address on top");
+  }
+  free(dead_chunk);
   check(moved <= t, "the release moves at most one table's worth of entries");
   check(reidx <= 1, "the release reindexes the chunk map once");
   if (g_failed) fprintf(stderr, "T=%zu moved=%llu reindexed=%llu\n", t, moved, reidx);
