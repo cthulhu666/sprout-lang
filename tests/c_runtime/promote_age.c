@@ -303,6 +303,8 @@ static long long footprint_floor(void) {
 /* The shipped defaults, at the default K=3: minors on, s = 1.0, c = 2.0, and the rule is live. */
 static int defaults(void) {
   register_roots();
+  check(g_gc_base_bytes == 1024 * 1024, "the budget base is 1 MiB");
+  check(g_gc_unscanned_weight == 0.1, "the unscanned weight is 0.1");
   use_test_base();
   check(g_gen.on == 1, "minor collections are on");
   check(g_gen.promote_age == 3, "the promotion age is 3");
