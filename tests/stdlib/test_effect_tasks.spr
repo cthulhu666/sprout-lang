@@ -321,7 +321,7 @@ fn with_lb(k: Int) -> Int !{La, IO} =
 
 fn deep_run(k: Int) -> Int !{IO} =
   handle with_lb(k) with La
-  | opa(n) -> churn(200, 40, n)
+  | opa(n) -> churn(2000, 40, n)  # about 2.5 MB per run: collections at the 1 MiB default budget
 
 fn deep_task(k: Int, results: Ref String) -> Unit !{IO} =
   do
@@ -365,8 +365,8 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "handle inside with_timeout: completes, times out in operand, branch and masked branch", tv, "42,-1,-1,-1,505")
     assert_eq(state, "timed-out bodies were dropped before their side effects", ref_read(tlog), "")
     dv <- deep_run(3)
-    assert_eq(state, "nested masked branches with collections between, on the main task", dv, 171265)
+    assert_eq(state, "nested masked branches with collections between, on the main task", dv, 1647265)
     dres <- ref_new("")
     task.with_scope(\s -> spawn_deep(s, dres))
-    assert_eq(state, "nested masked chains of two tasks interleaving", ref_read(dres), "3=171265;2=170755;")
+    assert_eq(state, "nested masked chains of two tasks interleaving", ref_read(dres), "3=1647265;2=1646755;")
     summary(state)

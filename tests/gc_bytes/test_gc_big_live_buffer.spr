@@ -2,7 +2,9 @@ module main
 
 # One live 64 MiB `Bytes` and two million small lists of churn. The buffer is one object that no
 # collection reads. Run by `just gc-bytes-check`: peak memory must stay under live + 64 MiB, so a
-# fix must not let the churn pile up garbage beside it. docs/gc-byte-trigger-v0.md §6.
+# fix must not let the churn pile up garbage beside it. At the default weight 0.1 the budget adds
+# 0.1 x 64 = 6.4 MiB and 81 MiB is measured; weight 0.5 reads 136 and fails the bound, so the row
+# also guards the default. docs/gc-byte-trigger-v0.md §4.4, §6.
 
 import stdlib.bytes as bytes
 

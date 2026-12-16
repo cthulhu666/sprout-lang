@@ -61,8 +61,10 @@ fn main() -> Unit !{IO} =
     let empty_ints = vector_append(vector_empty(), 7)
     let empty_strs = vector_append(vector_append(vector_empty(), "one" ++ int_to_string(1)), "two")
 
-    let churned = churn(3000, 0)
-    assert_eq(state, "churn ran", churned, 6000)
+    # 40,000 iterations are about 5 MB: five collections at the 1 MiB default budget
+    # (`just gc-vacuity-check`).
+    let churned = churn(40000, 0)
+    assert_eq(state, "churn ran", churned, 80000)
 
     assert_eq(state, "set (small): changed", int_at(set_small, 1), 99)
     assert_eq(state, "set (small): source untouched", int_at(small, 1), 20)

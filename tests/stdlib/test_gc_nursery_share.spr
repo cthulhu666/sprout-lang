@@ -5,7 +5,7 @@ import stdlib.test (check_eq, run_suite)
 #
 # With minor collections on, the live list is old after three collections and a minor keeps no
 # young survivor, so the next nursery is the share of the live bytes: the garbage run allocates
-# SPROUT_GC_NURSERY_SHARE x B between collections. The live set is far over the base (512 KiB), so
+# SPROUT_GC_NURSERY_SHARE x B between collections. The live set is three times the base (1 MiB), so
 # the base does not size the nursery, which the adversary's 50 KB live set cannot show.
 #
 # KNOWN ANSWER: alloc_bytes of each minor over the scanned bytes the minor before it left is the

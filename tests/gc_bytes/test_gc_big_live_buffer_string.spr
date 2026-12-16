@@ -1,8 +1,8 @@
 module main
 
 # The `test_gc_big_live_buffer` shape with a 64 MiB `String`, which is one large region, in place
-# of the `Bytes`. Run by `just gc-bytes-check`: peak memory must stay under live + 64 MiB.
-# docs/gc-byte-trigger-v0.md §6.
+# of the `Bytes`. Run by `just gc-bytes-check`: peak memory must stay under live + 64 MiB; 81 MiB
+# is measured at the default weight 0.1 and weight 0.5 reads 136. docs/gc-byte-trigger-v0.md §6.
 
 import stdlib.string as string
 

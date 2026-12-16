@@ -27,7 +27,7 @@ fn holder(log: Ref String, tag: String) -> Unit !{IO} =
     ref_write(log, ref_read(log) ++ back_a ++ back_b ++ back_c)
 
 # The bytes allocated are what has to move: the collector fires once it has allocated its budget
-# (512 KiB by default; churn(5000) builds about 12 MB of strings), and an earlier version of
+# (1 MiB by default; churn(5000) builds about 12 MB of strings), and an earlier version of
 # this test allocated far less, so its only cycle was the one at exit —
 # after both assertions had already passed.
 fn churn(n: Int, acc: String) -> String =

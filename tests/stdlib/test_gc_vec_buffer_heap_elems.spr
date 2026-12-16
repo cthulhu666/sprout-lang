@@ -113,16 +113,18 @@ fn main() -> Unit !{IO} =
     # Collect while that tail is still free, so the sweep has to WALK it: nothing
     # below asks for its class (254), so it survives these cycles as a free slot
     # and the walk steps over it by the size in its header.
-    let churned_free = churn(2000, 0)
+    # 20,000 iterations allocate about 3 MB, so the default 1 MiB budget collects during them
+    # (7 collections here and below); `just gc-vacuity-check` fails if that stops.
+    let churned_free = churn(20000, 0)
 
     # Now take the tail back — a 504-element vector's slot is exactly its 4064
     # bytes — and make sure a vector allocated there works like any other.
     let tail_reuse = vec_from_list(labels(504, Nil))
 
     # Force collections with everything above still live.
-    let churned = churn(3000, 0)
-    assert_eq(state, "churn ran", churned, 6000)
-    assert_eq(state, "churn over the free tail ran", churned_free, 4000)
+    let churned = churn(30000, 0)
+    assert_eq(state, "churn ran", churned, 60000)
+    assert_eq(state, "churn over the free tail ran", churned_free, 40000)
 
     assert_eq(state, "inline: length", vec_length(small), 3)
     assert_eq(state, "inline: first element traced", vec_get_or(0, "?", small), "alpha")
