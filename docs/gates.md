@@ -1515,9 +1515,11 @@ run to run while its footprint stays near 11 MiB. The gate needs `/usr/bin/time`
 the two big-buffer rows, 2 × live + 64 for `test_gc_accumulate`, and 192 MiB for
 `test_gc_buffer_window` = live 64 + one streak wait up to 64 (the first major sees the live buffer
 promoted and frees nothing, so it is *bad* and the next waits for the bytes it promoted, §4.4) +
-window 4 × 8 + 32 slack; 163 to 164 MiB measured on macOS, 162.7 on Linux. The byte-blind trigger
-reads 131 to 139 on that row, under the bound, so the log check below is what separates them. The
-gate also checks the log of `test_gc_accumulate` (256 MiB read in 4,096 chunks and kept live):
+window 4 × 8 + 32 slack; 163 to 164 MiB measured on macOS, 162.7 on Linux. That row is a regression
+guard, not a defect test: the object trigger reads 131 to 139 on it, under the bound, and the log
+check below reads a field (`major=`) only the new runtime prints, so it checks the new rule's
+property, not the defect. The same holds for `test_gc_accumulate` (256 MiB read in 4,096 chunks and
+kept live; the object trigger runs 3 collections there). The gate checks its log:
 `major=bad` appears, no livelock warning, and the majors stay at or under one in 19 collections plus
 12 (37 in 651 measured; with no wait the promoted-bytes rule would run 239); and that the window
 sees at least three `major=good`. Last come the unit cases

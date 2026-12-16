@@ -5,7 +5,8 @@ module main
 # old buffers that only a major collection frees. Run by `just gc-bytes-check`: peak memory must
 # stay under 192 MiB = live 64 + one streak wait 64 (the first major is bad: it sees the live buffer
 # promoted and frees nothing) + window 4 x 8 + 32 slack; 164 measured. The log must show a good
-# major after it. docs/gc-byte-trigger-v0.md §4.4, §6.
+# major after it. A regression guard, not a defect test: the object trigger reads 131-139 here, and
+# `major=` exists only in the new runtime's log. docs/gc-byte-trigger-v0.md §4.4, §6.
 
 import stdlib.bytes as bytes
 import stdlib.list as list
