@@ -25,7 +25,8 @@
  *   major_rule     — the next major reads the bytes promoted since the last major: young
  *                    survivors do not count toward it, promoted ones do.
  *   bad_major, good_major — a major that frees under half the bytes promoted before it is bad and
- *                    the next waits for the live bytes to double; one that frees them is good.
+ *                    the next waits for that many promoted bytes, a second bad one adding its own;
+ *                    one that frees them is good and empties the streak.
  *   defaults       — the shipped defaults: K=3, share 1.0, survivor floor 2.0, nursery rule on.
  *   nursery_*      — with minors on the budget is max(base - B, s x B, c x m, base / factor), B
  *                    the live scanned bytes and m the last minor's young survivors in bytes; a
@@ -201,8 +202,9 @@ static int major_rule(void) {
   return g_failed;
 }
 
-/* A major that frees nothing of what was promoted before it is bad: the next waits for all live
- * bytes to double, even where the promoted bytes alone would ask.  K=2, a base of 4,096 bytes; the
+/* A major that frees under half the bytes promoted before it is bad: the next waits until the
+ * bytes promoted since it pass the streak, the sum of the P of the run of bad majors, even where
+ * B and the base alone would ask.  A second bad major adds its P.  K=2, a base of 4,096 bytes; the
  * Strings are large, so their bytes are unscanned and add nothing to B. */
 static int bad_major(void) {
   register_roots();
@@ -211,24 +213,47 @@ static int bad_major(void) {
   g_keep = (void*)(uintptr_t)make_str(100000);
   collect();                               /* the major */
   check(g_gen.n_major == 1 && !g_gen.last_bad, "the first major is good: nothing was promoted before it");
+  check(g_gen.streak_bytes == 0, "a good major leaves the streak empty");
   collect();                               /* minor: the Refs and the String are promoted */
   check(g_gen.next_major == 1, "the promoted bytes exceed B and the base: a major is next");
+  const long long p1 = g_gen.promoted_bytes;
   collect();                               /* the major frees nothing */
   check(g_gen.n_major == 2 && g_gen.last_bad == 1, "a major that freed none of the promoted bytes is bad");
+  check(g_gen.streak_bytes == p1, "the streak is the bytes that major promoted");
   check(g_gen.next_major == 0, "a bad major leaves no major next");
   g_keep2 = (void*)(uintptr_t)make_str(90000);
   collect();
   collect();                               /* minors: the second String is promoted */
   check(g_gen.promoted_bytes > g_gen.major_b && g_gen.promoted_bytes > g_gc_base_bytes,
         "the promoted bytes would trigger a major after a good one");
-  check(g_gen.next_major == 0, "but live bytes have not doubled, so after a bad one none is next");
+  check(g_gen.promoted_bytes <= g_gen.streak_bytes && g_gen.next_major == 0,
+        "but they do not pass the streak, so after a bad one none is next");
+  /* The wait is exactly the streak: at it no major, one byte over a major. */
+  const long long kept = g_gen.promoted_bytes;
+  const long long old_now = g_gc_old_scanned + g_gc_old_unscanned;
+  g_gen.promoted_bytes = g_gen.streak_bytes;
+  sprout_gc_gen_after_sweep(1, old_now, 0);
+  check(g_gen.next_major == 0, "promoted bytes equal to the streak ask for no major");
+  g_gen.promoted_bytes = g_gen.streak_bytes + 1;
+  sprout_gc_gen_after_sweep(1, old_now, 0);
+  check(g_gen.next_major == 1, "one byte more asks for one");
+  g_gen.promoted_bytes = kept;
+  sprout_gc_gen_after_sweep(1, old_now, 0);
+  check(g_gen.next_major == 0, "restored, no major is next");
   g_keep3 = (void*)(uintptr_t)make_str(60000);
-  collect();                               /* a minor: live now exceeds twice the live bytes at the major */
-  check(g_gen.next_major == 1, "the live bytes doubled: a major is next");
+  collect();
+  collect();                               /* minors: the third String is promoted */
+  check(g_gen.next_major == 1, "the promoted bytes passed the streak: a major is next");
+  const long long p2 = g_gen.promoted_bytes;
+  collect();                               /* the major frees nothing again */
+  check(g_gen.n_major == 3 && g_gen.last_bad == 1, "the second major is bad too");
+  check(g_gen.streak_bytes == p1 + p2, "a second bad major adds its bytes to the streak");
+  check(g_gen.next_major == 0, "and waits that much longer");
   return g_failed;
 }
 
-/* The mirror: the promoted String dies, the major frees it, and the verdict is good. */
+/* The mirror: a bad major, then a promoted String that dies; the major frees it, the verdict is
+ * good, and the streak empties, so the promoted rule alone asks again. */
 static int good_major(void) {
   register_roots();
   g_gc_base_bytes = 4096;
@@ -236,13 +261,20 @@ static int good_major(void) {
   g_keep = (void*)(uintptr_t)make_str(100000);
   collect();                               /* the major */
   collect();                               /* minor: promoted */
-  g_keep = NULL;                           /* old, and now garbage only a major frees */
-  check(g_gen.next_major == 1, "the promoted bytes make a major next");
+  collect();                               /* a bad major: the String is still held */
+  check(g_gen.n_major == 2 && g_gen.last_bad == 1 && g_gen.streak_bytes > 0, "a bad major starts a streak");
+  const long long streak = g_gen.streak_bytes;
+  g_keep2 = (void*)(uintptr_t)make_str(streak + 50000);
+  collect();
+  collect();                               /* minors: the larger String is promoted */
+  g_keep2 = NULL;                          /* old, and now garbage only a major frees */
+  check(g_gen.next_major == 1, "the promoted bytes passed the streak: a major is next");
   long long live_before = g_gc_live_scanned + g_gc_live_unscanned;
   collect();                               /* the major */
-  check(g_gen.n_major == 2 && live_before - (g_gc_live_scanned + g_gc_live_unscanned) >= 100000,
+  check(g_gen.n_major == 3 && live_before - (g_gc_live_scanned + g_gc_live_unscanned) >= (long long)streak,
         "it freed the String");
   check(g_gen.last_bad == 0, "a major that freed what was promoted is good");
+  check(g_gen.streak_bytes == 0, "and the streak is empty");
   check(g_gen.next_major == 0 && g_gen.promoted_bytes == 0, "and the promoted rule starts over");
   return g_failed;
 }
