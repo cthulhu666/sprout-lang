@@ -12,6 +12,7 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO" || exit 1
+# The recipe passes its build dir: the Linux container builds into /tmp/build, not build/.
 BIN="${SPROUT_STAGE1:-build/compile_driver_bin_stage1}"
 EXTRA=()
 [ "$(uname -s)" = Darwin ] && EXTRA=(-framework Security -framework CoreFoundation)
@@ -47,7 +48,7 @@ check_one() {
 
 check_list() { # <list> -> 0 when every program collects before exit
   local list=$1 bad=0 i=0 line src
-  local -a srcs=() pids=()
+  local -a srcs=()
   while IFS= read -r line; do
     src=${line%%#*}; src=${src//[[:space:]]/}
     [ -n "$src" ] && srcs+=("$src")
@@ -56,7 +57,6 @@ check_list() { # <list> -> 0 when every program collects before exit
   local jobs; jobs=$(bash "$REPO/scripts/test_jobs.sh")
   for src in "${srcs[@]}"; do
     ( check_one "$src" "$i" > "$TMPD/$i.res" ) &
-    pids+=($!)
     i=$((i + 1))
     (( i % jobs == 0 )) && wait
   done

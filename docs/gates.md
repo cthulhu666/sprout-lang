@@ -1548,12 +1548,13 @@ from `time -l` (bytes), Linux max RSS from `time -v` (KiB). macOS max RSS is not
 medium allocator returns freed pages lazily (`MADV_FREE`), and `test_gc_vec_churn` reads 19 to 97 MiB
 run to run while its footprint stays near 11 MiB. The gate needs `/usr/bin/time`: CI and the
 `linux-smoke` image install the `time` package. Bounds, at the default weight 0.1 and base 1 MiB: 64 MiB
-for the four churn rows (4 to 17 MiB measured on macOS, 392 to 462 on master), live + 64 for the two
+for the four churn rows (4 to 17 MiB measured on macOS and 5 to 13 on Linux, against 392 to 462 on
+macOS for master), live + 64 for the two
 big-buffer rows (81 measured: the budget adds 0.1 × 64 = 6.4 MiB; weight 0.5 reads 136 and fails, so
 the rows guard the default weight too), 2 × live + 64 for `test_gc_accumulate` (259 measured), and
 192 MiB for `test_gc_buffer_window` = live 64 + one streak wait up to 64 (the first major sees the
 live buffer promoted and frees nothing, so it is *bad* and the next waits for the bytes it promoted,
-§4.4) + window 4 × 8 + 32 slack; 124 MiB measured on macOS, 123.5 on Linux. That row is a regression
+§4.4) + window 4 × 8 + 32 slack; 124 MiB measured on macOS, 123.4 on Linux. That row is a regression
 guard, not a defect test: the object trigger reads 131 to 139 on it, under the bound, and the log
 check below reads a field (`major=`) only the new runtime prints, so it checks the new rule's
 property, not the defect. The same holds for `test_gc_accumulate` (256 MiB read in 4,096 chunks and
