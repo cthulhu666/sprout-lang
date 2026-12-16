@@ -241,16 +241,17 @@ the bad streak promoted, so after a large live promotion the overshoot is that p
 Go's heap target is `live heap + (live heap + GC roots) × GOGC / 100`, about 2× marked live at the
 default `GOGC=100` (go.dev/doc/gc-guide).
 
-Measured on the three rules, medians of interleaved runs, macOS. *Live doubles* waits until all
-live bytes double after a bad major; *none* never backs off; *streak* is the rule above.
+Measured on the three rules and on master (the object trigger), medians of interleaved runs, macOS.
+*Live doubles* waits until all live bytes double after a bad major; *none* never backs off; *streak*
+is the rule above; *master* has no promoted-bytes rule and no `major=` field.
 
-| Workload | Live doubles | None | Streak |
-|---|---|---|---|
-| accumulate 256 MiB: majors / wall | 36 / 0.05 s | 239 / 0.05 s | 37 / 0.05 s |
-| accumulate 1 GiB: majors / wall | 102 / 0.15 s | 812 / 0.31 s | 104 / 0.17 s |
-| accumulate 4 GiB: majors / wall | 172 / 0.74 s | 1,487 / 1.08 s | 173 / 0.72 s |
-| window: peak footprint MiB / majors | 187 / 26 | 107 / 31 | 163 / 27 |
-| small-record heap: major ms / wall | 658 ms / 4.55 s | 380 ms / 4.38 s | 395 ms / 4.38 s |
+| Workload | Live doubles | None | Streak | Master |
+|---|---|---|---|---|
+| accumulate 256 MiB: majors / wall | 36 / 0.05 s | 239 / 0.05 s | 37 / 0.05 s | 2 / 0.04 s |
+| accumulate 1 GiB: majors / wall | 102 / 0.15 s | 812 / 0.31 s | 104 / 0.17 s | 2 / 0.15 s |
+| accumulate 4 GiB: majors / wall | 172 / 0.74 s | 1,487 / 1.08 s | 173 / 0.72 s | 3 / 0.72 s |
+| window: peak footprint MiB / majors | 187 / 26 | 107 / 31 | 163 / 27 | 139 / 16 |
+| small-record heap: major ms / wall | 658 ms / 4.55 s | 380 ms / 4.38 s | 395 ms / 4.38 s | 992 ms / 5.12 s |
 
 On read-and-keep workloads (the accumulate rows, 3,379 collections at 4 GiB) the 19-minor backstop
 sets the major spacing: both backoff rules run one major per 19 minors, and the count grows with
@@ -362,13 +363,16 @@ Written first and confirmed red where they test the defect.
     promoted, then dropped. Dead old buffers trigger majors. The first major sees the live buffer
     promoted and frees nothing, so it is bad and the next waits for the bytes it promoted. Bound
     192 MB = live 64 + one streak wait up to 64 + window 4 × 8 + 32 slack (160 + 32); 163 to 164
-    measured on macOS (footprint) and 162.7 on Linux (RSS). The byte-blind trigger reads 131 to 139
-    on macOS and 138 on Linux, under the bound, so the discriminating check is the log: at least three
-    `major=good` lines.
-  - `test_gc_accumulate`: 256 MB read in 64 KiB chunks, kept live. Bad majors back off, there is no
-    livelock warning, and the majors stay near the 19-minor backstop's rate (37 in 651 collections,
-    against 239 for the promoted-bytes rule alone). The streak wait alone would be logarithmic in
-    the bytes kept; the backstop, which stays, makes it one major per 20 collections.
+    measured on macOS (footprint) and 162.7 on Linux (RSS). This row is a regression guard, not a
+    defect test: the object trigger reads 131 to 139 on macOS and 138 on Linux, under the bound, and
+    the byte trigger reads 163 to 164, higher. The log check (at least three `major=good` lines)
+    reads a field only the new runtime prints, so it checks the new rule's property, not the defect.
+  - `test_gc_accumulate`: 256 MB read in 64 KiB chunks, kept live. A guard on the new rule, not a
+    defect test: the object trigger runs 3 collections and 2 majors there, and prints no `major=`
+    field. Bad majors back off, there is no livelock warning, and the majors stay near the 19-minor
+    backstop's rate (37 in 651 collections, against 239 for the promoted-bytes rule alone). The streak
+    wait alone would be logarithmic in the bytes kept; the backstop, which stays, makes it one major
+    per 20 collections.
 
 **Exact-total walk under `SPROUT_GC_GENCHECK`.** Its own function, called outside the `gen_on`
 gate: the existing young-bit and young-count checks fail with minors off, so it cannot extend
