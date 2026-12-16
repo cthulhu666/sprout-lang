@@ -120,59 +120,57 @@ TSV="$OUT/results.tsv"
 # ── Workloads ────────────────────────────────────────────────────────────────────────────────
 # wl_def <name> sets W_SRC (source built to a binary, empty if none), W_DIR (cwd of the run),
 # W_CMD (argv), W_ENV (extra env; never empty, so `set -u` is happy on bash 3.2) and W_THR
-# (the `fixed` setting's SPROUT_GC_THRESHOLD, as an object count).
+# (the `fixed` setting's SPROUT_GC_THRESHOLD in bytes; empty = no fixed arm).
 #
-# Thresholds: the table was calibrated when the collector fired at an OBJECT COUNT. A fixed value
-# must clear the peak live set or it collects on every allocation: each is the default MINOR=0 run's
-# peak heap_after plus its mean alloc_since_gc, rounded, which gave about the default run's cycle
-# count or fewer. The budget is bytes now (docs/gc-byte-trigger-v0.md §4.5), so the count is
-# scaled by an average object size; re-derive the table from `heap_bytes_after` and `alloc_bytes`
-# before trusting the `fixed` arm's cycle counts. Comments: the default run's cycles and peak live
-# objects at that calibration.
-W_BYTES_PER_OBJ=32
+# Thresholds: with adaptation off the budget is the bytes allocated between collections, so each
+# value is the default MINOR=0 run's mean alloc_bytes over its collections before the exit one,
+# rounded to three digits. That gives the fixed arm about the default run's cycle count; the
+# comments are the default run's cycles at that calibration. Re-derive them when the default
+# trigger changes (a run's `[sprout gc]` lines carry alloc_bytes). Allocation is deterministic, so
+# the values hold across machines.
 BIN="$OUT/bin"
 wl_def() {
   W_SRC=""; W_DIR="$REPO"; W_ENV=("SPROUT_AB=1"); W_THR=""
   case "$1" in
     selfcompile)
       W_CMD=("$COMPILER" --emit-ir stdlib stdlib/compiler/compile_driver.sprout)
-      W_THR=2200000 ;;    # 92 cycles, peak live 1.53M
+      W_THR=38800000 ;;   # 83 cycles
     compiler_test)
       # Slowest tests/stdlib/test_*.spr importing stdlib.compiler.*, by -O2 wall time over 5 runs:
       # test_ir_codegen_match 0.54 s (19 collections), test_ir_rooting 0.45 s (50). The slower
       # test_repl_eval_link (1.2 s) spends its time in a `clang` child, so it measures no GC.
       W_SRC=tests/stdlib/test_ir_codegen_match.spr; W_CMD=("$BIN/compiler_test")
-      W_THR=4400 ;;       # 19 cycles, peak live 677
+      W_THR=1030000 ;;    # 2 cycles
     digit_recognizer)
       W_SRC=examples/digit_recognizer/recognizer.sprout; W_CMD=("$BIN/digit_recognizer")
-      W_THR=48500 ;;      # 16 cycles, peak live 26.8k
+      W_THR=1350000 ;;    # 8 cycles
     gc_roots)
       W_SRC=bench/gc_roots/gc_roots_bench.sprout; W_CMD=("$BIN/gc_roots")
-      W_THR=4100 ;;       # 5,028 cycles, peak live 72
+      W_THR=1050000 ;;    # 561 cycles
     http_log_middleware)
       W_SRC=bench/http_log_middleware/http_log_middleware_bench.sprout; W_CMD=("$BIN/http_log_middleware")
-      W_THR=4100 ;;       # 50,809 cycles, peak live 45
+      W_THR=1050000 ;;    # 5,948 cycles
     nqueens)
       W_SRC=examples/nqueens.sprout; W_CMD=("$BIN/nqueens")
-      W_THR=4120 ;;       # 8,279 cycles, peak live 82
+      W_THR=1040000 ;;    # 3,546 cycles
     astar)
       W_SRC=examples/astar.sprout; W_CMD=("$BIN/astar")
-      W_THR=4200 ;;       # 140 cycles, peak live 306
+      W_THR=1020000 ;;    # 32 cycles
     math_transcendental)
       W_SRC=bench/math_transcendental/math_transcendental_bench.sprout; W_CMD=("$BIN/math_transcendental")
-      W_THR=4096 ;;       # one collection (atexit); it allocates almost nothing
+      W_THR=1048576 ;;    # no collection before the exit one; it allocates almost nothing
     mutvec_int)
       W_SRC=bench/gc_minor/mutvec_int.sprout; W_CMD=("$BIN/mutvec_int")
-      W_THR=27500 ;;      # 926 cycles, peak live 12.0k
+      W_THR=1990000 ;;    # 231 cycles
     load_spike)
       W_SRC=bench/gc_minor/load_spike.sprout; W_CMD=("$BIN/load_spike")
-      W_THR=283000 ;;     # 252 cycles, peak live 174k
+      W_THR=3750000 ;;    # 234 cycles
     rotate_classes)       # slot classes take turns: exact-fit placement retains
       W_SRC=bench/gc_trigger/rotate_classes.sprout; W_CMD=("$BIN/rotate_classes")
-      W_THR=46100 ;;      # 1,681 cycles, peak live 9.6k
+      W_THR=883000 ;;     # 3,896 cycles
     mutvec_push)          # each push releases an inline tail
       W_SRC=bench/gc_place/mutvec_push.sprout; W_CMD=("$BIN/mutvec_push")
-      W_THR=15100 ;;      # 19 cycles, peak live 516
+      W_THR=953000 ;;     # 766 cycles
     galaxy_client)
       # What a player runs (§13.6): game/app.sprout on the catalog, auto-closing after 1200 frames.
       # --system pins the start system: the default is a random home seeded by the clock, which
@@ -180,7 +178,8 @@ wl_def() {
       # assets by relative path.
       W_DIR="$UNSUNS"; W_CMD=("$BIN/galaxy_client" "$CATALOG" "--system=232")
       W_ENV=("SPROUT_GFX_MAX_FRAMES=1200")
-      W_THR=358000 ;;     # 72 cycles, peak live 180k
+      # No fixed threshold: it needs the game repo's assets, so it was never calibrated in bytes.
+      W_THR="" ;;
     *) echo "unknown workload: $1" >&2; exit 2 ;;
   esac
 }
@@ -322,8 +321,7 @@ run_one() {
     IFS=',' read -ra xs <<< "$extra"
     envs+=("${xs[@]}")
   fi
-  # W_THR is an object count; the budget is bytes, so it is scaled by W_BYTES_PER_OBJ.
-  [[ "$setting" == fixed ]] && envs+=("SPROUT_GC_ADAPT_RATIO=0" "SPROUT_GC_THRESHOLD=$((W_THR * W_BYTES_PER_OBJ))B")
+  [[ "$setting" == fixed ]] && envs+=("SPROUT_GC_ADAPT_RATIO=0" "SPROUT_GC_THRESHOLD=${W_THR}B")
 
   local load; load="$(load1)"
   local rc=0
@@ -409,7 +407,11 @@ echo "==> output: $OUT" >&2
 build_all
 for w in $WORKLOADS; do
   echo "==> $w" >&2
-  case "$SETTING" in fixed|both) run_pairs "$w" fixed ;; esac
+  case "$SETTING" in fixed|both)
+    wl_def "$w"
+    if [[ -n "$W_THR" ]]; then run_pairs "$w" fixed
+    else echo "WARNING: $w has no fixed threshold; skipping its fixed arm" >&2; fi ;;
+  esac
   case "$SETTING" in default|both) run_pairs "$w" default ;; esac
   [[ -n "$EVERY" ]] && run_every "$w"
   [[ ${#ARM_LABELS[@]} -gt 0 ]] && run_arms "$w"
