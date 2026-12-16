@@ -1,7 +1,7 @@
 # The GC trigger counts bytes (v0, 2026-12-15)
 
 Design doc for `BACKLOG.md` **"GC trigger is object-count-blind, not byte-aware"** (`P2`). Status:
-Approved 2026-12-15; steps 1 and 2 of §11 landed. Companion to [gc-trigger-v0.md](gc-trigger-v0.md), which owns the policy (factor, damped
+Approved 2026-12-15; steps 1 to 3 of §11 landed. Companion to [gc-trigger-v0.md](gc-trigger-v0.md), which owns the policy (factor, damped
 footprint floor), and [gc-generational-v0.md](gc-generational-v0.md) §11, which measured the defect
 and two fixes that fail (a count cap livelocks, §11.3; moving the floor buys nothing, §11.4). This
 doc changes the policy's **unit** from objects to bytes. The rules and their ratios stay.
@@ -168,11 +168,13 @@ construction.
 empty.
 
 **Check first, with pending.**
-- The allocators that know the payload size take it as a **separate** argument:
-  `sprout_alloc_bytes_val`, `sprout_alloc_vector_sized` and `sprout_alloc_builder_val`. It is 0
-  when the data already exists, as in `crypto_base64_decode`.
-- Large strings: `str_concat`, `sprout_str_join_list` and `bytes_to_utf8` already call the check
-  before `sprout_str_alloc`, and they pass the slot size.
+- The allocators that know the payload size pass it as `pending`: `sprout_alloc_bytes_val` and
+  `sprout_alloc_builder_val` take it as an argument, `sprout_alloc_vector_sized` derives it from its
+  count. It is 0 when the data already exists, as in `crypto_base64_decode`.
+- Large strings: `str_concat`, `sprout_str_join_list`, `str_slice`, `str_slice_bytes` and
+  `bytes_to_utf8` call the check before `sprout_str_alloc` and pass the slot size (`bytes_to_utf8`
+  and the two slices gained the call in step 3). So do `sprout_alloc_tuple_blob` and
+  `sprout_alloc_closure`.
 - The check runs where it runs today, before the header exists, so no caller needs new roots.
 - A collection run for a pending charge starts the next budget after that charge, so a payload
   larger than the budget does not cause a second collection.
@@ -197,7 +199,7 @@ budget, minors off:  max((factor − 1) × B, base − B, floor_term)
 budget, minors on:   max(nursery, base − B, floor_term if floor_on)
 nursery            = max(share × B, survive × m, base / factor)
 floor_term         = (slot_live + free_bytes) / k      slot_live = ordinary live slot bytes
-pinned (SPROUT_GC_THRESHOLD set): budget = the pinned value; no floor, no nursery rule
+pinned (SPROUT_GC_THRESHOLD set): base = the pinned value, minors-off formula; no floor, no nursery rule
 frozen (SPROUT_GC_ADAPT_RATIO=0): budget = base, never re-derived
 cap (SPROUT_GC_ADAPT_CAP set):    budget ≤ max(cap − B, base / factor)
 ```
@@ -322,14 +324,20 @@ Written first and confirmed red where they test the defect.
   - `test_gc_bytes_churn`: red today, 445 MB.
   - `test_gc_string_churn`: red today, 533 MB.
   - `test_gc_builder_churn`: repeated `bytes_builder_append`.
-  - `test_gc_vec_churn`: out-of-line vectors grown by `vector_push` and dropped.
+  - `test_gc_vec_churn`: out-of-line vectors grown by `vector_push` and dropped. Bound 200 MB
+    on macOS (65 to 150 MB seen, the allocator keeping freed 8 MB blocks).
   - `test_gc_big_live_buffer`: one live 64 MB `Bytes` plus small churn. At `w = 0`, RSS under
     64 MB above live and collections under a bound. At `w = 1`, fewer collections, and RSS
     within `factor × live` plus a bound. A second arm holds a 64 MB `String` instead.
   - `test_gc_buffer_window`: a 64 MB live `Bytes` beside a window of four 8 MB buffers, each
-    promoted, then dropped. RSS under live + 64 MB: dead old buffers trigger majors.
-  - `test_gc_accumulate`: 256 MB read in 64 KiB chunks, kept live. Majors stay logarithmic in
-    the live size (bad majors back off), and no livelock warning.
+    promoted, then dropped. Dead old buffers trigger majors. The first major sees the live buffer
+    promoted and frees nothing, so it is bad and the next waits for the live bytes to double: 231 to
+    325 MB seen under load against the 128 MB this bullet first asked for, so the bound is 384 MB and the log
+    check (a `major=good` after it) is the discriminating one.
+  - `test_gc_accumulate`: 256 MB read in 64 KiB chunks, kept live. Bad majors back off, there is no
+    livelock warning, and the majors stay near the 19-minor backstop's rate (36 in 651 collections,
+    against about 500 for the promoted-bytes rule alone). The doubling rule alone would be
+    logarithmic; the backstop, which stays, makes it one major per 20 collections.
 
 **Exact-total walk under `SPROUT_GC_GENCHECK`.** Its own function, called outside the `gen_on`
 gate: the existing young-bit and young-count checks fail with minors off, so it cannot extend
@@ -456,7 +464,8 @@ no per-object record.
 2. ~~Counter, sweep totals and the `GENCHECK` walk (§4.1–4.3), with the old trigger still deciding.
    The log gains the byte fields. The walk goes green.~~ Landed. The `total_*` programs in
    `tests/gc_gen/` and the `bad_total_*` cases in `tests/c_runtime/holes_check.c` test the walk.
-3. Switch the trigger and policy (§4.4), units and log (§4.5). Restate gates and readers.
+3. ~~Switch the trigger and policy (§4.4), units and log (§4.5). Restate gates and readers.~~ Landed.
+   `g_gc_base_bytes` is provisional at 512 KiB until step 4. Findings: §6 notes where a bound moved.
 4. Measure (§5), set the base, add the vacuity gate and resize what it flags, update docs, land.
 
 ## 12. Sources

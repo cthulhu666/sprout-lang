@@ -145,8 +145,9 @@ All variables are read at program startup; invalid values abort with a message.
 
 | Variable | Default | Description |
 |---|---|---|
-| `SPROUT_GC_THRESHOLD` | `4096` | Managed heap node count that triggers a mid-execution collection. Positive integer to override; `off` or `0` to collect only at exit. Setting it turns the footprint floor (below) and the nursery rule off, so the value forces collections at the rate it names. |
-| `SPROUT_DEBUG_GC` | off | Set to `1` / `true` / `yes` to log each GC cycle to stderr: `[sprout gc] cycle=N reason=X threshold=N heap_before=N heap_after=N live=N roots=N marked=N alloc_since_gc=N swept=N elapsed_us=N arena_regions=N overflow_regions=N walked=N free=N`. `arena_regions`/`overflow_regions` report how many live regions sit inside the reserved arena versus outside it (see below). `walked` counts the bitmap words the sweep reads and no dead slot is visited; `free` is the free granules below the bump marks over the mean live slot size (`sprout_holes_free_slots`), which the footprint floor reads; the `types:` census line prints at majors only; and with minor collections on a minor's line ends ` kind=minor sweep=young`. With minor collections on, a major's line ends ` kind=major`. Every line, minors on or off, then has ` sweep_us=N` (the sweep's share of `elapsed_us`; the rest is mostly marking) and ends ` scanned=N unscanned=N corpse=N alloc_bytes=N free_bytes=N` ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4): the live bytes the collection scans, the live bytes it never reads (large String bodies, `Bytes` data, NOSCAN vector buffers), lineage corpse bytes, the bytes allocated since the last collection, and the granules below the bump marks that no object holds, in bytes. |
+| `SPROUT_GC_THRESHOLD` | `512KiB` | The base of the budget: bytes allocated between collections, with a unit `B`, `KiB`, `MiB` or `GiB` (`4MiB`). A bare number such as `4096` fails at startup; `off` or `0` collects only at exit. Setting it turns the footprint floor (below) and the nursery rule off, so the value forces collections at the rate it names. The default is provisional. |
+| `SPROUT_GC_UNSCANNED_WEIGHT` | `0` | Number in `[0, 1]`. How much live data the collector never reads (large String bodies, `Bytes` data, NOSCAN vector buffers) licenses garbage: `0` none, `1` as much as a scanned byte. A live 1 GB buffer then adds nothing to the budget at `0` and scales it at `1`, trading RSS for fewer collections. It never changes what counts toward the next collection. |
+| `SPROUT_DEBUG_GC` | off | Set to `1` / `true` / `yes` to log each GC cycle to stderr: `[sprout gc] cycle=N reason=X budget_bytes=N heap_before=N heap_after=N live=N roots=N marked=N alloc_since_gc=N swept=N elapsed_us=N arena_regions=N overflow_regions=N walked=N free=N`. `budget_bytes` is the budget that triggered the cycle. `arena_regions`/`overflow_regions` report how many live regions sit inside the reserved arena versus outside it (see below). `walked` counts the bitmap words the sweep reads and no dead slot is visited; `free` is the free granules below the bump marks over the mean live slot size (`sprout_holes_free_slots`); the `types:` census line prints at majors only; with minor collections on a minor's line ends ` kind=minor sweep=young` and a major's ` kind=major major=good` (or `major=bad`: it freed under half the bytes promoted since the major before). Every line, minors on or off, then has ` sweep_us=N` (the sweep's share of `elapsed_us`; the rest is mostly marking) and ends ` scanned=N unscanned=N corpse=N alloc_bytes=N free_bytes=N heap_bytes_before=N heap_bytes_after=N` ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4): the live bytes the collection scans, the live bytes it never reads, lineage corpse bytes, the bytes allocated since the last collection, the granules below the bump marks that no object holds, in bytes, and the heap's live-plus-allocated bytes before the collection and its live bytes after. |
 
 **Region arena** — 1-MiB regions are carved from a contiguous `mmap(PROT_NONE)` *reservation* of
 address space (not memory; pages are committed per chunk with `mprotect` on first use). This makes
@@ -159,51 +160,60 @@ Full rationale and measurements in [gc-arena-lookup-v0.md](gc-arena-lookup-v0.md
 |---|---|---|
 | `SPROUT_GC_ARENA_MB` | `4096` | Reserved address space in MiB. Costs no physical memory — RSS is driven by committed chunks, not by this number. Halves on `mmap` failure down to 1 MiB. Set `0` to disable the arena entirely and send every region to `malloc` (the pre-arena behaviour). |
 
-**Adaptive threshold** — after each collection the trigger is re-based on the *live* set, so the
-heap (hence RSS) stays proportional to live data: it rises for genuinely live-heavy heaps,
-avoiding GC thrash, and falls again when the working set shrinks. Two regimes, capped by
-`SPROUT_GC_ADAPT_CAP`. Set `SPROUT_GC_ADAPT_RATIO=0` to disable both and freeze the threshold.
+**Adaptive budget** — a collection runs once the bytes allocated since the last one, plus the
+payload about to be taken, reach the budget. After each collection the budget is re-based on the
+*live* set, so the heap (hence RSS) stays proportional to what a collection reads instead of
+ratcheting up: it rises for live-heavy heaps, avoiding GC thrash, and falls again when the working
+set shrinks. Let `B` be the live scanned bytes plus `SPROUT_GC_UNSCANNED_WEIGHT` times the live
+unscanned bytes, both taken after the sweep. Two regimes, capped by `SPROUT_GC_ADAPT_CAP`. Set
+`SPROUT_GC_ADAPT_RATIO=0` to disable both and freeze the budget at `SPROUT_GC_THRESHOLD`.
 
 - **Minor collections on (the default): the nursery rule.** The next collection runs after
-  `max(s × heap, 2 × m, base / factor)` more allocations, and the target is at least `base`
-  (`SPROUT_GC_THRESHOLD`'s default). `heap` is the object count after the sweep, `m` the objects
-  the last minor marked, `factor` is `SPROUT_GC_ADAPT_FACTOR`, and s is `SPROUT_GC_NURSERY_SHARE`.
-  The `2 × m` term keeps the nursery larger than the data still being built, so a minor does not
-  promote it early. Setting `SPROUT_GC_THRESHOLD` pins the threshold and the rule is off.
-- **`SPROUT_GC_MINOR=0`:** `threshold = max(live × SPROUT_GC_ADAPT_FACTOR, SPROUT_GC_THRESHOLD)`.
+  `max(s × B, 2 × m, base / factor)` more bytes, and the budget is at least `base − B`
+  (`SPROUT_GC_THRESHOLD`'s default). `m` is the young survivors of the last minor in bytes,
+  `factor` is `SPROUT_GC_ADAPT_FACTOR`, and s is `SPROUT_GC_NURSERY_SHARE`. The `2 × m` term keeps
+  the nursery larger than the data still being built, so a minor does not promote it early.
+  Setting `SPROUT_GC_THRESHOLD` pins the budget and the rule is off.
+- **`SPROUT_GC_MINOR=0`:** `budget = max((SPROUT_GC_ADAPT_FACTOR − 1) × B, SPROUT_GC_THRESHOLD − B)`.
   The factor governs here; read it as the garbage budget below.
+- **The next major.** Old garbage is freed only by a major, so a major runs once the bytes promoted
+  since the last one pass `max(B at that major, SPROUT_GC_THRESHOLD)`, all classes at full
+  weight. A major that frees under half those bytes is *bad* (`major=bad` in the log): the next one
+  waits until all live bytes double, and a good major restores the rule. Every
+  `SPROUT_GC_MAJOR_EVERY` (19) minors a major runs regardless.
 
 Design and measurements: [gc-stage2-v0.md](gc-stage2-v0.md) §5.5 and
 [the results](../bench/results-2026-11-08-gc-nursery-share.md).
 
 **Footprint floor** — a major sweeps every held region, free slots included, and one survivor
-keeps a region held. So the threshold is also at least `live + (live + free) / 3`, where `free`
-is the free count after the sweep (free granules over the mean live slot size): collect once the
-program has allocated a third of the heap the last sweep left held. Most programs stay under
-`live × factor`, and the compiler reaches it on part of its run; a program holding a large free
-pool behind a small live set collects far less often ([gc-trigger-v0.md](gc-trigger-v0.md) §6.2).
+keeps a region held. So the budget is also at least `(slot_live + free_bytes) / 3`, where
+`slot_live` is the ordinary live slot bytes and `free_bytes` the granules below the bump marks that
+no object holds (`free_bytes=` in the log): collect once the program has allocated a third of the
+slot bytes the last sweep left held. Most programs stay under `(factor − 1) × B`, and the compiler
+reaches it on part of its run; a program holding a large free pool behind a small live set
+collects far less often ([gc-trigger-v0.md](gc-trigger-v0.md) §6.2).
 Its limit: a program whose phases take turns across three or more object sizes while its live
 data grows can hold several times the memory (§6.2.1); `SPROUT_GC_ADAPT_CAP` bounds it. It is
 part of the adaptive re-base, so `SPROUT_GC_ADAPT_RATIO=0` turns it off too, as does setting
 `SPROUT_GC_THRESHOLD`.
 
-With `SPROUT_GC_MINOR=0`, read the factor as a **garbage budget**: `(factor − 1) × live` objects
+With `SPROUT_GC_MINOR=0`, read the factor as a **garbage budget**: `(factor − 1) × B` bytes
 of garbage are tolerated before the next collection. Raising it trades RSS for time, and only for
-programs whose live set exceeds `SPROUT_GC_THRESHOLD / factor` — smaller programs sit on the floor
+programs whose `B` exceeds `SPROUT_GC_THRESHOLD / factor` — smaller programs sit on the floor
 and are unaffected. With minors on, the nursery share plays that part.
 
 | Variable | Default | Description |
 |---|---|---|
-| `SPROUT_GC_ADAPT_RATIO` | `0.2` | On/off switch: any value > 0 enables the adaptive threshold, `0` disables it. **No longer a ratio** — it named the swept fraction under the old only-ever-grow policy, which no longer exists; intermediate values are accepted for compatibility but behave like the default. |
-| `SPROUT_GC_ADAPT_FACTOR` | `3.0` | Float > 1. Multiplier on the live set, applied with `SPROUT_GC_MINOR=0`. `3.0` is the measured knee on self-hosted compilation (−14% to −19% wall for +13% to +18% peak RSS vs `2.0`); `4.0` gives −29%/+38%, a worse-than-1:1 trade. Lower it toward `2.0` for memory-constrained workloads. With minors on it only sets the nursery's minimum, `base / factor`. |
-| `SPROUT_GC_NURSERY_SHARE` | `1.0` | Number in `(0, 4]`; read with minors on, ignored with `SPROUT_GC_MINOR=0`. The nursery's share s of the heap: collect again after `s × heap` allocations (or `2 × m`, or `base / factor`, if larger). After a minor the next nursery is `s × heap` unless a floor binds, so raising s lets more allocation, and memory, sit between collections. The cycle count is not monotone in s: it also moves where the majors fall, which sets the steady heap ([gc-stage2-v0.md](gc-stage2-v0.md) §7 step 5). Measured: `0.5` kept peak slots at or below 1.00× minor-off on every workload (`1.0` reaches 1.03 on load_spike), for more CPU on the self-compile (0.88 against 0.82 at `1.0`). [Results](../bench/results-2026-11-08-gc-nursery-share.md). |
-| `SPROUT_GC_ADAPT_CAP` | `0` (no cap) | Non-negative integer. Maximum threshold value; `0` = unbounded. **Set a cap for long-lived or memory-constrained workloads** to prevent unbounded RSS growth. |
+| `SPROUT_GC_ADAPT_RATIO` | `0.2` | On/off switch: any value > 0 enables the adaptive budget, `0` disables it. **No longer a ratio** — it named the swept fraction under the old only-ever-grow policy, which no longer exists; intermediate values are accepted for compatibility but behave like the default. |
+| `SPROUT_GC_ADAPT_FACTOR` | `3.0` | Float > 1. Multiplier on `B`, applied with `SPROUT_GC_MINOR=0`. `3.0` is the measured knee on self-hosted compilation (−14% to −19% wall for +13% to +18% peak RSS vs `2.0`); `4.0` gives −29%/+38%, a worse-than-1:1 trade. Lower it toward `2.0` for memory-constrained workloads. With minors on it only sets the nursery's minimum, `base / factor`. |
+| `SPROUT_GC_NURSERY_SHARE` | `1.0` | Number in `(0, 4]`; read with minors on, ignored with `SPROUT_GC_MINOR=0`. The nursery's share s of `B`: collect again after `s × B` bytes (or `2 × m`, or `base / factor`, if larger). After a minor the next nursery is `s × B` unless a floor binds, so raising s lets more allocation, and memory, sit between collections. The cycle count is not monotone in s: it also moves where the majors fall, which sets the steady heap ([gc-stage2-v0.md](gc-stage2-v0.md) §7 step 5). Measured: `0.5` kept peak slots at or below 1.00× minor-off on every workload (`1.0` reaches 1.03 on load_spike), for more CPU on the self-compile (0.88 against 0.82 at `1.0`). [Results](../bench/results-2026-11-08-gc-nursery-share.md). |
+| `SPROUT_GC_ADAPT_CAP` | `0` (no cap) | Size with a unit, as `SPROUT_GC_THRESHOLD`. The largest budget plus `B` may reach (the budget is at least `base / factor` however small the cap); `0` = unbounded. **Set a cap for long-lived or memory-constrained workloads** to prevent unbounded RSS growth. |
 
 **Livelock detection** — warns or aborts when consecutive GC cycles free almost nothing (working set fills the heap).
 
 | Variable | Default | Description |
 |---|---|---|
-| `SPROUT_GC_LIVELOCK_RATIO` | `0.05` | Float in `[0, 1]`. A cycle is "bad" when the fraction of heap freed is below this value. |
+| `SPROUT_GC_LIVELOCK_RATIO` | `0.05` | Float in `[0, 1]`. A cycle is "bad" when the fraction of the bytes it could free (allocated since the last collection plus `B` before it) that it freed is below this value. Cycles where the live unscanned bytes grew are not counted; the warning names `SPROUT_GC_UNSCANNED_WEIGHT`. |
 | `SPROUT_GC_LIVELOCK_CYCLES` | `1000` | Consecutive bad cycles before triggering the action. |
 | `SPROUT_GC_LIVELOCK_ACTION` | `warn` | `off`/`0`, `warn`/`1`, or `abort`/`2`. `warn` prints one diagnostic; `abort` also calls `abort()`. |
 

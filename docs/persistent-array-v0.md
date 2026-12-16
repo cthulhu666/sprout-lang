@@ -99,6 +99,9 @@ value in the reroot loop makes all 20,000 reads mismatch.
 
 ### 3.2 Typical programs
 
+The trigger these measurements ran under counted objects; it now counts bytes
+([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md)). The numbers stay as measured.
+
 Four kernels, each written once against `arr_new`, `arr_get` and `arr_set`, with one
 implementation of those per column:
 

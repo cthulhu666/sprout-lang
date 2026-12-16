@@ -218,7 +218,7 @@ then the exit totals. Every line but the first is verbatim — the cycle line is
 since its timings never repeat.
 
 ```
-[sprout gc] cycle=41 reason=threshold threshold=288216 ... live=83104 ... swept=205112 elapsed_us=2719 arena_regions=11 overflow_regions=0 walked=10292 ...
+[sprout gc] cycle=41 reason=threshold budget_bytes=9437728 ... live=83104 ... swept=205112 elapsed_us=2719 arena_regions=11 overflow_regions=0 walked=10292 ...
 [sprout gc]   types: obj=70895 closure=0 vec=1 ref=16 cstr=11590(73.1KB) bytes=1 builder=1 tuple=600
 [sprout gc]   offheap: intern=0(0.0KB)
 [sprout alloc] sprout_obj=1703005 closure=107498 vector=3561 bytes=227 builder=1 arena_bytes=69227520 offarena_bytes=415000 intern=0 intern_bytes=0 gc_swept=1941907 gc_cycles=45 gc_walked=144656 closure_apply=377953
@@ -229,6 +229,17 @@ capture-free closure is a static constant that never allocates.
 
 The marker counts the census, so it is printed at majors only; a minor's cycle line has no
 `types:` line. Live large objects, which have a region of their own, are counted too.
+
+**The trigger reads bytes, and the cycle line shows them.** `budget_bytes` is the budget that
+triggered this cycle and `alloc_bytes` what had been allocated (`alloc_bytes` near `budget_bytes` is
+a cycle the trigger asked for). The line ends `scanned unscanned corpse alloc_bytes free_bytes
+heap_bytes_before heap_bytes_after`: the live bytes the collector reads, those it never reads
+(large String bodies, `Bytes`, NOSCAN vectors), lineage corpses, the bytes allocated since the last
+collection, the slot granules no object holds, and the heap's bytes before (live plus allocated)
+and after. A major's line says `major=good` or `major=bad` (it freed under half the bytes promoted
+since the major before; the next then waits for the live bytes to double). Many `major=bad` lines in
+a row mean a program that keeps what it promotes; `SPROUT_GC_UNSCANNED_WEIGHT` and the livelock
+warning are the knobs for it. See [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.4, §4.5.
 
 **`walked` is what the sweep cost, `swept` is what it bought.** `walked` counts the bitmap words
 the sweep reads: for each region it sweeps, the words below the region's bump mark, plus one per
@@ -516,7 +527,7 @@ new runtime. If the old seed still calls the removed builtin, linking fails with
 **Reach for this when a typed-codegen program SIGSEGVs, aborts with
 `non-exhaustive match`, or corrupts a value intermittently** — the signature of an
 unrooted (or under-rooted) heap value being swept mid-use. `just test` runs
-only at the **default GC threshold**, where a
+only at the **default GC budget**, where a
 use-after-free rooting bug can pass by timing luck (a false green); there is no
 stress pass in the default suite.
 
@@ -546,9 +557,9 @@ SPROUT_GC_DISABLE=1 ./myprog   # true no-collect mode
 ```
 
 `SPROUT_GC_DISABLE=1` truly disables the collector — unlike
-`SPROUT_GC_THRESHOLD=<huge>`, which does **not** disable it (it still fires with
-reason "threshold"; relying on a huge threshold as a substitute for "GC off" is a
-known misdiagnosis trap). Crash under `SPROUT_GC_STRESS=1` **and** pass under
+`SPROUT_GC_THRESHOLD=<huge>GiB`, which does **not** disable it (it still fires with
+reason "threshold"; relying on a huge budget as a substitute for "GC off" is a
+known misdiagnosis trap; `0` or `off` collects only at exit). Crash under `SPROUT_GC_STRESS=1` **and** pass under
 `SPROUT_GC_DISABLE=1` ⇒ a rooting bug, not a value miscompile. If it crashes under
 both, or under neither, look elsewhere (value miscompile or an unrelated fault).
 

@@ -460,6 +460,9 @@ compose (Generational ZGC, G1). It is not throwaway work under any tier.
 
 ## 11. The trigger is object-count-blind — first measured instance (2026-09-06)
 
+Fixed by [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md): the trigger counts bytes. The measurements
+below stay as written.
+
 `sprout_gc_maybe_collect_threshold` fires on `g_managed_heap_count >= g_gc_threshold`,
 and the count increments by exactly 1 per managed object regardless of size. Many-small
 allocations over-collect, few-but-large under-collect. The `adapt_factor` default of

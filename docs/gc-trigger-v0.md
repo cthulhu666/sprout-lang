@@ -4,7 +4,8 @@ Design doc for issue #407. **Option B (§6.2), the damped footprint floor with `
 2026-10-08 and is implemented** in `sprout_gc_collect_with_reason`, tested by `just
 gc-trigger-check`. §9 records the measurements on the build.
 
-**Since written:** the free-list collector this doc measures (`sprout_gc_sweep`, `g_freelist`, the
+**Since written:** the trigger counts bytes, not objects: [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md)
+restates this doc's policy in that unit, ratios unchanged. The free-list collector this doc measures (`sprout_gc_sweep`, `g_freelist`, the
 per-slot walk) has been removed. The sweep is word-wise, `walked=` counts bitmap words, and `free`
 is the free granules over the mean live slot size; the floor itself is unchanged. §3, §6.2, §8.4
 and §10 keep that collector's measurements and `just gc-walk-check`, which went with it;
