@@ -105,8 +105,9 @@ static int major_every(void) {
 }
 
 /* A minor after which the bytes promoted since the last major exceed B at that major and the base
- * is followed by a major. 1,000 Refs are 16,000 bytes against a base of 4,096; they are promoted
- * by the third collection after they are made (K = 3), and young survivors count for nothing. */
+ * is followed by a major, which here frees none of them and starts a streak. 1,000 Refs are
+ * 16,000 bytes against a base of 4,096; they are promoted by the third collection after they are
+ * made (K = 3), and young survivors count for nothing. */
 static int promoted_rule(void) {
   long long r = make_old_ref();
   g_gc_base_bytes = 4096;
@@ -131,8 +132,11 @@ static int promoted_rule(void) {
   collect();                           /* the chain reaches age 3: promoted */
   check(g_gen.promoted_bytes >= n * sprout_slot_charge(sizeof(RefVal)), "the chain's bytes are promoted");
   check(g_gen.next_major == 1, "a major is next");
+  const long long promoted = g_gen.promoted_bytes;
   collect();
   check(g_gen.n_major == majors + 1 && g_gen.n_minor == minors + 3, "the collection after it is a major");
+  check(g_gen.last_bad == 1 && g_gen.streak_bytes == promoted, "it freed none: bad, the streak is their bytes");
+  check(g_gen.next_major == 0, "so another major waits for that many more");
   long long cur = ref_read(r);
   long long len = 0;
   while (cur != 0 && sprout_heap_lookup((void*)(uintptr_t)cur) != NULL) { len++; cur = ref_read(cur); }

@@ -1020,7 +1020,7 @@ typedef struct {
   /* The next-major rule in bytes (docs/gc-byte-trigger-v0.md §4.4). */
   long long promoted_bytes;      /* promoted since the last major, all classes at full weight */
   long long major_b;             /* the budget base B after the last major */
-  long long major_live;          /* live bytes after the last major */
+  long long streak_bytes;        /* bytes promoted over the current run of bad majors; 0 after a good one */
   int       last_bad;            /* the last major freed under half the bytes promoted before it */
   long long old_count;           /* objects that kept their colour in the previous sweep */
   int       next_major;          /* the next collection is a major */
@@ -3525,9 +3525,10 @@ static void sprout_gc_gen_record(int minor) {
 }
 
 /* After the sweep (docs/gc-byte-trigger-v0.md §4.4 "Next major"): a minor adds what it promoted; a
- * major is bad when it freed under half the bytes promoted since the one before, and the next then
- * waits for the live bytes to double until a good one. SPROUT_GC_MAJOR_EVERY minors is the
- * backstop. `old_before`, `live_before`: the old part and live bytes before this collection. */
+ * major is bad when it freed under half the bytes promoted since the one before. A bad major adds
+ * those bytes to `streak_bytes`, a good one empties it. The next major comes when the bytes promoted
+ * since this one pass max(streak, B, base). SPROUT_GC_MAJOR_EVERY minors is the backstop.
+ * `old_before`, `live_before`: the old part and live bytes before this collection. */
 static void sprout_gc_gen_after_sweep(int minor, long long old_before, long long live_before) {
   const long long live = g_gc_live_scanned + g_gc_live_unscanned;
   if (minor) {
@@ -3536,13 +3537,13 @@ static void sprout_gc_gen_after_sweep(int minor, long long old_before, long long
   } else {
     const long long freed = live_before > live ? live_before - live : 0;
     g_gen.last_bad = freed * 2 < g_gen.promoted_bytes;
+    if (g_gen.last_bad) g_gen.streak_bytes += g_gen.promoted_bytes; else g_gen.streak_bytes = 0;
     g_gen.major_b = (long long)((double)g_gc_live_scanned + g_gc_unscanned_weight * (double)g_gc_live_unscanned);
-    g_gen.major_live = live;
     g_gen.promoted_bytes = 0;
   }
   const long long grown = g_gen.major_b > g_gc_base_bytes ? g_gen.major_b : g_gc_base_bytes;
-  g_gen.next_major = g_gen.minors_since_major >= g_gen.major_every
-    || (g_gen.last_bad ? live > 2 * g_gen.major_live : g_gen.promoted_bytes > grown);
+  const long long wait = g_gen.streak_bytes > grown ? g_gen.streak_bytes : grown;
+  g_gen.next_major = g_gen.minors_since_major >= g_gen.major_every || g_gen.promoted_bytes > wait;
 }
 
 /* ── SPROUT_GC_GENCHECK=1 — does a minor collection free anything reachable? ───
@@ -4590,11 +4591,13 @@ static void sprout_gc_collect_with_reason(const char* reason) {
   /* O(regions); only pay for it when the line is actually printed. */
   if (g_debug_gc_enabled) arena_recount_regions();
   const char* kind_suffix = g_gc_kind_suffix[kind];
-  char holes_suffix[128];
+  char holes_suffix[192];
   if (g_debug_gc_enabled) {
-    snprintf(holes_suffix, sizeof holes_suffix, "%s%s%s start_regions=%lld", kind_suffix,
-             kind == SPROUT_GC_KIND_MAJOR ? " major=" : "",
-             kind != SPROUT_GC_KIND_MAJOR ? "" : g_gen.last_bad ? "bad" : "good", start_regions);
+    char verdict[64] = "";
+    if (kind == SPROUT_GC_KIND_MAJOR)
+      snprintf(verdict, sizeof verdict, " major=%s streak_bytes=%lld", g_gen.last_bad ? "bad" : "good",
+               g_gen.streak_bytes);
+    snprintf(holes_suffix, sizeof holes_suffix, "%s%s start_regions=%lld", kind_suffix, verdict, start_regions);
     kind_suffix = holes_suffix;
   }
   sprout_gc_log_cycle(reason, budget_in_force, heap_before, g_managed_heap_count, root_count, g_gc_marked_count, alloc_since_gc, g_debug_gc_swept - swept_before, elapsed_us, g_debug_gc_walked - walked_before,
