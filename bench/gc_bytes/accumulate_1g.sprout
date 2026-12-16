@@ -1,0 +1,20 @@
+module main
+
+# 1 GiB read in 16,384 chunks of 64 KiB and kept live. docs/gc-byte-trigger-v0.md §5.6.
+#
+# Run: bench/gc_bytes/run.sh accumulate_1g
+
+import stdlib.bytes as bytes
+
+fn doubled(n: Int, b: Bytes) -> Bytes =
+  if bytes.length(b) >= n then b else doubled(n, bytes.append(b, b))
+
+fn read_chunks(i: Int, n: Int, chunk: Bytes, acc: List Bytes) -> List Bytes =
+  if i >= n then acc
+  else read_chunks(i + 1, n, chunk, Cons(bytes.slice(0, 65536, chunk), acc))
+
+fn main() -> Unit !{IO} =
+  do
+    let chunk = doubled(65536, bytes.singleton(7))
+    let read = read_chunks(0, 16384, chunk, [])
+    print(to_string(fold(\ (acc, b) -> acc + bytes.length(b), 0, read)))

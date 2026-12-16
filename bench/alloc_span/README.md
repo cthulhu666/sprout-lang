@@ -4,11 +4,14 @@ Step 0 measurements for the allocation-span design: `docs/alloc-span-v0.md` §1.
 
 Arms (runtime variants, each linked whole-program from a copy of `scripts/link_whole_program.sh`):
 - stock:  the repo runtime as is.
+- master: `MASTER_REF`'s runtime (default `master`). `build.sh master`, then
+  `ARMS="master_on stock_on master_off stock_off" time.sh` A/Bs a branch's fast path against it.
 - eager:  `eager_patch.py` — stage 1 prototype (§5): the hole kept as hp/limit, eager maps.
 - nospan: `nospan_patch.py` — today's in-word fast case as an always_inline fast path, header
   fusion, inline entries; no span. Isolates the span's share of the eager win.
 - oracle: `oracle_patch.py` — pure bump allocator, GC unusable. A floor, not a candidate.
-Each is timed with GC on (`_on`) and GC off (`_off`: `SPROUT_GC_DISABLE=1`, huge threshold/arena).
+Each is timed with GC on (`_on`) and GC off (`_off`: `SPROUT_GC_DISABLE=1 SPROUT_GC_THRESHOLD=0`,
+huge arena).
 Workloads: bench (uncharted-suns `bench_body_stack`), nq (`examples/nqueens.sprout`),
 cd (self-compile), json (the #942 probe).
 
