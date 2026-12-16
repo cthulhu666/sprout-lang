@@ -4,8 +4,9 @@ import stdlib.string as string
 # Invariant net for CSTR (heap-allocated C string) lifecycle across a GC rewrite.
 # All anchor strings are built at runtime via str_concat so they live on the GC
 # heap (not as static constants) and must genuinely survive collection cycles.
-# ~5000 short-lived concatenations are churned so the sweeper runs many times
-# before we re-assert anchor identity and length.
+# 200,000 short-lived concatenations (about 7 MB) are churned so the sweeper runs several times
+# at the 1 MiB default budget (7 collections) before we re-assert anchor identity and length.
+# `just gc-vacuity-check` fails if the churn stops collecting.
 
 # Each call allocates two CSTRs (int_to_string result + concat) and drops them.
 fn churn(n: Int, acc: Int) -> Int =
@@ -20,15 +21,15 @@ fn main() -> Unit !{IO} =
   in let pre_len_a = string.length(anchor_a)
   in let pre_len_b = string.length(anchor_b)
   in let pre_len_c = string.length(anchor_c)
-  # 5000 iterations: each iteration allocates and drops two CSTRs.
+  # 200,000 iterations: each iteration allocates and drops two CSTRs.
   # The GC sweeps the dead strings repeatedly between collections.
-  in let total = churn(5000, 0)
+  in let total = churn(200000, 0)
   # Fresh allocations after churn must work — tests reuse of freed CSTR slots.
   in let post = "post" ++ "-churn"
   in run_suite("gc_string_churn", [
     check_true("churn produced nonzero total", total > 0),
 
-    # Exact-content identity after thousands of GC cycles.
+    # Exact-content identity after several GC cycles.
     check_eq("anchor_a content survives churn", anchor_a, "hello, world"),
     check_eq("anchor_b content survives churn", anchor_b, "sprout language"),
     check_eq("anchor_c content survives churn", anchor_c, "prefix-42"),

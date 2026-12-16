@@ -25,13 +25,15 @@ fn main() -> Unit !{IO} =
   let anchor_vec = vec_from_list([11, 22, 33, 44, 55])
       modified = vec_set(2, 999, anchor_vec)
       anchor_dict = dict_set("beta", 222, dict_set("alpha", 111, dict_empty()))
-      vec_total = churn_vecs(2000, 0)
-      dict_total = churn_dicts(2000, 0)
+      # 20,000 iterations of each: about 5 MB, so five collections at the 1 MiB default budget
+      # (`just gc-vacuity-check`).
+      vec_total = churn_vecs(20000, 0)
+      dict_total = churn_dicts(20000, 0)
       fresh = vec_append(8, [7])
   in
   run_suite("gc_container_churn", [
-    check_eq("vec churn total", vec_total, 6000),
-    check_eq("dict churn total (sum 1..2000)", dict_total, 2001000),
+    check_eq("vec churn total", vec_total, 60000),
+    check_eq("dict churn total (sum 1..20000)", dict_total, 200010000),
 
     # Vec element buffer intact after churn.
     check_eq("anchor vec length", vec_length(anchor_vec), 5),

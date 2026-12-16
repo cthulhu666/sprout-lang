@@ -52,7 +52,9 @@ fn main() -> Unit !{IO} =
   in let d = build(0, n, dict_empty())
   in let s = build_set(0, n, set_empty())
   in let pruned = remove_evens(0, n, d)
-  in let _churn = churn(4000, 0)
+  # 200,000 iterations are about 7 MB: eight collections at the 1 MiB default budget
+  # (`just gc-vacuity-check`).
+  in let _churn = churn(200000, 0)
   in run_suite("gc_dict_keys", [
     check_eq("dict size", vec_length(dict_keys(d)), n),
     check_true("every dict key reads back", all_present(0, n, d)),

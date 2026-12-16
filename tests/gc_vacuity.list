@@ -1,0 +1,27 @@
+# Programs that must show at least one collection before exit under SPROUT_DEBUG_GC=1 at the
+# default trigger: `just gc-vacuity-check` (docs/gates.md §GC vacuity gate). A test here passes for
+# the wrong reason if its churn stops outrunning the budget. Add a program when its comment says
+# it needs collections. One path per line; `#` starts a comment.
+
+# Rooting: a value live only in a frame, slot or task context across a collection.
+tests/stdlib/test_frame_slot_rooting.spr        # 10,000 growing strings
+tests/stdlib/test_gc_root_cross_task.spr        # churn in a third task while two hold Strings
+tests/stdlib/test_gc_shadowed_scalar_name.spr   # 40,000 strings while shadowed names are held
+tests/stdlib/test_gc_phi_of_params.spr          # a collection while the picked parameter is the only reference
+tests/stdlib/test_effect_tasks.spr              # handler frames across task switches and collections
+
+# Sweep and reuse: holes left by one collection, taken after it.
+tests/stdlib/test_gc_exact_size_objs.spr
+tests/stdlib/test_gc_freelist_reuse.spr         # needs a collection in each churn round
+tests/stdlib/test_gc_region_release.spr
+
+# Contents that only a collection can lose.
+tests/stdlib/test_gc_string_churn.spr
+tests/stdlib/test_gc_scalar_collision.spr
+tests/stdlib/test_gc_container_churn.spr
+tests/stdlib/test_gc_dict_keys.spr
+tests/stdlib/test_gc_vec_buffer_heap_elems.spr
+tests/stdlib/test_vec_noscan.spr
+tests/stdlib/test_char_representation.spr
+tests/stdlib/test_mutvec_sort.spr
+tests/stdlib/test_sort.spr

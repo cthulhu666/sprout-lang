@@ -67,11 +67,13 @@ fn main() -> Unit !{IO} =
       anchor3 = S3(1, 2, 3)
       anchor7 = S7(1, 2, 3, 4, 5, 6, 7)
       anchor_s = "anchor-" ++ int_to_string(99)
-      # Round 1 leaves free slots in every class it touched.
-      round1 = churn(4000, 0)
+      # Round 1 leaves free slots in every class it touched. Each round allocates about 5 MB, so
+      # the 1 MiB default budget collects two or three times in it (5 in all; `just
+      # gc-vacuity-check`).
+      round1 = churn(16000, 0)
       # Round 2 runs with round 1's slots ALREADY free: a sweep that only reuses
       # the slots it frees this cycle loses them permanently.
-      round2 = churn(4000, 0)
+      round2 = churn(16000, 0)
       # Fresh allocations must come back out of those reused slots intact.
       fresh0 = S0
       fresh1 = S1(77)

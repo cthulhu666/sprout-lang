@@ -4803,7 +4803,8 @@ gc-gen-check: bootstrap-from-seed
   (( failed == 0 )) || exit 1
   echo "==> gc-gen-check ✓"
 
-# Peak memory of the byte-blind trigger's repros (tests/gc_bytes/, docs/gc-byte-trigger-v0.md §6).
+# Peak memory of the repros of the old object-counting trigger (tests/gc_bytes/,
+# docs/gc-byte-trigger-v0.md §6).
 # Each program prints the stdout of its sidecar tests/gc_bytes/<name>.out and must stay under its
 # bound in MiB. The metric is per OS: macOS reads "peak memory footprint" from `time -l` (bytes),
 # because libmalloc returns freed medium blocks lazily and max RSS swings 19-97 MiB on one
@@ -4871,14 +4872,15 @@ gc-bytes-check: bootstrap-from-seed
   # Bad-major streak (§4.4 "Next major"): 4,096 chunks promoted and never freed. A major that frees
   # little marks itself bad and the next waits for the bytes its streak promoted, so the log shows
   # `major=bad`, the livelock warning stays quiet, and the majors stay at the 19-minor backstop's rate
-  # (one in 20 collections) plus a dozen. With no wait the promoted-bytes rule alone runs 239 in 651.
+  # (one in 20 collections) plus ten, about log2(256 MiB / 1 MiB base) bad majors as each wait doubles.
+  # 8 majors in 47 collections measured (6 bad); with no wait the promoted-bytes rule alone runs 16.
   name=test_gc_accumulate
   env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_MINOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT \
     SPROUT_DEBUG_GC=1 "$TMPD/$name.bin" > /dev/null 2>"$TMPD/$name.gc"
   cycles=$(grep -c '^\[sprout gc\] cycle=' "$TMPD/$name.gc")
   majors=$(grep -c ' kind=major' "$TMPD/$name.gc")
   bad=$(grep -c ' major=bad' "$TMPD/$name.gc")
-  max_majors=$(( cycles / 19 + 12 ))
+  max_majors=$(( cycles / 19 + 10 ))
   if (( majors > max_majors )) || (( bad < 1 )) || grep -q 'livelock' "$TMPD/$name.gc"; then
     echo "gc-bytes-check: $name streak: $majors majors in $cycles collections (want <= $max_majors), $bad bad (want >= 1), livelock lines: $(grep -c livelock "$TMPD/$name.gc")" >&2
     failed=1
@@ -4944,6 +4946,15 @@ gc-bytes-check: bootstrap-from-seed
 gc-setter-lint:
   bash scripts/gc_setter_lint.sh
   bash scripts/gc_setter_lint.sh --self-test
+
+# Vacuity gate (docs/gc-byte-trigger-v0.md §6, docs/gates.md §GC vacuity gate): every program in
+# tests/gc_vacuity.list shows a collection before exit at the default trigger, so a rooting test
+# cannot stop collecting without a failure. The self-test requires a program that never collects
+# to fail it.
+[group('smoke')]
+gc-vacuity-check: bootstrap-from-seed
+  bash scripts/gc_vacuity_check.sh
+  bash scripts/gc_vacuity_check.sh --self-test
 
 # The allocation-trace recorder (-DSPROUT_GC_ALLOCTRACE, docs/compiler-internals.md): runs a few
 # programs with the trace on and checks each trace with `bench/gc_place/replay --check` (every free
@@ -5024,8 +5035,10 @@ gc-alloctrace-check: bootstrap-from-seed
 # §4.4): after each sweep the next budget is at least `(slot_live + free_bytes) / 3`, where
 # `free_bytes` is the granules below the bump marks that no object holds (`free_bytes=` on the
 # SPROUT_DEBUG_GC cycle line). Known answers, under the DEFAULT trigger:
-#   1. It is ON: test_gc_walk_sparse, minors off, runs at least 4x fewer collections than with
-#      SPROUT_GC_THRESHOLD=512KiB pinned (floor off): 36 against 171. That is the `pinned` mode below.
+#   1. It is ON: test_gc_walk_sparse, minors off, runs at least 2x fewer collections than with
+#      SPROUT_GC_THRESHOLD=1MiB pinned (the default base, floor off): 37 against 87. That is the
+#      `pinned` mode below. The pool is 7.29 MB behind ~1,560 survivors, so the floor is 2.33 MiB
+#      against the 1 MiB base: a ratio of 2.35, and 1.0 with the floor off.
 #   2. It SETTLES: test_gc_trigger_adversary's footprint (free_bytes + heap_bytes_after) stops
 #      growing, with minor collections on and off. A floor that counts free slots by class demand
 #      grows it ~100,000 slots a cycle there instead. Free alone is not the footprint under minors:
@@ -5052,7 +5065,7 @@ gc-trigger-check: bootstrap-from-seed
     case "$mode" in
       default) ;;
       share)      menv=(SPROUT_GC_MINOR=1 SPROUT_GC_NURSERY_SHARE=0.5) ;;
-      pinned)     menv=(SPROUT_GC_MINOR=0 SPROUT_GC_THRESHOLD=512KiB) ;;
+      pinned)     menv=(SPROUT_GC_MINOR=0 SPROUT_GC_THRESHOLD=1MiB) ;;
       *)          menv=("SPROUT_GC_MINOR=$mode") ;;
     esac
     [ -f "$f" ] || { echo "gc-trigger-check: missing $f" >&2; return 1; }
@@ -5090,7 +5103,7 @@ gc-trigger-check: bootstrap-from-seed
   failed=0
   if sp_on=$(cycles test_gc_walk_sparse 0) && sp_off=$(cycles test_gc_walk_sparse pinned); then
     echo "  walk_sparse : minors off, collections with the floor=${sp_on}, floor off (pinned)=${sp_off}"
-    (( sp_on > 0 && 4 * sp_on <= sp_off )) \
+    (( sp_on > 0 && 2 * sp_on <= sp_off )) \
       || { echo "gc-trigger-check: walk_sparse ran ${sp_on} collections with the floor, ${sp_off} without — the footprint floor is not raising the threshold" >&2; failed=1; }
   else failed=1; fi
   for mode in default 0 share; do
@@ -5253,6 +5266,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "gc-adapt|gc-adapt-check"
     "gc-gen|gc-gen-check"
     "gc-setter-lint|gc-setter-lint"
+    "gc-vacuity|gc-vacuity-check"
     "gc-arena|gc-arena-check"
     "gc-trigger|gc-trigger-check"
     "gc-bytes|gc-bytes-check"

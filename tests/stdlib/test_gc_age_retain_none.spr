@@ -37,10 +37,12 @@ fn churn(n: Int, acc: Int) -> Int =
   else churn(n - 1, acc + chain_len(build(8, End), 0))
 
 fn main() -> Unit !{IO} =
-  # 60000 rounds x 8 links = 480000 allocations, none of which outlive its round.
-  let churned = churn(60000, 0)
+  # 240000 rounds x 8 links = 1,920,000 allocations, none of which outlive its round. `just
+  # gc-ageprof-check` needs more than 15 collections here, so that every age bucket up to 14 is
+  # reached: at the 1 MiB default base 60000 rounds ran 15, 240000 run about 60.
+  let churned = churn(240000, 0)
   in
   run_suite("gc_age_retain_none", [
-    check_eq("churn walked every round", churned, 480000),
+    check_eq("churn walked every round", churned, 1920000),
     check_true("churn produced allocation", churned > 0)
   ])

@@ -18,7 +18,8 @@ fn sum_all(xs: List Int, acc: Int) -> Int =
   | Nil -> acc
   | Cons h t -> sum_all(t, acc + h)
 
-# String churn forces collections while the address-like Ints are live.
+# String churn forces collections while the address-like Ints are live: 200,000 iterations are
+# about 7 MB, six collections at the 1 MiB default budget (`just gc-vacuity-check`).
 fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc
   else churn(n - 1, acc + string.length("x" ++ int_to_string(n)))
@@ -27,7 +28,7 @@ fn main() -> Unit !{IO} =
   run_suite("gc_scalar_collision", [
     check_true("churn ran", churned > 0),
 
-    # Values read back exactly after thousands of collections.
+    # Values read back exactly after several collections.
     check_eq("list of address-like Ints stable", sum_all(addrs, 0), pre_sum),
     check_eq("boxed address-like Int a", unbox(box_a), 4368491008),
     check_eq("boxed address-like Int b", unbox(box_b), 105553116266496),
@@ -42,7 +43,7 @@ where
   box_a = MkBox(4368491008)
   box_b = MkBox(105553116266496)
   box_c = MkBox(0 - 4368491008)
-  churned = churn(5000, 0)
+  churned = churn(200000, 0)
   # Head/tail extraction still walks correctly.
   first = match addrs with
     | Cons h t -> h

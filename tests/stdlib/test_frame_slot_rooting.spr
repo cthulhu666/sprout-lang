@@ -13,7 +13,7 @@ fn repeat_str(s: String, n: Int) -> String =
   if n <= 0 then "" else s ++ repeat_str(s, n - 1)
 
 # The collector fires on bytes allocated: churn(n) builds strings of 1..n bytes, so 10,000 of them
-# are about 50 MB against the default budget of 512 KiB.
+# are about 50 MB against the default budget of 1 MiB (36 collections).
 fn churn(n: Int, acc: String) -> String =
   if n == 0 then acc else churn(n - 1, acc ++ "x")
 

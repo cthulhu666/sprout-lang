@@ -20,8 +20,8 @@ type Ops = (transform: String -> String, base: String)
 
 fn shout(s: String) -> String = s ++ "!"
 
-# Each call allocates two CSTRs (int_to_string + concat) and drops them, forcing
-# the sweeper to run repeatedly between anchor assertions.
+# Each call allocates two CSTRs (int_to_string + concat) and drops them. Under SPROUT_GC_STRESS=1
+# the sweeper runs between anchor assertions; at the default budget this file collects only at exit.
 fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc
   else churn(n - 1, acc + string.length("ab" ++ int_to_string(n)))

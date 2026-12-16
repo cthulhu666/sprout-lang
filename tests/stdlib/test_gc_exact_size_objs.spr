@@ -18,7 +18,7 @@ fn spectrum_sum(s: Spectrum) -> Int =
   | A1 a -> a
   | A0 -> 0
 
-# Allocate and drop mixed-arity objects (about 3.4 MB, six times the default budget of 512 KiB) so
+# Allocate and drop mixed-arity objects (about 3.4 MB, three times the default budget of 1 MiB) so
 # collections run mid-run and the sweeps open holes of each arity's size, which then get reused.
 fn churn(n: Int, acc: Int) -> Int =
   if n <= 0 then acc

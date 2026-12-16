@@ -9,8 +9,8 @@ import stdlib.test (check_eq, run_suite)
 # the churn cycles and the region count stays at 7.
 #
 # KNOWN ANSWER: with minors off and the default trigger, the footprint floor
-# sets the budget from that pool: 36 collections before the exit one. With
-# SPROUT_GC_THRESHOLD=512KiB (the default base, floor off) it is 171. The churn is 2,720,000
+# sets the budget from that pool: 37 collections before the exit one. With
+# SPROUT_GC_THRESHOLD=1MiB (the default base, floor off) it is 87. The churn is 2,720,000
 # Links, about 87 MB, so the budget set while the Wides were live does not
 # cover the rest of it. `just gc-trigger-check` asserts the separation.
 # The assertions below only confirm the workload ran.
