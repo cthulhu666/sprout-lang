@@ -25,8 +25,9 @@ COPY scripts/ci_install_llvm.sh /tmp/ci_install_llvm.sh
 # ripgrep: the gc-safety and package-resolution gates. python3: scripts/runtime_word_casts.py.
 # libsqlite3-dev, sqlite3 and openssl: twelve-dollar-example links the system libsqlite3,
 # builds a database with the CLI, signs a JWT and calls the server.
+# time: /usr/bin/time, which gc-bytes-check reads max RSS from.
 RUN DEBIAN_FRONTEND=noninteractive bash /tmp/ci_install_llvm.sh --sanitizers \
-      ripgrep libsqlite3-dev sqlite3 openssl python3 \
+      ripgrep libsqlite3-dev sqlite3 openssl python3 time \
  && rm -rf /var/lib/apt/lists/* /tmp/ci_install_llvm.sh
 
 # The recipes invoke BARE `clang` and `opt` from PATH, and only the versioned LLVM bindir

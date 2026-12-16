@@ -1,7 +1,7 @@
 module main
 
-# 300 x 1 MiB `Bytes` built and dropped; ~2 MiB live. Run by `just gc-bytes-check`: peak RSS must
-# stay under 64 MiB (445 MiB while the trigger counts objects). docs/gc-byte-trigger-v0.md §6.
+# 300 x 1 MiB `Bytes` built and dropped; ~2 MiB live. Run by `just gc-bytes-check`: peak memory must
+# stay under 64 MiB (391 MiB while the trigger counts objects). docs/gc-byte-trigger-v0.md §6.
 
 import stdlib.bytes as bytes
 

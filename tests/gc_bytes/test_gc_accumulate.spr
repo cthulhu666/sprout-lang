@@ -2,8 +2,8 @@ module main
 
 # 256 MiB read in 4,096 chunks of 64 KiB and kept live: every chunk is promoted and none dies. A
 # byte-aware trigger must not run a major collection per chunk that frees nothing. Run by
-# `just gc-bytes-check`: peak RSS must stay under 2 x live + 64 MiB, the majors stay near the
-# backstop's rate and the log shows `major=bad`. docs/gc-byte-trigger-v0.md §4.4, §6.
+# `just gc-bytes-check`: peak memory must stay under 2 x live + 64 MiB, the majors stay near
+# the backstop's rate and the log shows `major=bad`. docs/gc-byte-trigger-v0.md §4.4, §6.
 
 import stdlib.bytes as bytes
 

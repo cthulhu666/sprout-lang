@@ -1,7 +1,7 @@
 module main
 
 # The `test_gc_big_live_buffer` shape with a 64 MiB `String`, which is one large region, in place
-# of the `Bytes`. Run by `just gc-bytes-check`: peak RSS must stay under live + 64 MiB.
+# of the `Bytes`. Run by `just gc-bytes-check`: peak memory must stay under live + 64 MiB.
 # docs/gc-byte-trigger-v0.md §6.
 
 import stdlib.string as string

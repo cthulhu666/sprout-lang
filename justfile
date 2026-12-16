@@ -4803,47 +4803,45 @@ gc-gen-check: bootstrap-from-seed
   (( failed == 0 )) || exit 1
   echo "==> gc-gen-check ✓"
 
-# Peak RSS of the byte-blind trigger's repros (tests/gc_bytes/, docs/gc-byte-trigger-v0.md §6).
+# Peak memory of the byte-blind trigger's repros (tests/gc_bytes/, docs/gc-byte-trigger-v0.md §6).
 # Each program prints the stdout of its sidecar tests/gc_bytes/<name>.out and must stay under its
-# bound in MiB. RSS is normalised per OS as time_fields in bench/gc_trigger/measure.sh does:
-# macOS `time -l` reports bytes, Linux `time -v` KiB. Also asserts the bad-major backoff and the
-# unit cases of the size variables (docs/gates.md §Byte trigger repros).
+# bound in MiB. The metric is per OS: macOS reads "peak memory footprint" from `time -l` (bytes),
+# because libmalloc returns freed medium blocks lazily and max RSS swings 19-97 MiB on one
+# program; Linux reads max RSS from `time -v` (KiB). Also asserts the bad-major streak wait and
+# the unit cases of the size variables (docs/gates.md §Byte trigger repros).
 [group('test')]
 gc-bytes-check: bootstrap-from-seed
   #!/usr/bin/env bash
   set -uo pipefail
   TMPD=$(mktemp -d /tmp/sprout_gcbytes_XXXXXX); trap 'rm -rf "$TMPD"' EXIT
   case "$(uname -s)" in Darwin) TIME_FLAG=-l ;; *) TIME_FLAG=-v ;; esac
+  [ -x /usr/bin/time ] || { echo "gc-bytes-check: /usr/bin/time not found (apt: time)" >&2; exit 1; }
   mkdir -p "$TMPD/rtobj"
   for rtsrc in {{runtime_src}}; do
     clang -c "$rtsrc" -O2 {{clang_extra}} -o "$TMPD/rtobj/$(basename "$rtsrc" .c).o" 2>"$TMPD/rt.err" \
       || { echo "gc-bytes-check: runtime compile failed ($rtsrc)" >&2; cat "$TMPD/rt.err" >&2; exit 1; }
   done
-  rss_mib() { # <time output> -> peak RSS in MiB
+  if [ "$TIME_FLAG" = -l ]; then METRIC="peak footprint"; else METRIC="peak RSS"; fi
+  peak_mib() { # <time output> -> the OS's peak metric in MiB
     if [ "$TIME_FLAG" = -l ]; then
-      awk '/maximum resident set size/ { printf "%.1f\n", $1 / 1048576 }' "$1"
+      awk '/peak memory footprint/ { printf "%.1f\n", $1 / 1048576 }' "$1"
     else
       awk -F': ' '/Maximum resident set size/ { printf "%.1f\n", $2 / 1024 }' "$1"
     fi
   }
   # <name>:<bound MiB>. live = 64 for the buffer rows and 256 for accumulate.
-  #   churn rows            < 64, vec_churn < 200: the allocator keeps up to two dozen freed 8 MiB blocks
-  #                         (65-150 MiB seen on macOS with one collection per vector, more under load; 378 when the
-  #                         trigger counts objects)
+  #   churn rows            < 64 (bytes, string, builder, vec)
   #   big_live_buffer       < live + 64
-  #   buffer_window         < 2 x (live + 32) + 192: the first major sees the live buffer promoted and
-  #                         frees nothing, so it is bad and the next waits for the live bytes to
-  #                         double (§4.4); 231-325 MiB seen, the top under parallel load. The RSS bound cannot tell this from the
-  #                         object trigger (267), so the log check below is what tells them apart.
+  #   buffer_window         < 192 = live 64 + one streak wait 64 + window 4 x 8 + 32 slack (the test header)
   #   accumulate            < 2 x live + 64
   CASES=(
     test_gc_bytes_churn:64
     test_gc_string_churn:64
     test_gc_builder_churn:64
-    test_gc_vec_churn:200
+    test_gc_vec_churn:64
     test_gc_big_live_buffer:128
     test_gc_big_live_buffer_string:128
-    test_gc_buffer_window:384
+    test_gc_buffer_window:192
     test_gc_accumulate:576
   )
   failed=0
@@ -4861,20 +4859,19 @@ gc-bytes-check: bootstrap-from-seed
       echo "gc-bytes-check: $name: rc=$rc, expected $(cat "tests/gc_bytes/$name.out"), got $(cat "$TMPD/$name.out")" >&2
       failed=1; continue
     fi
-    rss=$(rss_mib "$TMPD/$name.time")
+    peak=$(peak_mib "$TMPD/$name.time")
     cycles=$(grep -c '^\[sprout gc\] cycle=' "$TMPD/$name.time")
-    if awk -v r="$rss" -v b="$bound" 'BEGIN { exit !(r < b) }'; then
-      echo "  $name: ok (peak RSS ${rss} MiB < ${bound}; $((cycles - 1)) collections before exit)"
+    if awk -v r="$peak" -v b="$bound" 'BEGIN { exit !(r < b) }'; then
+      echo "  $name: ok ($METRIC ${peak} MiB < ${bound}; $((cycles - 1)) collections before exit)"
     else
-      echo "gc-bytes-check: $name: peak RSS ${rss} MiB, bound ${bound} MiB" >&2
+      echo "gc-bytes-check: $name: $METRIC ${peak} MiB, bound ${bound} MiB" >&2
       failed=1
     fi
   done
-  # Bad-major backoff (§4.4 "Next major"): 4,096 chunks promoted and never freed. A major that frees
-  # little marks itself bad and the next waits for the live bytes to double, so the log shows
+  # Bad-major streak (§4.4 "Next major"): 4,096 chunks promoted and never freed. A major that frees
+  # little marks itself bad and the next waits for the bytes its streak promoted, so the log shows
   # `major=bad`, the livelock warning stays quiet, and the majors stay at the 19-minor backstop's rate
-  # (one in 20 collections) plus a dozen. Without the backoff the promoted-bytes rule alone would run
-  # one per 8 chunks: about 500.
+  # (one in 20 collections) plus a dozen. With no wait the promoted-bytes rule alone runs 239 in 651.
   name=test_gc_accumulate
   env -u SPROUT_GC_THRESHOLD -u SPROUT_GC_MINOR -u SPROUT_GC_ADAPT_RATIO -u SPROUT_GC_ADAPT_CAP -u SPROUT_GC_UNSCANNED_WEIGHT \
     SPROUT_DEBUG_GC=1 "$TMPD/$name.bin" > /dev/null 2>"$TMPD/$name.gc"
@@ -4883,13 +4880,13 @@ gc-bytes-check: bootstrap-from-seed
   bad=$(grep -c ' major=bad' "$TMPD/$name.gc")
   max_majors=$(( cycles / 19 + 12 ))
   if (( majors > max_majors )) || (( bad < 1 )) || grep -q 'livelock' "$TMPD/$name.gc"; then
-    echo "gc-bytes-check: $name backoff: $majors majors in $cycles collections (want <= $max_majors), $bad bad (want >= 1), livelock lines: $(grep -c livelock "$TMPD/$name.gc")" >&2
+    echo "gc-bytes-check: $name streak: $majors majors in $cycles collections (want <= $max_majors), $bad bad (want >= 1), livelock lines: $(grep -c livelock "$TMPD/$name.gc")" >&2
     failed=1
   else
-    echo "  $name backoff: ok ($majors majors in $cycles collections, $bad bad)"
+    echo "  $name streak: ok ($majors majors in $cycles collections, $bad bad)"
   fi
-  # The window's dead old buffers are freed by majors: after the first, bad one a good major restores
-  # the promoted-bytes rule (§4.4).
+  # The window's dead old buffers are freed by majors: after the first, bad one a good major empties
+  # the streak (§4.4).
   good=$(grep -c ' major=good' "$TMPD/test_gc_buffer_window.time")
   if (( good < 3 )); then
     echo "gc-bytes-check: test_gc_buffer_window: $good good majors (want >= 3)" >&2

@@ -1,8 +1,8 @@
 module main
 
 # 300 x 1 MiB `String` built and dropped; ~2 MiB live. Each string is one large region. Run by
-# `just gc-bytes-check`: peak RSS must stay under 64 MiB (533 MiB while the trigger counts
-# objects). docs/gc-byte-trigger-v0.md §6.
+# `just gc-bytes-check`: peak memory must stay under 64 MiB (411 MiB while the trigger
+# counts objects). docs/gc-byte-trigger-v0.md §6.
 
 import stdlib.string as string
 

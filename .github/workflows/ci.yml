@@ -174,9 +174,11 @@ jobs:
         # builds its test database with the CLI. The runner image has both today; named here
         # so the gate does not depend on that.
         #
+        # time: /usr/bin/time, which gc-bytes-check reads max RSS from (`time -v`).
+        #
         # Bounded: Ubuntu's apt mirrors stall. Worst green run here is 144 s.
         timeout-minutes: 5
-        run: bash scripts/ci_install_llvm.sh --sanitizers ripgrep libsqlite3-dev sqlite3
+        run: bash scripts/ci_install_llvm.sh --sanitizers ripgrep libsqlite3-dev sqlite3 time
 
       - &cache-stage1
         name: Cache stage-1 binary
