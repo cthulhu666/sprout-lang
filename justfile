@@ -4953,8 +4953,8 @@ gc-setter-lint:
 # to fail it.
 [group('smoke')]
 gc-vacuity-check: bootstrap-from-seed
-  bash scripts/gc_vacuity_check.sh
-  bash scripts/gc_vacuity_check.sh --self-test
+  SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash scripts/gc_vacuity_check.sh
+  SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash scripts/gc_vacuity_check.sh --self-test
 
 # The allocation-trace recorder (-DSPROUT_GC_ALLOCTRACE, docs/compiler-internals.md): runs a few
 # programs with the trace on and checks each trace with `bench/gc_place/replay --check` (every free

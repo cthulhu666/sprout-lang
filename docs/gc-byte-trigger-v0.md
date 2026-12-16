@@ -483,7 +483,7 @@ Written first and confirmed red where they test the defect.
     promoted, then dropped. Dead old buffers trigger majors. The first major sees the live buffer
     promoted and frees nothing, so it is bad and the next waits for the bytes it promoted. Bound
     192 MB = live 64 + one streak wait up to 64 + window 4 × 8 + 32 slack (160 + 32); 124 measured
-    on macOS (footprint) and 123.5 on Linux (RSS) at the default base and weight. This row is a
+    on macOS (footprint) and 123.4 on Linux (RSS) at the default base and weight. This row is a
     regression guard, not a defect test: the object trigger reads 131 to 139 on macOS and 138 on
     Linux, under the bound. The log check (at least three `major=good` lines) reads a field only the
     new runtime prints, so it checks the new rule's property, not the defect. Removing the streak
