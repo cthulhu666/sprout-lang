@@ -1565,7 +1565,7 @@ kept live; the object trigger runs 3 collections there). The gate checks its log
 window's footprint reads 124 either way, so that row bounds the wait, it does not detect its
 absence). Last come the unit cases
 (§6 "Units"): `SPROUT_GC_THRESHOLD=4096` and `SPROUT_GC_ADAPT_CAP=4096` fail at startup with the
-message naming the accepted forms, `4MiB` and `64MiB` run (the first collects), `0` and `off`
+message naming the accepted forms, `4MiB` and `64MiB` run (the first collects), `0`, `off` and `0MiB`
 collect only at exit, `SPROUT_GC_UNSCANNED_WEIGHT=2` fails and `0.5` runs. In `ci-fast-gates` as
 `gc-bytes`. The repros that are not gates are in `bench/gc_bytes/`.
 

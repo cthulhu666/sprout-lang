@@ -334,8 +334,9 @@ gc-trigger-v0 §6.5.
 - **`SPROUT_GC_THRESHOLD` and `SPROUT_GC_ADAPT_CAP` take a unit**: `B`, `KiB`, `MiB`, `GiB` (the
   suffixes Go's GOMEMLIMIT accepts). Go makes the unit optional; here it is required, so an old
   `SPROUT_GC_THRESHOLD=4096` fails at startup instead of silently meaning 4 KB. `0`, `off` and
-  `false` keep their meaning without a unit: `SPROUT_GC_THRESHOLD=0` collects only at exit
-  (`sprout_gc_threshold_maybe_enable`), `SPROUT_GC_ADAPT_CAP=0` means no cap. The names and their
+  `false` keep their meaning without a unit, and so does a zero with one (`0B`, `0MiB`):
+  `SPROUT_GC_THRESHOLD=0` collects only at exit (`sprout_gc_threshold_maybe_enable`),
+  `SPROUT_GC_ADAPT_CAP=0` means no cap. The names and their
   semantics stay: pinning still turns off the footprint floor and the nursery rule
   (gc-trigger-v0 §12 Q5).
 - **`SPROUT_GC_UNSCANNED_WEIGHT`** in [0, 1], default 0.1. It sets how much live unscanned data
@@ -569,7 +570,8 @@ no per-object record.
 ## 7. Compatibility and migration
 
 - **Programs:** none. Collection timing is not specified (`docs/spec-v0.md` is silent).
-- **Environment:** `SPROUT_GC_THRESHOLD` and `SPROUT_GC_ADAPT_CAP` need a unit unless 0 or off. A
+- **Environment:** `SPROUT_GC_THRESHOLD` and `SPROUT_GC_ADAPT_CAP` need a unit unless 0 or off (a zero
+  with a unit is also off). A
   bare number fails at startup.
 - **`SPROUT_DEBUG_GC` and trace readers:**
   - `bench/gc_trigger/measure.sh`, `bench/gc_minor/ab.sh`, `bench/gc_pause/pause_stats.py`,
