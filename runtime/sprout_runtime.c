@@ -1302,6 +1302,12 @@ static inline size_t region_bump_words(const SproutRegion* r) {
 static SproutRegion* g_regions = NULL;  /* sorted by base address */
 static size_t        g_region_count = 0;
 static size_t        g_region_cap   = 0;
+#if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
+/* Test builds only (tests/c_runtime/region_release.c): table entries a release copied, and
+ * arena_reindex_from calls. */
+static unsigned long long g_test_region_moved;
+static unsigned long long g_test_reindex_calls;
+#endif
 
 /* ── Reserved arena: O(1) address → region ─────────────────────────────────
  * region_find was measured at ~14% of self-hosted compile time as a binary
@@ -1487,6 +1493,9 @@ static void arena_chunk_release(char* base) {
  * never-used chunk holds NONE from arena_init_once.  Every chunk below `start` is
  * already correct and must be left alone. */
 static void arena_reindex_from(size_t start) {
+#if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
+  g_test_reindex_calls++;
+#endif
   if (g_arena_base == NULL) return;
   for (size_t i = start; i < g_region_count; i++) {
     char* b = g_regions[i].base;
@@ -1657,10 +1666,6 @@ static void sprout_holes_push_tail(SproutRegion* r, char* tail, size_t n) {
 static inline void hole_cursor_insert(SproutHoleCursor* c, size_t lo) {
   if (c->ri >= lo) c->ri++;
 }
-static inline void hole_cursor_remove(SproutHoleCursor* c, size_t i) {
-  if (c->ri > i) c->ri--;
-  else if (c->ri == i) c->gran = 0;   /* now on the next region, which it has not walked */
-}
 
 /* Insert a new region into the table, keeping it sorted by base address. */
 static void region_table_insert(SproutRegion r) {
@@ -1696,17 +1701,6 @@ static void region_table_insert(SproutRegion r) {
       g_heap_span = cur_hi - g_heap_lo;
     }
   }
-  SPROUT_AT_HINT_SYNC();
-}
-
-/* Remove region at index i; region's base/slotmap already freed by caller. */
-static void region_table_remove(size_t i) {
-  memmove(&g_regions[i], &g_regions[i + 1], (g_region_count - i - 1) * sizeof(SproutRegion));
-  g_region_count--;
-  arena_reindex_from(i);   /* indices above `i` just shifted down by one */
-  /* A cursor above i shifts with its region; one at i now sits on the next region. */
-  hole_cursor_remove(&g_hole_cur, i);
-  hole_cursor_remove(&g_hole_ovf, i);
   SPROUT_AT_HINT_SYNC();
 }
 
@@ -1787,11 +1781,10 @@ static SproutRegion* open_new_region(void) {
   return &g_regions[lo];
 }
 
-/* Release the ordinary region at index ri: its memory and maps.  An arena chunk is recycled, not
- * freed (free() on a non-malloc pointer is undefined); madvise inside arena_chunk_release still
- * drops the physical pages. */
-static void region_release_ordinary(size_t ri) {
-  SproutRegion* r = &g_regions[ri];
+/* Free the ordinary region r's memory and maps; its table entry is the caller's to drop.  An arena
+ * chunk is recycled, not freed (free() on a non-malloc pointer is undefined); madvise inside
+ * arena_chunk_release still drops the physical pages. */
+static void region_free_ordinary_mem(SproutRegion* r) {
   if (arena_contains(r->base)) arena_chunk_release(r->base); else free(r->base);
   free(r->slotmap);
   free(r->youngmap);
@@ -1804,7 +1797,6 @@ static void region_release_ordinary(size_t ri) {
 #if defined(SPROUT_GC_ALLOCTRACE)
   free(r->tr_ids);
 #endif
-  region_table_remove(ri);
 }
 
 /* Address → region, in two parts.
@@ -3643,25 +3635,38 @@ static void sprout_gc_check_hdr_fail(const char* what, const SproutRegion* r, si
   abort();
 }
 
-/* The end of the sweep: remove each large region it freed (its base is NULL) and release each
- * ordinary region it marked `emptied`, walking the table from the top so a removal does not
- * shift an index still to come.  When every ordinary region was emptied, open one, since the
- * allocator needs it. */
+/* The end of the sweep: drop each freed large region (base NULL) and each emptied ordinary region
+ * in one compaction pass with one chunk-map repair, so k frees cost O(table). Ordinary regions are
+ * freed top-down to keep the arena's LIFO chunk reuse order. sprout_holes_sweep resets the hole
+ * cursors right after; if no ordinary region is left, open one. */
 static void sprout_sweep_release_regions(int freed_large, int emptied_any) {
   if (!freed_large && !emptied_any) return;
-  int kept_normal = 0;
-  size_t ri = g_region_count;
-  while (ri > 0) {
-    ri--;
+  for (size_t ri = g_region_count; ri-- > 0;) {
     SproutRegion* r = &g_regions[ri];
-    if (r->is_large) {
-      if (r->base == NULL) region_table_remove(ri);
-    } else if (r->emptied) {
-      region_release_ordinary(ri);
-    } else {
-      kept_normal++;
-    }
+    if (r->is_large || !r->emptied) continue;
+    region_free_ordinary_mem(r);
+    r->base = NULL;   /* dropped below, like a freed large region */
   }
+  int kept_normal = 0;
+  size_t out = 0, first_drop = g_region_count;
+  for (size_t ri = 0; ri < g_region_count; ri++) {
+    SproutRegion* r = &g_regions[ri];
+    if (r->base != NULL && !r->is_large) kept_normal++;
+    if (r->base == NULL) {
+      if (first_drop == g_region_count) first_drop = out;
+      continue;
+    }
+    if (out != ri) {
+      g_regions[out] = *r;
+#if defined(SPROUT_C_TEST_ALLOC_COUNTERS)
+      g_test_region_moved++;
+#endif
+    }
+    out++;
+  }
+  g_region_count = out;
+  if (first_drop < g_region_count) arena_reindex_from(first_drop);
+  SPROUT_AT_HINT_SYNC();
   if (emptied_any && kept_normal == 0) open_new_region();
 }
 
