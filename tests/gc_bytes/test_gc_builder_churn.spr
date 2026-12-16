@@ -2,7 +2,7 @@ module main
 
 # A left fold of `builder_append` over 10,000 one-byte builders. Each append allocates a fresh
 # chunk table of the left side's size, so the fold drops ~400 MiB of tables, each one object to an
-# object-counting trigger. Run by `just gc-bytes-check`: peak RSS must stay under 64 MiB.
+# object-counting trigger. Run by `just gc-bytes-check`: peak memory must stay under 64 MiB.
 # docs/gc-byte-trigger-v0.md §4.3, §6.
 
 import stdlib.bytes as bytes

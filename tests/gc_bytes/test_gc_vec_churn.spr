@@ -1,8 +1,8 @@
 module main
 
 # 60 vectors grown to 1M elements by `mutvec_push` and dropped. Each ends as an 8 MiB out-of-line
-# buffer owned by one small object. Run by `just gc-bytes-check`: peak RSS must stay under 200 MiB
-# (the allocator keeps freed 8 MiB blocks; 378 MiB while the trigger counts objects).
+# buffer owned by one small object. Run by `just gc-bytes-check`: peak memory must stay under 64 MiB
+# (418 MiB while the trigger counts objects).
 # docs/gc-byte-trigger-v0.md §4.3, §6.
 
 import stdlib.mutable (MutVec, mutvec_empty, mutvec_push, mutvec_len)
