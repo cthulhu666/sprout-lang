@@ -1507,16 +1507,20 @@ fails the lint; adding a pair is a reviewed change. `--self-test` plants a `->da
 ## Byte trigger repros — `just gc-bytes-check`
 
 [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §6. Compiles and runs each program in
-`tests/gc_bytes/` and bounds its peak RSS (normalised per OS: macOS `time -l` reports bytes, Linux
-`time -v` KiB). Two bounds differ from §6's: `test_gc_vec_churn` (200 MiB, not 64: the allocator keeps up to two
-dozen freed 8 MiB blocks, 65 to 150 MiB seen with one collection per vector against 378 when the
-trigger counts objects) and `test_gc_buffer_window` (384 MiB, not live + 64: the first major sees the
-64 MiB live buffer promoted and frees nothing, so it is *bad* and the next waits for the live bytes
-to double, §4.4; 231 to 325 MiB seen (the top under parallel load), 267 when the trigger counts objects, so the log check below is
-what separates them). The gate also checks the log of `test_gc_accumulate` (256 MiB read in 4,096
-chunks and kept live): `major=bad` appears, no livelock warning, and the majors stay at or under
-one in 19 collections plus 12 (36 in 651 measured; without the backoff the promoted-bytes rule would
-run about 500); and that the window sees at least three `major=good`. Last come the unit cases
+`tests/gc_bytes/` and bounds its peak memory, one metric per OS: macOS reads "peak memory footprint"
+from `time -l` (bytes), Linux max RSS from `time -v` (KiB). macOS max RSS is not stable: libmalloc's
+medium allocator returns freed pages lazily (`MADV_FREE`), and `test_gc_vec_churn` reads 19 to 97 MiB
+run to run while its footprint stays near 11 MiB. The gate needs `/usr/bin/time`: CI and the
+`linux-smoke` image install the `time` package. Bounds: 64 MiB for the four churn rows, live + 64 for
+the two big-buffer rows, 2 × live + 64 for `test_gc_accumulate`, and 192 MiB for
+`test_gc_buffer_window` = live 64 + one streak wait up to 64 (the first major sees the live buffer
+promoted and frees nothing, so it is *bad* and the next waits for the bytes it promoted, §4.4) +
+window 4 × 8 + 32 slack; 163 to 164 MiB measured on macOS, 162.7 on Linux. The byte-blind trigger
+reads 131 to 139 on that row, under the bound, so the log check below is what separates them. The
+gate also checks the log of `test_gc_accumulate` (256 MiB read in 4,096 chunks and kept live):
+`major=bad` appears, no livelock warning, and the majors stay at or under one in 19 collections plus
+12 (37 in 651 measured; with no wait the promoted-bytes rule would run 239); and that the window
+sees at least three `major=good`. Last come the unit cases
 (§6 "Units"): `SPROUT_GC_THRESHOLD=4096` and `SPROUT_GC_ADAPT_CAP=4096` fail at startup with the
 message naming the accepted forms, `4MiB` and `64MiB` run (the first collects), `0` and `off`
 collect only at exit, `SPROUT_GC_UNSCANNED_WEIGHT=2` fails and `0.5` runs. In `ci-fast-gates` as

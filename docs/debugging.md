@@ -237,7 +237,8 @@ heap_bytes_before heap_bytes_after`: the live bytes the collector reads, those i
 (large String bodies, `Bytes`, NOSCAN vectors), lineage corpses, the bytes allocated since the last
 collection, the slot granules no object holds, and the heap's bytes before (live plus allocated)
 and after. A major's line says `major=good` or `major=bad` (it freed under half the bytes promoted
-since the major before; the next then waits for the live bytes to double). Many `major=bad` lines in
+since the major before; the next then waits for the bytes the run of bad majors promoted, shown as
+`streak_bytes=`). Many `major=bad` lines in
 a row mean a program that keeps what it promotes; `SPROUT_GC_UNSCANNED_WEIGHT` and the livelock
 warning are the knobs for it. See [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.4, §4.5.
 

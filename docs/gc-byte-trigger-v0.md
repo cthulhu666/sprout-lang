@@ -199,7 +199,8 @@ budget, minors off:  max((factor − 1) × B, base − B, floor_term)
 budget, minors on:   max(nursery, base − B, floor_term if floor_on)
 nursery            = max(share × B, survive × m, base / factor)
 floor_term         = (slot_live + free_bytes) / k      slot_live = ordinary live slot bytes
-pinned (SPROUT_GC_THRESHOLD set): base = the pinned value, minors-off formula; no floor, no nursery rule
+pinned (SPROUT_GC_THRESHOLD set): base = the pinned value; budget = max((factor − 1) × B, base − B),
+                                   minors on or off: no floor_term, no nursery term
 frozen (SPROUT_GC_ADAPT_RATIO=0): budget = base, never re-derived
 cap (SPROUT_GC_ADAPT_CAP set):    budget ≤ max(cap − B, base / factor)
 ```
@@ -225,12 +226,39 @@ stays as a backstop.
 
 A buffer that is promoted and still live would then trigger repeated majors that free nothing:
 a program reading 1 GB into a list would run a major every `base` bytes. So a major that frees
-less than half the bytes promoted since the one before it is **bad**. After a bad major, the next
-waits until all live bytes double, which is today's `2 × baseline` rule in bytes. The next good
-major restores the budget rule. This is Lua 5.4's generational rule: `genstep` keeps minors
-running if a major "collected at least half of memory growth since last major collection", and
-otherwise marks it "bad" and calls `setpause`, which puts the next collection at
-`estimate × pause`. The 2× here is today's major rule, not Lua's constant.
+less than half the bytes promoted since the one before it is **bad**: with `P` the bytes promoted
+since the previous major and `F` the bytes it freed, it is good when `F ≥ P / 2`. The runtime keeps
+`streak_bytes`: a bad major adds its `P`, a good one resets it to 0. The next major runs when the
+bytes promoted since the last one exceed `max(streak_bytes, B at the last major, base)`; the
+19-minor rule stays as a backstop. A streak that promoted `S` bytes without freeing them waits for
+`S` more, and the first good major restores the plain rule. The log shows `streak_bytes=` on
+majors.
+
+Prior art. Lua 5.4's `genstep` keeps minors running if a major "collected at least half of memory
+growth since last major collection", and otherwise marks it "bad" and calls `setpause`, which puts
+the next collection at `estimate × pause`: a wait on total live bytes. Here the wait is the bytes
+the bad streak promoted, so after a large live promotion the overshoot is that promotion, once.
+Go's heap target is `live heap + (live heap + GC roots) × GOGC / 100`, about 2× marked live at the
+default `GOGC=100` (go.dev/doc/gc-guide).
+
+Measured on the three rules, medians of interleaved runs, macOS. *Live doubles* waits until all
+live bytes double after a bad major; *none* never backs off; *streak* is the rule above.
+
+| Workload | Live doubles | None | Streak |
+|---|---|---|---|
+| accumulate 256 MiB: majors / wall | 36 / 0.05 s | 239 / 0.05 s | 37 / 0.05 s |
+| accumulate 1 GiB: majors / wall | 102 / 0.15 s | 812 / 0.31 s | 104 / 0.17 s |
+| accumulate 4 GiB: majors / wall | 172 / 0.74 s | 1,487 / 1.08 s | 173 / 0.72 s |
+| window: peak footprint MiB / majors | 187 / 26 | 107 / 31 | 163 / 27 |
+| small-record heap: major ms / wall | 658 ms / 4.55 s | 380 ms / 4.38 s | 395 ms / 4.38 s |
+
+On read-and-keep workloads (the accumulate rows, 3,379 collections at 4 GiB) the 19-minor backstop
+sets the major spacing: both backoff rules run one major per 19 minors, and the count grows with
+collections, not with the bytes kept. The backoff's job is to suppress the promoted-bytes trigger,
+which without it runs 8.6× the majors and 1.5× the wall at 4 GiB. Between the two backoff rules the
+difference is the window row: waiting for live bytes to double leaves 24 MiB more footprint than
+waiting for the streak, and on the small-record heap, whose majors are slow, the streak rule's
+majors cost 395 ms against 658 ms.
 
 - `free_bytes = (bumped − occupied) × 16`, from `sprout_holes_recount`. `sprout_holes_free_slots`
   stays for `free=` in the log, `sprout_gc_check_sweep` and the ALLOCTRACE `E` record. The
@@ -256,7 +284,7 @@ otherwise marks it "bad" and calls `setpause`, which puts the next collection at
   Lua). It trades RSS for fewer collections in programs that hold large buffers. It never changes
   what counts toward the next collection, so the under-collection fix holds at any value. A value
   outside [0, 1] fails at startup.
-- **`SPROUT_DEBUG_GC` cycle line.** `threshold=` is dropped. Added: `budget_bytes=`, `major=good|bad`,
+- **`SPROUT_DEBUG_GC` cycle line.** `threshold=` is dropped. Added: `budget_bytes=`, `major=good|bad` and `streak_bytes=` (majors only),
   `heap_bytes_before=`, `heap_bytes_after=`, `scanned=`, `unscanned=`, `corpse=`, `alloc_bytes=`,
   `free_bytes=`. Kept: the object fields, including `free=`. A reader that summed `threshold=`
   must be changed: awk reads a missing field as 0 without an error (`summarise` in
@@ -313,31 +341,34 @@ pinning minors off and stops passing `SPROUT_GC_THRESHOLD=4096`.
 
 Written first and confirmed red where they test the defect.
 
-**Peak-RSS gate, `just gc-bytes-check`.**
-- It runs each program under the platform's `time` and reads peak RSS through the same
-  per-OS normalisation as `time_fields` in `bench/gc_trigger/measure.sh`. macOS reports bytes and
-  Linux KiB. No new extern.
-- Bound: < 64 MB, a loose ratio below today's readings that does not depend on the base. glibc
-  may keep freed memory that macOS returns, so the bound is confirmed under `just linux-smoke`
-  before it is fixed.
+**Peak-memory gate, `just gc-bytes-check`.**
+- It runs each program under `/usr/bin/time` and reads one metric per OS. macOS reads "peak
+  memory footprint" from `time -l` (bytes). Max RSS on macOS swings 19 to 97 MiB between runs of
+  `test_gc_vec_churn` while the footprint stays near 11 MiB: libmalloc's medium allocator returns
+  freed pages lazily with `MADV_FREE` (`medium_madvise_free_range_no_lock` in `magazine_medium.c`,
+  libmalloc-792.80.2), and RSS counts them until the kernel reclaims them. Linux reads max RSS from
+  `time -v` (KiB). No new extern.
+- Bound: < 64 MB for the churn rows, a loose ratio below today's readings that does not depend on
+  the base. The Linux readings were taken in the `just linux-smoke` image.
 - Programs:
   - `test_gc_bytes_churn`: red today, 445 MB.
   - `test_gc_string_churn`: red today, 533 MB.
   - `test_gc_builder_churn`: repeated `bytes_builder_append`.
-  - `test_gc_vec_churn`: out-of-line vectors grown by `vector_push` and dropped. Bound 200 MB
-    on macOS (65 to 150 MB seen, the allocator keeping freed 8 MB blocks).
+  - `test_gc_vec_churn`: out-of-line vectors grown by `vector_push` and dropped. Bound 64 MB.
   - `test_gc_big_live_buffer`: one live 64 MB `Bytes` plus small churn. At `w = 0`, RSS under
     64 MB above live and collections under a bound. At `w = 1`, fewer collections, and RSS
     within `factor × live` plus a bound. A second arm holds a 64 MB `String` instead.
   - `test_gc_buffer_window`: a 64 MB live `Bytes` beside a window of four 8 MB buffers, each
     promoted, then dropped. Dead old buffers trigger majors. The first major sees the live buffer
-    promoted and frees nothing, so it is bad and the next waits for the live bytes to double: 231 to
-    325 MB seen under load against the 128 MB this bullet first asked for, so the bound is 384 MB and the log
-    check (a `major=good` after it) is the discriminating one.
+    promoted and frees nothing, so it is bad and the next waits for the bytes it promoted. Bound
+    192 MB = live 64 + one streak wait up to 64 + window 4 × 8 + 32 slack (160 + 32); 163 to 164
+    measured on macOS (footprint) and 162.7 on Linux (RSS). The byte-blind trigger reads 131 to 139
+    on macOS and 138 on Linux, under the bound, so the discriminating check is the log: at least three
+    `major=good` lines.
   - `test_gc_accumulate`: 256 MB read in 64 KiB chunks, kept live. Bad majors back off, there is no
-    livelock warning, and the majors stay near the 19-minor backstop's rate (36 in 651 collections,
-    against about 500 for the promoted-bytes rule alone). The doubling rule alone would be
-    logarithmic; the backstop, which stays, makes it one major per 20 collections.
+    livelock warning, and the majors stay near the 19-minor backstop's rate (37 in 651 collections,
+    against 239 for the promoted-bytes rule alone). The streak wait alone would be logarithmic in
+    the bytes kept; the backstop, which stays, makes it one major per 20 collections.
 
 **Exact-total walk under `SPROUT_GC_GENCHECK`.** Its own function, called outside the `gen_on`
 gate: the existing young-bit and young-count checks fail with minors off, so it cannot extend
