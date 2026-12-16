@@ -4632,7 +4632,8 @@ gc-adapt-check: bootstrap-from-seed
     || { echo "gc-adapt-check: floor-pinned workload changed with the factor ('${none_f2}' vs '${none_f4}') — raising the default is NOT free for small-live-set programs" >&2; failed=1; }
   # --- Property 3: with minors on, the share (not the factor) sizes the nursery --
   # After a minor, the next cycle triggers after max(s x B, c x m, floors) more bytes, so its
-  # alloc_bytes is s x the B the minor left (`scanned=`, the weight being 0). A line's budget_bytes=
+  # alloc_bytes is s x the B the minor left: `scanned=` plus the default 0.1 (the variable is unset
+  # above) times `unscanned=`. A line's budget_bytes=
   # is the trigger THAT cycle hit (printed before the collection sets the next), so it is the one
   # that sized this cycle's nursery. Read the ratio off every pair of consecutive minors where the
   # second's budget is above the base (the first cycle's), so the base floor did not size the
@@ -4656,12 +4657,12 @@ gc-adapt-check: bootstrap-from-seed
            for (i = 1; i <= NF; i++) { n = split($i, kv, "="); if (n == 2) v[kv[1]] = kv[2] }
            if (!base) base = v["budget_bytes"]
            if (v["kind"] == "minor" && pk == "minor" && ph > 0 && v["budget_bytes"] > base) printf "%.4f\n", v["alloc_bytes"] / ph
-           pk = v["kind"]; ph = v["scanned"]
+           pk = v["kind"]; ph = v["scanned"] + 0.1 * v["unscanned"]
          }' "$TMPD/$tag.err" | sort -g | awk '{ a[NR] = $1 } END { printf "%d %s\n", NR, a[int((NR + 1) / 2)] }'
   }
   for share in 1 2; do
     read -r pairs med < <(share_ratio "$share") || exit 1
-    echo "  nursery_share, minors on SHARE=${share}: alloc_bytes / prior scanned, median ${med} over ${pairs} pairs"
+    echo "  nursery_share, minors on SHARE=${share}: alloc_bytes / prior B, median ${med} over ${pairs} pairs"
     awk -v m="$med" -v s="$share" -v n="$pairs" 'BEGIN { exit !(n >= 8 && m >= 0.9 * s && m <= 1.1 * s) }' \
       || { echo "gc-adapt-check: SHARE=${share}: median ${med} over ${pairs} pairs is not within 10% of ${share} (or under 8 pairs) — the nursery is not s x heap" >&2; failed=1; }
   done
@@ -4861,6 +4862,11 @@ gc-bytes-check: bootstrap-from-seed
       failed=1; continue
     fi
     peak=$(peak_mib "$TMPD/$name.time")
+    # An empty reading would compare as the string "" < bound and pass.
+    if ! [[ "$peak" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+      echo "gc-bytes-check: $name: no $METRIC reading in the time output: $(head -c 300 "$TMPD/$name.time")" >&2
+      failed=1; continue
+    fi
     cycles=$(grep -c '^\[sprout gc\] cycle=' "$TMPD/$name.time")
     if awk -v r="$peak" -v b="$bound" 'BEGIN { exit !(r < b) }'; then
       echo "  $name: ok ($METRIC ${peak} MiB < ${bound}; $((cycles - 1)) collections before exit)"
@@ -4930,7 +4936,13 @@ gc-bytes-check: bootstrap-from-seed
   (( UNITS_CYCLES == 0 )) || { echo "gc-bytes-check: units: THRESHOLD=0 collected $UNITS_CYCLES times before exit" >&2; units_fail=1; }
   units_run "THRESHOLD=off" ok SPROUT_GC_THRESHOLD=off || units_fail=1
   (( UNITS_CYCLES == 0 )) || { echo "gc-bytes-check: units: THRESHOLD=off collected $UNITS_CYCLES times before exit" >&2; units_fail=1; }
+  units_run "THRESHOLD=0MiB (zero with a unit)" ok SPROUT_GC_THRESHOLD=0MiB || units_fail=1
+  (( UNITS_CYCLES == 0 )) || { echo "gc-bytes-check: units: THRESHOLD=0MiB collected $UNITS_CYCLES times before exit" >&2; units_fail=1; }
+  units_run "THRESHOLD=0B (zero with a unit)" ok SPROUT_GC_THRESHOLD=0B || units_fail=1
+  (( UNITS_CYCLES == 0 )) || { echo "gc-bytes-check: units: THRESHOLD=0B collected $UNITS_CYCLES times before exit" >&2; units_fail=1; }
+  units_run "THRESHOLD=0xyz (zero with no unit)" fail SPROUT_GC_THRESHOLD=0xyz || units_fail=1
   units_run "ADAPT_CAP=0" ok SPROUT_GC_ADAPT_CAP=0 || units_fail=1
+  units_run "ADAPT_CAP=0MiB (zero with a unit)" ok SPROUT_GC_ADAPT_CAP=0MiB || units_fail=1
   units_run "UNSCANNED_WEIGHT=2" fail SPROUT_GC_UNSCANNED_WEIGHT=2 \
     && units_msg 'SPROUT_GC_UNSCANNED_WEIGHT=2: must be between 0 and 1' || units_fail=1
   units_run "UNSCANNED_WEIGHT=0.5" ok SPROUT_GC_UNSCANNED_WEIGHT=0.5 || units_fail=1
