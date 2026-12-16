@@ -13,7 +13,8 @@ run per object as today).  The threshold test stays in the same callers.  Differ
   E2 span opens only from the main cursor; never with SPROUT_DEBUG_ALLOC, stress, lineage or
      ALLOCTRACE (those keep their per-object work in the slow path, as alloc-span-v0 §5.5).
   E3 every other writer of occ / the region table / the cursor closes the span first:
-     region_table_insert, region_table_remove, collection start, the post-sweep cursor reset.
+     region_table_insert, collection start, the post-sweep cursor reset (the sweep's region
+     release runs between the last two and touches no cursor).
   E4 sprout_alloc_obj is always_inline and writes the OBJ header once (tag and arity together).
   E5 sprout_alloc_closure is always_inline.
 No cap: counts are per object, so the threshold test fires exactly as today.
@@ -38,12 +39,9 @@ static char* g_ea_lim = NULL;           /* end of that hole */
 static SproutRegion* g_ea_r = NULL;     /* its region; valid only while hp < lim */
 static inline void sprout_ea_close(void) { g_ea_hp = NULL; g_ea_lim = NULL; }''')
 
-# E3: table changes move g_regions and the cursor's index.
+# E3: an insert moves g_regions; the sweep's release is bracketed by the two closes below.
 rep('''static void region_table_insert(SproutRegion r) {''',
 '''static void region_table_insert(SproutRegion r) {
-  sprout_ea_close();''')
-rep('''static void region_table_remove(size_t i) {''',
-'''static void region_table_remove(size_t i) {
   sprout_ea_close();''')
 rep('''  g_gc_active = 1;
   long long started_us = time_now_micros();''',
