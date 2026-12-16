@@ -652,6 +652,21 @@ for sel in fast_taken placement_minor placement_major hooks_lineage hooks_stress
   test "$(cat "$TMP_DIR/af_$sel.out")" = "alloc-fast-path-$sel"
 done
 
+echo "==> c runtime: a sweep releases its freed regions in one pass (table work bounded by the table, not by regions freed times table size)"
+# region_release.c includes sprout_runtime.c (like alloc_fast_path.c), built with
+# SPROUT_C_TEST_ALLOC_COUNTERS so it can count table entries moved and chunk-map reindexes.
+RR="$TMP_DIR/region_release"
+clang "$ROOT/tests/c_runtime/region_release.c" "$ROOT/runtime/sprout_scheduler.c" "$ROOT/runtime/sprout_poll.c" \
+  "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$RR"
+for sel in release_plain release_verified; do
+  ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$RR" "$sel" > "$TMP_DIR/rr_$sel.out" 2> "$TMP_DIR/rr_$sel.err" || {
+    echo "  region_release '$sel' failed:" >&2
+    cat "$TMP_DIR/rr_$sel.out" "$TMP_DIR/rr_$sel.err" >&2
+    exit 1
+  }
+  test "$(cat "$TMP_DIR/rr_$sel.out")" = "region-release-$sel"
+done
+
 echo "==> c runtime: promotion age, the remembered rule and the nursery rule, and GENCHECK aborts on an unremembered old->young edge"
 # promote_age.c includes sprout_runtime.c (like gen_check.c). The corrupting cases, the retired
 # switches and the bad share values must abort with their message: a check that tests nothing

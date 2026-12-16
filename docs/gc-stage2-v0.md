@@ -690,8 +690,9 @@ instead of removing it; A keeps three of five steps per dead slot.
   256 B that misses the current hole takes an overflow cursor (Immix). Past the last hole a region
   opens, and the cursor that missed moves to that region's index and granule 0 wherever the table
   put it: arena chunks are reused last-in first-out, so a new region can sort below the cursor. Allocation sets `occ` over the extent, and `slotmap` and `youngmap` at the start. The
-  cursors are (region index, granule) and move with `region_table_insert` and
-  `region_table_remove`, as step 4's class cursors do. Each collection resets them.
+  cursors are (region index, granule) and move with `region_table_insert`, as step 4's class
+  cursors do. Each collection resets them, after `sprout_sweep_release_regions` has compacted the
+  table, so the release does not adjust them.
 - *Allocation cost, measured (2026-12-02).* `json.parse` of the #942 document, M3 Pro, after #948.
   `sprout_gc_alloc_block` with its inlined callees is ~31% of leaf samples (`xctrace` Time
   Profiler, by line with `atos -i`), and no line holds more than ~7% of it. About 40% of it is the
