@@ -352,21 +352,23 @@ The rules that keep that true:
 
 ### 6.4 The trigger
 
-The test is `g_managed_heap_count >= g_gc_threshold`. Objects in an open span are not in the count
-yet, so a span's size is capped at open, in granules:
+The trigger counts bytes ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.3): the test is
+`g_gc_alloc_bytes + pending >= g_gc_budget_bytes`. An open span's objects are not charged yet, so a
+span's size is capped at open by the distance to the budget, in bytes, taken in granules:
 
-    remaining = (g_gc_threshold <= 0 || gc disabled) ? n
-              : max(g_gc_threshold - g_managed_heap_count, 0)
+    remaining = (g_gc_budget_bytes <= 0 || gc disabled) ? n
+              : max(g_gc_budget_bytes - g_gc_alloc_bytes, 0) / 16
 
-Each object takes at least one granule, so a span holds at most `remaining` objects. The true count
-stays below the threshold until a span of one-granule objects fills exactly. That full span is the
-case the threshold test closes (§6.3).
+Each object charges at least one 16-byte granule, so a span holds at most `remaining` objects. The
+true charge stays below the budget until a span of one-granule objects fills exactly. That full span
+is the case the threshold test closes (§6.3). The span's own bytes are added to `g_gc_alloc_bytes`
+when it closes.
 
 `cap` is a minimum taken before the multiply by 16, so a huge `SPROUT_GC_THRESHOLD` cannot
 overflow.
 
-`SPROUT_GC_DISABLE=1` gets the uncapped span. Under it the count never drops, so a capped span
-would end spans for good after 4096 objects. `g_gc_disabled` is -1 until first read, so the open
+`SPROUT_GC_DISABLE=1` gets the uncapped span. Under it the charge never drops, so a capped span
+would end spans for good after one budget. `g_gc_disabled` is -1 until first read, so the open
 reads it through a getter, as for `g_gc_stress`. Capped, spans would vanish in exactly the mode
 that tells a rooting bug from an allocator bug (`debugging.md`).
 
@@ -472,8 +474,8 @@ Each has a check that fails when it breaks.
 ### 8.2 Stage 2
 
 1. **Between collections, only collection code and the threshold test read `youngmap`,
-   `young_count`, `r->bump`, `g_managed_heap_count`, `g_managed_alloc_since_gc`, or `occ` inside
-   `[hp, limit)`.** The threshold test closes a full span first (§6.3). `g_gc_threshold` is written
+   `young_count`, `r->bump`, `g_managed_heap_count`, `g_managed_alloc_since_gc`, `g_gc_alloc_bytes`, or `occ` inside
+   `[hp, limit)`.** The threshold test closes a full span first (§6.3). `g_gc_budget_bytes` is written
    only with no span open (startup and the end of a collection). Check: these fields go behind
    accessors that assert, under GENCHECK, that no span is open. The `occ` accessor is
    range-aware: it asserts that the range misses `[hp, limit)`, so `sprout_holes_verify_listing`
@@ -481,16 +483,17 @@ Each has a check that fails when it breaks.
    them, the ones in `tests/c_runtime/` included, so a new raw read stands out in review.
 2. **A hole has no `slotmap` or `youngmap` bits.** Check: GENCHECK at open (§6.2).
 3. **No collection starts with a span open.** Check: GENCHECK asserts it.
-4. **The trigger fires at the threshold count, never later.** Check: C tests in `tests/c_runtime/`
+4. **The trigger fires at the budget, never later.** Check: C tests in `tests/c_runtime/`
    with:
    - 16 B and 256 B objects;
    - 48 B objects, so `cap < k` comes up before each collection;
    - a large allocation mid-span, one that grows and reallocs `g_regions`;
    - a string-only loop through `int_to_string`;
-   - `SPROUT_GC_THRESHOLD=4000000000000000000`;
+   - `SPROUT_GC_THRESHOLD=0` (collect only at exit; `4000000000000000000` is a startup error since the
+     size variables need a unit);
    - an unfull close followed by a main-cursor take, under FL_VERIFY.
 5. **No allocation collects that does not collect today.** Check: a C test fills a span, calls
-   `sprout_str_alloc` at the threshold, and asserts that `g_gc_cycle_count` did not change.
+   `sprout_str_alloc` at the budget, and asserts that `g_gc_cycle_count` did not change.
 6. **Freed tails are no longer the first choice.** A request that fits the open span never reaches
    the exact-class tail list, so mutvec workloads may hold more memory. Check: peak RSS on
    `tests/linear_reuse_smoke/` and on the bench, with spans on against spans off, within 5%. Also

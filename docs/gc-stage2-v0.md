@@ -974,7 +974,7 @@ Step 2:
   comment at `SPROUT_GC_AGE_MAX`.
 
 Steps 2b and 3:
-- `development.md` §Adaptive threshold: the two regimes, and the `SPROUT_GC_NURSERY_SHARE` and
+- `development.md` §Adaptive budget: the two regimes, and the `SPROUT_GC_NURSERY_SHARE` and
   `SPROUT_GC_ADAPT_FACTOR` rows.
 - `compiler-internals.md` §Object age, §Minor collections and the promotion-age paragraph: K fixed
   at 3, the nursery rule always on with minors on, the retired switches.

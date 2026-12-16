@@ -1401,27 +1401,32 @@ Also built as a fourth variant by `just runtime-warnings`.
 
 ## Trigger footprint floor — `just gc-trigger-check`
 
-Tests the floor [gc-trigger-v0.md](gc-trigger-v0.md) §6.2 adds to the threshold, under the default
-trigger. The known answer is `test_gc_trigger_adversary`'s footprint (`free=` plus `heap_after=` on
+Tests the floor [gc-trigger-v0.md](gc-trigger-v0.md) §6.2 adds to the budget, under the default
+trigger, in bytes ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.4: `(slot_live + free_bytes) / 3`).
+The known answer is `test_gc_trigger_adversary`'s footprint (`free_bytes=` plus `heap_bytes_after=` on
 the cycle line), which grows by at most 2% over the second half of the run, with minor collections
-on and off; `free=` is the free granules over the mean live slot size:
+on and off; `free_bytes=` is the slot granules below the bump marks that no object holds:
 
-| footprint, middle → end | minors default | minors off | `SPROUT_GC_NURSERY_SHARE=0.5` |
+| footprint bytes, middle → end | minors default | minors off | `SPROUT_GC_NURSERY_SHARE=0.5` |
 |---|---|---|---|
-| occupancy maps | 247,610 → 247,604 | 210,720 → 210,714 | 364,432 → 364,423 |
+| occupancy maps | 9,437,168 → 9,437,168 | 14,156,592 → 14,156,592 | 7,078,320 → 7,078,320 |
 
 The floor is also checked to be ON. `test_gc_walk_sparse` (7 regions held by ~1,560 survivors, a
-free pool of ~209,000 granules over the mean slot size) runs with minors off, once under the default
-trigger and once with `SPROUT_GC_THRESHOLD=4096` (the `pinned` mode), which turns the floor off.
-Collections before the exit one, measured:
+free pool of ~7.3 MB behind them, and 2,720,000 Links of churn, about 87 MB) runs with minors off,
+once under the default trigger and once with `SPROUT_GC_THRESHOLD=512KiB` (the `pinned` mode, the
+default base), which turns the floor off. The churn is long because the budget set while the 100,000
+Wides were live (twice their 4.7 MB) covers the first part of it. Collections before the exit one,
+measured:
 
 | `test_gc_walk_sparse`, minors off | floor on (default) | floor off (`pinned`) |
 |---|---|---|
-| collections | 7 | 87 |
+| collections | 36 | 171 |
 
-The gate requires `4 × floor-on <= floor-off`, a ratio of 12 measured. With the free term in the
-floor forced to zero the counts were 87 and 87 and the gate went red. The adversary probe below
-did not: with that term zeroed its footprint still settled, at 911 collections instead of 224.
+The gate requires `4 × floor-on <= floor-off`, a ratio of 4.75 measured (12 when the trigger
+counted objects). The pool is the same shape in bytes, but the base is now 512 KiB where it was
+4,096 objects, so the pinned run collects once per ~474 KB and the floor's gain is smaller.
+The adversary probe below did not turn red with the free term zeroed in the object version:
+its footprint still settled, at 911 collections instead of 224.
 The old walk bound (`gc-walk-check`) is gone, since `walked=` counts bitmap words.
 
 The share probe is there because the nursery rule sizes every collection, so the floor must stay
@@ -1432,9 +1437,9 @@ classes with allocation demand diverges on that fixture, and so does the floor w
 With the divisor at 1, the footprint grew 215,948 → 228,605 over the second half with minors off
 (252,992 → 260,387 with the default) and the gate went red.
 
-**Footprint, not `free=` alone.** Under minors, dead old objects stay in the heap count until a
+**Footprint, not `free_bytes=` alone.** Under minors, dead old objects stay in the heap until a
 major, which moves them to the free pool: on the free-list collector the adversary's `free=` stepped
-139,623 → 175,944 at its first major after the build while free plus heap stayed at ~177,600. The
+139,623 → 175,944 slots at its first major after the build while free plus heap stayed at ~177,600. The
 divisor-1 floor failed in both minor modes there (212,145 → 720,005).
 
 ### Deleting code can leave a check green and empty
@@ -1448,23 +1453,28 @@ passed for the wrong reason until it was made to require a live slot. After dele
 checks whose answer depended on it, restate each in the new units, and break the runtime to see each
 one fail.
 
-## Adaptive threshold — `just gc-adapt-check`
+## Adaptive budget — `just gc-adapt-check`
 
-Pins the policy in [development.md](development.md) §Adaptive threshold. The factor assertions
+Pins the policy in [development.md](development.md) §Adaptive budget. The factor assertions
 run with `SPROUT_GC_MINOR=0`, where the factor governs: on `test_gc_age_retain_all` the default
 collects exactly as often as `SPROUT_GC_ADAPT_FACTOR=3` and less often than `2`, with under 70% of
 the mark work; on `test_gc_age_retain_none` (floor-pinned) `2` and `4` give identical cycle,
 marked and freed counts. With minors on the factor only floors the nursery, so a third assertion
-checks the kept knob on `test_gc_trigger_adversary` at `SPROUT_GC_NURSERY_SHARE=1` and `2`. After a minor the next cycle
-triggers at `heap + max(s × heap, 2 × marked, floors)`, so its `alloc_since_gc` is `s × heap_after`
-of the minor before it, unless a floor binds. The gate takes that ratio over every pair of
-consecutive `kind=minor` cycles where the second's trigger is above the base threshold (the first
-cycle's, so the base floor did not size the nursery; a line's `threshold=` is the trigger that
+checks the kept knob on `test_gc_nursery_share` at `SPROUT_GC_NURSERY_SHARE=1` and `2`: a 3 MB
+live list and a long run of garbage. After a minor the next cycle triggers after
+`max(s × B, 2 × m, floors)` more bytes, so its `alloc_bytes` is `s ×` the `scanned=` bytes of the
+minor before it, unless a floor binds. The gate takes that ratio over every pair of
+consecutive `kind=minor` cycles where the second's `budget_bytes=` is above the base (the first
+cycle's, so the base floor did not size the nursery; a line's `budget_bytes=` is the trigger that
 cycle hit, printed before the collection sets the next, so it sized that cycle's nursery), and
-requires the median to be `s` within 10% over at least 8 pairs.
-It reads 1.00 over 19 pairs at `s=1` and 2.00 over 216 at `s=2`. At `s=1` most pairs sit above 1: once the heap settles near 1,600 the 4096 base sets the
-trigger (a nursery of ~2,500, ratio ~1.5). That is why the floored pairs are left out; a median
-over all pairs reads 1.47 (measured on both the free-list and the occupancy-map collector).
+requires the median to be `s` within 10% over at least 8 pairs. It reads 1.00 over 106 pairs at
+`s=1` and 2.00 over 54 at `s=2`.
+
+The adversary cannot be the workload any more: its live set is 50 KB, under the 512 KiB base, so
+`base − B` sizes every nursery and the ratio reads 2.0 over 2 pairs at either share. The base has
+to be under `s × B`, which `test_gc_nursery_share`'s 3 MB list gives. (With the object trigger the
+base was 4,096 objects and the adversary's ~1,600 live objects were near it; most pairs then read
+above 1 for the same reason, and a median over all pairs read 1.47.)
 
 **It does not compare cycle counts.** The first form asserted that `s=2` collects less often than
 `s=1`. That is false on this program for both collectors (the free-list one has since been removed): the share also moves where the majors
@@ -1494,14 +1504,23 @@ structs that share a field name (worklist, channel). A stale entry fails too. It
 fails the lint; adding a pair is a reviewed change. `--self-test` plants a `->data` write in
 `bytes_slice` and a second realloc caller in a copy of the runtime, and requires each to fail.
 
-## Byte-blind trigger repros — `just gc-bytes-check`
+## Byte trigger repros — `just gc-bytes-check`
 
 [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §6. Compiles and runs each program in
 `tests/gc_bytes/` and bounds its peak RSS (normalised per OS: macOS `time -l` reports bytes, Linux
-`time -v` KiB). **Red until step 3 of §11**: the four churn programs and `test_gc_buffer_window`
-fail while the trigger counts objects, so it is in neither `ci-fast-gates` nor `just dod`
-(`gate-audit` lists it in `VERIFY_EXCLUDE`). The big-live-buffer and accumulate rows pass today;
-they guard the fix against over-collecting. The repros that are not gates are in `bench/gc_bytes/`.
+`time -v` KiB). Two bounds differ from §6's: `test_gc_vec_churn` (200 MiB, not 64: the allocator keeps up to two
+dozen freed 8 MiB blocks, 65 to 150 MiB seen with one collection per vector against 378 when the
+trigger counts objects) and `test_gc_buffer_window` (384 MiB, not live + 64: the first major sees the
+64 MiB live buffer promoted and frees nothing, so it is *bad* and the next waits for the live bytes
+to double, §4.4; 231 to 325 MiB seen (the top under parallel load), 267 when the trigger counts objects, so the log check below is
+what separates them). The gate also checks the log of `test_gc_accumulate` (256 MiB read in 4,096
+chunks and kept live): `major=bad` appears, no livelock warning, and the majors stay at or under
+one in 19 collections plus 12 (36 in 651 measured; without the backoff the promoted-bytes rule would
+run about 500); and that the window sees at least three `major=good`. Last come the unit cases
+(§6 "Units"): `SPROUT_GC_THRESHOLD=4096` and `SPROUT_GC_ADAPT_CAP=4096` fail at startup with the
+message naming the accepted forms, `4MiB` and `64MiB` run (the first collects), `0` and `off`
+collect only at exit, `SPROUT_GC_UNSCANNED_WEIGHT=2` fails and `0.5` runs. In `ci-fast-gates` as
+`gc-bytes`. The repros that are not gates are in `bench/gc_bytes/`.
 
 ## Optimisation-pass harness — `just opt-harness-check`
 
