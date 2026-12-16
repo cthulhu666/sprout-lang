@@ -80,8 +80,8 @@ ratio as exact.)
   load-bearing — rooting pushes an `i64` into an alloca and never reloads it — so evacuation is "a
   sweeping rewrite affecting `ast_to_ir.sprout`, `ir_lowering.sprout`, and `ir_rooting.sprout`".
   Named here so its absence is a decision rather than an oversight.
-- **Byte-awareness of the trigger** as a general property, filed as `BACKLOG.md` **"GC trigger is
-  object-count-blind, not byte-aware"** (`P2`) and measured in `gc-generational-v0.md` §11. §6.3
+- **Byte-awareness of the trigger** as a general property, measured in `gc-generational-v0.md` §11
+  and landed by [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md). §6.3
   treats the narrower question of what *unit the floor* is in, which is decidable now.
 - **Generational collection.** `gc-generational-v0.md` §8 owns that call.
 - **Pause.** This is a throughput defect; the best configuration measured has a *larger* p50 than

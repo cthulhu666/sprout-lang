@@ -107,10 +107,10 @@ Two facts make the C safe, and both are load-bearing rather than incidental:
   vacated words sit in a slot the sweep walks and stale handles there would outlive what they name.
   `mutvec_new(n, v)` reaches this path for any `n <= 508`; only `mutvec_empty` starts out of line.
 
-The second fact has a consequence worth stating: pushes alone never trip the collection threshold,
-because the backing array is plain `malloc` and invisible to an object-count-based trigger (the
-byte-blind-GC-trigger entry in `BACKLOG.md`). For a growing buffer that is the right answer anyway —
-it is live, not garbage — but a workload that only pushes will not collect on its own account.
+The second fact has a consequence worth stating: `sprout_vec_grow` charges each growth to the
+byte counter ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.3), after the copy, so pushes alone
+can reach the collection budget, but the collection runs at the next allocation that checks it, not
+inside the push.
 
 `vector_push` is on the hand-written non-allocating list (`ir_rooting.is_nonallocating_read`), so
 the emitted `mutvec_push` roots nothing around it. The interprocedural non-allocation inference in

@@ -1,7 +1,7 @@
 # The GC trigger counts bytes (v0, 2026-12-15)
 
-Design doc for `BACKLOG.md` **"GC trigger is object-count-blind, not byte-aware"** (`P2`). Status:
-Approved 2026-12-15; steps 1 to 3 of §11 landed. Companion to [gc-trigger-v0.md](gc-trigger-v0.md), which owns the policy (factor, damped
+Design doc for the former `BACKLOG.md` entry "GC trigger is object-count-blind, not byte-aware"
+(`P2`). Status: landed. Companion to [gc-trigger-v0.md](gc-trigger-v0.md), which owns the policy (factor, damped
 footprint floor), and [gc-generational-v0.md](gc-generational-v0.md) §11, which measured the defect
 and two fixes that fail (a count cap livelocks, §11.3; moving the floor buys nothing, §11.4). This
 doc changes the policy's **unit** from objects to bytes. The rules and their ratios stay.
@@ -46,8 +46,8 @@ The design must not bring either back.
 
 - Every allocated byte counts toward the next collection: slots, large regions, payloads.
 - The garbage budget is set by what a collection costs, the bytes it scans. Live bytes it never
-  reads count in the heap but license no garbage by default. A program can weight them back in
-  (`SPROUT_GC_UNSCANNED_WEIGHT`, §4.5).
+  reads count in the heap but license a tenth of the garbage a scanned byte does. A program can
+  change the weight (`SPROUT_GC_UNSCANNED_WEIGHT`, §4.5).
 - Live totals are exact, recomputed where the sweep already visits each owner, and checked by an
   independent walk (§6).
 - No regression on wall time or RSS for the workloads in §5.2.
@@ -191,7 +191,7 @@ own size.
 
 ### 4.4 Policy
 
-Let `w` = `SPROUT_GC_UNSCANNED_WEIGHT` (default 0) and the **budget base**
+Let `w` = `SPROUT_GC_UNSCANNED_WEIGHT` (default 0.1) and the **budget base**
 `B = live_scanned + w × U`, with `U` taken **after** the sweep. After each collection:
 
 ```
@@ -206,7 +206,7 @@ cap (SPROUT_GC_ADAPT_CAP set):    budget ≤ max(cap − B, base / factor)
 ```
 
 - At `w = 0`, a live 1 GB buffer adds nothing to the budget. At `w = 1`, `B` includes it, and
-  the budget scales with it, as in Go.
+  the budget scales with it, as in Go. At the default 0.1 it adds 100 MB.
 - The cap bounds the budget, not `heap_bytes`: it is a pacing bound, not a memory limit. Its floor
   of `base / factor` stops the livelock a cap below the live set causes today
   (gc-generational-v0 §11.3).
@@ -217,7 +217,7 @@ cap (SPROUT_GC_ADAPT_CAP set):    budget ≤ max(cap − B, base / factor)
 | footprint floor | `(heap + free_slots) / k` | `(slot_live + free_bytes) / k`: sweep work over free slots, which large regions and payloads do not add to |
 | next major | `last_live > 2 × baseline`, or 19 minors | see below |
 | livelock efficiency | `(before − after) / before` | `freed / (alloc_bytes + B_before)`. Cycles where `U` grew are not counted. The warning names `SPROUT_GC_UNSCANNED_WEIGHT` |
-| base floor | 4,096 objects | `g_gc_base_bytes` (§5.3) |
+| base floor | 4,096 objects | `g_gc_base_bytes`, 1 MiB (below) |
 
 **Next major.** Old garbage can only be freed by a major, so the rule has to see dead old
 buffers. That is why it is not a `B` term. Run a major when the bytes promoted since the last
@@ -271,6 +271,64 @@ majors cost 395 ms against 658 ms.
   Today each costs 1 against the count. A heap of many large strings collects less often than
   today. §5.2 has a string-heavy row.
 
+**Defaults: `w` = 0.1, base = 1 MiB.**
+
+*Weight.* Footprint (MiB) / collections, macOS arm64 `-O2`, minors on, base 512 KiB, medians of 5
+interleaved runs against master (the object trigger). Both arms carry the batched region
+release of #1039. Instructions against master: `many_strings` +9% at `w` 0, −4% at 0.1, +17% at
+0.25, +34% at 0.5, +52% at 1; `big_live` +1% at 0, +2% at 0.1, +5% at 0.5 and 1.
+
+| Row | master | `w` 0 | 0.1 | 0.25 | 0.5 | 1 |
+|---|---|---|---|---|---|---|
+| `many_strings` (GC ms) | 100.2 / 29 (24.9) | 53.8 / 759 (143.4) | 75.3 / 134 (40.1) | 96.3 / 59 (28.6) | 101.5 / 27 (19.4) | 96.7 / 13 (15.4) |
+| `big_live`: 64 MiB `Bytes` + churn | 67.4 / 1,467 | 67.8 / 367 | 81.8 / 26 | 102.8 / 9 | 135.8 / 4 | 201.8 / 3 |
+| `big_live_string` | 70.0 / 1,197 | 69.1 / 369 | 80.9 / 28 | 102.9 / 11 | 136.5 / 6 | 201.5 / 5 |
+| `window` | 139.0 / 222 | 163.4 / 61 | 124.6 / 30 | 149.7 / 18 | 193.8 / 8 | 238.9 / 4 |
+| `mutvec_int`: 8 MB live `MutVec Int` | 10.6 / 1,467 | 10.7 / 367 | 11.9 / 237 | 15.2 / 93 | 18.9 / 45 | 27.7 / 21 |
+| `accumulate_1g` | 1,029 / 3 | 1,030 / 1,980 | 1,029 / 67 | 1,029 / 30 | 1,029 / 15 | 1,029 / 8 |
+| `churn_bytes` | 392.5 / 1 | 11.9 / 900 | 5.1 / 900 | 4.8 / 900 | 6.2 / 860 | 9.5 / 632 |
+
+At `w` = 0 a program that keeps many large strings, or reads a gigabyte into a list, collects
+26 to 660 times as often as master for no gain: `many_strings` spends 143 ms in GC against 25
+and runs 759 collections, and `accumulate_1g` runs 1,980. At 0.1 the collections drop to 134 and
+67 (GC 40 ms on `many_strings`) and the footprint stays at or under master's. The price is on rows that hold one large unscanned buffer: +14 MiB
+against master at 0.1 (+21%, on a 64 MiB buffer), +35 MiB at 0.25, +134 MiB at 1. `window` is lowest at 0.1.
+Go counts noscan bytes in the heap goal (weight 1) and Boehm sizes collection from
+`2 × traced + untraced` (untraced at half weight); OCaml, .NET and Java keep off-heap memory
+out of the goal (weight 0). The default is the smallest nonzero value in the sweep. It cuts
+the collection counts at 0 by 5.7× on `many_strings` and 30× on `accumulate_1g`. The next step, 0.25, costs +35 MiB on the one-buffer rows to take
+`many_strings` from 134 to 59 collections.
+
+*Base.* Weight 0.1, both arms with the batched region release, macOS, minors on, medians of 5.
+Footprint (MiB) / collections:
+
+| Row | master | 256 KiB | 512 KiB | 1 MiB | 2 MiB |
+|---|---|---|---|---|---|
+| `http_log` | 3.4 / 49,846 | 3.3 / 23,896 | 3.6 / 11,953 | 4.4 / 5,948 | 6.5 / 2,979 |
+| `rotate_classes` | 6.0 / 12,397 | 3.6 / 17,281 | 3.8 / 9,586 | 4.1 / 3,896 | 5.1 / 1,776 |
+| `nqueens` | 3.4 / 8,297 | 3.3 / 14,524 | 3.5 / 7,152 | 3.9 / 3,552 | 5.2 / 1,768 |
+| `gc_roots` | 3.0 / 4,806 | 3.2 / 2,264 | 3.4 / 1,126 | 4.1 / 561 | 5.1 / 280 |
+| `digit` | 5.1 / 54 | 5.8 / 14 | 5.7 / 18 | 6.4 / 10 | 6.3 / 6 |
+| `many_strings` | 104.3 / 25 | 81.5 / 145 | 74.9 / 134 | 81.9 / 119 | 78.2 / 107 |
+| `compiler` | 103.8 / 107 | 98.7 / 120 | 100.3 / 123 | 99.2 / 114 | 99.2 / 104 |
+| `window` | 139.4 / 222 | 124.5 / 31 | 124.6 / 30 | 124.7 / 30 | 125.0 / 30 |
+
+Collections fall in proportion to the base on the small-heap rows, so a base below 1 MiB collects
+more than master on `rotate_classes` and `nqueens` (+39% and +75% at 256 KiB). At 1 MiB `nqueens`
+and `rotate_classes` collect 57% and 69% less than master and `rotate_classes` runs 7% fewer
+instructions (16.10 G against 17.29 G). 2 MiB raises the small programs' footprint further (the
+worst row, `http_log`, 1.9× master: 3.4 to 6.5 MiB) for no change on the larger ones. An HTTP
+server under load (a separate run at weight 0) keeps its throughput across 64 KiB to 4 MiB (16.5k
+to 18.9k requests per second) and grows from 6.7 MiB at 512 KiB to 7.2 MiB at 1 MiB and 8.5 MiB
+at 2 MiB.
+At 1 MiB the worst footprint against master is `gc_roots` at 1.37× (+1.1 MiB), the worst
+instruction count 1.07× (`rotate_classes`, minors off), and the worst GC time 1.57× (`http_log`,
+BACKLOG "macOS `free()` cost").
+Go's heap goal has a 4 MiB minimum and .NET's gen0 minimum budget is 4 MB on 64-bit (§12). Here
+2 MiB already puts the worst footprint at 1.9× master (above), so the base is the largest value in
+the sweep whose worst footprint stays under 1.4× master. A raised floor cost `nqueens` 3.2× RSS in
+gc-trigger-v0 §6.5.
+
 ### 4.5 Knobs and the log line
 
 - **`SPROUT_GC_THRESHOLD` and `SPROUT_GC_ADAPT_CAP` take a unit**: `B`, `KiB`, `MiB`, `GiB` (the
@@ -280,7 +338,7 @@ majors cost 395 ms against 658 ms.
   (`sprout_gc_threshold_maybe_enable`), `SPROUT_GC_ADAPT_CAP=0` means no cap. The names and their
   semantics stay: pinning still turns off the footprint floor and the nursery rule
   (gc-trigger-v0 §12 Q5).
-- **`SPROUT_GC_UNSCANNED_WEIGHT`** in [0, 1], default 0. It sets how much live unscanned data
+- **`SPROUT_GC_UNSCANNED_WEIGHT`** in [0, 1], default 0.1. It sets how much live unscanned data
   licenses garbage: 0 keeps it out of the budget (OCaml, .NET, Java), 1 counts it fully (Go, V8,
   Lua). It trades RSS for fewer collections in programs that hold large buffers. It never changes
   what counts toward the next collection, so the under-collection fix holds at any value. A value
@@ -306,37 +364,98 @@ majors cost 395 ms against 658 ms.
   kind switch to the mark path and weighs a large string at `r->cap`, where the sweep reads it
   class-weighted for free.
 
-## 5. Measurement plan
+## 5. Results
 
-All before landing, on the build. Two arms: master's runtime and the branch's. The compiler and
-the IR do not change, so each workload's IR is linked against both. The A/B runs **unpinned**:
-`SPROUT_GC_THRESHOLD` means objects in one arm and bytes in the other. Both axes on every row:
-wall, peak RSS, collections, GC ms. **Minors on (the default) and off.** 11 reps interleaved for
-wall (gc-trigger-v0 §9 item 2: a −5.0% at 5 reps was +0.5% at 11). `bench/gc_trigger/measure.sh`
-gains the arm switch, the minors switch, the byte fields and the workloads below. It stops
-pinning minors off and stops passing `SPROUT_GC_THRESHOLD=4096`.
+macOS arm64, `-O2`, the shipped defaults (base 1 MiB, weight 0.1) against `origin/master`'s runtime
+(the object trigger). One IR per workload linked against both runtimes, nothing pinned, 7 runs
+interleaved, medians; collections, minors, majors and GC ms from `SPROUT_DEBUG_GC=1` runs (5 of the
+7). Neither arm carries the batched region release of #1039. `bench/gc_trigger/measure.sh`. Memory is
+the peak footprint (`time -l`), not max RSS, which swings with libmalloc's lazy `MADV_FREE`.
+Columns are master → branch.
 
-1. **The defect.** The §1 churn rows, plus `Builder` and out-of-line-vector churn. Pass: peak RSS
-   below 64 MB (today 445 and 533 MB). The bound does not depend on the base floor, whose sweep
-   stays at or under 4 MiB.
-2. **No regression.**
-   - Workloads: nqueens, `gc_roots`, http_log_middleware, math_transcendental,
-     digit_recognizer, `rotate_classes`, the two big-`MutVec` rows of §1, a heap of many large
-     strings, and the game scenes of gc-trigger-v0 §9 item 4.
-   - Pass: wall and RSS within run spread.
-   - **The compiler** (`ast_to_ir.sprout` emit): predicted to drop in RSS, because `ir_lowering`
-     builds large strings (`BACKLOG.md` "`ir_lowering` assembles IR text with `++`"). Wall time
-     within spread.
-3. **The base floor.** Sweep `g_gc_base_bytes` over 64 KiB, 128 KiB, … 4 MiB on the four
-   floor-pinned workloads of gc-trigger-v0 §9 item 2, and pick the knee on both axes. Go's 4 MiB
-   is not copied: a raised floor cost nqueens 3.2× RSS and +5.3% wall (gc-trigger-v0 §6.5).
-4. **Fast path.** `bench/alloc_span/` A/B for the extra add in `sprout_alloc_commit`. Its GC-off
-   arms (`SPROUT_GC_THRESHOLD=4000000000000000000`) become `SPROUT_GC_THRESHOLD=0`. The scripts
-   check the exit status, so a startup failure is not timed as a fast run.
-5. **The weight.** The big-live-buffer row at `w = 0` and `w = 1`.
-6. **Accumulation and windows** (§4.4 next-major rule): 1 GB read in 64 KiB chunks into a list
-   kept live; a sliding window of four 64 MB buffers beside a 1 GB live buffer. Collections,
-   majors (good and bad), wall and RSS, at `w = 0` and `w = 1`.
+### 5.1 The defect rows (§1), minors on
+
+| Row | wall s | footprint MiB | collections | GC ms |
+|---|---|---|---|---|
+| `churn_bytes`: 300 × 1 MB `Bytes` | 0.16 → 0.03 | 391.6 → 4.6 | 1 → 600 | 19 → 2 |
+| `churn_string`: 300 × 1 MB `String` | 0.10 → 0.02 | 410.3 → 7.7 | 1 → 600 | 15 → 0 |
+| `churn_builder`: 10,000 `builder_append` | 0.07 → 0.04 | 122.5 → 5.4 | 5 → 501 | 15 → 13 |
+| `churn_vec`: out-of-line vectors grown and dropped | 0.20 → 0.14 | 428.3 → 11.1 | 0 → 60 | 0 → 5 |
+
+`just gc-bytes-check` bounds each row at 64 MiB (docs/gates.md §Byte trigger repros).
+
+### 5.2 No regression, minors on
+
+| Row | wall s | footprint MiB | collections | GC ms |
+|---|---|---|---|---|
+| `big_live`: 64 MiB `Bytes` + churn | 0.07 → 0.09 | 67.1 → 81.1 | 1,467 → 26 | 1 → 7 |
+| `big_live_string` | 0.07 → 0.09 | 69.5 → 81.4 | 1,197 → 28 | 3 → 4 |
+| `accumulate_256m` | 0.04 → 0.04 | 259.4 → 259.5 | 2 → 46 | 0 → 0 |
+| `accumulate_1g` | 0.14 → 0.14 | 1,029.2 → 1,029.2 | 3 → 61 | 0 → 1 |
+| `window` | 0.09 → 0.05 | 139.1 → 124.2 | 222 → 30 | 4 → 5 |
+| `many_strings` | 0.83 → 0.84 | 109.2 → 82.1 | 25 → 119 | 314 → 444 |
+| `nqueens` | 1.21 → 1.18 | 3.2 → 3.8 | 8,297 → 3,552 | 24 → 17 |
+| `gc_roots` | 0.48 → 0.49 | 3.0 → 4.0 | 4,806 → 561 | 5 → 3 |
+| `http_log` | 6.22 → 6.60 | 3.1 → 4.3 | 49,882 → 5,948 | 202 → 343 |
+| `math` | 0.17 → 0.17 | 2.7 → 2.7 | 0 → 0 | 0 → 0 |
+| `digit` | 0.39 → 0.36 | 5.6 → 6.6 | 54 → 10 | 2 → 1 |
+| `rotate_classes` | 0.93 → 0.85 | 5.9 → 4.2 | 12,397 → 3,896 | 66 → 32 |
+| `mutvec_int`: 8 MB live `MutVec Int` | 0.06 → 0.07 | 10.5 → 12.0 | 1,467 → 236 | 1 → 1 |
+| `mutvec_list`: ~3M live objects | 0.16 → 0.14 | 201.3 → 201.0 | 8 → 4 | 88 → 52 |
+| `compiler`: `ast_to_ir` emit | 2.16 → 2.12 | 103.8 → 100.0 | 107 → 114 | 255 → 237 |
+
+The two big-`MutVec` rows over-collected on master (1,467 re-scans of an 8 MB array) and no longer
+do. Game scenes (`galaxy`, `system`), measured at a 512 KiB base and weight 0: collections −79% and
+−80%, GC ms −76% and −79%. Not re-run at the shipped defaults.
+
+**Regressions that remain.**
+- **Footprint of small programs** is +0.6 to +1.2 MiB (`nqueens` +19%, `gc_roots` +33%, `http_log`
+  +39%, `digit` +18%): the 1 MiB base lets a megabyte of garbage sit before the first collection.
+- **One large live buffer** costs +14 MiB on a 64 MiB buffer (+21%) and 20 ms of wall on a 70 ms
+  program, GC 1 → 7 ms: the weight's price (§4.4).
+- **`http_log` GC time** is +69% on macOS (202 → 343 ms) for 8× fewer collections, wall +6%. The
+  sweep's `free` of the dead buffers costs more per buffer in larger batches; Linux does not show it
+  (278 ms against 293). `BACKLOG.md` "macOS `free()` cost in `sprout_holes_sweep_buffers`".
+- **`many_strings` GC time** is +41% here (314 → 444 ms) at equal wall. The batched region release of
+  #1039 takes it to 21 → 33 ms on both arms.
+- **`test_gc_builder_churn`** runs +1% instructions against master at 1 MiB (738 M against 729 M,
+  7 runs; master's spread is 698 to 806). It is 502 collections each marking the live chunk table
+  (`BACKLOG.md` `bytes_builder_append`).
+- **Minors off** (`SPROUT_GC_MINOR=0`, not the default), 7 runs: `compiler` wall +20% (1.83 → 2.19 s)
+  and GC +22%; `rotate_classes` wall +6% with 36% fewer collections but GC ms +14%; `nqueens` wall
+  +7%, footprint +26%; `many_strings` wall +61% (0.84 → 1.35 s, spread 0.75 to 1.40 on the branch);
+  `window` footprint +8%. Master's own spread on `compiler` is 1.75 to 3.16 s, so the wall figures
+  carry the load of the machine; GC ms and collections do not.
+
+### 5.3 The base and the weight
+
+The base and the weight are chosen in §4.4: the sweeps, both tables and the prior art.
+
+### 5.4 Fast path
+
+`bench/alloc_span/` against master, 11 runs interleaved, one extra add in `sprout_alloc_commit`. With
+the collector off (`SPROUT_GC_THRESHOLD=0`, which isolates the add) instructions are +0.7% to +1.8%
+(`nqueens` +0.7%, `bench` +1.1%, `json` +1.1%, `cd` +1.8%); wall is −8% to +15%, inside the runs'
+spread (slowest run over fastest of 1.5 to 5 on the same rows). With the collector on, the same programs read +1.3%, −14.1%, −0.3% and
++3.4% instructions, which is mostly the number of collections. Taken at a 512 KiB base and weight 0.
+
+### 5.5 Accumulation and windows
+
+The streak rule's measurements are in §4.4 "Next major". At the shipped defaults, `test_gc_accumulate`
+runs 8 majors in 47 collections (16 without the wait) and `test_gc_buffer_window` peaks at 124 MiB.
+At weight 0, base 512 KiB, `accumulate_1g` ran 1,980 collections for 3 on master (§4.4); at the
+defaults it runs 61.
+
+### 5.6 Caveats
+
+- Other jobs shared the machine (load average 7 to 11 on 11 cores). Wall times carry it, so a
+  conclusion rests on collections, GC ms and instructions where they exist, and on medians of 7 to 11.
+- macOS footprint is not Linux RSS. The Linux numbers in this document are RSS from the
+  `just linux-smoke` image; the sweeps in §4.4 were taken on macOS and the Linux base sweep (RSS)
+  gave the same shape: `window` 123.5 MiB at every base from 512 KiB, `http_log` GC 293 ms on master
+  and 278 ms at 1 MiB.
+- The weight sweep (§4.4) was taken at a 512 KiB base and the base sweep at weight 0.1. The pair
+  that ships was measured as a whole in §5.1 and §5.2 only.
 
 ## 6. Tests
 
@@ -356,23 +475,27 @@ Written first and confirmed red where they test the defect.
   - `test_gc_string_churn`: red today, 533 MB.
   - `test_gc_builder_churn`: repeated `bytes_builder_append`.
   - `test_gc_vec_churn`: out-of-line vectors grown by `vector_push` and dropped. Bound 64 MB.
-  - `test_gc_big_live_buffer`: one live 64 MB `Bytes` plus small churn. At `w = 0`, RSS under
-    64 MB above live and collections under a bound. At `w = 1`, fewer collections, and RSS
-    within `factor × live` plus a bound. A second arm holds a 64 MB `String` instead.
+  - `test_gc_big_live_buffer`: one live 64 MB `Bytes` plus small churn. At the default weight the
+    budget adds 0.1 × 64 MiB, and the bound is live + 64 MiB: 81 MiB measured on macOS. Weight 0.5
+    reads 136 and fails it, so the row also guards the default weight. A second program holds a
+    64 MB `String` instead (81 MiB; 136 at weight 0.5).
   - `test_gc_buffer_window`: a 64 MB live `Bytes` beside a window of four 8 MB buffers, each
     promoted, then dropped. Dead old buffers trigger majors. The first major sees the live buffer
     promoted and frees nothing, so it is bad and the next waits for the bytes it promoted. Bound
-    192 MB = live 64 + one streak wait up to 64 + window 4 × 8 + 32 slack (160 + 32); 163 to 164
-    measured on macOS (footprint) and 162.7 on Linux (RSS). This row is a regression guard, not a
-    defect test: the object trigger reads 131 to 139 on macOS and 138 on Linux, under the bound, and
-    the byte trigger reads 163 to 164, higher. The log check (at least three `major=good` lines)
-    reads a field only the new runtime prints, so it checks the new rule's property, not the defect.
+    192 MB = live 64 + one streak wait up to 64 + window 4 × 8 + 32 slack (160 + 32); 124 measured
+    on macOS (footprint) and 123.5 on Linux (RSS) at the default base and weight. This row is a
+    regression guard, not a defect test: the object trigger reads 131 to 139 on macOS and 138 on
+    Linux, under the bound. The log check (at least three `major=good` lines) reads a field only the
+    new runtime prints, so it checks the new rule's property, not the defect. Removing the streak
+    wait leaves the footprint at 124 and the good majors at 3 here, so this row bounds the wait and
+    does not detect its absence; `test_gc_accumulate` does.
   - `test_gc_accumulate`: 256 MB read in 64 KiB chunks, kept live. A guard on the new rule, not a
     defect test: the object trigger runs 3 collections and 2 majors there, and prints no `major=`
-    field. Bad majors back off, there is no livelock warning, and the majors stay near the 19-minor
-    backstop's rate (37 in 651 collections, against 239 for the promoted-bytes rule alone). The streak
-    wait alone would be logarithmic in the bytes kept; the backstop, which stays, makes it one major
-    per 20 collections.
+    field. Bad majors back off, there is no livelock warning, and the majors stay at or under one in
+    19 collections plus 10 (8 in 47, 6 of them bad; 16 for the promoted-bytes rule alone, over the
+    limit of 12). The streak wait alone would be logarithmic in the bytes kept: each bad major doubles
+    it, about log2(256 MiB / 1 MiB) = 8 in all. The backstop, which stays, adds one major per 20
+    collections.
 
 **Exact-total walk under `SPROUT_GC_GENCHECK`.** Its own function, called outside the `gen_on`
 gate: the existing young-bit and young-count checks fail with minors off, so it cannot extend
@@ -430,11 +553,14 @@ no per-object record.
   - `gc-ageprof-check`, `gc-gen-check` and `gc-alloctrace-check` (the `E` record).
   - Every pin gains a unit, and each probe unsets the variables it does not set. Exact cycle
     counts are re-derived, not copied.
-- **Vacuity gate, `just gc-vacuity-check`**, run after the base is chosen (§11 step 4) and kept
-  in `ci-fast-gates`. A committed list names the tests that must show at least one non-atexit
-  collection under `SPROUT_DEBUG_GC=1`. The rooting tests are on it:
-  `test_frame_slot_rooting.spr` says its 10,000 objects must outrun the threshold, and at a
-  512 KiB base they would not. A later base change re-runs it.
+- **Vacuity gate, `just gc-vacuity-check`**, in `ci-fast-gates`. `tests/gc_vacuity.list` names the
+  tests that must show at least one non-atexit collection under `SPROUT_DEBUG_GC=1` at the default
+  trigger; its `--self-test` requires a program that never collects to fail it. The rooting tests
+  are on it. Running every program of `tests/stdlib`, `tests/stdlib/compiler`, `tests/gc_gen` and
+  `tests/gc_bytes` at the object trigger and at the byte trigger with the defaults of §4.4 found
+  76 of 686 that dropped to zero collections before exit, and seven whose comments need
+  collections were resized and listed (docs/gates.md §GC vacuity). A later change to the base or
+  weight re-runs it.
 
 ## 7. Compatibility and migration
 
@@ -464,17 +590,20 @@ no per-object record.
 - gc-trigger-v0, gc-generational-v0 §11 and persistent-array-v0 §3.2: a one-line pointer here.
   Their measurements stay.
 - `BACKLOG.md`:
-  - delete the P2 entry on landing;
-  - file "`Bytes` data in the GC heap" (§4.6);
-  - fix the variable mentions in the two other entries that name them.
+  - the P2 entry is deleted;
+  - "`Bytes` data lives in a `malloc` block, outside the GC heap" (§4.6) and "macOS `free()` cost
+    in `sprout_holes_sweep_buffers` grows with the batch" (§5.2) are filed;
+  - the variable mentions in the two other entries carry units;
+  - the `bytes_builder_append` entry carries the `test_gc_builder_churn` evidence (§5.2).
 
 ## 9. Risks
 
 - **The ratios may not carry over** where scanned garbage and scanned live data differ in size.
-  §5.2 measures it. If they do not, the fix is in the constants.
-- **A large live unscanned set beside heavy small churn** collects at today's rate at `w = 0`.
-  Each collection skips the unscanned bytes. `test_gc_big_live_buffer` and the `MutVec Int` row
-  measure it.
+  §5.2 measures it: the small-heap rows move by collection count, not by kind of cost, and the
+  `compiler` row is level. Where they do not carry over, the fix is in the constants.
+- **A large live unscanned set beside heavy small churn** collects often at `w = 0` (367 times in
+  `test_gc_big_live_buffer`, against 1,467 on master). Each collection skips the unscanned bytes, so
+  it is cheap, and at the default 0.1 it runs 26 for +21% footprint (§4.4, §5.2).
 - **The old buffer carry** is the one total a minor carries rather than recomputes. It is exact
   under the premises below and checked by the walk.
 - **Premises** (checked 2026-12-15; the setter lint keeps the first three):
@@ -490,7 +619,7 @@ no per-object record.
 
 ## 10. Open questions
 
-1. `g_gc_base_bytes` (§5.3), after the sweep.
+None. `g_gc_base_bytes` is 1 MiB and the weight 0.1 (§4.4).
 
 ## 11. Implementation order
 
@@ -500,8 +629,9 @@ no per-object record.
    The log gains the byte fields. The walk goes green.~~ Landed. The `total_*` programs in
    `tests/gc_gen/` and the `bad_total_*` cases in `tests/c_runtime/holes_check.c` test the walk.
 3. ~~Switch the trigger and policy (§4.4), units and log (§4.5). Restate gates and readers.~~ Landed.
-   `g_gc_base_bytes` is provisional at 512 KiB until step 4. Findings: §6 notes where a bound moved.
-4. Measure (§5), set the base, add the vacuity gate and resize what it flags, update docs, land.
+   `g_gc_base_bytes` was 512 KiB until step 4. Findings: §6 notes where a bound moved.
+4. ~~Measure (§5), set the base and weight (§4.4), add the vacuity gate and resize what it flags
+   (§6), update docs.~~ Landed.
 
 ## 12. Sources
 

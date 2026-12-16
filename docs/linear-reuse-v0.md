@@ -27,9 +27,9 @@ sieve on a bare `LinVec`:
 
 10× the size costs 86× the time. A collection runs about every 4,000 wrapper allocations, and
 each one rescans the live vector, so cycles and work per cycle both grow with n. The rescan half
-is the P2 entry *GC trigger is object-count-blind*, which reuse does not fix in general (any
-allocation beside a large live array pays it). Reuse removes it for this shape by removing the
-allocation.
+belongs to the object-counting trigger these numbers were taken under (since replaced by a byte
+trigger, [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md)): any allocation beside a large live array
+paid it. Reuse removes it for this shape by removing the allocation.
 
 `g` is owned and linear: nothing else holds the cell, and after the match nothing can name it.
 The new `Grid` has the same shape. Its fields can be written into the old cell.

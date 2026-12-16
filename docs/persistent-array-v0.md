@@ -128,8 +128,9 @@ ms; every column returns the same checksums:
 `vec_set` ran once, at the small sizes only. The linear array is §5.3's prototype, run on the
 sieve and BFS only. The transient trie is §5.2's prototype; its reads skip the bounds check.
 
-**The large BFS is a GC measurement.** The trigger counts objects, not bytes (BACKLOG P2 **GC
-trigger is object-count-blind**). With one large live array and small garbage, it stays at its
+**The large BFS is a GC measurement.** The trigger counted objects, not bytes (replaced by the
+byte trigger of [gc-byte-trigger-v0.md](gc-byte-trigger-v0.md); the numbers below are the object
+trigger's). With one large live array and small garbage, it stays at its
 4,096-object floor and every collection re-scans the array: `MutVec` runs 868 collections, 1.2 s
 of its 1.4 s. The C Baker escapes only through §3.3's retention, which keeps a million version
 nodes live and lifts the trigger, so it collects 21 times. The linear array is slower than
@@ -681,7 +682,7 @@ value is unshared moves the ranking.
 
 | Change | Effect | Changes the ranking? |
 |---|---|---|
-| Byte-aware trigger (BACKLOG P2 **GC trigger is object-count-blind**) | BFS w=1000: `MutVec` 1,375 → 81 ms, linear 2,165 → 101 ms, taking §3.2's raised trigger as its stand-in | No: there, sieve and BFS are linear 7 and 101, transient 102 and 167, trie 652 and 304. `vec_set` stays O(n) per write. |
+| Byte-aware trigger ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md), landed) | BFS w=1000: `MutVec` 1,375 → 81 ms, linear 2,165 → 101 ms, taking §3.2's raised trigger as its stand-in | No: there, sieve and BFS are linear 7 and 101, transient 102 and 167, trie 652 and 304. `vec_set` stays O(n) per write. |
 | Pointer-free vectors | [pointer-free-vectors-v0.md](pointer-free-vectors-v0.md): a NOSCAN header bit makes the mark skip the elements of a scalar vector. | No: it helps every flat array alike. |
 | Nursery | Cheaper trie allocation per write | No: [gc-generational-v0.md](gc-generational-v0.md) §8 builds one for the compiler only, and non-moving is the invariant. |
 | Reference counting (Lean 4, Koka) | `vec_set` writes in place when nothing else holds the vector; no linear type needed | Yes, but it needs counts, which Sprout's tracing collector does not keep ([byte-buffer-v0.md](byte-buffer-v0.md) §5.4); no doc prices adding them. |

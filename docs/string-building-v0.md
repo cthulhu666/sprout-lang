@@ -356,8 +356,8 @@ many small blocks, so each recursion runs over ~10–50 ops and the quadratic te
 grows. The regime that hurts is **one block with a very large op count** — a
 1,600-element literal lowers to ~17,820 ops in a single block.
 
-It interacts with the byte-blind GC trigger (`docs/gc-generational-v0.md` §11): fixing
-**either** removes the quadratic RSS. This one is cheaper and lower-risk, but it hides
-the GC bug rather than closing it. **Unmeasured:** whether the fix actually collapses
-the curve. That needs a stage-2 build, and the claim should not be repeated as fact
+It interacted with the object-counting GC trigger (`docs/gc-generational-v0.md` §11;
+replaced by the byte trigger of `docs/gc-byte-trigger-v0.md`): fixing **either** would have
+removed the quadratic RSS, and this one was cheaper and lower-risk. **Unmeasured:** whether
+the fix actually collapses the curve. That needs a stage-2 build, and the claim should not be repeated as fact
 until someone runs it.

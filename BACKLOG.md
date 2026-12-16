@@ -329,8 +329,8 @@ Legend:
 - [ ] `P2` **A literal inside a `Maybe` pattern loses CPR, so every read allocates.**
   `ast_to_ir.is_simple_width2_arm` admits only a variable or `_` under the constructor, so
   `match mutvec_get(c, p) with | Just false -> …` builds a `Just` per call, while `| Just b -> …`
-  calls the unboxed worker. A 1M sieve: ~400 ms against 7. With `SPROUT_GC_THRESHOLD=50000000` it
-  is 29–48 ms, so most of it is the count-blind trigger rescanning the live array. `Just false`
+  calls the unboxed worker. A 1M sieve: ~400 ms against 7. With `SPROUT_GC_THRESHOLD=4GiB` it
+  is 29–48 ms, so most of it was the count-blind trigger rescanning the live array. `Just false`
   is how a sieve over `LinVec` reads (`docs/persistent-array-v0.md` §3.4). Fix: bind the field to a
   fresh variable in the worker arm and test the literal after.
 - [ ] `P3` **A captureless method closure is heap-allocated at every call, so `where Eq a` costs.**
@@ -746,6 +746,9 @@ Legend:
   unblock a pure-Sprout `string_join_suffix` over `list_fold` + builder (see §5).
   Until then, `bytes.builder_concat` (pairwise merge, O(k log k)) is the workaround every chunked
   reader uses; `bigint.builder_of_mag` and `hex` still hand-roll the same halving.
+  `test_gc_builder_churn` (10,000 appends, 400 MiB of tables): ~500 collections each mark the live
+  table's ≤10,000 chunks (`sample`: `gc_mark_enqueue_holes`), +1% instructions against master at the
+  1 MiB base, +43–55% at 512 KiB, −25% at 4 MiB.
 
 - [ ] `P2` **`bytes.singleton` and `bytes.builder_byte` are partial**, trapping via `sprout_fail`
   on a value outside 0..255 (`bytes_singleton`, which `builder_byte` calls). `docs/guidelines.md`
@@ -2507,9 +2510,9 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   subtree) or with an explicit known-red list so it cannot silently rot.
 - [ ] `P2` **Analysis-service env isolation:** `SPROUT_GC_THRESHOLD` and `SPROUT_GC_ADAPT_RATIO`
   must not propagate to the `analysis_service_bin` subprocess. The GC stress test sets
-  `GC_THRESHOLD=1` on the program binary, the program spawns the service with the same env, and the
-  service then collects on every allocation (~15 min). Strip `SPROUT_GC_*` before launching, or use
-  a wrapper. The test is skipped until fixed.
+  `SPROUT_GC_THRESHOLD=1B` on the program binary, the program spawns the service with the same
+  env, and the service then collects on every allocation (~15 min). Strip `SPROUT_GC_*` before
+  launching, or use a wrapper. The test is skipped until fixed.
 - [ ] `P2` **`symbol_locations_in_source` omits constructor locations.** `collect_decl_locations`
   emits an entry for `TypeDecl name` but not its constructors; `collect_decl_names` already walks
   them via `ctor_names`, so add the parallel emission. One test is skipped until fixed.
@@ -2601,24 +2604,13 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   recursion hides it from BCE, which needs a self-tail-call. Merging `sort_shift` into
   `sort_insert`, as the bench's `insert` is written, makes the generic insertion loop versioned.
   `stdlib/mutable.sprout`, `docs/bounds-check-elimination-v0.md` §10.
-- [ ] `P2` **GC trigger is object-count-blind, not byte-aware.** `sprout_gc_maybe_collect_threshold`
-  fires on `g_managed_heap_count >= g_gc_threshold`, +1 per object whatever its size, so many-small
-  over-collects and few-but-large under-collects (`adapt_factor` 3.0 amplifies it). 2026-09-06, a
-  ~100,000× gap: a 1,600-element `Vec Int` literal peaks at 3,188 MB RSS for 767 KB of output.
-  Vectors ≤508 elements carry elements inline, so those bytes ARE counted (2026-09-25); a longer or
-  push-grown buffer is an invisible `malloc`. Cheap repro: `test_http_param_all_cost.spr` against
-  pre-#622 `http_server` peaks at ~3 GB RSS (2^15 pairs; 2^16 hit 16 GB) on ~n²/2 words of copies.
-  `docs/gc-generational-v0.md` §11 has the measurements and three approaches already measured and
-  rejected — do not re-derive them. Also over-collects one big live array: 868 re-scans, 1.2 s of a
-  1.4 s `MutVec` BFS (`docs/persistent-array-v0.md` §3.2).
 - [ ] `P2` **`ir_lowering` assembles IR text with `++` in a recursion at all three nesting levels**
   (`lower_ops`, `lower_blocks`, `lower_fns`, and the same shape in `sprout_ir.print_*`). Each of n
   frames concatenates onto the entire remaining tail, so emitting a block of n ops copies O(n ×
   total) bytes. `docs/string-building-v0.md` §6 prohibits exactly this and `string.join` shows the
   sanctioned form; the fix is mechanical and local. §11 there has the regime analysis — why this
-  does not contradict the "string concatenation was the wrong target" correction, and why fixing it
-  hides the byte-blind GC trigger rather than closing it. Whether the fix collapses the curve is
-  unmeasured.
+  does not contradict the "string concatenation was the wrong target" correction. Whether the fix
+  collapses the curve is unmeasured.
 - [ ] `P2` **Vector element bytes moved from `malloc` into the arena, and nothing measures what
   that retains.** A small `Vec`'s elements now live in its own slot, where before they were a
   `malloc` block libc could coalesce and hand back at any size. A freed slot is a hole in `occ`
@@ -2628,6 +2620,20 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   4535204c measured peak RSS *down* on two shapes, so this is a suspected counter-pressure, not a
   known regression: no instrument reports hole sizes or bytes held below the bump marks. Prior art
   and a field set to copy (GHC ships this census): `docs/gc-size-classes-v0.md` §6.
+- [ ] `P3` **`Bytes` data lives in a `malloc` block, outside the GC heap.** Each `Bytes` is a slot
+  plus a `malloc`ed payload, so every one costs a `malloc` and a `free`, and the sweep visits every
+  owner to free it (`sprout_holes_sweep_buffers`). Putting the data in the slot or a large region,
+  as `String` bodies and small vectors already are, removes both calls and the per-owner visit.
+  It does not remove payload accounting: vectors still grow by `realloc` and `Builder` tables stay
+  off-heap. Independent of the byte trigger; prerequisite for nothing. `docs/gc-byte-trigger-v0.md`
+  §4.6.
+- [ ] `P3` **macOS `free()` cost in `sprout_holes_sweep_buffers` grows with the batch.** On
+  `http_log_middleware` (`bench/http_log_middleware/`, minors on) GC time is 239 ms on master and
+  376 ms at the 1 MiB base, in 49,846 and 5,948 collections. With minors off the sweep is 158 ms on
+  master, 318 ms at 1 MiB, and 504 ms on master with a 64 Ki-object batch: freeing the same buffers
+  in fewer, larger batches costs more. Linux does not show it (278 ms against 293). Wall time is
+  within spread. Levers: free in size order, or recycle small payloads instead of calling `free`.
+  `docs/gc-byte-trigger-v0.md` §5.
 - [ ] `P3` **`opt --passes=verify` can abort in teardown, and `_test-stdlib` reports it as IR
   INVALID.** Seen once on 2026-09-26, homebrew LLVM 23.1.1 on macOS arm64: verification succeeded,
   then `Module::~Module` -> `BasicBlock::eraseFromParent` aborted in libsystem_malloc. The harness

@@ -312,6 +312,8 @@ static long long g_gc_free_bytes = 0, g_gc_slot_live = 0;
 static long long g_gc_old_scanned = 0, g_gc_old_unscanned = 0;
 /* The budget in bytes: a collection runs when alloc_bytes (+ the payload about to be taken) reaches
  * it; 0 collects only at exit. Set after each collection by sprout_gc_set_budget. */
+/* 1 MiB: the largest base in the sweep whose worst footprint stays under 1.4x the object trigger's
+ * (docs/gc-byte-trigger-v0.md §4.4). */
 #define SPROUT_GC_DEFAULT_BASE_BYTES (1024 * 1024)
 static long long g_gc_budget_bytes = SPROUT_GC_DEFAULT_BASE_BYTES;
 /* Smallest budget base: the default, or SPROUT_GC_THRESHOLD when set. */
@@ -321,7 +323,8 @@ static long long g_gc_base_bytes = SPROUT_GC_DEFAULT_BASE_BYTES;
 static int g_gc_budget_pinned = 0;
 /* SPROUT_GC_THRESHOLD=0 or off: only the exit collection runs, and the policy leaves the budget at 0. */
 static int g_gc_trigger_off = 0;
-/* SPROUT_GC_UNSCANNED_WEIGHT: how much live unscanned data licenses garbage, in [0, 1]. */
+/* SPROUT_GC_UNSCANNED_WEIGHT: how much live unscanned data licenses garbage, in [0, 1]. The default
+ * 0.1 is the smallest nonzero value in the sweep (docs/gc-byte-trigger-v0.md §4.4). */
 static double g_gc_unscanned_weight = 0.1;
 /* Footprint floor divisor: collect once the program has allocated 1/k of the slot bytes held
    (live + free after the last sweep) (docs/gc-trigger-v0.md §6.2, §9). */

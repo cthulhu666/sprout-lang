@@ -200,8 +200,8 @@ b3 = push_byte(b1, 'C')       b1.len=1 < fill=2: copy   b3 = "AC", b2 still "AB"
   documents the same trap, and no diagnostic can catch it. Append-only: writing at an index
   would break older versions (Haskell's `DiffArray` needs an undo log for that). Each push
   returns a new pair, an allocation unless the loop carries `(Storage, Int)` unboxed. Doubling
-  storage is `malloc` memory the GC trigger does not count (BACKLOG P2 **GC trigger is
-  object-count-blind**). If threads ever share a heap, `fill` needs a compare-and-swap; the
+  storage is `malloc` memory that the GC trigger counts when a setter attaches it
+  ([gc-byte-trigger-v0.md](gc-byte-trigger-v0.md) §4.3). If threads ever share a heap, `fill` needs a compare-and-swap; the
   concurrency plan is share-nothing
   ([concurrency-design-exploration-2026-07-13.md](concurrency-design-exploration-2026-07-13.md)).
 - **`finish` must copy.** Each `Bytes` owns its `data`, and `sprout_gc_sweep` frees it. Handing
