@@ -92,7 +92,7 @@ static int release(void) {
   const unsigned long long moved0 = g_test_region_moved, reidx0 = g_test_reindex_calls;
   sprout_gc_collect_with_reason("atexit");
   g_gc_budget_bytes = 0;
-  const unsigned long long moved =g_test_region_moved - moved0;
+  const unsigned long long moved = g_test_region_moved - moved0;
   const unsigned long long reidx = g_test_reindex_calls - reidx0;
   size_t ordinary_after = 0;
   for (size_t i = 0; i < g_region_count; i++) if (!g_regions[i].is_large) ordinary_after++;

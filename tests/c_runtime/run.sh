@@ -673,6 +673,17 @@ for sel in release_plain release_verified; do
   test "$(cat "$TMP_DIR/rr_$sel.out")" = "region-release-$sel"
 done
 
+echo "==> c runtime: a Builder allocated into a reused slot has no chunk table until set_chunks"
+BS="$TMP_DIR/builder_slot_zeroed"
+clang "$ROOT/tests/c_runtime/builder_slot_zeroed.c" "$ROOT/runtime/sprout_scheduler.c" "$ROOT/runtime/sprout_poll.c" \
+  "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$BS"
+ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$BS" zeroed_on_reuse > "$TMP_DIR/bs.out" 2> "$TMP_DIR/bs.err" || {
+  echo "  builder_slot_zeroed failed:" >&2
+  cat "$TMP_DIR/bs.out" "$TMP_DIR/bs.err" >&2
+  exit 1
+}
+test "$(cat "$TMP_DIR/bs.out")" = "builder-slot-zeroed-zeroed_on_reuse"
+
 echo "==> c runtime: promotion age, the remembered rule and the nursery rule, and GENCHECK aborts on an unremembered old->young edge"
 # promote_age.c includes sprout_runtime.c (like gen_check.c). The corrupting cases, the retired
 # switches and the bad share values must abort with their message: a check that tests nothing
