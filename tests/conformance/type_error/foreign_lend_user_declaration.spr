@@ -1,0 +1,11 @@
+module main
+
+# A module may not declare `unsafe_lend_bytes`: an extern is known by its name alone, so a copy
+# would lower to the lend sequence, which reads a `Bytes`' data word and trusts its caller.
+
+extern fn unsafe_lend_bytes(f: local Int -> c !{IO}, x: Bytes) -> c !{IO}
+#~^ ERROR
+
+fn lend(x: Bytes) -> Int !{IO} = unsafe_lend_bytes(\a -> a, x)
+
+fn main() -> Unit !{IO} = print(int_to_string(0))

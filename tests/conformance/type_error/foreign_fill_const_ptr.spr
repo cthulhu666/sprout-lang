@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Const, Ptr)
+
+# `unsafe_fill` takes `Ptr Mut`.
+
+fn wipe(p: Ptr Const Unit) -> Unit !{IO} =
+  unsafe_fill(8, 0, p)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

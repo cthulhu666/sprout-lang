@@ -1,0 +1,160 @@
+import stdlib.test (TestState, new_state, assert_eq, assert_true, assert_false, summary)
+import stdlib.foreign (Mut, Ptr, Buffer, ptr_to_int, buffer_alloc, buffer_length, buffer_from_bytes, buffer_to_bytes, unsafe_with_ptr, unsafe_with_bytes_ptr, unsafe_bytes_create)
+import stdlib.bytes as bytes
+
+# `Buffer`: allocation, length, the copies in and out, the sentinel every empty owner lends, and
+# the stability of a lent address. Design: docs/foreign-memory-v0.md §4.1, §4.4, §4.6, §4.9.
+
+fn ints_from(b: Bytes, i: Int) -> List Int =
+  if i >= bytes.length(b) then Nil else Cons(bytes.get_or(i, -1, b), ints_from(b, i + 1))
+
+fn ints_of(b: Bytes) -> List Int =
+  ints_from(b, 0)
+
+fn sum_from(b: Bytes, i: Int, acc: Int) -> Int =
+  if i >= bytes.length(b) then acc else sum_from(b, i + 1, acc + bytes.get_or(i, 0, b))
+
+# True when the `n` 8-byte words at `p` are all zero.
+fn words_zero(p: Ptr m Unit, i: Int, n: Int) -> Bool !{IO} =
+  if i >= n then true
+  else
+    do
+      w <- unsafe_peek_i64(i * 8, p)
+      if w != 0 then false else words_zero(p, i + 1, n)
+
+fn write_first(v: Int, p: Ptr Mut Unit) -> Unit !{IO} =
+  unsafe_poke_8(0, v, p)
+
+# Allocates well past the byte budget, so a collection runs inside whatever calls it.
+fn churn() -> Unit !{IO} =
+  do
+    a <- buffer_alloc(8388608)
+    b <- buffer_alloc(8388608)
+    c <- buffer_alloc(8388608)
+    ()
+
+fn address_of(b: Buffer) -> Int !{IO} =
+  unsafe_with_ptr(\p -> ptr_to_int(p), b)
+
+fn bytes_address(x: Bytes) -> Int !{IO} =
+  unsafe_with_bytes_ptr(\p -> ptr_to_int(p), x)
+
+# The address `unsafe_bytes_create` lends for `n` bytes, written into `out`.
+fn created_address(n: Int, out: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    made <- unsafe_bytes_create(n, \p -> unsafe_poke_64(0, ptr_to_int(p), out))
+    ()
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    # --- buffer_alloc: size, clamp, zeros ---
+    neg <- buffer_alloc(-5)
+    assert_eq(state, "a negative size counts as 0", buffer_length(neg), 0)
+    zero <- buffer_alloc(0)
+    assert_eq(state, "buffer_alloc(0) has length 0", buffer_length(zero), 0)
+    small <- buffer_alloc(100)
+    assert_eq(state, "buffer_alloc(100) has length 100", buffer_length(small), 100)
+    small_bytes <- buffer_to_bytes(small)
+    assert_eq(state, "a small buffer is zeroed", bytes.length(small_bytes), 100)
+    assert_eq(state, "a small buffer reads as 100 zeros", sum_from(small_bytes, 0, 0), 0)
+    big <- buffer_alloc(16777216)
+    assert_eq(state, "a 16 MiB buffer has its length", buffer_length(big), 16777216)
+    all_zero <- unsafe_with_ptr(\p -> words_zero(p, 0, 2097152), big)
+    assert_true(state, "a 16 MiB buffer is zeroed", all_zero)
+
+    # each call is its own buffer: a write to one is not seen in the other
+    a <- buffer_alloc(8)
+    b <- buffer_alloc(8)
+    unsafe_with_ptr(\p -> write_first(9, p), a)
+    a_bytes <- buffer_to_bytes(a)
+    b_bytes <- buffer_to_bytes(b)
+    assert_eq(state, "a write lands in its own buffer", bytes.get_or(0, -1, a_bytes), 9)
+    assert_eq(state, "a second buffer is a different one", bytes.get_or(0, -1, b_bytes), 0)
+    e1 <- buffer_alloc(0)
+    e2 <- buffer_alloc(0)
+
+    # --- every empty owner lends the same non-null sentinel ---
+    s_alloc <- address_of(e1)
+    s_alloc2 <- address_of(e2)
+    s_clamped <- address_of(neg)
+    s_empty <- bytes_address(bytes.empty())
+    s_str <- bytes_address(bytes.from_string(""))
+    from_empty <- buffer_from_bytes(bytes.empty())
+    s_from_empty <- address_of(from_empty)
+    empty_out <- buffer_alloc(8)
+    unsafe_with_ptr(\o -> created_address(0, o), empty_out)
+    s_create <- unsafe_with_ptr(\o -> unsafe_peek_i64(0, o), empty_out)
+    assert_true(state, "an empty owner lends a non-null address", s_alloc != 0)
+    assert_eq(state, "a second buffer_alloc(0) lends the same sentinel", s_alloc2, s_alloc)
+    assert_eq(state, "a clamped buffer_alloc lends the same sentinel", s_clamped, s_alloc)
+    assert_eq(state, "bytes.empty lends the same sentinel", s_empty, s_alloc)
+    assert_eq(state, "an empty string's bytes lend the same sentinel", s_str, s_alloc)
+    assert_eq(state, "a buffer copied from empty bytes lends the same sentinel", s_from_empty, s_alloc)
+    assert_eq(state, "unsafe_bytes_create(0, ...) lends the same sentinel", s_create, s_alloc)
+    sentinel_byte <- unsafe_with_bytes_ptr(\p -> unsafe_peek_u8(0, p), bytes.empty())
+    assert_eq(state, "the sentinel reads as a NUL", sentinel_byte, 0)
+    s_full <- address_of(a)
+    assert_true(state, "a non-empty owner lends its own address", s_full != 0 && s_full != s_alloc)
+
+    # --- buffer_length is the allocation size, whatever is written ---
+    sized <- buffer_alloc(5)
+    unsafe_with_ptr(\p -> write_first(7, p), sized)
+    assert_eq(state, "buffer_length does not change after a write", buffer_length(sized), 5)
+    copied_in <- buffer_from_bytes(bytes.from_string("hello"))
+    assert_eq(state, "buffer_from_bytes has the length of its source", buffer_length(copied_in), 5)
+
+    # --- buffer_from_bytes copies: a write to the buffer leaves its source alone ---
+    let src = bytes.from_string("hello")
+    let src_head = bytes.take(3, src)
+    let src_all = bytes.take(5, src)
+    full <- buffer_from_bytes(src_all)
+    unsafe_with_ptr(\p -> write_first(74, p), full)
+    full_after <- buffer_to_bytes(full)
+    assert_eq(state, "a write after buffer_from_bytes leaves its full-length source unchanged",
+      ints_of(src_all), [104, 101, 108, 108, 111])
+    assert_eq(state, "a write after buffer_from_bytes leaves the original unchanged",
+      ints_of(src), [104, 101, 108, 108, 111])
+    assert_eq(state, "the buffer sees its own write", ints_of(full_after), [74, 101, 108, 108, 111])
+    part <- buffer_from_bytes(src_head)
+    unsafe_with_ptr(\p -> write_first(75, p), part)
+    assert_eq(state, "a write after buffer_from_bytes of a prefix leaves it unchanged",
+      ints_of(src_head), [104, 101, 108])
+    empty_src <- buffer_from_bytes(bytes.empty())
+    assert_eq(state, "buffer_from_bytes of empty bytes is empty", buffer_length(empty_src), 0)
+
+    # --- buffer_to_bytes copies: a write to the buffer leaves the result alone ---
+    source <- buffer_alloc(4)
+    unsafe_with_ptr(\p -> unsafe_poke_32(0, 67305985, p), source)
+    snapshot <- buffer_to_bytes(source)
+    unsafe_with_ptr(\p -> write_first(99, p), source)
+    after <- buffer_to_bytes(source)
+    assert_eq(state, "buffer_to_bytes holds the bytes at the time of the copy", ints_of(snapshot), [1, 2, 3, 4])
+    assert_eq(state, "a write after buffer_to_bytes shows in the next copy", ints_of(after), [99, 2, 3, 4])
+    assert_eq(state, "buffer_to_bytes has the buffer's length", bytes.length(snapshot), buffer_length(source))
+    empty_copy <- buffer_to_bytes(zero)
+    assert_eq(state, "buffer_to_bytes of an empty buffer is empty", bytes.length(empty_copy), 0)
+
+    # --- unsafe_bytes_create: its own bytes each time ---
+    one <- unsafe_bytes_create(2, \p -> write_first(5, p))
+    two <- unsafe_bytes_create(2, \p -> write_first(6, p))
+    assert_eq(state, "unsafe_bytes_create returns the bytes written", ints_of(one), [5, 0])
+    assert_eq(state, "a second unsafe_bytes_create is another value", ints_of(two), [6, 0])
+
+    # --- a lent address does not move across a collection ---
+    stable <- buffer_alloc(64)
+    unsafe_with_ptr(\p -> unsafe_poke_64(8, 1234567, p), stable)
+    before <- address_of(stable)
+    churn()
+    later <- address_of(stable)
+    assert_eq(state, "a Buffer lends the same address after a collection", later, before)
+    kept <- unsafe_with_ptr(\p -> unsafe_peek_i64(8, p), stable)
+    assert_eq(state, "a Buffer keeps its bytes after a collection", kept, 1234567)
+    let text = bytes.from_string("stable")
+    text_before <- bytes_address(text)
+    churn()
+    text_later <- bytes_address(text)
+    assert_eq(state, "a Bytes lends the same address after a collection", text_later, text_before)
+
+    summary(state)

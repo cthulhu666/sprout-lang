@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Const, Ptr, cast_ptr)
+
+# `cast_ptr` changes the pointee type and keeps the capability.
+
+fn write(p: Ptr Const Unit) -> Unit !{IO} =
+  unsafe_poke_8(0, 1, cast_ptr(p))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

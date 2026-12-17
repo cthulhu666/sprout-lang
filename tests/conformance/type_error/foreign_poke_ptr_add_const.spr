@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Const, Ptr, ptr_add_bytes)
+
+# `ptr_add_bytes` keeps the capability, so an offset of a `Const` pointer is still `Const`.
+
+fn write(p: Ptr Const Unit) -> Unit !{IO} =
+  unsafe_poke_8(0, 1, ptr_add_bytes(4, p))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

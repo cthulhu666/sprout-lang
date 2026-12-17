@@ -1,0 +1,9 @@
+module main
+
+import stdlib.foreign (ptr_from_int)
+
+# `unsafe_fill` through an address from `ptr_from_int` is rejected like a store.
+
+fn main() -> Unit !{IO} =
+  unsafe_fill(4, 0, ptr_from_int(4096))
+#~^ ERROR

@@ -166,6 +166,11 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   # Raw loads: no allocation.
   | sprout_ir.IRLoadWord _ _ _ -> false
   | sprout_ir.IRLoadU8 _ _ _ -> false
+  | sprout_ir.IRLoad _ _ _ _ -> false
+  | sprout_ir.IRStore _ _ _ _ _ -> false
+  | sprout_ir.IRMemMove _ _ _ _ -> false
+  | sprout_ir.IRMemSet _ _ _ _ -> false
+  | sprout_ir.IRKeepAlive _ -> false
   # IRVecNoscan is a load, `or` and store on a header word; no allocation.
   | sprout_ir.IRVecNoscan _ -> false
   | sprout_ir.IRAbortMatch -> false
@@ -324,6 +329,11 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   # Raw loads are always scalar.
   | sprout_ir.IRLoadWord _ _ _ -> Nothing
   | sprout_ir.IRLoadU8 _ _ _ -> Nothing
+  | sprout_ir.IRLoad _ _ _ _ -> Nothing
+  | sprout_ir.IRStore _ _ _ _ _ -> Nothing
+  | sprout_ir.IRMemMove _ _ _ _ -> Nothing
+  | sprout_ir.IRMemSet _ _ _ _ -> Nothing
+  | sprout_ir.IRKeepAlive _ -> Nothing
   | sprout_ir.IRGetTag _ _ -> Nothing
   # A tuple blob (@sprout_alloc_tuple_blob) is heap; a value held live across a
   # later trigger must be rooted.
@@ -560,6 +570,12 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   # The base (and index) stay live across the load, as for the vec ops.
   | sprout_ir.IRLoadWord _ b _ -> [b]
   | sprout_ir.IRLoadU8 _ b i -> [b, i]
+  | sprout_ir.IRLoad _ a off _ -> [a, off]
+  | sprout_ir.IRStore _ a off v _ -> [a, off, v]
+  | sprout_ir.IRMemMove _ n s d -> [n, s, d]
+  | sprout_ir.IRMemSet _ n b p -> [n, b, p]
+  # A use of the owner at this point: it stays live, and so rooted across any trigger before it.
+  | sprout_ir.IRKeepAlive x -> [x]
   # The vec handle is a use: it must stay live up to the header write.
   | sprout_ir.IRVecNoscan v -> Cons(v, Nil)
   | sprout_ir.IRAbortMatch -> Nil
@@ -657,6 +673,11 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRVecGetU r _ _ _ -> Just(r)
   | sprout_ir.IRLoadWord r _ _ -> Just(r)
   | sprout_ir.IRLoadU8 r _ _ -> Just(r)
+  | sprout_ir.IRLoad r _ _ _ -> Just(r)
+  | sprout_ir.IRStore r _ _ _ _ -> Just(r)
+  | sprout_ir.IRMemMove r _ _ _ -> Just(r)
+  | sprout_ir.IRMemSet r _ _ _ -> Just(r)
+  | sprout_ir.IRKeepAlive _ -> Nothing
   # IRVecNoscan defines no value.
   | sprout_ir.IRVecNoscan _ -> Nothing
   # IRAbortMatch no longer defines anything (/code-review fix #15).
@@ -1199,6 +1220,11 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRVecGetU _ _ _ _ -> false
   | sprout_ir.IRLoadWord _ _ _ -> false
   | sprout_ir.IRLoadU8 _ _ _ -> false
+  | sprout_ir.IRLoad _ _ _ _ -> false
+  | sprout_ir.IRStore _ _ _ _ _ -> false
+  | sprout_ir.IRMemMove _ _ _ _ -> false
+  | sprout_ir.IRMemSet _ _ _ _ -> false
+  | sprout_ir.IRKeepAlive _ -> false
   | sprout_ir.IRVecNoscan _ -> false
   | sprout_ir.IRAbortMatch -> false
   # IRPanic does not trigger GC (panic exits), so it exposes no operands.

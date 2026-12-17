@@ -748,6 +748,29 @@ for sel in retention inherit empty_set push_out barrier_noscan barrier_scan; do
   test "$(cat "$TMP_DIR/vn_$sel.out")" = "vec-noscan-$sel"
 done
 
+echo "==> c runtime: bytes_alloc_zeroed fails for n < 0, returns a fresh owner for n = 0, charges its bytes"
+# bytes_alloc_zeroed.c includes sprout_runtime.c. Each case is its own process.
+BZ="$TMP_DIR/bytes_alloc_zeroed"
+clang "$ROOT/tests/c_runtime/bytes_alloc_zeroed.c" "$ROOT/runtime/sprout_scheduler.c" "$ROOT/runtime/sprout_poll.c" \
+  "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$BZ"
+for sel in empty charged zeroed layout; do
+  ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$BZ" "$sel" > "$TMP_DIR/bz_$sel.out" 2> "$TMP_DIR/bz_$sel.err" || {
+    echo "  bytes_alloc_zeroed '$sel' failed:" >&2
+    cat "$TMP_DIR/bz_$sel.out" "$TMP_DIR/bz_$sel.err" >&2
+    exit 1
+  }
+  test "$(cat "$TMP_DIR/bz_$sel.out")" = "bytes-alloc-zeroed-$sel"
+done
+if ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$BZ" negative > "$TMP_DIR/bz_neg.out" 2> "$TMP_DIR/bz_neg.err"; then
+  echo "  bytes_alloc_zeroed(-1) returned instead of failing" >&2
+  exit 1
+fi
+grep -q "runtime error: bytes_alloc_zeroed" "$TMP_DIR/bz_neg.err" || {
+  echo "  bytes_alloc_zeroed(-1) failed with the wrong message:" >&2
+  cat "$TMP_DIR/bz_neg.err" >&2
+  exit 1
+}
+
 if [[ "${SPROUT_C_RUNTIME_SANITIZE:-}" == 1 ]]; then
   echo "==> c runtime: the sanitizer is live (a headerless String read by str_eq is reported)"
   # Positive control. Unsanitized, asan_control exits 0, so only a live ASan can fail it. Without

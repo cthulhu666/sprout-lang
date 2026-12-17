@@ -1,0 +1,149 @@
+module stdlib.foreign
+
+import stdlib.bytes as bytes
+
+# Raw foreign memory: a `Ptr` that says whether Sprout may write through it, loads and stores at a
+# byte offset, bulk copy and fill, and a `Buffer` of GC-owned mutable bytes. Design:
+# docs/foreign-memory-v0.md.
+#
+# The loads, stores, copy, fill and the private lend are compiler intrinsics with no C symbol, like
+# `stdlib.bits`: a load or store is one unaligned LLVM instruction. The other `unsafe_` names are
+# Sprout functions. Only this module may declare the intrinsics; call them by bare name, since an
+# extern is never qualified.
+
+# Capability markers. Abstract: no importer builds a value; they only index a `Ptr`.
+export type Mut = | Mut
+export type Const = | Const
+
+# An address. `m` is `Mut` or `Const` and `a` names the pointee for the reader; both are erased.
+export wrap Ptr m a = Int
+
+# Mutable bytes owned by the GC. Abstract, so no `Bytes` shares its data.
+export wrap Buffer = Bytes
+
+# --- pointers ---
+
+# Typed `Ptr m a`. Left unannotated: an annotated top-level `let` with a type variable is not
+# generalized, so an annotation would pin `m` and `a` at the first use.
+export let null_ptr = Ptr(0)
+
+export fn ptr_is_null(p: Ptr m a) -> Bool =
+  ptr_to_int(p) == 0
+
+export fn ptr_to_int(p: Ptr m a) -> Int =
+  match p with
+  | Ptr n -> n
+
+# An address from C or arithmetic is read-only until a declaration or `unsafe_ptr_to_mut` says
+# otherwise.
+export fn ptr_from_int(n: Int) -> Ptr Const a =
+  Ptr(n)
+
+# A byte offset rarely lands on another `a`, so the result type is fresh. The capability is kept.
+export fn ptr_add_bytes(n: Int, p: Ptr m a) -> Ptr m b =
+  Ptr(ptr_to_int(p) + n)
+
+export fn cast_ptr(p: Ptr m a) -> Ptr m b =
+  Ptr(ptr_to_int(p))
+
+# Only gives up a capability.
+export fn ptr_to_const(p: Ptr m a) -> Ptr Const a =
+  Ptr(ptr_to_int(p))
+
+# The one way to gain a capability: every write to memory Sprout did not mark writable greps here.
+export fn unsafe_ptr_to_mut(p: Ptr m a) -> Ptr Mut a =
+  Ptr(ptr_to_int(p))
+
+# --- loads: the offset is in bytes; any alignment is legal ---
+
+export extern fn unsafe_peek_u8(off: Int, p: Ptr m a) -> Int !{IO}
+export extern fn unsafe_peek_u16(off: Int, p: Ptr m a) -> Int !{IO}
+export extern fn unsafe_peek_u32(off: Int, p: Ptr m a) -> Int !{IO}
+export extern fn unsafe_peek_i8(off: Int, p: Ptr m a) -> Int !{IO}
+export extern fn unsafe_peek_i16(off: Int, p: Ptr m a) -> Int !{IO}
+export extern fn unsafe_peek_i32(off: Int, p: Ptr m a) -> Int !{IO}
+
+# Also reads a `uint64_t`; a value of 2^63 or more reads negative.
+export extern fn unsafe_peek_i64(off: Int, p: Ptr m a) -> Int !{IO}
+export extern fn unsafe_peek_f32(off: Int, p: Ptr m a) -> Double !{IO}
+export extern fn unsafe_peek_f64(off: Int, p: Ptr m a) -> Double !{IO}
+export extern fn unsafe_peek_ptr(off: Int, p: Ptr m a) -> Ptr Const b !{IO}
+
+# --- stores: named by width alone, since the low bits do not depend on sign ---
+
+export extern fn unsafe_poke_8(off: Int, v: Int, p: Ptr Mut a) -> Unit !{IO}
+export extern fn unsafe_poke_16(off: Int, v: Int, p: Ptr Mut a) -> Unit !{IO}
+export extern fn unsafe_poke_32(off: Int, v: Int, p: Ptr Mut a) -> Unit !{IO}
+export extern fn unsafe_poke_64(off: Int, v: Int, p: Ptr Mut a) -> Unit !{IO}
+
+# Rounds `v` to the nearest `float`. A bit-exact `float` goes through `unsafe_poke_32`.
+export extern fn unsafe_poke_f32(off: Int, v: Double, p: Ptr Mut a) -> Unit !{IO}
+export extern fn unsafe_poke_f64(off: Int, v: Double, p: Ptr Mut a) -> Unit !{IO}
+export extern fn unsafe_poke_ptr(off: Int, q: Ptr k b, p: Ptr Mut a) -> Unit !{IO}
+
+# --- bulk ---
+
+# Copies `n` bytes; the ranges may overlap. Does nothing for `n <= 0`.
+export extern fn unsafe_copy(n: Int, src: Ptr m a, dst: Ptr Mut b) -> Unit !{IO}
+
+# Writes the low 8 bits of `byte` to `n` bytes. Does nothing for `n <= 0`.
+export extern fn unsafe_fill(n: Int, byte: Int, p: Ptr Mut a) -> Unit !{IO}
+
+# --- the lend and the allocation behind it ---
+
+# Calls `f` with the address of `x`'s data, or a read-only sentinel when `x` is empty, and keeps
+# `x` alive until `f` returns. Private: its `local` parameter and the gate keep it so.
+extern fn unsafe_lend_bytes(f: local Ptr m Unit -> c !{IO}, x: Bytes) -> c !{IO}
+
+# A fresh Bytes of `n` zeroed bytes; `n` must not be negative.
+extern fn bytes_alloc_zeroed(n: Int) -> Bytes !{IO}
+
+# The one lend site: the sentinel is a constant at this site, so every empty owner lends the same
+# address only if every lending function comes through here.
+fn lend(f: local Ptr m Unit -> c !{IO}, x: Bytes) -> c !{IO} =
+  unsafe_lend_bytes(f, x)
+
+fn fresh_bytes(n: Int) -> Bytes !{IO} =
+  bytes_alloc_zeroed(if n < 0 then 0 else n)
+
+# --- buffers ---
+
+# `n` zeroed bytes. A negative `n` counts as 0.
+export fn buffer_alloc(n: Int) -> Buffer !{IO} =
+  do
+    x <- fresh_bytes(n)
+    Buffer(x)
+
+export fn buffer_length(b: Buffer) -> Int =
+  match b with
+  | Buffer x -> bytes.length(x)
+
+# Both copies allocate and copy through the lends, never reading the mutable buffer with a pure
+# `Bytes` function.
+export fn buffer_from_bytes(x: Bytes) -> Buffer !{IO} =
+  do
+    b <- buffer_alloc(bytes.length(x))
+    unsafe_with_ptr(
+      \dst -> unsafe_with_bytes_ptr(\src -> unsafe_copy(bytes.length(x), src, dst), x), b)
+    b
+
+export fn buffer_to_bytes(b: Buffer) -> Bytes !{IO} =
+  unsafe_bytes_create(buffer_length(b),
+    \dst -> unsafe_with_ptr(\src -> unsafe_copy(buffer_length(b), src, dst), b))
+
+# Lends `b`'s address to `f`. The address is valid only while `f` runs.
+export fn unsafe_with_ptr(f: local Ptr Mut Unit -> c !{IO}, b: Buffer) -> c !{IO} =
+  match b with
+  | Buffer x -> lend(f, x)
+
+# Lends `x`'s address to `f`, read-only: a `Bytes` is immutable.
+export fn unsafe_with_bytes_ptr(f: local Ptr Const Unit -> c !{IO}, x: Bytes) -> c !{IO} =
+  lend(f, x)
+
+# Fills `n` fresh zeroed bytes through `f` and returns them, with no copy. A negative `n` counts
+# as 0.
+export fn unsafe_bytes_create(n: Int, f: local Ptr Mut Unit -> Unit !{IO}) -> Bytes !{IO} =
+  do
+    x <- fresh_bytes(n)
+    lend(f, x)
+    x

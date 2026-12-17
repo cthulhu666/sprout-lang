@@ -1,0 +1,260 @@
+import stdlib.test (TestState, new_state, assert_eq, assert_true, assert_false, summary)
+import stdlib.foreign (Mut, Ptr, null_ptr, ptr_is_null, ptr_add_bytes, cast_ptr, ptr_to_const, unsafe_ptr_to_mut, ptr_to_int, ptr_from_int, buffer_alloc, unsafe_with_ptr, unsafe_with_bytes_ptr, unsafe_bytes_create)
+import stdlib.bytes as bytes
+
+# Foreign memory loads, stores, bulk copy and fill, and the pointer helpers.
+# Design: docs/foreign-memory-v0.md. Buffers, aliasing and the lend: test_foreign_buffer.spr.
+#
+# The loads, stores, copy and fill are compiler intrinsics, called by bare name. Every access here
+# goes through the address of a `Buffer` the test owns, lent for the duration of one closure.
+
+fn min_int() -> Int = -9223372036854775807 - 1
+
+fn ints_from(b: Bytes, i: Int) -> List Int =
+  if i >= bytes.length(b) then Nil else Cons(bytes.get_or(i, -1, b), ints_from(b, i + 1))
+
+fn ints_of(b: Bytes) -> List Int =
+  ints_from(b, 0)
+
+fn copy_up(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    ramp(16, p)
+    unsafe_copy(8, p, ptr_add_bytes(4, p))
+
+fn copy_down(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    ramp(16, p)
+    unsafe_copy(8, ptr_add_bytes(4, p), p)
+
+fn copy_apart(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    ramp(8, p)
+    unsafe_copy(8, p, ptr_add_bytes(8, p))
+
+fn copy_nothing(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    ramp(8, p)
+    unsafe_copy(0, p, ptr_add_bytes(4, p))
+    unsafe_copy(-3, p, ptr_add_bytes(4, p))
+    unsafe_copy(0, null_ptr, null_ptr)
+    unsafe_copy(-1, null_ptr, null_ptr)
+
+fn fill_bytes(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    unsafe_fill(3, 258, ptr_add_bytes(1, p))
+    unsafe_fill(2, 511, ptr_add_bytes(5, p))
+
+fn fill_nothing(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    unsafe_fill(0, 9, p)
+    unsafe_fill(-2, 9, p)
+    unsafe_fill(0, 9, null_ptr)
+    unsafe_fill(-1, 9, null_ptr)
+
+# Writes the byte `i` at offset `i`, for `n` bytes.
+fn ramp(n: Int, p: Ptr Mut Unit) -> Unit !{IO} =
+  range_each(\i -> unsafe_poke_8(i, i, p), range_up(0, n - 1))
+
+# Writes through `unsafe_ptr_to_mut`, which keeps a `Const` pointer's address and makes it `Mut`.
+fn poke_through_const(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    unsafe_poke_8(0, 1, unsafe_ptr_to_mut(ptr_to_const(p)))
+    unsafe_poke_8(1, 2, unsafe_ptr_to_mut(cast_ptr(ptr_add_bytes(0, ptr_to_const(p)))))
+
+# Reads through a `Ptr` of any capability.
+fn first_byte(p: Ptr m Unit) -> Int !{IO} =
+  unsafe_peek_u8(0, p)
+
+fn widths(state: TestState, p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    # --- 8, 16 and 32 bits: round trip, zero- and sign-extension ---
+    unsafe_poke_8(0, 255, p)
+    u8 <- unsafe_peek_u8(0, p)
+    i8 <- unsafe_peek_i8(0, p)
+    assert_eq(state, "poke_8 255, peek_u8", u8, 255)
+    assert_eq(state, "poke_8 255, peek_i8", i8, -1)
+    unsafe_poke_8(1, 127, p)
+    i8b <- unsafe_peek_i8(1, p)
+    assert_eq(state, "poke_8 127, peek_i8", i8b, 127)
+    unsafe_poke_8(2, 258, p)
+    low8 <- unsafe_peek_u8(2, p)
+    assert_eq(state, "poke_8 stores the low 8 bits", low8, 2)
+
+    unsafe_poke_16(4, 65535, p)
+    u16 <- unsafe_peek_u16(4, p)
+    i16 <- unsafe_peek_i16(4, p)
+    assert_eq(state, "poke_16 65535, peek_u16", u16, 65535)
+    assert_eq(state, "poke_16 65535, peek_i16", i16, -1)
+    unsafe_poke_16(6, -2, p)
+    u16n <- unsafe_peek_u16(6, p)
+    assert_eq(state, "poke_16 -2, peek_u16", u16n, 65534)
+
+    unsafe_poke_32(8, 4294967295, p)
+    u32 <- unsafe_peek_u32(8, p)
+    i32 <- unsafe_peek_i32(8, p)
+    assert_eq(state, "poke_32 2^32-1, peek_u32", u32, 4294967295)
+    assert_eq(state, "poke_32 2^32-1, peek_i32", i32, -1)
+    unsafe_poke_32(12, 2147483648, p)
+    i32min <- unsafe_peek_i32(12, p)
+    assert_eq(state, "poke_32 2^31, peek_i32", i32min, -2147483648)
+    unsafe_poke_32(16, 4294967297, p)
+    low32 <- unsafe_peek_u32(16, p)
+    assert_eq(state, "poke_32 stores the low 32 bits", low32, 1)
+
+    # --- 64 bits ---
+    unsafe_poke_64(24, -1, p)
+    m1 <- unsafe_peek_i64(24, p)
+    assert_eq(state, "poke_64 -1, peek_i64", m1, -1)
+    unsafe_poke_64(32, min_int(), p)
+    big <- unsafe_peek_i64(32, p)
+    top <- unsafe_peek_u8(39, p)
+    assert_eq(state, "the 2^63 bit pattern reads as INT_MIN", big, min_int())
+    assert_eq(state, "the 2^63 bit pattern puts 0x80 in the top byte", top, 128)
+    unsafe_poke_64(40, 9223372036854775807, p)
+    maxi <- unsafe_peek_i64(40, p)
+    assert_eq(state, "poke_64 INT_MAX round trips", maxi, 9223372036854775807)
+
+    # --- little endian: a 32-bit store seen as bytes ---
+    unsafe_poke_32(48, 16909060, p)
+    b0 <- unsafe_peek_u8(48, p)
+    b3 <- unsafe_peek_u8(51, p)
+    assert_eq(state, "poke_32 0x01020304 puts 4 in byte 0", b0, 4)
+    assert_eq(state, "poke_32 0x01020304 puts 1 in byte 3", b3, 1)
+
+    # --- floats ---
+    unsafe_poke_f32(0, 1.5, p)
+    f32exact <- unsafe_peek_f32(0, p)
+    bits15 <- unsafe_peek_u32(0, p)
+    assert_eq(state, "f32 1.5 is exact", f32exact, 1.5)
+    assert_eq(state, "f32 1.5 has the bits 0x3FC00000", bits15, 1069547520)
+
+    unsafe_poke_f32(4, 1.1, p)
+    f32round <- unsafe_peek_f32(4, p)
+    bits11 <- unsafe_peek_u32(4, p)
+    assert_true(state, "f32 1.1 does not read back as the double 1.1", f32round != 1.1)
+    assert_true(state, "f32 1.1 is within a float ulp of 1.1", f32round > 1.0999999 && f32round < 1.1000001)
+    assert_eq(state, "f32 1.1 has the bits 0x3F8CCCCD", bits11, 1066192077)
+
+    unsafe_poke_f32(8, -0.0, p)
+    negzero <- unsafe_peek_u32(8, p)
+    assert_eq(state, "f32 -0.0 keeps the sign bit", negzero, 2147483648)
+
+    unsafe_poke_f64(16, 1.1, p)
+    f64v <- unsafe_peek_f64(16, p)
+    assert_eq(state, "f64 1.1 is exact", f64v, 1.1)
+    unsafe_poke_f64(24, -12345678901234.5, p)
+    f64big <- unsafe_peek_f64(24, p)
+    assert_eq(state, "f64 -12345678901234.5 round trips", f64big, -12345678901234.5)
+    unsafe_poke_f64(32, 1.0, p)
+    f64bits <- unsafe_peek_i64(32, p)
+    assert_eq(state, "f64 1.0 has the bits 0x3FF0000000000000", f64bits, 4607182418800017408)
+
+    # --- pointers ---
+    unsafe_poke_ptr(40, ptr_from_int(123456789), p)
+    q <- unsafe_peek_ptr(40, p)
+    assert_eq(state, "ptr round trips", ptr_to_int(q), 123456789)
+    unsafe_poke_ptr(48, p, p)
+    self <- unsafe_peek_ptr(48, p)
+    assert_eq(state, "a stored pointer to itself reads back", ptr_to_int(self), ptr_to_int(p))
+    unsafe_poke_ptr(56, null_ptr, p)
+    nul <- unsafe_peek_ptr(56, p)
+    assert_true(state, "a stored null reads back null", ptr_is_null(nul))
+
+    # --- unaligned offsets ---
+    unsafe_poke_64(1, 1234567890123, p)
+    u1 <- unsafe_peek_i64(1, p)
+    assert_eq(state, "i64 at offset 1", u1, 1234567890123)
+    unsafe_poke_64(3, -987654321, p)
+    u3 <- unsafe_peek_i64(3, p)
+    assert_eq(state, "i64 at offset 3", u3, -987654321)
+    unsafe_poke_f64(1, 3.25, p)
+    d1 <- unsafe_peek_f64(1, p)
+    assert_eq(state, "f64 at offset 1", d1, 3.25)
+    unsafe_poke_f64(3, -0.125, p)
+    d3 <- unsafe_peek_f64(3, p)
+    assert_eq(state, "f64 at offset 3", d3, -0.125)
+    unsafe_poke_32(5, 3000000000, p)
+    w5 <- unsafe_peek_u32(5, p)
+    assert_eq(state, "u32 at offset 5", w5, 3000000000)
+    unsafe_poke_16(7, 40000, p)
+    h7 <- unsafe_peek_u16(7, p)
+    assert_eq(state, "u16 at offset 7", h7, 40000)
+
+    # --- a derived pointer reads what its base wrote ---
+    unsafe_poke_32(20, 99, p)
+    shifted <- unsafe_peek_u32(4, ptr_add_bytes(16, p))
+    assert_eq(state, "ptr_add_bytes then offset addresses the same byte", shifted, 99)
+
+    # --- a read-only view of the same address reads the same bytes ---
+    viewed <- unsafe_peek_u32(20, ptr_to_const(p))
+    assert_eq(state, "ptr_to_const reads what the writable pointer wrote", viewed, 99)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    # --- pointer helpers ---
+    assert_true(state, "null_ptr is null", ptr_is_null(null_ptr))
+    assert_eq(state, "null_ptr is address 0", ptr_to_int(null_ptr), 0)
+    assert_eq(state, "ptr_from_int round trips", ptr_to_int(ptr_from_int(4096)), 4096)
+    assert_eq(state, "ptr_add_bytes adds", ptr_to_int(ptr_add_bytes(24, ptr_from_int(4096))), 4120)
+    assert_eq(state, "ptr_add_bytes accepts a negative offset",
+      ptr_to_int(ptr_add_bytes(-16, ptr_from_int(4096))), 4080)
+    assert_eq(state, "cast_ptr keeps the address", ptr_to_int(cast_ptr(ptr_from_int(77))), 77)
+    assert_eq(state, "ptr_to_const keeps the address", ptr_to_int(ptr_to_const(ptr_from_int(78))), 78)
+    assert_eq(state, "unsafe_ptr_to_mut keeps the address", ptr_to_int(unsafe_ptr_to_mut(ptr_from_int(79))), 79)
+    assert_false(state, "a non-zero pointer is not null", ptr_is_null(ptr_from_int(1)))
+    assert_true(state, "a null pointer of either capability is null",
+      ptr_is_null(ptr_to_const(null_ptr)) && ptr_is_null(unsafe_ptr_to_mut(null_ptr)))
+
+    # --- loads and stores ---
+    buf <- buffer_alloc(64)
+    unsafe_with_ptr(\p -> widths(state, p), buf)
+
+    # --- a Const pointer reads; unsafe_ptr_to_mut is the one way to write through it ---
+    let src = bytes.from_string("abc")
+    seen <- unsafe_with_bytes_ptr(\p -> first_byte(p), src)
+    assert_eq(state, "a read-only lend reads the first byte", seen, 97)
+    copied <- unsafe_bytes_create(3, \p -> unsafe_with_bytes_ptr(\s -> unsafe_copy(3, s, p), src))
+    assert_eq(state, "copy from a read-only lend into a fresh Bytes", ints_of(copied), [97, 98, 99])
+    out <- unsafe_bytes_create(2, poke_through_const)
+    assert_eq(state, "unsafe_ptr_to_mut makes a poke through a Const pointer", ints_of(out), [1, 2])
+
+    # --- the lend returns the closure's value, of any type ---
+    a <- buffer_alloc(8)
+    match unsafe_with_ptr(\p -> Just(ptr_to_int(p) != 0), a) with
+    | Just ok -> assert_true(state, "a lend returns a Maybe from the closure", ok)
+    | Nothing -> assert_true(state, "a lend returns a Maybe from the closure", false)
+    pair <- unsafe_with_ptr(\p -> (1, 2), a)
+    assert_eq(state, "a lend returns a tuple from the closure", pair, (1, 2))
+    match unsafe_with_bytes_ptr(\p -> Just(ptr_to_int(p)), bytes.from_string("m")) with
+    | Just addr -> assert_true(state, "a read-only lend returns a Maybe Int", addr != 0)
+    | Nothing -> assert_true(state, "a read-only lend returns a Maybe Int", false)
+
+    # --- bytes created through a lend ---
+    made <- unsafe_bytes_create(4, \p -> unsafe_poke_32(0, 16909060, p))
+    assert_eq(state, "unsafe_bytes_create returns the written bytes", ints_of(made), [4, 3, 2, 1])
+    none <- unsafe_bytes_create(-1, \p -> ())
+    assert_eq(state, "unsafe_bytes_create of a negative size is empty", bytes.length(none), 0)
+
+    # --- copy: ranges may overlap, in either direction ---
+    fwd <- unsafe_bytes_create(16, copy_up)
+    assert_eq(state, "copy to a higher overlapping range",
+      ints_of(fwd), [0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15])
+    back <- unsafe_bytes_create(16, copy_down)
+    assert_eq(state, "copy to a lower overlapping range",
+      ints_of(back), [4, 5, 6, 7, 8, 9, 10, 11, 8, 9, 10, 11, 12, 13, 14, 15])
+    apart <- unsafe_bytes_create(16, copy_apart)
+    assert_eq(state, "copy to a disjoint range",
+      ints_of(apart), [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7])
+    nothing <- unsafe_bytes_create(8, copy_nothing)
+    assert_eq(state, "copy of n <= 0 changes nothing, whatever the pointers",
+      ints_of(nothing), [0, 1, 2, 3, 4, 5, 6, 7])
+
+    # --- fill: the low 8 bits of the byte ---
+    filled <- unsafe_bytes_create(8, fill_bytes)
+    assert_eq(state, "fill writes the low 8 bits", ints_of(filled), [0, 2, 2, 2, 0, 255, 255, 0])
+    unfilled <- unsafe_bytes_create(4, fill_nothing)
+    assert_eq(state, "fill of n <= 0 changes nothing, whatever the pointer", ints_of(unfilled), [0, 0, 0, 0])
+
+    summary(state)

@@ -1,0 +1,11 @@
+module main
+
+# A module may not declare a `stdlib.foreign` intrinsic: an extern is known by its name alone, so
+# a pure `Int` copy would lower to an inline load with no `Ptr`, no `!{IO}` and no import.
+
+extern fn unsafe_peek_i64(p: Int, off: Int) -> Int
+#~^ ERROR
+
+fn first(p: Int) -> Int = unsafe_peek_i64(p, 0)
+
+fn main() -> Unit !{IO} = print(int_to_string(first(0)))

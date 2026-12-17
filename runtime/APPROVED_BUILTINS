@@ -29,6 +29,11 @@
 #   double_sqrt — private to stdlib.math (`sqrt` is the API). A COMPILER INTRINSIC:
 #     a call lowers to one `llvm.sqrt.f64`, the IEEE correctly rounded root, so there
 #     is no @double_sqrt symbol to allowlist.
+#   unsafe_peek_* / unsafe_poke_* / unsafe_copy / unsafe_fill / unsafe_lend_bytes — stdlib.foreign
+#     memory access. COMPILER INTRINSICS with no runtime symbol: a load or store is one unaligned
+#     LLVM instruction, a copy or fill is one `llvm.memmove` or `llvm.memset`, and the lend is a
+#     load of a Bytes data word, a closure call and a keep-alive, so there is nothing to
+#     allowlist. See docs/foreign-memory-v0.md §4.2 and §4.5.
 #   bit_and / bit_or / bit_xor / bit_not / bit_shl / bit_shr / bit_shr_zf —
 #     stdlib.bits, added 2026-08-17. Also COMPILER INTRINSICS with no runtime
 #     symbol: each lowers to one LLVM instruction (and/or/xor/shl/ashr/lshr;
@@ -54,6 +59,7 @@ analysis_symbol_inventory_in_source
 analysis_symbol_locations_in_source
 analysis_type_of_in_source
 argv_get_bytes  # reads the C argv stashed by the main shim — the process arguments have no Sprout expression. Returns Bytes, not String, because the OS does not promise UTF-8 (decision D4); the Sprout wrappers decode with bytes.to_string and report a bad argument as Err.
+bytes_alloc_zeroed  # a FRESH zeroed Bytes owner per call, for stdlib.foreign's mutable buffers. Freshness is the reason (rule 4): an `!{IO}` call is never merged with another, so two buffers are never one value, and no pure Sprout build gives that (docs/foreign-memory-v0.md §4.4). A Sprout build of the zeros (doubling a 4 KiB Builder chunk, then one build) is also 2.3 to 2.8 times slower at 1 MiB, measured in §5; speed alone would not justify it (rule 6). The surveyed languages allocate zeroed memory with a runtime primitive (Go `make`, Rust `alloc_zeroed`, OCaml ctypes `allocate_n`). The data is `calloc`'d, counted with `sprout_alloc_bytes_data`'s counter and attached through `sprout_bytes_set_data`, so the byte trigger charges it. Private to stdlib.foreign.
 bytes_append
 bytes_builder_append
 bytes_builder_build

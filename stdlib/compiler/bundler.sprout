@@ -1303,6 +1303,20 @@ fn double_sqrt_decl_error_of(f: ExternFact) -> Maybe (String, source.SourcePos, 
   then Just((f.path, f.pos, source.double_sqrt_declaration_message))
   else Nothing
 
+# Declaration rule for the `stdlib.foreign` intrinsics, as for `double_sqrt`. The lend is also
+# never exported, whatever its signature says about `local`, so loosening that rule cannot make
+# it public.
+fn foreign_decl_error(facts: List ExternFact) -> Maybe (String, source.SourcePos, String) =
+  find_map(foreign_decl_error_of, facts)
+
+fn foreign_decl_error_of(f: ExternFact) -> Maybe (String, source.SourcePos, String) =
+  if !source.is_foreign_intrinsic(f.name) then Nothing
+  else if f.declarer != source.foreign_declarer
+  then Just((f.path, f.pos, source.foreign_declaration_message(f.name)))
+  else if f.name == source.foreign_lend_name && f.written_export
+  then Just((f.path, f.pos, source.foreign_lend_export_message))
+  else Nothing
+
 # `export` on an extern that writes `local` promises what the `local` rule withholds.
 fn export_local_extern_error(facts: List ExternFact) -> Maybe (String, source.SourcePos, String) =
   find_map(export_local_error_of, facts)
@@ -2500,6 +2514,7 @@ fn bundle_names(modules: List ParsedModule, entry_path: String, roots: module_lo
   in BundleNames(all_symbols = all_symbols, canonical = canonical, prelude = prelude, externs = externs,
                  extern_decl_error = unsafe_pure_decl_error(facts)
                    |> maybe_or_else(double_sqrt_decl_error(facts))
+                   |> maybe_or_else(foreign_decl_error(facts))
                    |> maybe_or_else(export_local_extern_error(facts)),
                  qualified = list_map(qualify_one(_, all_symbols, roots, canonical, prelude, externs), modules))
 

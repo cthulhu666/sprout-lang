@@ -1,0 +1,248 @@
+import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.ir_rooting as ir_rooting
+import testsupport.ir_verify (clang_verifies_ir)
+import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
+
+# ---------------------------------------------------------------------------
+# IRLoad / IRStore: the generic foreign-memory ops. See docs/foreign-memory-v0.md §4.2.
+
+fn contains(haystack: String, needle: String) -> Bool =
+  string.contains(needle, haystack)
+
+fn sc(r: String) -> sprout_ir.IROp =
+  sprout_ir.IRStrConst(r, r ++ "_raw", "s")
+
+fn program_of(f: sprout_ir.IRFunction) -> sprout_ir.IRProgram =
+  sprout_ir.IRProgram(Cons(f, Nil), Nil, Nil, Nil)
+
+fn lower_plain(prog: sprout_ir.IRProgram) -> String =
+  ir_lowering.lower_program(prog)
+
+fn lower_rooted(prog: sprout_ir.IRProgram) -> String =
+  ir_lowering.lower_program(ir_rooting.insert_roots(prog, dict_empty()))
+
+fn addr() -> String = sprout_ir.param_ssa("a")
+
+fn off() -> String = sprout_ir.param_ssa("o")
+
+# One of every chunk shape, each result feeding the return so nothing is dead.
+fn chunks_program() -> sprout_ir.IRProgram =
+  program_of(
+    sprout_ir.IRFunction("chunks", [("a", scalar()), ("o", scalar())], "i64", [
+      sprout_ir.IRBlock("entry", [
+        sprout_ir.IRLoad("%u8", addr(), off(), sprout_ir.MemUnsigned(8)),
+        sprout_ir.IRLoad("%s16", addr(), off(), sprout_ir.MemSigned(16)),
+        sprout_ir.IRLoad("%u32", addr(), off(), sprout_ir.MemUnsigned(32)),
+        sprout_ir.IRLoad("%w", addr(), off(), sprout_ir.MemSigned(64)),
+        sprout_ir.IRLoad("%f32", addr(), off(), sprout_ir.MemFloat(32)),
+        sprout_ir.IRLoad("%f64", addr(), off(), sprout_ir.MemFloat(64)),
+        sprout_ir.IRStore("%k8", addr(), off(), "%u8", sprout_ir.MemUnsigned(8)),
+        sprout_ir.IRStore("%k16", addr(), off(), "%s16", sprout_ir.MemUnsigned(16)),
+        sprout_ir.IRStore("%k64", addr(), off(), "%w", sprout_ir.MemUnsigned(64)),
+        sprout_ir.IRStore("%kf32", addr(), off(), "%f32", sprout_ir.MemFloat(32)),
+        sprout_ir.IRStore("%kf64", addr(), off(), "%f64", sprout_ir.MemFloat(64)),
+        sprout_ir.IRIAdd("%x", "%u32", "%k8"),
+        sprout_ir.IRRet("%x")])]))
+
+# `%w` and the stored value are scalars defined before an allocating concat and used after it;
+# the heap `h` is not touched by either op.
+fn rooting_program() -> sprout_ir.IRProgram =
+  program_of(
+    sprout_ir.IRFunction("across", [("a", scalar())], "i64", [
+      sprout_ir.IRBlock("entry", [
+        sprout_ir.IRLoad("%w", addr(), "0", sprout_ir.MemSigned(64)),
+        sc("%s1"), sc("%s2"),
+        sprout_ir.IRStrConcat("%c", "%s1", "%s2"),
+        sprout_ir.IRStore("%k", addr(), "8", "%w", sprout_ir.MemUnsigned(64)),
+        sprout_ir.IRRet("%w")])]))
+
+fn has_root_push(ir: String) -> Bool =
+  contains(ir, "call i64 @sprout_gc_push_i64_root") || contains(ir, "call i64 @sprout_gc_push_scan_root")
+
+# --- IRMemMove / IRMemSet: the length is clamped to max(n, 0) in the same block as the call. ---
+
+fn n_arg() -> String = sprout_ir.param_ssa("n")
+
+fn bulk_program() -> sprout_ir.IRProgram =
+  program_of(
+    sprout_ir.IRFunction("bulk", [("a", scalar()), ("o", scalar()), ("n", scalar())], "i64", [
+      sprout_ir.IRBlock("entry", [
+        sprout_ir.IRMemMove("%mv", n_arg(), addr(), off()),
+        sprout_ir.IRMemSet("%st", n_arg(), off(), addr()),
+        sprout_ir.IRIAdd("%x", "%mv", "%st"),
+        sprout_ir.IRRet("%x")])]))
+
+# Both ops inside an `if` arm: the join's phi must name the arm's own block, so neither op may
+# open a block of its own.
+fn arm_program() -> sprout_ir.IRProgram =
+  program_of(
+    sprout_ir.IRFunction("arm", [("a", scalar()), ("o", scalar()), ("n", scalar())], "i64", [
+      sprout_ir.IRBlock("entry", [
+        sprout_ir.IRICmp("%c", "sgt", n_arg(), "0"),
+        sprout_ir.IRCondBr("%c", "then", "else")]),
+      sprout_ir.IRBlock("then", [
+        sprout_ir.IRMemMove("%mv", n_arg(), addr(), off()),
+        sprout_ir.IRMemSet("%st", n_arg(), off(), addr()),
+        sprout_ir.IRIAdd("%x", "%mv", "%st"),
+        sprout_ir.IRBr("join")]),
+      sprout_ir.IRBlock("else", [
+        sprout_ir.IRConst("%z", 0),
+        sprout_ir.IRBr("join")]),
+      sprout_ir.IRBlock("join", [
+        sprout_ir.IRPhi("%r", "i64", [("%x", "then"), ("%z", "else")]),
+        sprout_ir.IRRet("%r")])]))
+
+# Blocks of the program's functions: flush-left labels before the generated `@main`.
+fn label_count(ir: String) -> Int =
+  list_length(list_filter(\l -> string.ends_with(":", l) && !string.starts_with(" ", l),
+                          string.split("\n", before_main(ir))))
+
+fn before_main(ir: String) -> String =
+  match string.split("define i32 @main", ir) with
+  | [fns | _] -> fns
+  | [] -> ir
+
+# --- The lend (docs/foreign-memory-v0.md §4.5): the data word, the sentinel when it is 0, the call, ---
+# --- then a use of the owner. ---
+
+fn lend_ops(keep_alive: Bool) -> List sprout_ir.IROp =
+  list_append([
+    sprout_ir.IRLoadWord("%d", sprout_ir.param_ssa("x"), 8),
+    sprout_ir.IRICmp("%z", "eq", "%d", "0"),
+    sprout_ir.IRZextI1ToI64("%zb", "%z"),
+    sprout_ir.IRINeg("%m", "%zb"),
+    sprout_ir.IRStrConst("%sent", "%sent_raw", ""),
+    sprout_ir.IRIAnd("%s", "%sent", "%m"),
+    sprout_ir.IRIOr("%a", "%d", "%s"),
+    sprout_ir.IRApplyClosure("%r", sprout_ir.param_ssa("f"), ["%a"])],
+    if keep_alive then [sprout_ir.IRKeepAlive(sprout_ir.param_ssa("x")), sprout_ir.IRRet("%r")]
+    else [sprout_ir.IRRet("%r")])
+
+fn lend_program(keep_alive: Bool) -> sprout_ir.IRProgram =
+  program_of(
+    sprout_ir.IRFunction("lend", [("x", sprout_ir.IRTHeap), ("f", sprout_ir.IRTHeap)], "i64", [
+      sprout_ir.IRBlock("entry", lend_ops(keep_alive))]))
+
+let mem_move: sprout_ir.IROp = sprout_ir.IRMemMove("%mv", "%n", "%s", "%d")
+
+let mem_set: sprout_ir.IROp = sprout_ir.IRMemSet("%st", "%n", "%b", "%p")
+
+let keep_alive: sprout_ir.IROp = sprout_ir.IRKeepAlive("%x")
+
+fn main() -> Unit !{IO} =
+  do
+    plain_ok <- clang_verifies_ir(lower_plain(chunks_program()))
+    rooted_ok <- clang_verifies_ir(lower_rooted(rooting_program()))
+    bulk_ok <- clang_verifies_ir(lower_plain(bulk_program()))
+    arm_ok <- clang_verifies_ir(lower_plain(arm_program()))
+    lend_ok <- clang_verifies_ir(lower_plain(lend_program(true)))
+    lend_rooted_ok <- clang_verifies_ir(lower_rooted(lend_program(true)))
+    run_suite("ir_mem_ops", [
+      check_eq("op_def IRLoad is its result",
+               ir_rooting.op_def(sprout_ir.IRLoad("%w", "%a", "%o", sprout_ir.MemSigned(64))), Just("%w")),
+      check_eq("op_def IRStore is its result",
+               ir_rooting.op_def(sprout_ir.IRStore("%k", "%a", "%o", "%v", sprout_ir.MemUnsigned(8))), Just("%k")),
+      check_eq("op_uses IRLoad is address then offset",
+               ir_rooting.op_uses(sprout_ir.IRLoad("%w", "%a", "%o", sprout_ir.MemSigned(64))), ["%a", "%o"]),
+      check_eq("op_uses IRStore is address, offset, value",
+               ir_rooting.op_uses(sprout_ir.IRStore("%k", "%a", "%o", "%v", sprout_ir.MemUnsigned(8))),
+               ["%a", "%o", "%v"]),
+      check_false("op_exposes_operands IRStore",
+                  ir_rooting.op_exposes_operands(sprout_ir.IRStore("%k", "%a", "%o", "%v", sprout_ir.MemUnsigned(8)))),
+      check_eq("op_direct_callee IRLoad",
+               sprout_ir.op_direct_callee(sprout_ir.IRLoad("%w", "%a", "%o", sprout_ir.MemSigned(64))), Nothing),
+      check_eq("print_op IRLoad",
+               sprout_ir.print_op(sprout_ir.IRLoad("%w", "%a", "%o", sprout_ir.MemSigned(16))),
+               "    %w = load i16 %a, %o"),
+      check_eq("print_op IRStore",
+               sprout_ir.print_op(sprout_ir.IRStore("%k", "%a", "%o", "%v", sprout_ir.MemFloat(32))),
+               "    %k = store f32 %a, %o, %v"),
+
+      check_true("load: GEP is not inbounds",
+                 contains(lower_plain(chunks_program()), "%u8$ep = getelementptr i8, ptr %u8$p, i64 %p$o")),
+      check_true("u8 load widens with zext",
+                 contains(lower_plain(chunks_program()), "%u8 = zext i8 %u8$v to i64")),
+      check_true("s16 load widens with sext",
+                 contains(lower_plain(chunks_program()), "%s16 = sext i16 %s16$v to i64")),
+      check_true("64-bit load is a plain i64 load, align 1",
+                 contains(lower_plain(chunks_program()), "%w = load i64, ptr %w$ep, align 1")),
+      check_true("f32 load is fpext then bitcast",
+                 contains(lower_plain(chunks_program()), "%f32$d = fpext float %f32$v to double")),
+      check_true("f64 load is a plain i64 load",
+                 contains(lower_plain(chunks_program()), "%f64 = load i64, ptr %f64$ep, align 1")),
+      check_true("8-bit store truncs",
+                 contains(lower_plain(chunks_program()), "%k8$t = trunc i64 %u8 to i8")),
+      check_true("8-bit store is align 1",
+                 contains(lower_plain(chunks_program()), "store i8 %k8$t, ptr %k8$ep, align 1")),
+      check_true("64-bit store is a plain i64 store",
+                 contains(lower_plain(chunks_program()), "store i64 %w, ptr %k64$ep, align 1")),
+      check_true("f32 store is fptrunc",
+                 contains(lower_plain(chunks_program()), "%kf32$f = fptrunc double %kf32$d to float")),
+      check_true("a store yields 0", contains(lower_plain(chunks_program()), "%k8 = add i64 0, 0")),
+      check_true("lowered module is accepted by clang", plain_ok),
+
+      check_false("scalar load and store across an allocating op: no root push",
+                  has_root_push(lower_rooted(rooting_program()))),
+      check_true("rooted module is accepted by clang", rooted_ok),
+
+      # IRMemMove / IRMemSet / IRKeepAlive: classification
+      check_eq("op_def IRMemMove is its result", ir_rooting.op_def(mem_move), Just("%mv")),
+      check_eq("op_def IRMemSet is its result", ir_rooting.op_def(mem_set), Just("%st")),
+      check_eq("op_def IRKeepAlive defines nothing", ir_rooting.op_def(keep_alive), Nothing),
+      check_eq("op_uses IRMemMove is length, source, destination", ir_rooting.op_uses(mem_move),
+               ["%n", "%s", "%d"]),
+      check_eq("op_uses IRMemSet is length, byte, pointer", ir_rooting.op_uses(mem_set), ["%n", "%b", "%p"]),
+      check_eq("op_uses IRKeepAlive is its owner", ir_rooting.op_uses(keep_alive), ["%x"]),
+      check_false("IRMemMove is not a GC trigger", ir_rooting.op_triggers_gc_summary(mem_move, dict_empty())),
+      check_false("IRMemSet is not a GC trigger", ir_rooting.op_triggers_gc_summary(mem_set, dict_empty())),
+      check_false("IRKeepAlive is not a GC trigger",
+                  ir_rooting.op_triggers_gc_summary(keep_alive, dict_empty())),
+      check_false("op_exposes_operands IRMemMove", ir_rooting.op_exposes_operands(mem_move)),
+      check_false("op_exposes_operands IRMemSet", ir_rooting.op_exposes_operands(mem_set)),
+      check_false("op_exposes_operands IRKeepAlive", ir_rooting.op_exposes_operands(keep_alive)),
+      check_eq("op_direct_callee IRMemMove", sprout_ir.op_direct_callee(mem_move), Nothing),
+      check_eq("op_direct_callee IRMemSet", sprout_ir.op_direct_callee(mem_set), Nothing),
+      check_eq("op_direct_callee IRKeepAlive", sprout_ir.op_direct_callee(keep_alive), Nothing),
+      check_eq("print_op IRMemMove", sprout_ir.print_op(mem_move), "    %mv = mem_move %n, %s, %d"),
+      check_eq("print_op IRMemSet", sprout_ir.print_op(mem_set), "    %st = mem_set %n, %b, %p"),
+      check_eq("print_op IRKeepAlive", sprout_ir.print_op(keep_alive), "    keep_alive %x"),
+
+      # IRMemMove / IRMemSet: lowering
+      check_true("memmove clamps with icmp sgt",
+                 contains(lower_plain(bulk_program()), "%mv$pos = icmp sgt i64 %p$n, 0")),
+      check_true("memmove clamps with select",
+                 contains(lower_plain(bulk_program()), "%mv$len = select i1 %mv$pos, i64 %p$n, i64 0")),
+      check_true("memmove is the LLVM intrinsic over the clamped length, not volatile",
+                 contains(lower_plain(bulk_program()),
+                          "call void @llvm.memmove.p0.p0.i64(ptr %mv$dst, ptr %mv$src, i64 %mv$len, i1 false)")),
+      check_true("memmove destination is the third operand",
+                 contains(lower_plain(bulk_program()), "%mv$dst = inttoptr i64 %p$o to ptr")),
+      check_true("memmove declares the intrinsic",
+                 contains(lower_plain(bulk_program()), "declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1)")),
+      check_true("memset clamps with icmp sgt",
+                 contains(lower_plain(bulk_program()), "%st$pos = icmp sgt i64 %p$n, 0")),
+      check_true("memset truncates the byte to i8",
+                 contains(lower_plain(bulk_program()), "%st$b = trunc i64 %p$o to i8")),
+      check_true("memset is the LLVM intrinsic over the clamped length, not volatile",
+                 contains(lower_plain(bulk_program()),
+                          "call void @llvm.memset.p0.i64(ptr %st$ptr, i8 %st$b, i64 %st$len, i1 false)")),
+      check_true("a copy yields 0", contains(lower_plain(bulk_program()), "%mv = add i64 0, 0")),
+      check_true("a fill yields 0", contains(lower_plain(bulk_program()), "%st = add i64 0, 0")),
+      check_eq("one block for both ops", label_count(lower_plain(bulk_program())), 1),
+      check_eq("an if arm keeps its blocks: entry, then, else, join", label_count(lower_plain(arm_program())), 4),
+      check_true("bulk module is accepted by clang", bulk_ok),
+      check_true("bulk ops inside an if arm are accepted by clang (the phi names the arm)", arm_ok),
+
+      # The lend: the owner is live across the closure call, so it is rooted there.
+      check_true("lend: the owner is rooted across the closure call",
+                 has_root_push(lower_rooted(lend_program(true)))),
+      check_false("lend without the keep-alive: nothing is live after the call, so no root",
+                  has_root_push(lower_rooted(lend_program(false)))),
+      check_true("lend: the keep-alive emits no code",
+                 !contains(lower_plain(lend_program(true)), "keep_alive")),
+      check_true("lend: the sentinel and clamp lowering is accepted by clang", lend_ok),
+      check_true("lend: the rooted module is accepted by clang", lend_rooted_ok)
+    ])

@@ -345,6 +345,38 @@ export let double_sqrt_declarer: String = "stdlib.math"
 export let double_sqrt_declaration_message: String =
   "`" ++ double_sqrt_name ++ "` may be declared only in `" ++ double_sqrt_declarer ++ "`"
 
+# The `stdlib.foreign` intrinsics (docs/foreign-memory-v0.md §4.2, §4.3). ast_to_ir lowers a call
+# to any of these names inline, so only `foreign_declarer` may declare one.
+export let foreign_load_names: List String =
+  ["unsafe_peek_u8", "unsafe_peek_u16", "unsafe_peek_u32", "unsafe_peek_i8", "unsafe_peek_i16",
+   "unsafe_peek_i32", "unsafe_peek_i64", "unsafe_peek_f32", "unsafe_peek_f64", "unsafe_peek_ptr"]
+
+export let foreign_store_names: List String =
+  ["unsafe_poke_8", "unsafe_poke_16", "unsafe_poke_32", "unsafe_poke_64", "unsafe_poke_f32",
+   "unsafe_poke_f64", "unsafe_poke_ptr"]
+
+export let foreign_copy_name: String = "unsafe_copy"
+
+export let foreign_fill_name: String = "unsafe_fill"
+
+# The lend is private to the declarer and never exported (§4.5).
+export let foreign_lend_name: String = "unsafe_lend_bytes"
+
+let foreign_intrinsic_set: Set String =
+  set_from_list(list_append(list_append(foreign_load_names, foreign_store_names),
+                            [foreign_copy_name, foreign_fill_name, foreign_lend_name]))
+
+export fn is_foreign_intrinsic(name: String) -> Bool =
+  set_member(name, foreign_intrinsic_set)
+
+export let foreign_declarer: String = "stdlib.foreign"
+
+export fn foreign_declaration_message(name: String) -> String =
+  "`" ++ name ++ "` may be declared only in `" ++ foreign_declarer ++ "`"
+
+export let foreign_lend_export_message: String =
+  "`" ++ foreign_lend_name ++ "` cannot be exported. Remove `export`"
+
 export let unsafe_pure_argument_message: String =
   "`unsafe_pure` takes a lambda literal, as in `unsafe_pure(\\_ -> body)`"
 

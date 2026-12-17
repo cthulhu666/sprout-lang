@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Const, Ptr)
+
+# `unsafe_copy` reads its source through any `Ptr` and writes its destination through `Ptr Mut`.
+
+fn dup(src: Ptr Const Unit, dst: Ptr Const Unit) -> Unit !{IO} =
+  unsafe_copy(8, src, dst)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

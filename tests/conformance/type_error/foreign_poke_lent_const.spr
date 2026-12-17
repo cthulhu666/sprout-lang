@@ -1,0 +1,10 @@
+module main
+
+import stdlib.bytes as bytes
+import stdlib.foreign (unsafe_with_bytes_ptr)
+
+# The pointer `unsafe_with_bytes_ptr` lends is read-only: a `Bytes` is immutable.
+
+fn main() -> Unit !{IO} =
+  unsafe_with_bytes_ptr(\p -> unsafe_poke_8(0, 1, p), bytes.from_string("abc"))
+#~^ ERROR
