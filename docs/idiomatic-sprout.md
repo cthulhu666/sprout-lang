@@ -1130,8 +1130,8 @@ release, `linear` only gets in the way — see
 
 ## Rules that surprise newcomers
 
-Each rule below is a reflex from another language that Sprout rejects. Each has the form
-to use instead.
+Each rule below is a reflex from another language that Sprout rejects, or in one case
+accepts with another meaning. Each has the form to use instead.
 
 ### Negate with `!`, not `not`
 
@@ -1147,18 +1147,24 @@ let below = -temperature                              # - negates a number
 ### Destructure a tuple inside the lambda, not in its parameters
 
 A lambda parameter is a name, never a pattern (spec §5.3). `\(a, b) -> e` takes two
-arguments; it does not take one pair. Passed where a one-argument function is expected, it
-still type-checks: its result is a function. The error appears later, at the first use of
-that result, often several lines away. If nothing uses the result as a number, the program
-compiles and aborts when the lambda runs: `this function value expects 2 arguments, got 1`.
+arguments; it does not take one pair. Passed to a named function that calls it with one
+tuple, it is rejected at the lambda:
 
 ```sprout
 let pairs = [("a", 1), ("b", 2)]
-    counts = list_map(\(_, n) -> n, pairs)          # a List of functions, not Ints
-    total = list_fold(\(a, n) -> a + n, 0, counts)  # error here: Int vs $t -> $t
+    counts = list_map(\(_, n) -> n, pairs)
+    # this lambda takes 2 parameters, but 'list_map' calls it with one 2-tuple.
+    # To unpack the tuple, take one name: \p -> let (_, n) = p in …
 
 let counts = list_map(\p -> let (_, n) = p in n, pairs)  # ok — bind p, then destructure
 ```
+
+The check needs the callee's declared type, so it does not cover a local function value.
+There the lambda still type-checks, with a function as its result. The error appears at the
+first use that fixes that result's type (an annotation, a return type, arithmetic), or the
+program aborts when the lambda runs: `this function value expects 2 arguments, got 1 — if
+it returns a function, apply the rest in a separate call, as f(…)(…)`. That hint is for a
+different mistake; the fix here is the same `let`.
 
 `list_fold`'s step really takes two arguments, so `\(acc, p) -> …` is right there; a pair
 element still needs the `let`: `\(acc, p) -> let (_, n) = p in acc + n`.
