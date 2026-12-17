@@ -31,3 +31,4 @@ import SproutCore.TestsFullMatch
 import SproutCore.Witnesses
 import SproutCore.TableBridge
 import SproutCore.TableWF
+import SproutCore.MatchSound
