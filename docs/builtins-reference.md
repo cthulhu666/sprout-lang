@@ -235,6 +235,8 @@ the value last.
 - `bytes_singleton(value: Int) -> Bytes`
 - `bytes_from_utf8(raw: String) -> Bytes`
 - `bytes_to_utf8(value: Bytes) -> Result stdlib.bytes.Utf8Error String`
+- `bytes_alloc_zeroed(n: Int) -> Bytes !{IO}` (a fresh owner of `n` zeroed bytes per call, so `!{IO}`;
+  fails for `n < 0`; private to `stdlib.foreign`)
 - `bytes_builder_bytes(value: Bytes) -> Builder`
 - `bytes_builder_u16_be(value: Int) -> Builder`
 - `bytes_builder_u32_be(value: Int) -> Builder`

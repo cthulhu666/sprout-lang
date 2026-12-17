@@ -41,8 +41,9 @@ Non-goals:
 - Gating extern declarations. User code declares externs (uncharted-suns `loam/gfx.sprout`,
   `loam/audio.sprout`, `loam/digest.sprout`, `game/wire_json.sprout`; sprout-sqlite's FFI), and a
   user extern can still state a C function pure. That hole is unchanged (§8).
-- `bytes.build` (byte-buffer-v0 §5.3) and raw loads/stores (native-sprout-runtime-v0 Phase 4).
-  Both can use this primitive later; neither ships here.
+- `bytes.build` (byte-buffer-v0 §5.3). It can use this primitive later; it does not ship here.
+- Raw loads and stores. They are `stdlib.foreign`'s, compiler intrinsics of their own, not built
+  on this primitive: [foreign-memory-v0.md](foreign-memory-v0.md).
 - Bounds-check elimination over `LinVec` writes (persistent-array-v0 §5.3, the third table).
 
 ## 3. Prior art

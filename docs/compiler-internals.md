@@ -518,6 +518,25 @@ and the byte load are adjacent: nothing that can allocate sits between them, so 
 freed in between (`tests/stdlib/test_ir_codegen_cpr_maybe_externs.spr`). The other CPR externs stay
 `IRCallUnboxed2`. Design: [inline-byte-reads-v0.md](inline-byte-reads-v0.md).
 
+**`stdlib.foreign` lowers to five ops, none of which allocates.** `IRLoad` and `IRStore` carry a
+`MemChunk` (width and unsigned, signed or float) and lower to `inttoptr`, a non-`inbounds`
+`getelementptr i8` (the address is foreign) and an `align 1` `load` or `store`, widened or
+truncated to `i64`. `IRMemMove` and `IRMemSet` clamp the length with `icmp` and `select`, then call
+`llvm.memmove.p0.p0.i64` or `llvm.memset.p0.i64`, all in one block: a branch would open a block
+inside `lower_op`. `IRKeepAlive x` is a use of `x` that emits no code; `op_uses` lists it, so `x`
+stays rooted up to it. `ir_rooting` classifies all five as non-triggers.
+
+**The lend is the one exception to the adjacent data-load rule.** `unsafe_lend_bytes(f, x)` reads
+`x`'s `data` word (offset 8 of a `BytesVal`), calls `f` on it, and the address is used after `f`
+allocates. So `ast_to_ir` emits `IRLoadWord`, `IRApplyClosure(f, address)` and `IRKeepAlive(x)`
+together: the call triggers, `x` is used after it, so `x` is rooted across it. No Sprout source
+orders these, so a stdlib edit cannot move the use before the call, and no pass may drop or
+reorder the keep-alive (the TCO rewrites and `drop_unused_stack_resets` keep ops they do not
+rewrite). An empty owner lends a read-only sentinel, the address of `IRStrConst("")`, which is a
+constant per lend site: every lending function goes through one private `lend` in
+`stdlib.foreign`. `tests/stdlib/compiler/test_ir_mem_ops.spr` checks that `x` is pushed as a root
+with the keep-alive and not without it. Design: [foreign-memory-v0.md](foreign-memory-v0.md) §4.5.
+
 **Windows x64 does not fit.** MSVC returns a 16-byte struct through `sret` and
 clang returns `__int128` in XMM0 there, and `cl.exe` has no `__int128`, so neither
 form matches the declare. Nothing builds the runtime for Windows yet; see `BACKLOG.md`.

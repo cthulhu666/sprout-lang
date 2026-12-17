@@ -293,6 +293,37 @@ Environment module (in `stdlib/env.sprout`):
 `Err` means the value is set but is not valid UTF-8: the outer layer is validity, the inner is
 presence.
 
+## stdlib.foreign
+
+Raw foreign memory (in `stdlib/foreign.sprout`): a `Ptr` that says whether Sprout may write through
+it, loads and stores at a byte offset, bulk copy and fill, and a `Buffer` of GC-owned mutable
+bytes. Nothing checks an offset against a length, and an address lent to a callback can outlive it
+(`local` constrains the closure, not the pointer). Every unchecked operation is named `unsafe_`.
+Design: [foreign-memory-v0.md](foreign-memory-v0.md).
+
+- `Mut`, `Const` — capability markers. Abstract: no importer builds a value.
+- `Ptr m a` — an address, an `Int` at run time. `m` is `Mut` or `Const`; `a` names the pointee
+  and is not checked. Abstract. `Buffer` — mutable bytes owned by the GC. Abstract.
+- `null_ptr`, `ptr_is_null(p)`, `ptr_to_int(p)`, `ptr_from_int(n) -> Ptr Const a`
+- `ptr_add_bytes(n, p) -> Ptr m b`, `cast_ptr(p) -> Ptr m b` — keep `m`.
+- `ptr_to_const(p) -> Ptr Const a`; `unsafe_ptr_to_mut(p) -> Ptr Mut a`, the one way to gain a
+  capability.
+- Loads, `!{IO}`, offset in bytes, any alignment: `unsafe_peek_u8/u16/u32/i8/i16/i32/i64(off, p)
+  -> Int`, `unsafe_peek_f32/f64(off, p) -> Double`, `unsafe_peek_ptr(off, p) -> Ptr Const b`.
+  `unsafe_peek_i64` also reads a `uint64_t`; 2^63 or more reads negative.
+- Stores, `!{IO}`, on a `Ptr Mut`: `unsafe_poke_8/16/32/64(off, v, p)` write the low bits of `v`;
+  `unsafe_poke_f32/f64(off, v: Double, p)`; `unsafe_poke_ptr(off, q, p)`.
+- `unsafe_copy(n, src, dst: Ptr Mut b)` — the ranges may overlap. `unsafe_fill(n, byte, p)` — the low
+  8 bits of `byte`. Both do nothing for `n <= 0`.
+- `buffer_alloc(n) -> Buffer !{IO}` — `n` zeroed bytes; a negative `n` counts as 0.
+- `buffer_length(b) -> Int`; `buffer_from_bytes(x) -> Buffer !{IO}` and `buffer_to_bytes(b) ->
+  Bytes !{IO}` copy.
+- `unsafe_with_ptr(f, b)` and `unsafe_with_bytes_ptr(f, x)` call `f` with the address of `b`'s or
+  `x`'s data (a `Ptr Mut` and a `Ptr Const`) and keep the owner alive until `f` returns. An empty
+  owner lends a read-only non-null sentinel.
+- `unsafe_bytes_create(n, f) -> Bytes !{IO}` — fills `n` fresh zeroed bytes through `f` and returns
+  them with no copy.
+
 ## stdlib.fs
 
 Filesystem module (in `stdlib/fs.sprout`):
