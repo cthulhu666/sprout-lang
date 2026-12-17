@@ -1,0 +1,46 @@
+module main
+
+import stdlib.foreign (Mut, Ptr, ptr_add_bytes, unsafe_bytes_create)
+import stdlib.bytes as bytes
+
+# The foreign intrinsics lower inline at a call site, so they have no symbol to forward to. Passed
+# as a first-class value they go through an eta wrapper, as the bits family does
+# (intrinsic_as_value.spr); a missing wrapper fails at LINK, which only this corpus runs.
+
+fn sum_with(read: Int -> Ptr Mut Unit -> Int !{IO}, p: Ptr Mut Unit, offs: List Int, acc: Int) -> Int !{IO} =
+  match offs with
+  | [] -> acc
+  | [o | rest] ->
+      do
+        v <- read(o, p)
+        sum_with(read, p, rest, acc + v)
+
+fn show_at(p: Ptr Mut Unit, o: Int) -> Unit !{IO} =
+  do
+    v <- unsafe_peek_u8(o, p)
+    print(`byte ${to_string(o)} = ${to_string(v)}`)
+
+fn run_with(poke: Int -> Int -> Ptr Mut Unit -> Unit !{IO}, copy: Int -> Ptr Mut Unit -> Ptr Mut Unit -> Unit !{IO},
+            fill: Int -> Int -> Ptr Mut Unit -> Unit !{IO}, p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    poke(0, 10, p)
+    poke(1, 20, p)
+    poke(2, 200, p)
+    copy(3, p, ptr_add_bytes(4, p))
+    fill(2, 7, ptr_add_bytes(8, p))
+
+fn exercise(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    run_with(unsafe_poke_8, unsafe_copy, unsafe_fill, p)
+    total_u <- sum_with(unsafe_peek_u8, p, [0, 1, 2], 0)
+    total_i <- sum_with(unsafe_peek_i8, p, [0, 1, 2], 0)
+    print(`unsigned ${to_string(total_u)}`)
+    print(`signed   ${to_string(total_i)}`)
+    list_each(show_at(p, _), [2, 1, 0])
+    list_each(\o -> show_at(ptr_add_bytes(1, p), o), [0, 1])
+    list_each(show_at(p, _), [4, 5, 6, 8, 9, 10])
+
+fn main() -> Unit !{IO} =
+  do
+    made <- unsafe_bytes_create(16, exercise)
+    print(`length ${to_string(bytes.length(made))}`)

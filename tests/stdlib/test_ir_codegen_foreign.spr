@@ -1,0 +1,176 @@
+import stdlib.test (TestState, new_state, assert_eq, assert_true, assert_false, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ast_to_ir as ast_to_ir
+import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# Drive a Sprout source string through lex -> parse -> typecheck_typed ->
+# lower_program -> ast_to_ir.translate_program, return IR string or Err.
+fn translate_source(src: String) -> Result String String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> Err("lex error")
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> Err("parse error")
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> Err("check: " ++ msg)
+            | typed_ast.TypedOk typed_prog env ->
+                match ast_to_ir.translate_program(lowering.lower_program(typed_prog, env)) with
+                | Err msg -> Err(msg)
+                | Ok pair ->
+                    match pair with
+                    | (ir_prog, idx_map) ->
+                        Ok(ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map)))
+
+fn translated_ok_contains(src: String, needle: String) -> Bool !{IO} =
+  match translate_source(src) with
+  | Ok ir -> string.contains(needle, ir)
+  | Err _ -> false
+
+fn translated_err_contains(src: String, needle: String) -> Bool !{IO} =
+  match translate_source(src) with
+  | Err msg -> string.contains(needle, msg)
+  | Ok _ -> false
+
+# `stdlib.foreign` loads and stores lower inline: one unaligned load or store with the widening
+# or narrowing around it, and no call to the extern symbol. Design: docs/foreign-memory-v0.md §4.2.
+# No bundler here, so the declaration gate (§4.3) does not apply.
+
+fn contains_all(src: String, needles: List String) -> Bool !{IO} =
+  match needles with
+  | [] -> true
+  | [n | rest] ->
+      do
+        hit <- translated_ok_contains(src, n)
+        if hit then contains_all(src, rest) else false
+
+# The text of function `name`, from its `define` to the closing brace.
+fn function_text(ir: String, name: String) -> String =
+  match string.find("define i64 @" ++ name ++ "(", ir) with
+  | Nothing -> ""
+  | Just start ->
+      match string.split("\n}\n", string.slice(start, string.length(ir), ir)) with
+      | [body | _] -> body
+      | [] -> ""
+
+fn function_of(src: String, name: String) -> String !{IO} =
+  match translate_source(src) with
+  | Ok ir -> function_text(ir, name)
+  | Err _ -> ""
+
+fn index_of(needle: String, text: String) -> Int =
+  match string.find(needle, text) with
+  | Just i -> i
+  | Nothing -> -1
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    let decls = "wrap Ptr a = Int\n\nextern fn unsafe_peek_u32(off: Int, p: Ptr a) -> Int !{IO}\nextern fn unsafe_peek_i16(off: Int, p: Ptr a) -> Int !{IO}\nextern fn unsafe_peek_f32(off: Int, p: Ptr a) -> Double !{IO}\nextern fn unsafe_poke_f32(off: Int, v: Double, p: Ptr a) -> Unit !{IO}\nextern fn unsafe_poke_8(off: Int, v: Int, p: Ptr a) -> Unit !{IO}\n\n"
+
+    # unsigned load: `load i32 ... align 1`, then `zext`
+    let u32_src = decls ++ "fn rd(p: Ptr Int) -> Int !{IO} =\n  unsafe_peek_u32(4, p)\n"
+    ok1 <- translated_ok_contains(u32_src, "define i64 @rd")
+    assert_true(state, "F1a: unsafe_peek_u32 compiles", ok1)
+    ld1 <- translated_ok_contains(u32_src, "load i32, ptr")
+    assert_true(state, "F1b: unsafe_peek_u32 loads an i32", ld1)
+    al1 <- translated_ok_contains(u32_src, "align 1")
+    assert_true(state, "F1c: the load is align 1", al1)
+    zx1 <- translated_ok_contains(u32_src, "zext i32")
+    assert_true(state, "F1d: unsafe_peek_u32 zero-extends", zx1)
+    sx1 <- translated_ok_contains(u32_src, "sext i32")
+    assert_false(state, "F1e: unsafe_peek_u32 does not sign-extend", sx1)
+    call1 <- translated_ok_contains(u32_src, "call i64 @unsafe_peek_u32")
+    assert_false(state, "F1f: unsafe_peek_u32 is not called as a symbol", call1)
+
+    # signed load: `sext`
+    let i16_src = decls ++ "fn rd(p: Ptr Int) -> Int !{IO} =\n  unsafe_peek_i16(2, p)\n"
+    ld2 <- translated_ok_contains(i16_src, "load i16, ptr")
+    assert_true(state, "F2a: unsafe_peek_i16 loads an i16", ld2)
+    sx2 <- translated_ok_contains(i16_src, "sext i16")
+    assert_true(state, "F2b: unsafe_peek_i16 sign-extends", sx2)
+    call2 <- translated_ok_contains(i16_src, "call i64 @unsafe_peek_i16(")
+    assert_false(state, "F2c: unsafe_peek_i16 is not called", call2)
+
+    # float store: `fptrunc double to float`, `store float`
+    let f32_src = decls ++ "fn wr(p: Ptr Int, v: Double) -> Unit !{IO} =\n  unsafe_poke_f32(8, v, p)\n"
+    st3 <- contains_all(f32_src, ["fptrunc double", "store float", "align 1"])
+    assert_true(state, "F3a: unsafe_poke_f32 is fptrunc then store float, align 1", st3)
+    call3 <- translated_ok_contains(f32_src, "call i64 @unsafe_poke_f32(")
+    assert_false(state, "F3b: unsafe_poke_f32 is not called", call3)
+
+    # float load: `load float`, `fpext`
+    let ldf_src = decls ++ "fn rd(p: Ptr Int) -> Double !{IO} =\n  unsafe_peek_f32(0, p)\n"
+    ld4 <- contains_all(ldf_src, ["load float, ptr", "fpext float"])
+    assert_true(state, "F4a: unsafe_peek_f32 is load float then fpext", ld4)
+
+    # integer store: `trunc`, `store i8`
+    let p8_src = decls ++ "fn wr(p: Ptr Int, v: Int) -> Unit !{IO} =\n  unsafe_poke_8(0, v, p)\n"
+    st5 <- contains_all(p8_src, ["trunc i64", "store i8", "align 1"])
+    assert_true(state, "F5a: unsafe_poke_8 is trunc then store i8, align 1", st5)
+    call5 <- translated_ok_contains(p8_src, "call i64 @unsafe_poke_8(")
+    assert_false(state, "F5b: unsafe_poke_8 is not called", call5)
+
+    # --- copy and fill: the clamp and one LLVM intrinsic, no symbol ---
+    let bulk_decls = "wrap Ptr a = Int\n\nextern fn unsafe_copy(n: Int, src: Ptr a, dst: Ptr b) -> Unit !{IO}\nextern fn unsafe_fill(n: Int, byte: Int, p: Ptr a) -> Unit !{IO}\n\n"
+
+    let copy_src = bulk_decls ++ "fn cp(n: Int, s: Ptr Int, d: Ptr Int) -> Unit !{IO} =\n  unsafe_copy(n, s, d)\n"
+    cp1 <- contains_all(copy_src, ["icmp sgt i64", "select i1", "call void @llvm.memmove.p0.p0.i64(", "i1 false)"])
+    assert_true(state, "C1a: unsafe_copy clamps and calls llvm.memmove, not volatile", cp1)
+    cp2 <- translated_ok_contains(copy_src, "call i64 @unsafe_copy(")
+    assert_false(state, "C1b: unsafe_copy is not called as a symbol", cp2)
+    cp3 <- translated_ok_contains(copy_src, "declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1)")
+    assert_true(state, "C1c: the memmove intrinsic is declared", cp3)
+
+    let fill_src = bulk_decls ++ "fn fl(n: Int, b: Int, p: Ptr Int) -> Unit !{IO} =\n  unsafe_fill(n, b, p)\n"
+    fl1 <- contains_all(fill_src, ["icmp sgt i64", "select i1", "trunc i64", "to i8", "call void @llvm.memset.p0.i64("])
+    assert_true(state, "C2a: unsafe_fill clamps, truncates the byte and calls llvm.memset", fl1)
+    fl2 <- translated_ok_contains(fill_src, "call i64 @unsafe_fill(")
+    assert_false(state, "C2b: unsafe_fill is not called as a symbol", fl2)
+
+    # inside an `if` arm and a branch, so the join's phi still names the arm's block
+    let arm_src = bulk_decls ++ "fn arm(c: Bool, n: Int, s: Ptr Int, d: Ptr Int) -> Int !{IO} =\n  if c\n  then\n    do\n      unsafe_copy(n, s, d)\n      unsafe_fill(n, 7, d)\n      1\n  else 0\n"
+    arm1 <- contains_all(arm_src, ["call void @llvm.memmove.p0.p0.i64(", "call void @llvm.memset.p0.i64("])
+    assert_true(state, "C3a: copy and fill inside an if arm lower", arm1)
+
+    # value position: through the eta wrapper, as the peeks
+    let val_src = bulk_decls ++ "fn go(f: Int -> Ptr Int -> Ptr Int -> Unit !{IO}, s: Ptr Int, d: Ptr Int) -> Unit !{IO} =\n  f(4, s, d)\n\nfn main2(s: Ptr Int, d: Ptr Int) -> Unit !{IO} =\n  go(unsafe_copy, s, d)\n"
+    val1 <- contains_all(val_src, ["__sprout_ir_eta_unsafe_copy_", "call void @llvm.memmove.p0.p0.i64("])
+    assert_true(state, "C4a: unsafe_copy as a value goes through an eta wrapper that lowers the intrinsic", val1)
+
+    # --- the lend: data word, sentinel, closure call, then a use of the owner ---
+    let lend_decls = "wrap Ptr a = Int\n\nextern fn unsafe_lend_bytes(f: local Ptr Unit -> c !{IO}, x: Bytes) -> c !{IO}\nextern fn unsafe_peek_u8(off: Int, p: Ptr a) -> Int !{IO}\n\n"
+    let lend_src = lend_decls ++ "fn first(x: Bytes) -> Int !{IO} =\n  unsafe_lend_bytes(\\p -> unsafe_peek_u8(0, p), x)\n"
+    lend_fn <- function_of(lend_src, "first")
+    assert_true(state, "L1a: the lend compiles to a function", string.length(lend_fn) > 0)
+    assert_false(state, "L1b: the lend is not called as a symbol",
+                 string.contains("@unsafe_lend_bytes", lend_fn))
+    assert_true(state, "L1c: the data word is read at offset 8",
+                string.contains("i64 8", lend_fn))
+    assert_true(state, "L1d: a null data word selects the sentinel with no branch",
+                string.contains("icmp eq i64", lend_fn) && string.contains("sub i64 0", lend_fn)
+                  && string.contains("and i64", lend_fn) && string.contains("or i64", lend_fn))
+    assert_true(state, "L1e: the sentinel is a string constant address",
+                string.contains("@.str.", lend_fn))
+    assert_true(state, "L1f: the closure is applied", string.contains("sprout_closure_arity_check", lend_fn))
+    assert_true(state, "L1g: the owner is rooted, for it is used after the closure call",
+                string.contains("sprout_gc_push", lend_fn))
+    assert_true(state, "L1h: the data word is read before the call",
+                index_of("icmp eq i64", lend_fn) >= 0
+                  && index_of("icmp eq i64", lend_fn) < index_of("sprout_closure_arity_check", lend_fn))
+
+    # no value position: the lend is private and its owner is read at one call site
+    let lend_value_src = lend_decls ++ "fn as_value(g: (local Ptr Unit -> Int !{IO}) -> Bytes -> Int !{IO}) -> Int = 0\n\nfn bad() -> Int =\n  as_value(unsafe_lend_bytes)\n"
+    lv <- translated_err_contains(lend_value_src, "unsafe_lend_bytes")
+    assert_true(state, "L2a: the lend cannot be used as a first-class value", lv)
+
+    summary(state)

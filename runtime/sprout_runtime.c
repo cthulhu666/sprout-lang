@@ -10816,6 +10816,22 @@ long long bytes_append(long long left_h, long long right_h) {
   return sprout_ptr_word(out);
 }
 
+/* A fresh Bytes of n zeroed bytes (stdlib.foreign buffers). Every call returns a new owner, also
+ * for n == 0 (data NULL). The data is attached through sprout_bytes_set_data, so the byte trigger
+ * charges it. */
+long long bytes_alloc_zeroed(long long n) {
+  if (n < 0) sprout_fail("bytes_alloc_zeroed: negative size");
+  BytesVal* out = sprout_alloc_bytes_val(n, "bytes_alloc_zeroed: out of memory");
+  unsigned char* data = NULL;
+  if (n > 0) {
+    if (g_debug_alloc_enabled) { g_debug_alloc_bytes++; g_debug_alloc_offarena_bytes += n; }
+    data = (unsigned char*)calloc((size_t)n, 1);
+    if (data == NULL) sprout_fail("bytes_alloc_zeroed: out of memory");
+  }
+  sprout_bytes_set_data(out, data, (size_t)n);
+  return sprout_ptr_word(out);
+}
+
 long long bytes_singleton(long long value) {
   if (value < 0 || value > 255) sprout_fail("bytes_singleton: byte out of range");
   BytesVal* out = sprout_alloc_bytes_val(1, "bytes_singleton: out of memory");

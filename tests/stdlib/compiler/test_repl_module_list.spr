@@ -90,6 +90,7 @@ fn main() -> Unit !{IO} =
 
     # Spot checks.
     assert_true(state, "`bits` is offered", member("bits", offered_names))
+    assert_true(state, "`foreign` is offered", member("foreign", offered_names))
     assert_true(state, "a module that does not exist is not offered",
       member("no_such_module", offered_names) == false)
 

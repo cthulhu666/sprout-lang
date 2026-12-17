@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign (Mut, Ptr)
+
+# `Ptr` is abstract: an address is built with `ptr_from_int`, which makes it read-only.
+
+let forged: Ptr Mut Unit = Ptr(5)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

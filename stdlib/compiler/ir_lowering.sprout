@@ -460,6 +460,29 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       "  " ++ r ++ "$bp = getelementptr i8, ptr " ++ r ++ "$p, i64 " ++ i ++ "\n" ++
       "  " ++ r ++ "$b = load i8, ptr " ++ r ++ "$bp\n" ++
       "  " ++ r ++ " = zext i8 " ++ r ++ "$b to i64"
+  # Generic foreign-memory access: align 1 (any address is legal) and a GEP that is not `inbounds`.
+  | sprout_ir.IRLoad r a off c ->
+      mem_addr_ir(r, a, off) ++ "\n" ++ lower_mem_load(r, c)
+  | sprout_ir.IRStore r a off v c ->
+      mem_addr_ir(r, a, off) ++ "\n" ++ lower_mem_store(r, v, c) ++ "\n" ++
+      "  " ++ r ++ " = add i64 0, 0"
+  # Bulk copy and fill: the clamp is straight-line, so the op stays in its block.
+  | sprout_ir.IRMemMove r n s d ->
+      mem_clamp_ir(r, n) ++ "\n" ++
+      "  " ++ r ++ "$src = inttoptr i64 " ++ s ++ " to ptr\n" ++
+      "  " ++ r ++ "$dst = inttoptr i64 " ++ d ++ " to ptr\n" ++
+      "  call void @llvm.memmove.p0.p0.i64(ptr " ++ r ++ "$dst, ptr " ++ r ++ "$src, i64 " ++ r ++
+        "$len, i1 false)\n" ++
+      "  " ++ r ++ " = add i64 0, 0"
+  | sprout_ir.IRMemSet r n b p ->
+      mem_clamp_ir(r, n) ++ "\n" ++
+      "  " ++ r ++ "$b = trunc i64 " ++ b ++ " to i8\n" ++
+      "  " ++ r ++ "$ptr = inttoptr i64 " ++ p ++ " to ptr\n" ++
+      "  call void @llvm.memset.p0.i64(ptr " ++ r ++ "$ptr, i8 " ++ r ++ "$b, i64 " ++ r ++
+        "$len, i1 false)\n" ++
+      "  " ++ r ++ " = add i64 0, 0"
+  # A use for the rooting pass only; it emits nothing.
+  | sprout_ir.IRKeepAlive _ -> ""
   | sprout_ir.IRVecNoscan v ->
       lower_vec_noscan(v)
   | sprout_ir.IRAbortMatch ->
@@ -671,6 +694,8 @@ let runtime_declares: List RuntimeDeclare =
    # A function's frame of GC root slots: one scan root, zeroed by the intrinsic.
    decl("i64", "sprout_gc_push_scan_root", "ptr, i64"),
    decl("void", "llvm.memset.p0.i64", "ptr, i8, i64, i1"),
+   # IRMemMove (the unsafe_copy intrinsic).
+   decl("void", "llvm.memmove.p0.p0.i64", "ptr, ptr, i64, i1"),
    # IRFUnary "sqrt.f64" (the double_sqrt intrinsic).
    decl("double", "llvm.sqrt.f64", "double"),
    decl("i64", "sprout_gc_register_i64_root", "ptr"),
@@ -729,6 +754,59 @@ let runtime_declares: List RuntimeDeclare =
    decl("i64", "analysis_eval_expr_in_source", "ptr, ptr"),
    decl("i64", "analysis_instances_in_source", "ptr, ptr"),
    decl("i64", "analysis_complete_in_state", "ptr, ptr, ptr")]
+
+# `%<r>$ep`, the byte address `addr + off` of a raw load or store.
+fn mem_addr_ir(r: String, addr: String, off: String) -> String =
+  "  " ++ r ++ "$p = inttoptr i64 " ++ addr ++ " to ptr\n" ++
+  "  " ++ r ++ "$ep = getelementptr i8, ptr " ++ r ++ "$p, i64 " ++ off
+
+# `%<r>$len` = max(n, 0), so a non-positive count copies or fills nothing, whatever the pointers.
+fn mem_clamp_ir(r: String, n: String) -> String =
+  "  " ++ r ++ "$pos = icmp sgt i64 " ++ n ++ ", 0\n" ++
+  "  " ++ r ++ "$len = select i1 " ++ r ++ "$pos, i64 " ++ n ++ ", i64 0"
+
+fn mem_int_type(bits: Int) -> String =
+  "i" ++ int_to_string(bits)
+
+# Widens the loaded value to i64. A Double is its i64 bit pattern, so a 64-bit float is a plain
+# i64 load and a 32-bit one goes through `fpext`.
+fn lower_mem_load(r: String, c: sprout_ir.MemChunk) -> String =
+  match c with
+  | sprout_ir.MemFloat 32 ->
+      "  " ++ r ++ "$v = load float, ptr " ++ r ++ "$ep, align 1\n" ++
+      "  " ++ r ++ "$d = fpext float " ++ r ++ "$v to double\n" ++
+      "  " ++ r ++ " = bitcast double " ++ r ++ "$d to i64"
+  | sprout_ir.MemFloat _ -> mem_load_i64(r)
+  | sprout_ir.MemUnsigned bits -> mem_load_extended(r, "zext", bits)
+  | sprout_ir.MemSigned bits -> mem_load_extended(r, "sext", bits)
+
+fn mem_load_i64(r: String) -> String =
+  "  " ++ r ++ " = load i64, ptr " ++ r ++ "$ep, align 1"
+
+fn mem_load_extended(r: String, ext: String, bits: Int) -> String =
+  if bits == 64 then mem_load_i64(r)
+  else
+    "  " ++ r ++ "$v = load " ++ mem_int_type(bits) ++ ", ptr " ++ r ++ "$ep, align 1\n" ++
+    "  " ++ r ++ " = " ++ ext ++ " " ++ mem_int_type(bits) ++ " " ++ r ++ "$v to i64"
+
+fn lower_mem_store(r: String, v: String, c: sprout_ir.MemChunk) -> String =
+  match c with
+  | sprout_ir.MemFloat 32 ->
+      "  " ++ r ++ "$d = bitcast i64 " ++ v ++ " to double\n" ++
+      "  " ++ r ++ "$f = fptrunc double " ++ r ++ "$d to float\n" ++
+      "  store float " ++ r ++ "$f, ptr " ++ r ++ "$ep, align 1"
+  | sprout_ir.MemFloat _ -> mem_store_i64(r, v)
+  | sprout_ir.MemUnsigned bits -> mem_store_int(r, v, bits)
+  | sprout_ir.MemSigned bits -> mem_store_int(r, v, bits)
+
+fn mem_store_i64(r: String, v: String) -> String =
+  "  store i64 " ++ v ++ ", ptr " ++ r ++ "$ep, align 1"
+
+fn mem_store_int(r: String, v: String, bits: Int) -> String =
+  if bits == 64 then mem_store_i64(r, v)
+  else
+    "  " ++ r ++ "$t = trunc i64 " ++ v ++ " to " ++ mem_int_type(bits) ++ "\n" ++
+    "  store " ++ mem_int_type(bits) ++ " " ++ r ++ "$t, ptr " ++ r ++ "$ep, align 1"
 
 # Header: the minimum prelude clang/opt accept.  Uses the
 # "unknown-unknown-unknown" target triple, then the runtime `declare`s.

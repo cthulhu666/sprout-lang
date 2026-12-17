@@ -1,0 +1,1 @@
+`unsafe_lend_bytes` may be declared only in `stdlib.foreign`

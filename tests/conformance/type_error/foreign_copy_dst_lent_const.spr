@@ -1,0 +1,12 @@
+module main
+
+import stdlib.bytes as bytes
+import stdlib.foreign (Mut, Ptr, unsafe_with_bytes_ptr)
+
+# A read-only lend is a fine copy source and no destination.
+
+fn into_lent(src: Ptr Mut Unit) -> Unit !{IO} =
+  unsafe_with_bytes_ptr(\p -> unsafe_copy(1, src, p), bytes.from_string("abc"))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

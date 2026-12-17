@@ -1,0 +1,11 @@
+module main
+
+# A module may not declare `unsafe_copy`: an extern is known by its name alone, so a pure copy
+# with no `Ptr` and no `!{IO}` would lower to an inline `llvm.memmove`.
+
+extern fn unsafe_copy(n: Int, src: Int, dst: Int) -> Int
+#~^ ERROR
+
+fn move_it(n: Int) -> Int = unsafe_copy(n, 0, 0)
+
+fn main() -> Unit !{IO} = print(int_to_string(move_it(0)))

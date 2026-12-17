@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (Buffer)
+
+# `Buffer` is abstract: an importer cannot unwrap one into a `Bytes` that shares its data.
+
+fn unwrap(b: Buffer) -> Bytes =
+  match b with
+  | Buffer x -> x
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

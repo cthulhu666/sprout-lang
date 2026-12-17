@@ -1,0 +1,36 @@
+module main
+import stdlib.foreign (Mut, Ptr, Buffer, buffer_alloc, buffer_length, unsafe_with_ptr)
+import stdlib.string as string
+
+# Byte totals: `Buffer` owners born from `bytes_alloc_zeroed`, promoted, then a further minor. The
+# payload is `calloc`'d and attached through `sprout_bytes_set_data`, so the sweep must count it as
+# it counts a `Bytes`' (docs/gc-byte-trigger-v0.md §4.2). Three buffers stay live through the churn:
+# 100000 bytes, 300000 bytes and an empty one with no data. Run by `just gc-gen-check` under the
+# exact-total walk.
+#
+# gc-gen-payload: unscanned>=100000
+
+fn churn(n: Int, acc: Int) -> Int =
+  if n <= 0 then acc else churn(n - 1, acc + string.length(int_to_string(n)))
+
+fn rounds(i: Int, n: Int, acc: Int) -> Int =
+  if i >= n then acc else rounds(i + 1, n, acc + churn(3, 0))
+
+fn mark_last(off: Int, p: Ptr Mut Unit) -> Int !{IO} =
+  do
+    unsafe_poke_32(off, 7, p)
+    unsafe_peek_u32(off, p)
+
+fn mark(b: Buffer) -> Int !{IO} =
+  unsafe_with_ptr(\p -> mark_last(buffer_length(b) - 4, p), b)
+
+fn main() -> Unit !{IO} =
+  do
+    small <- buffer_alloc(100000)
+    large <- buffer_alloc(300000)
+    empty <- buffer_alloc(0)
+    a <- mark(small)
+    b <- mark(large)
+    let k = rounds(0, 80, 0)
+    c <- unsafe_with_ptr(\p -> unsafe_peek_u32(buffer_length(small) - 4, p), small)
+    print(`gc-gen total_buffer_owner ${int_to_string(a)} ${int_to_string(b)} ${int_to_string(c)} ${int_to_string(buffer_length(empty))} ${int_to_string(k)}`)

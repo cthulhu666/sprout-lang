@@ -1,0 +1,76 @@
+module main
+import stdlib.test (new_state, assert_true, assert_eq, summary)
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.source as source
+import stdlib.fs as fs
+
+# The `stdlib.foreign` intrinsics may be declared only in that module, and the lend
+# `unsafe_lend_bytes` is never exported (docs/foreign-memory-v0.md §4.3). An entry file cannot take
+# that module's name (it is reserved), so the suite bundles against a stand-in stdlib root whose
+# `foreign.sprout` is the declaring module, as test_unsafe_pure_declaration.spr does.
+
+let root: String = "/tmp/sprout_foreign_declaration_root"
+
+let entry_path: String = "/tmp/sprout_foreign_declaration_entry.spr"
+
+let importing_entry: String = "module main\nimport stdlib.foreign\n\nfn main() -> Unit = ()\n"
+
+fn declaring_entry(declaration: String) -> String =
+  "module main\n\n" ++ declaration ++ "\nfn main() -> Unit = ()\n"
+
+fn foreign_src(declaration: String) -> String =
+  "module stdlib.foreign\n\n" ++ declaration
+
+let copy_decl: String = "extern fn unsafe_copy(n: Int, src: Int, dst: Int) -> Unit !{IO}\n"
+
+let fill_decl: String = "extern fn unsafe_fill(n: Int, byte: Int, p: Int) -> Unit !{IO}\n"
+
+let lend_decl: String = "extern fn unsafe_lend_bytes(f: local Int -> c !{IO}, x: Bytes) -> c !{IO}\n"
+
+# The same name with no `local`, so only the lend's own export rule can reject `export` on it.
+let lend_plain_decl: String = "extern fn unsafe_lend_bytes(f: Int, x: Bytes) -> Int !{IO}\n"
+
+# The bundle's error message, or "" when it bundles.
+fn bundle_message(foreign_module: String, entry: String) -> String !{IO} =
+  do
+    fs.make_dir_all(root)
+    fs.write_text(root ++ "/prelude.sprout", "extern fn __unused() -> Int\n")
+    fs.write_text(root ++ "/foreign.sprout", foreign_module)
+    fs.write_text(entry_path, entry)
+    r <- bundler.bundle_file(source.FilePath(entry_path), source.StdlibRoot(root))
+    match r with
+    | bundler.BundleErr _ msg -> msg
+    | bundler.BundleOk _ _ -> ""
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    # the declaring module may declare each; the lend only privately
+    ok_copy <- bundle_message(foreign_src("export " ++ copy_decl), importing_entry)
+    ok_fill <- bundle_message(foreign_src("export " ++ fill_decl), importing_entry)
+    ok_lend <- bundle_message(foreign_src(lend_decl), importing_entry)
+    assert_eq(state, "unsafe_copy bundles in stdlib.foreign", ok_copy, "")
+    assert_eq(state, "unsafe_fill bundles in stdlib.foreign", ok_fill, "")
+    assert_eq(state, "a private unsafe_lend_bytes bundles in stdlib.foreign", ok_lend, "")
+
+    # nothing else may declare them
+    other_copy <- bundle_message(foreign_src(""), declaring_entry(copy_decl))
+    other_fill <- bundle_message(foreign_src(""), declaring_entry(fill_decl))
+    other_lend <- bundle_message(foreign_src(""), declaring_entry(lend_decl))
+    assert_eq(state, "unsafe_copy outside stdlib.foreign is refused", other_copy,
+              source.foreign_declaration_message("unsafe_copy"))
+    assert_eq(state, "unsafe_fill outside stdlib.foreign is refused", other_fill,
+              source.foreign_declaration_message("unsafe_fill"))
+    assert_eq(state, "unsafe_lend_bytes outside stdlib.foreign is refused", other_lend,
+              source.foreign_declaration_message("unsafe_lend_bytes"))
+
+    # `export` on the lend has its own message, with or without `local` in its signature
+    exported_plain <- bundle_message(foreign_src("export " ++ lend_plain_decl), importing_entry)
+    exported_local <- bundle_message(foreign_src("export " ++ lend_decl), importing_entry)
+    assert_eq(state, "`export` on unsafe_lend_bytes is refused with no local in its signature",
+              exported_plain, source.foreign_lend_export_message)
+    assert_eq(state, "`export` on unsafe_lend_bytes reports the lend's own message, not the local rule's",
+              exported_local, source.foreign_lend_export_message)
+
+    summary(state)

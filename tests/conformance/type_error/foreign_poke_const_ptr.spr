@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Const, Ptr)
+
+# A store takes `Ptr Mut`: a pointer whose capability is `Const` cannot be written through.
+
+fn write(p: Ptr Const Unit) -> Unit !{IO} =
+  unsafe_poke_8(0, 1, p)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

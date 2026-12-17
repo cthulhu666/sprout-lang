@@ -1,0 +1,11 @@
+module main
+
+# A module may not declare `unsafe_fill`: an extern is known by its name alone, so a pure fill
+# with no `Ptr` and no `!{IO}` would lower to an inline `llvm.memset`.
+
+extern fn unsafe_fill(n: Int, byte: Int, p: Int) -> Int
+#~^ ERROR
+
+fn fill_it(n: Int) -> Int = unsafe_fill(n, 0, 0)
+
+fn main() -> Unit !{IO} = print(int_to_string(fill_it(0)))

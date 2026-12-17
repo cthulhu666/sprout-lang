@@ -1,0 +1,42 @@
+module main
+
+import stdlib.foreign (Mut, Ptr, ptr_add_bytes, unsafe_bytes_create, unsafe_with_bytes_ptr)
+import stdlib.bytes as bytes
+
+# Foreign loads, stores, copy and fill must survive `clang -O2`: each is an unaligned `load`/`store`
+# or an `llvm.memmove`/`llvm.memset` the optimizer may reorder, merge or inline, so a loop that
+# stores then loads the same bytes, with a copy between, is the shape most likely to expose a
+# missing ordering or an alignment assumption.
+
+fn fill(p: Ptr Mut Unit, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      unsafe_poke_32(i * 4 + 1, i * 3, p)
+      unsafe_poke_f64(1024 + i * 8 + 3, to_double(i) * 0.5, p)
+      fill(p, i + 1, n)
+
+fn sum(p: Ptr m Unit, i: Int, n: Int, acc: Int, facc: Double) -> Double !{IO} =
+  if i >= n then facc + to_double(acc)
+  else
+    do
+      w <- unsafe_peek_u32(i * 4 + 1, p)
+      d <- unsafe_peek_f64(1024 + i * 8 + 3, p)
+      sum(p, i + 1, n, acc + w, facc + d)
+
+fn populate(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    fill(p, 0, 100)
+    unsafe_fill(16, 255, ptr_add_bytes(2048, p))
+    unsafe_copy(400, ptr_add_bytes(1, p), ptr_add_bytes(2064, p))
+
+fn main() -> Unit !{IO} =
+  do
+    made <- unsafe_bytes_create(4096, populate)
+    total <- unsafe_with_bytes_ptr(\p -> sum(p, 0, 100, 0, 0.0), made)
+    moved <- unsafe_with_bytes_ptr(\p -> unsafe_peek_u32(2064, p), made)
+    filled <- unsafe_with_bytes_ptr(\p -> unsafe_peek_u8(2055, p), made)
+    print(to_string(total))
+    print(to_string(moved))
+    print(to_string(filled))
+    print(to_string(bytes.length(made)))

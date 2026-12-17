@@ -94,6 +94,13 @@ export type IRType (..) =
   | IRTScalar type_kind.ScalarWhy
   | IRTUnknown
 
+# MemChunk — the width in bits (8, 16, 32 or 64) and kind of a raw load or store. A store ignores
+# signedness, so an integer store uses MemUnsigned. MemFloat takes 32 or 64.
+export type MemChunk (..) =
+  | MemUnsigned Int
+  | MemSigned Int
+  | MemFloat Int
+
 export type IROp (..) =
   | IRConst String Int
   | IRRet String
@@ -465,6 +472,27 @@ export type IROp (..) =
   # IRLoadU8 <result> <base> <index> — the byte at <base> + <index>, zero-extended to i64.
   # Always scalar. Unchecked; non-allocating, never triggers GC.
   | IRLoadU8 String String String
+  # IRLoad <result> <addr> <offset> <chunk> — the <chunk> at the SSA i64 address <addr> plus the
+  # SSA byte offset <offset>, widened to i64 (a float chunk to the i64 bits of a double).
+  # Any alignment is legal and the address is foreign, so neither is assumed. Always scalar
+  # (stdlib.foreign); unchecked; non-allocating, never triggers GC.
+  | IRLoad String String String MemChunk
+  # IRStore <result> <addr> <offset> <value> <chunk> — store the low bits of <value> (a float
+  # chunk: the double bits of <value>, rounded for 32). <result> is 0, as for IRVecSetD.
+  # Unchecked; non-allocating, never triggers GC.
+  | IRStore String String String String MemChunk
+  # IRMemMove <result> <length> <src> <dst> — copy max(<length>, 0) bytes from the SSA i64
+  # address <src> to <dst>; the ranges may overlap. <result> is 0, as for IRStore. One block:
+  # the clamp is an `icmp` and a `select`, so a zero length is a no-op for any pointers.
+  # Unchecked; non-allocating, never triggers GC.
+  | IRMemMove String String String String
+  # IRMemSet <result> <length> <byte> <ptr> — write the low 8 bits of <byte> to max(<length>, 0)
+  # bytes at the SSA i64 address <ptr>. Otherwise as IRMemMove.
+  | IRMemSet String String String String
+  # IRKeepAlive <owner> — a use of <owner> that emits no code and defines nothing. It keeps the
+  # owner rooted up to this point, so a raw address read from it stays valid. Emitted only by the
+  # `unsafe_lend_bytes` intrinsic, after its closure call (docs/foreign-memory-v0.md §4.5).
+  | IRKeepAlive String
   # IRVecNoscan <vec-handle> — set the NOSCAN bit in <vec-handle>'s header word. No result.
   # Emitted after a creating call whose result is a Vector of Int/Bool/Char/Double.
   # A load, `or` and store on the header word; allocates nothing: NOT a GC trigger.
@@ -674,6 +702,11 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRVecGetU _ _ _ _ -> Nothing
   | IRLoadWord _ _ _ -> Nothing
   | IRLoadU8 _ _ _ -> Nothing
+  | IRLoad _ _ _ _ -> Nothing
+  | IRStore _ _ _ _ _ -> Nothing
+  | IRMemMove _ _ _ _ -> Nothing
+  | IRMemSet _ _ _ _ -> Nothing
+  | IRKeepAlive _ -> Nothing
   | IRVecNoscan _ -> Nothing
   | IRAbortMatch -> Nothing
   | IRPanic _ -> Nothing
@@ -793,6 +826,12 @@ export fn print_ir_type(t: IRType) -> String =
   | IRTScalar _ -> "scalar"
   | IRTUnknown -> "unknown"
 
+fn print_mem_chunk(c: MemChunk) -> String =
+  match c with
+  | MemUnsigned bits -> "u" ++ int_to_string(bits)
+  | MemSigned bits -> "i" ++ int_to_string(bits)
+  | MemFloat bits -> "f" ++ int_to_string(bits)
+
 export fn print_op(op: IROp) -> String =
   match op with
   | IRConst name n -> "    " ++ name ++ " = const " ++ int_to_string(n)
@@ -893,6 +932,13 @@ export fn print_op(op: IROp) -> String =
       "    " ++ r ++ " = load_word " ++ b ++ ", " ++ int_to_string(off)
   | IRLoadU8 r b i ->
       "    " ++ r ++ " = load_u8 " ++ b ++ ", " ++ i
+  | IRLoad r a off c ->
+      "    " ++ r ++ " = load " ++ print_mem_chunk(c) ++ " " ++ a ++ ", " ++ off
+  | IRStore r a off v c ->
+      "    " ++ r ++ " = store " ++ print_mem_chunk(c) ++ " " ++ a ++ ", " ++ off ++ ", " ++ v
+  | IRMemMove r n s d -> "    " ++ r ++ " = mem_move " ++ n ++ ", " ++ s ++ ", " ++ d
+  | IRMemSet r n b p -> "    " ++ r ++ " = mem_set " ++ n ++ ", " ++ b ++ ", " ++ p
+  | IRKeepAlive x -> "    keep_alive " ++ x
   | IRVecNoscan v ->
       "    vec_noscan " ++ v
   | IRAbortMatch ->

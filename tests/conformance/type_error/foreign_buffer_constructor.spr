@@ -1,0 +1,11 @@
+module main
+
+import stdlib.bytes as bytes
+import stdlib.foreign (Buffer)
+
+# `Buffer` is abstract: an importer cannot wrap a `Bytes` into one, which would share it.
+
+fn share(x: Bytes) -> Buffer = Buffer(x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

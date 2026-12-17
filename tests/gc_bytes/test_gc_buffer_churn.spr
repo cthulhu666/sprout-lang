@@ -1,0 +1,30 @@
+module main
+
+# 300 x 1 MiB `Buffer`s allocated, written and dropped; one live at a time. Run by `just gc-bytes-check`:
+# peak memory must stay under 64 MiB, the bound of the other churn rows (`test_gc_bytes_churn`). A
+# buffer is `calloc`'d unscanned data, charged to the byte trigger as any `Bytes` is, so a loop that
+# drops them collects by their bytes. The fill touches every page. docs/foreign-memory-v0.md §4.4.
+
+import stdlib.foreign (Mut, Ptr, buffer_alloc, unsafe_with_ptr)
+
+fn fill_and_read(i: Int, p: Ptr Mut Unit) -> Int !{IO} =
+  do
+    unsafe_fill(1048576, i, p)
+    unsafe_peek_u8(1000, p)
+
+fn one(i: Int) -> Int !{IO} =
+  do
+    b <- buffer_alloc(1048576)
+    unsafe_with_ptr(\p -> fill_and_read(i, p), b)
+
+fn loop(i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i > n then acc
+  else
+    do
+      v <- one(i)
+      loop(i + 1, n, acc + v)
+
+fn main() -> Unit !{IO} =
+  do
+    total <- loop(1, 300, 0)
+    print(to_string(total))

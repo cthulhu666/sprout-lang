@@ -1,0 +1,91 @@
+import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.foreign (Mut, Ptr, Buffer, buffer_alloc, buffer_from_bytes, unsafe_with_ptr, unsafe_with_bytes_ptr, unsafe_bytes_create)
+import stdlib.bytes as bytes
+
+# A lent owner stays alive while the closure runs, even when the closure forces a collection and
+# nothing else holds the owner. Design: docs/foreign-memory-v0.md §4.5, §6. Run under
+# `just test-stress` (every allocation collects) and by the ASan stdlib gates.
+#
+# The regression test for the keep-alive is the IR test in tests/stdlib/compiler/test_ir_mem_ops.spr:
+# an end-to-end test cannot fail without the keep-alive, because the freed block is not reused soon
+# enough to be seen. This file covers the lend shapes around it.
+
+fn ints_from(b: Bytes, i: Int) -> List Int =
+  if i >= bytes.length(b) then Nil else Cons(bytes.get_or(i, -1, b), ints_from(b, i + 1))
+
+fn ints_of(b: Bytes) -> List Int =
+  ints_from(b, 0)
+
+# Allocates well past the byte budget, so a collection runs inside the lent closure.
+fn churn() -> Unit !{IO} =
+  do
+    a <- buffer_alloc(8388608)
+    b <- buffer_alloc(8388608)
+    c <- buffer_alloc(8388608)
+    ()
+
+# Small live Bytes of 'Z', so a block the collector freed is reused and its old contents change.
+fn clobber(n: Int, acc: List Bytes) -> List Bytes =
+  if n == 0 then acc else clobber(n - 1, Cons(bytes.from_string("ZZZZZ"), acc))
+
+fn churn_then_read(p: Ptr m Unit) -> Int !{IO} =
+  do
+    churn()
+    let fill = clobber(256, Nil)
+    v <- unsafe_peek_u8(1, p)
+    if list_length(fill) == 256 then v else -1
+
+fn churn_then_write(p: Ptr Mut Unit) -> Unit !{IO} =
+  do
+    churn()
+    unsafe_poke_8(0, 77, p)
+
+# The lend is the function's last call, so the owner has no later use of its own.
+fn lend_in_tail(b: Buffer) -> Int !{IO} =
+  unsafe_with_ptr(\p -> churn_then_read(p), b)
+
+fn lend_bytes_in_tail(x: Bytes) -> Int !{IO} =
+  unsafe_with_bytes_ptr(\p -> churn_then_read(p), x)
+
+# The owner is reached only through a closure's capture.
+fn reader_of(b: Buffer) -> (Int -> Int !{IO}) =
+  \_ -> unsafe_with_ptr(\p -> churn_then_read(p), b)
+
+fn bytes_reader_of(x: Bytes) -> (Int -> Int !{IO}) =
+  \_ -> unsafe_with_bytes_ptr(\p -> churn_then_read(p), x)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    # --- a temporary Bytes, built in the argument and held by nothing else ---
+    temp <- unsafe_with_bytes_ptr(\p -> churn_then_read(p),
+      bytes.append(bytes.from_string("hel"), bytes.from_string("lo")))
+    assert_eq(state, "a temporary Bytes survives a collection in the closure", temp, 101)
+
+    # --- a Buffer whose only reference is the lend ---
+    buffer <- buffer_from_bytes(bytes.from_string("hello"))
+    held <- unsafe_with_ptr(\p -> churn_then_read(p), buffer)
+    assert_eq(state, "a Buffer survives a collection in the closure", held, 101)
+
+    # --- the lend in tail position ---
+    tail_buffer <- buffer_from_bytes(bytes.from_string("hello"))
+    tail <- lend_in_tail(tail_buffer)
+    assert_eq(state, "a lend in tail position keeps its Buffer", tail, 101)
+    tail_bytes <- lend_bytes_in_tail(bytes.append(bytes.from_string("hel"), bytes.from_string("lo")))
+    assert_eq(state, "a lend in tail position keeps its Bytes", tail_bytes, 101)
+
+    # --- the owner captured in a closure ---
+    captured_buffer <- buffer_from_bytes(bytes.from_string("hello"))
+    let read_buffer = reader_of(captured_buffer)
+    via_buffer <- read_buffer(0)
+    assert_eq(state, "a Buffer captured in a closure survives", via_buffer, 101)
+    let read_bytes = bytes_reader_of(bytes.append(bytes.from_string("hel"), bytes.from_string("lo")))
+    via_bytes <- read_bytes(0)
+    assert_eq(state, "a Bytes captured in a closure survives", via_bytes, 101)
+
+    # --- unsafe_bytes_create: the fresh owner lives while the closure writes ---
+    made <- unsafe_bytes_create(4, \p -> churn_then_write(p))
+    assert_eq(state, "unsafe_bytes_create survives a collection in the closure", ints_of(made), [77, 0, 0, 0])
+
+    summary(state)
