@@ -847,10 +847,10 @@ static Task* task_create(Scope* s, long long work, int awaitable) {
 }
 
 /* Fire-and-forget: spawn a Unit->Unit task. Reclaimed fully on done. */
-long long __scope_spawn(long long scope_handle, long long work) {
+void __scope_spawn(long long scope_handle, long long work) {
   Scope* s = scope_of(scope_handle, "__scope_spawn");
   task_create(s, work, 0);
-  return 0;
+  return;
 }
 
 /* Awaitable: spawn a Unit->a task, link it into the scope's fork list (so a
@@ -977,7 +977,7 @@ static void force_drop_task(Task* t) {
  * would drop (the "no cancelled task is ever awaited" invariant; cancellation doc §10.2). Sets
  * the cooperative reason; ready/yield-parked tasks observe it via task_cancelled and return on
  * their own; join-parked tasks are left for their inner scope to drain (local propagation). */
-long long __scope_cancel(long long scope_handle) {
+void __scope_cancel(long long scope_handle) {
   Scope* s = scope_of(scope_handle, "__scope_cancel");
   if (g_current_task != s->owner)
     sprout_fail("__scope_cancel: only the scope's owning task may cancel it");
@@ -1022,7 +1022,7 @@ long long __scope_cancel(long long scope_handle) {
       }
     }
   }
-  return 0;
+  return;
 }
 
 /* The current task's scope stop-reason: 0 none / 1 cancelled / 2 timed-out. task-0 and any task
@@ -1143,13 +1143,13 @@ long long __await_deadline(long long scope_handle, long long task_handle, long l
  * Legal from any task including task-0 (a no-op round-trip when nothing else is
  * ready), so there is no "outside a task" case under the always-materialized
  * task-0. */
-long long task_yield(void) {
+void task_yield(void) {
   rq_push(g_current_task);
   park_to_pump();
-  return 0;
+  return;
 }
 
-long long __scope_join(long long scope_handle) {
+void __scope_join(long long scope_handle) {
   Scope* s = scope_of(scope_handle, "__scope_join");
 
   /* Wait until every task spawned into `s` has finished. If any are still live,
@@ -1196,7 +1196,7 @@ long long __scope_join(long long scope_handle) {
   }
   handle_release(s->handle);
   free(s);
-  return 0;
+  return;
 }
 
 /* Suspend the current task until `fd` is ready for `interest`; the pump runs (or
@@ -1320,9 +1320,9 @@ static void scheduler_park_on_timer(long long ms) {
 }
 
 /* task_sleep(ms) with ms > 0 (the wrapper handles ms <= 0). Returns Unit (0). */
-long long __task_sleep(long long ms) {
+void __task_sleep(long long ms) {
   scheduler_park_on_timer(ms);
-  return 0;
+  return;
 }
 
 /* ── L0.8 channels ─────────────────────────────────────────────────────────
@@ -1422,7 +1422,7 @@ long long __chan_new(long long scope_handle, long long capacity) {
 
 /* Send `value` into `ch`. Hands directly to a waiting receiver, else buffers, else (full)
  * parks the sender holding the value until a receiver frees a slot. */
-long long __chan_send(long long chan_handle, long long value) {
+void __chan_send(long long chan_handle, long long value) {
   Chan* ch = chan_of(chan_handle, "__chan_send");
   /* Sending into a closed channel is a program bug (Go/Kotlin: send-after-close is an error).
    * Sprout has no recovery, so abort rather than silently dropping the value. */
@@ -1435,7 +1435,7 @@ long long __chan_send(long long chan_handle, long long value) {
   if (r != NULL) {
     r->chan_pending = value;            /* rooted via &r->chan_pending; no alloc before wake */
     chan_wake(r);
-    return 0;
+    return;
   }
   /* A waiting select-waiter (=> this channel was empty when it registered): hand off directly and
    * unregister it from its other channels. Peek (don't pop) — select_fire does the queue removal. */
@@ -1445,7 +1445,7 @@ long long __chan_send(long long chan_handle, long long value) {
     st->chan_pending = value;           /* rooted via &st->chan_pending; no alloc before wake */
     st->chan_closed_wake = 0;
     select_fire(st, sw->sel_index);
-    return 0;
+    return;
   }
   /* Below the bound: enqueue at the tail, growing the ring first if it is full but still smaller
    * than the bound. */
@@ -1454,7 +1454,7 @@ long long __chan_send(long long chan_handle, long long value) {
     ch->buffer[ch->tail] = value;
     ch->tail = chan_ring_next(ch, ch->tail);
     ch->count++;
-    return 0;
+    return;
   }
   /* Full: park holding the value until a receiver moves it into the freed slot. */
   Task* self = g_current_task;
@@ -1467,7 +1467,7 @@ long long __chan_send(long long chan_handle, long long value) {
   /* Resumed either by a receiver that moved chan_pending into the buffer (normal), or by
    * chan_close, which wakes send-parked tasks to abort (the value is never delivered). */
   if (self->chan_closed_wake) sprout_fail("__chan_send: send on closed channel");
-  return 0;
+  return;
 }
 
 /* Receive the next value from `ch` (FIFO), as a `Recv a` (L0.9). Returns `Got v` while values
@@ -1504,7 +1504,7 @@ long long __chan_recv(long long chan_handle) {
  * send-parked tasks abort on resume (send on closed). Their held values are dropped (never
  * delivered; nobody references them). Any task holding the channel may close it. A double close is
  * a synchronization bug → loud-fail (Go panics on double-close). */
-long long __chan_close(long long chan_handle) {
+void __chan_close(long long chan_handle) {
   Chan* ch = chan_of(chan_handle, "__chan_close");
   if (ch->closed) sprout_fail("__chan_close: channel already closed");
   ch->closed = 1;
@@ -1525,7 +1525,7 @@ long long __chan_close(long long chan_handle) {
     st->chan_closed_wake = 1;
     select_fire(st, sw->sel_index);
   }
-  return 0;
+  return;
 }
 
 /* L0.11 select. Wait on N channels of one element type; return the index of the channel that

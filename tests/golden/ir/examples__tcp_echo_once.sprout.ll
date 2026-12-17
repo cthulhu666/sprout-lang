@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -88,7 +88,7 @@ declare i64 @wall_time_micros()
 declare i64 @tcp_listen(i64, i64)
 declare i64 @tcp_listener_port(i64)
 declare i64 @tcp_accept(i64)
-declare i64 @tcp_write(i64, i64)
+declare void @tcp_write(i64, i64)
 declare i64 @tcp_connect(i64, i64)
 declare i64 @tcp_wait(i64, i64, i64)
 declare i64 @tcp_write_some(i64, i64, i64)
@@ -96,18 +96,18 @@ declare i64 @tcp_read_some(i64, i64)
 declare i64 @tcp_read_exact(i64, i64)
 declare i64 @tcp_write_all(i64, i64)
 declare i64 @tcp_write_all_timeout(i64, i64, i64)
-declare i64 @tcp_close(i64)
-declare i64 @tcp_close_listener(i64)
-declare i64 @term_clear()
-declare i64 @term_move(i64, i64)
-declare i64 @term_hide_cursor()
-declare i64 @term_show_cursor()
+declare void @tcp_close(i64)
+declare void @tcp_close_listener(i64)
+declare void @term_clear()
+declare void @term_move(i64, i64)
+declare void @term_hide_cursor()
+declare void @term_show_cursor()
 declare i64 @term_is_interactive()
 declare i64 @term_read_key()
 declare i64 @term_read_line_bytes()
-declare i64 @term_write(i64)
-declare i64 @term_raw_enter()
-declare i64 @term_raw_exit()
+declare void @term_write(i64)
+declare void @term_raw_enter()
+declare void @term_raw_exit()
 declare i64 @term_size()
 declare i64 @term_read_avail(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"invalid handle\00" }
@@ -597,7 +597,8 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$conn to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = call i64 @tcp_close(i64 %t$2)
+  call void @tcp_close(i64 %t$2)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -724,7 +725,8 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$listener to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = call i64 @tcp_close_listener(i64 %t$2)
+  call void @tcp_close_listener(i64 %t$2)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -739,7 +741,8 @@ entry:
   %t$1 = alloca i64
   store i64 %p$text, ptr %t$1
   %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @term_write(i64 %p$text)
+  call void @term_write(i64 %p$text)
+  %t$0 = add i64 0, 0
   %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$0
 }

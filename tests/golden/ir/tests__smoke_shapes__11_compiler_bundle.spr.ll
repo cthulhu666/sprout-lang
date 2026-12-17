@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -102,24 +102,24 @@ declare i64 @analysis_session_update(i64, i64, i64)
 declare i64 @analysis_session_eval(i64, i64)
 declare i64 @analysis_session_type_of(i64, i64)
 declare i64 @analysis_session_diagnostics(i64)
-declare i64 @analysis_session_destroy(i64)
-declare i64 @term_clear()
-declare i64 @term_move(i64, i64)
-declare i64 @term_hide_cursor()
-declare i64 @term_show_cursor()
+declare void @analysis_session_destroy(i64)
+declare void @term_clear()
+declare void @term_move(i64, i64)
+declare void @term_hide_cursor()
+declare void @term_show_cursor()
 declare i64 @term_is_interactive()
 declare i64 @term_read_key()
 declare i64 @term_read_line_bytes()
-declare i64 @term_write(i64)
-declare i64 @term_raw_enter()
-declare i64 @term_raw_exit()
+declare void @term_write(i64)
+declare void @term_raw_enter()
+declare void @term_raw_exit()
 declare i64 @term_size()
 declare i64 @term_read_avail(i64, i64)
 declare i64 @vec_make_filled(i64, i64)
-declare i64 @vector_mutset(i64, i64, i64)
+declare void @vector_mutset(i64, i64, i64)
 declare i64 @vector_get_direct(i64, i64)
-declare i64 @vector_push(i64, i64)
-declare i64 @vector_truncate(i64, i64)
+declare void @vector_push(i64, i64)
+declare void @vector_truncate(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 55, column 25)\00" }
 @.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 55, column 47)\00" }
 @.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 422, column 67)\00" }
@@ -62843,7 +62843,8 @@ entry:
   %t$1 = alloca i64
   store i64 %p$text, ptr %t$1
   %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @term_write(i64 %p$text)
+  call void @term_write(i64 %p$text)
+  %t$0 = add i64 0, 0
   %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$0
 }
@@ -62865,7 +62866,8 @@ entry:
   br label %arm_0_0
 arm_0_0:
   %t$2 = add i64 0, 0
-  %t$3 = call i64 @vector_mutset(i64 %p$v, i64 %p$i, i64 %p$x)
+  call void @vector_mutset(i64 %p$v, i64 %p$i, i64 %p$x)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -66281,7 +66283,8 @@ body_1_2:
   %t$23 = alloca i64
   store i64 %t$12, ptr %t$23
   %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
-  %t$13 = call i64 @ref_write(i64 %p$cache, i64 %t$12)
+  call void @ref_write(i64 %p$cache, i64 %t$12)
+  %t$13 = add i64 0, 0
   %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$26 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
@@ -67889,7 +67892,8 @@ body_1_2:
   %t$56 = alloca i64
   store i64 %t$24, ptr %t$56
   %t$57 = call i64 @sprout_gc_push_i64_root(ptr %t$56)
-  %t$25 = call i64 @ref_write(i64 %p$cache, i64 %t$24)
+  call void @ref_write(i64 %p$cache, i64 %t$24)
+  %t$25 = add i64 0, 0
   %t$58 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$59 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
@@ -73062,14 +73066,16 @@ join_4:
 define i64 @print$spec_Int(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_Int_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 
 define i64 @print$spec_String(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 

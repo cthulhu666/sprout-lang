@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @time_now_micros()
 declare i64 @wall_time_micros()
 declare i64 @bytes_singleton(i64)
@@ -86,37 +86,37 @@ declare i64 @bytes_builder_u32_be(i64)
 declare i64 @bytes_builder_append(i64, i64)
 declare i64 @bytes_builder_build(i64)
 declare i64 @__scope_open()
-declare i64 @__scope_join(i64)
-declare i64 @__scope_spawn(i64, i64)
+declare void @__scope_join(i64)
+declare void @__scope_spawn(i64, i64)
 declare i64 @__task_fork(i64, i64)
 declare i64 @__task_await(i64)
-declare i64 @__scope_cancel(i64)
-declare i64 @__task_sleep(i64)
+declare void @__scope_cancel(i64)
+declare void @__task_sleep(i64)
 declare i64 @__await_deadline(i64, i64, i64)
 declare i64 @__task_stop_reason()
-declare i64 @task_yield()
+declare void @task_yield()
 declare i64 @__chan_new(i64, i64)
-declare i64 @__chan_send(i64, i64)
+declare void @__chan_send(i64, i64)
 declare i64 @__chan_recv(i64)
-declare i64 @__chan_close(i64)
+declare void @__chan_close(i64)
 declare i64 @__chan_select(i64)
-declare i64 @term_clear()
-declare i64 @term_move(i64, i64)
-declare i64 @term_hide_cursor()
-declare i64 @term_show_cursor()
+declare void @term_clear()
+declare void @term_move(i64, i64)
+declare void @term_hide_cursor()
+declare void @term_show_cursor()
 declare i64 @term_is_interactive()
 declare i64 @term_read_key()
 declare i64 @term_read_line_bytes()
-declare i64 @term_write(i64)
-declare i64 @term_raw_enter()
-declare i64 @term_raw_exit()
+declare void @term_write(i64)
+declare void @term_raw_enter()
+declare void @term_raw_exit()
 declare i64 @term_size()
 declare i64 @term_read_avail(i64, i64)
 declare i64 @vec_make_filled(i64, i64)
-declare i64 @vector_mutset(i64, i64, i64)
+declare void @vector_mutset(i64, i64, i64)
 declare i64 @vector_get_direct(i64, i64)
-declare i64 @vector_push(i64, i64)
-declare i64 @vector_truncate(i64, i64)
+declare void @vector_push(i64, i64)
+declare void @vector_truncate(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 55, column 25)\00" }
 @.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 55, column 47)\00" }
 @.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 649, column 45)\00" }
@@ -2469,7 +2469,8 @@ entry:
   %t$7 = alloca i64
   store i64 %t$2, ptr %t$7
   %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$3 = call i64 @__scope_join(i64 %t$0)
+  call void @__scope_join(i64 %t$0)
+  %t$3 = add i64 0, 0
   %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
@@ -2484,7 +2485,8 @@ arm_0_0:
   %t$4 = alloca i64
   store i64 %p$work, ptr %t$4
   %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$3 = call i64 @__scope_spawn(i64 %t$2, i64 %p$work)
+  call void @__scope_spawn(i64 %t$2, i64 %p$work)
+  %t$3 = add i64 0, 0
   %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_1_0:
@@ -2502,7 +2504,8 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$scope to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = call i64 @__scope_cancel(i64 %t$2)
+  call void @__scope_cancel(i64 %t$2)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -2624,7 +2627,8 @@ arm_0_0:
   %t$4 = alloca i64
   store i64 %p$value, ptr %t$4
   %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$3 = call i64 @__chan_send(i64 %t$2, i64 %p$value)
+  call void @__chan_send(i64 %t$2, i64 %p$value)
+  %t$3 = add i64 0, 0
   %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_1_0:
@@ -2659,7 +2663,8 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$ch to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = call i64 @__chan_close(i64 %t$2)
+  call void @__chan_close(i64 %t$2)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -2671,13 +2676,15 @@ join_0:
 
 define i64 @stdlib.terminal.hide_cursor() {
 entry:
-  %t$0 = call i64 @term_hide_cursor()
+  call void @term_hide_cursor()
+  %t$0 = add i64 0, 0
   ret i64 %t$0
 }
 
 define i64 @stdlib.terminal.show_cursor() {
 entry:
-  %t$0 = call i64 @term_show_cursor()
+  call void @term_show_cursor()
+  %t$0 = add i64 0, 0
   ret i64 %t$0
 }
 
@@ -2694,7 +2701,8 @@ entry:
   %t$8 = alloca i64
   store i64 %t$3, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @term_write(i64 %t$3)
+  call void @term_write(i64 %t$3)
+  %t$4 = add i64 0, 0
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$4
 }
@@ -2712,7 +2720,8 @@ entry:
   %t$8 = alloca i64
   store i64 %t$3, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @term_write(i64 %t$3)
+  call void @term_write(i64 %t$3)
+  %t$4 = add i64 0, 0
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$4
 }
@@ -2722,20 +2731,23 @@ entry:
   %t$1 = alloca i64
   store i64 %p$text, ptr %t$1
   %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @term_write(i64 %p$text)
+  call void @term_write(i64 %p$text)
+  %t$0 = add i64 0, 0
   %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$0
 }
 
 define i64 @stdlib.terminal.raw_enter() {
 entry:
-  %t$0 = call i64 @term_raw_enter()
+  call void @term_raw_enter()
+  %t$0 = add i64 0, 0
   ret i64 %t$0
 }
 
 define i64 @stdlib.terminal.raw_exit() {
 entry:
-  %t$0 = call i64 @term_raw_exit()
+  call void @term_raw_exit()
+  %t$0 = add i64 0, 0
   ret i64 %t$0
 }
 
@@ -6994,7 +7006,8 @@ entry:
 define i64 @stdlib.mutable.mutvec_set(i64 %p$v, i64 %p$i, i64 %p$val) {
 entry:
   %t$0 = call i64 @stdlib.mutable.mutvec_raw(i64 %p$v)
-  %t$1 = call i64 @vector_mutset(i64 %t$0, i64 %p$i, i64 %p$val)
+  call void @vector_mutset(i64 %t$0, i64 %p$i, i64 %p$val)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 
@@ -12202,7 +12215,8 @@ entry:
   %t$18 = alloca i64
   store i64 %t$2, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$3 = call i64 @ref_write(i64 %t$1, i64 %t$2)
+  call void @ref_write(i64 %t$1, i64 %t$2)
+  %t$3 = add i64 0, 0
   %t$20 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$4 = add i64 0, 0
   call void @sprout_closure_arity_check(i64 %p$act, i64 1)
@@ -12213,7 +12227,8 @@ entry:
   %t$21 = alloca i64
   store i64 %t$6, ptr %t$21
   %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$7 = call i64 @ref_write(i64 %t$6, i64 %t$0)
+  call void @ref_write(i64 %t$6, i64 %t$0)
+  %t$7 = add i64 0, 0
   %t$23 = call i64 @sprout_gc_pop_roots(i64 5)
   ret i64 %t$7
 }

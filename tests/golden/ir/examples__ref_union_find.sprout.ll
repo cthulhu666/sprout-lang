@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 22, column 25)\00" }
 @.str.1 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"true\00" }
 @.str.2 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"false\00" }
@@ -291,7 +291,8 @@ then_11:
   br label %join_11
 else_11:
   %t$13 = call i64 @examples.ref_union_find.find(i64 %p$parent, i64 %t$8)
-  %t$14 = call i64 @ref_write(i64 %t$1, i64 %t$13)
+  call void @ref_write(i64 %t$1, i64 %t$13)
+  %t$14 = add i64 0, 0
   br label %join_11
 join_11:
   %t$12 = phi i64 [%p$i, %then_11], [%t$13, %else_11]
@@ -342,7 +343,8 @@ body_1_9:
   %t$20 = alloca i64
   store i64 %t$8, ptr %t$20
   %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$16 = call i64 @ref_write(i64 %t$8, i64 %t$1)
+  call void @ref_write(i64 %t$8, i64 %t$1)
+  %t$16 = add i64 0, 0
   %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_9
 arm_2_9:
@@ -421,7 +423,8 @@ entry:
 define i64 @print$spec_Bool(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_Bool_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 

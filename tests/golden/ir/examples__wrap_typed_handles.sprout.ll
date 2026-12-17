@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -83,16 +83,16 @@ declare i64 @bytes_builder_u16_be(i64)
 declare i64 @bytes_builder_u32_be(i64)
 declare i64 @bytes_builder_append(i64, i64)
 declare i64 @bytes_builder_build(i64)
-declare i64 @term_clear()
-declare i64 @term_move(i64, i64)
-declare i64 @term_hide_cursor()
-declare i64 @term_show_cursor()
+declare void @term_clear()
+declare void @term_move(i64, i64)
+declare void @term_hide_cursor()
+declare void @term_show_cursor()
 declare i64 @term_is_interactive()
 declare i64 @term_read_key()
 declare i64 @term_read_line_bytes()
-declare i64 @term_write(i64)
-declare i64 @term_raw_enter()
-declare i64 @term_raw_exit()
+declare void @term_write(i64)
+declare void @term_raw_enter()
+declare void @term_raw_exit()
 declare i64 @term_size()
 declare i64 @term_read_avail(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"glUseProgram(\00" }
@@ -468,7 +468,8 @@ entry:
   %t$50 = alloca i64
   store i64 %t$9, ptr %t$50
   %t$51 = call i64 @sprout_gc_push_i64_root(ptr %t$50)
-  %t$10 = call i64 @term_write(i64 %t$9)
+  call void @term_write(i64 %t$9)
+  %t$10 = add i64 0, 0
   %t$52 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$11 = call i64 @examples.wrap_typed_handles.bind_shader(i64 %t$3)
   %t$12 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
@@ -484,7 +485,8 @@ entry:
   %t$58 = alloca i64
   store i64 %t$14, ptr %t$58
   %t$59 = call i64 @sprout_gc_push_i64_root(ptr %t$58)
-  %t$15 = call i64 @term_write(i64 %t$14)
+  call void @term_write(i64 %t$14)
+  %t$15 = add i64 0, 0
   %t$60 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$16 = bitcast double 0.8 to i64
   %t$17 = call i64 @examples.wrap_typed_handles.play(i64 %t$5, i64 %t$16)
@@ -501,7 +503,8 @@ entry:
   %t$66 = alloca i64
   store i64 %t$20, ptr %t$66
   %t$67 = call i64 @sprout_gc_push_i64_root(ptr %t$66)
-  %t$21 = call i64 @term_write(i64 %t$20)
+  call void @term_write(i64 %t$20)
+  %t$21 = add i64 0, 0
   %t$68 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$22 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
@@ -579,7 +582,8 @@ ovfok_30:
   %t$85 = alloca i64
   store i64 %t$41, ptr %t$85
   %t$86 = call i64 @sprout_gc_push_i64_root(ptr %t$85)
-  %t$42 = call i64 @term_write(i64 %t$41)
+  call void @term_write(i64 %t$41)
+  %t$42 = add i64 0, 0
   %t$87 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$88 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$42

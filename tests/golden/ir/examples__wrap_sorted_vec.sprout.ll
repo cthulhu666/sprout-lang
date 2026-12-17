@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -83,23 +83,23 @@ declare i64 @bytes_builder_u16_be(i64)
 declare i64 @bytes_builder_u32_be(i64)
 declare i64 @bytes_builder_append(i64, i64)
 declare i64 @bytes_builder_build(i64)
-declare i64 @term_clear()
-declare i64 @term_move(i64, i64)
-declare i64 @term_hide_cursor()
-declare i64 @term_show_cursor()
+declare void @term_clear()
+declare void @term_move(i64, i64)
+declare void @term_hide_cursor()
+declare void @term_show_cursor()
 declare i64 @term_is_interactive()
 declare i64 @term_read_key()
 declare i64 @term_read_line_bytes()
-declare i64 @term_write(i64)
-declare i64 @term_raw_enter()
-declare i64 @term_raw_exit()
+declare void @term_write(i64)
+declare void @term_raw_enter()
+declare void @term_raw_exit()
 declare i64 @term_size()
 declare i64 @term_read_avail(i64, i64)
 declare i64 @vec_make_filled(i64, i64)
-declare i64 @vector_mutset(i64, i64, i64)
+declare void @vector_mutset(i64, i64, i64)
 declare i64 @vector_get_direct(i64, i64)
-declare i64 @vector_push(i64, i64)
-declare i64 @vector_truncate(i64, i64)
+declare void @vector_push(i64, i64)
+declare void @vector_truncate(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 539, column 47)\00" }
 @.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 543, column 39)\00" }
 @.str.2 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c", \00" }
@@ -688,7 +688,8 @@ entry:
   br label %arm_0_0
 arm_0_0:
   %t$2 = add i64 0, 0
-  %t$3 = call i64 @vector_mutset(i64 %p$v, i64 %p$i, i64 %p$x)
+  call void @vector_mutset(i64 %p$v, i64 %p$i, i64 %p$x)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -2075,7 +2076,8 @@ entry:
   %t$175 = alloca i64
   store i64 %t$34, ptr %t$175
   %t$176 = call i64 @sprout_gc_push_i64_root(ptr %t$175)
-  %t$35 = call i64 @term_write(i64 %t$34)
+  call void @term_write(i64 %t$34)
+  %t$35 = add i64 0, 0
   %t$177 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$36 = getelementptr inbounds { i64, [13 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
   %t$37 = ptrtoint ptr %t$36 to i64
@@ -2142,7 +2144,8 @@ entry:
   %t$202 = alloca i64
   store i64 %t$49, ptr %t$202
   %t$203 = call i64 @sprout_gc_push_i64_root(ptr %t$202)
-  %t$50 = call i64 @term_write(i64 %t$49)
+  call void @term_write(i64 %t$49)
+  %t$50 = add i64 0, 0
   %t$204 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$51 = getelementptr inbounds { i64, [13 x i8] }, ptr @.str.28, i64 0, i32 1, i64 0
   %t$52 = ptrtoint ptr %t$51 to i64
@@ -2203,7 +2206,8 @@ entry:
   %t$223 = alloca i64
   store i64 %t$64, ptr %t$223
   %t$224 = call i64 @sprout_gc_push_i64_root(ptr %t$223)
-  %t$65 = call i64 @term_write(i64 %t$64)
+  call void @term_write(i64 %t$64)
+  %t$65 = add i64 0, 0
   %t$225 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$66 = getelementptr inbounds { i64, [13 x i8] }, ptr @.str.30, i64 0, i32 1, i64 0
   %t$67 = ptrtoint ptr %t$66 to i64
@@ -2264,7 +2268,8 @@ entry:
   %t$244 = alloca i64
   store i64 %t$79, ptr %t$244
   %t$245 = call i64 @sprout_gc_push_i64_root(ptr %t$244)
-  %t$80 = call i64 @term_write(i64 %t$79)
+  call void @term_write(i64 %t$79)
+  %t$80 = add i64 0, 0
   %t$246 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$81 = getelementptr inbounds { i64, [13 x i8] }, ptr @.str.32, i64 0, i32 1, i64 0
   %t$82 = ptrtoint ptr %t$81 to i64
@@ -2325,7 +2330,8 @@ entry:
   %t$265 = alloca i64
   store i64 %t$94, ptr %t$265
   %t$266 = call i64 @sprout_gc_push_i64_root(ptr %t$265)
-  %t$95 = call i64 @term_write(i64 %t$94)
+  call void @term_write(i64 %t$94)
+  %t$95 = add i64 0, 0
   %t$267 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$96 = getelementptr inbounds { i64, [13 x i8] }, ptr @.str.34, i64 0, i32 1, i64 0
   %t$97 = ptrtoint ptr %t$96 to i64
@@ -2386,7 +2392,8 @@ entry:
   %t$286 = alloca i64
   store i64 %t$109, ptr %t$286
   %t$287 = call i64 @sprout_gc_push_i64_root(ptr %t$286)
-  %t$110 = call i64 @term_write(i64 %t$109)
+  call void @term_write(i64 %t$109)
+  %t$110 = add i64 0, 0
   %t$288 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$110
 }

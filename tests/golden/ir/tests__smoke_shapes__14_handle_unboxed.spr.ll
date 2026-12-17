@@ -48,7 +48,7 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @print_str(i64)
+declare void @print_str(i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 19, column 70)\00" }
 @"__sprout_effect.Table" = linkonce_odr constant [6 x i8] c"Table\00"
 @.str.1 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 27, column 28)\00" }
@@ -200,7 +200,8 @@ entry:
   %t$0 = add i64 0, 40
   %t$1 = call i64 @run(i64 %t$0)
   %t$2 = call i64 @int_to_string(i64 %t$1)
-  %t$3 = call i64 @print_str(i64 %t$2)
+  call void @print_str(i64 %t$2)
+  %t$3 = add i64 0, 0
   ret i64 %t$3
 }
 

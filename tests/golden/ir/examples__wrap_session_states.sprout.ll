@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -83,16 +83,16 @@ declare i64 @bytes_builder_u16_be(i64)
 declare i64 @bytes_builder_u32_be(i64)
 declare i64 @bytes_builder_append(i64, i64)
 declare i64 @bytes_builder_build(i64)
-declare i64 @term_clear()
-declare i64 @term_move(i64, i64)
-declare i64 @term_hide_cursor()
-declare i64 @term_show_cursor()
+declare void @term_clear()
+declare void @term_move(i64, i64)
+declare void @term_hide_cursor()
+declare void @term_show_cursor()
 declare i64 @term_is_interactive()
 declare i64 @term_read_key()
 declare i64 @term_read_line_bytes()
-declare i64 @term_write(i64)
-declare i64 @term_raw_enter()
-declare i64 @term_raw_exit()
+declare void @term_write(i64)
+declare void @term_raw_enter()
+declare void @term_raw_exit()
 declare i64 @term_size()
 declare i64 @term_read_avail(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"hunter2\00" }
@@ -378,7 +378,8 @@ entry:
   %t$34 = alloca i64
   store i64 %t$5, ptr %t$34
   %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
-  %t$6 = call i64 @term_write(i64 %t$5)
+  call void @term_write(i64 %t$5)
+  %t$6 = add i64 0, 0
   %t$36 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$7 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
@@ -405,7 +406,8 @@ entry:
   %t$48 = alloca i64
   store i64 %t$13, ptr %t$48
   %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
-  %t$14 = call i64 @term_write(i64 %t$13)
+  call void @term_write(i64 %t$13)
+  %t$14 = add i64 0, 0
   %t$50 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$15 = add i64 0, 7
   %t$16 = call i64 @examples.wrap_session_states.open_session(i64 %t$15)
@@ -429,14 +431,16 @@ entry:
   %t$56 = alloca i64
   store i64 %t$24, ptr %t$56
   %t$57 = call i64 @sprout_gc_push_i64_root(ptr %t$56)
-  %t$25 = call i64 @term_write(i64 %t$24)
+  call void @term_write(i64 %t$24)
+  %t$25 = add i64 0, 0
   %t$58 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$26 = getelementptr inbounds { i64, [47 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$27 = ptrtoint ptr %t$26 to i64
   %t$59 = alloca i64
   store i64 %t$27, ptr %t$59
   %t$60 = call i64 @sprout_gc_push_i64_root(ptr %t$59)
-  %t$28 = call i64 @term_write(i64 %t$27)
+  call void @term_write(i64 %t$27)
+  %t$28 = add i64 0, 0
   %t$61 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$28
 }

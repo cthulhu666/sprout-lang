@@ -236,8 +236,10 @@ Removing the "every extern is `i64`" premise. What it rests on, each with a test
    drop every `fn` name from the dictionary (`ast_to_ir.defined_fn_names` on the streaming
    path). Instance methods and class wrappers lower to `__tc_*`/`__cm_*` and cannot collide.
    Test: X13 in `test_ir_codegen_extern_abi.spr`.
-7. A name in `extern_skip_names` keeps the header's declaration. The header must agree with the
-   class; the gate checks it for the runtime.
+7. A name in `extern_skip_names` keeps the header's declaration and its `i64` calls. It must not
+   be an extern with a non-`i64` class. Test: X21 in `test_ir_codegen_extern_abi.spr` finds no
+   prelude `-> Unit` extern in the header; `extern-abi-check` rejects a header `declare` that
+   disagrees with the C definition.
 
 ### 4.7 Alternatives
 
@@ -313,8 +315,8 @@ Removing the "every extern is `i64`" premise. What it rests on, each with a test
 ## 8. Migration
 
 Every C definition behind an extern with a `Double` changes from `long long` + `memcpy` to
-`double`, and every one behind a `-> Unit` extern may become `void`, in each Sprout project, in
-the same step as the compiler change. Each project runs the gate on its own IR and glue to find
+`double`, and every one behind a `-> Unit` extern must become `void` (the gate rejects an `i64`
+definition against a `void` declare), in each Sprout project, in the same step as the compiler change. Each project runs the gate on its own IR and glue to find
 the ones missed. In sprout_lang that is `double_to_string` and the 26 `Unit` functions.
 
 ## 9. Stages

@@ -532,6 +532,22 @@ fn store_program(name: String, callee: String, args: List String) -> sprout_ir.I
       Nil)),
     Nil), Nil, Nil, Nil)
 
+# Test 19f: with `vector_mutset` a declared `-> Unit` extern, so a C `void` call, %p live across
+# a loop of stores still gets no root and no frame. The rooting pass sees the same IRCall either way.
+fn test19f_program() -> sprout_ir.IRProgram =
+  sprout_ir.IRProgram(Cons(
+    sprout_ir.IRFunction("vmutset_loop",
+      Cons(("p", sprout_ir.IRTHeap), Cons(("v", sprout_ir.IRTHeap), Nil)), "i64", [
+      sprout_ir.IRBlock("entry", [sprout_ir.IRConst("%i", 0), sprout_ir.IRConst("%val", 7), sprout_ir.IRBr("loop")]),
+      sprout_ir.IRBlock("loop",
+        [sprout_ir.IRCall("%x", scalar(), "vector_mutset", [sprout_ir.param_ssa("v"), "%i", "%val"]),
+         sprout_ir.IRICmp("%c", "eq", "%i", "%val"),
+         sprout_ir.IRCondBr("%c", "loop", "done")]),
+      sprout_ir.IRBlock("done", [sprout_ir.IRRet(sprout_ir.param_ssa("p"))])]),
+    Nil), Nil, Nil,
+    [("vector_mutset", sprout_ir.ExternAbi(params = [sprout_ir.CI64, sprout_ir.CI64, sprout_ir.CI64],
+                                           result = sprout_ir.CVoid))])
+
 fn test19d_program() -> sprout_ir.IRProgram =
   store_program("vector_truncate_nontrigger", "vector_truncate", Cons(sprout_ir.param_ssa("v"), Cons("%n", Nil)))
 
@@ -1030,6 +1046,7 @@ fn main() -> Unit !{IO} =
     # Substring checks are blind to whole-module malformation; verify a
     # representative rooted+lowered program of each shape actually compiles.
     test2_compiles <- clang_verifies_ir(lower(test2_program))
+    test19f_compiles <- clang_verifies_ir(lower(test19f_program()))
     test23_compiles <- clang_verifies_ir(lower(test23_program()))
     fr_cross_compiles <- clang_verifies_ir(lower(fr_cross_program()))
     fr_phi_compiles <- clang_verifies_ir(lower(fr_phi_program()))
@@ -1193,6 +1210,13 @@ fn main() -> Unit !{IO} =
     # --- Test 19 (B2): vector_mutset is a NON-trigger — plain store, no alloc.
     check_false("T19: no push_i64_root across vector_mutset (non-allocating store)",
                  contains(lower(test19_program()), "call i64 @sprout_gc_push_i64_root")),
+
+    # --- Test 19f: the same elision when vector_mutset is a C `void` call, in a loop.
+    check_true("T19f: vector_mutset is called as void",
+               contains(lower(test19f_program()), "call void @vector_mutset(")),
+    check_eq("T19f: no root of either kind across a loop of void vector_mutset calls",
+             root_pushes(lower(test19f_program())), 0),
+    check_true("T19f: clang accepts it", test19f_compiles),
 
     # --- Test 19d-19e (B2): vector_truncate and vector_push are NON-triggers.
     check_false("T19d: no push_i64_root across vector_truncate (plain stores)",

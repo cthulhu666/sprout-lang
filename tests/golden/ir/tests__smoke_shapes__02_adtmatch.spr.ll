@@ -48,7 +48,7 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @print_str(i64)
+declare void @print_str(i64)
 @.cname.0 = private unnamed_addr constant [4 x i8] c"Red\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [6 x i8] c"Green\00"
@@ -97,7 +97,8 @@ entry:
   %t$0 = call i64 @sprout_alloc_obj(i64 0, i64 0)
   %t$1 = call i64 @color_code(i64 %t$0)
   %t$2 = call i64 @int_to_string(i64 %t$1)
-  %t$3 = call i64 @print_str(i64 %t$2)
+  call void @print_str(i64 %t$2)
+  %t$3 = add i64 0, 0
   ret i64 %t$3
 }
 

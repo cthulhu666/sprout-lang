@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 10, column 17)\00" }
 @.str.1 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"positive tuple\00" }
 @.str.2 = private unnamed_addr constant { i64, [19 x i8] } { i64 294922, [19 x i8] c"non-positive tuple\00" }
@@ -363,7 +363,8 @@ entry:
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
   %t$3 = call i64 @__tc_ToString_Tuple_a_b_c_to_string(i64 %p$value, i64 %t$0, i64 %t$1, i64 %t$2)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$4 = call i64 @print_str(i64 %t$3)
+  call void @print_str(i64 %t$3)
+  %t$4 = add i64 0, 0
   ret i64 %t$4
 }
 

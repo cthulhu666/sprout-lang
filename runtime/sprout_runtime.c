@@ -3109,7 +3109,7 @@ static void sprout_vec_grow(VectorVal* v, long long new_cap) {
 
 /* Declared here for the two JSON/file readers below, which build a vector by
  * appending and must not re-implement the growth rule. */
-long long vector_push(long long vec, long long value);
+void vector_push(long long vec, long long value);
 
 static size_t sprout_intern_hash(const char* s) {
   size_t h = 5381;
@@ -3223,12 +3223,12 @@ long long ref_read(long long ref) {
   return ((RefVal*)(uintptr_t)ref)->value;
 }
 
-long long ref_write(long long ref, long long value) {
+void ref_write(long long ref, long long value) {
   if (sprout_heap_kind_at((void*)(uintptr_t)ref) != SPROUT_HEAP_REF)
     sprout_fail("ref_write: not a Ref");
   sprout_gc_on_store(ref, value);
   ((RefVal*)(uintptr_t)ref)->value = value;
-  return 0;
+  return;
 }
 
 static int is_obj_handle(long long h) {
@@ -4744,13 +4744,13 @@ static const char* display_ctor_name(const char* name) {
 
 /* The String sinks: the prelude's `print_str` (stdout) and `eprint` (stderr) are plain
    externs, so each takes the String as an i64 like the other String-taking externs. */
-long long print_str(long long s) {
+void print_str(long long s) {
   printf("%s\n", (const char*)s);
-  return 0;
+  return;
 }
-long long eprint(long long s) {
+void eprint(long long s) {
   fprintf(stderr, "%s\n", (const char*)s);
-  return 0;
+  return;
 }
 // W8/P1 (D5): parse_int is now a total pure-Sprout function (prelude.sprout,
 // String -> Maybe Int). The C strtoll builtin was removed; the committed seed no
@@ -5845,25 +5845,25 @@ long long stdin_read_bytes(long long n_val) {
 long long term_is_interactive(void) {
   return (isatty(fileno(stdin)) && isatty(fileno(stdout))) ? 1 : 0;
 }
-long long term_clear(void) {
+void term_clear(void) {
   fputs("[2J[H", stdout);
   fflush(stdout);
-  return 0;
+  return;
 }
-long long term_move(long long row, long long col) {
+void term_move(long long row, long long col) {
   fprintf(stdout, "[%lld;%lldH", row, col);
   fflush(stdout);
-  return 0;
+  return;
 }
-long long term_hide_cursor(void) {
+void term_hide_cursor(void) {
   fputs("[?25l", stdout);
   fflush(stdout);
-  return 0;
+  return;
 }
-long long term_show_cursor(void) {
+void term_show_cursor(void) {
   fputs("[?25h", stdout);
   fflush(stdout);
-  return 0;
+  return;
 }
 /* ── term_read_key's UTF-8 assembly ──────────────────────────────────────────────
  * A single read() of a lead byte cannot form a complete character, so this used to
@@ -6041,12 +6041,12 @@ long long term_read_key(void) {
   char c = (char)ch;
   return sprout_str_word(sprout_str_dup_slice(&c, 1, "term_read_key: out of memory"));
 }
-long long term_write(long long text_val) {
+void term_write(long long text_val) {
   const char* text = (const char*)text_val;
   if (text == NULL) sprout_fail("term_write: null text");
   fputs(text, stdout);
   fflush(stdout);
-  return 0;
+  return;
 }
 /* ── Persistent raw mode, terminal size, parked stdin ────────────────────────
  *
@@ -6091,10 +6091,10 @@ static void term_restore_on_exit(void) {
   }
 }
 
-long long term_raw_enter(void) {
-  if (g_term_raw_held) return 0;
-  if (!isatty(STDIN_FILENO)) return 0;  /* piped stdin has no termios to configure */
-  if (tcgetattr(STDIN_FILENO, &g_term_saved_attr) != 0) return 0;
+void term_raw_enter(void) {
+  if (g_term_raw_held) return;
+  if (!isatty(STDIN_FILENO)) return;  /* piped stdin has no termios to configure */
+  if (tcgetattr(STDIN_FILENO, &g_term_saved_attr) != 0) return;
   struct termios raw = g_term_saved_attr;
   /* ISIG off makes ctrl-C an ordinary key event instead of a signal — an editor
    * has to be able to bind it. That is what makes the atexit restore mandatory
@@ -6109,7 +6109,7 @@ long long term_raw_enter(void) {
   raw.c_oflag &= (tcflag_t)~(OPOST);
   raw.c_cc[VMIN] = 0;
   raw.c_cc[VTIME] = 0;
-  if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) return 0;
+  if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) return;
   g_term_raw_held = 1;
   if (!g_term_atexit_armed) {
     atexit(term_restore_on_exit);
@@ -6131,10 +6131,10 @@ long long term_raw_enter(void) {
    * already required to pass a bounded deadline. */
   sa.sa_flags = SA_RESTART;
   sigaction(SIGWINCH, &sa, NULL);
-  return 0;
+  return;
 }
 
-long long term_raw_exit(void) {
+void term_raw_exit(void) {
   int was_held = g_term_raw_held;
   term_restore_on_exit();
   if (was_held) {
@@ -6146,7 +6146,7 @@ long long term_raw_exit(void) {
     signal(SIGWINCH, SIG_DFL);
     __atomic_store_n(&g_term_winch, 0, __ATOMIC_RELAXED);
   }
-  return 0;
+  return;
 }
 
 long long term_size(void) {
@@ -7544,35 +7544,35 @@ long long analysis_session_diagnostics(long long session_id) {
   sprout_builtin_fail_detail("analysis_session_diagnostics", err_msg != NULL ? err_msg : "analysis service: session_diagnostics failed");
   return 0;
 }
-long long analysis_session_destroy(long long session_id) {
+void analysis_session_destroy(long long session_id) {
   char* request = sprout_analysis_request_session_id_only("session_destroy", session_id);
   char* response = NULL;
   char* error = NULL;
   if (!sprout_run_analysis_service(request, 0, &response, &error)) {
     free(request);
     if (error != NULL) free(error);
-    return 0;
+    return;
   }
   free(request);
   free(response);
-  return 0;
+  return;
 }
 /* --- sproutd self-init: auto-set SPROUT_ANALYSIS_SERVICE_CMD if unset --- */
-long long sproutd_self_init(void) {
+void sproutd_self_init(void) {
   const char* existing = getenv("SPROUT_ANALYSIS_SERVICE_CMD");
-  if (existing != NULL && existing[0] != '\0') return 0;
+  if (existing != NULL && existing[0] != '\0') return;
   char own_exe[PATH_MAX];
 #ifdef __APPLE__
   uint32_t sz = (uint32_t)PATH_MAX;
-  if (_NSGetExecutablePath(own_exe, &sz) != 0) return 0;
+  if (_NSGetExecutablePath(own_exe, &sz) != 0) return;
   { char* resolved = realpath(own_exe, NULL);
-    if (resolved == NULL) return 0;
+    if (resolved == NULL) return;
     strncpy(own_exe, resolved, PATH_MAX - 1);
     own_exe[PATH_MAX - 1] = '\0';
     free(resolved); }
 #else
   ssize_t len = readlink("/proc/self/exe", own_exe, PATH_MAX - 1);
-  if (len < 0) return 0;
+  if (len < 0) return;
   own_exe[len] = '\0';
 #endif
   const char* stdlib_root = getenv("SPROUT_STDLIB_ROOT");
@@ -7594,29 +7594,29 @@ long long sproutd_self_init(void) {
 #ifdef __APPLE__
   setenv("SPROUT_DARWIN_FRAMEWORKS", "1", 0);
 #endif
-  return 0;
+  return;
 }
 
 /* Like sproutd_self_init but uses an explicit stdlib_root instead of
  * inferring from the binary location or SPROUT_STDLIB_ROOT.  Required so
  * that `sproutd --lsp <stdlib_root>` threads the CLI argument into the
  * analysis-service command rather than silently using a different root.  */
-long long sproutd_init_with_root(long long root_handle) {
+void sproutd_init_with_root(long long root_handle) {
   const char* stdlib_root = (const char*)(uintptr_t)root_handle;
   const char* existing = getenv("SPROUT_ANALYSIS_SERVICE_CMD");
-  if (existing != NULL && existing[0] != '\0') return 0;
+  if (existing != NULL && existing[0] != '\0') return;
   char own_exe[PATH_MAX];
 #ifdef __APPLE__
   uint32_t sz = (uint32_t)PATH_MAX;
-  if (_NSGetExecutablePath(own_exe, &sz) != 0) return 0;
+  if (_NSGetExecutablePath(own_exe, &sz) != 0) return;
   { char* resolved = realpath(own_exe, NULL);
-    if (resolved == NULL) return 0;
+    if (resolved == NULL) return;
     strncpy(own_exe, resolved, PATH_MAX - 1);
     own_exe[PATH_MAX - 1] = '\0';
     free(resolved); }
 #else
   ssize_t len = readlink("/proc/self/exe", own_exe, PATH_MAX - 1);
-  if (len < 0) return 0;
+  if (len < 0) return;
   own_exe[len] = '\0';
 #endif
   char cmd[PATH_MAX * 2 + 36];
@@ -7625,7 +7625,7 @@ long long sproutd_init_with_root(long long root_handle) {
 #ifdef __APPLE__
   setenv("SPROUT_DARWIN_FRAMEWORKS", "1", 0);
 #endif
-  return 0;
+  return;
 }
 
 long long analysis_eval_expr_in_source(const char* module_source, const char* expr) {
@@ -10641,7 +10641,7 @@ long long vec_make_filled(long long n, long long val) {
   return sprout_ptr_word(out);
 }
 
-long long vector_mutset(long long vec, long long index, long long value) {
+void vector_mutset(long long vec, long long index, long long value) {
   VectorVal* v = (VectorVal*)(uintptr_t)vec;
   if (v == NULL) sprout_fail("vector_mutset: null vector");
   if (index < 0 || index >= v->len) sprout_fail("vector_mutset: index out of bounds");
@@ -10650,7 +10650,7 @@ long long vector_mutset(long long vec, long long index, long long value) {
    * OWNING VectorVal. */
   sprout_gc_on_vec_store(vec, value);
   ((struct SproutSlot*)v->data)[index].w = value;
-  return 0;
+  return;
 }
 
 /* Append `value`, growing the backing array by doubling when it is full.  Backs
@@ -10680,7 +10680,7 @@ long long vector_mutset(long long vec, long long index, long long value) {
  * a vector born at the inline ceiling.  `mutvec_new(n, v)` reaches this path: it fills through
  * vec_make_filled, so it IS inline for any n <= SPROUT_VEC_INLINE_MAX, and only
  * `mutvec_empty` starts at capacity 0. */
-long long vector_push(long long vec, long long value) {
+void vector_push(long long vec, long long value) {
   VectorVal* v = (VectorVal*)(uintptr_t)vec;
   if (v == NULL) sprout_fail("vector_push: null vector");
   /* Before any growth: the growth below moves the elements out of the object's
@@ -10693,7 +10693,7 @@ long long vector_push(long long vec, long long value) {
   }
   v->data[v->len] = value;
   v->len = v->len + 1;
-  return 0;
+  return;
 }
 
 /* Shorten to `n` elements, keeping the prefix.  The length is the only part of a
@@ -10712,14 +10712,14 @@ long long vector_push(long long vec, long long value) {
  * In place, never into a fresh VectorVal: every copy of the handle must see the
  * new length, the requirement vector_push documents for growth.  Allocates
  * nothing, so neither argument needs rooting. */
-long long vector_truncate(long long vec, long long n) {
+void vector_truncate(long long vec, long long n) {
   VectorVal* v = (VectorVal*)(uintptr_t)vec;
   if (v == NULL) sprout_fail("vector_truncate: null vector");
   if (n < 0) n = 0;
-  if (n >= v->len) return 0;  /* no effect, matching Rust's Vec::truncate */
+  if (n >= v->len) return;  /* no effect, matching Rust's Vec::truncate */
   for (long long i = n; i < v->len; i++) v->data[i] = 0;
   v->len = n;
-  return 0;
+  return;
 }
 
 long long vector_get_direct(long long vec, long long index) {
@@ -11994,13 +11994,13 @@ static TcpSendOutcome tcp_send_all(long long conn, const unsigned char* p, size_
   return TCP_SEND_OK;
 }
 
-long long tcp_write(long long conn, const char* payload) {
+void tcp_write(long long conn, const char* payload) {
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) sprout_fail("tcp_write: unknown connection handle");
   if (payload == NULL) sprout_fail("tcp_write: null payload");
   int err = 0;
   if (tcp_send_all(conn, (const unsigned char*)payload, strlen(payload), TCP_WAIT_FOREVER, 0, &err) != TCP_SEND_OK)
     sprout_fail("tcp_write: send failed");   /* TCP_WAIT_FOREVER never yields TCP_SEND_TIMEOUT */
-  return 0;
+  return;
 }
 
 long long tcp_write_all(long long conn, long long payload_h) {
@@ -12137,22 +12137,22 @@ long long tcp_read_some(long long conn, long long max_bytes) {
   return tcp_net_ok(sprout_ptr_word(out));
 }
 
-long long tcp_close(long long conn) {
+void tcp_close(long long conn) {
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) sprout_fail("tcp_close: unknown connection handle");
   close(g_conn_fd[conn]);
   g_conn_used[conn] = 0;
   g_conn_fd[conn] = -1;
-  return 0;
+  return;
 }
 
-long long tcp_close_listener(long long listener) {
+void tcp_close_listener(long long listener) {
   if (listener <= 0 || listener >= 2048 || !g_listener_used[listener]) {
     sprout_fail("tcp_close_listener: unknown listener handle");
   }
   close(g_listener_fd[listener]);
   g_listener_used[listener] = 0;
   g_listener_fd[listener] = -1;
-  return 0;
+  return;
 }
 
 /* L0.1 structured-concurrency builtins (__scope_open/__scope_join/__scope_spawn

@@ -49,10 +49,10 @@ fn push_run(s: String, start: Int, stop: Int, parts: List String) -> List String
 # IRCall is rendered as
 #   %r = call i64 @<fname>(i64 %a0, i64 %a1, ...)
 # Every value is i64 (uniform ABI).  IRCall's IRType field is the return-value
-# kind consumed by ir_rooting; lowering ignores it and always emits an i64 call
-# with a result binding (no function returns void in this ABI). The exception is a call
-# of a declared `extern fn`: it passes each argument and the result in the C class of its
-# type (lower_extern_call), so an extern's `Double` is a C `double`.
+# kind consumed by ir_rooting; lowering ignores it and emits an i64 call with a result
+# binding. The exception is a call of a declared `extern fn`: it passes each argument and
+# the result in the C class of its type (lower_extern_call), so an extern's `Double` is a
+# C `double` and its `Unit` result is a C `void`, after which `%r` is the Unit constant.
 #
 # Calling convention: every IRFunction lowers to
 #   `define <ret-ty> @<name>(i64 %p, ...)`
@@ -841,6 +841,7 @@ let extern_skip_names: Set String =
 fn c_class_llvm_type(c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CDouble -> "double"
+  | sprout_ir.CVoid -> "void"
   | _ -> "i64"
 
 # The comma-separated parameter types of a `declare`.
@@ -890,7 +891,7 @@ fn add_extern_abi(table: Dict String sprout_ir.ExternAbi, e: (String, sprout_ir.
 fn lower_extern_call(r: String, fname: String, args: List String, abi: sprout_ir.ExternAbi,
                      call_attr: String) -> String =
   extern_arg_convs(r, args, abi.params, 0) ++
-    "  " ++ extern_result_name(r, abi.result) ++ " = call " ++ c_class_llvm_type(abi.result) ++ " @" ++ fname ++ "(" ++
+    "  " ++ extern_result_bind(r, abi.result) ++ "call " ++ c_class_llvm_type(abi.result) ++ " @" ++ fname ++ "(" ++
     lower_extern_args(r, args, abi.params, 0) ++ ")" ++ call_attr ++ extern_result_conv(r, abi.result)
 
 # The conversion of argument `i`, as lines ahead of the call: `i64` to the class's type.
@@ -920,16 +921,20 @@ fn lower_extern_args(r: String, args: List String, classes: List sprout_ir.CClas
       | Cons c cs ->
           extern_arg_operand(r, i, a, c) ++ (if rest == Nil then "" else ", " ++ lower_extern_args(r, rest, cs, i + 1))
 
-# The name the call binds: `r` itself when the result needs no conversion.
-fn extern_result_name(r: String, c: sprout_ir.CClass) -> String =
+# What the call binds, with its ` = `: `r` itself when the result needs no conversion, and
+# nothing for a `void` call.
+fn extern_result_bind(r: String, c: sprout_ir.CClass) -> String =
   match c with
-  | sprout_ir.CDouble -> r ++ "$c"
-  | _ -> r
+  | sprout_ir.CDouble -> r ++ "$c = "
+  | sprout_ir.CVoid -> ""
+  | _ -> r ++ " = "
 
-# The line after the call that binds `r` from the raw result.
+# The line after the call that binds `r`: from the raw result, or for a `void` call the Unit
+# constant, as `IRConst` lowers it.
 fn extern_result_conv(r: String, c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CDouble -> "\n  " ++ r ++ " = bitcast double " ++ r ++ "$c to i64"
+  | sprout_ir.CVoid -> "\n  " ++ r ++ " = add i64 0, 0"
   | _ -> ""
 
 # ---------------------------------------------------------------------------

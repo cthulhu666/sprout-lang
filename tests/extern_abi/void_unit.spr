@@ -1,0 +1,30 @@
+module main
+
+# A C `void` function behind `-> Unit`: called for its effect, its result passed to a polymorphic
+# function and stored in a tuple, and the extern passed as a value. `e2e_load` reads back what
+# the void ones wrote.
+
+extern fn e2e_store(n: Int) -> Unit !{IO}
+extern fn e2e_add_cell(n: Int) -> Unit !{IO}
+extern fn e2e_nop() -> Unit !{IO}
+extern fn e2e_load() -> Int !{IO}
+
+fn keep(x: a) -> Int = 7
+
+fn same(x: a) -> a = x
+
+fn show_cell() -> Unit !{IO} = print(to_string(e2e_load()))
+
+fn main() -> Unit !{IO} =
+  do
+    e2e_store(5)
+    show_cell()
+    print(to_string(keep(e2e_add_cell(3))))
+    show_cell()
+    same(e2e_store(9))
+    show_cell()
+    list_each(e2e_add_cell, [1, 2, 3])
+    show_cell()
+    let pair = (e2e_nop(), 4)
+    match pair with
+    | (_, n) -> print(to_string(n))

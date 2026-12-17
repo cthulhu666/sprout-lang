@@ -48,7 +48,7 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @print_str(i64)
+declare void @print_str(i64)
 
 define i64 @val() {
 entry:
@@ -60,7 +60,8 @@ define i64 @__sprout_user_main() {
 entry:
   %t$0 = call i64 @val()
   %t$1 = call i64 @int_to_string(i64 %t$0)
-  %t$2 = call i64 @print_str(i64 %t$1)
+  call void @print_str(i64 %t$1)
+  %t$2 = add i64 0, 0
   ret i64 %t$2
 }
 
