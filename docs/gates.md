@@ -591,7 +591,8 @@ Each `tests/extern_abi/<name>.spr` is emitted, linked with `<name>.c` and `runti
 `SPROUT_GC_STRESS=1`. The check gate reads declarations and the IR tests read text; only a run shows a
 C function receiving the argument it declares. A case is one C function per behaviour: a `double`
 both ways with NaN payload, negative zero and subnormal bits compared, a `wrap` and an alias of
-`Double`, an extern passed as a value, and a heap value live across `double_to_string`. Wired into
+`Double`, an extern passed as a value, a `void` C function behind `-> Unit` (its result passed to a
+polymorphic function), and a heap value live across `double_to_string`. Wired into
 `just dod`, `just gate` and `just ci-fast-gates` as `extern-abi-e2e`.
 
 ## Specialisation — `just spec-gate`

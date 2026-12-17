@@ -48,7 +48,7 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @print_str(i64)
+declare void @print_str(i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 20, column 27)\00" }
 
 define i64 @add_lines(i64 %p$p) {
@@ -92,7 +92,8 @@ entry:
   store i64 %t$1, ptr %t$2$s1
   %t$3 = call i64 @add_lines(i64 %t$2)
   %t$4 = call i64 @int_to_string(i64 %t$3)
-  %t$5 = call i64 @print_str(i64 %t$4)
+  call void @print_str(i64 %t$4)
+  %t$5 = add i64 0, 0
   ret i64 %t$5
 }
 

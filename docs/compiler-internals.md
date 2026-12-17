@@ -598,6 +598,15 @@ extern ends in an `IRCall` (a direct call, the eta wrapper `synthesize_eta_wrapp
 so none of them converts on its own. A `CDouble` argument is `bitcast i64 to double` and its result
 `bitcast double to i64`; a result is a scalar, so `ret_irtype` leaves it unrooted.
 
+A `Unit` result is `CVoid` (`c_class_of` with `is_result`; a `Unit` parameter stays `CI64`). The
+`declare` is `void`, the call is `call void @f(…)` with no binding, and the next line binds `%r` to
+the Unit constant, `add i64 0, 0`, as `IRConst 0` lowers. `ir_rooting` runs before lowering and sees
+the same `IRCall` with the same `IRType` as before, so rooting and `calls_nonallocating_extern` do
+not change. `type_kind` tells Unit from other heap types with `ReprUnit`, so a `wrap` or alias of
+`Unit` classifies too. The C function must be `void`: an `i64` definition fails `extern-abi-check`.
+A name in `extern_skip_names` keeps its header `declare` and `i64` calls, so a `-> Unit` extern
+must not be one of them; none is today.
+
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 
 Design + status: `docs/scalar-replacement-v0.md` (Appendix B, LANDED). Distinct from the

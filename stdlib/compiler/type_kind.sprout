@@ -60,11 +60,14 @@ export let ctor_tag: ScalarWhy = CtorTag
 # declared name stands for, whatever its arguments:
 #   ReprScalar code - a non-heap scalar; `code` is its field code ("" when it has none)
 #   ReprParam i     - exactly its i-th type parameter, so the i-th argument decides
+#   ReprUnit        - the primitive Unit, kept apart from other heap types so an extern's
+#                     Unit result can be told from any other; it has no field code
 #   ReprHeap code   - anything else, and anything not resolvable here; `code` is "s" for a
 #                     String and "" for the rest, which take their code from the type's shape
 export type Repr =
   | ReprScalar String
   | ReprParam Int
+  | ReprUnit
   | ReprHeap String
 
 # A heap value with no field code of its own.
@@ -176,15 +179,17 @@ fn type_repr(table: TransparentTable, t: types.Type) -> Repr =
 
 # --- Private helper ---
 
-# What a built-in name applied to `args` is, by exact canonical name: a primitive scalar or
-# a String; Nothing for any other name.  A primitive or String takes no arguments.
+# What a built-in name applied to `args` is, by exact canonical name: a primitive scalar, a
+# String or Unit; Nothing for any other name.  Each takes no arguments.
 fn builtin_repr(name: String, args: List a) -> Maybe Repr =
-  match (prim_code(name), name == "String", args) with
-  | (Just code, _, Nil) -> Just(ReprScalar(code))
-  | (Just _, _, _) -> Just(heap_other)
-  | (Nothing, true, Nil) -> Just(ReprHeap("s"))
-  | (Nothing, true, _) -> Just(heap_other)
-  | (Nothing, false, _) -> Nothing
+  match (prim_code(name), name == "String", name == "Unit", args) with
+  | (Just code, _, _, Nil) -> Just(ReprScalar(code))
+  | (Just _, _, _, _) -> Just(heap_other)
+  | (Nothing, true, _, Nil) -> Just(ReprHeap("s"))
+  | (Nothing, true, _, _) -> Just(heap_other)
+  | (Nothing, false, true, Nil) -> Just(ReprUnit)
+  | (Nothing, false, true, _) -> Just(heap_other)
+  | (Nothing, false, false, _) -> Nothing
 
 # The field code of a primitive scalar, by exact canonical name. A module's own
 # `type Int` canonicalises to `<module>.Int`, a heap ADT, and has none.
@@ -200,6 +205,7 @@ fn witness_of(repr: Repr, primitive: Bool) -> Maybe ScalarWhy =
   match repr with
   | ReprScalar _ -> Just(if primitive then ByType else ByRepresentation)
   | ReprParam _ -> Nothing
+  | ReprUnit -> Nothing
   | ReprHeap _ -> Nothing
 
 fn is_primitive_expr(te: ast.TypeExpr) -> Bool =
@@ -231,7 +237,14 @@ export fn type_expr_is_double(table: TransparentTable, te: ast.TypeExpr) -> Bool
   match type_expr_repr(table, te) with
   | ReprScalar code -> code == ""
   | ReprParam _ -> false
+  | ReprUnit -> false
   | ReprHeap _ -> false
+
+# True when `te` stands for the primitive Unit, through any `wrap` or `type alias`.
+export fn type_expr_is_unit(table: TransparentTable, te: ast.TypeExpr) -> Bool =
+  match type_expr_repr(table, te) with
+  | ReprUnit -> true
+  | _ -> false
 
 export fn type_is_non_heap_scalar(table: TransparentTable, t: types.Type) -> Bool =
   is_just(scalar_of_type(table, t))
@@ -276,6 +289,7 @@ export fn repr_field_code(table: TransparentTable, te: ast.TypeExpr) -> Maybe St
   match type_expr_repr(table, te) with
   | ReprScalar code -> if code == "" then Nothing else Just(code)
   | ReprParam _ -> Nothing
+  | ReprUnit -> Nothing
   | ReprHeap code -> if code == "" then Nothing else Just(code)
 
 # Inverse of repr_field_code on the scalar codes: Just a witness for 'i' and 'b'.

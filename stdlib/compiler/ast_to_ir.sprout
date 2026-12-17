@@ -7445,18 +7445,21 @@ fn fn_decl_name(d: typed_ast.TypedDecl) -> Maybe String =
 # The C classes of an extern's parameters and result. Arity comes from the parameters.
 export fn extern_abi_of(table: type_kind.TransparentTable, params: List ast.Param,
                         eret: Maybe ast.TypeExpr) -> sprout_ir.ExternAbi =
-  sprout_ir.ExternAbi(params = list_map(param_c_class(table, _), params), result = c_class_of(table, eret))
+  sprout_ir.ExternAbi(params = list_map(param_c_class(table, _), params), result = c_class_of(table, eret, true))
 
 fn param_c_class(table: type_kind.TransparentTable, p: ast.Param) -> sprout_ir.CClass =
   match p with
-  | ast.Param _ ty _ -> c_class_of(table, ty)
+  | ast.Param _ ty _ -> c_class_of(table, ty, false)
 
 # One parameter or result type to its class: the single place the rule lives. A type that
-# stands for `Double`, through any `wrap` or `type alias`, is a C `double`; every other type
-# is an `i64`.
-fn c_class_of(table: type_kind.TransparentTable, ty: Maybe ast.TypeExpr) -> sprout_ir.CClass =
+# stands for `Double`, through any `wrap` or `type alias`, is a C `double`; a result that
+# stands for `Unit` is a C `void`; every other type is an `i64`. A `Unit` parameter is an
+# `i64`: C has no `void` value to pass.
+fn c_class_of(table: type_kind.TransparentTable, ty: Maybe ast.TypeExpr, is_result: Bool) -> sprout_ir.CClass =
   let Just te = ty else sprout_ir.CI64
-  in if type_kind.type_expr_is_double(table, te) then sprout_ir.CDouble else sprout_ir.CI64
+  in if type_kind.type_expr_is_double(table, te) then sprout_ir.CDouble
+     else if is_result && type_kind.type_expr_is_unit(table, te) then sprout_ir.CVoid
+     else sprout_ir.CI64
 
 # A call-site-directed intrinsic referenced as a VALUE.  There is no symbol to
 # forward to (see is_call_site_intrinsic), so the wrapper body cannot be the

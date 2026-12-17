@@ -1,4 +1,5 @@
 import stdlib.test (new_state, assert_eq, assert_true, assert_false, summary)
+import stdlib.compiler.ast as ast
 import stdlib.compiler.lexer as lexer
 import stdlib.compiler.parser as parser
 import stdlib.compiler.checker as checker
@@ -55,6 +56,9 @@ let all_i64: sprout_ir.ExternAbi =
 
 let dbl_abi: sprout_ir.ExternAbi =
   sprout_ir.ExternAbi(params = [sprout_ir.CDouble, sprout_ir.CI64], result = sprout_ir.CDouble)
+
+let void_abi: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = [sprout_ir.CI64, sprout_ir.CI64], result = sprout_ir.CVoid)
 
 # The IR of a whole program, through the streaming pipeline `compile_driver` uses.
 fn program_ir(stdlib_root: String, name: String, src: String) -> String !{IO} =
@@ -115,7 +119,47 @@ let wrap_src =
   "fn main() -> Int !{IO} =\n" ++
   "  if probe_w(Radians(1.5)) == 1.5 then 0 else 1\n"
 
+# A `Unit` result is a C `void`: the extern is used for its effect, passed as a value, and its
+# Unit result handed to a polymorphic function. A nullary one and one reached through an alias too.
+let unit_src =
+  "no_prelude\n" ++
+  "type alias Done = Unit\n" ++
+  "extern fn probe_set(n: Int) -> Unit !{IO}\n" ++
+  "extern fn probe_nop() -> Done !{IO}\n" ++
+  "fn keep(x: a) -> Int = 7\n" ++
+  "fn run(f: Int -> Unit !{IO}, n: Int) -> Int !{IO} = keep(f(n))\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  let a = probe_set(1)\n" ++
+  "      b = probe_nop()\n" ++
+  "  in if run(probe_set, 2) + keep(a) + keep(b) == 21 then 0 else 1\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
+
+# The name of an `[export] extern fn <name>(…) -> Unit` line; Nothing for any other line.
+fn unit_extern_name(line: String) -> Maybe String =
+  if string.starts_with("export extern fn ", line) then unit_extern_name_of(string.slice(7, string.length(line), line))
+  else unit_extern_name_of(line)
+
+fn unit_extern_name_of(line: String) -> Maybe String =
+  if string.starts_with("extern fn ", line) && string.contains("-> Unit", line)
+  then
+    match string.split_once("(", string.slice(10, string.length(line), line)) with
+    | Just (name, _) -> Just(name)
+    | Nothing -> Nothing
+  else Nothing
+
+# The prelude's `-> Unit` externs that the compiler's header also declares. A header name
+# keeps its `i64` declare and calls, so one that is also a `void` extern would disagree.
+fn unit_externs_in_header(root: String) -> List String !{IO} =
+  match fs.read_text(root ++ "/prelude.sprout") with
+  | Err _ -> ["prelude.sprout unreadable"]
+  | Ok text ->
+      let names = list_filter_map(unit_extern_name, string.split("\n", text))
+      in if names == Nil then ["no -> Unit extern found"]
+         else list_filter(\n -> has(ir_lowering.ir_header(), "@" ++ n ++ "("), names)
+
+fn is_dbl(name: String) -> Bool =
+  type_kind.type_expr_is_double(dict_empty(), ast.TypeName(name))
 
 fn main() -> Unit !{IO} =
   do
@@ -123,8 +167,8 @@ fn main() -> Unit !{IO} =
 
     let src = "extern fn probe_zero() -> Int !{IO}\nextern fn probe_two(a: Int, b: Int) -> Int !{IO}\nextern fn probe_double(x: Double, n: Int) -> Double !{IO}\nextern fn probe_unit(n: Int) -> Unit !{IO}\n"
     got <- collected(src)
-    assert_eq(state, "X1: a Double is CDouble, arity from the parameters; Unit is still CI64", got,
-              "probe_zero( -> i64); probe_two(i64,i64 -> i64); probe_double(double,i64 -> double); probe_unit(i64 -> i64)")
+    assert_eq(state, "X1: a Double is CDouble, a Unit result CVoid, arity from the parameters", got,
+              "probe_zero( -> i64); probe_two(i64,i64 -> i64); probe_double(double,i64 -> double); probe_unit(i64 -> void)")
 
     # A call-site intrinsic has no C symbol and is not collected.
     intr <- collected("extern fn to_double(n: Int) -> Double\nextern fn probe_one(n: Int) -> Int !{IO}\n")
@@ -153,6 +197,39 @@ fn main() -> Unit !{IO} =
       "extern fn c_nested(v: Vector Double, f: Double -> Unit, t: (Double, Int)) -> Vector Double !{IO}\n")
     assert_eq(state, "X7: a wrap or alias of Double is CDouble, a nested Double is CI64", classes,
               "c_wrap(double -> double); c_alias(double,double -> double); c_nested(i64,i64,i64 -> i64)")
+
+    # A Unit result is CVoid through a wrap or alias; a Unit parameter, and a nested Unit, are not.
+    unit_classes <- collected(
+      "wrap Finished = Unit\ntype alias Done = Unit\ntype alias Fin2 = Finished\n" ++
+      "extern fn c_unit() -> Unit !{IO}\n" ++
+      "extern fn c_wrap(n: Int) -> Finished !{IO}\n" ++
+      "extern fn c_alias(n: Int) -> Fin2 !{IO}\n" ++
+      "extern fn c_param(u: Unit, d: Done) -> Int !{IO}\n" ++
+      "extern fn c_nested(n: Int) -> Maybe Unit !{IO}\n")
+    assert_eq(state, "X16: a Unit result is CVoid through a wrap or alias, a Unit parameter is CI64", unit_classes,
+              "c_unit( -> void); c_wrap(i64 -> void); c_alias(i64 -> void); c_param(i64,i64 -> i64); c_nested(i64 -> i64)")
+
+    assert_eq(state, "X17: CVoid declares a void result, with and without parameters",
+              ir_lowering.lower_extern_decls([("v", void_abi), ("n", sprout_ir.ExternAbi(params = Nil, result = sprout_ir.CVoid))],
+                                             set_empty()),
+              "declare void @v(i64, i64)\ndeclare void @n()\n")
+
+    let void_table = ir_lowering.extern_abi_table([("v", void_abi)], set_empty())
+    let void_batch = ir_lowering.lower_fn_with_abis(caller("v"), dict_empty(), void_table)
+    assert_true(state, "X18: a void extern is called with no result binding",
+                has(void_batch, "\n  call void @v(i64 %a, i64 %a)\n"))
+    assert_true(state, "X18: and %r is the Unit constant, as IRConst 0 lowers", has(void_batch, "%r = add i64 0, 0"))
+    assert_false(state, "X18: it is never called as i64", has(void_batch, "call i64 @v"))
+    assert_true(state, "X18: the call precedes the constant",
+                has(void_batch, "call void @v(i64 %a, i64 %a)\n  %r = add i64 0, 0\n  ret i64 %r"))
+
+    # type_expr_is_double decides by the empty field code; no other scalar or String has none.
+    assert_true(state, "X19: Double is a double", is_dbl("Double"))
+    assert_false(state, "X19: Int is not", is_dbl("Int"))
+    assert_false(state, "X19: Bool is not", is_dbl("Bool"))
+    assert_false(state, "X19: Char is not", is_dbl("Char"))
+    assert_false(state, "X19: Unit is not", is_dbl("Unit"))
+    assert_false(state, "X19: String is not", is_dbl("String"))
 
     # The batch path writes the call from the table; a name the table lacks is called as i64.
     let table = ir_lowering.extern_abi_table([("d", dbl_abi)], set_empty())
@@ -203,4 +280,16 @@ fn main() -> Unit !{IO} =
                       has(wr, "declare double @probe_w(double)"))
           ok_wr <- ir_verify.clang_verifies_ir(wr)
           assert_true(state, "X15: clang accepts the module", ok_wr)
+
+          overlap <- unit_externs_in_header(root)
+          assert_eq(state, "X21: no prelude -> Unit extern is also declared by the header", overlap, Nil)
+
+          un <- program_ir(root, "unit", unit_src)
+          assert_true(state, "X20: a Unit extern declares void", has(un, "declare void @probe_set(i64)"))
+          assert_true(state, "X20: so does a nullary one reached through an alias", has(un, "declare void @probe_nop()"))
+          assert_true(state, "X20: a direct call has no result binding", has(un, "\n  call void @probe_set(i64 "))
+          assert_true(state, "X20: the eta wrapper calls it as void too", has(un, "call void @probe_set(i64 %p$a0)\n  %ret = add i64 0, 0"))
+          assert_false(state, "X20: no call is i64", has(un, "call i64 @probe_set(") || has(un, "call i64 @probe_nop("))
+          ok_un <- ir_verify.clang_verifies_ir(un)
+          assert_true(state, "X20: clang accepts the module", ok_un)
     summary(state)

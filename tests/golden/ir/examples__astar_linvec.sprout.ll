@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,12 +70,12 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @vec_make_filled(i64, i64)
-declare i64 @vector_mutset(i64, i64, i64)
+declare void @vector_mutset(i64, i64, i64)
 declare i64 @vector_get_direct(i64, i64)
-declare i64 @vector_push(i64, i64)
-declare i64 @vector_truncate(i64, i64)
+declare void @vector_push(i64, i64)
+declare void @vector_truncate(i64, i64)
 declare i64 @time_now_micros()
 declare i64 @wall_time_micros()
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 19, column 23)\00" }
@@ -240,7 +240,8 @@ entry:
   br label %arm_0_0
 arm_0_0:
   %t$2 = add i64 0, 0
-  %t$3 = call i64 @vector_mutset(i64 %p$v, i64 %p$i, i64 %p$x)
+  call void @vector_mutset(i64 %p$v, i64 %p$i, i64 %p$x)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -1770,7 +1771,8 @@ divok_35:
   %t$94 = call i64 @sprout_gc_push_i64_root(ptr %t$93)
   %t$51 = call i64 @string_concat_many(i64 %t$50)
   %t$95 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$52 = call i64 @eprint(i64 %t$51)
+  call void @eprint(i64 %t$51)
+  %t$52 = add i64 0, 0
   %t$96 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$52
 }
@@ -1789,7 +1791,8 @@ entry:
 define i64 @print$spec_String(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 

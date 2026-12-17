@@ -16,7 +16,7 @@ typedef unsigned __int128 Unboxed2;
 long long sprout_register_ctor(long long tag, const char* name, long long arity,
                                const char* field_kinds);
 long long vector_empty(void);
-long long vector_push(long long vec, long long value);
+void vector_push(long long vec, long long value);
 long long bytes_singleton(long long value);
 long long bytes_append(long long left, long long right);
 Unboxed2 vector_get_unboxed(long long vec, long long index);

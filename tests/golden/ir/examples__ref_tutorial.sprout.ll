@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"--- part 1: basic read / write ---\00" }
 @.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 38, column 28)\00" }
 @.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 63, column 28)\00" }
@@ -233,7 +233,8 @@ entry:
   %t$17$0 = getelementptr i64, ptr %t$17, i64 0
   store i64 %t$4, ptr %t$17$0
   %t$5 = add i64 0, 1
-  %t$6 = call i64 @ref_write(i64 %t$4, i64 %t$5)
+  call void @ref_write(i64 %t$4, i64 %t$5)
+  %t$6 = add i64 0, 0
   %t$7 = call i64 @ref_read(i64 %t$4)
   %t$8 = call i64 @print$spec_Int(i64 %t$7)
   %t$9 = call i64 @ref_read(i64 %t$4)
@@ -248,7 +249,8 @@ ovfpanic_11:
   call i64 @panic(i64 %t$13)
   unreachable
 ovfok_11:
-  %t$14 = call i64 @ref_write(i64 %t$4, i64 %t$11)
+  call void @ref_write(i64 %t$4, i64 %t$11)
+  %t$14 = add i64 0, 0
   %t$15 = call i64 @ref_read(i64 %t$4)
   %t$16 = call i64 @print$spec_Int(i64 %t$15)
   %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
@@ -307,7 +309,8 @@ ovfpanic_11:
   call i64 @panic(i64 %t$13)
   unreachable
 ovfok_11:
-  %t$14 = call i64 @ref_write(i64 %p$acc, i64 %t$11)
+  call void @ref_write(i64 %p$acc, i64 %t$11)
+  %t$14 = add i64 0, 0
   %t$24 = getelementptr i64, ptr %t$19, i64 2
   call void @llvm.memset.p0.i64(ptr %t$24, i8 0, i64 8, i1 false)
   store i64 %t$9, ptr %t$16
@@ -430,14 +433,16 @@ ovfpanic_11:
   call i64 @panic(i64 %t$13)
   unreachable
 ovfok_11:
-  %t$14 = call i64 @ref_write(i64 %p$total, i64 %t$11)
+  call void @ref_write(i64 %p$total, i64 %t$11)
+  %t$14 = add i64 0, 0
   %t$15 = call i64 @ref_read(i64 %p$$l_maximum)
   %t$16 = icmp sgt i64 %t$8, %t$15
   %t$17 = zext i1 %t$16 to i64
   %t$22 = trunc i64 %t$17 to i1
   br i1 %t$22, label %then_18, label %else_18
 then_18:
-  %t$20 = call i64 @ref_write(i64 %p$$l_maximum, i64 %t$8)
+  call void @ref_write(i64 %p$$l_maximum, i64 %t$8)
+  %t$20 = add i64 0, 0
   br label %join_18
 else_18:
   %t$21 = add i64 0, 0
@@ -562,7 +567,8 @@ entry:
   %t$8 = alloca i64
   store i64 %t$1, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$2 = call i64 @ref_write(i64 %p$stack, i64 %t$1)
+  call void @ref_write(i64 %p$stack, i64 %t$1)
+  %t$2 = add i64 0, 0
   %t$10 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$2
 }
@@ -611,7 +617,8 @@ body_1_2:
   %t$19 = alloca i64
   store i64 %t$13, ptr %t$19
   %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$14 = call i64 @ref_write(i64 %p$stack, i64 %t$13)
+  call void @ref_write(i64 %p$stack, i64 %t$13)
+  %t$14 = add i64 0, 0
   %t$21 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
@@ -765,7 +772,8 @@ body_1_10:
   %t$22 = alloca i64
   store i64 %t$18, ptr %t$22
   %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
-  %t$19 = call i64 @ref_write(i64 %t$1, i64 %t$18)
+  call void @ref_write(i64 %t$1, i64 %t$18)
+  %t$19 = add i64 0, 0
   %t$24 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_10
 arm_2_10:
@@ -826,7 +834,8 @@ body_1_9:
   %t$21 = alloca i64
   store i64 %t$16, ptr %t$21
   %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$17 = call i64 @ref_write(i64 %t$8, i64 %t$16)
+  call void @ref_write(i64 %t$8, i64 %t$16)
+  %t$17 = add i64 0, 0
   %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_9
 arm_2_9:
@@ -909,21 +918,24 @@ entry:
 define i64 @print$spec_Bool(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_Bool_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 
 define i64 @print$spec_Int(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_Int_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 
 define i64 @print$spec_String(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 

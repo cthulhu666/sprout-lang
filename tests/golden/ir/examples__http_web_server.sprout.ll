@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,7 +70,7 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -88,7 +88,7 @@ declare i64 @wall_time_micros()
 declare i64 @tcp_listen(i64, i64)
 declare i64 @tcp_listener_port(i64)
 declare i64 @tcp_accept(i64)
-declare i64 @tcp_write(i64, i64)
+declare void @tcp_write(i64, i64)
 declare i64 @tcp_connect(i64, i64)
 declare i64 @tcp_wait(i64, i64, i64)
 declare i64 @tcp_write_some(i64, i64, i64)
@@ -96,8 +96,8 @@ declare i64 @tcp_read_some(i64, i64)
 declare i64 @tcp_read_exact(i64, i64)
 declare i64 @tcp_write_all(i64, i64)
 declare i64 @tcp_write_all_timeout(i64, i64, i64)
-declare i64 @tcp_close(i64)
-declare i64 @tcp_close_listener(i64)
+declare void @tcp_close(i64)
+declare void @tcp_close_listener(i64)
 declare i64 @crypto_sha256(i64)
 declare i64 @crypto_hmac_sha256(i64, i64)
 declare i64 @crypto_base64_encode(i64)
@@ -105,19 +105,19 @@ declare i64 @crypto_base64_decode(i64)
 declare i64 @crypto_bytes_xor(i64, i64)
 declare i64 @crypto_random_bytes(i64)
 declare i64 @__scope_open()
-declare i64 @__scope_join(i64)
-declare i64 @__scope_spawn(i64, i64)
+declare void @__scope_join(i64)
+declare void @__scope_spawn(i64, i64)
 declare i64 @__task_fork(i64, i64)
 declare i64 @__task_await(i64)
-declare i64 @__scope_cancel(i64)
-declare i64 @__task_sleep(i64)
+declare void @__scope_cancel(i64)
+declare void @__task_sleep(i64)
 declare i64 @__await_deadline(i64, i64, i64)
 declare i64 @__task_stop_reason()
-declare i64 @task_yield()
+declare void @task_yield()
 declare i64 @__chan_new(i64, i64)
-declare i64 @__chan_send(i64, i64)
+declare void @__chan_send(i64, i64)
 declare i64 @__chan_recv(i64)
-declare i64 @__chan_close(i64)
+declare void @__chan_close(i64)
 declare i64 @__chan_select(i64)
 declare i64 @json_stringify(i64)
 declare i64 @env_get_bytes(i64)
@@ -7872,7 +7872,8 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$conn to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = call i64 @tcp_close(i64 %t$2)
+  call void @tcp_close(i64 %t$2)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -7999,7 +8000,8 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$listener to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = call i64 @tcp_close_listener(i64 %t$2)
+  call void @tcp_close_listener(i64 %t$2)
+  %t$3 = add i64 0, 0
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
@@ -8027,7 +8029,8 @@ entry:
   %t$7 = alloca i64
   store i64 %t$2, ptr %t$7
   %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$3 = call i64 @__scope_join(i64 %t$0)
+  call void @__scope_join(i64 %t$0)
+  %t$3 = add i64 0, 0
   %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
@@ -8042,7 +8045,8 @@ arm_0_0:
   %t$4 = alloca i64
   store i64 %p$work, ptr %t$4
   %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$3 = call i64 @__scope_spawn(i64 %t$2, i64 %p$work)
+  call void @__scope_spawn(i64 %t$2, i64 %p$work)
+  %t$3 = add i64 0, 0
   %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_1_0:
@@ -13880,7 +13884,8 @@ else_3:
   br label %join_3
 join_3:
   %t$4 = phi i64 [%t$6, %ovfok_6], [%t$0, %else_3]
-  %t$10 = call i64 @ref_write(i64 %p$$l_count, i64 %t$4)
+  call void @ref_write(i64 %p$$l_count, i64 %t$4)
+  %t$10 = add i64 0, 0
   %t$11 = icmp slt i64 %t$0, %p$cap
   %t$12 = zext i1 %t$11 to i64
   %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
@@ -14037,7 +14042,8 @@ ovfpanic_1:
   call i64 @panic(i64 %t$3)
   unreachable
 ovfok_1:
-  %t$4 = call i64 @ref_write(i64 %p$$l_count, i64 %t$1)
+  call void @ref_write(i64 %p$$l_count, i64 %t$1)
+  %t$4 = add i64 0, 0
   %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$4
 }
@@ -15870,7 +15876,8 @@ entry:
 
 define i64 @__sprout_ir_eta_eprint_25(i64 %p$env$, i64 %p$a0) {
 entry:
-  %ret = call i64 @eprint(i64 %p$a0)
+  call void @eprint(i64 %p$a0)
+  %ret = add i64 0, 0
   ret i64 %ret
 }
 
@@ -22916,7 +22923,8 @@ else_9:
   %t$49 = alloca i64
   store i64 %t$20, ptr %t$49
   %t$50 = call i64 @sprout_gc_push_i64_root(ptr %t$49)
-  %t$21 = call i64 @ref_write(i64 %p$store, i64 %t$20)
+  call void @ref_write(i64 %p$store, i64 %t$20)
+  %t$21 = add i64 0, 0
   %t$51 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$22 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.462, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
@@ -23039,7 +23047,8 @@ else_23:
   %t$72 = alloca i64
   store i64 %t$34, ptr %t$72
   %t$73 = call i64 @sprout_gc_push_i64_root(ptr %t$72)
-  %t$35 = call i64 @ref_write(i64 %p$store, i64 %t$34)
+  call void @ref_write(i64 %p$store, i64 %t$34)
+  %t$35 = add i64 0, 0
   %t$74 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$36 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.470, i64 0, i32 1, i64 0
   %t$37 = ptrtoint ptr %t$36 to i64
@@ -23120,7 +23129,8 @@ body_1_5:
   %t$36 = alloca i64
   store i64 %t$15, ptr %t$36
   %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
-  %t$16 = call i64 @ref_write(i64 %p$store, i64 %t$15)
+  call void @ref_write(i64 %p$store, i64 %t$15)
+  %t$16 = add i64 0, 0
   %t$38 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$17 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.473, i64 0, i32 1, i64 0
   %t$18 = ptrtoint ptr %t$17 to i64

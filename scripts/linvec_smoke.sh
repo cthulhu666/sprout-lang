@@ -160,7 +160,7 @@ if [ -s "$ir" ]; then
   grep -q 'call i64 @stdlib.linvec.linvec_set(' "$TMPD/set.ll" \
     || bad "linvec.set does not call linvec_set"
   awk '/^define i64 @stdlib.linvec.linvec_set\(/ {on=1} on {print} on && /^}/ {exit}' "$ir" > "$TMPD/linvec_set.ll"
-  grep -q 'call i64 @vector_mutset(' "$TMPD/linvec_set.ll" \
+  grep -q 'call void @vector_mutset(' "$TMPD/linvec_set.ll" \
     || bad "linvec_set does not call vector_mutset"
   if grep -Eq 'sprout_alloc_closure|unsafe_pure' "$TMPD/linvec_set.ll"; then
     bad "linvec_set builds a closure or calls unsafe_pure"

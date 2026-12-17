@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,17 +70,17 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @__scope_open()
-declare i64 @__scope_join(i64)
-declare i64 @__scope_spawn(i64, i64)
+declare void @__scope_join(i64)
+declare void @__scope_spawn(i64, i64)
 declare i64 @__task_fork(i64, i64)
 declare i64 @__task_await(i64)
-declare i64 @__scope_cancel(i64)
-declare i64 @__task_sleep(i64)
+declare void @__scope_cancel(i64)
+declare void @__task_sleep(i64)
 declare i64 @__await_deadline(i64, i64, i64)
 declare i64 @__task_stop_reason()
-declare i64 @task_yield()
+declare void @task_yield()
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -224,7 +224,8 @@ entry:
   %t$7 = alloca i64
   store i64 %t$2, ptr %t$7
   %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$3 = call i64 @__scope_join(i64 %t$0)
+  call void @__scope_join(i64 %t$0)
+  %t$3 = add i64 0, 0
   %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
@@ -279,10 +280,12 @@ entry:
   %t$7 = trunc i64 %t$2 to i1
   br i1 %t$7, label %then_3, label %else_3
 then_3:
-  %t$5 = call i64 @task_yield()
+  call void @task_yield()
+  %t$5 = add i64 0, 0
   br label %join_3
 else_3:
-  %t$6 = call i64 @__task_sleep(i64 %p$ms)
+  call void @__task_sleep(i64 %p$ms)
+  %t$6 = add i64 0, 0
   br label %join_3
 join_3:
   %t$4 = phi i64 [%t$5, %then_3], [%t$6, %else_3]
@@ -459,7 +462,8 @@ entry:
 define i64 @print$spec_String(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 

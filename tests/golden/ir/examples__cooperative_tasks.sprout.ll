@@ -48,8 +48,8 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @eprint(i64)
-declare i64 @print_str(i64)
+declare void @eprint(i64)
+declare void @print_str(i64)
 declare i64 @argv_get_bytes(i64)
 declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
@@ -70,17 +70,17 @@ declare i64 @vector_concat(i64, i64)
 declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
-declare i64 @ref_write(i64, i64)
+declare void @ref_write(i64, i64)
 declare i64 @__scope_open()
-declare i64 @__scope_join(i64)
-declare i64 @__scope_spawn(i64, i64)
+declare void @__scope_join(i64)
+declare void @__scope_spawn(i64, i64)
 declare i64 @__task_fork(i64, i64)
 declare i64 @__task_await(i64)
-declare i64 @__scope_cancel(i64)
-declare i64 @__task_sleep(i64)
+declare void @__scope_cancel(i64)
+declare void @__task_sleep(i64)
 declare i64 @__await_deadline(i64, i64, i64)
 declare i64 @__task_stop_reason()
-declare i64 @task_yield()
+declare void @task_yield()
 declare i64 @bytes_singleton(i64)
 declare i64 @bytes_length(i64)
 declare i64 @bytes_get(i64, i64)
@@ -221,7 +221,8 @@ entry:
   %t$7 = alloca i64
   store i64 %t$2, ptr %t$7
   %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$3 = call i64 @__scope_join(i64 %t$0)
+  call void @__scope_join(i64 %t$0)
+  %t$3 = add i64 0, 0
   %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
@@ -236,7 +237,8 @@ arm_0_0:
   %t$4 = alloca i64
   store i64 %p$work, ptr %t$4
   %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$3 = call i64 @__scope_spawn(i64 %t$2, i64 %p$work)
+  call void @__scope_spawn(i64 %t$2, i64 %p$work)
+  %t$3 = add i64 0, 0
   %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_1_0:
@@ -266,7 +268,8 @@ entry:
   %t$2 = call i64 @stdlib.string.concat(i64 %p$name, i64 %t$1)
   %t$18 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$3 = call i64 @print$spec_String(i64 %t$2)
-  %t$4 = call i64 @task_yield()
+  call void @task_yield()
+  %t$4 = add i64 0, 0
   %t$5 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   %t$19 = alloca i64
@@ -275,7 +278,8 @@ entry:
   %t$7 = call i64 @stdlib.string.concat(i64 %p$name, i64 %t$6)
   %t$21 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$8 = call i64 @print$spec_String(i64 %t$7)
-  %t$9 = call i64 @task_yield()
+  call void @task_yield()
+  %t$9 = add i64 0, 0
   %t$10 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
   %t$22 = alloca i64
@@ -350,7 +354,8 @@ entry:
 define i64 @print$spec_String(i64 %p$value) {
 entry:
   %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$value)
-  %t$1 = call i64 @print_str(i64 %t$0)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
   ret i64 %t$1
 }
 

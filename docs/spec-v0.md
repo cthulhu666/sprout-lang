@@ -505,8 +505,8 @@ intrinsics are the peeks (`unsafe_peek_*`), the pokes (`unsafe_poke_*`), `unsafe
 declaration is a compile error whatever its signature says about `local`.
 
 An extern argument or result crosses to C in the class of its type. A `Double`, or a `wrap` or
-`type alias` that stands for one, is a C `double`. Every other type is an `i64` at run time. On a
-64-bit target that has a pointer's size and register class, so a `stdlib.foreign.Ptr` (a `wrap` of
+`type alias` that stands for one, is a C `double`. A `Unit` result, through the same, is a C
+`void`; a `Unit` parameter is an `i64`. Every other type is an `i64` at run time. On a 64-bit target that has a pointer's size and register class, so a `stdlib.foreign.Ptr` (a `wrap` of
 `Int`) crosses to C as a `void*`. A `Double` nested in another type (`Vector Double`, a function
 type) is a heap value, so an `i64`. 32-bit targets are not supported. The compiler does not check
 that the C function takes the types declared; `just extern-abi-check` does, for the C files it is

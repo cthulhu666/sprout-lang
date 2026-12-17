@@ -48,7 +48,7 @@ declare i64 @analysis_eval_expr_in_source(ptr, ptr)
 declare i64 @analysis_instances_in_source(ptr, ptr)
 declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 
-declare i64 @print_str(i64)
+declare void @print_str(i64)
 declare i64 @str_len(i64)
 declare i64 @str_find(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 49, column 51)\00" }
@@ -629,7 +629,8 @@ body_1_1:
   store i64 %t$9, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
   %t$10 = call i64 @__tc_Show_Setting_show(i64 %t$8)
-  %t$11 = call i64 @print_str(i64 %t$10)
+  call void @print_str(i64 %t$10)
+  %t$11 = add i64 0, 0
   %t$19 = call i64 @sprout_gc_pop_roots(i64 2)
   store i64 %t$9, ptr %t$13
   call void @llvm.stackrestore(ptr %t$14)
@@ -670,7 +671,8 @@ entry:
 arm_0_6:
   %t$8 = getelementptr inbounds { i64, [10 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
   %t$9 = ptrtoint ptr %t$8 to i64
-  %t$10 = call i64 @print_str(i64 %t$9)
+  call void @print_str(i64 %t$9)
+  %t$10 = add i64 0, 0
   %t$11 = call i64 @print_all(i64 %t$5)
   %t$12$st = call i128 @endpoint_worker(i64 %t$5)
   %t$12 = trunc i128 %t$12$st to i64
@@ -681,7 +683,8 @@ arm_0_6:
   %t$38 = call i64 @sprout_gc_push_i64_root(ptr %t$37)
   %t$14 = call i64 @describe_argw(i64 %t$12, i64 %t$13)
   %t$39 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$15 = call i64 @print_str(i64 %t$14)
+  call void @print_str(i64 %t$14)
+  %t$15 = add i64 0, 0
   %t$16 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$17 = ptrtoint ptr %t$16 to i64
   %t$18 = getelementptr inbounds { i64, [10 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
@@ -726,7 +729,8 @@ arm_0_6:
   %t$54 = call i64 @sprout_gc_push_i64_root(ptr %t$53)
   %t$25 = call i64 @describe_argw(i64 %t$23, i64 %t$24)
   %t$55 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$26 = call i64 @print_str(i64 %t$25)
+  call void @print_str(i64 %t$25)
+  %t$26 = add i64 0, 0
   br label %join_6
 arm_1_6:
   call void @sprout_abort_match()
