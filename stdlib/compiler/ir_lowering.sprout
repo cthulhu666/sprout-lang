@@ -50,7 +50,9 @@ fn push_run(s: String, start: Int, stop: Int, parts: List String) -> List String
 #   %r = call i64 @<fname>(i64 %a0, i64 %a1, ...)
 # Every value is i64 (uniform ABI).  IRCall's IRType field is the return-value
 # kind consumed by ir_rooting; lowering ignores it and always emits an i64 call
-# with a result binding (no function returns void in this ABI).
+# with a result binding (no function returns void in this ABI). The exception is a call
+# of a declared `extern fn`: it passes each argument and the result in the C class of its
+# type (lower_extern_call), so an extern's `Double` is a C `double`.
 #
 # Calling convention: every IRFunction lowers to
 #   `define <ret-ty> @<name>(i64 %p, ...)`
@@ -834,11 +836,11 @@ export fn ir_header() -> String =
 let extern_skip_names: Set String =
   set_from_list(list_append(["append"], list_map(\d -> d.name, runtime_declares)))
 
-# The LLVM type a class has in a `declare` and at a call. Every class is `i64` until
-# the stage that gives it its own type.
+# The LLVM type a class has in a `declare` and at a call. A class with no type of its own
+# yet is `i64`.
 fn c_class_llvm_type(c: sprout_ir.CClass) -> String =
   match c with
-  | sprout_ir.CI64 -> "i64"
+  | sprout_ir.CDouble -> "double"
   | _ -> "i64"
 
 # The comma-separated parameter types of a `declare`.
@@ -881,21 +883,54 @@ fn add_extern_abi(table: Dict String sprout_ir.ExternAbi, e: (String, sprout_ir.
   match e with
   | (name, abi) -> if set_member(name, skip) then table else dict_set(name, abi, table)
 
-# A call of a declared extern: each argument is passed in its class.
+# A call of a declared extern: each argument is converted to its class, the call is typed by
+# the classes, and the result is converted back to the `i64` every Sprout value is. A
+# converted value is named from the call's result `r`: `r$a<i>` for an argument, `r$c` for
+# the raw result.
 fn lower_extern_call(r: String, fname: String, args: List String, abi: sprout_ir.ExternAbi,
                      call_attr: String) -> String =
-  "  " ++ r ++ " = call " ++ c_class_llvm_type(abi.result) ++ " @" ++ fname ++ "(" ++
-    lower_extern_args(args, abi.params) ++ ")" ++ call_attr
+  extern_arg_convs(r, args, abi.params, 0) ++
+    "  " ++ extern_result_name(r, abi.result) ++ " = call " ++ c_class_llvm_type(abi.result) ++ " @" ++ fname ++ "(" ++
+    lower_extern_args(r, args, abi.params, 0) ++ ")" ++ call_attr ++ extern_result_conv(r, abi.result)
+
+# The conversion of argument `i`, as lines ahead of the call: `i64` to the class's type.
+fn extern_arg_conv(r: String, i: Int, a: String, c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CDouble -> "  " ++ r ++ "$a" ++ int_to_string(i) ++ " = bitcast i64 " ++ a ++ " to double\n"
+  | _ -> ""
+
+fn extern_arg_convs(r: String, args: List String, classes: List sprout_ir.CClass, i: Int) -> String =
+  match (args, classes) with
+  | (Cons a rest, Cons c cs) -> extern_arg_conv(r, i, a, c) ++ extern_arg_convs(r, rest, cs, i + 1)
+  | _ -> ""
+
+# The operand of argument `i` at the call: the converted value when it has one.
+fn extern_arg_operand(r: String, i: Int, a: String, c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CDouble -> "double " ++ r ++ "$a" ++ int_to_string(i)
+  | _ -> c_class_llvm_type(c) ++ " " ++ a
 
 # An argument beyond the declared parameters is `i64`, as at any other call.
-fn lower_extern_args(args: List String, classes: List sprout_ir.CClass) -> String =
+fn lower_extern_args(r: String, args: List String, classes: List sprout_ir.CClass, i: Int) -> String =
   match args with
   | Nil -> ""
   | Cons a rest ->
       match classes with
       | Nil -> lower_call_args(args)
       | Cons c cs ->
-          c_class_llvm_type(c) ++ " " ++ a ++ (if rest == Nil then "" else ", " ++ lower_extern_args(rest, cs))
+          extern_arg_operand(r, i, a, c) ++ (if rest == Nil then "" else ", " ++ lower_extern_args(r, rest, cs, i + 1))
+
+# The name the call binds: `r` itself when the result needs no conversion.
+fn extern_result_name(r: String, c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CDouble -> r ++ "$c"
+  | _ -> r
+
+# The line after the call that binds `r` from the raw result.
+fn extern_result_conv(r: String, c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CDouble -> "\n  " ++ r ++ " = bitcast double " ++ r ++ "$c to i64"
+  | _ -> ""
 
 # ---------------------------------------------------------------------------
 # Ctor-registration global-string collection pre-pass.

@@ -1,0 +1,18 @@
+module main
+
+# A `wrap` or a `type alias` of `Double` crosses as a C `double`, as the `Double` it stands for.
+
+wrap Radians = Double
+type alias Turns = Radians
+
+extern fn e2e_scale(r: Radians, k: Double) -> Radians
+extern fn e2e_half(t: Turns) -> Turns
+
+fn radians_text(r: Radians) -> String =
+  match r with
+  | Radians d -> double_to_string(d)
+
+fn main() -> Unit !{IO} =
+  do
+    print(radians_text(e2e_scale(Radians(1.25), 3.0)))
+    print(radians_text(e2e_half(Radians(7.0))))

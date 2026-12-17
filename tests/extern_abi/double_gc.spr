@@ -1,0 +1,20 @@
+module main
+
+import stdlib.string as string
+
+# `double_to_string` takes a C double and allocates the String it returns, so a heap value live
+# across it must stay rooted: a collection runs at that allocation (`just extern-abi-e2e` also
+# runs this under SPROUT_GC_STRESS=1, which collects at every allocation).
+
+extern fn e2e_add(a: Double, b: Double) -> Double
+
+fn render(i: Int, n: Int, acc: List String) -> List String =
+  if i == n then acc
+  else render(i + 1, n, Cons(double_to_string(e2e_add(to_double(i), 0.5)), acc))
+
+fn main() -> Unit !{IO} =
+  do
+    let keep = "kept-" ++ int_to_string(42)
+    let items = render(0, 6, Nil)
+    let last = double_to_string(e2e_add(0.1, 0.2))
+    print(keep ++ " " ++ last ++ " " ++ string.join(",", items))

@@ -23,7 +23,9 @@ entirely on the language runtime, not on the game.
 `datalayout`, so the emitted module carries no host assumptions and the backend supplies the
 target's own layout. Sprout's uniform ABI (every value is a boxed handle passed as `i64`)
 sidesteps the place where Win64 actually diverges from SysV — struct-by-value passing and
-register assignment.
+register assignment. The one exception is an `extern fn`'s `Double` parameter or result, a C
+`double`. Win64 assigns a register by argument position and type (XMM for a `double`); the call
+carries the `double` type and LLVM picks the register.
 
 Verified by cross-compiling committed golden IR, including the two IR features where "probably
 fine" would not be good enough — `musttail` (mutual-recursion TCO) and

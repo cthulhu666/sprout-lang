@@ -504,9 +504,13 @@ intrinsics are the peeks (`unsafe_peek_*`), the pokes (`unsafe_poke_*`), `unsafe
 `unsafe_fill` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on its
 declaration is a compile error whatever its signature says about `local`.
 
-Every extern argument and result is an `i64` at run time. On a 64-bit target that has a pointer's
-size and register class, so a `stdlib.foreign.Ptr` (a `wrap` of `Int`) crosses to C as a `void*`.
-32-bit targets are not supported. Nothing checks that the C function takes a pointer there.
+An extern argument or result crosses to C in the class of its type. A `Double`, or a `wrap` or
+`type alias` that stands for one, is a C `double`. Every other type is an `i64` at run time. On a
+64-bit target that has a pointer's size and register class, so a `stdlib.foreign.Ptr` (a `wrap` of
+`Int`) crosses to C as a `void*`. A `Double` nested in another type (`Vector Double`, a function
+type) is a heap value, so an `i64`. 32-bit targets are not supported. The compiler does not check
+that the C function takes the types declared; `just extern-abi-check` does, for the C files it is
+given.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no

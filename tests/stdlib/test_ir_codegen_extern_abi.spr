@@ -1,4 +1,4 @@
-import stdlib.test (new_state, assert_eq, summary)
+import stdlib.test (new_state, assert_eq, assert_true, assert_false, summary)
 import stdlib.compiler.lexer as lexer
 import stdlib.compiler.parser as parser
 import stdlib.compiler.checker as checker
@@ -7,11 +7,16 @@ import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.type_kind as type_kind
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.fs as fs
 import stdlib.string as string
+import testsupport.envvar as envvar
+import testsupport.ir_verify as ir_verify
 
-# The C class each extern parameter and result gets (docs/extern-c-abi-v0.md §4.2), and the
-# `declare` text lowering writes from it. Every class is CI64 for now, so a Double parameter
-# and a Unit result still lower to `i64`.
+# The C class each extern parameter and result gets, and the `declare` and call text lowering
+# writes from it. A `Double` crosses as a C `double`; every other type is still `i64`.
 
 fn class_name(c: sprout_ir.CClass) -> String =
   match c with
@@ -43,10 +48,74 @@ fn collected(src: String) -> String !{IO} =
             | typed_ast.TypedOk typed_prog env ->
                 match lowering.lower_program(typed_prog, env) with
                 | typed_ast.TypedProgram decls ->
-                    string.join("; ", list_map(extern_text, ast_to_ir.collect_extern_decls(decls)))
+                    string.join("; ", list_map(extern_text, ast_to_ir.collect_extern_decls(decls, type_kind.transparent_table(decls))))
 
 let all_i64: sprout_ir.ExternAbi =
   sprout_ir.ExternAbi(params = [sprout_ir.CI64, sprout_ir.CI64], result = sprout_ir.CI64)
+
+let dbl_abi: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = [sprout_ir.CDouble, sprout_ir.CI64], result = sprout_ir.CDouble)
+
+# The IR of a whole program, through the streaming pipeline `compile_driver` uses.
+fn program_ir(stdlib_root: String, name: String, src: String) -> String !{IO} =
+  do
+    let path = "/tmp/sprout_test_extern_abi_" ++ name ++ ".sprout"
+    fs.write_text(path, src)
+    r <- compiler.compile_full_ir(source.FilePath(path), source.StdlibRoot(stdlib_root))
+    match r with
+    | compiler.IrFullOk ir -> ir
+    | compiler.IrFullFail _ -> "compile failed"
+
+# A function whose one call goes to a name the table may hold.
+fn caller(callee: String) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("f", [("%a", sprout_ir.IRTUnknown)], "i64",
+    [sprout_ir.IRBlock("entry", [sprout_ir.IRCall("%r", sprout_ir.IRTUnknown, callee, ["%a", "%a"]),
+                                 sprout_ir.IRRet("%r")])])
+
+# `no_prelude` keeps the module small and its symbols unqualified, so the assertions can name them.
+let double_src =
+  "no_prelude\n" ++
+  "extern fn probe_d(x: Double, n: Int) -> Double !{IO}\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  if probe_d(1.5, 2) == 3.5 then 0 else 1\n"
+
+# An extern used as a value reaches C through the eta wrapper.
+let value_src =
+  "no_prelude\n" ++
+  "extern fn probe_one(x: Double) -> Double !{IO}\n" ++
+  "fn twice(f: Double -> Double !{IO}, x: Double) -> Double !{IO} = f(f(x))\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  if twice(probe_one, 2.5) == 4.5 then 0 else 1\n"
+
+# A `fn` that shares an extern's name and signature is the define: the extern is not
+# declared and its calls stay `i64`.
+let shadow_src =
+  "no_prelude\n" ++
+  "extern fn probe_s(x: Double) -> Double !{IO}\n" ++
+  "fn probe_s(x: Double) -> Double !{IO} = x\n" ++
+  "fn main() -> Int !{IO} = if probe_s(1.5) == 1.5 then 0 else 1\n"
+
+# Only the canonical `Double` is a C double: a type of that name in a module is a heap value.
+let user_double_src =
+  "module foo\n" ++
+  "no_prelude\n" ++
+  "type Double = Boxed Int\n" ++
+  "extern fn probe_u(x: Double) -> Double !{IO}\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match probe_u(Boxed(1)) with\n" ++
+  "  | Boxed n -> n\n"
+
+# A `wrap` and an alias of Double in a module, whose names the bundler qualifies.
+let wrap_src =
+  "module foo\n" ++
+  "no_prelude\n" ++
+  "wrap Radians = Double\n" ++
+  "type alias Rad = Double\n" ++
+  "extern fn probe_w(r: Radians) -> Rad !{IO}\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  if probe_w(Radians(1.5)) == 1.5 then 0 else 1\n"
+
+fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
 
 fn main() -> Unit !{IO} =
   do
@@ -54,8 +123,8 @@ fn main() -> Unit !{IO} =
 
     let src = "extern fn probe_zero() -> Int !{IO}\nextern fn probe_two(a: Int, b: Int) -> Int !{IO}\nextern fn probe_double(x: Double, n: Int) -> Double !{IO}\nextern fn probe_unit(n: Int) -> Unit !{IO}\n"
     got <- collected(src)
-    assert_eq(state, "X1: every class is CI64, arity from the parameters", got,
-              "probe_zero( -> i64); probe_two(i64,i64 -> i64); probe_double(i64,i64 -> i64); probe_unit(i64 -> i64)")
+    assert_eq(state, "X1: a Double is CDouble, arity from the parameters; Unit is still CI64", got,
+              "probe_zero( -> i64); probe_two(i64,i64 -> i64); probe_double(double,i64 -> double); probe_unit(i64 -> i64)")
 
     # A call-site intrinsic has no C symbol and is not collected.
     intr <- collected("extern fn to_double(n: Int) -> Double\nextern fn probe_one(n: Int) -> Int !{IO}\n")
@@ -71,4 +140,67 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "X5: a defined name and a repeat are declared once or not at all",
               ir_lowering.lower_extern_decls([("f", all_i64), ("f", all_i64), ("h", all_i64)], set_from_list(["h"])),
               "declare i64 @f(i64, i64)\n")
+
+    assert_eq(state, "X6: CDouble declares double for a parameter and for the result",
+              ir_lowering.lower_extern_decls([("d", dbl_abi)], set_empty()),
+              "declare double @d(double, i64)\n")
+
+    # What a Double stands for, through `wrap` and `type alias`; a nested one is a heap value.
+    classes <- collected(
+      "wrap Radians = Double\nwrap Turns = Radians\ntype alias Rad = Double\n" ++
+      "extern fn c_wrap(r: Radians) -> Radians !{IO}\n" ++
+      "extern fn c_alias(r: Rad, t: Turns) -> Rad !{IO}\n" ++
+      "extern fn c_nested(v: Vector Double, f: Double -> Unit, t: (Double, Int)) -> Vector Double !{IO}\n")
+    assert_eq(state, "X7: a wrap or alias of Double is CDouble, a nested Double is CI64", classes,
+              "c_wrap(double -> double); c_alias(double,double -> double); c_nested(i64,i64,i64 -> i64)")
+
+    # The batch path writes the call from the table; a name the table lacks is called as i64.
+    let table = ir_lowering.extern_abi_table([("d", dbl_abi)], set_empty())
+    let batch = ir_lowering.lower_fn_with_abis(caller("d"), dict_empty(), table)
+    assert_true(state, "X8: an argument is bitcast to double", has(batch, "bitcast i64 %a to double"))
+    assert_true(state, "X8: the call passes a double and returns one",
+                has(batch, "call double @d(double %r$a0, i64 %a)"))
+    assert_true(state, "X8: the result is bitcast back to i64", has(batch, "%r = bitcast double %r$c to i64"))
+    let plain = ir_lowering.lower_fn_with_abis(caller("e"), dict_empty(), table)
+    assert_true(state, "X9: a name outside the table is called as i64", has(plain, "%r = call i64 @e(i64 %a, i64 %a)"))
+    let shadowed = ir_lowering.lower_fn_with_abis(caller("d"), dict_empty(),
+                                              ir_lowering.extern_abi_table([("d", dbl_abi)], set_from_list(["d"])))
+    assert_true(state, "X10: a shadowed name is called as i64", has(shadowed, "%r = call i64 @d(i64 %a, i64 %a)"))
+
+    match envvar.read("SPROUT_STDLIB_ROOT") with
+    | Nothing -> assert_true(state, "SPROUT_STDLIB_ROOT is set", false)
+    | Just root ->
+        do
+          dbl <- program_ir(root, "double", double_src)
+          assert_true(state, "X11: the declare takes and returns double", has(dbl, "declare double @probe_d(double, i64)"))
+          assert_true(state, "X11: the call converts both ways", has(dbl, "call double @probe_d(double "))
+          assert_true(state, "X11: the raw result is bitcast to i64", has(dbl, "$c = call double @probe_d("))
+          ok_dbl <- ir_verify.clang_verifies_ir(dbl)
+          assert_true(state, "X11: clang accepts the module", ok_dbl)
+
+          val <- program_ir(root, "value", value_src)
+          assert_true(state, "X12: an extern passed as a value converts in its eta wrapper",
+                      has(val, "call double @probe_one(double "))
+          assert_false(state, "X12: and is never called as i64", has(val, "call i64 @probe_one("))
+          ok_val <- ir_verify.clang_verifies_ir(val)
+          assert_true(state, "X12: clang accepts the module", ok_val)
+
+          shadow <- program_ir(root, "shadow", shadow_src)
+          assert_true(state, "X13: the define keeps i64", has(shadow, "define i64 @probe_s(i64 "))
+          assert_true(state, "X13: and is called as i64", has(shadow, "call i64 @probe_s(i64 "))
+          assert_false(state, "X13: the shadowed extern is not declared", has(shadow, "declare double @probe_s"))
+          assert_false(state, "X13: a call to the define is not converted", has(shadow, "call double @probe_s"))
+          ok_shadow <- ir_verify.clang_verifies_ir(shadow)
+          assert_true(state, "X13: clang accepts the module", ok_shadow)
+
+          user <- program_ir(root, "user_double", user_double_src)
+          assert_true(state, "X14: a user type named Double is i64", has(user, "declare i64 @probe_u(i64)"))
+          ok_user <- ir_verify.clang_verifies_ir(user)
+          assert_true(state, "X14: clang accepts the module", ok_user)
+
+          wr <- program_ir(root, "wrap", wrap_src)
+          assert_true(state, "X15: a wrap and an alias of Double declare double",
+                      has(wr, "declare double @probe_w(double)"))
+          ok_wr <- ir_verify.clang_verifies_ir(wr)
+          assert_true(state, "X15: clang accepts the module", ok_wr)
     summary(state)

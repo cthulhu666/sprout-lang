@@ -27,6 +27,10 @@ B keeps every value compatible with the `i64` root table without a cast at each 
 ([compiler-internals.md](compiler-internals.md) §Strings travel as `i64`), and matches the C
 runtime, which takes and returns `long long`. This doc is about B.
 
+B stops at the `extern fn` boundary for a `Double`: an extern's `Double` parameter or result is a C
+`double`, bitcast at the call ([extern-c-abi-v0.md](extern-c-abi-v0.md) §4.3). Inside Sprout it is
+still the `i64`.
+
 ## 3. Probe
 
 `bench/llvm_remarks/kernels.sprout` holds axpy, an i-k-j matrix multiply and a sum over
