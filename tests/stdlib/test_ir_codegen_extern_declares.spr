@@ -10,10 +10,10 @@ import stdlib.test (new_state, assert_true, summary)
 # global, breaking `opt --passes=verify`.
 #
 # After PR 14:
-# - ast_to_ir collects each TExternFnDecl as (name, arity) into IRProgram's
+# - ast_to_ir collects each TExternFnDecl as (name, ExternAbi) into IRProgram's
 #   new fourth field.
-# - ir_lowering emits `declare i64 @<name>(i64, …)` for each, using the
-#   i64-uniform encoding established by earlier M3 PRs.  Names already in
+# - ir_lowering emits `declare i64 @<name>(i64, …)` for each, every class being
+#   i64 (see test_ir_codegen_extern_abi.spr).  Names already in
 #   the hardcoded intrinsic list or shadowed by a user define are skipped;
 #   the same extern appearing in multiple imported modules is deduped.
 #

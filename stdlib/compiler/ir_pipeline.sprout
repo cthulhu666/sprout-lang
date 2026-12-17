@@ -24,7 +24,7 @@ import stdlib.compiler.switches as switches
 #
 # Memory discipline:
 #   - Two Ref (List String) accumulators: str_globals_acc (one chunk per fn)
-#     and bodies_acc (lower_fn_with_table(f,t) ++ "\n" per fn).
+#     and bodies_acc (lower_fn_with_abis(f,t,abis) ++ "\n" per fn).
 #   - Chunks are PREPENDED (O(1)); a single list_reverse + string_concat_many
 #     at the end produces the final strings (O(total)).  Never ++ inside the
 #     loop.
@@ -49,11 +49,12 @@ import stdlib.compiler.switches as switches
 # mutual_eligible (fname -> [(callee, arity)] same-prototype cycle edges; constant,
 # from the same pre-pass — drives the mutual-TCO musttail rewrite in emit_one_fn),
 # static_closures (code fns whose static closure global is already emitted, program-wide),
-# roots_failed (true once SPROUT_VERIFY_ROOTS found a violation).
+# roots_failed (true once SPROUT_VERIFY_ROOTS found a violation),
+# abis (each extern by name, for the IRCall arm; constant, set once at init).
 # All accumulator lists are in reverse emission order; reversed at assembly.
 # O(1) prepend per fn; single list_reverse + string_concat_many at the end.
 type StreamState (..) =
-  StreamState Int (Ref (List String)) (Ref (List String)) (Set String) Bool Bool (Dict String Bool) (Dict String (List (String, Int))) (Set String) (Ref Bool)
+  StreamState Int (Ref (List String)) (Ref (List String)) (Set String) Bool Bool (Dict String Bool) (Dict String (List (String, Int))) (Set String) (Ref Bool) (Dict String sprout_ir.ExternAbi)
 
 fn pair_first(p: (a, b)) -> a = match p with | (x, _) -> x
 fn pair_second(p: (a, b)) -> b = match p with | (_, y) -> y
@@ -64,7 +65,7 @@ fn pair_second(p: (a, b)) -> b = match p with | (_, y) -> y
 fn emit_one_fn(f: sprout_ir.IRFunction, idx_map: Dict String Int,
                state: StreamState) -> Result String StreamState !{IO} =
   match state with
-  | StreamState next_idx str_acc bodies_acc defined has_user_main main_returns_int summary eligible static_closures roots_failed ->
+  | StreamState next_idx str_acc bodies_acc defined has_user_main main_returns_int summary eligible static_closures roots_failed abis ->
       # Mutual-TCO runs PRE-rooting (like self-TCO): once an eligible cross-function
       # tail call is an IRTailCall, ir_rooting emits no accumulating root for it.
       let rooted = ir_rooting.rewrite_one_fn_with_summary(
@@ -73,7 +74,7 @@ fn emit_one_fn(f: sprout_ir.IRFunction, idx_map: Dict String Int,
       in do
            verify_roots_if_enabled(rooted, summary, roots_failed)
            emit_one_fn_rooted(rooted, next_idx, str_acc, bodies_acc, defined, has_user_main,
-                              main_returns_int, summary, eligible, static_closures, roots_failed)
+                              main_returns_int, summary, eligible, static_closures, roots_failed, abis)
 
 # SPROUT_VERIFY_ROOTS=1: check the rooted function (ir_verify), print each violation
 # to stderr and mark the compile failed.  Unset: one env lookup, nothing else.
@@ -97,12 +98,12 @@ fn fail_if_roots_unverified(failed: Ref Bool, built: Result String String) ->
     if failed_any then Err("SPROUT_VERIFY_ROOTS: rooting violations, listed above") else built
 
 # Helper: emit a pre-rooted IRFunction.  Separated so we name the rooted fn
-# once and pass it to both walk_blocks_for_globals and lower_fn_with_table.
+# once and pass it to both walk_blocks_for_globals and lower_fn_with_abis.
 fn emit_one_fn_rooted(rooted: sprout_ir.IRFunction, next_idx: Int,
                       str_acc: Ref (List String), bodies_acc: Ref (List String),
                       defined: Set String, has_user_main: Bool, main_returns_int: Bool, summary: Dict String Bool,
                       eligible: Dict String (List (String, Int)), static_closures: Set String,
-                      roots_failed: Ref Bool) ->
+                      roots_failed: Ref Bool, abis: Dict String sprout_ir.ExternAbi) ->
     Result String StreamState !{IO} =
   match rooted with
   | sprout_ir.IRFunction fname _ _ rblocks ->
@@ -113,12 +114,12 @@ fn emit_one_fn_rooted(rooted: sprout_ir.IRFunction, next_idx: Int,
             str_old <- ref_read(str_acc)
             ref_write(str_acc, Cons(fn_str_chunk, str_old))
             bodies_old <- ref_read(bodies_acc)
-            let body_text = ir_lowering.lower_fn_with_table(rooted, fn_table) ++ "\n"
+            let body_text = ir_lowering.lower_fn_with_abis(rooted, fn_table, abis) ++ "\n"
             ref_write(bodies_acc, Cons(body_text, bodies_old))
             let new_defined = set_insert(fname, defined)
             let new_has_user_main = has_user_main || (fname == "__sprout_user_main") || (fname == "__sprout_user_main_int")
             let new_main_returns_int = main_returns_int || (fname == "__sprout_user_main_int")
-            Ok(StreamState(next_idx2, str_acc, bodies_acc, new_defined, new_has_user_main, new_main_returns_int, summary, eligible, static_closures2, roots_failed))
+            Ok(StreamState(next_idx2, str_acc, bodies_acc, new_defined, new_has_user_main, new_main_returns_int, summary, eligible, static_closures2, roots_failed, abis))
 
 # Emit all lifted lambdas (in list order) then the main fn for one decl.
 # lifted list is [lambda0, lambda1, ..., lambdaN]; emit in that order then f.
@@ -393,7 +394,9 @@ fn compile_reachable(prog: typed_ast.TypedProgram) ->
                       roots_failed <- ref_new(false)
                       let alloc_summary = pair_first(summaries)
                       let mutual_eligible = pair_second(summaries)
-                      let init_state = StreamState(0, str_acc_ref, bodies_acc_ref, set_empty(), false, false, alloc_summary, mutual_eligible, set_empty(), roots_failed)
+                      # The fns are not all lowered yet, so no name is known to be shadowed by a define.
+                      let init_state = StreamState(0, str_acc_ref, bodies_acc_ref, set_empty(), false, false, alloc_summary, mutual_eligible, set_empty(), roots_failed,
+                                                     ir_lowering.extern_abi_table(externs, set_empty()))
                       match stream_decls(decls, penv, init_state) with
                       | Err msg -> Err(msg)
                       | Ok after_decls ->
@@ -401,7 +404,7 @@ fn compile_reachable(prog: typed_ast.TypedProgram) ->
                         | Err msg -> Err(msg)
                         | Ok after_workers ->
                           match after_workers with
-                          | StreamState next_idx2 str_acc bodies_acc defined has_user_main main_returns_int summary2 eligible2 static_closures2 _ ->
+                          | StreamState next_idx2 str_acc bodies_acc defined has_user_main main_returns_int summary2 eligible2 static_closures2 _ abis2 ->
                               # Emit init fn last if there are runtime lets.
                               match runtime_lets with
                               | Nil ->
@@ -424,11 +427,11 @@ fn compile_reachable(prog: typed_ast.TypedProgram) ->
                                         let init_idx_map = dict_set("__sprout_init_globals", init_idx, lifted_idx)
                                         match emit_lifted_then_fn(init_lifted, init_fn, init_idx_map,
                                                           StreamState(next_idx2, str_acc, bodies_acc,
-                                                                      defined, has_user_main, main_returns_int, summary2, eligible2, static_closures2, roots_failed)) with
+                                                                      defined, has_user_main, main_returns_int, summary2, eligible2, static_closures2, roots_failed, abis2)) with
                                         | Err msg -> Err(msg)
                                         | Ok final_state ->
                                             match final_state with
-                                            | StreamState _ str_acc2 bodies_acc2 defined2 has_user_main2 main_returns_int2 _ _ _ _ ->
+                                            | StreamState _ str_acc2 bodies_acc2 defined2 has_user_main2 main_returns_int2 _ _ _ _ _ ->
                                                 fail_if_roots_unverified(roots_failed,
                                                   assemble_result(str_acc2, bodies_acc2, defined2, has_user_main2, main_returns_int2,
                                                                   let_globals, ctor_regs, externs))
@@ -440,7 +443,7 @@ fn assemble_result(str_acc: Ref (List String), bodies_acc: Ref (List String),
                    defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,
                    let_globals: List sprout_ir.IRGlobalDecl,
                    ctor_regs: List sprout_ir.CtorReg,
-                   externs: List (String, Int)) ->
+                   externs: List (String, sprout_ir.ExternAbi)) ->
     Result String String !{IO} =
   do
     str_chunks <- ref_read(str_acc)

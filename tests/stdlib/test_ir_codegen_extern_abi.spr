@@ -1,0 +1,74 @@
+import stdlib.test (new_state, assert_eq, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.ast_to_ir as ast_to_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.string as string
+
+# The C class each extern parameter and result gets (docs/extern-c-abi-v0.md §4.2), and the
+# `declare` text lowering writes from it. Every class is CI64 for now, so a Double parameter
+# and a Unit result still lower to `i64`.
+
+fn class_name(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CI64 -> "i64"
+  | sprout_ir.CDouble -> "double"
+  | sprout_ir.CFloat -> "float"
+  | sprout_ir.CInt w signed -> (if signed then "i" else "u") ++ int_to_string(w)
+  | sprout_ir.CVoid -> "void"
+
+fn abi_text(abi: sprout_ir.ExternAbi) -> String =
+  string.join(",", list_map(class_name, abi.params)) ++ " -> " ++ class_name(abi.result)
+
+fn extern_text(e: (String, sprout_ir.ExternAbi)) -> String =
+  match e with
+  | (name, abi) -> name ++ "(" ++ abi_text(abi) ++ ")"
+
+# The collected externs as `name(params -> result)` lines, in declaration order.
+fn collected(src: String) -> String !{IO} =
+  match lexer.tokenize(src) with
+  | Err _ -> "lex error"
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err _ -> "parse error"
+      | Ok prog ->
+          do
+            tc <- checker.typecheck_typed(prog, Nil)
+            match tc with
+            | typed_ast.TypedErr _ msg -> "check: " ++ msg
+            | typed_ast.TypedOk typed_prog env ->
+                match lowering.lower_program(typed_prog, env) with
+                | typed_ast.TypedProgram decls ->
+                    string.join("; ", list_map(extern_text, ast_to_ir.collect_extern_decls(decls)))
+
+let all_i64: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = [sprout_ir.CI64, sprout_ir.CI64], result = sprout_ir.CI64)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    let src = "extern fn probe_zero() -> Int !{IO}\nextern fn probe_two(a: Int, b: Int) -> Int !{IO}\nextern fn probe_double(x: Double, n: Int) -> Double !{IO}\nextern fn probe_unit(n: Int) -> Unit !{IO}\n"
+    got <- collected(src)
+    assert_eq(state, "X1: every class is CI64, arity from the parameters", got,
+              "probe_zero( -> i64); probe_two(i64,i64 -> i64); probe_double(i64,i64 -> i64); probe_unit(i64 -> i64)")
+
+    # A call-site intrinsic has no C symbol and is not collected.
+    intr <- collected("extern fn to_double(n: Int) -> Double\nextern fn probe_one(n: Int) -> Int !{IO}\n")
+    assert_eq(state, "X2: an intrinsic is left out", intr, "probe_one(i64 -> i64)")
+
+    assert_eq(state, "X3: an all-CI64 ABI declares i64 throughout",
+              ir_lowering.lower_extern_decls([("f", all_i64)], set_empty()),
+              "declare i64 @f(i64, i64)\n")
+    assert_eq(state, "X4: a nullary extern declares no parameters",
+              ir_lowering.lower_extern_decls([("g", sprout_ir.ExternAbi(params = Nil, result = sprout_ir.CI64))],
+                                             set_empty()),
+              "declare i64 @g()\n")
+    assert_eq(state, "X5: a defined name and a repeat are declared once or not at all",
+              ir_lowering.lower_extern_decls([("f", all_i64), ("f", all_i64), ("h", all_i64)], set_from_list(["h"])),
+              "declare i64 @f(i64, i64)\n")
+    summary(state)
