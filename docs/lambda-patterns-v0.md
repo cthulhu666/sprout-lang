@@ -1,7 +1,8 @@
 # Patterns in lambda parameters — design (v0)
 
-Status: **proposed**, not implemented. Spec §5.3 says a lambda parameter is a name; this
-design changes that rule.
+Status: **parked, unapproved.** Only the §8 tuple-slot diagnostic is being built, on its
+own: it changes no syntax and keeps options A and B open, since both need the §4 test.
+Spec §5.3 says a lambda parameter is a name; option A would change that rule.
 
 ## 1. Problem
 
