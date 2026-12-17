@@ -541,6 +541,48 @@ reads `return` statements, so a pointer held in a variable first is not seen. Fi
 `just test-check-extern-signatures` (`SPROUT_EXTERN_CHECK_ROOT` points the script at one).
 Wired into `just ci-fast-gates` as `extern-signatures` and `test-check-extern-signatures`.
 
+## Extern ABI — `just extern-abi-check`
+
+Compares each `declare` in Sprout-emitted IR with clang's view of the same C symbol, compiled
+`-O0 -S -emit-llvm` for the host. Design: [extern-c-abi-v0.md](extern-c-abi-v0.md) §4.5. The
+registers often agree when the types do not (a `double` passed where C reads a `long long`, a
+`uint8_t` argument the caller did not extend), so a mismatch passes every test.
+
+`scripts/check_extern_abi.sh <emitted.ll> [--c FILE.c]... [--header FILE.h]... [--cflags "FLAGS"]
+[--require NAMES.txt] [--verbose]`. For each declared name (not `llvm.*`) the C side is a `define`
+from a `--c` file (not `internal`), else the `declare` clang emits when a `--header` declares it.
+Header mode writes a C file that includes each header and takes `&name` of every name no `--c`
+file defines; clang errors on a name no header declares ("use of undeclared identifier"), so those
+names are dropped and the probe recompiled. A name with no C side is skipped and counted. Rules:
+
+- parameter count equal, and parameter types equal with `ptr` read as `i64`;
+- result type equal, `ptr` read as `i64`, except Sprout `i8` against clang `i1` (C `_Bool`);
+- on an `i8` or `i16` parameter where clang writes `signext` or `zeroext`, the Sprout declare
+  writes the same one. No `void`-against-`i64` exception.
+
+Attribute lists are read with balanced parentheses (`range(i64 0, 2)`, `sret({ i64, i64 })`), which
+`cpr_declare_check.sh`'s regex cannot do. One line per mismatch, with both signatures. The run
+fails when it checks nothing, and `--require` fails when a listed name is not checked, so a
+dropped `--c` file cannot turn a check into a skip. It runs for the host only: a type whose width
+differs by target is checked on the host's width, and clang's `signext`/`zeroext` choice differs
+by architecture, so CI runs it on x86_64 (`ci-fast-gates`) and arm64 (the macOS job).
+
+`just extern-abi-check` imports every stdlib module that declares an `extern fn` (the file list is
+a `grep`, so a new module joins on its own), emits the IR, and runs the script against
+`runtime/*.c`. Its `--require` list is every stdlib `extern fn` name that a runtime file defines
+(`nm`, as `check-approved-builtins` does). That covers the compiler-emitted header declares too
+(`ir_lowering.runtime_declares`). The skipped names are the intrinsics, which have no runtime
+definition. Fixtures: `just test-check-extern-abi` (`tests/extern_abi_gate/`, each `reject_*` pair
+must fail with the line named in its `; expect:` comment).
+
+To run it on a project's own glue: emit the project's IR, then
+`bash scripts/check_extern_abi.sh app.ll --c glue.c --header lib.h --cflags "-Iinclude"`. A
+project whose C side is a library header (libm, `webgpu.h`) passes only `--header`.
+
+Relation to the neighbours: `cpr-declare-check` checks `*_unboxed` declares only, and `check-extern-signatures`
+checks Sprout-side duplicates and the NOSCAN allowlist; neither reads a C signature for a plain
+extern. Wired into `just ci-fast-gates` as `extern-abi-check` and `test-check-extern-abi`.
+
 ## Specialisation — `just spec-gate`
 
 Compiles each `tests/spec_fixtures/<name>.spr` twice, by default and with

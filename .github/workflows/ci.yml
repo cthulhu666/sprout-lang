@@ -541,6 +541,11 @@ jobs:
         # aarch64 lowers it to `[2 x i64]`, so only this runner sees that mismatch.
         run: just cpr-declare-check
 
+      - name: Extern ABI matches clang on arm64
+        # ci-fast-gates runs this on x86_64. clang's view of a narrow parameter's
+        # signext/zeroext is target-dependent, so each architecture checks its own.
+        run: just extern-abi-check
+
       - name: Constructor tag fold on arm64
         # A ctor tag the runtime names must be a constant after whole-program linking, in an
         # inlined `_unboxed` read and in the runtime's own builders; only the cold fallback

@@ -206,12 +206,14 @@ same symbol, compiled `-O0 -S -emit-llvm` for the host:
   extern name the IR declares and is not defined; clang then emits a `declare` with the types the
   header gives. This covers library functions (libm, `webgpu.h`), the case with no glue.
 - **Rules.** Parameter count and types must match, with `ptr` equal to `i64` (one register class).
-  The result type must match exactly; a C `_Bool` result (`i1`) matches `i8`. On an `i8`/`i16`
+  The result type must match, `ptr` again equal to `i64` (a C pointer result is one register); a
+  C `_Bool` result (`i1`) matches `i8`. On an `i8`/`i16`
   parameter where clang writes `signext`/`zeroext`, the Sprout side must write the same one, so
   `I8` against a `uint8_t` is caught. Attribute lists are parsed with balanced parentheses.
 
 `just extern-abi-check` runs it on an IR file that declares every `extern fn` under `stdlib/`,
-against `runtime/*.c`, and on the `tests/extern_abi/` fixtures; CI runs it in `test-gates`. It
+against `runtime/*.c`; `just test-check-extern-abi` runs the `tests/extern_abi_gate/` fixtures.
+CI runs both in `ci-fast-gates`, and the first again on arm64. It
 generalizes `scripts/cpr_declare_check.sh`, which checks `*_unboxed` only. It runs for the host,
 so a type whose width differs by target (`long` on Win64) is checked on the host only. On today's
 runtime it also enforces the `_Bool` rule mechanically.
