@@ -1,11 +1,12 @@
 module main
 
 # `\(_, n) -> n` takes two parameters; list_map applies it to one argument, a
-# pair. The program type-checks and aborts at run time without this diagnostic.
+# pair. The result type is unconstrained, so the call type-checks apart from
+# the lambda; the diagnostic is what rejects it.
 
-fn second_all(pairs: List (String, Int)) -> List Int =
-  list_map(\ (_, n) -> n, pairs)
+fn count_seconds(pairs: List (String, Int)) -> Int =
+  list_length(list_map(\ (_, n) -> n, pairs))
 #~^ ERROR
 
 fn main() -> Unit !{IO} =
-  print(to_string(second_all([("a", 1), ("b", 2)])))
+  print(to_string(count_seconds([("a", 1), ("b", 2)])))

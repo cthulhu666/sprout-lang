@@ -1138,16 +1138,16 @@ Lambda expressions are anonymous functions.
   Making this a *compile* error instead requires function types to carry their arity;
   that is a follow-up — see `BACKLOG.md`.
 - **A lambda written for a pair, passed where one argument arrives, is a compile error.**
-  When a call's callee is a name with a declared arity, a lambda argument has `n ≥ 2`
-  parameters, the callee's own parameter type for that argument is a function type with
-  `k` arrows where `1 ≤ k < n`, and the slot's first parameter type resolves to an
-  `n`-tuple, the compiler reports the lambda. A named callee can apply that parameter
-  with at most `k` arguments, so the lambda would abort when applied; this moves that
-  certain run-time abort to compile time. `list_map(\ (_, n) -> n, pairs)` over a list of
-  pairs is rejected, and `list_map(\p -> let (_, n) = p in n, pairs)` is the fix. A fold
-  step `\ (acc, x) -> …` is not reported even when `acc` is a pair: its slot has `k = n`.
-  Callees that are local bindings or other function-typed values keep the run-time check
-  above.
+  When a call's callee is a name with a declared arity, a lambda the user wrote has
+  `n ≥ 2` parameters, the callee's own parameter type for that argument is a function type
+  with exactly one arrow, and the slot's parameter type resolves to an `n`-tuple, the
+  compiler rejects the lambda. A callee that applies that parameter does so with one
+  argument, which aborts. `list_map(\ (_, n) -> n, pairs)` over a list of pairs is rejected,
+  and `list_map(\p -> let (_, n) = p in n, pairs)` is the fix. A callee that only stores or
+  returns the parameter is rejected too, since the rule reads the callee's declared type,
+  not its body. A fold step `\ (acc, x) -> …` is not rejected even when `acc` is a pair: its slot
+  has two arrows. Callees that are local bindings or other function-typed values keep the
+  run-time check above.
 
 **Placeholder partial application.** A bare `_` in a call-argument position is a
 *hole*. A call containing one or more holes desugars, at parse time, to a lambda
