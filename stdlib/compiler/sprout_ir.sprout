@@ -788,6 +788,18 @@ export type GlobalInit (..) =
 # Sprout's value encoding is i64-uniform (Bool/Int/String/heap-ptr all i64).
 export type IRGlobalDecl (..) = IRGlobalDecl String String GlobalInit
 
+# How one `extern fn` parameter or result crosses to C (docs/extern-c-abi-v0.md §4.2).
+# `CInt` is a width of 8, 16 or 32 and a signed flag; `CVoid` is a result only.
+export type CClass (..) =
+  | CI64
+  | CDouble
+  | CFloat
+  | CInt Int Bool
+  | CVoid
+
+# An extern's C classes: one per parameter, and the result.
+export type ExternAbi (..) = (params: List CClass, result: CClass)
+
 # IRProgram <functions> <globals> <ctor-registrations> <externs>
 # - functions: user fns + any synthesized fns (e.g. __sprout_init_globals).
 # - globals: top-level let declarations (PR 5).  Emitted to the module header
@@ -795,10 +807,9 @@ export type IRGlobalDecl (..) = IRGlobalDecl String String GlobalInit
 #   emit a `call void @__sprout_init_globals()` at the C-main entry.
 # - ctor-registrations: consumed by ir_lowering.lower_program to emit
 #   @sprout_register_ctor calls at the top of @main, before any user code runs.
-# - externs: list of (name, arity) for user `extern fn` decls (PR 14).
-#   Emitted as `declare i64 @<name>(i64, …)` in the module header.  Sprout's
-#   i64-uniform encoding means we only need the arity.
-export type IRProgram (..) = IRProgram(List IRFunction) (List IRGlobalDecl) (List CtorReg) (List (String, Int))
+# - externs: list of (name, ExternAbi) for user `extern fn` decls (PR 14).
+#   ir_lowering writes each `declare` from its classes and converts each call to it.
+export type IRProgram (..) = IRProgram(List IRFunction) (List IRGlobalDecl) (List CtorReg) (List (String, ExternAbi))
 
 # ---------------------------------------------------------------------------
 # Pretty printer (for diagnostics / tests).

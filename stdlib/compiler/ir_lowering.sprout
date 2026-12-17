@@ -159,7 +159,8 @@ fn lower_memset(ptr: String, bytes: Int) -> String =
 fn frame_slot_ptr(frame: String, i: Int) -> String =
   frame ++ "$" ++ int_to_string(i)
 
-fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
+fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int), call_attr: String,
+             abis: Dict String sprout_ir.ExternAbi) -> String =
   match op with
   | sprout_ir.IRConst name n -> "  " ++ name ++ " = add i64 0, " ++ int_to_string(n)
   | sprout_ir.IRRet name -> "  ret " ++ ret_ty ++ " " ++ name
@@ -234,7 +235,9 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
   | sprout_ir.IRCondBr cond t e -> "  br i1 " ++ cond ++ ", label %" ++ t ++ ", label %" ++ e
   | sprout_ir.IRPhi r ty pairs -> "  " ++ r ++ " = phi " ++ ty ++ " " ++ lower_phi_pairs(pairs)
   | sprout_ir.IRCall r _kind fname args ->
-      "  " ++ r ++ " = call i64 @" ++ fname ++ "(" ++ lower_call_args(args) ++ ")" ++ call_attr
+      match dict_get(fname, abis) with
+      | Just abi -> lower_extern_call(r, fname, args, abi, call_attr)
+      | Nothing -> "  " ++ r ++ " = call i64 @" ++ fname ++ "(" ++ lower_call_args(args) ++ ")" ++ call_attr
   # CPR call, split into tag (low word) and payload (high word); the <tag>$st/$hi
   # SSAs exist only here. The callee is a C `_unboxed` extern declared in
   # ir_header(), or a Sprout CPR worker (IRRetUnboxed2). Both return i128 because
@@ -543,30 +546,33 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
 # cost O(ops * text) bytes: a 13k-op function (one long list literal) reached 2 GB
 # of transient string churn, which the allocator never returns to the OS.
 fn lower_ops_parts(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int),
-                   call_attr: String, acc: List String) -> List String =
+                   call_attr: String, abis: Dict String sprout_ir.ExternAbi, acc: List String) -> List String =
   match ops with
   | Nil -> acc
   | Cons op rest ->
-      lower_ops_parts(rest, ret_ty, str_table, call_attr,
-                      Cons("\n", Cons(lower_op(op, ret_ty, str_table, call_attr), acc)))
+      lower_ops_parts(rest, ret_ty, str_table, call_attr, abis,
+                      Cons("\n", Cons(lower_op(op, ret_ty, str_table, call_attr, abis), acc)))
 
-fn lower_ops(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
-  string_concat_many(list_reverse(lower_ops_parts(ops, ret_ty, str_table, call_attr, Nil)))
+fn lower_ops(ops: List sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, Int), call_attr: String,
+             abis: Dict String sprout_ir.ExternAbi) -> String =
+  string_concat_many(list_reverse(lower_ops_parts(ops, ret_ty, str_table, call_attr, abis, Nil)))
 
-fn lower_block(b: sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
+fn lower_block(b: sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int), call_attr: String,
+               abis: Dict String sprout_ir.ExternAbi) -> String =
   match b with
-  | sprout_ir.IRBlock label ops -> label ++ ":\n" ++ lower_ops(ops, ret_ty, str_table, call_attr)
+  | sprout_ir.IRBlock label ops -> label ++ ":\n" ++ lower_ops(ops, ret_ty, str_table, call_attr, abis)
 
 fn lower_blocks_parts(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int),
-                      call_attr: String, acc: List String) -> List String =
+                      call_attr: String, abis: Dict String sprout_ir.ExternAbi, acc: List String) -> List String =
   match bs with
   | Nil -> acc
   | Cons b rest ->
-      lower_blocks_parts(rest, ret_ty, str_table, call_attr,
-                         Cons(lower_block(b, ret_ty, str_table, call_attr), acc))
+      lower_blocks_parts(rest, ret_ty, str_table, call_attr, abis,
+                         Cons(lower_block(b, ret_ty, str_table, call_attr, abis), acc))
 
-fn lower_blocks(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int), call_attr: String) -> String =
-  string_concat_many(list_reverse(lower_blocks_parts(bs, ret_ty, str_table, call_attr, Nil)))
+fn lower_blocks(bs: List sprout_ir.IRBlock, ret_ty: String, str_table: Dict String (String, Int), call_attr: String,
+                abis: Dict String sprout_ir.ExternAbi) -> String =
+  string_concat_many(list_reverse(lower_blocks_parts(bs, ret_ty, str_table, call_attr, abis, Nil)))
 
 # Emit `alloca` + `store` for each TCO param slot, with no trailing newline.
 fn lower_tco_entry_slots(slots: List (String, String, String)) -> String =
@@ -630,11 +636,16 @@ fn lower_params(params: List (String, sprout_ir.IRType)) -> String =
   | [(p, _)] -> "i64 " ++ sprout_ir.param_ssa(p)
   | Cons (p, _) rest -> "i64 " ++ sprout_ir.param_ssa(p) ++ ", " ++ lower_params(rest)
 
+# `lower_fn_with_table` is for a function that calls no declared extern.
 export fn lower_fn_with_table(f: sprout_ir.IRFunction, fn_table: Dict String (String, Int)) -> String =
+  lower_fn_with_abis(f, fn_table, dict_empty())
+
+export fn lower_fn_with_abis(f: sprout_ir.IRFunction, fn_table: Dict String (String, Int),
+                             abis: Dict String sprout_ir.ExternAbi) -> String =
   match f with
   | sprout_ir.IRFunction name params ret_ty blocks ->
       "define " ++ ret_ty ++ " @" ++ name ++ "(" ++ lower_params(params) ++ ") {\n"
-        ++ lower_blocks(blocks, ret_ty, fn_table, direct_call_attr(blocks)) ++ "}\n"
+        ++ lower_blocks(blocks, ret_ty, fn_table, direct_call_attr(blocks), abis) ++ "}\n"
 
 # `noinline` on EVERY call of a function that carries a `musttail` one, the
 # musttail call included — inlining through it imports the partner's own calls,
@@ -649,10 +660,11 @@ fn is_tail_call_op(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRTailCall _ _ _ _ -> true
   | _ -> false
 
-fn lower_fn(f: sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int))) -> String =
+fn lower_fn(f: sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int)),
+            abis: Dict String sprout_ir.ExternAbi) -> String =
   match f with
   | sprout_ir.IRFunction name _ _ _ ->
-      lower_fn_with_table(f, fn_table_for(name, fn_tables))
+      lower_fn_with_abis(f, fn_table_for(name, fn_tables), abis)
 
 fn fn_table_for(name: String, fn_tables: Dict String (Dict String (String, Int))) -> Dict String (String, Int) =
   match dict_get(name, fn_tables) with
@@ -660,14 +672,15 @@ fn fn_table_for(name: String, fn_tables: Dict String (Dict String (String, Int))
   | Nothing -> dict_empty()
 
 fn lower_fns_parts(fns: List sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int)),
-                   acc: List String) -> List String =
+                   abis: Dict String sprout_ir.ExternAbi, acc: List String) -> List String =
   match fns with
   | Nil -> acc
   | Cons f rest ->
-      lower_fns_parts(rest, fn_tables, Cons("\n", Cons(lower_fn(f, fn_tables), acc)))
+      lower_fns_parts(rest, fn_tables, abis, Cons("\n", Cons(lower_fn(f, fn_tables, abis), acc)))
 
-fn lower_fns(fns: List sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int))) -> String =
-  string_concat_many(list_reverse(lower_fns_parts(fns, fn_tables, Nil)))
+fn lower_fns(fns: List sprout_ir.IRFunction, fn_tables: Dict String (Dict String (String, Int)),
+             abis: Dict String sprout_ir.ExternAbi) -> String =
+  string_concat_many(list_reverse(lower_fns_parts(fns, fn_tables, abis, Nil)))
 
 # One runtime symbol the header declares, and its `declare` line.
 type RuntimeDeclare = (name: String, text: String)
@@ -821,27 +834,68 @@ export fn ir_header() -> String =
 let extern_skip_names: Set String =
   set_from_list(list_append(["append"], list_map(\d -> d.name, runtime_declares)))
 
-# Emit `declare i64 @<name>(i64, …)` for each user `extern fn` once, skipping a
-# name in `defined` (a real define of an `extern fn` name is a typeclass-instance
-# pattern; the define wins) or in extern_skip_names. Sprout's i64-uniform
-# encoding means every parameter is i64 regardless of source type.
-export fn lower_extern_decls(externs: List (String, Int), defined: Set String) -> String =
+# The LLVM type a class has in a `declare` and at a call. Every class is `i64` until
+# the stage that gives it its own type.
+fn c_class_llvm_type(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CI64 -> "i64"
+  | _ -> "i64"
+
+# The comma-separated parameter types of a `declare`.
+fn declare_param_types(classes: List sprout_ir.CClass) -> String =
+  string.join(", ", list_map(c_class_llvm_type, classes))
+
+fn declare_text(name: String, abi: sprout_ir.ExternAbi) -> String =
+  "declare " ++ c_class_llvm_type(abi.result) ++ " @" ++ name ++ "(" ++ declare_param_types(abi.params) ++ ")\n"
+
+# Emit one `declare` for each user `extern fn`, skipping a name in `defined` (a real
+# define of an `extern fn` name is a typeclass-instance pattern; the define wins) or in
+# extern_skip_names, and a repeat of a name already declared.
+export fn lower_extern_decls(externs: List (String, sprout_ir.ExternAbi), defined: Set String) -> String =
   string_concat_many(list_reverse(lower_extern_decls_loop(externs, set_union(defined, extern_skip_names), Nil)))
 
-fn lower_extern_decls_loop(externs: List (String, Int), skip: Set String, acc: List String) -> List String =
+fn lower_extern_decls_loop(externs: List (String, sprout_ir.ExternAbi), skip: Set String,
+                           acc: List String) -> List String =
   match externs with
   | Nil -> acc
-  | Cons (name, arity) rest ->
+  | Cons (name, abi) rest ->
       if set_member(name, skip) then lower_extern_decls_loop(rest, skip, acc)
-      else lower_extern_decls_loop(rest, set_insert(name, skip),
-                                   Cons("declare i64 @" ++ name ++ "(" ++ i64_params(arity) ++ ")\n", acc))
-
+      else lower_extern_decls_loop(rest, set_insert(name, skip), Cons(declare_text(name, abi), acc))
 
 fn i64_params(arity: Int) -> String =
   if arity == 0 then "" else i64_params_loop(arity - 1, "i64")
 
 fn i64_params_loop(remaining: Int, acc: String) -> String =
   if remaining == 0 then acc else i64_params_loop(remaining - 1, acc ++ ", i64")
+
+# Each extern that lowering declares, by name: what the IRCall arm looks up to call it
+# with its C classes. A name in extern_skip_names keeps the header's `declare`, and a
+# name in `shadowed` is a Sprout define; neither is called as the extern.
+export fn extern_abi_table(externs: List (String, sprout_ir.ExternAbi),
+                           shadowed: Set String) -> Dict String sprout_ir.ExternAbi =
+  fold(add_extern_abi(_, _, skip), dict_empty(), externs)
+  where skip = set_union(shadowed, extern_skip_names)
+
+fn add_extern_abi(table: Dict String sprout_ir.ExternAbi, e: (String, sprout_ir.ExternAbi),
+                  skip: Set String) -> Dict String sprout_ir.ExternAbi =
+  match e with
+  | (name, abi) -> if set_member(name, skip) then table else dict_set(name, abi, table)
+
+# A call of a declared extern: each argument is passed in its class.
+fn lower_extern_call(r: String, fname: String, args: List String, abi: sprout_ir.ExternAbi,
+                     call_attr: String) -> String =
+  "  " ++ r ++ " = call " ++ c_class_llvm_type(abi.result) ++ " @" ++ fname ++ "(" ++
+    lower_extern_args(args, abi.params) ++ ")" ++ call_attr
+
+# An argument beyond the declared parameters is `i64`, as at any other call.
+fn lower_extern_args(args: List String, classes: List sprout_ir.CClass) -> String =
+  match args with
+  | Nil -> ""
+  | Cons a rest ->
+      match classes with
+      | Nil -> lower_call_args(args)
+      | Cons c cs ->
+          c_class_llvm_type(c) ++ " " ++ a ++ (if rest == Nil then "" else ", " ++ lower_extern_args(rest, cs))
 
 # ---------------------------------------------------------------------------
 # Ctor-registration global-string collection pre-pass.
@@ -1128,12 +1182,12 @@ export fn lower_program(prog: sprout_ir.IRProgram) -> String =
 fn lower_program_body(fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,
                       ctor_regs: List sprout_ir.CtorReg,
-                      externs: List (String, Int),
+                      externs: List (String, sprout_ir.ExternAbi),
                       str_globals_text: String,
                       fn_tables: Dict String (Dict String (String, Int))) -> String =
   ir_header() ++ extern_decls_text ++ str_globals_text ++ ctor_globals ++ let_globals_text ++
     (if str_globals_text == "" && ctor_globals == "" && let_globals_text == "" && extern_decls_text == "" then "" else "\n") ++
-    lower_fns(fns, fn_tables) ++ main_shim(ctor_regs, any_runtime_global(let_globals),
+    lower_fns(fns, fn_tables, extern_abi_table(externs, defined)) ++ main_shim(ctor_regs, any_runtime_global(let_globals),
                                             set_member("__sprout_user_main", defined) || returns_int,
                                             returns_int)
   where ctor_globals = collect_ctor_globals(ctor_regs)

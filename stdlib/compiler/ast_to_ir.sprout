@@ -7417,20 +7417,29 @@ export fn build_fn_arities(decls: List typed_ast.TypedDecl,
                    build_fn_arities(rest, adt_index, table))
       | _ -> build_fn_arities(rest, adt_index, table)
 
-# M3 PR 14: collect user `extern fn` declarations as (name, arity) pairs so
-# ir_lowering can emit a `declare i64 @<name>(i64, …)` line for each.  The
-# i64-uniform encoding means we only need the arity — parameter and return
-# types are all i64 in the IR codegen path.
-# A call-site intrinsic has no C symbol and no path emits a call to it, so it is left out.
-export fn collect_extern_decls(decls: List typed_ast.TypedDecl) -> List (String, Int) =
+# Each user `extern fn` as (name, ExternAbi), so ir_lowering can write its `declare` and
+# convert its calls. A call-site intrinsic has no C symbol and no path emits a call to it,
+# so it is left out.
+export fn collect_extern_decls(decls: List typed_ast.TypedDecl) -> List (String, sprout_ir.ExternAbi) =
   match decls with
   | Nil -> Nil
   | Cons d rest ->
       match d with
-      | typed_ast.TExternFnDecl name params _ _ ->
+      | typed_ast.TExternFnDecl name params eret _ ->
           if is_call_site_intrinsic(name) then collect_extern_decls(rest)
-          else Cons((name, list_length(params)), collect_extern_decls(rest))
+          else Cons((name, extern_abi_of(params, eret)), collect_extern_decls(rest))
       | _ -> collect_extern_decls(rest)
+
+# The C classes of an extern's parameters and result. Arity comes from the parameters.
+export fn extern_abi_of(params: List ast.Param, eret: Maybe ast.TypeExpr) -> sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = list_map(param_c_class, params), result = c_class_of(eret))
+
+fn param_c_class(p: ast.Param) -> sprout_ir.CClass =
+  match p with
+  | ast.Param _ ty _ -> c_class_of(ty)
+
+# One parameter or result type to its class: the single place the §4.2 rule lives.
+fn c_class_of(_ty: Maybe ast.TypeExpr) -> sprout_ir.CClass = sprout_ir.CI64
 
 # A call-site-directed intrinsic referenced as a VALUE.  There is no symbol to
 # forward to (see is_call_site_intrinsic), so the wrapper body cannot be the
