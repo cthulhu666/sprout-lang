@@ -12,9 +12,9 @@
 # declares it. A name with neither is skipped and counted. --require names a file of symbols
 # (one per line) that must end up checked, so a dropped --c file fails instead of skipping.
 #
-# Rules: parameter count equal; parameter types equal, `ptr` being `i64`; the result type
-# equal, `ptr` being `i64`, except Sprout `i8` against clang `i1` (C `_Bool`); on an `i8` or
-# `i16` parameter where clang writes signext/zeroext, the Sprout declare writes the same.
+# Rules: parameter count equal; parameter and result types equal, `ptr` being `i64`, and Sprout
+# `i8` matching clang `i1` (C `_Bool`; as a parameter it needs zeroext). On an `i8` or `i16`
+# parameter where clang writes signext/zeroext, the Sprout declare writes the same.
 set -euo pipefail
 
 usage() {
@@ -180,6 +180,10 @@ SPROUT_ABI_VERBOSE=$verbose perl -e '
     if (@sp != @cp) { $why = "parameter count " . scalar(@sp) . " vs " . scalar(@cp); }
     else {
       for my $i (0 .. $#sp) {
+        if (norm($sp[$i]) eq "i8" && norm($cp[$i]) eq "i1") {    # a C _Bool takes a zero-extended byte
+          next if ext($sp[$i]) eq "zeroext";
+          $why = "parameter " . ($i + 1) . ": a C _Bool parameter needs i8 zeroext"; last;
+        }
         if (norm($sp[$i]) ne norm($cp[$i])) { $why = "parameter " . ($i + 1) . ": " . norm($sp[$i]) . " vs " . norm($cp[$i]); last; }
         my $e = ext($cp[$i]);
         if ($e ne "" && norm($cp[$i]) =~ /^i(?:8|16)$/ && ext($sp[$i]) ne $e) {
