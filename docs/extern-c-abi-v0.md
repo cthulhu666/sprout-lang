@@ -179,9 +179,8 @@ Narrow arguments carry `signext`/`zeroext` on both the `declare` and the call. T
 attribute is left off on purpose: the caller truncates to `iw` and extends itself, which is
 correct whether or not the callee extended (§3.2).
 
-Call-site intrinsics (`to_double`, `double_sqrt`, the peeks and pokes, …) have no C symbol. They
-are dropped from the `declare` list, which today emits unused lines such as
-`declare i64 @double_sqrt(i64)`.
+Call-site intrinsics (`to_double`, `double_sqrt`, the peeks and pokes, …) have no C symbol, so
+they get no `declare`: `collect_extern_decls` skips every name `is_call_site_intrinsic` accepts.
 
 ### 4.4 Runtime
 
@@ -308,8 +307,6 @@ Removing the "every extern is `i64`" premise. What it rests on, each with a test
 - `windows-port-v0.md` §1.1 and `llvm-value-types-v0.md` §2: the uniform-`i64` claims gain the
   exception.
 - `foreign-memory-v0.md` §4.7 points here. `stdlib-reference.md` lists the new functions.
-- The T4 comment in `tests/stdlib/test_ir_codegen_range_and_intrinsics.spr` ("still declares
-  `@double_sqrt`").
 
 ## 8. Migration
 
