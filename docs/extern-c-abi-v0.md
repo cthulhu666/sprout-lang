@@ -231,9 +231,11 @@ Removing the "every extern is `i64`" premise. What it rests on, each with a test
    of `F32`.
 5. Lowering is the only place an extern's ABI is applied. Structural: `lower_op` converts every
    `IRCall` to a name in the dictionary, so no path can skip it.
-6. An extern name is never also a Sprout `define`. `lower_extern_decls` skips a defined name
-   today; with a class, that would pass the LLVM verifier with the wrong types, so the
-   dictionary drops a defined name too. Test: an instance method that shares an extern's name.
+6. A Sprout `fn` that shares an extern's name and signature wins, and its calls keep `i64`.
+   Calls converted for the extern would still pass the LLVM verifier, so both lowering paths
+   drop every `fn` name from the dictionary (`ast_to_ir.defined_fn_names` on the streaming
+   path). Instance methods and class wrappers lower to `__tc_*`/`__cm_*` and cannot collide.
+   Test: X13 in `test_ir_codegen_extern_abi.spr`.
 7. A name in `extern_skip_names` keeps the header's declaration. The header must agree with the
    class; the gate checks it for the runtime.
 
