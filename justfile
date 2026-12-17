@@ -1783,6 +1783,41 @@ cpr-declare-check: bootstrap-from-seed
     tests/smoke_shapes/01_noparam.spr > "$TMPD/shape.ll"
   bash scripts/cpr_declare_check.sh "$TMPD/shape.ll" runtime/sprout_runtime.c
 
+# Every `declare` the compiler emits for a runtime symbol must match clang's view of the C
+# function. The program imports each stdlib module that declares an `extern fn`, so the IR
+# declares them all; --require fails when a stdlib extern the runtime defines goes unchecked.
+# docs/gates.md §Extern ABI.
+[group('smoke')]
+extern-abi-check: bootstrap-from-seed
+  #!/usr/bin/env bash
+  set -euo pipefail
+  TMPD=$(mktemp -d /tmp/sprout_externabi_XXXXXX)
+  trap 'rm -rf "$TMPD"' EXIT
+  grep -rlE '^[[:space:]]*(export[[:space:]]+)?extern[[:space:]]+fn[[:space:]]' --include='*.sprout' stdlib \
+    | grep -v '^stdlib/prelude\.sprout$' | sort \
+    | sed -E 's/\.sprout$//; s#/#.#g' \
+    | awk '{ printf "import %s as m%d\n", $0, NR }' > "$TMPD/all_externs.spr"
+  echo 'fn main() -> Unit !{IO} = ()' >> "$TMPD/all_externs.spr"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$TMPD/all_externs.spr" > "$TMPD/all_externs.ll"
+  # Required: stdlib externs that a runtime file defines (global text symbols; Mach-O adds `_`).
+  find stdlib -name '*.sprout' -print0 \
+    | xargs -0 perl -ne 'print "$1\n" if /^\s*(?:export\s+)?extern\s+fn\s+([A-Za-z_]\w*)/' | sort -u > "$TMPD/stdlib_externs.txt"
+  : > "$TMPD/runtime_defs.raw"
+  for f in {{runtime_src}}; do
+    clang -c -O0 "$f" -o "$TMPD/rt.o"
+    nm -g "$TMPD/rt.o" | awk 'NF == 3 && $2 == "T" { print $3 }' >> "$TMPD/runtime_defs.raw"
+  done
+  sed -E 's/^_//' "$TMPD/runtime_defs.raw" | sort -u > "$TMPD/runtime_defs.txt"
+  comm -12 "$TMPD/stdlib_externs.txt" "$TMPD/runtime_defs.txt" > "$TMPD/required.txt"
+  c_args=()
+  for f in {{runtime_src}}; do c_args+=(--c "$f"); done
+  bash scripts/check_extern_abi.sh "$TMPD/all_externs.ll" "${c_args[@]}" --require "$TMPD/required.txt"
+
+# check_extern_abi.sh against tests/extern_abi_gate/: each reject fixture fails for its reason.
+[group('smoke')]
+test-check-extern-abi:
+  bash scripts/test_check_extern_abi.sh
+
 # Under whole-program linking a ctor tag the runtime names must be a constant, not a
 # lazy name lookup: in an inlined CPR read, and in the runtime's own ctor builders.
 [group('smoke')]
@@ -5265,6 +5300,8 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "linvec-smoke|linvec-smoke"
     "linear-reuse-smoke|linear-reuse-smoke"
     "cpr-declare-check|cpr-declare-check"
+    "extern-abi-check|extern-abi-check"
+    "test-check-extern-abi|test-check-extern-abi"
     "ctor-tag-fold-check|ctor-tag-fold-check"
     "opt-harness-check|opt-harness-check"
     "bundle-smoke|bundle-smoke"
@@ -5628,7 +5665,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."
