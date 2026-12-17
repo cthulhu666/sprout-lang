@@ -23,9 +23,10 @@ export wrap Buffer = Bytes
 
 # --- pointers ---
 
-# Typed `Ptr m a`. Left unannotated: an annotated top-level `let` with a type variable is not
-# generalized, so an annotation would pin `m` and `a` at the first use.
-export let null_ptr = Ptr(0)
+# Read-only, like `ptr_from_int`: a free `m` would grant `Mut` to any use. The pointee variable
+# has a long name because an annotated top-level `let` with a short one may not generalize, and
+# `test_foreign.spr` uses `null_ptr` at two pointee types.
+export let null_ptr: Ptr Const pointee = Ptr(0)
 
 export fn ptr_is_null(p: Ptr m a) -> Bool =
   ptr_to_int(p) == 0

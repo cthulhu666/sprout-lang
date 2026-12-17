@@ -4816,7 +4816,8 @@ fn foreign_chunk(fname: String) -> Maybe sprout_ir.MemChunk =
   | _ -> Nothing
 
 # A `stdlib.foreign` load `f(off, p)` or store `f(off, v, p)`: one IRLoad or IRStore, with the
-# arguments evaluated left to right (docs/foreign-memory-v0.md §4.2).
+# arguments evaluated left to right (docs/foreign-memory-v0.md §4.2). The name picks the op and
+# the arity must agree, so a load declared with store arity is an error, not a store.
 fn translate_foreign_call(fname: String, args: List typed_ast.TypedExpr,
                           params: List String, env: TxEnv, idx: Int,
                           cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
@@ -4829,25 +4830,29 @@ fn translate_foreign_call(fname: String, args: List typed_ast.TypedExpr,
   else
   match (foreign_chunk(fname), args) with
   | (Just chunk, [off, p]) ->
-      do
-        (oblocks, olbl, oops, off_name, idx1) <-
-          translate_expr(off, params, env, idx, cur_label, cur_ops, captures)
-        (pblocks, plbl, pops, p_name, idx2) <-
-          translate_expr(p, params, env, idx1, olbl, oops, captures)
-        Ok((list_append(oblocks, pblocks), plbl,
-            list_builder_add(sprout_ir.IRLoad(fresh_name(idx2), p_name, off_name, chunk), pops),
-            fresh_name(idx2), idx2 + 1))
+      if list_member(fname, source.foreign_load_names) then
+        do
+          (oblocks, olbl, oops, off_name, idx1) <-
+            translate_expr(off, params, env, idx, cur_label, cur_ops, captures)
+          (pblocks, plbl, pops, p_name, idx2) <-
+            translate_expr(p, params, env, idx1, olbl, oops, captures)
+          Ok((list_append(oblocks, pblocks), plbl,
+              list_builder_add(sprout_ir.IRLoad(fresh_name(idx2), p_name, off_name, chunk), pops),
+              fresh_name(idx2), idx2 + 1))
+      else Err("ast_to_ir: " ++ fname ++ " is not a load but was called with load arity (2)")
   | (Just chunk, [off, v, p]) ->
-      do
-        (oblocks, olbl, oops, off_name, idx1) <-
-          translate_expr(off, params, env, idx, cur_label, cur_ops, captures)
-        (vblocks, vlbl, vops, v_name, idx2) <-
-          translate_expr(v, params, env, idx1, olbl, oops, captures)
-        (pblocks, plbl, pops, p_name, idx3) <-
-          translate_expr(p, params, env, idx2, vlbl, vops, captures)
-        Ok((list_append(list_append(oblocks, vblocks), pblocks), plbl,
-            list_builder_add(sprout_ir.IRStore(fresh_name(idx3), p_name, off_name, v_name, chunk), pops),
-            fresh_name(idx3), idx3 + 1))
+      if list_member(fname, source.foreign_store_names) then
+        do
+          (oblocks, olbl, oops, off_name, idx1) <-
+            translate_expr(off, params, env, idx, cur_label, cur_ops, captures)
+          (vblocks, vlbl, vops, v_name, idx2) <-
+            translate_expr(v, params, env, idx1, olbl, oops, captures)
+          (pblocks, plbl, pops, p_name, idx3) <-
+            translate_expr(p, params, env, idx2, vlbl, vops, captures)
+          Ok((list_append(list_append(oblocks, vblocks), pblocks), plbl,
+              list_builder_add(sprout_ir.IRStore(fresh_name(idx3), p_name, off_name, v_name, chunk), pops),
+              fresh_name(idx3), idx3 + 1))
+      else Err("ast_to_ir: " ++ fname ++ " is not a store but was called with store arity (3)")
   | _ -> Err("ast_to_ir: " ++ fname ++ " has the wrong number of arguments")
 
 # `unsafe_copy(n, src, dst)` and `unsafe_fill(n, byte, p)`: one IRMemMove or IRMemSet, with the

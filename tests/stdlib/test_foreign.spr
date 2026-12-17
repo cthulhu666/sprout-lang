@@ -1,5 +1,5 @@
 import stdlib.test (TestState, new_state, assert_eq, assert_true, assert_false, summary)
-import stdlib.foreign (Mut, Ptr, null_ptr, ptr_is_null, ptr_add_bytes, cast_ptr, ptr_to_const, unsafe_ptr_to_mut, ptr_to_int, ptr_from_int, buffer_alloc, unsafe_with_ptr, unsafe_with_bytes_ptr, unsafe_bytes_create)
+import stdlib.foreign (Const, Mut, Ptr, null_ptr, ptr_is_null, ptr_add_bytes, cast_ptr, ptr_to_const, unsafe_ptr_to_mut, ptr_to_int, ptr_from_int, buffer_alloc, unsafe_with_ptr, unsafe_with_bytes_ptr, unsafe_bytes_create)
 import stdlib.bytes as bytes
 
 # Foreign memory loads, stores, bulk copy and fill, and the pointer helpers.
@@ -36,8 +36,8 @@ fn copy_nothing(p: Ptr Mut Unit) -> Unit !{IO} =
     ramp(8, p)
     unsafe_copy(0, p, ptr_add_bytes(4, p))
     unsafe_copy(-3, p, ptr_add_bytes(4, p))
-    unsafe_copy(0, null_ptr, null_ptr)
-    unsafe_copy(-1, null_ptr, null_ptr)
+    unsafe_copy(0, null_ptr, unsafe_ptr_to_mut(null_ptr))
+    unsafe_copy(-1, null_ptr, unsafe_ptr_to_mut(null_ptr))
 
 fn fill_bytes(p: Ptr Mut Unit) -> Unit !{IO} =
   do
@@ -48,8 +48,8 @@ fn fill_nothing(p: Ptr Mut Unit) -> Unit !{IO} =
   do
     unsafe_fill(0, 9, p)
     unsafe_fill(-2, 9, p)
-    unsafe_fill(0, 9, null_ptr)
-    unsafe_fill(-1, 9, null_ptr)
+    unsafe_fill(0, 9, unsafe_ptr_to_mut(null_ptr))
+    unsafe_fill(-1, 9, unsafe_ptr_to_mut(null_ptr))
 
 # Writes the byte `i` at offset `i`, for `n` bytes.
 fn ramp(n: Int, p: Ptr Mut Unit) -> Unit !{IO} =
@@ -189,6 +189,11 @@ fn widths(state: TestState, p: Ptr Mut Unit) -> Unit !{IO} =
     viewed <- unsafe_peek_u32(20, ptr_to_const(p))
     assert_eq(state, "ptr_to_const reads what the writable pointer wrote", viewed, 99)
 
+# `null_ptr` generalizes over its pointee: one binding, used at two types.
+fn null_int() -> Ptr Const Int = null_ptr
+
+fn null_string() -> Ptr Const String = null_ptr
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -196,6 +201,8 @@ fn main() -> Unit !{IO} =
     # --- pointer helpers ---
     assert_true(state, "null_ptr is null", ptr_is_null(null_ptr))
     assert_eq(state, "null_ptr is address 0", ptr_to_int(null_ptr), 0)
+    assert_true(state, "null_ptr is usable at two pointee types",
+      ptr_is_null(null_int()) && ptr_is_null(null_string()))
     assert_eq(state, "ptr_from_int round trips", ptr_to_int(ptr_from_int(4096)), 4096)
     assert_eq(state, "ptr_add_bytes adds", ptr_to_int(ptr_add_bytes(24, ptr_from_int(4096))), 4120)
     assert_eq(state, "ptr_add_bytes accepts a negative offset",
