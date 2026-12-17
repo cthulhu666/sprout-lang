@@ -765,6 +765,26 @@ Legend:
   `base64url_decode` already refuses this. `scram.salted_password` calls `base64_decode`, so
   tightening it is a behaviour change that needs approval first.
 
+- [ ] `P2` **`stdlib.foreign` stage 2: range-checked access on `Buffer`.** Stage 1 checks no
+  offset against a length. Add `buffer_get_u32(off, b) -> Maybe Int !{IO}` and the matching
+  stores, and `mem_from_address(len, p) -> Maybe Mem` as the one unchecked entry for memory C
+  owns. Written over the lend each access allocates a closure, so they need intrinsics of their
+  own: an `IRLoadWord` of `data` next to the access, which the adjacency rule allows
+  (`docs/compiler-internals.md`). `docs/foreign-memory-v0.md` §8.
+
+- [ ] `P3` **A linear lend closes pointer escape in `stdlib.foreign`.** `local` constrains the
+  closure, not the `Ptr` it receives, so an address can outlive `unsafe_with_ptr`'s callback.
+  A `borrowing` linear pointer token with no conversion to `Int` would keep it inside. Open:
+  whether an extern signature may take a `borrowing` parameter (passing the token to C needs it),
+  and how an offset pointer stays tied to the same borrow. Adds safe functions beside the
+  `unsafe_` ones. `docs/foreign-memory-v0.md` §8.
+
+- [ ] `P3` **`ByteBuf`, a pure linear byte buffer.** Pure Sprout output-building code (a base64
+  encoder) runs 22-55x slower than C: it cannot append to a buffer without allocating per piece,
+  and `MutVec` is `!{IO}`. A linear `ByteBuf` updated in place has a pure API, and extends to
+  writing at any index. The doc weighs it against four other options and recommends the
+  append-only 5.4 first, shaped for this: `docs/byte-buffer-v0.md` §5.1, §7. Not approved.
+
 ### 3) JSON Support
 
 - [ ] `P2` **Reimplement `json_stringify` in Sprout** once string/escaping primitives make that
@@ -2626,7 +2646,9 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   as `String` bodies and small vectors already are, removes both calls and the per-owner visit.
   It does not remove payload accounting: vectors still grow by `realloc` and `Builder` tables stay
   off-heap. Independent of the byte trigger; prerequisite for nothing. `docs/gc-byte-trigger-v0.md`
-  §4.6.
+  §4.6. **Constraint:** `stdlib.foreign` lends any `Bytes`' data to C, so the data must stay at a
+  stable address outside the slots, unless an overrun cannot reach a neighbouring header
+  (`docs/foreign-memory-v0.md` §4.9).
 - [ ] `P3` **macOS `free()` cost in `sprout_holes_sweep_buffers` grows with the batch.** On
   `http_log_middleware` (`bench/http_log_middleware/`, minors on) GC time is 241 ms on master and
   354 ms at the 1 MiB base, in 49,846 and 5,961 collections. With minors off the sweep is 158 ms on
@@ -3325,6 +3347,14 @@ acting.
   its parameter type would become the hidden type; the program is now rejected and the helper
   must move into the arm or to the top level. Fix: generalize a `let` whose initializer is a
   syntactic value, with the value restriction.
+- [ ] `P3` **An annotated top-level `let` with a type variable may not generalize.** `let e: List
+  m = []` then `list_length(Cons(1, e)) + list_length(Cons("x", e))` fails "Type mismatch: String
+  vs Int", though spec §5.2 applies the annotation before generalization and `[]` is a syntactic
+  value. It depends on the variable's name: `a`, `f`, `w`, `x` generalize; `b`, `c`, `k`, `m`, `r`,
+  `s`, `t` do not. `let_annotation_type` seeds the annotation's variables by name (`tyvar_id`), and
+  `finish_let_decl` generalizes against `env_ftv`; which entry of `env_ftv` collides is not found.
+  An unannotated `let e = []` generalizes, so the cost is one polymorphic constant left
+  unannotated (`stdlib.foreign.null_ptr`). A wrong-looking error, no unsoundness seen.
 - [ ] `P3` **In a recursive group, a parameter another member pins is called generic.** In
   `fn a_fn(n: Int, x) = … Just(x) == Just(x) … b_fn(n - 1, x)`, `b_fn`'s `y == 3` makes `x` an
   `Int`, yet `resolve` asks for an annotation and a `where`. Each member's post-pass and

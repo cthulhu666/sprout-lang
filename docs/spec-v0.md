@@ -496,7 +496,17 @@ modules may reach it:
 
 Privacy does not stop a module from declaring another module's private extern
 itself, with the same signature, and calling it. That is deliberate FFI, visible
-in the source. Gating the declaration is not part of this rule, except for `unsafe_pure` (§6).
+in the source. Gating the declaration is not part of this rule, except for `unsafe_pure` (§6),
+`double_sqrt` (§8.1.1) and the `stdlib.foreign` intrinsics. Those are compiler intrinsics lowered
+inline by name, so a declaration of one outside its module, with whatever signature, would be
+trusted: it is a compile error that names the declaring module. The `stdlib.foreign`
+intrinsics are the peeks (`unsafe_peek_*`), the pokes (`unsafe_poke_*`), `unsafe_copy`,
+`unsafe_fill` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on its
+declaration is a compile error whatever its signature says about `local`.
+
+Every extern argument and result is an `i64` at run time. On a 64-bit target that has a pointer's
+size and register class, so a `stdlib.foreign.Ptr` (a `wrap` of `Int`) crosses to C as a `void*`.
+32-bit targets are not supported. Nothing checks that the C function takes a pointer there.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no
