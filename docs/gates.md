@@ -556,7 +556,8 @@ file defines; clang errors on a name no header declares ("use of undeclared iden
 names are dropped and the probe recompiled. A name with no C side is skipped and counted. Rules:
 
 - parameter count equal, and parameter types equal with `ptr` read as `i64`;
-- result type equal, `ptr` read as `i64`, except Sprout `i8` against clang `i1` (C `_Bool`);
+- result type equal, `ptr` read as `i64`;
+- Sprout `i8` matches clang `i1` (C `_Bool`), as a result or as a parameter written `zeroext`;
 - on an `i8` or `i16` parameter where clang writes `signext` or `zeroext`, the Sprout declare
   writes the same one. No `void`-against-`i64` exception.
 
