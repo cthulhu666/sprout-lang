@@ -236,7 +236,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   `Ty.elab`, which `Program.ctorFields` and every signature and annotation rule read through.
   Patterns, constructors and `match` have judgment rules (`PatOk`, `HasType.ctor`,
   `HasType.matchE` over `ArmsTy`; 2c-1), but the soundness proof T2 still excludes ADTs
-  (`Expr.Surf`, `Decl.Surf`; 2c-4), and a lambda takes one parameter in the model. An unknown
+  (`Expr.Surf`, `Decl.Surf`; 2c-4b), and a lambda takes one parameter in the model. An unknown
   type name in a signature is refused by the bundler, though §5.6 calls that position
   unvalidated, so the generator never writes one. It is a `BACKLOG.md` entry. Written types are
   kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation that
@@ -465,7 +465,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `--plant compiler-unreachable`, with witnesses `useless-arm`, `all-useful-arms` and
        `two-matches`. Stage 2b is complete.
    - **2c: T2 over ADTs and match.** Judgment rules for constructors, patterns and `match`, then
-     the proof that a program the checker accepts has a derivation. Four PRs:
+     the proof that a program the checker accepts has a derivation. Five PRs:
      - ~~**2c-1.**~~ Landed. The judgment takes the program's `Table` (`Program.table`) where it
        took the variances; `Flows` still takes a `VTab`, read at `Table.variance`, and
        `Table.variance_empty` ties the old all-`inv` table to `{}`, at which every T2 theorem is
@@ -490,11 +490,31 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        parameter. `checkTypes_wf`, `Table.WF.covariant`. `instantiate_field_leaf` (fresh
        variables only: an arbitrary arrow breaks canon), `infer_ctor_wf`, `checkPat_wf` (binder
        names are `Pat.vars p`), `bindPat_wf`/`_nf`, `elabTy_nf`. `inferArms_wf`, `matchE_wf`
-       take the scrutinee and bodies as premises (`InferWfAt`), which 2c-4 discharges. `Src`
+       take the scrutinee and bodies as premises (`InferWfAt`), which 2c-4b discharges. `Src`
        and `Surf` are unchanged.
-     - **2c-4.** Soundness: widen `Expr.Src`, `Expr.Surf`, `Ty.surf` and `Decl.Surf`; the new
-       cases of `infer_sound` (`.ctor`, a constructor callee, `.matchE`), with grounding stability
-       of `covers` and `unreachableAt`; `checkProgram_sound` at the real table.
+     - ~~**2c-4a.**~~ Landed (`MatchSound.lean`, below `InferSound`; `Src`, `Surf` and
+       `infer_sound` unchanged). `InferOkAt` (`infer_sound`'s conclusion without the `Src` and
+       `Surf` premises), `Table.WF.empty`, `Ty.app_of_field`, `infer_ctor_sound`,
+       `ctorArity_good` and `arityOk_full`, `checkPat_sound` (`PatOk` at every solving `θ`,
+       distinct binder names), `inferArms_sound` (`ArmsTy`), `matchE_sound` (`HasType.matchE`).
+       Grounding stability: `covers` and `unreachableAt` run on the zonked scrutinee type `st`,
+       whose unbound metavariables the judgment grounds. Every pattern fits `st` (`Pat.Fits`: the
+       shape of the pattern is one `st` has; `fits_of_patOk`, and `fits_zonk`, where
+       `exists_solves_with` grounds a metavariable to a type the pattern refuses), and then both
+       checks agree at `st` and `Ty.app θ st` (`covers_ref`, `unreachableAt_ref`; `CtorsNe` for a
+       leading catch-all). The arrow gap (`Ty.app` merges arrows through `mkArr`, `instTy` does
+       not) is a relation, `Ty.Ref`: an arrow refines to any arrow, and the checks never look
+       inside one.
+     - **2c-4b.** Soundness: widen `Expr.Surf`, `Ty.surf` and `Decl.Surf`; drop the `Src`
+       premise from `infer_sound` and its helpers (`inferPlainArgs_sound`, `inferLamArgs_sound`,
+       `inferTuple_sound`, `inferSteps_sound`), `checkBody_sound` and `infer_sound_run`/`_exists`.
+       Then delete `Expr.src_of_surf` with its mutual siblings `Expr.srcList_of_surf` and
+       `Expr.stepSrc_of_surf` (`InferHelpers.lean`), and the calls to it in `inferFnGroup_sound`
+       (`FnSound.lean`), `inferLet_sound` (`LetSound.lean`) and `runPlan_sound`
+       (`ProgramSound.lean`). No soundness lemma uses `infer_wp`, and `infer_sound` only threads
+       `Src`; `Expr.Src` stays the ADT-free premise of `infer_wp`. The `.ctor`, constructor-callee
+       and `.matchE` cases of `infer_sound` call `MatchSound.lean`; `checkProgram_sound` at the
+       real table; delete the four `_of_surf` "no types" lemmas in `ProgramSound.lean`.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
      type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads
