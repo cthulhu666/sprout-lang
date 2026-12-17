@@ -1,0 +1,9 @@
+module main
+
+fn apply_all(f: a -> b, xs: List a) -> List b = list_map(f, xs)
+
+fn sums(ts: List (Int, Int, Int)) -> List Int =
+  apply_all(\p -> let (x, y, z) = p in x + y + z, ts)
+
+fn main() -> Unit !{IO} =
+  print(to_string(sums([(1, 2, 3)])))

@@ -1,0 +1,7 @@
+module main
+
+fn second_all(pairs: List (String, Int)) -> List Int =
+  list_map(\p -> let (_, n) = p in n, pairs)
+
+fn main() -> Unit !{IO} =
+  print(to_string(second_all([("a", 1), ("b", 2)])))
