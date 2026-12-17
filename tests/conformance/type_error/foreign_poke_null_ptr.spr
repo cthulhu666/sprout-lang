@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (Ptr, null_ptr, ptr_add_bytes)
+
+# `null_ptr` is read-only, so an offset of it is too: a store through it needs
+# `unsafe_ptr_to_mut`, the one way to gain a capability.
+
+fn write(n: Int) -> Unit !{IO} =
+  unsafe_poke_8(0, 1, ptr_add_bytes(n, null_ptr))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

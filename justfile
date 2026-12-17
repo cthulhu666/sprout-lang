@@ -1847,7 +1847,24 @@ o2-codegen-smoke: bootstrap-from-seed
   if [[ $eff_v -ne 0 ]]; then
     echo "$eff_out" >&2; echo "o2-codegen-smoke: $EFFECTS at -O2: no passing verdict ($eff_v)" >&2; exit 1
   fi
-  echo "==> o2-codegen-smoke ✓ ($checked shapes, $EFFECTS run)"
+  # Foreign loads, stores, copy and fill run at -O2 too: the optimizer may reorder or merge the
+  # unaligned accesses, which a compile-only check cannot see. Output is compared byte for byte.
+  FOREIGN="tests/codegen_o2/foreign_roundtrip"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$FOREIGN.spr" \
+    > "$TMPD/foreign.ll" 2>"$TMPD/err" \
+    || { echo "o2-codegen-smoke: emit-IR failed for $FOREIGN.spr" >&2; cat "$TMPD/err" >&2; exit 1; }
+  clang "$TMPD/foreign.ll" {{runtime_src}} -O2 {{clang_extra}} -o "$TMPD/foreign" 2>"$TMPD/err" \
+    || { echo "o2-codegen-smoke: clang -O2 failed for $FOREIGN.spr" >&2; cat "$TMPD/err" >&2; exit 1; }
+  for_rc=0
+  for_out=$(limited "$TEST_TO" "$TMPD/foreign" 2>&1) || for_rc=$?
+  if [[ $for_rc -ne 0 ]]; then
+    echo "$for_out" >&2; echo "o2-codegen-smoke: $FOREIGN.spr at -O2 exited $for_rc" >&2; exit 1
+  fi
+  if [[ "$for_out" != "$(cat "$FOREIGN.out")" ]]; then
+    echo "o2-codegen-smoke: $FOREIGN.spr at -O2 printed:" >&2; echo "$for_out" >&2
+    echo "expected ($FOREIGN.out):" >&2; cat "$FOREIGN.out" >&2; exit 1
+  fi
+  echo "==> o2-codegen-smoke ✓ ($checked shapes, $EFFECTS and $FOREIGN.spr run)"
 
 # What `just test` cannot see of `LinVec` (stdlib/linvec.sprout): its test at -O2, the same
 # test against copying writes, the out-of-range traps, that a set allocates nothing and builds

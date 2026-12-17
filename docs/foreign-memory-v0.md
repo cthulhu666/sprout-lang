@@ -105,7 +105,9 @@ neither build one from a `Bytes` nor unwrap it without a copy (§4.6). None deri
 stores, `unsafe_copy`'s destination and `unsafe_fill` take `Ptr Mut a`. A `Ptr Mut` comes only
 from a `Buffer` lend, from `unsafe_bytes_create`, from an extern whose declared type says `Mut`,
 or from the explicit `unsafe_ptr_to_mut`, so every write to memory Sprout did not mark writable
-greps to one name. Rust (`*const T`, `*mut T`, `cast_mut`) and Swift (`UnsafeRawPointer`,
+greps to one name. An extern whose return type leaves `m` free grants both capabilities, so an
+extern author writes `Mut` or `Const` explicitly; `null_ptr` is `Ptr Const a` for that reason.
+Rust (`*const T`, `*mut T`, `cast_mut`) and Swift (`UnsafeRawPointer`,
 `UnsafeMutableRawPointer(mutating:)`) split pointers the same way. C can still cast `const` away;
 no FFI checks that.
 
@@ -113,9 +115,8 @@ The pointer or buffer comes last in every operation (docs/guidelines.md §6), so
 `p |> unsafe_peek_u32(16)` reads.
 
 **Pointers.** Total, pure helpers:
-- `null_ptr: Ptr m a`, `ptr_is_null(p)`, `ptr_to_int(p)`; `null_ptr` is left unannotated in the
-  source, since an annotated top-level `let` with a type variable is not always generalized (a
-  `BACKLOG.md` entry);
+- `null_ptr: Ptr Const a`, `ptr_is_null(p)`, `ptr_to_int(p)`; `null_ptr` is read-only, so a store
+  through it needs `unsafe_ptr_to_mut`;
 - `ptr_from_int(n) -> Ptr Const a`: an address from C or arithmetic is read-only until a
   declaration or `unsafe_ptr_to_mut` says otherwise;
 - `ptr_add_bytes(n, p: Ptr m a) -> Ptr m b` and `cast_ptr(p: Ptr m a) -> Ptr m b` keep `m`, and

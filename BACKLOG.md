@@ -3353,8 +3353,9 @@ acting.
   value. It depends on the variable's name: `a`, `f`, `w`, `x` generalize; `b`, `c`, `k`, `m`, `r`,
   `s`, `t` do not. `let_annotation_type` seeds the annotation's variables by name (`tyvar_id`), and
   `finish_let_decl` generalizes against `env_ftv`; which entry of `env_ftv` collides is not found.
-  An unannotated `let e = []` generalizes, so the cost is one polymorphic constant left
-  unannotated (`stdlib.foreign.null_ptr`). A wrong-looking error, no unsoundness seen.
+  An unannotated `let e = []` generalizes, but then a free `m` in `Ptr m a` grants `Mut`:
+  `stdlib.foreign.null_ptr` is annotated `Ptr Const pointee`, a name that generalized where `a`
+  did not in one importer. A wrong-looking error, no unsoundness seen.
 - [ ] `P3` **In a recursive group, a parameter another member pins is called generic.** In
   `fn a_fn(n: Int, x) = … Just(x) == Just(x) … b_fn(n - 1, x)`, `b_fn`'s `y == 3` makes `x` an
   `Int`, yet `resolve` asks for an annotation and a `where`. Each member's post-pass and

@@ -173,4 +173,17 @@ fn main() -> Unit !{IO} =
     lv <- translated_err_contains(lend_value_src, "unsafe_lend_bytes")
     assert_true(state, "L2a: the lend cannot be used as a first-class value", lv)
 
+    # --- a name and its arity must agree: a load takes (off, p), a store (off, v, p) ---
+    let swap_decls = "wrap Ptr a = Int\n\nextern fn unsafe_peek_u32(off: Int, v: Int, p: Ptr a) -> Int !{IO}\nextern fn unsafe_poke_8(off: Int, p: Ptr a) -> Unit !{IO}\n\n"
+    let load_as_store = swap_decls ++ "fn rd(p: Ptr Int) -> Int !{IO} =\n  unsafe_peek_u32(0, 1, p)\n"
+    las <- translated_err_contains(load_as_store, "unsafe_peek_u32")
+    assert_true(state, "A1a: a load name with store arity is an error", las)
+    las2 <- translated_ok_contains(load_as_store, "store i32")
+    assert_false(state, "A1b: a load name with store arity emits no store", las2)
+    let store_as_load = swap_decls ++ "fn wr(p: Ptr Int) -> Unit !{IO} =\n  unsafe_poke_8(0, p)\n"
+    sal <- translated_err_contains(store_as_load, "unsafe_poke_8")
+    assert_true(state, "A2a: a store name with load arity is an error", sal)
+    sal2 <- translated_ok_contains(store_as_load, "load i8")
+    assert_false(state, "A2b: a store name with load arity emits no load", sal2)
+
     summary(state)

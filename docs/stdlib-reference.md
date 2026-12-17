@@ -304,7 +304,8 @@ Design: [foreign-memory-v0.md](foreign-memory-v0.md).
 - `Mut`, `Const` — capability markers. Abstract: no importer builds a value.
 - `Ptr m a` — an address, an `Int` at run time. `m` is `Mut` or `Const`; `a` names the pointee
   and is not checked. Abstract. `Buffer` — mutable bytes owned by the GC. Abstract.
-- `null_ptr`, `ptr_is_null(p)`, `ptr_to_int(p)`, `ptr_from_int(n) -> Ptr Const a`
+- `null_ptr: Ptr Const a`, `ptr_is_null(p)`, `ptr_to_int(p)`, `ptr_from_int(n) -> Ptr Const a`.
+  An extern whose return type leaves `m` free grants both capabilities: write `Mut` or `Const`.
 - `ptr_add_bytes(n, p) -> Ptr m b`, `cast_ptr(p) -> Ptr m b` — keep `m`.
 - `ptr_to_const(p) -> Ptr Const a`; `unsafe_ptr_to_mut(p) -> Ptr Mut a`, the one way to gain a
   capability.
