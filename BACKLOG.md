@@ -232,6 +232,13 @@ Legend:
   headerless file defining `fn to_double`/`fn double_to_bits` has its call sites
   silently lowered to the intrinsic, body ignored, no error at any stage. A parameter or local with
   such a name is not affected: it wins. `docs/bitwise-int-ops-v0.md` §8.1.
+- [ ] `P3` **A headerless file's own type named like a primitive is read as the primitive.** With
+  no `module` header, `type Double = | D String` stays the bare name `Double` in a `TypeExpr`, so
+  every reader of written types takes it for the primitive: `ast_to_ir.c_class_of` passes such a
+  parameter to C as a `double` (a heap handle in an FP register), and `type_kind.prim_code`
+  feeds `cpr_result_lowerable_typeexpr` and `scalar_copies.add_creator`. Rooting reads inferred
+  types and is unaffected. Fix: reject a user type named like a primitive, or qualify a
+  headerless file's types.
 - [ ] `P3` **Names the parser writes are captured by a module's own declaration or a local.**
   List and dict literals, list patterns and `>>`/`<<` use bare `Cons`, `Nil`, `dict_empty`,
   `dict_set`, `rcompose`, `lcompose` (spec §3.1; `own_cons_captures_list_literal.spr`). Writing
