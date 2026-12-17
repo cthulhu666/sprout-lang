@@ -1,13 +1,14 @@
 module main
 
 # A three-parameter lambda against a slot that receives one 3-tuple, through a
-# user function with a declared one-arrow parameter.
+# user function with a declared one-arrow parameter. The result type is
+# unconstrained, so only the lambda-pair diagnostic rejects the call.
 
 fn apply_all(f: a -> b, xs: List a) -> List b = list_map(f, xs)
 
-fn sums(ts: List (Int, Int, Int)) -> List Int =
-  apply_all(\ (x, y, z) -> x + y + z, ts)
+fn count_thirds(ts: List (Int, Int, Int)) -> Int =
+  list_length(apply_all(\ (_, _, z) -> z, ts))
 #~^ ERROR
 
 fn main() -> Unit !{IO} =
-  print(to_string(sums([(1, 2, 3)])))
+  print(to_string(count_thirds([(1, 2, 3)])))

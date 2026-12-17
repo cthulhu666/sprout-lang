@@ -1,7 +1,7 @@
 module main
 
-fn second_all(pairs: List (String, Int)) -> List Int =
-  list_map(\p -> let (_, n) = p in n, pairs)
+fn count_seconds(pairs: List (String, Int)) -> Int =
+  list_length(list_map(\p -> let (_, n) = p in n, pairs))
 
 fn main() -> Unit !{IO} =
-  print(to_string(second_all([("a", 1), ("b", 2)])))
+  print(to_string(count_seconds([("a", 1), ("b", 2)])))
