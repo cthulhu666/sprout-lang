@@ -34,7 +34,7 @@ fn main() -> Unit !{IO} =
   do
     made <- unsafe_bytes_create(4096, populate)
     total <- unsafe_with_bytes_ptr(\p -> sum(p, 0, 100, 0, 0.0), made)
-    moved <- unsafe_with_bytes_ptr(\p -> unsafe_peek_u32(2064, p), made)
+    moved <- unsafe_with_bytes_ptr(\p -> unsafe_peek_u32(2068, p), made)
     filled <- unsafe_with_bytes_ptr(\p -> unsafe_peek_u8(2055, p), made)
     print(to_string(total))
     print(to_string(moved))
