@@ -1,8 +1,12 @@
 # Patterns in lambda parameters — design (v0)
 
-Status: **parked, unapproved.** Only the §8 tuple-slot diagnostic is being built, on its
-own: it changes no syntax and keeps options A and B open, since both need the §4 test.
-Spec §5.3 says a lambda parameter is a name; option A would change that rule.
+Status: **parked, unapproved.** The §8 tuple-slot diagnostic is built on its own, in the
+k = 1 form of §4 (spec §5.3): it changes no syntax and keeps options A and B open, since
+both need the §4 test. Spec §5.3 says a lambda parameter is a name; option A would change
+that rule.
+
+§1 describes the language before that diagnostic, which now rejects the `list_map` case
+at the lambda when the callee is a named function.
 
 ## 1. Problem
 
@@ -22,8 +26,9 @@ let pairs = [("a", 1), ("b", 2)]
 If nothing later forces the type, the program compiles and **aborts at run time**:
 `list_map` applies the lambda to one argument, and a function value's argument count is
 checked when it is applied (§5.3, "Applying a function-typed value is checked at run
-time"): `runtime error: this function value expects 2 arguments, got 1`. Either way the
-report is far from the lambda.
+time"): `runtime error: this function value expects 2 arguments, got 1 — if it returns a
+function, apply the rest in a separate call, as f(…)(…)`. Its hint points the wrong way for
+this mistake. Either way the report is far from the lambda.
 
 Today's workaround binds a name and destructures it in the body:
 
@@ -97,16 +102,21 @@ not fire on a fold whose accumulator is a pair: `list_fold(\(acc, t) -> …, (Ni
 (`unifier.sprout`, `variance.sprout`, `cse_census.sprout`). There the slot is
 `b -> a -> b` with `b` a pair. That has two arrows, so two parameters are right.
 
-The condition. A lambda with n ≥ 2 parameters is in argument position, and:
-- the callee's **declared** parameter type has k < n arrows on its spine, counted before
-  substitution (`list_map`'s `a -> b` has one); and
-- the first of those k parameter types, after substitution, is an n-tuple.
+The condition. A lambda the user wrote, with n ≥ 2 parameters, is an argument to a named
+callee with a declared arity, and:
+- the callee's **declared** parameter type has exactly one arrow (k = 1), counted after
+  `type alias` expansion and before substitution (`list_map`'s `a -> b`); and
+- that arrow's parameter type, after substitution, is an n-tuple.
 
-The callee then applies the lambda to k arguments, and §5.3's run-time check aborts. The
-one exception is a callee that never applies its parameter and only hands it back
-(`fn keep(f: a -> b) -> a -> b = f`), so a caller can later apply it to n arguments.
-Under the condition, that also needs `a` to be an n-tuple. This design treats it as
-negligible and lists it under compatibility (§10).
+A callee that applies the lambda then passes one argument, and §5.3's run-time check
+aborts. The exception is a callee that lets the lambda escape unapplied: it returns it
+(`fn keep(f: a -> b) -> a -> b = f`), stores it in a list, record or constructor, or
+passes it on. A caller can later apply it to n arguments, and it runs. The rule reads the
+callee's type, not its body, so it rejects those programs too. The repo and its known
+downstream code have none; §10 lists the case.
+
+A slot with k ≥ 2 arrows and n > k parameters also aborts when applied, but no single
+tuple explains it, so the built diagnostic leaves it to the type checker's own errors.
 
 ## 5. Options
 
@@ -119,7 +129,8 @@ list_fold(\(acc, (_, n)) -> acc + n, 0, pairs)  # a name, then a pair
 list_map(\(Shape x f) -> f(x), shapes)          # a constructor with fields
 ```
 
-The slot's grammar:
+The slot's grammar. A mode keyword (`borrowing`, `once`, `local`) is read first, as today;
+what follows it must be a binder (§6). Then:
 - A bare identifier followed by `,`, `)` or `:` is a **binder**, as today, in any case.
   `\(Ok) -> Ok + 1` keeps shadowing `Ok` (§5.3; `tests/stdlib/test_ctor_shadowed_by_param.spr`).
 - Anything else is a pattern: one that starts with `(`, or a constructor applied to fields.
@@ -196,9 +207,10 @@ Pro: no grammar change. Con: the workaround stays, at every use.
 - **A pattern that can fail**, at the pattern:
   `a lambda parameter pattern must always match, and this one does not match \`Nothing\`.
   Take a name and match on it in the body`.
-- **The tuple-slot condition (§4)**, at the lambda:
-  `this lambda takes 2 parameters, but list_map applies it to one pair. To take the pair
-  apart, write \((a, b)) -> …`.
+- **The tuple-slot condition (§4)**, at the lambda. As built, it suggests today's form:
+  `this lambda takes 2 parameters, but 'list_map' calls it with one 2-tuple. To unpack the
+  tuple, take one name: \p -> let (_, n) = p in …`. When A lands, the suggestion becomes
+  `\((_, n)) -> …`.
 
 ## 9. Later: lambda-case
 
@@ -211,11 +223,11 @@ own.
 
 - The pattern forms are parse errors today, and a bare identifier keeps its meaning, so no
   program that compiles today parses differently.
-- The §8 diagnostic rejects programs that compile today: those meeting §4. Each such
-  program aborts when the lambda is applied. A program that compiles and does not abort
-  is rejected only when:
+- The §8 diagnostic rejects programs that used to compile: those meeting §4. Each such
+  program aborts when the lambda is applied. A program that compiled and does not abort
+  is rejected when:
   - the lambda is never applied (for example, `list_map` over an empty list), or
-  - a callee hands the lambda back unapplied, as in §4.
+  - a callee lets the lambda escape unapplied, as in §4.
 - Migration is optional. The 26 workaround sites in §1 can move in the landing PR, or
   later.
 
@@ -238,7 +250,9 @@ own.
   always-match rule and the §8 diagnostic. §5.3's sentence "a parameter is not a
   pattern" becomes "a bare identifier parameter is a binder".
 - `formal/spec-snapshot/spec-5.1-5.4-decls-exprs.md` copies §5.3; update it alongside.
-  The Lean model has no `match` rule, and its lambda takes one name parameter
-  (`docs/lean-model-v0.md`). Pattern parameters stay outside it, as patterns do today.
+  The Lean model has patterns and `match` (`PatOk`, `HasType.matchE`), but its lambda takes
+  one name parameter (`docs/lean-model-v0.md`). A pattern parameter elaborates to a one-arm
+  `match` the model can already check; modelling the parameter form itself is part of
+  landing A.
 - `docs/idiomatic-sprout.md` §"Rules that surprise newcomers": replace the workaround
   with the new form.
