@@ -395,17 +395,43 @@ theorem lamParam_sound {Q : Ty → CState → Prop} {s : CState} {tab : Table} {
     rw [Ty.vars_eq_namedIn]
     simpa [hasNamed] using ‹¬hasNamed _ = true›)
 
-/-- `ctorArity` leaves the state alone. -/
-theorem ctorArity_sound {Q : PUnit → CState → Prop} {s : CState} {tab : Table} {f : Expr}
-    {n : Nat} (h : ∀ s', s' = s → Q ⟨⟩ s') : Wp (ctorArity tab f n) Q s := by
+/-- A call of a constructor passes exactly its field count: what `ctorArity` leaves. -/
+def CtorArityGood (tab : Table) (f : Expr) (n : Nat) : Prop :=
+  ∀ c ci, f = .ctor c → tab.ctor? c = some ci → ci.fields.length = n
+
+/-- `ctorArity` leaves the state alone, and what it accepts is `CtorArityGood`. -/
+theorem ctorArity_good {Q : PUnit → CState → Prop} {s : CState} {tab : Table} {f : Expr}
+    {n : Nat} (h : ∀ s', s' = s → CtorArityGood tab f n → Q ⟨⟩ s') :
+    Wp (ctorArity tab f n) Q s := by
   unfold ctorArity
   split
-  · split
-    · split
+  · rename_i c
+    split
+    · rename_i ci hci
+      split
       · exact Wp.reject' _ _
-      · exact Wp.pure' (h _ rfl)
-    · exact Wp.pure' (h _ rfl)
-  · exact Wp.pure' (h _ rfl)
+      · rename_i hk
+        refine Wp.pure' (h _ rfl ?_)
+        intro d ci' hd hci'
+        cases hd
+        rw [hci] at hci'
+        cases hci'
+        simpa using hk
+    · rename_i hci
+      refine Wp.pure' (h _ rfl ?_)
+      intro d ci' hd hci'
+      cases hd
+      rw [hci] at hci'
+      cases hci'
+  · rename_i hf
+    refine Wp.pure' (h _ rfl ?_)
+    intro d ci hd
+    exact absurd hd (hf d)
+
+/-- `ctorArity` leaves the state alone. -/
+theorem ctorArity_sound {Q : PUnit → CState → Prop} {s : CState} {tab : Table} {f : Expr}
+    {n : Nat} (h : ∀ s', s' = s → Q ⟨⟩ s') : Wp (ctorArity tab f n) Q s :=
+  ctorArity_good fun s' e _ => h s' e
 
 macro_rules
   | `(tactic| sound_step) => `(tactic| sleaf ctorArity_sound)
@@ -415,6 +441,29 @@ contradicts the judgment's `ArityOk`. -/
 def ArityGood (env : Env) (f : Expr) (n : Nat) : Prop :=
   ∀ x k, f = .var x → ((∃ t, env.lookup x = some (.fnMono k t)) ∨
     (∃ m t, env.lookup x = some (.fnPoly k m t))) → k = n
+
+/-- The `fn` half of `ArityOk`: the checker's arity test gives it under any grounding. -/
+theorem arityOk_fn_half (θ : Nat → Ty) {env : Env} {f : Expr} {n : Nat} (h : ArityGood env f n) :
+    ∀ x k sc, f = .var x → (Env.app θ env).lookup x = some (.fn k sc) → k = n := by
+  intro x k sc hfx hl
+  rw [Env.app_lookup] at hl
+  cases hb : env.lookup x with
+  | none => rw [hb] at hl; cases hl
+  | some b =>
+    rw [hb] at hl
+    cases b with
+    | mono t => cases hl
+    | poly m t => cases hl
+    | fnMono k' t =>
+      simp only [Option.map_some, Bind.app, Option.some.injEq, Binding.fn.injEq] at hl
+      obtain ⟨hk, _⟩ := hl
+      rw [← hk]
+      exact h x k' hfx (Or.inl ⟨t, hb⟩)
+    | fnPoly k' m t =>
+      simp only [Option.map_some, Bind.app, Option.some.injEq, Binding.fn.injEq] at hl
+      obtain ⟨hk, _⟩ := hl
+      rw [← hk]
+      exact h x k' hfx (Or.inr ⟨m, t, hb⟩)
 
 theorem arityCheck_sound {Q : PUnit → CState → Prop} {s : CState} {env : Env} {f : Expr}
     {n : Nat} (hs : s.WF)

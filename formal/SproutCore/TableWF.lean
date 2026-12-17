@@ -5,7 +5,7 @@ import SproutCore.Covers
 /-!
 # The table's invariants and their preservation (docs/lean-model-v0.md §9, 2c-3)
 
-What `infer_sound`'s constructor and `match` cases (2c-4) need from the checker's state and table,
+What `infer_sound`'s constructor and `match` cases (2c-4a, 2c-4b) need from the checker's state and table,
 proved without widening `Expr.Src`, `Expr.Surf`, `Ty.surf` or `Decl.Surf`.
 
 * `Table.WF tab`: the table `checkTypes` builds is well formed. Every field of every constructor
@@ -22,11 +22,11 @@ proved without widening `Expr.Src`, `Expr.Surf`, `Ty.surf` or `Decl.Surf`.
   binder names are `Pat.vars p`, in order. `bindPat_wf`, `bindPat_nf` keep the environment.
 * `inferArms_wf`, `matchE_wf`: the `match` case and its fold over the branches, taking the
   induction hypothesis of `infer` for the scrutinee and for each branch body as a premise
-  (`InferWfAt`), since the bodies are not `Src`. 2c-4 discharges it from the widened induction.
+  (`InferWfAt`), since the bodies are not `Src`. 2c-4b discharges it from the widened induction.
 * `elabTy_nf`: `elabTy` returns a named-free type, on `.adt` too.
 
 `Ty.skOf` and `Ty.SkLt` live here, not in `Ground.lean` where they were first needed: this file
-sits below `InferSound.lean`, so 2c-4's new cases of `infer_sound` may use it.
+sits below `InferSound.lean`, so 2c-4b's new cases of `infer_sound` may use it.
 -/
 
 namespace SproutCore
@@ -687,7 +687,7 @@ end
 /-- `infer`'s result at `e` as far as well-formedness goes, with the environment, the
 continuation and the state left open. The `Src`/`Surf` and `HasType` halves of `infer_sound`'s
 induction hypothesis are dropped: `inferArms_wf` and `matchE_wf` take this for the scrutinee and
-for each branch body, and 2c-4 derives it from the widened induction. -/
+for each branch body, and 2c-4b derives it from the widened induction. -/
 abbrev InferWfAt (rules : Rules) (e : Expr) : Prop :=
   ∀ {env : Env} {Q : Ty × Eff → CState → Prop} {s : CState}, s.WF → s.NF → Env.WF s.sz env →
     Env.NF env → (∀ t ε s', Ext s s' → s'.WF → Ty.WF s'.sz 0 t → t.NF → Q (t, ε) s') →
