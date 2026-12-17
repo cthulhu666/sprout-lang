@@ -100,6 +100,10 @@ fn main() -> Unit !{IO} =
     assert_true(state, "F2b: unsafe_peek_i16 sign-extends", sx2)
     call2 <- translated_ok_contains(i16_src, "call i64 @unsafe_peek_i16(")
     assert_false(state, "F2c: unsafe_peek_i16 is not called", call2)
+    decl2 <- translated_ok_contains(i16_src, "declare i64 @unsafe_peek_i16")
+    assert_false(state, "F2d: unsafe_peek_i16 gets no declare", decl2)
+    decl1 <- translated_ok_contains(u32_src, "declare i64 @unsafe_peek_u32")
+    assert_false(state, "F1g: unsafe_peek_u32 gets no declare", decl1)
 
     # float store: `fptrunc double to float`, `store float`
     let f32_src = decls ++ "fn wr(p: Ptr Int, v: Double) -> Unit !{IO} =\n  unsafe_poke_f32(8, v, p)\n"

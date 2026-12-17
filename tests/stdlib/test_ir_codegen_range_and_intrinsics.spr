@@ -162,8 +162,8 @@ fn main() -> Unit !{IO} =
 
     # ---------------------------------------------------------------------------
     # T4: `double_sqrt` is a call-site intrinsic: one `llvm.sqrt.f64`, no call to
-    # the extern symbol. lower_extern_decls still declares `@double_sqrt` (as for
-    # the other intrinsics), so only the CALL is asserted absent.
+    # the extern symbol, and so no `declare` for one. A call-site intrinsic has no C
+    # symbol, so none is declared; a real extern still is.
     let t4_decl = "extern fn double_sqrt(x: Double) -> Double\n\n"
     let t4_src = t4_decl ++ "fn root(x: Double) -> Double =\n  double_sqrt(x)\n"
     t4a <- translated_ok_contains(t4_src, "call double @llvm.sqrt.f64(double")
@@ -183,5 +183,22 @@ fn main() -> Unit !{IO} =
     assert_true(state, "T4e: double_sqrt(1.0, 2.0) is rejected by the checker", t4e)
     t4f <- translated_ok_contains("fn plain() -> Int =\n  1\n", "define i64 @plain")
     assert_true(state, "T4f: sanity, plain program still translates", t4f)
+    t4g <- translated_ok_contains(t4_src, "declare i64 @double_sqrt")
+    assert_false(state, "T4g: double_sqrt gets no declare", t4g)
+    t4h <- translated_ok_contains(t4_src, "@double_sqrt")
+    assert_false(state, "T4h: double_sqrt is not named in the IR at all", t4h)
+    let t4_real = "extern fn pr_probe_real(n: Int) -> Int\n\nfn use_real(n: Int) -> Int =\n  pr_probe_real(n)\n"
+    t4i <- translated_ok_contains(t4_real, "declare i64 @pr_probe_real(i64)")
+    assert_true(state, "T4i: a non-intrinsic extern is still declared", t4i)
+
+    # ---------------------------------------------------------------------------
+    # T5: the bits family and `to_double` are call-site intrinsics too: no declare.
+    let t5_src = "extern fn bit_and(a: Int, b: Int) -> Int\nextern fn to_double(n: Int) -> Double\n\nfn mask(a: Int, b: Int) -> Int =\n  bit_and(a, b)\n\nfn widen(n: Int) -> Double =\n  to_double(n)\n"
+    t5a <- translated_ok_contains(t5_src, "and i64")
+    assert_true(state, "T5a: bit_and lowers to an and instruction", t5a)
+    t5b <- translated_ok_contains(t5_src, "declare i64 @bit_and")
+    assert_false(state, "T5b: bit_and gets no declare", t5b)
+    t5c <- translated_ok_contains(t5_src, "declare i64 @to_double")
+    assert_false(state, "T5c: to_double gets no declare", t5c)
 
     summary(state)
