@@ -379,7 +379,7 @@ fn compile_reachable(prog: typed_ast.TypedProgram) ->
                 penv <- ast_to_ir.new_prog_env(decls, ctors)
                 let ret_i64 = ast_to_ir.build_ret_i64(decls)
                 let classified = ast_to_ir.classify_let_decls_ir(decls)
-                let externs = ast_to_ir.collect_extern_decls(decls)
+                let externs = ast_to_ir.collect_extern_decls(decls, penv.transparent)
                 match classified with
                 | (let_globals, runtime_lets) ->
                     do
@@ -394,9 +394,8 @@ fn compile_reachable(prog: typed_ast.TypedProgram) ->
                       roots_failed <- ref_new(false)
                       let alloc_summary = pair_first(summaries)
                       let mutual_eligible = pair_second(summaries)
-                      # The fns are not all lowered yet, so no name is known to be shadowed by a define.
                       let init_state = StreamState(0, str_acc_ref, bodies_acc_ref, set_empty(), false, false, alloc_summary, mutual_eligible, set_empty(), roots_failed,
-                                                     ir_lowering.extern_abi_table(externs, set_empty()))
+                                                     ir_lowering.extern_abi_table(externs, ast_to_ir.defined_fn_names(decls)))
                       match stream_decls(decls, penv, init_state) with
                       | Err msg -> Err(msg)
                       | Ok after_decls ->

@@ -1,0 +1,19 @@
+module main
+
+# An extern passed as a value reaches C through a synthesized wrapper that calls it with the
+# same conversions as a direct call.
+
+extern fn e2e_neg(x: Double) -> Double
+extern fn e2e_scale_n(x: Double, n: Int) -> Double
+
+fn twice(f: Double -> Double, x: Double) -> Double = f(f(x))
+
+fn show(x: Double) -> Unit !{IO} = print(double_to_string(x))
+
+fn apply2(f: Double -> Int -> Double, x: Double, n: Int) -> Double = f(x, n)
+
+fn main() -> Unit !{IO} =
+  do
+    show(twice(e2e_neg, 2.5))
+    list_each(show, list_map(e2e_neg, [1.5, 0.0 - 2.0, 0.25]))
+    show(apply2(e2e_scale_n, 1.5, 4))

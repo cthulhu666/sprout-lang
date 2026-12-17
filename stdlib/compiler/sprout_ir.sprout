@@ -788,7 +788,7 @@ export type GlobalInit (..) =
 # Sprout's value encoding is i64-uniform (Bool/Int/String/heap-ptr all i64).
 export type IRGlobalDecl (..) = IRGlobalDecl String String GlobalInit
 
-# How one `extern fn` parameter or result crosses to C (docs/extern-c-abi-v0.md §4.2).
+# How one `extern fn` parameter or result crosses to C.
 # `CInt` is a width of 8, 16 or 32 and a signed flag; `CVoid` is a result only.
 export type CClass (..) =
   | CI64

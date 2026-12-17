@@ -224,6 +224,15 @@ export fn scalar_of_type(table: TransparentTable, t: types.Type) -> Maybe Scalar
 export fn type_expr_is_non_heap_scalar(table: TransparentTable, te: ast.TypeExpr) -> Bool =
   is_just(scalar_of_type_expr(table, te))
 
+# True when `te` stands for the primitive Double itself, through any `wrap` or `type alias`.
+# A type named Double in another module is not it, and neither is `Vector Double`. Double is the
+# only primitive with no field code, so its repr is the empty-coded scalar.
+export fn type_expr_is_double(table: TransparentTable, te: ast.TypeExpr) -> Bool =
+  match type_expr_repr(table, te) with
+  | ReprScalar code -> code == ""
+  | ReprParam _ -> false
+  | ReprHeap _ -> false
+
 export fn type_is_non_heap_scalar(table: TransparentTable, t: types.Type) -> Bool =
   is_just(scalar_of_type(table, t))
 

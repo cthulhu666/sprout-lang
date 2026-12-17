@@ -1901,6 +1901,50 @@ o2-codegen-smoke: bootstrap-from-seed
   fi
   echo "==> o2-codegen-smoke ✓ ($checked shapes, $EFFECTS and $FOREIGN.spr run)"
 
+# C functions called through `extern fn` (docs/extern-c-abi-v0.md). Each tests/extern_abi/<name>.spr
+# is linked with <name>.c and the runtime, at -O0 and -O2, and its output must equal <name>.out
+# byte for byte. The -O2 binary also runs under SPROUT_GC_STRESS=1. A declaration that disagrees
+# with its C function passes the IR verifier and the registers often agree, so only a run shows it.
+[group('smoke')]
+extern-abi-e2e: bootstrap-from-seed
+  #!/usr/bin/env bash
+  set -euo pipefail
+  source scripts/test_lib.sh
+  TMPD=$(mktemp -d /tmp/sprout_abie2e_XXXXXX)
+  trap 'rm -rf "$TMPD"' EXIT
+  TEST_TO="$(test_timeout)" || exit 1
+  checked=0
+  for spr in tests/extern_abi/*.spr; do
+    [ -f "$spr" ] || continue
+    checked=$((checked + 1))
+    base="${spr%.spr}"
+    name="$(basename "$base")"
+    "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$spr" > "$TMPD/$name.ll" 2>"$TMPD/err" \
+      || { echo "extern-abi-e2e: emit-IR failed for $spr" >&2; cat "$TMPD/err" >&2; exit 1; }
+    csrc=()
+    [ -f "$base.c" ] && csrc=("$base.c")
+    for opt in -O0 -O2; do
+      clang "$TMPD/$name.ll" ${csrc[@]+"${csrc[@]}"} {{runtime_src}} "$opt" {{clang_extra}} -o "$TMPD/$name$opt" 2>"$TMPD/err" \
+        || { echo "extern-abi-e2e: clang $opt failed for $spr" >&2; cat "$TMPD/err" >&2; exit 1; }
+      rc=0
+      out=$(limited "$TEST_TO" "$TMPD/$name$opt" 2>&1) || rc=$?
+      if [[ $rc -ne 0 || "$out" != "$(cat "$base.out")" ]]; then
+        echo "extern-abi-e2e: $spr at $opt exited $rc and printed:" >&2; echo "$out" >&2
+        echo "expected ($base.out):" >&2; cat "$base.out" >&2; exit 1
+      fi
+    done
+    rc=0
+    out=$(SPROUT_GC_STRESS=1 limited "$TEST_TO" "$TMPD/$name-O2" 2>&1) || rc=$?
+    if [[ $rc -ne 0 || "$out" != "$(cat "$base.out")" ]]; then
+      echo "extern-abi-e2e: $spr under SPROUT_GC_STRESS=1 exited $rc and printed:" >&2; echo "$out" >&2
+      echo "expected ($base.out):" >&2; cat "$base.out" >&2; exit 1
+    fi
+  done
+  if (( checked == 0 )); then
+    echo "extern-abi-e2e: no fixtures matched — the glob is stale, not the tree empty" >&2; exit 1
+  fi
+  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress)"
+
 # What `just test` cannot see of `LinVec` (stdlib/linvec.sprout): its test at -O2, the same
 # test against copying writes, the out-of-range traps, that a set allocates nothing and builds
 # no closure, that a read compiles to a worker over `vector_get_unboxed`, the shape rules of
@@ -5301,6 +5345,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "linear-reuse-smoke|linear-reuse-smoke"
     "cpr-declare-check|cpr-declare-check"
     "extern-abi-check|extern-abi-check"
+    "extern-abi-e2e|extern-abi-e2e"
     "test-check-extern-abi|test-check-extern-abi"
     "ctor-tag-fold-check|ctor-tag-fold-check"
     "opt-harness-check|opt-harness-check"
@@ -5657,7 +5702,7 @@ gate-quick: fmt-check test compile-examples-stage1 smoke-shapes bundle-smoke
 # See docs/gates.md §Definition of Done.
 # The Definition of Done's gates (AGENTS.md), each once, one at a time.
 [group('gate')]
-dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke gc-gen-check
+dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e gc-gen-check
 
 # Full CI-parity battery.  Dependencies are ordered cheap->expensive so a failure
 # surfaces fast; `just` runs them sequentially and deduplicates the shared
@@ -5665,7 +5710,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-e2e cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

@@ -24,12 +24,6 @@
 
 enum { ERR = 1, OK = 2, JUST = 3, NOTHING = 4, CONS = 5, NIL = 6 };
 
-static long long bits_of(double d) {
-  long long b;
-  memcpy(&b, &d, sizeof b);
-  return b;
-}
-
 static long long mklist(int n, const char* const* items) {
   SPROUT_HANDLE(h_list, sprout_make0(NIL));
   for (int i = n; i-- > 0;)
@@ -43,14 +37,14 @@ static void run_scalars(void) {
   check(is_str(int_to_string(INT64_MAX), "9223372036854775807"), "int_to_string(INT64_MAX)");
   check(is_str(int_to_string(INT64_MIN), "-9223372036854775808"), "int_to_string(INT64_MIN)");
 
-  check(is_str(double_to_string(bits_of(0.0)), "0.0"), "double_to_string(0.0)");
-  check(is_str(double_to_string(bits_of(-0.0)), "-0.0"), "double_to_string(-0.0)");
-  check(is_str(double_to_string(bits_of(0.1)), "0.1"), "double_to_string(0.1)");
-  check(is_str(double_to_string(bits_of(1.5)), "1.5"), "double_to_string(1.5)");
-  check(is_str(double_to_string(bits_of(1e21)), "1e+21"), "double_to_string(1e21)");
-  check(is_str(double_to_string(bits_of(INFINITY)), "inf"), "double_to_string(inf)");
-  check(is_str(double_to_string(bits_of(-INFINITY)), "-inf"), "double_to_string(-inf)");
-  check(is_str(double_to_string(0x7ff8000000000000LL), "nan"), "double_to_string(nan)");
+  check(is_str(double_to_string(0.0), "0.0"), "double_to_string(0.0)");
+  check(is_str(double_to_string(-0.0), "-0.0"), "double_to_string(-0.0)");
+  check(is_str(double_to_string(0.1), "0.1"), "double_to_string(0.1)");
+  check(is_str(double_to_string(1.5), "1.5"), "double_to_string(1.5)");
+  check(is_str(double_to_string(1e21), "1e+21"), "double_to_string(1e21)");
+  check(is_str(double_to_string(INFINITY), "inf"), "double_to_string(inf)");
+  check(is_str(double_to_string(-INFINITY), "-inf"), "double_to_string(-inf)");
+  check(is_str(double_to_string(NAN), "nan"), "double_to_string(nan)");
 
   check(is_str(char_to_string('A'), "A"), "char_to_string('A')");
   check(is_str(char_to_string(0xE9), "\xc3\xa9"), "char_to_string(U+00E9)");

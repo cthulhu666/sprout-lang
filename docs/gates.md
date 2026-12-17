@@ -584,6 +584,16 @@ Relation to the neighbours: `cpr-declare-check` checks `*_unboxed` declares only
 checks Sprout-side duplicates and the NOSCAN allowlist; neither reads a C signature for a plain
 extern. Wired into `just ci-fast-gates` as `extern-abi-check` and `test-check-extern-abi`.
 
+### Extern ABI, end to end — `just extern-abi-e2e`
+
+Each `tests/extern_abi/<name>.spr` is emitted, linked with `<name>.c` and `runtime/*.c` at `-O0` and
+`-O2`, and run; its output must equal `<name>.out` byte for byte. The `-O2` binary runs again under
+`SPROUT_GC_STRESS=1`. The check gate reads declarations and the IR tests read text; only a run shows a
+C function receiving the argument it declares. A case is one C function per behaviour: a `double`
+both ways with NaN payload, negative zero and subnormal bits compared, a `wrap` and an alias of
+`Double`, an extern passed as a value, and a heap value live across `double_to_string`. Wired into
+`just dod`, `just gate` and `just ci-fast-gates` as `extern-abi-e2e`.
+
 ## Specialisation — `just spec-gate`
 
 Compiles each `tests/spec_fixtures/<name>.spr` twice, by default and with

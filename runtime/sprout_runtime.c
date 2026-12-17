@@ -4785,16 +4785,14 @@ static int append_dot_zero_if_bare_int(char* buf, int written, size_t cap) {
   return written;
 }
 
-/* Format a Double (passed as its i64 bit-pattern, uniform ABI) to decimal text.
+/* Format a Double (a C double at the extern boundary) to decimal text.
  * Uses "%g" (6 significant digits, trailing zeros stripped) as the default;
  * fine-grained formatting is a separate future tool.  When "%g" yields a bare
  * integer form (no '.', exponent, or inf/nan letters), a ".0" is appended so a
  * Double never reads as an Int.  Correct float->decimal formatting (incl. inf/
  * nan and scientific notation) is impractical to reproduce faithfully in Sprout,
  * so this stays in C — a correctness justification, not a performance one. */
-long long double_to_string(long long bits) {
-  double d;
-  memcpy(&d, &bits, sizeof(d));
+long long double_to_string(double d) {
   char buf[64];
   /* Format at the SHORTEST precision that reads back bit-identical.
    *

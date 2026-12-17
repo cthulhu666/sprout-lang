@@ -51,7 +51,7 @@ declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 declare i64 @eprint(i64)
 declare i64 @print_str(i64)
 declare i64 @argv_get_bytes(i64)
-declare i64 @double_to_string(i64)
+declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
 declare i64 @string_concat_many(i64)
 declare i64 @str_len(i64)
@@ -29225,7 +29225,8 @@ body_1_1:
   %t$21 = alloca i64
   store i64 %t$10, ptr %t$21
   %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$11 = call i64 @double_to_string(i64 %t$8)
+  %t$11$a0 = bitcast i64 %t$8 to double
+  %t$11 = call i64 @double_to_string(double %t$11$a0)
   %t$23 = alloca i64
   store i64 %t$11, ptr %t$23
   %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
@@ -34461,7 +34462,8 @@ join_4:
 
 define i64 @__tc_ToString_Double_to_string(i64 %p$value) {
 entry:
-  %t$0 = call i64 @double_to_string(i64 %p$value)
+  %t$0$a0 = bitcast i64 %p$value to double
+  %t$0 = call i64 @double_to_string(double %t$0$a0)
   ret i64 %t$0
 }
 

@@ -7420,26 +7420,43 @@ export fn build_fn_arities(decls: List typed_ast.TypedDecl,
 # Each user `extern fn` as (name, ExternAbi), so ir_lowering can write its `declare` and
 # convert its calls. A call-site intrinsic has no C symbol and no path emits a call to it,
 # so it is left out.
-export fn collect_extern_decls(decls: List typed_ast.TypedDecl) -> List (String, sprout_ir.ExternAbi) =
+export fn collect_extern_decls(decls: List typed_ast.TypedDecl,
+                               table: type_kind.TransparentTable) -> List (String, sprout_ir.ExternAbi) =
   match decls with
   | Nil -> Nil
   | Cons d rest ->
       match d with
       | typed_ast.TExternFnDecl name params eret _ ->
-          if is_call_site_intrinsic(name) then collect_extern_decls(rest)
-          else Cons((name, extern_abi_of(params, eret)), collect_extern_decls(rest))
-      | _ -> collect_extern_decls(rest)
+          if is_call_site_intrinsic(name) then collect_extern_decls(rest, table)
+          else Cons((name, extern_abi_of(table, params, eret)), collect_extern_decls(rest, table))
+      | _ -> collect_extern_decls(rest, table)
+
+# The names the program defines as Sprout functions. An extern that shares one is not the symbol
+# a call reaches, so lowering gives it no C classes. Streaming lowers fn by fn, so this
+# is known up front, where the batch path reads the same names off the lowered functions.
+export fn defined_fn_names(decls: List typed_ast.TypedDecl) -> Set String =
+  set_from_list(list_filter_map(fn_decl_name, decls))
+
+fn fn_decl_name(d: typed_ast.TypedDecl) -> Maybe String =
+  match d with
+  | typed_ast.TFnDecl name _ _ _ _ _ -> Just(name)
+  | _ -> Nothing
 
 # The C classes of an extern's parameters and result. Arity comes from the parameters.
-export fn extern_abi_of(params: List ast.Param, eret: Maybe ast.TypeExpr) -> sprout_ir.ExternAbi =
-  sprout_ir.ExternAbi(params = list_map(param_c_class, params), result = c_class_of(eret))
+export fn extern_abi_of(table: type_kind.TransparentTable, params: List ast.Param,
+                        eret: Maybe ast.TypeExpr) -> sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = list_map(param_c_class(table, _), params), result = c_class_of(table, eret))
 
-fn param_c_class(p: ast.Param) -> sprout_ir.CClass =
+fn param_c_class(table: type_kind.TransparentTable, p: ast.Param) -> sprout_ir.CClass =
   match p with
-  | ast.Param _ ty _ -> c_class_of(ty)
+  | ast.Param _ ty _ -> c_class_of(table, ty)
 
-# One parameter or result type to its class: the single place the §4.2 rule lives.
-fn c_class_of(_ty: Maybe ast.TypeExpr) -> sprout_ir.CClass = sprout_ir.CI64
+# One parameter or result type to its class: the single place the rule lives. A type that
+# stands for `Double`, through any `wrap` or `type alias`, is a C `double`; every other type
+# is an `i64`.
+fn c_class_of(table: type_kind.TransparentTable, ty: Maybe ast.TypeExpr) -> sprout_ir.CClass =
+  let Just te = ty else sprout_ir.CI64
+  in if type_kind.type_expr_is_double(table, te) then sprout_ir.CDouble else sprout_ir.CI64
 
 # A call-site-directed intrinsic referenced as a VALUE.  There is no symbol to
 # forward to (see is_call_site_intrinsic), so the wrapper body cannot be the
@@ -7773,7 +7790,7 @@ fn translate_program_after_classify(decls: List typed_ast.TypedDecl,
                     list_append(fns, list_append(init_lifted, Cons(init_fn, Nil))),
                     let_globals, ctor_regs, externs),
                   dict_set("__sprout_init_globals", init_idx, merged)))
-  where externs = collect_extern_decls(decls)
+  where externs = collect_extern_decls(decls, penv.transparent)
 
 # ===========================================================================
 # Tier-2 CPR: worker emission for width-2-ADT-returning Sprout fns / externs.

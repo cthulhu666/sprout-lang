@@ -584,6 +584,20 @@ It surfaced only when a new test called `str_starts_with_at_byte` with the first
 
 **How to apply:** when adding a builtin used as `extern fn … -> Bool`, write `long long` and return `? 1 : 0`. `tests/stdlib/test_bool_extern_abi.spr` asserts every such builtin returns a *canonical* Bool (`b == true || b == false`), which detects a dirty register regardless of which code path produced it — add new Bool externs there.
 
+## Extern calls convert per C class
+
+`ast_to_ir.collect_extern_decls` gives each `extern fn` an `ExternAbi`: a `CClass` per parameter
+and one for the result (`c_class_of`, the single place the classification rule lives). Lowering
+keeps them in a dictionary keyed by the extern's name (`ir_lowering.extern_abi_table`), threaded
+beside the string table. A name is left out when a Sprout `fn` defines it (`ast_to_ir.defined_fn_names`
+on the streaming path, the lowered functions' names on the batch path) or when `runtime_declares`
+already declares it: such a name keeps `i64` calls. `IRCall` does not change; the `IRCall` arm of
+`lower_op` looks the callee up and, when it is there, calls `lower_extern_call`, which converts each
+argument and the result by class and writes the `declare` with the same types. Every path to an
+extern ends in an `IRCall` (a direct call, the eta wrapper `synthesize_eta_wrapper`, the CPR worker),
+so none of them converts on its own. A `CDouble` argument is `bitcast i64 to double` and its result
+`bitcast double to i64`; a result is a scalar, so `ret_irtype` leaves it unrooted.
+
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 
 Design + status: `docs/scalar-replacement-v0.md` (Appendix B, LANDED). Distinct from the

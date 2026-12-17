@@ -51,7 +51,7 @@ declare i64 @analysis_complete_in_state(ptr, ptr, ptr)
 declare i64 @eprint(i64)
 declare i64 @print_str(i64)
 declare i64 @argv_get_bytes(i64)
-declare i64 @double_to_string(i64)
+declare i64 @double_to_string(double)
 declare i64 @char_from_codepoint(i64)
 declare i64 @string_concat_many(i64)
 declare i64 @str_len(i64)
@@ -358,7 +358,8 @@ entry:
 
 define i64 @__tc_ToString_Double_to_string(i64 %p$value) {
 entry:
-  %t$0 = call i64 @double_to_string(i64 %p$value)
+  %t$0$a0 = bitcast i64 %p$value to double
+  %t$0 = call i64 @double_to_string(double %t$0$a0)
   ret i64 %t$0
 }
 
