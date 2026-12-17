@@ -1,0 +1,23 @@
+# Lambdas the lambda-pair-slot diagnostic must leave alone, and its suggested fix.
+
+fn second_all(pairs: List (String, Int)) -> List Int =
+  list_map(\p -> let (_, n) = p in n, pairs)
+
+# A fold step takes two arguments; the accumulator being a pair does not matter.
+fn sum_pairs(xs: List Int) -> (Int, Int) =
+  list_fold(\ (acc, x) -> let (s, c) = acc in (s + x, c + 1), (0, 0), xs)
+
+fn sum_two(xs: List Int) -> Int =
+  list_fold(\ (a, n) -> a + n, 0, xs)
+
+# A `let`-bound lambda is not a call argument, so it is not checked.
+fn local_binary() -> Int =
+  let f = \ (a, b) -> a + b
+  in f(1, 2)
+
+fn main() -> Unit !{IO} =
+  do
+    print(to_string(second_all([("a", 1), ("b", 2)])))
+    print(to_string(sum_pairs([1, 2, 3])))
+    print(to_string(sum_two([1, 2, 3])))
+    print(to_string(local_binary()))

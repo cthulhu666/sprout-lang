@@ -2652,7 +2652,7 @@ fn infer_call_inner(
 ) -> InferResult !{IO} =
   do
     ar <- infer_call_args(state, env, subst, eff_subst,
-            typed_ast.typed_expr_type(typed_callee), args)
+            typed_ast.typed_expr_type(typed_callee), declared_callee(callee, typed_callee, env), args)
     match ar with
     | ArgsErr pos e -> InferErr(pos, e)
     | ArgsOk typed_args s2 es2 args_eff ->
@@ -4668,6 +4668,7 @@ fn infer_call_args(
   subst: Dict String types.Type,
   eff_subst: Dict String types.Effect,
   callee_type: types.Type,
+  declared: Maybe (String, types.Type),
   args: List ast.Expr
 ) -> InferArgsResult !{IO} =
   do
@@ -4680,7 +4681,7 @@ fn infer_call_args(
         # it, so such a call threads the same substitution and the same typed
         # arguments it did before two-pass inference.
         if !has_lambda_slot(slots) then
-          infer_lambda_slots(state, env, s1, es1, slots, Nil, types.effect_pure)
+          infer_lambda_slots(state, env, s1, es1, declared, 0, slots, Nil, types.effect_pure)
         else
           do
             ret <- unifier.fresh(state)
@@ -4688,7 +4689,19 @@ fn infer_call_args(
             infer_lambda_slots(state, env,
               push_down_arg_slots(state.variances, s1, es1, callee_type, demand, slots,
                                 types.TVar(types.tyvar_id(ret))),
-              es1, slots, Nil, types.effect_pure)
+              es1, declared, 0, slots, Nil, types.effect_pure)
+
+# The callee of a call whose lambda arguments get the pair-slot check: a name with a declared
+# arity, paired with its display name and its instantiated type before any substitution.  A local
+# binding drops the arity marker (bind_local_scheme), so locals and function-typed values are out.
+fn declared_callee(
+  callee: ast.Expr,
+  typed_callee: typed_ast.TypedExpr,
+  env: Dict String types.Scheme
+) -> Maybe (String, types.Type) =
+  let ast.VarExpr name _ = callee else Nothing
+      Just _ = fn_declared_arity(name, env) else Nothing
+  in Just((callee_display_name(callee), typed_ast.typed_expr_type(typed_callee)))
 
 # A bare `VarExpr` naming a constrained function or a constructor, as its eta-lambda; anything
 # else unchanged.
@@ -4779,6 +4792,8 @@ fn infer_lambda_slots(
   env: Dict String types.Scheme,
   subst: Dict String types.Type,
   eff_subst: Dict String types.Effect,
+  declared: Maybe (String, types.Type),
+  idx: Int,
   slots: List ArgSlot,
   acc: List typed_ast.TypedExpr,
   acc_eff: types.Effect
@@ -4788,17 +4803,55 @@ fn infer_lambda_slots(
   | Cons slot rest ->
       match slot with
       | ArgDone typed_arg arg_eff ->
-          infer_lambda_slots(state, env, subst, eff_subst, rest,
+          infer_lambda_slots(state, env, subst, eff_subst, declared, idx + 1, rest,
             Cons(typed_arg, acc), merge_effects(acc_eff, arg_eff))
       | ArgLambda params body v lpos ->
-          do
-            r <- infer_lambda_expected(state, env, subst, eff_subst, params, body,
-                   Just(unifier.apply_subst(subst, v)), lpos)
-            match r with
-            | InferErr pos e -> ArgsErr(pos, e)
-            | InferOk typed_lam s1 es1 lam_eff ->
-                infer_lambda_slots(state, env, s1, es1, rest,
-                  Cons(typed_lam, acc), merge_effects(acc_eff, lam_eff))
+          let resolved = unifier.apply_subst(subst, v)
+          in match lambda_pair_slot_msg(declared, idx, params, resolved) with
+             | Just msg -> ArgsErr(lpos, msg)
+             | Nothing ->
+                 do
+                   r <- infer_lambda_expected(state, env, subst, eff_subst, params, body,
+                          Just(resolved), lpos)
+                   match r with
+                   | InferErr pos e -> ArgsErr(pos, e)
+                   | InferOk typed_lam s1 es1 lam_eff ->
+                       infer_lambda_slots(state, env, s1, es1, declared, idx + 1, rest,
+                         Cons(typed_lam, acc), merge_effects(acc_eff, lam_eff))
+
+# A lambda of n >= 2 parameters in a slot the declared callee applies with at most k < n
+# arguments always aborts when applied (spec §5.3).  It is reported when the resolved slot takes one
+# n-tuple, which is the `\(_, n) -> n` written for a pair.  `k` comes from the callee's own type, so
+# solving the slot later cannot lengthen it: a fold step `b -> a -> b` has k = n and passes.
+fn lambda_pair_slot_msg(
+  declared: Maybe (String, types.Type),
+  idx: Int,
+  params: List ast.Param,
+  resolved: types.Type
+) -> Maybe String =
+  let Just(display, callee_type) = declared else Nothing
+      Just declared_slot = callee_param_at(callee_type, idx) else Nothing
+      types.TFunc first _ _ _ = resolved else Nothing
+      types.TTuple elems = first else Nothing
+      n = list_length(params)
+      k = arrow_count(declared_slot)
+      names = string.join(", ", ast.param_names(params))
+  in if n >= 2 && 1 <= k && k < n && list_length(elems) == n
+     then Just(`this lambda takes ${n} parameters, but ${display} calls it with one ${n}-tuple. `
+                ++ `To unpack the tuple, take one name: \\p -> let (${names}) = p in …`)
+     else Nothing
+
+# The idx-th parameter type along a curried function type's arrow spine.
+fn callee_param_at(t: types.Type, idx: Int) -> Maybe types.Type =
+  match t with
+  | types.TFunc p r _ _ -> if idx == 0 then Just(p) else callee_param_at(r, idx - 1)
+  | _ -> Nothing
+
+# The number of arrows on a type's spine; the first non-arrow, a variable included, ends it.
+fn arrow_count(t: types.Type) -> Int =
+  match t with
+  | types.TFunc _ r _ _ -> 1 + arrow_count(r)
+  | _ -> 0
 
 # --- Tuple ---
 

@@ -1,0 +1,11 @@
+module main
+
+# `\(_, n) -> n` takes two parameters; list_map applies it to one argument, a
+# pair. The program type-checks and aborts at run time without this diagnostic.
+
+fn second_all(pairs: List (String, Int)) -> List Int =
+  list_map(\ (_, n) -> n, pairs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(to_string(second_all([("a", 1), ("b", 2)])))

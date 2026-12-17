@@ -1,0 +1,13 @@
+module main
+
+# A three-parameter lambda against a slot that receives one 3-tuple, through a
+# user function with a declared one-arrow parameter.
+
+fn apply_all(f: a -> b, xs: List a) -> List b = list_map(f, xs)
+
+fn sums(ts: List (Int, Int, Int)) -> List Int =
+  apply_all(\ (x, y, z) -> x + y + z, ts)
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(to_string(sums([(1, 2, 3)])))
