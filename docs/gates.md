@@ -559,7 +559,13 @@ names are dropped and the probe recompiled. A name with no C side is skipped and
 - result type equal, `ptr` read as `i64`;
 - Sprout `i8` matches clang `i1` (C `_Bool`), as a result or as a parameter written `zeroext`;
 - on an `i8` or `i16` parameter where clang writes `signext` or `zeroext`, the Sprout declare
-  writes the same one. No `void`-against-`i64` exception.
+  writes the same one.
+- a clang parameter with `byval`, `sret`, `inalloca`, `preallocated`, `byref` or `dead_on_return` is
+  an aggregate through a hidden pointer, and always a mismatch;
+- where clang writes `signext`/`zeroext` on an `i1`/`i8`/`i16` result, every Sprout call site of
+  the name extends it with the matching `sext`/`zext` (the declare writes no result attribute, so
+  the call sites are read from the IR); an unextended call fails. No clang attribute (aarch64-linux
+  omits it for `int8_t`) or no call site: nothing to compare. No `void`-against-`i64` exception.
 
 Attribute lists are read with balanced parentheses (`range(i64 0, 2)`, `sret({ i64, i64 })`), which
 `cpr_declare_check.sh`'s regex cannot do. One line per mismatch, with both signatures. The run
