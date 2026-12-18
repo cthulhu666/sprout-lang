@@ -1905,6 +1905,10 @@ o2-codegen-smoke: bootstrap-from-seed
 # is linked with <name>.c and the runtime, at -O0 and -O2, and its output must equal <name>.out
 # byte for byte. The -O2 binary also runs under SPROUT_GC_STRESS=1. A declaration that disagrees
 # with its C function passes the IR verifier and the registers often agree, so only a run shows it.
+# The emitted IR is also checked by scripts/check_extern_abi.sh against <name>.c, and against the
+# prototypes in <name>.h when one exists (a library function, with no C file of our own). A fixture
+# that disagrees with its C function on purpose says so on its first line,
+# `# abi-check: skip — <reason>`; the skip is printed.
 [group('smoke')]
 extern-abi-e2e: bootstrap-from-seed
   #!/usr/bin/env bash
@@ -1914,6 +1918,7 @@ extern-abi-e2e: bootstrap-from-seed
   trap 'rm -rf "$TMPD"' EXIT
   TEST_TO="$(test_timeout)" || exit 1
   checked=0
+  skipped=0
   for spr in tests/extern_abi/*.spr; do
     [ -f "$spr" ] || continue
     checked=$((checked + 1))
@@ -1923,8 +1928,19 @@ extern-abi-e2e: bootstrap-from-seed
       || { echo "extern-abi-e2e: emit-IR failed for $spr" >&2; cat "$TMPD/err" >&2; exit 1; }
     csrc=()
     [ -f "$base.c" ] && csrc=("$base.c")
+    skip_reason="$(sed -n '1s/^# abi-check: skip — //p' "$spr")"
+    if [[ -n "$skip_reason" ]]; then
+      skipped=$((skipped + 1))
+      echo "extern-abi-e2e: $name: ABI check skipped: $skip_reason"
+    else
+      abi_args=()
+      [ -f "$base.c" ] && abi_args+=(--c "$base.c")
+      [ -f "$base.h" ] && abi_args+=(--header "$base.h")
+      bash scripts/check_extern_abi.sh "$TMPD/$name.ll" ${abi_args[@]+"${abi_args[@]}"} 2>"$TMPD/err" >/dev/null \
+        || { echo "extern-abi-e2e: the ABI check failed for $spr:" >&2; cat "$TMPD/err" >&2; exit 1; }
+    fi
     for opt in -O0 -O2; do
-      clang "$TMPD/$name.ll" ${csrc[@]+"${csrc[@]}"} {{runtime_src}} "$opt" {{clang_extra}} -o "$TMPD/$name$opt" 2>"$TMPD/err" \
+      clang "$TMPD/$name.ll" ${csrc[@]+"${csrc[@]}"} {{runtime_src}} "$opt" {{clang_extra}} -lm -o "$TMPD/$name$opt" 2>"$TMPD/err" \
         || { echo "extern-abi-e2e: clang $opt failed for $spr" >&2; cat "$TMPD/err" >&2; exit 1; }
       rc=0
       out=$(limited "$TEST_TO" "$TMPD/$name$opt" 2>&1) || rc=$?
@@ -1943,7 +1959,7 @@ extern-abi-e2e: bootstrap-from-seed
   if (( checked == 0 )); then
     echo "extern-abi-e2e: no fixtures matched — the glob is stale, not the tree empty" >&2; exit 1
   fi
-  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress)"
+  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker)"
 
 # What `just test` cannot see of `LinVec` (stdlib/linvec.sprout): its test at -O2, the same
 # test against copying writes, the out-of-range traps, that a set allocates nothing and builds
@@ -4130,7 +4146,9 @@ overflow-smoke: bootstrap-from-seed
             abs_int_min pow_overflow range_count_span bigint_mul_ceiling
             bigint_shl_ceiling sum_overflow
             dead_let_panic_discarded dead_let_panic_named dead_let_div_by_zero
-            dead_let_mul_overflow dead_let_neg_overflow)
+            dead_let_mul_overflow dead_let_neg_overflow
+            foreign_u8_range foreign_i8_range foreign_u16_range foreign_i16_range
+            foreign_u32_range foreign_i32_range)
   # Every case now pins a message substring; an empty string here would mean
   # exit-code-only, which int_min_div showed is unfalsifiable on x86-64.
   # abs_int_min/pow_overflow pin only "overflow": they gate docs/spec-v0.md
@@ -4154,6 +4172,12 @@ overflow-smoke: bootstrap-from-seed
     [dead_let_div_by_zero]="division by zero"
     [dead_let_mul_overflow]="Int overflow in *"
     [dead_let_neg_overflow]="overflow"
+    [foreign_u8_range]="u8: 300 is outside 0..255"
+    [foreign_i8_range]="i8: -129 is outside -128..127"
+    [foreign_u16_range]="u16: 65536 is outside 0..65535"
+    [foreign_i16_range]="i16: 32768 is outside -32768..32767"
+    [foreign_u32_range]="u32: 4294967296 is outside 0..4294967295"
+    [foreign_i32_range]="i32: 2147483648 is outside -2147483648..2147483647"
   )
   for f in "${FIXTURES[@]}"; do
     FIXTURE="tests/overflow_smoke/$f.spr"

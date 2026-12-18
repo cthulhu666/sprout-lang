@@ -1,0 +1,79 @@
+import stdlib.test (new_state, assert_eq, assert_true, summary)
+import stdlib.foreign as foreign
+
+# The C scalar boundary types: each integer type holds its range, `_wrapping` keeps the low bits
+# (two's complement), and `F32` stores a Double. An out-of-range constructor panics; those cases
+# are tests/overflow_smoke/foreign_*_range.spr.
+
+let max_int: Int = 9223372036854775807
+
+let min_int: Int = -9223372036854775807 - 1
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    # --- the checked constructors, at both bounds ---
+    assert_eq(state, "u8 lower bound", foreign.u8_to_int(foreign.u8(0)), 0)
+    assert_eq(state, "u8 upper bound", foreign.u8_to_int(foreign.u8(255)), 255)
+    assert_eq(state, "i8 lower bound", foreign.i8_to_int(foreign.i8(-128)), -128)
+    assert_eq(state, "i8 upper bound", foreign.i8_to_int(foreign.i8(127)), 127)
+    assert_eq(state, "u16 lower bound", foreign.u16_to_int(foreign.u16(0)), 0)
+    assert_eq(state, "u16 upper bound", foreign.u16_to_int(foreign.u16(65535)), 65535)
+    assert_eq(state, "i16 lower bound", foreign.i16_to_int(foreign.i16(-32768)), -32768)
+    assert_eq(state, "i16 upper bound", foreign.i16_to_int(foreign.i16(32767)), 32767)
+    assert_eq(state, "u32 lower bound", foreign.u32_to_int(foreign.u32(0)), 0)
+    assert_eq(state, "u32 upper bound", foreign.u32_to_int(foreign.u32(4294967295)), 4294967295)
+    assert_eq(state, "i32 lower bound", foreign.i32_to_int(foreign.i32(-2147483648)), -2147483648)
+    assert_eq(state, "i32 upper bound", foreign.i32_to_int(foreign.i32(2147483647)), 2147483647)
+
+    # --- the wrapping constructors, at and past each bound ---
+    assert_eq(state, "u8_wrapping in range", foreign.u8_to_int(foreign.u8_wrapping(200)), 200)
+    assert_eq(state, "u8_wrapping 256 is 0", foreign.u8_to_int(foreign.u8_wrapping(256)), 0)
+    assert_eq(state, "u8_wrapping 300 is 44", foreign.u8_to_int(foreign.u8_wrapping(300)), 44)
+    assert_eq(state, "u8_wrapping -1 is 255", foreign.u8_to_int(foreign.u8_wrapping(-1)), 255)
+    assert_eq(state, "u8_wrapping of INT_MIN is 0", foreign.u8_to_int(foreign.u8_wrapping(min_int)), 0)
+    assert_eq(state, "u8_wrapping of INT_MAX is 255", foreign.u8_to_int(foreign.u8_wrapping(max_int)), 255)
+
+    assert_eq(state, "i8_wrapping in range", foreign.i8_to_int(foreign.i8_wrapping(-100)), -100)
+    assert_eq(state, "i8_wrapping 128 is -128", foreign.i8_to_int(foreign.i8_wrapping(128)), -128)
+    assert_eq(state, "i8_wrapping 255 is -1", foreign.i8_to_int(foreign.i8_wrapping(255)), -1)
+    assert_eq(state, "i8_wrapping 256 is 0", foreign.i8_to_int(foreign.i8_wrapping(256)), 0)
+    assert_eq(state, "i8_wrapping -129 is 127", foreign.i8_to_int(foreign.i8_wrapping(-129)), 127)
+    assert_eq(state, "i8_wrapping of INT_MIN is 0", foreign.i8_to_int(foreign.i8_wrapping(min_int)), 0)
+    assert_eq(state, "i8_wrapping of INT_MAX is -1", foreign.i8_to_int(foreign.i8_wrapping(max_int)), -1)
+
+    assert_eq(state, "u16_wrapping in range", foreign.u16_to_int(foreign.u16_wrapping(40000)), 40000)
+    assert_eq(state, "u16_wrapping 65536 is 0", foreign.u16_to_int(foreign.u16_wrapping(65536)), 0)
+    assert_eq(state, "u16_wrapping -1 is 65535", foreign.u16_to_int(foreign.u16_wrapping(-1)), 65535)
+
+    assert_eq(state, "i16_wrapping in range", foreign.i16_to_int(foreign.i16_wrapping(-1000)), -1000)
+    assert_eq(state, "i16_wrapping 32768 is -32768", foreign.i16_to_int(foreign.i16_wrapping(32768)), -32768)
+    assert_eq(state, "i16_wrapping 65535 is -1", foreign.i16_to_int(foreign.i16_wrapping(65535)), -1)
+    assert_eq(state, "i16_wrapping -32769 is 32767", foreign.i16_to_int(foreign.i16_wrapping(-32769)), 32767)
+
+    assert_eq(state, "u32_wrapping in range", foreign.u32_to_int(foreign.u32_wrapping(3000000000)), 3000000000)
+    assert_eq(state, "u32_wrapping 2^32 is 0", foreign.u32_to_int(foreign.u32_wrapping(4294967296)), 0)
+    assert_eq(state, "u32_wrapping -1 is 4294967295", foreign.u32_to_int(foreign.u32_wrapping(-1)), 4294967295)
+    assert_eq(state, "u32_wrapping of INT_MIN is 0", foreign.u32_to_int(foreign.u32_wrapping(min_int)), 0)
+
+    assert_eq(state, "i32_wrapping in range", foreign.i32_to_int(foreign.i32_wrapping(-70000)), -70000)
+    assert_eq(state, "i32_wrapping 2^31 is -2^31", foreign.i32_to_int(foreign.i32_wrapping(2147483648)), -2147483648)
+    assert_eq(state, "i32_wrapping 2^32 - 1 is -1", foreign.i32_to_int(foreign.i32_wrapping(4294967295)), -1)
+    assert_eq(state, "i32_wrapping -2^31 - 1 is 2^31 - 1", foreign.i32_to_int(foreign.i32_wrapping(-2147483649)), 2147483647)
+    assert_eq(state, "i32_wrapping of INT_MAX is -1", foreign.i32_to_int(foreign.i32_wrapping(max_int)), -1)
+
+    # --- the checked and wrapping forms agree where both are defined ---
+    assert_eq(state, "u8 and u8_wrapping agree in range",
+              foreign.u8_to_int(foreign.u8(77)) == foreign.u8_to_int(foreign.u8_wrapping(77)), true)
+    assert_eq(state, "i16 and i16_wrapping agree in range",
+              foreign.i16_to_int(foreign.i16(-77)) == foreign.i16_to_int(foreign.i16_wrapping(-77)), true)
+
+    # --- F32 stores its Double; the call to C rounds it ---
+    assert_eq(state, "f32 round trip", foreign.f32_to_double(foreign.f32(1.5)), 1.5)
+    assert_eq(state, "f32 stores without rounding", foreign.f32_to_double(foreign.f32(0.1)), 0.1)
+    assert_eq(state, "f32 keeps a value a float cannot hold", foreign.f32_to_double(foreign.f32(16777217.0)), 16777217.0)
+    let nan = 0.0 / 0.0
+    assert_eq(state, "f32 keeps the bits of a NaN", double_to_bits(foreign.f32_to_double(foreign.f32(nan))), double_to_bits(nan))
+
+    summary(state)

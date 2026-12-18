@@ -1,0 +1,18 @@
+module main
+
+import stdlib.foreign (F32, I8, I16, I32, U8, U16, U32, f32, f32_to_double)
+import stdlib.foreign (i8, i16, i32, u8, u16, u32, i32_to_int, u16_to_int)
+
+# C scalar boundary shape: a `float` and every `iN signext` / `iN zeroext` declare and call, so
+# the golden IR pins them and `just windows-ir-gate` compiles them for the Win64 targets. Win64 and
+# SysV extend narrow arguments differently, which is why the caller writes the attribute.
+
+extern fn shape_float(x: F32, y: F32) -> F32 !{IO}
+extern fn shape_narrow(a: I8, b: U8, c: I16, d: U16, e: I32, f: U32) -> I32 !{IO}
+extern fn shape_unsigned(n: Int) -> U16 !{IO}
+
+fn main() -> Unit !{IO} =
+  do
+    print(double_to_string(f32_to_double(shape_float(f32(1.5), f32(2.5)))))
+    print(to_string(i32_to_int(shape_narrow(i8(-1), u8(2), i16(-3), u16(4), i32(-5), u32(6)))))
+    print(to_string(u16_to_int(shape_unsigned(7))))

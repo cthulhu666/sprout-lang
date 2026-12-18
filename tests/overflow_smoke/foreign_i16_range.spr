@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign as foreign
+
+# An I16 holds -32768..32767: 32768 must panic naming the function, the value and the range. The
+# argument is a RUNTIME value (32768 plus the empty argv's length), so nothing folds the check away.
+fn main() -> Unit !{IO} =
+  do
+    args <- argv_all_bytes()
+    print(int_to_string(foreign.i16_to_int(foreign.i16(32768 + list_length(args)))))

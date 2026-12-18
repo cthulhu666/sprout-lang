@@ -7452,14 +7452,28 @@ fn param_c_class(table: type_kind.TransparentTable, p: ast.Param) -> sprout_ir.C
   | ast.Param _ ty _ -> c_class_of(table, ty, false)
 
 # One parameter or result type to its class: the single place the rule lives. A type that
-# stands for `Double`, through any `wrap` or `type alias`, is a C `double`; a result that
-# stands for `Unit` is a C `void`; every other type is an `i64`. A `Unit` parameter is an
-# `i64`: C has no `void` value to pass.
+# stands for a `stdlib.foreign` C scalar, through any `wrap` or `type alias`, has that scalar's
+# class; resolution stops there, so `F32` is a `float`, not the `Double` it wraps. A type that
+# stands for `Double` is a C `double`; a result that stands for `Unit` is a C `void`; every other
+# type is an `i64`. A `Unit` parameter is an `i64`: C has no `void` value to pass.
 fn c_class_of(table: type_kind.TransparentTable, ty: Maybe ast.TypeExpr, is_result: Bool) -> sprout_ir.CClass =
   let Just te = ty else sprout_ir.CI64
-  in if type_kind.type_expr_is_double(table, te) then sprout_ir.CDouble
-     else if is_result && type_kind.type_expr_is_unit(table, te) then sprout_ir.CVoid
-     else sprout_ir.CI64
+  in match type_kind.type_expr_c_scalar(table, te) with
+     | Just name -> c_scalar_class(name)
+     | Nothing ->
+         if type_kind.type_expr_is_double(table, te) then sprout_ir.CDouble
+         else if is_result && type_kind.type_expr_is_unit(table, te) then sprout_ir.CVoid
+         else sprout_ir.CI64
+
+fn c_scalar_class(name: String) -> sprout_ir.CClass =
+  if name == "stdlib.foreign.F32" then sprout_ir.CFloat
+  else if name == "stdlib.foreign.I8" then sprout_ir.CInt(8, true)
+  else if name == "stdlib.foreign.I16" then sprout_ir.CInt(16, true)
+  else if name == "stdlib.foreign.I32" then sprout_ir.CInt(32, true)
+  else if name == "stdlib.foreign.U8" then sprout_ir.CInt(8, false)
+  else if name == "stdlib.foreign.U16" then sprout_ir.CInt(16, false)
+  else if name == "stdlib.foreign.U32" then sprout_ir.CInt(32, false)
+  else sprout_ir.CI64
 
 # A call-site-directed intrinsic referenced as a VALUE.  There is no symbol to
 # forward to (see is_call_site_intrinsic), so the wrapper body cannot be the

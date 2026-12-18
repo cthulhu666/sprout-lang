@@ -1,0 +1,19 @@
+module main
+
+import stdlib.foreign (F32, f32, f32_to_double)
+
+# libm functions called with no glue and no C file of our own: `cos` through a `wrap` of `Double`,
+# `pow` with two doubles, `fabsf` with a float. The gate checks these declarations against the
+# `<math.h>` prototypes through libm_header.h.
+
+wrap Radians = Double
+
+extern fn cos(r: Radians) -> Double
+extern fn pow(x: Double, y: Double) -> Double
+extern fn fabsf(x: F32) -> F32
+
+fn main() -> Unit !{IO} =
+  do
+    print(double_to_string(cos(Radians(0.0))))
+    print(double_to_string(pow(2.0, 10.0)))
+    print(double_to_string(f32_to_double(fabsf(f32(0.0 - 2.5)))))

@@ -64,11 +64,15 @@ export let ctor_tag: ScalarWhy = CtorTag
 #                     Unit result can be told from any other; it has no field code
 #   ReprHeap code   - anything else, and anything not resolvable here; `code` is "s" for a
 #                     String and "" for the rest, which take their code from the type's shape
+#   ReprCScalar n   - a C scalar type of `stdlib.foreign`, named by its canonical name `n`.
+#                     A non-heap scalar like the type it wraps, but resolution stops here, so
+#                     an extern can tell it from `Double` and `Int`
 export type Repr =
   | ReprScalar String
   | ReprParam Int
   | ReprUnit
   | ReprHeap String
+  | ReprCScalar String
 
 # A heap value with no field code of its own.
 let heap_other: Repr = ReprHeap("")
@@ -182,6 +186,12 @@ fn type_repr(table: TransparentTable, t: types.Type) -> Repr =
 # What a built-in name applied to `args` is, by exact canonical name: a primitive scalar, a
 # String or Unit; Nothing for any other name.  Each takes no arguments.
 fn builtin_repr(name: String, args: List a) -> Maybe Repr =
+  match (is_c_scalar_name(name), args) with
+  | (true, Nil) -> Just(ReprCScalar(name))
+  | (true, _) -> Just(heap_other)
+  | (false, _) -> primitive_repr(name, args)
+
+fn primitive_repr(name: String, args: List a) -> Maybe Repr =
   match (prim_code(name), name == "String", name == "Unit", args) with
   | (Just code, _, _, Nil) -> Just(ReprScalar(code))
   | (Just _, _, _, _) -> Just(heap_other)
@@ -201,9 +211,16 @@ fn prim_code(name: String) -> Maybe String =
 
 fn is_scalar_name(name: String) -> Bool = is_just(prim_code(name))
 
+# The C scalar types of `stdlib.foreign`, by exact canonical name. A type of the same short name
+# in another module canonicalises elsewhere and is not one.
+fn is_c_scalar_name(name: String) -> Bool =
+  list_member(name, ["stdlib.foreign.F32", "stdlib.foreign.I8", "stdlib.foreign.I16", "stdlib.foreign.I32",
+                     "stdlib.foreign.U8", "stdlib.foreign.U16", "stdlib.foreign.U32"])
+
 fn witness_of(repr: Repr, primitive: Bool) -> Maybe ScalarWhy =
   match repr with
   | ReprScalar _ -> Just(if primitive then ByType else ByRepresentation)
+  | ReprCScalar _ -> Just(ByRepresentation)
   | ReprParam _ -> Nothing
   | ReprUnit -> Nothing
   | ReprHeap _ -> Nothing
@@ -236,9 +253,18 @@ export fn type_expr_is_non_heap_scalar(table: TransparentTable, te: ast.TypeExpr
 export fn type_expr_is_double(table: TransparentTable, te: ast.TypeExpr) -> Bool =
   match type_expr_repr(table, te) with
   | ReprScalar code -> code == ""
+  | ReprCScalar _ -> false
   | ReprParam _ -> false
   | ReprUnit -> false
   | ReprHeap _ -> false
+
+# The canonical name of the `stdlib.foreign` C scalar type `te` stands for, through any `wrap` or
+# `type alias`; Nothing for every other type. Resolution stops at the boundary type, so `F32` is
+# not followed on to the `Double` it wraps.
+export fn type_expr_c_scalar(table: TransparentTable, te: ast.TypeExpr) -> Maybe String =
+  match type_expr_repr(table, te) with
+  | ReprCScalar name -> Just(name)
+  | _ -> Nothing
 
 # True when `te` stands for the primitive Unit, through any `wrap` or `type alias`.
 export fn type_expr_is_unit(table: TransparentTable, te: ast.TypeExpr) -> Bool =
@@ -288,6 +314,7 @@ export fn vector_elem(t: types.Type) -> Maybe types.Type =
 export fn repr_field_code(table: TransparentTable, te: ast.TypeExpr) -> Maybe String =
   match type_expr_repr(table, te) with
   | ReprScalar code -> if code == "" then Nothing else Just(code)
+  | ReprCScalar name -> if name == "stdlib.foreign.F32" then Nothing else Just("i")
   | ReprParam _ -> Nothing
   | ReprUnit -> Nothing
   | ReprHeap code -> if code == "" then Nothing else Just(code)

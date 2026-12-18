@@ -1,0 +1,11 @@
+# abi-check: skip — the C function takes the I8 as a 64-bit value on purpose, to see what the caller sent
+module main
+
+import stdlib.foreign (I8, i8)
+
+# The caller extends a narrow argument. C takes the `I8` as a `long long` and keeps its low 32
+# bits: `i8(-1)` sign-extended gives 0xFFFFFFFF, and one passed as a bare byte would give 255.
+
+extern fn e2e_low32(x: I8) -> Int
+
+fn main() -> Unit !{IO} = print(to_string(e2e_low32(i8(-1))))

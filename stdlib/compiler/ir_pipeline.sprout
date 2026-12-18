@@ -444,6 +444,17 @@ fn assemble_result(str_acc: Ref (List String), bodies_acc: Ref (List String),
                    ctor_regs: List sprout_ir.CtorReg,
                    externs: List (String, sprout_ir.ExternAbi)) ->
     Result String String !{IO} =
+  match ir_lowering.extern_header_conflict(externs, defined_names) with
+  | Just msg -> Err(msg)
+  | Nothing -> assemble_checked(str_acc, bodies_acc, defined_names, has_user_main, main_returns_int,
+                                let_globals, ctor_regs, externs)
+
+fn assemble_checked(str_acc: Ref (List String), bodies_acc: Ref (List String),
+                    defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,
+                    let_globals: List sprout_ir.IRGlobalDecl,
+                    ctor_regs: List sprout_ir.CtorReg,
+                    externs: List (String, sprout_ir.ExternAbi)) ->
+    Result String String !{IO} =
   do
     str_chunks <- ref_read(str_acc)
     body_chunks <- ref_read(bodies_acc)

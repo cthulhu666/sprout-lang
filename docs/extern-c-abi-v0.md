@@ -237,9 +237,10 @@ Removing the "every extern is `i64`" premise. What it rests on, each with a test
    path). Instance methods and class wrappers lower to `__tc_*`/`__cm_*` and cannot collide.
    Test: X13 in `test_ir_codegen_extern_abi.spr`.
 7. A name in `extern_skip_names` keeps the header's declaration and its `i64` calls. It must not
-   be an extern with a non-`i64` class. Test: X21 in `test_ir_codegen_extern_abi.spr` finds no
-   prelude `-> Unit` extern in the header; `extern-abi-check` rejects a header `declare` that
-   disagrees with the C definition.
+   be an extern with a non-`i64` class. Structural: `ir_lowering.extern_header_conflict` fails
+   the streaming compile (and panics the batch `lower_program`) for such an extern. Tests: X26
+   and X29 in `test_ir_codegen_extern_abi.spr`; X21 finds no prelude `-> Unit` extern in the
+   header; `extern-abi-check` rejects a header `declare` that disagrees with the C definition.
 
 ### 4.7 Alternatives
 
@@ -290,8 +291,9 @@ Removing the "every extern is `i64`" premise. What it rests on, each with a test
   returns `x` masked to 32 bits, and `i8(-1)` must read `0xFFFFFFFF`.
 - **GC:** a heap value live across `double_to_string` under `SPROUT_GC_STRESS=1`; root elision
   still applies around `vector_mutset` (the `is_nonallocating_read` allow-list).
-- **Constructors:** each `u8`/`i32`/… at both bounds and one past each (panic), the `_wrapping`
-  forms, `f32` and `f32_to_double` with ±inf.
+- **Constructors:** each `u8`/`i32`/… at both bounds (`tests/stdlib/test_foreign_ctypes.spr`) and
+  one past a bound (a panic, pinned by message in `tests/overflow_smoke/foreign_*_range.spr`), the
+  `_wrapping` forms, `f32` and `f32_to_double`.
 - **Type errors:** an `Int` where a `U8` is expected; `U8(n)` outside `stdlib.foreign`.
 - **Gate:** hand-written `.ll` + `.c` fixture pairs it must reject (`double` against `long long`;
   `i8 signext` against `uint8_t`; `i64` result against `void`) and accept (`i8` result against

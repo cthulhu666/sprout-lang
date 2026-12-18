@@ -68,7 +68,12 @@ fn program_ir(stdlib_root: String, name: String, src: String) -> String !{IO} =
     r <- compiler.compile_full_ir(source.FilePath(path), source.StdlibRoot(stdlib_root))
     match r with
     | compiler.IrFullOk ir -> ir
-    | compiler.IrFullFail _ -> "compile failed"
+    | compiler.IrFullFail diags -> "compile failed: " ++ string.join("; ", list_map(diag_text, diags))
+
+fn diag_text(d: compiler.Diagnostic) -> String =
+  match d with
+  | compiler.DiagError _ msg -> msg
+  | compiler.DiagWarning _ msg -> msg
 
 # A function whose one call goes to a name the table may hold.
 fn caller(callee: String) -> sprout_ir.IRFunction =
@@ -133,7 +138,78 @@ let unit_src =
   "      b = probe_nop()\n" ++
   "  in if run(probe_set, 2) + keep(a) + keep(b) == 21 then 0 else 1\n"
 
+# The boundary types of stdlib.foreign, through an alias and a user wrap, as parameters, results,
+# a nullary extern and an extern used as a value.
+let boundary_src =
+  "module main\n" ++
+  "import stdlib.foreign (F32, I8, I16, I32, U8, U16, U32, f32, i8, i16, i32, u8, u16, u32)\n" ++
+  "type alias Px = F32\n" ++
+  "wrap Level = U8\n" ++
+  "extern fn probe_f(x: F32, y: Px) -> Px !{IO}\n" ++
+  "extern fn probe_i(a: I8, b: U8, c: I16, d: U16, e: I32, f: U32) -> Level !{IO}\n" ++
+  "extern fn probe_n() -> U32 !{IO}\n" ++
+  "extern fn probe_s(a: I32) -> I16 !{IO}\n" ++
+  "extern fn probe_one(x: F32) -> F32 !{IO}\n" ++
+  "fn run(g: F32 -> F32 !{IO}, x: F32) -> F32 !{IO} = g(x)\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  let a = probe_f(f32(1.5), f32(2.5))\n" ++
+  "      b = probe_i(i8(1), u8(2), i16(3), u16(4), i32(5), u32(6))\n" ++
+  "      c = probe_n()\n" ++
+  "      d = probe_s(i32(7))\n" ++
+  "      e = run(probe_one, f32(3.0))\n" ++
+  "  in 0\n"
+
+# A type that only shares a boundary type's name is a heap value or a plain Int.
+let user_boundary_src =
+  "module foo\n" ++
+  "no_prelude\n" ++
+  "type F32 = Boxed Int\n" ++
+  "wrap U8 = Int\n" ++
+  "extern fn probe_a(x: F32) -> F32 !{IO}\n" ++
+  "extern fn probe_b(x: U8) -> U8 !{IO}\n" ++
+  "fn main() -> Int !{IO} =\n" ++
+  "  match probe_a(Boxed(1)) with\n" ++
+  "  | Boxed n -> n\n"
+
+# A header-declared name that is an extern with a non-i64 class: the header's `i64` declare and
+# calls would disagree with it.
+let header_clash_src =
+  "no_prelude\n" ++
+  "extern fn str_concat(x: Double) -> Double !{IO}\n" ++
+  "fn main() -> Int !{IO} = 0\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
+
+fn param_of(name: String) -> ast.Param = ast.Param("p", Just(ast.TypeName(name)), ast.ModeDefault)
+
+# The ABI of `extern fn f(p: <param>) -> <result>`, named by canonical type name.
+fn abi_of_types(param: String, result: String) -> String =
+  abi_text(ast_to_ir.extern_abi_of(dict_empty(), [param_of(param)], Just(ast.TypeName(result))))
+
+# A function whose one call has the shape `caller` makes, for a table holding `name`.
+fn lowered_call(name: String, abi: sprout_ir.ExternAbi) -> String =
+  ir_lowering.lower_fn_with_abis(caller_with_args(name, list_map(\_ -> "%a", abi.params)), dict_empty(),
+                                 ir_lowering.extern_abi_table([(name, abi)], set_empty()))
+
+fn caller_with_args(callee: String, args: List String) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("f", [("%a", sprout_ir.IRTUnknown)], "i64",
+    [sprout_ir.IRBlock("entry", [sprout_ir.IRCall("%r", sprout_ir.IRTUnknown, callee, args),
+                                 sprout_ir.IRRet("%r")])])
+
+fn maybe_text(m: Maybe String) -> String =
+  maybe_with_default("", m)
+
+let float_abi: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = [sprout_ir.CFloat, sprout_ir.CI64], result = sprout_ir.CFloat)
+
+let int_abi: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(
+    params = [sprout_ir.CInt(8, true), sprout_ir.CInt(8, false), sprout_ir.CInt(16, true),
+              sprout_ir.CInt(16, false), sprout_ir.CInt(32, true), sprout_ir.CInt(32, false)],
+    result = sprout_ir.CInt(16, false))
+
+let int_result_abi: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = [sprout_ir.CI64], result = sprout_ir.CInt(8, true))
 
 # The name of an `[export] extern fn <name>(…) -> Unit` line; Nothing for any other line.
 fn unit_extern_name(line: String) -> Maybe String =
@@ -231,6 +307,64 @@ fn main() -> Unit !{IO} =
     assert_false(state, "X19: Unit is not", is_dbl("Unit"))
     assert_false(state, "X19: String is not", is_dbl("String"))
 
+    # The boundary types, matched by canonical name; resolution stops at one.
+    assert_eq(state, "X22: each boundary type has its class",
+              string.join(" ", list_map(\n -> abi_of_types("stdlib.foreign." ++ n, "Int"),
+                                        ["F32", "I8", "U8", "I16", "U16", "I32", "U32"])),
+              "float -> i64 i8 -> i64 u8 -> i64 i16 -> i64 u16 -> i64 i32 -> i64 u32 -> i64")
+    assert_eq(state, "X22: and as a result", abi_of_types("Int", "stdlib.foreign.U16"), "i64 -> u16")
+    assert_eq(state, "X22: an unqualified or foreign-module name is not one",
+              abi_of_types("F32", "foo.U8") ++ " / " ++ abi_of_types("main.I8", "Int"), "i64 -> i64 / i64 -> i64")
+    assert_eq(state, "X22: a boundary type nested in another is a heap value",
+              abi_text(ast_to_ir.extern_abi_of(dict_empty(),
+                [ast.Param("p", Just(ast.TypeApply(ast.TypeName("Vector"), ast.TypeName("stdlib.foreign.F32"))), ast.ModeDefault)],
+                Just(ast.TypeApply(ast.TypeName("Vector"), ast.TypeName("stdlib.foreign.U8"))))),
+              "i64 -> i64")
+    assert_eq(state, "X22: a type applied to arguments is not one",
+              abi_text(ast_to_ir.extern_abi_of(dict_empty(),
+                [ast.Param("p", Just(ast.TypeApply(ast.TypeName("stdlib.foreign.U8"), ast.TypeName("Int"))), ast.ModeDefault)],
+                Nothing)),
+              "i64 -> i64")
+
+    assert_eq(state, "X23: CFloat declares float for a parameter and for the result",
+              ir_lowering.lower_extern_decls([("fl", float_abi)], set_empty()),
+              "declare float @fl(float, i64)\n")
+    assert_eq(state, "X23: CInt declares iN with signext or zeroext on each parameter, none on the result",
+              ir_lowering.lower_extern_decls([("in", int_abi)], set_empty()),
+              "declare i16 @in(i8 signext, i8 zeroext, i16 signext, i16 zeroext, i32 signext, i32 zeroext)\n")
+
+    let float_call = lowered_call("fl", float_abi)
+    assert_true(state, "X24: a float argument is bitcast to double, then truncated",
+                has(float_call, "%r$a0$d = bitcast i64 %a to double\n  %r$a0 = fptrunc double %r$a0$d to float\n"))
+    assert_true(state, "X24: the call passes a float and returns one",
+                has(float_call, "%r$c = call float @fl(float %r$a0, i64 %a)"))
+    assert_true(state, "X24: the result is extended to double, then bitcast to i64",
+                has(float_call, "%r$d = fpext float %r$c to double\n  %r = bitcast double %r$d to i64"))
+    assert_false(state, "X24: an i64 argument passed beside it is converted by nothing", has(float_call, "%r$a1"))
+
+    let int_call = lowered_call("in", int_abi)
+    assert_true(state, "X25: each integer argument is truncated to its width",
+                has(int_call, "%r$a0 = trunc i64 %a to i8\n") && has(int_call, "%r$a2 = trunc i64 %a to i16\n") &&
+                has(int_call, "%r$a5 = trunc i64 %a to i32\n"))
+    assert_true(state, "X25: the call carries signext or zeroext on each argument, and no result attribute",
+                has(int_call, "%r$c = call i16 @in(i8 signext %r$a0, i8 zeroext %r$a1, i16 signext %r$a2, i16 zeroext %r$a3, i32 signext %r$a4, i32 zeroext %r$a5)"))
+    assert_true(state, "X25: an unsigned result is zero-extended", has(int_call, "%r = zext i16 %r$c to i64"))
+    assert_true(state, "X25: a signed result is sign-extended",
+                has(lowered_call("sr", int_result_abi), "%r = sext i8 %r$c to i64"))
+    assert_false(state, "X25: no call or declare puts an attribute on a result",
+                 has(int_call, "call zeroext") || has(int_call, "call signext") ||
+                 has(ir_lowering.lower_extern_decls([("in", int_abi)], set_empty()), "declare zeroext"))
+
+    let conflict = ir_lowering.extern_header_conflict([("probe_d", dbl_abi), ("str_concat", dbl_abi)], set_empty())
+    assert_true(state, "X26: a header name with a non-i64 class is a conflict, and the message names it",
+                has(maybe_text(conflict), "extern fn str_concat") && !has(maybe_text(conflict), "probe_d"))
+    assert_eq(state, "X26: a header name that stays all-i64 is no conflict",
+              ir_lowering.extern_header_conflict([("str_concat", all_i64)], set_empty()), Nothing)
+    assert_eq(state, "X26: a Sprout define of the name is no conflict",
+              ir_lowering.extern_header_conflict([("str_concat", dbl_abi)], set_from_list(["str_concat"])), Nothing)
+    assert_eq(state, "X26: a name outside the header is no conflict",
+              ir_lowering.extern_header_conflict([("probe_d", dbl_abi)], set_empty()), Nothing)
+
     # The batch path writes the call from the table; a name the table lacks is called as i64.
     let table = ir_lowering.extern_abi_table([("d", dbl_abi)], set_empty())
     let batch = ir_lowering.lower_fn_with_abis(caller("d"), dict_empty(), table)
@@ -292,4 +426,31 @@ fn main() -> Unit !{IO} =
           assert_false(state, "X20: no call is i64", has(un, "call i64 @probe_set(") || has(un, "call i64 @probe_nop("))
           ok_un <- ir_verify.clang_verifies_ir(un)
           assert_true(state, "X20: clang accepts the module", ok_un)
+
+          bd <- program_ir(root, "boundary", boundary_src)
+          assert_true(state, "X27: a float parameter and result, through an alias, declare float",
+                      has(bd, "declare float @probe_f(float, float)"))
+          assert_true(state, "X27: so do an extern used as a value and its eta wrapper",
+                      has(bd, "declare float @probe_one(float)") && has(bd, "call float @probe_one(float %ret$a0)"))
+          assert_true(state, "X27: each integer parameter has its width and extension; a wrap of U8 is u8",
+                      has(bd, "declare i8 @probe_i(i8 signext, i8 zeroext, i16 signext, i16 zeroext, i32 signext, i32 zeroext)"))
+          assert_true(state, "X27: a nullary extern returning U32 declares i32 and zero-extends",
+                      has(bd, "declare i32 @probe_n()") && has(bd, "= zext i32 "))
+          assert_true(state, "X27: an I16 result is sign-extended", has(bd, "declare i16 @probe_s(i32 signext)") && has(bd, "= sext i16 "))
+          assert_true(state, "X27: the call carries the extension attributes",
+                      has(bd, "call i8 @probe_i(i8 signext ") && has(bd, ", i8 zeroext ") && has(bd, ", i32 zeroext "))
+          assert_false(state, "X27: no boundary extern is called as i64",
+                       has(bd, "call i64 @probe_f(") || has(bd, "call i64 @probe_i(") || has(bd, "call i64 @probe_one("))
+          ok_bd <- ir_verify.clang_verifies_ir(bd)
+          assert_true(state, "X27: clang accepts the module", ok_bd)
+
+          ub <- program_ir(root, "user_boundary", user_boundary_src)
+          assert_true(state, "X28: a user F32 or U8 in another module is i64",
+                      has(ub, "declare i64 @probe_a(i64)") && has(ub, "declare i64 @probe_b(i64)"))
+          ok_ub <- ir_verify.clang_verifies_ir(ub)
+          assert_true(state, "X28: clang accepts the module", ok_ub)
+
+          clash <- program_ir(root, "header_clash", header_clash_src)
+          assert_true(state, "X29: an extern whose name the header declares, with a non-i64 class, fails the compile",
+                      has(clash, "compile failed") && has(clash, "str_concat"))
     summary(state)

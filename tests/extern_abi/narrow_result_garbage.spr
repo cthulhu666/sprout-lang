@@ -1,0 +1,11 @@
+# abi-check: skip — the C function returns a 64-bit value on purpose; the declaration reads only its low byte
+module main
+
+import stdlib.foreign (U8, u8_to_int)
+
+# The upper bits of a narrow result are the callee's to leave as it likes. C returns
+# 0xFFFFFFFF000000FF; declared `-> U8` it must read 255, not a value with the garbage in it.
+
+extern fn e2e_garbage() -> U8
+
+fn main() -> Unit !{IO} = print(to_string(u8_to_int(e2e_garbage())))

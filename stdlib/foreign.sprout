@@ -1,5 +1,6 @@
 module stdlib.foreign
 
+import stdlib.bits
 import stdlib.bytes as bytes
 
 # Raw foreign memory: a `Ptr` that says whether Sprout may write through it, loads and stores at a
@@ -20,6 +21,73 @@ export wrap Ptr m a = Int
 
 # Mutable bytes owned by the GC. Abstract, so no `Bytes` shares its data.
 export wrap Buffer = Bytes
+
+# --- C scalar types at an `extern fn` ---
+
+# A parameter or result of one of these types crosses to C as that scalar: `F32` as `float`, the
+# others as an integer of that width. `Double` already means `double` and `Unit` as a result
+# `void`; every other extern type is an `i64`. No constructor is exported, so an integer type
+# holds its range wherever it is.
+export wrap F32 = Double
+export wrap I8 = Int
+export wrap I16 = Int
+export wrap I32 = Int
+export wrap U8 = Int
+export wrap U16 = Int
+export wrap U32 = Int
+
+# `n` when it lies in `lo..hi`; otherwise a panic naming the constructor, the value and the range.
+fn in_range(name: String, lo: Int, hi: Int, n: Int) -> Int =
+  if n < lo || n > hi then panic(`${name}: ${n} is outside ${lo}..${hi}`) else n
+
+# The checked constructors panic outside the type's range; `_wrapping` keeps the low bits, two's
+# complement, and the signed ones sign-extend from the top bit.
+export fn i8(n: Int) -> I8 = I8(in_range("i8", -128, 127, n))
+export fn i16(n: Int) -> I16 = I16(in_range("i16", -32768, 32767, n))
+export fn i32(n: Int) -> I32 = I32(in_range("i32", -2147483648, 2147483647, n))
+export fn u8(n: Int) -> U8 = U8(in_range("u8", 0, 255, n))
+export fn u16(n: Int) -> U16 = U16(in_range("u16", 0, 65535, n))
+export fn u32(n: Int) -> U32 = U32(in_range("u32", 0, 4294967295, n))
+
+export fn i8_wrapping(n: Int) -> I8 = I8(bit_shr(bit_shl(n, 56), 56))
+export fn i16_wrapping(n: Int) -> I16 = I16(bit_shr(bit_shl(n, 48), 48))
+export fn i32_wrapping(n: Int) -> I32 = I32(bit_shr(bit_shl(n, 32), 32))
+export fn u8_wrapping(n: Int) -> U8 = U8(bit_and(n, 255))
+export fn u16_wrapping(n: Int) -> U16 = U16(bit_and(n, 65535))
+export fn u32_wrapping(n: Int) -> U32 = U32(bit_and(n, 4294967295))
+
+export fn i8_to_int(x: I8) -> Int =
+  match x with
+  | I8 n -> n
+
+export fn i16_to_int(x: I16) -> Int =
+  match x with
+  | I16 n -> n
+
+export fn i32_to_int(x: I32) -> Int =
+  match x with
+  | I32 n -> n
+
+export fn u8_to_int(x: U8) -> Int =
+  match x with
+  | U8 n -> n
+
+export fn u16_to_int(x: U16) -> Int =
+  match x with
+  | U16 n -> n
+
+export fn u32_to_int(x: U32) -> Int =
+  match x with
+  | U32 n -> n
+
+# Stores `x` as given; the call to C rounds it to the nearest `float`. An `F32` that C returned
+# holds an exact float.
+export fn f32(x: Double) -> F32 =
+  F32(x)
+
+export fn f32_to_double(x: F32) -> Double =
+  match x with
+  | F32 d -> d
 
 # --- pointers ---
 

@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (U8)
+
+# The U8 constructor is private to stdlib.foreign: `u8` checks the range, `U8(300)` would not.
+
+fn make(n: Int) -> U8 =
+  U8(n)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = ()

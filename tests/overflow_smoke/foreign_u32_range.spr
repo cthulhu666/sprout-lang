@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign as foreign
+
+# A U32 holds 0..4294967295: 4294967296 must panic naming the function, the value and the range. The
+# argument is a RUNTIME value (4294967296 plus the empty argv's length), so nothing folds the check away.
+fn main() -> Unit !{IO} =
+  do
+    args <- argv_all_bytes()
+    print(int_to_string(foreign.u32_to_int(foreign.u32(4294967296 + list_length(args)))))
