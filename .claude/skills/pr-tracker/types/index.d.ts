@@ -45,7 +45,7 @@ export type PrTrackerStatus = 'open' | 'fixed' | 'skipped' | 'wontfix' | 'refute
 /** One line of `review_ledger.sh issues <run-id>`. */
 export type PrTrackerIssue = {
   ns: number[]
-  track: 'bug' | 'cleanup'
+  track: 'bug' | 'cleanup' | 'pre-existing'
   severity: 'low' | 'medium' | 'high'
   status: PrTrackerStatus
   sha: string | null

@@ -32,6 +32,8 @@ This invocation's arguments, verbatim (empty when none were given): `$ARGUMENTS`
   `/effort` would let the ledger record a level nobody chose and make runs on one branch
   incomparable.
 - `--comment` passes through. The rest is the target.
+- `--include-nits` and `--include-pre-existing` are accepted and do nothing extra: step 3 always
+  passes both.
 
 Validate all of this before the ledger row exists.
 
@@ -54,9 +56,11 @@ Validate all of this before the ledger row exists.
    step 7 report only, saying the run was not recorded.
 
 3. **Run the review.** Invoke the Skill tool: skill `code-review`, args
-   `"<level> [flags] [target]"`. **Wait for its result**, which arrives later as a message. Write
-   no file and close no row before it does. If it never arrives or fails, do not run `done`; tell
-   the user the row stays open (unfinished).
+   `"<level> --include-nits --include-pre-existing [--comment] [target]"`. Both flags are always
+   passed: at every level but `max`, `/code-review` drops `nit` and `pre_existing` findings without
+   them, and a review of only nits would be recorded as 0 found. **Wait for its result**, which
+   arrives later as a message. Write no file and close no row before it does. If it never arrives
+   or fails, do not run `done`; tell the user the row stays open (unfinished).
 
 4. **Write the findings** as markdown. Write it to a scratch file with file tools, then:
 
@@ -74,12 +78,16 @@ Validate all of this before the ledger row exists.
    `bash ${CLAUDE_PLUGIN_ROOT}/scripts/review_ledger.sh items <run-id> --write < <file>`. One object per grouped
    issue, with the keys `validate_items` in the plugin's `scripts/review_ledger.sh` checks: `ns`,
    `track`, `severity`, `verdict`, `file`, `line`, `summary`, `decision`. Mapping:
-   - `track`: from `category` when present: `cleanup` for reuse, simplification, efficiency,
-     altitude or conventions, `bug` for anything else. Without `CLAUDE_CODE_REPORT_FINDINGS`
-     `/code-review` returns no category at any level, so the reporter assigns
-     it from `failure_scenario`: `bug` when the code does the wrong thing (wrong output, crash, lost
-     data, a check that cannot fail); `cleanup` when it works but costs duplication, needless
-     complexity, wasted work, a stale comment or doc, or a broken style rule (`conventions`).
+   - `track` `pre-existing`: a finding whose `severity` is `pre_existing`, whatever its category.
+     It is not `bug` or `cleanup`. Its `severity` field in the items file is still `low`, `medium`
+     or `high`, assigned from `failure_scenario`. Nit findings keep the mapping below.
+   - `track`, for every other finding: from `category` when present: `cleanup` for reuse,
+     simplification, efficiency, altitude or conventions, `bug` for anything else. Without
+     `CLAUDE_CODE_REPORT_FINDINGS` `/code-review` returns no category at any level, so the reporter
+     assigns it from `failure_scenario`: `bug` when the code does the wrong thing (wrong output,
+     crash, lost data, a check that cannot fail); `cleanup` when it works but costs duplication,
+     needless complexity, wasted work, a stale comment or doc, or a broken style rule
+     (`conventions`).
    - **Performance**, either way: a cost that grows with input (worse complexity, unbounded memory,
      what a cost gate would catch) is `bug`; a constant-factor waste is `cleanup`. This overrides
      `category: efficiency`.
@@ -96,13 +104,15 @@ Validate all of this before the ledger row exists.
    ```
 
    `found` and `confirmed` are the bug-track reports and the bug-track CONFIRMED ones; `cleanups`
-   and `cleanups-confirmed` are the same for the cleanup track. Count reports, ungrouped. When no
-   finding carries a verdict (no verify pass ran), pass `-` for both confirmed columns, not `0`:
-   `show` would read `0` as false alarms. Close the row even with zero findings.
+   and `cleanups-confirmed` are the same for the cleanup track. Pre-existing reports are in no
+   column. Count reports, ungrouped. When no finding carries a verdict (no verify pass ran), pass
+   `-` for both confirmed columns, not `0`: `show` would read `0` as false alarms. Close the row
+   even with zero findings.
 
 7. **Report and STOP.** Per finding: `**n.**`, the severity chip (🔴 **HIGH**, 🟠 **MEDIUM**,
    🟡 **LOW**), the status word (`CONFIRMED` or `UNVERIFIED`), then file:line and the summary.
-   Bugs first, cleanups in their own section after. Say the level and run id beside the counts.
+   Bugs first, cleanups in their own section after, then pre-existing findings in a third section
+   (not counted in the ledger). Say the level and run id beside the counts.
    Do not fix, commit, amend or push in this turn. A fix pushed before the findings arrive leaves
    the reader a changelog, not a decision (run `1789385000-27845`).
 

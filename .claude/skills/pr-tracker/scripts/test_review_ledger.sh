@@ -481,6 +481,14 @@ check "items accepts an empty list"     "0"  "$?"
 printf 'x' | bash "$LEDGER" items "../../escape" --write > /dev/null 2>&1
 check "items rejects a traversing id"   "2"  "$?"
 
+# A pre-existing finding has its own track; any other spelling is still rejected.
+pre='[{"ns":[1],"track":"pre-existing","severity":"low","verdict":"confirmed","file":"p.sprout","line":3,"summary":"old","decision":null}]'
+printf '%s' "$pre" | bash "$LEDGER" items pre-run --write > /dev/null 2> "$R/err.txt"
+check "items accepts the pre-existing track" "0" "$?"
+check "issues prints the pre-existing track" "1	pre-existing	low	open	-	p.sprout:3	old" "$(bash "$LEDGER" issues pre-run)"
+printf '%s' "${pre/pre-existing/pre_existing}" | bash "$LEDGER" items pre-run --write > /dev/null 2> "$R/err.txt"
+check "items rejects an unknown track beside pre-existing" "2" "$?"
+
 # --- status ---------------------------------------------------------------
 spath="${ipath%/*}/status-itm.tsv"
 st() { bash "$LEDGER" status "$@" > /dev/null 2> "$R/err.txt"; }
