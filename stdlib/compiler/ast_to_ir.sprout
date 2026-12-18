@@ -722,7 +722,7 @@ export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict String sprou
 # The operation table and the per-label operation lists, from the effect declarations. The
 # bundler has qualified each operation's name, as it has a function's. `wanted` says which
 # operations may take a twin; the table is built twice, so a twin exists only for an operation
-# some `match` performs (`matched_perform_ops`).
+# some `match` or `<-` bind performs (`matched_perform_ops`).
 fn build_effect_tables(decls: List typed_ast.TypedDecl, adt_index: Dict String (List (Int, Int)),
                        wanted: String -> Bool) -> (Dict String OpInfo, Dict String (List OpInfo)) =
   list_fold(\ (acc, d) -> add_effect_decl(d, adt_index, wanted, acc), (dict_empty(), dict_empty()), decls)
@@ -737,9 +737,10 @@ fn add_effect_decl(d: typed_ast.TypedDecl, adt_index: Dict String (List (Int, In
       in (add_op_infos(eops, infos, ops), dict_set(label, infos, effects))
   | _ -> acc
 
-# The operations a `match` performs with arms `perform_match_target` accepts: the scrutinee is a
-# call of an operation of `ops` with its arity. Shape only, so shadowing is ignored and the set can
-# only be too large, which leaves an unused twin and never a missing one.
+# The operations a `match` performs with arms `perform_match_target` accepts, or a Maybe/Result `<-`
+# bind performs (`do_bind_unbox_target`): the scrutinee or bound value is a call of an operation of
+# `ops` with its arity. Shape only, so shadowing is ignored and the set can only be too large,
+# which leaves an unused twin and never a missing one.
 fn matched_perform_ops(decls: List typed_ast.TypedDecl, ops: Dict String OpInfo,
                        ctors: Dict String sprout_ir.CtorInfo) -> Set String =
   list_fold(\ (acc, e) -> scan_matched_performs(e, ops, ctors, acc), set_empty(),
@@ -752,17 +753,27 @@ fn scan_matched_performs(e: typed_ast.TypedExpr, ops: Dict String OpInfo, ctors:
 
 fn note_matched_perform(e: typed_ast.TypedExpr, ops: Dict String OpInfo, ctors: Dict String sprout_ir.CtorInfo,
                         acc: Set String) -> Set String =
-  let typed_ast.TMatch scrut arms _ _ = e else acc
-      typed_ast.TCall callee args _ _ = scrut else acc
-      typed_ast.TVar name _ _ = callee else acc
-      Just op = dict_get(name, ops) else acc
-  in
-    if is_just(op.unboxed)
-       && list_length(args) == op.arity
-       && all_arms_simple_width2(arms, ctors)
-       && arms_have_ctor_anchor(arms)
-    then set_insert(name, acc)
-    else acc
+  match e with
+  | typed_ast.TMatch scrut arms _ _ ->
+      match perform_call_op(scrut, ops) with
+      | Just name ->
+          if all_arms_simple_width2(arms, ctors) && arms_have_ctor_anchor(arms)
+          then set_insert(name, acc) else acc
+      | Nothing -> acc
+  | typed_ast.TDo steps _ _ -> list_fold(\ (a, s) -> note_bound_perform(s, ops, a), acc, steps)
+  | _ -> acc
+
+fn note_bound_perform(step: typed_ast.TypedDoStep, ops: Dict String OpInfo, acc: Set String) -> Set String =
+  let typed_ast.TDoBindStep _ value mode = step else acc
+      Just name = perform_call_op(value, ops) else acc
+  in if typed_ast.bind_mode_propagates(mode) then set_insert(name, acc) else acc
+
+# The name of the operation `e` calls, when `e` is a call of an operation of `ops` with its arity.
+fn perform_call_op(e: typed_ast.TypedExpr, ops: Dict String OpInfo) -> Maybe String =
+  let typed_ast.TCall callee args _ _ = e else Nothing
+      typed_ast.TVar name _ _ = callee else Nothing
+      Just op = dict_get(name, ops) else Nothing
+  in if is_just(op.unboxed) && list_length(args) == op.arity then Just(name) else Nothing
 
 fn add_op_infos(eops: List ast.EffectOp, infos: List OpInfo, acc: Dict String OpInfo) -> Dict String OpInfo =
   match (eops, infos) with
@@ -1569,24 +1580,47 @@ fn prelude_ctor_tag(name: String, ctors: Dict String sprout_ir.CtorInfo) -> Int 
       entry.tag
   | Nothing -> 0
 
-# The unbox target (`@f_worker` for a top-level fn, `@f_unboxed` for a
-# Maybe/Result C extern) a `pat <- f(..)` do-bind routes to, or Nothing (boxed).
+# What a `pat <- e` do-bind calls unboxed: a function returning (tag, payload), or an effect
+# operation's unboxed twin.
+type BindCallee =
+  | UnboxedFn String
+  | UnboxedPerform OpInfo UnboxedOp
+
+# The unbox target a `pat <- f(..)` do-bind routes to, or Nothing (boxed): `@f_worker` for a
+# top-level fn, `@f_unboxed` for a Maybe/Result C extern, or the twin of an operation `f`.
 # Local, like translate_match's router — the worker is guaranteed to exist because
-# scan_workers scans do-binds (collect_wc_do_bind_callee). Also returns the call's arguments and
-# the payload kind.
+# scan_workers scans do-binds (collect_wc_do_bind_callee), and the twin because
+# `matched_perform_ops` counts a bound perform. Also returns the call's arguments and the payload
+# kind.
 fn do_bind_unbox_target(e: typed_ast.TypedExpr, params: List String, captures: Dict String String,
                         penv: ProgEnv) ->
-    Maybe(String, List typed_ast.TypedExpr, sprout_ir.IRType) =
+    Maybe(BindCallee, List typed_ast.TypedExpr, sprout_ir.IRType) =
   let typed_ast.TCall(typed_ast.TVar name _ _) args call_ty _ = e else Nothing
       kind = unboxed_payload_kind(call_ty, penv)
   in
-    match unboxed_maybe_extern_name(name) with
-    | Just ufn ->
-        if callee_name_shadowed(name, params, captures, penv) then Nothing
-        else Just((ufn, args, kind))
+    match bound_perform_twin(name, args, params, captures, penv) with
+    | Just (op, twin) -> Just((UnboxedPerform(op, twin), args, kind))
     | Nothing ->
-        if worker_callee_routable(name, params, captures, penv)
-        then Just((name ++ "_worker", args, kind)) else Nothing
+        match unboxed_maybe_extern_name(name) with
+        | Just ufn ->
+            if callee_name_shadowed(name, params, captures, penv) then Nothing
+            else Just((UnboxedFn(ufn), args, kind))
+        | Nothing ->
+            if worker_callee_routable(name, params, captures, penv)
+            then Just((UnboxedFn(name ++ "_worker"), args, kind)) else Nothing
+
+# The operation and twin `name(args)` performs, when `translate_call` would reach `translate_perform`
+# for it and the operation has a twin.
+fn bound_perform_twin(name: String, args: List typed_ast.TypedExpr, params: List String,
+                      captures: Dict String String, penv: ProgEnv) -> Maybe (OpInfo, UnboxedOp) =
+  let Just op = dict_get(name, penv.ops) else Nothing
+      Just twin = op.unboxed else Nothing
+  in
+    if list_length(args) == op.arity
+       && !callee_name_shadowed(name, params, captures, penv)
+       && !is_call_site_intrinsic(name)
+    then Just((op, twin))
+    else Nothing
 
 # Lower a wrapper-strip `pat <- e`: `e` yields Maybe (MaybeBind) or Result
 # (ResultBind), `pat` binds the payload, and Nothing / Err short-circuits as
@@ -1641,7 +1675,7 @@ fn finish_do_bind_boxed(kind: ShortCircuit, pat: ast.Pattern, rest: List typed_a
 # IRGetTag) and bind `pat` to val (no IRGetField). There is no box to
 # propagate, so the short branch rebuilds Nothing, or Err(val). val is 0 on
 # the Nothing path, never dereferenced.
-fn translate_do_bind_unboxed(kind: ShortCircuit, pat: ast.Pattern, target: String,
+fn translate_do_bind_unboxed(kind: ShortCircuit, pat: ast.Pattern, target: BindCallee,
                              eargs: List typed_ast.TypedExpr, payload_kind: sprout_ir.IRType,
                              rest: List typed_ast.TypedDoStep,
                              params: List String, env: TxEnv,
@@ -1650,13 +1684,33 @@ fn translate_do_bind_unboxed(kind: ShortCircuit, pat: ast.Pattern, target: Strin
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   do
     (ablocks, albl, call_ops, tag_ssa, val_ssa, eidx) <-
-      emit_unboxed_call(target, eargs, payload_kind, params, env, idx, cur_label, cur_ops, captures)
+      emit_bind_callee(target, eargs, payload_kind, params, env, idx, cur_label, cur_ops, captures)
     let tag = prelude_ctor_tag(short_ctor(kind), env.prog.ctors)
     finish_do_short_circuit(pat, rest, ablocks,
                             short_circuit_test(albl, call_ops, Nil, tag_ssa, tag, eidx, eidx),
                             [sprout_ir.IRMakeCtor(fresh_name(eidx + 3), short_ctor(kind), tag,
                                                   rebuilt_payload(kind, val_ssa))],
                             fresh_name(eidx + 3), Nil, val_ssa, eidx + 4, eidx, params, env, captures)
+
+# The unboxed call of a bind's callee, returning what `emit_unboxed_call` returns. A perform
+# translates its arguments first, as `translate_unboxed_perform_match` does.
+fn emit_bind_callee(target: BindCallee, args: List typed_ast.TypedExpr, kind: sprout_ir.IRType,
+                    params: List String, env: TxEnv, idx: Int, cur_label: String,
+                    cur_ops: ListBuilder sprout_ir.IROp, captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, String, Int) !{IO} =
+  match target with
+  | UnboxedFn ufn ->
+      emit_unboxed_call(ufn, args, kind, params, env, idx, cur_label, cur_ops, captures)
+  | UnboxedPerform op twin ->
+      do
+        (blocks, lbl, ops, arg_names, idx1) <-
+          translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
+        let tag_ssa = fresh_name(idx1)
+        let val_ssa = fresh_name(idx1 + 1)
+        Ok((blocks, lbl,
+            list_builder_add(sprout_ir.IRPerformUnboxed2(tag_ssa, val_ssa, kind, op.label, twin.slot, arg_names),
+                             ops),
+            tag_ssa, val_ssa, idx1 + 2))
 
 # The block holding the bound expression, closed by its short-circuit test:
 # `pre_ops`, then `subject == tag_value` (names k, k+1), then a branch to
@@ -1904,14 +1958,9 @@ fn perform_match_target(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMa
     Maybe(OpInfo, UnboxedOp, List typed_ast.TypedExpr, types.Type) =
   let typed_ast.TCall callee args call_ty _ = scrut else Nothing
       typed_ast.TVar name _ _ = callee else Nothing
-      Just op = dict_get(name, penv.ops) else Nothing
-      Just twin = op.unboxed else Nothing
+      Just(op, twin) = bound_perform_twin(name, args, params, captures, penv) else Nothing
   in
-    if list_length(args) == op.arity
-       && !callee_name_shadowed(name, params, captures, penv)
-       && !is_call_site_intrinsic(name)
-       && all_arms_simple_width2(arms, penv.ctors)
-       && arms_have_ctor_anchor(arms)
+    if all_arms_simple_width2(arms, penv.ctors) && arms_have_ctor_anchor(arms)
     then Just((op, twin, args, call_ty))
     else Nothing
 

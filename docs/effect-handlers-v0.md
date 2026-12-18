@@ -2390,7 +2390,7 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
   declaration, compared by address), `next`, two save slots used by masking (`saved_head`,
   `saved_masked`), one code pointer per operation in declaration order, one more per operation
   whose result is a known ADT with at most one field per constructor (`Maybe`, `Result`, an
-  enum) and that some `match` performs (the unboxed twin, below), and the captures
+  enum) and that some `match` or `<-` bind performs (the unboxed twin, below), and the captures
   of all its branches together. Each branch compiles to a function that takes the frame as its
   environment. One allocation per `handle`, whatever the number of operations. The label and code
   pointers are not heap words; the collector ignores them because `sprout_heap_lookup` answers
@@ -2408,13 +2408,17 @@ the `effect_rows_nest_*` arm is (§6.10). The label lookup is one per effect nam
   unboxed twin, returning the tag and payload in an `i128` as a CPR worker does
   (`docs/try-propagate-v0.md` §5), and the frame holds its code pointer after the boxed ones. A
   `match op(..)` whose arms a CPR worker's match accepts calls the twin and splits the result, so
-  no `Just` is built; a heap payload is still rooted, as `IRCallUnboxed2`'s is. A tail call in the
+  no `Just` is built; a heap payload is still rooted, as `IRCallUnboxed2`'s is. So does
+  `x <- op(..)` in a `do` whose bind short-circuits on `Nothing` or `Err`, as it does after a call
+  to a fn with a worker; `let Just x = op(..) else …`, in a `let … in` block or a `do`, already
+  did, since it is a `match`. A tail call in the
   branch to a top-level fn with a worker chains to `@f_worker`. A masked twin unmasks before every
   return. Every other perform of the operation (its whole result kept, the operation used as a
   value, other arms) calls the boxed pointer. Tuples are not covered: their worker convention
   differs. Two rules bound the code this adds. An operation gets a twin only if some `match` in
-  the program has a perform of it as scrutinee, with arms a CPR worker's match accepts; an
-  operation never matched has no twin and no frame word. A branch with a `handle` anywhere in it
+  the program has a perform of it as scrutinee, with arms a CPR worker's match accepts, or some
+  Maybe or Result `<-` bind has one as its right-hand side; an operation neither matched nor
+  bound has no twin and no frame word. A branch with a `handle` anywhere in it
   is not translated a second time, which would lift the inner branches twice and double the code
   per nesting level; its twin is an adapter that calls the boxed branch and repacks the result.
 - **A branch whose row holds anything but `IO`** — a handled label or an effect variable — must

@@ -85,11 +85,6 @@ Legend:
 - [ ] `P3` **Rule 9 is not checked on a class METHOD SIGNATURE** — no body, so no effect report is
   recorded. Any instance of the class is rejected, so only a class declared and never instantiated
   escapes. `docs/effect-enforcement-v0.md` §13.
-- [ ] `P3` **A perform bound by `<-` or `let..else` still boxes its result.** Only `match op(..)`
-  calls an operation's unboxed twin (`docs/effect-handlers-v0.md` §7). `x <- op(..)` in a `do`
-  block and `let Just x = op(..) else …` build the `Just`, as before the twin. A direct call
-  already routes both shapes to `@f_worker`; mirror that for a perform, and count both shapes as
-  matched in `matched_perform_ops`, or the operation gets no twin.
 
 **Types and inference**
 

@@ -167,7 +167,7 @@ significant.
 | 2 | `saved_head`: the list head when the frame was masked |
 | 3 | `saved_masked`: the masked frame when the frame was masked |
 | 4 … 4+n_ops-1 | one boxed code pointer per operation, in declaration order |
-| 4+n_ops … 4+n_ops+n_twins-1 | one unboxed code pointer per operation whose result fits two words and that some `match` performs, in declaration order |
+| 4+n_ops … 4+n_ops+n_twins-1 | one unboxed code pointer per operation whose result fits two words and that some `match` or `<-` bind performs, in declaration order |
 | 4+n_ops+n_twins … | the captures of all the frame's branches |
 
 The unboxed pointer is the branch's twin (below). An effect with no such operation has no twin
@@ -211,13 +211,17 @@ branches mask.
 
 **Unboxed twins.** An operation whose declared result is a known ADT whose constructors each hold
 at most one field (`fits_two_words` over `adt_ctors_of_typeexpr`: `Maybe`, `Result`, an enum; not a
-tuple, not a wider record) and that some `match` performs has `OpInfo.unboxed`, set once in
+tuple, not a wider record) and that some `match` or `<-` bind performs has `OpInfo.unboxed`, set once in
 `effect_op_infos_from` and read by every later site, so the frame, the perform and the branch
 cannot disagree on the ABI. `new_prog_env` builds the tables twice: first with every eligible
 operation, then `matched_perform_ops` (a shape-only scan for `match op(..)` with arms
-`all_arms_simple_width2` and `arms_have_ctor_anchor` accept; it ignores shadowing, so it can only
-over-collect) names the operations to keep. An operation no `match` performs has no twin and no
-frame word. Its branch is lifted twice: `__sprout_ir_branch_N_op` returning the boxed `i64`,
+`all_arms_simple_width2` and `arms_have_ctor_anchor` accept, or for `x <- op(..)` in a `do` with a
+Maybe or Result bind; it ignores shadowing, so it can only over-collect) names the operations to
+keep. An operation no `match` or bind performs has no twin and no frame word. A bind calls the
+twin through `do_bind_unbox_target`'s `UnboxedPerform`, emitted as `IRPerformUnboxed2` by
+`emit_bind_callee`, then short-circuits on the tag as it does after an `@f_worker` call. A
+`let Just x = op(..) else …`, in a `let … in` block or a `do`, needs no case of its own: both
+forms reach the lowering as a `match`. Its branch is lifted twice: `__sprout_ir_branch_N_op` returning the boxed `i64`,
 and `__sprout_ir_branch_N_op_worker` returning the `i128` of a CPR worker (tag low, payload high),
 translated by `translate_tail_unboxed` as a top-level fn's `_worker` is. A tail `Just`/`Nothing`
 packs in place, a tail call to a top-level fn with a worker chains to `@g_worker`, anything else is
