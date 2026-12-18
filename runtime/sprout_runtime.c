@@ -11828,17 +11828,23 @@ static void accept_park(long long listener) {
  *
  * Table-full is absorbed alongside descriptor exhaustion rather than distinguished: it means the same
  * thing (no connection slot is available right now) and has the same remedy. The distinction between
- * an OS descriptor and one of our 2048 handles is not one a server can act on. */
-long long tcp_accept(long long listener) {
+ * an OS descriptor and one of our 2048 handles is not one a server can act on.
+ *
+ * `park` selects who waits. Non-zero is everything above. Zero never parks, for a caller that has
+ * nothing else to run (one task, a frame loop): EAGAIN, and the exhausted cases once they have shed,
+ * answer Err(TcpWouldBlock) and the caller polls again. The retryable errnos still loop here, since
+ * each consumes its queued connection. A call that never parks does not touch g_accept_streak. */
+long long tcp_accept(long long listener, long long park) {
   if (listener <= 0 || listener >= 2048 || !g_listener_used[listener])
     return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
-  if (g_accept_streak[listener] >= ACCEPT_FAIR_STREAK) accept_park(listener);
+  if (park && g_accept_streak[listener] >= ACCEPT_FAIR_STREAK) accept_park(listener);
   int fd;
 retry:
   for (;;) {
     fd = cloexec_accept(g_listener_fd[listener]);
     if (fd >= 0) break;
     if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      if (!park) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpWouldBlock));
       accept_park(listener);
       continue;
     }
@@ -11866,6 +11872,7 @@ retry:
      * once the queue is empty the park is a genuine wait until a new connection arrives. */
     if (errno == EMFILE || errno == ENFILE) {
       accept_shed_backlog(g_listener_fd[listener]);
+      if (!park) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpWouldBlock));
       accept_park(listener);
       continue;
     }
@@ -11880,12 +11887,13 @@ retry:
      * for the same reason as the EMFILE path above: shedding drains the backlog, after which the park
      * is a real wait rather than an immediate return. */
     close(fd);
+    if (!park) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpWouldBlock));
     accept_park(listener);
     goto retry;
   }
   g_conn_fd[h] = fd;
   g_conn_used[h] = 1;
-  g_accept_streak[listener]++;
+  if (park) g_accept_streak[listener]++;
   return tcp_net_ok(h);
 }
 

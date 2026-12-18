@@ -12,7 +12,7 @@ import stdlib.terminal as terminal
 # join — exactly the unsupported shape.
 fn worker(listener: Int) -> Unit !{IO} =
   do
-    tcp_accept(listener)  # parks forever — no client connects
+    tcp_accept(listener, true)  # parks forever — no client connects
     terminal.write("")
 
 fn fork_and_join(s: task.Scope, listener: Int) -> Int !{IO} =

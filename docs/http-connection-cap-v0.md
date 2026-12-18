@@ -72,6 +72,7 @@ that never parks (the refuse-at-cap loop, or `serve_loop` spawning handlers) wou
 task off the CPU while connections keep arriving. A queued connection makes the listener readable,
 so the park returns at the next poll, after every runnable task had a turn. With an empty queue it
 is the same wait `EAGAIN` causes. `tcp_accept` in `runtime/sprout_runtime.c` (`ACCEPT_FAIR_STREAK`).
+A call with `park = false` (`try_accept`) never parks, so it neither reads nor changes the count.
 The count is a workaround: it goes when the fix in the BACKLOG entry on the pump polling only when
 the ready queue is empty lands.
 

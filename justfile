@@ -3617,6 +3617,19 @@ task-io-smoke: bootstrap-from-seed
   # failure aborted the process, so the marker was unreachable.
   build tests/task_io_smoke/http_accept_exhaustion.spr
   ( ulimit -n 32; run_once "http-accept-exhaustion" "served-after-descriptor-pressure" )
+  # (29a) try_accept + write_some serve a socket from ONE task with no park: no client answers
+  # WouldBlock, a client is accepted and answered, and a client that drops mid-reply ends in
+  # Err TcpWriteFailed with the process alive. RED against a parking accept: the first call hangs.
+  build tests/task_io_smoke/try_accept_single_task.spr
+  run_once "try-accept-single-task" "survived"
+  check_markers "try-accept-single-task" idle-wouldblock reply-delivered disconnect-detected
+  SPROUT_GC_STRESS=1 run_once "try-accept-single-task/stress" "survived"
+  # (29b) try_accept at the descriptor limit sheds the backlog and answers WouldBlock instead of
+  # parking on the listener. The fixture floods clients until connect itself fails, so EMFILE is
+  # reached by construction, not by luck of the limit. RED against a parking accept: it hangs.
+  build tests/task_io_smoke/try_accept_exhaustion.spr
+  ( ulimit -n 48; run_once "try-accept-exhaustion" "done" )
+  check_markers "try-accept-exhaustion" exhausted-wouldblock backlog-shed accepts-after-exhaustion
   build tests/task_io_smoke/tcp_nul_payload.spr
   run_once "tcp-nul-payload" "nul-bytes-intact"
   run_once "tcp-nul-payload/decode" "nul-decode-refused"

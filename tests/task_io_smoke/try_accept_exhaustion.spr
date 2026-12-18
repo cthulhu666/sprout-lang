@@ -1,0 +1,88 @@
+import stdlib.net (TcpConnection, TcpError, TcpListener, TcpWouldBlock, close, close_listener, connect, local_port, tcp_error_message, try_accept)
+import testsupport.listen (listen_or_die)
+import stdlib.terminal as terminal
+
+# `try_accept` under descriptor exhaustion must shed the backlog and answer WouldBlock, never park.
+# The parking accept answers the same condition by shedding and then waiting on the listener, which
+# in a single-task program is a wait nothing ends: this fixture HANGS against it.
+#
+# The recipe imposes `ulimit -n`. The clients below connect until `connect` itself fails, which is the
+# point where every descriptor is in use and the next accept(2) gets EMFILE. Unlike
+# http_accept_exhaustion.spr, which only reaches EMFILE in a narrow band of limits, this one is at
+# the limit by construction: nothing else holds a free slot except the reserve descriptor.
+#
+# Markers:
+#   exhausted-wouldblock     try_accept at the limit answers Err TcpWouldBlock
+#   backlog-shed             after the clients are closed, nothing is left queued: the clients that
+#                            were waiting were accepted and closed by the shed, not left to go stale
+#   accepts-after-exhaustion a client that connects once descriptors are free is accepted
+
+fn mismatch(what: String) -> Unit !{IO} = terminal.write(`MISMATCH: ${what}\n`)
+
+# Each call sheds at most 64 waiting clients, so a few calls empty any queue the limit allows.
+fn at_limit(listener: borrowing TcpListener, calls: Int) -> Unit !{IO} =
+  if calls <= 0 then terminal.write("exhausted-wouldblock\n")
+  else
+    match try_accept(listener) with
+    | Err TcpWouldBlock -> at_limit(listener, calls - 1)
+    | Err e -> mismatch(`try_accept at the limit failed: ${tcp_error_message(e)}`)
+    | Ok conn ->
+        do
+          close(conn)
+          mismatch("try_accept at the limit returned a connection")
+
+# One client per frame, all held open at once, until connect fails for want of a descriptor.
+fn flood(listener: borrowing TcpListener, port: Int, left: Int) -> Unit !{IO} =
+  if left <= 0 then mismatch("the descriptor limit was not reached; run under ulimit -n")
+  else
+    match connect("127.0.0.1", port) with
+    | Ok client ->
+        do
+          flood(listener, port, left - 1)
+          close(client)
+    | Err _ -> at_limit(listener, 8)
+
+# How many of `n` consecutive try_accept calls answered WouldBlock; stops at the first other result.
+fn count_idle(listener: borrowing TcpListener, n: Int, seen: Int) -> Int !{IO} =
+  if n <= 0 then seen
+  else
+    match try_accept(listener) with
+    | Err TcpWouldBlock -> count_idle(listener, n - 1, seen + 1)
+    | Err _ -> seen
+    | Ok conn ->
+        do
+          close(conn)
+          seen
+
+fn accept_spin(listener: borrowing TcpListener, tries: Int) -> Result TcpError TcpConnection !{IO} =
+  if tries <= 0 then Err(TcpWouldBlock)
+  else
+    match try_accept(listener) with
+    | Ok conn -> Ok(conn)
+    | Err TcpWouldBlock -> accept_spin(listener, tries - 1)
+    | Err e -> Err(e)
+
+fn after(listener: borrowing TcpListener) -> Unit !{IO} =
+  do
+    if count_idle(listener, 1000, 0) == 1000 then terminal.write("backlog-shed\n")
+    else mismatch("connections were left queued after the shed")
+    match connect("127.0.0.1", local_port(listener)) with
+    | Err e -> mismatch(`connect after the flood failed: ${tcp_error_message(e)}`)
+    | Ok client ->
+        do
+          match accept_spin(listener, 1000000) with
+          | Ok server ->
+              do
+                terminal.write("accepts-after-exhaustion\n")
+                close(server)
+          | Err e -> mismatch(`accept after the flood failed: ${tcp_error_message(e)}`)
+          close(client)
+
+fn main() -> Unit !{IO} =
+  do
+    listener <- listen_or_die(0)
+    port <- local_port(listener)
+    flood(listener, port, 500)
+    after(listener)
+    close_listener(listener)
+    terminal.write("done\n")

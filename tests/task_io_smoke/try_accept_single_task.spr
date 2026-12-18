@@ -1,0 +1,150 @@
+import stdlib.net (TcpConnection, TcpError, TcpListener, TcpTimeout, TcpWouldBlock, TcpWriteFailed, close, close_listener, connect, local_port, read_avail_timeout, read_exact_utf8, tcp_error_message, try_accept, write_all_utf8, write_some)
+import testsupport.listen (listen_or_die)
+import stdlib.bytes (append, from_string, to_string)
+import stdlib.terminal as terminal
+
+# A single-task program serves a socket with no park: no `spawn`, no `with_scope`, one loop. A game's
+# frame loop is this shape. Every call the server side makes here must return at once, so a parking
+# `try_accept` or `write_some` HANGS the run (the recipe's alarm), which is the RED signal.
+#
+# The client lives in the same task. That works because a connect completes in the kernel against the
+# listener's backlog, and because the client's own calls (connect, read_exact_utf8) park only in the
+# poller, where the data is already waiting. Only the SERVER half is under test.
+#
+# Markers, one per phase:
+#   idle-wouldblock     many try_accept calls with no client all return Err TcpWouldBlock
+#   reply-delivered     a client that connects is accepted, its request read, its reply received
+#   disconnect-detected a client that drops mid-reply makes write_some return Err TcpWriteFailed
+#   survived            the process is still running afterwards (SIGPIPE does not end it)
+
+fn mismatch(what: String) -> Unit !{IO} = terminal.write(`MISMATCH: ${what}\n`)
+
+# How many of `n` consecutive try_accept calls answered WouldBlock; stops at the first other result.
+fn count_idle(listener: borrowing TcpListener, n: Int, seen: Int) -> Int !{IO} =
+  if n <= 0 then seen
+  else
+    match try_accept(listener) with
+    | Err TcpWouldBlock -> count_idle(listener, n - 1, seen + 1)
+    | Err _ -> seen
+    | Ok conn ->
+        do
+          close(conn)
+          seen
+
+# One try_accept per iteration, as a frame loop would, until a client shows up.
+fn accept_spin(listener: borrowing TcpListener, tries: Int) -> Result TcpError TcpConnection !{IO} =
+  if tries <= 0 then Err(TcpWouldBlock)
+  else
+    match try_accept(listener) with
+    | Ok conn -> Ok(conn)
+    | Err TcpWouldBlock -> accept_spin(listener, tries - 1)
+    | Err e -> Err(e)
+
+# Polls the connection without parking (`read_avail_timeout` with a zero budget) until bytes arrive.
+fn read_spin(conn: borrowing TcpConnection, tries: Int) -> Result TcpError Bytes !{IO} =
+  if tries <= 0 then Err(TcpTimeout)
+  else
+    match read_avail_timeout(conn, 0) with
+    | Ok chunk -> Ok(chunk)
+    | Err TcpTimeout -> read_spin(conn, tries - 1)
+    | Err e -> Err(e)
+
+fn reply(server: borrowing TcpConnection) -> Unit !{IO} =
+  match write_some(server, from_string("pong"), 0) with
+  | Ok 4 -> terminal.write("")
+  | Ok n -> mismatch(`write_some sent ${n} of 4`)
+  | Err e -> mismatch(`write_some failed: ${tcp_error_message(e)}`)
+
+fn serve_one(server: borrowing TcpConnection, client: borrowing TcpConnection) -> Unit !{IO} =
+  do
+    match write_all_utf8(client, "ping") with
+    | Err e -> mismatch(`client write failed: ${tcp_error_message(e)}`)
+    | Ok _ -> terminal.write("")
+    match read_spin(server, 1000000) with
+    | Err e -> mismatch(`server read failed: ${tcp_error_message(e)}`)
+    | Ok req ->
+        match to_string(req) with
+        | Ok "ping" ->
+            do
+              reply(server)
+              match read_exact_utf8(client, 4) with
+              | Ok "pong" -> terminal.write("reply-delivered\n")
+              | Ok other -> mismatch(`client got ${other}`)
+              | Err e -> mismatch(`client read failed: ${tcp_error_message(e)}`)
+        | _ -> mismatch("server request was not ping")
+
+fn phase_reply(listener: borrowing TcpListener) -> Unit !{IO} =
+  match connect("127.0.0.1", local_port(listener)) with
+  | Err e -> mismatch(`connect failed: ${tcp_error_message(e)}`)
+  | Ok client ->
+      do
+        match accept_spin(listener, 1000000) with
+        | Err e -> mismatch(`accept failed: ${tcp_error_message(e)}`)
+        | Ok server ->
+            do
+              serve_one(server, client)
+              close(server)
+        close(client)
+
+# 16 MiB: more than loopback buffers, so a reply to a client that stopped reading cannot finish.
+fn grow(b: Bytes, doublings: Int) -> Bytes =
+  if doublings <= 0 then b else grow(append(b, b), doublings - 1)
+
+# Keeps sending (wrapping to the start when the payload ends) until the peer is gone. WouldBlock just
+# means the kernel is full right now; the loop is bounded so a hang shows up as a MISMATCH.
+fn send_until_gone(server: borrowing TcpConnection, data: Bytes, total: Int, offset: Int, tries: Int) -> String !{IO} =
+  if tries <= 0 then "peer never reported gone"
+  else
+    match write_some(server, data, offset) with
+    | Ok n ->
+        send_until_gone(server, data, total, if offset + n >= total then 0 else offset + n, tries - 1)
+    | Err TcpWouldBlock -> send_until_gone(server, data, total, offset, tries - 1)
+    | Err (TcpWriteFailed _) -> "gone"
+    | Err e -> `unexpected: ${tcp_error_message(e)}`
+
+# The client reads a little of the reply, then drops with the rest unread.
+fn client_drops(client: consuming TcpConnection) -> Unit !{IO} =
+  do
+    match read_exact_utf8(client, 1) with
+    | Err e -> mismatch(`client read failed: ${tcp_error_message(e)}`)
+    | Ok _ -> terminal.write("")
+    close(client)
+
+fn drop_mid_reply(server: borrowing TcpConnection, client: consuming TcpConnection) -> Unit !{IO} =
+  do
+    let data = grow(from_string("0123456789abcdef"), 20)
+    match write_some(server, data, 0) with
+    | Err e ->
+        do
+          mismatch(`first write_some failed: ${tcp_error_message(e)}`)
+          close(client)
+    | Ok n ->
+        do
+          client_drops(client)
+          let verdict = send_until_gone(server, data, 16777216, n, 5000000)
+          if verdict == "gone" then terminal.write("disconnect-detected\n")
+          else mismatch(verdict)
+
+fn phase_disconnect(listener: borrowing TcpListener) -> Unit !{IO} =
+  match connect("127.0.0.1", local_port(listener)) with
+  | Err e -> mismatch(`connect failed: ${tcp_error_message(e)}`)
+  | Ok client ->
+      match accept_spin(listener, 1000000) with
+      | Err e ->
+          do
+            mismatch(`accept failed: ${tcp_error_message(e)}`)
+            close(client)
+      | Ok server ->
+          do
+            drop_mid_reply(server, client)
+            close(server)
+
+fn main() -> Unit !{IO} =
+  do
+    listener <- listen_or_die(0)
+    if count_idle(listener, 5000, 0) == 5000 then terminal.write("idle-wouldblock\n")
+    else mismatch("try_accept with no client did not always answer WouldBlock")
+    phase_reply(listener)
+    phase_disconnect(listener)
+    close_listener(listener)
+    terminal.write("survived\n")

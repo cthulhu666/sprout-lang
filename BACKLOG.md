@@ -590,13 +590,13 @@ Legend:
   dance, which exists only because a timerfd close must happen exactly once. Rewrites timer
   semantics for `task_sleep`/`with_timeout`/`select` across both backends at once; kqueue
   (`EVFILT_TIMER`, no descriptor) cannot exercise the regression locally.
-- [ ] `P3` **A listener readiness primitive was scoped 2026-08-11 and DEFERRED — do not build it
-  as one small builtin.** It needs *two*, a non-parking accept as well, since `tcp_accept` parks
-  indefinitely on EAGAIN by design and "wait then accept" is therefore not bounded. Its motivating
-  case, backing off under descriptor exhaustion, is already solved in C, and its value is gated on
-  the timerfd-free backend above anyway. Build it when a concrete caller must give up on accepting
-  — a supervisor rebinding a listener, a drain-then-rebind reload — both builtins together with
-  that caller.
+- [ ] `P3` **A listener readiness primitive was scoped 2026-08-11 and DEFERRED.** The non-parking
+  accept now exists (`try_accept`, `tcp_accept(listener, false)`); what is missing is the bounded
+  wait for it: `tcp_wait` takes a connection handle and rejects a listener, so "wait up to N ms for
+  a client, then accept" has no form. Its motivating case, backing off under descriptor
+  exhaustion, is already solved in C, and its value is gated on the timerfd-free backend above.
+  Build it when a concrete caller must give up on accepting — a supervisor rebinding a listener, a
+  drain-then-rebind reload — together with that caller.
 - [ ] `P3` **A force-dropped handler still leaks its connection.** `force_drop_task` tears down
   poller registrations but `park_close_fd` is -1 for a handle-table-owned conn, so the fd is never
   closed and `g_conn_used[conn]` stays 1; repeated cancel-and-restart cycles exhaust the 2048-entry

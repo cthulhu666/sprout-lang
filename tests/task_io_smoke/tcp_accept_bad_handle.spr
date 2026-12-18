@@ -17,7 +17,7 @@ import stdlib.terminal as terminal
 # process before it starts.
 fn main() -> Unit !{IO} =
   do
-    match tcp_accept(1999) with
+    match tcp_accept(1999, true) with
     | Err TcpInvalidHandle -> terminal.write("invalid-listener err\n")
     | Err _ -> terminal.write("wrong-err\n")
     | Ok _ -> terminal.write("unexpected-ok\n")
