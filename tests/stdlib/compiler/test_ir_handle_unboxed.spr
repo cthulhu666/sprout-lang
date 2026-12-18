@@ -9,7 +9,8 @@ import stdlib.string as string
 
 # An operation whose result is a known ADT (Maybe, Result, ...) has an unboxed twin of each branch,
 # `<branch>_worker`, returning the tag and payload in an i128, and a second code pointer in the
-# frame. `match op(..)` calls the twin; every other perform stays boxed.
+# frame. `match op(..)` and a Maybe/Result `x <- op(..)` call the twin; every other perform stays
+# boxed.
 # docs/effect-handlers-v0.md §7, docs/compiler-internals.md §Handler frames.
 
 fn translate_source(src: String) -> Result String String !{IO} =
@@ -225,6 +226,44 @@ let do_src: String =
   "fn call_sra(n: Int) -> Int = match via_sra(n) with | Just(v) -> v | Nothing -> 0\n" ++
   "fn main() -> Int !{IO} = run_d(3) + call_do(4) + call_mb(5) + call_let(6) + call_rb(7) + call_mr(7) + call_sra(8)\n"
 
+# An operation performed only through a short-circuiting `<-` bind gets a twin, and the bind calls
+# it, for Maybe, Result and a record payload. A plain `<-` over an Int perform stays boxed.
+let bind_src: String =
+  "type Maybe a = Nothing | Just a\n" ++
+  "type Result e a = Err e | Ok a\n" ++
+  "type Rec = Rec Int Int\n" ++
+  "effect Lk\n  fn look(x: Int) -> Maybe Int\n" ++
+  "effect Rk\n  fn rlook(x: Int) -> Result String Int\n" ++
+  "effect Wk\n  fn wlook(x: Int) -> Maybe Rec\n" ++
+  "effect Pk\n  fn plook(x: Int) -> Int\n" ++
+  "type Opt = No | Yes Int\n" ++
+  "effect Ok2\n  fn popt(x: Int) -> Opt\n" ++
+  "effect Le\n  fn le_look(x: Int) -> Maybe Int\n" ++
+  "effect Ld\n  fn ld_look(x: Int) -> Maybe Int\n" ++
+  "fn via_le(x: Int) -> Maybe Int !{Le} =\n  let Just v = le_look(x) else Nothing\n  in Just(v + 1)\n" ++
+  "fn via_ld(x: Int) -> Maybe Int !{Ld} =\n  do\n    let Just v = ld_look(x) else Nothing\n    Just(v + 1)\n" ++
+  "fn via_shadow(look: Int -> Maybe Int, x: Int) -> Maybe Int =\n  do\n    v <- look(x)\n    Just(v)\n" ++
+  "fn via_opt(x: Int) -> Int !{Ok2} =\n  do\n    o <- popt(x)\n    match o with\n    | Yes(v) -> v\n    | No -> 0\n" ++
+  "fn via_bind(x: Int) -> Maybe Int !{Lk} =\n  do\n    v <- look(x)\n    Just(v + 2)\n" ++
+  "fn via_rbind(x: Int) -> Result String Int !{Rk} =\n  do\n    v <- rlook(x)\n    Ok(v + 2)\n" ++
+  "fn via_wbind(x: Int) -> Maybe Int !{Wk} =\n  do\n    r <- wlook(x)\n    Just(rec_sum(r))\n" ++
+  "fn rec_sum(r: Rec) -> Int = match r with | Rec a b -> a + b\n" ++
+  "fn via_plain(x: Int) -> Int !{Pk} =\n  do\n    v <- plook(x)\n    v + 1\n" ++
+  "fn use_l(n: Int) -> Int !{Lk} = match via_bind(n) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn use_r(n: Int) -> Int !{Rk} = match via_rbind(n) with | Ok(v) -> v | Err(_) -> 0\n" ++
+  "fn use_w(n: Int) -> Int !{Wk} = match via_wbind(n) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_l(n: Int) -> Int = handle use_l(n) with Lk\n  | look(x) -> if x < 0 then Nothing else Just(x)\n" ++
+  "fn run_r(n: Int) -> Int = handle use_r(n) with Rk\n  | rlook(x) -> if x < 0 then Err(\"neg\") else Ok(x)\n" ++
+  "fn run_w(n: Int) -> Int = handle use_w(n) with Wk\n  | wlook(x) -> Just(Rec(x, x))\n" ++
+  "fn run_p(n: Int) -> Int = handle via_plain(n) with Pk\n  | plook(x) -> x\n" ++
+  "fn use_le(n: Int) -> Int !{Le} = match via_le(n) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn use_ld(n: Int) -> Int !{Ld} = match via_ld(n) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_le(n: Int) -> Int = handle use_le(n) with Le\n  | le_look(x) -> Just(x)\n" ++
+  "fn run_ld(n: Int) -> Int = handle use_ld(n) with Ld\n  | ld_look(x) -> Just(x)\n" ++
+  "fn run_sh(n: Int) -> Int = match via_shadow(\\y -> Just(y), n) with | Just(v) -> v | Nothing -> 0\n" ++
+  "fn run_o(n: Int) -> Int = handle via_opt(n) with Ok2\n  | popt(x) -> Yes(x)\n" ++
+  "fn main() -> Int !{IO} = run_l(1) + run_r(2) + run_w(3) + run_p(4) + run_le(5) + run_ld(6) + run_sh(7) + run_o(8)\n"
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -369,5 +408,44 @@ fn main() -> Unit !{IO} =
     assert_true(state, "the SRA do has a worker", has(dop, "define i128 @via_sra_worker("))
     assert_true(state, "the SRA tuple comes from pair's tuple worker", has(sra_w, "@pair_worker("))
     assert_true(state, "the SRA tuple is never heap-allocated", !has(sra_w, "@sprout_alloc_tuple"))
+
+    # A `<-` bind over a perform calls the twin, in the fn and in its worker.
+    bnd <- get_ir_or_msg(bind_src)
+    assert_true(state, "bind program compiles", !string.starts_with("ERROR", bnd))
+    assert_true(state, "an op only a Maybe bind performs has a twin", has(twin_of(bnd, "look"), "ret i128"))
+    assert_true(state, "an op only a Result bind performs has a twin", has(twin_of(bnd, "rlook"), "ret i128"))
+    assert_true(state, "an op only a record-payload bind performs has a twin", has(twin_of(bnd, "wlook"), "ret i128"))
+    assert_true(state, "an Int op has no twin", !has(bnd, "_plook_worker(i64 %p$env$"))
+    assert_true(state, "a Maybe bind performs unboxed",
+                performs_unboxed(fn_of(bnd, "via_bind")) && !performs_boxed(fn_of(bnd, "via_bind")))
+    assert_true(state, "a Result bind performs unboxed",
+                performs_unboxed(fn_of(bnd, "via_rbind")) && !performs_boxed(fn_of(bnd, "via_rbind")))
+    assert_true(state, "a record-payload bind performs unboxed",
+                performs_unboxed(fn_of(bnd, "via_wbind")) && !performs_boxed(fn_of(bnd, "via_wbind")))
+    assert_true(state, "a Maybe bind's worker performs unboxed",
+                performs_unboxed(function_at(bnd, "define i128 @via_bind_worker(")))
+    assert_true(state, "a Result bind's worker performs unboxed",
+                performs_unboxed(function_at(bnd, "define i128 @via_rbind_worker(")))
+    assert_true(state, "a plain bind over an Int perform stays boxed",
+                performs_boxed(fn_of(bnd, "via_plain")) && !performs_unboxed(fn_of(bnd, "via_plain")))
+
+    # A `let..else` over a perform calls the twin, in a pure `let..in` and in a do.
+    assert_true(state, "a let..else perform has a twin", has(twin_of(bnd, "le_look"), "ret i128"))
+    assert_true(state, "a let..in let..else performs unboxed",
+                performs_unboxed(fn_of(bnd, "via_le")) && !performs_boxed(fn_of(bnd, "via_le")))
+    assert_true(state, "a do let..else has a twin", has(twin_of(bnd, "ld_look"), "ret i128"))
+    assert_true(state, "a do let..else performs unboxed",
+                performs_unboxed(fn_of(bnd, "via_ld")) && !performs_boxed(fn_of(bnd, "via_ld")))
+
+    # A parameter named like an operation shadows it: the bind calls the closure, no perform.
+    assert_true(state, "a shadowing parameter is called, not performed",
+                has(fn_of(bnd, "via_shadow"), "@sprout_closure_arity_check(")
+                && !performs_unboxed(fn_of(bnd, "via_shadow"))
+                && !performs_unboxed(function_at(bnd, "define i128 @via_shadow_worker(")))
+
+    # A plain `<-` over an op returning a non-Maybe/Result ADT does not count as a bound perform.
+    assert_true(state, "a plain bind over an ADT op has no twin", !has(bnd, "_popt_worker(i64 %p$env$"))
+    assert_true(state, "a plain bind over an ADT op performs boxed",
+                performs_boxed(fn_of(bnd, "via_opt")) && !performs_unboxed(fn_of(bnd, "via_opt")))
 
     summary(state)

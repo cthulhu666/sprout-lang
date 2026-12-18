@@ -1,0 +1,77 @@
+module main
+
+# A `<-` bind over a perform of an operation whose result is a Maybe or a Result calls the
+# branch's unboxed twin and short-circuits on its tag. Each result below has to come out as it
+# does when the operation returns the value boxed: success, short-circuit at the first and at the
+# second bind, a String payload both ways, a branch capture and a masked branch.
+
+effect Q
+  fn look(x: Int) -> Maybe Int
+  fn name_of(x: Int) -> Result String String
+
+effect Em
+  fn mm(x: Int) -> Maybe Int
+
+effect Lg
+  fn lg(x: Int) -> Int
+
+fn chain(x: Int) -> Maybe Int !{Q} =
+  do
+    a <- look(x)
+    b <- look(a + 1)
+    Just(a + b)
+
+fn greet(x: Int) -> Result String String !{Q} =
+  do
+    n <- name_of(x)
+    Ok("hi " ++ n)
+
+fn triple(x: Int) -> Maybe Int !{Em} =
+  do
+    v <- mm(x)
+    Just(v * 3)
+
+fn run_masked(x: Int) -> Maybe Int !{Lg} =
+  handle triple(x) with Em
+  | mm(y) -> if lg(y) > 0 then Just(y) else Nothing
+
+fn show_m(m: Maybe Int) -> String =
+  match m with
+  | Just (v) -> "Just " ++ int_to_string(v)
+  | Nothing -> "Nothing"
+
+fn show_r(r: Result String String) -> String =
+  match r with
+  | Ok (s) -> "Ok " ++ s
+  | Err (e) -> "Err " ++ e
+
+# Callers that match the result run the workers' short paths (Nothing, Err repacked as i128).
+fn chain_val(x: Int) -> String !{Q} =
+  match chain(x) with
+  | Just (v) -> "v" ++ int_to_string(v)
+  | Nothing -> "none"
+
+fn greet_val(x: Int) -> String !{Q} =
+  match greet(x) with
+  | Ok (s) -> "ok:" ++ s
+  | Err (e) -> "err:" ++ e
+
+fn scenario() -> String !{Q} =
+  show_m(chain(20)) ++ ", " ++ show_m(chain(5)) ++ ", " ++ show_m(chain(95)) ++ ", "
+    ++ show_r(greet(3)) ++ ", " ++ show_r(greet(-2)) ++ "\n"
+    ++ chain_val(20) ++ ", " ++ chain_val(5) ++ ", " ++ chain_val(95) ++ ", "
+    ++ greet_val(3) ++ ", " ++ greet_val(-2)
+
+fn with_base(base: Int) -> String =
+  handle scenario() with Q
+  | look(x) -> if x < base || x > 100 then Nothing else Just(x + base)
+  | name_of(x) -> if x < 0 then Err("negative " ++ int_to_string(x)) else Ok("n" ++ int_to_string(x))
+
+fn masked(x: Int) -> String =
+  show_m(handle run_masked(x) with Lg
+         | lg(y) -> y - 4)
+
+fn main() -> Unit !{IO} =
+  do
+    print(with_base(10))
+    print(masked(6) ++ ", " ++ masked(3))
