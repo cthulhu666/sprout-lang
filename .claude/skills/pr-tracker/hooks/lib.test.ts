@@ -9,6 +9,7 @@ import {
   footerLines,
   fitSegs,
   headerSegs,
+  issueCounts,
   issueSegs,
   mergeSeg,
   layoutRows,
@@ -132,6 +133,28 @@ test('issue totals line', () => {
   expect(totalsSegs([], 2, 2, 80)[0]?.text).toBe('  no issue data')
   expect(totalsSegs([], 2, 1, 80)[0]?.text).toBe('  no issue data')
   expect(totalsSegs([], 2, 0, 80)[0]?.text).toBe('  0 issues')
+})
+
+const WITH_PRE = [
+  row('1', 'bug', 'low', 'open', '-', 'a.c:1', 'crash'),
+  row('2', 'pre-existing', 'high', 'open', '-', 'b.c:2', 'old leak'),
+  row('3', 'pre-existing', 'low', 'fixed', 'abc1234', 'c.c:3', 'old typo'),
+].join('\n')
+
+test('a pre-existing issue keeps its track and is left out of the counts', () => {
+  const issues = parseIssues(WITH_PRE)
+  expect(issues.map(i => i.track)).toEqual(['bug', 'pre-existing', 'pre-existing'])
+  expect(issueCounts(issues)).toEqual({ open: 1, fixed: 0, skipped: 0, wontfix: 0, refuted: 0 })
+  expect(totalsSegs(issues, 1, 0, 80).map(s => s.text).join('')).toBe('  1 issue: 1 open')
+  expect(totalsSegs(issues.slice(1), 1, 0, 80)[0]?.text).toBe('  0 issues')
+})
+
+test('a pre-existing issue is listed after the others, marked pre', () => {
+  const issues = parseIssues(WITH_PRE)
+  expect(sortIssues(issues).map(i => i.ns[0])).toEqual([1, 2, 3])
+  const line = (i: number) => issueSegs(issues[i]!, 1, 7, 80).map(s => s.text).join('')
+  expect(line(1)).toContain('pre old leak')
+  expect(line(0)).not.toContain('pre ')
 })
 
 test('CI summary counts success, failure and pending', () => {
