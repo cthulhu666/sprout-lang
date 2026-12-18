@@ -23,8 +23,8 @@
 #   review_ledger.sh findings <id> [--write]   path of that run's findings file
 #   review_ledger.sh items <id> [--write]      path of that run's grouped issues (JSON)
 #     --write: read stdin into that file (atomically), then print the path; `items` also
-#     validates it: an array of {ns:[n,..] (positive ints), track:bug|cleanup, severity:low|medium|high,
-#     verdict:confirmed|unverified|refuted, file, line, summary (one line), decision:do|skip|null}
+#     validates it: an array of {ns:[n,..] (positive ints), track:bug|cleanup|pre-existing,
+#     severity:low|medium|high, verdict:confirmed|unverified|refuted, file, line, summary (one line), decision:do|skip|null}
 #     with no n repeated across issues
 #   review_ledger.sh status <id> <n> <open|fixed|skipped|wontfix> [<sha>]
 #     append a status for issue <n> (one of the items' ns); `fixed` needs a 7-40 hex sha
@@ -299,7 +299,7 @@ except ValueError as e:
     bad("not valid JSON (%s)" % e)
 if not isinstance(items, list):
     bad("expected an array of issues")
-enums = {"track": ("bug", "cleanup"), "severity": ("low", "medium", "high"),
+enums = {"track": ("bug", "cleanup", "pre-existing"), "severity": ("low", "medium", "high"),
          "verdict": ("confirmed", "unverified", "refuted")}
 seen = set()
 for i, it in enumerate(items):

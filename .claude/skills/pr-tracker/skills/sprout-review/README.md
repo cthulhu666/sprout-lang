@@ -21,6 +21,10 @@ counts one review's reports with refuted ones already dropped, and `confirmed` i
 pass ran. The ensemble's last version, with its measurements and the A/B against `/code-review`,
 is at `297cbed7`.
 
+The wrapper now always passes `--include-nits` and `--include-pre-existing`, because `/code-review`
+drops both kinds of finding without them. So `found` includes nits from this change on, and runs
+before and after are not comparable. Pre-existing findings have their own track and are not counted.
+
 ## Files
 
 - `SKILL.md`: the skill.
