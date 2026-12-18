@@ -240,8 +240,9 @@ A `match op(..)` whose arms `all_arms_simple_width2` and `arms_have_ctor_anchor`
 `IRPerformUnboxed2` (`perform_match_target`): the frame lookup of `IRPerform`, a `call i128` through
 the twin's word, and the split of `IRCallUnboxed2`. The callee is a perform on the same terms as in
 `translate_call`: no capture, parameter, intrinsic, top-level `let` or constructor of that name.
-Every other perform (not a scrutinee, an operation used as a value, other arms) stays boxed and
-calls the boxed word. Rooting treats the payload as `IRCallUnboxed2`'s is.
+A `Maybe` or `Result` `<-` bind over a perform calls the twin too (above). Every other perform (an
+operation used as a value, other arms) stays boxed and calls the boxed word. Rooting treats the
+payload as `IRCallUnboxed2`'s is.
 
 **Why the collector tolerates it.** A `CLOSURE`'s child walk visits words `1..n_caps` and skips word
 0 (`sprout_heap_child_count_payload`, `sprout_heap_child_value_payload`), so the label is never
