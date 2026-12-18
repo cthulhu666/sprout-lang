@@ -139,7 +139,8 @@ each explained at its definition:
 
 Modules not yet migrated still read receiver-first: `stdlib.log` `info`, `stdlib.mutable`
 `mutvec_*` / `mutmatrix_*`, `stdlib.unicode.utf8` `codepoint_at` / `decode_at`, `stdlib.math.bigint`
-`test_bit` / `shl` / `shr`, and `stdlib.json` `json_get_field`. They are not a carve-out; BACKLOG
+`test_bit` / `shl` / `shr`, `stdlib.json` `json_get_field`, and `stdlib.net`'s connection operations
+(`read_exact(conn, n)`, `read_some`, `write_some`). They are not a carve-out; BACKLOG
 tracks them under "Receiver-first public functions outside `string`/`bytes`".
 
 **A justified deviation is not an exemption.** The Scope paragraph above is about *scope* —
