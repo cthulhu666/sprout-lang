@@ -1,0 +1,58 @@
+import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
+import stdlib.net (TcpConnection, TcpError, TcpInvalidArgument, TcpListener, TcpWouldBlock, TcpEndOfStream, accept, close, close_listener, connect, listen_local, local_port, read_some, tcp_error_message, write_all_utf8)
+import stdlib.bytes (length)
+
+# read_some never parks: nothing sent is `Err TcpWouldBlock`, a non-positive `max_bytes` is
+# `Err TcpInvalidArgument`, sent bytes are `Ok`, and a closed peer is `Err TcpEndOfStream`.
+# One task throughout: the listener's backlog holds the connect, so accept returns at once.
+
+fn outcome(r: Result TcpError Bytes) -> String =
+  match r with
+  | Ok b -> `ok ${length(b)}`
+  | Err TcpWouldBlock -> "would-block"
+  | Err TcpEndOfStream -> "end-of-stream"
+  | Err (TcpInvalidArgument _) -> "invalid"
+  | Err e -> `other: ${tcp_error_message(e)}`
+
+fn spin(conn: borrowing TcpConnection, tries: Int) -> String !{IO} =
+  if tries <= 0 then "gave-up"
+  else
+    match read_some(conn, 16) with
+    | Err TcpWouldBlock -> spin(conn, tries - 1)
+    | r -> outcome(r)
+
+fn check_reads(state: TestState, server: borrowing TcpConnection, client: borrowing TcpConnection) -> Unit !{IO} =
+  do
+    assert_eq(state, "nothing sent is would-block", outcome(read_some(server, 16)), "would-block")
+    assert_eq(state, "zero max_bytes is invalid", outcome(read_some(server, 0)), "invalid")
+    assert_eq(state, "negative max_bytes is invalid", outcome(read_some(server, -1)), "invalid")
+    match write_all_utf8(client, "hello") with
+    | Err e -> assert_true(state, `client write succeeds (${tcp_error_message(e)})`, false)
+    | Ok _ -> assert_eq(state, "sent bytes arrive", spin(server, 1000000), "ok 5")
+
+fn check_pair(state: TestState, listener: borrowing TcpListener) -> Unit !{IO} =
+  match connect("127.0.0.1", local_port(listener)) with
+  | Err e -> assert_true(state, `connect succeeds (${tcp_error_message(e)})`, false)
+  | Ok client ->
+      match accept(listener) with
+      | Err e ->
+          do
+            assert_true(state, `accept succeeds (${tcp_error_message(e)})`, false)
+            close(client)
+      | Ok server ->
+          do
+            check_reads(state, server, client)
+            close(client)
+            assert_eq(state, "a closed peer is end-of-stream", spin(server, 1000000), "end-of-stream")
+            close(server)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match listen_local(0) with
+    | Err e -> assert_true(state, `listen_local(0) succeeds (${tcp_error_message(e)})`, false)
+    | Ok listener ->
+        do
+          check_pair(state, listener)
+          close_listener(listener)
+    summary(state)

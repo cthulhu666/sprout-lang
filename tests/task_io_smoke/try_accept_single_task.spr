@@ -1,4 +1,4 @@
-import stdlib.net (TcpConnection, TcpError, TcpListener, TcpTimeout, TcpWouldBlock, TcpWriteFailed, close, close_listener, connect, local_port, read_avail_timeout, read_exact_utf8, tcp_error_message, try_accept, write_all_utf8, write_some)
+import stdlib.net (TcpConnection, TcpError, TcpListener, TcpTimeout, TcpWouldBlock, TcpWriteFailed, close, close_listener, connect, local_port, read_exact_utf8, read_some, tcp_error_message, try_accept, write_all_utf8, write_some)
 import testsupport.listen (listen_or_die)
 import stdlib.bytes (append, from_string, to_string)
 import stdlib.terminal as terminal
@@ -40,13 +40,13 @@ fn accept_spin(listener: borrowing TcpListener, tries: Int) -> Result TcpError T
     | Err TcpWouldBlock -> accept_spin(listener, tries - 1)
     | Err e -> Err(e)
 
-# Polls the connection without parking (`read_avail_timeout` with a zero budget) until bytes arrive.
+# Polls the connection with `read_some`, which never parks, until bytes arrive.
 fn read_spin(conn: borrowing TcpConnection, tries: Int) -> Result TcpError Bytes !{IO} =
   if tries <= 0 then Err(TcpTimeout)
   else
-    match read_avail_timeout(conn, 0) with
+    match read_some(conn, 4096) with
     | Ok chunk -> Ok(chunk)
-    | Err TcpTimeout -> read_spin(conn, tries - 1)
+    | Err TcpWouldBlock -> read_spin(conn, tries - 1)
     | Err e -> Err(e)
 
 fn reply(server: borrowing TcpConnection) -> Unit !{IO} =
