@@ -241,6 +241,12 @@ export fn write_some(conn: borrowing TcpConnection, data: Bytes, offset: Int) ->
   if offset < 0 || offset > length(data) then Err(TcpInvalidArgument("offset must be in 0..length"))
   else tcp_write_some(tcp_connection_handle(conn), data, offset)
 
+# One recv of up to `max_bytes` (at most 64 KiB), never parks: `Ok chunk` of at least one byte,
+# `Err TcpWouldBlock` when nothing has arrived, `Err TcpEndOfStream` when the peer closed cleanly,
+# `Err TcpReadFailed` on a fault. A `max_bytes` below 1 is `Err TcpInvalidArgument`.
+export fn read_some(conn: borrowing TcpConnection, max_bytes: Int) -> Result TcpError Bytes !{IO} =
+  tcp_read_some(tcp_connection_handle(conn), max_bytes)
+
 export fn write_all_utf8_by(conn: borrowing TcpConnection, payload: String, deadline_us: Int) -> Result TcpError Int !{IO} =
   write_all_by(conn, from_string(payload), deadline_us)
 
@@ -448,7 +454,7 @@ export fn accept(listener: borrowing TcpListener) -> Result TcpError TcpConnecti
 # One accept, never parks: for a loop with nothing else to wait on, such as a game's frame loop.
 # `Err TcpWouldBlock` when no client is waiting, and also under descriptor exhaustion or a full
 # handle table, after the waiting clients have been shed; poll again next turn. Other failures are
-# as for `accept`. Pair it with `read_avail_timeout(conn, 0)` and `write_some`, which do not park
+# as for `accept`. Pair it with `read_some` and `write_some`, which do not park
 # either. A task that has other work to run wants `accept`, which waits on the listener.
 export fn try_accept(listener: borrowing TcpListener) -> Result TcpError TcpConnection !{IO} =
   do

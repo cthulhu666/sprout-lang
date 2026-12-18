@@ -934,7 +934,11 @@ TCP client helper types (in `stdlib/net.sprout`):
 - `try_accept(listener) -> Result TcpError TcpConnection !{IO}` — one accept, never parks, for a
   single-task loop such as a game's frame loop. `Err TcpWouldBlock` when no client is waiting, and
   also under descriptor exhaustion or a full handle table, after the waiting clients have been shed.
-  Pair it with `read_avail_timeout(conn, 0)` and `write_some`, which do not park either
+  Pair it with `read_some` and `write_some`, which do not park either
+- `read_some(conn, max_bytes) -> Result TcpError Bytes !{IO}` — one recv of up to `max_bytes` (at
+  most 64 KiB), never parks. `Ok chunk` of at least one byte, `Err TcpWouldBlock` when nothing has
+  arrived, `Err TcpEndOfStream` when the peer closed cleanly, `Err TcpReadFailed` on a fault. A
+  `max_bytes` below 1 is `Err TcpInvalidArgument`
 - `write_some(conn, data, offset) -> Result TcpError Int !{IO}` — one send from `offset`, never
   parks. `Ok n` for the n > 0 bytes taken, `Ok 0` when `offset` is the end, `Err TcpWouldBlock` when
   the kernel took none, `Err TcpWriteFailed` for a peer that is gone (never fatal: SIGPIPE is
