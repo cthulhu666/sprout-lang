@@ -715,7 +715,9 @@ caller, so scanning alone gave it no worker, and `@dict_get_worker` called the b
 which built a `Just` per hit for the repack to take apart. `build_worker_plan` closes the collected set
 over tail calls (`close_over_tail_calls`, to a fixpoint, so f -> g -> h gets all three): a worker
 `f`'s tail position (`tail_calls`: both `if` arms, the sole constructor arm of a non-tuple match,
-the positions `translate_tail_unboxed` walks) that directly calls a top-level fn `g` adds `g`,
+the last step of a `do` whose other steps are plain binds, discarded expressions and unscalarised
+lets (`tail_do_last`; a Maybe/Result bind short-circuits and keeps the `do` boxed), the positions
+`translate_tail_unboxed` walks) that directly calls a top-level fn `g` adds `g`,
 and `translate_tail_chain` then routes the call to `@g_worker`. `g` needs a Sprout body (an extern
 gets none), a known result representation (`cpr_result_known`), a free `@g_worker` name, and a
 group other than `f`'s, as the chain itself requires. The closure is shadow-free, a superset of

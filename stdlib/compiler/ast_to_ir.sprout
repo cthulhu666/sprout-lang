@@ -7993,6 +7993,13 @@ fn translate_tail_unboxed(body: typed_ast.TypedExpr, params: List String,
       | Just _ -> translate_tail_tuple_repack(body, params, env, idx, cur_label, cur_ops, captures)
       | Nothing -> translate_tail_match(scrut, arms, body, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors,
                                 worker_set, self_name)
+  | typed_ast.TDo steps _ _ ->
+      match tail_do_last(steps, env.prog.top_level, env.prog.transparent) with
+      | Just _ ->
+          translate_tail_do(steps, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors,
+                            worker_set, self_name)
+      | Nothing ->
+          translate_tail_catchall(body, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors)
   | typed_ast.TTuple items _ _ ->
       # Tuple-CPR worker tail: a 2-tuple literal returns its fields unboxed as an i128 (only
       # reached for a tuple worker; an ADT worker's result is never a tuple). Non-literal tuple tails
@@ -8059,6 +8066,46 @@ fn translate_tail_match(scrut: typed_ast.TypedExpr, arms: List typed_ast.TypedMa
           Ok((list_append(sblocks, bblocks), idx3))
       else translate_tail_catchall(whole, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors)
   | _ -> translate_tail_catchall(whole, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors)
+
+# A `do` that `tail_do_last` accepts: the leading steps lower as `translate_do` lowers them, then
+# the last expression is translated tail-unboxed under the captures they bind.
+fn translate_tail_do(steps: List typed_ast.TypedDoStep, params: List String,
+                     env: TxEnv, idx: Int,
+                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+                     captures: Dict String String,
+                     result_adt_ctors: List (Int, Int),
+                     worker_set: Set String, self_name: String) ->
+    Result String (List sprout_ir.IRBlock, Int) !{IO} =
+  match steps with
+  | [typed_ast.TDoExprStep e] ->
+      translate_tail_unboxed(e, params, env, idx, cur_label, cur_ops, captures, result_adt_ctors,
+                             worker_set, self_name)
+  | [typed_ast.TDoExprStep e | rest] ->
+      do
+        (eblocks, elabel, eops, _discard, eidx) <-
+          translate_expr(e, params, env, idx, cur_label, cur_ops, captures)
+        (rblocks, ridx) <-
+          translate_tail_do(rest, params, env, eidx, elabel, eops, captures, result_adt_ctors,
+                            worker_set, self_name)
+        Ok((list_append(eblocks, rblocks), ridx))
+  | [typed_ast.TDoLetStep name e | rest] ->
+      do
+        (eblocks, elabel, eops, ename, eidx) <-
+          translate_expr(e, params, env, idx, cur_label, cur_ops, captures)
+        (rblocks, ridx) <-
+          translate_tail_do(rest, params, env, eidx, elabel, eops, dict_set(name, ename, captures),
+                            result_adt_ctors, worker_set, self_name)
+        Ok((list_append(eblocks, rblocks), ridx))
+  | [typed_ast.TDoBindStep pat e _ | rest] ->
+      do
+        (eblocks, elabel, eops, ename, eidx) <-
+          translate_expr(e, params, env, idx, cur_label, cur_ops, captures)
+        (bind_ops, new_captures, bind_idx) <- do_bind_captures(pat, ename, captures, eidx)
+        (rblocks, ridx) <-
+          translate_tail_do(rest, params, env, bind_idx, elabel, list_builder_extend(bind_ops, eops),
+                            new_captures, result_adt_ctors, worker_set, self_name)
+        Ok((list_append(eblocks, rblocks), ridx))
+  | Nil -> Err("ast_to_ir: translate_tail_do reached an empty do; tail_do_last accepts only a do ending in an expression")
 
 fn all_var_or_wild(pats: List ast.Pattern) -> Bool =
   match pats with
@@ -8394,7 +8441,8 @@ fn add_tail_callee(g: String, st: (List String, Set String)) -> (List String, Se
   | (work, acc) -> if set_member(g, acc) then st else (Cons(g, work), set_insert(g, acc))
 
 # The top-level fns `f`'s body tail-calls where `translate_tail_unboxed` would chain: through `if`
-# arms and the sole constructor arm of a match (not a tuple result, which repacks). A callee needs
+# arms, the sole constructor arm of a match (not a tuple result, which repacks) and the last step of
+# a straight-through `do` (`tail_do_last`). A callee needs
 # a Sprout body, a known result representation, a free `@g_worker` name and a group other than
 # `f`'s.
 fn tail_callees(f: String, worker_decls: Dict String typed_ast.TypedDecl, penv: ProgEnv) -> List String =
@@ -8423,7 +8471,32 @@ fn tail_calls(body: typed_ast.TypedExpr, penv: ProgEnv, acc: List String) -> Lis
       | _ -> acc
   | typed_ast.TCall (typed_ast.TVar name _ _) _ _ _ ->
       if dict_member(name, penv.ctors) then acc else Cons(name, acc)
+  | typed_ast.TDo steps _ _ ->
+      match tail_do_last(steps, penv.top_level, penv.transparent) with
+      | Just last -> tail_calls(last, penv, acc)
+      | Nothing -> acc
   | _ -> acc
+
+# The tail expression of a `do` that `translate_tail_do` lowers step by step, or Nothing. Every
+# leading step must run straight through: a plain bind, a discarded expression, or a `let` that is
+# not scalar-replaced (the tail path carries no SRA map). A Maybe/Result bind short-circuits, so
+# such a `do` stays boxed. `tail_calls` and the translator both ask this, so they cannot disagree.
+fn tail_do_last(steps: List typed_ast.TypedDoStep, top_level: Set String,
+                table: type_kind.TransparentTable) -> Maybe typed_ast.TypedExpr =
+  match steps with
+  | [typed_ast.TDoExprStep e] -> Just(e)
+  | [step | rest] ->
+      if tail_do_step_straight(step, rest, top_level, table)
+      then tail_do_last(rest, top_level, table)
+      else Nothing
+  | Nil -> Nothing
+
+fn tail_do_step_straight(step: typed_ast.TypedDoStep, rest: List typed_ast.TypedDoStep,
+                         top_level: Set String, table: type_kind.TransparentTable) -> Bool =
+  match step with
+  | typed_ast.TDoExprStep _ -> true
+  | typed_ast.TDoBindStep _ _ mode -> !typed_ast.bind_mode_propagates(mode)
+  | typed_ast.TDoLetStep name e -> is_nothing(sra_core_eligible(name, e, rest, top_level, table))
 
 # What one pass over every body finds, all shadow-free supersets of what the routers route
 # (translation ⊆ collection): `matched` callees whose result is taken apart in place, `producers`
