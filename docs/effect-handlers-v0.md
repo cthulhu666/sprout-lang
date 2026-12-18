@@ -2465,8 +2465,9 @@ design emits; an ordinary closure call would add one.
 For a branch that performs a label the two ways to save cost about the same; the mask row was
 measured with a C array standing in for the frame's save slots. In those C figures the design's
 gain is in the first perform row: an `IO`-only branch saves nothing, about 2 ns less than saving
-at every perform. A `match` over a perform of an operation whose result is a known ADT (`Maybe`,
-`Result`) takes the unboxed twin and builds no result object. A perform that keeps the whole
+at every perform. A `match`, or a `Maybe` or `Result` `<-` bind, over a perform of an operation
+whose result is a known ADT (`Maybe`, `Result`) takes the unboxed twin and builds no result
+object. A perform that keeps the whole
 result, or an operation used as a value, still boxes it.
 
 S5-4b re-measured on compiled Sprout (`bench/effects_perform/`, `just bench-effects-perform`;
@@ -2667,10 +2668,10 @@ with S3 and S4; §5's semantics with S5. This change points `docs/effect-system-
   next to it.
 - **Faster performs, if S5's probe asks for it.** Linking with LTO lets the lookup inline: in the
   §7 benchmark it brought a perform to 0.81 ns, level with a direct C call, but Sprout's build does
-  not use LTO and it is untested on Sprout's IR. A result that fits two words (`Maybe`, `Result`,
-  an enum) already comes back unboxed through the twin (§7); a record result is still built boxed.
-  A handler known at compile time, after inlining, makes the perform a direct call. A per-label
-  cache helps if walks grow.
+  not use LTO and it is untested on Sprout's IR. A result that fits two words already comes back
+  unboxed through the twin when it is matched, or `<-`-bound as a `Maybe` or `Result` (§7); a
+  kept result and a record result are still built boxed. A handler known at compile time, after
+  inlining, makes the perform a direct call. A per-label cache helps if walks grow.
 - **One-way variable edges.** Rule 2 merges two flexible variables (§6.2), which rejects some
   sound calls. Recording `w ≤ v` and pushing floors along it, during inference and the `handle`
   solve, accepts them; it is a constraint graph rather than a substitution.
