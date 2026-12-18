@@ -786,6 +786,21 @@ Legend:
   and how an offset pointer stays tied to the same borrow. Adds safe functions beside the
   `unsafe_` ones. `docs/foreign-memory-v0.md` §8.
 
+- [ ] `P2` **An extern cannot call a variadic C function correctly.** An `extern fn` is always a
+  fixed-argument call. Apple arm64 passes variadic arguments on the stack, so declaring
+  `open(path, flags, mode)` or `ioctl` as fixed puts `mode` in a register the callee never reads:
+  a silent wrong value. Needs a way to mark where the variadic part starts, lowered to an LLVM
+  `...` declare. `docs/extern-c-abi-v0.md` §10.
+
+- [ ] `P3` **No `U64` boundary type.** A `uint64_t` crosses as `Int` with the same bits, so a
+  value at or above 2^63 reads negative. A `U64` needs unsigned compare, print and conversion
+  before it is more than a label. `docs/extern-c-abi-v0.md` §10.
+
+- [ ] `P3` **`Bool` still crosses an extern as `long long`.** A C `bool` is declared `U8` today,
+  and every runtime function behind `-> Bool` must return `long long` 0/1
+  (`docs/compiler-internals.md` §Bool-returning externs). A `CBool` class (`i8 zeroext`/`i1`)
+  would let `Bool` mean C `bool` and retire that rule. `docs/extern-c-abi-v0.md` §10.
+
 - [ ] `P3` **`ByteBuf`, a pure linear byte buffer.** Pure Sprout output-building code (a base64
   encoder) runs 22-55x slower than C: it cannot append to a buffer without allocating per piece,
   and `MutVec` is `!{IO}`. A linear `ByteBuf` updated in place has a pure API, and extends to

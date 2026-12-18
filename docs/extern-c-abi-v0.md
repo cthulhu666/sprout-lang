@@ -1,6 +1,6 @@
 # Extern C ABI v0: C scalar types at the `extern fn` boundary
 
-Status: **design approved; not implemented.** Stages in §9.
+Status: **landed** (all stages in §9). Open work is in `BACKLOG.md` (§10).
 Issue: #923. Siblings: #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #925 (C struct
 layout), #926 (C calling Sprout).
 
@@ -325,16 +325,19 @@ the ones missed. In sprout_lang that is `double_to_string` and the 26 `Unit` fun
 
 Each stage leaves golden IR either unchanged or changed in one way.
 
-1. **Gate**, green on today's runtime, with its fixtures.
-2. **Drop intrinsic `declare`s.**
-3. **`ExternAbi` plumbing**, everything `CI64`: `ir-golden-diff` must be empty.
-4. **`CDouble`** and `double_to_string`.
-5. **`CVoid`** and the 26 runtime functions.
-6. **Boundary types**: `stdlib.foreign` wraps, `CFloat`, `CInt`, the end-to-end tests.
-7. **Docs and spec** (§7), with each stage's own doc lines landing in that stage.
+1. ~~**Gate**, green on today's runtime, with its fixtures.~~
+2. ~~**Drop intrinsic `declare`s.**~~
+3. ~~**`ExternAbi` plumbing**, everything `CI64`: `ir-golden-diff` must be empty.~~
+4. ~~**`CDouble`** and `double_to_string`.~~
+5. ~~**`CVoid`** and the 26 runtime functions.~~
+6. ~~**Boundary types**: `stdlib.foreign` wraps, `CFloat`, `CInt`, the end-to-end tests.~~
+7. ~~**Docs and spec** (§7), with each stage's own doc lines landing in that stage.~~
 
 ## 10. Open questions
 
-- `uint64_t` above 2^63 stays negative in `Int`; a `U64` would need unsigned compare and print.
-- A `CBool` class would retire the `long long` rule for `Bool`; today `U8` covers a C `bool`.
-- Variadic C functions need the caller to know which arguments are variadic; not covered.
+Each is a `BACKLOG.md` entry:
+
+- **No `U64` boundary type**: `uint64_t` above 2^63 reads negative in `Int`.
+- **`Bool` still crosses an extern as `long long`**: a `CBool` class would retire that rule.
+- **An extern cannot call a variadic C function correctly**: Apple arm64 passes variadic
+  arguments on the stack.
