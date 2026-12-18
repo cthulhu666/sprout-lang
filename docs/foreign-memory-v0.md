@@ -36,7 +36,7 @@ Non-goals:
 - Manual `malloc`/`free`. A C API that keeps a pointer past the call (it takes ownership, or
   stores it, as sqlite's `SQLITE_STATIC`) needs it; adding it later breaks nothing.
 - A pure, linear byte buffer (`ByteBuf`, docs/byte-buffer-v0.md §5.1): its own design.
-- 32-bit targets. A `Ptr` is an `i64`, as every extern argument is (§4.7).
+- 32-bit targets. A `Ptr` is an `i64`, as every Int-class extern argument is (§4.7).
 - Pointers into GC heap slots. Scanned slots hold pointers the collector reads, and a write from
   C would bypass the write barrier (#926). Unscanned data in a slot would need only that an overrun
   cannot reach a neighbouring header; §4.9 premise 1 records what this design fixes instead.
@@ -289,8 +289,9 @@ A `Buffer` cannot alias a `Bytes` or another `Buffer`: it is abstract, each allo
 
 ### 4.7 The extern ABI premise
 
-A `Ptr` crosses to C as `void*` because every extern argument and return is an `i64`, which on a
-64-bit target has a pointer's size and register class. Spec §3 states this premise in this change.
+A `Ptr` crosses to C as `void*` because an Int-class extern argument or return (`Int`, `Ptr`, a
+heap handle) is an `i64`, which on a 64-bit target has a pointer's size and register class. Spec §3
+states this premise in this change.
 Externs now carry a C class per scalar type (`Double`, `F32`, the fixed-width integers, a `Unit`
 result): [extern-c-abi-v0.md](extern-c-abi-v0.md). A `Ptr` stays `i64`.
 

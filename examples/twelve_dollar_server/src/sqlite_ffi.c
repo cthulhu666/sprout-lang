@@ -1,8 +1,8 @@
 /*
  * Thin C shim between Sprout `extern fn`s and libsqlite3.
  *
- * Every parameter and return is `long long`: that is how `extern fn` lowers
- * (`declare i64 @name(i64, ...)`). A Sprout `String` arrives as a
+ * Every parameter and return here is an Int-class value, which crosses as
+ * `long long` (`declare i64 @name(i64, ...)`). A Sprout `String` arrives as a
  * NUL-terminated `const char*`. Handles (`sqlite3*`, `sqlite3_stmt*`) go back
  * to Sprout as plain Ints; the GC ignores them.
  *

@@ -1319,7 +1319,8 @@ static void scheduler_park_on_timer(long long ms) {
   (void)tid;
 }
 
-/* task_sleep(ms) with ms > 0 (the wrapper handles ms <= 0). Returns Unit (0). */
+/* task_sleep(ms) with ms > 0 (the wrapper handles ms <= 0).
+ * Its `void` result is Sprout's `Unit`. */
 void __task_sleep(long long ms) {
   scheduler_park_on_timer(ms);
   return;
