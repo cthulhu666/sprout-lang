@@ -9,8 +9,8 @@ What `infer_sound`'s constructor, constructor-call and `match` cases (2c-4b) nee
 standalone lemmas so that `Expr.Src`, `Expr.Surf`, `Ty.surf`, `Decl.Surf` and `infer_sound` stay
 as they are. This file sits below `InferSound.lean`; 2c-4b makes each case a call into it.
 
-* `InferOkAt rules e`: `infer_sound`'s conclusion at `e`, without the `Src` and `Surf` premises
-  (2c-3's `InferWfAt`, with the judgment). `inferArms_sound` and `matchE_sound` take it for the
+* `InferOkAt rules e`: `infer_sound`'s conclusion at `e`, without the `Src` and `Surf` premises.
+  `inferArms_sound` and `matchE_sound` take it for the
   scrutinee and each branch body; 2c-4b discharges it from the widened induction.
 * `Table.WF.empty`, `Ty.app_of_field`, `infer_ctor_sound`: the empty table is well formed, a closed
   canonical type is fixed by every grounding, and the constructor case gives `HasType.ctor`.
@@ -26,9 +26,10 @@ as they are. This file sits below `InferSound.lean`; 2c-4b makes each case a cal
 
 The checker decides `covers` and `unreachableAt` on `st = zonk ts`, which may hold metavariables
 the state leaves unbound. The judgment reads them at `Ty.app θ ts` for any `θ` solving the state,
-and such a `θ` may bind them. `covers` alone survives that. `unreachableAt` does not: a
-metavariable grounded to `Bool` can turn on the `prev.contains (.bool true) && …` clause. So
-`matchE_sound` first shows every pattern *fits* `st`:
+and such a `θ` may bind them, which can change either answer: `covers` of `[true, false]` is
+false at a metavariable and true at `Bool`, and a metavariable grounded to `Bool` can turn on
+`unreachableAt`'s `prev.contains (.bool true) && …` clause. So `matchE_sound` first shows every
+pattern *fits* `st`, which rules both out:
 
 * `Pat.Fits tab p t`: the shape of `p` is one `t` has (a literal its base type, a tuple pattern a
   tuple of its arity, a constructor pattern `ci.ty` at `ci.nparams` arguments with the
@@ -44,7 +45,8 @@ metavariable grounded to `Bool` can turn on the `prev.contains (.bool true) && �
 **The arrow gap.** `Ty.app` and `Ty.inst` rebuild arrows through `mkArr`; the checker's `instTy`
 does not. So `Ty.app θ (instTy args f)` and `instTy (args.map (Ty.app θ)) f` differ inside arrows.
 A relation bridges it, not a second substitution: `Ty.Ref t u` says `u` is `t` with metavariables
-replaced and arrows replaced by any arrow. The four checks never look inside an arrow (a pattern
+replaced and arrows replaced by any arrow. `covers`, `ctorComplete`, `branchUnreachable` and
+`unreachableAt` never look inside an arrow (a pattern
 meets one only as a catch-all), so they respect `Ty.Ref`, and so does `Pat.Fits` (`Pat.fits_ref`).
 `Ty.ref_app`: `Ty.app θ t` refines `t`, for every `θ`; no premise that `θ`'s images are solved.
 -/
@@ -182,8 +184,9 @@ theorem nodup_of_find_none {b rest : List (String × Ty)} (hb : (b.map (·.1)).N
   exact ⟨(y', u'), hyu, by simpa using hy'⟩
 
 mutual
-/-- `checkPat_wf`, with the judgment: every grounding that solves the final state gives `PatOk`
-at the grounded types (the bindings grounded too), and the binder names are distinct. -/
+/-- A pattern checked against a type in range and named-free binds types in range and named-free,
+and exactly the names of `Pat.vars p`, in order and distinct. Every grounding that solves the
+final state gives `PatOk` at the grounded types (the bindings grounded too). -/
 theorem checkPat_sound (tab : Table) (htab : tab.WF) :
     ∀ (p : Pat) (t : Ty) (Q : List (String × Ty) → CState → Prop) (s : CState), s.WF → s.NF →
     Ty.WF s.sz 0 t → t.NF →
@@ -1054,7 +1057,7 @@ theorem branchUnreachable_mv (tab : Table) (hne : tab.CtorsNe) {m : Nat} {u : Ty
     simp only [branchUnreachable, List.any_cons, h1, h2, Bool.true_or]
 
 /-- `unreachableAt` at `t` and at a refinement `u` agree, when every pattern fits `t`. -/
-theorem unreachableAt_ref (tab : Table) (htab : tab.WF) (hne : tab.CtorsNe) {t u : Ty}
+theorem unreachableAt_ref (tab : Table) (htab : tab.WF) {t u : Ty}
     (hr : Ty.Ref t u) :
     ∀ (ps prev : List Pat) (i : Nat), (∀ q ∈ prev, Pat.Fits tab q t) →
       (∀ p ∈ ps, Pat.Fits tab p t) →
@@ -1065,12 +1068,12 @@ theorem unreachableAt_ref (tab : Table) (htab : tab.WF) (hne : tab.CtorsNe) {t u
     have hb : branchUnreachable tab t prev p = branchUnreachable tab u prev p := by
       by_cases hm : ∃ m, t = .mv m
       · obtain ⟨m, rfl⟩ := hm
-        exact branchUnreachable_mv tab hne p hprev
+        exact branchUnreachable_mv tab htab.ctorsNe p hprev
       · exact branchUnreachable_ref tab htab hr (fun m h => hm ⟨m, h⟩) p hprev
     rw [hb]
     split
     · rfl
-    · exact unreachableAt_ref tab htab hne hr ps (prev ++ [p]) (i + 1)
+    · exact unreachableAt_ref tab htab hr ps (prev ++ [p]) (i + 1)
         (fun q hq => by
           rcases List.mem_append.mp hq with hq | hq
           · exact hprev q hq
@@ -1374,16 +1377,13 @@ theorem matchE_sound (rules : Rules) (htab : rules.tab.WF) (env : Env) (scrut : 
     · rename_i hcov
       split
       · exact Wp.bind (Wp.reject' _ _)
-      · rcases rt with _ | t'
+      · have hne : arms ≠ [] := ne_nil_of_covers hcov
+        rcases rt with _ | t'
         · exfalso
-          have hne : arms ≠ [] := ne_nil_of_covers hcov
           have := hsome (Or.inr hne)
           simp at this
         · refine Wp.bind (Wp.pure' ?_)
           obtain ⟨hw, hn⟩ := hrt t' rfl
-          refine Wp.pure' (h t' (es.join eff) _ (e1.trans e2) hs2 hw hn ?_)
-          intro θ hθ
-          have hne : arms ≠ [] := ne_nil_of_covers hcov
           have hfits : ∀ p ∈ arms.map (·.1), Pat.Fits rules.tab p st := by
             intro p hp
             obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hp
@@ -1392,12 +1392,14 @@ theorem matchE_sound (rules : Rules) (htab : rules.tab.WF) (env : Env) (scrut : 
             obtain ⟨bs, hbs⟩ := hpats a ha θ' hθ'
             rw [hz θ' hθ']
             exact fits_of_patOk rules.tab htab hbs
+          refine Wp.pure' (h t' (es.join eff) _ (e1.trans e2) hs2 hw hn ?_)
+          intro θ hθ
           have hr := Ty.ref_app θ st
           have hcov' : covers rules.tab (Ty.app θ ts) (arms.map (·.1)) = true := by
             rw [← hz θ hθ, ← covers_ref rules.tab htab st _ _ hr hfits]
             exact hcov
           have hunr' : unreachableAt rules.tab (Ty.app θ ts) [] (arms.map (·.1)) 0 = none := by
-            rw [← hz θ hθ, ← unreachableAt_ref rules.tab htab htab.ctorsNe hr _ [] 0
+            rw [← hz θ hθ, ← unreachableAt_ref rules.tab htab hr _ [] 0
               (by simp) hfits]
             cases hh : unreachableAt rules.tab st [] (List.map (fun x => x.fst) arms) 0 with
             | none => rfl
