@@ -13,7 +13,11 @@ extern fn tcp_listener_port(listener: Int) -> Int !{IO}
 # After ACCEPT_FAIR_STREAK calls in a row that did not park inside it, it parks once before the next
 # accept, so other tasks run while connections keep arriving (docs/http-connection-cap-v0.md, accept
 # fairness).
-export extern fn tcp_accept(listener: Int) -> Result TcpError Int !{IO}
+#
+# `park = false` never parks: no pending connection answers `Err TcpWouldBlock`, and so do descriptor
+# exhaustion and a full handle table, after the backlog has been shed. The fairness count is not
+# touched. `park = true` is the behaviour above.
+export extern fn tcp_accept(listener: Int, park: Bool) -> Result TcpError Int !{IO}
 export extern fn tcp_write(conn: Int, data: String) -> Unit !{IO}
 # Raw connect. Exported for the same reason tcp_listen/tcp_accept/tcp_write/tcp_close are: code whose
 # shape the linear TcpConnection API cannot yet express must still be able to speak TCP. Callers on
@@ -85,17 +89,19 @@ export type TcpError (..) =
   | TcpTimeout
   # The kernel accepted no bytes right now. Also not a fault, and distinct from TcpTimeout: nothing
   # has expired, the caller simply has to wait for readiness before retrying. Reported only by the
-  # non-parking transfer primitives, whose whole purpose is to hand that decision back to Sprout.
+  # non-parking primitives (`tcp_read_some`, `write_some`, `try_accept`), whose whole purpose is to
+  # hand that decision back to Sprout.
   | TcpWouldBlock
   # The accept itself failed for a reason that is neither transient nor a resource limit — a closed or
   # broken listener, or a bug (EBADF/EINVAL/ENOTSOCK). Retrying will not help, so a server should stop
   # rather than spin.
   #
   # There is deliberately no `TcpAcceptExhausted` beside this. Descriptor exhaustion and a full handle
-  # table are handled inside `tcp_accept`, which parks on the listener and retries, because that is the
-  # only layer that CAN wait for them: the wait must be on the listener fd, and Sprout has no primitive
-  # that registers one — `tcp_wait` takes a connection handle, and `task_sleep` needs the very
-  # descriptor that is missing. A variant no producer can return would be worse than none.
+  # table are handled inside `tcp_accept`, which sheds the backlog and then parks on the listener and
+  # retries, because that is the only layer that CAN wait for them: the wait must be on the listener
+  # fd, and Sprout has no primitive that registers one — `tcp_wait` takes a connection handle, and
+  # `task_sleep` needs the very descriptor that is missing. `try_accept` sheds the same way and answers
+  # `TcpWouldBlock` instead of parking. A variant no producer can return would be worse than none.
   | TcpAcceptFailed String
   # A listen failed: "<step> <host>:<port>: <reason>", e.g. "bind 127.0.0.1:8787: Address already in
   # use". A bad host or port is TcpInvalidArgument instead.
@@ -226,6 +232,14 @@ fn write_all_by_go(fd: Int, payload: Bytes, deadline_us: Int, offset: Int, total
 
 export fn write_all_by(conn: borrowing TcpConnection, payload: Bytes, deadline_us: Int) -> Result TcpError Int !{IO} =
   write_all_by_go(tcp_connection_handle(conn), payload, deadline_us, 0, length(payload))
+
+# One send of `data` from `offset`, never parks: `Ok n` for the n > 0 bytes the kernel took,
+# `Ok 0` when `offset` is the end, `Err TcpWouldBlock` when it took none, and `Err TcpWriteFailed` for
+# a peer that is gone (SIGPIPE is ignored process-wide, so it is never fatal). The caller advances
+# `offset` by n and decides when to retry. An `offset` outside 0..length is `Err TcpInvalidArgument`.
+export fn write_some(conn: borrowing TcpConnection, data: Bytes, offset: Int) -> Result TcpError Int !{IO} =
+  if offset < 0 || offset > length(data) then Err(TcpInvalidArgument("offset must be in 0..length"))
+  else tcp_write_some(tcp_connection_handle(conn), data, offset)
 
 export fn write_all_utf8_by(conn: borrowing TcpConnection, payload: String, deadline_us: Int) -> Result TcpError Int !{IO} =
   write_all_by(conn, from_string(payload), deadline_us)
@@ -428,7 +442,17 @@ export fn local_port(listener: borrowing TcpListener) -> Int !{IO} =
 # park on "no connection yet" stays inside the builtin for the same reason.
 export fn accept(listener: borrowing TcpListener) -> Result TcpError TcpConnection !{IO} =
   do
-    fd <- tcp_accept(tcp_listener_handle(listener))
+    fd <- tcp_accept(tcp_listener_handle(listener), true)
+    Ok(TcpConnection(fd))
+
+# One accept, never parks: for a loop with nothing else to wait on, such as a game's frame loop.
+# `Err TcpWouldBlock` when no client is waiting, and also under descriptor exhaustion or a full
+# handle table, after the waiting clients have been shed; poll again next turn. Other failures are
+# as for `accept`. Pair it with `read_avail_timeout(conn, 0)` and `write_some`, which do not park
+# either. A task that has other work to run wants `accept`, which waits on the listener.
+export fn try_accept(listener: borrowing TcpListener) -> Result TcpError TcpConnection !{IO} =
+  do
+    fd <- tcp_accept(tcp_listener_handle(listener), false)
     Ok(TcpConnection(fd))
 
 export fn close_listener(listener: consuming TcpListener) -> Unit !{IO} =

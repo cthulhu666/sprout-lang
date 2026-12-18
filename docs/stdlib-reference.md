@@ -930,7 +930,15 @@ TCP client helper types (in `stdlib/net.sprout`):
 - `listen_on(host, port) -> Result TcpError TcpListener` — `host` is an IPv4 literal (`"127.0.0.1"`, `"0.0.0.0"`); a host name is `Err TcpInvalidArgument`, and so is an IPv6 literal: IPv6 is not supported yet. Port 0 lets the OS pick. A failed bind or listen is `Err TcpListenFailed`, naming the step, address, port and errno text
 - `listen_local(port) -> Result TcpError TcpListener` — `listen_on("127.0.0.1", port)`
 - `local_port(listener) -> Int !{IO}` — the bound port, e.g. the one the OS picked for port 0
-- `accept(listener) -> Result TcpError TcpConnection`
+- `accept(listener) -> Result TcpError TcpConnection` — parks until a client arrives
+- `try_accept(listener) -> Result TcpError TcpConnection !{IO}` — one accept, never parks, for a
+  single-task loop such as a game's frame loop. `Err TcpWouldBlock` when no client is waiting, and
+  also under descriptor exhaustion or a full handle table, after the waiting clients have been shed.
+  Pair it with `read_avail_timeout(conn, 0)` and `write_some`, which do not park either
+- `write_some(conn, data, offset) -> Result TcpError Int !{IO}` — one send from `offset`, never
+  parks. `Ok n` for the n > 0 bytes taken, `Ok 0` when `offset` is the end, `Err TcpWouldBlock` when
+  the kernel took none, `Err TcpWriteFailed` for a peer that is gone (never fatal: SIGPIPE is
+  ignored). An `offset` outside `0..length data` is `Err TcpInvalidArgument`
 - `close_listener(listener) -> Unit !{IO}`
 - `tcp_error_message(err) -> String`
 

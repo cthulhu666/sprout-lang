@@ -31,7 +31,7 @@ fn connect_all(made: Int, handles: List Int) -> List Int !{IO} =
 fn accept_all(listener: Int, count: Ref Int, left: Int, accepted: List Int) -> List Int !{IO} =
   if left <= 0 then accepted
   else
-    match tcp_accept(listener) with
+    match tcp_accept(listener, true) with
     | Ok h ->
         do
           n <- ref_read(count)

@@ -87,7 +87,7 @@ declare i64 @time_now_micros()
 declare i64 @wall_time_micros()
 declare i64 @tcp_listen(i64, i64)
 declare i64 @tcp_listener_port(i64)
-declare i64 @tcp_accept(i64)
+declare i64 @tcp_accept(i64, i64)
 declare void @tcp_write(i64, i64)
 declare i64 @tcp_connect(i64, i64)
 declare i64 @tcp_wait(i64, i64, i64)
@@ -228,15 +228,15 @@ declare i64 @__chan_select(i64)
 @.str.103 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"end of stream\00" }
 @.str.104 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"timed out\00" }
 @.str.105 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"would block\00" }
-@.str.106 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 213, column 52)\00" }
+@.str.106 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 219, column 52)\00" }
 @.str.107 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.108 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 213, column 59)\00" }
-@.str.109 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 223, column 63)\00" }
-@.str.110 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 274, column 51)\00" }
+@.str.108 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 219, column 59)\00" }
+@.str.109 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 229, column 63)\00" }
+@.str.110 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 288, column 51)\00" }
 @.str.111 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.112 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 274, column 58)\00" }
-@.str.113 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 299, column 65)\00" }
-@.str.114 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 299, column 52)\00" }
+@.str.112 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 288, column 58)\00" }
+@.str.113 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 313, column 65)\00" }
+@.str.114 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 313, column 52)\00" }
 @.str.115 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"127.0.0.1\00" }
 @.str.116 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 164, column 38)\00" }
 @.str.117 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
@@ -403,9 +403,9 @@ declare i64 @__chan_select(i64)
 @.str.263 = private unnamed_addr constant { i64, [33 x i8] } { i64 524298, [33 x i8] c"malformed header line terminator\00" }
 @.str.264 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 1057, column 45)\00" }
 @.str.265 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"127.0.0.1\00" }
-@.str.266 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 299, column 65)\00" }
-@.str.267 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 299, column 52)\00" }
-@.str.268 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 223, column 63)\00" }
+@.str.266 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 313, column 65)\00" }
+@.str.267 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 313, column 52)\00" }
+@.str.268 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 229, column 63)\00" }
 @.str.269 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 448, column 65)\00" }
 @.str.270 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 449, column 50)\00" }
 @.str.271 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2430, column 58)\00" }
@@ -6707,44 +6707,45 @@ entry:
 define i64 @stdlib.net.accept(i64 %p$listener) {
 entry:
   %t$0 = call i64 @stdlib.net.tcp_listener_handle(i64 %p$listener)
-  %t$1$st = call i128 @tcp_accept_worker(i64 %t$0)
-  %t$1 = trunc i128 %t$1$st to i64
-  %t$1$hi = lshr i128 %t$1$st, 64
-  %t$2 = trunc i128 %t$1$hi to i64
-  %t$3 = add i64 0, 8
-  %t$4 = icmp eq i64 %t$1, %t$3
-  br i1 %t$4, label %do_short_3, label %do_cont_3
-do_short_3:
-  %t$10 = alloca i64
-  store i64 %t$2, ptr %t$10
-  %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$6 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$6$ptr = inttoptr i64 %t$6 to ptr
-  %t$6$f0 = getelementptr i64, ptr %t$6$ptr, i64 0
-  store i64 %t$2, ptr %t$6$f0
-  %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_3
-do_cont_3:
-  %t$13 = alloca i64
-  store i64 %t$2, ptr %t$13
-  %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$7 = call i64 @sprout_alloc_obj(i64 76, i64 1)
+  %t$1 = add i64 0, 1
+  %t$2$st = call i128 @tcp_accept_worker(i64 %t$0, i64 %t$1)
+  %t$2 = trunc i128 %t$2$st to i64
+  %t$2$hi = lshr i128 %t$2$st, 64
+  %t$3 = trunc i128 %t$2$hi to i64
+  %t$4 = add i64 0, 8
+  %t$5 = icmp eq i64 %t$2, %t$4
+  br i1 %t$5, label %do_short_4, label %do_cont_4
+do_short_4:
+  %t$11 = alloca i64
+  store i64 %t$3, ptr %t$11
+  %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
+  %t$7 = call i64 @sprout_alloc_obj(i64 8, i64 1)
   %t$7$ptr = inttoptr i64 %t$7 to ptr
   %t$7$f0 = getelementptr i64, ptr %t$7$ptr, i64 0
-  store i64 %t$2, ptr %t$7$f0
-  %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$16 = alloca i64
-  store i64 %t$7, ptr %t$16
-  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
-  %t$8 = call i64 @sprout_alloc_obj(i64 7, i64 1)
+  store i64 %t$3, ptr %t$7$f0
+  %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %do_done_4
+do_cont_4:
+  %t$14 = alloca i64
+  store i64 %t$3, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$8 = call i64 @sprout_alloc_obj(i64 76, i64 1)
   %t$8$ptr = inttoptr i64 %t$8 to ptr
   %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
-  store i64 %t$7, ptr %t$8$f0
-  %t$18 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_3
-do_done_3:
-  %t$9 = phi i64 [%t$6, %do_short_3], [%t$8, %do_cont_3]
-  ret i64 %t$9
+  store i64 %t$3, ptr %t$8$f0
+  %t$16 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$17 = alloca i64
+  store i64 %t$8, ptr %t$17
+  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
+  %t$9 = call i64 @sprout_alloc_obj(i64 7, i64 1)
+  %t$9$ptr = inttoptr i64 %t$9 to ptr
+  %t$9$f0 = getelementptr i64, ptr %t$9$ptr, i64 0
+  store i64 %t$8, ptr %t$9$f0
+  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %do_done_4
+do_done_4:
+  %t$10 = phi i64 [%t$7, %do_short_4], [%t$9, %do_cont_4]
+  ret i64 %t$10
 }
 
 define i64 @stdlib.net.close_listener(i64 %p$listener) {
@@ -16221,33 +16222,34 @@ ovfok_4:
 define i128 @stdlib.net.accept_worker(i64 %p$listener) {
 entry:
   %t$0 = call i64 @stdlib.net.tcp_listener_handle(i64 %p$listener)
-  %t$1$st = call i128 @tcp_accept_worker(i64 %t$0)
-  %t$1 = trunc i128 %t$1$st to i64
-  %t$1$hi = lshr i128 %t$1$st, 64
-  %t$2 = trunc i128 %t$1$hi to i64
-  %t$3 = add i64 0, 8
-  %t$4 = icmp eq i64 %t$1, %t$3
-  br i1 %t$4, label %do_short_3, label %do_cont_3
-do_short_3:
-  %t$19$lo = zext i64 8 to i128
-  %t$19$hw = zext i64 %t$2 to i128
-  %t$19$hi = shl i128 %t$19$hw, 64
-  %t$19$r = or i128 %t$19$hi, %t$19$lo
-  ret i128 %t$19$r
-do_cont_3:
-  %t$21 = alloca i64
-  store i64 %t$2, ptr %t$21
-  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$7 = call i64 @sprout_alloc_obj(i64 76, i64 1)
-  %t$7$ptr = inttoptr i64 %t$7 to ptr
-  %t$7$f0 = getelementptr i64, ptr %t$7$ptr, i64 0
-  store i64 %t$2, ptr %t$7$f0
-  %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$20$lo = zext i64 7 to i128
-  %t$20$hw = zext i64 %t$7 to i128
+  %t$1 = add i64 0, 1
+  %t$2$st = call i128 @tcp_accept_worker(i64 %t$0, i64 %t$1)
+  %t$2 = trunc i128 %t$2$st to i64
+  %t$2$hi = lshr i128 %t$2$st, 64
+  %t$3 = trunc i128 %t$2$hi to i64
+  %t$4 = add i64 0, 8
+  %t$5 = icmp eq i64 %t$2, %t$4
+  br i1 %t$5, label %do_short_4, label %do_cont_4
+do_short_4:
+  %t$20$lo = zext i64 8 to i128
+  %t$20$hw = zext i64 %t$3 to i128
   %t$20$hi = shl i128 %t$20$hw, 64
   %t$20$r = or i128 %t$20$hi, %t$20$lo
   ret i128 %t$20$r
+do_cont_4:
+  %t$22 = alloca i64
+  store i64 %t$3, ptr %t$22
+  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
+  %t$8 = call i64 @sprout_alloc_obj(i64 76, i64 1)
+  %t$8$ptr = inttoptr i64 %t$8 to ptr
+  %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
+  store i64 %t$3, ptr %t$8$f0
+  %t$24 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$21$lo = zext i64 7 to i128
+  %t$21$hw = zext i64 %t$8 to i128
+  %t$21$hi = shl i128 %t$21$hw, 64
+  %t$21$r = or i128 %t$21$hi, %t$21$lo
+  ret i128 %t$21$r
 }
 
 define i128 @stdlib.net.listen_local_worker(i64 %p$port) {
@@ -16652,9 +16654,9 @@ else_6:
   ret i128 %t$21$r
 }
 
-define i128 @tcp_accept_worker(i64 %p$listener) {
+define i128 @tcp_accept_worker(i64 %p$listener, i64 %p$park) {
 entry:
-  %t$0 = call i64 @tcp_accept(i64 %p$listener)
+  %t$0 = call i64 @tcp_accept(i64 %p$listener, i64 %p$park)
   %t$1 = call i64 @sprout_tag(i64 %t$0)
   %t$2 = add i64 0, 7
   %t$3 = icmp eq i64 %t$1, %t$2

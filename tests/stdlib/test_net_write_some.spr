@@ -1,0 +1,50 @@
+import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
+import stdlib.net (TcpConnection, TcpError, TcpInvalidArgument, TcpListener, accept, close, close_listener, connect, listen_local, local_port, tcp_error_message, write_some)
+import stdlib.bytes (from_string, length)
+
+# write_some range-checks `offset` in Sprout, because the builtin underneath calls sprout_fail on a
+# bad one. A negative or past-the-end offset is an Err, an offset AT the end is Ok 0, and a valid one
+# sends. One task throughout: the listener's backlog holds the connect, so accept returns at once.
+
+fn outcome(r: Result TcpError Int) -> String =
+  match r with
+  | Ok n -> `ok ${n}`
+  | Err (TcpInvalidArgument msg) -> `invalid: ${msg}`
+  | Err e -> `other: ${tcp_error_message(e)}`
+
+fn check_offsets(state: TestState, conn: borrowing TcpConnection) -> Unit !{IO} =
+  do
+    let data = from_string("hello")
+    assert_eq(state, "a negative offset is invalid", outcome(write_some(conn, data, -1)),
+              "invalid: offset must be in 0..length")
+    assert_eq(state, "an offset past the end is invalid", outcome(write_some(conn, data, 6)),
+              "invalid: offset must be in 0..length")
+    assert_eq(state, "an offset at the end sends nothing", outcome(write_some(conn, data, 5)), "ok 0")
+    assert_eq(state, "an empty payload at offset 0 sends nothing",
+              outcome(write_some(conn, from_string(""), 0)), "ok 0")
+    assert_eq(state, "a mid-payload offset sends the tail", outcome(write_some(conn, data, 2)), "ok 3")
+    assert_eq(state, "offset 0 sends it all", outcome(write_some(conn, data, 0)), "ok 5")
+
+fn check_pair(state: TestState, listener: borrowing TcpListener) -> Unit !{IO} =
+  match connect("127.0.0.1", local_port(listener)) with
+  | Err e -> assert_true(state, `connect succeeds (${tcp_error_message(e)})`, false)
+  | Ok client ->
+      do
+        match accept(listener) with
+        | Err e -> assert_true(state, `accept succeeds (${tcp_error_message(e)})`, false)
+        | Ok server ->
+            do
+              check_offsets(state, server)
+              close(server)
+        close(client)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match listen_local(0) with
+    | Err e -> assert_true(state, `listen_local(0) succeeds (${tcp_error_message(e)})`, false)
+    | Ok listener ->
+        do
+          check_pair(state, listener)
+          close_listener(listener)
+    summary(state)

@@ -20,7 +20,7 @@ fn accept_forever(listener: Int) -> Int !{IO} =
     # `match` rather than `conn <- tcp_accept(…)`: a fallible bind in an `Int`-returning function is
     # rejected by §5.9 (on `Err` it would return the `Err` box as an `Int`). `held` is still read on
     # the `Ok` arm, so it is still rooted across the park, which is what this fixture measures.
-    match tcp_accept(listener) with  # parks here forever — no client ever connects
+    match tcp_accept(listener, true) with  # parks here forever — no client ever connects
     | Err _ -> panic("accept_forever: accept returned instead of parking")
     | Ok conn ->
         do
