@@ -324,6 +324,16 @@ Design: [foreign-memory-v0.md](foreign-memory-v0.md).
   owner lends a read-only non-null sentinel.
 - `unsafe_bytes_create(n, f) -> Bytes !{IO}` — fills `n` fresh zeroed bytes through `f` and returns
   them with no copy.
+- C scalar types for an `extern fn` parameter or result (spec §3; design:
+  [extern-c-abi-v0.md](extern-c-abi-v0.md)): `F32` is a C `float`, `I8`, `I16`, `I32`, `U8`, `U16`,
+  `U32` are the fixed-width C integers. Abstract: no importer builds a value, and each holds its range.
+  Every other extern type is an `i64`, except `Double` (a C `double`) and a `Unit` result (`void`).
+- `i8/i16/i32/u8/u16/u32(n: Int)` — the integer type, or a panic naming the function, the value and
+  the range (`u8: 300 is outside 0..255`). `i8_wrapping`, … `u32_wrapping(n)` keep the low bits, two's
+  complement; the signed ones sign-extend from the top bit, so `i8_wrapping(255)` holds -1.
+  `i8_to_int`, … `u32_to_int(x) -> Int`. All pure.
+- `f32(x: Double) -> F32` stores `x` as given; the call to C rounds it to the nearest `float`.
+  `f32_to_double(x) -> Double`.
 
 ## stdlib.fs
 

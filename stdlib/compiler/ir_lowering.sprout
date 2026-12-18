@@ -836,17 +836,27 @@ export fn ir_header() -> String =
 let extern_skip_names: Set String =
   set_from_list(list_append(["append"], list_map(\d -> d.name, runtime_declares)))
 
-# The LLVM type a class has in a `declare` and at a call. A class with no type of its own
-# yet is `i64`.
+# The LLVM type a class has in a `declare` and at a call.
 fn c_class_llvm_type(c: sprout_ir.CClass) -> String =
   match c with
+  | sprout_ir.CI64 -> "i64"
   | sprout_ir.CDouble -> "double"
+  | sprout_ir.CFloat -> "float"
+  | sprout_ir.CInt w _ -> "i" ++ int_to_string(w)
   | sprout_ir.CVoid -> "void"
-  | _ -> "i64"
+
+# A narrow integer parameter is extended by the caller, as the target ABI requires, so its type
+# carries `signext` or `zeroext` in the `declare` and at the call. A result carries no
+# attribute: the call truncates and extends it itself, whether or not the callee did.
+fn c_class_param_type(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CInt _ true -> c_class_llvm_type(c) ++ " signext"
+  | sprout_ir.CInt _ false -> c_class_llvm_type(c) ++ " zeroext"
+  | _ -> c_class_llvm_type(c)
 
 # The comma-separated parameter types of a `declare`.
 fn declare_param_types(classes: List sprout_ir.CClass) -> String =
-  string.join(", ", list_map(c_class_llvm_type, classes))
+  string.join(", ", list_map(c_class_param_type, classes))
 
 fn declare_text(name: String, abi: sprout_ir.ExternAbi) -> String =
   "declare " ++ c_class_llvm_type(abi.result) ++ " @" ++ name ++ "(" ++ declare_param_types(abi.params) ++ ")\n"
@@ -884,10 +894,33 @@ fn add_extern_abi(table: Dict String sprout_ir.ExternAbi, e: (String, sprout_ir.
   match e with
   | (name, abi) -> if set_member(name, skip) then table else dict_set(name, abi, table)
 
+# The first extern whose name the runtime header already declares but whose classes are not all
+# `i64`. The header's `i64` declare and calls win for such a name, so the classes would be
+# dropped without a word; a name in `shadowed` is a Sprout define, not the extern.
+export fn extern_header_conflict(externs: List (String, sprout_ir.ExternAbi), shadowed: Set String) -> Maybe String =
+  match list_filter_map(header_conflict_text(shadowed, _), externs) with
+  | [msg | _] -> Just(msg)
+  | [] -> Nothing
+
+fn header_conflict_text(shadowed: Set String, e: (String, sprout_ir.ExternAbi)) -> Maybe String =
+  match e with
+  | (name, abi) ->
+      if set_member(name, extern_skip_names) && !set_member(name, shadowed) && !is_all_i64(abi)
+      then Just("extern fn " ++ name ++ " is declared by the runtime header with i64 parameters and result, so it cannot take another C class; rename it")
+      else Nothing
+
+fn is_all_i64(abi: sprout_ir.ExternAbi) -> Bool =
+  all(is_i64_class, Cons(abi.result, abi.params))
+
+fn is_i64_class(c: sprout_ir.CClass) -> Bool =
+  match c with
+  | sprout_ir.CI64 -> true
+  | _ -> false
+
 # A call of a declared extern: each argument is converted to its class, the call is typed by
 # the classes, and the result is converted back to the `i64` every Sprout value is. A
 # converted value is named from the call's result `r`: `r$a<i>` for an argument, `r$c` for
-# the raw result.
+# the raw result; a `float` goes through a `double` named `r$a<i>$d` or `r$d`.
 fn lower_extern_call(r: String, fname: String, args: List String, abi: sprout_ir.ExternAbi,
                      call_attr: String) -> String =
   extern_arg_convs(r, args, abi.params, 0) ++
@@ -898,6 +931,11 @@ fn lower_extern_call(r: String, fname: String, args: List String, abi: sprout_ir
 fn extern_arg_conv(r: String, i: Int, a: String, c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CDouble -> "  " ++ r ++ "$a" ++ int_to_string(i) ++ " = bitcast i64 " ++ a ++ " to double\n"
+  | sprout_ir.CFloat ->
+      "  " ++ r ++ "$a" ++ int_to_string(i) ++ "$d = bitcast i64 " ++ a ++ " to double\n" ++
+        "  " ++ r ++ "$a" ++ int_to_string(i) ++ " = fptrunc double " ++ r ++ "$a" ++ int_to_string(i) ++ "$d to float\n"
+  | sprout_ir.CInt _ _ ->
+      "  " ++ r ++ "$a" ++ int_to_string(i) ++ " = trunc i64 " ++ a ++ " to " ++ c_class_llvm_type(c) ++ "\n"
   | _ -> ""
 
 fn extern_arg_convs(r: String, args: List String, classes: List sprout_ir.CClass, i: Int) -> String =
@@ -909,7 +947,9 @@ fn extern_arg_convs(r: String, args: List String, classes: List sprout_ir.CClass
 fn extern_arg_operand(r: String, i: Int, a: String, c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CDouble -> "double " ++ r ++ "$a" ++ int_to_string(i)
-  | _ -> c_class_llvm_type(c) ++ " " ++ a
+  | sprout_ir.CFloat -> "float " ++ r ++ "$a" ++ int_to_string(i)
+  | sprout_ir.CInt _ _ -> c_class_param_type(c) ++ " " ++ r ++ "$a" ++ int_to_string(i)
+  | _ -> "i64 " ++ a
 
 # An argument beyond the declared parameters is `i64`, as at any other call.
 fn lower_extern_args(r: String, args: List String, classes: List sprout_ir.CClass, i: Int) -> String =
@@ -926,16 +966,22 @@ fn lower_extern_args(r: String, args: List String, classes: List sprout_ir.CClas
 fn extern_result_bind(r: String, c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CDouble -> r ++ "$c = "
+  | sprout_ir.CFloat -> r ++ "$c = "
+  | sprout_ir.CInt _ _ -> r ++ "$c = "
   | sprout_ir.CVoid -> ""
-  | _ -> r ++ " = "
+  | sprout_ir.CI64 -> r ++ " = "
 
-# The line after the call that binds `r`: from the raw result, or for a `void` call the Unit
-# constant, as `IRConst` lowers it.
+# The lines after the call that bind `r`: from the raw result, or for a `void` call the Unit
+# constant, as `IRConst` lowers it. A narrow integer is extended here, from its own width.
 fn extern_result_conv(r: String, c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CDouble -> "\n  " ++ r ++ " = bitcast double " ++ r ++ "$c to i64"
+  | sprout_ir.CFloat ->
+      "\n  " ++ r ++ "$d = fpext float " ++ r ++ "$c to double\n  " ++ r ++ " = bitcast double " ++ r ++ "$d to i64"
+  | sprout_ir.CInt _ signed ->
+      "\n  " ++ r ++ " = " ++ (if signed then "sext " else "zext ") ++ c_class_llvm_type(c) ++ " " ++ r ++ "$c to i64"
   | sprout_ir.CVoid -> "\n  " ++ r ++ " = add i64 0, 0"
-  | _ -> ""
+  | sprout_ir.CI64 -> ""
 
 # ---------------------------------------------------------------------------
 # Ctor-registration global-string collection pre-pass.
@@ -1220,6 +1266,16 @@ export fn lower_program(prog: sprout_ir.IRProgram) -> String =
           lower_program_body(fns, globals, ctor_regs, externs, str_globals_text, fn_tables)
 
 fn lower_program_body(fns: List sprout_ir.IRFunction,
+                      let_globals: List sprout_ir.IRGlobalDecl,
+                      ctor_regs: List sprout_ir.CtorReg,
+                      externs: List (String, sprout_ir.ExternAbi),
+                      str_globals_text: String,
+                      fn_tables: Dict String (Dict String (String, Int))) -> String =
+  match extern_header_conflict(externs, set_from_list(list_map(sprout_ir.ir_fn_name, fns))) with
+  | Just msg -> panic("ir_lowering.lower_program: " ++ msg)
+  | Nothing -> lower_program_text(fns, let_globals, ctor_regs, externs, str_globals_text, fn_tables)
+
+fn lower_program_text(fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,
                       ctor_regs: List sprout_ir.CtorReg,
                       externs: List (String, sprout_ir.ExternAbi),

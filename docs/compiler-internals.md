@@ -582,6 +582,8 @@ are unaffected: LLVM agrees with itself, so they return directly.
 
 It surfaced only when a new test called `str_starts_with_at_byte` with the first inputs in the repo's history that returned false via the comparison path.
 
+**A C function that returns `bool` is not reached through `-> Bool`:** declare it `-> U8` (`stdlib.foreign`). The call truncates the result to `i8` and zero-extends it itself, so the upper bits of `RAX` never matter, and `extern-abi-check` accepts `i8` against clang's `i1`. The `long long` rule is for `Bool` only, whose `i64` convention has no truncation.
+
 **How to apply:** when adding a builtin used as `extern fn … -> Bool`, write `long long` and return `? 1 : 0`. `tests/stdlib/test_bool_extern_abi.spr` asserts every such builtin returns a *canonical* Bool (`b == true || b == false`), which detects a dirty register regardless of which code path produced it — add new Bool externs there.
 
 ## Extern calls convert per C class
@@ -604,8 +606,19 @@ the Unit constant, `add i64 0, 0`, as `IRConst 0` lowers. `ir_rooting` runs befo
 the same `IRCall` with the same `IRType` as before, so rooting and `calls_nonallocating_extern` do
 not change. `type_kind` tells Unit from other heap types with `ReprUnit`, so a `wrap` or alias of
 `Unit` classifies too. The C function must be `void`: an `i64` definition fails `extern-abi-check`.
-A name in `extern_skip_names` keeps its header `declare` and `i64` calls, so a `-> Unit` extern
-must not be one of them; none is today.
+
+The `stdlib.foreign` boundary wraps classify by canonical name: `type_kind` resolves `F32`, `I8`…`U32`
+to `ReprCScalar name` and stops there, where any other `wrap` reads through to its inner type, and
+`c_class_of` maps the name to `CFloat` or `CInt width signed`. They are still non-heap scalars for
+rooting and for a constructor's field code. A `CFloat` argument is `bitcast i64 to double` then
+`fptrunc` to `float`, and a result `fpext` then `bitcast`. A `CInt` argument is `trunc`ated to its
+width, with `signext` or `zeroext` on the parameter in the `declare` and at the call; the `declare`'s
+result has no attribute, and the call `sext`s or `zext`s it from its own width, so the bits a callee
+leaves above a narrow result are never read.
+
+A name in `extern_skip_names` keeps its header `declare` and `i64` calls, so it must not be an
+extern with a class other than `i64`. `ir_lowering.extern_header_conflict` finds one: the streaming
+path (`ir_pipeline.assemble_result`) fails the compile, and the batch `lower_program` panics.
 
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 

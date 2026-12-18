@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (U8)
+
+# A U8 is not an Int: a plain Int needs `u8` or `u8_wrapping`.
+
+extern fn c_put(b: U8) -> Unit !{IO}
+
+fn main() -> Unit !{IO} =
+  c_put(5)
+#~^ ERROR

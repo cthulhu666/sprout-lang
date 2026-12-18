@@ -291,7 +291,8 @@ A `Buffer` cannot alias a `Bytes` or another `Buffer`: it is abstract, each allo
 
 A `Ptr` crosses to C as `void*` because every extern argument and return is an `i64`, which on a
 64-bit target has a pointer's size and register class. Spec §3 states this premise in this change.
-#923 may give externs a C ABI for other scalars; a `Ptr` stays `i64`.
+Externs now carry a C class per scalar type (`Double`, `F32`, the fixed-width integers, a `Unit`
+result): [extern-c-abi-v0.md](extern-c-abi-v0.md). A `Ptr` stays `i64`.
 
 ### 4.8 Bounds-check elimination
 

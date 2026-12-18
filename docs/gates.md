@@ -592,8 +592,19 @@ Each `tests/extern_abi/<name>.spr` is emitted, linked with `<name>.c` and `runti
 C function receiving the argument it declares. A case is one C function per behaviour: a `double`
 both ways with NaN payload, negative zero and subnormal bits compared, a `wrap` and an alias of
 `Double`, an extern passed as a value, a `void` C function behind `-> Unit` (its result passed to a
-polymorphic function), and a heap value live across `double_to_string`. Wired into
+polymorphic function), a heap value live across `double_to_string`, a `float` both ways, every
+integer width and signedness at both ends of its range, and libm called with no C file.
+
+The recipe also runs `scripts/check_extern_abi.sh` on each fixture's emitted IR, so the gate sees
+what the compiler writes: against `<name>.c` (`--c`), and against `<name>.h` (`--header`) when one
+exists, as `libm_header.spr` does with `<math.h>`. A fixture that disagrees with its C function on
+purpose (`narrow_result_garbage`, `narrow_arg_extension`) has `# abi-check: skip — <reason>` as its
+first line; the recipe prints the skip and its summary counts the skipped ones. Wired into
 `just dod`, `just gate` and `just ci-fast-gates` as `extern-abi-e2e`.
+
+Premise 7 (a name in `ir_lowering.extern_skip_names` keeps its header `declare`) is structural:
+`extern_header_conflict` makes the compile fail when such a name is an extern with a class other than
+`i64` (`tests/stdlib/test_ir_codegen_extern_abi.spr`, X26 and X29).
 
 ## Specialisation — `just spec-gate`
 

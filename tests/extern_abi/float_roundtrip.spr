@@ -1,0 +1,28 @@
+module main
+
+import stdlib.foreign (F32, f32, f32_to_double)
+
+# A C `float` both ways, with no glue: the call rounds the `F32` it passes, C's result is exact,
+# a float shares the FP registers with a `double`, and an extern taking one can be passed as a
+# value. `1e39` is past the largest float, so the call turns it into infinity.
+
+extern fn e2e_fhalf(x: F32) -> F32
+extern fn e2e_fwiden(x: F32) -> Double
+extern fn e2e_fthird() -> F32
+extern fn e2e_fmix(n: Int, x: F32, d: Double, y: F32) -> Double
+extern fn e2e_fsum7(a: F32, b: F32, c: F32, d: F32, e: F32, f: F32, g: F32) -> F32
+
+fn show(x: F32) -> Unit !{IO} = print(double_to_string(f32_to_double(x)))
+
+fn apply(g: F32 -> F32, x: F32) -> F32 = g(x)
+
+fn main() -> Unit !{IO} =
+  do
+    show(e2e_fhalf(f32(1.5)))
+    show(e2e_fhalf(f32(0.1)))
+    print(double_to_string(e2e_fwiden(f32(0.1))))
+    print(double_to_string(e2e_fwiden(f32(1000000000000000000000000000000000000000.0))))
+    show(e2e_fthird())
+    print(double_to_string(e2e_fmix(3, f32(0.5), 0.25, f32(8.0))))
+    show(e2e_fsum7(f32(1.0), f32(2.0), f32(3.0), f32(4.0), f32(5.0), f32(6.0), f32(7.5)))
+    show(apply(e2e_fhalf, f32(5.0)))

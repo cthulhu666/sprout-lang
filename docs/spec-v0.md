@@ -506,9 +506,19 @@ declaration is a compile error whatever its signature says about `local`.
 
 An extern argument or result crosses to C in the class of its type. A `Double`, or a `wrap` or
 `type alias` that stands for one, is a C `double`. A `Unit` result, through the same, is a C
-`void`; a `Unit` parameter is an `i64`. Every other type is an `i64` at run time. On a 64-bit target that has a pointer's size and register class, so a `stdlib.foreign.Ptr` (a `wrap` of
-`Int`) crosses to C as a `void*`. A `Double` nested in another type (`Vector Double`, a function
-type) is a heap value, so an `i64`. 32-bit targets are not supported. The compiler does not check
+`void`; a `Unit` parameter is an `i64`. The abstract `wrap`s of `stdlib.foreign` name the other C
+scalars: `F32` is a C `float`; `I8`, `I16`, `I32` are `int8_t`, `int16_t`, `int32_t` and `U8`, `U16`,
+`U32` the unsigned ones. A type that stands for one of them, through any `wrap` or `type alias`, has its
+class: resolution stops at the boundary type and does not go on to the `Double` or `Int` it wraps.
+Only the canonical `stdlib.foreign` names count; a type of the same name in another module is an
+`i64`. The caller extends a narrow integer argument (`signext` or `zeroext`) and extends a narrow
+result itself, from its own width, so the bits C leaves above it never reach Sprout. An integer
+type holds its range wherever it is: `u8(300)` is a runtime error, `u8_wrapping(300)` is 44, and
+the constructors of the `wrap`s are not exported. An `F32` stores a `Double`; the call rounds it to
+the nearest `float`, and one C returns is exact. Every other type is an `i64` at run time. On a 64-bit target that has a pointer's size and register class, so a `stdlib.foreign.Ptr` (a `wrap` of
+`Int`) crosses to C as a `void*`. A `Double` or boundary type nested in another type (`Vector Double`,
+a function type) is a heap value, so an `i64`. `Bool` and `Char` stay `i64`: a C `bool` result is
+declared `U8`. 32-bit targets are not supported. The compiler does not check
 that the C function takes the types declared; `just extern-abi-check` does, for the C files it is
 given.
 

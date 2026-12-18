@@ -1,0 +1,38 @@
+module main
+
+import stdlib.foreign (I8, I16, I32, U8, U16, U32, i8, i16, i32, u8, u16, u32)
+import stdlib.foreign (i8_to_int, i16_to_int, i32_to_int, u8_to_int, u16_to_int, u32_to_int)
+
+# Each C integer width and signedness at both ends of its range, as a parameter and as a result:
+# a negative `I8` comes back negative and a large `U32` comes back large, so the result is
+# extended from its own width and with the right sign. A C `bool` result is read as `U8`.
+
+extern fn e2e_i8(x: I8) -> I8
+extern fn e2e_u8(x: U8) -> U8
+extern fn e2e_i16(x: I16) -> I16
+extern fn e2e_u16(x: U16) -> U16
+extern fn e2e_i32(x: I32) -> I32
+extern fn e2e_u32(x: U32) -> U32
+extern fn e2e_sum6(a: I8, b: U8, c: I16, d: U16, e: I32, f: U32) -> Int
+extern fn e2e_positive(n: Int) -> U8
+
+fn show(n: Int) -> Unit !{IO} = print(to_string(n))
+
+fn main() -> Unit !{IO} =
+  do
+    show(i8_to_int(e2e_i8(i8(-128))))
+    show(i8_to_int(e2e_i8(i8(127))))
+    show(u8_to_int(e2e_u8(u8(0))))
+    show(u8_to_int(e2e_u8(u8(255))))
+    show(i16_to_int(e2e_i16(i16(-32768))))
+    show(i16_to_int(e2e_i16(i16(32767))))
+    show(u16_to_int(e2e_u16(u16(0))))
+    show(u16_to_int(e2e_u16(u16(65535))))
+    show(i32_to_int(e2e_i32(i32(-2147483648))))
+    show(i32_to_int(e2e_i32(i32(2147483647))))
+    show(u32_to_int(e2e_u32(u32(0))))
+    show(u32_to_int(e2e_u32(u32(4294967295))))
+    show(e2e_sum6(i8(-128), u8(255), i16(-32768), u16(65535), i32(-2147483648), u32(4294967295)))
+    show(e2e_sum6(i8(127), u8(0), i16(32767), u16(0), i32(2147483647), u32(0)))
+    show(u8_to_int(e2e_positive(5)))
+    show(u8_to_int(e2e_positive(-5)))
