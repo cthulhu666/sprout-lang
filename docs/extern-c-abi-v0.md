@@ -208,7 +208,11 @@ same symbol, compiled `-O0 -S -emit-llvm` for the host:
   The result type must match, `ptr` again equal to `i64` (a C pointer result is one register). A
   C `_Bool` (`i1`) matches `i8`, as a result or as a `zeroext` parameter. On an `i8`/`i16`
   parameter where clang writes `signext`/`zeroext`, the Sprout side must write the same one, so
-  `I8` against a `uint8_t` is caught. Attribute lists are parsed with balanced parentheses.
+  `I8` against a `uint8_t` is caught. A clang parameter with `byval`, `sret`, `inalloca`,
+  `preallocated`, `byref` or `dead_on_return` is an aggregate through a hidden pointer and never
+  matches. A narrow result carries no attribute on the Sprout `declare`, so its sign is checked at
+  the call sites: where clang writes `signext`/`zeroext`, each call must be extended by the
+  matching `sext`/`zext`. Attribute lists are parsed with balanced parentheses.
 
 `just extern-abi-check` runs it on an IR file that declares every `extern fn` under `stdlib/`,
 against `runtime/*.c`; `just test-check-extern-abi` runs the `tests/extern_abi_gate/` fixtures.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every `declare` in Sprout-emitted IR must agree with clang's view of the same C symbol:
 # parameter count and types, the result type, and the sign/zero extension of a narrow
-# parameter. The registers often agree when the types do not, so a mismatch passes every
+# parameter or result. The registers often agree when the types do not, so a mismatch passes every
 # test. docs/extern-c-abi-v0.md §4.5, docs/gates.md §Extern ABI.
 #
 # usage: check_extern_abi.sh <emitted.ll> [--c FILE.c]... [--header FILE.h]...
@@ -14,7 +14,13 @@
 #
 # Rules: parameter count equal; parameter and result types equal, `ptr` being `i64`, and Sprout
 # `i8` matching clang `i1` (C `_Bool`; as a parameter it needs zeroext). On an `i8` or `i16`
-# parameter where clang writes signext/zeroext, the Sprout declare writes the same.
+# parameter where clang writes signext/zeroext, the Sprout declare writes the same. A clang
+# parameter with byval, sret, inalloca, preallocated, byref or dead_on_return is an aggregate
+# through a hidden pointer: always a mismatch. A Sprout declare writes no result attribute, so
+# the result's sign is read from the call sites in the IR: where clang writes signext/zeroext on
+# an i1/i8/i16 result, each call of the name must be extended by sext/zext to match, and an
+# unextended call fails. No clang result attribute (aarch64-linux omits it) or no call site:
+# nothing to compare.
 set -euo pipefail
 
 usage() {
@@ -42,7 +48,9 @@ read -r -a CFLAGS <<< "$cflags"
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/sprout_externabi_XXXXXX")"
 trap 'rm -rf "$TMPD"' EXIT
 
-# One line per function: name<TAB>kind<TAB>result<TAB>param;param… (`type` or `type:signext`).
+# One line per function: name<TAB>kind<TAB>result<TAB>param;param… (`type` or `type:ATTR`, ATTR the
+# first of signext, zeroext or a hidden-pointer attribute: byval, sret, inalloca, preallocated,
+# byref, dead_on_return). The result carries signext/zeroext the same way.
 # Attribute lists are read with balanced parentheses: `range(i32 0, 2)`, `sret(%S)`.
 # `kind` is declare or define; an internal/private define and a quoted name are dropped.
 sigs() {
@@ -92,6 +100,8 @@ sigs() {
       my ($ret, @words) = strip_attrs($prefix);
       next if $kind eq "define" && grep { /^(?:internal|private)$/ } @words;
       $ret =~ s/\s+//g;
+      my ($rext) = grep { /^(?:signext|zeroext)$/ } @words;
+      $ret .= ":$rext" if defined $rext;
       my @p;
       for my $raw (split_top($plist)) {
         $raw =~ s/^\s+|\s+$//g;
@@ -101,7 +111,7 @@ sigs() {
         elsif ($raw =~ /^[\{\[<]/) { my $n = balanced($raw); ($type, $attrs) = (substr($raw, 0, $n), substr($raw, $n)); }
         else { ($type, $attrs) = $raw =~ /^(\S+)(.*)$/; }
         $type =~ s/\s+//g;
-        my $ext = $attrs =~ /\b(signext|zeroext)\b/ ? ":$1" : "";
+        my $ext = $attrs =~ /\b(signext|zeroext|byval|sret|inalloca|preallocated|byref|dead_on_return)\b/ ? ":$1" : "";
         push @p, "$type$ext";
       }
       print join("\t", $name, $kind, $ret, join(";", @p)), "\n";
@@ -161,12 +171,26 @@ fi
 
 # Compare. Writes the checked names to $TMPD/checked.names and the summary to stdout.
 SPROUT_ABI_VERBOSE=$verbose perl -e '
-  my ($dir) = @ARGV;
+  my ($dir, $ll) = @ARGV;
   sub load { my ($f, $h) = @_; open(my $fh, "<", $f) or die; while (<$fh>) { chomp; my @f = split /\t/, $_, -1; $h->{$f[0]} //= \@f; } }
   my (%s, %c, %h); load("$dir/sprout.sig", \%s); load("$dir/c.sig", \%c); load("$dir/h.sig", \%h);
   sub norm { my $t = shift; $t =~ s/:.*//; $t = "i64" if $t eq "ptr"; return $t; }
   sub ext  { my $t = shift; return $t =~ /:(\w+)/ ? $1 : ""; }
-  sub show { my ($r, $p) = @_; my $x = $p; $x =~ s/;/, /g; $x =~ s/:/ /g; return "$r($x)"; }
+  sub show { my ($r, $p) = @_; $r =~ s/:/ /g; my $x = $p; $x =~ s/;/, /g; $x =~ s/:/ /g; return "$r($x)"; }
+  # Per name, how each Sprout call site extends an i8/i16 result: sext, zext or none.
+  my %ext_seen;
+  {
+    open(my $lf, "<", $ll) or die; local $/; my $txt = <$lf>; close $lf;
+    for my $body (split /^define\b/m, $txt) {
+      my %v;
+      while ($body =~ /^\s*(%[\w.\$-]+)\s*=\s*(?:(?:tail|musttail|notail)\s+)?call\s+[^\@\n(]*?\bi(?:8|16)\s+\@([\w.\$-]+)\(/mg) { $v{$1} = $2; }
+      for my $var (keys %v) {
+        my $k = "none";
+        $k = $1 if $body =~ /^\s*%[\w.\$-]+\s*=\s*([sz]ext)\s+i(?:8|16)\s+\Q$var\E\s+to\b/m;
+        $ext_seen{$v{$var}}{$k} = 1;
+      }
+    }
+  }
   my ($checked, $skipped, $from_h, $bad) = (0, 0, 0, 0);
   open(my $ck, ">", "$dir/checked.names") or die;
   for my $name (sort keys %s) {
@@ -177,7 +201,15 @@ SPROUT_ABI_VERBOSE=$verbose perl -e '
     my ($cr, $cp) = ($f->[2], $f->[3]);
     my @sp = split /;/, $sp; my @cp = split /;/, $cp;
     my $why = "";
-    if (@sp != @cp) { $why = "parameter count " . scalar(@sp) . " vs " . scalar(@cp); }
+    for my $i (0 .. $#cp) {    # a hidden pointer carries an aggregate no Sprout type matches
+      my $h = ext($cp[$i]);
+      next unless $h =~ /^(?:byval|sret|inalloca|preallocated|byref|dead_on_return)$/;
+      $why = $h eq "sret" ? "C returns an aggregate through a hidden pointer (sret)"
+        : "parameter " . ($i + 1) . ": C passes an aggregate through a hidden pointer ($h), which no Sprout type matches";
+      last;
+    }
+    if ($why ne "") { }
+    elsif (@sp != @cp) { $why = "parameter count " . scalar(@sp) . " vs " . scalar(@cp); }
     else {
       for my $i (0 .. $#sp) {
         if (norm($sp[$i]) eq "i8" && norm($cp[$i]) eq "i1") {    # a C _Bool takes a zero-extended byte
@@ -193,7 +225,16 @@ SPROUT_ABI_VERBOSE=$verbose perl -e '
     }
     if ($why eq "") {
       my ($a, $b) = (norm($sr), norm($cr));
-      $why = "result: $sr vs $cr" unless $a eq $b || ($sr eq "i8" && $cr eq "i1");
+      $why = "result: $a vs $b" unless $a eq $b || ($a eq "i8" && $b eq "i1");
+    }
+    if ($why eq "" && ext($cr) ne "" && norm($cr) =~ /^i(?:1|8|16)$/ && $ext_seen{$name}) {
+      my $want = ext($cr) eq "signext" ? "sext" : "zext";
+      for my $k (sort keys %{ $ext_seen{$name} }) {
+        next if $k eq $want;
+        $why = "result: clang writes " . norm($cr) . " " . ext($cr) . ", the Sprout call "
+          . ($k eq "none" ? "result is not extended" : "extends with $k");
+        last;
+      }
     }
     if ($why ne "") {
       $bad++;
@@ -202,7 +243,7 @@ SPROUT_ABI_VERBOSE=$verbose perl -e '
   }
   close $ck;
   print "$checked $skipped $from_h $bad\n";
-' "$TMPD" > "$TMPD/summary"
+' "$TMPD" "$LL" > "$TMPD/summary"
 read -r checked skipped from_h bad < "$TMPD/summary"
 
 failed=0
