@@ -488,10 +488,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        (`gen`s below the parameter count, named-free, canonical, skolem-free), constructors and
        types point at each other with one parameter count, each type has one variance per
        parameter. `checkTypes_wf`, `Table.WF.covariant`. `instantiate_field_leaf` (fresh
-       variables only: an arbitrary arrow breaks canon), `infer_ctor_wf`, `checkPat_wf` (binder
-       names are `Pat.vars p`), `bindPat_wf`/`_nf`, `elabTy_nf`. `inferArms_wf`, `matchE_wf`
-       take the scrutinee and bodies as premises (`InferWfAt`), which 2c-4b discharges. `Src`
-       and `Surf` are unchanged.
+       variables only: an arbitrary arrow breaks canon), `infer_ctor_wf`, `bindPat_wf`/`_nf`,
+       `elabTy_nf`. Its pattern and `match` lemmas (`checkPat_wf`, `inferArms_wf`, `matchE_wf`)
+       gave way to 2c-4a's `_sound` versions, which prove the same and the judgment. `Src` and
+       `Surf` are unchanged.
      - ~~**2c-4a.**~~ Landed (`MatchSound.lean`, below `InferSound`; `Src`, `Surf` and
        `infer_sound` unchanged). `InferOkAt` (`infer_sound`'s conclusion without the `Src` and
        `Surf` premises), `Table.WF.empty`, `Ty.app_of_field`, `infer_ctor_sound`,
@@ -513,8 +513,12 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        (`FnSound.lean`), `inferLet_sound` (`LetSound.lean`) and `runPlan_sound`
        (`ProgramSound.lean`). No soundness lemma uses `infer_wp`, and `infer_sound` only threads
        `Src`; `Expr.Src` stays the ADT-free premise of `infer_wp`. The `.ctor`, constructor-callee
-       and `.matchE` cases of `infer_sound` call `MatchSound.lean`; `checkProgram_sound` at the
-       real table; delete the four `_of_surf` "no types" lemmas in `ProgramSound.lean`.
+       and `.matchE` cases of `infer_sound` call `MatchSound.lean`. `infer_sound` already takes
+       any `rules`, but `FnSound.lean`, `LetSound.lean` and `ProgramSound.lean` fix the table to
+       `{}` (`checkBody_sound`, `BuiltT`, `MemberOk`, `GroupTy`, `groupEffs_wp (rules := {})`,
+       `inferLet_sound`, `Groups`, `runPlan_sound`): generalize them to `p.table`, then prove
+       `checkProgram_sound` at it and delete the four `_of_surf` "no types" lemmas in
+       `ProgramSound.lean`.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
      type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads
