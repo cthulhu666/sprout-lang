@@ -1,0 +1,44 @@
+module main
+
+# A `do` ending in a tail call to a fn with a worker, after a `let`, a discarded step and a plain
+# bind: the branch twin and the top-level worker chain to `@mk_i_worker` (checked in the IR).
+# The let and the bound value both feed the tail call, so a wrong capture changes the output.
+
+effect Look
+  fn look(i: Int) -> Maybe Int
+
+fn mk_i(x: Int) -> Maybe Int = if x < 0 then Nothing else Just(x + 1)
+
+fn add7(x: Int) -> Int = x + 7
+
+fn burn(x: Int) -> Int = x * 1000
+
+fn via_do(i: Int) -> Maybe Int =
+  do
+    let k = i * 3
+    burn(i)
+    b <- add7(i)
+    mk_i(k + b)
+
+fn call_do(i: Int) -> Int =
+  match via_do(i) with
+  | Just (v) -> v
+  | Nothing -> -1
+
+fn use_look(i: Int) -> Int !{Look} =
+  match look(i) with
+  | Just (v) -> v
+  | Nothing -> -1
+
+fn run_look(i: Int) -> Int =
+  handle use_look(i) with Look
+  | look(i) ->
+      do
+        let k = i * 3
+        burn(i)
+        b <- add7(i)
+        mk_i(k + b)
+
+fn main() -> Unit !{IO} = do
+  print(`handler ${to_string(run_look(2))} ${to_string(run_look(-20))} ${to_string(run_look(0))}`)
+  print(`top ${to_string(call_do(2))} ${to_string(call_do(-20))} ${to_string(call_do(0))}`)
