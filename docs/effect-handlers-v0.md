@@ -2667,9 +2667,10 @@ with S3 and S4; §5's semantics with S5. This change points `docs/effect-system-
   next to it.
 - **Faster performs, if S5's probe asks for it.** Linking with LTO lets the lookup inline: in the
   §7 benchmark it brought a perform to 0.81 ns, level with a direct C call, but Sprout's build does
-  not use LTO and it is untested on Sprout's IR. An operation-specific closure ABI, like the CPR
-  and `_argw` workers, would stop boxing `Maybe` and record results. A handler known at compile
-  time, after inlining, makes the perform a direct call. A per-label cache helps if walks grow.
+  not use LTO and it is untested on Sprout's IR. A result that fits two words (`Maybe`, `Result`,
+  an enum) already comes back unboxed through the twin (§7); a record result is still built boxed.
+  A handler known at compile time, after inlining, makes the perform a direct call. A per-label
+  cache helps if walks grow.
 - **One-way variable edges.** Rule 2 merges two flexible variables (§6.2), which rejects some
   sound calls. Recording `w ≤ v` and pushing floors along it, during inference and the `handle`
   solve, accepts them; it is a constraint graph rather than a substitution.
