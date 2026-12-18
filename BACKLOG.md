@@ -1512,7 +1512,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   data-last `log.with_field(k, v, lg)`; `stdlib.mutable` reads receiver-first (`mutvec_get(v, i)`)
   and traverses data-last (`mutvec_each(f, v)`); `mutmatrix_row_zip_fold(step, init, m, r, v)` is
   neither. Also `utf8.codepoint_at(b, i)`, `decode_at`, `bigint.test_bit`/`shl`/`shr`,
-  `json_get_field(value, key)`, `range_contains(range, x)`. `|>` fills the wrong argument.
+  `json_get_field(value, key)`, `range_contains(range, x)`, and `stdlib.net`'s connection ops
+  (`read_exact(conn, n)`, `read_some(conn, max)`, `write_some(conn, data, offset)`). `|>` fills
+  the wrong argument.
   `docs/string-api-v0.md` moves `string`/`bytes` to data-last and leaves these out of scope (§2);
   migrate each module with its temporary-name net (§6 step 2). Review §1, §4.
 - [ ] `P3` **Qualified modules repeat their name and export two names for one function.**
