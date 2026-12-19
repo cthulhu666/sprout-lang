@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Cost of a `Maybe`-returning function passed as an argument, against direct recursion.
+#
+# Compiles fn_args_bench.sprout with stage 1, checks the emitted IR of each path, links it at -O2
+# against the runtime as separate translation units (as `just test` builds programs), and times
+# each A/B pair ROUNDS times. The order within a pair alternates per round. Prints the median ms
+# per path, the gap (A - B) and the ratio A / B. Not a gate: the numbers are wall-clock. A pair
+# whose two checksums differ fails the run.
+#
+# usage: bench.sh [rounds]   (default 5)
+# env:   SPROUT_STAGE1  compiler binary (default build/compile_driver_bin_stage1)
+#        BENCH_OUT      output directory (default: a temporary one, removed on exit)
+#        GRID_W         grid width (default 1000, so 1,000,000 cells)
+#        GC_THRESHOLD   SPROUT_GC_THRESHOLD for the timed runs (default: unset)
+# Every other SPROUT_* variable is cleared for the timed runs.
+set -euo pipefail
+
+ROUNDS="${1:-5}"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$DIR/../.." && pwd)"
+STAGE1="${SPROUT_STAGE1:-$REPO/build/compile_driver_bin_stage1}"
+W="${GRID_W:-1000}"
+SRC="$DIR/fn_args_bench.sprout"
+
+if [[ -n "${BENCH_OUT:-}" ]]; then
+  OUT="$BENCH_OUT"; mkdir -p "$OUT"
+else
+  OUT="$(mktemp -d "${TMPDIR:-/tmp}/fn_args_XXXXXX")"
+  trap 'rm -rf "$OUT"' EXIT
+fi
+LL="$OUT/bench.ll"
+BIN="$OUT/bench"
+
+case "$(uname -s)" in
+  Darwin) CLANG_EXTRA="-framework Security -framework CoreFoundation" ;;
+  *) CLANG_EXTRA="" ;;
+esac
+
+RUN_ENV=(env)
+for v in $(compgen -e | grep '^SPROUT_' || true); do RUN_ENV+=(-u "$v"); done
+if [[ -n "${GC_THRESHOLD:-}" ]]; then RUN_ENV+=("SPROUT_GC_THRESHOLD=$GC_THRESHOLD"); fi
+
+if [[ ! -x "$STAGE1" ]]; then
+  echo "ERROR: $STAGE1 not found (run: just bootstrap-from-seed)" >&2
+  exit 1
+fi
+
+echo "==> Compiling" >&2
+"$STAGE1" --emit-ir "$REPO/stdlib" --package-root "$REPO" "$SRC" > "$LL"
+
+# --- IR check -------------------------------------------------------------------------------
+# body <name regex>: the text of every function whose name matches.
+body() { awk -v n="$1" '/^define / { p = ($0 ~ "^define .*@" n "\\(") } p { print }' "$LL"; }
+# lambda_calling <callee regex>: the name of the lambda whose text calls the callee.
+lambda_calling() {
+  awk -v c="$1" '/^define / { name = $0; sub(/^define [^@]*@/, "", name); sub(/\(.*/, "", name) }
+                 name ~ /^__sprout_ir_lambda_/ && $0 ~ ("call [^@]*@" c "\\(") { print name }' "$LL" | sort -u
+}
+
+FAIL=0
+# expect <function regex> <pattern> <exact count> <what the path claims>
+# An empty function text fails: a zero count over nothing proves nothing.
+expect() {
+  local got
+  if [[ -z "$(body "$1")" ]]; then
+    printf '  FAIL  %-44s no function matches @%s\n' "$4" "$1"
+    FAIL=1
+    return
+  fi
+  got="$(body "$1" | grep -cE -- "$2" || true)"
+  if [[ "$got" == "$3" ]]; then
+    printf '  ok    %-44s %-34s = %s\n' "$4" "$2" "$got"
+  else
+    printf '  FAIL  %-44s %-34s = %s, want %s\n' "$4" "$2" "$got" "$3"
+    FAIL=1
+  fi
+}
+
+echo "==> IR check" >&2
+# The check returns Maybe: callers get the CPR worker, a closure caller gets the boxed `Just`.
+expect 'main\.checked_index' 'sprout_alloc_obj\(i64 1, i64 1\)' 1 "checked_index: boxes its Just"
+expect 'main\.checked_index_worker' 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "worker: no Just"
+# Direct path: the call site matches the result; it calls the worker, never the boxed form.
+expect 'main\.neighbours_direct' 'call i128 @main\.checked_index_worker' 1 "fm_direct: calls the worker"
+expect 'main\.neighbours_direct' 'call i64 @main\.checked_index\(' 0 "fm_direct: no boxed call"
+expect 'main\.fold_loop' 'call i128 @main\.checked_index_worker' 1 "fold_direct: calls the worker"
+expect 'main\.fold_loop' 'call i64 @main\.checked_index\(' 0 "fold_direct: no boxed call"
+# Lambda path: the lambda returns checked_index's boxed result to list_filter_map_go.
+FM_LAMBDA="$(lambda_calling 'main\.checked_index')"
+if [[ "$(printf '%s\n' "$FM_LAMBDA" | grep -c .)" != 1 ]]; then
+  printf '  FAIL  %-44s want exactly one lambda calling the boxed form, got: %s\n' \
+    "fm_lambda: lambda body" "${FM_LAMBDA:-none}"
+  FAIL=1
+else
+  expect "$FM_LAMBDA" 'call i64 @main\.checked_index\(' 1 "fm_lambda: lambda calls the boxed form"
+  expect "$FM_LAMBDA" 'checked_index_worker' 0 "fm_lambda: lambda has no worker"
+fi
+expect 'list_filter_map_go' 'call i64 \(i64, i64\) %t\$[0-9]+\$code' 1 "fm_lambda: go calls the closure"
+expect 'list_filter_map_go' 'checked_index' 0 "fm_lambda: go names no worker"
+# Fold step: `fold_step` matches at the call site, so it calls the worker; the placeholder
+# `fold_step(vals, bound, _, _)` is a closure that calls it; go calls the closure.
+expect 'main\.fold_step' 'call i128 @main\.checked_index_worker' 1 "fold_lambda: step calls the worker"
+FOLD_LAMBDA="$(lambda_calling 'main\.fold_step')"
+if [[ "$(printf '%s\n' "$FOLD_LAMBDA" | grep -c .)" != 1 ]]; then
+  printf '  FAIL  %-44s want exactly one closure calling fold_step, got: %s\n' \
+    "fold_lambda: closure body" "${FOLD_LAMBDA:-none}"
+  FAIL=1
+fi
+expect 'list_fold_go' 'call i64 \(i64, i64, i64\) %t\$[0-9]+\$code' 1 "fold_lambda: go calls the closure"
+
+if [[ "$FAIL" != 0 ]]; then
+  echo "ERROR: the IR does not match the paths' claims" >&2
+  exit 1
+fi
+
+echo "==> Linking" >&2
+# shellcheck disable=SC2086
+clang "$LL" "$REPO"/runtime/*.c -O2 $CLANG_EXTRA -o "$BIN" 2> "$OUT/link.err" \
+  || { cat "$OUT/link.err" >&2; exit 1; }
+
+# --- Runs -----------------------------------------------------------------------------------
+SAMPLES="$OUT/samples.tsv"
+: > "$SAMPLES"
+echo "SPROUT_* in the timed runs: $("${RUN_ENV[@]}" env | grep '^SPROUT_' | tr '\n' ' ' || true)" >&2
+echo "load average: $( (uptime 2>/dev/null || echo unknown) | sed 's/.*load averages*: *//')" >&2
+
+run_one() {
+  local line
+  if ! line="$("${RUN_ENV[@]}" "$BIN" "$1" "$W")"; then
+    echo "ERROR: '$1 $W' exited non-zero" >&2
+    exit 1
+  fi
+  printf '%s\n' "$line" \
+    | awk '{ split($3, t, "="); split($4, c, "="); printf "%s\t%s\t%s\n", $1, t[2], c[2] }' >> "$SAMPLES"
+}
+
+PAIRS="fm_lambda:fm_direct fold_lambda:fold_direct"
+for r in $(seq 1 "$ROUNDS"); do
+  echo "==> round $r/$ROUNDS" >&2
+  for pair in $PAIRS; do
+    a="${pair%%:*}"; b="${pair##*:}"
+    if (( r % 2 == 1 )); then run_one "$a"; run_one "$b"; else run_one "$b"; run_one "$a"; fi
+  done
+done
+
+# median <path>: the median wall time in microseconds.
+median() { awk -F'\t' -v p="$1" '$1 == p { print $2 }' "$SAMPLES" | sort -n \
+  | awk '{ v[NR] = $1 } END { print (NR % 2 ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2) }'; }
+# checksums <path>: the distinct checksums seen.
+checksums() { awk -F'\t' -v p="$1" '$1 == p { print $3 }' "$SAMPLES" | sort -u; }
+
+echo "grid ${W} x ${W}, median of $ROUNDS rounds, order alternates per round"
+echo "| pair | A (lambda) ms | B (direct) ms | gap A-B ms | ratio A/B |"
+echo "|---|---:|---:|---:|---:|"
+for pair in $PAIRS; do
+  a="${pair%%:*}"; b="${pair##*:}"
+  ca="$(checksums "$a")"; cb="$(checksums "$b")"
+  if [[ "$(printf '%s\n' "$ca" | wc -l | tr -d ' ')" != 1 || "$ca" != "$cb" ]]; then
+    echo "ERROR: checksum mismatch: $a = [$ca], $b = [$cb]" >&2
+    exit 1
+  fi
+  ma="$(median "$a")"; mb="$(median "$b")"
+  awk -v n="${a%%_*}" -v a="$ma" -v b="$mb" -v c="$ca" 'BEGIN {
+    printf "| %s (checksum %s) | %.1f | %.1f | %.1f | %.2f |\n", n, c, a / 1000, b / 1000, (a - b) / 1000, a / b }'
+done

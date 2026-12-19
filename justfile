@@ -91,6 +91,13 @@ bench-keep-alive: bootstrap-from-seed
 bench-effects-perform rounds="5": bootstrap-from-seed
   SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash bench/effects_perform/bench.sh {{rounds}}
 
+# A `Maybe`-returning lambda passed to `list_filter_map` / `list_fold` against direct recursion,
+# over a 1000 x 1000 grid: `just bench-fn-args [rounds]`. Checks the emitted IR of each path first.
+# NOT a gate — wall-clock numbers.
+[group('dev')]
+bench-fn-args rounds="5": bootstrap-from-seed
+  SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash bench/fn_args/bench.sh {{rounds}}
+
 # Quiet-machine compiler A/B on a throwaway GCE VM: `just bench-vm <base-ref> <head-ref>`.
 # Creates a VM, runs scripts/bench_vm_remote.sh on it, always deletes it. NOT a gate (wall-clock
 # numbers, bills the cloud). Needs BENCH_PROJECT, BENCH_ACCOUNT, BENCH_ZONE: docs/bench-vm.md.

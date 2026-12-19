@@ -1,0 +1,120 @@
+module main
+
+# Cost of a `Maybe`-returning function passed as an argument, against the same work done by direct
+# recursion. A grid walk shaped like a BFS neighbour step, with no queue.
+#
+# usage: fn_args_bench <path> <w>   (w > 0; a bad argument prints the usage to stderr, exit 1)
+# Every path visits all w * w cells; each cell checks four candidate indices against the grid size
+# and sums the values at the ones in range. A and B of a pair print the same checksum.
+#
+#   fm_lambda     `list_filter_map(\n -> checked_index(n, bound), candidates)`: the `Just` of
+#                 `checked_index` is boxed, the call is through the closure
+#   fm_direct     a recursive helper that matches `checked_index(n, bound)` at the call site
+#   fold_lambda   `list_fold` whose step lambda matches `checked_index(...)`
+#   fold_direct   a recursive loop with the same match
+
+import stdlib.argv as argv
+import stdlib.time as time
+
+# The one check: Nothing outside [0, bound).
+fn checked_index(n: Int, bound: Int) -> Maybe Int =
+  if n < 0 then Nothing
+  else if n >= bound then Nothing
+  else Just(n)
+
+fn cell_value(i: Int) -> Int =
+  let n = i * 7 + 3
+  in n - (n / 13) * 13
+
+fn candidates(i: Int, w: Int) -> List Int =
+  [i - 1, i + 1, i - w, i + w]
+
+fn sum_values(vals: Vec Int, js: List Int, acc: Int) -> Int =
+  match js with
+  | Nil -> acc
+  | Cons j rest -> sum_values(vals, rest, acc + vec_get_or(j, 0, vals))
+
+# --- filter_map pair ------------------------------------------------------------------------
+
+fn neighbours_direct(bound: Int, cs: List Int, acc: List Int) -> List Int =
+  match cs with
+  | Nil -> list_reverse(acc)
+  | Cons n rest ->
+      match checked_index(n, bound) with
+      | Nothing -> neighbours_direct(bound, rest, acc)
+      | Just j -> neighbours_direct(bound, rest, Cons(j, acc))
+
+fn cells_lambda(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
+  if i >= bound then acc
+  else
+    let js = list_filter_map(\n -> checked_index(n, bound), candidates(i, w))
+    in cells_lambda(i + 1, w, bound, vals, sum_values(vals, js, acc))
+
+fn cells_direct(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
+  if i >= bound then acc
+  else
+    let js = neighbours_direct(bound, candidates(i, w), Nil)
+    in cells_direct(i + 1, w, bound, vals, sum_values(vals, js, acc))
+
+# --- fold pair ------------------------------------------------------------------------------
+
+fn fold_loop(vals: Vec Int, bound: Int, cs: List Int, acc: Int) -> Int =
+  match cs with
+  | Nil -> acc
+  | Cons n rest ->
+      match checked_index(n, bound) with
+      | Nothing -> fold_loop(vals, bound, rest, acc)
+      | Just j -> fold_loop(vals, bound, rest, acc + vec_get_or(j, 0, vals))
+
+# The fold's step; `fold_step(vals, bound, _, _)` passes it as a closure, as a lambda would be.
+fn fold_step(vals: Vec Int, bound: Int, a: Int, n: Int) -> Int =
+  match checked_index(n, bound) with
+  | Nothing -> a
+  | Just j -> a + vec_get_or(j, 0, vals)
+
+fn folds_lambda(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
+  if i >= bound then acc
+  else
+    let s = list_fold(fold_step(vals, bound, _, _), acc, candidates(i, w))
+    in folds_lambda(i + 1, w, bound, vals, s)
+
+fn folds_direct(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
+  if i >= bound then acc
+  else folds_direct(i + 1, w, bound, vals, fold_loop(vals, bound, candidates(i, w), acc))
+
+# --- driver ---------------------------------------------------------------------------------
+
+fn build_vals(i: Int, bound: Int, acc: List Int) -> List Int =
+  if i < 0 then acc
+  else build_vals(i - 1, bound, Cons(cell_value(i), acc))
+
+fn run_path(name: String, w: Int) -> Int =
+  let bound = w * w
+      vals = vec_from_list(build_vals(bound - 1, bound, Nil))
+  in if name == "fm_lambda" then cells_lambda(0, w, bound, vals, 0)
+  else if name == "fm_direct" then cells_direct(0, w, bound, vals, 0)
+  else if name == "fold_lambda" then folds_lambda(0, w, bound, vals, 0)
+  else if name == "fold_direct" then folds_direct(0, w, bound, vals, 0)
+  else panic(`unknown path ${name}`)
+
+let usage = "usage: fn_args_bench <path> <w>"
+
+fn usage_error() -> Int !{IO} =
+  do
+    eprint(usage)
+    1
+
+# The timed region includes building the value vector; it is the same for every path.
+fn time_path(name: String, w: Int) -> Int !{IO} =
+  do
+    t0 <- time.now_micros()
+    let sum = run_path(name, w)
+    t1 <- time.now_micros()
+    print(`${name} w=${w} us=${t1 - t0} checksum=${sum}`)
+    0
+
+fn main() -> Int !{IO} =
+  do
+    let Ok([name, w_text]) = argv.all() else usage_error()
+    let Just(w) = parse_int(w_text) else usage_error()
+    if w <= 0 then usage_error() else time_path(name, w)
