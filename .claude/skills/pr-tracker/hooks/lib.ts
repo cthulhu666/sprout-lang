@@ -72,7 +72,7 @@ export function parseIssues(stdout: string): PrTrackerIssue[] {
       .split(',')
       .map(s => Number(s))
       .filter(n => Number.isInteger(n) && n > 0)
-    const track = f[1] === 'cleanup' ? 'cleanup' : 'bug'
+    const track = f[1] === 'cleanup' || f[1] === 'pre-existing' ? f[1] : 'bug'
     const severity = f[2] === 'high' || f[2] === 'medium' ? f[2] : 'low'
     const status = STATUSES.find(s => s === f[3])
     if (ns.length === 0 || status === undefined) continue
@@ -460,20 +460,23 @@ export function headerSegs(
 
 const ORDER: readonly PrTrackerStatus[] = ['fixed', 'skipped', 'wontfix', 'refuted', 'open']
 
-/** All issues of a PR's runs, counted by status. */
+const isPre = (i: PrTrackerIssue): boolean => i.track === 'pre-existing'
+
+/** The issues of a PR's runs, counted by status. Pre-existing ones are not counted. */
 export function issueCounts(issues: readonly PrTrackerIssue[]): Record<PrTrackerStatus, number> {
   const c: Record<PrTrackerStatus, number> = { open: 0, fixed: 0, skipped: 0, wontfix: 0, refuted: 0 }
-  for (const i of issues) c[i.status]++
+  for (const i of issues) if (!isPre(i)) c[i.status]++
   return c
 }
 
 /** `9 issues: 7 fixed · 1 skipped · 1 open`; `noData` counts the runs with no items file. */
 export function totalsSegs(
-  issues: readonly PrTrackerIssue[],
+  all: readonly PrTrackerIssue[],
   runCount: number,
   noData: number,
   columns: number,
 ): Seg[] {
+  const issues = all.filter(i => !isPre(i))
   if (runCount === 0) return [{ text: '  no reviews yet', dim: true }]
   if (issues.length === 0) return [{ text: noData > 0 ? '  no issue data' : '  0 issues', dim: true }]
   const c = issueCounts(issues)
@@ -490,12 +493,13 @@ const SEV_RANK = { high: 0, medium: 1, low: 2 } as const
 const CHIP = { high: '🔴', medium: '🟠', low: '🟡' } as const
 export const isClosed = (s: PrTrackerStatus): boolean => s !== 'open'
 
-/** Open first, then by severity, then by issue number. Stable across runs (newest run first). */
+/** Pre-existing last, then open first, then by severity and issue number. Stable across runs. */
 export function sortIssues(issues: readonly PrTrackerIssue[]): PrTrackerIssue[] {
   return issues
     .map((i, k) => ({ i, k }))
     .sort(
       (a, b) =>
+        Number(isPre(a.i)) - Number(isPre(b.i)) ||
         Number(isClosed(a.i.status)) - Number(isClosed(b.i.status)) ||
         SEV_RANK[a.i.severity] - SEV_RANK[b.i.severity] ||
         (a.i.ns[0] ?? 0) - (b.i.ns[0] ?? 0) ||
@@ -504,14 +508,14 @@ export function sortIssues(issues: readonly PrTrackerIssue[]): PrTrackerIssue[] 
     .map(x => x.i)
 }
 
-/** One issue row: `<ns>  <chip>  <summary>  <status> [<sha>]`, exactly `columns` cells at most. */
+/** One issue row: `<ns>  <chip>  [pre ]<summary>  <status> [<sha>]`, exactly `columns` cells at most. */
 export function issueSegs(
   issue: PrTrackerIssue,
   nsWidth: number,
   rightWidth: number,
   columns: number,
 ): Seg[] {
-  const dim = isClosed(issue.status)
+  const dim = isClosed(issue.status) || isPre(issue)
   const right = pad(issue.status + (issue.sha === null ? '' : ' ' + issue.sha.slice(0, 7)), rightWidth)
   const lead = '  ' + pad(issue.ns.join(','), nsWidth) + ' '
   const chip = CHIP[issue.severity]
@@ -520,7 +524,7 @@ export function issueSegs(
     [
       { text: lead, dim },
       { text: chip + ' ' },
-      { text: pad(fit(issue.summary, budget), budget), dim },
+      { text: pad(fit((isPre(issue) ? 'pre ' : '') + issue.summary, budget), budget), dim },
       { text: ' ' + right, color: dim ? undefined : 'warning', dim },
     ],
     columns,
