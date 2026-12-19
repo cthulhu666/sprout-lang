@@ -1,0 +1,258 @@
+# Specialising functions at a known function argument — v0
+
+Status: **approved 2026-12-19; no stage landed.** Extends `docs/specialisation-v0.md`, which copies a function per
+known dictionary and leaves function arguments to its own design (its §2, "Function values").
+
+## 1. Problem
+
+A function that returns `Maybe` or `Result`, called directly with the result matched at the call,
+gets a CPR worker: `@f_worker` returns the tag and payload in an `i128`, and the caller builds no
+`Just` (`docs/compiler-internals.md` §Argument CPR). Reached through a function value it does not.
+`list_filter_map_go` does `match f(x) with`; `f` is a parameter, so the call is an
+`IRApplyClosure`, which returns one `i64` (`ast_to_ir.translate_closure_call`), and
+`collect_wc_scrutinee` accepts only a scrutinee `TCall(TVar name)` with `name` top level. Every
+element whose lambda returns `Just` allocates one.
+
+Measured outside the repository (`docs/persistent-array-v0.md` §5.7, 2026-10-24, `-O2`): a BFS
+over 1,000 x 1,000 cells ran 415 ms with neighbours through `list_filter_map` and a capturing
+lambda, 335 ms with direct recursion over `match`. The harness was a scratch port and is not in
+the repository, so §6's S0 rebuilds it before anything else.
+
+The list and vector functions that take a function mostly wrap a recursive helper that passes the
+function on unchanged: `list_filter_map` → `list_filter_map_go`, `list_fold` → `list_fold_go`,
+`range_fold` → `range_fold_go` (at another position). Not all: `list_fold_while` recurses
+directly, `vec_any` wraps `pred` in a second lambda, `dict_update` is not tail recursive.
+
+## 2. Goals and non-goals
+
+**Goals.**
+- A direct call of a top-level function that passes a lambda literal, or a top-level function by
+  name, for a function parameter runs a copy of the callee in which that parameter is a known
+  function called directly. In the copy `match f(x)` becomes a direct call, which the existing
+  CPR router unboxes, and the closure is never built.
+- The chain through a wrapper is followed (`list_filter_map` → `list_filter_map_go`).
+- Code growth is bounded by a node budget, and the pass lands off by default, then flips after an
+  on/off equality check, as dictionary copies did (`docs/specialisation-v0.md` M1–M2).
+
+**Non-goals.**
+- **Function values that are not literals at the call**: a parameter, a field, a `let`-bound
+  closure. They stay `IRApplyClosure`.
+- **Calls through a class method.** `fold`, `map`, `filter_map`, `count`, `member` and `any` reach
+  `list_fold` through `Foldable`'s method, which becomes a direct call only in
+  `lowering.try_devirt_concrete`, after this pass, and lands on an instance method. Their chains
+  are also 3–4 deep, and `count`'s and `any`'s lambdas capture a `local` `pred`. v0 reaches the
+  concrete `list_*`/`vec_*` calls only; §8 lists what the generic surface needs.
+- **The closure ABI and the return convention of a closure call** (§7, alternative R).
+- **Language changes.** This is an optimisation. `docs/spec-v0.md` does not specify allocation,
+  so the spec does not change.
+
+## 3. Prior art
+
+Verified 2026-12-19 against each compiler's documentation or source.
+
+| Compiler | How a lambda's `Some`/`Just` goes away | Trigger | An unknown function value |
+|---|---|---|---|
+| GHC | `mapMaybe` is rewritten by RULES to `foldr`/`build` and `mapMaybeFB` is `INLINE`; case-of-known-constructor removes `Just` (`ghc-internal` `GHC/Internal/Data/Maybe.hs`) | rules, pragmas | boxed: CPR gives an unknown callee no signature ("we don't know anything about `g`", User's Guide, `-fcpr-anal`) |
+| OCaml flambda1 | a recursive function is specialised on an invariant argument: "f is specialised to the constant closure print_int" (manual, Flambda §specialisation) | heuristic, `[@specialise]` | boxed: "indirect calls … will still cause boxing" (flambda2 `docs/unboxed_params.md`) |
+| Lean 4 | `@[specialize]` marks function parameters fixed in recursion (`.fixedHO`, `LCNF/SpecInfo.lean`); copies cached per module by key (`LCNF/Specialize.lean`); `simpCasesOnCtor?` folds a case on a known constructor (`LCNF/Simp/Main.lean`) | attribute | not copied |
+| Swift | the closure-specialisation pass clones a callee taking a closure, passes the captures as extra arguments, only if the closure is called in the callee, to depth 2 (`SwiftCompilerSources/.../ClosureSpecialization.swift`) | automatic | `Optional` is a value type, never on the heap |
+| Rust | each closure has its own type (Reference `[type.closure.intro]`), so `filter_map` is monomorphised per closure (rustc-dev-guide, Monomorphization) | type system | `Option` is a value; through `dyn Fn` no inlining, but no heap |
+| MLton | closure conversion by defunctionalisation: a function value is an element of a sum type whose variant says which function it is (`doc/guide/src/Closure.adoc`, `ClosureConvert.adoc`); `KnownCase` simplifies a `Case` whose constructor is known (`KnownCase.adoc`) | automatic | a call dispatches over the known set of functions |
+
+**Where they diverge.** GHC and OCaml inline the combinator; Lean, Swift, flambda1 and Rust copy
+it per function argument; MLton turns every function value into a known set. Among the compilers
+that heap-allocate an option, none changes the return convention of an unknown call: GHC's CPR and
+flambda2's unboxed returns need a known callee. Sprout does have one such convention, for effect
+operations (§7, alternative R). This design copies: Sprout's combinators are recursive, which rules
+out inlining alone, and `specialise.run` already makes copies on the typed tree.
+
+## 4. Design
+
+### 4.1 Where it runs
+
+A new pass after `specialise.run` and before `scalar_copies` (`compiler.sprout` `lower_passes`), on
+the typed tree. There a call `TCall(TVar "list_filter_map", [TLambda …, xs])` still holds the
+callee's name and the lambda's body; lambdas are lifted later, in `ast_to_ir.translate_lambda`.
+CPR worker collection (`build_worker_plan`) runs after both, so it sees the copies with no change.
+It runs after dictionary copies so that a lambda inside a `$spec_` copy already carries concrete
+evidence.
+
+### 4.2 What gets a copy
+
+A call `g(a_1, …, a_n)`, admitted as a whole chain (§4.4), where:
+1. **`g`** is a top-level `TFnDecl`: not a method, an operation or an `extern`.
+2. **The argument** `a_i` is a known function: a `TLambda` literal, or a `TVar` naming a top-level
+   function that is not bound locally anywhere in `g`.
+3. **The parameter** `p_i` is used in `g`'s body only:
+   - called, `p_i(args)`, with exactly as many arguments as the lambda has parameters (or the
+     named function's declared arity). A count that differs, which a closure call checks at run
+     time (`sprout_closure_arity_check`) and a direct call cannot, declines the call; or
+   - passed as an argument at some position `j` of a call to a function `h` whose parameter `j`
+     meets this rule in turn (`h` may be `g`, and `j` may differ from `i`, as in `range_fold`).
+
+   Stored, returned, captured by a lambda or passed anywhere else, it declines.
+4. **The lambda body** holds no forwarded evidence (`spec_keys.ev_has_forward` on every `TDict`
+   and `TMethodRef`). A lambda that dispatches through the enclosing function's dictionary cannot
+   become a constraint-free function. Inside a `$spec_` copy the evidence is concrete, so this
+   declines only generic bodies, which DCE drops when nothing reaches them.
+5. **The captures** (the lambda's free locals) are not `local`, `once` or `borrowing` bindings,
+   not bound by a pattern over such a binding, and not of a type `linear_check` treats as linear
+   (`ast.ctors_multiplicity`, constructor bounds included).
+6. **The lambda's effect row** is closed: a set of labels with no effect variable.
+
+A callee with two function parameters (`list_fold_while`) is keyed on every position whose
+argument is known. An unknown one stays a closure parameter of the copy.
+
+### 4.3 The copy
+
+1. **Lift the lambda**, once per lambda site, to a top-level function `<holder>$lam<k>`. `<holder>`
+   is the IR name of the declaration holding the lambda, `$spec_` suffix included, and `<k>` the
+   lambda's ordinal within it. Adding a site elsewhere renumbers nothing.
+   - Its parameters are the captures, then the lambda's parameters.
+   - Each capture gets a fresh name, `$c_<name>`, and mode `borrowing`. So it is never in the
+     owned set, and in-place reuse never fires on a cell the caller still holds. A closure body
+     has no owned parameters today (`closure_tx_env`); a top-level function owns its
+     default-mode ones (`owned_param_ssas`), so without this the move would turn reuse on
+     (`docs/linear-reuse-v0.md`).
+   - Written types: a parameter is annotated with its inferred type when that type is closed, and
+     left unannotated otherwise. Unannotated is rooted conservatively, which over-roots a scalar
+     but never under-roots a pointer. §6 S3 prices the over-rooting.
+   - Written effects: `Just(labels)` from the lambda's row. `Nothing` would read as pure to BCE
+     (`bce.sprout`, unsafe-call graph) and `rec_inline.pure_name`.
+2. **Copy `g`** as `g$fn_<sites>`, named by its key. Parameter `p_i` becomes the captures, under
+   names fresh in `g`'s scope, so a capture `x` cannot be shadowed by `g`'s own `Cons x rest`.
+3. In the copy, rewrite `p_i(args)` to `<holder>$lam<k>(caps…, args)`, and a pass-through
+   `h(…, p_i, …)` at position `j` to the copy for key `(h, j ↦ f)` with the captures in place of
+   `p_i`. A self call becomes a call of the copy.
+4. Point the original call at the copy, passing the captured values. They are evaluated at the
+   call, where the closure would have been built, so evaluation order does not change.
+
+No type variable of `g` is substituted, so `g`'s own parameters keep their rooting kinds. That is
+the trap `docs/specialisation-v0.md` §4 avoids by substituting only constrained variables.
+
+CPR then fires as it does for any direct call: `list_filter_map_go`'s arms pass
+`tier2_worker_shape`, and `<holder>$lam<k>`, whose body type is `Maybe T`, passes
+`cpr_result_known`. The `Just` goes away when the lambda's body ends in a constructor or a
+chainable call; any other tail is built and repacked, as in a named function.
+
+### 4.4 Keys, admission and budget
+
+- **Key.** `(g, [(i, f_i)])`, where each `f_i` is a top-level name or a lambda site
+  `<holder>$lam<k>`. Two dictionary copies of one generic function have different holders, so
+  their lambdas, which carry different evidence, never share a copy. A named function shares one
+  copy across call sites.
+- **Admission by chain.** Before a call is rewritten, its whole pass-through chain is checked: every
+  `h` it reaches meets §4.2, and the chain fits the depth limit and the budget. If any link fails,
+  the call is declined at its root. A copy never holds a pass-through to an uncopied function,
+  because it has no closure to pass.
+- **Depth.** At most `D` links. Proposal: 3. `list_filter_map` is 2 deep and `mutvec_sort_with` →
+  `sort_blocks` → `sort_insertion` is 3. S1's census measures the chains.
+- **Budget.** The node count of everything copied (`spec_keys.Callee.nodes` counts a body). It is
+  capped per callee at `B_g` and per program at `B_p`, a share of the program's nodes. Calls are
+  admitted in a fixed order, the program's declarations in bundle order and the calls in each in
+  source order, so the copies are deterministic. Over budget, a call is declined and counted.
+  S1 sets `B_g` and `B_p`.
+- **Switch.** A new `opt_config` pass, `fnspec`, off by default in S2 and S3, on from S4;
+  `SPROUT_OPT_OFF=fnspec` turns it off. S2 re-adds the default-off set and `SPROUT_OPT_ON`,
+  which specialisation-v0 M1 had and M2 removed, with M1's guard that `just refresh-seed`
+  refuses to run while either is set.
+- **Keys and code.** The key scheme is new: `spec_keys` keys by evidence text and its callee table
+  holds constrained functions only. Its worklist shape is reused, but not its code. BACKLOG
+  "Fold the scalar-copy key into `specialise`'s key" already counts two schemes. This is a third,
+  and S2 records that in the entry.
+
+### 4.5 Interaction with existing passes
+
+- **`scalar_copies`** runs next and matches signatures by written name. A copy whose capture
+  parameters are unannotated is not one of its candidates, which S3 measures. A lambda's type
+  variables are not written into the copy under the caller's names, so no variable is named twice.
+- **Linearity** is checked before this pass. §4.2.5 keeps linear and borrowed captures out, and
+  §4.3.1 makes every capture `borrowing`, so the checked program and the copied one agree on
+  ownership.
+- **Effects.** The lifted function's row is the lambda's (§4.3.1). The copy's row is `g`'s with
+  its effect variables bound by the call, as at any call.
+- **Rooting.** A capture moved from a closure word to a parameter is rooted as a parameter: by its
+  written type when annotated, conservatively when not.
+
+## 5. Impact
+
+- **Syntax, semantics, typing, diagnostics:** none. A program that declines (§4.2) compiles as
+  today, closure call and run-time arity check included.
+- **Code size:** bounded by `B_p`, and measured on the compiler binary and the examples.
+- **Compatibility:** none. Only allocation and call shapes change.
+
+## 6. Plan
+
+Each stage is one PR, tests first. The acceptance numbers are fixed when this doc is approved:
+- the S0 bench's BFS case closes at least half the gap to direct recursion;
+- the compiler binary grows at most 2%.
+
+- **S0 bench.** Add `bench/fn_args/`:
+  - a BFS-shaped neighbour filter through `list_filter_map` with a capturing lambda, against
+    direct recursion over `match`, rebuilding the §1 measurement from its description;
+  - one `list_fold` with a lambda, against a hand-written loop.
+
+  Record numbers on master. The collections-surface re-measure (BACKLOG,
+  `bench/generic_vs_concrete/`) is a different bench and stays open.
+- **S1 census.** Add the function-value census `docs/specialisation-v0.md` §7 describes and
+  `spec_census` lacks, over the compiler, the stdlib and the examples:
+  - call sites by kind of argument (lambda, named function, parameter, other);
+  - how many meet §4.2, and which rule declines each of the rest;
+  - chain depths, and copied nodes per callee.
+
+  It sets `D`, `B_g` and `B_p` from data.
+- **S2 named functions and captureless lambdas, default off.** Tests first:
+  - an IR test that `list_filter_map(\n -> …, ns)` emits a copy calling `@…$lam0_worker` and no
+    `Just` allocation;
+  - a type-error-free fixture per decline rule (arity, forwarded evidence, a stored parameter);
+  - one generic function at two instances whose lambda uses the dictionary, both results checked;
+  - a named function whose name is bound locally in `g`;
+  - an effectful lambda inside a BCE-versioned loop.
+
+  Gates:
+  - `spec-corpus-check` Check B accepts `$lam` and `$fn_` defines and their workers, with
+    `test-spec-corpus-rule` updated;
+  - `spec-gate` fixtures check output on/off equality for `fnspec`;
+  - the `docs/gates.md` entry.
+- **S3 captures, default off.** Tests:
+  - captures of each rooting kind;
+  - a capture named like a parameter of `g`, and like a pattern variable of `g`;
+  - a rebuild of a capture allocates (the borrowing premise);
+  - `SPROUT_GC_STRESS=1`.
+
+  It also prices the over-rooting of unannotated captures.
+- **S4 flip.** The on/off equality check over the corpus. Then reseed, read the golden IR diff,
+  and re-run the S0 bench against the acceptance numbers. The `scc-cost-gate` fixture passes a
+  lambda at each link of a tail-call chain (AGENTS.md DoD #8a), so its floors and ceilings move
+  here and are re-derived.
+
+**Docs on landing:**
+- delete the BACKLOG P3 entry "A `Maybe` returned by a lambda is boxed";
+- `docs/specialisation-v0.md` §2 points here;
+- `docs/compiler-internals.md` gets a section on copies at function arguments;
+- `docs/gates.md`.
+
+## 7. Alternatives
+
+| Layer | Option | Why it loses |
+|---|---|---|
+| Caller | Write direct recursion over `match`, as the 335 ms run did | Moves the cost to every user and contradicts `docs/idiomatic-sprout.md`, which recommends the combinators |
+| Function | Inline small combinators before CPR (`rec_inline`) | The `_go` helpers are recursive, so inlining the wrapper leaves `match f(x)` in place. `rec_inline` also refuses `local` parameters, generics and lambdas |
+| Function | Collapse pure forwarders (BACKLOG P2 "Pure forwarders pay GC rooting") | Removes the wrapper hop, not the closure call in `_go` |
+| Representation (R) | Give a closure whose result is a width-2 ADT a second, unboxed entry point, as handler frames have for effect operations (`IRPerformUnboxed2`) | It would cover non-literal function values with no copies. But every closure would need the second word or a header flag, along with closure creation, the static closures, the arity check and the GC walk; a closure built without the twin needs a fallback at every call. A handler frame knows its operation's result type when the frame is built; a closure parameter `local a -> Maybe b` does not know which closure arrives. Kept as the route for non-literal values if S1 shows they dominate |
+
+## 8. Later
+
+- **The generic surface** (`fold`, `map`, `filter_map`, `count`, `member`, `any`) needs concrete
+  method evidence resolved to the instance method in this pass, instance methods admitted as `g`,
+  and a depth of 4. `count` and `any` also need a `local` capture admitted (§4.2.5) and a parameter
+  captured by a lambda passed on (§4.2.3).
+- **Captures that are `local`, `borrowing` or linear**: the rule for carrying the mode into the
+  copy, with a test per premise of `docs/linear-reuse-v0.md`.
+- **Open effect rows** on the lambda.
+
+## 9. Automatic or annotated
+
+Automatic, as for dictionary copies (`docs/specialisation-v0.md` §9): the program is whole and the
+pass needs no syntax. Lean uses an attribute because its library is large and copies are made per
+module. The budget is what keeps growth bounded here; S1 shows whether it is enough.

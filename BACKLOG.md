@@ -354,10 +354,9 @@ Legend:
   `list_filter_map(\n -> bvec_index(n, len), ns)` allocates a `Just` per element, where direct
   recursion over `match bvec_index(n, len)` allocates none: BFS w = 1,000 runs 415 against 335 ms
   (`docs/persistent-array-v0.md` §5.7). Every `Maybe`-returning lambda passed to a combinator
-  pays this. Fix candidates: specialise a combinator at a known lambda argument, or inline small
-  combinators before the CPR router runs. The same lever removes a layer cost: `count`/`member`
-  wrap the caller's lambda in a `fold` step, 1.6–2.5× per element (`docs/collections-surface-v0.md`
-  §4). Needs its own design; `docs/specialisation-v0.md` lists it as a non-goal.
+  pays this. Design approved: `docs/closure-specialisation-v0.md` copies a function per known
+  function argument, for direct `list_*`/`vec_*` calls first (S0 bench → S4 flip). The generic
+  surface (`count`/`member`, 1.6–2.5× per element, `docs/collections-surface-v0.md` §4) is its §8.
 - [ ] `P3` **Argument CPR reaches only calls `translate_direct_call` lowers.** A consumer call as a
   `match` scrutinee (`match maybe_or_else(fb, vec_get(i, v)) with`), in a worker's tail chain, or
   as a routed producer's argument goes through `translate_args`, so its argument is boxed; and
