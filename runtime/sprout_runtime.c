@@ -4698,7 +4698,8 @@ static __attribute__((noinline, cold)) long long find_ctor_tag_by_name(const cha
   X(stdlib$http$HttpBadStatus) X(stdlib$http$HttpDecode) X(stdlib$http$HttpIncomplete) \
   X(stdlib$http$HttpNetwork) X(stdlib$http$HttpResponse) X(stdlib$http$HttpTimeout) \
   X(stdlib$http$HttpTooLarge) \
-  X(stdlib$net$TcpAcceptFailed) X(stdlib$net$TcpConnectFailed) X(stdlib$net$TcpEndOfStream) \
+  X(stdlib$net$TcpAcceptExhausted) X(stdlib$net$TcpAcceptFailed) \
+  X(stdlib$net$TcpConnectFailed) X(stdlib$net$TcpEndOfStream) \
   X(stdlib$net$TcpInvalidArgument) X(stdlib$net$TcpInvalidHandle) \
   X(stdlib$net$TcpListenFailed) X(stdlib$net$TcpReadFailed) X(stdlib$net$TcpTimeout) \
   X(stdlib$net$TcpWouldBlock) X(stdlib$net$TcpWriteFailed) \
@@ -11807,9 +11808,9 @@ static void accept_park(long long listener) {
  *  * EAGAIN parks; EINTR, ECONNABORTED and the eight pending-network errnos retry — see
  *    tcp_accept_errno_is_retryable above. Nothing happened that a caller could act on, so surfacing
  *    them would only make every caller write this loop.
- *  * EMFILE / ENFILE, and our own connection table being full — ABSORBED HERE, shed-and-park, never
- *    reported. There is deliberately no `TcpAcceptExhausted`, and that absence is the design (see
- *    the matching note on stdlib/net.sprout's TcpError): the only useful response to exhaustion is
+ *  * EMFILE / ENFILE, and our own connection table being full — with park != 0, ABSORBED HERE,
+ *    shed-and-park, never reported. `TcpAcceptExhausted` is returned to park = 0 callers only (see
+ *    the matching note on stdlib/net.sprout's TcpError): a parking caller's only useful response is
  *    to wait on the LISTENER fd, and Sprout cannot express that wait — tcp_wait takes a connection
  *    handle, and task_sleep needs a timerfd on Linux, i.e. exactly the descriptor that does not
  *    exist under exhaustion, whose arming failure is deliberately process-fatal. A Sprout-level
@@ -11819,7 +11820,7 @@ static void accept_park(long long listener) {
  *  * anything else — EBADF, EINVAL, ENOTSOCK: a closed listener or a programming error, none of
  *    which heal. `TcpAcceptFailed`, carrying strerror. Deliberately NOT retried with a counter: once
  *    the retryable set above is handled, nothing left in this bucket becomes true later. This is the
- *    only bucket a Sprout caller ever sees, and the only sound reply to it is to stop serving.
+ *    only bucket a parking caller ever sees, and the only sound reply to it is to stop serving.
  *
  * Prior art for the absorbed bucket is the same either way — nginx disables accept events and
  * re-arms on `accept_mutex_delay`, and never aborts; Erlang's `gen_tcp:accept` names `system_limit`
@@ -11831,9 +11832,10 @@ static void accept_park(long long listener) {
  * an OS descriptor and one of our 2048 handles is not one a server can act on.
  *
  * `park` selects who waits. Non-zero is everything above. Zero never parks, for a caller that has
- * nothing else to run (one task, a frame loop): EAGAIN, and the exhausted cases once they have shed,
- * answer Err(TcpWouldBlock) and the caller polls again. The retryable errnos still loop here, since
- * each consumes its queued connection. A call that never parks does not touch g_accept_streak. */
+ * nothing else to run (one task, a frame loop): EAGAIN answers Err(TcpWouldBlock). The exhausted
+ * cases, once they have shed, answer Err(TcpAcceptExhausted): the caller may close idle connections
+ * and poll again. Only park = 0 returns it. The retryable errnos still loop here, since each
+ * consumes its queued connection. A call that never parks does not touch g_accept_streak. */
 long long tcp_accept(long long listener, long long park) {
   if (listener <= 0 || listener >= 2048 || !g_listener_used[listener])
     return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
@@ -11872,7 +11874,7 @@ retry:
      * once the queue is empty the park is a genuine wait until a new connection arrives. */
     if (errno == EMFILE || errno == ENFILE) {
       accept_shed_backlog(g_listener_fd[listener]);
-      if (!park) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpWouldBlock));
+      if (!park) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpAcceptExhausted));
       accept_park(listener);
       continue;
     }
@@ -11887,7 +11889,7 @@ retry:
      * for the same reason as the EMFILE path above: shedding drains the backlog, after which the park
      * is a real wait rather than an immediate return. */
     close(fd);
-    if (!park) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpWouldBlock));
+    if (!park) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpAcceptExhausted));
     accept_park(listener);
     goto retry;
   }

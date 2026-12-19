@@ -1,0 +1,12 @@
+import stdlib.test (new_state, assert_eq, summary)
+import stdlib.net (TcpAcceptExhausted, TcpAcceptFailed, TcpWouldBlock, tcp_error_message)
+
+# tcp_error_message names each variant. The nullary ones carry no text of their own.
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_eq(state, "TcpAcceptExhausted", tcp_error_message(TcpAcceptExhausted), "accept exhausted")
+    assert_eq(state, "TcpWouldBlock", tcp_error_message(TcpWouldBlock), "would block")
+    assert_eq(state, "TcpAcceptFailed carries its text", tcp_error_message(TcpAcceptFailed("bad listener")), "bad listener")
+    summary(state)

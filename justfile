@@ -3624,12 +3624,12 @@ task-io-smoke: bootstrap-from-seed
   run_once "try-accept-single-task" "survived"
   check_markers "try-accept-single-task" idle-wouldblock reply-delivered disconnect-detected
   SPROUT_GC_STRESS=1 run_once "try-accept-single-task/stress" "survived"
-  # (29b) try_accept at the descriptor limit sheds the backlog and answers WouldBlock instead of
+  # (29b) try_accept at the descriptor limit sheds the backlog and answers AcceptExhausted instead of
   # parking on the listener. The fixture floods clients until connect itself fails, so EMFILE is
   # reached by construction, not by luck of the limit. RED against a parking accept: it hangs.
   build tests/task_io_smoke/try_accept_exhaustion.spr
   ( ulimit -n 48; run_once "try-accept-exhaustion" "done" )
-  check_markers "try-accept-exhaustion" exhausted-wouldblock backlog-shed accepts-after-exhaustion
+  check_markers "try-accept-exhaustion" exhausted-reported backlog-shed accepts-after-exhaustion
   build tests/task_io_smoke/tcp_nul_payload.spr
   run_once "tcp-nul-payload" "nul-bytes-intact"
   run_once "tcp-nul-payload/decode" "nul-decode-refused"

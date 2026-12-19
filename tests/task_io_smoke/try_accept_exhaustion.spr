@@ -1,8 +1,9 @@
-import stdlib.net (TcpConnection, TcpError, TcpListener, TcpWouldBlock, close, close_listener, connect, local_port, tcp_error_message, try_accept)
+import stdlib.net (TcpAcceptExhausted, TcpConnection, TcpError, TcpListener, TcpWouldBlock, close, close_listener, connect, local_port, tcp_error_message, try_accept)
 import testsupport.listen (listen_or_die)
 import stdlib.terminal as terminal
 
-# `try_accept` under descriptor exhaustion must shed the backlog and answer WouldBlock, never park.
+# `try_accept` under descriptor exhaustion must shed the backlog and answer AcceptExhausted, never
+# park. Once the shed has emptied the queue, the next call is plain WouldBlock.
 # The parking accept answers the same condition by shedding and then waiting on the listener, which
 # in a single-task program is a wait nothing ends: this fixture HANGS against it.
 #
@@ -12,7 +13,7 @@ import stdlib.terminal as terminal
 # the limit by construction: nothing else holds a free slot except the reserve descriptor.
 #
 # Markers:
-#   exhausted-wouldblock     try_accept at the limit answers Err TcpWouldBlock
+#   exhausted-reported       try_accept at the limit answers Err TcpAcceptExhausted
 #   backlog-shed             after the clients are closed, nothing is left queued: the clients that
 #                            were waiting were accepted and closed by the shed, not left to go stale
 #   accepts-after-exhaustion a client that connects once descriptors are free is accepted
@@ -20,11 +21,14 @@ import stdlib.terminal as terminal
 fn mismatch(what: String) -> Unit !{IO} = terminal.write(`MISMATCH: ${what}\n`)
 
 # Each call sheds at most 64 waiting clients, so a few calls empty any queue the limit allows.
-fn at_limit(listener: borrowing TcpListener, calls: Int) -> Unit !{IO} =
-  if calls <= 0 then terminal.write("exhausted-wouldblock\n")
+fn at_limit(listener: borrowing TcpListener, calls: Int, saw: Bool) -> Unit !{IO} =
+  if calls <= 0 then
+    if saw then terminal.write("exhausted-reported\n")
+    else mismatch("try_accept at the limit never answered TcpAcceptExhausted")
   else
     match try_accept(listener) with
-    | Err TcpWouldBlock -> at_limit(listener, calls - 1)
+    | Err TcpAcceptExhausted -> at_limit(listener, calls - 1, true)
+    | Err TcpWouldBlock -> at_limit(listener, calls - 1, saw)
     | Err e -> mismatch(`try_accept at the limit failed: ${tcp_error_message(e)}`)
     | Ok conn ->
         do
@@ -40,7 +44,7 @@ fn flood(listener: borrowing TcpListener, port: Int, left: Int) -> Unit !{IO} =
         do
           flood(listener, port, left - 1)
           close(client)
-    | Err _ -> at_limit(listener, 8)
+    | Err _ -> at_limit(listener, 8, false)
 
 # How many of `n` consecutive try_accept calls answered WouldBlock; stops at the first other result.
 fn count_idle(listener: borrowing TcpListener, n: Int, seen: Int) -> Int !{IO} =
