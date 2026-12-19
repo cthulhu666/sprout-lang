@@ -86,30 +86,11 @@ theorem args_assemble {Γ : Ctx} {args : List Expr} {ss : List Ty} {os : List (O
       exact ⟨t :: ts', HasExprs.cons Γ a as t ts' ε εp ha h1, FlowsAll.cons _ _ _ _ hfl h2⟩
 
 /-- The checker's arity test gives the judgment's `ArityOk` under any grounding. A surface
-callee is no constructor (`Expr.Surf` is `False` on one until 2c-4), so the constructor half is
+callee is no constructor (`Expr.Surf` is `False` on one until 2c-4b), so the constructor half is
 vacuous. -/
 theorem arityOk_of_good (T : Table) (θ : Nat → Ty) {env : Env} {f : Expr} {n : Nat}
     (h : ArityGood env f n) (hf : f.Surf) : ArityOk T (Env.app θ env) f n := by
-  refine ⟨?_, fun c ci hfc _ => by subst hfc; exact hf.elim⟩
-  intro x k sc hfx hl
-  rw [Env.app_lookup] at hl
-  cases hb : env.lookup x with
-  | none => rw [hb] at hl; cases hl
-  | some b =>
-    rw [hb] at hl
-    cases b with
-    | mono t => cases hl
-    | poly m t => cases hl
-    | fnMono k' t =>
-      simp only [Option.map_some, Bind.app, Option.some.injEq, Binding.fn.injEq] at hl
-      obtain ⟨hk, _⟩ := hl
-      rw [← hk]
-      exact h x k' hfx (Or.inl ⟨t, hb⟩)
-    | fnPoly k' m t =>
-      simp only [Option.map_some, Bind.app, Option.some.injEq, Binding.fn.injEq] at hl
-      obtain ⟨hk, _⟩ := hl
-      rw [← hk]
-      exact h x k' hfx (Or.inr ⟨m, t, hb⟩)
+  exact ⟨arityOk_fn_half θ h, fun c ci hfc _ => by subst hfc; exact hf.elim⟩
 
 /-! ### The theorem -/
 

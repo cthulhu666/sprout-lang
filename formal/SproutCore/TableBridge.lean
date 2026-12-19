@@ -7,7 +7,7 @@ import SproutCore.JudgmentLemmas
 `checkTypes_table`: `checkTypes p = .ok tab → tab = p.table`. The checker (`Check.checkTypes`)
 builds the table the typing rules read from the declarations by an algorithm; the judgment
 (`Program.table`) builds its own from the spec text. This file proves they agree, so that
-T2 over ADTs (2c-3, 2c-4) may state the judgment at `p.table` and run the checker at its own.
+T2 over ADTs (2c-3, 2c-4b) may state the judgment at `p.table` and run the checker at its own.
 
 The proof has four parts, in this order:
 
