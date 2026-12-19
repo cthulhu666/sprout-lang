@@ -1234,9 +1234,10 @@ in their number.
 
 It prices the **back half** (the full compile less `--phase lower`, which stops where translation
 starts) and the **front end** (`--phase lower` alone) as separate arms, so neither buries the other;
-the back half is about 40% of the objects and of the closure applications. Three counters,
-because a scan shows in different ones: a lambda search applies a closure per element and allocates
-nothing, a list rebuilt per branch allocates, a string built per branch is bytes.
+per operation the back half is about 43% of the objects and 56% of the closure applications.
+Three counters, because a scan shows in different ones: a lambda search applies a closure per
+element and allocates nothing, a list rebuilt per branch allocates, a string built per branch is
+bytes.
 
 Stage-2, 2026-12-12, per operation over 25 -> 50 and 50 -> 100: 910 / 956 objects, 70,337 / 72,614
 arena bytes, 284 / 284 closure applications; growth 105/100, 103/100 and 100/100, budgets 106 each.
@@ -1248,11 +1249,13 @@ objects and bytes stay at 105/100 and 103/100, so only the closure arm sees it. 
 scan that is hand-recursive, allocates nothing and applies no closure moves none of the counters.
 
 Front end, stage-2, 2026-12-19, same doubling: 1206 / 1234 objects, 46,265 / 47,612 arena bytes,
-222 / 224 closure applications; growth 102/100, 102/100 and 100/100, budgets 105 each.
+222 / 224 closure applications; growth 102/100, 102/100 and 100/100, budgets 105 each; ceilings
+at twice the observed per-operation cost, floors at half, as for the back half.
 **Red-verified** with the three per-branch scans back (`infer.handle_arms` searching the operations
 with `find` and `list_member`, `handle_missing` filtering them against the covered list):
 1263 / 1363 objects, 336 / 450 closure applications, growth 107/100, 109/100 and 133/100, over
-budget. The arm's FAIL names `infer.handle_arms` and `handle_missing`.
+budget. The arm's FAIL names `infer.handle_arms`, `handle_missing` and `unifier.solve_handles`,
+and how to bisect: `--phase bundle`, then `--phase check`, on the same fixtures.
 
 The `let` and `if` shapes live in the many-functions gate below: one block holding many of either
 is already superlinear in the rooting pass (BACKLOG, "Chained `let`" and "A long `match`").
