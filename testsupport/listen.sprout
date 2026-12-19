@@ -1,6 +1,7 @@
 module testsupport.listen
 
-import stdlib.net (TcpListener, listen_local, tcp_error_message, tcp_listen)
+import stdlib.net (TcpListener, listen_local, tcp_error_message)
+import stdlib.net.raw (tcp_listen)
 
 # Fixture binds. A fixture cannot recover from a failed bind, so it ends the run with the full error.
 

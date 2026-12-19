@@ -444,7 +444,7 @@ was first written as `tcp_close(tcp_connection_handle(conn))`, but that accessor
 so `conn` was only borrowed and the checker correctly reported that `close` never disposed of what
 it was handed. `match conn with | TcpConnection handle -> …` is the consuming form.
 
-And `stdlib.net.tcp_connect` is now **exported**, completing the raw-handle family alongside
+And `tcp_connect` is now **exported** (from `stdlib.net.raw`), completing the raw-handle family alongside
 `tcp_listen`/`tcp_accept`/`tcp_read_some`/`tcp_write`/`tcp_close`. Code whose shape borrowing cannot
 express must still be able to speak TCP, and gets no release enforcement in exchange.
 

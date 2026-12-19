@@ -22,11 +22,13 @@
 # importing that module, which is sufficient because externs resolve by bare
 # name once their module is in the bundle.
 #
-# One exception: stdlib/linvec.sprout redeclares `vector_mutset`, `vector_push` and
-# `vector_truncate` with stdlib/mutable.sprout's exact signatures. Both are private,
-# and linvec needs its own so a caller who imports `stdlib.mutable` still cannot write
-# through a borrowed `Vector` (docs/unsafe-primitives-v0.md §4.3). Allowed only as that
-# one identical pair: exactly one declaration in each of those two files.
+# Exceptions, each a private copy kept for visibility, allowed only as an identical pair:
+# exactly one declaration in each of its two files, same text including parameter names.
+# - stdlib/linvec.sprout redeclares `vector_mutset`, `vector_push` and `vector_truncate`
+#   from stdlib/mutable.sprout, so importing `stdlib.mutable` still cannot write through a
+#   borrowed `Vector` (docs/unsafe-primitives-v0.md §4.3).
+# - stdlib/net.sprout keeps private copies of the raw `tcp_*` externs that
+#   stdlib/net/raw.sprout exports, so `import stdlib.net` reaches none of them.
 
 set -euo pipefail
 
@@ -45,16 +47,22 @@ decls=$(find stdlib -name '*.sprout' -print0 \
   | sort)
 
 report=$(printf '%s\n' "$decls" | awk -F'\t' '
-  BEGIN { allowed["vector_mutset"] = 1; allowed["vector_push"] = 1; allowed["vector_truncate"] = 1 }
+  BEGIN { mut = "stdlib/mutable.sprout stdlib/linvec.sprout"
+          net = "stdlib/net.sprout stdlib/net/raw.sprout"
+          split("vector_mutset vector_push vector_truncate", ns, " ")
+          for (i in ns) pair[ns[i]] = mut
+          split("tcp_listen tcp_accept tcp_write tcp_connect tcp_read_some tcp_close tcp_close_listener tcp_write_all", ns, " ")
+          for (i in ns) pair[ns[i]] = net }
   { n = $1; count[n]++; if (!(n in seen)) { seen[n] = 1; order[++k] = n; first_sig[n] = $3 }
     split($2, loc, ":")
     if ($3 != first_sig[n]) differs[n] = 1
-    if (loc[1] == "stdlib/mutable.sprout") inmut[n]++
-    else if (loc[1] == "stdlib/linvec.sprout") inlin[n]++
-    else elsewhere[n] = 1
+    if (n in pair) { split(pair[n], pf, " ")
+      if (loc[1] == pf[1]) in_a[n]++
+      else if (loc[1] == pf[2]) in_b[n]++
+      else elsewhere[n] = 1 }
     detail[n] = detail[n] sprintf("      %s\n          %s\n", $2, $3) }
   END { for (i = 1; i <= k; i++) { n = order[i]
-          if ((n in allowed) && count[n] == 2 && inmut[n] == 1 && inlin[n] == 1 && !(n in differs) && !(n in elsewhere)) continue
+          if ((n in pair) && count[n] == 2 && in_a[n] == 1 && in_b[n] == 1 && !(n in differs) && !(n in elsewhere)) continue
           if (count[n] > 1) printf "  %s  (%d declarations)\n%s\n", n, count[n], detail[n] } }
 ')
 

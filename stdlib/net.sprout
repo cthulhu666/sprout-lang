@@ -3,8 +3,9 @@ module stdlib.net
 import stdlib.bytes (utf8_error_message, builder_build, builder_bytes, builder_concat, empty, from_string, to_string, length)
 import stdlib.time as time
 
-# Raw listen on an IPv4 literal, every failure an Err. `listen_on` is the linear form.
-export extern fn tcp_listen(host: String, port: Int) -> Result TcpError Int !{IO}
+# Raw listen on an IPv4 literal, every failure an Err. `listen_on` is the linear form. Private: the
+# public raw forms of the `tcp_*` externs below are in `stdlib.net.raw`.
+extern fn tcp_listen(host: String, port: Int) -> Result TcpError Int !{IO}
 extern fn tcp_listener_port(listener: Int) -> Int !{IO}
 # Recoverable since the C3 fix: `Err TcpAcceptFailed` for a listener that is broken rather than busy.
 # Everything transient is absorbed inside the builtin — EAGAIN parks; EINTR, ECONNABORTED and the eight
@@ -18,19 +19,9 @@ extern fn tcp_listener_port(listener: Int) -> Int !{IO}
 # exhaustion (after shedding up to 64 queued clients, while the reserve fd is armed) and a full
 # handle table (after closing the one connection it accepted) answer `Err TcpAcceptExhausted`.
 # The fairness count is not touched.
-export extern fn tcp_accept(listener: Int, park: Bool) -> Result TcpError Int !{IO}
-export extern fn tcp_write(conn: Int, data: String) -> Unit !{IO}
-# Raw connect. Exported for the same reason tcp_listen/tcp_accept/tcp_write/tcp_close are: code whose
-# shape the linear TcpConnection API cannot yet express must still be able to speak TCP. Callers on
-# this path get no release enforcement; prefer `connect` where the shape allows.
-#
-# The accept -> hand the socket to a SPAWNED task shape used to be on that list.
-# It no longer is: M4.4a's `once` parameters let a linear value be MOVED into a
-# closure the callee invokes at most once, and stdlib.http_server now runs on
-# TcpConnection/TcpListener throughout. What remains unexpressible is a closure
-# that BORROWS across a spawn, and a linear value captured by a lambda at an
-# unannotated parameter — the rest of M4.4.
-export extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}
+extern fn tcp_accept(listener: Int, park: Bool) -> Result TcpError Int !{IO}
+extern fn tcp_write(conn: Int, data: String) -> Unit !{IO}
+extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}
 # Readiness, moving no data: parks until the connection is ready for `interest` or `ms` elapses.
 # Ok(1) = ready, Ok(0) = the deadline passed; `ms <= 0` answers 0 without parking. One primitive for
 # read, write, connect and accept — the park is scheduler-internal, so it must be a builtin, but
@@ -55,14 +46,7 @@ extern fn tcp_write_some(conn: Int, data: Bytes, offset: Int) -> Result TcpError
 # EOF is a distinct error rather than an empty Ok. `Ok("")`-means-EOF was an in-band sentinel of
 # exactly the kind this whole change removes, and it read as "nothing yet" at the call sites that
 # most needed to distinguish the two.
-#
-# Exported, unlike its write-side twin, because it is now the ONLY read on the raw-handle path. That
-# path cannot be retired yet: a task force-dropped by `scope_cancel` or `with_timeout` never runs its
-# linear `close`, so the fixtures that deliberately park a connection and have it dropped
-# (tests/task_io_smoke/cancel_io_drop.spr and friends) cannot hold a TcpConnection at all. Deleting
-# tcp_read without exporting this would have left the family able to accept and write but not read —
-# half-usable, which is worse than either keeping it whole or retiring it outright. See BACKLOG.
-export extern fn tcp_read_some(conn: Int, max_bytes: Int) -> Result TcpError Bytes !{IO}
+extern fn tcp_read_some(conn: Int, max_bytes: Int) -> Result TcpError Bytes !{IO}
 
 # Park until readable, then read ONE byte; `count` must be 1. read_exact's no-deadline park: tcp_wait
 # has no wait-forever mode, so a loop over it needs a huge `ms`, which costs a timer per park.
@@ -74,8 +58,8 @@ extern fn tcp_write_all(conn: Int, data: Bytes) -> Result TcpError Int !{IO}
 # reading client is never cut off, while one that stops reading entirely is. `idle_ms <= 0` attempts
 # the write once without parking, the convention every non-parking primitive here shares.
 extern fn tcp_write_all_timeout(conn: Int, data: Bytes, idle_ms: Int) -> Result TcpError Int !{IO}
-export extern fn tcp_close(conn: Int) -> Unit !{IO}
-export extern fn tcp_close_listener(listener: Int) -> Unit !{IO}
+extern fn tcp_close(conn: Int) -> Unit !{IO}
+extern fn tcp_close_listener(listener: Int) -> Unit !{IO}
 
 export type TcpError (..) =
   | TcpInvalidArgument String
@@ -251,22 +235,6 @@ export fn read_some(conn: borrowing TcpConnection, max_bytes: Int) -> Result Tcp
 
 export fn write_all_utf8_by(conn: borrowing TcpConnection, payload: String, deadline_us: Int) -> Result TcpError Int !{IO} =
   write_all_by(conn, from_string(payload), deadline_us)
-
-# Recoverable string write over a raw connection handle, for callers holding an Int rather than the
-# opaque TcpConnection. Returns Err on a socket failure instead of aborting, where the raw `tcp_write`
-# is fatal — so it is the write-side partner of the exported `tcp_read_some`.
-#
-# It has NO caller in-tree since stdlib.http_server moved to the linear API (M4.4a); it names no
-# consumer here for that reason. Its stated retirement condition — go when the raw tcp_* externs go,
-# not before, so the raw-handle path stays complete rather than half-usable — still holds, and that
-# condition is now pinned to something concrete: the family survives because a force-dropped task
-# cannot run a linear `close`. See the note on tcp_read_some.
-#
-# `from_string` cannot lose data here: a String is valid UTF-8 and NUL-free by construction
-# (docs/spec-v0.md:64), so the byte encoding is total in this direction. It is the other direction —
-# bytes to String — that needs a Result, which is why the read returns Bytes.
-export fn tcp_write_string(conn: Int, data: String) -> Result TcpError Int !{IO} =
-  tcp_write_all(conn, from_string(data))
 
 # Mirrors SPROUT_POLL_READ in runtime/sprout_scheduler.h.
 let poll_read = 1

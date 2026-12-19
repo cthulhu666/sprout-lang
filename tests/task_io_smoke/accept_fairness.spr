@@ -1,5 +1,6 @@
 import stdlib.task (Scope, with_scope, task_spawn, task_yield)
-import stdlib.net (tcp_accept, tcp_close, tcp_close_listener, tcp_connect, tcp_error_message)
+import stdlib.net (tcp_error_message)
+import stdlib.net.raw (tcp_accept, tcp_close, tcp_close_listener, tcp_connect)
 import testsupport.listen (tcp_listen_or_die)
 import testsupport.http_wire (mark)
 import stdlib.terminal as terminal

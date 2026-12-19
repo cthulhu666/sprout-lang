@@ -1,0 +1,49 @@
+import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
+import stdlib.net (TcpConnection, TcpError, TcpInvalidHandle, close, close_listener, accept, listen_local, local_port, read_exact, tcp_error_message)
+import stdlib.net.raw (tcp_close, tcp_connect, tcp_write_string)
+import stdlib.bytes (to_string)
+
+# `stdlib.net.raw` reaches the raw handle layer: a raw client writes with `tcp_write_string`, the
+# linear server reads it, and a write on a closed handle is an Err rather than an abort. One task:
+# the listener's backlog holds the connect, so accept returns at once.
+
+fn outcome(r: Result TcpError Int) -> String =
+  match r with
+  | Ok n -> `ok ${n}`
+  | Err TcpInvalidHandle -> "invalid handle"
+  | Err e -> `other: ${tcp_error_message(e)}`
+
+fn received(server: borrowing TcpConnection) -> String !{IO} =
+  match read_exact(server, 5) with
+  | Ok chunk ->
+      match to_string(chunk) with
+      | Ok s -> s
+      | Err _ -> "not utf-8"
+  | Err e -> `read failed: ${tcp_error_message(e)}`
+
+fn check_client(state: TestState, client: Int, server: borrowing TcpConnection) -> Unit !{IO} =
+  do
+    assert_eq(state, "tcp_write_string sends the bytes", outcome(tcp_write_string(client, "hello")), "ok 5")
+    assert_eq(state, "the linear server reads them", received(server), "hello")
+    tcp_close(client)
+    assert_eq(state, "a write on a closed handle is an Err", outcome(tcp_write_string(client, "x")),
+              "invalid handle")
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match listen_local(0) with
+    | Err e -> assert_true(state, `listen_local(0) succeeds (${tcp_error_message(e)})`, false)
+    | Ok listener ->
+        do
+          match tcp_connect("127.0.0.1", local_port(listener)) with
+          | Err e -> assert_true(state, `tcp_connect succeeds (${tcp_error_message(e)})`, false)
+          | Ok client ->
+              match accept(listener) with
+              | Err e -> assert_true(state, `accept succeeds (${tcp_error_message(e)})`, false)
+              | Ok server ->
+                  do
+                    check_client(state, client, server)
+                    close(server)
+          close_listener(listener)
+    summary(state)

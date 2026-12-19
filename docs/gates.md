@@ -528,7 +528,9 @@ Wired into `just ci-fast-gates` as `noscan-gate`.
 Three rules over every `extern fn` in `stdlib/`, `ide/` and `examples/` (the duplicate rule still
 reads `stdlib/` only). **One symbol, one declaration**: externs are never module-scoped, so a
 second declaration with another parameter order typechecks and silently wins at some call site
-(the allowed exception is `stdlib/linvec.sprout`'s three redeclarations). **Vector allowlist**: an
+(the allowed exceptions are private copies kept for visibility, each an identical pair:
+`stdlib/linvec.sprout`'s three redeclarations from `stdlib/mutable.sprout`, and `stdlib/net.sprout`'s
+copies of the raw `tcp_*` externs `stdlib/net/raw.sprout` exports). **Vector allowlist**: an
 extern whose signature names `Vector`, `Vec`, `MutVec` or `LinVec` must be listed in the script
 by `file:name`. An entry claims the C side never stores a heap pointer into a vector whose
 element type is a non-heap scalar, nor reinterprets one vector type as another. **Scalar

@@ -973,6 +973,29 @@ one silently restarts on every call.
 
 `TcpConnection` and `TcpListener` are now exported as opaque handle types; application code can use the types but cannot forge the underlying constructors outside `stdlib.net`.
 
+`import stdlib.net` reaches no `tcp_*` extern; the raw `Int`-handle layer is in `stdlib.net.raw`.
+
+## stdlib.net.raw
+
+Raw `Int`-handle TCP externs (in `stdlib/net/raw.sprout`). No release enforcement: a forgotten
+`tcp_close` leaks. Prefer the linear API in `stdlib.net`. This module is the escape hatch for two
+shapes that API cannot express yet: a task force-dropped by `scope_cancel` or `with_timeout` never
+runs its linear `close`, and full duplex on one socket has no linear form.
+
+`import stdlib.net` does not reach these names; import them from `stdlib.net.raw`. Signatures and
+behaviour are in [builtins-reference.md](builtins-reference.md).
+
+- `tcp_listen(host, port) -> Result TcpError Int !{IO}` — linear form: `listen_on`
+- `tcp_accept(listener, park) -> Result TcpError Int !{IO}` — linear forms: `accept` (`park = true`),
+  `try_accept` (`park = false`)
+- `tcp_write(conn, data) -> Unit !{IO}` — aborts on a socket failure
+- `tcp_write_string(conn, data) -> Result TcpError Int !{IO}` — `tcp_write`, but a socket failure
+  is an Err
+- `tcp_connect(host, port) -> Result TcpError Int !{IO}` — linear form: `connect`
+- `tcp_read_some(conn, max_bytes) -> Result TcpError Bytes !{IO}` — linear form: `read_some`
+- `tcp_close(conn) -> Unit !{IO}` — linear form: `close`
+- `tcp_close_listener(listener) -> Unit !{IO}` — linear form: `close_listener`
+
 ## stdlib.regex
 
 Regex module (experimental, in `stdlib/regex.sprout`):

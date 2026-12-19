@@ -1,5 +1,5 @@
 import stdlib.task (Scope, with_scope, task_fork, detach, task_spawn, task_yield, scope_cancel)
-import stdlib.net (tcp_accept, tcp_close)
+import stdlib.net.raw (tcp_accept, tcp_close)
 import testsupport.listen (tcp_listen_or_die)
 import stdlib.string as string
 import stdlib.terminal as terminal

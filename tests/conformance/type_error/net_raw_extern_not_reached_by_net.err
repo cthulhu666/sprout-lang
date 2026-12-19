@@ -1,0 +1,1 @@
+`tcp_accept` is private to `stdlib.net`. Mark it `export extern fn` there, or declare it in this module
