@@ -517,10 +517,9 @@ price_effect_rows "effect rows deferred reads, several fields" effect_rows_field
 # branches into declaration order, builds capture slots over that union and lifts one function per
 # branch: work that scans the operations or the captures per branch is quadratic in the count.
 #
-# The arm prices the BACK HALF only: the full compile less `--phase lower`, which stops where
-# translation starts. The front end is superlinear in the operation count on its own (closure
-# applications 305 -> 417 per operation over the same doubling, 2026-12-12), and priced whole it
-# would bury the back half, which is about 40% of the objects and of the closure applications.
+# The arm prices the BACK HALF (the full compile less `--phase lower`, which stops where
+# translation starts) and the FRONT END (`--phase lower` alone) separately, so neither buries the
+# other. The front end is about 60% of the objects and of the closure applications.
 #
 # Three counters, since a scan shows in different ones. A list search with a lambda applies a
 # closure per element and allocates nothing, so only `closure_apply` sees it; a list rebuilt per
@@ -529,9 +528,11 @@ price_effect_rows "effect rows deferred reads, several fields" effect_rows_field
 # price_handle_ops <fixture prefix> <counted line, fixed string> <entry fn>
 #                  <max obj> <min obj> <max bytes> <min bytes> <max closures> <min closures>
 #                  <max obj growth pct> <max bytes growth pct> <max closure growth pct>
+#                  <front-end max obj / bytes / closure growth pct>
 price_handle_ops() {
   local prefix="$1" pat="$2" entry="$3" max_obj="$4" min_obj="$5" max_bytes="$6" min_bytes="$7"
   local max_clo="$8" min_clo="$9" g_obj="${10}" g_bytes="${11}" g_clo="${12}"
+  local fg_obj="${13}" fg_bytes="${14}" fg_clo="${15}"
   local small="$ROOT/tests/cost/${prefix}_small.sprout"
   local large="$ROOT/tests/cost/${prefix}_large.sprout"
   local huge="$ROOT/tests/cost/${prefix}_huge.sprout"
@@ -603,6 +604,31 @@ price_handle_ops() {
     echo "      name_index does). Bytes: a string built per branch." >&2
     over=1
   fi
+  # The front end alone: the `--phase lower` counters, which stop where translation starts.
+  local fo_s fo_l fo_h fb_s fb_l fb_h fc_s fc_l fc_h
+  fo_s=$(counter "${front[0]}" sprout_obj); fo_l=$(counter "${front[1]}" sprout_obj)
+  fo_h=$(counter "${front[2]}" sprout_obj)
+  fb_s=$(counter "${front[0]}" arena_bytes); fb_l=$(counter "${front[1]}" arena_bytes)
+  fb_h=$(counter "${front[2]}" arena_bytes)
+  fc_s=$(counter "${front[0]}" closure_apply); fc_l=$(counter "${front[1]}" closure_apply)
+  fc_h=$(counter "${front[2]}" closure_apply)
+  local fo_per fo_per2 fb_per fb_per2 fc_per fc_per2
+  fo_per=$(( (fo_l - fo_s) / delta_n )); fo_per2=$(( (fo_h - fo_l) / delta2_n ))
+  fb_per=$(( (fb_l - fb_s) / delta_n )); fb_per2=$(( (fb_h - fb_l) / delta2_n ))
+  fc_per=$(( (fc_l - fc_s) / delta_n )); fc_per2=$(( (fc_h - fc_l) / delta2_n ))
+  echo "==> handle front end cost: ${fo_per} objects, ${fb_per} arena bytes and ${fc_per} closure applications" \
+       "per operation ($small_n -> $large_n); ${fo_per2} / ${fb_per2} / ${fc_per2} ($large_n -> $huge_n)"
+  local fo_growth fb_growth fc_growth
+  fo_growth=$(( (100 * fo_per2) / fo_per )); fb_growth=$(( (100 * fb_per2) / fb_per ))
+  fc_growth=$(( (100 * fc_per2) / fc_per ))
+  echo "==> handle front end growth at 2x: objects ${fo_growth}/100 (budget ${fg_obj}), arena bytes" \
+       "${fb_growth}/100 (budget ${fg_bytes}), closure applications ${fc_growth}/100 (budget ${fg_clo})"
+  if [ "$fo_growth" -gt "$fg_obj" ] || [ "$fb_growth" -gt "$fg_bytes" ] || [ "$fc_growth" -gt "$fg_clo" ]; then
+    echo "FAIL: handle front end: per-operation cost GREW with their number. Suspect infer.handle_arms" >&2
+    echo "      or infer.handle_missing: a per-branch list scan (find, list_member, list_filter over" >&2
+    echo "      the operations) is the usual cause; look the operation up in a Dict or Set instead." >&2
+    over=1
+  fi
 }
 
 # Per operation, 25 -> 50 -> 100 (2026-12-12, stage-2): 910 / 956 objects, 70337 / 72614 arena
@@ -615,7 +641,13 @@ price_handle_ops() {
 # and bytes stay at 105/100 and 103/100, so only the closure arm sees it.
 # BLIND SPOT: a scan that is hand-recursive, allocates nothing and applies no closure moves none of
 # the three counters.
-price_handle_ops handle_ops "| op_" handled 1850 450 145000 35000 570 140 106 106 106
+#
+# Front end, same doubling (2026-12-19, stage-2): 1206 / 1234 objects, 46265 / 47612 arena bytes,
+# 222 / 224 closure applications; growth 102/100, 102/100 and 100/100, budgets 105 each. Red-verified
+# with `infer.handle_arms` and `handle_missing` scanning the operations per branch (a `find`, a
+# `list_member`, a `list_filter` over a list): 1263 / 1363 objects, 336 / 450 closure applications;
+# growth 107/100, 109/100 and 133/100, over budget.
+price_handle_ops handle_ops "| op_" handled 1850 450 145000 35000 570 140 106 106 106 105 105 105
 
 if [ "$over" -ne 0 ]; then
   echo "      Compile cost per counted line grew (each FAIL above names its suspect). If it" >&2

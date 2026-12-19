@@ -1232,12 +1232,11 @@ the branches into declaration order, builds capture slots over the union of all 
 a function per branch, so work that scans the operations or the captures per branch is quadratic
 in their number.
 
-It prices the **back half only**: the full compile less `--phase lower`, which stops where
-translation starts. The front end is superlinear in the operation count by itself (closure
-applications 305 -> 417 per operation over the same doubling), and priced whole it would bury the
-back half, about 40% of the objects and of the closure applications. Three counters, because a scan
-shows in different ones: a lambda search applies a closure per element and allocates nothing, a list
-rebuilt per branch allocates, a string built per branch is bytes.
+It prices the **back half** (the full compile less `--phase lower`, which stops where translation
+starts) and the **front end** (`--phase lower` alone) as separate arms, so neither buries the other;
+the back half is about 40% of the objects and of the closure applications. Three counters,
+because a scan shows in different ones: a lambda search applies a closure per element and allocates
+nothing, a list rebuilt per branch allocates, a string built per branch is bytes.
 
 Stage-2, 2026-12-12, per operation over 25 -> 50 and 50 -> 100: 910 / 956 objects, 70,337 / 72,614
 arena bytes, 284 / 284 closure applications; growth 105/100, 103/100 and 100/100, budgets 106 each.
@@ -1247,6 +1246,13 @@ once, so bytes are near flat. **Red-verified** with a pass in `translate_handle`
 union of captures once per branch with a lambda: closure applications 109/100, over budget, while
 objects and bytes stay at 105/100 and 103/100, so only the closure arm sees it. **Blind spot:** a
 scan that is hand-recursive, allocates nothing and applies no closure moves none of the counters.
+
+Front end, stage-2, 2026-12-19, same doubling: 1206 / 1234 objects, 46,265 / 47,612 arena bytes,
+222 / 224 closure applications; growth 102/100, 102/100 and 100/100, budgets 105 each.
+**Red-verified** with the three per-branch scans back (`infer.handle_arms` searching the operations
+with `find` and `list_member`, `handle_missing` filtering them against the covered list):
+1263 / 1363 objects, 336 / 450 closure applications, growth 107/100, 109/100 and 133/100, over
+budget. The arm's FAIL names `infer.handle_arms` and `handle_missing`.
 
 The `let` and `if` shapes live in the many-functions gate below: one block holding many of either
 is already superlinear in the rooting pass (BACKLOG, "Chained `let`" and "A long `match`").
