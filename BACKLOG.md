@@ -3410,16 +3410,14 @@ acting.
   exercised at runtime**. Needs a minimal repro to confirm reachability, then either a namespace
   separator (reserve a prefix for fresh tyvars, distinct from any user-writable name) or a rename
   pass before pattern binding.
-- [ ] `P3` **Records are invisible to CPR.** `build_adt_ctor_index_go` matches `ast.TypeDecl` and
-  drops `ast.RecordDecl` into its skip arm, so a record type gets no `adt_index` entry and a
-  function returning a record is never given an unboxed worker however scalar its fields. Costs
-  nothing measured today — the motivating hot path emitted no worker before *or* after. Worth
-  fixing because the asymmetry is invisible at the call site and silently *caps* an optimization
-  rather than breaking anything, and because "the result type has no ADT ctors" has now bitten from
-  two type forms (`docs/scalar-replacement-v0.md` Stage 1 special-cased tuple results for the same
-  reason). A record is a single-constructor product in the same `CtorInfo` table, so indexing
-  `RecordDecl` alongside `TypeDecl` is plausibly the whole fix; check the tuple-shaped catch-all
-  hazard first and gate on `just ir-golden-diff`.
+- [ ] `P4` **A record result is always boxed: no CPR worker for records.** A scalar 2-tuple matched
+  at the call gets `@f_worker` returning an `i128`; `type P = (x: Int, y: Int)` read as
+  `let p = f(a) in p.x + p.y` gets none, nor does a 1-field record read as `f(a).v` (probe,
+  2026-12-19). Indexing `ast.RecordDecl` in `build_adt_ctor_index_go` would not change this: a
+  record has no pattern, so no `match` asks for a worker, and the width-2 convention fits only one
+  field. The fix is tuple-style CPR for records of at most two scalar fields, routed from field
+  reads of a `let`-bound call. Nothing measured needs it: an effect op returning a 5-field record
+  costs 1.5 ns over its extern, and 5 fields would not fit an `i128` anyway.
 - [ ] `P3` **String templates lower to more allocations than the `++` chain they replace; make the
   choice moot.** A backtick template allocates n+2 objects against `++`'s n−1 at every size, but
   buys back linear copying, so it loses below a ~1–2 KB result and wins above ~3 KB. Filed rather
