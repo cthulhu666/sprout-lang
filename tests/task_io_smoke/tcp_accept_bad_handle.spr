@@ -1,4 +1,5 @@
-import stdlib.net (TcpError, TcpInvalidHandle, tcp_accept)
+import stdlib.net (TcpError, TcpInvalidHandle)
+import stdlib.net.raw (tcp_accept)
 import stdlib.terminal as terminal
 
 # REGRESSION (concurrency review C3). `tcp_accept` must be RECOVERABLE, not fatal.

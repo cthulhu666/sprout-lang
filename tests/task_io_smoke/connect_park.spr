@@ -1,5 +1,6 @@
 import stdlib.task as task
-import stdlib.net (tcp_close_listener, tcp_connect, tcp_close, tcp_error_message)
+import stdlib.net (tcp_error_message)
+import stdlib.net.raw (tcp_close_listener, tcp_connect, tcp_close)
 import testsupport.listen (tcp_listen_or_die)
 import stdlib.terminal as terminal
 

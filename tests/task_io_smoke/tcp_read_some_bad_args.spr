@@ -1,4 +1,5 @@
-import stdlib.net (TcpError, TcpInvalidHandle, TcpInvalidArgument, tcp_read_some)
+import stdlib.net (TcpError, TcpInvalidHandle, TcpInvalidArgument)
+import stdlib.net.raw (tcp_read_some)
 import stdlib.terminal as terminal
 
 # Covers tcp_read_some's argument-validation paths deterministically (no socket timing needed).

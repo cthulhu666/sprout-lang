@@ -1183,6 +1183,12 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   declared-name selection rather than key-exclusion *specifically* because of it, it is the only
   in-repo case exercising that path, and `test_compiler.spr:123-142` is an explicit regression for a
   bug that has already happened.
+- [ ] `P3` **The private-extern error names the wrong fix when another stdlib module exports the
+  name.** `tcp_accept` with only `import stdlib.net` says "private to `stdlib.net`. Mark it `export
+  extern fn` there, or declare it in this module"; the fix is `import stdlib.net.raw`. The checker
+  sees only the modules in the build. Fix: when the declaring module is in the stdlib, look up an
+  `export extern fn` of the name under the stdlib root and name its module, as the prelude case
+  already names a replacement (fixture `type_error/net_raw_extern_not_reached_by_net.spr`).
 
 ### 6.5) OS and Process Primitives
 
@@ -1514,8 +1520,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   and traverses data-last (`mutvec_each(f, v)`); `mutmatrix_row_zip_fold(step, init, m, r, v)` is
   neither. Also `utf8.codepoint_at(b, i)`, `decode_at`, `bigint.test_bit`/`shl`/`shr`,
   `json_get_field(value, key)`, `range_contains(range, x)`, and `stdlib.net`'s connection ops
-  (`read_exact(conn, n)`, `read_some(conn, max)`, `write_some(conn, data, offset)`). `|>` fills
-  the wrong argument.
+  (`read_exact(conn, n)`, `read_some(conn, max)`, `write_some(conn, data, offset)`) and
+  `stdlib.net.raw`'s `tcp_*`. `|>` fills the wrong argument.
   `docs/string-api-v0.md` moves `string`/`bytes` to data-last and leaves these out of scope (§2);
   migrate each module with its temporary-name net (§6 step 2). Review §1, §4.
 - [ ] `P3` **Qualified modules repeat their name and export two names for one function.**

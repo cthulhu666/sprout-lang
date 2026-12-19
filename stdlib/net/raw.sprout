@@ -1,0 +1,38 @@
+module stdlib.net.raw
+
+import stdlib.net (TcpError)
+import stdlib.bytes (from_string)
+
+# Raw `Int`-handle TCP externs, with no release enforcement: a forgotten `tcp_close` leaks. Prefer
+# the linear API in `stdlib.net`. This module exists for two shapes that API cannot express yet: a
+# task force-dropped by `scope_cancel` or `with_timeout` never runs its linear `close`, and full
+# duplex on one socket has no linear form. `import stdlib.net` does not reach these names.
+#
+# Each extern is also declared, privately, in `stdlib.net`; the compiler requires the signatures to
+# match. Full behaviour: docs/builtins-reference.md.
+
+# Listen on an IPv4 literal, every failure an Err. `listen_on` in `stdlib.net` is the linear form.
+export extern fn tcp_listen(host: String, port: Int) -> Result TcpError Int !{IO}
+
+# `park = true` parks until a client arrives (`accept`); `park = false` never parks (`try_accept`).
+export extern fn tcp_accept(listener: Int, park: Bool) -> Result TcpError Int !{IO}
+
+# Fatal on a socket failure; `tcp_write_string` below returns an Err instead.
+export extern fn tcp_write(conn: Int, data: String) -> Unit !{IO}
+
+# Connect, parking on an in-flight connect. `connect` in `stdlib.net` is the linear form.
+export extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}
+
+# One recv of at most `max_bytes` (clamped to 64 KiB), never parking. Ok(chunk) holds at least one
+# byte; Err(TcpWouldBlock) means the kernel had none; Err(TcpEndOfStream) means the peer closed.
+export extern fn tcp_read_some(conn: Int, max_bytes: Int) -> Result TcpError Bytes !{IO}
+
+export extern fn tcp_close(conn: Int) -> Unit !{IO}
+export extern fn tcp_close_listener(listener: Int) -> Unit !{IO}
+
+extern fn tcp_write_all(conn: Int, data: Bytes) -> Result TcpError Int !{IO}
+
+# Recoverable string write, the partner of `tcp_read_some`: an Err on a socket failure where
+# `tcp_write` aborts. `from_string` is total here, since a String is valid UTF-8 and NUL-free.
+export fn tcp_write_string(conn: Int, data: String) -> Result TcpError Int !{IO} =
+  tcp_write_all(conn, from_string(data))

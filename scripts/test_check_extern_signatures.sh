@@ -92,4 +92,25 @@ fixture d1 stdlib/foo.sprout 'extern fn fx_dup(a: Int) -> Int
 extern fn fx_dup(a: Int, b: Int) -> Int' ''
 expect_fail "(D1) the duplicate rule still fires" "fx_dup" "declared more than once"
 
+# pair <name> <net-text> <other-file> <other-text>: stdlib/net.sprout plus one more file.
+pair() {
+  fixture "$1" stdlib/net.sprout "$2" ''
+  mkdir -p "$(dirname "$TMPD/$1/$3")"
+  printf '%s\n' "$4" > "$TMPD/$1/$3"
+  RC=0
+  OUT="$(SPROUT_EXTERN_CHECK_ROOT="$TMPD/$1" bash "$CHECK" 2>&1)" || RC=$?
+}
+
+pair p1 'extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}' \
+  stdlib/net/raw.sprout 'export extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}'
+expect_pass "(P1) an identical net/net.raw pair is allowed"
+
+pair p2 'extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}' \
+  stdlib/net/raw.sprout 'export extern fn tcp_connect(port: Int, host: String) -> Result TcpError Int !{IO}'
+expect_fail "(P2) a net/net.raw pair that differs fires" "tcp_connect" "declared more than once"
+
+pair p3 'extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}' \
+  stdlib/foo.sprout 'extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}'
+expect_fail "(P3) a copy outside the pair's files fires" "tcp_connect" "declared more than once"
+
 echo "==> test-check-extern-signatures ✓"
