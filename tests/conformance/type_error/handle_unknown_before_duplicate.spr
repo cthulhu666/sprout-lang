@@ -1,0 +1,17 @@
+module main
+
+# An unknown operation is reported before a duplicate branch or a missing operation, though the
+# duplicate comes first in source (effect-handlers-v0.md §6.8).
+
+effect Gfx
+  fn frames() -> Int
+  fn draw(x: Int) -> Unit
+
+fn run() -> Int !{Gfx} =
+  handle frames() with Gfx
+  | frames() -> 0
+  | frames() -> 1
+  | clear() -> ()
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

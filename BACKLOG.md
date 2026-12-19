@@ -2917,12 +2917,6 @@ acting.
   few arms (`TCall`, `TLambda` scope, `TMethodRef`). `typed_ast.map_children` and
   `map_children_shared` hold the rebuild once, as `bce` and `wsi` use them. Keep each pass's
   variant list exhaustive (guidelines §2a) and measure closures: `g` is one per node.
-- [ ] `P3` **The front end is superlinear in the operations of one `handle`.** Closure applications
-  per operation read 305 then 417 over 25 -> 50 -> 100 operations (`--phase lower`, stage-2,
-  2026-12-12), objects 107/100 at the doubling. The back half is flat (99/100), so the cost is
-  before translation. Bisect with `--phase check` on `tests/cost/handle_ops_*`, then split the
-  checker's handle path (`infer.handle_operations`, `unifier.solve_handles`).
-
 - [~] `P1` **Arity mismatch through a function-typed VALUE is a clean runtime error, not a working
   call.** Both halves of the miscompile are closed — direct calls check arity in both directions,
   and every closure carries its parameter count in the GC header's aux field with

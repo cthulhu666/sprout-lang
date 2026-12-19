@@ -1271,15 +1271,19 @@ fn handle_branch_pos(b: ast.HandleBranch) -> source.SourcePos =
 fn handle_arms(label: String, ops: List String, branches: List ast.HandleBranch,
                env: Dict String types.Scheme) -> Result(source.SourcePos, String) (List HandleArm) =
   let bare_ops = list_map(string.after_last_dot, ops)
-      arms = list_filter_map(handle_arm(ops, env, _), branches)
-      Nothing = find_map(handle_unknown_fault(label, bare_ops, _), branches) else Just fault -> Err(fault)
+      by_bare = dict_from_list(list_map(\c -> (string.after_last_dot(c), c), ops))
+      arms = list_filter_map(handle_arm(by_bare, env, _), branches)
+      Nothing = find_map(handle_unknown_fault(label, bare_ops, by_bare, _), branches)
+        else Just fault -> Err(fault)
       Nothing = handle_duplicate_fault(label, branches, set_empty()) else Just fault -> Err(fault)
       Nothing = find_map(handle_arity_fault(label, _), arms) else Just fault -> Err(fault)
   in Ok(arms)
 
-fn handle_unknown_fault(label: String, bare_ops: List String, b: ast.HandleBranch) -> Maybe(source.SourcePos, String) =
+# `bare_ops` is the error text's list, in declaration order; `by_bare` answers membership.
+fn handle_unknown_fault(label: String, bare_ops: List String, by_bare: Dict String String,
+                        b: ast.HandleBranch) -> Maybe(source.SourcePos, String) =
   let op = handle_branch_op(b)
-  in if list_member(op, bare_ops) then Nothing
+  in if dict_member(op, by_bare) then Nothing
      else Just((handle_branch_pos(b),
                 "`" ++ op ++ "` is not an operation of `" ++ string.after_last_dot(label)
                   ++ "`; its operations are " ++ handle_names_text(bare_ops)))
@@ -1309,9 +1313,10 @@ fn handle_names_text(names: List String) -> String =
 
 # A branch's operation resolved to its canonical name and declared signature. `Nothing` for a
 # branch naming no operation of the effect, which `handle_arms` has already rejected.
-fn handle_arm(ops: List String, env: Dict String types.Scheme, b: ast.HandleBranch) -> Maybe HandleArm =
+fn handle_arm(by_bare: Dict String String, env: Dict String types.Scheme,
+              b: ast.HandleBranch) -> Maybe HandleArm =
   let ast.HandleBranch op names _ _ = b
-      Just canonical = find(\c -> string.after_last_dot(c) == op, ops) else Nothing
+      Just canonical = dict_get(op, by_bare) else Nothing
       Just scheme = dict_get(canonical, env) else Nothing
       Just arity = fn_declared_arity(canonical, env) else Nothing
       (param_types, result) = split_signature(types.scheme_type(scheme), arity)
@@ -1404,8 +1409,8 @@ fn handle_branch_mismatch(op: String, label: String, e: String, got: types.Type,
 
 # The operations no branch covers, in declaration order.
 fn handle_missing(label: String, ops: List String, done: List typed_ast.THandleBranch) -> Maybe String =
-  let covered = list_map(\b -> let typed_ast.THandleBranch op _ _ _ _ = b in op, done)
-      missing = list_filter(\c -> !list_member(string.after_last_dot(c), covered), ops)
+  let covered = set_from_list(list_map(\b -> let typed_ast.THandleBranch op _ _ _ _ = b in op, done))
+      missing = list_filter(\c -> !set_member(string.after_last_dot(c), covered), ops)
   in match missing with
      | Nil -> Nothing
      | _ -> Just("`handle` of `" ++ string.after_last_dot(label) ++ "` has no branch for "
