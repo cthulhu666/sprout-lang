@@ -6,10 +6,11 @@ import stdlib.bytes (from_string)
 # Raw `Int`-handle TCP externs, with no release enforcement: a forgotten `tcp_close` leaks. Prefer
 # the linear API in `stdlib.net`. This module exists for two shapes that API cannot express yet: a
 # task force-dropped by `scope_cancel` or `with_timeout` never runs its linear `close`, and full
-# duplex on one socket has no linear form. `import stdlib.net` does not reach these names.
+# duplex on one socket has no linear form.
 #
-# Each extern is also declared, privately, in `stdlib.net`; the compiler requires the signatures to
-# match. Full behaviour: docs/builtins-reference.md.
+# `import stdlib.net` alone does not bring these names into the build, but extern reach is per name
+# across the build: once any module imports this one, every module can call them. `stdlib.net`
+# declares the ones its wrappers use privately, with identical text. Externs: builtins-reference.md.
 
 # Listen on an IPv4 literal, every failure an Err. `listen_on` in `stdlib.net` is the linear form.
 export extern fn tcp_listen(host: String, port: Int) -> Result TcpError Int !{IO}
