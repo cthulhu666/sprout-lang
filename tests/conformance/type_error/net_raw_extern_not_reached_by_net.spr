@@ -1,7 +1,7 @@
 module main
 
-# `import stdlib.net` reaches the linear API only. The raw `tcp_*` handle externs
-# live in `stdlib.net.raw`; `stdlib.net` declares them for its own wrappers.
+# With no `stdlib.net.raw` in the build, `import stdlib.net` reaches the linear API
+# only: `stdlib.net` declares the raw `tcp_*` externs privately, for its own wrappers.
 
 import stdlib.net (TcpError)
 

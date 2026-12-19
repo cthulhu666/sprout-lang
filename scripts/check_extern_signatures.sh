@@ -28,7 +28,7 @@
 #   from stdlib/mutable.sprout, so importing `stdlib.mutable` still cannot write through a
 #   borrowed `Vector` (docs/unsafe-primitives-v0.md §4.3).
 # - stdlib/net.sprout keeps private copies of the raw `tcp_*` externs that
-#   stdlib/net/raw.sprout exports, so `import stdlib.net` reaches none of them.
+#   stdlib/net/raw.sprout exports, so `import stdlib.net` alone brings none into the build.
 
 set -euo pipefail
 
@@ -51,7 +51,7 @@ report=$(printf '%s\n' "$decls" | awk -F'\t' '
           net = "stdlib/net.sprout stdlib/net/raw.sprout"
           split("vector_mutset vector_push vector_truncate", ns, " ")
           for (i in ns) pair[ns[i]] = mut
-          split("tcp_listen tcp_accept tcp_write tcp_connect tcp_read_some tcp_close tcp_close_listener tcp_write_all", ns, " ")
+          split("tcp_listen tcp_accept tcp_connect tcp_read_some tcp_close tcp_close_listener tcp_write_all", ns, " ")
           for (i in ns) pair[ns[i]] = net }
   { n = $1; count[n]++; if (!(n in seen)) { seen[n] = 1; order[++k] = n; first_sig[n] = $3 }
     split($2, loc, ":")

@@ -1189,6 +1189,12 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   sees only the modules in the build. Fix: when the declaring module is in the stdlib, look up an
   `export extern fn` of the name under the stdlib root and name its module, as the prelude case
   already names a replacement (fixture `type_error/net_raw_extern_not_reached_by_net.spr`).
+- [ ] `P3` **Extern reach is build-wide, so a module cannot keep a dependency's externs to itself.**
+  An exported extern is callable by bare name from every module once its declaring module is in
+  the build (spec-v0 "Externs are outside the module system"). So `stdlib.net.raw`'s `tcp_*` are
+  hidden from a program importing only `stdlib.net` until any dependency imports the raw module;
+  then every module reaches them. Decide whether extern reach should follow the importing module's
+  own imports, as type names do; it would change the spec and the checker's extern lookup.
 
 ### 6.5) OS and Process Primitives
 
@@ -1509,8 +1515,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 
 **Stdlib API consistency** — findings of `docs/stdlib-review-2026-12-02.md` ("Review" below)
 
-- [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `net.tcp_write` aborts
-  on a send failure, so a peer reset kills the process. `http_server.serve*`
+- [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `net.raw.tcp_write`
+  aborts on a send failure, so a peer reset kills the process. `http_server.serve*`
   panics on an accept failure and on a bad `max_live_connections`; `serve_pooled_with` returns
   `Result ServePoolError` for its own config. `regex.regex_find_match` and `json.json_stringify`
   are exported externs that skip their safe wrappers: the first aborts on a bad pattern, the

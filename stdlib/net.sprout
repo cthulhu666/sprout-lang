@@ -3,8 +3,8 @@ module stdlib.net
 import stdlib.bytes (utf8_error_message, builder_build, builder_bytes, builder_concat, empty, from_string, to_string, length)
 import stdlib.time as time
 
-# Raw listen on an IPv4 literal, every failure an Err. `listen_on` is the linear form. Private: the
-# public raw forms of the `tcp_*` externs below are in `stdlib.net.raw`.
+# Raw listen on an IPv4 literal, every failure an Err. `listen_on` is the linear form. Private, as
+# are all the `tcp_*` externs below; `stdlib.net.raw` exports seven of them.
 extern fn tcp_listen(host: String, port: Int) -> Result TcpError Int !{IO}
 extern fn tcp_listener_port(listener: Int) -> Int !{IO}
 # Recoverable since the C3 fix: `Err TcpAcceptFailed` for a listener that is broken rather than busy.
@@ -20,7 +20,6 @@ extern fn tcp_listener_port(listener: Int) -> Int !{IO}
 # handle table (after closing the one connection it accepted) answer `Err TcpAcceptExhausted`.
 # The fairness count is not touched.
 extern fn tcp_accept(listener: Int, park: Bool) -> Result TcpError Int !{IO}
-extern fn tcp_write(conn: Int, data: String) -> Unit !{IO}
 extern fn tcp_connect(host: String, port: Int) -> Result TcpError Int !{IO}
 # Readiness, moving no data: parks until the connection is ready for `interest` or `ms` elapses.
 # Ok(1) = ready, Ok(0) = the deadline passed; `ms <= 0` answers 0 without parking. One primitive for
