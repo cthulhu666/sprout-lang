@@ -14,9 +14,10 @@ extern fn tcp_listener_port(listener: Int) -> Int !{IO}
 # accept, so other tasks run while connections keep arriving (docs/http-connection-cap-v0.md, accept
 # fairness).
 #
-# `park = false` never parks: no pending connection answers `Err TcpWouldBlock`, and so do descriptor
-# exhaustion and a full handle table, after the backlog has been shed. The fairness count is not
-# touched. `park = true` is the behaviour above.
+# `park = false` never parks: no pending connection answers `Err TcpWouldBlock`. Descriptor
+# exhaustion (after shedding up to 64 queued clients, while the reserve fd is armed) and a full
+# handle table (after closing the one connection it accepted) answer `Err TcpAcceptExhausted`.
+# The fairness count is not touched.
 export extern fn tcp_accept(listener: Int, park: Bool) -> Result TcpError Int !{IO}
 export extern fn tcp_write(conn: Int, data: String) -> Unit !{IO}
 # Raw connect. Exported for the same reason tcp_listen/tcp_accept/tcp_write/tcp_close are: code whose
@@ -89,20 +90,20 @@ export type TcpError (..) =
   | TcpTimeout
   # The kernel accepted no bytes right now. Also not a fault, and distinct from TcpTimeout: nothing
   # has expired, the caller simply has to wait for readiness before retrying. Reported only by the
-  # non-parking primitives (`tcp_read_some`, `write_some`, `try_accept`), whose whole purpose is to
-  # hand that decision back to Sprout.
+  # non-parking calls (`read_some`, `write_some`, `try_accept` and their raw `tcp_*` forms), whose
+  # whole purpose is to hand that decision back to Sprout.
   | TcpWouldBlock
   # The accept itself failed for a reason that is neither transient nor a resource limit — a closed or
   # broken listener, or a bug (EBADF/EINVAL/ENOTSOCK). Retrying will not help, so a server should stop
   # rather than spin.
   #
-  # There is deliberately no `TcpAcceptExhausted` beside this. Descriptor exhaustion and a full handle
-  # table are handled inside `tcp_accept`, which sheds the backlog and then parks on the listener and
-  # retries, because that is the only layer that CAN wait for them: the wait must be on the listener
-  # fd, and Sprout has no primitive that registers one — `tcp_wait` takes a connection handle, and
-  # `task_sleep` needs the very descriptor that is missing. `try_accept` sheds the same way and answers
-  # `TcpWouldBlock` instead of parking. A variant no producer can return would be worse than none.
+  # `accept` never returns an exhaustion error: only `tcp_accept` can wait on the listener fd, since
+  # `tcp_wait` indexes only the connection table and `task_sleep` needs the very descriptor that is
+  # missing. So with `park = true` it sheds, parks and retries inside the builtin.
   | TcpAcceptFailed String
+  # `try_accept` hit the descriptor limit or a full handle table and shed load: it closed the queued
+  # clients it could. Not a fault. The caller may close idle connections and poll again.
+  | TcpAcceptExhausted
   # A listen failed: "<step> <host>:<port>: <reason>", e.g. "bind 127.0.0.1:8787: Address already in
   # use". A bad host or port is TcpInvalidArgument instead.
   | TcpListenFailed String
@@ -130,6 +131,7 @@ export fn tcp_error_message(err: TcpError) -> String =
   | TcpTimeout -> "timed out"
   | TcpWouldBlock -> "would block"
   | TcpAcceptFailed msg -> msg
+  | TcpAcceptExhausted -> "accept exhausted"
   | TcpListenFailed msg -> msg
 
 # Reads the handle out without taking the connection: `match` on a borrowed
@@ -451,11 +453,10 @@ export fn accept(listener: borrowing TcpListener) -> Result TcpError TcpConnecti
     fd <- tcp_accept(tcp_listener_handle(listener), true)
     Ok(TcpConnection(fd))
 
-# One accept, never parks: for a loop with nothing else to wait on, such as a game's frame loop.
-# `Err TcpWouldBlock` when no client is waiting, and also under descriptor exhaustion or a full
-# handle table, after the waiting clients have been shed; poll again next turn. Other failures are
-# as for `accept`. Pair it with `read_some` and `write_some`, which do not park
-# either. A task that has other work to run wants `accept`, which waits on the listener.
+# One accept, never parks, for a loop with nothing else to wait on, such as a game's frame loop.
+# `Err TcpWouldBlock` when no client waits; `Err TcpAcceptExhausted` at the fd limit or a full
+# handle table, after shedding. Never poll it in a `task_yield` loop beside other tasks: I/O is
+# polled only when no task is runnable, so tasks parked on I/O never wake. Those want `accept`.
 export fn try_accept(listener: borrowing TcpListener) -> Result TcpError TcpConnection !{IO} =
   do
     fd <- tcp_accept(tcp_listener_handle(listener), false)

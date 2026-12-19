@@ -915,7 +915,7 @@ then call helpers like `imath.mod(...)`, `imath.gcd(...)`, `math.exp(...)`.
 TCP client helper types (in `stdlib/net.sprout`):
 
 - uses foundational prelude `Result`
-- `TcpError` variants (`TcpInvalidArgument`, `TcpInvalidHandle`, `TcpConnectFailed`, `TcpReadFailed`, `TcpWriteFailed`, `TcpEndOfStream`, `TcpTimeout`, `TcpWouldBlock`, `TcpAcceptFailed`, `TcpListenFailed`)
+- `TcpError` variants (`TcpInvalidArgument`, `TcpInvalidHandle`, `TcpConnectFailed`, `TcpReadFailed`, `TcpWriteFailed`, `TcpEndOfStream`, `TcpTimeout`, `TcpWouldBlock`, `TcpAcceptFailed`, `TcpAcceptExhausted`, `TcpListenFailed`)
 - `TcpConnection`
 - `TcpListener`
 - `connect(host, port) -> Result TcpError TcpConnection`
@@ -930,11 +930,14 @@ TCP client helper types (in `stdlib/net.sprout`):
 - `listen_on(host, port) -> Result TcpError TcpListener` — `host` is an IPv4 literal (`"127.0.0.1"`, `"0.0.0.0"`); a host name is `Err TcpInvalidArgument`, and so is an IPv6 literal: IPv6 is not supported yet. Port 0 lets the OS pick. A failed bind or listen is `Err TcpListenFailed`, naming the step, address, port and errno text
 - `listen_local(port) -> Result TcpError TcpListener` — `listen_on("127.0.0.1", port)`
 - `local_port(listener) -> Int !{IO}` — the bound port, e.g. the one the OS picked for port 0
-- `accept(listener) -> Result TcpError TcpConnection` — parks until a client arrives
+- `accept(listener) -> Result TcpError TcpConnection !{IO}` — parks until a client arrives
 - `try_accept(listener) -> Result TcpError TcpConnection !{IO}` — one accept, never parks, for a
-  single-task loop such as a game's frame loop. `Err TcpWouldBlock` when no client is waiting, and
-  also under descriptor exhaustion or a full handle table, after the waiting clients have been shed.
-  Pair it with `read_some` and `write_some`, which do not park either
+  single-task loop such as a game's frame loop. `Err TcpWouldBlock` when no client is waiting;
+  `Err TcpAcceptExhausted` under descriptor exhaustion (up to 64 queued clients shed first, while the
+  reserve fd is armed) or a full handle table (the one accepted connection closed), where the caller
+  may close idle connections and poll again. Pair it with `read_some` and
+  `write_some`, which do not park either. Do not poll it in a `task_yield` loop beside other tasks:
+  the scheduler polls I/O only when no task is runnable, so tasks parked on I/O never wake
 - `read_some(conn, max_bytes) -> Result TcpError Bytes !{IO}` — one recv of up to `max_bytes` (at
   most 64 KiB), never parks. `Ok chunk` of at least one byte, `Err TcpWouldBlock` when nothing has
   arrived, `Err TcpEndOfStream` when the peer closed cleanly, `Err TcpReadFailed` on a fault. A

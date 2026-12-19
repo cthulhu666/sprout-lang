@@ -1,6 +1,6 @@
 import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
 import stdlib.net (TcpConnection, TcpError, TcpInvalidArgument, TcpListener, accept, close, close_listener, connect, listen_local, local_port, tcp_error_message, write_some)
-import stdlib.bytes (from_string, length)
+import stdlib.bytes (from_string)
 
 # write_some range-checks `offset` in Sprout, because the builtin underneath calls sprout_fail on a
 # bad one. A negative or past-the-end offset is an Err, an offset AT the end is Ok 0, and a valid one

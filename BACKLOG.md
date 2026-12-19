@@ -577,7 +577,7 @@ Legend:
   `task_yield` — the documented cooperative idiom — means no fd readiness or timer is ever
   observed: `task_sleep` never wakes, deadlines never fire. Already worked around locally rather
   than fixed (`tcp_accept`'s EMFILE comment rejects a yield back-off for exactly this). Any builtin
-  loop that never parks (e.g. `tcp_read_some` on a fast peer) does the same; `tcp_accept` alone has
+  loop that never parks (a `try_accept`/`read_some` poll loop) does the same; `tcp_accept` alone has
   its own per-listener count (`ACCEPT_FAIR_STREAK`). **Fix (needs a call):** poll with a zero
   timeout on some cadence even when the queue is non-empty, e.g. an ops-since-park count on `Task`,
   zeroed in `park_to_pump`, read by a `scheduler_should_yield()` in builtins. Pairs with the
@@ -592,9 +592,10 @@ Legend:
   (`EVFILT_TIMER`, no descriptor) cannot exercise the regression locally.
 - [ ] `P3` **A listener readiness primitive was scoped 2026-08-11 and DEFERRED.** The non-parking
   accept now exists (`try_accept`, `tcp_accept(listener, false)`); what is missing is the bounded
-  wait for it: `tcp_wait` takes a connection handle and rejects a listener, so "wait up to N ms for
-  a client, then accept" has no form. Its motivating case, backing off under descriptor
-  exhaustion, is already solved in C, and its value is gated on the timerfd-free backend above.
+  wait for it: `tcp_wait` indexes only the connection table, so a listener handle cannot reach it
+  and "wait up to N ms for a client, then accept" has no form. Its motivating case, backing off
+  under descriptor exhaustion, is already solved in C, and its value is gated on the timerfd-free
+  backend above.
   Build it when a concrete caller must give up on accepting — a supervisor rebinding a listener, a
   drain-then-rebind reload — together with that caller.
 - [ ] `P3` **A force-dropped handler still leaks its connection.** `force_drop_task` tears down
