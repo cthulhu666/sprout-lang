@@ -1,4 +1,4 @@
-import SproutCore.FlowSound
+import SproutCore.Subst
 import SproutCore.TableBridge
 import SproutCore.Covers
 

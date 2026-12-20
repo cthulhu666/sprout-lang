@@ -146,8 +146,9 @@ theorem infer_ctor_sound {rules : Rules} (htab : rules.tab.WF) (env : Env) (c : 
 
 /-! ### A constructor call's arity -/
 
-/-- The two arity checks give the judgment's `ArityOk`, constructor half included. The `fn` half
-is `arityOk_of_good`'s (`InferSound.lean`, above this file), which 2c-4b replaces by this. -/
+/-- The two arity checks give the judgment's `ArityOk`, constructor half included: the `fn` half
+is `arityOk_fn_half` (`InferHelpers.lean`). 2c-4b replaces `arityOk_of_good` (`InferSound.lean`),
+which leaves the constructor half vacuous, by this. -/
 theorem arityOk_full (T : Table) (θ : Nat → Ty) {env : Env} {f : Expr} {n : Nat}
     (h : ArityGood env f n) (hc : CtorArityGood T f n) : ArityOk T (Env.app θ env) f n :=
   ⟨arityOk_fn_half θ h, hc⟩
@@ -1136,7 +1137,7 @@ theorem refList_fields_app (θ : Nat → Ty) (args : List Ty) {fs : List Ty}
   simpa only [instTyList_eq_map, Ty.appList_eq_map] using
     Ty.refList_instTy_app θ args fs (gensOfList_of_forall h)
 
-/-- A solved type no pattern but a catch-all fits. -/
+/-- Each pattern but a catch-all refuses some solved type. -/
 theorem exists_refuter (tab : Table) {p : Pat} (h : p.isCatchAll = false) :
     ∃ X : Ty, X.ok 0 = true ∧ ¬ Pat.Fits tab p X := by
   rcases p with _ | _ | _ | _ | _ | _ | _ | ⟨d, qs⟩
