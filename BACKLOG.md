@@ -1130,9 +1130,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   generic consumer. `docs/stdlib-review-2026-12-02.md` §6.
 - [ ] `P2` **Comprehensions cannot range over `String` or `Vec`.** Sources are `List` and
   `IntRange` only, so `[c for c in text]` goes through `vec_to_list(string.string_chars(text))`.
-  Stage 1: add `String` (scalar values) and `Vec`, with a prelude `string_fold` and an effectful
-  `vec_fold`. Stage 2, user-defined sources, must keep stage 1 programs working (§6 contract).
-  Proposal awaiting approval: `docs/iterable-v0.md`.
+  Stage 1a: `Vec`, with an effectful `vec_fold`. Stage 1b: `String` (scalar values), blocked on
+  one home for UTF-8 decoding (prelude layering). Stage 2, user-defined sources, must keep stage 1
+  programs working (§6 contract). `docs/iterable-v0.md`.
 - [ ] `P2` **A range comprehension cannot build linear values.** `[File(k) for k in range_up(1, n)]`
   is rejected because `range_fold` lacks `where linear b`; the same over a `List` compiles. Spec
   §5.10 does not limit this to lists. Add the bound to `range_fold` and `range_fold_go`; a

@@ -1,7 +1,7 @@
 # Generic iteration and comprehension sources (proposal)
 
 Status: **proposal, 2026-12-20.** Stage 1 widens the closed set of comprehension sources
-with `String` and `Vec`. Stage 2, a mechanism for user-defined sources, is chosen later and
+with `Vec` (1a) and `String` (1b, blocked on §5.3). Stage 2, a mechanism for user-defined sources, is chosen later and
 must not break stage 1 programs (§6). Each stage needs design approval. The current language
 is specified by [spec §5.10](spec-v0.md#510-list-comprehensions).
 
@@ -67,9 +67,12 @@ The choice is permanent: stage 2 cannot change what `[c for c in text]` yields.
 **Prerequisite, its own PR:** add `where linear b` to `range_fold` (§5.2 item 1). It fixes
 a bug in today's set and needs no new source.
 
-**Stage 1** adds `String` (element `Char`) and `Vec a` (element `a`) to the closed set.
-Each gets a direct fold in the prelude, as `List` and `IntRange` have. The compiler gains
-two source kinds.
+**Stage 1** adds `Vec a` (element `a`) and `String` (element `Char`) to the closed set.
+Each gets a direct fold in the prelude, as `List` and `IntRange` have, and the compiler gains
+a source kind. It ships in two parts:
+
+- **1a, `Vec`.** Needs nothing new; ships first.
+- **1b, `String`.** Waits for one home for UTF-8 decoding (§5.3).
 
 **Stage 2** adds user-defined sources, by one of the mechanisms in §7. It is designed when a
 user type needs it, under the compatibility contract in §6.
@@ -143,19 +146,20 @@ Changes:
 
 All three loops must be self tail calls, so §5.10's constant-stack claim stays true.
 
-### 5.3 UTF-8 decoding in the prelude
+### 5.3 UTF-8 decoding in the prelude (blocks 1b)
 
 The rewrite emits prelude names, and the prelude has no imports, so `string_fold` cannot
-call `stdlib.unicode.utf8`. An unexported prelude function is private to the prelude
-(spec §3.1), so sharing code means exporting it. Today the table exists three times in Sprout:
-`utf8.seq_length`/`codepoint_at` (over `Bytes`), `decode_codepoint_at` in
-`stdlib/compiler/source.sprout` (over `String`, validating), and the runtime's
-`sprout_utf8_char_width`.
+call `stdlib.unicode.utf8`. Sprout already decodes UTF-8 twice: `utf8.seq_length`,
+`codepoint_at` and `decode_at` (over `Bytes`), and `decode_codepoint_at` in
+`stdlib/compiler/source.sprout` (over `String`). The C runtime has its own
+(`sprout_utf8_char_width`, `sprout_utf8_decode_at`), which it needs to validate every `String`.
 
-Plan: export a byte-arithmetic core from the prelude — the lead-byte width and the
-assembly of a scalar from up to four bytes (names to approve with stage 1). `string_fold`,
-`utf8.seq_length`, `utf8.codepoint_at` and `source.decode_codepoint_at` use it; each keeps
-its own byte source and validation. The runtime copy stays: C cannot call Sprout here.
+Every way to give the prelude a decoder today either adds a copy (a private one in the
+prelude), puts byte arithmetic in the public prelude, moves a compiler helper there, adds
+builtins, or makes a `String` source depend on an import. None is a long-term answer.
+
+The long-term answer is the one Haskell, Rust and OCaml use: the prelude is built from lower
+layers. That needs a design of its own, `docs/prelude-layering-v0.md`; 1b follows it.
 
 ### 5.4 Compiler
 
