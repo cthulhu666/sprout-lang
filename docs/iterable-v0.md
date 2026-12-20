@@ -1,9 +1,10 @@
 # Generic iteration and comprehension sources (proposal)
 
-Status: **proposal, 2026-12-20.** Stage 1 widens the closed set of comprehension sources
-with `Vec` (1a) and `String` (1b, blocked on §5.3). Stage 2, a mechanism for user-defined sources, is chosen later and
-must not break stage 1 programs (§6). Each stage needs design approval. The current language
-is specified by [spec §5.10](spec-v0.md#510-list-comprehensions).
+Status: **stage 1a landed, 2026-12-21.** Stage 1 widens the closed set of comprehension
+sources with `Vec` (1a, landed: #1060, #1062) and `String` (1b, waits on §5.3). Stage 2, a
+mechanism for user-defined sources, is chosen later and must not break stage 1 programs (§6).
+Each stage needs design approval. The current language is specified by
+[spec §5.10](spec-v0.md#510-list-comprehensions).
 
 ## 1. Problem
 
@@ -64,14 +65,14 @@ The choice is permanent: stage 2 cannot change what `[c for c in text]` yields.
 
 ## 4. Plan
 
-**Prerequisite, its own PR (#1060):** add `where linear b` to `range_fold` (§5.2 item 1).
+**Prerequisite, landed (#1060):** add `where linear b` to `range_fold` (§5.2 item 1).
 It fixes a bug in today's set and needs no new source.
 
 **Stage 1** adds `Vec a` (element `a`) and `String` (element `Char`) to the closed set.
 Each gets a direct fold in the prelude, as `List` and `IntRange` have, and the compiler gains
 a source kind. It ships in two parts:
 
-- **1a, `Vec`.** Needs nothing new; ships first.
+- **1a, `Vec`.** Landed (#1062).
 - **1b, `String`.** Waits for one home for UTF-8 decoding (§5.3).
 
 **Stage 2** adds user-defined sources, by one of the mechanisms in §7. It is designed when a
@@ -82,6 +83,8 @@ already records that "widening the set later (`Vec`) is compatible; narrowing it
 be". Stage 1 is that widening.
 
 ## 5. Stage 1 design
+
+The `Vec` half of §5.4–§5.6 landed in #1062. What remains is the `String` half.
 
 ### 5.1 Semantics
 
@@ -121,12 +124,13 @@ fn list_fold(step: local b -> a -> b !{e}, init: b, xs: List a) -> b !{e} where 
 
 Changes:
 
-1. **`range_fold` and `range_fold_go`: add `where linear b`** (the prerequisite PR). On
+1. **Landed (#1060).** **`range_fold` and `range_fold_go`: add `where linear b`** (the
+   prerequisite PR). On
    master, `[File(k) for k in range_up(1, n)]` is rejected ("`range_fold` takes `b` as a value
    it may copy or drop"), while `[File(k) for k in [1, 2, n]]` compiles. §5.10 does not limit
    linear results to list sources.
-2. **`vec_fold` and `vec_fold_indexed`: give the step and result `!{e}`, and add
-   `where linear b`.** This is the `vec_fold` row of
+2. **Landed (#1062).** **`vec_fold` and `vec_fold_indexed`: give the step and result
+   `!{e}`, and add `where linear b`.** This is the `vec_fold` row of
    [collections surface](collections-surface-v0.md) R4 and the `vec_fold` half of the backlog
    entry "`vec_fold` and `vec_fold_while` take only a pure step". No `linear a`: `vec_get`
    leaves the element in the vector, so a `Vec` walk cannot consume linear elements
@@ -159,7 +163,9 @@ prelude), puts byte arithmetic in the public prelude, moves a compiler helper th
 builtins, or makes a `String` source depend on an import. None is a long-term answer.
 
 The long-term answer is the one Haskell, Rust and OCaml use: the prelude is built from lower
-layers. That needs a design of its own, `docs/prelude-layering-v0.md`; 1b follows it.
+layers. That needs a design of its own, `docs/prelude-layering-v0.md`. Its mechanism, named
+grants, has landed (#1063). 1b follows its migration item 1, which moves the UTF-8 arithmetic
+into the prelude.
 
 ### 5.4 Compiler
 
