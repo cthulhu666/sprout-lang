@@ -8,15 +8,13 @@ fn length_of_longest_substring(s: String) -> Int =
   let (_, best, _) = fold_indexed(step, (0, 0, dict_empty()), string_chars(s))
   in best
 
-# State: (window start, best length, last index per char). There is no `Ord Char` yet
-# (BACKLOG), so a Char cannot key a Dict and each one is rendered with to_string.
-fn step(st: (Int, Int, Dict String Int), i: Int, c: Char) -> (Int, Int, Dict String Int) =
+# State: (window start, best length, last index per char).
+fn step(st: (Int, Int, Dict Char Int), i: Int, c: Char) -> (Int, Int, Dict Char Int) =
   let (start, best, last) = st
-      key = to_string(c)
-      start2 = match dict_get(key, last) with
+      start2 = match dict_get(c, last) with
         | Just j -> max(start, j + 1)
         | Nothing -> start
-  in (start2, max(best, i - start2 + 1), dict_set(key, i, last))
+  in (start2, max(best, i - start2 + 1), dict_set(c, i, last))
 
 fn check(s: String, want: Int) -> Unit !{IO} =
   let got = length_of_longest_substring(s)
@@ -28,3 +26,4 @@ fn main() -> Unit !{IO} =
     check("bbbbb", 1)
     check("pwwkew", 3)
     check("", 0)
+    check("λ😀λ✓", 3)

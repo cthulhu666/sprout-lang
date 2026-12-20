@@ -1,17 +1,17 @@
 module examples.leetcode.p0049_group_anagrams
-import stdlib.unicode.utf8 (codepoints, from_codepoints)
+import stdlib.string (string_chars)
 import stdlib.sort (sort)
 
-# 49 Group Anagrams: group words by their sorted codepoints.
+# 49 Group Anagrams: group words by their sorted characters.
 fn group_anagrams(strs: List String) -> List (List String) =
   let groups = list_fold(add_word, dict_empty(), strs)
   in [list_reverse(ws) for (_, ws) in vec_to_list(dict_entries(groups))]
 
-# Vec Char cannot be sorted (no `Ord Char`), so the key sorts codepoints.
-fn anagram_key(s: String) -> String =
-  from_codepoints(sort(codepoints(s)))
+# Char and Vec Char have Ord instances, so a sorted character vector is a key.
+fn anagram_key(s: String) -> Vec Char =
+  sort(string_chars(s))
 
-fn add_word(groups: Dict String (List String), w: String) -> Dict String (List String) =
+fn add_word(groups: Dict (Vec Char) (List String), w: String) -> Dict (Vec Char) (List String) =
   let k = anagram_key(w)
   in dict_set(k, Cons(w, maybe_with_default([], dict_get(k, groups))), groups)
 
@@ -29,3 +29,4 @@ fn main() -> Unit !{IO} =
     check(["eat", "tea", "tan", "ate", "nat", "bat"], [["bat"], ["nat", "tan"], ["ate", "eat", "tea"]])
     check([""], [[""]])
     check(["a"], [["a"]])
+    check(["é😀", "😀é", "éé"], [["é😀", "😀é"], ["éé"]])
