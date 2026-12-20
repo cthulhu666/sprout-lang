@@ -1128,12 +1128,15 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with a
   type mismatch, `Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any
   generic consumer. `docs/stdlib-review-2026-12-02.md` §6.
-- [ ] `P2` **Generic iteration and comprehension sources.** Comprehensions accept only `List` and
-  `IntRange`; `Foldable f` requires `f : Type -> Type`, excluding fixed-element sources like
-  `String` and `IntRange`. Prototype a generic cursor with effect-polymorphic traversal and explicit
-  adapters; consider a source-based `Iterable` class with an associated element type if direct
-  generic source syntax warrants the type-system work. Reviewed proposal awaiting approval:
-  `docs/iterable-v0.md`.
+- [ ] `P2` **Comprehensions cannot range over `String` or `Vec`.** Sources are `List` and
+  `IntRange` only, so `[c for c in text]` goes through `vec_to_list(string.string_chars(text))`.
+  Stage 1: add `String` (scalar values) and `Vec`, with a prelude `string_fold` and an effectful
+  `vec_fold`. Stage 2, user-defined sources, must keep stage 1 programs working (§6 contract).
+  Proposal awaiting approval: `docs/iterable-v0.md`.
+- [ ] `P2` **A range comprehension cannot build linear values.** `[File(k) for k in range_up(1, n)]`
+  is rejected because `range_fold` lacks `where linear b`; the same over a `List` compiles. Spec
+  §5.10 does not limit this to lists. Add the bound to `range_fold` and `range_fold_go`; a
+  prerequisite of `docs/iterable-v0.md` (§4).
 - [ ] `P3` **The compiler keeps a private `dict_get_or_default`.** `bundler.sprout` renamed its
   `(key, dict, default)` helper when the prelude gained `dict_get_or(key, fallback, dict)`; its 13
   call sites can use the prelude function once the arguments are reordered.
