@@ -513,8 +513,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        (`FnSound.lean`), `inferLet_sound` (`LetSound.lean`) and `runPlan_sound`
        (`ProgramSound.lean`). No soundness lemma uses `infer_wp`, and `infer_sound` only threads
        `Src`; `Expr.Src` stays the ADT-free premise of `infer_wp`. The `.ctor`, constructor-callee
-       and `.matchE` cases of `infer_sound` call `MatchSound.lean`. `infer_sound` already takes
-       any `rules`, but `FnSound.lean`, `LetSound.lean` and `ProgramSound.lean` fix the table to
+       and `.matchE` cases of `infer_sound` call `MatchSound.lean`, which needs
+       `rules.tab.WF`: `infer_sound`, `infer_sound_run`/`_exists` and `checkBody_sound` gain it
+       as a premise, and `checkProgram_sound` supplies it from `Program.table_wf` (with
+       `checkTypes_ctorsNe`). `infer_sound` already takes any `rules`, but `FnSound.lean`, `LetSound.lean` and `ProgramSound.lean` fix the table to
        `{}` (`checkBody_sound`, `BuiltT`, `MemberOk`, `GroupTy`, `groupEffs_wp (rules := {})`,
        `inferLet_sound`, `Groups`, `runPlan_sound`): generalize them to `p.table`, then prove
        `checkProgram_sound` at it and delete the four `_of_surf` "no types" lemmas in

@@ -288,33 +288,37 @@ end
 /-! ### Solved types are closed -/
 
 mutual
-theorem Ty.app_of_ok (θ : Nat → Ty) : ∀ t : Ty, t.ok 0 = true → Ty.app θ t = t
+/-- A scheme body with no metavariable is fixed by any grounding. -/
+theorem Ty.app_of_ok_gen (θ : Nat → Ty) {g : Nat} : ∀ t : Ty, t.ok g = true → Ty.app θ t = t
   | .named _, h => by simp [Ty.ok] at h
   | .mv _, h => by simp [Ty.ok] at h
   | .skolem _, _ => rfl
-  | .gen _, h => by simp [Ty.ok] at h
+  | .gen _, _ => rfl
   | .int, _ => rfl
   | .bool, _ => rfl
   | .str, _ => rfl
   | .unit, _ => rfl
   | .tup ts, h => by
     simp only [Ty.ok] at h
-    simp only [Ty.app, Ty.appList_of_ok θ ts h]
+    simp only [Ty.app, Ty.appList_of_ok_gen θ ts h]
   | .arr ps r e, h => by
     simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true'] at h
-    simp only [Ty.app, Ty.appList_of_ok θ ps h.1.1, Ty.app_of_ok θ r h.1.2]
+    simp only [Ty.app, Ty.appList_of_ok_gen θ ps h.1.1, Ty.app_of_ok_gen θ r h.1.2]
     exact mkArr_keep (by simpa using h.2)
   | .adt _ ts, h => by
     simp only [Ty.ok] at h
-    simp only [Ty.app, Ty.appList_of_ok θ ts h]
+    simp only [Ty.app, Ty.appList_of_ok_gen θ ts h]
 
-theorem Ty.appList_of_ok (θ : Nat → Ty) : ∀ ts : List Ty, Ty.okList 0 ts = true →
-    Ty.appList θ ts = ts
+theorem Ty.appList_of_ok_gen (θ : Nat → Ty) {g : Nat} :
+    ∀ ts : List Ty, Ty.okList g ts = true → Ty.appList θ ts = ts
   | [], _ => rfl
   | t :: ts, h => by
     simp only [Ty.okList, Bool.and_eq_true] at h
-    simp only [Ty.appList, Ty.app_of_ok θ t h.1, Ty.appList_of_ok θ ts h.2]
+    simp only [Ty.appList, Ty.app_of_ok_gen θ t h.1, Ty.appList_of_ok_gen θ ts h.2]
 end
+
+theorem Ty.app_of_ok (θ : Nat → Ty) (t : Ty) (h : t.ok 0 = true) : Ty.app θ t = t :=
+  Ty.app_of_ok_gen θ t h
 
 mutual
 theorem Ty.mg_of_ok : ∀ t : Ty, t.ok 0 = true → metasOf t = [] ∧ gensOf t = []
@@ -428,13 +432,8 @@ theorem ctorArity_good {Q : PUnit → CState → Prop} {s : CState} {tab : Table
     intro d ci hd
     exact absurd hd (hf d)
 
-/-- `ctorArity` leaves the state alone. -/
-theorem ctorArity_sound {Q : PUnit → CState → Prop} {s : CState} {tab : Table} {f : Expr}
-    {n : Nat} (h : ∀ s', s' = s → Q ⟨⟩ s') : Wp (ctorArity tab f n) Q s :=
-  ctorArity_good fun s' e _ => h s' e
-
 macro_rules
-  | `(tactic| sound_step) => `(tactic| sleaf ctorArity_sound)
+  | `(tactic| sound_step) => `(tactic| sleaf ctorArity_good)
 
 /-- A call of a known `fn` passes exactly its parameter count: nothing the checker accepts
 contradicts the judgment's `ArityOk`. -/

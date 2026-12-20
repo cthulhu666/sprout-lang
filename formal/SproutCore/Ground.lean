@@ -338,36 +338,6 @@ theorem generalize_sound {Q : Nat × Ty → CState → Prop} {s : CState} {t : T
 
 /-! ### Closed schemes -/
 
-mutual
-/-- A scheme body with no metavariable is fixed by any grounding. -/
-theorem Ty.app_of_ok_gen (θ : Nat → Ty) {g : Nat} : ∀ t : Ty, t.ok g = true → Ty.app θ t = t
-  | .named _, h => by simp [Ty.ok] at h
-  | .mv _, h => by simp [Ty.ok] at h
-  | .skolem _, _ => rfl
-  | .gen _, _ => rfl
-  | .int, _ => rfl
-  | .bool, _ => rfl
-  | .str, _ => rfl
-  | .unit, _ => rfl
-  | .tup ts, h => by
-    simp only [Ty.ok] at h
-    simp only [Ty.app, Ty.appList_of_ok_gen θ ts h]
-  | .arr ps r e, h => by
-    simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true'] at h
-    simp only [Ty.app, Ty.appList_of_ok_gen θ ps h.1.1, Ty.app_of_ok_gen θ r h.1.2]
-    exact mkArr_keep (by simpa using h.2)
-  | .adt _ ts, h => by
-    simp only [Ty.ok] at h
-    simp only [Ty.app, Ty.appList_of_ok_gen θ ts h]
-
-theorem Ty.appList_of_ok_gen (θ : Nat → Ty) {g : Nat} :
-    ∀ ts : List Ty, Ty.okList g ts = true → Ty.appList θ ts = ts
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.okList, Bool.and_eq_true] at h
-    simp only [Ty.appList, Ty.app_of_ok_gen θ t h.1, Ty.appList_of_ok_gen θ ts h.2]
-end
-
 /-- A closed environment's context does not depend on the grounding. -/
 theorem Env.app_closed {env : Env} (h : Env.Closed env) (θ θ' : Nat → Ty) :
     Env.app θ env = Env.app θ' env := by
