@@ -4730,9 +4730,10 @@ incumbent's key alongside it.  It is necessarily **pure** — `Foldable`'s
 
 > **`Ord` and the comparison operators are different orderings, and these
 > functions use `Ord`.**  `<` `<=` `>` `>=` accept `Int`, `Char` and `Double`
-> only; the `Ord` class covers `Int`, `Bool`, `String`, `Double`, 2–5-tuples,
-> `Maybe`, `List`, `Result` and `Vec`.  `Int` and `Double` are the types in both,
-> and **on `Double` the two orderings differ at NaN** — see *`Eq` and `Ord` on
+> only; the `Ord` class covers `Int`, `Char`, `Bool`, `String`, `Double`, 2–5-tuples,
+> `Maybe`, `List`, `Result` and `Vec`.  For `Char`, `compare` returns `-1`, `0` or `1`
+> in Unicode codepoint order, consistent with `Eq` and the comparison operators.
+> **On `Double` the two orderings differ at NaN** — see *`Eq` and `Ord` on
 > `Double`* above.
 
 ### `Traversable` class, `traverse` and `sequence`

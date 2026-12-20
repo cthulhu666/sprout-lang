@@ -1,0 +1,6 @@
+module main
+
+# The prelude's generic max accepts Char in codepoint order.
+
+fn main() -> Unit !{IO} =
+  print(max('a', 'b'))

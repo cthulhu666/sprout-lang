@@ -344,8 +344,8 @@ with timings masked, or the runs measure different work.
 
 - **Syntax:** none.
 - **Semantics:** stage 3 promises ascending key order for `Dict` and `Set`.
-- **Types:** `Dict` and `Set` each gain a parameter; every annotation changes. `Ord Char` is
-  missing, so `Char` keys wait on that BACKLOG entry.
+- **Types:** `Dict` and `Set` each gain a parameter; every annotation changes. `Char` keys
+  became available once `Ord Char` landed in the prelude.
 - **Errors:** a key type without `Ord` reports a missing `Ord` instance at the call.
 - **Builtins:** stage 3 removes 11 runtime functions and adds none: A1 stops naming them in Sprout and
   drops their `APPROVED_BUILTINS` lines, B deletes the C.
