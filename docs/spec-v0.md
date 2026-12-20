@@ -2872,11 +2872,15 @@ over. In a `Vec`-expected position it is wrapped in `vec_from_list(…)`, the sa
 context-directed lowering a list literal gets — being always a `List` is exactly
 what puts it inside that rule's soundness boundary (§5.5.1).
 
-**Generator sources.** The source expression must have type `List a` or
-`IntRange`. This set is **closed**: there is no `Generator` class and no way to
-add a source type. A `Vec` must be converted (`vec_to_list`). The source type
-must be *known* at the generator — an unsolved type is an error, not a deferred
-constraint, so `fn f(xs) = [x for x in xs]` is rejected until `xs` is annotated.
+**Generator sources.** The source expression must have type `List a`, `IntRange`
+or `Vec a`; the element has type `a`, `Int` for an `IntRange`, and a `Vec` is
+walked in increasing index order. This set is **closed for now**: there is no
+`Generator` class, and widening it is a separate design
+(`docs/iterable-v0.md`). The source type must be *known* at the generator: its
+head constructor must be solved, whatever its arguments, so `[x for x in []]` and
+`[x for x in vec_empty()]` are accepted with the element type unsolved. A wholly
+unsolved type is an error, not a deferred constraint, so `fn f(xs) = [x for x in
+xs]` is rejected until `xs` is annotated.
 
 **Generator patterns must be irrefutable.** A pattern that can fail to match is
 rejected; it is *not* a filter that silently drops non-matching elements. This is
@@ -2916,8 +2920,9 @@ a comprehension over any source runs in constant stack space:
 The accumulator is a compiler-generated binder that cannot capture, or be
 captured by, any user name.
 
-A `let` qualifier, `Vec` sources and parallel (zip) generators are deliberately
-absent; see `docs/list-comprehensions-v0.md` for the rationale and open questions.
+A `let` qualifier, `String` sources and parallel (zip) generators are deliberately
+absent; see `docs/list-comprehensions-v0.md` and `docs/iterable-v0.md` for the
+rationale and open questions.
 
 ## 6. Evaluation Semantics (Strict)
 

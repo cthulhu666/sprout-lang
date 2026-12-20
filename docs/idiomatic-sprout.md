@@ -491,8 +491,9 @@ list_map(\n -> n * 2, list_filter(\n -> n > 0, ns))     # same thing, read insid
 # Two sources: the clear win — no nested map, no concat.
 [(x, y) for x in xs, y in ys]
 
-# A range source needs no conversion.
+# A range or a Vec source needs no conversion.
 [i * i for i in 1..n]
+[x * x for x in v]            # v : Vec Int, in index order
 
 # Nor does a Vec result — the comprehension is wrapped for you.
 fn squares(n: Int) -> Vec Int = [i * i for i in 1..n]
@@ -501,7 +502,7 @@ fn squares(n: Int) -> Vec Int = [i * i for i in 1..n]
 Generators are comma-separated, and the leftmost is the outermost loop. A guard attaches
 to the generator on its left with no comma, and there may be several.
 
-It runs in constant stack space: it elaborates to the `list_fold`/`range_fold` you would
+It runs in constant stack space: it elaborates to the `list_fold`/`range_fold`/`vec_fold` you would
 have written, accumulating in reverse and reversing once at the end. In a `Vec`-expected
 position it lowers to `vec_from_list(…)`, the same rule a list literal gets
 ([spec-v0.md §5.5.1](./spec-v0.md)). See also [spec-v0.md §5.10](./spec-v0.md),

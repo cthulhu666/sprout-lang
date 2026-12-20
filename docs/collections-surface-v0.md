@@ -21,7 +21,7 @@ names exist, which live in the prelude, or what a verb means.
   `vec_length` of `dict_keys` for a count the tree's nodes store.
 - **Parity is accidental.** `vec_any`/`vec_all`/`vec_count`/`vec_sum` exist, their `List` twins
   do not. `list_each`/`list_fold` take an effect row, `Vec` has no `vec_each` and a pure
-  `vec_fold`, so effectful `Vec` iteration goes through `vec_to_list`. `list_flat_map` has no
+  `vec_fold_while`, so effectful `Vec` iteration goes through `vec_to_list`. `list_flat_map` has no
   `Vec` twin. `Dict` has `Functor` and `Filterable` but not `Foldable`, so `filter` works on a
   `Dict` and `any` does not.
 - **Gaps are filled by hand:** `list_nth_or`, `list_index_of`, `list_is_empty` and
@@ -162,7 +162,7 @@ after specialisation (§8 stage 2). The rest do not depend on speed.
 | `vec_append` | 59 | rename `vec_push` | R3 |
 | `range_count` | 30 | rename `range_length` | R3 |
 | `mutvec_len` | 114 | rename `mutvec_length` | R3 |
-| `vec_fold` | 41 | add effect row `!{e}` | R4 (`list_fold`: effects) |
+| ~~`vec_fold`~~ | 41 | ~~add effect row `!{e}`~~ done, with `where linear b` (comprehension `Vec` sources, [iterable-v0.md](iterable-v0.md)) | R4 (`list_fold`: effects) |
 | `vec_each` | new | add | R4 (`list_each`: no generic) |
 | `vec_flat_map` | new | add | R4 (`list_flat_map`: `local`) |
 | `list_is_empty`, `vec_is_empty` | new | add | R2 core (size and emptiness) |
@@ -193,8 +193,8 @@ migration of its own and not part of this design.
 
 ## 7. Impact
 
-- **Syntax:** none. **Type system:** none; `vec_fold` gains an effect row, which widens what it
-  accepts.
+- **Syntax:** none. **Type system:** none; ~~`vec_fold` gains an effect row~~ (done), which widened what it
+  accepted.
 - **Diagnostics:** callers moved to `sum` or `any` get §4's `$t…` message on a misuse until its
   BACKLOG entry lands. The producers, where beginners start, keep concrete names.
 - **Speed:** every removal is decided on post-specialisation numbers, so no caller slows down.
@@ -230,7 +230,7 @@ Stages, each its own PR:
 ## 9. Tests
 
 Per stage: each new function gets a behaviour test in `tests/stdlib/`, including the empty case;
-`vec_fold` gets an effectful-step test and `vec_each` an order test; each renamed function's
+~~`vec_fold` gets an effectful-step test~~ (done: `tests/stdlib/test_comprehension_vec.spr`) and `vec_each` an order test; each renamed function's
 existing tests move with it; `sum` gets a `List`, a `Vec` and an empty case; `list.get`
 gets a miss case. The prelude's `index_of` has tests for both containers and a miss.
 

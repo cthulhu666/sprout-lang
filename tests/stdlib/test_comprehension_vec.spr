@@ -1,0 +1,127 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.mutable (MutVec, mutvec_empty, mutvec_push, mutvec_len, mutvec_at)
+
+# `Vec a` as a comprehension source (spec §5.10, docs/iterable-v0.md stage 1a):
+# element `a`, increasing index. The elaboration calls `vec_fold`, so these pin
+# its order, effects, linear results and constant stack.
+
+let nums: Vec Int = [3, 1, 2]
+
+# --- Order, contexts and guards ---------------------------------------------
+
+fn order(v: Vec Int) -> List Int = [x for x in v]
+
+fn squares(v: Vec Int) -> List Int = [x * x for x in v]
+
+fn plus_one(v: Vec Int) -> Vec Int = [x + 1 for x in v]
+
+fn guarded(v: Vec Int) -> List Int = [x for x in v if x > 1 if x != 2]
+
+fn pairs_of(v: Vec (Int, Int)) -> List Int = [a * 10 + b for (a, b) in v]
+
+# --- Nested generators mixing source kinds -----------------------------------
+
+fn range_then_vec(v: Vec Int) -> List (Int, Int) = [(i, x) for i in 1..2, x in v]
+
+fn vec_then_list(v: Vec Int) -> List (Int, String) = [(x, s) for x in v, s in ["a", "b"]]
+
+fn vec_then_vec(v: Vec Int) -> List (Int, Int) = [(x, y) for x in v, y in v if x < y]
+
+fn vec_then_range(v: Vec Int) -> List (Int, Int) = [(x, j) for x in v, j in 1..x]
+
+# --- Effects ------------------------------------------------------------------
+
+fn record(log: MutVec Int, x: Int) -> Int !{IO} =
+  do
+    _ <- mutvec_push(log, x)
+    x * 10
+
+fn logged(log: MutVec Int, v: Vec Int) -> List Int !{IO} =
+  [record(log, x) for x in v]
+
+fn record_source(counter: MutVec Int, v: Vec Int) -> Vec Int !{IO} =
+  do
+    _ <- mutvec_push(counter, 1)
+    v
+
+fn inner_source_once_per_outer(counter: MutVec Int, v: Vec Int) -> List (Int, Int) !{IO} =
+  [(i, x) for i in 1..3, x in record_source(counter, v)]
+
+# --- Unsolved element type ----------------------------------------------------
+
+fn from_empty_vec() -> List Int = [x for x in vec_empty()]
+
+# --- Stack: the walk is a self tail call ---------------------------------------
+
+fn large_vec_comprehension() -> List Int =
+  let v = vec_from_list([i for i in 1..100000])
+  in [x + 1 for x in v]
+
+# --- `vec_fold` itself ----------------------------------------------------------
+
+fn add(acc: Int, x: Int) -> Int = acc + x
+
+fn fold_pure(v: Vec Int) -> Int = vec_fold(add, 0, v)
+
+fn fold_effectful(log: MutVec Int, v: Vec Int) -> Int !{IO} =
+  vec_fold(\ (acc, x) -> acc + record(log, x), 0, v)
+
+fn fold_as_value(v: Vec Int) -> Int =
+  let f = vec_fold
+  in f(add, 100, v)
+
+fn fold_passed(fold: (local Int -> Int -> Int) -> Int -> Vec Int -> Int, v: Vec Int) -> Int =
+  fold(\ (acc, x) -> acc * 10 + x, 0, v)
+
+fn main() -> Unit !{IO} =
+  do
+    log <- mutvec_empty()
+    logged_result <- logged(log, nums)
+    log_len <- mutvec_len(log)
+    first_logged <- mutvec_at(log, 0)
+    last_logged <- mutvec_at(log, 2)
+
+    counter <- mutvec_empty()
+    inner_result <- inner_source_once_per_outer(counter, [7, 8])
+    inner_calls <- mutvec_len(counter)
+
+    fold_log <- mutvec_empty()
+    folded <- fold_effectful(fold_log, nums)
+    fold_log_first <- mutvec_at(fold_log, 0)
+
+    run_suite("comprehension over a Vec", [
+      check_eq("elements in increasing index order", order(nums), [3, 1, 2]),
+      check_eq("element expression", squares(nums), [9, 1, 4]),
+      check_eq("empty Vec", order(vec_empty()), []),
+      check_eq("Vec source in a Vec context", vec_to_list(plus_one(nums)), [4, 2, 3]),
+      check_eq("guards", guarded([1, 2, 3, 4]), [3, 4]),
+      check_eq("irrefutable tuple pattern", pairs_of([(1, 2), (3, 4)]), [12, 34]),
+
+      check_eq("range outer, Vec inner", range_then_vec(nums),
+        [(1, 3), (1, 1), (1, 2), (2, 3), (2, 1), (2, 2)]),
+      check_eq("Vec outer, List inner", vec_then_list(nums),
+        [(3, "a"), (3, "b"), (1, "a"), (1, "b"), (2, "a"), (2, "b")]),
+      check_eq("Vec outer, Vec inner, inner guard-free", vec_then_vec(nums),
+        [(1, 3), (1, 2), (2, 3)]),
+      check_eq("Vec outer, range inner", vec_then_range([2, 3]),
+        [(2, 1), (2, 2), (3, 1), (3, 2), (3, 3)]),
+
+      check_eq("effectful element result", logged_result, [30, 10, 20]),
+      check_eq("effectful element runs once per element", log_len, 3),
+      check_eq("effectful element runs in index order, first", first_logged, 3),
+      check_eq("effectful element runs in index order, last", last_logged, 2),
+      check_eq("effectful inner Vec source result", inner_result,
+        [(1, 7), (1, 8), (2, 7), (2, 8), (3, 7), (3, 8)]),
+      check_eq("effectful inner Vec source evaluated once per outer element", inner_calls, 3),
+
+      check_eq("head-known source with unsolved element", from_empty_vec(), []),
+
+      check_eq("100k-element Vec comprehension completes in O(1) stack",
+        list_length(large_vec_comprehension()), 100000),
+
+      check_eq("vec_fold, pure step", fold_pure(nums), 6),
+      check_eq("vec_fold, effectful step", folded, 60),
+      check_eq("vec_fold, effectful step runs in order", fold_log_first, 3),
+      check_eq("vec_fold as a value", fold_as_value(nums), 106),
+      check_eq("vec_fold passed to a function", fold_passed(vec_fold, nums), 312)
+    ])

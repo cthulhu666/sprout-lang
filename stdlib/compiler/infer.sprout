@@ -8136,6 +8136,7 @@ type CompCheck =
 type CompKind =
   | KindList
   | KindIntRange
+  | KindVec
 
 # A generator's binder does not scope over its own source
 # (docs/list-comprehensions-v0.md D2, §6) — `src` is checked in the CURRENT
@@ -8303,6 +8304,7 @@ fn comp_fold_name(kinds: List CompKind) -> String =
   match kinds with
   | Nil -> panic("infer.comp_fold_name: no generator kind for this level (internal error)")
   | [KindIntRange | _] -> "range_fold"
+  | [KindVec | _] -> "vec_fold"
   | _ -> "list_fold"
 
 fn comp_kinds_tail(kinds: List CompKind) -> List CompKind =
@@ -8350,16 +8352,19 @@ fn refutable_generator_message(w: String) -> String =
   "a generator pattern must be irrefutable, and this one does not match `" ++ w ++
   "`. To drop non-matching elements, say so with list_filter_map before the comprehension"
 
-# The closed generator set (docs/list-comprehensions-v0.md D2): List and
-# IntRange only. Anything else — including a still-unresolved type
-# variable — is an error, never a default.
+# The closed generator set (docs/list-comprehensions-v0.md D2, docs/iterable-v0.md):
+# List, IntRange and Vec. Anything else — including a still-unresolved type
+# variable — is an error, never a default. A source is known once its head
+# constructor is solved, whatever its arguments.
 fn resolve_comprehension_source(src_ty: types.Type, src_expr: ast.Expr) -> Result String (types.Type, CompKind) =
   match src_ty with
   | types.TApp base arg ->
       match base with
       | types.TConst id ->
-          if types.type_id_name(id) == "List" then Ok((arg, KindList))
-          else Err(unsupported_source_message(src_ty, src_expr))
+          let name = types.type_id_name(id)
+          in if name == "List" then Ok((arg, KindList))
+             else if name == "Vec" then Ok((arg, KindVec))
+             else Err(unsupported_source_message(src_ty, src_expr))
       | _ -> Err(unsupported_source_message(src_ty, src_expr))
   | types.TConst id ->
       if types.type_id_name(id) == "IntRange" then Ok((types.type_int(), KindIntRange))
@@ -8372,30 +8377,13 @@ fn comprehension_source_display(src_expr: ast.Expr) -> String =
   | ast.VarExpr name _ -> "`" ++ name ++ "`"
   | _ -> "the source"
 
-fn comprehension_source_arg_text(src_expr: ast.Expr) -> String =
-  match src_expr with
-  | ast.VarExpr name _ -> name
-  | _ -> "…"
-
-fn vec_conversion_hint(src_ty: types.Type, src_expr: ast.Expr) -> String =
-  match src_ty with
-  | types.TApp base _ ->
-      match base with
-      | types.TConst id ->
-          if types.type_id_name(id) == "Vec"
-          then " — convert with `vec_to_list(" ++ comprehension_source_arg_text(src_expr) ++ ")`"
-          else ""
-      | _ -> ""
-  | _ -> ""
-
 fn unsupported_source_message(src_ty: types.Type, src_expr: ast.Expr) -> String =
-  "a comprehension generator ranges over a `List` or an `IntRange`; " ++
-  comprehension_source_display(src_expr) ++ " is a `" ++ types.type_to_string(src_ty) ++ "`" ++
-  vec_conversion_hint(src_ty, src_expr)
+  "a comprehension generator ranges over a `List`, an `IntRange` or a `Vec`; " ++
+  comprehension_source_display(src_expr) ++ " is a `" ++ types.type_to_string(src_ty) ++ "`"
 
 fn undetermined_source_message(src_expr: ast.Expr) -> String =
   "cannot tell what " ++ comprehension_source_display(src_expr) ++
-  " ranges over; a comprehension generator needs a known `List` or `IntRange` type — annotate the parameter"
+  " ranges over; a comprehension generator needs a known `List`, `IntRange` or `Vec` type — annotate the parameter"
 
 # ---------------------------------------------------------------------------
 # Program-level typechecking

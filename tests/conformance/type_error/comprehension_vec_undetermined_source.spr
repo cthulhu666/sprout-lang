@@ -1,0 +1,8 @@
+module main
+
+# The source's head constructor must be solved: an unsolved source is an error
+# even when the program also uses it as a `Vec` elsewhere.
+fn f(xs) = [x for x in xs]
+
+fn main() -> Unit !{IO} =
+  list_each(\y -> print(int_to_string(y)), f(vec_from_list([1, 2, 3])))

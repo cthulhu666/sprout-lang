@@ -1,0 +1,7 @@
+module main
+
+# A `Vec a` source under `where linear a`: `vec_fold` has no `linear a`, and the
+# diagnostic must name the generator the user wrote, not `vec_fold`.
+fn firsts(v: Vec a) -> List a where linear a = [x for x in v]
+
+fn main() -> Unit !{IO} = print(to_string(list_length(firsts([1, 2]))))

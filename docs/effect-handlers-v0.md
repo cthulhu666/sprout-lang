@@ -417,7 +417,7 @@ a perform (§7) stays so that a missed channel fails loudly.
 - An `!{e}` parameter passed on into a pure or `!{IO}` slot:
   `fn h(f: Unit -> Unit !{e}) -> Unit !{e} = run_io(f)`, with `run_io(g: Unit -> Unit !{IO})`. The
   `!{IO}` form is sound today for the reason `io_apply` is; the pure form launders today
-  (`vec_fold(step, …)` inside an `!{e}` instance method,
+  (`vec_fold_while(step, …)` inside an `!{e}` instance method,
   `tests/stdlib/test_effect_polymorphic_class_method.spr`).
 - `fn go(f, x) = f(x)` — an unannotated parameter. Its effect variable is a binding-group
   placeholder, kept out of the binder list like the type placeholders, and nothing quantifies or
