@@ -64,8 +64,8 @@ The choice is permanent: stage 2 cannot change what `[c for c in text]` yields.
 
 ## 4. Plan
 
-**Prerequisite, its own PR:** add `where linear b` to `range_fold` (§5.2 item 1). It fixes
-a bug in today's set and needs no new source.
+**Prerequisite, its own PR (#1060):** add `where linear b` to `range_fold` (§5.2 item 1).
+It fixes a bug in today's set and needs no new source.
 
 **Stage 1** adds `Vec a` (element `a`) and `String` (element `Char`) to the closed set.
 Each gets a direct fold in the prelude, as `List` and `IntRange` have, and the compiler gains
@@ -330,7 +330,7 @@ over user types, or generic functions over `Element s`, are needed. Under either
 
 ## 10. Related open work
 
-- `BACKLOG.md`: the range comprehension linearity bug (§4 prerequisite); `vec_fold` effects;
+- `BACKLOG.md`: `vec_fold` effects;
   effect-polymorphic `Foldable` steps; `IntRange` lacking `Foldable`; the table builder that
   needs `range_fold` with `where linear b`.
 - [Laziness survey §6.4](laziness-v0.md#64-lazy-pipelines): push vs pull traversal.

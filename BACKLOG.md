@@ -1133,10 +1133,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   Stage 1a: `Vec`, with an effectful `vec_fold`. Stage 1b: `String` (scalar values), blocked on
   one home for UTF-8 decoding (prelude layering). Stage 2, user-defined sources, must keep stage 1
   programs working (§6 contract). `docs/iterable-v0.md`.
-- [ ] `P2` **A range comprehension cannot build linear values.** `[File(k) for k in range_up(1, n)]`
-  is rejected because `range_fold` lacks `where linear b`; the same over a `List` compiles. Spec
-  §5.10 does not limit this to lists. Add the bound to `range_fold` and `range_fold_go`; a
-  prerequisite of `docs/iterable-v0.md` (§4).
 - [ ] `P3` **The compiler keeps a private `dict_get_or_default`.** `bundler.sprout` renamed its
   `(key, dict, default)` helper when the prelude gained `dict_get_or(key, fallback, dict)`; its 13
   call sites can use the prelude function once the arguments are reordered.
