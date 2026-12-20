@@ -1112,8 +1112,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   input?
 - [ ] `P3` **No fast pure table whose entries read earlier entries.** Coin Change's DP built by a
   `vec_append` fold is quadratic (4.7 s at 1e5); only `LinVec` with explicit recursion is fast,
-  and `range_fold` has no `where linear b`, so it cannot drive one. Options: add the bound to
-  `range_fold`, or a `vec_build(n, f)` builder.
+  and `range_fold` now accepts a linear accumulator but is unmeasured as a driver for one. Open:
+  does `range_fold` over a `LinVec` suffice, or is a `vec_build(n, f)` builder still needed?
 - [ ] `P2` **An out-of-range write does one of four things.** `vec_set` returns an unchanged copy
   (runtime `vector_set`) and says so nowhere; `mutmatrix_set` does nothing; `mutvec_set` and
   `linvec.set` trap; `mutvec_insert` returns `Bool`. An off-by-one in `vec_set` is silent. Pick one
