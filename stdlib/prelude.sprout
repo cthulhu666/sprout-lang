@@ -197,7 +197,7 @@ fn range_to_list_go(current: Int, end_value: Int, step: Int, acc: List Int) -> L
 export fn range_to_list(value: IntRange) -> List Int =
   range_to_list_go(range_start(value), range_end(value), range_step(value), Nil)
 
-fn range_fold_go(current: Int, end_value: Int, by: Int, acc: b, step: local b -> Int -> b !{e}) -> b !{e} =
+fn range_fold_go(current: Int, end_value: Int, by: Int, acc: b, step: local b -> Int -> b !{e}) -> b !{e} where linear b =
   if range_past_end(current, end_value, by) then acc
   else if range_at_end(current, end_value) then step(acc, current)
   else
@@ -209,7 +209,7 @@ fn range_fold_go(current: Int, end_value: Int, by: Int, acc: b, step: local b ->
 # when the range is empty — `step` is not applied even once. The step's effect row
 # is polymorphic (`!{e}`), so pure callers get `e = {}` and effectful callers may
 # read/write mutable state inside `step`. Data-last: the range is the final argument.
-export fn range_fold(step: local b -> Int -> b !{e}, init: b, r: IntRange) -> b !{e} =
+export fn range_fold(step: local b -> Int -> b !{e}, init: b, r: IntRange) -> b !{e} where linear b =
   range_fold_go(range_start(r), range_end(r), range_step(r), init, step)
 
 fn range_each_go(f: local Int -> Unit !{e}, current: Int, end_value: Int, by: Int) -> Unit !{e} =
