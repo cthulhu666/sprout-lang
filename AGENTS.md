@@ -172,6 +172,23 @@ against a primary source (language reference, spec, or the implementation's sour
 present an unconfirmed row or hedge it with a confidence label. Present this *with* the decision,
 before asking for a call.
 
+**Choosing among options** — before recommending one of several design options, generate them
+widely, check and improve each against §Design invariants, and have a fresh reviewer look at them.
+The `design-decision` plugin, when installed, runs and enforces this.
+
+## Design invariants
+
+Every design option is checked against these. The `design-decision` plugin, when installed, reads
+this heading.
+
+- No silent drop of a linear value: a value the checker counts as consumed is consumed.
+- Failure is a value the caller sees, not a silent loss.
+- No new process abort for a condition a program can meet in normal use.
+- Explicit over implicit; one mechanism per job.
+- Typical workloads of a general-purpose language, not only this repo's programs.
+- Performance: a hot-path cost is measured, not assumed.
+- A cited paper or theorem transfers only when its premises hold in Sprout; check each one.
+
 ## Code and Testing
 
 ### What tests to write
