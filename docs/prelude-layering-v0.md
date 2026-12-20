@@ -143,8 +143,10 @@ entry. Otherwise a grant could rebuild what a seal forbids.
   `sealed_for` does for constructors. It already receives the module name.
 - Stale comments: `prelude_seen_from`, `guard_prelude_value`.
 - Gates: a bundler change. Reseed (DoD #9), then `just dod`. The grant mechanism must be in
-  the committed seed before a `stdlib/compiler/` module uses a grant, since stage 1 is built
-  from the seed.
+  the committed seed before any module in the compiler's import closure uses a grant, since
+  stage 1 is built from the seed. That closure is wider than `stdlib/compiler/`: it holds
+  `stdlib.string` and `stdlib.unicode.utf8`. So migration item 1 lands after a seed that has
+  the mechanism, never in the same commit.
 
 ### 5.3 Migration
 
@@ -152,7 +154,10 @@ Each is a small change after E lands:
 
 1. **UTF-8 arithmetic.** Prelude internals: lead-byte width, scalar assembly from 2–4 bytes,
    and the Table 3-7 second-byte bounds. Granted to `stdlib.unicode.utf8` and
-   `stdlib.compiler.source`. Their local copies are deleted. Each driver keeps its contract:
+   `stdlib.compiler.source`. Their local copies are deleted. The shared lead-byte width covers
+   lead bytes only; what a non-lead byte (128–191, 248 and up) means stays with each caller.
+   `utf8.seq_length` stays exported with its current results (`stdlib.string` and the TUI key
+   decoder call it), now a wrapper. Each driver keeps its contract:
    `decode_at` its `Decoded` results, `decode_codepoint_at` its current acceptance (its leniency
    on leads 192–193 and 245–247 is unreachable for a valid `String`, but is not changed here).
    `string_fold` uses them too. Measure the lexer before and after, since
