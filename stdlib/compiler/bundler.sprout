@@ -168,7 +168,8 @@ type BundleExterns = (private: List PrivateExtern, names: Set String, stdlib_int
 #
 # `unexported` is the prelude's `fn` and `let` names that it does not export. It is
 # built from the declarations, not the value table, which also holds constructors
-# and methods. Empty in the prelude's own context, and when the bundle has none.
+# and methods. Empty in the prelude's own context, and when the bundle has none. A module on
+# `source.prelude_internal_users` sees it without the names granted to that module.
 #
 # `sealed_ctors` maps each constructor of a prelude type declared without `(..)` to that type.
 # A constructor is private to the prelude exactly then (docs/prelude-sealing-v0.md). Empty in
@@ -1473,10 +1474,21 @@ fn no_prelude_names() -> PreludeNames =
 
 # The module at `path` sees its own unexported names and sealed constructors; every other module
 # does not. A module on `source.sealed_ctor_users` loses the seal on the listed type's
-# constructors only: every other sealed constructor, and every unexported name, stays private.
+# constructors only, and one on `source.prelude_internal_users` sees the listed unexported names
+# only: every other sealed constructor and unexported name stays private.
 fn prelude_seen_from(path: String, mod_name: String, stdlib_root: String, names: PreludeNames) -> PreludeNames =
   if path == prelude_path(stdlib_root) then names with (unexported = set_empty(), sealed_ctors = dict_empty())
-  else names with (sealed_ctors = sealed_for(mod_name, names.sealed_ctors))
+  else names with (unexported = unexported_for(mod_name, names.unexported),
+                   sealed_ctors = sealed_for(mod_name, names.sealed_ctors))
+
+# `unexported` without the names `mod_name` is granted. Walks the few grants, not the 122 names, and
+# allocates only for a module that has one.
+fn unexported_for(mod_name: String, unexported: Set String) -> Set String =
+  fold(\ (acc, grant) -> drop_granted(mod_name, acc, grant), unexported, source.prelude_internal_users)
+
+fn drop_granted(mod_name: String, acc: Set String, grant: (String, String)) -> Set String =
+  match grant with
+  | (module, name) -> if module == mod_name then set_remove(name, acc) else acc
 
 # `sealed` without the constructors of the types `mod_name` may write.
 fn sealed_for(mod_name: String, sealed: Dict String String) -> Dict String String =
@@ -2094,7 +2106,9 @@ fn bare_value_name(ctx: ResolveCtx, name: String) -> String =
 # A name that is neither the module's own nor imported is the prelude's, or an extern.
 #
 # An unexported prelude `fn` or `let` is private to the prelude, and so is a constructor of a
-# prelude type declared without `(..)`. The rule binds source text only: every name the
+# prelude type declared without `(..)`. A stdlib module granted a `fn` or `let` by
+# `source.prelude_internal_users` finds it absent from `unexported` (`prelude_seen_from`). The
+# rule binds source text only: every name the
 # compiler writes after bundling (deriving's `eq`/`to_string`/`compare`, `Just`/`Nothing`,
 # `Break`/`Continue`, desugarings) is exported or belongs to an open type. Marked for the
 # reason `guard_canonical` marks.

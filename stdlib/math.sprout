@@ -273,7 +273,7 @@ fn scale_down_pow2(x: Double, n: Int) -> Double =
 export let nan = 0.0 / 0.0
 
 # Detect a Rule-2 NaN: NaN is the only Double not equal to itself (ordered `==`).
-export fn is_nan(x: Double) -> Bool = !(x == x)
+export fn is_nan(x: Double) -> Bool = double_is_nan(x)
 
 # The zero case is not redundant: `-0.0 < 0.0` is FALSE (IEEE compares the two zeros
 # equal), so a plain `if x < 0.0` returned -0.0 unchanged and abs kept the sign it exists
@@ -476,9 +476,6 @@ fn round_to_int(v: Double) -> Int =
 # 2^63, as a bound rather than a literal — the lexer's integer range stops one
 # short of it, and it is not a value any Int can hold.
 let two63 = two64 / 2.0
-
-# Int's minimum, spelled without a literal for the same reason.
-fn min_int() -> Int = 0 - 9223372036854775807 - 1
 
 # An already-integral magnitude in [0, 2^63) to an Int, exactly.
 #

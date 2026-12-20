@@ -79,7 +79,9 @@ module system. The bundler marks the reference (`source.mark_prelude_private`) a
 `infer` reports it, as for a private extern. The set is built from the prelude's
 declarations, since its value table also holds constructors. A top-level or local
 name of the same spelling still shadows. The rule binds source text: names the
-compiler writes after bundling are all exported.
+compiler writes after bundling are all exported. A stdlib module may name an unexported `fn`
+or `let` that `source.prelude_internal_users` grants it, by (module, name)
+(`docs/prelude-layering-v0.md`).
 
 ## 1. Problem statement
 

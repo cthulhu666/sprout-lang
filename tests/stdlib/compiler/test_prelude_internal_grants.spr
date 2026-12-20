@@ -1,0 +1,204 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
+import stdlib.compiler.ast as ast
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.source as source
+import stdlib.fs as fs
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# Every entry of `source.prelude_internal_users` names an unexported prelude `fn` or `let`, and
+# its signature mentions no sealed prelude type (docs/prelude-layering-v0.md §5.1). A grant on a
+# signature with `Dict`, `Set`, `ListBuilder` or `Vec` could rebuild what the seal forbids: the
+# seal hides constructors, and a granted `fn(k, v, l, r) -> Dict k v` is a constructor by another
+# name. Only `stdlib.linvec` may see `Vec`, as for its constructor (`source.may_write_sealed_ctor`).
+#
+# A test, not a bundler check: it reads two static artifacts (the list and the prelude), so it
+# costs no compile time, and the bundler has no per-grant view of the prelude's declarations.
+# `grant_problems` takes the grants and the prelude text, so the checker itself is tested on
+# synthetic input below, as well as on the real list.
+
+# A sealed type is a prelude type declared without `(..)` (docs/prelude-sealing-v0.md). The set
+# is read from the prelude, as the bundler's `sealed_ctors_of` reads it, so a newly sealed type is
+# covered without an edit here. Today: Dict, Set, ListBuilder, Vec.
+fn sealed_type_name(open_types: List String, d: ast.Decl) -> List String =
+  match d with
+  | ast.TypeDecl name _ _ _ _ _ _ -> if list_member(name, open_types) then Nil else [name]
+  | ast.RecordDecl name _ _ _ _ _ _ -> if list_member(name, open_types) then Nil else [name]
+  | ast.WrapDecl name _ _ _ _ _ _ -> if list_member(name, open_types) then Nil else [name]
+  | _ -> Nil
+
+# What a prelude declaration of the granted name offers to check.
+type Signature =
+  | NoDecl
+  | Unannotated
+  | Annotated (List ast.TypeExpr)
+
+fn type_names(te: ast.TypeExpr, acc: List String) -> List String =
+  match te with
+  | ast.TypeName n -> Cons(n, acc)
+  | ast.TypeApply f x -> type_names(x, type_names(f, acc))
+  | ast.TypeArrow p r _ _ -> type_names(r, type_names(p, acc))
+  | ast.TypeThunk r _ -> type_names(r, acc)
+  | ast.TypeEffect inner _ -> type_names(inner, acc)
+  | ast.TupleType items -> list_fold(\ (a, t) -> type_names(t, a), acc, items)
+
+fn mentions_any(names: List String, te: ast.TypeExpr) -> Bool =
+  any(\n -> list_member(n, names), type_names(te, Nil))
+
+# `sealed` plus every `type alias` of the prelude that spells one of them, to a fixed point.
+fn sealed_with_aliases(decls: List ast.Decl, sealed: List String) -> List String =
+  let grown = list_fold(\ (acc, d) -> grow(sealed, acc, d), sealed, decls)
+  in if list_length(grown) == list_length(sealed) then sealed else sealed_with_aliases(decls, grown)
+
+fn grow(sealed: List String, acc: List String, d: ast.Decl) -> List String =
+  match d with
+  | ast.AliasDecl name _ rhs _ ->
+      if mentions_any(sealed, rhs) && !list_member(name, acc) then Cons(name, acc) else acc
+  | _ -> acc
+
+fn param_type(p: ast.Param) -> Maybe ast.TypeExpr =
+  match p with
+  | ast.Param _ te _ -> te
+
+# The types a signature writes. A `let` needs its annotation and a `fn` every parameter and the
+# return type: inference would supply the rest, and this check cannot see what it infers.
+fn signature_of(decls: List ast.Decl, name: String) -> Signature =
+  match find(\d -> declares(name, d), decls) with
+  | Nothing -> NoDecl
+  | Just (ast.FnDecl _ params ret _ _ _ _ _) ->
+      match (list_filter_map(param_type, params), ret) with
+      | (annotated, Just r) ->
+          if list_length(annotated) == list_length(params) then Annotated(Cons(r, annotated)) else Unannotated
+      | (_, Nothing) -> Unannotated
+  | Just (ast.LetDecl _ _ anno _) ->
+      match anno with
+      | Just te -> Annotated([te])
+      | Nothing -> Unannotated
+  | Just _ -> NoDecl
+
+fn declares(name: String, d: ast.Decl) -> Bool =
+  match d with
+  | ast.FnDecl n _ _ _ _ _ _ _ -> n == name
+  | ast.LetDecl n _ _ _ -> n == name
+  | _ -> false
+
+# The sealed types a grant to `module` may not see: `Vec` is `stdlib.linvec`'s alone.
+fn forbidden_for(module: String, sealed: List String) -> List String =
+  list_filter(\t -> !(t == "Vec" && source.may_write_sealed_ctor(module, "Vec")), sealed)
+
+fn grant_problem(decls: List ast.Decl, exported: List String, sealed: List String, grant: (String, String)) -> List String =
+  match grant with
+  | (module, name) ->
+      let label = `(${module}, ${name}): `
+      in if list_member(name, exported) then [label ++ "the prelude exports it, so it is not internal"]
+         else
+           match signature_of(decls, name) with
+           | NoDecl -> [label ++ "no unexported prelude fn or let has this name (stale grant)"]
+           | Unannotated -> [label ++ "its signature is not fully annotated, so a sealed type cannot be ruled out"]
+           | Annotated tes ->
+               let banned = forbidden_for(module, sealed)
+               in if any(\te -> mentions_any(banned, te), tes)
+                  then [label ++ "its signature mentions a sealed prelude type"]
+                  else Nil
+
+# One line per problem; empty when every grant is sound.
+fn grant_problems(grants: List (String, String), prelude_src: String) -> List String =
+  match lexer.tokenize_source(prelude_src) with
+  | Err _ -> ["the prelude does not lex"]
+  | Ok tokens ->
+      match parser.parse_program(tokens) with
+      | Err _ -> ["the prelude does not parse"]
+      | Ok (ast.Program decls _) ->
+          let surface = parser.scan_module_surface(tokens)
+          in problems_in(grants, decls, parser.surface_exported(surface), parser.marked_type_names(tokens))
+
+fn problems_in(grants: List (String, String), decls: List ast.Decl, exported: List String, open_types: List String) -> List String =
+  let sealed = sealed_with_aliases(decls, list_flat_map(\d -> sealed_type_name(open_types, d), decls))
+  in list_flat_map(\g -> grant_problem(decls, exported, sealed, g), grants)
+
+fn stdlib_root() -> String !{IO} =
+  match envvar.read("SPROUT_STDLIB_ROOT") with
+  | Just root -> root
+  | Nothing -> "stdlib"
+
+# A prelude with one declaration of each shape a grant can meet.
+let fake_prelude: String = "export fn exported_one() -> Int = 1
+export type Vec a = | Vec (Vector a)
+export type Dict k v = | DictTip | DictBin Int k v (Dict k v) (Dict k v)
+export wrap Set a = Dict a Unit
+export wrap ListBuilder a = List a
+fn ok_int(x: Int) -> Int = x
+fn ok_maybe(x: Maybe Int) -> List Int = []
+let ok_let: Int = 1
+fn takes_dict(d: Dict String Int) -> Int = 0
+fn returns_set() -> Set Int = Set(dict_empty())
+fn nested_builder(f: Int -> List (ListBuilder Int)) -> Int = 0
+fn in_tuple() -> (Int, Vec Int) = (1, vec_empty())
+fn needs_vec(v: Vec Int) -> Int = 0
+fn bare_return(x: Int) = x
+fn bare_param(x) -> Int = 1
+let bare_let = 1
+type alias Table = Dict String Int
+fn via_alias(t: Table) -> Int = 0
+type alias Plain = List Int
+fn via_plain(t: Plain) -> Int = 0
+type Fresh = | MkFresh Int
+fn takes_fresh(f: Fresh) -> Int = 0
+type Open (..) = | MkOpen Int
+fn takes_open(o: Open) -> Int = 0
+"
+
+fn count(problems: List String) -> Int = list_length(problems)
+
+fn main() -> Unit !{IO} =
+  do
+    t <- new_state()
+    root <- stdlib_root()
+    prelude <- match fs.read_text(root ++ "/prelude.sprout") with
+      | Err msg -> panic("cannot read " ++ msg)
+      | Ok src -> src
+
+    # The real list against the real prelude. Printed in full on failure.
+    assert_eq(t, "every real grant is sound", grant_problems(source.prelude_internal_users, prelude), Nil)
+    assert_true(t, "the list is not empty", list_length(source.prelude_internal_users) > 0)
+    let granted = \g -> list_member(g, source.prelude_internal_users)
+    assert_true(t, "stdlib.math may name min_int", granted(("stdlib.math", "min_int")))
+    assert_true(t, "stdlib.math may name double_is_nan", granted(("stdlib.math", "double_is_nan")))
+    assert_true(t, "stdlib.math has no other grant", !granted(("stdlib.math", "dtree_bin")))
+    assert_true(t, "stdlib.linvec has no grant for min_int", !granted(("stdlib.linvec", "min_int")))
+    assert_true(t, "a grant is per module", !granted(("stdlib.string", "min_int")))
+
+    # The checker, on synthetic grants.
+    let check = \g -> grant_problems([g], fake_prelude)
+    assert_eq(t, "an unexported Int fn is sound", check(("stdlib.m", "ok_int")), Nil)
+    assert_eq(t, "an unexported fn over Maybe and List is sound", check(("stdlib.m", "ok_maybe")), Nil)
+    assert_eq(t, "an annotated let is sound", check(("stdlib.m", "ok_let")), Nil)
+    assert_eq(t, "an alias of a plain type is sound", check(("stdlib.m", "via_plain")), Nil)
+    assert_eq(t, "Vec is sound for stdlib.linvec", check(("stdlib.linvec", "needs_vec")), Nil)
+    assert_eq(t, "Vec in a tuple is sound for stdlib.linvec", check(("stdlib.linvec", "in_tuple")), Nil)
+
+    assert_eq(t, "an exported name is refused", count(check(("stdlib.m", "exported_one"))), 1)
+    assert_eq(t, "a missing name is refused", count(check(("stdlib.m", "no_such_fn"))), 1)
+    assert_eq(t, "a constructor name is refused", count(check(("stdlib.m", "Just"))), 1)
+    assert_eq(t, "Dict in a parameter is refused", count(check(("stdlib.m", "takes_dict"))), 1)
+    assert_eq(t, "Set in a return type is refused", count(check(("stdlib.m", "returns_set"))), 1)
+    assert_eq(t, "ListBuilder under an arrow and a List is refused", count(check(("stdlib.m", "nested_builder"))), 1)
+    assert_eq(t, "Vec in a tuple is refused for another module", count(check(("stdlib.m", "in_tuple"))), 1)
+    assert_eq(t, "Vec is refused for another module", count(check(("stdlib.m", "needs_vec"))), 1)
+    assert_eq(t, "Dict is refused for stdlib.linvec", count(check(("stdlib.linvec", "takes_dict"))), 1)
+    assert_eq(t, "an alias of Dict is refused", count(check(("stdlib.m", "via_alias"))), 1)
+    assert_eq(t, "a type declared without (..) is sealed", count(check(("stdlib.m", "takes_fresh"))), 1)
+    assert_eq(t, "a type declared with (..) is not sealed", check(("stdlib.m", "takes_open")), Nil)
+    assert_eq(t, "a fn with no return annotation is refused", count(check(("stdlib.m", "bare_return"))), 1)
+    assert_eq(t, "a fn with an unannotated parameter is refused", count(check(("stdlib.m", "bare_param"))), 1)
+    assert_eq(t, "a let with no annotation is refused", count(check(("stdlib.m", "bare_let"))), 1)
+
+    # Each grant is judged alone: two bad ones are two problems, a good one adds none.
+    assert_eq(t, "problems add up per grant",
+      count(grant_problems([("stdlib.m", "ok_int"), ("stdlib.m", "takes_dict"), ("stdlib.m", "no_such_fn")], fake_prelude)), 2)
+    assert_true(t, "a problem names the module and the name",
+      any(\p -> string.contains("(stdlib.m, takes_dict)", p), check(("stdlib.m", "takes_dict"))))
+    summary(t)

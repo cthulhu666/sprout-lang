@@ -64,7 +64,9 @@ the prelude (decided, ordmap-v0 §10). Trusted access goes by **name**, never by
 3. **Bundler.** A new `PreludeNames.sealed_ctors: Set`: the constructors of every prelude type
    absent from the prelude's `ctor_types` (already parsed, bundler.sprout:921, unused).
    `guard_prelude_value` (:1893) and `qualify_var` (:1848, dotted heads) check it beside
-   `unexported`, which is left exactly as it is. Inside the prelude the set is empty, as
+   `unexported`, which this design leaves as it is. (Later, `source.prelude_internal_users`
+   removes granted names from `unexported` per module, as `sealed_for` does for constructors:
+   `docs/prelude-layering-v0.md`.) Inside the prelude the set is empty, as
    `prelude_seen_from` (:1375) does for `unexported`.
 4. **Named exemption.** `source.sealed_ctor_users = [("stdlib.linvec", "Vec")]`, a list of
    (module, type) pairs next to `unsafe_pure_users` (source.sprout:316) and protected the same
@@ -106,7 +108,8 @@ the prelude (decided, ordmap-v0 §10). Trusted access goes by **name**, never by
   entry file and from a named module; `prelude.Vec(…)` as a value and as a pattern; the §1
   `steal_raw`/`forge` program.
 - Exemption width: `stdlib.linvec` compiles and its tests pass; a module on the list still gets
-  `` `min_int` is private to the prelude``, and still gets the sealed message for `Dict`, `Set`
+  `` `min_int` is private to the prelude`` (unless `source.prelude_internal_users` grants it that
+  name, which `stdlib.linvec` is not), and still gets the sealed message for `Dict`, `Set`
   and `ListBuilder` (the exemption is per type); a stdlib module *not* on the list is rejected.
 - Shadowing: a user module declaring or importing its own `Vec`/`Bin` constructor resolves to it.
 - Type position: `prelude.Vec Int` and `Dict String Int` as types still check.

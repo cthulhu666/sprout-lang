@@ -1,0 +1,26 @@
+import stdlib.test (TestCase, check_true, run_suite)
+import stdlib.math (nan, is_nan, to_int)
+
+# `is_nan` shares its body with the prelude's private `double_is_nan` (a grant in
+# `source.prelude_internal_users`). NaN is the only Double that is not equal to itself.
+# `to_int` answers the Int minimum through the prelude's `min_int`.
+
+fn inf() -> Double = 1.0 / 0.0
+
+# 2^63 built by multiplication: the lexer rejects the literal.
+let two63 = 4294967296.0 * 2147483648.0
+
+fn main() -> Unit !{IO} =
+  run_suite("math_is_nan", [
+    check_true("nan is NaN", is_nan(nan)),
+    check_true("0.0 / 0.0 is NaN", is_nan(0.0 / 0.0)),
+    check_true("inf - inf is NaN", is_nan(inf() - inf())),
+    check_false_nan("inf is not NaN", inf()),
+    check_false_nan("-inf is not NaN", -inf()),
+    check_false_nan("0.0 is not NaN", 0.0),
+    check_false_nan("-0.0 is not NaN", -0.0),
+    check_false_nan("1.5 is not NaN", 1.5),
+    check_true("to_int(-2^63) is Just INT_MIN", to_int(0.0 - two63) == Just(0 - 9223372036854775807 - 1))
+  ])
+
+fn check_false_nan(label: String, x: Double) -> TestCase = check_true(label, !is_nan(x))

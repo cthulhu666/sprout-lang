@@ -140,7 +140,9 @@ head (spec §3.1), and `vec` is a parameter name at 47 sites across the four rep
 `vec.slice(…)` inside any of those functions would read the local. `vector` names no parameter.
 
 The prelude cannot import (`no-prelude-core-v0.md`) and a module cannot call a private prelude
-function (spec §3.1), so a function the prelude uses internally keeps a private copy there.
+function (spec §3.1) unless `source.prelude_internal_users` grants it that name
+(`prelude-layering-v0.md`). So a function the prelude shares with a stdlib module is a grant, not a
+copy; a function only the prelude uses stays private there.
 
 **R3. One verb, one meaning.** `append` joins two values of one type. Adding one element to a
 sequence is `push` (as `linvec.push` and `mutvec_push` already are) or `prepend`. Size is

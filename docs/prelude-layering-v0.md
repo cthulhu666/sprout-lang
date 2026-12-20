@@ -1,8 +1,9 @@
 # Sharing prelude code with the standard library (proposal)
 
-Status: **proposal, 2026-12-20.** Unblocks `String` comprehension sources
-(`docs/iterable-v0.md` §5.3, PR #1058). Needs design approval. Not specified in v0 today: an
-unexported prelude `fn` or `let` is private to the prelude (spec §3.1).
+Status: **option E approved; mechanism and migration item 2 landed, 2026-12-20.**
+`source.prelude_internal_users` grants `stdlib.math` `min_int` and `double_is_nan` (§5.3 item 2;
+spec §3.1). Migration item 1 (UTF-8 arithmetic) remains, in `BACKLOG.md`. Unblocks `String`
+comprehension sources (`docs/iterable-v0.md` §5.3, PR #1058).
 
 ## 1. Problem
 
@@ -133,12 +134,15 @@ own lists.
 `` `<name>` is private to the prelude``.
 
 **Seal safety:** a granted name's signature mentions no sealed prelude type (`Dict`, `Set`,
-`ListBuilder`; `Vec` except to `stdlib.linvec`). A test in the compiler suite checks every
-entry. Otherwise a grant could rebuild what a seal forbids.
+`ListBuilder`; `Vec` except to `stdlib.linvec`). A test checks every entry
+(`tests/stdlib/compiler/test_prelude_internal_grants.spr`, which parses the prelude, and also
+fails a grant that names no unexported prelude `fn` or `let`). It is a test, not a bundler
+check, because it compares two static files and so costs no compile time. Otherwise a grant
+could rebuild what a seal forbids.
 
 ### 5.2 Compiler
 
-- `source.prelude_internal_users` and a predicate, as `sealed_ctor_users` has.
+- `source.prelude_internal_users`, a list as `sealed_ctor_users` is.
 - `bundler.prelude_seen_from` removes a module's granted names from `unexported`, as
   `sealed_for` does for constructors. It already receives the module name.
 - Stale comments: `prelude_seen_from`, `guard_prelude_value`.

@@ -48,9 +48,9 @@ export type DivByZero (..) =
 
 # INT_MIN, spelled without a decimal literal (the lexer/parser range-checks
 # decimal literals against [0, 2^63-1] outside unary minus; see
-# docs/bigint-v0.md §5.3). Same idiom as stdlib/math.sprout's min_int; that one
-# and stdlib/mutable.sprout's differently-shaped min_int are separate module-
-# local definitions that shadow this one within their own files (as prelude
+# docs/bigint-v0.md §5.3). `stdlib.math` uses this one through a grant in
+# `source.prelude_internal_users`. stdlib/mutable.sprout's differently-shaped min_int is
+# a separate module-local definition that shadows this one within its own file (as prelude
 # names always do — see test_prelude_name_shadowing.spr), not the same binding.
 fn min_int() -> Int = 0 - 9223372036854775807 - 1
 
@@ -1594,9 +1594,9 @@ instance Eq Char
   fn eq(left: Char, right: Char) -> Bool = left == right
 
 # NaN test. `==` on Double lowers to an ORDERED compare (`fcmp oeq`), which is
-# false when either side is NaN, so `!(x == x)` holds exactly for NaN. Duplicated
-# from `stdlib.math.is_nan` rather than imported: the prelude is bundled into
-# every program and cannot import a module that imports it.
+# false when either side is NaN, so `!(x == x)` holds exactly for NaN. Private, and
+# shared with `stdlib.math.is_nan` by a grant in `source.prelude_internal_users`: the
+# prelude cannot import a module that imports it (docs/prelude-layering-v0.md).
 fn double_is_nan(x: Double) -> Bool = !(x == x)
 
 # The only primitive Eq instance that is not `left == right`, and the difference
