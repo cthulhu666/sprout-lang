@@ -1126,10 +1126,12 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `vec_is_empty`, `list.get`/`last`), the moves to
   `stdlib.list` and a new `stdlib.vector`, and the removals. The proposal counted 71 sites testing
   emptiness with `list_length(…) == 0`. Not approved. `docs/collections-surface-v0.md` §6, §8.
-- [ ] `P2` **The prelude cannot share private code with stdlib modules.** Shared helpers become
-  public prelude names or copies (UTF-8 arithmetic in `stdlib.unicode.utf8` and
-  `stdlib.compiler.source`, `math.is_nan`, `math.min_int`). Blocks `String` comprehension sources.
-  Proposal: named grants beside `sealed_ctor_users`, `docs/prelude-layering-v0.md`.
+- [ ] `P2` **UTF-8 scalar arithmetic is copied in two stdlib modules.** Lead-byte width, scalar
+  assembly and Table 3-7 second-byte bounds live in `stdlib.unicode.utf8` (`seq_length`,
+  `cp2`-`cp4`, `second_lo*`/`second_hi*`) and `stdlib.compiler.source` (`decode2`-`decode4`).
+  Move them into the prelude, private, under grants in `source.prelude_internal_users`
+  (`docs/prelude-layering-v0.md` §5.3 item 1); measure the lexer before and after. Blocks
+  `String` comprehension sources (`string_fold`).
 - [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with a
   type mismatch, `Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any
   generic consumer. `docs/stdlib-review-2026-12-02.md` §6.

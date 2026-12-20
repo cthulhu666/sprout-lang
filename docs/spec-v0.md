@@ -312,10 +312,11 @@ What is in scope from every file is asymmetric:
   their constructors are private to the prelude;
 - its externs, which are outside the module system (§ Externs).
 
-An **unexported** prelude `fn` or `let` is private to the prelude. Naming it from any
-other module, bare or as `prelude.<name>`, is an error: `` `<name>` is private to the
-prelude``. A top-level declaration or a local binder of the same name shadows it as
-usual. The rule binds source text only: every name the compiler writes after bundling
+An **unexported** prelude `fn` or `let` is private to the prelude, except that a stdlib
+module listed for that name in the compiler's grant list (`source.prelude_internal_users`,
+(module, name) pairs by module name) may name it. Naming it from any other module, bare or
+as `prelude.<name>`, is an error: `` `<name>` is private to the prelude``. A top-level
+declaration or a local binder of the same name shadows it as usual. The rule binds source text only: every name the compiler writes after bundling
 (deriving's `eq`, `to_string` and `compare`; desugarings) is exported.
 
 A **constructor of a prelude type declared without `(..)`** is private to the prelude in

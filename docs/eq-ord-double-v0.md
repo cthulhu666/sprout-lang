@@ -206,9 +206,9 @@ Consequences, none of them separate decisions:
   list, rather than returning the contamination. It also matches "NaN sorts last",
   which is what `vec_sort` users expect.
 
-As shipped (`stdlib/prelude.sprout`). `double_is_nan` is duplicated from
-`stdlib.math.is_nan` rather than imported: the prelude is bundled into every
-program and cannot import a module that imports it. The `oeq` lowering of `==` is
+As shipped (`stdlib/prelude.sprout`). `double_is_nan` is private to the prelude, and
+`stdlib.math.is_nan` calls it through a grant in `source.prelude_internal_users`
+(`prelude-layering-v0.md`); the prelude cannot import a module that imports it. The `oeq` lowering of `==` is
 what makes `! (x == x)` a correct NaN test — an ordered compare is false when
 either side is NaN.
 

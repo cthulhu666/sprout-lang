@@ -325,6 +325,14 @@ export let sealed_ctor_users: List (String, String) = [("stdlib.linvec", "Vec")]
 export fn may_write_sealed_ctor(module: String, type_name: String) -> Bool =
   list_member((module, type_name), sealed_ctor_users)
 
+# The (module, name) pairs that may name an unexported prelude `fn` or `let`, by module name. Every
+# other module still gets `` `<name>` is private to the prelude``. Adding a pair is a reviewed
+# edit, and a granted name is never public. A granted signature must not mention a sealed prelude
+# type; tests/stdlib/compiler/test_prelude_internal_grants.spr checks every pair, and that each
+# names an unexported prelude fn or let (docs/prelude-layering-v0.md §5).
+export let prelude_internal_users: List (String, String) =
+  [("stdlib.math", "min_int"), ("stdlib.math", "double_is_nan")]
+
 export let unsafe_pure_reserved_message: String =
   "`unsafe_pure` is reserved for selected stdlib modules"
 

@@ -658,6 +658,72 @@ expect_has "sealed prelude: a stdlib module not on the exemption list is refused
   'the constructor `Vec` is private to the prelude: `Vec` is declared without `(..)`' \
   -- "$SEAL_TMP/app_std_sealprobe.spr"
 
+# Named grants: `source.prelude_internal_users` lists (module, name) pairs, by module name, that
+# may name an unexported prelude fn or let (docs/prelude-layering-v0.md §5). The stand-in
+# `stdlib.math` replaces the real one; it holds the grants `min_int` and `double_is_nan`.
+seal_stdlib_module math 'export fn probe() -> Int = min_int()'
+seal_stdlib_app math
+expect_clean "prelude grant: stdlib.math may name its granted \`min_int\`" \
+  "prelude grant: stdlib.math was refused its granted \`min_int\`" \
+  "$SEAL_TMP/app_std_math.spr"
+
+seal_stdlib_module math 'export fn probe() -> Int = if double_is_nan(0.0) then 1 else 0'
+expect_clean "prelude grant: stdlib.math may name its granted \`double_is_nan\`" \
+  "prelude grant: stdlib.math was refused its granted \`double_is_nan\`" \
+  "$SEAL_TMP/app_std_math.spr"
+
+seal_stdlib_module math 'export fn probe() -> Int = prelude.min_int()'
+expect_clean "prelude grant: the grant covers \`prelude.min_int\` too" \
+  "prelude grant: stdlib.math was refused \`prelude.min_int\`" \
+  "$SEAL_TMP/app_std_math.spr"
+
+# A grant is per name: the same module still cannot reach any other internal.
+seal_stdlib_module math 'export fn probe() -> Int =
+  dict_size(dtree_bin(1, 1, dict_empty(), dict_empty()))'
+expect_has "prelude grant: stdlib.math cannot name an ungranted internal" "" \
+  '`dtree_bin` is private to the prelude' \
+  -- "$SEAL_TMP/app_std_math.spr"
+
+seal_stdlib_module math 'export fn probe() -> Int =
+  dict_size(prelude.dtree_bin(1, 1, dict_empty(), dict_empty()))'
+expect_has "prelude grant: stdlib.math cannot reach an ungranted internal as \`prelude.<name>\`" "" \
+  '`dtree_bin` is private to the prelude' \
+  -- "$SEAL_TMP/app_std_math.spr"
+
+# A grant is per module: another stdlib module, an application and a package module are refused.
+seal_stdlib_module sealprobe 'export fn probe() -> Int = min_int()'
+seal_stdlib_app sealprobe
+expect_has "prelude grant: a stdlib module with no grant is refused \`min_int\`" "" \
+  '`min_int` is private to the prelude' \
+  -- "$SEAL_TMP/app_std_sealprobe.spr"
+
+printf 'module main\n\nfn main() -> Unit !{IO} = print(int_to_string(min_int()))\n' > "$SEAL_TMP/app_grant_main.spr"
+expect_has "prelude grant: an application is refused \`min_int\`" "" \
+  '`min_int` is private to the prelude' \
+  -- "$SEAL_TMP/app_grant_main.spr"
+
+seal_module grant_pkg 'export fn probe() -> Int = min_int()'
+expect_has "prelude grant: a package module is refused \`min_int\`" "" \
+  '`min_int` is private to the prelude' \
+  -- --package-root "$SEAL_ROOT" "$SEAL_TMP/app_grant_pkg.spr"
+
+# A granted module's own declaration of the name shadows the prelude's, and `prelude.<name>` still
+# reaches the prelude's. `min_int` is a String here, so each use typechecks only if it resolved
+# as intended.
+seal_stdlib_module math 'fn min_int() -> String = "local"
+
+export fn probe() -> Int = str_len(min_int())'
+expect_clean "prelude grant: a granted module's own \`min_int\` shadows the prelude's" \
+  "prelude grant: the prelude's \`min_int\` won over stdlib.math's own" \
+  "$SEAL_TMP/app_std_math.spr"
+
+seal_stdlib_module math 'fn min_int() -> String = "local"
+
+export fn probe() -> Int = str_len(min_int()) + prelude.min_int()'
+expect_clean "prelude grant: \`prelude.min_int\` still reaches the prelude's past a local one" \
+  "prelude grant: \`prelude.min_int\` did not reach the prelude's" \
+  "$SEAL_TMP/app_std_math.spr"
+
 # Openness is read from the `(..)` on the declaration, not from the export list: the prelude has
 # no importers, so a type it declares `(..)` is open whether or not it is `export`ed, and one
 # declared without it is sealed whatever it exports. Two types are appended to the stand-in

@@ -16,7 +16,13 @@ if [[ -z "$names" ]]; then
   exit 0
 fi
 
-hits=$(sed 's/.*/"&"/' <<<"$names" | grep -nFf - stdlib/compiler/*.sprout || true)
+# `source.prelude_internal_users` names unexported fns on purpose: it is the list of who may reach
+# them, and compares names, it writes none. Its lines are dropped, from the `export let` to the
+# first line that ends in `]`.
+scan=$(awk '/^export let prelude_internal_users/ { skip = 1 }
+  skip { if ($0 ~ /\]$/) skip = 0; next }
+  { print FILENAME ":" FNR ":" $0 }' stdlib/compiler/*.sprout)
+hits=$(grep -Ff <(sed 's/.*/"&"/' <<<"$names") <<<"$scan" || true)
 
 if [[ -n "$hits" ]]; then
   echo "prelude-private-names: FAIL — the compiler names an unexported prelude fn/let:"

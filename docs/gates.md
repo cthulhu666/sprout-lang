@@ -706,7 +706,8 @@ Rejects a string literal in `stdlib/compiler/` that names an unexported prelude 
 bundler rejects such a name in source (spec §3.1), but a name the compiler writes itself after
 bundling never meets that check, so it would reach a private helper silently. The rule holds only
 while every generated name is exported; this keeps it so. Export the helper, or generate a name that
-is exported.
+is exported. The one exempt text is the `source.prelude_internal_users` list, which names the
+helpers it grants and writes none; the script drops that `export let` block before it looks.
 
 ## Stdlib reference — `just stdlib-reference`
 
