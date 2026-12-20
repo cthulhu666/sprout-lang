@@ -1,0 +1,7 @@
+module main
+
+# D3 over a `Vec` source: a refutable generator pattern is rejected, not filtered.
+fn main() -> Unit !{IO} =
+  let ms = vec_from_list([Just(1), Nothing, Just(3)])
+      ys = [x for Just x in ms]
+  in list_each(\y -> print(int_to_string(y)), ys)

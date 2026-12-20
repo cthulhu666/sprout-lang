@@ -8,8 +8,8 @@ that the answer stops being case-by-case.
 
 Sprout's stdlib is inconsistent about effect polymorphism and gives false reasons for it.
 
-`list_fold` and `list_each` carry `!{e}` on their callback. `list_map`, `list_fold_while`,
-`vec_fold`, `Foldable.fold_values` and `Filterable.filter_values` do not. Nothing recorded why, and
+`list_fold`, `vec_fold` and `list_each` carry `!{e}` on their callback (`vec_fold` gained it with
+comprehension `Vec` sources). `list_map`, `list_fold_while`, `vec_fold_while`, `Foldable.fold_values` and `Filterable.filter_values` do not. Nothing recorded why, and
 the two places that tried to explain it are both wrong:
 
 - `docs/filterable-v0.md` §6 attributed it to `BACKLOG` B2 — "a class method that calls itself from

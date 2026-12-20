@@ -414,14 +414,20 @@ fn vec_map_indexed(f: local a -> b, vec: Vec a, index: Int, total: Int, acc: Lis
 export fn vec_map(f: local a -> b, vec: Vec a) -> Vec b =
   vec_map_indexed(f, vec, 0, vec_length(vec), Nil)
 
-fn vec_fold_indexed(f: local b -> a -> b, acc: b, vec: Vec a, index: Int, total: Int) -> b =
+fn vec_fold_indexed(f: local b -> a -> b !{e}, acc: b, vec: Vec a, index: Int, total: Int) -> b !{e} where linear b =
   if index >= total then acc
   else
     match vec_get(index, vec) with
     | Nothing -> acc
-    | Just value -> vec_fold_indexed(f, f(acc, value), vec, index + 1, total)
+    | Just value ->
+        do
+          next <- f(acc, value)
+          vec_fold_indexed(f, next, vec, index + 1, total)
 
-export fn vec_fold(f: local b -> a -> b, init: b, vec: Vec a) -> b =
+# O(n): left fold in increasing index order; `f`'s effect row is polymorphic, as in
+# `list_fold`. The accumulator is used once per step, so it may be linear; the elements
+# stay in the vector, so `a` may not be (`vec_get` copies, see collections-surface-v0 §2).
+export fn vec_fold(f: local b -> a -> b !{e}, init: b, vec: Vec a) -> b !{e} where linear b =
   vec_fold_indexed(f, init, vec, 0, vec_length(vec))
 
 fn vec_fold_while_indexed(step: local b -> a -> b, cond: local b -> Bool, acc: b, vec: Vec a,

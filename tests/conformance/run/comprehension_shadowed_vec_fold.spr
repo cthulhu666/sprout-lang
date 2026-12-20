@@ -1,0 +1,10 @@
+module main
+
+# A comprehension over a `Vec` elaborates into a call to the bare prelude name
+# `vec_fold`. A local with that name is renamed by the bundler, so the
+# elaborated call still reaches the prelude's (docs/prelude-name-identity-v0.md).
+fn shadowed(v: Vec Int) -> List Int =
+  let vec_fold = 5
+  in [x * x for x in v]
+
+fn main() -> Unit !{IO} = print(to_string(shadowed([1, 2, 3])))

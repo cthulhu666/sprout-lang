@@ -1,9 +1,8 @@
 module main
 
 # List comprehensions: docs/list-comprehensions-v0.md, spec 5.10.
-# Once they do, a generator source outside the closed set {List, IntRange}
-# must be rejected and told to convert with `vec_to_list` (design §7 item 1).
+# A generator source outside the closed set {List, IntRange, Vec} is rejected.
 fn main() -> Unit !{IO} =
-  let items = vec_singleton(1)
+  let items = dict_set("a", 1, dict_empty())
       doubled = [x * 2 for x in items]
   in list_each(\d -> print(int_to_string(d)), doubled)

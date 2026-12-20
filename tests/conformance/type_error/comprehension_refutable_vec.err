@@ -1,0 +1,1 @@
+a generator pattern must be irrefutable, and this one does not match `Nothing`

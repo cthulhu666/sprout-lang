@@ -1,1 +1,1 @@
-ranges over a `List` or an `IntRange`
+ranges over a `List`, an `IntRange` or a `Vec`

@@ -16,11 +16,12 @@ Legend:
 
 **Effects**
 
-- [ ] `P2` **`vec_fold` and `vec_fold_while` take only a pure step.** Under rigid effect variables
-  (spec §7 rule 8) an `!{e}` function or instance cannot pass its own callback to them, so it copies
-  the Vec first: `list_fold(step, init, vec_to_list(xs))`, as
-  `tests/stdlib/test_effect_polymorphic_class_method.spr` now does. Give the step `!{e}` and the
-  result `!{e}`, as `list_fold` has; check every prelude `Vec`/`MutVec` traversal for the same gap.
+- [ ] `P2` **`vec_fold_while` takes only a pure step.** Under rigid effect variables (spec §7
+  rule 8) an `!{e}` function or instance cannot pass its own callback to it, so it copies the Vec
+  first: `list_fold(step, init, vec_to_list(xs))`, as
+  `tests/stdlib/test_effect_polymorphic_class_method.spr` does. Give the step `!{e}` and the result
+  `!{e}`, as `vec_fold` and `list_fold` have; check every other prelude `Vec`/`MutVec` traversal
+  for the same gap.
 - [ ] `P3` **The spec does not say a zero-argument call of a non-`()` arrow value is an error.**
   `fn g(h: Int -> Int) -> Int = h()`, or `let p = print_str in p()`: §5.3 checks a value's argument
   count at run time, and §7 rule 9 makes `() -> T` the only type taking none, so the call can

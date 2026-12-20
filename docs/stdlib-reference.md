@@ -55,7 +55,7 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   - `vec_get_or(index, fallback, vec)`
   - `vec_set(index, value, vec)`
   - `vec_map(f, vec)`
-  - `vec_fold(f, init, vec)`
+  - `vec_fold(f, init, vec)` (`f` may perform effects; `init` may be linear)
   - `vec_filter(pred, vec)`
   - `vec_filter_map(f, vec)`
   - `vec_any(pred, vec)`

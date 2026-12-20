@@ -286,10 +286,23 @@ fn comprehension_builds_linears(n: Int) -> Int = close_list([File(k) for k in [1
 # The same over a range source: `range_fold` threads the `List File` accumulator.
 fn range_comprehension_builds_linears(n: Int) -> Int = close_list([File(k) for k in range_up(1, n)])
 
+# The same over a Vec source: `vec_fold` threads the `List File` accumulator. The
+# elements stay in the vector (no `linear a`), so the generator binds an Int.
+fn vec_comprehension_builds_linears(n: Int) -> Int =
+  close_list([File(k) for k in vec_from_list([1, 2, n])])
+
+# Range outer, Vec inner: both folds thread the linear accumulator.
+fn range_vec_comprehension_builds_linears(n: Int) -> Int =
+  close_list([File(i * k) for i in 1..2, k in vec_from_list([1, n])])
+
 fn push_file(acc: List File, i: Int) -> List File = Cons(File(i), acc)
 
 # A direct `range_fold` whose accumulator holds linear values.
 fn range_fold_linear_acc(n: Int) -> Int = close_list(range_fold(push_file, Nil, range_up(1, n)))
+
+# A direct `vec_fold` whose accumulator holds linear values.
+fn vec_fold_linear_acc(n: Int) -> Int =
+  close_list(vec_fold(push_file, Nil, vec_from_list([1, 2, n])))
 
 # A record's phantom marker must be registered before any body is checked, so a
 # function may be written ABOVE the record declaration it depends on.
@@ -341,6 +354,11 @@ fn main() -> Unit !{IO} =
     check_eq("a comprehension may build linear elements", comprehension_builds_linears(20), 23),
     check_eq("a range comprehension may build linear elements",
       range_comprehension_builds_linears(4), 10),
+    check_eq("a Vec comprehension may build linear elements",
+      vec_comprehension_builds_linears(4), 7),
+    check_eq("a range outer, Vec inner comprehension may build linear elements",
+      range_vec_comprehension_builds_linears(3), 12),
     check_eq("range_fold may carry a linear accumulator", range_fold_linear_acc(3), 6),
+    check_eq("vec_fold may carry a linear accumulator", vec_fold_linear_acc(3), 6),
     check_eq("a record's phantom marker precedes its user", record_phantom_before_decl(Slot(id = 21)), 1)
   ])
