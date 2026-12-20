@@ -348,8 +348,8 @@ Costs, stated before approval:
   type-variable arguments; there is no specialisation (`docs/specialisation-v0.md`, blocked).
   `imath.max` is a direct `>=`. Measured in Kadane's loop: ~10× slower, ~6.5 ns more per call
   (`bench/results-2026-10-28-min-max.md`). A hot `Int` loop keeps `imath.max`.
-- **`Char`**: no `Ord Char` yet, so `max('a', 'b')` does not compile though `'a' < 'b'` does
-  (BACKLOG, "No `instance Ord Char`").
+- **`Char`**: the prelude now provides `Ord Char` in Unicode codepoint order, so
+  `max('a', 'b')` returns `'b'`.
 - **Shadowing**: the 9 files that `import stdlib.math.int (max)` or `(min)` keep working; a
   selective import beats the prelude name, as `tests/stdlib/test_string.spr` already shows with
   `find`. They stay `Int`-only.
@@ -467,6 +467,6 @@ The instances may write `match (xs, ys) with`: a match on a tuple literal builds
 - `linvec.from_vec` (in the linvec suite): a write to the copy leaves the source alone.
 
 Failure tests (`tests/conformance/type_error/`): `zip` of a `List` and a `Vec`; `zip` of a
-`MutVec` and `sort` of one (no instance); `max('a', 'b')` while there is no `Ord Char`; and
+`MutVec` and `sort` of one (no instance); and
 `max("a", "b")` under `import stdlib.math.int (max)`, which shows the selective import still
 gives the `Int` one.

@@ -552,9 +552,6 @@ Legend:
   `match u with | C () -> 1 | D -> 2` passes the checker, then errors "nested UnitPattern in
   constructor match not yet supported". Either lower a unit pattern (it always matches) or
   reject it in the checker with a located error.
-- [ ] `P3` **No `instance Ord Char`, though `<` accepts `Char`.** The spec lets the comparison
-  operators take `Char`, but the prelude's `Ord` instances skip it, so `sort` on a `Vec Char`
-  does not compile. Sorting a word's letters goes through codepoints instead. Add the instance.
 - [ ] `P3` **No total Int remainder.** There is no `%`, and `stdlib.math.int.mod` returns
   `Maybe`, so `i - (i / m) * m` is the idiom (LeetCode survey: 3 solutions plus every test-data
   generator). Decide between an operator, behaving as `/` does at zero, and a total named function.

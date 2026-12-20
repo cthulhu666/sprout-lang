@@ -39,6 +39,8 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   the `Nothing`s, `traverse(identity, xs)` is `sequence(xs)`
 - `list_filter(predicate, list) -> List`, `list_filter_map`, `list_partition`
 - `split_ints(s: String) -> List Int`
+- `Char` has `Eq` and `Ord` instances. `compare` orders characters by Unicode codepoint,
+  so `min`, `max`, `sort` (`stdlib.sort`), `Dict` keys and `Set` elements support `Char`.
 - `char_to_string(c: Char) -> String` — a runtime extern, not Sprout source; traps on NUL
   (codepoint 0): a String holds no NUL
 - `codepoint_to_string(codepoint: Int) -> String` — the UTF-8 encoding of one codepoint; traps

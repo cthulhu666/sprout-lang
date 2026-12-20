@@ -1,0 +1,21 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.sort (sort)
+
+fn main() -> Unit !{IO} =
+  let chars = ['😀', 'λ', 'a', '✓', 'λ']
+      ordered = ['a', 'λ', 'λ', '✓', '😀']
+      dict = dict_from_list([('😀', 4), ('λ', 2), ('a', 1), ('✓', 3)])
+  in run_suite("char_ord", [
+    check_eq("compare ascending", compare('a', 'λ'), -1),
+    check_eq("compare descending", compare('😀', '✓'), 1),
+    check_eq("compare equal", compare('λ', 'λ'), 0),
+    check_eq("min", min('λ', 'a'), 'a'),
+    check_eq("max", max('a', 'λ'), 'λ'),
+    check_eq("minimum", minimum(chars), Just('a')),
+    check_eq("maximum", maximum(chars), Just('😀')),
+    check_eq("sort list", sort(chars), ordered),
+    check_eq("sort vec", sort(vec_from_list(chars)), vec_from_list(ordered)),
+    check_eq("dict keys", vec_to_list(dict_keys(dict)), ['a', 'λ', '✓', '😀']),
+    check_eq("dict lookup", dict_get('λ', dict), Just(2)),
+    check_eq("set elements", set_to_list(set_from_list(chars)), ['a', 'λ', '✓', '😀'])
+  ])

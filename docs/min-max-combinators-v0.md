@@ -12,8 +12,8 @@ sequencing question was answered **(1) — land the four on `where Ord k` now,
 > now), and the framing that a total `Ord Double` "is a lie". The second was
 > wrong about Sprout specifically — the `<` operator and the `Ord` class are
 > separate code paths here and neither can reach the other, so the class can be
-> total while the operator stays IEEE. `Ord Char` is still absent, so the row
-> below is otherwise unchanged.
+> total while the operator stays IEEE. `Ord Char` has since landed too, using
+> Unicode codepoint order. The coverage table in §8 records the original design.
 
 ## 1. Problem statement
 
