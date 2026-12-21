@@ -1599,6 +1599,29 @@ instance Eq Char
 # prelude cannot import a module that imports it (docs/prelude-layering-v0.md).
 fn double_is_nan(x: Double) -> Bool = !(x == x)
 
+# UTF-8 scalar arithmetic, shared by `stdlib.unicode.utf8` and `stdlib.compiler.source` through
+# grants in `source.prelude_internal_users` (docs/prelude-layering-v0.md §5.3 item 1). Written as
+# arithmetic, not shifts and masks: a continuation byte contributes 6 bits, one base-64 digit,
+# and the lead byte carries the rest.
+#
+# Byte count of the sequence a lead byte starts. Defined for lead bytes (0-127, 194-244). For a
+# non-lead byte (128-191, 245 and up) the result is unspecified: each caller decides what such a
+# byte means (`utf8.seq_length`, `source.decode_codepoint_at`, `utf8.decode_at`).
+fn utf8_lead_width(b0: Int) -> Int =
+  if b0 < 128 then 1
+  else if b0 < 224 then 2
+  else if b0 < 240 then 3
+  else 4
+
+# The scalar of a 2-, 3- or 4-byte sequence. The caller has checked every byte.
+fn utf8_cp2(b0: Int, b1: Int) -> Int = (b0 - 192) * 64 + (b1 - 128)
+
+fn utf8_cp3(b0: Int, b1: Int, b2: Int) -> Int =
+  (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128)
+
+fn utf8_cp4(b0: Int, b1: Int, b2: Int, b3: Int) -> Int =
+  (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)
+
 # The only primitive Eq instance that is not `left == right`, and the difference
 # is the whole design (docs/eq-ord-double-v0.md).
 #
