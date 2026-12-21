@@ -1129,11 +1129,12 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with a
   type mismatch, `Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any
   generic consumer. `docs/stdlib-review-2026-12-02.md` §6.
-- [ ] `P2` **Comprehensions cannot range over `String`.** Sources are `List`, `IntRange` and
-  `Vec`, so `[c for c in text]` goes through `vec_to_list(string.string_chars(text))`. Stage 1b:
-  `String` (scalar values), now unblocked: the UTF-8 arithmetic is in the prelude.
-  Stage 2, user-defined sources, must keep stage 1 programs working (§6 contract).
-  `docs/iterable-v0.md`.
+- [ ] `P3` **Comprehensions take only four built-in sources.** `List`, `IntRange`, `Vec` and
+  `String` are a closed set in `resolve_comprehension_source`, so a user type needs an adapter to a
+  list. Stage 2 adds user-defined sources: option A, a `Cursor` source kind, or option B, an
+  `Iterable` class with an associated element type. It must accept every stage 1 program with the
+  same result (the §6 contract). Not started; design it when a user type needs it.
+  `docs/iterable-v0.md` §6, §7.
 - [ ] `P3` **The compiler keeps a private `dict_get_or_default`.** `bundler.sprout` renamed its
   `(key, dict, default)` helper when the prelude gained `dict_get_or(key, fallback, dict)`; its 13
   call sites can use the prelude function once the arguments are reordered.

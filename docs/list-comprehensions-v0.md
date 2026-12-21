@@ -95,8 +95,8 @@ which makes D3's diagnostic naming it (§7) do real work beyond the rejection.
 
 **Goals**
 
-- A comprehension form over `List` and `IntRange` sources (`Vec` joined them later:
-  [iterable-v0.md](iterable-v0.md)).
+- A comprehension form over `List` and `IntRange` sources (`Vec` and `String` joined them
+  later: [iterable-v0.md](iterable-v0.md)).
 - Multiple generators, with later generators able to depend on earlier binders.
 - Boolean guards, attached to the generator whose scope they filter.
 - An elaboration that runs in O(1) stack and allocates nothing per outer
@@ -105,8 +105,8 @@ which makes D3's diagnostic naming it (§7) do real work beyond the rejection.
 
 **Non-goals**
 
-- ~~No `Vec` sources in v0~~ — `Vec a` is a source now; see
-  [iterable-v0.md](iterable-v0.md) (stage 1a). The closed set in D2 was designed to be
+- ~~No `Vec` sources in v0~~ — `Vec a` and `String` are sources now; see
+  [iterable-v0.md](iterable-v0.md) (stage 1). The closed set in D2 was designed to be
   widened this way.
 - No pattern generators — see D3. Refutable patterns are **rejected**, not
   filtered.
@@ -278,6 +278,7 @@ then does two things, in order:
 | `List a` | `a` | `list_fold` |
 | `IntRange` | `Int` | `range_fold` |
 | `Vec a` | `a` | `vec_fold` (added after v0: [iterable-v0.md](iterable-v0.md)) |
+| `String` | `Char` | `string_fold` (added after v0: [iterable-v0.md](iterable-v0.md)) |
 | still unsolved | — | positioned error, §7 |
 | anything else | — | positioned error, §7 |
 
@@ -412,7 +413,7 @@ Three alternatives for the *dispatch* (as opposed to its timing) were rejected:
 A closed, enumerated set is consistent with existing Sprout precedent rather than
 ad hoc: spec §5.9 enumerates `Maybe`/`Result` as the only short-circuiting
 families and states outright that the behaviour is not user-extensible. Widening
-the set later (`Vec`, [iterable-v0.md](iterable-v0.md)) is compatible; narrowing it would not be.
+the set later (`Vec` and `String`, [iterable-v0.md](iterable-v0.md)) is compatible; narrowing it would not be.
 
 Nothing the elaboration synthesizes needs dictionaries — `list_fold`,
 `range_fold`, `list_reverse` are plain functions and `Cons`/`Nil` are
@@ -609,7 +610,7 @@ fn squares(n: Int) -> Vec Int = [i * i for i in 1..n]
 Before D8 these two `[…]`-shaped expressions behaved differently in the same
 argument slot, and the second failed with a bare `Type mismatch: Vec vs List`
 naming no remedy — while the comprehension's *source* side emitted
-`— convert with vec_to_list(…)` for the mirror-image case (a `Vec` source is accepted now).
+`— convert with vec_to_list(…)` for the mirror-image case (`Vec` and `String` sources are accepted now).
 
 **Why this is inside the existing rule, not a widening of it.** The
 literal-only boundary exists for a stated soundness reason
@@ -662,7 +663,7 @@ Single generator with a guard:
 ```sprout
 [e for x in src if p]
 
-# elaborates to (FOLD = list_fold | range_fold | vec_fold, per D2):
+# elaborates to (FOLD = list_fold | range_fold | vec_fold | string_fold, per D2):
 list_reverse(FOLD(\ (acc, x) -> if p then Cons(e, acc) else acc, Nil, src))
 ```
 
@@ -738,12 +739,12 @@ Five new diagnostics, all positioned:
 1. **Unsupported source** — the closed set, naming the conversion:
    ```
    3:20: ERROR: check: a comprehension generator ranges over a `List`, an
-   `IntRange` or a `Vec`; `items` is a `Dict String Int`
+   `IntRange`, a `Vec` or a `String`; `items` is a `Dict String Int`
    ```
 2. **Under-determined source** — the type never got solved:
    ```
    3:20: ERROR: check: cannot tell what `xs` ranges over; a comprehension
-   generator needs a known `List`, `IntRange` or `Vec` type — annotate the parameter
+   generator needs a known `List`, `IntRange`, `Vec` or `String` type — annotate the parameter
    ```
 3. **Refutable pattern** — the rejection, the counterexample that proves it, and
    the way to drop elements deliberately (D3):
@@ -818,7 +819,7 @@ comprehension-vs-list-literal disambiguation; comprehension-vs-tail-pattern
 element and source position; a lambda in the element expression; `let … in` as a
 source; the three parse errors in §7.
 
-**Types** — `List` source; `IntRange` source; `Vec` source accepted (now: `tests/stdlib/test_comprehension_vec.spr`; a `Dict` source rejected); unsolved
+**Types** — `List` source; `IntRange` source; `Vec` and `String` sources accepted (now: `tests/stdlib/test_comprehension_vec.spr`, `tests/stdlib/test_comprehension_string.spr`; a `Dict` source rejected); unsolved
 source rejected (`fn f(xs) = [x for x in xs]`); refutable pattern rejected, both
 diagnostic variants; non-`Bool` guard rejected; dependent inner source
 (`b in 1..a`); irrefutable non-variable patterns accepted (tuple, `wrap`,
@@ -895,7 +896,7 @@ there is prospective rather than a retrofit.
   8 that were already missing (`export`, `class`, `instance`, `do`, `in`,
   `extern`, `deriving`, and `for` itself).
 - `BACKLOG.md` — replace V1 Roadmap Candidate 1 with a pointer here; record the
-  deferred `let` qualifier, `Vec` sources (since landed, [iterable-v0.md](iterable-v0.md)), and zip generators from §2. **No**
+  deferred `let` qualifier, `Vec` and `String` sources (since landed, [iterable-v0.md](iterable-v0.md)), and zip generators from §2. **No**
   prelude `rem`/`mod` item: see the correction in D6 — `stdlib.math.int.mod`
   already exists.
 

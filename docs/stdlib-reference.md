@@ -45,6 +45,9 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   (codepoint 0): a String holds no NUL
 - `codepoint_to_string(codepoint: Int) -> String` — the UTF-8 encoding of one codepoint; traps
   outside the Unicode scalar range and on 0
+- `string_fold(step, init, s: String) -> b` — O(bytes) left fold over the Unicode scalar values
+  of `s` as `Char`s, in text order, in one byte walk. `step` may perform effects and `init` may be
+  linear, as in `list_fold`. A comprehension over a `String` calls it
 - `Vec a` plus foundational helpers:
   - `vec_empty()`
   - `vec_singleton(value)`

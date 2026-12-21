@@ -1,0 +1,75 @@
+import stdlib.test (TestState, new_state, assert_true, assert_false, summary)
+import stdlib.process as process
+import stdlib.fs as fs
+import stdlib.fs.path as path
+import stdlib.string as string
+
+# The IR shape of the prelude's `string_fold` (docs/iterable-v0.md §5.2 item 3), through the real
+# driver so the real prelude body is the thing inspected. Its byte reads must lower to the inline
+# unboxed read (`inlines_byte_read` in ast_to_ir): a boxed `Maybe Int` is one heap allocation per
+# byte, the cost `tests/stdlib/test_bytes_byte_at_unboxed.spr` guards against for `bytes_get`.
+# The loop must be a self tail call, so a comprehension over a String runs in constant stack.
+
+let fixture_name: String = "string_fold_ir_fixture.sprout"
+
+let fixture_source: String =
+  `module string_fold_ir_fixture
+
+fn main() -> Unit !{IO} = print(to_string(list_length([c for c in "aé"])))
+`
+
+# Text of the function `name` up to its closing `}`; "" when absent.
+fn fn_text(ir: String, name: String) -> String =
+  let Just start = string.find("define i64 @" ++ name ++ "(", ir) else ""
+      rest = string.slice(start, string.length(ir), ir)
+      Just stop = string.find("\n}", rest) else ""
+  in string.slice(0, stop, rest)
+
+fn has(text: String, needle: String) -> Bool = string.contains(needle, text)
+
+# Compiles the fixture in a fresh temp dir, removed afterwards, so concurrent runs cannot share a
+# file.
+fn emit_ir() -> Maybe String !{IO} =
+  match fs.make_temp_dir("sprout_string_fold_ir_") with
+  | Err _ -> Nothing
+  | Ok dir -> removing(dir, emit_ir_at(path.join(dir, fixture_name)))
+
+fn removing(dir: String, ir: Maybe String) -> Maybe String !{IO} =
+  match fs.remove_dir_all(dir) with
+  | _ -> ir
+
+fn emit_ir_at(fixture_path: String) -> Maybe String !{IO} =
+  match fs.write_text(fixture_path, fixture_source) with
+  | Err _ -> Nothing
+  | Ok _ ->
+      match process.proc_run(["build/compile_driver_bin_stage1", "--emit-ir", "stdlib",
+                              "--package-root", ".", fixture_path]) with
+      | Err _ -> Nothing
+      | Ok r ->
+          if process.proc_ok(r) then
+            match process.proc_stdout_text(r) with
+            | Ok ir -> Just(ir)
+            | Err _ -> Nothing
+          else Nothing
+
+# Every function that reads a byte of the String must read it inline and unboxed.
+fn check_inline_read(state: TestState, name: String, body: String) -> Unit !{IO} =
+  do
+    assert_true(state, name ++ " is emitted", body != "")
+    assert_true(state, name ++ " reads a byte inline", has(body, "load i8"))
+    assert_false(state, name ++ " makes no unboxed-read call",
+                 has(body, "call i128 @str_byte_at_unboxed("))
+    assert_false(state, name ++ " makes no boxed-read call", has(body, "call i64 @str_byte_at("))
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match emit_ir() with
+    | Nothing -> assert_true(state, "fixture compiles through the driver", false)
+    | Just ir ->
+        do
+          check_inline_read(state, "string_fold_go", fn_text(ir, "string_fold_go"))
+          check_inline_read(state, "string_cont_byte", fn_text(ir, "string_cont_byte"))
+          assert_true(state, "string_fold_go loops by a self tail call",
+                      has(fn_text(ir, "string_fold_go"), "tco_loop"))
+    summary(state)

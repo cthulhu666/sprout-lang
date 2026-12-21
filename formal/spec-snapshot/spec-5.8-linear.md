@@ -527,7 +527,7 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
 - `local` is **erased** and is part of the function type, so it is compared
   invariantly at unification.
 - **In the standard library.** The concrete combinators (the prelude's `range_*`, `list_*`,
-  `vec_*`, `result_*`, `when_ok`, `when_error`; `stdlib.mutable`'s `mutvec_*` and
+  `vec_*`, `string_fold`, `result_*`, `when_ok`, `when_error`; `stdlib.mutable`'s `mutvec_*` and
   `mutmatrix_*`; `stdlib.linvec`'s `linvec.accum`; `stdlib.list`'s `map_adjacent`), the
   `Foldable` methods and the generic functions over them (`fold`, `fold_while`, `any`,
   `all`, `find`, `find_index`, `find_map`, `count`, `fold_indexed`, `min_by`, `max_by`), `Zip`'s
@@ -576,8 +576,8 @@ caller keeps a borrowed value and releases it after either outcome.
 - Higher-order linearity beyond the `once` case — a linear binding captured by a
   lambda at an **unannotated** parameter, and **consuming** linear lambda
   parameters, are not yet supported, nor is capturing a **borrowed** value
-  at a parameter that is not `local`. The prelude's concrete `list_*`, `vec_*`, `range_*`
-  and `result_*` combinators and the `Foldable` functions take `local`, so
+  at a parameter that is not `local`. The prelude's concrete `list_*`, `vec_*`, `range_*`,
+  `string_fold` and `result_*` combinators and the `Foldable` functions take `local`, so
   `list_each(\x -> write(conn, x), xs)` lends `conn`; the class methods `map`, `filter`,
   `and_then` and `traverse` do not. Two shapes are no longer deferred: the
   spawn-a-handler server, a move into a one-shot closure, so `stdlib.http_server` runs on

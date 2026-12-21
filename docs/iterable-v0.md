@@ -1,7 +1,7 @@
 # Generic iteration and comprehension sources (proposal)
 
-Status: **stage 1a landed, 2026-12-21.** Stage 1 widens the closed set of comprehension
-sources with `Vec` (1a, landed: #1060, #1062) and `String` (1b, waits on §5.3). Stage 2, a
+Status: **stage 1 landed, 2026-12-21.** Stage 1 widened the closed set of comprehension
+sources with `Vec` (1a: #1060, #1062) and `String` (1b). Stage 2, a
 mechanism for user-defined sources, is chosen later and must not break stage 1 programs (§6).
 Each stage needs design approval. The current language is specified by
 [spec §5.10](spec-v0.md#510-list-comprehensions).
@@ -73,7 +73,7 @@ Each gets a direct fold in the prelude, as `List` and `IntRange` have, and the c
 a source kind. It ships in two parts:
 
 - **1a, `Vec`.** Landed (#1062).
-- **1b, `String`.** Unblocked: the UTF-8 arithmetic is in the prelude (§5.3).
+- **1b, `String`.** Landed: the UTF-8 arithmetic moved into the prelude first (§5.3).
 
 **Stage 2** adds user-defined sources, by one of the mechanisms in §7. It is designed when a
 user type needs it, under the compatibility contract in §6.
@@ -84,7 +84,8 @@ be". Stage 1 is that widening.
 
 ## 5. Stage 1 design
 
-The `Vec` half of §5.4–§5.6 landed in #1062. What remains is the `String` half.
+Both halves of §5.4–§5.6 have landed: `Vec` in #1062 and `String` in 1b. The text below
+is the design as built.
 
 ### 5.1 Semantics
 
@@ -136,7 +137,7 @@ Changes:
    leaves the element in the vector, so a `Vec` walk cannot consume linear elements
    (collections surface §2). Both changes only accept more programs; `Foldable Vec` and
    existing pure callers still fit.
-3. **New prelude `string_fold`** (name provisional):
+3. **Landed (1b).** **New prelude `string_fold`:**
 
    ```sprout
    fn string_fold(step: local b -> Char -> b !{e}, init: b, s: String) -> b !{e} where linear b
@@ -146,11 +147,13 @@ Changes:
    `String` is always valid UTF-8 (spec §4), so it does not revalidate. It never indexes by
    scalar, which rescans the prefix on every read. The byte read must keep the shape
    `inlines_byte_read` (`stdlib/compiler/ast_to_ir.sprout`) lowers to an unboxed read; pin it
-   with an IR test.
+   with an IR test (`tests/stdlib/test_string_fold_ir.spr`). It reads each continuation byte with
+   `str_byte_at` and builds the `Char` with `char_from_codepoint`, the only `Int -> Char`
+   constructor, one extern call that checks the scalar range again.
 
 All three loops must be self tail calls, so §5.10's constant-stack claim stays true.
 
-### 5.3 UTF-8 decoding in the prelude (blocks 1b)
+### 5.3 UTF-8 decoding in the prelude (landed before 1b)
 
 The rewrite emits prelude names, and the prelude has no imports, so `string_fold` cannot
 call `stdlib.unicode.utf8`. Sprout already decodes UTF-8 twice: `utf8.seq_length`,
@@ -222,9 +225,25 @@ pass them unchanged.
 - Stdlib: `string_fold` and `vec_fold` with an effectful step and a linear accumulator;
   `string_fold` in `tests/stdlib/test_local_combinators.spr`; `vec_fold` passed as a value.
 
-Measure time and allocations at doubling sizes, ASCII and multibyte text. For a `String`:
-`[c for c in s]`, `vec_to_list(string.string_chars(s))`, and a single-copy
-`String -> List Char` (§9). For a `Vec`: `[x for x in v]` and `[x for x in vec_to_list(v)]`.
+Measured (2026-12-21, macOS arm64, `-O2`, runtime counters from `SPROUT_DEBUG_ALLOC=1`, input
+built outside the timed region and its allocations subtracted; median of 7 runs, ns per element
+at 1M, 2M, 4M and 8M elements). The single-copy `String -> List Char` row is skipped (§9):
+
+| Workload | Objects, bytes per element | ns per element, 1M / 2M / 4M / 8M |
+|---|---|---|
+| ASCII `[c for c in s]` | 2.00, 64 | 50 / 32 / 43 / 52 |
+| ASCII `vec_to_list(string_chars(s))` | 3.00, 96 | 58 / 62 / 54 / 62 |
+| Mixed 1-4 byte `[c for c in s]` | 2.00, 64 | 36 / 40 / 46 / 41 |
+| Mixed `vec_to_list(string_chars(s))` | 3.00, 96 | 62 / 53 / 59 / 59 |
+| `[x for x in v]`, `Vec Int` | 2.00, 64 | 38 / 29 / 34 / 43 |
+| `[x for x in vec_to_list(v)]` | 3.00, 96 | 46 / 55 / 56 / 55 |
+
+The two objects per element are the reversed accumulator and its final reverse; the bridge adds
+the intermediate list. Allocation is exactly flat in size. Time carries run-to-run noise and a
+mild drift at 4M and 8M elements, which the bridge forms show too, so it is not specific to the
+new folds. Its cause is not isolated; collecting the growing live list is the suspect. A source kind costs one third fewer
+allocations and about 15 to 50 percent less time per element than the adapter it replaces, with no
+per-element growth beyond the list it builds.
 
 Gates: a prelude and compiler change, so the full Definition of Done applies, including
 reseed and golden IR.

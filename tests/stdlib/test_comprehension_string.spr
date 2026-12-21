@@ -1,0 +1,161 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.mutable (MutVec, mutvec_empty, mutvec_push, mutvec_len, mutvec_at)
+import stdlib.string as string
+
+# `String` as a comprehension source (spec §5.10, docs/iterable-v0.md stage 1b):
+# element `Char`, one per Unicode scalar value in text order. The elaboration calls
+# `string_fold`, so these pin its decoding, order, effects and constant stack.
+
+# 'é' is 2 bytes, '€' 3, '🍀' 4.
+let mixed: String = "aé€🍀z"
+
+# 'e' then U+0301 COMBINING ACUTE ACCENT: two scalars, one grapheme.
+let combining: String = "e" ++ codepoint_to_string(769)
+
+# Two regional indicators, one flag: two scalars.
+let flag: String = "🇵🇱"
+
+fn chars(cps: List Int) -> List Char = list_map(\cp -> char_from_codepoint(cp), cps)
+
+# --- Decoding: every UTF-8 width ----------------------------------------------
+
+fn chars_of(s: String) -> List Char = [c for c in s]
+
+fn corpus() -> String = mixed ++ combining ++ flag ++ " wörld ñ 日本語"
+
+# --- Order, contexts and guards ------------------------------------------------
+
+fn as_strings(s: String) -> List String = [char_to_string(c) for c in s]
+
+fn as_vec(s: String) -> Vec Char = [c for c in s]
+
+fn no_spaces(s: String) -> List Char = [c for c in s if c != ' ']
+
+fn guards_chained(s: String) -> List Char = [c for c in s if c != 'a' if c != 'z']
+
+# --- Nested generators mixing source kinds --------------------------------------
+
+fn range_then_string(s: String) -> List (Int, Char) = [(i, c) for i in 1..2, c in s]
+
+fn string_then_list(s: String) -> List (Char, Int) = [(c, n) for c in s, n in [1, 2]]
+
+fn string_then_range(s: String) -> List (Char, Int) = [(c, j) for c in s, j in 1..2]
+
+fn string_then_vec(s: String, v: Vec Int) -> List (Char, Int) = [(c, x) for c in s, x in v]
+
+fn vec_then_string(v: Vec Int, s: String) -> List (Int, Char) = [(x, c) for x in v, c in s]
+
+fn string_then_string(a: String, b: String) -> List String =
+  [char_to_string(x) ++ char_to_string(y) for x in a, y in b if x != y]
+
+fn list_then_string(words: List String) -> List Char = [c for w in words, c in w]
+
+# --- Effects --------------------------------------------------------------------
+
+fn record(log: MutVec Char, c: Char) -> String !{IO} =
+  do
+    _ <- mutvec_push(log, c)
+    char_to_string(c) ++ "!"
+
+fn logged(log: MutVec Char, s: String) -> List String !{IO} =
+  [record(log, c) for c in s]
+
+fn record_source(counter: MutVec Int, s: String) -> String !{IO} =
+  do
+    _ <- mutvec_push(counter, 1)
+    s
+
+fn inner_source_once_per_outer(counter: MutVec Int, s: String) -> List (Int, Char) !{IO} =
+  [(i, c) for i in 1..3, c in record_source(counter, s)]
+
+# --- Stack: the walk is a self tail call ------------------------------------------
+
+fn large_string() -> String = string.repeat(50000, "a€")
+
+fn large_string_comprehension() -> List Char = [c for c in large_string()]
+
+# --- `string_fold` itself ----------------------------------------------------------
+
+fn count_step(acc: Int, c: Char) -> Int = acc + 1
+
+fn fold_pure(s: String) -> Int = string_fold(count_step, 0, s)
+
+fn count_logged(log: MutVec Char, acc: Int, c: Char) -> Int !{IO} =
+  do
+    _ <- mutvec_push(log, c)
+    acc + 1
+
+fn fold_effectful(log: MutVec Char, s: String) -> Int !{IO} =
+  string_fold(\ (acc, c) -> count_logged(log, acc, c), 0, s)
+
+fn fold_as_value(s: String) -> Int =
+  let f = string_fold
+  in f(count_step, 100, s)
+
+fn fold_passed(fold: (local Int -> Char -> Int) -> Int -> String -> Int, s: String) -> Int =
+  fold(\ (acc, c) -> acc * 10 + 1, 0, s)
+
+fn main() -> Unit !{IO} =
+  do
+    log <- mutvec_empty()
+    logged_result <- logged(log, "a€🍀")
+    log_len <- mutvec_len(log)
+    first_logged <- mutvec_at(log, 0)
+    last_logged <- mutvec_at(log, 2)
+
+    counter <- mutvec_empty()
+    inner_result <- inner_source_once_per_outer(counter, "é🍀")
+    inner_calls <- mutvec_len(counter)
+
+    fold_log <- mutvec_empty()
+    folded <- fold_effectful(fold_log, "é🍀")
+    fold_log_first <- mutvec_at(fold_log, 0)
+
+    run_suite("comprehension over a String", [
+      check_eq("empty String", chars_of(""), []),
+      check_eq("ASCII", chars_of("abc"), ['a', 'b', 'c']),
+      check_eq("2-byte scalar", chars_of("é"), chars([233])),
+      check_eq("3-byte scalar", chars_of("€"), chars([8364])),
+      check_eq("4-byte scalar", chars_of("🍀"), chars([127808])),
+      check_eq("mixed widths", chars_of(mixed), chars([97, 233, 8364, 127808, 122])),
+      check_eq("combining sequence gives each scalar", chars_of(combining), chars([101, 769])),
+      check_eq("multi-scalar emoji gives each scalar", chars_of(flag), chars([127477, 127473])),
+      check_eq("equal to vec_to_list(string_chars) over a mixed-width corpus",
+        chars_of(corpus()), vec_to_list(string.string_chars(corpus()))),
+      check_eq("element expression", as_strings("aé🍀"), ["a", "é", "🍀"]),
+      check_eq("String source in a Vec context", vec_to_list(as_vec("aé")), ['a', 'é']),
+      check_eq("guard", no_spaces("a b c"), ['a', 'b', 'c']),
+      check_eq("chained guards", guards_chained(mixed), ['é', '€', '🍀']),
+
+      check_eq("range outer, String inner", range_then_string("é🍀"),
+        [(1, 'é'), (1, '🍀'), (2, 'é'), (2, '🍀')]),
+      check_eq("String outer, List inner", string_then_list("é🍀"),
+        [('é', 1), ('é', 2), ('🍀', 1), ('🍀', 2)]),
+      check_eq("String outer, range inner", string_then_range("a€"),
+        [('a', 1), ('a', 2), ('€', 1), ('€', 2)]),
+      check_eq("String outer, Vec inner", string_then_vec("é€", [7, 8]),
+        [('é', 7), ('é', 8), ('€', 7), ('€', 8)]),
+      check_eq("Vec outer, String inner", vec_then_string([7, 8], "é🍀"),
+        [(7, 'é'), (7, '🍀'), (8, 'é'), (8, '🍀')]),
+      check_eq("String outer, String inner, guard", string_then_string("a€", "€b"),
+        ["a€", "ab", "€b"]),
+      check_eq("List outer, String inner", list_then_string(["a€", "", "🍀"]), ['a', '€', '🍀']),
+
+      check_eq("effectful element result", logged_result, ["a!", "€!", "🍀!"]),
+      check_eq("effectful element runs once per element", log_len, 3),
+      check_eq("effectful element runs in text order, first", first_logged, 'a'),
+      check_eq("effectful element runs in text order, last", last_logged, '🍀'),
+      check_eq("effectful inner String source result", inner_result,
+        [(1, 'é'), (1, '🍀'), (2, 'é'), (2, '🍀'), (3, 'é'), (3, '🍀')]),
+      check_eq("effectful inner String source evaluated once per outer element", inner_calls, 3),
+
+      check_eq("100k-scalar String comprehension completes in O(1) stack",
+        list_length(large_string_comprehension()), 100000),
+
+      check_eq("string_fold, pure step", fold_pure(mixed), 5),
+      check_eq("string_fold, empty String returns init", fold_pure(""), 0),
+      check_eq("string_fold, effectful step", folded, 2),
+      check_eq("string_fold, effectful step runs in text order", fold_log_first, 'é'),
+      check_eq("string_fold as a value", fold_as_value(mixed), 105),
+      check_eq("string_fold passed to a function", fold_passed(string_fold, "é€🍀"), 111)
+    ])
