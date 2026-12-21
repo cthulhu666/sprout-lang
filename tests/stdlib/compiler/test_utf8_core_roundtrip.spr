@@ -1,0 +1,86 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.bytes as bytes
+import stdlib.unicode.utf8 as utf8
+import stdlib.compiler.source as source
+
+# The UTF-8 scalar arithmetic is shared by `stdlib.unicode.utf8` and `stdlib.compiler.source`
+# (docs/prelude-layering-v0.md §5.3 item 1). Characterization: every scalar but NUL (not a String) round-trips through
+# every decoder with the right length, and each caller's reading of a non-lead byte is pinned.
+
+fn expected_len(cp: Int) -> Int =
+  if cp < 128 then 1
+  else if cp < 2048 then 2
+  else if cp < 65536 then 3
+  else 4
+
+fn is_surrogate(cp: Int) -> Bool = cp >= 55296 && cp <= 57343
+
+# True iff `source.decode_codepoint_at` reads `s` as `cp` of `len` bytes.
+fn source_agrees(s: String, cp: Int, len: Int) -> Bool =
+  match source.decode_codepoint_at(s, 0) with
+  | Just (c, next) -> c == cp && next == len
+  | Nothing -> false
+
+fn decode_at_agrees(b: Bytes, cp: Int, len: Int) -> Bool =
+  match utf8.decode_at(b, 0, bytes.length(b)) with
+  | utf8.Valid c n -> c == cp && n == len
+  | _ -> false
+
+# `source.decode_codepoint_at` is Nothing on each continuation byte (128-191) of the sequence.
+fn conts_none(s: String, k: Int, len: Int) -> Bool =
+  if k >= len then true
+  else match source.decode_codepoint_at(s, k) with
+    | Nothing -> conts_none(s, k + 1, len)
+    | Just _ -> false
+
+# True iff every decoder reads the one-scalar String of `cp` back as `cp`.
+fn scalar_ok(cp: Int) -> Bool =
+  let s = utf8.from_codepoints([cp])
+      b = bytes.from_string(s)
+      len = expected_len(cp)
+  in
+    bytes.length(b) == len
+      && source_agrees(s, cp, len)
+      && conts_none(s, 1, len)
+      && utf8.codepoint_at(b, 0) == cp
+      && decode_at_agrees(b, cp, len)
+      && utf8.seq_length(bytes.get_or(0, 0, b)) == len
+
+# Count of scalars in [cp, 1114111], surrogates skipped, that fail `scalar_ok`.
+fn failures_from(cp: Int, acc: Int) -> Int =
+  if cp > 1114111 then acc
+  else if is_surrogate(cp) then failures_from(cp + 1, acc)
+  else failures_from(cp + 1, if scalar_ok(cp) then acc else acc + 1)
+
+# The documented table, written out: 128-191 give 2 and 248 and up give 4.
+fn table_width(b0: Int) -> Int =
+  if b0 < 128 then 1
+  else if b0 < 224 then 2
+  else if b0 < 240 then 3
+  else 4
+
+fn seq_length_mismatches(b0: Int, acc: Int) -> Int =
+  if b0 > 255 then acc
+  else seq_length_mismatches(b0 + 1, if utf8.seq_length(b0) == table_width(b0) then acc else acc + 1)
+
+# A String is valid UTF-8, so a lone byte 128-191 is reached only as a continuation inside a valid
+# scalar (`conts_none` covers every such value). Leads 192, 193 and 245-255 cannot be built.
+fn source_at(s: String, i: Int) -> String =
+  match source.decode_codepoint_at(s, i) with
+  | Nothing -> "none"
+  | Just (c, next) -> "${c}@${next}"
+
+fn main() -> Unit !{IO} =
+  run_suite("utf8 core", [
+    check_eq("every scalar but NUL (not a String) round-trips through every decoder", failures_from(1, 0), 0),
+    check_eq("seq_length matches the table for every byte", seq_length_mismatches(0, 0), 0),
+    check_eq("seq_length 127", utf8.seq_length(127), 1),
+    check_eq("seq_length 128", utf8.seq_length(128), 2),
+    check_eq("seq_length 191", utf8.seq_length(191), 2),
+    check_eq("seq_length 248", utf8.seq_length(248), 4),
+    check_eq("seq_length 255", utf8.seq_length(255), 4),
+    check_eq("decode_codepoint_at: continuation byte is Nothing", source_at("€", 1), "none"),
+    check_eq("decode_codepoint_at: second continuation is Nothing", source_at("€", 2), "none"),
+    check_eq("decode_codepoint_at: past the end is Nothing", source_at("€", 3), "none"),
+    check_eq("decode_codepoint_at: negative offset is Nothing", source_at("€", -1), "none")
+  ])

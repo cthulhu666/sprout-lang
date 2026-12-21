@@ -331,7 +331,11 @@ export fn may_write_sealed_ctor(module: String, type_name: String) -> Bool =
 # type; tests/stdlib/compiler/test_prelude_internal_grants.spr checks every pair, and that each
 # names an unexported prelude fn or let (docs/prelude-layering-v0.md §5).
 export let prelude_internal_users: List (String, String) =
-  [("stdlib.math", "min_int"), ("stdlib.math", "double_is_nan")]
+  [("stdlib.math", "min_int"), ("stdlib.math", "double_is_nan"),
+   ("stdlib.unicode.utf8", "utf8_lead_width"), ("stdlib.unicode.utf8", "utf8_cp2"),
+   ("stdlib.unicode.utf8", "utf8_cp3"), ("stdlib.unicode.utf8", "utf8_cp4"),
+   ("stdlib.compiler.source", "utf8_cp2"), ("stdlib.compiler.source", "utf8_cp3"),
+   ("stdlib.compiler.source", "utf8_cp4")]
 
 export let unsafe_pure_reserved_message: String =
   "`unsafe_pure` is reserved for selected stdlib modules"

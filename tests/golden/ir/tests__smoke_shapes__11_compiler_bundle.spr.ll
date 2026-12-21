@@ -144,15 +144,15 @@ declare void @vector_truncate(i64, i64)
 @.str.21 = private unnamed_addr constant { i64, [53 x i8] } { i64 851978, [53 x i8] c"dict: rotate_right of an empty tree (internal error)\00" }
 @.str.22 = private unnamed_addr constant { i64, [61 x i8] } { i64 983050, [61 x i8] c"dict: double_right without a middle subtree (internal error)\00" }
 @.str.23 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.24 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in / (line 2414, column 39)\00" }
+@.str.24 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in / (line 2437, column 39)\00" }
 @.str.25 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.26 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.27 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2434, column 46)\00" }
-@.str.28 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2435, column 30)\00" }
-@.str.29 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2435, column 40)\00" }
-@.str.30 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2435, column 51)\00" }
-@.str.31 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2435, column 46)\00" }
-@.str.32 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2443, column 58)\00" }
+@.str.27 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2457, column 46)\00" }
+@.str.28 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2458, column 30)\00" }
+@.str.29 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2458, column 40)\00" }
+@.str.30 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2458, column 51)\00" }
+@.str.31 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2458, column 46)\00" }
+@.str.32 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2466, column 58)\00" }
 @.str.33 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.34 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
 @.str.35 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 77, column 23)\00" }
@@ -257,44 +257,44 @@ declare void @vector_truncate(i64, i64)
 @.str.133 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"module \00" }
 @.str.134 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"import \00" }
 @.str.135 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
-@.str.136 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 507, column 29)\00" }
-@.str.137 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 528, column 32)\00" }
+@.str.136 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 511, column 29)\00" }
+@.str.137 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 532, column 32)\00" }
 @.str.138 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.139 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
 @.str.140 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.141 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.142 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 575, column 41)\00" }
-@.str.143 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 575, column 59)\00" }
-@.str.144 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 577, column 41)\00" }
-@.str.145 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 577, column 59)\00" }
-@.str.146 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 578, column 40)\00" }
+@.str.142 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 579, column 41)\00" }
+@.str.143 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 579, column 59)\00" }
+@.str.144 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 581, column 41)\00" }
+@.str.145 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 581, column 59)\00" }
+@.str.146 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 582, column 40)\00" }
 @.str.147 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.148 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.149 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 601, column 18)\00" }
-@.str.150 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 602, column 35)\00" }
+@.str.149 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 605, column 18)\00" }
+@.str.150 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 606, column 35)\00" }
 @.str.151 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0A\00" }
-@.str.152 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 610, column 39)\00" }
-@.str.153 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 610, column 61)\00" }
+@.str.152 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 614, column 39)\00" }
+@.str.153 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 614, column 61)\00" }
 @.str.154 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0A\00" }
-@.str.155 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 617, column 85)\00" }
-@.str.156 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 636, column 33)\00" }
-@.str.157 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 636, column 54)\00" }
-@.str.158 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 638, column 33)\00" }
-@.str.159 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 638, column 75)\00" }
+@.str.155 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 621, column 85)\00" }
+@.str.156 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 640, column 33)\00" }
+@.str.157 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 640, column 54)\00" }
+@.str.158 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 642, column 33)\00" }
+@.str.159 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 642, column 75)\00" }
 @.str.160 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.161 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.162 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 652, column 56)\00" }
+@.str.162 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 656, column 56)\00" }
 @.str.163 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.164 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.165 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 674, column 58)\00" }
-@.str.166 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 674, column 69)\00" }
-@.str.167 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 674, column 79)\00" }
-@.str.168 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 675, column 40)\00" }
-@.str.169 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 675, column 51)\00" }
-@.str.170 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 675, column 69)\00" }
-@.str.171 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 681, column 66)\00" }
-@.str.172 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 681, column 84)\00" }
-@.str.173 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 699, column 71)\00" }
+@.str.165 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 678, column 58)\00" }
+@.str.166 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 678, column 69)\00" }
+@.str.167 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 678, column 79)\00" }
+@.str.168 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 679, column 40)\00" }
+@.str.169 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 679, column 51)\00" }
+@.str.170 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 679, column 69)\00" }
+@.str.171 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 685, column 66)\00" }
+@.str.172 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 685, column 84)\00" }
+@.str.173 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 703, column 71)\00" }
 @.str.174 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"/\00" }
 @.str.175 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"/\00" }
 @.str.176 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 28, column 53)\00" }
@@ -1424,14 +1424,14 @@ declare void @vector_truncate(i64, i64)
 @__sprout_sclo.__sprout_ir_lambda_36 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_36 }
 @.str.1276 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @__sprout_sclo.__sprout_ir_lambda_38 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_38 }
-@.str.1277 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 1736, column 26)\00" }
+@.str.1277 = private unnamed_addr constant { i64, [47 x i8] } { i64 753674, [47 x i8] c"Int overflow in unary - (line 1759, column 26)\00" }
 @.str.1278 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.1279 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@.str.1280 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2434, column 46)\00" }
-@.str.1281 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2435, column 30)\00" }
-@.str.1282 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2435, column 40)\00" }
-@.str.1283 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2435, column 51)\00" }
-@.str.1284 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2435, column 46)\00" }
+@.str.1280 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2457, column 46)\00" }
+@.str.1281 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in + (line 2458, column 30)\00" }
+@.str.1282 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in * (line 2458, column 40)\00" }
+@.str.1283 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2458, column 51)\00" }
+@.str.1284 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2458, column 46)\00" }
 @__sprout_sclo.__sprout_ir_lambda_43 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_43 }
 @.str.1285 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.1286 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
@@ -1780,7 +1780,7 @@ declare void @vector_truncate(i64, i64)
 @.str.1629 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"0123456789abcdef\00" }
 @.str.1630 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"0123456789ABCDEF\00" }
 @.str.1631 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 338, column 50)\00" }
-@.str.1632 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2443, column 58)\00" }
+@.str.1632 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2466, column 58)\00" }
 @__sprout_sclo.__sprout_ir_lambda_46 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_46 }
 @.str.1633 = private unnamed_addr constant { i64, [18 x i8] } { i64 278538, [18 x i8] c"No instances for \00" }
 @.str.1634 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"Instances for \00" }
@@ -1803,79 +1803,93 @@ declare void @vector_truncate(i64, i64)
 @.str.1651 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"min_int\00" }
 @.str.1652 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"stdlib.math\00" }
 @.str.1653 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"double_is_nan\00" }
-@.str.1654 = private unnamed_addr constant { i64, [54 x i8] } { i64 868362, [54 x i8] c"`unsafe_pure` is reserved for selected stdlib modules\00" }
-@.str.1655 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"stdlib.unsafe\00" }
-@.str.1656 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"`unsafe_pure` may be declared only in `\00" }
-@.str.1657 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
-@.str.1658 = private unnamed_addr constant { i64, [50 x i8] } { i64 802826, [50 x i8] c"`unsafe_pure` cannot be exported. Remove `export`\00" }
-@.str.1659 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"double_sqrt\00" }
-@.str.1660 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"stdlib.math\00" }
-@.str.1661 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
-@.str.1662 = private unnamed_addr constant { i64, [28 x i8] } { i64 442378, [28 x i8] c"` may be declared only in `\00" }
-@.str.1663 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
-@.str.1664 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_peek_u8\00" }
-@.str.1665 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_u16\00" }
-@.str.1666 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_u32\00" }
-@.str.1667 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_peek_i8\00" }
-@.str.1668 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_i16\00" }
-@.str.1669 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_i32\00" }
-@.str.1670 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_i64\00" }
-@.str.1671 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_f32\00" }
-@.str.1672 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_f64\00" }
-@.str.1673 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_ptr\00" }
-@.str.1674 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"unsafe_poke_8\00" }
-@.str.1675 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_poke_16\00" }
-@.str.1676 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_poke_32\00" }
-@.str.1677 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_poke_64\00" }
-@.str.1678 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_poke_f32\00" }
-@.str.1679 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_poke_f64\00" }
-@.str.1680 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_poke_ptr\00" }
-@.str.1681 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"unsafe_copy\00" }
-@.str.1682 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"unsafe_fill\00" }
-@.str.1683 = private unnamed_addr constant { i64, [18 x i8] } { i64 278538, [18 x i8] c"unsafe_lend_bytes\00" }
-@.str.1684 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"stdlib.foreign\00" }
-@.str.1685 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
-@.str.1686 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"` cannot be exported. Remove `export`\00" }
-@.str.1687 = private unnamed_addr constant { i64, [70 x i8] } { i64 1130506, [70 x i8] c"`unsafe_pure` takes a lambda literal, as in `unsafe_pure(\5C_ -> body)`\00" }
-@.str.1688 = private unnamed_addr constant { i64, [71 x i8] } { i64 1146890, [71 x i8] c"`unsafe_pure` cannot be used as a value: call it with a lambda literal\00" }
-@.str.1689 = private unnamed_addr constant { i64, [18 x i8] } { i64 278538, [18 x i8] c"@prelude_private:\00" }
-@.str.1690 = private unnamed_addr constant { i64, [11 x i8] } { i64 163850, [11 x i8] c"no_prelude\00" }
-@.str.1691 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"$try\00" }
-@.str.1692 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"$failure\00" }
-@.str.1693 = private unnamed_addr constant { i64, [98 x i8] } { i64 1589258, [98 x i8] c"`try` can only start the right-hand side of a `let`, `where` or `<-` binding, or a `do` statement\00" }
-@.str.1694 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"Nil\00" }
-@.str.1695 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"Cons\00" }
-@.str.1696 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"prelude\00" }
-@.str.1697 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"__cmp_\00" }
-@.str.1698 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"$ph_\00" }
-@.str.1699 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"TemplateLit\00" }
-@.str.1700 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"TemplateInterp\00" }
-@.str.1701 = private unnamed_addr constant { i64, [87 x i8] } { i64 1409034, [87 x i8] c"`(try …)` cannot start a `do` statement; bind its value instead: `let y = (try e).x`\00" }
-@.str.1702 = private unnamed_addr constant { i64, [125 x i8] } { i64 2031626, [125 x i8] c"the operand of `try` must be a name, a field, a call or a parenthesised expression; put this one in parentheses: `try (…)`\00" }
-@.str.1703 = private unnamed_addr constant { i64, [82 x i8] } { i64 1327114, [82 x i8] c"`try` takes no `else` yet. For `let..else` on the value, write `(try e) else …`\00" }
-@.str.1704 = private unnamed_addr constant { i64, [93 x i8] } { i64 1507338, [93 x i8] c"`with` after `try` is reserved. For a record update on the value, write `(try e) with (…)`\00" }
-@.str.1705 = private unnamed_addr constant { i64, [75 x i8] } { i64 1212426, [75 x i8] c"a top-level `let` cannot use `try`: there is no block for a failure to end\00" }
-@.str.1706 = private unnamed_addr constant { i64, [140 x i8] } { i64 2277386, [140 x i8] c"the operand of `handle` must be a name, a field, a call or a parenthesised expression; put this one in parentheses: `handle (…) with …`\00" }
-@.str.1707 = private unnamed_addr constant { i64, [130 x i8] } { i64 2113546, [130 x i8] c"`with (` after the operand of `handle` would read as a record update; parenthesise the update: `handle (e with (…)) with Label`\00" }
-@.str.1708 = private unnamed_addr constant { i64, [115 x i8] } { i64 1867786, [115 x i8] c"a branch of `handle` is `| operation(parameter, …) -> expression`, with an unqualified lower-case operation name\00" }
-@.str.1709 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"|>\00" }
-@.str.1710 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"++\00" }
-@.str.1711 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"+\00" }
-@.str.1712 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"-\00" }
-@.str.1713 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"*\00" }
-@.str.1714 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"/\00" }
-@.str.1715 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"%\00" }
-@.str.1716 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"==\00" }
-@.str.1717 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"!=\00" }
-@.str.1718 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"<\00" }
-@.str.1719 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c">\00" }
-@.str.1720 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"<=\00" }
-@.str.1721 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c">=\00" }
-@.str.1722 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"&&\00" }
-@.str.1723 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"||\00" }
-@.str.1724 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c">>\00" }
-@.str.1725 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"<<\00" }
-@.str.1726 = private unnamed_addr constant { i64, [20 x i8] } { i64 311306, [20 x i8] c"()=,:+-*/<>\5C!{}[]|.\00" }
+@.str.1654 = private unnamed_addr constant { i64, [20 x i8] } { i64 311306, [20 x i8] c"stdlib.unicode.utf8\00" }
+@.str.1655 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"utf8_lead_width\00" }
+@.str.1656 = private unnamed_addr constant { i64, [20 x i8] } { i64 311306, [20 x i8] c"stdlib.unicode.utf8\00" }
+@.str.1657 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"utf8_cp2\00" }
+@.str.1658 = private unnamed_addr constant { i64, [20 x i8] } { i64 311306, [20 x i8] c"stdlib.unicode.utf8\00" }
+@.str.1659 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"utf8_cp3\00" }
+@.str.1660 = private unnamed_addr constant { i64, [20 x i8] } { i64 311306, [20 x i8] c"stdlib.unicode.utf8\00" }
+@.str.1661 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"utf8_cp4\00" }
+@.str.1662 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"stdlib.compiler.source\00" }
+@.str.1663 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"utf8_cp2\00" }
+@.str.1664 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"stdlib.compiler.source\00" }
+@.str.1665 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"utf8_cp3\00" }
+@.str.1666 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"stdlib.compiler.source\00" }
+@.str.1667 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"utf8_cp4\00" }
+@.str.1668 = private unnamed_addr constant { i64, [54 x i8] } { i64 868362, [54 x i8] c"`unsafe_pure` is reserved for selected stdlib modules\00" }
+@.str.1669 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"stdlib.unsafe\00" }
+@.str.1670 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"`unsafe_pure` may be declared only in `\00" }
+@.str.1671 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
+@.str.1672 = private unnamed_addr constant { i64, [50 x i8] } { i64 802826, [50 x i8] c"`unsafe_pure` cannot be exported. Remove `export`\00" }
+@.str.1673 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"double_sqrt\00" }
+@.str.1674 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"stdlib.math\00" }
+@.str.1675 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
+@.str.1676 = private unnamed_addr constant { i64, [28 x i8] } { i64 442378, [28 x i8] c"` may be declared only in `\00" }
+@.str.1677 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
+@.str.1678 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_peek_u8\00" }
+@.str.1679 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_u16\00" }
+@.str.1680 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_u32\00" }
+@.str.1681 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_peek_i8\00" }
+@.str.1682 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_i16\00" }
+@.str.1683 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_i32\00" }
+@.str.1684 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_i64\00" }
+@.str.1685 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_f32\00" }
+@.str.1686 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_f64\00" }
+@.str.1687 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_peek_ptr\00" }
+@.str.1688 = private unnamed_addr constant { i64, [14 x i8] } { i64 213002, [14 x i8] c"unsafe_poke_8\00" }
+@.str.1689 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_poke_16\00" }
+@.str.1690 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_poke_32\00" }
+@.str.1691 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"unsafe_poke_64\00" }
+@.str.1692 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_poke_f32\00" }
+@.str.1693 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_poke_f64\00" }
+@.str.1694 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"unsafe_poke_ptr\00" }
+@.str.1695 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"unsafe_copy\00" }
+@.str.1696 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"unsafe_fill\00" }
+@.str.1697 = private unnamed_addr constant { i64, [18 x i8] } { i64 278538, [18 x i8] c"unsafe_lend_bytes\00" }
+@.str.1698 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"stdlib.foreign\00" }
+@.str.1699 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"`\00" }
+@.str.1700 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"` cannot be exported. Remove `export`\00" }
+@.str.1701 = private unnamed_addr constant { i64, [70 x i8] } { i64 1130506, [70 x i8] c"`unsafe_pure` takes a lambda literal, as in `unsafe_pure(\5C_ -> body)`\00" }
+@.str.1702 = private unnamed_addr constant { i64, [71 x i8] } { i64 1146890, [71 x i8] c"`unsafe_pure` cannot be used as a value: call it with a lambda literal\00" }
+@.str.1703 = private unnamed_addr constant { i64, [18 x i8] } { i64 278538, [18 x i8] c"@prelude_private:\00" }
+@.str.1704 = private unnamed_addr constant { i64, [11 x i8] } { i64 163850, [11 x i8] c"no_prelude\00" }
+@.str.1705 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"$try\00" }
+@.str.1706 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"$failure\00" }
+@.str.1707 = private unnamed_addr constant { i64, [98 x i8] } { i64 1589258, [98 x i8] c"`try` can only start the right-hand side of a `let`, `where` or `<-` binding, or a `do` statement\00" }
+@.str.1708 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"Nil\00" }
+@.str.1709 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"Cons\00" }
+@.str.1710 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"prelude\00" }
+@.str.1711 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"__cmp_\00" }
+@.str.1712 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"$ph_\00" }
+@.str.1713 = private unnamed_addr constant { i64, [12 x i8] } { i64 180234, [12 x i8] c"TemplateLit\00" }
+@.str.1714 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"TemplateInterp\00" }
+@.str.1715 = private unnamed_addr constant { i64, [87 x i8] } { i64 1409034, [87 x i8] c"`(try …)` cannot start a `do` statement; bind its value instead: `let y = (try e).x`\00" }
+@.str.1716 = private unnamed_addr constant { i64, [125 x i8] } { i64 2031626, [125 x i8] c"the operand of `try` must be a name, a field, a call or a parenthesised expression; put this one in parentheses: `try (…)`\00" }
+@.str.1717 = private unnamed_addr constant { i64, [82 x i8] } { i64 1327114, [82 x i8] c"`try` takes no `else` yet. For `let..else` on the value, write `(try e) else …`\00" }
+@.str.1718 = private unnamed_addr constant { i64, [93 x i8] } { i64 1507338, [93 x i8] c"`with` after `try` is reserved. For a record update on the value, write `(try e) with (…)`\00" }
+@.str.1719 = private unnamed_addr constant { i64, [75 x i8] } { i64 1212426, [75 x i8] c"a top-level `let` cannot use `try`: there is no block for a failure to end\00" }
+@.str.1720 = private unnamed_addr constant { i64, [140 x i8] } { i64 2277386, [140 x i8] c"the operand of `handle` must be a name, a field, a call or a parenthesised expression; put this one in parentheses: `handle (…) with …`\00" }
+@.str.1721 = private unnamed_addr constant { i64, [130 x i8] } { i64 2113546, [130 x i8] c"`with (` after the operand of `handle` would read as a record update; parenthesise the update: `handle (e with (…)) with Label`\00" }
+@.str.1722 = private unnamed_addr constant { i64, [115 x i8] } { i64 1867786, [115 x i8] c"a branch of `handle` is `| operation(parameter, …) -> expression`, with an unqualified lower-case operation name\00" }
+@.str.1723 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"|>\00" }
+@.str.1724 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"++\00" }
+@.str.1725 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"+\00" }
+@.str.1726 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"-\00" }
+@.str.1727 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"*\00" }
+@.str.1728 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"/\00" }
+@.str.1729 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"%\00" }
+@.str.1730 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"==\00" }
+@.str.1731 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"!=\00" }
+@.str.1732 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"<\00" }
+@.str.1733 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c">\00" }
+@.str.1734 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"<=\00" }
+@.str.1735 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c">=\00" }
+@.str.1736 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"&&\00" }
+@.str.1737 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"||\00" }
+@.str.1738 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c">>\00" }
+@.str.1739 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"<<\00" }
+@.str.1740 = private unnamed_addr constant { i64, [20 x i8] } { i64 311306, [20 x i8] c"()=,:+-*/<>\5C!{}[]|.\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -98534,11 +98548,11 @@ entry:
   store i64 %t$1, ptr @pow10_exact_unit
   %t$2 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.1636, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
-  %t$264 = alloca i64
-  store i64 %t$3, ptr %t$264
-  %t$265 = call i64 @sprout_gc_push_i64_root(ptr %t$264)
+  %t$306 = alloca i64
+  store i64 %t$3, ptr %t$306
+  %t$307 = call i64 @sprout_gc_push_i64_root(ptr %t$306)
   %t$4 = call i64 @bytes_from_utf8(i64 %t$3)
-  %t$266 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$308 = call i64 @sprout_gc_pop_roots(i64 1)
   store i64 %t$4, ptr @stdlib.bytes.empty_bytes
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_bytes)
   %t$5 = load i64, ptr @stdlib.bytes.empty_bytes
@@ -98564,11 +98578,11 @@ entry:
   %t$15 = load i64, ptr @stdlib.compiler.source.entry_module_prefix
   %t$16 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.1641, i64 0, i32 1, i64 0
   %t$17 = ptrtoint ptr %t$16 to i64
-  %t$267 = alloca i64
-  store i64 %t$17, ptr %t$267
-  %t$268 = call i64 @sprout_gc_push_i64_root(ptr %t$267)
+  %t$309 = alloca i64
+  store i64 %t$17, ptr %t$309
+  %t$310 = call i64 @sprout_gc_push_i64_root(ptr %t$309)
   %t$18 = call i64 @__tc_Semigroup_String_append(i64 %t$15, i64 %t$17)
-  %t$269 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$311 = call i64 @sprout_gc_pop_roots(i64 1)
   store i64 %t$18, ptr @stdlib.compiler.source.entry_main_name
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.entry_main_name)
   %t$19 = getelementptr inbounds { i64, [4 x i8] }, ptr @.str.1642, i64 0, i32 1, i64 0
@@ -98593,900 +98607,1110 @@ entry:
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_name)
   %t$29 = getelementptr inbounds { i64, [14 x i8] }, ptr @.str.1647, i64 0, i32 1, i64 0
   %t$30 = ptrtoint ptr %t$29 to i64
-  %t$270 = alloca i64
-  store i64 %t$30, ptr %t$270
-  %t$271 = call i64 @sprout_gc_push_i64_root(ptr %t$270)
+  %t$312 = alloca i64
+  store i64 %t$30, ptr %t$312
+  %t$313 = call i64 @sprout_gc_push_i64_root(ptr %t$312)
   %t$31 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$272 = alloca i64
-  store i64 %t$31, ptr %t$272
-  %t$273 = call i64 @sprout_gc_push_i64_root(ptr %t$272)
+  %t$314 = alloca i64
+  store i64 %t$31, ptr %t$314
+  %t$315 = call i64 @sprout_gc_push_i64_root(ptr %t$314)
   %t$32 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$32$ptr = inttoptr i64 %t$32 to ptr
   %t$32$f0 = getelementptr i64, ptr %t$32$ptr, i64 0
   store i64 %t$30, ptr %t$32$f0
   %t$32$f1 = getelementptr i64, ptr %t$32$ptr, i64 1
   store i64 %t$31, ptr %t$32$f1
-  %t$274 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$316 = call i64 @sprout_gc_pop_roots(i64 2)
   store i64 %t$32, ptr @stdlib.compiler.source.unsafe_pure_users
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_users)
   %t$33 = getelementptr inbounds { i64, [14 x i8] }, ptr @.str.1648, i64 0, i32 1, i64 0
   %t$34 = ptrtoint ptr %t$33 to i64
   %t$35 = getelementptr inbounds { i64, [4 x i8] }, ptr @.str.1649, i64 0, i32 1, i64 0
   %t$36 = ptrtoint ptr %t$35 to i64
-  %t$275 = alloca i64
-  store i64 %t$34, ptr %t$275
-  %t$276 = call i64 @sprout_gc_push_i64_root(ptr %t$275)
-  %t$277 = alloca i64
-  store i64 %t$36, ptr %t$277
-  %t$278 = call i64 @sprout_gc_push_i64_root(ptr %t$277)
+  %t$317 = alloca i64
+  store i64 %t$34, ptr %t$317
+  %t$318 = call i64 @sprout_gc_push_i64_root(ptr %t$317)
+  %t$319 = alloca i64
+  store i64 %t$36, ptr %t$319
+  %t$320 = call i64 @sprout_gc_push_i64_root(ptr %t$319)
   %t$37 = call i64 @sprout_alloc_tuple_blob(i64 16)
   %t$37$ptr = inttoptr i64 %t$37 to ptr
   %t$37$s0 = getelementptr i64, ptr %t$37$ptr, i64 0
   store i64 %t$34, ptr %t$37$s0
   %t$37$s1 = getelementptr i64, ptr %t$37$ptr, i64 1
   store i64 %t$36, ptr %t$37$s1
-  %t$279 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$280 = alloca i64
-  store i64 %t$37, ptr %t$280
-  %t$281 = call i64 @sprout_gc_push_i64_root(ptr %t$280)
+  %t$321 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$322 = alloca i64
+  store i64 %t$37, ptr %t$322
+  %t$323 = call i64 @sprout_gc_push_i64_root(ptr %t$322)
   %t$38 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$282 = alloca i64
-  store i64 %t$38, ptr %t$282
-  %t$283 = call i64 @sprout_gc_push_i64_root(ptr %t$282)
+  %t$324 = alloca i64
+  store i64 %t$38, ptr %t$324
+  %t$325 = call i64 @sprout_gc_push_i64_root(ptr %t$324)
   %t$39 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$39$ptr = inttoptr i64 %t$39 to ptr
   %t$39$f0 = getelementptr i64, ptr %t$39$ptr, i64 0
   store i64 %t$37, ptr %t$39$f0
   %t$39$f1 = getelementptr i64, ptr %t$39$ptr, i64 1
   store i64 %t$38, ptr %t$39$f1
-  %t$284 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$326 = call i64 @sprout_gc_pop_roots(i64 2)
   store i64 %t$39, ptr @stdlib.compiler.source.sealed_ctor_users
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.sealed_ctor_users)
   %t$40 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1650, i64 0, i32 1, i64 0
   %t$41 = ptrtoint ptr %t$40 to i64
   %t$42 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.1651, i64 0, i32 1, i64 0
   %t$43 = ptrtoint ptr %t$42 to i64
-  %t$285 = alloca i64
-  store i64 %t$41, ptr %t$285
-  %t$286 = call i64 @sprout_gc_push_i64_root(ptr %t$285)
-  %t$287 = alloca i64
-  store i64 %t$43, ptr %t$287
-  %t$288 = call i64 @sprout_gc_push_i64_root(ptr %t$287)
+  %t$327 = alloca i64
+  store i64 %t$41, ptr %t$327
+  %t$328 = call i64 @sprout_gc_push_i64_root(ptr %t$327)
+  %t$329 = alloca i64
+  store i64 %t$43, ptr %t$329
+  %t$330 = call i64 @sprout_gc_push_i64_root(ptr %t$329)
   %t$44 = call i64 @sprout_alloc_tuple_blob(i64 16)
   %t$44$ptr = inttoptr i64 %t$44 to ptr
   %t$44$s0 = getelementptr i64, ptr %t$44$ptr, i64 0
   store i64 %t$41, ptr %t$44$s0
   %t$44$s1 = getelementptr i64, ptr %t$44$ptr, i64 1
   store i64 %t$43, ptr %t$44$s1
-  %t$289 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$331 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$45 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1652, i64 0, i32 1, i64 0
   %t$46 = ptrtoint ptr %t$45 to i64
   %t$47 = getelementptr inbounds { i64, [14 x i8] }, ptr @.str.1653, i64 0, i32 1, i64 0
   %t$48 = ptrtoint ptr %t$47 to i64
-  %t$290 = alloca i64
-  store i64 %t$44, ptr %t$290
-  %t$291 = call i64 @sprout_gc_push_i64_root(ptr %t$290)
-  %t$292 = alloca i64
-  store i64 %t$46, ptr %t$292
-  %t$293 = call i64 @sprout_gc_push_i64_root(ptr %t$292)
-  %t$294 = alloca i64
-  store i64 %t$48, ptr %t$294
-  %t$295 = call i64 @sprout_gc_push_i64_root(ptr %t$294)
+  %t$332 = alloca i64
+  store i64 %t$44, ptr %t$332
+  %t$333 = call i64 @sprout_gc_push_i64_root(ptr %t$332)
+  %t$334 = alloca i64
+  store i64 %t$46, ptr %t$334
+  %t$335 = call i64 @sprout_gc_push_i64_root(ptr %t$334)
+  %t$336 = alloca i64
+  store i64 %t$48, ptr %t$336
+  %t$337 = call i64 @sprout_gc_push_i64_root(ptr %t$336)
   %t$49 = call i64 @sprout_alloc_tuple_blob(i64 16)
   %t$49$ptr = inttoptr i64 %t$49 to ptr
   %t$49$s0 = getelementptr i64, ptr %t$49$ptr, i64 0
   store i64 %t$46, ptr %t$49$s0
   %t$49$s1 = getelementptr i64, ptr %t$49$ptr, i64 1
   store i64 %t$48, ptr %t$49$s1
-  %t$296 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$297 = alloca i64
-  store i64 %t$49, ptr %t$297
-  %t$298 = call i64 @sprout_gc_push_i64_root(ptr %t$297)
-  %t$50 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$299 = alloca i64
-  store i64 %t$50, ptr %t$299
-  %t$300 = call i64 @sprout_gc_push_i64_root(ptr %t$299)
-  %t$51 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$51$ptr = inttoptr i64 %t$51 to ptr
-  %t$51$f0 = getelementptr i64, ptr %t$51$ptr, i64 0
-  store i64 %t$49, ptr %t$51$f0
-  %t$51$f1 = getelementptr i64, ptr %t$51$ptr, i64 1
-  store i64 %t$50, ptr %t$51$f1
-  %t$301 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$302 = alloca i64
-  store i64 %t$51, ptr %t$302
-  %t$303 = call i64 @sprout_gc_push_i64_root(ptr %t$302)
-  %t$52 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$52$ptr = inttoptr i64 %t$52 to ptr
-  %t$52$f0 = getelementptr i64, ptr %t$52$ptr, i64 0
-  store i64 %t$44, ptr %t$52$f0
-  %t$52$f1 = getelementptr i64, ptr %t$52$ptr, i64 1
-  store i64 %t$51, ptr %t$52$f1
-  %t$304 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$52, ptr @stdlib.compiler.source.prelude_internal_users
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.prelude_internal_users)
-  %t$53 = getelementptr inbounds { i64, [54 x i8] }, ptr @.str.1654, i64 0, i32 1, i64 0
-  %t$54 = ptrtoint ptr %t$53 to i64
-  store i64 %t$54, ptr @stdlib.compiler.source.unsafe_pure_reserved_message
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_reserved_message)
-  %t$55 = getelementptr inbounds { i64, [14 x i8] }, ptr @.str.1655, i64 0, i32 1, i64 0
-  %t$56 = ptrtoint ptr %t$55 to i64
-  store i64 %t$56, ptr @stdlib.compiler.source.unsafe_pure_declarer
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_declarer)
-  %t$57 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.1656, i64 0, i32 1, i64 0
-  %t$58 = ptrtoint ptr %t$57 to i64
-  %t$59 = load i64, ptr @stdlib.compiler.source.unsafe_pure_declarer
-  %t$305 = alloca i64
-  store i64 %t$58, ptr %t$305
-  %t$306 = call i64 @sprout_gc_push_i64_root(ptr %t$305)
-  %t$60 = call i64 @__tc_Semigroup_String_append(i64 %t$58, i64 %t$59)
-  %t$307 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$61 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1657, i64 0, i32 1, i64 0
-  %t$62 = ptrtoint ptr %t$61 to i64
-  %t$308 = alloca i64
-  store i64 %t$60, ptr %t$308
-  %t$309 = call i64 @sprout_gc_push_i64_root(ptr %t$308)
-  %t$310 = alloca i64
-  store i64 %t$62, ptr %t$310
-  %t$311 = call i64 @sprout_gc_push_i64_root(ptr %t$310)
-  %t$63 = call i64 @__tc_Semigroup_String_append(i64 %t$60, i64 %t$62)
-  %t$312 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$63, ptr @stdlib.compiler.source.unsafe_pure_declaration_message
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_declaration_message)
-  %t$64 = getelementptr inbounds { i64, [50 x i8] }, ptr @.str.1658, i64 0, i32 1, i64 0
-  %t$65 = ptrtoint ptr %t$64 to i64
-  store i64 %t$65, ptr @stdlib.compiler.source.unsafe_pure_export_message
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_export_message)
-  %t$66 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1659, i64 0, i32 1, i64 0
-  %t$67 = ptrtoint ptr %t$66 to i64
-  store i64 %t$67, ptr @stdlib.compiler.source.double_sqrt_name
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.double_sqrt_name)
-  %t$68 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1660, i64 0, i32 1, i64 0
-  %t$69 = ptrtoint ptr %t$68 to i64
-  store i64 %t$69, ptr @stdlib.compiler.source.double_sqrt_declarer
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.double_sqrt_declarer)
-  %t$70 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1661, i64 0, i32 1, i64 0
-  %t$71 = ptrtoint ptr %t$70 to i64
-  %t$72 = load i64, ptr @stdlib.compiler.source.double_sqrt_name
-  %t$313 = alloca i64
-  store i64 %t$71, ptr %t$313
-  %t$314 = call i64 @sprout_gc_push_i64_root(ptr %t$313)
-  %t$73 = call i64 @__tc_Semigroup_String_append(i64 %t$71, i64 %t$72)
-  %t$315 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$74 = getelementptr inbounds { i64, [28 x i8] }, ptr @.str.1662, i64 0, i32 1, i64 0
-  %t$75 = ptrtoint ptr %t$74 to i64
-  %t$316 = alloca i64
-  store i64 %t$73, ptr %t$316
-  %t$317 = call i64 @sprout_gc_push_i64_root(ptr %t$316)
-  %t$318 = alloca i64
-  store i64 %t$75, ptr %t$318
-  %t$319 = call i64 @sprout_gc_push_i64_root(ptr %t$318)
-  %t$76 = call i64 @__tc_Semigroup_String_append(i64 %t$73, i64 %t$75)
-  %t$320 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$77 = load i64, ptr @stdlib.compiler.source.double_sqrt_declarer
-  %t$321 = alloca i64
-  store i64 %t$76, ptr %t$321
-  %t$322 = call i64 @sprout_gc_push_i64_root(ptr %t$321)
-  %t$78 = call i64 @__tc_Semigroup_String_append(i64 %t$76, i64 %t$77)
-  %t$323 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$79 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1663, i64 0, i32 1, i64 0
-  %t$80 = ptrtoint ptr %t$79 to i64
-  %t$324 = alloca i64
-  store i64 %t$78, ptr %t$324
-  %t$325 = call i64 @sprout_gc_push_i64_root(ptr %t$324)
-  %t$326 = alloca i64
-  store i64 %t$80, ptr %t$326
-  %t$327 = call i64 @sprout_gc_push_i64_root(ptr %t$326)
-  %t$81 = call i64 @__tc_Semigroup_String_append(i64 %t$78, i64 %t$80)
-  %t$328 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$81, ptr @stdlib.compiler.source.double_sqrt_declaration_message
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.double_sqrt_declaration_message)
-  %t$82 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1664, i64 0, i32 1, i64 0
-  %t$83 = ptrtoint ptr %t$82 to i64
-  %t$84 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1665, i64 0, i32 1, i64 0
-  %t$85 = ptrtoint ptr %t$84 to i64
-  %t$86 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1666, i64 0, i32 1, i64 0
-  %t$87 = ptrtoint ptr %t$86 to i64
-  %t$88 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1667, i64 0, i32 1, i64 0
-  %t$89 = ptrtoint ptr %t$88 to i64
-  %t$90 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1668, i64 0, i32 1, i64 0
-  %t$91 = ptrtoint ptr %t$90 to i64
-  %t$92 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1669, i64 0, i32 1, i64 0
-  %t$93 = ptrtoint ptr %t$92 to i64
-  %t$94 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1670, i64 0, i32 1, i64 0
-  %t$95 = ptrtoint ptr %t$94 to i64
-  %t$96 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1671, i64 0, i32 1, i64 0
-  %t$97 = ptrtoint ptr %t$96 to i64
-  %t$98 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1672, i64 0, i32 1, i64 0
-  %t$99 = ptrtoint ptr %t$98 to i64
-  %t$100 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1673, i64 0, i32 1, i64 0
-  %t$101 = ptrtoint ptr %t$100 to i64
-  %t$329 = alloca i64
-  store i64 %t$83, ptr %t$329
-  %t$330 = call i64 @sprout_gc_push_i64_root(ptr %t$329)
-  %t$331 = alloca i64
-  store i64 %t$85, ptr %t$331
-  %t$332 = call i64 @sprout_gc_push_i64_root(ptr %t$331)
-  %t$333 = alloca i64
-  store i64 %t$87, ptr %t$333
-  %t$334 = call i64 @sprout_gc_push_i64_root(ptr %t$333)
-  %t$335 = alloca i64
-  store i64 %t$89, ptr %t$335
-  %t$336 = call i64 @sprout_gc_push_i64_root(ptr %t$335)
-  %t$337 = alloca i64
-  store i64 %t$91, ptr %t$337
-  %t$338 = call i64 @sprout_gc_push_i64_root(ptr %t$337)
+  %t$338 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$50 = getelementptr inbounds { i64, [20 x i8] }, ptr @.str.1654, i64 0, i32 1, i64 0
+  %t$51 = ptrtoint ptr %t$50 to i64
+  %t$52 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1655, i64 0, i32 1, i64 0
+  %t$53 = ptrtoint ptr %t$52 to i64
   %t$339 = alloca i64
-  store i64 %t$93, ptr %t$339
+  store i64 %t$49, ptr %t$339
   %t$340 = call i64 @sprout_gc_push_i64_root(ptr %t$339)
   %t$341 = alloca i64
-  store i64 %t$95, ptr %t$341
+  store i64 %t$51, ptr %t$341
   %t$342 = call i64 @sprout_gc_push_i64_root(ptr %t$341)
   %t$343 = alloca i64
-  store i64 %t$97, ptr %t$343
+  store i64 %t$53, ptr %t$343
   %t$344 = call i64 @sprout_gc_push_i64_root(ptr %t$343)
-  %t$345 = alloca i64
-  store i64 %t$99, ptr %t$345
-  %t$346 = call i64 @sprout_gc_push_i64_root(ptr %t$345)
-  %t$347 = alloca i64
-  store i64 %t$101, ptr %t$347
-  %t$348 = call i64 @sprout_gc_push_i64_root(ptr %t$347)
-  %t$102 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$349 = alloca i64
-  store i64 %t$102, ptr %t$349
-  %t$350 = call i64 @sprout_gc_push_i64_root(ptr %t$349)
-  %t$103 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$103$ptr = inttoptr i64 %t$103 to ptr
-  %t$103$f0 = getelementptr i64, ptr %t$103$ptr, i64 0
-  store i64 %t$101, ptr %t$103$f0
-  %t$103$f1 = getelementptr i64, ptr %t$103$ptr, i64 1
-  store i64 %t$102, ptr %t$103$f1
-  %t$351 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$352 = alloca i64
-  store i64 %t$103, ptr %t$352
-  %t$353 = call i64 @sprout_gc_push_i64_root(ptr %t$352)
-  %t$104 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$104$ptr = inttoptr i64 %t$104 to ptr
-  %t$104$f0 = getelementptr i64, ptr %t$104$ptr, i64 0
-  store i64 %t$99, ptr %t$104$f0
-  %t$104$f1 = getelementptr i64, ptr %t$104$ptr, i64 1
-  store i64 %t$103, ptr %t$104$f1
-  %t$354 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$54 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$54$ptr = inttoptr i64 %t$54 to ptr
+  %t$54$s0 = getelementptr i64, ptr %t$54$ptr, i64 0
+  store i64 %t$51, ptr %t$54$s0
+  %t$54$s1 = getelementptr i64, ptr %t$54$ptr, i64 1
+  store i64 %t$53, ptr %t$54$s1
+  %t$345 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$55 = getelementptr inbounds { i64, [20 x i8] }, ptr @.str.1656, i64 0, i32 1, i64 0
+  %t$56 = ptrtoint ptr %t$55 to i64
+  %t$57 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1657, i64 0, i32 1, i64 0
+  %t$58 = ptrtoint ptr %t$57 to i64
+  %t$346 = alloca i64
+  store i64 %t$54, ptr %t$346
+  %t$347 = call i64 @sprout_gc_push_i64_root(ptr %t$346)
+  %t$348 = alloca i64
+  store i64 %t$56, ptr %t$348
+  %t$349 = call i64 @sprout_gc_push_i64_root(ptr %t$348)
+  %t$350 = alloca i64
+  store i64 %t$58, ptr %t$350
+  %t$351 = call i64 @sprout_gc_push_i64_root(ptr %t$350)
+  %t$59 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$59$ptr = inttoptr i64 %t$59 to ptr
+  %t$59$s0 = getelementptr i64, ptr %t$59$ptr, i64 0
+  store i64 %t$56, ptr %t$59$s0
+  %t$59$s1 = getelementptr i64, ptr %t$59$ptr, i64 1
+  store i64 %t$58, ptr %t$59$s1
+  %t$352 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$60 = getelementptr inbounds { i64, [20 x i8] }, ptr @.str.1658, i64 0, i32 1, i64 0
+  %t$61 = ptrtoint ptr %t$60 to i64
+  %t$62 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1659, i64 0, i32 1, i64 0
+  %t$63 = ptrtoint ptr %t$62 to i64
+  %t$353 = alloca i64
+  store i64 %t$59, ptr %t$353
+  %t$354 = call i64 @sprout_gc_push_i64_root(ptr %t$353)
   %t$355 = alloca i64
-  store i64 %t$104, ptr %t$355
+  store i64 %t$61, ptr %t$355
   %t$356 = call i64 @sprout_gc_push_i64_root(ptr %t$355)
-  %t$105 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$105$ptr = inttoptr i64 %t$105 to ptr
-  %t$105$f0 = getelementptr i64, ptr %t$105$ptr, i64 0
-  store i64 %t$97, ptr %t$105$f0
-  %t$105$f1 = getelementptr i64, ptr %t$105$ptr, i64 1
-  store i64 %t$104, ptr %t$105$f1
-  %t$357 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$358 = alloca i64
-  store i64 %t$105, ptr %t$358
-  %t$359 = call i64 @sprout_gc_push_i64_root(ptr %t$358)
-  %t$106 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$106$ptr = inttoptr i64 %t$106 to ptr
-  %t$106$f0 = getelementptr i64, ptr %t$106$ptr, i64 0
-  store i64 %t$95, ptr %t$106$f0
-  %t$106$f1 = getelementptr i64, ptr %t$106$ptr, i64 1
-  store i64 %t$105, ptr %t$106$f1
-  %t$360 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$361 = alloca i64
-  store i64 %t$106, ptr %t$361
-  %t$362 = call i64 @sprout_gc_push_i64_root(ptr %t$361)
-  %t$107 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$107$ptr = inttoptr i64 %t$107 to ptr
-  %t$107$f0 = getelementptr i64, ptr %t$107$ptr, i64 0
-  store i64 %t$93, ptr %t$107$f0
-  %t$107$f1 = getelementptr i64, ptr %t$107$ptr, i64 1
-  store i64 %t$106, ptr %t$107$f1
-  %t$363 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$357 = alloca i64
+  store i64 %t$63, ptr %t$357
+  %t$358 = call i64 @sprout_gc_push_i64_root(ptr %t$357)
+  %t$64 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$64$ptr = inttoptr i64 %t$64 to ptr
+  %t$64$s0 = getelementptr i64, ptr %t$64$ptr, i64 0
+  store i64 %t$61, ptr %t$64$s0
+  %t$64$s1 = getelementptr i64, ptr %t$64$ptr, i64 1
+  store i64 %t$63, ptr %t$64$s1
+  %t$359 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$65 = getelementptr inbounds { i64, [20 x i8] }, ptr @.str.1660, i64 0, i32 1, i64 0
+  %t$66 = ptrtoint ptr %t$65 to i64
+  %t$67 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1661, i64 0, i32 1, i64 0
+  %t$68 = ptrtoint ptr %t$67 to i64
+  %t$360 = alloca i64
+  store i64 %t$64, ptr %t$360
+  %t$361 = call i64 @sprout_gc_push_i64_root(ptr %t$360)
+  %t$362 = alloca i64
+  store i64 %t$66, ptr %t$362
+  %t$363 = call i64 @sprout_gc_push_i64_root(ptr %t$362)
   %t$364 = alloca i64
-  store i64 %t$107, ptr %t$364
+  store i64 %t$68, ptr %t$364
   %t$365 = call i64 @sprout_gc_push_i64_root(ptr %t$364)
-  %t$108 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$108$ptr = inttoptr i64 %t$108 to ptr
-  %t$108$f0 = getelementptr i64, ptr %t$108$ptr, i64 0
-  store i64 %t$91, ptr %t$108$f0
-  %t$108$f1 = getelementptr i64, ptr %t$108$ptr, i64 1
-  store i64 %t$107, ptr %t$108$f1
+  %t$69 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$69$ptr = inttoptr i64 %t$69 to ptr
+  %t$69$s0 = getelementptr i64, ptr %t$69$ptr, i64 0
+  store i64 %t$66, ptr %t$69$s0
+  %t$69$s1 = getelementptr i64, ptr %t$69$ptr, i64 1
+  store i64 %t$68, ptr %t$69$s1
   %t$366 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$70 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.1662, i64 0, i32 1, i64 0
+  %t$71 = ptrtoint ptr %t$70 to i64
+  %t$72 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1663, i64 0, i32 1, i64 0
+  %t$73 = ptrtoint ptr %t$72 to i64
   %t$367 = alloca i64
-  store i64 %t$108, ptr %t$367
+  store i64 %t$69, ptr %t$367
   %t$368 = call i64 @sprout_gc_push_i64_root(ptr %t$367)
-  %t$109 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$109$ptr = inttoptr i64 %t$109 to ptr
-  %t$109$f0 = getelementptr i64, ptr %t$109$ptr, i64 0
-  store i64 %t$89, ptr %t$109$f0
-  %t$109$f1 = getelementptr i64, ptr %t$109$ptr, i64 1
-  store i64 %t$108, ptr %t$109$f1
-  %t$369 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$370 = alloca i64
-  store i64 %t$109, ptr %t$370
-  %t$371 = call i64 @sprout_gc_push_i64_root(ptr %t$370)
-  %t$110 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$110$ptr = inttoptr i64 %t$110 to ptr
-  %t$110$f0 = getelementptr i64, ptr %t$110$ptr, i64 0
-  store i64 %t$87, ptr %t$110$f0
-  %t$110$f1 = getelementptr i64, ptr %t$110$ptr, i64 1
-  store i64 %t$109, ptr %t$110$f1
-  %t$372 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$373 = alloca i64
-  store i64 %t$110, ptr %t$373
-  %t$374 = call i64 @sprout_gc_push_i64_root(ptr %t$373)
-  %t$111 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$111$ptr = inttoptr i64 %t$111 to ptr
-  %t$111$f0 = getelementptr i64, ptr %t$111$ptr, i64 0
-  store i64 %t$85, ptr %t$111$f0
-  %t$111$f1 = getelementptr i64, ptr %t$111$ptr, i64 1
-  store i64 %t$110, ptr %t$111$f1
-  %t$375 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$369 = alloca i64
+  store i64 %t$71, ptr %t$369
+  %t$370 = call i64 @sprout_gc_push_i64_root(ptr %t$369)
+  %t$371 = alloca i64
+  store i64 %t$73, ptr %t$371
+  %t$372 = call i64 @sprout_gc_push_i64_root(ptr %t$371)
+  %t$74 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$74$ptr = inttoptr i64 %t$74 to ptr
+  %t$74$s0 = getelementptr i64, ptr %t$74$ptr, i64 0
+  store i64 %t$71, ptr %t$74$s0
+  %t$74$s1 = getelementptr i64, ptr %t$74$ptr, i64 1
+  store i64 %t$73, ptr %t$74$s1
+  %t$373 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$75 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.1664, i64 0, i32 1, i64 0
+  %t$76 = ptrtoint ptr %t$75 to i64
+  %t$77 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1665, i64 0, i32 1, i64 0
+  %t$78 = ptrtoint ptr %t$77 to i64
+  %t$374 = alloca i64
+  store i64 %t$74, ptr %t$374
+  %t$375 = call i64 @sprout_gc_push_i64_root(ptr %t$374)
   %t$376 = alloca i64
-  store i64 %t$111, ptr %t$376
+  store i64 %t$76, ptr %t$376
   %t$377 = call i64 @sprout_gc_push_i64_root(ptr %t$376)
-  %t$112 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$112$ptr = inttoptr i64 %t$112 to ptr
-  %t$112$f0 = getelementptr i64, ptr %t$112$ptr, i64 0
-  store i64 %t$83, ptr %t$112$f0
-  %t$112$f1 = getelementptr i64, ptr %t$112$ptr, i64 1
-  store i64 %t$111, ptr %t$112$f1
-  %t$378 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$112, ptr @stdlib.compiler.source.foreign_load_names
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_load_names)
-  %t$113 = getelementptr inbounds { i64, [14 x i8] }, ptr @.str.1674, i64 0, i32 1, i64 0
-  %t$114 = ptrtoint ptr %t$113 to i64
-  %t$115 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1675, i64 0, i32 1, i64 0
-  %t$116 = ptrtoint ptr %t$115 to i64
-  %t$117 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1676, i64 0, i32 1, i64 0
-  %t$118 = ptrtoint ptr %t$117 to i64
-  %t$119 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1677, i64 0, i32 1, i64 0
-  %t$120 = ptrtoint ptr %t$119 to i64
-  %t$121 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1678, i64 0, i32 1, i64 0
-  %t$122 = ptrtoint ptr %t$121 to i64
-  %t$123 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1679, i64 0, i32 1, i64 0
-  %t$124 = ptrtoint ptr %t$123 to i64
-  %t$125 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1680, i64 0, i32 1, i64 0
-  %t$126 = ptrtoint ptr %t$125 to i64
-  %t$379 = alloca i64
-  store i64 %t$114, ptr %t$379
-  %t$380 = call i64 @sprout_gc_push_i64_root(ptr %t$379)
+  %t$378 = alloca i64
+  store i64 %t$78, ptr %t$378
+  %t$379 = call i64 @sprout_gc_push_i64_root(ptr %t$378)
+  %t$79 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$79$ptr = inttoptr i64 %t$79 to ptr
+  %t$79$s0 = getelementptr i64, ptr %t$79$ptr, i64 0
+  store i64 %t$76, ptr %t$79$s0
+  %t$79$s1 = getelementptr i64, ptr %t$79$ptr, i64 1
+  store i64 %t$78, ptr %t$79$s1
+  %t$380 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$80 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.1666, i64 0, i32 1, i64 0
+  %t$81 = ptrtoint ptr %t$80 to i64
+  %t$82 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1667, i64 0, i32 1, i64 0
+  %t$83 = ptrtoint ptr %t$82 to i64
   %t$381 = alloca i64
-  store i64 %t$116, ptr %t$381
+  store i64 %t$79, ptr %t$381
   %t$382 = call i64 @sprout_gc_push_i64_root(ptr %t$381)
   %t$383 = alloca i64
-  store i64 %t$118, ptr %t$383
+  store i64 %t$81, ptr %t$383
   %t$384 = call i64 @sprout_gc_push_i64_root(ptr %t$383)
   %t$385 = alloca i64
-  store i64 %t$120, ptr %t$385
+  store i64 %t$83, ptr %t$385
   %t$386 = call i64 @sprout_gc_push_i64_root(ptr %t$385)
-  %t$387 = alloca i64
-  store i64 %t$122, ptr %t$387
-  %t$388 = call i64 @sprout_gc_push_i64_root(ptr %t$387)
-  %t$389 = alloca i64
-  store i64 %t$124, ptr %t$389
-  %t$390 = call i64 @sprout_gc_push_i64_root(ptr %t$389)
-  %t$391 = alloca i64
-  store i64 %t$126, ptr %t$391
-  %t$392 = call i64 @sprout_gc_push_i64_root(ptr %t$391)
-  %t$127 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$84 = call i64 @sprout_alloc_tuple_blob(i64 16)
+  %t$84$ptr = inttoptr i64 %t$84 to ptr
+  %t$84$s0 = getelementptr i64, ptr %t$84$ptr, i64 0
+  store i64 %t$81, ptr %t$84$s0
+  %t$84$s1 = getelementptr i64, ptr %t$84$ptr, i64 1
+  store i64 %t$83, ptr %t$84$s1
+  %t$387 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$388 = alloca i64
+  store i64 %t$84, ptr %t$388
+  %t$389 = call i64 @sprout_gc_push_i64_root(ptr %t$388)
+  %t$85 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$390 = alloca i64
+  store i64 %t$85, ptr %t$390
+  %t$391 = call i64 @sprout_gc_push_i64_root(ptr %t$390)
+  %t$86 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$86$ptr = inttoptr i64 %t$86 to ptr
+  %t$86$f0 = getelementptr i64, ptr %t$86$ptr, i64 0
+  store i64 %t$84, ptr %t$86$f0
+  %t$86$f1 = getelementptr i64, ptr %t$86$ptr, i64 1
+  store i64 %t$85, ptr %t$86$f1
+  %t$392 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$393 = alloca i64
-  store i64 %t$127, ptr %t$393
+  store i64 %t$86, ptr %t$393
   %t$394 = call i64 @sprout_gc_push_i64_root(ptr %t$393)
-  %t$128 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$128$ptr = inttoptr i64 %t$128 to ptr
-  %t$128$f0 = getelementptr i64, ptr %t$128$ptr, i64 0
-  store i64 %t$126, ptr %t$128$f0
-  %t$128$f1 = getelementptr i64, ptr %t$128$ptr, i64 1
-  store i64 %t$127, ptr %t$128$f1
+  %t$87 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$87$ptr = inttoptr i64 %t$87 to ptr
+  %t$87$f0 = getelementptr i64, ptr %t$87$ptr, i64 0
+  store i64 %t$79, ptr %t$87$f0
+  %t$87$f1 = getelementptr i64, ptr %t$87$ptr, i64 1
+  store i64 %t$86, ptr %t$87$f1
   %t$395 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$396 = alloca i64
-  store i64 %t$128, ptr %t$396
+  store i64 %t$87, ptr %t$396
   %t$397 = call i64 @sprout_gc_push_i64_root(ptr %t$396)
-  %t$129 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$129$ptr = inttoptr i64 %t$129 to ptr
-  %t$129$f0 = getelementptr i64, ptr %t$129$ptr, i64 0
-  store i64 %t$124, ptr %t$129$f0
-  %t$129$f1 = getelementptr i64, ptr %t$129$ptr, i64 1
-  store i64 %t$128, ptr %t$129$f1
+  %t$88 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$88$ptr = inttoptr i64 %t$88 to ptr
+  %t$88$f0 = getelementptr i64, ptr %t$88$ptr, i64 0
+  store i64 %t$74, ptr %t$88$f0
+  %t$88$f1 = getelementptr i64, ptr %t$88$ptr, i64 1
+  store i64 %t$87, ptr %t$88$f1
   %t$398 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$399 = alloca i64
-  store i64 %t$129, ptr %t$399
+  store i64 %t$88, ptr %t$399
   %t$400 = call i64 @sprout_gc_push_i64_root(ptr %t$399)
-  %t$130 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$130$ptr = inttoptr i64 %t$130 to ptr
-  %t$130$f0 = getelementptr i64, ptr %t$130$ptr, i64 0
-  store i64 %t$122, ptr %t$130$f0
-  %t$130$f1 = getelementptr i64, ptr %t$130$ptr, i64 1
-  store i64 %t$129, ptr %t$130$f1
+  %t$89 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$89$ptr = inttoptr i64 %t$89 to ptr
+  %t$89$f0 = getelementptr i64, ptr %t$89$ptr, i64 0
+  store i64 %t$69, ptr %t$89$f0
+  %t$89$f1 = getelementptr i64, ptr %t$89$ptr, i64 1
+  store i64 %t$88, ptr %t$89$f1
   %t$401 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$402 = alloca i64
-  store i64 %t$130, ptr %t$402
+  store i64 %t$89, ptr %t$402
   %t$403 = call i64 @sprout_gc_push_i64_root(ptr %t$402)
-  %t$131 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$131$ptr = inttoptr i64 %t$131 to ptr
-  %t$131$f0 = getelementptr i64, ptr %t$131$ptr, i64 0
-  store i64 %t$120, ptr %t$131$f0
-  %t$131$f1 = getelementptr i64, ptr %t$131$ptr, i64 1
-  store i64 %t$130, ptr %t$131$f1
+  %t$90 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$90$ptr = inttoptr i64 %t$90 to ptr
+  %t$90$f0 = getelementptr i64, ptr %t$90$ptr, i64 0
+  store i64 %t$64, ptr %t$90$f0
+  %t$90$f1 = getelementptr i64, ptr %t$90$ptr, i64 1
+  store i64 %t$89, ptr %t$90$f1
   %t$404 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$405 = alloca i64
-  store i64 %t$131, ptr %t$405
+  store i64 %t$90, ptr %t$405
   %t$406 = call i64 @sprout_gc_push_i64_root(ptr %t$405)
-  %t$132 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$132$ptr = inttoptr i64 %t$132 to ptr
-  %t$132$f0 = getelementptr i64, ptr %t$132$ptr, i64 0
-  store i64 %t$118, ptr %t$132$f0
-  %t$132$f1 = getelementptr i64, ptr %t$132$ptr, i64 1
-  store i64 %t$131, ptr %t$132$f1
+  %t$91 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$91$ptr = inttoptr i64 %t$91 to ptr
+  %t$91$f0 = getelementptr i64, ptr %t$91$ptr, i64 0
+  store i64 %t$59, ptr %t$91$f0
+  %t$91$f1 = getelementptr i64, ptr %t$91$ptr, i64 1
+  store i64 %t$90, ptr %t$91$f1
   %t$407 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$408 = alloca i64
-  store i64 %t$132, ptr %t$408
+  store i64 %t$91, ptr %t$408
   %t$409 = call i64 @sprout_gc_push_i64_root(ptr %t$408)
-  %t$133 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$133$ptr = inttoptr i64 %t$133 to ptr
-  %t$133$f0 = getelementptr i64, ptr %t$133$ptr, i64 0
-  store i64 %t$116, ptr %t$133$f0
-  %t$133$f1 = getelementptr i64, ptr %t$133$ptr, i64 1
-  store i64 %t$132, ptr %t$133$f1
+  %t$92 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$92$ptr = inttoptr i64 %t$92 to ptr
+  %t$92$f0 = getelementptr i64, ptr %t$92$ptr, i64 0
+  store i64 %t$54, ptr %t$92$f0
+  %t$92$f1 = getelementptr i64, ptr %t$92$ptr, i64 1
+  store i64 %t$91, ptr %t$92$f1
   %t$410 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$411 = alloca i64
-  store i64 %t$133, ptr %t$411
+  store i64 %t$92, ptr %t$411
   %t$412 = call i64 @sprout_gc_push_i64_root(ptr %t$411)
-  %t$134 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$134$ptr = inttoptr i64 %t$134 to ptr
-  %t$134$f0 = getelementptr i64, ptr %t$134$ptr, i64 0
-  store i64 %t$114, ptr %t$134$f0
-  %t$134$f1 = getelementptr i64, ptr %t$134$ptr, i64 1
-  store i64 %t$133, ptr %t$134$f1
+  %t$93 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$93$ptr = inttoptr i64 %t$93 to ptr
+  %t$93$f0 = getelementptr i64, ptr %t$93$ptr, i64 0
+  store i64 %t$49, ptr %t$93$f0
+  %t$93$f1 = getelementptr i64, ptr %t$93$ptr, i64 1
+  store i64 %t$92, ptr %t$93$f1
   %t$413 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$134, ptr @stdlib.compiler.source.foreign_store_names
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_store_names)
-  %t$135 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1681, i64 0, i32 1, i64 0
-  %t$136 = ptrtoint ptr %t$135 to i64
-  store i64 %t$136, ptr @stdlib.compiler.source.foreign_copy_name
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_copy_name)
-  %t$137 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1682, i64 0, i32 1, i64 0
-  %t$138 = ptrtoint ptr %t$137 to i64
-  store i64 %t$138, ptr @stdlib.compiler.source.foreign_fill_name
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_fill_name)
-  %t$139 = getelementptr inbounds { i64, [18 x i8] }, ptr @.str.1683, i64 0, i32 1, i64 0
-  %t$140 = ptrtoint ptr %t$139 to i64
-  store i64 %t$140, ptr @stdlib.compiler.source.foreign_lend_name
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_lend_name)
-  %t$141 = load i64, ptr @stdlib.compiler.source.foreign_load_names
-  %t$142 = load i64, ptr @stdlib.compiler.source.foreign_store_names
-  %t$143 = call i64 @list_append(i64 %t$141, i64 %t$142)
-  %t$144 = load i64, ptr @stdlib.compiler.source.foreign_copy_name
-  %t$145 = load i64, ptr @stdlib.compiler.source.foreign_fill_name
-  %t$146 = load i64, ptr @stdlib.compiler.source.foreign_lend_name
   %t$414 = alloca i64
-  store i64 %t$143, ptr %t$414
+  store i64 %t$93, ptr %t$414
   %t$415 = call i64 @sprout_gc_push_i64_root(ptr %t$414)
-  %t$147 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$416 = alloca i64
-  store i64 %t$147, ptr %t$416
-  %t$417 = call i64 @sprout_gc_push_i64_root(ptr %t$416)
+  %t$94 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$94$ptr = inttoptr i64 %t$94 to ptr
+  %t$94$f0 = getelementptr i64, ptr %t$94$ptr, i64 0
+  store i64 %t$44, ptr %t$94$f0
+  %t$94$f1 = getelementptr i64, ptr %t$94$ptr, i64 1
+  store i64 %t$93, ptr %t$94$f1
+  %t$416 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$94, ptr @stdlib.compiler.source.prelude_internal_users
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.prelude_internal_users)
+  %t$95 = getelementptr inbounds { i64, [54 x i8] }, ptr @.str.1668, i64 0, i32 1, i64 0
+  %t$96 = ptrtoint ptr %t$95 to i64
+  store i64 %t$96, ptr @stdlib.compiler.source.unsafe_pure_reserved_message
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_reserved_message)
+  %t$97 = getelementptr inbounds { i64, [14 x i8] }, ptr @.str.1669, i64 0, i32 1, i64 0
+  %t$98 = ptrtoint ptr %t$97 to i64
+  store i64 %t$98, ptr @stdlib.compiler.source.unsafe_pure_declarer
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_declarer)
+  %t$99 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.1670, i64 0, i32 1, i64 0
+  %t$100 = ptrtoint ptr %t$99 to i64
+  %t$101 = load i64, ptr @stdlib.compiler.source.unsafe_pure_declarer
+  %t$417 = alloca i64
+  store i64 %t$100, ptr %t$417
+  %t$418 = call i64 @sprout_gc_push_i64_root(ptr %t$417)
+  %t$102 = call i64 @__tc_Semigroup_String_append(i64 %t$100, i64 %t$101)
+  %t$419 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$103 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1671, i64 0, i32 1, i64 0
+  %t$104 = ptrtoint ptr %t$103 to i64
+  %t$420 = alloca i64
+  store i64 %t$102, ptr %t$420
+  %t$421 = call i64 @sprout_gc_push_i64_root(ptr %t$420)
+  %t$422 = alloca i64
+  store i64 %t$104, ptr %t$422
+  %t$423 = call i64 @sprout_gc_push_i64_root(ptr %t$422)
+  %t$105 = call i64 @__tc_Semigroup_String_append(i64 %t$102, i64 %t$104)
+  %t$424 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$105, ptr @stdlib.compiler.source.unsafe_pure_declaration_message
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_declaration_message)
+  %t$106 = getelementptr inbounds { i64, [50 x i8] }, ptr @.str.1672, i64 0, i32 1, i64 0
+  %t$107 = ptrtoint ptr %t$106 to i64
+  store i64 %t$107, ptr @stdlib.compiler.source.unsafe_pure_export_message
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_export_message)
+  %t$108 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1673, i64 0, i32 1, i64 0
+  %t$109 = ptrtoint ptr %t$108 to i64
+  store i64 %t$109, ptr @stdlib.compiler.source.double_sqrt_name
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.double_sqrt_name)
+  %t$110 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1674, i64 0, i32 1, i64 0
+  %t$111 = ptrtoint ptr %t$110 to i64
+  store i64 %t$111, ptr @stdlib.compiler.source.double_sqrt_declarer
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.double_sqrt_declarer)
+  %t$112 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1675, i64 0, i32 1, i64 0
+  %t$113 = ptrtoint ptr %t$112 to i64
+  %t$114 = load i64, ptr @stdlib.compiler.source.double_sqrt_name
+  %t$425 = alloca i64
+  store i64 %t$113, ptr %t$425
+  %t$426 = call i64 @sprout_gc_push_i64_root(ptr %t$425)
+  %t$115 = call i64 @__tc_Semigroup_String_append(i64 %t$113, i64 %t$114)
+  %t$427 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$116 = getelementptr inbounds { i64, [28 x i8] }, ptr @.str.1676, i64 0, i32 1, i64 0
+  %t$117 = ptrtoint ptr %t$116 to i64
+  %t$428 = alloca i64
+  store i64 %t$115, ptr %t$428
+  %t$429 = call i64 @sprout_gc_push_i64_root(ptr %t$428)
+  %t$430 = alloca i64
+  store i64 %t$117, ptr %t$430
+  %t$431 = call i64 @sprout_gc_push_i64_root(ptr %t$430)
+  %t$118 = call i64 @__tc_Semigroup_String_append(i64 %t$115, i64 %t$117)
+  %t$432 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$119 = load i64, ptr @stdlib.compiler.source.double_sqrt_declarer
+  %t$433 = alloca i64
+  store i64 %t$118, ptr %t$433
+  %t$434 = call i64 @sprout_gc_push_i64_root(ptr %t$433)
+  %t$120 = call i64 @__tc_Semigroup_String_append(i64 %t$118, i64 %t$119)
+  %t$435 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$121 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1677, i64 0, i32 1, i64 0
+  %t$122 = ptrtoint ptr %t$121 to i64
+  %t$436 = alloca i64
+  store i64 %t$120, ptr %t$436
+  %t$437 = call i64 @sprout_gc_push_i64_root(ptr %t$436)
+  %t$438 = alloca i64
+  store i64 %t$122, ptr %t$438
+  %t$439 = call i64 @sprout_gc_push_i64_root(ptr %t$438)
+  %t$123 = call i64 @__tc_Semigroup_String_append(i64 %t$120, i64 %t$122)
+  %t$440 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$123, ptr @stdlib.compiler.source.double_sqrt_declaration_message
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.double_sqrt_declaration_message)
+  %t$124 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1678, i64 0, i32 1, i64 0
+  %t$125 = ptrtoint ptr %t$124 to i64
+  %t$126 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1679, i64 0, i32 1, i64 0
+  %t$127 = ptrtoint ptr %t$126 to i64
+  %t$128 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1680, i64 0, i32 1, i64 0
+  %t$129 = ptrtoint ptr %t$128 to i64
+  %t$130 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1681, i64 0, i32 1, i64 0
+  %t$131 = ptrtoint ptr %t$130 to i64
+  %t$132 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1682, i64 0, i32 1, i64 0
+  %t$133 = ptrtoint ptr %t$132 to i64
+  %t$134 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1683, i64 0, i32 1, i64 0
+  %t$135 = ptrtoint ptr %t$134 to i64
+  %t$136 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1684, i64 0, i32 1, i64 0
+  %t$137 = ptrtoint ptr %t$136 to i64
+  %t$138 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1685, i64 0, i32 1, i64 0
+  %t$139 = ptrtoint ptr %t$138 to i64
+  %t$140 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1686, i64 0, i32 1, i64 0
+  %t$141 = ptrtoint ptr %t$140 to i64
+  %t$142 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1687, i64 0, i32 1, i64 0
+  %t$143 = ptrtoint ptr %t$142 to i64
+  %t$441 = alloca i64
+  store i64 %t$125, ptr %t$441
+  %t$442 = call i64 @sprout_gc_push_i64_root(ptr %t$441)
+  %t$443 = alloca i64
+  store i64 %t$127, ptr %t$443
+  %t$444 = call i64 @sprout_gc_push_i64_root(ptr %t$443)
+  %t$445 = alloca i64
+  store i64 %t$129, ptr %t$445
+  %t$446 = call i64 @sprout_gc_push_i64_root(ptr %t$445)
+  %t$447 = alloca i64
+  store i64 %t$131, ptr %t$447
+  %t$448 = call i64 @sprout_gc_push_i64_root(ptr %t$447)
+  %t$449 = alloca i64
+  store i64 %t$133, ptr %t$449
+  %t$450 = call i64 @sprout_gc_push_i64_root(ptr %t$449)
+  %t$451 = alloca i64
+  store i64 %t$135, ptr %t$451
+  %t$452 = call i64 @sprout_gc_push_i64_root(ptr %t$451)
+  %t$453 = alloca i64
+  store i64 %t$137, ptr %t$453
+  %t$454 = call i64 @sprout_gc_push_i64_root(ptr %t$453)
+  %t$455 = alloca i64
+  store i64 %t$139, ptr %t$455
+  %t$456 = call i64 @sprout_gc_push_i64_root(ptr %t$455)
+  %t$457 = alloca i64
+  store i64 %t$141, ptr %t$457
+  %t$458 = call i64 @sprout_gc_push_i64_root(ptr %t$457)
+  %t$459 = alloca i64
+  store i64 %t$143, ptr %t$459
+  %t$460 = call i64 @sprout_gc_push_i64_root(ptr %t$459)
+  %t$144 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$461 = alloca i64
+  store i64 %t$144, ptr %t$461
+  %t$462 = call i64 @sprout_gc_push_i64_root(ptr %t$461)
+  %t$145 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$145$ptr = inttoptr i64 %t$145 to ptr
+  %t$145$f0 = getelementptr i64, ptr %t$145$ptr, i64 0
+  store i64 %t$143, ptr %t$145$f0
+  %t$145$f1 = getelementptr i64, ptr %t$145$ptr, i64 1
+  store i64 %t$144, ptr %t$145$f1
+  %t$463 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$464 = alloca i64
+  store i64 %t$145, ptr %t$464
+  %t$465 = call i64 @sprout_gc_push_i64_root(ptr %t$464)
+  %t$146 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$146$ptr = inttoptr i64 %t$146 to ptr
+  %t$146$f0 = getelementptr i64, ptr %t$146$ptr, i64 0
+  store i64 %t$141, ptr %t$146$f0
+  %t$146$f1 = getelementptr i64, ptr %t$146$ptr, i64 1
+  store i64 %t$145, ptr %t$146$f1
+  %t$466 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$467 = alloca i64
+  store i64 %t$146, ptr %t$467
+  %t$468 = call i64 @sprout_gc_push_i64_root(ptr %t$467)
+  %t$147 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$147$ptr = inttoptr i64 %t$147 to ptr
+  %t$147$f0 = getelementptr i64, ptr %t$147$ptr, i64 0
+  store i64 %t$139, ptr %t$147$f0
+  %t$147$f1 = getelementptr i64, ptr %t$147$ptr, i64 1
+  store i64 %t$146, ptr %t$147$f1
+  %t$469 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$470 = alloca i64
+  store i64 %t$147, ptr %t$470
+  %t$471 = call i64 @sprout_gc_push_i64_root(ptr %t$470)
   %t$148 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$148$ptr = inttoptr i64 %t$148 to ptr
   %t$148$f0 = getelementptr i64, ptr %t$148$ptr, i64 0
-  store i64 %t$146, ptr %t$148$f0
+  store i64 %t$137, ptr %t$148$f0
   %t$148$f1 = getelementptr i64, ptr %t$148$ptr, i64 1
   store i64 %t$147, ptr %t$148$f1
-  %t$418 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$419 = alloca i64
-  store i64 %t$148, ptr %t$419
-  %t$420 = call i64 @sprout_gc_push_i64_root(ptr %t$419)
+  %t$472 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$473 = alloca i64
+  store i64 %t$148, ptr %t$473
+  %t$474 = call i64 @sprout_gc_push_i64_root(ptr %t$473)
   %t$149 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$149$ptr = inttoptr i64 %t$149 to ptr
   %t$149$f0 = getelementptr i64, ptr %t$149$ptr, i64 0
-  store i64 %t$145, ptr %t$149$f0
+  store i64 %t$135, ptr %t$149$f0
   %t$149$f1 = getelementptr i64, ptr %t$149$ptr, i64 1
   store i64 %t$148, ptr %t$149$f1
-  %t$421 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$422 = alloca i64
-  store i64 %t$149, ptr %t$422
-  %t$423 = call i64 @sprout_gc_push_i64_root(ptr %t$422)
+  %t$475 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$476 = alloca i64
+  store i64 %t$149, ptr %t$476
+  %t$477 = call i64 @sprout_gc_push_i64_root(ptr %t$476)
   %t$150 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$150$ptr = inttoptr i64 %t$150 to ptr
   %t$150$f0 = getelementptr i64, ptr %t$150$ptr, i64 0
-  store i64 %t$144, ptr %t$150$f0
+  store i64 %t$133, ptr %t$150$f0
   %t$150$f1 = getelementptr i64, ptr %t$150$ptr, i64 1
   store i64 %t$149, ptr %t$150$f1
-  %t$424 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$425 = alloca i64
-  store i64 %t$150, ptr %t$425
-  %t$426 = call i64 @sprout_gc_push_i64_root(ptr %t$425)
-  %t$151 = call i64 @list_append(i64 %t$143, i64 %t$150)
-  %t$427 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$428 = alloca i64
-  store i64 %t$151, ptr %t$428
-  %t$429 = call i64 @sprout_gc_push_i64_root(ptr %t$428)
-  %t$152 = call i64 @set_from_list$spec_String(i64 %t$151)
-  %t$430 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %t$152, ptr @stdlib.compiler.source.foreign_intrinsic_set
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_intrinsic_set)
-  %t$153 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1684, i64 0, i32 1, i64 0
-  %t$154 = ptrtoint ptr %t$153 to i64
-  store i64 %t$154, ptr @stdlib.compiler.source.foreign_declarer
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_declarer)
-  %t$155 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1685, i64 0, i32 1, i64 0
-  %t$156 = ptrtoint ptr %t$155 to i64
-  %t$157 = load i64, ptr @stdlib.compiler.source.foreign_lend_name
-  %t$431 = alloca i64
-  store i64 %t$156, ptr %t$431
-  %t$432 = call i64 @sprout_gc_push_i64_root(ptr %t$431)
-  %t$158 = call i64 @__tc_Semigroup_String_append(i64 %t$156, i64 %t$157)
-  %t$433 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$159 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.1686, i64 0, i32 1, i64 0
-  %t$160 = ptrtoint ptr %t$159 to i64
-  %t$434 = alloca i64
-  store i64 %t$158, ptr %t$434
-  %t$435 = call i64 @sprout_gc_push_i64_root(ptr %t$434)
-  %t$436 = alloca i64
-  store i64 %t$160, ptr %t$436
-  %t$437 = call i64 @sprout_gc_push_i64_root(ptr %t$436)
-  %t$161 = call i64 @__tc_Semigroup_String_append(i64 %t$158, i64 %t$160)
-  %t$438 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$161, ptr @stdlib.compiler.source.foreign_lend_export_message
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_lend_export_message)
-  %t$162 = getelementptr inbounds { i64, [70 x i8] }, ptr @.str.1687, i64 0, i32 1, i64 0
-  %t$163 = ptrtoint ptr %t$162 to i64
-  store i64 %t$163, ptr @stdlib.compiler.source.unsafe_pure_argument_message
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_argument_message)
-  %t$164 = getelementptr inbounds { i64, [71 x i8] }, ptr @.str.1688, i64 0, i32 1, i64 0
-  %t$165 = ptrtoint ptr %t$164 to i64
-  store i64 %t$165, ptr @stdlib.compiler.source.unsafe_pure_value_message
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_value_message)
-  %t$166 = getelementptr inbounds { i64, [18 x i8] }, ptr @.str.1689, i64 0, i32 1, i64 0
-  %t$167 = ptrtoint ptr %t$166 to i64
-  store i64 %t$167, ptr @stdlib.compiler.source.prelude_private_marker
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.prelude_private_marker)
-  %t$168 = getelementptr inbounds { i64, [11 x i8] }, ptr @.str.1690, i64 0, i32 1, i64 0
-  %t$169 = ptrtoint ptr %t$168 to i64
-  store i64 %t$169, ptr @stdlib.compiler.source.no_prelude_directive
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.no_prelude_directive)
-  %t$170 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.1691, i64 0, i32 1, i64 0
-  %t$171 = ptrtoint ptr %t$170 to i64
-  store i64 %t$171, ptr @stdlib.compiler.ast.try_value_name
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.try_value_name)
-  %t$172 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1692, i64 0, i32 1, i64 0
-  %t$173 = ptrtoint ptr %t$172 to i64
-  store i64 %t$173, ptr @stdlib.compiler.ast.try_failure_name
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.try_failure_name)
-  %t$174 = getelementptr inbounds { i64, [98 x i8] }, ptr @.str.1693, i64 0, i32 1, i64 0
-  %t$175 = ptrtoint ptr %t$174 to i64
-  store i64 %t$175, ptr @stdlib.compiler.ast.try_place_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.try_place_msg)
-  %t$176 = getelementptr inbounds { i64, [4 x i8] }, ptr @.str.1694, i64 0, i32 1, i64 0
-  %t$177 = ptrtoint ptr %t$176 to i64
-  store i64 %t$177, ptr @stdlib.compiler.ast.list_ctor_nil
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.list_ctor_nil)
-  %t$178 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.1695, i64 0, i32 1, i64 0
-  %t$179 = ptrtoint ptr %t$178 to i64
-  store i64 %t$179, ptr @stdlib.compiler.ast.list_ctor_cons
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.list_ctor_cons)
-  %t$180 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.1696, i64 0, i32 1, i64 0
-  %t$181 = ptrtoint ptr %t$180 to i64
-  store i64 %t$181, ptr @stdlib.compiler.ast.prelude_qualifier
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.prelude_qualifier)
-  %t$182 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.1697, i64 0, i32 1, i64 0
-  %t$183 = ptrtoint ptr %t$182 to i64
-  store i64 %t$183, ptr @stdlib.compiler.ast.comp_binder_prefix
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.comp_binder_prefix)
-  %t$184 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.1698, i64 0, i32 1, i64 0
-  %t$185 = ptrtoint ptr %t$184 to i64
-  store i64 %t$185, ptr @stdlib.compiler.ast.placeholder_param_prefix
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.placeholder_param_prefix)
-  %t$186 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1699, i64 0, i32 1, i64 0
-  %t$187 = ptrtoint ptr %t$186 to i64
-  store i64 %t$187, ptr @stdlib.compiler.ast.template_ctor_lit
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.template_ctor_lit)
-  %t$188 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1700, i64 0, i32 1, i64 0
-  %t$189 = ptrtoint ptr %t$188 to i64
-  store i64 %t$189, ptr @stdlib.compiler.ast.template_ctor_interp
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.template_ctor_interp)
-  %t$190 = getelementptr inbounds { i64, [87 x i8] }, ptr @.str.1701, i64 0, i32 1, i64 0
-  %t$191 = ptrtoint ptr %t$190 to i64
-  store i64 %t$191, ptr @stdlib.compiler.parser.try_statement_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_statement_msg)
-  %t$192 = getelementptr inbounds { i64, [125 x i8] }, ptr @.str.1702, i64 0, i32 1, i64 0
-  %t$193 = ptrtoint ptr %t$192 to i64
-  store i64 %t$193, ptr @stdlib.compiler.parser.try_operand_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_operand_msg)
-  %t$194 = getelementptr inbounds { i64, [82 x i8] }, ptr @.str.1703, i64 0, i32 1, i64 0
-  %t$195 = ptrtoint ptr %t$194 to i64
-  store i64 %t$195, ptr @stdlib.compiler.parser.try_else_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_else_msg)
-  %t$196 = getelementptr inbounds { i64, [93 x i8] }, ptr @.str.1704, i64 0, i32 1, i64 0
-  %t$197 = ptrtoint ptr %t$196 to i64
-  store i64 %t$197, ptr @stdlib.compiler.parser.try_with_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_with_msg)
-  %t$198 = getelementptr inbounds { i64, [75 x i8] }, ptr @.str.1705, i64 0, i32 1, i64 0
-  %t$199 = ptrtoint ptr %t$198 to i64
-  store i64 %t$199, ptr @stdlib.compiler.parser.try_top_level_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_top_level_msg)
-  %t$200 = getelementptr inbounds { i64, [140 x i8] }, ptr @.str.1706, i64 0, i32 1, i64 0
-  %t$201 = ptrtoint ptr %t$200 to i64
-  store i64 %t$201, ptr @stdlib.compiler.parser.handle_operand_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.handle_operand_msg)
-  %t$202 = getelementptr inbounds { i64, [130 x i8] }, ptr @.str.1707, i64 0, i32 1, i64 0
-  %t$203 = ptrtoint ptr %t$202 to i64
-  store i64 %t$203, ptr @stdlib.compiler.parser.handle_with_paren_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.handle_with_paren_msg)
-  %t$204 = getelementptr inbounds { i64, [115 x i8] }, ptr @.str.1708, i64 0, i32 1, i64 0
-  %t$205 = ptrtoint ptr %t$204 to i64
-  store i64 %t$205, ptr @stdlib.compiler.parser.handle_branch_msg
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.handle_branch_msg)
-  %t$206 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1709, i64 0, i32 1, i64 0
-  %t$207 = ptrtoint ptr %t$206 to i64
-  %t$208 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1710, i64 0, i32 1, i64 0
-  %t$209 = ptrtoint ptr %t$208 to i64
-  %t$210 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1711, i64 0, i32 1, i64 0
-  %t$211 = ptrtoint ptr %t$210 to i64
-  %t$212 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1712, i64 0, i32 1, i64 0
-  %t$213 = ptrtoint ptr %t$212 to i64
-  %t$214 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1713, i64 0, i32 1, i64 0
-  %t$215 = ptrtoint ptr %t$214 to i64
-  %t$216 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1714, i64 0, i32 1, i64 0
-  %t$217 = ptrtoint ptr %t$216 to i64
-  %t$218 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1715, i64 0, i32 1, i64 0
-  %t$219 = ptrtoint ptr %t$218 to i64
-  %t$220 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1716, i64 0, i32 1, i64 0
-  %t$221 = ptrtoint ptr %t$220 to i64
-  %t$222 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1717, i64 0, i32 1, i64 0
-  %t$223 = ptrtoint ptr %t$222 to i64
-  %t$224 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1718, i64 0, i32 1, i64 0
-  %t$225 = ptrtoint ptr %t$224 to i64
-  %t$226 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1719, i64 0, i32 1, i64 0
-  %t$227 = ptrtoint ptr %t$226 to i64
-  %t$228 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1720, i64 0, i32 1, i64 0
-  %t$229 = ptrtoint ptr %t$228 to i64
-  %t$230 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1721, i64 0, i32 1, i64 0
-  %t$231 = ptrtoint ptr %t$230 to i64
-  %t$232 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1722, i64 0, i32 1, i64 0
-  %t$233 = ptrtoint ptr %t$232 to i64
-  %t$234 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1723, i64 0, i32 1, i64 0
-  %t$235 = ptrtoint ptr %t$234 to i64
-  %t$236 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1724, i64 0, i32 1, i64 0
-  %t$237 = ptrtoint ptr %t$236 to i64
-  %t$238 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1725, i64 0, i32 1, i64 0
-  %t$239 = ptrtoint ptr %t$238 to i64
-  %t$439 = alloca i64
-  store i64 %t$207, ptr %t$439
-  %t$440 = call i64 @sprout_gc_push_i64_root(ptr %t$439)
-  %t$441 = alloca i64
-  store i64 %t$209, ptr %t$441
-  %t$442 = call i64 @sprout_gc_push_i64_root(ptr %t$441)
-  %t$443 = alloca i64
-  store i64 %t$211, ptr %t$443
-  %t$444 = call i64 @sprout_gc_push_i64_root(ptr %t$443)
-  %t$445 = alloca i64
-  store i64 %t$213, ptr %t$445
-  %t$446 = call i64 @sprout_gc_push_i64_root(ptr %t$445)
-  %t$447 = alloca i64
-  store i64 %t$215, ptr %t$447
-  %t$448 = call i64 @sprout_gc_push_i64_root(ptr %t$447)
-  %t$449 = alloca i64
-  store i64 %t$217, ptr %t$449
-  %t$450 = call i64 @sprout_gc_push_i64_root(ptr %t$449)
-  %t$451 = alloca i64
-  store i64 %t$219, ptr %t$451
-  %t$452 = call i64 @sprout_gc_push_i64_root(ptr %t$451)
-  %t$453 = alloca i64
-  store i64 %t$221, ptr %t$453
-  %t$454 = call i64 @sprout_gc_push_i64_root(ptr %t$453)
-  %t$455 = alloca i64
-  store i64 %t$223, ptr %t$455
-  %t$456 = call i64 @sprout_gc_push_i64_root(ptr %t$455)
-  %t$457 = alloca i64
-  store i64 %t$225, ptr %t$457
-  %t$458 = call i64 @sprout_gc_push_i64_root(ptr %t$457)
-  %t$459 = alloca i64
-  store i64 %t$227, ptr %t$459
-  %t$460 = call i64 @sprout_gc_push_i64_root(ptr %t$459)
-  %t$461 = alloca i64
-  store i64 %t$229, ptr %t$461
-  %t$462 = call i64 @sprout_gc_push_i64_root(ptr %t$461)
-  %t$463 = alloca i64
-  store i64 %t$231, ptr %t$463
-  %t$464 = call i64 @sprout_gc_push_i64_root(ptr %t$463)
-  %t$465 = alloca i64
-  store i64 %t$233, ptr %t$465
-  %t$466 = call i64 @sprout_gc_push_i64_root(ptr %t$465)
-  %t$467 = alloca i64
-  store i64 %t$235, ptr %t$467
-  %t$468 = call i64 @sprout_gc_push_i64_root(ptr %t$467)
-  %t$469 = alloca i64
-  store i64 %t$237, ptr %t$469
-  %t$470 = call i64 @sprout_gc_push_i64_root(ptr %t$469)
-  %t$471 = alloca i64
-  store i64 %t$239, ptr %t$471
-  %t$472 = call i64 @sprout_gc_push_i64_root(ptr %t$471)
-  %t$240 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$473 = alloca i64
-  store i64 %t$240, ptr %t$473
-  %t$474 = call i64 @sprout_gc_push_i64_root(ptr %t$473)
-  %t$241 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$241$ptr = inttoptr i64 %t$241 to ptr
-  %t$241$f0 = getelementptr i64, ptr %t$241$ptr, i64 0
-  store i64 %t$239, ptr %t$241$f0
-  %t$241$f1 = getelementptr i64, ptr %t$241$ptr, i64 1
-  store i64 %t$240, ptr %t$241$f1
-  %t$475 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$476 = alloca i64
-  store i64 %t$241, ptr %t$476
-  %t$477 = call i64 @sprout_gc_push_i64_root(ptr %t$476)
-  %t$242 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$242$ptr = inttoptr i64 %t$242 to ptr
-  %t$242$f0 = getelementptr i64, ptr %t$242$ptr, i64 0
-  store i64 %t$237, ptr %t$242$f0
-  %t$242$f1 = getelementptr i64, ptr %t$242$ptr, i64 1
-  store i64 %t$241, ptr %t$242$f1
   %t$478 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$479 = alloca i64
-  store i64 %t$242, ptr %t$479
+  store i64 %t$150, ptr %t$479
   %t$480 = call i64 @sprout_gc_push_i64_root(ptr %t$479)
-  %t$243 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$243$ptr = inttoptr i64 %t$243 to ptr
-  %t$243$f0 = getelementptr i64, ptr %t$243$ptr, i64 0
-  store i64 %t$235, ptr %t$243$f0
-  %t$243$f1 = getelementptr i64, ptr %t$243$ptr, i64 1
-  store i64 %t$242, ptr %t$243$f1
+  %t$151 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$151$ptr = inttoptr i64 %t$151 to ptr
+  %t$151$f0 = getelementptr i64, ptr %t$151$ptr, i64 0
+  store i64 %t$131, ptr %t$151$f0
+  %t$151$f1 = getelementptr i64, ptr %t$151$ptr, i64 1
+  store i64 %t$150, ptr %t$151$f1
   %t$481 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$482 = alloca i64
-  store i64 %t$243, ptr %t$482
+  store i64 %t$151, ptr %t$482
   %t$483 = call i64 @sprout_gc_push_i64_root(ptr %t$482)
-  %t$244 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$244$ptr = inttoptr i64 %t$244 to ptr
-  %t$244$f0 = getelementptr i64, ptr %t$244$ptr, i64 0
-  store i64 %t$233, ptr %t$244$f0
-  %t$244$f1 = getelementptr i64, ptr %t$244$ptr, i64 1
-  store i64 %t$243, ptr %t$244$f1
+  %t$152 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$152$ptr = inttoptr i64 %t$152 to ptr
+  %t$152$f0 = getelementptr i64, ptr %t$152$ptr, i64 0
+  store i64 %t$129, ptr %t$152$f0
+  %t$152$f1 = getelementptr i64, ptr %t$152$ptr, i64 1
+  store i64 %t$151, ptr %t$152$f1
   %t$484 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$485 = alloca i64
-  store i64 %t$244, ptr %t$485
+  store i64 %t$152, ptr %t$485
   %t$486 = call i64 @sprout_gc_push_i64_root(ptr %t$485)
-  %t$245 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$245$ptr = inttoptr i64 %t$245 to ptr
-  %t$245$f0 = getelementptr i64, ptr %t$245$ptr, i64 0
-  store i64 %t$231, ptr %t$245$f0
-  %t$245$f1 = getelementptr i64, ptr %t$245$ptr, i64 1
-  store i64 %t$244, ptr %t$245$f1
+  %t$153 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$153$ptr = inttoptr i64 %t$153 to ptr
+  %t$153$f0 = getelementptr i64, ptr %t$153$ptr, i64 0
+  store i64 %t$127, ptr %t$153$f0
+  %t$153$f1 = getelementptr i64, ptr %t$153$ptr, i64 1
+  store i64 %t$152, ptr %t$153$f1
   %t$487 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$488 = alloca i64
-  store i64 %t$245, ptr %t$488
+  store i64 %t$153, ptr %t$488
   %t$489 = call i64 @sprout_gc_push_i64_root(ptr %t$488)
-  %t$246 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$246$ptr = inttoptr i64 %t$246 to ptr
-  %t$246$f0 = getelementptr i64, ptr %t$246$ptr, i64 0
-  store i64 %t$229, ptr %t$246$f0
-  %t$246$f1 = getelementptr i64, ptr %t$246$ptr, i64 1
-  store i64 %t$245, ptr %t$246$f1
+  %t$154 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$154$ptr = inttoptr i64 %t$154 to ptr
+  %t$154$f0 = getelementptr i64, ptr %t$154$ptr, i64 0
+  store i64 %t$125, ptr %t$154$f0
+  %t$154$f1 = getelementptr i64, ptr %t$154$ptr, i64 1
+  store i64 %t$153, ptr %t$154$f1
   %t$490 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$154, ptr @stdlib.compiler.source.foreign_load_names
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_load_names)
+  %t$155 = getelementptr inbounds { i64, [14 x i8] }, ptr @.str.1688, i64 0, i32 1, i64 0
+  %t$156 = ptrtoint ptr %t$155 to i64
+  %t$157 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1689, i64 0, i32 1, i64 0
+  %t$158 = ptrtoint ptr %t$157 to i64
+  %t$159 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1690, i64 0, i32 1, i64 0
+  %t$160 = ptrtoint ptr %t$159 to i64
+  %t$161 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1691, i64 0, i32 1, i64 0
+  %t$162 = ptrtoint ptr %t$161 to i64
+  %t$163 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1692, i64 0, i32 1, i64 0
+  %t$164 = ptrtoint ptr %t$163 to i64
+  %t$165 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1693, i64 0, i32 1, i64 0
+  %t$166 = ptrtoint ptr %t$165 to i64
+  %t$167 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.1694, i64 0, i32 1, i64 0
+  %t$168 = ptrtoint ptr %t$167 to i64
   %t$491 = alloca i64
-  store i64 %t$246, ptr %t$491
+  store i64 %t$156, ptr %t$491
   %t$492 = call i64 @sprout_gc_push_i64_root(ptr %t$491)
-  %t$247 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$247$ptr = inttoptr i64 %t$247 to ptr
-  %t$247$f0 = getelementptr i64, ptr %t$247$ptr, i64 0
-  store i64 %t$227, ptr %t$247$f0
-  %t$247$f1 = getelementptr i64, ptr %t$247$ptr, i64 1
-  store i64 %t$246, ptr %t$247$f1
-  %t$493 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$494 = alloca i64
-  store i64 %t$247, ptr %t$494
-  %t$495 = call i64 @sprout_gc_push_i64_root(ptr %t$494)
-  %t$248 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$248$ptr = inttoptr i64 %t$248 to ptr
-  %t$248$f0 = getelementptr i64, ptr %t$248$ptr, i64 0
-  store i64 %t$225, ptr %t$248$f0
-  %t$248$f1 = getelementptr i64, ptr %t$248$ptr, i64 1
-  store i64 %t$247, ptr %t$248$f1
-  %t$496 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$493 = alloca i64
+  store i64 %t$158, ptr %t$493
+  %t$494 = call i64 @sprout_gc_push_i64_root(ptr %t$493)
+  %t$495 = alloca i64
+  store i64 %t$160, ptr %t$495
+  %t$496 = call i64 @sprout_gc_push_i64_root(ptr %t$495)
   %t$497 = alloca i64
-  store i64 %t$248, ptr %t$497
+  store i64 %t$162, ptr %t$497
   %t$498 = call i64 @sprout_gc_push_i64_root(ptr %t$497)
-  %t$249 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$249$ptr = inttoptr i64 %t$249 to ptr
-  %t$249$f0 = getelementptr i64, ptr %t$249$ptr, i64 0
-  store i64 %t$223, ptr %t$249$f0
-  %t$249$f1 = getelementptr i64, ptr %t$249$ptr, i64 1
-  store i64 %t$248, ptr %t$249$f1
-  %t$499 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$500 = alloca i64
-  store i64 %t$249, ptr %t$500
-  %t$501 = call i64 @sprout_gc_push_i64_root(ptr %t$500)
-  %t$250 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$250$ptr = inttoptr i64 %t$250 to ptr
-  %t$250$f0 = getelementptr i64, ptr %t$250$ptr, i64 0
-  store i64 %t$221, ptr %t$250$f0
-  %t$250$f1 = getelementptr i64, ptr %t$250$ptr, i64 1
-  store i64 %t$249, ptr %t$250$f1
-  %t$502 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$499 = alloca i64
+  store i64 %t$164, ptr %t$499
+  %t$500 = call i64 @sprout_gc_push_i64_root(ptr %t$499)
+  %t$501 = alloca i64
+  store i64 %t$166, ptr %t$501
+  %t$502 = call i64 @sprout_gc_push_i64_root(ptr %t$501)
   %t$503 = alloca i64
-  store i64 %t$250, ptr %t$503
+  store i64 %t$168, ptr %t$503
   %t$504 = call i64 @sprout_gc_push_i64_root(ptr %t$503)
-  %t$251 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$251$ptr = inttoptr i64 %t$251 to ptr
-  %t$251$f0 = getelementptr i64, ptr %t$251$ptr, i64 0
-  store i64 %t$219, ptr %t$251$f0
-  %t$251$f1 = getelementptr i64, ptr %t$251$ptr, i64 1
-  store i64 %t$250, ptr %t$251$f1
-  %t$505 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$506 = alloca i64
-  store i64 %t$251, ptr %t$506
-  %t$507 = call i64 @sprout_gc_push_i64_root(ptr %t$506)
-  %t$252 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$252$ptr = inttoptr i64 %t$252 to ptr
-  %t$252$f0 = getelementptr i64, ptr %t$252$ptr, i64 0
-  store i64 %t$217, ptr %t$252$f0
-  %t$252$f1 = getelementptr i64, ptr %t$252$ptr, i64 1
-  store i64 %t$251, ptr %t$252$f1
-  %t$508 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$509 = alloca i64
-  store i64 %t$252, ptr %t$509
-  %t$510 = call i64 @sprout_gc_push_i64_root(ptr %t$509)
-  %t$253 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$253$ptr = inttoptr i64 %t$253 to ptr
-  %t$253$f0 = getelementptr i64, ptr %t$253$ptr, i64 0
-  store i64 %t$215, ptr %t$253$f0
-  %t$253$f1 = getelementptr i64, ptr %t$253$ptr, i64 1
-  store i64 %t$252, ptr %t$253$f1
-  %t$511 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$512 = alloca i64
-  store i64 %t$253, ptr %t$512
-  %t$513 = call i64 @sprout_gc_push_i64_root(ptr %t$512)
-  %t$254 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$254$ptr = inttoptr i64 %t$254 to ptr
-  %t$254$f0 = getelementptr i64, ptr %t$254$ptr, i64 0
-  store i64 %t$213, ptr %t$254$f0
-  %t$254$f1 = getelementptr i64, ptr %t$254$ptr, i64 1
-  store i64 %t$253, ptr %t$254$f1
-  %t$514 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$515 = alloca i64
-  store i64 %t$254, ptr %t$515
-  %t$516 = call i64 @sprout_gc_push_i64_root(ptr %t$515)
-  %t$255 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$255$ptr = inttoptr i64 %t$255 to ptr
-  %t$255$f0 = getelementptr i64, ptr %t$255$ptr, i64 0
-  store i64 %t$211, ptr %t$255$f0
-  %t$255$f1 = getelementptr i64, ptr %t$255$ptr, i64 1
-  store i64 %t$254, ptr %t$255$f1
-  %t$517 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$518 = alloca i64
-  store i64 %t$255, ptr %t$518
-  %t$519 = call i64 @sprout_gc_push_i64_root(ptr %t$518)
-  %t$256 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$256$ptr = inttoptr i64 %t$256 to ptr
-  %t$256$f0 = getelementptr i64, ptr %t$256$ptr, i64 0
-  store i64 %t$209, ptr %t$256$f0
-  %t$256$f1 = getelementptr i64, ptr %t$256$ptr, i64 1
-  store i64 %t$255, ptr %t$256$f1
-  %t$520 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$521 = alloca i64
-  store i64 %t$256, ptr %t$521
-  %t$522 = call i64 @sprout_gc_push_i64_root(ptr %t$521)
-  %t$257 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$257$ptr = inttoptr i64 %t$257 to ptr
-  %t$257$f0 = getelementptr i64, ptr %t$257$ptr, i64 0
-  store i64 %t$207, ptr %t$257$f0
-  %t$257$f1 = getelementptr i64, ptr %t$257$ptr, i64 1
-  store i64 %t$256, ptr %t$257$f1
-  %t$523 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$257, ptr @stdlib.compiler.parser.infix_symbols
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.infix_symbols)
-  %t$258 = getelementptr inbounds { i64, [20 x i8] }, ptr @.str.1726, i64 0, i32 1, i64 0
+  %t$169 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$505 = alloca i64
+  store i64 %t$169, ptr %t$505
+  %t$506 = call i64 @sprout_gc_push_i64_root(ptr %t$505)
+  %t$170 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$170$ptr = inttoptr i64 %t$170 to ptr
+  %t$170$f0 = getelementptr i64, ptr %t$170$ptr, i64 0
+  store i64 %t$168, ptr %t$170$f0
+  %t$170$f1 = getelementptr i64, ptr %t$170$ptr, i64 1
+  store i64 %t$169, ptr %t$170$f1
+  %t$507 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$508 = alloca i64
+  store i64 %t$170, ptr %t$508
+  %t$509 = call i64 @sprout_gc_push_i64_root(ptr %t$508)
+  %t$171 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$171$ptr = inttoptr i64 %t$171 to ptr
+  %t$171$f0 = getelementptr i64, ptr %t$171$ptr, i64 0
+  store i64 %t$166, ptr %t$171$f0
+  %t$171$f1 = getelementptr i64, ptr %t$171$ptr, i64 1
+  store i64 %t$170, ptr %t$171$f1
+  %t$510 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$511 = alloca i64
+  store i64 %t$171, ptr %t$511
+  %t$512 = call i64 @sprout_gc_push_i64_root(ptr %t$511)
+  %t$172 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$172$ptr = inttoptr i64 %t$172 to ptr
+  %t$172$f0 = getelementptr i64, ptr %t$172$ptr, i64 0
+  store i64 %t$164, ptr %t$172$f0
+  %t$172$f1 = getelementptr i64, ptr %t$172$ptr, i64 1
+  store i64 %t$171, ptr %t$172$f1
+  %t$513 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$514 = alloca i64
+  store i64 %t$172, ptr %t$514
+  %t$515 = call i64 @sprout_gc_push_i64_root(ptr %t$514)
+  %t$173 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$173$ptr = inttoptr i64 %t$173 to ptr
+  %t$173$f0 = getelementptr i64, ptr %t$173$ptr, i64 0
+  store i64 %t$162, ptr %t$173$f0
+  %t$173$f1 = getelementptr i64, ptr %t$173$ptr, i64 1
+  store i64 %t$172, ptr %t$173$f1
+  %t$516 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$517 = alloca i64
+  store i64 %t$173, ptr %t$517
+  %t$518 = call i64 @sprout_gc_push_i64_root(ptr %t$517)
+  %t$174 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$174$ptr = inttoptr i64 %t$174 to ptr
+  %t$174$f0 = getelementptr i64, ptr %t$174$ptr, i64 0
+  store i64 %t$160, ptr %t$174$f0
+  %t$174$f1 = getelementptr i64, ptr %t$174$ptr, i64 1
+  store i64 %t$173, ptr %t$174$f1
+  %t$519 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$520 = alloca i64
+  store i64 %t$174, ptr %t$520
+  %t$521 = call i64 @sprout_gc_push_i64_root(ptr %t$520)
+  %t$175 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$175$ptr = inttoptr i64 %t$175 to ptr
+  %t$175$f0 = getelementptr i64, ptr %t$175$ptr, i64 0
+  store i64 %t$158, ptr %t$175$f0
+  %t$175$f1 = getelementptr i64, ptr %t$175$ptr, i64 1
+  store i64 %t$174, ptr %t$175$f1
+  %t$522 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$523 = alloca i64
+  store i64 %t$175, ptr %t$523
+  %t$524 = call i64 @sprout_gc_push_i64_root(ptr %t$523)
+  %t$176 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$176$ptr = inttoptr i64 %t$176 to ptr
+  %t$176$f0 = getelementptr i64, ptr %t$176$ptr, i64 0
+  store i64 %t$156, ptr %t$176$f0
+  %t$176$f1 = getelementptr i64, ptr %t$176$ptr, i64 1
+  store i64 %t$175, ptr %t$176$f1
+  %t$525 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$176, ptr @stdlib.compiler.source.foreign_store_names
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_store_names)
+  %t$177 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1695, i64 0, i32 1, i64 0
+  %t$178 = ptrtoint ptr %t$177 to i64
+  store i64 %t$178, ptr @stdlib.compiler.source.foreign_copy_name
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_copy_name)
+  %t$179 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1696, i64 0, i32 1, i64 0
+  %t$180 = ptrtoint ptr %t$179 to i64
+  store i64 %t$180, ptr @stdlib.compiler.source.foreign_fill_name
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_fill_name)
+  %t$181 = getelementptr inbounds { i64, [18 x i8] }, ptr @.str.1697, i64 0, i32 1, i64 0
+  %t$182 = ptrtoint ptr %t$181 to i64
+  store i64 %t$182, ptr @stdlib.compiler.source.foreign_lend_name
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_lend_name)
+  %t$183 = load i64, ptr @stdlib.compiler.source.foreign_load_names
+  %t$184 = load i64, ptr @stdlib.compiler.source.foreign_store_names
+  %t$185 = call i64 @list_append(i64 %t$183, i64 %t$184)
+  %t$186 = load i64, ptr @stdlib.compiler.source.foreign_copy_name
+  %t$187 = load i64, ptr @stdlib.compiler.source.foreign_fill_name
+  %t$188 = load i64, ptr @stdlib.compiler.source.foreign_lend_name
+  %t$526 = alloca i64
+  store i64 %t$185, ptr %t$526
+  %t$527 = call i64 @sprout_gc_push_i64_root(ptr %t$526)
+  %t$189 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$528 = alloca i64
+  store i64 %t$189, ptr %t$528
+  %t$529 = call i64 @sprout_gc_push_i64_root(ptr %t$528)
+  %t$190 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$190$ptr = inttoptr i64 %t$190 to ptr
+  %t$190$f0 = getelementptr i64, ptr %t$190$ptr, i64 0
+  store i64 %t$188, ptr %t$190$f0
+  %t$190$f1 = getelementptr i64, ptr %t$190$ptr, i64 1
+  store i64 %t$189, ptr %t$190$f1
+  %t$530 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$531 = alloca i64
+  store i64 %t$190, ptr %t$531
+  %t$532 = call i64 @sprout_gc_push_i64_root(ptr %t$531)
+  %t$191 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$191$ptr = inttoptr i64 %t$191 to ptr
+  %t$191$f0 = getelementptr i64, ptr %t$191$ptr, i64 0
+  store i64 %t$187, ptr %t$191$f0
+  %t$191$f1 = getelementptr i64, ptr %t$191$ptr, i64 1
+  store i64 %t$190, ptr %t$191$f1
+  %t$533 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$534 = alloca i64
+  store i64 %t$191, ptr %t$534
+  %t$535 = call i64 @sprout_gc_push_i64_root(ptr %t$534)
+  %t$192 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$192$ptr = inttoptr i64 %t$192 to ptr
+  %t$192$f0 = getelementptr i64, ptr %t$192$ptr, i64 0
+  store i64 %t$186, ptr %t$192$f0
+  %t$192$f1 = getelementptr i64, ptr %t$192$ptr, i64 1
+  store i64 %t$191, ptr %t$192$f1
+  %t$536 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$537 = alloca i64
+  store i64 %t$192, ptr %t$537
+  %t$538 = call i64 @sprout_gc_push_i64_root(ptr %t$537)
+  %t$193 = call i64 @list_append(i64 %t$185, i64 %t$192)
+  %t$539 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$540 = alloca i64
+  store i64 %t$193, ptr %t$540
+  %t$541 = call i64 @sprout_gc_push_i64_root(ptr %t$540)
+  %t$194 = call i64 @set_from_list$spec_String(i64 %t$193)
+  %t$542 = call i64 @sprout_gc_pop_roots(i64 1)
+  store i64 %t$194, ptr @stdlib.compiler.source.foreign_intrinsic_set
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_intrinsic_set)
+  %t$195 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1698, i64 0, i32 1, i64 0
+  %t$196 = ptrtoint ptr %t$195 to i64
+  store i64 %t$196, ptr @stdlib.compiler.source.foreign_declarer
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_declarer)
+  %t$197 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1699, i64 0, i32 1, i64 0
+  %t$198 = ptrtoint ptr %t$197 to i64
+  %t$199 = load i64, ptr @stdlib.compiler.source.foreign_lend_name
+  %t$543 = alloca i64
+  store i64 %t$198, ptr %t$543
+  %t$544 = call i64 @sprout_gc_push_i64_root(ptr %t$543)
+  %t$200 = call i64 @__tc_Semigroup_String_append(i64 %t$198, i64 %t$199)
+  %t$545 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$201 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.1700, i64 0, i32 1, i64 0
+  %t$202 = ptrtoint ptr %t$201 to i64
+  %t$546 = alloca i64
+  store i64 %t$200, ptr %t$546
+  %t$547 = call i64 @sprout_gc_push_i64_root(ptr %t$546)
+  %t$548 = alloca i64
+  store i64 %t$202, ptr %t$548
+  %t$549 = call i64 @sprout_gc_push_i64_root(ptr %t$548)
+  %t$203 = call i64 @__tc_Semigroup_String_append(i64 %t$200, i64 %t$202)
+  %t$550 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$203, ptr @stdlib.compiler.source.foreign_lend_export_message
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.foreign_lend_export_message)
+  %t$204 = getelementptr inbounds { i64, [70 x i8] }, ptr @.str.1701, i64 0, i32 1, i64 0
+  %t$205 = ptrtoint ptr %t$204 to i64
+  store i64 %t$205, ptr @stdlib.compiler.source.unsafe_pure_argument_message
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_argument_message)
+  %t$206 = getelementptr inbounds { i64, [71 x i8] }, ptr @.str.1702, i64 0, i32 1, i64 0
+  %t$207 = ptrtoint ptr %t$206 to i64
+  store i64 %t$207, ptr @stdlib.compiler.source.unsafe_pure_value_message
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.unsafe_pure_value_message)
+  %t$208 = getelementptr inbounds { i64, [18 x i8] }, ptr @.str.1703, i64 0, i32 1, i64 0
+  %t$209 = ptrtoint ptr %t$208 to i64
+  store i64 %t$209, ptr @stdlib.compiler.source.prelude_private_marker
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.prelude_private_marker)
+  %t$210 = getelementptr inbounds { i64, [11 x i8] }, ptr @.str.1704, i64 0, i32 1, i64 0
+  %t$211 = ptrtoint ptr %t$210 to i64
+  store i64 %t$211, ptr @stdlib.compiler.source.no_prelude_directive
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.source.no_prelude_directive)
+  %t$212 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.1705, i64 0, i32 1, i64 0
+  %t$213 = ptrtoint ptr %t$212 to i64
+  store i64 %t$213, ptr @stdlib.compiler.ast.try_value_name
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.try_value_name)
+  %t$214 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.1706, i64 0, i32 1, i64 0
+  %t$215 = ptrtoint ptr %t$214 to i64
+  store i64 %t$215, ptr @stdlib.compiler.ast.try_failure_name
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.try_failure_name)
+  %t$216 = getelementptr inbounds { i64, [98 x i8] }, ptr @.str.1707, i64 0, i32 1, i64 0
+  %t$217 = ptrtoint ptr %t$216 to i64
+  store i64 %t$217, ptr @stdlib.compiler.ast.try_place_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.try_place_msg)
+  %t$218 = getelementptr inbounds { i64, [4 x i8] }, ptr @.str.1708, i64 0, i32 1, i64 0
+  %t$219 = ptrtoint ptr %t$218 to i64
+  store i64 %t$219, ptr @stdlib.compiler.ast.list_ctor_nil
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.list_ctor_nil)
+  %t$220 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.1709, i64 0, i32 1, i64 0
+  %t$221 = ptrtoint ptr %t$220 to i64
+  store i64 %t$221, ptr @stdlib.compiler.ast.list_ctor_cons
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.list_ctor_cons)
+  %t$222 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.1710, i64 0, i32 1, i64 0
+  %t$223 = ptrtoint ptr %t$222 to i64
+  store i64 %t$223, ptr @stdlib.compiler.ast.prelude_qualifier
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.prelude_qualifier)
+  %t$224 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.1711, i64 0, i32 1, i64 0
+  %t$225 = ptrtoint ptr %t$224 to i64
+  store i64 %t$225, ptr @stdlib.compiler.ast.comp_binder_prefix
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.comp_binder_prefix)
+  %t$226 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.1712, i64 0, i32 1, i64 0
+  %t$227 = ptrtoint ptr %t$226 to i64
+  store i64 %t$227, ptr @stdlib.compiler.ast.placeholder_param_prefix
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.placeholder_param_prefix)
+  %t$228 = getelementptr inbounds { i64, [12 x i8] }, ptr @.str.1713, i64 0, i32 1, i64 0
+  %t$229 = ptrtoint ptr %t$228 to i64
+  store i64 %t$229, ptr @stdlib.compiler.ast.template_ctor_lit
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.template_ctor_lit)
+  %t$230 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.1714, i64 0, i32 1, i64 0
+  %t$231 = ptrtoint ptr %t$230 to i64
+  store i64 %t$231, ptr @stdlib.compiler.ast.template_ctor_interp
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.ast.template_ctor_interp)
+  %t$232 = getelementptr inbounds { i64, [87 x i8] }, ptr @.str.1715, i64 0, i32 1, i64 0
+  %t$233 = ptrtoint ptr %t$232 to i64
+  store i64 %t$233, ptr @stdlib.compiler.parser.try_statement_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_statement_msg)
+  %t$234 = getelementptr inbounds { i64, [125 x i8] }, ptr @.str.1716, i64 0, i32 1, i64 0
+  %t$235 = ptrtoint ptr %t$234 to i64
+  store i64 %t$235, ptr @stdlib.compiler.parser.try_operand_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_operand_msg)
+  %t$236 = getelementptr inbounds { i64, [82 x i8] }, ptr @.str.1717, i64 0, i32 1, i64 0
+  %t$237 = ptrtoint ptr %t$236 to i64
+  store i64 %t$237, ptr @stdlib.compiler.parser.try_else_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_else_msg)
+  %t$238 = getelementptr inbounds { i64, [93 x i8] }, ptr @.str.1718, i64 0, i32 1, i64 0
+  %t$239 = ptrtoint ptr %t$238 to i64
+  store i64 %t$239, ptr @stdlib.compiler.parser.try_with_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_with_msg)
+  %t$240 = getelementptr inbounds { i64, [75 x i8] }, ptr @.str.1719, i64 0, i32 1, i64 0
+  %t$241 = ptrtoint ptr %t$240 to i64
+  store i64 %t$241, ptr @stdlib.compiler.parser.try_top_level_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.try_top_level_msg)
+  %t$242 = getelementptr inbounds { i64, [140 x i8] }, ptr @.str.1720, i64 0, i32 1, i64 0
+  %t$243 = ptrtoint ptr %t$242 to i64
+  store i64 %t$243, ptr @stdlib.compiler.parser.handle_operand_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.handle_operand_msg)
+  %t$244 = getelementptr inbounds { i64, [130 x i8] }, ptr @.str.1721, i64 0, i32 1, i64 0
+  %t$245 = ptrtoint ptr %t$244 to i64
+  store i64 %t$245, ptr @stdlib.compiler.parser.handle_with_paren_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.handle_with_paren_msg)
+  %t$246 = getelementptr inbounds { i64, [115 x i8] }, ptr @.str.1722, i64 0, i32 1, i64 0
+  %t$247 = ptrtoint ptr %t$246 to i64
+  store i64 %t$247, ptr @stdlib.compiler.parser.handle_branch_msg
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.handle_branch_msg)
+  %t$248 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1723, i64 0, i32 1, i64 0
+  %t$249 = ptrtoint ptr %t$248 to i64
+  %t$250 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1724, i64 0, i32 1, i64 0
+  %t$251 = ptrtoint ptr %t$250 to i64
+  %t$252 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1725, i64 0, i32 1, i64 0
+  %t$253 = ptrtoint ptr %t$252 to i64
+  %t$254 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1726, i64 0, i32 1, i64 0
+  %t$255 = ptrtoint ptr %t$254 to i64
+  %t$256 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1727, i64 0, i32 1, i64 0
+  %t$257 = ptrtoint ptr %t$256 to i64
+  %t$258 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1728, i64 0, i32 1, i64 0
   %t$259 = ptrtoint ptr %t$258 to i64
-  store i64 %t$259, ptr @stdlib.compiler.lexer.single_symbol_chars
+  %t$260 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1729, i64 0, i32 1, i64 0
+  %t$261 = ptrtoint ptr %t$260 to i64
+  %t$262 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1730, i64 0, i32 1, i64 0
+  %t$263 = ptrtoint ptr %t$262 to i64
+  %t$264 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1731, i64 0, i32 1, i64 0
+  %t$265 = ptrtoint ptr %t$264 to i64
+  %t$266 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1732, i64 0, i32 1, i64 0
+  %t$267 = ptrtoint ptr %t$266 to i64
+  %t$268 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1733, i64 0, i32 1, i64 0
+  %t$269 = ptrtoint ptr %t$268 to i64
+  %t$270 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1734, i64 0, i32 1, i64 0
+  %t$271 = ptrtoint ptr %t$270 to i64
+  %t$272 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1735, i64 0, i32 1, i64 0
+  %t$273 = ptrtoint ptr %t$272 to i64
+  %t$274 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1736, i64 0, i32 1, i64 0
+  %t$275 = ptrtoint ptr %t$274 to i64
+  %t$276 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1737, i64 0, i32 1, i64 0
+  %t$277 = ptrtoint ptr %t$276 to i64
+  %t$278 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1738, i64 0, i32 1, i64 0
+  %t$279 = ptrtoint ptr %t$278 to i64
+  %t$280 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.1739, i64 0, i32 1, i64 0
+  %t$281 = ptrtoint ptr %t$280 to i64
+  %t$551 = alloca i64
+  store i64 %t$249, ptr %t$551
+  %t$552 = call i64 @sprout_gc_push_i64_root(ptr %t$551)
+  %t$553 = alloca i64
+  store i64 %t$251, ptr %t$553
+  %t$554 = call i64 @sprout_gc_push_i64_root(ptr %t$553)
+  %t$555 = alloca i64
+  store i64 %t$253, ptr %t$555
+  %t$556 = call i64 @sprout_gc_push_i64_root(ptr %t$555)
+  %t$557 = alloca i64
+  store i64 %t$255, ptr %t$557
+  %t$558 = call i64 @sprout_gc_push_i64_root(ptr %t$557)
+  %t$559 = alloca i64
+  store i64 %t$257, ptr %t$559
+  %t$560 = call i64 @sprout_gc_push_i64_root(ptr %t$559)
+  %t$561 = alloca i64
+  store i64 %t$259, ptr %t$561
+  %t$562 = call i64 @sprout_gc_push_i64_root(ptr %t$561)
+  %t$563 = alloca i64
+  store i64 %t$261, ptr %t$563
+  %t$564 = call i64 @sprout_gc_push_i64_root(ptr %t$563)
+  %t$565 = alloca i64
+  store i64 %t$263, ptr %t$565
+  %t$566 = call i64 @sprout_gc_push_i64_root(ptr %t$565)
+  %t$567 = alloca i64
+  store i64 %t$265, ptr %t$567
+  %t$568 = call i64 @sprout_gc_push_i64_root(ptr %t$567)
+  %t$569 = alloca i64
+  store i64 %t$267, ptr %t$569
+  %t$570 = call i64 @sprout_gc_push_i64_root(ptr %t$569)
+  %t$571 = alloca i64
+  store i64 %t$269, ptr %t$571
+  %t$572 = call i64 @sprout_gc_push_i64_root(ptr %t$571)
+  %t$573 = alloca i64
+  store i64 %t$271, ptr %t$573
+  %t$574 = call i64 @sprout_gc_push_i64_root(ptr %t$573)
+  %t$575 = alloca i64
+  store i64 %t$273, ptr %t$575
+  %t$576 = call i64 @sprout_gc_push_i64_root(ptr %t$575)
+  %t$577 = alloca i64
+  store i64 %t$275, ptr %t$577
+  %t$578 = call i64 @sprout_gc_push_i64_root(ptr %t$577)
+  %t$579 = alloca i64
+  store i64 %t$277, ptr %t$579
+  %t$580 = call i64 @sprout_gc_push_i64_root(ptr %t$579)
+  %t$581 = alloca i64
+  store i64 %t$279, ptr %t$581
+  %t$582 = call i64 @sprout_gc_push_i64_root(ptr %t$581)
+  %t$583 = alloca i64
+  store i64 %t$281, ptr %t$583
+  %t$584 = call i64 @sprout_gc_push_i64_root(ptr %t$583)
+  %t$282 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$585 = alloca i64
+  store i64 %t$282, ptr %t$585
+  %t$586 = call i64 @sprout_gc_push_i64_root(ptr %t$585)
+  %t$283 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$283$ptr = inttoptr i64 %t$283 to ptr
+  %t$283$f0 = getelementptr i64, ptr %t$283$ptr, i64 0
+  store i64 %t$281, ptr %t$283$f0
+  %t$283$f1 = getelementptr i64, ptr %t$283$ptr, i64 1
+  store i64 %t$282, ptr %t$283$f1
+  %t$587 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$588 = alloca i64
+  store i64 %t$283, ptr %t$588
+  %t$589 = call i64 @sprout_gc_push_i64_root(ptr %t$588)
+  %t$284 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$284$ptr = inttoptr i64 %t$284 to ptr
+  %t$284$f0 = getelementptr i64, ptr %t$284$ptr, i64 0
+  store i64 %t$279, ptr %t$284$f0
+  %t$284$f1 = getelementptr i64, ptr %t$284$ptr, i64 1
+  store i64 %t$283, ptr %t$284$f1
+  %t$590 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$591 = alloca i64
+  store i64 %t$284, ptr %t$591
+  %t$592 = call i64 @sprout_gc_push_i64_root(ptr %t$591)
+  %t$285 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$285$ptr = inttoptr i64 %t$285 to ptr
+  %t$285$f0 = getelementptr i64, ptr %t$285$ptr, i64 0
+  store i64 %t$277, ptr %t$285$f0
+  %t$285$f1 = getelementptr i64, ptr %t$285$ptr, i64 1
+  store i64 %t$284, ptr %t$285$f1
+  %t$593 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$594 = alloca i64
+  store i64 %t$285, ptr %t$594
+  %t$595 = call i64 @sprout_gc_push_i64_root(ptr %t$594)
+  %t$286 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$286$ptr = inttoptr i64 %t$286 to ptr
+  %t$286$f0 = getelementptr i64, ptr %t$286$ptr, i64 0
+  store i64 %t$275, ptr %t$286$f0
+  %t$286$f1 = getelementptr i64, ptr %t$286$ptr, i64 1
+  store i64 %t$285, ptr %t$286$f1
+  %t$596 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$597 = alloca i64
+  store i64 %t$286, ptr %t$597
+  %t$598 = call i64 @sprout_gc_push_i64_root(ptr %t$597)
+  %t$287 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$287$ptr = inttoptr i64 %t$287 to ptr
+  %t$287$f0 = getelementptr i64, ptr %t$287$ptr, i64 0
+  store i64 %t$273, ptr %t$287$f0
+  %t$287$f1 = getelementptr i64, ptr %t$287$ptr, i64 1
+  store i64 %t$286, ptr %t$287$f1
+  %t$599 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$600 = alloca i64
+  store i64 %t$287, ptr %t$600
+  %t$601 = call i64 @sprout_gc_push_i64_root(ptr %t$600)
+  %t$288 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$288$ptr = inttoptr i64 %t$288 to ptr
+  %t$288$f0 = getelementptr i64, ptr %t$288$ptr, i64 0
+  store i64 %t$271, ptr %t$288$f0
+  %t$288$f1 = getelementptr i64, ptr %t$288$ptr, i64 1
+  store i64 %t$287, ptr %t$288$f1
+  %t$602 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$603 = alloca i64
+  store i64 %t$288, ptr %t$603
+  %t$604 = call i64 @sprout_gc_push_i64_root(ptr %t$603)
+  %t$289 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$289$ptr = inttoptr i64 %t$289 to ptr
+  %t$289$f0 = getelementptr i64, ptr %t$289$ptr, i64 0
+  store i64 %t$269, ptr %t$289$f0
+  %t$289$f1 = getelementptr i64, ptr %t$289$ptr, i64 1
+  store i64 %t$288, ptr %t$289$f1
+  %t$605 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$606 = alloca i64
+  store i64 %t$289, ptr %t$606
+  %t$607 = call i64 @sprout_gc_push_i64_root(ptr %t$606)
+  %t$290 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$290$ptr = inttoptr i64 %t$290 to ptr
+  %t$290$f0 = getelementptr i64, ptr %t$290$ptr, i64 0
+  store i64 %t$267, ptr %t$290$f0
+  %t$290$f1 = getelementptr i64, ptr %t$290$ptr, i64 1
+  store i64 %t$289, ptr %t$290$f1
+  %t$608 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$609 = alloca i64
+  store i64 %t$290, ptr %t$609
+  %t$610 = call i64 @sprout_gc_push_i64_root(ptr %t$609)
+  %t$291 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$291$ptr = inttoptr i64 %t$291 to ptr
+  %t$291$f0 = getelementptr i64, ptr %t$291$ptr, i64 0
+  store i64 %t$265, ptr %t$291$f0
+  %t$291$f1 = getelementptr i64, ptr %t$291$ptr, i64 1
+  store i64 %t$290, ptr %t$291$f1
+  %t$611 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$612 = alloca i64
+  store i64 %t$291, ptr %t$612
+  %t$613 = call i64 @sprout_gc_push_i64_root(ptr %t$612)
+  %t$292 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$292$ptr = inttoptr i64 %t$292 to ptr
+  %t$292$f0 = getelementptr i64, ptr %t$292$ptr, i64 0
+  store i64 %t$263, ptr %t$292$f0
+  %t$292$f1 = getelementptr i64, ptr %t$292$ptr, i64 1
+  store i64 %t$291, ptr %t$292$f1
+  %t$614 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$615 = alloca i64
+  store i64 %t$292, ptr %t$615
+  %t$616 = call i64 @sprout_gc_push_i64_root(ptr %t$615)
+  %t$293 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$293$ptr = inttoptr i64 %t$293 to ptr
+  %t$293$f0 = getelementptr i64, ptr %t$293$ptr, i64 0
+  store i64 %t$261, ptr %t$293$f0
+  %t$293$f1 = getelementptr i64, ptr %t$293$ptr, i64 1
+  store i64 %t$292, ptr %t$293$f1
+  %t$617 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$618 = alloca i64
+  store i64 %t$293, ptr %t$618
+  %t$619 = call i64 @sprout_gc_push_i64_root(ptr %t$618)
+  %t$294 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$294$ptr = inttoptr i64 %t$294 to ptr
+  %t$294$f0 = getelementptr i64, ptr %t$294$ptr, i64 0
+  store i64 %t$259, ptr %t$294$f0
+  %t$294$f1 = getelementptr i64, ptr %t$294$ptr, i64 1
+  store i64 %t$293, ptr %t$294$f1
+  %t$620 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$621 = alloca i64
+  store i64 %t$294, ptr %t$621
+  %t$622 = call i64 @sprout_gc_push_i64_root(ptr %t$621)
+  %t$295 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$295$ptr = inttoptr i64 %t$295 to ptr
+  %t$295$f0 = getelementptr i64, ptr %t$295$ptr, i64 0
+  store i64 %t$257, ptr %t$295$f0
+  %t$295$f1 = getelementptr i64, ptr %t$295$ptr, i64 1
+  store i64 %t$294, ptr %t$295$f1
+  %t$623 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$624 = alloca i64
+  store i64 %t$295, ptr %t$624
+  %t$625 = call i64 @sprout_gc_push_i64_root(ptr %t$624)
+  %t$296 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$296$ptr = inttoptr i64 %t$296 to ptr
+  %t$296$f0 = getelementptr i64, ptr %t$296$ptr, i64 0
+  store i64 %t$255, ptr %t$296$f0
+  %t$296$f1 = getelementptr i64, ptr %t$296$ptr, i64 1
+  store i64 %t$295, ptr %t$296$f1
+  %t$626 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$627 = alloca i64
+  store i64 %t$296, ptr %t$627
+  %t$628 = call i64 @sprout_gc_push_i64_root(ptr %t$627)
+  %t$297 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$297$ptr = inttoptr i64 %t$297 to ptr
+  %t$297$f0 = getelementptr i64, ptr %t$297$ptr, i64 0
+  store i64 %t$253, ptr %t$297$f0
+  %t$297$f1 = getelementptr i64, ptr %t$297$ptr, i64 1
+  store i64 %t$296, ptr %t$297$f1
+  %t$629 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$630 = alloca i64
+  store i64 %t$297, ptr %t$630
+  %t$631 = call i64 @sprout_gc_push_i64_root(ptr %t$630)
+  %t$298 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$298$ptr = inttoptr i64 %t$298 to ptr
+  %t$298$f0 = getelementptr i64, ptr %t$298$ptr, i64 0
+  store i64 %t$251, ptr %t$298$f0
+  %t$298$f1 = getelementptr i64, ptr %t$298$ptr, i64 1
+  store i64 %t$297, ptr %t$298$f1
+  %t$632 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$633 = alloca i64
+  store i64 %t$298, ptr %t$633
+  %t$634 = call i64 @sprout_gc_push_i64_root(ptr %t$633)
+  %t$299 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$299$ptr = inttoptr i64 %t$299 to ptr
+  %t$299$f0 = getelementptr i64, ptr %t$299$ptr, i64 0
+  store i64 %t$249, ptr %t$299$f0
+  %t$299$f1 = getelementptr i64, ptr %t$299$ptr, i64 1
+  store i64 %t$298, ptr %t$299$f1
+  %t$635 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$299, ptr @stdlib.compiler.parser.infix_symbols
+  call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.parser.infix_symbols)
+  %t$300 = getelementptr inbounds { i64, [20 x i8] }, ptr @.str.1740, i64 0, i32 1, i64 0
+  %t$301 = ptrtoint ptr %t$300 to i64
+  store i64 %t$301, ptr @stdlib.compiler.lexer.single_symbol_chars
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.compiler.lexer.single_symbol_chars)
-  %t$260 = add i64 0, 27
-  %t$261 = call i64 @codepoint_to_string(i64 %t$260)
-  store i64 %t$261, ptr @stdlib.terminal.esc
+  %t$302 = add i64 0, 27
+  %t$303 = call i64 @codepoint_to_string(i64 %t$302)
+  store i64 %t$303, ptr @stdlib.terminal.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.terminal.esc)
-  %t$262 = add i64 0, 27
-  %t$263 = call i64 @codepoint_to_string(i64 %t$262)
-  store i64 %t$263, ptr @stdlib.repl.esc
+  %t$304 = add i64 0, 27
+  %t$305 = call i64 @codepoint_to_string(i64 %t$304)
+  store i64 %t$305, ptr @stdlib.repl.esc
   call i64 @sprout_gc_register_i64_root(ptr @stdlib.repl.esc)
   ret void
 }
