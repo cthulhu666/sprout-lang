@@ -73,7 +73,7 @@ Each gets a direct fold in the prelude, as `List` and `IntRange` have, and the c
 a source kind. It ships in two parts:
 
 - **1a, `Vec`.** Landed (#1062).
-- **1b, `String`.** Waits for one home for UTF-8 decoding (§5.3).
+- **1b, `String`.** Unblocked: the UTF-8 arithmetic is in the prelude (§5.3).
 
 **Stage 2** adds user-defined sources, by one of the mechanisms in §7. It is designed when a
 user type needs it, under the compatibility contract in §6.
@@ -164,8 +164,8 @@ builtins, or makes a `String` source depend on an import. None is a long-term an
 
 The long-term answer is the one Haskell, Rust and OCaml use: the prelude is built from lower
 layers. That needs a design of its own, `docs/prelude-layering-v0.md`. Its mechanism, named
-grants, has landed (#1063). 1b follows its migration item 1, which moves the UTF-8 arithmetic
-into the prelude.
+grants, has landed (#1063), and so has its migration item 1, which moved the UTF-8 arithmetic
+into the prelude. 1b builds on it.
 
 ### 5.4 Compiler
 

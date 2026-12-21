@@ -14,25 +14,17 @@ module stdlib.unicode.utf8
 
 import stdlib.bytes as bytes
 
-# Continuation bytes contribute 6 bits each; the lead byte carries the rest.
-# Written as arithmetic rather than shifts/masks so it needs no bitwise import.
-fn cp2(b0: Int, b1: Int) -> Int = (b0 - 192) * 64 + (b1 - 128)
-
-fn cp3(b0: Int, b1: Int, b2: Int) -> Int =
-  (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128)
-
-fn cp4(b0: Int, b1: Int, b2: Int, b3: Int) -> Int =
-  (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)
+# The lead-byte width and the scalar assembly (`utf8_lead_width`, `utf8_cp2` to `utf8_cp4`) are
+# the prelude's, shared with `stdlib.compiler.source` by grants in `source.prelude_internal_users`
+# (docs/prelude-layering-v0.md §5.3 item 1). The Table 3-7 bounds below have one user, so they
+# stay here.
 
 # How many bytes the sequence starting with this lead byte occupies. Exported
 # because a byte-stream reader — the TUI key decoder — has to know whether it
 # has the whole sequence BEFORE decoding it, and reimplementing the lead-byte
-# table there would be a second authority on UTF-8's framing.
-export fn seq_length(b0: Int) -> Int =
-  if b0 < 128 then 1
-  else if b0 < 224 then 2
-  else if b0 < 240 then 3
-  else 4
+# table there would be a second authority on UTF-8's framing. Total, and not
+# validating: 128-191 give 2 and 248 and up give 4, as the prelude's width does.
+export fn seq_length(b0: Int) -> Int = utf8_lead_width(b0)
 
 # The codepoint encoded at byte offset `i`. The caller must have checked that
 # `i + seq_length(byte at i)` is within the buffer; a truncated sequence reads
@@ -43,9 +35,9 @@ export fn codepoint_at(b: Bytes, i: Int) -> Int = cp_of(bytes.get_or(i, 0, b), b
 
 fn cp_of(b0: Int, b: Bytes, i: Int) -> Int =
   if b0 < 128 then b0
-  else if b0 < 224 then cp2(b0, bytes.get_or(i + 1, 0, b))
-  else if b0 < 240 then cp3(b0, bytes.get_or(i + 1, 0, b), bytes.get_or(i + 2, 0, b))
-  else cp4(b0, bytes.get_or(i + 1, 0, b), bytes.get_or(i + 2, 0, b), bytes.get_or(i + 3, 0, b))
+  else if b0 < 224 then utf8_cp2(b0, bytes.get_or(i + 1, 0, b))
+  else if b0 < 240 then utf8_cp3(b0, bytes.get_or(i + 1, 0, b), bytes.get_or(i + 2, 0, b))
+  else utf8_cp4(b0, bytes.get_or(i + 1, 0, b), bytes.get_or(i + 2, 0, b), bytes.get_or(i + 3, 0, b))
 
 # One step of validating decode, for untrusted bytes.
 #   Valid cp len  a well-formed sequence of `len` bytes encoding `cp`.

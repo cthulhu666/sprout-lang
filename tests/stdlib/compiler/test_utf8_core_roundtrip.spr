@@ -68,7 +68,7 @@ fn seq_length_mismatches(b0: Int, acc: Int) -> Int =
 fn source_at(s: String, i: Int) -> String =
   match source.decode_codepoint_at(s, i) with
   | Nothing -> "none"
-  | Just (c, next) -> "${c}@${next}"
+  | Just (c, next) -> int_to_string(c) ++ "@" ++ int_to_string(next)
 
 fn main() -> Unit !{IO} =
   run_suite("utf8 core", [
@@ -82,5 +82,8 @@ fn main() -> Unit !{IO} =
     check_eq("decode_codepoint_at: continuation byte is Nothing", source_at("€", 1), "none"),
     check_eq("decode_codepoint_at: second continuation is Nothing", source_at("€", 2), "none"),
     check_eq("decode_codepoint_at: past the end is Nothing", source_at("€", 3), "none"),
-    check_eq("decode_codepoint_at: negative offset is Nothing", source_at("€", -1), "none")
+    check_eq("decode_codepoint_at: negative offset is Nothing", source_at("€", -1), "none"),
+    check_eq("decode_codepoint_at: mixed widths in one String", source_at("aé€😀", 1), "233@3"),
+    check_eq("decode_codepoint_at: 3 bytes after a 2-byte scalar", source_at("aé€😀", 3), "8364@6"),
+    check_eq("decode_codepoint_at: 4 bytes after a 3-byte scalar", source_at("aé€😀", 6), "128512@10")
   ])
