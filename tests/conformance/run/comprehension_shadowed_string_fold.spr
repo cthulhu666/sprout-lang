@@ -1,0 +1,10 @@
+module main
+
+# A comprehension over a `String` elaborates into a call to the bare prelude name
+# `string_fold`. A local with that name is renamed by the bundler, so the
+# elaborated call still reaches the prelude's (docs/prelude-name-identity-v0.md).
+fn shadowed(s: String) -> List String =
+  let string_fold = 5
+  in [char_to_string(c) for c in s]
+
+fn main() -> Unit !{IO} = print(to_string(shadowed("aé🍀")))

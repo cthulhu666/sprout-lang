@@ -1,0 +1,14 @@
+no_prelude
+
+# A `String` source in a `no_prelude` file fails as a `List` source does: the
+# elaboration needs prelude folds the file opted out of. `string_fold` is the
+# fold this one needs, and the error must not be about a name the user never wrote.
+type List a =
+  | Nil
+  | Cons a (List a)
+
+extern fn print_str(s: String) -> Unit !{IO}
+
+fn chars_of(s: String) -> List Int = [1 for c in s]
+
+fn main() -> Unit !{IO} = print_str("x")

@@ -1,0 +1,7 @@
+module main
+
+# D3 over a `String` source: a refutable generator pattern is rejected, not filtered.
+# The element is a `Char`, so a literal pattern can fail to match.
+fn main() -> Unit !{IO} =
+  let ys = [1 for 'a' in "abc"]
+  in list_each(\y -> print(int_to_string(y)), ys)

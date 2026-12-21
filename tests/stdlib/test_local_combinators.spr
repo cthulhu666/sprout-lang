@@ -102,6 +102,9 @@ fn range_comp_case(c: borrowing File) -> Int =
 fn vec_comp_case(c: borrowing File) -> Int =
   sum([x + peek(c) for x in vec_from_list([1, 2, 3])])
 
+fn string_comp_case(c: borrowing File) -> Int =
+  sum([peek(c) + 1 for _ in "abc"])
+
 fn filtered_comp_case(c: borrowing File) -> Int =
   sum([i for i in 1..6 if i > peek(c)])
 
@@ -211,6 +214,7 @@ fn main() -> Unit !{IO} =
       check_eq("list comprehension", on_file(10, list_comp_case), 36),
       check_eq("range comprehension", on_file(10, range_comp_case), 36),
       check_eq("Vec comprehension", on_file(10, vec_comp_case), 36),
+      check_eq("String comprehension", on_file(10, string_comp_case), 33),
       check_eq("filtered comprehension", on_file(3, filtered_comp_case), 15),
       check_eq("fold over a List", on_file(1, fold_list), 20),
       check_eq("fold over a Vec", on_file(1, fold_vec), 20),

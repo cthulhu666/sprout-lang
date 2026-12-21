@@ -1622,6 +1622,39 @@ fn utf8_cp3(b0: Int, b1: Int, b2: Int) -> Int =
 fn utf8_cp4(b0: Int, b1: Int, b2: Int, b3: Int) -> Int =
   (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)
 
+# Continuation byte `i` of `s` for `string_fold`. A direct match on the read keeps it unboxed
+# (`inlines_byte_read`). A `String` is valid UTF-8 (spec §4), so a sequence is never cut short;
+# the `Nothing` arm answers 128, a continuation byte carrying no bits, and is unreachable.
+fn string_cont_byte(s: String, i: Int) -> Int =
+  match str_byte_at(s, i) with
+  | Just b -> b
+  | Nothing -> 128
+
+# The scalar of the `width`-byte sequence at byte `i`, whose lead byte is `b0`.
+fn string_scalar_at(s: String, i: Int, b0: Int, width: Int) -> Int =
+  if width == 1 then b0
+  else if width == 2 then utf8_cp2(b0, string_cont_byte(s, i + 1))
+  else if width == 3 then utf8_cp3(b0, string_cont_byte(s, i + 1), string_cont_byte(s, i + 2))
+  else utf8_cp4(b0, string_cont_byte(s, i + 1), string_cont_byte(s, i + 2),
+                string_cont_byte(s, i + 3))
+
+fn string_fold_go(step: local b -> Char -> b !{e}, acc: b, s: String, i: Int) -> b !{e} where linear b =
+  match str_byte_at(s, i) with
+  | Nothing -> acc
+  | Just b0 ->
+      let width = utf8_lead_width(b0)
+      in do
+        next <- step(acc, char_from_codepoint(string_scalar_at(s, i, b0, width)))
+        string_fold_go(step, next, s, i + width)
+
+# O(bytes): left fold over the Unicode scalar values of `s`, in text order; `init` untouched when
+# `s` is empty. One byte walk, stepping by each scalar's UTF-8 width: indexing by scalar would
+# rescan the prefix at every read. The step's effect row is polymorphic, as in `list_fold`, and
+# the accumulator may be linear. A comprehension over a `String` elaborates to this
+# (docs/iterable-v0.md §5).
+export fn string_fold(step: local b -> Char -> b !{e}, init: b, s: String) -> b !{e} where linear b =
+  string_fold_go(step, init, s, 0)
+
 # The only primitive Eq instance that is not `left == right`, and the difference
 # is the whole design (docs/eq-ord-double-v0.md).
 #

@@ -561,10 +561,13 @@ Built-in types:
 - `Double`
 - `Bool`
 - `String`
+- `Char`
 - `Unit`
 
 `Int` is a machine word integer; `Double` is an IEEE 754 double-precision float
-(§4.1). A `String` value is always valid UTF-8 and contains no NUL byte. Builtins
+(§4.1). A `Char` is a Unicode scalar value: a code point from 0 to 0x10FFFF, surrogates
+(0xD800 to 0xDFFF) excluded. `char_from_codepoint` rejects any other value, so every `Char`
+encodes to valid UTF-8; `Char` 0 is a valid `Char` but cannot be in a `String`. A `String` value is always valid UTF-8 and contains no NUL byte. Builtins
 that construct a `String` from raw external bytes (e.g. `bytes.to_string`) validate the
 input and report malformed content through their error channel rather than
 producing an invalid `String`. The process arguments, the environment and a
@@ -2626,7 +2629,7 @@ export fn with_scope(body: once local Scope -> a !{IO}) -> a !{IO} = …
 - `local` is **erased** and is part of the function type, so it is compared
   invariantly at unification.
 - **In the standard library.** The concrete combinators (the prelude's `range_*`, `list_*`,
-  `vec_*`, `result_*`, `when_ok`, `when_error`; `stdlib.mutable`'s `mutvec_*` and
+  `vec_*`, `string_fold`, `result_*`, `when_ok`, `when_error`; `stdlib.mutable`'s `mutvec_*` and
   `mutmatrix_*`; `stdlib.linvec`'s `linvec.accum`; `stdlib.list`'s `map_adjacent`), the
   `Foldable` methods and the generic functions over them (`fold`, `fold_while`, `any`,
   `all`, `find`, `find_index`, `find_map`, `count`, `fold_indexed`, `min_by`, `max_by`), `Zip`'s
@@ -2675,8 +2678,8 @@ caller keeps a borrowed value and releases it after either outcome.
 - Higher-order linearity beyond the `once` case — a linear binding captured by a
   lambda at an **unannotated** parameter, and **consuming** linear lambda
   parameters, are not yet supported, nor is capturing a **borrowed** value
-  at a parameter that is not `local`. The prelude's concrete `list_*`, `vec_*`, `range_*`
-  and `result_*` combinators and the `Foldable` functions take `local`, so
+  at a parameter that is not `local`. The prelude's concrete `list_*`, `vec_*`, `range_*`,
+  `string_fold` and `result_*` combinators and the `Foldable` functions take `local`, so
   `list_each(\x -> write(conn, x), xs)` lends `conn`; the class methods `map`, `filter`,
   `and_then` and `traverse` do not. Two shapes are no longer deferred: the
   spawn-a-handler server, a move into a one-shot closure, so `stdlib.http_server` runs on
@@ -2873,9 +2876,11 @@ over. In a `Vec`-expected position it is wrapped in `vec_from_list(…)`, the sa
 context-directed lowering a list literal gets — being always a `List` is exactly
 what puts it inside that rule's soundness boundary (§5.5.1).
 
-**Generator sources.** The source expression must have type `List a`, `IntRange`
-or `Vec a`; the element has type `a`, `Int` for an `IntRange`, and a `Vec` is
-walked in increasing index order. This set is **closed for now**: there is no
+**Generator sources.** The source expression must have type `List a`, `IntRange`,
+`Vec a` or `String`; the element has type `a`, `Int` for an `IntRange`, `a` for a
+`Vec`, which is walked in increasing index order, and `Char` for a `String`, which
+yields its Unicode scalar values in text order. A combining sequence or a
+multi-scalar emoji gives each of its scalars, not one grapheme. This set is **closed for now**: there is no
 `Generator` class, and widening it is a separate design
 (`docs/iterable-v0.md`). The source type must be *known* at the generator: its
 head constructor must be solved, whatever its arguments, so `[x for x in []]` and
@@ -2921,7 +2926,7 @@ a comprehension over any source runs in constant stack space:
 The accumulator is a compiler-generated binder that cannot capture, or be
 captured by, any user name.
 
-A `let` qualifier, `String` sources and parallel (zip) generators are deliberately
+A `let` qualifier and parallel (zip) generators are deliberately
 absent; see `docs/list-comprehensions-v0.md` and `docs/iterable-v0.md` for the
 rationale and open questions.
 
