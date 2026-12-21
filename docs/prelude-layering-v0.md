@@ -1,9 +1,9 @@
 # Sharing prelude code with the standard library (proposal)
 
-Status: **option E approved; mechanism and migration item 2 landed, 2026-12-20.**
+Status: **option E approved; mechanism and migration items 1 and 2 landed, 2026-12-21.**
 `source.prelude_internal_users` grants `stdlib.math` `min_int` and `double_is_nan` (§5.3 item 2;
-spec §3.1). Migration item 1 (UTF-8 arithmetic) remains, in `BACKLOG.md`. Unblocks `String`
-comprehension sources (`docs/iterable-v0.md` §5.3, PR #1058).
+spec §3.1), and `stdlib.unicode.utf8` and `stdlib.compiler.source` the UTF-8 arithmetic (§5.3
+item 1). Unblocks `String` comprehension sources (`docs/iterable-v0.md` §5.3, PR #1058).
 
 ## 1. Problem
 
@@ -156,16 +156,19 @@ could rebuild what a seal forbids.
 
 Each is a small change after E lands:
 
-1. **UTF-8 arithmetic.** Prelude internals: lead-byte width, scalar assembly from 2–4 bytes,
-   and the Table 3-7 second-byte bounds. Granted to `stdlib.unicode.utf8` and
-   `stdlib.compiler.source`. Their local copies are deleted. The shared lead-byte width covers
+1. **UTF-8 arithmetic. Landed.** Prelude internals `utf8_lead_width` and `utf8_cp2` to
+   `utf8_cp4` (lead-byte width, scalar assembly from 2–4 bytes). `utf8_lead_width` is granted
+   to `stdlib.unicode.utf8`, `utf8_cp2` to `utf8_cp4` to both it and `stdlib.compiler.source`.
+   Their local copies are deleted. The Table 3-7 second-byte bounds stay in `utf8`: `decode_at`
+   is their only user, so moving them dedups nothing. They move when a second user exists. The shared lead-byte width covers
    lead bytes only; what a non-lead byte (128–191, 248 and up) means stays with each caller.
    `utf8.seq_length` stays exported with its current results (`stdlib.string` and the TUI key
    decoder call it), now a wrapper. Each driver keeps its contract:
    `decode_at` its `Decoded` results, `decode_codepoint_at` its current acceptance (its leniency
    on leads 192–193 and 245–247 is unreachable for a valid `String`, but is not changed here).
-   `string_fold` uses them too. Measure the lexer before and after, since
-   `decode_codepoint_at` is on its path.
+   `string_fold` uses them too (stage 1b). The landing took two commits and two reseeds, as
+   §5.2 says: grants first, callers second. Each commit changed the golden IR (the first added
+   the unused prelude functions to programs that import `stdlib.unicode.utf8`).
 2. **`math.is_nan` and `math.min_int`** call the prelude's (grants to `stdlib.math`).
 3. Later shared helpers follow the same route. The collections-surface move of `vec_*` is
    decided in its own doc.

@@ -104,11 +104,11 @@ fn is_cont(byte: Int) -> Bool =
 # decode_codepoint_at: total UTF-8 decode at a byte offset.  Returns the raw
 # Unicode codepoint as an Int plus the next byte offset, or Nothing at
 # end-of-input, out-of-range, truncated, or invalid input.  Codepoint assembly is
-# plain arithmetic (no bitwise ops needed): the low bits of a lead byte are
-# (byte - range_base), and each continuation contributes 6 bits == one base-64
-# digit.  Representation-stable: this is pure byte arithmetic, independent of how
-# Char is represented at runtime, so the parser can use it to record char-literal
-# codepoints in the AST without depending on the Char representation.
+# the prelude's `utf8_cp2` to `utf8_cp4` (granted to this module; shared with
+# stdlib.unicode.utf8), plain arithmetic with no bitwise ops.  Representation-stable:
+# this is pure byte arithmetic, independent of how Char is represented at runtime, so
+# the parser can use it to record char-literal codepoints in the AST without depending
+# on the Char representation.
 export fn decode_codepoint_at(s: String, i: Int) -> Maybe (Int, Int) =
   match str_byte_at(s, i) with
   | Nothing -> Nothing
@@ -124,7 +124,7 @@ fn decode2(s: String, i: Int, b0: Int) -> Maybe (Int, Int) =
   let Just b1 = str_byte_at(s, i + 1) else Nothing
   in
     if is_cont(b1) then
-      Just(((b0 - 192) * 64 + (b1 - 128), i + 2))
+      Just((utf8_cp2(b0, b1), i + 2))
     else Nothing
 
 fn decode3(s: String, i: Int, b0: Int) -> Maybe (Int, Int) =
@@ -132,7 +132,7 @@ fn decode3(s: String, i: Int, b0: Int) -> Maybe (Int, Int) =
       Just b2 = str_byte_at(s, i + 2) else Nothing
   in
     if is_cont(b1) && is_cont(b2) then
-      Just(((b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128), i + 3))
+      Just((utf8_cp3(b0, b1, b2), i + 3))
     else Nothing
 
 fn decode4(s: String, i: Int, b0: Int) -> Maybe (Int, Int) =
@@ -141,7 +141,7 @@ fn decode4(s: String, i: Int, b0: Int) -> Maybe (Int, Int) =
       Just b3 = str_byte_at(s, i + 3) else Nothing
   in
     if is_cont(b1) && is_cont(b2) && is_cont(b3) then
-      Just(((b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128), i + 4))
+      Just((utf8_cp4(b0, b1, b2, b3), i + 4))
     else Nothing
 
 # decode_char_at: total UTF-8 decode at a byte offset.  Returns the codepoint as
