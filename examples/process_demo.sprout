@@ -11,8 +11,8 @@ import stdlib.process (ProcResult, ProcError, ProcExit, proc_run, proc_run_stdin
 fn exit_line(r: ProcResult) -> String =
   match proc_exit(r) with
   | Exited 0 -> "OK"
-  | Exited n -> `FAILED exit=${int_to_string(n)}`
-  | Signaled n -> `KILLED signal=${int_to_string(n)}`
+  | Exited n -> `FAILED exit=${n}`
+  | Signaled n -> `KILLED signal=${n}`
 
 fn show(label: String, run: Result ProcError ProcResult) -> Unit !{IO} =
   match run with

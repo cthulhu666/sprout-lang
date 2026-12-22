@@ -25,8 +25,8 @@ fn boot_config(a: Args) -> BootConfig =
 fn describe(c: BootConfig) -> String =
   match c with
   | BootConfig system ap sim_days sc_boot ->
-      `system=${int_to_string(system)} ap=${ap} `
-        ++ `sim-days=${int_to_string(sim_days)} sc-boot=${to_string(sc_boot)}`
+      `system=${system} ap=${ap} `
+        ++ `sim-days=${sim_days} sc-boot=${sc_boot}`
 
 fn main() -> Int !{IO} =
   match parse_argv() with

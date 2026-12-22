@@ -19,7 +19,7 @@ fn echo(conn: consuming TcpConnection) -> Unit !{IO} =
     match read_avail_timeout(conn, 30000) with
     | Ok payload ->
         match write_all(conn, payload) with
-        | Ok sent -> terminal.write(`echoed ${int_to_string(sent)} bytes\n`)
+        | Ok sent -> terminal.write(`echoed ${sent} bytes\n`)
         | Err err -> terminal.write(`write failed: ${tcp_error_message(err)}\n`)
     | Err err -> terminal.write(`read failed: ${tcp_error_message(err)}\n`)
     close(conn)

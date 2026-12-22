@@ -21,7 +21,7 @@ type Widget = | exists s. Widget (WidgetView s)
 
 # A counter widget: private state is an Int; stepping increments it.
 fn count_up(n: Int) -> Int = n + 1
-fn show_count(n: Int) -> String = `count=${int_to_string(n)}`
+fn show_count(n: Int) -> String = `count=${n}`
 
 # A text-buffer widget: private state is a String; stepping appends a dot.
 fn add_dot(buf: String) -> String = buf ++ "."

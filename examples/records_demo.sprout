@@ -44,7 +44,7 @@ fn tag_env(value: a) -> Tagged a =
   Tagged(value = value, source = "env")
 
 fn describe(s: Server) -> String =
-  `${s.host}:${to_string(s.port)} read<=${to_string(read_budget_ms(s))}ms`
+  `${s.host}:${s.port} read<=${read_budget_ms(s)}ms`
 
 fn main() -> Unit !{IO} =
   do
@@ -59,7 +59,7 @@ fn main() -> Unit !{IO} =
     # `deriving` gives structural equality and a readable rendering for free.
     # The rendering names the type: `Timeouts(connect_ms = 500, read_ms = 2000)`.
     print(to_string(base.timeouts))
-    print(`rebuilt equals original? ${to_string(eq(base, dev_server()))}`)
+    print(`rebuilt equals original? ${eq(base, dev_server())}`)
 
     let port = tag_env(8080)
-    print(`${to_string(port.value)} came from ${port.source}`)
+    print(`${port.value} came from ${port.source}`)
