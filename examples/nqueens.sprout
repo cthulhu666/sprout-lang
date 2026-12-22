@@ -18,14 +18,12 @@ import stdlib.time as time
 #   ...
 #   N=13: 73712  (...)
 
-fn make_bool_vec(size: Int, i: Int, acc: Vec Bool) -> Vec Bool =
-  if i >= size then acc
-  else make_bool_vec(size, i + 1, vec_append(false, acc))
+fn none_taken(size: Int) -> Vec Bool = [false for _ in 1..size]
 
 fn is_free(col: Int, pd: Int, nd: Int, cols: Vec Bool, pos_diag: Vec Bool, neg_diag: Vec Bool) -> Bool =
-  vec_get_or(col, false, cols) == false &&
-  vec_get_or(pd, false, pos_diag) == false &&
-  vec_get_or(nd, false, neg_diag) == false
+  !vec_get_or(col, false, cols) &&
+  !vec_get_or(pd, false, pos_diag) &&
+  !vec_get_or(nd, false, neg_diag)
 
 # Returns the number of complete solutions reachable from state (row, col).
 # Two branches at each step:
@@ -45,9 +43,9 @@ fn queens(n: Int, row: Int, col: Int, cols: Vec Bool, pos_diag: Vec Bool, neg_di
 
 fn count_solutions(n: Int) -> Int =
   queens(n, 0, 0,
-    make_bool_vec(n, 0, vec_empty()),
-    make_bool_vec(2 * n - 1, 0, vec_empty()),
-    make_bool_vec(2 * n - 1, 0, vec_empty()))
+    none_taken(n),
+    none_taken(2 * n - 1),
+    none_taken(2 * n - 1))
 
 fn format_ms_parts(ms: Int, micros: Int) -> String =
   `(${ms}.${(micros - ms * 1000) / 100} ms)`

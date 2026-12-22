@@ -1,4 +1,5 @@
 module examples.vec_basics
+import stdlib.math.int (max)
 import stdlib.sort (sort, sort_by)
 
 # `Vec a` is Sprout's indexed sequence type: a packed array with O(1) random
@@ -24,10 +25,6 @@ fn curve(score: Int) -> Int =
 fn passed(score: Int) -> Bool =
   score >= 60
 
-# Running maximum, shaped as `Vec`'s fold reducer (`b -> a -> b`).
-fn max_of(acc: Int, score: Int) -> Int =
-  if score > acc then score else acc
-
 # Two `Vec` parameters mean the literals passed below are coerced to `Vec` at the
 # call, so `a ++ b` here is `Vec`'s `Semigroup` append (one packed backing array),
 # not list concatenation.
@@ -50,7 +47,7 @@ fn main() -> Unit !{IO} =
     print("only passing:  " ++ to_string(vec_filter(passed, s)))
 
     # --- Fold: reduce to a single value -------------------------------------
-    print("highest:       " ++ to_string(vec_fold(max_of, 0, s)))
+    print("highest:       " ++ to_string(vec_fold(max, 0, s)))
 
     # --- Sorting -------------------------------------------------------------
     # `sort` needs `Ord` and keeps the container: a `Vec` in, a `Vec` out.

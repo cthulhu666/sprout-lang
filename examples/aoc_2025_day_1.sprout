@@ -1,4 +1,5 @@
 module examples.aoc_2025_day_1
+import stdlib.math.int (mod)
 
 # Advent of Code 2025 Day 1: Secret Entrance
 #
@@ -21,13 +22,10 @@ type Answers deriving (ToString) =
 let sample_rotations =
   [L(68), L(30), R(48), L(5), R(60), L(55), L(1), L(99), R(14), L(82)]
 
-# Dial positions are 0..99. `/` truncates toward zero, so the remainder of a
-# negative position is negative — shift it back up before wrapping again.
+# Dial positions are 0..99. `mod` is Euclidean, so a negative position wraps
+# up; it answers `Nothing` only for a modulus below 1.
 fn on_dial(n: Int) -> Int =
-  positive - (positive / 100) * 100
-where
-  remainder = n - (n / 100) * 100
-  positive = remainder + 100
+  maybe_with_default(0, mod(n, 100))
 
 fn clicks(rot: Rot) -> Int =
   match rot with

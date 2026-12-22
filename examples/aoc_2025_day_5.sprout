@@ -2,6 +2,7 @@ module examples.aoc_2025_day_5
 import stdlib.string (split_once, string_lines, trim)
 import stdlib.terminal as terminal
 import stdlib.sort (sort_by)
+import stdlib.math.int (max, min)
 
 # Advent of Code 2025 Day 5: Cafeteria
 # part1 counts how many available ingredient IDs are fresh.
@@ -13,8 +14,8 @@ export type Answers (..) deriving (ToString) =
 export type Database (..) = (ranges: Vec IntRange, ids: Vec Int)
 
 # The input is the fresh ranges, a blank line, then the available IDs; `in_ids`
-# is which half the scan is in.
-type Parse = (ranges: Vec IntRange, ids: Vec Int, in_ids: Bool)
+# is which half the scan is in. Both lists collect newest first.
+type Parse = (ranges: List IntRange, ids: List Int, in_ids: Bool)
 
 # AoC input is well-formed; fall back to 0 for anything parse_int rejects.
 fn id_or_zero(raw: String) -> Int =
@@ -27,44 +28,44 @@ fn parse_range(raw: String) -> IntRange =
 
 fn parse_line(state: Parse, raw: String) -> Parse =
   if line == "" then state with (in_ids = true)
-  else if state.in_ids then state with (ids = vec_append(id_or_zero(line), state.ids))
-  else state with (ranges = vec_append(parse_range(line), state.ranges))
+  else if state.in_ids then state with (ids = Cons(id_or_zero(line), state.ids))
+  else state with (ranges = Cons(parse_range(line), state.ranges))
 where
   line = trim(raw)
 
 fn parse_database(raw: String) -> Database =
-  Database(ranges = parsed.ranges, ids = parsed.ids)
+  Database(
+    ranges = vec_from_list(list_reverse(parsed.ranges)),
+    ids = vec_from_list(list_reverse(parsed.ids))
+  )
 where
-  empty = Parse(ranges = vec_empty(), ids = vec_empty(), in_ids = false)
+  empty = Parse(ranges = [], ids = [], in_ids = false)
   parsed = vec_fold(parse_line, empty, string_lines(raw))
 
 fn overlaps(left: IntRange, right: IntRange) -> Bool =
   range_start(left) <= range_end(right) && range_start(right) <= range_end(left)
 
 fn merge_pair(left: IntRange, right: IntRange) -> IntRange =
-  range_up(
-    if range_start(left) < range_start(right) then range_start(left) else range_start(right),
-    if range_end(left) > range_end(right) then range_end(left) else range_end(right)
-  )
+  range_up(min(range_start(left), range_start(right)), max(range_end(left), range_end(right)))
 
 # Sweeping start-sorted ranges, `open` is the one still absorbing overlaps.
 # `Nothing` says the sweep has not started — no sentinel range to mistake for data.
-type Sweep = (open: Maybe IntRange, merged: Vec IntRange)
+type Sweep = (open: Maybe IntRange, merged: List IntRange)
 
 fn absorb(sweep: Sweep, fresh: IntRange) -> Sweep =
   match sweep.open with
   | Nothing -> sweep with (open = Just(fresh))
   | Just open ->
       if overlaps(open, fresh) then sweep with (open = Just(merge_pair(open, fresh)))
-      else sweep with (open = Just(fresh), merged = vec_append(open, sweep.merged))
+      else sweep with (open = Just(fresh), merged = Cons(open, sweep.merged))
 
 fn close_sweep(sweep: Sweep) -> Vec IntRange =
   match sweep.open with
-  | Nothing -> sweep.merged
-  | Just open -> vec_append(open, sweep.merged)
+  | Nothing -> vec_from_list(list_reverse(sweep.merged))
+  | Just open -> vec_from_list(list_reverse(Cons(open, sweep.merged)))
 
 fn normalized_ranges(ranges: Vec IntRange) -> Vec IntRange =
-  close_sweep(vec_fold(absorb, Sweep(open = Nothing, merged = vec_empty()), sorted))
+  close_sweep(vec_fold(absorb, Sweep(open = Nothing, merged = []), sorted))
 where
   sorted = sort_by(range_start, ranges)
 
