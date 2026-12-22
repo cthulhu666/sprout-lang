@@ -38,9 +38,9 @@ type Msg (..) deriving (Eq, ToString) =
   | Picked Int
   | Stamped Int
 
-fn dim() -> sty.Style = sty.with_fg(sty.style_default, sty.Ansi(8))
+let dim: sty.Style = sty.with_fg(sty.style_default, sty.Ansi(8))
 
-fn bright() -> sty.Style = sty.with_bold(sty.style_default, true)
+let bright: sty.Style = sty.with_bold(sty.style_default, true)
 
 # What a widget hands back besides its new state: what it said, and what it
 # wants done. Named once, because every widget below repeats the pair.
@@ -113,7 +113,7 @@ fn log_measure(ls: List String, avail: g.Size) -> widget.Measured =
   widget.greedy_size(avail)
 
 fn log_render(ls: List String, r: g.Region, s: scr.Screen) -> Unit !{IO} = do
-  paint.line(s, r, 0, "log", dim())
+  paint.line(s, r, 0, "log", dim)
   paint.lines(s, r, 1, ls, sty.style_default)
 
 fn log() -> widget.Widget Msg =
@@ -160,8 +160,8 @@ fn ticks_measure(t: Ticks, avail: g.Size) -> widget.Measured =
   widget.fixed_size(g.Size(g.size_cols(avail), 2))
 
 fn ticks_render(t: Ticks, r: g.Region, s: scr.Screen) -> Unit !{IO} = do
-  paint.line(s, r, 0, "ticks", dim())
-  paint.line(s, r, 1, `${t.n}  up ${uptime_s(t)}s`, bright())
+  paint.line(s, r, 0, "ticks", dim)
+  paint.line(s, r, 1, `${t.n}  up ${uptime_s(t)}s`, bright)
 
 fn uptime_s(t: Ticks) -> Int =
   if t.first == 0 then 0 else (t.now - t.first) / 1000000
@@ -181,9 +181,9 @@ let footer: String = "Tab moves, arrows select, Enter chooses, Esc quits"
 # the head of the list, so the field is live without a first Tab.
 fn root() -> widget.Widget Msg =
   focus.focus_ring([name_id, planets_id],
-                   ct.column([ct.cells(1, txt.label_styled(bright(), "Sprout TUI")),
+                   ct.column([ct.cells(1, txt.label_styled(bright, "Sprout TUI")),
                               ct.fraction(1, body()),
-                              ct.cells(1, txt.label_styled(dim(), footer))]))
+                              ct.cells(1, txt.label_styled(dim, footer))]))
 
 
 # The list on the left, the field and what it all said on the right.

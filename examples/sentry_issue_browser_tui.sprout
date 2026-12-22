@@ -1,5 +1,7 @@
 module examples.sentry_issue_browser_tui
 import examples.sentry_api (IssueDetail, IssueSummary, issue_detail_culprit, issue_detail_id, issue_detail_level, issue_detail_permalink, issue_detail_short_id, issue_detail_status, issue_detail_title, issue_id, issue_short_id, issue_status, issue_title, sentry_get_issue_detail, sentry_http_error_message, sentry_list_issues)
+import stdlib.http (HttpError)
+import stdlib.math.int (clamp)
 import stdlib.terminal as terminal
 import stdlib.string as strlib
 import stdlib.env as env
@@ -10,14 +12,8 @@ export type SentryConfig (..) =
 fn read_env_required(name: String) -> Result String String !{IO} =
   match env.get(name) with
   | Ok (Just value) -> Ok(value)
-  | Ok Nothing -> Err(strlib.concat("missing environment variable: ", name))
-  | Err _ -> Err(strlib.concat("environment variable is not valid UTF-8: ", name))
-
-fn concat3(a: String, b: String, c: String) -> String =
-  strlib.concat(a, strlib.concat(b, c))
-
-fn concat4(a: String, b: String, c: String, d: String) -> String =
-  strlib.concat(a, concat3(b, c, d))
+  | Ok Nothing -> Err("missing environment variable: " ++ name)
+  | Err _ -> Err("environment variable is not valid UTF-8: " ++ name)
 
 export fn load_config() -> Result String SentryConfig !{IO} =
   do
@@ -27,44 +23,21 @@ export fn load_config() -> Result String SentryConfig !{IO} =
     Ok(SentryConfig(org, project, token))
 
 fn format_issue_row(summary: IssueSummary) -> String =
-  concat3(
-    concat4("- [", issue_status(summary), "] ", issue_short_id(summary)),
-    " - ",
-    issue_title(summary)
-  )
+  `- [${issue_status(summary)}] ${issue_short_id(summary)} - ${issue_title(summary)}`
 
 fn format_selected_issue_row(summary: IssueSummary) -> String =
-  concat3(
-    concat4("> [", issue_status(summary), "] ", issue_short_id(summary)),
-    " - ",
-    issue_title(summary)
-  )
-
-fn render_issue_rows(index: Int, total: Int, issues: Vec IssueSummary) -> String =
-  if index >= total then ""
-  else
-    match vec_get(index, issues) with
-    | Nothing -> ""
-    | Just summary ->
-        if index + 1 >= total then format_issue_row(summary)
-        else concat3(format_issue_row(summary), "\n", render_issue_rows(index + 1, total, issues))
+  `> [${issue_status(summary)}] ${issue_short_id(summary)} - ${issue_title(summary)}`
 
 export fn render_issue_list(issues: Vec IssueSummary) -> String =
   if vec_length(issues) == 0 then "No issues returned."
-  else concat3("Sentry issues", "\n", render_issue_rows(0, vec_length(issues), issues))
-
-fn max_int(left: Int, right: Int) -> Int =
-  if left >= right then left else right
-
-fn min_int(left: Int, right: Int) -> Int =
-  if left <= right then left else right
+  else "Sentry issues\n" ++ strlib.join("\n", [format_issue_row(s) for s in issues])
 
 let visible_window_size: Int =
   12
 
 fn clamp_selection(selected: Int, issues: Vec IssueSummary) -> Int =
   if vec_length(issues) <= 0 then 0
-  else min_int(max_int(selected, 0), vec_length(issues) - 1)
+  else clamp(selected, 0, vec_length(issues) - 1)
 
 fn scroll_for_selection(selected: Int, scroll: Int) -> Int =
   if selected < scroll then selected
@@ -72,7 +45,7 @@ fn scroll_for_selection(selected: Int, scroll: Int) -> Int =
   else scroll
 
 fn issue_count_text(issues: Vec IssueSummary) -> String =
-  strlib.concat("Issues: ", to_string(vec_length(issues)))
+  `Issues: ${vec_length(issues)}`
 
 let help_text: String =
   "Arrows/j/k move  Enter opens details  r refreshes  q quits"
@@ -93,19 +66,13 @@ fn render_visible_issue_rows(index: Int, total: Int, issues: Vec IssueSummary, s
           if index + 1 >= total || index + 1 >= scroll + window_size then
             if index == selected then format_selected_issue_row(summary) else format_issue_row(summary)
           else
-            concat3(
-              if index == selected then format_selected_issue_row(summary) else format_issue_row(summary),
-              "\n",
-              render_visible_issue_rows(index + 1, total, issues, selected, scroll, window_size)
-            )
+            (if index == selected then format_selected_issue_row(summary) else format_issue_row(summary))
+            ++ "\n"
+            ++ render_visible_issue_rows(index + 1, total, issues, selected, scroll, window_size)
 
 fn render_issue_browser(issues: Vec IssueSummary, selected: Int, scroll: Int, status_line: String) -> String =
   if vec_length(issues) == 0 then
-    concat3(
-      "Sentry issues\n\nNo issues returned.\n\n",
-      status_line,
-      "\nq quits  r refreshes"
-    )
+    "Sentry issues\n\nNo issues returned.\n\n" ++ status_line ++ "\nq quits  r refreshes"
   else
     "Sentry issues  "
     ++ issue_count_text(issues)
@@ -116,7 +83,7 @@ fn render_issue_browser(issues: Vec IssueSummary, selected: Int, scroll: Int, st
     ++ render_status_line(status_line)
 
 fn detail_line(label: String, value: String) -> String =
-  concat3(label, ": ", value)
+  label ++ ": " ++ value
 
 fn render_issue_detail(detail: IssueDetail) -> String =
   "Issue detail\n\n"
@@ -148,19 +115,18 @@ fn render_frame(frame: String) -> Unit !{IO} =
     terminal.term_reset_screen()
     terminal.write(frame)
 
+fn request_failed(err: HttpError) -> String =
+  "Request failed: " ++ sentry_http_error_message(err)
+
 fn fetch_issues(org: String, project: String, token: String) -> Result String (Vec IssueSummary) !{IO} =
-  match sentry_list_issues(org, project, token, 3000) with
-  | Ok issues -> Ok(issues)
-  | Err err -> Err(strlib.concat("Request failed: ", sentry_http_error_message(err)))
+  result_map_error(request_failed, sentry_list_issues(org, project, token, 3000))
 
 fn fetch_issue_detail(token: String, summary: IssueSummary) -> Result String IssueDetail !{IO} =
-  match sentry_get_issue_detail(issue_id(summary), token, 3000) with
-  | Ok detail -> Ok(detail)
-  | Err err -> Err(strlib.concat("Request failed: ", sentry_http_error_message(err)))
+  result_map_error(request_failed, sentry_get_issue_detail(issue_id(summary), token, 3000))
 
 fn initial_error_loop(org: String, project: String, token: String, message: String) -> Unit !{IO} =
   do
-    render_frame(concat3("Sentry issues\n\n", message, "\n\nr retries  q quits"))
+    render_frame("Sentry issues\n\n" ++ message ++ "\n\nr retries  q quits")
     match terminal.term_read_key_once() with
     | "q" -> terminal.write("")
     | "r" -> interactive_boot(org, project, token)
@@ -227,7 +193,7 @@ export fn run_once(org: String, project: String, token: String) -> String !{IO} 
 
 export fn run_from_env() -> String !{IO} =
   match load_config() with
-  | Err err -> strlib.concat("Configuration error: ", err)
+  | Err err -> "Configuration error: " ++ err
   | Ok config ->
       match config with
       | SentryConfig org project token -> run_once(org, project, token)
@@ -239,7 +205,7 @@ fn interactive_boot(org: String, project: String, token: String) -> Unit !{IO} =
 
 export fn run_interactive_from_env() -> Unit !{IO} =
   match load_config() with
-  | Err err -> terminal.term_render_line(1, strlib.concat("Configuration error: ", err))
+  | Err err -> terminal.term_render_line(1, "Configuration error: " ++ err)
   | Ok config ->
       match config with
       | SentryConfig org project token ->

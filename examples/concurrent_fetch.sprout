@@ -31,5 +31,5 @@ fn load_dashboard(s: Scope) -> String !{IO} =
 
 fn main() -> Unit !{IO} =
   do
-    summary <- with_scope(\s -> load_dashboard(s))
+    summary <- with_scope(load_dashboard)
     print(string.concat("dashboard loaded: ", summary))

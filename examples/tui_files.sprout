@@ -83,7 +83,7 @@ fn ranked(e: (String, fs.Entry)) -> (Int, String) =
 # The path the widget names is a path of LABELS; `path.join` turns it into one
 # the filesystem takes. Never `"/"` by hand — the separator is `fs.path`'s.
 fn joined(segs: List String) -> String =
-  fold(\ (acc, seg) -> path.join(acc, seg), ".", segs)
+  fold(path.join, ".", segs)
 
 fn read_children(segs: List String) -> Msg !{IO} =
   match fs.read_dir(joined(segs)) with

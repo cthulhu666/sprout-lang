@@ -20,14 +20,12 @@ type IntVec =
 type BoolVec =
   | MkBoolVec (Vec Bool)
 
-fn add(acc: Int, value: Int) -> Int = acc + value
-
 fn add_flag(acc: Int, flag: Bool) -> Int = if flag then acc + 1 else acc
 
 instance Summable IntVec
   fn sum_values(xs: IntVec) -> Int =
     match xs with
-    | MkIntVec v -> vec_fold(add, 0, v)
+    | MkIntVec v -> vec_sum(v)
 
 instance Summable BoolVec
   fn sum_values(xs: BoolVec) -> Int =
