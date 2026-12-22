@@ -161,8 +161,9 @@ The stateful session externs are declared in `stdlib.compiler` and are private t
 - `analysis_session_diagnostics(session_id: Int) -> Vec (String, Int, Int) !{IO}`
 - `analysis_session_destroy(session_id: Int) -> Unit !{IO}`
 
-- Application code should prefer `stdlib.compiler` for these capabilities.
-  The raw `analysis_*` hooks are not part of the implicit builtin prelude for ordinary modules.
+- Every module can call these hooks without an import (`analysis_entries` in
+  `stdlib/compiler/checker.sprout` is part of the builtin environment). `stdlib.compiler` is the
+  supported wrapper; application code should use it.
 - The self-hosted analysis service is served by `sproutd`: build it with
   `just build-sproutd` and run it with `sproutd --analysis-service <stdlib_root>`.
   (The former standalone `analysis_service_bin` / `just build-analysis-service`
