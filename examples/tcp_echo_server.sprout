@@ -12,6 +12,8 @@ import stdlib.terminal as terminal
 
 fn echo(conn: consuming TcpConnection) -> Unit !{IO} =
   do
+    # The read has a deadline because connections are served one at a time: a client that
+    # connects and sends nothing would otherwise block every connection after it.
     match read_avail_timeout(conn, 30000) with
     | Ok payload ->
         match write_all(conn, payload) with

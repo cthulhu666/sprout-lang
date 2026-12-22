@@ -14,7 +14,8 @@ fn arg_or(index: Int, fallback: String) -> String !{IO} =
   | Ok (Just value) -> value
   | _ -> fallback
 
-# Both status helpers return String. This one builds it with a `++` chain.
+# Both status helpers return String. This one builds it with a `++` chain, which
+# allocates an intermediate string at each `++`.
 fn concat_status_string(user: String, unread: Int) -> String =
   "user="
   ++ user
