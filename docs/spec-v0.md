@@ -259,8 +259,9 @@ bare use of a dropped name resolved to whatever else was in scope.
 the same name to two different symbols are rejected; binding the *same* symbol
 twice is not an error, so listing a name twice, or reaching it by two routes,
 stays legal. The rule covers names that appear in no import list: importing a type
-by name brings the type's constructors with it, so importing two types whose
-constructors share a name collides. Two whole-module imports sharing a prefix
+by name brings the type's constructors with it when its declaration exports them with
+`(..)` (§5.6.1), so importing two such types whose constructors share a name collides;
+an abstract type's constructors do not come along. Two whole-module imports sharing a prefix
 collide the same way — `import demo.a` beside `import other.a` — and `as`
 resolves it.
 
@@ -1127,7 +1128,10 @@ Lambda expressions are anonymous functions.
   **compile error** (`'f' expects N arguments, got M`); use a `_`-placeholder partial
   (below) to partially apply. A function whose declared return type is itself a
   function (e.g. `-> Int -> Int`) is not under-application: it is saturated at its own
-  parameter count and returns that function.
+  parameter count and returns that function. A call to a function **value** — a
+  `let`-bound lambda, say — is not checked against its arity: too few arguments compile
+  and stop at run time (`runtime error: this function value expects N arguments, got
+  M`), too many are a type error.
 - A **data constructor is a function value when named without parentheses**, and
   under-applying one is the same compile error as under-applying a function. A
   constructor `C` of arity N>0 mentioned in value position denotes exactly
@@ -1535,8 +1539,10 @@ registered.
 
 **Positions checked for an unbound type variable:** `TypeDecl` constructor fields,
 `RecordDecl` field types, `AliasDecl` RHS, `WrapDecl` inner type.  A lowercase name in a
-function, class-method or instance signature is an ordinary quantified variable, not an
-error.
+function or class-method annotation is an ordinary quantified variable, not an
+error; an instance context that names a variable absent from the instance head is
+rejected ("the instance context `ToString c` names `c`, which does not appear in the
+instance head").
 
 **A one-constructor type may not name its constructor after another type in
 scope.** Without `alias`, `type Pairs = List (String, Int)` declares a new type
@@ -2073,6 +2079,9 @@ field is a compile error. A `..`-spread is rejected (`..` is the range operator)
 ```sprout
 fn shift_right(p: Point) -> Point = p with (x = p.x + 1)
 ```
+
+A record is read by field access (`p.x`) or `with` update; it has no constructor
+pattern, so `match` and a binding cannot destructure one.
 
 Restrictions (v0): no row polymorphism or extensible records, no structural
 subtyping, and no field punning or defaults. (Records *do* support `deriving` —
@@ -2962,10 +2971,13 @@ rationale and open questions.
 ## 6. Evaluation Semantics (Strict)
 
 1. Function application: evaluate callee, then args left-to-right.
-   A call must supply exactly the callee's parameters: supplying fewer is a
-   compile error (`'f' expects N arguments, got M`, §5.3), and so is supplying
-   more. To bind some arguments now, use a `_` placeholder (§5.3), which builds a
-   closure that captures the supplied ones.
+   A call to a known function must supply exactly its parameters: supplying fewer is a
+   compile error (`'f' expects N arguments, got M`, §5.3), and so is supplying more.
+   A call to a function **value** (a `let`-bound lambda, for one) is not counted
+   at compile time when it supplies too few arguments: it compiles and stops at run
+   time with `runtime error: this function value expects N arguments, got M`; too
+   many is a type error. To bind some arguments now, use a `_` placeholder (§5.3),
+   which builds a closure that captures the supplied ones.
 2. Lambda expression: evaluating a lambda produces a closure that captures the current lexical environment.
 3. Function-local `where` bindings evaluate in source order after function parameters are bound, with each binding extending the environment for later bindings and the final body.
 4. `let`: evaluate RHS immediately, then bind. A `let` runs even if its name is never used: a pure RHS can still panic.

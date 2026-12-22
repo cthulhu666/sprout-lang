@@ -74,8 +74,10 @@ registered.
 
 **Positions checked for an unbound type variable:** `TypeDecl` constructor fields,
 `RecordDecl` field types, `AliasDecl` RHS, `WrapDecl` inner type.  A lowercase name in a
-function, class-method or instance signature is an ordinary quantified variable, not an
-error.
+function or class-method annotation is an ordinary quantified variable, not an
+error; an instance context that names a variable absent from the instance head is
+rejected ("the instance context `ToString c` names `c`, which does not appear in the
+instance head").
 
 **A one-constructor type may not name its constructor after another type in
 scope.** Without `alias`, `type Pairs = List (String, Int)` declares a new type
