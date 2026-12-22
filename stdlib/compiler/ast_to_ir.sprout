@@ -4799,7 +4799,9 @@ fn translate_folded_shift(fname: String, n: Int,
 # not a literal token: the parser leaves it a unary minus on `1` (only INT_MIN's
 # magnitude, which does not fit, is read as one negative literal), so a negated
 # literal is folded here or `bit_shl(1, -1)` would reach the run-time guard.
-# A negative operand is INT_MIN, whose negation overflows; it keeps the guard path.
+# A negative operand comes from a wrapped hex or binary literal (`-0xFFFFFFFFFFFFFFFF` negates
+# -1, a valid count of 1).  It is left to normal lowering: checked negation, then the run-time
+# guard.  Negating INT_MIN panics there, before the guard.
 fn literal_shift_count(n: typed_ast.TypedExpr) -> Maybe Int =
   match n with
   | typed_ast.TInt count _ _ -> Just(count)
@@ -4820,8 +4822,9 @@ fn translate_bits_call(fname: String, args: List typed_ast.TypedExpr,
         if is_bits_shift(fname) then
           # A literal count is folded; anything else gets the guard.  The
           # literal's own translation is skipped entirely — an immediate
-          # operand costs no instruction, and a TInt has no side effects to
-          # preserve.
+          # operand costs no instruction, and a literal, negated or not, has no
+          # side effects to preserve (negating one that is 0 or more cannot
+          # overflow).
           match literal_shift_count(n) with
           | Just count ->
               translate_folded_shift(fname, count, xblocks, xlbl, xops, x_name,
