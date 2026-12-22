@@ -1,0 +1,14 @@
+# The uncovered dictionary, with the variable carried by an UNANNOTATED parameter.
+#
+# `x` is a parameter, so "appears in no parameter" (uncovered_dict_no_parameter) is the wrong
+# diagnosis, and "add `where ToString a`" (uncovered_dict_param_position) is unwritable: with
+# `x` unannotated there is no type variable yet to constrain. The remedy is to annotate `x`,
+# which creates the variable, and constrain that: `fn helper(x: a) where ToString a = print(x)`.
+#
+# The message names the parameter and asks for the annotation; it never prints the compiler's
+# `_unann@...` placeholder.
+module main
+
+fn helper(x: a) where ToString a = print(x)
+
+fn main() -> Unit !{IO} = helper(1)

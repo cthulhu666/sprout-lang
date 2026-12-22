@@ -1,0 +1,12 @@
+# The uncovered dictionary on a type variable INSIDE an unannotated parameter's inferred type.
+#
+# `xs` is inferred as `List a`; the dictionary hangs on that `a`. Annotating `xs` with a bare
+# variable would fix its whole type, so the advice is to write the type out and name the
+# variable, as the forwarded-context diagnostic does (missing_context_constraint_unannotated_inner).
+module main
+
+fn label(x: a) -> String where ToString a = to_string(x)
+
+fn labels(xs: List a) where ToString a = list_map(label, xs)
+
+fn main() -> Unit !{IO} = print(list_length(labels([1, 2])))
