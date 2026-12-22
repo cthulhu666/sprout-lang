@@ -111,12 +111,6 @@ Legend:
   modes from the slot (M4.4b), which is a bare variable until the read is discharged. The
   annotation changes the verdict. Fix: let the discharge carry the field's modes to the lambda,
   or defer the lambda's mode check to the discharge (`docs/effect-handlers-v0.md` §6.12 item 3).
-- [ ] `P2` **Extend strict type-name validation to `ClassDecl` method signatures and `InstanceDecl`
-  constraint types.** `validate_decl` matches `| _ -> Nothing` there. The `FnDecl` half is **stale**
-  (measured 2026-08-18): an unresolved uppercase name in a param/return annotation is already
-  rejected by the bundler's `unresolved_in_types`, so that half is consolidation, not a missing
-  check, and spec §5.6's "`FnDecl` ... not yet validated" is stale. Confirm each position
-  empirically first. The lowercase case is a separate gap, filed in §9.
 - [ ] `P3` **rng_below draws from 15 bits.** `stdlib/rng.sprout` `rng_below` takes
   `state / 65536`, which is below 32768. So `n > 32768` never yields a value >= 32768, and an `n`
   that does not divide 32768 is slightly biased. Fix by drawing more bits (or rejection
@@ -201,10 +195,6 @@ Legend:
   variable-first `where a ToString` is rejected with a swap hint on a `FnDecl` and a superclass,
   but an `InstanceDecl` context only fails at a call, as "No instance of a for ToString", and
   passes unused. Fix: check the class name at the declaration.
-- [ ] `P4` **Existentials — ambiguous construction gives an opaque arity error.** `Bag([])` leaves
-  the constraint's var free, so no witness is injected and it surfaces as
-  `ctor application has wrong arity`. It fails loudly, but the message should be a located "cannot
-  determine which `C` instance to pack". Unique to compound-field existentials.
 - [ ] `P4` **Existentials Stage 1 — index refinement (full GADTs) (XL).** Needs an OutsideIn-style
   local-equality solver, bidirectional checking and constraint-aware exhaustiveness. Out of scope
   for v0/v1 (`docs/scoped-type-variables-analysis-2026-07-26.md`).
@@ -2171,16 +2161,6 @@ deferral happened, not for current behaviour. Still open:
   the declaration is fine — only the named-field literal fails. Spec §5.6.2 says a type is visible
   to declarations written above it. Hit in `stdlib/tui/app.sprout`, whose `Loop` had to move up.
   Wants a `tests/conformance/run/` fixture.
-- [ ] `P2` **DECISION NEEDED — derived `ToString`: qualified or bare name?** `to_string` on a
-  `deriving (ToString)` type prints the declaring module's qualified name when imported and the bare
-  name when declared in the entry file, compounding per nesting level. Not a spec violation — §12
-  wants valid source and the qualified form compiles. The defect is the **inconsistency**, an
-  artifact of `bundler.sprout:1126` running `expand_deriving_decls` on already-qualified decls, so
-  extracting a type from the entry file into a module silently changes program output. Prior art,
-  verified: Haskell's derived `Show` is unqualified though it promises `Read`/`Show` are inverses;
-  Rust's `Debug` is bare; Java records disclaim parsing. Stripping to the last dot-segment is a
-  helper call in two `deriving.sprout` emitters; qualifying everywhere needs a module identity an
-  entry file does not have. **Recommendation: strip.** Seed-gated.
 - [ ] `P3` **Records PR3 — parser tests** for record-vs-tuple, record-vs-call and shadowing, plus
   the §8 error-message fixtures.
 - [ ] `P3` **`main`'s unhandled-label error repeats a signature `main` already has.**

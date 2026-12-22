@@ -66,7 +66,7 @@
    its body performs, including what the members of its binding group that it calls perform,
    and it is generalised with the rest of its type, as a `let`-bound lambda's is.
    `fn go(f, x) = f(x)` checks as `forall a b e. (a -> b !{e}) -> a -> b !{e}`,
-   `fn helper(x) = print(x)` as `a -> Unit !{IO}`, and
+   `fn helper(x: Int) = print(x)` as `Int -> Unit !{IO}`, and
    `fn mkp(s: String) = \u -> print(s)` as `String -> a -> Unit !{IO}`. A caller passing a
    printing function to `go` has `!{IO}` in its own row, so a pure caller is rejected here.
    A declaration that writes a return type and no row is pure, as are an instance method
@@ -149,19 +149,21 @@
    `a`, and an `S (Int -> Unit)` does not pass as an `S (Int -> Unit !{IO})`; `List` and
    `Maybe` are covariant, and `Vec` and `MutVec`, which hold a `Vector`, are invariant.
 9. Function types may quantify a singleton effect variable `!{e}`; use sites
-   instantiate it with either purity or a concrete closed effect supported in v0.
+   instantiate it with either purity or a concrete closed row (§4).
    **Singleton is a limit, not a description**: a signature may name at most one
    effect variable. `f: a -> Unit !{e}` beside `g: b -> Unit !{d}` is rejected
    whether or not the body ever combines them — the limit is on the signature, so
    an unused second variable violates it just as a used one does. Write the same
    variable on every effect-polymorphic parameter instead.
 
-   An annotation is a single effect label (`!{IO}`, or a declared effect, §8.7), a single
-   effect variable (`!{e}`), the empty row `!{}`, or omitted. The last two both mean purity:
-   `!{}` spells it explicitly and an omitted annotation is sugar for it where the
-   declaration writes a return type. A
-   multi-label row — `!{IO, e}`, `!{a, b}` — is not a form this section defines
-   and is rejected wherever it is written, including on a parameter's arrow.
+   An annotation is a closed row of one or more labels (`!{IO}`, a declared effect
+   `!{Gfx}`, §8.7, or several, `!{IO, Gfx}`), a single effect variable (`!{e}`), the empty
+   row `!{}`, or omitted. The last two both mean purity: `!{}` spells it explicitly and an
+   omitted annotation is sugar for it where the declaration writes a return type. A label
+   beside a variable — `!{IO, e}`, `!{Gfx, e}` — is not a form this section defines and
+   is rejected wherever it is written, including on a parameter's arrow, with "declares
+   the effect row `!{IO, e}`, which spec-v0.md §7 does not define". Two variables in one
+   row — `!{e, d}` — are two variables, and the singleton limit above rejects them.
    Note `!{IO, e}` names only one variable and so satisfies the singleton limit
    above; it is rejected under this sentence rather than that one. An annotation admits
    each effect name once: a name repeated inside one `!{...}` — `!{IO, IO}`, `!{e, e}` —
@@ -418,16 +420,17 @@
 >   performed.
 >   Rule 8's instance/class sentence is a **second, separate** check: two declared effects,
 >   no body and no inference. It runs as a whole-program pass over the declaration list, so
->   that an instance declared above its class is checked like any other — §16's "declaration
+>   that an instance declared above its class is checked like any other — rule 16's "declaration
 >   order is not significant" applies to it. It is keyed by class and method, so two
->   modules' same-named classes are judged separately. A multi-label **row** is never reported as a
->   mismatch by it, because a row is outside the order it compares. On the *instance* side
->   the row is left to rule 9, which names the instance's own signature. A row in a *class
->   method* signature is rejected by a separate scan over the class declarations and
->   reported at the class, because nothing else reaches one — see rule 9 below.
+>   modules' same-named classes are judged separately. A **row** that rule 9 rejects (a
+>   label beside a variable) is never reported as a mismatch by it, because such a row is
+>   outside the order it compares. On the *instance* side the row is left to rule 9, which
+>   names the instance's own signature. Such a row in a *class method* signature is
+>   rejected by a separate scan over the class declarations and reported at the class,
+>   because nothing else reaches one — see rule 9 below.
 > - **9** has three clauses and three checks, all read from the **declared signature** and
 >   never from what the body infers. The *singleton* clause — a signature may name at most
->   one effect variable, and may not write a multi-label row. Its row half also runs over
+>   one effect variable, and may not write a label beside a variable. Its row half also runs over
 >   **class method signatures**, from rule 8's scan above, since those record no effect
 >   report; its two-variable half does not, but the same scan rejects a variable on a
 >   parameter's arrow that neither the method's row nor its result names (rule 8's note above). The

@@ -152,9 +152,13 @@ expression may sit at any column. A block opened inside the brackets, such as a
 
 A source file is a sequence of top-level declarations:
 
-1. `type` declarations
-2. `fn` declarations
+1. `type`, `type alias` and `wrap` declarations (§5.6)
+2. `fn` and `extern fn` declarations
 3. top-level `let` declarations
+4. `class` and `instance` declarations (§8.5)
+5. `effect` declarations (§8.7)
+
+Imports (below) and an optional `module` header also appear at the top of a file.
 
 Execution starts from `main`.
 
@@ -254,8 +258,8 @@ bare use of a dropped name resolved to whatever else was in scope.
 **One unqualified name is bound at most once per file.** Two imports that bind
 the same name to two different symbols are rejected; binding the *same* symbol
 twice is not an error, so listing a name twice, or reaching it by two routes,
-stays legal. The rule covers names that appear in no import list: a `(..)` type
-import brings the type's constructors with it, so importing two types whose
+stays legal. The rule covers names that appear in no import list: importing a type
+by name brings the type's constructors with it, so importing two types whose
 constructors share a name collides. Two whole-module imports sharing a prefix
 collide the same way — `import demo.a` beside `import other.a` — and `as`
 resolves it.
@@ -293,7 +297,7 @@ for a `helper` the module does not export is an unknown name, not a canonical-na
 This is a rule about spelling, applied before visibility: the diagnostic names
 the module to import rather than discussing exports. A dotted name that is *not*
 a canonical name is untouched, so field-access chains (`opts.look.normal`,
-§ Records) are unaffected.
+§5.6.4) are unaffected.
 
 ### 3.1 Prelude scope
 
@@ -563,11 +567,12 @@ Built-in types:
 - `String`
 - `Char`
 - `Unit`
+- `Bytes`
 
 `Int` is a machine word integer; `Double` is an IEEE 754 double-precision float
 (§4.1). A `Char` is a Unicode scalar value: a code point from 0 to 0x10FFFF, surrogates
 (0xD800 to 0xDFFF) excluded. `char_from_codepoint` rejects any other value, so every `Char`
-encodes to valid UTF-8; `Char` 0 is a valid `Char` but cannot be in a `String`. A `String` value is always valid UTF-8 and contains no NUL byte. Builtins
+encodes to valid UTF-8; `Char` 0 is a valid `Char` but cannot be in a `String`. A `String` value is always valid UTF-8 and contains no NUL byte. `Bytes` is an immutable byte string with no encoding invariant; its operations are in `stdlib.bytes`. Builtins
 that construct a `String` from raw external bytes (e.g. `bytes.to_string`) validate the
 input and report malformed content through their error channel rather than
 producing an invalid `String`. The process arguments, the environment and a
@@ -585,19 +590,23 @@ Type forms:
 
 - Type variable: `a`, `b`, `t`
 - Function type: `a -> b`
-- Effectful function type: `a -> b !{IO}`
+- Effectful function type: `a -> b !{IO}`, or over declared effects (§8.7) `a -> b !{Gfx}`,
+  `a -> b !{IO, Gfx}`
 - Restricted effect-polymorphic function type: `a -> b !{e}`
 - Parameterized type: `Maybe a`, `Result e a`
 - Tuple type: `(a, b, c)`
 
-For this v0 milestone, effect annotations support only:
+For this v0 milestone, an effect annotation is one of:
 
-- closed rows: `!{IO}`, and pure, which an omitted annotation means where the declaration
-  writes a return type (§7 rule 8)
-- singleton effect variables: `!{e}`
+- a closed row of labels: `!{IO}`, a declared effect (`!{Gfx}`, §8.7), or several
+  distinct labels (`!{IO, Gfx}`)
+- pure: `!{}`, or an omitted annotation where the declaration writes a return type
+  (§7 rule 8)
+- a single effect variable: `!{e}`
 
-Mixed or multi-entry rows such as `!{IO, e}` and `!{e, f}` are not part of the
-language contract yet.
+A label beside a variable (`!{IO, e}`) and two variables in one row (`!{e, f}`) are
+rejected, as is a signature that names more than one effect variable anywhere (§7
+rule 9).
 
 **Type names must resolve.** A type name written in any type position — a
 parameter or return annotation, a constructor field, a record field, an alias
@@ -695,7 +704,7 @@ with the same name is rejected at that second declaration:
 ```
 
 The rule is keyed on the **name alone, not on (name, arity)**: Sprout has no
-overloading (§5.3), so `fn scale(x: Int)` and `fn scale(x: Int, y: Int)` in one
+overloading, so `fn scale(x: Int)` and `fn scale(x: Int, y: Int)` in one
 module are two definitions of one name, not two overloads. Imported definitions
 do not participate — every module's definitions carry their module prefix, so a
 local `map` and the prelude's `map` are distinct names and coexist.
@@ -761,7 +770,7 @@ Bindings are immutable.
 At top level, `let` initializers must be pure, and this is enforced: `let boom = print("x")`
 is rejected with ``top-level `let boom` performs IO when its module loads, but top-level
 bindings must be pure``. Binding a function that performs IO is pure — the effect stays on
-its arrow and fires when it is called (`let shout = \s -> print(s)`).
+its arrow and fires when it is called (`let shout = \(s: String) -> print(s)`).
 
 **Initialisation order.** Top-level initializers run in dependency order: a `let` runs after
 every `let` it *reaches*, wherever each is written. A declaration reaches what its body or
@@ -794,11 +803,11 @@ binding site. Free lowercase names in the annotation are ordinary type variables
 (`let id_pair : (a, a) = …`).
 
 **Generalization (the value restriction).** A top-level `let` generalizes only when its
-initializer is a *syntactic value*: a literal (Int, Float, Bool, String, Char, Unit); a
+initializer is a *syntactic value*: a literal (Int, Double, Bool, String, Char, Unit); a
 variable, including a constructor named on its own (`Nothing`, `Nil`); a lambda; a tuple of
 syntactic values; a constructor applied to syntactic values; a record literal whose fields
 are syntactic values (`Box(items = Nil)`); or a field read of a syntactic value (`cfg.items`,
-`(cfg).items`; the two spellings agree, §5.6). A constructor name starts with an ASCII
+`(cfg).items`; the two spellings agree, §5.6.4). A constructor name starts with an ASCII
 uppercase letter, so `_mk(1)` is a function call. A list literal is `Nil`/`Cons` calls, so
 `[]` and `[Nil]` are values. Every other initializer (a call of a function, `if`, `match`,
 `do`, `let … in`, an operator, `!`, a record update `r with (…)`) is not generalized. If the
@@ -1116,7 +1125,7 @@ Lambda expressions are anonymous functions.
 - Function application is **n-ary**: a call saturates its callee. **Under-application
   of a known function** — supplying fewer arguments than its declared arity — is a
   **compile error** (`'f' expects N arguments, got M`); use a `_`-placeholder partial
-  (above) to partially apply. A function whose declared return type is itself a
+  (below) to partially apply. A function whose declared return type is itself a
   function (e.g. `-> Int -> Int`) is not under-application: it is saturated at its own
   parameter count and returns that function.
 - A **data constructor is a function value when named without parentheses**, and
@@ -1127,8 +1136,10 @@ Lambda expressions are anonymous functions.
   constructor form: an ADT constructor, a `wrap`'s constructor, and an
   existential one (whose hidden witnesses are resolved at the implied call, as at
   a written one). A **nullary** constructor is a plain value, not a function:
-  `Nothing` is a `Maybe a`, never `\-> Nothing`. A record type name is not a
-  constructor and is not bound as a value at all (§5.6). One restriction: a
+  `Nothing` is a `Maybe a`, never `\-> Nothing`. A record's constructor is written
+  only as a call with named fields, `P(x = 1)`; the bare name `P` is not bound as a
+  value (`Unknown variable: P`), though the name still sits in the value namespace
+  for the clash checks of §5.1 and §3 (§5.6.4). One restriction: a
   constructor with a **linear** field cannot be used as a function value in either
   spelling, because the implied lambda would take a linear parameter and
   higher-order linearity is deferred (§5.8); construct it with a written call.
@@ -1316,6 +1327,138 @@ argument position of the expression on its right:
 
 It associates to the left, so `x |> f(a) |> g(b)` means `g(b, f(a, x))`.
 
+### 5.5.1 `List` lowering in a `Vec`-expected context
+
+A list literal `[e1, …, en]` and a list comprehension `[e for x in src]` each
+normally denote a `List a`. When either appears in a position whose expected type
+is `Vec a` — a function argument for a `Vec`-typed parameter, or a function/method
+body whose return type is `Vec a` — the elaborator wraps it in `vec_from_list(…)`,
+so it denotes a `Vec a` without an explicit conversion:
+
+```sprout
+fn takes_vec(v: Vec Int) -> Int = vec_length(v)
+
+takes_vec([1, 2, 3])                # ≡ takes_vec(vec_from_list([1, 2, 3]))
+takes_vec([x * x for x in 1..3])    # ≡ takes_vec(vec_from_list([x * x for x in 1..3]))
+
+fn squares(n: Int) -> Vec Int = [i * i for i in 1..n]   # return position, likewise
+```
+
+The lowering is **syntax-directed**, and applies to exactly the expression forms
+that are provably a `List` *before* type inference runs — today, a list literal
+and a comprehension (§5.10, whose value is always a `List` whatever the generator
+ranges over). A `List`-typed **variable**, or any other `List`-valued expression,
+is *not* coerced and remains a type error (a pre-existing `List` vs `Vec`
+mismatch): the pass has no inferred types, so it cannot tell a `List`-typed name
+from a `Vec`-typed one, and wrapping unconditionally would turn the ordinary
+`f(vec_empty())` into `vec_from_list(vec)`. That boundary is a soundness
+requirement, not a conservatism.
+
+The expected type propagates through `if` and `match` to the branches, so
+`takes_vec(if c then [1, 2] else [])` lowers in both arms. Empty `[]` in a
+`Vec`-expected context denotes an empty `Vec`. Plain `List`-expected and
+inference-driven contexts are unaffected. This parallels the `StringTemplate`
+lowering of §5.7 (both are context-directed lowerings).
+
+The wrap costs exactly what writing `vec_from_list(…)` by hand costs — the `List`
+is built, then walked once — so the sugar adds no runtime cost over the explicit
+form. It also does not *save* the intermediate: a comprehension targeting a `Vec`
+still builds cons cells first. A zero-intermediate lowering is deferred.
+
+Rationale and prior art: `docs/coercions-and-literals-v1-draft.md` (Case A);
+the comprehension extension is D8 of `docs/list-comprehensions-v0.md`.
+
+### 5.5a Handle expression
+
+*Specified by `docs/effect-handlers-v0.md` §4.2, §5 and §6.3. A program with a `handle`
+compiles and runs (§8.7).*
+
+```sprout
+handle frame() with gfx.Gfx
+| shader_load(vs, fs) -> wgpu_shader(device, vs, fs)
+| frames() -> 0
+```
+
+```
+HandleExpr   ::= "handle" PostfixExpr "with" QUName NEWLINE HandleBranch+
+HandleBranch ::= "|" LName "(" ((LName | "_") ("," (LName | "_"))*)? ")" "->" Expr
+```
+
+A `handle` is an expression at `match`'s level (§5.5). Its branches follow the layout of match
+arms (§2.1).
+
+- **The operand is a postfix expression**, as `try`'s is (§5.9.1): a name, a field, a call or a
+  parenthesised expression. Any other operand — `match`, `if`, `do`, `try`, another `handle`, a
+  lambda, a prefix or infix expression — is a parse error that says to parenthesise it, and so
+  is an infix operator right after the operand.
+- **`with` after the operand is the handler's.** A record update is not a postfix expression, so
+  `handle p with (x = 1) with Gfx` is a parse error that says to parenthesise the update:
+  `handle (p with (x = 1)) with Gfx`.
+- **The label** after `with` is a name, qualified or not (`Gfx`, `gfx.Gfx`), whose last
+  component starts with an uppercase letter. It resolves as a label in an effect annotation does
+  (§8.7); one nothing declares is the `unknown effect` error.
+- **A branch** is `| op(a, b) -> expr`, or `op()` with no parameters. The operation name is
+  unqualified and starts with a lowercase letter. A parameter is a plain name: no pattern, no
+  annotation. It binds in its branch's body, shadowing as a lambda's parameter does. A name
+  twice in one branch is a parse error, reported at the second; `_` binds nothing and may repeat.
+- **At least one branch** is required.
+- **A `handle` is no operand.** An infix operator after the last branch is a parse error that
+  says to parenthesise the `handle`, as it does after a `match`.
+
+**Typing.**
+
+- **The type** of `handle e with …` is `e`'s type. A return type or annotation reaches `e` as
+  it reaches a branch of `if` (§5.5.1), so a list literal operand converts to a `Vec`.
+- **The row** is `e`'s row without the handled label, joined with every branch body's row. It
+  is settled at the end of the binding group, once every row in it is known, so the order of
+  the `handle`s and of the functions does not change the answer. An instance method and a
+  top-level `let` are each a group of one. A function that handles `Gfx` does not declare it; a
+  label the `handle` does not cover stays, and the enclosing function declares it (§7 rule 8).
+  A variable a branch performs, one a caller can fill, joins the row, so a limit on the row
+  limits it. A variable the operand performs adds nothing: if it is still a variable at the end,
+  the `handle` is an error below. A row that inference has merged with a parameter's row stays
+  as open as that parameter, so a `handle` whose operand reaches it is the second error below.
+- **Three errors**, each at the `handle`. The operand's row does not contain the label: the
+  message names what the operand performs, or says it is pure. The operand's row contains an
+  effect variable that counts as rigid, one the enclosing signature names or that generalisation
+  would quantify: a caller could pass a function that performs the
+  label for it, and the handler would catch it while the type says it reaches the caller; handle
+  in the caller, or close the operand's row. An operand that lacks the label but holds such a
+  variable gets this error, not the first. The `handle`'s row holds more than the place that
+  uses it allows (§7 rule 8, as for a function that is passed where a narrower one is required).
+- **Each branch** names one operation of the effect, binds its parameters at the types the
+  operation declares for them, and sees the enclosing scope as a lambda body does. Its body
+  has the operation's result type, and that type is the body's expected type as a function's
+  return type is (§5.5.1): a list literal in a branch of an operation returning `Vec Int`
+  converts to a `Vec`. A branch may run any number of times, interleaved with the operand. It is
+  checked as a lambda at a `local` parameter that is not `once` (§5.8): it may borrow a value
+  it captures, and may not consume one it did not bind; the error names the branch. A value a
+  branch reads is lent for the whole `handle`, so the operand may not consume it; that error
+  names the value, the branch and the `handle`. In a function that declares a `local`
+  parameter, a branch may call it; a `once` parameter may not be called in a branch.
+- **Every operation has exactly one branch.** An error is reported for a branch naming no
+  operation of the effect (listing the effect's operations), for two branches of one
+  operation (at the second), for a branch whose parameter count differs from the operation's,
+  for a body whose type is not the operation's result type, and, at the `handle`, for
+  operations with no branch (naming each). When several apply, they are reported in that order,
+  the body types in source order.
+- **`IO` has no operations**, so `handle … with IO` is an error.
+
+**Evaluation.**
+
+- **Which handler runs.** A call of an operation of `L` (a perform) evaluates its arguments left
+  to right, then runs the branch of the innermost `handle … with L` that is active on the running
+  task when the call executes. Where the call is written does not matter: a function value
+  performs through the handler around the call that runs it, not the one around the place that
+  made it.
+- **Active.** A `handle` is active from the start of its operand until the operand returns.
+  Branches run inside that extent, interleaved with the operand. A task starts with no active
+  `handle`.
+- **The branch's value** is the perform's value. The value of `handle e with …` is `e`'s.
+- **A branch runs with the handlers that were active outside its `handle`**, so a branch that
+  performs `L` reaches the next `handle` for `L` outward. When the branch returns, the handlers
+  that were active at the perform are active again.
+
 ### 5.6 ADT declaration
 
 ```sprout
@@ -1337,7 +1480,7 @@ field, a signature, an alias) is a compile error, "unknown type `_` in `<decl>`:
 declares that name".
 
 A constructor carries at most **255 fields**; exceeding it is a compile error
-naming the constructor. Records share the ceiling (§5.6.3). The limit is the
+naming the constructor. Records share the ceiling (§5.6.4). The limit is the
 width of the runtime object header's field-count byte, not a design rule; it is
 far above any practical product type.
 
@@ -1365,11 +1508,15 @@ RHS must be either:
   declaration's parameter list.
 
 Referencing an undeclared uppercase type name is a compile error at definition
-time:
+time, in every position that writes a type: a constructor or record field, an alias
+or `wrap` right-hand side, a function, lambda or `let` annotation, a class method
+signature, an effect operation, an instance head and an instance or `where` constraint:
 
 ```
-type-validation: unknown type name `Baz` in declaration `Foo`
+unknown type `Baz` in `Foo`: nothing in scope declares that name
 ```
+
+When another module exports the name, the message adds that module's import hint.
 
 A lowercase type variable the parameter list does not bind (and, in a constructor,
 no `exists` prefix introduces) is a compile error at the declaration, in every
@@ -1386,10 +1533,10 @@ Forward references between mutually recursive ADTs within the same module are
 allowed — validation runs after all type names in the module have been
 registered.
 
-**Positions validated in this version:** `TypeDecl` constructor fields,
-`RecordDecl` field types, `AliasDecl` RHS, `WrapDecl` inner type.  `ClassDecl`
-method signatures, `InstanceDecl` constraint types, and `FnDecl` param/return
-type annotations are not yet validated (tracked in BACKLOG.md).
+**Positions checked for an unbound type variable:** `TypeDecl` constructor fields,
+`RecordDecl` field types, `AliasDecl` RHS, `WrapDecl` inner type.  A lowercase name in a
+function, class-method or instance signature is an ordinary quantified variable, not an
+error.
 
 **A one-constructor type may not name its constructor after another type in
 scope.** Without `alias`, `type Pairs = List (String, Int)` declares a new type
@@ -1415,9 +1562,10 @@ after its own type (`type Box = | Box Int`), a type with several constructors
 (`| JsonArray JsonArray` in `stdlib/json.sprout`), and a bare name that is a type
 only in another module (`JsonArray` after `import stdlib.json as json`) are all
 unaffected.
-A constructor named after a record or a `wrap` (`| Circle Circle` beside
+A constructor named after a record or a `wrap` (`| Circle Int | Sq Int` beside
 `type Circle = (label: String)`) is a second declaration of that name and is
-rejected (§5.1).
+rejected (§5.1). When it is the type's **only** constructor (`| Circle Circle`),
+the rule above reports it instead.
 
 #### Existential constructors
 
@@ -1571,10 +1719,8 @@ stored as hidden constructor fields (traced by the GC); a method call on the
 unpacked value forwards them. No new runtime mechanism — the existing
 dictionary-passing path is redirected into the heap value.
 
-**Known gaps.** An *ambiguous* existential construction whose type is undetermined
-(e.g. `Bag([])` — an empty container) is reported as an opaque constructor-arity
-mismatch rather than a located "ambiguous" error. Full GADTs (index refinement)
-are out of scope. Design and staging: `docs/gadts-v0.md`.
+**Known gaps.** Full GADTs (index refinement) are out of scope. Design and staging:
+`docs/gadts-v0.md`.
 
 ### 5.6.1 `wrap` declaration
 
@@ -1842,7 +1988,9 @@ fn manhattan(p: Point) -> Int = p.x + p.y
 Because the lexer absorbs `.` into identifiers, `p.x` and `p.from.x` lex as a
 single dotted token, resolved by a name-resolution rule: split on `.`; if the
 head is an in-scope value the name is a field-access chain on it, otherwise it is
-a module qualification (`stdlib.string.length`). A local binding wins over a
+a module qualification through an import alias (`string.length` after
+`import stdlib.string as string`; canonical names such as `stdlib.string.length` are
+rejected, §3). A local binding wins over a
 same-named module in head position. An **in-scope value** is any binding the name
 resolves to — a parameter, a local, *or* a module-level binding, whether declared
 by a top-level `let` in the current module or imported from another. Access is
@@ -1852,7 +2000,7 @@ by a top-level `let` in the current module or imported from another. Access is
 `.field` is **also a postfix operator**, so the receiver need not be a bare
 variable: `f(x).field`, `(e).field` and `Point(x = 1, y = 2).x` are all
 well-formed. A dot is read as this operator exactly when it does not continue an
-identifier — `p.x` and `stdlib.string.length` are still single tokens settled by
+identifier — `p.x` and `string.length` are still single tokens settled by
 the resolution rule above. The two spellings agree: both build the same
 field-access chain, so `let p = f(x) in p.y` and `f(x).y` are equivalent.
 
@@ -1928,7 +2076,7 @@ fn shift_right(p: Point) -> Point = p with (x = p.x + 1)
 
 Restrictions (v0): no row polymorphism or extensible records, no structural
 subtyping, and no field punning or defaults. (Records *do* support `deriving` —
-see §12.)
+see §8.6.)
 
 Records work across module boundaries. Construction, field access, `with`
 update, parametric instantiation at differing type arguments, nested records,
@@ -1953,152 +2101,31 @@ template_content  ::= template_char
                     | escape_seq
                     | "${" expr "}"
 template_char     ::= any character except "`", "\", and "${"
-escape_seq        ::= "\`" | "\${" | "\n" | "\t" | "\\"
+escape_seq        ::= "\`" | "\$" | "\n" | "\t" | "\\"
 ```
 
-A template literal `` `Hello, ${name}!` `` is a primary expression with type
-`StringTemplate`.  Each `${expr}` slot requires a `ToString` instance for the
-type of `expr`.  When a `StringTemplate` appears in a `String`-expected context
-the elaborator inserts an implicit coercion `template_to_string :
-StringTemplate -> String`; in a `StringTemplate`-expected context the parts
-flow through unchanged.  Plain `"..."` string literals are unaffected.
+A template literal `` `Hello, ${name}!` `` is a primary expression.  Each `${expr}`
+slot requires a `ToString` instance for the type of `expr`.  Its type is **`String`**
+unless its position names `StringTemplate` in the source, in which case it is a
+`StringTemplate` whose parts flow through unchanged.  Those positions are: an
+argument of a call to a named function whose parameter is annotated
+`StringTemplate`; the body of a function or instance method whose written return
+type is `StringTemplate`, through `if`, `match`, `let..in` and `handle` arms; and
+the initializer of a top-level `let` annotated `StringTemplate`.  The choice is made
+by syntax before type inference, as for the `Vec` lowering (§5.5.1), so a template
+bound with an unannotated `let` is a `String`, and passing it where a
+`StringTemplate` is expected is a type error.  In a `String` position the slots are
+rendered with `to_string` and concatenated; there is no implicit coercion between
+the two types.  `template_to_string : StringTemplate -> String` is an ordinary
+prelude function, called explicitly.  Plain `"..."` string literals are unaffected.
+
+`\$` writes a literal `$`, so `\${` is a literal `${` and not a slot; a `$` not followed by
+`{` needs no escape.
 
 Only the five `escape_seq` forms above are valid after a backslash inside a
 template literal; there is no raw pass-through. A backslash followed by any other
 character (e.g. `\r`, `\0`, `\z`) is a lexical error, mirroring how string and
 char literals reject unsupported escapes.
-
-### 5.5.1 `List` lowering in a `Vec`-expected context
-
-A list literal `[e1, …, en]` and a list comprehension `[e for x in src]` each
-normally denote a `List a`. When either appears in a position whose expected type
-is `Vec a` — a function argument for a `Vec`-typed parameter, or a function/method
-body whose return type is `Vec a` — the elaborator wraps it in `vec_from_list(…)`,
-so it denotes a `Vec a` without an explicit conversion:
-
-```sprout
-fn takes_vec(v: Vec Int) -> Int = vec_length(v)
-
-takes_vec([1, 2, 3])                # ≡ takes_vec(vec_from_list([1, 2, 3]))
-takes_vec([x * x for x in 1..3])    # ≡ takes_vec(vec_from_list([x * x for x in 1..3]))
-
-fn squares(n: Int) -> Vec Int = [i * i for i in 1..n]   # return position, likewise
-```
-
-The lowering is **syntax-directed**, and applies to exactly the expression forms
-that are provably a `List` *before* type inference runs — today, a list literal
-and a comprehension (§5.10, whose value is always a `List` whatever the generator
-ranges over). A `List`-typed **variable**, or any other `List`-valued expression,
-is *not* coerced and remains a type error (a pre-existing `List` vs `Vec`
-mismatch): the pass has no inferred types, so it cannot tell a `List`-typed name
-from a `Vec`-typed one, and wrapping unconditionally would turn the ordinary
-`f(vec_empty())` into `vec_from_list(vec)`. That boundary is a soundness
-requirement, not a conservatism.
-
-The expected type propagates through `if` and `match` to the branches, so
-`takes_vec(if c then [1, 2] else [])` lowers in both arms. Empty `[]` in a
-`Vec`-expected context denotes an empty `Vec`. Plain `List`-expected and
-inference-driven contexts are unaffected. This parallels the `StringTemplate`
-lowering above (both are context-directed lowerings).
-
-The wrap costs exactly what writing `vec_from_list(…)` by hand costs — the `List`
-is built, then walked once — so the sugar adds no runtime cost over the explicit
-form. It also does not *save* the intermediate: a comprehension targeting a `Vec`
-still builds cons cells first. A zero-intermediate lowering is deferred.
-
-Rationale and prior art: `docs/coercions-and-literals-v1-draft.md` (Case A);
-the comprehension extension is D8 of `docs/list-comprehensions-v0.md`.
-
-### 5.5a Handle expression
-
-*Specified by `docs/effect-handlers-v0.md` §4.2, §5 and §6.3. A program with a `handle`
-compiles and runs (§8.7).*
-
-```sprout
-handle frame() with gfx.Gfx
-| shader_load(vs, fs) -> wgpu_shader(device, vs, fs)
-| frames() -> 0
-```
-
-```
-HandleExpr   ::= "handle" PostfixExpr "with" QUName NEWLINE HandleBranch+
-HandleBranch ::= "|" LName "(" ((LName | "_") ("," (LName | "_"))*)? ")" "->" Expr
-```
-
-A `handle` is an expression at `match`'s level (§5.5). Its branches follow the layout of match
-arms (§2.1).
-
-- **The operand is a postfix expression**, as `try`'s is (§5.9.1): a name, a field, a call or a
-  parenthesised expression. Any other operand — `match`, `if`, `do`, `try`, another `handle`, a
-  lambda, a prefix or infix expression — is a parse error that says to parenthesise it, and so
-  is an infix operator right after the operand.
-- **`with` after the operand is the handler's.** A record update is not a postfix expression, so
-  `handle p with (x = 1) with Gfx` is a parse error that says to parenthesise the update:
-  `handle (p with (x = 1)) with Gfx`.
-- **The label** after `with` is a name, qualified or not (`Gfx`, `gfx.Gfx`), whose last
-  component starts with an uppercase letter. It resolves as a label in an effect annotation does
-  (§8.7); one nothing declares is the `unknown effect` error.
-- **A branch** is `| op(a, b) -> expr`, or `op()` with no parameters. The operation name is
-  unqualified and starts with a lowercase letter. A parameter is a plain name: no pattern, no
-  annotation. It binds in its branch's body, shadowing as a lambda's parameter does. A name
-  twice in one branch is a parse error, reported at the second; `_` binds nothing and may repeat.
-- **At least one branch** is required.
-- **A `handle` is no operand.** An infix operator after the last branch is a parse error that
-  says to parenthesise the `handle`, as it does after a `match`.
-
-**Typing.**
-
-- **The type** of `handle e with …` is `e`'s type. A return type or annotation reaches `e` as
-  it reaches a branch of `if` (§5.5.1), so a list literal operand converts to a `Vec`.
-- **The row** is `e`'s row without the handled label, joined with every branch body's row. It
-  is settled at the end of the binding group, once every row in it is known, so the order of
-  the `handle`s and of the functions does not change the answer. An instance method and a
-  top-level `let` are each a group of one. A function that handles `Gfx` does not declare it; a
-  label the `handle` does not cover stays, and the enclosing function declares it (§7 rule 8).
-  A variable a branch performs, one a caller can fill, joins the row, so a limit on the row
-  limits it. A variable the operand performs adds nothing: if it is still a variable at the end,
-  the `handle` is an error below. A row that inference has merged with a parameter's row stays
-  as open as that parameter, so a `handle` whose operand reaches it is the second error below.
-- **Three errors**, each at the `handle`. The operand's row does not contain the label: the
-  message names what the operand performs, or says it is pure. The operand's row contains an
-  effect variable that counts as rigid, one the enclosing signature names or that generalisation
-  would quantify: a caller could pass a function that performs the
-  label for it, and the handler would catch it while the type says it reaches the caller; handle
-  in the caller, or close the operand's row. An operand that lacks the label but holds such a
-  variable gets this error, not the first. The `handle`'s row holds more than the place that
-  uses it allows (§7 rule 8, as for a function that is passed where a narrower one is required).
-- **Each branch** names one operation of the effect, binds its parameters at the types the
-  operation declares for them, and sees the enclosing scope as a lambda body does. Its body
-  has the operation's result type, and that type is the body's expected type as a function's
-  return type is (§5.5.1): a list literal in a branch of an operation returning `Vec Int`
-  converts to a `Vec`. A branch may run any number of times, interleaved with the operand. It is
-  checked as a lambda at a `local` parameter that is not `once` (§5.8): it may borrow a value
-  it captures, and may not consume one it did not bind; the error names the branch. A value a
-  branch reads is lent for the whole `handle`, so the operand may not consume it; that error
-  names the value, the branch and the `handle`. In a function that declares a `local`
-  parameter, a branch may call it; a `once` parameter may not be called in a branch.
-- **Every operation has exactly one branch.** An error is reported for a branch naming no
-  operation of the effect (listing the effect's operations), for two branches of one
-  operation (at the second), for a branch whose parameter count differs from the operation's,
-  for a body whose type is not the operation's result type, and, at the `handle`, for
-  operations with no branch (naming each). When several apply, they are reported in that order,
-  the body types in source order.
-- **`IO` has no operations**, so `handle … with IO` is an error.
-
-**Evaluation.**
-
-- **Which handler runs.** A call of an operation of `L` (a perform) evaluates its arguments left
-  to right, then runs the branch of the innermost `handle … with L` that is active on the running
-  task when the call executes. Where the call is written does not matter: a function value
-  performs through the handler around the call that runs it, not the one around the place that
-  made it.
-- **Active.** A `handle` is active from the start of its operand until the operand returns.
-  Branches run inside that extent, interleaved with the operand. A task starts with no active
-  `handle`.
-- **The branch's value** is the perform's value. The value of `handle e with …` is `e`'s.
-- **A branch runs with the handlers that were active outside its `handle`**, so a branch that
-  performs `L` reaches the next `handle` for `L` outward. When the branch returns, the handlers
-  that were active at the perform are active again.
 
 ### 5.8 Linear types
 
@@ -2205,9 +2232,9 @@ The rules:
   component (`Maybe File`), or has a bare type-variable type that may be linear. The
   three rules above are keyed on binders, so a
   linear value that is never bound carries no obligation for them to find
-  unfulfilled: `do { task_fork(s, w); 7 }` would otherwise drop the handle in
-  silence. The **final** statement is exempt — it is the block's result, so the
-  obligation passes to the caller.
+  unfulfilled: a `do` block whose statements are `task_fork(s, w)` and then `7` would
+  otherwise drop the handle in silence. The **final** statement is exempt — it is the
+  block's result, so the obligation passes to the caller.
 
   Containment is checked here for a reason of its own: in a `Maybe`/`Result` block
   *every* statement has type `Maybe X`/`Result E X`, so a rule reading only the
@@ -2216,8 +2243,9 @@ The rules:
   disagreed until 2026-09-07, which made `Maybe File` a leak in statement position
   and not in binder position. A function's type variable counts only under `where linear`
   (**Type variables**, below): without the bound no caller can instantiate it at a
-  linear type, so `do { x; 1 }` with `x: a` is accepted, and so is the same step at an
-  instance head's variable without the instance's bound.
+  linear type, so a `do` block with the statements `x` (with `x: a`) and then `1` is
+  accepted, and so is the same step at an instance head's variable without the
+  instance's bound.
 - **Wildcard** — a `_` pattern at an *owned* position is rejected when it can match a
   value that holds linear content (the containment test above). Use is syntactic, so
   `match f with | _ -> 0` references `f` exactly once and the binder rules see no leak;
@@ -2355,7 +2383,7 @@ is linear in its arm, so `match b with | Boxed x -> take(x) + take(x)` is reject
 so is passing `x` on to code that has not opted in:
 
 ```
-`dup` takes `b` as a value it may copy or drop, and `Boxed`'s `a` is linear under its `where linear a`
+`dup` takes `a` as a value it may copy or drop, and `Boxed`'s `a` is linear under its `where linear a`; if `dup` uses its `a` exactly once, add `where linear a` to it
 ```
 
 Without the bound, the pack is rejected:
@@ -2375,13 +2403,13 @@ A parameter whose type is linear may carry an ownership modifier between the `:`
 and the type:
 
 ```
-export fn write(conn: borrowing TcpConnection, b: Bytes) -> Result … !{IO} = …
-export fn close(conn: consuming TcpConnection)          -> Unit       !{IO} = …
+export fn write_all(conn: borrowing TcpConnection, payload: Bytes) -> Result TcpError Int !{IO} = …
+export fn close(conn: consuming TcpConnection)                     -> Unit               !{IO} = …
 
 conn <- connect(host, port)
-_    <- write(conn, request)   # borrows; conn stays live and still owes its use
-line <- read(conn, 128)        # borrows again
-close(conn)                    # the single consuming use
+_    <- write_all(conn, request)  # borrows; conn stays live and still owes its use
+data <- read_some(conn, 128)      # borrows again
+close(conn)                       # the single consuming use
 ```
 
 - `borrowing` — a non-consuming use. The consume obligation stays with the
@@ -2588,7 +2616,8 @@ task_spawn(scope, \_ -> handle_conn(conn))   # conn is MOVED into the closure
   every path. The body is checked by the ordinary rules, so branch convergence and
   reuse detection apply unchanged within it. Reading the moved value before
   consuming it inside the same closure is a normal borrow-then-consume and is
-  allowed — `\_ -> do { write(c, x); close(c) }` is the intended shape.
+  allowed — a closure whose `do` body writes `c` and then closes it (`write_all(c, x)`,
+  then `close(c)`) is the intended shape.
 - A value the closure only **borrows** — reads without consuming — may not be
   captured at a `once` parameter alone: the closure may run after the owner has
   consumed the value. Declaring the parameter `local` (below) supplies the
@@ -2891,7 +2920,7 @@ xs]` is rejected until `xs` is annotated.
 **Generator patterns must be irrefutable.** A pattern that can fail to match is
 rejected; it is *not* a filter that silently drops non-matching elements. This is
 the same judgement `match` exhaustiveness uses (§5.5), so a single-constructor
-pattern — tuple, `wrap`, record, one-variant ADT — is accepted and `Just x` is
+pattern — tuple, `wrap`, one-variant ADT (a record has no pattern, §5.6.4) — is accepted and `Just x` is
 not. To drop elements, say so with `list_filter_map`. The pattern binds each name at
 most once (§5.5): `for (a, a) in xs` is an error, reported at the second `a`.
 
@@ -2920,7 +2949,7 @@ a comprehension over any source runs in constant stack space:
 
 ```sprout
 [e for x in src if p]
-# ≡  list_reverse(list_fold(\acc x -> if p then Cons(e, acc) else acc, Nil, src))
+# ≡  list_reverse(list_fold(\(acc, x) -> if p then Cons(e, acc) else acc, Nil, src))
 ```
 
 The accumulator is a compiler-generated binder that cannot capture, or be
@@ -2933,10 +2962,10 @@ rationale and open questions.
 ## 6. Evaluation Semantics (Strict)
 
 1. Function application: evaluate callee, then args left-to-right.
-   If the call supplies all remaining parameters, call the function.
-   If the call supplies fewer than the remaining parameters, return a new
-   function value that captures those arguments.
-   If the call supplies more than the remaining parameters, it is an error.
+   A call must supply exactly the callee's parameters: supplying fewer is a
+   compile error (`'f' expects N arguments, got M`, §5.3), and so is supplying
+   more. To bind some arguments now, use a `_` placeholder (§5.3), which builds a
+   closure that captures the supplied ones.
 2. Lambda expression: evaluating a lambda produces a closure that captures the current lexical environment.
 3. Function-local `where` bindings evaluate in source order after function parameters are bound, with each binding extending the environment for later bindings and the final body.
 4. `let`: evaluate RHS immediately, then bind. A `let` runs even if its name is never used: a pure RHS can still panic.
@@ -2948,7 +2977,7 @@ rationale and open questions.
      `safe_div : Int -> Int -> Result DivByZero Int`, which returns `Err(DivByZero)`
      in exactly those two cases.
    - `Int` addition, subtraction, multiplication, and unary negation **panic** on
-     overflow, with a source-located message naming the operator; see §8.4. `Int`
+     overflow, with a source-located message naming the operator; see §8.1. `Int`
      never silently yields a wrong value. `BigInt` (`docs/bigint-v0.md`) is the
      escape hatch for values that do not fit in 64 bits.
    - `Double` operators never panic; they give IEEE 754 results (§4.1).
@@ -2997,7 +3026,7 @@ Effect note for v0:
 
   This is not a new exemption; it is what the prelude has always done.
   `sprout_fail` writes `runtime error: <msg>` to stderr and calls `exit(1)`, and
-  ~187 of its call sites sit behind builtins that are overwhelmingly declared
+  over 200 of its call sites sit behind builtins that are overwhelmingly declared
   **pure**: `vector_length : Vector a -> Int` aborts on a null vector, as do
   `vector_get`, `str_len` and most of the rest.
   Under the descriptor-touching reading every one of them would be `!{IO}`.
@@ -3022,9 +3051,11 @@ Effect note for v0:
   can still perform observable I/O, and its effects are tracked as usual. The
   exemption is for termination of the whole program, which is why it covers
   exactly one builtin.
-- v0 provides only restricted effect polymorphism via singleton effect variables
-  such as `!{e}`.
-- v0 does not provide delayed execution, mixed/open effect rows, or handlers.
+- v0 provides only restricted effect polymorphism via a single effect variable
+  per signature, such as `!{e}`.
+- v0 does not provide delayed execution or open effect rows (a label beside an
+  effect variable). Effect handlers exist only as `handle` over a declared
+  effect (§5.5a, §8.7).
 - Because top-level `let` bindings must be pure, imported modules do not perform
   effectful initialization merely by being loaded.
 
@@ -3101,7 +3132,7 @@ Effect note for v0:
    its body performs, including what the members of its binding group that it calls perform,
    and it is generalised with the rest of its type, as a `let`-bound lambda's is.
    `fn go(f, x) = f(x)` checks as `forall a b e. (a -> b !{e}) -> a -> b !{e}`,
-   `fn helper(x) = print(x)` as `a -> Unit !{IO}`, and
+   `fn helper(x: Int) = print(x)` as `Int -> Unit !{IO}`, and
    `fn mkp(s: String) = \u -> print(s)` as `String -> a -> Unit !{IO}`. A caller passing a
    printing function to `go` has `!{IO}` in its own row, so a pure caller is rejected here.
    A declaration that writes a return type and no row is pure, as are an instance method
@@ -3184,19 +3215,21 @@ Effect note for v0:
    `a`, and an `S (Int -> Unit)` does not pass as an `S (Int -> Unit !{IO})`; `List` and
    `Maybe` are covariant, and `Vec` and `MutVec`, which hold a `Vector`, are invariant.
 9. Function types may quantify a singleton effect variable `!{e}`; use sites
-   instantiate it with either purity or a concrete closed effect supported in v0.
+   instantiate it with either purity or a concrete closed row (§4).
    **Singleton is a limit, not a description**: a signature may name at most one
    effect variable. `f: a -> Unit !{e}` beside `g: b -> Unit !{d}` is rejected
    whether or not the body ever combines them — the limit is on the signature, so
    an unused second variable violates it just as a used one does. Write the same
    variable on every effect-polymorphic parameter instead.
 
-   An annotation is a single effect label (`!{IO}`, or a declared effect, §8.7), a single
-   effect variable (`!{e}`), the empty row `!{}`, or omitted. The last two both mean purity:
-   `!{}` spells it explicitly and an omitted annotation is sugar for it where the
-   declaration writes a return type. A
-   multi-label row — `!{IO, e}`, `!{a, b}` — is not a form this section defines
-   and is rejected wherever it is written, including on a parameter's arrow.
+   An annotation is a closed row of one or more labels (`!{IO}`, a declared effect
+   `!{Gfx}`, §8.7, or several, `!{IO, Gfx}`), a single effect variable (`!{e}`), the empty
+   row `!{}`, or omitted. The last two both mean purity: `!{}` spells it explicitly and an
+   omitted annotation is sugar for it where the declaration writes a return type. A label
+   beside a variable — `!{IO, e}`, `!{Gfx, e}` — is not a form this section defines and
+   is rejected wherever it is written, including on a parameter's arrow, with "declares
+   the effect row `!{IO, e}`, which spec-v0.md §7 does not define". Two variables in one
+   row — `!{e, d}` — are two variables, and the singleton limit above rejects them.
    Note `!{IO, e}` names only one variable and so satisfies the singleton limit
    above; it is rejected under this sentence rather than that one. An annotation admits
    each effect name once: a name repeated inside one `!{...}` — `!{IO, IO}`, `!{e, e}` —
@@ -3453,16 +3486,17 @@ Effect note for v0:
 >   performed.
 >   Rule 8's instance/class sentence is a **second, separate** check: two declared effects,
 >   no body and no inference. It runs as a whole-program pass over the declaration list, so
->   that an instance declared above its class is checked like any other — §16's "declaration
+>   that an instance declared above its class is checked like any other — rule 16's "declaration
 >   order is not significant" applies to it. It is keyed by class and method, so two
->   modules' same-named classes are judged separately. A multi-label **row** is never reported as a
->   mismatch by it, because a row is outside the order it compares. On the *instance* side
->   the row is left to rule 9, which names the instance's own signature. A row in a *class
->   method* signature is rejected by a separate scan over the class declarations and
->   reported at the class, because nothing else reaches one — see rule 9 below.
+>   modules' same-named classes are judged separately. A **row** that rule 9 rejects (a
+>   label beside a variable) is never reported as a mismatch by it, because such a row is
+>   outside the order it compares. On the *instance* side the row is left to rule 9, which
+>   names the instance's own signature. Such a row in a *class method* signature is
+>   rejected by a separate scan over the class declarations and reported at the class,
+>   because nothing else reaches one — see rule 9 below.
 > - **9** has three clauses and three checks, all read from the **declared signature** and
 >   never from what the body infers. The *singleton* clause — a signature may name at most
->   one effect variable, and may not write a multi-label row. Its row half also runs over
+>   one effect variable, and may not write a label beside a variable. Its row half also runs over
 >   **class method signatures**, from rule 8's scan above, since those record no effect
 >   report; its two-variable half does not, but the same scan rejects a variable on a
 >   parameter's arrow that neither the method's row nor its result names (rule 8's note above). The
@@ -3677,12 +3711,12 @@ panics at run time, and a negative *literal* count is rejected at compile time.
 **Shifted-out bits are discarded, and that is not an error.** `bit_shl` is `x * 2^n`
 within a 64-bit window, so `bit_shl(1, 63)` is `-9223372036854775808` and
 `bit_shl(2, 63)` is `0`, both total. This is deliberately independent of any
-overflow policy for `*` (§6.5, §8.4).
+overflow policy for `*` (§6 item 5, §8.1).
 
 **Width.** `bit_and`, `bit_or`, `bit_xor`, `bit_not` and `bit_shr` are defined
 without reference to a width. `bit_shl` and `bit_shr_zf` are defined on the
 64-bit two's-complement representation and stay that way — `Int` is not becoming
-arbitrary-precision (§8.4; `docs/bigint-v0.md` §4). See
+arbitrary-precision (§8.1; `docs/bigint-v0.md` §4). See
 `docs/bitwise-int-ops-v0.md` §5.1 for the per-function partition.
 
 `rotate`, `popcount` and similar are **not** provided: they are ordinary functions
@@ -4070,11 +4104,11 @@ The two `++` operators denote different `append` implementations, chosen by
 their own operands.  Declaration order of the `where` constraints has no effect.
 
 The same holds for a class-method call whose dispatching argument the compiler
-can identify from the method's declared parameter types.  It is **not yet
-guaranteed** when it cannot — when the constraint variable appears only nested
-inside a parameter's type rather than as that parameter's own type.  With
-several constraints of one class in scope, such a call may still select the
-wrong one; this is a known gap tracked in `BACKLOG.md`, not intended behaviour.
+can identify from the method's declared parameter types, including a variable
+nested inside a parameter's type (`xs: List a`).  It is **not yet guaranteed**
+when no argument of the call binds the constraint variable.  With several
+constraints of one class in scope, such a call may still select the wrong one;
+this is a known gap tracked in `BACKLOG.md`, not intended behaviour.
 
 **Constrained functions as values.**  A `where`-constrained function may be
 passed to another function without being applied, and its type there is the one
@@ -4200,7 +4234,7 @@ instance Renderer Box
 # instance head, or give the method a concrete type
 
 instance Renderer (Pair a) where ToString a          # accepted: forwarded
-  fn render(r: Pair a) -> String = label(r.l)
+  fn render(r: Pair a, x: b) -> String = label(r.l)
 ```
 
 A class method whose *own* signature needs a constraint separate from the class
@@ -4689,10 +4723,10 @@ prior-art survey: `docs/eq-ord-double-v0.md`.
 ### `Foldable`-derived extreme selection
 
 ```
-min_by(f: a -> k, xs: c a) -> Maybe a   where Foldable c, Ord k
-max_by(f: a -> k, xs: c a) -> Maybe a   where Foldable c, Ord k
-minimum(xs: c a)           -> Maybe a   where Foldable c, Ord a
-maximum(xs: c a)           -> Maybe a   where Foldable c, Ord a
+min_by(f: local a -> k, xs: c a) -> Maybe a   where Foldable c, Ord k
+max_by(f: local a -> k, xs: c a) -> Maybe a   where Foldable c, Ord k
+minimum(xs: c a)                 -> Maybe a   where Foldable c, Ord a
+maximum(xs: c a)                 -> Maybe a   where Foldable c, Ord a
 ```
 
 `min_by`/`max_by` select the element whose **derived key** is least/greatest —
@@ -4836,7 +4870,7 @@ The concrete per-type forms remain available and are what the instances call:
 `list_filter` for `List`, `vec_filter` for `Vec`.
 
 `Filterable` has **no superclass**.  PureScript's `Data.Filterable` requires
-`Compactable` + `Functor` and Haskell's `witherable` requires `Functor`; both
+`Compactable` + `Functor` and Haskell's `witherable` requires `Functor`; all three
 Sprout instances are `Functor`s anyway, and the constraint would add an
 unused slot to every dictionary without making a method derivable.
 
@@ -4964,14 +4998,14 @@ Design: `docs/list-toolkit-v0.md` §4.2.
 ### `Foldable`-derived search and test combinators
 
 ```
-any(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
-all(pred: a -> Bool, xs: c a)      -> Bool     where Foldable c
-find(pred: a -> Bool, xs: c a)     -> Maybe a  where Foldable c
+any(pred: local a -> Bool, xs: c a)        -> Bool      where Foldable c
+all(pred: local a -> Bool, xs: c a)        -> Bool      where Foldable c
+find(pred: local a -> Bool, xs: c a)       -> Maybe a   where Foldable c
 find_index(pred: local a -> Bool, xs: c a) -> Maybe Int where Foldable c
-index_of(needle: a, xs: c a)      -> Maybe Int where Foldable c, Eq a
-find_map(f: a -> Maybe b, xs: c a) -> Maybe b  where Foldable c
-count(pred: a -> Bool, xs: c a)    -> Int      where Foldable c
-member(x: a, xs: c a)              -> Bool     where Foldable c, Eq a
+index_of(needle: a, xs: c a)               -> Maybe Int where Foldable c, Eq a
+find_map(f: local a -> Maybe b, xs: c a)   -> Maybe b   where Foldable c
+count(pred: local a -> Bool, xs: c a)      -> Int       where Foldable c
+member(x: a, xs: c a)                      -> Bool      where Foldable c, Eq a
 ```
 
 These **consumers** return a scalar or a `Maybe`. They are free functions
@@ -5005,7 +5039,7 @@ per-instance overrides, as Haskell does (see `BACKLOG.md`).
 ### `fold_while` — the short-circuiting fold
 
 ```
-fold_while(step: b -> a -> b, cond: b -> Bool, init: b, xs: f a) -> b  where Foldable f
+fold_while(step: local b -> a -> b, cond: local b -> Bool, init: b, xs: f a) -> b  where Foldable f
 ```
 
 `Foldable` carries **two** methods.  `fold_values` is a left fold and therefore
@@ -5055,7 +5089,7 @@ provides per-type combinators covering the axes no class does:
 ## 8.6 Automatic Instance Derivation (`deriving`)
 
 An ADT `type` declaration may carry a `deriving (...)` clause between the
-optional `(..)` constructor-export marker and the `=` sign.  Records (§5.6.3)
+optional `(..)` constructor-export marker and the `=` sign.  Records (§5.6.4)
 and `wrap` declarations (§5.6.1) carry it **trailing**, after the right-hand
 side.  The compiler synthesizes instance declarations for each listed class,
 eliminating the boilerplate of hand-writing instances whose body follows from
@@ -5139,14 +5173,9 @@ ADT same-constructor logic accessing fields by name:
 - `ToString` — `"Name(f0 = v0, f1 = v1, ...)"`, mirroring record construction
   syntax so the output is (modulo unquoted `String` fields) valid source.
 
-> **Unsettled:** `Name` is the *declaring module's qualified* name when the type
-> is imported (`app.models.Point(x = 1, y = 2)`) and the bare name when it is
-> declared in the entry file. Both forms are valid source, so both satisfy the
-> round-trip goal above, but the split is an artifact of deriving expansion
-> running after name qualification rather than a decision — and it means moving a
-> declaration into a module changes program output. Which convention wins is
-> tracked in `BACKLOG.md`; until it is settled, do not depend on the prefix.
-> The same split applies to ADT constructor names.
+`Name` is the **bare** type name, whether the type is declared in the entry file or
+imported (`Point(x = 1, y = 2)` for a `Point` from `app.models`), so moving a declaration
+into a module does not change the output. The same holds for ADT constructor names.
 
 `Enum` cannot be derived for a record — it requires a nullary-constructor ADT
 (the ordinal↔constructor bijection), and a record is a single field-bearing
@@ -5199,29 +5228,31 @@ are tracked in `BACKLOG.md`.
 - Multiple `deriving (...)` clauses on the same type declaration are not
   supported (use one clause with all classes: `deriving (Eq, Ord, ToString)`).
 - Records support `deriving (Eq, Ord, ToString)` but **not** `Enum` (a record is
-  a single product, not an enumeration — see Records below).
+  a single product, not an enumeration — see Records above).
 - Wraps support `deriving (Eq, Ord, ToString)` but **not** `Enum` (a wrap always
-  carries one payload — see Wraps below). Derivation is structural, never lifted
+  carries one payload — see Wraps above). Derivation is structural, never lifted
   through to the inner type.
 
 ### Error conditions
 
 - Unknown class in deriving clause: eager error at the deriving site:
-  `unknown class in deriving clause for 'Foo': 'Bar' (v1 supports Eq, Ord,
-  ToString, Enum)`.
+  ``deriving: unknown class in deriving clause for `Foo`: `Bar` (v1 supports Eq,
+  Ord, ToString, Enum)``.
 - `deriving (Enum)` on a type with a field-bearing constructor: eager error at
-  the deriving site: `cannot derive 'Enum' for 'Foo': constructor 'Bar' has
-  fields; Enum requires all constructors to be nullary`.
-- `deriving (Enum)` on a wrap: eager error at the deriving site: `cannot derive
-  'Enum' for 'Foo': a wrap always carries one payload, not an enumeration; Enum
-  requires an ADT whose constructors are all nullary`. The wording differs from
+  the deriving site: ``deriving: cannot derive `Enum` for `Foo`: constructor `Bar`
+  has fields; Enum requires all constructors to be nullary``.
+- `deriving (Enum)` on a wrap: eager error at the deriving site: ``deriving: cannot
+  derive `Enum` for `Foo`: a wrap always carries one payload, not an enumeration;
+  Enum requires an ADT whose constructors are all nullary``. The wording differs from
   the ADT case because a wrap's constructor is implicit in the declaration and
   naming it would blame something the user never wrote.
 - Missing field-class instance: the synthesized body references `eq(f)`,
   `to_string(f)`, etc. on each field. If the field's type has no instance of
-  the derived class, the standard "no instance" error fires at the use site
-  rather than at the `deriving` site (eager checking of field-class
-  availability is a future improvement).
+  the derived class, the standard "no instance" error (`No instance of ToString
+  for NoShow`, with a hint to derive it on the field's type) is reported at the
+  type declaration, whether or not the derived method is ever used. It comes
+  from checking the synthesized instance body, not from a separate check at the
+  `deriving` clause.
 
 ### See also
 
@@ -5314,7 +5345,7 @@ module m
 effect Tick
   fn tick() -> Int
 
-export fn ticks() = tick()    # error: `m.ticks` performs `m.Tick`, which its module does not export
+export fn ticks() = tick()    # error: exported `ticks` performs `Tick`, which its module does not export
 ```
 
 The message names the declaration and the label and asks for `export effect Tick`. A function
@@ -5396,7 +5427,7 @@ fn swap(pair: (Int, Bool)) -> (Bool, Int) =
   | (x, y) -> (y, x)
 ```
 
-### 10.6 Generic map over Maybe
+### 10.6a Generic map over Maybe
 
 ```sprout
 fn map(f: a -> b, m: Maybe a) -> Maybe b =

@@ -19,7 +19,7 @@ field, a signature, an alias) is a compile error, "unknown type `_` in `<decl>`:
 declares that name".
 
 A constructor carries at most **255 fields**; exceeding it is a compile error
-naming the constructor. Records share the ceiling (§5.6.3). The limit is the
+naming the constructor. Records share the ceiling (§5.6.4). The limit is the
 width of the runtime object header's field-count byte, not a design rule; it is
 far above any practical product type.
 
@@ -47,11 +47,15 @@ RHS must be either:
   declaration's parameter list.
 
 Referencing an undeclared uppercase type name is a compile error at definition
-time:
+time, in every position that writes a type: a constructor or record field, an alias
+or `wrap` right-hand side, a function, lambda or `let` annotation, a class method
+signature, an effect operation, an instance head and an instance or `where` constraint:
 
 ```
-type-validation: unknown type name `Baz` in declaration `Foo`
+unknown type `Baz` in `Foo`: nothing in scope declares that name
 ```
+
+When another module exports the name, the message adds that module's import hint.
 
 A lowercase type variable the parameter list does not bind (and, in a constructor,
 no `exists` prefix introduces) is a compile error at the declaration, in every
@@ -68,10 +72,10 @@ Forward references between mutually recursive ADTs within the same module are
 allowed — validation runs after all type names in the module have been
 registered.
 
-**Positions validated in this version:** `TypeDecl` constructor fields,
-`RecordDecl` field types, `AliasDecl` RHS, `WrapDecl` inner type.  `ClassDecl`
-method signatures, `InstanceDecl` constraint types, and `FnDecl` param/return
-type annotations are not yet validated (tracked in BACKLOG.md).
+**Positions checked for an unbound type variable:** `TypeDecl` constructor fields,
+`RecordDecl` field types, `AliasDecl` RHS, `WrapDecl` inner type.  A lowercase name in a
+function, class-method or instance signature is an ordinary quantified variable, not an
+error.
 
 **A one-constructor type may not name its constructor after another type in
 scope.** Without `alias`, `type Pairs = List (String, Int)` declares a new type
@@ -97,9 +101,10 @@ after its own type (`type Box = | Box Int`), a type with several constructors
 (`| JsonArray JsonArray` in `stdlib/json.sprout`), and a bare name that is a type
 only in another module (`JsonArray` after `import stdlib.json as json`) are all
 unaffected.
-A constructor named after a record or a `wrap` (`| Circle Circle` beside
+A constructor named after a record or a `wrap` (`| Circle Int | Sq Int` beside
 `type Circle = (label: String)`) is a second declaration of that name and is
-rejected (§5.1).
+rejected (§5.1). When it is the type's **only** constructor (`| Circle Circle`),
+the rule above reports it instead.
 
 #### Existential constructors
 
@@ -253,8 +258,6 @@ stored as hidden constructor fields (traced by the GC); a method call on the
 unpacked value forwards them. No new runtime mechanism — the existing
 dictionary-passing path is redirected into the heap value.
 
-**Known gaps.** An *ambiguous* existential construction whose type is undetermined
-(e.g. `Bag([])` — an empty container) is reported as an opaque constructor-arity
-mismatch rather than a located "ambiguous" error. Full GADTs (index refinement)
-are out of scope. Design and staging: `docs/gadts-v0.md`.
+**Known gaps.** Full GADTs (index refinement) are out of scope. Design and staging:
+`docs/gadts-v0.md`.
 
