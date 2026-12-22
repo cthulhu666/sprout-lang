@@ -1,7 +1,7 @@
 module examples.leetcode.p0200_number_of_islands
 import stdlib.linvec as linvec
 import stdlib.linvec (LinVec)
-import stdlib.string (string_chars, length)
+import stdlib.string (length)
 
 # 200 Number of Islands: flood fill. Pure: a flat Vec Bool of land cells, a LinVec Bool of
 # visited cells and an explicit DFS stack of flat indices.
@@ -14,7 +14,7 @@ fn num_islands(lines: List String) -> Int =
 fn parse(lines: List String) -> Grid =
   Grid(rows = list_length(lines),
    cols = match lines with | [] -> 0 | [l | _] -> length(l),
-   land = vec_from_list([ch == '1' for line in lines, ch in vec_to_list(string_chars(line))]))
+   land = vec_from_list([ch == '1' for line in lines, ch in line]))
 
 # Count a new island at each unvisited land cell, then flood it.
 fn scan(g: Grid, p: Int, count: Int, seen: LinVec Bool) -> Int =

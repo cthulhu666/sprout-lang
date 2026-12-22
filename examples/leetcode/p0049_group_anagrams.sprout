@@ -5,7 +5,7 @@ import stdlib.sort (sort)
 # 49 Group Anagrams: group words by their sorted characters.
 fn group_anagrams(strs: List String) -> List (List String) =
   let groups = list_fold(add_word, dict_empty(), strs)
-  in [list_reverse(ws) for (_, ws) in vec_to_list(dict_entries(groups))]
+  in [list_reverse(ws) for (_, ws) in dict_entries(groups)]
 
 # Char and Vec Char have Ord instances, so a sorted character vector is a key.
 fn anagram_key(s: String) -> Vec Char =
@@ -13,7 +13,7 @@ fn anagram_key(s: String) -> Vec Char =
 
 fn add_word(groups: Dict (Vec Char) (List String), w: String) -> Dict (Vec Char) (List String) =
   let k = anagram_key(w)
-  in dict_set(k, Cons(w, maybe_with_default([], dict_get(k, groups))), groups)
+  in dict_set(k, Cons(w, dict_get_or(k, [], groups)), groups)
 
 # Group and member order are free, so sort both sides before comparing.
 fn canonical(gs: List (List String)) -> List (List String) =

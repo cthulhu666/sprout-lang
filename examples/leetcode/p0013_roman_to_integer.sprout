@@ -1,10 +1,9 @@
 module examples.leetcode.p0013_roman_to_integer
-import stdlib.string (string_chars)
 
 # 13 Roman to Integer: a numeral smaller than its right neighbour is subtracted,
 # any other is added.
 fn roman_to_int(s: String) -> Int =
-  total(list_map(value_of, vec_to_list(string_chars(s))))
+  total([value_of(c) for c in s])
 
 fn total(vs: List Int) -> Int =
   match vs with

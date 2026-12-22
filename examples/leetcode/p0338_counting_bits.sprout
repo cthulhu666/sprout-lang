@@ -5,13 +5,11 @@ import stdlib.linvec as linvec
 # 338 Counting Bits: ans[i] = ans[i >> 1] + (i & 1), O(n).
 # Each entry reads an earlier one, so the table is threaded through a LinVec.
 fn count_bits(n: Int) -> Vec Int =
-  fill(1, n, linvec.from_list([0])) |> linvec.freeze
+  range_fold(fill, linvec.from_list([0]), 1..n) |> linvec.freeze
 
-fn fill(i: Int, n: Int, v: linvec.LinVec Int) -> linvec.LinVec Int =
-  if i > n then v
-  else
-    let prev = maybe_with_default(0, linvec.get(bit_shr(i, 1), v))
-    in fill(i + 1, n, linvec.push(prev + bit_and(i, 1), v))
+fn fill(v: linvec.LinVec Int, i: Int) -> linvec.LinVec Int =
+  let prev = maybe_with_default(0, linvec.get(bit_shr(i, 1), v))
+  in linvec.push(prev + bit_and(i, 1), v)
 
 fn check(name: String, got: Vec Int, want: Vec Int) -> Unit !{IO} =
   print(`${name}: got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
