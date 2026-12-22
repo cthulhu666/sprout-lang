@@ -1351,11 +1351,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   larger change; the principled end state); (c) a lighter `__sprout_set_current_loc` breadcrumb at
   statement granularity. Keep v1's named-frame backtrace as the fallback. Extend
   `just stack-overflow-smoke` to assert a `file:line`.
-- [ ] `P3` **`--emit-ir --debug` is inert at the driver.** Both arms dispatch to
-  `run_batch(..., "ir-typed", ...)` identically — the flag only shifts the argv start index and
-  nothing reads it; the DWARF `just build-debug` produces comes entirely from `clang -g -O0`. Either
-  emit Sprout source-level DWARF from the typed IR pipeline, or drop the flag so the CLI stops
-  advertising a capability it does not have.
 - [ ] `P3` **Wire `opt` optimization passes into the build pipeline** — add
   `opt --passes=mem2reg,instcombine,simplifycfg` before the clang step in `_build-stage`. Decouples
   Sprout's IR quality from clang's optimizer settings and makes it easier to inspect what survives.
@@ -2165,13 +2160,12 @@ deferral happened, not for current behaviour. Still open:
   when `main` already declares `!{IO}` and only its body performs the label
   (`tests/conformance/type_error/test_effect_unhandled.spr`). Append it only when the written
   signature is wrong; keep `reach_notes`, which a `handle … with L` inside `main` needs.
-- [ ] `P2` **A source-level debugger for compiled user programs.** `docs/debugger-v1-draft.md`. Emit
-  LLVM DWARF from codegen behind `--debug`, then use `lldb`/`gdb` as the UI — every `TypedExpr`
-  already carries a `SourcePos`. M1: DWARF emission + a 4th IR section + the flag wired through,
-  delivering `b file.spr:N`/`n`/`s`/`bt` for user-module functions. M2: `field_kinds` on
-  `SproutCtorMeta` + an ADT pretty-printer under `tools/`. M3: `just build-debug`/`debug-run`
-  recipes and a docs section. Strictly opt-in; M1 scopes `!dbg` to user modules to avoid misleading
-  attribution in multi-file bundles. Overlaps the narrower stack-overflow-diagnostic-v2 item in §7.
+- [ ] `P2` **Source-level DWARF for compiled user programs; `--emit-ir --debug` is inert.**
+  `docs/debugger-v1-draft.md`. The typed path emits no DWARF: both `--emit-ir` arms dispatch to
+  `run_batch(..., "ir-typed", ...)` and nothing reads the flag; `just build-debug` gets only clang
+  `-g -O0`. Emit `!DILocation`/`!DISubprogram` from `ast_to_ir`/`ir_lowering` keyed to `SourcePos`
+  (user modules only, so `b file.sprout:N` works), or drop the flag. `field_kinds`,
+  `sprout_debug_adt`, `tools/sprout.lldb` and the recipes already exist.
 - [ ] `P3` **`stdlib.fs.path` — the typed half, and whether it earns its cost.** What remains from
   `docs/stdlib-path-v1-draft.md` is `File`/`Dir` wraps exported without `(..)`, with `path.file`/
   `path.dir` as the only way in; then migrating `read_text`/`write_text`/`is_file`/`is_dir`/
@@ -3167,11 +3161,6 @@ acting.
   `[phase] bundle=… check=… lower=…` stderr line; it was only ever wired to the now-gone path,
   so nothing regressed, but the diagnostic is useful. Wrap `time_now_micros()` around
   `compile_program_streaming` and the recheck phases in a timed variant, gated on the same env var.
-- [ ] `P3` **Implement Sprout source-level DWARF on the typed path.** `--emit-ir --debug` is a
-  no-op: the direct backend was the only path that honoured it, and `just build-debug` still
-  produces an lldb-loadable binary via clang `-g -O0`, just without Sprout source attribution.
-  Net-new work in `ast_to_ir`/`ir_lowering` emitting `!DILocation`/`!DISubprogram` keyed to source
-  positions. **Merges with the `--debug` debugger item under V1 roadmap candidates.**
 - [ ] `P4` **Collapse `--use-ir-codegen` onto `--emit-ir`.** With `--use-direct-codegen` gone it is
   a pure synonym — both route to `run_file_use_ir_codegen` — surviving only because justfile
   recipes call it. Repoint those recipes and drop the alias arm from `compile_driver.main`.
