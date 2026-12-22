@@ -21,7 +21,8 @@ import stdlib.string as string
 # Weights are held in a `Net` record of two weight matrices and two bias vectors
 # (`stdlib.mutable`): W1 (n_hid x n_in), B1 (n_hid), W2 (n_out x n_hid), B2 (n_out).
 # `MutMatrix` does the row/column index math.  The net plus the three reusable
-# scratch buffers (hidden/out/dhidden) travel together in a `Ctx` record, so forward/backprop/train take one `ctx` instead of four buffers;
+# scratch buffers (hidden/out/dhidden) travel together in a `Ctx` record, so
+# forward/backprop/train take one `ctx` instead of four buffers;
 # each opens it with `match ctx with | Ctx (Net ...) hidden out dhidden`.  `lr` stays
 # an explicit argument.  Iteration uses the prelude's effect-polymorphic combinators
 # (`range_each`/`range_fold`/`list_each`/`list_fold`) over `upto(n)`, the [0, n) bound
