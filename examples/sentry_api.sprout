@@ -1,6 +1,6 @@
 module examples.sentry_api
 import stdlib.http (HttpError, http_response_text, HttpResponse)
-import stdlib.json (Json, JsonArray, JsonArrayStep, JsonError, json_array_next, json_error_message, json_get_array, json_get_field, json_get_string, parse)
+import stdlib.json (Json, JsonArray, JsonError, array_to_list, json_error_message, json_get_array, json_get_field, json_get_string, parse)
 import stdlib.http_client (http_get)
 import stdlib.string as strlib
 
@@ -23,29 +23,20 @@ export type IssueDetail (..) =
   | IssueDetail IssueIdentity IssueStatusInfo IssueLinks
 
 export fn sentry_auth_header(token: String) -> (String, String) =
-  ("Authorization", strlib.concat("Bearer ", token))
-
-fn concat3(a: String, b: String, c: String) -> String =
-  strlib.concat(a, strlib.concat(b, c))
-
-fn concat4(a: String, b: String, c: String, d: String) -> String =
-  strlib.concat(a, concat3(b, c, d))
+  ("Authorization", "Bearer " ++ token)
 
 fn sentry_issues_url(org: String, project: String) -> String =
-  concat4("https://sentry.io/api/0/projects/", org, "/", concat3(project, "/", "issues/"))
+  `https://sentry.io/api/0/projects/${org}/${project}/issues/`
 
 fn sentry_issue_detail_url(issue_id: String) -> String =
-  concat4("https://sentry.io/api/0/issues/", issue_id, "/", "")
-
-fn json_error_to_http_error(err: JsonError) -> HttpError =
-  HttpDecode(json_error_message(err))
+  `https://sentry.io/api/0/issues/${issue_id}/`
 
 let preview_limit: Int =
   160
 
 fn preview_body(body: String) -> String =
   if strlib.length(body) <= preview_limit then body
-  else strlib.concat(strlib.slice(0, preview_limit, body), "...")
+  else strlib.slice(0, preview_limit, body) ++ "..."
 
 # The body is Bytes now, so a JSON response is decoded ONCE here and both the parse and the error
 # preview work on that String. A body that is not text fails as an HttpDecode rather than reaching
@@ -56,27 +47,13 @@ fn parse_json_response(resp: HttpResponse) -> Result HttpError Json =
   | Ok body -> parse_json_text(body)
 
 fn parse_json_text(body: String) -> Result HttpError Json =
-  match parse(body) with
-  | Ok value -> Ok(value)
-  | Err err ->
-      match json_error_to_http_error(err) with
-      | HttpDecode msg ->
-          Err(
-            HttpDecode(
-              concat4(msg, "; body starts with: ", "\"", concat3(preview_body(body), "\"", ""))
-            )
-          )
-      | other -> Err(other)
+  result_map_error(json_error_with_preview(body, _), parse(body))
 
-fn json_string_or_fallback(value: Json, fallback: String) -> String =
-  match json_get_string(value) with
-  | Just text -> text
-  | Nothing -> fallback
+fn json_error_with_preview(body: String, err: JsonError) -> HttpError =
+  HttpDecode(`${json_error_message(err)}; body starts with: "${preview_body(body)}"`)
 
 fn issue_field_or_fallback(issue: Json, key: String, fallback: String) -> String =
-  match json_get_field(issue, key) with
-  | Just value -> json_string_or_fallback(value, fallback)
-  | Nothing -> fallback
+  maybe_with_default(fallback, and_then(json_get_string, json_get_field(issue, key)))
 
 fn issue_summary_from_json(issue: Json) -> IssueSummary =
   IssueSummary(
@@ -106,11 +83,7 @@ fn issue_detail_from_json(issue: Json) -> IssueDetail =
   )
 
 fn decode_issue_array(items: JsonArray) -> Vec IssueSummary =
-  match json_array_next(items) with
-  | Nothing -> vec_empty()
-  | Just step ->
-      match step with
-      | JsonArrayStep issue rest -> vec_prepend(issue_summary_from_json(issue), decode_issue_array(rest))
+  [issue_summary_from_json(issue) for issue in array_to_list(items)]
 
 export fn sentry_decode_issue_summaries(value: Json) -> Vec IssueSummary =
   match json_get_array(value) with
@@ -122,15 +95,11 @@ export fn sentry_decode_issue_detail(value: Json) -> IssueDetail =
 
 export fn issue_id(summary: IssueSummary) -> String =
   match summary with
-  | IssueSummary issue_ref _ _ ->
-      match issue_ref with
-      | IssueRef issue_id _ -> issue_id
+  | IssueSummary (IssueRef issue_id _) _ _ -> issue_id
 
 export fn issue_short_id(summary: IssueSummary) -> String =
   match summary with
-  | IssueSummary issue_ref _ _ ->
-      match issue_ref with
-      | IssueRef _ short_id -> short_id
+  | IssueSummary (IssueRef _ short_id) _ _ -> short_id
 
 export fn issue_title(summary: IssueSummary) -> String =
   match summary with
@@ -142,74 +111,52 @@ export fn issue_status(summary: IssueSummary) -> String =
 
 export fn issue_detail_id(detail: IssueDetail) -> String =
   match detail with
-  | IssueDetail identity _ _ ->
-      match identity with
-      | IssueIdentity issue_id _ _ -> issue_id
+  | IssueDetail (IssueIdentity issue_id _ _) _ _ -> issue_id
 
 export fn issue_detail_short_id(detail: IssueDetail) -> String =
   match detail with
-  | IssueDetail identity _ _ ->
-      match identity with
-      | IssueIdentity _ short_id _ -> short_id
+  | IssueDetail (IssueIdentity _ short_id _) _ _ -> short_id
 
 export fn issue_detail_title(detail: IssueDetail) -> String =
   match detail with
-  | IssueDetail identity _ _ ->
-      match identity with
-      | IssueIdentity _ _ title -> title
+  | IssueDetail (IssueIdentity _ _ title) _ _ -> title
 
 export fn issue_detail_status(detail: IssueDetail) -> String =
   match detail with
-  | IssueDetail _ status_info _ ->
-      match status_info with
-      | IssueStatusInfo status _ -> status
+  | IssueDetail _ (IssueStatusInfo status _) _ -> status
 
 export fn issue_detail_level(detail: IssueDetail) -> String =
   match detail with
-  | IssueDetail _ status_info _ ->
-      match status_info with
-      | IssueStatusInfo _ level -> level
+  | IssueDetail _ (IssueStatusInfo _ level) _ -> level
 
 export fn issue_detail_culprit(detail: IssueDetail) -> String =
   match detail with
-  | IssueDetail _ _ links ->
-      match links with
-      | IssueLinks culprit _ -> culprit
+  | IssueDetail _ _ (IssueLinks culprit _) -> culprit
 
 export fn issue_detail_permalink(detail: IssueDetail) -> String =
   match detail with
-  | IssueDetail _ _ links ->
-      match links with
-      | IssueLinks _ permalink -> permalink
+  | IssueDetail _ _ (IssueLinks _ permalink) -> permalink
 
 export fn sentry_http_error_message(err: HttpError) -> String =
   match err with
   | HttpTimeout -> "request timed out"
-  | HttpNetwork message -> strlib.concat("network error: ", message)
+  | HttpNetwork message -> "network error: " ++ message
   | HttpBadStatus _ -> "unexpected HTTP status"
-  | HttpDecode message -> strlib.concat("decode error: ", message)
-  | HttpTooLarge limit -> strlib.concat("response larger than ", strlib.concat(int_to_string(limit), " bytes"))
-  | HttpIncomplete message -> strlib.concat("incomplete response: ", message)
+  | HttpDecode message -> "decode error: " ++ message
+  | HttpTooLarge limit -> `response larger than ${limit} bytes`
+  | HttpIncomplete message -> "incomplete response: " ++ message
 
 export fn sentry_list_issues_json(org: String, project: String, token: String, timeout_ms: Int) -> Result HttpError Json !{IO} =
-  match http_get(sentry_issues_url(org, project), [sentry_auth_header(token)], timeout_ms) with
-  | Ok resp -> parse_json_response(resp)
-  | Err err -> Err(err)
+  and_then(parse_json_response, http_get(sentry_issues_url(org, project), [sentry_auth_header(token)], timeout_ms))
 
 export fn sentry_list_issues(org: String, project: String, token: String, timeout_ms: Int) -> Result HttpError (Vec IssueSummary) !{IO} =
-  match sentry_list_issues_json(org, project, token, timeout_ms) with
-  | Ok value -> Ok(sentry_decode_issue_summaries(value))
-  | Err err -> Err(err)
+  map(sentry_decode_issue_summaries, sentry_list_issues_json(org, project, token, timeout_ms))
 
 export fn sentry_issue_detail_json(issue_id: String, token: String, timeout_ms: Int) -> Result HttpError Json !{IO} =
-  match http_get(sentry_issue_detail_url(issue_id), [sentry_auth_header(token)], timeout_ms) with
-  | Ok resp -> parse_json_response(resp)
-  | Err err -> Err(err)
+  and_then(parse_json_response, http_get(sentry_issue_detail_url(issue_id), [sentry_auth_header(token)], timeout_ms))
 
 export fn sentry_get_issue_detail(issue_id: String, token: String, timeout_ms: Int) -> Result HttpError IssueDetail !{IO} =
-  match sentry_issue_detail_json(issue_id, token, timeout_ms) with
-  | Ok value -> Ok(issue_detail_from_json(value))
-  | Err err -> Err(err)
+  map(issue_detail_from_json, sentry_issue_detail_json(issue_id, token, timeout_ms))
 
 export fn sentry_first_issue_title(issues: Json) -> String =
   match vec_get(0, sentry_decode_issue_summaries(issues)) with

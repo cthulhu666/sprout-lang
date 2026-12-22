@@ -1,12 +1,14 @@
 module examples.do_notation_demo
 
+import stdlib.math.int as imath
+
 # Demonstrates the preferred narrow do notation for Maybe and Result sequencing.
 #
 # Run:
 #   mise exec -- just run examples/do_notation_demo.sprout
 
 fn half_if_even(x: Int) -> Maybe Int =
-  if (x / 2) * 2 == x then Just(x / 2) else Nothing
+  if imath.is_even(x) then Just(x / 2) else Nothing
 
 fn positive(x: Int) -> Result String Int =
   if x > 0 then Ok(x) else Err("not-positive")

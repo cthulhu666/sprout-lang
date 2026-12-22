@@ -24,5 +24,5 @@ fn spawn_workers(s: Scope) -> Unit !{IO} =
 fn main() -> Unit !{IO} =
   do
     print("scope: opening")
-    with_scope(\s -> spawn_workers(s))
+    with_scope(spawn_workers)
     print("scope: all tasks joined")

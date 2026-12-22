@@ -6,7 +6,7 @@ import stdlib.http_middleware (with_logging)
 import stdlib.log as log
 import stdlib.net (listen_local, tcp_error_message)
 import stdlib.template (Template, compile, render)
-import stdlib.json (Json, JsonObject, JsonObjectCons, JsonObjectNil, string, int, array_from_list)
+import stdlib.json (Json, string, int, array_from_list, object_from_pairs)
 import stdlib.string as string
 import stdlib.fs as fs
 
@@ -82,26 +82,23 @@ fn delete_user(id: Int, s: Store) -> Store =
 
 fn find_user(id: Int, s: Store) -> Maybe User =
   match s with
-  | Store users _ -> vec_get(0, vec_filter(\u -> user_has_id(id, u), users))
+  | Store users _ -> find(user_has_id(id, _), users)
 
 # --- JSON views (the template context) ----------------------------------------
 fn user_to_json(u: User) -> Json =
   match u with
-  | User id name email ->
-      JsonObject(JsonObjectCons("id", int(id),
-        JsonObjectCons("name", string(name),
-          JsonObjectCons("email", string(email), JsonObjectNil))))
+  | User id name email -> object_from_pairs([("id", int(id)), ("name", string(name)), ("email", string(email))])
 
 # `{ count, users: [..] }` — the context the list template renders against.
 fn store_to_json(s: Store) -> Json =
   match s with
   | Store users _ ->
-      JsonObject(JsonObjectCons("count", int(vec_length(users)),
-        JsonObjectCons("users", array_from_list(vec_to_list(vec_map(user_to_json, users))), JsonObjectNil)))
+      object_from_pairs([("count", int(vec_length(users))),
+                         ("users", array_from_list([user_to_json(u) for u in users]))])
 
 # `{ user: {..} }` — the context the edit form renders against.
 fn user_context(u: User) -> Json =
-  JsonObject(JsonObjectCons("user", user_to_json(u), JsonObjectNil))
+  object_from_pairs([("user", user_to_json(u))])
 
 # --- Response helpers ---------------------------------------------------------
 fn html(body: String) -> HttpServerResponse =
@@ -117,14 +114,10 @@ fn render_page(tmpl: Template, context: Json) -> HttpServerResponse =
   | Err _ -> response(InternalServerError500, "template render error")
 
 fn form_or(name: String, fallback: String, req: HttpRequest) -> String =
-  match form_param(name, req) with
-  | Nothing -> fallback
-  | Just value -> value
+  maybe_with_default(fallback, form_param(name, req))
 
 fn parse_id(m: Maybe String) -> Maybe Int =
-  match m with
-  | Nothing -> Nothing
-  | Just raw -> parse_int(raw)
+  and_then(parse_int, m)
 
 # --- CRUD handlers (effectful: each reads and/or writes the shared store) ------
 # GET /users — the list page, rendered from the current store.
