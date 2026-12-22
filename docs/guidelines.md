@@ -123,9 +123,9 @@ Public-facing functions place the collection / receiver / "thing being acted on"
 
 - `fn vec_get(index: Int, vec: Vec a) -> Maybe a` ✓
 - `fn dict_get(key: k, dict: Dict k v) -> Maybe v where Ord k` ✓
-- `fn add_format_issue(src: String, formatted: String, issues: List LintIssue) -> List LintIssue` ✓ (`stdlib/compiler/formatter.sprout`; it took `issues` first until that was fixed).
+- `fn add_format_issue(src: String, formatted: String, issues: List LintIssue) -> List LintIssue` ✓
 
-The convention keeps a chain like `lint_tokens` (in the same file) a flat `|>` pipeline instead of nested calls, and keeps `|>` available to callers who want it.
+The convention keeps a chain like `lint_tokens` (`stdlib/compiler/formatter.sprout`) a flat `|>` pipeline instead of nested calls, and keeps `|>` available to callers who want it.
 
 **Scope — public APIs only.** A "public API" is a function whose callers live outside its defining module. This rule does **not** bind internal pipeline entry points that are never `|>`-chained: the compiler's `lower_program(prog, env)`, `check_program(prog)`, and `bundle_file(path, stdlib_root)` place the program receiver *first* deliberately — they are invoked by name in a fixed sequence, not composed into pipelines, so receiver-first is the clearer order there and is **not** a deviation from this rule.
 
