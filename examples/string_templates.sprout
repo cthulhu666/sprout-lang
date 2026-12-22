@@ -14,7 +14,8 @@ fn arg_or(index: Int, fallback: String) -> String !{IO} =
   | Ok (Just value) -> value
   | _ -> fallback
 
-# Both status helpers return String. This one builds it with a `++` chain.
+# Both status helpers return String. This one builds it with a `++` chain, which
+# allocates an intermediate string at each `++`.
 fn concat_status_string(user: String, unread: Int) -> String =
   "user="
   ++ user
@@ -24,8 +25,9 @@ fn concat_status_string(user: String, unread: Int) -> String =
   ++ to_string(unread + 1)
 
 # This returns the same String from a template, which lowers to
-# string_concat_many when a String is required. Neither form saves allocations
-# (docs/string-building-v0.md §3).
+# string_concat_many when a String is required. That is one string instead of n-1
+# and copies fewer bytes, but it also builds a list of the parts, so it makes 3
+# more allocations than `++` (docs/string-building-v0.md §3).
 fn template_status_string(user: String, unread: Int) -> String =
   `user=${user} unread=${unread} next=${unread + 1}`
 
