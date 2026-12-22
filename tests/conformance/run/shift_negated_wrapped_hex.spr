@@ -1,0 +1,10 @@
+module main
+
+import stdlib.bits
+
+# `-0xFFFFFFFFFFFFFFFF` negates the wrapped hex literal -1, so the count is 1: not a
+# negative literal count, and not folded. It takes checked negation, then the shift guard.
+fn main() -> Unit !{IO} =
+  do
+    print(bit_shl(1, -0xFFFFFFFFFFFFFFFF))
+    print(bit_shr(-8, -0xFFFFFFFFFFFFFFFE))
