@@ -10,14 +10,15 @@ the last two behind an HS256 JWT.
 
 | path | what |
 |---|---|
-| `app/main.sprout` | HTTP/1.1 keep-alive loop over `stdlib.net`, routing, handlers |
-| `app/store.sprout` | the SQL; SQLite builds each post's JSON with `json_object`. The feed wrapper and the health, like and error bodies are templates |
+| `app/main.sprout` | HTTP/1.1 keep-alive loop over `stdlib.net`, routing, handlers; the health, like and error bodies are templates |
+| `app/store.sprout` | the SQL; SQLite builds each post's JSON with `json_object`; the feed wrapper is a template |
 | `app/jwt.sprout` | HS256 verification with `stdlib.crypto` |
-| `sqlite/`, `src/sqlite_ffi.c` | the [sprout-sqlite](https://github.com/cthulhu666/sprout-sqlite) driver, copied from `3465cca` with one change: `handle` is a keyword here, so `connection.sprout` calls that parameter `db_ptr` |
+| `sqlite/`, `src/sqlite_ffi.c` | the [sprout-sqlite](https://github.com/cthulhu666/sprout-sqlite) driver, copied from `3465cca` with local changes: `handle` is a keyword here, so `connection.sprout` calls that parameter `db_ptr`, and `sqlite_ffi.c` has its own fixes and comments |
 | `schema.sql` | the challenge's schema (MIT) |
 
-To update the driver, copy those three files from a newer sprout-sqlite commit, rename any
-`handle` identifier again, and change the commit above.
+To update the driver, copy those three files from a newer sprout-sqlite commit, re-apply the
+`handle` rename, carry over the local changes to `sqlite_ffi.c` (`git log -- src/sqlite_ffi.c`), and
+change the commit above.
 
 ## Build and run
 
