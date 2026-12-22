@@ -363,7 +363,7 @@ fn main() -> Unit !{IO} =
     check_true("array_to_list inverts array_from_list on an empty list",
       array_to_list_round_trip([], "[]")),
 
-    # --- json_stringify round-trip ---
+    # --- json.stringify round-trip ---
 
     check_true("stringify round-trip parses back successfully", stringify_round_trip_ok("{\"x\": 1}")),
 
