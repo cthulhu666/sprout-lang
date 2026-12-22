@@ -1,0 +1,20 @@
+module main
+
+import stdlib.bits
+
+# A local named like a shift intrinsic is an ordinary call, so a negative literal
+# count is its own argument and is not rejected as a shift count. The control line
+# shows the real `bit_shl` still takes a literal count.
+
+fn param_shl(bit_shl: Int -> Int -> Int) -> Int = bit_shl(10, -1)
+
+fn param_shr(bit_shr: Int -> Int -> Int) -> Int = bit_shr(10, -2)
+
+fn param_shr_zf(bit_shr_zf: Int -> Int -> Int) -> Int = bit_shr_zf(10, -3)
+
+fn main() -> Unit !{IO} =
+  do
+    print(param_shl(\ (a, b) -> a + b))
+    print(param_shr(\ (a, b) -> a * b))
+    print(param_shr_zf(\ (a, b) -> a - b))
+    print(bit_shl(1, 4))

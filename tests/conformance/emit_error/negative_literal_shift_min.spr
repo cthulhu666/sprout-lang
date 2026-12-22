@@ -1,0 +1,8 @@
+module main
+
+import stdlib.bits
+
+# `-9223372036854775807` is the unary minus of the largest in-range literal, so it
+# is rejected like any other negative count.
+fn main() -> Unit !{IO} =
+  print(int_to_string(bit_shl(1, -9223372036854775807)))

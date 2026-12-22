@@ -1,0 +1,6 @@
+module main
+
+import stdlib.bits
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(bit_shr_zf(8, -2)))

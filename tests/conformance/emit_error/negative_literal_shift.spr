@@ -1,0 +1,9 @@
+module main
+
+import stdlib.bits
+
+# A negative LITERAL shift count is rejected at compile time (spec §8.1.2). `-1`
+# reaches ast_to_ir as a unary minus applied to `1`, not as a negative literal, so
+# the fold has to see through it. `bit_shl`, `bit_shr` and `bit_shr_zf` share the path.
+fn main() -> Unit !{IO} =
+  print(int_to_string(bit_shl(1, -1)))
