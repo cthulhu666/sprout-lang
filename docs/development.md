@@ -72,7 +72,7 @@ Common tasks:
 - Run stdlib test suite: `mise exec -- just test`
 - Emit LLVM IR: `mise exec -- just compile examples/factorial.sprout /tmp/factorial.ll`
 - Build native binary (clang): `mise exec -- just compile-native examples/factorial.sprout /tmp/factorial`
-- Build debug binary (DWARF, no optimisation): `mise exec -- just build-debug examples/factorial.sprout /tmp/factorial_dbg`
+- Build unoptimised binary for lldb (`clang -g -O0`; no Sprout source debug info): `mise exec -- just build-debug examples/factorial.sprout /tmp/factorial_dbg`
 - Debug binary under lldb: `mise exec -- just debug-run examples/factorial.sprout`
 - REPL: `mise exec -- just build-sproutd` once, then `mise exec -- just repl`
 - Language server (LSP): `build/sproutd --lsp <stdlib-root>`; see [language-server-roadmap.md](./language-server-roadmap.md) and `editors/intellij` for the JetBrains plugin
@@ -121,8 +121,8 @@ suppression and the file's other eight uses lose the rule with it.
 
 Supported hosts today are **macOS** and **Linux**. The two workflows cover different
 slices of that, and it is worth keeping them apart: `ci.yml` runs the full suite on
-`ubuntu-latest` (five `test-*` shards, gathered by the `test` check) plus a `macos` job
-on `macos-latest`, while `release.yml` publishes binaries for Linux **x86_64 and aarch64**
+`ubuntu-26.04` (five `test-*` jobs, gathered by the `test` check, and four sanitized-runtime
+`asan-*` shards) plus a `macos` job on `macos-latest`, while `release.yml` publishes binaries for Linux **x86_64 and aarch64**
 only — there is no released macOS artifact, and no CI job builds Linux aarch64.
 
 **Windows is a port in progress, not a supported host.** It is parked after milestone W2
@@ -217,7 +217,7 @@ and are unaffected. With minors on, the nursery share plays that part.
 |---|---|---|
 | `SPROUT_GC_LIVELOCK_RATIO` | `0.05` | Float in `[0, 1]`. A cycle is "bad" when the fraction of the bytes it could free (allocated since the last collection plus `B` before it) that it freed is below this value. Cycles where the live unscanned bytes grew are not counted; the warning names `SPROUT_GC_UNSCANNED_WEIGHT`. |
 | `SPROUT_GC_LIVELOCK_CYCLES` | `1000` | Consecutive bad cycles before triggering the action. |
-| `SPROUT_GC_LIVELOCK_ACTION` | `warn` | `off`/`0`, `warn`/`1`, or `abort`/`2`. `warn` prints one diagnostic; `abort` also calls `abort()`. |
+| `SPROUT_GC_LIVELOCK_ACTION` | `warn` | `off` (or `0`), `warn` or `abort`; anything else fails at startup. `warn` prints one diagnostic; `abort` also calls `abort()`. |
 
 Tip: `SPROUT_GC_LIVELOCK_ACTION=abort SPROUT_DEBUG_GC=1` turns an infinite GC thrash into a fast diagnosable crash with a full cycle log.
 
@@ -265,7 +265,7 @@ Drive the driver directly when you need a phase the recipes do not expose:
 and `spec-keys`;
 [debugging.md](./debugging.md) explains what each is for. An unknown phase exits 1
 before any file is read.
-`just build-debug` passes `--emit-ir --debug` and then links with `clang -g -O0`. The `--debug` flag itself is currently a **no-op** — both `--emit-ir` arms dispatch identically, and the DWARF comes from `clang -g`; see [debugging.md §Debugging compiled programs](./debugging.md#debugging-compiled-programs-dwarf--lldb).
+`--debug` is currently a **no-op** — both `--emit-ir` arms dispatch identically, and `--debug` must be directly after `--emit-ir`, before `<stdlib-root>`, so it cannot be combined with `--package-root`. `just build-debug` does not pass it: it emits IR and links with `clang -g -O0`, which carries no Sprout source info; see [debugging.md §Debugging compiled programs](./debugging.md#debugging-compiled-programs-lldb).
 
 Two invariants the driver guarantees, both gated by `just diagnostic-stream-smoke`:
 
@@ -358,14 +358,14 @@ Commands:
 
 Example classification:
 
-- Runnable examples define `main() -> Unit !{IO}` and can be compiled with `just compile-native` or run with `just run` (no program arguments) or `just compile-native` + direct execution (for programs that read `argv_get`).
+- Runnable examples define `main` (returning `Unit` or an `Int` exit code, with `!{IO}`) and can be compiled with `just compile-native` or run with `just run` (no program arguments) or `just compile-native` + direct execution (for programs that read `argv.get`).
 - Library-style examples expose helpers without `main`; use `just check` for them directly, or import them from another runnable module.
 - `examples/sentry_api.sprout` is a library-style module layering Sentry-specific API helpers plus typed issue-summary and issue-detail decoding on top of generic `stdlib.http` + `stdlib.http_client`.
 - `examples/sentry_issue_browser_tui.sprout` is a library-style interactive issue browser module with environment-based config loading, list navigation, refresh, and detail rendering.
 - `examples/sentry_issue_browser.sprout` is the runnable wrapper around that helper module for `just run` and `just compile-native`, including HTTPS-backed Sentry API calls in native mode.
 - `examples/http_get_cli.sprout` is a runnable CLI example that reads its URL from `argv.get(0)` and prints the response body.
 - `examples/text_demo.sprout` is a runnable Unicode-aware text summary CLI showing `Char`, `char_at_or`, `char_to_string`, and code-point `length`.
-- `examples/regex_demo.sprout` is a runnable experimental regex demo showing `compile`, `find_first`, `is_match`, `replace_all_literal`, and `escape`, including doubled-backslash regex patterns inside ordinary string literals.
+- `examples/regex_demo.sprout` is a runnable experimental regex demo showing `compile`, `find_first`, `replace_all_literal`, and `escape`.
 - `examples/string_templates.sprout` is a runnable string-template demo showing templates in both `String` contexts (`string_concat_many` instead of `++` chains) and `StringTemplate` contexts (structured parts passed to a sink).
 
 The stdlib prelude is included automatically when a stdlib root is provided; `just check` and `just run` always include it.

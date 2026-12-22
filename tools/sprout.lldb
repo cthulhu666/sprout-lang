@@ -3,7 +3,8 @@
 # Load at startup: lldb --source tools/sprout.lldb ./my_prog
 # Or interactively: (lldb) command source tools/sprout.lldb
 #
-# Requires a binary built with: just build-debug <file.spr> <out>
+# Requires a binary built with: just build-debug <file.sprout> <out>
+# The binary has no Sprout source debug info: break by symbol name, not file:line.
 
 # ── Value inspection ──────────────────────────────────────────────────────────
 #
@@ -25,47 +26,39 @@ command alias sprout-adt  expression -l c -- (void)sprout_debug_adt((long long)
 #
 # Sprout passes arguments in x0, x1, x2, … and returns in x0.
 #
-# IMPORTANT — DWARF breakpoint offset:
-#   Source-line breakpoints fire at the first call in the function body (+28 on
-#   arm64), not at function entry.  At that instruction x0 holds the address of
-#   the argument's GC root stack slot, NOT the argument value itself.
-#   To read an Int/Bool argument, dereference x0:
-#     (lldb) memory read -s8 -c1 -fu $x0    → shows the integer value
-#   For an ADT argument, x0 is the SproutObj pointer — use sprout-adt directly.
+# At a breakpoint on a function symbol (`br set -n '$entry.fact'`) x0 holds the first
+# argument: the raw integer for Int/Bool, the SproutObj pointer for an ADT (use sprout-adt).
 #
 # Quick display without calling runtime helpers:
 #   (lldb) p/d $x0                    — print x0 as decimal integer
 #   (lldb) p/x $x0                    — print x0 as hex
-#   (lldb) memory read -s8 -c1 -fu $x0  — dereference stack slot → Int value
 
 # ── Setting breakpoints ───────────────────────────────────────────────────────
 #
-# LLDB treats '.' in symbol names as an ObjC method separator, so:
-#   (lldb) b main.fact                 ← BROKEN — "no locations (pending)"
-#   (lldb) br set -n "main.fact"       ← BROKEN — same issue
+# Sprout symbols are qualified (`$entry.fact` for the compiled file's own functions), and
+# there is no source-line breakpoint: nothing maps back to the .sprout file. Quote the name:
+#   (lldb) br set -n '$entry.fact'     ← by symbol name ✓
+#   (lldb) br set -r 'entry\.fact$'    ← regex form ✓
+#   (lldb) image lookup -r -s fact     — find the symbol first
 #
-# Working alternatives:
-#   (lldb) br set -r "main\.fact$"     ← regex breakpoint, escapes the dot ✓
-#   (lldb) b myprog.spr:4              ← source-line breakpoint ✓  (preferred)
-#
-# For stdlib functions that have no debug info, use address-based breakpoints:
+# Without a symbol, use an address-based breakpoint:
 #   (lldb) image lookup -r -s pattern  — find symbol address
 #   (lldb) br set -a <address>         — break at that address
 
 # ── Backtrace note ────────────────────────────────────────────────────────────
 #
 # Sprout functions appear with qualified names in backtraces:
-#   main.fact, __sprout_user_main (the entry's `main`), stdlib.prelude.list_map, …
-# Stdlib frames show "(no debug info)" — expected; stdlib is not DWARF-annotated.
+#   $entry.fact, __sprout_user_main (the entry's `main`), …
+# No frame carries Sprout source info, so `bt` shows no file:line for any of them.
 
 # ── Example session ───────────────────────────────────────────────────────────
 #
-# $ just build-debug examples/factorial.spr /tmp/factorial_dbg
+# $ just build-debug examples/factorial.sprout /tmp/factorial_dbg
 # $ lldb /tmp/factorial_dbg
 # (lldb) command source tools/sprout.lldb
-# (lldb) b factorial.spr:4             # source-line breakpoint (recommended)
+# (lldb) br set -n '$entry.fact'      # break by symbol name
 # (lldb) run
-# (lldb) memory read -s8 -c1 -fu $x0  # read first Int arg (n) from stack slot
-# (lldb) bt                            # shows Sprout qualified names
+# (lldb) register read x0             # first Int arg (n)
+# (lldb) bt                           # shows Sprout qualified names
 # (lldb) sprout-adt $x0               # inspect ADT arg (if applicable)
 # (lldb) continue
