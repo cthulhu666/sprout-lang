@@ -457,7 +457,10 @@ Lambda expressions are anonymous functions.
   **compile error** (`'f' expects N arguments, got M`); use a `_`-placeholder partial
   (below) to partially apply. A function whose declared return type is itself a
   function (e.g. `-> Int -> Int`) is not under-application: it is saturated at its own
-  parameter count and returns that function.
+  parameter count and returns that function. A call to a function **value** — a
+  `let`-bound lambda, say — is not checked against its arity: too few arguments compile
+  and stop at run time (`runtime error: this function value expects N arguments, got
+  M`), too many are a type error.
 - A **data constructor is a function value when named without parentheses**, and
   under-applying one is the same compile error as under-applying a function. A
   constructor `C` of arity N>0 mentioned in value position denotes exactly
