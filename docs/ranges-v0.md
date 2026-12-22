@@ -435,13 +435,10 @@ bound … counts downward only", suggesting `range_up`.
 ### Where it lives — the check phase, *not* where the precedent lives
 
 The negative-literal-shift rejection is implemented as an `Err` from translation in
-`stdlib/compiler/ast_to_ir.sprout:4924-4926`. **Do not copy that location**, for a reason worth
-recording: `tests/conformance/` categories are keyed to *phases* — `type_error/` is `--phase check`
-output, `parse_error/` is the parse phase, `executable_error/` is `validate_entrypoint`
-(`tests/conformance/README.md:12-15`) — and **there is no category for an `ast_to_ir`-phase
-rejection**. Consistently, the shift precedent has **no conformance fixture at all** (grepped: zero
-hits for `bit_shl`/`shift count` under `tests/conformance/`). That is a coverage gap in the
-precedent, not a pattern to reproduce.
+`stdlib/compiler/ast_to_ir.sprout` (`translate_folded_shift`). **Do not copy that location**: a
+check-phase rejection carries a source position, and an `ast_to_ir` one does not. That rejection is
+pinned by `tests/conformance/emit_error/negative_literal_shift*.spr`, the category for a program that
+type-checks and is rejected downstream (`just test-emit-errors`).
 
 The check phase gives the diagnostic a harness that is already gated in `ci-fast-gates`, plus better
 source positions. So this design follows the *convention* the spec states while diverging from the
@@ -669,9 +666,8 @@ not regress bare files. Its only cost is one accessor builtin needing approval.
 
 ## Appendix C — adjacent findings
 
-Turned up while surveying; none is in scope here. **All are filed under `BACKLOG.md`
-§"Compiler / Stdlib Misc"** with the detail and reproduction steps; the summaries below exist so a
-reviewer of this document does not have to cross-reference to see what was noticed and set aside.
+Turned up while surveying; none was in scope here, and each has since been fixed. The summaries
+below record what was noticed and set aside.
 
 1. **`lo..hi` unspaced did not compile** — `ERROR: check: Cannot infer the record type of '.hi'`,
    because a dot inside an identifier run was absorbed by the lexer, while `lo .. hi` and `0..n`
@@ -679,8 +675,9 @@ reviewer of this document does not have to cross-reference to see what was notic
    formatter emits the tight `a..b` on both sides. Was the one finding here that grew teeth — the
    formatter rewrote the working spaced form into the broken one, so "compiles" and "fmt-clean"
    were unsatisfiable together for that spelling.
-2. **The negative-literal shift rejection has no conformance fixture**, because no conformance
-   category covers an `ast_to_ir`-phase rejection. This is the gap §7 declines to reproduce.
+2. **The negative-literal shift rejection had no conformance fixture**, because no conformance
+   category was thought to cover an `ast_to_ir`-phase rejection. **Fixed**: `emit_error/` is that
+   category, and `tests/conformance/emit_error/negative_literal_shift*.spr` pin the rejection.
 
 Deliberately **not** filed: there is no `range_map`, and none should be added until a caller asks
 for one — `range_to_list |> list_map` covers it, and the repo's convention is to add on demand

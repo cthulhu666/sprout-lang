@@ -4795,6 +4795,18 @@ fn translate_folded_shift(fname: String, n: Int,
         Ok((xblocks, cur_lbl, list_builder_add(op, cur_ops), result, idx + 1))
   where result = fresh_name(idx)
 
+# The value of a shift count written as an integer literal, or Nothing.  `-1` is
+# not a literal token: the parser leaves it a unary minus on `1` (only INT_MIN's
+# magnitude, which does not fit, is read as one negative literal), so a negated
+# literal is folded here or `bit_shl(1, -1)` would reach the run-time guard.
+# A negative operand is INT_MIN, whose negation overflows; it keeps the guard path.
+fn literal_shift_count(n: typed_ast.TypedExpr) -> Maybe Int =
+  match n with
+  | typed_ast.TInt count _ _ -> Just(count)
+  | typed_ast.TUnary "-" (typed_ast.TInt count _ _) _ _ ->
+      if count < 0 then Nothing else Just(0 - count)
+  | _ -> Nothing
+
 fn translate_bits_call(fname: String, args: List typed_ast.TypedExpr,
                        params: List String, env: TxEnv, idx: Int,
                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
@@ -4810,11 +4822,11 @@ fn translate_bits_call(fname: String, args: List typed_ast.TypedExpr,
           # literal's own translation is skipped entirely — an immediate
           # operand costs no instruction, and a TInt has no side effects to
           # preserve.
-          match n with
-          | typed_ast.TInt count _ _ ->
+          match literal_shift_count(n) with
+          | Just count ->
               translate_folded_shift(fname, count, xblocks, xlbl, xops, x_name,
                                      idx1)
-          | _ ->
+          | Nothing ->
               do
                 (nblocks, nlbl, nops, n_name, idx2) <-
                   translate_expr(n, params, env, idx1, xlbl, xops, captures)

@@ -3081,13 +3081,6 @@ acting.
   `unresolved_in_params`, which are head-first, so which name the diagnostic picks depends on the
   syntactic position. Affects constructor argument lists, tuple types and constraint argument lists.
   A one-line flip, wanted with a fixture pinning that the *first* unknown is named.
-- [ ] `P3` **The negative-literal shift-count rejection has no conformance fixture.** Spec §1633
-  states it normatively and `ast_to_ir` implements it, but `tests/conformance/` has zero hits. **The
-  gap is structural:** the categories are keyed to phases — `type_error/` is `--phase check`,
-  `parse_error/` the parse phase, `executable_error/` `validate_entrypoint` — and **there is no
-  category for an `ast_to_ir`-phase rejection**. Either add one, or move the rejection into the
-  check phase where a harness already exists (`docs/ranges-v0.md` §7 chose the latter rather than
-  reproduce this gap).
 - [ ] `P3` **Audit every other consumer of the effect's DUAL bookkeeping.** A declared effect is
   recorded twice — on the innermost arrow *and* on the `Scheme` — because a zero-parameter
   function has no arrow to hold one. Any pass that reconstructs a type without carrying the `Scheme`
