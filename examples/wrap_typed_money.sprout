@@ -39,16 +39,14 @@ fn pad2(n: Int) -> String =
   if n < 10 then "0" ++ to_string(n) else to_string(n)
 
 fn cents_add(a: Cents, b: Cents) -> Cents =
-  match a with
-  | Cents x ->
-      match b with
-      | Cents y -> Cents(x + y)
+  let Cents x = a
+      Cents y = b
+  in Cents(x + y)
 
 fn cents_sub(a: Cents, b: Cents) -> Cents =
-  match a with
-  | Cents x ->
-      match b with
-      | Cents y -> Cents(x - y)
+  let Cents x = a
+      Cents y = b
+  in Cents(x - y)
 
 # The wrapped parameters document intent and enforce it. Calling this as
 # `describe_transfer(price, alice, bob)` is a *compile error*: a `Cents` value

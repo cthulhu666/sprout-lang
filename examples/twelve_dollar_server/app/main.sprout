@@ -125,8 +125,7 @@ fn route(cfg: Config, db: borrowing SqliteDb, req: Request) -> Response !{IO} =
 
 type Head = (method: String, path: String, auth: Maybe String, content_length: Int, keep_alive: Bool)
 
-fn crlf2() -> Bytes =
-  bytes.from_string("\r\n\r\n")
+let crlf2: Bytes = bytes.from_string("\r\n\r\n")
 
 fn without_query(target: String) -> String =
   match string.split_once("?", target) with
@@ -164,7 +163,7 @@ type Framed =
   | Framed Request Int  # the request, and the bytes it used
 
 fn frame(buf: Bytes) -> Framed =
-  match bytes.find(crlf2(), buf) with
+  match bytes.find(crlf2, buf) with
   | Nothing -> if bytes.length(buf) > max_head then Malformed else NeedMore
   | Just at ->
       match parse_head(bytes.take(at, buf)) with

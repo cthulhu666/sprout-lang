@@ -17,9 +17,15 @@ fn compute(x: Int) -> Result String Int =
     large <- require_large(x)
     Ok((large * 2) + 1)
 
+# `argv.get` is effectful, so it is matched in place rather than bound by a `let`,
+# whose right-hand side must be pure (spec §5.2.1).
 fn main() -> Unit !{IO} =
-  let Ok(Just raw) = argv.get(0) else print("usage: sprout run examples/result_demo.sprout <int>")
-      Just n = parse_int(raw) else print("not a number: " ++ raw)
+  match argv.get(0) with
+  | Ok (Just raw) -> report(raw)
+  | _ -> print("usage: sprout run examples/result_demo.sprout <int>")
+
+fn report(raw: String) -> Unit !{IO} =
+  let Just n = parse_int(raw) else print("not a number: " ++ raw)
   in
     match compute(n) with
     | Ok value -> print(value)
