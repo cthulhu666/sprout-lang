@@ -1,10 +1,9 @@
 module examples.leetcode.p0020_valid_parentheses
-import stdlib.string (string_chars)
 
 # 20 Valid Parentheses: a List is the stack. Push an opener with Cons, pop it when
 # its closer arrives.
 fn is_valid(s: String) -> Bool =
-  balanced(vec_to_list(string_chars(s)), [])
+  balanced([c for c in s], [])
 
 fn balanced(cs: List Char, stack: List Char) -> Bool =
   match cs with
