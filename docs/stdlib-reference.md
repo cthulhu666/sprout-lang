@@ -141,6 +141,62 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   - `result_pipe_error(f, r)` aliases `result_map_error` in pipeline style
   - `when_ok(f, r)` runs `f` for `Ok` and preserves `r`
   - `when_error(f, r)` runs `f` for `Err` and preserves `r`
+- `maybe_with_default(fallback, m) -> a` and `maybe_or_else(fallback, primary) -> Maybe a` (left-biased
+  fallback; `fallback` is evaluated eagerly), mirroring the `result_*` family
+- Printing and raw I/O: `print(value) -> Unit !{IO}` (`where linear a, ToString a`) is Sprout:
+  `print_str(to_string(value))`. The externs are `print_str(s: String) -> Unit !{IO}` (stdout, with
+  a newline) and `eprint(val: String) -> Unit !{IO}` (stderr). `panic(msg: String) -> a` aborts and
+  is pure. `argv_get_bytes(idx: Int) -> Maybe Bytes !{IO}` and `argv_all_bytes() -> List Bytes !{IO}`
+  are the unchecked arguments (`stdlib.argv` has the String forms)
+- Numbers and text: `parse_int(s: String) -> Maybe Int` (total: an out-of-range digit run is
+  `Nothing`); `parse_double(s: String) -> Maybe Double` (optional `-`, integer part, optional
+  fraction and `e`/`E` exponent; `Nothing` on malformed input); `int_to_string(n: Int) -> String`;
+  `double_to_string(x: Double) -> String`; `char_from_codepoint(cp: Int) -> Char`;
+  `to_double(n: Int) -> Double` (a compiler intrinsic, `sitofp`); `negate(x: Int) -> Int`;
+  `safe_div(a: Int, b: Int) -> Result DivByZero Int` (`Err DivByZero` for a zero divisor and for
+  `Int` minimum divided by `-1`, where `/` panics)
+- `Ref a`: `ref_new(val: a) -> Ref a !{IO}`, `ref_read(r: Ref a) -> a !{IO}`,
+  `ref_write(r: Ref a, val: a) -> Unit !{IO}`
+- Integer ranges, inclusive at both ends. `a..b` is `range_up(a, b)`. `IntRange` is the ordinary type
+  `IntRange Int Int Int`; read it through the accessors, not the fields.
+  - `range_up(lo, hi) -> IntRange`, `range_down(hi, lo) -> IntRange` — empty when the end lies past
+    the start in the direction of travel
+  - `range_start(r)`, `range_end(r)`, `range_step(r)` — `range_step` is `1` or `-1`
+  - `range_is_empty(r) -> Bool`, `range_contains(r, target) -> Bool` — O(1)
+  - `range_count(r) -> Int` — panics when the count does not fit an `Int`
+  - `range_to_list(r) -> List Int`, `range_to_vec(r) -> Vec Int` — O(n)
+  - `range_fold(step, init, r)` and `range_each(f, r)` — `step` and `f` may perform effects; an empty
+    range returns `init` or does nothing
+- `List` helpers, beside `list_filter`: `list_map(f, xs)`, `list_fold(step, init, xs)` (effects
+  allowed in `step`), `list_fold_while(step, cond, init, xs)` (stops once `cond` fails on the
+  accumulator; pure), `list_each(f, xs)`, `list_append(left, right)` (`left ++ right`, O(|left|)),
+  `list_flat_map(f, xs)`, `list_reverse(xs)`, `list_length(xs)` (O(n)), `list_member(x, xs)`,
+  `list_add_unique(x, xs)` (appends `x` when absent), `list_union(xs, ys)`, `list_diff(xs, ys)`
+  (`xs` minus `ys`), `list_dedup(xs)` (O(n²)); the last five want `Eq`
+- `ListBuilder a`: `list_builder_empty`, `list_builder_add(item, b)` (O(1); `item` becomes the last
+  element), `list_builder_extend(items, b)`, `list_builder_build(b) -> List a`. A builder is an
+  ordinary value, so building does not consume it
+- `Vec` and `List`: `vec_from_list(xs)`, `vec_to_list(vec)`, `vec_partition(pred, vec)`,
+  `vec_fold_while(step, cond, init, vec)`. The `Vector` externs behind `Vec`
+  (`vector_empty`, `vector_length`, `vector_get`, `vector_set`, `vector_append`, `vector_concat`,
+  `vector_from_list`) are listed in [builtins-reference.md](./builtins-reference.md); use `Vec`
+- Generic over `Foldable`: `fold_while(step, cond, init, xs)` (stops walking once `cond` fails; with no
+  such accumulator it is `fold`), `fold_indexed(f, init, xs)` (`f(acc, index, element)`, from 0),
+  `min_by(f, xs)` / `max_by(f, xs) -> Maybe a` (`f` runs once per element; a tie keeps the first for
+  `min_by` and the last for `max_by`), `minimum(xs)` / `maximum(xs) -> Maybe a`, `mconcat(xs) -> a`
+  (`where Monoid a`; one allocation for a `List String`), `concat_map(f, xs)` (`map` then `mconcat`)
+- Classes: `Eq`, `ToString`, `Ord`, `Enum` (`ordinal(v) -> Int`, `from_ordinal(n) -> Maybe a`),
+  `Semigroup`, `Monoid`, `Functor`, `Foldable`, `Filterable`, `Zip`, `Applicative` (`pure`, `map2`),
+  `Monad` (`flat_map`), `Traversable` (`traverse_values`) and `Propagate` (`branch`, behind `try`).
+  Free functions: `and_then(f, xs)` (monadic bind), `traverse(g, xs)`, `sequence(xs)`,
+  `map3`, `map4`, `map5` (lift a function over an `Applicative`)
+- `ControlFlow r a` — `Continue a | Break r`; derives `Eq`, `ToString`
+- `ord_lt(x, y)`, `ord_lte`, `ord_gt`, `ord_gte` — `compare`-based, in `<`'s operand order (`x |> ord_lt(y)`
+  is `y < x`)
+- `rcompose(f, g)` and `lcompose(f, g)` are what `f >> g` and `f << g` desugar to
+- `TemplatePart` (`TemplateLit`, `TemplateInterp`), `StringTemplate` and
+  `template_to_string`, `template_parts_to_strings` — the runtime form of a template literal
+  typed as `StringTemplate`
 
 The current `after(effect, value)` helper in `stdlib/prelude.sprout` is a
 small compatibility convenience for single-step `IO` sequencing. It is still
@@ -224,6 +280,7 @@ Bytes helpers (in `stdlib/bytes.sprout`). The module's externs (`bytes_length`, 
   O(|value|), stops at the first rejected byte
 - `from_string(raw) -> Bytes`
 - `to_string(value) -> Result Utf8Error String`
+- `utf8_error_message(err: Utf8Error) -> String` — the decode failure's reason, as text
 - `to_string_maybe(value: Maybe Bytes) -> Result Utf8Error (Maybe String)` — `to_string` for a value
   that may be absent: `Nothing` is `Ok(Nothing)`, never an error
 - `c_string(raw) -> Bytes`
@@ -274,6 +331,34 @@ Experimental compiler helper module (in `stdlib/compiler.sprout`):
 - wrapper result types:
   `SymbolInventory`, `ReportEntry` (a diagnostic: message, line, column), `InstanceMatches`, and
   `CompilerReport`
+
+Every analysis function below is `!{IO}`, except the pure accessors named as such. Each snapshot
+helper has an `_in_source` twin that takes the module source in place of a `CompilerSession`:
+`check_source(module_source)`, `declared_names_in_source`, `exported_names_in_source`,
+`type_of_in_source(module_source, expr)`, `eval_lines_in_source(module_source, expr)`,
+`instances_in_source(module_source, query)`, `symbol_inventory_in_source`,
+`diagnostics_in_source`, plus `symbol_locations_in_source(module_source) -> Result String (Vec
+(String, String, Int, Int))`. Results are `Result String _`, except `analyze` (a `CompilerReport`) and
+`diagnostics` (a `Vec ReportEntry`).
+
+- pure accessors: `session_imports(session) -> Vec String`, `session_declarations(session)`,
+  `instance_query_type(m: InstanceMatches) -> String`, `instance_match_names(m) -> Vec String`,
+  `report_is_ok(report) -> Bool`, `report_error_message(report) -> Maybe String`,
+  `report_diagnostics(report) -> Vec ReportEntry`, `report_symbol_inventory(report) ->
+  SymbolInventory`, `diagnostic_message(entry: ReportEntry) -> String`
+- `complete(session, line_buffer) -> (String, Vec String) !{IO}` and
+  `complete_in_state(line_buffer, imports, declarations)` — tab completion
+- `StatefulSession` — a session held by the analysis service, with local mirrors of its imports and
+  declarations: `create_session() -> StatefulSession !{IO}`,
+  `session_import(session, line)` and `session_declare(session, line)` (each
+  `-> Result String StatefulSession !{IO}`; the session changes only when the server accepts the line),
+  `session_load(session, path) -> Result String (StatefulSession, String) !{IO}` (opens the file so
+  every top-level name in it, private ones included, is usable) and
+  `session_reload(session)`, `eval_in_session(session, expr) -> Result String (Vec String) !{IO}`,
+  `type_of_in_session(session, expr) -> Result String String !{IO}`,
+  `diagnostics_in_session(session) -> Vec ReportEntry !{IO}`, `destroy_session(session) -> Unit !{IO}`,
+  and the accessors `stateful_session_imports`, `stateful_session_declarations` and
+  `stateful_session_loaded(session) -> Maybe String`
 
 ## stdlib.crypto
 
@@ -469,6 +554,10 @@ HTTP stdlib helpers (in `stdlib/http.sprout`):
 - `status_code(s) -> Int`, `status_reason(s) -> String`, `status_line(s) -> String` (`"HTTP/1.1 200 OK"`)
 - `status_has_content(s) -> Bool` — false for 204 and 304, which send no body, no `content-length` and no default content-type (RFC 9110 §8.6, §15.3.5, §15.4.5)
 - `parse_request_line(raw) -> Maybe RequestLine` — the line up to the first CRLF, validated per RFC 9112 §3: exactly `method SP target SP version` with single SPs; the method is a token (RFC 9110 §5.6.2); the target is non-empty with no SP, control byte or DEL (bytes >= 0x80 pass); the version is `HTTP/` DIGIT `.` DIGIT. Anything else is `Nothing`, including a bare CR or LF
+- `RequestLine` — `RequestLine method (RequestPathVersion path version)`, the result of
+  `parse_request_line`; `request_line_to_string(req) -> String` renders `method SP path SP version`
+- `target_byte(byte: Int) -> Bool` — a byte allowed in a request target: no SP, no control byte
+  (RFC 9112 §3.2); bytes >= 0x80 pass
 - `is_token(s) -> Bool` — RFC 9110 §5.6.2 token check, shared with `stdlib.http_server`
 - `http_response(status, body) -> String` — a minimal `Connection: close` response
 - `http_response_body(resp: HttpResponse) -> Bytes`
@@ -492,9 +581,9 @@ handled rather than being decided during the read. Follows Go (`http.Response.Bo
 
 HTTP client convenience module (in `stdlib/http_client.sprout`):
 
-- `http_get(url, headers: Vec (String, String), timeout_ms) -> Result HttpError HttpResponse`
-- `http_post(url, headers: Vec (String, String), body, timeout_ms) -> Result HttpError HttpResponse`
-- `http_put(url, headers: Vec (String, String), body, timeout_ms) -> Result HttpError HttpResponse`
+- `http_get(url, headers: Vec (String, String), timeout_ms) -> Result HttpError HttpResponse !{IO}`
+- `http_post(url, headers: Vec (String, String), body, timeout_ms) -> Result HttpError HttpResponse !{IO}`
+- `http_put(url, headers: Vec (String, String), body, timeout_ms) -> Result HttpError HttpResponse !{IO}`
 
 `headers` is `(name, value)` pairs; a list literal works (`[("Accept", "*/*")]`, `[]` for none).
 Inputs are checked before any network I/O, and a failure is `Err(HttpDecode message)`:
@@ -521,7 +610,7 @@ method, use:
 - `default_client_config() -> ClientConfig` — 30 s timeout (only the record default; the three
   functions above take their own), 65536 header bytes (the server's `max_header_bytes`), 16 MiB
   of body (covers API and JSON payloads). Adjust with record update
-- `http_request_with(config, method: HttpMethod, url, headers, body) -> Result HttpError HttpResponse`
+- `http_request_with(config, method: HttpMethod, url, headers, body) -> Result HttpError HttpResponse !{IO}`
   — the checks above, then the request. A `timeout_ms` or limit below 1 is `Err(HttpDecode ...)` before any I/O (`http_get`, `http_post` and `http_put` too)
 
 Response rules, applied while the response is read:
@@ -558,6 +647,9 @@ Experimental HTTP server helpers (in `stdlib/http_server.sprout`):
 - `ok(body) -> HttpServerResponse`
 - `bad_request(body) -> HttpServerResponse`
 - `not_found(body) -> HttpServerResponse`
+- `request_timeout(body)` (408), `headers_too_large(body)` (431), `body_too_large(body)` (413) and
+  `not_implemented(body)` (501) — each `-> HttpServerResponse`, the reply the server itself gives for
+  that failure
 - `with_header(name, value, resp) -> HttpServerResponse` — sets `name`, removing every earlier line of it
 - `add_header(name, value, resp) -> HttpServerResponse` — adds another `name` line; header lines go out in the order set
 - `request_method(req) -> String`
@@ -567,6 +659,10 @@ Experimental HTTP server helpers (in `stdlib/http_server.sprout`):
 - `request_body(req) -> Result Utf8Error String` — the body decoded as UTF-8. A `Result` because an HTTP body is a byte sequence and nothing guarantees it is text (a PNG upload, a protobuf message, or a `Content-Length` cutting a character in half all reach a handler legitimately). Follows Go (`Body io.ReadCloser`), ASGI (`body` is a byte string) and Jakarta Servlet (`getInputStream` binary / `getReader` character) in treating bytes as the primitive. The body is fully **buffered** and capped by `max_body_bytes`, so binary payloads work up to that cap — not large file uploads, which need streaming
 - `request_header(name, req) -> Maybe String`
 - Every `serve*` (`serve`, `serve_n`, `serve_pooled` and their `_with` forms) takes a listener the caller has bound with `net.listen_on` or `net.listen_local`, so a bind failure is the caller's `Err`
+- `serve(listener, handler) -> Unit !{IO}` — `serve_n` with no connection limit; never returns in normal
+  operation. `serve_with(config, listener, handler)` and
+  `serve_n_with(config, listener, max_connections, handler)` take a `ServerConfig`. A `listener` is
+  consumed
 - `serve_n(listener, max_connections, handler) -> Unit !{IO}` — accepts up to `max_connections` connections, handling each in its own green task (a slow connection does not block others); joins all handlers before returning, so it returns when the last connection closes, which for a client holding its connection open is up to `idle_ms` after the last response
 - `serve_pooled(listener, handler) -> Unit !{IO}` — a fixed pool of 8 workers and a queue 64 deep, instead of a task per connection
 - `serve_pooled_with(config, listener, workers, queue_depth, handler) -> Result ServePoolError Unit !{IO}` and `serve_pooled_n_with(config, listener, workers, queue_depth, max_connections, handler)` — explicit pool shape. `workers < 1` is `Err (PoolNoWorkers workers)` and `queue_depth < 0` is `Err (PoolNegativeQueue queue_depth)`; either way the listener is closed and nothing is served. `serve_pool_error_message(e) -> String`
@@ -612,6 +708,15 @@ on a cookie; a `;`, CR or LF in a path or domain is rendered as a space
 - `cookie(name, value) -> SetCookie` — `Path=/`, `HttpOnly`, `SameSite=Lax`; adjust with record update
 - `expired_cookie(name) -> SetCookie` — empty value, `Max-Age=0`; set path and domain as the cookie was set
 - `with_cookie(cookie, resp) -> HttpServerResponse` — one `Set-Cookie` line, replacing an earlier one of the same name
+
+Routing. `Route method path handler` pairs an exact method and path with a
+`HttpRequest -> HttpServerResponse !{IO}` handler:
+
+- `dispatch(routes: Vec Route, req: HttpRequest) -> HttpServerResponse !{IO}` — runs the first route
+  whose method equals `request_method(req)` and whose path equals `request_path(req)` up to the first
+  `?`, or answers `not_found("not found")`. O(routes). It does no socket I/O, so
+  `serve(listener, \req -> dispatch(routes, req))` composes, and a test can call it on a parsed
+  request
 
 Current experimental scope:
 
@@ -663,7 +768,7 @@ JSON stdlib helpers (in `stdlib/json.sprout`):
 - `JsonEncode a` plus `encode(value)` for directly encodable values (`Json`, `Int`, `Bool`, `String`)
 - `JsonArrayStep` / `JsonObjectStep` traversal ADTs
 - builder helpers: `null`, `bool(value)`, `int(value)`, `string(value)`, `array_from_list(items)`, `object_from_pairs(items)`, `object_from_dict(items)`
-- `parse(raw) -> Result JsonError Json`. Input nested more than 128 arrays/objects deep is rejected with `Err(JsonDecode("invalid JSON"))`; the limit is fixed because the parser recurses once per level on a fixed-size task stack. A `\u0000` escape, a number `parse_double` reads as non-finite (`1e999`; this includes a literal within a few ULP of `DBL_MAX`, which `parse_double` misreads as `+inf`; underflow such as `1e-999` reads as `0.0`) and a repeated key within one object (compared after escape decoding) are decode errors too: a `String` holds no NUL, a `JsonFloat` must be writable, and RFC 7493 §2.3 forbids repeated names.
+- `parse(raw) -> Result JsonError Json` (calls the exported `json_parse`). Input nested more than 128 arrays/objects deep is rejected with `Err(JsonDecode("invalid JSON"))`; the limit is fixed because the parser recurses once per level on a fixed-size task stack. A `\u0000` escape, a number `parse_double` reads as non-finite (`1e999`; this includes a literal within a few ULP of `DBL_MAX`, which `parse_double` misreads as `+inf`; underflow such as `1e-999` reads as `0.0`) and a repeated key within one object (compared after escape decoding) are decode errors too: a `String` holds no NUL, a `JsonFloat` must be writable, and RFC 7493 §2.3 forbids repeated names.
 - `stringify(value: Json) -> Result JsonError String` (compact JSON). Returns `Err(JsonNonFinite x)`
   when the tree contains a NaN or an infinity: RFC 8259 §6 has no syntax for either, so a writer
   must choose between refusing and inventing a stand-in, and every stand-in (`null`, a quoted
@@ -675,6 +780,8 @@ JSON stdlib helpers (in `stdlib/json.sprout`):
 - `json_get_field(value, key) -> Maybe Json`
 - `json_get_string(value) -> Maybe String`
 - `json_get_int(value) -> Maybe Int`
+- `json_get_bool(value) -> Maybe Bool`
+- `json_get_float(value) -> Maybe Double` — accepts a float or an integer (`JsonInt` is widened)
 - `json_get_array(value) -> Maybe JsonArray`
 - `json_get_object(value) -> Maybe JsonObject`
 - `json_array_next(array) -> Maybe JsonArrayStep`
@@ -785,6 +892,13 @@ Leveled, structured logging (in `stdlib/log.sprout`; design: [logging-v0.md](log
 `Logger` is a value you thread: `stderr_logger(min)`, `logger_with_sink(min, sink)`,
 `with_field(k, v, lg)`, then `debug`/`info`/`warn`/`error` and the `_f` forms that take fields.
 
+Other exports: `Level` (`Debug | Info | Warn | Error`, in that order), `level_name(lvl) -> String`
+(`"DEBUG"`, ...), `min_level(lg) -> Level`, `base_fields(lg) -> Vec (String, String)`,
+`should_log(lg, lvl) -> Bool`, `log(lg, lvl, msg, fields) -> Unit !{IO}`, `debug_f` / `info_f` /
+`warn_f` / `error_f(lg, msg, fields)`, `format_iso8601(micros) -> String` (`YYYY-MM-DDThh:mm:ssZ`, UTC,
+whole seconds, for `micros >= 0`) and `format_line(ts, lvl, msg, fields) -> String` (one record
+without its newline). `stderr_logger` writes with `eprint`.
+
 One record is one line: `<ts> <LEVEL> <msg> k=v …`. A key or value is written bare unless it is
 empty or holds a space, `=`, `"`, a byte below 0x20 or 0x7F, a C1 control (U+0080–U+009F) or
 U+2028/U+2029; then it is wrapped in `"…"`. Inside the quotes `\n`, `\r`, `\t`, `\"` and `\\` are
@@ -853,11 +967,18 @@ intrinsic, one `llvm.sqrt.f64` (`Double`: spec §4.1):
 
 - `pi -> Double`, `nan -> Double`, `is_nan(x) -> Bool`
 - `abs(x) -> Double`, `clamp(x, lo, hi) -> Double`, `lerp(a, b, t) -> Double`
-- `floor(x) -> Double`
+- `floor(x) -> Double`, `ceiling(x) -> Double`, `truncate(x) -> Double` (toward zero),
+  `round(x) -> Double` (nearest, ties to even). `floor` and `ceiling` keep the sign of a zero
+- `to_int(x: Double) -> Maybe Int` — truncates toward zero; `Nothing` for NaN and for a value outside
+  the `Int` range. `to_int_or(x: Double, fallback: Int) -> Int`
+- `double_to_bits(x: Double) -> Int`, `double_from_bits(bits: Int) -> Double` — raw IEEE 754 binary64
+  bits (extern intrinsics; [double-bit-access-v0.md](double-bit-access-v0.md))
 - `sqrt(x) -> Double`, `cbrt(x) -> Double`
 - `exp(x) -> Double`, `ln(x) -> Double`
 - `log2(x) -> Double`, `log10(x) -> Double`, `log(x, base) -> Double`
 - `pow(x, y) -> Double`
+- `exp_strided`, `ln_strided` and `cbrt_strided` are the reference implementations, exported for a
+  cross-check test; use `exp`, `ln` and `cbrt`
 - `sin(x)`, `cos(x)`, `tan(x)`, `atan(x)`, `atan2(y, x)`, `radians(deg)` — all `-> Double`
 - `asin(x) -> Double`, `acos(x) -> Double`
 - `sum(xs)`, `product(xs)`, `sum_by(f, xs)`, `product_by(f, xs)` — all `-> Double`, over any
@@ -931,6 +1052,10 @@ TCP client helper types (in `stdlib/net.sprout`):
 - `TcpError` variants (`TcpInvalidArgument`, `TcpInvalidHandle`, `TcpConnectFailed`, `TcpReadFailed`, `TcpWriteFailed`, `TcpEndOfStream`, `TcpTimeout`, `TcpWouldBlock`, `TcpAcceptFailed`, `TcpAcceptExhausted`, `TcpListenFailed`)
 - `TcpConnection`
 - `TcpListener`
+
+Every function below except `tcp_error_message` is `!{IO}`. A connection or listener argument is
+`borrowing`, except `close` and `close_listener`, which take it `consuming`.
+
 - `connect(host, port) -> Result TcpError TcpConnection`
 - `read_exact(conn, count) -> Result TcpError Bytes` — exactly `count` bytes, with no deadline: it
   parks while the peer is silent. Memory follows the bytes received, not `count`. For a count the
@@ -1021,6 +1146,8 @@ Regex module (experimental, in `stdlib/regex.sprout`):
 - `split_first(re: Regex, text: String) -> Maybe (String, String)`
 - `replace_all_literal(re: Regex, replacement: String, text: String) -> String`
 - `escape(raw: String) -> String`
+- `regex_find_match(pattern: String, text: String) -> Maybe Match` — the exported extern behind
+  `find_first`; it takes the pattern text, not a `Regex`, so prefer `compile` and `find_first`
 - `RegexError` distinguishes `RegexInvalidPattern String` from `RegexUnsupportedFeature String`
 - `Match(..)` exposes `Match start end` code-point offsets
 - Supported regex surface is intentionally small: literals, `.`, `*`, `+`, `?`, grouping, alternation, character classes, anchors, escaped metacharacters, and ASCII shorthands `\d`, `\w`, `\s`
@@ -1036,7 +1163,7 @@ then call helpers like `regex.compile(...)` and `regex.replace_all_literal(...)`
 SCRAM helpers (in `stdlib/scram.sprout`):
 
 - `no_channel_binding: String`
-- `random_nonce(count: Int) -> Result CryptoError String`
+- `random_nonce(count: Int) -> Result CryptoError String !{IO}`
 - `client_first_bare(username, nonce) -> String`
 - `client_first_message(username, nonce) -> String`
 - `parse_server_first(raw) -> Result ScramError ScramServerFirst` — the `i=` count must be 1 to 1,000,000, else `ScramInvalidIterationCount`. `ScramServerFirst` is opaque: this is the only way to build one
@@ -1094,6 +1221,14 @@ String module (in `stdlib/string.sprout`):
 - `string_chars(raw: String) -> Vec Char`
 - `string_lines(raw: String) -> Vec String`
 - `string_digits(raw: String) -> Vec Int`
+- `join(sep: String, xs: f String) -> String` (`where Foldable f`) — the separator first, so
+  `xs |> string.join(", ")` reads naturally; an empty `sep` is not interleaved; O(n + total bytes)
+- `replace_all(from: String, to: String, s: String) -> String` — every occurrence of `from`, found
+  by `split`; an empty `from` returns `s`, and so does no match, without allocating
+- `after_last_dot(name: String) -> String` — the segment after the last `.`, or `name` whole
+- `hex_digit_value(ch: Char) -> Maybe Int` — the value of a hex digit, either case;
+  `is_hex_digit(ch: Char) -> Bool`; `is_binary_digit(ch: Char) -> Bool` (`'0'` or `'1'`; a binary
+  digit's value comes from `hex_digit_value`)
 
 For module code, prefer:
 `import stdlib.string as string`
@@ -1112,6 +1247,13 @@ Terminal convenience module (in `stdlib/terminal.sprout`):
   without its newline. `Ok(Nothing)` is end of input; `Err` is a line that is not valid UTF-8 or
   holds a NUL, which a String cannot hold (the line is consumed)
 - `term_read_line_bytes() -> Maybe Bytes !{IO}` — the same line unchecked, NUL and all
+- `term_is_interactive_once() -> Bool !{IO}` — whether both stdin and stdout are terminals
+- `term_write(text: String) -> Unit !{IO}` — the exported extern behind `write`
+- `write(text: String) -> Unit !{IO}`, `clear()`, `move(row, col)`, `hide_cursor()`, `show_cursor()`
+  — all `-> Unit !{IO}`; `move` takes 1-based coordinates (`term_home` is `move(1, 1)`)
+- `enter_alt_screen()`, `exit_alt_screen()`, `reset_style()`, `set_bold()`, `set_fg(r, g, b)`,
+  `set_bg(r, g, b)` — all `-> Unit !{IO}`; they write ANSI escape sequences (`set_fg` and `set_bg` are
+  24-bit colour)
 
 Session surface, for a UI rather than a prompt:
 

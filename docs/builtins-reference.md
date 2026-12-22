@@ -126,6 +126,7 @@ call the wrapper API:
 - `term_read_line_bytes() -> Maybe Bytes !{IO}` (reads one stdin line, trims trailing `\n`/`\r\n`, returns `Nothing` at EOF; a NUL byte or bytes that are not UTF-8 are kept). `stdlib.terminal.term_read_line() -> Result Utf8Error (Maybe String) !{IO}` decodes it: `Ok(Nothing)` at EOF, `Err` for a line that is not valid UTF-8 or holds a NUL (the line is consumed).
 - `stdin_read_bytes(n: Int) -> Maybe Bytes !{IO}` (reads exactly `n` bytes from stdin, NUL and non-UTF-8 bytes kept; `Nothing` when stdin ends first). All of stdin is `terminal.read_stdin_bytes()` / `terminal.read_stdin_text()`, built on `term_read_avail`; no path names stdin, so `fs.read_text("-")` reads a file called `-`
 - `term_write(text: String) -> Unit !{IO}`
+- `term_is_interactive() -> Bool !{IO}` — true when both stdin and stdout are terminals
 - `term_raw_enter() -> Unit !{IO}` / `term_raw_exit() -> Unit !{IO}` — hold raw mode for a **session** rather than a keypress: no echo, no line buffering, and ctrl-C, ctrl-S and ctrl-Q delivered as ordinary bytes (`ISIG`/`IXON` off) so a UI can bind them. `OPOST` is off too, so `\n` no longer implies `\r` and `print` is unusable while raw mode is held — send diagnostics to stderr. `term_raw_enter` also installs a `SIGWINCH` handler and an `atexit` restore; the restore is mandatory rather than tidy, because a crash would otherwise strand the user's shell with echo off and no working ctrl-C. A no-op when stdin is not a terminal.
 - `term_size() -> stdlib.terminal.TermSize !{IO}` — rows and columns from `TIOCGWINSZ`, falling back to `$LINES`/`$COLUMNS` and then 24x80, so a layout always has finite numbers. Nothing else can answer this: the DSR escape (`ESC[6n`) writes its reply into stdin, where `term_read_key` discards it.
 - `term_read_avail(max: Int, ms: Int) -> stdlib.terminal.TermInput !{IO}` — up to `max` raw bytes, waiting at most `ms`. **Parks the calling task rather than the OS thread**, so timers, animation and network I/O keep running while a UI waits on the keyboard. `ms <= 0` polls once instead of waiting — it still returns `TermBytes` when input is already queued, and `TermIdle` only when there is none. `max` is capped at **4096** per call, so a large paste arrives over several calls. Returns `Bytes`, not `String`, because a read can land mid-UTF-8-sequence — decoding (CSI parsing, modifiers, mouse, paste, UTF-8 reassembly) belongs in Sprout, where it is testable. Three constraints worth knowing: **exactly one task may read stdin at a time** (a second one fails loudly, whether or not it parks, because both would otherwise race for the same bytes and the loser's read would block the thread); a resize is reported as `TermResized` on the *next* call rather than cutting a park short; and `TermEof` means end of input, which on a terminal held in raw mode a zero-byte read does **not** indicate (`VMIN=0` makes an empty queue read as zero), so an idle terminal answers `TermIdle`.
@@ -184,6 +185,11 @@ Pure value transforms and runtime-backed persistent data helpers:
 - `int_to_string(value: Int) -> String` (runtime primitive; public formatting should prefer `to_string`)
 - `char_to_string(value: Char) -> String` (traps on `Char` 0: a `String` holds no NUL)
 - `char_from_codepoint(cp: Int) -> Char`
+- `double_to_string(x: Double) -> String` — the shortest of 15, 16 or 17 significant digits that reads
+  back bit-equal, with `.0` appended to an integral value
+- `to_double(n: Int) -> Double` — a compiler intrinsic (`sitofp`), no runtime symbol
+- `ref_new(val: a) -> Ref a !{IO}`, `ref_read(r: Ref a) -> a !{IO}`,
+  `ref_write(r: Ref a, val: a) -> Unit !{IO}` — mutable references
 
 Eleven string externs are **private to the prelude** and reachable from
 `stdlib.*` modules only: `str_concat`, `str_len`, `str_slice`, `str_char_at`, `str_find`,
@@ -229,6 +235,49 @@ lowers to a machine instruction, so there is nothing to call:
 A shift count of `0..63` shifts as expected; `>= 64` saturates; a negative count
 panics, and a negative *literal* count is a compile error.
 
+`double_sqrt(x: Double) -> Double` is a third intrinsic, private to `stdlib.math` (`math.sqrt` is the
+API): one `llvm.sqrt.f64`, no runtime symbol.
+
+The `fs_*` externs are private to `stdlib.fs`:
+
+- `fs_list_dir(path: String) -> Result FsError (List String) !{IO}`
+- `fs_stat_path(path: String, follow: Int) -> Result FsError Entry !{IO}`
+- `fs_read_bytes(path: String) -> Result FsError Bytes !{IO}`
+- `fs_write_bytes(path: String, payload: Bytes) -> Result FsError Unit !{IO}`
+- `fs_make_dir(path: String, mode: Int) -> Result FsError Unit !{IO}`
+- `fs_remove(path: String) -> Result FsError Unit !{IO}`
+- `fs_rename(from: String, to: String) -> Result FsError Unit !{IO}`
+
+The scheduler externs park and resume green tasks, which Sprout cannot express. They are private
+to `stdlib.task` (`task.*` is the API) except `task_yield`, which is exported:
+
+- `__scope_open() -> Int !{IO}`, `__scope_join(scope_id: Int) -> Unit !{IO}`,
+  `__scope_cancel(scope_id: Int) -> Unit !{IO}`
+- `__scope_spawn(scope_id: Int, work: once Unit -> Unit !{IO}) -> Unit !{IO}`
+- `__task_fork(scope_id: Int, work: once local Unit -> a !{IO}) -> Int !{IO}`,
+  `__task_await(task_id: Int) -> a !{IO}`
+- `__task_sleep(ms: Int) -> Unit !{IO}`
+- `__await_deadline(scope_id: Int, task_id: Int, ms: Int) -> Bool !{IO}` — parks until the child
+  finishes (`true`) or the deadline fires (`false`, child dropped)
+- `__task_stop_reason() -> Int !{IO}` — `0` none, `1` cancelled, `2` timed out
+- `task_yield() -> Unit !{IO}` — suspend the current task and run another ready one
+
+The channel externs are private to `stdlib.chan`:
+
+- `__chan_new(scope_id: Int, capacity: Int) -> Int !{IO}`, `__chan_close(chan_id: Int) -> Unit !{IO}`
+- `__chan_send(chan_id: Int, value: a) -> Unit !{IO} where linear a`
+- `__chan_recv(chan_id: Int) -> Recv a !{IO} where linear a`
+- `__chan_select(chan_ids: List Int) -> Selected a !{IO} where linear a`
+
+The `regex_*` externs are private to `stdlib.regex` except `regex_find_match`, which is exported
+(see its section):
+
+- `regex_validate(pattern: String) -> Result String Unit`
+- `regex_is_match(pattern: String, text: String) -> Bool`
+- `regex_find_match(pattern: String, text: String) -> Maybe Match`
+- `regex_replace_all_literal(pattern: String, replacement: String, text: String) -> String`
+- `regex_escape(raw: String) -> String`
+
 The `bytes_*` externs below are private to `stdlib.bytes`. Application code uses `bytes.length`,
 `bytes.get(index, value)`, `bytes.slice(start, count, value)` and `bytes.from_string`, which take
 the value last.
@@ -260,6 +309,19 @@ the value last.
 - `vector_set(v: Vector a, index: Int, value: a) -> Vector a`
 - `vector_append(v: Vector a, value: a) -> Vector a`
 - `vector_concat(a: Vector x, b: Vector x) -> Vector x`
+- `vector_from_list(xs: List a) -> Vector a`
+- `json_stringify(value: Json) -> String` — the writer behind `json.stringify`, which checks the tree
+  first. Internal; call `json.stringify`
+
+`stdlib.foreign` declares the raw-memory externs, all `!{IO}`. The loads
+`unsafe_peek_u8`, `_u16`, `_u32`, `_i8`, `_i16`, `_i32`, `_i64` take `(off: Int, p: Ptr m a) -> Int`,
+`unsafe_peek_f32` and `_f64` return `Double`, and `unsafe_peek_ptr` returns `Ptr Const b`. The stores
+`unsafe_poke_8`, `_16`, `_32`, `_64` take `(off: Int, v: Int, p: Ptr Mut a) -> Unit`, `unsafe_poke_f32`
+and `_f64` take a `Double`, and `unsafe_poke_ptr(off, q: Ptr k b, p)` stores a pointer.
+`unsafe_copy(n: Int, src: Ptr m a, dst: Ptr Mut b) -> Unit` and
+`unsafe_fill(n: Int, byte: Int, p: Ptr Mut a) -> Unit` move bytes. Private to the module:
+`unsafe_lend_bytes(f: local Ptr m Unit -> c !{IO}, x: Bytes) -> c !{IO}`. See
+[stdlib-reference.md](stdlib-reference.md) for what each does.
 
 **`unsafe_pure`.** `stdlib.unsafe` declares a compiler intrinsic with no runtime symbol and no
 `APPROVED_BUILTINS` entry (see [unsafe-primitives-v0.md](./unsafe-primitives-v0.md)):
