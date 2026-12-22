@@ -10,11 +10,10 @@ export type Answers (..) deriving (ToString) =
   | Answers Int Int
 
 # The eight surrounding cells as (row, col) deltas. A module-level binding, so
-# the table is built once rather than per cell examined. The `vec_from_list` is
-# required: a list literal converts on its own only in a `Vec`-expected position
-# (spec 5.5.1), and a `let` initializer is not one.
-let neighbors =
-  vec_from_list([(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)])
+# the table is built once rather than per cell examined. The annotation makes the
+# literal a `Vec` (spec 5.5.1).
+let neighbors: Vec (Int, Int) =
+  [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
 
 fn line_at(grid: Vec String, row: Int) -> String =
   vec_get_or(row, "", grid)

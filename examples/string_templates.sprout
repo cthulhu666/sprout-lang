@@ -2,7 +2,7 @@ module examples.string_templates
 import stdlib.argv as argv
 
 # Demonstrates two string-template use cases:
-# - a template in a String context, replacing long `++` chains
+# - a template in a String context, as an alternative to a `++` chain
 # - a template in a StringTemplate context, keeping parts structured for a sink
 #
 # Run:
@@ -14,8 +14,7 @@ fn arg_or(index: Int, fallback: String) -> String !{IO} =
   | Ok (Just value) -> value
   | _ -> fallback
 
-# Both status helpers return String. This version spells out the older
-# concat-chain shape, allocating at each `++`.
+# Both status helpers return String. This one builds it with a `++` chain.
 fn concat_status_string(user: String, unread: Int) -> String =
   "user="
   ++ user
@@ -34,7 +33,7 @@ fn template_status_string(user: String, unread: Int) -> String =
 fn emit_buffered(line: StringTemplate) -> Unit !{IO} =
   print(template_to_string(line))
 
-# W8/P1: parse_int is total now; fall back to 0 for a non-numeric argument.
+# parse_int answers Nothing for a non-numeric argument; fall back to 0.
 fn int_or_zero(m: Maybe Int) -> Int =
   maybe_with_default(0, m)
 

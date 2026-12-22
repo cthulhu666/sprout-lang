@@ -140,7 +140,7 @@ declare void @ref_write(i64, i64)
 define i64 @$entry.fact(i64 %p$n) {
 entry:
   %t$0 = add i64 0, 0
-  %t$1 = icmp eq i64 %p$n, %t$0
+  %t$1 = icmp sle i64 %p$n, %t$0
   %t$2 = zext i1 %t$1 to i64
   %t$14 = trunc i64 %t$2 to i1
   br i1 %t$14, label %then_3, label %else_3

@@ -1,4 +1,5 @@
 module examples.aoc_2025_day_3
+import stdlib.list (take)
 import stdlib.string (string_digits, string_lines)
 import stdlib.terminal as terminal
 
@@ -9,38 +10,34 @@ import stdlib.terminal as terminal
 export type Answers (..) deriving (ToString) =
   | Answers Int Int
 
-# The greedy scan's state. `kept` is a scratch buffer whose first `size` entries
-# are the digits chosen so far; `drops` is how many more may still be discarded.
-type Pick = (kept: Vec Int, size: Int, drops: Int)
-
-# Overwrite inside the live prefix, grow past its end — the buffer is reused, so
-# a popped slot is refilled rather than reallocated.
-fn write_at_or_append(digits: Vec Int, index: Int, digit: Int) -> Vec Int =
-  if index < vec_length(digits) then vec_set(index, digit, digits)
-  else vec_append(digit, digits)
+# The greedy scan's state. `kept` is a stack of the digits chosen so far, the
+# latest first; `drops` is how many more may still be discarded.
+type Pick = (kept: List Int, drops: Int)
 
 # Discard kept digits smaller than the arriving one while the budget allows:
 # each drop lets a bigger digit move left, which is always worth more.
 fn shrink_for(pick: Pick, digit: Int) -> Pick =
-  if pick.size <= 0 || pick.drops <= 0 then pick
-  else if vec_get_or(pick.size - 1, 0, pick.kept) < digit then
-    shrink_for(pick with (size = pick.size - 1, drops = pick.drops - 1), digit)
-  else pick
+  match pick.kept with
+  | [top | below] ->
+      if pick.drops > 0 && top < digit then
+        shrink_for(pick with (kept = below, drops = pick.drops - 1), digit)
+      else pick
+  | [] -> pick
 
 fn push_digit(pick: Pick, digit: Int) -> Pick =
-  shrunk with (kept = write_at_or_append(shrunk.kept, shrunk.size, digit), size = shrunk.size + 1)
+  shrunk with (kept = Cons(digit, shrunk.kept))
 where
   shrunk = shrink_for(pick, digit)
 
-fn digits_to_int(digits: Vec Int) -> Int =
-  vec_fold(\ (acc, digit) -> acc * 10 + digit, 0, digits)
+fn digits_to_int(digits: List Int) -> Int =
+  list_fold(\ (acc, digit) -> acc * 10 + digit, 0, digits)
 
 # One left-to-right scan keeps a near-monotonic run; its first `count` digits are
 # the largest in-order selection.
 fn picked_value(bank: Vec Int, drops: Int, count: Int) -> Int =
-  digits_to_int(vec_slice(0, count, scan.kept))
+  digits_to_int(take(count, list_reverse(scan.kept)))
 where
-  scan = vec_fold(push_digit, Pick(kept = vec_empty(), size = 0, drops = drops), bank)
+  scan = vec_fold(push_digit, Pick(kept = [], drops = drops), bank)
 
 fn best_value(bank: Vec Int, count: Int) -> Int =
   if count <= 0 || count > len then 0

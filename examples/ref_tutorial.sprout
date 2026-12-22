@@ -164,8 +164,8 @@ fn part4() -> Unit !{IO} =
 # future lookups skip intermediate nodes.  unify_vars makes one root point
 # to the other.
 #
-# This is the exact pattern the self-hosted HM typechecker in
-# stdlib.compiler will use — type variables will be Ref Binding cells.
+# This is the data structure behind mutable-substitution Hindley-Milner
+# unification: type variables as Ref Binding cells.
 
 type Binding = Unbound | BoundTo Int
 

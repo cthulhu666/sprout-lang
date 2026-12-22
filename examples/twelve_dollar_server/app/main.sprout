@@ -139,15 +139,9 @@ fn fold_header(head: Head, line: String) -> Head =
   | Just (name, value) ->
       match string.to_lower_ascii(name) with
       | "authorization" -> head with (auth = Just(string.trim(value)))
-      | "content-length" -> head with (content_length = int_or(-1, string.trim(value)))
+      | "content-length" -> head with (content_length = maybe_with_default(-1, parse_int(string.trim(value))))
       | "connection" -> head with (keep_alive = string.to_lower_ascii(string.trim(value)) != "close")
       | _ -> head
-
-# Matches the call in place rather than calling maybe_with_default, which would box the Maybe.
-fn int_or(fallback: Int, text: String) -> Int =
-  match parse_int(text) with
-  | Just n -> n
-  | Nothing -> fallback
 
 fn parse_head(block: Bytes) -> Maybe Head =
   let Ok text = bytes.to_string(block) else Nothing
@@ -248,15 +242,26 @@ fn env_or(name: String, fallback: String) -> Result String String !{IO} =
   | Ok Nothing -> Ok(fallback)
   | Err _ -> Err(`${name} is not valid UTF-8`)
 
-fn settings() -> Result String (String, String, String, String) !{IO} =
+# Tokens are signed with the secret, so an empty one is refused rather than defaulted.
+fn require_secret(secret: String) -> Result String String =
+  if string.is_empty(secret) then Err("JWT_SECRET is not set") else Ok(secret)
+
+fn parse_port(text: String) -> Result String Int =
+  match parse_int(text) with
+  | Just port -> Ok(port)
+  | Nothing -> Err(`PORT is not a number: ${text}`)
+
+fn settings() -> Result String (String, String, String, Int) !{IO} =
   do
     db_path <- env_or("SQLITE_PATH", "feed.db")
-    secret <- env_or("JWT_SECRET", "")
+    secret_text <- env_or("JWT_SECRET", "")
+    secret <- require_secret(secret_text)
     host <- env_or("HOST", "127.0.0.1")
-    port <- env_or("PORT", "3000")
+    port_text <- env_or("PORT", "3000")
+    port <- parse_port(port_text)
     Ok((db_path, secret, host, port))
 
-# A setting that is not valid UTF-8 ends the run with a message and status 1.
+# A setting that is invalid ends the run with a message and status 1.
 fn main() -> Int !{IO} =
   match settings() with
   | Err msg ->
@@ -268,7 +273,7 @@ fn main() -> Int !{IO} =
         run(db_path, secret, host, port)
         0
 
-fn run(db_path: String, secret: String, host: String, port: String) -> Unit !{IO} =
+fn run(db_path: String, secret: String, host: String, port: Int) -> Unit !{IO} =
   do
     started <- time.now_micros()
     let cfg = Config(secret = bytes.from_string(secret), started_us = started)
@@ -281,7 +286,7 @@ fn run(db_path: String, secret: String, host: String, port: String) -> Unit !{IO
               sqlite_close(db)
               panic(`cannot configure ${db_path}: ${sqlite_error_message(err)}`)
         | Ok _ ->
-            match listen_on(host, int_or(3000, port)) with
+            match listen_on(host, port) with
             | Err err ->
                 do
                   sqlite_close(db)

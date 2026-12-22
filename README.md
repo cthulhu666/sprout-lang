@@ -87,7 +87,7 @@ Implemented but not yet in the spec: green-task concurrency with channels and
 | [`wrap_typed_money`](./examples/wrap_typed_money.sprout) | Zero-cost distinct types for account ids and cents |
 | [`existential_shapes`](./examples/existential_shapes.sprout) | A user-defined interface used as a trait object |
 | [`json_demo`](./examples/json_demo.sprout) | Parsing and printing JSON |
-| [`digit_recognizer`](./examples/digit_recognizer/) | A neural network that learns handwritten digits (~90% test accuracy) |
+| [`digit_recognizer`](./examples/digit_recognizer/) | A neural network that learns handwritten digits (92% test accuracy) |
 | [`aoc_2025_day_1`](./examples/aoc_2025_day_1.sprout) | Advent of Code 2025, day 1 |
 
 The largest Sprout program is the compiler itself, in [`stdlib/compiler/`](./stdlib/compiler/).

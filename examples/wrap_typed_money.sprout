@@ -21,7 +21,13 @@ instance ToString AccountId
 instance ToString Cents
   fn to_string(amount: Cents) -> String =
     match amount with
-    | Cents total -> "$" ++ to_string(total / 100) ++ "." ++ pad2(cents_fraction(total))
+    | Cents total -> render_cents(total)
+
+# Integer division truncates toward zero, so a negative amount is rendered as its
+# magnitude with a leading sign.
+fn render_cents(total: Int) -> String =
+  if total < 0 then "-" ++ render_cents(-total)
+  else "$" ++ to_string(total / 100) ++ "." ++ pad2(cents_fraction(total))
 
 # Sub-dollar remainder of an amount, e.g. 1299 -> 99. There is no `%` operator,
 # so we derive it from integer division.
@@ -64,3 +70,5 @@ fn main() -> Unit !{IO} =
     print("alice balance before: " ++ to_string(alice_balance))
     print("alice balance after:  " ++ to_string(cents_sub(alice_balance, price)))
     print("bob receives:         " ++ to_string(cents_add(Cents(0), price)))
+    print("overdrawn by:         " ++ to_string(cents_sub(Cents(5000), Cents(6249))))
+    print("refund:               " ++ to_string(Cents(-50)))

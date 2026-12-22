@@ -249,12 +249,6 @@ export fn run_interactive_from_env() -> Unit !{IO} =
             terminal.show_cursor()
             terminal.term_reset_screen()
 
-let boot_message: String =
-  "sentry issue browser: set SENTRY_ORG, SENTRY_PROJECT, and SENTRY_TOKEN"
-
-export fn sentry_tui_demo_main() -> Unit !{IO} =
-  terminal.term_render_line(1, boot_message)
-
 export fn run_entrypoint() -> Unit !{IO} =
   if terminal.term_is_interactive_once() then run_interactive_from_env()
   else print(run_from_env())
