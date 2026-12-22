@@ -51,8 +51,8 @@ export fn get_or(index: Int, fallback: Int, value: Bytes) -> Int =
   | Just b -> b
   | Nothing -> fallback
 
-# O(count): allocates and copies the requested byte window. A negative `start` or
-# `count` clamps to empty rather than failing.
+# O(count): allocates and copies the requested byte window. A negative `start` reads as 0
+# and a negative `count` gives empty; neither fails.
 export fn slice(start: Int, count: Int, value: Bytes) -> Bytes =
   bytes_slice(value, start, count)
 

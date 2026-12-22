@@ -44,7 +44,7 @@ export fn int(value: Int) -> Json =
 export fn string(value: String) -> Json =
   JsonString(value)
 
-export extern fn json_stringify(value: Json) -> String
+extern fn json_stringify(value: Json) -> String
 
 # ---- Pure-Sprout JSON parser (replaces the former C `json_parse` extern) ---------------------
 # Byte-cursor recursive descent, O(n): a byte read (str_byte_at) and a token slice

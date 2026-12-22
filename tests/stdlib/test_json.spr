@@ -416,7 +416,7 @@ fn main() -> Unit !{IO} =
 
     # The integer fallback must not hand the writer something it refuses. A run
     # past ~309 digits has no finite Double, so it stays a parse error rather
-    # than becoming a JsonFloat(inf) that json_stringify then rejects — a
+    # than becoming a JsonFloat(inf) that json.stringify then rejects — a
     # document that parses has to be writable.
     check_true("an integer with no finite Double is a parse error, not an inf",
                is_err(json.parse("{\"id\": 1" ++ zeros(320) ++ "}"))),
@@ -430,7 +430,7 @@ fn main() -> Unit !{IO} =
                                   "b", 2.5, 0.0001)),
 
     # Scaling a zero mantissa by an overflowing power of ten gave `0.0 * inf`,
-    # i.e. NaN — and json_stringify refuses a non-finite Double, so a conformant
+    # i.e. NaN — and json.stringify refuses a non-finite Double, so a conformant
     # document could be read and then not written back.
     check_true("0e400 reads as zero, not NaN", top_float_has_bits("0e400", 0.0)),
 
