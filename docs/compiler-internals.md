@@ -814,8 +814,8 @@ a missing typeclass instance at runtime.** Concretely, this is a constraint on:
 
   | node | emitted callee | site |
   |---|---|---|
-  | `TRange` (`a..b`) | `range_up` | `ast_to_ir.sprout:1104` |
-  | `TBinary "++"` on lists | `list_append` | `ast_to_ir.sprout:5400` |
+  | `TRange` (`a..b`) | `range_up` | `ast_to_ir` (the `"range_up"` `IRCall`) |
+  | `TBinary "++"` on lists | `list_append` | `ast_to_ir` (the `"list_append"` `IRCall`) |
 
   `refs_expr` roots both explicitly at those nodes. **If you add a third, root it
   there too.** The failure mode is loud but arrives late: a pruned `range_up`
@@ -894,8 +894,8 @@ the failures above were invisible to `just test`'s file compiles. See
 `tests/stdlib/compiler/test_repl_type_vocabulary.spr` and
 `tests/stdlib/compiler/test_repl_instance_seed.spr`.
 
-`module_loader.load_module` fails silently: it turns a module's `CheckErr` into an
-empty pair list, so the error surfaces far from its cause as
+The deleted `module_loader.load_module` failed silently: it turned a module's `CheckErr` into an
+empty pair list, so the error surfaced far from its cause as
 `Unknown variable: <module>.<name>`.
 
 ### The stronger form: don't re-decide, consume an authority
@@ -913,8 +913,8 @@ as well as `decls` does not help when two sites disagree about what the fact
 consumes it.** `ast.decl_value_scopes` / `ast.NameScope` is that definition for
 "which names does an importer see, and under what spelling"; `ScopeGlobal` is the
 extern rule from spec-v0 §"Externs are outside the module system", including its
-transitive reach and its `export` rule. `bundler` and `module_loader` both derive their behaviour from
-it rather than asserting it, and
+transitive reach and its `export` rule. `bundler` and the env path's loader (`module_loader.load_module`, since deleted) both derived
+their behaviour from it rather than asserting it, and
 `tests/stdlib/compiler/test_module_surface_agreement.spr` fails if they ever drift
 apart again. See `docs/module-surface-authority-v0.md`.
 
@@ -1061,7 +1061,7 @@ argument the head-directed scan finds.
 
 **Only an exact path names a variable.** A dict built from the callee's own variable
 renders its type with `named_typeexpr`, so a variable reads as the program name
-`resolve` checks (`Eq a`). A head-directed scan (`first_concrete_typed_arg_typeexpr`
+`resolve` checks (`Eq a`). A head-directed scan (`first_concrete_typed_arg_str_excluding`
 and kin), left for a token with no head and a variable token the call cannot decode,
 guesses and renders with the unnamed `type_to_typeexpr`, so its variables stay `_`: a
 named guess passed `resolve` as forwarded and ran the other argument's dictionary,
@@ -1179,7 +1179,6 @@ name (`docs/linearity-bound-v0.md` §6–§7):
 |---|---|---|
 | `@linear:<id>` | a bounded variable's rigid type-variable id — never its written name, which `List`'s own `a` shares | `linear_check.head_type_name` |
 | `@boundname:<id>` | the same id; holds the written name for diagnostics (`types.bound_name_marker`) | `linear_check.bound_names` |
-| `@headvar:<id>` | an instance head variable's rigid id, in that instance method's body | `linear_check.is_head_var` |
 | `@linbound:<fn>`, `@sig:<fn>`, `@toplet:<name>` | a declaration's name | `infer` (bound check and its hint) |
 
 `@phantom:` marks a type-parameter position the declaration does **not** store, so

@@ -82,7 +82,7 @@ UserPromptExpansion hook (`scripts/code_review_redirect.sh`) that points to the 
 `stdlib/compiler/*.sprout` or `stdlib/*.sprout` is staged without a refreshed
 `bootstrap/compile_driver.ll`. Bypass when the IR is genuinely unchanged: `just
 verify-bootstrap-fixed-point`, then `just seed-fp-ack` as its own step with nothing touching the
-index before the commit. It does not cover `stdlib/compiler/`: the git pre-commit hook runs `just
+index before the commit. The ack bypass does not cover `stdlib/compiler/`: the git pre-commit hook runs `just
 seed-stale` there, so reseed even when only the fingerprint line changes. A new prelude `extern fn` is **not** an IR-unchanged edit — reseed fully.
 Neither sees a rebase, so `.githooks/pre-push` runs `just verify-bootstrap-fixed-point` on any push
 whose range touches `stdlib/**.sprout` or the seed; it refuses a ref that is not the clean checkout.

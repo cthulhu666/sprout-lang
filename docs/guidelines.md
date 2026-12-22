@@ -227,14 +227,14 @@ Any structural or ordering invariant that is **not visible from a single functio
 Document the *invariant* (present-tense — what must hold and why), not the *history* (what changed when); this keeps the rule compatible with the short-comment discipline. Enumerate the scenarios explicitly with "do not reorder without verifying …" language, so a reader editing one arm sees which other arms they are about to break:
 
 ```
-# RESOLUTION CASCADE — do not reorder without verifying all three scenarios:
-# A. Container-wrapped (Eq (Maybe a)): scan_ptf_for_prog_var ...
-# B. Polymorphic forwarded (Foldable f in join->fold): resolve_via_fwd ...
-# C. Concrete direct (Eq Int for assert_eq): scan_prog_to_fresh_for_instance
-# D. Final fallback: resolve_one_constraint_tdict
+# DICT RESOLUTION ORDER — do not reorder without verifying all three scenarios:
+# A. Variable in prog_to_fresh: resolve_precise_head from its fresh type.
+# B. Variable absent (recursive self-call): scan_ptf_for_prog_var, then
+#    resolve_via_fwd_for_prog_var.
+# C. Still unresolved: scan_fwd_markers, then resolve_one_constraint_tdict.
 ```
 
-The canonical failure this prevents: a reordering that silently breaks scenario B while the scenario-A and -C tests still pass. (Runtime ABI invariants follow the same rule — see AGENTS.md.)
+The canonical failure this prevents: a reordering that silently breaks scenario B while the scenario-A and -C tests still pass. (The block above paraphrases `resolve_obligation` in `stdlib/compiler/infer.sprout`; it shows the shape, not a quotation.) (Runtime ABI invariants follow the same rule — see AGENTS.md.)
 
 ## Process
 

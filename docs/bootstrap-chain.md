@@ -123,8 +123,8 @@ for the temporary-revert sequence that breaks the catch-22.
 |------|---------|----------------|
 | Instant freshness | `just seed-stale` | Compares stored `seed-fingerprint` against current `stdlib/compiler/*.sprout` hash. No compilation. |
 | Full fixed point | `just verify-bootstrap-fixed-point` | Rebuilds stage-1 from the seed, re-emits IR for `compile_driver.sprout`, and `cmp`s against the seed body. |
-| Bundle parity | `just test` runs `tests/stdlib/compiler/test_bundler.spr` | Bundle-phase output identical between rebuilt stages. |
-| Stage-2 self-compile smoke | `just test` (when stage-2 present) | Stage-2 self-compile produces no `ERROR:` lines. |
+| Bundle smoke | `just bundle-smoke` | `--phase bundle` on `token.sprout`, `ast.sprout` and `prelude.sprout` is non-empty and has no dot-prefixed qualified names. |
+| Sanitized self-compile | `just asan-self-compile` | The ASan/UBSan and plain builds of the same compiler emit identical driver IR, with no sanitizer report. |
 
 A pre-commit hook (`scripts/seed_gate.sh`, wired as a PreToolUse Bash hook)
 intercepts `git commit` and blocks if any `stdlib/compiler/*.sprout` or

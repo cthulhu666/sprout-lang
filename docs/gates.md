@@ -22,7 +22,7 @@ this gate can be defeated. Everything below is why that is harder than it sounds
 
 ### The output is truncated — do not mistake it for the diff
 
-`scripts/ir_golden_diff.sh:55` pipes each file's diff through `head -40`, so a change touching 16
+`report_diff` in `scripts/ir_golden_diff.sh` pipes each file's diff through `head -40`, so a change touching 16
 files shows at most ~640 lines. One such change produced a 27,274-line real diff, i.e. the report
 was a 2% sample — and the visible part contained only string-constant renumbering while the hidden
 part contained three new function bodies and a rewritten `int_from_lexed`. "The report looks
@@ -78,7 +78,7 @@ It does not see the stores into TCO slots or a missing slot store, which it stri
 
 ### A new example is a golden-corpus change
 
-`scripts/ir_golden_diff.sh:103` walks `examples/*.sprout` **and** `tests/smoke_shapes/*.spr`, so the
+The final loop of `scripts/ir_golden_diff.sh` walks `examples/*.sprout` **and** `tests/smoke_shapes/*.spr`, so the
 corpus is defined by what is *in those directories*, not by what you edited. Add a file there and
 the gate fails with `MISSING GOLDEN: … -> expected tests/golden/ir/examples__<name>.sprout.ll` —
 even though you touched no compiler source and no existing golden moved. This caught a two-file
@@ -88,7 +88,7 @@ writes only the new files, and *that* is the thing to verify — if it also modi
 golden, your new file perturbed another file's IR and the "read the diff first" rule above applies
 in full.
 
-The inclusion rule has one asymmetry worth knowing (`ir_golden_diff.sh:69-95`): a corpus file is
+The inclusion rule has one asymmetry worth knowing (`process_file` in `ir_golden_diff.sh`): a corpus file is
 required to have a golden only if it currently emits non-empty, `ERROR:`-free IR that passes `opt
 --passes=verify`. One that does not is skipped **silently** — but only while no golden exists for
 it. So the gate's silence about a non-compiling example is not a permanent exemption: it flips to
@@ -113,7 +113,7 @@ golden shows codegen on the compiler's back end or its tooling".
 ### Reseed before you diff, or the gate answers a question you did not ask
 
 `bootstrap-from-seed` decides whether to rebuild stage-1 by comparing the binary's mtime against
-`bootstrap/compile_driver.ll` and `runtime/*.c` — and **nothing else** (`justfile:877`).
+`bootstrap/compile_driver.ll` and `runtime/*.c` — and **nothing else** (the `bootstrap-from-seed` recipe in the `justfile`).
 `stdlib/compiler/*.sprout` is not in that comparison. So after editing compiler source, every gate
 that depends on `bootstrap-from-seed` — `ir-golden-diff` included — happily prints `==> Stage-1
 binary is up-to-date with seed + runtime; skipping bootstrap.` and runs the **old** binary.
@@ -239,7 +239,7 @@ only unconditional exit from a turn, so it is the only event that can gate "the 
 — `PostToolUse` fires mid-edit and cannot block. It cannot loop: the session's first Stop records
 the tree as a baseline, a state already shown is never shown twice, and `MAX_BLOCKS_PER_TURN` caps
 any one user turn. Generated artifacts (`bootstrap/compile_driver.ll`, `tests/golden/ir/`, `build/`,
-`.claude/`) are invisible to it, so a reseed or a golden snapshot never trips it. Test with `just
+`.claude/` except `.claude/skills/`) are invisible to it, so a reseed or a golden snapshot never trips it. Test with `just
 test-review-gate`.
 
 It blocks by printing `{"hookSpecificOutput": {"additionalContext": ...}}` and exiting 0, which Claude
@@ -310,8 +310,7 @@ Claude never sees stderr from a hook that exits 0 — it goes to the debug log o
 reference](https://code.claude.com/docs/en/hooks)). `scripts/guidelines_reminder.sh` printed its
 checklist to stderr and exited 0 for its whole life, so the one gate that points at
 `docs/guidelines.md` before a `.sprout` edit reached nobody. It now emits
-`{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":…}}` on stdout, the shape
-`.claude/hooks/just-test-tee` already used. Only a hook that exits 2 may use stderr, and that text
+`{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":…}}` on stdout. Only a hook that exits 2 may use stderr, and that text
 becomes the blocking message.
 
 A hook command names its script from the worktree root:
@@ -1933,7 +1932,7 @@ of them is required.
 filled all four cores, so wall time was the sum: 18–23 min. Sharded, it is the slowest shard plus
 the ~1 min of setup each shard repeats. Standard runners are free on a public repo, so the repeat
 costs runner time, not money. The limit that matters is the free plan's 20 concurrent jobs: a run
-has at most 9 running at once. Rebalance from the per-step times in a run's log: inside
+has at most 14 running at once (15 on the nightly, which adds `spec-off-nightly`). Rebalance from the per-step times in a run's log: inside
 `test-gates`, `ci-fast-gates` starts its longest gates first and prints each gate's seconds
 beside its ✓. The core and compiler pairs split their suites with `SPROUT_TEST_SHARD=k/n`,
 which `_test-stdlib` reads: every n-th file from the k-th. Unset runs all files; an empty shard

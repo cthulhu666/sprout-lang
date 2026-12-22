@@ -59,8 +59,8 @@ Define strict, beginner-friendly evaluation semantics for a statically typed, fu
 - Rationale: Keeps one consistent execution model across all functions.
 - Tradeoff: No lazy recursion behavior by default.
 
-9. Top-level evaluation is in source order; `main` is the entrypoint.
-- Semantics: Top-level bindings evaluate in file order; program execution starts at `main`.
+9. Top-level evaluation is in dependency order; `main` is the entrypoint.
+- Semantics: Top-level bindings evaluate in dependency order (a `let` runs after every `let` it reaches, spec §5.2 "Initialisation order"); program execution starts at `main`.
 - Rationale: Simple initialization model with a clear start location.
 - Tradeoff: To keep modules predictable in v0, top-level `let` bindings must be pure and effectful initialization is pushed into functions.
 
@@ -81,4 +81,4 @@ Define strict, beginner-friendly evaluation semantics for a statically typed, fu
 - Annotation stance: infer types wherever they can be determined unambiguously without compromising implementation simplicity, predictable behavior, or diagnostic quality; keep explicit annotations available for clarity.
 - v0 effect model: a function that writes a return type is pure unless it writes a row; a function that writes none has its row inferred; effectful functions use explicit `!{IO}` annotations, and higher-order helpers may abstract over a single effect variable with `!{e}`.
 - Memory-management stance: keep memory management abstract at the core-language level unless Sprout explicitly introduces visible ownership, lifetime, destructor, or allocator semantics; runtime/profile documents must state any concrete strategy separately.
-- Future extension path: mixed/open effect rows, additional effect labels, and explicit laziness can be added in later milestones without changing default strict evaluation.
+- Future extension path: mixed/open effect rows and explicit laziness can be added in later milestones without changing default strict evaluation.
