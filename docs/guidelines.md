@@ -4,10 +4,10 @@
 
 These are *code-authoring* guidelines, distinct from:
 
-- `docs/style-guide-v0.md` — source formatting (whitespace, line length, naming case).
+- `docs/style-guide-v0.md` — source formatting (whitespace, naming case).
 - `docs/language-design-best-practices.md` — what to put in the language itself.
 - `docs/spec-v0.md` — the normative language semantics.
-- `docs/observability-guard-rails.md` — pass structure and instrumentation. In particular: a new pipeline pass ships with an env-gated `SPROUT_TRACE_<pass>` hook emitting one structured line per event (guard-rail #2; `SPROUT_TRACE_DISPATCH` is the exemplar).
+- `docs/observability-guard-rails.md` — pass structure and instrumentation.
 
 This document constrains *what* the code does, not *how* it looks.
 
@@ -38,7 +38,7 @@ A function should not carry `!{IO}` in its effect row unless it genuinely needs 
 
 *[Universal] as a principle; [Library] as a hard mandate — the stdlib must not export a partial function.*
 
-Stdlib must not expose partial functions. Every `f : A -> B` is defined on all of `A`. Failure modes return `Maybe T` or `Result E T`.
+Stdlib must not expose partial functions. Every `f : A -> B` is defined on all of `A`. Failure modes return `Maybe T` or `Result E T`. The sanctioned exceptions are `mutvec_at` and `mutmatrix_at` in `stdlib.mutable`: each asserts its index is in range and fails loudly otherwise, and `mutvec_get`/`mutmatrix_at_or` are the total forms ([idiomatic-sprout.md](idiomatic-sprout.md)).
 
 - `vec_get`, `dict_get` already return `Maybe a` for missing keys — no panic, no exception.
 - A division that can fail returns `Result DivByZero Int`, not "trust me, the input is never 0."
@@ -83,7 +83,7 @@ Encode invariants in ADTs, not runtime checks or convention.
 
 - `Visibility = Public | Private` over `is_public: Bool`.
 - `NonEmpty a` over "a list, but it's never empty, trust me."
-- Phase-distinct ASTs (`RawExpr`, `ResolvedExpr`, `TypedExpr`) over a single `Expr` with optional decorations set per pass.
+- Phase-distinct ASTs (`ast.Expr`, then `typed_ast.TypedExpr`) over a single `Expr` with optional decorations set per pass.
 
 **No boolean blindness in public APIs.** `do_thing(Verbose)` over `do_thing(true)`. Callers read clearer, and adding a third case later doesn't require a breaking signature change.
 
@@ -96,7 +96,7 @@ At every system boundary (file read, parser input, user-supplied data, deseriali
 - **Validation** — receive a value, check predicates, return `Bool` or `Result E ()`. Information is thrown away; callers re-check.
 - **Parsing** — receive a value, transform into a representation that *can only exist if valid*. Information is preserved in the type.
 
-Sprout's `qualify` pass and the `RawExpr → ResolvedExpr → TypedExpr` AST chain are the existing exemplars; new passes inherit the pattern by default.
+The parser's `ast.Expr` and inference's `typed_ast.TypedExpr`, and the `source.FilePath` / `source.StdlibRoot` wraps, are the existing exemplars; new passes inherit the pattern by default.
 
 **Internal corollary — staged operations return their post-condition type.** The same discipline applies *inside* the pipeline, not only at system boundaries. When a function returns a value that is only safe after a fixed follow-up step, perform that step inside the function and return the finished value; do not hand callers a not-yet-valid intermediate and trust them to remember the step. If the raw intermediate is genuinely needed elsewhere, expose two functions with distinct names — never a single function whose return type cannot tell the two states apart. `infer_expr` (raw — substitution not yet applied) is private; the public `typecheck_expr` applies `apply_subst_typed_expr` before returning, so no caller can forget it. The omission previously stored a typed AST with unresolved type variables and surfaced as a SIGBUS far from its cause. Where the language cannot yet give the two states distinct types, encapsulation (private producer + public safe wrapper) is the v0-feasible form of the same rule.
 
@@ -106,10 +106,11 @@ Basics #3 and #4 are paired: #3 designs the type, #4 disciplines the boundary th
 
 *[Library] and [Compiler] — any code that constructs error ADTs or diagnostics. User code rarely does.*
 
-Every error ADT has a `Span` field, set at the point of construction, not glued on by a caller later.
+Every error ADT carries a source position (`source.SourcePos`), set at the point of construction, not glued on by a caller later.
 
 ```sprout
-type ParseError = ParseError(Span, ParseErrorKind)
+export type ParseError (..) =
+  | ParseError String source.SourcePos
 ```
 
 A spanless error in stdlib or the compiler is a bug. Locations are the difference between a usable diagnostic and a frustrating one.
@@ -122,9 +123,9 @@ Public-facing functions place the collection / receiver / "thing being acted on"
 
 - `fn vec_get(index: Int, vec: Vec a) -> Maybe a` ✓
 - `fn dict_get(key: k, dict: Dict k v) -> Maybe v where Ord k` ✓
-- `fn add_format_issue(issues: List LintIssue, src: String) -> List LintIssue` ✗ — `issues` should be last.
+- `fn add_format_issue(src: String, formatted: String, issues: List LintIssue) -> List LintIssue` ✓ (`stdlib/compiler/formatter.sprout`; it took `issues` first until that was fixed).
 
-The convention prevents nested expressions like the current `lint_source` five-call chain from becoming illegible, and it keeps `|>` available to callers who want it.
+The convention keeps a chain like `lint_tokens` (in the same file) a flat `|>` pipeline instead of nested calls, and keeps `|>` available to callers who want it.
 
 **Scope — public APIs only.** A "public API" is a function whose callers live outside its defining module. This rule does **not** bind internal pipeline entry points that are never `|>`-chained: the compiler's `lower_program(prog, env)`, `check_program(prog)`, and `bundle_file(path, stdlib_root)` place the program receiver *first* deliberately — they are invoked by name in a fixed sequence, not composed into pipelines, so receiver-first is the clearer order there and is **not** a deviation from this rule.
 
@@ -211,7 +212,7 @@ type carrying no instances of its own costs nothing on that declaration. The tes
 is one declaration deep, so an index threaded through another indexed type is still
 constrained — `docs/wrap-type-params-v0.md` §Limits.
 
-**A wrap can hide its constructor, so it can carry an invariant.** `export wrap Foo = T` publishes the type alone; the constructor and the destructor pattern stay module-private, and `export wrap Foo (..) = T` publishes both. Outside the module the only way in is then a function the module exports — a smart constructor — which is what lets the type mean "validated" rather than "annotated". Use the abstract form when the wrap exists to enforce something (`path.File` rejecting an empty string, an unforgeable resource handle); use `(..)` when it exists only to keep two same-typed values apart, which is the common case and every current use in this repo. An abstract wrap needs an exported accessor, since the pattern is hidden too.
+**A wrap can hide its constructor, so it can carry an invariant.** `export wrap Foo = T` publishes the type alone; the constructor and the destructor pattern stay module-private, and `export wrap Foo (..) = T` publishes both. Outside the module the only way in is then a function the module exports — a smart constructor — which is what lets the type mean "validated" rather than "annotated". Use the abstract form when the wrap exists to enforce something (`uuid.Uuid`, made only by `uuid.parse`; `LinVec`, an unforgeable resource handle); use `(..)` when it exists only to keep two same-typed values apart, as `source.FilePath` does. An abstract wrap needs an exported accessor, since the pattern is hidden too.
 
 **The prelude reads `(..)` per name.** It is prepended to every bundle rather than imported, but the marker still decides who sees a constructor (spec §3.1): `Maybe`, `List` and `Result` carry `(..)`, so `Just` and `Cons` are usable everywhere, and `Vec`, `Dict`, `Set` and `ListBuilder` do not, so their constructors are private to the prelude. An invariant-carrying wrap goes in its own module, or in the prelude without `(..)`: `ListBuilder` holds its elements reversed, and a file that writes `ListBuilder(xs)` is refused. `source.sealed_ctor_users` is not a way to make a type abstract; it grants access. It is the reviewed way for a stdlib module to reach one sealed type's constructors (today `stdlib.linvec`, for `Vec`), and adding a pair is a compiler edit ([prelude-sealing-v0.md](prelude-sealing-v0.md)).
 

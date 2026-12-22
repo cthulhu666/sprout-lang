@@ -33,6 +33,9 @@ Use the repository formatter as the baseline:
 - Run `mise exec -- just fmt-file path/to/file.sprout` for a single file.
 - Run `mise exec -- just fmt-check` or `mise exec -- just fmt-check-file ...`
   in verification flows.
+- Lint rules and the `sprout-ignore-all` suppression comment: see
+  [lint-rules-v0.md](./lint-rules-v0.md) and [development.md](./development.md)
+  (Suppressing a rule).
 
 Formatting rules that should be treated as fixed:
 
@@ -223,15 +226,19 @@ fn abs(n: Int) -> Int =
 Preferred `match` shape:
 
 ```sprout
-fn unwrap_or(fallback: a, value: Maybe a) -> a =
+fn describe(value: Maybe Int) -> String =
   match value with
-  | Just item -> item
-  | Nothing -> fallback
+  | Just n -> "got " ++ int_to_string(n)
+  | Nothing -> "nothing yet"
 ```
+
+A match that only unwraps with a default is `maybe_with_default`, which
+`just lint` reports as `hand-rolled-combinator`.
 
 Rules:
 
-- Put each `match` branch on its own line.
+- Put each `match` branch on its own line. A short match that fits on one line may stay
+  there; `just fmt` leaves it as written.
 - Keep branch bodies short when possible.
 - When a branch body becomes large, extract a helper instead of hiding logic in
   one branch.
@@ -285,8 +292,8 @@ Rules:
   **last**. This matches the prelude's higher-order family (`map`, `fold`,
   `filter`, `range_each`/`range_fold`, `list_each`/`list_fold`) and keeps calls
   pipeline-friendly, since `|>` feeds the left value into the final position:
-  `xs |> map(f)` desugars to `map(f, xs)`. Reserve data-first only for accessors
-  where the receiver reads as a subject (`range_start(r)`, `vec_length(v)`).
+  `xs |> map(f)` desugars to `map(f, xs)`. Scope, exceptions and the receiver-first
+  modules: [guidelines.md](./guidelines.md) #6.
 - **No multi-line lambda arguments.** A lambda in argument position stays on one
   line. When the body needs `match`, `if`, `let` or `do`, lift it into a named
   function and pass the name, supplying captured locals with a `_` placeholder:
@@ -359,8 +366,8 @@ Rules:
 
 Prefer `deriving (Eq, Ord, ToString)` over a hand-written `instance` when the
 synthesized body matches the intended semantics. The synthesized body is
-structural — equal-by-fields for `Eq`, declaration-order for `Ord` (nullary-only
-in v1), "CtorName(field, ...)" rendering for `ToString` (see spec §8.6).
+structural — equal-by-fields for `Eq`, for `Ord` constructor declaration order
+then fields lexicographically, "CtorName(field, ...)" rendering for `ToString` (see spec §8.6).
 
 Examples:
 
