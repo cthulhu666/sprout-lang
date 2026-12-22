@@ -140,8 +140,8 @@ prelude combinators are shorter than a two-arm `match`:
 # unwrap-or-default:
 maybe_with_default(dflt, dict_get(key, d))   # vs. match … | Just v -> v | Nothing -> dflt
 
-# transform the payload (Functor `map`):
-map(trim, dict_get(key, d))                  # Maybe String -> Maybe String
+# transform the payload (Functor `map`; `import stdlib.string as string`):
+map(string.trim, dict_get(key, d))           # Maybe String -> Maybe String
 
 # chain another fallible step (Monad `and_then`):
 and_then(parse_int, dict_get("port", d))     # Maybe String -> Maybe Int
@@ -172,8 +172,8 @@ size of a collection is `dict_size(d)` and `set_size(s)`, O(1), not `vec_length(
 Ordered queries have their own names, so do not scan `dict_entries` for them: `dict_range(lo, hi,
 d)`, `dict_lookup_ge(key, d)`, `dict_lookup_le(key, d)`, `dict_min_entry(d)`, `set_min(s)`.
 
-`map` and `and_then` work over any `Functor`/`Monad` — `Maybe`, `Result`, and
-`List` — so the same two names cover every container; `Result` adds
+`map` works over any `Functor` (`Maybe`, `Result`, `List`, `Vec`, `Dict k`) and `and_then`
+over any `Monad` (`Maybe`, `Result`, `List`), so one name covers each; `Result` adds
 `result_map_error`/`result_with_default`. Still `match` directly when you branch
 on the shape instead of threading the payload onward.
 
@@ -314,15 +314,15 @@ list_fold (step: local b -> a -> b !{e}, init: b, xs: List a) -> b !{e}
 passed to it (or to `fold`, `any`, `find` and the other `Foldable` functions) may read a
 borrowed linear value. `map`, `filter` and `and_then` do not make that promise.
 
-Inline multi-statement `do`-lambdas do not yet parse. Lift a multi-line step body into a
-named helper and pass it through a single-expression lambda:
+A multi-statement `do`-lambda parses, but `just lint` rejects it as `multi-line-lambda-arg`.
+Lift a multi-line step body into a named helper and pass its name:
 
 ```sprout
-# A named helper, called from a one-line lambda
-fn print_line(items: Vec String, i: Int) -> Unit !{IO} =
-  match vec_get(i, items) with | Just s -> print(s) | Nothing -> ()
+fn greet(name: String) -> Unit !{IO} = do
+  print("welcome,")
+  print(name)
 
-range_each(\i -> print_line(items, i), range_up(0, vec_length(items) - 1))
+list_each(greet, names)
 ```
 
 ## Count with a range
@@ -645,7 +645,8 @@ block cannot carry the `Nothing` — so pick one of the four above. `mutvec_at` 
 also faster: it allocates no `Maybe` per read, which dominates in a hot loop.
 
 To run a fallible call for its effect and **continue** regardless, use it as a bare
-statement; `try e` and `_ <- e` do *not* mean that, they pass the failure on:
+statement; `try e` and `_ <- e` do *not* mean that, they pass the failure on. A planned
+`ignore(e)` will spell the discard out ([try-propagate-v0.md](try-propagate-v0.md) §8):
 
 ```sprout
 import stdlib.fs as fs
@@ -743,9 +744,6 @@ Two shapes stay functions, and the rule leaves them alone:
   one choice, and an open one is rejected (`ambiguous typeclass binding`);
 - a body that is a **bare name or a lambda** — those take their type from the
   declared return type, so dropping it can un-determine them.
-
-Ordering also differs: a `fn` is visible throughout its module, a `let` only below
-itself. A constant used above where it was declared has to move up.
 
 **Migration — 28 exported names dropped their parentheses** when the rule landed, so
 `mod.name()` at a call site becomes `mod.name`:
@@ -847,9 +845,8 @@ Exported, the type and its constructor share one name, so `(..)` says which of
 the two callers get. `export wrap Foo (..) = T` gives them both — the usual case,
 and what every wrap above wants. Leave it off and the constructor stays private,
 which makes an exported function the only way in and so lets the type mean
-*validated* rather than *labelled* — **in a module**; a prelude declaration has no
-import boundary for `(..)` to filter, so there its constructor is public regardless
-(spec §3.1):
+*validated* rather than *labelled*. This holds in a module and in the prelude alike: a prelude
+type declared without `(..)` keeps its constructor private to the prelude (spec §3.1):
 
 ```sprout
 export wrap Port = Int                                  # no (..): callers cannot write Port(-1)
@@ -1040,8 +1037,8 @@ releases it:
 ```sprout
 fn with_conn(host: String, port: Int, work: (borrowing TcpConnection) -> a !{IO}) -> a !{IO} =
   do
-    let c = connect_or_fail(host, port)
-    let r = work(c)
+    c <- connect_or_fail(host, port)
+    r <- work(c)
     close(c)
     r
 
@@ -1062,8 +1059,8 @@ alike:
 fn timed_reply(conn: borrowing TcpConnection) -> TimeoutResult (Result TcpError Bytes) !{IO} =
   with_timeout(500, \_ -> read_exact(conn, 4))
 
-# caller:
-let r = timed_reply(conn)
+# caller, inside a `do` block:
+r <- timed_reply(conn)
 close(conn)
 r
 ```
@@ -1109,7 +1106,7 @@ mode on one resource; [local-closures-v0.md §11](./local-closures-v0.md) has th
 
 A generic function takes a linear value only if it says so. Write `where linear a` when the body
 uses its `a` exactly once — passes it on, returns it, or matches it — and leave it off when the
-body may copy or drop one, as `list_length` and `konst` do:
+body may copy or drop one, as `list_length` does:
 
 ```
 fn keep_last(old: a, new: a) -> a = new                  # drops `old`: no bound
@@ -1217,7 +1214,7 @@ files, until the package directory is renamed.
 compile_driver_bin_stage1 --emit-ir stdlib --package-root ./lib app.sprout
 ```
 
-There is one extra root, in that fixed position ([packaging-v0.md](./packaging-v0.md) §10).
+There is one extra root, in that fixed position (spec §3, Imports: "the first package root").
 
 ### Expect the prelude in every file; opt out with `no_prelude`
 
