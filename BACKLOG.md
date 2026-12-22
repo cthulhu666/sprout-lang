@@ -157,10 +157,6 @@ Legend:
     Phase-1 syntactic coercion. Belongs to the existentials arc (`docs/gadts-v0.md` §6).
 - [ ] `P2` **Ref sugar in do-notation:** `:=` for `ref_write`, `<~` for a ref-read bind step,
   `var x = expr` for `x <- ref_new(expr)`.
-- [ ] `P2` **B1 — an inline multi-line `do`-block lambda as a call argument is a parse error.**
-  `f(0, 4, \i -> do { _ <- g(i); h(i) })` fails with `Expected )`; single-expression lambdas parse.
-  Forces every multi-statement iteration step to be lifted to a named function, which is the
-  difference between a good and a maximal verbosity reduction at combinator call sites.
 - [ ] `P3` **B3 — `;` as a statement separator in a `do` block lexes as an error.** Either
   implement it as newline-equivalent or drop it from the docs; the newline form works today.
 - [ ] `P3` **`_` digit separator (`1_000_000`).** `_` is an identifier-start character, so `1_000`
