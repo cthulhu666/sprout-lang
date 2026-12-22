@@ -15,6 +15,7 @@ into `justfile` and `ci-fast-gates` in the same change.
 | `check_ok/` | positive: `--phase check` output contains no `ERROR`; for a program that is only type-checked, which `run/` cannot hold and `type_error/` holds only as a `.fixed.spr`. Modules a fixture imports live under `check_ok/roots/` (a package root) | `test-check-ok` | ✅ `ci-fast-gates` (also run by `test`) |
 | `package_resolution/` | second-root module resolution | `test-package-resolution` | ✅ `ci-fast-gates` (also run by `test`) |
 | `executable_error/` | negative: a **defined** `main` with a malformed signature (nonzero args, non-`Unit`/`Int` return, pure, effect-polymorphic) is rejected by `validate_entrypoint`; output contains `<name>.err` | `test-executable-errors` → `_test-reject` | ✅ `ci-fast-gates` |
+| `emit_error/` | negative: a program that type-checks and is rejected downstream, at `ast_to_ir` (`--phase ir-typed`, the IR path), which `--phase check` cannot see; output contains `<name>.err` | `test-emit-errors` → `_test-reject` | ✅ `ci-fast-gates` (also run by `test`) |
 | `runtime_error/` | ⚠️ **obsolete** — predates the self-hosted compiler; nothing runs it | none | ❌ |
 | `parity_*/` | ⚠️ **obsolete** — byte-parity vs the retired reference compiler; no golden | none | ❌ |
 
@@ -40,7 +41,7 @@ into `justfile` and `ci-fast-gates` in the same change.
   under `check_ok/roots/<package>/` and imports it as `<package>.<module>`; the recipe
   passes `--package-root tests/conformance/check_ok/roots`. A fixture is for a program
   `run/` cannot link; one that runs belongs in `run/`.
-- **`type_error/` · `parse_error/` · `executable_error/`** — write `<name>.spr` and
+- **`type_error/` · `parse_error/` · `executable_error/` · `emit_error/`** — write `<name>.spr` and
   `<name>.err` holding a stable substring of the expected diagnostic (matched with
   `grep -F`, so pick a message fragment, not the line/column suffix).
   A new diagnostic's `.err` pins the whole message, not a prefix.
