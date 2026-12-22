@@ -14,7 +14,7 @@ fn scan(nums: List Int, i: Int, target: Int, seen: Dict Int Int) -> List Int =
 
 fn check(nums: List Int, target: Int, want: List Int) -> Unit !{IO} =
   let got = two_sum(nums, target)
-  in print(`two_sum(${to_string(nums)}, ${target}): got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
+  in print(`two_sum(${nums}, ${target}): got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

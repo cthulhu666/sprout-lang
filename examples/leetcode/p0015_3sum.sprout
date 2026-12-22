@@ -31,7 +31,7 @@ fn skip_back(i: Int, stop: Int, v: Int, h: Vec Int) -> Int =
 fn at(i: Int, h: Vec Int) -> Int = vec_get_or(i, 0, h)
 
 fn check(name: String, got: List (List Int), want: List (List Int)) -> Unit !{IO} =
-  print(`${name}: got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
+  print(`${name}: got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

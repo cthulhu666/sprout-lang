@@ -753,20 +753,12 @@ entry:
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
-  %t$2 = add i64 0, 8
-  %t$3 = icmp eq i64 %t$0, %t$2
-  br i1 %t$3, label %do_short_2, label %do_cont_2
-do_short_2:
-  %t$16 = alloca i64
-  store i64 %t$1, ptr %t$16
-  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
-  %t$5 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$5$ptr = inttoptr i64 %t$5 to ptr
-  %t$5$f0 = getelementptr i64, ptr %t$5$ptr, i64 0
-  store i64 %t$1, ptr %t$5$f0
-  %t$18 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_2
-do_cont_2:
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 7
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
   %t$6 = add i64 0, 2
   %t$7$agg = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %t$1, i64 %t$6)
   %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
@@ -793,10 +785,27 @@ ovfok_11:
   %t$14$ptr = inttoptr i64 %t$14 to ptr
   %t$14$f0 = getelementptr i64, ptr %t$14$ptr, i64 0
   store i64 %t$11, ptr %t$14$f0
-  br label %do_done_2
-do_done_2:
-  %t$15 = phi i64 [%t$5, %do_short_2], [%t$14, %ovfok_11]
-  ret i64 %t$15
+  br label %join_2
+arm_1_2:
+  %t$15 = add i64 0, 8
+  %t$16 = icmp eq i64 %t$0, %t$15
+  br i1 %t$16, label %body_1_2, label %arm_2_2
+body_1_2:
+  %t$18 = alloca i64
+  store i64 %t$1, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
+  %t$17 = call i64 @sprout_alloc_obj(i64 8, i64 1)
+  %t$17$ptr = inttoptr i64 %t$17 to ptr
+  %t$17$f0 = getelementptr i64, ptr %t$17$ptr, i64 0
+  store i64 %t$1, ptr %t$17$f0
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_2
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%t$14, %ovfok_11], [%t$17, %body_1_2]
+  ret i64 %t$3
 }
 
 define i64 @__sprout_user_main() {
@@ -1178,16 +1187,12 @@ entry:
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
-  %t$2 = add i64 0, 8
-  %t$3 = icmp eq i64 %t$0, %t$2
-  br i1 %t$3, label %do_short_2, label %do_cont_2
-do_short_2:
-  %t$25$lo = zext i64 8 to i128
-  %t$25$hw = zext i64 %t$1 to i128
-  %t$25$hi = shl i128 %t$25$hw, 64
-  %t$25$r = or i128 %t$25$hi, %t$25$lo
-  ret i128 %t$25$r
-do_cont_2:
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 7
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
   %t$6 = add i64 0, 2
   %t$7$agg = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %t$1, i64 %t$6)
   %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
@@ -1210,11 +1215,24 @@ ovfpanic_11:
   call i64 @panic(i64 %t$13)
   unreachable
 ovfok_11:
-  %t$26$lo = zext i64 7 to i128
-  %t$26$hw = zext i64 %t$11 to i128
-  %t$26$hi = shl i128 %t$26$hw, 64
-  %t$26$r = or i128 %t$26$hi, %t$26$lo
-  ret i128 %t$26$r
+  %t$27$lo = zext i64 7 to i128
+  %t$27$hw = zext i64 %t$11 to i128
+  %t$27$hi = shl i128 %t$27$hw, 64
+  %t$27$r = or i128 %t$27$hi, %t$27$lo
+  ret i128 %t$27$r
+arm_1_2:
+  %t$15 = add i64 0, 8
+  %t$16 = icmp eq i64 %t$0, %t$15
+  br i1 %t$16, label %body_1_2, label %arm_2_2
+body_1_2:
+  %t$28$lo = zext i64 8 to i128
+  %t$28$hw = zext i64 %t$1 to i128
+  %t$28$hi = shl i128 %t$28$hw, 64
+  %t$28$r = or i128 %t$28$hi, %t$28$lo
+  ret i128 %t$28$r
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
 }
 
 define i128 @examples.result_demo.require_large_worker(i64 %p$x) {

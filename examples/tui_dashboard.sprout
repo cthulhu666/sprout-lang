@@ -5,9 +5,9 @@ module main
 # said. Design: docs/tui-widgets-v0.md, docs/tui-focus-v0.md,
 # docs/tui-list-view-v0.md.
 #
-# Three leaf widgets with DIFFERENT hidden state types — a zipper, a selection
-# index and a List String — sit in one tree, and none can see another's. That
-# is the existential doing its job: `s` is private, `m` is shared.
+# Four leaf widgets with DIFFERENT hidden state types — a zipper, a selection
+# index, a List String and a tick counter — sit in one tree, and none can see
+# another's. That is the existential doing its job: `s` is private, `m` is shared.
 #
 # The clock is the round trip: it ASKS for the time with an addressed command
 # and the answer is delivered back to it, never to the application. Design:
@@ -106,7 +106,7 @@ fn entry(m: Msg) -> String =
 
 fn item_at(i: Int, xs: List String) -> String =
   match xs with
-  | Nil -> "?"
+  | [] -> "?"
   | [x | rest] -> if i <= 0 then x else item_at(i - 1, rest)
 
 fn log_measure(ls: List String, avail: g.Size) -> widget.Measured =

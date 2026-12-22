@@ -157,7 +157,66 @@ declare void @ref_write(i64, i64)
 @pow10_exact_max = private constant i64 22
 @pow10_exact_unit = global i64 zeroinitializer
 @pow10_finite_max = private constant i64 308
-@examples.existential_shapes.pi = global i64 zeroinitializer
+@stdlib.math.pi = global i64 zeroinitializer
+@stdlib.math.two_pi = global i64 zeroinitializer
+@stdlib.math.half_pi = global i64 zeroinitializer
+@stdlib.math.two52 = global i64 zeroinitializer
+@stdlib.math.two8 = global i64 zeroinitializer
+@stdlib.math.two12 = global i64 zeroinitializer
+@stdlib.math.two16 = global i64 zeroinitializer
+@stdlib.math.two32 = global i64 zeroinitializer
+@stdlib.math.two48 = global i64 zeroinitializer
+@stdlib.math.two54 = global i64 zeroinitializer
+@stdlib.math.two64 = global i64 zeroinitializer
+@stdlib.math.two128 = global i64 zeroinitializer
+@stdlib.math.two256 = global i64 zeroinitializer
+@stdlib.math.two384 = global i64 zeroinitializer
+@stdlib.math.two512 = global i64 zeroinitializer
+@stdlib.math.inv_two8 = global i64 zeroinitializer
+@stdlib.math.inv_two12 = global i64 zeroinitializer
+@stdlib.math.inv_two16 = global i64 zeroinitializer
+@stdlib.math.inv_two48 = global i64 zeroinitializer
+@stdlib.math.inv_two64 = global i64 zeroinitializer
+@stdlib.math.inv_two128 = global i64 zeroinitializer
+@stdlib.math.inv_two384 = global i64 zeroinitializer
+@stdlib.math.inv_two512 = global i64 zeroinitializer
+@stdlib.math.exp_field_unit = private constant i64 4503599627370496
+@stdlib.math.exp_bias = private constant i64 1023
+@stdlib.math.exp_floor_bias = private constant i64 1074
+@stdlib.math.nan = global i64 zeroinitializer
+@stdlib.math.ln2 = global i64 zeroinitializer
+@stdlib.math.ln10 = global i64 zeroinitializer
+@stdlib.math.inv_ln2 = global i64 zeroinitializer
+@stdlib.math.sqrt2 = global i64 zeroinitializer
+@stdlib.math.inv_sqrt2 = global i64 zeroinitializer
+@stdlib.math.inf = global i64 zeroinitializer
+@stdlib.math.neg_zero = global i64 zeroinitializer
+@stdlib.math.two52_bits = private constant i64 4841369599423283200
+@stdlib.math.two63 = global i64 zeroinitializer
+@stdlib.math.atan_hi0 = global i64 zeroinitializer
+@stdlib.math.atan_hi1 = global i64 zeroinitializer
+@stdlib.math.atan_hi2 = global i64 zeroinitializer
+@stdlib.math.atan_hi3 = global i64 zeroinitializer
+@stdlib.math.atan_lo0 = global i64 zeroinitializer
+@stdlib.math.atan_lo1 = global i64 zeroinitializer
+@stdlib.math.atan_lo2 = global i64 zeroinitializer
+@stdlib.math.atan_lo3 = global i64 zeroinitializer
+@stdlib.math.atan_t0 = global i64 zeroinitializer
+@stdlib.math.atan_t1 = global i64 zeroinitializer
+@stdlib.math.atan_t2 = global i64 zeroinitializer
+@stdlib.math.atan_t3 = global i64 zeroinitializer
+@stdlib.math.atan_t4 = global i64 zeroinitializer
+@stdlib.math.atan_t5 = global i64 zeroinitializer
+@stdlib.math.atan_t6 = global i64 zeroinitializer
+@stdlib.math.atan_t7 = global i64 zeroinitializer
+@stdlib.math.atan_t8 = global i64 zeroinitializer
+@stdlib.math.atan_t9 = global i64 zeroinitializer
+@stdlib.math.atan_t10 = global i64 zeroinitializer
+@stdlib.math.atan_huge = global i64 zeroinitializer
+@stdlib.math.atan_tiny = global i64 zeroinitializer
+@stdlib.math.pi_o_4 = global i64 zeroinitializer
+@stdlib.math.three_pi_o_4 = global i64 zeroinitializer
+@stdlib.math.pi_lo = global i64 zeroinitializer
 @examples.existential_shapes.scene = global i64 zeroinitializer
 
 define i64 @list_each_go(i64 %p$f$in, i64 %p$xs$in) {
@@ -229,6 +288,15 @@ entry:
   ret i64 %t$0
 }
 
+define i64 @stdlib.math.sq(i64 %p$v) {
+entry:
+  %t$0$la = bitcast i64 %p$v to double
+  %t$0$lb = bitcast i64 %p$v to double
+  %t$0$fr = fmul double %t$0$la, %t$0$lb
+  %t$0 = bitcast double %t$0$fr to i64
+  ret i64 %t$0
+}
+
 define i64 @examples.existential_shapes.describe(i64 %p$d) {
 entry:
   br label %arm_0_0
@@ -242,73 +310,72 @@ arm_0_0:
   %t$4$fptr = inttoptr i64 %p$d to ptr
   %t$4$fgep = getelementptr inbounds i64, ptr %t$4$fptr, i64 2
   %t$4 = load i64, ptr %t$4$fgep
-  %t$17 = alloca i64
-  store i64 %t$2, ptr %t$17
-  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  %t$19 = alloca i64
-  store i64 %t$3, ptr %t$19
-  %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$21 = alloca i64
-  store i64 %t$4, ptr %t$21
-  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
+  %t$16 = alloca i64
+  store i64 %t$2, ptr %t$16
+  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
+  %t$18 = alloca i64
+  store i64 %t$3, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
+  %t$20 = alloca i64
+  store i64 %t$4, ptr %t$20
+  %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
   %t$5 = call i64 @__cm_examples.existential_shapes.Shape_name(i64 %t$2, i64 %t$3, i64 %t$4)
   %t$6 = call i64 @__tc_ToString_String_to_string(i64 %t$5)
   %t$7 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
-  %t$23 = alloca i64
-  store i64 %t$6, ptr %t$23
-  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
-  %t$25 = alloca i64
-  store i64 %t$8, ptr %t$25
-  %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
+  %t$22 = alloca i64
+  store i64 %t$6, ptr %t$22
+  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
+  %t$24 = alloca i64
+  store i64 %t$8, ptr %t$24
+  %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
   %t$9 = call i64 @__cm_examples.existential_shapes.Shape_area(i64 %t$2, i64 %t$3, i64 %t$4)
   %t$10 = call i64 @__tc_ToString_Double_to_string(i64 %t$9)
-  %t$11 = call i64 @__tc_ToString_String_to_string(i64 %t$10)
-  %t$27 = alloca i64
-  store i64 %t$11, ptr %t$27
-  %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
-  %t$12 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$29 = alloca i64
-  store i64 %t$12, ptr %t$29
-  %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
+  %t$26 = alloca i64
+  store i64 %t$10, ptr %t$26
+  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
+  %t$11 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$28 = alloca i64
+  store i64 %t$11, ptr %t$28
+  %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
+  %t$12 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$12$ptr = inttoptr i64 %t$12 to ptr
+  %t$12$f0 = getelementptr i64, ptr %t$12$ptr, i64 0
+  store i64 %t$10, ptr %t$12$f0
+  %t$12$f1 = getelementptr i64, ptr %t$12$ptr, i64 1
+  store i64 %t$11, ptr %t$12$f1
+  %t$30 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$31 = alloca i64
+  store i64 %t$12, ptr %t$31
+  %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
   %t$13 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$13$ptr = inttoptr i64 %t$13 to ptr
   %t$13$f0 = getelementptr i64, ptr %t$13$ptr, i64 0
-  store i64 %t$11, ptr %t$13$f0
+  store i64 %t$8, ptr %t$13$f0
   %t$13$f1 = getelementptr i64, ptr %t$13$ptr, i64 1
   store i64 %t$12, ptr %t$13$f1
-  %t$31 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$32 = alloca i64
-  store i64 %t$13, ptr %t$32
-  %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
+  %t$33 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$34 = alloca i64
+  store i64 %t$13, ptr %t$34
+  %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
   %t$14 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$14$ptr = inttoptr i64 %t$14 to ptr
   %t$14$f0 = getelementptr i64, ptr %t$14$ptr, i64 0
-  store i64 %t$8, ptr %t$14$f0
+  store i64 %t$6, ptr %t$14$f0
   %t$14$f1 = getelementptr i64, ptr %t$14$ptr, i64 1
   store i64 %t$13, ptr %t$14$f1
-  %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$35 = alloca i64
-  store i64 %t$14, ptr %t$35
-  %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
-  %t$15 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$15$ptr = inttoptr i64 %t$15 to ptr
-  %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
-  store i64 %t$6, ptr %t$15$f0
-  %t$15$f1 = getelementptr i64, ptr %t$15$ptr, i64 1
-  store i64 %t$14, ptr %t$15$f1
-  %t$37 = call i64 @sprout_gc_pop_roots(i64 5)
-  %t$38 = alloca i64
-  store i64 %t$15, ptr %t$38
-  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
-  %t$16 = call i64 @string_concat_many(i64 %t$15)
-  %t$40 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$36 = call i64 @sprout_gc_pop_roots(i64 5)
+  %t$37 = alloca i64
+  store i64 %t$14, ptr %t$37
+  %t$38 = call i64 @sprout_gc_push_i64_root(ptr %t$37)
+  %t$15 = call i64 @string_concat_many(i64 %t$14)
+  %t$39 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
   unreachable
 join_0:
-  %t$1 = phi i64 [%t$16, %arm_0_0]
+  %t$1 = phi i64 [%t$15, %arm_0_0]
   ret i64 %t$1
 }
 
@@ -376,7 +443,7 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$s to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = load i64, ptr @examples.existential_shapes.pi
+  %t$3 = load i64, ptr @stdlib.math.pi
   %t$4$fr = sitofp i64 %t$2 to double
   %t$4 = bitcast double %t$4$fr to i64
   %t$5$la = bitcast i64 %t$3 to double
@@ -513,109 +580,313 @@ entry:
   call i64 @sprout_gc_register_i64_root(ptr @list_builder_empty)
   %t$1 = bitcast double 10000000000000000000000.0 to i64
   store i64 %t$1, ptr @pow10_exact_unit
-  %t$2 = bitcast double 3.14159265358979 to i64
-  store i64 %t$2, ptr @examples.existential_shapes.pi
-  %t$3 = add i64 0, 2
-  %t$4 = call i64 @sprout_alloc_obj(i64 19, i64 1)
-  %t$4$ptr = inttoptr i64 %t$4 to ptr
-  %t$4$f0 = getelementptr i64, ptr %t$4$ptr, i64 0
-  store i64 %t$3, ptr %t$4$f0
-  %t$5 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_1, i64 8) to i64
-  %t$6 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_2, i64 8) to i64
-  %t$23 = alloca i64
-  store i64 %t$4, ptr %t$23
-  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
-  %t$7 = call i64 @sprout_alloc_obj(i64 22, i64 3)
-  %t$7$ptr = inttoptr i64 %t$7 to ptr
-  %t$7$f0 = getelementptr i64, ptr %t$7$ptr, i64 0
-  store i64 %t$4, ptr %t$7$f0
-  %t$7$f1 = getelementptr i64, ptr %t$7$ptr, i64 1
-  store i64 %t$5, ptr %t$7$f1
-  %t$7$f2 = getelementptr i64, ptr %t$7$ptr, i64 2
-  store i64 %t$6, ptr %t$7$f2
-  %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$8 = add i64 0, 3
-  %t$9 = add i64 0, 4
-  %t$26 = alloca i64
-  store i64 %t$7, ptr %t$26
-  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
-  %t$10 = call i64 @sprout_alloc_obj(i64 20, i64 2)
-  %t$10$ptr = inttoptr i64 %t$10 to ptr
-  %t$10$f0 = getelementptr i64, ptr %t$10$ptr, i64 0
-  store i64 %t$8, ptr %t$10$f0
-  %t$10$f1 = getelementptr i64, ptr %t$10$ptr, i64 1
-  store i64 %t$9, ptr %t$10$f1
-  %t$11 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_3, i64 8) to i64
-  %t$12 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_4, i64 8) to i64
-  %t$28 = alloca i64
-  store i64 %t$10, ptr %t$28
-  %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
-  %t$13 = call i64 @sprout_alloc_obj(i64 22, i64 3)
-  %t$13$ptr = inttoptr i64 %t$13 to ptr
-  %t$13$f0 = getelementptr i64, ptr %t$13$ptr, i64 0
-  store i64 %t$10, ptr %t$13$f0
-  %t$13$f1 = getelementptr i64, ptr %t$13$ptr, i64 1
-  store i64 %t$11, ptr %t$13$f1
-  %t$13$f2 = getelementptr i64, ptr %t$13$ptr, i64 2
-  store i64 %t$12, ptr %t$13$f2
-  %t$30 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$14 = add i64 0, 5
-  %t$31 = alloca i64
-  store i64 %t$13, ptr %t$31
-  %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$15 = call i64 @sprout_alloc_obj(i64 21, i64 1)
-  %t$15$ptr = inttoptr i64 %t$15 to ptr
-  %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
-  store i64 %t$14, ptr %t$15$f0
-  %t$16 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_5, i64 8) to i64
-  %t$17 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_6, i64 8) to i64
-  %t$33 = alloca i64
-  store i64 %t$15, ptr %t$33
-  %t$34 = call i64 @sprout_gc_push_i64_root(ptr %t$33)
-  %t$18 = call i64 @sprout_alloc_obj(i64 22, i64 3)
-  %t$18$ptr = inttoptr i64 %t$18 to ptr
-  %t$18$f0 = getelementptr i64, ptr %t$18$ptr, i64 0
-  store i64 %t$15, ptr %t$18$f0
-  %t$18$f1 = getelementptr i64, ptr %t$18$ptr, i64 1
-  store i64 %t$16, ptr %t$18$f1
-  %t$18$f2 = getelementptr i64, ptr %t$18$ptr, i64 2
-  store i64 %t$17, ptr %t$18$f2
-  %t$35 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$36 = alloca i64
-  store i64 %t$18, ptr %t$36
-  %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
-  %t$19 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$38 = alloca i64
-  store i64 %t$19, ptr %t$38
-  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
-  %t$20 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$20$ptr = inttoptr i64 %t$20 to ptr
-  %t$20$f0 = getelementptr i64, ptr %t$20$ptr, i64 0
-  store i64 %t$18, ptr %t$20$f0
-  %t$20$f1 = getelementptr i64, ptr %t$20$ptr, i64 1
-  store i64 %t$19, ptr %t$20$f1
-  %t$40 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$41 = alloca i64
-  store i64 %t$20, ptr %t$41
-  %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)
-  %t$21 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$21$ptr = inttoptr i64 %t$21 to ptr
-  %t$21$f0 = getelementptr i64, ptr %t$21$ptr, i64 0
-  store i64 %t$13, ptr %t$21$f0
-  %t$21$f1 = getelementptr i64, ptr %t$21$ptr, i64 1
-  store i64 %t$20, ptr %t$21$f1
-  %t$43 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$44 = alloca i64
-  store i64 %t$21, ptr %t$44
-  %t$45 = call i64 @sprout_gc_push_i64_root(ptr %t$44)
-  %t$22 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$22$ptr = inttoptr i64 %t$22 to ptr
-  %t$22$f0 = getelementptr i64, ptr %t$22$ptr, i64 0
-  store i64 %t$7, ptr %t$22$f0
-  %t$22$f1 = getelementptr i64, ptr %t$22$ptr, i64 1
-  store i64 %t$21, ptr %t$22$f1
-  %t$46 = call i64 @sprout_gc_pop_roots(i64 2)
-  store i64 %t$22, ptr @examples.existential_shapes.scene
+  %t$2 = bitcast double 3.141592653589793 to i64
+  store i64 %t$2, ptr @stdlib.math.pi
+  %t$3 = bitcast double 6.283185307179586 to i64
+  store i64 %t$3, ptr @stdlib.math.two_pi
+  %t$4 = bitcast double 1.5707963267948966 to i64
+  store i64 %t$4, ptr @stdlib.math.half_pi
+  %t$5 = bitcast double 4503599627370496.0 to i64
+  store i64 %t$5, ptr @stdlib.math.two52
+  %t$6 = bitcast double 256.0 to i64
+  store i64 %t$6, ptr @stdlib.math.two8
+  %t$7 = bitcast double 4096.0 to i64
+  store i64 %t$7, ptr @stdlib.math.two12
+  %t$8 = load i64, ptr @stdlib.math.two8
+  %t$9 = call i64 @stdlib.math.sq(i64 %t$8)
+  store i64 %t$9, ptr @stdlib.math.two16
+  %t$10 = load i64, ptr @stdlib.math.two16
+  %t$11 = call i64 @stdlib.math.sq(i64 %t$10)
+  store i64 %t$11, ptr @stdlib.math.two32
+  %t$12 = load i64, ptr @stdlib.math.two32
+  %t$13 = load i64, ptr @stdlib.math.two16
+  %t$14$la = bitcast i64 %t$12 to double
+  %t$14$lb = bitcast i64 %t$13 to double
+  %t$14$fr = fmul double %t$14$la, %t$14$lb
+  %t$14 = bitcast double %t$14$fr to i64
+  store i64 %t$14, ptr @stdlib.math.two48
+  %t$15 = bitcast double 18014398509481984.0 to i64
+  store i64 %t$15, ptr @stdlib.math.two54
+  %t$16 = load i64, ptr @stdlib.math.two32
+  %t$17 = call i64 @stdlib.math.sq(i64 %t$16)
+  store i64 %t$17, ptr @stdlib.math.two64
+  %t$18 = load i64, ptr @stdlib.math.two64
+  %t$19 = call i64 @stdlib.math.sq(i64 %t$18)
+  store i64 %t$19, ptr @stdlib.math.two128
+  %t$20 = load i64, ptr @stdlib.math.two128
+  %t$21 = call i64 @stdlib.math.sq(i64 %t$20)
+  store i64 %t$21, ptr @stdlib.math.two256
+  %t$22 = load i64, ptr @stdlib.math.two256
+  %t$23 = load i64, ptr @stdlib.math.two128
+  %t$24$la = bitcast i64 %t$22 to double
+  %t$24$lb = bitcast i64 %t$23 to double
+  %t$24$fr = fmul double %t$24$la, %t$24$lb
+  %t$24 = bitcast double %t$24$fr to i64
+  store i64 %t$24, ptr @stdlib.math.two384
+  %t$25 = load i64, ptr @stdlib.math.two256
+  %t$26 = call i64 @stdlib.math.sq(i64 %t$25)
+  store i64 %t$26, ptr @stdlib.math.two512
+  %t$27 = bitcast double 1.0 to i64
+  %t$28 = load i64, ptr @stdlib.math.two8
+  %t$29$la = bitcast i64 %t$27 to double
+  %t$29$lb = bitcast i64 %t$28 to double
+  %t$29$fr = fdiv double %t$29$la, %t$29$lb
+  %t$29 = bitcast double %t$29$fr to i64
+  store i64 %t$29, ptr @stdlib.math.inv_two8
+  %t$30 = bitcast double 1.0 to i64
+  %t$31 = load i64, ptr @stdlib.math.two12
+  %t$32$la = bitcast i64 %t$30 to double
+  %t$32$lb = bitcast i64 %t$31 to double
+  %t$32$fr = fdiv double %t$32$la, %t$32$lb
+  %t$32 = bitcast double %t$32$fr to i64
+  store i64 %t$32, ptr @stdlib.math.inv_two12
+  %t$33 = bitcast double 1.0 to i64
+  %t$34 = load i64, ptr @stdlib.math.two16
+  %t$35$la = bitcast i64 %t$33 to double
+  %t$35$lb = bitcast i64 %t$34 to double
+  %t$35$fr = fdiv double %t$35$la, %t$35$lb
+  %t$35 = bitcast double %t$35$fr to i64
+  store i64 %t$35, ptr @stdlib.math.inv_two16
+  %t$36 = bitcast double 1.0 to i64
+  %t$37 = load i64, ptr @stdlib.math.two48
+  %t$38$la = bitcast i64 %t$36 to double
+  %t$38$lb = bitcast i64 %t$37 to double
+  %t$38$fr = fdiv double %t$38$la, %t$38$lb
+  %t$38 = bitcast double %t$38$fr to i64
+  store i64 %t$38, ptr @stdlib.math.inv_two48
+  %t$39 = bitcast double 1.0 to i64
+  %t$40 = load i64, ptr @stdlib.math.two64
+  %t$41$la = bitcast i64 %t$39 to double
+  %t$41$lb = bitcast i64 %t$40 to double
+  %t$41$fr = fdiv double %t$41$la, %t$41$lb
+  %t$41 = bitcast double %t$41$fr to i64
+  store i64 %t$41, ptr @stdlib.math.inv_two64
+  %t$42 = bitcast double 1.0 to i64
+  %t$43 = load i64, ptr @stdlib.math.two128
+  %t$44$la = bitcast i64 %t$42 to double
+  %t$44$lb = bitcast i64 %t$43 to double
+  %t$44$fr = fdiv double %t$44$la, %t$44$lb
+  %t$44 = bitcast double %t$44$fr to i64
+  store i64 %t$44, ptr @stdlib.math.inv_two128
+  %t$45 = bitcast double 1.0 to i64
+  %t$46 = load i64, ptr @stdlib.math.two384
+  %t$47$la = bitcast i64 %t$45 to double
+  %t$47$lb = bitcast i64 %t$46 to double
+  %t$47$fr = fdiv double %t$47$la, %t$47$lb
+  %t$47 = bitcast double %t$47$fr to i64
+  store i64 %t$47, ptr @stdlib.math.inv_two384
+  %t$48 = bitcast double 1.0 to i64
+  %t$49 = load i64, ptr @stdlib.math.two512
+  %t$50$la = bitcast i64 %t$48 to double
+  %t$50$lb = bitcast i64 %t$49 to double
+  %t$50$fr = fdiv double %t$50$la, %t$50$lb
+  %t$50 = bitcast double %t$50$fr to i64
+  store i64 %t$50, ptr @stdlib.math.inv_two512
+  %t$51 = bitcast double 0.0 to i64
+  %t$52 = bitcast double 0.0 to i64
+  %t$53$la = bitcast i64 %t$51 to double
+  %t$53$lb = bitcast i64 %t$52 to double
+  %t$53$fr = fdiv double %t$53$la, %t$53$lb
+  %t$53 = bitcast double %t$53$fr to i64
+  store i64 %t$53, ptr @stdlib.math.nan
+  %t$54 = bitcast double 0.6931471805599453 to i64
+  store i64 %t$54, ptr @stdlib.math.ln2
+  %t$55 = bitcast double 2.302585092994046 to i64
+  store i64 %t$55, ptr @stdlib.math.ln10
+  %t$56 = bitcast double 1.4426950408889634 to i64
+  store i64 %t$56, ptr @stdlib.math.inv_ln2
+  %t$57 = bitcast double 1.4142135623730951 to i64
+  store i64 %t$57, ptr @stdlib.math.sqrt2
+  %t$58 = bitcast double 0.7071067811865476 to i64
+  store i64 %t$58, ptr @stdlib.math.inv_sqrt2
+  %t$59 = bitcast double 1.0 to i64
+  %t$60 = bitcast double 0.0 to i64
+  %t$61$la = bitcast i64 %t$59 to double
+  %t$61$lb = bitcast i64 %t$60 to double
+  %t$61$fr = fdiv double %t$61$la, %t$61$lb
+  %t$61 = bitcast double %t$61$fr to i64
+  store i64 %t$61, ptr @stdlib.math.inf
+  %t$62 = bitcast double 0.0 to i64
+  %t$63$fa = bitcast i64 %t$62 to double
+  %t$63$fr = fneg double %t$63$fa
+  %t$63 = bitcast double %t$63$fr to i64
+  store i64 %t$63, ptr @stdlib.math.neg_zero
+  %t$64 = load i64, ptr @stdlib.math.two64
+  %t$65 = bitcast double 2.0 to i64
+  %t$66$la = bitcast i64 %t$64 to double
+  %t$66$lb = bitcast i64 %t$65 to double
+  %t$66$fr = fdiv double %t$66$la, %t$66$lb
+  %t$66 = bitcast double %t$66$fr to i64
+  store i64 %t$66, ptr @stdlib.math.two63
+  %t$67 = bitcast double 0.463647609000806093515 to i64
+  store i64 %t$67, ptr @stdlib.math.atan_hi0
+  %t$68 = bitcast double 0.785398163397448278999 to i64
+  store i64 %t$68, ptr @stdlib.math.atan_hi1
+  %t$69 = bitcast double 0.982793723247329054082 to i64
+  store i64 %t$69, ptr @stdlib.math.atan_hi2
+  %t$70 = bitcast double 1.57079632679489655800 to i64
+  store i64 %t$70, ptr @stdlib.math.atan_hi3
+  %t$71 = bitcast double 0.0000000000000000226987774529616870924 to i64
+  store i64 %t$71, ptr @stdlib.math.atan_lo0
+  %t$72 = bitcast double 0.0000000000000000306161699786838301793 to i64
+  store i64 %t$72, ptr @stdlib.math.atan_lo1
+  %t$73 = bitcast double 0.0000000000000000139033110312309984516 to i64
+  store i64 %t$73, ptr @stdlib.math.atan_lo2
+  %t$74 = bitcast double 0.0000000000000000612323399573676603587 to i64
+  store i64 %t$74, ptr @stdlib.math.atan_lo3
+  %t$75 = bitcast double 0.333333333333329318027 to i64
+  store i64 %t$75, ptr @stdlib.math.atan_t0
+  %t$76 = bitcast double 0.199999999998764832476 to i64
+  %t$77$fa = bitcast i64 %t$76 to double
+  %t$77$fr = fneg double %t$77$fa
+  %t$77 = bitcast double %t$77$fr to i64
+  store i64 %t$77, ptr @stdlib.math.atan_t1
+  %t$78 = bitcast double 0.142857142725034663711 to i64
+  store i64 %t$78, ptr @stdlib.math.atan_t2
+  %t$79 = bitcast double 0.111111104054623557880 to i64
+  %t$80$fa = bitcast i64 %t$79 to double
+  %t$80$fr = fneg double %t$80$fa
+  %t$80 = bitcast double %t$80$fr to i64
+  store i64 %t$80, ptr @stdlib.math.atan_t3
+  %t$81 = bitcast double 0.0909088713343650656196 to i64
+  store i64 %t$81, ptr @stdlib.math.atan_t4
+  %t$82 = bitcast double 0.0769187620504482999495 to i64
+  %t$83$fa = bitcast i64 %t$82 to double
+  %t$83$fr = fneg double %t$83$fa
+  %t$83 = bitcast double %t$83$fr to i64
+  store i64 %t$83, ptr @stdlib.math.atan_t5
+  %t$84 = bitcast double 0.0666107313738753120669 to i64
+  store i64 %t$84, ptr @stdlib.math.atan_t6
+  %t$85 = bitcast double 0.0583357013379057348645 to i64
+  %t$86$fa = bitcast i64 %t$85 to double
+  %t$86$fr = fneg double %t$86$fa
+  %t$86 = bitcast double %t$86$fr to i64
+  store i64 %t$86, ptr @stdlib.math.atan_t7
+  %t$87 = bitcast double 0.0497687799461593236017 to i64
+  store i64 %t$87, ptr @stdlib.math.atan_t8
+  %t$88 = bitcast double 0.0365315727442169155270 to i64
+  %t$89$fa = bitcast i64 %t$88 to double
+  %t$89$fr = fneg double %t$89$fa
+  %t$89 = bitcast double %t$89$fr to i64
+  store i64 %t$89, ptr @stdlib.math.atan_t9
+  %t$90 = bitcast double 0.0162858201153657823623 to i64
+  store i64 %t$90, ptr @stdlib.math.atan_t10
+  %t$91 = bitcast double 73786976294838206464.0 to i64
+  store i64 %t$91, ptr @stdlib.math.atan_huge
+  %t$92 = bitcast double 0.000000007450580596923828125 to i64
+  store i64 %t$92, ptr @stdlib.math.atan_tiny
+  %t$93 = bitcast double 0.78539816339744827900 to i64
+  store i64 %t$93, ptr @stdlib.math.pi_o_4
+  %t$94 = bitcast double 3.0 to i64
+  %t$95 = load i64, ptr @stdlib.math.pi_o_4
+  %t$96$la = bitcast i64 %t$94 to double
+  %t$96$lb = bitcast i64 %t$95 to double
+  %t$96$fr = fmul double %t$96$la, %t$96$lb
+  %t$96 = bitcast double %t$96$fr to i64
+  store i64 %t$96, ptr @stdlib.math.three_pi_o_4
+  %t$97 = bitcast double 0.00000000000000012246467991473531772 to i64
+  store i64 %t$97, ptr @stdlib.math.pi_lo
+  %t$98 = add i64 0, 2
+  %t$99 = call i64 @sprout_alloc_obj(i64 19, i64 1)
+  %t$99$ptr = inttoptr i64 %t$99 to ptr
+  %t$99$f0 = getelementptr i64, ptr %t$99$ptr, i64 0
+  store i64 %t$98, ptr %t$99$f0
+  %t$100 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_1, i64 8) to i64
+  %t$101 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_2, i64 8) to i64
+  %t$118 = alloca i64
+  store i64 %t$99, ptr %t$118
+  %t$119 = call i64 @sprout_gc_push_i64_root(ptr %t$118)
+  %t$102 = call i64 @sprout_alloc_obj(i64 22, i64 3)
+  %t$102$ptr = inttoptr i64 %t$102 to ptr
+  %t$102$f0 = getelementptr i64, ptr %t$102$ptr, i64 0
+  store i64 %t$99, ptr %t$102$f0
+  %t$102$f1 = getelementptr i64, ptr %t$102$ptr, i64 1
+  store i64 %t$100, ptr %t$102$f1
+  %t$102$f2 = getelementptr i64, ptr %t$102$ptr, i64 2
+  store i64 %t$101, ptr %t$102$f2
+  %t$120 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$103 = add i64 0, 3
+  %t$104 = add i64 0, 4
+  %t$121 = alloca i64
+  store i64 %t$102, ptr %t$121
+  %t$122 = call i64 @sprout_gc_push_i64_root(ptr %t$121)
+  %t$105 = call i64 @sprout_alloc_obj(i64 20, i64 2)
+  %t$105$ptr = inttoptr i64 %t$105 to ptr
+  %t$105$f0 = getelementptr i64, ptr %t$105$ptr, i64 0
+  store i64 %t$103, ptr %t$105$f0
+  %t$105$f1 = getelementptr i64, ptr %t$105$ptr, i64 1
+  store i64 %t$104, ptr %t$105$f1
+  %t$106 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_3, i64 8) to i64
+  %t$107 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_4, i64 8) to i64
+  %t$123 = alloca i64
+  store i64 %t$105, ptr %t$123
+  %t$124 = call i64 @sprout_gc_push_i64_root(ptr %t$123)
+  %t$108 = call i64 @sprout_alloc_obj(i64 22, i64 3)
+  %t$108$ptr = inttoptr i64 %t$108 to ptr
+  %t$108$f0 = getelementptr i64, ptr %t$108$ptr, i64 0
+  store i64 %t$105, ptr %t$108$f0
+  %t$108$f1 = getelementptr i64, ptr %t$108$ptr, i64 1
+  store i64 %t$106, ptr %t$108$f1
+  %t$108$f2 = getelementptr i64, ptr %t$108$ptr, i64 2
+  store i64 %t$107, ptr %t$108$f2
+  %t$125 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$109 = add i64 0, 5
+  %t$126 = alloca i64
+  store i64 %t$108, ptr %t$126
+  %t$127 = call i64 @sprout_gc_push_i64_root(ptr %t$126)
+  %t$110 = call i64 @sprout_alloc_obj(i64 21, i64 1)
+  %t$110$ptr = inttoptr i64 %t$110 to ptr
+  %t$110$f0 = getelementptr i64, ptr %t$110$ptr, i64 0
+  store i64 %t$109, ptr %t$110$f0
+  %t$111 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_5, i64 8) to i64
+  %t$112 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_6, i64 8) to i64
+  %t$128 = alloca i64
+  store i64 %t$110, ptr %t$128
+  %t$129 = call i64 @sprout_gc_push_i64_root(ptr %t$128)
+  %t$113 = call i64 @sprout_alloc_obj(i64 22, i64 3)
+  %t$113$ptr = inttoptr i64 %t$113 to ptr
+  %t$113$f0 = getelementptr i64, ptr %t$113$ptr, i64 0
+  store i64 %t$110, ptr %t$113$f0
+  %t$113$f1 = getelementptr i64, ptr %t$113$ptr, i64 1
+  store i64 %t$111, ptr %t$113$f1
+  %t$113$f2 = getelementptr i64, ptr %t$113$ptr, i64 2
+  store i64 %t$112, ptr %t$113$f2
+  %t$130 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$131 = alloca i64
+  store i64 %t$113, ptr %t$131
+  %t$132 = call i64 @sprout_gc_push_i64_root(ptr %t$131)
+  %t$114 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$133 = alloca i64
+  store i64 %t$114, ptr %t$133
+  %t$134 = call i64 @sprout_gc_push_i64_root(ptr %t$133)
+  %t$115 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$115$ptr = inttoptr i64 %t$115 to ptr
+  %t$115$f0 = getelementptr i64, ptr %t$115$ptr, i64 0
+  store i64 %t$113, ptr %t$115$f0
+  %t$115$f1 = getelementptr i64, ptr %t$115$ptr, i64 1
+  store i64 %t$114, ptr %t$115$f1
+  %t$135 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$136 = alloca i64
+  store i64 %t$115, ptr %t$136
+  %t$137 = call i64 @sprout_gc_push_i64_root(ptr %t$136)
+  %t$116 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$116$ptr = inttoptr i64 %t$116 to ptr
+  %t$116$f0 = getelementptr i64, ptr %t$116$ptr, i64 0
+  store i64 %t$108, ptr %t$116$f0
+  %t$116$f1 = getelementptr i64, ptr %t$116$ptr, i64 1
+  store i64 %t$115, ptr %t$116$f1
+  %t$138 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$139 = alloca i64
+  store i64 %t$116, ptr %t$139
+  %t$140 = call i64 @sprout_gc_push_i64_root(ptr %t$139)
+  %t$117 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$117$ptr = inttoptr i64 %t$117 to ptr
+  %t$117$f0 = getelementptr i64, ptr %t$117$ptr, i64 0
+  store i64 %t$102, ptr %t$117$f0
+  %t$117$f1 = getelementptr i64, ptr %t$117$ptr, i64 1
+  store i64 %t$116, ptr %t$117$f1
+  %t$141 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$117, ptr @examples.existential_shapes.scene
   call i64 @sprout_gc_register_i64_root(ptr @examples.existential_shapes.scene)
   ret void
 }

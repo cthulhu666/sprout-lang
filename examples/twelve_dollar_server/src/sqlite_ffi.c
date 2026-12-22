@@ -11,7 +11,7 @@
  * value the shim builds is a column's text as a `String`, through the
  * runtime's exported `str_concat` builtin. Other text crosses back one byte per
  * call and is assembled in Sprout. See docs/sqlite-driver-mvp.md, "FFI
- * boundary".
+ * boundary", in the sprout-sqlite repository.
  *
  * Every name is prefixed `sqlite_ffi_`: an extern that collides with a runtime
  * symbol has its declare silently dropped by the compiler.

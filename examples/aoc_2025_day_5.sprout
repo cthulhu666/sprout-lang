@@ -7,6 +7,11 @@ import stdlib.math.int (max, min)
 # Advent of Code 2025 Day 5: Cafeteria
 # part1 counts how many available ingredient IDs are fresh.
 # part2 counts how many total ingredient IDs are covered by the fresh ranges.
+#
+# Sample answers: Answers(3, 14).
+#
+# Run, with the puzzle input on stdin:
+#   mise exec -- just run examples/aoc_2025_day_5.sprout < input.txt
 
 export type Answers (..) deriving (ToString) =
   | Answers Int Int

@@ -55,7 +55,7 @@ fn health(cfg: Config, db: borrowing SqliteDb) -> Response !{IO} =
   | Ok _ ->
       do
         now <- time.now_micros()
-        Response(status = 200, body = `{"status":"ok","db":"ok","uptime_s":${to_string((now - cfg.started_us) / 1000000)}}`)
+        Response(status = 200, body = `{"status":"ok","db":"ok","uptime_s":${(now - cfg.started_us) / 1000000}}`)
   | Err err ->
       Response(status = 503, body = `{"status":"degraded","db":"unreachable","error":${quoted(sqlite_error_message(err))}}`)
 
@@ -105,7 +105,7 @@ fn like_post(db: borrowing SqliteDb, who: Claims, raw_id: String) -> Response !{
      | Err err -> internal(err)
 
 fn liked(already: Bool, id: Int) -> String =
-  `{"liked":true,"already_liked":${if already then "true" else "false"},"post_id":${to_string(id)}}`
+  `{"liked":true,"already_liked":${if already then "true" else "false"},"post_id":${id}}`
 
 # Auth before anything else on authenticated routes, so a bad id behind a
 # missing token is still a 401.
@@ -153,8 +153,10 @@ fn parse_head(block: Bytes) -> Maybe Head =
       start = Head(method = method, path = without_query(target), auth = Nothing, content_length = 0, keep_alive = version == "HTTP/1.1")
   in Just(list_fold(fold_header, start, lines))
 
-# Idle keep-alive connections stay open past nginx's 60 s upstream timeout;
-# a request that has started must finish within 10 s.
+# Idle keep-alive connections stay open past nginx's 60 s upstream timeout. Once a
+# request has started, each read waits at most `request_ms`; the timer restarts at
+# every read, so it bounds a stall, not the request's total time. A response write
+# has `request_ms` in total.
 let idle_ms: Int = 75000
 let request_ms: Int = 10000
 let max_head: Int = 16384
@@ -250,9 +252,7 @@ fn require_secret(secret: String) -> Result String String =
   if string.is_empty(secret) then Err("JWT_SECRET is not set") else Ok(secret)
 
 fn parse_port(text: String) -> Result String Int =
-  match parse_int(text) with
-  | Just port -> Ok(port)
-  | Nothing -> Err(`PORT is not a number: ${text}`)
+  result_from_maybe(`PORT is not a number: ${text}`, parse_int(text))
 
 fn settings() -> Result String (String, String, String, Int) !{IO} =
   do

@@ -23,7 +23,7 @@ fn wait_of(i: Int, stack: List Int) -> Int =
   | [j | _] -> j - i
 
 fn check(name: String, got: List Int, want: List Int) -> Unit !{IO} =
-  print(`${name}: got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
+  print(`${name}: got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

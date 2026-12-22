@@ -125,7 +125,7 @@ a negative shift count (`:1633`), and both are that same case — no answer exis
 range is not that case.** An empty interval is mathematically well-defined; `[5,1] = ∅` **is** the
 total answer, so the convention says return it.
 
-`examples/aoc_2025_day_5.sprout:24-27` builds ranges straight from parsed input, so a trap would turn
+`parse_range` in `examples/aoc_2025_day_5.sprout` builds ranges straight from parsed input, so a trap would turn
 one malformed input line into a crash — precisely the shape `guidelines.md:51` prohibits.
 
 Second, and decisively, **a trap does not fix the motivating bug.** The defect is
@@ -390,14 +390,7 @@ Two signature changes at the extern boundary, both in `stdlib/prelude.sprout`:
 Neither is polymorphic and neither participates in inference beyond ordinary call checking.
 
 **Accessors stay functions, and this is settled by evidence rather than preference.**
-`examples/aoc_2025_day_5.sprout:83` passes `range_start` first-class to `vec_sort_by`. A field read
-is not a value and Sprout has no field sections, so replacing accessors with documented field reads
-would break working code. `docs/style-guide-v0.md:282` also names `range_start(r)` as an
-exemplar of permitted data-first accessor ordering. See Appendix A for why a microbenchmark
-initially suggested otherwise and why that reading was wrong.
-
-**Accessors stay functions, and this is settled by evidence rather than preference.**
-`examples/aoc_2025_day_5.sprout:83` passes `range_start` first-class to `vec_sort_by`. A field read
+`examples/aoc_2025_day_5.sprout` passes `range_start` first-class to `sort_by`. A field read
 is not a value and Sprout has no field sections, so replacing accessors with documented field reads
 would break working code. `docs/style-guide-v0.md:282` also names `range_start(r)` as an
 exemplar of permitted data-first accessor ordering. See Appendix A for why a microbenchmark
@@ -583,7 +576,7 @@ accessor call; `IRGetField` is not a trigger at all.
 accessors *once per loop* (`prelude.sprout:109`) and then recurses on plain `Int`s. The only
 beneficiaries would be the bodies of `range_contains` and `range_count`. Reshaping the public
 accessor surface to chase a 12x figure that iteration never sees would have broken
-`aoc_2025_day_5.sprout:84` (§6) for no measurable gain in real code.
+the `sort_by(range_start, …)` call in `aoc_2025_day_5.sprout` (§6) for no measurable gain in real code.
 
 **Rejected as unsound:** adding `int_range_start`/`int_range_end` to `is_nonallocating_read`
 (`ir_rooting.sprout:45`) looked like a free win — both are provably non-allocating. But that

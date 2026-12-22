@@ -74,7 +74,8 @@ fn main() -> Unit !{IO} =
     print(c04)
     print(c45)
 
-    # Path compression: after find(0) the root chain 0->1->... is flattened
+    # Both finds reach the same root. Each find also rewrites the cells on its
+    # path to point straight at that root (path compression).
     r0 <- find(parent, 0)
     r3 <- find(parent, 3)
-    print(r0 == r3)  # true — same root confirms compression worked
+    print(r0 == r3)  # true — same root

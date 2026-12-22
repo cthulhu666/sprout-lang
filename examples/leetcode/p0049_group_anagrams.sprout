@@ -12,8 +12,7 @@ fn anagram_key(s: String) -> Vec Char =
   sort(string_chars(s))
 
 fn add_word(groups: Dict (Vec Char) (List String), w: String) -> Dict (Vec Char) (List String) =
-  let k = anagram_key(w)
-  in dict_set(k, Cons(w, dict_get_or(k, [], groups)), groups)
+  dict_update(anagram_key(w), \ws -> Just(Cons(w, maybe_with_default([], ws))), groups)
 
 # Group and member order are free, so sort both sides before comparing.
 fn canonical(gs: List (List String)) -> List (List String) =
@@ -22,7 +21,7 @@ fn canonical(gs: List (List String)) -> List (List String) =
 fn check(strs: List String, want: List (List String)) -> Unit !{IO} =
   let got = canonical(group_anagrams(strs))
       expected = canonical(want)
-  in print(`group_anagrams(${to_string(strs)}): got ${to_string(got)} want ${to_string(expected)} ${if got == expected then "OK" else "FAIL"}`)
+  in print(`group_anagrams(${strs}): got ${got} want ${expected} ${if got == expected then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

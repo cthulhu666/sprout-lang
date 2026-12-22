@@ -36,9 +36,9 @@ fn run(w: Widget, n: Int) -> String =
 fn step_n(step: s -> s, st: s, n: Int) -> s =
   if n <= 0 then st else step_n(step, step(st), n - 1)
 
-fn widgets() -> List Widget =
+let widgets: List Widget =
   [Widget (WidgetView(state = 0, step = count_up, render = show_count)),
    Widget(WidgetView(state = "", step = add_dot, render = show_buf))]
 
 fn main() -> Unit !{IO} =
-  list_each(\w -> print(run(w, 3)), widgets())
+  list_each(\w -> print(run(w, 3)), widgets)

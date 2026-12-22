@@ -77,7 +77,7 @@ declare void @ref_write(i64, i64)
 @.str.3 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"--- part 2: shared cell across recursion ---\00" }
 @.str.4 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 88, column 36)\00" }
 @.str.5 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"--- part 3: two cells, one traversal ---\00" }
-@.str.6 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 124, column 14)\00" }
+@.str.6 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 124, column 13)\00" }
 @.str.7 = private unnamed_addr constant { i64, [50 x i8] } { i64 802826, [50 x i8] c"--- part 4: Ref (List Int) as a mutable stack ---\00" }
 @.str.8 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 177, column 22)\00" }
 @.str.9 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"--- part 5: HM unification pattern ---\00" }

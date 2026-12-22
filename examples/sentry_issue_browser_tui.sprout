@@ -17,9 +17,9 @@ fn read_env_required(name: String) -> Result String String !{IO} =
 
 export fn load_config() -> Result String SentryConfig !{IO} =
   do
-    org <- read_env_required("SENTRY_ORG")
-    project <- read_env_required("SENTRY_PROJECT")
-    token <- read_env_required("SENTRY_TOKEN")
+    org <- try read_env_required("SENTRY_ORG")
+    project <- try read_env_required("SENTRY_PROJECT")
+    token <- try read_env_required("SENTRY_TOKEN")
     Ok(SentryConfig(org, project, token))
 
 fn format_issue_row(summary: IssueSummary) -> String =
@@ -54,21 +54,14 @@ fn render_status_line(status_line: String) -> String =
   if status_line == "" then ""
   else "\n" ++ status_line
 
-fn render_visible_issue_rows(index: Int, total: Int, issues: Vec IssueSummary, selected: Int, scroll: Int, window_size: Int) -> String =
-  if index >= total || index >= scroll + window_size then ""
-  else
-    match vec_get(index, issues) with
-    | Nothing -> ""
-    | Just summary ->
-        if index < scroll then
-          render_visible_issue_rows(index + 1, total, issues, selected, scroll, window_size)
-        else
-          if index + 1 >= total || index + 1 >= scroll + window_size then
-            if index == selected then format_selected_issue_row(summary) else format_issue_row(summary)
-          else
-            (if index == selected then format_selected_issue_row(summary) else format_issue_row(summary))
-            ++ "\n"
-            ++ render_visible_issue_rows(index + 1, total, issues, selected, scroll, window_size)
+fn format_row(index: Int, selected: Int, summary: IssueSummary) -> String =
+  if index == selected then format_selected_issue_row(summary) else format_issue_row(summary)
+
+# The window of `window_size` rows starting at `scroll`, one per line.
+fn render_visible_issue_rows(issues: Vec IssueSummary, selected: Int, scroll: Int, window_size: Int) -> String =
+  let window = vec_slice(scroll, window_size, issues)
+      indexes = [scroll + k for k in 0..(window_size - 1)]
+  in strlib.join("\n", [format_row(i, selected, summary) for (i, summary) in zip(indexes, vec_to_list(window))])
 
 fn render_issue_browser(issues: Vec IssueSummary, selected: Int, scroll: Int, status_line: String) -> String =
   if vec_length(issues) == 0 then
@@ -77,7 +70,7 @@ fn render_issue_browser(issues: Vec IssueSummary, selected: Int, scroll: Int, st
     "Sentry issues  "
     ++ issue_count_text(issues)
     ++ "\n"
-    ++ render_visible_issue_rows(0, vec_length(issues), issues, selected, scroll, visible_window_size)
+    ++ render_visible_issue_rows(issues, selected, scroll, visible_window_size)
     ++ "\n\n"
     ++ help_text
     ++ render_status_line(status_line)

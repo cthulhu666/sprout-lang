@@ -4,15 +4,13 @@ import stdlib.terminal as terminal
 
 # One-shot TCP echo server. Run and connect once to localhost:8081.
 #
-# Previously written on raw Int handles and `tcp_read`, both of which this example now avoids for
-# reasons worth stating, since an example is read as a recommendation:
+# The shape is deliberate, since an example is read as a recommendation:
 #
-#  * `tcp_read` is gone. It returned a String assembled from unvalidated socket bytes, which a String
-#    may not hold (docs/spec-v0.md §4, `String`), and it aborted the process on any socket error — so the
-#    smallest possible server could be killed by one client resetting a connection.
-#  * echoing needs no String at all. The payload goes straight back out, so Bytes in, Bytes out.
-#  * the linear TcpConnection/TcpListener API makes the release discipline a compile error rather than
-#    a convention: omit either `close` and this file does not compile.
+#  * the payload is Bytes, not a String: a String may not hold unvalidated socket bytes
+#    (docs/spec-v0.md §4, `String`), and echoing needs no String at all.
+#  * a socket error is an `Err` value the server reports, not a process abort.
+#  * the linear TcpConnection/TcpListener API makes the release discipline a compile error
+#    rather than a convention: omit either `close` and this file does not compile.
 
 fn echo(conn: consuming TcpConnection) -> Unit !{IO} =
   do

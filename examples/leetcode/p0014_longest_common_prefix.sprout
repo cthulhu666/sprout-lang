@@ -14,7 +14,7 @@ fn common_prefix(a: List Int, b: List Int) -> List Int =
 
 fn check(strs: List String, want: String) -> Unit !{IO} =
   let got = longest_common_prefix(strs)
-  in print(`longest_common_prefix(${to_string(strs)}): got "${got}" want "${want}" ${if got == want then "OK" else "FAIL"}`)
+  in print(`longest_common_prefix(${strs}): got "${got}" want "${want}" ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

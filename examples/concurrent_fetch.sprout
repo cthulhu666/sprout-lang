@@ -1,5 +1,4 @@
 import stdlib.task (Scope, with_scope, task_fork, task_await, task_sleep)
-import stdlib.string as string
 
 # Concurrency the way real programs use it: overlap latency. Three independent "requests"
 # run at once and the batch finishes in about as long as the SLOWEST one — not the sum of
@@ -14,22 +13,22 @@ import stdlib.string as string
 
 fn fetch(name: String, latency_ms: Int) -> String !{IO} =
   do
-    print(string.concat(name, " ...requesting"))
+    print(`${name} ...requesting`)
     task_sleep(latency_ms)  # stand-in for a network round-trip
-    print(string.concat(name, " ...done"))
-    string.concat(name, ": ok")
+    print(`${name} ...done`)
+    `${name}: ok`
 
 fn load_dashboard(s: Scope) -> String !{IO} =
   do
     users <- task_fork(s, \_ -> fetch("users", 30))
     prefs <- task_fork(s, \_ -> fetch("prefs", 50))
     inventory <- task_fork(s, \_ -> fetch("inventory", 20))
-    let ru = task_await(users)
-    let rp = task_await(prefs)
-    let ri = task_await(inventory)
-    string.concat(ru, string.concat(" | ", string.concat(rp, string.concat(" | ", ri))))
+    ru <- task_await(users)
+    rp <- task_await(prefs)
+    ri <- task_await(inventory)
+    `${ru} | ${rp} | ${ri}`
 
 fn main() -> Unit !{IO} =
   do
     summary <- with_scope(load_dashboard)
-    print(string.concat("dashboard loaded: ", summary))
+    print("dashboard loaded: " ++ summary)

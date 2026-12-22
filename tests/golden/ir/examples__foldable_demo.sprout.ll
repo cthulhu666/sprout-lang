@@ -408,16 +408,36 @@ join_1:
   ret i64 %t$2
 }
 
+define i64 @examples.foldable_demo.list_to_vec(i64 %p$xs) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$xs, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @foldable_to_vec$spec_List$Int(i64 %p$xs)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
+define i64 @examples.foldable_demo.vec_to_vec(i64 %p$xs) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$xs, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @foldable_to_vec$spec_Vec$Int(i64 %p$xs)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
 define i64 @__sprout_user_main() {
 entry:
   %t$0 = load i64, ptr @examples.foldable_demo.list_sample
-  %t$1$st = call i128 @examples.foldable_demo.list_to_vec$spec_List_worker(i64 %t$0)
+  %t$1$st = call i128 @examples.foldable_demo.list_to_vec_worker(i64 %t$0)
   %t$1 = trunc i128 %t$1$st to i64
   %t$1$hi = lshr i128 %t$1$st, 64
   %t$2 = trunc i128 %t$1$hi to i64
   %t$3 = call i64 @vec_length_argw(i64 %t$1, i64 %t$2)
   %t$4 = load i64, ptr @examples.foldable_demo.vec_sample
-  %t$5$st = call i128 @examples.foldable_demo.vec_to_vec$spec_Vec_worker(i64 %t$4)
+  %t$5$st = call i128 @examples.foldable_demo.vec_to_vec_worker(i64 %t$4)
   %t$5 = trunc i128 %t$5$st to i64
   %t$5$hi = lshr i128 %t$5$st, 64
   %t$6 = trunc i128 %t$5$hi to i64
@@ -434,26 +454,6 @@ ovfpanic_8:
 ovfok_8:
   %t$11 = call i64 @print$spec_Int(i64 %t$8)
   ret i64 %t$11
-}
-
-define i64 @examples.foldable_demo.list_to_vec$spec_List(i64 %p$xs) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$xs, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @foldable_to_vec$spec_List$Int(i64 %p$xs)
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
-}
-
-define i64 @examples.foldable_demo.vec_to_vec$spec_Vec(i64 %p$xs) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$xs, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @foldable_to_vec$spec_Vec$Int(i64 %p$xs)
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
 }
 
 define i64 @print$spec_Int(i64 %p$value) {
@@ -671,7 +671,7 @@ entry:
   ret i64 %t$0
 }
 
-define i128 @examples.foldable_demo.list_to_vec$spec_List_worker(i64 %p$xs) {
+define i128 @examples.foldable_demo.list_to_vec_worker(i64 %p$xs) {
 entry:
   %t$3 = alloca i64
   store i64 %p$xs, ptr %t$3
@@ -688,7 +688,7 @@ entry:
   ret i128 %t$2$r
 }
 
-define i128 @examples.foldable_demo.vec_to_vec$spec_Vec_worker(i64 %p$xs) {
+define i128 @examples.foldable_demo.vec_to_vec_worker(i64 %p$xs) {
 entry:
   %t$3 = alloca i64
   store i64 %p$xs, ptr %t$3

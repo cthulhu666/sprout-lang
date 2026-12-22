@@ -77,21 +77,21 @@ declare void @ref_write(i64, i64)
 @.str.3 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in - (line 23, column 9)\00" }
 @.str.4 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 26, column 19)\00" }
 @.str.5 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.6 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 11, column 35)\00" }
+@.str.6 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 12, column 35)\00" }
 @.str.7 = private unnamed_addr constant { i64, [13 x i8] } { i64 196618, [13 x i8] c"not-positive\00" }
-@.str.8 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 20, column 19)\00" }
-@.str.9 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 27, column 19)\00" }
+@.str.8 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 21, column 19)\00" }
+@.str.9 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 28, column 19)\00" }
 @.str.10 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"maybe:\00" }
 @.str.11 = private unnamed_addr constant { i64, [11 x i8] } { i64 163850, [11 x i8] c"maybe:none\00" }
 @.str.12 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"result:\00" }
 @.str.13 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"result:\00" }
 @.str.14 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"do:maybe-result\00" }
-@.str.15 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 44, column 39)\00" }
+@.str.15 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 45, column 39)\00" }
 @.str.16 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.17 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 11, column 35)\00" }
-@.str.18 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 20, column 19)\00" }
+@.str.17 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 12, column 35)\00" }
+@.str.18 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 21, column 19)\00" }
 @.str.19 = private unnamed_addr constant { i64, [13 x i8] } { i64 196618, [13 x i8] c"not-positive\00" }
-@.str.20 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 27, column 19)\00" }
+@.str.20 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 28, column 19)\00" }
 @.str.21 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"maybe:\00" }
 @.str.22 = private unnamed_addr constant { i64, [11 x i8] } { i64 163850, [11 x i8] c"maybe:none\00" }
 @.str.23 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"result:\00" }
@@ -326,24 +326,22 @@ entry:
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
-  %t$2 = add i64 0, 0
-  %t$3 = icmp eq i64 %t$0, %t$2
-  br i1 %t$3, label %do_short_2, label %do_cont_2
-do_short_2:
-  %t$5 = call i64 @sprout_alloc_obj(i64 0, i64 0)
-  br label %do_done_2
-do_cont_2:
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 1
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
   %t$6$st = call i128 @examples.do_notation_demo.half_if_even_worker(i64 %p$right)
   %t$6 = trunc i128 %t$6$st to i64
   %t$6$hi = lshr i128 %t$6$st, 64
   %t$7 = trunc i128 %t$6$hi to i64
-  %t$8 = add i64 0, 0
-  %t$9 = icmp eq i64 %t$6, %t$8
-  br i1 %t$9, label %do_short_8, label %do_cont_8
-do_short_8:
-  %t$11 = call i64 @sprout_alloc_obj(i64 0, i64 0)
-  br label %do_done_8
-do_cont_8:
+  br label %arm_0_8
+arm_0_8:
+  %t$10 = add i64 0, 1
+  %t$11 = icmp eq i64 %t$6, %t$10
+  br i1 %t$11, label %body_0_8, label %arm_1_8
+body_0_8:
   %t$12$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$7)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
   %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
@@ -358,13 +356,33 @@ ovfok_12:
   %t$15$ptr = inttoptr i64 %t$15 to ptr
   %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
   store i64 %t$12, ptr %t$15$f0
-  br label %do_done_8
-do_done_8:
-  %t$16 = phi i64 [%t$11, %do_short_8], [%t$15, %ovfok_12]
-  br label %do_done_2
-do_done_2:
-  %t$17 = phi i64 [%t$5, %do_short_2], [%t$16, %do_done_8]
-  ret i64 %t$17
+  br label %join_8
+arm_1_8:
+  %t$16 = add i64 0, 0
+  %t$17 = icmp eq i64 %t$6, %t$16
+  br i1 %t$17, label %body_1_8, label %arm_2_8
+body_1_8:
+  %t$18 = call i64 @sprout_alloc_obj(i64 0, i64 0)
+  br label %join_8
+arm_2_8:
+  call void @sprout_abort_match()
+  unreachable
+join_8:
+  %t$9 = phi i64 [%t$15, %ovfok_12], [%t$18, %body_1_8]
+  br label %join_2
+arm_1_2:
+  %t$19 = add i64 0, 0
+  %t$20 = icmp eq i64 %t$0, %t$19
+  br i1 %t$20, label %body_1_2, label %arm_2_2
+body_1_2:
+  %t$21 = call i64 @sprout_alloc_obj(i64 0, i64 0)
+  br label %join_2
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%t$9, %join_8], [%t$21, %body_1_2]
+  ret i64 %t$3
 }
 
 define i64 @examples.do_notation_demo.result_sum(i64 %p$left, i64 %p$right) {
@@ -373,38 +391,22 @@ entry:
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
-  %t$2 = add i64 0, 8
-  %t$3 = icmp eq i64 %t$0, %t$2
-  br i1 %t$3, label %do_short_2, label %do_cont_2
-do_short_2:
-  %t$18 = alloca i64
-  store i64 %t$1, ptr %t$18
-  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$5 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$5$ptr = inttoptr i64 %t$5 to ptr
-  %t$5$f0 = getelementptr i64, ptr %t$5$ptr, i64 0
-  store i64 %t$1, ptr %t$5$f0
-  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_2
-do_cont_2:
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 7
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
   %t$6$st = call i128 @examples.do_notation_demo.positive_worker(i64 %p$right)
   %t$6 = trunc i128 %t$6$st to i64
   %t$6$hi = lshr i128 %t$6$st, 64
   %t$7 = trunc i128 %t$6$hi to i64
-  %t$8 = add i64 0, 8
-  %t$9 = icmp eq i64 %t$6, %t$8
-  br i1 %t$9, label %do_short_8, label %do_cont_8
-do_short_8:
-  %t$21 = alloca i64
-  store i64 %t$7, ptr %t$21
-  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$11 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$11$ptr = inttoptr i64 %t$11 to ptr
-  %t$11$f0 = getelementptr i64, ptr %t$11$ptr, i64 0
-  store i64 %t$7, ptr %t$11$f0
-  %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %do_done_8
-do_cont_8:
+  br label %arm_0_8
+arm_0_8:
+  %t$10 = add i64 0, 7
+  %t$11 = icmp eq i64 %t$6, %t$10
+  br i1 %t$11, label %body_0_8, label %arm_1_8
+body_0_8:
   %t$12$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$7)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
   %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
@@ -419,13 +421,47 @@ ovfok_12:
   %t$15$ptr = inttoptr i64 %t$15 to ptr
   %t$15$f0 = getelementptr i64, ptr %t$15$ptr, i64 0
   store i64 %t$12, ptr %t$15$f0
-  br label %do_done_8
-do_done_8:
-  %t$16 = phi i64 [%t$11, %do_short_8], [%t$15, %ovfok_12]
-  br label %do_done_2
-do_done_2:
-  %t$17 = phi i64 [%t$5, %do_short_2], [%t$16, %do_done_8]
-  ret i64 %t$17
+  br label %join_8
+arm_1_8:
+  %t$16 = add i64 0, 8
+  %t$17 = icmp eq i64 %t$6, %t$16
+  br i1 %t$17, label %body_1_8, label %arm_2_8
+body_1_8:
+  %t$22 = alloca i64
+  store i64 %t$7, ptr %t$22
+  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
+  %t$18 = call i64 @sprout_alloc_obj(i64 8, i64 1)
+  %t$18$ptr = inttoptr i64 %t$18 to ptr
+  %t$18$f0 = getelementptr i64, ptr %t$18$ptr, i64 0
+  store i64 %t$7, ptr %t$18$f0
+  %t$24 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_8
+arm_2_8:
+  call void @sprout_abort_match()
+  unreachable
+join_8:
+  %t$9 = phi i64 [%t$15, %ovfok_12], [%t$18, %body_1_8]
+  br label %join_2
+arm_1_2:
+  %t$19 = add i64 0, 8
+  %t$20 = icmp eq i64 %t$0, %t$19
+  br i1 %t$20, label %body_1_2, label %arm_2_2
+body_1_2:
+  %t$25 = alloca i64
+  store i64 %t$1, ptr %t$25
+  %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
+  %t$21 = call i64 @sprout_alloc_obj(i64 8, i64 1)
+  %t$21$ptr = inttoptr i64 %t$21 to ptr
+  %t$21$f0 = getelementptr i64, ptr %t$21$ptr, i64 0
+  store i64 %t$1, ptr %t$21$f0
+  %t$27 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_2
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%t$9, %join_8], [%t$21, %body_1_2]
+  ret i64 %t$3
 }
 
 define i64 @examples.do_notation_demo.render_maybe(i64 %p$value) {
@@ -634,30 +670,22 @@ entry:
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
-  %t$2 = add i64 0, 0
-  %t$3 = icmp eq i64 %t$0, %t$2
-  br i1 %t$3, label %do_short_2, label %do_cont_2
-do_short_2:
-  %t$27$lo = zext i64 0 to i128
-  %t$27$hw = zext i64 0 to i128
-  %t$27$hi = shl i128 %t$27$hw, 64
-  %t$27$r = or i128 %t$27$hi, %t$27$lo
-  ret i128 %t$27$r
-do_cont_2:
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 1
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
   %t$6$st = call i128 @examples.do_notation_demo.half_if_even_worker(i64 %p$right)
   %t$6 = trunc i128 %t$6$st to i64
   %t$6$hi = lshr i128 %t$6$st, 64
   %t$7 = trunc i128 %t$6$hi to i64
-  %t$8 = add i64 0, 0
-  %t$9 = icmp eq i64 %t$6, %t$8
-  br i1 %t$9, label %do_short_8, label %do_cont_8
-do_short_8:
-  %t$28$lo = zext i64 0 to i128
-  %t$28$hw = zext i64 0 to i128
-  %t$28$hi = shl i128 %t$28$hw, 64
-  %t$28$r = or i128 %t$28$hi, %t$28$lo
-  ret i128 %t$28$r
-do_cont_8:
+  br label %arm_0_8
+arm_0_8:
+  %t$10 = add i64 0, 1
+  %t$11 = icmp eq i64 %t$6, %t$10
+  br i1 %t$11, label %body_0_8, label %arm_1_8
+body_0_8:
   %t$12$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$7)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
   %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
@@ -668,11 +696,37 @@ ovfpanic_12:
   call i64 @panic(i64 %t$14)
   unreachable
 ovfok_12:
-  %t$29$lo = zext i64 1 to i128
-  %t$29$hw = zext i64 %t$12 to i128
-  %t$29$hi = shl i128 %t$29$hw, 64
-  %t$29$r = or i128 %t$29$hi, %t$29$lo
-  ret i128 %t$29$r
+  %t$31$lo = zext i64 1 to i128
+  %t$31$hw = zext i64 %t$12 to i128
+  %t$31$hi = shl i128 %t$31$hw, 64
+  %t$31$r = or i128 %t$31$hi, %t$31$lo
+  ret i128 %t$31$r
+arm_1_8:
+  %t$16 = add i64 0, 0
+  %t$17 = icmp eq i64 %t$6, %t$16
+  br i1 %t$17, label %body_1_8, label %arm_2_8
+body_1_8:
+  %t$32$lo = zext i64 0 to i128
+  %t$32$hw = zext i64 0 to i128
+  %t$32$hi = shl i128 %t$32$hw, 64
+  %t$32$r = or i128 %t$32$hi, %t$32$lo
+  ret i128 %t$32$r
+arm_2_8:
+  call void @sprout_abort_match()
+  unreachable
+arm_1_2:
+  %t$19 = add i64 0, 0
+  %t$20 = icmp eq i64 %t$0, %t$19
+  br i1 %t$20, label %body_1_2, label %arm_2_2
+body_1_2:
+  %t$33$lo = zext i64 0 to i128
+  %t$33$hw = zext i64 0 to i128
+  %t$33$hi = shl i128 %t$33$hw, 64
+  %t$33$r = or i128 %t$33$hi, %t$33$lo
+  ret i128 %t$33$r
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
 }
 
 define i128 @examples.do_notation_demo.positive_worker(i64 %p$x) {
@@ -704,30 +758,22 @@ entry:
   %t$0 = trunc i128 %t$0$st to i64
   %t$0$hi = lshr i128 %t$0$st, 64
   %t$1 = trunc i128 %t$0$hi to i64
-  %t$2 = add i64 0, 8
-  %t$3 = icmp eq i64 %t$0, %t$2
-  br i1 %t$3, label %do_short_2, label %do_cont_2
-do_short_2:
-  %t$27$lo = zext i64 8 to i128
-  %t$27$hw = zext i64 %t$1 to i128
-  %t$27$hi = shl i128 %t$27$hw, 64
-  %t$27$r = or i128 %t$27$hi, %t$27$lo
-  ret i128 %t$27$r
-do_cont_2:
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 7
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
   %t$6$st = call i128 @examples.do_notation_demo.positive_worker(i64 %p$right)
   %t$6 = trunc i128 %t$6$st to i64
   %t$6$hi = lshr i128 %t$6$st, 64
   %t$7 = trunc i128 %t$6$hi to i64
-  %t$8 = add i64 0, 8
-  %t$9 = icmp eq i64 %t$6, %t$8
-  br i1 %t$9, label %do_short_8, label %do_cont_8
-do_short_8:
-  %t$28$lo = zext i64 8 to i128
-  %t$28$hw = zext i64 %t$7 to i128
-  %t$28$hi = shl i128 %t$28$hw, 64
-  %t$28$r = or i128 %t$28$hi, %t$28$lo
-  ret i128 %t$28$r
-do_cont_8:
+  br label %arm_0_8
+arm_0_8:
+  %t$10 = add i64 0, 7
+  %t$11 = icmp eq i64 %t$6, %t$10
+  br i1 %t$11, label %body_0_8, label %arm_1_8
+body_0_8:
   %t$12$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$7)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
   %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
@@ -738,11 +784,37 @@ ovfpanic_12:
   call i64 @panic(i64 %t$14)
   unreachable
 ovfok_12:
-  %t$29$lo = zext i64 7 to i128
-  %t$29$hw = zext i64 %t$12 to i128
-  %t$29$hi = shl i128 %t$29$hw, 64
-  %t$29$r = or i128 %t$29$hi, %t$29$lo
-  ret i128 %t$29$r
+  %t$31$lo = zext i64 7 to i128
+  %t$31$hw = zext i64 %t$12 to i128
+  %t$31$hi = shl i128 %t$31$hw, 64
+  %t$31$r = or i128 %t$31$hi, %t$31$lo
+  ret i128 %t$31$r
+arm_1_8:
+  %t$16 = add i64 0, 8
+  %t$17 = icmp eq i64 %t$6, %t$16
+  br i1 %t$17, label %body_1_8, label %arm_2_8
+body_1_8:
+  %t$32$lo = zext i64 8 to i128
+  %t$32$hw = zext i64 %t$7 to i128
+  %t$32$hi = shl i128 %t$32$hw, 64
+  %t$32$r = or i128 %t$32$hi, %t$32$lo
+  ret i128 %t$32$r
+arm_2_8:
+  call void @sprout_abort_match()
+  unreachable
+arm_1_2:
+  %t$19 = add i64 0, 8
+  %t$20 = icmp eq i64 %t$0, %t$19
+  br i1 %t$20, label %body_1_2, label %arm_2_2
+body_1_2:
+  %t$33$lo = zext i64 8 to i128
+  %t$33$hw = zext i64 %t$1 to i128
+  %t$33$hi = shl i128 %t$33$hw, 64
+  %t$33$r = or i128 %t$33$hi, %t$33$lo
+  ret i128 %t$33$r
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
 }
 
 define i64 @examples.do_notation_demo.render_maybe_argw(i64 %p$value$tag, i64 %p$value$val) {

@@ -1,7 +1,9 @@
 module examples.existential_shapes
 
+import stdlib.math (pi)
+
 # Multi-method constrained existentials — a user-defined interface as a trait
-# object (docs/gadts-v0.md §5b, spec §5.6).
+# object (docs/gadts-v0.md §5 Stage 0b, spec §5.6).
 #
 # `Shape` is an interface with TWO methods: every shape can report its `area` and
 # its `name`. A `Drawable` box hides a value of ANY type that implements `Shape`,
@@ -15,8 +17,6 @@ module examples.existential_shapes
 class Shape a
   fn area(s: a) -> Double
   fn name(s: a) -> String
-
-let pi: Double = 3.14159265358979
 
 type Circle = | Circle Int  # radius
 type Rect = | Rect Int Int  # width, height
@@ -41,7 +41,7 @@ type Drawable = | Drawable (any Shape)
 # number (`Double`) — a circle's area is π·r², not an integer.
 fn describe(d: Drawable) -> String =
   match d with
-  | Drawable s -> `${name(s)}: ${to_string(area(s))}`
+  | Drawable s -> `${name(s)}: ${area(s)}`
 
 let scene =
   [Drawable (Circle(2)), Drawable (Rect(3, 4)), Drawable (Square(5))]
