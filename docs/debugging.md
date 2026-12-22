@@ -8,7 +8,7 @@ Tools and protocols to reach for **when something is broken** in the Sprout comp
 |---|---|
 | `scan-info <stdlib> <file>` | Calls `bundler.scan_source_info` and prints `module:`, `export:`, `ctor:` lines. Diagnoses module-name extraction bugs without running the full bundler pipeline. |
 | `dump-qualify <stdlib> <file>` | Runs full collection + qualify and prints original→qualified name mapping per module, plus `ctx: EMPTY` or `ctx: populated` for each. A `ctx: EMPTY` line means `build_resolve_ctx` failed to find the module's path in `all_symbols` — all names stay unqualified, triggering the `[assert]` error. |
-| `bundle <stdlib> <file>` | Runs the full bundle phase and prints qualified decl names. Gold standard for detecting qualify-stage regressions; output must be identical between stage-0 and stage-1 (verified by `tests/stdlib/compiler/test_bundler.spr`). |
+| `bundle <stdlib> <file>` | Runs the full bundle phase and prints qualified decl names. Gold standard for detecting qualify-stage regressions; `just bundle-smoke` runs it on three corpus files and rejects empty output and dot-prefixed qualified names. |
 | `check <stdlib> <file>` | Bundles and type-checks, then prints `OK` and the typed names. Stops before lowering. |
 | `lower <stdlib> <file>` | As `check`, after typeclass dictionary-passing lowering. |
 | `recheck <stdlib> <file>` | As `lower`, after re-type-checking the lowered AST so typed nodes carry resolved types. |
@@ -50,21 +50,15 @@ Read it as: constraint `Ord` on var `$t680` (which resolved to `Int`) picked the
 `Ord Int` dict via the `precise-just` branch. The `<var>-><resolved>` map shows
 each constraint var's concrete type — an element-vs-key mismatch (e.g. the dict
 head is `Ord Tuple2` while the key var resolved to `Int`) is the smoking gun.
-Path tags ending in `(guess)` mark the order-dependent heuristics
-(`scan_prog_to_fresh_for_instance`, `first_concrete_arg`) — a `(guess)` on a
-constraint that should have resolved precisely is the soundness-hole signature.
+A path tag ending in `(guess)` marks the order-dependent heuristic that is left
+(`first_concrete_arg`) — a `(guess)` on a constraint that should have resolved
+precisely is the soundness-hole signature.
 The trace covers the parametric (`C k`) constraint arm of `inject_constrained_fn_dicts`.
 
-**Loud precise-miss net.** The `scan_prog_to_fresh_for_instance(guess)` branch (the
-PR #176 soundness hole) is now a hard error rather than a silent guess: a resolution
-that falls to it reports `ambiguous typeclass dispatch: … refusing to guess a
-dictionary`. This branch is corpus-dead (a full `SPROUT_TRACE_DISPATCH` sweep shows
-0 hits), so the error should never fire on correct code — it exists to catch a
-future regression (e.g. a tyvar-identity change that reintroduces the name-mismatch)
-at compile time instead of miscompiling. `first_concrete_arg(guess)` is deliberately
-spared (its guess is the legitimate concrete-constructor case). Escape hatch: set
-`SPROUT_DISPATCH_STRICT_OFF=1` to revert to the legacy guess if you hit a false
-positive.
+**No loud net.** The order-dependent `scan_prog_to_fresh_for_instance` guess was deleted
+(commit `3be38a18f`) after a corpus sweep found it dead, along with the hard error and the
+`SPROUT_DISPATCH_STRICT_OFF` escape hatch that went with it. A path tag of
+`first_concrete_arg(guess)` is the one heuristic left, the legitimate concrete-constructor case.
 
 **A runtime panic `dispatched through an unresolved typeclass dictionary for
 ToString__ (line 24, column 42)`** names the dictionary's key and the call site that
@@ -210,7 +204,8 @@ counts the whole prelude.
 ## What did a program allocate? (`SPROUT_DEBUG_ALLOC=1`, `SPROUT_DEBUG_GC=1`)
 
 `SPROUT_DEBUG_ALLOC=1` prints one line at exit: totals for the run. `SPROUT_DEBUG_GC=1` prints
-**three** lines per collection — the cycle, a live census by heap kind, and an `offheap:` line.
+**two or three** lines per collection — the cycle, a live census by heap kind (majors only), and an
+`offheap:` line.
 
 One compile of `tests/cost/rooting_block_small.sprout` (`SPROUT_DEBUG_ALLOC=1 SPROUT_DEBUG_GC=1
 compile_driver_bin_stage1 --emit-ir stdlib tests/cost/rooting_block_small.sprout`): one major cycle,
@@ -295,7 +290,7 @@ When `opt --passes=verify` (or clang) reports a malformed-IR error at line N of 
 
 ```
 $ just llvm-where build/stage2.ll 130912
-line 130912 in: @stdlib.compiler.codegen.emit_fn
+line 130912 in: @stdlib.compiler.ir_lowering.lower_fn
 ```
 
 Lambda wrappers also include the source comment header:
@@ -660,44 +655,49 @@ disappears, that excluded function was the culprit, not the one in the backtrace
 Combine with `SPROUT_GC_DISABLE=1` (see the GC rooting-bug oracle above) to first
 rule out a rooting bug before chasing a value-miscompile hypothesis.
 
-## Debugging compiled programs (DWARF + lldb)
+## Debugging compiled programs (lldb)
 
-Compiled Sprout programs support source-level debugging via LLVM DWARF metadata and `lldb` (or `gdb`).
-Debug info is opt-in; release builds are unchanged.
+Compiled Sprout programs can be loaded into `lldb` (or `gdb`). The compiler emits **no
+Sprout debug info**: there is no DWARF for `.sprout` source, so no source-file or line
+breakpoints and no `fr v`. What works is symbol-level debugging of the generated code. Source-level
+DWARF is open work (see `BACKLOG.md`, "source-level DWARF"; design in
+[debugger-v1-draft.md](./debugger-v1-draft.md)).
 
 **Building a debug binary**
 
 ```
-mise exec -- just build-debug myprog.spr ./myprog_dbg
+mise exec -- just build-debug myprog.sprout ./myprog_dbg
 ```
 
-This compiles `myprog.spr` and links with `-g -O0` for LLVM-level debug info. (The
-`--debug` flag is currently a no-op: Sprout source-level DWARF is not emitted by the
-typed IR pipeline — a re-addable follow-up. lldb still resolves the generated LLVM IR.)
-The resulting binary can be loaded directly into `lldb`:
+This compiles `myprog.sprout` and links with `clang -g -O0`. `-g` records only the generated
+LLVM IR's own lines and the C runtime's; nothing maps back to `.sprout` files. (`--emit-ir
+--debug` is a no-op, and the recipe does not pass it.) The binary loads directly into `lldb`:
 
 ```
 lldb ./myprog_dbg
 ```
 
-**Starting a debug session**
-
-```
-(lldb) b myprog.spr:10              # break at line 10 of myprog.spr
-(lldb) run                      # start the program
-(lldb) bt                       # print Sprout backtrace
-(lldb) n                        # step to next instruction
-(lldb) s                        # step into a call
-(lldb) continue                 # resume execution
-```
-
 **Launching under lldb directly** (one-liner):
 
 ```
-mise exec -- just debug-run myprog.spr
+mise exec -- just debug-run myprog.sprout
 ```
 
-This compiles with debug info and opens `lldb` in one step.
+This builds an unoptimised binary and opens `lldb` in one step.
+
+**Starting a debug session**
+
+```
+(lldb) br set -n '$entry.fact'      # break at a function by symbol name
+(lldb) run                          # start the program
+(lldb) bt                           # backtrace with Sprout symbol names
+(lldb) register read x0             # first argument
+(lldb) continue                     # resume execution
+```
+
+Function symbols are the qualified Sprout name: `$entry.fact` for a function in the file
+you compile (the entry module is named `$entry`), `<module>.<fn>` for other modules. List them with `image lookup -r -s 'fact'`. Quote the name: `b
+$entry.fact` fails because of the `$`.
 
 **Inspecting values with the LLDB helper script**
 
@@ -705,7 +705,7 @@ Load `tools/sprout.lldb` for convenience aliases:
 
 ```
 (lldb) command source tools/sprout.lldb
-(lldb) br set -n "main.fact"        # dots confuse b's parser; use br set -n
+(lldb) br set -n '$entry.fact'
 (lldb) run
 (lldb) register read x0        # first arg as raw i64 (Int = decimal value)
 (lldb) call sprout_debug_adt($x0)   # print ADT constructor name + fields (depth 4)
@@ -723,16 +723,15 @@ True
 
 **What works**
 
-- Breakpoints by source file and line: `b myprog.spr:N` — line numbers match the original `.spr` file exactly
-- Breakpoints by function name: `br set -n "main.fact"` — the `b` shorthand misparses dots; `br set -n` with quotes is required
-- Sprout-attributed backtraces in `bt`: frame names are qualified Sprout function names (`main.add`; the entry's `main` is `__sprout_user_main`, called from the runtime's `main`)
-- Instruction-level `n` and `s`
+- Breakpoints by function name: `br set -n '$entry.fact'`, or `br set -r 'entry\.fact$'`
+- Backtraces in `bt`: frame names are qualified Sprout function names (`$entry.add`; the entry's `main` is `__sprout_user_main`, called from the runtime's `main`)
+- Instruction-level `si` / `ni`
 - `call sprout_debug_adt($x0)` / `call sprout_debug_int($x0)` for value inspection
 
 **Known limitations**
 
-- **User-module functions only**: stdlib and prelude functions do not carry debug metadata. `bt` shows "source not available" for any stdlib frame, which is expected — stdlib sources are not distributed with binaries.
-- **ADT function bodies**: `fr v` (frame variables) is not available; inspect via `register read` and `sprout_debug_adt`.
+- **No source attribution**: no `file.sprout:N` breakpoints, no source listing, no `fr v`. Inspect arguments with `register read` and `sprout_debug_adt`.
+- **Stdlib frames**: they show no source either, like user frames; stdlib sources are not distributed with binaries.
 
 
 ## Running one test file
@@ -744,7 +743,7 @@ True
 
 Three details this line gets wrong if you shorten it. The root argument is the literal path
 `stdlib` — `stdlib_root` is the justfile *variable's* name, and passing it verbatim fails with
-``import stdlib.test: cannot read stdlib_root/test.sprout: No such file or directory``. The runtime is **three** `.c` files, so
+``ERROR: bundle: cannot list the stdlib root stdlib_root: stdlib_root: No such file or directory``. The runtime is **three** `.c` files, so
 `runtime/*.c`; naming only `sprout_runtime.c` link-fails on `_http_park` / `_async_resolve`. On
 macOS the link also needs `-framework Security -framework CoreFoundation` (the justfile's
 `clang_extra`).
@@ -752,8 +751,8 @@ macOS the link also needs `-framework Security -framework CoreFoundation` (the j
 **A test that imports `testsupport.*` needs `--package-root`.** `just test-file` passes it
 (`--package-root "{{justfile_directory()}}"`), as `_test-stdlib` does, so
 `mise exec -- just test-file tests/stdlib/test_foo.spr` runs such a test alone. The raw line above
-does not: without a package root a `testsupport.*` import resolves to nothing and every type from
-it is reported as ``unknown type `X`: nothing in scope declares that name`` — including in
+does not: without a package root a `testsupport.*` import resolves to nothing and is rejected with
+``import testsupport.<mod>: unknown module — its first segment `testsupport` is not a stdlib name, and no package root is configured`` — including in
 `tests/stdlib/test_imported_records.spr`, which is green in CI. When driving the compiler by hand,
 add the flag:
 

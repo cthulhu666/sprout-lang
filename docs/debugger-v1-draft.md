@@ -1,5 +1,10 @@
 # Sprout Debugger v1 — Design Draft
 
+> **Status: M1 and M2a are not delivered.** The direct backend that emitted DWARF is gone and
+> `--emit-ir --debug` is a no-op. Today only the `sprout_debug_*` helpers and symbol-level
+> `lldb` work ([debugging.md](./debugging.md#debugging-compiled-programs-lldb)).
+> Source-level DWARF on the typed path is open work in `BACKLOG.md`.
+
 ## Problem
 
 Compiled Sprout programs currently produce native binaries with no debug information.
@@ -202,11 +207,11 @@ chosen and does not affect M1.
 
 | # | Scope | Deliverable | Status |
 |---|---|---|---|
-| **M1** | DWARF in codegen; `--debug` flag; 4th IR section | `lldb ./myprog` supports `b myprog.spr:N`, `n`, `s`, `bt` at Sprout source granularity for user-module functions | ✅ Done |
-| **M2a** | Line-number offset fix | DWARF line numbers match actual file lines (not stripped-source-relative) | ✅ Done |
+| **M1** | DWARF in codegen; `--debug` flag; 4th IR section | `lldb ./myprog` supports `b myprog.spr:N`, `n`, `s`, `bt` at Sprout source granularity for user-module functions | Not delivered (direct backend removed; open in `BACKLOG.md`) |
+| **M2a** | Line-number offset fix | DWARF line numbers match actual file lines (not stripped-source-relative) | Not delivered (needs M1) |
 | **M2b** | `field_kinds` in `SproutCtorMeta` | `sprout_register_ctor` stores per-field type descriptor; runtime `CtorMeta.field_kinds` populated | ✅ Done |
 | **M2c** | `sprout_debug_adt` / `sprout_debug_int` + `tools/sprout.lldb` | `call sprout_debug_adt($x0)` prints `Cons(42, Nil)` at a breakpoint; LLDB command aliases in `tools/sprout.lldb` | ✅ Done |
-| **M3** | `just build-debug` / `just debug-run` recipes; `docs/debugging.md` §Debugging compiled programs | One-command debug workflow documented end-to-end | ✅ Done |
+| **M3** | `just build-debug` / `just debug-run` recipes; `docs/debugging.md` §Debugging compiled programs | One-command debug workflow documented end-to-end | Recipes and docs done; they build a symbol-level binary, no DWARF |
 
 ---
 
