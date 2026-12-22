@@ -93,39 +93,39 @@ declare i64 @wall_time_micros()
 @.str.12 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 40, column 15)\00" }
 @.str.13 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
 @.str.14 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
-@.str.15 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 55, column 20)\00" }
-@.str.16 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 75, column 26)\00" }
-@.str.17 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 76, column 26)\00" }
-@.str.18 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 77, column 23)\00" }
-@.str.19 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 78, column 17)\00" }
+@.str.15 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 54, column 20)\00" }
+@.str.16 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 74, column 26)\00" }
+@.str.17 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 75, column 26)\00" }
+@.str.18 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 76, column 23)\00" }
+@.str.19 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 77, column 17)\00" }
 @.str.20 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
 @.str.21 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
-@.str.22 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 83, column 42)\00" }
+@.str.22 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 82, column 42)\00" }
 @.str.23 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
 @.str.24 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
-@.str.25 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 108, column 30)\00" }
-@.str.26 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 109, column 32)\00" }
-@.str.27 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 109, column 41)\00" }
+@.str.25 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 105, column 30)\00" }
+@.str.26 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 106, column 32)\00" }
+@.str.27 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 106, column 41)\00" }
 @.str.28 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.29 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 112, column 13)\00" }
+@.str.29 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 109, column 13)\00" }
 @.str.30 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
 @.str.31 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.32 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 112, column 31)\00" }
+@.str.32 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 109, column 31)\00" }
 @.str.33 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.34 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 112, column 48)\00" }
-@.str.35 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 112, column 56)\00" }
-@.str.36 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 112, column 38)\00" }
+@.str.34 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 109, column 48)\00" }
+@.str.35 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 109, column 56)\00" }
+@.str.36 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 109, column 38)\00" }
 @.str.37 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c" ms\00" }
 @.str.38 = private unnamed_addr constant { i64, [13 x i8] } { i64 196618, [13 x i8] c"A* 100x100, \00" }
 @.str.39 = private unnamed_addr constant { i64, [13 x i8] } { i64 196618, [13 x i8] c" runs, path=\00" }
 @.str.40 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.41 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 117, column 48)\00" }
+@.str.41 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 114, column 48)\00" }
 @.str.42 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c" steps\00" }
-@.str.43 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 118, column 28)\00" }
+@.str.43 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 115, column 28)\00" }
 @.str.44 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"  (\00" }
-@.str.45 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 118, column 43)\00" }
+@.str.45 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 115, column 43)\00" }
 @.str.46 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.47 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 118, column 49)\00" }
+@.str.47 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in / (line 115, column 49)\00" }
 @.str.48 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c" us/run)\00" }
 @.str.49 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
 @.str.50 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
@@ -699,48 +699,46 @@ join_4:
 define i64 @examples.astar.try_relax(i64 %p$nx, i64 %p$ny, i64 %p$ng, i64 %p$closed, i64 %p$g_score, i64 %p$open) {
 entry:
   %t$0 = call i64 @examples.astar.in_bounds(i64 %p$nx, i64 %p$ny)
-  %t$1 = add i64 0, 0
-  %t$2 = icmp eq i64 %t$0, %t$1
-  %t$3 = zext i1 %t$2 to i64
-  %t$19 = trunc i64 %t$3 to i1
-  br i1 %t$19, label %then_4, label %else_4
-then_4:
-  br label %join_4
-else_4:
-  %t$6 = call i64 @examples.astar.is_wall(i64 %p$nx, i64 %p$ny)
-  %t$18 = trunc i64 %t$6 to i1
-  br i1 %t$18, label %then_7, label %else_7
-then_7:
-  br label %join_7
-else_7:
-  %t$9 = call i64 @examples.astar.cell_idx(i64 %p$nx, i64 %p$ny)
-  %t$10 = call i64 @stdlib.mutable.mutvec_at(i64 %p$closed, i64 %t$9)
-  %t$11 = add i64 0, 1
-  %t$12 = icmp eq i64 %t$10, %t$11
-  %t$13 = zext i1 %t$12 to i64
-  %t$17 = trunc i64 %t$13 to i1
-  br i1 %t$17, label %then_14, label %else_14
-then_14:
-  br label %join_14
-else_14:
+  %t$1 = xor i64 %t$0, 1
+  %t$17 = trunc i64 %t$1 to i1
+  br i1 %t$17, label %then_2, label %else_2
+then_2:
+  br label %join_2
+else_2:
+  %t$4 = call i64 @examples.astar.is_wall(i64 %p$nx, i64 %p$ny)
+  %t$16 = trunc i64 %t$4 to i1
+  br i1 %t$16, label %then_5, label %else_5
+then_5:
+  br label %join_5
+else_5:
+  %t$7 = call i64 @examples.astar.cell_idx(i64 %p$nx, i64 %p$ny)
+  %t$8 = call i64 @stdlib.mutable.mutvec_at(i64 %p$closed, i64 %t$7)
+  %t$9 = add i64 0, 1
+  %t$10 = icmp eq i64 %t$8, %t$9
+  %t$11 = zext i1 %t$10 to i64
+  %t$15 = trunc i64 %t$11 to i1
+  br i1 %t$15, label %then_12, label %else_12
+then_12:
+  br label %join_12
+else_12:
+  %t$18 = alloca i64
+  store i64 %p$open, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
   %t$20 = alloca i64
-  store i64 %p$open, ptr %t$20
+  store i64 %p$g_score, ptr %t$20
   %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$22 = alloca i64
-  store i64 %p$g_score, ptr %t$22
-  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
-  %t$16 = call i64 @examples.astar.try_relax_open(i64 %p$nx, i64 %p$ny, i64 %p$ng, i64 %p$g_score, i64 %p$open)
-  %t$24 = call i64 @sprout_gc_pop_roots(i64 2)
-  br label %join_14
-join_14:
-  %t$15 = phi i64 [%p$open, %then_14], [%t$16, %else_14]
-  br label %join_7
-join_7:
-  %t$8 = phi i64 [%p$open, %then_7], [%t$15, %join_14]
-  br label %join_4
-join_4:
-  %t$5 = phi i64 [%p$open, %then_4], [%t$8, %join_7]
-  ret i64 %t$5
+  %t$14 = call i64 @examples.astar.try_relax_open(i64 %p$nx, i64 %p$ny, i64 %p$ng, i64 %p$g_score, i64 %p$open)
+  %t$22 = call i64 @sprout_gc_pop_roots(i64 2)
+  br label %join_12
+join_12:
+  %t$13 = phi i64 [%p$open, %then_12], [%t$14, %else_12]
+  br label %join_5
+join_5:
+  %t$6 = phi i64 [%p$open, %then_5], [%t$13, %join_12]
+  br label %join_2
+join_2:
+  %t$3 = phi i64 [%p$open, %then_2], [%t$6, %join_5]
+  ret i64 %t$3
 }
 
 define i64 @examples.astar.expand_neighbors(i64 %p$x, i64 %p$y, i64 %p$ng, i64 %p$closed, i64 %p$g_score, i64 %p$open) {
@@ -917,27 +915,27 @@ entry:
 
 define i64 @examples.astar.astar_loop$u(i64 %p$open$in, i64 %p$g_score$in, i64 %p$closed$in, i64 %p$pbpad$3$in, i64 %p$pbpad$4$in, i64 %p$pbpad$5$in) {
 entry:
+  %t$40 = alloca i64
+  store i64 %p$open$in, ptr %t$40
+  %t$41 = alloca i64
+  store i64 %p$g_score$in, ptr %t$41
   %t$42 = alloca i64
-  store i64 %p$open$in, ptr %t$42
+  store i64 %p$closed$in, ptr %t$42
   %t$43 = alloca i64
-  store i64 %p$g_score$in, ptr %t$43
+  store i64 %p$pbpad$3$in, ptr %t$43
   %t$44 = alloca i64
-  store i64 %p$closed$in, ptr %t$44
+  store i64 %p$pbpad$4$in, ptr %t$44
   %t$45 = alloca i64
-  store i64 %p$pbpad$3$in, ptr %t$45
-  %t$46 = alloca i64
-  store i64 %p$pbpad$4$in, ptr %t$46
-  %t$47 = alloca i64
-  store i64 %p$pbpad$5$in, ptr %t$47
-  %t$48 = call ptr @llvm.stacksave()
+  store i64 %p$pbpad$5$in, ptr %t$45
+  %t$46 = call ptr @llvm.stacksave()
   br label %tco_loop
 tco_loop:
-  %p$open = load i64, ptr %t$42
-  %p$g_score = load i64, ptr %t$43
-  %p$closed = load i64, ptr %t$44
-  %p$pbpad$3 = load i64, ptr %t$45
-  %p$pbpad$4 = load i64, ptr %t$46
-  %p$pbpad$5 = load i64, ptr %t$47
+  %p$open = load i64, ptr %t$40
+  %p$g_score = load i64, ptr %t$41
+  %p$closed = load i64, ptr %t$42
+  %p$pbpad$3 = load i64, ptr %t$43
+  %p$pbpad$4 = load i64, ptr %t$44
+  %p$pbpad$5 = load i64, ptr %t$45
   %t$0 = call i64 @sprout_tag(i64 %p$open)
   br label %arm_0_1
 arm_0_1:
@@ -955,85 +953,77 @@ body_1_1:
   %t$8$fptr = inttoptr i64 %p$open to ptr
   %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
   %t$8 = load i64, ptr %t$8$fgep
-  %t$9$fptr = inttoptr i64 %p$open to ptr
-  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
-  %t$9 = load i64, ptr %t$9$fgep
-  br label %arm_0_10
-arm_0_10:
-  %t$12$ptr = inttoptr i64 %t$8 to ptr
-  %t$12$gep = getelementptr i64, ptr %t$12$ptr, i64 1
-  %t$12 = load i64, ptr %t$12$gep
-  %t$13$ptr = inttoptr i64 %t$8 to ptr
-  %t$13$gep = getelementptr i64, ptr %t$13$ptr, i64 2
-  %t$13 = load i64, ptr %t$13$gep
-  %t$14$ptr = inttoptr i64 %t$8 to ptr
-  %t$14$gep = getelementptr i64, ptr %t$14$ptr, i64 3
-  %t$14 = load i64, ptr %t$14$gep
-  %t$15 = add i64 0, 99
-  %t$16 = icmp eq i64 %t$13, %t$15
-  %t$17 = zext i1 %t$16 to i64
-  %t$24 = trunc i64 %t$17 to i1
-  br i1 %t$24, label %then_18, label %else_18
-then_18:
-  %t$20 = add i64 0, 99
-  %t$21 = icmp eq i64 %t$14, %t$20
-  %t$22 = zext i1 %t$21 to i64
-  br label %join_18
-else_18:
-  %t$23 = add i64 0, 0
-  br label %join_18
-join_18:
-  %t$19 = phi i64 [%t$22, %then_18], [%t$23, %else_18]
-  %t$41 = trunc i64 %t$19 to i1
-  br i1 %t$41, label %then_25, label %else_25
-then_25:
-  %t$49 = alloca i64
-  store i64 %t$12, ptr %t$49
-  %t$50 = call i64 @sprout_gc_push_i64_root(ptr %t$49)
-  %t$27 = call i64 @sprout_alloc_obj(i64 1, i64 1)
-  %t$27$ptr = inttoptr i64 %t$27 to ptr
-  %t$27$f0 = getelementptr i64, ptr %t$27$ptr, i64 0
-  store i64 %t$12, ptr %t$27$f0
-  %t$51 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_25
-else_25:
-  %t$28 = call i64 @examples.astar.cell_idx(i64 %t$13, i64 %t$14) noinline
-  %t$29 = call i64 @stdlib.mutable.mutvec_at(i64 %p$closed, i64 %t$28) noinline
-  %t$30 = add i64 0, 1
-  %t$31 = icmp eq i64 %t$29, %t$30
-  %t$32 = zext i1 %t$31 to i64
-  %t$40 = trunc i64 %t$32 to i1
-  br i1 %t$40, label %then_33, label %else_33
-then_33:
+  %t$9$ptr = inttoptr i64 %t$8 to ptr
+  %t$9$gep = getelementptr i64, ptr %t$9$ptr, i64 1
+  %t$9 = load i64, ptr %t$9$gep
+  %t$10$ptr = inttoptr i64 %t$8 to ptr
+  %t$10$gep = getelementptr i64, ptr %t$10$ptr, i64 2
+  %t$10 = load i64, ptr %t$10$gep
+  %t$11$ptr = inttoptr i64 %t$8 to ptr
+  %t$11$gep = getelementptr i64, ptr %t$11$ptr, i64 3
+  %t$11 = load i64, ptr %t$11$gep
+  %t$12$fptr = inttoptr i64 %p$open to ptr
+  %t$12$fgep = getelementptr inbounds i64, ptr %t$12$fptr, i64 1
+  %t$12 = load i64, ptr %t$12$fgep
+  %t$13 = add i64 0, 99
+  %t$14 = icmp eq i64 %t$10, %t$13
+  %t$15 = zext i1 %t$14 to i64
+  %t$22 = trunc i64 %t$15 to i1
+  br i1 %t$22, label %then_16, label %else_16
+then_16:
+  %t$18 = add i64 0, 99
+  %t$19 = icmp eq i64 %t$11, %t$18
+  %t$20 = zext i1 %t$19 to i64
+  br label %join_16
+else_16:
+  %t$21 = add i64 0, 0
+  br label %join_16
+join_16:
+  %t$17 = phi i64 [%t$20, %then_16], [%t$21, %else_16]
+  %t$39 = trunc i64 %t$17 to i1
+  br i1 %t$39, label %then_23, label %else_23
+then_23:
+  %t$47 = alloca i64
+  store i64 %t$9, ptr %t$47
+  %t$48 = call i64 @sprout_gc_push_i64_root(ptr %t$47)
+  %t$25 = call i64 @sprout_alloc_obj(i64 1, i64 1)
+  %t$25$ptr = inttoptr i64 %t$25 to ptr
+  %t$25$f0 = getelementptr i64, ptr %t$25$ptr, i64 0
+  store i64 %t$9, ptr %t$25$f0
+  %t$49 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_23
+else_23:
+  %t$26 = call i64 @examples.astar.cell_idx(i64 %t$10, i64 %t$11) noinline
+  %t$27 = call i64 @stdlib.mutable.mutvec_at(i64 %p$closed, i64 %t$26) noinline
+  %t$28 = add i64 0, 1
+  %t$29 = icmp eq i64 %t$27, %t$28
+  %t$30 = zext i1 %t$29 to i64
+  %t$38 = trunc i64 %t$30 to i1
+  br i1 %t$38, label %then_31, label %else_31
+then_31:
+  %t$33 = add i64 0, 0
+  %t$34 = add i64 0, 0
   %t$35 = add i64 0, 0
-  %t$36 = add i64 0, 0
-  %t$37 = add i64 0, 0
-  store i64 %t$9, ptr %t$42
-  store i64 %p$g_score, ptr %t$43
-  store i64 %p$closed, ptr %t$44
+  store i64 %t$12, ptr %t$40
+  store i64 %p$g_score, ptr %t$41
+  store i64 %p$closed, ptr %t$42
+  store i64 %t$33, ptr %t$43
+  store i64 %t$34, ptr %t$44
   store i64 %t$35, ptr %t$45
-  store i64 %t$36, ptr %t$46
-  store i64 %t$37, ptr %t$47
-  call void @llvm.stackrestore(ptr %t$48)
+  call void @llvm.stackrestore(ptr %t$46)
   br label %tco_loop
-else_33:
-  call void @llvm.stackrestore(ptr %t$48)
-  %t$39 = musttail call i64 @examples.astar.astar_expand$u(i64 %t$13, i64 %t$14, i64 %t$12, i64 %t$9, i64 %p$g_score, i64 %p$closed) noinline
-  ret i64 %t$39
-join_25:
-  %t$26 = phi i64 [%t$27, %then_25]
-  br label %join_10
-arm_1_10:
-  call void @sprout_abort_match()
-  unreachable
-join_10:
-  %t$11 = phi i64 [%t$26, %join_25]
+else_31:
+  call void @llvm.stackrestore(ptr %t$46)
+  %t$37 = musttail call i64 @examples.astar.astar_expand$u(i64 %t$10, i64 %t$11, i64 %t$9, i64 %t$12, i64 %p$g_score, i64 %p$closed) noinline
+  ret i64 %t$37
+join_23:
+  %t$24 = phi i64 [%t$25, %then_23]
   br label %join_1
 arm_2_1:
   call void @sprout_abort_match()
   unreachable
 join_1:
-  %t$2 = phi i64 [%t$5, %body_0_1], [%t$11, %join_10]
+  %t$2 = phi i64 [%t$5, %body_0_1], [%t$24, %join_23]
   ret i64 %t$2
 }
 
@@ -1729,27 +1719,27 @@ entry:
 
 define i128 @examples.astar.astar_loop$u_worker(i64 %p$open$in, i64 %p$g_score$in, i64 %p$closed$in, i64 %p$pbpad$3$in, i64 %p$pbpad$4$in, i64 %p$pbpad$5$in) {
 entry:
+  %t$49 = alloca i64
+  store i64 %p$open$in, ptr %t$49
+  %t$50 = alloca i64
+  store i64 %p$g_score$in, ptr %t$50
   %t$51 = alloca i64
-  store i64 %p$open$in, ptr %t$51
+  store i64 %p$closed$in, ptr %t$51
   %t$52 = alloca i64
-  store i64 %p$g_score$in, ptr %t$52
+  store i64 %p$pbpad$3$in, ptr %t$52
   %t$53 = alloca i64
-  store i64 %p$closed$in, ptr %t$53
+  store i64 %p$pbpad$4$in, ptr %t$53
   %t$54 = alloca i64
-  store i64 %p$pbpad$3$in, ptr %t$54
-  %t$55 = alloca i64
-  store i64 %p$pbpad$4$in, ptr %t$55
-  %t$56 = alloca i64
-  store i64 %p$pbpad$5$in, ptr %t$56
-  %t$57 = call ptr @llvm.stacksave()
+  store i64 %p$pbpad$5$in, ptr %t$54
+  %t$55 = call ptr @llvm.stacksave()
   br label %tco_loop
 tco_loop:
-  %p$open = load i64, ptr %t$51
-  %p$g_score = load i64, ptr %t$52
-  %p$closed = load i64, ptr %t$53
-  %p$pbpad$3 = load i64, ptr %t$54
-  %p$pbpad$4 = load i64, ptr %t$55
-  %p$pbpad$5 = load i64, ptr %t$56
+  %p$open = load i64, ptr %t$49
+  %p$g_score = load i64, ptr %t$50
+  %p$closed = load i64, ptr %t$51
+  %p$pbpad$3 = load i64, ptr %t$52
+  %p$pbpad$4 = load i64, ptr %t$53
+  %p$pbpad$5 = load i64, ptr %t$54
   %t$0 = call i64 @sprout_tag(i64 %p$open)
   br label %arm_0_1
 arm_0_1:
@@ -1757,11 +1747,11 @@ arm_0_1:
   %t$4 = icmp eq i64 %t$0, %t$3
   br i1 %t$4, label %body_0_1, label %arm_1_1
 body_0_1:
-  %t$58$lo = zext i64 0 to i128
-  %t$58$hw = zext i64 0 to i128
-  %t$58$hi = shl i128 %t$58$hw, 64
-  %t$58$r = or i128 %t$58$hi, %t$58$lo
-  ret i128 %t$58$r
+  %t$56$lo = zext i64 0 to i128
+  %t$56$hw = zext i64 0 to i128
+  %t$56$hi = shl i128 %t$56$hw, 64
+  %t$56$r = or i128 %t$56$hi, %t$56$lo
+  ret i128 %t$56$r
 arm_1_1:
   %t$6 = add i64 0, 6
   %t$7 = icmp eq i64 %t$0, %t$6
@@ -1770,123 +1760,118 @@ body_1_1:
   %t$8$fptr = inttoptr i64 %p$open to ptr
   %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
   %t$8 = load i64, ptr %t$8$fgep
-  %t$9$fptr = inttoptr i64 %p$open to ptr
-  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
-  %t$9 = load i64, ptr %t$9$fgep
-  br label %arm_0_10
-arm_0_10:
-  %t$12$ptr = inttoptr i64 %t$8 to ptr
-  %t$12$gep = getelementptr i64, ptr %t$12$ptr, i64 1
-  %t$12 = load i64, ptr %t$12$gep
-  %t$13$ptr = inttoptr i64 %t$8 to ptr
-  %t$13$gep = getelementptr i64, ptr %t$13$ptr, i64 2
-  %t$13 = load i64, ptr %t$13$gep
-  %t$14$ptr = inttoptr i64 %t$8 to ptr
-  %t$14$gep = getelementptr i64, ptr %t$14$ptr, i64 3
-  %t$14 = load i64, ptr %t$14$gep
-  %t$15 = add i64 0, 99
-  %t$16 = icmp eq i64 %t$13, %t$15
-  %t$17 = zext i1 %t$16 to i64
-  %t$24 = trunc i64 %t$17 to i1
-  br i1 %t$24, label %then_18, label %else_18
-then_18:
-  %t$20 = add i64 0, 99
-  %t$21 = icmp eq i64 %t$14, %t$20
-  %t$22 = zext i1 %t$21 to i64
-  br label %join_18
-else_18:
-  %t$23 = add i64 0, 0
-  br label %join_18
-join_18:
-  %t$19 = phi i64 [%t$22, %then_18], [%t$23, %else_18]
-  %t$41 = trunc i64 %t$19 to i1
-  br i1 %t$41, label %then_25, label %else_25
-then_25:
-  %t$59$lo = zext i64 1 to i128
-  %t$59$hw = zext i64 %t$12 to i128
-  %t$59$hi = shl i128 %t$59$hw, 64
-  %t$59$r = or i128 %t$59$hi, %t$59$lo
-  ret i128 %t$59$r
-else_25:
-  %t$28 = call i64 @examples.astar.cell_idx(i64 %t$13, i64 %t$14)
-  %t$29 = call i64 @stdlib.mutable.mutvec_at(i64 %p$closed, i64 %t$28)
-  %t$30 = add i64 0, 1
-  %t$31 = icmp eq i64 %t$29, %t$30
-  %t$32 = zext i1 %t$31 to i64
-  %t$40 = trunc i64 %t$32 to i1
-  br i1 %t$40, label %then_33, label %else_33
-then_33:
+  %t$9$ptr = inttoptr i64 %t$8 to ptr
+  %t$9$gep = getelementptr i64, ptr %t$9$ptr, i64 1
+  %t$9 = load i64, ptr %t$9$gep
+  %t$10$ptr = inttoptr i64 %t$8 to ptr
+  %t$10$gep = getelementptr i64, ptr %t$10$ptr, i64 2
+  %t$10 = load i64, ptr %t$10$gep
+  %t$11$ptr = inttoptr i64 %t$8 to ptr
+  %t$11$gep = getelementptr i64, ptr %t$11$ptr, i64 3
+  %t$11 = load i64, ptr %t$11$gep
+  %t$12$fptr = inttoptr i64 %p$open to ptr
+  %t$12$fgep = getelementptr inbounds i64, ptr %t$12$fptr, i64 1
+  %t$12 = load i64, ptr %t$12$fgep
+  %t$13 = add i64 0, 99
+  %t$14 = icmp eq i64 %t$10, %t$13
+  %t$15 = zext i1 %t$14 to i64
+  %t$22 = trunc i64 %t$15 to i1
+  br i1 %t$22, label %then_16, label %else_16
+then_16:
+  %t$18 = add i64 0, 99
+  %t$19 = icmp eq i64 %t$11, %t$18
+  %t$20 = zext i1 %t$19 to i64
+  br label %join_16
+else_16:
+  %t$21 = add i64 0, 0
+  br label %join_16
+join_16:
+  %t$17 = phi i64 [%t$20, %then_16], [%t$21, %else_16]
+  %t$39 = trunc i64 %t$17 to i1
+  br i1 %t$39, label %then_23, label %else_23
+then_23:
+  %t$57$lo = zext i64 1 to i128
+  %t$57$hw = zext i64 %t$9 to i128
+  %t$57$hi = shl i128 %t$57$hw, 64
+  %t$57$r = or i128 %t$57$hi, %t$57$lo
+  ret i128 %t$57$r
+else_23:
+  %t$26 = call i64 @examples.astar.cell_idx(i64 %t$10, i64 %t$11)
+  %t$27 = call i64 @stdlib.mutable.mutvec_at(i64 %p$closed, i64 %t$26)
+  %t$28 = add i64 0, 1
+  %t$29 = icmp eq i64 %t$27, %t$28
+  %t$30 = zext i1 %t$29 to i64
+  %t$38 = trunc i64 %t$30 to i1
+  br i1 %t$38, label %then_31, label %else_31
+then_31:
+  %t$33 = add i64 0, 0
+  %t$34 = add i64 0, 0
   %t$35 = add i64 0, 0
-  %t$36 = add i64 0, 0
-  %t$37 = add i64 0, 0
-  store i64 %t$9, ptr %t$51
-  store i64 %p$g_score, ptr %t$52
-  store i64 %p$closed, ptr %t$53
+  store i64 %t$12, ptr %t$49
+  store i64 %p$g_score, ptr %t$50
+  store i64 %p$closed, ptr %t$51
+  store i64 %t$33, ptr %t$52
+  store i64 %t$34, ptr %t$53
   store i64 %t$35, ptr %t$54
-  store i64 %t$36, ptr %t$55
-  store i64 %t$37, ptr %t$56
-  call void @llvm.stackrestore(ptr %t$57)
+  call void @llvm.stackrestore(ptr %t$55)
   br label %tco_loop
-else_33:
+else_31:
+  %t$58 = alloca i64
+  store i64 %t$9, ptr %t$58
+  %t$59 = call i64 @sprout_gc_push_i64_root(ptr %t$58)
   %t$60 = alloca i64
-  store i64 %t$9, ptr %t$60
+  store i64 %t$12, ptr %t$60
   %t$61 = call i64 @sprout_gc_push_i64_root(ptr %t$60)
   %t$62 = alloca i64
-  store i64 %t$14, ptr %t$62
+  store i64 %t$11, ptr %t$62
   %t$63 = call i64 @sprout_gc_push_i64_root(ptr %t$62)
   %t$64 = alloca i64
-  store i64 %t$13, ptr %t$64
+  store i64 %t$10, ptr %t$64
   %t$65 = call i64 @sprout_gc_push_i64_root(ptr %t$64)
   %t$66 = alloca i64
-  store i64 %t$12, ptr %t$66
+  store i64 %p$g_score, ptr %t$66
   %t$67 = call i64 @sprout_gc_push_i64_root(ptr %t$66)
   %t$68 = alloca i64
-  store i64 %p$g_score, ptr %t$68
+  store i64 %p$closed, ptr %t$68
   %t$69 = call i64 @sprout_gc_push_i64_root(ptr %t$68)
-  %t$70 = alloca i64
-  store i64 %p$closed, ptr %t$70
-  %t$71 = call i64 @sprout_gc_push_i64_root(ptr %t$70)
-  %t$39 = call i64 @examples.astar.astar_expand$u(i64 %t$13, i64 %t$14, i64 %t$12, i64 %t$9, i64 %p$g_score, i64 %p$closed)
-  %t$72 = call i64 @sprout_gc_pop_roots(i64 6)
-  br label %join_33
-join_33:
-  %t$34 = phi i64 [%t$39, %else_33]
-  br label %join_25
-join_25:
-  %t$26 = phi i64 [%t$34, %join_33]
-  br label %join_10
-join_10:
-  %t$11 = phi i64 [%t$26, %join_25]
+  %t$37 = call i64 @examples.astar.astar_expand$u(i64 %t$10, i64 %t$11, i64 %t$9, i64 %t$12, i64 %p$g_score, i64 %p$closed)
+  %t$70 = call i64 @sprout_gc_pop_roots(i64 6)
+  br label %join_31
+join_31:
+  %t$32 = phi i64 [%t$37, %else_31]
+  br label %join_23
+join_23:
+  %t$24 = phi i64 [%t$32, %join_31]
   br label %join_1
 arm_2_1:
   call void @sprout_abort_match()
   unreachable
 join_1:
-  %t$2 = phi i64 [%t$11, %join_10]
-  %t$42 = call i64 @sprout_tag(i64 %t$2)
-  %t$43 = add i64 0, 0
-  %t$44 = icmp eq i64 %t$42, %t$43
-  br i1 %t$44, label %wrepack_hit_43, label %wrepack_next_43
-wrepack_hit_43:
-  %t$46$lo = zext i64 %t$42 to i128
-  %t$46$hw = zext i64 0 to i128
-  %t$46$hi = shl i128 %t$46$hw, 64
-  %t$46$r = or i128 %t$46$hi, %t$46$lo
-  ret i128 %t$46$r
-wrepack_next_43:
-  %t$47 = add i64 0, 1
-  %t$48 = icmp eq i64 %t$42, %t$47
-  br i1 %t$48, label %wrepack_hit_47, label %wrepack_next_47
-wrepack_hit_47:
-  %t$49$fptr = inttoptr i64 %t$2 to ptr
-  %t$49$fgep = getelementptr inbounds i64, ptr %t$49$fptr, i64 0
-  %t$49 = load i64, ptr %t$49$fgep
-  %t$50$lo = zext i64 %t$42 to i128
-  %t$50$hw = zext i64 %t$49 to i128
-  %t$50$hi = shl i128 %t$50$hw, 64
-  %t$50$r = or i128 %t$50$hi, %t$50$lo
-  ret i128 %t$50$r
-wrepack_next_47:
+  %t$2 = phi i64 [%t$24, %join_23]
+  %t$40 = call i64 @sprout_tag(i64 %t$2)
+  %t$41 = add i64 0, 0
+  %t$42 = icmp eq i64 %t$40, %t$41
+  br i1 %t$42, label %wrepack_hit_41, label %wrepack_next_41
+wrepack_hit_41:
+  %t$44$lo = zext i64 %t$40 to i128
+  %t$44$hw = zext i64 0 to i128
+  %t$44$hi = shl i128 %t$44$hw, 64
+  %t$44$r = or i128 %t$44$hi, %t$44$lo
+  ret i128 %t$44$r
+wrepack_next_41:
+  %t$45 = add i64 0, 1
+  %t$46 = icmp eq i64 %t$40, %t$45
+  br i1 %t$46, label %wrepack_hit_45, label %wrepack_next_45
+wrepack_hit_45:
+  %t$47$fptr = inttoptr i64 %t$2 to ptr
+  %t$47$fgep = getelementptr inbounds i64, ptr %t$47$fptr, i64 0
+  %t$47 = load i64, ptr %t$47$fgep
+  %t$48$lo = zext i64 %t$40 to i128
+  %t$48$hw = zext i64 %t$47 to i128
+  %t$48$hi = shl i128 %t$48$hw, 64
+  %t$48$r = or i128 %t$48$hi, %t$48$lo
+  ret i128 %t$48$r
+wrepack_next_45:
   call void @sprout_abort_match()
   unreachable
 }

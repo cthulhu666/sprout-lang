@@ -72,9 +72,9 @@ declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
 declare void @ref_write(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 425, column 48)\00" }
-@.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 23, column 43)\00" }
-@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 25, column 61)\00" }
-@__sprout_sclo.__sprout_ir_eta_examples.typeclass_collections_demo.add_0 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_examples.typeclass_collections_demo.add_0 }
+@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 551, column 50)\00" }
+@__sprout_sclo.__sprout_ir_eta_add_ints_0 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_add_ints_0 }
+@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 23, column 61)\00" }
 @__sprout_sclo.__sprout_ir_eta_examples.typeclass_collections_demo.add_flag_1 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_examples.typeclass_collections_demo.add_flag_1 }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
@@ -280,19 +280,37 @@ entry:
   ret i64 %t$2
 }
 
-define i64 @examples.typeclass_collections_demo.add(i64 %p$acc, i64 %p$value) {
+define i64 @add_ints(i64 %p$left, i64 %p$right) {
 entry:
-  %t$0$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$acc, i64 %p$value)
+  %t$0$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$left, i64 %p$right)
   %t$0 = extractvalue { i64, i1 } %t$0$agg, 0
   %t$0$ovf = extractvalue { i64, i1 } %t$0$agg, 1
   br i1 %t$0$ovf, label %ovfpanic_0, label %ovfok_0
 ovfpanic_0:
-  %t$1 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
+  %t$1 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   call i64 @panic(i64 %t$2)
   unreachable
 ovfok_0:
   ret i64 %t$0
+}
+
+define i64 @__sprout_ir_eta_add_ints_0(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
+entry:
+  %ret = call i64 @add_ints(i64 %p$a0, i64 %p$a1)
+  ret i64 %ret
+}
+
+define i64 @vec_sum(i64 %p$vec) {
+entry:
+  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_add_ints_0, i64 8) to i64
+  %t$1 = add i64 0, 0
+  %t$3 = alloca i64
+  store i64 %p$vec, ptr %t$3
+  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
+  %t$2 = call i64 @vec_fold(i64 %t$0, i64 %t$1, i64 %p$vec)
+  %t$5 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$2
 }
 
 define i64 @examples.typeclass_collections_demo.add_flag(i64 %p$acc, i64 %p$flag) {
@@ -510,12 +528,6 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @__sprout_ir_eta_examples.typeclass_collections_demo.add_0(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
-entry:
-  %ret = call i64 @examples.typeclass_collections_demo.add(i64 %p$a0, i64 %p$a1)
-  ret i64 %ret
-}
-
 define i64 @__tc_examples.typeclass_collections_demo.Summable_examples_typeclass_collections_demo_IntVec_sum_values(i64 %p$xs) {
 entry:
   br label %arm_0_0
@@ -523,19 +535,17 @@ arm_0_0:
   %t$2$fptr = inttoptr i64 %p$xs to ptr
   %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
   %t$2 = load i64, ptr %t$2$fgep
-  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.typeclass_collections_demo.add_0, i64 8) to i64
-  %t$4 = add i64 0, 0
-  %t$6 = alloca i64
-  store i64 %t$2, ptr %t$6
-  %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$5 = call i64 @vec_fold(i64 %t$3, i64 %t$4, i64 %t$2)
-  %t$8 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$4 = alloca i64
+  store i64 %t$2, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$3 = call i64 @vec_sum(i64 %t$2)
+  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
   unreachable
 join_0:
-  %t$1 = phi i64 [%t$5, %arm_0_0]
+  %t$1 = phi i64 [%t$3, %arm_0_0]
   ret i64 %t$1
 }
 
