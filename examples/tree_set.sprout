@@ -35,4 +35,4 @@ let scores: List Int = [72, 88, 72, 95, 61, 88, 79, 95, 61, 100, 72]
 fn main() -> Unit !{IO} =
   let distinct = to_list(list_fold(add, Leaf, scores), Nil)
       shown = string.join(" ", list_map(int_to_string, distinct))
-  in print(`${int_to_string(list_length(distinct))} distinct scores: ${shown}`)
+  in print(`${list_length(distinct)} distinct scores: ${shown}`)

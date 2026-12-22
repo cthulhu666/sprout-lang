@@ -77,9 +77,9 @@ fn main() -> Unit !{IO} =
     let evens = sort_of([8, 4, 6])
     let both = merge(primes, evens)
 
-    term_write(`primes    : ${to_string(vec_to_list(as_vec(primes)))}\n`)
-    term_write(`merged    : ${to_string(vec_to_list(as_vec(both)))}\n`)
-    term_write(`smallest  : ${to_string(smallest(both))}\n`)
-    term_write(`largest   : ${to_string(largest(both))}\n`)
+    term_write(`primes    : ${vec_to_list(as_vec(primes))}\n`)
+    term_write(`merged    : ${vec_to_list(as_vec(both))}\n`)
+    term_write(`smallest  : ${smallest(both)}\n`)
+    term_write(`largest   : ${largest(both)}\n`)
     term_write(`index of 6: ${show_pos(position_of(both, 6))}\n`)
     term_write(`index of 9: ${show_pos(position_of(both, 9))}\n`)

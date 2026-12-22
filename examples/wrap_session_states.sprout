@@ -34,9 +34,9 @@ fn log_out(s: Session LoggedIn) -> Session LoggedOut = Session(session_id(s))
 
 # Only reachable with a logged-in session, enforced by the typechecker rather than
 # by a runtime check that returns an error nobody handles.
-fn read_secret(s: Session LoggedIn) -> String = `secret for session ${to_string(session_id(s))}`
+fn read_secret(s: Session LoggedIn) -> String = `secret for session ${session_id(s)}`
 
-fn describe(s: Session LoggedOut) -> String = `session ${to_string(session_id(s))} is logged out`
+fn describe(s: Session LoggedOut) -> String = `session ${session_id(s)} is logged out`
 
 fn main() -> Unit !{IO} =
   do

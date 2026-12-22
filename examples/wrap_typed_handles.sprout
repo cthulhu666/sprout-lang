@@ -33,12 +33,12 @@ fn slot_of(h: Handle k) -> Int =
   | Handle i -> i
 
 # Kind-specific operations name the kind they accept.
-fn bind_shader(h: Handle Shader) -> String = `glUseProgram(${to_string(slot_of(h))})`
+fn bind_shader(h: Handle Shader) -> String = `glUseProgram(${slot_of(h)})`
 
-fn bind_texture(h: Handle Texture) -> String = `glBindTexture(${to_string(slot_of(h))})`
+fn bind_texture(h: Handle Texture) -> String = `glBindTexture(${slot_of(h)})`
 
 fn play(h: Handle Sound, gain: Double) -> String =
-  `play(slot=${to_string(slot_of(h))}, gain=${to_string(gain)})`
+  `play(slot=${slot_of(h)}, gain=${gain})`
 
 fn main() -> Unit !{IO} =
   do
@@ -52,4 +52,4 @@ fn main() -> Unit !{IO} =
 
     # Rejected at compile time — the mistake this file exists to stop:
     #   bind_shader(diffuse)  -- Type mismatch: Shader vs Texture
-    term_write(`slots: ${to_string(slot_of(diffuse) + slot_of(lit) + slot_of(thruster))}\n`)
+    term_write(`slots: ${slot_of(diffuse) + slot_of(lit) + slot_of(thruster)}\n`)

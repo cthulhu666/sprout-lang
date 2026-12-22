@@ -70,9 +70,9 @@ fn main() -> Unit !{IO} =
     let latitude = degrees(60.0)
     let tilt = degrees(23.44)
 
-    term_write(`sin 60deg        : ${to_string(sine(to_radians(latitude)))}\n`)
-    term_write(`60deg + 23.44deg : ${to_string(angle_value(add(latitude, tilt)))}\n`)
-    term_write(`1 AU in km       : ${to_string(length_value(to_km(au(1.0))))}\n`)
+    term_write(`sin 60deg        : ${sine(to_radians(latitude))}\n`)
+    term_write(`60deg + 23.44deg : ${angle_value(add(latitude, tilt))}\n`)
+    term_write(`1 AU in km       : ${length_value(to_km(au(1.0)))}\n`)
 
     # Each of these is rejected at compile time, and each is a real bug class:
     #   sine(latitude)              -- Type mismatch: Rad vs Deg
