@@ -418,7 +418,8 @@ compile-native file out: bootstrap-from-seed
   set -euo pipefail
   bash scripts/compile_native.sh {{quote(file)}} {{quote(out)}}
 
-# Compile {{file}} to a debug binary at {{out}} using stage-1 (DWARF, no optimisation).
+# Compile {{file}} to an unoptimised binary at {{out}} using stage-1, for lldb. clang `-g` only
+# records the generated IR's own lines: no Sprout source attribution (BACKLOG: source-level DWARF).
 # Use: just build-debug path/to/prog.spr ./prog_dbg && lldb ./prog_dbg
 [group('dev')]
 build-debug file out: bootstrap-from-seed
@@ -426,10 +427,10 @@ build-debug file out: bootstrap-from-seed
   set -euo pipefail
   TMP_LL="/tmp/sprout_debug_$$.ll"
   trap 'rm -f "$TMP_LL"' EXIT
-  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir --debug "{{stdlib_root}}" --package-root "{{justfile_directory()}}" {{quote(file)}} > "$TMP_LL"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" --package-root "{{justfile_directory()}}" {{quote(file)}} > "$TMP_LL"
   clang "$TMP_LL" {{runtime_src}} -g -O0 {{clang_extra}} -o {{quote(out)}}
 
-# Compile {{file}} with debug info and launch it under lldb.
+# Compile {{file}} unoptimised (see build-debug) and launch it under lldb.
 [group('dev')]
 debug-run file: bootstrap-from-seed
   #!/usr/bin/env bash
@@ -437,9 +438,23 @@ debug-run file: bootstrap-from-seed
   TMP_LL="/tmp/sprout_debug_$$.ll"
   TMP_BIN="/tmp/sprout_debug_$$"
   trap 'rm -f "$TMP_LL" "$TMP_BIN"' EXIT
-  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir --debug "{{stdlib_root}}" --package-root "{{justfile_directory()}}" {{quote(file)}} > "$TMP_LL"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" --package-root "{{justfile_directory()}}" {{quote(file)}} > "$TMP_LL"
   clang "$TMP_LL" {{runtime_src}} -g -O0 {{clang_extra}} -o "$TMP_BIN"
   lldb "$TMP_BIN"
+
+# `build-debug` builds examples/factorial.sprout and the binary runs. Both recipes once passed a
+# flag the driver read as a file, and nothing ran them.
+[group('smoke')]
+build-debug-smoke: bootstrap-from-seed
+  #!/usr/bin/env bash
+  set -euo pipefail
+  TMPD=$(mktemp -d /tmp/sprout_build_debug_XXXXXX)
+  trap 'rm -rf "$TMPD"' EXIT
+  "{{just_executable()}}" build-debug examples/factorial.sprout "$TMPD/fact" >"$TMPD/build.out" 2>&1 \
+    || { echo "build-debug-smoke: build-debug failed" >&2; cat "$TMPD/build.out" >&2; exit 1; }
+  "$TMPD/fact" >"$TMPD/run.out" 2>&1 \
+    || { echo "build-debug-smoke: binary failed" >&2; cat "$TMPD/run.out" >&2; exit 1; }
+  [ -s "$TMPD/run.out" ] || { echo "build-debug-smoke: binary printed nothing" >&2; exit 1; }
 
 # ── Testing ───────────────────────────────────────────────────────────────────
 
@@ -5427,6 +5442,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "gc-trigger|gc-trigger-check"
     "gc-bytes|gc-bytes-check"
     "argv-smoke|argv-smoke"
+    "build-debug-smoke|build-debug-smoke"
     "div-by-zero-smoke|div-by-zero-smoke"
     "runtime-diag-smoke|runtime-diag-smoke"
     "overflow-smoke|overflow-smoke"
