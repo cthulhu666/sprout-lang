@@ -73,7 +73,8 @@ Running with `USER="  Ada  "` prints `Hello, Ada`.
   comprehensions (`[x * x for x in 1..n if x > 2]`), `do` for
   `Maybe`/`Result`/`IO`, `let..else`, `try`, template literals.
 
-Implemented but not yet in the spec: `stdlib.regex`.
+Implemented but not yet in the spec: green-task concurrency with channels and
+`select`, `stdlib.regex`, growable `MutVec`.
 
 ## Examples
 
@@ -183,8 +184,8 @@ write `range_down(5, 1)`
   label does not cross `task_spawn` or `with_scope`.
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
 - **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`). A
-  multi-line lambda argument parses, but `just lint` rejects it (`multi-line-lambda-arg`);
-  lift it to a named function.
+  lambda argument whose body is a `match`, `if`, `do` or `let .. in` over several lines
+  parses, but `just lint` rejects it (`multi-line-lambda-arg`); lift it to a named function.
 
 Coming from Haskell, Rust or Go? Read
 [Rules that surprise newcomers](./docs/idiomatic-sprout.md#rules-that-surprise-newcomers).
