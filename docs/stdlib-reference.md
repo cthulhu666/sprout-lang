@@ -38,7 +38,6 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
 - `identity(x: a) -> a` (`where linear a`) — `x` unchanged; `filter_map(identity, xs)` drops
   the `Nothing`s, `traverse(identity, xs)` is `sequence(xs)`
 - `list_filter(predicate, list) -> List`, `list_filter_map`, `list_partition`
-- `split_ints(s: String) -> List Int`
 - `Char` has `Eq` and `Ord` instances. `compare` orders characters by Unicode codepoint,
   so `min`, `max`, `sort` (`stdlib.sort`), `Dict` keys and `Set` elements support `Char`.
 - `char_to_string(c: Char) -> String` — a runtime extern, not Sprout source; traps on NUL
@@ -104,8 +103,8 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   `set_min`, `set_max` (`Maybe a`), `set_from_list`; instances `Eq`, `ToString`, `Semigroup` and
   `Monoid` (`++` is `set_union`). Costs are the `Dict` twin's. `Dict` and `Set` are one
   weight-balanced tree (`delta = 3`, `ratio = 2`), exported without its constructors
-- `Show t`, `Ord t`, `Semigroup t`, `Monoid t`, `Functor f`, `Filterable f` and `Foldable f`
-- `to_string(x)` is the default `Show` operation
+- `ToString t`, `Ord t`, `Semigroup t`, `Monoid t`, `Functor f`, `Filterable f` and `Foldable f`
+- `to_string(x)` is the `ToString` operation
 - `map(f, xs)` is the default `Functor` operation
 - `fold(step, init, xs)` is the default `Foldable` operation
 - `fmap(f, xs)` remains available as an alias for the underlying `Functor` method
@@ -130,7 +129,7 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   - function composition operators:
     `f >> g` rewrites to `\x -> g(f(x))`
     `f << g` rewrites to `\x -> f(g(x))`
-  - `pipe(f, value)`
+  - `pipe_apply(f, value)` — `f(value)`; the `|>` operator does not go through it
   - `result_map(f, r)`
   - `result_map_error(f, r)`
   - `result_and_then(f, r)`
@@ -148,9 +147,12 @@ small compatibility convenience for single-step `IO` sequencing. It is still
 supported, but `do` is the preferred surface for multi-step sequencing and
 mixed `IO` plus `Maybe`/`Result` flows.
 
-Example usage:
+Example usage (as in `examples/result_demo.sprout`):
 
 ```sprout
+module examples.result_demo
+import stdlib.argv as argv
+
 fn require_large(x: Int) -> Result String Int =
   if x > 10 then Ok(x) else Err("too-small")
 
@@ -161,12 +163,15 @@ fn compute(x: Int) -> Result String Int =
 
 fn main() -> Unit !{IO} =
   match argv.get(0) with
-  | Ok (Just raw) ->
-      match compute(parse_int(raw)) with
-      | Ok value -> print(value)
-      | Err err -> print(err)
-  | Ok Nothing -> print("usage: ... <int>")
-  | Err _ -> print("the argument is not valid UTF-8")
+  | Ok (Just raw) -> report(raw)
+  | _ -> print("usage: ... <int>")
+
+fn report(raw: String) -> Unit !{IO} =
+  let Just n = parse_int(raw) else print("not a number: " ++ raw)
+  in
+    match compute(n) with
+    | Ok value -> print(value)
+    | Err err -> print(err)
 ```
 
 Runnable demo (compile to native then pass args directly):
@@ -246,9 +251,10 @@ Channels between green tasks, tied to a `Scope` (in `stdlib/chan.sprout`):
 
 Collections module (in `stdlib/collections.sprout`):
 
-- compatibility namespace for the foundational collection/typeclass surface now defined in the prelude
-- existing imports such as `import stdlib.collections (Vec, Dict, Functor, Foldable, map, fold, vec_append, dict_get)` continue to resolve
-- prefer the unqualified prelude surface in standalone code and the default REPL
+- exports only `vec_singleton(value: a) -> Vec a`, which forwards to the prelude's
+- the collection and typeclass surface (`Vec`, `Dict`, `Functor`, `Foldable`, `map`, `fold`, ...) is
+  the prelude's and needs no import; an import list naming those from this module does not resolve
+- prefer the unqualified prelude surface
 
 ## stdlib.compiler
 
@@ -266,7 +272,8 @@ Experimental compiler helper module (in `stdlib/compiler.sprout`):
   `symbol_inventory(session)`, `diagnostics(session)`, and
   `instances(session, query)`
 - wrapper result types:
-  `SymbolInventory`, `Diagnostic`, `InstanceMatches`, and `CompilerReport`
+  `SymbolInventory`, `ReportEntry` (a diagnostic: message, line, column), `InstanceMatches`, and
+  `CompilerReport`
 
 ## stdlib.crypto
 
@@ -630,15 +637,16 @@ where noted) instead of guessing:
   identical repeats are folded, which the RFC explicitly allows.
 - **One `Host`.** RFC 9112 §3.2 requires 400 for more than one `Host` field line.
   (A repeated `Cookie` is neither refused nor folded but *joined* — see the cookie accessors above.
-  It is not a framing rule, so it is not one of the four, but it is the third repeat handled by
-  name.)
+  It is not a framing rule, so it is not one of the four.)
 - **`Transfer-Encoding` is refused with 501.** No transfer coding is implemented, and consulting it
   *before* `Content-Length` is what stops a `chunked` request from silently framing as an empty body
   (and a CL+TE request from falling back to the `Content-Length`). RFC 9112 §6.1. Decoding needs the
   streaming read path filed in `BACKLOG.md` §2.
 
-Every other repeated header still folds last-wins, so `Cookie` sent as several lines collapses to the
-last one. That is a known limitation awaiting a list-valued header API, not a framing hazard.
+Two other repeats are joined rather than folded: `Connection` with `", "`, so a `close` on any line
+survives, and `Cookie` with `"; "` (see above). Every other repeated header still folds last-wins,
+which is lossy for a comma-list header sent as repeats. That is a known limitation awaiting a
+list-valued header API, not a framing hazard.
 
 On the response side, CR and LF in a header **name or value** are replaced with spaces before the
 header reaches the wire (Go's `headerNewlineToSpace`). Without it, a handler putting request-derived
@@ -834,7 +842,7 @@ Integer math semantics:
 - when `n <= 0`, `mod(x, n)` returns `Nothing`
 - `pow(base, exp)` returns `Nothing` when `exp < 0`
 - `Int` is *specified* as a mathematical integer, but the only backend lowers it to machine `i64`, so a value outside `[-2^63, 2^63-1]` cannot be produced
-- `+`, `-`, `*` and unary negation **panic** on overflow with a source-located message rather than wrapping (spec §8.4); `abs`, `pow`, `gcd` and `lcm` panic on the inputs whose results do not fit, rather than returning a silently wrong one
+- `+`, `-`, `*` and unary negation **panic** on overflow with a source-located message rather than wrapping (spec §8.1); `abs`, `pow`, `gcd` and `lcm` panic on the inputs whose results do not fit, rather than returning a silently wrong one
 - `BigInt` (`stdlib.math.bigint`, `docs/bigint-v0.md`) is the escape hatch for values that do not fit 64 bits
 - `sum` and `product` are left folds, first element to last, from `0` and `1`; an empty structure
   gives `0` and `1`, not a `Maybe`. `sum_by` / `product_by` apply `f` to each element first.
@@ -1017,7 +1025,7 @@ Regex module (experimental, in `stdlib/regex.sprout`):
 - `Match(..)` exposes `Match start end` code-point offsets
 - Supported regex surface is intentionally small: literals, `.`, `*`, `+`, `?`, grouping, alternation, character classes, anchors, escaped metacharacters, and ASCII shorthands `\d`, `\w`, `\s`
 - Deliberately unsupported in this milestone: counted repetition `{m,n}`, non-greedy quantifiers, extended `(?...)` group syntax, and backreferences
-- Patterns are ordinary `String` literals, so backslashes must survive Sprout string parsing first; for example, write `"\\\\d+"` in source to pass `\d+` to the regex compiler
+- Patterns are ordinary `String` literals, so backslashes must survive Sprout string parsing first; for example, write `"\\d+"` in source to pass `\d+` to the regex compiler
 
 For module code, prefer:
 `import stdlib.regex as regex`
@@ -1243,5 +1251,5 @@ Three things to know:
 
 `mutvec_sort(v)` (where `Ord a`) and `mutvec_sort_by(f, v)` (where `Ord k`) sort ascending, in place and stable. Each makes O(n log n) comparisons and allocates a comparator closure per call, plus one n-slot scratch vector when n > 16. `stdlib.sort`'s `sort` runs the same merge on a copy. `mutvec_sort_by` calls `f` twice per comparison, where `sort_by` computes each key once; for a costly key, sort `(key, value)` pairs. Measurements and the faster options not taken yet: [sorting-v0.md](sorting-v0.md).
 
-If you find yourself repeatedly appending small fragments to a `String`, reach for `bytes.Builder` (collect fragments as `Bytes`, finalize once) or the `string_concat_many` builtin (one allocation for an arbitrary list of `String`s). String interpolation with `` `pre${x}post` `` desugars to `string_concat_many` automatically.
+If you find yourself repeatedly appending small fragments to a `String`, reach for `bytes.Builder` (collect fragments as `Bytes`, finalize once) or `mconcat` over a `List String` (one allocation for any number of parts). String interpolation with `` `pre${x}post` `` joins its parts in one allocation too.
 

@@ -60,7 +60,9 @@ a missing-import diagnostic.
 
 `!{IO}` builtins in the prelude:
 
-- `print(x) -> Unit !{IO}`
+- `print(x: a) -> Unit !{IO}` (`where linear a, ToString a`) — Sprout, not a host builtin: it is
+  `print_str(to_string(x))`. The externs are `print_str(s: String) -> Unit !{IO}` (stdout) and
+  `eprint(val: String) -> Unit !{IO}` (stderr)
 - `argv_get_bytes(index: Int) -> Maybe Bytes !{IO}` (`0` is the first user-supplied program argument; `Nothing` is an index past the last). The raw bytes, never checked: the OS does not promise UTF-8. `argv_all_bytes() -> List Bytes !{IO}` collects them. The String forms are `stdlib.argv`'s `get(index) -> Result Utf8Error (Maybe String)` and `all() -> Result Utf8Error (List String)`: `Err` for an argument that is not valid UTF-8, `Ok(Nothing)` for a missing one. Nothing in the runtime stops a program over a bad argument.
 
 Pure builtin in the prelude that nevertheless touches the terminal:
@@ -133,30 +135,33 @@ Application code should prefer the package surface in `stdlib.terminal`
 `read_avail`, `term_read_key_once`, and related helpers) instead of the raw
 `term_*` hooks.
 
-Experimental snapshot analysis hooks:
+Snapshot analysis hooks — the REPL (`just repl`, which runs `sproutd`) and tooling reach the
+compiler through these. They route to the self-hosted analysis service subprocess when
+`SPROUT_ANALYSIS_SERVICE_CMD` is set. Each is a compiler-known builtin, not an `extern fn`
+(`analysis_entries` in `stdlib/compiler/checker.sprout`), reachable through `stdlib.compiler`:
 
-- Snapshot analysis hooks — route to the self-hosted `analysis_service_bin` subprocess
-  when `SPROUT_ANALYSIS_SERVICE_CMD` is set; otherwise these hooks are unavailable
-  (no REPL frontend is currently active):
-- `repl_eval_expr_in_source(module_source: String, expr: String) -> Result String (Vec String) !{IO}`
-- `repl_check_source(module_source: String) -> Result String Unit !{IO}`
-- `repl_declared_names_in_source(module_source: String) -> Result String (Vec String) !{IO}`
-- `repl_exported_names_in_source(module_source: String) -> Result String (Vec String) !{IO}`
-- `repl_symbol_inventory_in_source(module_source: String) -> Result String (Vec String, Vec String, Vec String) !{IO}` (`declared`, `imported`, `exported`)
-- `repl_diagnostics_in_source(module_source: String) -> Vec (String, Int, Int) !{IO}`
-- `repl_type_of_in_source(module_source: String, expr: String) -> Result String String !{IO}`
-- `repl_instances_in_source(module_source: String, query: String) -> Result String (String, Vec String) !{IO}`
-- `repl_complete_in_state(line_buffer: String, imports: Vec String, declarations: Vec String) -> (String, Vec String) !{IO}`
-- `repl_reset_session() -> Unit !{IO}`
+- `analysis_check_source(module_source: String) -> Result String Unit !{IO}`
+- `analysis_declared_names_in_source(module_source: String) -> Result String (Vec String) !{IO}`
+- `analysis_exported_names_in_source(module_source: String) -> Result String (Vec String) !{IO}`
+- `analysis_symbol_inventory_in_source(module_source: String) -> Result String (Vec String, Vec String, Vec String) !{IO}` (`declared`, `imported`, `exported`)
+- `analysis_symbol_locations_in_source(module_source: String) -> Result String (Vec (String, String, Int, Int)) !{IO}`
+- `analysis_diagnostics_in_source(module_source: String) -> Vec (String, Int, Int) !{IO}`
+- `analysis_type_of_in_source(module_source: String, expr: String) -> Result String String !{IO}`
+- `analysis_eval_expr_in_source(module_source: String, expr: String) -> Result String (Vec String) !{IO}`
+- `analysis_instances_in_source(module_source: String, query: String) -> Result String (String, Vec String) !{IO}`
+- `analysis_complete_in_state(line_buffer: String, imports: Vec String, declarations: Vec String) -> (String, Vec String) !{IO}`
 
-- Neutral aliases for the shared analysis subset:
-  `analysis_check_source`, `analysis_declared_names_in_source`,
-  `analysis_exported_names_in_source`, `analysis_symbol_inventory_in_source`,
-  `analysis_symbol_locations_in_source`, `analysis_diagnostics_in_source`,
-  `analysis_type_of_in_source`, `analysis_instances_in_source`.
+The stateful session externs are declared in `stdlib.compiler` and are private to it:
+
+- `analysis_session_create(dummy: String) -> Int !{IO}`
+- `analysis_session_update(session_id: Int, kind: String, line: String) -> Result String Unit !{IO}`
+- `analysis_session_eval(session_id: Int, expr: String) -> Result String (Vec String) !{IO}`
+- `analysis_session_type_of(session_id: Int, expr: String) -> Result String String !{IO}`
+- `analysis_session_diagnostics(session_id: Int) -> Vec (String, Int, Int) !{IO}`
+- `analysis_session_destroy(session_id: Int) -> Unit !{IO}`
+
 - Application code should prefer `stdlib.compiler` for these capabilities.
-  The raw `analysis_*`/`repl_*` hooks are not part of the implicit builtin
-  prelude for ordinary modules.
+  The raw `analysis_*` hooks are not part of the implicit builtin prelude for ordinary modules.
 - The self-hosted analysis service is served by `sproutd`: build it with
   `just build-sproutd` and run it with `sproutd --analysis-service <stdlib_root>`.
   (The former standalone `analysis_service_bin` / `just build-analysis-service`
@@ -176,8 +181,7 @@ Native TCP listener and connection handle tables now reuse closed slots, so long
 
 Pure value transforms and runtime-backed persistent data helpers:
 
-- `parse_int(s: String) -> Int`
-- `int_to_string(value: Int) -> String` (runtime primitive; public formatting should prefer `Show.to_string`)
+- `int_to_string(value: Int) -> String` (runtime primitive; public formatting should prefer `to_string`)
 - `char_to_string(value: Char) -> String` (traps on `Char` 0: a `String` holds no NUL)
 - `char_from_codepoint(cp: Int) -> Char`
 
@@ -189,7 +193,7 @@ the diagnostic names which. Every other prelude extern is `export`ed.
 
 - `str_concat(a: String, b: String) -> String`
 - `str_len(s: String) -> Int`
-- `str_slice(s: String, start: Int, count: Int) -> String` — O(start + count), not O(|s|) (total: a negative `start` or `count` clamps to empty)
+- `str_slice(s: String, start: Int, count: Int) -> String` — O(start + count), not O(|s|) (total: a negative `start` counts as 0 and a negative `count` as an empty result)
 - `str_char_at(s: String, index: Int) -> Maybe Char`
 - `str_find(s: String, needle: String) -> Int` (`-1` when not found)
 - `str_compare(left: String, right: String) -> Int` (`-1`, `0`, `1`)
@@ -231,7 +235,7 @@ the value last.
 
 - `bytes_length(value: Bytes) -> Int`
 - `bytes_get(value: Bytes, index: Int) -> Maybe Int`
-- `bytes_slice(value: Bytes, start: Int, count: Int) -> Bytes` (total: a negative `start` or `count` clamps to empty)
+- `bytes_slice(value: Bytes, start: Int, count: Int) -> Bytes` (total: a negative `start` counts as 0 and a negative `count` gives an empty result)
 - `bytes_append(left: Bytes, right: Bytes) -> Bytes`
 - `bytes_singleton(value: Int) -> Bytes`
 - `bytes_from_utf8(raw: String) -> Bytes`
@@ -280,18 +284,18 @@ Effect notes:
 - Executable `main` must stay concrete and have type `Unit !{IO}`.
 - Effects do not change Sprout's strict execution order; they constrain which
   functions may call which other functions.
-- Mixed/open effect rows and additional effect labels are still deferred
-  follow-up work, and remain deferred until real code demonstrates recurring
-  pressure that the current `!{IO}` and singleton `!{e}` model cannot express
-  cleanly.
+- An `effect` declaration adds a label beyond `IO` (spec §8.7;
+  [effect-handlers-v0.md](effect-handlers-v0.md)). A signature may quantify at most one effect
+  variable (spec §7 rule 9), and an open row `!{IO, e}` cannot be written there.
 
 String/runtime helpers are host-implemented primitives. In the current experimental text slice, `str_len`, `str_slice`, `str_char_at`, and `str_find` use Unicode code-point semantics rather than UTF-8 byte offsets. Application code should use `stdlib.string`; the prelude's `str_*` externs are private to the prelude and `stdlib.*` modules, which the compiler enforces. The same applies to raw `regex_*` helpers, which are internal to `stdlib.regex`. The byte-offset builtins (`str_byte_len`, `str_slice_bytes`, `str_starts_with_at_byte`, `str_byte_at`) are prelude externs without `export`, so they are not reachable from an application either. The prelude declares them for its own scans: its number parsers read with `str_byte_at`.
 
 Low-level runtime notes:
 
 - `Vector` and `vector_*` builtins exist as backend/runtime primitives.
-- For module code, `stdlib.collections` remains the stable compatibility import path for collection helpers.
-- CLI/module checks reject raw `Vector` and `vector_*` usage outside `stdlib.*` modules.
+- `Vector` and the exported `vector_*` externs are reachable from any module: the prelude exports
+  them, and nothing rejects their use outside `stdlib.*`. Application code uses `Vec`.
+- `stdlib.collections` exports only `vec_singleton`; the collection surface is the prelude's.
 - `Dict` and `Set` are prelude code (a weight-balanced tree), so there are no `map_*` builtins.
 - Runtime failures follow one convention: `runtime error: <message>`, printed verbatim.
   A builtin's own message conventionally leads with its name (`vector_get: null vector`),
