@@ -38,13 +38,21 @@ fn times_table(n: Int) -> List (List Int) =
 # (spec 5.5.1) — so a `Vec` needs no explicit conversion at the call site. ---
 fn square_vec(n: Int) -> Vec Int = [i * i for i in 1..n]
 
+# --- 7. A `Vec` or a `String` is a source too, with no conversion. A `String`
+# yields one `Char` per Unicode scalar value. ---
+fn doubled(v: Vec Int) -> List Int = [x * 2 for x in v]
+
+fn letters(text: String) -> List Char = [c for c in text if c != ' ']
+
 fn main() -> Unit !{IO} =
   let people = [("ada", 36), ("bo", 12), ("cy", 19)]
   in do
-    print(`squares 5           ${to_string(squares(5))}`)
-    print(`guarded 10          ${to_string(mid_range(10))}`)
-    print(`adults              ${to_string(adults(people))}`)
-    print(`triples up to 20    ${to_string(pythagorean_triples(20))}`)
+    print(`squares 5           ${squares(5)}`)
+    print(`guarded 10          ${mid_range(10)}`)
+    print(`adults              ${adults(people)}`)
+    print(`triples up to 20    ${pythagorean_triples(20)}`)
     print(`times table 4`)
-    list_each(\row -> print(`  ${to_string(row)}`), times_table(4))
-    print(`as a Vec            ${to_string(vec_length(square_vec(5)))} elements`)
+    list_each(\row -> print(`  ${row}`), times_table(4))
+    print(`as a Vec            ${vec_length(square_vec(5))} elements`)
+    print(`from a Vec          ${doubled(square_vec(3))}`)
+    print(`from a String       ${list_length(letters("né ✓"))} chars`)
