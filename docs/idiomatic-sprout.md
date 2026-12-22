@@ -879,8 +879,7 @@ type Metres = | Metres
 type Feet = | Feet
 
 fn metres(n: Int) -> Tagged Metres = Tagged(n)  # lowers to `ret i64`
-fn feet(n: Int) -> Tagged Feet = Tagged(n)  # passing one for the other
-                                                        # is a type error
+fn feet(n: Int) -> Tagged Feet = Tagged(n)  # passing one for the other is a type error
 ```
 
 Reach for this when the distinction is an *index* — units, which resource a
@@ -1146,7 +1145,7 @@ let below = -temperature  # - negates a number
 
 ### Destructure a tuple inside the lambda, not in its parameters
 
-A lambda parameter is a name, never a pattern (spec §5.3). `\(a, b) -> e` takes two
+A lambda parameter is a name, never a pattern (spec §5.3). `\ (a, b) -> e` takes two
 arguments; it does not take one pair. Passed to a named function that calls it with one
 tuple, it is rejected at the lambda:
 
