@@ -116,8 +116,8 @@ nothing but rewrap:
 
 The `result_from_maybe` four are `prelude.sprout:1517` (its own definition),
 `analysis_service_driver.sprout:98` and `:106` (the sites issue #378 owns), and
-`parse_port` in `examples/twelve_dollar_server/app/main.sprout` (since rewritten to call
-`result_from_maybe`). These counts come from a text scan that only sees the
+`read_env_required` in `examples/sentry_issue_browser_tui.sprout`, at the time of the scan (since
+rewritten). These counts come from a text scan that only sees the
 literal `match` spelling, so **every row is a floor**: `let..else` means the same match
 (`ast.let_bind_match`) and a text scan cannot see it. There are 121
 `let Just/Ok … else` sites the table therefore misses.
