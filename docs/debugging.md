@@ -691,13 +691,12 @@ This builds an unoptimised binary and opens `lldb` in one step.
 (lldb) br set -n '$entry.fact'      # break at a function by symbol name
 (lldb) run                          # start the program
 (lldb) bt                           # backtrace with Sprout symbol names
-(lldb) register read x0             # first argument
+(lldb) register read x0             # first argument (arm64; `rdi` on x86_64)
 (lldb) continue                     # resume execution
 ```
 
 Function symbols are the qualified Sprout name: `$entry.fact` for a function in the file
-you compile (the entry module is named `$entry`), `<module>.<fn>` for other modules. List them with `image lookup -r -s 'fact'`. Quote the name: `b
-$entry.fact` fails because of the `$`.
+you compile (the entry module is named `$entry`), `<module>.<fn>` for other modules. List them with `image lookup -r -s 'entry\.fact' <binary>` (without the binary it also matches system libraries). Quote the name in the shell only.
 
 **Inspecting values with the LLDB helper script**
 
@@ -707,7 +706,7 @@ Load `tools/sprout.lldb` for convenience aliases:
 (lldb) command source tools/sprout.lldb
 (lldb) br set -n '$entry.fact'
 (lldb) run
-(lldb) register read x0        # first arg as raw i64 (Int = decimal value)
+(lldb) register read x0        # first arg as raw i64 (arm64; `rdi` on x86_64)
 (lldb) call sprout_debug_adt($x0)   # print ADT constructor name + fields (depth 4)
 (lldb) call sprout_debug_int($x0)   # print an Int/Bool value
 ```
