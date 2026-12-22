@@ -4209,6 +4209,17 @@ fn pick() -> a -> String where ToString a = label   # accepted
 fn pick() -> Int -> String = label                  # accepted, fixed at Int
 ```
 
+An unannotated parameter has no variable to constrain yet, so the diagnostic names the
+parameter and asks for an annotation, which creates the variable:
+
+```sprout
+fn show(x) = print(x)
+# `show` needs a ToString instance for the type of parameter `x`, which has no
+# annotation ... annotate it with a type variable (`x: a`) and add `where ToString a`
+
+fn show(x: a) where ToString a = print(x)   # accepted
+```
+
 The first accepted form is dispatched **per call**: the constraint variable is
 determined by how the result is used, so `pick()(5)` and `pick()(true)` select
 different instances from one declaration.  This is resolved after the call's type

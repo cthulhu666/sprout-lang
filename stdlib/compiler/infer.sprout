@@ -14373,15 +14373,54 @@ fn fn_dict_coverage_msg(name: String, params: List ast.Param,
                    ++ " chosen at definition instead of per call — add `where " ++ where_text
                    ++ "` to its signature")
     | Nothing ->
-        match uncovered_dict_subject(typed_body, s2, uncovered, env) with
-        | Just (cls, _) ->
-            Just("`" ++ name ++ "` needs " ++ a_or_an(string.after_last_dot(cls)) ++ " "
-                   ++ string.after_last_dot(cls) ++ " instance for a"
-                   ++ " type variable it generalizes, and that variable appears in no parameter,"
-                   ++ " so no call site can supply the instance — declare a return type naming the"
-                   ++ " variable and constrain it with a `where` clause, or annotate with the"
-                   ++ " concrete type you mean")
-        | Nothing -> Nothing
+        match unann_uncovered_dict(name, params, s2, uncovered, typed_body, env) with
+        | Just (p, cls, whole) -> Just(unann_param_dict_msg(name, p, cls, whole))
+        | Nothing ->
+            match uncovered_dict_subject(typed_body, s2, uncovered, env) with
+            | Just (cls, _) ->
+                Just("`" ++ name ++ "` needs " ++ a_or_an(string.after_last_dot(cls)) ++ " "
+                       ++ string.after_last_dot(cls) ++ " instance for a"
+                       ++ " type variable it generalizes, and that variable appears in no parameter,"
+                       ++ " so no call site can supply the instance — declare a return type naming the"
+                       ++ " variable and constrain it with a `where` clause, or annotate with the"
+                       ++ " concrete type you mean")
+            | Nothing -> Nothing
+
+# The first unannotated parameter whose inferred type carries an uncovered dictionary, with the
+# class that needs it and whether the parameter's WHOLE type is the variable. Its variable has no
+# source name — an unannotated slot is typed with a placeholder (unann_param_var) that
+# collect_param_type_vars skips — so named_uncovered_dict never sees it, and without this the
+# parameter fell through to the "appears in no parameter" message, which is false. The
+# placeholder is never printed: the message names the parameter, since annotating it is what
+# creates a variable a `where` clause can constrain. Instance methods take their parameter types
+# from the class signature, so an unannotated one there already carries a source name.
+fn unann_uncovered_dict(owner: String, params: List ast.Param, s2: Dict String types.Type,
+                        uncovered: List String, body: typed_ast.TypedExpr,
+                        env: Dict String types.Scheme) -> Maybe (String, String, Bool) =
+  match params with
+  | [] -> Nothing
+  | [ast.Param pname Nothing _ | rest] ->
+      let slot = unifier.apply_subst(s2, types.TVar(types.tyvar_id(unann_param_var(owner, pname))))
+      in
+        match uncovered_dict_subject(body, s2, list_common(types.ftv(slot), uncovered), env) with
+        | Just (cls, _) -> Just((pname, string.after_last_dot(cls), is_type_var(slot)))
+        | Nothing -> unann_uncovered_dict(owner, rest, s2, uncovered, body, env)
+  | [_ | rest] -> unann_uncovered_dict(owner, rest, s2, uncovered, body, env)
+
+# Mirrors the wording of resolve.unann_remedy, which says the same of a forwarded context. A
+# bare variable annotates the whole slot; a variable inside a compound type cannot, since that
+# would fix the whole type to the variable, so the type has to be written out.
+fn unann_param_dict_msg(name: String, param: String, cls: String, whole: Bool) -> String =
+  let head = "`" ++ name ++ "` needs " ++ a_or_an(cls) ++ " " ++ cls ++ " instance for "
+  in
+    if whole then
+      head ++ "the type of parameter `" ++ param ++ "`, which has no annotation, so no call site"
+        ++ " can supply the instance — annotate it with a type variable (`" ++ param ++ ": a`) and"
+        ++ " add `where " ++ cls ++ " a`, or with the concrete type you mean"
+    else
+      head ++ "a type variable inside parameter `" ++ param ++ "`'s type, which has no annotation,"
+        ++ " so no call site can supply the instance — write that type out, naming the variable,"
+        ++ " and add a `where " ++ cls ++ "` constraint on it"
 
 # The instance-method twin of fn_dict_coverage_msg. The detection is identical — a variable the
 # body needs a dictionary for, that the method generalizes and nothing covers — but the remedy

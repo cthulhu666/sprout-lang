@@ -3297,16 +3297,6 @@ acting.
   for at least the Applicative shape. A binding nested in a container is now gated
   (`class_var_type`); what still reaches the scan is a call where no argument binds the class
   variable. Rebuild the repro first — `show2(x: a, y: b)` with two `to_string`s passes.
-- [ ] `P2` **The uncovered-dictionary diagnostic prints a compiler-internal placeholder and gives
-  advice that cannot be followed.** For an unannotated parameter it says "add
-  `where ToString _unann_n`" — and `_unann_<param>` is a synthesized placeholder the compiler's
-  own comment describes as "not written by the programmer", so the suggested edit is unwritable, and
-  no rename would help: with the parameter unannotated there is no type variable to constrain. **The
-  real remedy is to annotate the parameter, which creates the variable, and constrain that**
-  (verified to compile and dispatch at two types). The rejection is correct; only the message is
-  wrong. Fix: when the subject variable carries the `_unann_` prefix, strip it and advise annotating
-  *parameter `n`*. Needs its own `type_error` fixture whose message substring differs from both
-  existing `uncovered_dict_*` fixtures, since `_test-reject` matches by substring.
 - [ ] `P3` **A `where` constraint on an applied type variable does not work.**
   `fn g(x: f a, y: f a) -> Bool where Eq (f a) = Just(x) == Just(y)` stops at codegen with
   "internal error: under-application of 'g' reached codegen (arity 3, got 2)", and `= x == y`
