@@ -65,6 +65,9 @@ a missing-import diagnostic.
   `eprint(val: String) -> Unit !{IO}` (stderr)
 - `argv_get_bytes(index: Int) -> Maybe Bytes !{IO}` (`0` is the first user-supplied program argument; `Nothing` is an index past the last). The raw bytes, never checked: the OS does not promise UTF-8. `argv_all_bytes() -> List Bytes !{IO}` collects them. The String forms are `stdlib.argv`'s `get(index) -> Result Utf8Error (Maybe String)` and `all() -> Result Utf8Error (List String)`: `Err` for an argument that is not valid UTF-8, `Ok(Nothing)` for a missing one. Nothing in the runtime stops a program over a bad argument.
 
+- `ref_new(val: a) -> Ref a !{IO}`, `ref_read(r: Ref a) -> a !{IO}`,
+  `ref_write(r: Ref a, val: a) -> Unit !{IO}` — mutable references
+
 Pure builtin in the prelude that nevertheless touches the terminal:
 
 - `panic(msg: String) -> a` — writes `runtime error: <msg>` to stderr and exits 1,
@@ -190,8 +193,6 @@ Pure value transforms and runtime-backed persistent data helpers:
 - `double_to_string(x: Double) -> String` — the shortest of 15, 16 or 17 significant digits that reads
   back bit-equal, with `.0` appended to an integral value
 - `to_double(n: Int) -> Double` — a compiler intrinsic (`sitofp`), no runtime symbol
-- `ref_new(val: a) -> Ref a !{IO}`, `ref_read(r: Ref a) -> a !{IO}`,
-  `ref_write(r: Ref a, val: a) -> Unit !{IO}` — mutable references
 
 Eleven string externs are **private to the prelude** and reachable from
 `stdlib.*` modules only: `str_concat`, `str_len`, `str_slice`, `str_char_at`, `str_find`,
