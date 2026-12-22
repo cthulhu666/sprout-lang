@@ -338,8 +338,9 @@ helper has an `_in_source` twin that takes the module source in place of a `Comp
 `type_of_in_source(module_source, expr)`, `eval_lines_in_source(module_source, expr)`,
 `instances_in_source(module_source, query)`, `symbol_inventory_in_source`,
 `diagnostics_in_source`, plus `symbol_locations_in_source(module_source) -> Result String (Vec
-(String, String, Int, Int))`. Results are `Result String _`, except `analyze` (a `CompilerReport`) and
-`diagnostics` (a `Vec ReportEntry`).
+(String, String, Int, Int))`. Results are `Result String _`, except `analyze` (a `CompilerReport`), `diagnostics`,
+`diagnostics_in_source` and `diagnostics_in_session` (each a `Vec ReportEntry !{IO}`), and
+`complete` / `complete_in_state` (a `(String, Vec String)` tuple).
 
 - pure accessors: `session_imports(session) -> Vec String`, `session_declarations(session)`,
   `instance_query_type(m: InstanceMatches) -> String`, `instance_match_names(m) -> Vec String`,
