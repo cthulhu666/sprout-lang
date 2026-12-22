@@ -1,5 +1,6 @@
 module examples.neural_network_train_xor
-import stdlib.mutable (MutVec, mutvec_new, mutvec_at, mutvec_set)
+import stdlib.math as math
+import stdlib.mutable (MutVec, mutvec_new, mutvec_at, mutvec_set, mutvec_map_inplace)
 
 # A 2-2-1 neural network that LEARNS XOR from scratch with backpropagation and
 # gradient descent — the counterpart to neural_network_xor.sprout, whose weights
@@ -28,13 +29,11 @@ fn idx_w2(j: Int) -> Int = 6 + j
 let idx_b2: Int = 8
 
 # --- Activation ---
-fn dabs(x: Double) -> Double = if x < 0.0 then -x else x
-
-fn softsign(x: Double) -> Double = x / (1.0 + dabs(x))
+fn softsign(x: Double) -> Double = x / (1.0 + math.abs(x))
 
 # s'(x) = (1 - |s(x)|)^2, recovered from the activation output s.
 fn softsign_deriv_from_out(s: Double) -> Double =
-  (1.0 - dabs(s)) * (1.0 - dabs(s))
+  (1.0 - math.abs(s)) * (1.0 - math.abs(s))
 
 # --- Deterministic LCG (Numerical Recipes constants) for reproducible init ---
 fn mod_int(a: Int, m: Int) -> Int = a - (a / m) * m
@@ -63,51 +62,43 @@ fn forward(w: MutVec Double, x1: Double, x2: Double) -> Double !{IO} =
     w2_0 * h0 + w2_1 * h1 + b2
 
 # --- Backprop: accumulate one sample's gradient into `g` ---
-fn accum(g: MutVec Double, i: Int, delta: Double) -> Int !{IO} =
+fn accum(g: MutVec Double, i: Int, delta: Double) -> Unit !{IO} =
   do
     cur <- mutvec_at(g, i)
     mutvec_set(g, i, cur + delta)
-    0
 
-fn accum_hidden(w: MutVec Double, g: MutVec Double, j: Int, w2_j: Double, h_j: Double, d: Double, x1: Double, x2: Double) -> Int !{IO} =
+fn accum_hidden(g: MutVec Double, j: Int, w2_j: Double, h_j: Double, d: Double, x1: Double, x2: Double) -> Unit !{IO} =
   do
     let dzv = d * w2_j * softsign_deriv_from_out(h_j)
-    _ <- accum(g, idx_w1(j, 0), dzv * x1)
-    _ <- accum(g, idx_w1(j, 1), dzv * x2)
-    _ <- accum(g, idx_b1(j), dzv)
-    0
+    accum(g, idx_w1(j, 0), dzv * x1)
+    accum(g, idx_w1(j, 1), dzv * x2)
+    accum(g, idx_b1(j), dzv)
 
-fn accum_sample_grad(w: MutVec Double, g: MutVec Double, x1: Double, x2: Double, target: Double) -> Int !{IO} =
+fn accum_sample_grad(w: MutVec Double, g: MutVec Double, x1: Double, x2: Double, target: Double) -> Unit !{IO} =
   do
     h0 <- hidden_out(w, 0, x1, x2)
     h1 <- hidden_out(w, 1, x1, x2)
     out <- forward(w, x1, x2)
     let d = 2.0 * (out - target)  # dL/dout for L = (out - target)^2
-    _ <- accum(g, idx_w2(0), d * h0)
-    _ <- accum(g, idx_w2(1), d * h1)
-    _ <- accum(g, idx_b2, d)
+    accum(g, idx_w2(0), d * h0)
+    accum(g, idx_w2(1), d * h1)
+    accum(g, idx_b2, d)
     w2_0 <- mutvec_at(w, idx_w2(0))
     w2_1 <- mutvec_at(w, idx_w2(1))
-    _ <- accum_hidden(w, g, 0, w2_0, h0, d, x1, x2)
-    _ <- accum_hidden(w, g, 1, w2_1, h1, d, x1, x2)
-    0
+    accum_hidden(g, 0, w2_0, h0, d, x1, x2)
+    accum_hidden(g, 1, w2_1, h1, d, x1, x2)
 
 # --- Weight-vector housekeeping ---
-fn zero_grads(g: MutVec Double, i: Int) -> Int !{IO} =
-  if i >= 9 then 0
-  else
-    do
-      mutvec_set(g, i, 0.0)
-      zero_grads(g, i + 1)
+fn update_weight(w: MutVec Double, g: MutVec Double, lr: Double, i: Int) -> Unit !{IO} =
+  do
+    wi <- mutvec_at(w, i)
+    gi <- mutvec_at(g, i)
+    mutvec_set(w, i, wi - lr * gi)
 
-fn apply_update(w: MutVec Double, g: MutVec Double, lr: Double, i: Int) -> Int !{IO} =
-  if i >= 9 then 0
-  else
-    do
-      wi <- mutvec_at(w, i)
-      gi <- mutvec_at(g, i)
-      mutvec_set(w, i, wi - lr * gi)
-      apply_update(w, g, lr, i + 1)
+fn init_weight(w: MutVec Double, state: Int, i: Int) -> Int !{IO} =
+  do
+    mutvec_set(w, i, lcg_to_weight(state))
+    lcg_next(state)
 
 # --- Mean squared error over the four XOR samples ---
 fn sq_err(w: MutVec Double, x1: Double, x2: Double, target: Double) -> Double !{IO} =
@@ -124,39 +115,28 @@ fn mse(w: MutVec Double) -> Double !{IO} =
     (e00 + e01 + e10 + e11) / 4.0
 
 # --- Training ---
-fn train_epoch(w: MutVec Double, g: MutVec Double, lr: Double) -> Int !{IO} =
+fn train_epoch(w: MutVec Double, g: MutVec Double, lr: Double) -> Unit !{IO} =
   do
-    _ <- zero_grads(g, 0)
-    _ <- accum_sample_grad(w, g, 0.0, 0.0, 0.0)
-    _ <- accum_sample_grad(w, g, 0.0, 1.0, 1.0)
-    _ <- accum_sample_grad(w, g, 1.0, 0.0, 1.0)
-    _ <- accum_sample_grad(w, g, 1.0, 1.0, 0.0)
-    apply_update(w, g, lr, 0)
+    mutvec_map_inplace(\_ -> 0.0, g)
+    accum_sample_grad(w, g, 0.0, 0.0, 0.0)
+    accum_sample_grad(w, g, 0.0, 1.0, 1.0)
+    accum_sample_grad(w, g, 1.0, 0.0, 1.0)
+    accum_sample_grad(w, g, 1.0, 1.0, 0.0)
+    range_each(update_weight(w, g, lr, _), 0..8)
 
-# Train `total` epochs, printing the MSE every `band` epochs so the loss trace
-# is visible as the network learns.
-fn train_verbose(w: MutVec Double, g: MutVec Double, lr: Double, epoch: Int, total: Int, band: Int) -> Int !{IO} =
-  if epoch > total then 0
-  else
-    do
-      _ <- report_loss(w, epoch, band)
-      _ <- train_epoch(w, g, lr)
-      train_verbose(w, g, lr, epoch + 1, total, band)
+# One epoch, printing the MSE first every `band` epochs so the loss trace is
+# visible as the network learns.
+fn train_step(w: MutVec Double, g: MutVec Double, lr: Double, band: Int, epoch: Int) -> Unit !{IO} =
+  do
+    report_loss(w, epoch, band)
+    train_epoch(w, g, lr)
 
-fn report_loss(w: MutVec Double, epoch: Int, band: Int) -> Int !{IO} =
+fn report_loss(w: MutVec Double, epoch: Int, band: Int) -> Unit !{IO} =
   if mod_int(epoch, band) == 0 then
     do
       loss <- mse(w)
       print("epoch " ++ to_string(epoch) ++ "  mse " ++ to_string(loss))
-      0
-  else 0
-
-fn init_weights(w: MutVec Double, i: Int, state: Int) -> Int !{IO} =
-  if i >= 9 then 0
-  else
-    do
-      mutvec_set(w, i, lcg_to_weight(state))
-      init_weights(w, i + 1, lcg_next(state))
+  else ()
 
 fn predict(w: MutVec Double, x1: Double, x2: Double) -> Int !{IO} =
   do
@@ -167,10 +147,10 @@ fn main() -> Unit !{IO} =
   do
     w <- mutvec_new(9, 0.0)
     g <- mutvec_new(9, 0.0)
-    _ <- init_weights(w, 0, 12345)
+    range_fold(init_weight(w, _, _), 12345, 0..8)
 
     # Watch the loss fall as the network learns.
-    _ <- train_verbose(w, g, 0.1, 0, 5000, 1000)
+    range_each(train_step(w, g, 0.1, 1000, _), 0..5000)
 
     # Learned XOR truth table — expect 0, 1, 1, 0.
     print("XOR predictions (expect 0 1 1 0):")
