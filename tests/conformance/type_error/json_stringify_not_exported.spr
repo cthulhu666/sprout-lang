@@ -1,0 +1,11 @@
+module main
+
+import stdlib.json (Json, JsonFloat, json_stringify)
+
+# `json_stringify` is a private bridge to the C writer. It skips the NaN/inf and
+# duplicate-key checks, so callers go through `json.stringify`, which returns a Result.
+fn render(value: Json) -> String =
+  json_stringify(value)
+
+fn main() -> Int !{IO} =
+  if render(JsonFloat(1.0)) == "" then 1 else 0

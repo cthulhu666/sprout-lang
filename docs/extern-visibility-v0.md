@@ -199,7 +199,7 @@ Each of the 111 gets a decision in the migration PR:
 
 - **Called from another module: gains `export`; its callers are unchanged.** Examples:
   `stdlib.bits`'s `bit_*`, `stdlib.string`'s byte-offset functions, `bytes_from_utf8`,
-  `term_write`, `split_words`, `json_stringify`, and the 9 already marked.
+  `term_write`, `split_words`, and the 9 already marked.
 - **A bridge its own module wraps: stays private.** Its module's Sprout wrapper is the API, as
   `read_text` is over `fs_read_bytes`. Decided by Kuba, 2026-10-24: 56 such externs had no caller
   outside their module, here or in uncharted-suns, repbit or sprout-sqlite. Examples: the `fs_*`,

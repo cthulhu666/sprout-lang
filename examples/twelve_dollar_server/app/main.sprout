@@ -3,7 +3,7 @@ module app.main
 import stdlib.bytes as bytes
 import stdlib.chan (Chan, Got, Closed, chan_new, chan_error_message, chan_send, chan_recv)
 import stdlib.env as env
-import stdlib.json (JsonString, json_parse, json_get_field, json_stringify)
+import stdlib.json (JsonString, json_parse, json_get_field, json_error_message, stringify)
 import stdlib.net (TcpConnection, TcpListener, accept, close, close_listener, listen_on, read_avail_timeout, write_all_utf8_by, tcp_error_message)
 import stdlib.string as string
 import stdlib.task (Scope, with_scope, task_spawn)
@@ -59,8 +59,12 @@ fn health(cfg: Config, db: borrowing SqliteDb) -> Response !{IO} =
   | Err err ->
       Response(status = 503, body = `{"status":"degraded","db":"unreachable","error":${quoted(sqlite_error_message(err))}}`)
 
+# `stringify` refuses only a non-finite Double or a repeated object key; a lone JsonString has
+# neither, so the Err arm is unreachable and panics rather than invent a body.
 fn quoted(s: String) -> String =
-  json_stringify(JsonString(s))
+  match stringify(JsonString(s)) with
+  | Ok text -> text
+  | Err err -> panic(json_error_message(err))
 
 fn get_feed(db: borrowing SqliteDb) -> Response !{IO} =
   match feed(db) with

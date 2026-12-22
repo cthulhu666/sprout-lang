@@ -256,7 +256,7 @@ fn pinned(label: String, text: String, digits: String, exp10: Int) -> TestCase =
 # across a threshold instead of landing one Double away: just under DBL_MAX reads
 # as an infinity, and just over half the smallest subnormal reads as zero. Both
 # are one ULP out — the same error as anywhere else — but the result is
-# non-finite or zero rather than a neighbouring Double, and json_stringify then
+# non-finite or zero rather than a neighbouring Double, and json.stringify then
 # refuses what json_parse accepted. Characterised, not asserted correct: a fix
 # (BACKLOG P3, the hi/lo power table) must fail these rows and update them.
 fn characterised(label: String, text: String, holds: Double -> Bool) -> TestCase =

@@ -2721,7 +2721,7 @@ fn split_exponent(body: String) -> Maybe (String, Int) =
 # TOTALITY. No intermediate can be an infinity meeting a zero, so no input yields NaN: the
 # significand is bounded by Int, the exponent is clamped before 10^k is formed, and a zero
 # significand short-circuits. "0e400" and a 321-digit mantissa scaled back by "e-400" both
-# used to produce NaN — the one value json_stringify refuses, reachable from conformant input.
+# used to produce NaN — the one value `json.stringify` refuses, reachable from conformant input.
 #
 # The sign is applied with unary `-`, which lowers to `fneg` — an IEEE sign flip. Subtracting
 # from zero instead would silently drop the sign of "-0", because 0.0 - 0.0 is +0.0 under

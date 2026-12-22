@@ -57,7 +57,7 @@ export fn byte_at_or(i: Int, fallback: Int, s: String) -> Int =
 
 # O(start + count): the builtin walks the UTF-8 sequence to `start`, then `count` further —
 # independent of `|raw|`, so slicing a prefix of a huge string is cheap.
-# A negative `start` or `count` clamps to empty rather than failing.
+# A negative `start` reads as 0 and a negative `count` gives empty; neither fails.
 export fn slice(start: Int, count: Int, raw: String) -> String =
   str_slice(raw, start, count)
 

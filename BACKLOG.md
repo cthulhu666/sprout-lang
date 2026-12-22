@@ -1510,9 +1510,8 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **Exported stdlib functions abort where a caller expects `Err`.** `net.raw.tcp_write`
   aborts on a send failure, so a peer reset kills the process. `http_server.serve*`
   panics on an accept failure and on a bad `max_live_connections`; `serve_pooled_with` returns
-  `Result ServePoolError` for its own config. `regex.regex_find_match` and `json.json_stringify`
-  are exported externs that skip their safe wrappers: the first aborts on a bad pattern, the
-  second skips `stringify`'s NaN/inf and duplicate-key checks. Guidelines §2. Review §1.
+  `Result ServePoolError` for its own config. `regex.regex_find_match` is an exported extern that
+  skips its safe wrapper and aborts on a bad pattern. Guidelines §2. Review §1.
 - [ ] `P3` **Receiver-first public functions outside `string`/`bytes`.** `log.info(lg, msg)` beside
   data-last `log.with_field(k, v, lg)`; `stdlib.mutable` reads receiver-first (`mutvec_get(v, i)`)
   and traverses data-last (`mutvec_each(f, v)`); `mutmatrix_row_zip_fold(step, init, m, r, v)` is
