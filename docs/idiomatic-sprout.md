@@ -18,12 +18,12 @@ fn build(ret_te: Maybe TypeExpr, ret_ty: Type, theta: Dict String Type) -> Dict 
   | Nothing -> theta
   | Just te ->
       match match_te(te, ret_ty, theta) with
-      | Nothing     -> theta
+      | Nothing -> theta
       | Just theta1 -> theta1
 
 # Idiomatic — two guard lines, flat:
 fn build(ret_te: Maybe TypeExpr, ret_ty: Type, theta: Dict String Type) -> Dict String Type =
-  let Just te     = ret_te                      else theta
+  let Just te = ret_te else theta
       Just theta1 = match_te(te, ret_ty, theta) else theta
   in theta1
 ```
@@ -71,7 +71,7 @@ fn validate(req: Request) -> Result String Session =
 
 # When each failure passes on unchanged, `try` says it shorter:
 fn validate(req: Request) -> Result String Session =
-  let id   = try require_int(req, "id")
+  let id = try require_int(req, "id")
       kind = try require_str(req, "kind")
   in Ok(session(id, kind))
 ```
@@ -92,7 +92,7 @@ sits in line with the effects it guards — no outer `let … in` needed (spec
 fn serve(req: Request) -> Unit !{IO} =
   do
     let Ok id = require_int(req, "id") else Err msg -> print(msg)
-    Found row <- load(id)              else print("no such row")
+    Found row <- load(id) else print("no such row")
     print(render(row))
 ```
 
@@ -138,22 +138,22 @@ prelude combinators are shorter than a two-arm `match`:
 
 ```sprout
 # unwrap-or-default:
-maybe_with_default(dflt, dict_get(key, d))   # vs. match … | Just v -> v | Nothing -> dflt
+maybe_with_default(dflt, dict_get(key, d))  # vs. match … | Just v -> v | Nothing -> dflt
 
 # transform the payload (Functor `map`; `import stdlib.string as string`):
-map(string.trim, dict_get(key, d))           # Maybe String -> Maybe String
+map(string.trim, dict_get(key, d))  # Maybe String -> Maybe String
 
 # chain another fallible step (Monad `and_then`):
-and_then(parse_int, dict_get("port", d))     # Maybe String -> Maybe Int
+and_then(parse_int, dict_get("port", d))  # Maybe String -> Maybe Int
 
 # cross from Maybe into Result by naming the error:
-result_from_maybe(NoPort, dict_get("port", d))   # -> Result ConfigError String
+result_from_maybe(NoPort, dict_get("port", d))  # -> Result ConfigError String
 
 # state a precondition as a Result, so a `do` block can bind it:
-guard(port > 0, BadPort)                     # Bool -> Result ConfigError Unit
+guard(port > 0, BadPort)  # Bool -> Result ConfigError Unit
 
 # ask only which constructor it is — the payload is not needed:
-count(is_err, results)                       # vs. a match whose arms are true/false
+count(is_err, results)  # vs. a match whose arms are true/false
 ```
 
 `is_just`/`is_nothing`/`is_ok`/`is_err` answer yes/no and nothing more. Testing
@@ -198,9 +198,9 @@ the same for a collection that already holds the wrappers. Both work on `List`,
 `Vec` and `Maybe`, and replace a fold that threads a `Maybe`/`Result` by hand:
 
 ```sprout
-traverse(parse_int, ["1", "2"])         # Just([1, 2])
-traverse(parse_int, ["1", "x"])         # Nothing
-sequence([Ok(1), Err("e"), Err("f")])   # Err("e") — the first failure
+traverse(parse_int, ["1", "2"])  # Just([1, 2])
+traverse(parse_int, ["1", "x"])  # Nothing
+sequence([Ok(1), Err("e"), Err("f")])  # Err("e") — the first failure
 ```
 
 **Where the wrapper is still built.** A `match` on a call *in place* takes the
@@ -243,8 +243,8 @@ argument steps are written `\ (a, b) -> …`.
 ```sprout
 # Pure transforms:
 let louder = vec_map(\n -> n + 1, nums)
-let big    = vec_filter(\n -> n > 2, nums)
-let total  = vec_fold(\ (acc, n) -> acc + n, 0, nums)
+let big = vec_filter(\n -> n > 2, nums)
+let total = vec_fold(\ (acc, n) -> acc + n, 0, nums)
 
 # Effectful traversal (bridge a Vec through vec_to_list):
 list_each(print, names)
@@ -274,7 +274,7 @@ and its successor are `list.map_adjacent`:
 ```sprout
 import stdlib.list as list
 ...
-let diffs   = zip_with(\ (a, b) -> b - a, before, after)   # as long as the shorter
+let diffs = zip_with(\ (a, b) -> b - a, before, after)  # as long as the shorter
 let changes = list.map_adjacent(\ (a, b) -> b - a, readings)
 ```
 
@@ -294,7 +294,7 @@ import stdlib.mutable as mut
 ...
 do
   log <- mut.mutvec_empty()
-  list_each(\body -> mut.mutvec_push(log, body), bodies)   # grows as needed
+  list_each(\body -> mut.mutvec_push(log, body), bodies)  # grows as needed
 ```
 
 ## Loop for effect with list_each and range_each
@@ -304,10 +304,10 @@ takes an effect-polymorphic step (`!{e}`), so the same function serves pure and 
 code. All follow the data-last convention: the collection is the final argument.
 
 ```sprout
-range_each(f: local Int -> Unit !{e}, r: IntRange) -> Unit !{e}    # imperative loop
+range_each(f: local Int -> Unit !{e}, r: IntRange) -> Unit !{e}  # imperative loop
 range_fold(step: local b -> Int -> b !{e}, init: b, r: IntRange) -> b !{e}
-list_each (f: local a -> Unit !{e}, xs: List a)  -> Unit !{e}      # traverse for effect
-list_fold (step: local b -> a -> b !{e}, init: b, xs: List a) -> b !{e}
+list_each(f: local a -> Unit !{e}, xs: List a) -> Unit !{e}  # traverse for effect
+list_fold(step: local b -> a -> b !{e}, init: b, xs: List a) -> b !{e}
 ```
 
 `local` promises the combinator does not keep the function past the call, so a lambda
@@ -333,8 +333,8 @@ list_each(greet, names)
 Ranges are built by one of two peer constructors, and neither is the default spelling:
 
 ```sprout
-range_up(1, 5)      # 1 2 3 4 5      1..5 is the same thing
-range_down(5, 1)    # 5 4 3 2 1
+range_up(1, 5)  # 1 2 3 4 5      1..5 is the same thing
+range_down(5, 1)  # 5 4 3 2 1
 ```
 
 Emptiness is direction-relative: a range is empty when its end lies past its start
@@ -394,9 +394,10 @@ fn histogram(buckets: Int, xs: List Int) -> Vec Int =
 
 ## Name the lambda that doesn't fit its line
 
-A lambda passed as a call argument stays on **one line**. When its body needs
-`match`, `if`, `let` or `do`, lift the body into a named function and pass the
-name. `just lint` enforces this as `multi-line-lambda-arg`.
+A lambda passed as a call argument whose body is a `match`, `if`, `do` or `let .. in`
+stays on **one line**. When that body runs past the line the lambda opens on, lift it into a
+named function and pass the name. `just lint` enforces this as `multi-line-lambda-arg`.
+A short one-line `let` or `if` lambda is fine.
 
 The reason is not width. A lambda's parameter types come from the slot it is
 passed into, so they are never written at the call site — a block body is the one
@@ -425,7 +426,7 @@ leading parameters and fill them at the call site with a `_` placeholder (spec
 step, which is the shape a fold wants:
 
 ```sprout
-list_fold(merge_into(sep, _, _), Nil, rows)   # ≡ \ (acc, r) -> merge_into(sep, acc, r)
+list_fold(merge_into(sep, _, _), Nil, rows)  # ≡ \ (acc, r) -> merge_into(sep, acc, r)
 ```
 
 A hole works in **any** position, not just the last: `add(10, _)` is `\x -> add(10, x)`.
@@ -483,7 +484,7 @@ there is more than one thing going on:
 ```sprout
 # Filter and transform: said once, in one place.
 [n * 2 for n in ns if n > 0]
-list_map(\n -> n * 2, list_filter(\n -> n > 0, ns))     # same thing, read inside-out
+list_map(\n -> n * 2, list_filter(\n -> n > 0, ns))  # same thing, read inside-out
 
 # Destructuring: the binder names the parts, so the body has no accessors.
 [name for (name, age) in people if age > 18]
@@ -493,7 +494,7 @@ list_map(\n -> n * 2, list_filter(\n -> n > 0, ns))     # same thing, read insid
 
 # A range, a Vec or a String source needs no conversion.
 [i * i for i in 1..n]
-[x * x for x in v]            # v : Vec Int, in index order
+[x * x for x in v]  # v : Vec Int, in index order
 [c for c in text if c != ' ']  # text : String; one Char per Unicode scalar value
 
 # Nor does a Vec result — the comprehension is wrapped for you.
@@ -523,8 +524,8 @@ Three places to *not* reach for one:
   write it. Use `list_filter_map` and say which elements survive.
 
 ```sprout
-[x for Just x in maybes]                              # rejected: `Just x` can fail
-list_filter_map(identity, maybes)                     # the idiom — drops Nothing
+[x for Just x in maybes]  # rejected: `Just x` can fail
+list_filter_map(identity, maybes)  # the idiom — drops Nothing
 ```
 
 ## Accumulate with `ListBuilder` only when a fold cannot say it
@@ -551,7 +552,7 @@ list_fold(\ (acc, x) -> Cons(x, acc), Nil, xs) |> list_reverse
 # one builder through all of them. Builder last, as `list_builder_add` takes it:
 fn emit(node: Node, b: ListBuilder Op) -> ListBuilder Op =
   match node with
-  | Leaf v   -> list_builder_add(Push(v), b)
+  | Leaf v -> list_builder_add(Push(v), b)
   | Pair l r -> list_builder_add(Join, emit(r, emit(l, b)))
 
 let ops = list_builder_build(emit(tree, list_builder_empty))
@@ -608,7 +609,7 @@ intermediate binding:
 
 ```sprout
 match find(key) with
-| Just v  -> use(v)
+| Just v -> use(v)
 | Nothing -> fallback()
 ```
 
@@ -625,7 +626,7 @@ plain value, say what you actually mean:
 
 ```sprout
 # You know the index is in range (fixed layout, freshly sized buffer, loop bound).
-x <- mutvec_at(v, i)                 # no Maybe box; fails loudly if you were wrong
+x <- mutvec_at(v, i)  # no Maybe box; fails loudly if you were wrong
 
 # You have a sensible fallback.
 let x = vec_get_or(i, 0.0, v)
@@ -633,7 +634,7 @@ let c = mutmatrix_at_or(m, r, col, 0.0)
 
 # You want to handle both cases here.
 match mutvec_get(v, i) with
-| Just x  -> use(x)
+| Just x -> use(x)
 | Nothing -> recover()
 
 # You want the failure to propagate — only in a Maybe-returning block.
@@ -652,9 +653,9 @@ statement; `try e` and `_ <- e` do *not* mean that, they pass the failure on. A 
 import stdlib.fs as fs
 ...
 do
-  fs.write_text(path, contents)   # run it, discard the Result, continue
-  try fs.write_text(path, more)   # passes Err on — needs a Result-returning block
-  Ok(())                          # the last step is the block's value: an expression
+  fs.write_text(path, contents)  # run it, discard the Result, continue
+  try fs.write_text(path, more)  # passes Err on — needs a Result-returning block
+  Ok(())  # the last step is the block's value: an expression
 ```
 
 ## Match lists by shape with `[…]` patterns
@@ -666,10 +667,10 @@ readability.
 
 ```sprout
 match xs with
-| []         -> 0               # empty
-| [x]        -> x               # exactly one element
-| [a, b]     -> a * 10 + b      # exactly two
-| [a, b | _] -> a + b           # two or more; a tail after `|` matches the rest
+| [] -> 0  # empty
+| [x] -> x  # exactly one element
+| [a, b] -> a * 10 + b  # exactly two
+| [a, b | _] -> a + b  # two or more; a tail after `|` matches the rest
 ```
 
 The `|` separates fixed leading positions from the rest: everything to its left
@@ -745,7 +746,7 @@ Two shapes stay functions, and the rule leaves them alone:
 - a body that is a **bare name or a lambda** — those take their type from the
   declared return type, so dropping it can un-determine them.
 
-**Migration — 28 exported names dropped their parentheses** when the rule landed, so
+**Migration — 27 exported names dropped their parentheses** when the rule landed, so
 `mod.name()` at a call site becomes `mod.name`:
 
 | module | names |
@@ -812,8 +813,8 @@ Encode invariants in types rather than runtime checks or boolean flags, and retu
 `Maybe`/`Result` for an expected failure instead of panicking.
 
 ```sprout
-type Visibility = Public | Private              # not is_public: Bool
-fn vec_get(index: Int, vec: Vec a) -> Maybe a   # not "trust me it's in range"
+type Visibility = Public | Private  # not is_public: Bool
+fn vec_get(index: Int, vec: Vec a) -> Maybe a  # not "trust me it's in range"
 ```
 
 Two panics are by design and worth knowing. `mutvec_at` and `mutmatrix_at` are the
@@ -836,9 +837,9 @@ When two values share a representation (`String`, `Int`, …) but mean different
 things, `wrap` each so the type checker keeps them apart. It is zero-cost.
 
 ```sprout
-wrap FilePath   = String
+wrap FilePath = String
 wrap StdlibRoot = String
-fn compile(path: FilePath, root: StdlibRoot) -> ...   # the arguments can't be swapped
+fn compile(path: FilePath, root: StdlibRoot) -> ...  # the arguments can't be swapped
 ```
 
 Exported, the type and its constructor share one name, so `(..)` says which of
@@ -849,13 +850,13 @@ which makes an exported function the only way in and so lets the type mean
 type declared without `(..)` keeps its constructor private to the prelude (spec §3.1):
 
 ```sprout
-export wrap Port = Int                                  # no (..): callers cannot write Port(-1)
+export wrap Port = Int  # no (..): callers cannot write Port(-1)
 
 export fn port(n: Int) -> Maybe Port =
   if n < 1 || n > 65535 then Nothing else Just(Port(n))
 
-export fn port_number(p: Port) -> Int =                 # the pattern is private too,
-  match p with | Port n -> n                            # so export an accessor
+export fn port_number(p: Port) -> Int =  # the pattern is private too,
+  match p with | Port n -> n  # so export an accessor
 ```
 
 A wrap may derive `Eq`, `Ord` and `ToString` (spec §8.6), so a key or an id needs
@@ -865,7 +866,7 @@ clause goes **after** the right-hand side, as on a record; on a sum `type` it go
 before the `=`:
 
 ```sprout
-export wrap Uuid = String deriving (Eq, Ord)            # stdlib.uuid
+export wrap Uuid = String deriving (Eq, Ord)  # stdlib.uuid
 ```
 
 A wrap may take type parameters. One the right-hand side never mentions is
@@ -873,12 +874,12 @@ A wrap may take type parameters. One the right-hand side never mentions is
 representation and costs nothing at runtime:
 
 ```sprout
-wrap Tagged u = Int                                     # both are an Int underneath
+wrap Tagged u = Int  # both are an Int underneath
 type Metres = | Metres
 type Feet = | Feet
 
-fn metres(n: Int) -> Tagged Metres = Tagged(n)          # lowers to `ret i64`
-fn feet(n: Int) -> Tagged Feet = Tagged(n)              # passing one for the other
+fn metres(n: Int) -> Tagged Metres = Tagged(n)  # lowers to `ret i64`
+fn feet(n: Int) -> Tagged Feet = Tagged(n)  # passing one for the other
                                                         # is a type error
 ```
 
@@ -913,10 +914,10 @@ constraints. Unpacking dispatches through the witness packed at construction, so
 each element behaves as its own concrete type would.
 
 ```sprout
-type Cell   = | Cell (any ToString)                # ≡ | exists a. Cell a where ToString a
-let row     = [Cell(42), Cell("hi"), Cell(true)]   # one flat list, mixed element types
+type Cell = | Cell (any ToString)  # ≡ | exists a. Cell a where ToString a
+let row = [Cell(42), Cell("hi"), Cell(true)]  # one flat list, mixed element types
 type View s = (state: s, step: s -> s, render: s -> String)  # a parametric record names the parts
-type Widget = | exists s. Widget (View s)                    # `exists s` hides the state type
+type Widget = | exists s. Widget (View s)  # `exists s` hides the state type
 ```
 
 Reach for this only when the types genuinely differ, cannot be restructured into
@@ -1017,9 +1018,9 @@ fn fetch(host: String, port: Int) -> Unit !{IO} =
   match connect(host, port) with
   | Ok conn ->
       do
-        send_or_fail(conn, request)   # borrows
-        report(conn, "response")      # borrows again
-        close(conn)                   # the single consuming use
+        send_or_fail(conn, request)  # borrows
+        report(conn, "response")  # borrows again
+        close(conn)  # the single consuming use
   | Err _ -> term_write("connect failed\n")
 ```
 
@@ -1043,7 +1044,7 @@ fn with_conn(host: String, port: Int, work: (borrowing TcpConnection) -> a !{IO}
     r
 
 with_conn(host, 80, \c -> report(c, "response"))
-with_conn(host, 80, send_body(_, payload))     # `_` is the resource
+with_conn(host, 80, send_body(_, payload))  # `_` is the resource
 ```
 
 The lambda's parameter takes its mode from the slot, so `borrowing` need not be
@@ -1094,7 +1095,7 @@ fn retry(times: Int, body: local Unit -> Result String a !{IO}) -> Result String
   | Ok v -> Ok(v)
   | Err e -> if times <= 1 then Err(e) else retry(times - 1, body)
 
-retry(5, \_ -> flaky(journal))     # journal is borrowed; the caller releases it after
+retry(5, \_ -> flaky(journal))  # journal is borrowed; the caller releases it after
 ```
 
 Pick the callback's mode by what the caller's lambda must capture: plain for ordinary values,
@@ -1138,8 +1139,8 @@ Use the prefix `!` operator to negate a `Bool`; prefix `-` negates a number. The
 `not` is not an operator and is a parse error.
 
 ```sprout
-if !is_valid(x) then handle_error() else proceed()   # ! negates a Bool
-let below = -temperature                              # - negates a number
+if !is_valid(x) then handle_error() else proceed()  # ! negates a Bool
+let below = -temperature  # - negates a number
 # `not is_valid(x)` does NOT parse — use `!is_valid(x)`
 ```
 
@@ -1151,7 +1152,7 @@ tuple, it is rejected at the lambda:
 
 ```sprout
 let pairs = [("a", 1), ("b", 2)]
-    counts = list_map(\(_, n) -> n, pairs)
+    counts = list_map(\ (_, n) -> n, pairs)
     # this lambda takes 2 parameters, but 'list_map' calls it with one 2-tuple.
     # To unpack the tuple, take one name: \p -> let (_, n) = p in …
 
@@ -1177,12 +1178,12 @@ keys on the head constructor alone, so a `List Int` instance would also answer f
 type, give that instantiation a type of its own.
 
 ```sprout
-instance Summable (Vec Int)              # rejected: `Int` is a concrete type
-instance Summable (Vec a)                # ok — a distinct type variable
+instance Summable (Vec Int)  # rejected: `Int` is a concrete type
+instance Summable (Vec a)  # ok — a distinct type variable
 
-type IntVec =                            # the idiom for a specific element type
+type IntVec =  # the idiom for a specific element type
   | MkIntVec (Vec Int)
-instance Summable IntVec                 # ok — `IntVec` is its own head
+instance Summable IntVec  # ok — `IntVec` is its own head
 ```
 
 ### Write `type alias` for an alias
@@ -1192,9 +1193,9 @@ name. When that type has one constructor named after a type in scope, it is reje
 (spec §5.6).
 
 ```sprout
-type Pairs = List (String, Int)          # rejected: a constructor named `List`
-type alias Pairs = List (String, Int)    # ok — the same type as List (String, Int)
-wrap Pairs = List (String, Int)          # ok — a distinct type over it
+type Pairs = List (String, Int)  # rejected: a constructor named `List`
+type alias Pairs = List (String, Int)  # ok — the same type as List (String, Int)
+wrap Pairs = List (String, Int)  # ok — a distinct type over it
 ```
 
 ### Pass `--package-root` for your own modules
