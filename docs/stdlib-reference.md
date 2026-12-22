@@ -184,7 +184,7 @@ Standard library (Sprout source in `stdlib/prelude.sprout`):
   such accumulator it is `fold`), `fold_indexed(f, init, xs)` (`f(acc, index, element)`, from 0),
   `min_by(f, xs)` / `max_by(f, xs) -> Maybe a` (`f` runs once per element; a tie keeps the first for
   `min_by` and the last for `max_by`), `minimum(xs)` / `maximum(xs) -> Maybe a`, `mconcat(xs) -> a`
-  (`where Monoid a`; one allocation for a `List String`), `concat_map(f, xs)` (`map` then `mconcat`)
+  (`where Monoid a`; for a `List String`, one String allocation plus an O(n) copy of the elements into a list), `concat_map(f, xs)` (`map` then `mconcat`)
 - Classes: `Eq`, `ToString`, `Ord`, `Enum` (`ordinal(v) -> Int`, `from_ordinal(n) -> Maybe a`),
   `Semigroup`, `Monoid`, `Functor`, `Foldable`, `Filterable`, `Zip`, `Applicative` (`pure`, `map2`),
   `Monad` (`flat_map`), `Traversable` (`traverse_values`) and `Propagate` (`branch`, behind `try`).
@@ -1359,7 +1359,7 @@ Quick reference for the main collection types in the prelude and `stdlib`, with 
 
 | Type | Append operator | Complexity | Notes |
 |------|-----------------|------------|-------|
-| `String` | `++` (lowers to `str_concat`) | O(\|left\| + \|right\|) | Allocates a fresh buffer and copies both inputs. Best avoided in hot loops; prefer `mconcat(List String)` (one allocation regardless of part count) or a `bytes.Builder` for chunked assembly. |
+| `String` | `++` (lowers to `str_concat`) | O(\|left\| + \|right\|) | Allocates a fresh buffer and copies both inputs. Best avoided in hot loops; prefer `mconcat(List String)` (one String allocation regardless of part count, plus an O(n) list copy) or a `bytes.Builder` for chunked assembly. |
 | `List a` | `++` (lowers to `list_append`) | O(\|left\|) | Right side is shared structurally; the left spine is copied twice (reversed, then unreversed onto `right`), so 2\|left\| cells. Best for prepend-heavy work via `Cons`. Avoid right-folded concatenation (O(n²)); accumulate with `Cons` and reverse once instead. |
 | `Vec a` | `++` (Semigroup instance) | O(\|left\| + \|right\|) | Lowers to the `vector_concat` builtin: one fresh `n+m` backing array, both element blocks copied in a single pass (no intermediate cons cells). |
 | `Bytes` | `bytes.append` (`bytes_append`) | O(\|left\| + \|right\|) | Allocates a fresh contiguous buffer and copies both inputs. |
@@ -1393,5 +1393,5 @@ Three things to know:
 
 `mutvec_sort(v)` (where `Ord a`) and `mutvec_sort_by(f, v)` (where `Ord k`) sort ascending, in place and stable. Each makes O(n log n) comparisons and allocates a comparator closure per call, plus one n-slot scratch vector when n > 16. `stdlib.sort`'s `sort` runs the same merge on a copy. `mutvec_sort_by` calls `f` twice per comparison, where `sort_by` computes each key once; for a costly key, sort `(key, value)` pairs. Measurements and the faster options not taken yet: [sorting-v0.md](sorting-v0.md).
 
-If you find yourself repeatedly appending small fragments to a `String`, reach for `bytes.Builder` (collect fragments as `Bytes`, finalize once) or `mconcat` over a `List String` (one allocation for any number of parts). String interpolation with `` `pre${x}post` `` joins its parts in one allocation too.
+If you find yourself repeatedly appending small fragments to a `String`, reach for `bytes.Builder` (collect fragments as `Bytes`, finalize once) or `mconcat` over a `List String` (one String allocation for any number of parts, plus an O(n) list copy). String interpolation with `` `pre${x}post` `` joins its parts in one allocation too.
 
