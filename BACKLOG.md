@@ -148,7 +148,7 @@ Legend:
 **Bindings, patterns and surface syntax**
 
 - [ ] `P2` **`try` + `Propagate`: migrate off the fallible `<-`.** `try` landed (spec §5.9.1).
-  Open: a phase that lists propagating binds (step 1a), codemod A adding `try` in
+  Step 1a (`--phase bind-census`) landed. Open: codemod A adding `try` in
   all four repos, the flip that makes `<-` effect-only with the discard rule, codemod B, and `let`
   purity (steps 2–5 of `docs/try-propagate-v0.md` §8).
 - [~] `P2` **Binding-level type annotations `let x : T = e`.** Phase 1 (top-level `let`) landed
@@ -1458,6 +1458,14 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   migration (`--use-ir-codegen`, `IR_XFAIL`, "direct codegen") and 9 cite the deleted
   `codegen.sprout`. A reader trusts a header to say what the suite guards. Fix: rewrite or drop
   the stale claims.
+- [ ] `P2` **Examples are compiled but not run.** Every `examples/` file compiles in a gate, but
+  only the five `run-example-canary` examples run. Wrong-output bugs (a negative `Cents` rendered
+  wrongly, a `nan%` accuracy on a missing dataset) passed every gate. Fix: golden stdout for the
+  deterministic examples, checked by a gate; list the nondeterministic ones as exempt.
+- [ ] `P3` **Guideline docs restate the same rules.** The wrap rules in `docs/idiomatic-sprout.md`
+  and `docs/guidelines.md` #7 already drifted; data-last is stated in three docs; the
+  multi-line-lambda rule is in `docs/style-guide-v0.md` §6, §10 and §13 item 6. Pick one home per
+  rule, and make the other docs one line plus a link.
 
 **Modules, prelude and bootstrap edges**
 
