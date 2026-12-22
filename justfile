@@ -420,7 +420,7 @@ compile-native file out: bootstrap-from-seed
 
 # Compile {{file}} to an unoptimised binary at {{out}} using stage-1, for lldb. clang `-g` only
 # records the generated IR's own lines: no Sprout source attribution (BACKLOG: source-level DWARF).
-# Use: just build-debug path/to/prog.spr ./prog_dbg && lldb ./prog_dbg
+# Use: just build-debug path/to/prog.sprout ./prog_dbg && lldb ./prog_dbg
 [group('dev')]
 build-debug file out: bootstrap-from-seed
   #!/usr/bin/env bash
@@ -454,7 +454,7 @@ build-debug-smoke: bootstrap-from-seed
     || { echo "build-debug-smoke: build-debug failed" >&2; cat "$TMPD/build.out" >&2; exit 1; }
   "$TMPD/fact" >"$TMPD/run.out" 2>&1 \
     || { echo "build-debug-smoke: binary failed" >&2; cat "$TMPD/run.out" >&2; exit 1; }
-  [ -s "$TMPD/run.out" ] || { echo "build-debug-smoke: binary printed nothing" >&2; exit 1; }
+  [ "$(cat "$TMPD/run.out")" = "120" ] || { echo "build-debug-smoke: expected 120, got:" >&2; cat "$TMPD/run.out" >&2; exit 1; }
 
 # ── Testing ───────────────────────────────────────────────────────────────────
 
