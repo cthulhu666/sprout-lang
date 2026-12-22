@@ -8,42 +8,17 @@ import stdlib.argv as argv
 #   mise exec -- just compile-native examples/text_demo.sprout /tmp/text_demo
 #   /tmp/text_demo "zażółć gęślą jaźń"
 
-fn is_word_separator(ch: Char) -> Bool =
-  ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
-
 fn is_vowel(ch: Char) -> Bool =
   ch == 'a' || ch == 'e' || ch == 'i' || ch == 'o' || ch == 'u' || ch == 'y'
   || ch == 'A' || ch == 'E' || ch == 'I' || ch == 'O' || ch == 'U' || ch == 'Y'
   || ch == 'ą' || ch == 'ę' || ch == 'ó'
   || ch == 'Ą' || ch == 'Ę' || ch == 'Ó'
 
-fn initials_from(raw: String, index: Int, take_next: Bool, acc: String) -> String =
-  if index >= string.length(raw) then acc
-  else
-    if is_word_separator(ch) then
-      initials_from(raw, index + 1, true, acc)
-    else if take_next then
-      initials_from(raw, index + 1, false, string.concat(acc, char_to_string(ch)))
-    else
-      initials_from(raw, index + 1, false, acc)
-where
-  ch = string.char_at_or(index, '?', raw)
-
 fn initials(raw: String) -> String =
-  initials_from(raw, 0, true, "")
-
-fn strip_vowels_from(raw: String, index: Int, acc: String) -> String =
-  if index >= string.length(raw) then acc
-  else
-    if is_vowel(ch) then
-      strip_vowels_from(raw, index + 1, acc)
-    else
-      strip_vowels_from(raw, index + 1, string.concat(acc, char_to_string(ch)))
-where
-  ch = string.char_at_or(index, '?', raw)
+  string.join("", [string.slice(0, 1, word) for word in string.words(raw)])
 
 fn strip_vowels(raw: String) -> String =
-  strip_vowels_from(raw, 0, "")
+  string.join("", [char_to_string(ch) for ch in raw if !is_vowel(ch)])
 
 fn summarize(raw: String) -> String =
   "len="

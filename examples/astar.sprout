@@ -41,12 +41,11 @@ fn heuristic(x: Int, y: Int) -> Int =
 
 fn open_insert(f: Int, g: Int, x: Int, y: Int, open: List (Int, Int, Int, Int)) -> List (Int, Int, Int, Int) =
   match open with
-  | Nil -> Cons((f, g, x, y), Nil)
-  | Cons head rest ->
-      match head with
-      | (hf, _, _, _) ->
-          if f <= hf then Cons((f, g, x, y), open)
-          else Cons(head, open_insert(f, g, x, y, rest))
+  | [] -> [(f, g, x, y)]
+  | [head | rest] ->
+      let (hf, _, _, _) = head
+      in if f <= hf then Cons((f, g, x, y), open)
+         else Cons(head, open_insert(f, g, x, y, rest))
 
 # Write ng into g_score[nidx] and push (nx,ny) onto the open list.
 fn relax_and_insert(nx: Int, ny: Int, ng: Int, g_score: MutVec Int, open: List (Int, Int, Int, Int)) -> List (Int, Int, Int, Int) !{IO} =
@@ -63,7 +62,7 @@ fn try_relax_open(nx: Int, ny: Int, ng: Int, g_score: MutVec Int, open: List (In
 
 # Skip (nx,ny) if out of bounds, a wall, or already closed; otherwise try to relax.
 fn try_relax(nx: Int, ny: Int, ng: Int, closed: MutVec Int, g_score: MutVec Int, open: List (Int, Int, Int, Int)) -> List (Int, Int, Int, Int) !{IO} =
-  if in_bounds(nx, ny) == false then open
+  if !in_bounds(nx, ny) then open
   else if is_wall(nx, ny) then open
   else do
     cl <- mutvec_at(closed, cell_idx(nx, ny))
@@ -85,22 +84,20 @@ fn astar_expand(x: Int, y: Int, g: Int, rest: List (Int, Int, Int, Int), g_score
 
 fn astar_loop(open: List (Int, Int, Int, Int), g_score: MutVec Int, closed: MutVec Int) -> Maybe Int !{IO} =
   match open with
-  | Nil -> Nothing
-  | Cons head rest ->
-      match head with
-      | (_, g, x, y) ->
-          if x == 99 && y == 99 then Just(g)
-          else do
-            cl <- mutvec_at(closed, cell_idx(x, y))
-            if cl == 1 then astar_loop(rest, g_score, closed)
-            else astar_expand(x, y, g, rest, g_score, closed)
+  | [] -> Nothing
+  | [(_, g, x, y) | rest] ->
+      if x == 99 && y == 99 then Just(g)
+      else do
+        cl <- mutvec_at(closed, cell_idx(x, y))
+        if cl == 1 then astar_loop(rest, g_score, closed)
+        else astar_expand(x, y, g, rest, g_score, closed)
 
 fn astar() -> Maybe Int !{IO} =
   do
     g_score <- mutvec_new(10000, 9999999)
     closed <- mutvec_new(10000, 0)
     mutvec_set(g_score, 0, 0)
-    astar_loop(Cons((heuristic(0, 0), 0, 0, 0), Nil), g_score, closed)
+    astar_loop([(heuristic(0, 0), 0, 0, 0)], g_score, closed)
 
 fn run_iters(n: Int, acc: Int) -> Int !{IO} =
   if n <= 0 then acc
