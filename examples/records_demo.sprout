@@ -57,9 +57,7 @@ fn main() -> Unit !{IO} =
     print(describe(base))
 
     # `deriving` gives structural equality and a readable rendering for free.
-    # The derived rendering currently prefixes the declaring module's name; that
-    # it does so for a type declared in a module but not one declared in the
-    # entry file is a known inconsistency, tracked in BACKLOG.md.
+    # The rendering names the type: `Timeouts(connect_ms = 500, read_ms = 2000)`.
     print(to_string(base.timeouts))
     print(`rebuilt equals original? ${to_string(eq(base, dev_server()))}`)
 

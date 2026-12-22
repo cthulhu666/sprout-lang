@@ -100,41 +100,36 @@ declare i64 @term_read_avail(i64, i64)
 @.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 454, column 65)\00" }
 @.str.3 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 455, column 50)\00" }
 @.str.4 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 558, column 30)\00" }
-@.str.5 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 131, column 29)\00" }
-@.str.6 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 148, column 33)\00" }
-@.str.7 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@.str.8 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 364, column 18)\00" }
-@.str.9 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 365, column 44)\00" }
-@.str.10 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 367, column 46)\00" }
-@.str.11 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 367, column 63)\00" }
-@.str.12 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 368, column 44)\00" }
-@.str.13 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 370, column 46)\00" }
-@.str.14 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0D\00" }
-@.str.15 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0A\00" }
-@.str.16 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 429, column 58)\00" }
-@.str.17 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 429, column 76)\00" }
-@.str.18 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 430, column 30)\00" }
+@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 16, column 31)\00" }
+@.str.6 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 131, column 29)\00" }
+@.str.7 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 148, column 33)\00" }
+@.str.8 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
+@.str.9 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 364, column 18)\00" }
+@.str.10 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 365, column 44)\00" }
+@.str.11 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 367, column 46)\00" }
+@.str.12 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 367, column 63)\00" }
+@.str.13 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 368, column 44)\00" }
+@.str.14 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 370, column 46)\00" }
+@.str.15 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0D\00" }
+@.str.16 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"\0A\00" }
+@.str.17 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 429, column 58)\00" }
+@.str.18 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 429, column 76)\00" }
+@.str.19 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 430, column 30)\00" }
 @__sprout_sclo.__sprout_ir_eta_stdlib.bytes.utf8_error_message_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.bytes.utf8_error_message_1 }
-@.str.19 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 26, column 32)\00" }
-@.str.20 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 27, column 44)\00" }
-@.str.21 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 27, column 68)\00" }
-@.str.22 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 31, column 95)\00" }
-@.str.23 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 36, column 34)\00" }
-@.str.24 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 36, column 39)\00" }
+@.str.20 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 23, column 64)\00" }
+@.str.21 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 33, column 35)\00" }
+@.str.22 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 33, column 40)\00" }
 @__sprout_sclo.__sprout_ir_lambda_2 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_2 }
 @__sprout_sclo.__sprout_ir_eta_examples.aoc_2025_day_3.push_digit_3 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_examples.aoc_2025_day_3.push_digit_3 }
-@.str.25 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 47, column 31)\00" }
+@.str.23 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 44, column 31)\00" }
 @__sprout_sclo.__sprout_ir_eta_examples.aoc_2025_day_3.has_digits_5 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.aoc_2025_day_3.has_digits_5 }
 @__sprout_sclo.__sprout_ir_eta_stdlib.string.string_digits_6 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.string.string_digits_6 }
-@.str.26 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"stdin: \00" }
-@.str.27 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 516, column 45)\00" }
-@.str.28 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 517, column 26)\00" }
-@.str.29 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 521, column 61)\00" }
-@.str.30 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"Answers(\00" }
-@.str.31 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c", \00" }
-@.str.32 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c")\00" }
-@.str.33 = private unnamed_addr constant { i64, [30 x i8] } { i64 475146, [30 x i8] c"bytes_get_unboxed: null bytes\00" }
-@.str.34 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
+@.str.24 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"stdin: \00" }
+@.str.25 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"Answers(\00" }
+@.str.26 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c", \00" }
+@.str.27 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c")\00" }
+@.str.28 = private unnamed_addr constant { i64, [30 x i8] } { i64 475146, [30 x i8] c"bytes_get_unboxed: null bytes\00" }
+@.str.29 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -235,36 +230,79 @@ declare i64 @term_read_avail(i64, i64)
 @stdlib.bytes.empty_builder = global i64 zeroinitializer
 @stdlib.terminal.esc = global i64 zeroinitializer
 
-define i64 @vec_append(i64 %p$value, i64 %p$vec) {
+define i64 @list_fold_go(i64 %p$step$in, i64 %p$init$in, i64 %p$xs$in) {
 entry:
-  br label %arm_0_0
-arm_0_0:
-  %t$2$fptr = inttoptr i64 %p$vec to ptr
-  %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
-  %t$2 = load i64, ptr %t$2$fgep
-  %t$5 = alloca i64
-  store i64 %p$value, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$7 = alloca i64
-  store i64 %t$2, ptr %t$7
-  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$3 = call i64 @vector_append(i64 %t$2, i64 %p$value)
-  %t$9 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$10 = alloca i64
-  store i64 %t$3, ptr %t$10
-  %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$4 = call i64 @sprout_alloc_obj(i64 10, i64 1)
-  %t$4$ptr = inttoptr i64 %t$4 to ptr
-  %t$4$f0 = getelementptr i64, ptr %t$4$ptr, i64 0
-  store i64 %t$3, ptr %t$4$f0
-  %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_0
-arm_1_0:
+  %t$15 = alloca [3 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$15, i8 0, i64 24, i1 false)
+  %t$16 = call i64 @sprout_gc_push_scan_root(ptr %t$15, i64 24)
+  %t$11 = getelementptr i64, ptr %t$15, i64 0
+  store i64 %p$step$in, ptr %t$11
+  %t$12 = getelementptr i64, ptr %t$15, i64 1
+  store i64 %p$init$in, ptr %t$12
+  %t$13 = getelementptr i64, ptr %t$15, i64 2
+  store i64 %p$xs$in, ptr %t$13
+
+  %t$14 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$step = load i64, ptr %t$11
+  %p$init = load i64, ptr %t$12
+  %p$xs = load i64, ptr %t$13
+  %t$0 = call i64 @sprout_tag(i64 %p$xs)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 5
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  br label %join_1
+arm_1_1:
+  %t$5 = add i64 0, 6
+  %t$6 = icmp eq i64 %t$0, %t$5
+  br i1 %t$6, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$7$fptr = inttoptr i64 %p$xs to ptr
+  %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 0
+  %t$7 = load i64, ptr %t$7$fgep
+  %t$8$fptr = inttoptr i64 %p$xs to ptr
+  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 1
+  %t$8 = load i64, ptr %t$8$fgep
+  %t$17 = alloca i64
+  store i64 %t$8, ptr %t$17
+  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
+  call void @sprout_closure_arity_check(i64 %p$step, i64 2)
+  %t$9$env_ptr = inttoptr i64 %p$step to ptr
+  %t$9$code = load ptr, ptr %t$9$env_ptr
+  %t$9 = call i64 (i64, i64, i64) %t$9$code(i64 %p$step, i64 %p$init, i64 %t$7)
+  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
+  store i64 %p$step, ptr %t$11
+  store i64 %t$9, ptr %t$12
+  store i64 %t$8, ptr %t$13
+  call void @llvm.stackrestore(ptr %t$14)
+  br label %tco_loop
+arm_2_1:
   call void @sprout_abort_match()
   unreachable
-join_0:
-  %t$1 = phi i64 [%t$4, %arm_0_0]
-  ret i64 %t$1
+join_1:
+  %t$2 = phi i64 [%p$init, %body_0_1]
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$2
+}
+
+define i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$xs, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$3 = alloca i64
+  store i64 %p$step, ptr %t$3
+  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
+  %t$5 = alloca i64
+  store i64 %p$init, ptr %t$5
+  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
+  ret i64 %t$0
 }
 
 define i64 @vec_length(i64 %p$vec) {
@@ -302,65 +340,6 @@ arm_1_0:
   unreachable
 join_0:
   %t$1 = phi i64 [%t$3, %arm_0_0]
-  ret i64 %t$1
-}
-
-define i64 @vec_get_or(i64 %p$index, i64 %p$fallback, i64 %p$vec) {
-entry:
-  %t$0$st = call i128 @vec_get_worker(i64 %p$index, i64 %p$vec)
-  %t$0 = trunc i128 %t$0$st to i64
-  %t$0$hi = lshr i128 %t$0$st, 64
-  %t$1 = trunc i128 %t$0$hi to i64
-  br label %arm_0_2
-arm_0_2:
-  %t$4 = add i64 0, 1
-  %t$5 = icmp eq i64 %t$0, %t$4
-  br i1 %t$5, label %body_0_2, label %arm_1_2
-body_0_2:
-  br label %join_2
-arm_1_2:
-  %t$6 = add i64 0, 0
-  %t$7 = icmp eq i64 %t$0, %t$6
-  br i1 %t$7, label %body_1_2, label %arm_2_2
-body_1_2:
-  br label %join_2
-arm_2_2:
-  call void @sprout_abort_match()
-  unreachable
-join_2:
-  %t$3 = phi i64 [%t$1, %body_0_2], [%p$fallback, %body_1_2]
-  ret i64 %t$3
-}
-
-define i64 @vec_set(i64 %p$index, i64 %p$value, i64 %p$vec) {
-entry:
-  br label %arm_0_0
-arm_0_0:
-  %t$2$fptr = inttoptr i64 %p$vec to ptr
-  %t$2$fgep = getelementptr inbounds i64, ptr %t$2$fptr, i64 0
-  %t$2 = load i64, ptr %t$2$fgep
-  %t$5 = alloca i64
-  store i64 %p$value, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$7 = alloca i64
-  store i64 %t$2, ptr %t$7
-  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$3 = call i64 @vector_set(i64 %t$2, i64 %p$index, i64 %p$value)
-  %t$9 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$10 = alloca i64
-  store i64 %t$3, ptr %t$10
-  %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$4 = call i64 @sprout_alloc_obj(i64 10, i64 1)
-  %t$4$ptr = inttoptr i64 %t$4 to ptr
-  %t$4$f0 = getelementptr i64, ptr %t$4$ptr, i64 0
-  store i64 %t$3, ptr %t$4$f0
-  %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_0
-arm_1_0:
-  call void @sprout_abort_match()
-  unreachable
-join_0:
-  %t$1 = phi i64 [%t$4, %arm_0_0]
   ret i64 %t$1
 }
 
@@ -955,6 +934,108 @@ entry:
   ret i64 %t$1
 }
 
+define i64 @stdlib.list.take(i64 %p$n, i64 %p$xs) {
+entry:
+  %t$2 = alloca i64
+  store i64 %p$xs, ptr %t$2
+  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
+  %t$0 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$4 = alloca i64
+  store i64 %t$0, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$1 = call i64 @stdlib.list.take_go(i64 %p$n, i64 %p$xs, i64 %t$0)
+  %t$6 = call i64 @sprout_gc_pop_roots(i64 2)
+  ret i64 %t$1
+}
+
+define i64 @stdlib.list.take_go(i64 %p$n$in, i64 %p$xs$in, i64 %p$acc$in) {
+entry:
+  %t$27 = alloca [3 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$27, i8 0, i64 24, i1 false)
+  %t$28 = call i64 @sprout_gc_push_scan_root(ptr %t$27, i64 24)
+  %t$24 = getelementptr i64, ptr %t$27, i64 0
+  store i64 %p$xs$in, ptr %t$24
+  %t$25 = getelementptr i64, ptr %t$27, i64 1
+  store i64 %p$acc$in, ptr %t$25
+  %t$23 = alloca i64
+  store i64 %p$n$in, ptr %t$23
+  %t$26 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$n = load i64, ptr %t$23
+  %p$xs = load i64, ptr %t$24
+  %p$acc = load i64, ptr %t$25
+  %t$0 = add i64 0, 0
+  %t$1 = icmp sle i64 %p$n, %t$0
+  %t$2 = zext i1 %t$1 to i64
+  %t$22 = trunc i64 %t$2 to i1
+  br i1 %t$22, label %then_3, label %else_3
+then_3:
+  %t$5 = call i64 @list_reverse(i64 %p$acc)
+  br label %join_3
+else_3:
+  %t$6 = call i64 @sprout_tag(i64 %p$xs)
+  br label %arm_0_7
+arm_0_7:
+  %t$9 = add i64 0, 5
+  %t$10 = icmp eq i64 %t$6, %t$9
+  br i1 %t$10, label %body_0_7, label %arm_1_7
+body_0_7:
+  %t$11 = call i64 @list_reverse(i64 %p$acc)
+  br label %join_7
+arm_1_7:
+  %t$12 = add i64 0, 6
+  %t$13 = icmp eq i64 %t$6, %t$12
+  br i1 %t$13, label %body_1_7, label %arm_2_7
+body_1_7:
+  %t$14$fptr = inttoptr i64 %p$xs to ptr
+  %t$14$fgep = getelementptr inbounds i64, ptr %t$14$fptr, i64 0
+  %t$14 = load i64, ptr %t$14$fgep
+  %t$15$fptr = inttoptr i64 %p$xs to ptr
+  %t$15$fgep = getelementptr inbounds i64, ptr %t$15$fptr, i64 1
+  %t$15 = load i64, ptr %t$15$fgep
+  %t$27$2 = getelementptr i64, ptr %t$27, i64 2
+  store i64 %t$15, ptr %t$27$2
+  %t$16 = add i64 0, 1
+  %t$17$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$n, i64 %t$16)
+  %t$17 = extractvalue { i64, i1 } %t$17$agg, 0
+  %t$17$ovf = extractvalue { i64, i1 } %t$17$agg, 1
+  br i1 %t$17$ovf, label %ovfpanic_17, label %ovfok_17
+ovfpanic_17:
+  %t$18 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
+  %t$19 = ptrtoint ptr %t$18 to i64
+  call i64 @panic(i64 %t$19)
+  unreachable
+ovfok_17:
+  %t$29 = alloca i64
+  store i64 %t$14, ptr %t$29
+  %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
+  %t$20 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$20$ptr = inttoptr i64 %t$20 to ptr
+  %t$20$f0 = getelementptr i64, ptr %t$20$ptr, i64 0
+  store i64 %t$14, ptr %t$20$f0
+  %t$20$f1 = getelementptr i64, ptr %t$20$ptr, i64 1
+  store i64 %p$acc, ptr %t$20$f1
+  %t$31 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$32 = getelementptr i64, ptr %t$27, i64 2
+  call void @llvm.memset.p0.i64(ptr %t$32, i8 0, i64 8, i1 false)
+  store i64 %t$17, ptr %t$23
+  store i64 %t$15, ptr %t$24
+  store i64 %t$20, ptr %t$25
+  call void @llvm.stackrestore(ptr %t$26)
+  br label %tco_loop
+arm_2_7:
+  call void @sprout_abort_match()
+  unreachable
+join_7:
+  %t$8 = phi i64 [%t$11, %body_0_7]
+  br label %join_3
+join_3:
+  %t$4 = phi i64 [%t$5, %then_3], [%t$8, %join_7]
+  %t$33 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$4
+}
+
 define i64 @stdlib.bytes.utf8_error_message(i64 %p$err) {
 entry:
   br label %arm_0_0
@@ -1280,7 +1361,7 @@ else_3:
   %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
   br i1 %t$7$ovf, label %ovfpanic_7, label %ovfok_7
 ovfpanic_7:
-  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
+  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
   %t$9 = ptrtoint ptr %t$8 to i64
   call i64 @panic(i64 %t$9)
   unreachable
@@ -1309,7 +1390,7 @@ entry:
   %t$2$ovf = extractvalue { i64, i1 } %t$2$agg, 1
   br i1 %t$2$ovf, label %ovfpanic_2, label %ovfok_2
 ovfpanic_2:
-  %t$3 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
+  %t$3 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
   call i64 @panic(i64 %t$4)
   unreachable
@@ -1341,7 +1422,7 @@ join_5:
 
 define i64 @stdlib.string.is_empty(i64 %p$raw) {
 entry:
-  %t$0 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
+  %t$0 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
   %t$2$lptr = inttoptr i64 %p$raw to ptr
   %t$2$rptr = inttoptr i64 %t$1 to ptr
@@ -1447,7 +1528,7 @@ tco_loop:
   %t$0$ovf = extractvalue { i64, i1 } %t$0$agg, 1
   br i1 %t$0$ovf, label %ovfpanic_0, label %ovfok_0
 ovfpanic_0:
-  %t$1 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
+  %t$1 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   call i64 @panic(i64 %t$2)
   unreachable
@@ -1462,7 +1543,7 @@ then_5:
   %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
   br i1 %t$7$ovf, label %ovfpanic_7, label %ovfok_7
 ovfpanic_7:
-  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
+  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
   %t$9 = ptrtoint ptr %t$8 to i64
   call i64 @panic(i64 %t$9)
   unreachable
@@ -1489,7 +1570,7 @@ then_13:
   %t$15$ovf = extractvalue { i64, i1 } %t$15$agg, 1
   br i1 %t$15$ovf, label %ovfpanic_15, label %ovfok_15
 ovfpanic_15:
-  %t$16 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
+  %t$16 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
   %t$17 = ptrtoint ptr %t$16 to i64
   call i64 @panic(i64 %t$17)
   unreachable
@@ -1499,7 +1580,7 @@ ovfok_15:
   %t$18$ovf = extractvalue { i64, i1 } %t$18$agg, 1
   br i1 %t$18$ovf, label %ovfpanic_18, label %ovfok_18
 ovfpanic_18:
-  %t$19 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
+  %t$19 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
   %t$20 = ptrtoint ptr %t$19 to i64
   call i64 @panic(i64 %t$20)
   unreachable
@@ -1509,7 +1590,7 @@ ovfok_18:
   %t$21$ovf = extractvalue { i64, i1 } %t$21$agg, 1
   br i1 %t$21$ovf, label %ovfpanic_21, label %ovfok_21
 ovfpanic_21:
-  %t$22 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
+  %t$22 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
   call i64 @panic(i64 %t$23)
   unreachable
@@ -1541,7 +1622,7 @@ else_13:
   %t$28$ovf = extractvalue { i64, i1 } %t$28$agg, 1
   br i1 %t$28$ovf, label %ovfpanic_28, label %ovfok_28
 ovfpanic_28:
-  %t$29 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
+  %t$29 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
   %t$30 = ptrtoint ptr %t$29 to i64
   call i64 @panic(i64 %t$30)
   unreachable
@@ -1568,7 +1649,7 @@ entry:
   %t$9 = call i64 @sprout_gc_push_scan_root(ptr %t$8, i64 8)
   %t$8$0 = getelementptr i64, ptr %t$8, i64 0
   store i64 %p$s, ptr %t$8$0
-  %t$0 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
+  %t$0 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
   %t$10 = alloca i64
   store i64 %t$1, ptr %t$10
@@ -1692,7 +1773,7 @@ join_1:
 
 define i64 @stdlib.string.string_lines(i64 %p$raw) {
 entry:
-  %t$0 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
+  %t$0 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
   %t$7 = alloca i64
   store i64 %p$raw, ptr %t$7
@@ -1778,7 +1859,7 @@ then_18:
   %t$21$ovf = extractvalue { i64, i1 } %t$21$agg, 1
   br i1 %t$21$ovf, label %ovfpanic_21, label %ovfok_21
 ovfpanic_21:
-  %t$22 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
+  %t$22 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
   call i64 @panic(i64 %t$23)
   unreachable
@@ -1789,7 +1870,7 @@ ovfok_21:
   %t$25$ovf = extractvalue { i64, i1 } %t$25$agg, 1
   br i1 %t$25$ovf, label %ovfpanic_25, label %ovfok_25
 ovfpanic_25:
-  %t$26 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
+  %t$26 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
   %t$27 = ptrtoint ptr %t$26 to i64
   call i64 @panic(i64 %t$27)
   unreachable
@@ -1812,7 +1893,7 @@ else_18:
   %t$31$ovf = extractvalue { i64, i1 } %t$31$agg, 1
   br i1 %t$31$ovf, label %ovfpanic_31, label %ovfok_31
 ovfpanic_31:
-  %t$32 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
+  %t$32 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
   %t$33 = ptrtoint ptr %t$32 to i64
   call i64 @panic(i64 %t$33)
   unreachable
@@ -2048,211 +2129,147 @@ join_2:
   ret i64 %t$3
 }
 
-define i64 @examples.aoc_2025_day_3.write_at_or_append(i64 %p$digits, i64 %p$index, i64 %p$digit) {
-entry:
-  %t$0 = call i64 @vec_length(i64 %p$digits)
-  %t$1 = icmp slt i64 %p$index, %t$0
-  %t$2 = zext i1 %t$1 to i64
-  %t$7 = trunc i64 %t$2 to i1
-  br i1 %t$7, label %then_3, label %else_3
-then_3:
-  %t$8 = alloca i64
-  store i64 %p$digits, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$5 = call i64 @vec_set(i64 %p$index, i64 %p$digit, i64 %p$digits)
-  %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_3
-else_3:
-  %t$11 = alloca i64
-  store i64 %p$digits, ptr %t$11
-  %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$6 = call i64 @vec_append(i64 %p$digit, i64 %p$digits)
-  %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_3
-join_3:
-  %t$4 = phi i64 [%t$5, %then_3], [%t$6, %else_3]
-  ret i64 %t$4
-}
-
 define i64 @examples.aoc_2025_day_3.shrink_for(i64 %p$pick$in, i64 %p$digit$in) {
 entry:
-  %t$41 = alloca i64
-  store i64 %p$pick$in, ptr %t$41
-  %t$42 = alloca i64
-  store i64 %p$digit$in, ptr %t$42
-  %t$43 = call ptr @llvm.stacksave()
+  %t$30 = alloca i64
+  store i64 %p$pick$in, ptr %t$30
+  %t$31 = alloca i64
+  store i64 %p$digit$in, ptr %t$31
+  %t$32 = call ptr @llvm.stacksave()
   br label %tco_loop
 tco_loop:
-  %p$pick = load i64, ptr %t$41
-  %p$digit = load i64, ptr %t$42
+  %p$pick = load i64, ptr %t$30
+  %p$digit = load i64, ptr %t$31
   %t$0$fptr = inttoptr i64 %p$pick to ptr
-  %t$0$fgep = getelementptr inbounds i64, ptr %t$0$fptr, i64 1
+  %t$0$fgep = getelementptr inbounds i64, ptr %t$0$fptr, i64 0
   %t$0 = load i64, ptr %t$0$fgep
-  %t$1 = add i64 0, 0
-  %t$2 = icmp sle i64 %t$0, %t$1
-  %t$3 = zext i1 %t$2 to i64
-  %t$11 = trunc i64 %t$3 to i1
-  br i1 %t$11, label %then_4, label %else_4
-then_4:
-  %t$6 = add i64 0, 1
-  br label %join_4
-else_4:
-  %t$7$fptr = inttoptr i64 %p$pick to ptr
-  %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 2
+  %t$1 = call i64 @sprout_tag(i64 %t$0)
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 6
+  %t$5 = icmp eq i64 %t$1, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
+  %t$6$fptr = inttoptr i64 %t$0 to ptr
+  %t$6$fgep = getelementptr inbounds i64, ptr %t$6$fptr, i64 0
+  %t$6 = load i64, ptr %t$6$fgep
+  %t$7$fptr = inttoptr i64 %t$0 to ptr
+  %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 1
   %t$7 = load i64, ptr %t$7$fgep
-  %t$8 = add i64 0, 0
-  %t$9 = icmp sle i64 %t$7, %t$8
-  %t$10 = zext i1 %t$9 to i64
-  br label %join_4
-join_4:
-  %t$5 = phi i64 [%t$6, %then_4], [%t$10, %else_4]
-  %t$40 = trunc i64 %t$5 to i1
-  br i1 %t$40, label %then_12, label %else_12
+  %t$8$fptr = inttoptr i64 %p$pick to ptr
+  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 1
+  %t$8 = load i64, ptr %t$8$fgep
+  %t$9 = add i64 0, 0
+  %t$10 = icmp sgt i64 %t$8, %t$9
+  %t$11 = zext i1 %t$10 to i64
+  %t$17 = trunc i64 %t$11 to i1
+  br i1 %t$17, label %then_12, label %else_12
 then_12:
+  %t$14 = icmp slt i64 %t$6, %p$digit
+  %t$15 = zext i1 %t$14 to i64
   br label %join_12
 else_12:
-  %t$14$fptr = inttoptr i64 %p$pick to ptr
-  %t$14$fgep = getelementptr inbounds i64, ptr %t$14$fptr, i64 1
-  %t$14 = load i64, ptr %t$14$fgep
-  %t$15 = add i64 0, 1
-  %t$16$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$14, i64 %t$15)
-  %t$16 = extractvalue { i64, i1 } %t$16$agg, 0
-  %t$16$ovf = extractvalue { i64, i1 } %t$16$agg, 1
-  br i1 %t$16$ovf, label %ovfpanic_16, label %ovfok_16
-ovfpanic_16:
-  %t$17 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
-  %t$18 = ptrtoint ptr %t$17 to i64
-  call i64 @panic(i64 %t$18)
-  unreachable
-ovfok_16:
-  %t$19 = add i64 0, 0
-  %t$20$fptr = inttoptr i64 %p$pick to ptr
-  %t$20$fgep = getelementptr inbounds i64, ptr %t$20$fptr, i64 0
-  %t$20 = load i64, ptr %t$20$fgep
-  %t$21 = call i64 @vec_get_or(i64 %t$16, i64 %t$19, i64 %t$20)
-  %t$22 = icmp slt i64 %t$21, %p$digit
-  %t$23 = zext i1 %t$22 to i64
-  %t$39 = trunc i64 %t$23 to i1
-  br i1 %t$39, label %then_24, label %else_24
-then_24:
-  %t$26$fptr = inttoptr i64 %p$pick to ptr
-  %t$26$fgep = getelementptr inbounds i64, ptr %t$26$fptr, i64 0
-  %t$26 = load i64, ptr %t$26$fgep
-  %t$27$fptr = inttoptr i64 %p$pick to ptr
-  %t$27$fgep = getelementptr inbounds i64, ptr %t$27$fptr, i64 1
-  %t$27 = load i64, ptr %t$27$fgep
-  %t$28 = add i64 0, 1
-  %t$29$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$27, i64 %t$28)
-  %t$29 = extractvalue { i64, i1 } %t$29$agg, 0
-  %t$29$ovf = extractvalue { i64, i1 } %t$29$agg, 1
-  br i1 %t$29$ovf, label %ovfpanic_29, label %ovfok_29
-ovfpanic_29:
-  %t$30 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
-  %t$31 = ptrtoint ptr %t$30 to i64
-  call i64 @panic(i64 %t$31)
-  unreachable
-ovfok_29:
-  %t$32$fptr = inttoptr i64 %p$pick to ptr
-  %t$32$fgep = getelementptr inbounds i64, ptr %t$32$fptr, i64 2
-  %t$32 = load i64, ptr %t$32$fgep
-  %t$33 = add i64 0, 1
-  %t$34$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$32, i64 %t$33)
-  %t$34 = extractvalue { i64, i1 } %t$34$agg, 0
-  %t$34$ovf = extractvalue { i64, i1 } %t$34$agg, 1
-  br i1 %t$34$ovf, label %ovfpanic_34, label %ovfok_34
-ovfpanic_34:
-  %t$35 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
-  %t$36 = ptrtoint ptr %t$35 to i64
-  call i64 @panic(i64 %t$36)
-  unreachable
-ovfok_34:
-  %t$44 = alloca i64
-  store i64 %t$26, ptr %t$44
-  %t$45 = call i64 @sprout_gc_push_i64_root(ptr %t$44)
-  %t$37 = call i64 @sprout_alloc_obj(i64 30, i64 3)
-  %t$37$ptr = inttoptr i64 %t$37 to ptr
-  %t$37$f0 = getelementptr i64, ptr %t$37$ptr, i64 0
-  store i64 %t$26, ptr %t$37$f0
-  %t$37$f1 = getelementptr i64, ptr %t$37$ptr, i64 1
-  store i64 %t$29, ptr %t$37$f1
-  %t$37$f2 = getelementptr i64, ptr %t$37$ptr, i64 2
-  store i64 %t$34, ptr %t$37$f2
-  %t$46 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %t$37, ptr %t$41
-  store i64 %p$digit, ptr %t$42
-  call void @llvm.stackrestore(ptr %t$43)
-  br label %tco_loop
-else_24:
-  br label %join_24
-join_24:
-  %t$25 = phi i64 [%p$pick, %else_24]
+  %t$16 = add i64 0, 0
   br label %join_12
 join_12:
-  %t$13 = phi i64 [%p$pick, %then_12], [%t$25, %join_24]
-  ret i64 %t$13
+  %t$13 = phi i64 [%t$15, %then_12], [%t$16, %else_12]
+  %t$27 = trunc i64 %t$13 to i1
+  br i1 %t$27, label %then_18, label %else_18
+then_18:
+  %t$20$fptr = inttoptr i64 %p$pick to ptr
+  %t$20$fgep = getelementptr inbounds i64, ptr %t$20$fptr, i64 1
+  %t$20 = load i64, ptr %t$20$fgep
+  %t$21 = add i64 0, 1
+  %t$22$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$20, i64 %t$21)
+  %t$22 = extractvalue { i64, i1 } %t$22$agg, 0
+  %t$22$ovf = extractvalue { i64, i1 } %t$22$agg, 1
+  br i1 %t$22$ovf, label %ovfpanic_22, label %ovfok_22
+ovfpanic_22:
+  %t$23 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
+  %t$24 = ptrtoint ptr %t$23 to i64
+  call i64 @panic(i64 %t$24)
+  unreachable
+ovfok_22:
+  %t$33 = alloca i64
+  store i64 %t$7, ptr %t$33
+  %t$34 = call i64 @sprout_gc_push_i64_root(ptr %t$33)
+  %t$25 = call i64 @sprout_alloc_obj(i64 30, i64 2)
+  %t$25$ptr = inttoptr i64 %t$25 to ptr
+  %t$25$f0 = getelementptr i64, ptr %t$25$ptr, i64 0
+  store i64 %t$7, ptr %t$25$f0
+  %t$25$f1 = getelementptr i64, ptr %t$25$ptr, i64 1
+  store i64 %t$22, ptr %t$25$f1
+  %t$35 = call i64 @sprout_gc_pop_roots(i64 1)
+  store i64 %t$25, ptr %t$30
+  store i64 %p$digit, ptr %t$31
+  call void @llvm.stackrestore(ptr %t$32)
+  br label %tco_loop
+else_18:
+  br label %join_18
+join_18:
+  %t$19 = phi i64 [%p$pick, %else_18]
+  br label %join_2
+arm_1_2:
+  %t$28 = add i64 0, 5
+  %t$29 = icmp eq i64 %t$1, %t$28
+  br i1 %t$29, label %body_1_2, label %arm_2_2
+body_1_2:
+  br label %join_2
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%t$19, %join_18], [%p$pick, %body_1_2]
+  ret i64 %t$3
 }
 
 define i64 @examples.aoc_2025_day_3.push_digit(i64 %p$pick, i64 %p$digit) {
 entry:
-  %t$13 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$13, i8 0, i64 8, i1 false)
-  %t$14 = call i64 @sprout_gc_push_scan_root(ptr %t$13, i64 8)
-  %t$15 = alloca i64
-  store i64 %p$pick, ptr %t$15
-  %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
+  %t$7 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$7, i8 0, i64 8, i1 false)
+  %t$8 = call i64 @sprout_gc_push_scan_root(ptr %t$7, i64 8)
+  %t$9 = alloca i64
+  store i64 %p$pick, ptr %t$9
+  %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
   %t$0 = call i64 @examples.aoc_2025_day_3.shrink_for(i64 %p$pick, i64 %p$digit)
-  %t$13$0 = getelementptr i64, ptr %t$13, i64 0
-  store i64 %t$0, ptr %t$13$0
-  %t$17 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$7$0 = getelementptr i64, ptr %t$7, i64 0
+  store i64 %t$0, ptr %t$7$0
+  %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
   %t$3$fptr = inttoptr i64 %t$0 to ptr
   %t$3$fgep = getelementptr inbounds i64, ptr %t$3$fptr, i64 0
   %t$3 = load i64, ptr %t$3$fgep
-  %t$4$fptr = inttoptr i64 %t$0 to ptr
-  %t$4$fgep = getelementptr inbounds i64, ptr %t$4$fptr, i64 1
-  %t$4 = load i64, ptr %t$4$fgep
-  %t$18 = alloca i64
-  store i64 %t$3, ptr %t$18
-  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$5 = call i64 @examples.aoc_2025_day_3.write_at_or_append(i64 %t$3, i64 %t$4, i64 %p$digit)
-  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$6$fptr = inttoptr i64 %t$0 to ptr
-  %t$6$fgep = getelementptr inbounds i64, ptr %t$6$fptr, i64 1
-  %t$6 = load i64, ptr %t$6$fgep
-  %t$7 = add i64 0, 1
-  %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$6, i64 %t$7)
-  %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
-  %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
-  br i1 %t$8$ovf, label %ovfpanic_8, label %ovfok_8
-ovfpanic_8:
-  %t$9 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
-  %t$10 = ptrtoint ptr %t$9 to i64
-  call i64 @panic(i64 %t$10)
-  unreachable
-ovfok_8:
-  %t$11$fptr = inttoptr i64 %t$0 to ptr
-  %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 2
-  %t$11 = load i64, ptr %t$11$fgep
-  %t$21 = alloca i64
-  store i64 %t$5, ptr %t$21
-  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$12 = call i64 @sprout_alloc_obj(i64 30, i64 3)
-  %t$12$ptr = inttoptr i64 %t$12 to ptr
-  %t$12$f0 = getelementptr i64, ptr %t$12$ptr, i64 0
-  store i64 %t$5, ptr %t$12$f0
-  %t$12$f1 = getelementptr i64, ptr %t$12$ptr, i64 1
-  store i64 %t$8, ptr %t$12$f1
-  %t$12$f2 = getelementptr i64, ptr %t$12$ptr, i64 2
-  store i64 %t$11, ptr %t$12$f2
-  %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$12 = alloca i64
+  store i64 %t$3, ptr %t$12
+  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$4 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$4$ptr = inttoptr i64 %t$4 to ptr
+  %t$4$f0 = getelementptr i64, ptr %t$4$ptr, i64 0
+  store i64 %p$digit, ptr %t$4$f0
+  %t$4$f1 = getelementptr i64, ptr %t$4$ptr, i64 1
+  store i64 %t$3, ptr %t$4$f1
+  %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$5$fptr = inttoptr i64 %t$0 to ptr
+  %t$5$fgep = getelementptr inbounds i64, ptr %t$5$fptr, i64 1
+  %t$5 = load i64, ptr %t$5$fgep
+  %t$15 = alloca i64
+  store i64 %t$4, ptr %t$15
+  %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
+  %t$6 = call i64 @sprout_alloc_obj(i64 30, i64 2)
+  %t$6$ptr = inttoptr i64 %t$6 to ptr
+  %t$6$f0 = getelementptr i64, ptr %t$6$ptr, i64 0
+  store i64 %t$4, ptr %t$6$f0
+  %t$6$f1 = getelementptr i64, ptr %t$6$ptr, i64 1
+  store i64 %t$5, ptr %t$6$f1
+  %t$17 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_1
 arm_1_1:
   call void @sprout_abort_match()
   unreachable
 join_1:
-  %t$2 = phi i64 [%t$12, %ovfok_8]
-  %t$24 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$2 = phi i64 [%t$6, %arm_0_1]
+  %t$18 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
 
@@ -2264,7 +2281,7 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -2274,7 +2291,7 @@ ovfok_1:
   %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
   br i1 %t$4$ovf, label %ovfpanic_4, label %ovfok_4
 ovfpanic_4:
-  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   call i64 @panic(i64 %t$6)
   unreachable
@@ -2289,7 +2306,7 @@ entry:
   %t$3 = alloca i64
   store i64 %p$digits, ptr %t$3
   %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$2 = call i64 @vec_fold(i64 %t$0, i64 %t$1, i64 %p$digits)
+  %t$2 = call i64 @list_fold(i64 %t$0, i64 %t$1, i64 %p$digits)
   %t$5 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
@@ -2310,51 +2327,52 @@ entry:
 define i64 @examples.aoc_2025_day_3.picked_value(i64 %p$bank, i64 %p$drops, i64 %p$$l_count) {
 entry:
   %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.aoc_2025_day_3.push_digit_3, i64 8) to i64
-  %t$11 = alloca i64
-  store i64 %p$bank, ptr %t$11
-  %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$1 = call i64 @vec_empty$Int()
-  %t$2 = add i64 0, 0
-  %t$13 = alloca i64
-  store i64 %t$1, ptr %t$13
-  %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$3 = call i64 @sprout_alloc_obj(i64 30, i64 3)
-  %t$3$ptr = inttoptr i64 %t$3 to ptr
-  %t$3$f0 = getelementptr i64, ptr %t$3$ptr, i64 0
-  store i64 %t$1, ptr %t$3$f0
-  %t$3$f1 = getelementptr i64, ptr %t$3$ptr, i64 1
-  store i64 %t$2, ptr %t$3$f1
-  %t$3$f2 = getelementptr i64, ptr %t$3$ptr, i64 2
-  store i64 %p$drops, ptr %t$3$f2
-  %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$16 = alloca i64
-  store i64 %t$3, ptr %t$16
-  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
-  %t$4 = call i64 @vec_fold(i64 %t$0, i64 %t$3, i64 %p$bank)
-  %t$18 = call i64 @sprout_gc_pop_roots(i64 2)
-  br label %arm_0_5
-arm_0_5:
-  %t$7 = add i64 0, 0
-  %t$8$fptr = inttoptr i64 %t$4 to ptr
-  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
-  %t$8 = load i64, ptr %t$8$fgep
-  %t$19 = alloca i64
-  store i64 %t$8, ptr %t$19
-  %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$9 = call i64 @vec_slice$Int(i64 %t$7, i64 %p$$l_count, i64 %t$8)
-  %t$21 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$22 = alloca i64
-  store i64 %t$9, ptr %t$22
-  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
-  %t$10 = call i64 @examples.aoc_2025_day_3.digits_to_int(i64 %t$9)
-  %t$24 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_5
-arm_1_5:
+  %t$10 = alloca i64
+  store i64 %p$bank, ptr %t$10
+  %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
+  %t$1 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$12 = alloca i64
+  store i64 %t$1, ptr %t$12
+  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$2 = call i64 @sprout_alloc_obj(i64 30, i64 2)
+  %t$2$ptr = inttoptr i64 %t$2 to ptr
+  %t$2$f0 = getelementptr i64, ptr %t$2$ptr, i64 0
+  store i64 %t$1, ptr %t$2$f0
+  %t$2$f1 = getelementptr i64, ptr %t$2$ptr, i64 1
+  store i64 %p$drops, ptr %t$2$f1
+  %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$15 = alloca i64
+  store i64 %t$2, ptr %t$15
+  %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
+  %t$3 = call i64 @vec_fold(i64 %t$0, i64 %t$2, i64 %p$bank)
+  %t$17 = call i64 @sprout_gc_pop_roots(i64 2)
+  br label %arm_0_4
+arm_0_4:
+  %t$6$fptr = inttoptr i64 %t$3 to ptr
+  %t$6$fgep = getelementptr inbounds i64, ptr %t$6$fptr, i64 0
+  %t$6 = load i64, ptr %t$6$fgep
+  %t$18 = alloca i64
+  store i64 %t$6, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
+  %t$7 = call i64 @list_reverse(i64 %t$6)
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$21 = alloca i64
+  store i64 %t$7, ptr %t$21
+  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
+  %t$8 = call i64 @stdlib.list.take(i64 %p$$l_count, i64 %t$7)
+  %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$24 = alloca i64
+  store i64 %t$8, ptr %t$24
+  %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
+  %t$9 = call i64 @examples.aoc_2025_day_3.digits_to_int(i64 %t$8)
+  %t$26 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_4
+arm_1_4:
   call void @sprout_abort_match()
   unreachable
-join_5:
-  %t$6 = phi i64 [%t$10, %arm_0_5]
-  ret i64 %t$6
+join_4:
+  %t$5 = phi i64 [%t$9, %arm_0_4]
+  ret i64 %t$5
 }
 
 define i64 @examples.aoc_2025_day_3.best_value(i64 %p$bank, i64 %p$$l_count) {
@@ -2387,7 +2405,7 @@ else_12:
   %t$15$ovf = extractvalue { i64, i1 } %t$15$agg, 1
   br i1 %t$15$ovf, label %ovfpanic_15, label %ovfok_15
 ovfpanic_15:
-  %t$16 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
+  %t$16 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
   %t$17 = ptrtoint ptr %t$16 to i64
   call i64 @panic(i64 %t$17)
   unreachable
@@ -2534,7 +2552,7 @@ arm_1_2:
   %t$9 = icmp eq i64 %t$0, %t$8
   br i1 %t$9, label %body_1_2, label %arm_2_2
 body_1_2:
-  %t$10 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
+  %t$10 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
   %t$20 = alloca i64
   store i64 %t$1, ptr %t$20
@@ -2604,235 +2622,6 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @vec_empty$Int() {
-entry:
-  %t$0 = call i64 @vector_empty()
-  %t$0$nsp = inttoptr i64 %t$0 to ptr
-  %t$0$nshp = getelementptr i8, ptr %t$0$nsp, i64 -8
-  %t$0$nsh0 = load i64, ptr %t$0$nshp
-  %t$0$nsh1 = or i64 %t$0$nsh0, -9223372036854775808
-  store i64 %t$0$nsh1, ptr %t$0$nshp
-  %t$2 = alloca i64
-  store i64 %t$0, ptr %t$2
-  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$1 = call i64 @sprout_alloc_obj(i64 10, i64 1)
-  %t$1$ptr = inttoptr i64 %t$1 to ptr
-  %t$1$f0 = getelementptr i64, ptr %t$1$ptr, i64 0
-  store i64 %t$0, ptr %t$1$f0
-  %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$1
-}
-
-define i64 @vec_slice$Int(i64 %p$start, i64 %p$$l_count, i64 %p$vec) {
-entry:
-  %t$18 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$18, i8 0, i64 8, i1 false)
-  %t$19 = call i64 @sprout_gc_push_scan_root(ptr %t$18, i64 8)
-  %t$18$0 = getelementptr i64, ptr %t$18, i64 0
-  store i64 %p$vec, ptr %t$18$0
-  %t$0 = add i64 0, 0
-  %t$1 = icmp sle i64 %p$$l_count, %t$0
-  %t$2 = zext i1 %t$1 to i64
-  %t$17 = trunc i64 %t$2 to i1
-  br i1 %t$17, label %then_3, label %else_3
-then_3:
-  %t$5 = call i64 @vec_empty$Int()
-  br label %join_3
-else_3:
-  %t$6 = add i64 0, 0
-  %t$7 = icmp slt i64 %p$start, %t$6
-  %t$8 = zext i1 %t$7 to i64
-  %t$12 = trunc i64 %t$8 to i1
-  br i1 %t$12, label %then_9, label %else_9
-then_9:
-  %t$11 = add i64 0, 0
-  br label %join_9
-else_9:
-  br label %join_9
-join_9:
-  %t$10 = phi i64 [%t$11, %then_9], [%p$start, %else_9]
-  %t$13 = add i64 0, 0
-  %t$14 = call i64 @vec_length(i64 %p$vec)
-  %t$15 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$20 = alloca i64
-  store i64 %t$15, ptr %t$20
-  %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$16 = call i64 @vec_slice_from$Int(i64 %t$10, i64 %p$$l_count, i64 %p$vec, i64 %t$13, i64 %t$14, i64 %t$15)
-  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_3
-join_3:
-  %t$4 = phi i64 [%t$5, %then_3], [%t$16, %join_9]
-  %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$4
-}
-
-define i64 @vec_slice_from$Int(i64 %p$start$in, i64 %p$$l_count$in, i64 %p$vec$in, i64 %p$index$in, i64 %p$total$in, i64 %p$acc$in) {
-entry:
-  %t$53 = alloca [2 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$53, i8 0, i64 16, i1 false)
-  %t$54 = call i64 @sprout_gc_push_scan_root(ptr %t$53, i64 16)
-  %t$48 = getelementptr i64, ptr %t$53, i64 0
-  store i64 %p$vec$in, ptr %t$48
-  %t$51 = getelementptr i64, ptr %t$53, i64 1
-  store i64 %p$acc$in, ptr %t$51
-  %t$46 = alloca i64
-  store i64 %p$start$in, ptr %t$46
-  %t$47 = alloca i64
-  store i64 %p$$l_count$in, ptr %t$47
-  %t$49 = alloca i64
-  store i64 %p$index$in, ptr %t$49
-  %t$50 = alloca i64
-  store i64 %p$total$in, ptr %t$50
-  %t$52 = call ptr @llvm.stacksave()
-  br label %tco_loop
-tco_loop:
-  %p$start = load i64, ptr %t$46
-  %p$$l_count = load i64, ptr %t$47
-  %p$vec = load i64, ptr %t$48
-  %p$index = load i64, ptr %t$49
-  %p$total = load i64, ptr %t$50
-  %p$acc = load i64, ptr %t$51
-  %t$0 = icmp sge i64 %p$index, %p$total
-  %t$1 = zext i1 %t$0 to i64
-  %t$45 = trunc i64 %t$1 to i1
-  br i1 %t$45, label %then_2, label %else_2
-then_2:
-  %t$4 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$55 = alloca i64
-  store i64 %t$4, ptr %t$55
-  %t$56 = call i64 @sprout_gc_push_i64_root(ptr %t$55)
-  %t$5 = call i64 @list_reverse_go(i64 %p$acc, i64 %t$4)
-  %t$57 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$58 = alloca i64
-  store i64 %t$5, ptr %t$58
-  %t$59 = call i64 @sprout_gc_push_i64_root(ptr %t$58)
-  %t$6 = call i64 @vec_from_list$Int(i64 %t$5)
-  %t$60 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_2
-else_2:
-  %t$7 = icmp slt i64 %p$index, %p$start
-  %t$8 = zext i1 %t$7 to i64
-  %t$44 = trunc i64 %t$8 to i1
-  br i1 %t$44, label %then_9, label %else_9
-then_9:
-  %t$11 = add i64 0, 1
-  %t$12$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$index, i64 %t$11)
-  %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
-  %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
-  br i1 %t$12$ovf, label %ovfpanic_12, label %ovfok_12
-ovfpanic_12:
-  %t$13 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.27, i64 0, i32 1, i64 0
-  %t$14 = ptrtoint ptr %t$13 to i64
-  call i64 @panic(i64 %t$14)
-  unreachable
-ovfok_12:
-  store i64 %p$start, ptr %t$46
-  store i64 %p$$l_count, ptr %t$47
-  store i64 %p$vec, ptr %t$48
-  store i64 %t$12, ptr %t$49
-  store i64 %p$total, ptr %t$50
-  store i64 %p$acc, ptr %t$51
-  call void @llvm.stackrestore(ptr %t$52)
-  br label %tco_loop
-else_9:
-  %t$16$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$start, i64 %p$$l_count)
-  %t$16 = extractvalue { i64, i1 } %t$16$agg, 0
-  %t$16$ovf = extractvalue { i64, i1 } %t$16$agg, 1
-  br i1 %t$16$ovf, label %ovfpanic_16, label %ovfok_16
-ovfpanic_16:
-  %t$17 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.28, i64 0, i32 1, i64 0
-  %t$18 = ptrtoint ptr %t$17 to i64
-  call i64 @panic(i64 %t$18)
-  unreachable
-ovfok_16:
-  %t$19 = icmp sge i64 %p$index, %t$16
-  %t$20 = zext i1 %t$19 to i64
-  %t$43 = trunc i64 %t$20 to i1
-  br i1 %t$43, label %then_21, label %else_21
-then_21:
-  %t$23 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$61 = alloca i64
-  store i64 %t$23, ptr %t$61
-  %t$62 = call i64 @sprout_gc_push_i64_root(ptr %t$61)
-  %t$24 = call i64 @list_reverse_go(i64 %p$acc, i64 %t$23)
-  %t$63 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$64 = alloca i64
-  store i64 %t$24, ptr %t$64
-  %t$65 = call i64 @sprout_gc_push_i64_root(ptr %t$64)
-  %t$25 = call i64 @vec_from_list$Int(i64 %t$24)
-  %t$66 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_21
-else_21:
-  %t$26$st = call i128 @vec_get_worker(i64 %p$index, i64 %p$vec)
-  %t$26 = trunc i128 %t$26$st to i64
-  %t$26$hi = lshr i128 %t$26$st, 64
-  %t$27 = trunc i128 %t$26$hi to i64
-  br label %arm_0_28
-arm_0_28:
-  %t$30 = add i64 0, 0
-  %t$31 = icmp eq i64 %t$26, %t$30
-  br i1 %t$31, label %body_0_28, label %arm_1_28
-body_0_28:
-  %t$32 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$67 = alloca i64
-  store i64 %t$32, ptr %t$67
-  %t$68 = call i64 @sprout_gc_push_i64_root(ptr %t$67)
-  %t$33 = call i64 @list_reverse_go(i64 %p$acc, i64 %t$32)
-  %t$69 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$70 = alloca i64
-  store i64 %t$33, ptr %t$70
-  %t$71 = call i64 @sprout_gc_push_i64_root(ptr %t$70)
-  %t$34 = call i64 @vec_from_list$Int(i64 %t$33)
-  %t$72 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_28
-arm_1_28:
-  %t$35 = add i64 0, 1
-  %t$36 = icmp eq i64 %t$26, %t$35
-  br i1 %t$36, label %body_1_28, label %arm_2_28
-body_1_28:
-  %t$37 = add i64 0, 1
-  %t$38$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$index, i64 %t$37)
-  %t$38 = extractvalue { i64, i1 } %t$38$agg, 0
-  %t$38$ovf = extractvalue { i64, i1 } %t$38$agg, 1
-  br i1 %t$38$ovf, label %ovfpanic_38, label %ovfok_38
-ovfpanic_38:
-  %t$39 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.29, i64 0, i32 1, i64 0
-  %t$40 = ptrtoint ptr %t$39 to i64
-  call i64 @panic(i64 %t$40)
-  unreachable
-ovfok_38:
-  %t$41 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$41$ptr = inttoptr i64 %t$41 to ptr
-  %t$41$f0 = getelementptr i64, ptr %t$41$ptr, i64 0
-  store i64 %t$27, ptr %t$41$f0
-  %t$41$f1 = getelementptr i64, ptr %t$41$ptr, i64 1
-  store i64 %p$acc, ptr %t$41$f1
-  store i64 %p$start, ptr %t$46
-  store i64 %p$$l_count, ptr %t$47
-  store i64 %p$vec, ptr %t$48
-  store i64 %t$38, ptr %t$49
-  store i64 %p$total, ptr %t$50
-  store i64 %t$41, ptr %t$51
-  call void @llvm.stackrestore(ptr %t$52)
-  br label %tco_loop
-arm_2_28:
-  call void @sprout_abort_match()
-  unreachable
-join_28:
-  %t$29 = phi i64 [%t$34, %body_0_28]
-  br label %join_21
-join_21:
-  %t$22 = phi i64 [%t$25, %then_21], [%t$29, %join_28]
-  br label %join_9
-join_9:
-  %t$10 = phi i64 [%t$22, %join_21]
-  br label %join_2
-join_2:
-  %t$3 = phi i64 [%t$6, %then_2], [%t$10, %join_9]
-  %t$73 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$3
-}
-
 define i64 @__tc_Semigroup_String_append(i64 %p$left, i64 %p$right) {
 entry:
   %t$0 = call i64 @str_concat(i64 %p$left, i64 %p$right)
@@ -2855,13 +2644,13 @@ arm_0_0:
   %t$3$fptr = inttoptr i64 %p$value to ptr
   %t$3$fgep = getelementptr inbounds i64, ptr %t$3$fptr, i64 1
   %t$3 = load i64, ptr %t$3$fgep
-  %t$4 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.30, i64 0, i32 1, i64 0
+  %t$4 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
   %t$5 = ptrtoint ptr %t$4 to i64
   %t$16 = alloca i64
   store i64 %t$5, ptr %t$16
   %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
   %t$6 = call i64 @__tc_ToString_Int_to_string(i64 %t$2)
-  %t$7 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.31, i64 0, i32 1, i64 0
+  %t$7 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
   %t$18 = alloca i64
   store i64 %t$6, ptr %t$18
@@ -2885,7 +2674,7 @@ arm_0_0:
   %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
   %t$12 = call i64 @__tc_Semigroup_String_append(i64 %t$5, i64 %t$11)
   %t$30 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$13 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.32, i64 0, i32 1, i64 0
+  %t$13 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.27, i64 0, i32 1, i64 0
   %t$14 = ptrtoint ptr %t$13 to i64
   %t$31 = alloca i64
   store i64 %t$12, ptr %t$31
@@ -2909,7 +2698,7 @@ entry:
   %t$0 = icmp eq i64 %p$value, 0
   br i1 %t$0, label %ibr_null_0, label %ibr_len_0
 ibr_null_0:
-  %t$1 = getelementptr inbounds { i64, [30 x i8] }, ptr @.str.33, i64 0, i32 1, i64 0
+  %t$1 = getelementptr inbounds { i64, [30 x i8] }, ptr @.str.28, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   call i64 @panic(i64 %t$2)
   unreachable
@@ -3214,7 +3003,7 @@ entry:
   call i64 @sprout_gc_register_i64_root(ptr @list_builder_empty)
   %t$1 = bitcast double 10000000000000000000000.0 to i64
   store i64 %t$1, ptr @pow10_exact_unit
-  %t$2 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.34, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.29, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   %t$9 = alloca i64
   store i64 %t$3, ptr %t$9

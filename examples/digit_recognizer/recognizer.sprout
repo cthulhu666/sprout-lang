@@ -31,7 +31,7 @@ import stdlib.string as string
 # Run from the repository root:
 #   ./build/compile_driver_bin_stage1 --emit-ir "$PWD/stdlib" \
 #       examples/digit_recognizer/recognizer.sprout | clang -x ir - \
-#       runtime/sprout_runtime.c -O2 -framework Security -framework CoreFoundation \
+#       runtime/*.c -O2 -framework Security -framework CoreFoundation \
 #       -o /tmp/digits && /tmp/digits
 
 let n_in = 64
@@ -148,11 +148,14 @@ fn load_lines(lines: List String) -> List (MutVec Double, Int) !{IO} =
             others <- load_lines(rest)
             Cons((pixels, label), others)
 
-fn load_dataset(path: String) -> List (MutVec Double, Int) !{IO} =
+fn load_dataset(path: String) -> Result String (List (MutVec Double, Int)) !{IO} =
   # Match fs.read_text directly: a do-bind would strip the Result wrapper.
   match fs.read_text(path) with
-  | Err _ -> Nil
-  | Ok text -> load_lines(string.split("\n", text))
+  | Err msg -> Err(msg)
+  | Ok text ->
+      do
+        samples <- load_lines(string.split("\n", text))
+        if list_length(samples) == 0 then Err(`${path}: no samples`) else Ok(samples)
 
 # ---------------------------------------------------------------------------
 # Forward pass (writes into the ctx hidden/out buffers)
@@ -252,12 +255,28 @@ fn train(ctx: Ctx, train_set: List (MutVec Double, Int), test_set: List (MutVec 
     let epoch_step = \epoch -> do
           report(ctx, test_set, epoch, n_test)
           train_epoch(ctx, train_set, lr)
-    range_each(epoch_step, range_up(0, total_epochs))
+    range_each(epoch_step, upto(total_epochs))
 
-fn main() -> Unit !{IO} =
+# The data paths are relative to the repository root; anywhere else they fail to
+# read, and the run stops with that message rather than training on nothing.
+fn main() -> Int !{IO} =
+  match load_dataset("examples/digit_recognizer/optdigits_train.txt") with
+  | Err msg -> fail(msg)
+  | Ok train_set ->
+      match load_dataset("examples/digit_recognizer/optdigits_test.txt") with
+      | Err msg -> fail(msg)
+      | Ok test_set ->
+          do
+            run(train_set, test_set)
+            0
+
+fn fail(msg: String) -> Int !{IO} =
   do
-    train_set <- load_dataset("examples/digit_recognizer/optdigits_train.txt")
-    test_set <- load_dataset("examples/digit_recognizer/optdigits_test.txt")
+    eprint(`cannot load the dataset: ${msg}`)
+    1
+
+fn run(train_set: List (MutVec Double, Int), test_set: List (MutVec Double, Int)) -> Unit !{IO} =
+  do
     let n_train = list_length(train_set)
     let n_test = list_length(test_set)
     print(`loaded ${n_train} train / ${n_test} test samples`)

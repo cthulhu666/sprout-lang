@@ -7,15 +7,8 @@ import stdlib.terminal as terminal
 # Run:
 #   mise exec -- just run examples/tcp_echo_server.sprout
 #
-# This was a single call to `tcp_echo_serve`, a builtin that implemented the entire accept/read/write/
-# close loop in C. That builtin is gone, and its removal is the point of this file: a server loop is
-# exactly the kind of thing AGENTS.md "Builtin vs Stdlib" says must live in Sprout, since nothing
-# about it needs host capabilities that `stdlib.net` does not already expose. Keeping it in C also
-# meant it could not be read, tested, or bounded — it had no read deadline at all, so one silent
-# client parked the loop forever and no further connection was ever served.
-#
-# One connection at a time, as the C version was. `stdlib.http_server` is where the concurrent shapes
-# live (`serve`, `serve_pooled`); this stays sequential so it remains a minimal illustration.
+# One connection at a time. `stdlib.http_server` is where the concurrent shapes live (`serve`,
+# `serve_pooled`); this stays sequential so it remains a minimal illustration.
 
 fn echo(conn: consuming TcpConnection) -> Unit !{IO} =
   do
@@ -25,7 +18,7 @@ fn echo(conn: consuming TcpConnection) -> Unit !{IO} =
         | Ok _ -> terminal.write("echoed\n")
         | Err err -> terminal.write(`write failed: ${tcp_error_message(err)}\n`)
     # A read error — including the 30s deadline expiring, and including a client that simply reset —
-    # drops THIS connection and returns to the accept loop. The old C loop aborted the process.
+    # drops THIS connection and returns to the accept loop.
     | Err err -> terminal.write(`read failed: ${tcp_error_message(err)}\n`)
     close(conn)
 
@@ -37,9 +30,8 @@ fn serve_loop(listener: borrowing TcpListener, remaining: Int) -> Unit !{IO} =
         do
           echo(conn)
           serve_loop(listener, remaining - 1)
-    # Recoverable since the C3 fix: before it, any accept error killed the process. Note this stops the
-    # loop rather than retrying — `stdlib.http_server` is where the retry-and-back-off policy lives,
-    # and duplicating it here would make a minimal example less minimal.
+    # Transient accept errors (EINTR, descriptor exhaustion, ...) are absorbed inside `accept`, so an
+    # error that reaches here means the listener is unusable: stop the loop rather than retry.
     | Err err -> terminal.write(`accept failed: ${tcp_error_message(err)}\n`)
 
 fn main() -> Unit !{IO} =

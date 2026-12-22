@@ -22,7 +22,7 @@ fn bump(sum: Int, counts: Dict Int Int) -> Dict Int Int =
 fn check(name: String, got: Int, want: Int) -> Unit !{IO} =
   print(`${name}: got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
-# "big" is 19999 values alternating -1, 1, -1, ...
+# "big" is 20000 values alternating -1, 1, -1, ...
 fn main() -> Unit !{IO} =
   do
     check("ex1", subarray_sum([1, 1, 1], 2), 2)

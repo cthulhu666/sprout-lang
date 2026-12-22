@@ -18,7 +18,7 @@ import stdlib.bits
 # is why `ld` shifts left and `rd` shifts right on the recursive call. That
 # shift is the whole trick: a diagonal is tracked without ever indexing `r+c`.
 #
-# Limited to N <= 63, since the column mask must fit in an Int.
+# Limited to N <= 62: `bit_shl(1, 63) - 1` overflows Int and traps.
 #
 # Run:
 #   mise exec -- just run examples/nqueens_bitmask.sprout

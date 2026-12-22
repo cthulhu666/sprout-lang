@@ -8,7 +8,7 @@ import stdlib.terminal as terminal
 # reasons worth stating, since an example is read as a recommendation:
 #
 #  * `tcp_read` is gone. It returned a String assembled from unvalidated socket bytes, which a String
-#    may not hold (docs/spec-v0.md:64), and it aborted the process on any socket error — so the
+#    may not hold (docs/spec-v0.md §4, `String`), and it aborted the process on any socket error — so the
 #    smallest possible server could be killed by one client resetting a connection.
 #  * echoing needs no String at all. The payload goes straight back out, so Bytes in, Bytes out.
 #  * the linear TcpConnection/TcpListener API makes the release discipline a compile error rather than

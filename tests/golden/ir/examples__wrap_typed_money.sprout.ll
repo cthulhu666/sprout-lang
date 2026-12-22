@@ -71,24 +71,29 @@ declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
 declare void @ref_write(i64, i64)
-@.str.0 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 29, column 18)\00" }
-@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 29, column 25)\00" }
-@.str.3 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in - (line 29, column 9)\00" }
-@.str.4 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"0\00" }
-@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 39, column 28)\00" }
-@.str.6 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 45, column 28)\00" }
-@.str.7 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"transfer \00" }
-@.str.8 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c" from \00" }
-@.str.9 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" to \00" }
-@.str.10 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"alice balance before: \00" }
-@.str.11 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"alice balance after:  \00" }
-@.str.12 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"bob receives:         \00" }
-@.str.13 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"#\00" }
-@.str.14 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"$\00" }
-@.str.15 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.16 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 24, column 45)\00" }
-@.str.17 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
+@.str.0 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"-\00" }
+@.str.1 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 29, column 41)\00" }
+@.str.2 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"$\00" }
+@.str.3 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
+@.str.4 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 30, column 31)\00" }
+@.str.5 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
+@.str.6 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
+@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 35, column 18)\00" }
+@.str.8 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 35, column 25)\00" }
+@.str.9 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in - (line 35, column 9)\00" }
+@.str.10 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"0\00" }
+@.str.11 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 45, column 28)\00" }
+@.str.12 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 51, column 28)\00" }
+@.str.13 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"transfer \00" }
+@.str.14 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c" from \00" }
+@.str.15 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" to \00" }
+@.str.16 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"alice balance before: \00" }
+@.str.17 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"alice balance after:  \00" }
+@.str.18 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"bob receives:         \00" }
+@.str.19 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"overdrawn by:         \00" }
+@.str.20 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"refund:               \00" }
+@.str.21 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 74, column 55)\00" }
+@.str.22 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"#\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -153,13 +158,104 @@ declare void @ref_write(i64, i64)
 @pow10_exact_unit = global i64 zeroinitializer
 @pow10_finite_max = private constant i64 308
 
+define i64 @examples.wrap_typed_money.render_cents(i64 %p$total) {
+entry:
+  %t$32 = alloca [2 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$32, i8 0, i64 16, i1 false)
+  %t$33 = call i64 @sprout_gc_push_scan_root(ptr %t$32, i64 16)
+  %t$0 = add i64 0, 0
+  %t$1 = icmp slt i64 %p$total, %t$0
+  %t$2 = zext i1 %t$1 to i64
+  %t$31 = trunc i64 %t$2 to i1
+  br i1 %t$31, label %then_3, label %else_3
+then_3:
+  %t$5 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
+  %t$6 = ptrtoint ptr %t$5 to i64
+  %t$32$0 = getelementptr i64, ptr %t$32, i64 0
+  store i64 %t$6, ptr %t$32$0
+  %t$7$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 0, i64 %p$total)
+  %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
+  %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
+  br i1 %t$7$ovf, label %ovfpanic_7, label %ovfok_7
+ovfpanic_7:
+  %t$8 = getelementptr inbounds { i64, [45 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
+  %t$9 = ptrtoint ptr %t$8 to i64
+  call i64 @panic(i64 %t$9)
+  unreachable
+ovfok_7:
+  %t$10 = call i64 @examples.wrap_typed_money.render_cents(i64 %t$7)
+  %t$34 = alloca i64
+  store i64 %t$10, ptr %t$34
+  %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
+  %t$11 = call i64 @__tc_Semigroup_String_append(i64 %t$6, i64 %t$10)
+  %t$36 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_3
+else_3:
+  %t$12 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
+  %t$13 = ptrtoint ptr %t$12 to i64
+  %t$32$1 = getelementptr i64, ptr %t$32, i64 1
+  store i64 %t$13, ptr %t$32$1
+  %t$14 = add i64 0, 100
+  %t$15 = icmp eq i64 %t$14, 0
+  br i1 %t$15, label %divpanic_15, label %divchk2_15
+divpanic_15:
+  %t$16 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
+  %t$17 = ptrtoint ptr %t$16 to i64
+  call i64 @panic(i64 %t$17)
+  unreachable
+divchk2_15:
+  %t$18 = icmp eq i64 %t$14, -1
+  br i1 %t$18, label %divovfchk_15, label %divok_15
+divovfchk_15:
+  %t$19 = icmp eq i64 %p$total, -9223372036854775808
+  br i1 %t$19, label %divovfpanic_15, label %divok_15
+divovfpanic_15:
+  %t$20 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.4, i64 0, i32 1, i64 0
+  %t$21 = ptrtoint ptr %t$20 to i64
+  call i64 @panic(i64 %t$21)
+  unreachable
+divok_15:
+  %t$22 = sdiv i64 %p$total, %t$14
+  %t$23 = call i64 @__tc_ToString_Int_to_string(i64 %t$22)
+  %t$37 = alloca i64
+  store i64 %t$23, ptr %t$37
+  %t$38 = call i64 @sprout_gc_push_i64_root(ptr %t$37)
+  %t$24 = call i64 @__tc_Semigroup_String_append(i64 %t$13, i64 %t$23)
+  %t$39 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$25 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
+  %t$26 = ptrtoint ptr %t$25 to i64
+  %t$40 = alloca i64
+  store i64 %t$24, ptr %t$40
+  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
+  %t$42 = alloca i64
+  store i64 %t$26, ptr %t$42
+  %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
+  %t$27 = call i64 @__tc_Semigroup_String_append(i64 %t$24, i64 %t$26)
+  %t$44 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$28 = call i64 @examples.wrap_typed_money.cents_fraction(i64 %p$total)
+  %t$45 = alloca i64
+  store i64 %t$27, ptr %t$45
+  %t$46 = call i64 @sprout_gc_push_i64_root(ptr %t$45)
+  %t$29 = call i64 @examples.wrap_typed_money.pad2(i64 %t$28)
+  %t$47 = alloca i64
+  store i64 %t$29, ptr %t$47
+  %t$48 = call i64 @sprout_gc_push_i64_root(ptr %t$47)
+  %t$30 = call i64 @__tc_Semigroup_String_append(i64 %t$27, i64 %t$29)
+  %t$49 = call i64 @sprout_gc_pop_roots(i64 2)
+  br label %join_3
+join_3:
+  %t$4 = phi i64 [%t$11, %ovfok_7], [%t$30, %divok_15]
+  %t$50 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$4
+}
+
 define i64 @examples.wrap_typed_money.cents_fraction(i64 %p$total) {
 entry:
   %t$0 = add i64 0, 100
   %t$1 = icmp eq i64 %t$0, 0
   br i1 %t$1, label %divpanic_1, label %divchk2_1
 divpanic_1:
-  %t$2 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -170,7 +266,7 @@ divovfchk_1:
   %t$5 = icmp eq i64 %p$total, -9223372036854775808
   br i1 %t$5, label %divovfpanic_1, label %divok_1
 divovfpanic_1:
-  %t$6 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
+  %t$6 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
   call i64 @panic(i64 %t$7)
   unreachable
@@ -182,7 +278,7 @@ divok_1:
   %t$10$ovf = extractvalue { i64, i1 } %t$10$agg, 1
   br i1 %t$10$ovf, label %ovfpanic_10, label %ovfok_10
 ovfpanic_10:
-  %t$11 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
+  %t$11 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
   %t$12 = ptrtoint ptr %t$11 to i64
   call i64 @panic(i64 %t$12)
   unreachable
@@ -192,7 +288,7 @@ ovfok_10:
   %t$13$ovf = extractvalue { i64, i1 } %t$13$agg, 1
   br i1 %t$13$ovf, label %ovfpanic_13, label %ovfok_13
 ovfpanic_13:
-  %t$14 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
+  %t$14 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$15 = ptrtoint ptr %t$14 to i64
   call i64 @panic(i64 %t$15)
   unreachable
@@ -208,7 +304,7 @@ entry:
   %t$10 = trunc i64 %t$2 to i1
   br i1 %t$10, label %then_3, label %else_3
 then_3:
-  %t$5 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.4, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   %t$11 = alloca i64
   store i64 %t$6, ptr %t$11
@@ -239,7 +335,7 @@ arm_0_2:
   %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
   br i1 %t$4$ovf, label %ovfpanic_4, label %ovfok_4
 ovfpanic_4:
-  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   call i64 @panic(i64 %t$6)
   unreachable
@@ -270,7 +366,7 @@ arm_0_2:
   %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
   br i1 %t$4$ovf, label %ovfpanic_4, label %ovfok_4
 ovfpanic_4:
-  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   call i64 @panic(i64 %t$6)
   unreachable
@@ -292,7 +388,7 @@ join_0:
 
 define i64 @examples.wrap_typed_money.describe_transfer(i64 %p$from, i64 %p$to, i64 %p$amount) {
 entry:
-  %t$0 = getelementptr inbounds { i64, [10 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
+  %t$0 = getelementptr inbounds { i64, [10 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
   %t$14 = alloca i64
   store i64 %t$1, ptr %t$14
@@ -303,7 +399,7 @@ entry:
   %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
   %t$3 = call i64 @__tc_Semigroup_String_append(i64 %t$1, i64 %t$2)
   %t$18 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$4 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
+  %t$4 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
   %t$5 = ptrtoint ptr %t$4 to i64
   %t$19 = alloca i64
   store i64 %t$3, ptr %t$19
@@ -322,7 +418,7 @@ entry:
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
   %t$8 = call i64 @__tc_Semigroup_String_append(i64 %t$6, i64 %t$7)
   %t$28 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$9 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
+  %t$9 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
   %t$10 = ptrtoint ptr %t$9 to i64
   %t$29 = alloca i64
   store i64 %t$8, ptr %t$29
@@ -346,52 +442,93 @@ entry:
 
 define i64 @__sprout_user_main() {
 entry:
+  %t$41 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$41, i8 0, i64 8, i1 false)
+  %t$42 = call i64 @sprout_gc_push_scan_root(ptr %t$41, i64 8)
   %t$0 = add i64 0, 1001
   %t$1 = add i64 0, 2002
   %t$2 = add i64 0, 5000
   %t$3 = add i64 0, 1299
   %t$4 = call i64 @examples.wrap_typed_money.describe_transfer(i64 %t$0, i64 %t$1, i64 %t$3)
   %t$5 = call i64 @print$spec_String(i64 %t$4)
-  %t$6 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
+  %t$6 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
-  %t$24 = alloca i64
-  store i64 %t$7, ptr %t$24
-  %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
+  %t$43 = alloca i64
+  store i64 %t$7, ptr %t$43
+  %t$44 = call i64 @sprout_gc_push_i64_root(ptr %t$43)
   %t$8 = call i64 @__tc_ToString_examples_wrap_typed_money_Cents_to_string(i64 %t$2)
-  %t$26 = alloca i64
-  store i64 %t$8, ptr %t$26
-  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
+  %t$45 = alloca i64
+  store i64 %t$8, ptr %t$45
+  %t$46 = call i64 @sprout_gc_push_i64_root(ptr %t$45)
   %t$9 = call i64 @__tc_Semigroup_String_append(i64 %t$7, i64 %t$8)
-  %t$28 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$47 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$10 = call i64 @print$spec_String(i64 %t$9)
-  %t$11 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
+  %t$11 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
   %t$12 = ptrtoint ptr %t$11 to i64
   %t$13 = call i64 @examples.wrap_typed_money.cents_sub(i64 %t$2, i64 %t$3)
-  %t$29 = alloca i64
-  store i64 %t$12, ptr %t$29
-  %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
+  %t$48 = alloca i64
+  store i64 %t$12, ptr %t$48
+  %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
   %t$14 = call i64 @__tc_ToString_examples_wrap_typed_money_Cents_to_string(i64 %t$13)
-  %t$31 = alloca i64
-  store i64 %t$14, ptr %t$31
-  %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
+  %t$50 = alloca i64
+  store i64 %t$14, ptr %t$50
+  %t$51 = call i64 @sprout_gc_push_i64_root(ptr %t$50)
   %t$15 = call i64 @__tc_Semigroup_String_append(i64 %t$12, i64 %t$14)
-  %t$33 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$52 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$16 = call i64 @print$spec_String(i64 %t$15)
-  %t$17 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
+  %t$17 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
   %t$18 = ptrtoint ptr %t$17 to i64
   %t$19 = add i64 0, 0
   %t$20 = call i64 @examples.wrap_typed_money.cents_add(i64 %t$19, i64 %t$3)
-  %t$34 = alloca i64
-  store i64 %t$18, ptr %t$34
-  %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
+  %t$53 = alloca i64
+  store i64 %t$18, ptr %t$53
+  %t$54 = call i64 @sprout_gc_push_i64_root(ptr %t$53)
   %t$21 = call i64 @__tc_ToString_examples_wrap_typed_money_Cents_to_string(i64 %t$20)
-  %t$36 = alloca i64
-  store i64 %t$21, ptr %t$36
-  %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
+  %t$55 = alloca i64
+  store i64 %t$21, ptr %t$55
+  %t$56 = call i64 @sprout_gc_push_i64_root(ptr %t$55)
   %t$22 = call i64 @__tc_Semigroup_String_append(i64 %t$18, i64 %t$21)
-  %t$38 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$57 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$23 = call i64 @print$spec_String(i64 %t$22)
-  ret i64 %t$23
+  %t$24 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
+  %t$25 = ptrtoint ptr %t$24 to i64
+  %t$26 = add i64 0, 5000
+  %t$27 = add i64 0, 6249
+  %t$28 = call i64 @examples.wrap_typed_money.cents_sub(i64 %t$26, i64 %t$27)
+  %t$58 = alloca i64
+  store i64 %t$25, ptr %t$58
+  %t$59 = call i64 @sprout_gc_push_i64_root(ptr %t$58)
+  %t$29 = call i64 @__tc_ToString_examples_wrap_typed_money_Cents_to_string(i64 %t$28)
+  %t$60 = alloca i64
+  store i64 %t$29, ptr %t$60
+  %t$61 = call i64 @sprout_gc_push_i64_root(ptr %t$60)
+  %t$30 = call i64 @__tc_Semigroup_String_append(i64 %t$25, i64 %t$29)
+  %t$62 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$31 = call i64 @print$spec_String(i64 %t$30)
+  %t$32 = getelementptr inbounds { i64, [23 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
+  %t$33 = ptrtoint ptr %t$32 to i64
+  %t$41$0 = getelementptr i64, ptr %t$41, i64 0
+  store i64 %t$33, ptr %t$41$0
+  %t$34 = add i64 0, 50
+  %t$35$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 0, i64 %t$34)
+  %t$35 = extractvalue { i64, i1 } %t$35$agg, 0
+  %t$35$ovf = extractvalue { i64, i1 } %t$35$agg, 1
+  br i1 %t$35$ovf, label %ovfpanic_35, label %ovfok_35
+ovfpanic_35:
+  %t$36 = getelementptr inbounds { i64, [45 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
+  %t$37 = ptrtoint ptr %t$36 to i64
+  call i64 @panic(i64 %t$37)
+  unreachable
+ovfok_35:
+  %t$38 = call i64 @__tc_ToString_examples_wrap_typed_money_Cents_to_string(i64 %t$35)
+  %t$63 = alloca i64
+  store i64 %t$38, ptr %t$63
+  %t$64 = call i64 @sprout_gc_push_i64_root(ptr %t$63)
+  %t$39 = call i64 @__tc_Semigroup_String_append(i64 %t$33, i64 %t$38)
+  %t$65 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$40 = call i64 @print$spec_String(i64 %t$39)
+  %t$66 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$40
 }
 
 define i64 @print$spec_String(i64 %p$value) {
@@ -423,7 +560,7 @@ define i64 @__tc_ToString_examples_wrap_typed_money_AccountId_to_string(i64 %p$i
 entry:
   br label %arm_0_0
 arm_0_0:
-  %t$2 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   %t$6 = alloca i64
   store i64 %t$3, ptr %t$6
@@ -445,69 +582,15 @@ join_0:
 
 define i64 @__tc_ToString_examples_wrap_typed_money_Cents_to_string(i64 %p$amount) {
 entry:
-  %t$21 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$21, i8 0, i64 8, i1 false)
-  %t$22 = call i64 @sprout_gc_push_scan_root(ptr %t$21, i64 8)
   br label %arm_0_0
 arm_0_0:
-  %t$2 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
-  %t$3 = ptrtoint ptr %t$2 to i64
-  %t$21$0 = getelementptr i64, ptr %t$21, i64 0
-  store i64 %t$3, ptr %t$21$0
-  %t$4 = add i64 0, 100
-  %t$5 = icmp eq i64 %t$4, 0
-  br i1 %t$5, label %divpanic_5, label %divchk2_5
-divpanic_5:
-  %t$6 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
-  %t$7 = ptrtoint ptr %t$6 to i64
-  call i64 @panic(i64 %t$7)
-  unreachable
-divchk2_5:
-  %t$8 = icmp eq i64 %t$4, -1
-  br i1 %t$8, label %divovfchk_5, label %divok_5
-divovfchk_5:
-  %t$9 = icmp eq i64 %p$amount, -9223372036854775808
-  br i1 %t$9, label %divovfpanic_5, label %divok_5
-divovfpanic_5:
-  %t$10 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
-  %t$11 = ptrtoint ptr %t$10 to i64
-  call i64 @panic(i64 %t$11)
-  unreachable
-divok_5:
-  %t$12 = sdiv i64 %p$amount, %t$4
-  %t$13 = call i64 @__tc_ToString_Int_to_string(i64 %t$12)
-  %t$23 = alloca i64
-  store i64 %t$13, ptr %t$23
-  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
-  %t$14 = call i64 @__tc_Semigroup_String_append(i64 %t$3, i64 %t$13)
-  %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$15 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
-  %t$16 = ptrtoint ptr %t$15 to i64
-  %t$26 = alloca i64
-  store i64 %t$14, ptr %t$26
-  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
-  %t$28 = alloca i64
-  store i64 %t$16, ptr %t$28
-  %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
-  %t$17 = call i64 @__tc_Semigroup_String_append(i64 %t$14, i64 %t$16)
-  %t$30 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$18 = call i64 @examples.wrap_typed_money.cents_fraction(i64 %p$amount)
-  %t$31 = alloca i64
-  store i64 %t$17, ptr %t$31
-  %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$19 = call i64 @examples.wrap_typed_money.pad2(i64 %t$18)
-  %t$33 = alloca i64
-  store i64 %t$19, ptr %t$33
-  %t$34 = call i64 @sprout_gc_push_i64_root(ptr %t$33)
-  %t$20 = call i64 @__tc_Semigroup_String_append(i64 %t$17, i64 %t$19)
-  %t$35 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$2 = call i64 @examples.wrap_typed_money.render_cents(i64 %p$amount)
   br label %join_0
 arm_1_0:
   call void @sprout_abort_match()
   unreachable
 join_0:
-  %t$1 = phi i64 [%t$20, %divok_5]
-  %t$36 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$1 = phi i64 [%t$2, %arm_0_0]
   ret i64 %t$1
 }
 

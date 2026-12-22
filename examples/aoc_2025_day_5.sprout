@@ -16,7 +16,7 @@ export type Database (..) = (ranges: Vec IntRange, ids: Vec Int)
 # is which half the scan is in.
 type Parse = (ranges: Vec IntRange, ids: Vec Int, in_ids: Bool)
 
-# W8/P1: parse_int is total now; AoC input is well-formed, fall back to 0.
+# AoC input is well-formed; fall back to 0 for anything parse_int rejects.
 fn id_or_zero(raw: String) -> Int =
   maybe_with_default(0, parse_int(trim(raw)))
 

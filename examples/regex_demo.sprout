@@ -31,9 +31,7 @@ fn summarize_found(re: regex.Regex, raw: String) -> String =
         regex.replace_all_literal(re, "<ID>", raw),
         regex.escape("literal [A-Z]+")
       )
-  | Nothing ->
-      if regex.is_match(re, raw) then "regex matched but no range"
-      else "no id found"
+  | Nothing -> "no id found"
 
 fn summarize(raw: String) -> String =
   match regex.compile("[A-Z][A-Z]-[0-9]+") with

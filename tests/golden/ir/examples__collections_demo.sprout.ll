@@ -101,7 +101,7 @@ declare i64 @bytes_builder_build(i64)
 @.str.15 = private unnamed_addr constant { i64, [53 x i8] } { i64 851978, [53 x i8] c"dict: rotate_right of an empty tree (internal error)\00" }
 @.str.16 = private unnamed_addr constant { i64, [61 x i8] } { i64 983050, [61 x i8] c"dict: double_right without a middle subtree (internal error)\00" }
 @.str.17 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.18 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in / (line 6, column 36)\00" }
+@.str.18 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in / (line 6, column 37)\00" }
 @.str.19 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"second\00" }
 @.str.20 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"first\00" }
 @.str.21 = private unnamed_addr constant { i64, [44 x i8] } { i64 704522, [44 x i8] c"Int overflow in unary - (line 18, column 7)\00" }
@@ -110,7 +110,7 @@ declare i64 @bytes_builder_build(i64)
 @.str.24 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in + (line 21, column 5)\00" }
 @.str.25 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.26 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in + (line 22, column 5)\00" }
-@__sprout_sclo.__sprout_ir_eta_examples.collections_demo.half_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.collections_demo.half_1 }
+@__sprout_sclo.__sprout_ir_eta_examples.collections_demo.tenth_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.collections_demo.tenth_1 }
 @.str.27 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in + (line 23, column 5)\00" }
 @__sprout_sclo.__sprout_ir_lambda_2 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_2 }
 @.str.28 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 534, column 49)\00" }
@@ -1796,7 +1796,7 @@ entry:
   ret i64 %t$0
 }
 
-define i64 @examples.collections_demo.half(i64 %p$value) {
+define i64 @examples.collections_demo.tenth(i64 %p$value) {
 entry:
   %t$0 = add i64 0, 10
   %t$1 = icmp eq i64 %t$0, 0
@@ -1905,9 +1905,9 @@ entry:
   ret i64 %t$8
 }
 
-define i64 @__sprout_ir_eta_examples.collections_demo.half_1(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta_examples.collections_demo.tenth_1(i64 %p$env$, i64 %p$a0) {
 entry:
-  %ret = call i64 @examples.collections_demo.half(i64 %p$a0)
+  %ret = call i64 @examples.collections_demo.tenth(i64 %p$a0)
   ret i64 %ret
 }
 
@@ -2006,7 +2006,7 @@ ovfpanic_32:
   call i64 @panic(i64 %t$34)
   unreachable
 ovfok_32:
-  %t$35 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.collections_demo.half_1, i64 8) to i64
+  %t$35 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.collections_demo.tenth_1, i64 8) to i64
   %t$36 = call i64 @examples.collections_demo.sample_vec()
   %t$64 = alloca i64
   store i64 %t$36, ptr %t$64

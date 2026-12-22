@@ -71,6 +71,13 @@ declare i64 @vector_from_list(i64)
 declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
 declare void @ref_write(i64, i64)
+@.str.0 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in - (line 5, column 36)\00" }
+@.str.1 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in * (line 5, column 27)\00" }
+@.str.2 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in - (line 8, column 30)\00" }
+@.str.3 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in - (line 8, column 43)\00" }
+@.str.4 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in + (line 8, column 35)\00" }
+@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 11, column 19)\00" }
+@.str.6 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 11, column 30)\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -134,6 +141,159 @@ declare void @ref_write(i64, i64)
 @pow10_exact_max = private constant i64 22
 @pow10_exact_unit = global i64 zeroinitializer
 @pow10_finite_max = private constant i64 308
+
+define i64 @$entry.fact(i64 %p$n) {
+entry:
+  %t$0 = add i64 0, 0
+  %t$1 = icmp sle i64 %p$n, %t$0
+  %t$2 = zext i1 %t$1 to i64
+  %t$14 = trunc i64 %t$2 to i1
+  br i1 %t$14, label %then_3, label %else_3
+then_3:
+  %t$5 = add i64 0, 1
+  br label %join_3
+else_3:
+  %t$6 = add i64 0, 1
+  %t$7$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$n, i64 %t$6)
+  %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
+  %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
+  br i1 %t$7$ovf, label %ovfpanic_7, label %ovfok_7
+ovfpanic_7:
+  %t$8 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
+  %t$9 = ptrtoint ptr %t$8 to i64
+  call i64 @panic(i64 %t$9)
+  unreachable
+ovfok_7:
+  %t$10 = call i64 @$entry.fact(i64 %t$7)
+  %t$11$agg = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %p$n, i64 %t$10)
+  %t$11 = extractvalue { i64, i1 } %t$11$agg, 0
+  %t$11$ovf = extractvalue { i64, i1 } %t$11$agg, 1
+  br i1 %t$11$ovf, label %ovfpanic_11, label %ovfok_11
+ovfpanic_11:
+  %t$12 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
+  %t$13 = ptrtoint ptr %t$12 to i64
+  call i64 @panic(i64 %t$13)
+  unreachable
+ovfok_11:
+  br label %join_3
+join_3:
+  %t$4 = phi i64 [%t$5, %then_3], [%t$11, %ovfok_11]
+  ret i64 %t$4
+}
+
+define i64 @$entry.fib(i64 %p$n) {
+entry:
+  %t$0 = add i64 0, 2
+  %t$1 = icmp slt i64 %p$n, %t$0
+  %t$2 = zext i1 %t$1 to i64
+  %t$18 = trunc i64 %t$2 to i1
+  br i1 %t$18, label %then_3, label %else_3
+then_3:
+  br label %join_3
+else_3:
+  %t$5 = add i64 0, 1
+  %t$6$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$n, i64 %t$5)
+  %t$6 = extractvalue { i64, i1 } %t$6$agg, 0
+  %t$6$ovf = extractvalue { i64, i1 } %t$6$agg, 1
+  br i1 %t$6$ovf, label %ovfpanic_6, label %ovfok_6
+ovfpanic_6:
+  %t$7 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
+  %t$8 = ptrtoint ptr %t$7 to i64
+  call i64 @panic(i64 %t$8)
+  unreachable
+ovfok_6:
+  %t$9 = call i64 @$entry.fib(i64 %t$6)
+  %t$10 = add i64 0, 2
+  %t$11$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$n, i64 %t$10)
+  %t$11 = extractvalue { i64, i1 } %t$11$agg, 0
+  %t$11$ovf = extractvalue { i64, i1 } %t$11$agg, 1
+  br i1 %t$11$ovf, label %ovfpanic_11, label %ovfok_11
+ovfpanic_11:
+  %t$12 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
+  %t$13 = ptrtoint ptr %t$12 to i64
+  call i64 @panic(i64 %t$13)
+  unreachable
+ovfok_11:
+  %t$14 = call i64 @$entry.fib(i64 %t$11)
+  %t$15$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$9, i64 %t$14)
+  %t$15 = extractvalue { i64, i1 } %t$15$agg, 0
+  %t$15$ovf = extractvalue { i64, i1 } %t$15$agg, 1
+  br i1 %t$15$ovf, label %ovfpanic_15, label %ovfok_15
+ovfpanic_15:
+  %t$16 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.4, i64 0, i32 1, i64 0
+  %t$17 = ptrtoint ptr %t$16 to i64
+  call i64 @panic(i64 %t$17)
+  unreachable
+ovfok_15:
+  br label %join_3
+join_3:
+  %t$4 = phi i64 [%p$n, %then_3], [%t$15, %ovfok_15]
+  ret i64 %t$4
+}
+
+define i64 @$entry.abs_diff(i64 %p$a, i64 %p$b) {
+entry:
+  %t$0 = icmp slt i64 %p$a, %p$b
+  %t$1 = zext i1 %t$0 to i64
+  %t$10 = trunc i64 %t$1 to i1
+  br i1 %t$10, label %then_2, label %else_2
+then_2:
+  %t$4$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$b, i64 %p$a)
+  %t$4 = extractvalue { i64, i1 } %t$4$agg, 0
+  %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
+  br i1 %t$4$ovf, label %ovfpanic_4, label %ovfok_4
+ovfpanic_4:
+  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
+  %t$6 = ptrtoint ptr %t$5 to i64
+  call i64 @panic(i64 %t$6)
+  unreachable
+ovfok_4:
+  br label %join_2
+else_2:
+  %t$7$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$a, i64 %p$b)
+  %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
+  %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
+  br i1 %t$7$ovf, label %ovfpanic_7, label %ovfok_7
+ovfpanic_7:
+  %t$8 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
+  %t$9 = ptrtoint ptr %t$8 to i64
+  call i64 @panic(i64 %t$9)
+  unreachable
+ovfok_7:
+  br label %join_2
+join_2:
+  %t$3 = phi i64 [%t$4, %ovfok_4], [%t$7, %ovfok_7]
+  ret i64 %t$3
+}
+
+define i64 @__sprout_user_main() {
+entry:
+  %t$0 = add i64 0, 5
+  %t$1 = call i64 @$entry.fact(i64 %t$0)
+  %t$2 = call i64 @print$spec_Int(i64 %t$1)
+  %t$3 = add i64 0, 10
+  %t$4 = call i64 @$entry.fib(i64 %t$3)
+  %t$5 = call i64 @print$spec_Int(i64 %t$4)
+  %t$6 = add i64 0, 3
+  %t$7 = add i64 0, 10
+  %t$8 = call i64 @$entry.abs_diff(i64 %t$6, i64 %t$7)
+  %t$9 = call i64 @print$spec_Int(i64 %t$8)
+  ret i64 %t$9
+}
+
+define i64 @print$spec_Int(i64 %p$value) {
+entry:
+  %t$0 = call i64 @__tc_ToString_Int_to_string(i64 %p$value)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
+  ret i64 %t$1
+}
+
+define i64 @__tc_ToString_Int_to_string(i64 %p$value) {
+entry:
+  %t$0 = call i64 @int_to_string(i64 %p$value)
+  ret i64 %t$0
+}
 
 define void @__sprout_init_globals() {
 entry:
@@ -206,6 +366,7 @@ entry:
   %cfkinds_ptr_18 = getelementptr inbounds [2 x i8], ptr @.cfkinds.18, i64 0, i64 0
   %creg_18 = call i64 @sprout_register_ctor(i64 18, ptr %cname_ptr_18, i64 1, ptr %cfkinds_ptr_18)
   call void @__sprout_init_globals()
+  call i64 @__sprout_user_main()
   ret i32 0
 }
 

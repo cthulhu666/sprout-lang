@@ -9,10 +9,10 @@ import stdlib.sort (sort, sort_by)
 # The headline convenience on show: a list literal `[..]` written where a `Vec`
 # is expected *is* a `Vec`. The compiler inserts the `List -> Vec` conversion at
 # the expected type, so `vec_from_list` never appears at a call site. Every
-# literal below flows straight into a `Vec` parameter or a `Vec`-typed return.
+# literal below flows straight into a `Vec` parameter or an annotated `Vec` binding.
 
-# The class's exam scores. The body is a bare list literal; because the return
-# type is `Vec Int`, it denotes a `Vec` directly — no `vec_from_list` wrapper.
+# The class's exam scores. The initializer is a bare list literal; because the
+# annotation is `Vec Int`, it denotes a `Vec` directly — no `vec_from_list` wrapper.
 let scores: Vec Int =
   [88, 72, 95, 61, 88, 45, 79]
 

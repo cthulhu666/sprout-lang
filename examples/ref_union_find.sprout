@@ -6,9 +6,8 @@ module examples.ref_union_find
 # union(i, j) merges the sets containing i and j.
 # find(i) returns the canonical root, compressing the path as it goes.
 #
-# This is the exact data structure used inside Hindley-Milner type unification:
+# This is the data structure behind mutable-substitution Hindley-Milner unification:
 # type variables become Ref cells; binding a variable is a ref_write to its root.
-# The self-hosted typechecker planned for stdlib.compiler will use this pattern.
 #
 # Run:
 #   mise exec -- just run examples/ref_union_find.sprout
