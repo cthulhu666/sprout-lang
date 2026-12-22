@@ -186,6 +186,7 @@ Pure value transforms and runtime-backed persistent data helpers:
 - `int_to_string(value: Int) -> String` (runtime primitive; public formatting should prefer `to_string`)
 - `char_to_string(value: Char) -> String` (traps on `Char` 0: a `String` holds no NUL)
 - `char_from_codepoint(cp: Int) -> Char`
+- `vector_from_list(xs: List a) -> Vector a` (the other `vector_*` externs are below)
 - `double_to_string(x: Double) -> String` — the shortest of 15, 16 or 17 significant digits that reads
   back bit-equal, with `.0` appended to an integral value
 - `to_double(n: Int) -> Double` — a compiler intrinsic (`sitofp`), no runtime symbol
@@ -303,16 +304,14 @@ the value last.
 - `crypto_base64_decode(raw: String) -> Result stdlib.crypto.Base64Error Bytes`
 - `crypto_bytes_xor(left: Bytes, right: Bytes) -> Result stdlib.crypto.BytesOpError Bytes`
 - public JSON entrypoints live in `stdlib.json` as `parse(raw)` and `stringify(value)`; both return
-  a `Result JsonError _`
+  a `Result JsonError _`. `json_stringify(value: Json) -> String` is private to `stdlib.json` and
+  reached only through `json.stringify`, which checks the tree first
 - `vector_empty() -> Vector a`
 - `vector_length(v: Vector a) -> Int`
 - `vector_get(v: Vector a, index: Int) -> Maybe a`
 - `vector_set(v: Vector a, index: Int, value: a) -> Vector a`
 - `vector_append(v: Vector a, value: a) -> Vector a`
 - `vector_concat(a: Vector x, b: Vector x) -> Vector x`
-- `vector_from_list(xs: List a) -> Vector a`
-- `json_stringify(value: Json) -> String` — the writer behind `json.stringify`, which checks the tree
-  first. Internal; call `json.stringify`
 
 `stdlib.foreign` declares the raw-memory externs, all `!{IO}`. The loads
 `unsafe_peek_u8`, `_u16`, `_u32`, `_i8`, `_i16`, `_i32`, `_i64` take `(off: Int, p: Ptr m a) -> Int`,
