@@ -1061,7 +1061,7 @@ argument the head-directed scan finds.
 
 **Only an exact path names a variable.** A dict built from the callee's own variable
 renders its type with `named_typeexpr`, so a variable reads as the program name
-`resolve` checks (`Eq a`). A head-directed scan (`first_concrete_typed_arg_str_excluding`
+`resolve` checks (`Eq a`). A head-directed scan (`first_concrete_arg_typeexpr_or_name_excluding`
 and kin), left for a token with no head and a variable token the call cannot decode,
 guesses and renders with the unnamed `type_to_typeexpr`, so its variables stay `_`: a
 named guess passed `resolve` as forwarded and ran the other argument's dictionary,
