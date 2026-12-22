@@ -4209,17 +4209,6 @@ fn pick() -> a -> String where ToString a = label   # accepted
 fn pick() -> Int -> String = label                  # accepted, fixed at Int
 ```
 
-An unannotated parameter has no variable to constrain yet, so the diagnostic names the
-parameter and asks for an annotation, which creates the variable:
-
-```sprout
-fn show(x) = print(x)
-# `show` needs a ToString instance for the type of parameter `x`, which has no
-# annotation ... annotate it with a type variable (`x: a`) and add `where ToString a`
-
-fn show(x: a) where ToString a = print(x)   # accepted
-```
-
 The first accepted form is dispatched **per call**: the constraint variable is
 determined by how the result is used, so `pick()(5)` and `pick()(true)` select
 different instances from one declaration.  This is resolved after the call's type
@@ -4236,6 +4225,17 @@ instance is an error (*Ambiguous class-method dispatch*, above).  Coverage is
 judged per variable, so a variable a `where` clause constrains is exempt here
 even when the body needs a *different* class of it; that case is rejected by
 dispatch verification instead.
+
+An unannotated parameter has no variable to constrain yet, so the diagnostic names the
+parameter and asks for an annotation, which creates the variable:
+
+```sprout
+fn show(x) = print(x)
+# `show` needs a ToString instance for the type of parameter `x`, which has no
+# annotation ... annotate it with a type variable (`x: a`) and add `where ToString a`
+
+fn show(x: a) where ToString a = print(x)   # accepted
+```
 
 **An instance method is held to the same rule, with two remedies.**  A method
 that generalizes a type variable of its own and needs a dictionary for it is
