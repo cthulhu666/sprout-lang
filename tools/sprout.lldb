@@ -24,7 +24,8 @@ command alias sprout-adt  expression -l c -- (void)sprout_debug_adt((long long)
 
 # ── Register shortcuts (arm64) ────────────────────────────────────────────────
 #
-# Sprout passes arguments in x0, x1, x2, … and returns in x0.
+# Sprout passes arguments in x0, x1, x2, … and returns in x0 (arm64). On x86_64 read rdi,
+# rsi, rdx, … and rax instead, and substitute them for $x0 in the aliases below.
 #
 # At a breakpoint on a function symbol (`br set -n '$entry.fact'`) x0 holds the first
 # argument: the raw integer for Int/Bool, the SproutObj pointer for an ADT (use sprout-adt).
@@ -39,7 +40,8 @@ command alias sprout-adt  expression -l c -- (void)sprout_debug_adt((long long)
 # there is no source-line breakpoint: nothing maps back to the .sprout file. Quote the name:
 #   (lldb) br set -n '$entry.fact'     ← by symbol name ✓
 #   (lldb) br set -r 'entry\.fact$'    ← regex form ✓
-#   (lldb) image lookup -r -s fact     — find the symbol first
+#   (lldb) image lookup -r -s 'entry\.fact' ./prog   — find the symbol first (name the
+#                                                    binary, or system libraries match too)
 #
 # Without a symbol, use an address-based breakpoint:
 #   (lldb) image lookup -r -s pattern  — find symbol address
@@ -58,7 +60,7 @@ command alias sprout-adt  expression -l c -- (void)sprout_debug_adt((long long)
 # (lldb) command source tools/sprout.lldb
 # (lldb) br set -n '$entry.fact'      # break by symbol name
 # (lldb) run
-# (lldb) register read x0             # first Int arg (n)
+# (lldb) register read x0             # first Int arg (n); `rdi` on x86_64
 # (lldb) bt                           # shows Sprout qualified names
 # (lldb) sprout-adt $x0               # inspect ADT arg (if applicable)
 # (lldb) continue
