@@ -2,7 +2,8 @@ module examples.do_notation_demo
 
 import stdlib.math.int as imath
 
-# Demonstrates the preferred narrow do notation for Maybe and Result sequencing.
+# Demonstrates `do` blocks for Maybe and Result sequencing. `x <- try e` binds the
+# success and, on failure, ends the block with that failure.
 #
 # Run:
 #   mise exec -- just run examples/do_notation_demo.sprout
@@ -15,15 +16,15 @@ fn positive(x: Int) -> Result String Int =
 
 fn maybe_sum(left: Int, right: Int) -> Maybe Int =
   do
-    a <- half_if_even(left)
-    b <- half_if_even(right)
+    a <- try half_if_even(left)
+    b <- try half_if_even(right)
     let total = a + b
     Just(total)
 
 fn result_sum(left: Int, right: Int) -> Result String Int =
   do
-    a <- positive(left)
-    b <- positive(right)
+    a <- try positive(left)
+    b <- try positive(right)
     let total = a + b
     Ok(total)
 

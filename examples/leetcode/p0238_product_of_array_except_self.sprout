@@ -22,7 +22,7 @@ fn scanl_go(f: b -> a -> b, acc: b, xs: List a, out: List b) -> List b =
   | [x | rest] -> let next = f(acc, x) in scanl_go(f, next, rest, Cons(next, out))
 
 fn check(name: String, got: List Int, want: List Int) -> Unit !{IO} =
-  print(`${name}: got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
+  print(`${name}: got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

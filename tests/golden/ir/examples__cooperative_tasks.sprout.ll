@@ -81,18 +81,6 @@ declare void @__task_sleep(i64)
 declare i64 @__await_deadline(i64, i64, i64)
 declare i64 @__task_stop_reason()
 declare void @task_yield()
-declare i64 @bytes_singleton(i64)
-declare i64 @bytes_length(i64)
-declare i64 @bytes_get(i64, i64)
-declare i64 @bytes_slice(i64, i64, i64)
-declare i64 @bytes_append(i64, i64)
-declare i64 @bytes_from_utf8(i64)
-declare i64 @bytes_to_utf8(i64)
-declare i64 @bytes_builder_bytes(i64)
-declare i64 @bytes_builder_u16_be(i64)
-declare i64 @bytes_builder_u32_be(i64)
-declare i64 @bytes_builder_append(i64, i64)
-declare i64 @bytes_builder_build(i64)
 @.str.0 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c" step 1\00" }
 @.str.1 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c" step 2\00" }
 @.str.2 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c" step 3\00" }
@@ -103,7 +91,6 @@ declare i64 @bytes_builder_build(i64)
 @.str.5 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"scope: opening\00" }
 @__sprout_sclo.__sprout_ir_eta_$entry.spawn_workers_2 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_$entry.spawn_workers_2 }
 @.str.6 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"scope: all tasks joined\00" }
-@.str.7 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -156,14 +143,6 @@ declare i64 @bytes_builder_build(i64)
 @.cfkinds.24 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.25 = private unnamed_addr constant [21 x i8] c"stdlib.task.TimedOut\00"
 @.cfkinds.25 = private unnamed_addr constant [1 x i8] c"\00"
-@.cname.26 = private unnamed_addr constant [29 x i8] c"stdlib.bytes.Utf8DecodeError\00"
-@.cfkinds.26 = private unnamed_addr constant [2 x i8] c"s\00"
-@.cname.27 = private unnamed_addr constant [26 x i8] c"stdlib.unicode.utf8.Valid\00"
-@.cfkinds.27 = private unnamed_addr constant [3 x i8] c"ii\00"
-@.cname.28 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Invalid\00"
-@.cfkinds.28 = private unnamed_addr constant [2 x i8] c"i\00"
-@.cname.29 = private unnamed_addr constant [28 x i8] c"stdlib.unicode.utf8.Partial\00"
-@.cfkinds.29 = private unnamed_addr constant [1 x i8] c"\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -190,18 +169,12 @@ declare i64 @bytes_builder_build(i64)
 @"sprout_tag$stdlib$task$Running" = constant i64 23
 @"sprout_tag$stdlib$task$Cancelled" = constant i64 24
 @"sprout_tag$stdlib$task$TimedOut" = constant i64 25
-@"sprout_tag$stdlib$bytes$Utf8DecodeError" = constant i64 26
-@"sprout_tag$stdlib$unicode$utf8$Valid" = constant i64 27
-@"sprout_tag$stdlib$unicode$utf8$Invalid" = constant i64 28
-@"sprout_tag$stdlib$unicode$utf8$Partial" = constant i64 29
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
 @pow10_exact_max = private constant i64 22
 @pow10_exact_unit = global i64 zeroinitializer
 @pow10_finite_max = private constant i64 308
-@stdlib.bytes.empty_bytes = global i64 zeroinitializer
-@stdlib.bytes.empty_builder = global i64 zeroinitializer
 
 define i64 @stdlib.task.with_scope(i64 %p$body) {
 entry:
@@ -249,46 +222,124 @@ join_0:
   ret i64 %t$1
 }
 
-define i64 @stdlib.string.concat(i64 %p$left, i64 %p$right) {
-entry:
-  %t$0 = call i64 @str_concat(i64 %p$left, i64 %p$right)
-  ret i64 %t$0
-}
-
 define i64 @$entry.worker(i64 %p$name) {
 entry:
-  %t$0 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
-  %t$1 = ptrtoint ptr %t$0 to i64
-  %t$14 = alloca i64
-  store i64 %p$name, ptr %t$14
-  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$16 = alloca i64
-  store i64 %t$1, ptr %t$16
-  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
-  %t$2 = call i64 @stdlib.string.concat(i64 %p$name, i64 %t$1)
-  %t$18 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$3 = call i64 @print$spec_String(i64 %t$2)
+  %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$name)
+  %t$1 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
+  %t$2 = ptrtoint ptr %t$1 to i64
+  %t$26 = alloca i64
+  store i64 %p$name, ptr %t$26
+  %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
+  %t$28 = alloca i64
+  store i64 %t$0, ptr %t$28
+  %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
+  %t$30 = alloca i64
+  store i64 %t$2, ptr %t$30
+  %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
+  %t$3 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$32 = alloca i64
+  store i64 %t$3, ptr %t$32
+  %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
+  %t$4 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$4$ptr = inttoptr i64 %t$4 to ptr
+  %t$4$f0 = getelementptr i64, ptr %t$4$ptr, i64 0
+  store i64 %t$2, ptr %t$4$f0
+  %t$4$f1 = getelementptr i64, ptr %t$4$ptr, i64 1
+  store i64 %t$3, ptr %t$4$f1
+  %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$35 = alloca i64
+  store i64 %t$4, ptr %t$35
+  %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
+  %t$5 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$5$ptr = inttoptr i64 %t$5 to ptr
+  %t$5$f0 = getelementptr i64, ptr %t$5$ptr, i64 0
+  store i64 %t$0, ptr %t$5$f0
+  %t$5$f1 = getelementptr i64, ptr %t$5$ptr, i64 1
+  store i64 %t$4, ptr %t$5$f1
+  %t$37 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$38 = alloca i64
+  store i64 %t$5, ptr %t$38
+  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
+  %t$6 = call i64 @string_concat_many(i64 %t$5)
+  %t$40 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$7 = call i64 @print$spec_String(i64 %t$6)
   call void @task_yield()
-  %t$4 = add i64 0, 0
-  %t$5 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
-  %t$6 = ptrtoint ptr %t$5 to i64
-  %t$19 = alloca i64
-  store i64 %t$6, ptr %t$19
-  %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$7 = call i64 @stdlib.string.concat(i64 %p$name, i64 %t$6)
-  %t$21 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$8 = call i64 @print$spec_String(i64 %t$7)
-  call void @task_yield()
-  %t$9 = add i64 0, 0
-  %t$10 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
+  %t$8 = add i64 0, 0
+  %t$9 = call i64 @__tc_ToString_String_to_string(i64 %p$name)
+  %t$10 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
-  %t$22 = alloca i64
-  store i64 %t$11, ptr %t$22
-  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
-  %t$12 = call i64 @stdlib.string.concat(i64 %p$name, i64 %t$11)
-  %t$24 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$13 = call i64 @print$spec_String(i64 %t$12)
-  ret i64 %t$13
+  %t$41 = alloca i64
+  store i64 %t$9, ptr %t$41
+  %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)
+  %t$43 = alloca i64
+  store i64 %t$11, ptr %t$43
+  %t$44 = call i64 @sprout_gc_push_i64_root(ptr %t$43)
+  %t$12 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$45 = alloca i64
+  store i64 %t$12, ptr %t$45
+  %t$46 = call i64 @sprout_gc_push_i64_root(ptr %t$45)
+  %t$13 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$13$ptr = inttoptr i64 %t$13 to ptr
+  %t$13$f0 = getelementptr i64, ptr %t$13$ptr, i64 0
+  store i64 %t$11, ptr %t$13$f0
+  %t$13$f1 = getelementptr i64, ptr %t$13$ptr, i64 1
+  store i64 %t$12, ptr %t$13$f1
+  %t$47 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$48 = alloca i64
+  store i64 %t$13, ptr %t$48
+  %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
+  %t$14 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$14$ptr = inttoptr i64 %t$14 to ptr
+  %t$14$f0 = getelementptr i64, ptr %t$14$ptr, i64 0
+  store i64 %t$9, ptr %t$14$f0
+  %t$14$f1 = getelementptr i64, ptr %t$14$ptr, i64 1
+  store i64 %t$13, ptr %t$14$f1
+  %t$50 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$51 = alloca i64
+  store i64 %t$14, ptr %t$51
+  %t$52 = call i64 @sprout_gc_push_i64_root(ptr %t$51)
+  %t$15 = call i64 @string_concat_many(i64 %t$14)
+  %t$53 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$16 = call i64 @print$spec_String(i64 %t$15)
+  call void @task_yield()
+  %t$17 = add i64 0, 0
+  %t$18 = call i64 @__tc_ToString_String_to_string(i64 %p$name)
+  %t$19 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
+  %t$20 = ptrtoint ptr %t$19 to i64
+  %t$54 = alloca i64
+  store i64 %t$18, ptr %t$54
+  %t$55 = call i64 @sprout_gc_push_i64_root(ptr %t$54)
+  %t$56 = alloca i64
+  store i64 %t$20, ptr %t$56
+  %t$57 = call i64 @sprout_gc_push_i64_root(ptr %t$56)
+  %t$21 = call i64 @sprout_alloc_obj(i64 5, i64 0)
+  %t$58 = alloca i64
+  store i64 %t$21, ptr %t$58
+  %t$59 = call i64 @sprout_gc_push_i64_root(ptr %t$58)
+  %t$22 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$22$ptr = inttoptr i64 %t$22 to ptr
+  %t$22$f0 = getelementptr i64, ptr %t$22$ptr, i64 0
+  store i64 %t$20, ptr %t$22$f0
+  %t$22$f1 = getelementptr i64, ptr %t$22$ptr, i64 1
+  store i64 %t$21, ptr %t$22$f1
+  %t$60 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$61 = alloca i64
+  store i64 %t$22, ptr %t$61
+  %t$62 = call i64 @sprout_gc_push_i64_root(ptr %t$61)
+  %t$23 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$23$ptr = inttoptr i64 %t$23 to ptr
+  %t$23$f0 = getelementptr i64, ptr %t$23$ptr, i64 0
+  store i64 %t$18, ptr %t$23$f0
+  %t$23$f1 = getelementptr i64, ptr %t$23$ptr, i64 1
+  store i64 %t$22, ptr %t$23$f1
+  %t$63 = call i64 @sprout_gc_pop_roots(i64 3)
+  %t$64 = alloca i64
+  store i64 %t$23, ptr %t$64
+  %t$65 = call i64 @sprout_gc_push_i64_root(ptr %t$64)
+  %t$24 = call i64 @string_concat_many(i64 %t$23)
+  %t$66 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$25 = call i64 @print$spec_String(i64 %t$24)
+  ret i64 %t$25
 }
 
 define i64 @__sprout_ir_lambda_0(i64 %p$env$, i64 %p$_$0) {
@@ -371,19 +422,6 @@ entry:
   call i64 @sprout_gc_register_i64_root(ptr @list_builder_empty)
   %t$1 = bitcast double 10000000000000000000000.0 to i64
   store i64 %t$1, ptr @pow10_exact_unit
-  %t$2 = getelementptr inbounds { i64, [1 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
-  %t$3 = ptrtoint ptr %t$2 to i64
-  %t$7 = alloca i64
-  store i64 %t$3, ptr %t$7
-  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$4 = call i64 @bytes_from_utf8(i64 %t$3)
-  %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %t$4, ptr @stdlib.bytes.empty_bytes
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_bytes)
-  %t$5 = load i64, ptr @stdlib.bytes.empty_bytes
-  %t$6 = call i64 @bytes_builder_bytes(i64 %t$5)
-  store i64 %t$6, ptr @stdlib.bytes.empty_builder
-  call i64 @sprout_gc_register_i64_root(ptr @stdlib.bytes.empty_builder)
   ret void
 }
 
@@ -468,18 +506,6 @@ entry:
   %cname_ptr_25 = getelementptr inbounds [21 x i8], ptr @.cname.25, i64 0, i64 0
   %cfkinds_ptr_25 = getelementptr inbounds [1 x i8], ptr @.cfkinds.25, i64 0, i64 0
   %creg_25 = call i64 @sprout_register_ctor(i64 25, ptr %cname_ptr_25, i64 0, ptr %cfkinds_ptr_25)
-  %cname_ptr_26 = getelementptr inbounds [29 x i8], ptr @.cname.26, i64 0, i64 0
-  %cfkinds_ptr_26 = getelementptr inbounds [2 x i8], ptr @.cfkinds.26, i64 0, i64 0
-  %creg_26 = call i64 @sprout_register_ctor(i64 26, ptr %cname_ptr_26, i64 1, ptr %cfkinds_ptr_26)
-  %cname_ptr_27 = getelementptr inbounds [26 x i8], ptr @.cname.27, i64 0, i64 0
-  %cfkinds_ptr_27 = getelementptr inbounds [3 x i8], ptr @.cfkinds.27, i64 0, i64 0
-  %creg_27 = call i64 @sprout_register_ctor(i64 27, ptr %cname_ptr_27, i64 2, ptr %cfkinds_ptr_27)
-  %cname_ptr_28 = getelementptr inbounds [28 x i8], ptr @.cname.28, i64 0, i64 0
-  %cfkinds_ptr_28 = getelementptr inbounds [2 x i8], ptr @.cfkinds.28, i64 0, i64 0
-  %creg_28 = call i64 @sprout_register_ctor(i64 28, ptr %cname_ptr_28, i64 1, ptr %cfkinds_ptr_28)
-  %cname_ptr_29 = getelementptr inbounds [28 x i8], ptr @.cname.29, i64 0, i64 0
-  %cfkinds_ptr_29 = getelementptr inbounds [1 x i8], ptr @.cfkinds.29, i64 0, i64 0
-  %creg_29 = call i64 @sprout_register_ctor(i64 29, ptr %cname_ptr_29, i64 0, ptr %cfkinds_ptr_29)
   call void @__sprout_init_globals()
   call i64 @__sprout_user_main()
   ret i32 0

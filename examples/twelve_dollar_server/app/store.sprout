@@ -18,7 +18,7 @@ export fn configure(db: borrowing SqliteDb) -> Result SqliteError Unit !{IO} =
   sqlite_exec(db, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA mmap_size=1073741824; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=5000;")
 
 # The driver has no parameter binding yet, so values go in as literals. Ints
-# are formatted by `to_string`; text is quoted here and nowhere else.
+# are interpolated as they are; text is quoted here and nowhere else.
 fn quote(s: String) -> String =
   `'${string.replace_all("'", "''", s)}'`
 
@@ -59,7 +59,7 @@ export fn feed(db: borrowing SqliteDb) -> Result SqliteError String !{IO} =
 # `{"post":...}`, or Nothing when the post does not exist.
 export fn post(db: borrowing SqliteDb, id: Int) -> Result SqliteError (Maybe String) !{IO} =
   do
-    rows <- try query_texts(db, `SELECT json_object('post',${post_json}) FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=${to_string(id)}`)
+    rows <- try query_texts(db, `SELECT json_object('post',${post_json}) FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=${id}`)
     match rows with
     | [] -> Ok(Nothing)
     | [row | _] -> Ok(Just(row))
@@ -68,7 +68,7 @@ export fn post(db: borrowing SqliteDb, id: Int) -> Result SqliteError (Maybe Str
 # when sqlite_query returns.
 export fn create_post(db: borrowing SqliteDb, user_id: Int, username: String, body: String) -> Result SqliteError String !{IO} =
   do
-    rows <- try query_texts(db, `INSERT INTO posts (user_id, body) VALUES (${to_string(user_id)}, ${quote(body)}) RETURNING json_object('post',json_object('id',id,'body',body,'created_at',created_at,'author',${quote(username)},'like_count',0))`)
+    rows <- try query_texts(db, `INSERT INTO posts (user_id, body) VALUES (${user_id}, ${quote(body)}) RETURNING json_object('post',json_object('id',id,'body',body,'created_at',created_at,'author',${quote(username)},'like_count',0))`)
     match rows with
     | [row | _] -> Ok(row)
     | [] -> Err(SqliteDecodeError("INSERT returned no row"))

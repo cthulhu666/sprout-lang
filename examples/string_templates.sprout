@@ -14,8 +14,7 @@ fn arg_or(index: Int, fallback: String) -> String !{IO} =
   | Ok (Just value) -> value
   | _ -> fallback
 
-# Both status helpers return String. This one builds it with a `++` chain, which
-# allocates an intermediate string at each `++`.
+# Both status helpers return String. This one builds it with a `++` chain.
 fn concat_status_string(user: String, unread: Int) -> String =
   "user="
   ++ user
@@ -24,13 +23,14 @@ fn concat_status_string(user: String, unread: Int) -> String =
   ++ " next="
   ++ to_string(unread + 1)
 
-# This returns the same String, but the template lowers to string_concat_many
-# when a String is required.
+# This returns the same String from a template, which lowers to
+# string_concat_many when a String is required. Neither form saves allocations
+# (docs/string-building-v0.md §3).
 fn template_status_string(user: String, unread: Int) -> String =
   `user=${user} unread=${unread} next=${unread + 1}`
 
-# This mirrors the native compiler's emit_template shape: callers pass a
-# StringTemplate, so the sink can decide when to join or write the parts.
+# Callers pass a StringTemplate, so the sink can decide when to join or write
+# the parts.
 fn emit_buffered(line: StringTemplate) -> Unit !{IO} =
   print(template_to_string(line))
 
@@ -45,7 +45,7 @@ fn main() -> Unit !{IO} =
     let unread = int_or_zero(parse_int(raw_unread))
     let template_rendered = template_status_string(user, unread)
     let concat_rendered = concat_status_string(user, unread)
-    print(`Hello, ${user} ! `)
+    print(`Hello, ${user}!`)
     print(`template status: ${template_rendered}`)
     print(`concat equivalent: ${concat_rendered}`)
     emit_buffered(`buffered line: %tmp = add i64 ${unread}, ${unread + 1}`)

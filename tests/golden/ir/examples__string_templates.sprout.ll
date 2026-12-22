@@ -101,7 +101,7 @@ declare i64 @bytes_builder_build(i64)
 @.str.14 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"user=\00" }
 @.str.15 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c" unread=\00" }
 @.str.16 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c" next=\00" }
-@.str.17 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 25, column 23)\00" }
+@.str.17 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 24, column 23)\00" }
 @.str.18 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"user=\00" }
 @.str.19 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c" unread=\00" }
 @.str.20 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c" next=\00" }
@@ -109,7 +109,7 @@ declare i64 @bytes_builder_build(i64)
 @.str.22 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"Ada\00" }
 @.str.23 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"3\00" }
 @.str.24 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"Hello, \00" }
-@.str.25 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c" ! \00" }
+@.str.25 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"!\00" }
 @.str.26 = private unnamed_addr constant { i64, [18 x i8] } { i64 278538, [18 x i8] c"template status: \00" }
 @.str.27 = private unnamed_addr constant { i64, [20 x i8] } { i64 311306, [20 x i8] c"concat equivalent: \00" }
 @.str.28 = private unnamed_addr constant { i64, [31 x i8] } { i64 491530, [31 x i8] c"buffered line: %tmp = add i64 \00" }
@@ -1222,7 +1222,7 @@ entry:
   %t$12 = getelementptr inbounds { i64, [8 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
   %t$13 = ptrtoint ptr %t$12 to i64
   %t$14 = call i64 @__tc_ToString_String_to_string(i64 %t$3)
-  %t$15 = getelementptr inbounds { i64, [4 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
+  %t$15 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
   %t$16 = ptrtoint ptr %t$15 to i64
   %t$75 = alloca i64
   store i64 %t$11, ptr %t$75

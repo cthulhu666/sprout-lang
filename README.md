@@ -46,8 +46,8 @@ fn greet(r: Result String String) -> String =
 fn main() -> Unit !{IO} =
   match env.get("USER") with
   | Ok (Just raw) -> raw |> string.trim |> check |> greet |> print
-  | Ok Nothing -> print("no USER set")
-  | Err _ -> print("USER is not valid UTF-8")
+  | Ok Nothing     -> print("no USER set")
+  | Err _          -> print("USER is not valid UTF-8")
 ```
 
 Running with `USER="  Ada  "` prints `Hello, Ada`.
@@ -74,7 +74,7 @@ Running with `USER="  Ada  "` prints `Hello, Ada`.
   `Maybe`/`Result`/`IO`, `let..else`, `try`, template literals.
 
 Implemented but not yet in the spec: green-task concurrency with channels and
-`select`, `stdlib.regex`, growable `MutVec`.
+`select`, `Char`/Unicode text, `stdlib.regex`, growable `MutVec`.
 
 ## Examples
 
@@ -86,7 +86,7 @@ Implemented but not yet in the spec: green-task concurrency with channels and
 | [`effect_handlers`](./examples/effect_handlers.sprout) | One `Log` effect, handled once to print and once to record |
 | [`wrap_typed_money`](./examples/wrap_typed_money.sprout) | Zero-cost distinct types for account ids and cents |
 | [`existential_shapes`](./examples/existential_shapes.sprout) | A user-defined interface used as a trait object |
-| [`json_demo`](./examples/json_demo.sprout) | Building and printing JSON, and refusing a non-finite float |
+| [`json_demo`](./examples/json_demo.sprout) | Building and printing JSON, and refusing a value JSON cannot hold |
 | [`digit_recognizer`](./examples/digit_recognizer/) | A neural network that learns handwritten digits (92% test accuracy) |
 | [`aoc_2025_day_1`](./examples/aoc_2025_day_1.sprout) | Advent of Code 2025, day 1 |
 
@@ -169,8 +169,7 @@ write `range_down(5, 1)`
 
 ## Limits (v0)
 
-- **Diagnostics** show `line:col` and no source excerpt yet. Type errors name no file; parse
-  and bundle errors do.
+- **Diagnostics** show `line:col` only: no file path and no source excerpt yet.
 - **Packages** — no package manager. A name whose first segment the stdlib owns (a
   top-level `*.sprout` stem or subdirectory) resolves in the stdlib, short (`math.int`) or
   prefixed (`stdlib.math.int`). Any other name, dotted or bare, needs one
@@ -178,14 +177,13 @@ write `range_down(5, 1)`
   (spec §Imports; [packaging-v0.md](./docs/packaging-v0.md) §10).
 - **Effects** — `effect` declarations and `handle` work (spec §5.5a, §8.7), but a row
   holds labels or one effect variable, not both: `!{IO, e}` is rejected, and so is an
-  inferred type that puts a label beside a rigid effect variable (spec §7 rule 8). Open effect rows are not supported, so a
+  inferred type that needs it (spec §7 rule 8). Open effect rows are not supported, so a
   handler function cannot pass other effects through
   ([effect-handlers-v0.md](./docs/effect-handlers-v0.md) §11). A task body is `!{IO}`, so a
   label does not cross `task_spawn` or `with_scope`.
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
-- **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`). A
-  lambda argument whose body is a `match`, `if`, `do` or `let .. in` over several lines
-  parses, but `just lint` rejects it (`multi-line-lambda-arg`); lift it to a named function.
+- **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`), and a
+  lambda body cannot be a multi-statement `do` block.
 
 Coming from Haskell, Rust or Go? Read
 [Rules that surprise newcomers](./docs/idiomatic-sprout.md#rules-that-surprise-newcomers).

@@ -20,9 +20,8 @@ import stdlib.string as string
 #
 # Weights are held in a `Net` record of two weight matrices and two bias vectors
 # (`stdlib.mutable`): W1 (n_hid x n_in), B1 (n_hid), W2 (n_out x n_hid), B2 (n_out).
-# `MutMatrix` replaces the earlier single flat MutVec + hand-rolled index math.  The
-# net plus the three reusable scratch buffers (hidden/out/dhidden) travel together in
-# a `Ctx` record, so forward/backprop/train take one `ctx` instead of four buffers;
+# `MutMatrix` does the row/column index math.  The net plus the three reusable
+# scratch buffers (hidden/out/dhidden) travel together in a `Ctx` record, so forward/backprop/train take one `ctx` instead of four buffers;
 # each opens it with `match ctx with | Ctx (Net ...) hidden out dhidden`.  `lr` stays
 # an explicit argument.  Iteration uses the prelude's effect-polymorphic combinators
 # (`range_each`/`range_fold`/`list_each`/`list_fold`) over `upto(n)`, the [0, n) bound
@@ -31,7 +30,7 @@ import stdlib.string as string
 #
 # Run from the repository root:
 #   ./build/compile_driver_bin_stage1 --emit-ir "$PWD/stdlib" \
-#       examples/digit_recognizer/recognizer.sprout | clang -x ir - \
+#       examples/digit_recognizer/recognizer.sprout | clang -x ir - -x none \
 #       runtime/*.c -O2 -framework Security -framework CoreFoundation \
 #       -o /tmp/digits && /tmp/digits
 
@@ -41,9 +40,7 @@ let n_out = 10
 
 # Half-open loop bound: upto(n) spans [0, n) as n iterations. IntRange is inclusive,
 # so a raw [0, n) loop would read `range_up(0, n - 1)`; upto keeps that off the call
-# sites. `upto(0)` is the empty range, which this comment has always CLAIMED and
-# which only became true when a backwards range stopped counting downward — before
-# that, upto(0) was range(0, -1) and walked indices 0 and -1 (docs/ranges-v0.md §1).
+# sites. `upto(0)` is the empty range: a backwards range visits nothing (docs/ranges-v0.md §1).
 fn upto(n: Int) -> IntRange = range_up(0, n - 1)
 
 # W1: n_hid x n_in, B1: n_hid, W2: n_out x n_hid, B2: n_out.
@@ -99,7 +96,7 @@ fn fill_vec_lcg(v: MutVec Double, n: Int, s0: Int) -> Int !{IO} =
     range_fold(step, s0, upto(n))
 
 # Thread one LCG sequence through W1 (row-major), then B1, then W2, then B2 — the
-# same element order the old flat weight vector used, so results are stable.
+# fixed element order, so results are stable.
 fn init_net(net: Net) -> Unit !{IO} =
   match net with
   | Net w1 b1 w2 b2 ->
@@ -120,8 +117,8 @@ fn parse_ints(toks: List String) -> List Int =
 # 65th int as the label.
 fn fill_sample(ints: List Int, pixels: MutVec Double, i: Int) -> Int !{IO} =
   match ints with
-  | Nil -> 0
-  | Cons v rest ->
+  | [] -> 0
+  | [v | rest] ->
       if i < n_in then
         do
           mutvec_set(pixels, i, to_double(v) / 16.0)
@@ -130,8 +127,8 @@ fn fill_sample(ints: List Int, pixels: MutVec Double, i: Int) -> Int !{IO} =
 
 fn load_lines(lines: List String) -> List (MutVec Double, Int) !{IO} =
   match lines with
-  | Nil -> Nil
-  | Cons line rest ->
+  | [] -> Nil
+  | [line | rest] ->
       do
         let ints = parse_ints(string.words(line))
         if list_length(ints) < n_in + 1 then load_lines(rest)

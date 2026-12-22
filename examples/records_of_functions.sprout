@@ -59,7 +59,7 @@ fn codecs() -> List (String, Codec) =
 fn report(sample: String, named: (String, Codec)) -> Unit !{IO} =
   match named with
   | (name, codec) ->
-      print(`${name}: ${codec.encode(sample)} (roundtrip ${to_string(roundtrip(codec, sample))})`)
+      print(`${name}: ${codec.encode(sample)} (roundtrip ${roundtrip(codec, sample)})`)
 
 fn main() -> Unit !{IO} =
   list_each(\named -> report("hello", named), codecs())

@@ -60,7 +60,7 @@ fn timed(label: String, n: Int, run: Int -> Int !{IO}) -> Unit !{IO} =
     t0 <- time.now_micros()
     count <- run(n)
     t1 <- time.now_micros()
-    print(`${label} ${int_to_string(count)} primes up to ${int_to_string(n)}  (${int_to_string((t1 - t0) / 1000)} ms)`)
+    print(`${label} ${count} primes up to ${n}  (${(t1 - t0) / 1000} ms)`)
 
 # --- 3. In place and pure, over LinVec ---
 #

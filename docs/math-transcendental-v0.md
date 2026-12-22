@@ -100,7 +100,8 @@ Three arguments, in ascending order of weight:
 
 2. **The library value is asymmetric.** Int `abs`/`min`/`max` are one-liners — which is
    precisely why three files in-tree re-implement them locally instead of importing
-   (`stdlib/mutable.sprout:67`, `examples/sentry_issue_browser_tui.sprout:54-57`).
+   (`min_int` in `stdlib/sort.sprout` and `stdlib/mutable.sprout`, `abs_int` in
+   `stdlib/compiler/bce.sprout`).
    Nobody hand-rolls `exp` or `cbrt`. The short, discoverable names should belong to the
    functions that genuinely need a library.
 

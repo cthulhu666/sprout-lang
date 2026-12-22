@@ -6,10 +6,10 @@ let list_sample: List Int =
 let vec_sample: Vec Int =
   [4, 5]
 
-fn list_to_vec(xs: List Int) -> Vec Int where Foldable List =
+fn list_to_vec(xs: List Int) -> Vec Int =
   foldable_to_vec(xs)
 
-fn vec_to_vec(xs: Vec Int) -> Vec Int where Foldable Vec =
+fn vec_to_vec(xs: Vec Int) -> Vec Int =
   foldable_to_vec(xs)
 
 fn main() -> Unit !{IO} =

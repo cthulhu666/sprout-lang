@@ -24,8 +24,8 @@ fn route_minutes(route: IntRange) -> Int =
 
 fn describe(label: String, route: IntRange) -> Unit !{IO} =
   print(
-    `${label}: ${to_string(range_count(route))} aisles, `
-      ++ `${to_string(route_minutes(route))} min, step ${to_string(range_step(route))}`
+    `${label}: ${range_count(route)} aisles, `
+      ++ `${route_minutes(route)} min, step ${range_step(route)}`
   )
 
 fn main() -> Unit !{IO} =
@@ -37,13 +37,13 @@ fn main() -> Unit !{IO} =
 
     # ...and the difference IS observable: each range starts where it says it does.
     print(
-      `outbound starts at ${to_string(range_start(range_up(2, 6)))}, `
-        ++ `return starts at ${to_string(range_start(range_down(6, 2)))}`
+      `outbound starts at ${range_start(range_up(2, 6))}, `
+        ++ `return starts at ${range_start(range_down(6, 2))}`
     )
 
     # A shift with nobody on it. `range_up(0, crew - 1)` is the ordinary spelling
     # of a half-open [0, crew) walk; at crew = 0 that is range_up(0, -1), which
-    # visits nothing. It used to walk 0 and -1 — two indices outside the shift.
+    # visits nothing.
     let crew = 0
     describe("empty shift", range_up(0, crew - 1))
 

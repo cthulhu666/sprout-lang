@@ -683,12 +683,32 @@ ovfok_0:
   ret i64 %t$0
 }
 
+define i64 @examples.typeclass_functor_foldable_demo.map_and_sum_list(i64 %p$xs) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$xs, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_List_List(i64 %p$xs)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
+define i64 @examples.typeclass_functor_foldable_demo.map_and_sum_vec(i64 %p$xs) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$xs, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_Vec_Vec(i64 %p$xs)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
 define i64 @__sprout_user_main() {
 entry:
   %t$0 = load i64, ptr @examples.typeclass_functor_foldable_demo.sample_list
-  %t$1 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum_list$spec_List_List(i64 %t$0)
+  %t$1 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum_list(i64 %t$0)
   %t$2 = load i64, ptr @examples.typeclass_functor_foldable_demo.sample_vec
-  %t$3 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum_vec$spec_Vec_Vec(i64 %t$2)
+  %t$3 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum_vec(i64 %t$2)
   %t$4$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$3)
   %t$4 = extractvalue { i64, i1 } %t$4$agg, 0
   %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
@@ -701,34 +721,6 @@ ovfpanic_4:
 ovfok_4:
   %t$7 = call i64 @print$spec_Int(i64 %t$4)
   ret i64 %t$7
-}
-
-define i64 @examples.typeclass_functor_foldable_demo.map_and_sum_list$spec_List_List(i64 %p$xs) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$xs, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_List_List(i64 %p$xs)
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
-}
-
-define i64 @examples.typeclass_functor_foldable_demo.map_and_sum_vec$spec_Vec_Vec(i64 %p$xs) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$xs, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_Vec_Vec(i64 %p$xs)
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
-}
-
-define i64 @print$spec_Int(i64 %p$value) {
-entry:
-  %t$0 = call i64 @__tc_ToString_Int_to_string(i64 %p$value)
-  call void @print_str(i64 %t$0)
-  %t$1 = add i64 0, 0
-  ret i64 %t$1
 }
 
 define i64 @__sprout_ir_eta_examples.typeclass_functor_foldable_demo.add_0(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
@@ -761,6 +753,32 @@ entry:
   ret i64 %t$4
 }
 
+define i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_Vec_Vec(i64 %p$xs) {
+entry:
+  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.typeclass_functor_foldable_demo.add_0, i64 8) to i64
+  %t$1 = add i64 0, 0
+  %t$2 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.typeclass_functor_foldable_demo.add_one_1, i64 8) to i64
+  %t$5 = alloca i64
+  store i64 %p$xs, ptr %t$5
+  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
+  %t$3 = call i64 @map$spec_Vec(i64 %t$2, i64 %p$xs)
+  %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$8 = alloca i64
+  store i64 %t$3, ptr %t$8
+  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
+  %t$4 = call i64 @fold$spec_Vec(i64 %t$0, i64 %t$1, i64 %t$3)
+  %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$4
+}
+
+define i64 @print$spec_Int(i64 %p$value) {
+entry:
+  %t$0 = call i64 @__tc_ToString_Int_to_string(i64 %p$value)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
+  ret i64 %t$1
+}
+
 define i64 @fold$spec_List(i64 %p$step, i64 %p$init, i64 %p$xs) {
 entry:
   %t$1 = alloca i64
@@ -788,24 +806,6 @@ entry:
   %t$0 = call i64 @__tc_Functor_List_fmap(i64 %p$f, i64 %p$xs)
   %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$0
-}
-
-define i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_Vec_Vec(i64 %p$xs) {
-entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.typeclass_functor_foldable_demo.add_0, i64 8) to i64
-  %t$1 = add i64 0, 0
-  %t$2 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.typeclass_functor_foldable_demo.add_one_1, i64 8) to i64
-  %t$5 = alloca i64
-  store i64 %p$xs, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$3 = call i64 @map$spec_Vec(i64 %t$2, i64 %p$xs)
-  %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$8 = alloca i64
-  store i64 %t$3, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @fold$spec_Vec(i64 %t$0, i64 %t$1, i64 %t$3)
-  %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$4
 }
 
 define i64 @fold$spec_Vec(i64 %p$step, i64 %p$init, i64 %p$xs) {

@@ -48,7 +48,7 @@ fn build(slots: Vec (Maybe Int), before: Vec Int, p: Int) -> Tree =
 
 fn check(name: String, slots: List (Maybe Int), want: List (List Int)) -> Unit !{IO} =
   let got = level_order(from_level_order(slots))
-  in print(`${name}: got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
+  in print(`${name}: got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

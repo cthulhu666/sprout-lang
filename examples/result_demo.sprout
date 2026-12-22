@@ -1,8 +1,8 @@
 module examples.result_demo
 import stdlib.argv as argv
 
-# Demonstrates the preferred narrow `do` style for step-by-step `Result`
-# sequencing.
+# Demonstrates `do` with `try` for step-by-step `Result` sequencing: a failed
+# step ends the block with its `Err`.
 #
 # Run:
 #   mise exec -- just compile-native examples/result_demo.sprout /tmp/result_demo
@@ -14,7 +14,7 @@ fn require_large(x: Int) -> Result String Int =
 
 fn compute(x: Int) -> Result String Int =
   do
-    large <- require_large(x)
+    large <- try require_large(x)
     Ok((large * 2) + 1)
 
 # `argv.get` is effectful, so it is matched in place rather than bound by a `let`,

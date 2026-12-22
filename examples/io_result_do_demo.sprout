@@ -2,10 +2,9 @@ module examples.io_result_do_demo
 
 import stdlib.bytes
 import stdlib.crypto
-import stdlib.string
 
-# Demonstrates the preferred narrow do notation for mixed IO and Result
-# sequencing, including a pure local `let` step inside the effectful block.
+# Demonstrates `do` for mixed IO and Result sequencing: `try` passes an Err out
+# of the block, and a pure local `let` step sits inside the effectful block.
 #
 # Run:
 #   mise exec -- just run examples/io_result_do_demo.sprout
@@ -14,11 +13,11 @@ fn random_payload_size() -> Result crypto.CryptoError Int !{IO} =
   do
     print("do:io-result")
     print("capturing payload size")
-    payload <- crypto.random_bytes(8)
+    payload <- try crypto.random_bytes(8)
     let size = bytes.length(payload)
     Ok(size)
 
 fn main() -> Unit !{IO} =
   match random_payload_size() with
-  | Ok size -> print(string.concat("io-do:bytes=", to_string(size)))
+  | Ok size -> print(`io-do:bytes=${size}`)
   | Err err -> print("io-do:crypto-error")

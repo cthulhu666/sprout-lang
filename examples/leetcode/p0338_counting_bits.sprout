@@ -12,7 +12,7 @@ fn fill(v: linvec.LinVec Int, i: Int) -> linvec.LinVec Int =
   in linvec.push(prev + bit_and(i, 1), v)
 
 fn check(name: String, got: Vec Int, want: Vec Int) -> Unit !{IO} =
-  print(`${name}: got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
+  print(`${name}: got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

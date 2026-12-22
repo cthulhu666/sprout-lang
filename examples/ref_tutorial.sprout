@@ -115,14 +115,14 @@ fn stack_push(stack: Ref (List Int), value: Int) -> Unit !{IO} =
     xs <- ref_read(stack)
     ref_write(stack, Cons(value, xs))
 
-# Returns the top element (or -1 if empty) and removes it.
-# Returning a plain Int avoids mixing the Maybe and IO monads in one do block.
+# Returns the top element (or -1 if empty) and removes it. A `Maybe Int` result
+# would not do: `<-` on it passes Nothing out of the block instead of binding it.
 fn stack_pop(stack: Ref (List Int)) -> Int !{IO} =
   do
     xs <- ref_read(stack)
     match xs with
-    | Nil -> -1
-    | Cons h t ->
+    | [] -> -1
+    | [h | t] ->
         do
           ref_write(stack, t)
           h
@@ -214,7 +214,7 @@ fn part5() -> Unit !{IO} =
 
     # Before any unification: each variable is distinct
     eq_01_before <- same_var(vars, 0, 1)
-    print(eq_01_before)  # False
+    print(eq_01_before)  # false
 
     # Unify t0 = t1, then t1 = t2
     unify_vars(vars, 0, 1)
@@ -224,9 +224,9 @@ fn part5() -> Unit !{IO} =
     eq_01 <- same_var(vars, 0, 1)
     eq_02 <- same_var(vars, 0, 2)
     eq_12 <- same_var(vars, 1, 2)
-    print(eq_01)  # True
-    print(eq_02)  # True
-    print(eq_12)  # True
+    print(eq_01)  # true
+    print(eq_02)  # true
+    print(eq_12)  # true
 
 fn main() -> Unit !{IO} =
   do

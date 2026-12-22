@@ -28,7 +28,7 @@ fn to_radians(a: Angle Deg) -> Angle Rad =
   match a with
   | Angle d -> Angle(math.radians(d))
 
-# Trigonometry is defined on radians only, and now says so in its type.
+# Trigonometry is defined on radians only, and says so in its type.
 fn sine(a: Angle Rad) -> Double =
   match a with
   | Angle r -> math.sin(r)

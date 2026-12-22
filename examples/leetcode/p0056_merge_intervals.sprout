@@ -16,7 +16,7 @@ fn absorb(acc: List (Int, Int), next: (Int, Int)) -> List (Int, Int) =
      | [(ps, pe) | rest] -> if s <= pe then Cons((ps, max(pe, e)), rest) else Cons(next, acc)
 
 fn check(name: String, got: List (Int, Int), want: List (Int, Int)) -> Unit !{IO} =
-  print(`${name}: got ${to_string(got)} want ${to_string(want)} ${if got == want then "OK" else "FAIL"}`)
+  print(`${name}: got ${got} want ${want} ${if got == want then "OK" else "FAIL"}`)
 
 fn main() -> Unit !{IO} =
   do

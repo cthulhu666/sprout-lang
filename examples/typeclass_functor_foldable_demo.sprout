@@ -6,10 +6,10 @@ fn add(acc: Int, x: Int) -> Int = acc + x
 fn map_and_sum(xs: f Int) -> Int where Functor f, Foldable f =
   fold(add, 0, map(add_one, xs))
 
-fn map_and_sum_list(xs: List Int) -> Int where Functor List, Foldable List =
+fn map_and_sum_list(xs: List Int) -> Int =
   map_and_sum(xs)
 
-fn map_and_sum_vec(xs: Vec Int) -> Int where Functor Vec, Foldable Vec =
+fn map_and_sum_vec(xs: Vec Int) -> Int =
   map_and_sum(xs)
 
 let sample_list: List Int =

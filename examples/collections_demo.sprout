@@ -5,10 +5,10 @@ import stdlib.string as string
 
 fn tenth(value: Int) -> Int = value / 10
 
-fn sample_vec() -> Vec Int =
+let sample_vec: Vec Int =
   foldable_to_vec([10, 20, 30, 40])
 
-fn sample_dict() -> Dict String Int =
+let sample_dict: Dict String Int =
   {first: 7, second: 11}
 
 fn main() -> Unit !{IO} =
@@ -16,9 +16,9 @@ fn main() -> Unit !{IO} =
     vec_get_or(
       0,
       -1,
-      vec_reverse(vec_slice(1, 2, sample_vec()))
+      vec_reverse(vec_slice(1, 2, sample_vec))
     )
-    + vec_get_or(0, -100, dict_values(dict_remove("first", sample_dict())))
-    + string.length(vec_get_or(1, "", dict_keys(sample_dict())))
-    + vec_sum_by(tenth, sample_vec())
+    + vec_get_or(0, -100, dict_values(dict_remove("first", sample_dict)))
+    + string.length(vec_get_or(1, "", dict_keys(sample_dict)))
+    + vec_sum_by(tenth, sample_vec)
   )

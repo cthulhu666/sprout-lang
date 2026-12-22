@@ -1,7 +1,6 @@
 import stdlib.task (Scope, with_scope, task_spawn, task_yield)
-import stdlib.string as string
 
-# L0.1 cooperative structured concurrency: two green tasks share one OS thread.
+# Cooperative structured concurrency: two green tasks share one OS thread.
 # Each worker announces a step, then `task_yield`s to let the scheduler run its
 # sibling before continuing. With round-robin scheduling the steps interleave
 # deterministically — alice 1, bob 1, alice 2, bob 2, alice 3, bob 3.
@@ -10,11 +9,11 @@ import stdlib.string as string
 # finished (structured concurrency: no task outlives its scope).
 fn worker(name: String) -> Unit !{IO} =
   do
-    print(string.concat(name, " step 1"))
+    print(`${name} step 1`)
     task_yield()
-    print(string.concat(name, " step 2"))
+    print(`${name} step 2`)
     task_yield()
-    print(string.concat(name, " step 3"))
+    print(`${name} step 3`)
 
 fn spawn_workers(s: Scope) -> Unit !{IO} =
   do

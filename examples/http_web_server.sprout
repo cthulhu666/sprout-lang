@@ -13,7 +13,7 @@ import stdlib.fs as fs
 # A small but complete CRUD web app: users are created, listed, edited, and deleted
 # through HTML forms (not just JSON endpoints). The user list lives in a shared,
 # in-memory `Ref` that every request handler closes over — so a POST that adds a user
-# is visible to the next GET. Handlers now carry `!{IO}` (see stdlib.http_server), which
+# is visible to the next GET. Handlers carry `!{IO}` (see stdlib.http_server), which
 # is what lets them read and write that shared store.
 #
 # State lives in a `Ref Store`. Under Sprout's cooperative green-thread scheduler,

@@ -535,7 +535,7 @@ fn evens(n: Int) -> List Int = [i for i in 1..n if mint.mod(i, 2) == Just(0)]
 What survives the correction is narrower and still worth recording: the guard
 costs an import and a `== Just(0)` unwrap where other languages write
 `i % 2 == 0`, because `mod` is total over a modulus that may be zero.
-`examples/fizzbuzz.sprout:1` defines its own `rem` rather than importing this,
+`examples/fizzbuzz.sprout` wraps `mod(n, d) == Just(0)` in its own `divisible` helper,
 which suggests the discoverability problem is real even though the function is
 not missing. No backlog item is filed for a prelude `rem`; if one is ever wanted
 the argument is ergonomics, not absence.

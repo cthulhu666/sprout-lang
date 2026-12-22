@@ -11,7 +11,7 @@ fn relu(x: Double) -> Double =
   if x < 0.0 then 0.0 else x
 
 # One hidden neuron: relu(w1*x1 + w2*x2 - bias).  Written with a subtracted bias
-# for readability; unary `-` on a Double is now supported either way.
+# for readability; unary `-` on a Double works either way.
 fn neuron(w1: Double, w2: Double, bias: Double, x1: Double, x2: Double) -> Double =
   relu(w1 * x1 + w2 * x2 - bias)
 

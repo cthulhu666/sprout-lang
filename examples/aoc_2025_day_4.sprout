@@ -5,6 +5,11 @@ import stdlib.terminal as terminal
 # Advent of Code 2025 Day 4: Printing Department
 # part1 counts currently accessible rolls.
 # part2 repeatedly removes all currently accessible rolls until stable.
+#
+# Sample answers: Answers(13, 43).
+#
+# Run, with the puzzle input on stdin:
+#   mise exec -- just run examples/aoc_2025_day_4.sprout < input.txt
 
 export type Answers (..) deriving (ToString) =
   | Answers Int Int

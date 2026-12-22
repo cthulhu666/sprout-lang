@@ -38,7 +38,7 @@ fn preview_body(body: String) -> String =
   if strlib.length(body) <= preview_limit then body
   else strlib.slice(0, preview_limit, body) ++ "..."
 
-# The body is Bytes now, so a JSON response is decoded ONCE here and both the parse and the error
+# The body is Bytes, so a JSON response is decoded ONCE here and both the parse and the error
 # preview work on that String. A body that is not text fails as an HttpDecode rather than reaching
 # the JSON parser as mojibake.
 fn parse_json_response(resp: HttpResponse) -> Result HttpError Json =
