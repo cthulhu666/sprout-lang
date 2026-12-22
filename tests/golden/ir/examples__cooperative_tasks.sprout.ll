@@ -101,7 +101,7 @@ declare i64 @bytes_builder_build(i64)
 @__sprout_sclo.__sprout_ir_lambda_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_0 }
 @__sprout_sclo.__sprout_ir_lambda_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_1 }
 @.str.5 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"scope: opening\00" }
-@__sprout_sclo.__sprout_ir_lambda_2 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_2 }
+@__sprout_sclo.__sprout_ir_eta_$entry.spawn_workers_2 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_$entry.spawn_workers_2 }
 @.str.6 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"scope: all tasks joined\00" }
 @.str.7 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
@@ -328,14 +328,14 @@ entry:
   ret i64 %t$3
 }
 
-define i64 @__sprout_ir_lambda_2(i64 %p$env$, i64 %p$s) {
+define i64 @__sprout_ir_eta_$entry.spawn_workers_2(i64 %p$env$, i64 %p$a0) {
 entry:
-  %t$1 = alloca i64
-  store i64 %p$s, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @$entry.spawn_workers(i64 %p$s)
-  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$0
+  %t$0 = alloca i64
+  store i64 %p$a0, ptr %t$0
+  %t$1 = call i64 @sprout_gc_push_i64_root(ptr %t$0)
+  %ret = call i64 @$entry.spawn_workers(i64 %p$a0)
+  %t$2 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %ret
 }
 
 define i64 @__sprout_user_main() {
@@ -343,7 +343,7 @@ entry:
   %t$0 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
   %t$1 = ptrtoint ptr %t$0 to i64
   %t$2 = call i64 @print$spec_String(i64 %t$1)
-  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_2, i64 8) to i64
+  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_$entry.spawn_workers_2, i64 8) to i64
   %t$4 = call i64 @stdlib.task.with_scope(i64 %t$3)
   %t$5 = getelementptr inbounds { i64, [24 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64

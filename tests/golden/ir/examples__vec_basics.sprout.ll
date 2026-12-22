@@ -104,9 +104,9 @@ declare void @vector_truncate(i64, i64)
 @.str.24 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in * (line 120, column 26)\00" }
 @.str.25 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 136, column 29)\00" }
 @.str.26 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 144, column 24)\00" }
-@.str.27 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 21, column 12)\00" }
-@.str.28 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 21, column 42)\00" }
-@.str.29 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 59, column 56)\00" }
+@.str.27 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 22, column 12)\00" }
+@.str.28 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 22, column 42)\00" }
+@.str.29 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 56, column 56)\00" }
 @.str.30 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"scores:        \00" }
 @__sprout_sclo.__sprout_ir_eta___tc_ToString_Int_to_string_2 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_ToString_Int_to_string_2 }
 @.str.31 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"count:         \00" }
@@ -118,7 +118,7 @@ declare void @vector_truncate(i64, i64)
 @__sprout_sclo.__sprout_ir_eta_examples.vec_basics.curve_4 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.vec_basics.curve_4 }
 @.str.36 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"only passing:  \00" }
 @.str.37 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"highest:       \00" }
-@__sprout_sclo.__sprout_ir_eta_examples.vec_basics.max_of_5 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_examples.vec_basics.max_of_5 }
+@__sprout_sclo.__sprout_ir_eta_stdlib.math.int.max_5 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_stdlib.math.int.max_5 }
 @.str.38 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"sorted asc:    \00" }
 @.str.39 = private unnamed_addr constant { i64, [16 x i8] } { i64 245770, [16 x i8] c"sorted desc:   \00" }
 @__sprout_sclo.__sprout_ir_lambda_6 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_6 }
@@ -759,6 +759,21 @@ join_9:
 join_2:
   %t$3 = phi i64 [%t$6, %then_2], [%t$10, %join_9]
   %t$79 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
+}
+
+define i64 @stdlib.math.int.max(i64 %p$left, i64 %p$right) {
+entry:
+  %t$0 = icmp sge i64 %p$left, %p$right
+  %t$1 = zext i1 %t$0 to i64
+  %t$4 = trunc i64 %t$1 to i1
+  br i1 %t$4, label %then_2, label %else_2
+then_2:
+  br label %join_2
+else_2:
+  br label %join_2
+join_2:
+  %t$3 = phi i64 [%p$left, %then_2], [%p$right, %else_2]
   ret i64 %t$3
 }
 
@@ -1922,21 +1937,6 @@ entry:
   ret i64 %t$2
 }
 
-define i64 @examples.vec_basics.max_of(i64 %p$acc, i64 %p$score) {
-entry:
-  %t$0 = icmp sgt i64 %p$score, %p$acc
-  %t$1 = zext i1 %t$0 to i64
-  %t$4 = trunc i64 %t$1 to i1
-  br i1 %t$4, label %then_2, label %else_2
-then_2:
-  br label %join_2
-else_2:
-  br label %join_2
-join_2:
-  %t$3 = phi i64 [%p$score, %then_2], [%p$acc, %else_2]
-  ret i64 %t$3
-}
-
 define i64 @examples.vec_basics.combine(i64 %p$a, i64 %p$b) {
 entry:
   %t$1 = alloca i64
@@ -1972,9 +1972,9 @@ entry:
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta_examples.vec_basics.max_of_5(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
+define i64 @__sprout_ir_eta_stdlib.math.int.max_5(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
 entry:
-  %ret = call i64 @examples.vec_basics.max_of(i64 %p$a0, i64 %p$a1)
+  %ret = call i64 @stdlib.math.int.max(i64 %p$a0, i64 %p$a1)
   ret i64 %ret
 }
 
@@ -2104,7 +2104,7 @@ entry:
   %t$49 = call i64 @print$spec_String(i64 %t$48)
   %t$50 = getelementptr inbounds { i64, [16 x i8] }, ptr @.str.37, i64 0, i32 1, i64 0
   %t$51 = ptrtoint ptr %t$50 to i64
-  %t$52 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.vec_basics.max_of_5, i64 8) to i64
+  %t$52 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_stdlib.math.int.max_5, i64 8) to i64
   %t$53 = add i64 0, 0
   %t$153 = alloca i64
   store i64 %t$51, ptr %t$153

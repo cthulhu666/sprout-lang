@@ -101,8 +101,8 @@ declare i64 @bytes_builder_build(i64)
 @.str.14 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"too-small\00" }
 @.str.15 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 18, column 15)\00" }
 @.str.16 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 18, column 20)\00" }
-@.str.17 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"not a number: \00" }
-@.str.18 = private unnamed_addr constant { i64, [52 x i8] } { i64 835594, [52 x i8] c"usage: sprout run examples/result_demo.sprout <int>\00" }
+@.str.17 = private unnamed_addr constant { i64, [52 x i8] } { i64 835594, [52 x i8] c"usage: sprout run examples/result_demo.sprout <int>\00" }
+@.str.18 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c"not a number: \00" }
 @.str.19 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.20 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
 @.str.21 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2490, column 46)\00" }
@@ -801,9 +801,6 @@ do_done_2:
 
 define i64 @__sprout_user_main() {
 entry:
-  %t$35 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$35, i8 0, i64 8, i1 false)
-  %t$36 = call i64 @sprout_gc_push_scan_root(ptr %t$35, i64 8)
   %t$0 = add i64 0, 0
   %t$1 = call i64 @stdlib.argv.get(i64 %t$0)
   %t$2 = call i64 @sprout_tag(i64 %t$1)
@@ -824,75 +821,88 @@ ntest_7:
   %t$11$fptr = inttoptr i64 %t$7 to ptr
   %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 0
   %t$11 = load i64, ptr %t$11$fgep
-  %t$35$0 = getelementptr i64, ptr %t$35, i64 0
-  store i64 %t$11, ptr %t$35$0
-  %t$12$st = call i128 @parse_int_worker(i64 %t$11)
-  %t$12 = trunc i128 %t$12$st to i64
-  %t$12$hi = lshr i128 %t$12$st, 64
-  %t$13 = trunc i128 %t$12$hi to i64
-  br label %arm_0_14
-arm_0_14:
-  %t$16 = add i64 0, 1
-  %t$17 = icmp eq i64 %t$12, %t$16
-  br i1 %t$17, label %body_0_14, label %arm_1_14
-body_0_14:
-  %t$18$st = call i128 @examples.result_demo.compute_worker(i64 %t$13)
-  %t$18 = trunc i128 %t$18$st to i64
-  %t$18$hi = lshr i128 %t$18$st, 64
-  %t$19 = trunc i128 %t$18$hi to i64
-  br label %arm_0_20
-arm_0_20:
-  %t$22 = add i64 0, 7
-  %t$23 = icmp eq i64 %t$18, %t$22
-  br i1 %t$23, label %body_0_20, label %arm_1_20
-body_0_20:
-  %t$37 = alloca i64
-  store i64 %t$19, ptr %t$37
-  %t$38 = call i64 @sprout_gc_push_i64_root(ptr %t$37)
-  %t$24 = call i64 @print$spec_Int(i64 %t$19)
-  %t$39 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_20
-arm_1_20:
-  %t$25 = add i64 0, 8
-  %t$26 = icmp eq i64 %t$18, %t$25
-  br i1 %t$26, label %body_1_20, label %arm_2_20
-body_1_20:
-  %t$27 = call i64 @print$spec_String(i64 %t$19)
-  br label %join_20
-arm_2_20:
-  call void @sprout_abort_match()
-  unreachable
-join_20:
-  %t$21 = phi i64 [%t$24, %body_0_20], [%t$27, %body_1_20]
-  br label %join_14
-arm_1_14:
-  %t$28 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
-  %t$29 = ptrtoint ptr %t$28 to i64
-  %t$40 = alloca i64
-  store i64 %t$29, ptr %t$40
-  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
-  %t$30 = call i64 @__tc_Semigroup_String_append(i64 %t$29, i64 %t$11)
-  %t$42 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$31 = call i64 @print$spec_String(i64 %t$30)
-  br label %join_14
-arm_2_14:
-  call void @sprout_abort_match()
-  unreachable
-join_14:
-  %t$15 = phi i64 [%t$21, %join_20], [%t$31, %arm_1_14]
+  %t$16 = alloca i64
+  store i64 %t$11, ptr %t$16
+  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
+  %t$12 = call i64 @examples.result_demo.report(i64 %t$11)
+  %t$18 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_3
 arm_1_3:
-  %t$32 = getelementptr inbounds { i64, [52 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
-  %t$33 = ptrtoint ptr %t$32 to i64
-  %t$34 = call i64 @print$spec_String(i64 %t$33)
+  %t$13 = getelementptr inbounds { i64, [52 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
+  %t$14 = ptrtoint ptr %t$13 to i64
+  %t$15 = call i64 @print$spec_String(i64 %t$14)
   br label %join_3
 arm_2_3:
   call void @sprout_abort_match()
   unreachable
 join_3:
-  %t$4 = phi i64 [%t$15, %join_14], [%t$34, %arm_1_3]
-  %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$4 = phi i64 [%t$12, %ntest_7], [%t$15, %arm_1_3]
   ret i64 %t$4
+}
+
+define i64 @examples.result_demo.report(i64 %p$raw) {
+entry:
+  %t$20 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$20, i8 0, i64 8, i1 false)
+  %t$21 = call i64 @sprout_gc_push_scan_root(ptr %t$20, i64 8)
+  %t$20$0 = getelementptr i64, ptr %t$20, i64 0
+  store i64 %p$raw, ptr %t$20$0
+  %t$0$st = call i128 @parse_int_worker(i64 %p$raw)
+  %t$0 = trunc i128 %t$0$st to i64
+  %t$0$hi = lshr i128 %t$0$st, 64
+  %t$1 = trunc i128 %t$0$hi to i64
+  br label %arm_0_2
+arm_0_2:
+  %t$4 = add i64 0, 1
+  %t$5 = icmp eq i64 %t$0, %t$4
+  br i1 %t$5, label %body_0_2, label %arm_1_2
+body_0_2:
+  %t$6$st = call i128 @examples.result_demo.compute_worker(i64 %t$1)
+  %t$6 = trunc i128 %t$6$st to i64
+  %t$6$hi = lshr i128 %t$6$st, 64
+  %t$7 = trunc i128 %t$6$hi to i64
+  br label %arm_0_8
+arm_0_8:
+  %t$10 = add i64 0, 7
+  %t$11 = icmp eq i64 %t$6, %t$10
+  br i1 %t$11, label %body_0_8, label %arm_1_8
+body_0_8:
+  %t$22 = alloca i64
+  store i64 %t$7, ptr %t$22
+  %t$23 = call i64 @sprout_gc_push_i64_root(ptr %t$22)
+  %t$12 = call i64 @print$spec_Int(i64 %t$7)
+  %t$24 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_8
+arm_1_8:
+  %t$13 = add i64 0, 8
+  %t$14 = icmp eq i64 %t$6, %t$13
+  br i1 %t$14, label %body_1_8, label %arm_2_8
+body_1_8:
+  %t$15 = call i64 @print$spec_String(i64 %t$7)
+  br label %join_8
+arm_2_8:
+  call void @sprout_abort_match()
+  unreachable
+join_8:
+  %t$9 = phi i64 [%t$12, %body_0_8], [%t$15, %body_1_8]
+  br label %join_2
+arm_1_2:
+  %t$16 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
+  %t$17 = ptrtoint ptr %t$16 to i64
+  %t$25 = alloca i64
+  store i64 %t$17, ptr %t$25
+  %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
+  %t$18 = call i64 @__tc_Semigroup_String_append(i64 %t$17, i64 %p$raw)
+  %t$27 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$19 = call i64 @print$spec_String(i64 %t$18)
+  br label %join_2
+arm_2_2:
+  call void @sprout_abort_match()
+  unreachable
+join_2:
+  %t$3 = phi i64 [%t$9, %join_8], [%t$19, %arm_1_2]
+  %t$28 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
 }
 
 define i64 @print$spec_Int(i64 %p$value) {

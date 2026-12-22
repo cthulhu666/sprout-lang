@@ -1213,91 +1213,89 @@ body_1_2:
   %t$13 = load i64, ptr %t$13$fgep
   %t$14 = getelementptr inbounds { i64, [13 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$15 = ptrtoint ptr %t$14 to i64
+  %t$31 = alloca i64
+  store i64 %t$15, ptr %t$31
+  %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
+  %t$16 = call i64 @__tc_ToString_Int_to_string(i64 %t$13)
   %t$33 = alloca i64
-  store i64 %t$15, ptr %t$33
+  store i64 %t$16, ptr %t$33
   %t$34 = call i64 @sprout_gc_push_i64_root(ptr %t$33)
-  %t$16 = call i64 @int_to_string(i64 %t$13)
-  %t$17 = call i64 @__tc_ToString_String_to_string(i64 %t$16)
+  %t$17 = call i64 @sprout_alloc_obj(i64 5, i64 0)
   %t$35 = alloca i64
   store i64 %t$17, ptr %t$35
   %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
-  %t$18 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$37 = alloca i64
-  store i64 %t$18, ptr %t$37
-  %t$38 = call i64 @sprout_gc_push_i64_root(ptr %t$37)
+  %t$18 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$18$ptr = inttoptr i64 %t$18 to ptr
+  %t$18$f0 = getelementptr i64, ptr %t$18$ptr, i64 0
+  store i64 %t$16, ptr %t$18$f0
+  %t$18$f1 = getelementptr i64, ptr %t$18$ptr, i64 1
+  store i64 %t$17, ptr %t$18$f1
+  %t$37 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$38 = alloca i64
+  store i64 %t$18, ptr %t$38
+  %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
   %t$19 = call i64 @sprout_alloc_obj(i64 6, i64 2)
   %t$19$ptr = inttoptr i64 %t$19 to ptr
   %t$19$f0 = getelementptr i64, ptr %t$19$ptr, i64 0
-  store i64 %t$17, ptr %t$19$f0
+  store i64 %t$15, ptr %t$19$f0
   %t$19$f1 = getelementptr i64, ptr %t$19$ptr, i64 1
   store i64 %t$18, ptr %t$19$f1
-  %t$39 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$40 = alloca i64
-  store i64 %t$19, ptr %t$40
-  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
-  %t$20 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$20$ptr = inttoptr i64 %t$20 to ptr
-  %t$20$f0 = getelementptr i64, ptr %t$20$ptr, i64 0
-  store i64 %t$15, ptr %t$20$f0
-  %t$20$f1 = getelementptr i64, ptr %t$20$ptr, i64 1
-  store i64 %t$19, ptr %t$20$f1
-  %t$42 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$43 = alloca i64
-  store i64 %t$20, ptr %t$43
-  %t$44 = call i64 @sprout_gc_push_i64_root(ptr %t$43)
-  %t$21 = call i64 @string_concat_many(i64 %t$20)
-  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$40 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$41 = alloca i64
+  store i64 %t$19, ptr %t$41
+  %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)
+  %t$20 = call i64 @string_concat_many(i64 %t$19)
+  %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
 arm_2_2:
-  %t$22 = add i64 0, 21
-  %t$23 = icmp eq i64 %t$1, %t$22
-  br i1 %t$23, label %body_2_2, label %arm_3_2
+  %t$21 = add i64 0, 21
+  %t$22 = icmp eq i64 %t$1, %t$21
+  br i1 %t$22, label %body_2_2, label %arm_3_2
 body_2_2:
-  %t$24$fptr = inttoptr i64 %t$0 to ptr
-  %t$24$fgep = getelementptr inbounds i64, ptr %t$24$fptr, i64 0
-  %t$24 = load i64, ptr %t$24$fgep
-  %t$25 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
-  %t$26 = ptrtoint ptr %t$25 to i64
+  %t$23$fptr = inttoptr i64 %t$0 to ptr
+  %t$23$fgep = getelementptr inbounds i64, ptr %t$23$fptr, i64 0
+  %t$23 = load i64, ptr %t$23$fgep
+  %t$24 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
+  %t$25 = ptrtoint ptr %t$24 to i64
+  %t$44 = alloca i64
+  store i64 %t$25, ptr %t$44
+  %t$45 = call i64 @sprout_gc_push_i64_root(ptr %t$44)
+  %t$26 = call i64 @__tc_ToString_Int_to_string(i64 %t$23)
   %t$46 = alloca i64
   store i64 %t$26, ptr %t$46
   %t$47 = call i64 @sprout_gc_push_i64_root(ptr %t$46)
-  %t$27 = call i64 @int_to_string(i64 %t$24)
-  %t$28 = call i64 @__tc_ToString_String_to_string(i64 %t$27)
+  %t$27 = call i64 @sprout_alloc_obj(i64 5, i64 0)
   %t$48 = alloca i64
-  store i64 %t$28, ptr %t$48
+  store i64 %t$27, ptr %t$48
   %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
-  %t$29 = call i64 @sprout_alloc_obj(i64 5, i64 0)
-  %t$50 = alloca i64
-  store i64 %t$29, ptr %t$50
-  %t$51 = call i64 @sprout_gc_push_i64_root(ptr %t$50)
-  %t$30 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$30$ptr = inttoptr i64 %t$30 to ptr
-  %t$30$f0 = getelementptr i64, ptr %t$30$ptr, i64 0
-  store i64 %t$28, ptr %t$30$f0
-  %t$30$f1 = getelementptr i64, ptr %t$30$ptr, i64 1
-  store i64 %t$29, ptr %t$30$f1
-  %t$52 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$53 = alloca i64
-  store i64 %t$30, ptr %t$53
-  %t$54 = call i64 @sprout_gc_push_i64_root(ptr %t$53)
-  %t$31 = call i64 @sprout_alloc_obj(i64 6, i64 2)
-  %t$31$ptr = inttoptr i64 %t$31 to ptr
-  %t$31$f0 = getelementptr i64, ptr %t$31$ptr, i64 0
-  store i64 %t$26, ptr %t$31$f0
-  %t$31$f1 = getelementptr i64, ptr %t$31$ptr, i64 1
-  store i64 %t$30, ptr %t$31$f1
-  %t$55 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$56 = alloca i64
-  store i64 %t$31, ptr %t$56
-  %t$57 = call i64 @sprout_gc_push_i64_root(ptr %t$56)
-  %t$32 = call i64 @string_concat_many(i64 %t$31)
-  %t$58 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$28 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$28$ptr = inttoptr i64 %t$28 to ptr
+  %t$28$f0 = getelementptr i64, ptr %t$28$ptr, i64 0
+  store i64 %t$26, ptr %t$28$f0
+  %t$28$f1 = getelementptr i64, ptr %t$28$ptr, i64 1
+  store i64 %t$27, ptr %t$28$f1
+  %t$50 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$51 = alloca i64
+  store i64 %t$28, ptr %t$51
+  %t$52 = call i64 @sprout_gc_push_i64_root(ptr %t$51)
+  %t$29 = call i64 @sprout_alloc_obj(i64 6, i64 2)
+  %t$29$ptr = inttoptr i64 %t$29 to ptr
+  %t$29$f0 = getelementptr i64, ptr %t$29$ptr, i64 0
+  store i64 %t$25, ptr %t$29$f0
+  %t$29$f1 = getelementptr i64, ptr %t$29$ptr, i64 1
+  store i64 %t$28, ptr %t$29$f1
+  %t$53 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$54 = alloca i64
+  store i64 %t$29, ptr %t$54
+  %t$55 = call i64 @sprout_gc_push_i64_root(ptr %t$54)
+  %t$30 = call i64 @string_concat_many(i64 %t$29)
+  %t$56 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
 arm_3_2:
   call void @sprout_abort_match()
   unreachable
 join_2:
-  %t$3 = phi i64 [%t$10, %ntest_6], [%t$21, %body_1_2], [%t$32, %body_2_2]
+  %t$3 = phi i64 [%t$10, %ntest_6], [%t$20, %body_1_2], [%t$30, %body_2_2]
   ret i64 %t$3
 }
 
@@ -1678,6 +1676,12 @@ entry:
 define i64 @__tc_Semigroup_String_append(i64 %p$left, i64 %p$right) {
 entry:
   %t$0 = call i64 @str_concat(i64 %p$left, i64 %p$right)
+  ret i64 %t$0
+}
+
+define i64 @__tc_ToString_Int_to_string(i64 %p$value) {
+entry:
+  %t$0 = call i64 @int_to_string(i64 %p$value)
   ret i64 %t$0
 }
 

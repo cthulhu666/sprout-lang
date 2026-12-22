@@ -82,8 +82,8 @@ declare void @ref_write(i64, i64)
 @.str.8 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 35, column 25)\00" }
 @.str.9 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in - (line 35, column 9)\00" }
 @.str.10 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"0\00" }
-@.str.11 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 45, column 28)\00" }
-@.str.12 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 51, column 28)\00" }
+@.str.11 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 44, column 14)\00" }
+@.str.12 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 49, column 14)\00" }
 @.str.13 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"transfer \00" }
 @.str.14 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c" from \00" }
 @.str.15 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" to \00" }
@@ -92,7 +92,7 @@ declare void @ref_write(i64, i64)
 @.str.18 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"bob receives:         \00" }
 @.str.19 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"overdrawn by:         \00" }
 @.str.20 = private unnamed_addr constant { i64, [23 x i8] } { i64 360458, [23 x i8] c"refund:               \00" }
-@.str.21 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 74, column 55)\00" }
+@.str.21 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 72, column 55)\00" }
 @.str.22 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"#\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"

@@ -539,7 +539,7 @@ declare void @vector_truncate(i64, i64)
 @__sprout_sclo.__sprout_ir_eta_stdlib.tui.widgets.tree.tr_measure_75 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_stdlib.tui.widgets.tree.tr_measure_75 }
 @__sprout_sclo.__sprout_ir_eta_main.entry_node_76 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_main.entry_node_76 }
 @__sprout_sclo.__sprout_ir_eta_main.ranked_77 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_main.ranked_77 }
-@__sprout_sclo.__sprout_ir_lambda_78 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_78 }
+@__sprout_sclo.__sprout_ir_eta_stdlib.fs.path.join_78 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta_stdlib.fs.path.join_78 }
 @.str.366 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c".\00" }
 @.str.367 = private unnamed_addr constant { i64, [13 x i8] } { i64 196618, [13 x i8] c"cannot read \00" }
 @__sprout_sclo.__sprout_ir_lambda_79 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_79 }
@@ -33342,22 +33342,22 @@ join_0:
   ret i64 %t$1
 }
 
-define i64 @__sprout_ir_lambda_78(i64 %p$env$, i64 %p$acc, i64 %p$seg) {
+define i64 @__sprout_ir_eta_stdlib.fs.path.join_78(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
 entry:
-  %t$1 = alloca i64
-  store i64 %p$seg, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$acc, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$0 = call i64 @stdlib.fs.path.join(i64 %p$acc, i64 %p$seg)
-  %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$0
+  %t$0 = alloca i64
+  store i64 %p$a1, ptr %t$0
+  %t$1 = call i64 @sprout_gc_push_i64_root(ptr %t$0)
+  %t$2 = alloca i64
+  store i64 %p$a0, ptr %t$2
+  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
+  %ret = call i64 @stdlib.fs.path.join(i64 %p$a0, i64 %p$a1)
+  %t$4 = call i64 @sprout_gc_pop_roots(i64 2)
+  ret i64 %ret
 }
 
 define i64 @main.joined(i64 %p$segs) {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_78, i64 8) to i64
+  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_stdlib.fs.path.join_78, i64 8) to i64
   %t$1 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.366, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   %t$4 = alloca i64
