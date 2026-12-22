@@ -137,8 +137,7 @@ Sprout is **classic Hindley–Milner with implicit quantification**: no
 user-written `forall`; `generalize` quantifies free variables at a definition;
 `instantiate` replaces them with **fresh unification unknowns** at each use site;
 there are **no rigid variables anywhere** and **no local type annotations**
-(`where` bindings are value-only, and even `FnDecl` param/return annotations are
-"not yet validated," spec §5.6). Against that baseline, full GADTs demand four
+(`where` bindings are value-only). Against that baseline, full GADTs demand four
 things Sprout lacks:
 
 1. **Local type equalities per branch.** Standard unification assumes a variable
@@ -208,10 +207,9 @@ strictly smaller, self-contained feature. So:
   same way and rejects an `$ex_` slot the arm lacks at check ("No instance of `C` for the
   unpacked existential value"); lowering's panic on one is a backstop for a resolve/lowering
   disagreement, not a null dictionary. Missing-instance construction (`Shown(NoShow)`) is rejected at the
-  construction site with the standard "No instance" diagnostic (§8). **Known gap:**
-  an *ambiguous* existential construction whose element type is undetermined
-  (`Bag([])` — an empty container) currently surfaces as an opaque ctor-arity
-  mismatch rather than a located "ambiguous existential" error (BACKLOG). Spec §5.6.
+  construction site with the standard "No instance" diagnostic (§8). An existential
+  construction whose element type is undetermined (`Bag([])` — an empty container) is
+  accepted. Spec §5.6.
 - **Stage 1 — index refinement (full GADTs).** Deferred behind the
   local-annotations gate; needs the OutsideIn-style local-equality solver and
   constraint-aware exhaustiveness. **XL, out of scope for v0/v1.**

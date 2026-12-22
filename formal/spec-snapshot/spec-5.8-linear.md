@@ -103,9 +103,9 @@ The rules:
   component (`Maybe File`), or has a bare type-variable type that may be linear. The
   three rules above are keyed on binders, so a
   linear value that is never bound carries no obligation for them to find
-  unfulfilled: `do { task_fork(s, w); 7 }` would otherwise drop the handle in
-  silence. The **final** statement is exempt — it is the block's result, so the
-  obligation passes to the caller.
+  unfulfilled: a `do` block whose statements are `task_fork(s, w)` and then `7` would
+  otherwise drop the handle in silence. The **final** statement is exempt — it is the
+  block's result, so the obligation passes to the caller.
 
   Containment is checked here for a reason of its own: in a `Maybe`/`Result` block
   *every* statement has type `Maybe X`/`Result E X`, so a rule reading only the
@@ -114,8 +114,9 @@ The rules:
   disagreed until 2026-09-07, which made `Maybe File` a leak in statement position
   and not in binder position. A function's type variable counts only under `where linear`
   (**Type variables**, below): without the bound no caller can instantiate it at a
-  linear type, so `do { x; 1 }` with `x: a` is accepted, and so is the same step at an
-  instance head's variable without the instance's bound.
+  linear type, so a `do` block with the statements `x` (with `x: a`) and then `1` is
+  accepted, and so is the same step at an instance head's variable without the
+  instance's bound.
 - **Wildcard** — a `_` pattern at an *owned* position is rejected when it can match a
   value that holds linear content (the containment test above). Use is syntactic, so
   `match f with | _ -> 0` references `f` exactly once and the binder rules see no leak;
@@ -253,7 +254,7 @@ is linear in its arm, so `match b with | Boxed x -> take(x) + take(x)` is reject
 so is passing `x` on to code that has not opted in:
 
 ```
-`dup` takes `b` as a value it may copy or drop, and `Boxed`'s `a` is linear under its `where linear a`
+`dup` takes `a` as a value it may copy or drop, and `Boxed`'s `a` is linear under its `where linear a`; if `dup` uses its `a` exactly once, add `where linear a` to it
 ```
 
 Without the bound, the pack is rejected:
@@ -273,13 +274,13 @@ A parameter whose type is linear may carry an ownership modifier between the `:`
 and the type:
 
 ```
-export fn write(conn: borrowing TcpConnection, b: Bytes) -> Result … !{IO} = …
-export fn close(conn: consuming TcpConnection)          -> Unit       !{IO} = …
+export fn write_all(conn: borrowing TcpConnection, payload: Bytes) -> Result TcpError Int !{IO} = …
+export fn close(conn: consuming TcpConnection)                     -> Unit               !{IO} = …
 
 conn <- connect(host, port)
-_    <- write(conn, request)   # borrows; conn stays live and still owes its use
-line <- read(conn, 128)        # borrows again
-close(conn)                    # the single consuming use
+_    <- write_all(conn, request)  # borrows; conn stays live and still owes its use
+data <- read_some(conn, 128)      # borrows again
+close(conn)                       # the single consuming use
 ```
 
 - `borrowing` — a non-consuming use. The consume obligation stays with the
@@ -486,7 +487,8 @@ task_spawn(scope, \_ -> handle_conn(conn))   # conn is MOVED into the closure
   every path. The body is checked by the ordinary rules, so branch convergence and
   reuse detection apply unchanged within it. Reading the moved value before
   consuming it inside the same closure is a normal borrow-then-consume and is
-  allowed — `\_ -> do { write(c, x); close(c) }` is the intended shape.
+  allowed — a closure whose `do` body writes `c` and then closes it (`write_all(c, x)`,
+  then `close(c)`) is the intended shape.
 - A value the closure only **borrows** — reads without consuming — may not be
   captured at a `once` parameter alone: the closure may run after the owner has
   consumed the value. Declaring the parameter `local` (below) supplies the

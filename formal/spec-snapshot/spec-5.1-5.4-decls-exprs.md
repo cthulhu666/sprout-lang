@@ -34,7 +34,7 @@ with the same name is rejected at that second declaration:
 ```
 
 The rule is keyed on the **name alone, not on (name, arity)**: Sprout has no
-overloading (§5.3), so `fn scale(x: Int)` and `fn scale(x: Int, y: Int)` in one
+overloading, so `fn scale(x: Int)` and `fn scale(x: Int, y: Int)` in one
 module are two definitions of one name, not two overloads. Imported definitions
 do not participate — every module's definitions carry their module prefix, so a
 local `map` and the prelude's `map` are distinct names and coexist.
@@ -100,7 +100,7 @@ Bindings are immutable.
 At top level, `let` initializers must be pure, and this is enforced: `let boom = print("x")`
 is rejected with ``top-level `let boom` performs IO when its module loads, but top-level
 bindings must be pure``. Binding a function that performs IO is pure — the effect stays on
-its arrow and fires when it is called (`let shout = \s -> print(s)`).
+its arrow and fires when it is called (`let shout = \(s: String) -> print(s)`).
 
 **Initialisation order.** Top-level initializers run in dependency order: a `let` runs after
 every `let` it *reaches*, wherever each is written. A declaration reaches what its body or
@@ -133,11 +133,11 @@ binding site. Free lowercase names in the annotation are ordinary type variables
 (`let id_pair : (a, a) = …`).
 
 **Generalization (the value restriction).** A top-level `let` generalizes only when its
-initializer is a *syntactic value*: a literal (Int, Float, Bool, String, Char, Unit); a
+initializer is a *syntactic value*: a literal (Int, Double, Bool, String, Char, Unit); a
 variable, including a constructor named on its own (`Nothing`, `Nil`); a lambda; a tuple of
 syntactic values; a constructor applied to syntactic values; a record literal whose fields
 are syntactic values (`Box(items = Nil)`); or a field read of a syntactic value (`cfg.items`,
-`(cfg).items`; the two spellings agree, §5.6). A constructor name starts with an ASCII
+`(cfg).items`; the two spellings agree, §5.6.4). A constructor name starts with an ASCII
 uppercase letter, so `_mk(1)` is a function call. A list literal is `Nil`/`Cons` calls, so
 `[]` and `[Nil]` are values. Every other initializer (a call of a function, `if`, `match`,
 `do`, `let … in`, an operator, `!`, a record update `r with (…)`) is not generalized. If the
@@ -455,7 +455,7 @@ Lambda expressions are anonymous functions.
 - Function application is **n-ary**: a call saturates its callee. **Under-application
   of a known function** — supplying fewer arguments than its declared arity — is a
   **compile error** (`'f' expects N arguments, got M`); use a `_`-placeholder partial
-  (above) to partially apply. A function whose declared return type is itself a
+  (below) to partially apply. A function whose declared return type is itself a
   function (e.g. `-> Int -> Int`) is not under-application: it is saturated at its own
   parameter count and returns that function.
 - A **data constructor is a function value when named without parentheses**, and
@@ -466,8 +466,10 @@ Lambda expressions are anonymous functions.
   constructor form: an ADT constructor, a `wrap`'s constructor, and an
   existential one (whose hidden witnesses are resolved at the implied call, as at
   a written one). A **nullary** constructor is a plain value, not a function:
-  `Nothing` is a `Maybe a`, never `\-> Nothing`. A record type name is not a
-  constructor and is not bound as a value at all (§5.6). One restriction: a
+  `Nothing` is a `Maybe a`, never `\-> Nothing`. A record's constructor is written
+  only as a call with named fields, `P(x = 1)`; the bare name `P` is not bound as a
+  value (`Unknown variable: P`), though the name still sits in the value namespace
+  for the clash checks of §5.1 and §3 (§5.6.4). One restriction: a
   constructor with a **linear** field cannot be used as a function value in either
   spelling, because the implied lambda would take a linear parameter and
   higher-order linearity is deferred (§5.8); construct it with a written call.
