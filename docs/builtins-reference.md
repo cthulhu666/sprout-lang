@@ -292,8 +292,6 @@ the value last.
 - `bytes_singleton(value: Int) -> Bytes`
 - `bytes_from_utf8(raw: String) -> Bytes`
 - `bytes_to_utf8(value: Bytes) -> Result stdlib.bytes.Utf8Error String`
-- `bytes_alloc_zeroed(n: Int) -> Bytes !{IO}` (a fresh owner of `n` zeroed bytes per call, so `!{IO}`;
-  fails for `n < 0`; private to `stdlib.foreign`)
 - `bytes_builder_bytes(value: Bytes) -> Builder`
 - `bytes_builder_u16_be(value: Int) -> Builder`
 - `bytes_builder_u32_be(value: Int) -> Builder`
@@ -321,7 +319,9 @@ the value last.
 and `_f64` take a `Double`, and `unsafe_poke_ptr(off, q: Ptr k b, p)` stores a pointer.
 `unsafe_copy(n: Int, src: Ptr m a, dst: Ptr Mut b) -> Unit` and
 `unsafe_fill(n: Int, byte: Int, p: Ptr Mut a) -> Unit` move bytes. Private to the module:
-`unsafe_lend_bytes(f: local Ptr m Unit -> c !{IO}, x: Bytes) -> c !{IO}`. See
+`unsafe_lend_bytes(f: local Ptr m Unit -> c !{IO}, x: Bytes) -> c !{IO}` and
+`bytes_alloc_zeroed(n: Int) -> Bytes !{IO}` (a fresh owner of `n` zeroed bytes per call; fails for
+`n < 0`). See
 [stdlib-reference.md](stdlib-reference.md) for what each does.
 
 **`unsafe_pure`.** `stdlib.unsafe` declares a compiler intrinsic with no runtime symbol and no
