@@ -3041,11 +3041,6 @@ acting.
   tuple arities, a deriving mechanism generating instances to a compiler-defined max, or
   language-level variadic typeclass support. The current approach is pragmatic — 6-tuples are
   uncommon — so if 6+ is needed before variadic support lands, add the instance explicitly.
-- [ ] `P3` **`examples/digit_recognizer/recognizer.sprout:256` looks like an off-by-one.** It uses
-  `range_each(epoch_step, range(0, total_epochs))`, which is inclusive and runs `total_epochs + 1`
-  epochs, while every other loop in the file goes through `upto(n) = range(0, n - 1)`. Confirm
-  intent before changing — an extra epoch is not observably wrong output, which is why it has
-  survived.
 
 **Tooling, diagnostics and cleanup**
 
