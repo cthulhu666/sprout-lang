@@ -121,7 +121,7 @@ this shape: "`panic` is **not** for input the caller could plausibly supply."
 The dividing line is already written down. `spec-v0.md:1651-1654` (§8.2 Partiality) explains why
 `stdlib.math.int` returns `Maybe` rather than panicking: an out-of-domain `Int` argument has no total
 answer "because `Int` has no spare bottom value". Sprout does panic on div-by-zero (`:1327`) and on
-a negative shift count (`:1633`), and both are that same case — no answer exists. **A backwards
+a negative shift count (§8.1.2), and both are that same case — no answer exists. **A backwards
 range is not that case.** An empty interval is mathematically well-defined; `[5,1] = ∅` **is** the
 total answer, so the convention says return it.
 
@@ -136,13 +136,13 @@ Only "empty" makes the ordinary spelling correct.
 ### 3b. What languages do about the surprise — and Sprout's own precedent
 
 **Sprout has already decided this question in another corner of the language.**
-`docs/spec-v0.md:1632-1633`, normative:
+`docs/spec-v0.md` §8.1.2 (Bitwise integer operations), normative:
 
 > A **negative** count is an error: it panics at run time, and a negative *literal* count is
 > rejected at compile time.
 
 And the implementation states the rationale in the codebase's own words
-(`stdlib/compiler/ast_to_ir.sprout:4915-4918`):
+(the comment above `translate_folded_shift` in `stdlib/compiler/ast_to_ir.sprout`):
 
 > A literal NEGATIVE count is rejected outright: the dynamic case can only panic at run time, but a
 > statically known one is **a program that cannot be right**, and Go and Zig reject constant
@@ -400,7 +400,7 @@ initially suggested otherwise and why that reading was wrong.
 
 ## 7. Error-message impact
 
-One new diagnostic, following the convention `spec-v0.md:1632` already states (§3b). Proposed text:
+One new diagnostic, following the convention `spec-v0.md` §8.1.2 already states (§3b). Proposed text:
 
 ```
 ERROR: check: range `5..1` is empty, so it yields no values
