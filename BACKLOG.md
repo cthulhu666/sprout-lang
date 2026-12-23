@@ -3176,6 +3176,14 @@ acting.
   before splitting the job again: more shards means more runner draws, and one slow draw sets
   the run. Runner speed varies 1.7–2× per gate between runs minutes apart, so compare per-gate
   times across several runs, never one run's total.
+- [ ] `P3` **Compiler unit tests rebuild the whole compiler per file.** 183 of the 197 files in
+  `tests/stdlib/compiler/` import `stdlib.compiler.*`, and each becomes its own binary. Measured on
+  `test_analysis_dispatch.spr`: emit-IR 9.3 s (25 MB, 8134 defines), link 2.1 s with prebuilt
+  runtime objects; a stdlib test takes 0.2 s + 0.4 s. About 35 CPU-minutes per `just test`, and
+  most of the compiler CI shards (230–408 s). "Compile caching for the stdlib test runner" does not
+  help: a compiler edit changes every input. Fix: build the files in batches, one emit per batch,
+  keeping names apart and results per test; or precompiled modules, whose bundle-skip step
+  stalled (`docs/iface-precompiled-modules-v1-draft.md`).
 - [ ] `P3` **`task-io-smoke` mostly waits, and holds a fan-out slot while it does.** Its 44
   fixtures run one after another: alone it takes ~123 s wall for ~40 s CPU (locally), since the
   fixtures wait on timers and deadlines. It starts first in `ci-fast-gates`, so today it overlaps
