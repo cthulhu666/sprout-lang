@@ -1,0 +1,415 @@
+# C structs v0: `extern type` and by-value structs at the `extern fn` boundary
+
+Status: **design approved; stage 1 next.** Issue: #925. Siblings: #923 (C scalars, landed,
+docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #926 (C
+calling Sprout, parked until this lands; notes on the issue).
+
+## 1. Problem
+
+An `extern fn` passes each argument as one C scalar (docs/extern-c-abi-v0.md §4.2). A C function
+that takes or returns a struct by value cannot be called without C glue.
+
+How a struct crosses depends on the target. One prototype,
+`SV f(SV s, Info40 i, V2 v)` with `SV = {const char*, uint64_t}`, a 40-byte `Info40` and
+`V2 = {float, float}`, lowers in clang 22 (`clang --target=<t> -O1 -S -emit-llvm`) to:
+
+| Target | LLVM signature clang emits |
+|---|---|
+| x86-64 Linux | `{ptr, i64} @f(ptr, i64, ptr byval(Info40), <2 x float>)` |
+| aarch64 Linux | `[2 x i64] @f([2 x i64], ptr, [2 x float] alignstack(8))` |
+| arm64 macOS | `[2 x i64] @f([2 x i64], ptr, [2 x float])` |
+| x64 Windows | `void @f(ptr sret(SV), ptr, ptr, i64)` |
+| arm64 Windows | `[2 x i64] @f([2 x i64], ptr, [2 x float])` |
+
+LLVM does not do this classification; clang does it in its frontend (LangRef §Parameter
+Attributes defines `byval`, `sret`, `byref` as mechanisms only; clang's `ABIArgInfo` records the
+per-target choice). A frontend emitting LLVM IR has to do it itself.
+
+What it blocks, from `webgpu.h`: `WGPUStringView` (16 B) by value in 30 functions, the 40-byte
+`*CallbackInfo` on every async call, `WGPUFuture` returned by 9. Also any C API with a small
+struct parameter or result (`div_t div(int, int)` in libc).
+
+Struct layout matters by pointer too: 50 of `webgpu.h`'s functions take a struct pointer.
+`stdlib.foreign` can build one with `unsafe_poke_*` once the offsets are known; today they are
+computed by hand.
+
+## 2. Goals and non-goals
+
+Goals:
+- Declare a C struct in Sprout; the compiler computes its size, alignment and field offsets.
+- Pass and return it by value through `extern fn` with the target's C ABI: x86-64 Linux and
+  macOS, aarch64 Linux, arm64 macOS, x64 and arm64 Windows.
+- The classifier is checked against clang for all five ABIs (six triples) on one machine, on
+  fixtures.
+- No new runtime builtin. One runtime data symbol for the mismatch guard (§4.3), approved.
+
+Non-goals (v0):
+- Unions, bitfields, packed structs, fixed-size array fields (`T x[N]`), flexible array members.
+  None appears in a `webgpu.h` by-value struct; each can be added without breaking v0.
+- Variadic C functions (they differ again on Apple arm64 and Windows arm64).
+- Parsing C headers (bindgen, cgo). Declarations are written by hand, and a declaration that
+  disagrees with the real header is not caught in v0 (§10).
+- Structs in callbacks (C calling Sprout, #926). The classifier is reused there.
+- Executing the Windows lowerings: nothing builds the runtime for Windows yet
+  (compiler-internals.md §CPR extern ABI). They are checked against clang's text only.
+- The CPR width-2 path (`IRCallUnboxed2`) and its Windows x64 gap stay as they are.
+- 32-bit targets (spec §3).
+
+## 3. Prior art
+
+| Language | Layout declared by | By-value classification | Restrictions |
+|---|---|---|---|
+| Rust | `#[repr(C)]`, computed by rustc | own code: `rustc_target/src/callconv/{x86_64,aarch64,x86_win64}.rs` | bitfields not in the Reference |
+| Zig | `extern struct`, computed by the compiler | own code: `src/codegen/x86_64/abi.zig` (`classifySystemV`, `classifyWindows`), `src/codegen/aarch64/abi.zig` | translate-c demotes bitfield records to opaque |
+| Julia | user mirrors the C struct with an `isbits` struct | own code: `src/abi_x86_64.cpp`, `abi_aarch64.cpp`, `abi_win64.cpp` | no packed structs or unions |
+| Java FFM | user-built `StructLayout` with explicit padding | own code: `jdk/internal/foreign/abi/x64/sysv/TypeClass.java`, `x64/windows/CallArranger`, `aarch64/CallArranger` | may reject packed layouts |
+| Swift | imported from C via Clang | Clang in-process (`lib/IRGen/GenCall.cpp`) | — |
+| Go cgo | from the C compiler's DWARF | the C compiler: a generated wrapper unpacks an argument struct (`cmd/cgo/out.go`) | bitfields omitted; no variadics |
+| GHC | `Storable` + `hsc2hs` offsets | **none**: no by-value structs (GHC issue #9700, open) | pointers only |
+| Lean 4 | boxed `lean_object*` | **none**: "not yet possible" (Lean reference, FFI) | — |
+
+Sources: the Rust Reference §The C Representation; Zig `doc/langref.html.in` §extern struct;
+Julia manual §Calling C and Fortran Code; Java 25 `Linker` javadoc; cgo `pkg.go.dev/cmd/cgo`;
+Haskell 2010 ch. 8; the files named in the table. LLVM's in-tree ABI library (`llvm/lib/ABI`) is
+C++ only, has no Windows x64 target, and is used by clang only behind
+`-fexperimental-abi-lowering`; it is not usable from Sprout.
+
+What Sprout takes: an explicit C-layout declaration (Rust, Zig), and its own classifier per
+target (Rust, Zig, Julia, Java), checked against clang.
+
+### 3.1 ABI rules
+
+Primary sources: x86-64 psABI §Parameter Passing and §Returning of Values; AAPCS64 §Parameter
+passing (B.3–B.5, C.2–C.3, C.12–C.13) and §Result return; Apple "Writing ARM64 code for Apple
+platforms"; Microsoft "x64 calling convention" and "ARM64 ABI conventions"; clang 22
+`clang/lib/CodeGen/Targets/X86.cpp` (`X86_64ABIInfo`, `WinX86_64ABIInfo`) and `AArch64.cpp`
+(`AArch64ABIInfo::classifyArgumentType`).
+
+- **x86-64 SysV** (Linux and macOS lower alike). Over 16 bytes, or a misaligned field: MEMORY,
+  passed on the stack (`byval`) and returned through a hidden pointer in `%rdi` (`sret`).
+  Otherwise each eightbyte is INTEGER if any integer or pointer field overlaps it, else SSE, and
+  clang passes the eightbytes as separate arguments (`ptr, i64`). If the registers left cannot
+  hold every eightbyte, the argument goes on the stack: `byval`, except that clang passes a
+  struct of at most 8 bytes as a plain `iN` (six `long`s then `{int}` is `i32`).
+- **AAPCS64.** A homogeneous floating-point aggregate (1–4 members of one FP type, nesting
+  flattened) goes in consecutive FP registers. Other composites up to 16 bytes go in one or two
+  X registers; over 16 bytes, the caller copies it and passes a pointer, and the callee may write
+  the copy. Never split between registers and stack, which clang gets by passing **one**
+  array-typed argument (`[2 x i64]`, `[4 x double]`): the backend allocates an array argument
+  whole. On Linux every HFA argument carries `alignstack(8)` (four doubles included).
+- **Apple arm64.** Same for structs, except empty structs are ignored and no `alignstack` on HFAs
+  (Apple packs stack arguments).
+- **Windows x64.** Size 1, 2, 4 or 8 bytes: passed as an integer of that size. Otherwise a pointer
+  to a caller copy, which "must be 16-byte aligned". Results of 1/2/4/8 bytes in `RAX`, otherwise
+  a caller buffer passed first.
+- **Windows arm64.** Non-variadic functions follow AAPCS64.
+
+Clang's exact coerced types go further than the summaries (an x86-64 `{int, int, int}` is
+`(i64, i32)`; an aarch64 3-byte struct is passed as `i64` and returned as `i24`; a 12-byte
+integer struct is `[2 x i64]`, wider than the struct). **The reference is clang's output**, up to
+the normalisations §4.8 lists, each argued safe there. A form that differs in more than spelling
+can differ in register allocation (an array versus a first-class struct on aarch64).
+
+## 4. Design
+
+### 4.1 Surface
+
+```sprout
+import stdlib.foreign (Ptr, Mut, Const, U8, U32)
+
+extern type StringView = (data: Ptr Const U8, length: Int)
+extern type Future = (id: Int)
+extern type RequestAdapterCallbackInfo =
+  (next: Ptr Const Unit, mode: U32, callback: Ptr Const Unit, userdata1: Ptr Mut Unit,
+   userdata2: Ptr Mut Unit)
+
+extern fn wgpuDeviceSetLabel(d: Ptr Mut Unit, label: StringView) -> Unit !{IO}
+extern fn wgpuInstanceRequestAdapter(i: Ptr Mut Unit, opts: Ptr Const Unit,
+                                     info: RequestAdapterCallbackInfo) -> Future !{IO}
+```
+
+- `extern type T = (f: A, …)` is a record (spec §5.6.4) with C layout. Construction, `.field`,
+  `with`, `export type T (..)` and cross-module use work as for any record. Fields are in C order.
+- A field's type is a C scalar as #923 classifies it (`Int`, `Double`, `F32`, `I8`…`U32`,
+  `Ptr m a`, or a non-linear `wrap`/alias of one) or another `extern type`. `Int` is `int64_t`,
+  `Ptr` is a pointer. Rejected: `Bool`, `Char`, `String`, a type variable, any other heap type,
+  a `linear` wrap (no ownership rule for a value copied into C and back).
+- Not parametric, not `linear`, at least one field, no cycle through nested fields.
+- An `extern type` may appear as an `extern fn` parameter or result, by value. Anywhere else it
+  is an ordinary record value: it lives on the heap like any record, and its fields hold Sprout
+  words (an `F32` field holds a `Double`, a `U8` an `Int`), converted at the boundary.
+
+### 4.2 Layout
+
+C's rule, the same on all five targets for these field types: each field at the next multiple of
+its alignment; size rounded up to the struct's alignment, the largest field alignment. Sizes and
+alignments: `I8`/`U8` 1, `I16`/`U16` 2, `I32`/`U32`/`F32` 4, `Int`/`Double`/`Ptr` 8; a nested
+struct by its own layout. Computed in the compiler from the declaration, resolving wraps and
+aliases with the table `c_class_of` uses.
+
+### 4.3 Target
+
+The compiler emits target-neutral IR today (`ir_lowering.ir_header` writes
+`target triple = "unknown-unknown-unknown"`), and clang picks the target at link time. A
+by-value struct makes the call target-specific:
+
+- `Target` is a parsed (arch, OS) pair. `ir_pipeline` gains `compile_program_streaming_for(target:
+  Maybe Target, prog)`; the existing `compile_program_streaming(prog)` is it with `Nothing`, so
+  its ~25 test callers do not change. The batch path takes the same parameter.
+- Who supplies it: `compile_driver --target <triple>`; `sprout build`/`run`; the REPL and the
+  analysis service (`analysis_service_driver.link_eval` already runs clang) ask
+  `clang -print-target-triple` once per session; `just test-file` and the struct recipes.
+- Triples are parsed, never compared as strings (`arm64-apple-darwin24.6.0` from
+  `-print-target-triple`, `arm64-apple-macosx15.0.0` in clang's modules). The parser is tested on
+  `arm64-apple-darwinNN`, `arm64-apple-macosxNN`, `x86_64-apple-darwin`, `x86_64-pc-linux-gnu`,
+  `aarch64-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`,
+  `aarch64-pc-windows-msvc`.
+- **Lazy.** Only a struct extern that live code calls is classified (§4.5). A missing or
+  unrecognised target is an error only then, in **codegen**, as an `Err`, never a panic:
+  "by-value struct `StringView` in `wgpuDeviceSetLabel` needs `--target`". `infer`,
+  `--phase check`, the LSP and the IDE never see a target. `sprout build` passing `--target` on a
+  host outside the five is harmless for a program without struct calls.
+- **Every other module is byte-identical**, header included. Importing a binding module whose
+  struct externs are never called changes nothing.
+
+**Mismatch guard.** Clang overrides a module's triple and continues (`warn_fe_override_module`,
+then `setTargetTriple`, in clang 22 `CodeGenAction.cpp`), and emitted IR is compiled on dozens of
+paths, some with `-Wno-override-module`, some rewriting the triple (`instrument_ll.sh`). A header
+check cannot cover them. Instead a module with a classified struct call references one marker
+symbol per ABI, `@__sprout_abi_sysv_x86_64`, `@__sprout_abi_aapcs64`, `@__sprout_abi_aapcs64_apple`,
+`@__sprout_abi_win_x64` or `@__sprout_abi_win_arm64`, through `@llvm.used`. The runtime defines
+exactly one, chosen by `#if` on the compiler's predefined macros. IR classified for one target and
+linked for another fails to link, naming the ABI, on every path that links the runtime. This is a
+runtime addition (five `const char` data symbols, one compiled in), not a callable builtin;
+approved under AGENTS.md Collaboration rule 6.
+
+Premise: nothing the compiler, the prelude, the examples or the smoke shapes call is a struct
+extern, so the seed and the golden IR stay neutral. Stdlib may declare struct externs (unused
+ones change nothing), but a stdlib *call* of one makes every program that reaches it need a
+target.
+
+### 4.4 Classification
+
+`CClass` gains `CStruct Layout`. Per target, a classifier maps the parameter list and the result
+to (the subset of clang's `ABIArgInfo` these targets need):
+
+```
+StructPass = DirectSplit (List LlType)  # several arguments            (SysV eightbytes)
+           | DirectAgg LlType Bool      # one array argument, alignstack(8)?     (AAPCS64)
+           | DirectInt LlType           # one iN (Win x64 1/2/4/8 B; SysV <= 8 B out of regs)
+           | ByVal Int Int              # stack copy: size, align      (SysV MEMORY)
+           | Indirect                   # pointer to a caller copy     (AAPCS64 > 16 B, Win x64)
+StructRet  = RetDirect LlType           # {ptr, i64}, [2 x i64], i64, i24, {float, float, float}
+           | RetSret Int Int            # hidden result pointer, first argument
+```
+
+SysV classification depends on the registers the earlier arguments used (6 integer, 8 SSE), so
+it runs over the whole parameter list, scalars included; an `sret` result takes the first integer
+register. An HFA result is the literal struct type clang's named `%struct.X` stands for.
+
+### 4.5 One shim per struct extern
+
+All marshalling for an extern lives in one synthesized Sprout function, its **shim**, so every
+route to the extern goes through the same code. An `extern fn f` with a struct parameter or
+result is a *struct extern*.
+
+- **The marshalled set** is computed once, into `ProgEnv`: the struct externs, minus names a
+  Sprout `fn` defines (`ast_to_ir.defined_fn_names`) and `ir_lowering.extern_skip_names`, the
+  same exclusions `extern_abi_table` applies. Both `ast_to_ir` and lowering read it; neither
+  recomputes it.
+- **Name resolution.** For a name in the set, the callee and value resolution of `ast_to_ir`
+  (direct calls, `eta_wrapper_for` over `build_fn_arities`, the CPR worker path that
+  `synth_extern_body` feeds) resolves `f` to the shim `__sprout_cshim$f`, an ordinary
+  `i64 (i64 …)` Sprout function. Records go in, a record comes out. An extern used as a value,
+  passed to `list_map` or bound by `let g = f`, gets the shim too.
+- **The shim body**, built as IR blocks in `ast_to_ir`, so `ir_rooting` sees every allocation and
+  read. One new op, `IRCSlot slot size align`: a stack slot whose address is the i64 SSA `slot`.
+  - Argument: read each leaf field (`IRGetField`, nesting followed) and store it into a slot at
+    its offset with `IRStore` and a `MemChunk` of its C width (the #923 conversion: truncate,
+    round to `float`).
+  - Call: a second new op, `IRCCall r f args`, carries the slot addresses in struct positions and
+    the result slot as a hidden operand. Only a shim emits it.
+  - Result: `IRLoad` each leaf field from the result slot (sign- or zero-extended, widened from
+    `float`) and build the record through `finish_make_ctor`, inner structs first; each
+    allocation is a visible trigger, so the inner record is rooted across the outer one's.
+- **Slot size** is the larger of the struct's size and the coerced type's size, alignment the
+  larger of both, raised to 16 for an `Indirect` or `RetSret` slot on Windows x64. Every slot is
+  zero-filled before its stores, per call.
+- **Detectable mistakes.** Lowering rejects, as an `Err`, an `IRCall` whose callee is in the
+  marshalled set, and an `IRCCall` whose callee is not.
+- **DCE.** A struct extern's declaration is not a root (`dce.sprout` roots every
+  `TExternFnDecl` today); its shim is an ordinary function, live when referenced, and the extern
+  is declared and classified only when a live shim calls it.
+- `IRCall` does not change. `ir_rooting` gets arms for the two ops in its five exhaustive matches
+  (`op_triggers_gc`, `op_produces_simple_heap`, `op_uses`, `op_def`, `op_exposes_operands`):
+  `IRCSlot` is a non-trigger with a non-heap result, `IRCCall` a trigger like any extern call.
+  So do `sprout_ir.op_direct_callee`, `print_op` and every other exhaustive `IROp` match.
+
+The shim costs a call and an argument record per call. LLVM may inline the shim; it cannot remove
+a GC allocation. A direct call with a record literal argument could skip the record; that is a
+later optimisation, taken only if the measurement (§6.1) asks for it.
+
+### 4.6 Lowering
+
+- **Slots.** `lower_fn_with_abis` (the streaming path's per-function lowering; `lower_fn` is the
+  batch wrapper over it) collects a function's `IRCSlot`s and emits each `alloca [N x i8], align
+  A` after the entry label, before `IRTcoEntry`'s `stacksave`, so SROA, which scans the entry
+  block, can see it. The op lowers to a `ptrtoint`; the zero fill is a `memset` at the op.
+- **Calls.** The `IRCCall` arm passes each struct position by its `StructPass`:
+  `DirectSplit`/`DirectAgg`/`DirectInt` load the coerced value(s) from the slot; `ByVal` passes
+  `ptr byval([N x i8]) align A`; `Indirect` passes the pointer; `RetDirect` stores the returned
+  value into the result slot; `RetSret` passes it first as `ptr sret([N x i8]) align A`. Scalar
+  positions convert as #923 does. The `declare` has the same types and attributes.
+- **No datalayout dependence.** The module has no `target datalayout`, so every slot access uses
+  a byte-offset `getelementptr i8` and an explicit `align`, as the `stdlib.foreign` ops do
+  (`mem_store_int`). No struct-typed `getelementptr` is emitted.
+- **SROA is checked, not assumed.** Slots are addressed through `inttoptr` of the `ptrtoint`, as
+  every `IRLoad`/`IRStore` is (`mem_addr_ir`). The acceptance check of §6.1's measurement is no
+  `alloca` left in the `-O2` IR of a `DirectSplit` call; if one is, the slot ops address the
+  alloca pointer directly.
+
+### 4.7 Type checking and errors
+
+- A forbidden field: "field `name` of extern type `T` has type `String`, which C cannot hold;
+  use `Ptr`". Same shape for `Bool`, `Char`, a type variable and a linear wrap.
+- A parametric, linear, empty or cyclic `extern type`: rejected at the declaration.
+- In an `extern fn` signature, an `extern type` or an alias of one is by value; a `wrap` of one is
+  rejected in v0.
+- A struct call with no target, or an unrecognised one: a codegen `Err` (§4.3).
+
+### 4.8 The gate
+
+`just extern-abi-check` compares each `declare` with clang's view on the host
+(docs/extern-c-abi-v0.md §4.5). It grows a struct mode over a fixture, run for six triples
+(`x86_64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`,
+`arm64-apple-macosx`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`): C prototypes compiled
+by `clang --target=<t> -S -emit-llvm`, against the same prototypes declared in Sprout and
+compiled with `--target <t>`. The fixture has struct shapes (all-integer of sizes 1–24, HFAs of
+1–5 floats and doubles, mixed, nested, pointer-only of 8 and 16 bytes, the three `webgpu.h`
+structs) and register-exhaustion prototypes (six integers then an 8-byte struct; five integers
+then 16 bytes; seven doubles then two doubles; an `sret` result with six integers; seven integers
+then 16 bytes on aarch64).
+
+`check_extern_abi.sh` learns three things and normalises two spellings:
+- `byval`, `sret`: compares the pointee's size and the `align`, not its spelling. The backend
+  uses only size and alignment for both, so `[32 x i8]` and `%struct.D4` of 32 bytes, both
+  `align 8`, are the same argument.
+- `alignstack(n)`: compared.
+- A named struct type (`%struct.F12`) is resolved through clang's type definitions to its
+  literal body before comparing.
+
+Each fixture module is also compiled `clang -c --target=<t>` for all six triples, so every
+lowering passes the verifier and the backend even where it is not run. The layout check:
+`--emit-c-layouts` dumps each fixture struct's size, alignment and offsets, and a generated C file
+`_Static_assert`s them against `sizeof` and `offsetof` per triple. It cannot check a user's
+declaration against a header it does not name (§11).
+
+**Execution.** `just extern-abi-e2e` adds struct calls through a C fixture, at `-O0` and `-O2`.
+The required Linux job runs SysV. The `macos` job (arm64, advisory) gains `extern-abi-e2e`. aarch64
+Linux (a release target) and both Windows ABIs are compiled but not executed; aarch64 Linux
+differs from Apple only in `alignstack`, which the text gate compares.
+
+## 5. Premises
+
+1. Every emitted call of a struct extern is marshalled: direct, through an eta wrapper, through
+   the CPR worker. Structural: name resolution yields the shim, and lowering rejects an `IRCall`
+   to a marshalled name. Tests: each of the three routes, `U32` and `F32` fields, struct result.
+   Stage 3's lift of stage 2's rejection rests on this premise.
+2. Rooting sees every allocation of a struct result (§4.5). Test: a nested result under
+   `SPROUT_GC_STRESS=1`.
+3. A slot is never smaller than what is loaded from or stored to it. Tests: x86-64
+   `{int, int, int}` (result `{i64, i32}`, 16 bytes stored for a 12-byte struct), on the required
+   job; aarch64 3- and 12-byte structs, argument and result.
+4. A slot is allocated once per activation, not per loop iteration. Test: a self-TCO loop of
+   10^6 struct calls in a 1 MiB green task.
+5. IR classified for one target is never linked for another (§4.3 mismatch guard). Test: link a
+   SysV-classified module for `aarch64` and expect the missing-symbol error.
+6. The seed and golden IR stay neutral. Test: `verify-bootstrap-fixed-point` and
+   `ir-golden-diff`, unchanged.
+7. A shadowed name is never marshalled: a Sprout `fn` named like a struct extern is called as a
+   Sprout function. Test.
+8. The classifier matches clang on every fixture prototype and triple (§4.8).
+
+## 6. Alternatives
+
+- **Generated C stub (cgo model).** Rejected by decision: a second file through every build path.
+- **Marshal inside `lower_extern_call`**, as #923 does for scalars. Rejected: lowering runs after
+  `ir_rooting`, so a result record built there is unrooted, and a nested one needs two
+  allocations (premise 2).
+- **Marshal at each call site in `ast_to_ir`.** Rejected: the eta wrapper and the CPR worker
+  call an extern without passing through the call site, so a struct extern used as a value
+  would hand record handles to C (premise 1). The shim is the one chokepoint.
+- **Emit ABI-equivalent canonical types freely.** Rejected: on aarch64 an array argument and a
+  first-class struct differ in whether the backend may split them. Only the two normalisations
+  in §4.8, each argued, are allowed.
+- **Header-triple check in build scripts.** Rejected: clang overrides the triple and continues,
+  and most compile paths are not scripts (§4.3).
+- **Structs as tuples, or any scalar-field record.** Rejected by decision (implicit C layout).
+
+## 6.1 Design invariants
+
+- No silent drop of a linear value: neither an `extern type` nor a field of one can be linear.
+- Failure is a value: a missing target and a bad field are compile errors; a target mismatch is
+  a link error.
+- No new abort: none.
+- Explicit over implicit: C layout only where `extern type` says so.
+- Typical workloads: C APIs with small structs (graphics, audio, libc); unions and arrays are the
+  next gap.
+- Performance: measured before stage 3 lands, on a `wgpuDeviceSetLabel`-shaped call in a loop at
+  `-O2`, against the same call through a C shim taking two scalars; with the SROA check of §4.6.
+- Cited theorem: none.
+
+## 7. Compatibility
+
+No existing program changes: `extern type` is new syntax, `extern` is already a keyword, and IR
+without by-value structs is byte-identical. A struct-passing program needs a target, which the
+launcher and the REPL supply.
+
+## 8. Tests
+
+- Parser and formatter: `extern type` forms round-trip; a sum (`extern type T = | A | B`) is
+  rejected.
+- Type errors: each forbidden field type, a linear wrap field, a parametric, linear, empty and
+  cyclic `extern type`, a `wrap` of an `extern type` in a signature.
+- Layout: size, alignment and offsets of padded, nested and single-field structs.
+- Classification, per triple, against clang's text (§4.8); triple parsing (§4.3).
+- `ir_rooting` classification of `IRCSlot` and `IRCCall`, as
+  `tests/stdlib/compiler/test_ir_mem_ops.spr` does for the memory ops.
+- Lowering: IR text for every `StructPass` and `StructRet` case; slots after the entry label;
+  16-byte alignment of Windows x64 `Indirect` and `RetSret` slots; lowering's two rejections.
+- E2E: a C fixture taking and returning each shape, including the exhaustion prototypes: five
+  integers, a 16-byte struct, then one integer, which must land in `r9`.
+- DCE: a program that imports a struct extern and never calls it compiles without a target, and
+  its IR is unchanged.
+- Premises 1–8 as listed in §5.
+- Missing target: the codegen error, and none from `--phase check`.
+
+## 9. Stages
+
+1. `extern type`: parse, format, check, layout. Any reference to a struct extern (call or value)
+   is an `Err` in `ast_to_ir`, and no struct extern is declared, so no record handle reaches C.
+2. Target plumbing, the classifier for all five ABIs, declares for struct externs, the gate's
+   struct mode and the mismatch guard. References still rejected.
+3. Shims, `IRCSlot`, `IRCCall`, lowering; references now resolve to the shim; e2e tests; the
+   measurement.
+4. By pointer: read and write a whole `extern type` at an offset, and size, alignment and offset
+   queries. Surface designed in that stage.
+
+## 10. Docs and CI
+
+spec §3 (extern boundary) and §5.6.4 (records); docs/extern-c-abi-v0.md and
+docs/foreign-memory-v0.md non-goals; docs/windows-port-v0.md §1.1 (target-neutral IR) and its
+x86-64-only non-goal; docs/llvm-value-types-v0.md §2; compiler-internals.md §Extern calls convert
+per C class (the shim is the chokepoint for struct externs); gates.md (struct mode, mismatch
+guard); stdlib-reference; README §Limits; AGENTS.md's raw single-file line (`--target` for struct
+tests); `runtime/APPROVED_BUILTINS` or its equivalent for the marker symbols. CI: `extern-abi-e2e`
+in the `macos` job.
+
+## 11. Open questions
+
+- Checking a declaration against the real header: it needs the C type's name
+  (`extern type StringView as "WGPUStringView"`?) and the header at build time.
+- Stage 4's surface: Sprout has no type-level `sizeof(T)`; a query needs a value or a proxy.
+- `Bool` as a C `bool` field (1 byte) rather than rejected.
+- `sprout build` cannot pass link flags (`-lwgpu`), so a program using a C library is linked by
+  hand; a separate backlog item.
