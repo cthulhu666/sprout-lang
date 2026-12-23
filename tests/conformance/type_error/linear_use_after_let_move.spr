@@ -1,0 +1,18 @@
+module main
+
+# `let other = f` moves `f`; the later read of `f` is a use after it was used up.
+# No call used it up, so the message gives the position only.
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+fn peek(f: borrowing File) -> Int = 0
+
+fn use_after(f: File) -> Int =
+  do
+    let other = f
+    let n = peek(f)
+    release(other) + n
+
+fn main() -> Unit !{IO} =
+  print(to_string(use_after(File(1))))

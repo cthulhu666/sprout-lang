@@ -1,0 +1,18 @@
+module main
+
+# `Wrap(f)` is a call: it takes `f` and uses it up.
+
+type linear File = File Int
+type linear Wrap = Wrap File
+
+fn release(w: consuming Wrap) -> Int = match w with | Wrap (File n) -> n
+fn peek(f: borrowing File) -> Int = 0
+
+fn use_after(f: File) -> Int =
+  do
+    let w = Wrap(f)
+    let n = peek(f)
+    release(w) + n
+
+fn main() -> Unit !{IO} =
+  print(to_string(use_after(File(1))))

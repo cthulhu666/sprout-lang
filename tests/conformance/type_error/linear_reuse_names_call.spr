@@ -1,0 +1,9 @@
+import stdlib.net as net
+
+fn main() -> Unit !{IO} =
+  match net.connect("example.com", 80) with
+  | Err e -> print(net.tcp_error_message(e))
+  | Ok conn ->
+      do
+        net.close(conn)
+        net.close(conn)

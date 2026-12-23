@@ -1,0 +1,7 @@
+import stdlib.linvec as linvec
+
+# `linvec.length` only borrows `v`; nothing uses it up, so it leaks.
+
+fn main() -> Unit !{IO} =
+  let v = linvec.new(5, "x")
+  in print(to_string(linvec.length(v)))

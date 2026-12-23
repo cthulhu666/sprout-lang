@@ -1,1 +1,1 @@
-linear value 'conn' is never used (linear values must be used exactly once)
+linear value 'conn' is borrowed but never used up (a linear value must be used exactly once)

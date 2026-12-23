@@ -104,7 +104,7 @@ leak, so it is rejected.
   The example names the constructor written in the pattern, with `c` at the field and `_`
   at its siblings (`Pair c _`). A tuple component has no constructor: "`_` drops a linear
   field of type `Conn`. Bind it to a name and consume it."
-- The do-block `let _ = e` message ("linear value '_' is never used") becomes the whole-value
+- The do-block `let _ = e` message ("linear value '_' is never used up") becomes the whole-value
   message, so both `let _` forms read the same.
 
 Positions, by form:

@@ -1,1 +1,1 @@
-linear value 'h' is never used: its type `main.Handle` contains the linear type `main.Res` (linear values must be used exactly once)
+linear value 'h' is never used up: its type `main.Handle` contains the linear type `main.Res` (a linear value must be used exactly once)

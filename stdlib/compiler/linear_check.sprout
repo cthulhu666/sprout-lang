@@ -47,8 +47,10 @@ import stdlib.string as string
 # a linear lambda parameter and a linear binding captured by a lambda body
 # (higher-order linearity, M4.4 — a closure may run 0..n times).
 
-# A consumed linear binding: its name, and where it was consumed.
-export type LinUse (..) = LinUse String source.SourcePos
+# A consumed linear binding: its name, where it was consumed, and the callee it was
+# passed to when that call used it up (a bare variable at a consuming argument slot).
+# The callee only words a diagnostic.
+export type LinUse (..) = LinUse String source.SourcePos (Maybe String)
 
 # A binder carrying a linear obligation: its name, and the type that gives it one.
 # The type travels with the name because under containment they differ — `xs` is
@@ -83,11 +85,23 @@ export type LinCheck (..) =
 
 fn luse_name(u: LinUse) -> String =
   match u with
-  | LinUse n _ -> n
+  | LinUse n _ _ -> n
 
 fn luse_pos(u: LinUse) -> source.SourcePos =
   match u with
-  | LinUse _ p -> p
+  | LinUse _ p _ -> p
+
+fn luse_cause(u: LinUse) -> Maybe String =
+  match u with
+  | LinUse _ _ c -> c
+
+fn luse_with_cause(callee: String, u: LinUse) -> LinUse =
+  match u with
+  | LinUse n p _ -> LinUse(n, p, Just(callee))
+
+# The earliest use in `us` of `name`: what a later use or reuse is reported against.
+fn luse_named(name: String, us: List LinUse) -> Maybe LinUse =
+  find(\u -> luse_name(u) == name, us)
 
 fn luse_member(name: String, us: List LinUse) -> Bool =
   any(\u -> luse_name(u) == name, us)
@@ -277,11 +291,31 @@ fn fn_type_tail(t: types.Type) -> types.Type =
 
 # --- borrow-vs-consume composition (M4.5) ---
 
-fn reuse_msg(name: String) -> String =
-  "linear value '" ++ name ++ "' is used more than once (linear values must be used exactly once)"
+# Diagnostics say a value is "used up", not "consumed": the word a newcomer can read
+# without knowing the checker's vocabulary. A use-up that was a call names the callee as
+# the call site wrote it, so the reader knows what took the value (Swift's SE-0390 words
+# its move diagnostic the same way). The position is the earlier use's.
+fn reuse_msg(name: String, earlier: Maybe LinUse) -> String =
+  "linear value '" ++ name ++ "' is used up twice: " ++ already_used_up(earlier)
 
-fn leak_msg(name: String) -> String =
-  "linear value '" ++ name ++ "' is never used (linear values must be used exactly once)"
+fn already_used_up(earlier: Maybe LinUse) -> String =
+  match earlier with
+  | Nothing -> "it was already used up"
+  | Just u ->
+      match luse_cause(u) with
+      | Just callee -> "the call to `" ++ callee ++ "` already used it up at " ++ pos_text(luse_pos(u))
+      | Nothing -> "it was already used up at " ++ pos_text(luse_pos(u))
+
+fn pos_text(p: source.SourcePos) -> String =
+  int_to_string(p.line) ++ ":" ++ int_to_string(p.column)
+
+fn leak_msg(name: String, was_borrowed: Bool) -> String =
+  "linear value '" ++ name ++ "' is " ++ never_used_up(was_borrowed) ++ leak_rule
+
+fn never_used_up(was_borrowed: Bool) -> String =
+  if was_borrowed then "borrowed but never used up" else "never used up"
+
+let leak_rule: String = " (a linear value must be used exactly once)"
 
 # The leak wording for a BINDER, which under containment may be obliged by a type
 # it merely contains. `let xs = [File(1)]` reported as "linear value 'xs'" is
@@ -289,17 +323,24 @@ fn leak_msg(name: String) -> String =
 # only met the `type linear` rule cannot see why `xs` is bound by it. So name the
 # type and the linear type inside it. A binder that IS linear keeps the original
 # wording — there is nothing to explain there.
-fn leak_binder_msg(b: LinBinder, env: LinEnv) -> String =
-  if type_is_linear(lbind_type(b), env) then leak_msg(lbind_name(b))
-  else contained_leak_msg(lbind_name(b), lbind_type(b), first_linear_in(lbind_type(b), env), env)
+#
+# `borrowed` is the borrowed set of the walked scope: a binder in it was read by a
+# `borrowing` call and never taken, which the message says, so the reader does not
+# go looking for a typo.
+fn leak_binder_msg(b: LinBinder, borrowed: List LinUse, env: LinEnv) -> String =
+  let was_borrowed = luse_member(lbind_name(b), borrowed)
+  in if type_is_linear(lbind_type(b), env) then leak_msg(lbind_name(b), was_borrowed)
+     else contained_leak_msg(lbind_name(b), was_borrowed, lbind_type(b),
+                             first_linear_in(lbind_type(b), env), env)
 
-fn contained_leak_msg(name: String, t: types.Type, inner: Maybe types.Type, env: LinEnv) -> String =
+fn contained_leak_msg(name: String, was_borrowed: Bool, t: types.Type, inner: Maybe types.Type,
+                      env: LinEnv) -> String =
   match inner with
-  | Nothing -> leak_msg(name)
+  | Nothing -> leak_msg(name, was_borrowed)
   | Just lin ->
-      "linear value '" ++ name ++ "' is never used: its type `" ++ type_text(t, env.env)
-        ++ "` contains the linear type `" ++ type_text(lin, env.env)
-        ++ "` (linear values must be used exactly once)"
+      "linear value '" ++ name ++ "' is " ++ never_used_up(was_borrowed) ++ ": its type `"
+        ++ type_text(t, env.env) ++ "` contains the linear type `" ++ type_text(lin, env.env)
+        ++ "`" ++ leak_rule
 
 # Why a variable a `where linear` bounds is linear, as infer and resolve both word it.
 export fn bounded_reason(owner: String, v: String) -> String =
@@ -343,8 +384,16 @@ fn diverge_err(name: String, at: source.SourcePos, try_pos: Maybe source.SourceP
 fn after_fallible_msg(name: String) -> String =
   "linear value '" ++ name ++ "' is consumed after a fallible bind in this block; the bind can short-circuit, so the consume would be skipped and the value leaked — consume it before the first `<-`, or branch with `match`"
 
-fn after_consume_msg(name: String) -> String =
-  "linear value '" ++ name ++ "' is used after it was consumed"
+fn after_consume_msg(name: String, earlier: Maybe LinUse) -> String =
+  "linear value '" ++ name ++ "' is used after " ++ used_it_up(earlier)
+
+fn used_it_up(earlier: Maybe LinUse) -> String =
+  match earlier with
+  | Nothing -> "it was used up"
+  | Just u ->
+      match luse_cause(u) with
+      | Just callee -> "the call to `" ++ callee ++ "` used it up at " ++ pos_text(luse_pos(u))
+      | Nothing -> "it was used up at " ++ pos_text(luse_pos(u))
 
 fn consumed_borrow_msg(name: String) -> String =
   "'" ++ name ++ "' is a borrowing parameter and cannot be consumed; take it `consuming` if this function should release it"
@@ -585,12 +634,12 @@ fn first_shared(us: List LinUse, other: List LinUse) -> Maybe LinUse =
 # Errors report the position of the LATER use, which is the offending one.
 fn seq2(ac: List LinUse, ab: List LinUse, bc: List LinUse, bb: List LinUse) -> LinRes =
   match first_shared(bc, ac) with
-  | Just u -> LinErr(luse_pos(u), reuse_msg(luse_name(u)))
+  | Just u -> LinErr(luse_pos(u), reuse_msg(luse_name(u), luse_named(luse_name(u), ac)))
   | Nothing -> seq2_after_reuse(ac, ab, bc, bb)
 
 fn seq2_after_reuse(ac: List LinUse, ab: List LinUse, bc: List LinUse, bb: List LinUse) -> LinRes =
   match first_shared(bb, ac) with
-  | Just u -> LinErr(luse_pos(u), after_consume_msg(luse_name(u)))
+  | Just u -> LinErr(luse_pos(u), after_consume_msg(luse_name(u), luse_named(luse_name(u), ac)))
   | Nothing -> LinOk(list_append(ac, bc), list_append(ab, bb))
 
 # Two alternative branches. Consumed sets must be EQUAL (an obligation discharged
@@ -737,7 +786,7 @@ fn handle_branch_param(prm: (String, types.Type)) -> ast.Param =
 # here. A function-typed binding is never itself linear, so walking one as an
 # ordinary reference records nothing.
 fn lin_var(name: String, p: source.SourcePos, sc: LinScope) -> LinRes =
-  if scope_is_linear(name, sc) then LinOk(Cons (LinUse(name, p), Nil), Nil)
+  if scope_is_linear(name, sc) then LinOk(Cons (LinUse(name, p, Nothing), Nil), Nil)
   else LinOk(Nil, Nil)
 
 # A use in a READING position — the base of a field access, or a match scrutinee.
@@ -822,7 +871,7 @@ fn lin_read(e: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
 
 fn lin_read_var(name: String, p: source.SourcePos, sc: LinScope,
                 e: typed_ast.TypedExpr, env: LinEnv) -> LinRes =
-  if scope_is_borrowed(name, sc) then LinOk(Nil, Cons (LinUse(name, p), Nil))
+  if scope_is_borrowed(name, sc) then LinOk(Nil, Cons (LinUse(name, p, Nothing), Nil))
   else lin_consumed(e, sc, env)
 
 # --- calls: classify each argument position by the callee's declared modes ---
@@ -868,7 +917,26 @@ fn lin_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
   match lin_consumed(callee, sc, env) with
   | LinErr p m -> LinErr(p, m)
   | LinOk cc cb ->
-      lin_call_args(drop_leading_dicts(args), typed_ast.typed_expr_type(callee), cc, cb, Nil, sc, env)
+      lin_call_args(drop_leading_dicts(args), typed_ast.typed_expr_type(callee),
+                    callee_label(callee), cc, cb, Nil, sc, env)
+
+# The callee, for a diagnostic that names the call. A callee that is not a name (a
+# lambda, a call's result) has none.
+fn callee_label(callee: typed_ast.TypedExpr) -> Maybe String =
+  match callee with
+  | typed_ast.TVar name _ _ -> Just(call_label(name))
+  | _ -> Nothing
+
+# The bundler has already replaced what the author wrote (`net.close`) with the
+# canonical `stdlib.net.close`, and nothing past it keeps the original. So print what
+# the author most likely wrote: the last module segment and the name, and the bare
+# name for the entry module `main`, which a program never qualifies.
+fn call_label(name: String) -> String =
+  match string.rsplit_once(".", name) with
+  | Nothing -> name
+  | Just (module_path, base) ->
+      if module_path == "main" then base
+      else string.substring_after_last(".", module_path) ++ "." ++ base
 
 # A borrow held for the whole call: one a literal lambda at a `local` slot captures, or a
 # variable passed at a `borrowing` slot. A `handle` holds what its branches capture for its
@@ -907,7 +975,7 @@ fn first_loaned(us: List LinUse, loans: List Loan) -> Maybe (LinUse, Loan) =
 # so a LATER argument may not consume it; seq2 cannot see that order (borrow, then
 # consume is the normal session shape), and the reverse order is seq2's
 # use-after-consume.
-fn lin_call_args(args: List typed_ast.TypedExpr, spine: types.Type,
+fn lin_call_args(args: List typed_ast.TypedExpr, spine: types.Type, callee: Maybe String,
                  ac: List LinUse, ab: List LinUse, lent: List Loan,
                  sc: LinScope, env: LinEnv) -> LinRes =
   match args with
@@ -915,10 +983,21 @@ fn lin_call_args(args: List typed_ast.TypedExpr, spine: types.Type,
   | Cons a rest ->
       match lin_arg(a, spine_own(spine), sc, env) with
       | LinErr p m -> LinErr(p, m)
-      | LinOk c b -> lin_call_args_rest(a, rest, spine, ac, ab, lent, c, b, sc, env)
+      | LinOk c b ->
+          lin_call_args_rest(a, rest, spine, callee, ac, ab, lent,
+                             taken_by_call(a, spine_own(spine), callee, c), b, sc, env)
+
+# A bare variable at a consuming slot is used up BY THE CALL: say which. Any other
+# argument shape (a nested expression, a lambda) used it up some other way, and stays
+# anonymous.
+fn taken_by_call(a: typed_ast.TypedExpr, own: types.Ownership, callee: Maybe String,
+                 c: List LinUse) -> List LinUse =
+  match (a, own, callee) with
+  | (typed_ast.TVar _ _ _, types.OwnConsume, Just name) -> list_map(luse_with_cause(name, _), c)
+  | _ -> c
 
 fn lin_call_args_rest(a: typed_ast.TypedExpr, rest: List typed_ast.TypedExpr, spine: types.Type,
-                      ac: List LinUse, ab: List LinUse, lent: List Loan,
+                      callee: Maybe String, ac: List LinUse, ab: List LinUse, lent: List Loan,
                       c: List LinUse, b: List LinUse,
                       sc: LinScope, env: LinEnv) -> LinRes =
   match first_loaned(c, lent) with
@@ -927,7 +1006,7 @@ fn lin_call_args_rest(a: typed_ast.TypedExpr, rest: List typed_ast.TypedExpr, sp
       match seq2(ac, ab, c, b) with
       | LinErr p m -> LinErr(p, m)
       | LinOk nc nb ->
-          lin_call_args(rest, spine_rest(spine), nc, nb,
+          lin_call_args(rest, spine_rest(spine), callee, nc, nb,
                         list_append(lent_by_arg(a, spine_own(spine), b), lent), sc, env)
 
 # Two arguments lend: a literal lambda at a `local` slot lends its borrowed
@@ -1093,7 +1172,7 @@ fn lin_borrow_arg(a: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
 # is now rejected at its declaration: check_let_linear.)
 fn lin_borrow_var(name: String, p: source.SourcePos, sc: LinScope,
                   a: typed_ast.TypedExpr, env: LinEnv) -> LinRes =
-  if scope_is_linear(name, sc) then LinOk(Nil, Cons (LinUse(name, p), Nil))
+  if scope_is_linear(name, sc) then LinOk(Nil, Cons (LinUse(name, p, Nothing), Nil))
   else lin_consumed(a, sc, env)
 
 fn lin_nonvar_borrow(a: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
@@ -1225,7 +1304,7 @@ fn scope_close_borrowed(binders: List LinBinder, consumed: List LinUse,
 fn scope_close_owned(binders: List LinBinder, consumed: List LinUse, borrowed: List LinUse,
                      leak_pos: source.SourcePos, env: LinEnv) -> LinRes =
   match unconsumed_binder(binders, consumed) with
-  | Just leaked -> LinErr(leak_pos, leak_binder_msg(leaked, env))
+  | Just leaked -> LinErr(leak_pos, leak_binder_msg(leaked, borrowed, env))
   | Nothing -> LinOk(luse_remove_all(binder_names(binders), consumed),
                      luse_remove_all(binder_names(binders), borrowed))
 
@@ -1475,7 +1554,7 @@ fn lin_do_bind_close(binders: List LinBinder, ec: List LinUse, eb: List LinUse,
                      e: typed_ast.TypedExpr, fallible: Bool, at_most: List String,
                      env: LinEnv) -> LinRes =
   match unconsumed_binder(binders, restc) with
-  | Just leaked -> LinErr(typed_ast.typed_expr_pos(e), leak_binder_msg(leaked, env))
+  | Just leaked -> LinErr(typed_ast.typed_expr_pos(e), leak_binder_msg(leaked, restb, env))
   | Nothing -> lin_do_bind_after(binders, ec, eb, restc, restb, fallible, at_most)
 
 # When THIS bind is fallible the steps after it are conditional, so a consume of a
@@ -1876,11 +1955,12 @@ fn lin_do_let_close(name: String, rhs: typed_ast.TypedExpr, rc: List LinUse, rb:
   if !is_lin then seq2(rc, rb, restc, restb)
   else if luse_member(name, restc) then
     seq2(rc, rb, luse_remove(name, restc), luse_remove(name, restb))
-  else LinErr(typed_ast.typed_expr_pos(rhs), unused_let_msg(name, typed_ast.typed_expr_type(rhs), env))
+  else LinErr(typed_ast.typed_expr_pos(rhs), unused_let_msg(name, typed_ast.typed_expr_type(rhs), restb, env))
 
 # `let _ = e` reads as every other `_` that drops a linear value.
-fn unused_let_msg(name: String, t: types.Type, env: LinEnv) -> String =
-  if name == "_" then wildcard_value_msg(t, env) else leak_binder_msg(LinBinder(name, t), env)
+fn unused_let_msg(name: String, t: types.Type, borrowed: List LinUse, env: LinEnv) -> String =
+  if name == "_" then wildcard_value_msg(t, env)
+  else leak_binder_msg(LinBinder(name, t), borrowed, env)
 
 # A non-linear do-`let` must SHADOW, not be ignored: `let c = 5` over a linear
 # `c` has to drop the old entry, or `c + 1` is credited as consuming the resource.
@@ -2433,9 +2513,9 @@ fn linear_result(owned: List LinBinder, borrowed: List String, once_names: List 
                  env: LinEnv) -> LinCheck =
   match lin_consumed(body, LinScope(binder_names(owned), borrowed, Nil), env) with
   | LinErr p m -> LinFail(p, m)
-  | LinOk consumed _ ->
+  | LinOk consumed read ->
       once_honesty_after(
-        escape_honesty_after(param_obligations(owned, borrowed, consumed, fn_pos, env),
+        escape_honesty_after(param_obligations(owned, borrowed, consumed, read, fn_pos, env),
                              local_names, once_names, body),
         once_names, body, env)
 
@@ -2693,19 +2773,19 @@ fn esc_do_rest(r: LinCheck, shadows: Bool, p: String, k: EscKind,
 # belongs to the caller. Returning a borrowed parameter lands here too — a bare
 # reference in return position is a consume — so no separate escape rule is needed.
 fn param_obligations(owned: List LinBinder, borrowed: List String,
-                     consumed: List LinUse, fn_pos: source.SourcePos,
+                     consumed: List LinUse, read: List LinUse, fn_pos: source.SourcePos,
                      env: LinEnv) -> LinCheck =
   match first_consumed_borrow(borrowed, consumed) with
   | Just u -> LinFail(luse_pos(u), consumed_borrow_msg(luse_name(u)))
-  | Nothing -> unused_linear_param(owned, consumed, fn_pos, env)
+  | Nothing -> unused_linear_param(owned, consumed, read, fn_pos, env)
 
 fn first_consumed_borrow(borrowed: List String, consumed: List LinUse) -> Maybe LinUse =
   find(\u -> list_member(luse_name(u), borrowed), consumed)
 
-fn unused_linear_param(owned: List LinBinder, consumed: List LinUse,
+fn unused_linear_param(owned: List LinBinder, consumed: List LinUse, read: List LinUse,
                        fn_pos: source.SourcePos, env: LinEnv) -> LinCheck =
   match owned with
   | Nil -> LinPass
   | Cons b rest ->
-      if luse_member(lbind_name(b), consumed) then unused_linear_param(rest, consumed, fn_pos, env)
-      else LinFail(fn_pos, leak_binder_msg(b, env))
+      if luse_member(lbind_name(b), consumed) then unused_linear_param(rest, consumed, read, fn_pos, env)
+      else LinFail(fn_pos, leak_binder_msg(b, read, env))
