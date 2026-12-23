@@ -2203,6 +2203,11 @@ deferral happened, not for current behaviour. Still open:
   TCP, crypto and generic SCRAM surfaces must stay usable by a separate repository implementing
   protocol-specific auth and wire flows — no protocol-specific client here, host-side builtins
   minimal, generic helpers preferred.
+- [ ] `P3` **Several `with` clauses on one `handle`.** Handling two effects today needs nested
+  `handle`s with a parenthesised operand, and `with Log, Config` is a parse error that does not
+  say why. Proposal (shelved): `handle e with L1 … with L2 …`, desugared to nesting in the parser,
+  as Effekt's `try { … } with A { … } with B { … }`. Design and prior art:
+  `docs/handle-multi-with-v0.md`.
 
 ### Self-hosting follow-ups
 
