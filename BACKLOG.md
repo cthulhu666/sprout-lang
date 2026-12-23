@@ -3297,6 +3297,12 @@ acting.
   for at least the Applicative shape. A binding nested in a container is now gated
   (`class_var_type`); what still reaches the scan is a call where no argument binds the class
   variable. Rebuild the repro first — `show2(x: a, y: b)` with two `to_string`s passes.
+- [ ] `P2` **Every `_` parameter of one function shares a single type.** `fn two(_, _) = 1`
+  then `two(1, "a")` fails with "Type mismatch: Int vs String"; `two(1, 2)` and a lone `_` pass.
+  An unannotated parameter is typed with the placeholder `unann_param_var(owner, name)`, so each
+  `_` gets the same variable (`infer.sprout`). A wildcard exists to ignore its argument, so it
+  must not constrain it. Fix: give each wildcard its own placeholder, e.g. by position, and check
+  `\_ _ ->` and instance methods for the same sharing.
 - [ ] `P3` **A `where` constraint on an applied type variable does not work.**
   `fn g(x: f a, y: f a) -> Bool where Eq (f a) = Just(x) == Just(y)` stops at codegen with
   "internal error: under-application of 'g' reached codegen (arity 3, got 2)", and `= x == y`
