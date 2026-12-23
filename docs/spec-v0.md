@@ -4241,8 +4241,10 @@ The suggested variable is never one the signature already writes, so `x: a` besi
 is not offered.  A variable inside an unannotated parameter's inferred type cannot be named
 by annotating the parameter; the diagnostic asks for the type to be written out and gives the
 constraint as an example, keeping the names the signature already gives its variables and
-naming a constructor short of its arguments as such (`where Applicative (Result e)`, not
-`where Applicative e`).
+stating the obligation whole: a constructor short of its arguments as such
+(`where Applicative (Result e)`, not `where Applicative e`), a compound type as
+`where ToString (List (a, a))`.  A parameter that is itself the variable named by the return
+type is annotated with that name (`fn f(x) -> a` asks for `x: a`).
 
 **An instance method is held to the same rule, with two remedies.**  A method
 that generalizes a type variable of its own and needs a dictionary for it is
