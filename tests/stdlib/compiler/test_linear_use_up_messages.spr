@@ -92,4 +92,13 @@ fn main() -> Unit !{IO} =
              "    let a = if b then release(f) else release(f)",
              "    a + release(f)"],
             "linear value 'f' is used up twice: the call to `release` already used it up")
+          # The entry `main` is named `$entry.main` by the bundler; its module is the file's.
+          r_main <- compiler.compile_source_with_root(
+            string.join("\n", ["module app", "type linear File = File Int",
+                               "fn release(f: consuming File) -> Int = match f with | File n -> n",
+                               "fn main() -> Unit !{IO} =", "  do", "    let f = File(1)",
+                               "    let a = release(f)", "    print(to_string(a + release(f)))", ""]),
+            source.StdlibRoot(root))
+          assert_true(state, "a call in the entry main: a module function is named bare: " ++ first_msg(r_main),
+            first_msg(r_main) == "check: linear value 'f' is used up twice: the call to `release` already used it up at 7:21")
     summary(state)

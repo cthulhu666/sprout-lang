@@ -2453,7 +2453,8 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   The message is built in `resolve.sprout` and `infer.sprout` from the bare name; print it as the
   call site wrote it. The linear-value messages that name the call that used a value up have the
   same gap: the bundler rewrites `net.close` to `stdlib.net.close`, so a by-name import
-  (`close(conn)`) prints `net.close`. Carry the written spelling through the bundler for both.
+  (`close(conn)`) prints `net.close`, and `import stdlib.net as n` with `n.close(conn)` prints
+  `net.close`, not `n.close`. Carry the written spelling through the bundler for both.
 
 ### Native REPL & Analysis Service
 

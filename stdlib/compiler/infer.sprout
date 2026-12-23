@@ -14720,7 +14720,7 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
                    s1: Dict String types.Type, let_pos: source.SourcePos, env: GlobalEnv,
                    bound_env: linear_check.LinEnv, env_ftv: List String,
                    eff_subst: Dict String types.Effect, vt: variance.VarianceTable) -> TypedDeclResult =
-  match letdecl_linear_gate(name, s1, typed_expr, let_pos, linear_check.in_module(module_of_name(name), bound_env)) with
+  match letdecl_linear_gate(name, s1, typed_expr, let_pos, linear_check.in_module(entry_main_module(module_of_name(name), global_env_dict(env)), bound_env)) with
   | linear_check.LinFail lp lm -> TypedDeclErr(lp, lm)
   | linear_check.LinPass ->
       # Sibling of the FnDecl escape check, and a backstop behind check_arm_escape
@@ -14914,7 +14914,7 @@ fn check_fn_body(
             # M4.2: consume-exactly-once for linear-typed bindings, checked by
             # group_linear_error once the binding group's types are final. Gated so a
             # linear-free program skips the check and its substitution copy.
-            let gate = LinearGate(owner = string.after_last_dot(name), module = module_of_name(name), bounds = bounds, head = no_instance_head,
+            let gate = LinearGate(owner = string.after_last_dot(name), module = entry_main_module(module_of_name(name), env), bounds = bounds, head = no_instance_head,
                                   prog_to_fresh = prog_to_fresh, obligations = obligations, unpacks = unpacks,
                                   modes = unifier.deferred_modes(s2),
                                   params = params, ret_te = ret_type_maybe, inst_type = inst_type,
