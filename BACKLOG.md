@@ -771,6 +771,11 @@ Legend:
   a silent wrong value. Needs a way to mark where the variadic part starts, lowered to an LLVM
   `...` declare. `docs/extern-c-abi-v0.md` §10.
 
+- [ ] `P2` **`sprout build` cannot link a C library.** `scripts/sprout_launcher.sh` `compile()`
+  passes clang only the IR, the runtime objects and fixed flags, so a program whose `extern fn`s
+  live in `libwgpu` or `libsqlite3` is linked by hand. Needs a way to name libraries and search
+  paths (a flag, or a declaration in the source). `docs/c-structs-v0.md` §11.
+
 - [ ] `P3` **No `U64` boundary type.** A `uint64_t` crosses as `Int` with the same bits, so a
   value at or above 2^63 reads negative. A `U64` needs unsigned compare, print and conversion
   before it is more than a label. `docs/extern-c-abi-v0.md` §10.
