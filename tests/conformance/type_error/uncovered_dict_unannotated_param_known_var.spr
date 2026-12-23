@@ -1,0 +1,12 @@
+# An unannotated parameter that the signature already names through the return type.
+#
+# `x` is what `f` returns, so it IS the return type's `a`. Suggesting a fresh `x: b` would make
+# the return type a different variable from the parameter; the advice has to reuse `a`.
+module main
+
+fn label(x: a) -> String where ToString a = to_string(x)
+
+fn f(x) -> a = if label(x) == "" then x else x
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(f(1))

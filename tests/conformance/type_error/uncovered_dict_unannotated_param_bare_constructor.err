@@ -1,0 +1,1 @@
+annotate it with a type variable (`err: a`) and add `where Applicative (Result a)`

@@ -1,0 +1,12 @@
+# The uncovered dictionary inside an unannotated parameter, where the instance is for a compound
+# type built from the variable.
+#
+# `label` is applied to a `List (a, a)`, so the obligation is `ToString (List (a, a))`. The advice
+# states that obligation whole rather than naming one variable of it.
+module main
+
+fn label(x: a) -> String where ToString a = to_string(x)
+
+fn f(xs: List a) where ToString (List(a, a)) = label(list_map(\x -> (x, x), xs))
+
+fn main() -> Unit !{IO} = print(1)

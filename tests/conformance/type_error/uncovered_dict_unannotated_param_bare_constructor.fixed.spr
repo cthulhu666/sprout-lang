@@ -1,0 +1,11 @@
+# An unannotated parameter whose whole type is a variable, but whose instance is for a
+# constructor short of its arguments.
+#
+# `err` is only ever the error of an `Err`, so `traverse` needs `Applicative (Result e)` with `e`
+# the type of `err`. Annotating `err: a` and adding `where Applicative a` would not compile: the
+# class is over a constructor. The advice names the constructor.
+module main
+
+fn g(err: a, xs: List b) where Applicative (Result a) = traverse(\x -> Err(err), xs)
+
+fn main() -> Unit !{IO} = print(1)
