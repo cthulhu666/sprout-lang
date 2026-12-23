@@ -4237,6 +4237,13 @@ fn show(x) = print(x)
 fn show(x: a) where ToString a = print(x)   # accepted
 ```
 
+The suggested variable is never one the signature already writes, so `x: a` beside `y: a`
+is not offered.  A variable inside an unannotated parameter's inferred type cannot be named
+by annotating the parameter; the diagnostic asks for the type to be written out and gives the
+constraint as an example, keeping the names the signature already gives its variables and
+naming a constructor short of its arguments as such (`where Applicative (Result e)`, not
+`where Applicative e`).
+
 **An instance method is held to the same rule, with two remedies.**  A method
 that generalizes a type variable of its own and needs a dictionary for it is
 rejected, exactly as the equivalent `fn` would be.  The remedies: constrain the

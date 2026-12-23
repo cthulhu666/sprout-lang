@@ -14355,7 +14355,7 @@ fn uncovered_generalized_vars(constraints: List ast.TypeConstraint,
     list_diff(types.ftv(unifier.apply_subst(s2, inst_type)), env_ftv),
     constraints_covered_ftv(constraints, prog_to_fresh, s2))
 
-fn fn_dict_coverage_msg(name: String, params: List ast.Param,
+fn fn_dict_coverage_msg(name: String, params: List ast.Param, ret_type_maybe: Maybe ast.TypeExpr,
                         constraints: List ast.TypeConstraint, prog_to_fresh: Dict String types.Type,
                         s2: Dict String types.Type, inst_type: types.Type, env_ftv: List String,
                         typed_body: typed_ast.TypedExpr,
@@ -14374,7 +14374,10 @@ fn fn_dict_coverage_msg(name: String, params: List ast.Param,
                    ++ "` to its signature")
     | Nothing ->
         match unann_uncovered_dict(name, params, s2, uncovered, typed_body, env) with
-        | Just (p, cls, whole) -> Just(unann_param_dict_msg(name, p, cls, whole))
+        | Just (p, cls, slot, subject) ->
+            let used = signature_type_vars(params, ret_type_maybe, constraints)
+            in Just(unann_param_dict_msg(name, p, cls, slot, unifier.apply_subst(s2, subject), used,
+                                         source_name_rename(used, prog_to_fresh, s2, dict_empty()), env))
         | Nothing ->
             match uncovered_dict_subject(typed_body, s2, uncovered, env) with
             | Just (cls, _) ->
@@ -14387,40 +14390,97 @@ fn fn_dict_coverage_msg(name: String, params: List ast.Param,
             | Nothing -> Nothing
 
 # The first unannotated parameter whose inferred type carries an uncovered dictionary, with the
-# class that needs it and whether the parameter's WHOLE type is the variable. Its variable has no
-# source name — an unannotated slot is typed with a placeholder (unann_param_var) that
-# collect_param_type_vars skips — so named_uncovered_dict never sees it, and without this the
-# parameter fell through to the "appears in no parameter" message, which is false. The
+# class that needs it, the parameter's inferred type and the type the dictionary is for. Its
+# variable has no source name — an unannotated slot is typed with a placeholder (unann_param_var)
+# that collect_param_type_vars skips — so named_uncovered_dict never sees it, and without this
+# the parameter fell through to the "appears in no parameter" message, which is false. The
 # placeholder is never printed: the message names the parameter, since annotating it is what
 # creates a variable a `where` clause can constrain. Instance methods take their parameter types
 # from the class signature, so an unannotated one there already carries a source name.
 fn unann_uncovered_dict(owner: String, params: List ast.Param, s2: Dict String types.Type,
                         uncovered: List String, body: typed_ast.TypedExpr,
-                        env: Dict String types.Scheme) -> Maybe (String, String, Bool) =
+                        env: Dict String types.Scheme) -> Maybe (String, String, types.Type, types.Type) =
   match params with
   | [] -> Nothing
   | [ast.Param pname Nothing _ | rest] ->
       let slot = unifier.apply_subst(s2, types.TVar(types.tyvar_id(unann_param_var(owner, pname))))
       in
         match uncovered_dict_subject(body, s2, list_common(types.ftv(slot), uncovered), env) with
-        | Just (cls, _) -> Just((pname, string.after_last_dot(cls), is_type_var(slot)))
+        | Just (cls, subject) -> Just((pname, string.after_last_dot(cls), slot, subject))
         | Nothing -> unann_uncovered_dict(owner, rest, s2, uncovered, body, env)
   | [_ | rest] -> unann_uncovered_dict(owner, rest, s2, uncovered, body, env)
+
+# Every type variable the signature already writes. Advice that introduces a variable must pick a
+# name outside this set: `x: a` beside `y: a` would tie the two parameters together.
+fn signature_type_vars(params: List ast.Param, ret_type_maybe: Maybe ast.TypeExpr,
+                       constraints: List ast.TypeConstraint) -> List String =
+  let with_params = collect_param_type_vars(params, Nil)
+      with_ret = match ret_type_maybe with
+                 | Nothing -> with_params
+                 | Just te -> collect_te_vars(te, with_params)
+  in list_fold(constraint_type_vars, with_ret, constraints)
+
+fn constraint_type_vars(acc: List String, c: ast.TypeConstraint) -> List String =
+  match c with
+  | ast.TypeConstraint _ args -> collect_te_vars_list(args, acc)
+
+# The first of `a`, `b`, ... `z`, `a1`, `b1`, ... that is not in `used`.
+fn fresh_type_var_name(used: List String) -> String = fresh_in_round(0, used)
+
+fn fresh_in_round(round: Int, used: List String) -> String =
+  let suffix = if round == 0 then "" else int_to_string(round)
+      Just name = find_map(\l -> if list_member(l ++ suffix, used) then Nothing else Just(l ++ suffix),
+                           ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+                            "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"])
+        else fresh_in_round(round + 1, used)
+  in name
+
+# A name for every variable in `vs`: the one the signature gives it when `acc` already has it,
+# else a fresh one, none repeated and none in `used`.
+fn fresh_rename(vs: List String, used: List String, acc: Dict String String) -> Dict String String =
+  match vs with
+  | [] -> acc
+  | [v | rest] ->
+      if dict_member(v, acc) then fresh_rename(rest, used, acc)
+      else
+        let name = fresh_type_var_name(used)
+        in fresh_rename(rest, Cons(name, used), dict_set(v, name, acc))
 
 # Mirrors the wording of resolve.unann_remedy, which says the same of a forwarded context. A
 # bare variable annotates the whole slot; a variable inside a compound type cannot, since that
 # would fix the whole type to the variable, so the type has to be written out.
-fn unann_param_dict_msg(name: String, param: String, cls: String, whole: Bool) -> String =
+#
+# A variable the advice introduces gets a fresh name (fresh_type_var_name), never the
+# placeholder's and never one the signature uses. One the signature already names keeps that name
+# (`known`, from source_name_rename): the return type's `e` is the `e` the written-out parameter
+# type has to use. Inside a compound type the user picks the rest, so the constraint is offered as
+# an example; a constructor short of its arguments (`Result e`) is the subject itself, as in
+# constraint_advice, since `where Applicative e` would not compile.
+fn unann_param_dict_msg(name: String, param: String, cls: String, slot: types.Type,
+                        subject: types.Type, used: List String, known: Dict String String,
+                        env: Dict String types.Scheme) -> String =
   let head = "`" ++ name ++ "` needs " ++ a_or_an(cls) ++ " " ++ cls ++ " instance for "
   in
-    if whole then
-      head ++ "the type of parameter `" ++ param ++ "`, which has no annotation, so no call site"
-        ++ " can supply the instance — annotate it with a type variable (`" ++ param ++ ": a`) and"
-        ++ " add `where " ++ cls ++ " a`, or with the concrete type you mean"
+    if is_type_var(slot) then
+      let fresh = fresh_type_var_name(used)
+      in head ++ "the type of parameter `" ++ param ++ "`, which has no annotation, so no call site"
+           ++ " can supply the instance — annotate it with a type variable (`" ++ param ++ ": "
+           ++ fresh ++ "`) and add `where " ++ cls ++ " " ++ fresh
+           ++ "`, or with the concrete type you mean"
     else
       head ++ "a type variable inside parameter `" ++ param ++ "`'s type, which has no annotation,"
         ++ " so no call site can supply the instance — write that type out, naming the variable,"
-        ++ " and add a `where " ++ cls ++ "` constraint on it"
+        ++ " and add a constraint on it, for example `where "
+        ++ unann_constraint_example(cls, subject, fresh_rename(types.ftv(subject), used, known), env)
+        ++ "`"
+
+fn unann_constraint_example(cls: String, subject: types.Type, rename: Dict String String,
+                            env: Dict String types.Scheme) -> String =
+  if leaves_arguments(subject, 0, env) then cls ++ " (" ++ types.type_to_string_named(rename, subject) ++ ")"
+  else
+    match types.ftv(subject) with
+    | [v | _] -> cls ++ " " ++ dict_get_or(v, "a", rename)
+    | [] -> cls
 
 # The instance-method twin of fn_dict_coverage_msg. The detection is identical — a variable the
 # body needs a dictionary for, that the method generalizes and nothing covers — but the remedy
@@ -14834,7 +14894,7 @@ fn check_fn_body(
           # body_env, not env: a parameter or self-binding that shadows a global constrained
           # function resolves here to its own constraint-free scheme, so the walk attributes
           # nothing to it. `fn pass_through(f: a -> String, x: a) = f(x)` calls a parameter.
-          match fn_dict_coverage_msg(name, params, constraints, prog_to_fresh, s2, inst_type,
+          match fn_dict_coverage_msg(name, params, ret_type_maybe, constraints, prog_to_fresh, s2, inst_type,
                                      env_ftv, typed_body, body_env) with
           | Just msg -> FnBodyErr(fn_pos, msg)
           | Nothing ->

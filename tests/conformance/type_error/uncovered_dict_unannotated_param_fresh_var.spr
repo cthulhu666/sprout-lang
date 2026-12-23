@@ -1,0 +1,12 @@
+# The uncovered dictionary on an unannotated parameter, in a signature that already writes `a`.
+#
+# The advice introduces a type variable for `x`. Suggesting `x: a` here would tie `x` to `y` and
+# to the result, so the name has to be one the signature does not use.
+module main
+
+fn label(x: a) -> String where ToString a = to_string(x)
+
+fn tagged(x, y: a) -> a = if label(x) == "" then y else y
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(tagged(1, 2))

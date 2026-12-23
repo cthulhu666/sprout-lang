@@ -1,0 +1,12 @@
+# The uncovered dictionary inside an unannotated parameter, where the instance is for a
+# constructor short of its arguments.
+#
+# `traverse` needs `Applicative (Result e)`; the variable inside `f`'s inferred type is the
+# error type `e`. `where Applicative e` would not compile, so the advice names the constructor,
+# as the named-variable diagnostic does (uncovered_dict_constructor_subject).
+module main
+
+fn try_map(f: a -> Result e b, xs: List a) -> Result e (List b)
+    where Applicative (Result e) = traverse(f, xs)
+
+fn main() -> Unit !{IO} = print(try_map(\n -> Ok(n + 1), [1, 2]))
