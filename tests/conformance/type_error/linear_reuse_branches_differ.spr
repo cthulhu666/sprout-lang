@@ -1,0 +1,17 @@
+module main
+
+# As linear_use_after_branches_differ, for a second use up: neither the call nor the
+# place is known.
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+fn other(f: consuming File) -> Int = match f with | File n -> n
+
+fn go(b: Bool, f: File) -> Int =
+  do
+    let a = if b then release(f) else other(f)
+    a + release(f)
+
+fn main() -> Unit !{IO} =
+  print(to_string(go(true, File(1))))

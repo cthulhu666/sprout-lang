@@ -156,7 +156,7 @@ private helpers in `task.sprout`; the public `with_timeout` signature is unchang
   on non-parametric types (`File`, `Pos`, `Wrap`, `Color`), leaving parametric `type linear Task a` (a
   phantom `a`) unverified. A throwaway spike drove three files through `--phase check` on the stage-1
   checker: a parametric `Task a` value used **once is accepted** (0 errors), used **twice is rejected**
-  (`'t' is used up twice`), and **never used is rejected** (`'t' is never used up`) — identical to the
+  (`'t' used more than once`), and **never used is rejected** (`'t' is never used`) — identical to the
   non-parametric control. The reuse/leak errors *firing on the parametric type* prove enforcement
   engages (not a silent skip), and `head_type_name` strips the `TApp` to `Task`, so `@linear:Task`
   matches regardless of the type argument. **No M4.1 gap; the type-declaration layer is not a blocker.**

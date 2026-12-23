@@ -1,0 +1,17 @@
+module main
+
+# Both branches used `f` up with a call to `release`, at different places: the call is
+# named, the position is not.
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+fn peek(f: borrowing File) -> Int = 0
+
+fn go(b: Bool, f: File) -> Int =
+  do
+    let a = if b then release(f) else release(f)
+    a + peek(f)
+
+fn main() -> Unit !{IO} =
+  print(to_string(go(true, File(1))))

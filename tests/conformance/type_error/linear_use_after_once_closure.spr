@@ -1,0 +1,18 @@
+module main
+
+# `never` takes a `once` closure and may not run it, so no call is known to have used
+# `f` up: the message gives the position only, never the inner `release`.
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+fn peek(f: borrowing File) -> Int = 0
+fn never(work: once Unit -> Int) -> Int = 0
+
+fn go(f: File) -> Int =
+  do
+    let a = never(\_ -> release(f))
+    a + peek(f)
+
+fn main() -> Unit !{IO} =
+  print(to_string(go(File(1))))

@@ -399,7 +399,7 @@ reserved with      `with` after `try` is reserved. For a record update on the va
 unknown t          the existing ambiguity error.
 last-step try      this `try` is the last step of its block: the block ends here anyway, so
                    `try` does nothing. Write the expression without `try`.
-consume after try  linear value 'f' is consumed after a `try` in this block; …  (§9 Q7)
+consume after try  linear value 'f' is used up after a `try` in this block; …  (§9 Q7)
 effectful let      this `let` runs an effect. Bind it with `<-` in a `do` block.  (step 5)
 pure <-            this has no effect. Write `let x = …`.                  (step 3)
 discarded failure  this drops a `Result` failure in silence. Write `try e` to pass it on,
