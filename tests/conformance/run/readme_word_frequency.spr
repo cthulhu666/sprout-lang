@@ -1,0 +1,11 @@
+# README.md quotes this fixture and must change with it.
+import stdlib.string as string
+import stdlib.list (frequencies)
+
+fn main() -> Unit !{IO} =
+  "To be, or not to be, that is the question"
+    |> string.to_lower_ascii
+    |> string.replace_all(",", "")
+    |> string.words
+    |> frequencies
+    |> print
