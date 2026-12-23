@@ -17,6 +17,6 @@ fn main() -> Unit !{IO} =
     | log(msg) ->
         do
           old <- ref_read(seen)
-          ref_write(seen, old ++ [msg])
+          ref_write(seen, Cons(msg, old))
     logged <- ref_read(seen)
-    print(logged)
+    print(list_reverse(logged))

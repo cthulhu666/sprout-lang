@@ -1439,6 +1439,11 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   migration (`--use-ir-codegen`, `IR_XFAIL`, "direct codegen") and 9 cite the deleted
   `codegen.sprout`. A reader trusts a header to say what the suite guards. Fix: rewrite or drop
   the stale claims.
+- [ ] `P3` **README snippets can drift from their conformance fixtures.** README code blocks are
+  copied into fixtures (`run/readme_word_frequency`, `run/readme_effects_log`,
+  `check_ok/readme_hello_server`, `type_error/readme_linear_never_closed`), but no gate checks
+  that the README text and the fixture stay identical, so a README edit drifts while CI stays
+  green. Fix: a gate that extracts the fenced blocks and diffs them against the fixtures.
 - [ ] `P2` **Examples are compiled but not run.** Every `examples/` file compiles in a gate, but
   only the five `run-example-canary` examples run. Wrong-output bugs (a negative `Cents` rendered
   wrongly, a `nan%` accuracy on a missing dataset) passed every gate. Fix: golden stdout for the
