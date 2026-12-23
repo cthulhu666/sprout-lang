@@ -155,7 +155,7 @@ by-value struct makes the call target-specific:
 
 - `Target` is a parsed (arch, OS) pair. `ir_pipeline` gains `compile_program_streaming_for(target:
   Maybe Target, prog)`; the existing `compile_program_streaming(prog)` is it with `Nothing`, so
-  its ~25 test callers do not change. The batch path takes the same parameter.
+  its 17 callers (15 in `tests/`) do not change. The batch path takes the same parameter.
 - Who supplies it: `compile_driver --target <triple>`; `sprout build`/`run`; the REPL and the
   analysis service (`analysis_service_driver.link_eval` already runs clang) ask
   `clang -print-target-triple` once per session; `just test-file` and the struct recipes.
@@ -177,7 +177,19 @@ then `setTargetTriple`, in clang 22 `CodeGenAction.cpp`), and emitted IR is comp
 paths, some with `-Wno-override-module`, some rewriting the triple (`instrument_ll.sh`). A header
 check cannot cover them. Instead a module with a classified struct call references one marker
 symbol per ABI, `@__sprout_abi_sysv_x86_64`, `@__sprout_abi_aapcs64`, `@__sprout_abi_aapcs64_apple`,
-`@__sprout_abi_win_x64` or `@__sprout_abi_win_arm64`, through `@llvm.used`. The runtime defines
+`@__sprout_abi_win_x64` or `@__sprout_abi_win_arm64`, through a used internal global:
+
+```llvm
+@__sprout_abi_sysv_x86_64 = external global i8
+@__sprout_abi_ref = internal global ptr @__sprout_abi_sysv_x86_64
+@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section "llvm.metadata"
+```
+
+The pointer's relocation is what leaves an undefined symbol in the object. Naming the marker in
+`@llvm.used` directly does not: compiled `-c -O2`, `nm` shows no undefined marker for
+`x86_64-unknown-linux-gnu` or `x86_64-pc-windows-msvc`, only for `arm64-apple-macosx`. With the
+indirection all three show `U __sprout_abi_sysv_x86_64`, and a macOS host link without the
+marker fails, `-dead_strip` included. The runtime defines
 exactly one, chosen by `#if` on the compiler's predefined macros. IR classified for one target and
 linked for another fails to link, naming the ABI, on every path that links the runtime. This is a
 runtime addition (five `const char` data symbols, one compiled in), not a callable builtin;
@@ -260,9 +272,13 @@ later optimisation, taken only if the measurement (§6.1) asks for it.
   `ptr byval([N x i8]) align A`; `Indirect` passes the pointer; `RetDirect` stores the returned
   value into the result slot; `RetSret` passes it first as `ptr sret([N x i8]) align A`. Scalar
   positions convert as #923 does. The `declare` has the same types and attributes.
-- **No datalayout dependence.** The module has no `target datalayout`, so every slot access uses
-  a byte-offset `getelementptr i8` and an explicit `align`, as the `stdlib.foreign` ops do
-  (`mem_store_int`). No struct-typed `getelementptr` is emitted.
+- **Datalayout.** The module has no `target datalayout`; clang applies the target's at link
+  time. Field accesses do not depend on it: every slot access uses a byte-offset
+  `getelementptr i8` and an explicit `align`, as the `stdlib.foreign` ops do (`mem_store_int`),
+  and no struct-typed `getelementptr` is emitted. Coerced loads and the `RetDirect` store do: a
+  typed load or store of `{i64, i32}` moves its target alloc size (16 bytes on x86-64), not the
+  struct's 12. The slot-size rule (§4.5) is computed in Sprout from the same ABI rules and must
+  match that alloc size; premise 3's tests check it on the required job and on macOS.
 - **SROA is checked, not assumed.** Slots are addressed through `inttoptr` of the `ptrtoint`, as
   every `IRLoad`/`IRStore` is (`mem_addr_ir`). The acceptance check of §6.1's measurement is no
   `alloca` left in the `-O2` IR of a `DirectSplit` call; if one is, the slot ops address the
@@ -284,7 +300,9 @@ later optimisation, taken only if the measurement (§6.1) asks for it.
 (`x86_64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`,
 `arm64-apple-macosx`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`): C prototypes compiled
 by `clang --target=<t> -S -emit-llvm`, against the same prototypes declared in Sprout and
-compiled with `--target <t>`. The fixture has struct shapes (all-integer of sizes 1–24, HFAs of
+compiled with `--target <t> --declare-all-externs`. The flag keeps today's DCE rule for the gate's
+build only (every extern a root, as the scalar mode already relies on), so fixtures are declared
+and classified without being called. The fixture has struct shapes (all-integer of sizes 1–24, HFAs of
 1–5 floats and doubles, mixed, nested, pointer-only of 8 and 16 bytes, the three `webgpu.h`
 structs) and register-exhaustion prototypes (six integers then an 8-byte struct; five integers
 then 16 bytes; seven doubles then two doubles; an `sret` result with six integers; seven integers
@@ -322,7 +340,8 @@ differs from Apple only in `alignstack`, which the text gate compares.
    job; aarch64 3- and 12-byte structs, argument and result.
 4. A slot is allocated once per activation, not per loop iteration. Test: a self-TCO loop of
    10^6 struct calls in a 1 MiB green task.
-5. IR classified for one target is never linked for another (§4.3 mismatch guard). Test: link a
+5. IR classified for one target is never linked for another (§4.3 mismatch guard). Tests: `nm`
+   shows the undefined marker in objects for all six triples (needs no sysroot); link a
    SysV-classified module for `aarch64` and expect the missing-symbol error.
 6. The seed and golden IR stay neutral. Test: `verify-bootstrap-fixed-point` and
    `ir-golden-diff`, unchanged.
@@ -388,7 +407,9 @@ launcher and the REPL supply.
 
 1. `extern type`: parse, format, check, layout. Any reference to a struct extern (call or value)
    is an `Err` in `ast_to_ir`, and no struct extern is declared, so no record handle reaches C.
-2. Target plumbing, the classifier for all five ABIs, declares for struct externs, the gate's
+2. Target plumbing; a struct extern's declaration stops being a DCE root (`dce.sprout` roots
+   every `TExternFnDecl` today), with the import-only test of §8, before any struct extern is
+   declared; the classifier for all five ABIs, declares for struct externs, the gate's
    struct mode and the mismatch guard. References still rejected.
 3. Shims, `IRCSlot`, `IRCCall`, lowering; references now resolve to the shim; e2e tests; the
    measurement.
