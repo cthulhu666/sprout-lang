@@ -546,7 +546,7 @@ fn arg_binding(p: source.SourcePos, b: (String, typed_ast.TypedExpr)) ->
 # parameter, and a split of `a` rewrites those reads to the field's own variable, which a let of
 # the read (`let p = a.v`) would hide as a bare use. Moving it after a later argument is safe: a read
 # of an owned linear record is a use, so the same call cannot also consume it (the checker rejects
-# `mk(h.n, total(step(h)))`: "linear value 'h' is used more than once"); a borrowed one cannot be
+# `mk(h.n, total(step(h)))`: "linear value 'h' is used up twice"); a borrowed one cannot be
 # consumed; a non-linear record is immutable.
 fn is_field_read(e: typed_ast.TypedExpr) -> Bool =
   match e with

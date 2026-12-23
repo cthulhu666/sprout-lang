@@ -1,1 +1,1 @@
-linear value 'b' is never used: its type `main.B` contains the linear type `main.Res` (linear values must be used exactly once)
+linear value 'b' is never used up: its type `main.B` contains the linear type `main.Res` (a linear value must be used exactly once)

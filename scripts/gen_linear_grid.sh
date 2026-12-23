@@ -148,7 +148,7 @@ EOF
 # ── body: a declaration's own `where linear a` ────────────────────────────────
 body_cells() { # suffix hdr value show
   local s="$1" h="$2" v="$3" show="$4"
-  rej "$h" "body${s}__copy" "is used more than once" <<EOF
+  rej "$h" "body${s}__copy" "is used up twice" <<EOF
 fn g(x: a) -> (a, a) where linear a = (x, x)
 
 fn main() -> Unit !{IO} = match g($v) with | (p, q) -> print(int_to_string($show(p) + $show(q)))
@@ -239,7 +239,7 @@ annsib_cells _nolin "$HDR_N" 1 ''
 # ── unannsib: unannotated sibling handed the bounded variable ─────────────────
 unannsib_cells() { # suffix hdr value show
   local s="$1" h="$2" v="$3" show="$4"
-  rej "$h" "unannsib${s}__copy" "is used more than once" <<EOF
+  rej "$h" "unannsib${s}__copy" "is used up twice" <<EOF
 fn ping(x: a, n: Int) -> (a, a) where linear a = pong(x, n)
 
 fn pong(y, n: Int) = if n > 0 then ping(y, n - 1) else (y, y)
@@ -456,7 +456,7 @@ instb_cells() { # suffix hdr value type eat-body
   local s="$1" h="$2" v="$3" ty="$4" eat="$5" jv
   # `Just` applied as fmt writes it: spaced before a call, not before a literal.
   if [[ "$v" == *"("* ]]; then jv="Just ($v)"; else jv="Just($v)"; fi
-  rej "$h" "instb${s}__copy" "is used more than once" <<EOF
+  rej "$h" "instb${s}__copy" "is used up twice" <<EOF
 class Dup2 t
   fn dup2(x: t) -> (t, t)
 
@@ -574,7 +574,7 @@ EOF
 # ── mbound: a class method's own variable with `where linear a` ───────────────
 mbound_cells() { # suffix hdr value show
   local s="$1" h="$2" v="$3" show="$4"
-  rej "$h" "mbound${s}__copy" "is used more than once" <<EOF
+  rej "$h" "mbound${s}__copy" "is used up twice" <<EOF
 class K t
   fn m(s: t, x: a) -> (a, a) where linear a
 
@@ -665,7 +665,7 @@ fn main() -> Unit !{IO} = print(int_to_string(close(g(L(1)))))
 EOF
 
 # ── ctor: a constructor stores its argument; containment tracks the holder ────
-rej "$HDR_L" ctor__copy "is used more than once" <<'EOF'
+rej "$HDR_L" ctor__copy "is used up twice" <<'EOF'
 type Box a = Box a
 
 fn eat(b: Box L) -> Int = match b with | Box l -> close(l)
@@ -723,7 +723,7 @@ type Boxed = | exists a. Boxed a where linear a, Taker a
 fn unbox(b: Boxed) -> Int = match b with | Boxed x -> take(x)
 '
 UNPACKED='`Boxed`'"'"'s `a` is linear under its `where linear a`'
-rej "$HDR_L" exist__copy "is used more than once" <<EOF
+rej "$HDR_L" exist__copy "is used up twice" <<EOF
 $EXB
 fn main() -> Unit !{IO} =
   do
@@ -759,14 +759,14 @@ rej "$HDR_L" exist__pass 'takes `b` as a value it may copy or drop, and `main.Bo
 $EXB
 fn main() -> Unit !{IO} = match dup(Boxed (L(1))) with | (p, q) -> print(int_to_string(unbox(p) + unbox(q)))
 EOF
-rej "$HDR_L" exist__nonlinear_copy "is used more than once" <<EOF
+rej "$HDR_L" exist__nonlinear_copy "is used up twice" <<EOF
 $EXB
 fn main() -> Unit !{IO} =
   do
     let b = Boxed(1)
     print(int_to_string(unbox(b) + unbox(b)))
 EOF
-rej "$HDR_L" exist__unpack_copy "is used more than once" <<EOF
+rej "$HDR_L" exist__unpack_copy "is used up twice" <<EOF
 $EXB
 fn twice(b: Boxed) -> Int = match b with | Boxed x -> take(x) + take(x)
 
@@ -795,7 +795,7 @@ fn viabox(b: Boxed) -> Int = match b with | Boxed x -> take(Box(x))
 
 fn main() -> Unit !{IO} = print(int_to_string(viabox(Boxed (L(1)))))
 EOF
-rej "$HDR_L" exist__let_unpack_copy "is used more than once" <<EOF
+rej "$HDR_L" exist__let_unpack_copy "is used up twice" <<EOF
 $EXB
 let k: Int = match Boxed(L(1)) with | Boxed x -> take(x) + take(x)
 

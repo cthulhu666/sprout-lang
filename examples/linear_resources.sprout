@@ -16,7 +16,7 @@ import stdlib.task (Scope, TimeoutResult, Completed, Expired, task_spawn, with_s
 # A `linear` value must be consumed exactly once: passed to a `consuming`
 # parameter, which takes ownership. For a Journal that is `close_journal`, the
 # release. Opening a Journal and never closing it is a compile error: "linear
-# value 'j' is never used".
+# value 'j' is never used up".
 
 type linear Journal = Journal(Ref (List String))
 

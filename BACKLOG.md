@@ -2452,11 +2452,6 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   user wrote `linvec.new`, and a bare `new` names no one function once modules use short names.
   The message is built in `resolve.sprout` and `infer.sprout` from the bare name; print it as the
   call site wrote it.
-- [ ] `P3` **"never used" for a linear value that is only borrowed.** `let v = linvec.new(5, "x")
-  in linvec.length(v)` reports "linear value 'v' is never used", but `v` is used: `length` borrows
-  it, and nothing consumes it. The wording sends a reader looking for a typo.
-  `linear_check.leak_msg` has one message for both; when the binder was borrowed, say "borrowed but
-  never consumed".
 
 ### Native REPL & Analysis Service
 
