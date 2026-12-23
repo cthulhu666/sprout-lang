@@ -2205,9 +2205,9 @@ deferral happened, not for current behaviour. Still open:
   minimal, generic helpers preferred.
 - [ ] `P3` **Several `with` clauses on one `handle`.** Handling two effects today needs nested
   `handle`s with a parenthesised operand, and `with Log, Config` is a parse error that does not
-  say why. Proposal (shelved): `handle e with L1 … with L2 …`, desugared to nesting in the parser,
-  as Effekt's `try { … } with A { … } with B { … }`. Design and prior art:
-  `docs/handle-multi-with-v0.md`.
+  say why. Proposal (shelved): `handle e with L1 … with L2 …`, desugared to nested `handle`s,
+  close to Effekt's `try { … } with A { … } with B { … }`. Design, prior art and the layout-pass
+  work: `docs/handle-multi-with-v0.md`.
 
 ### Self-hosting follow-ups
 
