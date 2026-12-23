@@ -47,10 +47,12 @@ import stdlib.string as string
 # a linear lambda parameter and a linear binding captured by a lambda body
 # (higher-order linearity, M4.4 — a closure may run 0..n times).
 
-# A consumed linear binding: its name, where it was consumed, and the callee it was
-# passed to when that call used it up (a bare variable at a consuming argument slot).
-# The callee only words a diagnostic.
-export type LinUse (..) = LinUse String source.SourcePos (Maybe String)
+# A consumed linear binding: its name, where it was consumed, the callee it was passed
+# to when that call used it up (a bare variable at a consuming argument slot), and
+# whether the position names THE place it was used up. The last two only word a
+# diagnostic, and a message never names a call or a place it is not sure of: a use-up
+# on two branches that disagree keeps the position for the error but not for the text.
+export type LinUse (..) = LinUse String source.SourcePos (Maybe String) Bool
 
 # A binder carrying a linear obligation: its name, and the type that gives it one.
 # The type travels with the name because under containment they differ — `xs` is
@@ -85,19 +87,39 @@ export type LinCheck (..) =
 
 fn luse_name(u: LinUse) -> String =
   match u with
-  | LinUse n _ _ -> n
+  | LinUse n _ _ _ -> n
 
 fn luse_pos(u: LinUse) -> source.SourcePos =
   match u with
-  | LinUse _ p _ -> p
+  | LinUse _ p _ _ -> p
 
 fn luse_cause(u: LinUse) -> Maybe String =
   match u with
-  | LinUse _ _ c -> c
+  | LinUse _ _ c _ -> c
+
+fn luse_exact(u: LinUse) -> Bool =
+  match u with
+  | LinUse _ _ _ e -> e
 
 fn luse_with_cause(callee: String, u: LinUse) -> LinUse =
   match u with
-  | LinUse n p _ -> LinUse(n, p, Just(callee))
+  | LinUse n p _ e -> LinUse(n, p, Just(callee), e)
+
+# A use that left a closure: whatever call inside it used the value up, it is the
+# closure that took it, and the closure may never run.
+fn luse_without_cause(u: LinUse) -> LinUse =
+  match u with
+  | LinUse n p _ e -> LinUse(n, p, Nothing, e)
+
+# The same value used up on two alternative paths. Keep what both paths say; where they
+# disagree the text says nothing, while the position stays one of them for the error.
+fn luse_merge(u: LinUse, v: LinUse) -> LinUse =
+  LinUse(luse_name(u), luse_pos(u),
+         if luse_cause(u) == luse_cause(v) then luse_cause(u) else Nothing,
+         luse_exact(u) && luse_exact(v) && same_pos(luse_pos(u), luse_pos(v)))
+
+fn same_pos(p: source.SourcePos, q: source.SourcePos) -> Bool =
+  p.line == q.line && p.column == q.column
 
 # The earliest use in `us` of `name`: what a later use or reuse is reported against.
 fn luse_named(name: String, us: List LinUse) -> Maybe LinUse =
@@ -291,20 +313,34 @@ fn fn_type_tail(t: types.Type) -> types.Type =
 
 # --- borrow-vs-consume composition (M4.5) ---
 
-# Diagnostics say a value is "used up", not "consumed": the word a newcomer can read
-# without knowing the checker's vocabulary. A use-up that was a call names the callee as
-# the call site wrote it, so the reader knows what took the value (Swift's SE-0390 words
-# its move diagnostic the same way). The position is the earlier use's.
+# Diagnostics say a value is "used up", not "consumed", the word a newcomer can read
+# without knowing the checker's vocabulary. A use-up that was a call names the callee, so
+# the reader knows what took the value. Swift's wording differs: it says "consumed", and
+# SE-0390's examples name the cause ("x consumed by call to `consume`"); DiagnosticsSIL.def
+# also has notes naming the callee in some cases ("consumed here by call to consuming
+# method %0"). The position is the earlier use's. A message never names a call or a place
+# it is not sure of, so each clause is left out when the earlier use does not carry it.
 fn reuse_msg(name: String, earlier: Maybe LinUse) -> String =
-  "linear value '" ++ name ++ "' is used up twice: " ++ already_used_up(earlier)
+  "linear value '" ++ name ++ "' is used up twice" ++ already_used_up(earlier)
 
 fn already_used_up(earlier: Maybe LinUse) -> String =
+  match (earlier_cause(earlier), earlier_pos(earlier)) with
+  | (Nothing, Nothing) -> ""
+  | (Just callee, at) -> ": the call to `" ++ callee ++ "` already used it up" ++ at_text(at)
+  | (Nothing, at) -> ": it was already used up" ++ at_text(at)
+
+fn earlier_cause(earlier: Maybe LinUse) -> Maybe String =
+  and_then(luse_cause, earlier)
+
+fn earlier_pos(earlier: Maybe LinUse) -> Maybe source.SourcePos =
   match earlier with
-  | Nothing -> "it was already used up"
-  | Just u ->
-      match luse_cause(u) with
-      | Just callee -> "the call to `" ++ callee ++ "` already used it up at " ++ pos_text(luse_pos(u))
-      | Nothing -> "it was already used up at " ++ pos_text(luse_pos(u))
+  | Just u -> if luse_exact(u) then Just(luse_pos(u)) else Nothing
+  | Nothing -> Nothing
+
+fn at_text(at: Maybe source.SourcePos) -> String =
+  match at with
+  | Just p -> " at " ++ pos_text(p)
+  | Nothing -> ""
 
 fn pos_text(p: source.SourcePos) -> String =
   int_to_string(p.line) ++ ":" ++ int_to_string(p.column)
@@ -364,7 +400,7 @@ fn diverge_msg(name: String) -> String =
 # A `try`'s match diverges when the code after it consumes what its failure
 # path does not.
 fn after_try_msg(name: String) -> String =
-  "linear value '" ++ name ++ "' is consumed after a `try` in this block; the `try` can pass a failure on, so the consume would be skipped and the value leaked — consume it before the `try`, or handle the failure with `let..else`"
+  "linear value '" ++ name ++ "' is used up after a `try` in this block; the `try` can pass a failure on, so the use-up would be skipped and the value leaked — use it up before the `try`, or handle the failure with `let..else`"
 
 # The env key inference sets for each `try` in a declaration, at the position of
 # the `match` it becomes.
@@ -382,18 +418,16 @@ fn diverge_err(name: String, at: source.SourcePos, try_pos: Maybe source.SourceP
   | Nothing -> LinErr(at, diverge_msg(name))
 
 fn after_fallible_msg(name: String) -> String =
-  "linear value '" ++ name ++ "' is consumed after a fallible bind in this block; the bind can short-circuit, so the consume would be skipped and the value leaked — consume it before the first `<-`, or branch with `match`"
+  "linear value '" ++ name ++ "' is used up after a fallible bind in this block; the bind can short-circuit, so the use-up would be skipped and the value leaked — use it up before the first `<-`, or branch with `match`"
 
 fn after_consume_msg(name: String, earlier: Maybe LinUse) -> String =
   "linear value '" ++ name ++ "' is used after " ++ used_it_up(earlier)
+    ++ at_text(earlier_pos(earlier))
 
 fn used_it_up(earlier: Maybe LinUse) -> String =
-  match earlier with
+  match earlier_cause(earlier) with
+  | Just callee -> "the call to `" ++ callee ++ "` used it up"
   | Nothing -> "it was used up"
-  | Just u ->
-      match luse_cause(u) with
-      | Just callee -> "the call to `" ++ callee ++ "` used it up at " ++ pos_text(luse_pos(u))
-      | Nothing -> "it was used up at " ++ pos_text(luse_pos(u))
 
 fn consumed_borrow_msg(name: String) -> String =
   "'" ++ name ++ "' is a borrowing parameter and cannot be consumed; take it `consuming` if this function should release it"
@@ -660,7 +694,15 @@ fn alt_converge_rev(ac: List LinUse, ab: List LinUse, bc: List LinUse, bb: List 
   match first_missing(luse_remove_all(at_most, bc), ac) with
   | Just n -> diverge_err(n, at, try_pos)
   | Nothing ->
-      LinOk(list_append(ac, luse_remove_all(list_map(luse_name, ac), bc)), list_append(ab, bb))
+      LinOk(list_append(list_map(merged_with(bc, _), ac),
+                        luse_remove_all(list_map(luse_name, ac), bc)),
+            list_append(ab, bb))
+
+# A name used up on both paths is one use for the later code, worded from both.
+fn merged_with(other: List LinUse, u: LinUse) -> LinUse =
+  match luse_named(luse_name(u), other) with
+  | Just v -> luse_merge(u, v)
+  | Nothing -> u
 
 # --- the linear bindings in scope, split by mode ---
 #
@@ -727,7 +769,7 @@ fn lin_consumed(e: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
   | typed_ast.TGetField base f fty fp -> lin_getfield(base, f, fty, fp, sc, env)
   | typed_ast.TUnary _ inner _ _ -> lin_consumed(inner, sc, env)
   | typed_ast.TTuple items _ _ -> seq_list(items, sc, env)
-  | typed_ast.TCall callee args _ _ -> lin_call(callee, args, sc, env)
+  | typed_ast.TCall callee args _ p -> lin_call(callee, args, p, sc, env)
   | typed_ast.TBinary _ l r _ _ -> seq_list(Cons(l, Cons(r, Nil)), sc, env)
   | typed_ast.TRange lo hi _ _ -> seq_list(Cons(lo, Cons(hi, Nil)), sc, env)
   | typed_ast.TRecord _ fields _ _ -> seq_list(list_map(typed_ast.field_value, fields), sc, env)
@@ -786,7 +828,7 @@ fn handle_branch_param(prm: (String, types.Type)) -> ast.Param =
 # here. A function-typed binding is never itself linear, so walking one as an
 # ordinary reference records nothing.
 fn lin_var(name: String, p: source.SourcePos, sc: LinScope) -> LinRes =
-  if scope_is_linear(name, sc) then LinOk(Cons (LinUse(name, p, Nothing), Nil), Nil)
+  if scope_is_linear(name, sc) then LinOk(Cons (LinUse(name, p, Nothing, true), Nil), Nil)
   else LinOk(Nil, Nil)
 
 # A use in a READING position — the base of a field access, or a match scrutinee.
@@ -871,7 +913,7 @@ fn lin_read(e: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
 
 fn lin_read_var(name: String, p: source.SourcePos, sc: LinScope,
                 e: typed_ast.TypedExpr, env: LinEnv) -> LinRes =
-  if scope_is_borrowed(name, sc) then LinOk(Nil, Cons (LinUse(name, p, Nothing), Nil))
+  if scope_is_borrowed(name, sc) then LinOk(Nil, Cons (LinUse(name, p, Nothing, true), Nil))
   else lin_consumed(e, sc, env)
 
 # --- calls: classify each argument position by the callee's declared modes ---
@@ -912,30 +954,36 @@ fn drop_leading_dicts(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExp
       | typed_ast.TDict _ _ _ _ -> drop_leading_dicts(rest)
       | _ -> args
 
-fn lin_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
+fn lin_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, call_pos: source.SourcePos,
             sc: LinScope, env: LinEnv) -> LinRes =
   match lin_consumed(callee, sc, env) with
   | LinErr p m -> LinErr(p, m)
   | LinOk cc cb ->
       lin_call_args(drop_leading_dicts(args), typed_ast.typed_expr_type(callee),
-                    callee_label(callee), cc, cb, Nil, sc, env)
+                    callee_label(callee, call_pos, env), cc, cb, Nil, sc, env)
 
-# The callee, for a diagnostic that names the call. A callee that is not a name (a
-# lambda, a call's result) has none.
-fn callee_label(callee: typed_ast.TypedExpr) -> Maybe String =
+# The callee, for a diagnostic that names the call. Only a call the author wrote has one.
+# A written call's callee ends before its `(`, and the call is positioned at the `(`; a call
+# the compiler builds (an operator's method, a derived method, `|>`/`>>` plumbing, a list
+# literal's cons) gives its callee the position of the call. So equal positions mark a
+# synthesised call, whose callee name the author never wrote. A callee that is not a name
+# (a lambda, a call's result) has none either.
+fn callee_label(callee: typed_ast.TypedExpr, call_pos: source.SourcePos, env: LinEnv) -> Maybe String =
   match callee with
-  | typed_ast.TVar name _ _ -> Just(call_label(name))
+  | typed_ast.TVar name _ p ->
+      if same_pos(p, call_pos) then Nothing else Just(call_label(env.module, name))
   | _ -> Nothing
 
 # The bundler has already replaced what the author wrote (`net.close`) with the
 # canonical `stdlib.net.close`, and nothing past it keeps the original. So print what
-# the author most likely wrote: the last module segment and the name, and the bare
-# name for the entry module `main`, which a program never qualifies.
-fn call_label(name: String) -> String =
+# the author most likely wrote: the bare name for a function of the module being
+# checked, else the last module segment and the name. A by-name import (`close(conn)`
+# after `import stdlib.net (close)`) still prints `net.close`.
+fn call_label(module: String, name: String) -> String =
   match string.rsplit_once(".", name) with
   | Nothing -> name
   | Just (module_path, base) ->
-      if module_path == "main" then base
+      if module_path == module then base
       else string.substring_after_last(".", module_path) ++ "." ++ base
 
 # A borrow held for the whole call: one a literal lambda at a `local` slot captures, or a
@@ -1115,7 +1163,9 @@ fn borrow_params_removed(bad: Maybe LinUse, bc: List LinUse, bb: List LinUse,
 fn lin_once_captures(res: LinRes, p: source.SourcePos) -> LinRes =
   match res with
   | LinErr ep m -> LinErr(ep, m)
-  | LinOk bc bb -> lin_once_no_borrows(bc, luse_remove_all(list_map(luse_name, bc), bb), p)
+  | LinOk bc bb ->
+      lin_once_no_borrows(list_map(luse_without_cause, bc),
+                          luse_remove_all(list_map(luse_name, bc), bb), p)
 
 fn lin_once_no_borrows(bc: List LinUse, bb: List LinUse, p: source.SourcePos) -> LinRes =
   match bb with
@@ -1147,7 +1197,7 @@ fn lin_local_moves(bc: List LinUse, bb: List LinUse, moves_ok: Bool, origin: Lam
                    p: source.SourcePos) -> LinRes =
   match bc with
   | [u | _] ->
-      if moves_ok then LinOk(bc, bb)
+      if moves_ok then LinOk(list_map(luse_without_cause, bc), bb)
       else LinErr(p, local_move_msg_for(origin, luse_name(u)))
   | Nil -> LinOk(bc, bb)
 
@@ -1172,7 +1222,7 @@ fn lin_borrow_arg(a: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
 # is now rejected at its declaration: check_let_linear.)
 fn lin_borrow_var(name: String, p: source.SourcePos, sc: LinScope,
                   a: typed_ast.TypedExpr, env: LinEnv) -> LinRes =
-  if scope_is_linear(name, sc) then LinOk(Nil, Cons (LinUse(name, p, Nothing), Nil))
+  if scope_is_linear(name, sc) then LinOk(Nil, Cons (LinUse(name, p, Nothing, true), Nil))
   else lin_consumed(a, sc, env)
 
 fn lin_nonvar_borrow(a: typed_ast.TypedExpr, sc: LinScope, env: LinEnv) -> LinRes =
@@ -1766,17 +1816,24 @@ export type LinTables (..) = (holds: Set String, phantom: Dict String (List Int)
 # What a gate's containment queries read: its env, the program's tables, and the
 # `@linear:` suffixes of that env. `lin_holds` takes the last two; the walk that finds
 # a diagnostic's witness takes `env`.
-export type LinEnv (..) = (env: Dict String types.Scheme, lin: LinTables, marked: Set String)
+# `module` is the module of the declaration being checked: a diagnostic names a function of
+# that module bare.
+export type LinEnv (..) = (env: Dict String types.Scheme, lin: LinTables, marked: Set String,
+                           module: String)
 
 # `marked` is read from `env` once, so build one `LinEnv` per gate.
 export fn make_lin_env(env: Dict String types.Scheme, lin: LinTables) -> LinEnv =
-  LinEnv(env = env, lin = lin, marked = lin_marked(env))
+  LinEnv(env = env, lin = lin, marked = lin_marked(env), module = "")
+
+# `env` for a declaration of `module`.
+export fn in_module(module: String, env: LinEnv) -> LinEnv =
+  LinEnv(env = env.env, lin = env.lin, marked = env.marked, module = module)
 
 # Marks `name` linear. The env entry and the `marked` name go in together, so the
 # walk and `lin_holds` keep giving one answer.
 export fn mark_linear(name: String, env: LinEnv) -> LinEnv =
   LinEnv(env = dict_set(types.linear_marker_key(name), types.presence_marker, env.env),
-         lin = env.lin, marked = set_insert(name, env.marked))
+         lin = env.lin, marked = set_insert(name, env.marked), module = env.module)
 
 # Build it from an env with no scoped marks: a mark would put its name in `holds`.
 # `phantom` comes from the `@phantom:` markers, which exist in every program, and a
@@ -1913,7 +1970,7 @@ fn lin_tuple_holds(items: List types.Type, lin: LinTables, marked: Set String) -
     || any(lin_holds(_, lin, marked), items)
 
 let discarded_value_msg: String =
-  "this step discards a linear value (linear values must be used exactly once); bind its result with `<-` or `let` and consume the binding"
+  "this step discards a linear value" ++ leak_rule ++ "; bind its result with `<-` or `let` and consume the binding"
 
 # A bare reference (`do { x; 0 }`) needs its own wording: `x` IS referenced
 # exactly once, so telling the author to "bind its result" describes a rule the

@@ -32,7 +32,7 @@ A linear value wrapped in *anything* is silently dropped. Measured 2026-08-26 ag
 
 | shape | result |
 |---|---|
-| `let r = Res(1) in 7` | **rejected** — `linear value 'r' is never used up` |
+| `let r = Res(1) in 7` | **rejected** — `linear value 'r' is never used` |
 | `let xs = [Res(1)] in 7` | accepted, full IR emitted |
 | `let p = (Res(1), 2) in 7` | accepted, full IR emitted |
 | `let m = Just(Res(1)) in 7` | accepted, full IR emitted |
@@ -196,7 +196,7 @@ rules all start firing on containers, not just the leak rule — measured on the
 ```
 let xs = [Res(1)]
 in consume_list(xs) + consume_list(xs)
-→ 10:38: ERROR: linear value 'xs' is used up twice: the call to `consume_list` already used it up at …
+→ 10:38: ERROR: linear value 'xs' is used more than once
 ```
 
 That is correct under linear semantics (a list of resources cannot be consumed twice) and it is
@@ -207,11 +207,11 @@ in it.
 
 ## 8. Error-message impact
 
-Option 1 reuses the existing leak wording unchanged — as printed today:
+Option 1 reuses the existing wording unchanged — measured on the probe binary:
 
 ```
-7:6: ERROR: check: linear value 'xs' is never used up (a linear value must be used exactly once)
-9:6: ERROR: check: linear value 'b' is never used up (a linear value must be used exactly once)
+7:6: ERROR: check: linear value 'xs' is never used (linear values must be used exactly once)
+9:6: ERROR: check: linear value 'b' is never used (linear values must be used exactly once)
 ```
 
 That is accurate but thin: `xs : List Res` is not itself a linear value, and a reader who has
@@ -260,8 +260,8 @@ Source reverted afterwards.
 Confirmed effective on all four rows, with the user-ADT row included:
 
 ```
-7:6: ERROR: check: linear value 'xs' is never used up …    # let xs = [Res(1)]
-9:6: ERROR: check: linear value 'b' is never used up …     # let b  = Box(Res(1))
+7:6: ERROR: check: linear value 'xs' is never used …    # let xs = [Res(1)]
+9:6: ERROR: check: linear value 'b' is never used …     # let b  = Box(Res(1))
 ```
 
 Both controls behave, so the rule discriminates rather than blanket-rejecting containers:
@@ -270,7 +270,7 @@ Both controls behave, so the rule discriminates rather than blanket-rejecting co
 |---|---|---|
 | `let xs = [Res(1)] in 7` | rejected, *never used* | leak caught |
 | `let xs = [Res(1)] in consume_list(xs)` | **compiles**, 266 `define` blocks | single use still legal |
-| `let xs = [Res(1)] in consume_list(xs) + consume_list(xs)` | rejected, *used up twice* | reuse caught |
+| `let xs = [Res(1)] in consume_list(xs) + consume_list(xs)` | rejected, *used more than once* | reuse caught |
 
 ### 10.1 Corpus results
 
@@ -352,7 +352,7 @@ diagnostic then asserted something false, on the already-shipped `let` path:
 ```
 type Handle a = | Handle Int
 let h = make()      # h : Handle File
-→ ERROR: 'h' is never used up: its type `Handle File` contains the linear type `File`
+→ ERROR: 'h' is never used: its type `Handle File` contains the linear type `File`
 ```
 
 `Handle File` contains no `File`. This was a live bug in Option 1 as landed; the parameter swap

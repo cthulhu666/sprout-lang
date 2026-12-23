@@ -1,0 +1,17 @@
+module app
+
+# `release` is in the module being checked, so the message calls it `release`, not
+# `app.release`.
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+fn peek(f: borrowing File) -> Int = 0
+
+fn go(f: File) -> Int =
+  do
+    let a = release(f)
+    a + peek(f)
+
+fn main() -> Unit !{IO} =
+  print(to_string(go(File(1))))

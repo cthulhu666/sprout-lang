@@ -418,7 +418,7 @@ Every claim below was checked against the compiler.
 `Chan Res` (with `type linear Res`) *appears* linear:
 
 ```
-ERROR: check: linear value 'ch' is used up twice: it was already used up at …
+ERROR: check: linear value 'ch' is used more than once
 ```
 
 but the cause is the **effectful do-bind fallback**, not propagation. *Superseded:* an effect
@@ -441,9 +441,9 @@ Evidence it is not propagation:
 
 | probe | result |
 |---|---|
-| send a linear value, then use it again | **rejected** — "used up twice" |
-| send the same linear value twice | **rejected** — "used up twice" |
-| `Got r ->` and drop `r` without consuming | **rejected** — "is never used up" |
+| send a linear value, then use it again | **rejected** — "used more than once" |
+| send the same linear value twice | **rejected** — "used more than once" |
+| `Got r ->` and drop `r` without consuming | **rejected** — "is never used" |
 | full round trip: send 3, worker loop receives and consumes 3 | **compiles and runs** (prints 42) |
 
 So `chan_send` transfers ownership and the receiver inherits the exactly-once obligation. This is

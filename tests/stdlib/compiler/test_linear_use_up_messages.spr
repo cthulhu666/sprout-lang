@@ -1,0 +1,95 @@
+module main
+import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.string as string
+import testsupport.envvar as envvar
+
+# The exact text of the linear checker's "used up" diagnostics. The type_error fixtures match
+# a substring, so they cannot tell "is used up twice" from "is used up twice: ...": these
+# compare the whole message. The rule they pin: a message never names a call or a place it
+# is not sure of.
+
+fn first_msg(result: compiler.CompileResult) -> String =
+  match result with
+  | compiler.CompileOk _ -> "<compiled>"
+  | compiler.CompileFail diags ->
+      match diags with
+      | Nil -> "<no diagnostic>"
+      | [d | _] -> diag_msg(d)
+
+fn diag_msg(d: compiler.Diagnostic) -> String =
+  match d with
+  | compiler.DiagError _ msg -> msg
+  | compiler.DiagWarning _ msg -> msg
+
+let header: String = string.join("\n", [
+  "module main",
+  "type linear File = File Int",
+  "fn release(f: consuming File) -> Int = match f with | File n -> n",
+  "fn other(f: consuming File) -> Int = match f with | File n -> n",
+  "fn peek(f: borrowing File) -> Int = 0",
+  "fn never(work: once Unit -> Int) -> Int = 0",
+  "type linear Tok deriving (Eq) = Tok Int",
+  ""])
+
+fn check(state: TestState, root: String, name: String, body: List String, want: String) -> Unit !{IO} =
+  do
+    r <- compiler.compile_source_with_root(header ++ string.join("\n", body) ++ "\n", source.StdlibRoot(root))
+    assert_true(state, name ++ ": " ++ first_msg(r), first_msg(r) == "check: " ++ want)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    match envvar.read("SPROUT_STDLIB_ROOT") with
+    | Nothing -> ()
+    | Just root ->
+        do
+          # The header is 7 lines, so the first body line is line 8.
+          check(state, root, "a call used it up: named, with its place",
+            ["fn go(f: File) -> Int =",
+             "  do",
+             "    let a = release(f)",
+             "    a + peek(f)"],
+            "linear value 'f' is used after the call to `release` used it up at 10:21")
+          check(state, root, "a let used it up: the place only",
+            ["fn go(f: File) -> Int =",
+             "  do",
+             "    let g = f",
+             "    let n = peek(f)",
+             "    release(g) + n"],
+            "linear value 'f' is used after it was used up at 10:13")
+          check(state, root, "a derived `==` is no call the author wrote",
+            ["fn same(a: Tok) -> Bool = a == a"],
+            "linear value 'a' is used up twice: it was already used up at 8:27")
+          check(state, root, "a call inside a `once` closure used nothing up: the place only",
+            ["fn go(f: File) -> Int =",
+             "  do",
+             "    let a = never(\\_ -> release(f))",
+             "    a + peek(f)"],
+            "linear value 'f' is used after it was used up at 10:33")
+          check(state, root, "branches that use up by different calls say nothing but the fact",
+            ["fn go(b: Bool, f: File) -> Int =",
+             "  do",
+             "    let a = if b then release(f) else other(f)",
+             "    a + peek(f)"],
+            "linear value 'f' is used after it was used up")
+          check(state, root, "branches that use up by one call at two places name the call only",
+            ["fn go(b: Bool, f: File) -> Int =",
+             "  do",
+             "    let a = if b then release(f) else release(f)",
+             "    a + peek(f)"],
+            "linear value 'f' is used after the call to `release` used it up")
+          check(state, root, "a second use up after differing branches: no clause at all",
+            ["fn go(b: Bool, f: File) -> Int =",
+             "  do",
+             "    let a = if b then release(f) else other(f)",
+             "    a + release(f)"],
+            "linear value 'f' is used up twice")
+          check(state, root, "a second use up after one call at two places names the call only",
+            ["fn go(b: Bool, f: File) -> Int =",
+             "  do",
+             "    let a = if b then release(f) else release(f)",
+             "    a + release(f)"],
+            "linear value 'f' is used up twice: the call to `release` already used it up")
+    summary(state)

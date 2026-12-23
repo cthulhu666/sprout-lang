@@ -32,7 +32,8 @@ checked on every control-flow path. A pattern binds each name at most once (§5.
 `(a, a)` cannot name one of two linear values and drop the other.
 
 *Non-normative:* diagnostics call a consumed value "used up", and name the call that
-used it up when there is one (``the call to `net.close` used it up at 8:19``).
+used it up when the author wrote one and the diagnostic is sure which (``the call to
+`net.close` used it up at 8:19``). Where it is not sure, it says only that the value was used up.
 
 *Non-normative:* an owned linear value has no other reference, so an implementation may reuse
 the memory of a consumed linear cell for a value of the same type it builds next. Reuse is not

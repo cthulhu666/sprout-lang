@@ -14109,13 +14109,19 @@ type InstanceHead = (bounds: List String, owner: String, module: String)
 
 let no_instance_head: InstanceHead = InstanceHead(bounds = Nil, owner = "", module = "")
 
+# The module of a canonical `module.name`; empty for a bare name.
+fn module_of_name(name: String) -> String =
+  match string.rsplit_once(".", name) with
+  | Just (module_path, _) -> module_path
+  | Nothing -> ""
+
 # A declaration's linearity checks, deferred to its binding group's boundary: its
 # own `where linear` variables, the bound obligations its body parked, and what the
 # linear walk reads. `owner` is the declaration as a diagnostic names it; `head` is
 # an instance method's instance, no_instance_head for a function. `unpacks` holds
 # what this declaration's patterns unpacked, `modes` the arrow pairs it deferred:
 # check_fn_body and check_instance_method start a body with none, so they are its own.
-type LinearGate = (owner: String, bounds: List String, head: InstanceHead,
+type LinearGate = (owner: String, module: String, bounds: List String, head: InstanceHead,
                    prog_to_fresh: Dict String types.Type,
                    obligations: List unifier.BoundObligation, unpacks: List unifier.Unpack,
                    modes: List (types.Type, types.Type),
@@ -14128,7 +14134,8 @@ type LinearGate = (owner: String, bounds: List String, head: InstanceHead,
 # The linear walk goes first: its diagnostics name what the user wrote, such as a
 # comprehension's generator, where the bound's would name `list_fold`.
 fn linear_gate_error(g: LinearGate, s2: Dict String types.Type, marks: List unifier.BoundMark) -> Maybe(source.SourcePos, String) =
-  let bound_env = linear_check.make_lin_env(with_unpack_types(g.unpacks, with_bound_marks(marks, g.env)), g.lin)
+  let bound_env = linear_check.in_module(g.module,
+        linear_check.make_lin_env(with_unpack_types(g.unpacks, with_bound_marks(marks, g.env)), g.lin))
   in match fn_linear_gate(g.params, g.ret_te, s2, g.inst_type, g.typed_body, g.fn_pos, bound_env) with
      | linear_check.LinFail pos msg -> Just((pos, msg))
      | linear_check.LinPass -> bound_obligation_error(g.obligations, s2, bound_env, marks)
@@ -14713,7 +14720,7 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
                    s1: Dict String types.Type, let_pos: source.SourcePos, env: GlobalEnv,
                    bound_env: linear_check.LinEnv, env_ftv: List String,
                    eff_subst: Dict String types.Effect, vt: variance.VarianceTable) -> TypedDeclResult =
-  match letdecl_linear_gate(name, s1, typed_expr, let_pos, bound_env) with
+  match letdecl_linear_gate(name, s1, typed_expr, let_pos, linear_check.in_module(module_of_name(name), bound_env)) with
   | linear_check.LinFail lp lm -> TypedDeclErr(lp, lm)
   | linear_check.LinPass ->
       # Sibling of the FnDecl escape check, and a backstop behind check_arm_escape
@@ -14907,7 +14914,7 @@ fn check_fn_body(
             # M4.2: consume-exactly-once for linear-typed bindings, checked by
             # group_linear_error once the binding group's types are final. Gated so a
             # linear-free program skips the check and its substitution copy.
-            let gate = LinearGate(owner = string.after_last_dot(name), bounds = bounds, head = no_instance_head,
+            let gate = LinearGate(owner = string.after_last_dot(name), module = module_of_name(name), bounds = bounds, head = no_instance_head,
                                   prog_to_fresh = prog_to_fresh, obligations = obligations, unpacks = unpacks,
                                   modes = unifier.deferred_modes(s2),
                                   params = params, ret_te = ret_type_maybe, inst_type = inst_type,
@@ -15742,7 +15749,7 @@ fn instance_method_checked(
               let typed_read = rows_read(handles, read_row, typed_body)
               finish_instance_method(name, label, params, ret_maybe, eff_maybe, body_env, s2, inst_type,
                 typed_read, env, inst_constraints, method_constraints,
-                LinearGate(owner = label_text(label), bounds = bounds, head = head, prog_to_fresh = prog_to_fresh,
+                LinearGate(owner = label_text(label), module = head.module, bounds = bounds, head = head, prog_to_fresh = prog_to_fresh,
                            obligations = obligations, unpacks = unpacks, modes = unifier.deferred_modes(s2),
                            params = params, ret_te = ret_maybe, inst_type = inst_type, typed_body = typed_body,
                            fn_pos = typed_ast.typed_expr_pos(typed_body), env = with_try_markers(tries, env),
