@@ -1,0 +1,22 @@
+# README.md quotes this fixture and must change with it.
+effect Log
+  fn log(msg: String) -> Unit
+
+fn review(amounts: List Int) -> Unit !{Log} =
+  list_each(\a -> if a > 100 then log(`${a} needs approval`) else (), amounts)
+
+fn main() -> Unit !{IO} =
+  do
+    # Run it with logs printed...
+    handle review([40, 250, 900]) with Log
+    | log(msg) -> print("audit: " ++ msg)
+
+    # ...or with logs collected, as a test would.
+    seen <- ref_new([])
+    handle review([40, 250, 900]) with Log
+    | log(msg) ->
+        do
+          old <- ref_read(seen)
+          ref_write(seen, old ++ [msg])
+    logged <- ref_read(seen)
+    print(logged)

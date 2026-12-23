@@ -1,0 +1,11 @@
+# README.md quotes this fixture and must change with it.
+import stdlib.http_server (HttpRequest, HttpServerResponse, serve, ok, request_path)
+import stdlib.net (listen_local, tcp_error_message)
+
+fn hello(req: HttpRequest) -> HttpServerResponse =
+  ok(`Hello from ${request_path(req)}`)
+
+fn main() -> Unit !{IO} =
+  match listen_local(8080) with
+  | Ok listener -> serve(listener, hello)
+  | Err e -> panic(tcp_error_message(e))

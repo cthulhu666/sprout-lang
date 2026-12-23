@@ -5,12 +5,75 @@
 [![CI](https://github.com/cthulhu666/sprout-lang/actions/workflows/ci.yml/badge.svg)](https://github.com/cthulhu666/sprout-lang/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](./LICENSE)
 
-A statically typed, functional-first programming language aimed at strong safety
-with beginner-friendly ergonomics. Sprout compiles to native binaries via LLVM, and
-its compiler is written in Sprout.
+A statically typed functional language that compiles to native binaries. Its compiler checks
+more than types: which functions may do IO, that every connection is closed exactly once, and
+that every case is handled. The compiler is written in Sprout.
 
 > **Status: v0.** [`docs/spec-v0.md`](./docs/spec-v0.md) is normative; a feature it
 > does not specify may still change.
+
+## A taste
+
+**Pipes.** Count the words in a line:
+
+```sprout
+import stdlib.string as string
+import stdlib.list (frequencies)
+
+fn main() -> Unit !{IO} =
+  "To be, or not to be, that is the question"
+    |> string.to_lower_ascii
+    |> string.replace_all(",", "")
+    |> string.words
+    |> frequencies
+    |> print
+```
+
+```
+{be: 2, is: 1, not: 1, or: 1, question: 1, that: 1, the: 1, to: 2}
+```
+
+**A web server.** `hello` has no `!{IO}`, so the compiler guarantees it cannot touch the disk
+or the network.
+
+```sprout
+import stdlib.http_server (HttpRequest, HttpServerResponse, serve, ok, request_path)
+import stdlib.net (listen_local, tcp_error_message)
+
+fn hello(req: HttpRequest) -> HttpServerResponse =
+  ok(`Hello from ${request_path(req)}`)
+
+fn main() -> Unit !{IO} =
+  match listen_local(8080) with
+  | Ok listener -> serve(listener, hello)
+  | Err e -> panic(tcp_error_message(e))
+```
+
+```
+$ curl localhost:8080/sprout
+Hello from /sprout
+```
+
+**Use after close, caught at compile time.**
+
+```sprout
+import stdlib.net as net
+
+fn main() -> Unit !{IO} =
+  match net.connect("example.com", 80) with
+  | Err e -> print(net.tcp_error_message(e))
+  | Ok conn ->
+      do
+        net.close(conn)
+        net.write_all_utf8(conn, "hello")
+        print("sent")
+```
+
+```
+9:28: ERROR: check: linear value 'conn' is used after the call to `net.close` used it up at 8:19
+```
+
+Forgetting the `net.close` entirely is a compile error too.
 
 ## Why Sprout
 
@@ -25,32 +88,42 @@ its compiler is written in Sprout.
 - **Native and small.** One binary per program, a small C runtime with a GC, and green
   tasks for concurrency. No VM.
 
-## A taste
-
-Read a value, clean and validate it, then respond — with `|>` pipelines and the
-two safety idioms `Maybe` (might be absent) and `Result` (might be invalid):
+## Effects you define
 
 ```sprout
-module main
-import stdlib.string
-import stdlib.env as env
+effect Log
+  fn log(msg: String) -> Unit
 
-fn check(name: String) -> Result String String =
-  if string.length(name) > 0 then Ok(name) else Err("empty name")
-
-fn greet(r: Result String String) -> String =
-  match r with
-  | Ok name -> `Hello, ${name}`
-  | Err e   -> `skipped: ${e}`
+fn review(amounts: List Int) -> Unit !{Log} =
+  list_each(\a -> if a > 100 then log(`${a} needs approval`) else (), amounts)
 
 fn main() -> Unit !{IO} =
-  match env.get("USER") with
-  | Ok (Just raw) -> raw |> string.trim |> check |> greet |> print
-  | Ok Nothing     -> print("no USER set")
-  | Err _          -> print("USER is not valid UTF-8")
+  do
+    # Run it with logs printed...
+    handle review([40, 250, 900]) with Log
+    | log(msg) -> print("audit: " ++ msg)
+
+    # ...or with logs collected, as a test would.
+    seen <- ref_new([])
+    handle review([40, 250, 900]) with Log
+    | log(msg) ->
+        do
+          old <- ref_read(seen)
+          ref_write(seen, old ++ [msg])
+    logged <- ref_read(seen)
+    print(logged)
 ```
 
-Running with `USER="  Ada  "` prints `Hello, Ada`.
+```
+audit: 250 needs approval
+audit: 900 needs approval
+[250 needs approval, 900 needs approval]
+```
+
+`review` can log and do nothing else: `!{Log}` is in its type. The caller decides what a log
+does, so there is no mock and no global logger. See
+[`examples/effect_handlers.sprout`](./examples/effect_handlers.sprout) and
+[`docs/effect-handlers-v0.md`](./docs/effect-handlers-v0.md).
 
 ## The language
 
