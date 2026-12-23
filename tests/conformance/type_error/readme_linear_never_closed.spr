@@ -1,0 +1,10 @@
+# README.md quotes this fixture and must change with it.
+import stdlib.net as net
+
+fn main() -> Unit !{IO} =
+  match net.connect("example.com", 80) with
+  | Err e -> print(net.tcp_error_message(e))
+  | Ok conn ->
+      do
+        net.write_all_utf8(conn, "hello")
+        print("sent")
