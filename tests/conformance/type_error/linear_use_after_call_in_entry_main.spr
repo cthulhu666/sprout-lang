@@ -1,0 +1,14 @@
+module app
+
+# The entry file's `main` belongs to the module `app`, so a call to `app.release` from it
+# is named `release`, the same as from any other function.
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+
+fn main() -> Unit !{IO} =
+  do
+    let f = File(1)
+    let a = release(f)
+    print(to_string(a + release(f)))
