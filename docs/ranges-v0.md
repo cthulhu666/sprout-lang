@@ -679,12 +679,7 @@ reviewer of this document does not have to cross-reference to see what was notic
    formatter emits the tight `a..b` on both sides. Was the one finding here that grew teeth — the
    formatter rewrote the working spaced form into the broken one, so "compiles" and "fmt-clean"
    were unsatisfiable together for that spelling.
-1. **`regex_find_range` puts a half-open span in an inclusive-range type.** POSIX `rm_eo` is
-   exclusive, and `stdlib/regex.sprout:53-55` slices the suffix starting *at* `end` — treating it as
-   exclusive, contrary to every other `IntRange` operation. Currently dormant: `match_from_range`
-   (`:32`) projects both fields into a `Match` ADT before anything could misread them. It becomes
-   actively misleading once `range_count` means "elements in a closed interval".
-1. **The negative-literal shift rejection has no conformance fixture**, because no conformance
+2. **The negative-literal shift rejection has no conformance fixture**, because no conformance
    category covers an `ast_to_ir`-phase rejection. This is the gap §7 declines to reproduce.
 
 Deliberately **not** filed: there is no `range_map`, and none should be added until a caller asks
