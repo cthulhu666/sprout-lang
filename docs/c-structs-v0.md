@@ -1,6 +1,6 @@
 # C structs v0: `extern type` and by-value structs at the `extern fn` boundary
 
-Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2 next.** Issue: #925. Siblings: #923 (C scalars, landed,
+Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B next.** Issue: #925. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #926 (C
 calling Sprout, parked until this lands; notes on the issue).
 
@@ -153,9 +153,13 @@ The compiler emits target-neutral IR today (`ir_lowering.ir_header` writes
 `target triple = "unknown-unknown-unknown"`), and clang picks the target at link time. A
 by-value struct makes the call target-specific:
 
-- `Target` is a parsed (arch, OS) pair. `ir_pipeline` gains `compile_program_streaming_for(target:
-  Maybe Target, prog)`; the existing `compile_program_streaming(prog)` is it with `Nothing`, so
-  its 17 callers (15 in `tests/`) do not change. The batch path takes the same parameter.
+- `Target` is a parsed (arch, OS) pair; the driver's argument is a `TargetArg` (`NoTarget`,
+  `UnknownTarget raw` or `KnownTarget`), so an unreadable triple survives to the error that names it.
+  `ir_pipeline` gains `compile_program_streaming_for(target, externs, prog)`, where `externs` says
+  whether every extern is a DCE root (`--declare-all-externs`); the existing
+  `compile_program_streaming(prog)` is it with `NoTarget`, so its 17 callers (15 in `tests/`) do not
+  change. The batch path, `ast_to_ir.translate_program_for`, takes the target the same way. It lands
+  in `ProgEnv.target`.
 - Who supplies it: `compile_driver --target <triple>`; `sprout build`/`run`; the REPL and the
   analysis service (`analysis_service_driver.link_eval` already runs clang) ask
   `clang -print-target-triple` once per session; `just test-file` and the struct recipes.
@@ -414,8 +418,15 @@ launcher and the REPL supply.
    every `TExternFnDecl` today), with the import-only test of §8, before any struct extern is
    declared; the classifier for all five ABIs, declares for struct externs, the gate's
    struct mode and the mismatch guard. References still rejected.
+   - 2A, landed: `target.sprout`, `--target` and `--declare-all-externs` on `compile_driver`,
+     `ProgEnv.target`, the launcher and `just test-file` supplying the target, struct externs not
+     DCE roots (`dce.ExternRoots`), the import-only test (`just test-target-flags`). Emitted IR is
+     byte-identical for every existing program.
+   - 2B: the classifier, declares, the marker symbols, the gate's struct mode, the missing-target
+     error.
 3. Shims, `IRCSlot`, `IRCCall`, lowering; references now resolve to the shim; e2e tests; the
-   measurement.
+   measurement. The REPL (`sproutd`) and the analysis service supply the target here: until a
+   shim exists no path there can classify a struct call, so 2A leaves them on `NoTarget`.
 4. By pointer: read and write a whole `extern type` at an offset, and size, alignment and offset
    queries. Surface designed in that stage.
 

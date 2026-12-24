@@ -1,0 +1,8 @@
+module main
+import ffiprobe.lib (twice)
+
+# Imports a binding module and never calls its struct extern, so it needs no target
+# (docs/c-structs-v0.md §4.3, §8). `with_struct` and `without_struct` hold two versions of
+# `ffiprobe.lib`; the IR must be the same for both.
+fn main() -> Unit !{IO} =
+  print(int_to_string(twice(21)))

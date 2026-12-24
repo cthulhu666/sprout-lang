@@ -634,6 +634,17 @@ argument would be a record handle where C expects a struct. Stage 3 of `docs/c-s
 replaces the errors with a marshalling shim. The extern-type rules (`c_layout.check_decls`) run in
 `checker.typecheck_enforced`, on bundled declarations, because they compare canonical names.
 
+`dce.elim_unreachable` does not root a struct extern: it is kept only when live code names it
+(`dce.ExternRoots`, `ScalarExterns`), so a binding module's unused struct externs cost nothing.
+`--declare-all-externs` is `AllExterns`, today's rule of every extern a root, for the ABI gate.
+
+The target (`stdlib/compiler/target.sprout`: `Target`, `TargetArg`, `abi_of`, `abi_marker`)
+comes from the driver's `--target <triple>` and rides in `ProgEnv.target`, through
+`ir_pipeline.compile_program_streaming_for` (`compile_program_streaming` is it with `NoTarget`) and
+`ast_to_ir.new_prog_env_for`. Nothing reads it before stage 2B of `docs/c-structs-v0.md`: the
+classifier needs it only for a struct call, and `infer` never sees one. `just test-target-flags`
+holds both flags and the import-only case.
+
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 
 Design + status: `docs/scalar-replacement-v0.md` (Appendix B, LANDED). Distinct from the
@@ -801,7 +812,8 @@ On by default; `SPROUT_OPT_OFF=spec` turns it off.
 ## A function is live only if some `TVar` names it
 
 `dce.elim_unreachable` (`stdlib/compiler/dce.sprout`) drops every declaration the
-entry point cannot reach, and it runs on **every** emitted program — it is what
+entry point cannot reach (every `extern fn` is a root, except a struct extern: see "Extern calls
+convert per C class"), and it runs on **every** emitted program — it is what
 keeps a six-line `module main` at 170 lines instead of 12,992. Its notion of an
 edge is exactly one thing: a `typed_ast.TVar` naming the callee.
 

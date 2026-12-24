@@ -1,0 +1,85 @@
+module main
+import stdlib.test (check_eq, run_suite)
+import stdlib.compiler.target as target
+
+# The target the compiler is told to emit for (docs/c-structs-v0.md §4.3): a parsed (arch, OS)
+# pair, never a string compared against a spelling. The accepted triples are the ones clang
+# prints on the five ABIs of stage 2, including the version suffixes macOS adds.
+
+fn arch_name(a: target.Arch) -> String =
+  match a with
+  | target.X86_64 -> "x86_64"
+  | target.Aarch64 -> "aarch64"
+
+fn os_name(o: target.Os) -> String =
+  match o with
+  | target.Linux -> "linux"
+  | target.Darwin -> "darwin"
+  | target.Windows -> "windows"
+
+fn abi_name(a: target.Abi) -> String =
+  match a with
+  | target.SysvX86_64 -> "sysv"
+  | target.Aapcs64 -> "aapcs64"
+  | target.Aapcs64Apple -> "aapcs64-apple"
+  | target.WinX64 -> "win-x64"
+  | target.WinArm64 -> "win-arm64"
+
+fn parsed(raw: String) -> String =
+  match target.parse_triple(raw) with
+  | Nothing -> "none"
+  | Just t -> arch_name(t.arch) ++ "/" ++ os_name(t.os)
+
+# The ABI of an accepted triple, or "none".
+fn abi_of_triple(raw: String) -> String =
+  match target.parse_triple(raw) with
+  | Nothing -> "none"
+  | Just t -> abi_name(target.abi_of(t))
+
+fn arg_name(a: target.TargetArg) -> String =
+  match a with
+  | target.NoTarget -> "no target"
+  | target.UnknownTarget raw -> "unknown " ++ raw
+  | target.KnownTarget t -> "known " ++ arch_name(t.arch) ++ "/" ++ os_name(t.os)
+
+fn main() -> Unit !{IO} =
+  run_suite("target", [
+    check_eq("arm64-apple-darwin24.6.0", parsed("arm64-apple-darwin24.6.0"), "aarch64/darwin"),
+    check_eq("arm64-apple-macosx15.0.0", parsed("arm64-apple-macosx15.0.0"), "aarch64/darwin"),
+    check_eq("x86_64-apple-darwin", parsed("x86_64-apple-darwin"), "x86_64/darwin"),
+    check_eq("x86_64-pc-linux-gnu", parsed("x86_64-pc-linux-gnu"), "x86_64/linux"),
+    check_eq("aarch64-linux-gnu", parsed("aarch64-linux-gnu"), "aarch64/linux"),
+    check_eq("aarch64-unknown-linux-gnu", parsed("aarch64-unknown-linux-gnu"), "aarch64/linux"),
+    check_eq("x86_64-pc-windows-msvc", parsed("x86_64-pc-windows-msvc"), "x86_64/windows"),
+    check_eq("aarch64-pc-windows-msvc", parsed("aarch64-pc-windows-msvc"), "aarch64/windows"),
+    check_eq("amd64 is x86_64", parsed("amd64-pc-linux-gnu"), "x86_64/linux"),
+    check_eq("x86_64-apple-macosx", parsed("x86_64-apple-macosx11.0.0"), "x86_64/darwin"),
+    check_eq("x86_64-unknown-linux-musl", parsed("x86_64-unknown-linux-musl"), "x86_64/linux"),
+
+    check_eq("riscv64 is not a target", parsed("riscv64-unknown-linux-gnu"), "none"),
+    check_eq("freebsd is not a target", parsed("x86_64-unknown-freebsd"), "none"),
+    check_eq("wasm32 is not a target", parsed("wasm32-unknown-unknown"), "none"),
+    check_eq("the empty string is not a target", parsed(""), "none"),
+    check_eq("garbage is not a target", parsed("garbage"), "none"),
+    check_eq("an arch with no OS is not a target", parsed("x86_64"), "none"),
+    check_eq("an OS spelling must start a component", parsed("x86_64-pc-xlinux-gnu"), "none"),
+
+    check_eq("x86_64 Linux is SysV", abi_of_triple("x86_64-pc-linux-gnu"), "sysv"),
+    check_eq("x86_64 Darwin is SysV", abi_of_triple("x86_64-apple-darwin"), "sysv"),
+    check_eq("aarch64 Linux is AAPCS64", abi_of_triple("aarch64-unknown-linux-gnu"), "aapcs64"),
+    check_eq("aarch64 Darwin is the Apple variant", abi_of_triple("arm64-apple-darwin24.6.0"), "aapcs64-apple"),
+    check_eq("x86_64 Windows is Win64", abi_of_triple("x86_64-pc-windows-msvc"), "win-x64"),
+    check_eq("aarch64 Windows is Windows on Arm", abi_of_triple("aarch64-pc-windows-msvc"), "win-arm64"),
+
+    check_eq("target_arg of a good triple", arg_name(target.target_arg("x86_64-pc-linux-gnu")),
+      "known x86_64/linux"),
+    check_eq("target_arg of a bad triple keeps it for the error",
+      arg_name(target.target_arg("riscv64-unknown-linux-gnu")), "unknown riscv64-unknown-linux-gnu"),
+    check_eq("target_arg of garbage", arg_name(target.target_arg("garbage")), "unknown garbage"),
+
+    check_eq("marker: SysV", target.abi_marker(target.SysvX86_64), "__sprout_abi_sysv_x86_64"),
+    check_eq("marker: AAPCS64", target.abi_marker(target.Aapcs64), "__sprout_abi_aapcs64"),
+    check_eq("marker: AAPCS64 Apple", target.abi_marker(target.Aapcs64Apple), "__sprout_abi_aapcs64_apple"),
+    check_eq("marker: Win64", target.abi_marker(target.WinX64), "__sprout_abi_win_x64"),
+    check_eq("marker: Windows on Arm", target.abi_marker(target.WinArm64), "__sprout_abi_win_arm64")
+  ])

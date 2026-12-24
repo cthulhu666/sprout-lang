@@ -2,6 +2,7 @@ module stdlib.compiler.dce
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.compiler.c_layout as c_layout
 
 # Declaration reachability: `elim_unreachable` drops whole declarations that the entry
 # point cannot reach. It is applied after typeclass lowering and before IR emission.
@@ -173,16 +174,26 @@ fn refs_decl(d: typed_ast.TypedDecl, acc: Set String) -> Set String =
   | typed_ast.TInstanceDecl _ _ methods -> refs_instance_methods(methods, acc)
   | typed_ast.TPassThrough decl -> refs_passthrough(decl, acc)
 
+# Which `extern fn`s are roots. `ScalarExterns` is the default: a struct extern is not one. It
+# lowers to no `declare` until a live shim calls it (docs/c-structs-v0.md §4.5), so keeping it
+# unreferenced would make importing a binding module cost a target. `AllExterns` keeps every
+# extern, as before: `--declare-all-externs`, for the ABI gate, which declares prototypes
+# without calling them.
+export type ExternRoots (..) =
+  | ScalarExterns
+  | AllExterns
+
 # A declaration kept regardless of who references it — so also a starting point
 # for reachability, since whatever its body calls is live too.
 #
 # Externs lower to `declare` lines whose absence is a link error, and pass-through
 # type declarations are reached from patterns and field access rather than by
-# name, so neither is a candidate for pruning.
-fn is_rooted_decl(d: typed_ast.TypedDecl) -> Bool =
+# name, so neither is a candidate for pruning. The exception is a struct extern, which
+# `not_roots` names: it is reached only through the code that calls it.
+fn is_rooted_decl(not_roots: Dict String String, d: typed_ast.TypedDecl) -> Bool =
   match d with
   | typed_ast.TFnDecl name _ _ _ _ _ -> source.is_entry_main(name)
-  | typed_ast.TExternFnDecl _ _ _ _ -> true
+  | typed_ast.TExternFnDecl name _ _ _ -> !dict_member(name, not_roots)
   # Order-sensitive: a kept `let` is initialised in the order init_order gave it.
   | typed_ast.TLetDecl _ _ -> true
   | typed_ast.TInstanceDecl _ _ _ -> true
@@ -215,27 +226,27 @@ fn close_over(queue: List String, index: Dict String typed_ast.TypedDecl, live: 
             close_over(list_append(set_to_list(refs_decl(d, set_empty())), rest),
                        index, set_insert(name, live))
 
-fn seed_queue(decls: List typed_ast.TypedDecl, acc: List String) -> List String =
+fn seed_queue(not_roots: Dict String String, decls: List typed_ast.TypedDecl, acc: List String) -> List String =
   match decls with
   | Nil -> acc
   | Cons d rest ->
-      if !is_rooted_decl(d) then seed_queue(rest, acc)
+      if !is_rooted_decl(not_roots, d) then seed_queue(not_roots, rest, acc)
       else
         match typed_ast.decl_name(d) with
-        | Nothing -> seed_queue(rest, list_append(set_to_list(refs_decl(d, set_empty())), acc))
-        | Just name -> seed_queue(rest, Cons(name, acc))
+        | Nothing -> seed_queue(not_roots, rest, list_append(set_to_list(refs_decl(d, set_empty())), acc))
+        | Just name -> seed_queue(not_roots, rest, Cons(name, acc))
 
-fn keep_live(decls: List typed_ast.TypedDecl, live: Set String) -> List typed_ast.TypedDecl =
+fn keep_live(not_roots: Dict String String, decls: List typed_ast.TypedDecl, live: Set String) -> List typed_ast.TypedDecl =
   match decls with
   | Nil -> Nil
   | Cons d rest ->
-      if is_rooted_decl(d) then Cons(d, keep_live(rest, live))
+      if is_rooted_decl(not_roots, d) then Cons(d, keep_live(not_roots, rest, live))
       else
         match typed_ast.decl_name(d) with
-        | Nothing -> Cons(d, keep_live(rest, live))
+        | Nothing -> Cons(d, keep_live(not_roots, rest, live))
         | Just name ->
-            if set_member(name, live) then Cons(d, keep_live(rest, live))
-            else keep_live(rest, live)
+            if set_member(name, live) then Cons(d, keep_live(not_roots, rest, live))
+            else keep_live(not_roots, rest, live)
 
 fn has_entry(decls: List typed_ast.TypedDecl) -> Bool =
   match decls with
@@ -259,10 +270,20 @@ fn has_entry(decls: List typed_ast.TypedDecl) -> Bool =
 # O(total expression nodes × log n): each reachable declaration's body is walked
 # once, and every set operation is a balanced-tree insert or lookup.
 export fn elim_unreachable(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
+  elim_unreachable_with(ScalarExterns, prog)
+
+# The struct externs not to root, found once per program, and none for `AllExterns`.
+fn unrooted_externs(roots: ExternRoots, decls: List typed_ast.TypedDecl) -> Dict String String =
+  match roots with
+  | AllExterns -> dict_empty()
+  | ScalarExterns -> c_layout.struct_externs(decls)
+
+export fn elim_unreachable_with(roots: ExternRoots, prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
   match prog with
   | typed_ast.TypedProgram decls ->
       if !has_entry(decls) then prog
       else
-        typed_ast.TypedProgram(
-          keep_live(decls,
-                    close_over(seed_queue(decls, Nil), decl_index(decls, dict_empty()), set_empty())))
+        let not_roots = unrooted_externs(roots, decls)
+        in typed_ast.TypedProgram(
+             keep_live(not_roots, decls,
+                       close_over(seed_queue(not_roots, decls, Nil), decl_index(decls, dict_empty()), set_empty())))

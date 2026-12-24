@@ -1,0 +1,9 @@
+module ffiprobe.lib
+
+export fn twice(n: Int) -> Int = n * 2
+
+# Declared after `twice` so both versions of this module put it on the same line: the overflow
+# message in the IR carries it.
+export extern type V2 (..) = (x: Int, y: Int)
+
+export extern fn probe_len(v: V2) -> Int

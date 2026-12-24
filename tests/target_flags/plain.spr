@@ -1,0 +1,5 @@
+module main
+
+# No struct extern anywhere: `--target` and `--declare-all-externs` must not change its IR.
+fn main() -> Unit !{IO} =
+  print(int_to_string(21 * 2))

@@ -18,6 +18,10 @@ import stdlib.compiler.dce as dce
 # rather than reasoning about them, and roots by name the two callees that codegen
 # names with a string literal.
 #
+# An extern is kept for the same reason, with one exception: an `extern fn` that passes an
+# `extern type` by value (a struct extern, docs/c-structs-v0.md §4.5) is not a root. It is kept
+# when live code names it, and dropped otherwise, unless the caller asks for every extern.
+#
 # Shadowing is the one place it does reason: a name a binder has taken is a local,
 # not an edge. Both directions are pinned below, since a binder that fails to
 # shadow costs lines while one that shadows too far deletes a live declaration.
@@ -82,6 +86,9 @@ fn has_name(name: String, names: List String) -> Bool =
   | Nil -> false
   | Cons n rest -> if n == name then true else has_name(name, rest)
 
+fn count_named(name: String, names: List String) -> Int =
+  list_length(list_filter(\n -> n == name, names))
+
 fn count_decls(p: typed_ast.TypedProgram) -> Int =
   match p with
   | typed_ast.TypedProgram decls -> list_length(decls)
@@ -90,6 +97,29 @@ fn count_decls(p: typed_ast.TypedProgram) -> Int =
 # (`source.is_entry_main`).
 fn kept(decls: List typed_ast.TypedDecl) -> List String =
   survivors(dce.elim_unreachable(prog(decls)))
+
+# --- Struct externs -----------------------------------------------------------
+
+# extern type V2 = (x: Int, y: Int)
+fn v2_decl() -> typed_ast.TypedDecl =
+  typed_ast.TPassThrough(
+    ast.RecordDecl("V2", Nil,
+      [ast.RecordFieldDecl("x", ast.TypeName("Int")), ast.RecordFieldDecl("y", ast.TypeName("Int"))],
+      Nil, ast.Unrestricted, ast.Abstract, ast.CLayout, pos()))
+
+fn param(name: String, ty: String) -> ast.Param =
+  ast.Param(name, Just(ast.TypeName(ty)), ast.ModeDefault)
+
+# extern fn probe_len(v: V2) -> Int
+fn struct_extern() -> typed_ast.TypedDecl =
+  typed_ast.TExternFnDecl("probe_len", [param("v", "V2")], Just(ast.TypeName("Int")), Nothing)
+
+# extern fn plain_inc(n: Int) -> Int
+fn scalar_extern() -> typed_ast.TypedDecl =
+  typed_ast.TExternFnDecl("plain_inc", [param("n", "Int")], Just(ast.TypeName("Int")), Nothing)
+
+fn kept_with(roots: dce.ExternRoots, decls: List typed_ast.TypedDecl) -> List String =
+  survivors(dce.elim_unreachable_with(roots, prog(decls)))
 
 fn main() -> Unit !{IO} =
   let
@@ -215,6 +245,32 @@ fn main() -> Unit !{IO} =
                                            typed_ast.TDoExprStep(lit())],
                                           int_ty(), pos())),
                           leaf("helper")])
+
+    # 21. A struct extern nothing names is not a root; a scalar extern beside it still is.
+    unreferenced = kept([v2_decl(), struct_extern(), scalar_extern(),
+                         fn_calling(source.entry_main_name, [])])
+
+    unreferenced_decls = count_decls(dce.elim_unreachable(
+      prog([v2_decl(), struct_extern(), scalar_extern(), fn_calling(source.entry_main_name, [])])))
+
+    # 22. Live code naming it keeps it (the reference is then rejected by ast_to_ir).
+    referenced = kept([v2_decl(), struct_extern(), scalar_extern(),
+                       fn_calling(source.entry_main_name, ["probe_len"])])
+
+    # 23. With every extern a root, the struct extern stays too (`--declare-all-externs`).
+    all_externs = kept_with(dce.AllExterns,
+                            [v2_decl(), struct_extern(), scalar_extern(),
+                             fn_calling(source.entry_main_name, [])])
+
+    # 24. `ScalarExterns` is what `elim_unreachable` runs.
+    scalar_mode = kept_with(dce.ScalarExterns,
+                            [v2_decl(), struct_extern(), scalar_extern(),
+                             fn_calling(source.entry_main_name, [])])
+
+    # 25. A Sprout fn that defines the name wins over the extern (struct_externs leaves it
+    #     out), so that extern stays a root as before.
+    shadowed = kept([v2_decl(), struct_extern(), fn_calling(source.entry_main_name, []),
+                     leaf("probe_len")])
   in run_suite("dce_reachable", [
     check_true("keeps a called function", has_name("used", basic)),
     check_true("keeps the entry point", has_name(source.entry_main_name, basic)),
@@ -269,5 +325,16 @@ fn main() -> Unit !{IO} =
     check_true("a do-bind pattern shadows the steps after it",
       !has_name("helper", bind_shadow)),
     check_true("a do-bind pattern does not shadow its own right-hand side",
-      has_name("helper", bind_rhs_seen))
+      has_name("helper", bind_rhs_seen)),
+
+    check_true("an unreferenced struct extern is not a root", !has_name("probe_len", unreferenced)),
+    check_true("a scalar extern beside it is still a root", has_name("plain_inc", unreferenced)),
+    check_true("the extern type's declaration is kept", unreferenced_decls == 3),
+    check_true("a referenced struct extern is kept", has_name("probe_len", referenced)),
+    check_true("every extern is a root under AllExterns",
+      has_name("probe_len", all_externs) && has_name("plain_inc", all_externs)),
+    check_true("ScalarExterns drops the unreferenced struct extern", !has_name("probe_len", scalar_mode)),
+    check_true("ScalarExterns keeps the scalar extern", has_name("plain_inc", scalar_mode)),
+    check_true("an extern a Sprout fn also defines is not a struct extern, and stays a root",
+      count_named("probe_len", shadowed) == 2)
   ])

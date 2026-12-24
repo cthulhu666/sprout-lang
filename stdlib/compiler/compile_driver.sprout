@@ -14,6 +14,8 @@ import stdlib.compiler.cse_census as cse_census
 import stdlib.compiler.bind_census as bind_census
 import stdlib.compiler.spec_census as spec_census
 import stdlib.compiler.source as source
+import stdlib.compiler.target as target
+import stdlib.compiler.dce as dce
 import stdlib.string as string
 import stdlib.argv as argv
 import stdlib.fs as fs
@@ -426,13 +428,14 @@ fn print_lines(lines: List String) -> Unit !{IO} =
 # Reuses compile_phase_recheck to get the typed AST (no LLVM is produced by
 # that phase), then delegates to ast_to_ir + ir_lowering.
 
-fn run_file_use_ir_codegen(path: String, stdlib_root: String, extra_roots: List String, failed: Ref Int) -> Unit !{IO} =
+fn run_file_use_ir_codegen(opts: DriverOpts, path: String, stdlib_root: String, extra_roots: List String,
+                           failed: Ref Int) -> Unit !{IO} =
   do
     recheck_result <- compiler.compile_phase_recheck_with_roots(source.FilePath(path), source.StdlibRoot(stdlib_root), extra_roots)
     match recheck_result with
     | typed_ast.TypedErr pos msg -> report_error(failed, format_pos(pos) ++ "ERROR: " ++ msg)
     | typed_ast.TypedOk typed_prog _ ->
-        match ir_pipeline.compile_program_streaming(typed_prog) with
+        match ir_pipeline.compile_program_streaming_for(opts.target_arg, opts.externs, typed_prog) with
         | Err msg -> report_error(failed, "ERROR: " ++ msg)
         | Ok ir_text -> print(ir_text)
 
@@ -519,10 +522,10 @@ fn parse_phase(name: String) -> Maybe Phase =
 
 # scan-info and dump-qualify have no diagnostic path of their own — they panic on
 # a read failure — so they take no flag.
-fn run_phase(phase: Phase, path: String, stdlib_root: String, extra_roots: List String, failed: Ref Int) -> Unit !{IO} =
+fn run_phase(opts: DriverOpts, phase: Phase, path: String, stdlib_root: String, extra_roots: List String, failed: Ref Int) -> Unit !{IO} =
   match phase with
   | PhaseDefault -> run_file(path, stdlib_root, failed)
-  | PhaseIrTyped -> run_file_use_ir_codegen(path, stdlib_root, extra_roots, failed)
+  | PhaseIrTyped -> run_file_use_ir_codegen(opts, path, stdlib_root, extra_roots, failed)
   | PhaseBindCensus -> run_file_bind_census(path, stdlib_root, extra_roots, failed)
   | PhaseBundle -> run_file_bundle(path, stdlib_root, extra_roots, failed)
   | PhaseCheck -> run_file_typed(compiler.compile_phase_check_with_roots, path, stdlib_root, extra_roots, failed)
@@ -546,22 +549,22 @@ fn prints_file_header(phase: Phase) -> Bool =
 # Batch entry point: `paths` are the files named on the command line, already decoded.
 # Prints "=== <path> ===" before each file's output (except the IR phase).
 
-fn run_batch(stdlib_root: String, paths: List String, phase: Phase, extra_roots: List String, failed: Ref Int) -> Unit !{IO} =
+fn run_batch(opts: DriverOpts, stdlib_root: String, paths: List String, phase: Phase, extra_roots: List String, failed: Ref Int) -> Unit !{IO} =
   match paths with
   | Nil -> ()
   | Cons path rest ->
       do
         if prints_file_header(phase) then print("=== " ++ path ++ " ===") else ()
-        run_phase(phase, path, stdlib_root, extra_roots, failed)
+        run_phase(opts, phase, path, stdlib_root, extra_roots, failed)
         # Keep going after a failure: a batch reports every bad file, and `failed`
         # is write-1-only so the status survives the remaining files.
-        run_batch(stdlib_root, rest, phase, extra_roots, failed)
+        run_batch(opts, stdlib_root, rest, phase, extra_roots, failed)
 
 # An unknown phase is reported once, before any file is read and with no files
 # too, so a typo cannot run something else, or nothing, and exit 0.
-fn run_named_phase(name: String, stdlib_root: String, paths: List String, extra_roots: List String, failed: Ref Int) -> Unit !{IO} =
+fn run_named_phase(opts: DriverOpts, name: String, stdlib_root: String, paths: List String, extra_roots: List String, failed: Ref Int) -> Unit !{IO} =
   match parse_phase(name) with
-  | Just phase -> run_batch(stdlib_root, paths, phase, extra_roots, failed)
+  | Just phase -> run_batch(opts, stdlib_root, paths, phase, extra_roots, failed)
   | Nothing -> report_error(failed, "ERROR: unknown phase `" ++ name ++ "`: expected " ++ known_phases)
 
 # Exit status: 0 when nothing reported an error, 1 otherwise. `failed` is created
@@ -579,25 +582,54 @@ fn main() -> Int !{IO} =
     code <- ref_read(failed)
     code
 
+# The flags that reach codegen, accepted anywhere in argv and removed before the positional
+# match below. `--target <triple>` is the target a by-value struct call is classified for;
+# `--declare-all-externs` keeps every extern, struct externs included, out of dead-code
+# elimination (docs/c-structs-v0.md §4.3, §4.8). `--phase check` and the other front-end phases
+# take both and ignore them: type checking never sees a target.
+type DriverOpts = (target_arg: target.TargetArg, externs: dce.ExternRoots)
+
+let default_opts: DriverOpts = DriverOpts(target_arg = target.NoTarget, externs = dce.ScalarExterns)
+
+let target_usage: String = "ERROR: --target requires a value: --target <triple>, e.g. x86_64-pc-linux-gnu"
+
+fn strip_flags(args: List String, opts: DriverOpts) -> Result String (DriverOpts, List String) =
+  match args with
+  | [] -> Ok((opts, Nil))
+  | ["--target"] -> Err(target_usage)
+  | ["--target", value | rest] ->
+      if string.starts_with("--", value) then Err(target_usage)
+      else strip_flags(rest, opts with (target_arg = target.target_arg(value)))
+  | ["--declare-all-externs" | rest] -> strip_flags(rest, opts with (externs = dce.AllExterns))
+  | [arg | rest] ->
+      match strip_flags(rest, opts) with
+      | Err msg -> Err(msg)
+      | Ok (found, kept) -> Ok((found, Cons(arg, kept)))
+
 fn run_command(args: List String, failed: Ref Int) -> Unit !{IO} =
+  match strip_flags(args, default_opts) with
+  | Err msg -> report_error(failed, msg)
+  | Ok (opts, rest) -> run_stripped(opts, rest, failed)
+
+fn run_stripped(opts: DriverOpts, args: List String, failed: Ref Int) -> Unit !{IO} =
   match args with
   | ["--emit-ir", "--debug", stdlib_root | paths] ->
-      run_batch(stdlib_root, paths, PhaseIrTyped, Nil, failed)
+      run_batch(opts, stdlib_root, paths, PhaseIrTyped, Nil, failed)
   | ["--emit-ir", "--debug" | _] ->
       report_error(failed, "ERROR: usage: compile-driver --emit-ir --debug <stdlib-root> <file>...")
   # One extra package root, fixed right after <stdlib-root>: dotted non-stdlib
   # imports (e.g. postgres.*) resolve under <pkg-root> (docs/packaging-v0.md §10
   # phase 2). Single root, fixed position — the walking-skeleton surface.
   | ["--emit-ir", stdlib_root, "--package-root", dir | paths] ->
-      run_batch(stdlib_root, paths, PhaseIrTyped, Cons(dir, Nil), failed)
+      run_batch(opts, stdlib_root, paths, PhaseIrTyped, Cons(dir, Nil), failed)
   | ["--emit-ir", stdlib_root | paths] ->
-      run_batch(stdlib_root, paths, PhaseIrTyped, Nil, failed)
+      run_batch(opts, stdlib_root, paths, PhaseIrTyped, Nil, failed)
   | ["--emit-ir" | _] ->
       report_error(failed, "ERROR: usage: compile-driver --emit-ir [--debug] <stdlib-root> [--package-root <dir>] <file>...")
   | ["--phase", phase, stdlib_root, "--package-root", dir | paths] ->
-      run_named_phase(phase, stdlib_root, paths, Cons(dir, Nil), failed)
+      run_named_phase(opts, phase, stdlib_root, paths, Cons(dir, Nil), failed)
   | ["--phase", phase, stdlib_root | paths] ->
-      run_named_phase(phase, stdlib_root, paths, Nil, failed)
+      run_named_phase(opts, phase, stdlib_root, paths, Nil, failed)
   | ["--phase", _ | _] ->
       report_error(failed, "ERROR: usage: compile-driver --phase <phase> <stdlib-root> [--package-root <dir>] <file>...")
   | ["--phase" | _] ->
@@ -606,9 +638,9 @@ fn run_command(args: List String, failed: Ref Int) -> Unit !{IO} =
   # path to the literal "--package-root". Mirrors the --emit-ir surface so the
   # typed-codegen path resolves dotted non-stdlib imports (e.g. testsupport.*).
   | ["--use-ir-codegen", stdlib_root, "--package-root", dir, path | _] ->
-      run_file_use_ir_codegen(path, stdlib_root, Cons(dir, Nil), failed)
+      run_file_use_ir_codegen(opts, path, stdlib_root, Cons(dir, Nil), failed)
   | ["--use-ir-codegen", stdlib_root, path | _] ->
-      run_file_use_ir_codegen(path, stdlib_root, Nil, failed)
+      run_file_use_ir_codegen(opts, path, stdlib_root, Nil, failed)
   | ["--use-ir-codegen" | _] ->
       report_error(failed, "ERROR: usage: compile-driver --use-ir-codegen <stdlib-root> [--package-root <dir>] <file>")
   | ["--emit-iface", stdlib_root, module_name, path | _] ->
@@ -620,7 +652,7 @@ fn run_command(args: List String, failed: Ref Int) -> Unit !{IO} =
   | ["--check-iface" | _] ->
       report_error(failed, "ERROR: usage: compile-driver --check-iface <iface-file>")
   | [stdlib_root | paths] ->
-      run_batch(stdlib_root, paths, PhaseDefault, Nil, failed)
+      run_batch(opts, stdlib_root, paths, PhaseDefault, Nil, failed)
   | _ ->
-      report_error(failed, "ERROR: usage: compile-driver [--phase " ++ known_phases ++ " | --emit-ir [--debug] | --use-ir-codegen | --emit-iface <module-name> | --check-iface <iface-file>] <stdlib-root> <file>...")
+      report_error(failed, "ERROR: usage: compile-driver [--phase " ++ known_phases ++ " | --emit-ir [--debug] | --use-ir-codegen | --emit-iface <module-name> | --check-iface <iface-file>] [--target <triple>] [--declare-all-externs] <stdlib-root> <file>...")
 

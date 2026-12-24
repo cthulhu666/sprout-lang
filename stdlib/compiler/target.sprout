@@ -1,0 +1,81 @@
+module stdlib.compiler.target
+
+# The target the compiler is told to emit for (docs/c-structs-v0.md §4.3).
+#
+# The IR is target-neutral until a by-value struct crosses an `extern fn`: its passing rules
+# differ per C ABI, so a call that needs them needs a target. A triple is parsed into an
+# (arch, OS) pair, never compared as a string (`arm64-apple-darwin24.6.0` from
+# `clang -print-target-triple`, `arm64-apple-macosx15.0.0` in clang's modules).
+
+import stdlib.string as string
+
+export type Arch (..) =
+  | X86_64
+  | Aarch64
+
+export type Os (..) =
+  | Linux
+  | Darwin
+  | Windows
+
+export type Target (..) = (arch: Arch, os: Os)
+
+# The five C ABIs a struct call is classified for.
+export type Abi (..) =
+  | SysvX86_64
+  | Aapcs64
+  | Aapcs64Apple
+  | WinX64
+  | WinArm64
+
+# What the driver was given: nothing, a triple it cannot read (kept for the error), or a target.
+export type TargetArg (..) =
+  | NoTarget
+  | UnknownTarget String
+  | KnownTarget Target
+
+# The target a triple names, or Nothing when its architecture or its OS is not one of the five
+# ABIs. The architecture is the first component; the OS is the first later component that
+# starts with a known OS name, so `darwin24.6.0` and `macosx15.0.0` read.
+export fn parse_triple(raw: String) -> Maybe Target =
+  match string.split("-", raw) with
+  | [] -> Nothing
+  | [arch_text | rest] ->
+      let Just arch = arch_of(arch_text) else Nothing
+          Just os = find_map(os_of, rest) else Nothing
+      in Just(Target(arch = arch, os = os))
+
+fn arch_of(text: String) -> Maybe Arch =
+  if text == "x86_64" || text == "amd64" then Just(X86_64)
+  else if text == "aarch64" || text == "arm64" then Just(Aarch64)
+  else Nothing
+
+fn os_of(component: String) -> Maybe Os =
+  if string.starts_with("linux", component) then Just(Linux)
+  else if string.starts_with("darwin", component) || string.starts_with("macos", component) then Just(Darwin)
+  else if string.starts_with("windows", component) then Just(Windows)
+  else Nothing
+
+export fn target_arg(raw: String) -> TargetArg =
+  match parse_triple(raw) with
+  | Just t -> KnownTarget(t)
+  | Nothing -> UnknownTarget(raw)
+
+export fn abi_of(t: Target) -> Abi =
+  match (t.arch, t.os) with
+  | (X86_64, Linux) -> SysvX86_64
+  | (X86_64, Darwin) -> SysvX86_64
+  | (X86_64, Windows) -> WinX64
+  | (Aarch64, Linux) -> Aapcs64
+  | (Aarch64, Darwin) -> Aapcs64Apple
+  | (Aarch64, Windows) -> WinArm64
+
+# The symbol a module classified for this ABI references, and the runtime defines for exactly
+# one (docs/c-structs-v0.md §4.3, the mismatch guard).
+export fn abi_marker(a: Abi) -> String =
+  match a with
+  | SysvX86_64 -> "__sprout_abi_sysv_x86_64"
+  | Aapcs64 -> "__sprout_abi_aapcs64"
+  | Aapcs64Apple -> "__sprout_abi_aapcs64_apple"
+  | WinX64 -> "__sprout_abi_win_x64"
+  | WinArm64 -> "__sprout_abi_win_arm64"

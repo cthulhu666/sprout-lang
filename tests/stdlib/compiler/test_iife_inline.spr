@@ -7,6 +7,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.compiler.target as target
 import stdlib.string as string
 
 # Arc (b): an immediately-applied lambda literal — `TCall(TLambda([x], body), [arg])`,
@@ -65,7 +66,8 @@ fn check_inlined(state: TestState, label: String, d: typed_ast.TypedDecl) -> Uni
             fn_arities = dict_empty(), lambda_ctr_ref = ctr, lifted_idx_ref = lidx,
             adt_index = dict_empty(), argw = dict_empty(), groups = dict_empty(),
             eta_wrappers_ref = etas, transparent = dict_empty(), ops = dict_empty(),
-            effects = dict_empty(), plan = ast_to_ir.empty_worker_plan())) with
+            effects = dict_empty(), plan = ast_to_ir.empty_worker_plan(),
+            target = target.NoTarget)) with
     | Err msg -> assert_true(state, label ++ ": translate ok (got Err: " ++ msg ++ ")", false)
     | Ok maybe ->
         match maybe with
