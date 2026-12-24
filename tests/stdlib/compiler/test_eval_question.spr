@@ -173,6 +173,23 @@ fn bad_ir_cases(test: TestState, state: service.StartupState) -> Unit !{IO} =
     assert_true(test, "the runtime objects are still recorded after that link failure", after == before)
     assert_evals(test, "the next eval links the recorded objects", "2 + 2", "4", state)
 
+# A struct extern is called through eval: the service passes the host's target to the compiler
+# (docs/c-structs-v0.md §4.3). libc's `div` takes two `int` and returns `div_t` by value, and the
+# eval link has libc but no C file of ours, so it stands in for a fixture.
+fn struct_extern_source() -> String =
+  "import stdlib.foreign (I32, i32, i32_to_int)\n"
+    ++ "extern type DivT = (quot: I32, rem: I32)\n"
+    ++ "extern fn div(n: I32, d: I32) -> DivT\n"
+
+fn struct_extern_cases(test: TestState, state: service.StartupState) -> Unit !{IO} =
+  do
+    assert_evals_in(test, "a struct extern is called in eval, classified for the host",
+      struct_extern_source(),
+      "let r = div(i32(17), i32(5)) in i32_to_int(r.quot) * 10 + i32_to_int(r.rem)", "32", state)
+    assert_evals_in(test, "a second struct call in the same session",
+      struct_extern_source(),
+      "let r = div(i32(-9), i32(4)) in i32_to_int(r.quot) * 10 + i32_to_int(r.rem)", "-21", state)
+
 fn main() -> Unit !{IO} =
   do
     test <- new_state()
@@ -186,6 +203,7 @@ fn main() -> Unit !{IO} =
             state <- service.build_startup_state(root)
             scratch_cases(test, state)
             run_cases(test, state)
+            struct_extern_cases(test, state)
             vanished_scratch_cases(test, state)
             foreign_scratch_cases(test, state)
             wrong_owner_cases(test, state)

@@ -5,6 +5,7 @@ import stdlib.compiler.bundler as bundler
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.module_loader as module_loader
 import stdlib.compiler.source as source
+import stdlib.compiler.target as ctarget
 import stdlib.string as string
 import testsupport.envvar as envvar
 
@@ -54,7 +55,7 @@ fn failure_of(r: compiler.IrFullResult) -> String =
 fn eval(src: String, expr: String, how: compiler.EvalMain, cache: bundler.LoadEnv) -> compiler.IrFullResult !{IO} =
   do
     root <- stdlib_root()
-    compiler.compile_question_ir(src, "<repl>", expr, how, source.StdlibRoot(root), [package_root], cache)
+    compiler.compile_question_ir(src, "<repl>", expr, how, ctarget.NoTarget, source.StdlibRoot(root), [package_root], cache)
 
 fn calls(name: String, ir: String) -> Bool = string.contains("@" ++ name ++ "(", ir)
 

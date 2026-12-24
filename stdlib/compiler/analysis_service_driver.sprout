@@ -7,6 +7,7 @@ import stdlib.compiler.lexer as lexer
 import stdlib.compiler.parser as parser
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.compiler.target as target
 import stdlib.compiler.types as types
 import stdlib.compiler.infer as infer
 import stdlib.compiler.unifier as unifier
@@ -668,32 +669,37 @@ type Scratch = (dir: String, token: String, objects: Ref (Maybe RuntimeObjects))
 # (newest first), and turn `back` into `front` when `front` runs out.
 type Intake = (channel: Maybe (chan.Chan Event), stopped: Bool, front: List Request, back: List Request)
 
-export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict String SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake)
-  # stdlib_root, cache, sessions, next_session_id, scratch dir (`Nothing` = not yet made), intake
+export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict String SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake) target.TargetArg
+  # stdlib_root, cache, sessions, next_session_id, scratch dir (`Nothing` = not yet made), intake,
+  # the host target eval classifies by-value struct calls for
 
 fn state_stdlib_root(state: StartupState) -> String =
   match state with
-  | StartupState root _ _ _ _ _ -> root
+  | StartupState root _ _ _ _ _ _ -> root
 
 fn state_cache(state: StartupState) -> bundler.LoadEnv =
   match state with
-  | StartupState _ cache _ _ _ _ -> cache
+  | StartupState _ cache _ _ _ _ _ -> cache
 
 fn state_sessions(state: StartupState) -> Ref (Dict String SessionState) =
   match state with
-  | StartupState _ _ sessions _ _ _ -> sessions
+  | StartupState _ _ sessions _ _ _ _ -> sessions
 
 fn state_next_id(state: StartupState) -> Ref Int =
   match state with
-  | StartupState _ _ _ next_id _ _ -> next_id
+  | StartupState _ _ _ next_id _ _ _ -> next_id
 
 fn state_scratch_ref(state: StartupState) -> Ref (Maybe Scratch) =
   match state with
-  | StartupState _ _ _ _ scratch _ -> scratch
+  | StartupState _ _ _ _ scratch _ _ -> scratch
 
 fn state_intake_ref(state: StartupState) -> Ref Intake =
   match state with
-  | StartupState _ _ _ _ _ intake -> intake
+  | StartupState _ _ _ _ _ intake _ -> intake
+
+fn state_target(state: StartupState) -> target.TargetArg =
+  match state with
+  | StartupState _ _ _ _ _ _ tgt -> tgt
 
 # An intake with no request loop: a child process just runs. For a caller that has no state, such as
 # a test that drives `compile_runtime_and_link_eval`.
@@ -710,7 +716,8 @@ export fn build_startup_state(stdlib_root: String) -> StartupState !{IO} =
     next_id <- ref_new(1)
     scratch_ref <- ref_new(Nothing)
     intake_ref <- new_intake()
-    StartupState(stdlib_root, load_env, sessions, next_id, scratch_ref, intake_ref)
+    host <- host_target(intake_ref)
+    StartupState(stdlib_root, load_env, sessions, next_id, scratch_ref, intake_ref, host)
 
 # The scratch dir's path, "" while none has been made.
 export fn scratch_dir_of(state: StartupState) -> String !{IO} =
@@ -1050,6 +1057,17 @@ fn uname_is_darwin(intake: Ref Intake) -> Bool !{IO} =
       string.trim(process.proc_stdout_or(r, "")) == "Darwin"
   | Err _ -> false
 
+# The target eval's by-value struct calls are classified for: what `clang -print-target-triple` says,
+# which is the target the eval link below uses too (it passes no `--target`). Asked once, at startup.
+# No clang, a failed clang or an empty answer is `NoTarget`: eval then works as before, and only a
+# call of a struct extern reports the missing target (docs/c-structs-v0.md §4.3).
+fn host_target(intake: Ref Intake) -> target.TargetArg !{IO} =
+  match run_child(intake, "clang -print-target-triple", ["clang", "-print-target-triple"]) with
+  | Err _ -> target.NoTarget
+  | Ok r ->
+      let triple = string.trim(process.proc_stdout_or(r, ""))
+      in if process.proc_ok(r) && triple != "" then target.target_arg(triple) else target.NoTarget
+
 # True when the eval binary must link the macOS Security/CoreFoundation
 # frameworks (the runtime's TLS/net code needs them).  Detect the platform at
 # runtime via `uname` so a fresh macOS checkout works with no env var, mirroring
@@ -1084,7 +1102,7 @@ fn link_and_run_eval(ir_result: compiler.IrFullResult, state: StartupState) -> j
 fn compile_and_run_eval(src: String, expr: String, how: compiler.EvalMain, state: StartupState,
                         env: CheckEnv) -> json.Json !{IO} =
   do
-    ir_result <- compiler.compile_question_ir(src, eval_source_path, expr, how,
+    ir_result <- compiler.compile_question_ir(src, eval_source_path, expr, how, state_target(state),
       source.StdlibRoot(state_stdlib_root(state)), env.roots, env.cache)
     link_and_run_eval(ir_result, state)
 

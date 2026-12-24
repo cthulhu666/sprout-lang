@@ -255,8 +255,9 @@ write `range_down(5, 1)`
   ([effect-handlers-v0.md](./docs/effect-handlers-v0.md) §11). A task body is `!{IO}`, so a
   label does not cross `task_spawn` or `with_scope`.
 - **C structs** — an `extern type` (a record with C layout) can be passed to and returned from an
-  `extern fn` by value when the compiler has a `--target` (the launcher passes the host's; the REPL
-  and the analysis service do not yet, so a struct call there is a compile error). A struct inside a
+  `extern fn` by value when the compiler has a `--target` (the launcher, the REPL and the analysis
+  service pass the host's; a program in the REPL can only call a C function the eval link has, the
+  runtime and libc). A struct inside a
   struct is supported; arrays, unions and reading a struct through a pointer are not
   ([c-structs-v0.md](./docs/c-structs-v0.md), #925).
 - **Concurrency** — `select` takes receive cases only, over channels of one type.

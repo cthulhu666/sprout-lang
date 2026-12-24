@@ -1,0 +1,86 @@
+module main
+
+# Cost of a by-value struct argument through an `extern fn`, against the same call with the struct
+# spread into two scalars (docs/c-structs-v0.md §6.1): `wgpuDeviceSetLabel(device, label)` with
+# `StringView = { data, length }`, in a self-tail-recursive loop of N calls. struct_call.c defines
+# both C functions; each only adds into a volatile global.
+#
+# usage: struct_call_bench <path> <n>   (n > 0; a bad argument prints the usage to stderr, exit 1)
+#   scalar         set_label2(device, data, length): the two scalars
+#   struct         set_label(device, StringView(data, length)): a record built for each call
+#   struct_reuse   the same, with one record built before the loop
+#
+# This is a `.spr`, not a `.sprout`: `just compile-bench` links only the runtime, and the two C
+# functions are in struct_call.c. bench.sh builds and runs it.
+
+import stdlib.argv as argv
+import stdlib.foreign (Ptr, Const, U8, ptr_from_int)
+import stdlib.time as time
+
+extern type StringView = (data: Ptr Const U8, length: Int)
+
+extern fn set_label(device: Ptr Const U8, label: StringView) -> Unit !{IO}
+extern fn set_label2(device: Ptr Const U8, data: Ptr Const U8, length: Int) -> Unit !{IO}
+extern fn bench_sink() -> Int !{IO}
+extern fn bench_sink_reset() -> Unit !{IO}
+
+let device_id: Int = 5
+let reuse_length: Int = 7
+
+fn device() -> Ptr Const U8 = ptr_from_int(device_id)
+fn text() -> Ptr Const U8 = ptr_from_int(4096)
+
+fn loop_scalar(i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      set_label2(device(), text(), i)
+      loop_scalar(i + 1, n)
+
+fn loop_struct(i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      set_label(device(), StringView(data = text(), length = i))
+      loop_struct(i + 1, n)
+
+fn loop_struct_reuse(label: StringView, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      set_label(device(), label)
+      loop_struct_reuse(label, i + 1, n)
+
+# What the C side should have summed: the device id and the length of every call.
+fn want_sum(name: String, n: Int) -> Int =
+  if name == "struct_reuse" then n * (device_id + reuse_length)
+  else n * device_id + n * (n - 1) / 2
+
+fn run_path(name: String, n: Int) -> Unit !{IO} =
+  if name == "scalar" then loop_scalar(0, n)
+  else if name == "struct" then loop_struct(0, n)
+  else if name == "struct_reuse" then loop_struct_reuse(StringView(data = text(), length = reuse_length), 0, n)
+  else panic(`unknown path ${name}`)
+
+let usage = "usage: struct_call_bench <path> <n>"
+
+fn usage_error() -> Int !{IO} =
+  do
+    eprint(usage)
+    1
+
+fn time_path(name: String, n: Int) -> Int !{IO} =
+  do
+    bench_sink_reset()
+    t0 <- time.now_micros()
+    run_path(name, n)
+    t1 <- time.now_micros()
+    got <- bench_sink()
+    print(`${name} n=${n} us=${t1 - t0} sum=${got} want=${want_sum(name, n)}`)
+    0
+
+fn main() -> Int !{IO} =
+  do
+    let Ok([name, n_text]) = argv.all() else usage_error()
+    let Just(n) = parse_int(n_text) else usage_error()
+    if n <= 0 then usage_error() else time_path(name, n)

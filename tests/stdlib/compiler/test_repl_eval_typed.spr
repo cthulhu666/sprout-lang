@@ -2,6 +2,7 @@ module main
 import stdlib.test (TestState, new_state, assert_true, summary)
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
+import stdlib.compiler.target as target
 import stdlib.compiler.bundler as bundler
 import stdlib.fs as fs
 import testsupport.envvar as envvar
@@ -81,11 +82,11 @@ fn main() -> Unit !{IO} =
           cache <- bundler.new_load_env()
           let root = source.StdlibRoot(stdlib_root)
           let x_path = "/tmp/sprout_eval_x.sprout"
-          c1 <- compiler.compile_question_ir("fn answer() -> Int = 42\n", x_path, "answer()", compiler.PrintValue, root, Nil, cache)
-          c2 <- compiler.compile_question_ir("fn answer() -> Int = 43\n", x_path, "answer()", compiler.PrintValue, root, Nil, cache)
-          c3 <- compiler.compile_question_ir("fn answer() -> Int = 42\n", x_path, "answer()", compiler.PrintValue, root, Nil, cache)
-          c_bad <- compiler.compile_question_ir("fn broken() -> Int = undefined_name_xyz_99887766\n", x_path, "1", compiler.PrintValue, root, Nil, cache)
-          c_after_bad <- compiler.compile_question_ir("fn answer() -> Int = 42\n", x_path, "answer()", compiler.PrintValue, root, Nil, cache)
+          c1 <- compiler.compile_question_ir("fn answer() -> Int = 42\n", x_path, "answer()", compiler.PrintValue, target.NoTarget, root, Nil, cache)
+          c2 <- compiler.compile_question_ir("fn answer() -> Int = 43\n", x_path, "answer()", compiler.PrintValue, target.NoTarget, root, Nil, cache)
+          c3 <- compiler.compile_question_ir("fn answer() -> Int = 42\n", x_path, "answer()", compiler.PrintValue, target.NoTarget, root, Nil, cache)
+          c_bad <- compiler.compile_question_ir("fn broken() -> Int = undefined_name_xyz_99887766\n", x_path, "1", compiler.PrintValue, target.NoTarget, root, Nil, cache)
+          c_after_bad <- compiler.compile_question_ir("fn answer() -> Int = 42\n", x_path, "answer()", compiler.PrintValue, target.NoTarget, root, Nil, cache)
           assert_true(state, "cached eval entry emits a `define ` block", ir_has_define(c1))
           assert_true(state, "a changed source changes the IR", ir_text(c1) != ir_text(c2))
           assert_true(state, "reverting the source restores the IR", ir_text(c1) == ir_text(c3))
@@ -97,8 +98,8 @@ fn main() -> Unit !{IO} =
           # path calls it, so its string literal is in the IR for `Red` and absent for `1`.
           let color_src = "type Color = | Red | Green\n\ninstance ToString Color\n  fn to_string(c: Color) -> String = match c with\n    | Red -> \"zzredzz\"\n    | Green -> \"zzgreenzz\"\n"
           let color_path = "/tmp/sprout_eval_color.sprout"
-          q_red <- compiler.compile_question_ir(color_src, color_path, "Red", compiler.PrintValue, root, Nil, cache)
-          q_int <- compiler.compile_question_ir(color_src, color_path, "1", compiler.PrintValue, root, Nil, cache)
+          q_red <- compiler.compile_question_ir(color_src, color_path, "Red", compiler.PrintValue, target.NoTarget, root, Nil, cache)
+          q_int <- compiler.compile_question_ir(color_src, color_path, "1", compiler.PrintValue, target.NoTarget, root, Nil, cache)
           assert_true(state, "an evaluated user value prints through its ToString instance",
             string.contains("zzredzz", ir_text(q_red)))
           assert_true(state, "an eval that does not use the instance does not emit it",
@@ -113,11 +114,11 @@ fn main() -> Unit !{IO} =
           let user_src = "import memo_pkg.foo (answer)\n\nfn use_it() -> Int = answer()\n"
           let user_path = "/tmp/sprout_test_memo_user.sprout"
           memo_cache <- bundler.new_load_env()
-          m1 <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, root, [pkg_root], memo_cache)
-          m1_again <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, root, [pkg_root], memo_cache)
+          m1 <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, target.NoTarget, root, [pkg_root], memo_cache)
+          m1_again <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, target.NoTarget, root, [pkg_root], memo_cache)
           fs.write_text(mod_path, "module memo_pkg.foo\n\nexport fn answer() -> Int = 43\n")
-          m2 <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, root, [pkg_root], memo_cache)
-          m2_fresh <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, root, [pkg_root], bundler.new_load_env())
+          m2 <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, target.NoTarget, root, [pkg_root], memo_cache)
+          m2_fresh <- compiler.compile_question_ir(user_src, user_path, "use_it()", compiler.PrintValue, target.NoTarget, root, [pkg_root], bundler.new_load_env())
           assert_true(state, "import compiles through the shared cache", ir_has_define(m1))
           assert_true(state, "an unchanged import gives identical IR on a memo hit", ir_text(m1) == ir_text(m1_again))
           assert_true(state, "an import edited on disk changes the IR", ir_text(m1) != ir_text(m2))
@@ -125,8 +126,26 @@ fn main() -> Unit !{IO} =
 
           # A buffer that declares an effect and handles it compiles on the eval path.
           let effect_src = "effect Gfx\n  fn draw(x: Int) -> Int\n\nfn run() -> Int =\n  handle draw(2) with Gfx\n  | draw(x) -> x * 21\n"
-          eff <- compiler.compile_question_ir(effect_src, "/tmp/sprout_eval_effect.sprout", "run()", compiler.PrintValue, root, Nil, cache)
+          eff <- compiler.compile_question_ir(effect_src, "/tmp/sprout_eval_effect.sprout", "run()", compiler.PrintValue, target.NoTarget, root, Nil, cache)
           assert_true(state, "an eval buffer that declares and handles an effect compiles", ir_has_define(eff))
           assert_true(state, "the handle installs and removes its frame",
             string.contains("@sprout_handler_push", ir_text(eff)) && string.contains("@sprout_handler_pop", ir_text(eff)))
+
+          # A buffer that calls a struct extern: with the target the service passes it compiles to a
+          # shim and the ABI marker of that target; without one it is the missing-target error.
+          let struct_src = "import stdlib.foreign (I32, i32, i32_to_int)\nextern type DivT = (quot: I32, rem: I32)\nextern fn div(n: I32, d: I32) -> DivT\n"
+          let struct_expr = "i32_to_int(div(i32(17), i32(5)).quot)"
+          let linux = target.KnownTarget(target.Target(arch = target.X86_64, os = target.Linux))
+          let apple = target.KnownTarget(target.Target(arch = target.Aarch64, os = target.Darwin))
+          s_linux <- compiler.compile_question_ir(struct_src, x_path, struct_expr, compiler.PrintValue, linux, root, Nil, cache)
+          s_apple <- compiler.compile_question_ir(struct_src, x_path, struct_expr, compiler.PrintValue, apple, root, Nil, cache)
+          s_none <- compiler.compile_question_ir(struct_src, x_path, struct_expr, compiler.PrintValue, target.NoTarget, root, Nil, cache)
+          assert_true(state, "a struct extern call in eval goes through its shim",
+            string.contains("@__sprout_cshim$div", ir_text(s_linux)))
+          assert_true(state, "the eval IR carries the marker of the target's ABI",
+            string.contains("__sprout_abi_sysv_x86_64", ir_text(s_linux))
+              && string.contains("__sprout_abi_aapcs64_apple", ir_text(s_apple))
+              && !string.contains("__sprout_abi_sysv_x86_64", ir_text(s_apple)))
+          assert_true(state, "a struct extern call in eval with no target is the missing-target error",
+            is_ir_fail(s_none) && string.contains("needs `--target`", first_diag_msg(s_none)))
     summary(state)

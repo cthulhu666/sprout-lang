@@ -84,4 +84,42 @@ run_check "$DIR/accept_bool_result.ll" --require "$TMPD/req_ok.txt"
 [[ "$RC" == 0 ]] || fail "require-ok: exit $RC, want 0: $OUT"
 echo "ok: --require"
 
+# check_struct_sroa.sh (docs/c-structs-v0.md §4.6): a slot that is stored and loaded is replaced at -O2;
+# one whose address leaves the function stays and fails; an input with no slot fails as vacuous.
+SROA="$ROOT/scripts/check_struct_sroa.sh"
+cat > "$TMPD/sroa_gone.ll" <<'LL'
+define i64 @f(i64 %a, i64 %b) {
+entry:
+  %s = alloca [16 x i8], align 8
+  store i64 %a, ptr %s, align 8
+  %p = getelementptr i8, ptr %s, i64 8
+  store i64 %b, ptr %p, align 8
+  %x = load i64, ptr %s, align 8
+  %y = load i64, ptr %p, align 8
+  %r = add i64 %x, %y
+  ret i64 %r
+}
+LL
+cat > "$TMPD/sroa_kept.ll" <<'LL'
+declare void @use(ptr)
+define i64 @f(i64 %a) {
+entry:
+  %s = alloca [16 x i8], align 8
+  store i64 %a, ptr %s, align 8
+  call void @use(ptr %s)
+  %x = load i64, ptr %s, align 8
+  ret i64 %x
+}
+LL
+printf 'define i64 @f(i64 %%a) {\nentry:\n  ret i64 %%a\n}\n' > "$TMPD/sroa_none.ll"
+RC=0; OUT="$(bash "$SROA" "$TMPD/sroa_gone.ll" 2>&1)" || RC=$?
+[[ "$RC" == 0 ]] || fail "sroa accept: exit $RC, want 0: $OUT"
+RC=0; OUT="$(bash "$SROA" "$TMPD/sroa_kept.ll" 2>&1)" || RC=$?
+[[ "$RC" == 1 ]] || fail "sroa reject: exit $RC, want 1: $OUT"
+grep -qF "struct slot(s) left at -O2" <<<"$OUT" || fail "sroa reject: $OUT"
+RC=0; OUT="$(bash "$SROA" "$TMPD/sroa_none.ll" 2>&1)" || RC=$?
+[[ "$RC" == 1 ]] || fail "sroa vacuous: exit $RC, want 1: $OUT"
+grep -qF "no struct slot to check" <<<"$OUT" || fail "sroa vacuous: $OUT"
+echo "ok: check_struct_sroa.sh"
+
 echo "test-check-extern-abi: all cases passed"

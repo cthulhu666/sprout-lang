@@ -1956,7 +1956,10 @@ o2-codegen-smoke: bootstrap-from-seed
 # prototypes in <name>.h when one exists (a library function, with no C file of our own). A fixture
 # that disagrees with its C function on purpose says so on its first line,
 # `# abi-check: skip — <reason>`; the skip is printed. A fixture that declares an `extern type` is
-# emitted with the host's --target (struct externs need one) and checked in struct mode.
+# emitted with the host's --target (struct externs need one) and checked in struct mode. The
+# fixtures whose struct calls all travel in registers also keep no struct slot at -O2
+# (scripts/check_struct_sroa.sh, docs/c-structs-v0.md §4.6). On macOS this is the only job that runs
+# the AAPCS64 lowering (HFA, DirectAgg, Indirect).
 [group('smoke')]
 extern-abi-e2e: bootstrap-from-seed
   #!/usr/bin/env bash
@@ -1970,6 +1973,8 @@ extern-abi-e2e: bootstrap-from-seed
   TARGET="$(clang -print-target-triple)"
   checked=0
   skipped=0
+  sroa_fixtures="struct_scalars struct_routes struct_tco_loop"
+  sroa_checked=0
   for spr in tests/extern_abi/*.spr; do
     [ -f "$spr" ] || continue
     checked=$((checked + 1))
@@ -1977,6 +1982,14 @@ extern-abi-e2e: bootstrap-from-seed
     name="$(basename "$base")"
     "{{build_dir}}/compile_driver_bin_stage1" --emit-ir --target "$TARGET" "{{stdlib_root}}" "$spr" > "$TMPD/$name.ll" 2>"$TMPD/err" \
       || { echo "extern-abi-e2e: emit-IR failed for $spr" >&2; cat "$TMPD/err" >&2; exit 1; }
+    # The fixtures whose struct calls are all passed in registers on every host the gate runs on keep no
+    # slot at -O2 (docs/c-structs-v0.md §4.6, scripts/check_struct_sroa.sh).
+    case " $sroa_fixtures " in
+      *" $name "*)
+        bash scripts/check_struct_sroa.sh "$TMPD/$name.ll" >/dev/null 2>"$TMPD/err" \
+          || { echo "extern-abi-e2e: the SROA check failed for $spr:" >&2; cat "$TMPD/err" >&2; exit 1; }
+        sroa_checked=$((sroa_checked + 1)) ;;
+    esac
     csrc=()
     [ -f "$base.c" ] && csrc=("$base.c")
     skip_reason="$(sed -n '1s/^# abi-check: skip — //p' "$spr")"
@@ -2013,7 +2026,10 @@ extern-abi-e2e: bootstrap-from-seed
   if (( checked == 0 )); then
     echo "extern-abi-e2e: no fixtures matched — the glob is stale, not the tree empty" >&2; exit 1
   fi
-  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker)"
+  if (( sroa_checked != $(wc -w <<<"$sroa_fixtures") )); then
+    echo "extern-abi-e2e: the SROA check ran on $sroa_checked of: $sroa_fixtures — a name is stale" >&2; exit 1
+  fi
+  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2)"
 
 # What `just test` cannot see of `LinVec` (stdlib/linvec.sprout): its test at -O2, the same
 # test against copying writes, the out-of-range traps, that a set allocates nothing and builds
