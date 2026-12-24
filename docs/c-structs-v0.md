@@ -490,6 +490,10 @@ launcher and the REPL supply.
 3. Shims, `IRCSlot`, `IRCCall`, lowering; references now resolve to the shim; e2e tests; the
    measurement. The REPL (`sproutd`) and the analysis service supply the target here: until a
    shim exists no path there can classify a struct call, so 2A leaves them on `NoTarget`.
+   - 3A, landed: `IRCSlot` and `IRCCall` (`sprout_ir`), their `ir_rooting` classification, their
+     lowering (entry-block slot allocas, per-`StructPass` loads and operands, `RetDirect` store and
+     `RetSret`), `ir_lowering.slot_extent` and the two rejections in `struct_call_error`. No producer
+     yet: `ast_to_ir` emits neither op, so every existing program's IR is unchanged.
 4. By pointer: read and write a whole `extern type` at an offset, and size, alignment and offset
    queries. Surface designed in that stage.
 

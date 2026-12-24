@@ -647,8 +647,26 @@ leaves with offsets and kinds), its output the `ExternAbi` the declare is writte
 `ByVal`, `Indirect`) and a `StructRet` (`RetDirect`, `RetSret`). SysV counts registers over the
 whole parameter list, scalars included. `ir_lowering.declare_text` writes them: an `sret` pointer
 first, a split struct as several parameters, `align` on an indirect pointer.
-`ir_lowering.struct_call_error` rejects a call to a declared struct extern (streaming: an `Err`
-from `ir_pipeline.emit_one_fn_rooted`; batch: a panic like the header conflict).
+`ir_lowering.struct_call_error` rejects, per function, an `IRCall` of a declared struct extern and
+an `IRCCall` of any name that is not one (streaming: an `Err` from `ir_pipeline.emit_one_fn_rooted`;
+batch: a panic like the header conflict).
+
+**`IRCSlot` and `IRCCall`** (stage 3A of `docs/c-structs-v0.md`; no `ast_to_ir` producer until 3B,
+where the shim emits them). `IRCSlot slot size align` is a zero-filled stack slot whose address is
+the i64 SSA `slot`; `IRCCall r kind f args ret_slot` calls the struct extern `f`, with a slot
+address in each struct position and the result slot (`""` for a non-struct result) as a hidden
+operand. In `ir_rooting`, `IRCSlot` is a non-trigger with a never-heap result that uses nothing; a
+slot address is not a heap handle, so it is never rooted. `IRCCall` is classified as `IRCall` is: a
+call decided by its callee (an extern, so a trigger), a result heap iff `kind` is, operands exposed,
+uses `args` and `ret_slot`. `ir_lowering.lower_fn_with_abis` hoists every `IRCSlot` of a function
+into one `alloca [N x i8], align A` per slot right after the entry label, ahead of `IRFrameEnter`
+and `IRTcoEntry`, so a slot is allocated once per activation; the op itself is a `memset` and a
+`ptrtoint`. The `IRCCall` arm loads or passes each struct position by its `StructPass` through
+`struct_pass_entries`, the function the `declare` is written from, so call and declare agree.
+`ir_lowering.slot_extent(win_x64, class)` is the one size and alignment rule for a slot (the larger
+of the struct and what is loaded or stored, alignment at least 8): lowering's tests use it now, the
+shim will. Clang's verifier does not compare a call's types with the `declare` (opaque pointers), so
+`tests/stdlib/compiler/test_cslot_lowering.spr` compares them as text.
 
 A module with a struct extern in its `declare`s also gets an ABI marker: `abi_marker_globals` adds
 `@__sprout_abi_<abi> = external global i8` and an `@llvm.used` reference to it, and the runtime
