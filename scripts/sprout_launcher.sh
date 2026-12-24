@@ -42,14 +42,16 @@ trap 'exit 143' TERM
 # compile <file> <out>: emit IR, then link it against the prebuilt runtime objects.
 # The file's directory is the package root: `import util` reads util.sprout beside it.
 # The emitted IR is target-neutral and a wrapped clang adds C include flags; both warnings
-# are expected, so they are off.
+# are expected, so they are off. The driver is told the target clang will link for: a by-value
+# struct call is classified per C ABI (docs/c-structs-v0.md §4.3), and no other program reads it.
 compile() {
-  local dir root
+  local dir root triple
   [ -f "$1" ] || { echo "sprout: no such file: $1" >&2; return 1; }
   root="$(cd "$(dirname "$1")" && pwd)"
+  triple="$("$clang" -print-target-triple)"
   dir="$(mktemp -d "${TMPDIR:-/tmp}/sprout_XXXXXX")"
   cleanup+=("$dir")
-  "$driver" --emit-ir "$prefix/stdlib" --package-root "$root" "$1" > "$dir/prog.ll"
+  "$driver" --emit-ir --target "$triple" "$prefix/stdlib" --package-root "$root" "$1" > "$dir/prog.ll"
   "$clang" "$dir/prog.ll" "$prefix"/lib/sprout/runtime/*.o -O2 \
     -Wno-override-module -Wno-unused-command-line-argument \
     ${frameworks[@]+"${frameworks[@]}"} -o "$2"

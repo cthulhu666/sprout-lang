@@ -260,6 +260,10 @@ Drive the driver directly when you need a phase the recipes do not expose:
 | `--check-iface <iface-file>` | interface verification result |
 
 `<stdlib-root>` is a **path**, not a flag — pass the literal `stdlib` directory.
+Two flags may sit anywhere in argv: `--target <triple>` names the target a by-value struct call
+is classified for, and `--declare-all-externs` roots every `extern fn` in dead-code elimination
+(`docs/c-structs-v0.md` §4.3). Neither changes the IR of a program with no struct call, and the
+front-end phases ignore both. `sprout` and `just test-file` pass the target of `clang -print-target-triple`.
 `--phase` accepts `bind-census`, `bundle`, `check`, `cse-census`, `cse-keys`,
 `dump-qualify`, `effects`, `ir-typed`, `lower`, `recheck`, `scan-info`, `spec-census`
 and `spec-keys`;

@@ -460,7 +460,7 @@ build-debug-smoke: bootstrap-from-seed
 
 # Run all stdlib + compiler-stage tests (stage-1).
 [group('test')]
-test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-check-ok test-executable-errors test-emit-errors test-conformance-run test-package-resolution dict-invariant-gate test-front-end-agreement test-renaming-termination
+test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-check-ok test-executable-errors test-emit-errors test-conformance-run test-package-resolution test-target-flags dict-invariant-gate test-front-end-agreement test-renaming-termination
 
 # MANUAL, not a gate: runs the whole suite under an instrumented compiler plus every test binary (long).
 # Compiler, stdlib and C runtime coverage from `just test`'s inputs, in build/coverage/results.
@@ -511,6 +511,13 @@ test-renaming-termination: bootstrap-from-seed
     cat "$TMPD/run.out" >&2; exit 1
   fi
   echo "renaming-termination: ok"
+
+# The driver's `--target` and `--declare-all-externs` (docs/c-structs-v0.md §4.3): neutral for a
+# program with no struct call, import-only needs no target, a bare `--target` is a usage error.
+# See scripts/target_flags_gate.sh.
+[group('test')]
+test-target-flags: bootstrap-from-seed
+  bash scripts/target_flags_gate.sh
 
 # Second-root (--package-root) module resolution gate: an app importing a module
 # from an extra package root resolves only when that root is registered
@@ -1148,7 +1155,9 @@ _test-file stage file:
   source scripts/test_lib.sh
   TEST_TO="$(test_timeout)" || exit 1
   emit_rc=0
-  limited "$TEST_TO" "./$STAGE" --emit-ir "{{stdlib_root}}" --package-root "{{justfile_directory()}}" "{{file}}" > "$TMP_LL" 2>"$TMP_ERR" || emit_rc=$?
+  # The target clang links for: a struct test's IR is classified for it (docs/c-structs-v0.md §4.3).
+  TARGET="$(clang -print-target-triple)"
+  limited "$TEST_TO" "./$STAGE" --emit-ir --target "$TARGET" "{{stdlib_root}}" --package-root "{{justfile_directory()}}" "{{file}}" > "$TMP_LL" 2>"$TMP_ERR" || emit_rc=$?
   if [[ $emit_rc -eq 142 ]]; then
     echo "  TIMEOUT after ${TEST_TO}s (emit-ir)"; exit 1
   elif [[ $emit_rc -ne 0 ]]; then
@@ -5416,6 +5425,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "fmt-batch-smoke|fmt-batch-smoke"
     "tui-files-smoke|tui-files-smoke"
     "package-resolution|test-package-resolution"
+    "target-flags|test-target-flags"
     "dict-invariant|dict-invariant-gate"
     "renaming-termination|test-renaming-termination"
     "ide-smoke|ide-smoke"

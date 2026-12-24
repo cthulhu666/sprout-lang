@@ -1,0 +1,3 @@
+module ffiprobe.lib
+
+export fn twice(n: Int) -> Int = n * 2
