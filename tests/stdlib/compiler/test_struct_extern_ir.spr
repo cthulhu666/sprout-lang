@@ -2,6 +2,7 @@ module main
 import stdlib.test (check_true, run_suite)
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
@@ -12,9 +13,10 @@ import stdlib.compiler.dce as dce
 import stdlib.string as string
 
 # An `extern fn` that takes or returns an extern type by value (a struct extern) is classified for
-# the target and declared (stage 2 of docs/c-structs-v0.md), but any reference to it is an `Err`
-# until stage 3 marshals the struct. Without a target it is not declared, so a reference reports the
-# call error and an unreferenced one costs nothing; `--declare-all-externs` with no target is an
+# the target and declared (stage 2 of docs/c-structs-v0.md), and every reference to it resolves to its
+# shim, `__sprout_cshim$<f>` (stage 3, §4.5): the call is an `IRCall` of the shim, which holds the
+# `IRCSlot`s and the one `IRCCall`. Without a target it is not declared, so an unreferenced one costs
+# nothing and a reference is the missing-target error; `--declare-all-externs` with no target is an
 # `Err`. A plain extern beside it is declared as before.
 
 fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
@@ -36,9 +38,10 @@ fn alias_decl() -> typed_ast.TypedDecl =
 fn param(name: String, ty: String) -> ast.Param =
   ast.Param(name, Just(ast.TypeName(ty)), ast.ModeDefault)
 
-# extern fn probe_len(v: Pair) -> Int, and extern fn plain_inc(n: Int) -> Int.
+# extern fn probe_len(v: Pair) -> Int, extern fn make_v2(n: Int) -> Pair, and extern fn plain_inc(n: Int) -> Int.
 fn externs() -> List typed_ast.TypedDecl =
   [typed_ast.TExternFnDecl("probe_len", [param("v", "Pair")], Just(ast.TypeName("Int")), Nothing),
+   typed_ast.TExternFnDecl("make_v2", [param("n", "Int")], Just(ast.TypeName("Pair")), Nothing),
    typed_ast.TExternFnDecl("plain_inc", [param("n", "Int")], Just(ast.TypeName("Int")), Nothing)]
 
 fn main_with(body: typed_ast.TypedExpr) -> typed_ast.TypedDecl =
@@ -49,12 +52,17 @@ fn var(name: String) -> typed_ast.TypedExpr = typed_ast.TVar(name, int_ty(), no_
 fn call(name: String, args: List typed_ast.TypedExpr) -> typed_ast.TypedExpr =
   typed_ast.TCall(var(name), args, int_ty(), no_pos())
 
-fn program(body: typed_ast.TypedExpr) -> typed_ast.TypedProgram =
-  typed_ast.TypedProgram([v2_decl(), alias_decl()] ++ externs() ++ [main_with(body)])
+fn arg() -> typed_ast.TypedExpr = typed_ast.TUnit(unit_ty(), no_pos())
+
+fn program(body: typed_ast.TypedExpr) -> typed_ast.TypedProgram = program_with(Nil, body)
+
+fn program_with(more: List typed_ast.TypedDecl, body: typed_ast.TypedExpr) -> typed_ast.TypedProgram =
+  typed_ast.TypedProgram([v2_decl(), alias_decl()] ++ externs() ++ more ++ [main_with(body)])
+
+fn sysv() -> target.TargetArg = target.target_arg("x86_64-unknown-linux-gnu")
 
 # The IR text under "ok:", or the translation error under "err:". The target is x86-64 Linux.
-fn emitted(prog: typed_ast.TypedProgram) -> String !{IO} =
-  emitted_for(target.target_arg("x86_64-unknown-linux-gnu"), prog)
+fn emitted(prog: typed_ast.TypedProgram) -> String !{IO} = emitted_for(sysv(), prog)
 
 fn emitted_for(tgt: target.TargetArg, prog: typed_ast.TypedProgram) -> String !{IO} =
   emitted_with(tgt, dce.ScalarExterns, prog)
@@ -64,36 +72,92 @@ fn emitted_with(tgt: target.TargetArg, roots: dce.ExternRoots, prog: typed_ast.T
   | Err msg -> "err:" ++ msg
   | Ok (ir_prog, idx_map) -> "ok:" ++ ir_lowering.lower_program_for(tgt, ir_rooting.insert_roots(ir_prog, idx_map))
 
+# The IR as ast_to_ir builds it, printed, before rooting and lowering.
+fn printed(prog: typed_ast.TypedProgram) -> String !{IO} =
+  match ast_to_ir.translate_program_for(sysv(), dce.ScalarExterns, prog) with
+  | Err msg -> "err:" ++ msg
+  | Ok (ir_prog, _) -> "ok:" ++ sprout_ir.print_ir_program(ir_prog)
+
 fn mentions(text: String, needle: String) -> Bool = string.contains(needle, text)
+
+fn count_of(text: String, needle: String) -> Int = list_length(string.split(needle, text)) - 1
 
 fn ok(out: String) -> Bool = string.starts_with("ok:", out)
 
+fn zero() -> typed_ast.TypedExpr = typed_ast.TInt(0, int_ty(), no_pos())
+
 fn main() -> Unit !{IO} =
   do
-    unreferenced <- emitted(program(typed_ast.TInt(0, int_ty(), no_pos())))
-    no_target <- emitted_for(target.NoTarget, program(typed_ast.TInt(0, int_ty(), no_pos())))
-    no_target_all <- emitted_with(target.NoTarget, dce.AllExterns, program(typed_ast.TInt(0, int_ty(), no_pos())))
-    no_target_call <- emitted_for(target.NoTarget, program(call("probe_len", [typed_ast.TUnit(unit_ty(), no_pos())])))
+    unreferenced <- emitted(program(zero()))
+    no_target <- emitted_for(target.NoTarget, program(zero()))
+    no_target_all <- emitted_with(target.NoTarget, dce.AllExterns, program(zero()))
+    no_target_call <- emitted_for(target.NoTarget, program(call("probe_len", [arg()])))
+    no_target_value <- emitted_for(target.NoTarget, program(var("probe_len")))
+    no_target_result <- emitted_for(target.NoTarget, program(call("make_v2", [typed_ast.TInt(1, int_ty(), no_pos())])))
+    unknown_call <- emitted_for(target.target_arg("riscv64-unknown-linux-gnu"), program(call("probe_len", [arg()])))
     no_target_plain <- emitted_for(target.NoTarget, program(call("plain_inc", [typed_ast.TInt(1, int_ty(), no_pos())])))
-    direct <- emitted(program(call("probe_len", [typed_ast.TUnit(unit_ty(), no_pos())])))
+    direct <- emitted(program(call("probe_len", [arg()])))
+    direct_ir <- printed(program(call("probe_len", [arg()])))
     as_value <- emitted(program(var("probe_len")))
+    value_ir <- printed(program(var("probe_len")))
+    result_ir <- printed(program(call("make_v2", [typed_ast.TInt(1, int_ty(), no_pos())])))
+    twice_ir <- printed(program(typed_ast.TTuple([call("probe_len", [arg()]), var("probe_len")], int_ty(), no_pos())))
     plain <- emitted(program(call("plain_inc", [typed_ast.TInt(1, int_ty(), no_pos())])))
+    wrong_arity <- printed(program(call("probe_len", [arg(), arg()])))
+    header_name <- emitted(program_with([typed_ast.TExternFnDecl("append", [param("v", "Pair")], Just(ast.TypeName("Int")), Nothing)],
+                                        call("append", [arg()])))
+    shadowed_ir <- printed(program_with([typed_ast.TFnDecl("probe_len", [param("n", "Int")], Nothing, Nothing, Nil, zero())],
+                                        call("probe_len", [zero()])))
     run_suite("struct_extern_ir", [
-      check_true("an unreferenced struct extern compiles for a target", ok(unreferenced)),
+      check_true("an unreferenced struct extern compiles for a target",
+        ok(unreferenced) && !mentions(unreferenced, "__sprout_cshim")),
       check_true("an unreferenced struct extern is declared with the classifier's types",
         ok(unreferenced) && mentions(unreferenced, "declare i64 @probe_len(i64, i64)")),
       check_true("a struct extern with no target is skipped: compiles, not declared",
         ok(no_target) && !mentions(no_target, "probe_len")),
       check_true("--declare-all-externs with no target is an Err naming the type and the extern",
         mentions(no_target_all, "err:by-value struct `V2` in `probe_len` needs `--target`")),
-      check_true("a call of a struct extern with no target reports the call error, not a missing target",
-        mentions(no_target_call, "err:ast_to_ir: extern fn `probe_len` passes extern type `V2` by value")),
+      check_true("a call of a struct extern with no target is the missing-target error",
+        mentions(no_target_call, "err:by-value struct `V2` in `probe_len` needs `--target`")),
+      check_true("a struct extern used as a value with no target is the missing-target error",
+        mentions(no_target_value, "err:by-value struct `V2` in `probe_len` needs `--target`")),
+      check_true("a struct result with no target is the missing-target error",
+        mentions(no_target_result, "err:by-value struct `V2` in `make_v2` needs `--target`")),
+      check_true("an unreadable target is the unsupported-target error",
+        mentions(unknown_call, "target `riscv64-unknown-linux-gnu` is not one of the supported C ABIs")),
       check_true("a plain extern beside a skipped struct extern is still declared",
         ok(no_target_plain) && mentions(no_target_plain, "declare i64 @plain_inc(")),
       check_true("a plain extern beside it is still declared",
         ok(plain) && mentions(plain, "declare i64 @plain_inc(")),
-      check_true("a call of a struct extern is an Err naming the extern type",
-        mentions(direct, "err:ast_to_ir: extern fn `probe_len` passes extern type `V2` by value")),
-      check_true("a struct extern used as a value is an Err",
-        mentions(as_value, "err:ast_to_ir: extern fn `probe_len` passes extern type `V2` by value"))
+
+      # The shim.
+      check_true("a call of a struct extern is an IRCall of its shim, not of the extern",
+        ok(direct_ir) && mentions(direct_ir, "= call i64 @__sprout_cshim$probe_len(") &&
+          !mentions(direct_ir, "= call i64 @probe_len(")),
+      check_true("the shim holds the argument's slot and the one marshalled call of the extern",
+        mentions(direct_ir, "fn __sprout_cshim$probe_len(") && mentions(direct_ir, "= c_slot 16, 8") &&
+          mentions(direct_ir, "= c_call @probe_len(") && count_of(direct_ir, "= c_call @") == 1),
+      check_true("the argument's fields are stored into the slot at their offsets",
+        count_of(direct_ir, "= store i64 ") == 2 && mentions(direct_ir, "= get_field %p$a0, 0 [") &&
+          mentions(direct_ir, "= get_field %p$a0, 1 [")),
+      check_true("a call of a struct extern lowers: the shim is a define, the call is of the shim",
+        ok(direct) && mentions(direct, "define i64 @__sprout_cshim$probe_len(") &&
+          mentions(direct, "call i64 @probe_len(") && mentions(direct, "call i64 @__sprout_cshim$probe_len(")),
+      check_true("a struct extern used as a value is an eta wrapper of its shim",
+        ok(value_ir) && mentions(value_ir, "fn __sprout_cshim$probe_len(") &&
+          mentions(value_ir, "= mk_closure __sprout_ir_eta___sprout_cshim$probe_len_") &&
+          mentions(value_ir, "= call i64 @__sprout_cshim$probe_len(")),
+      check_true("a struct extern used as a value lowers", ok(as_value)),
+      check_true("a struct result is read from its slot into a record the shim returns",
+        mentions(result_ir, "fn __sprout_cshim$make_v2(") && mentions(result_ir, "= c_call @make_v2(%p$a0) -> ") &&
+          count_of(result_ir, "= load i64 ") == 2 && mentions(result_ir, "= make_ctor V2(tag=0)(")),
+      check_true("two references, a call and a value, mint one shim",
+        count_of(twice_ir, "fn __sprout_cshim$probe_len(") == 1),
+      check_true("a call with the wrong number of arguments is an Err, not a shim call",
+        mentions(wrong_arity, "err:") && mentions(wrong_arity, "probe_len")),
+      check_true("a struct extern named like a runtime header function is the header-conflict error",
+        mentions(header_name, "extern fn append is declared by the runtime header")),
+      check_true("a Sprout fn named like the struct extern is called as a Sprout fn: no shim",
+        ok(shadowed_ir) && !mentions(shadowed_ir, "__sprout_cshim") &&
+          mentions(shadowed_ir, "= call i64 @probe_len("))
     ])

@@ -5,6 +5,7 @@ import stdlib.compiler.types as types
 import stdlib.compiler.source as source
 import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.field_kinds as fk
 import stdlib.compiler.type_kind as type_kind
 import stdlib.compiler.c_layout as c_layout
@@ -682,13 +683,24 @@ fn witness_slot_count(exist_constraints: List ast.TypeConstraint,
 # Dicts, so a lookup per operation is O(log n) however many operations an effect has.
 # An operation used as a value shares `eta_wrappers_ref` with the fn wrappers, under its own name.
 # `plan` is the program's worker plan, built once: an unboxed branch twin chains to a worker in it.
+# `marshalled` is the struct externs the shim marshals, from `collect_extern_decls`; empty until the
+# builder has called it, and for a program with no target (docs/c-structs-v0.md §4.5).
 export type ProgEnv (..) = (ctors: Dict String sprout_ir.CtorInfo, top_level: Set String, let_names: Set String,
                             fn_arities: Dict String FnInfo, lambda_ctr_ref: Ref Int,
                             lifted_idx_ref: Ref (Dict String Int), adt_index: Dict String (List (Int, Int)),
                             argw: Dict String Int, groups: Dict String (Set String), eta_wrappers_ref: Ref (Dict String String),
                             transparent: type_kind.TransparentTable, ops: Dict String OpInfo,
                             effects: Dict String (List OpInfo), plan: WorkerPlan,
-                            target: target.TargetArg)
+                            target: target.TargetArg, marshalled: Dict String Marshal)
+
+# How one struct extern crosses, per position, for its shim (docs/c-structs-v0.md §4.5): `abi` the C
+# classes the call is lowered with, and for each parameter and the result either the extern type's
+# marshalling plan or, for a scalar, the IR kind a direct `IRCall` of the extern would carry.
+export type Marshal (..) = (abi: sprout_ir.ExternAbi, params: List MarshalPos, result: MarshalPos)
+
+export type MarshalPos (..) =
+  | MPStruct c_layout.MarshalPlan
+  | MPScalar sprout_ir.IRType
 
 # One effect operation: its effect label, its bare name, its position in the declaration, its
 # arity and its written parameters. The frame holds its boxed code pointer at word
@@ -731,7 +743,7 @@ export fn new_prog_env_for(tgt: target.TargetArg, structs: Dict String String,
                        adt_index = adt_index, argw = build_argw_index(decls, ctors),
                        groups = scc.recursive_groups(decls), eta_wrappers_ref = eta_wrappers_ref,
                        transparent = transparent, ops = ops, effects = effects, plan = empty_worker_plan(),
-                       target = tgt)
+                       target = tgt, marshalled = dict_empty())
     penv with (plan = build_worker_plan(decls, penv))
 
 # The operation table and the per-label operation lists, from the effect declarations. The
@@ -1143,7 +1155,8 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                   match dict_get(name, env.prog.fn_arities) with
                   | Just info ->
                       match info.struct_extern with
-                      | Just extern_type -> Err(struct_extern_error(name, extern_type))
+                      | Just extern_type ->
+                          translate_struct_extern_value(name, extern_type, info.arity, env, idx, cur_label, cur_ops)
                       | Nothing ->
                           # A call-site-directed intrinsic has no symbol to forward
                           # to, so its wrapper body must be lowered, not called.
@@ -5061,7 +5074,9 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
                                       cur_label, cur_ops, captures)
                 | Nothing ->
                     match struct_extern_of(fname, env.prog.fn_arities) with
-                    | Just extern_type -> Err(struct_extern_error(fname, extern_type))
+                    | Just extern_type ->
+                        translate_struct_extern_call(fname, extern_type, args, call_ty, params, env, idx,
+                                                     cur_label, cur_ops, captures)
                     | Nothing ->
                         translate_direct_call(fname, args, call_ty, params, env, idx,
                                               cur_label, cur_ops, captures)
@@ -5337,6 +5352,44 @@ fn translate_plain_direct_call(fname: String, args: List typed_ast.TypedExpr,
                 translate_general_call(fname, call_ty, arg_blocks, arg_cur_lbl,
                                        arg_cur_ops, arg_names, idx1, env.prog.fn_arities,
                                        env.prog.transparent)
+
+# A call of a struct extern is a call of its shim, which holds all the marshalling (docs/c-structs-v0.md
+# §4.5): the arguments are record handles, translated as any call's. The shim is not in `fn_arities`, so
+# the arity is checked here, as `translate_general_call` does for a callee it knows.
+fn translate_struct_extern_call(fname: String, extern_type: String, args: List typed_ast.TypedExpr,
+                                call_ty: types.Type, params: List String,
+                                env: TxEnv, idx: Int,
+                                cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+                                captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
+  match dict_get(fname, env.prog.marshalled) with
+  | Nothing -> Err(unmarshalled_error(fname, extern_type, env.prog.target))
+  | Just m ->
+      if list_length(args) != list_length(m.params)
+      then Err("internal error: struct extern '" ++ fname ++ "' called with " ++ int_to_string(list_length(args))
+                 ++ " arguments, it takes " ++ int_to_string(list_length(m.params))
+                 ++ "; the n-ary arity check should have rejected it before lowering")
+      else
+        do
+          shim <- shim_for(fname, m, env)
+          (arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1) <-
+            translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
+          finish_direct_call(shim, call_ty, arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1,
+                             env.prog.transparent)
+
+# A struct extern as a value: the closure of the eta wrapper of its shim, as for any top-level fn.
+fn translate_struct_extern_value(name: String, extern_type: String, arity: Int, env: TxEnv, idx: Int,
+                                 cur_label: String, cur_ops: ListBuilder sprout_ir.IROp) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
+  match dict_get(name, env.prog.marshalled) with
+  | Nothing -> Err(unmarshalled_error(name, extern_type, env.prog.target))
+  | Just m ->
+      do
+        shim <- shim_for(name, m, env)
+        wrapper_name <- eta_wrapper_for(shim, arity, env)
+        Ok((Nil, cur_label,
+             list_builder_add(sprout_ir.IRMkClosure(fresh_name(idx), wrapper_name, arity, Nil), cur_ops),
+             fresh_name(idx), idx + 1))
 
 fn translate_string_builtin(kind: StringBuiltin, fname: String,
                             args: List typed_ast.TypedExpr,
@@ -7452,8 +7505,8 @@ fn eval_const_expr_ir(e: typed_ast.TypedExpr) -> Maybe String =
 # docs/bug-adt-through-generic-param-2026-08-12.md.
 #
 # `struct_extern` is the extern type's name when `extern fn` takes or returns one by value: its
-# arguments are C structs, not record handles, and nothing marshals them yet, so a reference
-# is an `Err` (`struct_extern_error`). Such an extern never has a worker.
+# arguments are C structs, not record handles, so every reference resolves to its shim
+# (`shim_for`) and none is called directly. Such an extern never has a worker.
 export type FnInfo (..) = (arity: Int, cpr_result: Bool, struct_extern: Maybe String)
 
 export fn fn_info(arity: Int, cpr_result: Bool) -> FnInfo =
@@ -7462,15 +7515,23 @@ export fn fn_info(arity: Int, cpr_result: Bool) -> FnInfo =
 fn struct_extern_info(arity: Int, extern_type: String) -> FnInfo =
   FnInfo(arity = arity, cpr_result = false, struct_extern = Just(extern_type))
 
-# The error for a call to, or a value use of, a struct extern. Stage 3 of docs/c-structs-v0.md
-# marshals the struct and lifts it; until then no record handle may reach C.
-fn struct_extern_error(name: String, extern_type: String) -> String =
-  `ast_to_ir: extern fn \`${name}\` passes extern type \`${string.after_last_dot(extern_type)}\` by value, which the compiler cannot lower yet (docs/c-structs-v0.md §9 stage 3)`
+# A struct extern's calls go through its shim, so no CPR worker is planned for one (`FnInfo.cpr_result`
+# is false); this is the backstop if one is asked for.
+fn struct_worker_error(name: String, extern_type: String) -> String =
+  `ast_to_ir: internal error: a CPR worker was requested for extern fn \`${name}\`, which passes extern type \`${string.after_last_dot(extern_type)}\` by value; its calls go through the shim (docs/c-structs-v0.md §4.5)`
 
 fn reject_struct_extern(name: String, fn_arities: Dict String FnInfo) -> Result String Unit =
   match struct_extern_of(name, fn_arities) with
-  | Just extern_type -> Err(struct_extern_error(name, extern_type))
+  | Just extern_type -> Err(struct_worker_error(name, extern_type))
   | Nothing -> Ok(())
+
+# The error for a reference to a struct extern that is not in `marshalled`. With a target the
+# classifier knows, the only way out of the set is a name the runtime header declares with i64 classes
+# (a Sprout `fn` of the name never makes it a struct extern); otherwise the program has no usable target.
+fn unmarshalled_error(name: String, extern_type: String, tgt: target.TargetArg) -> String =
+  match tgt with
+  | target.KnownTarget _ -> ir_lowering.header_conflict_message(name)
+  | _ -> struct_target_error(name, extern_type, tgt)
 
 # The extern type `name` passes by value, when `name` is a struct extern.
 fn struct_extern_of(name: String, fn_arities: Dict String FnInfo) -> Maybe String =
@@ -7540,14 +7601,26 @@ fn fn_arities_from(decls: List typed_ast.TypedDecl,
 # the target: how each struct crosses is the C ABI's (docs/c-structs-v0.md §4.4). Without a target
 # the classifier knows (`NoTarget`, or a triple that is not one of the five ABIs) a struct extern is
 # not declared and is no error, unless `roots` is `dce.AllExterns`, which asks for every extern
-# and so for a target: that is an `Err` naming the extern. A reference to a struct extern is
-# rejected either way (`struct_extern_error`), so a declare is all this adds.
+# and so for a target: that is an `Err` naming the extern.
+#
+# The second result is the marshalled set (§4.5): each classified struct extern, with how each
+# position crosses, except a name lowering gives no C classes to: one a Sprout `fn` defines or the
+# runtime header declares. It is derived from `ir_lowering.extern_abi_table`, the table lowering reads,
+# so the two cannot disagree. A reference to a struct extern outside it is an `Err` in `ast_to_ir`.
 export fn collect_extern_decls(decls: List typed_ast.TypedDecl,
                                table: type_kind.TransparentTable,
                                fn_arities: Dict String FnInfo,
                                tgt: target.TargetArg,
-                               roots: dce.ExternRoots) -> Result String (List (String, sprout_ir.ExternAbi)) =
-  collect_externs(decls, table, fn_arities, struct_classifier(decls, fn_arities, tgt, roots))
+                               roots: dce.ExternRoots) ->
+    Result String (List (String, sprout_ir.ExternAbi), Dict String Marshal) =
+  do
+    (externs, classified) <- collect_externs(decls, table, fn_arities, struct_classifier(decls, fn_arities, tgt, roots))
+    let lowered = ir_lowering.extern_abi_table(externs, defined_fn_names(decls))
+    Ok((externs, dict_from_list(list_filter(\e -> is_lowered(lowered, e), classified))))
+
+fn is_lowered(lowered: Dict String sprout_ir.ExternAbi, e: (String, Marshal)) -> Bool =
+  let (name, _) = e
+  in dict_member(name, lowered)
 
 # What classifies a struct extern: the program's extern types and the target, and whether a target
 # the classifier cannot use is an error (`required`) or a reason not to declare. Built only when
@@ -7584,9 +7657,9 @@ fn is_struct_extern_decl(fn_arities: Dict String FnInfo, d: typed_ast.TypedDecl)
 
 fn collect_externs(decls: List typed_ast.TypedDecl, table: type_kind.TransparentTable,
                    fn_arities: Dict String FnInfo, senv: Maybe StructEnv) ->
-    Result String (List (String, sprout_ir.ExternAbi)) =
+    Result String (List (String, sprout_ir.ExternAbi), List (String, Marshal)) =
   match decls with
-  | Nil -> Ok(Nil)
+  | Nil -> Ok((Nil, Nil))
   | Cons d rest ->
       match d with
       | typed_ast.TExternFnDecl name params eret _ ->
@@ -7594,29 +7667,36 @@ fn collect_externs(decls: List typed_ast.TypedDecl, table: type_kind.Transparent
           then collect_externs(rest, table, fn_arities, senv)
           else
             do
-              abi <- extern_abi_for(name, params, eret, table, fn_arities, senv)
-              more <- collect_externs(rest, table, fn_arities, senv)
-              Ok(Cons((name, abi), more))
+              (abi, marshal) <- extern_abi_for(name, params, eret, table, fn_arities, senv)
+              (more, more_marshal) <- collect_externs(rest, table, fn_arities, senv)
+              Ok((Cons((name, abi), more),
+                  match marshal with
+                  | Just m -> Cons((name, m), more_marshal)
+                  | Nothing -> more_marshal))
       | _ -> collect_externs(rest, table, fn_arities, senv)
 
 fn extern_abi_for(name: String, params: List ast.Param, eret: Maybe ast.TypeExpr,
                   table: type_kind.TransparentTable, fn_arities: Dict String FnInfo,
-                  senv: Maybe StructEnv) -> Result String sprout_ir.ExternAbi =
+                  senv: Maybe StructEnv) -> Result String (sprout_ir.ExternAbi, Maybe Marshal) =
   match struct_extern_of(name, fn_arities) with
-  | Nothing -> Ok(extern_abi_of(table, params, eret))
+  | Nothing -> Ok((extern_abi_of(table, params, eret), Nothing))
   | Just extern_type ->
       match senv with
       | Nothing -> Err(struct_target_error(name, extern_type, target.NoTarget))
       | Just e -> struct_extern_abi(name, extern_type, params, eret, table, e)
 
 fn struct_extern_abi(name: String, extern_type: String, params: List ast.Param, eret: Maybe ast.TypeExpr,
-                     table: type_kind.TransparentTable, e: StructEnv) -> Result String sprout_ir.ExternAbi =
+                     table: type_kind.TransparentTable, e: StructEnv) ->
+    Result String (sprout_ir.ExternAbi, Maybe Marshal) =
   match e.tgt with
   | target.KnownTarget t ->
       do
         shapes <- all_ok(list_map(param_shape(table, e.types, name, _), params))
         result <- result_shape(table, e.types, name, eret)
-        Ok(c_abi.classify(target.abi_of(t), shapes, result))
+        let abi = c_abi.classify(target.abi_of(t), shapes, result)
+        positions <- all_ok(list_map(param_marshal(table, e.types, name, _), params))
+        out <- result_marshal(table, e.types, name, eret)
+        Ok((abi, Just (Marshal(abi = abi, params = positions, result = out))))
   | _ -> Err(struct_target_error(name, extern_type, e.tgt))
 
 # A struct extern needs a target the classifier knows (docs/c-structs-v0.md §4.3).
@@ -7652,6 +7732,33 @@ fn value_shape(table: type_kind.TransparentTable, types: c_layout.Tables, fname:
   | Just ext ->
       match c_layout.shape_in(types, ext) with
       | Just sh -> Ok(c_abi.ShStruct(sh))
+      | Nothing -> Err(`extern type \`${string.after_last_dot(ext)}\` in \`${fname}\` has no C layout`)
+
+# One position of a struct extern for the shim: the extern type's plan, or the IR kind of a scalar.
+# A parameter's kind is its annotation's, as a Sprout function's would be (`ann_to_irtype`), so a
+# `String` or a closure stays heap and is rooted across the call; a result's is what a direct `IRCall`
+# of the extern carries.
+fn param_marshal(table: type_kind.TransparentTable, types: c_layout.Tables, fname: String,
+                 p: ast.Param) -> Result String MarshalPos =
+  match p with
+  | ast.Param _ ty _ -> marshal_pos(types, fname, ty, ann_to_irtype(table, ty))
+
+fn result_marshal(table: type_kind.TransparentTable, types: c_layout.Tables, fname: String,
+                  eret: Maybe ast.TypeExpr) -> Result String MarshalPos =
+  marshal_pos(types, fname, eret, result_irtype(table, eret))
+
+fn result_irtype(table: type_kind.TransparentTable, eret: Maybe ast.TypeExpr) -> sprout_ir.IRType =
+  match eret with
+  | Just te -> scalar_or(type_kind.scalar_of_type_expr(table, te), sprout_ir.IRTUnknown)
+  | Nothing -> sprout_ir.IRTUnknown
+
+fn marshal_pos(types: c_layout.Tables, fname: String, ty: Maybe ast.TypeExpr,
+               scalar_kind: sprout_ir.IRType) -> Result String MarshalPos =
+  match c_layout.extern_type_of(types, ty) with
+  | Nothing -> Ok(MPScalar(scalar_kind))
+  | Just ext ->
+      match c_layout.marshal_plan(types, ext) with
+      | Just plan -> Ok(MPStruct(plan))
       | Nothing -> Err(`extern type \`${string.after_last_dot(ext)}\` in \`${fname}\` has no C layout`)
 
 # The names the program defines as Sprout functions. An extern that shares one is not the symbol
@@ -7808,6 +7915,185 @@ fn eta_wrapper_for(fn_name: String, arity: Int, env: TxEnv) -> String !{IO} =
           ref_write(env.lifted_ref, Cons(synthesize_eta_wrapper(fn_name, arity, wrapper_name), existing_lifted))
           ref_write(env.prog.eta_wrappers_ref, dict_set(fn_name, wrapper_name, known))
           wrapper_name
+
+# --- The shim of a struct extern (docs/c-structs-v0.md §4.5) ---
+
+fn shim_name(fname: String) -> String = "__sprout_cshim$" ++ fname
+
+# The shim's name for struct extern `fname`, minted into the referencing function's lifted list at
+# the first reference and reused by the rest. The memo is `eta_wrappers_ref`, keyed by the extern's own
+# name (`eta_wrapper_for` is keyed by the name of a function with a wrapper, never of an extern), so
+# `with_fresh_refs` gives the alloc-summary pre-pass its own. The rooting pass mints its temporaries
+# from the next free index registered here, so it must not reuse the `%t$N` the body already spent.
+fn shim_for(fname: String, m: Marshal, env: TxEnv) -> Result String String !{IO} =
+  do
+    known <- ref_read(env.prog.eta_wrappers_ref)
+    match dict_get(fname, known) with
+    | Just name -> Ok(name)
+    | Nothing ->
+        match build_shim(fname, m, env.prog) with
+        | Err msg -> Err(msg)
+        | Ok (shim_fn, next_idx) ->
+            do
+              existing_lifted <- ref_read(env.lifted_ref)
+              ref_write(env.lifted_ref, Cons(shim_fn, existing_lifted))
+              lifted_idx <- ref_read(env.prog.lifted_idx_ref)
+              ref_write(env.prog.lifted_idx_ref, dict_set(shim_name(fname), next_idx, lifted_idx))
+              ref_write(env.prog.eta_wrappers_ref, dict_set(fname, shim_name(fname), known))
+              Ok(shim_name(fname))
+
+# `fn __sprout_cshim$f(a0, ...) -> i64`: each struct parameter is stored field by field into a slot, the
+# extern is called with the slot addresses, and a struct result is read back out of its slot into a
+# record. The allocations are the shim's own, so `ir_rooting` sees each: the inner record of a nested
+# result is rooted across the outer one by the ordinary rules. An extern type is never linear, so no
+# reuse token applies and `finish_make_ctor` is not needed: only its arity check is.
+# The second result is the next free `%t$N` index.
+fn build_shim(fname: String, m: Marshal, penv: ProgEnv) -> Result String (sprout_ir.IRFunction, Int) =
+  let names = build_wrapper_param_names(0, list_length(m.params))
+      win_x64 = is_win_x64(penv.target)
+  in
+    do
+      (args, ops1, idx1) <- shim_args(penv, win_x64, names, m.params, m.abi.params, list_builder_empty, 0, Nil)
+      (ret_slot, ops2, idx2) <- shim_result_slot(win_x64, m, ops1, idx1)
+      let r = fresh_name(idx2)
+      let call = sprout_ir.IRCCall(r, shim_call_kind(m.result), fname, args, ret_slot)
+      (result, ops3, idx3) <- shim_result(penv, m.result, r, ret_slot, list_builder_add(call, ops2), idx2 + 1)
+      Ok((sprout_ir.IRFunction(shim_name(fname), shim_params(names, m.params), "i64",
+            [sprout_ir.IRBlock("entry", list_builder_build(list_builder_add(sprout_ir.IRRet(result), ops3)))]),
+          idx3))
+
+fn is_win_x64(tgt: target.TargetArg) -> Bool =
+  match tgt with
+  | target.KnownTarget t ->
+      match target.abi_of(t) with
+      | target.WinX64 -> true
+      | _ -> false
+  | _ -> false
+
+# A struct parameter stays a heap handle (the rooting pass keeps it alive until its fields are read);
+# a scalar one has the kind its annotation gave.
+fn shim_params(names: List String, poss: List MarshalPos) -> List (String, sprout_ir.IRType) =
+  match (names, poss) with
+  | (Cons n ns, Cons p ps) ->
+      Cons((n, match p with
+               | MPStruct _ -> sprout_ir.IRTHeap
+               | MPScalar kind -> kind),
+           shim_params(ns, ps))
+  | _ -> Nil
+
+# The kind `IRCCall` carries: a scalar result's own, and for a struct result, which `r` never holds
+# (it is 0, the fields are read from the slot), unknown.
+fn shim_call_kind(result: MarshalPos) -> sprout_ir.IRType =
+  match result with
+  | MPScalar kind -> kind
+  | MPStruct _ -> sprout_ir.IRTUnknown
+
+# One operand per parameter: the parameter itself for a scalar, the address of a slot filled with the
+# record's fields for a struct.
+fn shim_args(penv: ProgEnv, win_x64: Bool, names: List String, poss: List MarshalPos, classes: List sprout_ir.CClass,
+             ops: ListBuilder sprout_ir.IROp, idx: Int, acc: List String) ->
+    Result String (List String, ListBuilder sprout_ir.IROp, Int) =
+  match (names, poss, classes) with
+  | (Cons n ns, Cons p ps, Cons c cs) ->
+      match p with
+      | MPScalar _ -> shim_args(penv, win_x64, ns, ps, cs, ops, idx, Cons(sprout_ir.param_ssa(n), acc))
+      | MPStruct plan ->
+          match ir_lowering.slot_extent(win_x64, c) with
+          | Nothing -> Err(shim_class_error(plan))
+          | Just (size, align) ->
+              let slot = fresh_name(idx)
+              in
+                match store_fields(penv, plan, sprout_ir.param_ssa(n), slot, 0,
+                                   list_builder_add(sprout_ir.IRCSlot(slot, size, align), ops), idx + 1) with
+                | Err msg -> Err(msg)
+                | Ok (ops2, idx2) -> shim_args(penv, win_x64, ns, ps, cs, ops2, idx2, Cons(slot, acc))
+  | _ -> Ok((list_reverse(acc), ops, idx))
+
+# The slot a struct result is written to, or "" when the result is a scalar.
+fn shim_result_slot(win_x64: Bool, m: Marshal, ops: ListBuilder sprout_ir.IROp, idx: Int) ->
+    Result String (String, ListBuilder sprout_ir.IROp, Int) =
+  match m.result with
+  | MPScalar _ -> Ok(("", ops, idx))
+  | MPStruct plan ->
+      match ir_lowering.slot_extent(win_x64, m.abi.result) with
+      | Nothing -> Err(shim_class_error(plan))
+      | Just (size, align) ->
+          let slot = fresh_name(idx)
+          in Ok((slot, list_builder_add(sprout_ir.IRCSlot(slot, size, align), ops), idx + 1))
+
+# A slot is sized from the C class of its position; a struct position with another class is a bug in
+# `collect_extern_decls`, which builds both from one signature.
+fn shim_class_error(plan: c_layout.MarshalPlan) -> String =
+  `ast_to_ir: internal error: extern type \`${string.after_last_dot(plan.name)}\` has no struct class in its shim`
+
+fn shim_result(penv: ProgEnv, result: MarshalPos, r: String, ret_slot: String,
+               ops: ListBuilder sprout_ir.IROp, idx: Int) ->
+    Result String (String, ListBuilder sprout_ir.IROp, Int) =
+  match result with
+  | MPScalar _ -> Ok((r, ops, idx))
+  | MPStruct plan -> load_record(penv, plan, ret_slot, 0, ops, idx)
+
+# The record's fields stored into `slot`, nested records followed, each at `base` plus its offset and
+# of its C width (`IRStore` truncates an integer and rounds a `float`: the conversions of #923). A
+# field is read with the kind the record's ctor table gives it, as `TGetField` does.
+fn store_fields(penv: ProgEnv, plan: c_layout.MarshalPlan, rec: String, slot: String, base: Int,
+                ops: ListBuilder sprout_ir.IROp, idx: Int) -> Result String (ListBuilder sprout_ir.IROp, Int) =
+  match dict_get(plan.name, penv.ctors) with
+  | Nothing -> Err("ast_to_ir: unknown record type '" ++ plan.name ++ "'")
+  | Just entry -> store_field_list(penv, entry, plan.fields, 0, rec, slot, base, ops, idx)
+
+fn store_field_list(penv: ProgEnv, entry: sprout_ir.CtorInfo, fields: List c_layout.MarshalField, k: Int,
+                    rec: String, slot: String, base: Int,
+                    ops: ListBuilder sprout_ir.IROp, idx: Int) -> Result String (ListBuilder sprout_ir.IROp, Int) =
+  match fields with
+  | Nil -> Ok((ops, idx))
+  | Cons f rest ->
+      let v = fresh_name(idx)
+          get = sprout_ir.IRGetField(v, rec, k, fk.fk_at(entry.field_kinds, k))
+      in
+        match f with
+        | c_layout.MScalar offset chunk ->
+            let at = fresh_name(idx + 1)
+                ops1 = list_builder_add(sprout_ir.IRStore(fresh_name(idx + 2), slot, at, v, chunk),
+                         list_builder_add(sprout_ir.IRConst(at, base + offset), list_builder_add(get, ops)))
+            in store_field_list(penv, entry, rest, k + 1, rec, slot, base, ops1, idx + 3)
+        | c_layout.MNested offset inner ->
+            match store_fields(penv, inner, v, slot, base + offset, list_builder_add(get, ops), idx + 1) with
+            | Err msg -> Err(msg)
+            | Ok (ops2, idx2) -> store_field_list(penv, entry, rest, k + 1, rec, slot, base, ops2, idx2)
+
+# The record of `plan` built from the struct at `slot` + `base`: each scalar field loaded at its C width
+# (sign- or zero-extended, a `float` widened), a nested one built first, then one `IRMakeCtor`.
+fn load_record(penv: ProgEnv, plan: c_layout.MarshalPlan, slot: String, base: Int,
+               ops: ListBuilder sprout_ir.IROp, idx: Int) -> Result String (String, ListBuilder sprout_ir.IROp, Int) =
+  match dict_get(plan.name, penv.ctors) with
+  | Nothing -> Err("ast_to_ir: unknown record type '" ++ plan.name ++ "'")
+  | Just entry ->
+      match boxed_arity_error("record", plan.name, list_length(plan.fields)) with
+      | Just msg -> Err(msg)
+      | Nothing ->
+          do
+            (fields, ops1, idx1) <- load_field_list(penv, plan.fields, slot, base, ops, idx, Nil)
+            let rec = fresh_name(idx1)
+            Ok((rec, list_builder_add(sprout_ir.IRMakeCtor(rec, plan.name, entry.tag, fields), ops1), idx1 + 1))
+
+fn load_field_list(penv: ProgEnv, fields: List c_layout.MarshalField, slot: String, base: Int,
+                   ops: ListBuilder sprout_ir.IROp, idx: Int, acc: List String) ->
+    Result String (List String, ListBuilder sprout_ir.IROp, Int) =
+  match fields with
+  | Nil -> Ok((list_reverse(acc), ops, idx))
+  | Cons f rest ->
+      match f with
+      | c_layout.MScalar offset chunk ->
+          let at = fresh_name(idx)
+              v = fresh_name(idx + 1)
+              ops1 = list_builder_add(sprout_ir.IRLoad(v, slot, at, chunk),
+                       list_builder_add(sprout_ir.IRConst(at, base + offset), ops))
+          in load_field_list(penv, rest, slot, base, ops1, idx + 2, Cons(v, acc))
+      | c_layout.MNested offset inner ->
+          match load_record(penv, inner, slot, base + offset, ops, idx) with
+          | Err msg -> Err(msg)
+          | Ok (v, ops1, idx1) -> load_field_list(penv, rest, slot, base, ops1, idx1, Cons(v, acc))
 
 # M3 PR 6: synthesize the wrapper IRFunction for an eta-expanded named-fn
 # reference.  Mirrors codegen.sprout:1434-1444's emit_named_fn_wrapper_lines.
@@ -8008,12 +8294,15 @@ export fn translate_program_for(tgt: target.TargetArg, roots: dce.ExternRoots, p
 fn translate_program_after_classify(decls: List typed_ast.TypedDecl,
                                     ctor_regs: List sprout_ir.CtorReg,
                                     classified: (List sprout_ir.IRGlobalDecl, List(source.GlobalName, typed_ast.TypedExpr)),
-                                    penv: ProgEnv, roots: dce.ExternRoots) ->
+                                    penv0: ProgEnv, roots: dce.ExternRoots) ->
     Result String (sprout_ir.IRProgram, Dict String Int) !{IO} =
   match classified with
   | (let_globals, runtime_lets) ->
       do
-        externs <- collect_extern_decls(decls, penv.transparent, penv.fn_arities, penv.target, roots)
+        (externs, marshalled) <- collect_extern_decls(decls, penv0.transparent, penv0.fn_arities, penv0.target, roots)
+        # The one `penv` everything after reads: the translation, the workers and the init fn all
+        # resolve a struct extern through `marshalled`.
+        let penv = penv0 with (marshalled = marshalled)
         (fns0, idx_map0) <- translate_decls(decls, penv, Nil, dict_empty())
         # Tier-2 CPR: emit an unboxed i128 worker for every matched
         # callee, appended after the boxed fns; their next-free idx is merged

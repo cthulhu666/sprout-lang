@@ -1,0 +1,11 @@
+module main
+
+# A struct extern used as a value. With no target the error is the missing target.
+extern type V2 = (x: Int, y: Int)
+
+extern fn probe_len(v: V2) -> Int
+
+fn main() -> Unit !{IO} =
+  do
+    let g = probe_len
+    print(int_to_string(g(V2(x = 3, y = 4))))

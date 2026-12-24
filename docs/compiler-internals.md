@@ -627,10 +627,19 @@ path (`ir_pipeline.assemble_result`) fails the compile, and the batch `lower_pro
 
 A **struct extern** is an `extern fn` that takes or returns an `extern type` (a record with C
 layout, `stdlib/compiler/c_layout.sprout`) by value, through any alias. `c_layout.struct_externs`
-finds them; `build_fn_arities` records each with `FnInfo.struct_extern` and no CPR result. A call
-(`translate_call`), a use as a value (the `TVar` eta path) and a worker for one (`emit_worker_for`)
-are each an `Err`, because the argument would be a record handle where C expects a struct. Stage 3
-of `docs/c-structs-v0.md` replaces the errors with a marshalling shim.
+finds them; `build_fn_arities` records each with `FnInfo.struct_extern` and no CPR result. The
+argument of a struct extern is a record handle where C expects a struct, so nothing calls one
+directly: a call (`translate_struct_extern_call`) and a use as a value (`translate_struct_extern_value`,
+the `TVar` eta path) both go through the **shim** `__sprout_cshim$<f>` (`shim_for`, `build_shim`), the one
+chokepoint where fields are stored to and loaded from C layout. Its `IRCSlot`/`IRCCall` ops are below; the
+`Marshal` it is built from is in `ProgEnv.marshalled`, the second result of `collect_extern_decls`, which
+holds exactly the struct externs `ir_lowering.extern_abi_table` keeps. A struct extern not in it
+(a header name, which is a conflict; or no usable target) is an `Err` from `unmarshalled_error`. No
+worker is planned for one, and `emit_worker_for` (`reject_struct_extern`) is an internal-error
+backstop. The shim is an ordinary `IRFunction` pushed on the referencing function's lifted list and
+memoised in `eta_wrappers_ref` by the extern's name, so the rooting pass, the streaming pre-pass and
+the lowering treat it as any lifted function, and the allocations in it (a result's records) are rooted
+by the ordinary rules. Both builders bind the final `ProgEnv` once, after `collect_extern_decls`.
 
 `ast_to_ir.collect_extern_decls(decls, table, fn_arities, tgt, roots)` writes the `declare` of each
 extern that survived DCE, a struct extern included, once per compile and only for a program that
@@ -651,8 +660,7 @@ first, a split struct as several parameters, `align` on an indirect pointer.
 an `IRCCall` of any name that is not one (streaming: an `Err` from `ir_pipeline.emit_one_fn_rooted`;
 batch: a panic like the header conflict).
 
-**`IRCSlot` and `IRCCall`** (stage 3A of `docs/c-structs-v0.md`; no `ast_to_ir` producer until 3B,
-where the shim emits them). `IRCSlot slot size align` is a zero-filled stack slot whose address is
+**`IRCSlot` and `IRCCall`** (stage 3A of `docs/c-structs-v0.md`; the shim is the only producer). `IRCSlot slot size align` is a zero-filled stack slot whose address is
 the i64 SSA `slot`; `IRCCall r kind f args ret_slot` calls the struct extern `f`, with a slot
 address in each struct position and the result slot (`""` for a non-struct result) as a hidden
 operand. In `ir_rooting`, `IRCSlot` is a non-trigger with a never-heap result that uses nothing; a
@@ -664,9 +672,9 @@ and `IRTcoEntry`, so a slot is allocated once per activation; the op itself is a
 `ptrtoint`. The `IRCCall` arm loads or passes each struct position by its `StructPass` through
 `struct_pass_entries`, the function the `declare` is written from, so call and declare agree.
 `ir_lowering.slot_extent(win_x64, class)` is the one size and alignment rule for a slot (the larger
-of the struct and what is loaded or stored, alignment at least 8): lowering's tests use it now, the
-shim will. Clang's verifier does not compare a call's types with the `declare` (opaque pointers), so
-`tests/stdlib/compiler/test_cslot_lowering.spr` compares them as text.
+of the struct and what is loaded or stored, alignment at least 8): the shim and lowering's tests
+both use it. Clang's verifier does not compare a call's types with the `declare` (opaque pointers),
+so `tests/stdlib/compiler/test_cslot_lowering.spr` compares them as text.
 
 A module with a struct extern in its `declare`s also gets an ABI marker: `abi_marker_globals` adds
 `@__sprout_abi_<abi> = external global i8` and an `@llvm.used` reference to it, and the runtime

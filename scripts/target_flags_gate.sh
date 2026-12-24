@@ -7,9 +7,11 @@
 #   Import-only: a module that declares a struct extern, imported by a program that never calls
 #                it, compiles with no target to the same IR as the module without it.
 #   No target:   a struct extern with no `--target` (or an unreadable one) is not declared and costs
-#                nothing, even in a module with no `main`; a call of it reports the call error, not
-#                a missing target; `--declare-all-externs` with no target, or an unsupported one,
-#                is the target error.
+#                nothing, even in a module with no `main`; a reference to it (call, value, result,
+#                higher-order) is the target error, naming `--target` or the unsupported triple;
+#                `--declare-all-externs` with no target, or an unsupported one, is the same error.
+#   Shim:        with a target a program that references one struct extern from a lambda, a top-level
+#                `let` and two functions has exactly one `define` of its shim and no pre-pass warning.
 #   Usage:       `--target` with no value, or `--target=` with none, is a usage error, on stderr,
 #                nonzero, nothing on stdout; `--target=<triple>` is `--target <triple>`.
 #   Check:       `--phase check` takes the flags and ignores them.
@@ -98,13 +100,39 @@ else
   bad "with a target the same module declares the struct extern"; head -3 "$TMPD/nm3.err"
 fi
 
-# A call with no target is the call error, "cannot lower yet", not "needs --target".
-emit call --emit-ir "$STDLIB" "$FIX/calls_struct.spr"
-if [ "$EMIT_RC" -ne 0 ] && grep -qF 'extern fn `probe_len` passes extern type `V2` by value, which the compiler cannot lower yet' "$TMPD/call.err" \
-   && ! grep -qF 'needs `--target`' "$TMPD/call.err"; then
-  pass "a struct call with no target reports the call error"
+# A reference with no target, or an unreadable one, is the target error, by every route; `--phase check`
+# has no target and gives no error (§4.7).
+for fx in "calls_struct probe_len" "value_struct probe_len" "result_struct make_v2" "higher_order_struct probe_len"; do
+  set -- $fx
+  emit ref --emit-ir "$STDLIB" "$FIX/$1.spr"
+  if [ "$EMIT_RC" -ne 0 ] && grep -qF "by-value struct \`V2\` in \`$2\` needs \`--target\`" "$TMPD/ref.err"; then
+    pass "$1 with no target is the missing-target error"
+  else
+    bad "$1 with no target is the missing-target error"; head -3 "$TMPD/ref.err"
+  fi
+  emit ref --emit-ir --target riscv64-unknown-linux-gnu "$STDLIB" "$FIX/$1.spr"
+  if [ "$EMIT_RC" -ne 0 ] && grep -qF 'target `riscv64-unknown-linux-gnu` is not one of the supported C ABIs' "$TMPD/ref.err"; then
+    pass "$1 with an unsupported target is the unsupported-target error"
+  else
+    bad "$1 with an unsupported target is the unsupported-target error"; head -3 "$TMPD/ref.err"
+  fi
+  emit ref --phase check "$STDLIB" "$FIX/$1.spr"
+  if [ "$EMIT_RC" -eq 0 ]; then
+    pass "$1: --phase check gives no error"
+  else
+    bad "$1: --phase check gives no error"; head -3 "$TMPD/ref.err"
+  fi
+done
+
+# With a target the shim is one function, however many places reference the extern, and the
+# streaming pipeline's alloc-summary pre-pass, which translates again, does not fail on it.
+emit shim --emit-ir --target x86_64-unknown-linux-gnu "$STDLIB" "$FIX/shim_once.spr"
+if [ "$EMIT_RC" -eq 0 ] && [ "$(grep -c '^define .*@__sprout_cshim\$probe_len(' "$TMPD/shim.ll")" -eq 1 ] \
+   && ! grep -q 'alloc-summary pre-pass failed' "$TMPD/shim.err"; then
+  pass "a struct extern referenced four ways has one shim and no pre-pass warning"
 else
-  bad "a struct call with no target reports the call error"; head -3 "$TMPD/call.err"
+  bad "a struct extern referenced four ways has one shim and no pre-pass warning"; head -3 "$TMPD/shim.err"
+  grep -c '^define .*@__sprout_cshim' "$TMPD/shim.ll"
 fi
 
 # --declare-all-externs keeps the error: it declares every extern, so it needs the target.

@@ -1056,8 +1056,12 @@ fn header_conflict_text(shadowed: Set String, e: (String, sprout_ir.ExternAbi)) 
   match e with
   | (name, abi) ->
       if set_member(name, extern_skip_names) && !set_member(name, shadowed) && !is_all_i64(abi)
-      then Just("extern fn " ++ name ++ " is declared by the runtime header with i64 parameters and result, so it cannot take another C class; rename it")
+      then Just(header_conflict_message(name))
       else Nothing
+
+# The text of the conflict, for a struct extern `ast_to_ir` cannot marshal for the same reason.
+export fn header_conflict_message(name: String) -> String =
+  "extern fn " ++ name ++ " is declared by the runtime header with i64 parameters and result, so it cannot take another C class; rename it"
 
 fn is_all_i64(abi: sprout_ir.ExternAbi) -> Bool =
   all(is_i64_class, Cons(abi.result, abi.params))

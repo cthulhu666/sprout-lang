@@ -1,0 +1,338 @@
+module main
+
+import stdlib.foreign (Ptr, Const, U8, U16, U32, I8, I16, I32, F32, u8, u16, u32, i8, i16, i32, f32)
+import stdlib.foreign (u8_to_int, u16_to_int, u32_to_int, i8_to_int, i16_to_int, i32_to_int, f32_to_double)
+import stdlib.foreign (ptr_from_int, ptr_to_int)
+
+# Each struct shape of docs/c-structs-v0.md §4.8 as an argument and as a result, through the shim:
+# the C side checks every field of an argument against its constant (0 when all match, else the
+# 1-based index of the first that does not) and builds a result from the constants plus `k`.
+# The constants reach past each field's width so a wrong width, sign or float rounding shows.
+
+extern type B1 = (a: U8)
+extern type B3 = (a: U8, b: U8, c: U8)
+extern type B4 = (a: I8, b: U8, c: I16)
+extern type W3 = (a: I32, b: U32, c: I32)
+extern type L2 = (a: Int, b: Int)
+extern type L3 = (a: Int, b: Int, c: Int)
+extern type M16 = (a: Int, b: U32)
+extern type S24 = (a: U8, b: Int, c: U8)
+extern type P1 = (p: Ptr Const Unit)
+extern type P2 = (p: Ptr Const Unit, q: Int)
+extern type F1 = (a: F32)
+extern type F2 = (a: F32, b: F32)
+extern type F3 = (a: F32, b: F32, c: F32)
+extern type F4 = (a: F32, b: F32, c: F32, d: F32)
+extern type F5 = (a: F32, b: F32, c: F32, d: F32, e: F32)
+extern type D1 = (a: Double)
+extern type D2 = (a: Double, b: Double)
+extern type D3 = (a: Double, b: Double, c: Double)
+extern type D4 = (a: Double, b: Double, c: Double, d: Double)
+extern type FD = (a: F32, b: Double)
+extern type IF = (a: I32, b: F32)
+extern type ID = (a: Int, b: Double)
+extern type DI = (a: Double, b: Int)
+extern type Mix5 = (a: I8, b: U8, c: I16, d: U32, e: F32)
+extern type Nest = (a: F2, b: F2)
+extern type NestM = (a: IF, b: Double)
+extern type NestI = (a: B3, b: W3)
+
+extern fn p_B1(s: B1) -> Int
+extern fn r_B1(k: Int) -> B1
+extern fn p_B3(s: B3) -> Int
+extern fn r_B3(k: Int) -> B3
+extern fn p_B4(s: B4) -> Int
+extern fn r_B4(k: Int) -> B4
+extern fn p_W3(s: W3) -> Int
+extern fn r_W3(k: Int) -> W3
+extern fn p_L2(s: L2) -> Int
+extern fn r_L2(k: Int) -> L2
+extern fn p_L3(s: L3) -> Int
+extern fn r_L3(k: Int) -> L3
+extern fn p_M16(s: M16) -> Int
+extern fn r_M16(k: Int) -> M16
+extern fn p_S24(s: S24) -> Int
+extern fn r_S24(k: Int) -> S24
+extern fn p_P1(s: P1) -> Int
+extern fn r_P1(k: Int) -> P1
+extern fn p_P2(s: P2) -> Int
+extern fn r_P2(k: Int) -> P2
+extern fn p_F1(s: F1) -> Int
+extern fn r_F1(k: Int) -> F1
+extern fn p_F2(s: F2) -> Int
+extern fn r_F2(k: Int) -> F2
+extern fn p_F3(s: F3) -> Int
+extern fn r_F3(k: Int) -> F3
+extern fn p_F4(s: F4) -> Int
+extern fn r_F4(k: Int) -> F4
+extern fn p_F5(s: F5) -> Int
+extern fn r_F5(k: Int) -> F5
+extern fn p_D1(s: D1) -> Int
+extern fn r_D1(k: Int) -> D1
+extern fn p_D2(s: D2) -> Int
+extern fn r_D2(k: Int) -> D2
+extern fn p_D3(s: D3) -> Int
+extern fn r_D3(k: Int) -> D3
+extern fn p_D4(s: D4) -> Int
+extern fn r_D4(k: Int) -> D4
+extern fn p_FD(s: FD) -> Int
+extern fn r_FD(k: Int) -> FD
+extern fn p_IF(s: IF) -> Int
+extern fn r_IF(k: Int) -> IF
+extern fn p_ID(s: ID) -> Int
+extern fn r_ID(k: Int) -> ID
+extern fn p_DI(s: DI) -> Int
+extern fn r_DI(k: Int) -> DI
+extern fn p_Mix5(s: Mix5) -> Int
+extern fn r_Mix5(k: Int) -> Mix5
+extern fn p_Nest(s: Nest) -> Int
+extern fn r_Nest(k: Int) -> Nest
+extern fn p_NestM(s: NestM) -> Int
+extern fn r_NestM(k: Int) -> NestM
+extern fn p_NestI(s: NestI) -> Int
+extern fn r_NestI(k: Int) -> NestI
+
+fn expect(name: String, got: Int, want: Int) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn expect_d(name: String, got: Double, want: Double) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn t_B1() -> Unit !{IO} =
+  do
+    expect("p_B1", p_B1(B1(a = u8(200))), 0)
+    let r = r_B1(3)
+    expect("r_B1.a", u8_to_int(r.a), 203)
+
+fn t_B3() -> Unit !{IO} =
+  do
+    expect("p_B3", p_B3(B3(a = u8(200), b = u8(201), c = u8(202))), 0)
+    let r = r_B3(3)
+    expect("r_B3.a", u8_to_int(r.a), 203)
+    expect("r_B3.b", u8_to_int(r.b), 204)
+    expect("r_B3.c", u8_to_int(r.c), 205)
+
+fn t_B4() -> Unit !{IO} =
+  do
+    expect("p_B4", p_B4(B4(a = i8(-100), b = u8(201), c = i16(-29998))), 0)
+    let r = r_B4(3)
+    expect("r_B4.a", i8_to_int(r.a), -97)
+    expect("r_B4.b", u8_to_int(r.b), 204)
+    expect("r_B4.c", i16_to_int(r.c), -29995)
+
+fn t_W3() -> Unit !{IO} =
+  do
+    expect("p_W3", p_W3(W3(a = i32(-2000000000), b = u32(4000000001), c = i32(-1999999998))), 0)
+    let r = r_W3(3)
+    expect("r_W3.a", i32_to_int(r.a), -1999999997)
+    expect("r_W3.b", u32_to_int(r.b), 4000000004)
+    expect("r_W3.c", i32_to_int(r.c), -1999999995)
+
+fn t_L2() -> Unit !{IO} =
+  do
+    expect("p_L2", p_L2(L2(a = 1099511627776, b = 1099511627777)), 0)
+    let r = r_L2(3)
+    expect("r_L2.a", r.a, 1099511627779)
+    expect("r_L2.b", r.b, 1099511627780)
+
+fn t_L3() -> Unit !{IO} =
+  do
+    expect("p_L3", p_L3(L3(a = 1099511627776, b = 1099511627777, c = 1099511627778)), 0)
+    let r = r_L3(3)
+    expect("r_L3.a", r.a, 1099511627779)
+    expect("r_L3.b", r.b, 1099511627780)
+    expect("r_L3.c", r.c, 1099511627781)
+
+fn t_M16() -> Unit !{IO} =
+  do
+    expect("p_M16", p_M16(M16(a = 1099511627776, b = u32(4000000001))), 0)
+    let r = r_M16(3)
+    expect("r_M16.a", r.a, 1099511627779)
+    expect("r_M16.b", u32_to_int(r.b), 4000000004)
+
+fn t_S24() -> Unit !{IO} =
+  do
+    expect("p_S24", p_S24(S24(a = u8(200), b = 1099511627777, c = u8(202))), 0)
+    let r = r_S24(3)
+    expect("r_S24.a", u8_to_int(r.a), 203)
+    expect("r_S24.b", r.b, 1099511627780)
+    expect("r_S24.c", u8_to_int(r.c), 205)
+
+fn t_P1() -> Unit !{IO} =
+  do
+    expect("p_P1", p_P1(P1(p = ptr_from_int(4096))), 0)
+    let r = r_P1(3)
+    expect("r_P1.p", ptr_to_int(r.p), 4099)
+
+fn t_P2() -> Unit !{IO} =
+  do
+    expect("p_P2", p_P2(P2(p = ptr_from_int(4096), q = 1099511627777)), 0)
+    let r = r_P2(3)
+    expect("r_P2.p", ptr_to_int(r.p), 4099)
+    expect("r_P2.q", r.q, 1099511627780)
+
+fn t_F1() -> Unit !{IO} =
+  do
+    expect("p_F1", p_F1(F1(a = f32(1.5))), 0)
+    let r = r_F1(3)
+    expect_d("r_F1.a", f32_to_double(r.a), 4.5)
+
+fn t_F2() -> Unit !{IO} =
+  do
+    expect("p_F2", p_F2(F2(a = f32(1.5), b = f32(1.75))), 0)
+    let r = r_F2(3)
+    expect_d("r_F2.a", f32_to_double(r.a), 4.5)
+    expect_d("r_F2.b", f32_to_double(r.b), 4.75)
+
+fn t_F3() -> Unit !{IO} =
+  do
+    expect("p_F3", p_F3(F3(a = f32(1.5), b = f32(1.75), c = f32(2.0))), 0)
+    let r = r_F3(3)
+    expect_d("r_F3.a", f32_to_double(r.a), 4.5)
+    expect_d("r_F3.b", f32_to_double(r.b), 4.75)
+    expect_d("r_F3.c", f32_to_double(r.c), 5.0)
+
+fn t_F4() -> Unit !{IO} =
+  do
+    expect("p_F4", p_F4(F4(a = f32(1.5), b = f32(1.75), c = f32(2.0), d = f32(2.25))), 0)
+    let r = r_F4(3)
+    expect_d("r_F4.a", f32_to_double(r.a), 4.5)
+    expect_d("r_F4.b", f32_to_double(r.b), 4.75)
+    expect_d("r_F4.c", f32_to_double(r.c), 5.0)
+    expect_d("r_F4.d", f32_to_double(r.d), 5.25)
+
+fn t_F5() -> Unit !{IO} =
+  do
+    expect("p_F5", p_F5(F5(a = f32(1.5), b = f32(1.75), c = f32(2.0), d = f32(2.25), e = f32(2.5))), 0)
+    let r = r_F5(3)
+    expect_d("r_F5.a", f32_to_double(r.a), 4.5)
+    expect_d("r_F5.b", f32_to_double(r.b), 4.75)
+    expect_d("r_F5.c", f32_to_double(r.c), 5.0)
+    expect_d("r_F5.d", f32_to_double(r.d), 5.25)
+    expect_d("r_F5.e", f32_to_double(r.e), 5.5)
+
+fn t_D1() -> Unit !{IO} =
+  do
+    expect("p_D1", p_D1(D1(a = 2.25)), 0)
+    let r = r_D1(3)
+    expect_d("r_D1.a", r.a, 5.25)
+
+fn t_D2() -> Unit !{IO} =
+  do
+    expect("p_D2", p_D2(D2(a = 2.25, b = 2.75)), 0)
+    let r = r_D2(3)
+    expect_d("r_D2.a", r.a, 5.25)
+    expect_d("r_D2.b", r.b, 5.75)
+
+fn t_D3() -> Unit !{IO} =
+  do
+    expect("p_D3", p_D3(D3(a = 2.25, b = 2.75, c = 3.25)), 0)
+    let r = r_D3(3)
+    expect_d("r_D3.a", r.a, 5.25)
+    expect_d("r_D3.b", r.b, 5.75)
+    expect_d("r_D3.c", r.c, 6.25)
+
+fn t_D4() -> Unit !{IO} =
+  do
+    expect("p_D4", p_D4(D4(a = 2.25, b = 2.75, c = 3.25, d = 3.75)), 0)
+    let r = r_D4(3)
+    expect_d("r_D4.a", r.a, 5.25)
+    expect_d("r_D4.b", r.b, 5.75)
+    expect_d("r_D4.c", r.c, 6.25)
+    expect_d("r_D4.d", r.d, 6.75)
+
+fn t_FD() -> Unit !{IO} =
+  do
+    expect("p_FD", p_FD(FD(a = f32(1.5), b = 2.75)), 0)
+    let r = r_FD(3)
+    expect_d("r_FD.a", f32_to_double(r.a), 4.5)
+    expect_d("r_FD.b", r.b, 5.75)
+
+fn t_IF() -> Unit !{IO} =
+  do
+    expect("p_IF", p_IF(IF(a = i32(-2000000000), b = f32(1.75))), 0)
+    let r = r_IF(3)
+    expect("r_IF.a", i32_to_int(r.a), -1999999997)
+    expect_d("r_IF.b", f32_to_double(r.b), 4.75)
+
+fn t_ID() -> Unit !{IO} =
+  do
+    expect("p_ID", p_ID(ID(a = 1099511627776, b = 2.75)), 0)
+    let r = r_ID(3)
+    expect("r_ID.a", r.a, 1099511627779)
+    expect_d("r_ID.b", r.b, 5.75)
+
+fn t_DI() -> Unit !{IO} =
+  do
+    expect("p_DI", p_DI(DI(a = 2.25, b = 1099511627777)), 0)
+    let r = r_DI(3)
+    expect_d("r_DI.a", r.a, 5.25)
+    expect("r_DI.b", r.b, 1099511627780)
+
+fn t_Mix5() -> Unit !{IO} =
+  do
+    expect("p_Mix5", p_Mix5(Mix5(a = i8(-100), b = u8(201), c = i16(-29998), d = u32(4000000003), e = f32(2.5))), 0)
+    let r = r_Mix5(3)
+    expect("r_Mix5.a", i8_to_int(r.a), -97)
+    expect("r_Mix5.b", u8_to_int(r.b), 204)
+    expect("r_Mix5.c", i16_to_int(r.c), -29995)
+    expect("r_Mix5.d", u32_to_int(r.d), 4000000006)
+    expect_d("r_Mix5.e", f32_to_double(r.e), 5.5)
+
+fn t_Nest() -> Unit !{IO} =
+  do
+    expect("p_Nest", p_Nest(Nest(a = F2(a = f32(1.5), b = f32(1.75)), b = F2(a = f32(2.0), b = f32(2.25)))), 0)
+    let r = r_Nest(3)
+    expect_d("r_Nest.a.a", f32_to_double(r.a.a), 4.5)
+    expect_d("r_Nest.a.b", f32_to_double(r.a.b), 4.75)
+    expect_d("r_Nest.b.a", f32_to_double(r.b.a), 5.0)
+    expect_d("r_Nest.b.b", f32_to_double(r.b.b), 5.25)
+
+fn t_NestM() -> Unit !{IO} =
+  do
+    expect("p_NestM", p_NestM(NestM(a = IF(a = i32(-2000000000), b = f32(1.75)), b = 3.25)), 0)
+    let r = r_NestM(3)
+    expect("r_NestM.a.a", i32_to_int(r.a.a), -1999999997)
+    expect_d("r_NestM.a.b", f32_to_double(r.a.b), 4.75)
+    expect_d("r_NestM.b", r.b, 6.25)
+
+fn t_NestI() -> Unit !{IO} =
+  do
+    expect("p_NestI", p_NestI(NestI(a = B3(a = u8(200), b = u8(201), c = u8(202)), b = W3(a = i32(-1999999997), b = u32(4000000004), c = i32(-1999999995)))), 0)
+    let r = r_NestI(3)
+    expect("r_NestI.a.a", u8_to_int(r.a.a), 203)
+    expect("r_NestI.a.b", u8_to_int(r.a.b), 204)
+    expect("r_NestI.a.c", u8_to_int(r.a.c), 205)
+    expect("r_NestI.b.a", i32_to_int(r.b.a), -1999999994)
+    expect("r_NestI.b.b", u32_to_int(r.b.b), 4000000007)
+    expect("r_NestI.b.c", i32_to_int(r.b.c), -1999999992)
+
+fn main() -> Unit !{IO} =
+  do
+    t_B1()
+    t_B3()
+    t_B4()
+    t_W3()
+    t_L2()
+    t_L3()
+    t_M16()
+    t_S24()
+    t_P1()
+    t_P2()
+    t_F1()
+    t_F2()
+    t_F3()
+    t_F4()
+    t_F5()
+    t_D1()
+    t_D2()
+    t_D3()
+    t_D4()
+    t_FD()
+    t_IF()
+    t_ID()
+    t_DI()
+    t_Mix5()
+    t_Nest()
+    t_NestM()
+    t_NestI()

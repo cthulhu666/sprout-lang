@@ -14,6 +14,7 @@ import stdlib.compiler.ast as ast
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.type_kind as type_kind
 import stdlib.compiler.source as source
+import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.string as string
 
 # Size, alignment and field offsets of a C struct, fields in declaration order.
@@ -325,6 +326,66 @@ fn place_fields(fields: List Sized, at: Int, struct_align: Int, acc: List (Strin
 
 fn round_up(n: Int, align: Int) -> Int =
   ((n + align - 1) / align) * align
+
+# --- Marshalling plan ---
+
+# One field of an extern type as the shim moves it (docs/c-structs-v0.md §4.5): a scalar of a memory
+# chunk at a byte offset from the start of the struct that holds it, or a nested extern type.
+export type MarshalField (..) =
+  | MScalar Int sprout_ir.MemChunk
+  | MNested Int MarshalPlan
+
+# An extern type for the shim: its canonical name (the record's name in the ctor table), size,
+# alignment and fields in declaration order, which is the record's field index.
+export type MarshalPlan (..) = (name: String, size: Int, align: Int, fields: List MarshalField)
+
+# The plan of extern type `name`; Nothing when it is no extern type, a field has no C layout, or the
+# type holds itself. Offsets, size and alignment are `placed_in`'s, the one layout rule.
+export fn marshal_plan(t: Tables, name: String) -> Maybe MarshalPlan =
+  plan_in(t, name, Nil)
+
+fn plan_in(t: Tables, name: String, visiting: List String) -> Maybe MarshalPlan =
+  let Just p = placed_in(t, name, visiting) else Nothing
+      Just e = dict_get(name, t.externs) else Nothing
+      Just fields = plan_fields(t, e.fields, p.offsets, Cons(name, visiting)) else Nothing
+  in Just(MarshalPlan(name = name, size = p.size, align = p.align, fields = fields))
+
+fn plan_fields(t: Tables, fields: List ast.RecordFieldDecl, offsets: List (String, Int),
+               visiting: List String) -> Maybe (List MarshalField) =
+  match (fields, offsets) with
+  | (Nil, Nil) -> Just(Nil)
+  | (Cons(ast.RecordFieldDecl _ te) rest, Cons(_, offset) more) ->
+      let Just f = plan_field(t, te, offset, visiting) else Nothing
+          Just fs = plan_fields(t, rest, more, visiting) else Nothing
+      in Just(Cons(f, fs))
+  | _ -> Nothing
+
+fn plan_field(t: Tables, te: ast.TypeExpr, offset: Int, visiting: List String) -> Maybe MarshalField =
+  match classify(t, te) with
+  | CScalar _ ->
+      let Just term = type_kind.c_terminus(t.defs, te) else Nothing
+          Just chunk = scalar_chunk(term.head) else Nothing
+      in Just(MScalar(offset, chunk))
+  | CNested inner ->
+      let Just sub = plan_in(t, inner, visiting) else Nothing
+      in Just(MNested(offset, sub))
+  | CLinearWrap -> Nothing
+  | CRejected _ -> Nothing
+
+# The memory chunk of each scalar `scalar_kind` knows, by exact canonical name: a signed or unsigned
+# integer of its width, a pointer an unsigned 64.
+fn scalar_chunk(head: String) -> Maybe sprout_ir.MemChunk =
+  if head == "Int" then Just(sprout_ir.MemSigned(64))
+  else if head == "Double" then Just(sprout_ir.MemFloat(64))
+  else if head == "stdlib.foreign.Ptr" then Just(sprout_ir.MemUnsigned(64))
+  else if head == "stdlib.foreign.F32" then Just(sprout_ir.MemFloat(32))
+  else if head == "stdlib.foreign.I8" then Just(sprout_ir.MemSigned(8))
+  else if head == "stdlib.foreign.U8" then Just(sprout_ir.MemUnsigned(8))
+  else if head == "stdlib.foreign.I16" then Just(sprout_ir.MemSigned(16))
+  else if head == "stdlib.foreign.U16" then Just(sprout_ir.MemUnsigned(16))
+  else if head == "stdlib.foreign.I32" then Just(sprout_ir.MemSigned(32))
+  else if head == "stdlib.foreign.U32" then Just(sprout_ir.MemUnsigned(32))
+  else Nothing
 
 # One line per extern type of the program: "<name> <size> <align> <field> <offset> ...". The gate
 # (`--emit-c-layouts`) turns each into `_Static_assert`s against clang's `sizeof`, `_Alignof` and

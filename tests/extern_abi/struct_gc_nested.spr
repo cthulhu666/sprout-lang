@@ -1,0 +1,44 @@
+module main
+
+import stdlib.string as string
+
+# A nested struct result is two allocations in the shim, the inner record then the outer one, and the
+# inner one must stay rooted across the outer (docs/c-structs-v0.md §5, premise 2). `just extern-abi-e2e`
+# runs every fixture under SPROUT_GC_STRESS=1, which collects at every allocation. Each result is kept
+# in a list beside freshly built strings, and every field is checked at the end.
+
+extern type Inner = (a: Int, b: Double)
+extern type Mid = (i: Inner, c: Int)
+extern type Outer = (m: Mid, j: Inner, d: Double)
+
+extern fn gc_make(k: Int) -> Outer
+extern fn gc_weight(o: Outer) -> Int
+
+fn build(i: Int, n: Int, acc: List (Outer, String)) -> List (Outer, String) =
+  if i == n then acc
+  else build(i + 1, n, Cons((gc_make(i), "tag-" ++ int_to_string(i)), acc))
+
+fn weight(o: Outer) -> Int =
+  o.m.i.a + o.m.c + o.j.a
+
+fn doubles_ok(o: Outer) -> Bool = o.m.i.b + o.j.b + o.d == 6.0
+
+fn bad_tags(xs: List (Outer, String), i: Int) -> Int =
+  match xs with
+  | Nil -> 0
+  | Cons (o, tag) rest ->
+      (if weight(o) == 3 * i + 3 && doubles_ok(o) && tag == "tag-" ++ int_to_string(i) then 0 else 1)
+        + bad_tags(rest, i - 1)
+
+fn sum_c(xs: List (Outer, String), acc: Int) -> Int =
+  match xs with
+  | Nil -> acc
+  | Cons (o, _) rest -> sum_c(rest, acc + gc_weight(o))
+
+fn main() -> Unit !{IO} =
+  do
+    let keep = string.join(",", list_map(int_to_string, [1, 2, 3]))
+    let items = build(0, 25, Nil)
+    print(`bad: ${bad_tags(items, 24)}`)
+    print(`weights: ${sum_c(items, 0)}`)
+    print(keep)

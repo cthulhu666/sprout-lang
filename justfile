@@ -1955,7 +1955,8 @@ o2-codegen-smoke: bootstrap-from-seed
 # The emitted IR is also checked by scripts/check_extern_abi.sh against <name>.c, and against the
 # prototypes in <name>.h when one exists (a library function, with no C file of our own). A fixture
 # that disagrees with its C function on purpose says so on its first line,
-# `# abi-check: skip — <reason>`; the skip is printed.
+# `# abi-check: skip — <reason>`; the skip is printed. A fixture that declares an `extern type` is
+# emitted with the host's --target (struct externs need one) and checked in struct mode.
 [group('smoke')]
 extern-abi-e2e: bootstrap-from-seed
   #!/usr/bin/env bash
@@ -1964,6 +1965,9 @@ extern-abi-e2e: bootstrap-from-seed
   TMPD=$(mktemp -d /tmp/sprout_abie2e_XXXXXX)
   trap 'rm -rf "$TMPD"' EXIT
   TEST_TO="$(test_timeout)" || exit 1
+  # The target clang links for, as `_test-file` passes it (docs/c-structs-v0.md §4.3): a struct fixture's
+  # IR is classified for it.
+  TARGET="$(clang -print-target-triple)"
   checked=0
   skipped=0
   for spr in tests/extern_abi/*.spr; do
@@ -1971,7 +1975,7 @@ extern-abi-e2e: bootstrap-from-seed
     checked=$((checked + 1))
     base="${spr%.spr}"
     name="$(basename "$base")"
-    "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$spr" > "$TMPD/$name.ll" 2>"$TMPD/err" \
+    "{{build_dir}}/compile_driver_bin_stage1" --emit-ir --target "$TARGET" "{{stdlib_root}}" "$spr" > "$TMPD/$name.ll" 2>"$TMPD/err" \
       || { echo "extern-abi-e2e: emit-IR failed for $spr" >&2; cat "$TMPD/err" >&2; exit 1; }
     csrc=()
     [ -f "$base.c" ] && csrc=("$base.c")
@@ -1983,6 +1987,9 @@ extern-abi-e2e: bootstrap-from-seed
       abi_args=()
       [ -f "$base.c" ] && abi_args+=(--c "$base.c")
       [ -f "$base.h" ] && abi_args+=(--header "$base.h")
+      # A fixture that declares a struct extern is checked in struct mode, compiled for the host target:
+      # the scalar mode rejects `byval` and `sret`. A skip marker is never used for one.
+      if grep -q '^extern type' "$spr"; then abi_args+=(--struct --cflags "--target=$TARGET"); fi
       bash scripts/check_extern_abi.sh "$TMPD/$name.ll" ${abi_args[@]+"${abi_args[@]}"} 2>"$TMPD/err" >/dev/null \
         || { echo "extern-abi-e2e: the ABI check failed for $spr:" >&2; cat "$TMPD/err" >&2; exit 1; }
     fi

@@ -254,10 +254,11 @@ write `range_down(5, 1)`
   handler function cannot pass other effects through
   ([effect-handlers-v0.md](./docs/effect-handlers-v0.md) §11). A task body is `!{IO}`, so a
   label does not cross `task_spawn` or `with_scope`.
-- **C structs** — an `extern type` (a record with C layout) is declared, checked and usable as a
-  record, but cannot yet be passed to or returned from C: an `extern fn` that takes one by value
-  type-checks, is classified per target and declared, and cannot be called
-  ([c-structs-v0.md](./docs/c-structs-v0.md), #925 stage 3).
+- **C structs** — an `extern type` (a record with C layout) can be passed to and returned from an
+  `extern fn` by value when the compiler has a `--target` (the launcher passes the host's; the REPL
+  and the analysis service do not yet, so a struct call there is a compile error). A struct inside a
+  struct is supported; arrays, unions and reading a struct through a pointer are not
+  ([c-structs-v0.md](./docs/c-structs-v0.md), #925).
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
 - **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`), and a
   lambda body cannot be a multi-statement `do` block.

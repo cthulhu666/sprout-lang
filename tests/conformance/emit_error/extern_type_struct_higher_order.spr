@@ -1,9 +1,0 @@
-module main
-
-# Passed to a higher-order function: the extern is a value there.
-extern type V2 = (x: Int, y: Int)
-
-extern fn length2(v: V2) -> Int
-
-fn main() -> Unit !{IO} =
-  print(int_to_string(list_length(list_map(length2, [V2(x = 3, y = 4)]))))

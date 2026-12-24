@@ -57,7 +57,7 @@ fn collected(src: String) -> String !{IO} =
                         arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
                     in match ast_to_ir.collect_extern_decls(decls, table, arities, target.NoTarget, dce.ScalarExterns) with
                        | Err msg -> "collect error: " ++ msg
-                       | Ok es -> string.join("; ", list_map(extern_text, es))
+                       | Ok (es, _) -> string.join("; ", list_map(extern_text, es))
 
 let all_i64: sprout_ir.ExternAbi =
   sprout_ir.ExternAbi(params = [sprout_ir.CI64, sprout_ir.CI64], result = sprout_ir.CI64)

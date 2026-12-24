@@ -1,0 +1,26 @@
+module main
+
+import stdlib.task (with_scope, task_spawn)
+
+# A slot is allocated once per activation, not once per loop iteration (docs/c-structs-v0.md §5,
+# premise 4): a self-tail-recursive loop makes a million struct calls inside a green task, whose stack
+# is 1 MiB. A slot taken per iteration would be 16 MiB of stack.
+
+extern type G = (a: Int, b: Int)
+
+extern fn tco_sum(g: G) -> Int
+extern fn tco_pair(n: Int) -> G
+
+fn spin(i: Int, acc: Int) -> Int =
+  if i == 0 then acc else spin(i - 1, acc + tco_sum(G(a = i, b = 1)))
+
+fn spin_result(i: Int, acc: Int) -> Int =
+  if i == 0 then acc else spin_result(i - 1, acc + tco_pair(i).b)
+
+fn body() -> Unit !{IO} =
+  do
+    print(int_to_string(spin(1000000, 0)))
+    print(int_to_string(spin_result(1000000, 0)))
+
+fn main() -> Unit !{IO} =
+  with_scope(\scope -> task_spawn(scope, \_ -> body()))

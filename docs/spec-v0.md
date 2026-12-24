@@ -529,16 +529,21 @@ declared `U8`. 32-bit targets are not supported. The compiler does not check
 that the C function takes the types declared; `just extern-abi-check` does, for the C files it is
 given.
 
-An `extern fn` may take or return an extern type (§5.6.4) by value, and it type-checks, but this
-version cannot call one: a call to it, or a use of it as a value, is a compile error from code
-generation (`docs/c-structs-v0.md` §9, stage 3). A struct extern the program does not call is
-dead code and is dropped. One that is kept (`--declare-all-externs`, or a program with no
-`main`) is classified for the C ABI of the `--target` and declared with its types, and the module
-then references that ABI's marker symbol, so an object classified for another ABI does not link.
-With no usable target such an extern is left out; under `--declare-all-externs` it is a compile
-error: ``by-value struct `V` in `f` needs `--target` `` with none, and
-``target `t` is not one of the supported C ABIs`` for a triple that is not x86-64 or arm64 on Linux,
-macOS or Windows.
+An `extern fn` may take or return an extern type (§5.6.4) by value. With a target it can be called:
+the compiler classifies the signature for the C ABI of `--target` (x86-64 and arm64 on Linux, macOS
+and Windows), and every route to the extern (a call, a use as a value, a CPR worker) goes through one
+generated shim that copies each struct argument's fields into C layout, calls the extern with the
+struct passed as that ABI says, and builds the result record from the struct C returns
+(`docs/c-structs-v0.md` §4.5). The fields convert as an `extern fn` scalar does: a narrow integer
+field is truncated on the way in and extended from its own width on the way out, an `F32` field is
+rounded to a `float` and widened back. A struct extern the program does not reference is dead code
+and is dropped. The module then references the marker symbol of the ABI it was classified for, so an
+object classified for another ABI does not link. With no usable target a reference to a struct
+extern is a compile error from code generation: ``by-value struct `V` in `f` needs `--target` `` with
+none, and ``target `t` is not one of the supported C ABIs`` for a triple that is not x86-64 or arm64
+on Linux, macOS or Windows; `--phase check`, the LSP and the IDE give no error. One that is kept
+without being referenced (`--declare-all-externs`, or a program with no `main`) is classified and
+declared with its types the same way.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no
