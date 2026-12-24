@@ -43,6 +43,23 @@
 #include <mach-o/dyld.h>
 #endif
 
+/* ABI marker (docs/c-structs-v0.md section 4.3, the mismatch guard). A module that declares an
+ * `extern fn` taking or returning a struct by value is classified for one C ABI and references the
+ * marker of that ABI. The runtime defines exactly the marker of the ABI it is built for, so IR
+ * classified for another ABI fails to link, naming it. Data, not a callable builtin. The names are
+ * `target.abi_marker` in stdlib/compiler/target.sprout. */
+#if (defined(__x86_64__) || defined(_M_X64)) && defined(_WIN32)
+const char __sprout_abi_win_x64 = 0;
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && defined(_WIN32)
+const char __sprout_abi_win_arm64 = 0;
+#elif defined(__x86_64__) || defined(_M_X64)
+const char __sprout_abi_sysv_x86_64 = 0;
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && defined(__APPLE__)
+const char __sprout_abi_aapcs64_apple = 0;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+const char __sprout_abi_aapcs64 = 0;
+#endif
+
 /* cloexec-gate: begin wrappers */
 /* Close-on-exec descriptors. A child started by proc_run or the analysis service must not inherit
  * the runtime's sockets, pipes or files, so every descriptor the runtime creates comes from one of

@@ -1,0 +1,216 @@
+module stdlib.compiler.c_abi
+
+# The classifier of a by-value struct at an `extern fn` boundary (docs/c-structs-v0.md §3.1, §4.4):
+# for each C ABI, how a struct parameter reaches the callee and how a struct result comes back, as the
+# subset of clang's `ABIArgInfo` these targets need. The reference is clang's own output on the
+# fixture of tests/extern_abi_struct/, compared by scripts/check_extern_abi.sh for six triples.
+#
+# A struct is read as its size, alignment and scalar leaves (`c_layout.shape_of`); nothing here
+# looks at field names or nesting.
+
+import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.target as target
+
+# One parameter or result: a C scalar already classified (#923), or a struct to classify.
+export type Shape (..) =
+  | ShScalar sprout_ir.CClass
+  | ShStruct c_layout.CStructShape
+
+# The classes of every parameter and of the result. A struct becomes `CStructArg` or `CStructRet`;
+# a scalar keeps its class. SysV passes by register count, so it reads the whole list in order; the
+# other four ABIs classify each struct alone.
+export fn classify(abi: target.Abi, params: List Shape, result: Shape) -> sprout_ir.ExternAbi =
+  match abi with
+  | target.SysvX86_64 -> classify_sysv(params, result)
+  | target.Aapcs64 -> classify_alone(aarch64_arg(true, _), aarch64_ret, params, result)
+  | target.Aapcs64Apple -> classify_alone(aarch64_arg(false, _), aarch64_ret, params, result)
+  | target.WinArm64 -> classify_alone(aarch64_arg(false, _), aarch64_ret, params, result)
+  | target.WinX64 -> classify_alone(win_x64_arg, win_x64_ret, params, result)
+
+fn classify_alone(arg: c_layout.CStructShape -> sprout_ir.CClass, ret: c_layout.CStructShape -> sprout_ir.CClass,
+                  params: List Shape, result: Shape) -> sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = list_map(shape_class(arg, _), params), result = shape_class(ret, result))
+
+fn shape_class(f: c_layout.CStructShape -> sprout_ir.CClass, s: Shape) -> sprout_ir.CClass =
+  match s with
+  | ShScalar c -> c
+  | ShStruct sh -> f(sh)
+
+fn struct_arg(sh: c_layout.CStructShape, pass: sprout_ir.StructPass) -> sprout_ir.CClass =
+  sprout_ir.CStructArg(sh.size, sh.align, pass)
+
+fn struct_ret(sh: c_layout.CStructShape, ret: sprout_ir.StructRet) -> sprout_ir.CClass =
+  sprout_ir.CStructRet(sh.size, sh.align, ret)
+
+fn is_float(l: c_layout.CLeaf) -> Bool =
+  match l.kind with
+  | c_layout.LeafFloat -> true
+  | _ -> false
+
+fn is_double(l: c_layout.CLeaf) -> Bool =
+  match l.kind with
+  | c_layout.LeafDouble -> true
+  | _ -> false
+
+fn bigger(a: Int, b: Int) -> Int = if a > b then a else b
+
+fn smaller(a: Int, b: Int) -> Int = if a < b then a else b
+
+# --- Windows x64 ---
+# A struct of exactly 1, 2, 4 or 8 bytes travels as an integer of that size, whatever it holds (a lone
+# `float` is an `i32`). Any other size is a pointer to a caller copy, and a result a caller buffer.
+
+fn win_x64_direct(sh: c_layout.CStructShape) -> Bool =
+  sh.size == 1 || sh.size == 2 || sh.size == 4 || sh.size == 8
+
+fn win_x64_arg(sh: c_layout.CStructShape) -> sprout_ir.CClass =
+  if win_x64_direct(sh) then struct_arg(sh, sprout_ir.DirectInt(8 * sh.size))
+  else struct_arg(sh, sprout_ir.Indirect)
+
+fn win_x64_ret(sh: c_layout.CStructShape) -> sprout_ir.CClass =
+  if win_x64_direct(sh) then struct_ret(sh, sprout_ir.RetDirect(sprout_ir.LlInt(8 * sh.size)))
+  else struct_ret(sh, sprout_ir.RetSret(sh.size, sh.align))
+
+# --- AAPCS64 (Linux, Apple, Windows) ---
+# A homogeneous floating-point aggregate of one to four members goes in FP registers, as one array
+# argument (the backend allocates an array whole) and a struct result. Other structs up to 16 bytes go
+# in X registers: an `i64`, or `[2 x i64]` for 9 to 16 bytes (wider than a 12-byte struct), and come back
+# as an integer of the struct's own size up to 8 bytes. Over 16 bytes the caller passes a pointer to its
+# copy. Registers are never counted: nothing splits between registers and stack. `alignstack(8)` marks a
+# HFA argument on Linux only.
+
+# The element type when the struct is an HFA.
+fn hfa_element(sh: c_layout.CStructShape) -> Maybe sprout_ir.LlType =
+  let n = list_length(sh.leaves)
+  in if n < 1 || n > 4 then Nothing
+     else if all(is_float, sh.leaves) then Just(sprout_ir.LlFloat)
+     else if all(is_double, sh.leaves) then Just(sprout_ir.LlDouble)
+     else Nothing
+
+fn aarch64_arg(alignstack: Bool, sh: c_layout.CStructShape) -> sprout_ir.CClass =
+  match hfa_element(sh) with
+  | Just e -> struct_arg(sh, sprout_ir.DirectAgg(sprout_ir.LlArray(list_length(sh.leaves), e), alignstack))
+  | Nothing ->
+      if sh.size > 16 then struct_arg(sh, sprout_ir.Indirect)
+      else if sh.size > 8 then struct_arg(sh, sprout_ir.DirectAgg(sprout_ir.LlArray(2, sprout_ir.LlInt(64)), false))
+      else struct_arg(sh, sprout_ir.DirectInt(64))
+
+fn aarch64_ret(sh: c_layout.CStructShape) -> sprout_ir.CClass =
+  match hfa_element(sh) with
+  | Just e -> struct_ret(sh, sprout_ir.RetDirect(sprout_ir.LlStruct(list_map(\_ -> e, sh.leaves))))
+  | Nothing ->
+      if sh.size > 16 then struct_ret(sh, sprout_ir.RetSret(sh.size, sh.align))
+      else if sh.size > 8 then struct_ret(sh, sprout_ir.RetDirect(sprout_ir.LlArray(2, sprout_ir.LlInt(64))))
+      else struct_ret(sh, sprout_ir.RetDirect(sprout_ir.LlInt(8 * sh.size)))
+
+# --- SysV x86-64 (Linux and macOS lower alike) ---
+# Over 16 bytes a struct is MEMORY: a `byval` stack copy, or a hidden first parameter for a result.
+# Otherwise each eightbyte is INTEGER when an integer or pointer leaf lies in it, else SSE, and clang
+# passes the eightbytes as separate arguments. With 6 integer and 8 SSE registers, a struct whose
+# eightbytes do not all fit goes on the stack whole, and the registers it did not take stay free for
+# the next argument. A struct of at most 8 bytes that finds no integer register left is a plain `iN`.
+
+# The free registers: integer and SSE.
+type Regs = (ints: Int, sses: Int)
+
+fn minus_one(n: Int) -> Int = if n > 0 then n - 1 else 0
+
+# One eightbyte: the LLVM type it is passed as, and whether it takes an integer register.
+type Eightbyte = (ty: sprout_ir.LlType, integer: Bool)
+
+fn classify_sysv(params: List Shape, result: Shape) -> sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = sysv_params(params, Regs(ints = ints_left, sses = 8)), result = ret_class)
+  where ret_class = shape_class(sysv_ret, result)
+        ints_left = if sysv_has_sret(result) then 5 else 6
+
+fn sysv_has_sret(result: Shape) -> Bool =
+  match result with
+  | ShStruct sh -> sh.size > 16
+  | ShScalar _ -> false
+
+fn sysv_params(params: List Shape, regs: Regs) -> List sprout_ir.CClass =
+  match params with
+  | [] -> Nil
+  | [p | rest] ->
+      let (cls, regs2) = sysv_param(p, regs)
+      in Cons(cls, sysv_params(rest, regs2))
+
+fn sysv_param(p: Shape, regs: Regs) -> (sprout_ir.CClass, Regs) =
+  match p with
+  | ShScalar c -> (c, take_scalar(c, regs))
+  | ShStruct sh -> sysv_struct_arg(sh, regs)
+
+fn take_scalar(c: sprout_ir.CClass, regs: Regs) -> Regs =
+  match c with
+  | sprout_ir.CDouble -> Regs(ints = regs.ints, sses = minus_one(regs.sses))
+  | sprout_ir.CFloat -> Regs(ints = regs.ints, sses = minus_one(regs.sses))
+  | _ -> Regs(ints = minus_one(regs.ints), sses = regs.sses)
+
+fn sysv_struct_arg(sh: c_layout.CStructShape, regs: Regs) -> (sprout_ir.CClass, Regs) =
+  if sh.size > 16 then (struct_arg(sh, memory_pass(sh)), regs)
+  else
+    let eights = eightbytes(sh)
+        need_int = list_length(list_filter(\e -> e.integer, eights))
+        need_sse = list_length(eights) - need_int
+    in if regs.ints >= need_int && regs.sses >= need_sse
+       then (struct_arg(sh, sprout_ir.DirectSplit(list_map(\e -> e.ty, eights))),
+             Regs(ints = regs.ints - need_int, sses = regs.sses - need_sse))
+       else if regs.ints == 0 && sh.size <= 8 then (struct_arg(sh, sprout_ir.DirectInt(8 * sh.size)), regs)
+       else (struct_arg(sh, memory_pass(sh)), regs)
+
+# The stack copy of a MEMORY struct: at least 8-aligned.
+fn memory_pass(sh: c_layout.CStructShape) -> sprout_ir.StructPass =
+  sprout_ir.ByVal(sh.size, bigger(sh.align, 8))
+
+fn sysv_ret(sh: c_layout.CStructShape) -> sprout_ir.CClass =
+  if sh.size > 16 then struct_ret(sh, sprout_ir.RetSret(sh.size, sh.align))
+  else
+    match list_map(\e -> e.ty, eightbytes(sh)) with
+    | [t] -> struct_ret(sh, sprout_ir.RetDirect(t))
+    | ts -> struct_ret(sh, sprout_ir.RetDirect(sprout_ir.LlStruct(ts)))
+
+fn eightbytes(sh: c_layout.CStructShape) -> List Eightbyte =
+  list_map(eightbyte_at(sh, _), indices((sh.size + 7) / 8))
+
+fn indices(n: Int) -> List Int = indices_from(0, n)
+
+fn indices_from(i: Int, n: Int) -> List Int = if i >= n then Nil else Cons(i, indices_from(i + 1, n))
+
+fn eightbyte_at(sh: c_layout.CStructShape, k: Int) -> Eightbyte =
+  let start = 8 * k
+      here = list_filter(\l -> l.offset >= start && l.offset < start + 8, sh.leaves)
+  in if any(is_integer_leaf, here)
+     then Eightbyte(ty = integer_eightbyte(sh, start, here), integer = true)
+     else Eightbyte(ty = sse_eightbyte(here), integer = false)
+
+fn is_integer_leaf(l: c_layout.CLeaf) -> Bool =
+  match l.kind with
+  | c_layout.LeafInt _ -> true
+  | c_layout.LeafPtr -> true
+  | c_layout.LeafFloat -> false
+  | c_layout.LeafDouble -> false
+
+# A lone pointer or `Int` keeps its type, and a lone 1-, 2- or 4-byte integer its width (the rest of the
+# eightbyte is padding); anything else is an integer as wide as the struct's bytes in the eightbyte.
+fn integer_eightbyte(sh: c_layout.CStructShape, start: Int, here: List c_layout.CLeaf) -> sprout_ir.LlType =
+  match here with
+  | [l] ->
+      if l.offset != start then whole_eightbyte(sh, start)
+      else
+        match l.kind with
+        | c_layout.LeafPtr -> sprout_ir.LlPtr
+        | c_layout.LeafInt 8 -> sprout_ir.LlInt(64)
+        | c_layout.LeafInt w -> sprout_ir.LlInt(8 * w)
+        | c_layout.LeafFloat -> whole_eightbyte(sh, start)
+        | c_layout.LeafDouble -> whole_eightbyte(sh, start)
+  | _ -> whole_eightbyte(sh, start)
+
+fn whole_eightbyte(sh: c_layout.CStructShape, start: Int) -> sprout_ir.LlType =
+  sprout_ir.LlInt(8 * smaller(sh.size - start, 8))
+
+# A `double`, or a `float` alone, or two `float`s as `<2 x float>`.
+fn sse_eightbyte(here: List c_layout.CLeaf) -> sprout_ir.LlType =
+  match here with
+  | [l] -> if is_double(l) then sprout_ir.LlDouble else sprout_ir.LlFloat
+  | _ -> sprout_ir.LlFloat2

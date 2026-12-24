@@ -5,7 +5,7 @@
 # test. docs/extern-c-abi-v0.md §4.5, docs/gates.md §Extern ABI.
 #
 # usage: check_extern_abi.sh <emitted.ll> [--c FILE.c]... [--header FILE.h]...
-#                            [--cflags "FLAGS"] [--require NAMES.txt] [--verbose]
+#                            [--cflags "FLAGS"] [--require NAMES.txt] [--struct] [--verbose]
 #
 # C side, per name the IR declares: a `define` from a --c file (compiled `clang -O0 -S
 # -emit-llvm`, host target), else the `declare` clang emits for the name when a --header
@@ -21,20 +21,30 @@
 # an i1/i8/i16 result, each call of the name must be extended by sext/zext to match, and an
 # unextended call fails. No clang result attribute (aarch64-linux omits it) or no call site:
 # nothing to compare.
+#
+# --struct is the struct-by-value mode (docs/c-structs-v0.md §4.8): the C side is compiled for the
+# target in --cflags, and each parameter and the result are compared as the same ABI argument rather
+# than as the same text. Both sides' types are resolved (`%struct.F12` to its literal body) and
+# nested struct braces flattened, `ptr` is read as `i64` inside a type, `byval` and `sret` compare
+# their pointee's size and `align` (not its spelling), an indirect parameter (`ptr align N` here,
+# `ptr align N dead_on_return` in clang) its `align`, and `alignstack(n)` is compared. A plain
+# pointer parameter is `i64` on this side and a bare `ptr` in clang. The `_Bool` rule and the
+# call-site extension rule are not part of it. Without the flag nothing above changes.
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <emitted.ll> [--c FILE.c]... [--header FILE.h]... [--cflags \"FLAGS\"] [--require NAMES.txt] [--verbose]" >&2
+  echo "usage: $0 <emitted.ll> [--c FILE.c]... [--header FILE.h]... [--cflags \"FLAGS\"] [--require NAMES.txt] [--struct] [--verbose]" >&2
   exit 2
 }
 
-LL="" cfiles=() headers=() cflags="" require="" verbose=0
+LL="" cfiles=() headers=() cflags="" require="" verbose=0 struct_mode=0
 while (($#)); do
   case "$1" in
     --c) (($# >= 2)) || usage; cfiles+=("$2"); shift 2 ;;
     --header) (($# >= 2)) || usage; headers+=("$2"); shift 2 ;;
     --cflags) (($# >= 2)) || usage; cflags="$2"; shift 2 ;;
     --require) (($# >= 2)) || usage; require="$2"; shift 2 ;;
+    --struct) struct_mode=1; shift ;;
     --verbose) verbose=1; shift ;;
     -*) usage ;;
     *) [[ -z "$LL" ]] || usage; LL="$1"; shift ;;
@@ -54,7 +64,7 @@ trap 'rm -rf "$TMPD"' EXIT
 # Attribute lists are read with balanced parentheses: `range(i32 0, 2)`, `sret(%S)`.
 # `kind` is declare or define; an internal/private define and a quoted name are dropped.
 sigs() {
-  perl -e '
+  ABI_STRUCT=$struct_mode perl -e '
     my @ATTR_STOP = qw(void ptr double float half bfloat x86_fp80 fp128);
     sub balanced {   # $_[0] starts at an opening bracket; returns the length through its match
       my ($s) = @_; my $d = 0;
@@ -88,6 +98,79 @@ sigs() {
       $s =~ s/^\s+|\s+$//g;
       return ($s, @w);
     }
+    # --- struct mode (ABI_STRUCT=1): a parameter or result as the ABI argument it is ---
+    my %TD;   # `%struct.X = type { ... }`
+    sub load_types {
+      my ($file) = @_; open(my $fh, "<", $file) or die "cannot read $file"; local $/; my $txt = <$fh>; close $fh;
+      while ($txt =~ /^(%[\w.\$-]+)\s*=\s*type\s+(.*)$/mg) { $TD{$1} = $2; }
+    }
+    # A type as a tree: a leaf string, ["struct", child...], ["array", n, child] or ["vec", n, elem].
+    sub parse_ty {
+      my ($s) = @_; $s =~ s/^\s+//;
+      if ($s =~ /^\{/) {
+        my $n = balanced($s); my $inner = substr($s, 1, $n - 2);
+        return (["struct", map { (parse_ty($_))[0] } grep { /\S/ } split_top($inner)], substr($s, $n));
+      }
+      if ($s =~ /^\[/) {
+        my $n = balanced($s); my ($cnt, $el) = substr($s, 1, $n - 2) =~ /^\s*(\d+)\s*x\s*(.*)$/s;
+        return (["array", $cnt, (parse_ty($el))[0]], substr($s, $n));
+      }
+      if ($s =~ /^<\s*(\d+)\s*x\s*(\w+)\s*>/) { return (["vec", $1, $2], substr($s, length($&))); }
+      if ($s =~ /^(%[\w.\$-]+)/) {
+        my $name = $1; die "unresolved type $name\n" unless exists $TD{$name};
+        return ((parse_ty($TD{$name}))[0], substr($s, length($name)));
+      }
+      if ($s =~ /^(i\d+|float|double|half|ptr|void)/) { return ($1, substr($s, length($1))); }
+      die "unreadable type: $s\n";
+    }
+    sub ty { return (parse_ty($_[0]))[0]; }
+    # Leaves of a struct with nested structs flattened.
+    sub leaves { my ($t) = @_; return map { ref($_) && $_->[0] eq "struct" ? leaves($_) : ($_) } @$t[1 .. $#$t]; }
+    sub render {
+      my ($t) = @_;
+      return ($t eq "ptr" ? "i64" : $t) unless ref $t;
+      return "<$t->[1] x $t->[2]>" if $t->[0] eq "vec";
+      return "[$t->[1] x " . render($t->[2]) . "]" if $t->[0] eq "array";
+      return "{ " . join(", ", map { render($_) } leaves($t)) . " }";
+    }
+    sub size_align {   # natural layout, the 64-bit data layouts of all six triples
+      my ($t) = @_;
+      if (!ref $t) {
+        return (8, 8) if $t eq "ptr" || $t eq "double" || $t eq "i64";
+        return (4, 4) if $t eq "float" || $t eq "i32";
+        return (2, 2) if $t eq "i16" || $t eq "half";
+        return (1, 1) if $t eq "i8";
+        die "no size for $t\n";
+      }
+      if ($t->[0] eq "vec") { my ($e) = size_align($t->[2]); return ($t->[1] * $e, $t->[1] * $e); }
+      if ($t->[0] eq "array") { my ($e, $a) = size_align($t->[2]); return ($t->[1] * $e, $a); }
+      my ($off, $al) = (0, 1);
+      for my $c (@$t[1 .. $#$t]) {
+        my ($cs, $ca) = size_align($c); $off = int(($off + $ca - 1) / $ca) * $ca + $cs; $al = $ca if $ca > $al;
+      }
+      return (int(($off + $al - 1) / $al) * $al, $al);
+    }
+    sub attr_arg {    # the "(...)" of an attribute, or undef
+      my ($attrs, $name) = @_;
+      return undef unless $attrs =~ /\b\Q$name\E\(/;
+      my $rest = substr($attrs, index($attrs, "$name(") + length($name));
+      my $n = balanced($rest); return substr($rest, 1, $n - 2);
+    }
+    sub param_desc {
+      my ($type, $attrs) = @_;
+      my $al = $attrs =~ /\balign\s+(\d+)/ ? $1 : 0;
+      for my $k (qw(byval sret)) {
+        my $inner = attr_arg($attrs, $k); next unless defined $inner;
+        my ($size) = size_align(ty($inner)); return "$k($size,$al)";
+      }
+      my $t = ty($type);
+      if (!ref $t && $t eq "ptr") { return ($al || $attrs =~ /\b(?:dead_on_return|byref)\b/) ? "indirect($al)" : "i64"; }
+      my $d = render($t);
+      $d .= ":alignstack($1)" if $attrs =~ /\balignstack\((\d+)\)/;
+      $d .= ":$1" if $d =~ /^i(?:8|16)$/ && $attrs =~ /\b(signext|zeroext)\b/;
+      return $d;
+    }
+    load_types($ARGV[0]) if $ENV{ABI_STRUCT};
     while (<>) {
       chomp;
       next unless /^(declare|define)\s+(.*)$/;
@@ -99,9 +182,10 @@ sigs() {
       $plist = substr($plist, 1, length($plist) - 2);
       my ($ret, @words) = strip_attrs($prefix);
       next if $kind eq "define" && grep { /^(?:internal|private)$/ } @words;
-      $ret =~ s/\s+//g;
+      $ret =~ s/\s+//g unless $ENV{ABI_STRUCT};
       my ($rext) = grep { /^(?:signext|zeroext)$/ } @words;
-      $ret .= ":$rext" if defined $rext;
+      $ret .= ":$rext" if defined $rext && !$ENV{ABI_STRUCT};
+      $ret = render(ty($ret)) if $ENV{ABI_STRUCT};
       my @p;
       for my $raw (split_top($plist)) {
         $raw =~ s/^\s+|\s+$//g;
@@ -111,6 +195,7 @@ sigs() {
         elsif ($raw =~ /^[\{\[<]/) { my $n = balanced($raw); ($type, $attrs) = (substr($raw, 0, $n), substr($raw, $n)); }
         else { ($type, $attrs) = $raw =~ /^(\S+)(.*)$/; }
         $type =~ s/\s+//g;
+        if ($ENV{ABI_STRUCT}) { push @p, param_desc($type, $attrs); next; }
         my $ext = $attrs =~ /\b(signext|zeroext|byval|sret|inalloca|preallocated|byref|dead_on_return)\b/ ? ":$1" : "";
         push @p, "$type$ext";
       }
@@ -170,8 +255,8 @@ fi
 [[ -f "$TMPD/h.sig" ]] || : > "$TMPD/h.sig"
 
 # Compare. Writes the checked names to $TMPD/checked.names and the summary to stdout.
-SPROUT_ABI_VERBOSE=$verbose perl -e '
-  my ($dir, $ll) = @ARGV;
+ABI_STRUCT=$struct_mode SPROUT_ABI_VERBOSE=$verbose perl -e '
+  my ($dir, $ll) = @ARGV; my $struct = $ENV{ABI_STRUCT};
   sub load { my ($f, $h) = @_; open(my $fh, "<", $f) or die; while (<$fh>) { chomp; my @f = split /\t/, $_, -1; $h->{$f[0]} //= \@f; } }
   my (%s, %c, %h); load("$dir/sprout.sig", \%s); load("$dir/c.sig", \%c); load("$dir/h.sig", \%h);
   sub norm { my $t = shift; $t =~ s/:.*//; $t = "i64" if $t eq "ptr"; return $t; }
@@ -201,6 +286,12 @@ SPROUT_ABI_VERBOSE=$verbose perl -e '
     my ($cr, $cp) = ($f->[2], $f->[3]);
     my @sp = split /;/, $sp; my @cp = split /;/, $cp;
     my $why = "";
+    if ($struct) {    # the same ABI argument, not the same text (see the header)
+      if (@sp != @cp) { $why = "parameter count " . scalar(@sp) . " vs " . scalar(@cp); }
+      else { for my $i (0 .. $#sp) { if ($sp[$i] ne $cp[$i]) { $why = "parameter " . ($i + 1) . ": $sp[$i] vs $cp[$i]"; last; } } }
+      $why = "result: $sr vs $cr" if $why eq "" && $sr ne $cr;
+    }
+    unless ($struct) {
     for my $i (0 .. $#cp) {    # a hidden pointer carries an aggregate no Sprout type matches
       my $h = ext($cp[$i]);
       next unless $h =~ /^(?:byval|sret|inalloca|preallocated|byref|dead_on_return)$/;
@@ -235,6 +326,7 @@ SPROUT_ABI_VERBOSE=$verbose perl -e '
           . ($k eq "none" ? "result is not extended" : "extends with $k");
         last;
       }
+    }
     }
     if ($why ne "") {
       $bad++;

@@ -16,6 +16,7 @@ import stdlib.compiler.spec_census as spec_census
 import stdlib.compiler.source as source
 import stdlib.compiler.target as target
 import stdlib.compiler.dce as dce
+import stdlib.compiler.c_layout as c_layout
 import stdlib.string as string
 import stdlib.argv as argv
 import stdlib.fs as fs
@@ -435,9 +436,15 @@ fn run_file_use_ir_codegen(opts: DriverOpts, path: String, stdlib_root: String, 
     match recheck_result with
     | typed_ast.TypedErr pos msg -> report_error(failed, format_pos(pos) ++ "ERROR: " ++ msg)
     | typed_ast.TypedOk typed_prog _ ->
-        match ir_pipeline.compile_program_streaming_for(opts.target_arg, opts.externs, typed_prog) with
-        | Err msg -> report_error(failed, "ERROR: " ++ msg)
-        | Ok ir_text -> print(ir_text)
+        if opts.layouts then print_c_layouts(typed_prog)
+        else
+          match ir_pipeline.compile_program_streaming_for(opts.target_arg, opts.externs, typed_prog) with
+          | Err msg -> report_error(failed, "ERROR: " ++ msg)
+          | Ok ir_text -> print(ir_text)
+
+fn print_c_layouts(prog: typed_ast.TypedProgram) -> Unit !{IO} =
+  match prog with
+  | typed_ast.TypedProgram decls -> print_lines(c_layout.layout_report(decls))
 
 # ---------------------------------------------------------------------------
 # Phase: scan-info — call scan_source_info and print mod_name + exports.
@@ -587,9 +594,12 @@ fn main() -> Int !{IO} =
 # `--declare-all-externs` keeps every extern, struct externs included, out of dead-code
 # elimination (docs/c-structs-v0.md §4.3, §4.8). `--phase check` and the other front-end phases
 # take both and ignore them: type checking never sees a target.
-type DriverOpts = (target_arg: target.TargetArg, externs: dce.ExternRoots)
+#
+# `--emit-c-layouts` replaces the IR of `--emit-ir` (and of `--phase ir-typed`) with each extern
+# type's size, alignment and field offsets, one line per type: the gate checks them against clang.
+type DriverOpts = (target_arg: target.TargetArg, externs: dce.ExternRoots, layouts: Bool)
 
-let default_opts: DriverOpts = DriverOpts(target_arg = target.NoTarget, externs = dce.ScalarExterns)
+let default_opts: DriverOpts = DriverOpts(target_arg = target.NoTarget, externs = dce.ScalarExterns, layouts = false)
 
 let target_usage: String = "ERROR: --target requires a value: --target <triple>, e.g. x86_64-pc-linux-gnu"
 
@@ -601,6 +611,7 @@ fn strip_flags(args: List String, opts: DriverOpts) -> Result String (DriverOpts
       if string.starts_with("--", value) then Err(target_usage)
       else strip_flags(rest, opts with (target_arg = target.target_arg(value)))
   | ["--declare-all-externs" | rest] -> strip_flags(rest, opts with (externs = dce.AllExterns))
+  | ["--emit-c-layouts" | rest] -> strip_flags(rest, opts with (layouts = true))
   | [arg | rest] ->
       match strip_flags(rest, opts) with
       | Err msg -> Err(msg)
@@ -654,5 +665,5 @@ fn run_stripped(opts: DriverOpts, args: List String, failed: Ref Int) -> Unit !{
   | [stdlib_root | paths] ->
       run_batch(opts, stdlib_root, paths, PhaseDefault, Nil, failed)
   | _ ->
-      report_error(failed, "ERROR: usage: compile-driver [--phase " ++ known_phases ++ " | --emit-ir [--debug] | --use-ir-codegen | --emit-iface <module-name> | --check-iface <iface-file>] [--target <triple>] [--declare-all-externs] <stdlib-root> <file>...")
+      report_error(failed, "ERROR: usage: compile-driver [--phase " ++ known_phases ++ " | --emit-ir [--debug] | --use-ir-codegen | --emit-iface <module-name> | --check-iface <iface-file>] [--target <triple>] [--declare-all-externs] [--emit-c-layouts] <stdlib-root> <file>...")
 

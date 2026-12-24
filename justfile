@@ -1397,6 +1397,9 @@ _test-reject stage dir noun xfail="" phase="check":
   if [[ ! -x "./$STAGE" ]]; then
     echo "ERROR: $STAGE not found" >&2; exit 1
   fi
+  # A fixture that calls a struct extern is classified for a target (docs/c-structs-v0.md §4.3), as
+  # `test-file` does; the front-end phases ignore the flag.
+  TARGET="$(clang -print-target-triple)"
   # Fan out JOBS-wide. Each fixture is an independent `--phase check` process, so
   # this loop was pure serial latency: 99 type-error fixtures cost ~58s on ONE core
   # while _test-stdlib right next door ran JOBS-wide. Per-fixture output goes to its
@@ -1434,7 +1437,7 @@ _test-reject stage dir noun xfail="" phase="check":
       is_xfail=0
       for xf in $XFAIL; do [[ "$name" == "$xf" ]] && is_xfail=1 && break; done
       expected="$(cat "$err")"
-      out="$(limited "$TEST_TO" "./$STAGE" --phase {{phase}} "{{stdlib_root}}" "$spr" 2>&1)"; rc=$?
+      out="$(limited "$TEST_TO" "./$STAGE" --phase {{phase}} --target "$TARGET" "{{stdlib_root}}" "$spr" 2>&1)"; rc=$?
       if [[ $rc -eq 142 ]]; then
         echo "  TIMEOUT after ${TEST_TO}s (--phase {{phase}})" >> "$TMPD/$idx.out"; echo fail > "$TMPD/$idx.st"; exit 0
       fi
@@ -1449,7 +1452,7 @@ _test-reject stage dir noun xfail="" phase="check":
           fi
           fixed="tests/conformance/{{dir}}/$name.fixed.spr"
           if [[ -f "$fixed" ]]; then
-            fout="$(limited "$TEST_TO" "./$STAGE" --phase {{phase}} "{{stdlib_root}}" "$fixed" 2>&1)"; fst=$?
+            fout="$(limited "$TEST_TO" "./$STAGE" --phase {{phase}} --target "$TARGET" "{{stdlib_root}}" "$fixed" 2>&1)"; fst=$?
             if [[ $fst -ne 0 ]] || has "$fout" 'ERROR:'; then
               first="$(grep -m1 'ERROR:' <<<"$fout" || echo "exit $fst")"
               [[ $fst -eq 142 ]] && first="TIMEOUT after ${TEST_TO}s"
@@ -1843,6 +1846,12 @@ extern-abi-check: bootstrap-from-seed
   c_args=()
   for f in {{runtime_src}}; do c_args+=(--c "$f"); done
   bash scripts/check_extern_abi.sh "$TMPD/all_externs.ll" "${c_args[@]}" --require "$TMPD/required.txt"
+
+# The by-value struct classifier against clang for six triples: declares, layouts, backend, the ABI
+# marker in each object, and the link-time mismatch guard on the host. docs/gates.md §Extern ABI.
+[group('smoke')]
+extern-abi-struct-check: bootstrap-from-seed
+  SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" CLANG_EXTRA="{{clang_extra}}" RUNTIME_SRC="{{runtime_src}}" bash scripts/extern_abi_struct_gate.sh
 
 # check_extern_abi.sh against tests/extern_abi_gate/: each reject fixture fails for its reason.
 [group('smoke')]
@@ -5413,6 +5422,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "linear-reuse-smoke|linear-reuse-smoke"
     "cpr-declare-check|cpr-declare-check"
     "extern-abi-check|extern-abi-check"
+    "extern-abi-struct-check|extern-abi-struct-check"
     "extern-abi-e2e|extern-abi-e2e"
     "test-check-extern-abi|test-check-extern-abi"
     "ctor-tag-fold-check|ctor-tag-fold-check"
@@ -5772,7 +5782,7 @@ gate-quick: fmt-check test compile-examples-stage1 smoke-shapes bundle-smoke
 # See docs/gates.md §Definition of Done.
 # The Definition of Done's gates (AGENTS.md), each once, one at a time.
 [group('gate')]
-dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e gc-gen-check
+dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e extern-abi-struct-check gc-gen-check
 
 # Full CI-parity battery.  Dependencies are ordered cheap->expensive so a failure
 # surfaces fast; `just` runs them sequentially and deduplicates the shared
@@ -5780,7 +5790,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-e2e cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

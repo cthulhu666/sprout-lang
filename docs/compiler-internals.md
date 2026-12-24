@@ -627,11 +627,29 @@ path (`ir_pipeline.assemble_result`) fails the compile, and the batch `lower_pro
 
 A **struct extern** is an `extern fn` that takes or returns an `extern type` (a record with C
 layout, `stdlib/compiler/c_layout.sprout`) by value, through any alias. `c_layout.struct_externs`
-finds them; `build_fn_arities` records each with `FnInfo.struct_extern` and no CPR result, and
-`collect_extern_decls` leaves it out, so no `declare` is written. A call (`translate_call`), a use as a
-value (the `TVar` eta path) and a worker for one (`emit_worker_for`) are each an `Err`, because the
-argument would be a record handle where C expects a struct. Stage 3 of `docs/c-structs-v0.md`
-replaces the errors with a marshalling shim. The extern-type rules (`c_layout.check_decls`) run in
+finds them; `build_fn_arities` records each with `FnInfo.struct_extern` and no CPR result. A call
+(`translate_call`), a use as a value (the `TVar` eta path) and a worker for one (`emit_worker_for`)
+are each an `Err`, because the argument would be a record handle where C expects a struct. Stage 3
+of `docs/c-structs-v0.md` replaces the errors with a marshalling shim.
+
+`ast_to_ir.collect_extern_decls(decls, table, fn_arities, tgt)` writes the `declare` of each extern
+that survived DCE, a struct extern included, once per compile and only for a program that has one
+(a program without a struct extern never builds the layout tables). A struct extern needs a target:
+`NoTarget` is `by-value struct `V` in `f` needs `--target``, an unsupported one `target `raw` is not
+one of the supported C ABIs`. `c_abi.classify(abi, params, result)` is the classifier. Its input is
+the extern's parameters and result as scalar classes or `c_layout.CStructShape`s (size, alignment,
+leaves with offsets and kinds), its output the `ExternAbi` the declare is written from:
+`CStructArg` and `CStructRet` carry a `StructPass` (`DirectSplit`, `DirectAgg`, `DirectInt`,
+`ByVal`, `Indirect`) and a `StructRet` (`RetDirect`, `RetSret`). SysV counts registers over the
+whole parameter list, scalars included. `ir_lowering.declare_text` writes them: an `sret` pointer
+first, a split struct as several parameters, `align` on an indirect pointer.
+`ir_lowering.struct_call_error` rejects a call to a declared struct extern (streaming: an `Err`
+from `ir_pipeline.emit_one_fn_rooted`; batch: a panic like the header conflict).
+
+A module with a struct extern in its `declare`s also gets an ABI marker: `abi_marker_globals` adds
+`@__sprout_abi_<abi> = external global i8` and an `@llvm.used` reference to it, and the runtime
+defines the host's (`runtime/sprout_runtime.c`), so IR classified for another ABI fails to link
+naming the marker (`docs/c-structs-v0.md` §4.3, premise 5). The extern-type rules (`c_layout.check_decls`) run in
 `checker.typecheck_enforced`, on bundled declarations, because they compare canonical names.
 
 `dce.elim_unreachable` does not root a struct extern: it is kept only when live code names it
@@ -641,9 +659,10 @@ replaces the errors with a marshalling shim. The extern-type rules (`c_layout.ch
 The target (`stdlib/compiler/target.sprout`: `Target`, `TargetArg`, `abi_of`, `abi_marker`)
 comes from the driver's `--target <triple>` and rides in `ProgEnv.target`, through
 `ir_pipeline.compile_program_streaming_for` (`compile_program_streaming` is it with `NoTarget`) and
-`ast_to_ir.new_prog_env_for`. Nothing reads it before stage 2B of `docs/c-structs-v0.md`: the
-classifier needs it only for a struct call, and `infer` never sees one. `just test-target-flags`
-holds both flags and the import-only case.
+`ast_to_ir.new_prog_env_for`. Only `collect_extern_decls` and `ir_pipeline.abi_marker_for` read it,
+and `infer` never sees one. `just test-target-flags` holds both flags and the import-only case;
+`--emit-c-layouts` replaces the IR with each extern type's size, alignment and offsets for the
+layout check of `just extern-abi-struct-check`.
 
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 

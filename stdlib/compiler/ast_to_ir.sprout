@@ -8,6 +8,7 @@ import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.field_kinds as fk
 import stdlib.compiler.type_kind as type_kind
 import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.c_abi as c_abi
 import stdlib.compiler.target as target
 import stdlib.compiler.scc as scc
 import stdlib.compiler.bce as bce
@@ -706,8 +707,8 @@ export type UnboxedOp (..) = (slot: Int, ctors: List (Int, Int))
 export fn new_prog_env(decls: List typed_ast.TypedDecl, ctors: Dict String sprout_ir.CtorInfo) -> ProgEnv !{IO} =
   new_prog_env_for(target.NoTarget, decls, ctors)
 
-# `tgt` is the target the driver was given. Nothing reads it yet: a by-value struct call will
-# (docs/c-structs-v0.md §4.3), and it is the one place lowering and classification find it.
+# `tgt` is the target the driver was given. A struct extern's declare is classified for it
+# (`collect_extern_decls`, docs/c-structs-v0.md §4.4); nothing else in lowering reads it.
 export fn new_prog_env_for(tgt: target.TargetArg, decls: List typed_ast.TypedDecl,
                            ctors: Dict String sprout_ir.CtorInfo) -> ProgEnv !{IO} =
   do
@@ -7531,21 +7532,102 @@ fn fn_arities_from(decls: List typed_ast.TypedDecl,
 # convert its calls. A call-site intrinsic has no C symbol and no path emits a call to it,
 # so it is left out.
 #
-# A struct extern is not declared: nothing calls it, and its classes are the by-value
-# struct's, which stage 2 of docs/c-structs-v0.md computes. `fn_arities` (`build_fn_arities`)
-# already marks each one, so the set is not computed twice.
+# A struct extern (`fn_arities` marks each one, so the set is not computed twice) is classified for
+# the target: how each struct crosses is the C ABI's (docs/c-structs-v0.md §4.4). Only a struct
+# extern still in `decls` looks at the target, so a program that never reaches one needs none (§4.3);
+# a missing or unreadable target is an `Err` then. Every reference to a struct extern is still
+# rejected (`struct_extern_error`), so a declare is all this adds.
 export fn collect_extern_decls(decls: List typed_ast.TypedDecl,
                                table: type_kind.TransparentTable,
-                               fn_arities: Dict String FnInfo) -> List (String, sprout_ir.ExternAbi) =
+                               fn_arities: Dict String FnInfo,
+                               tgt: target.TargetArg) -> Result String (List (String, sprout_ir.ExternAbi)) =
+  collect_externs(decls, table, fn_arities, struct_classifier(decls, fn_arities, tgt))
+
+# What classifies a struct extern: the program's extern types and the target. Built only when the
+# program has a struct extern.
+type StructEnv = (types: c_layout.Tables, tgt: target.TargetArg)
+
+fn struct_classifier(decls: List typed_ast.TypedDecl, fn_arities: Dict String FnInfo,
+                     tgt: target.TargetArg) -> Maybe StructEnv =
+  if any(is_struct_extern_decl(fn_arities, _), decls)
+  then Just(StructEnv(types = c_layout.tables_of_typed(decls), tgt = tgt))
+  else Nothing
+
+fn is_struct_extern_decl(fn_arities: Dict String FnInfo, d: typed_ast.TypedDecl) -> Bool =
+  match d with
+  | typed_ast.TExternFnDecl name _ _ _ -> is_just(struct_extern_of(name, fn_arities))
+  | _ -> false
+
+fn collect_externs(decls: List typed_ast.TypedDecl, table: type_kind.TransparentTable,
+                   fn_arities: Dict String FnInfo, senv: Maybe StructEnv) ->
+    Result String (List (String, sprout_ir.ExternAbi)) =
   match decls with
-  | Nil -> Nil
+  | Nil -> Ok(Nil)
   | Cons d rest ->
       match d with
       | typed_ast.TExternFnDecl name params eret _ ->
-          if is_call_site_intrinsic(name) || is_just(struct_extern_of(name, fn_arities))
-          then collect_extern_decls(rest, table, fn_arities)
-          else Cons((name, extern_abi_of(table, params, eret)), collect_extern_decls(rest, table, fn_arities))
-      | _ -> collect_extern_decls(rest, table, fn_arities)
+          if is_call_site_intrinsic(name) then collect_externs(rest, table, fn_arities, senv)
+          else
+            do
+              abi <- extern_abi_for(name, params, eret, table, fn_arities, senv)
+              more <- collect_externs(rest, table, fn_arities, senv)
+              Ok(Cons((name, abi), more))
+      | _ -> collect_externs(rest, table, fn_arities, senv)
+
+fn extern_abi_for(name: String, params: List ast.Param, eret: Maybe ast.TypeExpr,
+                  table: type_kind.TransparentTable, fn_arities: Dict String FnInfo,
+                  senv: Maybe StructEnv) -> Result String sprout_ir.ExternAbi =
+  match struct_extern_of(name, fn_arities) with
+  | Nothing -> Ok(extern_abi_of(table, params, eret))
+  | Just extern_type ->
+      match senv with
+      | Nothing -> Err(struct_target_error(name, extern_type, target.NoTarget))
+      | Just e -> struct_extern_abi(name, extern_type, params, eret, table, e)
+
+fn struct_extern_abi(name: String, extern_type: String, params: List ast.Param, eret: Maybe ast.TypeExpr,
+                     table: type_kind.TransparentTable, e: StructEnv) -> Result String sprout_ir.ExternAbi =
+  match e.tgt with
+  | target.KnownTarget t ->
+      do
+        shapes <- all_ok(list_map(param_shape(table, e.types, name, _), params))
+        result <- result_shape(table, e.types, name, eret)
+        Ok(c_abi.classify(target.abi_of(t), shapes, result))
+  | _ -> Err(struct_target_error(name, extern_type, e.tgt))
+
+# A struct extern needs a target the classifier knows (docs/c-structs-v0.md §4.3).
+fn struct_target_error(name: String, extern_type: String, tgt: target.TargetArg) -> String =
+  match tgt with
+  | target.UnknownTarget raw ->
+      `by-value struct \`${string.after_last_dot(extern_type)}\` in \`${name}\`: target \`${raw}\` is not one of the supported C ABIs (x86-64 and arm64 Linux, macOS, Windows)`
+  | _ -> `by-value struct \`${string.after_last_dot(extern_type)}\` in \`${name}\` needs \`--target\``
+
+fn all_ok(rs: List (Result String a)) -> Result String (List a) =
+  match rs with
+  | Nil -> Ok(Nil)
+  | Cons r rest ->
+      do
+        x <- r
+        more <- all_ok(rest)
+        Ok(Cons(x, more))
+
+fn param_shape(table: type_kind.TransparentTable, types: c_layout.Tables, fname: String,
+               p: ast.Param) -> Result String c_abi.Shape =
+  match p with
+  | ast.Param _ ty _ -> value_shape(table, types, fname, ty, false)
+
+fn result_shape(table: type_kind.TransparentTable, types: c_layout.Tables, fname: String,
+                eret: Maybe ast.TypeExpr) -> Result String c_abi.Shape =
+  value_shape(table, types, fname, eret, true)
+
+# One type of a struct extern's signature: an extern type is its shape, anything else a scalar class.
+fn value_shape(table: type_kind.TransparentTable, types: c_layout.Tables, fname: String,
+               ty: Maybe ast.TypeExpr, is_result: Bool) -> Result String c_abi.Shape =
+  match c_layout.extern_type_of(types, ty) with
+  | Nothing -> Ok(c_abi.ShScalar(c_class_of(table, ty, is_result)))
+  | Just ext ->
+      match c_layout.shape_in(types, ext) with
+      | Just sh -> Ok(c_abi.ShStruct(sh))
+      | Nothing -> Err(`extern type \`${string.after_last_dot(ext)}\` in \`${fname}\` has no C layout`)
 
 # The names the program defines as Sprout functions. An extern that shares one is not the symbol
 # a call reaches, so lowering gives it no C classes. Streaming lowers fn by fn, so this
@@ -7905,6 +7987,7 @@ fn translate_program_after_classify(decls: List typed_ast.TypedDecl,
   match classified with
   | (let_globals, runtime_lets) ->
       do
+        externs <- collect_extern_decls(decls, penv.transparent, penv.fn_arities, penv.target)
         (fns0, idx_map0) <- translate_decls(decls, penv, Nil, dict_empty())
         # Tier-2 CPR: emit an unboxed i128 worker for every matched
         # callee, appended after the boxed fns; their next-free idx is merged
@@ -7929,7 +8012,6 @@ fn translate_program_after_classify(decls: List typed_ast.TypedDecl,
                     list_append(fns, list_append(init_lifted, Cons(init_fn, Nil))),
                     let_globals, ctor_regs, externs),
                   dict_set("__sprout_init_globals", init_idx, merged)))
-  where externs = collect_extern_decls(decls, penv.transparent, penv.fn_arities)
 
 # ===========================================================================
 # Tier-2 CPR: worker emission for width-2-ADT-returning Sprout fns / externs.

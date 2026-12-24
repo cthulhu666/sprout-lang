@@ -2,7 +2,7 @@
 
 Status: **landed** (all stages in §9). Open work is in `BACKLOG.md` (§10).
 Issue: #923. Siblings: #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #925 (C struct
-layout), #926 (C calling Sprout).
+layout; its struct externs are declared per target, docs/c-structs-v0.md §4.4), #926 (C calling Sprout).
 
 ## 1. Problem
 

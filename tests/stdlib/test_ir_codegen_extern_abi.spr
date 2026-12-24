@@ -11,6 +11,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.type_kind as type_kind
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
+import stdlib.compiler.target as target
 import stdlib.fs as fs
 import stdlib.string as string
 import testsupport.envvar as envvar
@@ -26,6 +27,8 @@ fn class_name(c: sprout_ir.CClass) -> String =
   | sprout_ir.CFloat -> "float"
   | sprout_ir.CInt w signed -> (if signed then "i" else "u") ++ int_to_string(w)
   | sprout_ir.CVoid -> "void"
+  | sprout_ir.CStructArg _ _ _ -> "struct"
+  | sprout_ir.CStructRet _ _ _ -> "struct"
 
 fn abi_text(abi: sprout_ir.ExternAbi) -> String =
   string.join(",", list_map(class_name, abi.params)) ++ " -> " ++ class_name(abi.result)
@@ -51,7 +54,9 @@ fn collected(src: String) -> String !{IO} =
                 | typed_ast.TypedProgram decls ->
                     let table = type_kind.transparent_table(decls)
                         arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
-                    in string.join("; ", list_map(extern_text, ast_to_ir.collect_extern_decls(decls, table, arities)))
+                    in match ast_to_ir.collect_extern_decls(decls, table, arities, target.NoTarget) with
+                       | Err msg -> "collect error: " ++ msg
+                       | Ok es -> string.join("; ", list_map(extern_text, es))
 
 let all_i64: sprout_ir.ExternAbi =
   sprout_ir.ExternAbi(params = [sprout_ir.CI64, sprout_ir.CI64], result = sprout_ir.CI64)

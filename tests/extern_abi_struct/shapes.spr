@@ -1,0 +1,293 @@
+module main
+
+import stdlib.foreign (Ptr, Mut, Const, U8, U16, U32, F32)
+
+# Struct-by-value fixture of the extern ABI gate (docs/c-structs-v0.md §4.8). The same structs and
+# prototypes as shapes.c; the program calls none of them. Built with `--declare-all-externs`.
+
+extern type Sz1 = (a: U8)
+extern type Sz2 = (a: U8, b: U8)
+extern type Sz3 = (a: U8, b: U8, c: U8)
+extern type Sz4 = (a: U8, b: U8, c: U8, d: U8)
+extern type Sz5 = (a: U8, b: U8, c: U8, d: U8, e: U8)
+extern type Sz6 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8)
+extern type Sz7 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8)
+extern type Sz8 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8)
+extern type Sz9 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8)
+extern type Sz10 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8)
+extern type Sz11 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8)
+extern type Sz12 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8)
+extern type Sz13 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8)
+extern type Sz14 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8)
+extern type Sz15 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8)
+extern type Sz16 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8)
+extern type Sz17 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8)
+extern type Sz18 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8)
+extern type Sz19 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8)
+extern type Sz20 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8)
+extern type Sz21 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8)
+extern type Sz22 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8, v: U8)
+extern type Sz23 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8, v: U8, w: U8)
+extern type Sz24 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8, v: U8, w: U8, x: U8)
+extern type Al1 = (a: U8)
+extern type Al2 = (a: U16)
+extern type Al4 = (a: U32)
+extern type Al8 = (a: Int)
+extern type Al16 = (a: Int, b: Int)
+extern type Al24 = (a: Int, b: Int, c: Int)
+extern type H3 = (a: U16, b: U16, c: U16)
+extern type W3 = (a: U32, b: U32, c: U32)
+extern type W4 = (a: U32, b: U32, c: U32, d: U32)
+extern type W5 = (a: U32, b: U32, c: U32, d: U32, e: U32)
+extern type W6 = (a: U32, b: U32, c: U32, d: U32, e: U32, f: U32)
+extern type Mix6 = (a: U32, b: U16)
+extern type Mix12 = (a: Int, b: U32)
+extern type F1 = (a: F32)
+extern type D1 = (a: Double)
+extern type F2 = (a: F32, b: F32)
+extern type D2 = (a: Double, b: Double)
+extern type F3 = (a: F32, b: F32, c: F32)
+extern type D3 = (a: Double, b: Double, c: Double)
+extern type F4 = (a: F32, b: F32, c: F32, d: F32)
+extern type D4 = (a: Double, b: Double, c: Double, d: Double)
+extern type F5 = (a: F32, b: F32, c: F32, d: F32, e: F32)
+extern type D5 = (a: Double, b: Double, c: Double, d: Double, e: Double)
+extern type FI = (a: F32, b: U32)
+extern type IF = (a: U32, b: F32)
+extern type DI = (a: Double, b: Int)
+extern type ID = (a: Int, b: Double)
+extern type ID4 = (a: U32, b: Double)
+extern type FFI = (a: F32, b: F32, c: U32)
+extern type FD = (a: F32, b: Double)
+extern type DF = (a: Double, b: F32)
+extern type FFD = (a: F32, b: F32, c: Double)
+extern type DFF = (a: Double, b: F32, c: F32)
+extern type FIFI = (a: F32, b: U32, c: F32, d: U32)
+extern type FFFI = (a: F32, b: F32, c: F32, d: U32)
+extern type PF = (a: Ptr Mut Unit, b: F32)
+extern type FP = (a: F32, b: Ptr Mut Unit)
+extern type DP = (a: Double, b: Ptr Mut Unit)
+extern type PD = (a: Ptr Mut Unit, b: Double)
+extern type NestF = (a: F2, b: F2)
+extern type NestF3 = (a: F2, b: F1)
+extern type NestFI = (a: F2, b: U32)
+extern type NestI = (a: Al8, b: Al4)
+extern type NestD = (a: D2, b: Double)
+extern type NestM = (a: FI, b: Double)
+extern type NestP = (a: Al4, b: Al4)
+extern type NestDeep = (a: NestF, b: D1)
+extern type P1 = (a: Ptr Mut Unit)
+extern type P2 = (a: Ptr Mut Unit, b: Ptr Mut Unit)
+extern type PI = (a: Ptr Mut Unit, b: Int)
+extern type StringView = (data: Ptr Const U8, length: Int)
+extern type Future = (id: Int)
+extern type CallbackInfo = (next: Ptr Const Unit, mode: U32, callback: Ptr Mut Unit, userdata1: Ptr Mut Unit, userdata2: Ptr Mut Unit)
+
+extern fn p_Sz1(s: Sz1) -> Int
+extern fn r_Sz1(x: Int) -> Sz1
+extern fn p_Sz2(s: Sz2) -> Int
+extern fn r_Sz2(x: Int) -> Sz2
+extern fn p_Sz3(s: Sz3) -> Int
+extern fn r_Sz3(x: Int) -> Sz3
+extern fn p_Sz4(s: Sz4) -> Int
+extern fn r_Sz4(x: Int) -> Sz4
+extern fn p_Sz5(s: Sz5) -> Int
+extern fn r_Sz5(x: Int) -> Sz5
+extern fn p_Sz6(s: Sz6) -> Int
+extern fn r_Sz6(x: Int) -> Sz6
+extern fn p_Sz7(s: Sz7) -> Int
+extern fn r_Sz7(x: Int) -> Sz7
+extern fn p_Sz8(s: Sz8) -> Int
+extern fn r_Sz8(x: Int) -> Sz8
+extern fn p_Sz9(s: Sz9) -> Int
+extern fn r_Sz9(x: Int) -> Sz9
+extern fn p_Sz10(s: Sz10) -> Int
+extern fn r_Sz10(x: Int) -> Sz10
+extern fn p_Sz11(s: Sz11) -> Int
+extern fn r_Sz11(x: Int) -> Sz11
+extern fn p_Sz12(s: Sz12) -> Int
+extern fn r_Sz12(x: Int) -> Sz12
+extern fn p_Sz13(s: Sz13) -> Int
+extern fn r_Sz13(x: Int) -> Sz13
+extern fn p_Sz14(s: Sz14) -> Int
+extern fn r_Sz14(x: Int) -> Sz14
+extern fn p_Sz15(s: Sz15) -> Int
+extern fn r_Sz15(x: Int) -> Sz15
+extern fn p_Sz16(s: Sz16) -> Int
+extern fn r_Sz16(x: Int) -> Sz16
+extern fn p_Sz17(s: Sz17) -> Int
+extern fn r_Sz17(x: Int) -> Sz17
+extern fn p_Sz18(s: Sz18) -> Int
+extern fn r_Sz18(x: Int) -> Sz18
+extern fn p_Sz19(s: Sz19) -> Int
+extern fn r_Sz19(x: Int) -> Sz19
+extern fn p_Sz20(s: Sz20) -> Int
+extern fn r_Sz20(x: Int) -> Sz20
+extern fn p_Sz21(s: Sz21) -> Int
+extern fn r_Sz21(x: Int) -> Sz21
+extern fn p_Sz22(s: Sz22) -> Int
+extern fn r_Sz22(x: Int) -> Sz22
+extern fn p_Sz23(s: Sz23) -> Int
+extern fn r_Sz23(x: Int) -> Sz23
+extern fn p_Sz24(s: Sz24) -> Int
+extern fn r_Sz24(x: Int) -> Sz24
+extern fn p_Al1(s: Al1) -> Int
+extern fn r_Al1(x: Int) -> Al1
+extern fn p_Al2(s: Al2) -> Int
+extern fn r_Al2(x: Int) -> Al2
+extern fn p_Al4(s: Al4) -> Int
+extern fn r_Al4(x: Int) -> Al4
+extern fn p_Al8(s: Al8) -> Int
+extern fn r_Al8(x: Int) -> Al8
+extern fn p_Al16(s: Al16) -> Int
+extern fn r_Al16(x: Int) -> Al16
+extern fn p_Al24(s: Al24) -> Int
+extern fn r_Al24(x: Int) -> Al24
+extern fn p_H3(s: H3) -> Int
+extern fn r_H3(x: Int) -> H3
+extern fn p_W3(s: W3) -> Int
+extern fn r_W3(x: Int) -> W3
+extern fn p_W4(s: W4) -> Int
+extern fn r_W4(x: Int) -> W4
+extern fn p_W5(s: W5) -> Int
+extern fn r_W5(x: Int) -> W5
+extern fn p_W6(s: W6) -> Int
+extern fn r_W6(x: Int) -> W6
+extern fn p_Mix6(s: Mix6) -> Int
+extern fn r_Mix6(x: Int) -> Mix6
+extern fn p_Mix12(s: Mix12) -> Int
+extern fn r_Mix12(x: Int) -> Mix12
+extern fn p_F1(s: F1) -> Int
+extern fn r_F1(x: Int) -> F1
+extern fn p_D1(s: D1) -> Int
+extern fn r_D1(x: Int) -> D1
+extern fn p_F2(s: F2) -> Int
+extern fn r_F2(x: Int) -> F2
+extern fn p_D2(s: D2) -> Int
+extern fn r_D2(x: Int) -> D2
+extern fn p_F3(s: F3) -> Int
+extern fn r_F3(x: Int) -> F3
+extern fn p_D3(s: D3) -> Int
+extern fn r_D3(x: Int) -> D3
+extern fn p_F4(s: F4) -> Int
+extern fn r_F4(x: Int) -> F4
+extern fn p_D4(s: D4) -> Int
+extern fn r_D4(x: Int) -> D4
+extern fn p_F5(s: F5) -> Int
+extern fn r_F5(x: Int) -> F5
+extern fn p_D5(s: D5) -> Int
+extern fn r_D5(x: Int) -> D5
+extern fn p_FI(s: FI) -> Int
+extern fn r_FI(x: Int) -> FI
+extern fn p_IF(s: IF) -> Int
+extern fn r_IF(x: Int) -> IF
+extern fn p_DI(s: DI) -> Int
+extern fn r_DI(x: Int) -> DI
+extern fn p_ID(s: ID) -> Int
+extern fn r_ID(x: Int) -> ID
+extern fn p_ID4(s: ID4) -> Int
+extern fn r_ID4(x: Int) -> ID4
+extern fn p_FFI(s: FFI) -> Int
+extern fn r_FFI(x: Int) -> FFI
+extern fn p_FD(s: FD) -> Int
+extern fn r_FD(x: Int) -> FD
+extern fn p_DF(s: DF) -> Int
+extern fn r_DF(x: Int) -> DF
+extern fn p_FFD(s: FFD) -> Int
+extern fn r_FFD(x: Int) -> FFD
+extern fn p_DFF(s: DFF) -> Int
+extern fn r_DFF(x: Int) -> DFF
+extern fn p_FIFI(s: FIFI) -> Int
+extern fn r_FIFI(x: Int) -> FIFI
+extern fn p_FFFI(s: FFFI) -> Int
+extern fn r_FFFI(x: Int) -> FFFI
+extern fn p_PF(s: PF) -> Int
+extern fn r_PF(x: Int) -> PF
+extern fn p_FP(s: FP) -> Int
+extern fn r_FP(x: Int) -> FP
+extern fn p_DP(s: DP) -> Int
+extern fn r_DP(x: Int) -> DP
+extern fn p_PD(s: PD) -> Int
+extern fn r_PD(x: Int) -> PD
+extern fn p_NestF(s: NestF) -> Int
+extern fn r_NestF(x: Int) -> NestF
+extern fn p_NestF3(s: NestF3) -> Int
+extern fn r_NestF3(x: Int) -> NestF3
+extern fn p_NestFI(s: NestFI) -> Int
+extern fn r_NestFI(x: Int) -> NestFI
+extern fn p_NestI(s: NestI) -> Int
+extern fn r_NestI(x: Int) -> NestI
+extern fn p_NestD(s: NestD) -> Int
+extern fn r_NestD(x: Int) -> NestD
+extern fn p_NestM(s: NestM) -> Int
+extern fn r_NestM(x: Int) -> NestM
+extern fn p_NestP(s: NestP) -> Int
+extern fn r_NestP(x: Int) -> NestP
+extern fn p_NestDeep(s: NestDeep) -> Int
+extern fn r_NestDeep(x: Int) -> NestDeep
+extern fn p_P1(s: P1) -> Int
+extern fn r_P1(x: Int) -> P1
+extern fn p_P2(s: P2) -> Int
+extern fn r_P2(x: Int) -> P2
+extern fn p_PI(s: PI) -> Int
+extern fn r_PI(x: Int) -> PI
+extern fn p_StringView(s: StringView) -> Int
+extern fn r_StringView(x: Int) -> StringView
+extern fn p_Future(s: Future) -> Int
+extern fn r_Future(x: Int) -> Future
+extern fn p_CallbackInfo(s: CallbackInfo) -> Int
+extern fn r_CallbackInfo(x: Int) -> CallbackInfo
+extern fn ex_six_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al8) -> Int
+extern fn ex_six_ints_then_4(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al4) -> Int
+extern fn ex_six_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al16) -> Int
+extern fn ex_five_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al16) -> Int
+extern fn ex_five_ints_16_then_int(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al16, t: Int) -> Int
+extern fn ex_five_ints_then_16_sv(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: StringView) -> Int
+extern fn ex_seven_dbl_then_D2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: D2) -> Int
+extern fn ex_seven_dbl_then_D1(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: D1) -> Int
+extern fn ex_seven_dbl_D2_then_dbl(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: D2, e: Double) -> Int
+extern fn ex_eight_dbl_then_D1(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D1) -> Int
+extern fn ex_eight_dbl_then_D2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D2) -> Int
+extern fn ex_seven_dbl_then_F2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: F2) -> Int
+extern fn ex_seven_dbl_then_F3(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: F3) -> Int
+extern fn ex_seven_dbl_then_FI(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: FI) -> Int
+extern fn ex_seven_dbl_then_DI(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: DI) -> Int
+extern fn ex_six_dbl_then_D2_D2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, s: D2, t: D2) -> Int
+extern fn ex_sret_six_ints(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int) -> Al24
+extern fn ex_sret_five_ints(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int) -> Al24
+extern fn ex_sret_five_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al8) -> Al24
+extern fn ex_sret_five_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al16) -> Al24
+extern fn ex_ret16_six_ints(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int) -> Al16
+extern fn ex_ret16_six_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al8) -> Al16
+extern fn ex_seven_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, s: Al16) -> Int
+extern fn ex_seven_ints_then_16_then_int(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, s: Al16, t: Int) -> Int
+extern fn ex_eight_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, i7: Int, s: Al8) -> Int
+extern fn ex_eight_ints_then_24(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, i7: Int, s: Al24) -> Int
+extern fn ex_seven_ints_then_24(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, s: Al24) -> Int
+extern fn ex_float_then_F2(x: F32, s: F2) -> Int
+extern fn ex_float_then_FI(x: F32, s: FI) -> Int
+extern fn ex_int_then_FI_then_D1(x: Int, s: FI, t: D1) -> Int
+extern fn ex_six_ints_then_FI_FI(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: FI, t: FI) -> Int
+extern fn ex_five_ints_then_DI(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: DI) -> Int
+extern fn ex_two_structs(s: StringView, t: Future, u: F2) -> Int
+extern fn ex_struct_then_ints(s: W3, i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int) -> Int
+extern fn ex_ret_FI_with_ptr(p: Ptr Mut Unit, s: FI) -> FI
+extern fn ex_ret_StringView_with_info(p: Ptr Mut Unit, i: CallbackInfo) -> StringView
+extern fn ex_narrow_then_Sz3(a: U32, b: U32, s: Sz3) -> Int
+extern fn ex_float_scalar_ret_F2(x: Double) -> F2
+extern fn ex_six_ints_then_P1(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: P1) -> Int
+extern fn ex_six_ints_then_P2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: P2) -> Int
+extern fn ex_six_ints_then_F2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: F2) -> Int
+extern fn ex_six_ints_then_Sz3(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Sz3) -> Int
+extern fn ex_six_ints_then_Sz8b(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Sz8) -> Int
+extern fn ex_six_ints_then_FI(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: FI) -> Int
+extern fn ex_five_ints_then_P2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: P2) -> Int
+extern fn ex_six_ints_eight_dbl_then_F2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: F2) -> Int
+extern fn ex_six_ints_eight_dbl_then_F3(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: F3) -> Int
+extern fn ex_six_ints_eight_dbl_then_D1(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D1) -> Int
+extern fn ex_eight_dbl_then_D1_then_int(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D1, t: Int) -> Int
+extern fn ex_seven_dbl_then_F1(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: F1) -> Int
+extern fn ex_void_result(s: StringView) -> Unit
+extern fn ex_void_Sz24(s: Al24) -> Unit
+
+fn main() -> Unit !{IO} = ()

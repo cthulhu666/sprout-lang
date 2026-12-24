@@ -1,6 +1,6 @@
 # C structs v0: `extern type` and by-value structs at the `extern fn` boundary
 
-Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B next.** Issue: #925. Siblings: #923 (C scalars, landed,
+Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B landed (classifier, declares, marker symbols, the gate's struct mode); stage 3 next.** Issue: #925. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #926 (C
 calling Sprout, parked until this lands; notes on the issue).
 
@@ -110,6 +110,38 @@ integer struct is `[2 x i64]`, wider than the struct). **The reference is clang'
 the normalisations §4.8 lists, each argued safe there. A form that differs in more than spelling
 can differ in register allocation (an array versus a first-class struct on aarch64).
 
+**What clang showed that the notes above lack** (stage 2B; fixture `tests/extern_abi_struct/`,
+six triples, clang 23.1.1 locally against clang 22 in CI; the gate compares by ABI argument, so
+spelling differences between the two do not matter, but a clang that changes a rule would fail it):
+- *SysV eightbyte types.* An INTEGER eightbyte is `ptr` for a lone pointer, `i64` for a lone 8-byte
+  integer, the plain `i8`/`i16`/`i32` for a lone 1/2/4-byte integer with nothing else in that
+  eightbyte (`{u32, double}` is `(i32, double)`), and otherwise an `iN` of 8 x min(size - start, 8)
+  bits: `{float, u32}` is `i64`, three bytes `i24`, three `u16`s `i48`, nine bytes `(i64, i8)`,
+  fifteen `(i64, i56)`, `{u32, u32, u32}` `(i64, i32)`. An SSE eightbyte is `double`, `float`, or
+  `<2 x float>` for two floats (hence `LlFloat2`). A result of two eightbytes is a literal
+  `{ t0, t1 }`.
+- *MEMORY alignment.* `byval` is `align max(8, struct align)`; an `sret` result is `align` the
+  struct's own (a 17-byte struct of bytes: `byval align 8`, `sret align 1`).
+- *Registers.* 6 integer and 8 SSE; an `sret` result takes the first integer register. A struct
+  that does not fit in the registers left goes through `getIndirectResult`: with no integer
+  register left and at most 8 bytes it is a plain `iN` of its size (six `long`s then a lone
+  pointer: `i64`, not `ptr`); otherwise `byval`. A failed fit does not consume registers: five
+  `long`s, a 16-byte-aligned struct (stack), then a `long` puts the `long` in the sixth register.
+- *Windows x64.* Exactly 1/2/4/8 bytes is an `iN`, whatever the fields (`float` is `i32`, two
+  floats `i64`, a lone pointer `i64`), for the result too. Every other size is a pointer to a
+  caller copy (`ptr align <struct align>`) and an `sret` result of that alignment.
+- *AAPCS64.* A non-HFA of at most 8 bytes is an `i64` argument and an `iN` result (`i24`, `i40`,
+  `i48`, `i56` occur); 9 to 16 bytes is `[2 x i64]` both ways; over 16 bytes is a pointer
+  (`align` the struct's) and an `sret` of that alignment. An HFA argument is `[N x float|double]`,
+  with `alignstack(8)` on Linux only (not Apple, not Windows arm64, which is Apple-style); its
+  result is the literal struct. Nesting is flattened in the argument; in a result clang writes
+  the nested braces, `{ {float, float}, {float, float} }`. We declare it flat, which is the same
+  code: the gate compiles both spellings at all three arm64 triples and compares the assembly.
+  There is no register counting on aarch64.
+- *Pointers.* clang 23 writes a pointer-only struct as `ptr` or `[2 x ptr]` on aarch64; we emit
+  `i64` and `[2 x i64]` (the target-neutral spelling Sprout uses for `Ptr`), and the gate reads
+  `ptr` as `i64` inside a type.
+
 ## 4. Design
 
 ### 4.1 Surface
@@ -212,9 +244,9 @@ to (the subset of clang's `ABIArgInfo` these targets need):
 ```
 StructPass = DirectSplit (List LlType)  # several arguments            (SysV eightbytes)
            | DirectAgg LlType Bool      # one array argument, alignstack(8)?     (AAPCS64)
-           | DirectInt LlType           # one iN (Win x64 1/2/4/8 B; SysV <= 8 B out of regs)
+           | DirectInt Int              # one iN (Win x64 1/2/4/8 B; AAPCS64 <= 8 B; SysV <= 8 B out of regs)
            | ByVal Int Int              # stack copy: size, align      (SysV MEMORY)
-           | Indirect                   # pointer to a caller copy     (AAPCS64 > 16 B, Win x64)
+           | Indirect                   # `ptr align A` to a caller copy (AAPCS64 > 16 B, Win x64)
 StructRet  = RetDirect LlType           # {ptr, i64}, [2 x i64], i64, i24, {float, float, float}
            | RetSret Int Int            # hidden result pointer, first argument
 ```
@@ -222,6 +254,18 @@ StructRet  = RetDirect LlType           # {ptr, i64}, [2 x i64], i64, i24, {floa
 SysV classification depends on the registers the earlier arguments used (6 integer, 8 SSE), so
 it runs over the whole parameter list, scalars included; an `sret` result takes the first integer
 register. An HFA result is the literal struct type clang's named `%struct.X` stands for.
+
+As built (`stdlib/compiler/c_abi.sprout`, `c_layout.shape_of`): `LlType` gains `LlFloat2`
+(`<2 x float>`); a register-passed SysV struct is always a `DirectSplit`, even for one eightbyte;
+`DirectInt` carries the width in bits. An `Indirect` parameter is declared `ptr align A`, with A
+the struct's alignment: clang's `dead_on_return` and `noalias` are left out (they only license
+optimisations and an older LLVM may not read them), and the `align` is what tells the gate an
+indirect struct from a split pointer. Classification runs in `ast_to_ir.collect_extern_decls`,
+for the streaming and the batch path, and only when the program has a struct extern. A struct
+extern with no `--target` is `by-value struct `V` in `f` needs `--target``, and an unsupported
+one `target `raw` is not one of the supported C ABIs (x86-64 and arm64 Linux, macOS, Windows)`.
+A struct call itself is still an `Err` (`ir_lowering.struct_call_error`, from
+`ir_pipeline.emit_one_fn_rooted`; the batch path panics like a header conflict) until stage 3.
 
 ### 4.5 One shim per struct extern
 
@@ -312,13 +356,22 @@ structs) and register-exhaustion prototypes (six integers then an 8-byte struct;
 then 16 bytes; seven doubles then two doubles; an `sret` result with six integers; seven integers
 then 16 bytes on aarch64).
 
-`check_extern_abi.sh` learns three things and normalises two spellings:
+`check_extern_abi.sh --struct` learns three things and normalises two spellings (it also reads
+`ptr` as `i64` in any type, and flattens nested braces):
 - `byval`, `sret`: compares the pointee's size and the `align`, not its spelling. The backend
   uses only size and alignment for both, so `[32 x i8]` and `%struct.D4` of 32 bytes, both
   `align 8`, are the same argument.
 - `alignstack(n)`: compared.
 - A named struct type (`%struct.F12`) is resolved through clang's type definitions to its
   literal body before comparing.
+- An indirect parameter (`ptr align N` here, `ptr align N dead_on_return` or `byref` in clang) is
+  compared by its `align`; a plain pointer is `i64` here and a bare `ptr` in clang.
+
+`just extern-abi-struct-check` (`scripts/extern_abi_struct_gate.sh`, in `just dod` and
+`ci-fast-gates`) runs all of it; the checker's accept and reject fixtures are
+`tests/extern_abi_gate/struct/`. Besides the classifier it checks, per triple, the undefined
+marker symbol in the object (`nm`), and on the host that the IR of a host-ABI program links and
+the IR of another ABI does not, with the linker naming the marker (§5, premise 5).
 
 Each fixture module is also compiled `clang -c --target=<t>` for all six triples, so every
 lowering passes the verifier and the backend even where it is not run. The layout check:
@@ -422,8 +475,9 @@ launcher and the REPL supply.
      `ProgEnv.target`, the launcher and `just test-file` supplying the target, struct externs not
      DCE roots (`dce.ExternRoots`), the import-only test (`just test-target-flags`). Emitted IR is
      byte-identical for every existing program.
-   - 2B: the classifier, declares, the marker symbols, the gate's struct mode, the missing-target
-     error.
+   - 2B, landed: the classifier (`c_abi.sprout`), struct-extern declares, the marker symbols
+     (`runtime/sprout_runtime.c`, `target.abi_marker`), the gate's struct mode, the missing-target
+     and unsupported-target errors, `--emit-c-layouts`, `just extern-abi-struct-check`.
 3. Shims, `IRCSlot`, `IRCCall`, lowering; references now resolve to the shim; e2e tests; the
    measurement. The REPL (`sproutd`) and the analysis service supply the target here: until a
    shim exists no path there can classify a struct call, so 2A leaves them on `NoTarget`.

@@ -106,8 +106,11 @@ fn emit_one_fn_rooted(rooted: sprout_ir.IRFunction, next_idx: Int,
                       eligible: Dict String (List (String, Int)), static_closures: Set String,
                       roots_failed: Ref Bool, abis: Dict String sprout_ir.ExternAbi) ->
     Result String StreamState !{IO} =
-  match rooted with
-  | sprout_ir.IRFunction fname _ _ rblocks ->
+  match ir_lowering.struct_call_error(rooted, abis) with
+  | Just msg -> Err(msg)
+  | Nothing ->
+    match rooted with
+    | sprout_ir.IRFunction fname _ _ rblocks ->
       # This fn's string and static-closure globals chunk — O(1) prepend to str_acc below.
       match ir_lowering.walk_blocks_for_globals(rblocks, next_idx, dict_empty(), static_closures) with
       | (fn_str_chunk, next_idx2, fn_table, static_closures2) ->
@@ -387,7 +390,8 @@ fn compile_reachable(tgt: target.TargetArg, prog: typed_ast.TypedProgram) ->
                 penv <- ast_to_ir.new_prog_env_for(tgt, decls, ctors)
                 let ret_i64 = ast_to_ir.build_ret_i64(decls)
                 let classified = ast_to_ir.classify_let_decls_ir(decls)
-                let externs = ast_to_ir.collect_extern_decls(decls, penv.transparent, penv.fn_arities)
+                let marker = abi_marker_for(tgt)
+                externs <- ast_to_ir.collect_extern_decls(decls, penv.transparent, penv.fn_arities, penv.target)
                 match classified with
                 | (let_globals, runtime_lets) ->
                     do
@@ -417,7 +421,7 @@ fn compile_reachable(tgt: target.TargetArg, prog: typed_ast.TypedProgram) ->
                               | Nil ->
                                   fail_if_roots_unverified(roots_failed,
                                     assemble_result(str_acc, bodies_acc, defined, has_user_main, main_returns_int,
-                                                    let_globals, ctor_regs, externs))
+                                                    let_globals, ctor_regs, externs, marker))
                               | _ ->
                                   match ast_to_ir.synthesize_init_globals_fn(runtime_lets, penv) with
                                   | Err msg -> Err(msg)
@@ -441,7 +445,7 @@ fn compile_reachable(tgt: target.TargetArg, prog: typed_ast.TypedProgram) ->
                                             | StreamState _ str_acc2 bodies_acc2 defined2 has_user_main2 main_returns_int2 _ _ _ _ _ ->
                                                 fail_if_roots_unverified(roots_failed,
                                                   assemble_result(str_acc2, bodies_acc2, defined2, has_user_main2, main_returns_int2,
-                                                                  let_globals, ctor_regs, externs))
+                                                                  let_globals, ctor_regs, externs, marker))
 
 # Assemble the final LLVM IR text from accumulators.
 # Mirrors lower_program_body exactly; `defined_names` is the batch path's set of
@@ -450,18 +454,25 @@ fn assemble_result(str_acc: Ref (List String), bodies_acc: Ref (List String),
                    defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,
                    let_globals: List sprout_ir.IRGlobalDecl,
                    ctor_regs: List sprout_ir.CtorReg,
-                   externs: List (String, sprout_ir.ExternAbi)) ->
+                   externs: List (String, sprout_ir.ExternAbi), marker: Maybe String) ->
     Result String String !{IO} =
   match ir_lowering.extern_header_conflict(externs, defined_names) with
   | Just msg -> Err(msg)
   | Nothing -> assemble_checked(str_acc, bodies_acc, defined_names, has_user_main, main_returns_int,
-                                let_globals, ctor_regs, externs)
+                                let_globals, ctor_regs, externs, marker)
+
+# The marker symbol of the ABI the program is classified for, once the target is known
+# (docs/c-structs-v0.md §4.3). Without a known target no struct extern is classified.
+fn abi_marker_for(tgt: target.TargetArg) -> Maybe String =
+  match tgt with
+  | target.KnownTarget t -> Just(target.abi_marker(target.abi_of(t)))
+  | _ -> Nothing
 
 fn assemble_checked(str_acc: Ref (List String), bodies_acc: Ref (List String),
                     defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,
                     let_globals: List sprout_ir.IRGlobalDecl,
                     ctor_regs: List sprout_ir.CtorReg,
-                    externs: List (String, sprout_ir.ExternAbi)) ->
+                    externs: List (String, sprout_ir.ExternAbi), marker: Maybe String) ->
     Result String String !{IO} =
   do
     str_chunks <- ref_read(str_acc)
@@ -471,10 +482,11 @@ fn assemble_checked(str_acc: Ref (List String), bodies_acc: Ref (List String),
     let ctor_globals = ir_lowering.collect_ctor_globals(ctor_regs)
     let let_globals_text = ir_lowering.lower_globals(let_globals)
     let extern_decls_text = ir_lowering.lower_extern_decls(externs, defined_names)
+    let marker_text = ir_lowering.abi_marker_globals(externs, defined_names, marker)
     let separator = if str_globals_text == "" && ctor_globals == "" &&
-                       let_globals_text == "" && extern_decls_text == ""
+                       let_globals_text == "" && extern_decls_text == "" && marker_text == ""
                     then "" else "\n"
-    let full_ir = ir_lowering.ir_header() ++ extern_decls_text ++ str_globals_text ++
+    let full_ir = ir_lowering.ir_header() ++ extern_decls_text ++ marker_text ++ str_globals_text ++
                   ctor_globals ++ let_globals_text ++ separator ++
                   bodies_text ++
                   ir_lowering.main_shim(ctor_regs,
