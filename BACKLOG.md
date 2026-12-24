@@ -783,13 +783,6 @@ Legend:
   Only `tests/stdlib/compiler/test_compiler.spr` calls it today. Either bundle in
   `compile_source` or retire the unbundled path. `docs/c-structs-v0.md` §9.
 
-- [ ] `P3` **A struct extern call allocates its record argument.** A `StringView` built for each
-  `wgpuDeviceSetLabel`-shaped call costs 7.8 ns against 0.83 ns for the same call with two
-  scalars (9.4x; `bench/struct_call`, M3 Pro, `-O2`). A record built once costs 1.1 ns, so the
-  cost is `sprout_alloc_obj` and the GC root push and pop, not the shim, whose slot SROA removes.
-  Fix: a record literal passed straight to a struct extern is not built; the shim's slot is filled
-  from the field expressions at the call site. `docs/c-structs-v0.md` §6.1.
-
 - [ ] `P3` **No `U64` boundary type.** A `uint64_t` crosses as `Int` with the same bits, so a
   value at or above 2^63 reads negative. A `U64` needs unsigned compare, print and conversion
   before it is more than a label. `docs/extern-c-abi-v0.md` §10.

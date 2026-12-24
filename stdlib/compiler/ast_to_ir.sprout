@@ -1321,18 +1321,12 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
   # literal's source-order fields into declaration order (the fixed offset layout
   # in the ctor table), then emit one IRMakeCtor exactly like an ADT constructor.
   | typed_ast.TRecord type_name fields _ _ ->
-      match dict_get(type_name, env.prog.ctors) with
-      | Nothing -> Err("ast_to_ir: unknown record type '" ++ type_name ++ "'")
-      | Just entry ->
-          match typed_ast.record_exprs_in_decl_order(entry.field_names, fields) with
-          | Nothing -> Err("ast_to_ir: record '" ++ type_name ++ "' literal is missing a declared field")
-          | Just ordered_exprs ->
-              do
-                (arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1) <-
-                  translate_args(ordered_exprs, params, env, idx, cur_label, cur_ops, Nil, Nil,
-                                      captures)
-                finish_make_ctor(env, "record", type_name, entry.tag, arg_names,
-                                 arg_blocks, arg_cur_lbl, arg_cur_ops, idx1)
+      do
+        (entry, ordered_exprs) <- record_literal_exprs(env.prog, type_name, fields)
+        (arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1) <-
+          translate_args(ordered_exprs, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
+        finish_make_ctor(env, "record", type_name, entry.tag, arg_names,
+                         arg_blocks, arg_cur_lbl, arg_cur_ops, idx1)
   # Field access: resolve the field name to its declaration offset and emit a
   # single IRGetField (an offset load), reusing the ADT field-projection op.
   | typed_ast.TGetField rec_expr field_name _ _ ->
@@ -1379,6 +1373,19 @@ fn translate_zero_arity_ctor(name: String, tag: Int, idx: Int,
 # ---------------------------------------------------------------------------
 # Record codegen helpers (docs/records-v0.md §10.6)
 # ---------------------------------------------------------------------------
+
+# A record literal's constructor entry and its field expressions in DECLARATION order, which is the
+# order they are evaluated in, whatever order the source wrote them. The one place that order is
+# decided: the literal's own translation and the flat call of a struct extern (§4.5) both read it, so
+# they cannot drift.
+fn record_literal_exprs(penv: ProgEnv, type_name: String, fields: List typed_ast.TypedRecordField) ->
+    Result String (sprout_ir.CtorInfo, List typed_ast.TypedExpr) =
+  match dict_get(type_name, penv.ctors) with
+  | Nothing -> Err("ast_to_ir: unknown record type '" ++ type_name ++ "'")
+  | Just entry ->
+      match typed_ast.record_exprs_in_decl_order(entry.field_names, fields) with
+      | Nothing -> Err("ast_to_ir: record '" ++ type_name ++ "' literal is missing a declared field")
+      | Just ordered_exprs -> Ok((entry, ordered_exprs))
 
 # 0-based position of `field` in a declaration-order name list, or Nothing.
 fn field_index(names: List String, field: String, i: Int) -> Maybe Int =
@@ -5369,13 +5376,136 @@ fn translate_struct_extern_call(fname: String, extern_type: String, args: List t
       then Err("internal error: struct extern '" ++ fname ++ "' called with " ++ int_to_string(list_length(args))
                  ++ " arguments, it takes " ++ int_to_string(list_length(m.params))
                  ++ "; the n-ary arity check should have rejected it before lowering")
+      else if has_literal_arg(m.params, args)
+      then
+        do
+          shim <- shim_for(fname, FlatShim, m, env)
+          (arg_blocks, arg_cur_lbl, arg_cur_ops, leaves, idx1) <-
+            flat_args(m.params, args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
+          finish_direct_call(shim, call_ty, arg_blocks, arg_cur_lbl, arg_cur_ops, leaves, idx1,
+                             env.prog.transparent)
       else
         do
-          shim <- shim_for(fname, m, env)
+          shim <- shim_for(fname, RecordShim, m, env)
           (arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1) <-
             translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
           finish_direct_call(shim, call_ty, arg_blocks, arg_cur_lbl, arg_cur_ops, arg_names, idx1,
                              env.prog.transparent)
+
+# The flat call (§4.5, stage 3D): a record literal in a struct position is never built. Each struct
+# argument becomes its scalar leaves, depth-first in field order, and the flat shim takes the leaves.
+# Evaluation order is the call's, left to right, and inside a literal `record_literal_exprs`', the
+# declaration order, a nested literal's fields where the nested field sits. An argument that is not a
+# literal of the position's type is translated as a call's argument is, and its leaves read with
+# `IRGetField` at that point.
+fn has_literal_arg(poss: List MarshalPos, args: List typed_ast.TypedExpr) -> Bool =
+  match (poss, args) with
+  | (Cons p ps, Cons a rest) ->
+      match literal_fields(p, a) with
+      | Just _ -> true
+      | Nothing -> has_literal_arg(ps, rest)
+  | _ -> false
+
+# The fields of `a` when it is a record literal of the extern type `p` is a position for.
+fn literal_fields(p: MarshalPos, a: typed_ast.TypedExpr) -> Maybe (List typed_ast.TypedRecordField) =
+  match (p, a) with
+  | (MPStruct plan, typed_ast.TRecord name fields _ _) -> if name == plan.name then Just(fields) else Nothing
+  | _ -> Nothing
+
+# The leaves of all arguments, in order. `acc_leaves` is reversed.
+fn flat_args(poss: List MarshalPos, args: List typed_ast.TypedExpr, params: List String,
+             env: TxEnv, idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+             acc_blocks: List sprout_ir.IRBlock, acc_leaves: List String, captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
+  match (poss, args) with
+  | (Cons p ps, Cons a rest) ->
+      do
+        (ablocks, albl, aops, leaves, idx1) <-
+          flat_position(p, a, params, env, idx, cur_label, cur_ops, acc_leaves, captures)
+        flat_args(ps, rest, params, env, idx1, albl, aops, list_append(acc_blocks, ablocks), leaves, captures)
+  | _ -> Ok((acc_blocks, cur_label, cur_ops, list_reverse(acc_leaves), idx))
+
+# The leaves of one argument, consed onto `acc` (reversed): the value of a scalar position, the leaves
+# of a struct one. Blocks are only the ones its own translation made.
+fn flat_position(p: MarshalPos, a: typed_ast.TypedExpr, params: List String,
+                 env: TxEnv, idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+                 acc: List String, captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
+  match p with
+  | MPScalar _ -> flat_scalar(a, params, env, idx, cur_label, cur_ops, acc, captures)
+  | MPStruct plan -> flat_struct(plan, a, params, env, idx, cur_label, cur_ops, acc, captures)
+
+fn flat_scalar(a: typed_ast.TypedExpr, params: List String,
+               env: TxEnv, idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+               acc: List String, captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
+  do
+    (blocks, lbl, ops, name, idx1) <- translate_expr(a, params, env, idx, cur_label, cur_ops, captures)
+    Ok((blocks, lbl, ops, Cons(name, acc), idx1))
+
+# The leaves of one struct-typed expression of type `plan`, consed onto `acc` (reversed).
+fn flat_struct(plan: c_layout.MarshalPlan, a: typed_ast.TypedExpr, params: List String,
+               env: TxEnv, idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+               acc: List String, captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
+  match literal_fields(MPStruct(plan), a) with
+  | Just fields ->
+      do
+        (_, exprs) <- record_literal_exprs(env.prog, plan.name, fields)
+        match boxed_arity_error("record", plan.name, list_length(exprs)) with
+        | Just msg -> Err(msg)
+        | Nothing -> flat_fields(plan.fields, exprs, params, env, idx, cur_label, cur_ops, Nil, acc, captures)
+  | Nothing ->
+      do
+        (blocks, lbl, ops, rec, idx1) <- translate_expr(a, params, env, idx, cur_label, cur_ops, captures)
+        (ops1, idx2, leaves) <- record_leaves(env.prog, plan, rec, ops, idx1, acc)
+        Ok((blocks, lbl, ops1, leaves, idx2))
+
+# One leaf-or-nested field after another: a scalar field's value is a leaf, a nested one is a struct
+# expression of its own.
+fn flat_fields(fields: List c_layout.MarshalField, exprs: List typed_ast.TypedExpr, params: List String,
+               env: TxEnv, idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+               acc_blocks: List sprout_ir.IRBlock, acc: List String, captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, List String, Int) !{IO} =
+  match (fields, exprs) with
+  | (Nil, Nil) -> Ok((acc_blocks, cur_label, cur_ops, acc, idx))
+  | (Cons f fs, Cons e es) ->
+      do
+        (eblocks, elbl, eops, leaves, idx1) <-
+          flat_position(field_pos(f), e, params, env, idx, cur_label, cur_ops, acc, captures)
+        flat_fields(fs, es, params, env, idx1, elbl, eops, list_append(acc_blocks, eblocks), leaves, captures)
+  | _ -> Err("ast_to_ir: internal error: a record literal's fields do not match the layout of its extern type")
+
+# A field of an extern type as the position an argument has: a scalar field a scalar, a nested one a
+# struct (the scalar's IR kind is not read by `flat_position`).
+fn field_pos(f: c_layout.MarshalField) -> MarshalPos =
+  match f with
+  | c_layout.MScalar _ _ -> MPScalar(sprout_ir.IRTUnknown)
+  | c_layout.MNested _ inner -> MPStruct(inner)
+
+# The leaves of the record `rec` of extern type `plan`, read with `IRGetField` in the same order the
+# flat shim takes them (nested records followed). Consed onto `acc`, reversed.
+fn record_leaves(penv: ProgEnv, plan: c_layout.MarshalPlan, rec: String, ops: ListBuilder sprout_ir.IROp,
+                 idx: Int, acc: List String) -> Result String (ListBuilder sprout_ir.IROp, Int, List String) =
+  match dict_get(plan.name, penv.ctors) with
+  | Nothing -> Err("ast_to_ir: unknown record type '" ++ plan.name ++ "'")
+  | Just entry -> record_leaf_list(penv, entry, plan.fields, 0, rec, ops, idx, acc)
+
+fn record_leaf_list(penv: ProgEnv, entry: sprout_ir.CtorInfo, fields: List c_layout.MarshalField, k: Int,
+                    rec: String, ops: ListBuilder sprout_ir.IROp, idx: Int, acc: List String) ->
+    Result String (ListBuilder sprout_ir.IROp, Int, List String) =
+  match fields with
+  | Nil -> Ok((ops, idx, acc))
+  | Cons f rest ->
+      let v = fresh_name(idx)
+          ops1 = list_builder_add(sprout_ir.IRGetField(v, rec, k, fk.fk_at(entry.field_kinds, k)), ops)
+      in
+        match f with
+        | c_layout.MScalar _ _ -> record_leaf_list(penv, entry, rest, k + 1, rec, ops1, idx + 1, Cons(v, acc))
+        | c_layout.MNested _ inner ->
+            match record_leaves(penv, inner, v, ops1, idx + 1, acc) with
+            | Err msg -> Err(msg)
+            | Ok (ops2, idx2, acc2) -> record_leaf_list(penv, entry, rest, k + 1, rec, ops2, idx2, acc2)
 
 # A struct extern as a value: the closure of the eta wrapper of its shim, as for any top-level fn.
 fn translate_struct_extern_value(name: String, extern_type: String, arity: Int, env: TxEnv, idx: Int,
@@ -5385,7 +5515,7 @@ fn translate_struct_extern_value(name: String, extern_type: String, arity: Int, 
   | Nothing -> Err(unmarshalled_error(name, extern_type, env.prog.target))
   | Just m ->
       do
-        shim <- shim_for(name, m, env)
+        shim <- shim_for(name, RecordShim, m, env)
         wrapper_name <- eta_wrapper_for(shim, arity, env)
         Ok((Nil, cur_label,
              list_builder_add(sprout_ir.IRMkClosure(fresh_name(idx), wrapper_name, arity, Nil), cur_ops),
@@ -7918,47 +8048,72 @@ fn eta_wrapper_for(fn_name: String, arity: Int, env: TxEnv) -> String !{IO} =
 
 # --- The shim of a struct extern (docs/c-structs-v0.md §4.5) ---
 
+# The two shims of a struct extern (§4.5). The record shim takes each struct parameter as a record
+# handle. The flat shim takes it as its scalar leaves, depth-first in field order, for a call that
+# passes a record literal and so never builds the record. One builder makes both: they differ only
+# in where a leaf value comes from (`LeafSrc`).
+type ShimForm =
+  | RecordShim
+  | FlatShim
+
 fn shim_name(fname: String) -> String = "__sprout_cshim$" ++ fname
 
+fn flat_shim_name(fname: String) -> String = "__sprout_cshim_flat$" ++ fname
+
+fn shim_name_of(form: ShimForm, fname: String) -> String =
+  match form with
+  | RecordShim -> shim_name(fname)
+  | FlatShim -> flat_shim_name(fname)
+
+# The key of a shim in `eta_wrappers_ref`: the record shim's is the extern's own name, the flat shim's
+# is prefixed (an extern's name has no `$`, and the eta wrapper of the record shim is keyed by the
+# shim's name, which starts `__sprout_cshim$`).
+fn shim_memo_key(form: ShimForm, fname: String) -> String =
+  match form with
+  | RecordShim -> fname
+  | FlatShim -> "flat$" ++ fname
+
 # The shim's name for struct extern `fname`, minted into the referencing function's lifted list at
-# the first reference and reused by the rest. The memo is `eta_wrappers_ref`, keyed by the extern's own
-# name (`eta_wrapper_for` is keyed by the name of a function with a wrapper, never of an extern), so
+# the first reference and reused by the rest. The memo is `eta_wrappers_ref`, keyed by `shim_memo_key`
+# (`eta_wrapper_for` is keyed by the name of a function with a wrapper, never of an extern), so
 # `with_fresh_refs` gives the alloc-summary pre-pass its own. The rooting pass mints its temporaries
 # from the next free index registered here, so it must not reuse the `%t$N` the body already spent.
-fn shim_for(fname: String, m: Marshal, env: TxEnv) -> Result String String !{IO} =
+fn shim_for(fname: String, form: ShimForm, m: Marshal, env: TxEnv) -> Result String String !{IO} =
   do
     known <- ref_read(env.prog.eta_wrappers_ref)
-    match dict_get(fname, known) with
+    match dict_get(shim_memo_key(form, fname), known) with
     | Just name -> Ok(name)
     | Nothing ->
-        match build_shim(fname, m, env.prog) with
+        match build_shim(fname, form, m, env.prog) with
         | Err msg -> Err(msg)
         | Ok (shim_fn, next_idx) ->
             do
               existing_lifted <- ref_read(env.lifted_ref)
               ref_write(env.lifted_ref, Cons(shim_fn, existing_lifted))
               lifted_idx <- ref_read(env.prog.lifted_idx_ref)
-              ref_write(env.prog.lifted_idx_ref, dict_set(shim_name(fname), next_idx, lifted_idx))
-              ref_write(env.prog.eta_wrappers_ref, dict_set(fname, shim_name(fname), known))
-              Ok(shim_name(fname))
+              ref_write(env.prog.lifted_idx_ref, dict_set(shim_name_of(form, fname), next_idx, lifted_idx))
+              ref_write(env.prog.eta_wrappers_ref, dict_set(shim_memo_key(form, fname), shim_name_of(form, fname), known))
+              Ok(shim_name_of(form, fname))
 
 # `fn __sprout_cshim$f(a0, ...) -> i64`: each struct parameter is stored field by field into a slot, the
 # extern is called with the slot addresses, and a struct result is read back out of its slot into a
 # record. The allocations are the shim's own, so `ir_rooting` sees each: the inner record of a nested
 # result is rooted across the outer one by the ordinary rules. An extern type is never linear, so no
 # reuse token applies and `finish_make_ctor` is not needed: only its arity check is.
+# The flat form differs only in its parameters, a struct one being its leaves, and in reading a leaf
+# from its own parameter where the record form reads a field with `IRGetField`.
 # The second result is the next free `%t$N` index.
-fn build_shim(fname: String, m: Marshal, penv: ProgEnv) -> Result String (sprout_ir.IRFunction, Int) =
-  let names = build_wrapper_param_names(0, list_length(m.params))
-      win_x64 = is_win_x64(penv.target)
+fn build_shim(fname: String, form: ShimForm, m: Marshal, penv: ProgEnv) ->
+    Result String (sprout_ir.IRFunction, Int) =
+  let win_x64 = is_win_x64(penv.target)
   in
     do
-      (args, ops1, idx1) <- shim_args(penv, win_x64, names, m.params, m.abi.params, list_builder_empty, 0, Nil)
+      (args, ops1, idx1, params) <- shim_args(penv, win_x64, form, m.params, m.abi.params, list_builder_empty, 0, 0, Nil, Nil)
       (ret_slot, ops2, idx2) <- shim_result_slot(win_x64, m, ops1, idx1)
       let r = fresh_name(idx2)
       let call = sprout_ir.IRCCall(r, shim_call_kind(m.result), fname, args, ret_slot)
       (result, ops3, idx3) <- shim_result(penv, m.result, r, ret_slot, list_builder_add(call, ops2), idx2 + 1)
-      Ok((sprout_ir.IRFunction(shim_name(fname), shim_params(names, m.params), "i64",
+      Ok((sprout_ir.IRFunction(shim_name_of(form, fname), params, "i64",
             [sprout_ir.IRBlock("entry", list_builder_build(list_builder_add(sprout_ir.IRRet(result), ops3)))]),
           idx3))
 
@@ -7970,17 +8125,6 @@ fn is_win_x64(tgt: target.TargetArg) -> Bool =
       | _ -> false
   | _ -> false
 
-# A struct parameter stays a heap handle (the rooting pass keeps it alive until its fields are read);
-# a scalar one has the kind its annotation gave.
-fn shim_params(names: List String, poss: List MarshalPos) -> List (String, sprout_ir.IRType) =
-  match (names, poss) with
-  | (Cons n ns, Cons p ps) ->
-      Cons((n, match p with
-               | MPStruct _ -> sprout_ir.IRTHeap
-               | MPScalar kind -> kind),
-           shim_params(ns, ps))
-  | _ -> Nil
-
 # The kind `IRCCall` carries: a scalar result's own, and for a struct result, which `r` never holds
 # (it is 0, the fields are read from the slot), unknown.
 fn shim_call_kind(result: MarshalPos) -> sprout_ir.IRType =
@@ -7989,25 +8133,45 @@ fn shim_call_kind(result: MarshalPos) -> sprout_ir.IRType =
   | MPStruct _ -> sprout_ir.IRTUnknown
 
 # One operand per parameter: the parameter itself for a scalar, the address of a slot filled with the
-# record's fields for a struct.
-fn shim_args(penv: ProgEnv, win_x64: Bool, names: List String, poss: List MarshalPos, classes: List sprout_ir.CClass,
-             ops: ListBuilder sprout_ir.IROp, idx: Int, acc: List String) ->
-    Result String (List String, ListBuilder sprout_ir.IROp, Int) =
-  match (names, poss, classes) with
-  | (Cons n ns, Cons p ps, Cons c cs) ->
-      match p with
-      | MPScalar _ -> shim_args(penv, win_x64, ns, ps, cs, ops, idx, Cons(sprout_ir.param_ssa(n), acc))
-      | MPStruct plan ->
-          match ir_lowering.slot_extent(win_x64, c) with
-          | Nothing -> Err(shim_class_error(plan))
-          | Just (size, align) ->
-              let slot = fresh_name(idx)
-              in
-                match store_fields(penv, plan, sprout_ir.param_ssa(n), slot, 0,
-                                   list_builder_add(sprout_ir.IRCSlot(slot, size, align), ops), idx + 1) with
-                | Err msg -> Err(msg)
-                | Ok (ops2, idx2) -> shim_args(penv, win_x64, ns, ps, cs, ops2, idx2, Cons(slot, acc))
-  | _ -> Ok((list_reverse(acc), ops, idx))
+# struct's fields for a struct. Parameters are named `a<next>` in order, and come back with the
+# arguments: a scalar one has the kind its annotation gave; a struct one is a heap record handle (the
+# rooting pass keeps it alive until its fields are read) in the record form and its scalar leaves in
+# the flat one. `params` and `acc` are reversed.
+fn shim_args(penv: ProgEnv, win_x64: Bool, form: ShimForm, poss: List MarshalPos, classes: List sprout_ir.CClass,
+             ops: ListBuilder sprout_ir.IROp, idx: Int, next: Int, params: List (String, sprout_ir.IRType),
+             acc: List String) ->
+    Result String (List String, ListBuilder sprout_ir.IROp, Int, List (String, sprout_ir.IRType)) =
+  match (poss, classes) with
+  | (Cons p ps, Cons c cs) ->
+      let name = "a" ++ int_to_string(next)
+      in
+        match p with
+        | MPScalar kind ->
+            shim_args(penv, win_x64, form, ps, cs, ops, idx, next + 1, Cons((name, kind), params),
+                      Cons(sprout_ir.param_ssa(name), acc))
+        | MPStruct plan ->
+            match ir_lowering.slot_extent(win_x64, c) with
+            | Nothing -> Err(shim_class_error(plan))
+            | Just (size, align) ->
+                let slot = fresh_name(idx)
+                    ops1 = list_builder_add(sprout_ir.IRCSlot(slot, size, align), ops)
+                in
+                  match store_fields(penv, plan, struct_src(form, name, next, params), slot, 0, ops1, idx + 1) with
+                  | Err msg -> Err(msg)
+                  | Ok (ops2, idx2, src) ->
+                      match src with
+                      | FromRecord _ ->
+                          shim_args(penv, win_x64, form, ps, cs, ops2, idx2, next + 1, Cons((name, sprout_ir.IRTHeap), params),
+                                    Cons(slot, acc))
+                      | FromParams n flat_params ->
+                          shim_args(penv, win_x64, form, ps, cs, ops2, idx2, n, flat_params, Cons(slot, acc))
+  | _ -> Ok((list_reverse(acc), ops, idx, list_reverse(params)))
+
+# Where the leaves of struct parameter `name` come from.
+fn struct_src(form: ShimForm, name: String, next: Int, params: List (String, sprout_ir.IRType)) -> LeafSrc =
+  match form with
+  | RecordShim -> FromRecord(sprout_ir.param_ssa(name))
+  | FlatShim -> FromParams(next, params)
 
 # The slot a struct result is written to, or "" when the result is a scalar.
 fn shim_result_slot(win_x64: Bool, m: Marshal, ops: ListBuilder sprout_ir.IROp, idx: Int) ->
@@ -8033,34 +8197,72 @@ fn shim_result(penv: ProgEnv, result: MarshalPos, r: String, ret_slot: String,
   | MPScalar _ -> Ok((r, ops, idx))
   | MPStruct plan -> load_record(penv, plan, ret_slot, 0, ops, idx)
 
+# Where the leaves of a struct parameter come from (§4.5). `FromRecord`: the fields of the record the
+# parameter holds, each read with `IRGetField`. `FromParams`: the next of the shim's own leaf parameters,
+# `a<next>` and the parameters minted so far (reversed), each leaf taking the next one.
+type LeafSrc =
+  | FromRecord String
+  | FromParams Int (List (String, sprout_ir.IRType))
+
 # The record's fields stored into `slot`, nested records followed, each at `base` plus its offset and
 # of its C width (`IRStore` truncates an integer and rounds a `float`: the conversions of #923). A
-# field is read with the kind the record's ctor table gives it, as `TGetField` does.
-fn store_fields(penv: ProgEnv, plan: c_layout.MarshalPlan, rec: String, slot: String, base: Int,
-                ops: ListBuilder sprout_ir.IROp, idx: Int) -> Result String (ListBuilder sprout_ir.IROp, Int) =
+# field is read with the kind the record's ctor table gives it, as `TGetField` does. The source
+# comes back advanced: a flat one has taken its leaves, a record one is as it was.
+fn store_fields(penv: ProgEnv, plan: c_layout.MarshalPlan, src: LeafSrc, slot: String, base: Int,
+                ops: ListBuilder sprout_ir.IROp, idx: Int) -> Result String (ListBuilder sprout_ir.IROp, Int, LeafSrc) =
   match dict_get(plan.name, penv.ctors) with
   | Nothing -> Err("ast_to_ir: unknown record type '" ++ plan.name ++ "'")
-  | Just entry -> store_field_list(penv, entry, plan.fields, 0, rec, slot, base, ops, idx)
+  | Just entry -> store_field_list(penv, entry, plan.fields, 0, src, slot, base, ops, idx)
 
 fn store_field_list(penv: ProgEnv, entry: sprout_ir.CtorInfo, fields: List c_layout.MarshalField, k: Int,
-                    rec: String, slot: String, base: Int,
-                    ops: ListBuilder sprout_ir.IROp, idx: Int) -> Result String (ListBuilder sprout_ir.IROp, Int) =
+                    src: LeafSrc, slot: String, base: Int,
+                    ops: ListBuilder sprout_ir.IROp, idx: Int) ->
+    Result String (ListBuilder sprout_ir.IROp, Int, LeafSrc) =
   match fields with
-  | Nil -> Ok((ops, idx))
+  | Nil -> Ok((ops, idx, src))
   | Cons f rest ->
-      let v = fresh_name(idx)
-          get = sprout_ir.IRGetField(v, rec, k, fk.fk_at(entry.field_kinds, k))
-      in
-        match f with
-        | c_layout.MScalar offset chunk ->
-            let at = fresh_name(idx + 1)
-                ops1 = list_builder_add(sprout_ir.IRStore(fresh_name(idx + 2), slot, at, v, chunk),
-                         list_builder_add(sprout_ir.IRConst(at, base + offset), list_builder_add(get, ops)))
-            in store_field_list(penv, entry, rest, k + 1, rec, slot, base, ops1, idx + 3)
-        | c_layout.MNested offset inner ->
-            match store_fields(penv, inner, v, slot, base + offset, list_builder_add(get, ops), idx + 1) with
+      match f with
+      | c_layout.MScalar offset chunk ->
+          let (v, ops0, idx0, src1) = scalar_leaf(entry, k, src, ops, idx)
+              at = fresh_name(idx0)
+              ops1 = list_builder_add(sprout_ir.IRStore(fresh_name(idx0 + 1), slot, at, v, chunk),
+                       list_builder_add(sprout_ir.IRConst(at, base + offset), ops0))
+          in store_field_list(penv, entry, rest, k + 1, src1, slot, base, ops1, idx0 + 2)
+      | c_layout.MNested offset inner ->
+          let (inner_src, ops0, idx0) = nested_src(entry, k, src, ops, idx)
+          in
+            match store_fields(penv, inner, inner_src, slot, base + offset, ops0, idx0) with
             | Err msg -> Err(msg)
-            | Ok (ops2, idx2) -> store_field_list(penv, entry, rest, k + 1, rec, slot, base, ops2, idx2)
+            | Ok (ops2, idx2, inner_after) ->
+                store_field_list(penv, entry, rest, k + 1, resume_src(src, inner_after), slot, base, ops2, idx2)
+
+# The value of scalar field `k`: a fresh `IRGetField` of the record, or the next leaf parameter, which
+# is minted here with the field's kind.
+fn scalar_leaf(entry: sprout_ir.CtorInfo, k: Int, src: LeafSrc, ops: ListBuilder sprout_ir.IROp, idx: Int) ->
+    (String, ListBuilder sprout_ir.IROp, Int, LeafSrc) =
+  match src with
+  | FromRecord rec ->
+      let v = fresh_name(idx)
+      in (v, list_builder_add(sprout_ir.IRGetField(v, rec, k, fk.fk_at(entry.field_kinds, k)), ops), idx + 1, src)
+  | FromParams n params ->
+      let name = "a" ++ int_to_string(n)
+      in (sprout_ir.param_ssa(name), ops, idx, FromParams(n + 1, Cons((name, fk.fk_at(entry.field_kinds, k)), params)))
+
+# The source for nested field `k`: the inner record read out of the outer, or, flat, the same cursor.
+fn nested_src(entry: sprout_ir.CtorInfo, k: Int, src: LeafSrc, ops: ListBuilder sprout_ir.IROp, idx: Int) ->
+    (LeafSrc, ListBuilder sprout_ir.IROp, Int) =
+  match src with
+  | FromRecord rec ->
+      let v = fresh_name(idx)
+      in (FromRecord(v), list_builder_add(sprout_ir.IRGetField(v, rec, k, fk.fk_at(entry.field_kinds, k)), ops), idx + 1)
+  | FromParams _ _ -> (src, ops, idx)
+
+# The source for the field after a nested one: the outer record again, or the flat cursor the nested
+# fields advanced.
+fn resume_src(outer: LeafSrc, inner_after: LeafSrc) -> LeafSrc =
+  match outer with
+  | FromRecord _ -> outer
+  | FromParams _ _ -> inner_after
 
 # The record of `plan` built from the struct at `slot` + `base`: each scalar field loaded at its C width
 # (sign- or zero-extended, a `float` widened), a nested one built first, then one `IRMakeCtor`.

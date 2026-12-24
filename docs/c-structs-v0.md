@@ -350,9 +350,38 @@ As built (`ast_to_ir.sprout`; stage 3B):
   `tests/stdlib/compiler/test_struct_extern_ir.spr`; the shim's streaming run, and the missing-target errors
   by every route, `just test-target-flags`.
 
-The shim costs a call and an argument record per call. LLVM may inline the shim; it cannot remove
-a GC allocation. A direct call with a record literal argument could skip the record; that is a
-later optimisation, taken only if the measurement (§6.1) asks for it.
+- **The flat shim** (stage 3D). The record shim costs a call and an argument record per call, and
+  LLVM cannot remove a GC allocation. So a struct extern has a second shim,
+  `__sprout_cshim_flat$<f>`, that takes each struct parameter as its scalar leaves, depth-first in
+  field order (a nested extern type flattened), instead of a record handle. A leaf parameter has the
+  kind of its field (`fk.fk_at`); a scalar parameter is as in the record shim.
+  - **One builder.** `build_shim` makes both. They differ only in `LeafSrc`, where a leaf comes from:
+    `FromRecord` reads field `k` of the record parameter with `IRGetField` (the record shim);
+    `FromParams` takes the next of its own leaf parameters, minted as it goes (the flat one).
+    `shim_args`, the slot (`slot_extent`), `store_fields`, the `IRCCall` and the result rebuild are
+    shared, so the marshalling, the one chokepoint, is the same code on both routes.
+  - **The call site.** `translate_struct_extern_call` takes the flat route for a direct, saturated call
+    where at least one struct position holds a record literal of that extern type
+    (`typed_ast.TRecord` whose name is the position's). Per struct position (`flat_args`): a literal
+    contributes its field expressions, translated and ordered by `record_literal_exprs`, the one
+    function the record literal's own translation also uses, with no `IRMakeCtor`; a nested field
+    that is itself a literal of an extern type is flattened the same way, any other nested value is
+    translated and read leaf by leaf with `IRGetField` (`record_leaves`). Any other expression at a
+    struct position is translated as an argument is, then its leaves are read with `IRGetField` at that
+    point. The call is an `IRCall` of the flat shim with the leaves. A value use (the eta wrapper) and a
+    call with no literal argument keep the record shim.
+  - **Evaluation order.** The call's arguments left to right, as for any call; within a literal its
+    fields in declaration order, whatever order the source wrote them in (the order the record
+    literal evaluates in, `record_literal_exprs`), a nested literal's fields where the nested field
+    sits. The record route gives the same order, so a program prints the same either way.
+  - **Memo.** The flat shim is memoised in `eta_wrappers_ref` under `"flat$" ++ f` (the record shim's
+    key is `f`, its eta wrapper's the shim's name), with its own `lifted_idx_ref` entry, and is
+    minted on first use, so a program that never passes a literal has none and every existing
+    program's IR is unchanged.
+  - **What does not take it.** A record let-bound and then passed (`let sv = R(..) in f(sv)`):
+    `rec_inline` splits a record let only when it is read through fields; a bare use keeps the record,
+    so the call is the record route. A builder call (`f(mkv(n))`) is an expression, not a literal.
+    Extending either is not part of 3D.
 
 ### 4.6 Lowering
 
@@ -484,22 +513,23 @@ differs from Apple only in `alignstack`, which the text gate compares.
   `-O2`, against the same call through a C shim taking two scalars; with the SROA check of §4.6.
 - Cited theorem: none.
 
-**As measured (stage 3C).** `bench/struct_call/bench.sh 9`, Apple M3 Pro, clang 23.1.8,
-`arm64-apple-darwin24.6.0`, load average about 6; 50,000,000 calls per run, medians of nine runs
+**As measured.** `bench/struct_call/bench.sh 9`, Apple M3 Pro, clang 23.1.8,
+`arm64-apple-darwin24.6.0`; 50,000,000 calls per run, medians of nine runs
 (`bench/results-2026-12-24-struct-call.md`). `set_label(device, StringView(data, length))` against
 `set_label2(device, data, length)`, the C side adding into a volatile global in its own translation
-unit:
+unit. Stage 3C, before the flat shim (load average about 6), then stage 3D (about 9):
 
-| path | median ns/call | / scalar |
-|---|---:|---:|
-| `scalar`: two scalars | 0.83 | 1.00x |
-| `struct`: a record built for each call | 7.78 | 9.39x |
-| `struct_reuse`: one record, built before the loop | 1.11 | 1.34x |
+| path | 3C ns/call | 3C / scalar | 3D ns/call | 3D / scalar |
+|---|---:|---:|---:|---:|
+| `scalar`: two scalars | 0.83 | 1.00x | 0.83 | 1.00x |
+| `struct`: a record literal in the call | 7.78 | 9.39x | 0.92 | 1.11x |
+| `struct_reuse`: one record, built before the loop | 1.11 | 1.34x | 0.83 | 0.99x |
 
-The record allocation dominates, not the shim: reusing the record leaves 1.3x. Nothing is done about
-it in stage 3 (the design defers it, §4.5); the ratio is above 2x, so it is a BACKLOG entry (`A struct
-extern call allocates its record argument`). SROA acceptance (§4.6): the shim's slot is gone from the
-`-O2` IR, both in the shim and where it is inlined into the loop, so the slot ops still address the
+In 3C the record allocation dominated, not the shim: reusing the record left 1.3x, so the `struct` path
+was 9.4x, above the 2x the design allows. Stage 3D removed it: a record literal passed to a struct extern
+is not built (§4.5, the flat shim), and `struct` is 1.1x. The record shim is unchanged and still serves a
+record that exists already, as `struct_reuse` shows. SROA acceptance (§4.6): the slot is gone from the
+`-O2` IR, in both shims and where they are inlined into the loop, so the slot ops still address the
 `ptrtoint` through `inttoptr`. Checked here on AAPCS64 Apple (`DirectAgg`), where `[2 x i64]` is the
 passing form; the SysV `DirectSplit` form is checked by the same recipe on the Linux CI job and has not
 been run on this machine.
@@ -567,6 +597,13 @@ launcher and the REPL supply.
      the `macos` CI job. Tests: `tests/stdlib/compiler/test_eval_question.spr` calls libc's `div` through
      the service and checks the value, `test_repl_eval_typed.spr` checks the shim and the ABI marker per
      target at `compile_question_ir`.
+   - 3D, landed: the flat shim (§4.5): a record literal passed to a struct extern is not built. The
+     measurement of §6.1 moved the `struct` path from 9.4x to the figure there. Tests:
+     `tests/stdlib/compiler/test_struct_extern_ir.spr` (the call, the two shims' shared ops, the order),
+     `tests/extern_abi/struct_literals.spr` (reordered and nested literals, side effects, mixed
+     literal and variable, allocating fields) and a record-route call for every shape of
+     `struct_shapes.spr`, `tests/target_flags/shim_once.spr` (one of each shim) and the SROA check on
+     `struct_literals`.
 4. By pointer: read and write a whole `extern type` at an offset, and size, alignment and offset
    queries. Surface designed in that stage.
 

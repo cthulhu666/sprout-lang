@@ -1,98 +1,125 @@
 ok p_B1
+ok p_B1 via record
 ok r_B1.a
 ok p_B3
+ok p_B3 via record
 ok r_B3.a
 ok r_B3.b
 ok r_B3.c
 ok p_B4
+ok p_B4 via record
 ok r_B4.a
 ok r_B4.b
 ok r_B4.c
 ok p_W3
+ok p_W3 via record
 ok r_W3.a
 ok r_W3.b
 ok r_W3.c
 ok p_L2
+ok p_L2 via record
 ok r_L2.a
 ok r_L2.b
 ok p_L3
+ok p_L3 via record
 ok r_L3.a
 ok r_L3.b
 ok r_L3.c
 ok p_M16
+ok p_M16 via record
 ok r_M16.a
 ok r_M16.b
 ok p_S24
+ok p_S24 via record
 ok r_S24.a
 ok r_S24.b
 ok r_S24.c
 ok p_P1
+ok p_P1 via record
 ok r_P1.p
 ok p_P2
+ok p_P2 via record
 ok r_P2.p
 ok r_P2.q
 ok p_F1
+ok p_F1 via record
 ok r_F1.a
 ok p_F2
+ok p_F2 via record
 ok r_F2.a
 ok r_F2.b
 ok p_F3
+ok p_F3 via record
 ok r_F3.a
 ok r_F3.b
 ok r_F3.c
 ok p_F4
+ok p_F4 via record
 ok r_F4.a
 ok r_F4.b
 ok r_F4.c
 ok r_F4.d
 ok p_F5
+ok p_F5 via record
 ok r_F5.a
 ok r_F5.b
 ok r_F5.c
 ok r_F5.d
 ok r_F5.e
 ok p_D1
+ok p_D1 via record
 ok r_D1.a
 ok p_D2
+ok p_D2 via record
 ok r_D2.a
 ok r_D2.b
 ok p_D3
+ok p_D3 via record
 ok r_D3.a
 ok r_D3.b
 ok r_D3.c
 ok p_D4
+ok p_D4 via record
 ok r_D4.a
 ok r_D4.b
 ok r_D4.c
 ok r_D4.d
 ok p_FD
+ok p_FD via record
 ok r_FD.a
 ok r_FD.b
 ok p_IF
+ok p_IF via record
 ok r_IF.a
 ok r_IF.b
 ok p_ID
+ok p_ID via record
 ok r_ID.a
 ok r_ID.b
 ok p_DI
+ok p_DI via record
 ok r_DI.a
 ok r_DI.b
 ok p_Mix5
+ok p_Mix5 via record
 ok r_Mix5.a
 ok r_Mix5.b
 ok r_Mix5.c
 ok r_Mix5.d
 ok r_Mix5.e
 ok p_Nest
+ok p_Nest via record
 ok r_Nest.a.a
 ok r_Nest.a.b
 ok r_Nest.b.a
 ok r_Nest.b.b
 ok p_NestM
+ok p_NestM via record
 ok r_NestM.a.a
 ok r_NestM.a.b
 ok r_NestM.b
 ok p_NestI
+ok p_NestI via record
 ok r_NestI.a.a
 ok r_NestI.a.b
 ok r_NestI.a.c

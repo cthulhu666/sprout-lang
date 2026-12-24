@@ -4,7 +4,7 @@
 # scalars. N calls in a self-tail-recursive loop, at -O2, the C functions in their own translation unit.
 #
 # Compiles struct_call_bench.spr with stage 1 for the host target, checks the emitted IR of each loop
-# (a loop, no self-call; the struct paths reach the shim), links it at -O2 against struct_call.c and the
+# (a loop, no self-call; `struct` reaches the flat shim, `struct_reuse` the record shim), links it at -O2 against struct_call.c and the
 # runtime, and times each path ROUNDS times, in an order that rotates per round. Prints median and min
 # ns/call per path and the ratio of each struct path to `scalar`. A path whose C-side sum differs from
 # the one the program expects fails the run. Not a gate: the numbers are wall-clock.
@@ -65,10 +65,12 @@ echo "==> IR check" >&2
 expect 'main\.loop_scalar' 'call .*@main\.loop_scalar\(' 0 "scalar: a loop"
 expect 'main\.loop_scalar' 'call .*@set_label2\(' 1 "scalar: calls C directly"
 expect 'main\.loop_struct' 'call .*@main\.loop_struct\(' 0 "struct: a loop"
-expect 'main\.loop_struct' 'call .*@__sprout_cshim\$set_label\(' 1 "struct: calls the shim"
+expect 'main\.loop_struct' 'call .*@__sprout_cshim_flat\$set_label\(' 1 "struct: calls the flat shim"
+expect 'main\.loop_struct' 'call .*@sprout_alloc_obj\(' 0 "struct: builds no record"
 expect 'main\.loop_struct_reuse' 'call .*@main\.loop_struct_reuse\(' 0 "struct_reuse: a loop"
-expect 'main\.loop_struct_reuse' 'call .*@__sprout_cshim\$set_label\(' 1 "struct_reuse: calls the shim"
-expect '__sprout_cshim[$]set_label' 'call .*@set_label\(' 1 "shim: one C call"
+expect 'main\.loop_struct_reuse' 'call .*@__sprout_cshim\$set_label\(' 1 "struct_reuse: calls the record shim"
+expect '__sprout_cshim[$]set_label' 'call .*@set_label\(' 1 "record shim: one C call"
+expect '__sprout_cshim_flat[$]set_label' 'call .*@set_label\(' 1 "flat shim: one C call"
 if [[ "$FAIL" != 0 ]]; then echo "ERROR: the IR does not match the paths' claims" >&2; exit 1; fi
 
 echo "==> Linking" >&2

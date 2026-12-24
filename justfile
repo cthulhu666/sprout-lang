@@ -1973,7 +1973,7 @@ extern-abi-e2e: bootstrap-from-seed
   TARGET="$(clang -print-target-triple)"
   checked=0
   skipped=0
-  sroa_fixtures="struct_scalars struct_routes struct_tco_loop"
+  sroa_fixtures="struct_scalars struct_routes struct_tco_loop struct_literals"
   sroa_checked=0
   for spr in tests/extern_abi/*.spr; do
     [ -f "$spr" ] || continue

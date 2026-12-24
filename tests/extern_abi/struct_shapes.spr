@@ -8,6 +8,10 @@ import stdlib.foreign (ptr_from_int, ptr_to_int)
 # the C side checks every field of an argument against its constant (0 when all match, else the
 # 1-based index of the first that does not) and builds a result from the constants plus `k`.
 # The constants reach past each field's width so a wrong width, sign or float rounding shows.
+#
+# Each parameter is checked twice. Passed a record literal, the call takes the flat shim, which
+# receives the fields and builds no record (docs/c-structs-v0.md §4.5, stage 3D). Passed `r_X(0)`, a
+# call whose result is the constants again, it takes the record shim. Both must give 0.
 
 extern type B1 = (a: U8)
 extern type B3 = (a: U8, b: U8, c: U8)
@@ -101,12 +105,14 @@ fn expect_d(name: String, got: Double, want: Double) -> Unit !{IO} =
 fn t_B1() -> Unit !{IO} =
   do
     expect("p_B1", p_B1(B1(a = u8(200))), 0)
+    expect("p_B1 via record", p_B1(r_B1(0)), 0)
     let r = r_B1(3)
     expect("r_B1.a", u8_to_int(r.a), 203)
 
 fn t_B3() -> Unit !{IO} =
   do
     expect("p_B3", p_B3(B3(a = u8(200), b = u8(201), c = u8(202))), 0)
+    expect("p_B3 via record", p_B3(r_B3(0)), 0)
     let r = r_B3(3)
     expect("r_B3.a", u8_to_int(r.a), 203)
     expect("r_B3.b", u8_to_int(r.b), 204)
@@ -115,6 +121,7 @@ fn t_B3() -> Unit !{IO} =
 fn t_B4() -> Unit !{IO} =
   do
     expect("p_B4", p_B4(B4(a = i8(-100), b = u8(201), c = i16(-29998))), 0)
+    expect("p_B4 via record", p_B4(r_B4(0)), 0)
     let r = r_B4(3)
     expect("r_B4.a", i8_to_int(r.a), -97)
     expect("r_B4.b", u8_to_int(r.b), 204)
@@ -123,6 +130,7 @@ fn t_B4() -> Unit !{IO} =
 fn t_W3() -> Unit !{IO} =
   do
     expect("p_W3", p_W3(W3(a = i32(-2000000000), b = u32(4000000001), c = i32(-1999999998))), 0)
+    expect("p_W3 via record", p_W3(r_W3(0)), 0)
     let r = r_W3(3)
     expect("r_W3.a", i32_to_int(r.a), -1999999997)
     expect("r_W3.b", u32_to_int(r.b), 4000000004)
@@ -131,6 +139,7 @@ fn t_W3() -> Unit !{IO} =
 fn t_L2() -> Unit !{IO} =
   do
     expect("p_L2", p_L2(L2(a = 1099511627776, b = 1099511627777)), 0)
+    expect("p_L2 via record", p_L2(r_L2(0)), 0)
     let r = r_L2(3)
     expect("r_L2.a", r.a, 1099511627779)
     expect("r_L2.b", r.b, 1099511627780)
@@ -138,6 +147,7 @@ fn t_L2() -> Unit !{IO} =
 fn t_L3() -> Unit !{IO} =
   do
     expect("p_L3", p_L3(L3(a = 1099511627776, b = 1099511627777, c = 1099511627778)), 0)
+    expect("p_L3 via record", p_L3(r_L3(0)), 0)
     let r = r_L3(3)
     expect("r_L3.a", r.a, 1099511627779)
     expect("r_L3.b", r.b, 1099511627780)
@@ -146,6 +156,7 @@ fn t_L3() -> Unit !{IO} =
 fn t_M16() -> Unit !{IO} =
   do
     expect("p_M16", p_M16(M16(a = 1099511627776, b = u32(4000000001))), 0)
+    expect("p_M16 via record", p_M16(r_M16(0)), 0)
     let r = r_M16(3)
     expect("r_M16.a", r.a, 1099511627779)
     expect("r_M16.b", u32_to_int(r.b), 4000000004)
@@ -153,6 +164,7 @@ fn t_M16() -> Unit !{IO} =
 fn t_S24() -> Unit !{IO} =
   do
     expect("p_S24", p_S24(S24(a = u8(200), b = 1099511627777, c = u8(202))), 0)
+    expect("p_S24 via record", p_S24(r_S24(0)), 0)
     let r = r_S24(3)
     expect("r_S24.a", u8_to_int(r.a), 203)
     expect("r_S24.b", r.b, 1099511627780)
@@ -161,12 +173,14 @@ fn t_S24() -> Unit !{IO} =
 fn t_P1() -> Unit !{IO} =
   do
     expect("p_P1", p_P1(P1(p = ptr_from_int(4096))), 0)
+    expect("p_P1 via record", p_P1(r_P1(0)), 0)
     let r = r_P1(3)
     expect("r_P1.p", ptr_to_int(r.p), 4099)
 
 fn t_P2() -> Unit !{IO} =
   do
     expect("p_P2", p_P2(P2(p = ptr_from_int(4096), q = 1099511627777)), 0)
+    expect("p_P2 via record", p_P2(r_P2(0)), 0)
     let r = r_P2(3)
     expect("r_P2.p", ptr_to_int(r.p), 4099)
     expect("r_P2.q", r.q, 1099511627780)
@@ -174,12 +188,14 @@ fn t_P2() -> Unit !{IO} =
 fn t_F1() -> Unit !{IO} =
   do
     expect("p_F1", p_F1(F1(a = f32(1.5))), 0)
+    expect("p_F1 via record", p_F1(r_F1(0)), 0)
     let r = r_F1(3)
     expect_d("r_F1.a", f32_to_double(r.a), 4.5)
 
 fn t_F2() -> Unit !{IO} =
   do
     expect("p_F2", p_F2(F2(a = f32(1.5), b = f32(1.75))), 0)
+    expect("p_F2 via record", p_F2(r_F2(0)), 0)
     let r = r_F2(3)
     expect_d("r_F2.a", f32_to_double(r.a), 4.5)
     expect_d("r_F2.b", f32_to_double(r.b), 4.75)
@@ -187,6 +203,7 @@ fn t_F2() -> Unit !{IO} =
 fn t_F3() -> Unit !{IO} =
   do
     expect("p_F3", p_F3(F3(a = f32(1.5), b = f32(1.75), c = f32(2.0))), 0)
+    expect("p_F3 via record", p_F3(r_F3(0)), 0)
     let r = r_F3(3)
     expect_d("r_F3.a", f32_to_double(r.a), 4.5)
     expect_d("r_F3.b", f32_to_double(r.b), 4.75)
@@ -195,6 +212,7 @@ fn t_F3() -> Unit !{IO} =
 fn t_F4() -> Unit !{IO} =
   do
     expect("p_F4", p_F4(F4(a = f32(1.5), b = f32(1.75), c = f32(2.0), d = f32(2.25))), 0)
+    expect("p_F4 via record", p_F4(r_F4(0)), 0)
     let r = r_F4(3)
     expect_d("r_F4.a", f32_to_double(r.a), 4.5)
     expect_d("r_F4.b", f32_to_double(r.b), 4.75)
@@ -204,6 +222,7 @@ fn t_F4() -> Unit !{IO} =
 fn t_F5() -> Unit !{IO} =
   do
     expect("p_F5", p_F5(F5(a = f32(1.5), b = f32(1.75), c = f32(2.0), d = f32(2.25), e = f32(2.5))), 0)
+    expect("p_F5 via record", p_F5(r_F5(0)), 0)
     let r = r_F5(3)
     expect_d("r_F5.a", f32_to_double(r.a), 4.5)
     expect_d("r_F5.b", f32_to_double(r.b), 4.75)
@@ -214,12 +233,14 @@ fn t_F5() -> Unit !{IO} =
 fn t_D1() -> Unit !{IO} =
   do
     expect("p_D1", p_D1(D1(a = 2.25)), 0)
+    expect("p_D1 via record", p_D1(r_D1(0)), 0)
     let r = r_D1(3)
     expect_d("r_D1.a", r.a, 5.25)
 
 fn t_D2() -> Unit !{IO} =
   do
     expect("p_D2", p_D2(D2(a = 2.25, b = 2.75)), 0)
+    expect("p_D2 via record", p_D2(r_D2(0)), 0)
     let r = r_D2(3)
     expect_d("r_D2.a", r.a, 5.25)
     expect_d("r_D2.b", r.b, 5.75)
@@ -227,6 +248,7 @@ fn t_D2() -> Unit !{IO} =
 fn t_D3() -> Unit !{IO} =
   do
     expect("p_D3", p_D3(D3(a = 2.25, b = 2.75, c = 3.25)), 0)
+    expect("p_D3 via record", p_D3(r_D3(0)), 0)
     let r = r_D3(3)
     expect_d("r_D3.a", r.a, 5.25)
     expect_d("r_D3.b", r.b, 5.75)
@@ -235,6 +257,7 @@ fn t_D3() -> Unit !{IO} =
 fn t_D4() -> Unit !{IO} =
   do
     expect("p_D4", p_D4(D4(a = 2.25, b = 2.75, c = 3.25, d = 3.75)), 0)
+    expect("p_D4 via record", p_D4(r_D4(0)), 0)
     let r = r_D4(3)
     expect_d("r_D4.a", r.a, 5.25)
     expect_d("r_D4.b", r.b, 5.75)
@@ -244,6 +267,7 @@ fn t_D4() -> Unit !{IO} =
 fn t_FD() -> Unit !{IO} =
   do
     expect("p_FD", p_FD(FD(a = f32(1.5), b = 2.75)), 0)
+    expect("p_FD via record", p_FD(r_FD(0)), 0)
     let r = r_FD(3)
     expect_d("r_FD.a", f32_to_double(r.a), 4.5)
     expect_d("r_FD.b", r.b, 5.75)
@@ -251,6 +275,7 @@ fn t_FD() -> Unit !{IO} =
 fn t_IF() -> Unit !{IO} =
   do
     expect("p_IF", p_IF(IF(a = i32(-2000000000), b = f32(1.75))), 0)
+    expect("p_IF via record", p_IF(r_IF(0)), 0)
     let r = r_IF(3)
     expect("r_IF.a", i32_to_int(r.a), -1999999997)
     expect_d("r_IF.b", f32_to_double(r.b), 4.75)
@@ -258,6 +283,7 @@ fn t_IF() -> Unit !{IO} =
 fn t_ID() -> Unit !{IO} =
   do
     expect("p_ID", p_ID(ID(a = 1099511627776, b = 2.75)), 0)
+    expect("p_ID via record", p_ID(r_ID(0)), 0)
     let r = r_ID(3)
     expect("r_ID.a", r.a, 1099511627779)
     expect_d("r_ID.b", r.b, 5.75)
@@ -265,6 +291,7 @@ fn t_ID() -> Unit !{IO} =
 fn t_DI() -> Unit !{IO} =
   do
     expect("p_DI", p_DI(DI(a = 2.25, b = 1099511627777)), 0)
+    expect("p_DI via record", p_DI(r_DI(0)), 0)
     let r = r_DI(3)
     expect_d("r_DI.a", r.a, 5.25)
     expect("r_DI.b", r.b, 1099511627780)
@@ -272,6 +299,7 @@ fn t_DI() -> Unit !{IO} =
 fn t_Mix5() -> Unit !{IO} =
   do
     expect("p_Mix5", p_Mix5(Mix5(a = i8(-100), b = u8(201), c = i16(-29998), d = u32(4000000003), e = f32(2.5))), 0)
+    expect("p_Mix5 via record", p_Mix5(r_Mix5(0)), 0)
     let r = r_Mix5(3)
     expect("r_Mix5.a", i8_to_int(r.a), -97)
     expect("r_Mix5.b", u8_to_int(r.b), 204)
@@ -282,6 +310,7 @@ fn t_Mix5() -> Unit !{IO} =
 fn t_Nest() -> Unit !{IO} =
   do
     expect("p_Nest", p_Nest(Nest(a = F2(a = f32(1.5), b = f32(1.75)), b = F2(a = f32(2.0), b = f32(2.25)))), 0)
+    expect("p_Nest via record", p_Nest(r_Nest(0)), 0)
     let r = r_Nest(3)
     expect_d("r_Nest.a.a", f32_to_double(r.a.a), 4.5)
     expect_d("r_Nest.a.b", f32_to_double(r.a.b), 4.75)
@@ -291,6 +320,7 @@ fn t_Nest() -> Unit !{IO} =
 fn t_NestM() -> Unit !{IO} =
   do
     expect("p_NestM", p_NestM(NestM(a = IF(a = i32(-2000000000), b = f32(1.75)), b = 3.25)), 0)
+    expect("p_NestM via record", p_NestM(r_NestM(0)), 0)
     let r = r_NestM(3)
     expect("r_NestM.a.a", i32_to_int(r.a.a), -1999999997)
     expect_d("r_NestM.a.b", f32_to_double(r.a.b), 4.75)
@@ -299,6 +329,7 @@ fn t_NestM() -> Unit !{IO} =
 fn t_NestI() -> Unit !{IO} =
   do
     expect("p_NestI", p_NestI(NestI(a = B3(a = u8(200), b = u8(201), c = u8(202)), b = W3(a = i32(-1999999997), b = u32(4000000004), c = i32(-1999999995)))), 0)
+    expect("p_NestI via record", p_NestI(r_NestI(0)), 0)
     let r = r_NestI(3)
     expect("r_NestI.a.a", u8_to_int(r.a.a), 203)
     expect("r_NestI.a.b", u8_to_int(r.a.b), 204)

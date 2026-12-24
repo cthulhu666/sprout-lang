@@ -1,0 +1,27 @@
+eval a
+eval b
+ok reordered
+eval named.a
+eval named.b
+ok named
+eval x.a
+eval x.b
+eval k
+eval y.a
+eval y.b
+ok two literals
+ok add.a
+ok add.b
+ok literal then variable
+ok variable then literal
+ok nested calls
+ok call in a field
+eval a
+eval c
+ok nested literal
+eval n.a
+eval n.c
+ok nested call
+ok nested variable
+ok allocating fields
+ok value route

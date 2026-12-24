@@ -1,0 +1,64 @@
+module main
+
+import stdlib.foreign (I8, F32, i8, f32)
+
+# A record literal passed straight to a struct extern is not built: the call takes the flat shim, which
+# receives the fields (docs/c-structs-v0.md §4.5, stage 3D). Everything here is also what the record
+# route gives, so each case is checked against a number the C side computes, and the `eval` lines pin
+# the evaluation order: the arguments left to right, a literal's fields in declaration order whatever
+# order the source wrote them in, a nested literal's fields where the nested field sits.
+
+extern type L2 = (a: Int, b: Int)
+extern type Inner = (c: I8, d: F32)
+extern type Outer = (a: Int, i: Inner)
+
+extern fn lit_l2(s: L2) -> Int
+extern fn lit_add(x: L2, y: L2) -> L2
+extern fn lit_mix(x: L2, k: Int, y: L2) -> Int
+extern fn lit_outer(o: Outer) -> Int
+
+fn expect(name: String, got: Int, want: Int) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn tick(tag: String, v: Int) -> Int !{IO} =
+  do
+    print(`eval ${tag}`)
+    v
+
+fn inner_of(n: Int) -> Inner = Inner(c = i8(n), d = f32(1.5))
+
+fn main() -> Unit !{IO} =
+  do
+    # Fields written out of order are still evaluated in declaration order.
+    expect("reordered", lit_l2(L2(b = tick("b", 2), a = tick("a", 1))), 12)
+    # The same record built first and passed by name: the record route, the same order.
+    let named = L2(b = tick("named.b", 2), a = tick("named.a", 1))
+    expect("named", lit_l2(named), 12)
+    # Two literals around a scalar: the arguments left to right.
+    expect("two literals",
+           lit_mix(L2(a = tick("x.a", 1), b = tick("x.b", 2)), tick("k", 3), L2(b = tick("y.b", 5), a = tick("y.a", 4))),
+           120345)
+    # A literal beside a variable, either side of it; a call's result as an argument.
+    let v = lit_add(L2(a = 1, b = 2), L2(a = 3, b = 4))
+    expect("add.a", v.a, 4)
+    expect("add.b", v.b, 6)
+    expect("literal then variable", lit_mix(L2(a = 7, b = 8), 9, v), 780000 + 900 + 46)
+    expect("variable then literal", lit_mix(v, 9, L2(a = 7, b = 8)), 460000 + 900 + 78)
+    let w = lit_add(lit_add(L2(a = 1, b = 2), L2(a = 3, b = 4)), L2(a = 10, b = 20))
+    expect("nested calls", lit_l2(w), 14 * 10 + 26)
+    # A struct extern call as a field of a literal of another.
+    expect("call in a field", lit_l2(L2(a = lit_l2(L2(a = 1, b = 2)), b = 3)), 123)
+    # Nested literal: its fields are evaluated where the nested field sits.
+    expect("nested literal",
+           lit_outer(Outer(i = Inner(d = f32(2.5), c = i8(tick("c", -3))), a = tick("a", 5))),
+           4970025)
+    # A nested field that is not a literal: a call, a variable.
+    expect("nested call", lit_outer(Outer(a = tick("n.a", 6), i = inner_of(tick("n.c", 2)))), 6020015)
+    let inner = Inner(c = i8(-4), d = f32(0.5))
+    expect("nested variable", lit_outer(Outer(a = 7, i = inner)), 7 * 1000000 - 40000 + 5)
+    # Fields that allocate, so every collection under SPROUT_GC_STRESS=1 happens between leaves.
+    expect("allocating fields",
+           lit_l2(L2(b = list_length(list_map(\x -> x * 2, [1, 2, 3, 4])), a = list_length(list_map(\x -> x + 1, [1, 2])))),
+           24)
+    # The value route beside the literal route: one program, both shims.
+    expect("value route", list_fold(\ (acc, x) -> acc + x, 0, list_map(lit_l2, [L2(a = 1, b = 1), L2(a = 2, b = 2)])), 33)
