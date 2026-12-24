@@ -682,3 +682,63 @@ below record what was noticed and set aside.
 Deliberately **not** filed: there is no `range_map`, and none should be added until a caller asks
 for one — `range_to_list |> list_map` covers it, and the repo's convention is to add on demand
 rather than for symmetry. Recorded here so a future reader does not read its absence as an oversight.
+
+## Appendix D — generic `Foldable` consumers over a range (open decision)
+
+**Context.** `Foldable` is a constructor class over `f a`; `IntRange` has kind `*`, so `find`,
+`any`, `all`, `fold`, `fold_while` and `sum_by` reject a range (`BACKLOG.md`, "`IntRange` is not
+`Foldable`"). The workaround, `range_to_list`, materialises every element even when the answer is
+at index 0, and no range walk can stop early. §2 item 5 calls the split permanent; this appendix
+reopens it.
+
+**Measured** (macOS arm64, `-O2`, sum over `1..10_000_000`, user file, 5 runs):
+
+| form | time | peak RSS |
+|---|---|---|
+| `range_fold(add, 0, 1..n)` | 0.03–0.04 s | 4 MB |
+| `fold(add, 0, range_view(1..n))` (option 1) | 0.06–0.07 s | 3 MB |
+| `fold(add, 0, range_to_list(1..n))` (today) | 0.92–1.52 s | ~632 MB |
+| `sum_by(identity, range_cursor(1..n))` (option 3) | 0.43–0.52 s | 4–5 MB |
+| `sum_by(identity, range_view(1..n))` | 0.15 s | 4 MB |
+
+**Option 1 — opaque range view.** Prelude `export type RangeView a = | RangeView IntRange (Int -> a)`
+without `(..)`; `range_view(r: IntRange) -> RangeView Int = RangeView(r, identity)` is the only
+constructor. The field is a producer: it lets the instance return `a`, and is safe only because
+the constructor is private. `instance Foldable RangeView` has two loops on `range_past_end` /
+`range_at_end` that stop at `i == last` before computing `i + by`, so a range ending at `MAX_INT`
+does not overflow; `fold_values` has no `cond` call. No `Functor`: `map` would return a lazy value
+re-run on every fold, unlike `map` on `List`/`Vec`. A type-error hint in `type_mismatch_error`
+names `range_view` for the fold family and a comprehension for `map`/`filter`, tested against
+the current error text. `range_fold` stays (R1): it is effect-polymorphic, takes
+`where linear b`, and is about 2× faster. Lands with or after BACKLOG P2 (effect-polymorphic
+`step`), which also gives effectful early exit instead of a `range_fold_while`. Representation
+prior art: repa's `ADelayed !sh (sh -> a)`; repa exposes the function and maps through it,
+which this option deliberately does not.
+Consequences: one adapter call at each use; two ways to fold a range; a compiler edit for the
+hint (reseed, golden IR, smoke and rooting-cost gates); retired if option 4 lands. Ship only if
+an in-prelude measurement of `fold`, `any` on a miss, `find` and `sum_by` stays near the
+user-file numbers.
+
+**Option 2 — `IntRange` becomes the view.** `type Range a` with the producer field,
+`type alias IntRange = Range Int`, `instance Foldable Range`; `any(p, 1..5)` needs no adapter.
+Consequences: breaks spec §8.3 items 1–3 (a public three-field constructor printed as
+`IntRange(…)`); errors print `Range Int`; three compiler sites match `TConst("IntRange")`; every
+range carries a fourth field (unmeasured against iterable-v0 §6 item 5); `range_fold`,
+`range_contains`, `range_count` and comprehensions ignore a field that `Foldable` reads.
+
+**Option 3 — cursor with a `Foldable` instance.** `exists s. Cursor s (s -> Step a s)` with
+`Step a s = | Yield a s | Last a | Done`. Covers `String` and user unfolds. Consequences: one
+allocation per element, about 3× option 1; commits iterable-v0 stage 2 to its option A before its
+own precondition (a committed cursor test with a linear accumulator) is met.
+
+**Option 4 — associated-type `Iterable`** (iterable-v0 §7 option B; `docs/associated-types-v0.md`).
+The root fix; XL; parked.
+
+**Option 5 — change nothing, add the hint.** No early exit over a range remains.
+
+**Rejected.** Range twins per consumer (34 `where Foldable` signatures; against R1 and
+collections-surface's removal of `*_fold_while`); `range_fold_while` alone (duplicates
+`fold_while` once P2 lands); implicit `..`-to-list coercion (hidden O(n) allocation);
+`..` as a list (Haskell's `enumFromTo :: a -> a -> [a]` relies on laziness and fusion);
+subtyping (Scala `Range extends AbstractSeq[Int]`); a stored push fold (Sprout is rank-1);
+a multi-parameter class (spec: none); a GADT without the field (index refinement deferred).
