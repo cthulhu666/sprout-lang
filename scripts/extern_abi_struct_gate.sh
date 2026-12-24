@@ -25,7 +25,7 @@ LLVM_NM="${LLVM_NM:-llvm-nm}"
 CLANG_EXTRA="${CLANG_EXTRA-}"
 RUNTIME_SRC="${RUNTIME_SRC:-runtime/*.c}"
 STDLIB="$ROOT/stdlib"
-FIX="$ROOT/tests/extern_abi_struct"
+FIX="${EXTERN_ABI_STRUCT_FIX:-$ROOT/tests/extern_abi_struct}"
 TMPD="$(mktemp -d /tmp/sprout_externabi_struct_XXXXXX)"
 trap 'rm -rf "$TMPD"' EXIT
 fail=0
@@ -64,6 +64,13 @@ if [ "$(wc -l < "$TMPD/layouts.txt")" -lt 70 ] || [ "$(grep -c _Static_assert "$
   bad "the layout report lists fewer than 70 extern types, or fewer than 300 assertions"
 fi
 
+# Every prototype of shapes.spr must have its C definition in shapes.c: the checker skips a name
+# with no C side, so the list is passed as --require and a missing one fails.
+sed -nE 's/^extern fn ([A-Za-z0-9_]+)\(.*/\1/p' "$FIX/shapes.spr" | sort -u > "$TMPD/required.names"
+if [ "$(wc -l < "$TMPD/required.names")" -lt 200 ]; then
+  bad "fewer than 200 extern fns found in shapes.spr"
+fi
+
 for entry in "${TRIPLES[@]}"; do
   t="${entry%%	*}"
   marker="${entry##*	}"
@@ -71,7 +78,7 @@ for entry in "${TRIPLES[@]}"; do
   if ! "$DRV" --emit-ir --target "$t" --declare-all-externs "$STDLIB" "$FIX/shapes.spr" > "$ll" 2> "$TMPD/emit.err"; then
     bad "$t: emitting the fixture failed"; head -3 "$TMPD/emit.err"; continue
   fi
-  if out=$(bash scripts/check_extern_abi.sh "$ll" --struct --c "$FIX/shapes.c" --cflags "--target=$t -ffreestanding" 2>&1); then
+  if out=$(bash scripts/check_extern_abi.sh "$ll" --struct --require "$TMPD/required.names" --c "$FIX/shapes.c" --cflags "--target=$t -ffreestanding" 2>&1); then
     pass "$t: $out"
   else
     bad "$t: classifier disagrees with clang"; echo "$out" | head -20

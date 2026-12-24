@@ -271,6 +271,11 @@ fn main() -> Unit !{IO} =
     #     out), so that extern stays a root as before.
     shadowed = kept([v2_decl(), struct_extern(), fn_calling(source.entry_main_name, []),
                      leaf("probe_len")])
+
+    # 26. The caller may hand over the struct externs it already found: the same program is kept.
+    given = survivors(dce.elim_unreachable_for(dce.ScalarExterns, dict_from_list([("probe_len", "V2")]),
+                        prog([v2_decl(), struct_extern(), scalar_extern(),
+                              fn_calling(source.entry_main_name, [])])))
   in run_suite("dce_reachable", [
     check_true("keeps a called function", has_name("used", basic)),
     check_true("keeps the entry point", has_name(source.entry_main_name, basic)),
@@ -336,5 +341,7 @@ fn main() -> Unit !{IO} =
     check_true("ScalarExterns drops the unreferenced struct extern", !has_name("probe_len", scalar_mode)),
     check_true("ScalarExterns keeps the scalar extern", has_name("plain_inc", scalar_mode)),
     check_true("an extern a Sprout fn also defines is not a struct extern, and stays a root",
-      count_named("probe_len", shadowed) == 2)
+      count_named("probe_len", shadowed) == 2),
+    check_true("elim_unreachable_for with the struct externs given drops the struct extern, keeps the scalar one",
+      !has_name("probe_len", given) && has_name("plain_inc", given))
   ])

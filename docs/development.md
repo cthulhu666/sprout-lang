@@ -260,10 +260,14 @@ Drive the driver directly when you need a phase the recipes do not expose:
 | `--check-iface <iface-file>` | interface verification result |
 
 `<stdlib-root>` is a **path**, not a flag — pass the literal `stdlib` directory.
-Two flags may sit anywhere in argv: `--target <triple>` names the target a by-value struct call
-is classified for, and `--declare-all-externs` roots every `extern fn` in dead-code elimination
-(`docs/c-structs-v0.md` §4.3). Neither changes the IR of a program with no struct call, and the
-front-end phases ignore both. `sprout` and `just test-file` pass the target of `clang -print-target-triple`.
+Two flags may sit anywhere in argv (`docs/c-structs-v0.md` §4.3). `--target <triple>` (or
+`--target=<triple>`) names the target a by-value struct extern is classified for: a struct extern
+that survives dead-code elimination is declared for a known target, and left out with none (a call
+of it is an error either way until stage 3). `--declare-all-externs` roots every `extern fn` in
+dead-code elimination, struct externs too, so each is declared and needs a known target, else it is
+an error. A program with no struct extern gets the same IR with or without either flag, and the
+front-end phases ignore both. `sprout` and `just test-file` pass the target of
+`clang -print-target-triple`.
 `--phase` accepts `bind-census`, `bundle`, `check`, `cse-census`, `cse-keys`,
 `dump-qualify`, `effects`, `ir-typed`, `lower`, `recheck`, `scan-info`, `spec-census`
 and `spec-keys`;
