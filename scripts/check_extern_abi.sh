@@ -27,7 +27,9 @@
 # than as the same text. Both sides' types are resolved (`%struct.F12` to its literal body) and
 # nested struct braces flattened, `ptr` is read as `i64` inside a type, `byval` and `sret` compare
 # their pointee's size and `align` (not its spelling), an indirect parameter (`ptr align N` here,
-# `ptr align N dead_on_return` in clang) its `align`, and `alignstack(n)` is compared. A plain
+# `ptr dead_on_return` in clang, with or without `align`) only as "indirect", and `alignstack(n)` is
+# compared. The `align` of an indirect parameter is not compared: it is an optimiser fact about the
+# pointee, which clang 22 omits and clang 23 writes, not part of how the argument is passed. A plain
 # pointer parameter is `i64` on this side and a bare `ptr` in clang. The `_Bool` rule and the
 # call-site extension rule are not part of it. Without the flag nothing above changes.
 set -euo pipefail
@@ -164,7 +166,7 @@ sigs() {
         my ($size) = size_align(ty($inner)); return "$k($size,$al)";
       }
       my $t = ty($type);
-      if (!ref $t && $t eq "ptr") { return ($al || $attrs =~ /\b(?:dead_on_return|byref)\b/) ? "indirect($al)" : "i64"; }
+      if (!ref $t && $t eq "ptr") { return ($al || $attrs =~ /\b(?:dead_on_return|byref)\b/) ? "indirect" : "i64"; }
       my $d = render($t);
       $d .= ":alignstack($1)" if $attrs =~ /\balignstack\((\d+)\)/;
       $d .= ":$1" if $d =~ /^i(?:8|16)$/ && $attrs =~ /\b(signext|zeroext)\b/;

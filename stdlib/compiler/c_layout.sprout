@@ -280,9 +280,8 @@ export fn extern_type_of(t: Tables, ty: Maybe ast.TypeExpr) -> Maybe String =
       Just term = type_kind.c_terminus(t.defs, te) else Nothing
   in if dict_member(term.head, t.externs) then Just(term.head) else Nothing
 
-# The canonical name of the extern type `ty` stands for, through any alias; Nothing when it is no
-# extern type (or there is no type).
-export
+# The size, alignment, offsets and leaves of extern type `name`; Nothing when it is no extern type,
+# a field has no C layout, or the type holds itself (`visiting`).
 fn placed_in(t: Tables, name: String, visiting: List String) -> Maybe Placed =
   if list_member(name, visiting) then Nothing
   else

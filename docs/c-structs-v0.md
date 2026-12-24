@@ -200,11 +200,15 @@ by-value struct makes the call target-specific:
   `arm64-apple-darwinNN`, `arm64-apple-macosxNN`, `x86_64-apple-darwin`, `x86_64-pc-linux-gnu`,
   `aarch64-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`,
   `aarch64-pc-windows-msvc`.
-- **Lazy.** Only a struct extern that live code calls is classified (§4.5). A missing or
-  unrecognised target is an error only then, in **codegen**, as an `Err`, never a panic:
-  "by-value struct `StringView` in `wgpuDeviceSetLabel` needs `--target`". `infer`,
-  `--phase check`, the LSP and the IDE never see a target. `sprout build` passing `--target` on a
-  host outside the five is harmless for a program without struct calls.
+- **Lazy.** A struct extern is classified and declared only for a target the classifier knows
+  (`KnownTarget`). With `NoTarget` or an `UnknownTarget` it is left out of the declares, with no
+  error: an uncalled one costs nothing, including in a module with no `main`, where DCE keeps
+  everything; a called one gets codegen's call error (§4.5), as before stage 2. The exception is
+  `--declare-all-externs`, which asks for every extern to be declared: a struct extern then needs a
+  known target and is an `Err` otherwise, never a panic: "by-value struct `StringView` in
+  `wgpuDeviceSetLabel` needs `--target`" with none, "target `riscv64-unknown-linux-gnu` is not one
+  of the supported C ABIs" with an unsupported one. `infer`, `--phase check`, the LSP and the IDE
+  never see a target. `sprout build` passing `--target` on a host outside the five is harmless.
 - **Every other module is byte-identical**, header included. Importing a binding module whose
   struct externs are never called changes nothing.
 
@@ -260,10 +264,13 @@ As built (`stdlib/compiler/c_abi.sprout`, `c_layout.shape_of`): `LlType` gains `
 `DirectInt` carries the width in bits. An `Indirect` parameter is declared `ptr align A`, with A
 the struct's alignment: clang's `dead_on_return` and `noalias` are left out (they only license
 optimisations and an older LLVM may not read them), and the `align` is what tells the gate an
-indirect struct from a split pointer. Classification runs in `ast_to_ir.collect_extern_decls`,
-for the streaming and the batch path, and only when the program has a struct extern. A struct
-extern with no `--target` is `by-value struct `V` in `f` needs `--target``, and an unsupported
-one `target `raw` is not one of the supported C ABIs (x86-64 and arm64 Linux, macOS, Windows)`.
+indirect struct from a split pointer. The gate does not compare it with clang's (§4.8). Classification runs in `ast_to_ir.collect_extern_decls`,
+for the streaming and the batch path, and only when the program has a struct extern. Under
+`--declare-all-externs` a struct extern with no `--target` is `by-value struct `V` in `f` needs
+`--target``, and an unsupported one `target `raw` is not one of the supported C ABIs (x86-64 and
+arm64 Linux, macOS, Windows)`; otherwise a target the classifier cannot use leaves the extern
+undeclared (§4.3, Lazy). The batch path lowers with `ir_lowering.lower_program_for(target, prog)`
+and the target `translate_program_for` was given, so it writes the marker too.
 A struct call itself is still an `Err` (`ir_lowering.struct_call_error`, from
 `ir_pipeline.emit_one_fn_rooted`; the batch path panics like a header conflict) until stage 3.
 
@@ -364,8 +371,10 @@ then 16 bytes on aarch64).
 - `alignstack(n)`: compared.
 - A named struct type (`%struct.F12`) is resolved through clang's type definitions to its
   literal body before comparing.
-- An indirect parameter (`ptr align N` here, `ptr align N dead_on_return` or `byref` in clang) is
-  compared by its `align`; a plain pointer is `i64` here and a bare `ptr` in clang.
+- An indirect parameter (`ptr align N` here, `ptr dead_on_return` or `byref` in clang, with or
+  without an `align`) is compared as indirect, not by its `align`: that `align` is an optimiser fact
+  about the pointee, which clang 22 omits and clang 23 writes. A plain pointer is `i64` here and a
+  bare `ptr` in clang.
 
 `just extern-abi-struct-check` (`scripts/extern_abi_struct_gate.sh`, in `just dod` and
 `ci-fast-gates`) runs all of it; the checker's accept and reject fixtures are

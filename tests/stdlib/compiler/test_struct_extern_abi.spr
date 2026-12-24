@@ -10,6 +10,7 @@ import stdlib.compiler.type_kind as type_kind
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
 import stdlib.compiler.target as target
+import stdlib.compiler.dce as dce
 import stdlib.string as string
 
 # Stage 2B of docs/c-structs-v0.md: a struct extern is classified for the target and declared with
@@ -80,9 +81,12 @@ fn abi_text(e: (String, sprout_ir.ExternAbi)) -> String =
   in name ++ "(" ++ string.join(",", list_map(class_text, abi.params)) ++ " -> " ++ class_text(abi.result) ++ ")"
 
 fn collected(decls: List typed_ast.TypedDecl, tgt: target.TargetArg) -> String =
+  collected_for(decls, tgt, dce.ScalarExterns)
+
+fn collected_for(decls: List typed_ast.TypedDecl, tgt: target.TargetArg, roots: dce.ExternRoots) -> String =
   let table = type_kind.transparent_table(decls)
       arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
-  in match ast_to_ir.collect_extern_decls(decls, table, arities, tgt) with
+  in match ast_to_ir.collect_extern_decls(decls, table, arities, tgt, roots) with
      | Err msg -> "err: " ++ msg
      | Ok es -> string.join("; ", list_map(abi_text, es))
 
@@ -92,15 +96,9 @@ fn known(raw: String) -> target.TargetArg = target.target_arg(raw)
 fn batch_ir(decls: List typed_ast.TypedDecl, tgt: target.TargetArg) -> String !{IO} =
   let main_fn = typed_ast.TFnDecl("$entry.main", Nil, Nothing, Nothing, Nil,
                                   typed_ast.TInt(0, types.TConst(types.type_id("Int")), no_pos()))
-  in match ast_to_ir.translate_program_for(tgt, typed_ast.TypedProgram(decls ++ [main_fn])) with
+  in match ast_to_ir.translate_program_for(tgt, dce.ScalarExterns, typed_ast.TypedProgram(decls ++ [main_fn])) with
      | Err msg -> "err: " ++ msg
-     | Ok (ir_prog, idx_map) ->
-         ir_lowering.lower_program_for(marker_of(tgt), ir_rooting.insert_roots(ir_prog, idx_map))
-
-fn marker_of(tgt: target.TargetArg) -> Maybe String =
-  match tgt with
-  | target.KnownTarget t -> Just(target.abi_marker(target.abi_of(t)))
-  | _ -> Nothing
+     | Ok (ir_prog, idx_map) -> ir_lowering.lower_program_for(tgt, ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn main() -> Unit !{IO} =
   do
@@ -108,9 +106,10 @@ fn main() -> Unit !{IO} =
     win_ir <- batch_ir([v2_decl(), probe_len()], known("x86_64-pc-windows-msvc"))
     ret_ir <- batch_ir([v2_decl(), make_v2()], known("x86_64-apple-darwin"))
     plain_ir <- batch_ir([plain_inc()], known("x86_64-unknown-linux-gnu"))
-    suite(sysv_ir, win_ir, ret_ir, plain_ir)
+    untargeted_ir <- batch_ir([v2_decl(), probe_len()], target.NoTarget)
+    suite(sysv_ir, win_ir, ret_ir, plain_ir, untargeted_ir)
 
-fn suite(sysv_ir: String, win_ir: String, ret_ir: String, plain_ir: String) -> Unit !{IO} =
+fn suite(sysv_ir: String, win_ir: String, ret_ir: String, plain_ir: String, untargeted_ir: String) -> Unit !{IO} =
   run_suite("struct_extern_abi", [
     # --- declare_text ---
     check_eq("SysV split: several parameters, a literal struct result",
@@ -183,12 +182,20 @@ fn suite(sysv_ir: String, win_ir: String, ret_ir: String, plain_ir: String) -> U
       "plain_inc(i64 -> i64)"),
     check_eq("no struct extern: an unreadable target is no error either",
       collected([plain_inc()], known("riscv64-unknown-linux-gnu")), "plain_inc(i64 -> i64)"),
-    check_eq("a struct extern with no target is an Err naming the type and the extern",
-      collected([v2_decl(), probe_len()], target.NoTarget),
+    check_eq("a struct extern with no target is not declared, and is no error",
+      collected([v2_decl(), probe_len()], target.NoTarget), ""),
+    check_eq("a struct extern with an unreadable target is not declared either",
+      collected([plain_inc(), v2_decl(), probe_len()], known("riscv64-unknown-linux-gnu")),
+      "plain_inc(i64 -> i64)"),
+    check_eq("--declare-all-externs: a struct extern with no target is an Err naming the type and the extern",
+      collected_for([v2_decl(), probe_len()], target.NoTarget, dce.AllExterns),
       "err: by-value struct `V2` in `probe_len` needs `--target`"),
-    check_eq("a struct extern with an unreadable target is an Err naming the target",
-      collected([v2_decl(), probe_len()], known("riscv64-unknown-linux-gnu")),
+    check_eq("--declare-all-externs: an unreadable target is an Err naming the target",
+      collected_for([v2_decl(), probe_len()], known("riscv64-unknown-linux-gnu"), dce.AllExterns),
       "err: by-value struct `V2` in `probe_len`: target `riscv64-unknown-linux-gnu` is not one of the supported C ABIs (x86-64 and arm64 Linux, macOS, Windows)"),
+    check_eq("--declare-all-externs: a known target classifies as without it",
+      collected_for([v2_decl(), probe_len()], known("x86_64-unknown-linux-gnu"), dce.AllExterns),
+      "probe_len(struct 16/8 -> i64)"),
 
     # --- the batch path: translate, lower with the marker ---
     check_true("an unreferenced struct extern is declared and the module names the marker",
@@ -200,5 +207,7 @@ fn suite(sysv_ir: String, win_ir: String, ret_ir: String, plain_ir: String) -> U
     check_true("a struct result comes back directly on SysV",
       has(ret_ir, "declare { i64, i64 } @make_v2(i64)\n")),
     check_true("a program with no struct extern emits no marker",
-      !has(plain_ir, "__sprout_abi"))
+      !has(plain_ir, "__sprout_abi")),
+    check_true("lowering with no target names no marker, whatever the program declares",
+      !has(untargeted_ir, "__sprout_abi") && !has(untargeted_ir, "@probe_len"))
   ])

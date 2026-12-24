@@ -632,11 +632,15 @@ finds them; `build_fn_arities` records each with `FnInfo.struct_extern` and no C
 are each an `Err`, because the argument would be a record handle where C expects a struct. Stage 3
 of `docs/c-structs-v0.md` replaces the errors with a marshalling shim.
 
-`ast_to_ir.collect_extern_decls(decls, table, fn_arities, tgt)` writes the `declare` of each extern
-that survived DCE, a struct extern included, once per compile and only for a program that has one
-(a program without a struct extern never builds the layout tables). A struct extern needs a target:
-`NoTarget` is `by-value struct `V` in `f` needs `--target``, an unsupported one `target `raw` is not
-one of the supported C ABIs`. `c_abi.classify(abi, params, result)` is the classifier. Its input is
+`ast_to_ir.collect_extern_decls(decls, table, fn_arities, tgt, roots)` writes the `declare` of each
+extern that survived DCE, a struct extern included, once per compile and only for a program that
+has one (a program without a struct extern never builds the layout tables). A struct extern is
+declared only for a known target; with none it is left out, and no error. Under `roots =
+dce.AllExterns` it needs one: `NoTarget` is `by-value struct `V` in `f` needs `--target``, an
+unsupported one `target `raw` is not one of the supported C ABIs`. The struct externs
+(`c_layout.struct_externs`) are found once, in `ir_pipeline.compile_program_streaming_for`, and
+handed to `dce.elim_unreachable_for` and `ast_to_ir.new_prog_env_for`; the first set is read off the
+program before DCE, a superset of the second, which is enough for a lookup by name. `c_abi.classify(abi, params, result)` is the classifier. Its input is
 the extern's parameters and result as scalar classes or `c_layout.CStructShape`s (size, alignment,
 leaves with offsets and kinds), its output the `ExternAbi` the declare is written from:
 `CStructArg` and `CStructRet` carry a `StructPass` (`DirectSplit`, `DirectAgg`, `DirectInt`,
@@ -659,8 +663,9 @@ naming the marker (`docs/c-structs-v0.md` §4.3, premise 5). The extern-type rul
 The target (`stdlib/compiler/target.sprout`: `Target`, `TargetArg`, `abi_of`, `abi_marker`)
 comes from the driver's `--target <triple>` and rides in `ProgEnv.target`, through
 `ir_pipeline.compile_program_streaming_for` (`compile_program_streaming` is it with `NoTarget`) and
-`ast_to_ir.new_prog_env_for`. Only `collect_extern_decls` and `ir_pipeline.abi_marker_for` read it,
-and `infer` never sees one. `just test-target-flags` holds both flags and the import-only case;
+`ast_to_ir.new_prog_env_for`. Only `collect_extern_decls` and `target.marker_for` (read by
+`ir_pipeline` and `ir_lowering.lower_program_for`) read it, and `infer` never sees one.
+`just test-target-flags` holds both flags, the import-only case and the no-target cases;
 `--emit-c-layouts` replaces the IR with each extern type's size, alignment and offsets for the
 layout check of `just extern-abi-struct-check`.
 

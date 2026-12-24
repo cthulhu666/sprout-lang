@@ -530,9 +530,15 @@ that the C function takes the types declared; `just extern-abi-check` does, for 
 given.
 
 An `extern fn` may take or return an extern type (§5.6.4) by value, and it type-checks, but this
-version cannot call one: the compiler declares no such extern, and a call to it, or a use of it
-as a value, is a compile error from code generation. The by-value struct is not yet passed to C
-(`docs/c-structs-v0.md` §9, stages 2 and 3).
+version cannot call one: a call to it, or a use of it as a value, is a compile error from code
+generation (`docs/c-structs-v0.md` §9, stage 3). A struct extern the program does not call is
+dead code and is dropped. One that is kept (`--declare-all-externs`, or a program with no
+`main`) is classified for the C ABI of the `--target` and declared with its types, and the module
+then references that ABI's marker symbol, so an object classified for another ABI does not link.
+With no usable target such an extern is left out; under `--declare-all-externs` it is a compile
+error: ``by-value struct `V` in `f` needs `--target` `` with none, and
+``target `t` is not one of the supported C ABIs`` for a triple that is not x86-64 or arm64 on Linux,
+macOS or Windows.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no

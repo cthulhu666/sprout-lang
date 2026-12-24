@@ -1,6 +1,7 @@
 module stdlib.compiler.ir_lowering
 import stdlib.bits
 import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.target as target
 import stdlib.string as string
 import stdlib.bytes as bytes
 
@@ -938,11 +939,12 @@ export fn abi_marker_globals(externs: List (String, sprout_ir.ExternAbi), define
   match marker with
   | Nothing -> ""
   | Just sym ->
-      if any(declares_struct(set_union(defined, extern_skip_names), _), externs)
-      then "@" ++ sym ++ " = external global i8\n" ++
-           "@__sprout_abi_ref = internal global ptr @" ++ sym ++ "\n" ++
-           "@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section \"llvm.metadata\"\n"
-      else ""
+      let skip = set_union(defined, extern_skip_names)
+      in if any(declares_struct(skip, _), externs)
+         then "@" ++ sym ++ " = external global i8\n" ++
+              "@__sprout_abi_ref = internal global ptr @" ++ sym ++ "\n" ++
+              "@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section \"llvm.metadata\"\n"
+         else ""
 
 # A struct extern that `lower_extern_decls` writes a `declare` for.
 fn declares_struct(skip: Set String, e: (String, sprout_ir.ExternAbi)) -> Bool =
@@ -1360,15 +1362,17 @@ export fn emit_str_global(idx: Int, s: String) -> (String, Int, String) =
 
 # lower_program: top-level entry.  Returns the complete LLVM IR text.
 export fn lower_program(prog: sprout_ir.IRProgram) -> String =
-  lower_program_for(Nothing, prog)
+  lower_program_for(target.NoTarget, prog)
 
-# The same for a module classified for the ABI whose marker symbol is `marker` (`abi_marker_globals`).
-export fn lower_program_for(marker: Maybe String, prog: sprout_ir.IRProgram) -> String =
+# The same for a program translated for `tgt` (`ast_to_ir.translate_program_for`): a module that
+# declares a struct extern references the marker of that target's ABI (`abi_marker_globals`). Pass
+# the target the translation was given; `lower_program` has none and writes no marker.
+export fn lower_program_for(tgt: target.TargetArg, prog: sprout_ir.IRProgram) -> String =
   match prog with
   | sprout_ir.IRProgram fns globals ctor_regs externs ->
       match collect_module_consts(fns) with
       | (str_globals_text, fn_tables, _) ->
-          lower_program_body(marker, fns, globals, ctor_regs, externs, str_globals_text, fn_tables)
+          lower_program_body(target.marker_for(tgt), fns, globals, ctor_regs, externs, str_globals_text, fn_tables)
 
 fn lower_program_body(marker: Maybe String, fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,
@@ -1376,12 +1380,14 @@ fn lower_program_body(marker: Maybe String, fns: List sprout_ir.IRFunction,
                       externs: List (String, sprout_ir.ExternAbi),
                       str_globals_text: String,
                       fn_tables: Dict String (Dict String (String, Int))) -> String =
-  match extern_header_conflict(externs, set_from_list(list_map(sprout_ir.ir_fn_name, fns))) with
-  | Just msg -> panic("ir_lowering.lower_program: " ++ msg)
-  | Nothing ->
-      match list_filter_map(struct_call_error(_, extern_abi_table(externs, set_from_list(list_map(sprout_ir.ir_fn_name, fns)))), fns) with
-      | [msg | _] -> panic(msg)
-      | [] -> lower_program_text(marker, fns, let_globals, ctor_regs, externs, str_globals_text, fn_tables)
+  let defined = set_from_list(list_map(sprout_ir.ir_fn_name, fns))
+      abis = extern_abi_table(externs, defined)
+  in match extern_header_conflict(externs, defined) with
+     | Just msg -> panic("ir_lowering.lower_program: " ++ msg)
+     | Nothing ->
+         match list_filter_map(struct_call_error(_, abis), fns) with
+         | [msg | _] -> panic(msg)
+         | [] -> lower_program_text(marker, fns, let_globals, ctor_regs, externs, str_globals_text, fn_tables)
 
 fn lower_program_text(marker: Maybe String, fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,

@@ -601,10 +601,11 @@ structs, the three `webgpu.h` shapes) and 206 prototypes (each shape as paramete
 and register-exhaustion cases), and `shapes.c` is the same list in C. For each of six triples
 (x86-64 and arm64 Linux, macOS, Windows) `scripts/extern_abi_struct_gate.sh` emits the IR with
 `--target <t> --declare-all-externs` and runs `check_extern_abi.sh --struct` against
-`clang --target=<t> -ffreestanding`. The struct mode compares each parameter and the result as the
+`clang --target=<t> -ffreestanding`, with every `extern fn` of `shapes.spr` passed as `--require`, so a
+prototype missing from `shapes.c` fails instead of being skipped. The struct mode compares each parameter and the result as the
 same ABI argument, not the same text: named types resolved, nested braces flattened, `ptr` read as
-`i64`, `byval` and `sret` by pointee size and `align`, an indirect parameter by `align`,
-`alignstack(n)`. The script also checks, per triple:
+`i64`, `byval` and `sret` by pointee size and `align`, an indirect parameter as indirect and nothing
+more, `alignstack(n)`. The script also checks, per triple:
 
 - `clang -c --target=<t>` at `-O0` and `-O2` accepts the module (no sysroot needed);
 - `--emit-c-layouts` and a generated `_Static_assert` file match `sizeof`, `_Alignof` and `offsetof`;
@@ -616,10 +617,13 @@ same ABI argument, not the same text: named types resolved, nested braces flatte
 
 Fixtures for the checker itself: `tests/extern_abi_gate/struct/` (`accept_*`, `reject_*`, with the
 target in `<name>.target`), run by `just test-check-extern-abi`. The gate is in `just dod` and
-`ci-fast-gates`. It was built against clang 23.1.1; CI installs clang 22, which was not run
-against it locally. The checker finds an indirect parameter by `align` or by `dead_on_return` /
-`byref`, so either spelling reads as indirect. A clang that changes a rule fails the gate, which is
-the point.
+`ci-fast-gates`. It was built against clang 23.1.1 and runs under clang 22, which CI installs. The
+checker finds an indirect parameter by `align` or by `dead_on_return` / `byref`, so either spelling
+reads as indirect. It does not compare that parameter's `align`: it is an optimiser fact about the
+pointee, not part of how the argument is passed, and clang 22 omits it
+(`ptr dead_on_return noundef`) where clang 23 writes it (`ptr noundef align 8 dead_on_return`).
+`byval` and `sret` carry their `align` in the ABI, so it is still compared. A clang that changes a
+rule fails the gate, which is the point.
 
 ### Extern ABI, end to end — `just extern-abi-e2e`
 

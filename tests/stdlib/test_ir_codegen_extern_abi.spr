@@ -12,6 +12,7 @@ import stdlib.compiler.type_kind as type_kind
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
 import stdlib.compiler.target as target
+import stdlib.compiler.dce as dce
 import stdlib.fs as fs
 import stdlib.string as string
 import testsupport.envvar as envvar
@@ -54,7 +55,7 @@ fn collected(src: String) -> String !{IO} =
                 | typed_ast.TypedProgram decls ->
                     let table = type_kind.transparent_table(decls)
                         arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
-                    in match ast_to_ir.collect_extern_decls(decls, table, arities, target.NoTarget) with
+                    in match ast_to_ir.collect_extern_decls(decls, table, arities, target.NoTarget, dce.ScalarExterns) with
                        | Err msg -> "collect error: " ++ msg
                        | Ok es -> string.join("; ", list_map(extern_text, es))
 

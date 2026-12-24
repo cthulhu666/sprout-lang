@@ -513,7 +513,8 @@ test-renaming-termination: bootstrap-from-seed
   echo "renaming-termination: ok"
 
 # The driver's `--target` and `--declare-all-externs` (docs/c-structs-v0.md §4.3): neutral for a
-# program with no struct call, import-only needs no target, a bare `--target` is a usage error.
+# program with no struct extern, import-only and no-target need no target, `--declare-all-externs`
+# does, a bare `--target` is a usage error.
 # See scripts/target_flags_gate.sh.
 [group('test')]
 test-target-flags: bootstrap-from-seed
@@ -555,6 +556,8 @@ test-conformance-run: bootstrap-from-seed
   source scripts/test_lib.sh
   TEST_TO="$(test_timeout)" || exit 1
   TMPD=$(mktemp -d /tmp/sprout_conf_run_XXXXXX); trap 'rm -rf "$TMPD"' EXIT
+  # The target clang links for, as `_test-file` passes it (docs/c-structs-v0.md §4.3).
+  TARGET="$(clang -print-target-triple)"
   RTO="$TMPD/rtobj"; mkdir -p "$RTO"
   for rtsrc in {{runtime_src}}; do
     clang -c "$rtsrc" -O2 {{clang_extra}} -o "$RTO/$(basename "$rtsrc" .c).o" 2>"$TMPD/rt.err" \
@@ -582,7 +585,7 @@ test-conformance-run: bootstrap-from-seed
     ok=1; why=""
     if [[ ! -f "$golden" ]]; then ok=0; why="no .out golden"; fi
     if [[ $ok -eq 1 ]]; then
-      limited "$TEST_TO" "$STAGE" --emit-ir "{{stdlib_root}}" "$spr" > "$TMPD/t.ll" 2>"$TMPD/t.err"
+      limited "$TEST_TO" "$STAGE" --emit-ir --target "$TARGET" "{{stdlib_root}}" "$spr" > "$TMPD/t.ll" 2>"$TMPD/t.err"
       emit_rc=$?
       if [[ $emit_rc -eq 142 ]]; then
         ok=0; why="TIMEOUT after ${TEST_TO}s (emit-ir)"
@@ -709,6 +712,8 @@ _test-stdlib stage dirs="tests/stdlib tests/stdlib/compiler" sanitize="":
     echo "ERROR: $STAGE not found" >&2; exit 1
   fi
   JOBS=$(bash scripts/test_jobs.sh)
+  # The target clang links for, as `_test-file` passes it (docs/c-structs-v0.md §4.3).
+  TARGET="$(clang -print-target-triple)"
   TMPD=$(mktemp -d /tmp/sprout_tests_XXXXXX)
   trap 'rm -rf "$TMPD"' EXIT
   # Pre-compile the runtime once (each source -> its own .o); tests link the set.
@@ -754,7 +759,7 @@ _test-stdlib stage dirs="tests/stdlib tests/stdlib/compiler" sanitize="":
       set +e
       echo "==> $f" > "$TMPD/$idx.out"
       ok=1
-      limited "$TEST_TO" "./$STAGE" --emit-ir "{{stdlib_root}}" --package-root "{{justfile_directory()}}" "$f" > "$TMPD/$idx.ll" 2>"$TMPD/$idx.err"
+      limited "$TEST_TO" "./$STAGE" --emit-ir --target "$TARGET" "{{stdlib_root}}" --package-root "{{justfile_directory()}}" "$f" > "$TMPD/$idx.ll" 2>"$TMPD/$idx.err"
       emit_rc=$?
       if [[ $emit_rc -eq 142 ]]; then
         echo "  TIMEOUT after ${TEST_TO}s (emit-ir)" >> "$TMPD/$idx.out"; ok=0
@@ -1275,6 +1280,8 @@ _compile-examples stage xfail="" srcs="examples/*.sprout examples/*/*.sprout" la
     echo "ERROR: $STAGE not found" >&2; exit 1
   fi
   JOBS=$(bash scripts/test_jobs.sh)
+  # The target clang links for, as `_test-file` passes it (docs/c-structs-v0.md §4.3).
+  TARGET="$(clang -print-target-triple)"
   TMPD="/tmp/sprout_ex_$$"
   mkdir -p "$TMPD"
   trap 'rm -rf "$TMPD"' EXIT
@@ -1298,7 +1305,7 @@ _compile-examples stage xfail="" srcs="examples/*.sprout examples/*/*.sprout" la
       for xf in $XFAIL_EXAMPLES; do [[ "$f" == "$xf" ]] && is_xfail=1 && break; done
       printf '==> %s\n' "$f" > "$TMPD/$idx.out"
       ok=1
-      "./$STAGE" --emit-ir "{{stdlib_root}}" --package-root "{{justfile_directory()}}" "$f" > "$TMPD/$idx.ll" 2>"$TMPD/$idx.err"
+      "./$STAGE" --emit-ir --target "$TARGET" "{{stdlib_root}}" --package-root "{{justfile_directory()}}" "$f" > "$TMPD/$idx.ll" 2>"$TMPD/$idx.err"
       if [[ $? -ne 0 ]]; then
         { printf '  COMPILE FAILED:\n'; cat "$TMPD/$idx.err"; } >> "$TMPD/$idx.out"; ok=0
       elif ! opt --passes=verify "$TMPD/$idx.ll" -o /dev/null 2>"$TMPD/$idx.err"; then

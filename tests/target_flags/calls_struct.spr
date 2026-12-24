@@ -1,0 +1,9 @@
+module main
+
+# Calls a struct extern. With no target the error is the call's, not a missing `--target`.
+extern type V2 = (x: Int, y: Int)
+
+extern fn probe_len(v: V2) -> Int
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(probe_len(V2(x = 3, y = 4))))

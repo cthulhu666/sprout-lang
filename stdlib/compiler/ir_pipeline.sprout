@@ -8,6 +8,7 @@ import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.source as source
 import stdlib.compiler.dce as dce
 import stdlib.compiler.target as target
+import stdlib.compiler.c_layout as c_layout
 import stdlib.compiler.bce as bce
 import stdlib.compiler.wsi as wsi
 import stdlib.compiler.rec_inline as rec_inline
@@ -317,9 +318,10 @@ fn alloc_summary_or_empty(decls: List typed_ast.TypedDecl, penv: ast_to_ir.ProgE
 export fn compile_program_streaming(prog: typed_ast.TypedProgram) -> Result String String !{IO} =
   compile_program_streaming_for(target.NoTarget, dce.ScalarExterns, prog)
 
-# The same, for a target. Nothing reads the target yet: it rides in `ProgEnv` for the by-value
-# struct lowering of docs/c-structs-v0.md §4.3, which classifies a struct call per ABI and so
-# needs one. `externs` is `--declare-all-externs`: `dce.AllExterns` roots every extern.
+# The same, for a target. It rides in `ProgEnv`; `ast_to_ir.collect_extern_decls` classifies each
+# struct extern's `declare` for it, and `target.marker_for` names the ABI marker of a module that
+# declares one (docs/c-structs-v0.md §4.3). `externs` is `--declare-all-externs`: `dce.AllExterns`
+# roots every extern, and makes a struct extern with no usable target an error.
 export fn compile_program_streaming_for(tgt: target.TargetArg, externs: dce.ExternRoots,
                                         prog: typed_ast.TypedProgram) -> Result String String !{IO} =
   # Wrapper store inline, then reachability elimination, then record let splitting and inlining
@@ -336,8 +338,17 @@ export fn compile_program_streaming_for(tgt: target.TargetArg, externs: dce.Exte
     wsi_on <- opt_config.pass_enabled(opt_config.Wsi)
     rec_on <- opt_config.pass_enabled(opt_config.RecInline)
     bce_on <- opt_config.pass_enabled(opt_config.Bce)
-    versioned <- version_if(bce_on, split_records_if(rec_on, dce.elim_unreachable_with(externs, inline_stores_if(wsi_on, prog))))
-    compile_reachable(tgt, versioned)
+    let stored = inline_stores_if(wsi_on, prog)
+    # The struct externs, found once: DCE reads them off the whole program and `new_prog_env_for` marks
+    # them in `fn_arities` for the reachable one. The first set is a superset of the second, which
+    # is enough for a lookup by name; no pass between them adds or renames an extern.
+    let structs = program_struct_externs(stored)
+    versioned <- version_if(bce_on, split_records_if(rec_on, dce.elim_unreachable_for(externs, structs, stored)))
+    compile_reachable(tgt, externs, structs, versioned)
+
+fn program_struct_externs(prog: typed_ast.TypedProgram) -> Dict String String =
+  match prog with
+  | typed_ast.TypedProgram decls -> c_layout.struct_externs(decls)
 
 # Wrapper store inline runs on the whole program, before reachability: a wrapper with no calls
 # left is then dropped with the rest of the dead code, and BCE, which runs after, sees the
@@ -372,8 +383,8 @@ fn trace_bce(lines: List String, prog: typed_ast.TypedProgram) -> typed_ast.Type
 
 fn trace_line(line: String) -> Unit !{IO} = eprint(line)
 
-fn compile_reachable(tgt: target.TargetArg, prog: typed_ast.TypedProgram) ->
-    Result String String !{IO} =
+fn compile_reachable(tgt: target.TargetArg, roots: dce.ExternRoots, structs: Dict String String,
+                     prog: typed_ast.TypedProgram) -> Result String String !{IO} =
   # Phase B pre-pass (docs/mutual-tco-phase-b-v0.md §5a): phase_b_program unifies
   # heterogeneous-arity tail-call SCCs to a uniform max arity (+ trampolines) BEFORE
   # the detection below, so the `$u` variants read as a same-prototype cycle that
@@ -387,11 +398,11 @@ fn compile_reachable(tgt: target.TargetArg, prog: typed_ast.TypedProgram) ->
           | Err msg -> Err(msg)
           | Ok (ctors, ctor_regs) ->
               do
-                penv <- ast_to_ir.new_prog_env_for(tgt, decls, ctors)
+                penv <- ast_to_ir.new_prog_env_for(tgt, structs, decls, ctors)
                 let ret_i64 = ast_to_ir.build_ret_i64(decls)
                 let classified = ast_to_ir.classify_let_decls_ir(decls)
-                let marker = abi_marker_for(tgt)
-                externs <- ast_to_ir.collect_extern_decls(decls, penv.transparent, penv.fn_arities, penv.target)
+                let marker = target.marker_for(tgt)
+                externs <- ast_to_ir.collect_extern_decls(decls, penv.transparent, penv.fn_arities, penv.target, roots)
                 match classified with
                 | (let_globals, runtime_lets) ->
                     do
@@ -460,13 +471,6 @@ fn assemble_result(str_acc: Ref (List String), bodies_acc: Ref (List String),
   | Just msg -> Err(msg)
   | Nothing -> assemble_checked(str_acc, bodies_acc, defined_names, has_user_main, main_returns_int,
                                 let_globals, ctor_regs, externs, marker)
-
-# The marker symbol of the ABI the program is classified for, once the target is known
-# (docs/c-structs-v0.md §4.3). Without a known target no struct extern is classified.
-fn abi_marker_for(tgt: target.TargetArg) -> Maybe String =
-  match tgt with
-  | target.KnownTarget t -> Just(target.abi_marker(target.abi_of(t)))
-  | _ -> Nothing
 
 fn assemble_checked(str_acc: Ref (List String), bodies_acc: Ref (List String),
                     defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,

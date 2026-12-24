@@ -8,12 +8,14 @@ import stdlib.compiler.types as types
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
 import stdlib.compiler.target as target
+import stdlib.compiler.dce as dce
 import stdlib.string as string
 
 # An `extern fn` that takes or returns an extern type by value (a struct extern) is classified for
 # the target and declared (stage 2 of docs/c-structs-v0.md), but any reference to it is an `Err`
-# until stage 3 marshals the struct. Without a target a program that still holds one is an `Err`.
-# A plain extern beside it is declared as before.
+# until stage 3 marshals the struct. Without a target it is not declared, so a reference reports the
+# call error and an unreferenced one costs nothing; `--declare-all-externs` with no target is an
+# `Err`. A plain extern beside it is declared as before.
 
 fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
 
@@ -55,9 +57,12 @@ fn emitted(prog: typed_ast.TypedProgram) -> String !{IO} =
   emitted_for(target.target_arg("x86_64-unknown-linux-gnu"), prog)
 
 fn emitted_for(tgt: target.TargetArg, prog: typed_ast.TypedProgram) -> String !{IO} =
-  match ast_to_ir.translate_program_for(tgt, prog) with
+  emitted_with(tgt, dce.ScalarExterns, prog)
+
+fn emitted_with(tgt: target.TargetArg, roots: dce.ExternRoots, prog: typed_ast.TypedProgram) -> String !{IO} =
+  match ast_to_ir.translate_program_for(tgt, roots, prog) with
   | Err msg -> "err:" ++ msg
-  | Ok (ir_prog, idx_map) -> "ok:" ++ ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
+  | Ok (ir_prog, idx_map) -> "ok:" ++ ir_lowering.lower_program_for(tgt, ir_rooting.insert_roots(ir_prog, idx_map))
 
 fn mentions(text: String, needle: String) -> Bool = string.contains(needle, text)
 
@@ -67,6 +72,9 @@ fn main() -> Unit !{IO} =
   do
     unreferenced <- emitted(program(typed_ast.TInt(0, int_ty(), no_pos())))
     no_target <- emitted_for(target.NoTarget, program(typed_ast.TInt(0, int_ty(), no_pos())))
+    no_target_all <- emitted_with(target.NoTarget, dce.AllExterns, program(typed_ast.TInt(0, int_ty(), no_pos())))
+    no_target_call <- emitted_for(target.NoTarget, program(call("probe_len", [typed_ast.TUnit(unit_ty(), no_pos())])))
+    no_target_plain <- emitted_for(target.NoTarget, program(call("plain_inc", [typed_ast.TInt(1, int_ty(), no_pos())])))
     direct <- emitted(program(call("probe_len", [typed_ast.TUnit(unit_ty(), no_pos())])))
     as_value <- emitted(program(var("probe_len")))
     plain <- emitted(program(call("plain_inc", [typed_ast.TInt(1, int_ty(), no_pos())])))
@@ -74,8 +82,14 @@ fn main() -> Unit !{IO} =
       check_true("an unreferenced struct extern compiles for a target", ok(unreferenced)),
       check_true("an unreferenced struct extern is declared with the classifier's types",
         ok(unreferenced) && mentions(unreferenced, "declare i64 @probe_len(i64, i64)")),
-      check_true("a struct extern with no target is an Err naming the type and the extern",
-        mentions(no_target, "err:by-value struct `V2` in `probe_len` needs `--target`")),
+      check_true("a struct extern with no target is skipped: compiles, not declared",
+        ok(no_target) && !mentions(no_target, "probe_len")),
+      check_true("--declare-all-externs with no target is an Err naming the type and the extern",
+        mentions(no_target_all, "err:by-value struct `V2` in `probe_len` needs `--target`")),
+      check_true("a call of a struct extern with no target reports the call error, not a missing target",
+        mentions(no_target_call, "err:ast_to_ir: extern fn `probe_len` passes extern type `V2` by value")),
+      check_true("a plain extern beside a skipped struct extern is still declared",
+        ok(no_target_plain) && mentions(no_target_plain, "declare i64 @plain_inc(")),
       check_true("a plain extern beside it is still declared",
         ok(plain) && mentions(plain, "declare i64 @plain_inc(")),
       check_true("a call of a struct extern is an Err naming the extern type",

@@ -79,3 +79,10 @@ export fn abi_marker(a: Abi) -> String =
   | Aapcs64Apple -> "__sprout_abi_aapcs64_apple"
   | WinX64 -> "__sprout_abi_win_x64"
   | WinArm64 -> "__sprout_abi_win_arm64"
+
+# The marker of the target a module is classified for; none until the target is known, since
+# without one no struct extern is declared.
+export fn marker_for(tgt: TargetArg) -> Maybe String =
+  match tgt with
+  | KnownTarget t -> Just(abi_marker(abi_of(t)))
+  | _ -> Nothing

@@ -272,18 +272,25 @@ fn has_entry(decls: List typed_ast.TypedDecl) -> Bool =
 export fn elim_unreachable(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
   elim_unreachable_with(ScalarExterns, prog)
 
-# The struct externs not to root, found once per program, and none for `AllExterns`.
-fn unrooted_externs(roots: ExternRoots, decls: List typed_ast.TypedDecl) -> Dict String String =
+# The struct externs not to root: none for `AllExterns`.
+fn unrooted_externs(roots: ExternRoots, structs: Dict String String) -> Dict String String =
   match roots with
   | AllExterns -> dict_empty()
-  | ScalarExterns -> c_layout.struct_externs(decls)
+  | ScalarExterns -> structs
 
 export fn elim_unreachable_with(roots: ExternRoots, prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
+  match prog with
+  | typed_ast.TypedProgram decls -> elim_unreachable_for(roots, c_layout.struct_externs(decls), prog)
+
+# The same with the program's struct externs (`c_layout.struct_externs`) found by the caller, which
+# needs them again after this pass.
+export fn elim_unreachable_for(roots: ExternRoots, structs: Dict String String,
+                               prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
   match prog with
   | typed_ast.TypedProgram decls ->
       if !has_entry(decls) then prog
       else
-        let not_roots = unrooted_externs(roots, decls)
+        let not_roots = unrooted_externs(roots, structs)
         in typed_ast.TypedProgram(
              keep_live(not_roots, decls,
                        close_over(seed_queue(not_roots, decls, Nil), decl_index(decls, dict_empty()), set_empty())))
