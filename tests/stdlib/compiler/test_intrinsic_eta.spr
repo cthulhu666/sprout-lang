@@ -56,7 +56,7 @@ fn lower_all(d: typed_ast.TypedDecl) -> Result String String !{IO} =
             adt_index = dict_empty(), argw = dict_empty(), groups = dict_empty(),
             eta_wrappers_ref = etas, transparent = dict_empty(), ops = dict_empty(),
             effects = dict_empty(), plan = ast_to_ir.empty_worker_plan(),
-            target = target.NoTarget)) with
+            target = target.NoTarget, marshalled = dict_empty())) with
     | Err msg -> Err(msg)
     | Ok maybe ->
         match maybe with

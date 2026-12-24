@@ -1,6 +1,6 @@
 # C structs v0: `extern type` and by-value structs at the `extern fn` boundary
 
-Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B landed (classifier, declares, marker symbols, the gate's struct mode); stage 3 next.** Issue: #925. Siblings: #923 (C scalars, landed,
+Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B landed (classifier, declares, marker symbols, the gate's struct mode); stage 3A landed (`IRCSlot`, `IRCCall`, lowering); stage 3B landed (shims, name resolution, end-to-end tests); stage 3C open (REPL and analysis-service target, the measurement, `extern-abi-e2e` in the macOS job).** Issue: #925. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #926 (C
 calling Sprout, parked until this lands; notes on the issue).
 
@@ -271,8 +271,9 @@ for the streaming and the batch path, and only when the program has a struct ext
 arm64 Linux, macOS, Windows)`; otherwise a target the classifier cannot use leaves the extern
 undeclared (§4.3, Lazy). The batch path lowers with `ir_lowering.lower_program_for(target, prog)`
 and the target `translate_program_for` was given, so it writes the marker too.
-A struct call itself is still an `Err` (`ir_lowering.struct_call_error`, from
-`ir_pipeline.emit_one_fn_rooted`; the batch path panics like a header conflict) until stage 3.
+A call of a struct extern is a call of its shim (§4.5), so `ir_lowering.struct_call_error` (from
+`ir_pipeline.emit_one_fn_rooted`; the batch path panics like a header conflict) is now only the structural check
+of §4.5, never reached by a program that went through `ast_to_ir`.
 
 ### 4.5 One shim per struct extern
 
@@ -311,6 +312,43 @@ result is a *struct extern*.
   (`op_triggers_gc`, `op_produces_simple_heap`, `op_uses`, `op_def`, `op_exposes_operands`):
   `IRCSlot` is a non-trigger with a non-heap result, `IRCCall` a trigger like any extern call.
   So do `sprout_ir.op_direct_callee`, `print_op` and every other exhaustive `IROp` match.
+
+As built (`ast_to_ir.sprout`; stage 3B):
+
+- **The marshalled set** is `ProgEnv.marshalled`, `Dict String Marshal`, the second result of
+  `collect_extern_decls`. A `Marshal` is the `ExternAbi` and, per parameter and for the result, a
+  `MarshalPos`: `MPStruct c_layout.MarshalPlan` for an extern type, `MPScalar kind` for anything else,
+  the kind being what a direct `IRCall` of the extern would carry. `c_layout.marshal_plan` is the plan:
+  the record's name, size, alignment and fields in declaration order, each an `MScalar offset chunk`
+  or an `MNested offset plan`, from the same `placed_in` walk as `layout_of`. `collect_extern_decls`
+  keeps only what `ir_lowering.extern_abi_table` keeps, so the set and lowering's table agree. Both
+  builders (`translate_program_after_classify`, `ir_pipeline.compile_reachable`) call it once and bind
+  the final `ProgEnv` once, so the alloc-summary pre-pass, the per-decl stream, the workers and
+  `__sprout_init_globals` all read it.
+- **The shim** is `__sprout_cshim$<f>`, built by `build_shim` from IR ops (no typed AST). It is minted
+  by `shim_for` at the first reference, into the referencing function's lifted list, and memoised in
+  `eta_wrappers_ref` under the extern's own name, so `with_fresh_refs` covers the pre-pass. Its next free
+  `%t$N` index is registered in `lifted_idx_ref`. Parameters are `a0`, `a1`, ...: a struct one is heap,
+  a scalar one has the kind its annotation gives. A struct argument is an `IRCSlot` sized by
+  `ir_lowering.slot_extent`, then per field an `IRGetField`, an `IRConst` of the absolute offset and an
+  `IRStore` of the field's chunk. A struct result gets a slot, the `IRCCall`, then `IRLoad`s and one
+  `IRMakeCtor` per record, inner first. `IRMakeCtor` is built directly, not through `finish_make_ctor`: an
+  extern type is never linear, so no reuse token can apply, and only its arity check (`boxed_arity_error`) is
+  needed.
+- **Name resolution.** A call (`translate_struct_extern_call`) checks the argument count, mints the shim and
+  emits an `IRCall` of it through `finish_direct_call`. A value (`translate_struct_extern_value`) is the
+  closure of `eta_wrapper_for` over the shim. A struct extern outside `marshalled` is an `Err`: with a known
+  target its name is one the runtime header declares (`ir_lowering.header_conflict_message`), otherwise the
+  target error of §4.3. No CPR worker is planned for a struct extern (`cpr_result` is false), and
+  `emit_worker_for` keeps `reject_struct_extern` as an internal-error backstop; a Sprout fn whose worker body
+  calls one reaches it through the direct call path.
+- **Tests.** `tests/extern_abi/struct_*.spr` (run, with a C fixture, by `just extern-abi-e2e` at `-O0`
+  and `-O2`, with `--target` the host's and `check_extern_abi.sh --struct`): every shape on both sides, a
+  struct beside narrow scalars and a `Unit` result, the five exhaustion prototypes, the three routes of
+  premise 1, a nested result (the recipe runs every fixture under `SPROUT_GC_STRESS=1`, premise 2) and a
+  loop of 10^6 struct calls in a 1 MiB task (premise 4). Premise 7 and the arity check are
+  `tests/stdlib/compiler/test_struct_extern_ir.spr`; the shim's streaming run, and the missing-target errors
+  by every route, `just test-target-flags`.
 
 The shim costs a call and an argument record per call. LLVM may inline the shim; it cannot remove
 a GC allocation. A direct call with a record literal argument could skip the record; that is a
@@ -494,6 +532,12 @@ launcher and the REPL supply.
      lowering (entry-block slot allocas, per-`StructPass` loads and operands, `RetDirect` store and
      `RetSret`), `ir_lowering.slot_extent` and the two rejections in `struct_call_error`. No producer
      yet: `ast_to_ir` emits neither op, so every existing program's IR is unchanged.
+   - 3B, landed: `c_layout.marshal_plan`, `ProgEnv.marshalled`, the shim, and name resolution through it
+     for a direct call, a value and a CPR worker (§4.5, as built); the end-to-end tests of §8 under
+     `tests/extern_abi/`. A struct extern can be called, by every route, when the program has a target.
+   - 3C, open: the REPL (`sproutd`) and the analysis service supply a target (until then a struct call there
+     is the missing-target error); the measurement of §6.1 with its SROA check; `extern-abi-e2e` in the
+     `macos` CI job.
 4. By pointer: read and write a whole `extern type` at an offset, and size, alignment and offset
    queries. Surface designed in that stage.
 

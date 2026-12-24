@@ -1,0 +1,9 @@
+module main
+
+# A struct extern passed to a higher-order function. With no target the error is the missing target.
+extern type V2 = (x: Int, y: Int)
+
+extern fn probe_len(v: V2) -> Int
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(list_length(list_map(probe_len, [V2(x = 3, y = 4)]))))

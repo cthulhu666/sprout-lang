@@ -88,7 +88,7 @@ fn collected_for(decls: List typed_ast.TypedDecl, tgt: target.TargetArg, roots: 
       arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
   in match ast_to_ir.collect_extern_decls(decls, table, arities, tgt, roots) with
      | Err msg -> "err: " ++ msg
-     | Ok es -> string.join("; ", list_map(abi_text, es))
+     | Ok (es, _) -> string.join("; ", list_map(abi_text, es))
 
 fn known(raw: String) -> target.TargetArg = target.target_arg(raw)
 
@@ -99,6 +99,40 @@ fn batch_ir(decls: List typed_ast.TypedDecl, tgt: target.TargetArg) -> String !{
   in match ast_to_ir.translate_program_for(tgt, dce.ScalarExterns, typed_ast.TypedProgram(decls ++ [main_fn])) with
      | Err msg -> "err: " ++ msg
      | Ok (ir_prog, idx_map) -> ir_lowering.lower_program_for(tgt, ir_rooting.insert_roots(ir_prog, idx_map))
+
+# --- The marshalled table: one entry per struct extern the shim marshals, a plan per struct position ---
+
+fn w_decl() -> typed_ast.TypedDecl =
+  typed_ast.TPassThrough(
+    ast.RecordDecl("lib.W", Nil, [ast.RecordFieldDecl("d", ast.TypeName("Double"))],
+                   Nil, ast.Unrestricted, ast.Abstract, ast.CLayout, no_pos()))
+
+# type alias Pair = lib.V2
+fn pair_alias() -> typed_ast.TypedDecl =
+  typed_ast.TPassThrough(ast.AliasDecl("lib.Pair", Nil, ast.TypeName("lib.V2"), no_pos()))
+
+fn param(name: String, ty: String) -> ast.Param = ast.Param(name, Just(ast.TypeName(ty)), ast.ModeDefault)
+
+fn extern_fn(name: String, params: List ast.Param, result: String) -> typed_ast.TypedDecl =
+  typed_ast.TExternFnDecl(name, params, Just(ast.TypeName(result)), Nothing)
+
+fn marshal_pos_text(p: ast_to_ir.MarshalPos) -> String =
+  match p with
+  | ast_to_ir.MPStruct plan -> plan.name
+  | ast_to_ir.MPScalar _ -> "_"
+
+# `name`'s entry in the marshalled table as "<param types> -> <result>", or "absent".
+fn marshalled_of(decls: List typed_ast.TypedDecl, tgt: target.TargetArg, name: String) -> String =
+  let table = type_kind.transparent_table(decls)
+      arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
+  in match ast_to_ir.collect_extern_decls(decls, table, arities, tgt, dce.ScalarExterns) with
+     | Err msg -> "err: " ++ msg
+     | Ok (_, marshalled) ->
+         match dict_get(name, marshalled) with
+         | Nothing -> "absent"
+         | Just m -> string.join(",", list_map(marshal_pos_text, m.params)) ++ " -> " ++ marshal_pos_text(m.result)
+
+let sysv: target.TargetArg = target.target_arg("x86_64-unknown-linux-gnu")
 
 fn main() -> Unit !{IO} =
   do
@@ -196,6 +230,35 @@ fn suite(sysv_ir: String, win_ir: String, ret_ir: String, plain_ir: String, unta
     check_eq("--declare-all-externs: a known target classifies as without it",
       collected_for([v2_decl(), probe_len()], known("x86_64-unknown-linux-gnu"), dce.AllExterns),
       "probe_len(struct 16/8 -> i64)"),
+
+    # --- the marshalled table ---
+    check_eq("a struct parameter is a plan, a scalar one is not",
+      marshalled_of([v2_decl(), extern_fn("sc", [param("n", "Int"), param("v", "lib.V2")], "Int")], sysv, "sc"),
+      "_,lib.V2 -> _"),
+    check_eq("a struct result is a plan",
+      marshalled_of([v2_decl(), make_v2()], sysv, "make_v2"), "_ -> lib.V2"),
+    check_eq("two distinct extern types in one signature each have their plan",
+      marshalled_of([v2_decl(), w_decl(), extern_fn("two", [param("a", "lib.V2"), param("b", "lib.W")], "lib.W")],
+                    sysv, "two"),
+      "lib.V2,lib.W -> lib.W"),
+    check_eq("the same extern type twice has a plan at each position",
+      marshalled_of([v2_decl(), extern_fn("twice", [param("a", "lib.V2"), param("b", "lib.V2")], "lib.V2")],
+                    sysv, "twice"),
+      "lib.V2,lib.V2 -> lib.V2"),
+    check_eq("an alias-typed parameter is its extern type's plan",
+      marshalled_of([v2_decl(), pair_alias(), extern_fn("al", [param("p", "lib.Pair")], "Int")], sysv, "al"),
+      "lib.V2 -> _"),
+    check_eq("a plain extern is not marshalled", marshalled_of([v2_decl(), plain_inc()], sysv, "plain_inc"), "absent"),
+    check_eq("with no target nothing is marshalled", marshalled_of([v2_decl(), probe_len()], target.NoTarget, "probe_len"),
+      "absent"),
+    check_eq("a struct extern a Sprout fn also defines is not marshalled",
+      marshalled_of([v2_decl(), probe_len(),
+                     typed_ast.TFnDecl("probe_len", [param("n", "Int")], Nothing, Nothing, Nil,
+                                       typed_ast.TInt(0, types.TConst(types.type_id("Int")), no_pos()))],
+                    sysv, "probe_len"),
+      "absent"),
+    check_eq("a struct extern whose name the runtime header declares is not marshalled",
+      marshalled_of([v2_decl(), extern_fn("append", [param("v", "lib.V2")], "Int")], sysv, "append"), "absent"),
 
     # --- the batch path: translate, lower with the marker ---
     check_true("an unreferenced struct extern is declared and the module names the marker",

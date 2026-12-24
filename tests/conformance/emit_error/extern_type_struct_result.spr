@@ -1,9 +1,0 @@
-module main
-
-# A by-value result is a struct extern as well.
-extern type V2 = (x: Int, y: Int)
-
-extern fn make2(n: Int) -> V2
-
-fn main() -> Unit !{IO} =
-  print(int_to_string(make2(1).x))

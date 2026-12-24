@@ -1,0 +1,37 @@
+module main
+
+# The register-exhaustion prototypes of docs/c-structs-v0.md §4.8, called through the shim. Each C
+# function checks every argument against the value Sprout passes and returns 0 when all match, else the
+# 1-based index of the first that does not, so an argument that lands in the wrong register or stack
+# slot shows. Where a struct no longer fits the registers left it goes to the stack (SysV) and the
+# integer after it takes the last register.
+
+extern type V16 = (a: Int, b: Int)
+extern type V8 = (a: Int)
+extern type D2 = (a: Double, b: Double)
+extern type L3 = (a: Int, b: Int, c: Int)
+
+# five integers, a 16-byte struct, one integer: the struct needs two registers and one is left
+extern fn ex1(a: Int, b: Int, c: Int, d: Int, e: Int, s: V16, f: Int) -> Int
+# six integers (all registers), then an 8-byte struct
+extern fn ex2(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, s: V8) -> Int
+# seven doubles, then two doubles: one SSE register is left
+extern fn ex3(a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g: Double, s: D2) -> Int
+# an sret result takes the first integer register; six integers follow
+extern fn ex4(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> L3
+# seven integers, then 16 bytes
+extern fn ex5(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, s: V16) -> Int
+
+fn expect(name: String, got: Int, want: Int) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn main() -> Unit !{IO} =
+  do
+    expect("ex1", ex1(1, 2, 3, 4, 5, V16(a = 6, b = 7), 8), 0)
+    expect("ex2", ex2(1, 2, 3, 4, 5, 6, V8(a = 7)), 0)
+    expect("ex3", ex3(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, D2(a = 8.0, b = 9.0)), 0)
+    let r = ex4(1, 2, 3, 4, 5, 6)
+    expect("ex4.a", r.a, 1 + 2)
+    expect("ex4.b", r.b, 3 + 4)
+    expect("ex4.c", r.c, 5 + 6)
+    expect("ex5", ex5(1, 2, 3, 4, 5, 6, 7, V16(a = 8, b = 9)), 0)

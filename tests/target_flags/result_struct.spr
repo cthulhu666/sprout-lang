@@ -1,0 +1,9 @@
+module main
+
+# A struct extern with a struct result, called. With no target the error is the missing target.
+extern type V2 = (x: Int, y: Int)
+
+extern fn make_v2(n: Int) -> V2
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(make_v2(3).x))

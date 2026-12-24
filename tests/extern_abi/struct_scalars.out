@@ -1,0 +1,15 @@
+ok set_label.len
+ok set_label.ptr
+ok zero.x
+ok zero.y
+ok mix
+ok narrow_u8
+ok narrow_i8
+ok make.a
+ok make.b
+ok make.c
+ok make.d
+ok round_in
+ok round_out
+ok third.a
+ok third.c

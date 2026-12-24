@@ -1,0 +1,60 @@
+module main
+
+import stdlib.foreign (Ptr, Const, U8, U32, I8, I32, F32, u8, u32, i8, i32, f32)
+import stdlib.foreign (u8_to_int, u32_to_int, i8_to_int, i32_to_int, f32_to_double, ptr_from_int, ptr_to_int)
+
+# A struct beside scalars, through the shim (docs/c-structs-v0.md §4.5): a `Unit` result with a struct
+# argument (the shape of `wgpuDeviceSetLabel`), narrow scalar parameters and results around a struct,
+# a struct result with no parameter, and an `F32` field that must round to a C `float`.
+
+extern type Label = (data: Ptr Const U8, length: Int)
+extern type V2 = (x: Int, y: Int)
+extern type Narrow = (a: I8, b: U8, c: U32, d: F32)
+
+extern fn sc_set_label(h: Int, label: Label) -> Unit !{IO}
+extern fn sc_label_len() -> Int !{IO}
+extern fn sc_label_ptr() -> Int !{IO}
+extern fn sc_zero() -> V2
+extern fn sc_mix(a: F32, s: Narrow, b: U8, c: I32, d: Double) -> I32
+extern fn sc_narrow_u8(s: Narrow) -> U8
+extern fn sc_narrow_i8(s: Narrow) -> I8
+extern fn sc_make(x: U8, y: F32, z: I32) -> Narrow
+extern fn sc_float_bits(s: Narrow) -> Double
+extern fn sc_third() -> Narrow
+
+fn expect(name: String, got: Int, want: Int) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn expect_d(name: String, got: Double, want: Double) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn narrow(a: Int, b: Int, c: Int, d: Double) -> Narrow =
+  Narrow(a = i8(a), b = u8(b), c = u32(c), d = f32(d))
+
+fn main() -> Unit !{IO} =
+  do
+    # A Unit result with a struct argument: called for its effect, read back after.
+    sc_set_label(7, Label(data = ptr_from_int(4096), length = 11))
+    expect("set_label.len", sc_label_len(), 7 * 100 + 11)
+    expect("set_label.ptr", sc_label_ptr(), 4096)
+    # No parameter, a struct result.
+    let z = sc_zero()
+    expect("zero.x", z.x, 31)
+    expect("zero.y", z.y, -41)
+    # Narrow scalars before, between and after a struct; a narrow result.
+    # -3 + 250 + 200 - 70000 + int(0.5 * 2) + int(0.25 * 4) + int(2.0) = -69549
+    expect("mix", i32_to_int(sc_mix(f32(0.5), narrow(-3, 250, 4000000000, 2.0), u8(200), i32(-70000), 0.25)),
+           -69549)
+    expect("narrow_u8", u8_to_int(sc_narrow_u8(narrow(-1, 255, 1, 0.0))), 255)
+    expect("narrow_i8", i8_to_int(sc_narrow_i8(narrow(-128, 255, 1, 0.0))), -128)
+    let m = sc_make(u8(250), f32(0.75), i32(-5))
+    expect("make.a", i8_to_int(m.a), -5)
+    expect("make.b", u8_to_int(m.b), 250)
+    expect("make.c", u32_to_int(m.c), 4294967291)
+    expect_d("make.d", f32_to_double(m.d), 0.75)
+    # An F32 field is rounded to a C float on the way in and widened on the way out.
+    expect_d("round_in", sc_float_bits(narrow(0, 0, 0, 0.1)), 0.10000000149011612)
+    let t = sc_third()
+    expect_d("round_out", f32_to_double(t.d), 0.3333333432674408)
+    expect("third.a", i8_to_int(t.a), -1)
+    expect("third.c", u32_to_int(t.c), 4294967295)

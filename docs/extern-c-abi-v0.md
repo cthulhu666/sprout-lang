@@ -41,7 +41,7 @@ Goals:
 
 Non-goals:
 - Sized number types in the language. The boundary types carry no arithmetic.
-- Structs by value (#925), callbacks into Sprout (#926), variadic C functions.
+- Structs by value (#925, `docs/c-structs-v0.md`), callbacks into Sprout (#926), variadic C functions.
 - Targets other than x86-64 and aarch64 (32-bit is unsupported, spec §3).
 
 ## 3. Prior art

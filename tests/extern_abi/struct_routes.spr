@@ -1,0 +1,40 @@
+module main
+
+import stdlib.foreign (U32, I8, F32, u32, i8, f32, u32_to_int, i8_to_int, f32_to_double)
+
+# Every route to a struct extern reaches its shim (docs/c-structs-v0.md §5, premise 1): a direct call,
+# the extern passed as a value (to `list_map`, bound by a local `let`, bound by a top-level `let`), and
+# a Sprout fn with a CPR worker whose body calls it. The fields are a U32, an F32 and an I8, so a
+# route that hands the record to C unconverted fails on width, rounding or sign.
+
+extern type Q = (a: U32, b: F32, c: I8)
+
+extern fn q_bump(s: Q) -> Q
+extern fn q_sum(s: Q) -> Int
+
+let top_bump: Q -> Q = q_bump
+
+fn q(a: Int, b: Double, c: Int) -> Q = Q(a = u32(a), b = f32(b), c = i8(c))
+
+fn show(name: String, s: Q) -> Unit !{IO} =
+  print(`${name}: ${u32_to_int(s.a)} ${double_to_string(f32_to_double(s.b))} ${i8_to_int(s.c)}`)
+
+# Maybe-returning, so `match` over it routes to an unboxed worker whose body calls the extern.
+fn probe(n: Int) -> Maybe Int =
+  if q_sum(q(n, 1.5, -2)) > 100 then Just(q_sum(q(n, 1.5, -2))) else Nothing
+
+fn describe(n: Int) -> String =
+  match probe(n) with
+  | Just v -> `just ${v}`
+  | Nothing -> "nothing"
+
+fn main() -> Unit !{IO} =
+  do
+    show("direct", q_bump(q(4294967294, 0.1, -128)))
+    let mapped = list_map(q_bump, [q(1, 2.5, 3), q(4000000000, 0.5, 127)])
+    list_each(\s -> show("mapped", s), mapped)
+    let local = q_bump
+    show("local", local(q(7, 1.25, 0)))
+    show("top", top_bump(q(8, 3.75, -1)))
+    print(describe(1000))
+    print(describe(3))

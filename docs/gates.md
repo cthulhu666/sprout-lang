@@ -634,7 +634,9 @@ C function receiving the argument it declares. A case is one C function per beha
 both ways with NaN payload, negative zero and subnormal bits compared, a `wrap` and an alias of
 `Double`, an extern passed as a value, a `void` C function behind `-> Unit` (its result passed to a
 polymorphic function), a heap value live across `double_to_string`, a `float` both ways, every
-integer width and signedness at both ends of its range, and libm called with no C file.
+integer width and signedness at both ends of its range, and libm called with no C file. The `struct_*` fixtures
+(`extern type`s passed by value, the C ABI of `--target`) are emitted with the host's `--target`, and their IR is
+checked in struct mode (`check_extern_abi.sh --struct`).
 
 The recipe also runs `scripts/check_extern_abi.sh` on each fixture's emitted IR, so the gate sees
 what the compiler writes: against `<name>.c` (`--c`), and against `<name>.h` (`--header`) when one
