@@ -669,9 +669,9 @@ type Scratch = (dir: String, token: String, objects: Ref (Maybe RuntimeObjects))
 # (newest first), and turn `back` into `front` when `front` runs out.
 type Intake = (channel: Maybe (chan.Chan Event), stopped: Bool, front: List Request, back: List Request)
 
-export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict String SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake) target.TargetArg
+export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict String SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake) (Ref (Maybe target.TargetArg))
   # stdlib_root, cache, sessions, next_session_id, scratch dir (`Nothing` = not yet made), intake,
-  # the host target eval classifies by-value struct calls for
+  # the host target eval classifies by-value struct calls for (`Nothing` until the first eval asks)
 
 fn state_stdlib_root(state: StartupState) -> String =
   match state with
@@ -697,9 +697,19 @@ fn state_intake_ref(state: StartupState) -> Ref Intake =
   match state with
   | StartupState _ _ _ _ _ intake _ -> intake
 
-fn state_target(state: StartupState) -> target.TargetArg =
+fn state_target_ref(state: StartupState) -> Ref (Maybe target.TargetArg) =
   match state with
   | StartupState _ _ _ _ _ _ tgt -> tgt
+
+# The host target, found on the first eval and kept: a session that only checks never runs clang.
+fn state_target(state: StartupState) -> target.TargetArg !{IO} =
+  match ref_read(state_target_ref(state)) with
+  | Just tgt -> tgt
+  | Nothing ->
+      do
+        tgt <- host_target(state_intake_ref(state))
+        ref_write(state_target_ref(state), Just(tgt))
+        tgt
 
 # An intake with no request loop: a child process just runs. For a caller that has no state, such as
 # a test that drives `compile_runtime_and_link_eval`.
@@ -716,8 +726,8 @@ export fn build_startup_state(stdlib_root: String) -> StartupState !{IO} =
     next_id <- ref_new(1)
     scratch_ref <- ref_new(Nothing)
     intake_ref <- new_intake()
-    host <- host_target(intake_ref)
-    StartupState(stdlib_root, load_env, sessions, next_id, scratch_ref, intake_ref, host)
+    target_ref <- ref_new(Nothing)
+    StartupState(stdlib_root, load_env, sessions, next_id, scratch_ref, intake_ref, target_ref)
 
 # The scratch dir's path, "" while none has been made.
 export fn scratch_dir_of(state: StartupState) -> String !{IO} =
@@ -1102,7 +1112,8 @@ fn link_and_run_eval(ir_result: compiler.IrFullResult, state: StartupState) -> j
 fn compile_and_run_eval(src: String, expr: String, how: compiler.EvalMain, state: StartupState,
                         env: CheckEnv) -> json.Json !{IO} =
   do
-    ir_result <- compiler.compile_question_ir(src, eval_source_path, expr, how, state_target(state),
+    tgt <- state_target(state)
+    ir_result <- compiler.compile_question_ir(src, eval_source_path, expr, how, tgt,
       source.StdlibRoot(state_stdlib_root(state)), env.roots, env.cache)
     link_and_run_eval(ir_result, state)
 

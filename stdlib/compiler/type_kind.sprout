@@ -50,6 +50,10 @@ export fn scalar_of_literal_pattern(p: ast.Pattern) -> Maybe ScalarWhy =
 # tuples whose every field passes type_is_non_heap_scalar.
 export let tuple_slot: ScalarWhy = TupleSlot
 
+# The result of a struct extern's `IRCCall`: `r` is the constant 0 by construction, and the fields
+# are read from the result slot (docs/c-structs-v0.md §4.5).
+export let struct_call_result: ScalarWhy = ByRepresentation
+
 # A constructor tag word (the `_argw` wrapper's tag parameter).
 export let ctor_tag: ScalarWhy = CtorTag
 

@@ -8126,11 +8126,11 @@ fn is_win_x64(tgt: target.TargetArg) -> Bool =
   | _ -> false
 
 # The kind `IRCCall` carries: a scalar result's own, and for a struct result, which `r` never holds
-# (it is 0, the fields are read from the slot), unknown.
+# (it is the constant 0, the fields are read from the slot), a scalar.
 fn shim_call_kind(result: MarshalPos) -> sprout_ir.IRType =
   match result with
   | MPScalar kind -> kind
-  | MPStruct _ -> sprout_ir.IRTUnknown
+  | MPStruct _ -> sprout_ir.IRTScalar(type_kind.struct_call_result)
 
 # One operand per parameter: the parameter itself for a scalar, the address of a slot filled with the
 # struct's fields for a struct. Parameters are named `a<next>` in order, and come back with the

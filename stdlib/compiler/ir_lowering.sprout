@@ -496,6 +496,7 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
   | sprout_ir.IRCCall r _kind fname args ret_slot ->
       match dict_get(fname, abis) with
       | Just abi -> lower_c_call(r, fname, args, abi, ret_slot, call_attr)
+      # Unreachable: `struct_call_error` rejects an `IRCCall` of a name that is not a struct extern.
       | Nothing -> "  ; ERROR: marshalled call of `" ++ fname ++ "`, which is not a declared extern"
   # A use for the rooting pass only; it emits nothing.
   | sprout_ir.IRKeepAlive _ -> ""
@@ -997,7 +998,9 @@ fn declares_struct(skip: Set String, e: (String, sprout_ir.ExternAbi)) -> Bool =
 #   such an extern takes; only a shim's `IRCCall` marshals the struct, so the call is an error, not an
 #   `i64` call to a mismatched `declare`;
 # - an `IRCCall` of a name that is not a struct extern in `abis`: a shim marshals only what `abis` holds
-#   as a struct ABI, and an `IRCCall` of anything else would convert nothing.
+#   as a struct ABI, and an `IRCCall` of anything else would convert nothing;
+# - an `IRCCall` of a struct extern that returns a struct, with no result slot: there is nowhere to
+#   write the result. `c_call_tail` keeps an `; ERROR:` line for it, which this check rules out.
 export fn struct_call_error(f: sprout_ir.IRFunction, abis: Dict String sprout_ir.ExternAbi) -> Maybe String =
   match f with
   | sprout_ir.IRFunction fname _ _ blocks ->
@@ -1015,10 +1018,23 @@ fn marshal_error(fname: String, abis: Dict String sprout_ir.ExternAbi, op: sprou
       if is_struct_extern(abis, callee)
       then Just(`ir_lowering: \`${fname}\` calls extern \`${callee}\`, which passes a struct by value; only a marshalling shim may (docs/c-structs-v0.md §4.5)`)
       else Nothing
-  | sprout_ir.IRCCall _ _ callee _ _ ->
-      if is_struct_extern(abis, callee) then Nothing
-      else Just(`ir_lowering: \`${fname}\` emits a marshalled call of \`${callee}\`, which is not a declared struct extern (docs/c-structs-v0.md §4.5)`)
+  | sprout_ir.IRCCall _ _ callee _ ret_slot ->
+      match dict_get(callee, abis) with
+      | Just abi ->
+          if is_struct_abi(abi) && returns_struct(abi) && ret_slot == ""
+          then Just(`ir_lowering: \`${fname}\` calls struct extern \`${callee}\`, which returns a struct, with no result slot (docs/c-structs-v0.md §4.5)`)
+          else if is_struct_abi(abi) then Nothing
+          else Just(not_struct_extern_error(fname, callee))
+      | Nothing -> Just(not_struct_extern_error(fname, callee))
   | _ -> Nothing
+
+fn not_struct_extern_error(fname: String, callee: String) -> String =
+  `ir_lowering: \`${fname}\` emits a marshalled call of \`${callee}\`, which is not a declared struct extern (docs/c-structs-v0.md §4.5)`
+
+fn returns_struct(abi: sprout_ir.ExternAbi) -> Bool =
+  match abi.result with
+  | sprout_ir.CStructRet _ _ _ -> true
+  | _ -> false
 
 fn is_struct_extern(abis: Dict String sprout_ir.ExternAbi, name: String) -> Bool =
   match dict_get(name, abis) with
@@ -1158,6 +1174,7 @@ fn c_call_tail(r: String, fname: String, operands: List String, abi: sprout_ir.E
                call_attr: String) -> String =
   match abi.result with
   | sprout_ir.CStructRet _ _ ret ->
+      # Unreachable: `struct_call_error` rejects an `IRCCall` of a struct result with no slot first.
       if ret_slot == "" then "  ; ERROR: struct result of `" ++ fname ++ "` has no result slot"
       else
         "  " ++ r ++ "$rp = inttoptr i64 " ++ ret_slot ++ " to ptr\n" ++ c_struct_result_call(r, fname, operands, abi, ret, call_attr)

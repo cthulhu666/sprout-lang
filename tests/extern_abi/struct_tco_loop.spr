@@ -2,9 +2,12 @@ module main
 
 import stdlib.task (with_scope, task_spawn)
 
-# A slot is allocated once per activation, not once per loop iteration (docs/c-structs-v0.md §5,
-# premise 4): a self-tail-recursive loop makes a million struct calls inside a green task, whose stack
-# is 1 MiB. A slot taken per iteration would be 16 MiB of stack.
+# A self-tail-recursive loop makes a million struct calls inside a green task, whose stack is 1 MiB
+# (docs/c-structs-v0.md §5, premise 4). The slot lives in the shim, which never loops, so premise 4
+# holds by construction here. That every slot is an alloca in the entry block, whatever block emits
+# it, is pinned by the check "the allocas come first in the entry block, in order, from every block"
+# in tests/stdlib/compiler/test_cslot_lowering.spr. This fixture guards the 1 MiB task stack at -O2,
+# where the shim is inlined into the loop.
 
 extern type G = (a: Int, b: Int)
 
