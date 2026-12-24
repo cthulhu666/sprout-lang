@@ -315,7 +315,8 @@ functional dependencies. RFC 0195's split — all class parameters are *inputs* 
 instance, associated types are *outputs* determined by it — keeps selection keyed on one thing and
 so keeps the overlap check meaningful. (RFC 0195 does not itself mention fundeps; the correspondence
 is this doc's reading, per §4.) Nothing in the repo needs an *input* second parameter, which is why
-the MPTC and fundep freezes cost nothing today. Opening this door is a Design Change Process change
+the MPTC and fundep freezes cost nothing today (demand, costs and prior art:
+`docs/associated-types-v0.md`). Opening this door is a Design Change Process change
 with its own doc, not an incremental relaxation.
 
 **What the freeze does not restrict.** Superclasses (already used: `Ord where Eq`, `Monad where

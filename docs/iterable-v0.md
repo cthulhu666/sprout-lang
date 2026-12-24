@@ -304,7 +304,8 @@ class Iterable s
 `[x for x in t]` works for any instance, and generic code can name `Element s`. This is
 `MonoFoldable`'s design. The four built-ins become instances that forward to their folds.
 
-It needs associated types, a large type-system addition. A separate design must settle:
+It needs associated types, a large type-system addition (demand and costs:
+`docs/associated-types-v0.md`). A separate design must settle:
 
 - **Dispatch from the source only.** Matching `Element s` against `List Int` must not solve
   `s`. Projections are not injective and need their own representation and normalization.
