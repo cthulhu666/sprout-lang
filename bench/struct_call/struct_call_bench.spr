@@ -7,7 +7,7 @@ module main
 #
 # usage: struct_call_bench <path> <n>   (n > 0; a bad argument prints the usage to stderr, exit 1)
 #   scalar         set_label2(device, data, length): the two scalars
-#   struct         set_label(device, StringView(data, length)): a record built for each call
+#   struct         set_label(device, StringView(data, length)): a literal, not built: the flat shim
 #   struct_reuse   the same, with one record built before the loop
 #
 # This is a `.spr`, not a `.sprout`: `just compile-bench` links only the runtime, and the two C

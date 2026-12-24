@@ -124,15 +124,18 @@ for fx in "calls_struct probe_len" "value_struct probe_len" "result_struct make_
   fi
 done
 
-# With a target the shim is one function, however many places reference the extern, and the
-# streaming pipeline's alloc-summary pre-pass, which translates again, does not fail on it.
+# With a target each shim is one function, however many places reference the extern, and the
+# streaming pipeline's alloc-summary pre-pass, which translates again, does not fail on it. A program
+# that passes a record literal and a record variable has the flat shim and the record shim, one each.
 emit shim --emit-ir --target x86_64-unknown-linux-gnu "$STDLIB" "$FIX/shim_once.spr"
 if [ "$EMIT_RC" -eq 0 ] && [ "$(grep -c '^define .*@__sprout_cshim\$probe_len(' "$TMPD/shim.ll")" -eq 1 ] \
+   && [ "$(grep -c '^define .*@__sprout_cshim_flat\$probe_len(' "$TMPD/shim.ll")" -eq 1 ] \
+   && [ "$(grep -c '^define .*@__sprout_cshim' "$TMPD/shim.ll")" -eq 2 ] \
    && ! grep -q 'alloc-summary pre-pass failed' "$TMPD/shim.err"; then
-  pass "a struct extern referenced four ways has one shim and no pre-pass warning"
+  pass "a struct extern referenced five ways has one record shim, one flat shim and no pre-pass warning"
 else
-  bad "a struct extern referenced four ways has one shim and no pre-pass warning"; head -3 "$TMPD/shim.err"
-  grep -c '^define .*@__sprout_cshim' "$TMPD/shim.ll"
+  bad "a struct extern referenced five ways has one record shim, one flat shim and no pre-pass warning"; head -3 "$TMPD/shim.err"
+  grep '^define .*@__sprout_cshim' "$TMPD/shim.ll"
 fi
 
 # --declare-all-externs keeps the error: it declares every extern, so it needs the target.

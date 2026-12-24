@@ -647,12 +647,13 @@ first line; the recipe prints the skip and its summary counts the skipped ones. 
 `extern-abi-check`: the Linux job executes the SysV struct lowering only, and the AAPCS64 one (HFA,
 `DirectAgg`, `Indirect`, the Apple variant) runs nowhere else.
 
-**No struct slot at -O2.** `struct_scalars`, `struct_routes` and `struct_tco_loop` pass every struct in
-registers on the hosts the gate runs on, so the shim's `alloca [N x i8]` slot must be gone from their
+**No struct slot at -O2.** `struct_scalars`, `struct_routes`, `struct_tco_loop` and `struct_literals`
+pass every struct in registers on the hosts the gate runs on, so the shim's `alloca [N x i8]` slot must be gone from their
 `-O2` IR: SROA replaces it. `scripts/check_struct_sroa.sh` runs clang over the emitted IR and fails if
 one is left (`docs/c-structs-v0.md` §4.6). It fails also when the input has no slot to begin with, so a
 fixture that stops calling a struct extern cannot pass by having nothing to check, and the recipe
-fails when a listed fixture name no longer exists. `struct_shapes` is not listed: a `ByVal`, `sret` or
+fails when a listed fixture name no longer exists. `struct_literals` is there for the flat shim (§4.5, a record literal argument); a literal call
+in the others takes it too. `struct_shapes` is not listed: a `ByVal`, `sret` or
 indirect argument is a real memory operand and keeps its slot. The script is skipped on a Windows
 host (a Windows x64 struct of 16 bytes is passed by address). The three cases of the script itself
 (slot removed, slot escaping, no slot) are in `just test-check-extern-abi`.

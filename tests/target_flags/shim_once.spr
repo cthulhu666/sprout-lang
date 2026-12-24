@@ -1,8 +1,9 @@
 module main
 
-# One struct extern referenced from a lambda, a top-level `let` and two functions: the streaming
-# pipeline mints its shim once and the alloc-summary pre-pass, which translates again with fresh refs,
-# sees it too (docs/c-structs-v0.md §4.5).
+# One struct extern referenced from a lambda, a top-level `let` and three functions: the streaming
+# pipeline mints each of its two shims once and the alloc-summary pre-pass, which translates again with
+# fresh refs, sees them too (docs/c-structs-v0.md §4.5). A record literal argument (the lambda, `first`,
+# `second`) takes the flat shim; a variable (`third`) and a use as a value (`top_len`) the record shim.
 extern type V2 = (x: Int, y: Int)
 
 extern fn probe_len(v: V2) -> Int
@@ -13,7 +14,9 @@ fn first(n: Int) -> Int = probe_len(V2(x = n, y = 1))
 
 fn second(n: Int) -> Int = probe_len(V2(x = 1, y = n)) + first(n)
 
+fn third(v: V2) -> Int = probe_len(v)
+
 fn main() -> Unit !{IO} =
   do
     let by_lambda = \n -> probe_len(V2(x = n, y = n))
-    print(int_to_string(by_lambda(1) + second(2) + top_len(V2(x = 3, y = 4))))
+    print(int_to_string(by_lambda(1) + second(2) + top_len(V2(x = 3, y = 4)) + third(V2(x = 5, y = 6))))

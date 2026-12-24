@@ -86,6 +86,26 @@ fn ok(out: String) -> Bool = string.starts_with("ok:", out)
 
 fn zero() -> typed_ast.TypedExpr = typed_ast.TInt(0, int_ty(), no_pos())
 
+fn num(n: Int) -> typed_ast.TypedExpr = typed_ast.TInt(n, int_ty(), no_pos())
+
+# V2(x = ..., y = ...), the fields in the order given (not declaration order).
+fn v2_lit(fields: List typed_ast.TypedRecordField) -> typed_ast.TypedExpr =
+  typed_ast.TRecord("V2", fields, int_ty(), no_pos())
+
+fn fld(name: String, e: typed_ast.TypedExpr) -> typed_ast.TypedRecordField = typed_ast.TypedRecordField(name, e)
+
+fn sum_extern() -> typed_ast.TypedDecl =
+  typed_ast.TExternFnDecl("probe_sum", [param("a", "Pair"), param("b", "Pair")], Just(ast.TypeName("Int")), Nothing)
+
+# The text of the shim `name`: from its `fn` line to the next `fn` (or the end).
+fn shim_text(ir: String, name: String) -> String =
+  match string.split_once("fn " ++ name ++ "(", ir) with
+  | Just (_, rest) ->
+      match string.split_once("\nfn ", rest) with
+      | Just (body, _) -> body
+      | Nothing -> rest
+  | Nothing -> ""
+
 fn main() -> Unit !{IO} =
   do
     unreferenced <- emitted(program(zero()))
@@ -108,6 +128,15 @@ fn main() -> Unit !{IO} =
                                         call("append", [arg()])))
     shadowed_ir <- printed(program_with([typed_ast.TFnDecl("probe_len", [param("n", "Int")], Nothing, Nothing, Nil, zero())],
                                         call("probe_len", [zero()])))
+    literal_ir <- printed(program(call("probe_len", [v2_lit([fld("x", num(1)), fld("y", num(2))])])))
+    literal_low <- emitted(program(call("probe_len", [v2_lit([fld("x", num(1)), fld("y", num(2))])])))
+    swapped_ir <- printed(program(call("probe_len", [v2_lit([fld("y", num(2)), fld("x", num(1))])])))
+    mixed_ir <- printed(program_with([sum_extern()], call("probe_sum", [v2_lit([fld("x", num(1)), fld("y", num(2))]), arg()])))
+    both_ir <- printed(program(typed_ast.TTuple([call("probe_len", [v2_lit([fld("x", num(1)), fld("y", num(2))])]),
+                                                 call("probe_len", [arg()]), var("probe_len")], int_ty(), no_pos())))
+    literal_value_ir <- printed(program(typed_ast.TTuple([call("probe_len", [v2_lit([fld("x", num(1)), fld("y", num(2))])]),
+                                                          var("probe_len")], int_ty(), no_pos())))
+    literal_arity_ir <- printed(program(call("probe_len", [v2_lit([fld("x", num(1)), fld("y", num(2))]), arg()])))
     run_suite("struct_extern_ir", [
       check_true("an unreferenced struct extern compiles for a target",
         ok(unreferenced) && !mentions(unreferenced, "__sprout_cshim")),
@@ -159,5 +188,40 @@ fn main() -> Unit !{IO} =
         mentions(header_name, "extern fn append is declared by the runtime header")),
       check_true("a Sprout fn named like the struct extern is called as a Sprout fn: no shim",
         ok(shadowed_ir) && !mentions(shadowed_ir, "__sprout_cshim") &&
-          mentions(shadowed_ir, "= call i64 @probe_len("))
+          mentions(shadowed_ir, "= call i64 @probe_len(")),
+
+      # The flat shim (stage 3D): a record literal argument is not built.
+      check_true("a literal argument calls the flat shim, builds no record and reads no field",
+        ok(literal_ir) && mentions(literal_ir, "= call i64 @__sprout_cshim_flat$probe_len(") &&
+          !mentions(literal_ir, "= call i64 @__sprout_cshim$probe_len(") && !mentions(literal_ir, "make_ctor V2")),
+      check_true("a variable argument still calls the record shim",
+        mentions(direct_ir, "= call i64 @__sprout_cshim$probe_len(") && !mentions(direct_ir, "cshim_flat")),
+      check_true("the flat shim takes the leaves of the struct as parameters",
+        mentions(literal_ir, "fn __sprout_cshim_flat$probe_len(a0: ") && mentions(literal_ir, ", a1: ") &&
+          !mentions(literal_ir, "fn __sprout_cshim_flat$probe_len(a0: heap") &&
+          !mentions(shim_text(literal_ir, "__sprout_cshim_flat$probe_len"), "get_field") &&
+          mentions(shim_text(literal_ir, "__sprout_cshim_flat$probe_len"), ", %p$a1")),
+      check_true("the record shim takes the record as one parameter and reads its fields",
+        mentions(direct_ir, "fn __sprout_cshim$probe_len(a0: heap) ") &&
+          mentions(shim_text(direct_ir, "__sprout_cshim$probe_len"), "get_field %p$a0, 1")),
+      check_true("a literal call lowers",
+        ok(literal_low) && mentions(literal_low, "define i64 @__sprout_cshim_flat$probe_len(") &&
+          mentions(literal_low, "call i64 @probe_len(")),
+      check_true("a literal's fields are evaluated in declaration order, as the record literal does",
+        ok(swapped_ir) && swapped_ir == literal_ir),
+      check_true("a mixed call, a literal and a variable, uses the flat shim and reads the variable's leaves",
+        mentions(mixed_ir, "= call i64 @__sprout_cshim_flat$probe_sum(") && !mentions(mixed_ir, "__sprout_cshim$probe_sum") &&
+          count_of(mixed_ir, "= get_field ") == 2 && !mentions(mixed_ir, "make_ctor V2")),
+      check_true("the two shims of one extern differ only in where a leaf comes from",
+        count_of(both_ir, "= c_slot 16, 8") == 2 && count_of(both_ir, "= c_call @probe_len(") == 2 &&
+          count_of(both_ir, "= store i64 ") == 4 &&
+          count_of(shim_text(both_ir, "__sprout_cshim_flat$probe_len"), "= store i64 ") ==
+            count_of(shim_text(both_ir, "__sprout_cshim$probe_len"), "= store i64 ") &&
+          count_of(shim_text(both_ir, "__sprout_cshim_flat$probe_len"), "= const ") ==
+            count_of(shim_text(both_ir, "__sprout_cshim$probe_len"), "= const ")),
+      check_true("a literal call and a value use mint one shim of each form",
+        count_of(literal_value_ir, "fn __sprout_cshim_flat$probe_len(") == 1 &&
+          count_of(literal_value_ir, "fn __sprout_cshim$probe_len(") == 1),
+      check_true("a literal in a call with the wrong number of arguments is an Err",
+        mentions(literal_arity_ir, "err:") && mentions(literal_arity_ir, "probe_len"))
     ])

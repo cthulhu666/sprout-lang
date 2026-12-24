@@ -641,6 +641,16 @@ memoised in `eta_wrappers_ref` by the extern's name, so the rooting pass, the st
 the lowering treat it as any lifted function, and the allocations in it (a result's records) are rooted
 by the ordinary rules. Both builders bind the final `ProgEnv` once, after `collect_extern_decls`.
 
+A struct extern has a second shim, `__sprout_cshim_flat$<f>`, for a call that passes a record literal in a
+struct position (stage 3D): it takes the struct's scalar leaves instead of a record handle, so the
+literal is never allocated. `build_shim` makes both, and `shim_args`, `store_fields` and the slot and
+`IRCCall` ops are shared; the only difference is `LeafSrc`, where a leaf comes from (`IRGetField` of the
+record parameter, or the next leaf parameter). The call site is `flat_args` in
+`translate_struct_extern_call`; a literal's fields come from `record_literal_exprs`, which the record
+literal's own translation also uses, so declaration-order evaluation is decided once. The flat shim is
+memoised in `eta_wrappers_ref` under `"flat$" ++ f`. Its leaves are scalars, so the rooting pass roots
+nothing for them. A value use of the extern and a call with no literal argument keep the record shim.
+
 `ast_to_ir.collect_extern_decls(decls, table, fn_arities, tgt, roots)` writes the `declare` of each
 extern that survived DCE, a struct extern included, once per compile and only for a program that
 has one (a program without a struct extern never builds the layout tables). A struct extern is
