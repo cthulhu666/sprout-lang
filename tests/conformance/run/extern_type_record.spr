@@ -1,0 +1,23 @@
+# An `extern type` is an ordinary record in stage 1 of #925: construct it, read fields, `with`,
+# nest it. An unreferenced extern fn that takes one by value type-checks and gets no `declare`.
+
+import stdlib.foreign (U8, U32, F32, u8, u32, f32, u8_to_int, u32_to_int, f32_to_double)
+
+extern type Inner = (a: U32, b: U8)
+
+extern type Outer = (id: Int, ratio: F32, inner: Inner)
+
+extern fn never_called(v: Outer) -> Inner
+
+fn show(o: Outer) -> Unit !{IO} =
+  do
+    print(int_to_string(o.id))
+    print(double_to_string(f32_to_double(o.ratio)))
+    print(int_to_string(u32_to_int(o.inner.a)))
+    print(int_to_string(u8_to_int(o.inner.b)))
+
+fn main() -> Unit !{IO} =
+  do
+    let o = Outer(id = 7, ratio = f32(0.5), inner = Inner(a = u32(4000000000), b = u8(200)))
+    show(o)
+    show(o with (id = 8, inner = Inner(a = u32(1), b = u8(2))))

@@ -978,7 +978,7 @@ fn stored_marker_of(decl: ast.Decl, alias_env: Dict String types.Type, env: Dict
       mark_stored_fields(name, params, ast.ctor_field_type_exprs(ctors), build_local_params(params, alias_env), env)
   | ast.WrapDecl name params inner _ _ _ _ ->
       mark_stored_fields(name, params, [inner], build_local_params(params, alias_env), env)
-  | ast.RecordDecl name params fields _ _ _ _ ->
+  | ast.RecordDecl name params fields _ _ _ _ _ ->
       mark_stored_fields(name, params, ast.record_field_type_exprs(fields), build_local_params(params, alias_env), env)
   | _ -> env
 
@@ -5851,7 +5851,7 @@ export fn census_key(d: ast.Decl) -> Maybe String =
       | Just (key, _) -> Just(key)
       | Nothing -> Nothing
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
-  | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
   | ast.EffectDecl _ _ _ -> Nothing
   | ast.AliasDecl _ _ _ _ -> Nothing
@@ -6036,7 +6036,7 @@ fn checked_value_name(d: ast.Decl) -> Maybe String =
   # An extern's type is its signature; the rest define no value.
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> Nothing
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
-  | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
   | ast.EffectDecl _ _ _ -> Nothing
   | ast.InstanceDecl _ _ _ _ _ -> Nothing
@@ -7573,7 +7573,7 @@ fn unify_param_annotation(
 fn register_record_decl(decl: ast.Decl, alias_env: Dict String types.Type,
                         env: Dict String types.Scheme) -> Dict String types.Scheme =
   match decl with
-  | ast.RecordDecl rec_name type_params fields _ mult repr _ ->
+  | ast.RecordDecl rec_name type_params fields _ mult repr _ _ ->
       mark_phantom_params(rec_name, type_params, ast.record_field_type_exprs(fields),
         mark_record_representation(rec_name, repr,
           mark_type_multiplicity(rec_name, mult,
@@ -8561,7 +8561,7 @@ fn published_linear_type(decl: ast.Decl, env: Dict String types.Scheme,
         Just(PublishedType(name = name, published = "its constructor", pos = pos,
           fields = unbounded_fields([inner], build_local_params(params, alias_env))))
       else Nothing
-  | ast.RecordDecl name params fields _ _ repr pos ->
+  | ast.RecordDecl name params fields _ _ repr _ pos ->
       if is_published_linear(repr, name, env) then
         Just(PublishedType(name = name, published = "its constructor and fields", pos = pos,
           fields = unbounded_fields(ast.record_field_type_exprs(fields), build_local_params(params, alias_env))))
@@ -8639,7 +8639,7 @@ fn collect_declared_type_names(decls: List ast.Decl, acc: List String) -> List S
       match decl with
       | ast.TypeDecl name _ _ _ _ _ _ ->
           collect_declared_type_names(rest, Cons(string.after_last_dot(name), acc))
-      | ast.RecordDecl name _ _ _ _ _ _ ->
+      | ast.RecordDecl name _ _ _ _ _ _ _ ->
           collect_declared_type_names(rest, Cons(string.after_last_dot(name), acc))
       | ast.AliasDecl name _ _ _ ->
           collect_declared_type_names(rest, Cons(string.after_last_dot(name), acc))
@@ -8702,7 +8702,7 @@ fn unbound_ctor_type_var(ctor: ast.TypeConstructor, params: List String, decl_na
 fn nominal_type_head(decl: ast.Decl) -> Maybe (String, List String) =
   match decl with
   | ast.TypeDecl name params _ _ _ _ _ -> Just((name, params))
-  | ast.RecordDecl name params _ _ _ _ _ -> Just((name, params))
+  | ast.RecordDecl name params _ _ _ _ _ _ -> Just((name, params))
   | ast.WrapDecl name params _ _ _ _ _ -> Just((name, params))
   | _ -> Nothing
 
@@ -8742,7 +8742,7 @@ fn validate_decl_types(decl: ast.Decl, declared: Set String) -> Maybe String =
   | ast.TypeDecl name params ctors _ _ _ _ ->
       let Nothing = validate_ctors(ctors, name, declared) else Just(e) -> Just(e)
       in find_map(unbound_ctor_type_var(_, params, name), ctors)
-  | ast.RecordDecl name params fields _ _ _ _ ->
+  | ast.RecordDecl name params fields _ _ _ _ _ ->
       let Nothing = validate_record_fields(fields, name, declared) else Just(e) -> Just(e)
       in unbound_type_var(ast.record_field_type_exprs(fields), params, name, "a field")
   | ast.AliasDecl name params rhs _ ->
@@ -8809,7 +8809,7 @@ fn alias_uses_in_decl(decl: ast.Decl, arities: Dict String Int) -> Maybe String 
       in alias_uses_in_constraints(cs, arities)
   | ast.ExternFnDecl _ params ret _ _ _ _ -> alias_uses_in_sig(params, ret, arities)
   | ast.TypeDecl _ _ ctors _ _ _ _ -> alias_uses_in_ctors(ctors, arities)
-  | ast.RecordDecl _ _ fields _ _ _ _ -> alias_uses_in_fields(fields, arities)
+  | ast.RecordDecl _ _ fields _ _ _ _ _ -> alias_uses_in_fields(fields, arities)
   | ast.AliasDecl _ _ rhs _ -> alias_uses_in_te(rhs, arities)
   | ast.WrapDecl _ _ inner _ _ _ _ -> alias_uses_in_te(inner, arities)
   | ast.ClassDecl _ _ methods supers _ ->
@@ -9055,7 +9055,7 @@ fn decl_constraint_error(classes: Set String, decl: ast.Decl) -> Maybe String =
   | ast.EffectDecl _ _ _ -> Nothing
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
   | ast.InstanceDecl constraint ctx bounds methods _ -> instance_decl_error(constraint, ctx, bounds, methods)
-  | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> Nothing
   | ast.LetDecl _ _ _ _ -> Nothing
   | ast.AliasDecl _ _ _ _ -> Nothing
   | ast.WrapDecl _ _ _ _ _ _ _ -> Nothing
@@ -9343,7 +9343,7 @@ fn check_duplicate_module_values(decls: List ast.Decl, seen: Dict String NameOwn
       | ast.TypeDecl type_name _ ctors _ _ _ pos ->
           check_type_ctor_names(type_name, ctors, pos, rest, seen)
       | ast.WrapDecl name _ _ _ _ _ pos -> check_value_name(name, OwnedByWrap, pos, rest, seen)
-      | ast.RecordDecl name _ _ _ _ _ pos -> check_value_name(name, OwnedByRecord, pos, rest, seen)
+      | ast.RecordDecl name _ _ _ _ _ _ pos -> check_value_name(name, OwnedByRecord, pos, rest, seen)
       | ast.EffectDecl _ ops _ -> check_effect_op_names(ops, rest, seen)
       | _ -> check_duplicate_module_values(rest, seen)
 
@@ -9445,7 +9445,7 @@ fn check_effect_label_clashes(decls: List ast.Decl, seen: Dict String String) ->
 fn namespace_entry(decl: ast.Decl) -> Maybe (String, String, source.SourcePos) =
   match decl with
   | ast.TypeDecl name _ _ _ _ _ pos -> Just((name, "type", pos))
-  | ast.RecordDecl name _ _ _ _ _ pos -> Just((name, "type", pos))
+  | ast.RecordDecl name _ _ _ _ _ _ pos -> Just((name, "type", pos))
   | ast.AliasDecl name _ _ pos -> Just((name, "type", pos))
   | ast.WrapDecl name _ _ _ _ _ pos -> Just((name, "type", pos))
   | ast.ClassDecl name _ _ _ pos -> Just((name, "class", pos))
@@ -9997,7 +9997,7 @@ fn kind_type_subject_text(c: ast.TypeConstraint, te: ast.TypeExpr, got: String) 
 fn kind_node_key(d: ast.Decl) -> Maybe String =
   match d with
   | ast.TypeDecl name _ _ _ _ _ _ -> Just("t:" ++ name)
-  | ast.RecordDecl name _ _ _ _ _ _ -> Just("t:" ++ name)
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> Just("t:" ++ name)
   | ast.WrapDecl name _ _ _ _ _ _ -> Just("t:" ++ name)
   | ast.ClassDecl name _ _ _ _ -> Just("c:" ++ name)
   | ast.EffectDecl _ _ _ -> Nothing
@@ -10071,7 +10071,7 @@ fn kind_method_deps(m: ast.ClassMethodSig, acc: List String) -> List String =
 fn kind_decl_deps(d: ast.Decl) -> List String =
   match d with
   | ast.TypeDecl _ _ ctors _ _ _ _ -> kind_ctors_deps(ctors, Nil)
-  | ast.RecordDecl _ _ fields _ _ _ _ -> kind_tes_deps(ast.record_field_type_exprs(fields), Nil)
+  | ast.RecordDecl _ _ fields _ _ _ _ _ -> kind_tes_deps(ast.record_field_type_exprs(fields), Nil)
   | ast.WrapDecl _ _ inner _ _ _ _ -> kind_te_deps(inner, Nil)
   | ast.ClassDecl _ _ methods supers _ ->
       kind_constraints_deps(supers, kind_methods_deps(methods, Nil))
@@ -10130,7 +10130,7 @@ fn kind_seed(members: List ast.Decl, env: KindEnv, st: KindSt) -> (KindEnv, Kind
 fn kind_seed_one(d: ast.Decl, env: KindEnv, st: KindSt) -> (KindEnv, KindSt) =
   match d with
   | ast.TypeDecl name params _ _ _ _ _ -> kind_seed_tycon(name, params, KType, env, st)
-  | ast.RecordDecl name params _ _ _ _ _ -> kind_seed_tycon(name, params, KType, env, st)
+  | ast.RecordDecl name params _ _ _ _ _ _ -> kind_seed_tycon(name, params, KType, env, st)
   | ast.WrapDecl name params _ _ _ _ _ -> kind_seed_tycon(name, params, KType, env, st)
   | ast.ClassDecl name vars _ _ _ -> kind_seed_class(name, vars, env, st)
   | ast.EffectDecl _ _ _ -> (env, st)
@@ -10200,7 +10200,7 @@ fn kind_judge_later(later: List KindLater, st: KindSt) -> KindMembers =
 fn kind_member(d: ast.Decl, env: KindEnv, st: KindSt) -> KindRead =
   match d with
   | ast.TypeDecl name params ctors _ _ _ _ -> kind_ctors_member(name, params, ctors, env, st)
-  | ast.RecordDecl name params fields _ _ _ _ ->
+  | ast.RecordDecl name params fields _ _ _ _ _ ->
       kind_read_pure(kind_record_member(name, params, fields, env, st))
   | ast.WrapDecl name params inner _ _ _ _ ->
       kind_read_pure(kind_wrap_member(name, params, inner, env, st))
@@ -10375,7 +10375,7 @@ fn kind_close(members: List ast.Decl, env_g: KindEnv, st: KindSt) -> KindEnv =
 fn kind_close_one(d: ast.Decl, env_g: KindEnv, st: KindSt, acc: KindEnv) -> KindEnv =
   match d with
   | ast.TypeDecl name _ _ _ _ _ _ -> kind_close_tycon(name, env_g, st, acc)
-  | ast.RecordDecl name _ _ _ _ _ _ -> kind_close_tycon(name, env_g, st, acc)
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> kind_close_tycon(name, env_g, st, acc)
   | ast.WrapDecl name _ _ _ _ _ _ -> kind_close_tycon(name, env_g, st, acc)
   | ast.ClassDecl name _ _ _ _ -> kind_close_class(name, env_g, st, acc)
   | ast.EffectDecl _ _ _ -> acc
@@ -10402,7 +10402,7 @@ fn kind_derive_error(d: ast.Decl, env: KindEnv) -> Maybe String =
   match d with
   | ast.TypeDecl name params ctors derives _ _ _ ->
       kind_derive_params(name, params, ast.ctor_field_type_exprs(ctors), derives, env)
-  | ast.RecordDecl name params fields derives _ _ _ ->
+  | ast.RecordDecl name params fields derives _ _ _ _ ->
       kind_derive_params(name, params, ast.record_field_type_exprs(fields), derives, env)
   | ast.WrapDecl name params inner derives _ _ _ -> kind_derive_params(name, params, [inner], derives, env)
   | ast.ClassDecl _ _ _ _ _ -> Nothing
@@ -10455,7 +10455,7 @@ fn kind_decl_error(d: ast.Decl, env: KindEnv, arities: Dict String Int) -> Maybe
       let Nothing = kind_let_anno_error(name, anno, env) else Just(msg) -> Just(msg)
       in kind_lambda_error(body, env, arities)
   | ast.TypeDecl _ _ _ _ _ _ _ -> Nothing
-  | ast.RecordDecl _ _ _ _ _ _ _ -> Nothing
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> Nothing
   | ast.ClassDecl _ _ _ _ _ -> Nothing
   | ast.EffectDecl _ ops _ -> find_map(kind_effect_op_error(env, _), ops)
   | ast.AliasDecl _ _ _ _ -> Nothing
@@ -11678,7 +11678,7 @@ fn pre_scan_fn_decls(decls: List ast.Decl, env: Dict String types.Scheme, alias_
       | ast.WrapDecl _ _ _ _ _ _ _ ->
           pre_scan_fn_decls(rest, register_type_decl_raw(decl, alias_env, env), alias_env)
       # A record's fields are in scope throughout its module (spec §7).
-      | ast.RecordDecl _ _ _ _ _ _ _ ->
+      | ast.RecordDecl _ _ _ _ _ _ _ _ ->
           pre_scan_fn_decls(rest, register_record_decl(decl, alias_env, env), alias_env)
       # Not here: both are registered at their module's start (group_plan,
       # typecheck_modules), or an instance would reach the modules checked before it.
@@ -11956,7 +11956,7 @@ fn placement(item: (Int, ast.Decl)) -> Placement =
   | (_, ast.EffectDecl _ _ _) -> AtModuleStart
   | (_, ast.ExternFnDecl _ _ _ _ _ _ _) -> AtModuleStart
   | (_, ast.TypeDecl _ _ _ _ _ _ _) -> AtModuleStart
-  | (_, ast.RecordDecl _ _ _ _ _ _ _) -> AtModuleStart
+  | (_, ast.RecordDecl _ _ _ _ _ _ _ _) -> AtModuleStart
   | (_, ast.LetDecl _ _ _ _) -> InSegment
   | (_, ast.AliasDecl _ _ _ _) -> AtModuleStart
   | (_, ast.WrapDecl _ _ _ _ _ _ _) -> AtModuleStart
@@ -12794,7 +12794,7 @@ fn typecheck_decl(
   # module's start, and one registered again here would change nothing.
   | ast.TypeDecl _ _ _ _ _ _ _ -> TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
   | ast.WrapDecl _ _ _ _ _ _ _ -> TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
-  | ast.RecordDecl _ _ _ _ _ _ _ -> TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
   | ast.FnDecl name _ _ _ _ _ _ decl_pos ->
       # Unreachable. typecheck_group routes EVERY FnDecl through typecheck_fn_group,
       # which is the single implementation of infer-then-commit. This arm exists

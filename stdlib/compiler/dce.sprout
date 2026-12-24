@@ -150,7 +150,7 @@ fn refs_instance_methods(ms: List typed_ast.TypedInstanceMethod, acc: Set String
 fn refs_passthrough(d: ast.Decl, acc: Set String) -> Set String =
   match d with
   | ast.TypeDecl _ _ _ _ _ _ _ -> acc
-  | ast.RecordDecl _ _ _ _ _ _ _ -> acc
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> acc
   | ast.ClassDecl _ _ _ _ _ -> acc
   | ast.EffectDecl _ _ _ -> acc
   | ast.AliasDecl _ _ _ _ -> acc

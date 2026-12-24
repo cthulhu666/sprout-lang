@@ -1,0 +1,8 @@
+module main
+
+# By value means the extern type itself, not a `wrap` of it.
+extern type V2 = (x: Int, y: Int)
+
+extern fn length2(v: V2) -> Int
+
+fn main() -> Unit !{IO} = print("ok")

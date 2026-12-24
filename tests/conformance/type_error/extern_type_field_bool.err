@@ -1,0 +1,1 @@
+field `on` of extern type `Flags` has type `Bool`, which C cannot hold; use `U8`

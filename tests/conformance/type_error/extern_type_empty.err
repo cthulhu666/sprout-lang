@@ -1,0 +1,1 @@
+extern type `Nothing` has no fields; C has no empty struct

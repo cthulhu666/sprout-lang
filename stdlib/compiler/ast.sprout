@@ -521,7 +521,7 @@ fn elab_decl(d: Decl) -> Decl =
   | InstanceDecl head ctx bounds methods pos -> InstanceDecl(head, ctx, bounds, list_map(elab_impl, methods), pos)
   | ExternFnDecl _ _ _ _ _ _ _ -> d
   | TypeDecl _ _ _ _ _ _ _ -> d
-  | RecordDecl _ _ _ _ _ _ _ -> d
+  | RecordDecl _ _ _ _ _ _ _ _ -> d
   | ClassDecl _ _ _ _ _ -> d
   | AliasDecl _ _ _ _ -> d
   | WrapDecl _ _ _ _ _ _ _ -> d
@@ -643,7 +643,7 @@ export type InstanceMethodImpl (..) =
 # FnDecl name params return_type effects constraints linear_bounds body pos
 # ExternFnDecl name params return_type effects linear_bounds visibility pos
 # TypeDecl name type_params constructors deriving_classes multiplicity representation pos
-# RecordDecl name type_params fields deriving_classes multiplicity representation pos
+# RecordDecl name type_params fields deriving_classes multiplicity representation layout pos
 # LetDecl name body type_annotation pos
 # ClassDecl name type_params methods superclasses pos
 # InstanceDecl constraint instance_constraints linear_bounds methods pos
@@ -713,6 +713,13 @@ export type Representation (..) =
   | Published  # `export` + `(..)`, or any prelude type (a sealed one too: its constructor is private, the check still applies)
   | Abstract  # no marker — representation is private to the declaring module
 
+# How a record's fields lie in memory. `type T = (...)` is `SproutLayout`: the compiler owns it.
+# `extern type T = (...)` is `CLayout`: each field at the next multiple of its alignment, as C
+# does (docs/c-structs-v0.md §4.1, `c_layout`). Both are records everywhere else.
+export type Layout (..) =
+  | SproutLayout
+  | CLayout
+
 # Whether an `extern fn` is reachable outside its declaring module: `export extern fn`
 # is `Exported`, a bare `extern fn` is `Private`. Spec-v0 §"Externs are outside the
 # module system"; the prelude's externs follow the same rule.
@@ -724,7 +731,7 @@ export type Decl (..) =
   | FnDecl String (List Param) (Maybe TypeExpr) (Maybe (List String)) (List TypeConstraint) (List String) Expr source.SourcePos
   | ExternFnDecl String (List Param) (Maybe TypeExpr) (Maybe (List String)) (List String) Visibility source.SourcePos
   | TypeDecl String (List String) (List TypeConstructor) (List String) Multiplicity Representation source.SourcePos
-  | RecordDecl String (List String) (List RecordFieldDecl) (List String) Multiplicity Representation source.SourcePos
+  | RecordDecl String (List String) (List RecordFieldDecl) (List String) Multiplicity Representation Layout source.SourcePos
   | LetDecl String Expr (Maybe TypeExpr) source.SourcePos
   | ClassDecl String (List String) (List ClassMethodSig) (List TypeConstraint) source.SourcePos
   | InstanceDecl TypeConstraint (List TypeConstraint) (List String) (List InstanceMethodImpl) source.SourcePos
@@ -740,7 +747,7 @@ export fn decl_pos(d: Decl) -> source.SourcePos =
   | FnDecl _ _ _ _ _ _ _ p -> p
   | ExternFnDecl _ _ _ _ _ _ p -> p
   | TypeDecl _ _ _ _ _ _ p -> p
-  | RecordDecl _ _ _ _ _ _ p -> p
+  | RecordDecl _ _ _ _ _ _ _ p -> p
   | LetDecl _ _ _ p -> p
   | ClassDecl _ _ _ _ p -> p
   | InstanceDecl _ _ _ _ p -> p
@@ -805,7 +812,7 @@ fn method_value_scopes(methods: List ClassMethodSig) -> List (String, NameScope)
 export fn decl_type_names(d: Decl) -> List String =
   match d with
   | TypeDecl name _ _ _ _ _ _ -> [name]
-  | RecordDecl name _ _ _ _ _ _ -> [name]
+  | RecordDecl name _ _ _ _ _ _ _ -> [name]
   | ClassDecl name _ _ _ _ -> [name]
   | EffectDecl name _ _ -> [name]
   | AliasDecl name _ _ _ -> [name]
@@ -1017,7 +1024,7 @@ fn expand_decl(table: Dict String AliasHead, d: Decl) -> Decl =
                    list_map(\m -> expand_impl(table, m), methods), pos)
   | ExternFnDecl _ _ _ _ _ _ _ -> d
   | TypeDecl _ _ _ _ _ _ _ -> d
-  | RecordDecl _ _ _ _ _ _ _ -> d
+  | RecordDecl _ _ _ _ _ _ _ _ -> d
   | LetDecl _ _ _ _ -> d
   | AliasDecl _ _ _ _ -> d
   | WrapDecl _ _ _ _ _ _ _ -> d

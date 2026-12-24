@@ -81,8 +81,9 @@ let heap_other: Repr = ReprHeap("")
 # table lacks is not transparent.
 export type alias TransparentTable = Dict String Repr
 
-# A declaration's type parameters and right-hand side.
-type Def = (params: List String, rhs: ast.TypeExpr)
+# A declaration's type parameters and right-hand side; `is_wrap` tells a `wrap` from a `type alias`,
+# and `is_linear` a linear `wrap`.
+export type Def (..) = (params: List String, rhs: ast.TypeExpr, is_wrap: Bool, is_linear: Bool)
 
 # The table for a program's declarations: every `wrap` and `type alias`.
 export fn transparent_table(decls: List typed_ast.TypedDecl) -> TransparentTable =
@@ -96,11 +97,79 @@ fn entry_repr(defs: Dict String Def, entry: (String, Def)) -> (String, Repr) =
 
 fn def_entry(d: typed_ast.TypedDecl) -> Maybe (String, Def) =
   match d with
-  | typed_ast.TPassThrough (ast.WrapDecl name params inner _ _ _ _) ->
-      Just((name, Def(params = params, rhs = inner)))
-  | typed_ast.TPassThrough (ast.AliasDecl name params rhs _) ->
-      Just((name, Def(params = params, rhs = rhs)))
+  | typed_ast.TPassThrough inner -> ast_def_entry(inner)
   | _ -> Nothing
+
+fn ast_def_entry(d: ast.Decl) -> Maybe (String, Def) =
+  match d with
+  | ast.WrapDecl name params inner _ mult _ _ ->
+      Just((name, Def(params = params, rhs = inner, is_wrap = true, is_linear = is_linear_mult(mult))))
+  | ast.AliasDecl name params rhs _ ->
+      Just((name, Def(params = params, rhs = rhs, is_wrap = false, is_linear = false)))
+  | _ -> Nothing
+
+fn is_linear_mult(m: ast.Multiplicity) -> Bool =
+  match m with
+  | ast.Linear -> true
+  | ast.Unrestricted -> false
+
+# Every `wrap` and `type alias` among `decls`, by declared name.
+export fn def_table(decls: List ast.Decl) -> Dict String Def =
+  dict_from_list(list_filter_map(ast_def_entry, decls))
+
+# --- Resolution to a C terminus (docs/c-structs-v0.md §4.7) ---
+
+# Where a type ends once every `wrap` and `type alias` is followed, with a parameter replaced by
+# its argument: the head name and arguments, the first `wrap` passed and the first linear one.
+# Resolution stops at a C scalar, at `Ptr` and at a name no `wrap` or alias declares, an `extern
+# type` among them.
+export type Terminus (..) = (head: String, args: List ast.TypeExpr, via_wrap: Maybe String,
+                             via_linear: Maybe String)
+
+# Nothing when `te` has no head (a tuple, a function), when an alias or `wrap` is applied to too few
+# arguments, or on a cycle.
+export fn c_terminus(defs: Dict String Def, te: ast.TypeExpr) -> Maybe Terminus =
+  terminus_from(defs, te, Nil, Nothing, Nothing)
+
+fn terminus_from(defs: Dict String Def, te: ast.TypeExpr, visited: List String, wrapped: Maybe String,
+                 linear_wrap: Maybe String) -> Maybe Terminus =
+  let Just(head, args) = expr_spine(te, Nil) else Nothing
+  in
+    if is_c_scalar_name(head) || head == "stdlib.foreign.Ptr"
+    then Just(Terminus(head = head, args = args, via_wrap = wrapped, via_linear = linear_wrap))
+    else
+      match dict_get(head, defs) with
+      | Nothing -> Just (Terminus(head = head, args = args, via_wrap = wrapped, via_linear = linear_wrap))
+      | Just d ->
+          let Just next = expand_def(d, args) else Nothing
+          in
+            if list_member(head, visited) then Nothing
+            else terminus_from(defs, next, Cons(head, visited),
+                               if d.is_wrap then first_just(wrapped, head) else wrapped,
+                               if d.is_linear then first_just(linear_wrap, head) else linear_wrap)
+
+fn first_just(seen: Maybe String, name: String) -> Maybe String =
+  match seen with
+  | Just _ -> seen
+  | Nothing -> Just(name)
+
+# The right-hand side with its parameters bound to `args`, surplus arguments applied to it.
+fn expand_def(d: Def, args: List ast.TypeExpr) -> Maybe ast.TypeExpr =
+  match bind_def_params(d.params, args, dict_empty()) with
+  | Nothing -> Nothing
+  | Just (sub, extra) -> Just(apply_type_args(ast.subst_type_expr(sub, d.rhs), extra))
+
+fn bind_def_params(params: List String, args: List ast.TypeExpr, acc: Dict String ast.TypeExpr) ->
+    Maybe(Dict String ast.TypeExpr, List ast.TypeExpr) =
+  match (params, args) with
+  | ([], _) -> Just((acc, args))
+  | ([p | prest], [a | arest]) -> bind_def_params(prest, arest, dict_set(p, a, acc))
+  | ([_ | _], []) -> Nothing
+
+fn apply_type_args(base: ast.TypeExpr, args: List ast.TypeExpr) -> ast.TypeExpr =
+  match args with
+  | [] -> base
+  | [a | rest] -> apply_type_args(ast.TypeApply(base, a), rest)
 
 # What `name` stands for.  `visited` holds the declarations being resolved: a cycle is heap.
 fn def_repr(defs: Dict String Def, name: String, visited: List String) -> Repr =

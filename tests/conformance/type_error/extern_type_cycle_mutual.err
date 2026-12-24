@@ -1,0 +1,1 @@
+extern type `A` contains itself through field `b`; a C struct cannot contain itself

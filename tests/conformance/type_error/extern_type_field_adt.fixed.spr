@@ -1,0 +1,10 @@
+module main
+
+# A user type is a heap value too, so the field gets the same hint as `String`.
+import stdlib.foreign (Ptr, Const)
+
+type Shape = | Circle | Square
+
+extern type Holder = (shape: Ptr Const Unit, count: Int)
+
+fn main() -> Unit !{IO} = print("ok")

@@ -812,7 +812,7 @@ fn linear_ctors_of(d: ast.Decl) -> List String =
       match ast.ctors_multiplicity(mult, ctors) with
       | ast.Linear -> ctor_arm_names(ctors)
       | ast.Unrestricted -> Nil
-  | ast.RecordDecl name _ _ _ ast.Linear _ _ -> [name]
+  | ast.RecordDecl name _ _ _ ast.Linear _ _ _ -> [name]
   | ast.WrapDecl name _ _ _ ast.Linear _ _ -> [name]
   | _ -> Nil
 
@@ -1344,7 +1344,7 @@ fn any_name_in(names: List String, allowed: List String) -> Bool =
 fn decl_declared_type_name(d: ast.Decl) -> String =
   match d with
   | ast.TypeDecl n _ _ _ _ _ _ -> n
-  | ast.RecordDecl n _ _ _ _ _ _ -> n
+  | ast.RecordDecl n _ _ _ _ _ _ _ -> n
   | ast.AliasDecl n _ _ _ -> n
   | ast.WrapDecl n _ _ _ _ _ _ -> n
   | ast.FnDecl _ _ _ _ _ _ _ _ -> ""

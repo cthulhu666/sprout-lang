@@ -1038,7 +1038,7 @@ fn add_decl_to_symbols(mod_name: String, exported: List String, ctor_types: List
       add_scoped_values(mod_name, exported, decl, acc)
   | ast.TypeDecl name _ ctors _ _ _ _ ->
       add_type_to_symbols(mod_name, name, ctors, exported, ctor_types, acc)
-  | ast.RecordDecl name _ _ _ _ _ _ ->
+  | ast.RecordDecl name _ _ _ _ _ _ _ ->
       add_record_to_symbols(mod_name, name, str_list_member(name, exported),
         str_list_member(name, ctor_types), acc)
   | ast.ClassDecl name _ methods _ _ ->
@@ -1343,7 +1343,7 @@ fn defines_type(d: ast.Decl) -> Bool =
   match d with
   | ast.AliasDecl _ _ _ _ -> true
   | ast.TypeDecl _ _ _ _ _ _ _ -> true
-  | ast.RecordDecl _ _ _ _ _ _ _ -> true
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> true
   | ast.WrapDecl _ _ _ _ _ _ _ -> true
   | ast.FnDecl _ _ _ _ _ _ _ _ -> false
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> false
@@ -1356,7 +1356,7 @@ fn add_type_bodies(ctx: ResolveCtx, acc: Dict String (List ast.TypeExpr), d: ast
   match d with
   | ast.AliasDecl name _ rhs _ -> add_type_body(ctx, name, [rhs], acc)
   | ast.TypeDecl name _ ctors _ _ _ _ -> add_type_body(ctx, name, list_flat_map(ctor_field_types, ctors), acc)
-  | ast.RecordDecl name _ fields _ _ _ _ -> add_type_body(ctx, name, list_map(record_field_type, fields), acc)
+  | ast.RecordDecl name _ fields _ _ _ _ _ -> add_type_body(ctx, name, list_map(record_field_type, fields), acc)
   | ast.WrapDecl name _ inner _ _ _ _ -> add_type_body(ctx, name, [inner], acc)
   | ast.FnDecl _ _ _ _ _ _ _ _ -> acc
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> acc
@@ -1518,7 +1518,7 @@ fn fn_or_let_name(d: ast.Decl) -> List String =
   | ast.LetDecl name _ _ _ -> [name]
   | ast.ExternFnDecl _ _ _ _ _ _ _ -> []
   | ast.TypeDecl _ _ _ _ _ _ _ -> []
-  | ast.RecordDecl _ _ _ _ _ _ _ -> []
+  | ast.RecordDecl _ _ _ _ _ _ _ _ -> []
   | ast.ClassDecl _ _ _ _ _ -> []
   | ast.EffectDecl _ _ _ -> []
   | ast.InstanceDecl _ _ _ _ _ -> []
@@ -1538,7 +1538,7 @@ fn add_sealed_ctors(open_types: List String, acc: Dict String String, d: ast.Dec
   | ast.TypeDecl name _ ctors _ _ _ _ ->
       if str_list_member(name, open_types) then acc
       else fold(\ (found, c) -> dict_set(ctor_decl_name(c), name, found), acc, ctors)
-  | ast.RecordDecl name _ _ _ _ _ _ -> seal_own_name(open_types, name, acc)
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> seal_own_name(open_types, name, acc)
   | ast.WrapDecl name _ _ _ _ _ _ -> seal_own_name(open_types, name, acc)
   | ast.FnDecl _ _ _ _ _ _ _ _ -> acc
   | ast.LetDecl _ _ _ _ -> acc
@@ -2452,7 +2452,7 @@ fn qualify_decl(ctx: ResolveCtx, decl: ast.Decl) -> ast.Decl =
         mult,
         repr,
         pos)
-  | ast.RecordDecl name type_params fields deriving_classes mult repr pos ->
+  | ast.RecordDecl name type_params fields deriving_classes mult repr layout pos ->
       ast.RecordDecl(
         dict_get_or_default(name, ctx.type_locals, name),
         type_params,
@@ -2460,6 +2460,7 @@ fn qualify_decl(ctx: ResolveCtx, decl: ast.Decl) -> ast.Decl =
         deriving_classes,
         mult,
         repr,
+        layout,
         pos)
   | ast.LetDecl name body anno pos ->
       ast.LetDecl(
@@ -2562,8 +2563,8 @@ fn publish_if_marked(published: PublishedTypes, decl: ast.Decl) -> ast.Decl =
   match decl with
   | ast.TypeDecl name type_params ctors deriving_classes mult _ pos ->
       ast.TypeDecl(name, type_params, ctors, deriving_classes, mult, representation_of(published, name), pos)
-  | ast.RecordDecl name type_params fields deriving_classes mult _ pos ->
-      ast.RecordDecl(name, type_params, fields, deriving_classes, mult, representation_of(published, name), pos)
+  | ast.RecordDecl name type_params fields deriving_classes mult _ layout pos ->
+      ast.RecordDecl(name, type_params, fields, deriving_classes, mult, representation_of(published, name), layout, pos)
   | ast.WrapDecl name type_params inner deriving_classes mult _ pos ->
       ast.WrapDecl(name, type_params, inner, deriving_classes, mult, representation_of(published, name), pos)
   | ast.FnDecl _ _ _ _ _ _ _ _ -> decl
@@ -2625,7 +2626,7 @@ fn type_name_starts_lower(name: String) -> Bool =
 fn add_declared_type_name(decl: ast.Decl, acc: Dict String String) -> Dict String String =
   match decl with
   | ast.TypeDecl name _ _ _ _ _ _ -> dict_set(name, name, acc)
-  | ast.RecordDecl name _ _ _ _ _ _ -> dict_set(name, name, acc)
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> dict_set(name, name, acc)
   | ast.AliasDecl name _ _ _ -> dict_set(name, name, acc)
   | ast.WrapDecl name _ _ _ _ _ _ -> dict_set(name, name, acc)
   # Classes share the namespace: a constraint's head and an `any C` existential
@@ -2855,7 +2856,7 @@ fn decl_display_name(decl: ast.Decl) -> String =
   | ast.FnDecl name _ _ _ _ _ _ _ -> name
   | ast.ExternFnDecl name _ _ _ _ _ _ -> name
   | ast.TypeDecl name _ _ _ _ _ _ -> name
-  | ast.RecordDecl name _ _ _ _ _ _ -> name
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> name
   | ast.AliasDecl name _ _ _ -> name
   | ast.WrapDecl name _ _ _ _ _ _ -> name
   | ast.ClassDecl name _ _ _ _ -> name
@@ -2873,7 +2874,7 @@ fn unresolved_in_decl(decl: ast.Decl, declared: Dict String String) -> Maybe Str
       | Nothing -> unresolved_in_expr(body, declared)
   | ast.ExternFnDecl _ params ret effects _ _ _ -> unresolved_in_signature(params, ret, effects, Nil, declared)
   | ast.TypeDecl _ _ ctors _ _ _ _ -> unresolved_in_ctors(ctors, declared)
-  | ast.RecordDecl _ _ fields _ _ _ _ -> unresolved_in_record_fields(fields, declared)
+  | ast.RecordDecl _ _ fields _ _ _ _ _ -> unresolved_in_record_fields(fields, declared)
   | ast.AliasDecl _ _ rhs _ -> unresolved_in_type(rhs, declared)
   | ast.WrapDecl _ _ inner _ _ _ _ -> unresolved_in_type(inner, declared)
   | ast.ClassDecl _ _ methods supers _ ->
@@ -3316,7 +3317,7 @@ fn decl_orig_name(decl: ast.Decl) -> String =
   match decl with
   | ast.FnDecl name _ _ _ _ _ _ _ -> name
   | ast.TypeDecl name _ _ _ _ _ _ -> name
-  | ast.RecordDecl name _ _ _ _ _ _ -> name
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> name
   | ast.LetDecl name _ _ _ -> name
   | ast.ClassDecl name _ _ _ _ -> name
   | ast.EffectDecl name _ _ -> name

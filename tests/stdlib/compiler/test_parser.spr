@@ -192,6 +192,29 @@ fn extern_visibility_text(d: ast.Decl) -> String =
   | ast.ExternFnDecl _ _ _ _ _ ast.Private _ -> "private"
   | _ -> "other"
 
+# The first decl as a record: `<layout>:<field names>`, or "other". Asserts the Layout the
+# parser STORED (docs/c-structs-v0.md §4.1), not merely that `extern type` parsed.
+fn first_record_shape(src: String) -> String =
+  let Ok toks = lexer.tokenize(src) else "lex-error"
+      Ok prog = parser.parse_program(toks) else "parse-error"
+      ast.Program([d | _]) _ = prog else "no-decl"
+  in record_shape_text(d)
+
+fn record_shape_text(d: ast.Decl) -> String =
+  match d with
+  | ast.RecordDecl _ _ fields _ _ _ layout _ ->
+      layout_tag(layout) ++ ":" ++ string.join(",", list_map(record_field_name, fields))
+  | _ -> "other"
+
+fn layout_tag(l: ast.Layout) -> String =
+  match l with
+  | ast.SproutLayout -> "sprout"
+  | ast.CLayout -> "c"
+
+fn record_field_name(f: ast.RecordFieldDecl) -> String =
+  let ast.RecordFieldDecl name _ = f
+  in name
+
 fn where_text(cs: List ast.TypeConstraint, bounds: List String) -> String =
   `classes=${string.join(",", list_map(constraint_name, cs))} linear=${string.join(",", bounds)}`
 
@@ -285,7 +308,7 @@ fn first_typedecl_is_linear(src: String) -> Bool =
               | [d | _] ->
                   match d with
                   | ast.TypeDecl _ _ _ _ mult _ _ -> mult_is_linear(mult)
-                  | ast.RecordDecl _ _ _ _ mult _ _ -> mult_is_linear(mult)
+                  | ast.RecordDecl _ _ _ _ mult _ _ _ -> mult_is_linear(mult)
                   | ast.WrapDecl _ _ _ _ mult _ _ -> mult_is_linear(mult)
                   | _ -> false
 
@@ -715,6 +738,24 @@ fn main() -> Unit !{IO} =
       first_extern_visibility("extern fn f(x: Int) -> Int"), "private")
     assert_eq(state, "extern visibility: export fn is not an extern",
       first_extern_visibility("export fn f(x: Int) -> Int = x"), "other")
+
+    # `extern type T = (f: A, ...)` is a record with C layout (docs/c-structs-v0.md §4.1).
+    assert_eq(state, "extern type parses to a CLayout record, fields in order",
+      first_record_shape("extern type T = (a: Int, b: U8)"), "c:a,b")
+    assert_eq(state, "an ordinary record stays SproutLayout",
+      first_record_shape("type T = (a: Int)"), "sprout:a")
+    assert_eq(state, "export extern type (..) parses to a CLayout record",
+      first_record_shape("export extern type T (..) = (a: Int, b: U8)"), "c:a,b")
+    assert_eq(state, "extern type may span lines",
+      first_record_shape("extern type T =\n  (a: Int,\n   b: U8)"), "c:a,b")
+    assert_true(state, "extern type with a sum body is a parse error",
+      parse_fails("extern type T = | A | B"))
+    assert_true(state, "extern type with a wrap-style body is a parse error",
+      parse_fails("extern type T = Int"))
+    assert_eq(state, "extern type () parses with no fields (the checker rejects it)",
+      first_record_shape("extern type T = ()"), "c:")
+    assert_eq(state, "extern fn still parses as an extern fn",
+      first_extern_visibility("extern fn f(x: Int) -> Int"), "private")
 
     # Constructor vs variable patterns: the last dotted component decides.
     assert_eq(state, "pattern: bare upper is a ctor", arm_kind("Foo"), "ctor")

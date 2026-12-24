@@ -1,0 +1,1 @@
+extern type `Token` is linear; C copies a struct, so it cannot be linear

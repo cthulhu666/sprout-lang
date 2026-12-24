@@ -1,0 +1,7 @@
+module main
+
+# A cycle through two nested extern types.
+extern type A = (x: Int, b: B)
+extern type B = (y: Int, a: A)
+
+fn main() -> Unit !{IO} = print("ok")

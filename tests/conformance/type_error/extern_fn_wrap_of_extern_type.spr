@@ -1,0 +1,10 @@
+module main
+
+# By value means the extern type itself, not a `wrap` of it.
+extern type V2 = (x: Int, y: Int)
+wrap Vec2 = V2
+
+extern fn length2(v: Vec2) -> Int
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

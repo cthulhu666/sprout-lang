@@ -1,0 +1,112 @@
+module main
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.ast as ast
+import stdlib.compiler.source as source
+import stdlib.string as string
+
+# C layout of an `extern type` (docs/c-structs-v0.md §4.2): each field at the next multiple of
+# its alignment, size rounded up to the largest field alignment. The declarations are built by
+# hand with the canonical names the bundler gives them (`stdlib.foreign.U8`, `$entry.T`).
+
+fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn foreign(n: String) -> ast.TypeExpr = ast.TypeName("stdlib.foreign." ++ n)
+
+fn ty(n: String) -> ast.TypeExpr = ast.TypeName(n)
+
+# The `wrap U8 = Int` family of stdlib.foreign, and F32 over Double.
+fn foreign_wrap(n: String, inner: String) -> ast.Decl =
+  ast.WrapDecl("stdlib.foreign." ++ n, Nil, ast.TypeName(inner), Nil, ast.Unrestricted, ast.Published, no_pos())
+
+fn foreign_decls() -> List ast.Decl =
+  [foreign_wrap("U8", "Int"), foreign_wrap("U16", "Int"), foreign_wrap("U32", "Int"),
+   foreign_wrap("I8", "Int"), foreign_wrap("I16", "Int"), foreign_wrap("I32", "Int"),
+   foreign_wrap("F32", "Double")]
+
+fn field(name: String, t: ast.TypeExpr) -> ast.RecordFieldDecl = ast.RecordFieldDecl(name, t)
+
+fn extern_type(name: String, fields: List ast.RecordFieldDecl) -> ast.Decl =
+  ast.RecordDecl(name, Nil, fields, Nil, ast.Unrestricted, ast.Abstract, ast.CLayout, no_pos())
+
+fn layout(extra: List ast.Decl, name: String) -> Maybe c_layout.CStructLayout =
+  c_layout.layout_of(foreign_decls() ++ extra, name)
+
+fn shape(extra: List ast.Decl, name: String) -> String =
+  match layout(extra, name) with
+  | Nothing -> "none"
+  | Just l -> `size=${l.size} align=${l.align} offsets=${offsets_text(l.offsets)}`
+
+fn offsets_text(offsets: List (String, Int)) -> String =
+  string.join(",", list_map(offset_text, offsets))
+
+fn offset_text(entry: (String, Int)) -> String =
+  let (n, o) = entry
+  in n ++ "@" ++ int_to_string(o)
+
+fn main() -> Unit !{IO} =
+  run_suite("c_layout", [
+    check_eq("(a: U8, b: Int) pads b to 8",
+      shape([extern_type("T", [field("a", foreign("U8")), field("b", ty("Int"))])], "T"),
+      "size=16 align=8 offsets=a@0,b@8"),
+    check_eq("(a: U8, b: U16, c: U8) packs to 0, 2, 4 and rounds to 6",
+      shape([extern_type("T", [field("a", foreign("U8")), field("b", foreign("U16")),
+                               field("c", foreign("U8"))])], "T"),
+      "size=6 align=2 offsets=a@0,b@2,c@4"),
+    check_eq("(id: Int) is 8/8",
+      shape([extern_type("T", [field("id", ty("Int"))])], "T"),
+      "size=8 align=8 offsets=id@0"),
+    check_eq("(x: F32, y: F32) is 8/4",
+      shape([extern_type("T", [field("x", foreign("F32")), field("y", foreign("F32"))])], "T"),
+      "size=8 align=4 offsets=x@0,y@4"),
+    check_eq("(d: Double, c: U8) rounds 9 up to 16",
+      shape([extern_type("T", [field("d", ty("Double")), field("c", foreign("U8"))])], "T"),
+      "size=16 align=8 offsets=d@0,c@8"),
+    check_eq("(a: I8, b: I16, c: I32, d: U32) fills 12 bytes at align 4",
+      shape([extern_type("T", [field("a", foreign("I8")), field("b", foreign("I16")),
+                               field("c", foreign("I32")), field("d", foreign("U32"))])], "T"),
+      "size=12 align=4 offsets=a@0,b@2,c@4,d@8"),
+    check_eq("a Ptr field is 8 bytes, whatever its arguments",
+      shape([ast.WrapDecl("stdlib.foreign.Ptr", ["m", "a"], ty("Int"), Nil, ast.Unrestricted,
+                          ast.Published, no_pos()),
+             extern_type("T", [field("c", foreign("U8")),
+                               field("p", ast.TypeApply(ast.TypeApply(foreign("Ptr"),
+                                 foreign("Const")), foreign("U8")))])], "T"),
+      "size=16 align=8 offsets=c@0,p@8"),
+    check_eq("a nested extern type takes its own layout: Inner is 8/4",
+      shape([extern_type("Inner", [field("a", foreign("I32")), field("b", foreign("U8"))])],
+            "Inner"),
+      "size=8 align=4 offsets=a@0,b@4"),
+    check_eq("(x: U8, s: Inner) puts s at Inner's alignment",
+      shape([extern_type("Inner", [field("a", foreign("I32")), field("b", foreign("U8"))]),
+             extern_type("Outer", [field("x", foreign("U8")), field("s", ty("Inner"))])], "Outer"),
+      "size=12 align=4 offsets=x@0,s@4"),
+    check_eq("a field through a type alias has the scalar's layout",
+      shape([ast.AliasDecl("Color", Nil, foreign("U32"), no_pos()),
+             extern_type("T", [field("tag", foreign("U8")), field("c", ty("Color"))])], "T"),
+      "size=8 align=4 offsets=tag@0,c@4"),
+    check_eq("a field through a user wrap has the scalar's layout",
+      shape([ast.WrapDecl("Level", Nil, foreign("U8"), Nil, ast.Unrestricted, ast.Abstract, no_pos()),
+             extern_type("T", [field("n", foreign("U16")), field("l", ty("Level"))])], "T"),
+      "size=4 align=2 offsets=n@0,l@2"),
+    check_eq("a name that is no extern type has no layout",
+      shape([ast.RecordDecl("Plain", Nil, [field("a", ty("Int"))], Nil, ast.Unrestricted,
+                            ast.Abstract, ast.SproutLayout, no_pos())], "Plain"),
+      "none"),
+    check_eq("an unknown name has no layout", shape(Nil, "Missing"), "none"),
+
+    # Rejections carry the declaration's position and name the field.
+    check_eq("a String field is rejected with the Ptr hint",
+      first_error([extern_type("T", [field("s", ty("String"))])]),
+      "field `s` of extern type `T` has type `String`, which C cannot hold; use `Ptr`"),
+    check_eq("a self-cycle is rejected",
+      first_error([extern_type("N", [field("v", ty("Int")), field("next", ty("N"))])]),
+      "extern type `N` contains itself through field `next`; a C struct cannot contain itself"),
+    check_true("a well-formed extern type is accepted",
+      first_error([extern_type("T", [field("a", foreign("U8"))])]) == "")
+  ])
+
+fn first_error(extra: List ast.Decl) -> String =
+  match c_layout.check_decls(foreign_decls() ++ extra) with
+  | Nothing -> ""
+  | Just (_, msg) -> msg

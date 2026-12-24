@@ -1,0 +1,6 @@
+module main
+
+# A `Char` is an immediate codepoint, but C's `char` is not that. Say `U32`.
+extern type Glyph = (c: Char)
+
+fn main() -> Unit !{IO} = print("ok")

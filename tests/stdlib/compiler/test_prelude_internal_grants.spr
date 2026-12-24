@@ -26,7 +26,7 @@ import testsupport.envvar as envvar
 fn sealed_type_name(open_types: List String, d: ast.Decl) -> List String =
   match d with
   | ast.TypeDecl name _ _ _ _ _ _ -> if list_member(name, open_types) then Nil else [name]
-  | ast.RecordDecl name _ _ _ _ _ _ -> if list_member(name, open_types) then Nil else [name]
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> if list_member(name, open_types) then Nil else [name]
   | ast.WrapDecl name _ _ _ _ _ _ -> if list_member(name, open_types) then Nil else [name]
   | _ -> Nil
 

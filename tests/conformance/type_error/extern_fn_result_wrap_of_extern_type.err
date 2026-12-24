@@ -1,0 +1,1 @@
+extern fn `make2` returns `Vec2`, a wrap of extern type `V2`; return `V2` itself
