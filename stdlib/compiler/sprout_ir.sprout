@@ -489,6 +489,20 @@ export type IROp (..) =
   # IRMemSet <result> <length> <byte> <ptr> — write the low 8 bits of <byte> to max(<length>, 0)
   # bytes at the SSA i64 address <ptr>. Otherwise as IRMemMove.
   | IRMemSet String String String String
+  # IRCSlot <slot> <size> <align> — a zero-filled stack slot of <size> bytes aligned to <align>;
+  # <slot> is its address as an i64 SSA. Scalar: ir_rooting never roots it. Non-allocating, never
+  # triggers GC. The memory is one `alloca` per activation, hoisted to the entry block by lowering
+  # (docs/c-structs-v0.md §4.6); the op itself re-zeroes it each time it runs. Only a struct
+  # extern's shim emits it (docs/c-structs-v0.md §4.5); ir_lowering.slot_extent sizes it.
+  | IRCSlot String Int Int
+  # IRCCall <result> <kind> <fn-name> <args> <ret-slot> — a call of the struct extern <fn-name>.
+  # Where the extern takes a struct by value, the arg is the i64 address of a slot holding its
+  # bytes; elsewhere it is the ordinary i64 value, converted as for IRCall. <ret-slot> is the slot
+  # that receives a struct result, or "" when the result is not a struct. <kind> is the result's
+  # IRType, as for IRCall; for a struct result <result> is bound to 0 and <kind> is a scalar.
+  # A GC trigger like any extern call. Only a shim emits it, never a plain call site: lowering
+  # rejects an IRCall of a struct extern and an IRCCall of any other (ir_lowering.struct_call_error).
+  | IRCCall String IRType String (List String) String
   # IRKeepAlive <owner> — a use of <owner> that emits no code and defines nothing. It keeps the
   # owner rooted up to this point, so a raw address read from it stays valid. Emitted only by the
   # `unsafe_lend_bytes` intrinsic, after its closure call (docs/foreign-memory-v0.md §4.5).
@@ -706,6 +720,8 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRStore _ _ _ _ _ -> Nothing
   | IRMemMove _ _ _ _ -> Nothing
   | IRMemSet _ _ _ _ -> Nothing
+  | IRCSlot _ _ _ -> Nothing
+  | IRCCall _ _ fname _ _ -> Just(fname)
   | IRKeepAlive _ -> Nothing
   | IRVecNoscan _ -> Nothing
   | IRAbortMatch -> Nothing
@@ -985,6 +1001,10 @@ export fn print_op(op: IROp) -> String =
       "    " ++ r ++ " = store " ++ print_mem_chunk(c) ++ " " ++ a ++ ", " ++ off ++ ", " ++ v
   | IRMemMove r n s d -> "    " ++ r ++ " = mem_move " ++ n ++ ", " ++ s ++ ", " ++ d
   | IRMemSet r n b p -> "    " ++ r ++ " = mem_set " ++ n ++ ", " ++ b ++ ", " ++ p
+  | IRCSlot s size align -> "    " ++ s ++ " = c_slot " ++ int_to_string(size) ++ ", " ++ int_to_string(align)
+  | IRCCall r _kind fname args ret_slot ->
+      "    " ++ r ++ " = c_call @" ++ fname ++ "(" ++ print_call_args(args) ++ ")"
+        ++ (if ret_slot == "" then "" else " -> " ++ ret_slot)
   | IRKeepAlive x -> "    keep_alive " ++ x
   | IRVecNoscan v ->
       "    vec_noscan " ++ v

@@ -1,0 +1,384 @@
+module main
+import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.c_abi as c_abi
+import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.target as target
+import testsupport.ir_verify (clang_verifies_ir)
+import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
+
+# Stage 3A of docs/c-structs-v0.md: lowering of IRCSlot and IRCCall (§4.6), the slot size rule
+# (§4.5, premise 3) and lowering's two rejections (§4.5, premise 1). Functions are built by hand,
+# as the shim of stage 3B will build them: slots, stores, one IRCCall, loads of the result slot.
+
+fn has(text: String, needle: String) -> Bool = string.contains(needle, text)
+
+fn lines(ls: List String) -> String = string.join("\n", ls)
+
+fn ll(n: Int) -> sprout_ir.LlType = sprout_ir.LlInt(n)
+
+fn arg(size: Int, align: Int, p: sprout_ir.StructPass) -> sprout_ir.CClass = sprout_ir.CStructArg(size, align, p)
+
+fn ret(size: Int, align: Int, r: sprout_ir.StructRet) -> sprout_ir.CClass = sprout_ir.CStructRet(size, align, r)
+
+fn abi(params: List sprout_ir.CClass, result: sprout_ir.CClass) -> sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = params, result = result)
+
+# --- slot_extent ---
+
+fn extent(win: Bool, c: sprout_ir.CClass) -> String =
+  match ir_lowering.slot_extent(win, c) with
+  | Just (size, align) -> `${size}/${align}`
+  | Nothing -> "none"
+
+fn split(ts: List sprout_ir.LlType) -> sprout_ir.StructPass = sprout_ir.DirectSplit(ts)
+
+fn direct(t: sprout_ir.LlType) -> sprout_ir.StructRet = sprout_ir.RetDirect(t)
+
+fn lst(ts: List sprout_ir.LlType) -> sprout_ir.LlType = sprout_ir.LlStruct(ts)
+
+fn arr(n: Int, t: sprout_ir.LlType) -> sprout_ir.LlType = sprout_ir.LlArray(n, t)
+
+# --- Shapes the classifier sees, to check the extent against what it hands out ---
+
+fn leaf(o: Int, k: c_layout.LeafKind) -> c_layout.CLeaf = c_layout.CLeaf(offset = o, kind = k)
+
+fn st(size: Int, align: Int, leaves: List c_layout.CLeaf) -> c_abi.Shape =
+  c_abi.ShStruct(c_layout.CStructShape(size = size, align = align, leaves = leaves))
+
+let int_int_int: c_abi.Shape =
+  st(12, 4, [leaf(0, c_layout.LeafInt(4)), leaf(4, c_layout.LeafInt(4)), leaf(8, c_layout.LeafInt(4))])
+
+let three_bytes: c_abi.Shape =
+  st(3, 1, [leaf(0, c_layout.LeafInt(1)), leaf(1, c_layout.LeafInt(1)), leaf(2, c_layout.LeafInt(1))])
+
+let three_floats: c_abi.Shape =
+  st(12, 4, [leaf(0, c_layout.LeafFloat), leaf(4, c_layout.LeafFloat), leaf(8, c_layout.LeafFloat)])
+
+fn abi_for(a: target.Abi, params: List c_abi.Shape, result: c_abi.Shape) -> sprout_ir.ExternAbi =
+  c_abi.classify(a, params, result)
+
+fn first_param(a: sprout_ir.ExternAbi) -> sprout_ir.CClass =
+  match a.params with
+  | [c | _] -> c
+  | [] -> sprout_ir.CVoid
+
+fn is_win_x64(a: target.Abi) -> Bool =
+  match a with
+  | target.WinX64 -> true
+  | _ -> false
+
+# The slot a struct gets as the only parameter, and as the result, for an ABI.
+fn param_slot(a: target.Abi, s: c_abi.Shape) -> String =
+  extent(is_win_x64(a), first_param(abi_for(a, [s], s)))
+
+fn result_slot(a: target.Abi, s: c_abi.Shape) -> String =
+  extent(is_win_x64(a), abi_for(a, Nil, s).result)
+
+# --- One call, as the shim builds it: slots, a store into each argument slot, the call, a load of
+#     the result slot ---
+
+fn probe_fn(args: List String, ret_slot: String, slots: List sprout_ir.IROp) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("g", [("x", scalar())], "i64", [
+    sprout_ir.IRBlock("entry", slots ++ [
+      sprout_ir.IRConst("%z", 0),
+      sprout_ir.IRCCall("%r", scalar(), "probe", args, ret_slot),
+      sprout_ir.IRLoad("%v", if ret_slot == "" then "%p$x" else ret_slot, "%z", sprout_ir.MemSigned(64)),
+      sprout_ir.IRRet("%v")])])
+
+fn slot_for(name: String, c: sprout_ir.CClass) -> sprout_ir.IROp =
+  match ir_lowering.slot_extent(false, c) with
+  | Just (size, align) -> sprout_ir.IRCSlot(name, size, align)
+  | Nothing -> sprout_ir.IRCSlot(name, 0, 0)
+
+fn module_for(a: sprout_ir.ExternAbi, f: sprout_ir.IRFunction) -> String =
+  ir_lowering.lower_program(sprout_ir.IRProgram([f], Nil, Nil, [("probe", a)]))
+
+# One struct parameter (plus `lead`, scalar parameters ahead of it) with a scalar result.
+fn arg_module(pass: sprout_ir.StructPass, size: Int, align: Int) -> String =
+  let c = arg(size, align, pass)
+  in module_for(abi([c], sprout_ir.CI64), probe_fn(["%s"], "", [slot_for("%s", c)]))
+
+# A struct result of `r`, with the scalar parameter ahead of it.
+fn ret_module(size: Int, align: Int, r: sprout_ir.StructRet) -> String =
+  let c = ret(size, align, r)
+  in module_for(abi([sprout_ir.CI64], c), probe_fn(["%p$x"], "%rs", [slot_for("%rs", c)]))
+
+let mixed_class: sprout_ir.CClass = arg(12, 4, split([ll(64), ll(32)]))
+
+# A scalar `i64` first, then a split struct, then a `float` and a `u8`: each scalar converts as for an
+# IRCall.
+fn mixed_module() -> String =
+  module_for(
+    abi([sprout_ir.CI64, mixed_class, sprout_ir.CFloat, sprout_ir.CInt(8, false)], sprout_ir.CI64),
+    probe_fn(["%p$x", "%s", "%p$x", "%p$x"], "", [slot_for("%s", mixed_class)]))
+
+# --- Slots: placement and the op itself ---
+
+let slot_ops: List sprout_ir.IROp =
+  [sprout_ir.IRCSlot("%s", 16, 8), sprout_ir.IRConst("%z", 0),
+   sprout_ir.IRStore("%w", "%s", "%z", "%p$x", sprout_ir.MemUnsigned(64)),
+   sprout_ir.IRCSlot("%s2", 32, 16)]
+
+# A self-TCO entry: the slot allocas must precede its own allocas and the stacksave.
+let tco_fn: sprout_ir.IRFunction =
+  sprout_ir.IRFunction("tco", [("x", scalar())], "i64", [
+    sprout_ir.IRBlock("entry",
+      [sprout_ir.IRTcoEntry([("%x$slot", "i64", "%p$x")], "%sp")] ++ slot_ops ++ [sprout_ir.IRBr("tco_loop")]),
+    sprout_ir.IRBlock("tco_loop", [sprout_ir.IRCSlot("%s3", 8, 8), sprout_ir.IRRet("%s3")])])
+
+fn lowered(f: sprout_ir.IRFunction) -> String =
+  ir_lowering.lower_fn_with_table(f, dict_empty())
+
+let plain_fn: sprout_ir.IRFunction =
+  sprout_ir.IRFunction("h", Nil, "i64", [sprout_ir.IRBlock("entry", [sprout_ir.IRConst("%z", 0), sprout_ir.IRRet("%z")])])
+
+# A function with a mutual tail call gets `noinline` on every call, the IRCCall included.
+let tail_fn: sprout_ir.IRFunction =
+  sprout_ir.IRFunction("tail", [("x", scalar())], "i64", [
+    sprout_ir.IRBlock("entry", [
+      sprout_ir.IRCCall("%r", scalar(), "probe", ["%p$x"], ""),
+      sprout_ir.IRTailCall("%t", "other", ["%r"], "")])])
+
+# --- The two rejections ---
+
+fn caller_of(op: sprout_ir.IROp) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("f", [("a", scalar())], "i64", [sprout_ir.IRBlock("entry", [op, sprout_ir.IRRet("%r")])])
+
+let struct_abi: sprout_ir.ExternAbi = abi([arg(16, 8, split([ll(64), ll(64)]))], sprout_ir.CI64)
+
+let plain_abi: sprout_ir.ExternAbi = abi([sprout_ir.CI64], sprout_ir.CI64)
+
+fn check_call(op: sprout_ir.IROp) -> String =
+  maybe_with_default("none",
+    ir_lowering.struct_call_error(caller_of(op),
+      ir_lowering.extern_abi_table([("probe", struct_abi), ("plain", plain_abi)], set_empty())))
+
+fn main() -> Unit !{IO} =
+  do
+    split_ok <- clang_verifies_ir(arg_module(split([ll(64), ll(32)]), 12, 4))
+    split2_ok <- clang_verifies_ir(arg_module(split([sprout_ir.LlDouble, sprout_ir.LlPtr]), 16, 8))
+    agg_ok <- clang_verifies_ir(arg_module(sprout_ir.DirectAgg(arr(2, ll(64)), false), 12, 4))
+    agg_stack_ok <- clang_verifies_ir(arg_module(sprout_ir.DirectAgg(arr(3, sprout_ir.LlFloat), true), 12, 4))
+    int_ok <- clang_verifies_ir(arg_module(sprout_ir.DirectInt(64), 3, 1))
+    int24_ok <- clang_verifies_ir(arg_module(sprout_ir.DirectInt(24), 3, 1))
+    byval_ok <- clang_verifies_ir(arg_module(sprout_ir.ByVal(32, 8), 32, 8))
+    indirect_ok <- clang_verifies_ir(arg_module(sprout_ir.Indirect, 24, 8))
+    mixed_ok <- clang_verifies_ir(mixed_module())
+    ret_split_ok <- clang_verifies_ir(ret_module(12, 4, direct(lst([ll(64), ll(32)]))))
+    ret_int_ok <- clang_verifies_ir(ret_module(4, 4, direct(ll(32))))
+    ret_arr_ok <- clang_verifies_ir(ret_module(12, 4, direct(arr(2, ll(64)))))
+    ret_hfa_ok <- clang_verifies_ir(ret_module(12, 4, direct(lst([sprout_ir.LlFloat, sprout_ir.LlFloat, sprout_ir.LlFloat]))))
+    ret_sret_ok <- clang_verifies_ir(ret_module(24, 8, sprout_ir.RetSret(24, 8)))
+    tco_ok <- clang_verifies_ir(ir_lowering.lower_program(sprout_ir.IRProgram([tco_fn], Nil, Nil, Nil)))
+    run_suite("cslot_lowering", [
+      # slot_extent: the larger of the struct and what is loaded or stored, aligned to at least 8.
+      check_eq("x86-64 {int,int,int} result is {i64, i32}: 16 bytes for a 12-byte struct",
+               extent(false, ret(12, 4, direct(lst([ll(64), ll(32)])))), "16/8"),
+      check_eq("x86-64 {int,int,int} argument split as i64, i32: 12", extent(false, arg(12, 4, split([ll(64), ll(32)]))), "12/8"),
+      check_eq("a 3-byte AAPCS64 struct passed as DirectInt 64: 8", extent(false, arg(3, 1, sprout_ir.DirectInt(64))), "8/8"),
+      check_eq("a 3-byte SysV struct passed as DirectInt 24: i24 has a 4-byte alloc size",
+               extent(false, arg(3, 1, sprout_ir.DirectInt(24))), "4/8"),
+      check_eq("DirectInt 8 is 1 byte", extent(false, arg(1, 1, sprout_ir.DirectInt(8))), "1/8"),
+      check_eq("DirectInt 16 is 2 bytes", extent(false, arg(2, 2, sprout_ir.DirectInt(16))), "2/8"),
+      check_eq("DirectInt 32 is 4 bytes", extent(false, arg(4, 4, sprout_ir.DirectInt(32))), "4/8"),
+      check_eq("the struct is larger than its coerced int: the struct's size wins",
+               extent(false, arg(12, 4, sprout_ir.DirectInt(32))), "12/8"),
+      check_eq("DirectAgg [2 x i64] for a 12-byte struct is 16",
+               extent(false, arg(12, 4, sprout_ir.DirectAgg(arr(2, ll(64)), false))), "16/8"),
+      check_eq("DirectAgg [3 x float] is 12", extent(false, arg(12, 4, sprout_ir.DirectAgg(arr(3, sprout_ir.LlFloat), true))), "12/8"),
+      check_eq("DirectSplit [double, ptr] is 16", extent(false, arg(16, 8, split([sprout_ir.LlDouble, sprout_ir.LlPtr]))), "16/8"),
+      check_eq("DirectSplit [<2 x float>, float] is 8 + 4",
+               extent(false, arg(12, 4, split([sprout_ir.LlFloat2, sprout_ir.LlFloat]))), "12/8"),
+      check_eq("DirectSplit [i64, i64, i64] is three eightbytes",
+               extent(false, arg(24, 8, split([ll(64), ll(64), ll(64)]))), "24/8"),
+      check_eq("DirectSplit [i16] is 2", extent(false, arg(2, 2, split([ll(16)]))), "2/8"),
+      check_eq("a split's last element is its own size, not a full eightbyte",
+               extent(false, arg(9, 1, split([ll(64), ll(8)]))), "9/8"),
+      check_eq("{float,float,float} result struct is 12", extent(false, ret(12, 4, direct(lst([sprout_ir.LlFloat, sprout_ir.LlFloat, sprout_ir.LlFloat])))), "12/8"),
+      check_eq("{double,double} HFA result is 16",
+               extent(false, ret(16, 8, direct(lst([sprout_ir.LlDouble, sprout_ir.LlDouble])))), "16/8"),
+      check_eq("{ptr, i64} result is 16", extent(false, ret(16, 8, direct(lst([sprout_ir.LlPtr, ll(64)])))), "16/8"),
+      check_eq("{i8, i64} result pads to 16", extent(false, ret(9, 1, direct(lst([ll(8), ll(64)])))), "16/8"),
+      check_eq("{i32, i8} result rounds to its largest alignment: 8",
+               extent(false, ret(5, 4, direct(lst([ll(32), ll(8)])))), "8/8"),
+      check_eq("a {<2 x float>, float} result", extent(false, ret(12, 4, direct(lst([sprout_ir.LlFloat2, sprout_ir.LlFloat])))), "16/8"),
+      check_eq("RetDirect i32 for a 4-byte struct", extent(false, ret(4, 4, direct(ll(32)))), "4/8"),
+      check_eq("RetDirect i24 for a 3-byte struct is 4", extent(false, ret(3, 1, direct(ll(24)))), "4/8"),
+      check_eq("RetDirect [2 x i64] for a 12-byte struct is 16", extent(false, ret(12, 4, direct(arr(2, ll(64))))), "16/8"),
+      check_eq("ByVal is the struct's size", extent(false, arg(32, 8, sprout_ir.ByVal(32, 8))), "32/8"),
+      check_eq("ByVal align 16 raises the slot's", extent(false, arg(32, 16, sprout_ir.ByVal(32, 16))), "32/16"),
+      check_eq("Indirect is the struct's size", extent(false, arg(24, 8, sprout_ir.Indirect)), "24/8"),
+      check_eq("RetSret is the struct's size", extent(false, ret(24, 8, sprout_ir.RetSret(24, 8))), "24/8"),
+      check_eq("a struct aligned to 16 gives a 16-aligned slot", extent(false, arg(32, 16, sprout_ir.Indirect)), "32/16"),
+      check_eq("Windows x64 Indirect is 16-aligned", extent(true, arg(24, 8, sprout_ir.Indirect)), "24/16"),
+      check_eq("Windows x64 RetSret is 16-aligned", extent(true, ret(24, 8, sprout_ir.RetSret(24, 8))), "24/16"),
+      check_eq("Windows x64 DirectInt stays 8-aligned", extent(true, arg(4, 4, sprout_ir.DirectInt(32))), "4/8"),
+      check_eq("Windows x64 RetDirect stays 8-aligned", extent(true, ret(8, 8, direct(ll(64)))), "8/8"),
+      check_eq("a scalar class has no slot", extent(false, sprout_ir.CI64), "none"),
+      check_eq("a void result has no slot", extent(false, sprout_ir.CVoid), "none"),
+      check_eq("a float class has no slot", extent(false, sprout_ir.CFloat), "none"),
+
+      # The extent against the classifier's own output, for the cases the design names.
+      check_eq("SysV {int,int,int} result", result_slot(target.SysvX86_64, int_int_int), "16/8"),
+      check_eq("SysV {int,int,int} argument", param_slot(target.SysvX86_64, int_int_int), "12/8"),
+      check_eq("AAPCS64 {int,int,int} result is [2 x i64]", result_slot(target.Aapcs64, int_int_int), "16/8"),
+      check_eq("AAPCS64 {int,int,int} argument is [2 x i64]", param_slot(target.Aapcs64, int_int_int), "16/8"),
+      check_eq("AAPCS64 3-byte argument is DirectInt 64", param_slot(target.Aapcs64, three_bytes), "8/8"),
+      check_eq("AAPCS64 3-byte result is i24", result_slot(target.Aapcs64, three_bytes), "4/8"),
+      check_eq("SysV 3-byte argument", param_slot(target.SysvX86_64, three_bytes), "4/8"),
+      check_eq("AAPCS64 {float x3} result is an HFA struct", result_slot(target.Aapcs64, three_floats), "12/8"),
+      check_eq("AAPCS64 {float x3} argument is an HFA array", param_slot(target.Aapcs64, three_floats), "12/8"),
+      check_eq("Windows x64 12-byte argument is indirect: 16-aligned", param_slot(target.WinX64, int_int_int), "12/16"),
+      check_eq("Windows x64 12-byte result is sret: 16-aligned", result_slot(target.WinX64, int_int_int), "12/16"),
+
+      # IRCSlot: the alloca sits right after the entry label, ahead of everything, in order of appearance
+      check_true("a slot is a zero-filled memset at the op",
+                 has(lowered(tco_fn), lines([
+                   "  call void @llvm.memset.p0.i64(ptr align 8 %s$a, i8 0, i64 16, i1 false)",
+                   "  %s = ptrtoint ptr %s$a to i64"]))),
+      check_true("a 16-aligned slot's memset names the alignment",
+                 has(lowered(tco_fn), "call void @llvm.memset.p0.i64(ptr align 16 %s2$a, i8 0, i64 32, i1 false)")),
+      check_true("the allocas come first in the entry block, in order, from every block",
+                 has(lowered(tco_fn), lines([
+                   "entry:",
+                   "  %s$a = alloca [16 x i8], align 8",
+                   "  %s2$a = alloca [32 x i8], align 16",
+                   "  %s3$a = alloca [8 x i8], align 8",
+                   "  %x$slot = alloca i64"]))),
+      check_true("the TCO stacksave follows the slot allocas",
+                 has(lowered(tco_fn), lines([
+                   "  store i64 %p$x, ptr %x$slot",
+                   "  %sp = call ptr @llvm.stacksave()"]))),
+      check_true("a later block has no alloca of its own",
+                 has(lowered(tco_fn), lines(["tco_loop:", "  call void @llvm.memset.p0.i64(ptr align 8 %s3$a"]))),
+      check_eq("a function without a slot lowers as before", lowered(plain_fn),
+               "define i64 @h() {\nentry:\n  %z = add i64 0, 0\n  ret i64 %z\n}\n"),
+      check_true("a slot module is accepted by clang", tco_ok),
+
+      # IRCCall: struct arguments
+      check_true("a split struct: one load per eightbyte, the second at +8, after the scalar's operand",
+                 has(mixed_module(), lines([
+                   "  %r$p1 = inttoptr i64 %s to ptr",
+                   "  %r$a1$0 = load i64, ptr %r$p1, align 8",
+                   "  %r$a1$1$g = getelementptr i8, ptr %r$p1, i64 8",
+                   "  %r$a1$1 = load i32, ptr %r$a1$1$g, align 8",
+                   "  %r$a2$d = bitcast i64 %p$x to double",
+                   "  %r$a2 = fptrunc double %r$a2$d to float",
+                   "  %r$a3 = trunc i64 %p$x to i8",
+                   "  %r = call i64 @probe(i64 %p$x, i64 %r$a1$0, i32 %r$a1$1, float %r$a2, i8 zeroext %r$a3)"]))),
+      check_true("the scalar positions are converted as an IRCall does",
+                 has(mixed_module(), "declare i64 @probe(i64, i64, i32, float, i8 zeroext)")),
+      check_true("a split of double and ptr loads each as its own type",
+                 has(arg_module(split([sprout_ir.LlDouble, sprout_ir.LlPtr]), 16, 8), lines([
+                   "  %r$p0 = inttoptr i64 %s to ptr",
+                   "  %r$a0$0 = load double, ptr %r$p0, align 8",
+                   "  %r$a0$1$g = getelementptr i8, ptr %r$p0, i64 8",
+                   "  %r$a0$1 = load ptr, ptr %r$a0$1$g, align 8",
+                   "  %r = call i64 @probe(double %r$a0$0, ptr %r$a0$1)"]))),
+      check_true("DirectAgg: one array load, the operand as the declare spells it",
+                 has(arg_module(sprout_ir.DirectAgg(arr(2, ll(64)), false), 12, 4), lines([
+                   "  %r$a0 = load [2 x i64], ptr %r$p0, align 8",
+                   "  %r = call i64 @probe([2 x i64] %r$a0)"]))),
+      check_true("DirectAgg with alignstack(8)",
+                 has(arg_module(sprout_ir.DirectAgg(arr(3, sprout_ir.LlFloat), true), 12, 4),
+                     "  %r = call i64 @probe([3 x float] alignstack(8) %r$a0)")),
+      check_true("DirectInt 64: one i64 load",
+                 has(arg_module(sprout_ir.DirectInt(64), 3, 1), lines([
+                   "  %r$a0 = load i64, ptr %r$p0, align 8",
+                   "  %r = call i64 @probe(i64 %r$a0)"]))),
+      check_true("DirectInt 24: one i24 load", has(arg_module(sprout_ir.DirectInt(24), 3, 1), "  %r$a0 = load i24, ptr %r$p0, align 8")),
+      check_true("ByVal: the slot pointer, byval and aligned",
+                 has(arg_module(sprout_ir.ByVal(32, 8), 32, 8), lines([
+                   "  %r$p0 = inttoptr i64 %s to ptr",
+                   "  %r = call i64 @probe(ptr byval([32 x i8]) align 8 %r$p0)"]))),
+      check_true("Indirect: the slot pointer, aligned to the struct",
+                 has(arg_module(sprout_ir.Indirect, 24, 8), "  %r = call i64 @probe(ptr align 8 %r$p0)")),
+      # Clang's verifier takes a call whose types differ from the declare (opaque pointers), so the
+      # declare is compared with the operands above, case by case.
+      check_true("the call operands equal the declare (split)",
+                 has(arg_module(split([ll(64), ll(32)]), 12, 4), "declare i64 @probe(i64, i32)")),
+      check_true("the call operands equal the declare (double and ptr)",
+                 has(arg_module(split([sprout_ir.LlDouble, sprout_ir.LlPtr]), 16, 8), "declare i64 @probe(double, ptr)")),
+      check_true("the call operands equal the declare (DirectAgg)",
+                 has(arg_module(sprout_ir.DirectAgg(arr(2, ll(64)), false), 12, 4), "declare i64 @probe([2 x i64])")),
+      check_true("the call operands equal the declare (DirectAgg alignstack)",
+                 has(arg_module(sprout_ir.DirectAgg(arr(3, sprout_ir.LlFloat), true), 12, 4),
+                     "declare i64 @probe([3 x float] alignstack(8))")),
+      check_true("the call operands equal the declare (DirectInt)",
+                 has(arg_module(sprout_ir.DirectInt(24), 3, 1), "declare i64 @probe(i24)")),
+      check_true("the call operands equal the declare (RetDirect struct)",
+                 has(ret_module(12, 4, direct(lst([ll(64), ll(32)]))), "declare { i64, i32 } @probe(i64)")),
+      check_true("the call operands equal the declare (ByVal)",
+                 has(arg_module(sprout_ir.ByVal(32, 8), 32, 8), "declare i64 @probe(ptr byval([32 x i8]) align 8)")),
+      check_true("the call operands equal the declare (Indirect)",
+                 has(arg_module(sprout_ir.Indirect, 24, 8), "declare i64 @probe(ptr align 8)")),
+
+      # IRCCall: struct results
+      check_true("RetDirect: call, store the coerced value into the result slot, bind 0",
+                 has(ret_module(12, 4, direct(lst([ll(64), ll(32)]))), lines([
+                   "  %r$rp = inttoptr i64 %rs to ptr",
+                   "  %r$c = call { i64, i32 } @probe(i64 %p$x)",
+                   "  store { i64, i32 } %r$c, ptr %r$rp, align 8",
+                   "  %r = add i64 0, 0"]))),
+      check_true("RetDirect i32", has(ret_module(4, 4, direct(ll(32))), lines([
+                   "  %r$c = call i32 @probe(i64 %p$x)",
+                   "  store i32 %r$c, ptr %r$rp, align 8"]))),
+      check_true("RetDirect [2 x i64]", has(ret_module(12, 4, direct(arr(2, ll(64)))), lines([
+                   "  %r$c = call [2 x i64] @probe(i64 %p$x)",
+                   "  store [2 x i64] %r$c, ptr %r$rp, align 8"]))),
+      check_true("RetDirect HFA struct",
+                 has(ret_module(12, 4, direct(lst([sprout_ir.LlFloat, sprout_ir.LlFloat, sprout_ir.LlFloat]))), lines([
+                   "  %r$c = call { float, float, float } @probe(i64 %p$x)",
+                   "  store { float, float, float } %r$c, ptr %r$rp, align 8"]))),
+      check_true("RetSret: the result slot is the first operand, the call is void",
+                 has(ret_module(24, 8, sprout_ir.RetSret(24, 8)), lines([
+                   "  %r$rp = inttoptr i64 %rs to ptr",
+                   "  call void @probe(ptr sret([24 x i8]) align 8 %r$rp, i64 %p$x)",
+                   "  %r = add i64 0, 0"]))),
+      check_true("the sret operand equals the declare",
+                 has(ret_module(24, 8, sprout_ir.RetSret(24, 8)), "declare void @probe(ptr sret([24 x i8]) align 8, i64)")),
+      check_true("a struct result slot is sized by slot_extent and zeroed",
+                 has(ret_module(12, 4, direct(lst([ll(64), ll(32)]))), "  %rs$a = alloca [16 x i8], align 8")),
+      check_true("the IRCCall carries noinline in a function with a mutual tail call",
+                 has(ir_lowering.lower_fn_with_abis(tail_fn, dict_empty(),
+                       ir_lowering.extern_abi_table([("probe", plain_abi)], set_empty())),
+                     "  %r = call i64 @probe(i64 %p$x) noinline")),
+      check_true("split argument module is accepted by clang", split_ok),
+      check_true("double and ptr split is accepted by clang", split2_ok),
+      check_true("DirectAgg module is accepted by clang", agg_ok),
+      check_true("DirectAgg alignstack module is accepted by clang", agg_stack_ok),
+      check_true("DirectInt 64 module is accepted by clang", int_ok),
+      check_true("DirectInt 24 module is accepted by clang", int24_ok),
+      check_true("ByVal module is accepted by clang", byval_ok),
+      check_true("Indirect module is accepted by clang", indirect_ok),
+      check_true("mixed scalar and struct module is accepted by clang", mixed_ok),
+      check_true("RetDirect struct module is accepted by clang", ret_split_ok),
+      check_true("RetDirect i32 module is accepted by clang", ret_int_ok),
+      check_true("RetDirect array module is accepted by clang", ret_arr_ok),
+      check_true("RetDirect HFA module is accepted by clang", ret_hfa_ok),
+      check_true("RetSret module is accepted by clang", ret_sret_ok),
+
+      # The two rejections
+      check_eq("an IRCall of a struct extern is rejected",
+               check_call(sprout_ir.IRCall("%r", scalar(), "probe", ["%a"])),
+               "ir_lowering: `f` calls extern `probe`, which passes a struct by value; only a marshalling shim may (docs/c-structs-v0.md §4.5)"),
+      check_eq("an IRCall of a plain extern is accepted", check_call(sprout_ir.IRCall("%r", scalar(), "plain", ["%a"])), "none"),
+      check_eq("an IRCCall of a struct extern is accepted",
+               check_call(sprout_ir.IRCCall("%r", scalar(), "probe", ["%a"], "")), "none"),
+      check_eq("an IRCCall of a plain extern is rejected",
+               check_call(sprout_ir.IRCCall("%r", scalar(), "plain", ["%a"], "")),
+               "ir_lowering: `f` emits a marshalled call of `plain`, which is not a declared struct extern (docs/c-structs-v0.md §4.5)"),
+      check_eq("an IRCCall of a name that is no extern is rejected",
+               check_call(sprout_ir.IRCCall("%r", scalar(), "nowhere", ["%a"], "")),
+               "ir_lowering: `f` emits a marshalled call of `nowhere`, which is not a declared struct extern (docs/c-structs-v0.md §4.5)"),
+      check_eq("an IRCCall of an extern a Sprout fn shadows is rejected: it is not in the table",
+               maybe_with_default("none",
+                 ir_lowering.struct_call_error(caller_of(sprout_ir.IRCCall("%r", scalar(), "probe", ["%a"], "")),
+                   ir_lowering.extern_abi_table([("probe", struct_abi)], set_from_list(["probe"])))),
+               "ir_lowering: `f` emits a marshalled call of `probe`, which is not a declared struct extern (docs/c-structs-v0.md §4.5)"),
+      check_true("a plain call and a slot are not rejected",
+                 maybe_with_default("none", ir_lowering.struct_call_error(plain_fn, dict_empty())) == "none")
+    ])

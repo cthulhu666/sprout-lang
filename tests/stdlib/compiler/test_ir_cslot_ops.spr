@@ -1,0 +1,90 @@
+import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.ir_rooting as ir_rooting
+import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
+
+# IRCSlot and IRCCall: the stack slot and the marshalled call of a struct extern
+# (docs/c-structs-v0.md §4.5). Rooting classification of both, as test_ir_mem_ops.spr does for
+# the memory ops. No producer emits them yet; a shim will (stage 3B).
+
+fn contains(haystack: String, needle: String) -> Bool = string.contains(needle, haystack)
+
+let cslot: sprout_ir.IROp = sprout_ir.IRCSlot("%s", 16, 8)
+
+fn ccall(kind: sprout_ir.IRType, ret_slot: String) -> sprout_ir.IROp =
+  sprout_ir.IRCCall("%r", kind, "probe", ["%a", "%s"], ret_slot)
+
+# A struct extern taking one 16-byte struct (two integer registers) and returning one that comes back
+# through a hidden pointer, so both slots are used.
+let probe_abi: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(
+    params = [sprout_ir.CI64, sprout_ir.CStructArg(16, 8, sprout_ir.DirectSplit([sprout_ir.LlInt(64), sprout_ir.LlInt(64)]))],
+    result = sprout_ir.CStructRet(24, 8, sprout_ir.RetSret(24, 8)))
+
+fn sc(r: String) -> sprout_ir.IROp =
+  sprout_ir.IRStrConst(r, r ++ "_raw", "s")
+
+# Slots, then an allocating concat, then the call, so both slot addresses are live across a trigger.
+# The call result is `kind`; with `after` the result is also live across a second concat.
+fn program(kind: sprout_ir.IRType, after: Bool) -> sprout_ir.IRProgram =
+  sprout_ir.IRProgram(
+    [sprout_ir.IRFunction("caller", [("a", scalar())], "i64", [
+       sprout_ir.IRBlock("entry",
+         [sprout_ir.IRCSlot("%s", 16, 8), sprout_ir.IRCSlot("%rs", 24, 8), sc("%s1"), sc("%s2"),
+          sprout_ir.IRStrConcat("%c1", "%s1", "%s2"),
+          sprout_ir.IRCCall("%r", kind, "probe", [sprout_ir.param_ssa("a"), "%s"], "%rs")]
+         ++ (if after then [sc("%t1"), sc("%t2"), sprout_ir.IRStrConcat("%c2", "%t1", "%t2")] else Nil)
+         ++ [sprout_ir.IRRet("%r")])])],
+    Nil, Nil, [("probe", probe_abi)])
+
+fn lower_rooted(prog: sprout_ir.IRProgram) -> String =
+  ir_lowering.lower_program(ir_rooting.insert_roots(prog, dict_empty()))
+
+fn has_root_push(ir: String) -> Bool =
+  contains(ir, "call i64 @sprout_gc_push_i64_root") || contains(ir, "call i64 @sprout_gc_push_scan_root")
+
+fn summary_of(ops: List sprout_ir.IROp) -> Dict String Bool =
+  ir_rooting.compute_alloc_summary(
+    [sprout_ir.IRFunction("g", Nil, "i64", [sprout_ir.IRBlock("entry", ops ++ [sprout_ir.IRConst("%z", 0), sprout_ir.IRRet("%z")])])])
+
+fn main() -> Unit !{IO} =
+  do
+    run_suite("ir_cslot_ops", [
+      # IRCSlot: scalar, non-allocating, defines its address and uses nothing.
+      check_eq("op_def IRCSlot is the slot", ir_rooting.op_def(cslot), Just("%s")),
+      check_eq("op_uses IRCSlot is empty", ir_rooting.op_uses(cslot), Nil),
+      check_false("IRCSlot is not a GC trigger", ir_rooting.op_triggers_gc_summary(cslot, dict_empty())),
+      check_false("op_exposes_operands IRCSlot", ir_rooting.op_exposes_operands(cslot)),
+      check_eq("op_direct_callee IRCSlot", sprout_ir.op_direct_callee(cslot), Nothing),
+      check_eq("print_op IRCSlot", sprout_ir.print_op(cslot), "    %s = c_slot 16, 8"),
+      check_false("a function of only IRCSlot is not a trigger",
+                  maybe_with_default(true, dict_get("g", summary_of([cslot])))),
+
+      # IRCCall: a call of an extern, so a trigger; operands and the result slot are uses.
+      check_eq("op_def IRCCall is its result", ir_rooting.op_def(ccall(scalar(), "%rs")), Just("%r")),
+      check_eq("op_uses IRCCall is the args then the result slot",
+               ir_rooting.op_uses(ccall(scalar(), "%rs")), ["%a", "%s", "%rs"]),
+      check_eq("op_uses IRCCall with no result slot is the args", ir_rooting.op_uses(ccall(scalar(), "")),
+               ["%a", "%s"]),
+      check_true("IRCCall is a GC trigger", ir_rooting.op_triggers_gc_summary(ccall(scalar(), "%rs"), dict_empty())),
+      check_true("op_exposes_operands IRCCall", ir_rooting.op_exposes_operands(ccall(scalar(), "%rs"))),
+      check_eq("op_direct_callee IRCCall", sprout_ir.op_direct_callee(ccall(scalar(), "%rs")), Just("probe")),
+      check_eq("print_op IRCCall", sprout_ir.print_op(ccall(scalar(), "%rs")),
+               "    %r = c_call @probe(%a, %s) -> %rs"),
+      check_eq("print_op IRCCall with no result slot", sprout_ir.print_op(ccall(scalar(), "")),
+               "    %r = c_call @probe(%a, %s)"),
+      check_true("a function holding an IRCCall is a trigger",
+                 maybe_with_default(false, dict_get("g", summary_of([ccall(scalar(), "%rs")])))),
+
+      # Heap-ness of the result follows the kind, as for IRCall; a slot address is never rooted.
+      check_false("a scalar IRCCall result and two slots live across a concat: no root push",
+                  has_root_push(lower_rooted(program(scalar(), false)))),
+      check_true("a heap IRCCall result live across a later concat is rooted",
+                 has_root_push(lower_rooted(program(sprout_ir.IRTHeap, true)))),
+      check_false("a heap IRCCall result not live across a trigger is not rooted",
+                  has_root_push(lower_rooted(program(sprout_ir.IRTHeap, false)))),
+      check_false("a scalar IRCCall result live across a later concat is not rooted",
+                  has_root_push(lower_rooted(program(scalar(), true))))
+    ])

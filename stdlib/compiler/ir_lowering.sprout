@@ -487,6 +487,16 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       "  call void @llvm.memset.p0.i64(ptr " ++ r ++ "$ptr, i8 " ++ r ++ "$b, i64 " ++ r ++
         "$len, i1 false)\n" ++
       "  " ++ r ++ " = add i64 0, 0"
+  # The slot's `alloca` is hoisted to the entry block (slot_allocas); here only the zero fill and the
+  # address, so a slot reused in a loop or a TCO iteration starts zeroed each time it runs.
+  | sprout_ir.IRCSlot s size align ->
+      "  call void @llvm.memset.p0.i64(ptr align " ++ int_to_string(align) ++ " " ++ s ++ "$a, i8 0, i64 " ++
+        int_to_string(size) ++ ", i1 false)\n" ++
+      "  " ++ s ++ " = ptrtoint ptr " ++ s ++ "$a to i64"
+  | sprout_ir.IRCCall r _kind fname args ret_slot ->
+      match dict_get(fname, abis) with
+      | Just abi -> lower_c_call(r, fname, args, abi, ret_slot, call_attr)
+      | Nothing -> "  ; ERROR: marshalled call of `" ++ fname ++ "`, which is not a declared extern"
   # A use for the rooting pass only; it emits nothing.
   | sprout_ir.IRKeepAlive _ -> ""
   | sprout_ir.IRVecNoscan v ->
@@ -648,7 +658,37 @@ export fn lower_fn_with_abis(f: sprout_ir.IRFunction, fn_table: Dict String (Str
   match f with
   | sprout_ir.IRFunction name params ret_ty blocks ->
       "define " ++ ret_ty ++ " @" ++ name ++ "(" ++ lower_params(params) ++ ") {\n"
-        ++ lower_blocks(blocks, ret_ty, fn_table, direct_call_attr(blocks), abis) ++ "}\n"
+        ++ lower_blocks_with_slots(blocks, ret_ty, fn_table, direct_call_attr(blocks), abis) ++ "}\n"
+
+# The function's blocks. Each `IRCSlot`, in any block, is one `alloca` right after the entry label and
+# ahead of everything else in it, so a slot is allocated once per activation, not once per loop
+# iteration or TCO round, and SROA, which scans the entry block, sees it (docs/c-structs-v0.md §4.6).
+# A function with no slot lowers as `lower_blocks` does.
+fn lower_blocks_with_slots(blocks: List sprout_ir.IRBlock, ret_ty: String,
+                           str_table: Dict String (String, Int), call_attr: String,
+                           abis: Dict String sprout_ir.ExternAbi) -> String =
+  if !sprout_ir.blocks_have_op(is_cslot_op, blocks) then lower_blocks(blocks, ret_ty, str_table, call_attr, abis)
+  else
+    match blocks with
+    | Nil -> ""
+    | Cons (sprout_ir.IRBlock label ops) rest ->
+        label ++ ":\n" ++ slot_allocas(blocks) ++ lower_ops(ops, ret_ty, str_table, call_attr, abis) ++
+          lower_blocks(rest, ret_ty, str_table, call_attr, abis)
+
+fn is_cslot_op(op: sprout_ir.IROp) -> Bool =
+  match op with
+  | sprout_ir.IRCSlot _ _ _ -> true
+  | _ -> false
+
+# `%<slot>$a = alloca [N x i8], align A`, one line each, in order of appearance.
+fn slot_allocas(blocks: List sprout_ir.IRBlock) -> String =
+  string_concat_many(list_filter_map(slot_alloca, list_flat_map(block_ops, blocks)))
+
+fn slot_alloca(op: sprout_ir.IROp) -> Maybe String =
+  match op with
+  | sprout_ir.IRCSlot s size align ->
+      Just("  " ++ s ++ "$a = alloca " ++ bytes_type(size) ++ ", align " ++ int_to_string(align) ++ "\n")
+  | _ -> Nothing
 
 # `noinline` on EVERY call of a function that carries a `musttail` one, the
 # musttail call included — inlining through it imports the partner's own calls,
@@ -951,28 +991,39 @@ fn declares_struct(skip: Set String, e: (String, sprout_ir.ExternAbi)) -> Bool =
   match e with
   | (name, abi) -> is_struct_abi(abi) && !set_member(name, skip)
 
-# The first call in `f` of an extern that passes a struct by value. An `IRCall` passes `i64`s, which
-# is not what such an extern takes: only a shim's `IRCCall` marshals the struct (docs/c-structs-v0.md
-# §4.5, stage 3), so until it exists the call is an error, not an `i64` call to a mismatched `declare`.
+# The mistakes a function can make about marshalling, the structural half of premise 1 of
+# docs/c-structs-v0.md §5: the first op of `f` that is
+# - an `IRCall` of an extern that passes a struct by value. An `IRCall` passes `i64`s, which is not what
+#   such an extern takes; only a shim's `IRCCall` marshals the struct, so the call is an error, not an
+#   `i64` call to a mismatched `declare`;
+# - an `IRCCall` of a name that is not a struct extern in `abis`: a shim marshals only what `abis` holds
+#   as a struct ABI, and an `IRCCall` of anything else would convert nothing.
 export fn struct_call_error(f: sprout_ir.IRFunction, abis: Dict String sprout_ir.ExternAbi) -> Maybe String =
   match f with
   | sprout_ir.IRFunction fname _ _ blocks ->
-      match list_filter_map(struct_call_callee(abis, _), list_flat_map(block_ops, blocks)) with
-      | [callee | _] ->
-          Just(`ir_lowering: \`${fname}\` calls extern \`${callee}\`, which passes a struct by value; only a marshalling shim may (docs/c-structs-v0.md §4.5)`)
+      match list_filter_map(marshal_error(fname, abis, _), list_flat_map(block_ops, blocks)) with
+      | [msg | _] -> Just(msg)
       | [] -> Nothing
 
 fn block_ops(b: sprout_ir.IRBlock) -> List sprout_ir.IROp =
   match b with
   | sprout_ir.IRBlock _ ops -> ops
 
-fn struct_call_callee(abis: Dict String sprout_ir.ExternAbi, op: sprout_ir.IROp) -> Maybe String =
+fn marshal_error(fname: String, abis: Dict String sprout_ir.ExternAbi, op: sprout_ir.IROp) -> Maybe String =
   match op with
   | sprout_ir.IRCall _ _ callee _ ->
-      match dict_get(callee, abis) with
-      | Just abi -> if is_struct_abi(abi) then Just(callee) else Nothing
-      | Nothing -> Nothing
+      if is_struct_extern(abis, callee)
+      then Just(`ir_lowering: \`${fname}\` calls extern \`${callee}\`, which passes a struct by value; only a marshalling shim may (docs/c-structs-v0.md §4.5)`)
+      else Nothing
+  | sprout_ir.IRCCall _ _ callee _ _ ->
+      if is_struct_extern(abis, callee) then Nothing
+      else Just(`ir_lowering: \`${fname}\` emits a marshalled call of \`${callee}\`, which is not a declared struct extern (docs/c-structs-v0.md §4.5)`)
   | _ -> Nothing
+
+fn is_struct_extern(abis: Dict String sprout_ir.ExternAbi, name: String) -> Bool =
+  match dict_get(name, abis) with
+  | Just abi -> is_struct_abi(abi)
+  | Nothing -> false
 
 fn i64_params(arity: Int) -> String =
   if arity == 0 then "" else i64_params_loop(arity - 1, "i64")
@@ -1085,6 +1136,199 @@ fn extern_result_conv(r: String, c: sprout_ir.CClass) -> String =
   | sprout_ir.CI64 -> ""
   | sprout_ir.CStructArg _ _ _ -> ""
   | sprout_ir.CStructRet _ _ _ -> ""
+
+# ---------------------------------------------------------------------------
+# Marshalled calls: IRCCall (docs/c-structs-v0.md §4.5, §4.6).
+
+# A call of a struct extern. A struct position holds the i64 address of a slot, passed as its
+# `StructPass` says (`struct_pass_entries`, the same function the `declare` is written from, so the
+# operand types and attributes are the declare's); a scalar position converts as `lower_extern_call`
+# does. A struct result is written to `ret_slot` and `r` is 0. Names: `r$p<i>` the slot pointer of
+# argument i, `r$a<i>` its coerced value (`r$a<i>$<j>` the j-th of a split), `r$rp` the result
+# pointer, `r$c` the raw result.
+fn lower_c_call(r: String, fname: String, args: List String, abi: sprout_ir.ExternAbi, ret_slot: String,
+                call_attr: String) -> String =
+  c_arg_lines(r, args, abi.params, 0) ++ c_call_tail(r, fname, c_call_operands(r, args, abi.params, 0), abi, ret_slot, call_attr)
+
+fn c_call_tail(r: String, fname: String, operands: List String, abi: sprout_ir.ExternAbi, ret_slot: String,
+               call_attr: String) -> String =
+  match abi.result with
+  | sprout_ir.CStructRet _ _ ret ->
+      if ret_slot == "" then "  ; ERROR: struct result of `" ++ fname ++ "` has no result slot"
+      else
+        "  " ++ r ++ "$rp = inttoptr i64 " ++ ret_slot ++ " to ptr\n" ++ c_struct_result_call(r, fname, operands, abi, ret, call_attr)
+  | _ ->
+      "  " ++ extern_result_bind(r, abi.result) ++ "call " ++ c_class_llvm_type(abi.result) ++ " @" ++ fname ++ "(" ++
+        string.join(", ", operands) ++ ")" ++ call_attr ++ extern_result_conv(r, abi.result)
+
+# `RetDirect` stores the returned value in the result slot; `RetSret` passes the slot first.
+fn c_struct_result_call(r: String, fname: String, operands: List String, abi: sprout_ir.ExternAbi,
+                        ret: sprout_ir.StructRet, call_attr: String) -> String =
+  match ret with
+  | sprout_ir.RetDirect t ->
+      "  " ++ r ++ "$c = call " ++ ll_type_text(t) ++ " @" ++ fname ++ "(" ++ string.join(", ", operands) ++ ")" ++
+        call_attr ++ "\n" ++
+      "  store " ++ ll_type_text(t) ++ " " ++ r ++ "$c, ptr " ++ r ++ "$rp, align 8\n" ++
+      "  " ++ r ++ " = add i64 0, 0"
+  | sprout_ir.RetSret _ _ ->
+      "  call void @" ++ fname ++ "(" ++
+        string.join(", ", list_map(\e -> e ++ " " ++ r ++ "$rp", sret_entries(abi.result)) ++ operands) ++ ")" ++
+        call_attr ++ "\n" ++
+      "  " ++ r ++ " = add i64 0, 0"
+
+# The lines ahead of the call: a scalar converts as for `lower_extern_call`, a struct position loads
+# what its pass takes from the slot.
+fn c_arg_lines(r: String, args: List String, classes: List sprout_ir.CClass, i: Int) -> String =
+  match (args, classes) with
+  | (Cons a rest, Cons c cs) -> c_arg_line(r, i, a, c) ++ c_arg_lines(r, rest, cs, i + 1)
+  | _ -> ""
+
+fn c_arg_line(r: String, i: Int, a: String, c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CStructArg _ _ pass ->
+      "  " ++ r ++ "$p" ++ int_to_string(i) ++ " = inttoptr i64 " ++ a ++ " to ptr\n" ++
+        c_struct_loads(r ++ "$a" ++ int_to_string(i), r ++ "$p" ++ int_to_string(i), pass)
+  | _ -> extern_arg_conv(r, i, a, c)
+
+# Loads of the coerced value(s) from the slot at `p`, at 8-byte steps for a split. A `ByVal` and an
+# `Indirect` pass the pointer itself and load nothing.
+fn c_struct_loads(name: String, p: String, pass: sprout_ir.StructPass) -> String =
+  match pass with
+  | sprout_ir.DirectSplit ts -> c_split_loads(name, p, ts, 0)
+  | sprout_ir.DirectAgg t _ -> "  " ++ name ++ " = load " ++ ll_type_text(t) ++ ", ptr " ++ p ++ ", align 8\n"
+  | sprout_ir.DirectInt n -> "  " ++ name ++ " = load i" ++ int_to_string(n) ++ ", ptr " ++ p ++ ", align 8\n"
+  | sprout_ir.ByVal _ _ -> ""
+  | sprout_ir.Indirect -> ""
+
+fn c_split_loads(name: String, p: String, ts: List sprout_ir.LlType, j: Int) -> String =
+  match ts with
+  | Nil -> ""
+  | Cons t rest ->
+      c_split_load(name ++ "$" ++ int_to_string(j), p, t, j) ++ c_split_loads(name, p, rest, j + 1)
+
+fn c_split_load(name: String, p: String, t: sprout_ir.LlType, j: Int) -> String =
+  if j == 0 then "  " ++ name ++ " = load " ++ ll_type_text(t) ++ ", ptr " ++ p ++ ", align 8\n"
+  else
+    "  " ++ name ++ "$g = getelementptr i8, ptr " ++ p ++ ", i64 " ++ int_to_string(8 * j) ++ "\n" ++
+    "  " ++ name ++ " = load " ++ ll_type_text(t) ++ ", ptr " ++ name ++ "$g, align 8\n"
+
+# One operand per `declare` entry of each argument. An argument beyond the declared parameters is `i64`.
+fn c_call_operands(r: String, args: List String, classes: List sprout_ir.CClass, i: Int) -> List String =
+  match args with
+  | Nil -> Nil
+  | Cons a rest ->
+      match classes with
+      | Nil -> list_map(\x -> "i64 " ++ x, args)
+      | Cons c cs -> c_arg_operands(r, i, a, c) ++ c_call_operands(r, rest, cs, i + 1)
+
+fn c_arg_operands(r: String, i: Int, a: String, c: sprout_ir.CClass) -> List String =
+  match c with
+  | sprout_ir.CStructArg _ align pass ->
+      zip_operands(struct_pass_entries(align, pass), struct_pass_operand_names(r, i, pass))
+  | _ -> [extern_arg_operand(r, i, a, c)]
+
+# What each `declare` entry of a struct parameter names at the call.
+fn struct_pass_operand_names(r: String, i: Int, pass: sprout_ir.StructPass) -> List String =
+  match pass with
+  | sprout_ir.DirectSplit ts -> split_operand_names(r ++ "$a" ++ int_to_string(i), 0, list_length(ts))
+  | sprout_ir.DirectAgg _ _ -> [r ++ "$a" ++ int_to_string(i)]
+  | sprout_ir.DirectInt _ -> [r ++ "$a" ++ int_to_string(i)]
+  | sprout_ir.ByVal _ _ -> [r ++ "$p" ++ int_to_string(i)]
+  | sprout_ir.Indirect -> [r ++ "$p" ++ int_to_string(i)]
+
+fn split_operand_names(base: String, j: Int, n: Int) -> List String =
+  if j >= n then Nil else Cons(base ++ "$" ++ int_to_string(j), split_operand_names(base, j + 1, n))
+
+fn zip_operands(entries: List String, names: List String) -> List String =
+  match (entries, names) with
+  | (Cons e es, Cons n ns) -> Cons(e ++ " " ++ n, zip_operands(es, ns))
+  | _ -> Nil
+
+# ---------------------------------------------------------------------------
+# Slot size (docs/c-structs-v0.md §4.5, premise 3).
+
+# The size and alignment of the slot for a struct parameter or result, or Nothing for any other class
+# (a caller asks only for a struct, and a `Nothing` is a value the shim passes up as a translation
+# error; an `Err` here would need a Result no caller of a lookup wants). The size is the larger of the
+# struct's and of what is loaded from or stored to the slot (the coerced type's LLVM alloc size,
+# which can exceed the struct: `{ i64, i32 }` for a 12-byte result is 16). The alignment is at least
+# 8, the loads' own, and the struct's; on Windows x64 an `Indirect` or `RetSret` slot is 16-aligned,
+# as the callee may assume of a caller copy there.
+export fn slot_extent(win_x64: Bool, c: sprout_ir.CClass) -> Maybe (Int, Int) =
+  match c with
+  | sprout_ir.CStructArg size align pass ->
+      Just(slot_of(size, align, pass_extent(size, align, pass), win_x64 && pass_is_memory(pass)))
+  | sprout_ir.CStructRet size align ret ->
+      Just(slot_of(size, align, ret_extent(size, align, ret), win_x64 && ret_is_memory(ret)))
+  | _ -> Nothing
+
+fn slot_of(size: Int, align: Int, coerced: (Int, Int), raised: Bool) -> (Int, Int) =
+  let (csize, calign) = coerced
+      base = max(8, max(align, calign))
+  in (max(size, csize), if raised then max(16, base) else base)
+
+fn pass_is_memory(pass: sprout_ir.StructPass) -> Bool =
+  match pass with
+  | sprout_ir.Indirect -> true
+  | _ -> false
+
+fn ret_is_memory(ret: sprout_ir.StructRet) -> Bool =
+  match ret with
+  | sprout_ir.RetSret _ _ -> true
+  | _ -> false
+
+# What a call loads from a slot (an argument) or stores to it (a result): size and alignment.
+fn pass_extent(size: Int, align: Int, pass: sprout_ir.StructPass) -> (Int, Int) =
+  match pass with
+  | sprout_ir.DirectSplit ts -> split_extent(ts, 0, 1)
+  | sprout_ir.DirectAgg t _ -> ll_layout(t)
+  | sprout_ir.DirectInt n -> (int_alloc_size(n), int_alloc_size(n))
+  | sprout_ir.ByVal bsize balign -> (bsize, balign)
+  | sprout_ir.Indirect -> (size, align)
+
+fn ret_extent(size: Int, align: Int, ret: sprout_ir.StructRet) -> (Int, Int) =
+  match ret with
+  | sprout_ir.RetDirect t -> ll_layout(t)
+  | sprout_ir.RetSret ssize salign -> (ssize, salign)
+
+# A split loads element j from byte 8j: the extent ends at the last element's own alloc size.
+fn split_extent(ts: List sprout_ir.LlType, offset: Int, align: Int) -> (Int, Int) =
+  match ts with
+  | Nil -> (offset, align)
+  | [t] ->
+      let (s, a) = ll_layout(t)
+      in (offset + s, max(align, a))
+  | Cons t rest ->
+      let (_, a) = ll_layout(t)
+      in split_extent(rest, offset + 8, max(align, a))
+
+# The alloc size and alignment LLVM gives a type, by the layout the five targets share for these types:
+# an integer takes the next power of two of its bytes, an aggregate lays its members out by C's rules.
+fn ll_layout(t: sprout_ir.LlType) -> (Int, Int) =
+  match t with
+  | sprout_ir.LlInt n -> (int_alloc_size(n), int_alloc_size(n))
+  | sprout_ir.LlFloat -> (4, 4)
+  | sprout_ir.LlFloat2 -> (8, 8)
+  | sprout_ir.LlDouble -> (8, 8)
+  | sprout_ir.LlPtr -> (8, 8)
+  | sprout_ir.LlArray n e ->
+      let (s, a) = ll_layout(e)
+      in (n * s, a)
+  | sprout_ir.LlStruct ts -> struct_layout(ts, 0, 1)
+
+fn struct_layout(ts: List sprout_ir.LlType, offset: Int, align: Int) -> (Int, Int) =
+  match ts with
+  | Nil -> (round_up(offset, align), align)
+  | Cons t rest ->
+      let (s, a) = ll_layout(t)
+      in struct_layout(rest, round_up(offset, a) + s, max(align, a))
+
+fn round_up(n: Int, a: Int) -> Int = ((n + a - 1) / a) * a
+
+# `iN` in memory: the bytes it needs, up to a power of two (`i24` takes 4).
+fn int_alloc_size(bits: Int) -> Int = pow2_at_least((bits + 7) / 8, 1)
+
+fn pow2_at_least(n: Int, p: Int) -> Int = if p >= n then p else pow2_at_least(n, 2 * p)
 
 # ---------------------------------------------------------------------------
 # Ctor-registration global-string collection pre-pass.

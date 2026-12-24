@@ -127,6 +127,8 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRStrConst _ _ _ -> false
   # Direct calls: decided by callee, see the header.
   | sprout_ir.IRCall _ _ _ _ -> false
+  # A marshalled extern call, decided by its callee as IRCall is: an extern, so a trigger.
+  | sprout_ir.IRCCall _ _ _ _ _ -> false
   | sprout_ir.IRCallUnboxed2 _ _ _ _ _ -> false
   # IRRetUnboxed2 is a terminator: two insertvalues + ret, pure — no allocation.
   | sprout_ir.IRRetUnboxed2 _ _ _ -> false
@@ -170,6 +172,8 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRStore _ _ _ _ _ -> false
   | sprout_ir.IRMemMove _ _ _ _ -> false
   | sprout_ir.IRMemSet _ _ _ _ -> false
+  # A stack slot and a memset of it: no allocation.
+  | sprout_ir.IRCSlot _ _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   # IRVecNoscan is a load, `or` and store on a header word; no allocation.
   | sprout_ir.IRVecNoscan _ -> false
@@ -279,6 +283,12 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
       match kind with
       | sprout_ir.IRTScalar _ -> Nothing
       | _ -> Just(r)
+  # As IRCall. A struct result is 0 in <result> and its fields are read from the result slot, so
+  # a shim gives it a scalar kind.
+  | sprout_ir.IRCCall r kind _ _ _ ->
+      match kind with
+      | sprout_ir.IRTScalar _ -> Nothing
+      | _ -> Just(r)
   # IRCallUnboxed2 produces two SSA defs: <tag> (always a scalar ctor tag, never
   # rooted) and <val> (the payload).  Report ONLY <val>, keyed by its kind — this
   # is what seeds the rooting scope (update_scope), so <val> is rooted across
@@ -333,6 +343,8 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRStore _ _ _ _ _ -> Nothing
   | sprout_ir.IRMemMove _ _ _ _ -> Nothing
   | sprout_ir.IRMemSet _ _ _ _ -> Nothing
+  # A slot address is an i64 on the stack, never a heap handle, so it is never rooted.
+  | sprout_ir.IRCSlot _ _ _ -> Nothing
   | sprout_ir.IRKeepAlive _ -> Nothing
   | sprout_ir.IRGetTag _ _ -> Nothing
   # A tuple blob (@sprout_alloc_tuple_blob) is heap; a value held live across a
@@ -574,6 +586,9 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRStore _ a off v _ -> [a, off, v]
   | sprout_ir.IRMemMove _ n s d -> [n, s, d]
   | sprout_ir.IRMemSet _ n b p -> [n, b, p]
+  | sprout_ir.IRCSlot _ _ _ -> Nil
+  # The result slot is read as an address by the call, so it is a use like an argument.
+  | sprout_ir.IRCCall _ _ _ args ret_slot -> if ret_slot == "" then args else args ++ [ret_slot]
   # A use of the owner at this point: it stays live, and so rooted across any trigger before it.
   | sprout_ir.IRKeepAlive x -> [x]
   # The vec handle is a use: it must stay live up to the header write.
@@ -634,6 +649,7 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRICmp r _ _ _ -> Just(r)
   | sprout_ir.IRPhi r _ _ -> Just(r)
   | sprout_ir.IRCall r _ _ _ -> Just(r)
+  | sprout_ir.IRCCall r _ _ _ _ -> Just(r)
   # Two defs; report <val> (the heap-relevant one) so liveness kills it at its
   # definition.  <tag> is scalar and un-killed here — harmless over-approximation,
   # and emission is gated by update_scope's pending (op_produces_simple_heap),
@@ -677,6 +693,7 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRStore r _ _ _ _ -> Just(r)
   | sprout_ir.IRMemMove r _ _ _ -> Just(r)
   | sprout_ir.IRMemSet r _ _ _ -> Just(r)
+  | sprout_ir.IRCSlot s _ _ -> Just(s)
   | sprout_ir.IRKeepAlive _ -> Nothing
   # IRVecNoscan defines no value.
   | sprout_ir.IRVecNoscan _ -> Nothing
@@ -1136,6 +1153,10 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   # consulted for ops op_triggers_gc_summary already classified as triggers
   # (process_op), so an allow-listed read short-circuits upstream.
   | sprout_ir.IRCall _ _ _ _ -> true
+  # As IRCall. The operands are slot addresses (stack, never a heap handle: no slot is ever in
+  # heap_origin, so exposing one roots nothing) and scalar values; a heap operand here would be
+  # a producer bug, and this roots it as it would for IRCall.
+  | sprout_ir.IRCCall _ _ _ _ _ -> true
   # Like IRCall, an allocating unboxed extern may collect before consuming its
   # operands; root the heap operands across it (additive — only adds roots).  The
   # non-allocating allow-list is enforced upstream (calls_nonallocating_extern), so
@@ -1224,6 +1245,8 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRStore _ _ _ _ _ -> false
   | sprout_ir.IRMemMove _ _ _ _ -> false
   | sprout_ir.IRMemSet _ _ _ _ -> false
+  # A slot is a stack address and allocates nothing.
+  | sprout_ir.IRCSlot _ _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   | sprout_ir.IRVecNoscan _ -> false
   | sprout_ir.IRAbortMatch -> false
