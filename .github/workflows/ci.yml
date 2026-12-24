@@ -546,6 +546,12 @@ jobs:
         # signext/zeroext is target-dependent, so each architecture checks its own.
         run: just extern-abi-check
 
+      - name: Extern ABI end to end on arm64
+        # It executes the AAPCS64 struct lowering (HFA, DirectAgg, Indirect) and the Apple variant
+        # of it, which the Linux job cannot: a struct call that classifies wrong here links and
+        # runs but passes the wrong registers. docs/c-structs-v0.md §4.8.
+        run: just extern-abi-e2e
+
       - name: Constructor tag fold on arm64
         # A ctor tag the runtime names must be a constant after whole-program linking, in an
         # inlined `_unboxed` read and in the runtime's own builders; only the cold fallback

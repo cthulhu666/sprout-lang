@@ -20,6 +20,8 @@ import stdlib.compiler.scalar_copies as scalar_copies
 import stdlib.compiler.spec_keys as spec_keys
 import stdlib.compiler.opt_config as opt_config
 import stdlib.compiler.ir_pipeline as ir_pipeline
+import stdlib.compiler.dce as dce
+import stdlib.compiler.target as target
 import stdlib.compiler.source as source
 import stdlib.fs as fs
 import stdlib.compiler.switches as switches
@@ -739,7 +741,7 @@ export fn compile_phase_recheck_with_roots(path: source.FilePath, stdlib_root: s
 export fn compile_full_ir(path: source.FilePath, stdlib_root: source.StdlibRoot) -> IrFullResult !{IO} =
   do
     recheck_result <- compile_phase_recheck(path, stdlib_root)
-    emit_ir(recheck_result)
+    emit_ir(target.NoTarget, recheck_result)
 
 # What eval's `main` does with the expression.
 export type EvalMain (..) =
@@ -751,10 +753,11 @@ export type EvalMain (..) =
 # a duplicate. The expression is resolved in the buffer's scope without that `main`, so a
 # `main()` in it names the buffer's or an opened module's, never the wrapper
 # (`bundler.bundle_source_with_main`). The caller's LoadEnv is reused, so a session re-parses only the buffer;
-# `entry_path` is the buffer's key in the overlay and need not exist.
+# `entry_path` is the buffer's key in the overlay and need not exist. `tgt` is the target a by-value
+# struct call is classified for (the service passes the host's; docs/c-structs-v0.md §4.3).
 export fn compile_question_ir(src: String, entry_path: String, expr: String, how: EvalMain,
-                              stdlib_root: source.StdlibRoot, extra_roots: List String,
-                              cache: bundler.LoadEnv) -> IrFullResult !{IO} =
+                              tgt: target.TargetArg, stdlib_root: source.StdlibRoot,
+                              extra_roots: List String, cache: bundler.LoadEnv) -> IrFullResult !{IO} =
   match parse_question(expr) with
   | Err diag -> IrFullFail([diag])
   | Ok question ->
@@ -763,17 +766,17 @@ export fn compile_question_ir(src: String, entry_path: String, expr: String, how
                                                    extra_roots, cache)
         checked <- check_bundle_result(bundled, session_markers(src, cache))
         lowered <- lower_checked(checked)
-        emit_ir(lowered)
+        emit_ir(tgt, lowered)
 
 fn prints_value(how: EvalMain) -> Bool =
   match how with
   | RunAction -> false
   | PrintValue -> true
 
-fn emit_ir(lowered: typed_ast.TypedResult) -> IrFullResult !{IO} =
+fn emit_ir(tgt: target.TargetArg, lowered: typed_ast.TypedResult) -> IrFullResult !{IO} =
   match lowered with
   | typed_ast.TypedErr pos msg -> IrFullFail(Cons(diag_error(pos, msg), Nil))
   | typed_ast.TypedOk typed_lowered _ ->
-      match ir_pipeline.compile_program_streaming(typed_lowered) with
+      match ir_pipeline.compile_program_streaming_for(tgt, dce.ScalarExterns, typed_lowered) with
       | Err msg -> IrFullFail(Cons(diag_error(no_pos(), "codegen: " ++ msg), Nil))
       | Ok ir_text -> IrFullOk(ir_text)

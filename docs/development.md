@@ -263,7 +263,7 @@ Drive the driver directly when you need a phase the recipes do not expose:
 Two flags may sit anywhere in argv (`docs/c-structs-v0.md` §4.3). `--target <triple>` (or
 `--target=<triple>`) names the target a by-value struct extern is classified for: a struct extern
 that survives dead-code elimination is declared for a known target, and left out with none (a call
-of it is an error either way until stage 3). `--declare-all-externs` roots every `extern fn` in
+of it is then an error). `--declare-all-externs` roots every `extern fn` in
 dead-code elimination, struct externs too, so each is declared and needs a known target, else it is
 an error. A program with no struct extern gets the same IR with or without either flag, and the
 front-end phases ignore both. `sprout` and `just test-file` pass the target of

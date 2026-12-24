@@ -1,6 +1,6 @@
 # C structs v0: `extern type` and by-value structs at the `extern fn` boundary
 
-Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B landed (classifier, declares, marker symbols, the gate's struct mode); stage 3A landed (`IRCSlot`, `IRCCall`, lowering); stage 3B landed (shims, name resolution, end-to-end tests); stage 3C open (REPL and analysis-service target, the measurement, `extern-abi-e2e` in the macOS job).** Issue: #925. Siblings: #923 (C scalars, landed,
+Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B landed (classifier, declares, marker symbols, the gate's struct mode); stage 3A landed (`IRCSlot`, `IRCCall`, lowering); stage 3B landed (shims, name resolution, end-to-end tests); stage 3C landed (REPL and analysis-service target, the measurement and the SROA check, `extern-abi-e2e` in the macOS job). Stage 3 is done; stage 4 is open.** Issue: #925. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #926 (C
 calling Sprout, parked until this lands; notes on the issue).
 
@@ -375,7 +375,9 @@ later optimisation, taken only if the measurement (§6.1) asks for it.
 - **SROA is checked, not assumed.** Slots are addressed through `inttoptr` of the `ptrtoint`, as
   every `IRLoad`/`IRStore` is (`mem_addr_ir`). The acceptance check of §6.1's measurement is no
   `alloca` left in the `-O2` IR of a `DirectSplit` call; if one is, the slot ops address the
-  alloca pointer directly.
+  alloca pointer directly. As built (3C): no `alloca [N x i8]` is left at `-O2` in the fixtures that
+  pass every struct in registers, so the slot ops keep the `inttoptr` form; see §6.1 and
+  `scripts/check_struct_sroa.sh`, which `just extern-abi-e2e` runs.
 
 ### 4.7 Type checking and errors
 
@@ -482,6 +484,26 @@ differs from Apple only in `alignstack`, which the text gate compares.
   `-O2`, against the same call through a C shim taking two scalars; with the SROA check of §4.6.
 - Cited theorem: none.
 
+**As measured (stage 3C).** `bench/struct_call/bench.sh 9`, Apple M3 Pro, clang 23.1.8,
+`arm64-apple-darwin24.6.0`, load average about 6; 50,000,000 calls per run, medians of nine runs
+(`bench/results-2026-12-24-struct-call.md`). `set_label(device, StringView(data, length))` against
+`set_label2(device, data, length)`, the C side adding into a volatile global in its own translation
+unit:
+
+| path | median ns/call | / scalar |
+|---|---:|---:|
+| `scalar`: two scalars | 0.83 | 1.00x |
+| `struct`: a record built for each call | 7.78 | 9.39x |
+| `struct_reuse`: one record, built before the loop | 1.11 | 1.34x |
+
+The record allocation dominates, not the shim: reusing the record leaves 1.3x. Nothing is done about
+it in stage 3 (the design defers it, §4.5); the ratio is above 2x, so it is a BACKLOG entry (`A struct
+extern call allocates its record argument`). SROA acceptance (§4.6): the shim's slot is gone from the
+`-O2` IR, both in the shim and where it is inlined into the loop, so the slot ops still address the
+`ptrtoint` through `inttoptr`. Checked here on AAPCS64 Apple (`DirectAgg`), where `[2 x i64]` is the
+passing form; the SysV `DirectSplit` form is checked by the same recipe on the Linux CI job and has not
+been run on this machine.
+
 ## 7. Compatibility
 
 No existing program changes: `extern type` is new syntax, `extern` is already a keyword, and IR
@@ -525,9 +547,10 @@ launcher and the REPL supply.
    - 2B, landed: the classifier (`c_abi.sprout`), struct-extern declares, the marker symbols
      (`runtime/sprout_runtime.c`, `target.abi_marker`), the gate's struct mode, the missing-target
      and unsupported-target errors, `--emit-c-layouts`, `just extern-abi-struct-check`.
-3. Shims, `IRCSlot`, `IRCCall`, lowering; references now resolve to the shim; e2e tests; the
+3. ~~Shims, `IRCSlot`, `IRCCall`, lowering; references now resolve to the shim; e2e tests; the
    measurement. The REPL (`sproutd`) and the analysis service supply the target here: until a
-   shim exists no path there can classify a struct call, so 2A leaves them on `NoTarget`.
+   shim exists no path there can classify a struct call, so 2A leaves them on `NoTarget`.~~ Landed
+   in three parts.
    - 3A, landed: `IRCSlot` and `IRCCall` (`sprout_ir`), their `ir_rooting` classification, their
      lowering (entry-block slot allocas, per-`StructPass` loads and operands, `RetDirect` store and
      `RetSret`), `ir_lowering.slot_extent` and the two rejections in `struct_call_error`. No producer
@@ -535,9 +558,15 @@ launcher and the REPL supply.
    - 3B, landed: `c_layout.marshal_plan`, `ProgEnv.marshalled`, the shim, and name resolution through it
      for a direct call, a value and a CPR worker (§4.5, as built); the end-to-end tests of §8 under
      `tests/extern_abi/`. A struct extern can be called, by every route, when the program has a target.
-   - 3C, open: the REPL (`sproutd`) and the analysis service supply a target (until then a struct call there
-     is the missing-target error); the measurement of §6.1 with its SROA check; `extern-abi-e2e` in the
-     `macos` CI job.
+   - 3C, landed: `compiler.compile_question_ir` takes a `target.TargetArg`; the analysis service
+     (`analysis_service_driver.build_startup_state`, so `sproutd`'s REPL too) asks
+     `clang -print-target-triple` once and keeps the parsed target in `StartupState`, `NoTarget` when
+     clang cannot be run, and passes it to every eval; the eval link stays without `--target`, so the
+     two agree. `compile_full_ir` keeps `NoTarget`. The measurement and SROA check of §6.1
+     (`bench/struct_call/`, `scripts/check_struct_sroa.sh` run by `extern-abi-e2e`); `extern-abi-e2e` in
+     the `macos` CI job. Tests: `tests/stdlib/compiler/test_eval_question.spr` calls libc's `div` through
+     the service and checks the value, `test_repl_eval_typed.spr` checks the shim and the ABI marker per
+     target at `compile_question_ir`.
 4. By pointer: read and write a whole `extern type` at an offset, and size, alignment and offset
    queries. Surface designed in that stage.
 

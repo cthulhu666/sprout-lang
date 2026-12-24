@@ -10,6 +10,7 @@ import stdlib.compiler.infer as infer
 import stdlib.compiler.bundler as bundler
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.source as source
+import stdlib.compiler.target as target
 import stdlib.string as string
 import testsupport.envvar as envvar
 
@@ -262,7 +263,7 @@ fn main() -> Unit !{IO} =
     root <- stdlib_root()
     cache <- bundler.new_load_env()
     inst <- compiler.compile_question_ir(instance_src, compiler.source_entry_path, "run(Box)", compiler.PrintValue,
-                                         source.StdlibRoot(root), Nil, cache)
+                                         target.NoTarget, source.StdlibRoot(root), Nil, cache)
     let inst_ir = ir_of(inst)
     assert_true(state, "instance buffer compiles", inst_ir != "")
     assert_true(state, "an instance method's pure branch is unmasked", is_unmasked(branch_of(inst_ir, "quiet_op")))

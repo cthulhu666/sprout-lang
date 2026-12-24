@@ -643,7 +643,19 @@ what the compiler writes: against `<name>.c` (`--c`), and against `<name>.h` (`-
 exists, as `libm_header.spr` does with `<math.h>`. A fixture that disagrees with its C function on
 purpose (`narrow_result_garbage`, `narrow_arg_extension`) has `# abi-check: skip — <reason>` as its
 first line; the recipe prints the skip and its summary counts the skipped ones. Wired into
-`just dod`, `just gate` and `just ci-fast-gates` as `extern-abi-e2e`.
+`just dod`, `just gate` and `just ci-fast-gates` as `extern-abi-e2e`, and in the `macos` CI job after
+`extern-abi-check`: the Linux job executes the SysV struct lowering only, and the AAPCS64 one (HFA,
+`DirectAgg`, `Indirect`, the Apple variant) runs nowhere else.
+
+**No struct slot at -O2.** `struct_scalars`, `struct_routes` and `struct_tco_loop` pass every struct in
+registers on the hosts the gate runs on, so the shim's `alloca [N x i8]` slot must be gone from their
+`-O2` IR: SROA replaces it. `scripts/check_struct_sroa.sh` runs clang over the emitted IR and fails if
+one is left (`docs/c-structs-v0.md` §4.6). It fails also when the input has no slot to begin with, so a
+fixture that stops calling a struct extern cannot pass by having nothing to check, and the recipe
+fails when a listed fixture name no longer exists. `struct_shapes` is not listed: a `ByVal`, `sret` or
+indirect argument is a real memory operand and keeps its slot. The script is skipped on a Windows
+host (a Windows x64 struct of 16 bytes is passed by address). The three cases of the script itself
+(slot removed, slot escaping, no slot) are in `just test-check-extern-abi`.
 
 Premise 7 (a name in `ir_lowering.extern_skip_names` keeps its header `declare`) is structural:
 `extern_header_conflict` makes the compile fail when such a name is an extern with a class other than
