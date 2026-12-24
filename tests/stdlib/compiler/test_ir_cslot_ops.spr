@@ -7,7 +7,7 @@ import stdlib.string as string
 
 # IRCSlot and IRCCall: the stack slot and the marshalled call of a struct extern
 # (docs/c-structs-v0.md §4.5). Rooting classification of both, as test_ir_mem_ops.spr does for
-# the memory ops. No producer emits them yet; a shim will (stage 3B).
+# the memory ops. The shim (`ast_to_ir.build_shim`) is the only producer.
 
 fn contains(haystack: String, needle: String) -> Bool = string.contains(needle, haystack)
 

@@ -78,6 +78,40 @@ fn printed(prog: typed_ast.TypedProgram) -> String !{IO} =
   | Err msg -> "err:" ++ msg
   | Ok (ir_prog, _) -> "ok:" ++ sprout_ir.print_ir_program(ir_prog)
 
+# The `IRCCall`s in the shim named `shim`, as ast_to_ir builds it.
+# True when it holds exactly one, and its kind is a scalar.
+fn shim_call_is_scalar(shim: String, prog: typed_ast.TypedProgram) -> Bool !{IO} =
+  match ast_to_ir.translate_program_for(sysv(), dce.ScalarExterns, prog) with
+  | Err _ -> false
+  | Ok (sprout_ir.IRProgram fns _ _ _, _) ->
+      match find(is_named(shim, _), fns) with
+      | Nothing -> false
+      | Just (sprout_ir.IRFunction _ _ _ blocks) ->
+          only_scalar(list_filter_map(ccall_kind, list_flat_map(block_ops, blocks)))
+
+fn is_named(name: String, f: sprout_ir.IRFunction) -> Bool =
+  match f with
+  | sprout_ir.IRFunction n _ _ _ -> n == name
+
+fn block_ops(b: sprout_ir.IRBlock) -> List sprout_ir.IROp =
+  match b with
+  | sprout_ir.IRBlock _ ops -> ops
+
+fn ccall_kind(op: sprout_ir.IROp) -> Maybe sprout_ir.IRType =
+  match op with
+  | sprout_ir.IRCCall _ kind _ _ _ -> Just(kind)
+  | _ -> Nothing
+
+fn only_scalar(ks: List sprout_ir.IRType) -> Bool =
+  match ks with
+  | [k] -> is_scalar_kind(k)
+  | _ -> false
+
+fn is_scalar_kind(k: sprout_ir.IRType) -> Bool =
+  match k with
+  | sprout_ir.IRTScalar _ -> true
+  | _ -> false
+
 fn mentions(text: String, needle: String) -> Bool = string.contains(needle, text)
 
 fn count_of(text: String, needle: String) -> Int = list_length(string.split(needle, text)) - 1
@@ -122,6 +156,8 @@ fn main() -> Unit !{IO} =
     value_ir <- printed(program(var("probe_len")))
     result_ir <- printed(program(call("make_v2", [typed_ast.TInt(1, int_ty(), no_pos())])))
     twice_ir <- printed(program(typed_ast.TTuple([call("probe_len", [arg()]), var("probe_len")], int_ty(), no_pos())))
+    result_kinds <- shim_call_is_scalar("__sprout_cshim$make_v2", program(call("make_v2", [typed_ast.TInt(1, int_ty(), no_pos())])))
+    scalar_kinds <- shim_call_is_scalar("__sprout_cshim$probe_len", program(call("probe_len", [arg()])))
     plain <- emitted(program(call("plain_inc", [typed_ast.TInt(1, int_ty(), no_pos())])))
     wrong_arity <- printed(program(call("probe_len", [arg(), arg()])))
     header_name <- emitted(program_with([typed_ast.TExternFnDecl("append", [param("v", "Pair")], Just(ast.TypeName("Int")), Nothing)],
@@ -180,6 +216,10 @@ fn main() -> Unit !{IO} =
       check_true("a struct result is read from its slot into a record the shim returns",
         mentions(result_ir, "fn __sprout_cshim$make_v2(") && mentions(result_ir, "= c_call @make_v2(%p$a0) -> ") &&
           count_of(result_ir, "= load i64 ") == 2 && mentions(result_ir, "= make_ctor V2(tag=0)(")),
+      check_true("the IRCCall of a struct result has a scalar kind: r is the constant 0",
+        result_kinds),
+      check_true("the IRCCall of a scalar result has a scalar kind too",
+        scalar_kinds),
       check_true("two references, a call and a value, mint one shim",
         count_of(twice_ir, "fn __sprout_cshim$probe_len(") == 1),
       check_true("a call with the wrong number of arguments is an Err, not a shim call",

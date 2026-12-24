@@ -1,6 +1,6 @@
 # C structs v0: `extern type` and by-value structs at the `extern fn` boundary
 
-Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B landed (classifier, declares, marker symbols, the gate's struct mode); stage 3A landed (`IRCSlot`, `IRCCall`, lowering); stage 3B landed (shims, name resolution, end-to-end tests); stage 3C landed (REPL and analysis-service target, the measurement and the SROA check, `extern-abi-e2e` in the macOS job). Stage 3 is done; stage 4 is open.** Issue: #925. Siblings: #923 (C scalars, landed,
+Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2A landed (target plumbing, struct externs are not DCE roots); stage 2B landed (classifier, declares, marker symbols, the gate's struct mode); stage 3A landed (`IRCSlot`, `IRCCall`, lowering); stage 3B landed (shims, name resolution, end-to-end tests); stage 3C landed (REPL and analysis-service target, the measurement and the SROA check, `extern-abi-e2e` in the macOS job); stage 3D landed (a record literal argument is not built). Stage 3 is done; stage 4 is open.** Issue: #925. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #926 (C
 calling Sprout, parked until this lands; notes on the issue).
 
@@ -275,10 +275,11 @@ A call of a struct extern is a call of its shim (§4.5), so `ir_lowering.struct_
 `ir_pipeline.emit_one_fn_rooted`; the batch path panics like a header conflict) is now only the structural check
 of §4.5, never reached by a program that went through `ast_to_ir`.
 
-### 4.5 One shim per struct extern
+### 4.5 The shim of a struct extern: record or flat
 
-All marshalling for an extern lives in one synthesized Sprout function, its **shim**, so every
-route to the extern goes through the same code. An `extern fn f` with a struct parameter or
+All marshalling for an extern lives in one synthesized Sprout function, its **shim**: the record
+shim, or the flat shim when a record literal is passed (§4.5, the flat shim); one builder makes
+both, so every route to the extern goes through the same code. An `extern fn f` with a struct parameter or
 result is a *struct extern*.
 
 - **The marshalled set** is computed once, into `ProgEnv`: the struct externs, minus names a
@@ -473,8 +474,11 @@ differs from Apple only in `alignstack`, which the text gate compares.
 3. A slot is never smaller than what is loaded from or stored to it. Tests: x86-64
    `{int, int, int}` (result `{i64, i32}`, 16 bytes stored for a 12-byte struct), on the required
    job; aarch64 3- and 12-byte structs, argument and result.
-4. A slot is allocated once per activation, not per loop iteration. Test: a self-TCO loop of
-   10^6 struct calls in a 1 MiB green task.
+4. A slot is allocated once per activation, not per loop iteration. The slot lives in the shim,
+   which never loops, so it holds by construction; the entry-block hoisting is pinned by
+   `test_cslot_lowering.spr` ("the allocas come first in the entry block"). Test: a self-TCO loop
+   of 10^6 struct calls in a 1 MiB green task, which guards the task stack at `-O2`, where the
+   shim is inlined into the loop.
 5. IR classified for one target is never linked for another (§4.3 mismatch guard). Tests: `nm`
    shows the undefined marker in objects for all six triples (needs no sysroot); link a
    SysV-classified module for `aarch64` and expect the missing-symbol error.

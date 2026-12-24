@@ -149,12 +149,14 @@ fn caller_of(op: sprout_ir.IROp) -> sprout_ir.IRFunction =
 
 let struct_abi: sprout_ir.ExternAbi = abi([arg(16, 8, split([ll(64), ll(64)]))], sprout_ir.CI64)
 
+let ret_abi: sprout_ir.ExternAbi = abi([sprout_ir.CI64], ret(16, 8, direct(lst([ll(64), ll(64)]))))
+
 let plain_abi: sprout_ir.ExternAbi = abi([sprout_ir.CI64], sprout_ir.CI64)
 
 fn check_call(op: sprout_ir.IROp) -> String =
   maybe_with_default("none",
     ir_lowering.struct_call_error(caller_of(op),
-      ir_lowering.extern_abi_table([("probe", struct_abi), ("plain", plain_abi)], set_empty())))
+      ir_lowering.extern_abi_table([("probe", struct_abi), ("plain", plain_abi), ("make", ret_abi)], set_empty())))
 
 fn main() -> Unit !{IO} =
   do
@@ -368,6 +370,11 @@ fn main() -> Unit !{IO} =
       check_eq("an IRCall of a plain extern is accepted", check_call(sprout_ir.IRCall("%r", scalar(), "plain", ["%a"])), "none"),
       check_eq("an IRCCall of a struct extern is accepted",
                check_call(sprout_ir.IRCCall("%r", scalar(), "probe", ["%a"], "")), "none"),
+      check_eq("an IRCCall of a struct-returning extern with no result slot is rejected",
+               check_call(sprout_ir.IRCCall("%r", scalar(), "make", ["%a"], "")),
+               "ir_lowering: `f` calls struct extern `make`, which returns a struct, with no result slot (docs/c-structs-v0.md §4.5)"),
+      check_eq("an IRCCall of a struct-returning extern with a result slot is accepted",
+               check_call(sprout_ir.IRCCall("%r", scalar(), "make", ["%a"], "%s")), "none"),
       check_eq("an IRCCall of a plain extern is rejected",
                check_call(sprout_ir.IRCCall("%r", scalar(), "plain", ["%a"], "")),
                "ir_lowering: `f` emits a marshalled call of `plain`, which is not a declared struct extern (docs/c-structs-v0.md §4.5)"),

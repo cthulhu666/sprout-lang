@@ -532,7 +532,7 @@ given.
 An `extern fn` may take or return an extern type (§5.6.4) by value. With a target it can be called:
 the compiler classifies the signature for the C ABI of `--target` (x86-64 and arm64 on Linux, macOS
 and Windows), and every route to the extern (a call, a use as a value, a CPR worker) goes through one
-generated shim that copies each struct argument's fields into C layout, calls the extern with the
+generated shim (the record shim, or the flat shim when a record literal is passed, both built by one builder) that copies each struct argument's fields into C layout, calls the extern with the
 struct passed as that ABI says, and builds the result record from the struct C returns
 (`docs/c-structs-v0.md` §4.5). The fields convert as an `extern fn` scalar does: a narrow integer
 field is truncated on the way in and extended from its own width on the way out, an `F32` field is
