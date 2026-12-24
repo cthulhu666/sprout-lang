@@ -26,7 +26,9 @@ sidesteps the place where Win64 actually diverges from SysV — struct-by-value 
 register assignment. The exception is an `extern fn`'s C scalars (`docs/extern-c-abi-v0.md`): a
 `Double` or `F32` is a C `double` or `float`, an `I8`…`U32` a narrow integer, a `Unit` result
 `void`. Win64 assigns a register by argument position and type (XMM for a float); the call
-carries the type and LLVM picks the register.
+carries the type and LLVM picks the register. A second exception is a module with a struct extern
+(`docs/c-structs-v0.md`): its `declare` is classified for the `--target` it is compiled for, and an
+ABI marker symbol stops it linking for another. Every other module stays target-neutral.
 
 Verified by cross-compiling committed golden IR, including the two IR features where "probably
 fine" would not be good enough — `musttail` (mutual-recursion TCO) and

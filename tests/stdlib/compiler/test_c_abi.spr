@@ -1,0 +1,315 @@
+module main
+import stdlib.test (check_eq, run_suite)
+import stdlib.compiler.c_abi as c_abi
+import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.target as target
+import stdlib.string as string
+
+# The by-value struct classifier (docs/c-structs-v0.md §3.1, §4.4). Every expectation is what
+# `clang --target=<t> -S -emit-llvm` writes for the same C prototype (clang 23.1.1; the gate,
+# tests/extern_abi_struct/, checks the whole fixture). A parameter list renders as its classes
+# joined by "; ", then " -> " and the result.
+
+# --- Shapes: size, alignment and scalar leaves, as c_layout.shape_of produces them ---
+
+fn leaf(o: Int, k: c_layout.LeafKind) -> c_layout.CLeaf = c_layout.CLeaf(offset = o, kind = k)
+
+fn i1(o: Int) -> c_layout.CLeaf = leaf(o, c_layout.LeafInt(1))
+
+fn i4(o: Int) -> c_layout.CLeaf = leaf(o, c_layout.LeafInt(4))
+
+fn i8(o: Int) -> c_layout.CLeaf = leaf(o, c_layout.LeafInt(8))
+
+fn ptr(o: Int) -> c_layout.CLeaf = leaf(o, c_layout.LeafPtr)
+
+fn fl(o: Int) -> c_layout.CLeaf = leaf(o, c_layout.LeafFloat)
+
+fn db(o: Int) -> c_layout.CLeaf = leaf(o, c_layout.LeafDouble)
+
+fn st(size: Int, align: Int, leaves: List c_layout.CLeaf) -> c_abi.Shape =
+  c_abi.ShStruct(c_layout.CStructShape(size = size, align = align, leaves = leaves))
+
+# 0 .. n - 1.
+fn indices(n: Int) -> List Int = if n <= 0 then Nil else list_append(indices(n - 1), [n - 1])
+
+# n one-byte fields: size n, align 1.
+fn bytes(n: Int) -> c_abi.Shape = st(n, 1, list_map(i1, indices(n)))
+
+# n floats, n doubles.
+fn floats(n: Int) -> c_abi.Shape = st(4 * n, 4, list_map(\k -> fl(4 * k), indices(n)))
+
+fn doubles(n: Int) -> c_abi.Shape = st(8 * n, 8, list_map(\k -> db(8 * k), indices(n)))
+
+# n 8-byte integers.
+fn longs(n: Int) -> c_abi.Shape = st(8 * n, 8, list_map(\k -> i8(8 * k), indices(n)))
+
+fn int_int_int() -> c_abi.Shape = st(12, 4, [i4(0), i4(4), i4(8)])
+
+fn one_int() -> c_abi.Shape = st(4, 4, [i4(0)])
+
+fn string_view() -> c_abi.Shape = st(16, 8, [ptr(0), i8(8)])
+
+fn float_int() -> c_abi.Shape = st(8, 4, [fl(0), i4(4)])
+
+fn int_double() -> c_abi.Shape = st(16, 8, [i4(0), db(8)])
+
+fn float_double() -> c_abi.Shape = st(16, 8, [fl(0), db(8)])
+
+fn one_ptr() -> c_abi.Shape = st(8, 8, [ptr(0)])
+
+fn two_ptrs() -> c_abi.Shape = st(16, 8, [ptr(0), ptr(8)])
+
+# Three 16-bit fields: size 6, align 2.
+fn three_shorts() -> c_abi.Shape = st(6, 2, [leaf(0, c_layout.LeafInt(2)), leaf(2, c_layout.LeafInt(2)),
+                                              leaf(4, c_layout.LeafInt(2))])
+
+# --- Scalars ---
+
+let long: c_abi.Shape = c_abi.ShScalar(sprout_ir.CI64)
+
+let dbl: c_abi.Shape = c_abi.ShScalar(sprout_ir.CDouble)
+
+let flt: c_abi.Shape = c_abi.ShScalar(sprout_ir.CFloat)
+
+let byte: c_abi.Shape = c_abi.ShScalar(sprout_ir.CInt(8, false))
+
+let no_result: c_abi.Shape = c_abi.ShScalar(sprout_ir.CVoid)
+
+fn times(n: Int, s: c_abi.Shape) -> List c_abi.Shape = list_map(\_ -> s, indices(n))
+
+# --- Rendering ---
+
+fn ll(t: sprout_ir.LlType) -> String =
+  match t with
+  | sprout_ir.LlInt n -> "i" ++ int_to_string(n)
+  | sprout_ir.LlFloat -> "float"
+  | sprout_ir.LlFloat2 -> "<2 x float>"
+  | sprout_ir.LlDouble -> "double"
+  | sprout_ir.LlPtr -> "ptr"
+  | sprout_ir.LlArray n e -> "[" ++ int_to_string(n) ++ " x " ++ ll(e) ++ "]"
+  | sprout_ir.LlStruct ts -> "{ " ++ string.join(", ", list_map(ll, ts)) ++ " }"
+
+fn pass(p: sprout_ir.StructPass) -> String =
+  match p with
+  | sprout_ir.DirectSplit ts -> "split(" ++ string.join(", ", list_map(ll, ts)) ++ ")"
+  | sprout_ir.DirectAgg t s -> "agg(" ++ ll(t) ++ (if s then " alignstack" else "") ++ ")"
+  | sprout_ir.DirectInt n -> "int(i" ++ int_to_string(n) ++ ")"
+  | sprout_ir.ByVal s a -> "byval(" ++ int_to_string(s) ++ " align " ++ int_to_string(a) ++ ")"
+  | sprout_ir.Indirect -> "indirect"
+
+fn ret(r: sprout_ir.StructRet) -> String =
+  match r with
+  | sprout_ir.RetDirect t -> "direct(" ++ ll(t) ++ ")"
+  | sprout_ir.RetSret s a -> "sret(" ++ int_to_string(s) ++ " align " ++ int_to_string(a) ++ ")"
+
+fn class_text(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CI64 -> "i64"
+  | sprout_ir.CDouble -> "double"
+  | sprout_ir.CFloat -> "float"
+  | sprout_ir.CInt w _ -> "i" ++ int_to_string(w)
+  | sprout_ir.CVoid -> "void"
+  | sprout_ir.CStructArg _ _ p -> pass(p)
+  | sprout_ir.CStructRet _ _ r -> ret(r)
+
+fn abi_text(abi: target.Abi, params: List c_abi.Shape, result: c_abi.Shape) -> String =
+  let a = c_abi.classify(abi, params, result)
+  in string.join("; ", list_map(class_text, a.params)) ++ " -> " ++ class_text(a.result)
+
+# One struct as the only parameter, and the same one as the result.
+fn param_of(abi: target.Abi, s: c_abi.Shape) -> String =
+  let a = c_abi.classify(abi, [s], long)
+  in string.join("; ", list_map(class_text, a.params))
+
+fn result_of(abi: target.Abi, s: c_abi.Shape) -> String =
+  class_text(c_abi.classify(abi, [long], s).result)
+
+fn both(abi: target.Abi, s: c_abi.Shape) -> String = param_of(abi, s) ++ " | " ++ result_of(abi, s)
+
+# The size and alignment a struct class carries, for stage 3's slots.
+fn extent_of(abi: target.Abi, s: c_abi.Shape) -> String =
+  let a = c_abi.classify(abi, [s], s)
+  in extent(list_head_or_unit(a.params)) ++ " / " ++ extent(a.result)
+
+fn list_head_or_unit(cs: List sprout_ir.CClass) -> sprout_ir.CClass =
+  match cs with
+  | [c | _] -> c
+  | [] -> sprout_ir.CVoid
+
+fn extent(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CStructArg s a _ -> int_to_string(s) ++ "/" ++ int_to_string(a)
+  | sprout_ir.CStructRet s a _ -> int_to_string(s) ++ "/" ++ int_to_string(a)
+  | _ -> "scalar"
+
+let sysv: target.Abi = target.SysvX86_64
+let aapcs: target.Abi = target.Aapcs64
+let apple: target.Abi = target.Aapcs64Apple
+let winx: target.Abi = target.WinX64
+let winarm: target.Abi = target.WinArm64
+
+fn main() -> Unit !{IO} =
+  run_suite("c_abi", [
+    # --- SysV x86-64 (Linux and macOS lower alike) ---
+    check_eq("sysv: a 3-byte struct is one i24", both(sysv, bytes(3)), "split(i24) | direct(i24)"),
+    check_eq("sysv: a 1-byte struct is one i8", both(sysv, bytes(1)), "split(i8) | direct(i8)"),
+    check_eq("sysv: {int, int, int} is (i64, i32), result {i64, i32}",
+      both(sysv, int_int_int()), "split(i64, i32) | direct({ i64, i32 })"),
+    check_eq("sysv: StringView {ptr, i64} keeps the pointer", both(sysv, string_view()),
+      "split(ptr, i64) | direct({ ptr, i64 })"),
+    check_eq("sysv: 9 bytes is (i64, i8)", both(sysv, bytes(9)), "split(i64, i8) | direct({ i64, i8 })"),
+    check_eq("sysv: 15 bytes is (i64, i56)", both(sysv, bytes(15)), "split(i64, i56) | direct({ i64, i56 })"),
+    check_eq("sysv: 16 longs-worth is (i64, i64)", both(sysv, longs(2)), "split(i64, i64) | direct({ i64, i64 })"),
+    check_eq("sysv: 17 bytes is MEMORY: byval at align 8, sret at its own align",
+      both(sysv, bytes(17)), "byval(17 align 8) | sret(17 align 1)"),
+    check_eq("sysv: 24 bytes of longs is MEMORY", both(sysv, longs(3)), "byval(24 align 8) | sret(24 align 8)"),
+    check_eq("sysv: one float is float", both(sysv, floats(1)), "split(float) | direct(float)"),
+    check_eq("sysv: two floats are one <2 x float>", both(sysv, floats(2)),
+      "split(<2 x float>) | direct(<2 x float>)"),
+    check_eq("sysv: three floats are <2 x float>, float", both(sysv, floats(3)),
+      "split(<2 x float>, float) | direct({ <2 x float>, float })"),
+    check_eq("sysv: four floats are two <2 x float>", both(sysv, floats(4)),
+      "split(<2 x float>, <2 x float>) | direct({ <2 x float>, <2 x float> })"),
+    check_eq("sysv: five floats are 20 bytes of MEMORY", both(sysv, floats(5)),
+      "byval(20 align 8) | sret(20 align 4)"),
+    check_eq("sysv: one double", both(sysv, doubles(1)), "split(double) | direct(double)"),
+    check_eq("sysv: two doubles", both(sysv, doubles(2)), "split(double, double) | direct({ double, double })"),
+    check_eq("sysv: three doubles are MEMORY", both(sysv, doubles(3)), "byval(24 align 8) | sret(24 align 8)"),
+    check_eq("sysv: {float, int} is one INTEGER eightbyte, i64", both(sysv, float_int()),
+      "split(i64) | direct(i64)"),
+    check_eq("sysv: {int, double} keeps the lone int's width, i32", both(sysv, int_double()),
+      "split(i32, double) | direct({ i32, double })"),
+    check_eq("sysv: {float, double} is (float, double)", both(sysv, float_double()),
+      "split(float, double) | direct({ float, double })"),
+    check_eq("sysv: a lone pointer stays ptr", both(sysv, one_ptr()), "split(ptr) | direct(ptr)"),
+    check_eq("sysv: three shorts are one i48", both(sysv, three_shorts()), "split(i48) | direct(i48)"),
+    check_eq("sysv: the struct's size and alignment ride along",
+      extent_of(sysv, bytes(17)), "17/1 / 17/1"),
+
+    # Registers: 6 integer, 8 SSE.
+    check_eq("sysv: six longs then {int}: out of integer registers, a plain i32",
+      abi_text(sysv, times(6, long) ++ [one_int()], long),
+      "i64; i64; i64; i64; i64; i64; int(i32) -> i64"),
+    check_eq("sysv: six longs then a lone pointer loses the ptr type",
+      abi_text(sysv, times(6, long) ++ [one_ptr()], long),
+      "i64; i64; i64; i64; i64; i64; int(i64) -> i64"),
+    check_eq("sysv: five longs then 16 bytes: one register left, so MEMORY",
+      abi_text(sysv, times(5, long) ++ [longs(2)], long),
+      "i64; i64; i64; i64; i64; byval(16 align 8) -> i64"),
+    check_eq("sysv: a struct that did not fit leaves the register to the next argument",
+      abi_text(sysv, times(5, long) ++ [longs(2), long], long),
+      "i64; i64; i64; i64; i64; byval(16 align 8); i64 -> i64"),
+    check_eq("sysv: four longs then 16 bytes fits in two registers",
+      abi_text(sysv, times(4, long) ++ [longs(2)], long),
+      "i64; i64; i64; i64; split(i64, i64) -> i64"),
+    check_eq("sysv: seven doubles then two doubles: one SSE register left, so MEMORY",
+      abi_text(sysv, times(7, dbl) ++ [doubles(2)], long),
+      "double; double; double; double; double; double; double; byval(16 align 8) -> i64"),
+    check_eq("sysv: seven doubles, 16 bytes of doubles, then a double: the double takes the last SSE register",
+      abi_text(sysv, times(7, dbl) ++ [doubles(2), dbl], long),
+      "double; double; double; double; double; double; double; byval(16 align 8); double -> i64"),
+    check_eq("sysv: seven doubles then one double fits",
+      abi_text(sysv, times(7, dbl) ++ [doubles(1)], long),
+      "double; double; double; double; double; double; double; split(double) -> i64"),
+    check_eq("sysv: seven doubles then two floats fits (one SSE register)",
+      abi_text(sysv, times(7, dbl) ++ [floats(2)], long),
+      "double; double; double; double; double; double; double; split(<2 x float>) -> i64"),
+    check_eq("sysv: eight doubles then one double: SSE gone but integer registers free, so byval",
+      abi_text(sysv, times(8, dbl) ++ [doubles(1)], long),
+      "double; double; double; double; double; double; double; double; byval(8 align 8) -> i64"),
+    check_eq("sysv: six longs and eight doubles then one double: no register of either kind, an i64",
+      abi_text(sysv, times(6, long) ++ times(8, dbl) ++ [doubles(1)], long),
+      "i64; i64; i64; i64; i64; i64; double; double; double; double; double; double; double; double; int(i64) -> i64"),
+    check_eq("sysv: six longs and eight doubles then three floats: 12 bytes stay MEMORY",
+      abi_text(sysv, times(6, long) ++ times(8, dbl) ++ [floats(3)], long),
+      "i64; i64; i64; i64; i64; i64; double; double; double; double; double; double; double; double; byval(12 align 8) -> i64"),
+    check_eq("sysv: a float scalar then two floats",
+      abi_text(sysv, [flt, floats(2)], long), "float; split(<2 x float>) -> i64"),
+    check_eq("sysv: an sret result takes the first integer register: five longs then 16 bytes is MEMORY",
+      abi_text(sysv, times(5, long) ++ [longs(2)], longs(3)),
+      "i64; i64; i64; i64; i64; byval(16 align 8) -> sret(24 align 8)"),
+    check_eq("sysv: sret and three longs leave two registers for 16 bytes",
+      abi_text(sysv, times(3, long) ++ [longs(2)], longs(3)),
+      "i64; i64; i64; split(i64, i64) -> sret(24 align 8)"),
+    check_eq("sysv: sret and four longs leave one register for a lone long",
+      abi_text(sysv, times(4, long) ++ [longs(1)], longs(3)),
+      "i64; i64; i64; i64; split(i64) -> sret(24 align 8)"),
+    check_eq("sysv: sret and five longs leave none: a lone long is an i64",
+      abi_text(sysv, times(5, long) ++ [longs(1)], longs(3)),
+      "i64; i64; i64; i64; i64; int(i64) -> sret(24 align 8)"),
+    check_eq("sysv: a 16-byte result needs no sret, so six longs still fill the registers",
+      abi_text(sysv, times(6, long) ++ [longs(1)], longs(2)),
+      "i64; i64; i64; i64; i64; i64; int(i64) -> direct({ i64, i64 })"),
+    check_eq("sysv: a narrow scalar uses an integer register",
+      abi_text(sysv, [byte] ++ times(5, long) ++ [longs(1)], no_result),
+      "i8; i64; i64; i64; i64; i64; int(i64) -> void"),
+
+    # --- AAPCS64 (Linux) ---
+    check_eq("aapcs64: a 3-byte struct is passed as i64, returned as i24", both(aapcs, bytes(3)),
+      "int(i64) | direct(i24)"),
+    check_eq("aapcs64: 7 bytes", both(aapcs, bytes(7)), "int(i64) | direct(i56)"),
+    check_eq("aapcs64: three shorts are 6 bytes, an i48 result", both(aapcs, three_shorts()),
+      "int(i64) | direct(i48)"),
+    check_eq("aapcs64: 8 bytes", both(aapcs, longs(1)), "int(i64) | direct(i64)"),
+    check_eq("aapcs64: a 12-byte integer struct is [2 x i64], wider than the struct",
+      both(aapcs, int_int_int()), "agg([2 x i64]) | direct([2 x i64])"),
+    check_eq("aapcs64: 16 bytes", both(aapcs, string_view()), "agg([2 x i64]) | direct([2 x i64])"),
+    check_eq("aapcs64: a lone pointer is passed as i64", both(aapcs, one_ptr()), "int(i64) | direct(i64)"),
+    check_eq("aapcs64: two floats are an HFA with alignstack(8), returned as the struct",
+      both(aapcs, floats(2)), "agg([2 x float] alignstack) | direct({ float, float })"),
+    check_eq("aapcs64: one double", both(aapcs, doubles(1)), "agg([1 x double] alignstack) | direct({ double })"),
+    check_eq("aapcs64: four doubles are the largest HFA", both(aapcs, doubles(4)),
+      "agg([4 x double] alignstack) | direct({ double, double, double, double })"),
+    check_eq("aapcs64: five floats are no HFA: 20 bytes, indirect", both(aapcs, floats(5)),
+      "indirect | sret(20 align 4)"),
+    check_eq("aapcs64: {float, double} mixes two types: [2 x i64]", both(aapcs, float_double()),
+      "agg([2 x i64]) | direct([2 x i64])"),
+    check_eq("aapcs64: {float, int} is 8 bytes of integer", both(aapcs, float_int()), "int(i64) | direct(i64)"),
+    check_eq("aapcs64: over 16 bytes is indirect, the result sret at its own align",
+      both(aapcs, bytes(17)), "indirect | sret(17 align 1)"),
+    check_eq("aapcs64: 24 bytes of longs", both(aapcs, longs(3)), "indirect | sret(24 align 8)"),
+    check_eq("aapcs64: a nested HFA is flattened: four floats",
+      both(aapcs, st(16, 4, [fl(0), fl(4), fl(8), fl(12)])),
+      "agg([4 x float] alignstack) | direct({ float, float, float, float })"),
+    check_eq("aapcs64: no register counting: seven longs then 16 bytes stay [2 x i64]",
+      abi_text(aapcs, times(7, long) ++ [longs(2)], long),
+      "i64; i64; i64; i64; i64; i64; i64; agg([2 x i64]) -> i64"),
+
+    # --- Apple arm64: no alignstack on an HFA ---
+    check_eq("apple: two floats, no alignstack", both(apple, floats(2)),
+      "agg([2 x float]) | direct({ float, float })"),
+    check_eq("apple: three doubles", both(apple, doubles(3)),
+      "agg([3 x double]) | direct({ double, double, double })"),
+    check_eq("apple: 12 bytes of integers", both(apple, int_int_int()), "agg([2 x i64]) | direct([2 x i64])"),
+    check_eq("apple: five doubles are indirect", both(apple, doubles(5)), "indirect | sret(40 align 8)"),
+
+    # --- Windows arm64 follows AAPCS64, as Apple does for an HFA ---
+    check_eq("win arm64: two floats, no alignstack", both(winarm, floats(2)),
+      "agg([2 x float]) | direct({ float, float })"),
+    check_eq("win arm64: 5 bytes, an i40 result", both(winarm, bytes(5)), "int(i64) | direct(i40)"),
+    check_eq("win arm64: 17 bytes", both(winarm, bytes(17)), "indirect | sret(17 align 1)"),
+
+    # --- Windows x64 ---
+    check_eq("win x64: 1, 2, 4 and 8 bytes are integers of that size",
+      string.join(" ; ", list_map(\n -> both(winx, bytes(n)), [1, 2, 4])),
+      "int(i8) | direct(i8) ; int(i16) | direct(i16) ; int(i32) | direct(i32)"),
+    check_eq("win x64: 8 bytes", both(winx, longs(1)), "int(i64) | direct(i64)"),
+    check_eq("win x64: 3 bytes is indirect, the result a caller buffer", both(winx, bytes(3)),
+      "indirect | sret(3 align 1)"),
+    check_eq("win x64: 12 bytes", both(winx, int_int_int()), "indirect | sret(12 align 4)"),
+    check_eq("win x64: 16 bytes", both(winx, longs(2)), "indirect | sret(16 align 8)"),
+    check_eq("win x64: StringView is indirect", both(winx, string_view()), "indirect | sret(16 align 8)"),
+    check_eq("win x64: one float is an i32, not a float", both(winx, floats(1)), "int(i32) | direct(i32)"),
+    check_eq("win x64: one double is an i64", both(winx, doubles(1)), "int(i64) | direct(i64)"),
+    check_eq("win x64: two floats are an i64", both(winx, floats(2)), "int(i64) | direct(i64)"),
+    check_eq("win x64: two doubles are indirect", both(winx, doubles(2)), "indirect | sret(16 align 8)"),
+    check_eq("win x64: a lone pointer is an i64", both(winx, one_ptr()), "int(i64) | direct(i64)"),
+    check_eq("win x64: registers do not change the class",
+      abi_text(winx, times(6, long) ++ [longs(1)], bytes(3)),
+      "i64; i64; i64; i64; i64; i64; int(i64) -> sret(3 align 1)"),
+
+    # --- Scalars pass through whatever the ABI ---
+    check_eq("scalars are unchanged", abi_text(winx, [long, dbl, flt, byte], no_result),
+      "i64; double; float; i8 -> void")
+  ])

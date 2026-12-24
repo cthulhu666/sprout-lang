@@ -19,6 +19,12 @@
 # Format:  <function_name>  [# <justification for new entries>]
 #
 # DELIBERATELY ABSENT, so the omission does not read as an oversight:
+#   __sprout_abi_sysv_x86_64, __sprout_abi_aapcs64, __sprout_abi_aapcs64_apple,
+#   __sprout_abi_win_x64, __sprout_abi_win_arm64 — ABI markers (docs/c-structs-v0.md §4.3). Five
+#     `const char` DATA symbols, exactly one of them compiled into the runtime for its target. A
+#     module that declares a struct-by-value `extern fn` references the marker of the ABI it was
+#     classified for, so IR classified for another target fails to link. Not functions: nothing in
+#     Sprout calls them, and no `extern fn` names them.
 #   double_to_bits / double_from_bits — raw IEEE 754 bit access, added 2026-08-07.
 #     They are COMPILER INTRINSICS, not runtime functions: there is no
 #     @double_to_bits symbol to allowlist. Under the i64-uniform value ABI a

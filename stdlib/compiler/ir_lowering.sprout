@@ -836,7 +836,9 @@ export fn ir_header() -> String =
 let extern_skip_names: Set String =
   set_from_list(list_append(["append"], list_map(\d -> d.name, runtime_declares)))
 
-# The LLVM type a class has in a `declare` and at a call.
+# The LLVM type a class has in a `declare` and at a call. A struct parameter is several types at
+# once, so it has none here (`declare_param_entries`); a struct result is its coerced type, or `void`
+# when it comes back through a hidden pointer.
 fn c_class_llvm_type(c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CI64 -> "i64"
@@ -844,6 +846,23 @@ fn c_class_llvm_type(c: sprout_ir.CClass) -> String =
   | sprout_ir.CFloat -> "float"
   | sprout_ir.CInt w _ -> "i" ++ int_to_string(w)
   | sprout_ir.CVoid -> "void"
+  | sprout_ir.CStructArg _ _ _ -> "i64"
+  | sprout_ir.CStructRet _ _ r -> struct_ret_llvm_type(r)
+
+fn struct_ret_llvm_type(r: sprout_ir.StructRet) -> String =
+  match r with
+  | sprout_ir.RetDirect t -> ll_type_text(t)
+  | sprout_ir.RetSret _ _ -> "void"
+
+fn ll_type_text(t: sprout_ir.LlType) -> String =
+  match t with
+  | sprout_ir.LlInt n -> "i" ++ int_to_string(n)
+  | sprout_ir.LlFloat -> "float"
+  | sprout_ir.LlFloat2 -> "<2 x float>"
+  | sprout_ir.LlDouble -> "double"
+  | sprout_ir.LlPtr -> "ptr"
+  | sprout_ir.LlArray n e -> "[" ++ int_to_string(n) ++ " x " ++ ll_type_text(e) ++ "]"
+  | sprout_ir.LlStruct ts -> "{ " ++ string.join(", ", list_map(ll_type_text, ts)) ++ " }"
 
 # A narrow integer parameter is extended by the caller, as the target ABI requires, so its type
 # carries `signext` or `zeroext` in the `declare` and at the call. A result carries no
@@ -854,12 +873,46 @@ fn c_class_param_type(c: sprout_ir.CClass) -> String =
   | sprout_ir.CInt _ false -> c_class_llvm_type(c) ++ " zeroext"
   | _ -> c_class_llvm_type(c)
 
-# The comma-separated parameter types of a `declare`.
-fn declare_param_types(classes: List sprout_ir.CClass) -> String =
-  string.join(", ", list_map(c_class_param_type, classes))
+# The `declare` entries a parameter makes: one, except a struct split over several arguments. The
+# attributes are the ones that change the call (`byval`, `alignstack`) and `align` on an indirect
+# pointer, which is true of the caller's copy and tells the gate (docs/gates.md §Extern ABI) a struct
+# from a plain pointer. Those that only license an optimisation (`noundef`, `dead_on_return`,
+# `noalias`) are left out, as is anything an older LLVM would not read.
+fn declare_param_entries(c: sprout_ir.CClass) -> List String =
+  match c with
+  | sprout_ir.CStructArg _ align pass -> struct_pass_entries(align, pass)
+  | _ -> [c_class_param_type(c)]
+
+fn struct_pass_entries(struct_align: Int, pass: sprout_ir.StructPass) -> List String =
+  match pass with
+  | sprout_ir.DirectSplit ts -> list_map(ll_type_text, ts)
+  | sprout_ir.DirectAgg t s -> [ll_type_text(t) ++ (if s then " alignstack(8)" else "")]
+  | sprout_ir.DirectInt n -> ["i" ++ int_to_string(n)]
+  | sprout_ir.ByVal size align -> ["ptr byval(" ++ bytes_type(size) ++ ") align " ++ int_to_string(align)]
+  | sprout_ir.Indirect -> ["ptr align " ++ int_to_string(struct_align)]
+
+fn bytes_type(size: Int) -> String = "[" ++ int_to_string(size) ++ " x i8]"
+
+# The hidden first parameter of a result that comes back through a caller buffer.
+fn sret_entries(result: sprout_ir.CClass) -> List String =
+  match result with
+  | sprout_ir.CStructRet _ _ (sprout_ir.RetSret size align) ->
+      ["ptr sret(" ++ bytes_type(size) ++ ") align " ++ int_to_string(align)]
+  | _ -> Nil
 
 fn declare_text(name: String, abi: sprout_ir.ExternAbi) -> String =
-  "declare " ++ c_class_llvm_type(abi.result) ++ " @" ++ name ++ "(" ++ declare_param_types(abi.params) ++ ")\n"
+  "declare " ++ c_class_llvm_type(abi.result) ++ " @" ++ name ++ "(" ++
+    string.join(", ", sret_entries(abi.result) ++ list_flat_map(declare_param_entries, abi.params)) ++ ")\n"
+
+# True for an extern that takes or returns a struct by value.
+fn is_struct_abi(abi: sprout_ir.ExternAbi) -> Bool =
+  any(is_struct_class, Cons(abi.result, abi.params))
+
+fn is_struct_class(c: sprout_ir.CClass) -> Bool =
+  match c with
+  | sprout_ir.CStructArg _ _ _ -> true
+  | sprout_ir.CStructRet _ _ _ -> true
+  | _ -> false
 
 # Emit one `declare` for each user `extern fn`, skipping a name in `defined` (a real
 # define of an `extern fn` name is a typeclass-instance pattern; the define wins) or in
@@ -874,6 +927,50 @@ fn lower_extern_decls_loop(externs: List (String, sprout_ir.ExternAbi), skip: Se
   | Cons (name, abi) rest ->
       if set_member(name, skip) then lower_extern_decls_loop(rest, skip, acc)
       else lower_extern_decls_loop(rest, set_insert(name, skip), Cons(declare_text(name, abi), acc))
+
+# The mismatch guard of docs/c-structs-v0.md §4.3: a module that declares a struct extern references
+# the marker the runtime defines for its ABI, through a used internal global, so an object classified
+# for one ABI cannot link against a runtime built for another. The indirection is what leaves the
+# undefined symbol in the object; naming the marker in `@llvm.used` directly does not. `marker` is the
+# symbol for the target the module was classified for. No module without a struct extern gets one.
+export fn abi_marker_globals(externs: List (String, sprout_ir.ExternAbi), defined: Set String,
+                             marker: Maybe String) -> String =
+  match marker with
+  | Nothing -> ""
+  | Just sym ->
+      if any(declares_struct(set_union(defined, extern_skip_names), _), externs)
+      then "@" ++ sym ++ " = external global i8\n" ++
+           "@__sprout_abi_ref = internal global ptr @" ++ sym ++ "\n" ++
+           "@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section \"llvm.metadata\"\n"
+      else ""
+
+# A struct extern that `lower_extern_decls` writes a `declare` for.
+fn declares_struct(skip: Set String, e: (String, sprout_ir.ExternAbi)) -> Bool =
+  match e with
+  | (name, abi) -> is_struct_abi(abi) && !set_member(name, skip)
+
+# The first call in `f` of an extern that passes a struct by value. An `IRCall` passes `i64`s, which
+# is not what such an extern takes: only a shim's `IRCCall` marshals the struct (docs/c-structs-v0.md
+# §4.5, stage 3), so until it exists the call is an error, not an `i64` call to a mismatched `declare`.
+export fn struct_call_error(f: sprout_ir.IRFunction, abis: Dict String sprout_ir.ExternAbi) -> Maybe String =
+  match f with
+  | sprout_ir.IRFunction fname _ _ blocks ->
+      match list_filter_map(struct_call_callee(abis, _), list_flat_map(block_ops, blocks)) with
+      | [callee | _] ->
+          Just(`ir_lowering: \`${fname}\` calls extern \`${callee}\`, which passes a struct by value; only a marshalling shim may (docs/c-structs-v0.md §4.5)`)
+      | [] -> Nothing
+
+fn block_ops(b: sprout_ir.IRBlock) -> List sprout_ir.IROp =
+  match b with
+  | sprout_ir.IRBlock _ ops -> ops
+
+fn struct_call_callee(abis: Dict String sprout_ir.ExternAbi, op: sprout_ir.IROp) -> Maybe String =
+  match op with
+  | sprout_ir.IRCall _ _ callee _ ->
+      match dict_get(callee, abis) with
+      | Just abi -> if is_struct_abi(abi) then Just(callee) else Nothing
+      | Nothing -> Nothing
+  | _ -> Nothing
 
 fn i64_params(arity: Int) -> String =
   if arity == 0 then "" else i64_params_loop(arity - 1, "i64")
@@ -970,6 +1067,8 @@ fn extern_result_bind(r: String, c: sprout_ir.CClass) -> String =
   | sprout_ir.CInt _ _ -> r ++ "$c = "
   | sprout_ir.CVoid -> ""
   | sprout_ir.CI64 -> r ++ " = "
+  | sprout_ir.CStructArg _ _ _ -> r ++ " = "
+  | sprout_ir.CStructRet _ _ _ -> r ++ " = "
 
 # The lines after the call that bind `r`: from the raw result, or for a `void` call the Unit
 # constant, as `IRConst` lowers it. A narrow integer is extended here, from its own width.
@@ -982,6 +1081,8 @@ fn extern_result_conv(r: String, c: sprout_ir.CClass) -> String =
       "\n  " ++ r ++ " = " ++ (if signed then "sext " else "zext ") ++ c_class_llvm_type(c) ++ " " ++ r ++ "$c to i64"
   | sprout_ir.CVoid -> "\n  " ++ r ++ " = add i64 0, 0"
   | sprout_ir.CI64 -> ""
+  | sprout_ir.CStructArg _ _ _ -> ""
+  | sprout_ir.CStructRet _ _ _ -> ""
 
 # ---------------------------------------------------------------------------
 # Ctor-registration global-string collection pre-pass.
@@ -1259,13 +1360,17 @@ export fn emit_str_global(idx: Int, s: String) -> (String, Int, String) =
 
 # lower_program: top-level entry.  Returns the complete LLVM IR text.
 export fn lower_program(prog: sprout_ir.IRProgram) -> String =
+  lower_program_for(Nothing, prog)
+
+# The same for a module classified for the ABI whose marker symbol is `marker` (`abi_marker_globals`).
+export fn lower_program_for(marker: Maybe String, prog: sprout_ir.IRProgram) -> String =
   match prog with
   | sprout_ir.IRProgram fns globals ctor_regs externs ->
       match collect_module_consts(fns) with
       | (str_globals_text, fn_tables, _) ->
-          lower_program_body(fns, globals, ctor_regs, externs, str_globals_text, fn_tables)
+          lower_program_body(marker, fns, globals, ctor_regs, externs, str_globals_text, fn_tables)
 
-fn lower_program_body(fns: List sprout_ir.IRFunction,
+fn lower_program_body(marker: Maybe String, fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,
                       ctor_regs: List sprout_ir.CtorReg,
                       externs: List (String, sprout_ir.ExternAbi),
@@ -1273,16 +1378,19 @@ fn lower_program_body(fns: List sprout_ir.IRFunction,
                       fn_tables: Dict String (Dict String (String, Int))) -> String =
   match extern_header_conflict(externs, set_from_list(list_map(sprout_ir.ir_fn_name, fns))) with
   | Just msg -> panic("ir_lowering.lower_program: " ++ msg)
-  | Nothing -> lower_program_text(fns, let_globals, ctor_regs, externs, str_globals_text, fn_tables)
+  | Nothing ->
+      match list_filter_map(struct_call_error(_, extern_abi_table(externs, set_from_list(list_map(sprout_ir.ir_fn_name, fns)))), fns) with
+      | [msg | _] -> panic(msg)
+      | [] -> lower_program_text(marker, fns, let_globals, ctor_regs, externs, str_globals_text, fn_tables)
 
-fn lower_program_text(fns: List sprout_ir.IRFunction,
+fn lower_program_text(marker: Maybe String, fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,
                       ctor_regs: List sprout_ir.CtorReg,
                       externs: List (String, sprout_ir.ExternAbi),
                       str_globals_text: String,
                       fn_tables: Dict String (Dict String (String, Int))) -> String =
-  ir_header() ++ extern_decls_text ++ str_globals_text ++ ctor_globals ++ let_globals_text ++
-    (if str_globals_text == "" && ctor_globals == "" && let_globals_text == "" && extern_decls_text == "" then "" else "\n") ++
+  ir_header() ++ extern_decls_text ++ marker_text ++ str_globals_text ++ ctor_globals ++ let_globals_text ++
+    (if str_globals_text == "" && ctor_globals == "" && let_globals_text == "" && extern_decls_text == "" && marker_text == "" then "" else "\n") ++
     lower_fns(fns, fn_tables, extern_abi_table(externs, defined)) ++ main_shim(ctor_regs, any_runtime_global(let_globals),
                                             set_member("__sprout_user_main", defined) || returns_int,
                                             returns_int)
@@ -1291,3 +1399,4 @@ fn lower_program_text(fns: List sprout_ir.IRFunction,
         defined = set_from_list(list_map(sprout_ir.ir_fn_name, fns))
         returns_int = set_member("__sprout_user_main_int", defined)
         extern_decls_text = lower_extern_decls(externs, defined)
+        marker_text = abi_marker_globals(externs, defined, marker)

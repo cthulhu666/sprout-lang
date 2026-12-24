@@ -593,6 +593,34 @@ Relation to the neighbours: `cpr-declare-check` checks `*_unboxed` declares only
 checks Sprout-side duplicates and the NOSCAN allowlist; neither reads a C signature for a plain
 extern. Wired into `just ci-fast-gates` as `extern-abi-check` and `test-check-extern-abi`.
 
+### Extern ABI, by-value structs — `just extern-abi-struct-check`
+
+`tests/extern_abi_struct/shapes.spr` declares 77 `extern type`s (one-byte-field structs of 1 to 24
+bytes, aligned integer structs, one to five `float`s and `double`s, mixed and nested ones, pointer
+structs, the three `webgpu.h` shapes) and 206 prototypes (each shape as parameter and as result,
+and register-exhaustion cases), and `shapes.c` is the same list in C. For each of six triples
+(x86-64 and arm64 Linux, macOS, Windows) `scripts/extern_abi_struct_gate.sh` emits the IR with
+`--target <t> --declare-all-externs` and runs `check_extern_abi.sh --struct` against
+`clang --target=<t> -ffreestanding`. The struct mode compares each parameter and the result as the
+same ABI argument, not the same text: named types resolved, nested braces flattened, `ptr` read as
+`i64`, `byval` and `sret` by pointee size and `align`, an indirect parameter by `align`,
+`alignstack(n)`. The script also checks, per triple:
+
+- `clang -c --target=<t>` at `-O0` and `-O2` accepts the module (no sysroot needed);
+- `--emit-c-layouts` and a generated `_Static_assert` file match `sizeof`, `_Alignof` and `offsetof`;
+- `nm` shows exactly the undefined marker symbol of the triple's ABI in the object;
+- a nested HFA and its flat spelling compile to the same assembly at the three arm64 triples;
+- on the host: IR classified for the host's ABI links with the runtime, IR classified for any other
+  fails to link and the linker names the marker symbol (the mismatch guard);
+- a declared struct extern with no `--target`, or an unsupported one, is an error naming it.
+
+Fixtures for the checker itself: `tests/extern_abi_gate/struct/` (`accept_*`, `reject_*`, with the
+target in `<name>.target`), run by `just test-check-extern-abi`. The gate is in `just dod` and
+`ci-fast-gates`. It was built against clang 23.1.1; CI installs clang 22, which was not run
+against it locally. The checker finds an indirect parameter by `align` or by `dead_on_return` /
+`byref`, so either spelling reads as indirect. A clang that changes a rule fails the gate, which is
+the point.
+
 ### Extern ABI, end to end — `just extern-abi-e2e`
 
 Each `tests/extern_abi/<name>.spr` is emitted, linked with `<name>.c` and `runtime/*.c` at `-O0` and

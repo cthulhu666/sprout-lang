@@ -747,6 +747,10 @@ Three details this line gets wrong if you shorten it. The root argument is the l
 macOS the link also needs `-framework Security -framework CoreFoundation` (the justfile's
 `clang_extra`).
 
+**A test that declares a struct extern needs `--target`.** `just test-file` passes
+`--target "$(clang -print-target-triple)"`; on the raw line add it, or the compile stops at
+``by-value struct `V` in `f` needs `--target` `` (docs/c-structs-v0.md §4.3).
+
 **A test that imports `testsupport.*` needs `--package-root`.** `just test-file` passes it
 (`--package-root "{{justfile_directory()}}"`), as `_test-stdlib` does, so
 `mise exec -- just test-file tests/stdlib/test_foo.spr` runs such a test alone. The raw line above

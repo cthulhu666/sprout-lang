@@ -19,11 +19,27 @@ import stdlib.string as string
 # Size, alignment and field offsets of a C struct, fields in declaration order.
 export type CStructLayout (..) = (size: Int, align: Int, offsets: List (String, Int))
 
+# What a scalar leaf of a struct is to the classifier: an integer of 1, 2, 4 or 8 bytes (`Int` counts
+# as 8), a pointer, a `float` or a `double`.
+export type LeafKind (..) =
+  | LeafInt Int
+  | LeafPtr
+  | LeafFloat
+  | LeafDouble
+
+# One scalar at a byte offset from the start of the outermost struct.
+export type CLeaf (..) = (offset: Int, kind: LeafKind)
+
+# A struct as the classifier reads it: size, alignment and every scalar leaf in memory order, nested
+# extern types flattened with their offsets added.
+export type CStructShape (..) = (size: Int, align: Int, leaves: List CLeaf)
+
 # One extern type declaration.
 type ExternType = (params: List String, fields: List ast.RecordFieldDecl, linear: Bool,
                    pos: source.SourcePos)
 
-type Tables = (defs: Dict String type_kind.Def, externs: Dict String ExternType)
+# What the layout and the rules read of a program's declarations. Built once by `tables_of_typed`.
+export type Tables = (defs: Dict String type_kind.Def, externs: Dict String ExternType)
 
 fn tables_of(decls: List ast.Decl) -> Tables =
   Tables(defs = type_kind.def_table(decls), externs = dict_from_list(list_filter_map(extern_entry, decls)))
@@ -53,7 +69,7 @@ fn is_linear(m: ast.Multiplicity) -> Bool =
 # What a field type is to C: a scalar of that many bytes (its alignment too), another extern
 # type, a linear `wrap` on the way, or a type C cannot hold, with the type to use instead.
 type FieldClass =
-  | CScalar Int
+  | CScalar LeafKind
   | CNested String
   | CLinearWrap
   | CRejected (Maybe String)
@@ -67,19 +83,30 @@ fn classify(t: Tables, te: ast.TypeExpr) -> FieldClass =
       | Nothing -> classify_head(t, term.head)
 
 fn classify_head(t: Tables, head: String) -> FieldClass =
-  match scalar_size(head) with
-  | Just n -> CScalar(n)
+  match scalar_kind(head) with
+  | Just k -> CScalar(k)
   | Nothing ->
       if dict_member(head, t.externs) then CNested(head)
       else CRejected(reject_hint(head))
 
-# The size and alignment of each type C holds directly, by exact canonical name.
-fn scalar_size(head: String) -> Maybe Int =
-  if head == "Int" || head == "Double" || head == "stdlib.foreign.Ptr" then Just(8)
-  else if head == "stdlib.foreign.I8" || head == "stdlib.foreign.U8" then Just(1)
-  else if head == "stdlib.foreign.I16" || head == "stdlib.foreign.U16" then Just(2)
-  else if head == "stdlib.foreign.I32" || head == "stdlib.foreign.U32" || head == "stdlib.foreign.F32" then Just(4)
+# Each type C holds directly, by exact canonical name.
+fn scalar_kind(head: String) -> Maybe LeafKind =
+  if head == "Int" then Just(LeafInt(8))
+  else if head == "Double" then Just(LeafDouble)
+  else if head == "stdlib.foreign.Ptr" then Just(LeafPtr)
+  else if head == "stdlib.foreign.F32" then Just(LeafFloat)
+  else if head == "stdlib.foreign.I8" || head == "stdlib.foreign.U8" then Just(LeafInt(1))
+  else if head == "stdlib.foreign.I16" || head == "stdlib.foreign.U16" then Just(LeafInt(2))
+  else if head == "stdlib.foreign.I32" || head == "stdlib.foreign.U32" then Just(LeafInt(4))
   else Nothing
+
+# The size, and so the alignment, of a scalar.
+fn leaf_size(k: LeafKind) -> Int =
+  match k with
+  | LeafInt n -> n
+  | LeafPtr -> 8
+  | LeafFloat -> 4
+  | LeafDouble -> 8
 
 # The C type to use instead: a heap value is passed by `Ptr`. `Unit` has no C counterpart, and
 # neither has a tuple or a function (`classify` gives those no head), so they get no hint. A type
@@ -223,50 +250,102 @@ fn arg_text(te: ast.TypeExpr) -> String =
 
 # --- Layout ---
 
+# One extern type placed: C's layout and its scalar leaves, from one walk of the fields.
+type Placed = (size: Int, align: Int, offsets: List (String, Int), leaves: List CLeaf)
+
 # C's rule (docs/c-structs-v0.md §4.2): each field at the next multiple of its alignment, the size
 # rounded up to the largest field alignment. Nothing for a name that is no extern type, or one
 # whose fields C cannot hold; `check_decls` says why.
 export fn layout_of(decls: List ast.Decl, name: String) -> Maybe CStructLayout =
-  layout_in(tables_of(decls), name, Nil)
+  map(\p -> CStructLayout(size = p.size, align = p.align, offsets = p.offsets),
+      placed_in(tables_of(decls), name, Nil))
 
-fn layout_in(t: Tables, name: String, visiting: List String) -> Maybe CStructLayout =
+# The same struct as the classifier reads it: the layout with its flattened scalar leaves.
+export fn shape_of(decls: List ast.Decl, name: String) -> Maybe CStructShape =
+  shape_in(tables_of(decls), name)
+
+# `shape_of` over tables built once.
+export fn shape_in(t: Tables, name: String) -> Maybe CStructShape =
+  map(\p -> CStructShape(size = p.size, align = p.align, leaves = p.leaves), placed_in(t, name, Nil))
+
+# The tables of a typed program, for the classifier: extern types and the aliases and wraps a field
+# or a signature reaches them through.
+export fn tables_of_typed(decls: List typed_ast.TypedDecl) -> Tables =
+  tables_of(list_filter_map(passed_through, decls))
+
+# The canonical name of the extern type `ty` stands for, through any alias; Nothing when it is no
+# extern type (or there is no type).
+export fn extern_type_of(t: Tables, ty: Maybe ast.TypeExpr) -> Maybe String =
+  let Just te = ty else Nothing
+      Just term = type_kind.c_terminus(t.defs, te) else Nothing
+  in if dict_member(term.head, t.externs) then Just(term.head) else Nothing
+
+# The canonical name of the extern type `ty` stands for, through any alias; Nothing when it is no
+# extern type (or there is no type).
+export
+fn placed_in(t: Tables, name: String, visiting: List String) -> Maybe Placed =
   if list_member(name, visiting) then Nothing
   else
     let Just e = dict_get(name, t.externs) else Nothing
         Just sized = sizes_of(t, e.fields, Cons(name, visiting)) else Nothing
-    in Just(place_fields(sized, 0, 1, Nil))
+    in Just(place_fields(sized, 0, 1, Nil, Nil))
 
-# Each field's name, size and alignment, in order.
-fn sizes_of(t: Tables, fields: List ast.RecordFieldDecl, visiting: List String) ->
-    Maybe(List (String, Int, Int)) =
+# A field: its name, size, alignment and the scalar leaves it holds, offsets from its own start.
+type Sized = (name: String, size: Int, align: Int, leaves: List CLeaf)
+
+fn sizes_of(t: Tables, fields: List ast.RecordFieldDecl, visiting: List String) -> Maybe (List Sized) =
   match fields with
   | [] -> Just(Nil)
   | [ast.RecordFieldDecl fname te | rest] ->
-      let Just(size, align) = field_extent(t, te, visiting) else Nothing
+      let Just(size, align, leaves) = field_extent(t, te, visiting) else Nothing
           Just more = sizes_of(t, rest, visiting) else Nothing
-      in Just(Cons((fname, size, align), more))
+      in Just(Cons (Sized(name = fname, size = size, align = align, leaves = leaves), more))
 
-fn field_extent(t: Tables, te: ast.TypeExpr, visiting: List String) -> Maybe (Int, Int) =
+fn field_extent(t: Tables, te: ast.TypeExpr, visiting: List String) -> Maybe (Int, Int, List CLeaf) =
   match classify(t, te) with
-  | CScalar n -> Just((n, n))
+  | CScalar k -> Just((leaf_size(k), leaf_size(k), [CLeaf(offset = 0, kind = k)]))
   | CNested inner ->
-      match layout_in(t, inner, visiting) with
-      | Just l -> Just((l.size, l.align))
+      match placed_in(t, inner, visiting) with
+      | Just p -> Just((p.size, p.align, p.leaves))
       | Nothing -> Nothing
   | CLinearWrap -> Nothing
   | CRejected _ -> Nothing
 
-fn place_fields(fields: List (String, Int, Int), at: Int, struct_align: Int,
-                acc: List (String, Int)) -> CStructLayout =
+# `leaves` accumulates reversed, each field's shifted to where the field lies.
+fn place_fields(fields: List Sized, at: Int, struct_align: Int, acc: List (String, Int),
+                leaves: List CLeaf) -> Placed =
   match fields with
-  | [] -> CStructLayout(size = round_up(at, struct_align), align = struct_align, offsets = list_reverse(acc))
-  | [(fname, size, align) | rest] ->
-      let offset = round_up(at, align)
-      in place_fields(rest, offset + size, if align > struct_align then align else struct_align,
-                      Cons((fname, offset), acc))
+  | [] -> Placed(size = round_up(at, struct_align), align = struct_align, offsets = list_reverse(acc),
+                 leaves = list_reverse(leaves))
+  | [f | rest] ->
+      let offset = round_up(at, f.align)
+      in place_fields(rest, offset + f.size, if f.align > struct_align then f.align else struct_align,
+                      Cons((f.name, offset), acc),
+                      list_fold(\ (l, leaf) -> Cons (CLeaf(offset = offset + leaf.offset, kind = leaf.kind), l),
+                                leaves, f.leaves))
 
 fn round_up(n: Int, align: Int) -> Int =
   ((n + align - 1) / align) * align
+
+# One line per extern type of the program: "<name> <size> <align> <field> <offset> ...". The gate
+# (`--emit-c-layouts`) turns each into `_Static_assert`s against clang's `sizeof`, `_Alignof` and
+# `offsetof`, for each triple (docs/c-structs-v0.md §4.8).
+export fn layout_report(decls: List typed_ast.TypedDecl) -> List String =
+  let ds = list_filter_map(passed_through, decls)
+      t = tables_of(ds)
+  in list_filter_map(report_line(t, _), ds)
+
+fn report_line(t: Tables, d: ast.Decl) -> Maybe String =
+  match d with
+  | ast.RecordDecl name _ _ _ _ _ ast.CLayout _ ->
+      map(\p -> string.join(" ", [string.after_last_dot(name), int_to_string(p.size), int_to_string(p.align)]
+                               ++ list_flat_map(offset_words, p.offsets)),
+          placed_in(t, name, Nil))
+  | _ -> Nothing
+
+fn offset_words(o: (String, Int)) -> List String =
+  let (fname, offset) = o
+  in [fname, int_to_string(offset)]
 
 # --- Struct externs ---
 
@@ -303,7 +382,3 @@ fn param_type(p: ast.Param) -> Maybe ast.TypeExpr =
 fn first_extern_type(t: Tables, types: List (Maybe ast.TypeExpr)) -> Maybe String =
   find_map(extern_type_of(t, _), types)
 
-fn extern_type_of(t: Tables, ty: Maybe ast.TypeExpr) -> Maybe String =
-  let Just te = ty else Nothing
-      Just term = type_kind.c_terminus(t.defs, te) else Nothing
-  in if dict_member(term.head, t.externs) then Just(term.head) else Nothing

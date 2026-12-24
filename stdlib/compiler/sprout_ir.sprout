@@ -788,14 +788,50 @@ export type GlobalInit (..) =
 # Sprout's value encoding is i64-uniform (Bool/Int/String/heap-ptr all i64).
 export type IRGlobalDecl (..) = IRGlobalDecl String String GlobalInit
 
+# The LLVM type a by-value struct is coerced to: clang's coerce-to type (docs/c-structs-v0.md §4.4).
+# `LlFloat2` is `<2 x float>`; `LlStruct` is a literal `{ ... }`, as an HFA result and a two-eightbyte
+# SysV result are.
+export type LlType (..) =
+  | LlInt Int
+  | LlFloat
+  | LlFloat2
+  | LlDouble
+  | LlPtr
+  | LlArray Int LlType
+  | LlStruct (List LlType)
+
+# How a struct parameter reaches the callee.
+# - `DirectSplit`: several arguments, one per eightbyte (SysV).
+# - `DirectAgg t s`: one argument of the array type `t`, with `alignstack(8)` when `s` (AAPCS64).
+# - `DirectInt n`: one `iN` of n bits (Windows x64 sizes 1, 2, 4, 8; SysV out of registers; AAPCS64 up
+#   to 8 bytes).
+# - `ByVal size align`: a stack copy (SysV MEMORY).
+# - `Indirect`: a pointer to a caller copy (AAPCS64 over 16 bytes, Windows x64).
+export type StructPass (..) =
+  | DirectSplit (List LlType)
+  | DirectAgg LlType Bool
+  | DirectInt Int
+  | ByVal Int Int
+  | Indirect
+
+# How a struct result comes back: coerced to `t`, or through a hidden first parameter that points
+# to a caller buffer of `size` bytes aligned to `align`.
+export type StructRet (..) =
+  | RetDirect LlType
+  | RetSret Int Int
+
 # How one `extern fn` parameter or result crosses to C.
 # `CInt` is a width of 8, 16 or 32 and a signed flag; `CVoid` is a result only.
+# `CStructArg size align pass` and `CStructRet size align ret` are a by-value extern type of that size
+# and alignment; `CStructRet` is a result only. Stage 3's slots are sized from them.
 export type CClass (..) =
   | CI64
   | CDouble
   | CFloat
   | CInt Int Bool
   | CVoid
+  | CStructArg Int Int StructPass
+  | CStructRet Int Int StructRet
 
 # An extern's C classes: one per parameter, and the result.
 export type ExternAbi (..) = (params: List CClass, result: CClass)

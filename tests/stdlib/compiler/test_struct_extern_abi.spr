@@ -1,0 +1,204 @@
+module main
+import stdlib.test (check_eq, check_true, run_suite)
+import stdlib.compiler.ast_to_ir as ast_to_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
+import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.type_kind as type_kind
+import stdlib.compiler.ast as ast
+import stdlib.compiler.source as source
+import stdlib.compiler.target as target
+import stdlib.string as string
+
+# Stage 2B of docs/c-structs-v0.md: a struct extern is classified for the target and declared with
+# the types the classifier chose (§4.4, §4.6), a module that declares one references the ABI marker
+# (§4.3), and a plain `IRCall` to one is an error (§4.5). Only a struct extern still in the program
+# looks at the target.
+
+fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn has(text: String, needle: String) -> Bool = string.contains(needle, text)
+
+# --- Declares, one per StructPass and StructRet ---
+
+fn arg(size: Int, align: Int, p: sprout_ir.StructPass) -> sprout_ir.CClass = sprout_ir.CStructArg(size, align, p)
+
+fn ret(size: Int, align: Int, r: sprout_ir.StructRet) -> sprout_ir.CClass = sprout_ir.CStructRet(size, align, r)
+
+fn declare(name: String, params: List sprout_ir.CClass, result: sprout_ir.CClass) -> String =
+  ir_lowering.lower_extern_decls([(name, sprout_ir.ExternAbi(params = params, result = result))], set_empty())
+
+fn ll_int(n: Int) -> sprout_ir.LlType = sprout_ir.LlInt(n)
+
+# --- A call of a struct extern, as ast_to_ir would build it ---
+
+fn caller(callee: String) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("f", [("%a", sprout_ir.IRTUnknown)], "i64",
+    [sprout_ir.IRBlock("entry", [sprout_ir.IRCall("%r", sprout_ir.IRTUnknown, callee, ["%a"]),
+                                 sprout_ir.IRRet("%r")])])
+
+let struct_abi: sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = [arg(16, 8, sprout_ir.DirectSplit([ll_int(64), ll_int(64)]))], result = sprout_ir.CI64)
+
+let plain_abi: sprout_ir.ExternAbi = sprout_ir.ExternAbi(params = [sprout_ir.CI64], result = sprout_ir.CI64)
+
+fn call_error(callee: String, externs: List (String, sprout_ir.ExternAbi), shadowed: Set String) -> String =
+  maybe_with_default("none", ir_lowering.struct_call_error(caller(callee), ir_lowering.extern_abi_table(externs, shadowed)))
+
+# --- A program with a struct extern: extern type V2 = (x: Int, y: Int); `probe_len(v: V2) -> Int` and
+#     `make_v2(n: Int) -> V2` ---
+
+let int_ty: ast.TypeExpr = ast.TypeName("Int")
+
+fn v2_decl() -> typed_ast.TypedDecl =
+  typed_ast.TPassThrough(
+    ast.RecordDecl("lib.V2", Nil, [ast.RecordFieldDecl("x", int_ty), ast.RecordFieldDecl("y", int_ty)],
+                   Nil, ast.Unrestricted, ast.Abstract, ast.CLayout, no_pos()))
+
+fn probe_len() -> typed_ast.TypedDecl =
+  typed_ast.TExternFnDecl("probe_len", [ast.Param("v", Just(ast.TypeName("lib.V2")), ast.ModeDefault)],
+                          Just(int_ty), Nothing)
+
+fn make_v2() -> typed_ast.TypedDecl =
+  typed_ast.TExternFnDecl("make_v2", [ast.Param("n", Just(int_ty), ast.ModeDefault)],
+                          Just(ast.TypeName("lib.V2")), Nothing)
+
+fn plain_inc() -> typed_ast.TypedDecl =
+  typed_ast.TExternFnDecl("plain_inc", [ast.Param("n", Just(int_ty), ast.ModeDefault)], Just(int_ty), Nothing)
+
+fn class_text(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CI64 -> "i64"
+  | sprout_ir.CStructArg s a _ -> `struct ${s}/${a}`
+  | sprout_ir.CStructRet s a _ -> `ret ${s}/${a}`
+  | _ -> "other"
+
+fn abi_text(e: (String, sprout_ir.ExternAbi)) -> String =
+  let (name, abi) = e
+  in name ++ "(" ++ string.join(",", list_map(class_text, abi.params)) ++ " -> " ++ class_text(abi.result) ++ ")"
+
+fn collected(decls: List typed_ast.TypedDecl, tgt: target.TargetArg) -> String =
+  let table = type_kind.transparent_table(decls)
+      arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
+  in match ast_to_ir.collect_extern_decls(decls, table, arities, tgt) with
+     | Err msg -> "err: " ++ msg
+     | Ok es -> string.join("; ", list_map(abi_text, es))
+
+fn known(raw: String) -> target.TargetArg = target.target_arg(raw)
+
+# The batch IR text of the declarations plus a `main`, for a target; the translation error otherwise.
+fn batch_ir(decls: List typed_ast.TypedDecl, tgt: target.TargetArg) -> String !{IO} =
+  let main_fn = typed_ast.TFnDecl("$entry.main", Nil, Nothing, Nothing, Nil,
+                                  typed_ast.TInt(0, types.TConst(types.type_id("Int")), no_pos()))
+  in match ast_to_ir.translate_program_for(tgt, typed_ast.TypedProgram(decls ++ [main_fn])) with
+     | Err msg -> "err: " ++ msg
+     | Ok (ir_prog, idx_map) ->
+         ir_lowering.lower_program_for(marker_of(tgt), ir_rooting.insert_roots(ir_prog, idx_map))
+
+fn marker_of(tgt: target.TargetArg) -> Maybe String =
+  match tgt with
+  | target.KnownTarget t -> Just(target.abi_marker(target.abi_of(t)))
+  | _ -> Nothing
+
+fn main() -> Unit !{IO} =
+  do
+    sysv_ir <- batch_ir([v2_decl(), probe_len()], known("x86_64-unknown-linux-gnu"))
+    win_ir <- batch_ir([v2_decl(), probe_len()], known("x86_64-pc-windows-msvc"))
+    ret_ir <- batch_ir([v2_decl(), make_v2()], known("x86_64-apple-darwin"))
+    plain_ir <- batch_ir([plain_inc()], known("x86_64-unknown-linux-gnu"))
+    suite(sysv_ir, win_ir, ret_ir, plain_ir)
+
+fn suite(sysv_ir: String, win_ir: String, ret_ir: String, plain_ir: String) -> Unit !{IO} =
+  run_suite("struct_extern_abi", [
+    # --- declare_text ---
+    check_eq("SysV split: several parameters, a literal struct result",
+      declare("f", [arg(12, 4, sprout_ir.DirectSplit([ll_int(64), ll_int(32)]))],
+              ret(12, 4, sprout_ir.RetDirect(sprout_ir.LlStruct([ll_int(64), ll_int(32)])))),
+      "declare { i64, i32 } @f(i64, i32)\n"),
+    check_eq("SysV split with a pointer and <2 x float>",
+      declare("f", [arg(16, 8, sprout_ir.DirectSplit([sprout_ir.LlPtr, ll_int(64)])),
+                    arg(8, 4, sprout_ir.DirectSplit([sprout_ir.LlFloat2]))], sprout_ir.CI64),
+      "declare i64 @f(ptr, i64, <2 x float>)\n"),
+    check_eq("AAPCS64 array with alignstack(8), HFA result as a struct",
+      declare("f", [arg(8, 4, sprout_ir.DirectAgg(sprout_ir.LlArray(2, sprout_ir.LlFloat), true))],
+              ret(8, 4, sprout_ir.RetDirect(sprout_ir.LlStruct([sprout_ir.LlFloat, sprout_ir.LlFloat])))),
+      "declare { float, float } @f([2 x float] alignstack(8))\n"),
+    check_eq("AAPCS64 array without alignstack",
+      declare("f", [arg(12, 4, sprout_ir.DirectAgg(sprout_ir.LlArray(2, ll_int(64)), false))],
+              ret(12, 4, sprout_ir.RetDirect(sprout_ir.LlArray(2, ll_int(64))))),
+      "declare [2 x i64] @f([2 x i64])\n"),
+    check_eq("an iN parameter and result", declare("f", [arg(3, 1, sprout_ir.DirectInt(24))],
+                                                   ret(3, 1, sprout_ir.RetDirect(ll_int(24)))),
+      "declare i24 @f(i24)\n"),
+    check_eq("byval is a ptr with the stack copy's size and alignment; sret comes first and returns void",
+      declare("f", [arg(24, 8, sprout_ir.ByVal(24, 8))], ret(24, 8, sprout_ir.RetSret(24, 8))),
+      "declare void @f(ptr sret([24 x i8]) align 8, ptr byval([24 x i8]) align 8)\n"),
+    check_eq("an indirect parameter is a ptr aligned like the struct, so it differs from a plain pointer",
+      declare("f", [arg(17, 1, sprout_ir.Indirect), arg(24, 8, sprout_ir.Indirect)], sprout_ir.CI64),
+      "declare i64 @f(ptr align 1, ptr align 8)\n"),
+    check_eq("scalars around a struct keep their own attributes",
+      declare("f", [sprout_ir.CDouble, arg(12, 4, sprout_ir.DirectSplit([ll_int(64), ll_int(32)])),
+                    sprout_ir.CInt(8, false)], sprout_ir.CVoid),
+      "declare void @f(double, i64, i32, i8 zeroext)\n"),
+    check_eq("sret with scalar parameters",
+      declare("f", [sprout_ir.CI64, sprout_ir.CFloat], ret(17, 1, sprout_ir.RetSret(17, 1))),
+      "declare void @f(ptr sret([17 x i8]) align 1, i64, float)\n"),
+
+    # --- a header name cannot take a struct class ---
+    check_true("a header name with a struct class is a header conflict",
+      has(maybe_with_default("", ir_lowering.extern_header_conflict([("str_concat", struct_abi)], set_empty())),
+          "extern fn str_concat")),
+
+    # --- lowering rejects an IRCall of a struct extern ---
+    check_true("an IRCall of a struct extern is an Err naming the function and the callee",
+      has(call_error("probe_len", [("probe_len", struct_abi)], set_empty()),
+          "`f` calls extern `probe_len`, which passes a struct by value")),
+    check_eq("an IRCall of a plain extern is fine", call_error("inc", [("inc", plain_abi)], set_empty()), "none"),
+    check_eq("an IRCall of a Sprout function is fine", call_error("g", [("probe_len", struct_abi)], set_empty()), "none"),
+    check_eq("a Sprout fn shadowing the struct extern is called as a Sprout fn",
+      call_error("probe_len", [("probe_len", struct_abi)], set_from_list(["probe_len"])), "none"),
+
+    # --- the mismatch guard ---
+    check_eq("a module with a struct declare references the marker through a used internal global",
+      ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_empty(), Just("__sprout_abi_sysv_x86_64")),
+      "@__sprout_abi_sysv_x86_64 = external global i8\n@__sprout_abi_ref = internal global ptr @__sprout_abi_sysv_x86_64\n@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section \"llvm.metadata\"\n"),
+    check_eq("no marker without a struct extern",
+      ir_lowering.abi_marker_globals([("inc", plain_abi)], set_empty(), Just("__sprout_abi_sysv_x86_64")), ""),
+    check_eq("no marker when the struct extern is shadowed by a Sprout fn (it is not declared)",
+      ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_from_list(["probe_len"]),
+                                     Just("__sprout_abi_sysv_x86_64")), ""),
+    check_eq("no marker with no marker symbol",
+      ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_empty(), Nothing), ""),
+
+    # --- collect_extern_decls: classify for the target, lazily ---
+    check_eq("SysV: V2 {Int, Int} is a 16-byte pair of registers, the result too",
+      collected([v2_decl(), probe_len(), make_v2()], known("x86_64-unknown-linux-gnu")),
+      "probe_len(struct 16/8 -> i64); make_v2(i64 -> ret 16/8)"),
+    check_eq("a plain extern beside a struct one keeps its class and the order",
+      collected([plain_inc(), v2_decl(), probe_len()], known("aarch64-apple-darwin")),
+      "plain_inc(i64 -> i64); probe_len(struct 16/8 -> i64)"),
+    check_eq("no struct extern: no target needed", collected([v2_decl(), plain_inc()], target.NoTarget),
+      "plain_inc(i64 -> i64)"),
+    check_eq("no struct extern: an unreadable target is no error either",
+      collected([plain_inc()], known("riscv64-unknown-linux-gnu")), "plain_inc(i64 -> i64)"),
+    check_eq("a struct extern with no target is an Err naming the type and the extern",
+      collected([v2_decl(), probe_len()], target.NoTarget),
+      "err: by-value struct `V2` in `probe_len` needs `--target`"),
+    check_eq("a struct extern with an unreadable target is an Err naming the target",
+      collected([v2_decl(), probe_len()], known("riscv64-unknown-linux-gnu")),
+      "err: by-value struct `V2` in `probe_len`: target `riscv64-unknown-linux-gnu` is not one of the supported C ABIs (x86-64 and arm64 Linux, macOS, Windows)"),
+
+    # --- the batch path: translate, lower with the marker ---
+    check_true("an unreferenced struct extern is declared and the module names the marker",
+      has(sysv_ir, "declare i64 @probe_len(i64, i64)\n@__sprout_abi_sysv_x86_64 = external global i8\n")),
+    check_true("the same program for Windows x64 passes the struct by pointer",
+      has(win_ir, "declare i64 @probe_len(ptr align 8)\n")),
+    check_true("and names that ABI's marker",
+      has(win_ir, "@__sprout_abi_win_x64 = external global i8")),
+    check_true("a struct result comes back directly on SysV",
+      has(ret_ir, "declare { i64, i64 } @make_v2(i64)\n")),
+    check_true("a program with no struct extern emits no marker",
+      !has(plain_ir, "__sprout_abi"))
+  ])

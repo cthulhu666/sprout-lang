@@ -1,0 +1,13 @@
+module main
+
+import stdlib.foreign (Ptr, Const, U8)
+
+# Declares one struct extern and calls none: the mismatch-guard link test of
+# scripts/extern_abi_struct_gate.sh emits it with `--declare-all-externs` for a target, then links it
+# with the host runtime.
+
+extern type StringView = (data: Ptr Const U8, length: Int)
+
+extern fn probe_set_label(label: StringView) -> Unit
+
+fn main() -> Unit !{IO} = print("linked")
