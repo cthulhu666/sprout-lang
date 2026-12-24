@@ -121,6 +121,26 @@ fn main() -> Unit !{IO} =
     check_eq("a tight marker on a linear type is spaced out",
       formatter.format_source("type linear File(..) =\n"), "type linear File (..) =\n"),
 
+    # `extern type` is a record with C layout (docs/c-structs-v0.md §4.1) and formats as one.
+    check_eq("a one-line extern type is unchanged",
+      formatter.format_source("extern type StringView = (data: Ptr Const U8, length: Int)\n"),
+      "extern type StringView = (data: Ptr Const U8, length: Int)\n"),
+    check_eq("a multi-line extern type is unchanged",
+      formatter.format_source("extern type RequestAdapterCallbackInfo =\n  (next: Ptr Const Unit, mode: U32, callback: Ptr Const Unit, userdata1: Ptr Mut Unit,\n   userdata2: Ptr Mut Unit)\n"),
+      "extern type RequestAdapterCallbackInfo =\n  (next: Ptr Const Unit, mode: U32, callback: Ptr Const Unit, userdata1: Ptr Mut Unit,\n   userdata2: Ptr Mut Unit)\n"),
+    check_eq("export extern type with the marker is unchanged",
+      formatter.format_source("export extern type Future (..) = (id: Int)\n"),
+      "export extern type Future (..) = (id: Int)\n"),
+    check_eq("a tight marker on an extern type is spaced out",
+      formatter.format_source("export extern type Future(..) = (id: Int)\n"),
+      "export extern type Future (..) = (id: Int)\n"),
+    check_eq("an extern type formats idempotently",
+      formatter.format_source(formatter.format_source("extern type V2 = (x: F32, y: F32)\n")),
+      "extern type V2 = (x: F32, y: F32)\n"),
+    check_eq("an extern fn beside an extern type keeps its call shape",
+      formatter.format_source("extern type V2 = (x: F32, y: F32)\nextern fn f(v: V2) -> V2\n"),
+      "extern type V2 = (x: F32, y: F32)\nextern fn f(v: V2) -> V2\n"),
+
     # `try` is a keyword, so a parenthesised operand is not a call on it.
     check_eq("try keeps the space before a parenthesised operand",
       formatter.format_source("  let x = try (s |> parse)\n"), "  let x = try (s |> parse)\n"),

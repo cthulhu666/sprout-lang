@@ -1,0 +1,6 @@
+module main
+
+# An extern type is one fixed C struct.
+extern type Box a = (v: Int)
+
+fn main() -> Unit !{IO} = print("ok")

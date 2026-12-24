@@ -1,0 +1,9 @@
+module main
+
+# The same rule for a result.
+extern type V2 = (x: Int, y: Int)
+wrap Vec2 = V2
+
+extern fn make2(n: Int) -> Vec2
+
+fn main() -> Unit !{IO} = print("ok")

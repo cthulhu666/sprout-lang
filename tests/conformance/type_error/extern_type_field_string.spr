@@ -1,0 +1,9 @@
+module main
+
+# An `extern type` field must be something C can hold. A `String` is a heap handle.
+import stdlib.foreign (Ptr, Const, U8)
+
+extern type StringView = (data: String, length: Int)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

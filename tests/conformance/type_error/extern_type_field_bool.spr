@@ -1,0 +1,6 @@
+module main
+
+# `Bool` has no C width in v0 (docs/c-structs-v0.md §11).
+extern type Flags = (on: Bool, n: Int)
+
+fn main() -> Unit !{IO} = print("ok")

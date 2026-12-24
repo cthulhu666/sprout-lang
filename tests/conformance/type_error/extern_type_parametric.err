@@ -1,0 +1,1 @@
+extern type `Box` has type parameters; an extern type is one fixed C struct

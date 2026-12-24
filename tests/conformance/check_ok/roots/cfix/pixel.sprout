@@ -1,0 +1,6 @@
+module cfix.pixel
+
+# An `extern type` exported with `(..)` is an ordinary record to its importer:
+# construction and field reads work (docs/c-structs-v0.md §4.1).
+
+export extern type Pixel (..) = (x: Int, y: Int)

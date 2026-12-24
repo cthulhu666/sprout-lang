@@ -2213,11 +2213,27 @@ fn collect_record_field_decls(tokens: Vec token.Token, i: Int, acc: List ast.Rec
 fn parse_record_type_decl(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =
   do
     (_, i2) <- expected_keyword("type", tokens, i)
+    parse_record_decl_rest(tokens, i, i2, ast.SproutLayout)
+
+# `extern type [linear] Name params [(..)] = (field: Type, ...) [deriving (...)]`: a record whose
+# fields lie as C lays them out (docs/c-structs-v0.md §4.1). The right-hand side is always a field
+# list, so a sum, a wrap and an alias have no spelling here. The checker rejects what C cannot
+# express (`c_layout`).
+fn parse_extern_type_decl(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =
+  do
+    (_, i2) <- expected_keyword("extern", tokens, i)
+    (_, i3) <- expected_keyword("type", tokens, i2)
+    parse_record_decl_rest(tokens, i, i3, ast.CLayout)
+
+# `i` is the declaration's first token, `i2` the one after `type`.
+fn parse_record_decl_rest(tokens: Vec token.Token, i: Int, i2: Int, layout: ast.Layout) ->
+    Result ParseError (ast.Decl, Int) =
+  do
     let mult = linear_marker_mult(tokens, i2)
     (name_tok, i3) <- expected_ident("type name", tokens, skip_linear_marker(tokens, i2))
     (params, i4) <- collect_ident_list(tokens, i3, Nil)
     (_, i5) <- expected_symbol("=", tokens, skip_visibility(tokens, i4))
-    (_, i6) <- expected_symbol("(", tokens, i5)
+    (_, i6) <- expected_record_open(tokens, i5, token.token_text(name_tok), layout)
     (fields, i7) <- collect_record_field_decls(tokens, i6, Nil)
     (_, i8) <- expected_symbol(")", tokens, i7)
     # `deriving (...)` is trailing on records (the `= (fields)` RHS is a
@@ -2231,7 +2247,17 @@ fn parse_record_type_decl(tokens: Vec token.Token, i: Int) -> Result ParseError 
     # and only the export pre-scan sees the first. `bundler.publish_if_marked`
     # promotes. Deciding it here instead let an unexported `type R (..)` hand its
     # fields to every module that could get hold of a value.
-    Ok((ast.RecordDecl(token.token_text(name_tok), params, fields, deriving_classes, mult, ast.Abstract, cur_pos(tokens, i)), i9))
+    Ok((ast.RecordDecl(token.token_text(name_tok), params, fields, deriving_classes, mult, ast.Abstract, layout, cur_pos(tokens, i)), i9))
+
+# The `(` that opens a record's field list. An extern type has no other form, so a missing one
+# says what the declaration must look like.
+fn expected_record_open(tokens: Vec token.Token, i: Int, name: String, layout: ast.Layout) ->
+    Result ParseError (token.Token, Int) =
+  match layout with
+  | ast.SproutLayout -> expected_symbol("(", tokens, i)
+  | ast.CLayout ->
+      if tok_is_symbol(tok_at(tokens, i), "(") then expected_symbol("(", tokens, i)
+      else Err(ParseError(`extern type \`${name}\` must be a record: \`extern type ${name} = (field: Type, ...)\``, cur_pos(tokens, i)))
 
 fn parse_class_method_sig(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.ClassMethodSig, Int) =
   do
@@ -2469,8 +2495,13 @@ fn parse_decl_body(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.De
       cur_pos(tokens, i)
     ))
 
+# `extern type` declares a C-layout record, `extern fn` a C function.
+fn parse_extern_decl(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =
+  if token.is_keyword_token(tok_at(tokens, i + 1), "type") then parse_extern_type_decl(tokens, i)
+  else parse_extern_fn_decl(tokens, i)
+
 fn parse_decl_dispatch(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =
-  if token.is_keyword_token(tok_at(tokens, i), "extern") then parse_extern_fn_decl(tokens, i)
+  if token.is_keyword_token(tok_at(tokens, i), "extern") then parse_extern_decl(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "fn") then parse_fn_decl(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "let") then parse_let_decl(tokens, i)
   else if token.is_keyword_token(tok_at(tokens, i), "class") then parse_class_decl(tokens, i)
@@ -2641,8 +2672,11 @@ fn scan_exported_decl(
   globals: List String,
   exported_globals: List String
 ) -> ModuleSurface =
+  # `export extern type` is a record: it exports as `export type` does.
+  if token.is_keyword_token(tok_at(tokens, j), "extern") && token.is_keyword_token(tok_at(tokens, j + 1), "type") then
+    scan_exported_type(tokens, j + 1, exported, ctor_types, globals, exported_globals)
   # `export extern fn` — an extern is no module name: it is a global, and an exported one.
-  if token.is_keyword_token(tok_at(tokens, j), "extern") then
+  else if token.is_keyword_token(tok_at(tokens, j), "extern") then
     scan_surface_from(tokens, j + 1, exported, ctor_types, extern_name_at(tokens, j, globals),
                       extern_name_at(tokens, j, exported_globals))
   else if token.is_keyword_token(tok_at(tokens, j), "fn")

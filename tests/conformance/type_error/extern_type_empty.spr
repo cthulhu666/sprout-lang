@@ -1,0 +1,6 @@
+module main
+
+# C has no empty struct.
+extern type Nothing = ()
+
+fn main() -> Unit !{IO} = print("ok")

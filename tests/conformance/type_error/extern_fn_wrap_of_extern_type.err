@@ -1,0 +1,1 @@
+extern fn `length2` takes `Vec2`, a wrap of extern type `V2`; pass `V2` itself

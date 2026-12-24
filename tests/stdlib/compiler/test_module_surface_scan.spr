@@ -76,6 +76,12 @@ fn sample_source() -> String =
     ++ "export type Parm a (..) =\n"
     ++ "  | ParmOne a\n"
     ++ "\n"
+    ++ "export extern type ExtRec (..) = (a: Int, b: Int)\n"
+    ++ "\n"
+    ++ "export extern type ExtClosed = (a: Int)\n"
+    ++ "\n"
+    ++ "extern type ExtPrivate = (a: Int)\n"
+    ++ "\n"
     ++ "extern fn plain_extern(a: Int) -> Int\n"
     ++ "\n"
     ++ "export extern fn exported_extern(a: Int) -> Int\n"
@@ -143,6 +149,20 @@ fn main() -> Unit !{IO} =
     assert_true(state, "a wrap type parameter is never itself exported",
       has("a", exported) == false)
     assert_true(state, "an alias exports no constructors", has("Aliased", ctor_types) == false)
+
+    # --- `extern type` is a record: it exports as `type` does (docs/c-structs-v0.md §4.1) ---
+    assert_true(state, "export extern type is exported", has("ExtRec", exported))
+    assert_true(state, "export extern type (..) publishes its constructor",
+      has("ExtRec", ctor_types))
+    assert_true(state, "export extern type without (..) is exported, constructor private",
+      has("ExtClosed", exported) && has("ExtClosed", ctor_types) == false)
+    assert_true(state, "an unexported extern type is not exported",
+      has("ExtPrivate", exported) == false)
+    assert_true(state, "an extern type is a type, never a global",
+      has("ExtRec", globals) == false && has("ExtPrivate", globals) == false
+        && has("type", globals) == false)
+    assert_true(state, "an extern type adds nothing to the exported globals",
+      has("ExtRec", parser.surface_exported_globals(surface)) == false)
 
     # --- globals: the reason this scan exists ---
     # An extern is ast.ScopeGlobal. It is NOT in the export set (writing `export`

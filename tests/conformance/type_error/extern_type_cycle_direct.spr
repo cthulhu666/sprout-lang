@@ -1,0 +1,6 @@
+module main
+
+# A C struct cannot contain itself.
+extern type Node = (v: Int, next: Node)
+
+fn main() -> Unit !{IO} = print("ok")

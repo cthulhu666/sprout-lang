@@ -1,6 +1,6 @@
 # C structs v0: `extern type` and by-value structs at the `extern fn` boundary
 
-Status: **design approved; stage 1 next.** Issue: #925. Siblings: #923 (C scalars, landed,
+Status: **design approved; stage 1 landed (`extern type`: parse, format, check, layout); stage 2 next.** Issue: #925. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #926 (C
 calling Sprout, parked until this lands; notes on the issue).
 
@@ -405,8 +405,11 @@ launcher and the REPL supply.
 
 ## 9. Stages
 
-1. `extern type`: parse, format, check, layout. Any reference to a struct extern (call or value)
-   is an `Err` in `ast_to_ir`, and no struct extern is declared, so no record handle reaches C.
+1. ~~`extern type`: parse, format, check, layout. Any reference to a struct extern (call or value)
+   is an `Err` in `ast_to_ir`, and no struct extern is declared, so no record handle reaches C.~~
+   Landed. `stdlib/compiler/c_layout.sprout` holds the rules and the layout; the check runs in
+   `checker.typecheck_enforced`, on bundled declarations only (it compares canonical names), so
+   the unbundled `check_program_with_env` does not run it.
 2. Target plumbing; a struct extern's declaration stops being a DCE root (`dce.sprout` roots
    every `TExternFnDecl` today), with the import-only test of §8, before any struct extern is
    declared; the classifier for all five ABIs, declares for struct externs, the gate's

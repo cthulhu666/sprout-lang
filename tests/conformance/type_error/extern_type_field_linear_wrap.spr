@@ -1,0 +1,8 @@
+module main
+
+# A value copied into C and back cannot be linear.
+wrap linear Handle = Int
+
+extern type Owner = (h: Handle, n: Int)
+
+fn main() -> Unit !{IO} = print("ok")

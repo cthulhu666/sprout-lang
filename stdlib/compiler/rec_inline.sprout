@@ -112,7 +112,7 @@ fn expand_decls(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl, c
 # A linear record is never split: the checker counts its uses, and a split would change them.
 fn record_entry(d: typed_ast.TypedDecl) -> Maybe (String, List String) =
   match d with
-  | typed_ast.TPassThrough (ast.RecordDecl name _ fields _ mult _ _) ->
+  | typed_ast.TPassThrough (ast.RecordDecl name _ fields _ mult _ _ _) ->
       match mult with
       | ast.Unrestricted -> Just((name, list_map(field_decl_name, fields)))
       | ast.Linear -> Nothing

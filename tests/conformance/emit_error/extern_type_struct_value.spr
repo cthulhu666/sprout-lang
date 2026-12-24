@@ -1,0 +1,12 @@
+module main
+
+# A struct extern used as a value (here bound with `let`) is rejected like a call: the eta
+# wrapper would hand a record handle to C.
+extern type V2 = (x: Int, y: Int)
+
+extern fn length2(v: V2) -> Int
+
+fn main() -> Unit !{IO} =
+  do
+    let g = length2
+    print(int_to_string(g(V2(x = 3, y = 4))))

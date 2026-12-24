@@ -1,0 +1,29 @@
+module main
+
+# Every field kind an `extern type` allows (docs/c-structs-v0.md §4.1), an extern fn that takes
+# and returns one by value (declared, never referenced), and a cross-module use.
+
+import stdlib.foreign (Ptr, Mut, Const, U8, U16, U32, I8, I16, I32, F32)
+import cfix.pixel (Pixel)
+
+type alias Color = U32
+wrap Level = U8
+
+extern type Inner = (a: I32, b: U8)
+type alias Alias = Inner
+
+extern type Everything =
+  (i: Int, d: Double, f: F32, a: I8, b: I16, c: I32, e: U8, g: U16, h: U32,
+   p: Ptr Const U8, q: Ptr Mut Unit, color: Color, level: Level, inner: Inner)
+
+extern fn pass_inner(v: Inner) -> Int
+extern fn make_inner(n: Int) -> Inner
+extern fn pass_alias(v: Alias) -> Alias
+
+fn pixel_sum(p: Pixel) -> Int = p.x + p.y
+
+fn shifted(p: Pixel) -> Pixel = Pixel(x = p.x + 1, y = p.y)
+
+fn inner_b(e: Everything) -> U8 = e.inner.b
+
+fn main() -> Unit !{IO} = print(int_to_string(pixel_sum(shifted(Pixel(x = 1, y = 2)))))

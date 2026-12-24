@@ -1,0 +1,77 @@
+module main
+import stdlib.test (check_true, run_suite)
+import stdlib.compiler.ast_to_ir as ast_to_ir
+import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
+import stdlib.compiler.ast as ast
+import stdlib.compiler.source as source
+import stdlib.string as string
+
+# An `extern fn` that takes or returns an extern type by value (a struct extern) is declared in
+# the source but never in the IR, and any reference to it is an `Err` until stage 3 of
+# docs/c-structs-v0.md marshals the struct. A plain extern beside it is declared as before.
+
+fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn int_ty() -> types.Type = types.TConst(types.type_id("Int"))
+
+fn unit_ty() -> types.Type = types.TConst(types.type_id("Unit"))
+
+fn v2_decl() -> typed_ast.TypedDecl =
+  typed_ast.TPassThrough(
+    ast.RecordDecl("V2", Nil,
+      [ast.RecordFieldDecl("x", ast.TypeName("Int")), ast.RecordFieldDecl("y", ast.TypeName("Int"))],
+      Nil, ast.Unrestricted, ast.Abstract, ast.CLayout, no_pos()))
+
+# type alias Pair = V2: a struct extern through an alias is one too.
+fn alias_decl() -> typed_ast.TypedDecl =
+  typed_ast.TPassThrough(ast.AliasDecl("Pair", Nil, ast.TypeName("V2"), no_pos()))
+
+fn param(name: String, ty: String) -> ast.Param =
+  ast.Param(name, Just(ast.TypeName(ty)), ast.ModeDefault)
+
+# extern fn probe_len(v: Pair) -> Int, and extern fn plain_inc(n: Int) -> Int.
+fn externs() -> List typed_ast.TypedDecl =
+  [typed_ast.TExternFnDecl("probe_len", [param("v", "Pair")], Just(ast.TypeName("Int")), Nothing),
+   typed_ast.TExternFnDecl("plain_inc", [param("n", "Int")], Just(ast.TypeName("Int")), Nothing)]
+
+fn main_with(body: typed_ast.TypedExpr) -> typed_ast.TypedDecl =
+  typed_ast.TFnDecl("$entry.main", Nil, Nothing, Nothing, Nil, body)
+
+fn var(name: String) -> typed_ast.TypedExpr = typed_ast.TVar(name, int_ty(), no_pos())
+
+fn call(name: String, args: List typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+  typed_ast.TCall(var(name), args, int_ty(), no_pos())
+
+fn program(body: typed_ast.TypedExpr) -> typed_ast.TypedProgram =
+  typed_ast.TypedProgram([v2_decl(), alias_decl()] ++ externs() ++ [main_with(body)])
+
+# The IR text under "ok:", or the translation error under "err:".
+fn emitted(prog: typed_ast.TypedProgram) -> String !{IO} =
+  match ast_to_ir.translate_program(prog) with
+  | Err msg -> "err:" ++ msg
+  | Ok (ir_prog, idx_map) -> "ok:" ++ ir_lowering.lower_program(ir_rooting.insert_roots(ir_prog, idx_map))
+
+fn mentions(text: String, needle: String) -> Bool = string.contains(needle, text)
+
+fn ok(out: String) -> Bool = string.starts_with("ok:", out)
+
+fn main() -> Unit !{IO} =
+  do
+    unreferenced <- emitted(program(typed_ast.TInt(0, int_ty(), no_pos())))
+    direct <- emitted(program(call("probe_len", [typed_ast.TUnit(unit_ty(), no_pos())])))
+    as_value <- emitted(program(var("probe_len")))
+    plain <- emitted(program(call("plain_inc", [typed_ast.TInt(1, int_ty(), no_pos())])))
+    run_suite("struct_extern_ir", [
+      check_true("an unreferenced struct extern compiles", ok(unreferenced)),
+      check_true("an unreferenced struct extern has no declare",
+        ok(unreferenced) && !mentions(unreferenced, "@probe_len")),
+      check_true("a plain extern beside it is still declared",
+        ok(plain) && mentions(plain, "declare i64 @plain_inc(")),
+      check_true("a call of a struct extern is an Err naming the extern type",
+        mentions(direct, "err:ast_to_ir: extern fn `probe_len` passes extern type `V2` by value")),
+      check_true("a struct extern used as a value is an Err",
+        mentions(as_value, "err:ast_to_ir: extern fn `probe_len` passes extern type `V2` by value"))
+    ])

@@ -1,0 +1,8 @@
+module main
+
+# The same rule for a result.
+extern type V2 = (x: Int, y: Int)
+
+extern fn make2(n: Int) -> V2
+
+fn main() -> Unit !{IO} = print("ok")

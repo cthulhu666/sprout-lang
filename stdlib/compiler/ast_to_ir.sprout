@@ -7,6 +7,7 @@ import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.ir_rooting as ir_rooting
 import stdlib.compiler.field_kinds as fk
 import stdlib.compiler.type_kind as type_kind
+import stdlib.compiler.c_layout as c_layout
 import stdlib.compiler.scc as scc
 import stdlib.compiler.bce as bce
 import stdlib.string as string
@@ -513,7 +514,7 @@ fn build_ctor_table_acc(decls: List typed_ast.TypedDecl, table: type_kind.Transp
       # plus declaration-order field names so codegen can resolve `.field` offsets
       # and reorder literal fields.  Not added to regs — GC tracing is header-driven
       # (arity in the object header), so no runtime ctor registration is needed.
-      | typed_ast.TPassThrough (ast.RecordDecl type_name _params fields _ mult _ _) ->
+      | typed_ast.TPassThrough (ast.RecordDecl type_name _params fields _ mult _ _ _) ->
           let exprs = ast.record_field_type_exprs(fields)
               acc1 = try ctor_table_put(type_name,
                        sprout_ir.CtorInfo(tag = next_tag, arity = list_length(fields),
@@ -1127,20 +1128,23 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                   # then emit IRMkClosure to package the wrapper as a value.
                   match dict_get(name, env.prog.fn_arities) with
                   | Just info ->
-                      # A call-site-directed intrinsic has no symbol to forward
-                      # to, so its wrapper body must be lowered, not called.
-                      if name == source.foreign_lend_name
-                      then Err(lend_not_a_value_msg(var_pos))
-                      else if is_call_site_intrinsic(name)
-                      then synthesize_intrinsic_eta_closure(name, info.arity, var_ty, var_pos,
-                                                            env, idx, cur_label, cur_ops)
-                      else
-                      do
-                        let arity = info.arity
-                        wrapper_name <- eta_wrapper_for(name, arity, env)
-                        Ok((Nil, cur_label,
-                             list_builder_add(sprout_ir.IRMkClosure(fresh_name(idx), wrapper_name, arity, Nil), cur_ops),
-                             fresh_name(idx), idx + 1))
+                      match info.struct_extern with
+                      | Just extern_type -> Err(struct_extern_error(name, extern_type))
+                      | Nothing ->
+                          # A call-site-directed intrinsic has no symbol to forward
+                          # to, so its wrapper body must be lowered, not called.
+                          if name == source.foreign_lend_name
+                          then Err(lend_not_a_value_msg(var_pos))
+                          else if is_call_site_intrinsic(name)
+                          then synthesize_intrinsic_eta_closure(name, info.arity, var_ty, var_pos,
+                                                                env, idx, cur_label, cur_ops)
+                          else
+                          do
+                            let arity = info.arity
+                            wrapper_name <- eta_wrapper_for(name, arity, env)
+                            Ok((Nil, cur_label,
+                                 list_builder_add(sprout_ir.IRMkClosure(fresh_name(idx), wrapper_name, arity, Nil), cur_ops),
+                                 fresh_name(idx), idx + 1))
                   | Nothing ->
                       # An unbound name at codegen is always a compiler-internal
                       # sentinel — genuine unbound vars are rejected at typecheck,
@@ -5042,8 +5046,11 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
                     translate_perform(fname, op, args, call_ty, params, env, idx,
                                       cur_label, cur_ops, captures)
                 | Nothing ->
-                    translate_direct_call(fname, args, call_ty, params, env, idx,
-                                          cur_label, cur_ops, captures)
+                    match struct_extern_of(fname, env.prog.fn_arities) with
+                    | Just extern_type -> Err(struct_extern_error(fname, extern_type))
+                    | Nothing ->
+                        translate_direct_call(fname, args, call_ty, params, env, idx,
+                                              cur_label, cur_ops, captures)
   | typed_ast.TLambda lparams lbody _lam_ty _ ->
       # Directly-applied lambda (IIFE): (\x -> body)(arg) — the desugaring of
       # `let x = arg in body` and `where x = arg`.
@@ -7429,10 +7436,33 @@ fn eval_const_expr_ir(e: typed_ast.TypedExpr) -> Maybe String =
 # available in the same program — so the routers must decline it. Reading the
 # payload as a tag was silent wrong answers plus an out-of-bounds load; see
 # docs/bug-adt-through-generic-param-2026-08-12.md.
-export type FnInfo (..) = (arity: Int, cpr_result: Bool)
+#
+# `struct_extern` is the extern type's name when `extern fn` takes or returns one by value: its
+# arguments are C structs, not record handles, and nothing marshals them yet, so a reference
+# is an `Err` (`struct_extern_error`). Such an extern never has a worker.
+export type FnInfo (..) = (arity: Int, cpr_result: Bool, struct_extern: Maybe String)
 
 export fn fn_info(arity: Int, cpr_result: Bool) -> FnInfo =
-  FnInfo(arity = arity, cpr_result = cpr_result)
+  FnInfo(arity = arity, cpr_result = cpr_result, struct_extern = Nothing)
+
+fn struct_extern_info(arity: Int, extern_type: String) -> FnInfo =
+  FnInfo(arity = arity, cpr_result = false, struct_extern = Just(extern_type))
+
+# The error for a call to, or a value use of, a struct extern. Stage 3 of docs/c-structs-v0.md
+# marshals the struct and lifts it; until then no record handle may reach C.
+fn struct_extern_error(name: String, extern_type: String) -> String =
+  `ast_to_ir: extern fn \`${name}\` passes extern type \`${string.after_last_dot(extern_type)}\` by value, which the compiler cannot lower yet (docs/c-structs-v0.md §9 stage 3)`
+
+fn reject_struct_extern(name: String, fn_arities: Dict String FnInfo) -> Result String Unit =
+  match struct_extern_of(name, fn_arities) with
+  | Just extern_type -> Err(struct_extern_error(name, extern_type))
+  | Nothing -> Ok(())
+
+# The extern type `name` passes by value, when `name` is a struct extern.
+fn struct_extern_of(name: String, fn_arities: Dict String FnInfo) -> Maybe String =
+  match dict_get(name, fn_arities) with
+  | Just info -> info.struct_extern
+  | Nothing -> Nothing
 
 # True iff a worker returning `t` can be lowered: `t` is a known ADT (its tag
 # chain drives emit_repack_arms) or a scalar tuple (all-fields convention).
@@ -7465,6 +7495,12 @@ fn cpr_result_known(name: String, fn_arities: Dict String FnInfo) -> Bool =
 export fn build_fn_arities(decls: List typed_ast.TypedDecl,
                            adt_index: Dict String (List (Int, Int)),
                            table: type_kind.TransparentTable) -> Dict String FnInfo =
+  fn_arities_from(decls, adt_index, table, c_layout.struct_externs(decls))
+
+fn fn_arities_from(decls: List typed_ast.TypedDecl,
+                   adt_index: Dict String (List (Int, Int)),
+                   table: type_kind.TransparentTable,
+                   structs: Dict String String) -> Dict String FnInfo =
   match decls with
   | Nil -> dict_empty()
   | Cons d rest ->
@@ -7473,27 +7509,35 @@ export fn build_fn_arities(decls: List typed_ast.TypedDecl,
           dict_set(name,
                    fn_info(list_length(params),
                            cpr_result_lowerable(typed_ast.typed_expr_type(body), adt_index, table)),
-                   build_fn_arities(rest, adt_index, table))
+                   fn_arities_from(rest, adt_index, table, structs))
       | typed_ast.TExternFnDecl name params eret _ ->
           dict_set(name,
-                   fn_info(list_length(params),
-                           cpr_result_lowerable_typeexpr(eret, adt_index)),
-                   build_fn_arities(rest, adt_index, table))
-      | _ -> build_fn_arities(rest, adt_index, table)
+                   match dict_get(name, structs) with
+                   | Just extern_type -> struct_extern_info(list_length(params), extern_type)
+                   | Nothing -> fn_info(list_length(params), cpr_result_lowerable_typeexpr(eret, adt_index)),
+                   fn_arities_from(rest, adt_index, table, structs))
+      | _ -> fn_arities_from(rest, adt_index, table, structs)
 
 # Each user `extern fn` as (name, ExternAbi), so ir_lowering can write its `declare` and
 # convert its calls. A call-site intrinsic has no C symbol and no path emits a call to it,
 # so it is left out.
 export fn collect_extern_decls(decls: List typed_ast.TypedDecl,
                                table: type_kind.TransparentTable) -> List (String, sprout_ir.ExternAbi) =
+  extern_decls_from(decls, table, c_layout.struct_externs(decls))
+
+# A struct extern is not declared: nothing calls it, and its classes are the by-value
+# struct's, which stage 2 of docs/c-structs-v0.md computes.
+fn extern_decls_from(decls: List typed_ast.TypedDecl, table: type_kind.TransparentTable,
+                     structs: Dict String String) -> List (String, sprout_ir.ExternAbi) =
   match decls with
   | Nil -> Nil
   | Cons d rest ->
       match d with
       | typed_ast.TExternFnDecl name params eret _ ->
-          if is_call_site_intrinsic(name) then collect_extern_decls(rest, table)
-          else Cons((name, extern_abi_of(table, params, eret)), collect_extern_decls(rest, table))
-      | _ -> collect_extern_decls(rest, table)
+          if is_call_site_intrinsic(name) || dict_member(name, structs)
+          then extern_decls_from(rest, table, structs)
+          else Cons((name, extern_abi_of(table, params, eret)), extern_decls_from(rest, table, structs))
+      | _ -> extern_decls_from(rest, table, structs)
 
 # The names the program defines as Sprout functions. An extern that shares one is not the symbol
 # a call reaches, so lowering gives it no C classes. Streaming lowers fn by fn, so this
@@ -8730,12 +8774,15 @@ fn emit_worker_for(name: String, plan: WorkerPlan, penv: ProgEnv) ->
   if set_member(name ++ "_worker", penv.top_level)
   then Err("ast_to_ir: CPR worker name '" ++ name ++ "_worker' collides with an existing top-level definition")
   else
-  match worker_source_for(name, plan.decls, plan.adt_index) with
-  | Nothing -> Ok(Nothing)
-  | Just (params, body, radt) ->
-      do
-        wres <- emit_worker_fn(name ++ "_worker", name, params, body, radt, penv, plan.callees)
-        Ok(Just(wres))
+  do
+    # A struct extern has no worker: `synth_extern_body` would hand it record handles.
+    _ <- reject_struct_extern(name, penv.fn_arities)
+    match worker_source_for(name, plan.decls, plan.adt_index) with
+    | Nothing -> Ok(Nothing)
+    | Just (params, body, radt) ->
+        do
+          wres <- emit_worker_fn(name ++ "_worker", name, params, body, radt, penv, plan.callees)
+          Ok(Just(wres))
 
 # `@<name>_argw`: `name`'s parameters with the matched one split into (tag, payload), its arms
 # lowered over them as `match g(..) with` is, returning the boxed result `name` does. The

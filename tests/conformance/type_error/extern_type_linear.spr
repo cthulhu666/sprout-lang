@@ -1,0 +1,6 @@
+module main
+
+# C copies a struct, so a linear one could be duplicated.
+extern type linear Token = (id: Int)
+
+fn main() -> Unit !{IO} = print("ok")

@@ -625,6 +625,15 @@ A name in `extern_skip_names` keeps its header `declare` and `i64` calls, so it 
 extern with a class other than `i64`. `ir_lowering.extern_header_conflict` finds one: the streaming
 path (`ir_pipeline.assemble_result`) fails the compile, and the batch `lower_program` panics.
 
+A **struct extern** is an `extern fn` that takes or returns an `extern type` (a record with C
+layout, `stdlib/compiler/c_layout.sprout`) by value, through any alias. `c_layout.struct_externs`
+finds them; `build_fn_arities` records each with `FnInfo.struct_extern` and no CPR result, and
+`collect_extern_decls` leaves it out, so no `declare` is written. A call (`translate_call`), a use as a
+value (the `TVar` eta path) and a worker for one (`emit_worker_for`) are each an `Err`, because the
+argument would be a record handle where C expects a struct. Stage 3 of `docs/c-structs-v0.md`
+replaces the errors with a marshalling shim. The extern-type rules (`c_layout.check_decls`) run in
+`checker.typecheck_enforced`, on bundled declarations, because they compare canonical names.
+
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 
 Design + status: `docs/scalar-replacement-v0.md` (Appendix B, LANDED). Distinct from the

@@ -529,6 +529,11 @@ declared `U8`. 32-bit targets are not supported. The compiler does not check
 that the C function takes the types declared; `just extern-abi-check` does, for the C files it is
 given.
 
+An `extern fn` may take or return an extern type (§5.6.4) by value, and it type-checks, but this
+version cannot call one: the compiler declares no such extern, and a call to it, or a use of it
+as a value, is a compile error from code generation. The by-value struct is not yet passed to C
+(`docs/c-structs-v0.md` §9, stages 2 and 3).
+
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no
 import-related error**. Nothing checks value references against the import graph,
@@ -1916,6 +1921,20 @@ declared `a` reads back at the record's instantiated argument. A parametric reco
 type variable is shared across its fields, so two fields declared `a` must receive
 the same type. Records may be **used across module boundaries** when the
 declaration publishes its representation — see **Export** below.
+
+**Extern types.** `extern type P = (x: Int, y: U8)` declares a record that C sees as a struct
+with C's layout: each field at the next multiple of its alignment, the size rounded up to
+the largest one (`I8`/`U8` 1, `I16`/`U16` 2, `I32`/`U32`/`F32` 4, `Int`/`Double`/`Ptr` 8; a nested
+extern type by its own layout). The right-hand side is always a field list, so a sum has no
+`extern type` form. Construction, `.field`, `with`, `export extern type P (..)` and cross-module use
+are those of any record. A field's type is `Int`, `Double`, a `stdlib.foreign` C scalar, a
+`stdlib.foreign.Ptr`, another extern type, or a non-linear `wrap` or `type alias` of one of those.
+Rejected, each as a type error at the declaration: a `Bool`, `Char`, `String`, any other heap
+type, a tuple, a function or a type variable as a field; a field that reaches a `linear` `wrap`;
+type parameters; `linear`; no fields; a cycle through nested fields. In memory an extern type is
+a heap record like any other; its fields hold Sprout words (an `F32` field holds a `Double`, a
+`U8` an `Int`). An extern type may appear by value as an `extern fn` parameter or result, directly
+or through an alias, but not through a `wrap` of it. See `docs/c-structs-v0.md`.
 
 **Construction** is tag-prefixed, with `=` (a value binding, the same `=` as
 `let`):

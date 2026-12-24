@@ -1,0 +1,1 @@
+extern type `Node` contains itself through field `next`; a C struct cannot contain itself

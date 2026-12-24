@@ -1,0 +1,6 @@
+module main
+
+# A field naming a type variable the record does not declare.
+extern type T = (a: Int, b: x)
+
+fn main() -> Unit !{IO} = print("ok")

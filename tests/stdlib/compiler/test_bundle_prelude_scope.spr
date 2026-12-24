@@ -21,7 +21,7 @@ fn decl_name(d: ast.Decl) -> String =
   | ast.FnDecl name _ _ _ _ _ _ _ -> name
   | ast.ExternFnDecl name _ _ _ _ _ _ -> name
   | ast.TypeDecl name _ _ _ _ _ _ -> name
-  | ast.RecordDecl name _ _ _ _ _ _ -> name
+  | ast.RecordDecl name _ _ _ _ _ _ _ -> name
   | ast.LetDecl name _ _ _ -> name
   | ast.ClassDecl name _ _ _ _ -> name
   | ast.AliasDecl name _ _ _ -> name
@@ -39,7 +39,7 @@ fn published_marks(decls: List ast.Decl) -> List String =
 fn published_mark(d: ast.Decl) -> Maybe String =
   match d with
   | ast.TypeDecl name _ _ _ _ ast.Published _ -> Just(name ++ " published")
-  | ast.RecordDecl name _ _ _ _ ast.Published _ -> Just(name ++ " published")
+  | ast.RecordDecl name _ _ _ _ ast.Published _ _ -> Just(name ++ " published")
   | ast.WrapDecl name _ _ _ _ ast.Published _ -> Just(name ++ " published")
   | _ -> Nothing
 
