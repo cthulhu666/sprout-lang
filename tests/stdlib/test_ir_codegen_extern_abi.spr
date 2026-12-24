@@ -49,7 +49,9 @@ fn collected(src: String) -> String !{IO} =
             | typed_ast.TypedOk typed_prog env ->
                 match lowering.lower_program(typed_prog, env) with
                 | typed_ast.TypedProgram decls ->
-                    string.join("; ", list_map(extern_text, ast_to_ir.collect_extern_decls(decls, type_kind.transparent_table(decls))))
+                    let table = type_kind.transparent_table(decls)
+                        arities = ast_to_ir.build_fn_arities(decls, dict_empty(), table)
+                    in string.join("; ", list_map(extern_text, ast_to_ir.collect_extern_decls(decls, table, arities)))
 
 let all_i64: sprout_ir.ExternAbi =
   sprout_ir.ExternAbi(params = [sprout_ir.CI64, sprout_ir.CI64], result = sprout_ir.CI64)
