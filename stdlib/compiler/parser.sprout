@@ -2223,7 +2223,14 @@ fn parse_extern_type_decl(tokens: Vec token.Token, i: Int) -> Result ParseError 
   do
     (_, i2) <- expected_keyword("extern", tokens, i)
     (_, i3) <- expected_keyword("type", tokens, i2)
-    parse_record_decl_rest(tokens, i, i3, ast.CLayout)
+    if is_alias_type_decl(tokens, i2) then Err(extern_not_record_error("an alias", tokens, i3))
+    else parse_record_decl_rest(tokens, i, i3, ast.CLayout)
+
+# `extern type alias` and `extern wrap` read as the declarations they spell, which an extern
+# type cannot be; without this the first would name a type `alias`.
+fn extern_not_record_error(form: String, tokens: Vec token.Token, i: Int) -> ParseError =
+  ParseError(`an extern type cannot be ${form}; it is a record: \`extern type T = (field: Type, ...)\``,
+             cur_pos(tokens, i))
 
 # `i` is the declaration's first token, `i2` the one after `type`.
 fn parse_record_decl_rest(tokens: Vec token.Token, i: Int, i2: Int, layout: ast.Layout) ->
@@ -2498,6 +2505,7 @@ fn parse_decl_body(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.De
 # `extern type` declares a C-layout record, `extern fn` a C function.
 fn parse_extern_decl(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =
   if token.is_keyword_token(tok_at(tokens, i + 1), "type") then parse_extern_type_decl(tokens, i)
+  else if token.is_keyword_token(tok_at(tokens, i + 1), "wrap") then Err(extern_not_record_error("a wrap", tokens, i + 1))
   else parse_extern_fn_decl(tokens, i)
 
 fn parse_decl_dispatch(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Decl, Int) =

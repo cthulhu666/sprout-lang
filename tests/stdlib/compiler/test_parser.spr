@@ -129,6 +129,15 @@ fn parse_fails(src: String) -> Bool =
       | Err _ -> true
       | Ok _ -> false
 
+# The parse error's message, or "ok" when `src` parses.
+fn parse_error_message(src: String) -> String =
+  match lexer.tokenize(src) with
+  | Err _ -> "lex error"
+  | Ok toks ->
+      match parser.parse_program(toks) with
+      | Err (parser.ParseError msg _) -> msg
+      | Ok _ -> "ok"
+
 fn count_list(lst: List a) -> Int =
   match lst with
   | [] -> 0
@@ -752,6 +761,12 @@ fn main() -> Unit !{IO} =
       parse_fails("extern type T = | A | B"))
     assert_true(state, "extern type with a wrap-style body is a parse error",
       parse_fails("extern type T = Int"))
+    assert_eq(state, "extern type alias says an extern type is a record",
+      parse_error_message("extern type alias Color = U32"),
+      "an extern type cannot be an alias; it is a record: `extern type T = (field: Type, ...)`")
+    assert_eq(state, "extern wrap says an extern type is a record",
+      parse_error_message("extern wrap Color = U32"),
+      "an extern type cannot be a wrap; it is a record: `extern type T = (field: Type, ...)`")
     assert_eq(state, "extern type () parses with no fields (the checker rejects it)",
       first_record_shape("extern type T = ()"), "c:")
     assert_eq(state, "extern fn still parses as an extern fn",

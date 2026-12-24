@@ -1,0 +1,7 @@
+module main
+
+# `Unit` has no C counterpart, so the message offers no type to use instead.
+extern type T = (u: Unit, n: Int)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,1 @@
+field `p` of extern type `T` has type `(Int, Int)`, which C cannot hold

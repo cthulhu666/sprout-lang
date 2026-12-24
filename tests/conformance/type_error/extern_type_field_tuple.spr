@@ -1,0 +1,7 @@
+module main
+
+# A tuple is a heap value with no C counterpart; declare the pair as an extern type instead.
+extern type T = (p: (Int, Int))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

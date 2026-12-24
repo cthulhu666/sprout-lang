@@ -56,11 +56,11 @@ type FieldClass =
   | CScalar Int
   | CNested String
   | CLinearWrap
-  | CRejected String
+  | CRejected (Maybe String)
 
 fn classify(t: Tables, te: ast.TypeExpr) -> FieldClass =
   match type_kind.c_terminus(t.defs, te) with
-  | Nothing -> CRejected("Ptr")
+  | Nothing -> CRejected(Nothing)
   | Just term ->
       match term.via_linear with
       | Just _ -> CLinearWrap
@@ -81,12 +81,15 @@ fn scalar_size(head: String) -> Maybe Int =
   else if head == "stdlib.foreign.I32" || head == "stdlib.foreign.U32" || head == "stdlib.foreign.F32" then Just(4)
   else Nothing
 
-# A type variable never reaches here: inference rejects one a record does not bind, and a
-# parametric extern type is rejected before its fields are read.
-fn reject_hint(head: String) -> String =
-  if head == "Bool" then "U8"
-  else if head == "Char" then "U32"
-  else "Ptr"
+# The C type to use instead: a heap value is passed by `Ptr`. `Unit` has no C counterpart, and
+# neither has a tuple or a function (`classify` gives those no head), so they get no hint. A type
+# variable never reaches here: inference rejects one a record does not bind, and a parametric
+# extern type is rejected before its fields are read.
+fn reject_hint(head: String) -> Maybe String =
+  if head == "Bool" then Just("U8")
+  else if head == "Char" then Just("U32")
+  else if head == "Unit" then Nothing
+  else Just("Ptr")
 
 # --- Checking ---
 
@@ -137,7 +140,10 @@ fn field_error(t: Tables, shown: String, f: ast.RecordFieldDecl) -> Maybe String
      | CLinearWrap ->
          Just(`${lead} has type \`${type_text(te)}\`, a linear wrap; a value copied into C and back cannot be linear`)
      | CRejected hint ->
-         Just(`${lead} has type \`${type_text(te)}\`, which C cannot hold; use \`${hint}\``)
+         Just(`${lead} has type \`${type_text(te)}\`, which C cannot hold${hint_text(hint)}`)
+
+fn hint_text(hint: Maybe String) -> String =
+  maybe_with_default("", map(\h -> `; use \`${h}\``, hint))
 
 # `name` holds itself through a nested field: that field's type is `name`, or an extern type that
 # does.
@@ -269,7 +275,7 @@ fn round_up(n: Int, align: Int) -> Int =
 # reaches that function, not the extern.
 export fn struct_externs(decls: List typed_ast.TypedDecl) -> Dict String String =
   let t = tables_of(list_filter_map(passed_through, decls))
-      defined = list_filter_map(defined_fn, decls)
+      defined = set_from_list(list_filter_map(defined_fn, decls))
   in dict_from_list(list_filter_map(struct_extern_entry(t, defined, _), decls))
 
 fn passed_through(d: typed_ast.TypedDecl) -> Maybe ast.Decl =
@@ -282,11 +288,12 @@ fn defined_fn(d: typed_ast.TypedDecl) -> Maybe String =
   | typed_ast.TFnDecl name _ _ _ _ _ -> Just(name)
   | _ -> Nothing
 
-fn struct_extern_entry(t: Tables, defined: List String, d: typed_ast.TypedDecl) -> Maybe (String, String) =
+# The extern-type test comes first: it almost always fails, and costs no lookup in `defined`.
+fn struct_extern_entry(t: Tables, defined: Set String, d: typed_ast.TypedDecl) -> Maybe (String, String) =
   match d with
   | typed_ast.TExternFnDecl name params ret _ ->
-      if list_member(name, defined) then Nothing
-      else map(\ext -> (name, ext), first_extern_type(t, list_map(param_type, params) ++ [ret]))
+      let Just ext = first_extern_type(t, list_map(param_type, params) ++ [ret]) else Nothing
+      in if set_member(name, defined) then Nothing else Just((name, ext))
   | _ -> Nothing
 
 fn param_type(p: ast.Param) -> Maybe ast.TypeExpr =
