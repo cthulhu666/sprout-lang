@@ -61,10 +61,10 @@ Use commit messages that explain intent:
 - `types: improve error for mismatched function arguments`
 
 **Review gate** — `scripts/review_gate.py`, a Stop hook. Once per distinct working-tree state it
-blocks the turn and returns a path-aware checklist: idiomatic Sprout for `.sprout`/`.spr`,
-`docs/guidelines.md` for `stdlib/`, GC/rooting for `stdlib/compiler/` and `runtime/`, docs+spec sync
-always. Generated artifacts (the seed, `tests/golden/ir/`, `build/`, and `.claude/` except
-`.claude/skills/`) are invisible to it, so a reseed or a golden snapshot never trips it. A turn
+blocks the turn with one line naming a report file (`<git-dir>/claude-review-gate/<session>.md`)
+that holds the path-aware checklist: idiomatic Sprout for `.sprout`/`.spr`, `docs/guidelines.md`
+for `stdlib/`, GC/rooting for `stdlib/compiler/` and `runtime/`, docs+spec sync always. Generated
+artifacts (the seed, `tests/golden/ir/`, `build/`, and `.claude/` except `.claude/skills/`) are invisible to it, so a reseed or a golden snapshot never trips it. A turn
 whose last tool call is `AskUserQuestion` passes through, because an agent blocked on an answer cannot review-and-fix —
 and it records nothing, so the change is still gated once you reply. Test with
 `just test-review-gate`.
@@ -102,6 +102,8 @@ Both hooks scope to the worktree named by the session's `cwd`. Budgets, failure 
 8. When editing Sprout source examples, stdlib code, or user-facing snippets, follow `docs/style-guide-v0.md`; adhere to `docs/guidelines.md` for stdlib/compiler code; deviations require justification.
 9. Offer a fix at each layer — caller, function, representation — and say why the rejected ones
    lose. "X is Y underneath" points at the representation.
+10. Answer a hook that fires in one line: which hook, and what you did about it. Its own output
+    is already on the user's screen.
 
 ## Docs & Spec
 
