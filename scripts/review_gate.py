@@ -13,7 +13,9 @@
 #
 # The gate blocks by printing {"hookSpecificOutput": {"additionalContext": ...}} on
 # stdout and exiting 0: the turn continues and the report shows as "Stop hook feedback"
-# rather than as a hook error (exit 2 + stderr).
+# rather than as a hook error (exit 2 + stderr). additionalContext is printed to the
+# user's screen, so the report goes to a file in the git dir and the context is one
+# line naming it.
 #
 # Loop safety, three ways: the first Stop of a session records the tree as the
 # BASELINE (pre-existing dirt never fires), a state already shown is never shown
@@ -366,11 +368,10 @@ def main():
             lines.append(f"   {how}")
             shown.append(i)
     state_path.write_text(json.dumps(state))
-    print(
-        json.dumps(
-            {"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": "\n".join(lines)}}
-        )
-    )
+    report_path = state_path.with_suffix(".md")
+    report_path.write_text("\n".join(lines) + "\n")
+    context = f"[review-gate] {n} item(s) to review — read {report_path} and answer it before stopping."
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": context}}))
     return 0
 
 

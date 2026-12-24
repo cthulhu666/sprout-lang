@@ -75,6 +75,13 @@ def transcript(rel, *entries):
     return str(p)
 
 
+def report_path(wt, session):
+    gd = subprocess.run(
+        ["git", "-C", str(wt), "rev-parse", "--absolute-git-dir"], capture_output=True, text=True
+    ).stdout.strip()
+    return Path(gd) / "claude-review-gate" / f"{session}.md"
+
+
 def run(label, expect, absent=None, present=None, session="sess1", prompt=None, cwd=None, chain=False, tpath=None):
     # CLAUDE_PROJECT_DIR is the MAIN checkout even for a session working in a linked
     # worktree, so `cwd` is the only field that tells the two apart. Each call gets its
@@ -107,7 +114,11 @@ def run(label, expect, absent=None, present=None, session="sess1", prompt=None, 
         pass
     got = "block" if context is not None else "pass"
     good = p.returncode == 0 and got == expect
-    text = context or ""
+    # The context is one line naming the report file; the checklist lives in the file.
+    text = ""
+    if context is not None:
+        report = report_path(wt, session)
+        text = report.read_text() if report.is_file() else ""
     for needle in absent or []:
         if needle in text:
             good = False
@@ -123,6 +134,36 @@ def run(label, expect, absent=None, present=None, session="sess1", prompt=None, 
         print("     >", line)
     for line in p.stderr.splitlines():
         print("     |", line)
+    return good
+
+
+def check_one_line_context():
+    """On a block the context is one short line naming a report file with the checklist."""
+    write("stdlib/oneline.sprout", "s\n")
+    payload = {"session_id": "sess0", "cwd": str(S), "hook_event_name": "Stop", "prompt_id": "ol"}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(S)}
+    run_hook = lambda: subprocess.run(
+        [sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, cwd=str(S), env=env
+    )
+    run_hook()  # baseline
+    write("stdlib/oneline.sprout", "s\nt\n")
+    p = run_hook()
+    try:
+        ctx = json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        ctx = ""
+    rep = report_path(S, "sess0")
+    body = rep.read_text() if rep.is_file() else ""
+    good = (
+        ctx != ""
+        and "\n" not in ctx
+        and len(ctx) <= 200
+        and ctx.startswith("[review-gate]")
+        and str(rep) in ctx
+        and "REVIEW GATE" in body
+        and "1) " in body
+    )
+    print(f"{'OK  ' if good else 'FAIL'} 0. block context is one line naming a report file: {ctx!r}")
     return good
 
 
@@ -449,6 +490,8 @@ results.append(
     run("19d. new turn: how-text again", "block", session="sess10", prompt="o2",
         present=["idiomatic-sprout.md"])
 )
+
+results.append(check_one_line_context())
 
 shutil.rmtree(WT, ignore_errors=True)
 state = json.loads((S / ".git/claude-review-gate/sess1.json").read_text())

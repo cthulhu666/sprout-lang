@@ -233,20 +233,22 @@ resumes its own rebase and runs those checks. It never pushes. Logs are under th
 ## Review gate — `scripts/review_gate.py`
 
 Wired as a Stop hook in `.claude/settings.json`. Once per distinct working-tree state it blocks the
-turn and returns a path-aware checklist: idiomatic Sprout for `.sprout`/`.spr`, `docs/guidelines.md`
-for `stdlib/`, GC/rooting for `stdlib/compiler/` and `runtime/`, docs+spec sync always. Stop is the
-only unconditional exit from a turn, so it is the only event that can gate "the change is finished"
-— `PostToolUse` fires mid-edit and cannot block. It cannot loop: the session's first Stop records
-the tree as a baseline, a state already shown is never shown twice, and `MAX_BLOCKS_PER_TURN` caps
-any one user turn. Generated artifacts (`bootstrap/compile_driver.ll`, `tests/golden/ir/`, `build/`,
-`.claude/` except `.claude/skills/`) are invisible to it, so a reseed or a golden snapshot never trips it. Test with `just
+turn with one line naming a report file that holds a path-aware checklist: idiomatic Sprout for
+`.sprout`/`.spr`, `docs/guidelines.md` for `stdlib/`, GC/rooting for `stdlib/compiler/` and
+`runtime/`, docs+spec sync always. Stop is the only unconditional exit from a turn, so it is the
+only event that can gate "the change is finished" — `PostToolUse` fires mid-edit and cannot block.
+It cannot loop: the session's first Stop records the tree as a baseline, a state already shown is
+never shown twice, and `MAX_BLOCKS_PER_TURN` caps any one user turn. Generated artifacts
+(`bootstrap/compile_driver.ll`, `tests/golden/ir/`, `build/`, `.claude/` except `.claude/skills/`)
+are invisible to it, so a reseed or a golden snapshot never trips it. Test with `just
 test-review-gate`.
 
-It blocks by printing `{"hookSpecificOutput": {"additionalContext": ...}}` and exiting 0, which Claude
-Code shows as "Stop hook feedback", not as a hook error. The report asks for one-line verdicts per
-item, groups the changed-file list by directory (two or more paths in a directory print as
-`<dir>/ (N files)`), and shows each item's instructions once per turn; later blocks in the same turn
-show only its title.
+It blocks by printing `{"hookSpecificOutput": {"additionalContext": ...}}` and exiting 0, which
+Claude Code shows as "Stop hook feedback", not as a hook error. `additionalContext` is printed to
+the user's screen, so it is one line naming the report, `<git-dir>/claude-review-gate/<session>.md`,
+which the agent reads. The report asks for one-line verdicts per item, groups the changed-file list
+by directory (two or more paths in a directory print as `<dir>/ (N files)`), and shows each item's
+instructions once per turn; later blocks in the same turn show only its title.
 
 Re-fires on a changed tree are kept on purpose. Of 778 firings (2026-09-07 to 2026-10-31), the
 agent's reply reported a real defect in 53 (classified per reply, a sample checked by hand).
