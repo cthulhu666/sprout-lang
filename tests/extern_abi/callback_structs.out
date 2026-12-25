@@ -28,4 +28,6 @@ ok mk_nest
 ok mk_exh
 ok combine
 ok alloc
+ok mutual
+ok helper_worker
 kept 300 45150

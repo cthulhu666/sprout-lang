@@ -43,8 +43,9 @@ and 4.14 / 4.48), so the scalar path is unchanged within the noise.
 
 - The struct callback costs about 9 to 13 ns more per call than the C one. What it adds over a scalar
   callback: the slot and the stores of its registers, and in the inner function one record
-  allocation per struct parameter (`sprout_alloc_obj`) with its GC root across the call. How the
-  cost splits among them was not profiled. The C function is a few instructions behind the same
+  allocation per struct parameter (`sprout_alloc_obj`), and the call. A one-struct-parameter inner
+  function roots nothing; a root appears from the second struct parameter on. How the cost splits
+  among them was not profiled. The C function is a few instructions behind the same
   pointer, so the ratio is large (10x to 22x); the absolute number is what matters.
-- The medians sit above the minima in both runs; the machine was loaded, and the run with the higher
-  load has the wider gap. The minimum is the better guide to the cost; the median bounds it.
+- The medians sit above the minima in both runs; the machine was loaded, and the gap between them is wide in
+  one run (9.80 to 20.49) and narrow in the other (13.62 to 15.77). The minimum is the better guide to the cost; the median bounds it.

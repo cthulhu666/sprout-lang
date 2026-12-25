@@ -74,6 +74,15 @@ long long call_exh_d8(const void* cb) {
 
 long long call_tail(const void* cb) { return ((long long (*)(Pair, long long))cb)((Pair){500, 7}, 0); }
 
+long long call_mutual(const void* cb) { return ((long long (*)(Pair, long long))cb)((Pair){100, 7}, 0); }
+
+long long call_helper_worker(const void* cb) {
+  long long (*f)(Pair) = (long long (*)(Pair))cb;
+  CHECK(1, f((Pair){5, 10}) == 12);
+  CHECK(2, f((Pair){20, 10}) == -1);
+  return 0;
+}
+
 long long call_mk_pair(const void* cb) {
   Pair r = ((Pair (*)(long long))cb)(3);
   CHECK(1, r.a == LL + 3);
