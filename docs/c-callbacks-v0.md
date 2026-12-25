@@ -88,10 +88,11 @@ Non-goals (stage 1):
     (`setvbuf(stdout, NULL, _IOLBF, 0)`), so a `term_write` with no newline would be lost. §6.2
     handles both.
 
-Unrelated hardening seen on the way, a separate change: `pump_loop` frees a finished
-fire-and-forget task's roots (`sprout_roots_free`) and resets `g_current_task`, but not
-`g_current_roots`. Nothing reads it before the next `sprout_roots_switch` (only `sprout_poll_wait`
-or `sprout_fail` run in between), so no test can fail on the current code.
+Unrelated hardening seen on the way, a separate change: `pump_loop` freed a finished
+fire-and-forget task's roots (`sprout_roots_free`) and reset `g_current_task`, but not
+`g_current_roots`. It now switches the roots back to task 0 as well. Nothing read the dangling
+pointer before the next `sprout_roots_switch` (only `sprout_poll_wait` or `sprout_fail` run in
+between, and the collector scans the registry), so no test could fail on the old code.
 
 ## 4. Prior art
 
@@ -478,7 +479,7 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
    struct signatures rejected until 1C. `qsort` and scalar e2e; the measurement.~~ Landed.
 3. ~~**1C** — struct parameters and results (D2a), the ABI marker, the struct gate extension.~~
    Landed.
-4. **Separate PR** — the `pump_loop` hardening (§3).
+4. ~~**Separate PR** — the `pump_loop` hardening (§3).~~ Landed.
 5. **Stage 2** (separate design) — foreign-thread queue, userdata handles (D5b/D5c), closures,
    C-visible names.
 

@@ -590,6 +590,7 @@ static void pump_loop(void) {
         sprout_ctx_destroy(&t->ctx);
         free(t);
         g_current_task = &g_task0;        /* never leave it dangling: the crash handler reads it */
+        sprout_roots_switch(sprout_roots_main());  /* nor the freed roots: match task-0 again */
       }
     }
   }
