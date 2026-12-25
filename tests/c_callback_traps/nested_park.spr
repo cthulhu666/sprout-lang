@@ -1,0 +1,30 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.task (Scope, with_scope)
+import stdlib.chan (chan_new, chan_send, chan_error_message)
+
+# A nested callback that returns lowers the depth by one, not to zero: the outer callback is still
+# running, so the parking operation it makes after the inner one returned traps. `cb` calls C, which
+# calls `inner`; `depth_restored` covers the other half, that nothing is left behind once both return.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn inner() -> Int !{IO} = 5
+
+fn send_with_room(s: Scope) -> Int !{IO} =
+  do
+    let Ok ch = chan_new(s, 4) else Err e -> panic(chan_error_message(e))
+    chan_send(ch, 1)
+    0
+
+fn cb() -> Int !{IO} =
+  do
+    print(to_string(call_cb(c_callback(inner))))
+    with_scope(send_with_room)
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))
+    print("not reached")

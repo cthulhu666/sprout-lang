@@ -2040,7 +2040,8 @@ extern-abi-e2e: bootstrap-from-seed
 # operation traps on entry (all 18 entries), `try_accept` and a zero wait do not, a panic or a match no
 # arm covers leaves through `_Exit` after a flush (a partial stdout line survives) and restores the
 # terminal, a call from a foreign pthread exits 70, and nested callbacks that return leave the depth
-# at zero. Exit status, stdout and stderr are checked apart, at
+# at zero (`depth_restored`) and, while the outer one still runs, at one (`nested_park`: it still traps
+# on a parking operation). Exit status, stdout and stderr are checked apart, at
 # -O0 and -O2. Details in scripts/c_callback_traps.sh.
 [group('smoke')]
 c-callback-traps: bootstrap-from-seed

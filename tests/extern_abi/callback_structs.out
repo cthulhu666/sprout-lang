@@ -1,0 +1,31 @@
+ok sprout calls cb_pair
+ok pair
+ok alias
+ok small
+ok narrow
+ok big
+ok f2
+ok f4
+ok d2
+ok d4
+ok nest
+ok two
+view: status 3 length 10 first 104 last 119
+ok view
+ok exh_i6
+ok exh_i5
+ok exh_d8
+ok tail
+ok mk_pair
+ok mk_small
+ok mk_narrow
+ok mk_big
+ok mk_f2
+ok mk_f4
+ok mk_d2
+ok mk_d4
+ok mk_nest
+ok mk_exh
+ok combine
+ok alloc
+kept 300 45150

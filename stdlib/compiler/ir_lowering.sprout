@@ -976,14 +976,15 @@ fn lower_extern_decls_loop(externs: List (String, sprout_ir.ExternAbi), skip: Se
 # the marker the runtime defines for its ABI, through a used internal global, so an object classified
 # for one ABI cannot link against a runtime built for another. The indirection is what leaves the
 # undefined symbol in the object; naming the marker in `@llvm.used` directly does not. `marker` is the
-# symbol for the target the module was classified for. No module without a struct extern gets one.
+# symbol for the target the module was classified for. No module without a struct extern or a struct
+# `c_callback` thunk (`struct_thunk`, docs/c-callbacks-v0.md §7.2) gets one; a module with both gets it once.
 export fn abi_marker_globals(externs: List (String, sprout_ir.ExternAbi), defined: Set String,
-                             marker: Maybe String) -> String =
+                             marker: Maybe String, struct_thunk: Bool) -> String =
   match marker with
   | Nothing -> ""
   | Just sym ->
       let skip = set_union(defined, extern_skip_names)
-      in if any(declares_struct(skip, _), externs)
+      in if struct_thunk || any(declares_struct(skip, _), externs)
          then "@" ++ sym ++ " = external global i8\n" ++
               "@__sprout_abi_ref = internal global ptr @" ++ sym ++ "\n" ++
               "@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section \"llvm.metadata\"\n"
@@ -1189,10 +1190,20 @@ let callback_runtime_text: String =
 # `%a<i>`; one that needs none is `%a<i>` itself. A parameter carries no attribute: on a definition
 # `signext` or `zeroext` would promise that the caller extended it, which C does not (docs/extern-c-abi-v0.md
 # §3.2). The result does carry one, which on a return makes the code generator extend it.
+#
+# A struct position (docs/c-callbacks-v0.md §7.2, the reverse of `lower_c_call`) takes the entries of
+# the `declare` a struct extern with the same classes would have (`struct_pass_entries`, `sret_entries`).
+# Its slot is `%a<i>$p`: for a Direct pass an entry-block `alloca` that the incoming registers
+# `%a<i>$r<j>` are stored into, for `ByVal` and `Indirect` the incoming pointer itself. A struct result's
+# slot is `%res$p`: an entry-block `alloca`, zeroed so that padding is not stack garbage, or the hidden
+# first parameter. Each slot address goes to the inner Sprout function `__sprout_cb$f` as an `i64`, the
+# result's last; with a struct anywhere the thunk calls it and not `f`. Only Direct slots and a `RetDirect`
+# result are allocated, so their extent does not depend on the target (`slot_extent`, `win_x64` false).
 fn callback_thunk_text(f: String, abi: sprout_ir.ExternAbi) -> String =
   "define internal " ++ callback_result_attr(abi.result) ++ c_class_llvm_type(abi.result) ++ " @" ++
-    callback_thunk_name(f) ++ "(" ++ string.join(", ", callback_param_decls(abi.params, 0)) ++ ") {\n" ++
+    callback_thunk_name(f) ++ "(" ++ string.join(", ", callback_decls(abi)) ++ ") {\n" ++
   "entry:\n" ++
+  callback_allocas(abi) ++
   "  %ok = load i8, ptr @sprout_callback_thread_ok\n" ++
   "  %ok$c = icmp ne i8 %ok, 0\n" ++
   "  br i1 %ok$c, label %run, label %foreign\n" ++
@@ -1203,13 +1214,21 @@ fn callback_thunk_text(f: String, abi: sprout_ir.ExternAbi) -> String =
   "  %d0 = load i64, ptr @sprout_callback_depth\n" ++
   "  %d1 = add i64 %d0, 1\n" ++
   "  store i64 %d1, ptr @sprout_callback_depth" ++
-  callback_param_convs(abi.params, 0) ++ "\n" ++
-  "  %r = call i64 @" ++ f ++ "(" ++ callback_call_args(list_length(abi.params)) ++ ")\n" ++
+  callback_param_convs(abi.params, 0) ++
+  callback_result_prep(abi.result) ++ "\n" ++
+  "  %r = call i64 @" ++ callback_callee(f, abi) ++ "(" ++ callback_call_args(abi) ++ ")\n" ++
   "  %d2 = load i64, ptr @sprout_callback_depth\n" ++
   "  %d3 = sub i64 %d2, 1\n" ++
   "  store i64 %d3, ptr @sprout_callback_depth\n" ++
   extern_arg_conv("%t", 0, "%r", abi.result) ++
   callback_ret(abi.result) ++ "}\n"
+
+# The function the thunk calls: `f` for scalar positions only, else the inner function that builds and
+# writes the records. `ast_to_ir` names its `IRFunction` with the same function.
+fn callback_callee(f: String, abi: sprout_ir.ExternAbi) -> String =
+  if is_struct_abi(abi) then callback_inner_name(f) else f
+
+export fn callback_inner_name(f: String) -> String = "__sprout_cb$" ++ f
 
 fn callback_result_attr(c: sprout_ir.CClass) -> String =
   match c with
@@ -1219,31 +1238,138 @@ fn callback_result_attr(c: sprout_ir.CClass) -> String =
 
 fn callback_param_name(i: Int) -> String = "%a" ++ int_to_string(i)
 
+# The parameter entries: the hidden result pointer first, then each position's.
+fn callback_decls(abi: sprout_ir.ExternAbi) -> List String =
+  list_map(\e -> e ++ " " ++ callback_result_slot, sret_entries(abi.result)) ++ callback_param_decls(abi.params, 0)
+
 fn callback_param_decls(classes: List sprout_ir.CClass, i: Int) -> List String =
   match classes with
   | Nil -> Nil
-  | Cons c rest ->
-      Cons(c_class_llvm_type(c) ++ " " ++ callback_param_name(i) ++ (if is_i64_class(c) then "" else "$c"),
-           callback_param_decls(rest, i + 1))
+  | Cons c rest -> callback_class_decls(c, i) ++ callback_param_decls(rest, i + 1)
+
+fn callback_class_decls(c: sprout_ir.CClass, i: Int) -> List String =
+  match c with
+  | sprout_ir.CStructArg _ align pass -> zip_operands(struct_pass_entries(align, pass), callback_reg_names(i, pass))
+  | _ -> [c_class_llvm_type(c) ++ " " ++ callback_param_name(i) ++ (if is_i64_class(c) then "" else "$c")]
+
+# What each entry of a struct parameter is called: its registers `%a<i>$r<j>`, or for a pointer the slot.
+fn callback_reg_names(i: Int, pass: sprout_ir.StructPass) -> List String =
+  match pass with
+  | sprout_ir.DirectSplit ts -> list_map(\j -> callback_reg_name(i, j), range_list(0, list_length(ts)))
+  | sprout_ir.DirectAgg _ _ -> [callback_reg_name(i, 0)]
+  | sprout_ir.DirectInt _ -> [callback_reg_name(i, 0)]
+  | sprout_ir.ByVal _ _ -> [callback_slot_name(i)]
+  | sprout_ir.Indirect -> [callback_slot_name(i)]
+
+fn callback_reg_name(i: Int, j: Int) -> String = callback_param_name(i) ++ "$r" ++ int_to_string(j)
+
+fn callback_slot_name(i: Int) -> String = callback_param_name(i) ++ "$p"
+
+let callback_result_slot: String = "%res$p"
+
+# The entry-block `alloca`s: each Direct struct parameter's slot, then a `RetDirect` result's.
+fn callback_allocas(abi: sprout_ir.ExternAbi) -> String =
+  callback_param_allocas(abi.params, 0) ++ callback_result_alloca(abi.result)
+
+fn callback_param_allocas(classes: List sprout_ir.CClass, i: Int) -> String =
+  match classes with
+  | Nil -> ""
+  | Cons c rest -> callback_param_alloca(c, i) ++ callback_param_allocas(rest, i + 1)
+
+fn callback_param_alloca(c: sprout_ir.CClass, i: Int) -> String =
+  match c with
+  | sprout_ir.CStructArg _ _ pass ->
+      if pass_is_pointer(pass) then "" else callback_alloca(callback_slot_name(i), c)
+  | _ -> ""
+
+fn callback_result_alloca(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CStructRet _ _ (sprout_ir.RetDirect _) -> callback_alloca(callback_result_slot, c)
+  | _ -> ""
+
+fn callback_alloca(name: String, c: sprout_ir.CClass) -> String =
+  match slot_extent(false, c) with
+  | Just (size, align) -> "  " ++ name ++ " = alloca " ++ bytes_type(size) ++ ", align " ++ int_to_string(align) ++ "\n"
+  | Nothing -> ""
+
+# A struct that arrives as a pointer to the caller's copy: that pointer is its slot.
+fn pass_is_pointer(pass: sprout_ir.StructPass) -> Bool =
+  match pass with
+  | sprout_ir.ByVal _ _ -> true
+  | sprout_ir.Indirect -> true
+  | _ -> false
 
 fn callback_param_convs(classes: List sprout_ir.CClass, i: Int) -> String =
   match classes with
   | Nil -> ""
-  | Cons c rest -> extern_result_conv(callback_param_name(i), c) ++ callback_param_convs(rest, i + 1)
+  | Cons c rest -> callback_param_conv(c, i) ++ callback_param_convs(rest, i + 1)
 
-fn callback_call_args(n: Int) -> String =
-  string.join(", ", list_map(\i -> "i64 " ++ callback_param_name(i), range_list(0, n)))
+fn callback_param_conv(c: sprout_ir.CClass, i: Int) -> String =
+  match c with
+  | sprout_ir.CStructArg _ _ pass -> callback_struct_stores(i, pass) ++ callback_slot_address(callback_param_name(i), callback_slot_name(i))
+  | _ -> extern_result_conv(callback_param_name(i), c)
+
+# `%<name> = ptrtoint ptr %<slot> to i64`, as a line that starts with a newline, as a conversion does.
+fn callback_slot_address(name: String, slot: String) -> String =
+  "\n  " ++ name ++ " = ptrtoint ptr " ++ slot ++ " to i64"
+
+# The registers stored into the slot, the reverse of `c_struct_loads`: eightbyte j at offset 8j. A
+# pointer pass has nothing to store: the slot is the caller's.
+fn callback_struct_stores(i: Int, pass: sprout_ir.StructPass) -> String =
+  match pass with
+  | sprout_ir.DirectSplit ts -> callback_split_stores(i, ts, 0)
+  | sprout_ir.DirectAgg t _ -> callback_store(ll_type_text(t), callback_reg_name(i, 0), callback_slot_name(i))
+  | sprout_ir.DirectInt n -> callback_store("i" ++ int_to_string(n), callback_reg_name(i, 0), callback_slot_name(i))
+  | sprout_ir.ByVal _ _ -> ""
+  | sprout_ir.Indirect -> ""
+
+fn callback_split_stores(i: Int, ts: List sprout_ir.LlType, j: Int) -> String =
+  match ts with
+  | Nil -> ""
+  | Cons t rest -> callback_split_store(i, t, j) ++ callback_split_stores(i, rest, j + 1)
+
+fn callback_split_store(i: Int, t: sprout_ir.LlType, j: Int) -> String =
+  if j == 0 then callback_store(ll_type_text(t), callback_reg_name(i, 0), callback_slot_name(i))
+  else
+    "\n  " ++ callback_param_name(i) ++ "$g" ++ int_to_string(j) ++ " = getelementptr i8, ptr " ++
+      callback_slot_name(i) ++ ", i64 " ++ int_to_string(8 * j) ++
+    callback_store(ll_type_text(t), callback_reg_name(i, j), callback_param_name(i) ++ "$g" ++ int_to_string(j))
+
+fn callback_store(ty: String, v: String, p: String) -> String =
+  "\n  store " ++ ty ++ " " ++ v ++ ", ptr " ++ p ++ ", align 8"
+
+# A struct result's slot: a `RetDirect` one is zeroed, `RetSret`'s is the caller's buffer, which the
+# callee fills as it likes. Both give the address the inner function writes to.
+fn callback_result_prep(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CStructRet _ _ (sprout_ir.RetDirect _) ->
+      match slot_extent(false, c) with
+      | Just (size, align) ->
+          "\n  call void @llvm.memset.p0.i64(ptr align " ++ int_to_string(align) ++ " " ++ callback_result_slot ++
+            ", i8 0, i64 " ++ int_to_string(size) ++ ", i1 false)" ++ callback_slot_address("%res", callback_result_slot)
+      | Nothing -> ""
+  | sprout_ir.CStructRet _ _ (sprout_ir.RetSret _ _) -> callback_slot_address("%res", callback_result_slot)
+  | _ -> ""
+
+# One `i64` per position, then the result slot's address when the result is a struct.
+fn callback_call_args(abi: sprout_ir.ExternAbi) -> String =
+  string.join(", ", list_map(\i -> "i64 " ++ callback_param_name(i), range_list(0, list_length(abi.params))) ++
+                    (if returns_struct(abi) then ["i64 %res"] else Nil))
 
 fn range_list(from: Int, to: Int) -> List Int =
   if from >= to then Nil else Cons(from, range_list(from + 1, to))
 
-# The `ret`, of the converted result when it has one (`extern_arg_conv` names it `%t$a0`).
+# The `ret`, of the converted result when it has one (`extern_arg_conv` names it `%t$a0`). A struct
+# result is read back out of its slot in the coerced type; through `sret` the buffer is already written.
 fn callback_ret(c: sprout_ir.CClass) -> String =
   match c with
   | sprout_ir.CVoid -> "  ret void\n"
   | sprout_ir.CI64 -> "  ret i64 %r\n"
   | sprout_ir.CStructArg _ _ _ -> ""
-  | sprout_ir.CStructRet _ _ _ -> ""
+  | sprout_ir.CStructRet _ _ (sprout_ir.RetDirect t) ->
+      "  %res$v = load " ++ ll_type_text(t) ++ ", ptr " ++ callback_result_slot ++ ", align 8\n" ++
+        "  ret " ++ ll_type_text(t) ++ " %res$v\n"
+  | sprout_ir.CStructRet _ _ (sprout_ir.RetSret _ _) -> "  ret void\n"
   | _ -> "  ret " ++ c_class_llvm_type(c) ++ " %t$a0\n"
 
 # ---------------------------------------------------------------------------
@@ -1600,16 +1726,18 @@ fn is_runtime_global(g: sprout_ir.IRGlobalDecl) -> Bool =
 # Text is collected as reversed parts and joined once, at each level, for
 # lower_ops_parts' reason: appending to a growing string copies all of it per
 # literal, quadratic in literals per function here and per program above.
-fn collect_module_consts(fns: List sprout_ir.IRFunction) -> (String, Dict String (Dict String (String, Int)), Int) =
+# The last result is `statics`, the program-wide set `walk_blocks_for_globals` fills (see there).
+fn collect_module_consts(fns: List sprout_ir.IRFunction) ->
+    (String, Dict String (Dict String (String, Int)), Int, Set String) =
   match collect_module_consts_loop(fns, 0, Nil, dict_empty(), set_empty()) with
-  | (parts, tables, next_idx) -> (string_concat_many(list_reverse(parts)), tables, next_idx)
+  | (parts, tables, next_idx, statics) -> (string_concat_many(list_reverse(parts)), tables, next_idx, statics)
 
 fn collect_module_consts_loop(fns: List sprout_ir.IRFunction, next_idx: Int,
                            parts: List String, tables_acc: Dict String (Dict String (String, Int)),
                            statics: Set String) ->
-    (List String, Dict String (Dict String (String, Int)), Int) =
+    (List String, Dict String (Dict String (String, Int)), Int, Set String) =
   match fns with
-  | Nil -> (parts, tables_acc, next_idx)
+  | Nil -> (parts, tables_acc, next_idx, statics)
   | Cons f rest ->
       match f with
       | sprout_ir.IRFunction name _ _ blocks ->
@@ -1675,7 +1803,9 @@ fn walk_label_global(label: String, rest: List sprout_ir.IROp, next_idx: Int,
   where key = effect_label_global(label)
 
 # The thunk of a `c_callback`, the first time the module meets `f`, with the runtime symbols it uses
-# ahead of the first thunk of all. Both keys start with `@`, as the effect-label ones do.
+# ahead of the first thunk of all. All keys start with `@`, as the effect-label ones do. A thunk that
+# crosses a struct also records `callback_struct_key`: the module then references its target's ABI
+# marker (`abi_marker_globals`), as a struct extern does.
 fn walk_callback_global(f: String, abi: sprout_ir.ExternAbi, rest: List sprout_ir.IROp, next_idx: Int,
                         parts: List String, fn_table: Dict String (String, Int), statics: Set String) ->
     (List String, Int, Dict String (String, Int), Set String) =
@@ -1683,10 +1813,18 @@ fn walk_callback_global(f: String, abi: sprout_ir.ExternAbi, rest: List sprout_i
   then walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
   else walk_ops_for_globals(rest, next_idx,
                             Cons(callback_thunk_text(f, abi), runtime_part(parts, statics)),
-                            fn_table, set_insert(key, set_insert(callback_runtime_key, statics)))
+                            fn_table, set_insert(key, struct_key(abi, set_insert(callback_runtime_key, statics))))
   where key = "@" ++ callback_thunk_name(f)
 
 let callback_runtime_key: String = "@sprout_callback_runtime"
+
+let callback_struct_key: String = "@sprout_callback_struct"
+
+fn struct_key(abi: sprout_ir.ExternAbi, statics: Set String) -> Set String =
+  if is_struct_abi(abi) then set_insert(callback_struct_key, statics) else statics
+
+# True when a thunk the module wrote crosses a struct, from the `statics` `collect_module_consts` returns.
+export fn has_struct_thunk(statics: Set String) -> Bool = set_member(callback_struct_key, statics)
 
 fn runtime_part(parts: List String, statics: Set String) -> List String =
   if set_member(callback_runtime_key, statics) then parts else Cons(callback_runtime_text, parts)
@@ -1743,10 +1881,11 @@ export fn lower_program_for(tgt: target.TargetArg, prog: sprout_ir.IRProgram) ->
   match prog with
   | sprout_ir.IRProgram fns globals ctor_regs externs ->
       match collect_module_consts(fns) with
-      | (str_globals_text, fn_tables, _) ->
-          lower_program_body(target.marker_for(tgt), fns, globals, ctor_regs, externs, str_globals_text, fn_tables)
+      | (str_globals_text, fn_tables, _, statics) ->
+          lower_program_body(target.marker_for(tgt), has_struct_thunk(statics), fns, globals, ctor_regs, externs,
+                             str_globals_text, fn_tables)
 
-fn lower_program_body(marker: Maybe String, fns: List sprout_ir.IRFunction,
+fn lower_program_body(marker: Maybe String, struct_thunk: Bool, fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,
                       ctor_regs: List sprout_ir.CtorReg,
                       externs: List (String, sprout_ir.ExternAbi),
@@ -1759,9 +1898,9 @@ fn lower_program_body(marker: Maybe String, fns: List sprout_ir.IRFunction,
      | Nothing ->
          match list_filter_map(struct_call_error(_, abis), fns) with
          | [msg | _] -> panic(msg)
-         | [] -> lower_program_text(marker, fns, let_globals, ctor_regs, externs, str_globals_text, fn_tables)
+         | [] -> lower_program_text(marker, struct_thunk, fns, let_globals, ctor_regs, externs, str_globals_text, fn_tables)
 
-fn lower_program_text(marker: Maybe String, fns: List sprout_ir.IRFunction,
+fn lower_program_text(marker: Maybe String, struct_thunk: Bool, fns: List sprout_ir.IRFunction,
                       let_globals: List sprout_ir.IRGlobalDecl,
                       ctor_regs: List sprout_ir.CtorReg,
                       externs: List (String, sprout_ir.ExternAbi),
@@ -1777,4 +1916,4 @@ fn lower_program_text(marker: Maybe String, fns: List sprout_ir.IRFunction,
         defined = set_from_list(list_map(sprout_ir.ir_fn_name, fns))
         returns_int = set_member("__sprout_user_main_int", defined)
         extern_decls_text = lower_extern_decls(externs, defined)
-        marker_text = abi_marker_globals(externs, defined, marker)
+        marker_text = abi_marker_globals(externs, defined, marker, struct_thunk)

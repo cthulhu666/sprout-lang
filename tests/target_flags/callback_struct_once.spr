@@ -1,0 +1,21 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback, ptr_to_int)
+
+# One struct callback referenced from a lambda, a top-level `let` and two functions: the streaming
+# pipeline mints its inner function and its thunk once, and the alloc-summary pre-pass, which translates
+# again with fresh refs, does not fail on it (docs/c-callbacks-v0.md §7.2).
+extern type V2 = (x: Int, y: Int)
+
+fn on_v2(v: V2, k: Int) -> Int = v.x + k
+
+let held: Ptr Const Unit = c_callback(on_v2)
+
+fn first() -> Ptr Const Unit = c_callback(on_v2)
+
+fn second() -> Int = ptr_to_int(c_callback(on_v2)) + ptr_to_int(first())
+
+fn main() -> Unit !{IO} =
+  do
+    let by_lambda = \_ -> c_callback(on_v2)
+    print(int_to_string(ptr_to_int(by_lambda(1)) + second() + ptr_to_int(held)))

@@ -14,6 +14,12 @@
 #                (docs/c-structs-v0.md §4.3, premise 5). `nm` needs no sysroot.
 #   Link:        on the host, IR classified for the host's ABI links against the runtime; IR
 #                classified for another ABI does not, and the linker names the marker.
+#   Callbacks:   tests/extern_abi_struct/callbacks.spr has a Sprout function and a `c_callback` of it for
+#                every prototype of shapes.c (docs/c-callbacks-v0.md §7.2). Per triple, the thunk of each
+#                is compared with clang's `define` of that name (`check_extern_abi.sh --callbacks`, the
+#                callee side of the classifier), the module is compiled `clang -c` at -O0 and -O2, and its
+#                object has this ABI's undefined marker and no other, although it declares no struct
+#                extern; on the host the same marker link test as above is run on it.
 #
 # env: SPROUT_STAGE1 (the compiler), CLANG, LLVM_NM, CLANG_EXTRA (host link flags), RUNTIME_SRC.
 set -uo pipefail
@@ -105,6 +111,38 @@ for entry in "${TRIPLES[@]}"; do
   fi
 done
 
+# The callee side: the thunks of callbacks.spr, a callback-only module, against the `define`s of shapes.c.
+for entry in "${TRIPLES[@]}"; do
+  t="${entry%%	*}"
+  marker="${entry##*	}"
+  ll="$TMPD/callbacks_$t.ll"
+  if ! "$DRV" --emit-ir --target "$t" "$STDLIB" "$FIX/callbacks.spr" > "$ll" 2> "$TMPD/emit.err"; then
+    bad "$t: emitting the callback fixture failed"; head -3 "$TMPD/emit.err"; continue
+  fi
+  if [ "$(grep -c '^define internal .*\$cb(' "$ll")" -ne "$(wc -l < "$TMPD/required.names")" ]; then
+    bad "$t: the callback fixture does not have one thunk per prototype"
+  fi
+  if out=$(bash scripts/check_extern_abi.sh "$ll" --callbacks --require "$TMPD/required.names" --c "$FIX/shapes.c" --cflags "--target=$t -ffreestanding" 2>&1); then
+    pass "$t: thunks: $out"
+  else
+    bad "$t: a callback thunk disagrees with clang's definition"; echo "$out" | head -20
+  fi
+  for opt in -O0 -O2; do
+    obj="$TMPD/callbacks_$t$opt.o"
+    if "$CLANG" --target="$t" "$opt" -Wno-override-module -c "$ll" -o "$obj" 2> "$TMPD/cc.err"; then
+      pass "$t: clang -c $opt accepts the callback module"
+    else
+      bad "$t: clang -c $opt rejects the callback module"; head -5 "$TMPD/cc.err"
+    fi
+  done
+  undefined=$("$LLVM_NM" "$TMPD/callbacks_$t-O2.o" 2>/dev/null | awk '$1 == "U" && $2 ~ /sprout_abi_/ { print $2 }' | sed 's/^_\(__sprout\)/\1/')
+  if [ "$undefined" = "$marker" ]; then
+    pass "$t: the callback-only object references $marker and no other marker"
+  else
+    bad "$t: callback-only object: undefined markers are [$undefined], want $marker"
+  fi
+done
+
 # A nested HFA is declared flat. LLVM must treat `{ {float,float}, {float,float} }` and
 # `{ float, float, float, float }` alike in a return and a call, at every arm64 triple: the same
 # assembly, up to the symbol names. The clang-side textual form is nested, ours is flat.
@@ -180,6 +218,28 @@ else
       pass "link: IR classified for $t does not link on a $host_t host, and the linker names $m"
     else
       bad "link: IR classified for $t failed to link without naming $m"; head -5 "$TMPD/link.err"
+    fi
+  done
+  # The same for a module whose only struct crossing is a callback.
+  # shellcheck disable=SC2086
+  if "$DRV" --emit-ir --target "$host_t" "$STDLIB" "$FIX/callbacks.spr" > "$TMPD/cbhost.ll" 2>"$TMPD/emit.err" \
+     && "$CLANG" -Wno-override-module "$TMPD/cbhost.ll" $RUNTIME_SRC $CLANG_EXTRA -lm -o "$TMPD/cbhost_bin" 2> "$TMPD/link.err"; then
+    pass "link: callback-only IR classified for the host ($host_t) links with the runtime"
+  else
+    bad "link: callback-only IR classified for the host does not link"; head -5 "$TMPD/emit.err" "$TMPD/link.err"
+  fi
+  for entry in "${TRIPLES[@]}"; do
+    t="${entry%%	*}"; m="${entry##*	}"
+    [ "$m" = "$host_marker" ] && continue
+    "$DRV" --emit-ir --target "$t" "$STDLIB" "$FIX/callbacks.spr" > "$TMPD/cbother.ll" 2>"$TMPD/emit.err" \
+      || { bad "link: emitting the callback module for $t failed"; continue; }
+    # shellcheck disable=SC2086
+    if "$CLANG" -Wno-override-module "$TMPD/cbother.ll" $RUNTIME_SRC $CLANG_EXTRA -lm -o "$TMPD/cbother_bin" 2> "$TMPD/link.err"; then
+      bad "link: callback-only IR classified for $t linked on a $host_t host"
+    elif grep -q -- "$m" "$TMPD/link.err"; then
+      pass "link: callback-only IR classified for $t does not link on a $host_t host, and the linker names $m"
+    else
+      bad "link: callback-only IR classified for $t failed to link without naming $m"; head -5 "$TMPD/link.err"
     fi
   done
 fi

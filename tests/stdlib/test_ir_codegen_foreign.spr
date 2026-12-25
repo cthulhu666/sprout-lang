@@ -210,18 +210,24 @@ fn main() -> Unit !{IO} =
     cb_other <- translated_ok_contains("fn plain() -> Int = 1\n", "sprout_callback")
     assert_false(state, "K1a: a program with no c_callback names no callback symbol", cb_other)
     let cb_struct_decls = "extern fn c_callback(f: a) -> Int\n\nextern type Pair = (a: Int, b: Int)\ntype alias Twin = Pair\n\n"
+    # No target (`translate_program`): a struct position is the struct extern's error, naming the first
+    # struct position. A scalar signature needs none (K1a above).
     cb_struct_param <- translated_err_contains(
       cb_struct_decls ++ "fn take(p: Pair, n: Int) -> Int = n\n\nfn ptr() -> Int = c_callback(take)\n",
-      "c_callback `take`: a by-value struct parameter or result lands in #926 stage 1C (line 8, column 19)")
-    assert_true(state, "K1c: a struct parameter stops at code generation, at the call", cb_struct_param)
+      "by-value struct `Pair` in `take` needs `--target`")
+    assert_true(state, "K1c: a struct parameter needs a target", cb_struct_param)
     cb_struct_result <- translated_err_contains(
       cb_struct_decls ++ "fn make(n: Int) -> Pair = Pair(a = n, b = n)\n\nfn ptr() -> Int = c_callback(make)\n",
-      "c_callback `make`: a by-value struct parameter or result lands in #926 stage 1C (line 8, column 19)")
-    assert_true(state, "K1c: a struct result stops at code generation, at the call", cb_struct_result)
+      "by-value struct `Pair` in `make` needs `--target`")
+    assert_true(state, "K1c: a struct result needs one too", cb_struct_result)
     cb_struct_alias <- translated_err_contains(
       cb_struct_decls ++ "fn take(p: Twin) -> Int = 1\n\nfn ptr() -> Int = c_callback(take)\n",
-      "c_callback `take`: a by-value struct parameter or result lands in #926 stage 1C (line 8, column 19)")
-    assert_true(state, "K1c: an alias of an extern type is one too", cb_struct_alias)
+      "by-value struct `Pair` in `take` needs `--target`")
+    assert_true(state, "K1c: an alias of an extern type is one too, and the error names the extern type", cb_struct_alias)
+    cb_struct_first <- translated_err_contains(
+      cb_struct_decls ++ "extern type Other = (x: Int)\n\nfn two(o: Other, p: Pair) -> Pair = p\n\nfn ptr() -> Int = c_callback(two)\n",
+      "by-value struct `Other` in `two` needs `--target`")
+    assert_true(state, "K1c: the error names the first struct position, a parameter before the result", cb_struct_first)
     cb_unused <- translated_ok_contains(cb_decls ++ "fn plain() -> Int = 1\n", "c_callback")
     assert_false(state, "K1b: an unused c_callback declaration reaches no IR", cb_unused)
     cb_value <- translated_err_contains(cb_decls ++ "fn bad() -> Int =\n  let g = c_callback\n  in 1\n",

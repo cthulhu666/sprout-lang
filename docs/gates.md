@@ -618,6 +618,23 @@ more, `alignstack(n)`. The script also checks, per triple:
   fails to link and the linker names the marker symbol (the mismatch guard);
 - a declared struct extern with no `--target`, or an unsupported one, is an error naming it.
 
+**The callee side (struct `c_callback`).** `tests/extern_abi_struct/callbacks.spr` is `shapes.spr` as
+Sprout functions: each prototype of `shapes.c` is a function of the same name and signature (the body
+is never run), and a `c_callback` of each is taken. Per triple the script emits it with `--target <t>`
+and runs `check_extern_abi.sh --callbacks --require` over the 206 names against `shapes.c`. The Sprout
+side of that mode is the thunks, not the `declare`s: each `define internal @<module>.<name>$cb(` is read
+as C function `<name>` and compared with clang's `define` of it (`byval`, `sret`, `alignstack`, the
+split, the coerced result). Two rules differ from the caller side. A thunk is a definition, so its
+parameters carry no `signext` or `zeroext` by design (docs/extern-c-abi-v0.md §3.2) and neither is
+compared; a result is compared one way: where clang writes `signext` or `zeroext`, the thunk must
+write it too, and an extension the thunk adds where clang writes none is accepted. The module is also
+compiled `clang -c` at `-O0` and `-O2` for each triple (this is the COFF compile a smoke shape would
+have given: there is no smoke shape for a struct callback, since `smoke-shapes`, `verify-roots` and
+`ir-golden-diff` compile without `--target`), its object has this triple's undefined marker and no
+other though it declares no struct extern, and on the host a callback-only module classified for
+another ABI fails to link naming that marker. The unit cases are `tests/extern_abi_gate/struct/callback_*`
+(`just test-check-extern-abi`).
+
 Fixtures for the checker itself: `tests/extern_abi_gate/struct/` (`accept_*`, `reject_*`, with the
 target in `<name>.target`), run by `just test-check-extern-abi`. The gate is in `just dod` and
 `ci-fast-gates`. It was built against clang 23.1.1 and runs under clang 22, which CI installs. The
@@ -685,6 +702,7 @@ unbuffered and stdout line-buffered, so a merged capture orders them by accident
 | `terminal_restore` | the same exit path puts the terminal back: the case forks, the child holds a pseudo-terminal in raw mode and panics in a callback, and the parent compares the terminal's modes with the ones it started with. Removing `term_restore_on_exit()` from `sprout_callback_exit` makes it print `terminal left raw` |
 | `foreign_thread` | C calling from a pthread exits 70 with the message, before any Sprout code runs |
 | `depth_restored` | two nested callbacks that return leave the depth at zero: a channel operation after them works |
+| `nested_park` | the converse: an inner callback that returns lowers the depth by one, not to zero, so the outer callback, still running, traps on a channel operation after it. A thunk that stored 0 at its decrement passes `depth_restored` and fails this |
 
 Covered: all 18 entries that carry `sprout_no_park_check`, each on its trap side, and the three
 two-mode entries on their no-trap side too. **Not covered:** the backstop in `park_to_pump`, which

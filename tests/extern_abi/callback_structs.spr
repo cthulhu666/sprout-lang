@@ -1,0 +1,200 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I8, U8, I16, I32, U32, F32, i8, u8, i16, i32, u32, f32, i8_to_int, u8_to_int, i16_to_int, i32_to_int, u32_to_int)
+import stdlib.foreign (f32_to_double, i32_wrapping, unsafe_peek_u8, c_callback)
+
+# C calls a Sprout callback whose parameters or result are structs by value (docs/c-callbacks-v0.md
+# §7.2, stage 1C): the C ABI's own form for each shape on the host (registers, split or whole, an
+# aligned stack copy, a pointer to a caller copy, a result in registers or through a hidden pointer).
+# Each callback checks the fields it gets against the constants the C side passes and returns 0 when
+# all match, else the 1-based index of the first that does not; each result is built from constants the
+# C side checks the same way. The constants reach past each field's width, so a wrong width, sign or
+# float rounding shows.
+
+extern type Pair = (a: Int, b: Int)
+extern type Small = (a: I32, b: I32)
+extern type Narrow = (a: I8, b: U8, c: I16, d: U32, e: F32)
+extern type Big = (a: Int, b: Int, c: Int)
+extern type F2 = (a: F32, b: F32)
+extern type F4 = (a: F32, b: F32, c: F32, d: F32)
+extern type D2 = (a: Double, b: Double)
+extern type D4 = (a: Double, b: Double, c: Double, d: Double)
+extern type View = (data: Ptr Const U8, len: Int)
+extern type IF = (a: I32, b: F32)
+extern type NestM = (a: IF, b: Double)
+type alias Twin = Pair
+
+extern fn call_pair(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_alias(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_small(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_narrow(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_big(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_f2(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_f4(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_d2(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_d4(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_nest(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_two(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_view(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_exh_i6(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_exh_i5(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_exh_d8(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_tail(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_pair(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_small(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_narrow(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_big(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_f2(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_f4(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_d2(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_d4(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_nest(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_exh(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_combine(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_many(cb: Ptr Const Unit, n: Int) -> Int !{IO}
+
+# 0 when every check holds, else the 1-based index of the first that does not.
+fn first_bad(checks: List Bool) -> Int = first_bad_from(checks, 1)
+
+fn first_bad_from(checks: List Bool, i: Int) -> Int =
+  match checks with
+  | [] -> 0
+  | [c | rest] -> if c then first_bad_from(rest, i + 1) else i
+
+fn f32_is(x: F32, want: Double) -> Bool = f32_to_double(x) == want
+
+# --- struct parameters ---
+
+fn cb_pair(p: Pair, k: I32) -> Int = first_bad([p.a == 1099511627776, p.b == 1099511627777, i32_to_int(k) == -5])
+
+fn cb_alias(t: Twin) -> Int = first_bad([t.a == 1099511627776, t.b == 1099511627777])
+
+# An I32 result: the index narrows to 32 bits and is extended again on the way into C.
+fn cb_small(s: Small) -> I32 = i32_wrapping(first_bad([i32_to_int(s.a) == -2000000000, i32_to_int(s.b) == 7]))
+
+fn cb_narrow(n: Narrow) -> Int =
+  first_bad([i8_to_int(n.a) == -100, u8_to_int(n.b) == 201, i16_to_int(n.c) == -29998,
+             u32_to_int(n.d) == 4000000001, f32_is(n.e, 1.5)])
+
+fn cb_big(s: Big) -> Int = first_bad([s.a == 1099511627776, s.b == 1099511627777, s.c == 1099511627778])
+
+fn cb_f2(s: F2) -> Int = first_bad([f32_is(s.a, 1.5), f32_is(s.b, 1.75)])
+
+fn cb_f4(s: F4) -> Int = first_bad([f32_is(s.a, 1.5), f32_is(s.b, 1.75), f32_is(s.c, 2.25), f32_is(s.d, 2.5)])
+
+fn cb_d2(s: D2) -> Int = first_bad([s.a == 1.5, s.b == 10000000000.0])
+
+fn cb_d4(s: D4) -> Int = first_bad([s.a == 1.5, s.b == 10000000000.0, s.c == -2.25, s.d == 0.125])
+
+fn cb_nest(s: NestM) -> Int =
+  first_bad([i32_to_int(s.a.a) == -2000000000, f32_is(s.a.b, 1.5), s.b == 10000000000.0])
+
+# Two struct parameters among scalars of four classes, a third struct last.
+fn cb_two(a: Pair, k: I32, b: Small, f: F32, d: Double, c: Big) -> Int =
+  first_bad([a.a == 1099511627776, a.b == 1099511627777, i32_to_int(k) == -5, i32_to_int(b.a) == -2000000000,
+             i32_to_int(b.b) == 7, f32_is(f, 1.5), d == 2.5, c.a == 1099511627776, c.b == 1099511627777,
+             c.c == 1099511627778])
+
+# A `{ptr, size_t}` view, as WebGPU passes a message: its bytes are read through the pointer and
+# printed, and the callback returns nothing.
+fn cb_view(v: View, status: I32) -> Int !{IO} =
+  do
+    first <- unsafe_peek_u8(0, v.data)
+    last <- unsafe_peek_u8(v.len - 1, v.data)
+    print(`view: status ${i32_to_int(status)} length ${v.len} first ${first} last ${last}`)
+    first_bad([v.len == 10, first == 104, last == 119])
+
+# Six integer registers are taken, so the struct that follows is not in registers.
+fn cb_exh_i6(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, p: Pair) -> Int =
+  first_bad([a == 1, b == 2, c == 3, d == 4, e == 5, f == 6, p.a == 7, p.b == 8])
+
+# Five taken, the struct needs two, one is left: the struct goes whole to the stack and the next integer
+# takes the last register.
+fn cb_exh_i5(a: Int, b: Int, c: Int, d: Int, e: Int, p: Pair, f: Int) -> Int =
+  first_bad([a == 1, b == 2, c == 3, d == 4, e == 5, p.a == 6, p.b == 7, f == 8])
+
+# Eight double registers are taken: the pair of doubles that follows is on the stack.
+fn cb_exh_d8(a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g: Double, h: Double, s: D2) -> Int =
+  first_bad([a == 1.0, b == 2.0, c == 3.0, d == 4.0, e == 5.0, f == 6.0, g == 7.0, h == 8.0, s.a == 9.0, s.b == 10.0])
+
+# Self tail call with a struct parameter: a loop, one record per round.
+fn cb_tail(p: Pair, acc: Int) -> Int = if p.a == 0 then acc + p.b else cb_tail(Pair(a = p.a - 1, b = p.b), acc + p.a)
+
+# --- struct results ---
+
+fn cb_mk_pair(k: Int) -> Pair = Pair(a = k + 1099511627776, b = k + 1099511627777)
+
+fn cb_mk_small(k: I32) -> Small = Small(a = i32(-2000000000 + i32_to_int(k)), b = i32(7 + i32_to_int(k)))
+
+fn cb_mk_narrow(k: Int) -> Narrow =
+  Narrow(a = i8(-100 + k), b = u8(201 + k), c = i16(-29998 + k), d = u32(4000000001 + k), e = f32(1.5))
+
+fn cb_mk_big(k: Int) -> Big = Big(a = k + 1099511627776, b = k + 1099511627777, c = k + 1099511627778)
+
+fn cb_mk_f2(k: Int) -> F2 = F2(a = f32(1.5), b = f32(1.75 + to_double(k)))
+
+fn cb_mk_f4(k: Int) -> F4 = F4(a = f32(1.5), b = f32(1.75), c = f32(2.25), d = f32(2.5 + to_double(k)))
+
+fn cb_mk_d2(k: Int) -> D2 = D2(a = 1.5, b = 10000000000.0 + to_double(k))
+
+fn cb_mk_d4(k: Int) -> D4 = D4(a = 1.5, b = 10000000000.0, c = -2.25, d = 0.125 + to_double(k))
+
+fn cb_mk_nest(k: Int) -> NestM = NestM(a = IF(a = i32(-2000000000 + k), b = f32(1.5)), b = 10000000000.0 + to_double(k))
+
+# A hidden result pointer takes the first integer register; six integers follow.
+fn cb_mk_exh(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Big = Big(a = a + b, b = c + d, c = e + f)
+
+# Two struct parameters, a scalar between them, and a struct result.
+fn cb_combine(a: Pair, k: I32, b: Pair) -> Pair = Pair(a = a.a + b.a + i32_to_int(k), b = a.b + b.b)
+
+# --- allocation: the callback builds a list on each of many calls, with values live in the caller ---
+
+fn build(n: Int, acc: List Int) -> List Int = if n == 0 then acc else build(n - 1, Cons(n, acc))
+
+fn sum(xs: List Int, acc: Int) -> Int =
+  match xs with
+  | [] -> acc
+  | [x | rest] -> sum(rest, acc + x)
+
+fn cb_alloc(p: Pair) -> Pair =
+  let xs = build(p.b, Nil)
+  in Pair(a = p.a + sum(xs, 0), b = list_length(xs))
+
+fn expect(name: String, got: Int, want: Int) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn main() -> Unit !{IO} =
+  do
+    # Live in this frame across every call into C and back.
+    let kept = build(300, Nil)
+    let label = "kept " ++ to_string(list_length(kept))
+    expect("sprout calls cb_pair", cb_pair(Pair(a = 1099511627776, b = 1099511627777), i32(-5)), 0)
+    expect("pair", call_pair(c_callback(cb_pair)), 0)
+    expect("alias", call_alias(c_callback(cb_alias)), 0)
+    expect("small", call_small(c_callback(cb_small)), 0)
+    expect("narrow", call_narrow(c_callback(cb_narrow)), 0)
+    expect("big", call_big(c_callback(cb_big)), 0)
+    expect("f2", call_f2(c_callback(cb_f2)), 0)
+    expect("f4", call_f4(c_callback(cb_f4)), 0)
+    expect("d2", call_d2(c_callback(cb_d2)), 0)
+    expect("d4", call_d4(c_callback(cb_d4)), 0)
+    expect("nest", call_nest(c_callback(cb_nest)), 0)
+    expect("two", call_two(c_callback(cb_two)), 0)
+    expect("view", call_view(c_callback(cb_view)), 0)
+    expect("exh_i6", call_exh_i6(c_callback(cb_exh_i6)), 0)
+    expect("exh_i5", call_exh_i5(c_callback(cb_exh_i5)), 0)
+    expect("exh_d8", call_exh_d8(c_callback(cb_exh_d8)), 0)
+    expect("tail", call_tail(c_callback(cb_tail)), 125257)
+    expect("mk_pair", call_mk_pair(c_callback(cb_mk_pair)), 0)
+    expect("mk_small", call_mk_small(c_callback(cb_mk_small)), 0)
+    expect("mk_narrow", call_mk_narrow(c_callback(cb_mk_narrow)), 0)
+    expect("mk_big", call_mk_big(c_callback(cb_mk_big)), 0)
+    expect("mk_f2", call_mk_f2(c_callback(cb_mk_f2)), 0)
+    expect("mk_f4", call_mk_f4(c_callback(cb_mk_f4)), 0)
+    expect("mk_d2", call_mk_d2(c_callback(cb_mk_d2)), 0)
+    expect("mk_d4", call_mk_d4(c_callback(cb_mk_d4)), 0)
+    expect("mk_nest", call_mk_nest(c_callback(cb_mk_nest)), 0)
+    expect("mk_exh", call_mk_exh(c_callback(cb_mk_exh)), 0)
+    expect("combine", call_combine(c_callback(cb_combine)), 0)
+    expect("alloc", call_many(c_callback(cb_alloc), 200), 65900)
+    print(`${label} ${sum(kept, 0)}`)

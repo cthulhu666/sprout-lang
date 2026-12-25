@@ -4,20 +4,32 @@ module main
 # one million `I32`s sorted by libc's `qsort`. The array is built and checked in callback_bench.c; the
 # two paths differ only in the function pointer handed to `qsort`.
 #
-# usage: callback_bench <path> <n>   (path is `sprout` or `c`; n > 0)
+# The `view` paths time a callback that takes a `{ptr, size_t}` struct by value and returns an `I32`
+# (stage 1C), called n times from a C loop, against the same function in C.
+#
+# usage: callback_bench <path> <n>   (path is `sprout`, `c`, `view_sprout` or `view_c`; n > 0)
 
 import stdlib.argv as argv
-import stdlib.foreign (Ptr, Const, I32, c_callback, unsafe_peek_i32, i32)
+import stdlib.foreign (Ptr, Const, I32, U8, c_callback, unsafe_peek_i32, unsafe_peek_u8, i32)
+
+extern type View = (data: Ptr Const U8, length: Int)
 
 extern fn bench_c_comparator() -> Ptr Const Unit !{IO}
 extern fn bench_sort(cmp: Ptr Const Unit, n: Int) -> Int !{IO}
 extern fn bench_count(n: Int) -> Int !{IO}
+extern fn bench_c_view() -> Ptr Const Unit !{IO}
+extern fn bench_view_calls(cb: Ptr Const Unit, n: Int) -> Int !{IO}
 
 fn compare(a: Ptr Const I32, b: Ptr Const I32) -> I32 !{IO} =
   do
     let x = unsafe_peek_i32(0, a)
     let y = unsafe_peek_i32(0, b)
     i32(if x < y then -1 else if x > y then 1 else 0)
+
+fn view_len(v: View) -> I32 !{IO} =
+  do
+    first <- unsafe_peek_u8(0, v.data)
+    i32(v.length + first)
 
 fn comparator(name: String) -> Ptr Const Unit !{IO} =
   if name == "sprout" then c_callback(compare) else bench_c_comparator()
@@ -28,6 +40,13 @@ fn usage_error() -> Int !{IO} =
   do
     eprint(usage)
     1
+
+fn run_view(name: String, n: Int) -> Int !{IO} =
+  do
+    cb <- if name == "view_sprout" then c_callback(view_len) else bench_c_view()
+    us <- bench_view_calls(cb, n)
+    print(`${name} n=${n} us=${us} compares=${n}`)
+    0
 
 fn run(name: String, n: Int) -> Int !{IO} =
   do
@@ -41,4 +60,7 @@ fn main() -> Int !{IO} =
   do
     let Ok([name, n_text]) = argv.all() else usage_error()
     let Just(n) = parse_int(n_text) else usage_error()
-    if n <= 0 || (name != "sprout" && name != "c") then usage_error() else run(name, n)
+    if n <= 0 then usage_error()
+    else if name == "view_sprout" || name == "view_c" then run_view(name, n)
+    else if name == "sprout" || name == "c" then run(name, n)
+    else usage_error()

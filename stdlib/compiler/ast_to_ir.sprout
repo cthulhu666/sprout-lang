@@ -4623,7 +4623,7 @@ fn translate_call_site_intrinsic(fname: String, call_pos: source.SourcePos,
   else if fname == source.unsafe_pure_name
   then translate_unsafe_pure_call(args, params, env, idx, cur_label, cur_ops, captures)
   else if fname == source.foreign_callback_name
-  then translate_callback_call(args, call_pos, env, idx, cur_label, cur_ops)
+  then translate_callback_call(args, env, idx, cur_label, cur_ops)
   else if source.is_foreign_intrinsic(fname)
   then translate_foreign_call(fname, args, params, env, idx, cur_label, cur_ops, captures)
   else translate_bits_call(fname, args, params, env, idx,
@@ -8021,32 +8021,128 @@ fn callback_not_a_value_msg(pos: source.SourcePos) -> String =
   `ast_to_ir: internal error: '${source.foreign_callback_name}' used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}); infer rejects it`
 
 # `c_callback(f)` (docs/c-callbacks-v0.md §7.2): the address of `f`'s C thunk, which lowering writes
-# from the C signature the op carries. By-value struct positions are stage 1C. `call_pos` is the
-# position of the `c_callback` name, for the errors.
-fn translate_callback_call(args: List typed_ast.TypedExpr, call_pos: source.SourcePos, env: TxEnv, idx: Int,
+# from the C signature the op carries. A signature with a by-value struct position also needs the inner
+# function that builds and writes the records (`callback_inner_for`).
+fn translate_callback_call(args: List typed_ast.TypedExpr, env: TxEnv, idx: Int,
                            cur_label: String, cur_ops: ListBuilder sprout_ir.IROp) ->
-    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   let [typed_ast.TVar f _ _] = args else Err("ast_to_ir: internal error: c_callback needs the name of a top-level function; infer checks it")
   in do
-       abi <- callback_abi(f, call_pos, env)
+       (abi, marshal) <- callback_abi(f, env)
+       _ <- callback_inner_for(f, marshal, env)
        Ok((Nil, cur_label, list_builder_add(sprout_ir.IRCFnPtr(fresh_name(idx), f, abi), cur_ops),
            fresh_name(idx), idx + 1))
 
-# The C classes of `f`'s parameters and result, from its declaration. The extern-type test comes first:
-# `c_class_of` maps an extern type to `i64`, so a struct position would pass for a scalar one.
-fn callback_abi(f: String, call_pos: source.SourcePos, env: TxEnv) -> Result String sprout_ir.ExternAbi =
+# The C classes of `f`'s parameters and result, from its declaration, and for a signature with a struct
+# position how each position crosses (`Marshal`). The extern-type test comes first: `c_class_of` maps an
+# extern type to `i64`, so a struct position would pass for a scalar one. A struct needs a target, as a
+# struct extern does: `struct_extern_abi` classifies it, and gives that extern's error, naming the first
+# struct position, without one. A scalar signature needs none.
+fn callback_abi(f: String, env: TxEnv) -> Result String (sprout_ir.ExternAbi, Maybe Marshal) =
   let Just(typed_ast.TFnDecl _ params ret _ _ _) = dict_get(f, env.prog.plan.decls)
         else Err(`ast_to_ir: internal error: c_callback \`${f}\` has no declaration`)
       Just tables = env.prog.callback_tables
         else Err("ast_to_ir: internal error: c_callback without extern-type tables")
-  in if any(\ty -> is_just(c_layout.extern_type_of(tables, ty)), list_map(callback_param_type, params) ++ [ret])
-     then Err("c_callback `" ++ string.after_last_dot(f) ++ "`: a by-value struct parameter or result lands in #926 stage 1C (line "
-              ++ int_to_string(call_pos.line) ++ ", column " ++ int_to_string(call_pos.column) ++ ")")
-     else Ok(extern_abi_of(env.prog.transparent, params, ret))
+  in match list_filter_map(\ty -> c_layout.extern_type_of(tables, ty), list_map(callback_param_type, params) ++ [ret]) with
+     | [ext | _] ->
+         struct_extern_abi(string.after_last_dot(f), ext, params, ret, env.prog.transparent,
+                           StructEnv(types = tables, tgt = env.prog.target, required = true))
+     | [] -> Ok((extern_abi_of(env.prog.transparent, params, ret), Nothing))
 
 fn callback_param_type(p: ast.Param) -> Maybe ast.TypeExpr =
   match p with
   | ast.Param _ ty _ -> ty
+
+# The inner function of a struct callback, minted into the referencing function's lifted list at the
+# first reference and reused by the rest, as `shim_for` does a shim. Its memo key is `cb$<f>`: a Sprout
+# name has no `$`, so it cannot be another wrapper's. A scalar signature needs none (`Nothing`).
+fn callback_inner_for(f: String, marshal: Maybe Marshal, env: TxEnv) -> Result String Unit !{IO} =
+  match marshal with
+  | Nothing -> Ok(())
+  | Just m ->
+      do
+        known <- ref_read(env.prog.eta_wrappers_ref)
+        match dict_get("cb$" ++ f, known) with
+        | Just _ -> Ok(())
+        | Nothing ->
+            match build_callback_inner(f, m, env.prog) with
+            | Err msg -> Err(msg)
+            | Ok (inner_fn, next_idx) ->
+                do
+                  existing_lifted <- ref_read(env.lifted_ref)
+                  ref_write(env.lifted_ref, Cons(inner_fn, existing_lifted))
+                  lifted_idx <- ref_read(env.prog.lifted_idx_ref)
+                  ref_write(env.prog.lifted_idx_ref, dict_set(ir_lowering.callback_inner_name(f), next_idx, lifted_idx))
+                  ref_write(env.prog.eta_wrappers_ref, dict_set("cb$" ++ f, ir_lowering.callback_inner_name(f), known))
+                  Ok(())
+
+# `fn __sprout_cb$f(a0, ...) -> i64`, which the C thunk calls with one `i64` per position: a scalar as
+# `ir_lowering.callback_thunk_text` converted it, a struct parameter as the address of its slot, and for a
+# struct result the address of the result slot last. Each struct parameter is built into a record
+# (`load_record`), `f` is called, and a struct result is stored field by field into its slot
+# (`store_fields`); the function returns `f`'s scalar result, or 0. All parameters are scalars to the
+# rooting pass: a slot address is a stack address, never a heap handle. The inputs are read before the
+# result is written, so a result buffer that aliases an argument is safe. The records are the function's
+# own allocations, so `ir_rooting` roots the first of two struct parameters across the second's
+# `IRMakeCtor`; `store_fields` emits only reads and stores, none a GC trigger, so nothing is rooted
+# across it. The second result is the next free `%t$N` index.
+fn build_callback_inner(f: String, m: Marshal, penv: ProgEnv) -> Result String (sprout_ir.IRFunction, Int) =
+  do
+    (args, ops1, idx1, params) <- callback_inner_args(penv, m.params, list_builder_empty, 0, 0, Nil, Nil)
+    let r = fresh_name(idx1)
+    let call = sprout_ir.IRCall(r, callback_call_kind(m.result), f, args)
+    (result, ops2, idx2, params2) <- callback_inner_result(penv, m.result, r, list_builder_add(call, ops1), idx1 + 1, params)
+    Ok((sprout_ir.IRFunction(ir_lowering.callback_inner_name(f), params2, "i64",
+          [sprout_ir.IRBlock("entry", list_builder_build(list_builder_add(sprout_ir.IRRet(result), ops2)))]),
+        idx2))
+
+# The kind of `f`'s result: a scalar's own, and for a struct result, which is a record handle, unknown
+# as at any other call that returns one.
+fn callback_call_kind(result: MarshalPos) -> sprout_ir.IRType =
+  match result with
+  | MPScalar kind -> kind
+  | MPStruct _ -> sprout_ir.IRTUnknown
+
+# Arguments of the call of `f`, one per position, with the inner function's parameters `a<next>` in order:
+# a scalar passes through, a struct is built into a record from the slot its parameter addresses.
+# `params` and `acc` are reversed.
+fn callback_inner_args(penv: ProgEnv, poss: List MarshalPos, ops: ListBuilder sprout_ir.IROp, idx: Int, next: Int,
+                       params: List (String, sprout_ir.IRType), acc: List String) ->
+    Result String (List String, ListBuilder sprout_ir.IROp, Int, List (String, sprout_ir.IRType)) =
+  match poss with
+  | Nil -> Ok((list_reverse(acc), ops, idx, list_reverse(params)))
+  | Cons p rest ->
+      let name = "a" ++ int_to_string(next)
+      in
+        match p with
+        | MPScalar kind ->
+            callback_inner_args(penv, rest, ops, idx, next + 1, Cons((name, kind), params),
+                                Cons(sprout_ir.param_ssa(name), acc))
+        | MPStruct plan ->
+            match load_record(penv, plan, sprout_ir.param_ssa(name), 0, ops, idx) with
+            | Err msg -> Err(msg)
+            | Ok (rec, ops1, idx1) ->
+                callback_inner_args(penv, rest, ops1, idx1, next + 1,
+                                    Cons((name, callback_slot_kind()), params), Cons(rec, acc))
+
+fn callback_slot_kind() -> sprout_ir.IRType = sprout_ir.IRTScalar(type_kind.struct_call_result)
+
+# What the function returns: `f`'s own result when it is a scalar; for a struct result, the fields are
+# written to the slot a last parameter addresses and the function returns 0.
+fn callback_inner_result(penv: ProgEnv, result: MarshalPos, r: String, ops: ListBuilder sprout_ir.IROp, idx: Int,
+                         params: List (String, sprout_ir.IRType)) ->
+    Result String (String, ListBuilder sprout_ir.IROp, Int, List (String, sprout_ir.IRType)) =
+  match result with
+  | MPScalar _ -> Ok((r, ops, idx, params))
+  | MPStruct plan ->
+      let slot_name = "a" ++ int_to_string(list_length(params))
+      in
+        match store_fields(penv, plan, FromRecord(r), sprout_ir.param_ssa(slot_name), 0, ops, idx) with
+        | Err msg -> Err(msg)
+        | Ok (ops1, idx1, _) ->
+            let zero = fresh_name(idx1)
+            in Ok((zero, list_builder_add(sprout_ir.IRConst(zero, 0), ops1), idx1 + 1,
+                   list_append(params, [(slot_name, callback_slot_kind())])))
 
 fn lend_not_a_value_msg(pos: source.SourcePos) -> String =
   `ast_to_ir: '${source.foreign_lend_name}' cannot be used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}). It lowers to one inline sequence at its call site, so call it directly.`

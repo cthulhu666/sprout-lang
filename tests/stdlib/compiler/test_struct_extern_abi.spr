@@ -195,15 +195,18 @@ fn suite(sysv_ir: String, win_ir: String, ret_ir: String, plain_ir: String, unta
 
     # --- the mismatch guard ---
     check_eq("a module with a struct declare references the marker through a used internal global",
-      ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_empty(), Just("__sprout_abi_sysv_x86_64")),
+      ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_empty(), Just("__sprout_abi_sysv_x86_64"), false),
       "@__sprout_abi_sysv_x86_64 = external global i8\n@__sprout_abi_ref = internal global ptr @__sprout_abi_sysv_x86_64\n@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section \"llvm.metadata\"\n"),
     check_eq("no marker without a struct extern",
-      ir_lowering.abi_marker_globals([("inc", plain_abi)], set_empty(), Just("__sprout_abi_sysv_x86_64")), ""),
+      ir_lowering.abi_marker_globals([("inc", plain_abi)], set_empty(), Just("__sprout_abi_sysv_x86_64"), false), ""),
+    check_true("a struct thunk alone, with a scalar extern, gets the marker",
+      ir_lowering.abi_marker_globals([("inc", plain_abi)], set_empty(), Just("__sprout_abi_sysv_x86_64"), true)
+        == "@__sprout_abi_sysv_x86_64 = external global i8\n@__sprout_abi_ref = internal global ptr @__sprout_abi_sysv_x86_64\n@llvm.used = appending global [1 x ptr] [ptr @__sprout_abi_ref], section \"llvm.metadata\"\n"),
     check_eq("no marker when the struct extern is shadowed by a Sprout fn (it is not declared)",
       ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_from_list(["probe_len"]),
-                                     Just("__sprout_abi_sysv_x86_64")), ""),
+                                     Just("__sprout_abi_sysv_x86_64"), false), ""),
     check_eq("no marker with no marker symbol",
-      ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_empty(), Nothing), ""),
+      ir_lowering.abi_marker_globals([("probe_len", struct_abi)], set_empty(), Nothing, false), ""),
 
     # --- collect_extern_decls: classify for the target, lazily ---
     check_eq("SysV: V2 {Int, Int} is a 16-byte pair of registers, the result too",
