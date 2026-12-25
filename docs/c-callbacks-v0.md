@@ -1,6 +1,6 @@
 # C callbacks v0: C calling Sprout
 
-Status: **design approved (D1a, D2a, D3a, D4a with the `sprout_callback_foreign_thread` builtin, D5a); stage 1A is next.** Issue: #926. Siblings: #923 (C scalars, landed,
+Status: **design approved (D1a, D2a, D3a, D4a with the `sprout_callback_foreign_thread` builtin, D5a); stage 1A (the checker rule) landed, stage 1B is next.** Issue: #926. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #925 (C structs
 by value, landed, docs/c-structs-v0.md).
 
@@ -265,7 +265,9 @@ fails:
   `wrapped_extern` (a `wrap` of an extern type); 1A factors them so that both callers use one copy: ``c_callback `f`: parameter `x`
   has type `Bool`, which does not cross to C; use `U8` ``. `Bool` and `Char` cross as `i64` (spec
   §Externs), and C passes a `bool` in 8 bits with the rest unspecified.
-- No parameter is `local` or `once`: C may keep and call the pointer any number of times.
+- No parameter is `local` or `once`: C may keep and call the pointer any number of times. Needs no
+  rule of its own: both apply only to function-typed parameters (`linear_check`), which the type
+  rule above rejects, so a `local` function parameter gets that rule's message.
 - Its effect row is empty or `{IO}`.
 - `c_callback` itself is not a value: `let g = c_callback` is rejected, as the lend is
   (`lend_not_a_value_msg`).
@@ -300,13 +302,28 @@ and the optimiser may drop, duplicate or move. Tested: a pure function taking `c
 
 ### 7.1 Checker
 
-`c_callback` is a `stdlib.foreign` intrinsic; declaring it outside `stdlib.foreign` is the existing
-error (`bundler.foreign_decl_error`). The check of §6.1 runs in `infer` at the call, with
-`unsafe_pure` (`infer.sprout`) as the precedent for an intrinsic the checker recognises, and records
-`f` in the typed AST. The class of each position comes from the annotation through the functions
-`c_layout.check_decls` applies to extern-type fields (`classify`, `classify_head`, `reject_hint`,
-`wrapped_extern`, §6.1). `ast_to_ir.c_class_of` is not reused
-for the check: it maps every non-boundary type, and a missing annotation, to `i64`.
+`c_callback` is a `stdlib.foreign` intrinsic (`source.foreign_callback_name`, in
+`foreign_intrinsic_set`); declaring it outside `stdlib.foreign` is the existing error
+(`bundler.foreign_decl_error`). The checks of §6.1 split in two, because some need the bundle's
+declarations:
+
+- **`infer`, at the call**, with `unsafe_pure` as the precedent for an intrinsic the checker
+  recognises: not a value, the argument is a top-level function name (an `@sig:` and an `@arity:`
+  marker in the env), not the entry's `main`, and the call's row is `f`'s own (`arrows_effect` of
+  `f`'s instantiated scheme, merged as the callee's effect). It records `(f, call position)` in
+  `InferState.callback_sites`.
+- **`checker.enforce_c_callbacks`, a post-pass** beside `c_layout.check_decls`, over the recorded
+  sites and a table of the bundled `FnDecl`s: annotations, monomorphic, the C type of each position,
+  the effect row. It compares canonical names, as the extern-type rules do. The class of each
+  position comes from the annotation through the functions `c_layout.check_decls` applies to
+  extern-type fields, which 1A exports (`classify`, `FieldClass`, `hint_text`, `type_text`,
+  `wrapped_extern`, `tables_of`) with `is_unit` for a `void` result. `ast_to_ir.c_class_of` is not
+  reused for the check: it maps every non-boundary type, and a missing annotation, to `i64`.
+
+Stage 1B reads the same site list for the thunks. `typecheck_bundle_question` (the REPL's `:type`)
+infers its question after the post-pass, so `:type c_callback(f)` skips the signature rules; a
+question is only typed, never lowered, so it cannot reach code generation. Eval goes through
+`compile_question_ir`, which bundles the question as a `main` and takes every rule.
 
 ### 7.2 IR and lowering
 
@@ -382,8 +399,8 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
 
 ## 11. Stages
 
-1. **1A** — the checker rule and errors (§6.1, §7.1); `c_callback` reaching code generation is an
-   `Err` until 1B.
+1. ~~**1A** — the checker rule and errors (§6.1, §7.1); `c_callback` reaching code generation is an
+   `Err` until 1B.~~ Landed.
 2. **1B** — scalar thunks, `IRCFnPtr`, D3a (counter, entry checks, backstop), D4a, the panic path;
    struct signatures rejected until 1C. `qsort` and scalar e2e; the measurement.
 3. **1C** — struct parameters and results (D2a), the ABI marker, the struct gate extension.

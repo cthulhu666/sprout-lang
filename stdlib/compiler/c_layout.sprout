@@ -39,10 +39,12 @@ export type CStructShape (..) = (size: Int, align: Int, leaves: List CLeaf)
 type ExternType = (params: List String, fields: List ast.RecordFieldDecl, linear: Bool,
                    pos: source.SourcePos)
 
-# What the layout and the rules read of a program's declarations. Built once by `tables_of_typed`.
+# What the layout and the rules read of a program's declarations. Built once by `tables_of` or
+# `tables_of_typed`.
 export type Tables = (defs: Dict String type_kind.Def, externs: Dict String ExternType)
 
-fn tables_of(decls: List ast.Decl) -> Tables =
+# The tables of bundled declarations, for a rule outside this module (`classify`, `wrapped_extern`).
+export fn tables_of(decls: List ast.Decl) -> Tables =
   Tables(defs = type_kind.def_table(decls), externs = dict_from_list(list_filter_map(extern_entry, decls)))
 
 fn extern_entry(d: ast.Decl) -> Maybe (String, ExternType) =
@@ -69,13 +71,15 @@ fn is_linear(m: ast.Multiplicity) -> Bool =
 
 # What a field type is to C: a scalar of that many bytes (its alignment too), another extern
 # type, a linear `wrap` on the way, or a type C cannot hold, with the type to use instead.
-type FieldClass =
+export type FieldClass (..) =
   | CScalar LeafKind
   | CNested String
   | CLinearWrap
   | CRejected (Maybe String)
 
-fn classify(t: Tables, te: ast.TypeExpr) -> FieldClass =
+# Shared by the extern-type fields and by the signature of a C callback (`checker`'s `c_callback`
+# rule), so what crosses to C is decided in one place.
+export fn classify(t: Tables, te: ast.TypeExpr) -> FieldClass =
   match type_kind.c_terminus(t.defs, te) with
   | Nothing -> CRejected(Nothing)
   | Just term ->
@@ -170,7 +174,7 @@ fn field_error(t: Tables, shown: String, f: ast.RecordFieldDecl) -> Maybe String
      | CRejected hint ->
          Just(`${lead} has type \`${type_text(te)}\`, which C cannot hold${hint_text(hint)}`)
 
-fn hint_text(hint: Maybe String) -> String =
+export fn hint_text(hint: Maybe String) -> String =
   maybe_with_default("", map(\h -> `; use \`${h}\``, hint))
 
 # `name` holds itself through a nested field: that field's type is `name`, or an extern type that
@@ -222,7 +226,10 @@ fn param_wrap_error(t: Tables, shown: String, p: ast.Param) -> Maybe String =
      | Nothing -> Nothing
      | Just te -> wrapped_extern(t, te, `extern fn \`${shown}\` takes`, "pass")
 
-fn wrapped_extern(t: Tables, te: ast.TypeExpr, lead: String, verb: String) -> Maybe String =
+# A message when `te` is a `wrap` of an extern type, which is no C type by value: a field accepts
+# one (`classify` follows wraps), an `extern fn` and a C callback signature do not. `lead` and
+# `verb` fill the message ("<lead> `W`, a wrap of extern type `V`; <verb> `V` itself").
+export fn wrapped_extern(t: Tables, te: ast.TypeExpr, lead: String, verb: String) -> Maybe String =
   let Just term = type_kind.c_terminus(t.defs, te) else Nothing
       Just _ = term.via_wrap else Nothing
   in
@@ -230,8 +237,18 @@ fn wrapped_extern(t: Tables, te: ast.TypeExpr, lead: String, verb: String) -> Ma
     then Just(`${lead} \`${type_text(te)}\`, a wrap of extern type \`${string.after_last_dot(term.head)}\`; ${verb} \`${string.after_last_dot(term.head)}\` itself`)
     else Nothing
 
+# Is `te` `Unit`, through any alias or non-linear `wrap`? C's `void`: a callback's result may be one
+# (`classify` rejects `Unit`, which no field or parameter may be).
+export fn is_unit(t: Tables, te: ast.TypeExpr) -> Bool =
+  match type_kind.c_terminus(t.defs, te) with
+  | Nothing -> false
+  | Just term ->
+      match term.via_linear with
+      | Just _ -> false
+      | Nothing -> term.head == "Unit"
+
 # The type as written, for a message.
-fn type_text(te: ast.TypeExpr) -> String =
+export fn type_text(te: ast.TypeExpr) -> String =
   match te with
   | ast.TypeName n -> string.after_last_dot(n)
   | ast.TypeApply base arg -> type_text(base) ++ " " ++ arg_text(arg)

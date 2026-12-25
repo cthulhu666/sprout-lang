@@ -1,0 +1,7 @@
+module cbfix.more
+
+# A second module, so the importer reaches one function through an alias.
+
+import stdlib.foreign (I32)
+
+export fn on_more(code: I32) -> I32 = code

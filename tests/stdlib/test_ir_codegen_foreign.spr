@@ -177,6 +177,17 @@ fn main() -> Unit !{IO} =
     lv <- translated_err_contains(lend_value_src, "unsafe_lend_bytes")
     assert_true(state, "L2a: the lend cannot be used as a first-class value", lv)
 
+    # --- c_callback: checked at the call, no thunk until docs/c-callbacks-v0.md stage 1B ---
+    let cb_decls = "extern fn c_callback(f: a) -> Int\n\nfn compare(x: Int, y: Int) -> Int = x\n\n"
+    cb_call <- translated_err_contains(cb_decls ++ "fn ptr() -> Int = c_callback(compare)\n",
+                                       "c_callback: code generation is not implemented yet")
+    assert_true(state, "K1a: a c_callback call stops at code generation", cb_call)
+    cb_unused <- translated_ok_contains(cb_decls ++ "fn plain() -> Int = 1\n", "c_callback")
+    assert_false(state, "K1b: an unused c_callback declaration reaches no IR", cb_unused)
+    cb_value <- translated_err_contains(cb_decls ++ "fn bad() -> Int =\n  let g = c_callback\n  in 1\n",
+                                        "c_callback is not a value")
+    assert_true(state, "K2a: c_callback is rejected as a value before code generation", cb_value)
+
     # --- a name and its arity must agree: a load takes (off, p), a store (off, v, p) ---
     let swap_decls = "wrap Ptr a = Int\n\nextern fn unsafe_peek_u32(off: Int, v: Int, p: Ptr a) -> Int !{IO}\nextern fn unsafe_poke_8(off: Int, p: Ptr a) -> Unit !{IO}\n\n"
     let load_as_store = swap_decls ++ "fn rd(p: Ptr Int) -> Int !{IO} =\n  unsafe_peek_u32(0, 1, p)\n"

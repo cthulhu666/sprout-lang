@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, c_callback)
+
+fn compare(a: I32, b: I32) -> I32 = a
+
+# A partial application is a closure, not a name.
+fn bind(k: I32) -> Ptr Const Unit = c_callback(compare(k, _))
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,1 @@
+c_callback `cb` is generic: a C callback needs concrete types

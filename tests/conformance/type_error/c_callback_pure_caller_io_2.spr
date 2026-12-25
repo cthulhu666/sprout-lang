@@ -1,0 +1,16 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, c_callback)
+
+# A pointer to an `{IO}` callback can be taken only in `{IO}` code: C runs it inside whatever
+# foreign call receives the pointer, and that call must be ordered with the program's IO
+# (docs/c-callbacks-v0.md §6.1).
+fn io2(a: I32, b: I32) -> I32 !{IO} =
+  do
+    print("x")
+    a
+
+fn pure_caller() -> Ptr Const Unit = c_callback(io2)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,19 @@
+module main
+import stdlib.test (new_state, assert_eq, summary)
+import stdlib.foreign (c_callback)
+import testsupport.c_callback_user as user
+
+# `c_callback` is the `stdlib.foreign` intrinsic only where that extern is the name in scope. A
+# function of the same name in another module is called as an ordinary function, through its
+# module, and a local of that name is a local (docs/c-callbacks-v0.md §9).
+
+fn local_one(n: Int) -> Int =
+  let c_callback = \k -> k * 2
+  in c_callback(n)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_eq(state, "a module's own c_callback is an ordinary function", user.c_callback(41), 42)
+    assert_eq(state, "a local named c_callback is called, not lowered", local_one(21), 42)
+    summary(state)

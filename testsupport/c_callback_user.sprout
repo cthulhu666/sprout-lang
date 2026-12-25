@@ -1,0 +1,6 @@
+module testsupport.c_callback_user
+
+# A user's own function named like the `stdlib.foreign` intrinsic `c_callback`, in another module.
+# Canonical names keep the two apart (docs/c-callbacks-v0.md §9).
+
+export fn c_callback(x: Int) -> Int = x + 1

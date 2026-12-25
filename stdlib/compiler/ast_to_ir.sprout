@@ -1162,6 +1162,8 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                           # to, so its wrapper body must be lowered, not called.
                           if name == source.foreign_lend_name
                           then Err(lend_not_a_value_msg(var_pos))
+                          else if name == source.foreign_callback_name
+                          then Err(callback_not_generated_msg)
                           else if is_call_site_intrinsic(name)
                           then synthesize_intrinsic_eta_closure(name, info.arity, var_ty, var_pos,
                                                                 env, idx, cur_label, cur_ops)
@@ -4609,6 +4611,8 @@ fn translate_call_site_intrinsic(fname: String, args: List typed_ast.TypedExpr,
                                   cur_label, cur_ops, captures)
   else if fname == source.unsafe_pure_name
   then translate_unsafe_pure_call(args, params, env, idx, cur_label, cur_ops, captures)
+  else if fname == source.foreign_callback_name
+  then Err(callback_not_generated_msg)
   else if source.is_foreign_intrinsic(fname)
   then translate_foreign_call(fname, args, params, env, idx, cur_label, cur_ops, captures)
   else translate_bits_call(fname, args, params, env, idx,
@@ -8000,6 +8004,10 @@ fn intrinsic_arg_types(t: types.Type, remaining: Int, acc: List types.Type) -> M
 
 fn intrinsic_not_a_value_msg(name: String, pos: source.SourcePos) -> String =
   `ast_to_ir: '${name}' cannot be used as a first-class value here (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}). It is a compiler intrinsic with no symbol of its own — each call site picks its lowering from the argument types, and at this reference they are not known. Wrap it in an ordinary function and pass that instead.`
+
+# `c_callback(f)` is checked (infer, checker) but has no thunk yet (docs/c-callbacks-v0.md §11).
+let callback_not_generated_msg: String =
+  "c_callback: code generation is not implemented yet (#926 stage 1B)"
 
 fn lend_not_a_value_msg(pos: source.SourcePos) -> String =
   `ast_to_ir: '${source.foreign_lend_name}' cannot be used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}). It lowers to one inline sequence at its call site, so call it directly.`

@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, c_callback)
+
+# `c_callback` lowers to one thunk per function, so it has no value of its own (docs/c-callbacks-v0.md §6.1).
+
+fn compare(a: I32, b: I32) -> I32 = a
+
+fn main() -> Unit !{IO} =
+  let g = c_callback(compare)
+  in print("ok")

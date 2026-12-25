@@ -2050,6 +2050,8 @@ fn infer_var(
   | Just scheme ->
       # A bare `unsafe_pure` has no lambda literal to lower in place (§4.1).
       if is_declared_unsafe_pure(name, env) then InferErr(pos, source.unsafe_pure_value_message)
+      # Nor has `c_callback` a value: it names the thunk of one function (docs/c-callbacks-v0.md §6.1).
+      else if is_declared_callback(name, env) then InferErr(pos, source.callback_value_message)
       else
       match value_ref_eta(name, scheme, pos, env) with
       # Re-enter inference on the synthesized lambda, the same way the dotted-name case above
@@ -2552,12 +2554,16 @@ fn infer_call_var(
         (t, prog_to_fresh) <- unifier.instantiate_with_vars(state, scheme)
         park_bound_obligations(state, env, name, scheme, prog_to_fresh, cpos)
         match maybe_or_else(unsafe_pure_argument_error(name, args, env),
-                            call_arity_error_for(name, list_length(args), env)) with
+                            maybe_or_else(callback_argument_error(name, args, env),
+                                          call_arity_error_for(name, list_length(args), env))) with
         | Just msg -> InferErr(cpos, msg)
         | Nothing ->
-            infer_call_inner(state, env, subst, eff_subst, callee,
-              typed_ast.TVar(name, t, cpos), named_call_eval_effect(scheme, list_length(args)),
-              prog_to_fresh, args, pos)
+            do
+              callback_eff <- callback_effect(state, env, eff_subst, name, args, pos)
+              infer_call_inner(state, env, subst, eff_subst, callee,
+                typed_ast.TVar(name, t, cpos),
+                merge_effects(named_call_eval_effect(scheme, list_length(args)), callback_eff),
+                prog_to_fresh, args, pos)
 
 # `unsafe_pure` is an intrinsic that lowers its lambda in place (docs/unsafe-primitives-v0.md
 # §4.1), so its one argument must be a lambda literal. The arity marker is present only while
@@ -2573,6 +2579,62 @@ fn unsafe_pure_argument_error(name: String, args: List ast.Expr, env: Dict Strin
 
 fn is_declared_unsafe_pure(name: String, env: Dict String types.Scheme) -> Bool =
   name == source.unsafe_pure_name && dict_member(types.arity_marker_key(name), env)
+
+# `c_callback(f)` (docs/c-callbacks-v0.md §6.1, §7.1) names a top-level function `f` and takes the
+# C pointer of its thunk. Its argument must be that name, `f` not the entry's `main`; `f`'s
+# signature is held to C's types in the checker's post-pass (`enforce_c_callbacks`), which needs
+# the bundle's declarations. As for `unsafe_pure`, the arity marker is present only while the name
+# is the declared extern, and the written-signature marker only on a `fn`, so a user's own
+# `c_callback` (which has one) and a local of that name (which has neither) are called as usual.
+fn callback_argument_error(name: String, args: List ast.Expr, env: Dict String types.Scheme) -> Maybe String =
+  if !is_declared_callback(name, env) then Nothing
+  else
+    match args with
+    | [ast.VarExpr f _] ->
+        if !is_top_level_fn(f, env) then Just(source.callback_argument_message)
+        else if source.is_entry_main(f) then Just(source.callback_main_message)
+        else Nothing
+    | [_] -> Just(source.callback_argument_message)
+    | _ -> Nothing
+
+# The `fn` a valid `c_callback(f)` names.
+fn callback_target(name: String, args: List ast.Expr, env: Dict String types.Scheme) -> Maybe String =
+  if !is_declared_callback(name, env) then Nothing
+  else
+    match args with
+    | [ast.VarExpr f _] -> if is_top_level_fn(f, env) && !source.is_entry_main(f) then Just(f) else Nothing
+    | _ -> Nothing
+
+# A written `fn` (it has a signature and an arity), not a local, a constructor, an extern or a
+# class method: those lack one marker or the other.
+fn is_top_level_fn(name: String, env: Dict String types.Scheme) -> Bool =
+  dict_member(types.written_sig_key(name), env) && dict_member(types.arity_marker_key(name), env)
+
+fn is_declared_callback(name: String, env: Dict String types.Scheme) -> Bool =
+  name == source.foreign_callback_name && dict_member(types.arity_marker_key(name), env)
+    && !dict_member(types.written_sig_key(name), env)
+
+# The row of a `c_callback(f)` call is `f`'s own: C runs `f` inside whatever foreign call receives
+# the pointer, and that call must be ordered with the program's IO. Read from `f`'s scheme as a
+# call of `f` would read it (an n-ary `fn` is a curried chain with the row on its innermost arrow, a
+# zero-parameter one a thunk). Also records the site for the post-pass.
+fn callback_effect(state: unifier.InferState, env: Dict String types.Scheme,
+                   eff_subst: Dict String types.Effect, name: String, args: List ast.Expr,
+                   pos: source.SourcePos) -> types.Effect !{IO} =
+  match callback_target(name, args, env) with
+  | Nothing -> types.effect_pure
+  | Just f -> callback_target_effect(state, env, eff_subst, f, pos)
+
+fn callback_target_effect(state: unifier.InferState, env: Dict String types.Scheme,
+                          eff_subst: Dict String types.Effect, f: String,
+                          pos: source.SourcePos) -> types.Effect !{IO} =
+  match (dict_get(f, env), fn_declared_arity(f, env)) with
+  | (Just scheme_f, Just arity_f) ->
+      do
+        (t_f, _) <- unifier.instantiate_with_vars(state, scheme_f)
+        unifier.record_callback_site(state, unifier.CallbackSite(name = f, pos = pos))
+        arrows_effect(eff_subst, t_f, arity_f)
+  | _ -> types.effect_pure
 
 # The evaluation part of a named call's row. At argc 0 the scheme carries the
 # declaration-site effect, merged with the thunk's use-site effect read after

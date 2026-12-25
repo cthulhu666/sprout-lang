@@ -1,0 +1,18 @@
+module main
+
+# `c_callback` is a `stdlib.foreign` intrinsic only where that module's extern is the one named. A
+# user's own `fn c_callback` (here `main.c_callback`, canonical, so it never collides) and a local
+# of that name are ordinary: both are called, neither becomes a thunk.
+
+import stdlib.foreign (I32, i32, i32_to_int)
+
+fn c_callback(x: I32) -> I32 = i32(i32_to_int(x) + 1)
+
+fn local_one(n: Int) -> Int =
+  let c_callback = \k -> k * 2
+  in c_callback(n)
+
+fn main() -> Unit !{IO} =
+  do
+    print(i32_to_int(c_callback(i32(41))))
+    print(local_one(21))

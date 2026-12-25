@@ -1,0 +1,16 @@
+module main
+
+# `f` reaches `c_callback` through a selective import, an alias and a qualified name; each is one
+# canonical top-level function by the time the checker reads it.
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import cbfix.callbacks (on_event)
+import cbfix.callbacks
+import cbfix.more as more
+
+fn pointers() -> List (Ptr Const Unit) =
+  [c_callback(on_event), c_callback(callbacks.on_event), c_callback(more.on_more)]
+
+fn io_pointer() -> Ptr Const Unit !{IO} = c_callback(callbacks.on_log)
+
+fn main() -> Unit !{IO} = print("ok")

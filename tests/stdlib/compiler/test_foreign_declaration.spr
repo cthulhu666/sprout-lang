@@ -27,6 +27,8 @@ let fill_decl: String = "extern fn unsafe_fill(n: Int, byte: Int, p: Int) -> Uni
 
 let lend_decl: String = "extern fn unsafe_lend_bytes(f: local Int -> c !{IO}, x: Bytes) -> c !{IO}\n"
 
+let callback_decl: String = "extern fn c_callback(f: a) -> Int\n"
+
 # The same name with no `local`, so only the lend's own export rule can reject `export` on it.
 let lend_plain_decl: String = "extern fn unsafe_lend_bytes(f: Int, x: Bytes) -> Int !{IO}\n"
 
@@ -50,20 +52,25 @@ fn main() -> Unit !{IO} =
     ok_copy <- bundle_message(foreign_src("export " ++ copy_decl), importing_entry)
     ok_fill <- bundle_message(foreign_src("export " ++ fill_decl), importing_entry)
     ok_lend <- bundle_message(foreign_src(lend_decl), importing_entry)
+    ok_callback <- bundle_message(foreign_src("export " ++ callback_decl), importing_entry)
     assert_eq(state, "unsafe_copy bundles in stdlib.foreign", ok_copy, "")
     assert_eq(state, "unsafe_fill bundles in stdlib.foreign", ok_fill, "")
     assert_eq(state, "a private unsafe_lend_bytes bundles in stdlib.foreign", ok_lend, "")
+    assert_eq(state, "an exported c_callback bundles in stdlib.foreign", ok_callback, "")
 
     # nothing else may declare them
     other_copy <- bundle_message(foreign_src(""), declaring_entry(copy_decl))
     other_fill <- bundle_message(foreign_src(""), declaring_entry(fill_decl))
     other_lend <- bundle_message(foreign_src(""), declaring_entry(lend_decl))
+    other_callback <- bundle_message(foreign_src(""), declaring_entry(callback_decl))
     assert_eq(state, "unsafe_copy outside stdlib.foreign is refused", other_copy,
               source.foreign_declaration_message("unsafe_copy"))
     assert_eq(state, "unsafe_fill outside stdlib.foreign is refused", other_fill,
               source.foreign_declaration_message("unsafe_fill"))
     assert_eq(state, "unsafe_lend_bytes outside stdlib.foreign is refused", other_lend,
               source.foreign_declaration_message("unsafe_lend_bytes"))
+    assert_eq(state, "c_callback outside stdlib.foreign is refused", other_callback,
+              source.foreign_declaration_message("c_callback"))
 
     # `export` on the lend has its own message, with or without `local` in its signature
     exported_plain <- bundle_message(foreign_src("export " ++ lend_plain_decl), importing_entry)

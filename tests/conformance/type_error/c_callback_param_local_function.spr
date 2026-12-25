@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (I32, i32, c_callback)
+
+# `local` and `once` apply only to function parameters, which C cannot hold.
+
+fn cb(f: local I32 -> I32) -> I32 = f(i32(1))
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(cb)
+  in print("ok")
+#~^^ ERROR

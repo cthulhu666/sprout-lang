@@ -7,10 +7,10 @@ import stdlib.bytes as bytes
 # byte offset, bulk copy and fill, and a `Buffer` of GC-owned mutable bytes. Design:
 # docs/foreign-memory-v0.md.
 #
-# The loads, stores, copy, fill and the private lend are compiler intrinsics with no C symbol, like
-# `stdlib.bits`: a load or store is one unaligned LLVM instruction. The other `unsafe_` names are
-# Sprout functions. Only this module may declare the intrinsics; call them by bare name, since an
-# extern is never qualified.
+# The loads, stores, copy, fill, `c_callback` and the private lend are compiler intrinsics with no C
+# symbol, like `stdlib.bits`: a load or store is one unaligned LLVM instruction. The other
+# `unsafe_` names are Sprout functions. Only this module may declare the intrinsics; call them by
+# bare name, since an extern is never qualified.
 
 # Capability markers. Abstract: no importer builds a value; they only index a `Ptr`.
 export type Mut = | Mut
@@ -157,6 +157,13 @@ export extern fn unsafe_copy(n: Int, src: Ptr m a, dst: Ptr Mut b) -> Unit !{IO}
 
 # Writes the low 8 bits of `byte` to `n` bytes. Does nothing for `n <= 0`.
 export extern fn unsafe_fill(n: Int, byte: Int, p: Ptr Mut a) -> Unit !{IO}
+
+# --- C calling Sprout ---
+
+# The C function pointer of top-level function `f`, to pass where C takes a callback
+# (docs/c-callbacks-v0.md). `f` is named, not computed, and `c_callback` is no value: call it as
+# `c_callback(f)`. The checker holds `f` to what C can call; code generation lands in stage 1B.
+export extern fn c_callback(f: a) -> Ptr Const Unit
 
 # --- the lend and the allocation behind it ---
 

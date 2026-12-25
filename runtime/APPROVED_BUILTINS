@@ -40,6 +40,10 @@
 #     LLVM instruction, a copy or fill is one `llvm.memmove` or `llvm.memset`, and the lend is a
 #     load of a Bytes data word, a closure call and a keep-alive, so there is nothing to
 #     allowlist. See docs/foreign-memory-v0.md §4.2 and §4.5.
+#   c_callback — stdlib.foreign, docs/c-callbacks-v0.md. A COMPILER INTRINSIC with no C definition:
+#     `c_callback(f)` is the address of a thunk the compiler writes for top-level function `f`
+#     (stage 1B; until then it is a checked call that code generation rejects), so there is no
+#     @c_callback symbol to allowlist. Like the peeks above, its `extern fn` is never declared.
 #   bit_and / bit_or / bit_xor / bit_not / bit_shl / bit_shr / bit_shr_zf —
 #     stdlib.bits, added 2026-08-17. Also COMPILER INTRINSICS with no runtime
 #     symbol: each lowers to one LLVM instruction (and/or/xor/shl/ashr/lshr;

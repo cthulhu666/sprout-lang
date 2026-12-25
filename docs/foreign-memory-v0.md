@@ -209,8 +209,8 @@ Intrinsics are dispatched by bare name, and any module may declare an extern wit
 (spec §3). Without a gate, a file could write `extern fn unsafe_peek_i64(p: Int, off: Int) -> Int`,
 pure, with no `Ptr` and no import, and get an inline load. So only `stdlib.foreign` may declare
 these names, as only `stdlib.unsafe` may declare `unsafe_pure` (docs/unsafe-primitives-v0.md
-§4.2). `source.foreign_intrinsic_set` lists every peek and poke, `unsafe_copy`, `unsafe_fill` and
-the lend, `unsafe_lend_bytes`. The gate is a visibility rule, so spec §3 states it beside
+§4.2). `source.foreign_intrinsic_set` lists every peek and poke, `unsafe_copy`, `unsafe_fill`,
+`c_callback` (docs/c-callbacks-v0.md) and the lend, `unsafe_lend_bytes`. The gate is a visibility rule, so spec §3 states it beside
 `unsafe_pure`'s.
 
 The peeks, pokes, copy and fill are exported externs, called by bare name from any module that

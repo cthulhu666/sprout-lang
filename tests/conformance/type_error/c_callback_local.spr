@@ -1,0 +1,9 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, c_callback)
+
+# A parameter is not a top-level function, even when it holds one.
+fn take(f: I32 -> I32) -> Ptr Const Unit = c_callback(f)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")
