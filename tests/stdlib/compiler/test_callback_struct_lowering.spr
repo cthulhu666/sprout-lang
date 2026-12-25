@@ -1,0 +1,261 @@
+module main
+import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_lowering as ir_lowering
+import stdlib.compiler.target as target
+import testsupport.ir_verify (clang_verifies_ir)
+import testsupport.ir_fixtures (scalar)
+import stdlib.string as string
+
+# Stage 1C of docs/c-callbacks-v0.md §7.2: the outer thunk of a `c_callback(f)` whose parameter or
+# result is a struct by value. Its parameter list is what the `declare` of a struct extern would list
+# for the same classes (`struct_pass_entries`); a Direct struct is stored into an entry-block slot, a
+# `ByVal` or `Indirect` one is read through the incoming pointer, and the inner Sprout function
+# `__sprout_cb$f` takes each struct as a slot address and a struct result as one more address.
+
+fn has(text: String, needle: String) -> Bool = string.contains(needle, text)
+
+fn lines(ls: List String) -> String = string.join("\n", ls)
+
+fn count_of(needle: String, text: String) -> Int = list_length(string.split(needle, text)) - 1
+
+fn ll(n: Int) -> sprout_ir.LlType = sprout_ir.LlInt(n)
+
+fn arg(size: Int, align: Int, p: sprout_ir.StructPass) -> sprout_ir.CClass = sprout_ir.CStructArg(size, align, p)
+
+fn ret(size: Int, align: Int, r: sprout_ir.StructRet) -> sprout_ir.CClass = sprout_ir.CStructRet(size, align, r)
+
+fn abi(params: List sprout_ir.CClass, result: sprout_ir.CClass) -> sprout_ir.ExternAbi =
+  sprout_ir.ExternAbi(params = params, result = result)
+
+fn is_struct_result(c: sprout_ir.CClass) -> Bool =
+  match c with
+  | sprout_ir.CStructRet _ _ _ -> true
+  | _ -> false
+
+# The inner function the thunk calls: one `i64` per parameter, and one more for a struct result's slot.
+fn inner_fn(a: sprout_ir.ExternAbi) -> sprout_ir.IRFunction =
+  let n = list_length(a.params) + (if is_struct_result(a.result) then 1 else 0)
+  in sprout_ir.IRFunction("__sprout_cb$f", inner_params(0, n), "i64",
+       [sprout_ir.IRBlock("entry", [sprout_ir.IRConst("%z", 0), sprout_ir.IRRet("%z")])])
+
+fn inner_params(i: Int, n: Int) -> List (String, sprout_ir.IRType) =
+  if i >= n then Nil else Cons(("a" ++ int_to_string(i), scalar()), inner_params(i + 1, n))
+
+# A function that takes the callback's address, and the inner function.
+fn taker(f: String, a: sprout_ir.ExternAbi) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction("g_" ++ f, Nil, "i64",
+    [sprout_ir.IRBlock("entry", [sprout_ir.IRCFnPtr("%r", f, a), sprout_ir.IRRet("%r")])])
+
+fn module_for(a: sprout_ir.ExternAbi) -> String =
+  ir_lowering.lower_program(sprout_ir.IRProgram([taker("f", a), inner_fn(a)], Nil, Nil, Nil))
+
+fn sysv() -> target.TargetArg = target.target_arg("x86_64-unknown-linux-gnu")
+
+fn module_for_target(tgt: target.TargetArg, a: sprout_ir.ExternAbi) -> String =
+  ir_lowering.lower_program_for(tgt, sprout_ir.IRProgram([taker("f", a), inner_fn(a)], Nil, Nil, Nil))
+
+# The marker's own line, which a module names once when it names it at all.
+let marker_line: String = "@__sprout_abi_sysv_x86_64 = external global i8"
+
+# --- the forms ---
+
+let split_arg: sprout_ir.CClass = arg(16, 8, sprout_ir.DirectSplit([ll(64), ll(64)]))
+
+let split12: sprout_ir.CClass = arg(12, 4, sprout_ir.DirectSplit([ll(64), ll(32)]))
+
+let agg_arg: sprout_ir.CClass = arg(12, 4, sprout_ir.DirectAgg(sprout_ir.LlArray(3, sprout_ir.LlFloat), true))
+
+let int_arg: sprout_ir.CClass = arg(3, 1, sprout_ir.DirectInt(24))
+
+let byval_arg: sprout_ir.CClass = arg(32, 16, sprout_ir.ByVal(32, 16))
+
+let indirect_arg: sprout_ir.CClass = arg(24, 8, sprout_ir.Indirect)
+
+let split_ret: sprout_ir.CClass = ret(12, 4, sprout_ir.RetDirect(sprout_ir.LlStruct([ll(64), ll(32)])))
+
+let sret_ret: sprout_ir.CClass = ret(24, 8, sprout_ir.RetSret(24, 8))
+
+let hfa_ret: sprout_ir.CClass =
+  ret(16, 8, sprout_ir.RetDirect(sprout_ir.LlStruct([sprout_ir.LlDouble, sprout_ir.LlDouble])))
+
+let mixed_abi: sprout_ir.ExternAbi =
+  abi([sprout_ir.CInt(32, true), split12, sprout_ir.CFloat, indirect_arg], sprout_ir.CInt(8, false))
+
+let two_structs_abi: sprout_ir.ExternAbi = abi([split_arg, byval_arg], sret_ret)
+
+fn main() -> Unit !{IO} =
+  do
+    split_ok <- clang_verifies_ir(module_for(abi([split_arg], sprout_ir.CI64)))
+    split12_ok <- clang_verifies_ir(module_for(abi([split12], sprout_ir.CVoid)))
+    agg_ok <- clang_verifies_ir(module_for(abi([agg_arg], sprout_ir.CI64)))
+    int_ok <- clang_verifies_ir(module_for(abi([int_arg], sprout_ir.CI64)))
+    byval_ok <- clang_verifies_ir(module_for(abi([byval_arg], sprout_ir.CI64)))
+    indirect_ok <- clang_verifies_ir(module_for(abi([indirect_arg], sprout_ir.CI64)))
+    ret_split_ok <- clang_verifies_ir(module_for(abi([sprout_ir.CI64], split_ret)))
+    ret_hfa_ok <- clang_verifies_ir(module_for(abi([sprout_ir.CDouble], hfa_ret)))
+    ret_sret_ok <- clang_verifies_ir(module_for(abi([sprout_ir.CI64], sret_ret)))
+    mixed_ok <- clang_verifies_ir(module_for(mixed_abi))
+    two_ok <- clang_verifies_ir(module_for(two_structs_abi))
+    run_suite("callback_struct_lowering", [
+      # DirectSplit: one register per eightbyte, stored into an entry-block slot, handed over as an address.
+      check_true("a split struct: the define lists one register per eightbyte",
+                 has(module_for(abi([split_arg], sprout_ir.CI64)),
+                     "define internal i64 @f$cb(i64 %a0$r0, i64 %a0$r1) {")),
+      check_true("a split struct: the slot is an alloca in the entry block, ahead of the thread check",
+                 has(module_for(abi([split_arg], sprout_ir.CI64)), lines([
+                   "entry:",
+                   "  %a0$p = alloca [16 x i8], align 8",
+                   "  %ok = load i8, ptr @sprout_callback_thread_ok"]))),
+      check_true("a split struct: the registers are stored at 8j after the depth increment, and the slot is the argument",
+                 has(module_for(abi([split_arg], sprout_ir.CI64)), lines([
+                   "  store i64 %d1, ptr @sprout_callback_depth",
+                   "  store i64 %a0$r0, ptr %a0$p, align 8",
+                   "  %a0$g1 = getelementptr i8, ptr %a0$p, i64 8",
+                   "  store i64 %a0$r1, ptr %a0$g1, align 8",
+                   "  %a0 = ptrtoint ptr %a0$p to i64",
+                   "  %r = call i64 @__sprout_cb$f(i64 %a0)"]))),
+      check_true("a split of i64 and i32 stores each at its own type",
+                 has(module_for(abi([split12], sprout_ir.CVoid)), lines([
+                   "  store i64 %a0$r0, ptr %a0$p, align 8",
+                   "  %a0$g1 = getelementptr i8, ptr %a0$p, i64 8",
+                   "  store i32 %a0$r1, ptr %a0$g1, align 8"]))),
+      check_true("a void result: ret void, no result conversion",
+                 has(module_for(abi([split12], sprout_ir.CVoid)), "  ret void\n}")),
+
+      # DirectAgg, DirectInt
+      check_true("DirectAgg: the array with alignstack(8) is the register, stored whole",
+                 has(module_for(abi([agg_arg], sprout_ir.CI64)), lines([
+                   "define internal i64 @f$cb([3 x float] alignstack(8) %a0$r0) {",
+                   "entry:",
+                   "  %a0$p = alloca [12 x i8], align 8"]))),
+      check_true("DirectAgg: one store of the array",
+                 has(module_for(abi([agg_arg], sprout_ir.CI64)), "  store [3 x float] %a0$r0, ptr %a0$p, align 8")),
+      check_true("DirectInt: one iN register, a 4-byte slot (the alloc size of i24)",
+                 has(module_for(abi([int_arg], sprout_ir.CI64)), lines([
+                   "define internal i64 @f$cb(i24 %a0$r0) {",
+                   "entry:",
+                   "  %a0$p = alloca [4 x i8], align 8"]))),
+      check_true("DirectInt: one store of the iN", has(module_for(abi([int_arg], sprout_ir.CI64)), "  store i24 %a0$r0, ptr %a0$p, align 8")),
+
+      # ByVal and Indirect: the incoming pointer is the slot, no alloca and no store
+      check_true("ByVal: the define carries byval and align, as a declare would",
+                 has(module_for(abi([byval_arg], sprout_ir.CI64)),
+                     "define internal i64 @f$cb(ptr byval([32 x i8]) align 16 %a0$p) {")),
+      check_false("ByVal: the thunk allocates no slot", has(module_for(abi([byval_arg], sprout_ir.CI64)), "alloca")),
+      check_true("ByVal: the pointer is passed on as an address",
+                 has(module_for(abi([byval_arg], sprout_ir.CI64)), lines([
+                   "  %a0 = ptrtoint ptr %a0$p to i64",
+                   "  %r = call i64 @__sprout_cb$f(i64 %a0)"]))),
+      check_true("Indirect: ptr align n",
+                 has(module_for(abi([indirect_arg], sprout_ir.CI64)),
+                     "define internal i64 @f$cb(ptr align 8 %a0$p) {")),
+      check_false("Indirect: the thunk allocates no slot", has(module_for(abi([indirect_arg], sprout_ir.CI64)), "alloca")),
+
+      # Results
+      check_true("RetDirect: the define returns the coerced type",
+                 has(module_for(abi([sprout_ir.CI64], split_ret)), "define internal { i64, i32 } @f$cb(i64 %a0) {")),
+      check_true("RetDirect: the result slot is an entry-block alloca of the coerced extent",
+                 has(module_for(abi([sprout_ir.CI64], split_ret)), lines([
+                   "entry:",
+                   "  %res$p = alloca [16 x i8], align 8"]))),
+      check_true("RetDirect: the slot is zeroed, its address is the last argument, and the value is loaded after the depth decrement",
+                 has(module_for(abi([sprout_ir.CI64], split_ret)), lines([
+                   "  call void @llvm.memset.p0.i64(ptr align 8 %res$p, i8 0, i64 16, i1 false)",
+                   "  %res = ptrtoint ptr %res$p to i64",
+                   "  %r = call i64 @__sprout_cb$f(i64 %a0, i64 %res)",
+                   "  %d2 = load i64, ptr @sprout_callback_depth",
+                   "  %d3 = sub i64 %d2, 1",
+                   "  store i64 %d3, ptr @sprout_callback_depth",
+                   "  %res$v = load { i64, i32 }, ptr %res$p, align 8",
+                   "  ret { i64, i32 } %res$v",
+                   "}"]))),
+      check_true("an HFA result is a double pair",
+                 has(module_for(abi([sprout_ir.CDouble], hfa_ret)),
+                     "define internal { double, double } @f$cb(double %a0$c) {")),
+      check_true("RetSret: the hidden first parameter is the result slot, the define returns void",
+                 has(module_for(abi([sprout_ir.CI64], sret_ret)),
+                     "define internal void @f$cb(ptr sret([24 x i8]) align 8 %res$p, i64 %a0) {")),
+      check_false("RetSret: no alloca, the caller's buffer is the slot", has(module_for(abi([sprout_ir.CI64], sret_ret)), "alloca")),
+      check_false("RetSret: no zero fill of the caller's buffer", has(module_for(abi([sprout_ir.CI64], sret_ret)), "call void @llvm.memset")),
+      check_true("RetSret: the address is passed, the thunk returns void",
+                 has(module_for(abi([sprout_ir.CI64], sret_ret)), lines([
+                   "  %res = ptrtoint ptr %res$p to i64",
+                   "  %r = call i64 @__sprout_cb$f(i64 %a0, i64 %res)"]))),
+      check_true("RetSret: ret void after the decrement",
+                 has(module_for(abi([sprout_ir.CI64], sret_ret)), lines([
+                   "  store i64 %d3, ptr @sprout_callback_depth",
+                   "  ret void",
+                   "}"]))),
+
+      # Mixed: scalars convert as in stage 1B, positions keep their order
+      check_true("a mix: scalar conversions and struct slots keep the parameter order",
+                 has(module_for(mixed_abi),
+                     "define internal zeroext i8 @f$cb(i32 %a0$c, i64 %a1$r0, i32 %a1$r1, float %a2$c, ptr align 8 %a3$p) {")),
+      check_true("a mix: each scalar widens, each struct is its slot's address, in order",
+                 has(module_for(mixed_abi), lines([
+                   "  %a0 = sext i32 %a0$c to i64",
+                   "  store i64 %a1$r0, ptr %a1$p, align 8",
+                   "  %a1$g1 = getelementptr i8, ptr %a1$p, i64 8",
+                   "  store i32 %a1$r1, ptr %a1$g1, align 8",
+                   "  %a1 = ptrtoint ptr %a1$p to i64",
+                   "  %a2$d = fpext float %a2$c to double",
+                   "  %a2 = bitcast double %a2$d to i64",
+                   "  %a3 = ptrtoint ptr %a3$p to i64",
+                   "  %r = call i64 @__sprout_cb$f(i64 %a0, i64 %a1, i64 %a2, i64 %a3)"]))),
+      check_true("a mix: the scalar result narrows as in stage 1B",
+                 has(module_for(mixed_abi), lines(["  %t$a0 = trunc i64 %r to i8", "  ret i8 %t$a0"]))),
+      check_true("two struct parameters and a struct result: the sret comes first, then the entries in order",
+                 has(module_for(two_structs_abi), lines([
+                   "define internal void @f$cb(ptr sret([24 x i8]) align 8 %res$p, i64 %a0$r0, i64 %a0$r1, ptr byval([32 x i8]) align 16 %a1$p) {",
+                   "entry:",
+                   "  %a0$p = alloca [16 x i8], align 8"]))),
+      check_true("two struct parameters and a struct result: the call passes both slots and the result slot last",
+                 has(module_for(two_structs_abi), "  %r = call i64 @__sprout_cb$f(i64 %a0, i64 %a1, i64 %res)")),
+
+      # Once per module, and a scalar callback is as it was
+      check_eq("one thunk, one inner call, one runtime block", count_of("define internal", module_for(abi([split_arg], sprout_ir.CI64))), 1),
+      check_eq("the runtime declare is written once with a struct thunk",
+               count_of("declare void @sprout_callback_foreign_thread() noreturn", module_for(abi([split_arg], sprout_ir.CI64))), 1),
+      check_true("a scalar thunk calls f directly, with no inner function",
+                 has(module_for(abi([sprout_ir.CInt(32, true)], sprout_ir.CInt(32, true))),
+                     "  %r = call i64 @f(i64 %a0)")),
+
+      # The ABI marker: once, when a struct thunk is the only struct crossing
+      check_eq("a struct thunk alone references the marker once",
+               count_of(marker_line, module_for_target(sysv(), abi([split_arg], sprout_ir.CI64))), 1),
+      check_eq("and its used-global once",
+               count_of("@__sprout_abi_ref = internal global", module_for_target(sysv(), abi([split_arg], sprout_ir.CI64))), 1),
+      check_eq("and its llvm.used once",
+               count_of("@llvm.used = appending global", module_for_target(sysv(), abi([split_arg], sprout_ir.CI64))), 1),
+      check_eq("a struct result alone does too",
+               count_of(marker_line, module_for_target(sysv(), abi([sprout_ir.CI64], sret_ret))), 1),
+      check_eq("a scalar callback with a target has no marker",
+               count_of(marker_line, module_for_target(sysv(), abi([sprout_ir.CI64], sprout_ir.CI64))), 0),
+      check_eq("a struct thunk with no target has no marker (nothing to name)",
+               count_of("@__sprout_abi_ref", module_for(abi([split_arg], sprout_ir.CI64))), 0),
+      check_eq("a struct thunk and a struct extern: the marker once",
+               count_of(marker_line,
+                 ir_lowering.lower_program_for(sysv(),
+                   sprout_ir.IRProgram([taker("f", abi([split_arg], sprout_ir.CI64)), inner_fn(abi([split_arg], sprout_ir.CI64))],
+                                       Nil, Nil, [("probe", abi([split_arg], sprout_ir.CI64))]))), 1),
+      check_eq("two struct thunks: the marker once",
+               count_of(marker_line,
+                 ir_lowering.lower_program_for(sysv(),
+                   sprout_ir.IRProgram([taker("f", abi([split_arg], sprout_ir.CI64)), inner_fn(abi([split_arg], sprout_ir.CI64)),
+                                        taker("g", abi([split12], sprout_ir.CI64))],
+                                       Nil, Nil, Nil))), 1),
+
+      # Clang accepts each
+      check_true("split struct thunk is accepted by clang", split_ok),
+      check_true("split i64/i32 thunk is accepted by clang", split12_ok),
+      check_true("DirectAgg thunk is accepted by clang", agg_ok),
+      check_true("DirectInt thunk is accepted by clang", int_ok),
+      check_true("ByVal thunk is accepted by clang", byval_ok),
+      check_true("Indirect thunk is accepted by clang", indirect_ok),
+      check_true("RetDirect struct thunk is accepted by clang", ret_split_ok),
+      check_true("RetDirect HFA thunk is accepted by clang", ret_hfa_ok),
+      check_true("RetSret thunk is accepted by clang", ret_sret_ok),
+      check_true("mixed thunk is accepted by clang", mixed_ok),
+      check_true("two struct parameters and a struct result is accepted by clang", two_ok)
+    ])

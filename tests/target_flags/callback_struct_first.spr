@@ -1,0 +1,13 @@
+module main
+
+import stdlib.foreign (c_callback, ptr_to_int)
+
+# A struct callback with two struct positions: with no usable target the error names the first, a
+# parameter before the result, and the function without its module.
+extern type V2 = (x: Int, y: Int)
+extern type W1 = (z: Int)
+
+fn on_w(w: W1, v: V2) -> V2 = v
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(ptr_to_int(c_callback(on_w))))

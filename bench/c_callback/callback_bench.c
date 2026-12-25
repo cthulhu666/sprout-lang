@@ -1,6 +1,7 @@
-/* The C half of callback_bench.spr: a deterministic I32 array, `qsort` with either comparator, and the
- * clock. The C comparator is in this translation unit but reached through qsort's function pointer, as
- * the Sprout thunk is, so both paths pay the same indirect call. */
+/* The C half of callback_bench.spr: a deterministic I32 array, `qsort` with either comparator, a loop that
+ * calls a callback taking a `{ptr, size_t}` struct, and the clock. The C comparator is in this
+ * translation unit but reached through qsort's function pointer, as the Sprout thunk is, so both paths
+ * pay the same indirect call. */
 #include <stdlib.h>
 #include <time.h>
 
@@ -52,4 +53,31 @@ long long bench_count(long long n) {
   qsort(p, (size_t)n, sizeof(int), cmp_counting);
   free(p);
   return compares;
+}
+
+/* The struct callback: a `{ptr, size_t}` view by value (two registers on every supported ABI) and an
+ * `int` result, called n times in a loop. The C function does the work the Sprout one does: it reads the
+ * length and the first byte. Returns microseconds, or -1 if the sum is wrong. */
+typedef struct { const unsigned char* data; size_t length; } view_t;
+typedef int (*view_fn)(view_t);
+
+static int view_c(view_t v) { return (int)v.length + (int)v.data[0]; }
+
+const void* bench_c_view(void) { return (const void*)view_c; }
+
+long long bench_view_calls(const void* cb, long long n) {
+  static const unsigned char bytes[8] = {3, 1, 4, 1, 5, 9, 2, 6};
+  view_fn f = (view_fn)cb;
+  long long sum = 0;
+  struct timespec t0, t1;
+  clock_gettime(CLOCK_MONOTONIC, &t0);
+  for (long long i = 0; i < n; i++) {
+    view_t v = {bytes, (size_t)(i & 7)};
+    sum += f(v);
+  }
+  clock_gettime(CLOCK_MONOTONIC, &t1);
+  long long want = 0;
+  for (long long i = 0; i < n; i++) want += (i & 7) + 3;
+  if (sum != want) return -1;
+  return (t1.tv_sec - t0.tv_sec) * 1000000LL + (t1.tv_nsec - t0.tv_nsec) / 1000;
 }

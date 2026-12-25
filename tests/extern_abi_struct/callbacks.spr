@@ -1,0 +1,330 @@
+module main
+
+import stdlib.foreign (Ptr, Mut, Const, U8, U16, U32, F32, c_callback, ptr_to_int)
+
+# Callee-side fixture of the extern ABI gate (docs/c-callbacks-v0.md §7.2, §8): the same structs and
+# prototypes as shapes.c, each as a Sprout function that takes a `c_callback` pointer. The thunk of each
+# is compared with the `define` clang writes in shapes.c for the same name
+# (`scripts/check_extern_abi.sh --callbacks`). Generated from shapes.spr: each `extern fn` becomes a
+# function of the same name, signature and a body that is never run. Edit it with shapes.spr and shapes.c.
+
+extern type Sz1 = (a: U8)
+extern type Sz2 = (a: U8, b: U8)
+extern type Sz3 = (a: U8, b: U8, c: U8)
+extern type Sz4 = (a: U8, b: U8, c: U8, d: U8)
+extern type Sz5 = (a: U8, b: U8, c: U8, d: U8, e: U8)
+extern type Sz6 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8)
+extern type Sz7 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8)
+extern type Sz8 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8)
+extern type Sz9 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8)
+extern type Sz10 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8)
+extern type Sz11 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8)
+extern type Sz12 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8)
+extern type Sz13 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8)
+extern type Sz14 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8)
+extern type Sz15 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8)
+extern type Sz16 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8)
+extern type Sz17 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8)
+extern type Sz18 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8)
+extern type Sz19 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8)
+extern type Sz20 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8)
+extern type Sz21 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8)
+extern type Sz22 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8, v: U8)
+extern type Sz23 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8, v: U8, w: U8)
+extern type Sz24 = (a: U8, b: U8, c: U8, d: U8, e: U8, f: U8, g: U8, h: U8, i: U8, j: U8, k: U8, l: U8, m: U8, n: U8, o: U8, p: U8, q: U8, r: U8, s: U8, t: U8, u: U8, v: U8, w: U8, x: U8)
+extern type Al1 = (a: U8)
+extern type Al2 = (a: U16)
+extern type Al4 = (a: U32)
+extern type Al8 = (a: Int)
+extern type Al16 = (a: Int, b: Int)
+extern type Al24 = (a: Int, b: Int, c: Int)
+extern type H3 = (a: U16, b: U16, c: U16)
+extern type W3 = (a: U32, b: U32, c: U32)
+extern type W4 = (a: U32, b: U32, c: U32, d: U32)
+extern type W5 = (a: U32, b: U32, c: U32, d: U32, e: U32)
+extern type W6 = (a: U32, b: U32, c: U32, d: U32, e: U32, f: U32)
+extern type Mix6 = (a: U32, b: U16)
+extern type Mix12 = (a: Int, b: U32)
+extern type F1 = (a: F32)
+extern type D1 = (a: Double)
+extern type F2 = (a: F32, b: F32)
+extern type D2 = (a: Double, b: Double)
+extern type F3 = (a: F32, b: F32, c: F32)
+extern type D3 = (a: Double, b: Double, c: Double)
+extern type F4 = (a: F32, b: F32, c: F32, d: F32)
+extern type D4 = (a: Double, b: Double, c: Double, d: Double)
+extern type F5 = (a: F32, b: F32, c: F32, d: F32, e: F32)
+extern type D5 = (a: Double, b: Double, c: Double, d: Double, e: Double)
+extern type FI = (a: F32, b: U32)
+extern type IF = (a: U32, b: F32)
+extern type DI = (a: Double, b: Int)
+extern type ID = (a: Int, b: Double)
+extern type ID4 = (a: U32, b: Double)
+extern type FFI = (a: F32, b: F32, c: U32)
+extern type FD = (a: F32, b: Double)
+extern type DF = (a: Double, b: F32)
+extern type FFD = (a: F32, b: F32, c: Double)
+extern type DFF = (a: Double, b: F32, c: F32)
+extern type FIFI = (a: F32, b: U32, c: F32, d: U32)
+extern type FFFI = (a: F32, b: F32, c: F32, d: U32)
+extern type PF = (a: Ptr Mut Unit, b: F32)
+extern type FP = (a: F32, b: Ptr Mut Unit)
+extern type DP = (a: Double, b: Ptr Mut Unit)
+extern type PD = (a: Ptr Mut Unit, b: Double)
+extern type NestF = (a: F2, b: F2)
+extern type NestF3 = (a: F2, b: F1)
+extern type NestFI = (a: F2, b: U32)
+extern type NestI = (a: Al8, b: Al4)
+extern type NestD = (a: D2, b: Double)
+extern type NestM = (a: FI, b: Double)
+extern type NestP = (a: Al4, b: Al4)
+extern type NestDeep = (a: NestF, b: D1)
+extern type P1 = (a: Ptr Mut Unit)
+extern type P2 = (a: Ptr Mut Unit, b: Ptr Mut Unit)
+extern type PI = (a: Ptr Mut Unit, b: Int)
+extern type StringView = (data: Ptr Const U8, length: Int)
+extern type Future = (id: Int)
+extern type CallbackInfo = (next: Ptr Const Unit, mode: U32, callback: Ptr Mut Unit, userdata1: Ptr Mut Unit, userdata2: Ptr Mut Unit)
+
+fn p_Sz1(s: Sz1) -> Int = 0
+fn r_Sz1(x: Int) -> Sz1 = panic("probe")
+fn p_Sz2(s: Sz2) -> Int = 0
+fn r_Sz2(x: Int) -> Sz2 = panic("probe")
+fn p_Sz3(s: Sz3) -> Int = 0
+fn r_Sz3(x: Int) -> Sz3 = panic("probe")
+fn p_Sz4(s: Sz4) -> Int = 0
+fn r_Sz4(x: Int) -> Sz4 = panic("probe")
+fn p_Sz5(s: Sz5) -> Int = 0
+fn r_Sz5(x: Int) -> Sz5 = panic("probe")
+fn p_Sz6(s: Sz6) -> Int = 0
+fn r_Sz6(x: Int) -> Sz6 = panic("probe")
+fn p_Sz7(s: Sz7) -> Int = 0
+fn r_Sz7(x: Int) -> Sz7 = panic("probe")
+fn p_Sz8(s: Sz8) -> Int = 0
+fn r_Sz8(x: Int) -> Sz8 = panic("probe")
+fn p_Sz9(s: Sz9) -> Int = 0
+fn r_Sz9(x: Int) -> Sz9 = panic("probe")
+fn p_Sz10(s: Sz10) -> Int = 0
+fn r_Sz10(x: Int) -> Sz10 = panic("probe")
+fn p_Sz11(s: Sz11) -> Int = 0
+fn r_Sz11(x: Int) -> Sz11 = panic("probe")
+fn p_Sz12(s: Sz12) -> Int = 0
+fn r_Sz12(x: Int) -> Sz12 = panic("probe")
+fn p_Sz13(s: Sz13) -> Int = 0
+fn r_Sz13(x: Int) -> Sz13 = panic("probe")
+fn p_Sz14(s: Sz14) -> Int = 0
+fn r_Sz14(x: Int) -> Sz14 = panic("probe")
+fn p_Sz15(s: Sz15) -> Int = 0
+fn r_Sz15(x: Int) -> Sz15 = panic("probe")
+fn p_Sz16(s: Sz16) -> Int = 0
+fn r_Sz16(x: Int) -> Sz16 = panic("probe")
+fn p_Sz17(s: Sz17) -> Int = 0
+fn r_Sz17(x: Int) -> Sz17 = panic("probe")
+fn p_Sz18(s: Sz18) -> Int = 0
+fn r_Sz18(x: Int) -> Sz18 = panic("probe")
+fn p_Sz19(s: Sz19) -> Int = 0
+fn r_Sz19(x: Int) -> Sz19 = panic("probe")
+fn p_Sz20(s: Sz20) -> Int = 0
+fn r_Sz20(x: Int) -> Sz20 = panic("probe")
+fn p_Sz21(s: Sz21) -> Int = 0
+fn r_Sz21(x: Int) -> Sz21 = panic("probe")
+fn p_Sz22(s: Sz22) -> Int = 0
+fn r_Sz22(x: Int) -> Sz22 = panic("probe")
+fn p_Sz23(s: Sz23) -> Int = 0
+fn r_Sz23(x: Int) -> Sz23 = panic("probe")
+fn p_Sz24(s: Sz24) -> Int = 0
+fn r_Sz24(x: Int) -> Sz24 = panic("probe")
+fn p_Al1(s: Al1) -> Int = 0
+fn r_Al1(x: Int) -> Al1 = panic("probe")
+fn p_Al2(s: Al2) -> Int = 0
+fn r_Al2(x: Int) -> Al2 = panic("probe")
+fn p_Al4(s: Al4) -> Int = 0
+fn r_Al4(x: Int) -> Al4 = panic("probe")
+fn p_Al8(s: Al8) -> Int = 0
+fn r_Al8(x: Int) -> Al8 = panic("probe")
+fn p_Al16(s: Al16) -> Int = 0
+fn r_Al16(x: Int) -> Al16 = panic("probe")
+fn p_Al24(s: Al24) -> Int = 0
+fn r_Al24(x: Int) -> Al24 = panic("probe")
+fn p_H3(s: H3) -> Int = 0
+fn r_H3(x: Int) -> H3 = panic("probe")
+fn p_W3(s: W3) -> Int = 0
+fn r_W3(x: Int) -> W3 = panic("probe")
+fn p_W4(s: W4) -> Int = 0
+fn r_W4(x: Int) -> W4 = panic("probe")
+fn p_W5(s: W5) -> Int = 0
+fn r_W5(x: Int) -> W5 = panic("probe")
+fn p_W6(s: W6) -> Int = 0
+fn r_W6(x: Int) -> W6 = panic("probe")
+fn p_Mix6(s: Mix6) -> Int = 0
+fn r_Mix6(x: Int) -> Mix6 = panic("probe")
+fn p_Mix12(s: Mix12) -> Int = 0
+fn r_Mix12(x: Int) -> Mix12 = panic("probe")
+fn p_F1(s: F1) -> Int = 0
+fn r_F1(x: Int) -> F1 = panic("probe")
+fn p_D1(s: D1) -> Int = 0
+fn r_D1(x: Int) -> D1 = panic("probe")
+fn p_F2(s: F2) -> Int = 0
+fn r_F2(x: Int) -> F2 = panic("probe")
+fn p_D2(s: D2) -> Int = 0
+fn r_D2(x: Int) -> D2 = panic("probe")
+fn p_F3(s: F3) -> Int = 0
+fn r_F3(x: Int) -> F3 = panic("probe")
+fn p_D3(s: D3) -> Int = 0
+fn r_D3(x: Int) -> D3 = panic("probe")
+fn p_F4(s: F4) -> Int = 0
+fn r_F4(x: Int) -> F4 = panic("probe")
+fn p_D4(s: D4) -> Int = 0
+fn r_D4(x: Int) -> D4 = panic("probe")
+fn p_F5(s: F5) -> Int = 0
+fn r_F5(x: Int) -> F5 = panic("probe")
+fn p_D5(s: D5) -> Int = 0
+fn r_D5(x: Int) -> D5 = panic("probe")
+fn p_FI(s: FI) -> Int = 0
+fn r_FI(x: Int) -> FI = panic("probe")
+fn p_IF(s: IF) -> Int = 0
+fn r_IF(x: Int) -> IF = panic("probe")
+fn p_DI(s: DI) -> Int = 0
+fn r_DI(x: Int) -> DI = panic("probe")
+fn p_ID(s: ID) -> Int = 0
+fn r_ID(x: Int) -> ID = panic("probe")
+fn p_ID4(s: ID4) -> Int = 0
+fn r_ID4(x: Int) -> ID4 = panic("probe")
+fn p_FFI(s: FFI) -> Int = 0
+fn r_FFI(x: Int) -> FFI = panic("probe")
+fn p_FD(s: FD) -> Int = 0
+fn r_FD(x: Int) -> FD = panic("probe")
+fn p_DF(s: DF) -> Int = 0
+fn r_DF(x: Int) -> DF = panic("probe")
+fn p_FFD(s: FFD) -> Int = 0
+fn r_FFD(x: Int) -> FFD = panic("probe")
+fn p_DFF(s: DFF) -> Int = 0
+fn r_DFF(x: Int) -> DFF = panic("probe")
+fn p_FIFI(s: FIFI) -> Int = 0
+fn r_FIFI(x: Int) -> FIFI = panic("probe")
+fn p_FFFI(s: FFFI) -> Int = 0
+fn r_FFFI(x: Int) -> FFFI = panic("probe")
+fn p_PF(s: PF) -> Int = 0
+fn r_PF(x: Int) -> PF = panic("probe")
+fn p_FP(s: FP) -> Int = 0
+fn r_FP(x: Int) -> FP = panic("probe")
+fn p_DP(s: DP) -> Int = 0
+fn r_DP(x: Int) -> DP = panic("probe")
+fn p_PD(s: PD) -> Int = 0
+fn r_PD(x: Int) -> PD = panic("probe")
+fn p_NestF(s: NestF) -> Int = 0
+fn r_NestF(x: Int) -> NestF = panic("probe")
+fn p_NestF3(s: NestF3) -> Int = 0
+fn r_NestF3(x: Int) -> NestF3 = panic("probe")
+fn p_NestFI(s: NestFI) -> Int = 0
+fn r_NestFI(x: Int) -> NestFI = panic("probe")
+fn p_NestI(s: NestI) -> Int = 0
+fn r_NestI(x: Int) -> NestI = panic("probe")
+fn p_NestD(s: NestD) -> Int = 0
+fn r_NestD(x: Int) -> NestD = panic("probe")
+fn p_NestM(s: NestM) -> Int = 0
+fn r_NestM(x: Int) -> NestM = panic("probe")
+fn p_NestP(s: NestP) -> Int = 0
+fn r_NestP(x: Int) -> NestP = panic("probe")
+fn p_NestDeep(s: NestDeep) -> Int = 0
+fn r_NestDeep(x: Int) -> NestDeep = panic("probe")
+fn p_P1(s: P1) -> Int = 0
+fn r_P1(x: Int) -> P1 = panic("probe")
+fn p_P2(s: P2) -> Int = 0
+fn r_P2(x: Int) -> P2 = panic("probe")
+fn p_PI(s: PI) -> Int = 0
+fn r_PI(x: Int) -> PI = panic("probe")
+fn p_StringView(s: StringView) -> Int = 0
+fn r_StringView(x: Int) -> StringView = panic("probe")
+fn p_Future(s: Future) -> Int = 0
+fn r_Future(x: Int) -> Future = panic("probe")
+fn p_CallbackInfo(s: CallbackInfo) -> Int = 0
+fn r_CallbackInfo(x: Int) -> CallbackInfo = panic("probe")
+fn ex_six_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al8) -> Int = 0
+fn ex_six_ints_then_4(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al4) -> Int = 0
+fn ex_six_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al16) -> Int = 0
+fn ex_five_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al16) -> Int = 0
+fn ex_five_ints_16_then_int(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al16, t: Int) -> Int = 0
+fn ex_five_ints_then_16_sv(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: StringView) -> Int = 0
+fn ex_seven_dbl_then_D2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: D2) -> Int = 0
+fn ex_seven_dbl_then_D1(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: D1) -> Int = 0
+fn ex_seven_dbl_D2_then_dbl(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: D2, e: Double) -> Int = 0
+fn ex_eight_dbl_then_D1(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D1) -> Int = 0
+fn ex_eight_dbl_then_D2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D2) -> Int = 0
+fn ex_seven_dbl_then_F2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: F2) -> Int = 0
+fn ex_seven_dbl_then_F3(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: F3) -> Int = 0
+fn ex_seven_dbl_then_FI(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: FI) -> Int = 0
+fn ex_seven_dbl_then_DI(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: DI) -> Int = 0
+fn ex_six_dbl_then_D2_D2(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, s: D2, t: D2) -> Int = 0
+fn ex_sret_six_ints(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int) -> Al24 = panic("probe")
+fn ex_sret_five_ints(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int) -> Al24 = panic("probe")
+fn ex_sret_five_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al8) -> Al24 = panic("probe")
+fn ex_sret_five_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: Al16) -> Al24 = panic("probe")
+fn ex_ret16_six_ints(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int) -> Al16 = panic("probe")
+fn ex_ret16_six_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Al8) -> Al16 = panic("probe")
+fn ex_seven_ints_then_16(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, s: Al16) -> Int = 0
+fn ex_seven_ints_then_16_then_int(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, s: Al16, t: Int) -> Int = 0
+fn ex_eight_ints_then_8(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, i7: Int, s: Al8) -> Int = 0
+fn ex_eight_ints_then_24(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, i7: Int, s: Al24) -> Int = 0
+fn ex_seven_ints_then_24(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, i6: Int, s: Al24) -> Int = 0
+fn ex_float_then_F2(x: F32, s: F2) -> Int = 0
+fn ex_float_then_FI(x: F32, s: FI) -> Int = 0
+fn ex_int_then_FI_then_D1(x: Int, s: FI, t: D1) -> Int = 0
+fn ex_six_ints_then_FI_FI(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: FI, t: FI) -> Int = 0
+fn ex_five_ints_then_DI(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: DI) -> Int = 0
+fn ex_two_structs(s: StringView, t: Future, u: F2) -> Int = 0
+fn ex_struct_then_ints(s: W3, i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int) -> Int = 0
+fn ex_ret_FI_with_ptr(p: Ptr Mut Unit, s: FI) -> FI = panic("probe")
+fn ex_ret_StringView_with_info(p: Ptr Mut Unit, i: CallbackInfo) -> StringView = panic("probe")
+fn ex_narrow_then_Sz3(a: U32, b: U32, s: Sz3) -> Int = 0
+fn ex_float_scalar_ret_F2(x: Double) -> F2 = panic("probe")
+fn ex_six_ints_then_P1(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: P1) -> Int = 0
+fn ex_six_ints_then_P2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: P2) -> Int = 0
+fn ex_six_ints_then_F2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: F2) -> Int = 0
+fn ex_six_ints_then_Sz3(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Sz3) -> Int = 0
+fn ex_six_ints_then_Sz8b(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: Sz8) -> Int = 0
+fn ex_six_ints_then_FI(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, s: FI) -> Int = 0
+fn ex_five_ints_then_P2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, s: P2) -> Int = 0
+fn ex_six_ints_eight_dbl_then_F2(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: F2) -> Int = 0
+fn ex_six_ints_eight_dbl_then_F3(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: F3) -> Int = 0
+fn ex_six_ints_eight_dbl_then_D1(i0: Int, i1: Int, i2: Int, i3: Int, i4: Int, i5: Int, d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D1) -> Int = 0
+fn ex_eight_dbl_then_D1_then_int(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, d7: Double, s: D1, t: Int) -> Int = 0
+fn ex_seven_dbl_then_F1(d0: Double, d1: Double, d2: Double, d3: Double, d4: Double, d5: Double, d6: Double, s: F1) -> Int = 0
+fn ex_void_result(s: StringView) -> Unit = ()
+fn ex_void_Sz24(s: Al24) -> Unit = ()
+
+fn use_0() -> Int =
+  ptr_to_int(c_callback(p_Sz1)) + ptr_to_int(c_callback(r_Sz1)) + ptr_to_int(c_callback(p_Sz2)) + ptr_to_int(c_callback(r_Sz2)) + ptr_to_int(c_callback(p_Sz3)) + ptr_to_int(c_callback(r_Sz3)) + ptr_to_int(c_callback(p_Sz4)) + ptr_to_int(c_callback(r_Sz4)) + ptr_to_int(c_callback(p_Sz5)) + ptr_to_int(c_callback(r_Sz5)) + ptr_to_int(c_callback(p_Sz6)) + ptr_to_int(c_callback(r_Sz6)) + ptr_to_int(c_callback(p_Sz7)) + ptr_to_int(c_callback(r_Sz7)) + ptr_to_int(c_callback(p_Sz8)) + ptr_to_int(c_callback(r_Sz8)) + ptr_to_int(c_callback(p_Sz9)) + ptr_to_int(c_callback(r_Sz9)) + ptr_to_int(c_callback(p_Sz10)) + ptr_to_int(c_callback(r_Sz10))
+
+fn use_1() -> Int =
+  ptr_to_int(c_callback(p_Sz11)) + ptr_to_int(c_callback(r_Sz11)) + ptr_to_int(c_callback(p_Sz12)) + ptr_to_int(c_callback(r_Sz12)) + ptr_to_int(c_callback(p_Sz13)) + ptr_to_int(c_callback(r_Sz13)) + ptr_to_int(c_callback(p_Sz14)) + ptr_to_int(c_callback(r_Sz14)) + ptr_to_int(c_callback(p_Sz15)) + ptr_to_int(c_callback(r_Sz15)) + ptr_to_int(c_callback(p_Sz16)) + ptr_to_int(c_callback(r_Sz16)) + ptr_to_int(c_callback(p_Sz17)) + ptr_to_int(c_callback(r_Sz17)) + ptr_to_int(c_callback(p_Sz18)) + ptr_to_int(c_callback(r_Sz18)) + ptr_to_int(c_callback(p_Sz19)) + ptr_to_int(c_callback(r_Sz19)) + ptr_to_int(c_callback(p_Sz20)) + ptr_to_int(c_callback(r_Sz20))
+
+fn use_2() -> Int =
+  ptr_to_int(c_callback(p_Sz21)) + ptr_to_int(c_callback(r_Sz21)) + ptr_to_int(c_callback(p_Sz22)) + ptr_to_int(c_callback(r_Sz22)) + ptr_to_int(c_callback(p_Sz23)) + ptr_to_int(c_callback(r_Sz23)) + ptr_to_int(c_callback(p_Sz24)) + ptr_to_int(c_callback(r_Sz24)) + ptr_to_int(c_callback(p_Al1)) + ptr_to_int(c_callback(r_Al1)) + ptr_to_int(c_callback(p_Al2)) + ptr_to_int(c_callback(r_Al2)) + ptr_to_int(c_callback(p_Al4)) + ptr_to_int(c_callback(r_Al4)) + ptr_to_int(c_callback(p_Al8)) + ptr_to_int(c_callback(r_Al8)) + ptr_to_int(c_callback(p_Al16)) + ptr_to_int(c_callback(r_Al16)) + ptr_to_int(c_callback(p_Al24)) + ptr_to_int(c_callback(r_Al24))
+
+fn use_3() -> Int =
+  ptr_to_int(c_callback(p_H3)) + ptr_to_int(c_callback(r_H3)) + ptr_to_int(c_callback(p_W3)) + ptr_to_int(c_callback(r_W3)) + ptr_to_int(c_callback(p_W4)) + ptr_to_int(c_callback(r_W4)) + ptr_to_int(c_callback(p_W5)) + ptr_to_int(c_callback(r_W5)) + ptr_to_int(c_callback(p_W6)) + ptr_to_int(c_callback(r_W6)) + ptr_to_int(c_callback(p_Mix6)) + ptr_to_int(c_callback(r_Mix6)) + ptr_to_int(c_callback(p_Mix12)) + ptr_to_int(c_callback(r_Mix12)) + ptr_to_int(c_callback(p_F1)) + ptr_to_int(c_callback(r_F1)) + ptr_to_int(c_callback(p_D1)) + ptr_to_int(c_callback(r_D1)) + ptr_to_int(c_callback(p_F2)) + ptr_to_int(c_callback(r_F2))
+
+fn use_4() -> Int =
+  ptr_to_int(c_callback(p_D2)) + ptr_to_int(c_callback(r_D2)) + ptr_to_int(c_callback(p_F3)) + ptr_to_int(c_callback(r_F3)) + ptr_to_int(c_callback(p_D3)) + ptr_to_int(c_callback(r_D3)) + ptr_to_int(c_callback(p_F4)) + ptr_to_int(c_callback(r_F4)) + ptr_to_int(c_callback(p_D4)) + ptr_to_int(c_callback(r_D4)) + ptr_to_int(c_callback(p_F5)) + ptr_to_int(c_callback(r_F5)) + ptr_to_int(c_callback(p_D5)) + ptr_to_int(c_callback(r_D5)) + ptr_to_int(c_callback(p_FI)) + ptr_to_int(c_callback(r_FI)) + ptr_to_int(c_callback(p_IF)) + ptr_to_int(c_callback(r_IF)) + ptr_to_int(c_callback(p_DI)) + ptr_to_int(c_callback(r_DI))
+
+fn use_5() -> Int =
+  ptr_to_int(c_callback(p_ID)) + ptr_to_int(c_callback(r_ID)) + ptr_to_int(c_callback(p_ID4)) + ptr_to_int(c_callback(r_ID4)) + ptr_to_int(c_callback(p_FFI)) + ptr_to_int(c_callback(r_FFI)) + ptr_to_int(c_callback(p_FD)) + ptr_to_int(c_callback(r_FD)) + ptr_to_int(c_callback(p_DF)) + ptr_to_int(c_callback(r_DF)) + ptr_to_int(c_callback(p_FFD)) + ptr_to_int(c_callback(r_FFD)) + ptr_to_int(c_callback(p_DFF)) + ptr_to_int(c_callback(r_DFF)) + ptr_to_int(c_callback(p_FIFI)) + ptr_to_int(c_callback(r_FIFI)) + ptr_to_int(c_callback(p_FFFI)) + ptr_to_int(c_callback(r_FFFI)) + ptr_to_int(c_callback(p_PF)) + ptr_to_int(c_callback(r_PF))
+
+fn use_6() -> Int =
+  ptr_to_int(c_callback(p_FP)) + ptr_to_int(c_callback(r_FP)) + ptr_to_int(c_callback(p_DP)) + ptr_to_int(c_callback(r_DP)) + ptr_to_int(c_callback(p_PD)) + ptr_to_int(c_callback(r_PD)) + ptr_to_int(c_callback(p_NestF)) + ptr_to_int(c_callback(r_NestF)) + ptr_to_int(c_callback(p_NestF3)) + ptr_to_int(c_callback(r_NestF3)) + ptr_to_int(c_callback(p_NestFI)) + ptr_to_int(c_callback(r_NestFI)) + ptr_to_int(c_callback(p_NestI)) + ptr_to_int(c_callback(r_NestI)) + ptr_to_int(c_callback(p_NestD)) + ptr_to_int(c_callback(r_NestD)) + ptr_to_int(c_callback(p_NestM)) + ptr_to_int(c_callback(r_NestM)) + ptr_to_int(c_callback(p_NestP)) + ptr_to_int(c_callback(r_NestP))
+
+fn use_7() -> Int =
+  ptr_to_int(c_callback(p_NestDeep)) + ptr_to_int(c_callback(r_NestDeep)) + ptr_to_int(c_callback(p_P1)) + ptr_to_int(c_callback(r_P1)) + ptr_to_int(c_callback(p_P2)) + ptr_to_int(c_callback(r_P2)) + ptr_to_int(c_callback(p_PI)) + ptr_to_int(c_callback(r_PI)) + ptr_to_int(c_callback(p_StringView)) + ptr_to_int(c_callback(r_StringView)) + ptr_to_int(c_callback(p_Future)) + ptr_to_int(c_callback(r_Future)) + ptr_to_int(c_callback(p_CallbackInfo)) + ptr_to_int(c_callback(r_CallbackInfo)) + ptr_to_int(c_callback(ex_six_ints_then_8)) + ptr_to_int(c_callback(ex_six_ints_then_4)) + ptr_to_int(c_callback(ex_six_ints_then_16)) + ptr_to_int(c_callback(ex_five_ints_then_16)) + ptr_to_int(c_callback(ex_five_ints_16_then_int)) + ptr_to_int(c_callback(ex_five_ints_then_16_sv))
+
+fn use_8() -> Int =
+  ptr_to_int(c_callback(ex_seven_dbl_then_D2)) + ptr_to_int(c_callback(ex_seven_dbl_then_D1)) + ptr_to_int(c_callback(ex_seven_dbl_D2_then_dbl)) + ptr_to_int(c_callback(ex_eight_dbl_then_D1)) + ptr_to_int(c_callback(ex_eight_dbl_then_D2)) + ptr_to_int(c_callback(ex_seven_dbl_then_F2)) + ptr_to_int(c_callback(ex_seven_dbl_then_F3)) + ptr_to_int(c_callback(ex_seven_dbl_then_FI)) + ptr_to_int(c_callback(ex_seven_dbl_then_DI)) + ptr_to_int(c_callback(ex_six_dbl_then_D2_D2)) + ptr_to_int(c_callback(ex_sret_six_ints)) + ptr_to_int(c_callback(ex_sret_five_ints)) + ptr_to_int(c_callback(ex_sret_five_ints_then_8)) + ptr_to_int(c_callback(ex_sret_five_ints_then_16)) + ptr_to_int(c_callback(ex_ret16_six_ints)) + ptr_to_int(c_callback(ex_ret16_six_ints_then_8)) + ptr_to_int(c_callback(ex_seven_ints_then_16)) + ptr_to_int(c_callback(ex_seven_ints_then_16_then_int)) + ptr_to_int(c_callback(ex_eight_ints_then_8)) + ptr_to_int(c_callback(ex_eight_ints_then_24))
+
+fn use_9() -> Int =
+  ptr_to_int(c_callback(ex_seven_ints_then_24)) + ptr_to_int(c_callback(ex_float_then_F2)) + ptr_to_int(c_callback(ex_float_then_FI)) + ptr_to_int(c_callback(ex_int_then_FI_then_D1)) + ptr_to_int(c_callback(ex_six_ints_then_FI_FI)) + ptr_to_int(c_callback(ex_five_ints_then_DI)) + ptr_to_int(c_callback(ex_two_structs)) + ptr_to_int(c_callback(ex_struct_then_ints)) + ptr_to_int(c_callback(ex_ret_FI_with_ptr)) + ptr_to_int(c_callback(ex_ret_StringView_with_info)) + ptr_to_int(c_callback(ex_narrow_then_Sz3)) + ptr_to_int(c_callback(ex_float_scalar_ret_F2)) + ptr_to_int(c_callback(ex_six_ints_then_P1)) + ptr_to_int(c_callback(ex_six_ints_then_P2)) + ptr_to_int(c_callback(ex_six_ints_then_F2)) + ptr_to_int(c_callback(ex_six_ints_then_Sz3)) + ptr_to_int(c_callback(ex_six_ints_then_Sz8b)) + ptr_to_int(c_callback(ex_six_ints_then_FI)) + ptr_to_int(c_callback(ex_five_ints_then_P2)) + ptr_to_int(c_callback(ex_six_ints_eight_dbl_then_F2))
+
+fn use_10() -> Int =
+  ptr_to_int(c_callback(ex_six_ints_eight_dbl_then_F3)) + ptr_to_int(c_callback(ex_six_ints_eight_dbl_then_D1)) + ptr_to_int(c_callback(ex_eight_dbl_then_D1_then_int)) + ptr_to_int(c_callback(ex_seven_dbl_then_F1)) + ptr_to_int(c_callback(ex_void_result)) + ptr_to_int(c_callback(ex_void_Sz24))
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(use_0() + use_1() + use_2() + use_3() + use_4() + use_5() + use_6() + use_7() + use_8() + use_9() + use_10()))

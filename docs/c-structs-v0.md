@@ -49,7 +49,8 @@ Non-goals (v0):
 - Variadic C functions (they differ again on Apple arm64 and Windows arm64).
 - Parsing C headers (bindgen, cgo). Declarations are written by hand, and a declaration that
   disagrees with the real header is not caught in v0 (§10).
-- Structs in callbacks (C calling Sprout, #926). The classifier is reused there.
+- ~~Structs in callbacks (C calling Sprout, #926).~~ Built, with the same classifier:
+  [c-callbacks-v0.md](c-callbacks-v0.md) §7.2.
 - Executing the Windows lowerings: nothing builds the runtime for Windows yet
   (compiler-internals.md §CPR extern ABI). They are checked against clang's text only.
 - The CPR width-2 path (`IRCallUnboxed2`) and its Windows x64 gap stay as they are.

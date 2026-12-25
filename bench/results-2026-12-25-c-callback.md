@@ -24,3 +24,27 @@ checked.
   add and store of the depth counter on each side of the call, and the `i32` conversions of the
   parameters and result. The comparator allocates nothing, so there is no GC work in the number.
 - A callback that allocates pays what any Sprout function pays; that is not in this measurement.
+
+## Struct parameter (stage 1C)
+
+The same script, on stage 1C: a callback taking `{ptr, size_t}` by value and returning an `I32`
+(`view_len`: it reads the first byte through the pointer and returns the length plus that byte),
+called 5 x 10^7 times from a C loop, against the same function in C (`view_c`) behind the same
+pointer. Seven runs per path, order rotated per round. Two full runs on a loaded machine (load
+average 9 and 17), same hardware as above:
+
+| path | min ns/call | median ns/call |
+|---|---:|---:|
+| view_c | 0.84 / 0.89 | 0.93 / 1.10 |
+| view_sprout | 9.80 / 13.62 | 20.49 / 15.77 |
+
+The qsort comparator in the same two runs: 5.43 / 5.52 ns minimum, 6.24 / 6.12 median (C: 3.76 / 3.85
+and 4.14 / 4.48), so the scalar path is unchanged within the noise.
+
+- The struct callback costs about 9 to 13 ns more per call than the C one. What it adds over a scalar
+  callback: the slot and the stores of its registers, and in the inner function one record
+  allocation per struct parameter (`sprout_alloc_obj`) with its GC root across the call. How the
+  cost splits among them was not profiled. The C function is a few instructions behind the same
+  pointer, so the ratio is large (10x to 22x); the absolute number is what matters.
+- The medians sit above the minima in both runs; the machine was loaded, and the run with the higher
+  load has the wider gap. The minimum is the better guide to the cost; the median bounds it.

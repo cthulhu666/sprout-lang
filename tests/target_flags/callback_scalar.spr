@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (I32, c_callback, ptr_to_int)
+
+# A scalar callback needs no target and no ABI marker, though the program declares an extern type.
+extern type V2 = (x: Int, y: Int)
+
+fn on_i32(a: I32, b: Int) -> Int = b
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(ptr_to_int(c_callback(on_i32))))

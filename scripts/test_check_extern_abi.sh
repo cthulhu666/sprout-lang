@@ -2,7 +2,8 @@
 # check_extern_abi.sh against tests/extern_abi_gate/. Each <name>.ll is run with <name>.c and
 # <name>.h when present. accept_* must exit 0 and print the `; expect:` text; reject_* must
 # exit 1 and print it on stderr. Then the struct-mode fixtures of tests/extern_abi_gate/struct/
-# (the same, with --struct and the target in <name>.target), then the vacuity and --require cases.
+# (the same, with --struct and the target in <name>.target), the callee-side fixtures of
+# struct/callback_* (--callbacks: the Sprout side is the thunks), then the vacuity and --require cases.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -59,6 +60,47 @@ for ll in "$DIR"/struct/accept_*.ll "$DIR"/struct/reject_*.ll; do
   sn=$((sn + 1))
 done
 ((sn >= 14)) || fail "only $sn struct fixtures ran"
+
+# Callback mode (docs/c-callbacks-v0.md §7.2): the Sprout side is `define internal @<mod>.<name>$cb`, compared
+# with clang's `define` for <name>.
+cn=0
+for ll in "$DIR"/struct/callback_accept_*.ll "$DIR"/struct/callback_reject_*.ll; do
+  base="${ll%.ll}"
+  name="struct/$(basename "$ll" .ll)"
+  want="$(expected "$ll")"
+  [[ -n "$want" ]] || fail "$name: no '; expect:' line"
+  RC=0
+  OUT="$(bash "$CHECK" "$ll" --callbacks --c "$base.c" --cflags "--target=$(cat "$base.target") -ffreestanding" 2>&1)" || RC=$?
+  case "$(basename "$ll")" in
+    callback_accept_*) [[ "$RC" == 0 ]] || fail "$name: exit $RC, want 0: $OUT" ;;
+    callback_reject_*) [[ "$RC" == 1 ]] || fail "$name: exit $RC, want 1: $OUT" ;;
+  esac
+  grep -qF -- "$want" <<<"$OUT" || fail "$name: output lacks '$want': $OUT"
+  echo "ok: $name"
+  cn=$((cn + 1))
+done
+((cn >= 8)) || fail "only $cn callback fixtures ran"
+
+# A thunk the C side does not define is not checked, and --require names it. A plain `declare` is no
+# thunk: an input with none checks nothing.
+RC=0
+OUT="$(bash "$CHECK" "$DIR/struct/callback_accept_split_and_sret.ll" --callbacks --c "$DIR/struct/callback_accept_result_ext_extra.c" \
+  --cflags "--target=x86_64-unknown-linux-gnu -ffreestanding" 2>&1)" || RC=$?
+[[ "$RC" == 1 ]] || fail "callback: a thunk with no C definition: exit $RC, want 1: $OUT"
+grep -qF "no symbol was checked" <<<"$OUT" || fail "callback: $OUT"
+printf 'f\nmissing\n' > "$TMPD/req_cb.txt"
+RC=0
+OUT="$(bash "$CHECK" "$DIR/struct/callback_accept_split_and_sret.ll" --callbacks --c "$DIR/struct/callback_accept_split_and_sret.c" \
+  --cflags "--target=x86_64-unknown-linux-gnu -ffreestanding" --require "$TMPD/req_cb.txt" 2>&1)" || RC=$?
+[[ "$RC" == 1 ]] || fail "callback require: exit $RC, want 1: $OUT"
+grep -qF "@missing is required but was not checked: " <<<"$OUT" || fail "callback require: $OUT"
+printf 'declare void @f(ptr sret([24 x i8]) align 8, i64, i64, i64)\n' > "$TMPD/decl_only.ll"
+RC=0
+OUT="$(bash "$CHECK" "$TMPD/decl_only.ll" --callbacks --c "$DIR/struct/callback_accept_split_and_sret.c" \
+  --cflags "--target=x86_64-unknown-linux-gnu -ffreestanding" 2>&1)" || RC=$?
+[[ "$RC" == 1 ]] || fail "callback: a declare is not a thunk: exit $RC, want 1: $OUT"
+grep -qF "no symbol was checked" <<<"$OUT" || fail "callback declare: $OUT"
+echo "ok: callback mode checks thunks only, and --require lists them"
 
 # Without --struct the same files are held to the scalar rules: an aggregate behind a hidden pointer
 # never matches there, and a struct declare is not an accepted shape.

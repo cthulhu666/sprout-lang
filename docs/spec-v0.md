@@ -573,9 +573,13 @@ of their own: they apply only to function-typed parameters, which the type rule 
 The pointer is that of a thunk with the C signature of `f`: it converts the arguments as an extern
 result is converted (a narrow integer extended from its own width, an `F32` widened) and the result
 as an extern argument is (truncated, rounded to `float`), and is valid for the life of the process.
-A by-value struct parameter or result passes the checker but is not yet generated: `--emit-ir` stops
-with ``c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C (line L, column C)``,
-the position being that of the `c_callback` name. At run time
+A by-value struct parameter or result (an extern type, through an alias too) is passed in the
+registers or memory the target C ABI uses, as for an `extern fn`: it needs `--target`, and a struct
+position with no target or an unsupported one is the extern's own error (``by-value struct `V` in
+`f` needs `--target` ``), naming the first struct position, parameters left to right and then the
+result, and `f` without its module. The callback receives each struct as a record built from C's copy;
+a struct result is written back into C's return slot. A callback with only scalar and `Ptr` positions
+needs no target. At run time
 the callback runs on the stack of the task whose foreign call C is in. A runtime operation that may
 park the task stops the program inside a callback, even when it would not have parked, with
 ``runtime error: callback cannot park: `op` `` and exit status 1; `op` is the runtime function's name,

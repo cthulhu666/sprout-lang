@@ -703,6 +703,22 @@ runtime data symbols (`sprout_callback_depth`, `external global i64`; `sprout_ca
 side is `sprout_no_park_check` (`runtime/sprout_scheduler.h`), `sprout_callback_no_park` and
 `sprout_callback_exit` in `runtime/sprout_runtime.c`.
 
+A callback with a by-value struct position (`c_callback`, #926 1C) gets the same outer thunk with a
+different parameter list and body, plus an inner ordinary function. `translate_callback_call` takes
+the classes from `struct_extern_abi` (so a missing `--target` is the struct extern's error) and
+`callback_inner_for` mints `__sprout_cb$f` as an `IRFunction` (memoised in `eta_wrappers_ref` under
+`"cb$" ++ f`, registered in `lifted_idx_ref`, one `i64` per position plus one last for a struct
+result's slot address). Its parameters are all `IRTScalar(type_kind.struct_call_result)`: each is the
+address of C's copy, on the C stack, which the collector must never trace. Each struct parameter is
+one `load_record`, the first record rooted across the second's allocation and the call, and a struct
+result is `store_fields` into the slot, which allocates nothing and needs no root. The thunk text is
+`callback_thunk_text`: the parameter list is `struct_pass_entries`/`sret_entries`, `Direct` structs
+are stored into entry-block allocas (static, so no stack growth per call), `ByVal` and `Indirect` use
+the incoming pointer, and a `RetSret` result slot is the hidden first parameter. A scalar-only
+callback stays one text thunk, byte-identical to 1B. The thunk also puts `@sprout_callback_struct`
+in `statics`, which makes `abi_marker_globals` emit the ABI marker. `check_extern_abi.sh --callbacks`
+reads the thunks as the C functions they implement (`docs/gates.md`).
+
 A module with a struct extern in its `declare`s also gets an ABI marker: `abi_marker_globals` adds
 `@__sprout_abi_<abi> = external global i8` and an `@llvm.used` reference to it, and the runtime
 defines the host's (`runtime/sprout_runtime.c`), so IR classified for another ABI fails to link

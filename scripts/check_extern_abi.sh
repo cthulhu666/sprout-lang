@@ -32,14 +32,22 @@
 # pointee, which clang 22 omits and clang 23 writes, not part of how the argument is passed. A plain
 # pointer parameter is `i64` on this side and a bare `ptr` in clang. The `_Bool` rule and the
 # call-site extension rule are not part of it. Without the flag nothing above changes.
+#
+# --callbacks is the callee side of a struct `c_callback` (docs/c-callbacks-v0.md §7.2), and implies
+# --struct. What the Sprout side lists is not the `declare`s but the C thunks: each internal
+# `define ... @<module>.<name>$cb(` is read as the C function `<name>`, and compared with the `define`
+# clang writes for that name. A thunk is a definition, so its parameters carry no `signext` or `zeroext`
+# by design (docs/extern-c-abi-v0.md §3.2) while clang's do: neither is compared. A result is compared
+# one way: where clang writes `signext` or `zeroext`, the thunk must write the same; where clang
+# writes none, an extension the thunk adds is harmless. `--require` should list every thunk.
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <emitted.ll> [--c FILE.c]... [--header FILE.h]... [--cflags \"FLAGS\"] [--require NAMES.txt] [--struct] [--verbose]" >&2
+  echo "usage: $0 <emitted.ll> [--c FILE.c]... [--header FILE.h]... [--cflags \"FLAGS\"] [--require NAMES.txt] [--struct] [--callbacks] [--verbose]" >&2
   exit 2
 }
 
-LL="" cfiles=() headers=() cflags="" require="" verbose=0 struct_mode=0
+LL="" cfiles=() headers=() cflags="" require="" verbose=0 struct_mode=0 thunk_mode=0
 while (($#)); do
   case "$1" in
     --c) (($# >= 2)) || usage; cfiles+=("$2"); shift 2 ;;
@@ -47,6 +55,7 @@ while (($#)); do
     --cflags) (($# >= 2)) || usage; cflags="$2"; shift 2 ;;
     --require) (($# >= 2)) || usage; require="$2"; shift 2 ;;
     --struct) struct_mode=1; shift ;;
+    --callbacks) struct_mode=1; thunk_mode=1; shift ;;
     --verbose) verbose=1; shift ;;
     -*) usage ;;
     *) [[ -z "$LL" ]] || usage; LL="$1"; shift ;;
@@ -66,7 +75,7 @@ trap 'rm -rf "$TMPD"' EXIT
 # Attribute lists are read with balanced parentheses: `range(i32 0, 2)`, `sret(%S)`.
 # `kind` is declare or define; an internal/private define and a quoted name are dropped.
 sigs() {
-  ABI_STRUCT=$struct_mode perl -e '
+  ABI_STRUCT=$struct_mode ABI_THUNKS=$thunk_mode perl -e '
     my @ATTR_STOP = qw(void ptr double float half bfloat x86_fp80 fp128);
     sub balanced {   # $_[0] starts at an opening bracket; returns the length through its match
       my ($s) = @_; my $d = 0;
@@ -169,7 +178,7 @@ sigs() {
       if (!ref $t && $t eq "ptr") { return ($al || $attrs =~ /\b(?:dead_on_return|byref)\b/) ? "indirect" : "i64"; }
       my $d = render($t);
       $d .= ":alignstack($1)" if $attrs =~ /\balignstack\((\d+)\)/;
-      $d .= ":$1" if $d =~ /^i(?:8|16)$/ && $attrs =~ /\b(signext|zeroext)\b/;
+      $d .= ":$1" if !$ENV{ABI_THUNKS} && $d =~ /^i(?:8|16)$/ && $attrs =~ /\b(signext|zeroext)\b/;
       return $d;
     }
     load_types($ARGV[0]) if $ENV{ABI_STRUCT};
@@ -183,11 +192,16 @@ sigs() {
       my $plist = substr($rest, $open, balanced(substr($rest, $open)));
       $plist = substr($plist, 1, length($plist) - 2);
       my ($ret, @words) = strip_attrs($prefix);
+      # Callback mode: an internal define `<module>.<name>$cb` is the thunk of C function `<name>`.
+      if ($ENV{ABI_THUNKS} && $kind eq "define" && (grep { $_ eq "internal" } @words) && $name =~ /^(?:[\w.\$-]*\.)?(\w+)\$cb$/) {
+        ($name, $kind) = ($1, "thunk");
+      }
       next if $kind eq "define" && grep { /^(?:internal|private)$/ } @words;
       $ret =~ s/\s+//g unless $ENV{ABI_STRUCT};
       my ($rext) = grep { /^(?:signext|zeroext)$/ } @words;
       $ret .= ":$rext" if defined $rext && !$ENV{ABI_STRUCT};
       $ret = render(ty($ret)) if $ENV{ABI_STRUCT};
+      $ret .= ":$rext" if $ENV{ABI_THUNKS} && defined $rext && $ret =~ /^i(?:8|16|32)$/;
       my @p;
       for my $raw (split_top($plist)) {
         $raw =~ s/^\s+|\s+$//g;
@@ -206,7 +220,9 @@ sigs() {
   ' "$@"
 }
 
-sigs "$LL" | awk -F'\t' '$2 == "declare" && $1 !~ /^llvm\./' | sort -u -t$'\t' -k1,1 > "$TMPD/sprout.sig"
+sprout_kind=declare
+((thunk_mode)) && sprout_kind=thunk
+sigs "$LL" | awk -F'\t' -v kind="$sprout_kind" '$2 == kind && $1 !~ /^llvm\./' | sort -u -t$'\t' -k1,1 > "$TMPD/sprout.sig"
 cut -f1 "$TMPD/sprout.sig" > "$TMPD/sprout.names"
 
 # C definitions. A name defined twice keeps the first.
@@ -257,7 +273,7 @@ fi
 [[ -f "$TMPD/h.sig" ]] || : > "$TMPD/h.sig"
 
 # Compare. Writes the checked names to $TMPD/checked.names and the summary to stdout.
-ABI_STRUCT=$struct_mode SPROUT_ABI_VERBOSE=$verbose perl -e '
+ABI_STRUCT=$struct_mode ABI_THUNKS=$thunk_mode SPROUT_ABI_VERBOSE=$verbose perl -e '
   my ($dir, $ll) = @ARGV; my $struct = $ENV{ABI_STRUCT};
   sub load { my ($f, $h) = @_; open(my $fh, "<", $f) or die; while (<$fh>) { chomp; my @f = split /\t/, $_, -1; $h->{$f[0]} //= \@f; } }
   my (%s, %c, %h); load("$dir/sprout.sig", \%s); load("$dir/c.sig", \%c); load("$dir/h.sig", \%h);
@@ -291,7 +307,11 @@ ABI_STRUCT=$struct_mode SPROUT_ABI_VERBOSE=$verbose perl -e '
     if ($struct) {    # the same ABI argument, not the same text (see the header)
       if (@sp != @cp) { $why = "parameter count " . scalar(@sp) . " vs " . scalar(@cp); }
       else { for my $i (0 .. $#sp) { if ($sp[$i] ne $cp[$i]) { $why = "parameter " . ($i + 1) . ": $sp[$i] vs $cp[$i]"; last; } } }
-      $why = "result: $sr vs $cr" if $why eq "" && $sr ne $cr;
+      if ($why eq "" && $ENV{ABI_THUNKS}) {    # one way: an extension clang writes, the thunk must write
+        my ($sb, $se) = split /:/, $sr, 2; my ($cbase, $ce) = split /:/, $cr, 2;
+        $why = "result: $sr vs $cr" if $sb ne $cbase || (defined $ce && $ce ne "" && ($se // "") ne $ce);
+      }
+      elsif ($why eq "" && $sr ne $cr) { $why = "result: $sr vs $cr"; }
     }
     unless ($struct) {
     for my $i (0 .. $#cp) {    # a hidden pointer carries an aggregate no Sprout type matches

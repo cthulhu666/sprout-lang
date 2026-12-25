@@ -25,6 +25,8 @@
 #   foreign_thread   C calls the callback from a pthread: exit 70 and the message, no Sprout code runs.
 #   depth_restored   two nested callbacks that return leave nothing behind: a parking operation after
 #                    them works.
+#   nested_park      the converse: an inner callback that returns lowers the depth by one, not to zero,
+#                    so the outer callback, still running, traps on a parking operation after it.
 #
 # NOT covered: the `park_to_pump` backstop, which names the operation `park`. It fires only for a
 # parking entry the list misses, and none is known, so no case reaches it.
@@ -68,7 +70,8 @@ panic_partial|1
 abort_match|1
 terminal_restore|1
 foreign_thread|70
-depth_restored|0"
+depth_restored|0
+nested_park|1"
 
 # `openpty` (helper.c) is in libutil on an older glibc.
 case "$(uname -s)" in Linux) LIBS="-lm -lutil" ;; *) LIBS="-lm" ;; esac

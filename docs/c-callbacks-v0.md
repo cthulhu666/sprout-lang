@@ -1,6 +1,6 @@
 # C callbacks v0: C calling Sprout
 
-Status: **design approved (D1a, D2a, D3a, D4a with the `sprout_callback_foreign_thread` builtin, D5a); stages 1A (the checker rule) and 1B (scalar callbacks) landed, 1C (struct parameters and results) is next.** Issue: #926. Siblings: #923 (C scalars, landed,
+Status: **design approved (D1a, D2a, D3a, D4a with the `sprout_callback_foreign_thread` builtin, D5a); stage 1 landed: 1A (the checker rule), 1B (scalar callbacks), 1C (struct parameters and results).** Issue: #926. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #925 (C structs
 by value, landed, docs/c-structs-v0.md).
 
@@ -316,6 +316,22 @@ the same pointer, `-O2`, Apple M3 Pro (`bench/results-2026-12-25-c-callback.md`)
 A Sprout callback costs about 1.3 ns more per call than a C one: the thread-flag check, the depth
 counter on each side of the call and the parameter and result conversions.
 
+Stage 1C adds a struct callback to the same script: a `{ptr, size_t}` view by value and an `I32`
+result, called from a C loop 5 x 10^7 times, against the same function in C.
+
+| path | min ns/call | median ns/call |
+|---|---:|---:|
+| view_c | 0.84 to 0.89 | 0.93 to 1.10 |
+| view_sprout | 9.8 to 13.6 | 15.8 to 20.5 |
+
+A struct parameter costs far more than a scalar one. What the call adds: the thunk stores the
+registers into a slot, and the inner function builds one heap record per struct parameter
+(`sprout_alloc_obj`, a GC root across the call). The C function is a few instructions behind the
+same pointer (0.9 ns per call), so the ratio is large; the absolute cost is about 9 to 13 ns. The
+split between the allocation and the rest was not profiled. The runs were on a loaded machine
+(load average 9 to 17), so the spread is wide; read the minimum. A hot callback should take its
+fields as scalars; a struct is for event-style callbacks such as WebGPU's.
+
 ## 7. Implementation overview
 
 ### 7.1 Checker
@@ -347,49 +363,64 @@ question is only typed, never lowered, so it cannot reach code generation. Eval 
 
 ### 7.2 IR and lowering
 
-**As built in 1B (scalars).** One text-only thunk per `f`; there is no inner `IRFunction`, because a
-scalar position needs no record. `ast_to_ir` translates `c_callback(f)` at its call site
-(`translate_callback_call`): it reads `f`'s `TFnDecl` from `env.prog.plan.decls`, tests each
-position with `c_layout.extern_type_of` first (a by-value struct position, aliases included, is the
-codegen `Err` "`c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C (line L,
-column C)", at the `c_callback` name), takes
-the classes with `extern_abi_of`, and emits `IRCFnPtr r f abi`, the op carrying the C signature.
-`ProgEnv.callback_tables` holds the extern-type tables, built only when the program declares
-`c_callback`. Lowering writes `r = ptrtoint ptr @f$cb to i64` and, from `walk_blocks_for_globals`
-(both the batch and the streaming path, once per `f` per module), the thunk, and once per module
-`declare void @sprout_callback_foreign_thread() noreturn`, `@sprout_callback_depth = external global
-i64` and `@sprout_callback_thread_ok = external thread_local global i8`. The conversions are the
-mirror of an extern call's, written by the same helpers (`extern_result_conv` for a parameter,
-`extern_arg_conv` for the result). A user `extern fn` of one of the three runtime names is a compile
-error, since the module would declare it twice. The text below is the 1C design; the struct parts
-are not built.
+**As built.** `ast_to_ir` translates `c_callback(f)` at its call site (`translate_callback_call`): it
+reads `f`'s `TFnDecl` from `env.prog.plan.decls`, finds the first by-value struct position
+(parameters left to right, then the result) with `c_layout.extern_type_of`, aliases included, and
+emits `IRCFnPtr r f abi`, the op carrying the C signature. With no struct position the classes come
+from `extern_abi_of` and the one thunk is text only (1B, below). With one, they come from
+`struct_extern_abi`, with the target of `--target` and `required = true`, so a missing or unsupported
+target is the struct extern's own error (``by-value struct `V` in `f` needs `--target` `` or
+``... target `T` is not one of the supported C ABIs``), naming that first position and `f` without
+its module. `ProgEnv.callback_tables` holds the extern-type tables, built only when the program
+declares `c_callback`. Lowering writes `r = ptrtoint ptr @f$cb to i64` and, from
+`walk_blocks_for_globals` (both the batch and the streaming path, once per `f` per module), the
+thunk, and once per module `declare void @sprout_callback_foreign_thread() noreturn`,
+`@sprout_callback_depth = external global i64` and `@sprout_callback_thread_ok = external
+thread_local global i8`. The conversions are the mirror of an extern call's, written by the same
+helpers (`extern_result_conv` for a parameter, `extern_arg_conv` for the result). A user `extern fn`
+of one of the three runtime names is a compile error, since the module would declare it twice.
 
-The thunk is split in two, so that rooting sees every allocation and the foreign-thread check runs
-before any root push:
+A scalar-only callback is one text-only thunk with no inner function; its IR is byte-identical to
+1B's and needs no target. A struct callback is split in two, so that rooting sees every allocation
+and the foreign-thread check runs before any root push:
 
 - **Outer, text-only:** `define internal <cret> @"f$cb"(<cparams>)` with the C signature, written by
-  lowering. It does, in order: the D4a TLS check; `sprout_callback_depth` += 1; the slot allocas
-  (`IRCSlot`'s `slot_extent`); each struct argument's registers stored into its slot; each narrow
-  integer extended with an explicit `sext`/`zext` (parameters carry **no** `signext`/`zeroext`: on a
-  definition LLVM reads them as a promise that the caller extended, which `docs/extern-c-abi-v0.md`
-  §3.2 does not grant), each `float` widened; the call `call i64 @__sprout_cb$f(i64 …)` with slot
-  addresses for structs; the result's conversion (a struct result loaded from its slot in the
-  coerced return form; a narrow integer truncated, its `define` result carrying
-  `signext`/`zeroext`, which on a return value makes the code generator extend it); the decrement;
-  `ret`.
-- **Inner, an ordinary `IRFunction`:** `__sprout_cb$f(i64 …)` takes each struct position as a slot
-  address, builds its record with `load_record` (the record shim's result path), calls `f`, and for a
-  struct result writes the fields with `store_fields` into a result slot whose address it is
-  passed. `ir_rooting` roots the records as it roots any value, with `lifted_idx_ref` registered
-  as for the shims. `IRFunction` is unchanged.
-- `ast_to_ir` mints both per `f`, memoised in `eta_wrappers_ref` under `"cb$" ++ f`, from the typed
-  AST's record of `f`. A new op `IRCFnPtr r f` gives the outer thunk's address (`ptrtoint`).
-  The outer thunks reach lowering as a side table on `IRProgram` (beside the externs list), on both
-  the batch and the streaming paths.
-- The inner thunk calls `f`'s entry, whose signature is `i64` per parameter. Tests pin that this
-  holds when `f` is self-tail-recursive, in a mutual-TCO group, and has a CPR worker (§8).
-- A struct-taking thunk references the ABI marker of its target (`abi_marker_globals`), as a struct
-  extern does, so a module whose only struct crossing is a callback is guarded too.
+  lowering. Its parameter list is the one `struct_pass_entries` and `sret_entries` give a struct
+  extern's `declare`: a `DirectSplit` struct is its registers, `DirectAgg` and `DirectInt` one
+  coerced register value, `ByVal` and `Indirect` the incoming pointer. It does, in order: the slot
+  allocas (an 8-aligned `[N x i8]` per `Direct` struct parameter and per result slot, at the top of
+  `entry` so they are static allocas); the D4a TLS check; `sprout_callback_depth` += 1; each `Direct`
+  struct argument's registers stored into its slot; each narrow integer extended with an explicit
+  `sext`/`zext` (parameters carry **no** `signext`/`zeroext`: on a definition LLVM reads them as a
+  promise that the caller extended, which `docs/extern-c-abi-v0.md` §3.2 does not grant), each
+  `float` widened; the result slot zero-filled when the result is struct; the call
+  `call i64 @__sprout_cb$f(i64 …)` with slot addresses for structs; the decrement; the result: a
+  `RetDirect` struct loaded from its slot in the coerced return form, a `RetSret` one already written
+  through the caller's hidden first parameter (`ret void`), a narrow integer truncated with its
+  `define` result carrying `signext`/`zeroext`, which on a return value makes the code generator
+  extend it.
+- **Inner, an ordinary `IRFunction`** (struct callbacks only): `__sprout_cb$f(i64 …)` takes one `i64`
+  per position of `f` and, for a struct result, one more last, the result slot's address. Each
+  struct position is a slot address (the pointer to the C caller's copy: its own slot, or the
+  incoming `byval`/indirect pointer); the body builds its record with `load_record` (the record
+  shim's result path), calls `f`, and for a struct result writes the fields with `store_fields` into
+  the result slot and returns 0. A scalar result is `f`'s result, returned as it is. `ir_rooting`
+  roots the records as it roots any value: every parameter is `IRTScalar(type_kind.struct_call_result)`
+  (an address into the C stack, never traced), the first record is rooted across the second's
+  allocation and across the call, and nothing is rooted across the field stores, which allocate
+  nothing. `IRFunction` is unchanged.
+- `ast_to_ir` mints the inner function per `f` (`callback_inner_for`, `build_callback_inner`),
+  memoised in `eta_wrappers_ref` under `"cb$" ++ f` and registered in `lifted_idx_ref` under
+  `ir_lowering.callback_inner_name(f)`, as the shims are. `IRCFnPtr r f abi` gives the outer thunk's
+  address (`ptrtoint`). The outer thunks reach lowering as the program's `statics` set on both the
+  batch and the streaming paths, so a thunk is written once per module however many sites name `f`.
+- The inner function calls `f`'s entry, whose signature is `i64` per parameter. Tests pin that this
+  holds when `f` is self-tail-recursive (`tests/extern_abi/callback_structs.spr`, `tail`).
+- A struct thunk references the ABI marker of its target: lowering records the key
+  `@sprout_callback_struct` in `statics`, `collect_module_consts` returns it, and
+  `abi_marker_globals` emits the marker when it is set, so a module whose only struct crossing is a
+  callback is guarded too (`has_struct_thunk`, threaded through `ir_pipeline.assemble_result`).
+  The marker is emitted once, however many struct callbacks and struct externs the module has.
 
 ### 7.3 Runtime
 
@@ -411,8 +442,9 @@ before any root push:
   - Allocation in a callback under `SPROUT_GC_STRESS`, with values live in the outer Sprout frame.
   - `f` self-tail-recursive, in a mutual-TCO group, with a CPR worker.
 - `just extern-abi-struct-check` extended to the outer thunks' `define`s (callee-side `byval`,
-  `sret`, `DirectAgg`, `Indirect`) on all six triples, with a C probe defining one function per
-  callback typedef.
+  `sret`, `DirectAgg`, `Indirect`) on all six triples: `tests/extern_abi_struct/callbacks.spr`
+  against `shapes.c`, by `check_extern_abi.sh --callbacks` (`docs/gates.md` §Extern ABI, by-value
+  structs). Landed.
 - Compile errors, one fixture per §6.1 rule (`tests/conformance/type_error/c_callback_*`), and a
   test that a user's own `fn c_callback` in another module does not clash.
 - Traps: each D3a entry check (a buffered `chan_send` that would not park traps too), a call from a
@@ -431,8 +463,8 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
 
 1. Windows: the IR side compiles for COFF x64/arm64 (`windows-ir-gate`); the link and `_exit` are
    unverified until the runtime links on Windows. D4b is the fallback.
-2. `--target`: a scalar-only callback does not need the classifier's target; a struct one does, as a
-   struct extern does. Same error text as the extern's.
+2. ~~`--target`: a scalar-only callback does not need the classifier's target; a struct one does, as a
+   struct extern does. Same error text as the extern's.~~ Built so (§7.2).
 
 ## 11. Stages
 
@@ -440,7 +472,8 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
    `Err` until 1B.~~ Landed.
 2. ~~**1B** — scalar thunks, `IRCFnPtr`, D3a (counter, entry checks, backstop), D4a, the panic path;
    struct signatures rejected until 1C. `qsort` and scalar e2e; the measurement.~~ Landed.
-3. **1C** — struct parameters and results (D2a), the ABI marker, the struct gate extension.
+3. ~~**1C** — struct parameters and results (D2a), the ABI marker, the struct gate extension.~~
+   Landed.
 4. **Separate PR** — the `pump_loop` hardening (§3).
 5. **Stage 2** (separate design) — foreign-thread queue, userdata handles (D5b/D5c), closures,
    C-visible names.
@@ -451,5 +484,5 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
 - `docs/stdlib-reference.md`: `stdlib.foreign.c_callback`.
 - `docs/extern-c-abi-v0.md`, `docs/c-structs-v0.md`: the non-goal pointing here becomes a link.
 - `docs/compiler-internals.md`: the two thunks, `IRCFnPtr`, the depth counter.
-- `docs/gates.md`: the struct gate's thunk mode.
+- `docs/gates.md`: the struct gate's thunk mode (done).
 - `README.md` §Limits: C calling Sprout, with the stage-2 limits.

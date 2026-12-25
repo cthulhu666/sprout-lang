@@ -162,7 +162,7 @@ export extern fn unsafe_fill(n: Int, byte: Int, p: Ptr Mut a) -> Unit !{IO}
 
 # The C function pointer of top-level function `f`, to pass where C takes a callback
 # (docs/c-callbacks-v0.md). `f` is named, not computed, and `c_callback` is no value: call it as
-# `c_callback(f)`. The checker holds `f` to what C can call; a by-value struct position is not generated yet (stage 1C).
+# `c_callback(f)`. The checker holds `f` to what C can call; a by-value struct position needs `--target`.
 export extern fn c_callback(f: a) -> Ptr Const Unit
 
 # --- the lend and the allocation behind it ---

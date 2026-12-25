@@ -1,0 +1,14 @@
+module main
+
+import stdlib.foreign (c_callback, ptr_to_int)
+
+# A struct callback and a struct extern call in one module: each is classified for the target, and the
+# module references its ABI marker once.
+extern type V2 = (x: Int, y: Int)
+
+extern fn probe_len(v: V2) -> Int
+
+fn on_v2(v: V2) -> V2 = v
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(probe_len(V2(x = 3, y = 4)) + ptr_to_int(c_callback(on_v2))))

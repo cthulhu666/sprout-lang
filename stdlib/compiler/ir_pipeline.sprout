@@ -435,7 +435,8 @@ fn compile_reachable(tgt: target.TargetArg, roots: dce.ExternRoots, structs: Dic
                               | Nil ->
                                   fail_if_roots_unverified(roots_failed,
                                     assemble_result(str_acc, bodies_acc, defined, has_user_main, main_returns_int,
-                                                    let_globals, ctor_regs, externs, marker))
+                                                    let_globals, ctor_regs, externs, marker,
+                                                    ir_lowering.has_struct_thunk(static_closures2)))
                               | _ ->
                                   match ast_to_ir.synthesize_init_globals_fn(runtime_lets, penv) with
                                   | Err msg -> Err(msg)
@@ -456,10 +457,11 @@ fn compile_reachable(tgt: target.TargetArg, roots: dce.ExternRoots, structs: Dic
                                         | Err msg -> Err(msg)
                                         | Ok final_state ->
                                             match final_state with
-                                            | StreamState _ str_acc2 bodies_acc2 defined2 has_user_main2 main_returns_int2 _ _ _ _ _ ->
+                                            | StreamState _ str_acc2 bodies_acc2 defined2 has_user_main2 main_returns_int2 _ _ statics3 _ _ ->
                                                 fail_if_roots_unverified(roots_failed,
                                                   assemble_result(str_acc2, bodies_acc2, defined2, has_user_main2, main_returns_int2,
-                                                                  let_globals, ctor_regs, externs, marker))
+                                                                  let_globals, ctor_regs, externs, marker,
+                                                                  ir_lowering.has_struct_thunk(statics3)))
 
 # Assemble the final LLVM IR text from accumulators.
 # Mirrors lower_program_body exactly; `defined_names` is the batch path's set of
@@ -468,18 +470,20 @@ fn assemble_result(str_acc: Ref (List String), bodies_acc: Ref (List String),
                    defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,
                    let_globals: List sprout_ir.IRGlobalDecl,
                    ctor_regs: List sprout_ir.CtorReg,
-                   externs: List (String, sprout_ir.ExternAbi), marker: Maybe String) ->
+                   externs: List (String, sprout_ir.ExternAbi), marker: Maybe String,
+                   struct_thunk: Bool) ->
     Result String String !{IO} =
   match ir_lowering.extern_header_conflict(externs, defined_names) with
   | Just msg -> Err(msg)
   | Nothing -> assemble_checked(str_acc, bodies_acc, defined_names, has_user_main, main_returns_int,
-                                let_globals, ctor_regs, externs, marker)
+                                let_globals, ctor_regs, externs, marker, struct_thunk)
 
 fn assemble_checked(str_acc: Ref (List String), bodies_acc: Ref (List String),
                     defined_names: Set String, has_user_main: Bool, main_returns_int: Bool,
                     let_globals: List sprout_ir.IRGlobalDecl,
                     ctor_regs: List sprout_ir.CtorReg,
-                    externs: List (String, sprout_ir.ExternAbi), marker: Maybe String) ->
+                    externs: List (String, sprout_ir.ExternAbi), marker: Maybe String,
+                    struct_thunk: Bool) ->
     Result String String !{IO} =
   do
     str_chunks <- ref_read(str_acc)
@@ -489,7 +493,7 @@ fn assemble_checked(str_acc: Ref (List String), bodies_acc: Ref (List String),
     let ctor_globals = ir_lowering.collect_ctor_globals(ctor_regs)
     let let_globals_text = ir_lowering.lower_globals(let_globals)
     let extern_decls_text = ir_lowering.lower_extern_decls(externs, defined_names)
-    let marker_text = ir_lowering.abi_marker_globals(externs, defined_names, marker)
+    let marker_text = ir_lowering.abi_marker_globals(externs, defined_names, marker, struct_thunk)
     let separator = if str_globals_text == "" && ctor_globals == "" &&
                        let_globals_text == "" && extern_decls_text == "" && marker_text == ""
                     then "" else "\n"
